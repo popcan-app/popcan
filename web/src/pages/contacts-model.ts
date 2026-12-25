@@ -7,7 +7,7 @@ import type {
   ContactVisibilityInput,
 } from "../api/api.gen"
 import type { MessageKey } from "../i18n"
-import { normalizePeer } from "./sip-model"
+import { normalizePeer } from "./numbers/numbers-model"
 
 export type Tab = "people" | "calls" | "access"
 export type ReadLevel = "none" | "some" | "all"

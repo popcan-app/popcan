@@ -16,7 +16,7 @@ function page(load: () => Promise<{ default: ComponentType<RouteProps> }>) {
   return lazy(load)
 }
 
-const inboxPage = page(() => import("./pages/inbox"))
+const inboxPage = page(() => import("./pages/requests"))
 const appsPage = page(() => import("./pages/apps"))
 const phonePage = page(() => import("./pages/phone"))
 const filesPage = page(() => import("./pages/files"))
@@ -45,13 +45,13 @@ export const ROUTES: readonly Route[] = [
   { path: "/internet", section: "network", page: page(() => import("./pages/network")) },
   { path: "/backups", section: "backups", page: page(() => import("./pages/backups")) },
   { path: "/mail", section: "mail", page: page(() => import("./pages/mail")) },
-  { path: "/numbers", section: "sip", page: page(() => import("./pages/sip")) },
+  { path: "/numbers", section: "sip", page: page(() => import("./pages/numbers")) },
   { path: "/contacts", section: "contacts", page: page(() => import("./pages/contacts")) },
   { path: "/calendar", section: "calendar", page: page(() => import("./pages/calendar")) },
   { path: "/pages", section: "pages", page: pagesPage },
   { path: "/pages/:skill/:name", section: "pages", page: pagesPage },
   { path: "/wallet", section: "wallet", page: page(() => import("./pages/wallet")) },
-  { path: "/stash", section: "vault", page: page(() => import("./pages/vault")) },
+  { path: "/stash", section: "vault", page: page(() => import("./pages/stash")) },
   { path: "/apps-data", section: "data", page: page(() => import("./pages/data")) },
   { path: "/agent-data", section: "agentdata", page: page(() => import("./pages/agentdata")) },
   { path: "/agent/:id", section: "tasks", page: agentPage },

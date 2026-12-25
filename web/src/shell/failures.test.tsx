@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { ApiError } from "../api/request"
 import { attempt, clearFailure } from "../lib/act"
 import type { Settings } from "../lib/settings"
-import { Choice, Toggle } from "../pages/settings-parts"
+import { Choice, Toggle } from "../pages/settings/parts"
 import { FailureLine, PageBoundary, Unreachable } from "./failures"
 
 afterEach(clearFailure)

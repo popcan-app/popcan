@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test"
 import { renderToStaticMarkup } from "react-dom/server"
-import { limitsDraft } from "./send-limits-model"
-import { NEW_TOKEN_MODE, newTokenRequest } from "./settings-model"
-import { NewTokenMode } from "./settings-tokens"
+import { limitsDraft } from "./settings/send-limits-model"
+import { NEW_TOKEN_MODE, newTokenRequest } from "./settings/model"
+import { NewTokenMode } from "./settings/tokens"
 import { NewTaskForm } from "./tasks-new"
 import { newTask } from "./tasks-model"
 

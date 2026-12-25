@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test"
 import { renderToStaticMarkup } from "react-dom/server"
 import type { SendUsage, Setting } from "../api/api.gen"
-import { PolicyRows } from "../pages/agent-policy"
-import { ApprovalDetails, FormAnswer, FormQuestion } from "../pages/ask-panel"
+import { PolicyRows } from "../pages/settings/agent-policy"
+import { ApprovalDetails, FormAnswer, FormQuestion } from "../pages/requests/ask-panel"
 import { AskCard } from "./ask"
 import {
   answerRows,

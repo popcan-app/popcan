@@ -28,12 +28,12 @@ test("the panel starts with small helpers of the pages only", () => {
   expect([...files]).toContain("shell/inbox-bell.tsx")
   expect([...files].filter((f) => f.startsWith("pages/")).toSorted()).toEqual([
     "pages/addresses.ts",
-    "pages/agent-mcp-servers-model.ts",
     "pages/agreement-text.tsx",
     "pages/agreements-model.ts",
-    "pages/calls-model.ts",
+    "pages/calls/calls-model.ts",
     "pages/mcp-sign-in-model.ts",
     "pages/phone-view.ts",
+    "pages/settings/agent-mcp-servers-model.ts",
     "pages/skills-address.ts",
     "pages/usage-model.ts",
   ])

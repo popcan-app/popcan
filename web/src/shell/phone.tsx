@@ -31,7 +31,7 @@ import {
 } from "../lib/phone"
 import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
-import { dialRefusal } from "../pages/calls-model"
+import { dialRefusal } from "../pages/calls/calls-model"
 import { recordingText } from "./recording"
 
 const TAB_KEY = "popcan.callDevice"

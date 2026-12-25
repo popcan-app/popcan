@@ -18,8 +18,8 @@ import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { errorText } from "../lib/act"
 import { formText } from "../lib/form"
-import { LimitFields } from "./send-limits"
-import { limitsDraft, limitsOf } from "./send-limits-model"
+import { LimitFields } from "./settings/send-limits"
+import { limitsDraft, limitsOf } from "./settings/send-limits-model"
 import { newTask } from "./tasks-model"
 
 export function NewTaskForm({

@@ -56,7 +56,7 @@ import {
 import { FileChips, useFilePicker } from "./chat-files"
 import { ChatLog } from "./chat-log"
 import { ScreenFrame } from "./screen-frame"
-import { ProblemNote } from "./settings-agents"
+import { ProblemNote } from "./settings/agents"
 import { taskPath } from "./tasks-model"
 import { agentPath } from "./addresses"
 import { ChatVoice, useSpeakReplies } from "./voice-bar"

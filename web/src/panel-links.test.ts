@@ -3,7 +3,7 @@ import { linkPath } from "./lib/links"
 import { match } from "./lib/router"
 import { appPath, TABS } from "./pages/apps-model"
 import { PHONE_PAGES, phonePath, phoneViewOf } from "./pages/phone-view"
-import { AGENT_PARTS, agentPartPath, SETTINGS_TABS } from "./pages/settings-model"
+import { AGENT_PARTS, agentPartPath, SETTINGS_TABS } from "./pages/settings/model"
 import { ROUTES } from "./routes"
 import { sectionOf, SECTIONS } from "./shell/sections"
 

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { renderToStaticMarkup } from "react-dom/server"
 import fixture from "../../../internal/signin/testdata/page-sealed.json"
-import { SignInBody } from "../pages/sign-in-panel"
+import { SignInBody } from "../pages/requests/sign-in-panel"
 import { chatCard } from "./chat-cards"
 import { HostedCard } from "./hosted"
 import { pairOf } from "./hpke-testkit"

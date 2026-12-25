@@ -12,7 +12,7 @@ import {
   type UsageReport,
 } from "../api/api.gen"
 import { locale, type MessageKey, t } from "../i18n"
-import { limitsOf, type LimitsDraft } from "./send-limits-model"
+import { limitsOf, type LimitsDraft } from "./settings/send-limits-model"
 
 const num = (s: string, lo: number, hi: number): number | undefined => {
   if (!/^\d{1,2}$/.test(s)) return undefined

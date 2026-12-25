@@ -66,8 +66,8 @@ import { useSettings } from "../lib/settings"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
 import { usePhone } from "../shell/phone"
-import { CallHistory, lineTagOf, noteText, peerName, useCallLines } from "./call-history"
-import { callable, callNote, dialLine, type CallFilter } from "./calls-model"
+import { CallHistory, lineTagOf, noteText, peerName, useCallLines } from "./calls/call-history"
+import { callable, callNote, dialLine, type CallFilter } from "./calls/calls-model"
 import {
   accessSetting,
   appRows,

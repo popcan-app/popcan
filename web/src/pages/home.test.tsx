@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import type { AgentStatus, InboxItem, ModelConnection } from "../api/api.gen"
 import { StatusProvider } from "../shell/status"
 import type { HomeNeed, NeedRows } from "./home-model"
-import { NeedsList } from "./home-needs"
+import { NeedsList } from "./requests/home-needs"
 
 void mock.module("../lib/capture.worklet.ts?worker&url", () => ({ default: "" }))
 const { default: HomePage, ServerCard } = await import("./home")

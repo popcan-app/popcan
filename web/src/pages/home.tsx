@@ -91,7 +91,7 @@ import {
   type TapNotice,
   type WidgetTarget,
 } from "./home-model"
-import { NeedsYou } from "./home-needs"
+import { NeedsYou } from "./requests/home-needs"
 import { runStatus } from "./tasks-model"
 import { STORAGE_PATH, agentPath } from "./addresses"
 import { WidgetPictureDialog } from "./widget-picture"

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { renderToStaticMarkup } from "react-dom/server"
-import { PromptRules } from "../pages/agent-rules"
+import { PromptRules } from "../pages/settings/agent-rules"
 import { ConfirmDelete } from "./confirm-delete"
 
 test("deleting starts with a closed question", () => {
@@ -24,8 +24,8 @@ test("what is deleted for good is asked about first", () => {
     "tasks.tsx": "tasksDelete({",
     "contacts.tsx": "contactsDelete({",
     "calendar.tsx": "calendarDelete({",
-    "agent-rules.tsx": "settingsReset({",
-    "settings-repair.tsx": "a11yFixesDelete({",
+    "settings/agent-rules.tsx": "settingsReset({",
+    "settings/repair.tsx": "a11yFixesDelete({",
   }
   for (const [file, call] of Object.entries(deletes)) {
     const src = readFileSync(join(import.meta.dir, "../pages", file), "utf8")

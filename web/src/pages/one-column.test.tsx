@@ -8,11 +8,11 @@ import CalendarPage from "./calendar"
 import { PeopleTab } from "./contacts"
 import AppsDataPage from "./data"
 import FilesPage from "./files"
-import InboxPage from "./inbox"
+import InboxPage from "./requests"
 import { MailTab } from "./mail"
 import NewsPage from "./news"
-import { MessagesTab } from "./sip"
-import VaultPage from "./vault"
+import { MessagesTab } from "./numbers"
+import VaultPage from "./stash"
 
 void mock.module("../lib/capture.worklet.ts?worker&url", () => ({ default: "" }))
 const noop = () => undefined

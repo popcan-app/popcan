@@ -14,7 +14,7 @@ import type {
   Setting,
 } from "../api/api.gen"
 import type { MessageKey } from "../i18n"
-import type { AgentPart, TokenMode } from "./settings-model"
+import type { AgentPart, TokenMode } from "./settings/model"
 
 export type Problem = "disabled" | "consent" | "key" | "budget" | "external" | "other"
 

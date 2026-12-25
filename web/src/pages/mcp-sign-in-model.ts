@@ -1,6 +1,6 @@
 import type { McpServerSignInFinishRequest, ServerSignIn } from "../api/api.gen"
 import { ApiError } from "../api/request"
-import { failureKey, isFailure, type FailureKey } from "./agent-mcp-servers-model"
+import { failureKey, isFailure, type FailureKey } from "./settings/agent-mcp-servers-model"
 
 export const MCP_SIGN_IN_PATH = "/oauth/mcp"
 
