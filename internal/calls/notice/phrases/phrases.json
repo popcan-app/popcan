@@ -1,0 +1,37 @@
+{
+  "de": {
+    "recorded": "Dieses Gespräch wird aufgezeichnet.",
+    "transcribed": "Dieses Gespräch wird aufgezeichnet und von einem KI-Dienst in Text umgewandelt.",
+    "voicemail": "Bitte hinterlassen Sie eine Nachricht nach dem Ton."
+  },
+  "en": {
+    "recorded": "This call is recorded.",
+    "transcribed": "This call is recorded and transcribed by an AI service.",
+    "voicemail": "Please leave a message after the tone."
+  },
+  "es": {
+    "recorded": "Esta llamada se está grabando.",
+    "transcribed": "Esta llamada se está grabando y un servicio de inteligencia artificial la transcribe.",
+    "voicemail": "Por favor, deje un mensaje después de la señal."
+  },
+  "fr": {
+    "recorded": "Cet appel est enregistré.",
+    "transcribed": "Cet appel est enregistré et transcrit par un service d'intelligence artificielle.",
+    "voicemail": "Veuillez laisser un message après le signal sonore."
+  },
+  "pl": {
+    "recorded": "Ta rozmowa jest nagrywana.",
+    "transcribed": "Ta rozmowa jest nagrywana i zamieniana na tekst przez usługę sztucznej inteligencji.",
+    "voicemail": "Proszę zostawić wiadomość po sygnale."
+  },
+  "ru": {
+    "recorded": "Этот звонок записывается.",
+    "transcribed": "Этот звонок записывается и переводится в текст сервисом искусственного интеллекта.",
+    "voicemail": "Пожалуйста, оставьте сообщение после сигнала."
+  },
+  "uk": {
+    "recorded": "Цей дзвінок записується.",
+    "transcribed": "Цей дзвінок записується і перетворюється на текст сервісом штучного інтелекту.",
+    "voicemail": "Будь ласка, залиште повідомлення після сигналу."
+  }
+}

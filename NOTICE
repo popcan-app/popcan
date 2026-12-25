@@ -104,6 +104,13 @@ Apache License 2.0 (LICENSES/Apache-2.0.txt): Droid Sans Fallback
 Source Project). internal/widgetimage/scene.gen.js is built from web/vendor/label, the
 icons and the colour conversion named above included.
 
+The phrases in internal/calls/notice/phrases were made with Piper
+(https://github.com/OHF-Voice/piper1-gpl), which is not part of Popcan, and these voices
+of https://huggingface.co/rhasspy/piper-voices, trained on recordings in the public
+domain or under CC0: en_US-ljspeech-high, de_DE-thorsten-medium, es_ES-davefx-medium,
+fr_FR-gilles-medium, pl_PL-darkman-medium, ru_RU-denis-medium,
+uk_UA-ukrainian_tts-medium.
+
 The image also ships the TypeScript 7 compiler (https://github.com/microsoft/TypeScript,
 Apache-2.0, Copyright Microsoft Corporation) as /usr/local/lib/popcan/typescript/tsc
 with its library declarations, a separate program Popcan runs to type check
