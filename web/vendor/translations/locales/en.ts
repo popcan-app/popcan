@@ -3631,6 +3631,7 @@ const messages: Messages = {
   "pages.shared.warning.accept": "I understand",
   "pages.shared.warning.again": "Visitors of “{title}” get the changed version.",
   "pages.shared.warning.both": "The page and its server part both use {count, plural, one {this value} other {these values}}, so visitors can read {count, plural, one {it} other {them}}:",
+  "pages.shared.warning.changes": "Change data with {name}",
   "pages.shared.warning.code": "Every visitor can read this code, with every text and value in it.",
   "pages.shared.warning.functions": "Every visitor can call {count, plural, one {this server function} other {these server functions}}:",
   "pages.shared.warning.may": "With {count, plural, one {it} other {them}}, strangers can make this server:",

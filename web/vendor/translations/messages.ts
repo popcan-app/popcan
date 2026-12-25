@@ -3646,6 +3646,7 @@ export type MessageKey =
   | "pages.shared.warning.accept"
   | "pages.shared.warning.again"
   | "pages.shared.warning.both"
+  | "pages.shared.warning.changes"
   | "pages.shared.warning.code"
   | "pages.shared.warning.functions"
   | "pages.shared.warning.may"
@@ -7942,6 +7943,7 @@ export interface MessageArgs {
   "pages.shared.warning.about": { title: string | number }
   "pages.shared.warning.again": { title: string | number }
   "pages.shared.warning.both": { count: number }
+  "pages.shared.warning.changes": { name: string | number }
   "pages.shared.warning.functions": { count: number }
   "pages.shared.warning.may": { count: number }
   "pages.status": { count: number }
