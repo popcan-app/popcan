@@ -39,7 +39,8 @@ type PhoneAway struct {
 //   - wire.ErrAway: nobody knows what it does. It is asked on every tick, and what waits for it goes on then.
 //   - wire.ErrProtocol: it did nothing. The same, and it is told apart at once.
 //   - wire.ErrUnknown: an order was cut off. The next tick looks how the phone is and orders again. Work on data or the image
-//     counts it as a try, as when this server ends in the middle: the work itself may be what ends the machine.
+//     counts it as a try, as when this server ends in the middle: the work itself may be what ends the machine. So does a
+//     start that is cut off right after the machine answered.
 //   - wire.ErrTerm, wire.ErrPlacement: it did nothing and will not. It is left alone for refusedWait, unless the owner asks.
 
 // uncertain says that an order may have been carried out, now or later.

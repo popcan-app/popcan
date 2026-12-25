@@ -136,6 +136,8 @@ type Manager struct {
 	// refusal is why it takes no orders, since when, and when one was given last.
 	refusal           error
 	refused, lastTold time.Time
+	// owesStop is true after a stop the machine of the phone could not be told.
+	owesStop atomic.Bool
 	// goingOn is true while the update runs that another server or a machine that was away left.
 	goingOn atomic.Bool
 	// owed is the update of the owner the last server did not end, and ordering is true while one runs.
@@ -514,6 +516,11 @@ func (m *Manager) Stop(ctx context.Context) error {
 	}
 	m.drop(PhoneID)
 	if err := m.told(m.p.Stop(ctx, PhoneID)); err != nil && !errors.Is(err, devices.ErrNotFound) {
+		if later(err) {
+			m.owesStop.Store(true)
+			m.resumed.Store(false)
+			return nil
+		}
 		if rerr := m.setDesired(context.WithoutCancel(ctx), r.State); rerr != nil {
 			m.log.Warn("device state not stored", "device", PhoneID)
 		}
@@ -1008,8 +1015,9 @@ func (m *Manager) takenUp(ctx context.Context) bool {
 		return false
 	}
 	if r.State != desiredRunning {
-		return true
+		return m.stopLater(ctx, r)
 	}
+	m.owesStop.Store(false)
 	d, err := m.look(ctx)
 	if errors.Is(err, devices.ErrNotFound) {
 		if err := m.ensureContainer(ctx); err != nil {
@@ -1050,14 +1058,34 @@ func (m *Manager) takenUp(ctx context.Context) bool {
 		}
 		d.State = devices.Stopped
 	}
-	if d.State == devices.Stopped || d.State == devices.Failed {
+	if (d.State == devices.Stopped || d.State == devices.Failed) && !m.hasGivenUp() {
 		if err := m.turnOn(ctx, r); err != nil {
+			if uncertain(err) && !m.cutStart() {
+				return true
+			}
 			if m.goingDown() || waits(err) {
 				return false
 			}
 			m.log.Warn("device did not resume", "device", PhoneID)
 		}
 	}
+	return true
+}
+
+// stopLater stops a phone the owner turned off while its machine was away. After a restart of the server only the row
+// knows of it, so a phone on another machine is looked at then.
+func (m *Manager) stopLater(ctx context.Context, r db.Device) bool {
+	if !m.owesStop.Load() && r.Machine == "" {
+		return true
+	}
+	d, err := m.look(ctx)
+	if err == nil && d.State != devices.Stopped {
+		err = m.told(m.p.Stop(ctx, PhoneID))
+	}
+	if err != nil && !errors.Is(err, devices.ErrNotFound) {
+		return false
+	}
+	m.owesStop.Store(false)
 	return true
 }
 

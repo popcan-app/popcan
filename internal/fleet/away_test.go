@@ -210,7 +210,7 @@ func TestAServerThatStartsWhileTheMachineIsAwaySaysSoAtOnce(t *testing.T) {
 	}
 }
 
-func TestAStartThatWasCutOffIsNoFailedStart(t *testing.T) {
+func TestAStartThatWasCutOffIsTriedAgain(t *testing.T) {
 	t.Parallel()
 	for _, err := range []error{wire.ErrUnknown, wire.ErrAway} {
 		m, p, c := distantEnv(t, true)
@@ -218,14 +218,86 @@ func TestAStartThatWasCutOffIsNoFailedStart(t *testing.T) {
 			t.Fatal(err)
 		}
 		p.set(nil, err, false)
-		ticks(t, m, c, 30)
-		if d := seen(t, m); d.GaveUp || len(m.downs) != 0 || p.started() < 10 {
-			t.Fatalf("%v: %+v, counted %d, started %d times", err, d, len(m.downs), p.started())
+		ticks(t, m, c, 3)
+		if d := seen(t, m); d.GaveUp {
+			t.Fatalf("%v: %+v, counted %d", err, d, len(m.downs))
 		}
 		p.set(nil, nil, false)
 		ticks(t, m, c, 2)
 		if d := seen(t, m); d.State != devices.Running {
 			t.Fatalf("%v: %+v", err, d)
+		}
+	}
+}
+
+func TestAPhoneThatBringsItsMachineDownIsGivenUp(t *testing.T) {
+	t.Parallel()
+	for _, err := range []error{wire.ErrUnknown, wire.ErrAway} {
+		m, p, c := distantEnv(t, true)
+		told := 0
+		m.onGaveUp = func() { told++ }
+		if err := p.fake.Stop(t.Context(), PhoneID); err != nil {
+			t.Fatal(err)
+		}
+		starts := p.started()
+		for range 20 {
+			p.set(nil, err, false)
+			ticks(t, m, c, 1)
+			p.set(wire.ErrAway, wire.ErrAway, false)
+			ticks(t, m, c, 5)
+		}
+		p.set(nil, nil, false)
+		ticks(t, m, c, 10)
+		if n := p.started() - starts; n > reviveTries+1 || !seen(t, m).GaveUp || told != 1 {
+			t.Fatalf("%v: started %d times, told %d times: %+v", err, n, told, seen(t, m))
+		}
+		if err := m.Start(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if d := seen(t, m); d.GaveUp || d.State != devices.Running {
+			t.Fatalf("%+v", d)
+		}
+	}
+}
+
+func TestAStopWhileTheMachineIsAwayIsDoneLater(t *testing.T) {
+	t.Parallel()
+	for _, again := range []bool{false, true} {
+		m, p, c := distantEnv(t, false)
+		ctx := t.Context()
+		if _, err := m.row(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if again {
+			if n, err := m.q.PhonePlace(ctx, db.PhonePlaceParams{Machine: "m_1", ID: PhoneID}); err != nil || n != 1 {
+				t.Fatal(n, err)
+			}
+		}
+		if err := m.Start(ctx); err != nil {
+			t.Fatal(err)
+		}
+		ticks(t, m, c, 1)
+		p.set(wire.ErrAway, wire.ErrAway, false)
+		ticks(t, m, c, 10)
+		if err := m.Stop(ctx); err != nil || !m.Off(ctx) {
+			t.Fatal("the owner's word is not kept:", err)
+		}
+		ticks(t, m, c, 10)
+		if again {
+			m.owesStop.Store(false)
+			m.resumed.Store(false)
+		}
+		p.set(nil, nil, false)
+		ticks(t, m, c, 2)
+		if d := seen(t, m); d.State != devices.Stopped || d.Desired != desiredStopped {
+			t.Fatalf("%+v", d)
+		}
+		if err := p.fake.Start(ctx, PhoneID); err != nil {
+			t.Fatal(err)
+		}
+		ticks(t, m, c, 3)
+		if d := seen(t, m); d.State != devices.Running {
+			t.Fatalf("stopped twice: %+v", d)
 		}
 	}
 }

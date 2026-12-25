@@ -43,19 +43,11 @@ func (m *Manager) revive(ctx context.Context, id string, d devices.Device) {
 	if !mu.TryLock() {
 		return
 	}
-	m.mu.Lock()
-	m.downs = slices.DeleteFunc(m.downs, func(t time.Time) bool { return now.Sub(t) >= reviveSpan })
-	if len(m.downs) >= reviveTries {
-		m.gaveUp = true
-		m.mu.Unlock()
+	if !m.count(now) {
 		mu.Unlock()
-		m.log.Error("the phone keeps stopping by itself and is left off", "device", id)
-		if m.onGaveUp != nil {
-			m.reviving.Go(m.onGaveUp)
-		}
 		return
 	}
-	m.downs = append(m.downs, now)
+	m.mu.Lock()
 	m.revived[id] = revival{tries: r.tries + 1, last: now}
 	m.mu.Unlock()
 	m.reviving.Go(func() {
@@ -69,6 +61,11 @@ func (m *Manager) revive(ctx context.Context, id string, d devices.Device) {
 		if err == nil {
 			err = m.turnOn(ctx, row)
 		}
+		if uncertain(err) && ctx.Err() == nil {
+			// The machine answered right before, so it may be the phone that ends it.
+			m.resumed.Store(false)
+			return
+		}
 		if err != nil && (m.goingDown() || waits(err) && ctx.Err() == nil) {
 			m.uncount(id, r)
 			return
@@ -80,6 +77,33 @@ func (m *Manager) revive(ctx context.Context, id string, d devices.Device) {
 		m.log.Warn("device that went down started again", "device", id)
 		m.refresh(ctx, id)
 	})
+}
+
+// count notes a time the phone went down. It is false, and the phone is given up, when there were too many within an hour.
+func (m *Manager) count(now time.Time) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.downs = slices.DeleteFunc(m.downs, func(t time.Time) bool { return now.Sub(t) >= reviveSpan })
+	if len(m.downs) < reviveTries {
+		m.downs = append(m.downs, now)
+		return true
+	}
+	m.gaveUp = true
+	m.log.Error("the phone keeps stopping by itself and is left off", "device", PhoneID)
+	if m.onGaveUp != nil {
+		m.reviving.Go(m.onGaveUp)
+	}
+	return false
+}
+
+// cutStart counts a start that was cut off although the machine answered right before it: the phone may bring its machine
+// down at every start. It is false once that happened too often.
+func (m *Manager) cutStart() bool { return m.count(m.now()) }
+
+func (m *Manager) hasGivenUp() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.gaveUp
 }
 
 // fresh forgets how often the phone stopped by itself, for a start or a stop that somebody asked for.
