@@ -12,7 +12,7 @@ A release is a signed tag on `main`. CI turns it into the image `ghcr.io/popcan-
 - `host/popcan.conf` names the image `main`. The first release changes it to `latest`.
 - Skills run in `ghcr.io/popcan-app/agents`, built from popcan-app/agents. The server's default `agents.image` is the constant `settings.AgentsImage`; a release pins it to a digest whose protocol is `runner.Version`. `internal/scripthost/runner/bundle` must come from the same commit (`make agents AGENTS_REF=<commit>`).
 - External agents' commands run in the `shell-` tags of the same package. `settings.ShellImage` and `SHELL_IMAGE` in `deploy/install.sh` pin one digest, checked by a test; no setting replaces it. To move it, take the digest of `ghcr.io/popcan-app/agents:shell-<commit>` and run `TestITShell` (`internal/app`, tag `it`, `POPCAN_IT_AGENTS=1`, and `POPCAN_IT_SHELL_IMAGE` for a local build; CI runs it on amd64 and arm64 with the pinned digest).
-- The database migrates forward on start (goose). A downgrade means restoring a backup made by the older version.
+- The database migrates forward on start (goose), from the first migration on; one from before it is refused (DECISIONS 350). A downgrade means restoring a backup made by the older version.
 
 ## Checklist
 

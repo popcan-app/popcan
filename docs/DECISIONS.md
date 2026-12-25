@@ -3734,6 +3734,21 @@ These details were decided by the agent and may be revisited.
 - **`lease_request` takes `own`** for a display of the agent's own. Without `display` and `own` it takes the display the work holds, else the main screen, which waits while the owner uses the phone, as the other tools do. Asking for more rights stays on the display the work has. Rejected: a display of its own whenever none is named, because skills and older clients expect the main screen.
 - **Not verified**: a real phone and a real SIP server.
 
+## 350. Nothing keeps old data readable before the launch (2026-12-25, amends 98, 99, 129, 135, 142, 181, 302, 330)
+
+The owner decided this on 2026-12-24. Popcan is not launched, and no installation with old data is left.
+
+- **One migration makes the whole database.** `00372_schema.sql` has the number of the newest one it replaces, so a database that had all of them skips it. The next ones are files of their own again, and a pushed one is not edited (DB-1).
+- **An older database is refused and left as it is.** `store.Open` answers `ErrOlder` when a database has any migration but not this one. The way on is an empty data folder. Rejected: letting the migration run into the first table that exists, which says nothing a person can use.
+- **A backup with such a database is refused before anything is staged**, with the code `older`; else the server would restart into a database that it cannot open. The format number of archives stays 2, because the archives themselves did not change.
+- **An archive names no copy of the phone.** Copies are found by asking the engine, as before.
+- **Skills**: no renames after their apps, no move of old folders, loose widgets or drafts of one skill, no undo of changes without their list of parts, and no device id as the first argument. A repository counts as a workspace whatever its `.gitignore` says.
+- **Text a script types is hashed in a tape wherever it stands in the call**, since a call with wrong arguments is written down too.
+- **Other formats that went**: flat widget blocks (`kind`), the icons `cart` and `mail`, the Wallet format `barcode`, the agent's settings from before connections, separate passwords, codes and passkeys in Stash, and prompts without a file.
+- **What stays**: the features and versions the phone's image names, the version numbers inside signed messages and the format number of backups, because the two sides are updated apart from each other.
+- **How it was checked**: all 162 old files and the new one were run once side by side. Tables, columns, foreign keys, indexes and the two rows a new database starts with were the same. After that `skill_renames` and `skill_applies.approvals` were left out, as nothing reads them. A database that skipped the migration still has them, which does no harm.
+- **Time**: @@TIME@@
+
 ## 351. A mail by its address, a login for the main profile, a clean new profile, a quicker first picture (2026-12-25, amends 100, 156, 310, 331, 338)
 
 These details were decided by the agent and may be revisited.
