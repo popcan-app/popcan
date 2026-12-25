@@ -9,7 +9,16 @@ import {
   type WidgetDefinition as KitWidget,
   type WidgetFieldDef,
 } from "@popcan/ui"
-import type { BackupStatus, Device, HomeWidget, InboxItem, ServerStats, Status, TapAnswer } from "../api/api.gen"
+import type {
+  BackupStatus,
+  Device,
+  HomeWidget,
+  InboxItem,
+  ServerStats,
+  SetupProgress,
+  Status,
+  TapAnswer,
+} from "../api/api.gen"
 import { type MessageKey, t } from "../i18n"
 import { linkPath, panelPath } from "../lib/links"
 import type { TapOutcome } from "../lib/widget-taps"
@@ -319,8 +328,16 @@ export type HomeNeed =
   | { id: string; kind: "ask"; item: InboxItem }
   | { id: "space"; kind: "space"; percent: number; free: number }
   | { id: "key"; kind: "key"; key: string; broken: boolean }
+  | {
+      id: "setup" | "phone"
+      kind: "setup"
+      open: SetupProgress["steps"][number]["step"][]
+      of: number
+      /** The phone cannot come up before the owner does something about it */
+      stuck?: "host" | "space" | "download"
+    }
 
-const needRank = { phone: 0, ask: 1, space: 2, key: 3 } as const
+const needRank = { phone: 0, setup: 1, ask: 2, space: 3, key: 4 } as const
 
 const byNeed = (a: HomeNeed, b: HomeNeed) =>
   needRank[a.kind] - needRank[b.kind] ||
@@ -334,12 +351,25 @@ export interface NeedSources {
   backups?: Pick<BackupStatus, "keys" | "keyBroken">
   /** The key the owner says is saved; nothing while that is not known yet. */
   savedKey?: string
+  setup?: Pick<SetupProgress, "steps" | "phone">
+}
+
+function stuckPhone(phone: SetupProgress["phone"]) {
+  const { code, off, ready, download } = phone
+  if (off || ready || download?.state === "downloading") return undefined
+  return code === "host" || code === "space" || code === "download" ? code : undefined
 }
 
 /** Everything that waits for the owner, each thing once. A sign-in and its copy in the Inbox are one. */
-export function needsOf({ inbox, device, space, backups, savedKey }: NeedSources): HomeNeed[] {
+export function needsOf({ inbox, device, space, backups, savedKey, setup }: NeedSources): HomeNeed[] {
   const out: HomeNeed[] = []
-  if (device && !device.work && (device.offSince || device.gaveUp))
+  const open = setup?.steps.filter((s) => !s.done).map((s) => s.step) ?? []
+  const of = setup?.steps.length ?? 0
+  const stuck = setup && stuckPhone(setup.phone)
+  if (stuck) out.push({ id: "phone", kind: "setup", open, of, stuck })
+  if (open.length > 0) out.push({ id: "setup", kind: "setup", open, of })
+  const neverOn = setup?.phone.off === true && open.includes("services") && !device?.gaveUp
+  if (!stuck && !neverOn && device && !device.work && (device.offSince || device.gaveUp))
     out.push({ id: "phone", kind: "phone", gaveUp: device.gaveUp === true, restart: device.state === "failed" })
   const seen = new Set<string>()
   for (const item of inbox ?? []) {

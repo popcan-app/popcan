@@ -342,6 +342,26 @@ test("a phone that starts or works needs nothing", () => {
   expect(ofPhone({ gaveUp: true })).toEqual(["phone"])
 })
 
+const setupWith = (open: string[], phone: object = { off: true, ready: false }) =>
+  ({
+    steps: ["access", "services", "agent"].map((step) => ({ step, done: !open.includes(step) })),
+    phone,
+  }) as NeedSources["setup"]
+
+test("an unfinished setup waits on Home with its open steps", () => {
+  const off = { offSince: 5 } as NeedSources["device"]
+  expect(needsOf({ setup: setupWith([]) })).toEqual([])
+  expect(needsOf({ setup: setupWith(["agent"]) })).toMatchObject([{ kind: "setup", open: ["agent"], of: 3 }])
+  expect(ids(needsOf({ setup: setupWith(["services"]), device: off }))).toEqual(["setup"])
+  expect(ids(needsOf({ setup: setupWith(["agent"]), device: off }))).toEqual(["phone", "setup"])
+  const stuck = setupWith([], { off: false, ready: false, code: "host" })
+  expect(needsOf({ setup: stuck, device: { gaveUp: true } as NeedSources["device"] })).toMatchObject([
+    { id: "phone", kind: "setup", stuck: "host" },
+  ])
+  const again = { off: false, ready: false, code: "download", download: { state: "downloading" } }
+  expect(needsOf({ setup: setupWith([], again) })).toEqual([])
+})
+
 test("an answered row stays in place until the same thing comes back", () => {
   const needs = needsOf({ inbox: [ask("a"), ask("b", { createdAt: 2 })] })
   const [b, a] = needs

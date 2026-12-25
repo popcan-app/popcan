@@ -34,7 +34,7 @@ test("a list is called empty only once it is loaded", () => {
 test("Home and the standing permissions load before they say there is nothing", () => {
   const pages = [
     [<Today key="t" now={1_800_000_000_000} />, "Nothing planned today"],
-    [<NeedsYou key="n" device={q({ loading: true })} />, "Nothing needs you"],
+    [<NeedsYou key="n" device={q({ loading: true })} setup={q({ loading: true })} />, "Nothing needs you"],
     [<Grants key="i" />, "No steps are allowed always"],
   ] as const
   for (const [page, empty] of pages) {

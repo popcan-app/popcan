@@ -20,6 +20,7 @@ import {
   settingsPut,
   type BackupKeyShown,
   type Device,
+  type SetupProgress,
 } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
@@ -32,6 +33,7 @@ import { AskRow, useNeedRows, type RowProps, type Settle } from "./ask-row"
 import { ShownKey } from "../backups-key"
 import { shortKey } from "../backups-model"
 import { STORAGE_PATH } from "../addresses"
+import { SetupRow } from "../setup/home-row"
 import { needsOf, type HomeNeed, type NeedRows } from "../home-model"
 
 const stripTitle = (count: number) => t("ui.needsYouStrip.title", { count })
@@ -172,6 +174,8 @@ export function NeedsList({
               )
             case "phone":
               return <PhoneRow key={need.id} need={need} {...common} />
+            case "setup":
+              return <SetupRow key={need.id} need={need} />
             case "space":
               return <SpaceRow key={need.id} need={need} />
             default:
@@ -199,11 +203,12 @@ export function NeedsList({
 const missing = (q: Query<unknown>) => q.error !== undefined && q.data === undefined
 const waits = (q: Query<unknown>) => q.error === undefined && q.data === undefined
 
-export function NeedsYou({ device }: { device: Query<Device> }) {
+export function NeedsYou({ device, setup }: { device: Query<Device>; setup: Query<SetupProgress> }) {
   const shell = useShellStatus()
   const inbox = useQuery("home-needs", () => inboxList({ filter: "needs", limit: 50 }), 15_000)
   const backups = useQuery("backups-status", () => backupsStatus(), 60_000)
   const needs = needsOf({
+    setup: setup.data,
     inbox: inbox.data?.items,
     device: device.data,
     space: shell.data,
@@ -215,7 +220,7 @@ export function NeedsYou({ device }: { device: Query<Device> }) {
     inbox.data ? inbox.data.counts.needs - inbox.data.items.length : 0,
   )
 
-  const sources = [inbox, device, backups, shell]
+  const sources = [inbox, device, backups, shell, setup]
   const failed = sources.filter(missing)
   const loading = sources.some(waits)
   const before = useRef<number>(undefined)
@@ -226,7 +231,7 @@ export function NeedsYou({ device }: { device: Query<Device> }) {
     before.current = waiting
   }, [loading, waiting])
 
-  const reloads = [inbox.reload, device.reload, backups.reload, shell.reload]
+  const reloads = [inbox.reload, device.reload, backups.reload, shell.reload, setup.reload]
   const onChanged = () => {
     for (const reload of reloads) reload()
   }

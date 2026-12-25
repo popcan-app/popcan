@@ -35,6 +35,7 @@ import { useState, useSyncExternalStore, type ReactNode } from "react"
 import {
   calendarRange,
   deviceGet,
+  setupProgress,
   homeLayoutPut,
   homeLayoutReset,
   homeServer,
@@ -92,6 +93,7 @@ import {
   type WidgetTarget,
 } from "./home-model"
 import { NeedsYou } from "./requests/home-needs"
+import { unasked } from "./setup/model"
 import { runStatus } from "./tasks-model"
 import { STORAGE_PATH, agentPath } from "./addresses"
 import { WidgetPictureDialog } from "./widget-picture"
@@ -528,6 +530,7 @@ export default function HomePage({ match }: RouteProps) {
   const now = useNow(60_000)
   const q = useQuery("home-widgets", loadWidgets, 30_000)
   const device = useQuery("device", () => deviceGet(), 30_000)
+  const setup = useQuery("setup-progress", () => setupProgress(), 15_000)
   const server = useQuery("home-server", () => homeServer(), 15_000)
   const settings = useQuery("home-settings", () => settingsList())
   useSyncExternalStore(taps.subscribe, taps.version, taps.version)
@@ -627,9 +630,13 @@ export default function HomePage({ match }: RouteProps) {
           <p className="text-2xl font-medium tracking-tight [overflow-wrap:anywhere] md:text-3xl" dir="auto">
             {greeting(now, settingMap(settings.data).get("server.ownerName")?.value)}
           </p>
-          <TaskComposer prompt={promptOf(match.query)} />
+          {unasked(setup.data) && !match.query.has("prompt") ? (
+            <p className="text-base text-pretty text-muted-foreground">{t("setup.home.waiting")}</p>
+          ) : (
+            <TaskComposer prompt={promptOf(match.query)} />
+          )}
         </div>
-        <NeedsYou device={device} />
+        <NeedsYou device={device} setup={setup} />
         <section aria-labelledby="home-widgets" className="grid min-w-0 gap-2">
           <div className="flex min-h-7 min-w-0 flex-wrap items-center justify-between gap-2">
             <h2 id="home-widgets" className="text-sm font-medium">
