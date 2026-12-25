@@ -51,7 +51,7 @@ type Phone struct {
 type Progress struct {
 	Steps      []StepView `json:"steps"`
 	Finished   bool       `json:"finished" doc:"No step is open. The phone does not count"`
-	AgentReady bool       `json:"agentReady" doc:"What the step agent chose is connected, or no agent was chosen"`
+	AgentReady bool       `json:"agentReady" doc:"What the step agent chose is connected and its last try did not fail, or no agent was chosen"`
 	Phone      Phone      `json:"phone"`
 }
 

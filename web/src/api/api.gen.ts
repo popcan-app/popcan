@@ -3048,6 +3048,8 @@ export type HelpVisit = {
   display: number
   expires: number
   mode: "view" | "control"
+  /** The owner is signing in on this screen, so nobody else sees it until they finish */
+  private: boolean
 }
 
 export type Holder = {
@@ -5101,7 +5103,7 @@ export type SetupPhone = {
 }
 
 export type SetupProgress = {
-  /** What the step agent chose is connected, or no agent was chosen */
+  /** What the step agent chose is connected and its last try did not fail, or no agent was chosen */
   agentReady: boolean
   /** No step is open. The phone does not count */
   finished: boolean

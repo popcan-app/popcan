@@ -20,11 +20,13 @@ export interface EntryProps {
   text?: ReactNode
   /** Said under the text, that what was open is still there. */
   kept?: boolean
+  /** The line at the bottom; the address of this Popcan when not given. */
+  foot?: string
   children?: ReactNode
 }
 
 /** One question of the sign-in with its picture. A field marked data-first gets the focus, else the title does. */
-export function Entry({ step, art, count, off, title, text, kept, children }: EntryProps) {
+export function Entry({ step, art, count, off, title, text, kept, foot, children }: EntryProps) {
   const root = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (step) root.current?.querySelector<HTMLElement>("[data-first] input")?.focus({ preventScroll: true })
@@ -48,7 +50,7 @@ export function Entry({ step, art, count, off, title, text, kept, children }: En
         stage={<ArtStage art={art} count={count} off={off} />}
         footer={
           <p className="w-full truncate text-sm text-muted-foreground">
-            <bdi>{typeof window === "undefined" ? "" : window.location.host}</bdi>
+            <bdi>{foot ?? (typeof window === "undefined" ? "" : window.location.host)}</bdi>
           </p>
         }
       >

@@ -155,11 +155,20 @@ func TestTheHelperSeesTheScreenUntilTheOwnerTakesItBack(t *testing.T) {
 	if post() != http.StatusGone {
 		t.Fatal("claimed twice")
 	}
-	r, err := c.Get(e.Server.URL + "/api/v1/help/visit")
-	if err != nil || r.StatusCode != http.StatusOK {
-		t.Fatal(err, r.StatusCode)
+	for _, hidden := range []bool{true, false} {
+		pmu.Lock()
+		private = hidden
+		pmu.Unlock()
+		r, err := c.Get(e.Server.URL + "/api/v1/help/visit")
+		if err != nil || r.StatusCode != http.StatusOK {
+			t.Fatal(err, r.StatusCode)
+		}
+		var v help.Visit
+		if err := json.NewDecoder(r.Body).Decode(&v); err != nil || v.Private != hidden || v.Mode != help.ModeControl {
+			t.Fatalf("%+v %v", v, err)
+		}
+		_ = r.Body.Close()
 	}
-	_ = r.Body.Close()
 	u, _ := url.Parse(e.Server.URL)
 	ws, _, err := websocket.Dial(t.Context(), "ws"+strings.TrimPrefix(e.Server.URL, "http")+"/api/v1/help/screen", &websocket.DialOptions{HTTPHeader: http.Header{"Cookie": {jar.Cookies(&url.URL{Scheme: "http", Host: u.Host, Path: "/api/v1/help"})[0].String()}}})
 	if err != nil {
@@ -183,7 +192,7 @@ func TestTheHelperSeesTheScreenUntilTheOwnerTakesItBack(t *testing.T) {
 	if _, _, err := ws.Read(ctx); err == nil {
 		t.Fatal("the screen stayed open")
 	}
-	r, _ = c.Get(e.Server.URL + "/api/v1/help/visit")
+	r, _ := c.Get(e.Server.URL + "/api/v1/help/visit")
 	if r.StatusCode != http.StatusGone {
 		t.Fatal(r.StatusCode)
 	}

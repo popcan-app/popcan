@@ -33,6 +33,7 @@ type Visit struct {
 	Mode    string `json:"mode" enum:"view,control"`
 	Display int    `json:"display"`
 	Expires int64  `json:"expires"`
+	Private bool   `json:"private" doc:"The owner is signing in on this screen, so nobody else sees it until they finish"`
 }
 
 func owner(ctx context.Context) error {
@@ -56,7 +57,9 @@ func httpErr(err error) error {
 	return api.Fail(err, "help failed")
 }
 
-func visit(l Link) Visit { return Visit{Mode: l.Mode, Display: l.Display, Expires: l.Expires} }
+func (s *Service) visit(l Link) Visit {
+	return Visit{Mode: l.Mode, Display: l.Display, Expires: l.Expires, Private: s.d.Private(l.Display)}
+}
 
 func Register(s *api.Server, h *Service) {
 	s.PrefixSchemas(reflect.TypeFor[Link]().PkgPath(), "Help")
@@ -120,7 +123,7 @@ func Register(s *api.Server, h *Service) {
 			return &struct {
 				SetCookie http.Cookie `header:"Set-Cookie"`
 				Body      Visit
-			}{SetCookie: api.CookieFor(r, Cookie, key, max(age, 1)), Body: visit(l)}, nil
+			}{SetCookie: api.CookieFor(r, Cookie, key, max(age, 1)), Body: h.visit(l)}, nil
 		})
 	api.Register(s, api.Public(huma.Operation{OperationID: "help-visit", Method: http.MethodGet, Path: "/api/v1/help/visit", Summary: "What the helper's key opens, while its link works", Tags: tags}),
 		func(ctx context.Context, in *struct {
@@ -136,7 +139,7 @@ func Register(s *api.Server, h *Service) {
 			if !ok {
 				return nil, huma.Error410Gone(ErrGone.Error())
 			}
-			return &struct{ Body Visit }{Body: visit(l)}, nil
+			return &struct{ Body Visit }{Body: h.visit(l)}, nil
 		})
 	s.Mux.HandleFunc("GET /api/v1/help/screen", func(w http.ResponseWriter, r *http.Request) {
 		if !sameOrigin(r) {

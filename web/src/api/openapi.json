@@ -11188,12 +11188,17 @@
               "control"
             ],
             "type": "string"
+          },
+          "private": {
+            "description": "The owner is signing in on this screen, so nobody else sees it until they finish",
+            "type": "boolean"
           }
         },
         "required": [
           "mode",
           "display",
-          "expires"
+          "expires",
+          "private"
         ],
         "type": "object"
       },
@@ -18675,7 +18680,7 @@
         "additionalProperties": false,
         "properties": {
           "agentReady": {
-            "description": "What the step agent chose is connected, or no agent was chosen",
+            "description": "What the step agent chose is connected and its last try did not fail, or no agent was chosen",
             "type": "boolean"
           },
           "finished": {
