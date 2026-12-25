@@ -616,3 +616,32 @@ test("the filter for blocked stays in reach when there is nothing else", async (
   )
   await talkRow()
 })
+
+test("each number of a contact has its own Call, Message and Copy, from the line that is chosen", async () => {
+  const two = { ...contact, phones: [...contact.phones, { label: "work", value: "+1 555 0177" }] }
+  answers["GET /api/v1/contacts"] = { items: [two], total: 1 }
+  answers["GET /api/v1/contacts/p1"] = two
+  const work = { ...line, id: "l2", label: "Work", number: "+15550122" }
+  answers["GET /api/v1/numbers"] = {
+    lines: [line, work],
+    accounts: [],
+    blocked: [],
+    paused: false,
+    unread: 0,
+    threads: 1,
+  }
+  open("/contacts?person=p1", true)
+  for (const { value } of two.phones) {
+    await until(() => button(t("contacts.person.callValue", { number: value })), "Call")
+    expect(button(t("contacts.person.messageValue", { number: value }))).toBeDefined()
+    expect(button(t("contacts.person.copy", { value }))).toBeDefined()
+  }
+  await until(
+    () => all("[role=combobox], button").find((b) => label(b)?.startsWith(t("contacts.person.from"))),
+    "Call and write from",
+  )
+  await press(t("contacts.person.messageValue", { number: "+1 555 0177" }))
+  await until(() => location.pathname === "/calls", "the new message")
+  const to = new URLSearchParams(location.search)
+  expect([to.get("to"), to.get("line")]).toEqual(["+15550177", "l1"])
+})
