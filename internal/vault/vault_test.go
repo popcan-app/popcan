@@ -197,7 +197,7 @@ func TestListAndImport(t *testing.T) {
 	if _, err := s.Create(ctx, StashInput{Kind: KindLogin, Name: "Bound", Apps: []string{"com.example.shop", "com.example.shop@10"}}, you); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Create(ctx, StashInput{Kind: KindLogin, Name: "BadApp", Apps: []string{"com.example.shop@0"}}, you); !errors.Is(err, ErrInvalid) {
+	if _, err := s.Create(ctx, StashInput{Kind: KindLogin, Name: "BadApp", Apps: []string{"com.example.shop@1000"}}, you); !errors.Is(err, ErrInvalid) {
 		t.Fatal("expected invalid app target error")
 	}
 	if _, err := s.Create(ctx, StashInput{Kind: KindLogin, Name: "BadApp2", Apps: []string{"not-a-package"}}, you); !errors.Is(err, ErrInvalid) {

@@ -601,7 +601,7 @@ WHERE own = 0 AND deleted_at = 0 AND joined_into = ''
     OR ?1 = 'passkey' AND passkeys > 0)
   AND (CAST(?2 AS TEXT) = '' OR kind = ?2)
   AND (CAST(?3 AS TEXT) = '' OR instr(lower(name || ' ' || slug || ' ' || username || ' ' || email || ' ' || sites || ' ' || apps), lower(?3)) > 0)
-  AND (CAST(?4 AS TEXT) = '' OR EXISTS (SELECT 1 FROM json_each(stash_entries.apps) WHERE json_each.value = ?4))
+  AND (CAST(?4 AS TEXT) = '' OR EXISTS (SELECT 1 FROM json_each(stash_entries.apps) WHERE json_each.value IN (?4, ?4 || '@0')))
   AND (lower(name) > lower(?5) OR (lower(name) = lower(?5) AND id > ?6))
 ORDER BY lower(name), id
 LIMIT ?7

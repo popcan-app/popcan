@@ -7,7 +7,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -17,12 +16,13 @@ const (
 )
 
 // AutofillAppBinding is one app a Stash entry is bound to, with the signing certificate remembered for it. Target is the
-// stored binding string ("com.pkg" or "com.pkg@<user>"); Cert is the base64url SHA-256 of the signing certificate, empty
+// stored binding string ("com.pkg", "com.pkg@<user>", or "com.pkg@0" for the main profile alone, which sets Main); Cert is the base64url SHA-256 of the signing certificate, empty
 // until the first confirmed fill binds it (trust on first use).
 type AutofillAppBinding struct {
 	Target  string
 	Package string
 	User    int
+	Main    bool
 	Cert    string
 }
 
@@ -78,11 +78,11 @@ func (s *Service) AutofillRecords(ctx context.Context) ([]AutofillRecord, error)
 		var apps []string
 		_ = json.Unmarshal([]byte(r.Apps), &apps)
 		for _, target := range apps {
-			pkg, user, ok := deviceapi.ParseAppTarget(target)
+			pkg, user, main, ok := loginApp(target)
 			if !ok {
 				continue
 			}
-			rec.Apps = append(rec.Apps, AutofillAppBinding{Target: target, Package: pkg, User: user, Cert: certs[r.ID+"\x00"+target]})
+			rec.Apps = append(rec.Apps, AutofillAppBinding{Target: target, Package: pkg, User: user, Main: main, Cert: certs[r.ID+"\x00"+target]})
 		}
 		out = append(out, rec)
 	}
@@ -157,7 +157,7 @@ func (s *Service) AutofillFilled(ctx context.Context, since time.Time, f func(pa
 // AutofillBindCert remembers the signing certificate of an app binding that had none, on the first confirmed fill. It
 // never overwrites a cert already bound, so a repackaged app with a different certificate can never rebind an entry.
 func (s *Service) AutofillBindCert(ctx context.Context, entryID, target, cert string) error {
-	if _, _, ok := deviceapi.ParseAppTarget(target); cert == "" || !ok {
+	if _, _, _, ok := loginApp(target); cert == "" || !ok {
 		return ErrInvalid
 	}
 	return s.st.Q.StashBindAppCert(ctx, db.StashBindAppCertParams{EntryID: entryID, Target: target, Cert: cert})

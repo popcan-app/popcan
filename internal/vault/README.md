@@ -86,3 +86,5 @@ passwords filled lately to the mask after a restart. The matching itself lives i
 ## Slots (DECISIONS 150)
 
 A slot (`stash_slots`, `slots.go`) is a place a skill declared: a key, a kind (`account`, `secret`, `card`), fields, apps and sites, and the id of the entry that fills it. `SyncSlots` makes the table match the approved skills. The skills that use a slot already decide its kind and title; a newcomer with another kind is left out. It never changes or deletes an entry, and a slot that is filled stays when no skill declares it any more. A new slot is linked by itself only when exactly one entry that is not `me` is bound to its place, and never for a card. `stash-slots` lists them without values; `stash-slot-link` is for the owner's session only.
+
+An app of a login is `com.example.shop` for that app in every Android profile, `com.example.shop@10` for the profile 10 alone and `com.example.shop@0` for the main profile alone. Autofill, passkeys and sign-ins follow it.

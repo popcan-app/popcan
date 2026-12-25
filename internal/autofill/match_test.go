@@ -80,6 +80,15 @@ func TestMatchUserScopedBinding(t *testing.T) {
 	}
 }
 
+func TestALoginOfTheMainProfileIsNotOfferedInAnother(t *testing.T) {
+	recs := []vault.AutofillRecord{rec("main", nil, vault.AutofillAppBinding{Target: "com.a@0", Package: "com.a", Main: true, Cert: "C1"})}
+	for user, want := range map[int]int{0: 1, 10: 0} {
+		if got := match(parseQuery("com.a", user, []string{"C1"}, ""), recs); len(got) != want {
+			t.Errorf("profile %d: %v", user, ids(got))
+		}
+	}
+}
+
 func TestMatchSite(t *testing.T) {
 	recs := []vault.AutofillRecord{
 		rec("exact", []string{"example.com"}),

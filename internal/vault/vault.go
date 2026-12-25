@@ -172,7 +172,7 @@ type StashInput struct {
 	Note     string        `json:"note,omitempty" maxLength:"2000"`
 	Meta     *StashMeta    `json:"meta,omitempty"`
 	Sites    []string      `json:"sites,omitempty" maxItems:"32"`
-	Apps     []string      `json:"apps,omitempty" maxItems:"32"`
+	Apps     []string      `json:"apps,omitempty" maxItems:"32" doc:"A package is that app in every Android profile, com.example.shop@10 only in the profile 10 and com.example.shop@0 only in the main one"`
 
 	// Literal keeps a value that looks like a reference as it is.
 	Literal bool `json:"-"`
@@ -369,14 +369,27 @@ func cleanApps(in []string) ([]string, error) {
 		if s == "" {
 			continue
 		}
-		pkg, user, ok := deviceapi.ParseAppTarget(s)
+		pkg, user, main, ok := loginApp(s)
 		if !ok {
 			return nil, ErrInvalid
 		}
-		out = append(out, deviceapi.FormatAppTarget(pkg, user))
+		s = deviceapi.FormatAppTarget(pkg, user)
+		if main {
+			s += mainOnly
+		}
+		out = append(out, s)
 	}
 	slices.Sort(out)
 	return slices.Compact(out), nil
+}
+
+// mainOnly ends an app of a login that is for the main profile alone. Without a profile the login is for the app in every one.
+const mainOnly = "@0"
+
+func loginApp(s string) (pkg string, user int, main, ok bool) {
+	s, main = strings.CutSuffix(s, mainOnly)
+	pkg, user, ok = deviceapi.ParseAppTarget(s)
+	return pkg, user, main, ok && (!main || user == 0)
 }
 
 func cleanFields(in []StashField) []StashField {
@@ -1056,7 +1069,7 @@ func (s *Service) Import(ctx context.Context, data []byte, by StashActor) (Stash
 				in.Value = &l.Password
 			}
 			in.Sites, in.Apps = csvimport.Places(l.URL)
-			in.Apps = slices.DeleteFunc(in.Apps, func(a string) bool { _, _, ok := deviceapi.ParseAppTarget(a); return !ok })
+			in.Apps = slices.DeleteFunc(in.Apps, func(a string) bool { _, _, _, ok := loginApp(a); return !ok })
 			if _, err := totp.ParseSecret(l.TOTP); err == nil && l.TOTP != "" {
 				in.Seed = &l.TOTP
 			}

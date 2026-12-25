@@ -16,7 +16,7 @@ WHERE own = 0 AND deleted_at = 0 AND joined_into = ''
     OR sqlc.arg(holds) = 'passkey' AND passkeys > 0)
   AND (CAST(sqlc.arg(kind) AS TEXT) = '' OR kind = sqlc.arg(kind))
   AND (CAST(sqlc.arg(q) AS TEXT) = '' OR instr(lower(name || ' ' || slug || ' ' || username || ' ' || email || ' ' || sites || ' ' || apps), lower(sqlc.arg(q))) > 0)
-  AND (CAST(sqlc.arg(app) AS TEXT) = '' OR EXISTS (SELECT 1 FROM json_each(stash_entries.apps) WHERE json_each.value = sqlc.arg(app)))
+  AND (CAST(sqlc.arg(app) AS TEXT) = '' OR EXISTS (SELECT 1 FROM json_each(stash_entries.apps) WHERE json_each.value IN (sqlc.arg(app), sqlc.arg(app) || '@0')))
   AND (lower(name) > lower(sqlc.arg(after_name)) OR (lower(name) = lower(sqlc.arg(after_name)) AND id > sqlc.arg(after_id)))
 ORDER BY lower(name), id
 LIMIT sqlc.arg(lim);

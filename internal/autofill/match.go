@@ -106,7 +106,7 @@ func appMatch(q query, r vault.AutofillRecord) (target, cert string, ok bool) {
 		return "", "", false
 	}
 	for _, b := range r.Apps {
-		if b.Package != q.pkg || (b.User != 0 && b.User != q.user) {
+		if b.Package != q.pkg || (b.User != 0 || b.Main) && b.User != q.user {
 			continue
 		}
 		if b.Cert != "" {

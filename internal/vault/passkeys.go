@@ -122,11 +122,11 @@ func covers(users, others []int) bool {
 func profilesOf(apps []string) []int {
 	var out []int
 	for _, a := range apps {
-		_, user, ok := deviceapi.ParseAppTarget(a)
+		_, user, main, ok := loginApp(a)
 		if !ok {
 			continue
 		}
-		if user == 0 {
+		if user == 0 && !main {
 			return nil
 		}
 		if !slices.Contains(out, user) {

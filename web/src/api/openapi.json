@@ -20996,6 +20996,7 @@
             "type": "string"
           },
           "apps": {
+            "description": "A package is that app in every Android profile, com.example.shop@10 only in the profile 10 and com.example.shop@0 only in the main one",
             "items": {
               "type": "string"
             },
@@ -21338,6 +21339,7 @@
             "type": "string"
           },
           "apps": {
+            "description": "A package is that app in every Android profile, com.example.shop@10 only in the profile 10 and com.example.shop@0 only in the main one",
             "items": {
               "type": "string"
             },

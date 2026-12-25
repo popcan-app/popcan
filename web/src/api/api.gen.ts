@@ -5745,6 +5745,7 @@ export type StashDeleted = {
 export type StashEdit = {
   /** Who may use it; ask for a new entry and unchanged for a stored one when left out */
   access?: "me" | "ask" | "all"
+  /** A package is that app in every Android profile, com.example.shop@10 only in the profile 10 and com.example.shop@0 only in the main one */
   apps?: string[]
   cvc?: string
   email?: string
@@ -5836,6 +5837,7 @@ export type StashImportResult = {
 export type StashInput = {
   /** Who may use it; ask for a new entry and unchanged for a stored one when left out */
   access?: "me" | "ask" | "all"
+  /** A package is that app in every Android profile, com.example.shop@10 only in the profile 10 and com.example.shop@0 only in the main one */
   apps?: string[]
   cvc?: string
   email?: string
