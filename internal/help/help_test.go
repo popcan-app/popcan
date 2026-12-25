@@ -3,6 +3,7 @@ package help_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -247,6 +248,51 @@ func TestALinkOutlivesARestartAndKeepsOnlyHashes(t *testing.T) {
 		if len(r.TokenHash) != 0 || len(r.HelperHash) != 0 {
 			t.Fatalf("an ended link kept its hashes: %+v", r)
 		}
+	}
+}
+
+func TestAnEndThatIsNotStoredIsSaidAndStoredLater(t *testing.T) {
+	st, err := store.Open(t.Context(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	h := help.New(help.Deps{Screen: &screen{}, Audit: &audit{}, Q: st.Q})
+	l, tok, err := h.Create(help.ModeControl, 10, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, key, err := h.Claim(tok)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		"CREATE TRIGGER full_ins BEFORE INSERT ON help_links BEGIN SELECT RAISE(FAIL, 'full'); END",
+		"CREATE TRIGGER full_upd BEFORE UPDATE ON help_links BEGIN SELECT RAISE(FAIL, 'full'); END",
+	} {
+		if _, err := st.DB.ExecContext(t.Context(), q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := h.Revoke(l.ID); !errors.Is(err, help.ErrStore) {
+		t.Fatalf("the owner did not hear of it: %v", err)
+	}
+	if _, ok := h.Helper(key); ok {
+		t.Fatal("the helper stayed")
+	}
+	h.Links()
+	for _, q := range []string{"DROP TRIGGER full_ins", "DROP TRIGGER full_upd"} {
+		if _, err := st.DB.ExecContext(t.Context(), q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h.Links()
+	again := help.New(help.Deps{Screen: &screen{}, Audit: &audit{}, Q: st.Q})
+	if err := again.Load(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := again.Helper(key); ok {
+		t.Fatal("the link came back after a restart")
 	}
 }
 

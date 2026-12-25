@@ -18,10 +18,11 @@ import {
 import { X } from "lucide-react"
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import { devicesMicrophoneSay, helpCreate, helpList, helpRevoke, voiceStatus, type HelpLink } from "../api/api.gen"
+import { ApiError } from "../api/request"
 import { t, type MessageKey } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { announce } from "../lib/announcer"
-import { copy } from "../lib/act"
+import { ErrorLine, copy, errorText } from "../lib/act"
 import { clock, preciseClock } from "../lib/format"
 import { sayProblem, usePhoneCaptions, type CaptionsProblem, type SayProblem } from "../lib/phone-captions"
 import { useQuery } from "../lib/use-query"
@@ -185,13 +186,16 @@ export function HelpDialog({ display, onClose }: { display: number; onClose: () 
   const url = path && cur ? `${window.location.origin}${path}` : undefined
   const revoke = (id: string) => {
     setBusy(true)
+    setError(undefined)
     helpRevoke({ id })
-      .then(() => {
-        setPath(undefined)
+      .then(() => setPath(undefined))
+      .catch((e: unknown) => {
+        if (!(e instanceof ApiError && e.status === 410)) setError(errorText(e))
+      })
+      .finally(() => {
+        setBusy(false)
         links.reload()
       })
-      .catch(() => setError(t("app.error")))
-      .finally(() => setBusy(false))
   }
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -256,7 +260,6 @@ export function HelpDialog({ display, onClose }: { display: number; onClose: () 
                 </Select>
               </Field>
               <Callout tone="neutral" title={t("a11y.help.warning")} />
-              {error ? <p className="text-sm text-destructive">{error}</p> : null}
               <div>
                 <Button type="submit" size="sm" loading={busy} disabled={busy}>
                   {t("a11y.help.create")}
@@ -264,6 +267,7 @@ export function HelpDialog({ display, onClose }: { display: number; onClose: () 
               </div>
             </form>
           )}
+          <ErrorLine text={error} />
           {links.data && links.data.recent.length > 0 ? (
             <section className="grid gap-1 text-sm text-muted-foreground">
               <h3 className="font-medium text-foreground">{t("a11y.help.recent")}</h3>

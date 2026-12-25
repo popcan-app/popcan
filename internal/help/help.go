@@ -38,6 +38,7 @@ var (
 	ErrInvalid = errors.New("help: invalid request")
 	ErrGone    = errors.New("help: this link was used already, has expired or was taken back")
 	ErrPrivate = errors.New("help: the owner is signing in on this screen")
+	ErrStore   = errors.New("help: the helper is out, but the end of this link is not stored yet")
 )
 
 // Link is what the owner sees of a help link. Its secret is shown once, when it is made.
@@ -91,6 +92,8 @@ type Service struct {
 	mu     sync.Mutex
 	cur    *link
 	recent []Link
+	// owed are ended links whose end the database did not take yet.
+	owed []Link
 }
 
 func New(d Deps) *Service {
@@ -110,17 +113,40 @@ func secret() (string, [32]byte) {
 	return s, sha256.Sum256([]byte(s))
 }
 
-func (s *Service) save(l Link, token, helper [32]byte) {
+func (s *Service) save(l Link, token, helper [32]byte) error {
 	if s.d.Q == nil {
-		return
+		return nil
 	}
 	p := db.SaveHelpLinkParams{ID: l.ID, Mode: l.Mode, Display: int64(l.Display), CreatedAt: l.Created, ExpiresAt: l.Expires, OpenedAt: l.Opened, TokenHash: []byte{}, HelperHash: []byte{}, State: l.State, Ended: l.Ended, Inputs: int64(l.Inputs)}
 	if l.State != StateEnded {
 		p.TokenHash, p.HelperHash = token[:], helper[:]
 	}
 	ctx := context.Background()
-	_ = s.d.Q.SaveHelpLink(ctx, p)
+	if err := s.d.Q.SaveHelpLink(ctx, p); err != nil {
+		return err
+	}
 	_ = s.d.Q.PruneHelpLinks(ctx)
+	return nil
+}
+
+func (s *Service) saveEnd(l Link) error {
+	if err := s.save(l, [32]byte{}, [32]byte{}); err != nil {
+		s.mu.Lock()
+		s.owed = append(s.owed, l)
+		s.mu.Unlock()
+		return ErrStore
+	}
+	return nil
+}
+
+func (s *Service) settle() {
+	s.mu.Lock()
+	owed := s.owed
+	s.owed = nil
+	s.mu.Unlock()
+	for _, l := range owed {
+		_ = s.saveEnd(l)
+	}
 }
 
 // Load takes up the links of the last run: one still in time goes on, with the helper who opened it; the rest end.
@@ -147,7 +173,7 @@ func (s *Service) Load(ctx context.Context) error {
 				why = "replaced"
 			}
 			l.State, l.Ended = StateEnded, why
-			s.save(l, token, helper)
+			_ = s.saveEnd(l)
 			s.record(l.ID, "help-"+why)
 			ended = append(ended, l)
 			continue
@@ -157,7 +183,7 @@ func (s *Service) Load(ctx context.Context) error {
 		c.ctx, c.cancel = context.WithCancel(context.Background())
 		s.mu.Lock()
 		s.cur = c
-		c.timer = time.AfterFunc(time.Unix(l.Expires, 0).Sub(now), func() { s.end(c, "expired") })
+		c.timer = time.AfterFunc(time.Unix(l.Expires, 0).Sub(now), func() { _ = s.end(c, "expired") })
 		s.mu.Unlock()
 	}
 	s.mu.Lock()
@@ -193,25 +219,25 @@ func (s *Service) Create(mode string, minutes, display int) (Link, string, error
 	s.mu.Lock()
 	old := s.cur
 	s.cur = l
-	l.timer = time.AfterFunc(time.Duration(minutes)*time.Minute, func() { s.end(l, "expired") })
+	l.timer = time.AfterFunc(time.Duration(minutes)*time.Minute, func() { _ = s.end(l, "expired") })
 	out := l.Link
 	s.mu.Unlock()
-	s.save(out, hash, [32]byte{})
+	_ = s.save(out, hash, [32]byte{})
 	if old != nil {
 		why := "replaced"
 		if now.Unix() >= old.Expires {
 			why = "expired"
 		}
-		s.end(old, why)
+		_ = s.end(old, why)
 	}
 	return out, tok, nil
 }
 
-func (s *Service) end(l *link, why string) {
+func (s *Service) end(l *link, why string) error {
 	s.mu.Lock()
 	if l.State == StateEnded {
 		s.mu.Unlock()
-		return
+		return nil
 	}
 	l.State, l.Ended, l.Watching = StateEnded, why, false
 	l.timer.Stop()
@@ -224,12 +250,13 @@ func (s *Service) end(l *link, why string) {
 	}
 	out := l.Link
 	s.mu.Unlock()
-	s.save(out, [32]byte{}, [32]byte{})
 	l.cancel()
+	err := s.saveEnd(out)
 	s.record(l.ID, "help-"+why)
+	return err
 }
 
-// Revoke ends a link at once, and the helper's screen with it.
+// Revoke ends a link at once, and the helper's screen with it. ErrStore says a restart could still bring the link back.
 func (s *Service) Revoke(id string) error {
 	s.mu.Lock()
 	l := s.cur
@@ -237,12 +264,12 @@ func (s *Service) Revoke(id string) error {
 	if l == nil || l.ID != id {
 		return ErrGone
 	}
-	s.end(l, "revoked")
-	return nil
+	return s.end(l, "revoked")
 }
 
 // Links is the current link, if any, and the ones that ended lately.
 func (s *Service) Links() (*Link, []Link) {
+	s.settle()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var cur *Link
@@ -284,7 +311,7 @@ func (s *Service) Claim(token string) (Link, string, error) {
 	l.claimed, l.helper, l.Opened, l.State = true, kh, s.d.Now().Unix(), StateOpen
 	out, th := l.Link, l.token
 	s.mu.Unlock()
-	s.save(out, th, kh)
+	_ = s.save(out, th, kh)
 	s.record(l.ID, "help-opened")
 	return out, key, nil
 }

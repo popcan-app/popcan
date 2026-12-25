@@ -50,6 +50,8 @@ func httpErr(err error) error {
 		return huma.Error422UnprocessableEntity(err.Error())
 	case errors.Is(err, ErrGone):
 		return huma.Error410Gone(err.Error())
+	case errors.Is(err, ErrStore):
+		return huma.Error503ServiceUnavailable("The helper's screen is closed, but Popcan could not store that the link ended. It keeps trying while the help page is open.")
 	}
 	return api.Fail(err, "help failed")
 }
