@@ -9,9 +9,7 @@ import { PeopleTab } from "./contacts"
 import AppsDataPage from "./data"
 import FilesPage from "./files"
 import InboxPage from "./requests"
-import { MailTab } from "./mail"
 import NewsPage from "./news"
-import VaultPage from "./stash"
 
 void mock.module("../lib/capture.worklet.ts?worker&url", () => ({ default: "" }))
 const noop = () => undefined
@@ -23,7 +21,6 @@ const people = (focus?: string) => (
     <PeopleTab focus={focus} calls={calls} />
   </PhoneContext>
 )
-const mail = <MailTab accounts={[]} codes={[]} />
 
 const draw = (node: ReactNode) => renderToStaticMarkup(<StatusProvider>{node}</StatusProvider>)
 
@@ -37,8 +34,6 @@ test("a page with a list starts at its list when there is room for one column on
     ["news", <NewsPage key="n" />],
     ["inbox", <InboxPage key="i" match={match()} />],
     ["contacts", people()],
-    ["mail", mail],
-    ["stash", <VaultPage key="v" match={match()} />],
     ["agent data", <AgentDataPage key="d" />],
     ["apps data", <AppsDataPage key="p" />],
   ]

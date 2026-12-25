@@ -21,11 +21,14 @@ export function emptySlots(slots: readonly StashSlot[]): number {
 
 export interface SlotOption {
   id: string
+  kind: StashSummary["kind"]
   name: string
 }
 
-function option(e: { id: string; name: string; username?: string }): SlotOption {
-  return { id: e.id, name: e.username ? `${e.name} · ${e.username}` : e.name }
+export const slotTakes = (slot: Pick<StashSlot, "kind">): readonly StashSummary["kind"][] => fills[slot.kind]
+
+function option(e: { id: string; kind: StashSummary["kind"]; name: string; username?: string }): SlotOption {
+  return { id: e.id, kind: e.kind, name: e.username ? `${e.name} · ${e.username}` : e.name }
 }
 
 export function slotOptions(slot: Pick<StashSlot, "kind" | "entry">, entries: readonly StashSummary[]): SlotOption[] {
@@ -37,7 +40,7 @@ export function slotOptions(slot: Pick<StashSlot, "kind" | "entry">, entries: re
 
 export function slotDetail(s: Pick<StashSlot, "skills" | "apps" | "sites" | "profile">): string {
   const parts = [
-    s.skills.length > 0 ? t("stash.slots.usedBy", { skills: s.skills.join(", ") }) : t("stash.slots.unused"),
+    s.skills.length > 0 ? s.skills.join(", ") : t("stash.slots.unused"),
     [...s.apps, ...s.sites].join(", "),
   ]
   if (s.profile > 0) parts.push(t("stash.slots.profile", { profile: s.profile }))

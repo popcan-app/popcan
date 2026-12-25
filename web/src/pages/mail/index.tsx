@@ -1,281 +1,124 @@
-import {
-  Button,
-  Callout,
-  CodeCard,
-  Empty,
-  Input,
-  LoadError,
-  MessageList,
-  MessageView,
-  PhoneLayout,
-  Tag,
-  type MailMessageSummary as KitSummary,
-} from "@popcan/ui"
-import { KeyRound, Smartphone, TriangleExclamationPoint } from "lucide-react"
+import { Button, cn, Empty, LoadError, PhoneLayout } from "@popcan/ui"
 import { useState, type ReactNode } from "react"
-import {
-  codesList,
-  mailAccountsList,
-  mailMessagesGet,
-  mailMessagesList,
-  mailMessagesOpenLink,
-  type Code,
-  type MailAccount,
-  type MailMessageSummary,
-} from "../../api/api.gen"
+import { codesList, mailAccountsList, type Code } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
-import { copy, errorText } from "../../lib/act"
-import { when } from "../../lib/format"
-import { useNow } from "../../lib/use-now"
+import { useOnePane } from "../../lib/use-media"
 import { useQuery } from "../../lib/use-query"
 import { PageShell } from "../../shell/page-shell"
-import { AccountsTab } from "./mail-accounts"
-import { codeFor, remaining, senderName } from "./mail-model"
-import { mailIcon, searchIcon, warnIcon } from "./mail-shared"
-import { WalletParcelCard } from "../wallet-parcel"
+import { MailList, OtherCodes } from "./list"
+import { senderName } from "./mail-model"
+import { MailboxDialog } from "./mailbox-dialog"
+import { tap } from "./parts"
+import { Reader } from "./reader"
+import { SetUp } from "./setup"
 
-type Tab = "mail" | "accounts"
+type Tab = "mail" | "setup"
 
-function badgeOf(m: MailMessageSummary): ReactNode {
-  if (!m.code && m.lure !== "strong" && !m.junk) return undefined
+function First({ codes, onConnect }: { codes: readonly Code[]; onConnect: () => void }) {
   return (
-    <>
-      {m.junk && <Tag size="sm">{t("mailp.junk")}</Tag>}
-      {m.lure === "strong" && (
-        <Tag size="sm" tone="danger">
-          <TriangleExclamationPoint aria-hidden />
-          {t("mailp.lure.title")}
-        </Tag>
-      )}
-      {m.code && (
-        <Tag size="sm" tone="ok" className="font-mono tabular-nums">
-          <KeyRound aria-hidden />
-          {m.code}
-        </Tag>
-      )}
-    </>
-  )
-}
-
-function codeSource(c: Code): string {
-  if (c.source === "sms") return t("mailp.code.sms", { sender: c.sender })
-  return t("mailp.code.app", { app: c.sender || c.app || "?", device: t("shell.section.phone") })
-}
-
-function LiveCode({ code, source }: { code: Code; source: string }) {
-  const now = useNow(1000)
-  const [copied, setCopied] = useState(false)
-  return (
-    <CodeCard
-      {...kitProps.codeCard}
-      code={code.code}
-      source={source}
-      remainingSeconds={remaining(code, now)}
-      totalSeconds={code.totalSeconds}
-      copied={copied}
-      onCopy={() => {
-        copy(code.code)
-        setCopied(true)
-      }}
-    />
-  )
-}
-
-function OpenLink({ id, site }: { id: string; site: string }) {
-  const [state, setState] = useState<"idle" | "busy" | "opened">("idle")
-  const [error, setError] = useState<string>()
-  const open = () => {
-    setState("busy")
-    setError(undefined)
-    mailMessagesOpenLink({ id })
-      .then(() => setState("opened"))
-      .catch((e: unknown) => {
-        setState("idle")
-        setError(errorText(e))
-      })
-  }
-  return (
-    <div className="grid min-w-0 gap-2">
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <Button size="sm" disabled={state === "busy"} onClick={open}>
-          <Smartphone aria-hidden />
-          {t("mailp.link.open")}
-        </Button>
-        <span role="status" className="min-w-0 truncate text-xs text-muted-foreground">
-          {state === "opened" ? t("mailp.link.opened", { site }) : t("mailp.link.site", { site })}
-        </span>
-      </div>
-      {error && <Callout tone="danger" icon={warnIcon} title={error} />}
-    </div>
-  )
-}
-
-function Reader({
-  id,
-  accounts,
-  codes,
-  now,
-}: {
-  id: string
-  accounts: readonly MailAccount[]
-  codes: readonly Code[]
-  now: number
-}) {
-  const q = useQuery(`mail:${id}`, () => mailMessagesGet({ id }))
-  const m = q.data
-  if (q.error && !m) return <LoadError {...kitProps.loadError} onRetry={q.reload} />
-  if (!m)
-    return <MessageView {...kitProps.messageView} subject="" from={{ address: "" }} time="" body="" state="loading" />
-  const live = codeFor(codes, m.id)
-  const source = t("inbox.mail.reader.code.detail", { sender: senderName(m) })
-  const account = accounts.find((a) => a.id === m.account)
-  const notice = (
-    <div className="grid min-w-0 gap-2.5">
-      <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs">
-        {account && <Tag size="sm">{account.name}</Tag>}
-        {m.junk && <Tag size="sm">{t("mailp.junk")}</Tag>}
-      </div>
-      {m.lure === "words" && <p className="text-xs text-muted-foreground">{t("mailp.lure.words")}</p>}
-      {m.lure === "strong" && (
-        <Callout tone="danger" icon={warnIcon} title={t("mailp.lure.title")}>
-          {t("mailp.lure.detail")}
-        </Callout>
-      )}
-      {live ? (
-        <LiveCode code={live} source={source} />
-      ) : (
-        m.code && <CodeCard {...kitProps.codeCard} code={m.code} source={source} onCopy={() => copy(m.code ?? "")} />
-      )}
-      {m.linkSite && <OpenLink id={m.id} site={m.linkSite} />}
-      <WalletParcelCard messageId={m.id} />
-    </div>
-  )
-  return (
-    <MessageView
-      {...kitProps.messageView}
-      subject={m.subject}
-      from={{ name: m.from.name, address: m.from.address }}
-      to={m.to}
-      cc={m.cc}
-      time={when(m.at, now)}
-      dateTime={new Date(m.at * 1000).toISOString()}
-      body={m.body}
-      notice={notice}
-    />
-  )
-}
-
-export function MailTab({ accounts, codes }: { accounts: readonly MailAccount[]; codes: readonly Code[] }) {
-  const now = useNow(60_000)
-  const [q, setQ] = useState("")
-  const [selected, setSelected] = useState<string>()
-  const params = { q: q.trim() }
-  const list = useQuery(`mail:list:${JSON.stringify(params)}`, () => mailMessagesList(params), 60_000)
-  const messages: KitSummary[] = (list.data?.items ?? []).map((m) => ({
-    id: m.id,
-    from: senderName(m),
-    fromAddress: m.from.address,
-    subject: m.subject,
-    preview: m.preview,
-    time: when(m.at, now),
-    dateTime: new Date(m.at * 1000).toISOString(),
-    attachments: m.attachments,
-    accent: accounts.find((a) => a.id === m.account)?.accent,
-    badge: badgeOf(m),
-  }))
-  const others = codes.filter((c) => c.source !== "mail")
-  return (
-    <PhoneLayout
-      {...kitProps.phoneLayout}
-      view={selected === undefined ? "list" : "detail"}
-      onBack={() => setSelected(undefined)}
-      listWidth="44%"
-      listLabel={t("inbox.mail.list.label")}
-      detailLabel={t("mailp.reader.label")}
-      list={
-        <div className="grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)]">
-          <div className="grid min-w-0 gap-1.5 border-b border-border px-3 py-1.5">
-            <Input
-              variant="search"
-              aria-label={t("inbox.mail.search.label")}
-              placeholder={t("inbox.mail.search.placeholder")}
-              start={searchIcon}
-              value={q}
-              maxLength={100}
-              onChange={(e) => setQ(e.target.value)}
-            />
-          </div>
-          <div className="min-h-0 overflow-y-auto">
-            {others.length > 0 && (
-              <div className="grid min-w-0 gap-2 border-b border-border p-3">
-                {others.map((c) => (
-                  <LiveCode key={c.id} code={c} source={codeSource(c)} />
-                ))}
-              </div>
-            )}
-            <MessageList
-              {...kitProps.messageList}
-              label={t("inbox.mail.list.label")}
-              messages={messages}
-              selectedId={selected}
-              onSelect={setSelected}
-              state={list.loading && !list.data ? "loading" : list.error && !list.data ? "error" : undefined}
-              error={list.error ? errorText(list.error) : undefined}
-              onRetry={list.reload}
-              emptyTitle={t("inbox.mail.list.empty.title")}
-              emptyDescription={t("inbox.mail.list.empty.description")}
-            />
-          </div>
+    <div className="h-full min-h-0 min-w-0 overflow-y-auto">
+      <div className="mx-auto grid w-full max-w-140 min-w-0 content-start gap-8 px-6 pt-24 pb-14 max-md:px-4 max-md:pt-10">
+        <OtherCodes codes={codes} className="-mx-3 mb-4 border-b-0 pb-0" />
+        <div className="grid gap-3">
+          <h2 className="text-3xl leading-tight font-medium tracking-tight text-balance">{t("mailp.start.title")}</h2>
+          <p className="text-md leading-relaxed text-pretty text-muted-foreground">{t("mailp.start.text")}</p>
         </div>
-      }
-      detail={
-        selected ? (
-          <Reader key={selected} id={selected} accounts={accounts} codes={codes} now={now} />
-        ) : (
-          <Empty
-            icon={mailIcon}
-            title={t("mailp.reader.empty.title")}
-            description={t("mailp.reader.empty.description")}
-          />
-        )
-      }
-    />
+        <ul className="grid gap-3 border-y border-border py-5 text-base">
+          <li>{t("mailp.start.separate")}</li>
+          <li>{t("mailp.start.reads")}</li>
+          <li>{t("mailp.start.kept")}</li>
+        </ul>
+        <Button
+          variant="neutral"
+          size="lg"
+          className={cn("justify-self-start max-md:justify-self-stretch", tap)}
+          onClick={onConnect}
+        >
+          {t("mailp.dialog.connect")}
+        </Button>
+      </div>
+    </div>
   )
 }
 
 export default function Page() {
   const [tab, setTab] = useState<Tab>("mail")
+  const [open, setOpen] = useState<{ id: string; from: string }>()
+  const [connecting, setConnecting] = useState(false)
+  const onePane = useOnePane()
   const accounts = useQuery("mail:accounts", () => mailAccountsList(), 60_000)
   const codes = useQuery("codes", () => codesList(), 15_000)
-  const items = accounts.data?.items ?? []
-  const synced = items.filter((a) => a.enabled && !a.error).length
+  const boxes = accounts.data?.items
+  const live = codes.data?.items ?? []
   const reload = () => {
     accounts.reload()
     codes.reload()
   }
-  const tabs = {
-    label: t("inbox.mail.tabs.label"),
-    value: tab,
-    onChange: (v: string) => setTab(v as Tab),
-    items: [
-      { id: "mail", label: t("inbox.mail.tabs.mail") },
-      { id: "accounts", label: t("inbox.mail.tabs.accounts") },
-    ],
-  }
-  let body: ReactNode
-  if (accounts.error && !accounts.data) body = <LoadError {...kitProps.loadError} onRetry={accounts.reload} />
-  else if (!accounts.data) body = null
-  else if (tab === "mail") body = <MailTab accounts={items} codes={codes.data?.items ?? []} />
-  else body = <AccountsTab accounts={items} onChanged={reload} />
+  const back = () => setOpen(undefined)
+  const inside = tab === "mail" && onePane && Boolean(boxes?.length) ? open : undefined
+  let body: ReactNode = null
+  if (accounts.error && !boxes)
+    body = (
+      <div className="mx-auto w-full max-w-140 px-6 pt-24 max-md:px-4 max-md:pt-10">
+        <LoadError {...kitProps.loadError} title={t("mailp.list.failed.title")} onRetry={accounts.reload} />
+      </div>
+    )
+  else if (!boxes) body = null
+  else if (tab === "setup") body = <SetUp accounts={boxes} onChanged={reload} />
+  else if (boxes.length === 0) body = <First codes={live} onConnect={() => setConnecting(true)} />
+  else
+    body = (
+      <PhoneLayout
+        {...kitProps.phoneLayout}
+        mode={onePane ? "narrow" : "wide"}
+        listWidth="21.25rem"
+        detailHeader={false}
+        view={open ? "detail" : "list"}
+        onBack={back}
+        listLabel={t("mailp.list.label")}
+        detailLabel={t("mailp.reader.label")}
+        list={
+          <MailList
+            accounts={boxes}
+            codes={live}
+            selected={open?.id}
+            onOpen={(m) => setOpen({ id: m.id, from: senderName(m) })}
+            onChecked={reload}
+            onSetUp={() => setTab("setup")}
+          />
+        }
+        placeholder={
+          <Empty
+            className="grid h-full content-center"
+            title={t("mailp.reader.empty.title")}
+            description={t("mailp.reader.empty.description")}
+          />
+        }
+        detail={open ? <Reader key={open.id} id={open.id} accounts={boxes} codes={live} /> : null}
+      />
+    )
   return (
     <PageShell
       section="mail"
-      title={t("inbox.mail.title")}
-      tabs={tabs}
-      status={t("mailp.status", { synced, total: items.length })}
+      title={inside ? inside.from : t("inbox.mail.title")}
+      onBack={inside ? back : undefined}
+      tabs={
+        inside
+          ? undefined
+          : {
+              label: t("mailp.tabs.label"),
+              value: tab,
+              onChange: (v: string) => setTab(v === "setup" ? "setup" : "mail"),
+              items: [
+                { id: "mail", label: t("mailp.tabs.mail") },
+                { id: "setup", label: t("mailp.tabs.setup") },
+              ],
+            }
+      }
     >
       {body}
+      <MailboxDialog open={connecting} onClose={() => setConnecting(false)} onSaved={reload} />
     </PageShell>
   )
 }

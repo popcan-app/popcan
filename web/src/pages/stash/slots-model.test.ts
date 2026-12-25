@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import type { StashSlot, StashSummary } from "../../api/api.gen"
-import { emptySlots, slotDetail, slotId, slotOptions } from "./vault-slots-model"
+import { emptySlots, slotDetail, slotId, slotOptions } from "./slots-model"
 
 const entry = (id: string, kind: StashSummary["kind"]): StashSummary => ({
   by: { kind: "you" },
@@ -42,8 +42,8 @@ test("a slot offers only the entries that fit its kind", () => {
 test("the entry in a slot stays offered when the list does not hold it", () => {
   const s = slot({ entry: { id: "z", kind: "login", name: "Old" } })
   expect(slotOptions(s, entries)).toEqual([
-    { id: "z", name: "Old" },
-    { id: "a", name: "a" },
+    { id: "z", kind: "login", name: "Old" },
+    { id: "a", kind: "login", name: "a" },
   ])
 })
 
@@ -55,9 +55,9 @@ test("empty slots are counted, and profiles keep their slots apart", () => {
 
 test("a slot says who uses it and where", () => {
   expect(slotDetail(slot({ skills: ["shop", "bank"], sites: ["example.com"], profile: 10 }))).toBe(
-    "Used by shop, bank · com.example.shop, example.com · Android profile 10",
+    "shop, bank · com.example.shop, example.com · Android profile 10",
   )
-  expect(slotDetail(slot({ skills: [] }))).toBe("No skill uses it any more · com.example.shop")
+  expect(slotDetail(slot({ skills: [] }))).toBe("No skill uses this any more · com.example.shop")
 })
 
 const twin = (username: string): StashSummary => ({
