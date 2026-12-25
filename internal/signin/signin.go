@@ -921,13 +921,14 @@ func (s *Service) offers(ctx context.Context, t Ticket) []vault.BoundLogin {
 	if err != nil {
 		return nil
 	}
-	out := slices.DeleteFunc(bound, func(b vault.BoundLogin) bool { return !covers(b, stored) || code && !b.HasCode })
+	kept := func(b vault.BoundLogin) bool { return t.reader != "" && b.Access == vault.AccessMe }
+	out := slices.DeleteFunc(bound, func(b vault.BoundLogin) bool { return kept(b) || !covers(b, stored) || code && !b.HasCode })
 	key, profile, ok := slotRef(t.slot)
 	if !ok {
 		return out
 	}
 	b, ok, err := s.d.Stash.SlotEntry(ctx, key, int(profile))
-	if err != nil || !ok || !b.Covers(stored) || code && !b.HasCode || slices.ContainsFunc(out, func(o vault.BoundLogin) bool { return o.ID == b.ID }) {
+	if err != nil || !ok || kept(b) || !b.Covers(stored) || code && !b.HasCode || slices.ContainsFunc(out, func(o vault.BoundLogin) bool { return o.ID == b.ID }) {
 		return out
 	}
 	return append(out, b)
