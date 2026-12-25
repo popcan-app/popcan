@@ -1,6 +1,15 @@
 import { expect, test } from "bun:test"
 import type { ChatFile } from "../api/api.gen"
-import { attachmentUrl, MAX_FILE_BYTES, uploadAttachment, uploadQueue } from "./attachments"
+import { createElement } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
+import {
+  type Attachments,
+  attachmentUrl,
+  MAX_FILE_BYTES,
+  uploadAttachment,
+  uploadQueue,
+  useAttachments,
+} from "./attachments"
 
 const { signal } = new AbortController()
 const full = () => Promise.resolve(Response.json({ detail: "no space" }, { status: 507 }))
@@ -75,4 +84,38 @@ test("files above the limit and those after a cancel are left out", async () => 
   expect(over.failed).toContain("10")
   const cancelled = await queued(named("a", "stop", "c"), 10)
   expect([cancelled.done, cancelled.failed, cancelled.left]).toEqual([["a"], undefined, 0])
+})
+
+const opened = (chat: string): Attachments => {
+  let got: Attachments | undefined
+  const Probe = () => {
+    got = useAttachments(chat, () => undefined)
+    return null
+  }
+  renderToStaticMarkup(createElement(Probe))
+  if (!got) throw new Error("not drawn")
+  return got
+}
+const kept = (id: string): ChatFile => ({ id, name: "a.txt", type: "text/plain", kind: "text", size: 1 })
+
+test("the files that wait in a deleted chat go from the panel and the server, those of another chat stay", () => {
+  const asked: string[] = []
+  const real = globalThis.fetch
+  globalThis.fetch = Object.assign(
+    (url: string | URL | Request, init?: RequestInit) => {
+      asked.push(`${init?.method} ${url instanceof Request ? url.url : url}`)
+      return Promise.resolve(new Response(null, { status: 204 }))
+    },
+    { preconnect: real.preconnect },
+  )
+  try {
+    opened("chat_gone").put([kept("att_1"), kept("att_2")])
+    opened("chat_kept").put([kept("att_3")])
+    opened("chat_gone").clear()
+  } finally {
+    globalThis.fetch = real
+  }
+  expect(opened("chat_gone").files).toEqual([])
+  expect(opened("chat_kept").files.map((f) => f.id)).toEqual(["att_3"])
+  expect(asked).toEqual(["DELETE /api/v1/agent/files/att_1", "DELETE /api/v1/agent/files/att_2"])
 })
