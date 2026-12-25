@@ -85,10 +85,10 @@ type sendEnv struct {
 	line string
 }
 
-func newSendEnv(t *testing.T) *sendEnv {
+func newSendEnv(t *testing.T, opts ...Option) *sendEnv {
 	t.Helper()
 	f := &smsFake{}
-	e := &sendEnv{signInEnv: newSignInEnv(t, func(a *App) { a.telephony = []telephony.Provider{f} }), sms: f}
+	e := &sendEnv{signInEnv: newSignInEnv(t, append(opts, func(a *App) { a.telephony = []telephony.Provider{f} })...), sms: f}
 	ctx := t.Context()
 	acc, err := e.a.Surfaces.Numbers.Connect(ctx, numbers.NumbersAccountInput{Provider: "twilio", Name: "Twilio", Account: "AC" + strings.Repeat("1", 32), Secret: "test-only"})
 	if err != nil {

@@ -95,9 +95,13 @@ func (n skillNotices) SelfApplied(ctx context.Context, a skills.SkillApply, diff
 	if a.Actor == skills.ActorOf(skills.Caller{Kind: "owner"}) {
 		lead = needsYou
 	}
+	title, body := who+" changed "+subject(a), noteText(lead, a.Note, a.Reasons)
+	if len(a.Offline) > 0 {
+		title, body = who+" took "+publicPages(a.Offline)+" offline", strings.TrimSpace(wentText+"\n\n"+body)
+	}
 	_, _ = n.in.Ask(ctx, inbox.QuestionRequest{
 		Asker: skillsAsker, Ref: a.ID, Sender: who, SenderKey: "agent:" + sender(a.Actor),
-		Title: who + " changed " + subject(a), Body: noteText(lead, a.Note, a.Reasons), Details: patchText(diff),
+		Title: title, Body: body, Details: patchText(diff),
 		Options: []string{answerKeep, answerRevert}, TTL: cardTTL, Skill: a.Slug,
 	})
 }
@@ -110,11 +114,27 @@ func (n skillNotices) Proposed(ctx context.Context, a skills.SkillApply, diff []
 		diff = slices.Clone(diff)
 		slices.SortStableFunc(diff, func(x, y skills.FileDiff) int { return cmp.Compare(steersLast(x), steersLast(y)) })
 	}
+	title := who + " proposes a change to " + subject(a)
+	if len(a.Offline) > 0 {
+		title, body, take = who+" wants to take "+publicPages(a.Offline)+" offline", offlineText+"\n\n"+body, answerAccept
+	}
 	_, _ = n.in.Ask(ctx, inbox.QuestionRequest{
 		Asker: skillsAsker, Ref: a.ID, Sender: who, SenderKey: "agent:" + sender(a.Actor),
-		Title: who + " proposes a change to " + subject(a), Body: body, Details: patchText(diff),
+		Title: title, Body: body, Details: patchText(diff),
 		Options: []string{take, answerDrop}, TTL: cardTTL, Skill: a.Slug,
 	})
+}
+
+const (
+	offlineText = "Visitors can open this now. Accepting ends all its links at once, and they do not come back with the file."
+	wentText    = "It was public. Its links no longer work, and if you take this back the page is private until you publish it again."
+)
+
+func publicPages(names []string) string {
+	if len(names) == 1 {
+		return "the public page " + names[0]
+	}
+	return "the public pages " + strings.Join(names, ", ")
 }
 
 const steersText = "Accepting puts the new instructions or package.json in force at once. Functions still wait for your review."

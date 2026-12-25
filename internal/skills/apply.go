@@ -14,6 +14,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/popcan-app/popcan/internal/agentpolicy"
 	"github.com/popcan-app/popcan/internal/chatref"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/scripthost"
@@ -272,13 +273,27 @@ func (s *Service) tryApply(ctx context.Context, c Caller, label, slug, note stri
 	if started := hookReasons(written); len(started) > 0 && !c.owner() {
 		reasons, forced = append(started, reasons...), true
 	}
+	offline, err := s.withdrawn(ctx, l)
+	if err != nil {
+		return ApplyResult{}, err
+	}
+	level := agentpolicy.Go
+	if len(offline) > 0 && !c.owner() {
+		if level = s.deletes(ctx); level == agentpolicy.Refuse {
+			res.Reasons = []string{"the owner does not let agents delete, and this change " + takesOffline(offline) + "; keep the file"}
+			return res, nil
+		}
+	}
+	if level == agentpolicy.AskOwner {
+		reasons, forced = append([]string{takesOffline(offline)}, reasons...), true
+	}
 	if l, err = s.place(l, mods); err != nil {
 		return ApplyResult{}, err
 	}
 	res.Paths = l.Paths
 	a := SkillApply{
 		ID: ids.New("sap_"), Actor: actor, Caller: truncate(label, 80), Kind: ApplySelf, Status: ApplyApplied,
-		Reasons: []string{}, Note: note, CreatedAt: s.now().Unix(), Modules: res.Modules, Paths: l.Paths, by: makerOf(c, label),
+		Reasons: []string{}, Note: note, CreatedAt: s.now().Unix(), Modules: res.Modules, Paths: l.Paths, Offline: offline, by: makerOf(c, label),
 	}
 	covered := !slices.ContainsFunc(mods, func(m landedModule) bool { return !c.covers(m.meta, m.fns) })
 	if len(reasons) > 0 && (forced || s.reviewDrafts(ctx) || !covered) {

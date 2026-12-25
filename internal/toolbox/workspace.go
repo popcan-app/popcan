@@ -217,7 +217,7 @@ func workspaceTools(d Deps) []Tool {
 		},
 		{
 			Name: "workspace_apply", Scope: draftScope, Mutates: true, Group: GroupSkill,
-			Description: "Put your whole draft on main in one change, all of it or nothing, under the rules of skills_apply for every skill whose code changes, through shared/ too. Changes to instructions (AGENTS.local.md, .agents/, tasks/) and to package.json wait for the owner.",
+			Description: "Put your whole draft on main in one change, all of it or nothing, under the rules of skills_apply for every skill whose code changes, through shared/ too. Changes to instructions (AGENTS.local.md, .agents/, tasks/) and to package.json wait for the owner. Deleting or renaming a page that is published takes it offline, so it goes by the owner's answer about deleting.",
 			Schema:      obj(map[string]prop{"note": str("Why, for the owner", 500)}),
 			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {

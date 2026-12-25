@@ -217,6 +217,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	ag.Skills = skills.New(repo, q, engine, skills.Deps{
 		Traffic: ring, Replay: replay, Devices: ag.Devices, WebContent: ag.WebContent, AppData: ag.SkillAppData, Data: ag.Data, Widgets: ag.Widgets, Assets: ag.Assets, Wallet: a.Surfaces.Wallet, Calendar: a.Surfaces.Bookings, Notify: post, Mail: a.skillMail(), SMS: a.skillSMS(), Calls: a.skillCalls(), Codes: a.skillCodes(), Arrivals: a.arrivals(), Readable: a.readable,
 		HTTPPolicy:   func(context.Context) fetch.Policy { return fetch.Policy{HTTPSOnly: true} },
+		Fetch:        a.skillFetch,
 		AI:           ag.Models,
 		Traces:       a.Traces,
 		SignIns:      skillSignIns{a},
@@ -234,6 +235,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		ReviewDrafts: func(ctx context.Context) bool {
 			return chatref.Client(ctx) != "" || chatref.Event(ctx) != "" || chatref.Assist(ctx) || a.agentPolicy(ctx).Decide(agentpolicy.Step) != agentpolicy.Go
 		},
+		Deletes:  func(ctx context.Context) agentpolicy.Level { return a.agentPolicy(ctx).Decide(agentpolicy.Delete) },
 		AutoPays: func(ctx context.Context) bool { return a.agentPolicy(ctx).PaysAlone() },
 		May:      agentRules{a}.Need,
 		AppFacts: a.appFacts,

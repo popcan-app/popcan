@@ -18,6 +18,7 @@ import (
 	"github.com/popcan-app/popcan/internal/traffic"
 
 	"github.com/popcan-app/popcan/internal/agentdata"
+	"github.com/popcan-app/popcan/internal/agentpolicy"
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/agenttools/fetch"
 	"github.com/popcan-app/popcan/internal/ai"
@@ -205,6 +206,8 @@ type Deps struct {
 	// May refuses a need the owner's answers about agents close, and every call while agents are paused. own marks a run the
 	// owner started themselves.
 	May func(ctx context.Context, own bool, need string) error
+	// Deletes is the owner's answer about deleting; without it the owner is asked.
+	Deletes func(ctx context.Context) agentpolicy.Level
 	// ReviewDrafts makes every draft that widens a skill or weakens its checks wait for the owner, even one within the agent's own rights.
 	ReviewDrafts func(ctx context.Context) bool
 	// AutoPays says whether payments go ahead without the owner. While they do not, a draft may not take the mark off a payment by itself.

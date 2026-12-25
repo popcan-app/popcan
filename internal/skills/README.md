@@ -52,7 +52,7 @@ A widget module is a skill in `widgets/<slug>/` whose entry is `index.tsx` (`Ski
 A program is a file of the workspace that Popcan checks and builds and that is no skill (`workspace.Program`): now pages for visitors, `public/<name>/index.tsx`. It is changed with `EditWorkspace`, by a checkout or by a push, like every file outside skills. `SetPrograms` gives a kind its `ProgramKind`:
 
 - `Check` runs on every program a draft or a landing changes. Errors stop the landing. What it reports (`ProgramReport`: title, functions, the names visitors can read) goes to the agent in `programs` and to a git client as lines of the push. While it cannot run, a draft is saved with a warning and nothing lands.
-- `Keep` gets all programs of main after a landing, a revert or an accepted proposal, and from the app at the start and every hour (`SyncPrograms`).
+- `Keep` gets all programs of main after a landing, a revert or an accepted proposal, and from the app at the start and every hour (`SyncPrograms`). A change that removes a published page asks `Deps.Deletes` first, for every caller but the owner (DECISIONS 315).
 - `Files` are the types and examples agents read in `.popcan/`.
 
 ## Artifacts

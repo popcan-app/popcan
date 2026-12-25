@@ -17,6 +17,7 @@ import (
 	"github.com/popcan-app/popcan/internal/apppolicy"
 	"github.com/popcan-app/popcan/internal/backup"
 
+	"github.com/popcan-app/popcan/internal/agenttools/fetch"
 	"github.com/popcan-app/popcan/internal/agreements"
 	"github.com/popcan-app/popcan/internal/aliases"
 	"github.com/popcan-app/popcan/internal/api"
@@ -133,8 +134,10 @@ type App struct {
 	published *publish.Service
 
 	// telephony are providers that take the place of the built-in ones of their kind.
-	telephony       []telephony.Provider
-	scripts         scripthost.Engine
+	telephony []telephony.Provider
+	scripts   scripthost.Engine
+	// skillFetch replaces the network of skills and pages in tests.
+	skillFetch      func(ctx context.Context, req fetch.Request) (fetch.Response, error)
 	scriptContainer bool
 	scriptZone      string
 	restored        bool

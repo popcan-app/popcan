@@ -84,6 +84,9 @@ type SkillApply struct {
 	Modules    []string `json:"modules" doc:"The skills whose code changes, through shared/ too"`
 	Paths      []string `json:"paths" doc:"Every file that changes, from the root of the workspace; empty in changes older than it"`
 
+	// Offline are the published pages the change withdraws, for the owner's card.
+	Offline []string `json:"-"`
+
 	by Maker
 }
 

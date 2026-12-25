@@ -7,9 +7,11 @@ import (
 	"maps"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/go-git/go-git/v5/plumbing"
 
+	"github.com/popcan-app/popcan/internal/agentpolicy"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/workspace"
 )
@@ -98,6 +100,44 @@ func (s *Service) checkPrograms(ctx context.Context, l Landing) ([]ProgramReport
 		}
 	}
 	return reports, numbered(found), nil
+}
+
+// withdrawn are the published pages a landing takes offline, because their files are gone after it.
+func (s *Service) withdrawn(ctx context.Context, l Landing) ([]string, error) {
+	var out []string
+	for _, p := range l.Paths {
+		pr, ok := workspace.ProgramAt(p)
+		if !ok || pr.Kind != workspace.PublicPage {
+			continue
+		}
+		if _, stays, err := s.repo.TreeText(l.To, p); err != nil {
+			return nil, err
+		} else if stays {
+			continue
+		}
+		n, err := s.q.IsPublished(ctx, pr.Name)
+		if err != nil {
+			return nil, ErrStorage
+		}
+		if n > 0 {
+			out = append(out, pr.Name)
+		}
+	}
+	return out, nil
+}
+
+func takesOffline(pages []string) string {
+	if len(pages) == 1 {
+		return "takes the public page " + pages[0] + " offline and ends its links"
+	}
+	return "takes the public pages " + strings.Join(pages, ", ") + " offline and ends their links"
+}
+
+func (s *Service) deletes(ctx context.Context) agentpolicy.Level {
+	if s.deps.Deletes == nil {
+		return agentpolicy.AskOwner
+	}
+	return s.deps.Deletes(ctx)
 }
 
 // draftPrograms is checkPrograms for a draft that is saved already: what cannot be checked now is a warning.

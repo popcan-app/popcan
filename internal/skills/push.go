@@ -652,8 +652,13 @@ func (s *Service) landPush(ctx context.Context, by string, l Landing, mods []lan
 		a.Reasons = append(a.Reasons, slug+": "+strings.Join(waits[slug], "; "))
 	}
 	a.name(l, "", mods)
+	offline, err := s.withdrawn(ctx, l)
+	if err != nil {
+		return a, err
+	}
+	a.Offline = offline
 	defer s.declaredChanged(ctx)
-	err := func() error {
+	err = func() error {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		if err := s.put(ctx, l, mods, l.Message, l.Author); err != nil {
