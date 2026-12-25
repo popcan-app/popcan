@@ -284,3 +284,68 @@ func TestADownloadAheadThatFailedSaysSoWhenThePhoneIsWanted(t *testing.T) {
 		t.Fatalf("%d downloads", p.tried())
 	}
 }
+
+type asked struct {
+	*fetching
+	during func()
+}
+
+func (p *asked) HasImage(ctx context.Context) (bool, error) {
+	p.during()
+	return p.fetching.HasImage(ctx)
+}
+
+func TestAStopWhileTheServerLooksForTheImageCounts(t *testing.T) {
+	t.Parallel()
+	st, err := store.Open(t.Context(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	for name, stop := range map[string]func(*Manager) func(){
+		"over":      func(m *Manager) func() { return func() { _ = m.Stop(t.Context()) } },
+		"under way": func(m *Manager) func() { return func() { m.fetchedAhead.Store(true); m.endFetch() } },
+	} {
+		p := &asked{fetching: &fetching{Provider: fake.New(time.Now), next: make(chan error)}}
+		t.Cleanup(func() { _ = p.Close() })
+		m := New(Options{Provider: p, Queries: st.Q})
+		t.Cleanup(func() { _ = m.Close() })
+		p.during = stop(m)
+		ctx, cancel := context.WithCancel(t.Context())
+		m.fetchAhead(ctx)
+		if m.downloading() || !m.fetchedAhead.Load() {
+			t.Errorf("%s: the image is downloaded after the owner turned the phone off", name)
+		}
+		cancel()
+		m.reviving.Wait()
+	}
+}
+
+func TestAStartDuringADownloadAheadThatFailsHasItsReason(t *testing.T) {
+	t.Parallel()
+	m, p := downloadEnv(t)
+	until(t, m, "downloading", func(d Device) bool { return d.Download != nil })
+	if err := m.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	p.next <- devices.ErrDownload
+	until(t, m, "failed with a reason", func(Device) bool {
+		f, err := m.Fault(t.Context())
+		return err == nil && f.Code == "download"
+	})
+}
+
+func TestADownloadThatWorkedClearsTheReasonOfTheLastOne(t *testing.T) {
+	t.Parallel()
+	for _, before := range []error{devices.ErrDownload, devices.ErrDiskFull} {
+		p := &fetching{Provider: fake.New(time.Now), next: make(chan error, 1)}
+		t.Cleanup(func() { _ = p.Close() })
+		m := New(Options{Provider: p})
+		t.Cleanup(func() { _ = m.Close() })
+		_ = m.started(before)
+		p.next <- nil
+		if err := m.fetch(t.Context()); err != nil || m.startErr != nil {
+			t.Fatal(err, m.startErr)
+		}
+	}
+}

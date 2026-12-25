@@ -32,15 +32,15 @@ type PhoneDownload struct {
 
 // fetch downloads the image of a phone that is to be made. A copy asks for it without the phone's lock, so a second one is refused.
 func (m *Manager) fetch(ctx context.Context) error {
-	run, err := m.beginFetch(ctx)
+	run, err := m.beginFetch(ctx, false)
 	if run == nil {
 		return err
 	}
 	return run()
 }
 
-// beginFetch claims the one download and answers what does it, or nothing when the image is here.
-func (m *Manager) beginFetch(ctx context.Context) (func() error, error) {
+// beginFetch claims the one download and answers what does it, or nothing when the image is here or a Stop came before a download ahead.
+func (m *Manager) beginFetch(ctx context.Context, ahead bool) (func() error, error) {
 	p, ok := m.p.(devices.ImageFetcher)
 	if !ok {
 		return nil, nil
@@ -52,6 +52,9 @@ func (m *Manager) beginFetch(ctx context.Context) (func() error, error) {
 	now := m.now().Unix()
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if ahead && m.fetchedAhead.Load() {
+		return nil, nil
+	}
 	if m.stopping > 0 {
 		return nil, context.Canceled
 	}
@@ -75,6 +78,9 @@ func (m *Manager) runFetch(ctx context.Context, p devices.ImageFetcher, d PhoneD
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	ended := ctx.Err()
+	if err == nil && (errors.Is(m.startErr, devices.ErrDownload) || errors.Is(m.startErr, devices.ErrDiskFull)) {
+		m.startErr = nil
+	}
 	m.stopFetch()
 	m.stopFetch = nil
 	if !errors.Is(err, devices.ErrDownload) && !errors.Is(err, devices.ErrDiskFull) || ended != nil {
@@ -98,12 +104,16 @@ func (m *Manager) fetchAhead(ctx context.Context) {
 		return
 	}
 	if _, err := m.p.Get(ctx, PhoneID); !errors.Is(err, devices.ErrNotFound) {
-		m.fetchedAhead.Store(err == nil)
+		if err == nil {
+			m.fetchedAhead.Store(true)
+		}
 		return
 	}
-	run, err := m.beginFetch(ctx)
+	run, err := m.beginFetch(ctx, true)
 	if run == nil {
-		m.fetchedAhead.Store(err == nil)
+		if err == nil {
+			m.fetchedAhead.Store(true)
+		}
 		return
 	}
 	m.reviving.Go(func() {
