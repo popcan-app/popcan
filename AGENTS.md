@@ -2,7 +2,7 @@
 
 Read [docs/RULES.md](docs/RULES.md) first: the rules of every popcan-app repository, synced from formula. Then [docs/PLAN.md](docs/PLAN.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). [docs/DECISIONS.md](docs/DECISIONS.md) records what was decided and why; [docs/QUESTIONS.md](docs/QUESTIONS.md) lists what the maintainer still has to decide, each with a recommended answer. [docs/COVERAGE.md](docs/COVERAGE.md) maps every screen of the design to a route, an API operation and a status. [docs/PHONE.md](docs/PHONE.md) is the contract a phone app draws home-screen widgets by.
 
-Popcan is the single-owner product "a virtual phone on your own server that runs Android apps": one Go binary (`popcan`) with an SQLite database and a web panel built on the `label` kit. It runs one phone (DECISIONS 135) from the `ghcr.io/popcan-app/device:16` image on the owner's Docker host and drives it only through the device API (never adb, never Frida), and lets AI agents use it through MCP, skills, scripts and widgets. The link to popcan.app (news, achievements, support) is light, sends nothing about the server, and is turned off only by whoever starts the server.
+Popcan is the single-owner product "a virtual phone on your own server that runs Android apps": one Go binary (`popcan`) with an SQLite database and a web panel built on the `label` kit. It runs one phone (DECISIONS 135) from the `ghcr.io/popcan-app/device:16` image on a machine of its own (Alpine 3.25 with Podman) and drives it only through the device API (never adb, never Frida), and lets AI agents use it through MCP, skills, scripts and widgets. The link to popcan.app (news, achievements, support) is light, sends nothing about the server, and is turned off only by whoever starts the server.
 
 Open work: [docs/PLAN.md](docs/PLAN.md). Run `make check` before considering a change done.
 
@@ -48,9 +48,9 @@ Open work: [docs/PLAN.md](docs/PLAN.md). Run `make check` before considering a c
 - `internal/dialguard`: the named policies for the addresses the server's own outgoing connections may open; a new client that takes an address from anyone picks one (DECISIONS 280)
 - `internal/*`: one package per job; each has a `README.md`
 - `web/`: the panel (React 19, Vite, Tailwind 4); `web/vendor/label` and `web/vendor/translations` are vendored by `scripts/label.sh` and `scripts/translations.sh`; `web/src/api/api.gen.ts` and `openapi.json` are generated
-- `host/`: the machine Popcan runs on, Alpine 3.25 only: setup, cloud-init, the Mac's Lima file (DECISIONS 292); `deploy/install.sh` serves the older systems until they go and gets nothing new
+- `host/`: the machine Popcan runs on, Alpine 3.25 with Podman and no other system: setup, updates, uninstall, cloud-init, the Mac's Lima file (DECISIONS 292, 349)
 - `images/popcan`: the Dockerfile of the server and sidecar image
-- `scripts/`: `host-vm.sh` boots `host/` in QEMU before a release; `check-fast.sh`, `fuzz.sh` and `siblings-refs.sh` are written by `formula sync`; `fuzz-shard.sh` runs the nightly fuzzing in six shards, each within a fixed total time; `test-shards.ts` splits the Go tests by the seconds in `test-weights.txt`; `race-proof.sh` proves that the race detector finds races with the flags of `make test`
+- `scripts/`: `host-vm.sh` boots `host/` in QEMU before a release; `ci-podman.sh` gives a runner of CI Podman with the settings of `host/`, or binder; `check-fast.sh`, `fuzz.sh` and `siblings-refs.sh` are written by `formula sync`; `fuzz-shard.sh` runs the nightly fuzzing in six shards, each within a fixed total time; `test-shards.ts` splits the Go tests by the seconds in `test-weights.txt`; `race-proof.sh` proves that the race detector finds races with the flags of `make test`
 - `docs/`: repository documents
 
 Go module `github.com/popcan-app/popcan`; images `ghcr.io/popcan-app/popcan`.
@@ -64,8 +64,8 @@ Go module `github.com/popcan-app/popcan`; images `ghcr.io/popcan-app/popcan`.
 - `make web`: build the panel into `internal/webui/static` and the chat cards into `internal/cards/static`; `make release` builds the panel and the binary
 - `make label`, `make translations`: re-vendor the kit and the strings from the sibling checkouts
 - `make agents`: rebuild the skill runner's bundle for tests from a commit of the sibling `agents` checkout (skills run in `ghcr.io/popcan-app/agents`; `go test` needs the `bun` of `mise.toml`)
-- `make it`: integration tests against Docker and the device image (Lima VM)
-- `make it-podman`: the attacks on the shell and the workspace of external agents on this host's rootful Podman, as CI runs them on Podman beside Docker
+- `make it`: the integration tests of a container engine at `POPCAN_IT_DOCKER_SOCKET`
+- `make it-podman`: the attacks on the shell and the workspace of external agents on this host's rootful Podman, as CI runs them
 - `make it-phone`: every test that boots a phone, on a Linux host with binder and Docker and without a Popcan of its own (never the Mac: the tests reach the phone at its address on Docker's network). Needs a checkout of `popcan-app/device` beside this one for the probe app. CI runs it nightly; run it before a release and after a change to `internal/devices`, `internal/sidecar` or `internal/fleet`
 - `make network`: tests against real services (block lists, the F-Droid index), all named `TestTheReal...`; CI runs them nightly, never on a push
 

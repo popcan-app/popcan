@@ -3734,6 +3734,21 @@ These details were decided by the agent and may be revisited.
 - **`lease_request` takes `own`** for a display of the agent's own. Without `display` and `own` it takes the display the work holds, else the main screen, which waits while the owner uses the phone, as the other tools do. Asking for more rights stays on the display the work has. Rejected: a display of its own whenever none is named, because skills and older clients expect the main screen.
 - **Not verified**: a real phone and a real SIP server.
 
+## 349. Alpine with Podman is the only system, and the older installer is gone (2026-12-25, amends 174, 193, 194, 235, 239, 242, 245, 248, 250, 251, 292)
+
+Decided by the maintainer: Popcan runs on Alpine 3.25 with Podman on a machine of its own, and support for Debian, Ubuntu and plain Docker ends now. The details below were decided by the agent; the maintainer may revisit.
+
+- **`deploy/` is gone** with everything only it did: apt, systemd units, journald, AppArmor, Docker's log settings, disk swapfiles, options and variables for ports. What `host/` took from it, the reasons included, stands in `host/README.md`, and the tests of its jobs run in `go test ./host`. There is no way over from a server of the older installer but a backup and a restore.
+- **`popcan-uninstall`** takes the place of "delete the machine" from 292, for a machine the owner wants to keep. Without `--purge` the settings stay too, so `popcan-server` brings everything back. A data directory without a `popcan.db` is not removed.
+- **`popcan-server` takes over two guards.** The old container keeps its place under the name `popcan-before` until the new one has started, and comes back when it does not. A `DATA` that names a folder with files of others and no `popcan.db` is refused, because its files would be given to the server's user. Rejected: also going back when the new server starts but does not answer, because it may have moved the database forward by then.
+- **`APP_LINK` is kept** because neither `setup.sh` nor `popcan-server` writes `/etc/conf.d/popcan` once it is there. A test holds that.
+- **The kernel must have binderfs.** A driver without it, as Debian builds it, now counts as no binder. With it went the devices in `/dev/popcan-binder`, their record, and the answer that another phone runs on the host.
+- **The server dials `/run/podman/podman.sock` and looks nowhere else** by default. It still speaks the API both engines have, and `internal/devices/docker` keeps its name.
+- **External agents need Podman.** Their closed network comes only from Podman's own API. For the phone's network the common API stays as a second way: the nightly tests with a phone run on the runner itself, which reaches the phone's address with Docker and not with Podman. Moving them needs a phone test that runs in a container and still has an address outside; it is open.
+- **CI:** `scripts/ci-podman.sh` gives a runner Podman with the files of `host/`, or binder. The runs of the agents' shell on Docker are gone, those on Podman stay on both architectures. Ubuntu's AppArmor needs `runc` there; one step repeats the shell's limits on `crun`, which owners run. Before a release arm64 runs the real `popcan-server` and `popcan-uninstall` on such a runner, amd64 the whole machine in QEMU, now with both ways to uninstall.
+- **`docs/ELSEWHERE.md`** names what the containers need on another system, without support.
+- **Not verified:** the changed jobs in CI, `scripts/ci-podman.sh` on a real runner (binder on Ubuntu 26.04 for arm64 above all), and `popcan-uninstall` and the way back to the old server on a real machine.
+
 ## 350. Nothing keeps old data readable before the launch (2026-12-25, amends 98, 99, 129, 135, 142, 181, 302, 330)
 
 The owner decided this on 2026-12-24. Popcan is not launched, and no installation with old data is left.

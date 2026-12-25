@@ -54,6 +54,6 @@ package: request heads come from the management network and are untrusted.
 - `Close` closes the listeners and every open connection and waits for them.
 
 `AddrSource` (`EgressAddr(ctx)`) is implemented by `devices/docker` (the server's address on the management network:
-its own container's address there when it runs in Docker, else the network's gateway) and `devices/fake` (127.0.0.1).
+its own container's address there when it runs in one, else the network's gateway) and `devices/fake` (127.0.0.1).
 With the fake provider `internal/app` binds the listener on that loopback address but advertises `192.0.2.1` (TEST-NET-1)
 in the plan, since `netplan` accepts only a global unicast egress address; fake devices never dial it.

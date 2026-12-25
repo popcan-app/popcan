@@ -1,6 +1,6 @@
 # Popcan
 
-A virtual phone on your own server. Runs Android apps. Popcan runs one phone, built on Android 16, as a container on your Docker host, shows it in a web panel and lets AI agents use it through MCP, skills and scripts.
+A virtual phone on your own server. Runs Android apps. Popcan runs one phone, built on Android 16, in a container on a machine of its own, shows it in a web panel and lets AI agents use it through MCP, skills and scripts.
 
 On a machine of its own with a fresh Alpine 3.25, as root, or with [host/cloud-init.yaml](host/cloud-init.yaml) as its user data:
 
@@ -9,18 +9,11 @@ wget -qO- https://github.com/popcan-app/popcan/archive/refs/heads/main.tar.gz | 
 sh popcan-main/host/setup.sh   # restarts once, then the setup link is in /var/log/popcan-setup.log
 ```
 
-On a Debian or Ubuntu server:
+What a machine needs for one phone, measured: [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) (minimum 1 vCPU, 2 GiB, 10 GB; recommended 2 vCPU, 4 GiB, 20 GB). [docs/INSTALL.md](docs/INSTALL.md) explains setup, updates, recovery and uninstall, also on a Mac. No other system is supported; [docs/ELSEWHERE.md](docs/ELSEWHERE.md) says what the containers need if you want to run them on one yourself.
 
-```bash
-curl -fsSLO https://raw.githubusercontent.com/popcan-app/popcan/main/deploy/install.sh
-sudo bash install.sh   # prints the one-time setup link
-```
+The address, the ports and the switch for everything that comes from popcan.app (news, achievements, hosting offers and support) are in `/etc/conf.d/popcan`; everything else is set in the panel. `podman exec popcan popcan doctor` checks the machine (binder, Podman, cgroups, memory). Lost the password? `podman exec popcan popcan recover-link` prints a one-time link.
 
-What a machine needs for one phone, measured: [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) (minimum 1 vCPU, 2 GiB, 10 GB on Alpine or 20 GB on Ubuntu; recommended 2 vCPU, 4 GiB, 20 GB). [docs/INSTALL.md](docs/INSTALL.md) explains what it changes, the Docker Compose equivalent, upgrades and `install.sh uninstall`.
-
-Configuration is three environment variables, `POPCAN_DATA` (default `/var/lib/popcan`; `/data` in the image), `POPCAN_LISTEN` (default `:8080`; published pages get the port above it) and `POPCAN_APP_LINK` (`on`; `off` turns off everything that comes from popcan.app: news, achievements, hosting offers and support); everything else is set in the panel. `popcan doctor` checks the host (binder, Docker, cgroups, memory). Lost the password? `popcan recover-link` on the server prints a one-time link.
-
-For phone calls, publish the UDP port of their sound too (`-p 20000:20000/udp`; the installer does it). Set the public address in the SIP settings of the Numbers page when the panel is opened at another address than the one calls reach.
+The sound of phone calls comes through UDP port 20000: open it in the firewall of a rented server. Set the public address in the SIP settings of the Numbers page when the panel is opened at another address than the one calls reach.
 
 Development: `mise install`, `make check`, `make web && go run ./cmd/popcan` with `POPCAN_DATA=./data`.
 

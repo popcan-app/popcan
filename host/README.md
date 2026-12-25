@@ -1,6 +1,6 @@
 # host
 
-The machine Popcan runs on: Alpine 3.25 on a server or virtual machine of its own, and nothing else. No other system and no older Alpine is supported here; [deploy/install.sh](../deploy/README.md) still is for those (DECISIONS 292).
+The machine Popcan runs on: Alpine 3.25 on a server or virtual machine of its own, and nothing else. No other system and no older Alpine is supported (DECISIONS 292, 349). The steps for owners are in [docs/INSTALL.md](../docs/INSTALL.md); this file says what is on the machine and why.
 
 | File              | What it is                                                                                                                    |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------- |
@@ -14,7 +14,7 @@ The machine Popcan runs on: Alpine 3.25 on a server or virtual machine of its ow
 
 ## What one run does
 
-1. It stops unless the system is Alpine 3.25 without Docker, without data of a Popcan and without another installer's files.
+1. It stops unless the system is Alpine 3.25 without Docker, and without data or files of a Popcan that this folder did not set up.
 2. It installs the packages, with `linux-lts` instead of `linux-virt`, which has no binder, and copies `root/`.
 3. It adds `psi=1` to the kernel's command line, which Android's low-memory killer needs, and sets the boot menu to one second (limine, GRUB or extlinux).
 4. A kernel without PSI or binder means one restart, by itself; so does a newer kernel when it is run again. `/etc/local.d/popcan-first.start` then runs `popcan-server` until it works, every 30 seconds, writes its output to the console and to `/var/log/popcan-setup.log`, readable by root only, and is gone afterwards.
@@ -23,24 +23,49 @@ The setup link in that output is a secret until the owner exists. `popcan-server
 
 ## The server's container
 
-`popcan-server` reads `/etc/conf.d/popcan`, pulls the image, makes the new container and only then removes the old one, gives files in the data directory to the server's user (uid 65532) and starts the server. Run it after every change of the settings and for every update. When the image cannot be pulled it takes the one that is here; when the container cannot be made, for example because of a setting, the old one goes on running. An image named `localhost/...` is never pulled.
+`popcan-server` reads `/etc/conf.d/popcan`, pulls the image, makes the new container and only then stops the old one, gives files in the data directory to the server's user (uid 65532) and starts the new server. When that does not start, the old one gets its name back and runs again; when `popcan-server` itself was cut off there, its next run does that first. Run it after every change of the settings and for every update. When the image cannot be pulled it takes the one that is here; when the container cannot be made, for example because of a setting, the old one goes on running. An image named `localhost/...` is never pulled. It stops before it changes anything when `DATA` is a folder with files of others and no `popcan.db`, since that is probably the wrong folder.
 
-`APP_LINK=off` in `/etc/conf.d/popcan` turns off everything that comes from popcan.app; without it, it is on.
+The container has no capability, `no-new-privileges` and a read-only root. It can write to `/data`, where SQLite also sorts and vacuums, and to `/tmp`, 64 MiB in memory without `exec`. Podman's socket stays the one powerful thing it holds: whoever controls it controls the machine, and starting a phone needs it.
 
-Podman's OpenRC service starts the container at every boot, and the server starts the phone. The container mounts `/run/podman` and not the socket, for the reason in [deploy/README.md](../deploy/README.md#popcan-comes-back-after-a-reboot-on-alpine-with-podman).
+`APP_LINK=off` in `/etc/conf.d/popcan` turns off everything that comes from popcan.app; without it, it is on. `setup.sh` and `popcan-server` never change that file, so the choice stays across updates.
+
+Podman's OpenRC service starts the container at every boot, and the server starts the phone. The container mounts `/run/podman` and not the socket, for the reason below.
 
 `popcan-server` writes the address and port the panel has in the home network to `/etc/conf.d/popcan.address` and shows that file to the container, so that `popcan setup-link` and `popcan recover-link` print a link that opens on another computer. Run it again when the machine gets another address.
 
-The container also sees `/etc/conf.d/popcan`, read-only: by it the doctor knows this machine and names `setup.sh` and not `install.sh`.
+## Podman's socket
+
+Podman makes its socket `0600 root:root` every time it starts: at boot, on `rc-service podman restart` and after a crash, which restarts no other service. `podman-sock` is therefore a small supervised loop that gives `/run/podman` and the socket to the `docker` group every 2 seconds and keeps the link `/var/run/docker.sock` for tools that look there. It runs after `podman` and does not need it, so a container that fails in Podman's own start does not keep the socket shut (DECISIONS 194).
+
+The server mounts the directory, because a mounted socket file would stay the old one when Podman makes a new one, and because `/var/run/docker.sock` does not exist yet when Podman starts the containers at boot (DECISIONS 193).
+
+`popcan-engine.conf` chooses `netavark` with `nftables`, `crun` and `k8s-file` logs beside Alpine's own `containers.conf`, and `force_port_listen`, without which Podman 6 does not listen on the TCP ports it publishes and Lima does not see them.
+
+## Uninstall
+
+`popcan-uninstall` removes the server and every container it started. The data, the phone's volumes, the agents' sign-in and the settings stay, and `popcan-server` brings all of it back. `popcan-uninstall --purge` removes those too, with Popcan's images, networks and files of this folder; it leaves the packages, the kernel with `psi=1`, `/etc/conf.d/podman` and `/etc/conf.d/syslog`, images the owner gave a name of his own, and a data directory without a `popcan.db`. A tunnel at Cloudflare stays there.
 
 ## Reaching the panel
 
 `LISTEN=:8080` opens the panel to every network the machine is in. The cloud-init file changes that to `127.0.0.1:8080`, since a rented server is on the internet and the panel speaks plain HTTP. `popcan-server` then prints the command for a tunnel, `ssh -L 8080:127.0.0.1:8080 <user>@<machine>`. Alpine's SSH server forbids tunnels, so `root/etc/ssh/sshd_config.d/popcan.conf` allows those that start at the owner's computer.
 
-## Logs and memory
+## Logs: at most 4.5 MiB
 
-The caps and jobs are those of [deploy/README.md](../deploy/README.md): `go test ./deploy` runs the jobs of this folder through the same checks and compares the files both have. zram has 150 % of the memory, with swappiness 180; there are no settings for it.
+| Log                                        | Cap                                                                                        | Size        |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------ | ----------- |
+| Popcan's server, the phone and its sidecar | set on each container: 512 KiB                                                             | 3 × 0.5 MiB |
+| copy helper, agents, skill runners         | no log                                                                                     | 0           |
+| Podman's events (`/run`, in memory)        | `events_logfile_max_size` in `popcan-logs.conf`                                            | 1 MiB       |
+| everything in `/var/log`                   | `popcan-logs`, every hour; busybox `syslogd` itself rotates at 200 KiB with one older file | 2 MiB       |
+
+`popcan-logs` deletes rotated files, empties every file untouched for 3 days and then, largest first, cuts text logs to their newest 64 KiB and empties other files until all of `/var/log` fits 2 MiB. Files are emptied or cut in place, so a program that holds one open keeps writing to it. `lastlog` and `faillog` are left alone. A container the owner starts gets a cap of 1 MiB from `popcan-logs.conf` (DECISIONS 168).
+
+`popcan-clean` removes images without a name, old temporary files and the package cache every day and trims the disk. The server names the images it pins `localhost/popcan/pinned:<digest>`, so they stay.
+
+## Memory
+
+`popcan-memory` gives zram 150 % of the memory with zstd, swappiness 180 and one page per read; there are no settings for it. The measurements behind that are in [docs/REQUIREMENTS.md](../docs/REQUIREMENTS.md) (DECISIONS 175).
 
 ## Tests
 
-`go test ./host` runs the functions of `setup.sh` on files in a temporary directory and `popcan-server` and `popcan-memory` with stubs for the programs they call. `scripts/host-vm.sh` boots Alpine's cloud image in QEMU with `cloud-init.yaml` before a release ([docs/RELEASE.md](../docs/RELEASE.md)).
+`go test ./host` runs the functions of `setup.sh` on files in a temporary directory, `popcan-server`, `popcan-uninstall` and `popcan-memory` with stubs for the programs they call, the two jobs on a folder of logs, and `podman-sock` on a socket that is replaced. It also checks that `popcan-uninstall` knows every kind of container the server starts. `scripts/host-vm.sh` boots Alpine's cloud image in QEMU with `cloud-init.yaml`; the workflow `Image` does that every night and before a release, with an update, a restart and both ways to uninstall ([docs/RELEASE.md](../docs/RELEASE.md)).

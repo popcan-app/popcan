@@ -19,7 +19,7 @@ In Settings → Network and domain:
 
 What the proxy must do: pass the `Host` header on, let WebSocket upgrades through, and write `X-Forwarded-For` and `X-Forwarded-Proto` itself instead of handing on what a visitor sent.
 
-With the proxy on the same host, publish Popcan on the loopback address only: `sudo POPCAN_LISTEN=127.0.0.1:8080 sh install.sh`. Port 8081 follows. A proxy on another machine speaks plain HTTP to Popcan, so keep the way between them inside your own network or a VPN.
+With the proxy on the same host, publish Popcan on the loopback address only: set `LISTEN=127.0.0.1:8080` in `/etc/conf.d/popcan` and run `popcan-server`. Port 8081 follows. A proxy on another machine speaks plain HTTP to Popcan, so keep the way between them inside your own network or a VPN.
 
 ## Caddy
 
