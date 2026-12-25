@@ -83,7 +83,7 @@ func registrable(host string) string {
 
 // match returns the entries to offer, in the records' given order. A record matches when it is bound to the app (package
 // and a stored cert among the device's signers, or no cert yet on first use) or, for a trusted-for-site caller, to the
-// site (exact host or same registrable domain). A record with only a web binding never matches an app-only caller.
+// site (exact host or same registrable domain), unless its apps are all in other profiles. A record with only a web binding never matches an app-only caller.
 func match(q query, recs []vault.AutofillRecord) []candidate {
 	out := make([]candidate, 0, len(recs))
 	for _, r := range recs {
@@ -92,7 +92,7 @@ func match(q query, recs []vault.AutofillRecord) []candidate {
 			out = append(out, candidate{rec: r, bindTarget: target, bindCert: cert})
 			continue
 		}
-		if siteMatch(q, r) {
+		if r.For(q.pkg, q.user) && siteMatch(q, r) {
 			out = append(out, candidate{rec: r})
 		}
 	}

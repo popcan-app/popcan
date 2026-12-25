@@ -37,6 +37,15 @@ type AutofillRecord struct {
 	NoClients bool
 }
 
+// For says whether the login may be used in this app of an Android profile, 0 for the main one.
+func (r AutofillRecord) For(pkg string, profile int) bool {
+	apps := make([]string, 0, len(r.Apps))
+	for _, a := range r.Apps {
+		apps = append(apps, a.Target)
+	}
+	return usableIn(apps, pkg, profile)
+}
+
 // AutofillWant is what the form has fields for. When it names neither, everything the login has is given.
 type AutofillWant struct {
 	Password bool

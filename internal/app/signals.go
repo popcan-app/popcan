@@ -188,6 +188,13 @@ func (s skillCodes) mayOTP(ctx context.Context, c skills.CommCaller, slug string
 	if !ok {
 		return skills.ErrCommUnavailable
 	}
+	if c.Profile != 0 {
+		if in, err := s.a.Surfaces.Stash.InProfile(ctx, slug, c.Profile); err != nil {
+			return err
+		} else if !in {
+			return vault.ErrClosed
+		}
+	}
 	access, name, err := s.a.Surfaces.Stash.CodeAccess(ctx, slug)
 	if err != nil {
 		return err

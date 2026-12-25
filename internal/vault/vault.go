@@ -218,6 +218,12 @@ func (in StashInput) setSeed(sec *secret, by StashActor) error {
 	return nil
 }
 
+// InProfile says whether the login with this slug may be used in an Android profile.
+func (s *Service) InProfile(ctx context.Context, slug string, profile int) (bool, error) {
+	r, err := s.codeAt(ctx, slug)
+	return err == nil && offeredIn(profilesOf(listOf(r.Apps)), profile), err
+}
+
 const byOwner, byClient = "you", "mcp"
 
 func (a StashActor) made(r db.StashEntry) bool { return a.Kind == r.ByKind && a.Name == r.ByName }

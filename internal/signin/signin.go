@@ -519,6 +519,16 @@ func (s *Service) Request(ctx context.Context, c Caller, r Request) (Ticket, err
 	if t.App, t.Site, t.Label, t.signers, err = s.place(ctx, r); err != nil {
 		return Ticket{}, err
 	}
+	if r.Slot != nil && !r.Slot.Card {
+		from, err := s.slotEntry(ctx, *r.Slot)
+		if err != nil {
+			return Ticket{}, err
+		}
+		if len(from) > 0 && !from[0].For(t.App) {
+			// What fills the slot is for another profile. It stays there, and this sign-in goes on without the slot.
+			r.Slot, t.slot = nil, ""
+		}
+	}
 	if s.level(ctx, c) == agentpolicy.Refuse {
 		return Ticket{}, Refuse("the owner does not let agents sign in")
 	}
@@ -547,7 +557,7 @@ func (s *Service) Request(ctx context.Context, c Caller, r Request) (Ticket, err
 			if len(from) > 0 && from[0].Access == vault.AccessMe {
 				return Ticket{}, Refuse("the owner keeps what is in the slot %s to themselves", r.Slot.Title)
 			}
-			fits = func(b vault.BoundLogin) bool { return b.Covers(stored) }
+			fits = func(b vault.BoundLogin) bool { return b.Covers(stored) && b.For(t.App) }
 		}
 		e, changed := s.pick(ctx, t, from, fits)
 		t.Changed = changed
@@ -954,7 +964,7 @@ func (s *Service) offers(ctx context.Context, t Ticket) []vault.BoundLogin {
 		return out
 	}
 	b, ok, err := s.d.Stash.SlotEntry(ctx, key, int(profile))
-	if err != nil || !ok || kept(b) || !b.Covers(stored) || code && !b.HasCode || slices.ContainsFunc(out, func(o vault.BoundLogin) bool { return o.ID == b.ID }) {
+	if err != nil || !ok || kept(b) || !b.For(t.App) || !b.Covers(stored) || code && !b.HasCode || slices.ContainsFunc(out, func(o vault.BoundLogin) bool { return o.ID == b.ID }) {
 		return out
 	}
 	return append(out, b)
@@ -1342,7 +1352,7 @@ func (s *Service) Fill(ctx context.Context, c Caller, reference, field string, e
 	}
 	if src.Entry != "" && !slices.Contains(t.Asked, field) {
 		b, err := s.d.Stash.BoundEntry(ctx, src.Entry)
-		if err != nil || !silent(b, c.Reader) {
+		if err != nil || !silent(b, c.Reader) || !b.For(t.App) {
 			return false, ErrReference
 		}
 	}

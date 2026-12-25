@@ -18,7 +18,7 @@ func (s *Service) KeyAccess(ctx context.Context, sl Slot) (vault.BoundLogin, age
 	switch {
 	case err != nil:
 		return b, agentpolicy.Refuse, ErrStorage
-	case !ok:
+	case !ok || sl.Profile != 0 && !b.In(sl.Profile):
 		return b, agentpolicy.Refuse, ErrNoKey
 	}
 	return b, agentpolicy.Strictest(s.level(ctx, Caller{Reader: "skills"}), levelOf(b)), nil
@@ -42,7 +42,7 @@ func (s *Service) Key(ctx context.Context, sl Slot, field string) (string, error
 		return "", ErrStorage
 	}
 	fields := []string{field}
-	if !ok || b.Access == vault.AccessMe || !b.Covers(fields) {
+	if !ok || sl.Profile != 0 && !b.In(sl.Profile) || b.Access == vault.AccessMe || !b.Covers(fields) {
 		return "", ErrNoKey
 	}
 	src := sourcesOf(b.ID, fields)[field]

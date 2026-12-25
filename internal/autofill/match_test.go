@@ -114,3 +114,24 @@ func TestMatchSiteNeedsTrustedWebDomain(t *testing.T) {
 		t.Fatalf("http webDomain produced a site match: %v", ids(got))
 	}
 }
+
+func TestASiteOfferedOnlyInTheProfilesOfTheLogin(t *testing.T) {
+	t.Parallel()
+	sites := []string{"shop.example"}
+	main := vault.AutofillAppBinding{Target: "com.a@0", Package: "com.a", Main: true}
+	anywhere := vault.AutofillAppBinding{Target: "com.b", Package: "com.b"}
+	recs := []vault.AutofillRecord{rec("main", sites, main), rec("site", sites), rec("both", sites, main, anywhere)}
+	for _, c := range []struct {
+		pkg  string
+		user int
+		want []string
+	}{
+		{"com.browser", 0, []string{"both", "main", "site"}},
+		{"com.browser", 10, []string{"both", "site"}},
+		{"com.a", 10, []string{"site"}},
+	} {
+		if got := ids(match(parseQuery(c.pkg, c.user, []string{"C1"}, "https://shop.example"), recs)); !slices.Equal(got, c.want) {
+			t.Errorf("%s in %d: %v, want %v", c.pkg, c.user, got, c.want)
+		}
+	}
+}

@@ -208,7 +208,7 @@ func (s *Service) addSlot(ctx context.Context, w StashSlot) error {
 			return err
 		}
 		for _, b := range bound {
-			if b.Access != AccessMe && b.Covers(w.Fields) {
+			if b.Access != AccessMe && b.Covers(w.Fields) && b.In(w.Profile) {
 				found[b.ID] = true
 			}
 		}
@@ -292,6 +292,8 @@ func (s *Service) LinkSlot(ctx context.Context, key string, profile int, entry s
 			return ErrInvalid
 		case e.Access == string(AccessMe):
 			return ErrClosed
+		case profile != 0 && !(BoundLogin{apps: listOf(e.Apps)}).In(profile):
+			return ErrInvalid
 		}
 	}
 	_, err = s.st.Q.StashSlotLink(ctx, db.StashSlotLinkParams{EntryID: sql.NullString{String: entry, Valid: entry != ""}, UpdatedAt: s.now().Unix(), Key: key, Profile: int64(profile)})
