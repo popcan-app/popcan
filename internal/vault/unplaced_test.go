@@ -244,22 +244,29 @@ func TestLoginsOfDifferentProfilesAreNotJoinedByThemselves(t *testing.T) {
 func TestTakingALoginOutKeepsItsPlace(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
-		apps   []string
-		forget bool
-		want   bool
+		apps, part []string
+		waits      bool
+		forget     bool
+		want       bool
 	}{
-		"it was for every profile":      {nil, false, false},
-		"it was for the lost profile":   {[]string{shopApp + "@10"}, true, true},
-		"it is still for the main one":  {[]string{shopApp + "@0"}, true, false},
-		"it was for every and lost one": {nil, true, false},
+		"it was for every profile":       {part: []string{"com.example.other@0"}},
+		"it was for the lost profile":    {apps: []string{shopApp + "@10"}, part: []string{"com.example.other@0"}, forget: true, want: true},
+		"it is still for the main one":   {apps: []string{shopApp + "@0"}, part: []string{"com.example.other@0"}, forget: true},
+		"the joined one waits":           {part: []string{"com.example.other@10"}, forget: true, want: true},
+		"it waited before it was joined": {apps: []string{shopApp + "@10"}, part: []string{"com.example.other"}, waits: true, want: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			ctx := t.Context()
 			s, _, _ := newSvc(t)
-			into, part := shopLogin(c.apps...), shopLogin("com.example.other@0")
+			into, part := shopLogin(c.apps...), shopLogin(c.part...)
 			part.Slug = "part"
 			a, b := addLogin(t, s, into), addLogin(t, s, part)
+			if c.waits {
+				if err := s.ForgetProfile(ctx, 10); err != nil {
+					t.Fatal(err)
+				}
+			}
 			if _, err := s.Join(ctx, a.ID, b.ID, true, "", you); err != nil {
 				t.Fatal(err)
 			}

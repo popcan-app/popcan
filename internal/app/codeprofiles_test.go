@@ -127,4 +127,10 @@ func TestTheAddressOfALoginOfAnotherProfileIsKept(t *testing.T) {
 	if got, err = a.mailTools(nil).Address(ctx, toolbox.Caller{Kind: "owner"}, w, "shop.example", ""); err != nil || got.Address != "kim@example.com" {
 		t.Errorf("the owner: %+v %v", got, err)
 	}
+	run := skillRun(t, a, w, "run_1", "schedule", false)
+	for profile, want := range map[int]string{0: "", 10: "kim@example.com", 11: ""} {
+		if at, err := a.skillCodes().Address(run, skills.CommCaller{Profile: profile}, "shop.example"); at.Address != want || (err == nil) != (want != "") {
+			t.Errorf("a skill in profile %d: %+v %v", profile, at, err)
+		}
+	}
 }

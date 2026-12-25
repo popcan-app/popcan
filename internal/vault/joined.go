@@ -353,8 +353,8 @@ func (s *Service) TakeOut(ctx context.Context, into, part string, by StashActor)
 			r.Note = strings.TrimSpace(strings.Replace(r.Note, p.Note, "", 1))
 		}
 		sec.Fields = slices.DeleteFunc(sec.Fields, func(f StashField) bool { return slices.Contains(g.Fields, f.Label) && slices.Contains(had.Fields, f) })
-		was, sites, apps := boundTo(r), without(listOf(r.Sites), g.Sites), without(listOf(r.Apps), g.Apps)
-		r.Sites, r.Apps, r.Unplaced = jsonOf(sites), jsonOf(apps), b2i(was.unplacedBy(apps, sites) && (was.unplaced || !g.Everywhere))
+		apps := without(listOf(r.Apps), g.Apps)
+		r.Sites, r.Apps, r.Unplaced = jsonOf(without(listOf(r.Sites), g.Sites)), jsonOf(apps), b2i(len(apps) == 0 && (r.Unplaced == 1 || !g.Everywhere))
 		if err := s.store(ctx, q, r, sec, by, "Taken apart from "+p.Name); err != nil {
 			return err
 		}
