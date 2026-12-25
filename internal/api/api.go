@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -320,7 +321,10 @@ func firstParam(ctx huma.Context, op *huma.Operation) string {
 	}
 	name := strings.TrimSuffix(op.Path[start+1:end], "...")
 	v := ctx.Param(name)
-	if user, err := strconv.Atoi(ctx.Query("user")); name == "package" && err == nil && user > 0 {
+	if name != "package" || !slices.ContainsFunc(op.Parameters, func(p *huma.Param) bool { return p.In == "query" && p.Name == "user" }) {
+		return v
+	}
+	if user, err := strconv.Atoi(ctx.Query("user")); err == nil && user > 0 {
 		v += "@" + strconv.Itoa(user)
 	}
 	return v
