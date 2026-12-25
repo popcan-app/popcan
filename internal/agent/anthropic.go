@@ -2,6 +2,7 @@ package agent
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -19,6 +20,8 @@ const (
 	fallbackBeta     = "server-side-fallback-2026-07-01"
 	maxResponseBytes = 16 << 20
 	ChatTimeout      = 10 * time.Minute
+	maxModelList     = 4 << 20
+	firstModel       = "claude-sonnet-5-5"
 )
 
 var fallbackModels = []string{"claude-sonnet-5-5", "claude-opus-5-5", "claude-opus-5", "claude-fable-5-1", "claude-fable-5-2"}
@@ -31,6 +34,48 @@ type Anthropic struct {
 }
 
 func (a *Anthropic) Name() string { return "anthropic" }
+
+// FirstModel takes firstModel when the key opens it, else the newest Sonnet, else the newest model of all.
+func (a *Anthropic) FirstModel(ctx context.Context) (string, error) {
+	if a.APIKey == "" {
+		return "", ErrAuth
+	}
+	base := cmp.Or(strings.TrimRight(a.BaseURL, "/"), AnthropicURL)
+	c := a.HTTP
+	if c == nil {
+		c = modelhttp.New(a.BaseURL, ChatTimeout)
+	}
+	b, err := modelhttp.Get(ctx, c, modelhttp.Request{URL: base + "/v1/models?limit=1000", Header: map[string]string{"x-api-key": a.APIKey, "anthropic-version": AnthropicVersion}, Max: maxModelList, Retry: true}, a.Backoff)
+	if err != nil {
+		return "", ProviderError(err)
+	}
+	var out struct {
+		Data []struct {
+			ID      string    `json:"id"`
+			Created time.Time `json:"created_at"`
+		} `json:"data"`
+	}
+	if json.Unmarshal(b, &out) != nil {
+		return "", ErrResponse
+	}
+	best, sonnet, at := "", false, time.Time{}
+	for _, m := range out.Data {
+		if m.ID == firstModel {
+			return firstModel, nil
+		}
+		if !strings.HasPrefix(m.ID, "claude-") {
+			continue
+		}
+		isSonnet := strings.HasPrefix(m.ID, "claude-sonnet-")
+		if best == "" || isSonnet && !sonnet || isSonnet == sonnet && m.Created.After(at) {
+			best, sonnet, at = m.ID, isSonnet, m.Created
+		}
+	}
+	if best == "" {
+		return "", ErrPickModel
+	}
+	return best, nil
+}
 
 type anthropicSource struct {
 	Type      string `json:"type"`

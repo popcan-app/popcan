@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/agentcli/host"
 	"github.com/popcan-app/popcan/internal/ids"
@@ -23,6 +24,8 @@ var (
 	ErrConnLimit    = errors.New("agent: too many connections")
 	ErrConnExists   = errors.New("agent: this agent is already connected")
 	ErrNoKey        = errors.New("agent: the connection's API key cannot be read")
+	// ErrPickModel: the provider lists no model Popcan would start with, or several and none of them is known.
+	ErrPickModel = errors.New("agent: choose a model for this connection")
 )
 
 const (
@@ -35,6 +38,7 @@ const (
 	KeyReader          = "Agent"
 	testPrompt         = "Reply with the single word OK."
 	LegacyKeySetting   = "agent.apiKey"
+	listTimeout        = 20 * time.Second
 )
 
 var ProviderKinds = []string{ProviderAnthropic, ProviderOpenAI, ProviderCompatible, ProviderGemini}
@@ -181,12 +185,51 @@ func (s *Service) Connect(ctx context.Context, n NewConnection) (ModelConnection
 	name := textcap.Line(n.Name, 60)
 	base := strings.TrimRight(strings.TrimSpace(n.BaseURL), "/")
 	key := strings.TrimSpace(n.APIKey)
-	if name == "" || !slices.Contains(ProviderKinds, n.Provider) || !ValidModel(n.Model) || !ValidBaseURL(base) || !keyFits(n.Provider, base, key) {
+	if name == "" || !slices.Contains(ProviderKinds, n.Provider) || n.Model != "" && !ValidModel(n.Model) || !ValidBaseURL(base) || !keyFits(n.Provider, base, key) {
 		return ModelConnection{}, ErrConnInvalid
 	}
 	if s.d.Secrets == nil {
 		return ModelConnection{}, ErrNoKey
 	}
+	picked := n.Model == ""
+	if picked {
+		var err error
+		if n.Model, err = s.firstModel(ctx, n.Provider, base, key); err != nil {
+			return ModelConnection{}, err
+		}
+	}
+	c, err := s.keep(ctx, name, n, base, key)
+	if err != nil || !picked {
+		return c, err
+	}
+	return s.Test(ctx, c.ID)
+}
+
+// firstModel asks the provider what the key opens, so a key it refuses is never stored.
+func (s *Service) firstModel(ctx context.Context, provider, base, key string) (string, error) {
+	p, err := s.d.Providers(ModelConnection{Kind: KindModel, Provider: provider, BaseURL: base, KeySet: key != ""}, key)
+	if err != nil {
+		return "", err
+	}
+	l, ok := p.(ModelLister)
+	if !ok {
+		return "", ErrPickModel
+	}
+	ctx, cancel := context.WithTimeout(ctx, listTimeout)
+	defer cancel()
+	m, err := l.FirstModel(ctx)
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return "", ErrProvider
+	case err != nil:
+		return "", err
+	case !ValidModel(m):
+		return "", ErrPickModel
+	}
+	return m, nil
+}
+
+func (s *Service) keep(ctx context.Context, name string, n NewConnection, base, key string) (ModelConnection, error) {
 	s.connecting.Lock()
 	defer s.connecting.Unlock()
 	count, err := s.d.Q.CountAgentConnections(ctx)
@@ -370,7 +413,7 @@ func (s *Service) ImportLegacy(ctx context.Context) error {
 		if n == 0 {
 			model, _ := s.d.Q.GetSetting(ctx, "agent.model")
 			if !ValidModel(model) {
-				model = "claude-sonnet-5-5"
+				model = firstModel
 			}
 			base, _ := s.d.Q.GetSetting(ctx, "agent.baseUrl")
 			if !ValidBaseURL(base) {

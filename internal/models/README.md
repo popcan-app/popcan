@@ -40,6 +40,10 @@ An `agent.Request` with `Said` asks for the answer in pieces (`stream.go`): `str
 
 `conformance_test.go` runs one suite over all providers against a fake server: the conversation, tools there and back, a history another provider wrote, refusals, cut answers, every status, broken and endless answers, redirects, cancelling, and where the key goes. A new provider is a new `dialect` and a new entry of `streams` in `stream_test.go`, which does the same for answers in pieces. `router_test.go` covers roles, consent (also taken back between two tries), the budget, usage, secrets and cancelling over real connections. `FuzzOpenAIChat`, `FuzzOpenAIStream`, `FuzzGeminiStream`, `FuzzOpenAIMedia`, `FuzzGemini`, `FuzzVectors` and `FuzzFit` cover the decoders. No test reaches a provider.
 
+## The first model
+
+`FirstModel` of a provider (`agent.ModelLister`) reads the list of models a key opens and names the one a new connection starts with (DECISIONS 335): the newest GPT without an addition to its name, the newest Gemini Flash, else Pro, and for Anthropic (`internal/agent`) Claude Sonnet. A `compatible` server has to list exactly one.
+
 ## API
 
 `model-roles` (`agent.read`); `model-role-set` and `model-role-clear` (`settings.write`, the owner's session only).

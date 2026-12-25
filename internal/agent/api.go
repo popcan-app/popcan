@@ -91,6 +91,20 @@ func errHTTP(err error) error {
 	return api.Fail(err, "the agent failed")
 }
 
+func connectHTTP(err error) error {
+	switch {
+	case errors.Is(err, ErrAuth):
+		return api.Coded(http.StatusUnprocessableEntity, "key-refused", err.Error())
+	case errors.Is(err, ErrRateLimited):
+		return api.Coded(http.StatusTooManyRequests, "provider-busy", err.Error())
+	case errors.Is(err, ErrPickModel):
+		return api.Coded(http.StatusUnprocessableEntity, "model-needed", err.Error())
+	case errors.Is(err, ErrProvider), errors.Is(err, ErrRequest), errors.Is(err, ErrResponse):
+		return api.Coded(http.StatusBadGateway, "provider-failed", err.Error())
+	}
+	return errHTTP(err)
+}
+
 // caller marks requests of the owner's own session, the only ones an external agent takes.
 func caller(ctx context.Context) context.Context {
 	if p, ok := api.PrincipalFrom(ctx); ok && p.Kind == "owner" {
@@ -327,12 +341,12 @@ func Register(s *api.Server, svc *Service) {
 			l, err := svc.Connections(ctx)
 			return &struct{ Body []ModelConnection }{Body: l}, errHTTP(err)
 		})
-	api.Register(s, api.Scoped(huma.Operation{OperationID: "agent-connection-create", Method: http.MethodPost, Path: "/api/v1/agent/connections", Summary: "Connect a model; the API key goes to Stash (owner only)", Tags: tags}, "settings.write"),
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "agent-connection-create", Method: http.MethodPost, Path: "/api/v1/agent/connections", Summary: "Connect a model; the API key goes to Stash (owner only)", Description: "Without a model the provider is asked what the key opens, a model is chosen from its list and tried once: testOk and testError of the answer say how that went. Nothing is stored when the provider refuses the key (422 key-refused), does not answer (502 provider-failed), is busy (429 provider-busy) or lists no model to start with (422 model-needed).", Tags: tags}, "settings.write"),
 		func(ctx context.Context, in *struct {
 			Body struct {
 				Name     string `json:"name" minLength:"1" maxLength:"60"`
 				Provider string `json:"provider" enum:"anthropic,openai,compatible,gemini"`
-				Model    string `json:"model" minLength:"1" maxLength:"128"`
+				Model    string `json:"model,omitempty" maxLength:"128" doc:"Without one Popcan chooses from what the provider lists and tries it"`
 				BaseURL  string `json:"baseUrl,omitempty" maxLength:"512" doc:"Needed for compatible; the only way to reach an address on the home network"`
 				APIKey   string `json:"apiKey,omitempty" maxLength:"4096" doc:"Only compatible may go without one"`
 			}
@@ -343,7 +357,7 @@ func Register(s *api.Server, svc *Service) {
 			}
 			c, err := svc.Connect(ctx, NewConnection{Name: in.Body.Name, Provider: in.Body.Provider, Model: in.Body.Model, BaseURL: in.Body.BaseURL, APIKey: in.Body.APIKey})
 			if err != nil {
-				return nil, errHTTP(err)
+				return nil, connectHTTP(err)
 			}
 			return &connOut{Body: c}, nil
 		})

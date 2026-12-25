@@ -166,3 +166,8 @@ type Provider interface {
 	Name() string
 	Complete(ctx context.Context, req Request) (Response, error)
 }
+
+// ModelLister is a Provider that says which of the models it offers for a key a chat starts with.
+type ModelLister interface {
+	FirstModel(ctx context.Context) (string, error)
+}

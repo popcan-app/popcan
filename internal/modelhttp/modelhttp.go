@@ -102,6 +102,7 @@ type Request struct {
 	Max int64
 	// Retry repeats a call a busy or failing provider did not take.
 	Retry bool
+	get   bool
 }
 
 func status(code int) error {
@@ -165,6 +166,13 @@ func Post(ctx context.Context, c *http.Client, r Request, backoff func(int) time
 		return nil, nil, err
 	}
 	return body, h, nil
+}
+
+// Get reads what a provider lists. It never sends a body.
+func Get(ctx context.Context, c *http.Client, r Request, backoff func(int) time.Duration) ([]byte, error) {
+	r.get = true
+	b, _, err := Post(ctx, c, r, backoff)
+	return b, err
 }
 
 // Stream sends one request and hands each the data of every server-sent event as it comes; an error of each ends the
@@ -250,11 +258,17 @@ func open(ctx context.Context, c *http.Client, r Request) (*http.Response, strin
 	if err := Check(ctx); err != nil {
 		return nil, "", err
 	}
-	hr, err := http.NewRequestWithContext(ctx, http.MethodPost, r.URL, bytes.NewReader(r.Body))
+	method, body := http.MethodPost, io.Reader(bytes.NewReader(r.Body))
+	if r.get {
+		method, body = http.MethodGet, http.NoBody
+	}
+	hr, err := http.NewRequestWithContext(ctx, method, r.URL, body)
 	if err != nil {
 		return nil, "", ErrRejected
 	}
-	hr.Header.Set("Content-Type", r.Type)
+	if !r.get {
+		hr.Header.Set("Content-Type", r.Type)
+	}
 	for k, v := range r.Header {
 		hr.Header.Set(k, v)
 	}

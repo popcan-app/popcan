@@ -7,6 +7,7 @@ The one way the server reaches model providers: one client, `Post` for a whole a
 - No redirect is followed, since it would take the key along, and no proxy setting is read.
 - `WithCheck(ctx, check)` has `check` asked right before every request, repeats too; its error ends the call unsent.
 - `Post` caps the answer (`Max`), repeats only when `Retry` is set (429, 5xx and failed connections, at most 3 tries, `Retry-After` up to 30 s) and answers with fixed errors that never hold what the provider said.
+- `Get` reads a list of a provider under the same rules, without a body.
 - `Stream` reads server-sent events under the same rules and the same cap. It repeats only a call that was not taken, never one that began to answer. A server that answers with something else than events gets its whole answer returned. Whether the last event came is for the caller to check (DECISIONS 284).
 
 Tests: `TestAddresses`, `TestLocal`, `FuzzLocal`, `TestSizeAndTime`, `TestRetries`, `TestEvents`, `TestAStreamIsRepeatedOnlyBeforeItBegins`, `FuzzEvents`.
