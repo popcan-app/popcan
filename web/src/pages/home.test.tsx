@@ -20,6 +20,8 @@ const approval = {
   title: "Turn on Wi-Fi",
   body: "",
   sender: "Assistant",
+  asker: { kind: "agent" },
+  options: [],
   createdAt: 1_800_000_000,
   needsYou: true,
   nonce: "n",
@@ -58,11 +60,11 @@ const row = (item: InboxItem) => needs(list([{ id: item.id, kind: "ask", item }]
 test("a plain approval is allowed in its row, one with more to read is opened first", () => {
   const plain = row(approval)
   expect(plain).toContain("Turn on Wi-Fi")
-  expect(plain).toContain(">Allow once<")
-  expect(plain).toContain(">Deny<")
+  expect(plain).toContain(">Allow<")
+  expect(plain).toContain("Don’t allow")
   const wordy = row({ ...approval, body: "It also turns off mobile data" })
-  expect(wordy).not.toContain(">Allow once<")
-  expect(wordy).toContain(">Deny<")
+  expect(wordy).not.toContain(">Allow<")
+  expect(wordy).toContain("Read and answer")
 })
 
 test("the phone, the space and the key are rows with their own action", () => {

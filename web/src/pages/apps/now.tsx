@@ -55,7 +55,7 @@ import { useNow } from "../../lib/use-now"
 import { useQuery } from "../../lib/use-query"
 import { useAnnounceChange } from "../../shell/announcer"
 import { useShellStatus } from "../../shell/status"
-import { ChatRequest } from "../agent-approval"
+import { RequestBeside } from "../requests/request-card"
 import {
   aboutApp,
   appPath,
@@ -331,7 +331,7 @@ export function Ask({ ask, stamp, reload }: { ask: AppAsk; stamp: unknown; reloa
     item.reload()
     reload()
   }
-  if (item.data) return <ChatRequest item={item.data} onDone={done} />
+  if (item.data) return <RequestBeside item={item.data} onChanged={done} />
   if (item.loading) return <Skeleton className="h-40 w-full rounded-xl" />
   return (
     <Callout tone="warn" title={askText(ask)}>

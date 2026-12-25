@@ -77,9 +77,9 @@ function Ask({ data, code, sealing, call, note, open }: AskProps) {
           busy={busy}
           error={error}
           note={t("cards.signin.note")}
-          onSubmit={(values) =>
+          onSubmit={(values, save) =>
             send(
-              async () => ({ ...(await sealAnswer(data, values)) }),
+              async () => ({ ...(await sealAnswer(data, values)), ...(save ? { save } : {}) }),
               "answered",
               "The owner answered the sign-in card. Call credentials_wait for the reference.",
             )

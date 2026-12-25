@@ -1,6 +1,6 @@
-import { Button, Callout, Field, IconButton, Input } from "@popcan/ui"
+import { Button, Callout, Checkbox, Field, IconButton, Input } from "@popcan/ui"
 import { Check, CircleX, Clock, Eye, EyeOff, KeyRound, ShieldAlert } from "lucide-react"
-import { useRef, useState, type KeyboardEvent, type ReactNode } from "react"
+import { useId, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react"
 import { t } from "../i18n"
 import type { FieldKind, SignInAsked, SignInFieldView, SignInStatus } from "./sign-in-model"
 
@@ -98,15 +98,6 @@ export function SignInOutcome({ status }: { status: SignInStatus }) {
   )
 }
 
-export interface SignInFormProps {
-  fields: readonly SignInFieldView[]
-  busy: boolean
-  error?: string
-  note: string
-  onSubmit: (values: Record<string, string>) => void
-  onDeny: () => void
-}
-
 export function formValues(
   read: (name: string) => string | undefined,
   fields: readonly SignInFieldView[],
@@ -120,23 +111,20 @@ export function formValues(
   return out
 }
 
+export interface SignInFieldsProps {
+  fields: readonly SignInFieldView[]
+  busy: boolean
+  group: RefObject<HTMLDivElement | null>
+  onEnter: () => void
+}
+
 /** Not a form element: a client's sandbox may block forms, and a browser would offer to keep the password. */
-export function SignInForm({ fields, busy, error, note, onSubmit, onDeny }: SignInFormProps) {
-  const [missing, setMissing] = useState(false)
-  const group = useRef<HTMLDivElement>(null)
-  const submit = () => {
-    if (busy) return
-    const inputs = [...(group.current?.querySelectorAll("input") ?? [])]
-    const values = formValues((name) => inputs.find((i) => i.name === name)?.value, fields)
-    setMissing(!values)
-    if (values) onSubmit(values)
-  }
+export function SignInFields({ fields, busy, group, onEnter }: SignInFieldsProps) {
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key !== "Enter" || e.nativeEvent.isComposing || !(e.target instanceof HTMLInputElement)) return
     e.preventDefault()
-    submit()
+    onEnter()
   }
-  const problem = missing ? t("cards.signin.missing") : error
   return (
     <div
       ref={group}
@@ -148,7 +136,86 @@ export function SignInForm({ fields, busy, error, note, onSubmit, onDeny }: Sign
       {fields.map((f) => (
         <ValueInput key={f.name} field={f} label={fieldLabel(f)} busy={busy} />
       ))}
-      <p className="min-w-0 text-xs text-muted-foreground">{note}</p>
+    </div>
+  )
+}
+
+/** What stands in the fields now, or nothing while one of them is empty. It is read once and never kept. */
+export function typedValues(group: RefObject<HTMLDivElement | null>, fields: readonly SignInFieldView[]) {
+  const inputs = [...(group.current?.querySelectorAll("input") ?? [])]
+  return formValues((name) => inputs.find((i) => i.name === name)?.value, fields)
+}
+
+/** A code is used up at once, so there is nothing to keep of it. */
+export const canSave = (fields: readonly SignInFieldView[]): boolean => fields.some((f) => f.kind !== "code")
+
+export function SaveChoice({
+  label,
+  note,
+  checked,
+  busy,
+  onChange,
+}: {
+  label: string
+  note: string
+  checked: boolean
+  busy: boolean
+  onChange: (next: boolean) => void
+}) {
+  const id = useId()
+  return (
+    <label
+      htmlFor={id}
+      className="flex min-w-0 cursor-pointer items-start gap-2.5 text-sm max-md:min-h-11 max-md:items-center"
+    >
+      <Checkbox
+        id={id}
+        checked={checked}
+        disabled={busy}
+        onCheckedChange={(next) => onChange(next === true)}
+        className="mt-px"
+      />
+      <span className="grid min-w-0">
+        <span>{label}</span>
+        {note && <span className="text-xs text-muted-foreground">{note}</span>}
+      </span>
+    </label>
+  )
+}
+
+export interface SignInFormProps {
+  fields: readonly SignInFieldView[]
+  busy: boolean
+  error?: string
+  note: string
+  onSubmit: (values: Record<string, string>, save: boolean) => void
+  onDeny: () => void
+}
+
+export function SignInForm({ fields, busy, error, note, onSubmit, onDeny }: SignInFormProps) {
+  const [missing, setMissing] = useState(false)
+  const [save, setSave] = useState(false)
+  const group = useRef<HTMLDivElement>(null)
+  const submit = () => {
+    if (busy) return
+    const values = typedValues(group, fields)
+    setMissing(!values)
+    if (values) onSubmit(values, save)
+  }
+  const problem = missing ? t("cards.signin.missing") : error
+  return (
+    <div className="grid min-w-0 gap-3">
+      <SignInFields fields={fields} busy={busy} group={group} onEnter={submit} />
+      {!save && <p className="min-w-0 text-xs text-muted-foreground">{note}</p>}
+      {canSave(fields) && (
+        <SaveChoice
+          label={t("cards.signin.save")}
+          note={t("cards.signin.saveNote")}
+          checked={save}
+          busy={busy}
+          onChange={setSave}
+        />
+      )}
       {problem && (
         <p role="alert" dir="auto" className="min-w-0 text-sm text-danger [overflow-wrap:anywhere]">
           {problem}

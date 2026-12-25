@@ -21,8 +21,9 @@ export function InboxBell({ status, size, go }: { status: Status | undefined; si
         <InboxButton {...kitProps.inboxButton} size={size} count={needsCount(status)} />
       </PopoverTrigger>
       <PopoverContent
-        aria-label={t("inbox.title")}
-        className="flex max-h-(--radix-popover-content-available-height) w-92 flex-col p-2.5"
+        aria-label={t("requests.bell.label")}
+        align="start"
+        className="flex max-h-[min(44rem,var(--radix-popover-content-available-height))] w-105 flex-col p-0 max-md:w-[calc(100vw-1rem)]"
       >
         <Later>
           <InboxList

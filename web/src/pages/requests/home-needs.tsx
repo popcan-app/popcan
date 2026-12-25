@@ -168,6 +168,7 @@ export function NeedsList({
                   key={need.id}
                   need={need}
                   {...common}
+                  place="home"
                   open={opened.has(need.id)}
                   onOpen={(open) => onOpen(need.id, open)}
                 />
@@ -190,9 +191,12 @@ export function NeedsList({
           {t("app.loading")}
         </p>
       ) : null}
+      {known && rows.length === 0 && (
+        <p className="ps-3.75 text-sm text-muted-foreground">{t("requests.home.empty")}</p>
+      )}
       {rows.some((r) => r.need.kind === "ask") || more > 0 ? (
         <TextButton onClick={() => navigate("/inbox")} className="mt-1 text-xs">
-          {more > 0 ? t("home.needs.more", { count: more }) : t("overview.needs.openInbox")}
+          {more > 0 ? t("requests.home.more", { count: more }) : t("overview.needs.openInbox")}
           <ChevronRight aria-hidden className="rtl:-scale-x-100" />
         </TextButton>
       ) : null}

@@ -124,6 +124,8 @@ const named = (name: string, selector: string, within: ParentNode = document) =>
 const row = (id: SectionId) => one(`a[href="${sectionOf(id).path}"]`, place())
 const title = () => one("main h1")?.textContent
 const headingOf = (id: SectionId) => t(`shell.section.${id}`)
+const seeAll = () =>
+  [...document.querySelectorAll<HTMLElement>("button")].find((b) => b.textContent?.startsWith("See all"))
 
 type Go = (element: Element) => Promise<void>
 const byKey: Go = async (element) => {
@@ -151,7 +153,7 @@ async function start(id: SectionId, go: Go) {
   const { placement } = sectionOf(id)
   if (id === "inbox") {
     await go(await until(() => one('[data-slot="inbox-button"]', place()), "the bell"))
-    await go(await until(() => named(t("shell.inbox.seeAll"), "button"), "See all"))
+    await go(await until(() => seeAll(), "See all"))
   } else if (placement === "develop") {
     if (go === byKey) {
       named(t("ui.modeSwitch.everydayLabel"), '[role="radio"]', place())?.focus()
@@ -325,7 +327,7 @@ test("the title has the focus after going to another section", async () => {
 test("the title keeps the focus after the bell's popover closes", async () => {
   await open("/files")
   await click(await until(() => one('[data-slot="inbox-button"]', place()), "the bell"))
-  await click(await until(() => named(t("shell.inbox.seeAll"), "button"), "See all"))
+  await click(await until(() => seeAll(), "See all"))
   await arrived("inbox")
   await until(() => !one('[data-slot="popover"]'), "the popover gone")
   for (let i = 0; i < 10; i++) await settle()
@@ -336,9 +338,9 @@ test("a request is answered in the bell, where it says how it ended", async () =
   await open("/files")
   await click(await until(() => one('[data-slot="inbox-button"]', place()), "the bell"))
   const popover = await until(() => one('[data-slot="popover"]'), "the popover")
-  expect(await until(() => named(t("ui.approvalCard.denyLabel"), "button", popover), "Deny")).toBeTruthy()
-  await click(await until(() => named(t("ui.approvalCard.allowLabel"), "button", popover), "Allow once"))
-  await until(() => popover.textContent?.includes(t("inbox.approval.allowedOnce")), "how it ended")
+  expect(await until(() => named(t("requests.deny"), "button", popover), "Deny")).toBeTruthy()
+  await click(await until(() => named(t("requests.allow"), "button", popover), "Allow"))
+  await until(() => popover.textContent?.includes(t("requests.done.allowed")), "how it ended")
   expect(decided).toBe("allow-once")
   expect(location.pathname).toBe("/files")
 })
@@ -383,7 +385,7 @@ test("low space is among what waits and leads to the storage", async () => {
   const bell = await until(() => one('[data-slot="inbox-button"]', place()), "the bell")
   expect(bell.textContent + (bell.getAttribute("aria-label") ?? "")).toContain("3")
   await click(bell)
-  await click(await until(() => named(t("shell.lowSpace.title"), "[title]"), "low space"))
+  await click(await until(() => named(t("requests.bell.spaceAction"), "button"), "low space"))
   await settle()
   expect(location.pathname).not.toBe("/files")
 })

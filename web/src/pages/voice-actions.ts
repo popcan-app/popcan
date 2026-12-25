@@ -31,7 +31,10 @@ export async function answerByVoice(code: string, allow: boolean): Promise<void>
     const item = byVoiceCode(items, code)
     if (item === "none") return announce(t("a11y.voice.confirm.none", { code: shown }), "assertive")
     if (item === "many") return announce(t("a11y.voice.confirm.many", { code: shown }), "assertive")
-    await inboxDecide({ id: item.id }, { decision: allow ? "allow-once" : "deny", nonce: item.nonce ?? "" })
+    await inboxDecide(
+      { id: item.id },
+      { decision: allow ? "allow-once" : "deny", nonce: item.nonce ?? "", place: "voice" },
+    )
     announce(t(allow ? "a11y.voice.confirm.allowed" : "a11y.voice.confirm.denied", { title: item.title }), "assertive")
   } catch {
     announce(t("a11y.voice.confirm.failed"), "assertive")

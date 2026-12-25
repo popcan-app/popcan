@@ -24,7 +24,7 @@ import { announce } from "../lib/announcer"
 import type { A11yMirror } from "../lib/use-a11y-mirror"
 import { useQuery } from "../lib/use-query"
 import { speak } from "../lib/voice-speak"
-import { ChatRequest } from "./agent-approval"
+import { ChatRequests } from "./requests/chat-requests"
 import {
   centreOf,
   COMMAND_ACTIONS,
@@ -360,9 +360,7 @@ export function AssistPanel({ chat, goal, onClose }: { chat: string; goal: strin
             </Button>
           )}
         </div>
-        {(q.data?.pending ?? []).map((item) => (
-          <ChatRequest key={item.id} item={item} onDone={q.reload} />
-        ))}
+        <ChatRequests items={q.data?.pending ?? []} place="app" onChanged={q.reload} />
       </div>
     </Panel>
   )

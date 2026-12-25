@@ -1,71 +1,39 @@
 import {
-  AnsweredBanner,
-  AppIcon,
-  ApprovalCard,
   Button,
+  cn,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
   Empty,
-  IconTile,
   LoadError,
-  MessageThread,
-  NotificationDetailHeader,
-  NotificationRow,
   PhoneLayout,
-  OptionPrompt,
-  ReplyComposer,
-  type AppIconProps,
-  type NotificationLevel,
-  type PromptAnswer,
-  type ThreadMessage,
+  ScrollArea,
+  Skeleton,
 } from "@popcan/ui"
-import {
-  AppWindow,
-  Bell,
-  Bot,
-  CheckCheck,
-  KeyRound,
-  Code,
-  ListChecks,
-  MessageSquare,
-  Settings,
-  ShieldAlert,
-} from "lucide-react"
-import { useState, type ReactNode } from "react"
-import {
-  inboxAction,
-  inboxAnswer,
-  inboxDecide,
-  inboxDone,
-  inboxList,
-  inboxMute,
-  inboxOpen,
-  inboxRead,
-  inboxReadAll,
-  inboxReply,
-  type InboxItem,
-} from "../../api/api.gen"
-import { PaymentRows } from "../../cards/ask-form"
+import { Check, CheckCheck, Ellipsis, Settings } from "lucide-react"
+import { useEffect, useEffectEvent, useState, type ReactNode } from "react"
+import { inboxDone, inboxGet, inboxList, inboxMute, inboxRead, inboxReadAll, type InboxItem } from "../../api/api.gen"
+import { ApiError } from "../../api/request"
 import type { RouteProps } from "../../routes"
 import { type MessageKey, t } from "../../i18n"
+import { kitProps } from "../../i18n/kit.gen"
 import { attempt } from "../../lib/act"
-import { clock, dayOf, type Day } from "../../lib/format"
+import { dayOf, when, type Day } from "../../lib/format"
 import { navigate } from "../../lib/router"
+import { useNarrow } from "../../lib/use-narrow"
 import { useNow } from "../../lib/use-now"
 import { useQuery } from "../../lib/use-query"
 import { PageShell } from "../../shell/page-shell"
 import { useShellStatus } from "../../shell/status"
-import { ApprovalDetails, FormAnswer, FormQuestion } from "./ask-panel"
-import { PatchView } from "../automation"
-import { optionLabel } from "../automation-model"
-import { appPath, senderApp } from "../apps-model"
-import { afterReply, dayLabel, deviceFailure, metaOf, settingsPath } from "./inbox-model"
-import { MoreTime } from "../more-time"
-import { SignInPage } from "./sign-in"
-import { SignInPanel } from "./sign-in-panel"
-import { skillPath } from "../skills-model"
-import { taskPath } from "../tasks-model"
-import { kitProps } from "../../i18n/kit.gen"
-import { chatPath } from "../addresses"
-import { spokenCode } from "../repair-model"
+import { Mark, OutcomeIcon } from "./bits"
+import { dayLabel } from "./inbox-model"
+import { NoteView } from "./note"
+import { Preferences } from "./preferences"
+import { isAsk, settledOf, waitsUntil } from "./request"
+import { RequestView } from "./request-card"
+import { Closing } from "./shell"
+import { SignInAsk } from "./sign-in-ask"
 
 type Filter = "all" | "needs" | "app" | "agent"
 
@@ -77,61 +45,109 @@ const filters: readonly { value: Filter; label: MessageKey }[] = [
 ]
 
 const DAYS: readonly Day[] = ["today", "yesterday", "earlier"]
+const NOW_MS = 5_000
+const column = "mx-auto grid w-full max-w-170 min-w-0 px-6 pt-10 pb-8 max-md:px-4 max-md:pt-5 max-md:pb-4"
 
-const bellIcon = <Bell />
-const shieldIcon = <ShieldAlert />
-const botIcon = <Bot />
-
-function levelOf(item: InboxItem): { level: NotificationLevel; label: string } | undefined {
-  if (!item.needsYou) return undefined
-  if (item.kind === "approval") return { level: "urgent", label: t("inbox.level.approval") }
-  if (item.kind === "signin") return { level: "attention", label: t("inbox.level.signin") }
-  if (item.kind === "question") return { level: "attention", label: t("inbox.level.prompt") }
-  if (item.reply) return { level: "attention", label: t("inbox.level.reply") }
-  return undefined
-}
-
-function threadOf(item: InboxItem): ThreadMessage[] {
-  return item.thread.map((m, index) => ({
-    id: `m${index}`,
-    direction: m.out ? "out" : "in",
-    sender: m.out ? t("inbox.thread.sentBy") : m.sender,
-    text: m.text,
-  }))
-}
-
-const colors = new Set(["blue", "amber", "teal", "pink", "green", "red", "violet", "orange", "gray"])
-
-function colorOf(c?: string): AppIconProps["color"] {
-  return c && colors.has(c) ? (c as AppIconProps["color"]) : undefined
-}
-
-function DetailHeader({
-  item,
-  meta,
-  onMute,
-  onDone,
-}: {
-  item: InboxItem
-  meta: string
-  onMute?: () => void
-  onDone?: () => void
-}) {
-  const icon =
-    item.source === "app" ? (
-      <AppIcon name={item.sender} color={colorOf(item.color)} size="md" />
-    ) : (
-      <IconTile icon={item.kind === "approval" ? shieldIcon : botIcon} tone="agent" variant="solid" />
-    )
+function Line({ item, now }: { item: InboxItem; now: number }) {
+  if (!isAsk(item)) return item.body
+  const settled = settledOf(item, now)
+  if (!settled) return item.expiresAt ? waitsUntil(item.expiresAt, now) : item.body
   return (
-    <NotificationDetailHeader
-      {...kitProps.notificationDetailHeader}
-      title={item.title}
-      meta={meta}
-      icon={icon}
-      onMute={onMute}
-      onDone={onDone}
-    />
+    <span className="flex min-w-0 items-center gap-1 [&_span]:mt-0 [&_svg]:size-3.5">
+      <OutcomeIcon outcome={settled.outcome} />
+      <bdi className="min-w-0 truncate">{settled.text}</bdi>
+    </span>
+  )
+}
+
+function Row({ item, now, selected, onOpen }: { item: InboxItem; now: number; selected: boolean; onOpen: () => void }) {
+  return (
+    <li className="min-w-0">
+      <button
+        type="button"
+        aria-current={selected || undefined}
+        onClick={onOpen}
+        className={cn(
+          "grid w-full min-w-0 grid-cols-[1.25rem_minmax(0,1fr)] gap-x-2.5 rounded-lg-plus px-2.5 py-2.5 text-start hover:bg-hover",
+          selected && "bg-selected hover:bg-selected",
+        )}
+      >
+        <span className="pt-0.5">
+          <Mark item={item} size="sm" />
+        </span>
+        <span className="grid min-w-0 gap-0.5">
+          <span className="flex min-w-0 items-baseline gap-2 text-xs text-muted-foreground">
+            <span dir="auto" className="min-w-0 flex-1 truncate">
+              {item.sender}
+            </span>
+            {item.unread && (
+              <span className="size-1.75 shrink-0 self-center rounded-full bg-primary">
+                <span className="sr-only">{kitProps.notificationRow.unreadLabel}</span>
+              </span>
+            )}
+            <span className="shrink-0 tabular-nums">{when(item.createdAt, now)}</span>
+          </span>
+          <span
+            dir="auto"
+            className={cn("line-clamp-2 min-w-0 text-sm [overflow-wrap:anywhere]", item.unread && "font-medium")}
+          >
+            {item.title}
+          </span>
+          <span dir="auto" className="min-w-0 truncate text-xs text-muted-foreground">
+            <Line item={item} now={now} />
+          </span>
+        </span>
+      </button>
+    </li>
+  )
+}
+
+function Group({ title, dot, children }: { title: string; dot?: boolean; children: ReactNode }) {
+  return (
+    <section aria-label={title} className="min-w-0">
+      <h2 className="flex items-center gap-2 px-2.5 pt-4 pb-1.5 text-xs font-medium text-muted-foreground">
+        {dot && <span aria-hidden className="size-1.75 rounded-full bg-agent" />}
+        {title}
+      </h2>
+      <ul className="grid min-w-0 gap-px">{children}</ul>
+    </section>
+  )
+}
+
+function Loading() {
+  return (
+    <div role="status" aria-label={t("requests.inbox.loading")} className="grid gap-5 px-2.5 pt-6">
+      {[0, 1, 2, 3, 4].map((n) => (
+        <div key={n} className="grid gap-2">
+          <Skeleton className="h-3 w-24" />
+          <Skeleton className="h-4 w-full" />
+          <Skeleton className="h-3 w-40" />
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function Mute({ item, onMute }: { item: InboxItem; onMute: () => void }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="quiet" className="max-md:min-h-11">
+          <Ellipsis aria-hidden />
+          {t("requests.inbox.more")}
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="max-w-72">
+        <DropdownMenuItem onSelect={onMute} className="h-auto items-start py-2 max-md:min-h-11">
+          <span className="grid min-w-0 whitespace-normal">
+            <span dir="auto" className="[overflow-wrap:anywhere]">
+              {t("requests.inbox.mute", { name: item.sender })}
+            </span>
+            <span className="text-xs">{t("requests.inbox.muteLoss")}</span>
+          </span>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 
@@ -139,377 +155,230 @@ function Detail({
   item,
   now,
   onChanged,
-  onDone,
+  onGone,
 }: {
-  item: InboxItem | undefined
+  item: InboxItem
   now: number
   onChanged: () => void
-  onDone: () => void
+  onGone: () => void
 }) {
-  const [error, setError] = useState<string>()
-  const [busy, setBusy] = useState(false)
-  const [sent, setSent] = useState<string>()
-  const [reply, setReply] = useState("")
-  if (!item)
-    return (
-      <Empty icon={bellIcon} title={t("inbox.detail.empty.title")} description={t("inbox.detail.empty.description")} />
-    )
-  const phoneLabel = t("shell.section.phone")
-  const run = (p: Promise<unknown>) => {
-    setBusy(true)
-    setError(undefined)
-    p.then(onChanged)
-      .catch((e: unknown) => {
-        const failure = deviceFailure(item.kind, e)
-        if (failure) {
+  const done = (
+    <Button
+      variant="quiet"
+      className="max-md:min-h-11"
+      onClick={() =>
+        void attempt(() => inboxDone({ id: item.id })).then((ok) => {
+          if (ok) onGone()
           onChanged()
-          if (failure === "noAction") setError(t("inbox.action.unavailable", { device: phoneLabel }))
-          return
-        }
-        setError(e instanceof Error && e.message ? e.message : t("inbox.error"))
-      })
-      .finally(() => setBusy(false))
-  }
-  const meta = metaOf(item, now)
-  let body: ReactNode = (
-    <p dir="auto" className="min-w-0 text-base leading-relaxed whitespace-pre-line [overflow-wrap:anywhere]">
-      {item.body}
-    </p>
+        })
+      }
+    >
+      <Check aria-hidden />
+      {t("requests.done.mark")}
+    </Button>
   )
-  if (item.kind === "approval") {
-    if (item.status === "pending") {
-      body = (
-        <>
-          <ApprovalCard
-            {...kitProps.approvalCard}
-            title={item.title}
-            description={item.body}
-            requester={item.sender}
-            task={item.task || undefined}
-            details={item.details || item.payment || item.limit ? <ApprovalDetails item={item} /> : undefined}
-            now={now}
-            expiresAt={(item.expiresAt ?? 0) * 1000}
-            footnote={
-              item.voiceCode
-                ? `${t("inbox.approval.footnote")} ${t("a11y.voice.confirm.hint", { code: spokenCode(item.voiceCode) })}`
-                : t("inbox.approval.footnote")
-            }
-            disabled={busy}
-            onAllow={() => run(inboxDecide({ id: item.id }, { decision: "allow-once", nonce: item.nonce ?? "" }))}
-            onDeny={() => run(inboxDecide({ id: item.id }, { decision: "deny", nonce: item.nonce ?? "" }))}
-          />
-          {item.canAlways || item.canExtend ? (
-            <div className="flex flex-wrap gap-2">
-              {item.canAlways ? (
-                <Button
-                  disabled={busy}
-                  onClick={() =>
-                    run(inboxDecide({ id: item.id }, { decision: "allow-always", nonce: item.nonce ?? "" }))
-                  }
-                >
-                  {t("inbox.approval.allowAlways")}
-                </Button>
-              ) : null}
-              <MoreTime item={item} busy={busy} run={run} />
-            </div>
-          ) : null}
-        </>
-      )
-    } else if (item.status === "expired") {
-      body = <AnsweredBanner outcome="expired" verb={t("inbox.approval.expired")} />
-    } else {
-      body = (
-        <AnsweredBanner
-          outcome={item.status === "allowed" ? "allowed" : "denied"}
-          verb={
-            item.status === "denied"
-              ? t("inbox.approval.denied")
-              : item.answer === "allow-always"
-                ? t("inbox.approval.allowedAlways")
-                : t("inbox.approval.allowedOnce")
+  if (isAsk(item))
+    return (
+      <Closing value={done}>
+        <div className={column}>
+          <RequestView item={item} size="page" place="inbox" onChanged={onChanged} />
+        </div>
+      </Closing>
+    )
+  return (
+    <div className={column}>
+      <NoteView item={item} now={now} onChanged={onChanged} />
+      <div className="mt-8 flex flex-wrap items-center gap-1 border-t border-border pt-3 *:first:-ms-2.75">
+        {done}
+        <Mute
+          item={item}
+          onMute={() =>
+            void attempt(() => inboxMute({ id: item.id })).then((ok) => {
+              if (ok) onGone()
+              onChanged()
+            })
           }
         />
-      )
-    }
-    if (item.status !== "pending" && item.payment)
-      body = (
-        <>
-          {body}
-          <PaymentRows payment={item.payment} />
-        </>
-      )
-  }
-  if (item.kind === "question") {
-    body = (
-      <>
-        {item.body ? body : null}
-        {item.details ? <PatchView patch={item.details} /> : null}
-        {item.status === "pending" && item.fields?.length ? (
-          <FormQuestion
-            item={item}
-            busy={busy}
-            onAnswer={(answer) => run(inboxAnswer({ id: item.id }, { answer, nonce: item.nonce ?? "" }))}
-          />
-        ) : item.status === "pending" ? (
-          <OptionPrompt
-            {...kitProps.optionPrompt}
-            label={item.title}
-            variant="instant"
-            allowCustom={item.allowText}
-            submitting={busy}
-            options={item.options.map((o) => ({ value: o, label: optionLabel(o), icon: <KeyRound aria-hidden /> }))}
-            onSubmit={(a: PromptAnswer) =>
-              run(
-                inboxAnswer(
-                  { id: item.id },
-                  { answer: a.kind === "option" ? a.value : a.text, nonce: item.nonce ?? "" },
-                ),
-              )
-            }
-          />
-        ) : item.status === "expired" ? (
-          <AnsweredBanner outcome="expired" />
-        ) : item.fields?.length ? (
-          <FormAnswer item={item} />
-        ) : (
-          <AnsweredBanner
-            outcome="answered"
-            who={t("inbox.answered.who")}
-            verb={t("inbox.answered.verb")}
-            answer={optionLabel(item.answer ?? "")}
-          />
-        )}
-        <MoreTime item={item} busy={busy} run={run} block />
-      </>
-    )
-  }
-  if (item.kind === "signin" && item.signIn) body = <SignInPanel id={item.signIn} onDone={onChanged} />
-  const device = phoneLabel
-  const onDevice = item.kind === "notification"
-  const live = onDevice && !item.stale
-  if (item.kind === "notification" && item.reply) {
-    body = (
-      <>
-        <MessageThread
-          {...kitProps.messageThread}
-          label={t("inbox.thread.label", { app: item.sender })}
-          messages={threadOf(item)}
-        />
-        {item.stale ? null : (
-          <ReplyComposer
-            {...kitProps.replyComposer}
-            label={t("inbox.reply.label")}
-            placeholder={t("inbox.reply.placeholder", { app: item.sender })}
-            note={item.deviceOff ? t("inbox.reply.offNote", { device }) : t("inbox.reply.note", { device })}
-            sending={busy}
-            value={reply}
-            onValueChange={setReply}
-            onSend={(text) =>
-              run(inboxReply({ id: item.id }, { text }).then(() => setReply((typed) => afterReply(typed, text))))
-            }
-          />
-        )}
-      </>
-    )
-  }
-  const app = senderApp(item.senderKey)
-  const open = () => run(inboxOpen({ id: item.id }).then(() => navigate(app ? appPath(app) : "/phone")))
-  const mutable = item.kind !== "approval" && item.kind !== "question" && item.kind !== "signin"
-  return (
-    <div className="grid max-w-190 min-w-0 gap-3 px-4.5 py-4">
-      <DetailHeader
-        item={item}
-        meta={meta}
-        onMute={mutable ? () => run(inboxMute({ id: item.id }).then(onDone)) : undefined}
-        onDone={item.status === "pending" ? undefined : () => run(inboxDone({ id: item.id }).then(onDone))}
-      />
-      {body}
-      {item.chat || item.skill || item.taskId ? (
-        <div className="flex min-w-0 flex-wrap gap-2">
-          {item.taskId ? (
-            <Button onClick={() => navigate(taskPath(item.taskId))}>
-              <ListChecks aria-hidden />
-              {t("inbox.openTask")}
-            </Button>
-          ) : null}
-          {item.chat ? (
-            <Button onClick={() => navigate(chatPath(item.chat ?? ""))}>
-              <MessageSquare aria-hidden />
-              {t("inbox.openChat")}
-            </Button>
-          ) : null}
-          {item.skill ? (
-            <Button onClick={() => navigate(skillPath(item.skill ?? ""))}>
-              <Code aria-hidden />
-              {t("inbox.openSkill")}
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
-      {item.stale && onDevice ? (
-        <p role="status" dir="auto" className="min-w-0 text-sm text-muted-foreground [overflow-wrap:anywhere]">
-          {t("inbox.stale.note", { device })}
-        </p>
-      ) : null}
-      {onDevice ? (
-        <div className="flex min-w-0 flex-wrap gap-2">
-          {live
-            ? item.actions.map((a) => (
-                <Button
-                  key={a}
-                  className="max-w-full"
-                  disabled={busy}
-                  onClick={() => run(inboxAction({ id: item.id }, { action: a }).then(() => setSent(a)))}
-                >
-                  <span dir="auto" className="truncate">
-                    {a}
-                  </span>
-                </Button>
-              ))
-            : null}
-          <Button disabled={busy} onClick={open}>
-            <AppWindow aria-hidden />
-            {item.stale ? t("inbox.open.app") : t("inbox.open.notification")}
-          </Button>
-        </div>
-      ) : item.actions.length > 0 ? (
-        <div className="flex min-w-0 flex-wrap gap-2">
-          {item.actions.map((a) => (
-            <Button
-              key={a}
-              className="max-w-full"
-              disabled={busy}
-              onClick={() => run(inboxAction({ id: item.id }, { action: a }).then(() => setSent(a)))}
-            >
-              <span dir="auto" className="truncate">
-                {a}
-              </span>
-            </Button>
-          ))}
-        </div>
-      ) : null}
-      {sent && !error ? (
-        <p role="status" dir="auto" className="min-w-0 text-sm text-muted-foreground [overflow-wrap:anywhere]">
-          {t("inbox.action.sent", { action: sent, device })}
-        </p>
-      ) : null}
-      {error ? (
-        <p role="alert" className="text-sm text-danger">
-          {error}
-        </p>
-      ) : null}
+      </div>
     </div>
   )
 }
 
 function InboxView({ match }: RouteProps) {
   const [filter, setFilter] = useState<Filter>("all")
-  const now = useNow(1000)
+  const [prefs, setPrefs] = useState(false)
+  const now = useNow(NOW_MS)
+  const narrow = useNarrow()
   const list = useQuery(`inbox:${filter}`, () => inboxList({ filter, limit: 200 }), 15_000)
   const shell = useShellStatus()
-  const items = list.data?.items ?? []
   const selected = match.params.id
-  const current = items.find((n) => n.id === selected)
+  const one = useQuery(
+    `inbox-item:${selected ?? ""}`,
+    () => (selected ? inboxGet({ id: selected }) : Promise.resolve(undefined)),
+    15_000,
+  )
+  const items = list.data?.items ?? []
+  const current = items.find((n) => n.id === selected) ?? one.data
   const reload = () => {
     list.reload()
+    one.reload()
     shell.reload()
   }
-  const select = (it: InboxItem) => {
-    navigate(`/inbox/${it.id}`)
-    if (it.unread) void inboxRead({ id: it.id }).then(reload)
-  }
-  const afterDone = () => {
+  const seen = useEffectEvent((id: string) => void inboxRead({ id }).then(reload, () => undefined))
+  const unread = current?.unread ? current.id : undefined
+  useEffect(() => {
+    if (unread) seen(unread)
+  }, [unread])
+  const gone = () => {
     const index = items.findIndex((n) => n.id === selected)
     const rest = items.filter((n) => n.id !== selected)
-    const next = rest[index] ?? rest[index - 1]
-    navigate(next ? `/inbox/${next.id}` : "/inbox")
+    const next = narrow ? undefined : (rest[index] ?? rest[index - 1])
+    navigate(next ? `/inbox/${encodeURIComponent(next.id)}` : "/inbox")
   }
-  const tabs = {
-    label: t("inbox.filter.label"),
-    value: filter,
-    onChange: (v: string) => setFilter(v as Filter),
-    items: filters.map((f) => ({ id: f.value, label: t(f.label) })),
-  }
-  const actions = [
-    {
-      id: "read",
-      label: t("inbox.markAllRead"),
-      icon: <CheckCheck aria-hidden />,
-      iconOnly: true,
-      onSelect: () => void attempt(() => inboxReadAll().then(reload)),
-    },
-    {
-      id: "settings",
-      label: t("inbox.settings"),
-      icon: <Settings aria-hidden />,
-      iconOnly: true,
-      onSelect: () => navigate(settingsPath),
-    },
-  ]
+  const row = (n: InboxItem) => (
+    <Row
+      key={n.id}
+      item={n}
+      now={now}
+      selected={n.id === selected}
+      onOpen={() => navigate(`/inbox/${encodeURIComponent(n.id)}`)}
+    />
+  )
+  const waiting = items.filter((n) => n.needsYou)
+  const past = items.filter((n) => !n.needsYou)
+  const alone = narrow && selected !== undefined
   const counts = list.data?.counts
-  const status = counts ? (
-    <span className="tabular-nums">{t("inbox.status", { needs: counts.needs, unread: counts.unread })}</span>
-  ) : null
+  const needsOnly = filter === "needs"
+  const missing = selected !== undefined && !current && one.error instanceof ApiError && one.error.status === 404
   return (
-    <PageShell section="inbox" title={t("inbox.title")} tabs={tabs} actions={actions} status={status}>
+    <PageShell
+      section="inbox"
+      title={t("inbox.title")}
+      onBack={alone ? () => navigate("/inbox") : undefined}
+      tabs={
+        alone
+          ? undefined
+          : {
+              label: t("inbox.filter.label"),
+              value: filter,
+              onChange: (v: string) => setFilter(v as Filter),
+              items: filters.map((f) => ({ id: f.value, label: t(f.label) })),
+            }
+      }
+      actions={
+        alone
+          ? undefined
+          : [
+              {
+                id: "read",
+                label: t("inbox.markAllRead"),
+                icon: <CheckCheck aria-hidden />,
+                iconOnly: true,
+                onSelect: () => void attempt(() => inboxReadAll().then(reload)),
+              },
+              {
+                id: "settings",
+                label: t("requests.prefs.title"),
+                icon: <Settings aria-hidden />,
+                iconOnly: true,
+                onSelect: () => setPrefs(true),
+              },
+            ]
+      }
+      status={
+        counts && !narrow ? (
+          <span className="tabular-nums">
+            {counts.needs > 0
+              ? t("requests.inbox.status", { needs: counts.needs, unread: counts.unread })
+              : t("requests.inbox.statusQuiet", { unread: counts.unread })}
+          </span>
+        ) : null
+      }
+    >
       <PhoneLayout
         {...kitProps.phoneLayout}
         view={selected ? "detail" : "list"}
         onBack={() => navigate("/inbox")}
-        listWidth="22.5rem"
+        detailHeader={!narrow}
+        listWidth="21.25rem"
         listLabel={t("inbox.list.label")}
         detailLabel={t("inbox.detail.label")}
         list={
-          list.error && !list.data ? (
-            <LoadError {...kitProps.loadError} onRetry={list.reload} />
-          ) : items.length === 0 && !list.loading ? (
+          <div className="min-w-0 px-2 pb-6">
+            {list.error && !list.data ? (
+              <LoadError
+                {...kitProps.loadError}
+                title={t("requests.inbox.failed")}
+                description={t("requests.inbox.failedText")}
+                onRetry={list.reload}
+                className="mt-3"
+              />
+            ) : !list.data ? (
+              <Loading />
+            ) : items.length === 0 ? (
+              <Empty
+                title={t(needsOnly ? "requests.inbox.emptyNeeds" : "requests.inbox.empty")}
+                description={t(needsOnly ? "requests.inbox.emptyNeedsText" : "requests.inbox.emptyText")}
+                className="pt-20"
+              />
+            ) : (
+              <>
+                {waiting.length > 0 && (
+                  <Group title={t("requests.group.needs")} dot>
+                    {waiting.map(row)}
+                  </Group>
+                )}
+                {DAYS.map((day) => {
+                  const rows = past.filter((n) => dayOf(n.createdAt, now) === day)
+                  return (
+                    rows.length > 0 && (
+                      <Group key={day} title={t(dayLabel[day])}>
+                        {rows.map(row)}
+                      </Group>
+                    )
+                  )
+                })}
+              </>
+            )}
+          </div>
+        }
+        detail={
+          current ? (
+            <Detail key={current.id} item={current} now={now} onChanged={reload} onGone={gone} />
+          ) : missing ? (
             <Empty
-              icon={bellIcon}
-              title={t("inbox.list.empty.title")}
-              description={t("inbox.list.empty.description")}
+              className="grid h-full content-center"
+              title={t("requests.inbox.gone")}
+              description={t("requests.inbox.goneText")}
             />
+          ) : selected && one.error ? (
+            <LoadError {...kitProps.loadError} onRetry={one.reload} />
+          ) : selected ? (
+            <Loading />
           ) : (
-            <div className="grid min-w-0 px-1.5 pb-2">
-              {DAYS.map((day) => {
-                const group = items.filter((n) => dayOf(n.createdAt, now) === day)
-                if (group.length === 0) return null
-                return (
-                  <section key={day} aria-label={t(dayLabel[day])} className="grid min-w-0">
-                    <h2 className="px-1.5 pt-3 pb-1 text-label font-semibold text-muted-foreground">
-                      {t(dayLabel[day])}
-                    </h2>
-                    {group.map((n) => {
-                      const level = levelOf(n)
-                      return (
-                        <NotificationRow
-                          {...kitProps.notificationRow}
-                          key={n.id}
-                          title={n.title}
-                          body={n.body}
-                          time={clock(n.createdAt)}
-                          source={n.source === "app" ? "app" : "agent"}
-                          sender={n.sender}
-                          app={n.source === "app" ? n.sender : undefined}
-                          appColor={colorOf(n.color)}
-                          icon={
-                            n.kind === "approval" ? <ShieldAlert /> : n.kind === "signin" ? <KeyRound /> : undefined
-                          }
-                          level={level?.level}
-                          levelLabel={level?.label}
-                          unread={n.unread}
-                          selected={n.id === selected}
-                          onSelect={() => select(n)}
-                        />
-                      )
-                    })}
-                  </section>
-                )
-              })}
-            </div>
+            <Empty
+              className="grid h-full content-center"
+              title={t("requests.inbox.choose")}
+              description={t("requests.inbox.chooseText")}
+            />
           )
         }
-        detail={<Detail key={current?.id} item={current} now={now} onChanged={reload} onDone={afterDone} />}
       />
+      <Preferences open={prefs} onOpenChange={setPrefs} />
+    </PageShell>
+  )
+}
+
+/** Where a client without cards sends the owner: one request and nothing else. */
+function SignInPage({ id }: { id: string }) {
+  const shell = useShellStatus()
+  return (
+    <PageShell section="inbox" title={t("signin.title")}>
+      <ScrollArea label={t("signin.title")} className="h-full min-h-0">
+        <div className={column}>
+          <SignInAsk id={id} size="page" place="inbox" onChanged={shell.reload} />
+        </div>
+      </ScrollArea>
     </PageShell>
   )
 }

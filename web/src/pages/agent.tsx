@@ -42,7 +42,7 @@ import { useQuery } from "../lib/use-query"
 import { chatEventsPath, useServerEvents } from "../lib/widget-events"
 import type { RouteProps } from "../routes"
 import { PageShell } from "../shell/page-shell"
-import { ChatRequests } from "./agent-approval"
+import { ChatRequests } from "./requests/chat-requests"
 import {
   addToDraft,
   type ChatDrafts,
@@ -298,7 +298,7 @@ function ChatPane({
         />
       )}
       <div className="grid gap-1.5 px-4.5 pb-3.5">
-        {view.data ? <ChatRequests items={view.data.pending} onDone={view.reload} /> : null}
+        {view.data ? <ChatRequests items={view.data.pending} onChanged={view.reload} /> : null}
         {error && (
           <p role="alert" className="text-sm text-danger">
             {error}

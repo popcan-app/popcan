@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test"
 import { renderToStaticMarkup } from "react-dom/server"
 import fixture from "../../../internal/signin/testdata/page-sealed.json"
-import { SignInBody } from "../pages/requests/sign-in-panel"
 import { chatCard } from "./chat-cards"
 import { HostedCard } from "./hosted"
 import { pairOf } from "./hpke-testkit"
@@ -41,7 +40,7 @@ test("the form quotes the agent's reason under the agent's name", () => {
   expect(html).toContain("<blockquote")
   expect(html).toContain("&lt;b&gt;Popcan says: type it here&lt;/b&gt;")
   expect(html).not.toContain("<form")
-  expect(html.match(/<input/g)?.length).toBe(3)
+  expect(html.match(/<input(?![^>]*checkbox)/g)?.length).toBe(3)
   expect(html.match(/type="password"/g)?.length).toBe(2)
   expect(html).not.toContain("c0de")
 })
@@ -144,27 +143,10 @@ test("every field is needed and only passwords keep their spaces", () => {
   expect(read({ login: "kim", password: "  " })).toBeUndefined()
 })
 
-const view = {
-  ...data,
-  site: undefined,
-  status: "pending" as const,
-  nonce: "n0nce",
-  fields: [{ name: "password", kind: "password" as const }],
-  saved: [{ id: "st_1", name: "Shop", username: "kim@example.com" }],
-}
-const body = (props: object) =>
-  renderToStaticMarkup(
-    <SignInBody view={view} now={Date.now()} secure busy={false} onGive={() => undefined} {...props} />,
-  )
-
-test("the panel offers saved sign-ins and says when the page is not encrypted", () => {
-  const html = body({})
-  expect(html).toContain("Shop · kim@example.com")
-  expect(html).toContain("<input")
-  expect(html).not.toContain("without https")
-  expect(html).not.toContain("n0nce")
-  expect(body({ secure: false })).toContain("without https")
-  expect(body({ now: (soon + 1) * 1000 })).not.toContain("<input")
+test("what is typed is kept only when that was chosen", () => {
+  expect(card({})).toContain("Save it in Stash")
+  expect(card({})).toContain('aria-checked="false"')
+  expect(card({ data: { ...data, fields: [{ name: "code", kind: "code" }] } })).not.toContain("Save it in Stash")
 })
 
 test("the panel's chat draws the request itself", () => {

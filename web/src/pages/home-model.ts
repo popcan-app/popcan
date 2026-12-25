@@ -22,7 +22,6 @@ import type {
 import { type MessageKey, t } from "../i18n"
 import { linkPath, panelPath } from "../lib/links"
 import type { TapOutcome } from "../lib/widget-taps"
-import { optionLabel } from "./automation-model"
 import { MAX_PROMPT } from "./addresses"
 import { keyToSave } from "./backups-model"
 
@@ -276,22 +275,6 @@ export function actionsOf(w: HomeWidget): WidgetActions {
   return { ask: !w.builtin, openSkill: w.builtin ? undefined : skillPath(w.skill) }
 }
 
-export type NeedsTone = "neutral" | "primary" | "agent" | "ok" | "warn" | "danger"
-export type NeedsIcon = "shield" | "key" | "chat" | "bell"
-
-export function needsLook(item: Pick<InboxItem, "kind">): { tone: NeedsTone; icon: NeedsIcon } {
-  switch (item.kind) {
-    case "approval":
-      return { tone: "agent", icon: "shield" }
-    case "question":
-      return { tone: "primary", icon: "key" }
-    case "message":
-      return { tone: "ok", icon: "chat" }
-    default:
-      return { tone: "neutral", icon: "bell" }
-  }
-}
-
 export interface ServerView {
   cpu: number[]
   cpuNow: number
@@ -414,7 +397,7 @@ export interface NeedRows {
   more: number
 }
 
-const MAX_ASKS = 5
+const MAX_ASKS = 4
 
 /** The rows of Home: the newest requests of the Inbox, and every one the owner opened or answered here. */
 export function needRows(
@@ -423,48 +406,18 @@ export function needRows(
   /** Requests the Inbox has beyond the page that was read */
   beyond: number,
   opened: ReadonlySet<string>,
+  max = MAX_ASKS,
 ): NeedRows {
   const done = new Map(answers.map((a) => [a.need.id, a.done]))
   const open = needs.filter((n) => !done.has(n.id))
   const asks = open.filter((n) => n.kind === "ask")
-  const shown = new Set(asks.filter((n, i) => i < MAX_ASKS || opened.has(n.id)).map((n) => n.id))
+  const shown = new Set(asks.filter((n, i) => i < max || opened.has(n.id)).map((n) => n.id))
   const rows = [
     ...open.filter((n) => n.kind !== "ask" || shown.has(n.id)).map((need) => ({ need })),
     ...answers.map(({ need, done: text }) => ({ need, done: text })),
   ].toSorted((a, b) => byNeed(a.need, b.need))
   const unread = asks.length + Math.max(0, beyond)
   return { rows, waiting: open.length - asks.length + unread, more: unread - shown.size }
-}
-
-/** Whether the row says all there is to an approval, so that it can be allowed without opening it. */
-export function plainApproval(i: InboxItem): boolean {
-  return (
-    i.kind === "approval" &&
-    !i.body.trim() &&
-    !i.details &&
-    !i.payment &&
-    !i.limit &&
-    !i.fields?.length &&
-    !i.fromVisitors
-  )
-}
-
-/** How a request ended, or nothing while it still waits. */
-export function outcomeOf(i: InboxItem): string | undefined {
-  switch (i.status) {
-    case "allowed":
-      return t(i.answer === "allow-always" ? "inbox.approval.allowedAlways" : "inbox.approval.allowedOnce")
-    case "denied":
-      return t("inbox.approval.denied")
-    case "expired":
-      return t("inbox.approval.expired")
-    case "answered":
-      return i.kind === "question" && i.answer && !i.fields?.length
-        ? t("home.needs.chosen", { answer: optionLabel(i.answer) })
-        : t("home.needs.answered")
-    default:
-      return undefined
-  }
 }
 
 const FLAT: Record<HomeWidget["accent"], WidgetColor> = { ...widgetAccentColors, neutral: "slate" }

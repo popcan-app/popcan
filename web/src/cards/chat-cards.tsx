@@ -14,8 +14,7 @@ import { DiffCard } from "./diff"
 import { RepairCard } from "./repair"
 import { REPAIR_READ } from "./repair-model"
 import { panelPath, type CardProps, type CardToolResult } from "./card-props"
-import { AskState } from "../pages/requests/ask-panel"
-import { SignInState } from "../pages/requests/sign-in-panel"
+import { AskState, SignInState } from "../pages/requests/history"
 import { RunCard } from "./run"
 import { RUN_READ } from "./run-model"
 import { readSignIn } from "./sign-in-model"
@@ -27,16 +26,10 @@ import { OwnPage, OwnWidget } from "./live-panel"
 import { VariantsView } from "./variants"
 import { chooseArgs, chosenNote, readVariants, type DrawnVariant, type VariantSet } from "./variants-model"
 
-// The form itself stands under the chat with the other requests (pages/agent-approval.tsx).
+// The form itself stands under the chat with the other requests (pages/requests/chat-requests.tsx).
 function OwnSignIn({ data }: CardProps) {
   const read = readSignIn(data)
-  return read ? (
-    <div className="p-3">
-      <SignInState id={read.id} />
-    </div>
-  ) : (
-    <Unreadable />
-  )
+  return read ? <SignInState id={read.id} /> : <Unreadable />
 }
 
 function OwnAsk({ data }: CardProps) {

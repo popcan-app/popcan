@@ -1,7 +1,7 @@
 import type { InboxItem } from "../../api/api.gen"
 import { ApiError } from "../../api/request"
-import { type MessageKey, t } from "../../i18n"
-import { clock, dayOf, type Day } from "../../lib/format"
+import type { MessageKey } from "../../i18n"
+import type { Day } from "../../lib/format"
 
 export const settingsPath = "/settings/notifications"
 
@@ -9,11 +9,6 @@ export const dayLabel: Record<Day, MessageKey> = {
   today: "inbox.day.today",
   yesterday: "inbox.day.yesterday",
   earlier: "inbox.day.earlier",
-}
-
-export function metaOf(item: Pick<InboxItem, "sender" | "task" | "createdAt">, nowMs: number): string {
-  const when = `${t(dayLabel[dayOf(item.createdAt, nowMs)])} ${clock(item.createdAt)}`
-  return [item.sender, item.task, when].filter(Boolean).join(" · ")
 }
 
 export type DeviceFailure = "gone" | "noAction"

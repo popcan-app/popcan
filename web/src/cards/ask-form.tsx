@@ -67,17 +67,18 @@ export interface AskFormProps {
   onSubmit: (values: NonNullable<Checked["values"]>) => void
 }
 
-/** Not a form element: a client's sandbox may block forms. */
-export function AskForm({ label, fields, busy, onSubmit }: AskFormProps) {
-  const [given, setGiven] = useState<Record<string, string>>({})
-  const [problems, setProblems] = useState<Checked["problems"]>({})
-  const submit = () => {
-    const c = checkAnswer(fields, given)
-    setProblems(c.problems)
-    if (c.values) onSubmit(c.values)
-  }
+export interface AskFieldsProps {
+  label: string
+  fields: readonly AskFieldView[]
+  busy: boolean
+  given: Readonly<Record<string, string>>
+  problems: Checked["problems"]
+  onGive: (name: string, value: string) => void
+}
+
+export function AskFields({ label, fields, busy, given, problems, onGive }: AskFieldsProps) {
   return (
-    <div role="group" aria-label={label} className="grid min-w-0 gap-3">
+    <div role="group" aria-label={label} className="grid min-w-0 gap-4">
       {fields.map((f) => (
         <Field
           key={f.name}
@@ -87,9 +88,46 @@ export function AskForm({ label, fields, busy, onSubmit }: AskFormProps) {
           disabled={busy}
           error={problemText(problems[f.name])}
         >
-          <Control f={f} value={given[f.name] ?? ""} onChange={(v) => setGiven((g) => ({ ...g, [f.name]: v }))} />
+          <Control f={f} value={given[f.name] ?? ""} onChange={(v) => onGive(f.name, v)} />
         </Field>
       ))}
+    </div>
+  )
+}
+
+/** What is typed into a form and what is wrong with it. */
+export function useAskForm(fields: readonly AskFieldView[]) {
+  const [given, setGiven] = useState<Record<string, string>>({})
+  const [problems, setProblems] = useState<Checked["problems"]>({})
+  return {
+    given,
+    problems,
+    onGive: (name: string, value: string) => setGiven((g) => ({ ...g, [name]: value })),
+    check: () => {
+      const c = checkAnswer(fields, given)
+      setProblems(c.problems)
+      return c.values
+    },
+  }
+}
+
+export interface AskFormProps {
+  label: string
+  fields: readonly AskFieldView[]
+  busy: boolean
+  onSubmit: (values: NonNullable<Checked["values"]>) => void
+}
+
+/** Not a form element: a client's sandbox may block forms. */
+export function AskForm({ label, fields, busy, onSubmit }: AskFormProps) {
+  const { check, ...form } = useAskForm(fields)
+  const submit = () => {
+    const values = check()
+    if (values) onSubmit(values)
+  }
+  return (
+    <div className="grid min-w-0 gap-3">
+      <AskFields label={label} fields={fields} busy={busy} {...form} />
       <div>
         <Button variant="primary" loading={busy} onClick={submit}>
           {t("cards.ask.send")}

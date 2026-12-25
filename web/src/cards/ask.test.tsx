@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import type { SendUsage, Setting } from "../api/api.gen"
 import type { Settings } from "../lib/settings"
 import { PolicyRows } from "../pages/settings/agent-policy"
-import { ApprovalDetails, FormAnswer, FormQuestion } from "../pages/requests/ask-panel"
+import { AskForm } from "./ask-form"
 import { AskCard } from "./ask"
 import {
   answerRows,
@@ -148,22 +148,10 @@ test("the panel draws the same request, its form and its answer", () => {
   expect(inboxItemOf(pay.link)).toBe("inb_1")
   expect(inboxItemOf("https://phone.example/inbox/../settings")).toBeUndefined()
   const html = renderToStaticMarkup(
-    <FormQuestion
-      item={{ title: "What to buy?", fields: question.fields as never }}
-      busy={false}
-      onAnswer={() => undefined}
-    />,
+    <AskForm label="What to buy?" fields={question.fields} busy={false} onSubmit={() => undefined} />,
   )
   expect(html).toContain("Where (optional)")
   expect(html).toContain('type="date"')
-  expect(renderToStaticMarkup(<ApprovalDetails item={{ payment: pay.payment, details: "{}" }} />)).toContain(
-    "12.50 EUR",
-  )
-  const done = renderToStaticMarkup(
-    <FormAnswer item={{ fields: form as never, answer: '{"size":"L","count":2,"gift":true}' }} />,
-  )
-  for (const text of ["Size", ">L<", ">2<", ">Yes<"]) expect(done).toContain(text)
-  expect(done).not.toContain("{")
   expect(answerRows(form, "not json")).toBeUndefined()
 })
 
@@ -192,22 +180,6 @@ test("the warning about tapping stands next to the answers whatever they are", (
     expect(html.includes("for one payment")).toBe(spend === "limit")
   }
   expect(rows({})).toContain(WARNING)
-})
-
-test("a request a limit stopped names the limit next to the message", () => {
-  const limit = { channel: "sms", period: "day", used: 5, limit: 5, count: 1 } as const
-  const html = renderToStaticMarkup(<ApprovalDetails item={{ details: "From Home", limit }} />)
-  expect(html).toContain("5 of 5 today")
-  expect(html).toContain("raises no limit")
-  expect(html).toContain("Change the limits")
-  expect(html).toContain("From Home")
-})
-
-test("a request a limit of 0 stopped counts nothing", () => {
-  const limit = { channel: "sms", period: "day", used: 0, limit: 0, count: 1 } as const
-  const html = renderToStaticMarkup(<ApprovalDetails item={{ details: "From Home", limit }} />)
-  expect(html).toContain("every SMS waits for you")
-  expect(html).not.toContain("0 of 0")
 })
 
 const use = (used: number, limit?: number) => ({ used, limit })

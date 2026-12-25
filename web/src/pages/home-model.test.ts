@@ -11,11 +11,8 @@ import {
   greeting,
   needRows,
   needsOf,
-  outcomeOf,
-  plainApproval,
   type HomeNeed,
   type NeedSources,
-  needsLook,
   openedPage,
   openedRun,
   promptOf,
@@ -82,13 +79,6 @@ test("built-in widgets cannot be asked about or opened as skills", () => {
   expect(actionsOf(widget({ skill: "greenleaf" }))).toEqual({ ask: true, openSkill: "/skills/greenleaf" })
   expect(actionsOf(widget({ by: "agent" }))).toEqual({ ask: true, openSkill: undefined })
   expect(actionsOf(widget({ builtin: true, skill: "greenleaf" }))).toEqual({ ask: false, openSkill: undefined })
-})
-
-test("needs-you items get a tone and icon by kind", () => {
-  expect(needsLook({ kind: "approval" })).toEqual({ tone: "agent", icon: "shield" })
-  expect(needsLook({ kind: "question" })).toEqual({ tone: "primary", icon: "key" })
-  expect(needsLook({ kind: "message" })).toEqual({ tone: "ok", icon: "chat" })
-  expect(needsLook({ kind: "info" })).toEqual({ tone: "neutral", icon: "bell" })
 })
 
 const stats = (over: Partial<ServerStats>): ServerStats => ({
@@ -378,33 +368,12 @@ test("an answered row stays in place until the same thing comes back", () => {
   expect(answersAfter(gone, needs)).toEqual([])
 })
 
-test("Home shows the newest five, those opened here, and counts the rest", () => {
+test("Home shows the newest four, those opened here, and counts the rest", () => {
   const needs = needsOf({ inbox: Array.from({ length: 8 }, (_, i) => ask(`i${i}`, { createdAt: i })) })
   const plain = needRows(needs, [], 0, new Set())
-  expect(ids(plain.rows.map((r) => r.need))).toEqual(["i7", "i6", "i5", "i4", "i3"])
-  expect(plain).toMatchObject({ waiting: 8, more: 3 })
+  expect(ids(plain.rows.map((r) => r.need))).toEqual(["i7", "i6", "i5", "i4"])
+  expect(plain).toMatchObject({ waiting: 8, more: 4 })
   const opened = needRows(needs, [], 12, new Set(["i0"]))
-  expect(opened.rows).toHaveLength(6)
-  expect(opened).toMatchObject({ waiting: 20, more: 14 })
-})
-
-test("only an approval whose row says everything is allowed from it", () => {
-  expect(plainApproval(ask("a"))).toBe(true)
-  for (const over of [
-    { body: "x" },
-    { details: "x" },
-    { payment: {} },
-    { limit: {} },
-    { fields: [{}] },
-    { fromVisitors: true },
-    { kind: "question" },
-  ])
-    expect(plainApproval(ask("a", over as unknown as Partial<InboxItem>))).toBe(false)
-})
-
-test("an answer is told as the Inbox tells it", () => {
-  expect(outcomeOf(ask("a"))).toBeUndefined()
-  expect(outcomeOf(ask("a", { status: "denied" }))).toBe("Denied. The agent skipped this step.")
-  const once = outcomeOf(ask("a", { status: "allowed", answer: "allow-once" }))
-  expect(outcomeOf(ask("a", { status: "allowed", answer: "allow-always" }))).not.toBe(once)
+  expect(opened.rows).toHaveLength(5)
+  expect(opened).toMatchObject({ waiting: 20, more: 15 })
 })
