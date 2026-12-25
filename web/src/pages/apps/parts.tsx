@@ -51,13 +51,13 @@ export function useGoOn(open = true): (to: string, replace?: boolean) => void {
   }, [])
 }
 
-/** Loads again when the server said that something changed. */
 /** Says that nobody knows what is being installed now, so that no row is taken for the truth. */
 export function JobsFailed({ jobs }: { jobs: Query<unknown> }) {
   if (!jobs.error) return null
   return <LoadError {...kitProps.loadError} title={t("apps.jobsFailed")} onRetry={jobs.reload} />
 }
 
+/** Loads again when the server said that something changed. */
 export function useReloadOn(stamp: unknown, reload: () => void) {
   const seen = useRef(stamp)
   useEffect(() => {

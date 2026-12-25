@@ -140,12 +140,14 @@ export function AppsList({
   }
   const look = (next: string) => navigate(listPath(isLink(next) ? "all" : show, source, next.trim()), true)
   const apply = useEffectEvent((next: string) => {
-    if (here && next.trim() !== q.trim()) look(next)
+    if (next.trim() !== q.trim()) look(next)
   })
+  const typing = here ? text : undefined
   useEffect(() => {
-    const id = setTimeout(() => apply(text), TYPING_MS)
+    if (typing === undefined) return undefined
+    const id = setTimeout(() => apply(typing), TYPING_MS)
     return () => clearTimeout(id)
-  }, [text])
+  }, [typing])
   const typed = useDeferredValue(text)
   const local = isLink(typed) ? "" : typed
   const { shown, all: count } = useMemo(
