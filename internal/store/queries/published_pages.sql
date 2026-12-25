@@ -14,6 +14,9 @@ DELETE FROM published_pages WHERE name = ?;
 -- name: IsPublished :one
 SELECT COUNT(*) FROM published_pages WHERE name = ?;
 
+-- name: PublishedAt :one
+SELECT published_at FROM published_pages WHERE name = ?;
+
 -- name: PublishedScript :one
 SELECT script FROM published_pages WHERE name = ? AND version = ?;
 

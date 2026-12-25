@@ -104,6 +104,8 @@ func ErrToHTTP(err error) error {
 		return huma.Error409Conflict(err.Error())
 	case errors.Is(err, ErrVariantChanged):
 		return huma.Error409Conflict(strings.TrimPrefix(err.Error(), "skills: "))
+	case errors.Is(err, ErrPublished):
+		return huma.Error409Conflict(strings.TrimPrefix(ErrPublished.Error(), "skills: "))
 	case errors.Is(err, ErrChanged):
 		return huma.Error409Conflict("the skill changed since it was shown; look at it again")
 	case errors.Is(err, ErrUnconfirmed):

@@ -31,6 +31,7 @@ const (
 type skillNotices struct {
 	in    *inbox.Service
 	audit *audit.Log
+	loc   func(ctx context.Context) *time.Location
 }
 
 func noteText(lead, note string, reasons []string) string {
@@ -118,10 +119,32 @@ func (n skillNotices) Proposed(ctx context.Context, a skills.SkillApply, diff []
 	if len(a.Offline) > 0 {
 		title, body, take = who+" wants to take "+skills.PublicPages(a.Offline)+" offline", offlineText+"\n\n"+body, answerAccept
 	}
+	if a.Published > 0 {
+		body = "Published on " + n.day(ctx, a.Published) + ", after this change was first put to you.\n\n" + body
+	}
+	if a.Replaces != "" {
+		_ = n.in.Drop(ctx, skillsAsker, a.Replaces)
+	}
 	_, _ = n.in.Ask(ctx, inbox.QuestionRequest{
 		Asker: skillsAsker, Ref: a.ID, Sender: who, SenderKey: "agent:" + sender(a.Actor),
 		Title: title, Body: body, Details: patchText(diff),
 		Options: []string{take, answerDrop}, TTL: cardTTL, Skill: a.Slug,
+	})
+}
+
+func (n skillNotices) day(ctx context.Context, at int64) string {
+	loc := time.UTC
+	if n.loc != nil {
+		loc = n.loc(ctx)
+	}
+	return time.Unix(at, 0).In(loc).Format("2 January 2006, 15:04")
+}
+
+func (n skillNotices) Refused(ctx context.Context, a skills.SkillApply) {
+	_ = n.in.Drop(ctx, skillsAsker, a.Replaces)
+	_, _ = n.in.Post(ctx, inbox.Message{
+		Kind: inbox.KindInfo, Sender: "Popcan", Title: "A change of " + a.Caller + " was not put in place",
+		Body: "It would take " + skills.PublicPages(a.Offline) + " offline, published on " + n.day(ctx, a.Published) + " after the change was proposed, and you do not let agents delete. To take a page offline yourself, open Pages.",
 	})
 }
 

@@ -38,6 +38,7 @@ type applyChanges struct {
 	Modules []applyModule `json:"modules"`
 	Paths   []string      `json:"paths"`
 	By      Maker         `json:"by,omitzero"`
+	Offline []string      `json:"offline,omitempty"`
 }
 
 type applyModule struct {
@@ -594,7 +595,21 @@ func (s *Service) selfApply(ctx context.Context, a SkillApply, l Landing, scope 
 func (s *Service) propose(ctx context.Context, a SkillApply, l Landing, scope string, mods []landedModule) (string, error) {
 	a.name(l, scope, mods)
 	if p, err := s.q.PendingSkillProposal(ctx, db.PendingSkillProposalParams{Slug: a.Slug, Actor: a.Actor, ToTree: a.ToTree}); err == nil {
-		return p.ID, nil
+		ch, _, err := changesIn(p)
+		if err != nil {
+			return "", err
+		}
+		since := unsaid(ch, a.Offline)
+		if len(since) == 0 {
+			return p.ID, nil
+		}
+		if a.Published, err = s.lastPublished(ctx, since); err != nil {
+			return "", err
+		}
+		if err := s.resolve(ctx, p.ID, ApplyPending, ApplyDiscarded); err != nil {
+			return "", err
+		}
+		a.Replaces = p.ID
 	}
 	if err := s.insertApply(ctx, a, s.changesOf(l, scope, mods)); err != nil {
 		return "", err
@@ -607,7 +622,7 @@ func (s *Service) propose(ctx context.Context, a SkillApply, l Landing, scope st
 
 func (s *Service) insertApply(ctx context.Context, a SkillApply, ch applyChanges) error {
 	reasons, _ := json.Marshal(a.Reasons)
-	ch.By = a.by
+	ch.By, ch.Offline = a.by, a.Offline
 	changes, _ := json.Marshal(ch)
 	approvals := []byte("[]")
 	if a.Slug != "" && a.Kind == ApplySelf {
@@ -867,14 +882,27 @@ func (s *Service) TakeDraft(ctx context.Context, id string) (Skill, error) {
 	if err != nil {
 		return Skill{}, err
 	}
-	var paths []string
+	ch, _, err := changesIn(r)
+	if err != nil {
+		return Skill{}, err
+	}
+	var l Landing
+	var offline []string
 	err = landing(func() error {
-		l, scope, err := s.proposed(r)
-		if err != nil {
+		var scope string
+		var err error
+		if l, scope, err = s.proposed(r); err != nil {
 			return err
 		}
-		paths = l.Paths
-		return s.putBack(ctx, l, l.Message, l.Author, func([]landedModule) error { return nil }, func([]landedModule) error {
+		return s.putBack(ctx, l, l.Message, l.Author, func([]landedModule) error {
+			if offline, err = s.withdrawn(ctx, l); err != nil {
+				return err
+			}
+			if len(unsaid(ch, offline)) > 0 {
+				return ErrPublished
+			}
+			return nil
+		}, func([]landedModule) error {
 			if err := s.resolve(ctx, id, ApplyPending, ApplyTaken); err != nil {
 				return err
 			}
@@ -882,12 +910,44 @@ func (s *Service) TakeDraft(ctx context.Context, id string) (Skill, error) {
 			return nil
 		})
 	})
+	if errors.Is(err, ErrPublished) {
+		return Skill{}, cmp.Or(s.askAgain(ctx, r, ch, l, offline), ErrPublished)
+	}
 	if err != nil {
 		return Skill{}, err
 	}
-	ch, _, _ := changesIn(r)
-	s.landed(ctx, ch.By, true, paths)
+	s.landed(ctx, ch.By, true, l.Paths)
 	return s.about(ctx, r)
+}
+
+// askAgain replaces a proposal whose card did not say that it takes published pages offline, or drops it while the owner
+// lets no agent delete. The agent's draft stays.
+func (s *Service) askAgain(ctx context.Context, r db.SkillApply, ch applyChanges, l Landing, offline []string) error {
+	at, err := s.lastPublished(ctx, unsaid(ch, offline))
+	if err != nil {
+		return err
+	}
+	if err := s.resolve(ctx, r.ID, ApplyPending, ApplyDiscarded); err != nil {
+		return err
+	}
+	a := applyOf(r)
+	a.ID, a.Status, a.CreatedAt, a.by = ids.New("sap_"), ApplyPending, s.now().Unix(), ch.By
+	a.Offline, a.Replaces, a.Published = offline, r.ID, at
+	a.Reasons = append([]string{takesOffline(offline)}, a.Reasons...)
+	ctx = context.WithoutCancel(ctx)
+	if s.deletes(ctx) == agentpolicy.Refuse {
+		if s.notices != nil {
+			s.notices.Refused(ctx, a)
+		}
+		return nil
+	}
+	if err := s.insertApply(ctx, a, ch); err != nil {
+		return err
+	}
+	if s.notices != nil {
+		s.notices.Proposed(ctx, a, s.diffOf(a, l))
+	}
+	return nil
 }
 
 func (s *Service) DiscardProposal(ctx context.Context, id string) error {

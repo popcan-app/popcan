@@ -275,6 +275,17 @@ func (q *Queries) PublishPage(ctx context.Context, arg PublishPageParams) error 
 	return err
 }
 
+const publishedAt = `-- name: PublishedAt :one
+SELECT published_at FROM published_pages WHERE name = ?
+`
+
+func (q *Queries) PublishedAt(ctx context.Context, name string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, publishedAt, name)
+	var published_at int64
+	err := row.Scan(&published_at)
+	return published_at, err
+}
+
 const publishedScript = `-- name: PublishedScript :one
 SELECT script FROM published_pages WHERE name = ? AND version = ?
 `

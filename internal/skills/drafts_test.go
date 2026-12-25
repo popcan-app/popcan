@@ -33,6 +33,8 @@ func (n *notices) SelfApplied(_ context.Context, a skills.SkillApply, _ []skills
 	n.self = append(n.self, a)
 }
 
+func (n *notices) Refused(context.Context, skills.SkillApply) {}
+
 func (n *notices) Proposed(_ context.Context, a skills.SkillApply, _ []skills.FileDiff) {
 	n.proposed = append(n.proposed, a)
 }

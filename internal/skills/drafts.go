@@ -86,6 +86,9 @@ type SkillApply struct {
 
 	// Offline are the published pages the change withdraws, for the owner's card.
 	Offline []string `json:"-"`
+	// Replaces is the proposal whose card did not say so, and Published when the last of those pages was published after it.
+	Replaces  string `json:"-"`
+	Published int64  `json:"-"`
 
 	by Maker
 }
@@ -110,6 +113,8 @@ type ApplyResult struct {
 type Notices interface {
 	SelfApplied(ctx context.Context, a SkillApply, diff []FileDiff)
 	Proposed(ctx context.Context, a SkillApply, diff []FileDiff)
+	// Refused says that a proposal the owner accepted did not land, because it takes a page offline and they let no agent delete.
+	Refused(ctx context.Context, a SkillApply)
 }
 
 func (s *Service) SetNotices(n Notices) { s.notices = n }

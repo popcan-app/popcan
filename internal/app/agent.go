@@ -254,7 +254,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	a.wirePublicPages(ctx, engine, packages, now)
 	skills.Register(a.API, ag.Skills)
 	if a.Surfaces.Inbox != nil {
-		ag.Skills.SetNotices(skillNotices{in: a.Surfaces.Inbox, audit: a.Audit})
+		ag.Skills.SetNotices(skillNotices{in: a.Surfaces.Inbox, audit: a.Audit, loc: a.Settings.Location})
 		a.Surfaces.Inbox.OnResolved(skillsAsker, inbox.CallbackFunc(func(ctx context.Context, r inbox.Resolution) error {
 			return resolveSkillCard(ctx, ag.Skills, r)
 		}))

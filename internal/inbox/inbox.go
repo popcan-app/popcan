@@ -1079,6 +1079,12 @@ func (s *Service) Withdraw(ctx context.Context, id string) error {
 	return nil
 }
 
+// Drop takes back what an asker put to the owner with ref, without telling the asker.
+func (s *Service) Drop(ctx context.Context, asker, ref string) error {
+	_, err := s.q.InboxDrop(ctx, db.InboxDropParams{Now: s.now().Unix(), Asker: asker, Ref: ref})
+	return err
+}
+
 func (s *Service) Reply(ctx context.Context, id, text string) error {
 	r, err := s.q.InboxGet(ctx, id)
 	if errors.Is(err, sql.ErrNoRows) {

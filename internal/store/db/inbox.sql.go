@@ -137,6 +137,24 @@ func (q *Queries) InboxDoneNotificationSame(ctx context.Context, arg InboxDoneNo
 	return id, err
 }
 
+const inboxDrop = `-- name: InboxDrop :execrows
+UPDATE inbox_items SET status = 'expired', answered_at = ?1 WHERE asker = ?2 AND ref = ?3 AND status = 'pending'
+`
+
+type InboxDropParams struct {
+	Now   int64
+	Asker string
+	Ref   string
+}
+
+func (q *Queries) InboxDrop(ctx context.Context, arg InboxDropParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, inboxDrop, arg.Now, arg.Asker, arg.Ref)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const inboxExpire = `-- name: InboxExpire :execrows
 UPDATE inbox_items SET status = 'expired', answered_at = ? WHERE id = ? AND status = 'pending'
 `

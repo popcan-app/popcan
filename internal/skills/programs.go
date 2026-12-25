@@ -2,6 +2,7 @@ package skills
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"maps"
@@ -125,6 +126,23 @@ func (s *Service) withdrawn(ctx context.Context, l Landing) ([]string, error) {
 		}
 	}
 	return out, nil
+}
+
+// unsaid are the pages a proposal takes offline that its card did not name, because they were published after it.
+func unsaid(ch applyChanges, offline []string) []string {
+	return slices.DeleteFunc(slices.Clone(offline), func(n string) bool { return slices.Contains(ch.Offline, n) })
+}
+
+func (s *Service) lastPublished(ctx context.Context, pages []string) (int64, error) {
+	last := int64(0)
+	for _, n := range pages {
+		at, err := s.q.PublishedAt(ctx, n)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return 0, ErrStorage
+		}
+		last = max(last, at)
+	}
+	return last, nil
 }
 
 // PublicPages names published pages in what the owner and agents read about them.
