@@ -74,6 +74,7 @@ func (b *Box) callerWork(ctx context.Context, c Caller, id string, create bool) 
 type leaseIn struct {
 	Work      string   `json:"work"`
 	Display   *int     `json:"display"`
+	Own       bool     `json:"own"`
 	Apps      []string `json:"apps"`
 	Resources []string `json:"resources"`
 	WaitMs    int      `json:"waitMs"`
@@ -84,10 +85,11 @@ func leaseTools(b *Box) []Tool {
 	return []Tool{
 		{
 			Name: "lease_request", Scope: "devices.control", Mutates: true,
-			Description: "Take a lease before acting: a display on the phone with the apps and device resources (keyboard, clipboard, …) you will use, and server resources (line:<number>, alias:<address>, account:<id>). Everything in one call is granted together. Returns your work id; MCP clients pass it as work in device calls. Without calls for 2 minutes the lease is released. If others hold what you asked for, the answer says queued with your position; ask again later with the same work to keep your place.",
+			Description: "Take a lease before acting: a display on the phone with the apps and device resources (keyboard, clipboard, …) you will use, and server resources (line:<number>, alias:<address>, account:<id>). Everything in one call is granted together. Without display and own you get the display your work holds, else the main screen, which the owner sees and which waits while they use the phone. To work beside the owner set own: a display is made for you, its number is in leases of the answer, and device calls with your work use it. Name the resources you will need at once, such as keyboard to type. Returns your work id; MCP clients pass it as work in device calls. Without calls for 2 minutes the lease is released. If others hold what you asked for, the answer says queued with your position; ask again later with the same work to keep your place.",
 			Schema: obj(map[string]prop{
 				"work":      workProp(),
 				"display":   display(),
+				"own":       {"type": "boolean", "description": "Take a display of your own instead of the main screen; leave display out"},
 				"apps":      array("Android packages", str("", 255), 16),
 				"resources": array("Device resources or server resources", str("", 200), 16),
 				"waitMs":    integer("How long to wait in the queue before answering", 0, int(maxLeaseWait/time.Millisecond)),
@@ -106,8 +108,8 @@ func leaseTools(b *Box) []Tool {
 						res = append(res, slots.Resource(r))
 					}
 				}
-				hasPhone := in.Display != nil || len(in.Apps) > 0 || len(res) > 0
-				if !hasPhone && len(keys) == 0 {
+				hasPhone := in.Display != nil || in.Own || len(in.Apps) > 0 || len(res) > 0
+				if in.Own && in.Display != nil || !hasPhone && len(keys) == 0 {
 					return Result{}, ErrArgs
 				}
 				w, err := b.callerWork(ctx, c, in.Work, true)
@@ -116,9 +118,11 @@ func leaseTools(b *Box) []Tool {
 				}
 				need := work.Need{Keys: keys}
 				if hasPhone {
-					need.DisplaySet = true
+					need.Own, need.DisplaySet = in.Own, !in.Own
 					if in.Display != nil {
 						need.Display = *in.Display
+					} else if n, ok := b.works.DisplayOf(w); ok && !in.Own {
+						need.Display = n
 					}
 					need.Apps = in.Apps
 					need.Resources = res

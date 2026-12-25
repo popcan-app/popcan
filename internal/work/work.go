@@ -58,6 +58,8 @@ type Need struct {
 	Keys       []string
 	// Shape asks for a virtual display of this size; it counts only when no display is named.
 	Shape slots.Shape
+	// Own asks for any display but the main one; it counts only when no display is named.
+	Own bool
 }
 
 func norm[T ~string](in []T) []T {
@@ -67,7 +69,7 @@ func norm[T ~string](in []T) []T {
 }
 
 func (n Need) hasPhone() bool {
-	return n.DisplaySet || len(n.Apps) > 0 || len(n.Resources) > 0 || n.Shape != (slots.Shape{})
+	return n.DisplaySet || len(n.Apps) > 0 || len(n.Resources) > 0 || n.Shape != (slots.Shape{}) || n.Own
 }
 
 func (n Need) norm() Need {
@@ -79,6 +81,7 @@ func (n Need) norm() Need {
 		Resources:  norm(n.Resources),
 		Keys:       norm(n.Keys),
 		Shape:      n.Shape,
+		Own:        n.Own && !ds,
 	}
 }
 
@@ -86,16 +89,17 @@ func (n Need) union(m Need) Need {
 	out := Need{Keys: norm(append(slices.Clone(n.Keys), m.Keys...)), Shape: cmp.Or(m.Shape, n.Shape)}
 	switch {
 	case !m.hasPhone():
-		out.Display, out.DisplaySet = n.Display, n.DisplaySet
+		out.Display, out.DisplaySet, out.Own = n.Display, n.DisplaySet, n.Own
 		out.Apps, out.Resources = slices.Clone(n.Apps), slices.Clone(n.Resources)
 	case !n.hasPhone():
-		out.Display, out.DisplaySet = m.Display, m.DisplaySet
+		out.Display, out.DisplaySet, out.Own = m.Display, m.DisplaySet, m.Own
 		out.Apps, out.Resources = slices.Clone(m.Apps), slices.Clone(m.Resources)
-	case n.DisplaySet && m.DisplaySet && n.Display != m.Display:
-		out.Display, out.DisplaySet = m.Display, true
+	case m.DisplaySet && n.DisplaySet && n.Display != m.Display, m.Own && n.DisplaySet && n.Display == slots.MainDisplay:
+		out.Display, out.DisplaySet, out.Own = m.Display, m.DisplaySet, m.Own
 		out.Apps, out.Resources = slices.Clone(m.Apps), slices.Clone(m.Resources)
 	default:
 		out.DisplaySet = n.DisplaySet || m.DisplaySet
+		out.Own = !out.DisplaySet && (n.Own || m.Own)
 		if m.DisplaySet {
 			out.Display = m.Display
 		} else {
@@ -117,6 +121,9 @@ func (n Need) covers(m Need) bool {
 		return true
 	}
 	if !n.hasPhone() {
+		return false
+	}
+	if m.Own && !n.Own && (!n.DisplaySet || n.Display == slots.MainDisplay) {
 		return false
 	}
 	if m.DisplaySet && (!n.DisplaySet || n.Display != m.Display) {
