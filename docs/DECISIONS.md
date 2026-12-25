@@ -4013,3 +4013,19 @@ These details were decided by the agent and may be revisited.
 - **The CSV export does not say that a login waits**, so an import of it is a login for every profile that asks the owner every time.
 - **The panel says where a login waits**: in the list, on its page with a button to choose an app, among the deleted and in a slot it fills. The form warns before the last app goes, by the server's own rule, and the choice for a slot leaves such logins out.
 - **Not verified**: a real phone.
+
+## 357. The rest of the new screens (2026-12-25, amends 339, 343, 345, 348, 353)
+
+These details were decided by the agent and may be revisited.
+
+- **Blocking has three parts**: how much was stopped today, what is blocked, and the name service. The lookups, the sites that are always allowed and the sites asked for most each open from a row. The name service is one row; its service, its own servers and the way it is asked are saved together, so that a half-written server never counts. A site allowed from the lookups stays in their list and says so. The default page of Internet stays the rules.
+- **A question about the app on the screen stands whole beside the phone in a wide window**, with its fields and its reasons. Where there is no room beside it, it lies over the picture in its short form.
+- **On a narrow screen the row over the phone names the screen, its app and its state** and opens the list of screens. It says so when another screen needs the owner.
+- **The page of a notification asks the server about the phone itself**, every 15 seconds and every 2 while it starts. A failed start is said there with its reason and a way to try again. Before, the page said that the phone was starting until somebody left it.
+- **While a question waits in a chat, the box is one line.** Once the owner writes, the box is whole again and the buttons of the question lose their fill, so that a payment is not the loudest thing beside a text that is about something else. They still work.
+- **Deleting a task keeps its runs and its chats**, and the question says so; the drawing said that they go. A run in progress is not stopped, which the question says while there is one. Rejected: deleting the runs with the task, because they are the only record of what it did.
+- **Values of a function are rows of a name and a value.** Numbers, true, false and other JSON are read as such, a text that would read as one stands in straight quotes. A value nobody touched keeps its kind. Whole numbers too large to keep exactly stay text.
+- **Of the checks only memory stands at the top of System as a warning.** It is the one the owner can act on; the others hold for as long as the server has its hardware, and their list stays closed.
+- **The rows of Agents count what can be used now**: a model with a key whose last test did not fail, an agent app that is signed in, a tool server that answers.
+- **Home shows a sentence in place of the task field while the phone cannot start** because of the server, its space or a failed download, or after Popcan gave up on it. What was typed is kept. A phone that is off or still starts keeps the field.
+- **Not verified**: the panel in a browser, with a screen reader and with a real phone.
