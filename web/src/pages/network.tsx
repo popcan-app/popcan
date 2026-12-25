@@ -20,6 +20,7 @@ import { navigate } from "../lib/router"
 import { useQuery } from "../lib/use-query"
 import type { RouteProps } from "../routes"
 import { PageShell } from "../shell/page-shell"
+import { toPhone } from "./phone-back"
 import { useDirectory } from "./internet/directory"
 import { addAllow, dnsInput, listsPending, resolverInUse } from "./internet/dns-model"
 import { DnsView } from "./internet/dns-view"
@@ -33,7 +34,7 @@ import { VpnView } from "./internet/vpn-view"
 
 function useSaved<T>(key: string, fetcher: () => Promise<T>, interval: (value: T | undefined) => number) {
   const [saved] = useState(() => createSaved(fetcher))
-  const { value, saving } = useSyncExternalStore(saved.subscribe, saved.get)
+  const { value, saving } = useSyncExternalStore(saved.subscribe, saved.get, saved.get)
   const { error, reload } = useQuery(key, saved.load, interval(value))
   return { data: value, saving, error, reload, save: saved.save, latest: () => saved.get().value }
 }
@@ -180,7 +181,7 @@ export default function Page({ match }: RouteProps) {
   }
 
   return (
-    <PageShell section="network" title={t("internet.page.title")} tabs={tabs} status={status}>
+    <PageShell section="network" title={t("internet.page.title")} {...toPhone} tabs={tabs} status={status}>
       <div className="grid max-w-220 min-w-0 gap-4.5 px-5.5 pt-4 pb-8">
         <ErrorNote text={error} />
         {body}

@@ -44,6 +44,7 @@ import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
 import { kitProps } from "../i18n/kit.gen"
 import { BackupKeys, KeyField } from "./backups-key"
+import { toPhone } from "./phone-back"
 import {
   PHONE,
   SERVER,
@@ -322,6 +323,7 @@ export default function Page() {
   return (
     <PageShell
       section="backups"
+      {...toPhone}
       actions={actions}
       inspector={inspector}
       inspectorLabel={t("backups.settings.label")}

@@ -744,6 +744,7 @@ function TaskPage({ id }: { id: string }) {
       pageKey={`task:${id}`}
       title={task?.name ?? t("tasks.page.title")}
       onBack={() => navigate(taskPath(undefined))}
+      backLabel={t("tasks.page.back")}
       inspector={inspector}
       inspectorLabel={t("tasks.page.inspectorLabel")}
     >

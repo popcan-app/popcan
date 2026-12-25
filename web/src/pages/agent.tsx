@@ -356,6 +356,7 @@ function ChatPage({ id }: { id: string }) {
       pageKey={`chat:${id}`}
       title={chat ? chat.title || t("agent.chats.new") : t("agentp.title")}
       onBack={() => navigate(taskPath(undefined))}
+      backLabel={t("tasks.page.back")}
       inspector={
         chat ? (
           <ChatInspector

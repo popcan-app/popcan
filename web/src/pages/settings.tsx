@@ -676,6 +676,7 @@ export default function Page({ match }: RouteProps) {
       section="settings"
       status={t("settings.page.status", { count: all.length })}
       onBack={part && (() => navigate(agentPartPath()))}
+      backLabel={t("agentp.part.back")}
     >
       <SettingsLayout
         ref={root}

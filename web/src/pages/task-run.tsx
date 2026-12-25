@@ -160,6 +160,7 @@ export function RunPage({ id }: { id: string }) {
       pageKey={`run:${id}`}
       title={run ? (task?.name ?? run.ref) : t("tasks.page.inspectorLabel")}
       onBack={() => navigate(taskPath(undefined))}
+      backLabel={t("tasks.page.back")}
       actions={actions}
     >
       <div className="h-full min-h-0 overflow-y-auto">

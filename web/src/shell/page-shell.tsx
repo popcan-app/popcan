@@ -25,6 +25,7 @@ export interface PageShellProps {
   actions?: readonly PageAction[] | ReactNode
   leading?: ReactNode
   onBack?: () => void
+  backLabel?: string
   status?: ReactNode
   inspector?: ReactNode
   inspectorLabel?: string
@@ -51,6 +52,7 @@ export function PageShell({
   actions,
   leading,
   onBack,
+  backLabel = kitProps.pageHeader.backLabel,
   status,
   inspector,
   inspectorLabel = kitProps.appShell.inspectorLabel,
@@ -78,6 +80,7 @@ export function PageShell({
       pageKey={pageKey}
       title={title ?? name}
       onBack={onBack}
+      backLabel={backLabel}
       status={status}
       tabs={tabData?.items}
       tab={tabData?.value}
