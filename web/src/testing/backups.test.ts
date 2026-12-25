@@ -45,7 +45,9 @@ test("every operation of Popcan's own backups has an answer", () => {
   const { routes } = backupsServer()
   const have = new Set(Object.keys(routes))
   const want = Object.entries(spec.paths as Record<string, Record<string, object>>)
-    .filter(([path]) => /^\/api\/v1\/backups-(own|plan|places|places-look|key|start-over)(\/|$)/.test(path))
+    .filter(([path]) =>
+      /^\/api\/v1\/backups-(own|plan|places|places-look|places-suggested|move|key|start-over)(\/|$)/.test(path),
+    )
     .flatMap(([path, methods]) =>
       Object.entries(methods).map(
         ([method, op]) =>
@@ -55,7 +57,7 @@ test("every operation of Popcan's own backups has an answer", () => {
           ] as const,
       ),
     )
-    .filter(([, id]) => !/^backups-key-(create|show|hide|check)$/.test(id))
+    .filter(([, id]) => !/^backups-(key-(create|show|hide|check)|move-download)$/.test(id))
     .map(([route]) => route)
   expect([...have].toSorted()).toEqual(want.toSorted())
 })

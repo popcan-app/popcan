@@ -36,6 +36,9 @@ export const TROUBLE: Record<Trouble, MessageKey> = {
   "too-large": "backups.trouble.tooLarge",
   older: "backups.trouble.older",
   newer: "backups.trouble.newer",
+  other: "backups.trouble.other",
+  cut: "backups.trouble.cut",
+  none: "backups.trouble.none",
   failed: "backups.trouble.failed",
 }
 
@@ -58,6 +61,7 @@ export const WORK: Record<BackupWork["kind"], MessageKey> = {
   key: "backups.work.key",
   "start-over": "backups.work.startOver",
   restore: "backups.work.restore",
+  move: "backups.work.move",
 }
 
 export const SPOT: Record<BackupSpot["state"], MessageKey> = {

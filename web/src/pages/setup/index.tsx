@@ -6,7 +6,12 @@ import {
   agentConnections,
   agreementsDecide,
   agreementsGet,
+  backupsKeyGet,
+  backupsKeyReveal,
+  backupsKeySaved,
   backupsOwnStatus,
+  backupsPlanGet,
+  backupsPlanPut,
   deviceGet,
   deviceStart,
   linkStatus,
@@ -19,6 +24,7 @@ import {
   setupProgress,
   setupStep,
   type AgreementOverview,
+  type BackupKeyText,
   type Fit,
   type ModelConnection,
   type SetupProgress,
@@ -39,9 +45,11 @@ import { useQuery } from "../../lib/use-query"
 import { needsReauth, Reauth } from "../../shell/reauth"
 import { settingMap } from "../agent-model"
 import { CONSENTS, choiceOf, isStale } from "../agreements-model"
+import { told } from "../backups/ask"
 import { keyUnsaved } from "../backups-model"
 import { presetChanges } from "../settings/agent-policy-model"
 import { settingsPath } from "../settings/map"
+import { BackupsStep, type Level } from "./backups"
 import { TopicDialog, type Reply, type Topic } from "./dialog"
 import { Display, shownTheme, useLook, type Theme } from "./display"
 import { BLANK, draftOf, hasRead, lookOfDraft, rulesRead, unread, type Draft } from "./draft"
@@ -72,6 +80,7 @@ import {
   type StepId,
 } from "./model"
 import { Note, wide } from "./parts"
+import { Restore } from "./restore"
 import { Stage, type StageState } from "./stage"
 import { StashStep, TodoList, type Todo } from "./steps-end"
 import { Agent, Allow, NewsLine, Power, powerWords, type AgentProblem } from "./steps-phone"
@@ -230,12 +239,13 @@ function DeadLink({
   )
 }
 
-const CAN_WAIT: ReadonlySet<StepId> = new Set(["access", "services", "agent", "allow"])
+const CAN_WAIT: ReadonlySet<StepId> = new Set(["access", "services", "backups", "agent", "allow"])
 /** Steps with fields, where Enter goes on. */
 const TYPED: ReadonlySet<StepId> = new Set(["you", "agent"])
 const BACK: Partial<Record<StepId, StepId>> = {
   services: "access",
-  agent: "services",
+  backups: "services",
+  agent: "backups",
   allow: "agent",
   stash: "allow",
 }
@@ -249,6 +259,9 @@ export default function SetupPage({ session, onSession }: { session: StateOutBod
   const token = useLinkToken(checkLink)
   const [draft, setDraft] = useState<Draft>()
   const [name, setName] = useState(session.name ?? "")
+  const [restoring, setRestoring] = useState(false)
+  const [level, setLevel] = useState<Level>()
+  const [shown, setShown] = useState<BackupKeyText>()
   const [topic, setTopic] = useState<Topic>()
   const [chain, setChain] = useState<string>()
   const [busy, setBusy] = useState(false)
@@ -343,8 +356,23 @@ export default function SetupPage({ session, onSession }: { session: StateOutBod
       />
     )
 
+  if (!owner && restoring && token)
+    return (
+      <Restore
+        token={token}
+        stage={<Stage scene="welcome" s={stage} />}
+        end={<Stage scene="done" s={stage} />}
+        onBack={() => setRestoring(false)}
+        onDone={() => {
+          navigate("/", true)
+          onSession()
+        }}
+      />
+    )
+
   const go = (to: StepId) => {
     setError(undefined)
+    setShown(undefined)
     navigate(setupPath(to))
   }
   const run = (job: () => Promise<void>) => {
@@ -362,8 +390,6 @@ export default function SetupPage({ session, onSession }: { session: StateOutBod
         setBusy(false)
       })
   }
-  const later = () => go("done")
-
   const leave = async (of: StepId, answer?: Parameters<typeof setupStep>[1]["answer"]) => {
     const p = isServerStep(of) ? await setupStep({ step: of }, answer ? { answer } : {}) : await setupProgress()
     setLeft(p)
@@ -395,6 +421,23 @@ export default function SetupPage({ session, onSession }: { session: StateOutBod
       data.reload()
       if (phone?.off !== false || isStuck(view)) await startPhone()
       await leave("services")
+    },
+    async backups() {
+      if (shown) {
+        await backupsKeySaved({ id: shown.id })
+        return leave("backups")
+      }
+      try {
+        const plan = await backupsPlanGet()
+        const preset = level ?? plan.preset
+        if (preset !== plan.preset && preset !== "own")
+          await backupsPlanPut({ preset, schedule: plan.schedule, places: [...plan.places] })
+        const key = await backupsKeyGet()
+        if (preset !== "off" && !key.saved && !key.broken) return setShown(await backupsKeyReveal())
+      } catch (e) {
+        throw told(e)
+      }
+      return leave("backups")
     },
     async agent(answers) {
       const { kind, provider } = answers.agent
@@ -583,6 +626,8 @@ export default function SetupPage({ session, onSession }: { session: StateOutBod
         return t(view === "on" ? "auth.action.continue" : "setup.action.whileStarts")
       case "done":
         return t("setup.action.home")
+      case "backups":
+        return t(shown ? "backups.key.show.saved" : "auth.action.continue")
       default:
         return t("auth.action.continue")
     }
@@ -599,6 +644,10 @@ export default function SetupPage({ session, onSession }: { session: StateOutBod
           : [t("setup.welcome.title"), t("setup.welcome.text")]
       case "power":
         return powerWords(view, phone)
+      case "backups":
+        return shown
+          ? [t("setup.backups.keyTitle"), t("setup.backups.keyText")]
+          : [t("setup.backups.title"), t("setup.backups.text")]
       case "done": {
         if (progress && !finished) return [t("setup.ready.openTitle"), t(staysOff(openSteps(progress)))]
         const missing = view === "off" || isStuck(view)
@@ -638,6 +687,17 @@ export default function SetupPage({ session, onSession }: { session: StateOutBod
         )
       case "power":
         return <Power view={view} phone={phone} />
+      case "backups":
+        return (
+          <BackupsStep
+            level={level}
+            shown={shown}
+            onLevel={(to) => {
+              setError(undefined)
+              setLevel(to)
+            }}
+          />
+        )
       case "agent":
         return (
           <Agent
@@ -679,12 +739,14 @@ export default function SetupPage({ session, onSession }: { session: StateOutBod
         ? t("setup.agent.ownReceiver")
         : providerName(d.agent.provider)
   const canLater = CAN_WAIT.has(step)
+  const later = () => (shown ? run(() => leave("backups")) : go("done"))
+  const laterWord = t(shown ? "backups.key.show.later" : "setup.action.later")
 
   return (
     <>
       <SplitFrame
         {...kitProps.splitFrame}
-        step={step}
+        step={shown ? "key" : step}
         title={
           <>
             <span className="sr-only">{t("setup.position", { at: STEPS.indexOf(step) + 1, of: STEPS.length })} </span>
@@ -693,19 +755,19 @@ export default function SetupPage({ session, onSession }: { session: StateOutBod
         }
         description={text || undefined}
         brand={<PopcanLogo size={24} decorative />}
-        onBack={back ? () => go(back) : undefined}
+        onBack={shown ? () => setShown(undefined) : back ? () => go(back) : undefined}
         progress={<Progress step={step} progress={progress} />}
         end={
           <>
             {canLater ? (
               <Button variant="ghost" className="min-h-11 px-3 text-base lg:hidden" onClick={later}>
-                {t("setup.action.later")}
+                {laterWord}
               </Button>
             ) : null}
             <Display look={lookOfDraft(d)} theme={theme} onLook={setLook} onTheme={setScheme} />
           </>
         }
-        stage={<Stage scene={step} s={stage} badge={owner && ["agent", "allow", "stash"].includes(step)} />}
+        stage={<Stage scene={step} s={stage} badge={owner && ["backups", "agent", "allow", "stash"].includes(step)} />}
         footer={
           <>
             <p role="alert" className="basis-full text-base text-danger empty:hidden [overflow-wrap:anywhere]">
@@ -726,6 +788,11 @@ export default function SetupPage({ session, onSession }: { session: StateOutBod
                 {t("setup.action.without")}
               </Button>
             ) : null}
+            {step === "welcome" ? (
+              <Button variant="ghost" className={SIDE} onClick={() => setRestoring(true)}>
+                {t("setup.action.haveBackup")}
+              </Button>
+            ) : null}
             {stuck ? (
               <Button variant="ghost" className={SIDE} disabled={busy} onClick={() => run(() => leave("power"))}>
                 {t("setup.action.without")}
@@ -738,7 +805,7 @@ export default function SetupPage({ session, onSession }: { session: StateOutBod
             ) : null}
             {canLater ? (
               <Button variant="quiet" className={cn(wide, "-me-4 ms-auto px-4 max-lg:hidden")} onClick={later}>
-                {t("setup.action.later")}
+                {laterWord}
               </Button>
             ) : null}
           </>

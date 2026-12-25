@@ -11,7 +11,18 @@ import { t, type MessageKey } from "../../i18n"
 import type { Profile } from "../../lib/a11y-profiles"
 import { bytes } from "../../lib/format"
 
-export const STEPS = ["welcome", "you", "access", "services", "power", "agent", "allow", "stash", "done"] as const
+export const STEPS = [
+  "welcome",
+  "you",
+  "access",
+  "services",
+  "power",
+  "backups",
+  "agent",
+  "allow",
+  "stash",
+  "done",
+] as const
 export type StepId = (typeof STEPS)[number]
 export type ServerStep = SetupProgress["steps"][number]["step"]
 export type Answer = NonNullable<SetupProgress["steps"][number]["answer"]>

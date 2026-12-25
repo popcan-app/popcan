@@ -1,13 +1,14 @@
 import { afterEach, expect, test } from "bun:test"
 import { useState } from "react"
 import type { AgreementOverview, AgreementView, SetupProgress, StateOutBody } from "../../api/api.gen"
+import { backupsServer } from "../../testing/backups"
 import { button, byText, click, goTo, heading, mount, resize, type, until, type Mounted } from "../../testing/dom"
 import { Refusal, serve, type Route } from "../../testing/server"
 
 const { default: SetupPage } = await import(".")
 const { default: ChangedAgreements } = await import("./changed")
 
-const NAMES = ["access", "services", "agent", "allow", "stash"] as const
+const NAMES = ["access", "services", "backups", "agent", "allow", "stash"] as const
 type Name = (typeof NAMES)[number]
 
 const SETTINGS: Record<string, string> = {
@@ -96,7 +97,10 @@ function popcan(over: Record<string, Route> = {}, owner = false) {
       phone.off = false
       return {}
     },
-    "GET /backups-own/status": () => ({ keySaved: false }),
+    ...backupsServer({
+      key: { id: "k1", created: 1, saved: false, broken: false },
+      status: { light: 60_000_000, full: 200 * 1024 ** 2 },
+    }).routes,
     "GET /mail/accounts": () => ({ items: [] }),
     "GET /numbers": () => ({ lines: [] }),
     ...over,
@@ -188,6 +192,18 @@ for (const width of [1440, 390])
     expect(p.phone.off).toBe(false)
     await click(await button("Go on while it starts"))
 
+    await heading(/How often should Popcan back up\?$/)
+    await until(() => byText("label", /About 200 MB for Popcan/), "the size")
+    await click(await input("backups", "Full"))
+    await click(await button("Continue"))
+    await heading(/Save this key$/)
+    expect(p.done.has("backups")).toBe(false)
+    expect(p.server.sent("PUT", "/backups-plan")).toEqual([
+      { preset: "full", schedule: "0 18 * * *", places: ["here"] },
+    ])
+    await until(() => document.querySelector("code"), "the key")
+    await click(await until(() => byText("button", "Later"), "later"))
+
     await heading(/Let an AI agent use the phone\?$/)
     await click(await button("Continue"))
     await until(() => byText("[role=dialog] h2", /Apps have their own rules/), "the rules")
@@ -262,7 +278,7 @@ test("an owner who left finds the open step, and Finish later lists the rest", a
   await until(() => byText("button", "Finish later"), "later")
   await click(await button("Finish later"))
   await heading(/Finish when you like$/)
-  await until(() => byText("h2", "4 steps are open"), "the list")
+  await until(() => byText("h2", "5 steps are open"), "the list")
   expect(byText("button", /^Turn on your phone/)).toBeUndefined()
   await click(await button(/^Passwords/))
   await heading(/Stash keeps logins for your agents$/)

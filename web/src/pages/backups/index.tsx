@@ -37,6 +37,7 @@ import { ContentsDialog } from "./contents"
 import { BackupsHero, nextText, WorkLine } from "./hero"
 import { KeyDialogs, KeyRows, showKey, type KeyAsk } from "./key"
 import { BackupList, BrokenList } from "./list"
+import { MovePage, MOVE_PATH, SuggestedPlaces } from "./moving"
 import { PlaceDialog, PlaceForm, PlaceRows } from "./places"
 import { PlanDialog, planOf } from "./plan"
 import { readFailed, readRestored, writeFailed, writeRestored } from "./restored"
@@ -115,7 +116,11 @@ function Things({
   )
 }
 
-export default function Page({ match }: Partial<RouteProps>) {
+export default function Page(props: Partial<RouteProps>) {
+  return props.match?.params["thing"] === "move" ? <MovePage /> : <BackupsPage {...props} />
+}
+
+function BackupsPage({ match }: Partial<RouteProps>) {
   const listed = match?.params["thing"] === "popcan"
   const now = useNow(30_000)
   const [quick, setQuick] = useState(false)
@@ -221,6 +226,7 @@ export default function Page({ match }: Partial<RouteProps>) {
                 {t("backups.restore.appsWaiting", { count: st.appFiles })}
               </p>
             ) : null}
+            <SuggestedPlaces places={all.suggested} onChanged={reload} />
             <Things st={st} good={done[0]} phone={phone.data} now={now} />
             <PlaceRows
               places={all}
@@ -243,6 +249,7 @@ export default function Page({ match }: Partial<RouteProps>) {
                     onOpen={() => setAsked({ kind: "checks" })}
                   />
                 ) : null}
+                <Open label={t("backups.move.row")} hint={t("backups.move.rowHint")} href={MOVE_PATH} />
                 <Open label={t("backups.contents.title")} onOpen={() => setAsked({ kind: "contents" })} />
                 <Open
                   label={t("backups.phone.space")}

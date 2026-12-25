@@ -31,7 +31,7 @@ import { PLACE_KIND, placeName, TEST_STEP, TROUBLE } from "./words"
 
 export const DISKS = "/var/lib/popcan-places"
 
-type Kind = BackupPlaceInput["kind"]
+export type Kind = BackupPlaceInput["kind"]
 
 const KINDS: Record<Kind, MessageKey> = {
   disk: "backups.places.diskText",
@@ -237,7 +237,7 @@ const PublicKey = ({ line }: { line: string }) => (
   </div>
 )
 
-const FIELDS = {
+export const FIELDS = {
   name: "backups.places.name",
   folder: "backups.places.folder",
   host: "backups.places.host",
@@ -251,16 +251,16 @@ const FIELDS = {
   secret: "backups.places.secret",
 } as const satisfies Record<string, MessageKey>
 
-type FieldId = keyof typeof FIELDS
-type Values = Record<FieldId, string>
+export type FieldId = keyof typeof FIELDS
+export type Values = Record<FieldId, string>
 
-const OF: Record<Kind, readonly FieldId[]> = {
+export const OF: Record<Kind, readonly FieldId[]> = {
   disk: ["name", "folder"],
   sftp: ["name", "host", "port", "user", "folder", "password"],
   s3: ["name", "address", "region", "bucket", "folder", "accessKey", "secret"],
 }
 
-function needed(kind: Kind, kept: boolean, byKey: boolean): readonly FieldId[] {
+export function needed(kind: Kind, kept: boolean, byKey: boolean): readonly FieldId[] {
   if (kind === "disk") return ["name", "folder"]
   if (kind === "s3") return ["name", "address", "bucket", "accessKey", ...(kept ? [] : (["secret"] as const))]
   return ["name", "host", "user", ...(byKey || kept ? [] : (["password"] as const))]
@@ -274,7 +274,7 @@ function keepsSecret(of: BackupPlace | undefined, v: Values, hostKey: string | u
   return same && (of.kind === "s3" || (!of.byKey && hostKey === of.hostKey))
 }
 
-const valuesOf = (p: BackupPlace | undefined): Values => ({
+export const valuesOf = (p: BackupPlace | undefined): Values => ({
   name: p?.name ?? "",
   folder: p?.folder ?? "",
   host: p?.host ?? "",
@@ -288,7 +288,7 @@ const valuesOf = (p: BackupPlace | undefined): Values => ({
   secret: "",
 })
 
-function inputOf(kind: Kind, v: Values, byKey: boolean, hostKey: string | undefined): BackupPlaceInput {
+export function inputOf(kind: Kind, v: Values, byKey: boolean, hostKey: string | undefined): BackupPlaceInput {
   const name = v.name.trim()
   const folder = v.folder.trim()
   if (kind === "disk") return { kind, name, folder }

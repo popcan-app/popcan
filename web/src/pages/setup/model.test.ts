@@ -21,7 +21,7 @@ import {
 } from "./model"
 import { PAINT } from "./stage"
 
-const NAMES = ["access", "services", "agent", "allow", "stash"] as const
+const NAMES = ["access", "services", "backups", "agent", "allow", "stash"] as const
 const phoneOff: SetupPhone = { off: true, ready: false }
 const progress = (...done: string[]): SetupProgress => ({
   steps: NAMES.map((step) => ({ step, done: done.includes(step), doneAt: done.includes(step) ? 1 : undefined })),
@@ -35,8 +35,8 @@ const settings = (values: Record<string, string>) =>
 test("after a step comes what is still open, and the phone comes after its services", () => {
   expect(nextStep("access", progress("access"))).toBe("services")
   expect(nextStep("services", progress("access", "services"))).toBe("power")
-  expect(nextStep("power", progress("access", "services"))).toBe("agent")
-  expect(nextStep("access", progress("access", "services", "agent"))).toBe("allow")
+  expect(nextStep("power", progress("access", "services"))).toBe("backups")
+  expect(nextStep("access", progress("access", "services", "backups", "agent"))).toBe("allow")
   expect(nextStep("stash", progress(...NAMES))).toBe("done")
   expect(stepOf("/setup?step=allow")).toBe("allow")
   expect(stepOf("/setup?step=you")).toBeUndefined()
@@ -128,7 +128,7 @@ test("an owner who comes back finds the saved answers, and a changed receiver ne
     acceptedAt: service === "store" ? 5 : undefined,
   }))
   const p = progress("access", "agent")
-  p.steps[2]!.answer = "openai"
+  p.steps[3]!.answer = "openai"
   const d = draftOf(p, settings({ "network.mitm": "false" }), { services, consents, pending: false, leftover: false })
   expect(d.agent).toMatchObject({ kind: "key", provider: "openai" })
   expect(d).toMatchObject({

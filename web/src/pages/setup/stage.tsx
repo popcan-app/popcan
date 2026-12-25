@@ -5,6 +5,7 @@ import {
   CalendarDays,
   Camera,
   Check,
+  DatabaseBackup,
   Image,
   Link2Off,
   Lock,
@@ -74,6 +75,7 @@ export const PAINT: Readonly<Record<Scene, string>> = {
   services: "bg-app-emerald text-app-ink",
   changed: "bg-app-emerald text-app-ink",
   power: "bg-stage text-stage-foreground",
+  backups: "bg-app-blue text-app-ink",
   agent: "bg-app-orange text-app-ink",
   allow: "bg-app-teal text-app-ink",
   stash: "bg-app-sky text-app-ink",
@@ -88,6 +90,7 @@ const POSE: Readonly<Record<Scene, string>> = {
   services: "lg:scale-104",
   changed: "lg:scale-104",
   power: "lg:translate-y-10",
+  backups: "rotate-4 lg:scale-104",
   agent: "rotate-4 lg:scale-106",
   allow: "lg:translate-y-64 lg:scale-108",
   stash: "-rotate-4 lg:scale-104",
@@ -103,6 +106,7 @@ const STRIP: Readonly<Record<Scene, string>> = {
   services: "max-lg:top-4",
   changed: "max-lg:top-4",
   power: "max-lg:-top-39",
+  backups: "max-lg:-top-22",
   agent: "max-lg:top-4",
   allow: "max-lg:top-4",
   stash: "max-lg:-top-5",
@@ -187,6 +191,18 @@ function Backdrop({ scene, s }: { scene: Scene; s: StageState }): ReactNode {
           )}
           style={{ transform: `scaleY(${s.phone === "on" ? 1 : s.percent / 100})` }}
         />
+      )
+    case "backups":
+      return (
+        <svg
+          viewBox="-100 -100 200 200"
+          className={cn(shape, "-top-16 left-1/2 -ms-130 size-260")}
+          {...line}
+          strokeWidth="9"
+        >
+          <path d="M-62 -30A70 70 0 1 1 -68 18" className={cn(moves, "starting:-rotate-90")} />
+          <path d="M-66 -66V-28H-28M0 -34V4L26 22" />
+        </svg>
       )
     case "agent":
       return (
@@ -514,6 +530,12 @@ function Screen({ scene, s }: { scene: Scene; s: StageState }): ReactNode {
       return s.phone === "off" ? <Dark /> : <HomeScreen s={s} banner={s.google} />
     case "power":
       return <BootScreen s={s} />
+    case "backups":
+      return (
+        <div className={cn(center, "bg-wallpaper-from text-app-ink")}>
+          <DatabaseBackup className={cn("size-32", moves, "starting:scale-50")} strokeWidth={1.4} />
+        </div>
+      )
     case "agent":
       return <AgentScreen s={s} />
     case "allow":

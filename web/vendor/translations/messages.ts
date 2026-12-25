@@ -1877,6 +1877,32 @@ export type MessageKey =
   | "backups.list.unkeep"
   | "backups.list.what"
   | "backups.more.title"
+  | "backups.move.again"
+  | "backups.move.backingUp"
+  | "backups.move.backup"
+  | "backups.move.delete"
+  | "backups.move.do"
+  | "backups.move.failed"
+  | "backups.move.key"
+  | "backups.move.keyText"
+  | "backups.move.making"
+  | "backups.move.makingText"
+  | "backups.move.newest"
+  | "backups.move.onlyPopcan"
+  | "backups.move.packing"
+  | "backups.move.place"
+  | "backups.move.ready"
+  | "backups.move.readyText"
+  | "backups.move.row"
+  | "backups.move.rowHint"
+  | "backups.move.since"
+  | "backups.move.step.choose"
+  | "backups.move.step.off"
+  | "backups.move.step.set"
+  | "backups.move.steps"
+  | "backups.move.stop"
+  | "backups.move.text"
+  | "backups.move.title"
   | "backups.own.added"
   | "backups.own.beforeRestore"
   | "backups.own.byHand"
@@ -2059,12 +2085,23 @@ export type MessageKey =
   | "backups.status.running"
   | "backups.strip.label"
   | "backups.strip.today"
+  | "backups.suggested.confirm"
+  | "backups.suggested.dismiss"
+  | "backups.suggested.dismissText"
+  | "backups.suggested.dismissTitle"
+  | "backups.suggested.off"
+  | "backups.suggested.offTitle"
+  | "backups.suggested.text"
+  | "backups.suggested.title"
+  | "backups.suggested.use"
+  | "backups.suggested.useIn"
   | "backups.things.popcan"
   | "backups.things.title"
   | "backups.trouble.address"
   | "backups.trouble.away"
   | "backups.trouble.begun"
   | "backups.trouble.certificate"
+  | "backups.trouble.cut"
   | "backups.trouble.damaged"
   | "backups.trouble.engine"
   | "backups.trouble.failed"
@@ -2075,7 +2112,9 @@ export type MessageKey =
   | "backups.trouble.newer"
   | "backups.trouble.noSftp"
   | "backups.trouble.noSpace"
+  | "backups.trouble.none"
   | "backups.trouble.older"
+  | "backups.trouble.other"
   | "backups.trouble.places"
   | "backups.trouble.protocol"
   | "backups.trouble.refused"
@@ -2093,6 +2132,7 @@ export type MessageKey =
   | "backups.work.copy"
   | "backups.work.delete"
   | "backups.work.key"
+  | "backups.work.move"
   | "backups.work.repair"
   | "backups.work.restore"
   | "backups.work.startOver"
@@ -6256,6 +6296,7 @@ export type MessageKey =
   | "setup.action.close"
   | "setup.action.create"
   | "setup.action.gotIt"
+  | "setup.action.haveBackup"
   | "setup.action.home"
   | "setup.action.later"
   | "setup.action.resume"
@@ -6330,6 +6371,15 @@ export type MessageKey =
   | "setup.answers.title"
   | "setup.answers.yes"
   | "setup.at"
+  | "setup.backups.about"
+  | "setup.backups.free"
+  | "setup.backups.keyText"
+  | "setup.backups.keyTitle"
+  | "setup.backups.label"
+  | "setup.backups.note"
+  | "setup.backups.offNote"
+  | "setup.backups.text"
+  | "setup.backups.title"
   | "setup.badge.failed"
   | "setup.badge.getting"
   | "setup.badge.off"
@@ -6435,6 +6485,86 @@ export type MessageKey =
   | "setup.ready.title"
   | "setup.ready.titleName"
   | "setup.ready.when"
+  | "setup.restore.away"
+  | "setup.restore.byHand"
+  | "setup.restore.cancel"
+  | "setup.restore.choose"
+  | "setup.restore.cutText"
+  | "setup.restore.cutTitle"
+  | "setup.restore.day"
+  | "setup.restore.dayText"
+  | "setup.restore.dayTitle"
+  | "setup.restore.do"
+  | "setup.restore.doneAddress"
+  | "setup.restore.doneAddressText"
+  | "setup.restore.doneLines"
+  | "setup.restore.doneLinesText"
+  | "setup.restore.donePasskeys"
+  | "setup.restore.donePasskeysText"
+  | "setup.restore.donePlaces"
+  | "setup.restore.donePlacesText"
+  | "setup.restore.doneText"
+  | "setup.restore.doneTitle"
+  | "setup.restore.failedTitle"
+  | "setup.restore.fileHere"
+  | "setup.restore.fileHint"
+  | "setup.restore.fileResume"
+  | "setup.restore.fileText"
+  | "setup.restore.fileTitle"
+  | "setup.restore.hours"
+  | "setup.restore.instead"
+  | "setup.restore.keyHint"
+  | "setup.restore.keyLabel"
+  | "setup.restore.keyNote"
+  | "setup.restore.keyOpen"
+  | "setup.restore.keyText"
+  | "setup.restore.keyTitle"
+  | "setup.restore.keyWrong"
+  | "setup.restore.kind"
+  | "setup.restore.lineBroke"
+  | "setup.restore.look"
+  | "setup.restore.looking"
+  | "setup.restore.lookingText"
+  | "setup.restore.minutes"
+  | "setup.restore.noneText"
+  | "setup.restore.noneTitle"
+  | "setup.restore.offCommand"
+  | "setup.restore.offRestart"
+  | "setup.restore.offText"
+  | "setup.restore.offTitle"
+  | "setup.restore.opening"
+  | "setup.restore.openingText"
+  | "setup.restore.otherText"
+  | "setup.restore.otherTitle"
+  | "setup.restore.placeText"
+  | "setup.restore.placeTitle"
+  | "setup.restore.received"
+  | "setup.restore.restarting"
+  | "setup.restore.restartingText"
+  | "setup.restore.sftpKey"
+  | "setup.restore.stop"
+  | "setup.restore.sureAddress"
+  | "setup.restore.sureHolds"
+  | "setup.restore.sureNeeds"
+  | "setup.restore.sureNeedsText"
+  | "setup.restore.sureNote"
+  | "setup.restore.sureOwner"
+  | "setup.restore.sureText"
+  | "setup.restore.sureTitle"
+  | "setup.restore.sureVersion"
+  | "setup.restore.unpacking"
+  | "setup.restore.unpackingText"
+  | "setup.restore.uploadText"
+  | "setup.restore.uploadTitle"
+  | "setup.restore.wayFile"
+  | "setup.restore.wayFileText"
+  | "setup.restore.wayLabel"
+  | "setup.restore.wayPlace"
+  | "setup.restore.wayPlaceText"
+  | "setup.restore.wayText"
+  | "setup.restore.wayTitle"
+  | "setup.restore.working"
+  | "setup.restore.workingText"
   | "setup.services.about"
   | "setup.services.agreed"
   | "setup.services.googleText"
@@ -6478,6 +6608,7 @@ export type MessageKey =
   | "setup.step.access"
   | "setup.step.agent"
   | "setup.step.allow"
+  | "setup.step.backups"
   | "setup.step.done"
   | "setup.step.power"
   | "setup.step.services"
@@ -6496,6 +6627,7 @@ export type MessageKey =
   | "setup.todo.apiText"
   | "setup.todo.app"
   | "setup.todo.appText"
+  | "setup.todo.backups"
   | "setup.todo.key"
   | "setup.todo.keyText"
   | "setup.todo.mail"
@@ -9300,6 +9432,7 @@ export interface MessageArgs {
   "backups.list.hint": { count: number; size: string | number }
   "backups.list.moreOf": { when: string | number }
   "backups.list.restoreOf": { when: string | number }
+  "backups.move.readyText": { name: string | number; size: string | number }
   "backups.own.added": { size: string | number }
   "backups.own.key.away": { place: string | number }
   "backups.own.unread": { count: number }
@@ -9325,6 +9458,7 @@ export interface MessageArgs {
   "backups.row.today": { time: string | number }
   "backups.row.yesterday": { time: string | number }
   "backups.spot.in": { count: number }
+  "backups.suggested.useIn": { place: string | number }
   "backups.when.date": { date: string | number; time: string | number }
   "backups.when.today": { time: string | number }
   "backups.when.yesterday": { time: string | number }
@@ -10036,6 +10170,8 @@ export interface MessageArgs {
   "setup.agent.keyLabel": { provider: string | number }
   "setup.agent.refused": { provider: string | number }
   "setup.at": { at: string | number; of: string | number }
+  "setup.backups.about": { size: string | number }
+  "setup.backups.free": { size: string | number }
   "setup.home.steps": { count: number; steps: string | number }
   "setup.open": { count: string | number }
   "setup.position": { at: string | number; of: string | number }
@@ -10047,6 +10183,13 @@ export interface MessageArgs {
   "setup.ready.almostName": { name: string | number }
   "setup.ready.steps": { count: number }
   "setup.ready.titleName": { name: string | number }
+  "setup.restore.doneAddressText": { address: string | number }
+  "setup.restore.fileResume": { name: string | number; percent: string | number }
+  "setup.restore.hours": { count: number }
+  "setup.restore.minutes": { count: number }
+  "setup.restore.received": { done: string | number; total: string | number }
+  "setup.restore.sureNeedsText": { free: string | number; needed: string | number }
+  "setup.restore.sureText": { time: string | number }
   "setup.services.about": { action: string | number; name: string | number }
   "setup.stage.hi": { name: string | number }
   "setup.welcome.diskText": { free: string | number }

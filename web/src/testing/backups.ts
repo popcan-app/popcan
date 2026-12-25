@@ -1,6 +1,7 @@
 import type {
   BackupHost,
   BackupKeyFacts,
+  BackupMove,
   BackupPlace,
   BackupPlaceInput,
   BackupPlaceTest,
@@ -56,6 +57,8 @@ export interface BackupState {
   items: OwnBackup[]
   places: BackupPlace[]
   placesBroken: boolean
+  suggested: BackupPlace[]
+  move: BackupMove
   plan: BackupPlan
   key: BackupKeyFacts
   keyText: string
@@ -81,6 +84,8 @@ export function backupsServer(over: Partial<BackupState> = {}) {
     items: [ownBackup()],
     places: [backupPlace()],
     placesBroken: false,
+    suggested: [],
+    move: { state: "none", things: [], offered: ["popcan"] },
     plan: { preset: "light", schedule: "0 18 * * *", places: ["here"], rules: LIGHT, light: LIGHT, full: FULL },
     key: { id: "k1", created: NOW - 9 * DAY, saved: true, broken: false },
     keyText: "PCBK2-AAAAA-BBBBB-CCCCC-DDDDD-EEEEE-FFFFF",
@@ -224,7 +229,7 @@ export function backupsServer(over: Partial<BackupState> = {}) {
       state.places = state.places.map((p) => ({ ...p, used: rest.places.includes(p.id) }))
       return state.plan
     },
-    "GET /backups-places": () => ({ items: state.places, broken: state.placesBroken }),
+    "GET /backups-places": () => ({ items: state.places, broken: state.placesBroken, suggested: state.suggested }),
     "POST /backups-places-look": () => state.host,
     "POST /backups-places": (body) => save(undefined, body as BackupPlaceInput),
     "PUT /backups-places/*": (body, a) => save(last(a.path), body as BackupPlaceInput),
@@ -262,6 +267,39 @@ export function backupsServer(over: Partial<BackupState> = {}) {
         return undefined
       }),
     ),
+    "POST /backups-places/*/accept": (_, a) => {
+      const mine = state.suggested.find((p) => p.id === before(a.path))
+      if (!mine) return missing()
+      if (state.fails) return state.fails
+      state.suggested = state.suggested.filter((p) => p !== mine)
+      state.places = [...state.places, { ...mine, used: true }]
+      return { place: mine }
+    },
+    "DELETE /backups-places-suggested": () => {
+      state.suggested = []
+      return undefined
+    },
+    "GET /backups-move": () => state.move,
+    "POST /backups-move": work((body) => {
+      const { backup = state.items[0]?.id } = body as { backup?: string }
+      state.move = { ...state.move, state: "making", id: "mv_1", step: "pack", backup }
+      begin({ kind: "move", backup }, () => {
+        state.move = {
+          state: "ready",
+          id: "mv_1",
+          name: "popcan-2026-12-25.popcan",
+          bytes: 420_000_000,
+          backup,
+          things: ["popcan"],
+          offered: ["popcan"],
+        }
+      })
+      return state.move
+    }),
+    "DELETE /backups-move": () => {
+      state.move = { state: "none", things: [], offered: ["popcan"] }
+      return undefined
+    },
     "GET /backups-key": () => state.key,
     "POST /backups-key/reveal": () => ({
       id: state.key.id,
