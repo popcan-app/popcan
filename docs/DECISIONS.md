@@ -2852,3 +2852,13 @@ Decided by the agent on the maintainer's approved plan; the maintainer may revis
 - **Expensive numbers are found by short tables of prefixes in the code**, not with a library: a wrong hit costs one question. Rejected: a full numbering plan, which is large and has to be kept current.
 - **Fixed limits**: 4 calls at once, 2 hours a call instead of 4, 25 seconds of ringing instead of the setting `calls.ringSeconds`, which no page showed.
 - **A sign-in is looked at every second while a device is connected**, because sessions end in several places and also from the command line. Sending an event from each of them would miss the last.
+
+## 287. Checkpoints wait for the phone, a save the phone itself refuses, and no unused code (2026-12-25, amends 267 and 281)
+
+Decided by the agent on the maintainer's approved plan; the maintainer may revisit.
+
+- **A checkpoint waits for `ui.changed`.** It read the whole screen every 250 ms until its condition held. Now it reads once, and only when that is not enough asks the phone to tell of changes, reads once more so that nothing in between is missed, and then after every change. A web page that nobody watches is not drawn and tells nothing, so the screen is also read once a second. The phone sends a change 300 ms after it began, so a checkpoint may notice an element a little later than before. Without the event (the phone is gone, or refuses) it asks every 250 ms as it did. Conditions on pages, traffic and app data are still asked every 250 ms; when they come true the screen is read again, so that all of a checkpoint holds at one time. Rejected: the phone's own `ui.wait`, which knows neither our conditions nor an app's name.
+- **Tree reads are `brief`.** Node ids and the semantics of the bridge are for the panel's mirror, which gets them from its own stream; every other reader threw them away.
+- **The phone compares before a save.** 267 compared size and time on the server and then wrote. The write now carries both, and the phone compares them again when it has all the bytes. Its `conflict` is the same 412. An older phone image ignores the values, and then only the check of the server counts.
+- **Code of removed device methods is gone**, with the rule that read Google's certificate as microG's own: the phone always reports the real one.
+- **Functions that only their own package's tests called are deleted or live in test files.** Kept in production files are those that tests of other packages need: `app.WithScripts`, `audio.ReadWAV`, `blocklist.FetchAll`, `capacity.Fixed`, `skills.MemoryRepo`, `store.Empty`, `vonage.Signature`, `widgetdef.Parse`, `runner.Local` and the fakes in packages of their own.
