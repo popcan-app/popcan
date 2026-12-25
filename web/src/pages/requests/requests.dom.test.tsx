@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test"
 import { MotionProvider } from "@popcan/ui/motion"
-import type { ReactNode } from "react"
-import type { InboxItem, SignInView } from "../../api/api.gen"
+import { useState, type ReactNode } from "react"
+import type { AppAsk, InboxItem, SignInView } from "../../api/api.gen"
 import { click, mount, press, settle, until, type Mounted } from "../../testing/dom"
 
 void mock.module("../../lib/capture.worklet.ts?worker&url", () => ({ default: "" }))
@@ -12,6 +12,7 @@ const { t } = await import("../../i18n")
 const { default: Inbox } = await import("./index")
 const { NeedsYou } = await import("./home-needs")
 const { ChatRequests } = await import("./chat-requests")
+const { Asks, useAsks } = await import("../apps/now")
 const { default: InboxList } = await import("../../shell/inbox-list")
 
 const soon = Math.floor(Date.now() / 1000) + 600
@@ -340,13 +341,51 @@ test("a short question is answered under its row, which then says what changed n
 
 test("a chat keeps the outcome of what was answered in it until it is hidden", async () => {
   items = [pay]
-  show(<ChatRequests items={[pay]} onChanged={() => undefined} />)
+  function Chat() {
+    const [waiting, setWaiting] = useState([pay])
+    return <ChatRequests items={waiting} onChanged={() => setWaiting([])} />
+  }
+  show(<Chat />)
   onPost = () => {
     settleAs({ status: "denied" })
     return new Response(null, { status: 204 })
   }
   await click(await find("Don’t pay"))
   await has("You said no")
+  await click(await find("Hide"))
+  await until(() => !text().includes("You said no"), "it hidden")
+})
+
+test("beside the phone an ended question stays with its own screen until it is hidden", async () => {
+  const waits = [{ id: "ask_1", item: "inb_1", kind: "ask", at: 1 } as const]
+  function Beside() {
+    const [asks, setAsks] = useState<AppAsk[]>([...waits])
+    const [screen, setScreen] = useState("1")
+    const own = useAsks(screen, screen === "1" ? asks : [])
+    return (
+      <>
+        <button onClick={() => setScreen("1")}>Screen 1</button>
+        <button onClick={() => setScreen("2")}>Screen 2</button>
+        <Asks asks={own} stamp={asks} reload={() => setAsks([])} />
+      </>
+    )
+  }
+  items = [pay]
+  show(<Beside />)
+  onPost = () => {
+    settleAs({ status: "allowed", answeredIn: "app" })
+    return new Response(null, { status: 204 })
+  }
+  await click(await find("Pay 12.50 EUR"))
+  await has("You agreed to pay 12.50 EUR")
+  expect(posts[0]?.body.place).toBe("app")
+  await find("Hide")
+  await click(await find("Screen 2"))
+  await until(() => !text().includes("You agreed"), "the other screen without it")
+  await click(await find("Screen 1"))
+  await has("You agreed to pay 12.50 EUR")
+  await click(await find("Hide"))
+  await until(() => !text().includes("You agreed"), "it hidden")
 })
 
 test("the settings of the Inbox name who is muted and bring them back", async () => {

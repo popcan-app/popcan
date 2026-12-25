@@ -15,7 +15,7 @@ import { useAnnounceNew } from "../../shell/announcer"
 import { LowSpace } from "../../shell/low-space"
 import { useShellStatus } from "../../shell/status"
 import { askText, errorText } from "../apps-model"
-import { Ask } from "../apps/now"
+import { Asks, useAsks } from "../apps/now"
 import { Page, useReloadOn } from "../apps/parts"
 import { chosenScreen, phoneScreens } from "../phone-screens"
 import { phonePath, type PhonePart } from "../phone-view"
@@ -58,6 +58,7 @@ function Screens({ display: asked, ...props }: MainProps) {
   const { display, gone } = chosenScreen(screens, asked, data !== undefined && data !== before.data)
   const shown = screens.find((s) => s.display === display)
   const asks = shown?.asks ?? []
+  const kept = useAsks(String(display), asks)
   useAnnounceNew(String(display), asks, askText)
   return (
     <PhoneScreens
@@ -84,11 +85,9 @@ function Screens({ display: asked, ...props }: MainProps) {
             title: shown?.item.title ?? t("devices.display.popcan", { id: display }),
             href: shown?.href,
             request:
-              asks.length > 0 ? (
+              kept.shown.length > 0 ? (
                 <div className="grid min-w-0 gap-3">
-                  {asks.map((ask) => (
-                    <Ask key={ask.id} ask={ask} stamp={overview} reload={reload} />
-                  ))}
+                  <Asks asks={kept} stamp={overview} reload={reload} />
                 </div>
               ) : undefined,
           }}

@@ -5,11 +5,39 @@ import { t } from "../../i18n"
 import { isAsk, type RequestPlace } from "./request"
 import { RequestCard } from "./request-card"
 
-/** What waits, and what was just answered here, so that a failed or lost answer is not gone from sight. */
-export function kept(before: readonly InboxItem[], waiting: readonly InboxItem[]): readonly InboxItem[] {
+/** What waits, and what waited a moment ago, so that a failed or lost answer is not gone from sight. */
+export function kept<T extends { id: string }>(before: readonly T[], waiting: readonly T[]): readonly T[] {
   const ids = new Set(before.map((i) => i.id))
-  const added = waiting.filter((i) => isAsk(i) && !ids.has(i.id))
+  const added = waiting.filter((i) => !ids.has(i.id))
   return added.length > 0 ? [...before, ...added] : before
+}
+
+/** Keeps an ended question where it stood until the owner hides it. */
+export function useKept<T extends { id: string }>(waiting: readonly T[]) {
+  const [seen, setSeen] = useState<readonly T[]>([])
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set())
+  const all = kept(seen, waiting)
+  if (all !== seen) setSeen(all)
+  const waits = new Map(waiting.map((i) => [i.id, i]))
+  return {
+    shown: all
+      .filter((i) => waits.has(i.id) || !hidden.has(i.id))
+      .map((i) => ({ item: waits.get(i.id) ?? i, ended: !waits.has(i.id) })),
+    hide: (id: string) => setHidden((old) => new Set(old).add(id)),
+  }
+}
+
+export function Hide({ title, onHide }: { title: string; onHide: () => void }) {
+  return (
+    <Button
+      variant="quiet"
+      className="justify-self-end max-md:min-h-11"
+      aria-label={`${t("requests.chat.hide")}: ${title}`}
+      onClick={onHide}
+    >
+      {t("requests.chat.hide")}
+    </Button>
+  )
 }
 
 /** The questions of a chat, over the box one writes in. */
@@ -22,28 +50,14 @@ export function ChatRequests({
   place?: RequestPlace
   onChanged: () => void
 }) {
-  const [seen, setSeen] = useState<readonly InboxItem[]>([])
-  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set())
-  const all = kept(seen, items)
-  if (all !== seen) setSeen(all)
-  const waits = new Map(items.map((i) => [i.id, i]))
-  const shown = all.filter((i) => waits.has(i.id) || !hidden.has(i.id))
+  const { shown, hide } = useKept(items.filter(isAsk))
   if (shown.length === 0) return null
   return (
     <section aria-label={t("agentp.chat.waiting")} className="grid max-h-[60vh] min-w-0 gap-3 overflow-y-auto">
-      {shown.map((i) => (
-        <div key={i.id} className="grid min-w-0 gap-1">
-          <RequestCard item={waits.get(i.id) ?? i} place={place} onChanged={onChanged} />
-          {!waits.has(i.id) && (
-            <Button
-              variant="quiet"
-              className="justify-self-end max-md:min-h-11"
-              aria-label={`${t("requests.chat.hide")}: ${i.title}`}
-              onClick={() => setHidden((old) => new Set(old).add(i.id))}
-            >
-              {t("requests.chat.hide")}
-            </Button>
-          )}
+      {shown.map(({ item, ended }) => (
+        <div key={item.id} className="grid min-w-0 gap-1">
+          <RequestCard item={item} place={place} onChanged={onChanged} />
+          {ended && <Hide title={item.title} onHide={() => hide(item.id)} />}
         </div>
       ))}
     </section>

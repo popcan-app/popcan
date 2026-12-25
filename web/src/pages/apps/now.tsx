@@ -55,6 +55,7 @@ import { useNow } from "../../lib/use-now"
 import { useQuery } from "../../lib/use-query"
 import { useAnnounceChange } from "../../shell/announcer"
 import { useShellStatus } from "../../shell/status"
+import { Hide, useKept } from "../requests/chat-requests"
 import { RequestBeside } from "../requests/request-card"
 import {
   aboutApp,
@@ -322,7 +323,30 @@ function Screen({ row, phone, main, reload }: Omit<TabProps, "stamp" | "copies">
   )
 }
 
-export function Ask({ ask, stamp, reload }: { ask: AppAsk; stamp: unknown; reload: () => void }) {
+/** The questions of one app or screen, with those that ended there and are not hidden yet. */
+export function useAsks(where: string, asks: readonly AppAsk[]) {
+  const { shown, hide } = useKept(asks.map((ask) => ({ ...ask, where })))
+  return { shown: shown.filter((s) => s.item.where === where && (!s.ended || s.item.item)), hide }
+}
+
+export function Asks({
+  asks: { shown, hide },
+  stamp,
+  reload,
+}: {
+  asks: ReturnType<typeof useAsks>
+  stamp: unknown
+  reload: () => void
+}) {
+  return shown.map(({ item, ended }) => (
+    <div key={item.id} className="grid min-w-0 gap-1">
+      <Ask ask={item} stamp={stamp} reload={reload} />
+      {ended && <Hide title={askText(item)} onHide={() => hide(item.id)} />}
+    </div>
+  ))
+}
+
+function Ask({ ask, stamp, reload }: { ask: AppAsk; stamp: unknown; reload: () => void }) {
   const item = useQuery(`apps:ask:${ask.item ?? ""}`, () =>
     ask.item ? inboxGet({ id: ask.item }) : Promise.resolve(undefined),
   )
@@ -418,6 +442,7 @@ function Side({ row, stamp, reload, draft }: Pick<TabProps, "row" | "stamp" | "r
   const agent = useQuery("apps:agent", () => agentStatus())
   const [sent, setSent] = useState<string>()
   const use = row.use?.kind === "owner" ? undefined : row.use
+  const asks = useAsks(row.app, row.asks)
   const chat = use?.kind === "agent" ? use.chat : undefined
   const send = (text: string) =>
     work.act("tell", async () => {
@@ -507,9 +532,7 @@ function Side({ row, stamp, reload, draft }: Pick<TabProps, "row" | "stamp" | "r
   const shown = use ?? row.next
   return (
     <>
-      {row.asks.map((ask) => (
-        <Ask key={ask.id} ask={ask} stamp={stamp} reload={reload} />
-      ))}
+      <Asks asks={asks} stamp={stamp} reload={reload} />
       {use && row.next ? (
         <p className="min-w-0 text-sm text-muted-foreground [overflow-wrap:anywhere]" dir="auto">
           {t("apps.work.after", { work: workTitle(row.next) })}
