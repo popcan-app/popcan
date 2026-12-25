@@ -1,4 +1,17 @@
-import { Callout, Dialog, DialogContent, LoadError, PhoneScreens, ScreenList, Skeleton } from "@popcan/ui"
+import {
+  AppIcon,
+  Button,
+  Callout,
+  Dialog,
+  DialogContent,
+  LoadError,
+  PhoneScreens,
+  ScreenList,
+  Skeleton,
+  StatusDot,
+  type PhoneScreenItem,
+} from "@popcan/ui"
+import { ChevronDown } from "lucide-react"
 import { useState, type ReactNode } from "react"
 import {
   deviceGet,
@@ -9,9 +22,8 @@ import {
 } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
-import { Line, Lines } from "../../lib/page-parts"
 import { navigate } from "../../lib/router"
-import { useNarrow } from "../../lib/use-narrow"
+import { useNarrow, useStacked } from "../../lib/use-narrow"
 import { useQuery } from "../../lib/use-query"
 import { useAnnounceNew } from "../../shell/announcer"
 import { LowSpace } from "../../shell/low-space"
@@ -46,12 +58,51 @@ function MainColumn({ children }: { children: ReactNode }) {
   )
 }
 
+const stateDots: Partial<Record<PhoneScreenItem["state"], "busy" | "warn" | "off">> = {
+  working: "busy",
+  "needs-you": "warn",
+  paused: "off",
+}
+
+/** The screen that is shown now, as the way to the other ones. */
+function ScreenRow({ item, other, onOpen }: { item: PhoneScreenItem; other: boolean; onOpen: () => void }) {
+  const dot = other ? "warn" : stateDots[item.state]
+  return (
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      onClick={onOpen}
+      className="-mx-2 flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-xl px-2 py-1.5 text-start outline-hidden hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring"
+    >
+      <AppIcon name={item.app} src={item.iconSrc} color={item.color} paint={item.paint} size="md" />
+      <span className="grid min-w-0 flex-1">
+        <span className="flex min-w-0 items-center gap-1 text-base font-medium">
+          <span className="truncate" dir="auto">
+            {item.title}
+          </span>
+          <ChevronDown aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+        </span>
+        <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+          {dot && <StatusDot status={dot} label={null} />}
+          <span className="min-w-0 truncate" dir="auto">
+            {item.app}
+          </span>
+          <span className="shrink-0">
+            · {other ? t("apps.phone.screens.other") : kitProps.screenList.labels.states[item.state]}
+          </span>
+        </span>
+      </span>
+    </button>
+  )
+}
+
 type MainProps = PhoneProps & { display: number | undefined }
 
 function Screens({ display: asked, ...props }: MainProps) {
   const { overview, live, reload } = props
   const on = useDisplays(overview, live)
   const narrow = useNarrow()
+  const stacked = useStacked()
   const [choosing, setChoosing] = useState(false)
   const { data, error, reload: again } = on.displays
   const screens = phoneScreens(overview.apps, data ?? [], on.slots.data, live)
@@ -75,6 +126,13 @@ function Screens({ display: asked, ...props }: MainProps) {
       }}
     />
   )
+  const request =
+    kept.shown.length > 0 ? (
+      <div className="grid min-w-0 gap-3">
+        <Asks key={stacked ? "brief" : "card"} asks={kept} stamp={overview} reload={reload} full={!stacked} />
+      </div>
+    ) : undefined
+  const row = narrow && screens.length > 1 ? shown : undefined
   const preview = (
     <PhoneScreen
       {...props}
@@ -83,13 +141,9 @@ function Screens({ display: asked, ...props }: MainProps) {
       known={data !== undefined || error !== undefined || shown !== undefined}
       part={{
         title: shown?.item.title ?? t("devices.display.popcan", { id: display }),
-        href: shown?.href,
-        request:
-          kept.shown.length > 0 ? (
-            <div className="grid min-w-0 gap-3">
-              <Asks asks={kept} stamp={overview} reload={reload} />
-            </div>
-          ) : undefined,
+        href: row ? undefined : shown?.href,
+        named: row !== undefined,
+        request: stacked ? request : undefined,
       }}
     />
   )
@@ -100,15 +154,15 @@ function Screens({ display: asked, ...props }: MainProps) {
     return (
       <div className="grid min-w-0 gap-6">
         <div className="grid min-w-0 gap-2">
-          {screens.length > 1 && (
-            <Lines>
-              <Line
-                title={t("apps.phone.screens.title")}
-                text={other ? t("apps.phone.screens.other") : undefined}
-                end={screens.length.toLocaleString()}
-                onOpen={() => setChoosing(true)}
-              />
-            </Lines>
+          {row && (
+            <div className="flex min-w-0 items-center gap-1">
+              <ScreenRow item={row.item} other={other} onOpen={() => setChoosing(true)} />
+              {row.href && (
+                <Button asChild variant="ghost" className="min-h-11 shrink-0 bg-hover">
+                  <a href={row.href}>{kitProps.screenPreview.labels.openTask}</a>
+                </Button>
+              )}
+            </div>
           )}
           {missing}
           {failed}
@@ -137,7 +191,10 @@ function Screens({ display: asked, ...props }: MainProps) {
       }
       preview={preview}
     >
-      <PhoneSetup {...props} />
+      <div className="grid min-w-0 gap-6">
+        {stacked ? null : request}
+        <PhoneSetup {...props} />
+      </div>
     </PhoneScreens>
   )
 }

@@ -333,20 +333,23 @@ export function Asks({
   asks: { shown, hide },
   stamp,
   reload,
+  full,
 }: {
   asks: ReturnType<typeof useAsks>
   stamp: unknown
   reload: () => void
+  /** There is room for the whole card */
+  full?: boolean
 }) {
   return shown.map(({ item, ended }) => (
     <div key={item.id} className="grid min-w-0 gap-1">
-      <Ask ask={item} stamp={stamp} reload={reload} />
+      <Ask ask={item} stamp={stamp} reload={reload} full={full} />
       {ended && <Hide title={askText(item)} onHide={() => hide(item.id)} />}
     </div>
   ))
 }
 
-function Ask({ ask, stamp, reload }: { ask: AppAsk; stamp: unknown; reload: () => void }) {
+function Ask({ ask, stamp, reload, full }: { ask: AppAsk; stamp: unknown; reload: () => void; full?: boolean }) {
   const item = useQuery(`apps:ask:${ask.item ?? ""}`, () =>
     ask.item ? inboxGet({ id: ask.item }) : Promise.resolve(undefined),
   )
@@ -355,7 +358,7 @@ function Ask({ ask, stamp, reload }: { ask: AppAsk; stamp: unknown; reload: () =
     item.reload()
     reload()
   }
-  if (item.data) return <RequestBeside item={item.data} onChanged={done} />
+  if (item.data) return <RequestBeside item={item.data} onChanged={done} full={full} />
   if (item.loading) return <Skeleton className="h-40 w-full rounded-xl" />
   return (
     <Callout tone="warn" title={askText(ask)}>

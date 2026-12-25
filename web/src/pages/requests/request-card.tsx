@@ -454,10 +454,10 @@ export function RequestCard({ className, ...props }: Omit<RequestProps, "size"> 
 }
 
 /** Beside the picture of the phone, between two lines. */
-export function RequestBeside(props: Omit<RequestProps, "size" | "place">) {
+export function RequestBeside({ full, ...props }: Omit<RequestProps, "size" | "place"> & { full?: boolean }) {
   return (
     <section aria-label={props.item.title} className="min-w-0 border-y border-border py-4 max-lg:py-3">
-      <RequestView {...props} place="app" size="brief" />
+      <RequestView {...props} place="app" size={full ? "card" : "brief"} />
     </section>
   )
 }

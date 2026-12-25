@@ -37,8 +37,33 @@ const shop = {
   use: { display: 2, kind: "agent", chat: "c1", title: "Order the basket" },
 }
 
+const pay = {
+  id: "inb_1",
+  kind: "approval",
+  status: "pending",
+  source: "agent",
+  sender: "Assistant",
+  senderKey: "agent",
+  title: "Pay the shop",
+  body: "",
+  nonce: "n0",
+  createdAt: 1_800_000_000,
+  asker: { kind: "agent" },
+  actions: [],
+  options: [],
+  thread: [],
+  allowText: false,
+  canAlways: false,
+  needsYou: true,
+  reply: false,
+  unread: false,
+  warning: "pays",
+  payment: { amount: "12.50", currency: "EUR", to: "Shop" },
+}
+
 const phone = (work?: object) =>
   serve({
+    "/inbox/inb_1": pay,
     "/device": { name: "Phone", kind: "phone", state: "running", connected: true, ready: true, features: [], work },
     "/apps/workspaces": {
       apps: [shop],
@@ -86,12 +111,28 @@ test("on a narrow screen the other screens are chosen from a list below", async 
   setNarrow(true)
   phone()
   app = await openPage("/phone", Phone)
-  await click(await until(() => holding(t("apps.phone.screens.other")), "the screens"))
+  const row = await until(() => holding(t("apps.phone.screens.other")), "the screens")
+  expect(row.textContent).toContain(t("apps.phone.screens.own"))
+  await click(row)
   const box = await until(() => document.querySelector('[role="dialog"]'), "the list")
   await click(holding("Order the basket", "button", box)!)
   await until(() => location.search === "?display=2", "the other screen")
   expect(document.querySelector('[role="dialog"]')).toBeNull()
+  const now = await until(() => holding("Order the basket"), "the row of the screen")
+  expect(now.textContent).toContain("Shop")
+  expect(now.textContent).toContain("Needs you")
+  expect(document.querySelectorAll('a[href="/agent/c1"]')).toHaveLength(1)
 })
+
+for (const narrow of [true, false])
+  test(`the question of a screen is whole beside the phone and short in its picture, narrow: ${narrow}`, async () => {
+    setNarrow(narrow)
+    phone()
+    app = await openPage("/phone?display=2", Phone)
+    const card = await until(() => document.querySelector('section[aria-label="Pay the shop"]'), "the question")
+    expect(card.closest('[data-slot="screen-preview"]') !== null).toBe(narrow)
+    expect(card.querySelector(".text-3xl") !== null).toBe(!narrow)
+  })
 
 test("on a narrow screen a part of the phone has its name and the way back in the top line", async () => {
   setNarrow(true)

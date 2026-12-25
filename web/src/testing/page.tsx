@@ -26,7 +26,7 @@ const realFetch = globalThis.fetch
 /** Makes the window as narrow as a phone, or wide, for everything that asks for its width. */
 export function setNarrow(narrow: boolean): void {
   window.matchMedia = ((query: string) => ({
-    matches: narrow && /max-width: 47\.99/.test(query),
+    matches: narrow && /max-width: (47|63)\.99/.test(query),
     media: query,
     addEventListener: () => {},
     removeEventListener: () => {},

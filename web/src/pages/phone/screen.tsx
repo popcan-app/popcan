@@ -1,6 +1,7 @@
 import {
   Button,
   Callout,
+  cn,
   DeviceStage,
   DropdownMenu,
   DropdownMenuContent,
@@ -110,6 +111,8 @@ export type Displays = ReturnType<typeof useDisplays>
 export interface ScreenPart {
   title: string
   href?: string
+  /** The page says its name above already, so it is only read out here */
+  named?: boolean
   request?: ReactNode
 }
 
@@ -586,7 +589,10 @@ export function PhoneScreen({
         {stage ? (
           <>
             <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-              <h2 className="min-w-0 flex-1 basis-32 truncate text-sm font-medium" dir="auto">
+              <h2
+                className={part.named ? "sr-only" : "min-w-0 flex-1 basis-32 truncate text-sm font-medium"}
+                dir="auto"
+              >
                 {label}
               </h2>
               {part.href ? (
@@ -608,7 +614,10 @@ export function PhoneScreen({
             outline={live && !yours ? "agent" : "none"}
             taskHref={part.href}
             request={part.request ? <div aria-live="off">{part.request}</div> : undefined}
-            className="[&_[data-slot=device-stage]]:h-[clamp(20rem,60dvh,42rem)] lg:[&_[data-slot=device-stage]]:h-[clamp(30rem,75dvh,42rem)]"
+            className={cn(
+              "[&_[data-slot=device-stage]]:h-[clamp(20rem,60dvh,42rem)] lg:[&_[data-slot=device-stage]]:h-[clamp(30rem,75dvh,42rem)]",
+              part.named && "[&>div:first-child>h2]:sr-only",
+            )}
           >
             {picture}
           </ScreenPreview>

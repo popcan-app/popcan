@@ -69,7 +69,7 @@ test("the address chooses the screen of a task, with its question and the way to
   const html = draw(<Main {...props()} display={2} />)
   expect(html).toContain('aria-label="Order the basket, phone screen"')
   expect(html).toMatch(/<a [^>]*href="\/agent\/c1"[^>]*>Open task<\/a>/)
-  expect(html).toMatch(/data-slot="screen-preview-request" aria-live="polite"[^>]*><div aria-live="off">/)
+  expect(html).not.toContain('data-slot="screen-preview-request"><')
   expect(html).toContain('href="/phone/screen?display=2"')
 })
 
