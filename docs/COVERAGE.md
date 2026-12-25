@@ -56,6 +56,8 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: The agent's switches, budget and what keeps it from running, with links to each part (DECISIONS 327) | /settings/:tab | agent-status, settings-list, settings-put | done |
 | panel: The map of Settings with a search over every setting, and pages inside pages (DECISIONS 339) | /settings/:tab/:part | settings-list | done |
 | panel: The server's log, only for the owner's session (DECISIONS 337) | /settings/:tab/:part | system-log, system-log-file | done |
+| panel: System: what runs and since when, checks of the server, a restart of Popcan that is followed until it is back, and what stopped halfway (DECISIONS 345) | /settings/:tab | system-about, system-doctor, system-restart, system-restart-state, upkeep-status, storage-usage, backups-status | done |
+| panel: Agents are stopped with one switch, said above every page (DECISIONS 345) | /settings/:tab | settings-put | done |
 | panel: Services of the owner (DECISIONS 339) | /settings/:tab/:part | mcp-services | partial |
 | panel: Models by role: connection, model, where the data goes, consent for skills (not in the design) | /settings/:tab/:part | model-roles, model-role-set, model-role-clear, settings-put | done |
 | panel: MCP servers of the owner for chats: add with a token in Stash, switch, who may use it, check now, remove, and per tool use, ask before each call, changes things and allow a new or changed tool (not in the design, DECISIONS 195) | /settings/:tab/:part | mcp-servers, mcp-server-add, mcp-server-update, mcp-server-delete, mcp-server-check, mcp-server-tool | done |

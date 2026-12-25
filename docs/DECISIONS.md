@@ -3745,6 +3745,22 @@ The owner approved the drawn screens; the details here were decided by the agent
 - **The server's log and the owner's services have a page** that shows what there is. Their full screens come later.
 - **Not verified**: the panel in a browser and with a screen reader.
 
+## 345. Settings as quiet rows (2026-12-25, amends 327, 337, 339)
+
+The owner approved the drawn screens; the details here were decided by the agent and may be revisited.
+
+- **One set of parts for every page**, `web/src/pages/settings/quiet.tsx`: a titled group of rows with lines between them and no box, one control or one way on in each row, a dialog for anything that takes more than one step, and a question before what cannot be taken back. A page gives its text and its buttons to the frame with `useHead`.
+- **Agents has two ready answers**, "Ask me first" and "Work on its own", and the single answers below them. A choice writes only the answers that differ. While agents are stopped, a line above every page says so and leads there.
+- **Connections is one list** of model keys, agent apps and tool servers, and each has a page at `/settings/agents/models/<id>`. "Add" asks first what it is. Whether outside models may be used, by chats and by skills, stands once in "What leaves this server".
+- **System says only what the server knows**: the version that runs, since when, its checks, the disk and the last night. It does not say that everything is up to date, because nothing looks for that. A restart is one of Popcan alone, the phone goes on. The page asks for the state until another start answers, says after 10 minutes that it has not come back and goes on asking. A host that does not start Popcan again gets the command instead of a button.
+- **Night work puts first what was not done**, with "Try again" for that one job, and the way to Storage when space was missing.
+- **What fills the disk ends with "Phone and everything else"**, the used space no part of Popcan counts.
+- **Erasing asks for the word "erase"** and names what goes, what stays and the last backup. While a tunnel is connected, it leads to Address instead.
+- **popcan.app is information, not a switch.** The page says what is asked for and how whoever runs the server turns it off. When it is off, the page says so.
+- **The activity log is a page**, by day, and marks only what was refused. The names of the actions are those of the API, since the server gives no others.
+- **Not built, because the server cannot do it**: updates of Popcan or the host and their notes, a restart of the host, erasing the phone, what was paid today, a choice of whose activity to show, signing in an agent app that is signed in already.
+- **Not verified**: the panel in a browser and with a screen reader, a real restart, real providers and tool servers.
+
 ## 349. Alpine with Podman is the only system, and the older installer is gone (2026-12-25, amends 174, 193, 194, 235, 239, 242, 245, 248, 250, 251, 292)
 
 Decided by the maintainer: Popcan runs on Alpine 3.25 with Podman on a machine of its own, and support for Debian, Ubuntu and plain Docker ends now. The details below were decided by the agent; the maintainer may revisit.
