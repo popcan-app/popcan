@@ -9,6 +9,7 @@ Keeps the phone's permission policy (device protocol `permissions.policy.get`/`s
 - `exclude`: the setting `apps.grantExclude`, a list of permission groups never granted (default none).
 - `apps`: the owner's levels from `app_permission_choices` (migration 00271), package to group to level. `Choose` writes one when the panel sets a level and deletes it on `default`. Rows that are not a valid package, group or level are skipped; at most 2000 packages.
 - `access`: the owner's special-access choices from `app_access_choices` (same migration): `exactAlarm`, `hibernation`, `fullScreen`, `allFiles` (true or false) and `battery` (`unrestricted`, `optimized`, `restricted`). `ChooseAccess` writes the fields of a panel's `apps.access.set` that the policy keeps, and also `installUnknown`, `openLinks` and `links`, which never reach the device's policy and only record that the owner decided; overlay and background data are not recorded. Invalid rows are skipped; at most 2000 packages.
+- `users` (only for phones with `appUsers`, then always there): the choices for copies in Android profiles. The tables keep them under the app's name as `deviceapi.FormatAppTarget` writes it (`com.example.shop@10`). A choice for the main app, or an approved declaration, does not reach a copy. `Forget` drops the choices of a removed profile, since the phone may use its number again (DECISIONS 331).
 - `version`: `p1-` and 24 hex digits of the SHA-256 of the rest, so the same policy always has the same version.
 
 ## Guarantees

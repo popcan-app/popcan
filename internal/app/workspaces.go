@@ -90,7 +90,7 @@ func (a *App) wireWorkspaces(ctx context.Context, m *fleet.Manager, updates *app
 		Permit: func(ctx context.Context, pkg, group, level string) error {
 			return perms.Choose(ctx, pkg, group, level, func() error {
 				return m.Do(ctx, func(c *deviceapi.Client) error {
-					_, err := c.SetAppPermission(ctx, pkg, group, level)
+					_, err := c.SetAppPermission(ctx, pkg, 0, group, level)
 					return err
 				})
 			})
@@ -232,6 +232,7 @@ func (a *App) runBegun(w *work.Work, run string, req runs.Request) {
 // copiedApp hears of a copy put into an Android profile, and of a removed profile with no package.
 func (a *App) copiedApp(ctx context.Context, pkg string, user int) {
 	if pkg == "" {
+		a.forgetProfile(context.WithoutCancel(ctx), user)
 		_ = a.Workspaces.Refresh(ctx)
 		return
 	}

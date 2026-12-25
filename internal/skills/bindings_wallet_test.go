@@ -147,7 +147,7 @@ func TestSkillTakesOverTheCardItsCallerFilledByHand(t *testing.T) {
 	if _, err := svc.Upsert(ctx, other, wallet.Keyed{Key: "x:card", Kind: wallet.KindCard, Title: "Other"}, wallet.WalletActor{Kind: "agent", Name: "t2"}); err != nil {
 		t.Fatal(err)
 	}
-	run := withRun(ctx, Caller{Kind: "agent", ID: "builtin"}, nil, "")
+	run := withRun(ctx, Caller{Kind: "agent", ID: "builtin"}, nil, "", 0)
 	m := walletModule(svc, "lt-iki-app")
 	if _, err := m["upsert"].Call(run, []any{map[string]any{"key": "iki:card:1", "kind": "card", "title": "IKI", "codeFormat": "nope"}}); err == nil {
 		t.Fatal("an invalid upsert passed")

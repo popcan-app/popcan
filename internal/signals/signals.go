@@ -82,7 +82,7 @@ type Query struct {
 func (q Query) Valid() bool {
 	return slices.Contains([]string{"", KindOTP, KindLink}, q.Kind) &&
 		slices.Contains([]string{"", ChannelMail, ChannelSMS, ChannelNotification, ChannelCall}, q.Channel) &&
-		textcap.Valid(q.From, 100) && len(q.App) <= 255
+		textcap.Valid(q.From, 100) && len(q.App) <= deviceapi.MaxAppTarget
 }
 
 // Flow is a request a work's apps made, for scoring.
@@ -129,11 +129,13 @@ type Works interface {
 }
 
 type Options struct {
-	Store     *store.Store
-	Works     Works
-	Flows     func(work string) []Flow
-	Poll      func(ctx context.Context, mailboxes []string)
-	Record    func(ctx context.Context, work, kind string, data any)
+	Store  *store.Store
+	Works  Works
+	Flows  func(work string) []Flow
+	Poll   func(ctx context.Context, mailboxes []string)
+	Record func(ctx context.Context, work, kind string, data any)
+	// Copies says that a notification without a profile is the main app's, and not of a copy the phone does not tell.
+	Copies    func() bool
 	Now       func() time.Time
 	PollEvery time.Duration
 	Log       *slog.Logger
@@ -293,7 +295,7 @@ func (s *Service) FromNotification(ctx context.Context, n Notification) {
 		label = textcap.Line(n.App, 100)
 	}
 	ref := NotificationRef(n.Key, n.Title, n.Body)
-	app := textcap.Line(n.App, 255)
+	app := textcap.Line(n.App, deviceapi.MaxAppTarget)
 	if p, u, ok := deviceapi.ParseAppTarget(app); ok {
 		app = deviceapi.FormatAppTarget(p, u)
 	}
@@ -371,6 +373,7 @@ func (s *Service) add(ctx context.Context, in incoming, text string, anchors []m
 }
 
 func (s *Service) assign(ctx context.Context, id string, r rec, code string) string {
+	r.told = s.told()
 	holders, cands := s.candidates(r)
 	m := route(r, holders, cands)
 	if m.work == "" {
@@ -386,6 +389,8 @@ func (s *Service) assign(ctx context.Context, id string, r rec, code string) str
 	s.record(ctx, m.work, data)
 	return m.work
 }
+
+func (s *Service) told() bool { return s.o.Copies != nil && s.o.Copies() }
 
 func (s *Service) record(ctx context.Context, wk string, data any) {
 	if _, rec := s.deps(); rec != nil {
@@ -654,9 +659,10 @@ func (s *Service) claim(ctx context.Context, wk string, acc Access, q Query) (Si
 	if err != nil {
 		return Signal{}, false
 	}
-	c := s.self(wk, acc)
+	c, told := s.self(wk, acc), s.told()
 	for _, r := range rows {
 		rc := recOf(r)
+		rc.told = told
 		if r.Work != wk || r.ConsumedBy != "" || !q.matches(rc) || !eligible(c, rc) || !c.awaits(rc) {
 			continue
 		}
@@ -688,13 +694,15 @@ func (s *Service) List(ctx context.Context, wk string, acc Access) ([]Signal, er
 	if err != nil {
 		return nil, err
 	}
-	c := s.self(wk, acc)
+	c, told := s.self(wk, acc), s.told()
 	out := []Signal{}
 	for _, r := range rows {
 		if len(out) == MaxList {
 			break
 		}
-		if rc := recOf(r); r.Work == wk && eligible(c, rc) && (r.ConsumedBy != "" || c.awaits(rc)) {
+		rc := recOf(r)
+		rc.told = told
+		if r.Work == wk && eligible(c, rc) && (r.ConsumedBy != "" || c.awaits(rc)) {
 			out = append(out, view(r, now))
 		}
 	}

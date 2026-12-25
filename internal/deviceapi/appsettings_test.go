@@ -27,24 +27,24 @@ func TestAppSettingsAgainstFake(t *testing.T) {
 	c, srv := settingsClient(t)
 	ctx := t.Context()
 	const pkg = "com.example.notes"
-	p, err := c.AppPermissions(ctx, pkg)
+	p, err := c.AppPermissions(ctx, pkg, 0)
 	if err != nil || len(p.Permissions) != 3 || p.Permissions[0].Group != "camera" {
 		t.Fatal(p, err)
 	}
-	if p, err = c.SetAppPermission(ctx, pkg, "camera", "deny"); err != nil || p.Permissions[0].Level != "deny" {
+	if p, err = c.SetAppPermission(ctx, pkg, 0, "camera", "deny"); err != nil || p.Permissions[0].Level != "deny" {
 		t.Fatal(p, err)
 	}
-	if _, err := c.SetAppPermission(ctx, pkg, "notifications", "use"); deviceapi.Code(err) != "bad_params" {
+	if _, err := c.SetAppPermission(ctx, pkg, 0, "notifications", "use"); deviceapi.Code(err) != "bad_params" {
 		t.Fatal("level outside levels", err)
 	}
-	if _, err := c.SetAppPermission(ctx, pkg, "location", "deny"); deviceapi.Code(err) != "rejected" {
+	if _, err := c.SetAppPermission(ctx, pkg, 0, "location", "deny"); deviceapi.Code(err) != "rejected" {
 		t.Fatal("fixed group", err)
 	}
-	if _, err := c.SetAppPermission(ctx, deviceapitest.SystemApp, "camera", "deny"); deviceapi.Code(err) != "rejected" {
+	if _, err := c.SetAppPermission(ctx, deviceapitest.SystemApp, 0, "camera", "deny"); deviceapi.Code(err) != "rejected" {
 		t.Fatal("system app", err)
 	}
 	for _, bad := range [][3]string{{"../x", "camera", "deny"}, {pkg, "body", "deny"}, {pkg, "camera", "always"}} {
-		if _, err := c.SetAppPermission(ctx, bad[0], bad[1], bad[2]); !errors.Is(err, deviceapi.ErrInvalid) {
+		if _, err := c.SetAppPermission(ctx, bad[0], 0, bad[1], bad[2]); !errors.Is(err, deviceapi.ErrInvalid) {
 			t.Fatal(bad, err)
 		}
 	}
@@ -54,28 +54,28 @@ func TestAppSettingsAgainstFake(t *testing.T) {
 	if err := c.SetAppEnabled(ctx, deviceapitest.SystemApp, false); deviceapi.Code(err) != "rejected" {
 		t.Fatal(err)
 	}
-	sz, err := c.AppSize(ctx, pkg)
+	sz, err := c.AppSize(ctx, pkg, 0)
 	if err != nil || sz.App == 0 {
 		t.Fatal(sz, err)
 	}
-	if _, err := c.AppSize(ctx, "com.example.missing"); deviceapi.Code(err) != "not_found" {
+	if _, err := c.AppSize(ctx, "com.example.missing", 0); deviceapi.Code(err) != "not_found" {
 		t.Fatal(err)
 	}
-	a, err := c.AppAccess(ctx, pkg)
+	a, err := c.AppAccess(ctx, pkg, 0)
 	if err != nil || a.Battery != "optimized" || len(a.VerifiedDomains) != 1 {
 		t.Fatal(a, err)
 	}
 	on := true
-	if a, err = c.SetAppAccess(ctx, pkg, deviceapi.AppAccessSet{Battery: "restricted", Overlay: &on}); err != nil || a.Battery != "restricted" || !a.Overlay {
+	if a, err = c.SetAppAccess(ctx, pkg, 0, deviceapi.AppAccessSet{Battery: "restricted", Overlay: &on}); err != nil || a.Battery != "restricted" || !a.Overlay {
 		t.Fatal(a, err)
 	}
-	if _, err := c.SetAppAccess(ctx, pkg, deviceapi.AppAccessSet{InstallUnknown: &on}); deviceapi.Code(err) != "rejected" {
+	if _, err := c.SetAppAccess(ctx, pkg, 0, deviceapi.AppAccessSet{InstallUnknown: &on}); deviceapi.Code(err) != "rejected" {
 		t.Fatal("not requested", err)
 	}
-	if _, err := c.SetAppAccess(ctx, pkg, deviceapi.AppAccessSet{}); !errors.Is(err, deviceapi.ErrInvalid) {
+	if _, err := c.SetAppAccess(ctx, pkg, 0, deviceapi.AppAccessSet{}); !errors.Is(err, deviceapi.ErrInvalid) {
 		t.Fatal("empty change", err)
 	}
-	if _, err := c.SetAppAccess(ctx, pkg, deviceapi.AppAccessSet{Battery: "turbo"}); !errors.Is(err, deviceapi.ErrInvalid) {
+	if _, err := c.SetAppAccess(ctx, pkg, 0, deviceapi.AppAccessSet{Battery: "turbo"}); !errors.Is(err, deviceapi.ErrInvalid) {
 		t.Fatal(err)
 	}
 }
@@ -140,7 +140,7 @@ func TestPermissionPolicyAgainstFake(t *testing.T) {
 	if _, err := c.PermissionPolicyVersion(ctx); deviceapi.Code(err) != "unknown_method" {
 		t.Fatal("without feature", err)
 	}
-	if _, err := c.SetAppPermission(ctx, "com.example.notes", "camera", "default"); deviceapi.Code(err) != "bad_params" {
+	if _, err := c.SetAppPermission(ctx, "com.example.notes", 0, "camera", "default"); deviceapi.Code(err) != "bad_params" {
 		t.Fatal("default without feature", err)
 	}
 	srv.Update(func(st *deviceapitest.State) { st.Features = append(st.Features, deviceapi.FeaturePermissionPolicy) })
@@ -158,7 +158,7 @@ func TestPermissionPolicyAgainstFake(t *testing.T) {
 	if v, err := c.PermissionPolicyVersion(ctx); err != nil || v != "v1" {
 		t.Fatal(v, err)
 	}
-	if out, err := c.SetAppPermission(ctx, "com.example.notes", "camera", "default"); err != nil || out.Permissions[0].Origin != "popcan" {
+	if out, err := c.SetAppPermission(ctx, "com.example.notes", 0, "camera", "default"); err != nil || out.Permissions[0].Origin != "popcan" {
 		t.Fatal(out, err)
 	}
 	for _, bad := range []deviceapi.PermissionPolicy{

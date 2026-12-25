@@ -147,7 +147,7 @@ type AppRow struct {
 	Next        *AppUse            `json:"next,omitempty"`
 	Job         *appinstall.AppJob `json:"job,omitempty"`
 	Update      *AppNewer          `json:"update,omitempty"`
-	Unread      int                `json:"unread" doc:"Unread notifications; counted for the app, not for its copies"`
+	Unread      int                `json:"unread" doc:"Unread notifications of this app or copy. Those of copies count for the main app on images that do not tell them apart"`
 	Colour      string             `json:"colour,omitempty"`
 	VersionCode int64              `json:"versionCode"`
 	VersionName string             `json:"versionName,omitempty"`
@@ -419,8 +419,8 @@ func (l live) row(f db.AppFace, base db.AppFace) AppRow {
 	if j, ok := l.jobs[f.Package]; ok {
 		r.Job = &j
 	}
+	r.Unread = l.unread[f.App]
 	if f.App == base.App {
-		r.Unread = l.unread[f.Package]
 		if u, ok := l.updates[f.Package]; ok && u.VersionCode > f.VersionCode {
 			r.Update = &u
 		}

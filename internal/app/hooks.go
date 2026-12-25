@@ -105,8 +105,8 @@ func signalOf(event string) string {
 }
 
 func (a *App) hookNotification(ctx context.Context, n deviceapi.Notification, body string, readable bool) {
-	app, user, ok := deviceapi.ParseAppTarget(n.Package)
-	if !ok || user != 0 {
+	app := n.Target()
+	if _, _, ok := deviceapi.ParseAppTarget(app); !ok {
 		return
 	}
 	// The last message without a sender is the owner's own, or one a hook sent.
@@ -293,7 +293,8 @@ var (
 	errNoPlace   = fmt.Errorf("%w: the event came, but every place for a run is taken now", scripthost.ErrScript)
 )
 
-func (x arrivals) Await(ctx context.Context, _ skills.CommCaller, w skills.Await) (hooks.Event, error) {
+func (x arrivals) Await(ctx context.Context, c skills.CommCaller, w skills.Await) (hooks.Event, error) {
+	w.Filter.App = x.a.ownCopy(ctx, w.Filter.App, c.Profile)
 	if !x.waits.TryAcquire() {
 		return hooks.Event{}, skills.ErrTooManyWaits
 	}
@@ -335,7 +336,7 @@ func (a *App) readable(ctx context.Context, kind, id, app string) bool {
 	switch kind {
 	case hooks.Notification:
 		if app != "" {
-			if slices.Contains(a.keptApps(ctx), app) {
+			if pkg, _, ok := deviceapi.ParseAppTarget(app); !ok || slices.Contains(a.keptApps(ctx), pkg) {
 				return false
 			}
 			if l, err := a.appRule(ctx, app, asks.Open); err != nil || l == asks.Never {

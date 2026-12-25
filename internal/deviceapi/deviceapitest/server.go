@@ -873,62 +873,70 @@ func (s *Server) builtin() {
 		defer s.mu.Unlock()
 		return map[string]any{"notifications": slices.Clone(s.st.Notifications)}, nil
 	}
-	removeNotification := func(c *Call, key string, reason int) (any, error) {
+	type noted struct {
+		Key   string `json:"key"`
+		User  int    `json:"user"`
+		All   bool   `json:"all"`
+		Index int    `json:"index"`
+	}
+	same := func(p noted) func(deviceapi.Notification) bool {
+		told := slices.Contains(s.st.Features, deviceapi.FeatureNotificationUsers)
+		return func(x deviceapi.Notification) bool { return x.Key == p.Key && (!told || x.User == p.User) }
+	}
+	removeNotification := func(c *Call, p noted, reason int) (any, error) {
 		s.mu.Lock()
-		n := len(s.st.Notifications)
-		s.st.Notifications = slices.DeleteFunc(s.st.Notifications, func(x deviceapi.Notification) bool { return x.Key == key })
-		removed := len(s.st.Notifications) < n
-		s.mu.Unlock()
-		if !removed {
+		defer s.mu.Unlock()
+		i := slices.IndexFunc(s.st.Notifications, same(p))
+		if i < 0 {
 			return nil, notFound()
 		}
-		c.After(func() { s.Emit("notification.removed", map[string]any{"key": key, "reason": reason}) })
+		user := s.st.Notifications[i].User
+		s.st.Notifications = slices.Delete(slices.Clone(s.st.Notifications), i, i+1)
+		c.After(func() {
+			data := map[string]any{"key": p.Key, "reason": reason}
+			if user > 0 {
+				data["user"] = user
+			}
+			s.Emit("notification.removed", data)
+		})
 		return nil, nil
 	}
 	s.handlers["notifications.open"] = func(c *Call) (any, error) {
-		var p struct {
-			Key string `json:"key"`
-		}
+		var p noted
 		if err := decode(c, &p); err != nil {
 			return nil, err
 		}
-		return removeNotification(c, p.Key, 1)
+		return removeNotification(c, p, 1)
 	}
 	s.handlers["notifications.action"] = func(c *Call) (any, error) {
-		var p struct {
-			Key   string `json:"key"`
-			Index int    `json:"index"`
-		}
+		var p noted
 		if err := decode(c, &p); err != nil {
 			return nil, err
 		}
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		for _, n := range s.st.Notifications {
-			if n.Key == p.Key {
-				if p.Index < 0 || p.Index >= len(n.Actions) {
-					return nil, bad()
-				}
-				return nil, nil
-			}
+		i := slices.IndexFunc(s.st.Notifications, same(p))
+		switch {
+		case i < 0:
+			return nil, notFound()
+		case p.Index < 0 || p.Index >= len(s.st.Notifications[i].Actions):
+			return nil, bad()
 		}
-		return nil, notFound()
+		return nil, nil
 	}
 	s.handlers["notifications.dismiss"] = func(c *Call) (any, error) {
-		var p struct {
-			Key string `json:"key"`
-			All bool   `json:"all"`
-		}
+		var p noted
 		if err := decode(c, &p); err != nil {
 			return nil, err
 		}
 		if p.All {
 			s.mu.Lock()
-			s.st.Notifications = slices.DeleteFunc(s.st.Notifications, func(x deviceapi.Notification) bool { return x.Clearable })
-			s.mu.Unlock()
+			defer s.mu.Unlock()
+			told := slices.Contains(s.st.Features, deviceapi.FeatureNotificationUsers)
+			s.st.Notifications = slices.DeleteFunc(slices.Clone(s.st.Notifications), func(x deviceapi.Notification) bool { return x.Clearable && (!told || x.User == p.User) })
 			return nil, nil
 		}
-		return removeNotification(c, p.Key, 2)
+		return removeNotification(c, p, 2)
 	}
 	s.handlers["contacts.visibility.set"] = func(c *Call) (any, error) {
 		var v deviceapi.ContactsVisibility

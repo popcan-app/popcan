@@ -269,6 +269,7 @@ type NotificationMessage struct {
 type Notification struct {
 	Key               string                `json:"key"`
 	Package           string                `json:"package"`
+	User              int                   `json:"user,omitempty" doc:"The Android profile whose copy of the app posted it; absent for the main one and on images that do not tell"`
 	AppLabel          string                `json:"appLabel,omitempty"`
 	ID                int                   `json:"id"`
 	PostTime          int64                 `json:"postTime"`

@@ -23,7 +23,7 @@ type AppForwarding interface {
 
 type AppPolicy struct {
 	Agents  bool `json:"agents" doc:"Agents may open the app, tap it and read its screen"`
-	Forward bool `json:"forward" doc:"Its notifications go to Inbox (for this package)"`
+	Forward bool `json:"forward" doc:"Its notifications go to Inbox. A copy has its own answer where the image tells its notifications apart"`
 }
 
 type AppPolicyPatch struct {
@@ -37,7 +37,7 @@ type AppTargetPath struct {
 }
 
 func (h *Handler) appPolicy(ctx context.Context, target string) (AppPolicy, string, error) {
-	base, _, ok := deviceapi.ParseAppTarget(target)
+	sender, user, ok := deviceapi.ParseAppTarget(target)
 	if !ok {
 		return AppPolicy{}, "", Err(devices.ErrInvalid)
 	}
@@ -51,11 +51,14 @@ func (h *Handler) appPolicy(ctx context.Context, target string) (AppPolicy, stri
 	if err != nil {
 		return AppPolicy{}, "", Err(devices.ErrInvalid)
 	}
-	fwd, err := h.forwarding.AppForwarding(ctx, base)
+	if h.feature(ctx, deviceapi.FeatureNotificationUsers) {
+		sender = deviceapi.FormatAppTarget(sender, user)
+	}
+	fwd, err := h.forwarding.AppForwarding(ctx, sender)
 	if err != nil {
 		return AppPolicy{}, "", Err(err)
 	}
-	return AppPolicy{Agents: agents, Forward: fwd}, base, nil
+	return AppPolicy{Agents: agents, Forward: fwd}, sender, nil
 }
 
 func (h *Handler) registerPolicy(s *api.Server) {
@@ -73,7 +76,7 @@ func (h *Handler) registerPolicy(s *api.Server) {
 			Body AppPolicyPatch
 		},
 		) (*struct{ Body AppPolicy }, error) {
-			_, base, err := h.appPolicy(ctx, in.Package)
+			_, sender, err := h.appPolicy(ctx, in.Package)
 			if err != nil {
 				return nil, err
 			}
@@ -86,7 +89,7 @@ func (h *Handler) registerPolicy(s *api.Server) {
 				}
 			}
 			if in.Body.Forward != nil {
-				if err := h.forwarding.SetAppForwarding(ctx, base, in.Body.Label, *in.Body.Forward); err != nil {
+				if err := h.forwarding.SetAppForwarding(ctx, sender, in.Body.Label, *in.Body.Forward); err != nil {
 					return nil, Err(err)
 				}
 			}

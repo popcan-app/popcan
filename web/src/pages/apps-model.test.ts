@@ -12,6 +12,8 @@ import {
   canCancel,
   chatSteps,
   clearQuestion,
+  noteApp,
+  noteName,
   errorText,
   eventText,
   failText,
@@ -472,4 +474,13 @@ test("a question before clearing or removing says which copies it is about", () 
   expect(clearQuestion(main, undefined, 1).lines).toHaveLength(1)
   expect(removeQuestion(1)).not.toContain("copies")
   expect(removeQuestion(2)).toContain("copies")
+})
+
+test("a notification of a copy leads to its copy and names the profile", () => {
+  const main = { package: "com.example.shop", appLabel: "Shop" }
+  expect([noteApp(main), noteName(main)]).toEqual(["com.example.shop", "Shop"])
+  const copy = { ...main, user: 10 }
+  expect([noteApp(copy), noteName(copy)]).toEqual(["com.example.shop@10", "Shop (profile 10)"])
+  expect(noteName({ package: "com.example.shop" })).toBe("com.example.shop")
+  expect(senderApp("app:com.example.shop@10")).toBe("com.example.shop@10")
 })

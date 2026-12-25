@@ -1,5 +1,17 @@
 import { expect, test } from "bun:test"
-import { allowedLevels, GROUPS, isBattery, isLevel, listOf, sizeTotal, SPECIALS, toggled, toMiB } from "./app-settings"
+import {
+  allowedLevels,
+  batteryChoices,
+  copyOf,
+  GROUPS,
+  isBattery,
+  isLevel,
+  listOf,
+  sizeTotal,
+  SPECIALS,
+  toggled,
+  toMiB,
+} from "./app-settings"
 
 test("levels keep their order and drop what the group does not allow", () => {
   expect(allowedLevels(["deny", "allow", "root"])).toEqual(["allow", "deny"])
@@ -29,4 +41,13 @@ test("setting lists keep the known items in a fixed order", () => {
   ] as const) {
     expect(toggled(value, item, on, SPECIALS)).toBe(want)
   }
+})
+
+test("a copy is named in requests and cannot take unrestricted battery use", () => {
+  expect(copyOf({})).toEqual({})
+  expect(copyOf({ user: 0 })).toEqual({})
+  expect(copyOf({ user: 10 })).toEqual({ user: 10 })
+  expect(batteryChoices(0, "optimized")).toContain("unrestricted")
+  expect(batteryChoices(10, "optimized")).toEqual(["optimized", "restricted"])
+  expect(batteryChoices(10, "unrestricted")).toContain("unrestricted")
 })

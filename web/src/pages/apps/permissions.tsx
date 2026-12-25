@@ -146,7 +146,8 @@ export function PermissionsTab({ row, phone, stamp, reload }: TabProps) {
   useReloadOn(phone.state, device.reload)
   const has = (f: string) => device.data?.features.includes(f) ?? false
   const copy = row.user > 0
-  const entry = { pkg: row.package, system: row.system }
+  const entry = { pkg: row.package, user: row.user, system: row.system }
+  const settable = !copy || has("appUsers")
   const lost = live ? undefined : t("apps.phone.notReady")
   return (
     <Page>
@@ -154,7 +155,7 @@ export function PermissionsTab({ row, phone, stamp, reload }: TabProps) {
         <AgentRules app={row.app} stamp={stamp} />
         <Panel as="section" padding="lg" className="gap-3">
           <Title>{t("apps.gets.title", { name })}</Title>
-          {copy ? (
+          {copy && live && device.data && !settable ? (
             <Callout tone="neutral" title={t("apps.copy.permissionsTitle")}>
               {t("apps.copy.permissionsText")}
             </Callout>
@@ -162,7 +163,7 @@ export function PermissionsTab({ row, phone, stamp, reload }: TabProps) {
             <PhoneNotice phone={phone} text={t("apps.gets.needsPhone")} reload={reload} />
           )}
           <div>
-            {copy || !live ? null : device.data && has("appPermissions") ? (
+            {!live || (device.data && !settable) ? null : device.data && has("appPermissions") ? (
               <PermissionRows entry={entry} lost={lost} />
             ) : device.loading ? (
               <Skeleton className="h-24 w-full" />
@@ -170,7 +171,7 @@ export function PermissionsTab({ row, phone, stamp, reload }: TabProps) {
             {copy || !live || !device.data ? null : (
               <ContactsRow pkg={row.package} supported={has("contactsVisibility")} lost={lost} />
             )}
-            {copy ? null : <ForwardRow app={row.package} name={name} />}
+            {copy && !has("notificationUsers") ? null : <ForwardRow app={row.app} name={name} />}
             <AppTrafficRow app={row.app} appName={name} />
             {copy ? null : <ReadingRow pkg={row.package} />}
           </div>
@@ -199,7 +200,7 @@ export function PermissionsTab({ row, phone, stamp, reload }: TabProps) {
             action={t("common.action.open")}
             href="/settings/agents"
           />
-          {copy ? (
+          {device.data && !settable ? (
             <LinkRow
               icon={shieldIcon}
               label={t("apps.copy.main")}
@@ -209,7 +210,7 @@ export function PermissionsTab({ row, phone, stamp, reload }: TabProps) {
             />
           ) : null}
         </LinkRowList>
-        {!copy && live && has("appAccess") ? <SpecialAccessGroup entry={entry} /> : null}
+        {settable && live && has("appAccess") ? <SpecialAccessGroup entry={entry} /> : null}
       </Columns>
     </Page>
   )

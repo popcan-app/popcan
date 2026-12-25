@@ -23,3 +23,9 @@ SELECT name, value FROM app_access_choices WHERE device_id = ? AND package = ? O
 
 -- name: AppAccessChoices :many
 SELECT package, name, value FROM app_access_choices WHERE device_id = ? ORDER BY package, name LIMIT 20000;
+
+-- name: AppPermissionChoicesForget :exec
+DELETE FROM app_permission_choices WHERE device_id = sqlc.arg(device_id) AND package LIKE CAST(sqlc.arg(copies) AS TEXT);
+
+-- name: AppAccessChoicesForget :exec
+DELETE FROM app_access_choices WHERE device_id = sqlc.arg(device_id) AND package LIKE CAST(sqlc.arg(copies) AS TEXT);

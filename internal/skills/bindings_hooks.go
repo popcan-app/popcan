@@ -68,7 +68,7 @@ func waitModule(wait waitFunc, apps appScope, since time.Time) scripthost.Module
 			if err != nil {
 				return nil, fmt.Errorf("%w: hooks.%s: %w", scripthost.ErrScript, name, err)
 			}
-			if f.App != "" && !apps.any && !slices.Contains(apps.apps, f.App) {
+			if pkg, _, _ := strings.Cut(f.App, "@"); pkg != "" && !apps.any && !slices.Contains(apps.apps, pkg) {
 				return nil, fmt.Errorf("%w: hooks.%s reads notifications of the skill's own apps only (meta.app and meta.apps)", scripthost.ErrCapability, name)
 			}
 			most := maxHookWait

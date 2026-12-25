@@ -158,6 +158,7 @@ func (s *Service) Link(ctx context.Context, wk string, acc Access, id string) (C
 	chat := chatref.Chat(ctx)
 	mine := validWork(wk) && r.ConsumedBy == wk || chat != "" && r.ConsumedBy != "" && r.Chat == chat
 	rc, now := recOf(r), s.o.Now()
+	rc.told = s.told()
 	if !mine || r.LinkUrl == "" || now.Sub(rc.at) > Keep {
 		return ClaimedLink{}, ErrNoLink
 	}

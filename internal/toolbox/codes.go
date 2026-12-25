@@ -38,7 +38,7 @@ func codeTools(d Deps) []Tool {
 				"kind":      enum("otp for a code, link for a confirm or sign-in link", signals.KindOTP, signals.KindLink),
 				"channel":   enum("Where it comes from", signals.ChannelMail, signals.ChannelSMS, signals.ChannelNotification, signals.ChannelCall),
 				"from":      str("Part of the sender's name, number or address", 100),
-				"app":       str("Android package of the app it is for", 255),
+				"app":       str("Android package of the app it is for, with @10 for its copy in the Android profile 10", 259),
 				"timeoutMs": integer("How long to wait; default 60000", 0, int(signals.MaxWait/time.Millisecond)),
 			}),
 			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {

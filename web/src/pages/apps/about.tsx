@@ -129,7 +129,7 @@ function Space({
       <Title>{t("apps.storage.title")}</Title>
       {sizes ? (
         <AppSizeBreakdown
-          entry={{ pkg: row.package, system: row.system }}
+          entry={{ pkg: row.package, user: row.user, system: row.system }}
           version={version}
           onClearData={() => setAsking(true)}
           onClearCache={clearCache}
@@ -144,7 +144,7 @@ function Space({
           </Button>
         </div>
       )}
-      {copy ? <p className="text-xs text-muted-foreground">{t("apps.copy.spaceText")}</p> : null}
+      {copy && !sizes ? <p className="text-xs text-muted-foreground">{t("apps.copy.spaceText")}</p> : null}
       <ErrorLine text={error} />
       <Dialog open={asking} onOpenChange={setAsking}>
         <DialogContent
@@ -479,7 +479,7 @@ export function AboutTab(props: TabProps) {
             key={row.app}
             row={row}
             copies={copies}
-            sizes={main && features.includes("appSizes")}
+            sizes={(main || features.includes("appUsers")) && features.includes("appSizes")}
             onChanged={detail.reload}
           />
         ) : null}

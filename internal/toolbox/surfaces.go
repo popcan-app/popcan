@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
@@ -393,6 +392,7 @@ type inboxView struct {
 	ID       string `json:"id"`
 	Kind     string `json:"kind"`
 	From     string `json:"from"`
+	App      string `json:"app,omitempty"`
 	Title    string `json:"title,omitempty"`
 	Body     string `json:"body,omitempty"`
 	Status   string `json:"status"`
@@ -404,7 +404,7 @@ type inboxView struct {
 
 // inboxViewOf leaves out what answers an item (its nonce and options) and what was answered.
 func inboxViewOf(it inbox.InboxItem, zone *time.Location) inboxView {
-	v := inboxView{ID: it.ID, Kind: string(it.Kind), From: it.Sender, Title: it.Title, Body: it.Body, Status: it.Status, At: time.Unix(it.CreatedAt, 0).In(zone).Format(time.RFC3339), Unread: it.Unread, NeedsYou: it.NeedsYou}
+	v := inboxView{ID: it.ID, Kind: string(it.Kind), From: it.Sender, App: it.App(), Title: it.Title, Body: it.Body, Status: it.Status, At: time.Unix(it.CreatedAt, 0).In(zone).Format(time.RFC3339), Unread: it.Unread, NeedsYou: it.NeedsYou}
 	if msgscan.Secretive(it.Title + "\n" + it.Body) {
 		v.Title, v.Body, v.Withheld = "", "", true
 		return v
@@ -460,7 +460,7 @@ func inboxTools(d Deps) []Tool {
 							continue
 						}
 					}
-					if slices.ContainsFunc(kept, func(p string) bool { return it.SenderKey == inbox.AppSenderKey(p) }) {
+					if it.Of(kept) {
 						continue
 					}
 					out = append(out, inboxViewOf(it, d.zone()))

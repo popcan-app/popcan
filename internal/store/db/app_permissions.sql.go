@@ -81,6 +81,20 @@ func (q *Queries) AppAccessChoices(ctx context.Context, deviceID string) ([]AppA
 	return items, nil
 }
 
+const appAccessChoicesForget = `-- name: AppAccessChoicesForget :exec
+DELETE FROM app_access_choices WHERE device_id = ?1 AND package LIKE CAST(?2 AS TEXT)
+`
+
+type AppAccessChoicesForgetParams struct {
+	DeviceID string
+	Copies   string
+}
+
+func (q *Queries) AppAccessChoicesForget(ctx context.Context, arg AppAccessChoicesForgetParams) error {
+	_, err := q.db.ExecContext(ctx, appAccessChoicesForget, arg.DeviceID, arg.Copies)
+	return err
+}
+
 const appAccessChoicesOf = `-- name: AppAccessChoicesOf :many
 SELECT name, value FROM app_access_choices WHERE device_id = ? AND package = ? ORDER BY name
 `
@@ -221,4 +235,18 @@ func (q *Queries) AppPermissionChoices(ctx context.Context, deviceID string) ([]
 		return nil, err
 	}
 	return items, nil
+}
+
+const appPermissionChoicesForget = `-- name: AppPermissionChoicesForget :exec
+DELETE FROM app_permission_choices WHERE device_id = ?1 AND package LIKE CAST(?2 AS TEXT)
+`
+
+type AppPermissionChoicesForgetParams struct {
+	DeviceID string
+	Copies   string
+}
+
+func (q *Queries) AppPermissionChoicesForget(ctx context.Context, arg AppPermissionChoicesForgetParams) error {
+	_, err := q.db.ExecContext(ctx, appPermissionChoicesForget, arg.DeviceID, arg.Copies)
+	return err
 }

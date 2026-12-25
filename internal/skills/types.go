@@ -608,6 +608,8 @@ const Declarations = `declare module "popcan" {
    *
    * The wait functions wait inside a run for something that comes after its start, each event once. Meanwhile the phone is
    * free for others, so open the app again afterwards, or pass keepPhone. waitNotification reads only the skill's own apps.
+   * A notification of an app's copy in the Android profile 10 is of "com.example.shop@10", also in event.app, and a filter
+   * without a profile never gets it. In a run that works in a profile an app without one means the copy there.
    * Only two runs may wait at a time. In tests events come from fixtures/hooks.json, a list of HookEvent.
    */
   export const hooks: {

@@ -21,7 +21,16 @@ import {
 } from "../api/api.gen"
 import { t, tOr } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
-import { allowedLevels, BATTERY, isBattery, isLevel, sizeTotal, toMiB, type Group } from "../lib/app-settings"
+import {
+  allowedLevels,
+  batteryChoices,
+  copyOf,
+  isBattery,
+  isLevel,
+  sizeTotal,
+  toMiB,
+  type Group,
+} from "../lib/app-settings"
 import { bytes } from "../lib/format"
 import { useQuery } from "../lib/use-query"
 import { errorText } from "./apps-model"
@@ -35,6 +44,8 @@ const SPECIAL_ROWS = [
 
 export interface AppEntry {
   pkg: string
+  /** The profile of a copy, 0 for the main app */
+  user: number
   system: boolean
 }
 
@@ -57,7 +68,9 @@ export function AppSizeBreakdown({
   onClearData: () => void
   onClearCache: () => void
 }) {
-  const size = useQuery(`apps-size:${entry.pkg}:${version}`, () => devicesAppsSize({ package: entry.pkg }))
+  const size = useQuery(`apps-size:${entry.pkg}:${entry.user}:${version}`, () =>
+    devicesAppsSize({ package: entry.pkg, ...copyOf(entry) }),
+  )
   const s = size.data
   if (!s) return null
   const items: SpendItem[] = [
@@ -114,14 +127,16 @@ export function AppSizeBreakdown({
 }
 
 export function PermissionRows({ entry, lost }: { entry: AppEntry; lost: string | undefined }) {
-  const perms = useQuery(`apps-perms:${entry.pkg}`, () => devicesAppsPermissions({ package: entry.pkg }))
+  const perms = useQuery(`apps-perms:${entry.pkg}:${entry.user}`, () =>
+    devicesAppsPermissions({ package: entry.pkg, ...copyOf(entry) }),
+  )
   const [error, setError] = useState<{ group: Group; text: string }>()
   const [busy, setBusy] = useState<Group>()
   const set = (group: Group, level: string) => {
     if (!isLevel(level) && level !== "default") return
     setError(undefined)
     setBusy(group)
-    devicesAppsPermissionsSet({ package: entry.pkg, group }, { level })
+    devicesAppsPermissionsSet({ package: entry.pkg, group, ...copyOf(entry) }, { level })
       .then(perms.reload)
       .catch((err: unknown) => setError({ group, text: errorText(err) }))
       .finally(() => setBusy(undefined))
@@ -164,11 +179,13 @@ export function PermissionRows({ entry, lost }: { entry: AppEntry; lost: string 
 }
 
 export function SpecialAccessGroup({ entry }: { entry: AppEntry }) {
-  const access = useQuery(`apps-access:${entry.pkg}`, () => devicesAppsAccess({ package: entry.pkg }))
+  const access = useQuery(`apps-access:${entry.pkg}:${entry.user}`, () =>
+    devicesAppsAccess({ package: entry.pkg, ...copyOf(entry) }),
+  )
   const [error, setError] = useState<string>()
   const set = (patch: DeviceAppAccessSet) => {
     setError(undefined)
-    devicesAppsAccessSet({ package: entry.pkg }, patch)
+    devicesAppsAccessSet({ package: entry.pkg, ...copyOf(entry) }, patch)
       .then(access.reload)
       .catch((err: unknown) => setError(errorText(err)))
   }
@@ -184,7 +201,7 @@ export function SpecialAccessGroup({ entry }: { entry: AppEntry }) {
             if (isBattery(v)) set({ battery: v })
           }}
         >
-          {BATTERY.map((b) => (
+          {batteryChoices(entry.user, a?.battery).map((b) => (
             <SegmentedControlItem key={b} value={b} disabled={!a}>
               {t(`apps.special.battery.${b}`)}
             </SegmentedControlItem>

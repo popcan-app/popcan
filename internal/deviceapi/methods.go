@@ -3,6 +3,7 @@ package deviceapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
@@ -349,16 +350,40 @@ func (c *Client) Notifications(ctx context.Context) ([]Notification, error) {
 		Notifications []Notification `json:"notifications"`
 	}
 	err := c.Call(ctx, "notifications.list", nil, &out)
-	return capSlice(out.Notifications, 500), err
+	return slices.DeleteFunc(capSlice(out.Notifications, 500), func(n Notification) bool { return !ValidProfileUser(n.User) }), err
 }
 
-func (c *Client) OpenNotification(ctx context.Context, key string) error {
+// notificationParams names a notification. One of a copy is only known from an image that tells its user.
+func (c *Client) notificationParams(key string, user int) (map[string]any, error) {
+	p := map[string]any{"key": key}
+	if user == 0 {
+		return p, nil
+	}
+	if !ValidProfileUser(user) {
+		return nil, ErrInvalid
+	}
+	if !c.Hello().Has(FeatureNotificationUsers) {
+		return nil, &Error{Code: "unsupported", Message: "the device image can't tell the notifications of copies apart"}
+	}
+	p["user"] = user
+	return p, nil
+}
+
+func (c *Client) OpenNotification(ctx context.Context, key string, user int) error {
+	p, err := c.notificationParams(key, user)
+	if err != nil {
+		return err
+	}
 	c.thawPoster(ctx, key)
-	return c.Call(ctx, "notifications.open", map[string]string{"key": key}, nil)
+	return c.Call(ctx, "notifications.open", p, nil)
 }
 
-func (c *Client) NotificationAction(ctx context.Context, key string, index int, inputs map[string]string) error {
-	p := map[string]any{"key": key, "index": index}
+func (c *Client) NotificationAction(ctx context.Context, key string, user, index int, inputs map[string]string) error {
+	p, err := c.notificationParams(key, user)
+	if err != nil {
+		return err
+	}
+	p["index"] = index
 	if len(inputs) > 0 {
 		p["inputs"] = inputs
 	}
@@ -376,11 +401,37 @@ func (c *Client) thawPoster(ctx context.Context, key string) {
 	}
 }
 
-func (c *Client) DismissNotification(ctx context.Context, key string, all bool) error {
-	if all {
-		return c.Call(ctx, "notifications.dismiss", map[string]bool{"all": true}, nil)
+func (c *Client) DismissNotification(ctx context.Context, key string, user int) error {
+	p, err := c.notificationParams(key, user)
+	if err != nil {
+		return err
 	}
-	return c.Call(ctx, "notifications.dismiss", map[string]string{"key": key}, nil)
+	return c.Call(ctx, "notifications.dismiss", p, nil)
+}
+
+// DismissNotifications clears those of every user. An image that tells users apart clears one user at a time.
+func (c *Client) DismissNotifications(ctx context.Context) error {
+	users := []int{0}
+	if c.Hello().Has(FeatureNotificationUsers) {
+		list, err := c.Notifications(ctx)
+		if err != nil {
+			return err
+		}
+		for _, n := range list {
+			if !slices.Contains(users, n.User) {
+				users = append(users, n.User)
+			}
+		}
+	}
+	var errs []error
+	for _, u := range users {
+		p := map[string]any{"all": true}
+		if u > 0 {
+			p["user"] = u
+		}
+		errs = append(errs, c.Call(ctx, "notifications.dismiss", p, nil))
+	}
+	return errors.Join(errs...)
 }
 
 func (c *Client) State(ctx context.Context) (DeviceState, error) {
@@ -506,13 +557,19 @@ func capSlice[T any](s []T, n int) []T {
 }
 
 const (
+	// FeatureNotificationUsers: a notification names the user whose copy posted it, and every call about one takes it.
+	FeatureNotificationUsers = "notificationUsers"
+
 	MaxNotificationMessages = 50
 	MaxNotificationActions  = 8
 )
 
+// Target is the app that posted it, with the profile of a copy.
+func (n Notification) Target() string { return FormatAppTarget(n.Package, n.User) }
+
 func DecodeNotification(data []byte) (Notification, error) {
 	var n Notification
-	if len(data) > DefaultMaxLine || json.Unmarshal(data, &n) != nil || n.Key == "" {
+	if len(data) > DefaultMaxLine || json.Unmarshal(data, &n) != nil || n.Key == "" || !ValidProfileUser(n.User) {
 		return Notification{}, ErrProtocol
 	}
 	if len(n.Messages) > MaxNotificationMessages {

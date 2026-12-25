@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/textcap"
 )
@@ -87,7 +88,7 @@ type codeArgs struct {
 
 func (q CodeQuery) valid() bool {
 	return slices.Contains([]string{"", "otp", "link"}, q.Kind) && slices.Contains([]string{"", "mail", "sms", "notification"}, q.Channel) &&
-		textcap.Valid(q.From, 100) && len(q.App) <= 255
+		textcap.Valid(q.From, 100) && len(q.App) <= deviceapi.MaxAppTarget
 }
 
 func millis(v *int, def time.Duration) (time.Duration, bool) {
@@ -113,7 +114,7 @@ func codeErr(err error) error {
 func capSignal(s CodeSignal) CodeSignal {
 	out := CodeSignal{
 		ID: textcap.Line(s.ID, 40), Kind: textcap.Line(s.Kind, 8), Channel: textcap.Line(s.Channel, 16), At: s.At, From: textcap.Line(s.From, 320),
-		To: textcap.Line(s.To, 320), App: textcap.Line(s.App, 255), Code: textcap.Line(s.Code, 32), Excerpt: textcap.Line(s.Excerpt, 160), Lure: s.Lure,
+		To: textcap.Line(s.To, 320), App: textcap.Line(s.App, deviceapi.MaxAppTarget), Code: textcap.Line(s.Code, 32), Excerpt: textcap.Line(s.Excerpt, 160), Lure: s.Lure,
 	}
 	if s.Link != nil {
 		out.Link = &CodeLink{Site: textcap.Line(s.Link.Site, 253), Kind: textcap.Line(s.Link.Kind, 16)}

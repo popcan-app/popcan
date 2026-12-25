@@ -108,9 +108,9 @@ func (f fakeSMS) Send(_ context.Context, c CommCaller, _, _, text string) (SendR
 
 func TestCommBindings(t *testing.T) {
 	t.Parallel()
-	agentRun := withRun(t.Context(), Caller{Kind: "mcp", ID: "tok_1"}, []string{"sends"}, "")
-	ownerRun := withRun(t.Context(), Caller{Kind: "owner"}, []string{"sends"}, "")
-	noRisk := withRun(t.Context(), Caller{Kind: "mcp", ID: "tok_1"}, nil, "")
+	agentRun := withRun(t.Context(), Caller{Kind: "mcp", ID: "tok_1"}, []string{"sends"}, "", 0)
+	ownerRun := withRun(t.Context(), Caller{Kind: "owner"}, []string{"sends"}, "", 0)
+	noRisk := withRun(t.Context(), Caller{Kind: "mcp", ID: "tok_1"}, nil, "", 0)
 	many := make([]SMSMessage, 80)
 	for i := range many {
 		many[i] = SMSMessage{ID: "s" + strconv.Itoa(i), Text: "hi"}

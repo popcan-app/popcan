@@ -3,16 +3,19 @@ package deviceapitest
 import (
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
 )
 
 const SystemApp = "app.popcan.system"
 
-func (s *Server) permissionsOf(pkg string) deviceapi.AppPermissions {
-	if p, ok := s.st.Permissions[pkg]; ok {
+// What an app or its copy may do is kept under its name as deviceapi.FormatAppTarget writes it.
+func (s *Server) permissionsOf(target string) deviceapi.AppPermissions {
+	if p, ok := s.st.Permissions[target]; ok {
 		return p
 	}
+	pkg, _, _ := strings.Cut(target, "@")
 	return deviceapi.AppPermissions{
 		Package: pkg,
 		Permissions: []deviceapi.PermissionLevel{
@@ -24,9 +27,10 @@ func (s *Server) permissionsOf(pkg string) deviceapi.AppPermissions {
 	}
 }
 
-func (s *Server) accessOf(pkg string) deviceapi.AppAccess {
-	a, ok := s.st.Access[pkg]
+func (s *Server) accessOf(target string) deviceapi.AppAccess {
+	a, ok := s.st.Access[target]
 	if !ok {
+		pkg, _, _ := strings.Cut(target, "@")
 		a = deviceapi.AppAccess{Package: pkg, Battery: "optimized", BackgroundData: true, VerifiedDomains: []string{"notes.example.com"}, OverlayRequested: true}
 	}
 	if slices.Contains(s.st.Features, deviceapi.FeatureLinkSelection) && a.Links == nil {
@@ -36,9 +40,18 @@ func (s *Server) accessOf(pkg string) deviceapi.AppAccess {
 	return a
 }
 
+// there says whether the user has the app. An image without users knows only the main one.
+func (s *Server) there(pkg string, user int) bool {
+	if user > 0 && slices.Contains(s.st.Features, deviceapi.FeatureAppUsers) {
+		return s.installedFor(pkg, user)
+	}
+	return s.installed(pkg)
+}
+
 func (s *Server) appSettings() {
 	type ref struct {
 		Package        string `json:"package"`
+		User           int    `json:"user"`
 		Group          string `json:"group"`
 		Level          string `json:"level"`
 		Enabled        *bool  `json:"enabled"`
@@ -64,7 +77,7 @@ func (s *Server) appSettings() {
 			if !slices.Contains(s.st.Features, feature) {
 				return nil, &deviceapi.Error{Code: "unknown_method"}
 			}
-			if !s.installed(p.Package) && p.Package != SystemApp {
+			if !s.there(p.Package, p.User) && p.Package != SystemApp {
 				return nil, notFound()
 			}
 			return f(p)
@@ -72,13 +85,13 @@ func (s *Server) appSettings() {
 	}
 	rejected := &deviceapi.Error{Code: "rejected"}
 	s.handlers["apps.permissions"] = guard(deviceapi.FeatureAppPermissions, func(p ref) (any, error) {
-		return s.permissionsOf(p.Package), nil
+		return s.permissionsOf(deviceapi.FormatAppTarget(p.Package, p.User)), nil
 	})
 	s.handlers["apps.permissions.set"] = guard(deviceapi.FeatureAppPermissions, func(p ref) (any, error) {
 		if p.Package == SystemApp {
 			return nil, rejected
 		}
-		cur := s.permissionsOf(p.Package)
+		cur := s.permissionsOf(deviceapi.FormatAppTarget(p.Package, p.User))
 		i := slices.IndexFunc(cur.Permissions, func(e deviceapi.PermissionLevel) bool { return e.Group == p.Group })
 		switch {
 		case i < 0:
@@ -103,7 +116,7 @@ func (s *Server) appSettings() {
 		if s.st.Permissions == nil {
 			s.st.Permissions = map[string]deviceapi.AppPermissions{}
 		}
-		s.st.Permissions[p.Package] = cur
+		s.st.Permissions[deviceapi.FormatAppTarget(p.Package, p.User)] = cur
 		return cur, nil
 	})
 	s.handlers["apps.enabled.set"] = guard(deviceapi.FeatureAppEnabled, func(p ref) (any, error) {
@@ -123,6 +136,7 @@ func (s *Server) appSettings() {
 	s.handlers["apps.sizes"] = func(c *Call) (any, error) {
 		var p struct {
 			Packages []string `json:"packages"`
+			User     int      `json:"user"`
 		}
 		if err := decode(c, &p); err != nil {
 			return nil, bad()
@@ -134,20 +148,20 @@ func (s *Server) appSettings() {
 		}
 		sizes := []deviceapi.AppSize{}
 		for _, pkg := range p.Packages {
-			if s.installed(pkg) {
-				sizes = append(sizes, deviceapi.AppSize{Package: pkg, App: 12 << 20, Data: 3 << 20, Cache: 1 << 20})
+			if s.there(pkg, p.User) {
+				sizes = append(sizes, deviceapi.AppSize{Package: pkg, App: 12 << 20, Data: int64(3+p.User) << 20, Cache: 1 << 20})
 			}
 		}
 		return map[string]any{"sizes": sizes}, nil
 	}
 	s.handlers["apps.access"] = guard(deviceapi.FeatureAppAccess, func(p ref) (any, error) {
-		return s.accessOf(p.Package), nil
+		return s.accessOf(deviceapi.FormatAppTarget(p.Package, p.User)), nil
 	})
 	s.handlers["apps.access.set"] = guard(deviceapi.FeatureAppAccess, func(p ref) (any, error) {
 		if p.Package == SystemApp {
 			return nil, rejected
 		}
-		a := s.accessOf(p.Package)
+		a := s.accessOf(deviceapi.FormatAppTarget(p.Package, p.User))
 		if p.Battery != "" {
 			if !slices.Contains(deviceapi.BatteryModes, p.Battery) {
 				return nil, bad()
@@ -204,13 +218,13 @@ func (s *Server) appSettings() {
 			on := a.OpenLinks && len(a.Domains) > 0 && len(a.VerifiedDomains)+len(a.SelectedDomains) == len(a.Domains)
 			a.Links = &on
 		}
-		if slices.Contains(s.st.Features, deviceapi.FeaturePermissionPolicy) {
+		if p.User == 0 && slices.Contains(s.st.Features, deviceapi.FeaturePermissionPolicy) {
 			s.chooseAccess(p.Package, deviceapi.AccessChoice{ExactAlarm: p.ExactAlarm, Hibernation: p.Hibernation, FullScreen: p.FullScreen, AllFiles: p.AllFiles, Battery: p.Battery})
 		}
 		if s.st.Access == nil {
 			s.st.Access = map[string]deviceapi.AppAccess{}
 		}
-		s.st.Access[p.Package] = a
+		s.st.Access[deviceapi.FormatAppTarget(p.Package, p.User)] = a
 		return a, nil
 	})
 	s.handlers["permissions.policy.get"] = func(*Call) (any, error) {

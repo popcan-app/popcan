@@ -3590,6 +3590,20 @@ Decided by the agent; may be revisited.
 - **Measured on a busy Mac**, old and new in turn, twice: the tests of `internal/app` took 219 and 78 s, then 162 and 47 s, with 11 to 18 % less processor time; those of `internal/store` 163 and 22 s, then 125 and 14 s, with about 38 % less.
 - **Not reached**: `make check` was not measured as a whole again, and three minutes without a cache are not shown.
 
+## 331. A copy of an app has its own notifications, permissions and sizes (2026-12-25, amends 156, 317, 318)
+
+Decided by the agent; the maintainer may revisit.
+
+- **A copy is named the way the rest of the server names it**: `com.example.shop@10`, in the columns that already hold an app. No migration was needed, and a name without a profile is still the main app.
+- **A notification of a copy** shows the profile in its sender, "Shop (Work)", and says `app` with the profile to agents and rules. Opening it, its buttons, replies and clearing reach that copy.
+- **What is set for the main app stays with the main app.** A mute, a rule that waits for a notification, a code an app's work waits for and an automatic permission each name one copy. So a muted app no longer silences its copy, and a rule for a copy has to name it. Rejected: a rule that takes every copy unless told otherwise, because the owner would not see that it reaches another account.
+- **A script that runs in a profile and names an app without one means its own copy**, as it does for the other calls about apps.
+- **What is kept from agents is kept for every copy.** An app on the list the owner keeps from agents is hidden with its copies, whichever profile they are in.
+- **Permissions, special access and sizes** take `user` in the API and are on the page of the copy. Switching an app off, its contacts and what agents may read stay with the whole app. Permissions chosen while installing apply to the main app only.
+- **A removed profile takes its permission choices and mutes along**, because the phone may give its number to a new one.
+- **A phone without `notificationUsers` or `appUsers`** works as before: notifications count for the main app, the page of a copy sends the owner to the main app, and a call about a copy is refused instead of reaching the main app.
+- **Not verified**: a real phone and the panel in a browser.
+
 ## 338. Apps thaw with a lease, one live contact per line, codes by address (2026-12-25, amends 85, 100, 319)
 
 These details were decided by the agent and may be revisited.

@@ -11,6 +11,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/msgscan"
 	"github.com/popcan-app/popcan/internal/store"
@@ -113,7 +114,7 @@ func (s *Service) FromNotification(ctx context.Context, n Notification) bool {
 	}
 	ref := textcap.Line(n.Key, 200) + ":" + code
 	rows, err := s.q.CodeInsert(ctx, db.CodeInsertParams{
-		ID: ids.New("code_"), Code: code, Source: SourceNotified, Ref: ref, Sender: label, App: textcap.Line(n.App, 200),
+		ID: ids.New("code_"), Code: code, Source: SourceNotified, Ref: ref, Sender: label, App: textcap.Line(n.App, deviceapi.MaxAppTarget),
 		DeviceID: "", Device: "", At: now.Unix(), ExpiresAt: now.Add(s.ttl).Unix(),
 	})
 	if err != nil || rows == 0 {
@@ -166,7 +167,7 @@ func (s *Service) List(ctx context.Context, a Access) (CodeList, error) {
 		}
 	}
 	for _, c := range stored {
-		if a.Agent && slices.Contains(a.Kept, c.App) {
+		if pkg, _, _ := strings.Cut(c.App, "@"); a.Agent && slices.Contains(a.Kept, pkg) {
 			continue
 		}
 		out.Items = append(out.Items, s.finish(Code{ID: c.ID, Code: c.Code, Source: c.Source, Ref: c.Ref, Sender: c.Sender, App: c.App, At: c.At, ExpiresAt: c.ExpiresAt}, now.Unix()))

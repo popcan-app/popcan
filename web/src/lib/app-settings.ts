@@ -7,6 +7,16 @@ export type Battery = "unrestricted" | "optimized" | "restricted"
 export const LEVELS: readonly Level[] = ["allow", "use", "ask", "deny"]
 export const BATTERY: readonly Battery[] = ["unrestricted", "optimized", "restricted"]
 
+/** Names a copy in a request; the main app is named without a user. */
+export function copyOf(a: { user?: number }): { user?: number } {
+  return a.user ? { user: a.user } : {}
+}
+
+/** Android keeps unrestricted battery use for the app as a whole, so only the main app can change to it. */
+export function batteryChoices(user: number, current: string | undefined): Battery[] {
+  return BATTERY.filter((b) => user === 0 || b !== "unrestricted" || b === current)
+}
+
 export function isLevel(v: string): v is Level {
   return LEVELS.some((l) => l === v)
 }

@@ -30,7 +30,8 @@ type Settings struct {
 }
 
 type NotificationPath struct {
-	Key string `path:"key" minLength:"1" maxLength:"512"`
+	Key  string `path:"key" minLength:"1" maxLength:"512"`
+	User int    `query:"user" minimum:"0" maximum:"999" doc:"The user of the notification, when it has one"`
 }
 
 func unsupportedMain(display int, err error) error {
@@ -361,7 +362,7 @@ func (h *Handler) registerControl(s *api.Server) {
 	api.Register(s, op("devices-notifications-open", http.MethodPost, "/api/v1/device/notifications/{key}/open", "Open a notification", scopeWrite),
 		func(ctx context.Context, in *NotificationPath) (*Empty, error) {
 			h.use(0)
-			return &Empty{}, h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error { return c.OpenNotification(ctx, in.Key) })
+			return &Empty{}, h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error { return c.OpenNotification(ctx, in.Key, in.User) })
 		})
 	api.Register(s, op("devices-notifications-action", http.MethodPost, "/api/v1/device/notifications/{key}/action", "Run a notification action", scopeWrite),
 		func(ctx context.Context, in *struct {
@@ -373,15 +374,17 @@ func (h *Handler) registerControl(s *api.Server) {
 		},
 		) (*Empty, error) {
 			return &Empty{}, h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
-				return c.NotificationAction(ctx, in.Key, in.Body.Index, in.Body.Inputs)
+				return c.NotificationAction(ctx, in.Key, in.User, in.Body.Index, in.Body.Inputs)
 			})
 		})
 	api.Register(s, op("devices-notifications-dismiss", http.MethodDelete, "/api/v1/device/notifications/{key}", "Dismiss a notification", scopeWrite),
 		func(ctx context.Context, in *NotificationPath) (*Empty, error) {
-			return &Empty{}, h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error { return c.DismissNotification(ctx, in.Key, false) })
+			return &Empty{}, h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
+				return c.DismissNotification(ctx, in.Key, in.User)
+			})
 		})
 	api.Register(s, op("devices-notifications-clear", http.MethodDelete, "/api/v1/device/notifications", "Dismiss every clearable notification", scopeWrite),
 		func(ctx context.Context, _ *Empty) (*Empty, error) {
-			return &Empty{}, h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error { return c.DismissNotification(ctx, "", true) })
+			return &Empty{}, h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error { return c.DismissNotifications(ctx) })
 		})
 }

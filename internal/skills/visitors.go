@@ -185,7 +185,7 @@ func (s *Service) callVisitor(ctx context.Context, c Caller, slug, name string, 
 		onlyMarkedWrite(mods, s.deps.Data, owner, g.Function.Mutates)
 	}
 	env := scripthost.Env{Modules: mods, Granted: g.Needs, Now: s.now, Limits: lim, Log: h.Log, Slug: page}
-	out, err := engine.Call(withRun(ctx, c, g.Function.Risk, ""), scripthost.Files{workspace.Entry: p.Source}, workspace.Entry, name, params, g.Function.Mutates, env)
+	out, err := engine.Call(withRun(ctx, c, g.Function.Risk, "", 0), scripthost.Files{workspace.Entry: p.Source}, workspace.Entry, name, params, g.Function.Mutates, env)
 	if err != nil {
 		return nil, err
 	}

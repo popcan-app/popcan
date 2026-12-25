@@ -1133,7 +1133,7 @@
             "type": "boolean"
           },
           "unread": {
-            "description": "Unread notifications; counted for the app, not for its copies",
+            "description": "Unread notifications of this app or copy. Those of copies count for the main app on images that do not tell them apart",
             "format": "int64",
             "type": "integer"
           },
@@ -1816,7 +1816,7 @@
             "type": "boolean"
           },
           "unread": {
-            "description": "Unread notifications; counted for the app, not for its copies",
+            "description": "Unread notifications of this app or copy. Those of copies count for the main app on images that do not tell them apart",
             "format": "int64",
             "type": "integer"
           },
@@ -5843,8 +5843,8 @@
         "additionalProperties": false,
         "properties": {
           "app": {
-            "description": "The app of a notification or an update, required for both",
-            "maxLength": 255,
+            "description": "The app of a notification or an update, required for both. A notification of its copy in the Android profile 10 is of com.example.shop@10 and matches nothing else",
+            "maxLength": 259,
             "type": "string"
           },
           "from": {
@@ -6541,7 +6541,7 @@
             "type": "boolean"
           },
           "forward": {
-            "description": "Its notifications go to Inbox (for this package)",
+            "description": "Its notifications go to Inbox. A copy has its own answer where the image tells its notifications apart",
             "type": "boolean"
           }
         },
@@ -7062,6 +7062,11 @@
           },
           "title": {
             "type": "string"
+          },
+          "user": {
+            "description": "The Android profile whose copy of the app posted it; absent for the main one and on images that do not tell",
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
@@ -9558,8 +9563,8 @@
         "additionalProperties": false,
         "properties": {
           "app": {
-            "description": "The app of a notification or an update, required for both",
-            "maxLength": 255,
+            "description": "The app of a notification or an update, required for both. A notification of its copy in the Android profile 10 is of com.example.shop@10 and matches nothing else",
+            "maxLength": 259,
             "type": "string"
           },
           "from": {
@@ -32500,6 +32505,19 @@
               "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$",
               "type": "string"
             }
+          },
+          {
+            "description": "The Android profile whose copy is meant; 0 is the main app. Images that keep no settings per copy answer 501",
+            "explode": false,
+            "in": "query",
+            "name": "user",
+            "schema": {
+              "description": "The Android profile whose copy is meant; 0 is the main app. Images that keep no settings per copy answer 501",
+              "format": "int64",
+              "maximum": 999,
+              "minimum": 0,
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -32550,6 +32568,19 @@
               "maxLength": 256,
               "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$",
               "type": "string"
+            }
+          },
+          {
+            "description": "The Android profile whose copy is meant; 0 is the main app. Images that keep no settings per copy answer 501",
+            "explode": false,
+            "in": "query",
+            "name": "user",
+            "schema": {
+              "description": "The Android profile whose copy is meant; 0 is the main app. Images that keep no settings per copy answer 501",
+              "format": "int64",
+              "maximum": 999,
+              "minimum": 0,
+              "type": "integer"
             }
           }
         ],
@@ -33096,6 +33127,19 @@
               "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$",
               "type": "string"
             }
+          },
+          {
+            "description": "The Android profile whose copy is meant; 0 is the main app. Images that keep no settings per copy answer 501",
+            "explode": false,
+            "in": "query",
+            "name": "user",
+            "schema": {
+              "description": "The Android profile whose copy is meant; 0 is the main app. Images that keep no settings per copy answer 501",
+              "format": "int64",
+              "maximum": 999,
+              "minimum": 0,
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -33148,6 +33192,19 @@
               "maxLength": 256,
               "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$",
               "type": "string"
+            }
+          },
+          {
+            "description": "The Android profile whose copy is meant; 0 is the main app. Images that keep no settings per copy answer 501",
+            "explode": false,
+            "in": "query",
+            "name": "user",
+            "schema": {
+              "description": "The Android profile whose copy is meant; 0 is the main app. Images that keep no settings per copy answer 501",
+              "format": "int64",
+              "maximum": 999,
+              "minimum": 0,
+              "type": "integer"
             }
           },
           {
@@ -33345,6 +33402,19 @@
               "maxLength": 256,
               "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$",
               "type": "string"
+            }
+          },
+          {
+            "description": "The Android profile whose copy is meant; 0 is the main app. Images that keep no settings per copy answer 501",
+            "explode": false,
+            "in": "query",
+            "name": "user",
+            "schema": {
+              "description": "The Android profile whose copy is meant; 0 is the main app. Images that keep no settings per copy answer 501",
+              "format": "int64",
+              "maximum": 999,
+              "minimum": 0,
+              "type": "integer"
             }
           }
         ],
@@ -34589,6 +34659,19 @@
               "minLength": 1,
               "type": "string"
             }
+          },
+          {
+            "description": "The user of the notification, when it has one",
+            "explode": false,
+            "in": "query",
+            "name": "user",
+            "schema": {
+              "description": "The user of the notification, when it has one",
+              "format": "int64",
+              "maximum": 999,
+              "minimum": 0,
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -34634,6 +34717,19 @@
               "maxLength": 512,
               "minLength": 1,
               "type": "string"
+            }
+          },
+          {
+            "description": "The user of the notification, when it has one",
+            "explode": false,
+            "in": "query",
+            "name": "user",
+            "schema": {
+              "description": "The user of the notification, when it has one",
+              "format": "int64",
+              "maximum": 999,
+              "minimum": 0,
+              "type": "integer"
             }
           }
         ],
@@ -34690,6 +34786,19 @@
               "maxLength": 512,
               "minLength": 1,
               "type": "string"
+            }
+          },
+          {
+            "description": "The user of the notification, when it has one",
+            "explode": false,
+            "in": "query",
+            "name": "user",
+            "schema": {
+              "description": "The user of the notification, when it has one",
+              "format": "int64",
+              "maximum": 999,
+              "minimum": 0,
+              "type": "integer"
             }
           }
         ],

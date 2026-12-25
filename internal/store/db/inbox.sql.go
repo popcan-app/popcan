@@ -1167,6 +1167,15 @@ func (q *Queries) InboxUnmute(ctx context.Context, senderKey string) error {
 	return err
 }
 
+const inboxUnmuteCopies = `-- name: InboxUnmuteCopies :exec
+DELETE FROM inbox_mutes WHERE sender_key LIKE CAST(?1 AS TEXT)
+`
+
+func (q *Queries) InboxUnmuteCopies(ctx context.Context, copies string) error {
+	_, err := q.db.ExecContext(ctx, inboxUnmuteCopies, copies)
+	return err
+}
+
 const inboxUnmuteDevice = `-- name: InboxUnmuteDevice :exec
 DELETE FROM inbox_device_mutes WHERE device_id = ?
 `

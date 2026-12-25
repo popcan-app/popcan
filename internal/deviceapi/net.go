@@ -110,6 +110,9 @@ func ParseAppTarget(s string) (pkg string, user int, ok bool) {
 	return p, u, true
 }
 
+// MaxAppTarget is the longest name of a copy.
+const MaxAppTarget = 259
+
 func FormatAppTarget(pkg string, user int) string {
 	if user <= 0 {
 		return pkg

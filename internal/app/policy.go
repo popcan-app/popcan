@@ -37,7 +37,7 @@ func (a *App) agentsNotice(ctx context.Context, n deviceapi.Notification) (devic
 	}
 	listed, words := a.agentPolicy(ctx).Notice(msgscan.Secretive(strings.Join(text, "\n")))
 	if listed && !words {
-		n = deviceapi.Notification{Key: n.Key, Package: n.Package, AppLabel: n.AppLabel, ID: n.ID, PostTime: n.PostTime, Clearable: n.Clearable}
+		n = deviceapi.Notification{Key: n.Key, Package: n.Package, User: n.User, AppLabel: n.AppLabel, ID: n.ID, PostTime: n.PostTime, Clearable: n.Clearable}
 	}
 	return n, listed
 }

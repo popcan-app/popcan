@@ -1,6 +1,7 @@
 package hooks
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -43,7 +44,7 @@ func Need(kind string) string { return needs[kind] }
 // Filter picks events. Every list matches with any of its values; app, from and words must all match.
 type Filter struct {
 	On    string   `json:"on" enum:"notification,mail,sms,call,app-updated" doc:"The kind of event"`
-	App   string   `json:"app,omitempty" maxLength:"255" doc:"The app of a notification or an update, required for both"`
+	App   string   `json:"app,omitempty" maxLength:"259" doc:"The app of a notification or an update, required for both. A notification of its copy in the Android profile 10 is of com.example.shop@10 and matches nothing else"`
 	From  []string `json:"from,omitempty" doc:"Who it is from: a mail address or @domain, a phone number or sender name, or the sender or title of a notification"`
 	Words []string `json:"words,omitempty" doc:"Text the subject, title or message has, without regard to case"`
 }
@@ -76,7 +77,7 @@ func (f Filter) Valid() (Filter, error) {
 		return f, bad("on is one of %s", strings.Join(Kinds, ", "))
 	}
 	if f.On == Notification || f.On == AppUpdated {
-		if !deviceapi.ValidPackage(f.App) {
+		if _, user, ok := deviceapi.ParseAppTarget(f.App); !ok || user > 0 && f.On != Notification {
 			return f, bad("%s needs app, the package it is about", f.On)
 		}
 	} else if f.App != "" {
@@ -169,7 +170,11 @@ func (f Filter) Text() string {
 		return "an update of " + f.App
 	}
 	if f.App != "" {
-		out += " of " + f.App
+		app, user, _ := deviceapi.ParseAppTarget(f.App)
+		out += " of " + cmp.Or(app, f.App)
+		if user > 0 {
+			out += " in the Android profile " + strconv.Itoa(user)
+		}
 	}
 	if len(f.From) > 0 {
 		out += " from " + strings.Join(f.From, " or ")

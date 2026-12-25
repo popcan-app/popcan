@@ -11,8 +11,8 @@ func TestANotificationWakesItsApp(t *testing.T) {
 	t.Parallel()
 	const pkg, key = "com.example.notes", "0|com.example.notes|1|null|10071"
 	for name, use := range map[string]func(*deviceapi.Client) error{
-		"opened":   func(c *deviceapi.Client) error { return c.OpenNotification(t.Context(), key) },
-		"answered": func(c *deviceapi.Client) error { return c.NotificationAction(t.Context(), key, 0, nil) },
+		"opened":   func(c *deviceapi.Client) error { return c.OpenNotification(t.Context(), key, 0) },
+		"answered": func(c *deviceapi.Client) error { return c.NotificationAction(t.Context(), key, 0, 0, nil) },
 	} {
 		st := deviceapitest.Default()
 		st.Features = append(st.Features, deviceapi.FeatureAppFreeze)

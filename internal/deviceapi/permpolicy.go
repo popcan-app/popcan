@@ -3,6 +3,7 @@ package deviceapi
 import (
 	"context"
 	"slices"
+	"strconv"
 )
 
 const (
@@ -23,6 +24,36 @@ type PermissionPolicy struct {
 	Exclude []string                     `json:"exclude"`
 	Apps    map[string]map[string]string `json:"apps"`
 	Access  map[string]AccessChoice      `json:"access"`
+	// Users are the choices for the copies in profiles, by user. Once it is there, even empty, the choices above are the
+	// main app's alone. Nil leaves it out, for images without FeatureAppUsers.
+	Users map[string]PolicyChoices `json:"users,omitzero"`
+}
+
+type PolicyChoices struct {
+	Apps   map[string]map[string]string `json:"apps"`
+	Access map[string]AccessChoice      `json:"access"`
+}
+
+func validChoices(apps map[string]map[string]string, access map[string]AccessChoice) bool {
+	if len(apps) > maxPolicyApps || len(access) > maxPolicyApps {
+		return false
+	}
+	for pkg, m := range apps {
+		if !ValidPackage(pkg) {
+			return false
+		}
+		for g, lv := range m {
+			if !slices.Contains(PermissionGroups, g) || !slices.Contains(PermissionLevels, lv) {
+				return false
+			}
+		}
+	}
+	for pkg, a := range access {
+		if !ValidPackage(pkg) || a.Battery != "" && !slices.Contains(BatteryModes, a.Battery) {
+			return false
+		}
+	}
+	return true
 }
 
 type AccessChoice struct {
@@ -38,7 +69,7 @@ func (a AccessChoice) Empty() bool {
 }
 
 func (p PermissionPolicy) Valid() bool {
-	if len(p.Version) > maxPolicyVersion || p.Mode != PolicyAll && p.Mode != PolicyOff || len(p.Apps) > maxPolicyApps || len(p.Access) > maxPolicyApps {
+	if len(p.Version) > maxPolicyVersion || p.Mode != PolicyAll && p.Mode != PolicyOff {
 		return false
 	}
 	for _, x := range p.Special {
@@ -51,22 +82,12 @@ func (p PermissionPolicy) Valid() bool {
 			return false
 		}
 	}
-	for pkg, m := range p.Apps {
-		if !ValidPackage(pkg) {
-			return false
-		}
-		for g, lv := range m {
-			if !slices.Contains(PermissionGroups, g) || !slices.Contains(PermissionLevels, lv) {
-				return false
-			}
-		}
-	}
-	for pkg, a := range p.Access {
-		if !ValidPackage(pkg) || a.Battery != "" && !slices.Contains(BatteryModes, a.Battery) {
+	for user, c := range p.Users {
+		if u, err := strconv.Atoi(user); err != nil || u < 1 || !ValidProfileUser(u) || strconv.Itoa(u) != user || !validChoices(c.Apps, c.Access) {
 			return false
 		}
 	}
-	return true
+	return validChoices(p.Apps, p.Access)
 }
 
 func (c *Client) PermissionPolicyVersion(ctx context.Context) (string, error) {

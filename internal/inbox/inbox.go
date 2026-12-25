@@ -11,6 +11,7 @@ import (
 	"errors"
 	"log/slog"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -21,6 +22,7 @@ import (
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/askform"
 	"github.com/popcan-app/popcan/internal/chatref"
+	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/msgscan"
@@ -163,12 +165,27 @@ func (it InboxItem) ForAgents(p agentpolicy.Policy) (InboxItem, bool) {
 	return it, listed
 }
 
+// App is whose notification it is, as deviceapi.FormatAppTarget writes it, or nothing.
+func (it InboxItem) App() string {
+	app, _ := strings.CutPrefix(it.SenderKey, appKey)
+	if it.Source != "app" || app == it.SenderKey {
+		return ""
+	}
+	return app
+}
+
+// Of says whether one of the apps posted it, or a copy of one.
+func (it InboxItem) Of(packages []string) bool {
+	pkg, _, _ := strings.Cut(it.App(), "@")
+	return pkg != "" && slices.Contains(packages, pkg)
+}
+
 // shown is the item for whoever asks over the API.
 func (s *Service) shown(ctx context.Context, it InboxItem) (InboxItem, bool) {
 	if p, _ := api.PrincipalFrom(ctx); p.Kind == "owner" {
 		return it, true
 	}
-	if s.kept != nil && slices.ContainsFunc(s.kept(ctx), func(app string) bool { return it.SenderKey == AppSenderKey(app) }) {
+	if s.kept != nil && it.Of(s.kept(ctx)) {
 		return it, false
 	}
 	var p agentpolicy.Policy
@@ -543,7 +560,7 @@ func (s *Service) Notify(ctx context.Context, n Notification) (string, error) {
 	if !s.Forwarding(ctx) {
 		return "", nil
 	}
-	key := senderKey("", "app", textcap.Line(n.App, maxRef))
+	key := AppSenderKey(n.App)
 	if muted, err := s.q.InboxMuted(ctx, key); err == nil && muted > 0 {
 		return "", nil
 	}
@@ -1326,7 +1343,20 @@ func (s *Service) Mute(ctx context.Context, id string) error {
 	return s.q.InboxDoneBySender(ctx, db.InboxDoneBySenderParams{DoneAt: now, SenderKey: it.SenderKey})
 }
 
-func AppSenderKey(pkg string) string { return senderKey("", "app", textcap.Line(pkg, maxRef)) }
+const appKey = "app:"
+
+// AppSenderKey is the sender of an app's notifications. A copy, as package@user, is a sender of its own.
+func AppSenderKey(app string) string {
+	return senderKey("", "app", textcap.Line(app, deviceapi.MaxAppTarget))
+}
+
+// UnmuteCopies forgets which copies in a profile were muted.
+func (s *Service) UnmuteCopies(ctx context.Context, user int) error {
+	if user <= 0 {
+		return nil
+	}
+	return s.q.InboxUnmuteCopies(ctx, appKey+"%@"+strconv.Itoa(user))
+}
 
 func (s *Service) AppForwarding(ctx context.Context, pkg string) (bool, error) {
 	n, err := s.q.InboxMuted(ctx, AppSenderKey(pkg))

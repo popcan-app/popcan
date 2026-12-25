@@ -48,6 +48,8 @@ type CommCaller struct {
 	Event string
 	// Outside callers never read a message with a one-time code.
 	Outside bool
+	// Profile is the Android profile the run works in: an app it names is the copy there.
+	Profile int
 }
 
 type MailQuery struct {
@@ -116,10 +118,12 @@ type runInfo struct {
 	caller Caller
 	risk   []string
 	event  string
+	// profile is the Android profile the run works in, 0 for the main one.
+	profile int
 }
 
-func withRun(ctx context.Context, c Caller, risk []string, event string) context.Context {
-	return context.WithValue(ctx, runKey{}, runInfo{caller: c, risk: risk, event: event})
+func withRun(ctx context.Context, c Caller, risk []string, event string, profile int) context.Context {
+	return context.WithValue(ctx, runKey{}, runInfo{caller: c, risk: risk, event: event, profile: profile})
 }
 
 func runFrom(ctx context.Context) runInfo {
@@ -141,7 +145,7 @@ func Agreed(ctx context.Context) bool { v, _ := ctx.Value(agreedKey{}).(bool); r
 func commCaller(ctx context.Context, slug string) CommCaller {
 	ri := runFrom(ctx)
 	if ri.caller.owner() {
-		return CommCaller{Owner: true, ID: "owner", Event: ri.event}
+		return CommCaller{Owner: true, ID: "owner", Event: ri.event, Profile: ri.profile}
 	}
 	id := ri.caller.ID
 	if id == "" {
@@ -150,7 +154,7 @@ func commCaller(ctx context.Context, slug string) CommCaller {
 	if id == "" {
 		id = "skill:" + slug
 	}
-	return CommCaller{ID: textcap.Line(id, 64), Event: ri.event, Outside: Outside(ri.caller.Kind)}
+	return CommCaller{ID: textcap.Line(id, 64), Event: ri.event, Outside: Outside(ri.caller.Kind), Profile: ri.profile}
 }
 
 func commErr(err error) error {

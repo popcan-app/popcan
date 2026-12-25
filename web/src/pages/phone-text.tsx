@@ -28,6 +28,7 @@ import { kitProps } from "../i18n/kit.gen"
 import { shortcutAction, shortcutOf, SHORTCUT_ACTIONS, type ShortcutAction } from "../lib/a11y-keys"
 import type { GlobalAction } from "../lib/a11y-mirror"
 import { announce } from "../lib/announcer"
+import { copyOf } from "../lib/app-settings"
 import { when } from "../lib/format"
 import type { Size } from "../lib/device-stream"
 import { accessibilityOn, screenView, type Prefs, type ScreenView } from "../lib/prefs"
@@ -35,6 +36,7 @@ import type { A11yMirror } from "../lib/use-a11y-mirror"
 import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { useShellStatus } from "../shell/status"
+import { noteName } from "./apps-model"
 import { FixDialog } from "./phone-repair"
 
 const VIEWS: readonly ScreenView[] = ["video", "text", "both"]
@@ -266,7 +268,7 @@ function Reply({ n, action, onDone }: { n: DeviceNotification; action: DeviceNot
     const v = text.trim()
     if (!v || busy) return
     setBusy(true)
-    devicesNotificationsAction({ key: n.key }, { index: action.index, inputs: { [input.key]: v } })
+    devicesNotificationsAction({ key: n.key, ...copyOf(n) }, { index: action.index, inputs: { [input.key]: v } })
       .then(() => {
         setText("")
         announce(t("a11y.notifications.sent"))
@@ -330,7 +332,7 @@ export function NotificationFeed({ live, streamed, changes }: { live: boolean; s
           {list.map((n) => (
             <li key={n.key} className="grid min-w-0 gap-1.5 border-b border-border pb-3 last:border-b-0 last:pb-0">
               <h3 className="font-medium [overflow-wrap:anywhere]" dir="auto">
-                {n.title || n.conversationTitle || n.appLabel || n.package}
+                {n.title || n.conversationTitle || noteName(n)}
               </h3>
               {n.bigText || n.text ? (
                 <p className="[overflow-wrap:anywhere]" dir="auto">
@@ -339,7 +341,7 @@ export function NotificationFeed({ live, streamed, changes }: { live: boolean; s
               ) : null}
               <p className="text-sm text-muted-foreground">
                 {t("a11y.notifications.meta", {
-                  app: n.appLabel || n.package,
+                  app: noteName(n),
                   time: when(Math.floor(n.postTime / 1000), now),
                 })}
               </p>
@@ -349,7 +351,7 @@ export function NotificationFeed({ live, streamed, changes }: { live: boolean; s
                     size="sm"
                     loading={busy === `open:${n.key}`}
                     disabled={busy !== undefined}
-                    onClick={() => run(`open:${n.key}`, () => devicesNotificationsOpen({ key: n.key }))}
+                    onClick={() => run(`open:${n.key}`, () => devicesNotificationsOpen({ key: n.key, ...copyOf(n) }))}
                   >
                     {t("a11y.notifications.open")}
                   </Button>
@@ -365,7 +367,7 @@ export function NotificationFeed({ live, streamed, changes }: { live: boolean; s
                       disabled={busy !== undefined}
                       onClick={() =>
                         run(`act:${n.key}:${a.index}`, () =>
-                          devicesNotificationsAction({ key: n.key }, { index: a.index }),
+                          devicesNotificationsAction({ key: n.key, ...copyOf(n) }, { index: a.index }),
                         )
                       }
                     >
@@ -378,7 +380,9 @@ export function NotificationFeed({ live, streamed, changes }: { live: boolean; s
                     variant="ghost"
                     loading={busy === `drop:${n.key}`}
                     disabled={busy !== undefined}
-                    onClick={() => run(`drop:${n.key}`, () => devicesNotificationsDismiss({ key: n.key }))}
+                    onClick={() =>
+                      run(`drop:${n.key}`, () => devicesNotificationsDismiss({ key: n.key, ...copyOf(n) }))
+                    }
                   >
                     {t("a11y.notifications.dismiss")}
                   </Button>

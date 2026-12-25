@@ -252,7 +252,8 @@ func (a *App) uninstallWords(ctx context.Context, c stepCall) (stepText, error) 
 	return about(does, false, id, what), err
 }
 
-func (a *App) profileName(ctx context.Context, user int) string {
+// profileNamed is the name the owner gave an Android profile, or nothing.
+func (a *App) profileNamed(ctx context.Context, user int) string {
 	name := ""
 	ctx, cancel := context.WithTimeout(ctx, phoneNames)
 	defer cancel()
@@ -267,6 +268,11 @@ func (a *App) profileName(ctx context.Context, user int) string {
 			return err
 		})
 	}
+	return textcap.Line(name, maxNamed)
+}
+
+func (a *App) profileName(ctx context.Context, user int) string {
+	name := a.profileNamed(ctx, user)
 	if name == "" {
 		return "the Android profile " + strconv.Itoa(user)
 	}

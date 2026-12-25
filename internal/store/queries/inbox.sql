@@ -175,3 +175,6 @@ UPDATE inbox_items SET status = 'expired', answered_at = sqlc.arg(now) WHERE ask
 
 -- name: InboxPendingWork :many
 SELECT DISTINCT chat, task_id FROM inbox_items WHERE status = 'pending' AND done_at = 0 AND (chat <> '' OR task_id <> '') LIMIT 500;
+
+-- name: InboxUnmuteCopies :exec
+DELETE FROM inbox_mutes WHERE sender_key LIKE CAST(sqlc.arg(copies) AS TEXT);

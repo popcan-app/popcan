@@ -6,7 +6,8 @@ import { kitProps } from "../../i18n/kit.gen"
 import { when } from "../../lib/format"
 import { useNow } from "../../lib/use-now"
 import { useQuery } from "../../lib/use-query"
-import { appPath } from "../apps-model"
+import { copyOf } from "../../lib/app-settings"
+import { appPath, noteApp, noteName } from "../apps-model"
 import { phonePath } from "../phone-view"
 import { ErrorLine, useAct } from "../../lib/act"
 import { Page, useGoOn, useReloadOn } from "../apps/parts"
@@ -55,12 +56,12 @@ export function NotificationsPage({ overview, live, prefs, setPrefs, prefsError,
               <SettingsRow
                 key={n.key}
                 icon={bellIcon}
-                label={n.title || n.conversationTitle || n.appLabel || n.package}
+                label={n.title || n.conversationTitle || noteName(n)}
                 description={
                   <span className="block [overflow-wrap:anywhere]" dir="auto">
                     {n.bigText || n.text}
                     <span className="block">
-                      {n.appLabel || n.package} · {when(Math.floor(n.postTime / 1000), now)}
+                      {noteName(n)} · {when(Math.floor(n.postTime / 1000), now)}
                     </span>
                   </span>
                 }
@@ -72,9 +73,11 @@ export function NotificationsPage({ overview, live, prefs, setPrefs, prefsError,
                     disabled={busy !== undefined}
                     onClick={() =>
                       act(`open:${n.key}`, async () => {
-                        await devicesNotificationsOpen({ key: n.key })
+                        await devicesNotificationsOpen({ key: n.key, ...copyOf(n) })
                         goOn(
-                          overview.apps.some((a) => a.app === n.package) ? appPath(n.package) : phonePath("screen", 0),
+                          overview.apps.some((a) => a.app === noteApp(n))
+                            ? appPath(noteApp(n))
+                            : phonePath("screen", 0),
                         )
                       })
                     }
@@ -87,7 +90,9 @@ export function NotificationsPage({ overview, live, prefs, setPrefs, prefsError,
                     size="sm"
                     loading={busy === `drop:${n.key}`}
                     disabled={busy !== undefined}
-                    onClick={() => act(`drop:${n.key}`, () => devicesNotificationsDismiss({ key: n.key }))}
+                    onClick={() =>
+                      act(`drop:${n.key}`, () => devicesNotificationsDismiss({ key: n.key, ...copyOf(n) }))
+                    }
                   >
                     {t("devices.notifications.dismiss")}
                   </Button>

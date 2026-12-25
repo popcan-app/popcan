@@ -132,6 +132,7 @@ type App struct {
 	declaredMu         sync.Mutex
 	netApply           atomic.Pointer[netapply.Applier]
 	perms              *permpolicy.Applier
+	copiesTold         atomic.Bool
 	closers            []func() error
 	fixes              *fixes.Service
 	reach              *reach.Service

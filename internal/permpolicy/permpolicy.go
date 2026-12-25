@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"maps"
 	"slices"
@@ -42,6 +43,8 @@ type Store interface {
 	AppPermissionChoiceDelete(ctx context.Context, arg db.AppPermissionChoiceDeleteParams) error
 	AppPermissionChoice(ctx context.Context, arg db.AppPermissionChoiceParams) ([]string, error)
 	AppPermissionChoices(ctx context.Context, deviceID string) ([]db.AppPermissionChoicesRow, error)
+	AppPermissionChoicesForget(ctx context.Context, arg db.AppPermissionChoicesForgetParams) error
+	AppAccessChoicesForget(ctx context.Context, arg db.AppAccessChoicesForgetParams) error
 	AppAccessChoiceSet(ctx context.Context, arg db.AppAccessChoiceSetParams) error
 	AppAccessChoiceDelete(ctx context.Context, arg db.AppAccessChoiceDeleteParams) error
 	AppAccessChoicesOf(ctx context.Context, arg db.AppAccessChoicesOfParams) ([]db.AppAccessChoicesOfRow, error)
@@ -107,7 +110,9 @@ func accessFields(c *deviceapi.AccessChoice) map[string]**bool {
 	return map[string]**bool{accessExactAlarm: &c.ExactAlarm, accessHibernation: &c.Hibernation, accessFullScreen: &c.FullScreen, accessAllFiles: &c.AllFiles}
 }
 
-func Desired(s Server, grants string, choices []db.AppPermissionChoicesRow, access []db.AppAccessChoicesRow) deviceapi.PermissionPolicy {
+// Desired is the policy for the phone. Choices are kept by app target, so those for a copy go under its user; users is
+// false for a phone that takes none.
+func Desired(s Server, grants string, choices []db.AppPermissionChoicesRow, access []db.AppAccessChoicesRow, users bool) deviceapi.PermissionPolicy {
 	mode := deviceapi.PolicyOff
 	if grants == "all" || grants != "off" && s.GrantAll {
 		mode = deviceapi.PolicyAll
@@ -122,24 +127,50 @@ func Desired(s Server, grants string, choices []db.AppPermissionChoicesRow, acce
 	if p.Exclude == nil {
 		p.Exclude = []string{}
 	}
+	if users {
+		p.Users = map[string]deviceapi.PolicyChoices{}
+	}
+	of := func(target string) (deviceapi.PolicyChoices, string, bool) {
+		pkg, user, ok := deviceapi.ParseAppTarget(target)
+		if !ok || user > 0 && !users {
+			return deviceapi.PolicyChoices{}, "", false
+		}
+		if user == 0 {
+			return deviceapi.PolicyChoices{Apps: p.Apps, Access: p.Access}, pkg, true
+		}
+		key := strconv.Itoa(user)
+		if _, ok := p.Users[key]; !ok {
+			p.Users[key] = deviceapi.PolicyChoices{Apps: map[string]map[string]string{}, Access: map[string]deviceapi.AccessChoice{}}
+		}
+		return p.Users[key], pkg, true
+	}
 	for _, c := range choices {
-		if !deviceapi.ValidPackage(c.Package) || !slices.Contains(deviceapi.PermissionGroups, c.Grp) || !slices.Contains(deviceapi.PermissionLevels, c.Level) {
+		if !slices.Contains(deviceapi.PermissionGroups, c.Grp) || !slices.Contains(deviceapi.PermissionLevels, c.Level) {
 			continue
 		}
-		if p.Apps[c.Package] == nil {
-			if len(p.Apps) >= maxApps {
+		to, pkg, ok := of(c.Package)
+		if !ok {
+			continue
+		}
+		if to.Apps[pkg] == nil {
+			if len(to.Apps) >= maxApps {
 				continue
 			}
-			p.Apps[c.Package] = map[string]string{}
+			to.Apps[pkg] = map[string]string{}
 		}
-		p.Apps[c.Package][c.Grp] = c.Level
+		to.Apps[pkg][c.Grp] = c.Level
 	}
 	for _, c := range access {
-		if !deviceapi.ValidPackage(c.Package) {
+		var one deviceapi.AccessChoice
+		if _, known := accessFields(&one)[c.Name]; !known && c.Name != accessBattery {
 			continue
 		}
-		cur, ok := p.Access[c.Package]
-		if !ok && len(p.Access) >= maxApps {
+		to, pkg, ok := of(c.Package)
+		if !ok {
+			continue
+		}
+		cur, ok := to.Access[pkg]
+		if !ok && len(to.Access) >= maxApps {
 			continue
 		}
 		if f, ok := accessFields(&cur)[c.Name]; ok && (c.Value == "true" || c.Value == "false") {
@@ -150,7 +181,7 @@ func Desired(s Server, grants string, choices []db.AppPermissionChoicesRow, acce
 		} else {
 			continue
 		}
-		p.Access[c.Package] = cur
+		to.Access[pkg] = cur
 	}
 	b, _ := json.Marshal(p)
 	sum := sha256.Sum256(b)
@@ -179,7 +210,11 @@ func (a *Applier) Policy(ctx context.Context) (deviceapi.PermissionPolicy, error
 	if err != nil {
 		return deviceapi.PermissionPolicy{}, err
 	}
-	return Desired(a.server(ctx), prefs.Grants, a.declared(choices), access), nil
+	d, err := a.o.Fleet.Get(ctx)
+	if err != nil {
+		return deviceapi.PermissionPolicy{}, err
+	}
+	return Desired(a.server(ctx), prefs.Grants, a.declared(choices), access, slices.Contains(d.Features, deviceapi.FeatureAppUsers)), nil
 }
 
 func (a *Applier) declared(choices []db.AppPermissionChoicesRow) []db.AppPermissionChoicesRow {
@@ -197,8 +232,23 @@ func (a *Applier) declared(choices []db.AppPermissionChoicesRow) []db.AppPermiss
 	return choices
 }
 
+// Forget drops the choices for the copies in a removed profile: the phone may give its number to the next one.
+func (a *Applier) Forget(ctx context.Context, user int) error {
+	if user <= 0 {
+		return nil
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	defer a.Kick()
+	copies := "%@" + strconv.Itoa(user)
+	return errors.Join(
+		a.o.Store.AppPermissionChoicesForget(ctx, db.AppPermissionChoicesForgetParams{DeviceID: fleet.PhoneID, Copies: copies}),
+		a.o.Store.AppAccessChoicesForget(ctx, db.AppAccessChoicesForgetParams{DeviceID: fleet.PhoneID, Copies: copies}),
+	)
+}
+
 func (a *Applier) Choose(ctx context.Context, pkg, group, level string, call func() error) error {
-	if !deviceapi.ValidPackage(pkg) || !slices.Contains(deviceapi.PermissionGroups, group) || level != deviceapi.PermissionDefault && !slices.Contains(deviceapi.PermissionLevels, level) {
+	if !validTarget(pkg) || !slices.Contains(deviceapi.PermissionGroups, group) || level != deviceapi.PermissionDefault && !slices.Contains(deviceapi.PermissionLevels, level) {
 		return deviceapi.ErrInvalid
 	}
 	a.mu.Lock()
@@ -225,6 +275,11 @@ func (a *Applier) Choose(ctx context.Context, pkg, group, level string, call fun
 		return err
 	}
 	return nil
+}
+
+func validTarget(app string) bool {
+	_, _, ok := deviceapi.ParseAppTarget(app)
+	return ok
 }
 
 func (a *Applier) choose(ctx context.Context, pkg, group, level string) error {
@@ -259,7 +314,7 @@ func (a *Applier) ChooseAccess(ctx context.Context, pkg string, set deviceapi.Ap
 		}
 		return call()
 	}
-	if !deviceapi.ValidPackage(pkg) {
+	if !validTarget(pkg) {
 		return deviceapi.ErrInvalid
 	}
 	a.mu.Lock()

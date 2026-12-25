@@ -1,11 +1,13 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"errors"
 	"log/slog"
 	"slices"
+	"strconv"
 	"sync"
 	"time"
 
@@ -16,6 +18,7 @@ import (
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/signals"
+	"github.com/popcan-app/popcan/internal/textcap"
 )
 
 var (
@@ -38,6 +41,7 @@ type bridge struct {
 	mu      sync.Mutex
 	watched bool
 	calls   map[string]bool
+	names   map[int]string
 }
 
 func (a *App) wireBridge(ctx context.Context) {
@@ -127,6 +131,7 @@ func (b *bridge) event(ctx context.Context, ev deviceapi.Event) {
 		if err != nil {
 			return
 		}
+		b.name(ctx, &n)
 		if b.a.alerts != nil && b.a.Settings.Bool(ctx, "a11y.visualAlerts") {
 			b.a.alerts.notice(n)
 		}
@@ -174,15 +179,31 @@ func (b *bridge) resync(ctx context.Context) {
 	if err != nil {
 		return
 	}
+	b.names = nil
 	keys := make([]string, 0, len(list))
 	for _, n := range list {
 		if n.Key == "" || stays(n) {
 			continue
 		}
 		keys = append(keys, n.Key)
+		b.name(ctx, &n)
 		b.post(ctx, n, b.fresh(n))
 	}
 	b.a.Surfaces.Inbox.Resynced(ctx, keys)
+}
+
+// name puts the profile of a copy into the label of its app, which is how the owner tells the copies apart everywhere.
+func (b *bridge) name(ctx context.Context, n *deviceapi.Notification) {
+	if n.User == 0 {
+		return
+	}
+	if _, ok := b.names[n.User]; !ok {
+		if b.names == nil {
+			b.names = map[int]string{}
+		}
+		b.names[n.User] = cmp.Or(b.a.profileNamed(ctx, n.User), "profile "+strconv.Itoa(n.User))
+	}
+	n.AppLabel = textcap.Line(cmp.Or(n.AppLabel, n.Package), 120) + " (" + b.names[n.User] + ")"
 }
 
 // stays is an ongoing notification that asks nothing, as of music or a download. Apps mark a ringing call as ongoing
@@ -235,7 +256,7 @@ func (b *bridge) post(ctx context.Context, n deviceapi.Notification, fresh bool)
 		return
 	}
 	hide := b.a.hideText
-	in := inbox.Notification{App: n.Package, AppLabel: hide(n.AppLabel), Key: n.Key, Title: hide(n.Title), Body: hide(body), Color: n.Color}
+	in := inbox.Notification{App: n.Target(), AppLabel: hide(n.AppLabel), Key: n.Key, Title: hide(n.Title), Body: hide(body), Color: n.Color}
 	for _, m := range n.Messages {
 		in.Thread = append(in.Thread, inbox.InboxMessage{Out: m.Sender == "", Sender: hide(m.Sender), Text: hide(m.Text)})
 	}
@@ -254,10 +275,10 @@ func (b *bridge) post(ctx context.Context, n deviceapi.Notification, fresh bool)
 		return
 	}
 	if b.a.Surfaces.Codes != nil {
-		b.a.Surfaces.Codes.FromNotification(ctx, codes.Notification{App: n.Package, AppLabel: n.AppLabel, Key: n.Key, Title: n.Title, Body: body})
+		b.a.Surfaces.Codes.FromNotification(ctx, codes.Notification{App: n.Target(), AppLabel: n.AppLabel, Key: n.Key, Title: n.Title, Body: body})
 	}
 	if b.a.Signals != nil && !slices.Contains(b.a.keptApps(ctx), n.Package) {
-		b.a.Signals.FromNotification(ctx, signals.Notification{App: n.Package, AppLabel: n.AppLabel, Key: n.Key, Title: n.Title, Body: body})
+		b.a.Signals.FromNotification(ctx, signals.Notification{App: n.Target(), AppLabel: n.AppLabel, Key: n.Key, Title: n.Title, Body: body})
 	}
 	b.a.hookNotification(ctx, n, body, true)
 }
@@ -332,38 +353,38 @@ func lookup(ctx context.Context, c *deviceapi.Client, ref string) (deviceapi.Not
 	return deviceapi.Notification{}, errKeyGone
 }
 
-func (n notifyActions) find(ctx context.Context, c *deviceapi.Client, ref string, pick func(deviceapi.NotificationAction) bool) (string, deviceapi.NotificationAction, error) {
+func (n notifyActions) find(ctx context.Context, c *deviceapi.Client, ref string, pick func(deviceapi.NotificationAction) bool) (deviceapi.Notification, deviceapi.NotificationAction, error) {
 	x, err := lookup(ctx, c, ref)
 	if err != nil {
-		return "", deviceapi.NotificationAction{}, err
+		return x, deviceapi.NotificationAction{}, err
 	}
 	for _, a := range x.Actions {
 		if pick(a) {
-			return x.Key, a, nil
+			return x, a, nil
 		}
 	}
-	return "", deviceapi.NotificationAction{}, errNoAction
+	return x, deviceapi.NotificationAction{}, errNoAction
 }
 
 func (n notifyActions) Reply(ctx context.Context, ref, text string) error {
 	return n.live(ctx, func(c *deviceapi.Client) error {
-		key, a, err := n.find(ctx, c, ref, func(a deviceapi.NotificationAction) bool { return len(a.Inputs) > 0 })
+		x, a, err := n.find(ctx, c, ref, func(a deviceapi.NotificationAction) bool { return len(a.Inputs) > 0 })
 		if err != nil {
 			return err
 		}
-		return c.NotificationAction(ctx, key, a.Index, map[string]string{a.Inputs[0].Key: text})
+		return c.NotificationAction(ctx, x.Key, x.User, a.Index, map[string]string{a.Inputs[0].Key: text})
 	})
 }
 
 func (n notifyActions) Act(ctx context.Context, ref, action string) error {
 	return n.live(ctx, func(c *deviceapi.Client) error {
-		key, a, err := n.find(ctx, c, ref, func(a deviceapi.NotificationAction) bool {
+		x, a, err := n.find(ctx, c, ref, func(a deviceapi.NotificationAction) bool {
 			return len(a.Inputs) == 0 && (a.Title == action || n.hide != nil && n.hide(a.Title) == action)
 		})
 		if err != nil {
 			return err
 		}
-		return c.NotificationAction(ctx, key, a.Index, nil)
+		return c.NotificationAction(ctx, x.Key, x.User, a.Index, nil)
 	})
 }
 
@@ -372,7 +393,7 @@ func (n notifyActions) Open(ctx context.Context, ref, pkg string) error {
 	o.keyWait = 0
 	return o.live(ctx, func(c *deviceapi.Client) error {
 		if ref != "" {
-			if x, err := lookup(ctx, c, ref); err == nil && c.OpenNotification(ctx, x.Key) == nil {
+			if x, err := lookup(ctx, c, ref); err == nil && c.OpenNotification(ctx, x.Key, x.User) == nil {
 				return nil
 			}
 		}

@@ -122,7 +122,7 @@ func TestDesired(t *testing.T) {
 		{"device off", srv, "off", "off"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			p := permpolicy.Desired(tc.s, tc.grants, choices, access)
+			p := permpolicy.Desired(tc.s, tc.grants, choices, access, false)
 			if p.Mode != tc.mode || !p.Valid() || len(p.Apps) != 1 || p.Apps["com.example.a"]["camera"] != "deny" || len(p.Apps["com.example.a"]) != 1 {
 				t.Fatal(p)
 			}
@@ -131,15 +131,15 @@ func TestDesired(t *testing.T) {
 				p.Access["com.example.b"].FullScreen == nil || *p.Access["com.example.b"].FullScreen != yes {
 				t.Fatal(p.Access)
 			}
-			if !strings.HasPrefix(p.Version, "p1-") || p.Version != permpolicy.Desired(tc.s, tc.grants, choices, access).Version {
+			if !strings.HasPrefix(p.Version, "p1-") || p.Version != permpolicy.Desired(tc.s, tc.grants, choices, access, false).Version {
 				t.Fatal("version not stable", p.Version)
 			}
 		})
 	}
-	a := permpolicy.Desired(srv, "default", nil, nil)
-	b := permpolicy.Desired(srv, "default", choices[:1], nil)
-	c := permpolicy.Desired(permpolicy.Server{GrantAll: true, Special: []string{"battery"}}, "default", nil, nil)
-	d := permpolicy.Desired(srv, "default", nil, access[:1])
+	a := permpolicy.Desired(srv, "default", nil, nil, false)
+	b := permpolicy.Desired(srv, "default", choices[:1], nil, false)
+	c := permpolicy.Desired(permpolicy.Server{GrantAll: true, Special: []string{"battery"}}, "default", nil, nil, false)
+	d := permpolicy.Desired(srv, "default", nil, access[:1], false)
 	if a.Version == b.Version || a.Version == c.Version || a.Version == d.Version {
 		t.Fatal("version ignores a change")
 	}

@@ -11,8 +11,10 @@ const (
 	FeatureAppSizes       = "appSizes"
 	FeatureAppAccess      = "appAccess"
 	FeatureLinkSelection  = "linkSelection"
-	PermissionDefault     = "default"
-	maxDomains            = 64
+	// FeatureAppUsers: the calls about one app take the user of a copy, and the permission policy keeps choices per user.
+	FeatureAppUsers   = "appUsers"
+	PermissionDefault = "default"
+	maxDomains        = 64
 )
 
 var (
@@ -149,23 +151,44 @@ func validHost(s string) bool {
 	return true
 }
 
-func (c *Client) AppPermissions(ctx context.Context, pkg string) (AppPermissions, error) {
-	if !ValidPackage(pkg) {
-		return AppPermissions{}, ErrInvalid
+// appParams names an app or its copy. An image that knows no users would act on the main app instead.
+func (c *Client) appParams(pkg string, user int) (map[string]any, error) {
+	if !ValidPackage(pkg) || !ValidProfileUser(user) {
+		return nil, ErrInvalid
+	}
+	p := map[string]any{"package": pkg}
+	if user > 0 {
+		if !c.Hello().Has(FeatureAppUsers) {
+			return nil, &Error{Code: "unsupported", Message: "the device image keeps no settings per copy"}
+		}
+		p["user"] = user
+	}
+	return p, nil
+}
+
+func (c *Client) AppPermissions(ctx context.Context, pkg string, user int) (AppPermissions, error) {
+	p, err := c.appParams(pkg, user)
+	if err != nil {
+		return AppPermissions{}, err
 	}
 	var out AppPermissions
-	if err := c.Call(ctx, "apps.permissions", map[string]string{"package": pkg}, &out); err != nil {
+	if err := c.Call(ctx, "apps.permissions", p, &out); err != nil {
 		return AppPermissions{}, err
 	}
 	return CleanPermissions(out, pkg)
 }
 
-func (c *Client) SetAppPermission(ctx context.Context, pkg, group, level string) (AppPermissions, error) {
-	if !ValidPackage(pkg) || !slices.Contains(PermissionGroups, group) || !slices.Contains(PermissionLevels, level) && level != PermissionDefault {
+func (c *Client) SetAppPermission(ctx context.Context, pkg string, user int, group, level string) (AppPermissions, error) {
+	if !slices.Contains(PermissionGroups, group) || !slices.Contains(PermissionLevels, level) && level != PermissionDefault {
 		return AppPermissions{}, ErrInvalid
 	}
+	p, err := c.appParams(pkg, user)
+	if err != nil {
+		return AppPermissions{}, err
+	}
+	p["group"], p["level"] = group, level
 	var out AppPermissions
-	if err := c.Call(ctx, "apps.permissions.set", map[string]string{"package": pkg, "group": group, "level": level}, &out); err != nil {
+	if err := c.Call(ctx, "apps.permissions.set", p, &out); err != nil {
 		return AppPermissions{}, err
 	}
 	return CleanPermissions(out, pkg)
@@ -178,14 +201,17 @@ func (c *Client) SetAppEnabled(ctx context.Context, pkg string, enabled bool) er
 	return c.Call(ctx, "apps.enabled.set", map[string]any{"package": pkg, "enabled": enabled}, nil)
 }
 
-func (c *Client) AppSize(ctx context.Context, pkg string) (AppSize, error) {
-	if !ValidPackage(pkg) {
-		return AppSize{}, ErrInvalid
+func (c *Client) AppSize(ctx context.Context, pkg string, user int) (AppSize, error) {
+	p, err := c.appParams(pkg, user)
+	if err != nil {
+		return AppSize{}, err
 	}
+	delete(p, "package")
+	p["packages"] = []string{pkg}
 	var out struct {
 		Sizes []AppSize `json:"sizes"`
 	}
-	if err := c.Call(ctx, "apps.sizes", map[string][]string{"packages": {pkg}}, &out); err != nil {
+	if err := c.Call(ctx, "apps.sizes", p, &out); err != nil {
 		return AppSize{}, err
 	}
 	for _, s := range capSlice(out.Sizes, 16) {
@@ -199,22 +225,27 @@ func (c *Client) AppSize(ctx context.Context, pkg string) (AppSize, error) {
 	return AppSize{}, &Error{Code: "not_found"}
 }
 
-func (c *Client) AppAccess(ctx context.Context, pkg string) (AppAccess, error) {
-	if !ValidPackage(pkg) {
-		return AppAccess{}, ErrInvalid
+func (c *Client) AppAccess(ctx context.Context, pkg string, user int) (AppAccess, error) {
+	p, err := c.appParams(pkg, user)
+	if err != nil {
+		return AppAccess{}, err
 	}
 	var out AppAccess
-	if err := c.Call(ctx, "apps.access", map[string]string{"package": pkg}, &out); err != nil {
+	if err := c.Call(ctx, "apps.access", p, &out); err != nil {
 		return AppAccess{}, err
 	}
 	return CleanAccess(out, pkg)
 }
 
-func (c *Client) SetAppAccess(ctx context.Context, pkg string, s AppAccessSet) (AppAccess, error) {
-	if !ValidPackage(pkg) || (s.Battery != "" && !slices.Contains(BatteryModes, s.Battery)) {
+func (c *Client) SetAppAccess(ctx context.Context, pkg string, user int, s AppAccessSet) (AppAccess, error) {
+	if s.Battery != "" && !slices.Contains(BatteryModes, s.Battery) {
 		return AppAccess{}, ErrInvalid
 	}
-	p := map[string]any{"package": pkg}
+	p, err := c.appParams(pkg, user)
+	if err != nil {
+		return AppAccess{}, err
+	}
+	named := len(p)
 	if s.Battery != "" {
 		p["battery"] = s.Battery
 	}
@@ -232,7 +263,7 @@ func (c *Client) SetAppAccess(ctx context.Context, pkg string, s AppAccessSet) (
 		}
 		p["links"] = *s.Links
 	}
-	if len(p) == 1 {
+	if len(p) == named {
 		return AppAccess{}, ErrInvalid
 	}
 	var out AppAccess

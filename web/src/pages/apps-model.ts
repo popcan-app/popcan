@@ -101,6 +101,17 @@ export function nameOf(a: { label: string; package: string; user: number }): str
   return a.user > 0 ? t("apps.copy.name", { name, id: a.user }) : name
 }
 
+type Noted = { package: string; user?: number; appLabel?: string }
+
+/** The app or copy that posted a notification, as its page is addressed. */
+export function noteApp(n: Noted): string {
+  return n.user ? `${n.package}@${n.user}` : n.package
+}
+
+export function noteName(n: Noted): string {
+  return nameOf({ label: n.appLabel ?? "", package: n.package, user: n.user ?? 0 })
+}
+
 /** What is asked before the data of an app goes: whose data it is, and that the others keep theirs. */
 export function clearQuestion(
   row: { label: string; package: string; user: number },

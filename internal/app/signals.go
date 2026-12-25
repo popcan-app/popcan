@@ -23,7 +23,7 @@ import (
 
 func (a *App) wireSignals(ctx context.Context) {
 	a.Signals = signals.New(signals.Options{
-		Store: a.Store, Now: time.Now, Log: a.Log, Flows: a.workFlows,
+		Store: a.Store, Now: time.Now, Log: a.Log, Flows: a.workFlows, Copies: func() bool { return a.tellsCopies(ctx) },
 		Poll: func(ctx context.Context, boxes []string) {
 			if m := a.Surfaces.Mail; m != nil {
 				m.SyncMailboxes(ctx, boxes, signals.PollEvery)
@@ -110,6 +110,11 @@ func (s skillCodes) access(ctx context.Context, c skills.CommCaller) signals.Acc
 	return s.a.codeAccess(ctx, c.Owner, nil)
 }
 
+func (s skillCodes) query(ctx context.Context, c skills.CommCaller, q skills.CodeQuery) signals.Query {
+	q.App = s.a.ownCopy(ctx, q.App, c.Profile)
+	return signals.Query(q)
+}
+
 func runWork(ctx context.Context) (string, error) {
 	if w, ok := work.From(ctx); ok {
 		return w.ID, nil
@@ -134,7 +139,7 @@ func (s skillCodes) Expect(ctx context.Context, c skills.CommCaller, q skills.Co
 	if err != nil {
 		return err
 	}
-	return codesErr(s.a.Signals.Expect(wk, s.access(ctx, c), signals.Query(q), within))
+	return codesErr(s.a.Signals.Expect(wk, s.access(ctx, c), s.query(ctx, c, q), within))
 }
 
 func (s skillCodes) Wait(ctx context.Context, c skills.CommCaller, q skills.CodeQuery, timeout time.Duration) (skills.CodeSignal, error) {
@@ -143,7 +148,7 @@ func (s skillCodes) Wait(ctx context.Context, c skills.CommCaller, q skills.Code
 		return skills.CodeSignal{}, err
 	}
 	s.a.Signals.Started(wk, signalOf(c.Event))
-	g, err := s.a.Signals.Wait(ctx, wk, s.access(ctx, c), signals.Query(q), timeout)
+	g, err := s.a.Signals.Wait(ctx, wk, s.access(ctx, c), s.query(ctx, c, q), timeout)
 	if err != nil {
 		return skills.CodeSignal{}, codesErr(err)
 	}

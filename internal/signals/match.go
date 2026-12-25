@@ -46,6 +46,8 @@ type rec struct {
 	hasLink   bool
 	addresses []string
 	hosts     []string
+	// told: the phone tells copies apart, so an app without a profile is the main one.
+	told bool
 }
 
 type expect struct {
@@ -121,14 +123,15 @@ func (r rec) keys() []string {
 	return out
 }
 
-func holdsApp(apps []string, app string) bool {
+func holdsApp(apps []string, r rec) bool {
+	app := r.app
 	if app == "" {
 		return false
 	}
 	if slices.Contains(apps, app) {
 		return true
 	}
-	if !strings.Contains(app, "@") {
+	if !r.told && !strings.Contains(app, "@") {
 		for _, a := range apps {
 			if pkg, _, ok := deviceapi.ParseAppTarget(a); ok && pkg == app {
 				return true
@@ -147,7 +150,7 @@ func eligible(c candidate, r rec) bool {
 	case ChannelSMS:
 		return c.access.SMS
 	case ChannelNotification:
-		return c.access.Notifications || holdsApp(c.apps, r.app)
+		return c.access.Notifications || holdsApp(c.apps, r)
 	case ChannelCall:
 		return true
 	}
@@ -172,7 +175,7 @@ func (q Query) matches(r rec) bool {
 func score(r rec, c candidate) (float64, []string) {
 	s := 0.0
 	var why []string
-	if r.channel == ChannelNotification && holdsApp(c.apps, r.app) {
+	if r.channel == ChannelNotification && holdsApp(c.apps, r) {
 		s += weightApp
 		why = append(why, "notification from "+r.app+" leased by it")
 	}

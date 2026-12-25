@@ -254,7 +254,7 @@ func TestMethodsAgainstFake(t *testing.T) {
 		t.Fatal(st.Rotation)
 	}
 	ns, _ := c.Notifications(ctx)
-	if err := c.OpenNotification(ctx, ns[0].Key); err != nil {
+	if err := c.OpenNotification(ctx, ns[0].Key, 0); err != nil {
 		t.Fatal(err)
 	}
 	ev := <-c.Events()

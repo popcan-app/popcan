@@ -293,7 +293,7 @@ func TestDuplicatesAndPruning(t *testing.T) {
 func TestInvalidRequests(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
-	for _, q := range []Query{{Kind: "push"}, {Channel: "fax"}, {From: strings.Repeat("x", 101)}, {App: strings.Repeat("a", 256)}} {
+	for _, q := range []Query{{Kind: "push"}, {Channel: "fax"}, {From: strings.Repeat("x", 101)}, {App: strings.Repeat("a", 260)}} {
 		if _, err := e.svc.Wait(ctx, "wk_a", all, q, 0); !errors.Is(err, ErrInvalid) {
 			t.Errorf("%+v: %v", q, err)
 		}

@@ -10,19 +10,27 @@ import (
 	"github.com/popcan-app/popcan/internal/deviceapi"
 )
 
-type PermissionPath struct {
+// AppCopyPath names an app, or its copy in an Android profile.
+type AppCopyPath struct {
 	PackagePath
+	User int `query:"user" minimum:"0" maximum:"999" doc:"The Android profile whose copy is meant; 0 is the main app. Images that keep no settings per copy answer 501"`
+}
+
+func (p AppCopyPath) target() string { return deviceapi.FormatAppTarget(p.Package, p.User) }
+
+type PermissionPath struct {
+	AppCopyPath
 	Group string `path:"group" enum:"contacts,phone,sms,calendar,camera,mic,location,files,notifications,nearby,activity,sensors"`
 }
 
 func (h *Handler) registerAppSettings(s *api.Server) {
 	base := "/api/v1/device/apps/{package}"
 	api.Register(s, op("devices-apps-permissions", http.MethodGet, base+"/permissions", "Android permission levels of an app", scopeRead),
-		func(ctx context.Context, in *PackagePath) (*struct{ Body deviceapi.AppPermissions }, error) {
+		func(ctx context.Context, in *AppCopyPath) (*struct{ Body deviceapi.AppPermissions }, error) {
 			var out deviceapi.AppPermissions
 			err := h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
 				var err error
-				out, err = c.AppPermissions(ctx, in.Package)
+				out, err = c.AppPermissions(ctx, in.Package, in.User)
 				return err
 			})
 			if err != nil {
@@ -45,12 +53,12 @@ func (h *Handler) registerAppSettings(s *api.Server) {
 			call := func() error {
 				return h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
 					var err error
-					out, err = c.SetAppPermission(ctx, in.Package, in.Group, in.Body.Level)
+					out, err = c.SetAppPermission(ctx, in.Package, in.User, in.Group, in.Body.Level)
 					return err
 				})
 			}
 			if err := h.choose(call, func(call func() error) error {
-				return h.perms.Choose(ctx, in.Package, in.Group, in.Body.Level, call)
+				return h.perms.Choose(ctx, in.target(), in.Group, in.Body.Level, call)
 			}); err != nil {
 				return nil, err
 			}
@@ -73,11 +81,11 @@ func (h *Handler) registerAppSettings(s *api.Server) {
 			return &Empty{}, err
 		})
 	api.Register(s, op("devices-apps-size", http.MethodGet, base+"/size", "Bytes an app takes for its code, data and cache", scopeRead),
-		func(ctx context.Context, in *PackagePath) (*struct{ Body deviceapi.AppSize }, error) {
+		func(ctx context.Context, in *AppCopyPath) (*struct{ Body deviceapi.AppSize }, error) {
 			var out deviceapi.AppSize
 			err := h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
 				var err error
-				out, err = c.AppSize(ctx, in.Package)
+				out, err = c.AppSize(ctx, in.Package, in.User)
 				return err
 			})
 			if err != nil {
@@ -86,11 +94,11 @@ func (h *Handler) registerAppSettings(s *api.Server) {
 			return &struct{ Body deviceapi.AppSize }{Body: out}, nil
 		})
 	api.Register(s, op("devices-apps-access", http.MethodGet, base+"/access", "Battery use, background data, overlay, unknown sources and links of an app", scopeRead),
-		func(ctx context.Context, in *PackagePath) (*struct{ Body deviceapi.AppAccess }, error) {
+		func(ctx context.Context, in *AppCopyPath) (*struct{ Body deviceapi.AppAccess }, error) {
 			var out deviceapi.AppAccess
 			err := h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
 				var err error
-				out, err = c.AppAccess(ctx, in.Package)
+				out, err = c.AppAccess(ctx, in.Package, in.User)
 				return err
 			})
 			if err != nil {
@@ -100,7 +108,7 @@ func (h *Handler) registerAppSettings(s *api.Server) {
 		})
 	api.Register(s, op("devices-apps-access-set", http.MethodPatch, base+"/access", "Change the special access of an app", scopeWrite),
 		func(ctx context.Context, in *struct {
-			PackagePath
+			AppCopyPath
 			Body deviceapi.AppAccessSet
 		},
 		) (*struct{ Body deviceapi.AppAccess }, error) {
@@ -108,12 +116,12 @@ func (h *Handler) registerAppSettings(s *api.Server) {
 			call := func() error {
 				return h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
 					var err error
-					out, err = c.SetAppAccess(ctx, in.Package, in.Body)
+					out, err = c.SetAppAccess(ctx, in.Package, in.User, in.Body)
 					return err
 				})
 			}
 			if err := h.choose(call, func(call func() error) error {
-				return h.perms.ChooseAccess(ctx, in.Package, in.Body, call)
+				return h.perms.ChooseAccess(ctx, in.target(), in.Body, call)
 			}); err != nil {
 				return nil, err
 			}

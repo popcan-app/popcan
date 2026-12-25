@@ -460,8 +460,12 @@ func (p parser) hook(fn, on string, raw json.RawMessage) (DeclaredHook, error) {
 	}
 	if on == hooks.Notification || on == hooks.AppUpdated {
 		var err error
-		if in.App, err = p.own(fn, in.App); err != nil {
+		pkg, profile, copied := strings.Cut(in.App, "@")
+		if in.App, err = p.own(fn, pkg); err != nil {
 			return DeclaredHook{}, err
+		}
+		if copied {
+			in.App += "@" + profile
 		}
 	}
 	f, err := hooks.Filter{On: on, App: in.App, From: in.From, Words: in.Words}.Valid()

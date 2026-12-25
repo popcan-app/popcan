@@ -1077,7 +1077,7 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 	if err := st.enter(ctx); err != nil {
 		return nil, err
 	}
-	out, err := s.host.Call(withRun(ctx, c, g.Function.Risk, h.Event), files, "index.ts", name, call, g.Function.Mutates, env)
+	out, err := s.host.Call(withRun(ctx, c, g.Function.Risk, h.Event, h.Profile), files, "index.ts", name, call, g.Function.Mutates, env)
 	switch stopped := st.stoppedBefore(); {
 	case stopped != "":
 		out, err = json.Marshal(map[string]any{"dryRun": true, "stoppedBefore": stopped})

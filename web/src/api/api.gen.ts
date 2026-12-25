@@ -316,7 +316,7 @@ export type AppDetail = {
   /** The most urgent of what holds now; the fields below have all of it */
   state: "ask" | "you" | "agent" | "installing" | "next" | "off" | "ready"
   system: boolean
-  /** Unread notifications; counted for the app, not for its copies */
+  /** Unread notifications of this app or copy. Those of copies count for the main app on images that do not tell them apart */
   unread: number
   update?: AppNewer
   updatedAt: number
@@ -497,7 +497,7 @@ export type AppRow = {
   /** The most urgent of what holds now; the fields below have all of it */
   state: "ask" | "you" | "agent" | "installing" | "next" | "off" | "ready"
   system: boolean
-  /** Unread notifications; counted for the app, not for its copies */
+  /** Unread notifications of this app or copy. Those of copies count for the main app on images that do not tell them apart */
   unread: number
   update?: AppNewer
   use?: AppUse
@@ -1546,7 +1546,7 @@ export type DeclaredDisplay = {
 }
 
 export type DeclaredHook = {
-  /** The app of a notification or an update, required for both */
+  /** The app of a notification or an update, required for both. A notification of its copy in the Android profile 10 is of com.example.shop@10 and matches nothing else */
   app?: string
   /** Who it is from: a mail address or @domain, a phone number or sender name, or the sender or title of a notification */
   from?: string[]
@@ -1741,7 +1741,7 @@ export type DeviceAppPermissions = {
 export type DeviceAppPolicy = {
   /** Agents may open the app, tap it and read its screen */
   agents: boolean
-  /** Its notifications go to Inbox (for this package) */
+  /** Its notifications go to Inbox. A copy has its own answer where the image tells its notifications apart */
   forward: boolean
 }
 
@@ -1893,6 +1893,8 @@ export type DeviceNotification = {
   subText?: string
   text?: string
   title?: string
+  /** The Android profile whose copy of the app posted it; absent for the main one and on images that do not tell */
+  user?: number
 }
 
 export type DeviceNotificationAction = {
@@ -2541,7 +2543,7 @@ export type FilesUsage = {
 }
 
 export type Filter = {
-  /** The app of a notification or an update, required for both */
+  /** The app of a notification or an update, required for both. A notification of its copy in the Android profile 10 is of com.example.shop@10 and matches nothing else */
   app?: string
   /** Who it is from: a mail address or @domain, a phone number or sender name, or the sender or title of a notification */
   from?: string[]
@@ -7275,13 +7277,13 @@ export function devicesA11yReader(params: { display: number }, options?: Request
 }
 
 /** Battery use, background data, overlay, unknown sources and links of an app */
-export function devicesAppsAccess(params: { package: string }, options?: RequestOptions): Promise<DeviceAppAccess> {
-  return request<DeviceAppAccess>("GET", `/api/v1/device/apps/${encodeURIComponent(String(params.package))}/access`, undefined, undefined, options)
+export function devicesAppsAccess(params: { package: string; user?: number }, options?: RequestOptions): Promise<DeviceAppAccess> {
+  return request<DeviceAppAccess>("GET", `/api/v1/device/apps/${encodeURIComponent(String(params.package))}/access`, { "user": params.user }, undefined, options)
 }
 
 /** Change the special access of an app */
-export function devicesAppsAccessSet(params: { package: string }, body: DeviceAppAccessSet, options?: RequestOptions): Promise<DeviceAppAccess> {
-  return request<DeviceAppAccess>("PATCH", `/api/v1/device/apps/${encodeURIComponent(String(params.package))}/access`, undefined, body, options)
+export function devicesAppsAccessSet(params: { package: string; user?: number }, body: DeviceAppAccessSet, options?: RequestOptions): Promise<DeviceAppAccess> {
+  return request<DeviceAppAccess>("PATCH", `/api/v1/device/apps/${encodeURIComponent(String(params.package))}/access`, { "user": params.user }, body, options)
 }
 
 /** Delete an app's cache */
@@ -7330,13 +7332,13 @@ export function devicesAppsList(params: { hidden?: boolean } = {}, options?: Req
 }
 
 /** Android permission levels of an app */
-export function devicesAppsPermissions(params: { package: string }, options?: RequestOptions): Promise<DeviceAppPermissions> {
-  return request<DeviceAppPermissions>("GET", `/api/v1/device/apps/${encodeURIComponent(String(params.package))}/permissions`, undefined, undefined, options)
+export function devicesAppsPermissions(params: { package: string; user?: number }, options?: RequestOptions): Promise<DeviceAppPermissions> {
+  return request<DeviceAppPermissions>("GET", `/api/v1/device/apps/${encodeURIComponent(String(params.package))}/permissions`, { "user": params.user }, undefined, options)
 }
 
 /** Change one permission group of an app */
-export function devicesAppsPermissionsSet(params: { package: string; group: "contacts" | "phone" | "sms" | "calendar" | "camera" | "mic" | "location" | "files" | "notifications" | "nearby" | "activity" | "sensors" }, body: DevicesAppsPermissionsSetRequest, options?: RequestOptions): Promise<DeviceAppPermissions> {
-  return request<DeviceAppPermissions>("PUT", `/api/v1/device/apps/${encodeURIComponent(String(params.package))}/permissions/${encodeURIComponent(String(params.group))}`, undefined, body, options)
+export function devicesAppsPermissionsSet(params: { package: string; group: "contacts" | "phone" | "sms" | "calendar" | "camera" | "mic" | "location" | "files" | "notifications" | "nearby" | "activity" | "sensors"; user?: number }, body: DevicesAppsPermissionsSetRequest, options?: RequestOptions): Promise<DeviceAppPermissions> {
+  return request<DeviceAppPermissions>("PUT", `/api/v1/device/apps/${encodeURIComponent(String(params.package))}/permissions/${encodeURIComponent(String(params.group))}`, { "user": params.user }, body, options)
 }
 
 /** An app's Popcan rules */
@@ -7350,8 +7352,8 @@ export function devicesAppsPolicySet(params: { package: string }, body: DeviceAp
 }
 
 /** Bytes an app takes for its code, data and cache */
-export function devicesAppsSize(params: { package: string }, options?: RequestOptions): Promise<DeviceAppSize> {
-  return request<DeviceAppSize>("GET", `/api/v1/device/apps/${encodeURIComponent(String(params.package))}/size`, undefined, undefined, options)
+export function devicesAppsSize(params: { package: string; user?: number }, options?: RequestOptions): Promise<DeviceAppSize> {
+  return request<DeviceAppSize>("GET", `/api/v1/device/apps/${encodeURIComponent(String(params.package))}/size`, { "user": params.user }, undefined, options)
 }
 
 /** Force-stop an app */
@@ -7440,8 +7442,8 @@ export function devicesMicrophoneSay(body: DevicesMicrophoneSayRequest, options?
 }
 
 /** Run a notification action */
-export function devicesNotificationsAction(params: { key: string }, body: DevicesNotificationsActionRequest, options?: RequestOptions): Promise<void> {
-  return request<void>("POST", `/api/v1/device/notifications/${encodeURIComponent(String(params.key))}/action`, undefined, body, options)
+export function devicesNotificationsAction(params: { key: string; user?: number }, body: DevicesNotificationsActionRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/device/notifications/${encodeURIComponent(String(params.key))}/action`, { "user": params.user }, body, options)
 }
 
 /** Dismiss every clearable notification */
@@ -7450,8 +7452,8 @@ export function devicesNotificationsClear(options?: RequestOptions): Promise<voi
 }
 
 /** Dismiss a notification */
-export function devicesNotificationsDismiss(params: { key: string }, options?: RequestOptions): Promise<void> {
-  return request<void>("DELETE", `/api/v1/device/notifications/${encodeURIComponent(String(params.key))}`, undefined, undefined, options)
+export function devicesNotificationsDismiss(params: { key: string; user?: number }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/device/notifications/${encodeURIComponent(String(params.key))}`, { "user": params.user }, undefined, options)
 }
 
 /** List notifications */
@@ -7460,8 +7462,8 @@ export function devicesNotificationsList(options?: RequestOptions): Promise<Devi
 }
 
 /** Open a notification */
-export function devicesNotificationsOpen(params: { key: string }, options?: RequestOptions): Promise<void> {
-  return request<void>("POST", `/api/v1/device/notifications/${encodeURIComponent(String(params.key))}/open`, undefined, undefined, options)
+export function devicesNotificationsOpen(params: { key: string; user?: number }, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/device/notifications/${encodeURIComponent(String(params.key))}/open`, { "user": params.user }, undefined, options)
 }
 
 /** List installed packages */
