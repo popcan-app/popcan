@@ -53,6 +53,7 @@ type pace struct {
 
 	known     bool
 	heard     bool
+	early     bool
 	base, old time.Duration
 	baseAt    time.Duration
 	lag       time.Duration
@@ -115,7 +116,8 @@ func (p *pace) full(now time.Duration) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if !p.paused && p.known && len(p.pending) > 0 {
-		p.paused = now-p.pending[0].at-p.least() > paceFull || !p.heard && p.overdue(now) > paceEarly
+		p.early = !p.heard && p.overdue(now) > paceEarly
+		p.paused = p.early || now-p.pending[0].at-p.least() > paceFull
 	}
 	return p.paused
 }
@@ -163,8 +165,10 @@ func (p *pace) answered(now time.Duration, id int64) bool {
 	if !p.paused || len(p.pending) > 0 {
 		return false
 	}
-	p.paused, p.lag, p.lateRun, p.owed = false, 0, 0, 0
-	if p.rate > p.carried()*17/20 {
+	// A first frame that is a little late may only have met a hiccup.
+	hiccup := p.early && p.lag <= paceOverdue
+	p.paused, p.early, p.lag, p.lateRun, p.owed = false, false, 0, 0, 0
+	if !hiccup && p.rate > p.carried()*17/20 {
 		p.lost, p.cutAt = true, now-paceHold
 	}
 	return true

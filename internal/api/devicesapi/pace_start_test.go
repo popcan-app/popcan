@@ -43,3 +43,26 @@ func TestPaceStartsAtFullQualityOnALineThatCarriesIt(t *testing.T) {
 		}
 	}
 }
+
+func TestPaceForgivesAHiccupWithTheFirstFrame(t *testing.T) {
+	t.Parallel()
+	for _, lost := range []time.Duration{100 * time.Millisecond, 200 * time.Millisecond} {
+		for _, share := range []int{1, 10} {
+			l := &paceLine{p: newPace(4e6), delay: 20 * time.Millisecond, bits: steadyBits(12e6), share: share}
+			frames := 0
+			l.stall = func(time.Duration) time.Duration {
+				if l.p.sent > 0 {
+					frames++
+				}
+				if frames == 1 {
+					return lost
+				}
+				return 0
+			}
+			l.run(20 * time.Second)
+			if n := l.changes(0, 20*time.Second); n != 0 || l.skipped > 10 {
+				t.Errorf("%v lost, 1/%d of the bit rate: %d changes, %d frames left out", lost, share, n, l.skipped)
+			}
+		}
+	}
+}
