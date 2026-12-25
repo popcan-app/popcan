@@ -2853,6 +2853,15 @@ Decided by the agent on the maintainer's approved plan; the maintainer may revis
 - **Fixed limits**: 4 calls at once, 2 hours a call instead of 4, 25 seconds of ringing instead of the setting `calls.ringSeconds`, which no page showed.
 - **A sign-in is looked at every second while a device is connected**, because sessions end in several places and also from the command line. Sending an event from each of them would miss the last.
 
+## 285. One column on narrow screens, and names of other companies (2026-12-25)
+
+Decided by the agent on the maintainer's approved plan; the maintainer may revisit.
+
+- **Mail, Numbers (messages), Contacts, News, Inbox and Stash use the kit's `PhoneLayout`**: list and detail side by side from 48rem of the page's own width, one at a time below it, with a button back. The width of the page counts, not of the window, so zoom and an open sidebar behave the same.
+- **Mail has two of them, one inside the other.** Folders, messages and the reader stand side by side from about 63rem; between that and 48rem the reader takes the place of the messages. On one column Mail starts at the messages, one step from the folders.
+- **The pages that still keep fixed columns are named** in the accessibility statement and in Settings, Accessibility, until they change too.
+- **Names of other companies stand in text, never as a logo**, and one notice about trademarks is in the README, in label's README and in the licences dialog; a test compares the README with the panel. Popcan calls itself a virtual phone that runs Android apps. microG is called microG in the panel; the accepted texts of the agreements are unchanged.
+
 ## 286. Repairs that say what happened, and limits for callers from outside (2026-12-25, amends 254, 262, 274, 277)
 
 Decided by the agent, the maintainer may revisit.

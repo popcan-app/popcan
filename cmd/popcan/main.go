@@ -28,7 +28,7 @@ import (
 	"github.com/popcan-app/popcan/internal/volcopy"
 )
 
-const usage = `popcan: Android phones on your own server
+const usage = `popcan: a virtual phone on your own server that runs Android apps
 
 Usage:
   popcan [server]        run the server (POPCAN_DATA, POPCAN_LISTEN)

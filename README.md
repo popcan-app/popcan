@@ -1,6 +1,6 @@
 # Popcan
 
-An Android phone on your own server. Popcan runs one Android 16 device as a container on your Docker host, shows it in a web panel and lets AI agents use it through MCP, skills and scripts.
+A virtual phone on your own server. Runs Android apps. Popcan runs one phone, built on Android 16, as a container on your Docker host, shows it in a web panel and lets AI agents use it through MCP, skills and scripts.
 
 On a Debian or Ubuntu server:
 
@@ -24,3 +24,7 @@ Development: `mise install`, `make check`, `make web && go run ./cmd/popcan` wit
 Popcan is source available under the [PolyForm Shield License 1.0.0](LICENSE). You may use it for free, at home and at work, change it and share it, but not to provide a product that competes with Popcan, even a free one. The licence text governs. Versions published under Apache-2.0 before 2026-12-09 stay available under it.
 
 Third-party parts keep their own licences; their notices are in [NOTICE](NOTICE). Contributions from outside need the agreement in [CLA.md](CLA.md); [CONTRIBUTING.md](CONTRIBUTING.md) says how.
+
+## Trademarks
+
+Popcan is an independent product. It is not affiliated with, endorsed by or sponsored by the companies named here. Android, Chromium, Gemini, Google and Google Play are trademarks of Google LLC. Claude and Claude Code are trademarks of Anthropic, PBC. OpenAI, ChatGPT and Codex are trademarks of OpenAI. GitHub and GitHub Copilot are trademarks of GitHub, Inc. Docker is a trademark of Docker, Inc. "WireGuard" and the "WireGuard" logo are registered trademarks of Jason A. Donenfeld. Other names belong to their owners.

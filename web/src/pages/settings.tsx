@@ -69,6 +69,7 @@ import { supportedZones, timeZones } from "./settings-model"
 import { Weather } from "./settings-weather"
 import { Network, Notify, PopcanLink, Privacy, Storage } from "./settings-system"
 import { Upkeep } from "./settings-upkeep"
+import { Trademarks } from "./trademarks"
 
 type CategoryId =
   | "general"
@@ -581,6 +582,7 @@ function LicenceList() {
           </li>
         ))}
       </ul>
+      <Trademarks />
     </>
   )
 }
