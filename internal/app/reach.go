@@ -76,7 +76,7 @@ func (a *App) proxies() func(context.Context, netip.Addr) bool {
 
 // PagesHandler serves the port for published pages, which knows no session and none of the panel's routes.
 func (a *App) PagesHandler() http.Handler {
-	return api.Forwarded(a.proxies(), a.pagesOrigin, a.reach.PagesHandler(a.published.Handler()))
+	return a.tunnel.HTTPS(api.Forwarded(a.proxies(), a.pagesOrigin, a.reach.PagesHandler(a.published.Handler())))
 }
 
 // servePages leaves the panel up when its port is taken: the check names that.

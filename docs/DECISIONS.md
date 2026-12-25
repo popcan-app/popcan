@@ -3034,6 +3034,20 @@ Decided by the agent on the maintainer's approved plan; the maintainer may revis
 - **Gone**: `calls.encryption`, and `calls.agentsAnswer` and `calls.agentsCall`, which nothing acted on.
 - **Not verified**: a real server such as Asterisk or FreeSWITCH.
 
+## 296. A tunnel in the owner's Cloudflare account (2026-12-25, amends 256, 273)
+
+Decided by the agent on the maintainer's approved plan; the maintainer may revisit.
+
+- **Only with a domain the owner already has at Cloudflare.** Popcan makes one tunnel and two names in it. The panel's name and the pages' name have one part each, since Cloudflare's free certificate covers no deeper one.
+- **A token from a prepared link comes first.** Cloudflare's "Authorize" needs an OAuth client registered by the maintainer, with one redirect address for every Popcan. The next step is a public client (authorization code with PKCE, no secret) and a small page at popcan.app that hands the code back to the server the owner came from; `Connect` then takes the token of that sign-in instead of a pasted one.
+- **The token is kept, in Stash, until the owner disconnects.** Without it Popcan could not take back what it made. Asking for it again at the end was the other way; it leaves forgotten tunnels behind. The panel still takes a new token when the kept one has expired.
+- **The helper has no network.** It shares the empty network of a container of Popcan's image, and everything passes through that container's standard streams to the server, which knows five ends by name. An internal network of the engine was the other way: there Podman gives the host an address the helper could reach, so a changed tunnel would lead to the host's own services. Firewall rules would need a container with more rights.
+- **TCP only.** The helper speaks HTTP/2 to the edge, since QUIC needs UDP. Two connections go to two regions of Cloudflare instead of four.
+- **The helper is Cloudflare's own image by digest**, downloaded when the owner connects and kept while the tunnel is on. Its version changes with a release of Popcan.
+- **Popcan changes nothing else in the domain.** "Always use HTTPS" is a setting of the whole domain, so Popcan sends plain http under its two names to https itself.
+- **No record is ever overwritten**, and only a record that Popcan made and that still leads to its tunnel is deleted.
+- **Not verified**: a real account, the key `argotunnel` in the prepared link, which Cloudflare's table of keys does not list (the panel names the rights so that the owner can check them), the two containers on Docker and Podman, and a live picture through the tunnel. `cloudflared` 2026.12.2 itself was run against the fence with a fake edge: it takes the arguments, connects through the fence and reports its readiness.
+
 ## 297. No local model reads codes from calls yet (2026-12-25)
 
 Decided by the agent on the maintainer's approved plan; the maintainer may revisit. The figures are in [SPEECH.md](SPEECH.md).

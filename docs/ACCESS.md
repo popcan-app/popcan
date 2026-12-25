@@ -68,7 +68,23 @@ server {
 
 Add the same block for `pages.example.com` with its certificate and `proxy_pass http://127.0.0.1:8081;`.
 
-## A tunnel
+## A tunnel that Popcan makes
+
+With a domain in your own Cloudflare account, Settings → Network and domain → Cloudflare tunnel does all of it: no open port, no certificate, no proxy.
+
+1. Connect opens Cloudflare with a form for an API token. Check that it has these rights, create it and paste it: **Cloudflare Tunnel: Edit** (account), **DNS: Edit** and **Zone: Read** (zone). You may limit it to one domain and give it an end date.
+2. Choose the domain, a name for the panel and one for published pages. Popcan stops if a name has a DNS record already. Names have one part, because Cloudflare's free certificate covers no more.
+3. Popcan makes a tunnel and the names in your account, starts the helper and sets the public address and the pages address.
+
+**Cloudflare can read everything that passes, passwords included.** Protect that account with a second factor. If you do not want this, use your own domain and TLS as described below.
+
+The helper is Cloudflare's own program `cloudflared`, downloaded at a fixed version. It has no network: it reaches Cloudflare and the two ports of Popcan through the server, and nothing in your home network, even if somebody changes the tunnel in your Cloudflare account.
+
+Disconnect deletes the tunnel and the names Popcan made, never another record, and puts the earlier addresses back. Popcan keeps the token for this, encrypted in Stash. If the token was deleted or has expired, paste a new one, or forget the tunnel in Popcan and delete it at Cloudflare yourself. Then delete the token there too. If you opened the panel through the tunnel, go on at the server's own address. A reset of Popcan stops the helper but deletes nothing at Cloudflare: disconnect first.
+
+Limits of Cloudflare's free plan: 100 MB per upload, and about 100 seconds until an answer has to start. Live connections may be cut when Cloudflare restarts its servers; the panel connects again. A backup that you restore on a second machine brings the tunnel along: disconnect on one of them before both run.
+
+## A tunnel you make yourself
 
 A tunnel needs no open port. With `cloudflared` on the server and a domain in your own Cloudflare account:
 

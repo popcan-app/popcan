@@ -5697,6 +5697,46 @@ export type TranscriptPart = {
   to: number
 }
 
+export type TunnelConnectRequest = {
+  /** The name of published pages below the domain, without dots; empty for none */
+  pages?: string
+  /** The name of the panel below the domain, without dots */
+  panel: string
+  token: string
+  /** The id of the domain */
+  zone: string
+}
+
+export type TunnelDisconnectRequest = {
+  /** Forget the tunnel here and leave what is at Cloudflare */
+  leave?: boolean
+  /** A new token when the kept one no longer works */
+  token?: string
+}
+
+export type TunnelZonesRequest = {
+  token: string
+}
+
+export type TunnelOverview = {
+  /** The host name of published pages */
+  pages?: string
+  /** The host name of the panel */
+  panel?: string
+  /** The helper does not start; Popcan goes on trying */
+  problem?: "helper"
+  /** unavailable: this server cannot run containers. unfinished: setting up or taking back did not end; what Popcan made is still at Cloudflare */
+  state: "off" | "unavailable" | "working" | "connecting" | "connected" | "unfinished"
+  /** Cloudflare's form for a new token with the rights Popcan needs */
+  tokenUrl: string
+  zone?: string
+}
+
+export type TunnelZone = {
+  id: string
+  name: string
+}
+
 export type Update = {
   installedCode: number
   package: string
@@ -8744,6 +8784,26 @@ export function trafficWindowOpen(body: TrafficWindowOpenRequest, options?: Requ
 /** Open decrypt windows */
 export function trafficWindows(options?: RequestOptions): Promise<Window[]> {
   return request<Window[]>("GET", `/api/v1/traffic/windows`, undefined, undefined, options)
+}
+
+/** Make a tunnel and its DNS records at Cloudflare and open Popcan under them (owner only) */
+export function tunnelConnect(body: TunnelConnectRequest, options?: RequestOptions): Promise<TunnelOverview> {
+  return request<TunnelOverview>("POST", `/api/v1/tunnel/connect`, undefined, body, options)
+}
+
+/** Close the tunnel and take back what Popcan made at Cloudflare (owner only) */
+export function tunnelDisconnect(body: TunnelDisconnectRequest, options?: RequestOptions): Promise<TunnelOverview> {
+  return request<TunnelOverview>("POST", `/api/v1/tunnel/disconnect`, undefined, body, options)
+}
+
+/** The tunnel in the owner's Cloudflare account (owner only) */
+export function tunnelGet(options?: RequestOptions): Promise<TunnelOverview> {
+  return request<TunnelOverview>("GET", `/api/v1/tunnel`, undefined, undefined, options)
+}
+
+/** The domains a Cloudflare token reaches; the token is not kept (owner only) */
+export function tunnelZones(body: TunnelZonesRequest, options?: RequestOptions): Promise<TunnelZone[]> {
+  return request<TunnelZone[]>("POST", `/api/v1/tunnel/zones`, undefined, body, options)
 }
 
 /** Start service time now, for as long as the window lasts (owner session only) */

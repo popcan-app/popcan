@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/settings"
+	"github.com/popcan-app/popcan/internal/tunnel"
 )
 
 type imageKeeper interface {
@@ -14,6 +15,9 @@ type imageKeeper interface {
 // pinnedImages lists the images this server runs. Those of external agents count while one is connected.
 func (a *App) pinnedImages(ctx context.Context) []string {
 	refs := []string{a.Settings.Get(ctx, "devices.image"), a.Settings.Get(ctx, "devices.sidecarImage"), a.Settings.Get(ctx, "agents.image")}
+	if a.tunnel != nil && a.tunnel.On(ctx) {
+		refs = append(refs, tunnel.Image)
+	}
 	if a.Agents.Agent == nil || a.Agents.External == nil {
 		return refs
 	}

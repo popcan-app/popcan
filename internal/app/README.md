@@ -24,6 +24,8 @@ Agents and skills reach the phone only through `agentDevices.phone()` (`agentFle
 
 Sending limits (`sendgate.go`, DECISIONS 148): `sendGate` is the `sendlimits.Gate` of mail and numbers. It finds the run and task a message is for, takes its place, turns a message above a limit into a request when the run's step can be made again (`skills.Untouched`), and records direct messages that went out.
 
+The tunnel (`tunnel.go`, DECISIONS 296): `wireTunnel` gives `internal/tunnel` the engine, the Stash and the server's own two ports on the loopback, so what comes through counts as from a proxy on this host. Its loop starts in `Serve`, and `HTTPS` stands in front of both ports.
+
 ## Sign-ins
 
 `signin.go` wires `internal/signin` to tools, skills and tasks and goes on with waiting runs and scheduled chats after the answer; what waited when the server stopped is settled at start. `signinphone.go` checks the app, its signer and the window, or the page's origin, and types (DECISIONS 138).

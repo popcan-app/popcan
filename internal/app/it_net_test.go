@@ -105,7 +105,7 @@ func answerDNS(c net.Conn) {
 	}
 }
 
-func tunnel(t *testing.T) (conf string, dev *device.Device) {
+func exitTunnel(t *testing.T) (conf string, dev *device.Device) {
 	t.Helper()
 	clientPriv, clientPub := wgKey(t)
 	peerPriv, peerPub := wgKey(t)
@@ -358,7 +358,7 @@ func TestITRoutedApp(t *testing.T) {
 	applied(t, "the first plan")
 	reaches(t)
 
-	conf, peer := tunnel(t)
+	conf, peer := exitTunnel(t)
 	var e network.Exit
 	s.ok(t, http.MethodPost, nw+"/exits", `{"name":"IT tunnel","config":`+strconv.Quote(conf)+`}`, &e)
 	state := func(want string, limit time.Duration) {

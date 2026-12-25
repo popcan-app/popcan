@@ -56,6 +56,7 @@ import (
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/telephony"
 	"github.com/popcan-app/popcan/internal/trace"
+	"github.com/popcan-app/popcan/internal/tunnel"
 	"github.com/popcan-app/popcan/internal/upkeep"
 	"github.com/popcan-app/popcan/internal/webui"
 	"github.com/popcan-app/popcan/internal/work"
@@ -124,6 +125,7 @@ type App struct {
 	closers            []func() error
 	fixes              *fixes.Service
 	reach              *reach.Service
+	tunnel             *tunnel.Service
 	published          *publish.Service
 
 	// telephony are providers that take the place of the built-in ones of their kind.
@@ -169,6 +171,10 @@ func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logg
 		_ = a.Close()
 		return nil, err
 	}
+	if err := a.wireTunnel(ctx); err != nil {
+		_ = a.Close()
+		return nil, err
+	}
 	a.wireNetApply(ctx)
 	a.startUpkeep(ctx)
 	return a, nil
@@ -189,13 +195,13 @@ func (a *App) Close() error {
 func (a *App) Handler() http.Handler {
 	ui := webui.Handler()
 	guard := api.Guard{Own: a.ownName, Pages: a.pagesName, Machine: machinePath}
-	return api.Forwarded(a.proxies(), a.origin, a.DDNS.Wrap(a.reach.Door(reach.Panel, a.API.Guard(guard, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return a.tunnel.HTTPS(api.Forwarded(a.proxies(), a.origin, a.DDNS.Wrap(a.reach.Door(reach.Panel, a.API.Guard(guard, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, assets.Path) || r.URL.Path == mcpclient.DocumentPath || r.URL.Path == "/mcp" || strings.HasPrefix(r.URL.Path, "/mcp/") {
 			a.API.Mux.ServeHTTP(w, r)
 			return
 		}
 		ui.ServeHTTP(w, r)
-	})))))
+	}))))))
 }
 
 func (a *App) EnsureSetupLink(ctx context.Context, out io.Writer) error {
@@ -221,6 +227,7 @@ func (a *App) Serve(ctx context.Context) error {
 		a.Log.Error("the backup key could not be made", "err", err)
 	}
 	a.background(ctx, a.servePages)
+	a.background(ctx, a.tunnel.Run)
 	a.background(ctx, func(ctx context.Context) { a.Surfaces.Link.Run(ctx, 6*time.Hour) })
 	a.background(ctx, func(ctx context.Context) { a.DDNS.Run(ctx, srv.Handler) })
 	errc := make(chan error, 1)

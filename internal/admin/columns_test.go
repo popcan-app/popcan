@@ -74,6 +74,8 @@ var kept = map[string]string{
 	"tel_accounts.public_key":        "a public key",
 	"tel_accounts.secret_id":         "ids of entries in Stash, whose values stay sealed",
 	"tel_pending.token_id":           "the id of a token, never its value",
+	"tunnel.key_secret":              "ids of entries in Stash, whose values stay sealed",
+	"tunnel.token_secret":            "ids of entries in Stash, whose values stay sealed",
 	"usage.plan_tokens":              "a count",
 	"wallet_items.ext_key":           "a name to look a row up by",
 	"wallet_items.secret_id":         "ids of entries in Stash, whose values stay sealed",

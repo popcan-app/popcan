@@ -21356,6 +21356,124 @@
         ],
         "type": "object"
       },
+      "Tunnel-connectRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "pages": {
+            "description": "The name of published pages below the domain, without dots; empty for none",
+            "maxLength": 63,
+            "type": "string"
+          },
+          "panel": {
+            "description": "The name of the panel below the domain, without dots",
+            "maxLength": 63,
+            "type": "string"
+          },
+          "token": {
+            "maxLength": 512,
+            "type": "string"
+          },
+          "zone": {
+            "description": "The id of the domain",
+            "maxLength": 36,
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "zone",
+          "panel"
+        ],
+        "type": "object"
+      },
+      "Tunnel-disconnectRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "leave": {
+            "description": "Forget the tunnel here and leave what is at Cloudflare",
+            "type": "boolean"
+          },
+          "token": {
+            "description": "A new token when the kept one no longer works",
+            "maxLength": 512,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Tunnel-zonesRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "token": {
+            "maxLength": 512,
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "type": "object"
+      },
+      "TunnelOverview": {
+        "additionalProperties": false,
+        "properties": {
+          "pages": {
+            "description": "The host name of published pages",
+            "type": "string"
+          },
+          "panel": {
+            "description": "The host name of the panel",
+            "type": "string"
+          },
+          "problem": {
+            "description": "The helper does not start; Popcan goes on trying",
+            "enum": [
+              "helper"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "description": "unavailable: this server cannot run containers. unfinished: setting up or taking back did not end; what Popcan made is still at Cloudflare",
+            "enum": [
+              "off",
+              "unavailable",
+              "working",
+              "connecting",
+              "connected",
+              "unfinished"
+            ],
+            "type": "string"
+          },
+          "tokenUrl": {
+            "description": "Cloudflare's form for a new token with the rights Popcan needs",
+            "type": "string"
+          },
+          "zone": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "tokenUrl",
+          "state"
+        ],
+        "type": "object"
+      },
+      "TunnelZone": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
       "Update": {
         "additionalProperties": false,
         "properties": {
@@ -48770,6 +48888,163 @@
         "summary": "Close a decrypt window",
         "tags": [
           "Traffic"
+        ]
+      }
+    },
+    "/api/v1/tunnel": {
+      "get": {
+        "operationId": "tunnel-get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TunnelOverview"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The tunnel in the owner's Cloudflare account (owner only)",
+        "tags": [
+          "Settings"
+        ]
+      }
+    },
+    "/api/v1/tunnel/connect": {
+      "post": {
+        "operationId": "tunnel-connect",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Tunnel-connectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TunnelOverview"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Make a tunnel and its DNS records at Cloudflare and open Popcan under them (owner only)",
+        "tags": [
+          "Settings"
+        ]
+      }
+    },
+    "/api/v1/tunnel/disconnect": {
+      "post": {
+        "operationId": "tunnel-disconnect",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Tunnel-disconnectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TunnelOverview"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Close the tunnel and take back what Popcan made at Cloudflare (owner only)",
+        "tags": [
+          "Settings"
+        ]
+      }
+    },
+    "/api/v1/tunnel/zones": {
+      "post": {
+        "operationId": "tunnel-zones",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Tunnel-zonesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TunnelZone"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The domains a Cloudflare token reaches; the token is not kept (owner only)",
+        "tags": [
+          "Settings"
         ]
       }
     },

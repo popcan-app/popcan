@@ -1507,6 +1507,25 @@ type TrafficPolicy struct {
 	UpdatedAt int64
 }
 
+type Tunnel struct {
+	ID             int64
+	Account        string
+	Zone           string
+	ZoneName       string
+	Name           string
+	Tunnel         string
+	Panel          string
+	Pages          string
+	PanelRecord    string
+	PagesRecord    string
+	TokenSecret    string
+	KeySecret      string
+	OldOrigin      string
+	OldPagesOrigin string
+	Ready          int64
+	CreatedAt      int64
+}
+
 type Usage struct {
 	Day        string
 	Kind       string

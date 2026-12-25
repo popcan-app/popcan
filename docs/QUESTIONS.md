@@ -71,3 +71,7 @@ Android's processes run under the host's own uids, so a login on the host with u
 - **Phrases.** The texts in `internal/calls/notice/phrases` were written and voiced without a native speaker; a speech model understood all of them. Recommended: have one person per language listen before the first release.
 - **The text on turning the notice off** was not read by a lawyer, nor was the choice to record while the phrase plays. Recommended: send both with the words of the agreements (22).
 - **Which calls are recorded by themselves.** None today. Recommended: decide after some use whether awaited calls should be, since a missed code is easier to hear again than to ask for again.
+
+## 25. "Authorize" at Cloudflare instead of a pasted token
+
+It needs an OAuth client registered in a Cloudflare account of the maintainer, a redirect address at popcan.app that hands the code to the owner's own server, and Cloudflare's scopes for tunnels, DNS records and reading zones (DECISIONS 296). Recommended: try the pasted token with a real account first; then register a public client with PKCE, so that no secret has to be kept or shipped.
