@@ -58,7 +58,7 @@ type trunk struct {
 	conn sip.Connection
 	// contact is what this trunk asks to be called by, named also by the server's own forms of it.
 	contact []string
-	// apart keeps contacts of ours before this one out of the next registration, stuck also out of the attempts after it.
+	// apart keeps contacts of ours before this one out of the next registration, stuck also out of the attempt after it.
 	apart, stuck bool
 	// failed makes the next attempt look the server's address up again, silent take another one of several.
 	failed, silent bool
@@ -217,7 +217,7 @@ func (t *trunk) attempt() (time.Duration, bool) {
 		}
 		return 0, false
 	}
-	t.apart = t.stuck
+	t.apart, t.stuck = t.stuck, false
 	for range 6 {
 		granted, code, again := t.register(t.ctx, t.expiry())
 		if t.ctx.Err() != nil {

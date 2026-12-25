@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/popcan-app/popcan/internal/voice"
 	"github.com/popcan-app/popcan/internal/voice/sipua/siptest"
 )
 
@@ -123,4 +124,24 @@ func TestAStrangeContactsFileIsNoObstacle(t *testing.T) {
 			t.Fatal("another phone lost its registration")
 		}
 	}
+}
+
+func TestALineComesBackAfterTheServerForbadeIt(t *testing.T) {
+	t.Parallel()
+	f := siptest.New(t, siptest.Options{OneContact: 403})
+	p := newPhone(t, Options{}, f)
+	if err := p.Configure(t.Context(), f.SecureConfig()); err != nil {
+		t.Fatal(err)
+	}
+	waitRegistered(t, p)
+	before := ours(f)
+	f.Forbid(true)
+	f.Drop()
+	soon(t, "refused registration", func() bool {
+		r := p.Registrations()
+		return len(r) == 1 && r[0].Error == voice.RegRefused
+	})
+	f.Forbid(false)
+	soon(t, "single new contact", func() bool { c := ours(f); return len(c) == 1 && c[0] != before[0] })
+	waitRegistered(t, p)
 }

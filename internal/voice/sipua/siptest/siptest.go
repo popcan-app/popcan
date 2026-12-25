@@ -78,6 +78,7 @@ type Provider struct {
 	dials     chan *inbound
 	plain     atomic.Bool
 	grant     atomic.Int32
+	forbids   atomic.Bool
 
 	mu         sync.Mutex
 	nonces     map[string]bool
@@ -260,6 +261,9 @@ func (p *Provider) Registers() int {
 	return p.registers
 }
 
+// Forbid makes the server answer every registration with 403.
+func (p *Provider) Forbid(on bool) { p.forbids.Store(on) }
+
 func (p *Provider) Grant(seconds int) { p.grant.Store(int32(seconds)) }
 
 func (p *Provider) Token() string {
@@ -324,6 +328,10 @@ func (p *Provider) check(req *sip.Request, header string) authResult {
 func (p *Provider) onRegister(req *sip.Request, tx sip.ServerTransaction) {
 	if req.To().Address.User == Nobody {
 		reply(tx, req, 404, "Not Found")
+		return
+	}
+	if p.forbids.Load() {
+		reply(tx, req, 403, "Forbidden")
 		return
 	}
 	switch res := p.check(req, "Authorization"); res {
