@@ -4137,6 +4137,8 @@ export type MessageKey =
   | "settings.panel.copied"
   | "settings.panel.danger.export.description"
   | "settings.panel.danger.reset.description"
+  | "settings.panel.danger.reset.tunnel"
+  | "settings.panel.danger.reset.tunnelOpen"
   | "settings.panel.danger.reset.type"
   | "settings.panel.danger.reset.warning"
   | "settings.panel.doctor.binder"
@@ -7991,6 +7993,7 @@ export interface MessageArgs {
   "settings.panel.cleanup.audit.description": { count: number; days: number }
   "settings.panel.cleanup.runs.description": { count: number; days: number }
   "settings.panel.cleanup.temp.description": { count: number }
+  "settings.panel.danger.reset.tunnel": { panel: string | number }
   "settings.panel.egress.hosts": { count: number }
   "settings.panel.egress.invalid": { hosts: string | number }
   "settings.panel.minutes": { count: number }

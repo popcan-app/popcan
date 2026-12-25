@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/api/apitest"
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/doctor"
@@ -230,6 +231,14 @@ func TestReset(t *testing.T) {
 	if c, _ := e.Do(http.MethodPost, "/api/v1/system/reset", `{"confirm":"nope"}`); c != 422 {
 		t.Fatalf("wrong phrase %d", c)
 	}
+	svc.MayReset(func(context.Context) error { return api.Coded(http.StatusConflict, "tunnel", "disconnect first") })
+	if c, b := e.Do(http.MethodPost, "/api/v1/system/reset", `{"confirm":"reset"}`); c != 409 || !strings.Contains(b, `"code":"tunnel"`) || called != 0 {
+		t.Fatalf("a reset that something speaks against: %d %s", c, b)
+	}
+	if st, err := e.Auth.State(ctx); err != nil || !st.HasOwner {
+		t.Fatalf("%+v %v", st, err)
+	}
+	svc.MayReset(nil)
 	if c, b := e.Do(http.MethodPost, "/api/v1/system/reset", `{"confirm":"reset"}`); c != 204 && c != 200 {
 		t.Fatalf("reset %d %s", c, b)
 	}

@@ -4122,6 +4122,8 @@ const messages: Messages = {
   "settings.panel.copied": "Copied",
   "settings.panel.danger.export.description": "The database with your settings, Inbox, Wallet, contacts and calendars. Without sessions, tokens, passwords, passkeys, secret settings or the Stash key, so Stash values stay sealed. Not device data.",
   "settings.panel.danger.reset.description": "Erases every setting, secret and record on this server. Backups and their key stay.",
+  "settings.panel.danger.reset.tunnel": "Popcan is open to the internet at {panel} through your Cloudflare account. Disconnect the tunnel first, or its parts stay there.",
+  "settings.panel.danger.reset.tunnelOpen": "Go to the tunnel",
   "settings.panel.danger.reset.type": "Type reset to confirm",
   "settings.panel.danger.reset.warning": "Popcan forgets the owner, every setting, Stash entry, Wallet item and Inbox message, and deletes the Stash key. The backups on this server and their key stay. A new setup link appears in the server log. This cannot be undone, except by restoring a backup.",
   "settings.panel.doctor.binder": "Binder",

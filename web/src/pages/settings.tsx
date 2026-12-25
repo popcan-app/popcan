@@ -43,7 +43,7 @@ import {
   Smartphone,
 } from "lucide-react"
 import { useMemo, useState } from "react"
-import { agentForget, systemAbout, systemDoctor, systemLicences, systemReset } from "../api/api.gen"
+import { agentForget, systemAbout, systemDoctor, systemLicences, systemReset, tunnelGet } from "../api/api.gen"
 import { type MessageKey, t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { attempt } from "../lib/act"
@@ -440,6 +440,7 @@ function Appearance({ s }: { s: Settings }) {
 function Danger() {
   const [open, setOpen] = useState(false)
   const [word, setWord] = useState("")
+  const tunnel = useQuery("tunnel", () => tunnelGet()).data?.panel || undefined
   return (
     <>
       <SettingsGroup title={t("settings.danger.export.title")}>
@@ -478,6 +479,16 @@ function Danger() {
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent {...kitProps.dialogContent} title={t("settings.danger.reset.label")}>
           <p className="text-sm text-muted-foreground">{t("settings.panel.danger.reset.warning")}</p>
+          {tunnel && (
+            <div className="grid justify-items-start gap-2">
+              <p role="status" className="text-sm text-danger">
+                {t("settings.panel.danger.reset.tunnel", { panel: tunnel })}
+              </p>
+              <Button size="sm" onClick={() => navigate("/settings/network")}>
+                {t("settings.panel.danger.reset.tunnelOpen")}
+              </Button>
+            </div>
+          )}
           <Field label={t("settings.panel.danger.reset.type")}>
             <Input value={word} onChange={(e) => setWord(e.currentTarget.value)} autoComplete="off" />
           </Field>
@@ -485,7 +496,7 @@ function Danger() {
             <Button onClick={() => setOpen(false)}>{t("common.action.cancel")}</Button>
             <Button
               variant="danger"
-              disabled={word !== "reset"}
+              disabled={word !== "reset" || tunnel !== undefined}
               onClick={() =>
                 void attempt(async () => {
                   await systemReset({ confirm: word })

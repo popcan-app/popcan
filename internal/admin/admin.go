@@ -82,17 +82,18 @@ type AdminCheck struct {
 }
 
 type Service struct {
-	db      *sql.DB
-	q       *db.Queries
-	data    string
-	version string
-	now     func() time.Time
-	started time.Time
-	probe   doctor.Probe
-	phone   func(context.Context) doctor.Result
-	secrets []string
-	resets  []func(context.Context) error
-	forget  func(context.Context) (Forgotten, error)
+	db       *sql.DB
+	q        *db.Queries
+	data     string
+	version  string
+	now      func() time.Time
+	started  time.Time
+	probe    doctor.Probe
+	phone    func(context.Context) doctor.Result
+	secrets  []string
+	resets   []func(context.Context) error
+	mayReset func(context.Context) error
+	forget   func(context.Context) (Forgotten, error)
 }
 
 type Options struct {
@@ -113,6 +114,9 @@ func New(o Options) *Service {
 	slices.Sort(sec)
 	return &Service{db: o.DB, q: o.Q, data: o.DataDir, version: o.Version, now: o.Now, started: o.Now(), probe: o.Probe, phone: o.Phone, secrets: sec, forget: o.Forget}
 }
+
+// MayReset sets what can still speak against a reset, before anything is erased.
+func (s *Service) MayReset(f func(context.Context) error) { s.mayReset = f }
 
 func (s *Service) OnReset(f func(context.Context) error) { s.resets = append(s.resets, f) }
 
@@ -394,6 +398,11 @@ func (s *Service) Reset(ctx context.Context, confirm string) error {
 	if confirm != ResetPhrase {
 		return ErrConfirm
 	}
+	if s.mayReset != nil {
+		if err := s.mayReset(ctx); err != nil {
+			return err
+		}
+	}
 	conn, err := s.db.Conn(ctx)
 	if err != nil {
 		return err
@@ -416,7 +425,7 @@ func (s *Service) Reset(ctx context.Context, confirm string) error {
 			return err
 		}
 	}
-	if err := tx.Commit(); err != nil {
+	if err := errors.Join(tx.Commit(), conn.Close()); err != nil {
 		return err
 	}
 	var errs []error

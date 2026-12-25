@@ -2,10 +2,12 @@ package app
 
 import (
 	"context"
+	"net/http"
 	"os"
 	"path/filepath"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/calls"
 
 	"github.com/popcan-app/popcan/internal/admin"
@@ -149,6 +151,12 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 		s.Counts["news"] = a.Surfaces.Link.News(ctx, "", link.FilterAll).Unread
 	}))
 
+	a.Surfaces.Admin.MayReset(func(ctx context.Context) error {
+		if a.tunnel != nil && a.tunnel.On(ctx) {
+			return api.Coded(http.StatusConflict, "tunnel", "disconnect the Cloudflare tunnel first, or what Popcan made there stays in your account")
+		}
+		return nil
+	})
 	a.Surfaces.Admin.OnReset(func(ctx context.Context) error {
 		a.Settings.Forget()
 		if a.tunnel != nil {
