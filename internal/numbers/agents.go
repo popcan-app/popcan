@@ -202,8 +202,12 @@ func (s *Service) approvedFailed(ctx context.Context, p db.TelPending, cause err
 	if s.approvals == nil {
 		return thread
 	}
+	event := thread
+	if !kept {
+		event = ""
+	}
 	to := p.Peer
-	if name := s.contactNames(ctx)[telephony.Normalize(p.Peer)]; name != "" {
+	if name := s.contactNames(ctx)[telephony.Normalize(p.Peer)]; name != "" && event != "" {
 		to = name + " (" + p.Peer + ")"
 	}
 	body := "To " + to
@@ -211,10 +215,6 @@ func (s *Service) approvedFailed(ctx context.Context, p db.TelPending, cause err
 		body += " from " + name
 	}
 	body += ". " + failReason(cause) + "."
-	event := thread
-	if !kept {
-		event = ""
-	}
 	if _, err := s.approvals.Post(ctx, inbox.Message{
 		Kind: inbox.KindMessage, Sender: "Numbers", SenderKey: "numbers:failed", Title: failTitle(cause), Body: body, Event: event,
 	}); err != nil {

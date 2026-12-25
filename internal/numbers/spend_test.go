@@ -289,6 +289,9 @@ func TestApprovedSendForReleasedLine(t *testing.T) {
 	e := setup(t)
 	_, line := connectTwilio(t, e)
 	ctx := context.Background()
+	if _, err := e.a.Store.DB.ExecContext(ctx, `INSERT INTO contacts (id, name, sort_key, phones, created_at, updated_at) VALUES ('c1', 'Mira Okafor', 'mira', '[{"label":"mobile","value":"+1 555 0142"}]', 1, 1)`); err != nil {
+		t.Fatal(err)
+	}
 	r, err := e.svc.Send(ctx, Viewer{TokenID: "tok1"}, SmsSendInput{Line: line.ID, To: "+15550142", Text: "hi"})
 	if err != nil {
 		t.Fatal(err)
