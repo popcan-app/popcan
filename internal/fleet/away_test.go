@@ -517,3 +517,28 @@ func TestAnUpdateAskedForWhileTheOneOfTheNightIsLeftComesAfterIt(t *testing.T) {
 		t.Fatalf("%+v, order %d", d, m.ordered())
 	}
 }
+
+func TestAHalfPhoneWhoseMachineIsAwayLosesNoTry(t *testing.T) {
+	t.Parallel()
+	m, p, c := distantEnv(t, true)
+	var told []error
+	m.restored = func(_ context.Context, _ string, err error) { told = append(told, err) }
+	id := mine(t, m)
+	if err := errors.Join(m.halt(t.Context()), m.write(t.Context(), chore{Kind: choreRestore, Snapshot: id, Half: true, Tries: 1})); err != nil {
+		t.Fatal(err)
+	}
+	p.set(nil, wire.ErrAway, false)
+	ticks(t, m, c, 50)
+	r, err := m.row(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if left, ok := leftover(r); !ok || !left.Half || left.Held || left.Tries != 1 || len(told) != 0 {
+		t.Fatalf("%+v %v", left, told)
+	}
+	p.set(nil, nil, false)
+	ticks(t, m, c, 3)
+	if len(told) != 1 || told[0] != nil || seen(t, m).State != devices.Running {
+		t.Fatal(told, seen(t, m))
+	}
+}
