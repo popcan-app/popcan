@@ -135,7 +135,7 @@ func (q *Queries) SignInAfter(ctx context.Context, arg SignInAfterParams) (Signi
 
 const signInAgreed = `-- name: SignInAgreed :one
 SELECT COUNT(*) FROM signin_requests WHERE caller = ?1 AND chat = ?2 AND app = ?3 AND site = ?4
-AND status = 'answered' AND by_owner = 0 AND asked != '[]' AND asked != 'null' AND closed_at > ?5
+AND status = 'answered' AND by_owner = 0 AND asked != '[]' AND asked != 'null' AND reference LIKE 'stash:%' AND closed_at > ?5
 `
 
 type SignInAgreedParams struct {

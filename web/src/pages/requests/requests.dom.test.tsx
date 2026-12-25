@@ -297,10 +297,10 @@ test("who signs in on the phone says when that is done", async () => {
 test("Home says yes only where the row shows it all, and the bell is the same row", async () => {
   const offline: InboxItem = { ...base, id: "inb_2", title: "Restart the phone", body: "x", warning: "offline" }
   items = [pay, offline]
-  const device = { data: undefined, error: undefined, loading: false, updated: undefined, reload: () => undefined }
+  const quiet = { data: undefined, error: undefined, loading: false, updated: undefined, reload: () => undefined }
   history.replaceState(null, "", "/")
   for (const [place, node] of [
-    ["home", <NeedsYou key="h" device={device} />],
+    ["home", <NeedsYou key="h" device={quiet} setup={quiet} />],
     ["bell", <InboxList key="b" status={undefined} go={() => undefined} />],
   ] as const) {
     posts = []
@@ -326,8 +326,8 @@ test("Home says yes only where the row shows it all, and the bell is the same ro
 
 test("a short question is answered under its row, which then says what changed nothing", async () => {
   items = [{ ...base, kind: "question", title: "Which train?", options: ["08:10", "09:40"] }]
-  const device = { data: undefined, error: undefined, loading: false, updated: undefined, reload: () => undefined }
-  show(<NeedsYou device={device} />)
+  const quiet = { data: undefined, error: undefined, loading: false, updated: undefined, reload: () => undefined }
+  show(<NeedsYou device={quiet} setup={quiet} />)
   await click(await find("Answer"))
   await click(await until(() => document.querySelectorAll("[data-slot=radio-group-item]")[1], "the second train"))
   onPost = () => {

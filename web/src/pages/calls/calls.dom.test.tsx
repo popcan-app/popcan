@@ -533,7 +533,7 @@ test("a contact is called and written to, shows its conversations and is deleted
   await says(t("contacts.person.onLine", { line: "Home" }))
   await press(t("contacts.person.more", { name: "Marta" }))
   await press(t("contacts.person.delete"))
-  await says(t("contacts.person.deleteText"))
+  await says(t("contacts.delete.text"))
   expect(asked.some((a) => a.startsWith("DELETE"))).toBe(false)
   await press(t("common.action.cancel"))
   await press(t("contacts.person.messageValue", { number: "+1 555 0142" }))

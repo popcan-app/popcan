@@ -428,8 +428,10 @@ export default function SetupPage({ session, onSession }: { session: StateOutBod
     },
     async allow(answers) {
       const done = isStepDone("allow", progress)
-      if (answers.ask !== undefined && (answers.askTouched || !done))
-        await write(presetChanges(settingMap(await settingsList()), answers.ask ? "ask" : "alone"))
+      if (answers.ask !== undefined && (answers.askTouched || !done)) {
+        const saved = settingMap(await settingsList())
+        await write(presetChanges((key) => saved.get(key)?.value ?? "", answers.ask ? "ask" : "alone"))
+      }
       await write([
         ["network.mitm", String(answers.traffic)],
         ["apps.grantAll", String(answers.grants)],

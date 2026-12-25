@@ -284,7 +284,7 @@ test("a restart that needs a new sign-in is followed all the same", async () => 
   )
   await click(await button(t("backups.hero.restart")))
   await click(await button(t("backups.restart.do"), await dialog()))
-  await shows(t("app.reauth.title"))
+  await shows(t("auth.confirm.title"))
   answers["POST system/restart"] = () => json({})
   answers["POST session/password"] = () => json({})
   document.querySelector("[role=dialog] form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))

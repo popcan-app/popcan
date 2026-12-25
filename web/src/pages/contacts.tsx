@@ -3,7 +3,6 @@ import {
   AppIcon,
   Button,
   Checkbox,
-  ContactCard,
   ContactList,
   Dialog,
   DialogContent,
@@ -34,7 +33,6 @@ import {
   Search,
   Smartphone,
   Trash,
-  TriangleExclamationPoint,
   Upload,
 } from "lucide-react"
 import { useMemo, useState, type ReactNode } from "react"
@@ -92,8 +90,6 @@ import {
   labelsSetting,
   notReady,
   parseLabels,
-  phoneLabelKey,
-  primaryPeer,
   readLevel,
   updateApp,
   visibilityInput,
@@ -105,7 +101,6 @@ import {
 } from "./contacts-model"
 
 const searchIcon = <Search aria-hidden />
-const warnIcon = <TriangleExclamationPoint aria-hidden className="size-3.5 shrink-0" />
 
 function keepLabels(lines: string[], old: readonly ContactValue[]): ContactValue[] {
   return lines.map((value) => ({ value, label: old.find((o) => o.value === value)?.label }))
@@ -196,20 +191,6 @@ function Editor({
         </form>
       </DialogContent>
     </Dialog>
-  )
-}
-
-function DuplicateNotice({ other, onMerge }: { other: ContactItem; onMerge: () => void }) {
-  return (
-    <div className="flex min-w-0 items-center gap-2 rounded-lg bg-warn-soft px-2.5 py-2 text-xs text-warn">
-      {warnIcon}
-      <span className="min-w-0 flex-1 truncate">
-        <bdi>{t("contacts.dup.notice", { name: other.name })}</bdi>
-      </span>
-      <Button size="sm" onClick={onMerge}>
-        {t("inbox.contacts.people.merge")}
-      </Button>
-    </div>
   )
 }
 
@@ -428,8 +409,8 @@ export function PeopleTab({
       />
       {deleting ? (
         <DeleteQuestion
-          title={t("contacts.deleteQuestion", { name: deleting.name })}
-          text={t("contacts.person.deleteText")}
+          title={t("contacts.delete.title", { name: deleting.name })}
+          text={t("contacts.delete.text")}
           onClose={() => setDeleting(undefined)}
           onConfirm={() =>
             void attempt(() =>
@@ -872,7 +853,6 @@ export default function Page({ match }: RouteProps) {
     lines: callLines.lines,
     voice: callLines.voice,
     outgoing: settings.get("calls.outgoingLine"),
-    toText: callLines.toText,
   }
   const count = useQuery("contacts-count", () => contactsList({ limit: 1 }))
   const syncStatus = useSyncStatus()

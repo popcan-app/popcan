@@ -5944,7 +5944,7 @@
           },
           "event": {
             "$ref": "#/components/schemas/ConversationEvent",
-            "description": "The newest event, or the newest one that fits the filter and the search"
+            "description": "The newest event that is not from a blocked number, or the newest one that fits the filter and the search"
           },
           "id": {
             "description": "The SMS conversation, or the first call when there are no messages; it changes when that comes or goes, the id of any message or call in it keeps working",
@@ -15160,6 +15160,30 @@
         ],
         "type": "object"
       },
+      "NumberCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "cost": {
+            "description": "Why the call may cost extra; Popcan asks before it dials",
+            "enum": [
+              "premium",
+              "shared",
+              "satellite",
+              "short"
+            ],
+            "type": "string"
+          },
+          "problem": {
+            "description": "Why it cannot be called from this line",
+            "enum": [
+              "emergency",
+              "invalid"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "Numbers-blockRequest": {
         "additionalProperties": false,
         "properties": {
@@ -18908,6 +18932,20 @@
       "SharedPage": {
         "additionalProperties": false,
         "properties": {
+          "accepted": {
+            "description": "Functions of the version visitors get. Empty while the page is private",
+            "items": {
+              "$ref": "#/components/schemas/SharedFunction"
+            },
+            "type": "array"
+          },
+          "acceptedUnasked": {
+            "description": "Bookings of the version visitors get that go into the calendar without the owner's yes",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "ask": {
             "description": "The owner is asked before each update. Off, a later version that wants nothing new goes online by itself",
             "type": "boolean"
@@ -18971,6 +19009,10 @@
             },
             "type": "array"
           },
+          "newSecret": {
+            "description": "The version in the workspace asks for a password or a card number, and the published one does not ask for that",
+            "type": "boolean"
+          },
           "newUnasked": {
             "description": "Those of unasked that the published version does not have",
             "items": {
@@ -19013,7 +19055,7 @@
             "type": "string"
           },
           "waiting": {
-            "description": "The version in the workspace waits for the owner: update because ask is on, rights because it wants more than was accepted. Visitors get the published one meanwhile",
+            "description": "The version in the workspace waits for the owner: update because ask is on, rights because it wants more than was accepted or newly asks visitors for a password or a card number. Visitors get the published one meanwhile",
             "enum": [
               "update",
               "rights"
@@ -19039,6 +19081,9 @@
           "unasked",
           "newUnasked",
           "secretFields",
+          "accepted",
+          "acceptedUnasked",
+          "newSecret",
           "links"
         ],
         "type": "object"
@@ -32653,6 +32698,69 @@
         ]
       }
     },
+    "/api/v1/calls/number": {
+      "get": {
+        "operationId": "calls-number-check",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "line",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NumberCheck"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "numbers.write"
+            ]
+          }
+        ],
+        "summary": "Whether a typed number can be called from a line, and whether that may cost extra",
+        "tags": [
+          "Calls"
+        ]
+      }
+    },
     "/api/v1/calls/overview": {
       "get": {
         "operationId": "calls-overview",
@@ -34349,12 +34457,12 @@
             }
           },
           {
-            "description": "Rows show the newest event that fits; a message or call that was blocked is in no other filter",
+            "description": "Rows show the newest event that fits; likely spam is in blocked and all, what a blocked number sent only in blocked",
             "explode": false,
             "in": "query",
             "name": "filter",
             "schema": {
-              "description": "Rows show the newest event that fits; a message or call that was blocked is in no other filter",
+              "description": "Rows show the newest event that fits; likely spam is in blocked and all, what a blocked number sent only in blocked",
               "enum": [
                 "all",
                 "unread",
@@ -37762,51 +37870,6 @@
           }
         ],
         "summary": "Start a copy of the phone in the background; the phone stops for it and comes back, and work and lastWork of the phone say how it goes (owner session only)",
-        "tags": [
-          "Devices"
-        ]
-      }
-    },
-    "/api/v1/device/snapshots/{snapshot}": {
-      "delete": {
-        "operationId": "devices-snapshots-delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "snapshot",
-            "required": true,
-            "schema": {
-              "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": [
-              "devices.write"
-            ]
-          }
-        ],
-        "summary": "Delete a snapshot (owner session only)",
         "tags": [
           "Devices"
         ]

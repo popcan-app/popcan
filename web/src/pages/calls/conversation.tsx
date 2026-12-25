@@ -278,7 +278,9 @@ function Foot({
         {t("callsp.foot.paused.text")}
       </CannotReply>
     )
-  return <Composer key={talk.peer} name={talkName(talk)} peer={talk.peer} line={line} thread={talk.thread} onSend={onSend} />
+  return (
+    <Composer key={talk.peer} name={talkName(talk)} peer={talk.peer} line={line} thread={talk.thread} onSend={onSend} />
+  )
 }
 
 /** Sends a message. A provider that did not take it leaves it in the conversation, where it can be sent again. */

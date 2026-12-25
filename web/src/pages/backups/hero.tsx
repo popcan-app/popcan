@@ -11,7 +11,14 @@ import { Act, Command, Hero, momentOf, RESTART } from "./bits"
 
 const DAYS = 7
 const FAILED = { "no-space": "failedRoom", "too-large": "failedLarge", interrupted: "failedCut" } as const
-const RESTORE = { failed: "failed", "no-space": "noSpace", damaged: "damaged", newer: "newer", key: "key" } as const
+const RESTORE = {
+  failed: "failed",
+  "no-space": "noSpace",
+  damaged: "damaged",
+  newer: "newer",
+  older: "older",
+  key: "key",
+} as const
 const NOT_KEPT = { "no-space": "noSpace", failed: "failed", key: "key" } as const
 
 export interface HeroActions {

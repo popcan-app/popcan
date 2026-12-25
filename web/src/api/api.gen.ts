@@ -1630,7 +1630,7 @@ export type ConversationList = {
 export type ConversationRow = {
   /** The owner blocked the number */
   blocked: boolean
-  /** The newest event, or the newest one that fits the filter and the search */
+  /** The newest event that is not from a blocked number, or the newest one that fits the filter and the search */
   event: ConversationEvent
   /** The SMS conversation, or the first call when there are no messages; it changes when that comes or goes, the id of any message or call in it keeps working */
   id: string
@@ -4124,6 +4124,13 @@ export type NetRulesTestRequest = {
   time?: string
 }
 
+export type NumberCheck = {
+  /** Why the call may cost extra; Popcan asks before it dials */
+  cost?: "premium" | "shared" | "satellite" | "short"
+  /** Why it cannot be called from this line */
+  problem?: "emergency" | "invalid"
+}
+
 export type NumbersBlockRequest = {
   blocked: boolean
   number: string
@@ -5169,6 +5176,10 @@ export type SharedLinkInput = {
 }
 
 export type SharedPage = {
+  /** Functions of the version visitors get. Empty while the page is private */
+  accepted: SharedFunction[]
+  /** Bookings of the version visitors get that go into the calendar without the owner's yes */
+  acceptedUnasked: string[]
   /** The owner is asked before each update. Off, a later version that wants nothing new goes online by itself */
   ask: boolean
   built: number
@@ -5189,6 +5200,8 @@ export type SharedPage = {
   newMutates: string[]
   /** What the version in the workspace may use and the published one may not */
   newNeeds: string[]
+  /** The version in the workspace asks for a password or a card number, and the published one does not ask for that */
+  newSecret: boolean
   /** Those of unasked that the published version does not have */
   newUnasked: string[]
   /** The owner opened the preview of this version, so it can be published */
@@ -5204,7 +5217,7 @@ export type SharedPage = {
   unasked: string[]
   /** The version in the workspace, which publishing names */
   version: string
-  /** The version in the workspace waits for the owner: update because ask is on, rights because it wants more than was accepted. Visitors get the published one meanwhile */
+  /** The version in the workspace waits for the owner: update because ask is on, rights because it wants more than was accepted or newly asks visitors for a password or a card number. Visitors get the published one meanwhile */
   waiting?: "update" | "rights"
 }
 
@@ -7696,6 +7709,11 @@ export function callsNoticeSet(body: CallNoticeInput, options?: RequestOptions):
   return request<CallNotice>("PUT", `/api/v1/calls/notice`, undefined, body, options)
 }
 
+/** Whether a typed number can be called from a line, and whether that may cost extra */
+export function callsNumberCheck(params: { line: string; to: string }, options?: RequestOptions): Promise<NumberCheck> {
+  return request<NumberCheck>("GET", `/api/v1/calls/number`, { "line": params.line, "to": params.to }, undefined, options)
+}
+
 /** SIP accounts, voicemail per line, calls in progress and counts */
 export function callsOverview(options?: RequestOptions): Promise<CallsOverview> {
   return request<CallsOverview>("GET", `/api/v1/calls/overview`, undefined, undefined, options)
@@ -8164,11 +8182,6 @@ export function devicesSettings(body: DeviceSettings, options?: RequestOptions):
 /** Start a copy of the phone in the background; the phone stops for it and comes back, and work and lastWork of the phone say how it goes (owner session only) */
 export function devicesSnapshotsCreate(body: DevicesSnapshotsCreateRequest, options?: RequestOptions): Promise<Device> {
   return request<Device>("POST", `/api/v1/device/snapshots`, undefined, body, options)
-}
-
-/** Delete a snapshot (owner session only) */
-export function devicesSnapshotsDelete(params: { snapshot: string }, options?: RequestOptions): Promise<void> {
-  return request<void>("DELETE", `/api/v1/device/snapshots/${encodeURIComponent(String(params.snapshot))}`, undefined, undefined, options)
 }
 
 /** List snapshots of the phone */

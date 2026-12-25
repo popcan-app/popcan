@@ -83,7 +83,9 @@ export function draftOf(p: SetupProgress, settings: Values, agreements: Agreemen
     const view = agreements.services.find((s) => s.service === service)
     return view?.acceptedAt === undefined && !isStepDone("services", p) ? true : view?.on === true
   }
-  const preset = (["ask", "alone"] as const).find((id) => presetChanges(settings, id).length === 0)
+  const preset = (["ask", "alone"] as const).find(
+    (id) => presetChanges((key) => settings.get(key)?.value ?? "", id).length === 0,
+  )
   return {
     ...BLANK,
     ...accessOf(settings),

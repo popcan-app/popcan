@@ -461,7 +461,9 @@ export function WaitDialog({
   onClose: () => void
   onOpened: (wait: CallWait) => void
 }) {
-  const [line, setLine] = useState((lines.find((l) => l.id === first) ?? lines.find((l) => l.id === outgoing) ?? lines[0])?.id ?? "")
+  const [line, setLine] = useState(
+    (lines.find((l) => l.id === first) ?? lines.find((l) => l.id === outgoing) ?? lines[0])?.id ?? "",
+  )
   const [mode, setMode] = useState<WaitMode>("unknown")
   const [from, setFrom] = useState("")
   const [error, setError] = useState<string>()
