@@ -62,6 +62,16 @@ func TestNoWayAroundARule(t *testing.T) {
 		"    image: example.com/a:1":                                                  spec.KeyTwice,
 		"    environment: { A: 1, A: 2 }":                                             spec.KeyTwice,
 		"    environment: { \"A\\n\": 1 }":                                            spec.BadName,
+		"    environment: { A: \"a\\0b\" }":                                           spec.BadValue,
+		"    ports: [010]":                                                            spec.BadValue,
+		"    ports: [{ target: 010 }]":                                                spec.BadValue,
+		"    extra_hosts: ['a=::ffff:0.0.0.0']":                                       spec.MachineAddress,
+		"    volumes: [/a/b, /a-b]":                                                   spec.FolderTwice,
+		"    volumes: [{ type: tmpfs, source: /etc, target: /a }]":                    spec.WrongForm,
+		"    volumes: [{ type: bind, source: ./a, target: /a, tmpfs: { size: 1m } }]": spec.WrongForm,
+		"    volumes: ['v:/v']\nvolumes: { v: { x-popcan: { folder: $OTHER } } }":     spec.BadValue,
+		"    mem_limit: 1g\n    deploy: { resources: { limits: { memory: 2g } } }":    spec.KeyTwice,
+		"x-popcan: { version: 1, conect: }":                                           spec.UnknownLine,
 		"    container_name: 'a b'":                                                   spec.BadName,
 		"    env_file: [{ path: /etc/shadow }]":                                       spec.NotSupported,
 		"x-popcan: { version: 1, secrets: { ../mail/x: { make: password } } }":        spec.BadName,
@@ -114,6 +124,37 @@ func TestASecretThatIsNotAskedForIsNotUsed(t *testing.T) {
 	}
 }
 
+func TestAnImageIsNotOnTheMachineItself(t *testing.T) {
+	t.Parallel()
+	for _, image := range []string{"localhost:5000/a:1", "localhost.:5000/a:1", "a.localhost/a:1", "127.0.0.1/a:1", "127.1:80/a:1", "0x7f.1/a:1", "2130706433:80/a:1"} {
+		if _, lines := Read(Files{Compose: []byte("name: demo\nservices: { web: { image: '" + image + "' } }")}, berlin); !slices.Contains(codes(lines), spec.BadImage) {
+			t.Errorf("%s: %v", image, lines)
+		}
+	}
+}
+
+func TestAnOverrideAddsToTheOtherForm(t *testing.T) {
+	t.Parallel()
+	plan, lines := Read(Files{
+		Compose:  []byte(web("    extra_hosts: { a: 192.0.2.1 }\n    tmpfs: /a\n    ports: ['80']")),
+		Override: []byte("services: { web: { extra_hosts: ['b:192.0.2.2'], tmpfs: [/b] }, more: !override { image: 'example.com/b:1', privileged: !reset null } }"),
+	}, berlin)
+	if spec.Blocked(lines) || len(plan.Services) != 2 {
+		t.Fatalf("%v", lines)
+	}
+	if s, _ := plan.Service("web"); len(s.Hosts) != 2 || len(s.Mounts) != 2 {
+		t.Errorf("%v %v", s.Hosts, s.Mounts)
+	}
+}
+
+func TestALineNamesItsServiceWithADot(t *testing.T) {
+	t.Parallel()
+	_, lines := Read(Files{Compose: []byte("name: demo\nservices: { my.app: { image: 'example.com/a:1', privileged: true } }")}, berlin)
+	if len(lines) != 1 || lines[0].Service != "my.app" {
+		t.Errorf("%v", lines)
+	}
+}
+
 func TestLimits(t *testing.T) {
 	t.Parallel()
 	many := func(n int, line string) string {
@@ -135,6 +176,8 @@ func TestLimits(t *testing.T) {
 		"flow":      {web("x-a: " + strings.Repeat("[", 9000)), spec.NotYAML},
 		"key":       {web("    " + strings.Repeat("k", MaxKey+1) + ": 1"), spec.AboveLimit},
 		"text":      {"name: demo\nx-a: &a " + strings.Repeat("t", 200<<10) + "\nx-b: [*a, *a, *a, *a, *a, *a]\n", spec.TooMuch},
+		"bad keys":  {"name: demo\nx-a: &a {" + strings.Repeat("[]: ,", 20000) + "}\nx-b: [" + strings.Repeat("*a,", 30000) + "]\n", spec.TooMuch},
+		"plan":      {web("    command: [&a \"" + strings.Repeat("<", 200<<10) + "\", *a, *a, *a]"), spec.TooMuch},
 		"lines":     {web(many(MaxLines+5, "    unknown%d: 1\n")), spec.TooMuch},
 	} {
 		_, lines := Read(Files{Compose: []byte(c.file)}, berlin)

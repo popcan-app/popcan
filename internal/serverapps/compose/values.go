@@ -29,6 +29,10 @@ func (r *reader) word(n *node) (string, bool) {
 		r.refuse(n, spec.SecretHere, "")
 		return "", false
 	}
+	if n.tag == "!!int" && s == n.raw && !canonical(n) {
+		r.refuse(n, spec.BadValue, s)
+		return "", false
+	}
 	return s, true
 }
 

@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -91,6 +92,9 @@ func Read(files Files, vars Vars) (spec.Plan, []spec.Line) {
 	}
 	if spec.Blocked(lines) {
 		return spec.Plan{}, lines
+	}
+	if _, err := spec.Encode(r.plan); err != nil {
+		return spec.Plan{}, append(lines, spec.Line{Answer: spec.Refused, Code: spec.TooMuch, File: File, Line: 1, Column: 1, Detail: strconv.Itoa(spec.MaxPlan)})
 	}
 	return r.plan, lines
 }
@@ -215,7 +219,7 @@ func (r *reader) say(answer spec.Answer, n *node, code spec.Code, detail string)
 	}
 	r.lines = append(r.lines, spec.Line{
 		Answer: answer, Code: code, File: n.file, Line: n.line, Column: n.column,
-		Path: textcap.Line(n.path, maxDetail), Service: textcap.Line(under(n.path), maxDetail), Detail: textcap.Line(detail, maxDetail),
+		Path: textcap.Line(n.path, maxDetail), Service: textcap.Line(n.owner, maxDetail), Detail: textcap.Line(detail, maxDetail),
 	})
 }
 

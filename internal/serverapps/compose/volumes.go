@@ -98,7 +98,7 @@ func (r *reader) topVolumes(n *node) {
 						r.refuse(n, spec.PathUp, s)
 						return
 					}
-					if v.shared, ok = folderName(s); !ok || s == "" {
+					if v.shared, ok = folderName(s); !ok || s == "" || strings.Contains(s, "$") {
 						r.refuse(n, spec.BadValue, s)
 					}
 				}})
@@ -236,6 +236,12 @@ func (r *reader) long(n *node, m *spec.Mount, source, to, kind *string) bool {
 		return false
 	}
 	switch {
+	case *kind == "tmpfs" && *source != "":
+		r.refuse(n.get("source"), spec.WrongForm, "source")
+		return false
+	case *kind != "tmpfs" && !n.get("tmpfs").empty():
+		r.refuse(n.get("tmpfs"), spec.WrongForm, "tmpfs")
+		return false
 	case *to == "":
 		r.refuse(n, spec.Missing, "target")
 		return false
@@ -252,7 +258,7 @@ func (r *reader) source(s *spec.Service, n *node, source, kind string, m *spec.M
 	switch {
 	case named && source == "":
 		folder := s.Name + "-" + strings.ReplaceAll(strings.Trim(m.Target, "/"), "/", "-")
-		return false, r.own(n, m, folder, "volume:"+folder)
+		return false, r.own(n, m, folder, "unnamed:"+s.Name+":"+m.Target)
 	case named:
 		v, declared := r.volumes[source]
 		if !declared {
@@ -395,9 +401,11 @@ func (r *reader) useConfigs(s *spec.Service, n *node) {
 				"uid":    r.drop(spec.MountOption, "uid"),
 				"gid":    r.drop(spec.MountOption, "gid"),
 				"mode": func(n *node) {
-					if v, ok := r.match(n, fileMode); ok {
-						r.say(spec.Dropped, n, spec.MountOption, v)
+					if fileMode.MatchString(n.raw) {
+						r.say(spec.Dropped, n, spec.MountOption, n.raw)
+						return
 					}
+					r.refuse(n, spec.BadValue, n.raw)
 				},
 			})
 		} else {

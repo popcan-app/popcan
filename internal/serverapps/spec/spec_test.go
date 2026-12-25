@@ -81,6 +81,20 @@ func TestDiffWeighsWhatChanged(t *testing.T) {
 	}
 }
 
+func TestAnotherPageBehindTheSignInOfTheAppNeedsTheOwner(t *testing.T) {
+	t.Parallel()
+	old, moved := demo(), demo()
+	old.Web.SignIn, moved.Web.SignIn = spec.SignInApp, spec.SignInApp
+	old.Web.Open, moved.Web.Open = nil, nil
+	moved.Web.Port = 9000
+	if !spec.NeedsOwner(spec.Diff(old, moved)) {
+		t.Error("moved without a question")
+	}
+	if spec.NeedsOwner(spec.Diff(old, old)) {
+		t.Error("asked about nothing")
+	}
+}
+
 func TestWishes(t *testing.T) {
 	t.Parallel()
 	p := demo()
@@ -121,6 +135,7 @@ func TestAPlanIsStoredAndComesBack(t *testing.T) {
 	}
 	for _, bad := range []string{
 		"", "{}", "[]", `{"app":"a","more":1}`, `{"app":"a"} {}`, `{"app":"a","services":[{"command":[null]}]}`,
+		string(b[:len(b)-1]) + `,"app":"other"}`, string(b) + "\n",
 		`{"app":"a","services":[{"command":[[{"text":"a","secret":"b"}]]}]}`,
 	} {
 		if _, err := spec.Decode([]byte(bad)); !errors.Is(err, spec.ErrPlan) {

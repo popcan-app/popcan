@@ -20,9 +20,35 @@ func (r *reader) shape(root *node) {
 				r.pairs(f.node)
 			case "depends_on", "networks":
 				r.names(f.node)
+			case "tmpfs":
+				listed(f.node)
+			case "extra_hosts":
+				hostList(f.node)
 			}
 		}
 	}
+}
+
+func listed(n *node) {
+	if n.kind != scalar {
+		return
+	}
+	item := *n
+	item.op = ""
+	n.kind, n.items = list, []*node{&item}
+}
+
+func hostList(n *node) {
+	if n.kind != mapping || slices.ContainsFunc(n.keys, func(f field) bool { return f.node.kind != scalar || f.node.op != "" }) {
+		return
+	}
+	for _, f := range n.keys {
+		item := *f.node
+		item.line, item.column = f.at.line, f.at.column
+		item.text = append(spec.Plain(f.name+"="), item.text...)
+		n.items = append(n.items, &item)
+	}
+	n.kind, n.keys = list, nil
 }
 
 func (r *reader) pairs(n *node) {
@@ -85,8 +111,8 @@ func (r *reader) names(n *node) {
 
 func join(base, over *node, path []string) *node {
 	switch {
-	case over.op != "", base == nil:
-		return over
+	case over.op != "":
+		return settle(over)
 	case over.kind == none && base.kind != none:
 		if len(path) == 4 && path[2] == "environment" {
 			return over
@@ -97,7 +123,7 @@ func join(base, over *node, path []string) *node {
 	case base.kind == list && over.kind == list && !replaced(path):
 		return joinLists(base, over, path)
 	}
-	return over
+	return settle(over)
 }
 
 func replaced(path []string) bool {
@@ -114,19 +140,22 @@ func replaced(path []string) bool {
 func joinMaps(base, over *node, path []string) *node {
 	out := *base
 	out.keys = slices.Clone(base.keys)
+	at, gone := map[string]int{}, map[string]bool{}
+	for i, f := range base.keys {
+		at[f.name] = i
+	}
 	for _, f := range over.keys {
-		i := slices.IndexFunc(out.keys, func(b field) bool { return b.name == f.name })
+		i, had := at[f.name]
 		switch {
 		case f.node.op == "!reset":
-			if i >= 0 {
-				out.keys = slices.Delete(out.keys, i, i+1)
-			}
-		case i < 0:
+			gone[f.name] = true
+		case !had:
 			out.keys = append(out.keys, field{f.name, f.at, settle(f.node)})
 		default:
 			out.keys[i] = field{f.name, f.at, join(out.keys[i].node, f.node, append(slices.Clone(path), f.name))}
 		}
 	}
+	out.keys = slices.DeleteFunc(out.keys, func(f field) bool { return gone[f.name] })
 	return &out
 }
 

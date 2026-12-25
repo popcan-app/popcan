@@ -89,7 +89,7 @@ func (r *reader) page(n *node) {
 
 func index(s string) string {
 	u, err := url.Parse(s)
-	if err != nil || s == "" || u.IsAbs() || u.Host != "" || !strings.HasPrefix(s, "/") || strings.HasPrefix(s, "//") || climbs(u.Path) || len(s) > 200 || !printable(s) {
+	if err != nil || s == "" || u.IsAbs() || u.Host != "" || !strings.HasPrefix(s, "/") || strings.HasPrefix(s, "//") || strings.Contains(s, `\`) || climbs(u.Path) || len(s) > 200 || !printable(s) {
 		return "/"
 	}
 	return s

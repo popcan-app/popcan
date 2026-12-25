@@ -137,7 +137,7 @@ func service(o, n Service, add func(Change)) {
 	rest := func(s Service) Service {
 		return Service{
 			Names: s.Names, Ports: s.Ports, Hosts: s.Hosts, Needs: s.Needs, Health: s.Health, Restart: s.Restart,
-			Stop: s.Stop, Init: s.Init, TTY: s.TTY, Stdin: s.Stdin, Limits: Limits{SharedMemory: s.Limits.SharedMemory},
+			Stop: s.Stop, Init: s.Init, TTY: s.TTY, Stdin: s.Stdin, Limits: Limits{SharedMemory: s.Limits.SharedMemory, OpenFilesFirst: s.Limits.OpenFilesFirst},
 		}
 	}
 	if !equal(rest(o), rest(n)) {
@@ -301,6 +301,10 @@ func web(o, n *Web, add func(Change)) {
 		}
 		add(Change{What: SignInChanged, Weight: w, Service: n.Service, Old: string(o.SignIn), New: string(n.SignIn)})
 	}
+	moved := o.Service != "" && (o.Service != n.Service || o.Port != n.Port)
+	if moved && o.SignIn == SignInApp && n.SignIn == SignInApp {
+		add(Change{What: SignInChanged, Weight: More, Service: n.Service, Old: string(o.SignIn), New: string(n.SignIn)})
+	}
 	was, now := set(o.Open), set(n.Open)
 	for _, path := range union(was, now) {
 		switch {
@@ -310,7 +314,7 @@ func web(o, n *Web, add func(Change)) {
 			add(Change{What: OpenPaths, Weight: Less, Service: n.Service, Subject: path, Old: path})
 		}
 	}
-	if len(n.Open) > 0 && o.Service != "" && (o.Service != n.Service || o.Port != n.Port) {
+	if moved {
 		for _, path := range n.Open {
 			if was[path] {
 				add(Change{What: OpenPaths, Weight: More, Service: n.Service, Subject: path, Old: path, New: path})

@@ -16,7 +16,7 @@ var ErrPlan = errors.New("spec: not a plan")
 // Encode writes equal plans as equal bytes.
 func Encode(p Plan) ([]byte, error) {
 	b, err := json.Marshal(p)
-	if err != nil {
+	if err != nil || len(b) > MaxPlan {
 		return nil, ErrPlan
 	}
 	return b, nil
@@ -33,6 +33,9 @@ func Decode(b []byte) (Plan, error) {
 		return Plan{}, ErrPlan
 	}
 	if _, err := d.Token(); !errors.Is(err, io.EOF) {
+		return Plan{}, ErrPlan
+	}
+	if again, err := Encode(p); err != nil || !bytes.Equal(again, b) {
 		return Plan{}, ErrPlan
 	}
 	return p, nil

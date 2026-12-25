@@ -20,11 +20,12 @@ A strict reader of compose files for server apps: `Read(files, vars)` answers a 
 - **`x-popcan`:** unknown fields are refused, known ones of later versions are refused as `later`.
 - **`x-casaos`:** title, icon and page are read, the rest is not looked at. The page of `x-popcan` comes first.
 - **Numbers** in `environment` are taken as they are written. `022` stays `022`, while docker compose makes 18 of it; `number-as-text` says so.
+- **Whole numbers elsewhere** have to be written plainly: `010` as a port is refused, because docker compose reads 8. One limit written in two places with two values is refused.
 - **Labels** are dropped; the port in one of Traefik and the name and icon of Homepage become suggestions.
 
 ## Limits
 
-256 KiB a file, depth 20, 20000 nodes and 1 MiB of text with every alias counted as often as it is used, 40 services, 500 entries in a list, keys of 256 bytes, 1000 answers. A second document, a key that stands twice and unknown tags are refused.
+256 KiB a file, depth 20, 20000 nodes and 1 MiB of text with every alias counted as often as it is used, a plan of 4 MiB, 40 services, 500 entries in a list, keys of 256 bytes, 1000 answers. A second document, a key that stands twice and unknown tags are refused.
 
 ## The YAML library
 

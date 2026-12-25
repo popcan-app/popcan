@@ -6,7 +6,6 @@ import (
 	"io"
 	"regexp"
 	"strconv"
-	"strings"
 
 	"go.yaml.in/yaml/v3"
 
@@ -32,6 +31,7 @@ type node struct {
 	op     string
 	file   string
 	path   string
+	owner  string
 	line   int
 	column int
 	failed bool
@@ -129,21 +129,24 @@ func (t *tree) stop(at *node, code spec.Code, limit int) {
 	}
 }
 
+func (t *tree) count(at *node, nodes, bytes int) bool {
+	t.nodes += nodes
+	t.bytes += bytes
+	switch {
+	case t.nodes > MaxNodes:
+		t.stop(at, spec.TooMuch, MaxNodes)
+	case t.bytes > MaxText:
+		t.stop(at, spec.TooMuch, MaxText)
+	}
+	return !t.tooBig
+}
+
 func (t *tree) take(y *yaml.Node, depth int) *node {
 	n := &node{file: t.file, line: y.Line, column: y.Column}
-	t.nodes++
-	t.bytes += len(y.Value)
-	switch {
-	case t.tooBig:
-		return n
-	case depth > MaxDepth:
+	if depth > MaxDepth {
 		t.stop(n, spec.TooDeep, MaxDepth)
-		return n
-	case t.nodes > MaxNodes:
-		t.stop(n, spec.TooMuch, MaxNodes)
-		return n
-	case t.bytes > MaxText:
-		t.stop(n, spec.TooMuch, MaxText)
+	}
+	if !t.count(n, 1, len(y.Value)) {
 		return n
 	}
 	if y.Kind == yaml.AliasNode {
@@ -204,10 +207,15 @@ func (t *tree) mapping(n *node, y *yaml.Node, depth int) {
 			k = k.Alias
 		}
 		if k.Kind != yaml.ScalarNode {
+			t.count(at, 1, 0)
 			t.r.refuse(at, spec.WrongForm, "")
 			continue
 		}
+		if !t.count(at, 0, len(k.Value)) {
+			return
+		}
 		if len(k.Value) > MaxKey {
+			t.count(at, 1, 0)
 			t.r.refuse(at, spec.AboveLimit, strconv.Itoa(MaxKey))
 			continue
 		}
@@ -252,29 +260,25 @@ func (t *tree) sources(n *node) []*node {
 	return nil
 }
 
-func name(n *node, path string) {
+func name(n *node, path string) { place(n, path, "") }
+
+func place(n *node, path, owner string) {
 	if len(path) > maxPath {
 		path = path[:maxPath]
 	}
-	n.path = path
+	n.path, n.owner = path, owner
 	for _, f := range n.keys {
-		p := f.name
+		p, o := f.name, owner
 		if path != "" {
 			p = path + "." + p
 		}
-		f.at.path = p
-		name(f.node, p)
+		if path == "services" {
+			o = f.name
+		}
+		f.at.path, f.at.owner = p, o
+		place(f.node, p, o)
 	}
 	for i, item := range n.items {
-		name(item, path+"["+strconv.Itoa(i)+"]")
+		place(item, path+"["+strconv.Itoa(i)+"]", owner)
 	}
-}
-
-func under(path string) string {
-	rest, ok := strings.CutPrefix(path, "services.")
-	if !ok {
-		return ""
-	}
-	service, _, _ := strings.Cut(rest, ".")
-	return service
 }

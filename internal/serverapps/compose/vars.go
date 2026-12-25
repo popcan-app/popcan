@@ -56,6 +56,9 @@ func (r *reader) expand(n *node) spec.Text {
 		n.failed = true
 		return spec.Text{}
 	}
+	if strings.ContainsRune(n.raw, 0) {
+		return fail(spec.BadValue, "")
+	}
 	for {
 		before, after, found := strings.Cut(rest, "$")
 		plain.WriteString(before)

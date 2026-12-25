@@ -9,6 +9,7 @@ networks:
 -- want --
 dropped one-network compose.yaml:5:5 services.web.networks ""
 dropped one-network compose.yaml:6:1 networks ""
+dropped one-network compose.yaml:7:41 networks.front.internal "internal"
 {
  "app": "demo",
  "copies": {

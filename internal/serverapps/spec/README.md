@@ -4,7 +4,7 @@ What a server app is after its file was read. Later parts see this and never the
 
 - `Plan` holds every value that is needed to run the app, with the defaults written out: services, the order to start them, folders with their owner, configs, secrets as references, the way to the internet, the page, the first login and the copies.
 - `Encode` writes equal plans as equal bytes, `Hash` is the SHA-256 of them. A plan holds no line numbers, so a comment in the file changes nothing. It holds what the file says in clear text, and `stash:<app>/<name>` where a value lies in the Stash.
-- `Decode` takes only what `Encode` writes, up to 4 MiB, and answers `ErrPlan` without a reason.
+- `Decode` takes only the very bytes `Encode` writes, up to 4 MiB, and answers `ErrPlan` without a reason.
 - `Plan.Wishes` is what the owner has to say yes to. It is worked out from the plan, so it cannot disagree with it.
 - `Line` is what became of a line of the file that is not simply used: `refused`, `asks`, `dropped` or `said`, with file, line, column, path, a code and the name it is about. There is no sentence in it. `Detail` is text of the file, cleaned and cut to 200 characters, never the value of a variable.
 
@@ -24,6 +24,10 @@ What a server app is after its file was read. Later parts see this and never the
 | `Order`                                                      | Every service after those it needs                                                                         |
 | `Port`                                                       | A port that exists inside. None is opened on the machine                                                   |
 
+## Folders may hold links
+
+A path here never climbs, but a folder is written by the app, and the app may leave a link in it. When `data` is mounted and `data/sub` is mounted too, now or in the next version of the file, `data/sub` can be a link to the folder of another app. Whoever makes, mounts, measures or copies a folder has to walk to it without following links.
+
 ## Differences
 
-`Diff` compares two plans by meaning. Each `Change` is `same`, `less` or `more`, and `NeedsOwner` is true when one is `more`: another source of an image, a new service from one, a new shared folder or write instead of read, a larger limit, a protection taken away, the internet, the page outside, the app's own sign-in, a path without sign-in. A changed variable is named without its value.
+`Diff` compares two plans by meaning. Each `Change` is `same`, `less` or `more`, and `NeedsOwner` is true when one is `more`: another source of an image, a new service from one, a new shared folder or write instead of read, a larger limit, a protection taken away, the internet, the page outside, the app's own sign-in, a path without sign-in, or another page behind either of these two. A changed variable is named without its value.

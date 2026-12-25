@@ -53,7 +53,7 @@ func (r *reader) know(base, over *node) {
 func (r *reader) strict(n *node, readers map[string]func(*node)) {
 	for _, f := range n.keys {
 		if _, ok := readers[f.name]; !ok {
-			readers[f.name] = r.never(spec.UnknownLine, f.name)
+			readers[f.name] = func(n *node) { r.refuse(n, spec.UnknownLine, f.name) }
 		}
 	}
 	r.each(n, readers)

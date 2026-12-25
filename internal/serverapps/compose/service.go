@@ -61,25 +61,31 @@ func (r *reader) service(f field) spec.Service {
 			r.alias(&s, n, v)
 		}
 	}
-	memory := func(n *node) {
-		if v, ok := r.size(n, minMemory, maxMemory); ok {
-			s.Limits.Memory = v
+	said := map[*int64]bool{}
+	once := func(n *node, to *int64, v int64, ok bool) {
+		switch {
+		case !ok:
+		case said[to] && *to != v:
+			r.refuse(n, spec.KeyTwice, n.raw)
+		default:
+			*to, said[to] = v, true
 		}
+	}
+	memory := func(n *node) {
+		v, ok := r.size(n, minMemory, maxMemory)
+		once(n, &s.Limits.Memory, v, ok)
 	}
 	processes := func(n *node) {
-		if v, ok := r.number(n, 1, maxProcesses); ok {
-			s.Limits.Processes = v
-		}
+		v, ok := r.number(n, 1, maxProcesses)
+		once(n, &s.Limits.Processes, v, ok)
 	}
 	cpus := func(n *node) {
-		if v, ok := r.cpus(n); ok {
-			s.Limits.MilliCPU = v
-		}
+		v, ok := r.cpus(n)
+		once(n, &s.Limits.MilliCPU, v, ok)
 	}
 	reserved := func(n *node) {
-		if v, ok := r.size(n, 0, maxMemory); ok {
-			hint = v
-		}
+		v, ok := r.size(n, 0, maxMemory)
+		once(n, &hint, v, ok)
 	}
 	part := func(name string) func(*node) { return r.never(spec.MachinePart, name) }
 	r.each(f.node, map[string]func(*node){
@@ -330,9 +336,13 @@ func (r *reader) topNetworks(n *node) {
 					r.refuse(n, spec.OtherNetwork, v)
 				}
 			},
-			"name":     func(n *node) { _, _ = r.word(n) },
-			"internal": func(n *node) { _, _ = r.flag(n) },
-			"labels":   func(*node) {},
+			"name": func(n *node) { _, _ = r.word(n) },
+			"internal": func(n *node) {
+				if v, ok := r.flag(n); ok && v {
+					r.say(spec.Dropped, n, spec.OneNetwork, "internal")
+				}
+			},
+			"labels": func(*node) {},
 			"external": func(n *node) {
 				if v, ok := r.flag(n); ok && v {
 					r.refuse(n, spec.OtherNetwork, "external")
@@ -516,6 +526,7 @@ func (r *reader) hosts(s *spec.Service, n *node) {
 			r.refuse(at, spec.BadValue, name)
 			return
 		}
+		ip = ip.Unmap()
 		if ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsUnspecified() {
 			r.refuse(at, spec.MachineAddress, name)
 			return
@@ -567,6 +578,7 @@ func (r *reader) privileged(n *node) {
 var (
 	imageForm = regexp.MustCompile(`^([a-zA-Z0-9][a-zA-Z0-9.-]*(?::[0-9]{1,5})?/)?([a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*(?:/[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*)*)(?::([A-Za-z0-9_][A-Za-z0-9_.-]{0,127}))?(?:@(sha256:[0-9a-f]{64}))?$`)
 	anyDigit  = regexp.MustCompile(`[0-9]`)
+	numeric   = regexp.MustCompile(`^(0x[0-9a-f]*|[0-9]+)$`)
 )
 
 func (r *reader) image(n *node) spec.Image {
@@ -597,8 +609,8 @@ func imageOf(v string) (spec.Image, bool) {
 		}
 		registry, path = "", registry+"/"+path
 	}
-	host, _, _ := strings.Cut(registry, ":")
-	if _, err := netip.ParseAddr(host); err == nil || host == "localhost" {
+	host, _, _ := strings.Cut(strings.ToLower(registry), ":")
+	if last := host[strings.LastIndex(host, ".")+1:]; host != "" && (last == "" || last == "localhost" || numeric.MatchString(last)) {
 		return spec.Image{}, false
 	}
 	if registry == "" || registry == "index.docker.io" {
