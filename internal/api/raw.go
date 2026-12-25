@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/auth"
 )
@@ -128,6 +129,20 @@ func (s *Server) Recheck(ctx context.Context) {
 	s.rawMu.Unlock()
 	for _, c := range open {
 		s.check(ctx, c)
+	}
+}
+
+// Watch ends open raw calls whose session or token ran out by time, which nobody tells Recheck about.
+func (s *Server) Watch(ctx context.Context, every time.Duration) {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			s.Recheck(ctx)
+		}
 	}
 }
 

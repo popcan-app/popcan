@@ -163,6 +163,7 @@ func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logg
 	a.API = api.New(a.Auth)
 	a.API.SetLogger(log)
 	a.Auth.OnEnd(a.API.Recheck)
+	a.background(ctx, func(ctx context.Context) { a.API.Watch(ctx, sessionLook) })
 	session.Register(a.API, a.Auth, a.setUpAt)
 	settingsapi.Register(a.API, a.Settings, a.recentOwner)
 	a.wireReach()
@@ -185,6 +186,9 @@ func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logg
 	a.startUpkeep(ctx)
 	return a, nil
 }
+
+// sessionLook is how often open connections are checked for a session or token that ran out.
+const sessionLook = 30 * time.Second
 
 func (a *App) recentOwner(ctx context.Context) error {
 	return api.RecentOwner(ctx, a.Auth, time.Duration(a.Settings.Int(ctx, "stash.revealMinutes"))*time.Minute, time.Now())
