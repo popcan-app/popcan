@@ -285,6 +285,54 @@ func TestResultsCrossTheLine(t *testing.T) {
 	same(t, int64(1)<<40)
 }
 
+func TestAnotherVersionIsToldApart(t *testing.T) {
+	t.Parallel()
+	for name, text := range map[string]string{
+		"hello": `{"protocol":2,"main":"","new":true}`, "facts": `{"protocol":2,"new":{}}`, "join": `{"protocol":2,"key":[]}`,
+		"order":    `{"protocol":2,"id":"o_aaaaaaaaaaaaaaaa","term":{"number":1,"proof":""},"kind":"phone.new","placement":1,"args":{}}`,
+		"question": `{"protocol":2,"kind":"phone.new","phone":{}}`,
+	} {
+		if err := Decode(strings.NewReader(text), MaxMessage, messages()[name]()); !errors.Is(err, ErrProtocol) {
+			t.Errorf("%s: %v", name, err)
+		}
+		if err := Decode(strings.NewReader(strings.Replace(text, "2", "1", 1)), MaxMessage, messages()[name]()); !errors.Is(err, ErrMessage) {
+			t.Errorf("%s of this version: %v", name, err)
+		}
+	}
+	for _, args := range []struct {
+		kind Kind
+		args any
+	}{{MachineUpdate, Update{Digest: "sha256:" + strings.Repeat("0a", 32)}}, {MachineLeave, Leave{}}} {
+		o := order(args.kind, 0, args.args)
+		o.Protocol = Protocol + 1
+		b, err := json.Marshal(o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := Decode(bytes.NewReader(b), MaxMessage, &Order{}); err != nil {
+			t.Errorf("%s of another version: %v", args.kind, err)
+		}
+	}
+}
+
+func TestAReportWithoutAnEndIsNoSuccess(t *testing.T) {
+	t.Parallel()
+	id, unknown := "o_aaaaaaaaaaaaaaaa", Say(nil, ErrUnknown)
+	for _, r := range []Report{{ID: id, State: Running}, {ID: id, State: Done}, {ID: id, State: Done, Answer: Say(true, nil)}, {ID: id, State: Done, Answer: Say(nil, devices.ErrState)}, {ID: id, State: Cut, Answer: unknown}} {
+		if err := r.Check(); err != nil {
+			t.Errorf("%+v: %v", r, err)
+		}
+	}
+	for _, r := range []Report{{ID: id, State: Cut}, {ID: id, State: Cut, Answer: Say(true, nil)}, {ID: id, State: Cut, Answer: Say(nil, devices.ErrState)}, {ID: id, State: Running, Answer: Say(true, nil)}, {ID: id, State: Running, Answer: unknown}} {
+		if r.Check() == nil {
+			t.Errorf("%+v is a report", r)
+		}
+	}
+	if _, err := Hear[struct{}](Say(nil, nil)); err != nil {
+		t.Error(err)
+	}
+}
+
 func same[T any](t *testing.T, v T) {
 	t.Helper()
 	if got, err := Hear[T](Say(v, nil)); err != nil || !reflect.DeepEqual(got, v) {

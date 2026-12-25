@@ -86,7 +86,8 @@ type Desk interface {
 	// Hello answers ErrClosed while no code is open.
 	Hello(ctx context.Context) (Hello, error)
 	// Join takes in the machine behind the temporary key by. The code is used up in the same transaction. The same j.Key
-	// gets the same answer again until the code runs out, another one ErrClosed.
+	// gets the same answer again until the code runs out or the machine is removed, another one ErrClosed. The main key
+	// and by itself are no key of a machine: ErrMessage.
 	Join(ctx context.Context, by Key, j Join) (Joined, error)
 	// Peers is everybody who may enter now, in the order of their addresses.
 	Peers(ctx context.Context) ([]Peer, error)

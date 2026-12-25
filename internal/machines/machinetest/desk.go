@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"crypto/rand"
+	"maps"
 	"net/netip"
 	"slices"
 	"sync"
@@ -83,6 +84,9 @@ func (d *Desk) Join(_ context.Context, by wire.Key, j wire.Join) (wire.Joined, e
 	if j.Protocol != wire.Protocol {
 		return wire.Joined{}, wire.ErrProtocol
 	}
+	if j.Key == by || j.Key == d.hello.Main {
+		return wire.Joined{}, wire.ErrMessage
+	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	c := d.codes[by]
@@ -117,6 +121,7 @@ func (d *Desk) Remove(machine string) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.joined = slices.DeleteFunc(d.joined, func(p wire.Peer) bool { return p.Machine == machine })
+	maps.DeleteFunc(d.codes, func(_ wire.Key, c *opened) bool { return machine != "" && c.got.Machine == machine })
 	d.change()
 }
 

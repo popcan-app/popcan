@@ -252,11 +252,11 @@ type State string
 const (
 	Running State = "running"
 	Done    State = "done"
-	// Cut is an order the machine began and did not end: it answers ErrUnknown.
+	// Cut is an order the machine began and did not end. Its Answer is the refusal of ErrUnknown.
 	Cut State = "cut"
 )
 
-// Report is how far an order is.
+// Report is how far an order is. While it is Running its Answer is empty and says nothing.
 type Report struct {
 	ID       string           `json:"id"`
 	State    State            `json:"state"`
@@ -271,7 +271,14 @@ func (r Report) Check() error {
 	if p := r.Progress; p != nil && (p.Bytes < 0 || p.Total < 0) {
 		return ErrMessage
 	}
-	return r.Answer.Check()
+	if err := r.Answer.Check(); err != nil {
+		return err
+	}
+	refused := r.Answer.Refusal
+	if r.State == Running && (refused != nil || !r.Answer.empty()) || r.State == Cut && (refused == nil || refused.Code != Refuse(ErrUnknown).Code) {
+		return ErrMessage
+	}
+	return nil
 }
 
 // Answer is a result or a refusal. An order without a result has neither.
@@ -280,11 +287,13 @@ type Answer struct {
 	Refusal *Refusal        `json:"refusal"`
 }
 
+func (a Answer) empty() bool { return len(a.Result) == 0 || string(a.Result) == "null" }
+
 func (a Answer) Check() error {
 	if a.Refusal == nil {
 		return nil
 	}
-	if len(a.Result) > 0 && string(a.Result) != "null" {
+	if !a.empty() {
 		return ErrMessage
 	}
 	return a.Refusal.Check()
@@ -306,11 +315,14 @@ func Say(v any, err error) Answer {
 	return Answer{Result: b}
 }
 
-// Hear is the other end of Say. What is in the result comes from another machine and has to be checked by who uses it.
+// Hear is the other end of Say. Without a result it answers the zero value. What is in the result comes from another machine and has to be checked by who uses it.
 func Hear[T any](a Answer) (T, error) {
 	var v T
 	if a.Refusal != nil {
 		return v, a.Refusal.Err()
+	}
+	if a.empty() {
+		return v, nil
 	}
 	if err := strict(a.Result, &v); err != nil {
 		var none T

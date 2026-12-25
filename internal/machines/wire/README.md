@@ -5,7 +5,8 @@ What the machines of one Popcan say to each other: messages, codes, limits, port
 ## Rules
 
 - `Decode` reads every message: at most `MaxMessage` (`MaxAnswer` for answers), no unknown field, nothing behind it, and `Check` afterwards. What comes from another machine is untrusted, also after `Check`: a device, an app or a line of a log is checked again by whoever uses it.
-- `Protocol` goes up with every change here. When the numbers differ, only `Facts`, `machine.update` and `machine.leave` are answered; everything else is `ErrProtocol`.
+- `Protocol` goes up with every change here, and with every field of a type of `devices` that crosses the line (`Spec`, `Device` and the other results): an older reader refuses a field it does not know. When the numbers differ, only `Facts`, `machine.update` and `machine.leave` are answered; everything else is `ErrProtocol`.
+- `Decode` answers `ErrProtocol` for a message it cannot read that names another version. So that those three still work then, the fields of `Order`, `Term`, `Report`, `Answer`, `Update` and `Leave` never change.
 - `Key` is public. `PrivateKey` and `Code` print `[secret]` however they are printed; `Open` gives the text.
 
 ## Tunnel
@@ -29,7 +30,7 @@ What the machines of one Popcan say to each other: messages, codes, limits, port
 3. Both sides know `Code.Key(main)` and `Code.Address(main)`. The helper opens the tunnel with them. The main machine has the same peer from `Desk.Peers`, with an empty `Machine`; it reaches `JoinPath` and nothing else.
 4. The helper posts `Join` with its own key and gets an `Answer` with `Joined`. It writes that down, drops the temporary key and comes back with its own.
 
-`Desk` is the main machine's side: the service implements it over the database, the end of the tunnel asks it. `Join` stores the machine and uses up the code in one transaction, answers the same key again until the code runs out, and any other `ErrClosed`.
+`Desk` is the main machine's side: the service implements it over the database, the end of the tunnel asks it. `Join` stores the machine and uses up the code in one transaction, answers the same key again until the code runs out or the machine is removed, and any other `ErrClosed`. It refuses the main key and the temporary key as the key of a machine.
 
 ## Orders and questions
 
@@ -41,9 +42,9 @@ What the machines of one Popcan say to each other: messages, codes, limits, port
 | `GET /v1/facts`             | none       | `Facts`                                           |
 | `GET /v1/events`            | none       | lines of `Event`, hints only                      |
 
-- An order is written down before its work begins (`Order.Kept`, without arguments) and with its `Answer` afterwards. The last `MaxOrders` are kept. The same id is never done twice; it is answered with the report it has. An order found open after a restart is `cut`, and its caller gets `ErrUnknown`: look, then order again under a new id.
+- An order is written down before its work begins (`Order.Kept`, without arguments) and with its `Answer` afterwards. The last `MaxOrders` are kept. The same id is never done twice; it is answered with the report it has. An order found open after a restart is `cut` with the refusal `unknown`, so `Hear` answers `ErrUnknown`: look, then order again under a new id.
 - A lower `Term` is `ErrTerm`, a lower `Placement` `ErrPlacement`. Orders for a phone or an app have a placement, those for the machine have none.
-- `Say` makes an `Answer` of what a method returned, `Hear` gives it back. An error becomes a code; one without a code is `unavailable`.
+- `Say` makes an `Answer` of what a method returned, `Hear` gives it back. An error becomes a code; one without a code is `unavailable`. The answer of a `running` report is empty: look at `State` before `Hear`.
 - Every order and question about a phone carries `PhoneSettings`: the image and the certificate a provider reads from the settings by itself. Never a key.
 
 | Order                                              | Method of the provider              | Needs                | Result                               |

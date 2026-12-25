@@ -82,16 +82,28 @@ func Joining(a netip.Addr) bool { return joining.Contains(a) }
 
 type Message interface{ Check() error }
 
-// Decode reads one message of at most limit bytes. It refuses fields it does not know and anything behind it.
+// Decode reads one message of at most limit bytes. It refuses fields it does not know and anything behind it. What it
+// cannot read is ErrProtocol when the message names another version, else ErrMessage.
 func Decode(r io.Reader, limit int64, into Message) error {
 	b, err := io.ReadAll(io.LimitReader(r, limit+1))
 	if err != nil || int64(len(b)) > limit {
 		return ErrMessage
 	}
-	if err := strict(b, into); err != nil {
-		return err
+	err = strict(b, into)
+	if err == nil {
+		err = into.Check()
 	}
-	return into.Check()
+	if err != nil && otherProtocol(b) {
+		return ErrProtocol
+	}
+	return err
+}
+
+func otherProtocol(b []byte) bool {
+	var m struct {
+		Protocol int `json:"protocol"`
+	}
+	return json.Unmarshal(b, &m) == nil && m.Protocol > 0 && m.Protocol != Protocol
 }
 
 func strict(b []byte, into any) error {

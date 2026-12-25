@@ -258,3 +258,30 @@ func TestJoining(t *testing.T) {
 		t.Fatal("a removed machine still gets in")
 	}
 }
+
+func TestARemovedMachineDoesNotComeBackWithItsCode(t *testing.T) {
+	t.Parallel()
+	main := NewKey(t).Public()
+	desk := NewDesk(main, NewClock())
+	by := desk.NewCode(t).Key(main).Public()
+	join := func(key wire.Key) (wire.Joined, error) {
+		return desk.Join(t.Context(), by, wire.Join{Protocol: wire.Protocol, Key: key, Facts: wire.Facts{Protocol: wire.Protocol}})
+	}
+	for _, key := range []wire.Key{by, main} {
+		if _, err := join(key); !errors.Is(err, wire.ErrMessage) {
+			t.Fatalf("a key that is no machine's joined: %v", err)
+		}
+	}
+	key := NewKey(t).Public()
+	got, err := join(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	desk.Remove(got.Machine)
+	if _, err := join(key); !errors.Is(err, wire.ErrClosed) {
+		t.Fatalf("a removed machine joined again: %v", err)
+	}
+	if peers, err := desk.Peers(t.Context()); err != nil || len(peers) != 0 {
+		t.Fatalf("%+v %v", peers, err)
+	}
+}
