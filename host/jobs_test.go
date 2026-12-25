@@ -120,20 +120,37 @@ func TestTheLogsStayWithinTheirBudget(t *testing.T) {
 
 func TestTheDailyCleaning(t *testing.T) {
 	t.Parallel()
-	tmp := t.TempDir()
+	tmp, done := t.TempDir(), filepath.Join(t.TempDir(), "done")
 	old := time.Now().Add(-4 * 24 * time.Hour)
+	clean := func() {
+		t.Helper()
+		cmd := exec.Command("sh", "root/etc/periodic/hourly/popcan-clean", tmp, done)
+		cmd.Env = programs(t, map[string]string{"podman": "", "fstrim": "", "rm": ""})
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%v %s", err, out)
+		}
+	}
 	fill(t, filepath.Join(tmp, "stale"), 0, old)
 	fill(t, filepath.Join(tmp, "fresh"), 0, time.Now())
-	cmd := exec.Command("sh", "root/etc/periodic/daily/popcan-clean", tmp)
-	cmd.Env = programs(t, map[string]string{"podman": "", "fstrim": "", "rm": ""})
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("%v %s", err, out)
-	}
+	clean()
 	if _, err := os.Stat(filepath.Join(tmp, "stale")); !errors.Is(err, os.ErrNotExist) {
 		t.Error("stale temporary file stayed")
 	}
 	if _, err := os.Stat(filepath.Join(tmp, "fresh")); err != nil {
 		t.Error("fresh temporary file went")
+	}
+
+	fill(t, filepath.Join(tmp, "later"), 0, old)
+	clean()
+	if _, err := os.Stat(filepath.Join(tmp, "later")); err != nil {
+		t.Error("it cleaned twice in a day")
+	}
+	if err := os.Chtimes(done, old, old); err != nil {
+		t.Fatal(err)
+	}
+	clean()
+	if _, err := os.Stat(filepath.Join(tmp, "later")); !errors.Is(err, os.ErrNotExist) {
+		t.Error("it did not clean on the next day")
 	}
 }
 

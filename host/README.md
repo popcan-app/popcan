@@ -60,7 +60,7 @@ The server mounts the directory, because a mounted socket file would stay the ol
 
 `popcan-logs` deletes rotated files, empties every file untouched for 3 days and then, largest first, cuts text logs to their newest 64 KiB and empties other files until all of `/var/log` fits 2 MiB. Files are emptied or cut in place, so a program that holds one open keeps writing to it. `lastlog` and `faillog` are left alone. A container the owner starts gets a cap of 1 MiB from `popcan-logs.conf` (DECISIONS 168).
 
-`popcan-clean` removes images without a name, old temporary files and the package cache every day and trims the disk. The server names the images it pins `localhost/popcan/pinned:<digest>`, so they stay.
+`popcan-clean` removes images without a name, old temporary files and the package cache once a day and trims the disk, at the first full hour the machine is awake, because a Mac may sleep every night. The server names the images it pins `localhost/popcan/pinned:<digest>`, so they stay.
 
 ## Memory
 

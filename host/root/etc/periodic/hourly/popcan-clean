@@ -1,6 +1,10 @@
 #!/bin/sh
+# Once a day, at the first full hour the machine is awake.
 tmp="${1:-/var/tmp}"
+done="${2:-/var/lib/misc/popcan-clean}"
+[ -z "$(find "$done" -mmin -1410 2>/dev/null)" ] || exit 0
 podman image prune -f --filter until=24h >/dev/null 2>&1 || true
 rm -rf /var/cache/apk/*
 find "$tmp" -mindepth 1 -mtime +2 -delete >/dev/null 2>&1 || true
 fstrim / >/dev/null 2>&1 || true
+touch "$done"
