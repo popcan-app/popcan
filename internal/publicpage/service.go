@@ -151,6 +151,9 @@ func (s *Service) Keep(ctx context.Context, main map[string]string) error {
 			continue
 		}
 		b, err := s.build(ctx, source)
+		if errors.Is(err, scripthost.ErrUnavailable) && !lost(err) {
+			return errors.Join(append(errs, err)...)
+		}
 		if err == nil && broken(b.problems) {
 			err = fmt.Errorf("publicpage: %s has errors", name)
 		}
@@ -219,6 +222,19 @@ func problem(severity, text string) scripthost.Problem {
 	return scripthost.Problem{Line: 1, Column: 1, Severity: severity, Message: scripthost.ProblemMessage(text)}
 }
 
+// lost says that a run ended without an answer, which another try may give.
+func lost(err error) bool {
+	return errors.Is(err, scripthost.ErrTimeout) || errors.Is(err, scripthost.ErrPanic)
+}
+
+// unavailable marks a build that ended for a reason the page may have no part in, such as a busy server.
+func unavailable(err error) error {
+	if errors.Is(err, scripthost.ErrUnavailable) {
+		return err
+	}
+	return fmt.Errorf("%w: %w", scripthost.ErrUnavailable, err)
+}
+
 // make builds a page. whole says that every check ran, so that the answer may be kept.
 func (s *Service) make(ctx context.Context, source string) (b built, whole bool, err error) {
 	if s.o.Builder == nil || s.o.Packages == nil {
@@ -237,7 +253,7 @@ func (s *Service) make(ctx context.Context, source string) (b built, whole bool,
 		b.problems = []scripthost.Problem{problem(scripthost.SeverityError, strings.TrimPrefix(err.Error(), "scripthost: "))}
 		return b, true, nil
 	case err != nil:
-		return built{}, false, err
+		return built{}, false, unavailable(err)
 	}
 	b.page = Page{Bookings: halves.Bookings, Shared: append([]string{}, halves.Shared...), Browser: r.notice + halves.Browser, Server: halves.Server}
 	var why string
@@ -250,7 +266,7 @@ func (s *Service) make(ctx context.Context, source string) (b built, whole bool,
 	}
 	b.page.Functions = fns
 	b.problems = append(b.problems, serverProblems(fns, err)...)
-	whole = true
+	whole = !lost(err)
 	if s.o.Types != nil {
 		types, err := s.o.Types.CheckPage(ctx, source, Declarations)
 		if err != nil {
