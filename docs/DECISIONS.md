@@ -3019,6 +3019,21 @@ Decided by the agent on the maintainer's approved plan; the maintainer may revis
 - **Tests of migrations share one run** and start from copies of its database at each version. They do not run side by side: SQLite's allocator has one lock, and it was no faster. The same was measured for the WireGuard tests, which stay as they were.
 - **Noise in pictures of tests comes from ChaCha8 and is stored uncompressed.** The pictures stay above the limits they are made for.
 
+## 295. The owner's own SIP server is a connection like any other (2026-12-25, amends 81, 276, 282 and 289)
+
+Decided by the agent on the maintainer's approved plan; the maintainer may revisit.
+
+- **A line without a full number is an extension.** Nobody has to say "this is my own server": the field for the number stays empty, and that decides everything below. Rejected: a switch in the form, which would be a second way to say the same and could contradict the number.
+- **The server's dial plan decides, not Popcan.** What is typed goes out as typed, and the account calls as its user name. Short numbers are not asked about, because there they are the desk next door. A number written in full, with `+`, `00` or `011`, is asked about as everywhere when it costs more. A national premium number without its country cannot be recognised there.
+- **Emergency numbers stay refused.** Extensions such as 110, 112, 0112, 1911, 9101, 8000 or 9000 therefore cannot be called from Popcan. To keep usual extensions such as 1002, 802 and 8002 free, an 8 or 9 in front is not taken for an outside line before a number of two digits, and a 1 or 7 in front hides only 112, 911 and 999.
+- **Callers of an extension are taken as the server names them**, one digit or a name included. Only hidden callers and failed checks of the number count as spam. At a provider nothing changed.
+- **Encryption belongs to the connection.** TLS comes with SRTP switched on and it can be switched off for servers without it. SRTP without TLS is refused, because its keys would travel in the clear. There is no fallback in either case. The migration keeps TLS and SRTP for accounts that had them through the old setting for all.
+- **Certificates are checked, with no way around it.** A server with a certificate of its own making can be used only when the machine trusts it.
+- **The reason of a refusal is a closed list**, never text of the server. A 403 before a password was sent is not called a wrong password.
+- **The next extension on the same server** asks for a name and a password only.
+- **Gone**: `calls.encryption`, and `calls.agentsAnswer` and `calls.agentsCall`, which nothing acted on.
+- **Not verified**: a real server such as Asterisk or FreeSWITCH.
+
 ## 297. No local model reads codes from calls yet (2026-12-25)
 
 Decided by the agent on the maintainer's approved plan; the maintainer may revisit. The figures are in [SPEECH.md](SPEECH.md).

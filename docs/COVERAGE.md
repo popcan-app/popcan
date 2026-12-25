@@ -314,11 +314,11 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: SegmentedControl.onValueChange: Contacts view | /contacts | client | done |
 | control: SegmentedControl.onValueChange: Device | /contacts | contacts-apps | done |
 | control: SegmentedControl.onValueChange: Filter calls | /contacts | calls-list | done |
-| control: SettingsSelect.onValueChange: Agents may place calls | /contacts | settings-put | partial |
+| control: SettingsSelect.onValueChange: Agents may place calls | - | - | dropped |
 | control: SettingsSelect.onValueChange: Conflict rule | /contacts | settings-put | done |
 | control: Switch.onCheckedChange | /contacts | contacts-sync-set | done |
 | control: Switch.onCheckedChange: Block likely spam | /contacts | settings-put | done |
-| control: Switch.onCheckedChange: Let agents answer unknown numbers | /contacts | settings-put | partial |
+| control: Switch.onCheckedChange: Let agents answer unknown numbers | - | - | dropped |
 
 ## Pages/Apps data
 
@@ -719,20 +719,21 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: ReplyComposer.onValueChange: Message | /numbers | client | done |
 | control: SegmentedControl.onValueChange: Line | /numbers | numbers-threads-list | done |
 | control: SegmentedControl.onValueChange: Numbers view | /numbers | client | done |
-| control: SettingsSelect.onValueChange: Agents may answer | /numbers | settings-put | partial |
-| control: SettingsSelect.onValueChange: Agents may call | /numbers | settings-put | partial |
+| control: SettingsSelect.onValueChange: Agents may answer | - | - | dropped |
+| control: SettingsSelect.onValueChange: Agents may call | - | - | dropped |
 | control: SettingsSelect.onValueChange: Agents may read SMS | /numbers | settings-put, numbers-threads-list, numbers-threads-get | done |
 | control: SettingsSelect.onValueChange: Agents may send SMS | /numbers | settings-put, numbers-send | done |
 | control: SettingsSelect.onValueChange: Sign-up number | /numbers | settings-put, numbers-overview | done |
 | control: SmsThreadList.onSelect: Conversations | /numbers | numbers-threads-get, numbers-threads-update | done |
-| control: Switch.onCheckedChange: Agent answers unknown numbers | /numbers | settings-put | partial |
+| control: Switch.onCheckedChange: Agent answers unknown numbers | - | - | dropped |
 | control: Switch.onCheckedChange: Block likely spam | /numbers | settings-put | done |
 | control: Switch.onCheckedChange: Record calls | /numbers | settings-put | done |
-| control: Switch.onCheckedChange: SIP encryption | /numbers | settings-put | done |
+| control: Switch.onCheckedChange: SIP encryption | - | - | dropped |
 | control: Switch.onCheckedChange: Voicemail | /numbers | settings-put | done |
 | control: VoicemailPlayer.onPlayingChange: Voicemail from Unknown caller | /numbers | calls-heard | done |
 | panel: Calls into text: the switch with the address recordings go to, the text under a recording with both sides, ask again, search (not in the design, DECISIONS 147) | /numbers | settings-put, model-roles, calls-transcript, calls-transcribe, calls-list | done |
 | panel: Recording: which calls, the notice with its dialog and the owner's own phrase, when it starts, how long it is kept, each side alone, the button during a call; dialling any number (not in the design, DECISIONS 289) | /numbers | settings-put, calls-notice, calls-notice-set, calls-notice-phrase-set, calls-notice-phrase-delete, calls-list | done |
+| panel: Own SIP server: encryption of one connection, why it was refused, the next extension on it (not in the design, DECISIONS 295) | /numbers | calls-overview, calls-trunks-create, calls-trunks-update | done |
 
 ## Pages/Skills
 
