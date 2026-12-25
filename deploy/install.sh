@@ -75,6 +75,7 @@ netns = "bridge"
 runtime = "$2"
 events_logger = "file"
 num_locks = 2048
+force_port_listen = true
 
 [network]
 network_backend = "netavark"
