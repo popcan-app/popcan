@@ -1,10 +1,10 @@
 # Plan
 
-What is still open in this repository. What Popcan does today is in [ARCHITECTURE.md](ARCHITECTURE.md) and the package READMEs, why is in [DECISIONS.md](DECISIONS.md), and every screen of the design with its status is in [COVERAGE.md](COVERAGE.md).
+What is still open in this repository. What Popcan does today is in [ARCHITECTURE.md](ARCHITECTURE.md) and the package READMEs, why is in [DECISIONS.md](DECISIONS.md), and what each screen can do is in [COVERAGE.md](COVERAGE.md).
 
 ## Goals
 
-One phone per server (DECISIONS 135) from `device:16`, driven only through the device API and always on (DECISIONS 274). Agents work in parallel on virtual displays through MCP, typed skills, scripts, widgets and tools with scopes. The traffic of every app can be read unless the owner keeps an app private (DECISIONS 117). Every screen of label's `Pages/*` stories works against the real server.
+One phone per server (DECISIONS 135) from `device:16`, driven only through the device API and always on (DECISIONS 274). Agents work in parallel on virtual displays through MCP, typed skills, scripts, widgets and tools with scopes. The traffic of every app can be read unless the owner keeps an app private (DECISIONS 117). Every screen works against the real server.
 
 ## Non-goals
 

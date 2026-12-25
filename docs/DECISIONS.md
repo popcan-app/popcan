@@ -4076,3 +4076,13 @@ These details were decided by the agent and may be revisited.
 - **The size of an update's copy is stored with the unfinished update**, so the next server lists it. A server that ends in the moment between the end of the update and the listing still loses it.
 - **`Device.lastWork` is gone**, with the background copies of `internal/fleet` that nothing but tests used. The backups make and restore all copies.
 - **Not verified**: a real update on a real phone, the progress of a real Podman during an update, the threshold on a real machine and the panel in a browser.
+
+## 361. What the new screens do not use is gone (2026-12-25, supersedes 6)
+
+These details were decided by the agent and may be revisited.
+
+- **The kit keeps what somebody imports.** label has no pages of the old window and none of the pieces that only they used. The panel vendors 90 files less. A label of a kit component that is gone is no longer borrowed by a page; the page has a word of its own.
+- **`docs/COVERAGE.md` is the panel's own list.** It was made from label's `Pages/*`, so `pages.json`, its script and the rows of finished and dropped drawings are gone. Rows of the panel stay. What the drawings asked for and is still open stays as `design:`. The test still checks the status, the route and the operations of each row.
+- **Words nobody uses are removed from translations**, after a search for literals and for every template that could make a key.
+- **Exports that only their own test used are removed** with that test. Kept: seams that tests of other packages build on (`MemoryRepo`, `WithScripts`, `Local`, `Fixed`, `ReadWAV`, the signatures of telephone providers) and the lists that attack tests walk (`agentpolicy.Steps`, `agent.MayWait`).
+- **Left for later**: the background copy and restore in `internal/fleet` that only its tests start.
