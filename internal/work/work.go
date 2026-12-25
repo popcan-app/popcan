@@ -567,11 +567,10 @@ func (p *pending) stage(t *slots.Ticket, nt *slots.NamedTicket) {
 	p.mu.Unlock()
 }
 
-// waits says whether the lease is held up by others or by the phone, and not only on its way here.
-func (p *pending) waits() (held bool, moved <-chan struct{}) {
+func (p *pending) next() <-chan struct{} {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.ticket != nil && !p.ticket.Ready() || p.nticket != nil && !p.nticket.Granted(), p.moved
+	return p.moved
 }
 
 func (s *Service) await(ctx context.Context, w *Work, p *pending, wait time.Duration) error {
@@ -587,25 +586,35 @@ func (s *Service) await(ctx context.Context, w *Work, p *pending, wait time.Dura
 		return ctx.Err()
 	case <-t.C:
 	}
+	made := time.NewTimer(makeWait)
+	defer made.Stop()
 	for {
-		held, moved := p.waits()
+		moved := p.next()
+		pl := s.place(p)
 		select {
 		case <-p.done:
 			return p.err
 		default:
 		}
-		if held {
-			return s.queued(w, p)
+		if len(pl.waitingFor) > 0 {
+			return s.queued(w, pl)
 		}
 		select {
 		case <-p.done:
 		case <-moved:
+		case <-made.C:
+			pl.waitingFor = append(pl.waitingFor, "the phone, which makes it ready for you")
+			return s.queued(w, pl)
 		case <-ctx.Done():
 			return ctx.Err()
 		}
 	}
 }
 
+// makeWait is how long a free lease may take to be made, a new display for example, before the answer is that it waits.
+const makeWait = 10 * time.Second
+
+// place is where a request stands in the queue. It waits for nothing once it was granted.
 type place struct {
 	position   int
 	reason     string
@@ -620,7 +629,10 @@ func (s *Service) place(p *pending) place {
 	pl := place{waitingFor: []string{}, blockers: []slots.Holder{}}
 	switch {
 	case t != nil && !t.Granted():
-		wt, _ := s.o.Slots.Waiting(t.Waiter())
+		wt, ok := s.o.Slots.Waiting(t.Waiter())
+		if !ok {
+			return pl
+		}
 		pl.position, pl.reason = wt.Position, wt.Reason
 		pl.waitingFor = append(pl.waitingFor, wt.Request.Apps...)
 		for _, r := range wt.Request.Resources {
@@ -631,7 +643,10 @@ func (s *Service) place(p *pending) place {
 		}
 		pl.blockers = append(pl.blockers, s.o.Slots.Blockers(t.Waiter())...)
 	case nt != nil && !nt.Granted():
-		nw, _ := s.o.Named.Waiting(nt.Waiter())
+		nw, ok := s.o.Named.Waiting(nt.Waiter())
+		if !ok {
+			return pl
+		}
 		pl.position, pl.reason = nw.Position, nw.Reason
 		pl.waitingFor = append(pl.waitingFor, nw.Keys...)
 		pl.blockers = append(pl.blockers, s.o.Named.Blockers(nt.Waiter())...)
@@ -639,8 +654,7 @@ func (s *Service) place(p *pending) place {
 	return pl
 }
 
-func (s *Service) queued(w *Work, p *pending) error {
-	pl := s.place(p)
+func (s *Service) queued(w *Work, pl place) error {
 	q := &Queued{Queued: true, RetryAfterMs: RetryAfterMs, Work: w.ID, WaitingFor: pl.waitingFor, Position: pl.position}
 	if len(pl.blockers) > 0 {
 		b := pl.blockers[0]

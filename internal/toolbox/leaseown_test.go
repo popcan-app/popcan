@@ -39,7 +39,7 @@ func TestAnAgentGetsADisplayOfItsOwn(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		id, _ = got["id"].(string)
+		id, _ = got["work"].(string)
 		l := got["leases"].([]any)[0].(map[string]any)
 		return l["display"].(float64), l["apps"].([]any)
 	}

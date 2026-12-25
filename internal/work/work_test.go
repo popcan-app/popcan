@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/api/apitest"
@@ -633,4 +634,42 @@ func TestPauseLetsOthersUseThePhone(t *testing.T) {
 	if d, ok := s.DisplayOf(a); !ok || d != 0 {
 		t.Fatal(d, ok)
 	}
+}
+
+type slowDisplays struct {
+	noDisplays
+	made chan struct{}
+}
+
+func (d slowDisplays) CreateDisplay(ctx context.Context, _ slots.Shape) (int, error) {
+	select {
+	case <-d.made:
+		return 4, nil
+	case <-ctx.Done():
+		return 0, ctx.Err()
+	}
+}
+
+func TestADisplayThatIsBeingMadeIsNotAQueue(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		d := slowDisplays{made: make(chan struct{})}
+		m := slots.NewManager(d, time.Now)
+		m.SetBudget(slots.DefaultProfile(0, 0))
+		m.DisplaysPresent([]int{0})
+		s := New(Options{Slots: m})
+		w := begin(t, s, KindMCP)
+		var q *Queued
+		start := time.Now()
+		if err := s.Acquire(t.Context(), w, Need{Own: true}, 0); !errors.As(err, &q) || q.Position != 0 || len(q.WaitingFor) != 1 || time.Since(start) < makeWait {
+			t.Fatalf("a phone that takes long: %v %+v after %s", err, q, time.Since(start))
+		}
+		time.AfterFunc(time.Second, func() { close(d.made) })
+		if err := s.Acquire(t.Context(), w, Need{Own: true}, 0); err != nil {
+			t.Fatal("nobody was in front", err)
+		}
+		if n, ok := s.DisplayOf(w); !ok || n != 4 {
+			t.Fatal(n, ok)
+		}
+		s.End(w)
+	})
 }

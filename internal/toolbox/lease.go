@@ -81,11 +81,18 @@ type leaseIn struct {
 }
 
 func leaseTools(b *Box) []Tool {
-	view := func(w *work.Work) (Result, error) { return jsonText(b.works.View(w)) }
+	view := func(w *work.Work) (Result, error) {
+		v := b.works.View(w)
+		return jsonText(struct {
+			Work string `json:"work"`
+			work.View
+			ID string `json:"id,omitempty"`
+		}{Work: v.ID, View: v})
+	}
 	return []Tool{
 		{
 			Name: "lease_request", Scope: "devices.control", Mutates: true,
-			Description: "Take a lease before acting: a display on the phone with the apps and device resources (keyboard, clipboard, …) you will use, and server resources (line:<number>, alias:<address>, account:<id>). Everything in one call is granted together. Without display and own you get the display your work holds, else the main screen, which the owner sees and which waits while they use the phone. To work beside the owner set own: a display is made for you, its number is in leases of the answer, and device calls with your work use it. Name the resources you will need at once, such as keyboard to type. Returns your work id; MCP clients pass it as work in device calls. Without calls for 2 minutes the lease is released. If others hold what you asked for, the answer says queued with your position; ask again later with the same work to keep your place.",
+			Description: "Take a lease before acting: a display on the phone with the apps and device resources (keyboard, clipboard, …) you will use, and server resources (line:<number>, alias:<address>, account:<id>). Everything in one call is granted together. Without display and own you get the display your work holds, else the main screen, which the owner sees and which waits while they use the phone. To work beside the owner set own: a display is made for you, its number is in leases of the answer, and device calls with your work use it. Name the resources you will need at once, such as keyboard to type. Returns your work; MCP clients pass it as work in device calls. Without calls for 2 minutes the lease is released. If others hold what you asked for, the answer says queued with your position; ask again later with the same work to keep your place.",
 			Schema: obj(map[string]prop{
 				"work":      workProp(),
 				"display":   display(),

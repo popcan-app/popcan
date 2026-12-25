@@ -84,7 +84,10 @@ func TestExplicitLeaseAcrossMCPCalls(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wa, _ := got["id"].(string)
+	wa, _ := got["work"].(string)
+	if got["id"] != nil {
+		t.Fatalf("two names for the work: %+v", got)
+	}
 	if !strings.HasPrefix(wa, "wk_") || len(got["named"].([]any)) != 1 {
 		t.Fatalf("%+v", got)
 	}
@@ -107,7 +110,7 @@ func TestExplicitLeaseAcrossMCPCalls(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err = call(t, box, b, "lease_request", `{"work":"`+wb+`","apps":["com.greenleaf.example"],"waitMs":1000}`)
-	if err != nil || got["id"] != wb || len(got["leases"].([]any)) != 1 {
+	if err != nil || got["work"] != wb || len(got["leases"].([]any)) != 1 {
 		t.Fatalf("B after A released: %v %+v", err, got)
 	}
 	if len(dev.Log()) != 1 || len(ws.List()) != 1 {
@@ -259,7 +262,7 @@ export const refresh = fn({ why: "refresh" }, () => 1)`}, "x", "Owner"); err != 
 				if err != nil {
 					t.Fatal(err)
 				}
-				if held, err = ws.Get(got["id"].(string), "token:tok_a"); err != nil {
+				if held, err = ws.Get(got["work"].(string), "token:tok_a"); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -325,7 +328,7 @@ func TestDeviceArgumentOfOlderClients(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	id, _ := got["id"].(string)
+	id, _ := got["work"].(string)
 	w, err := ws.Get(id, "token:tok_a")
 	if err != nil {
 		t.Fatal(err, got)

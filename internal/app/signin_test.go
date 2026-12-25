@@ -310,7 +310,7 @@ func TestTheValueIsNowhere(t *testing.T) {
 	}
 	s := e.mcp(token)
 	res, held := e.call(s, "lease_request", map[string]any{"apps": []string{shopApp}})
-	if res.IsError || held["id"] == nil {
+	if res.IsError || held["work"] == nil {
 		t.Fatal(held)
 	}
 
@@ -338,7 +338,7 @@ func TestTheValueIsNowhere(t *testing.T) {
 	}
 
 	e.echo(typedOne)
-	res, filled := e.call(s, "device_fill_secret", map[string]any{"reference": ref, "field": "password", "work": held["id"]})
+	res, filled := e.call(s, "device_fill_secret", map[string]any{"reference": ref, "field": "password", "work": held["work"]})
 	if res.IsError {
 		t.Fatal(filled)
 	}
@@ -366,7 +366,7 @@ func TestTheValueIsNowhere(t *testing.T) {
 		{"device_tap", map[string]any{"x": 5, "y": 5}, false},
 		{"device_act", map[string]any{"selector": map[string]any{"text": "You typed"}, "action": map[string]any{"kind": "click"}}, false},
 	} {
-		c.args["work"] = held["id"]
+		c.args["work"] = held["work"]
 		e.call(s, c.tool, c.args)
 		got := ""
 		if res, err := e.a.Agents.Box.Call(ctx, mcp.CallerFor(auth.Principal{Kind: "token", TokenID: id, Scopes: []string{"*"}}), c.tool, mustJSON(c.args)); err == nil {
@@ -379,7 +379,7 @@ func TestTheValueIsNowhere(t *testing.T) {
 			t.Errorf("%s did not read a place the value was in, so it proves nothing: %.300s", c.tool, got)
 		}
 	}
-	shot, _ := e.call(s, "device_screenshot", map[string]any{"maxSide": 400, "work": held["id"]})
+	shot, _ := e.call(s, "device_screenshot", map[string]any{"maxSide": 400, "work": held["work"]})
 	e.blackedOut(shot, image.Pt(180, 154), image.Pt(180, 317))
 
 	if _, err := e.a.Agents.Skills.Save(ctx, shopApp2Slug(shopApp), canaryFiles(canarySkill), "x", "Agent"); err != nil {
@@ -444,13 +444,13 @@ func TestTheValueIsNowhere(t *testing.T) {
 
 	e.dev.Update(shopPhone)
 	e.call(s, "skills_save", map[string]any{"app": shopApp, "files": []map[string]any{{"path": "index.ts", "content": canarySkill + "\n"}}, "message": "Same"})
-	_, dry := e.call(s, "skills_dryrun", map[string]any{"slug": "com-example-shop", "function": "look", "params": map[string]any{"ref": ref}, "tape": "look", "work": held["id"]})
+	_, dry := e.call(s, "skills_dryrun", map[string]any{"slug": "com-example-shop", "function": "look", "params": map[string]any{"ref": ref}, "tape": "look", "work": held["work"]})
 	if dry["pinned"] != true {
 		t.Fatalf("no tape was made: %v", dry["text"])
 	}
 
 	forget(5)
-	e.call(s, "lease_release", map[string]any{"work": held["id"]})
+	e.call(s, "lease_release", map[string]any{"work": held["work"]})
 	chat := e.chat(ref)
 	view, err := e.a.Agents.Agent.View(ctx, chat)
 	if err != nil {
@@ -479,7 +479,7 @@ func TestTheValueIsNowhere(t *testing.T) {
 	if history := e.get(e.owner, "/api/v1/apps/workspaces/"+shopApp+"/history"); !strings.Contains(history, `"kind":"skill"`) || !strings.Contains(history, `"kind":"agent"`) || !strings.Contains(history, `"kind":"client"`) {
 		t.Fatalf("the history of the app holds nothing of what happened, so it proves nothing: %s", history)
 	}
-	if len(e.get(e.owner, "/api/v1/traces/"+held["id"].(string))) < 1000 {
+	if len(e.get(e.owner, "/api/v1/traces/"+held["work"].(string))) < 1000 {
 		t.Fatal("no trace was read")
 	}
 	for _, c := range e.leaks(typedOne) {

@@ -45,12 +45,12 @@ func TestCodesWaitClaimsForTheLeasedLine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wa := got["id"].(string)
+	wa := got["work"].(string)
 	got, err = call(t, box, b, "lease_request", `{"resources":["line:+15550199"]}`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	wb := got["id"].(string)
+	wb := got["work"].(string)
 	sig.FromSMS(context.Background(), signals.SMS{ID: "ts_1", Line: "tl_1", Number: "+15550100", From: "Greenleaf", Text: "code 482913", Code: "482913"})
 	if got, err := call(t, box, b, "codes_wait", `{"work":"`+wb+`","timeoutMs":0}`); err != nil || got["timeout"] != true {
 		t.Fatalf("other work: %v %v", got, err)
@@ -101,7 +101,7 @@ func TestCodesWaitSaysThatTheOwnerStoppedTheCall(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	id := got["id"].(string)
+	id := got["work"].(string)
 	sig.CallStopped(id, true)
 	got, err = call(t, box, a, "codes_wait", `{"work":"`+id+`"}`)
 	if err != nil || got["stopped"] != true || got["timeout"] != nil || got["next"] == "" {

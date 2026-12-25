@@ -163,11 +163,6 @@ type Ticket struct {
 
 func (t *Ticket) Granted() bool { return t.dec.Lease != nil && t.ch == nil }
 
-// Ready says whether Wait answers at once: the lease was free and needs no new display or clone.
-func (t *Ticket) Ready() bool {
-	return t.Granted() && !t.dec.CreateDisplay && len(t.dec.Lease.CloneSlots) == 0
-}
-
 func (t *Ticket) Waiter() string { return t.waiter }
 
 func (m *Manager) Enqueue(r Request) (*Ticket, error) {
