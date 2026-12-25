@@ -31,7 +31,6 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react"
-import type { ReactNode } from "react"
 import type { CallWait, ConversationRow, NumbersLine } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
@@ -197,7 +196,6 @@ export interface TalkListProps {
   onRetry: () => void
   onMore?: () => void
   loadingMore: boolean
-  top?: ReactNode
 }
 
 const loadingWidths = [60, 45, 70, 52, 64, 40, 58]
@@ -280,7 +278,6 @@ export function TalkList(props: TalkListProps) {
     <div className="flex h-full min-h-0 min-w-0 flex-col">
       <h2 className="sr-only">{t("inbox.calls.tabs.recent")}</h2>
       <div className="grid shrink-0 gap-2.5 px-3 pt-3 pb-2">
-        {props.top}
         <div className="flex min-w-0 items-center gap-1.5">
           <Input
             type="search"
@@ -392,13 +389,11 @@ export function TalkList(props: TalkListProps) {
 
 export function NothingYet({
   lines,
-  top,
   onNew,
   onWait,
   onNumbers,
 }: {
   lines: readonly NumbersLine[]
-  top?: ReactNode
   onNew?: () => void
   onWait?: () => void
   onNumbers: () => void
@@ -406,7 +401,6 @@ export function NothingYet({
   const none = lines.length === 0
   return (
     <div className="flex h-full min-w-0 flex-col overflow-y-auto px-3 pt-3 pb-10">
-      {top}
       <div className="mx-auto grid w-full max-w-128 min-w-0 content-start gap-6 px-1 pt-21 pb-8 max-md:pt-7">
         <div className="grid gap-2.5">
           <h2 className="text-3xl leading-tight font-medium tracking-tight text-balance">

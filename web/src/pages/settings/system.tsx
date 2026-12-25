@@ -1,4 +1,4 @@
-import { cn, Progress, StatusDot, StatusLabel, type Status } from "@popcan/ui"
+import { cn, StatusDot, StatusLabel, type Status } from "@popcan/ui"
 import { ChevronDown } from "lucide-react"
 import { useId, useState, type ReactNode } from "react"
 import {
@@ -6,13 +6,16 @@ import {
   storageUsage,
   systemAbout,
   systemDoctor,
+  systemRestartState,
   upkeepStatus,
   type AdminCheck,
   type AdminRestart,
   type AdminStopped,
 } from "../../api/api.gen"
 import { type MessageKey, t } from "../../i18n"
+import { attempt } from "../../lib/act"
 import { bytes } from "../../lib/format"
+import { restartPopcan } from "../../lib/restart"
 import { navigate } from "../../lib/router"
 import { useQuery } from "../../lib/use-query"
 import { chatPath, runPath } from "../addresses"
@@ -20,7 +23,6 @@ import type { BodyProps } from "./body"
 import { settingsPath } from "./map"
 import { diskFull } from "./model"
 import { Act, Ask, Group, OpenRow, PageRow, Row } from "./quiet"
-import { useRestart, type RestartPhase } from "./restart"
 import { saidWhen } from "./said"
 
 const RESTART_COMMAND = "podman restart popcan"
@@ -96,7 +98,7 @@ interface HeadState {
   action?: ReactNode
 }
 
-function SystemHead({ head, phase, stopped }: { head: HeadState; phase: RestartPhase; stopped: AdminStopped[] }) {
+function SystemHead({ head, stopped }: { head: HeadState; stopped: AdminStopped[] }) {
   return (
     <section className="grid min-w-0 gap-4">
       <div className="grid min-w-0 gap-1.5" role="status">
@@ -106,18 +108,6 @@ function SystemHead({ head, phase, stopped }: { head: HeadState; phase: RestartP
         </h3>
         {head.text && <p className="max-w-[60ch] ps-4.5 text-base text-muted-foreground">{head.text}</p>}
       </div>
-      {phase === "restarting" && (
-        <div className="ps-4.5">
-          <Progress label={t("settings.system.restarting.title")} value={null} />
-        </div>
-      )}
-      {phase === "lost" && (
-        <ul className="grid max-w-[60ch] list-disc gap-2 ps-9 text-sm">
-          <li>{t("settings.system.lost.power")}</li>
-          <li>{t("settings.system.lost.network")}</li>
-          <li>{t("settings.system.lost.command", { command: RESTART_COMMAND })}</li>
-        </ul>
-      )}
       {stopped.length > 0 && (
         <ul className="grid min-w-0 gap-2 ps-4.5 text-sm">
           {stopped.map((x) => (
@@ -162,7 +152,7 @@ export function System({ s, now }: BodyProps) {
   const usage = useQuery("settings-storage", () => storageUsage()).data
   const night = useQuery("settings-upkeep", () => upkeepStatus(), 60_000).data
   const backups = useQuery("backups-status", () => backupsStatus()).data
-  const { state, phase, restart, retry } = useRestart()
+  const { data: state, reload } = useQuery("system-restart", () => systemRestartState(), 30_000)
   const [asking, setAsking] = useState(false)
 
   const failing = checks?.filter((c) => c.status === "fail") ?? []
@@ -180,24 +170,7 @@ export function System({ s, now }: BodyProps) {
         { when: saidWhen(about.started, now) },
       ),
   }
-  if (phase === "restarting")
-    head = {
-      status: "busy",
-      title: t("settings.system.restarting.title"),
-      text: t("settings.system.restarting.text"),
-    }
-  else if (phase === "lost")
-    head = {
-      status: "error",
-      title: t("settings.system.lost.title"),
-      text: t("settings.system.lost.text"),
-      action: (
-        <Act variant="neutral" onClick={retry}>
-          {t("settings.system.lost.retry")}
-        </Act>
-      ),
-    }
-  else if (failing.length > 0)
+  if (failing.length > 0)
     head = {
       status: "error",
       title: t("settings.system.bad.title", { name: doctorName(failing[0]!.id) }),
@@ -218,78 +191,64 @@ export function System({ s, now }: BodyProps) {
       text: t("settings.system.night.text", { count: night.failed }),
       action: open("system/night", "settings.system.openNight"),
     }
-  else if (phase === "back" && state)
-    head = {
-      status: "ok",
-      title: t("settings.system.back.title"),
-      text: t("settings.system.back.text", { when: saidWhen(state.started, now) }),
-    }
 
-  const away = phase === "restarting" || phase === "lost"
   const recent = state && now / 1000 - state.started < DAY_SECONDS
   const phone = about?.versions.find((v) => v.part === "phone")
   const popcan = about?.versions.find((v) => v.part === "popcan")
   const last = backups?.last
   return (
     <>
-      <SystemHead head={head} phase={phase} stopped={!away && recent ? state.stopped : []} />
-      {!away && (
-        <>
-          <Group title={t("settings.system.versions")}>
-            <Row
-              label={t("settings.system.popcan")}
-              hint={popcan && t("settings.system.versionSince", { when: saidWhen(popcan.since, now) })}
-              value={version}
-            />
-            <OpenRow
-              label={t("settings.system.phone")}
-              hint={phone && t("settings.system.versionSince", { when: saidWhen(phone.since, now) })}
-              href="/phone/android"
-            />
-            <PageRow
-              page="system/night"
-              value={
-                night &&
-                (night.failed > 0 ? (
-                  <StatusLabel status="error">{t("settings.system.nightFailed", { count: night.failed })}</StatusLabel>
-                ) : (
-                  s.ready &&
-                  t(s.get("upkeep.every") === "weekly" ? "settings.system.weeklyAt" : "settings.system.dailyAt", {
-                    time: s.get("upkeep.start"),
-                  })
-                ))
-              }
-            />
-          </Group>
-          <Group title={t("settings.system.server")}>
-            {checks && checks.length > 0 && <Health checks={checks} />}
-            <PageRow
-              page="system/storage"
-              value={usage && t("settings.system.free", { size: bytes(usage.diskFree) })}
-            />
-            <OpenRow
-              label={t("settings.links.backups")}
-              hint={
-                backups &&
-                (last
-                  ? t(last.status === "failed" ? "settings.system.backupFailed" : "settings.system.backup", {
-                      when: saidWhen(last.finished ?? last.created, now),
-                    })
-                  : t("settings.system.backupNone"))
-              }
-              href="/backups"
-            />
-            <PageRow page="system/log" />
-            <Row label={t("settings.system.restart.label")} hint={state && restartHint(state, now)}>
-              {state?.possible && (
-                <Act disabled={state.busy !== undefined} onClick={() => setAsking(true)}>
-                  {t("common.action.restart")}
-                </Act>
-              )}
-            </Row>
-          </Group>
-        </>
-      )}
+      <SystemHead head={head} stopped={recent ? state.stopped : []} />
+      <Group title={t("settings.system.versions")}>
+        <Row
+          label={t("settings.system.popcan")}
+          hint={popcan && t("settings.system.versionSince", { when: saidWhen(popcan.since, now) })}
+          value={version}
+        />
+        <OpenRow
+          label={t("settings.system.phone")}
+          hint={phone && t("settings.system.versionSince", { when: saidWhen(phone.since, now) })}
+          href="/phone/android"
+        />
+        <PageRow
+          page="system/night"
+          value={
+            night &&
+            (night.failed > 0 ? (
+              <StatusLabel status="error">{t("settings.system.nightFailed", { count: night.failed })}</StatusLabel>
+            ) : (
+              s.ready &&
+              t(s.get("upkeep.every") === "weekly" ? "settings.system.weeklyAt" : "settings.system.dailyAt", {
+                time: s.get("upkeep.start"),
+              })
+            ))
+          }
+        />
+      </Group>
+      <Group title={t("settings.system.server")}>
+        {checks && checks.length > 0 && <Health checks={checks} />}
+        <PageRow page="system/storage" value={usage && t("settings.system.free", { size: bytes(usage.diskFree) })} />
+        <OpenRow
+          label={t("settings.links.backups")}
+          hint={
+            backups &&
+            (last
+              ? t(last.status === "failed" ? "settings.system.backupFailed" : "settings.system.backup", {
+                  when: saidWhen(last.finished ?? last.created, now),
+                })
+              : t("settings.system.backupNone"))
+          }
+          href="/backups"
+        />
+        <PageRow page="system/log" />
+        <Row label={t("settings.system.restart.label")} hint={state && restartHint(state, now)}>
+          {state?.possible && (
+            <Act disabled={state.busy !== undefined} onClick={() => setAsking(true)}>
+              {t("common.action.restart")}
+            </Act>
+          )}
+        </Row>
+      </Group>
       <Ask
         open={asking}
         onClose={() => setAsking(false)}
@@ -299,7 +258,9 @@ export function System({ s, now }: BodyProps) {
         confirm={t("common.action.restart")}
         onConfirm={() => {
           setAsking(false)
-          restart()
+          void attempt(restartPopcan).then((ok) => {
+            if (!ok) reload()
+          })
         }}
       />
     </>

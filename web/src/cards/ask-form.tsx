@@ -3,7 +3,6 @@ import { Check, CircleX, Clock, TriangleAlert } from "lucide-react"
 import { useState, type ReactNode } from "react"
 import { t } from "../i18n"
 import {
-  answerRows,
   checkAnswer,
   type AskFieldView,
   type AskStatus,
@@ -161,25 +160,6 @@ export function PaymentRows({ payment }: { payment: PaymentView }) {
         </Callout>
       )}
     </div>
-  )
-}
-
-export function AnswerRows({ fields, answer }: { fields: readonly AskFieldView[]; answer: string }) {
-  const rows = answerRows(fields, answer)
-  if (!rows) return null
-  return (
-    <dl className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
-      {rows.map((r) => (
-        <div key={r.name} className="contents">
-          <dt dir="auto" className="max-w-40 text-muted-foreground [overflow-wrap:anywhere]">
-            {r.label}
-          </dt>
-          <dd dir="auto" className="min-w-0 whitespace-pre-line [overflow-wrap:anywhere]">
-            {typeof r.value === "string" ? r.value : t(r.value ? "cards.ask.yes" : "cards.ask.no")}
-          </dd>
-        </div>
-      ))}
-    </dl>
   )
 }
 

@@ -1,4 +1,4 @@
-import type { CallNotice, CallRecord, CallRoute, ModelRole, SipTrunk, SipTrunkInput } from "../../api/api.gen"
+import type { CallNotice, CallRecord, CallRoute, SipTrunk, SipTrunkInput } from "../../api/api.gen"
 
 export type Transport = SipTrunkInput["transport"] & string
 
@@ -170,31 +170,4 @@ export function portProblem(v: string): boolean {
 export function addressProblem(v: string): boolean {
   const s = v.trim()
   return s !== "" && !hostPattern.test(s)
-}
-
-export type TextPlace = "unset" | "local" | "away"
-
-export interface TextSwitch {
-  on: boolean
-  place: TextPlace
-  address: string
-  // The owner agreed to a model at home, and it is not there any more.
-  stopped: boolean
-  // What turning it on means for this model.
-  next: "local" | "any"
-}
-
-export function textSwitch(
-  mode: string | undefined,
-  role: Pick<ModelRole, "address" | "local" | "problem"> | undefined,
-): TextSwitch {
-  const place: TextPlace = !role?.address || role.problem === "unset" ? "unset" : role.local ? "local" : "away"
-  const on = mode === "local" || mode === "any"
-  return {
-    on,
-    place,
-    address: role?.address ?? "",
-    stopped: mode === "local" && place === "away",
-    next: place === "local" ? "local" : "any",
-  }
 }

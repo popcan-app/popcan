@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test"
+import { endRestart, useRestarting } from "../../lib/restart"
 import { click } from "../../testing/dom"
 import { control, field, openPage, says, there, type } from "../../testing/settings-page"
 import { Log } from "./log"
@@ -10,6 +11,7 @@ let page: ReturnType<typeof openPage> | undefined
 afterEach(() => {
   page?.close()
   page = undefined
+  endRestart()
 })
 
 const at = (day: number, hour: number) => new Date(2026, 11, day, hour, 12).getTime() / 1000
@@ -48,6 +50,8 @@ const system = {
 }
 const settings = { "upkeep.every": "daily", "upkeep.start": "03:00" }
 
+const Panel: typeof System = (props) => (useRestarting() ? <p>the page about the restart</p> : <System {...props} />)
+
 for (const narrow of [false, true])
   test(`the system says what runs and since when (${narrow ? "phone" : "desk"})`, async () => {
     page = openPage(System, system, { settings, narrow })
@@ -57,11 +61,11 @@ for (const narrow of [false, true])
     await says("Running since today, 09:12")
   })
 
-test("a restart is asked for, followed and tells what stopped halfway", async () => {
+test("a restart is asked for, gives its place to the page about it and tells what stopped halfway", async () => {
   let started = at(5, 9)
   const stopped = [{ kind: "run", id: "r1", title: "weather/today" }]
   page = openPage(
-    System,
+    Panel,
     {
       ...system,
       "GET /api/v1/system/restart": () => ({ possible: true, started, stopped: started > at(5, 9) ? stopped : [] }),
@@ -76,9 +80,15 @@ test("a restart is asked for, followed and tells what stopped halfway", async ()
   await click(await there("Restart"))
   await says("The phone goes on running.")
   await click(await there("Restart"))
-  await says("Popcan is restarting")
+  await says("the page about the restart")
   expect(page.asked).toEqual([{ method: "POST", path: "/api/v1/system/restart", body: undefined }])
-  await says("Popcan is back")
+  page.close()
+  endRestart()
+  page = openPage(
+    System,
+    { ...system, "GET /api/v1/system/restart": { possible: true, started, stopped } },
+    { settings },
+  )
   await says("A task stopped halfway: weather/today")
 }, 15_000)
 

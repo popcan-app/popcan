@@ -450,6 +450,14 @@ test("beside the phone an ended question stays with its own screen until it is h
   await until(() => !text().includes("You agreed"), "it hidden")
 })
 
+test("a notice about a waiting shared page leads to its new version", async () => {
+  items = [{ ...base, kind: "message", source: "system", sender: "Shared pages", senderKey: "shared-page:poll" }]
+  history.replaceState(null, "", "/inbox/inb_1")
+  show(<Inbox match={{ params: { id: "inb_1" }, query: new URLSearchParams() }} />)
+  await click(await find(t("requests.note.sharedPage")))
+  await until(() => location.pathname === "/shared-pages/poll/review", "the new version")
+})
+
 test("the settings of the Inbox name who is muted and bring them back", async () => {
   items = []
   openPage("/inbox")

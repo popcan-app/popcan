@@ -26,7 +26,7 @@ import { NewDialog } from "./dialogs"
 import { NothingYet, TalkList, type ShownWait } from "./list"
 import { CALLS_PATH, messagePath, NUMBERS_PATH, talkPath, waitPath } from "./paths"
 import { talkName, waitView, type Filter } from "./recent-model"
-import { callsTabs, CallsTabsRow } from "./tabs"
+import { callsTabs } from "./tabs"
 import { useCallLines } from "./use-call-lines"
 import { MOST_WAITS, WaitDialog, WaitGone, WaitLarge } from "./wait"
 
@@ -221,7 +221,6 @@ export function Recent({ match }: { match: Match }) {
     bare &&
     !held.loading &&
     !held.data?.items.length
-  const tabsRow = narrow ? <CallsTabsRow value="recent" /> : undefined
 
   const place = (
     frame: (
@@ -359,7 +358,6 @@ export function Recent({ match }: { match: Match }) {
 
   const rows = (
     <TalkList
-      top={tabsRow}
       state={
         list.q.data && known.ready && !(bare && held.loading)
           ? "ready"
@@ -430,20 +428,9 @@ export function Recent({ match }: { match: Match }) {
     ]
   )
   return (
-    <PageShell
-      section="calls"
-      pageKey="recent"
-      tabs={narrow ? undefined : callsTabs("recent")}
-      actions={nothing ? undefined : actions}
-    >
+    <PageShell section="calls" pageKey="recent" tabs={callsTabs("recent")} actions={nothing ? undefined : actions}>
       {nothing ? (
-        <NothingYet
-          lines={lines}
-          top={tabsRow}
-          onNew={canNew}
-          onWait={canWait}
-          onNumbers={() => navigate(NUMBERS_PATH)}
-        />
+        <NothingYet lines={lines} onNew={canNew} onWait={canWait} onNumbers={() => navigate(NUMBERS_PATH)} />
       ) : narrow ? (
         rows
       ) : (

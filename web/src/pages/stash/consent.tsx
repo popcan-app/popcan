@@ -8,7 +8,7 @@ import { touch } from "./parts"
 
 /** The words of the consent by the id the server names. A changed meaning is a new id, never a new wording here. */
 const TEXTS: Readonly<Record<string, { title: MessageKey; text: MessageKey; accept: MessageKey }>> = {
-  stashV1: { title: "stash.consentV1.title", text: "stash.consentV1.text", accept: "stash.consentV1.accept" },
+  stashV1: { title: "stash.consentV1.title", text: "stash.consentV1.text", accept: "agreements.stashV1.statement" },
 }
 
 export function StashConsent({

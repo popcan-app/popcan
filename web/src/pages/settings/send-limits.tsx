@@ -1,4 +1,4 @@
-import { Button, Callout, Field, Input, SettingsRow } from "@popcan/ui"
+import { Button, Callout, Field, Input } from "@popcan/ui"
 import { Hand } from "lucide-react"
 import type { AskLimit, SendUsage } from "../../api/api.gen"
 import { t } from "../../i18n"
@@ -6,7 +6,6 @@ import { navigate, useLocation } from "../../lib/router"
 import {
   CHANNELS,
   limitPath,
-  limitsPath,
   parseSendLimit,
   PERIODS,
   stoppedText,
@@ -31,17 +30,6 @@ export function LimitNote({ limit }: { limit: AskLimit }) {
         )}
       </div>
     </Callout>
-  )
-}
-
-/** The way to the answers about agents from where mail and SMS are set up. */
-export function PolicyLink() {
-  return (
-    <SettingsRow label={t("approvals.link.label")} description={t("approvals.link.description")}>
-      <Button size="sm" onClick={() => navigate(limitsPath)}>
-        {t("common.action.open")}
-      </Button>
-    </SettingsRow>
   )
 }
 

@@ -16,7 +16,7 @@ import { locale, t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
 import { attempt, useAct } from "../../lib/act"
 import { navigate } from "../../lib/router"
-import { waitPath } from "../calls/paths"
+import { newWaitPath } from "../calls/paths"
 import { Failed, Quiet, Row, Rows, soft, Wrong, touch } from "./bits"
 import {
   accents,
@@ -122,7 +122,7 @@ export function LineList({
                       variant="quiet"
                       className="relative z-10"
                       aria-label={t("numbers.line.wait.of", { name: lineName(l) })}
-                      onClick={() => navigate(waitPath(l.id))}
+                      onClick={() => navigate(newWaitPath(l.id))}
                     >
                       {t("callsp.wait.action")}
                     </Button>
@@ -138,7 +138,7 @@ export function LineList({
         <Button
           {...soft}
           className="-mt-2 justify-self-start bg-hover md:hidden"
-          onClick={() => navigate(waitPath(speaking[0]?.id ?? ""))}
+          onClick={() => navigate(newWaitPath(speaking[0]?.id ?? ""))}
         >
           {t("callsp.wait.action")}
         </Button>
@@ -333,7 +333,7 @@ export function LineDialog({
                   disabled={!line.enabled}
                   onClick={() => {
                     if (renamed && !problem) void attempt(() => write({ label: name.trim() }))
-                    navigate(waitPath(line.id))
+                    navigate(newWaitPath(line.id))
                   }}
                 >
                   {t("callsp.wait.action")}

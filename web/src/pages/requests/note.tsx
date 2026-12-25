@@ -8,6 +8,7 @@ import { attempt, errorText } from "../../lib/act"
 import { navigate } from "../../lib/router"
 import { chatPath } from "../addresses"
 import { appPath, senderApp } from "../apps-model"
+import { sharedPath } from "../pages/shared-model"
 import { skillPath } from "../skills-model"
 import { taskPath } from "../tasks-model"
 import { Press, Words } from "./bits"
@@ -50,7 +51,9 @@ export function NoteView({ item, now, onChanged }: { item: InboxItem; now: numbe
       })
   }
   const app = senderApp(item.senderKey)
+  const shared = item.source === "system" && /^shared-page:(.+)$/.exec(item.senderKey)?.[1]
   const links = [
+    shared && { label: t("requests.note.sharedPage"), path: `${sharedPath(shared)}/review` },
     item.taskId && { label: t("inbox.openTask"), path: taskPath(item.taskId) },
     item.chat && { label: t("inbox.openChat"), path: chatPath(item.chat) },
     item.skill && { label: t("inbox.openSkill"), path: skillPath(item.skill) },

@@ -806,8 +806,6 @@ export type MessageKey =
   | "approvals.delete.description"
   | "approvals.delete.label"
   | "approvals.expire.description"
-  | "approvals.link.description"
-  | "approvals.link.label"
   | "approvals.narrow"
   | "approvals.payCurrency.bad"
   | "approvals.payCurrency.label"
@@ -2409,14 +2407,6 @@ export type MessageKey =
   | "callsp.talk.unblock"
   | "callsp.talk.unsure"
   | "callsp.talk.yesterday"
-  | "callsp.text.away"
-  | "callsp.text.confirm"
-  | "callsp.text.hint"
-  | "callsp.text.label"
-  | "callsp.text.local"
-  | "callsp.text.off"
-  | "callsp.text.stopped"
-  | "callsp.text.unset"
   | "callsp.transcript.againText"
   | "callsp.transcript.againTitle"
   | "callsp.transcript.byModel"
@@ -4602,6 +4592,7 @@ export type MessageKey =
   | "requests.note.off"
   | "requests.note.reply"
   | "requests.note.sent"
+  | "requests.note.sharedPage"
   | "requests.note.starting"
   | "requests.note.turnOn"
   | "requests.pay.any"
@@ -6074,8 +6065,6 @@ export type MessageKey =
   | "settings.storage.traffic.description"
   | "settings.storage.traffic.label"
   | "settings.storage.trafficLogs"
-  | "settings.system.back.text"
-  | "settings.system.back.title"
   | "settings.system.backup"
   | "settings.system.backupFailed"
   | "settings.system.backupNone"
@@ -6089,12 +6078,6 @@ export type MessageKey =
   | "settings.system.full.title"
   | "settings.system.health"
   | "settings.system.loading"
-  | "settings.system.lost.command"
-  | "settings.system.lost.network"
-  | "settings.system.lost.power"
-  | "settings.system.lost.retry"
-  | "settings.system.lost.text"
-  | "settings.system.lost.title"
   | "settings.system.night.text"
   | "settings.system.night.title"
   | "settings.system.nightFailed"
@@ -6112,8 +6095,6 @@ export type MessageKey =
   | "settings.system.restart.explain"
   | "settings.system.restart.label"
   | "settings.system.restart.question"
-  | "settings.system.restarting.text"
-  | "settings.system.restarting.title"
   | "settings.system.server"
   | "settings.system.since"
   | "settings.system.stopped.chat"
@@ -6971,7 +6952,6 @@ export type MessageKey =
   | "stash.consent.old"
   | "stash.consent.open"
   | "stash.consent.why"
-  | "stash.consentV1.accept"
   | "stash.consentV1.text"
   | "stash.consentV1.title"
   | "stash.copy.field"
@@ -10167,10 +10147,6 @@ export interface MessageArgs {
   "callsp.talk.first.title": { name: string | number }
   "callsp.talk.more": { name: string | number }
   "callsp.talk.note.task": { task: string | number }
-  "callsp.text.away": { address: string | number }
-  "callsp.text.confirm": { address: string | number }
-  "callsp.text.local": { address: string | number }
-  "callsp.text.stopped": { address: string | number }
   "callsp.trunk.extension.title": { server: string | number }
   "callsp.wait.calls.play": { time: string | number }
   "callsp.wait.code.for": { site: string | number }
@@ -10801,7 +10777,6 @@ export interface MessageArgs {
   "settings.storage.part": { label: string | number; size: string | number }
   "settings.storage.size": { gb: string | number }
   "settings.storage.threshold.value": { percent: string | number }
-  "settings.system.back.text": { when: string | number }
   "settings.system.backup": { when: string | number }
   "settings.system.backupFailed": { when: string | number }
   "settings.system.bad.title": { name: string | number }
@@ -10810,7 +10785,6 @@ export interface MessageArgs {
   "settings.system.dailyAt": { time: string | number }
   "settings.system.free": { size: string | number }
   "settings.system.full.text": { free: string | number; total: string | number }
-  "settings.system.lost.command": { command: string | number }
   "settings.system.night.text": { count: number }
   "settings.system.nightFailed": { count: number }
   "settings.system.ok.fine": { when: string | number }

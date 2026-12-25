@@ -698,7 +698,7 @@ function Ended({ client, ended, onClose }: { client: PhoneClient; ended: EndedCa
   const actions: ReactNode[] = []
   if (recorded)
     actions.push(
-      <CallAction key="recording" onClick={() => navigate(talkPath(call.id))}>
+      <CallAction key="recording" onClick={() => navigate(talkPath(call.id, call.id))}>
         {t("callcard.recording")}
       </CallAction>,
     )

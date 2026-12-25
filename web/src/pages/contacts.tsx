@@ -22,19 +22,7 @@ import {
   type ContactSummary,
   type LevelOption,
 } from "@popcan/ui"
-import {
-  Bot,
-  Code,
-  Download,
-  Pencil,
-  Plug,
-  Plus,
-  RefreshCw,
-  Search,
-  Smartphone,
-  Trash,
-  Upload,
-} from "lucide-react"
+import { Bot, Code, Download, Pencil, Plug, Plus, RefreshCw, Search, Smartphone, Trash, Upload } from "lucide-react"
 import { useMemo, useState, type ReactNode } from "react"
 import {
   contactsApps,

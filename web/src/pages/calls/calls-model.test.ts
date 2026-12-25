@@ -15,7 +15,6 @@ import {
   phraseOf,
   portProblem,
   routeSummary,
-  textSwitch,
   trunkForm,
   trunkInput,
   trunkProblem,
@@ -169,24 +168,6 @@ describe("sip server", () => {
     expect(addressProblem("voip.example.com")).toBe(false)
     expect(addressProblem("http://x")).toBe(true)
   })
-})
-
-test("recordings leave the network only when the owner agreed to it", () => {
-  const home = { address: "nas.local:9000", local: true }
-  const away = { address: "api.openai.com", local: false, problem: "consent" as const }
-  expect(textSwitch("off", home)).toEqual({
-    on: false,
-    place: "local",
-    address: "nas.local:9000",
-    stopped: false,
-    next: "local",
-  })
-  expect(textSwitch("off", away)).toMatchObject({ on: false, place: "away", next: "any" })
-  expect(textSwitch("local", home)).toMatchObject({ on: true, stopped: false })
-  expect(textSwitch("local", away)).toMatchObject({ on: true, stopped: true })
-  expect(textSwitch("any", away)).toMatchObject({ on: true, stopped: false })
-  expect(textSwitch("any", { local: false, problem: "unset" })).toMatchObject({ on: true, place: "unset" })
-  expect(textSwitch(undefined, undefined)).toMatchObject({ on: false, place: "unset", address: "" })
 })
 
 test("one side of a recording has its own address", () => {
