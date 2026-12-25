@@ -1,7 +1,6 @@
 import {
   Bell,
   Bot,
-  Box,
   CalendarDays,
   Code,
   CreditCard,
@@ -18,11 +17,11 @@ import {
   MessageSquare,
   Newspaper,
   PanelsTopLeft,
-  Phone,
   Server,
   Settings,
   Smartphone,
   Trophy,
+  Users,
   Zap,
   type LucideIcon,
 } from "lucide-react"
@@ -85,7 +84,7 @@ export const SECTIONS: readonly Section[] = [
   {
     id: "contacts",
     path: "/contacts",
-    icon: Phone,
+    icon: Users,
     placement: "yours",
     pinned: true,
   },
@@ -102,7 +101,7 @@ export const SECTIONS: readonly Section[] = [
   { id: "agent", path: "/agent", icon: Bot, placement: "tasks" },
   { id: "tasks", path: "/tasks", icon: ListChecks, placement: "tasks" },
   { id: "skills", path: "/skills", icon: Code, placement: "develop" },
-  { id: "agentdata", path: "/agent-data", icon: Box, placement: "develop" },
+  { id: "agentdata", path: "/agent-data", icon: Bot, placement: "develop" },
   { id: "data", path: "/apps-data", icon: Database, placement: "develop" },
   { id: "network", path: "/internet", icon: Globe, placement: "phoneSetup" },
   {
