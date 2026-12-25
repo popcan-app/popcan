@@ -4293,6 +4293,19 @@ These details were decided by the agent and may be revisited.
 - **A copy of the phone keeps the holes of sparse files**, and its size is what was copied.
 - **Services under `profiles` are left out**, as docker compose does, with a line that names each. What else such a service says is not looked at, because nothing of it runs: a right it asks for does not refuse the app. An app that needs one of them is refused, as docker compose refuses it. There is no way to ask for one yet but an override that takes the line away.
 
+## 377. The tunnel between machines (2026-12-25, amends 372)
+
+These details were decided by the agent and may be revisited. Nothing uses `internal/machines/link` yet, and `machines.enabled` stays off.
+
+- **WireGuard has one place to send to on a helper**, and our own network card below it chooses UDP or the WebSocket. A change of the way is therefore nothing WireGuard or a connection notices. Rejected: changing the address of the peer, which sends everything into the new way before anybody knows that it works.
+- **A helper that hears nothing for 3 s starts again with a fresh peer.** The main machine says hello every second. WireGuard's own timers wait 15 s and more after a restart of the other end and 5 s between two tries; a fresh peer does not. After three tries it waits longer, so that a slow line can answer. Rejected: 10 s of silence, with which a restart could not cost less than 5 s.
+- **A WebSocket counts as a stranger's until WireGuard answers over it.** The code of a first packet needs only the public key of the main machine, which an open code tells everybody who asks.
+- **A message in the WebSocket holds several packets.** One message for each cost a call into the kernel each.
+- **A machine that is let in is not trusted with the main machine's room**: 1024 connections, and only the one WebSocket WireGuard answers on stays open.
+- **The main machine alone holds copies back**, in both directions, because every byte passes it. The limit is measured before the picture begins and stands while it moves; measured meanwhile, it would be a quarter of a quarter. Only 32 KiB in a second count as a picture, because the server asks the phone small things every few seconds and copies would never be free.
+- **Lines that lose packets were looked at once.** With 40 ms and 1 % lost each way one connection carries about 3 Mbit/s, 4 carry 14, 8 carry 27, 16 carry 57, 32 carry 109. Reno in place of Cubic, a fixed window for reordering, no RACK, and gVisor of today in place of the one of May 2025 all stay within the spread of that. It is the law of a congestion control that takes each loss for a full line, so only more connections help, or a control that does not (BBR), which gVisor lacks. The newer gVisor stays out: it brings nothing here.
+- **Not verified**: a real line between two places, a proxy or Cloudflare in front of the WebSocket for days, and why several packets at a time lose some of them (see `internal/wgnet`).
+
 ## 384. Every private network is the server's LAN, and the Mac's machine is apart from the Mac (2026-12-26, amends 74, 292)
 
 These details were decided by the agent and may be revisited.

@@ -110,6 +110,7 @@ e2e:
 load:
 	$(GO) test -tags load -count=1 -v -timeout 30m ./internal/e2e
 	$(GO) test -tags load -count=1 -v -run '^TestThePictureOnALine$$' ./internal/api/devicesapi
+	$(GO) test -tags load -run '^$$' -bench . -benchtime 3x -cpu 2 ./internal/wgnet ./internal/machines/link
 
 work:
 	test -f go.work || $(GO) work init . $(SIBLINGS)

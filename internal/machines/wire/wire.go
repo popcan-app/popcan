@@ -38,9 +38,10 @@ const (
 	PortCopies  = 7430
 )
 
-// Paths. HelloPath is at the panel's address, all others are at PortOrders in the tunnel.
+// Paths. HelloPath and LinkPath are at the panel's address, all others are at PortOrders in the tunnel.
 const (
 	HelloPath  = "/api/v1/machines/hello"
+	LinkPath   = "/machines/link"
 	JoinPath   = "/v1/join"
 	OrdersPath = "/v1/orders"
 	AskPath    = "/v1/ask"

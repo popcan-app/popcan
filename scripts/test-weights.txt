@@ -10,6 +10,7 @@
 48 github.com/popcan-app/popcan/internal/views
 43 github.com/popcan-app/popcan/internal/agentcli/host
 43 github.com/popcan-app/popcan/internal/exits/wireguard
+41 github.com/popcan-app/popcan/internal/machines/link
 35 github.com/popcan-app/popcan/internal/api/devicesapi
 34 github.com/popcan-app/popcan/internal/exits/openvpn
 33 github.com/popcan-app/popcan/cmd/popcan

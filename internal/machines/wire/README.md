@@ -23,6 +23,8 @@ What the machines of one Popcan say to each other: messages, codes, limits, port
 | 7420 | main   | backups                              | a machine for what is placed there |
 | 7430 | main   | copies between machines              | the two machines of a running move |
 
+The packets of the tunnel go over UDP or over a WebSocket at `LinkPath` of the panel's address (`internal/machines/link`).
+
 ## Joining
 
 1. The panel makes a `Code` (`NewCode`), shows `Open` once, keeps `Hash` and the sealed `Key(main)`. It lives `CodeLives`.

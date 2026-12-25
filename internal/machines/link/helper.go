@@ -1,0 +1,452 @@
+package link
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/netip"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/coder/websocket"
+	"golang.zx2c4.com/wireguard/conn"
+
+	"github.com/popcan-app/popcan/internal/machines/wire"
+)
+
+const (
+	maxResolved = 4
+	// After this many tries without an answer the next ones wait longer, so that a slow line can answer at all.
+	eager   = 3
+	patient = 3
+)
+
+// pace is how long a helper waits. Everything runs on the real clock, as WireGuard does.
+type pace struct {
+	look, hello, quiet, knock, udp, web, better time.Duration
+}
+
+var usual = pace{
+	look: 250 * time.Millisecond, hello: time.Second, quiet: 3 * time.Second, knock: 1500 * time.Millisecond,
+	udp: 5 * time.Second, web: 10 * time.Second, better: 5 * time.Minute,
+}
+
+type HelperOptions struct {
+	Key wire.PrivateKey
+	// Address is this machine's in the tunnel: that of wire.Joined, or that of a wire.Code while it joins.
+	Address netip.Addr
+	Main    wire.Key
+	// UDP and Panel are where the main machine is: hosts with a port, and the panel's address. One of them may be empty.
+	UDP   []string
+	Panel string
+
+	Bind    conn.Bind
+	HTTP    *http.Client
+	Resolve func(ctx context.Context, host string) ([]netip.Addr, error)
+	Log     *slog.Logger
+
+	pace pace
+}
+
+// Helper is the end of any other machine. It is a wire.Net that reaches the main machine alone.
+type Helper struct {
+	o      HelperOptions
+	line   *line
+	card   *chosen
+	ctx    context.Context
+	cancel context.CancelFunc
+	wg     sync.WaitGroup
+
+	moved    chan struct{}
+	resolved chan []conn.Endpoint
+	dialled  chan *socket
+	broken   chan *socket
+
+	// These belong to run alone.
+	connected                     bool
+	knocked, turn, greeted, tried time.Time
+	socket                        *socket
+	dialling, asking              bool
+	before                        time.Time
+	tries                         int
+
+	mu    sync.Mutex
+	udp   []string
+	panel string
+	way   Way
+	seen  heard
+	heard time.Time
+	lost  bool
+	ended bool
+	// renewed is closed when the main machine is heard after a silence.
+	renewed chan struct{}
+}
+
+var _ wire.Net = (*Helper)(nil)
+
+// Connect starts to look for the main machine and does not stop before Close.
+func Connect(o HelperOptions) (*Helper, error) {
+	if o.Key.IsZero() || o.Main.IsZero() || !o.Address.Is4() || o.Address == wire.Main {
+		return nil, ErrOptions
+	}
+	if o.Bind == nil {
+		o.Bind = conn.NewDefaultBind()
+	}
+	if o.Resolve == nil {
+		o.Resolve = func(ctx context.Context, host string) ([]netip.Addr, error) {
+			return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
+		}
+	}
+	if o.Log == nil {
+		o.Log = slog.New(slog.DiscardHandler)
+	}
+	if o.pace == (pace{}) {
+		o.pace = usual
+	}
+	h := &Helper{
+		o: o, card: newChosen(o.Bind), udp: o.UDP, panel: o.Panel, heard: time.Now(),
+		moved: make(chan struct{}, 1), resolved: make(chan []conn.Endpoint), dialled: make(chan *socket), broken: make(chan *socket), renewed: make(chan struct{}),
+	}
+	var err error
+	if h.line, err = newLine(o.Key, o.Address, h.card, 0); err != nil {
+		return nil, err
+	}
+	if err := h.line.dev.Up(); err != nil {
+		h.line.dev.Close()
+		return nil, errors.New("link: the tunnel does not start")
+	}
+	h.ctx, h.cancel = context.WithCancel(context.Background())
+	h.wg.Go(h.run)
+	return h, nil
+}
+
+// SetAddresses takes new addresses of the main machine. The way that works goes on until it is silent.
+func (h *Helper) SetAddresses(udp []string, panel string) {
+	h.mu.Lock()
+	h.udp, h.panel = udp, panel
+	h.mu.Unlock()
+	select {
+	case h.moved <- struct{}{}:
+	default:
+	}
+}
+
+func (h *Helper) run() {
+	tick := time.NewTicker(h.o.pace.look)
+	defer tick.Stop()
+	h.take(h.after(None))
+	h.resolve()
+	for {
+		if now := time.Now(); h.quiet(now) {
+			h.search(now)
+		} else {
+			h.stay(now)
+		}
+		select {
+		case <-h.ctx.Done():
+			h.hangUp(0)
+			return
+		case <-tick.C:
+		case <-h.moved:
+			h.resolve()
+			if h.way == None {
+				h.take(h.after(None))
+			}
+		case all := <-h.resolved:
+			if h.card.setAddresses(all) {
+				h.knocked = time.Time{}
+			}
+		case s := <-h.dialled:
+			h.dialling = false
+			if s == nil {
+				continue
+			}
+			h.socket = s
+			if h.way != Web {
+				h.hangUp(0)
+				continue
+			}
+			h.knocked = time.Now()
+			h.card.overWeb(s)
+			h.renew()
+		case s := <-h.broken:
+			if s == h.socket {
+				h.socket = nil
+				h.forget()
+			}
+		}
+	}
+}
+
+// after is the way whose turn comes after last.
+func (h *Helper) after(last Way) Way {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	switch {
+	case len(h.udp) > 0 && (last != UDP || h.panel == ""):
+		return UDP
+	case h.panel != "":
+		return Web
+	}
+	return None
+}
+
+func (h *Helper) take(way Way) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.way = way
+}
+
+// quiet says that the main machine was silent for too long.
+func (h *Helper) quiet(now time.Time) bool {
+	got := h.line.peers()[h.o.Main]
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if got.in > h.seen.in {
+		h.heard, h.lost = now, false
+	}
+	h.seen = got
+	return h.lost || got.in == 0 || now.Sub(h.heard) >= h.o.pace.quiet
+}
+
+// forget makes the next look a search.
+func (h *Helper) forget() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.lost = true
+	h.knocked = time.Time{}
+}
+
+// stay says hello, so that the other end hears this one and routers on the way keep the line open.
+func (h *Helper) stay(now time.Time) {
+	if !h.connected {
+		h.connected, h.tried, h.turn, h.tries = true, now, time.Time{}, 0
+		h.mu.Lock()
+		close(h.renewed)
+		h.renewed = make(chan struct{})
+		h.mu.Unlock()
+		h.o.Log.Info("the main machine is connected", "way", h.way)
+	}
+	if now.Sub(h.greeted) >= h.o.pace.hello {
+		h.greeted = now
+		h.greet()
+	}
+	if h.way == Web {
+		h.better(now)
+	}
+}
+
+func (h *Helper) greet() {
+	if p := h.line.peer(h.o.Main); p != nil {
+		p.SendKeepalive()
+	}
+}
+
+// search knocks again and again. A way that has not answered in its time leaves the turn to the other one.
+func (h *Helper) search(now time.Time) {
+	if h.connected {
+		h.connected, h.asking, h.knocked = false, false, time.Time{}
+		h.card.ask(false)
+		h.o.Log.Info("the main machine is silent", "way", h.way)
+	}
+	if h.turn.IsZero() {
+		h.turn = now
+	}
+	limit := h.o.pace.udp
+	if h.way == Web {
+		limit = h.o.pace.web
+	}
+	if now.Sub(h.turn) >= limit {
+		h.turn, h.knocked = now, time.Time{}
+		h.take(h.after(h.way))
+		h.resolve()
+	}
+	wait := h.o.pace.knock
+	if h.tries >= eager {
+		wait *= patient
+	}
+	if now.Sub(h.knocked) < wait {
+		return
+	}
+	switch h.way {
+	case UDP:
+		h.knocked = now
+		h.hangUp(0)
+		h.card.overUDP()
+		h.renew()
+	case Web:
+		if !h.dialling {
+			h.knocked = now
+			h.hangUp(0)
+			h.dial()
+		}
+	}
+}
+
+// renew begins with a new handshake at once. WireGuard by itself waits 15 seconds and more when the other end lost its
+// keys, and 5 between two tries. Connections in the tunnel do not notice.
+func (h *Helper) renew() {
+	key := h.o.Main.Hex()
+	_ = h.line.dev.IpcSet(fmt.Sprintf("public_key=%s\nremove=true\npublic_key=%s\nendpoint=main\nreplace_allowed_ips=true\nallowed_ip=%s/32\n", key, key, wire.Main))
+	h.mu.Lock()
+	h.seen = heard{}
+	h.mu.Unlock()
+	h.tries++
+	h.shake()
+}
+
+func (h *Helper) shake() {
+	if p := h.line.peer(h.o.Main); p != nil {
+		_ = p.SendHandshakeInitiation(false)
+	}
+}
+
+// better asks over UDP from time to time while the WebSocket carries everything else.
+func (h *Helper) better(now time.Time) {
+	h.mu.Lock()
+	last, possible := h.seen.handshake, len(h.udp) > 0
+	h.mu.Unlock()
+	switch asked, answered := h.card.answer(); {
+	case !possible || !h.asking && now.Sub(h.tried) < h.o.pace.better:
+	case !h.asking:
+		h.asking, h.tried, h.before = true, now, last
+		h.resolve()
+		h.card.ask(true)
+		h.shake()
+	case answered && last.After(h.before):
+		h.asking = false
+		h.card.overUDP()
+		h.take(UDP)
+		h.greet()
+		h.hangUp(h.o.pace.quiet)
+		h.o.Log.Info("the main machine is connected", "way", UDP)
+	case now.Sub(h.tried) >= h.o.pace.udp:
+		h.asking = false
+		h.card.ask(false)
+	case asked == 0:
+		h.shake()
+	}
+}
+
+func (h *Helper) resolve() {
+	h.mu.Lock()
+	udp := h.udp
+	h.mu.Unlock()
+	h.wg.Go(func() {
+		ctx, cancel := context.WithTimeout(h.ctx, h.o.pace.udp)
+		defer cancel()
+		var all []conn.Endpoint
+		for _, at := range udp {
+			host, port, err := net.SplitHostPort(at)
+			if err != nil {
+				continue
+			}
+			addrs := []netip.Addr{}
+			if a, err := netip.ParseAddr(host); err == nil {
+				addrs = append(addrs, a)
+			} else if found, err := h.o.Resolve(ctx, host); err == nil {
+				addrs = found[:min(len(found), maxResolved)]
+			}
+			for _, a := range addrs {
+				if e, err := h.card.ways.ParseEndpoint(net.JoinHostPort(a.Unmap().String(), port)); err == nil {
+					all = append(all, e)
+				}
+			}
+		}
+		if len(all) == 0 {
+			return
+		}
+		select {
+		case h.resolved <- all:
+		case <-h.ctx.Done():
+		}
+	})
+}
+
+func (h *Helper) dial() {
+	h.mu.Lock()
+	panel := h.panel
+	h.mu.Unlock()
+	h.dialling = true
+	h.wg.Go(func() {
+		ctx, cancel := context.WithTimeout(h.ctx, h.o.pace.web)
+		defer cancel()
+		var s *socket
+		ws, res, err := websocket.Dial(ctx, strings.TrimSuffix(panel, "/")+wire.LinkPath, &websocket.DialOptions{HTTPClient: h.o.HTTP})
+		if res != nil && res.Body != nil {
+			_ = res.Body.Close()
+		}
+		if err == nil {
+			s = newSocket(ws, netip.Addr{}, "")
+			s.waits = true
+		}
+		select {
+		case h.dialled <- s:
+		case <-h.ctx.Done():
+			if s != nil {
+				_ = ws.CloseNow()
+			}
+			return
+		}
+		if s == nil {
+			return
+		}
+		_ = s.run(h.ctx, h.card.ways, silent, nil)
+		select {
+		case h.broken <- s:
+		case <-h.ctx.Done():
+		}
+	})
+}
+
+// hangUp ends the WebSocket after a while, in which the other end may still use it.
+func (h *Helper) hangUp(after time.Duration) {
+	if s := h.socket; s != nil {
+		h.socket = nil
+		time.AfterFunc(after, func() { _ = s.ws.CloseNow() })
+	}
+}
+
+// Dial is ErrAway when the main machine was silent for Away, and ErrRefused when nobody listens there.
+func (h *Helper) Dial(ctx context.Context, to netip.AddrPort) (net.Conn, error) {
+	h.mu.Lock()
+	away := h.ended || time.Since(h.heard) >= Away
+	h.mu.Unlock()
+	if away || to.Addr() != wire.Main {
+		return nil, wire.ErrAway
+	}
+	return h.line.dial(ctx, to, func() <-chan struct{} {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		return h.renewed
+	})
+}
+
+// Listen is reached by the main machine alone.
+func (h *Helper) Listen(at netip.AddrPort) (net.Listener, error) { return h.line.tun.Listen(at) }
+
+// State is that of the line to the main machine. Machine is empty.
+func (h *Helper) State() State {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return State{Heard: h.heard, Way: h.way, In: h.seen.in, Out: h.seen.out}
+}
+
+// Close ends the tunnel with every connection and listener in it.
+func (h *Helper) Close() error {
+	h.mu.Lock()
+	if h.ended {
+		h.mu.Unlock()
+		return nil
+	}
+	h.ended = true
+	h.mu.Unlock()
+	h.cancel()
+	h.wg.Wait()
+	h.line.dev.Close()
+	return nil
+}
