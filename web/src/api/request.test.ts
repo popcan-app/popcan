@@ -112,7 +112,12 @@ test("other words, a change between them and a failure make a request of their o
 
 test("each press on the phone and on a widget counts", () => {
   const f = counted()
-  for (const path of ["/api/v1/device/displays/0/key", "/api/v1/device/notifications/n1/action", "/api/v1/device/text", "/api/v1/widgets/w1/tap"])
+  for (const path of [
+    "/api/v1/device/displays/0/key",
+    "/api/v1/device/notifications/n1/action",
+    "/api/v1/device/text",
+    "/api/v1/widgets/w1/tap",
+  ])
     for (let i = 0; i < 2; i++) void post(path)
   expect(f.sent).toHaveLength(8)
 })

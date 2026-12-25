@@ -9,8 +9,10 @@ export interface Held<T> {
 /** Keeps what is typed while the owner looks at other pages, and lets the browser ask before the tab closes with unsaved work. */
 export function held<T>(start: T, unsaved: (now: T) => boolean): Held<T> {
   const listeners = new Set<() => void>()
-  const warnUnsaved = (e: BeforeUnloadEvent) => e.preventDefault()
   let now = start
+  const warnUnsaved = (e: BeforeUnloadEvent) => {
+    if (unsaved(now)) e.preventDefault()
+  }
   return {
     get: () => now,
     change: (next) => {
