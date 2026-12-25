@@ -83,7 +83,8 @@ web-licences: web
 	$(BUN) scripts/web-licences.ts write
 	$(MAKE) clean-web
 
-licence-check: web
+licence-check: node_modules
+	$(BUN) run --cwd web pages
 	$(BUN) scripts/go-licences.ts check
 	$(BUN) scripts/web-licences.ts check
 	$(MAKE) clean-web

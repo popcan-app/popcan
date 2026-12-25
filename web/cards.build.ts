@@ -59,7 +59,10 @@ const known = new Set(
   [...(await Bun.file(licences).text()).matchAll(/^## (\S+) - (\S+) \(/gm)].map((m) => `${m[1]} ${m[2]}`),
 )
 
-for (const card of CARDS) {
+const sizes = await Promise.all(CARDS.map(make))
+for (const [i, card] of CARDS.entries()) console.log(`${card.name}.html  ${Math.round((sizes[i] ?? 0) / 1024)} kB`)
+
+async function make(card: (typeof CARDS)[number]) {
   const modules = new Set<string>()
   const result = await build({
     root: web,
@@ -98,5 +101,5 @@ for (const card of CARDS) {
   const size = new TextEncoder().encode(html).length
   if (size > MAX_BYTES) throw new Error(`${card.name}: ${size} bytes, the limit is ${MAX_BYTES}`)
   await Bun.write(join(out, `${card.name}.html`), html)
-  console.log(`${card.name}.html  ${Math.round(size / 1024)} kB`)
+  return size
 }
