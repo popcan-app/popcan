@@ -5,6 +5,7 @@ The single owner's sign-in: password (argon2id, 10–1024 bytes) and passkeys (W
 Guarantees:
 
 - Sessions (`pcs_…`) and API tokens (`pc_…`) are random 256-bit values stored only as SHA-256 hashes; sessions last `security.sessionDays` (30 by default). In its last 15 minutes `ExtendSession` (`session-extend`) gives a session another hour, up to a day past its length (DECISIONS 192).
+- `OnEnd` is told when sessions end or a token is revoked, and closes what they keep open (DECISIONS 306).
 - API tokens carry scopes (`devices.read`, `devices.*`, `*`); the owner session can do everything. `TokenPrincipal(id)` gives a token's current scopes to code that acts for it later, and fails once the token is revoked or expired.
 - A widget's key (`pcw_…`, a row of `api_tokens` with `widget`, DECISIONS 241) opens the snapshot and the picture of that widget through `OpenWidget` and is nobody to `Authenticate` and `TokenPrincipal`. A widget has one; a new one replaces it, and it goes with the widget. It ends when unused for as long as a new token may live (`access.tokenMaxDays`).
 - At most 20 wrong passwords per visitor, 60 from an IPv6 /56 and 200 from everybody in 10 minutes, then `Login` fails with `ErrRateLimited`. `ChangePassword` counts wrong current passwords the same way, apart from the sign-in (DECISIONS 262). An attempt counts before its password is checked, so parallel ones do not pass the limit; a good password takes its attempt back. The caller names the visitor (`api.Request.Visitor`).
