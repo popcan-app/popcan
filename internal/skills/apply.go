@@ -933,7 +933,8 @@ func (s *Service) askAgain(ctx context.Context, r db.SkillApply, ch applyChanges
 	a := applyOf(r)
 	a.ID, a.Status, a.CreatedAt, a.by = ids.New("sap_"), ApplyPending, s.now().Unix(), ch.By
 	a.Offline, a.Replaces, a.Published = offline, r.ID, at
-	a.Reasons = append([]string{takesOffline(offline)}, a.Reasons...)
+	said := takesOffline(ch.Offline)
+	a.Reasons = append([]string{takesOffline(offline)}, slices.DeleteFunc(a.Reasons, func(r string) bool { return r == said })...)
 	ctx = context.WithoutCancel(ctx)
 	if s.deletes(ctx) == agentpolicy.Refuse {
 		if s.notices != nil {
