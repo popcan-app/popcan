@@ -4,4 +4,4 @@
 
 `NewFake(now)` is a runtime without an engine. `Break` makes a service unhealthy, `Away` the whole runtime unreachable, `Data` tells whether an app's folders are still there. Everything it starts is healthy at once.
 
-Still to come with the real runtime: conditions between services, limits, folders with owners, crashes, dumps and what an app may reach.
+Conditions between services, limits, folders with owners, crashes and what an app may reach are tried in `run/podman` with a real engine. Dumps are still to come.

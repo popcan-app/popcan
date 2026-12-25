@@ -153,8 +153,7 @@ func New(c Config) (*Runtime, error) {
 
 // mapErr turns an error of the engine into one of the contract. Its words are only for the log.
 func (r *Runtime) mapErr(what string, err error) error {
-	var e *engine.Error
-	if errors.As(err, &e) {
+	if e, ok := errors.AsType[*engine.Error](err); ok {
 		r.log.Warn("the engine for server apps refused", "what", what, "said", e.Message)
 	}
 	switch {

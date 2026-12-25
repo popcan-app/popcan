@@ -194,13 +194,14 @@ func TestITServerAppsReachNothingAtHome(t *testing.T) {
 	for _, n := range two.NetworkSettings.Networks {
 		ports = append(ports, n.IPAddress+":8080")
 	}
-	script := "cat /etc/hosts; ip route; "
+	var script strings.Builder
+	script.WriteString("cat /etc/hosts; ip route; ")
 	for _, p := range ports {
 		host, port, _ := net.SplitHostPort(p)
-		script += fmt.Sprintf("nc -w 2 %s %s </dev/null && echo open %s || echo closed; ", host, port, p)
+		fmt.Fprintf(&script, "nc -w 2 %s %s </dev/null && echo open %s || echo closed; ", host, port, p)
 	}
-	script += "wget -q -T 10 -O /dev/null http://example.com && echo internet; echo end; sleep 1000"
-	if err := b.start(t, b.shell("one", script, nil)); err != nil {
+	script.WriteString("wget -q -T 10 -O /dev/null http://example.com && echo internet; echo end; sleep 1000")
+	if err := b.start(t, b.shell("one", script.String(), nil)); err != nil {
 		t.Fatal(err)
 	}
 	got := b.saying(t, "one", "end\n")

@@ -5,6 +5,7 @@ package folders
 import (
 	"encoding/json"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -183,9 +184,9 @@ func unescape(s string) string {
 }
 
 func mountAt(ms []mountLine, at string) (mountLine, bool) {
-	for i := len(ms) - 1; i >= 0; i-- {
-		if ms[i].at == at {
-			return ms[i], true
+	for _, m := range slices.Backward(ms) {
+		if m.at == at {
+			return m, true
 		}
 	}
 	return mountLine{}, false

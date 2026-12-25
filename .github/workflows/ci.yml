@@ -211,7 +211,7 @@ jobs:
       fail-fast: false
       matrix:
         arch: [amd64, arm64]
-        part: [shell, workspace, backup, restic]
+        part: [shell, workspace, backup, restic, apps]
         include:
           - part: shell
             tests: ^TestITShell
@@ -225,6 +225,9 @@ jobs:
             tests: ^TestITRestic
             tools: http:versitygw
             script: it-backup.sh
+          - part: apps
+            tests: ^TestITServerApps
+            script: it-apps.sh
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

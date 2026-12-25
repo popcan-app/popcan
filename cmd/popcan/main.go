@@ -196,7 +196,7 @@ func runSidecar(ctx context.Context, args []string, stdout, stderr io.Writer, lo
 		return json.NewEncoder(stdout).Encode(folders.Run(j))
 	}
 	if len(args) > 2 && args[0] == "pipe" {
-		l, err := pipe.Listen(args[1])
+		l, err := pipe.Listen(ctx, args[1])
 		if err != nil {
 			return err
 		}

@@ -97,7 +97,9 @@ func TestNoFenceNoEngine(t *testing.T) {
 
 func TestTheAppsLeaveThePhoneItsMemory(t *testing.T) {
 	t.Parallel()
-	most := func(m appsMachine) string { return read(t, filepath.Join(m.root, "sys/fs/cgroup/popcan-apps/memory.max")) }
+	most := func(m appsMachine) string {
+		return read(t, filepath.Join(m.root, "sys/fs/cgroup/popcan-apps/memory.max"))
+	}
 	for phone, want := range map[string]string{"": "3328M\n", "id": "1536M\n"} {
 		m := forApps(t)
 		if _, out, err := m.apps(t, "memory", "PHONE="+phone); err != nil || most(m) != want {

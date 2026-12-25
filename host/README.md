@@ -41,16 +41,33 @@ Podman's OpenRC service starts the container at every boot, and the server start
 
 `popcan-join <address of the panel> <code>` runs `popcan helper join` once and then `popcan-server`. A helper that already runs here stops first and comes back when the join fails. The new one begins with the image of the settings, whatever a Popcan before had chosen.
 
-**Wishes.** The helper cannot act as root on the machine. It writes files into `host/` of the data directory, and `popcan-wishes`, a supervised loop of root, looks at them every 2 seconds. It opens only regular files, no links, takes at most 4 KiB, and carries out only what has exactly the known form:
+**Wishes.** The helper, and the server too, cannot act as root on the machine. It writes files into `host/` of the data directory, and `popcan-wishes`, a supervised loop of root, looks at them every 2 seconds. It opens only regular files, no links, takes at most 4 KiB, and carries out only what has exactly the known form:
 
 | File                | What it may say                                       | What root does                               |
 | ------------------- | ----------------------------------------------------- | -------------------------------------------- |
 | `image`             | a digest, `sha256:` and 64 characters                 | `popcan-server` with that image of Popcan    |
-| `apps`, `addresses` | `on` or `off`; addresses of the machine, one per line | nothing yet: the engine for apps is not here |
+| `apps`              | `on` or `off`                                         | starts or stops the engine for server apps   |
+| `addresses`         | public addresses of the machine, one per line         | puts them into the fence around server apps  |
 
-The image always comes from `ghcr.io/popcan-app/popcan`; the wish names no other place. What cannot be downloaded is tried again every minute, and the helper runs on meanwhile. A new helper has 60 seconds to say that it works. Otherwise the one before it comes back, since nobody may be near the machine to mend it, and the same digest is not tried again until the loop starts anew. The digest that worked is in `/etc/conf.d/popcan.image` and stays for later runs of `popcan-server`.
+`image` counts on a helper only. The image always comes from `ghcr.io/popcan-app/popcan`; the wish names no other place. What cannot be downloaded is tried again every minute, and the helper runs on meanwhile. A new helper has 60 seconds to say that it works. Otherwise the one before it comes back, since nobody may be near the machine to mend it, and the same digest is not tried again until the loop starts anew. The digest that worked is in `/etc/conf.d/popcan.image` and stays for later runs of `popcan-server`.
 
 `popcan-uninstall` works as on a server. It cannot tell the main machine, so the owner removes the helper in the panel too.
+
+## The engine for server apps
+
+Server apps run in a second Podman without root, as the user `popcan-apps` (2100) with the numbers from 1000000 on. It runs only while the wish `apps` is `on`; until then there are the user, empty folders and an empty cgroup.
+
+| Service              | What it does                                                                                                                                                                                                                 |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `popcan-apps-ground` | before Podman: the user, `/var/lib/popcan-apps`, `/run/popcan-apps`, `/run/popcan-doors`, `/run/popcan-host` and the cgroup `popcan-apps` with `cpu.idle` 1 and 256 MiB of swap                                             |
+| `popcan-apps-fence`  | the table `inet popcan_apps`: these users reach the DNS server of `/etc/resolv.conf` and the internet, but no address of this machine, no private network and nothing over IPv6. The engine needs it: no fence, no engine |
+| `popcan-apps`        | the engine itself. `popcan-wishes` starts and stops it and looks every 2 seconds whether the fence is there. It puts a missing one back, and when that fails it ends everything at once                                     |
+
+All apps together get the machine's memory less 768 MiB, or less 2560 MiB where a phone is. `popcan-wishes` looks at that every minute, and the number stands in `/run/popcan-host/apps` for the server. Below 768 MiB the engine does not start.
+
+`/run/popcan-apps` and `/run/popcan-doors` belong to the user an escaped app would be. No script of root may `chown`, `chmod` or read below them. The engine gives its socket the mode 660 as that user, and the group comes from the folder.
+
+`/etc/popcan/apps.conf` holds the settings of this engine. It keeps the machine's name and its `/etc/hosts` out of the containers. A name server that has only an IPv6 address does not work for server apps.
 
 ## Podman's socket
 

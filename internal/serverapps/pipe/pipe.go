@@ -131,10 +131,11 @@ func Ask(ctx context.Context, c net.Conn, target string) error {
 }
 
 // Listen makes the socket for the group of its folder alone. The folder gives the group, which this process cannot.
-func Listen(path string) (net.Listener, error) {
+func Listen(ctx context.Context, path string) (net.Listener, error) {
 	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
 	defer syscall.Umask(syscall.Umask(0o117))
-	return net.Listen("unix", path)
+	var l net.ListenConfig
+	return l.Listen(ctx, "unix", path)
 }

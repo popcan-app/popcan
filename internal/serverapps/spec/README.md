@@ -5,6 +5,7 @@ What a server app is after its file was read. Later parts see this and never the
 - `Plan` holds every value that is needed to run the app, with the defaults written out: services, the order to start them, folders with their owner, configs, secrets as references, the way to the internet, the page, the first login and the copies.
 - `Encode` writes equal plans as equal bytes, `Hash` is the SHA-256 of them. A plan holds no line numbers, so a comment in the file changes nothing. It holds what the file says in clear text, and `stash:<app>/<name>` where a value lies in the Stash.
 - `Decode` takes only the very bytes `Encode` writes, up to 4 MiB, and answers `ErrPlan` without a reason.
+- `Check` says whether a machine may run a plan, whoever sends it: digests, limits, names, paths and targets once more.
 - `Plan.Wishes` is what the owner has to say yes to. `all-shared` is the wish for all shared folders at once, `shared-folder` for one. It is worked out from the plan, so it cannot disagree with it.
 - `Line` is what became of a line of the file that is not simply used: `refused`, `asks`, `dropped` or `said`, with file, line, column, path, a code and the name it is about. There is no sentence in it. `Detail` is text of the file, cleaned and cut to 200 characters, never the value of a variable, except in a question about a folder.
 - `no-image` comes from `internal/serverapps`, which asks the registry: an image or tag that does not exist. It stands at the first line of the file.

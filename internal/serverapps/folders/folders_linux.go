@@ -251,7 +251,7 @@ func descend(fd int, st *unix.Stat_t, dev uint64, depth int, visit func(int, *un
 			return err
 		}
 		var s unix.Stat_t
-		if err = unix.Fstat(sub, &s); err == nil && uint64(s.Dev) == dev {
+		if err = unix.Fstat(sub, &s); err == nil && s.Dev == dev {
 			err = descend(sub, &s, dev, depth+1, visit)
 		}
 		_ = unix.Close(sub)

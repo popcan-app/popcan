@@ -4355,6 +4355,21 @@ These details were decided by the agent and may be revisited. Nothing of it runs
 - **Adding a passkey needs no fresh sign-in of a member.** Rejected for now: asking again, as the owner is asked.
 - **Not verified**: a passkey of a member in a browser.
 
+## 381. The engine for server apps and its fence (2026-12-26, amends 380)
+
+These details were decided by the agent and may be revisited. Without the wish of the server there is a user, a cgroup and empty folders, and nothing runs.
+
+- **Popcan starts services again, Podman does not.** Podman would mount the folders anew without anybody looking for links an app put there. The price: an app that ends while the server is updated stays down until it is back.
+- **What is mounted is looked at after the mount and before the start.** Rejected: refusing files with a folder inside another, which are common, and a look before the mount, which a second service can outrun.
+- **The rules of shared folders are written by our own program**, so the machine needs no package `acl`.
+- **The fence has no exception for connections that are already open.** Nothing connects to these users from outside, and one that was opened while the fence was missing ends when it is back.
+- **A missing fence is put back first.** Only when that fails everything ends at once. A firewall somebody reloads would otherwise stop every app.
+- **What all apps may take is written by root and read by the server**, in a folder of root's own. The file is gone before the engine stops, so that a stop does not look like a crash.
+- **Popcan's image is handed from one engine to the other**, not downloaded twice, so it is always the version that runs.
+- **An app that was given up stays down after a restart of the machine** until somebody starts it.
+- **A pipe answers with one byte** whether the app took the connection, so the door can tell a stopped app from an empty answer.
+- **Tried on Alpine on arm64** with Vaultwarden, FreshRSS and Memos: forbidden addresses from inside an app and past its routes, limits, a flushed firewall and a restart of the machine. **Not verified**: x86, a phone beside it, a disk that fills up, a machine that gets another address, months of running.
+
 ## 382. How the jobs of server apps are done (2026-12-26, amends 380)
 
 These details were decided by the agent and may be revisited. No server runs it yet: nothing gives it a runtime, digests and files, and `serverapps.enabled` is off.

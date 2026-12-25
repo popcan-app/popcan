@@ -42,7 +42,7 @@ func served(t *testing.T, targets ...string) func() net.Conn {
 	if err := os.WriteFile(at, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	l, err := Listen(at)
+	l, err := Listen(t.Context(), at)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,6 +1,6 @@
 # run
 
-The contract of what runs server apps on one machine (MOD-1): interfaces, types, errors and `Slot.Check`. The suite and a fake are `internal/serverapps/runtest`. The implementation over the apps' engine goes into a folder below this one. Nothing uses it yet.
+The contract of what runs server apps on one machine (MOD-1): interfaces, types, errors and `Slot.Check`. The suite and a fake are `internal/serverapps/runtest`. `internal/serverapps/run/podman` is the implementation over the apps' engine. Nothing uses it yet.
 
 ## What an implementation must do
 

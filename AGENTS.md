@@ -51,7 +51,7 @@ Open work: [docs/PLAN.md](docs/PLAN.md). Run `make check` before considering a c
 - `internal/backup/sftp`: `popcan sidecar sftp`, the SSH connection under restic's SFTP, with the host's key compared; the container restic runs in is `internal/devices/docker/backup.go`
 - `internal/backup/places`: where those backups go (this server, another disk, SFTP, S3), the files with their secrets, the test of a place, and which server writes to an area
 - `internal/serverapps/compose`, `internal/serverapps/spec`: the strict reader of compose files for server apps, and the plan it makes, the only form later parts see. Nothing uses them yet
-- `internal/serverapps/run`: the contract of what runs server apps on a machine; `internal/serverapps/runtest` is its suite and its fake. Nothing uses it yet
+- `internal/serverapps/run`: the contract of what runs server apps on a machine; `internal/serverapps/runtest` is its suite and its fake, `run/podman` the runtime over the rootless engine that `host/` sets up, `serverapps/folders` and `serverapps/pipe` what it starts there in containers of our image (DECISIONS 381)
 - `internal/machines`, `internal/machines/wire`: the contract of the machines one Popcan runs on, and all they say to each other: joining, orders, questions, limits, ports; `internal/machines/machinetest` is a main machine and its helpers in one process. `internal/machines/link` is both ends of the tunnel between them, over UDP or a WebSocket: who may enter, which port is for whom, and what stays behind the phone's picture. `internal/machines/helper` is what runs on a helper (`popcan helper`). Behind `machines.enabled`, which is off and which nothing reads yet
 - `internal/machines/remote`: the phone's provider on another machine, over those orders, and `Placed`, which asks the machine the phone is on. Not wired in yet; what the fleet does while that machine is away is in `internal/fleet/away.go` (DECISIONS 378)
 - `internal/serverapps`: the apps on the server with their jobs and operations, `Manager` the service, whose `stops_test.go` cuts the server at each step, `serverappstest` the fakes of what it stands on; `internal/app/serverapps.go` joins it with the Stash, the Inbox, the door and the people (DECISIONS 382). Behind `serverapps.enabled`, which is off (DECISIONS 380)
@@ -82,6 +82,7 @@ Go module `github.com/popcan-app/popcan`; images `ghcr.io/popcan-app/popcan`.
 - `make it`: the integration tests of a container engine at `POPCAN_IT_DOCKER_SOCKET`
 - `make it-podman`: the attacks on the shell and the workspace of external agents on this host's rootful Podman, as CI runs them
 - `make it-backup`: restic in its container on this host's rootful Podman, as CI runs it
+- `make it-apps`: the engine for server apps with the scripts of `host/`, only on a runner of CI
 - `make it-phone`: every test that boots a phone, on a Linux host with binder and Docker and without a Popcan of its own (never the Mac: the tests reach the phone at its address on Docker's network). Needs a checkout of `popcan-app/device` beside this one for the probe app. CI runs it nightly; run it before a release and after a change to `internal/devices`, `internal/sidecar` or `internal/fleet`
 - `make network`: tests against real services (block lists, the F-Droid index), all named `TestTheReal...`; CI runs them nightly, never on a push
 
