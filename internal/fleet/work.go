@@ -70,7 +70,7 @@ func (m *Manager) Room(ctx context.Context) error {
 	return nil
 }
 
-// UpdateCopy says whether a copy is the one an image update keeps for its own way back.
+// UpdateCopy says whether a copy is the one an image update made for its way back.
 func UpdateCopy(s devices.Snapshot) bool { return s.Name == updateSnapshotName }
 
 // StartCopy saves a copy of the phone in the background: the phone stops for it and comes back.

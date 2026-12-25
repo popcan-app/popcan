@@ -441,7 +441,7 @@ func (s snapshots) Taken(ctx context.Context, backupID string) ([]string, error)
 	return refs, nil
 }
 
-// Copies answers nothing while a copy is made: the engine lists it before it is whole.
+// Copies answers nil while a copy is made: the engine lists it before it is whole.
 func (s snapshots) Copies(ctx context.Context) ([]backup.PhoneCopy, error) {
 	if d, err := s.m.Get(ctx); err == nil && d.Work != nil {
 		return nil, nil
@@ -452,10 +452,7 @@ func (s snapshots) Copies(ctx context.Context) ([]backup.PhoneCopy, error) {
 	}
 	out := make([]backup.PhoneCopy, 0, len(list))
 	for _, x := range list {
-		if fleet.UpdateCopy(x) {
-			continue
-		}
-		c := backup.PhoneCopy{Ref: x.ID, Name: x.Name, Created: x.Created}
+		c := backup.PhoneCopy{Ref: x.ID, Name: x.Name, Created: x.Created, Size: x.Size, Update: fleet.UpdateCopy(x)}
 		if id, ok := strings.CutPrefix(x.Name, snapshotOf("")); ok {
 			c.Backup = id
 		}
@@ -531,6 +528,19 @@ func (s snapshots) Drop(ctx context.Context, snaps []backup.BackupDeviceSnapshot
 		errs = append(errs, s.m.DeleteSnapshot(ctx, x.Ref))
 	}
 	return errors.Join(errs...)
+}
+
+func (a *App) keepsCopy(ctx context.Context, snap string) bool {
+	return a.Surfaces.Backups != nil && a.Surfaces.Backups.KeepsCopy(ctx, snap)
+}
+
+func (a *App) phoneUpdated(ctx context.Context) {
+	if a.Surfaces.Backups == nil {
+		return
+	}
+	if err := a.Surfaces.Backups.AdoptCopies(ctx); err != nil {
+		a.Log.WarnContext(ctx, "the copy of the phone's update is not listed yet", "err", err)
+	}
 }
 
 func (a *App) backupBeforeUpdate(ctx context.Context, what string) error {

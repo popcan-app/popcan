@@ -258,7 +258,8 @@ func (s *Service) archiveOf(f os.DirEntry) (string, bool) {
 }
 
 // adoptCopies lists the copies of the phone that no backup names. They count as made by hand, so nothing removes them.
-// What a failed backup left, also one that a crash of the server ended, is deleted.
+// What a failed backup left, also one that a crash of the server ended, is deleted. The copy of an update of the
+// phone's system is listed with its reason, and leaves the list when a later update replaced it.
 func (s *Service) adoptCopies(ctx context.Context) error {
 	s.mu.Lock()
 	devs := s.devices
@@ -268,6 +269,7 @@ func (s *Service) adoptCopies(ctx context.Context) error {
 	}
 	s.adopting.Lock()
 	defer s.adopting.Unlock()
+	asked := s.now().UnixMilli()
 	copies, err := devs.Copies(ctx)
 	if err != nil || len(copies) == 0 {
 		return err
@@ -276,6 +278,11 @@ func (s *Service) adoptCopies(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	there := map[string]bool{}
+	for _, c := range copies {
+		there[c.Ref] = true
+	}
+	var errs []error
 	known, failed := map[string]bool{}, map[string]bool{}
 	for _, r := range rows {
 		known[r.ID], failed[r.ID] = true, r.Status == "failed"
@@ -284,8 +291,11 @@ func (s *Service) adoptCopies(ctx context.Context) error {
 		for _, d := range named {
 			known[d.Ref] = true
 		}
+		gone := !slices.ContainsFunc(named, func(d BackupDeviceSnapshot) bool { return there[d.Ref] })
+		if r.Status == "done" && r.Trigger == triggerUpdate && r.Label == labelImage && len(named) > 0 && gone && r.CreatedAt < asked {
+			errs = append(errs, s.q.BackupDelete(ctx, r.ID))
+		}
 	}
-	var errs []error
 	for _, c := range copies {
 		if failed[c.Backup] && !known[c.Ref] {
 			errs = append(errs, devs.Drop(ctx, []BackupDeviceSnapshot{{Device: fleet.PhoneID, Ref: c.Ref}}))
@@ -299,12 +309,29 @@ func (s *Service) adoptCopies(ctx context.Context) error {
 			id = ids.New(idPrefix)
 		}
 		at := min(c.Created.UnixMilli(), s.now().UnixMilli())
-		p := finish(Manifest{ID: id, Parts: []string{"devices"}, Contents: []BackupContent{}, Devices: []BackupDeviceSnapshot{{Device: fleet.PhoneID, Name: textcap.Line(c.Name, 100), Ref: c.Ref}}}, 0, at)
+		p := finish(Manifest{ID: id, Parts: []string{"devices"}, Contents: []BackupContent{}, Devices: []BackupDeviceSnapshot{{Device: fleet.PhoneID, Name: textcap.Line(c.Name, 100), Ref: c.Ref, Size: c.Size}}}, c.Size, at)
+		trigger, label := triggerManual, ""
+		if c.Update {
+			trigger, label = triggerUpdate, labelImage
+		}
 		errs = append(errs, s.q.BackupPut(ctx, db.BackupPutParams{
-			ID: id, Trigger: triggerManual, Status: "done", CreatedAt: at, FinishedAt: at, Device: fleet.PhoneID, Parts: p.Parts, Devices: p.Devices, Contents: p.Contents,
+			ID: id, Trigger: trigger, Label: label, Status: "done", CreatedAt: at, FinishedAt: at, Size: c.Size, Device: fleet.PhoneID, Parts: p.Parts, Devices: p.Devices, Contents: p.Contents,
 		}))
 	}
 	return errors.Join(errs...)
+}
+
+// AdoptCopies lists the copies of the phone anew.
+func (s *Service) AdoptCopies(ctx context.Context) error { return s.adoptCopies(ctx) }
+
+// KeepsCopy says whether the owner pinned a copy of the phone. When that cannot be read, it is kept.
+func (s *Service) KeepsCopy(ctx context.Context, ref string) bool {
+	rows, err := s.q.BackupCopies(ctx, maxRows)
+	return err != nil || slices.ContainsFunc(rows, func(r db.BackupCopiesRow) bool {
+		var named []BackupDeviceSnapshot
+		_ = json.Unmarshal([]byte(r.Devices), &named)
+		return r.Pinned == 1 && slices.ContainsFunc(named, func(d BackupDeviceSnapshot) bool { return d.Ref == ref })
+	})
 }
 
 func (s *Service) adopt(ctx context.Context, id string) error {

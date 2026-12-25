@@ -43,6 +43,8 @@ const (
 	triggerWeekly   = "weekly"
 	triggerRestore  = "before-restore"
 
+	labelImage = "image"
+
 	codeInterrupted = "interrupted"
 
 	weeklyEvery = 6 * 24 * time.Hour
@@ -62,7 +64,7 @@ type Devices interface {
 	Drop(ctx context.Context, snaps []BackupDeviceSnapshot) error
 	// Taken answers the refs of the snapshots that were taken for a backup and still exist.
 	Taken(ctx context.Context, backupID string) ([]string, error)
-	// Copies answers every copy of the phone the owner may put back.
+	// Copies answers every copy of the phone the owner may put back, and nil when that is not known now.
 	Copies(ctx context.Context) ([]PhoneCopy, error)
 }
 
@@ -70,6 +72,9 @@ type Devices interface {
 type PhoneCopy struct {
 	Ref, Name, Backup string
 	Created           time.Time
+	Size              int64
+	// Update marks the copy an update of the phone's system made for its way back.
+	Update bool
 }
 
 type BackupItem struct {
@@ -345,7 +350,7 @@ func (s *Service) fail(ctx context.Context, id, code string) (BackupItem, error)
 }
 
 func ValidLabel(label string) bool {
-	if label == "image" {
+	if label == labelImage {
 		return true
 	}
 	pkg, ok := strings.CutPrefix(label, "app:")
@@ -641,7 +646,9 @@ func (s *Service) drop(ctx context.Context, it BackupItem) error {
 	switch {
 	case devs == nil:
 	case len(it.Devices) > 0:
-		_ = devs.Drop(ctx, it.Devices)
+		if err := devs.Drop(ctx, it.Devices); errors.Is(err, devices.ErrState) {
+			return ErrBusy
+		}
 	case it.PhoneOnly:
 		if err := dropUnfinished(ctx, devs, it.ID); err != nil {
 			return err

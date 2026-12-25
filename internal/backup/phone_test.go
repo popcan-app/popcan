@@ -244,3 +244,56 @@ func TestADatabaseThatCannotBeReadLeavesTheBackupsWord(t *testing.T) {
 		t.Fatalf("work of the time of the backup is taken up: %q %v", r.Maintenance, err)
 	}
 }
+
+func TestTheCopyOfASystemUpdateIsListedKeptAndReplaced(t *testing.T) {
+	t.Parallel()
+	svc, _, _, c := setup(t)
+	ctx := t.Context()
+	made := c.t.Add(-time.Hour)
+	devs := &FakeDevices{Loose: []PhoneCopy{{Ref: "s-1", Name: "Before image update", Created: made, Size: 42, Update: true}}}
+	svc.SetDevices(devs)
+	list := func() []BackupItem {
+		t.Helper()
+		l, err := svc.List(ctx, OfPhone, "", 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return l.Items
+	}
+	l := list()
+	if len(l) != 1 || l[0].Trigger != triggerUpdate || l[0].Label != "image" || l[0].Size != 42 || l[0].Created != made.Unix() || !l[0].PhoneOnly {
+		t.Fatalf("%+v", l)
+	}
+	if st := svc.Status(ctx, "off", Keep{Server: 1, Phone: 1}); st.PhoneCount != 1 || st.PhoneBytes != 42 {
+		t.Fatalf("%+v", st)
+	}
+	if _, err := svc.Restore(ctx, l[0].ID, RestoreRequest{PhoneOnly: true}); err != nil || len(devs.Restored) != 1 || devs.Restored[0][0].Ref != "s-1" {
+		t.Fatalf("%+v %v", devs.Restored, err)
+	}
+	if svc.KeepsCopy(ctx, "s-1") {
+		t.Fatal("kept before the owner said so")
+	}
+	if _, err := svc.Pin(ctx, l[0].ID, true); err != nil || !svc.KeepsCopy(ctx, "s-1") || svc.KeepsCopy(ctx, "s-2") {
+		t.Fatal(err)
+	}
+	devs.Loose = append(devs.Loose, PhoneCopy{Ref: "s-2", Name: "Before image update", Created: c.t, Update: true})
+	c.t = c.t.Add(time.Hour)
+	if l = list(); len(l) != 2 || l[0].Devices[0].Ref != "s-2" || !l[1].Pinned {
+		t.Fatalf("%+v", l)
+	}
+	if _, err := svc.Pin(ctx, l[1].ID, false); err != nil {
+		t.Fatal(err)
+	}
+	whole := devs.Loose
+	devs.Loose = nil
+	if l = list(); len(l) != 2 {
+		t.Fatalf("copies are forgotten while the phone does not tell them: %+v", l)
+	}
+	devs.Loose = whole[1:]
+	if l = list(); len(l) != 1 || l[0].Devices[0].Ref != "s-2" {
+		t.Fatalf("a replaced copy is still offered: %+v", l)
+	}
+	if err := svc.Delete(ctx, l[0].ID); err != nil || devs.Dropped[len(devs.Dropped)-1][0].Ref != "s-2" {
+		t.Fatalf("%+v %v", devs.Dropped, err)
+	}
+}

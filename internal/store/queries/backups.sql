@@ -63,7 +63,7 @@ FROM backups WHERE status = 'done';
 SELECT CAST(COALESCE((SELECT b.size FROM backups b WHERE b.status = 'done' AND b.size > 0 AND (b.device != '') = CAST(sqlc.arg(phone) AS INTEGER) ORDER BY b.created_at DESC, b.id DESC LIMIT 1), 0) AS INTEGER);
 
 -- name: BackupCopies :many
-SELECT id, status, devices FROM backups WHERE device != '' OR devices != '[]' LIMIT ?;
+SELECT id, status, devices, trigger, label, pinned, created_at FROM backups WHERE device != '' OR devices != '[]' LIMIT ?;
 
 -- name: BackupDelete :exec
 DELETE FROM backups WHERE id = ?;

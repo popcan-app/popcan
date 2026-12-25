@@ -68,6 +68,10 @@ type Options struct {
 	Free func() (int64, error)
 	// GaveUp is told once when the phone stopped by itself too often to be started again.
 	GaveUp func()
+	// Keeps says that the owner keeps a copy, so an update of the image leaves it.
+	Keeps func(ctx context.Context, snap string) bool
+	// Updated is told after an update of the image ended and its copy may be listed.
+	Updated func(ctx context.Context)
 }
 
 type PoolLimits struct {
@@ -105,6 +109,9 @@ type Manager struct {
 	gaveUp    bool
 	up        time.Time
 	onGaveUp  func()
+	keeps     func(ctx context.Context, snap string) bool
+	updated   func(ctx context.Context)
+	updateOf  devices.Snapshot
 	startErr  error
 	faultWait time.Duration
 	reviving  sync.WaitGroup
@@ -152,8 +159,14 @@ func New(o Options) *Manager {
 	if o.Pool.EventsBuf <= 0 {
 		o.Pool.EventsBuf = 64
 	}
+	if o.Keeps == nil {
+		o.Keeps = func(context.Context, string) bool { return false }
+	}
+	if o.Updated == nil {
+		o.Updated = func(context.Context) {}
+	}
 	life, stop := context.WithCancel(context.Background())
-	return &Manager{wake: make(chan struct{}, 1), life: life, stopJobs: stop, free: o.Free, onGaveUp: o.GaveUp, p: o.Provider, q: o.Queries, now: o.Now, rnd: o.Rand, log: o.Log, dial: o.Dial, lim: o.Pool, tick: 10 * time.Second, faultWait: faultWait, conns: map[string]*conn{}, cache: map[string]devices.Device{}, activity: map[string]activity{}, revived: map[string]revival{}, checked: map[string]revival{}}
+	return &Manager{wake: make(chan struct{}, 1), life: life, stopJobs: stop, free: o.Free, onGaveUp: o.GaveUp, keeps: o.Keeps, updated: o.Updated, p: o.Provider, q: o.Queries, now: o.Now, rnd: o.Rand, log: o.Log, dial: o.Dial, lim: o.Pool, tick: 10 * time.Second, faultWait: faultWait, conns: map[string]*conn{}, cache: map[string]devices.Device{}, activity: map[string]activity{}, revived: map[string]revival{}, checked: map[string]revival{}}
 }
 
 func (m *Manager) newToken() (string, error) {
@@ -481,6 +494,14 @@ func (m *Manager) Snapshots(ctx context.Context) ([]devices.Snapshot, error) {
 	if c, ok := leftover(r); ok && c.Kind == choreCopy {
 		list = slices.DeleteFunc(list, func(s devices.Snapshot) bool { return !slices.Contains(c.Known, s.ID) })
 	}
+	m.mu.Lock()
+	last := m.updateOf
+	m.mu.Unlock()
+	for i := range list {
+		if list[i].ID == last.ID && list[i].Size == 0 {
+			list[i].Size = last.Size
+		}
+	}
 	return list, err
 }
 
@@ -505,9 +526,14 @@ func (m *Manager) RestoreSnapshot(ctx context.Context, snap string) error {
 	return m.putBack(ctx, snap)
 }
 
+// DeleteSnapshot leaves the copy that unfinished work may still have to put back.
 func (m *Manager) DeleteSnapshot(ctx context.Context, snap string) error {
-	if _, err := m.row(ctx); err != nil {
+	r, err := m.row(ctx)
+	if err != nil {
 		return err
+	}
+	if c, ok := leftover(r); ok && c.Snapshot == snap {
+		return devices.ErrState
 	}
 	return m.p.DeleteSnapshot(ctx, PhoneID, snap)
 }

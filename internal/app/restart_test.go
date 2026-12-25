@@ -153,3 +153,30 @@ func TestACopyThatIsBeingMadeIsNotListedYet(t *testing.T) {
 		t.Fatalf("%+v %v", l, err)
 	}
 }
+
+func TestTheCopyOfASystemUpdateStandsAmongTheBackups(t *testing.T) {
+	t.Parallel()
+	e, _ := copyEnv(t)
+	ctx := t.Context()
+	f := &snapFleet{dev: &fleet.Device{ID: fleet.PhoneID}, list: []devices.Snapshot{{ID: "s-1", Name: "Before image update", Size: 5}, {ID: "s-2", Name: "Mine"}}}
+	if l, err := (snapshots{m: f}).Copies(ctx); err != nil || len(l) != 2 || !l[0].Update || l[0].Size != 5 || l[1].Update {
+		t.Fatalf("%+v %v", l, err)
+	}
+	e.a.Surfaces.Backups.SetDevices(snapshots{m: f, log: e.a.Log})
+	e.a.phoneUpdated(ctx)
+	l, err := e.a.Surfaces.Backups.List(ctx, backup.OfAll, "", 10)
+	if err != nil || len(l.Items) != 2 {
+		t.Fatalf("%+v %v", l.Items, err)
+	}
+	for _, it := range l.Items {
+		if it.Devices[0].Ref != "s-1" {
+			continue
+		}
+		if it.Trigger != "before-update" || it.Label != "image" {
+			t.Fatalf("%+v", it)
+		}
+		if _, err := e.a.Surfaces.Backups.Pin(ctx, it.ID, true); err != nil || !e.a.keepsCopy(ctx, "s-1") || e.a.keepsCopy(ctx, "s-2") {
+			t.Fatal("the update does not know what the owner keeps:", err)
+		}
+	}
+}

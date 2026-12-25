@@ -142,3 +142,47 @@ func TestImagePending(t *testing.T) {
 		t.Fatalf("looking changed the phone: %+v", got)
 	}
 }
+
+func TestAnUpdateLeavesTheCopyTheOwnerKeeps(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	m, p, _ := clocked(t)
+	kept, told := "", 0
+	m.keeps = func(_ context.Context, snap string) bool { return snap == kept }
+	m.updated = func(ctx context.Context) {
+		if d, err := m.Get(ctx); err != nil || d.Work != nil {
+			t.Errorf("told while the update goes on: %+v %v", d.Work, err)
+		}
+		told++
+	}
+	if err := m.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var made []string
+	for _, id := range []string{"sha256:fake0005", "sha256:fake0006", "sha256:fake0007"} {
+		p.PublishImage(fake.DefaultImage, id, true)
+		u, err := m.UpdateImage(ctx, 5*time.Second)
+		if err != nil {
+			t.Fatal(err)
+		}
+		made = append(made, u.Snapshot)
+		kept = made[0]
+	}
+	list, err := m.Snapshots(ctx)
+	var left []string
+	for _, s := range list {
+		left = append(left, s.ID)
+	}
+	slices.Sort(left)
+	want := []string{made[0], made[2]}
+	slices.Sort(want)
+	if err != nil || !slices.Equal(left, want) || told != 3 {
+		t.Fatalf("left %v, want %v, told %d, %v", left, want, told, err)
+	}
+	if err := m.write(ctx, chore{Kind: choreUpdate, Snapshot: made[2]}); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.DeleteSnapshot(ctx, made[2]); !errors.Is(err, devices.ErrState) {
+		t.Fatal("the way back of an unfinished update is deleted:", err)
+	}
+}

@@ -62,7 +62,7 @@ func (a *App) wireDevices(ctx context.Context) error {
 	if c, ok := p.(closer); ok {
 		a.closers = append(a.closers, c.Close)
 	}
-	m := fleet.New(fleet.Options{Provider: p, Queries: a.Store.Q, Now: now, Log: a.Log, Free: a.diskFree, GaveUp: a.phoneGaveUp})
+	m := fleet.New(fleet.Options{Provider: p, Queries: a.Store.Q, Now: now, Log: a.Log, Free: a.diskFree, GaveUp: a.phoneGaveUp, Keeps: a.keepsCopy, Updated: a.phoneUpdated})
 	a.closers = append(a.closers, m.Close)
 	if _, err := m.EnsurePhone(ctx); err != nil {
 		return err

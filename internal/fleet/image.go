@@ -34,6 +34,12 @@ func (m *Manager) UpdateImage(ctx context.Context, health time.Duration) (ImageU
 	if err := m.Room(ctx); err != nil {
 		return ImageUpdate{}, err
 	}
+	var snap devices.Snapshot
+	defer func() {
+		if snap.ID != "" {
+			m.updated(context.WithoutCancel(ctx))
+		}
+	}()
 	release, err := m.claim(WorkUpdate)
 	if err != nil {
 		return ImageUpdate{}, err
@@ -49,11 +55,14 @@ func (m *Manager) UpdateImage(ctx context.Context, health time.Duration) (ImageU
 	if err := m.ensureContainer(ctx); err != nil {
 		return ImageUpdate{}, errors.Join(err, m.powerWanted(bg))
 	}
-	snap, err := m.copyData(ctx, updateSnapshotName)
+	snap, err = m.copyData(ctx, updateSnapshotName)
 	if err != nil {
 		_ = m.powerWanted(bg)
 		return ImageUpdate{}, err
 	}
+	m.mu.Lock()
+	m.updateOf = snap
+	m.mu.Unlock()
 	m.job.Lock()
 	defer m.job.Unlock()
 	giveUp := func(err error) error {
@@ -95,7 +104,7 @@ func (m *Manager) tidyAfterUpdate(ctx context.Context, oldImage, keep string) {
 		return
 	}
 	for _, s := range snaps {
-		if s.Name == updateSnapshotName && s.ID != keep {
+		if s.Name == updateSnapshotName && s.ID != keep && !m.keeps(ctx, s.ID) {
 			_ = m.p.DeleteSnapshot(ctx, PhoneID, s.ID)
 		}
 	}

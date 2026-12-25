@@ -19,13 +19,17 @@ func (q *Queries) BackupClear(ctx context.Context) error {
 }
 
 const backupCopies = `-- name: BackupCopies :many
-SELECT id, status, devices FROM backups WHERE device != '' OR devices != '[]' LIMIT ?
+SELECT id, status, devices, trigger, label, pinned, created_at FROM backups WHERE device != '' OR devices != '[]' LIMIT ?
 `
 
 type BackupCopiesRow struct {
-	ID      string
-	Status  string
-	Devices string
+	ID        string
+	Status    string
+	Devices   string
+	Trigger   string
+	Label     string
+	Pinned    int64
+	CreatedAt int64
 }
 
 func (q *Queries) BackupCopies(ctx context.Context, limit int64) ([]BackupCopiesRow, error) {
@@ -37,7 +41,15 @@ func (q *Queries) BackupCopies(ctx context.Context, limit int64) ([]BackupCopies
 	items := []BackupCopiesRow{}
 	for rows.Next() {
 		var i BackupCopiesRow
-		if err := rows.Scan(&i.ID, &i.Status, &i.Devices); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Status,
+			&i.Devices,
+			&i.Trigger,
+			&i.Label,
+			&i.Pinned,
+			&i.CreatedAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

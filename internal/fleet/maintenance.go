@@ -241,6 +241,9 @@ func (m *Manager) finishLater(ctx context.Context, r db.Device) {
 		err := m.finish(ctx)
 		m.job.Unlock()
 		release()
+		if kind == WorkUpdate {
+			m.updated(ctx)
+		}
 		if err != nil {
 			m.log.Warn("the phone's maintenance is not finished", "device", PhoneID)
 			return
