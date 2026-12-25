@@ -183,17 +183,19 @@ type Options struct {
 }
 
 type Service struct {
-	st       *store.Store
-	secrets  secrets.Store
-	fetcher  mailbox.Fetcher
-	sender   mailbox.Sender
-	lister   mailbox.Lister
-	cfg      Config
-	approve  func(ctx context.Context, a Approval) (string, error)
-	gate     sendlimits.Gate
-	now      func() time.Time
-	log      *slog.Logger
-	syncMu   sync.Mutex
+	st      *store.Store
+	secrets secrets.Store
+	fetcher mailbox.Fetcher
+	sender  mailbox.Sender
+	lister  mailbox.Lister
+	cfg     Config
+	approve func(ctx context.Context, a Approval) (string, error)
+	gate    sendlimits.Gate
+	now     func() time.Time
+	log     *slog.Logger
+	syncMu  sync.Mutex
+	// began is when the last sync of each mailbox began.
+	began    sync.Map
 	pruneMu  sync.Mutex
 	wakeMu   sync.Mutex
 	wake     chan struct{}
@@ -632,10 +634,15 @@ func (s *Service) syncAccount(ctx context.Context, r db.MailAccount) (int, error
 	}
 	s.syncMu.Lock()
 	defer s.syncMu.Unlock()
+	s.began.Store(r.ID, s.now())
+	asked := ctx
 	ctx, cancel := context.WithTimeout(ctx, syncTimeout)
 	defer cancel()
 	cfg := decodeServer(r.Imap)
 	fail := func(code string) (int, error) {
+		if err := asked.Err(); err != nil {
+			return 0, err
+		}
 		_ = s.st.Q.MailAccountSetError(ctx, db.MailAccountSetErrorParams{Error: code, SyncedAt: s.now().Unix(), ID: r.ID})
 		s.log.Warn("mail sync failed", "account", r.ID, "error", code)
 		return 0, nil
@@ -720,7 +727,7 @@ func (s *Service) syncFolder(ctx context.Context, r db.MailAccount, srv mailbox.
 func (s *Service) SyncDue(ctx context.Context, every time.Duration) { s.SyncMailboxes(ctx, nil, every) }
 
 // SyncMailboxes syncs the enabled mailboxes among ids (every one when ids is empty)
-// last synced at least every ago.
+// whose last sync began at least every ago.
 func (s *Service) SyncMailboxes(ctx context.Context, ids []string, every time.Duration) {
 	rows, err := s.st.Q.MailAccountList(ctx)
 	if err != nil {
@@ -734,7 +741,12 @@ func (s *Service) SyncMailboxes(ctx context.Context, ids []string, every time.Du
 		if len(ids) > 0 && !slices.Contains(ids, r.ID) {
 			continue
 		}
-		if r.Enabled != 1 || now.Sub(time.Unix(r.SyncedAt, 0)) < every {
+		last := time.Unix(r.SyncedAt, 0)
+		if at, ok := s.began.Load(r.ID); ok {
+			last, _ = at.(time.Time)
+		}
+		// Whoever asks every so often comes a little early at times.
+		if r.Enabled != 1 || now.Sub(last) < every-every/10 {
 			continue
 		}
 		_, _ = s.syncAccount(ctx, r)
