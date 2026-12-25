@@ -1,6 +1,6 @@
 # Plan
 
-What is still open in this repository. What Popcan does today is in [ARCHITECTURE.md](ARCHITECTURE.md) and the package READMEs, why is in [DECISIONS.md](DECISIONS.md), and what each screen can do is in [COVERAGE.md](COVERAGE.md).
+What is still open in this repository. What Popcan does today is in [ARCHITECTURE.md](ARCHITECTURE.md) and the package READMEs, why is in [DECISIONS.md](DECISIONS.md), and features of the panel with their status, with what of the first drawings is open, are in [COVERAGE.md](COVERAGE.md).
 
 ## Goals
 

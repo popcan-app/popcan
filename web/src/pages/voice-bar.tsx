@@ -8,7 +8,7 @@ import { speaksReplies } from "../lib/prefs"
 import { navigate } from "../lib/router"
 import { useQuery } from "../lib/use-query"
 import { problemText, useVoice, type Voice } from "../lib/use-voice"
-import { grammarOf, match, personal, PHRASES, type Grammar, type Phrase, type Prefix } from "../lib/voice-grammar"
+import { grammarOf, match, personal, type Grammar, type Phrase, type Prefix } from "../lib/voice-grammar"
 import { speak } from "../lib/voice-speak"
 import { useShellStatus } from "../shell/status"
 import { lastReply } from "./agent-model"
@@ -60,7 +60,6 @@ export function voiceGrammar(): Grammar {
   return grammar
 }
 
-export const voicePhrases = PHRASES
 /** Whether the server has a speech model the panel may send the microphone to. */
 export function useVoiceReady(): { ready: boolean; known: boolean } {
   const q = useQuery("voice-status", () => voiceStatus(), 60_000)

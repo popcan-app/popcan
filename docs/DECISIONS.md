@@ -22,7 +22,7 @@ The panel is the Bun workspace member `web/` (not `apps/web`, as the task asked 
 
 `openapi-typescript` needs the TypeScript compiler API, which TypeScript 7 (the native compiler pinned here) does not ship. `internal/apigen` turns huma's OpenAPI 3.1 document into `web/src/api/api.gen.ts`: types plus one function per operation. No `openapi-fetch` either; `web/src/api/request.ts` is the only fetch wrapper.
 
-## 6. Coverage manifest generated from the label Pages stories (2026-12-05)
+## 6. Coverage manifest generated from the label Pages stories (2026-12-05, superseded by 361)
 
 `scripts/label.sh` also writes `web/vendor/label/pages.json`: every `Pages/*` story and every interactive control (a JSX element with an `on…` handler, named by its tag, handler and visible label). `docs/COVERAGE.md` has one row per entry; the bun test fails on a missing row. The control list is heuristic but deterministic.
 
@@ -4082,7 +4082,6 @@ These details were decided by the agent and may be revisited.
 These details were decided by the agent and may be revisited.
 
 - **The kit keeps what somebody imports.** label has no pages of the old window and none of the pieces that only they used. The panel vendors 90 files less. A label of a kit component that is gone is no longer borrowed by a page; the page has a word of its own.
-- **`docs/COVERAGE.md` is the panel's own list.** It was made from label's `Pages/*`, so `pages.json`, its script and the rows of finished and dropped drawings are gone. Rows of the panel stay. What the drawings asked for and is still open stays as `design:`. The test still checks the status, the route and the operations of each row.
+- **`docs/COVERAGE.md` is the panel's own list.** It was made from label's `Pages/*`, so `pages.json`, its script and the rows of finished and dropped drawings are gone. Rows of the panel stay, so a screen that was built as drawn has few rows or none: the list is not complete. What the drawings asked for and is still open stays as `design:`. The test still checks the status, the route and the operations of each row.
 - **Words nobody uses are removed from translations**, after a search for literals and for every template that could make a key.
 - **Exports that only their own test used are removed** with that test. Kept: seams that tests of other packages build on (`MemoryRepo`, `WithScripts`, `Local`, `Fixed`, `ReadWAV`, the signatures of telephone providers) and the lists that attack tests walk (`agentpolicy.Steps`, `agent.MayWait`).
-- **Left for later**: the background copy and restore in `internal/fleet` that only its tests start.

@@ -1,6 +1,6 @@
 # Coverage
 
-What the panel can do, by screen: the route that shows it, the API operations behind it (`operationId`, comma-separated; `client` for what needs no server call) and a status: `done` (works against the real backend), `partial` (works, with limits noted in PLAN.md), `planned` (not built yet), `todo-external` (needs an external integration) or `dropped` (decided against, see DECISIONS.md). `panel:` is a feature of the panel. `design:` is what the first drawings asked for and is still open; what was built or dropped of them is no longer listed (DECISIONS 361). `web/src/coverage.test.ts` fails when a status is unknown or a `done` or `partial` row names a route or an operation that does not exist.
+Features of the panel by screen, not a full list of what a screen does: the route that shows it, the API operations behind it (`operationId`, comma-separated; `client` for what needs no server call) and a status: `done` (works against the real backend), `partial` (works, with limits noted in PLAN.md), `planned` (not built yet), `todo-external` (needs an external integration) or `dropped` (decided against, see DECISIONS.md). `panel:` is a feature of the panel. `design:` is what the first drawings asked for and is still open; what was built or dropped of them is no longer listed (DECISIONS 361). `web/src/coverage.test.ts` fails when a status is unknown or a `done` or `partial` row names a route or an operation that does not exist.
 
 ## Achievements
 
