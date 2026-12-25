@@ -6,7 +6,7 @@ Popcan runs as one container next to the phone it starts on the same host. The w
 
 **Give Popcan a machine that does nothing else.** A rented server or a virtual machine of its own is enough.
 
-The phone is Android in a container, and a container is no wall against an Android that was broken into. All its processes share the kernel of the host, and Android needs more of that kernel than most containers do: binder, its own network rules and many capabilities, `SYS_ADMIN` among them. The container is not a privileged one, and apps see none of the host's files while everything works as it should. But an app or a web page that finds a hole in Android and then one in the kernel is on the host, with everything that is there.
+The phone is Android in a container, and a container is no wall against an Android that was broken into. All its processes share the kernel of the host, and Android needs more of that kernel than most containers do: binder, its own network rules and many capabilities, `SYS_ADMIN` among them. The container is not a privileged one, and apps see none of the host's files while everything works as it should. But an app or a web page that finds a hole in Android and then a way out of the container is on the host, with everything that is there.
 
 So keep nothing beside Popcan that you would not give to the phone's worst app: no other services, no files of your own, no keys to other machines. In a virtual machine such an attacker still has the wall of the virtual machine ahead. Install the updates of the host's kernel and of the phone, and install apps only from places you trust.
 
