@@ -39,8 +39,7 @@ export const b = hooks.onMail({ run: "write", title: "Answer mail", words: ["ord
 func (e *sendEnv) answering() map[string]tasks.Task {
 	e.t.Helper()
 	ctx := e.t.Context()
-	e.set("numbers.agentsReadSms", "everything")
-	e.set("mail.agentRead", "all")
+	e.set("agents.read", "all")
 	if _, err := e.a.Agents.Skills.Save(ctx, "answers", scripthost.Files{"index.ts": answeringSkill, "tasks.ts": answeringTasks}, "x", "Agent"); err != nil {
 		e.t.Fatal(err)
 	}

@@ -497,8 +497,8 @@ export type AppRule = {
   gaps: string[]
   /** The owner's rule for this app; empty follows the server's settings */
   level: "" | "allow" | "ask" | "never"
-  /** What decided: the app's rule, the server's settings, automatic payments being off, or their limits */
-  why: "app" | "default" | "payments-off" | "limits"
+  /** What decided: the app's rule, the owner's answers for the whole server, or the limits of payments */
+  why: "app" | "default" | "limits"
 }
 
 export type AppRules = {

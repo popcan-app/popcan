@@ -182,8 +182,8 @@ func TestChosenPoliciesStillDecide(t *testing.T) {
 	send := func() (int, string) {
 		return e.do(token, http.MethodPost, "/api/v1/numbers/send", `{"line":"`+e.line+`","to":"+15550142","text":"x"}`)
 	}
-	for policy, want := range map[string]int{"never": http.StatusForbidden, "replies": http.StatusForbidden, "ask": http.StatusOK} {
-		e.set("numbers.agentsSendSms", policy)
+	for policy, want := range map[string]int{"never": http.StatusForbidden, "ask": http.StatusOK} {
+		e.set("agents.send", policy)
 		if c, b := send(); c != want || len(e.sms.all()) != 0 || want == http.StatusOK && !strings.Contains(b, `"pending"`) {
 			t.Error(policy, c, b)
 		}
@@ -213,14 +213,18 @@ func TestAChatOnSomebodyElsesWordNeverSendsAlone(t *testing.T) {
 	ctx := t.Context()
 	client := chatref.With(ctx, chatref.Ref{Chat: "chat_1", Client: "tok_phone"})
 	event := chatref.With(ctx, chatref.Ref{Chat: "chat_2", Event: hooks.SMS})
-	if !e.a.sendsAlone(ctx) {
+	alone := func(ctx context.Context) bool {
+		ok, _ := e.a.sendsAlone(ctx, "", nil)
+		return ok
+	}
+	if !alone(ctx) {
 		t.Fatal("the owner's own chat waits")
 	}
 	for _, c := range []context.Context{client, event} {
-		if e.a.sendsAlone(c) {
+		if alone(c) {
 			t.Error("what an API client or a message asks for waits for the owner, also within the limits")
 		}
-		if !e.a.sendsAlone(asks.Granted(c)) {
+		if !alone(asks.Granted(c)) {
 			t.Error("the owner agreed to this run")
 		}
 	}

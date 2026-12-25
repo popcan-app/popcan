@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/agentpolicy"
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/autofill"
 	"github.com/popcan-app/popcan/internal/chatref"
@@ -137,7 +138,15 @@ func (a *App) driving(ctx context.Context, pkg string, user int) []vault.StashAc
 		}
 		return err
 	})
-	return driving(s, lately, on)
+	return a.signsInAlone(ctx, driving(s, lately, on))
+}
+
+// signsInAlone adds a hand nothing in Stash is open to, unless agents may use what is saved without asking.
+func (a *App) signsInAlone(ctx context.Context, by []vault.StashActor) []vault.StashActor {
+	if len(by) == 0 || a.agentPolicy(ctx).Decide(agentpolicy.SignIn) == agentpolicy.Go {
+		return by
+	}
+	return append(by, vault.StashActor{Kind: "policy", Name: agentpolicy.KeySignIn})
 }
 
 // hideFilled keeps what autofill put on the phone out of whatever agents and records get.

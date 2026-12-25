@@ -7,10 +7,10 @@ import (
 	"encoding/json"
 	"errors"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/agentpolicy"
 	"github.com/popcan-app/popcan/internal/askform"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/store/db"
@@ -112,24 +112,16 @@ func Parse(v string) (*int, error) {
 	return &n, nil
 }
 
-// Key is the setting that holds one limit of the whole server, such as approvals.smsDay.
-func Key(channel, period string) string {
-	return "approvals." + channel + strings.ToUpper(period[:1]) + period[1:]
-}
-
-// FromSettings reads the limits of the whole server. A value that cannot be read always asks.
+// FromSettings reads the limits of the whole server, which count by the day. A value that cannot be read always asks.
 func FromSettings(get func(key string) string) SendLimitSet {
-	read := func(ch string) SendLimits {
-		one := func(p string) *int {
-			v, err := Parse(get(Key(ch, p)))
-			if err != nil {
-				return new(int)
-			}
-			return v
+	day := func(key string) SendLimits {
+		v, err := Parse(get(key))
+		if err != nil || v == nil {
+			v = new(int)
 		}
-		return SendLimits{Day: one(askform.PeriodDay), Week: one(askform.PeriodWeek), Month: one(askform.PeriodMonth)}
+		return SendLimits{Day: v}
 	}
-	return SendLimitSet{SMS: read(SMS), Mail: read(Mail)}
+	return SendLimitSet{SMS: day(agentpolicy.KeySMSDay), Mail: day(agentpolicy.KeyMailDay)}
 }
 
 type Service struct {

@@ -90,7 +90,7 @@ import {
   unsent,
   withDraft,
 } from "./agent-model"
-import { Approvals } from "./agent-approvals"
+import { AgentPolicy } from "./agent-policy"
 import { ModelRoles } from "./agent-roles"
 import { PromptRules } from "./agent-rules"
 import { promptOf } from "./home-model"
@@ -684,7 +684,7 @@ const GROUPS: readonly { title: MessageKey; keys: readonly string[] }[] = [
   },
   {
     title: "agentp.group.may",
-    keys: ["agent.deviceControl", "agent.httpFetch", "agent.httpAllow", "agent.httpDeny", "mcp.enabled"],
+    keys: ["agent.httpFetch", "agent.httpAllow", "agent.httpDeny", "mcp.enabled"],
   },
   { title: "agentp.group.packages", keys: ["npm.registry"] },
   { title: "agent.budget.title", keys: ["agent.dailyTokenBudget"] },
@@ -702,7 +702,7 @@ function SettingsView({ status, onSaved }: { status: AgentStatus | undefined; on
     <ScrollArea label={t("agentp.settings")} className="h-full min-h-0">
       <div className="grid max-w-180 min-w-0 gap-5 px-4.5 py-4">
         <PromptRules setting={map.get("agent.rules")} status={status} onSaved={saved} />
-        <Approvals settings={map} status={status} onSaved={saved} />
+        <AgentPolicy settings={map} status={status} onSaved={saved} />
         {GROUPS.map((g) => (
           <SettingsGroup key={g.title} title={t(g.title)}>
             {g.keys.map((k) => {

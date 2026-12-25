@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/agentpolicy"
 	"github.com/popcan-app/popcan/internal/api/apitest"
 	"github.com/popcan-app/popcan/internal/askform"
 	"github.com/popcan-app/popcan/internal/inbox"
@@ -84,6 +85,11 @@ func newFull(t *testing.T, st *store.Store, cfg map[string]string) fullEnv {
 	}
 	if cfg == nil {
 		cfg = map[string]string{}
+	}
+	for k, v := range map[string]string{KeyAgentRead: ReadCodes, KeyAgentSend: agentpolicy.Ask} {
+		if cfg[k] == "" {
+			cfg[k] = v
+		}
 	}
 	c := &testConfig{m: cfg}
 	imgs := &fakeImages{}
@@ -453,26 +459,19 @@ func TestAgentSend(t *testing.T) {
 	if c, _ := req(fresh); c != 403 {
 		t.Fatalf("never: %d", c)
 	}
-	e.cfg.set(KeyAgentSend, SendReplies)
+	e.cfg.set(KeyAgentSend, "unknown")
 	if c, _ := req(fresh); c != 403 {
-		t.Fatalf("replies only, new message: %d", c)
+		t.Fatalf("an unknown answer: %d", c)
 	}
+	e.cfg.set(KeyAgentSend, agentpolicy.Ask)
 	if c, _ := req(`{"account":"` + other.ID + `","to":["x@example.org"],"subject":"x","body":"x","replyTo":"` + hiddenID + `"}`); c != 404 {
 		t.Fatalf("reply to a message the agent cannot read: %d", c)
 	}
 	if c, _ := req(`{"account":"` + acc.ID + `","to":["x@example.org"],"subject":"x","body":"x","replyTo":"` + hiddenID + `"}`); c != 404 {
 		t.Fatalf("reply across mailboxes: %d", c)
 	}
-	for name, body := range map[string]string{
-		"foreign to": `{"account":"` + acc.ID + `","to":["anyone@example.net"],"subject":"Re","body":"x","replyTo":"` + codeID + `"}`,
-		"foreign cc": `{"account":"` + acc.ID + `","to":["no-reply@shop.example.com"],"cc":["anyone@example.net"],"subject":"Re","body":"x","replyTo":"` + codeID + `"}`,
-	} {
-		if c, _ := req(body); c != 403 {
-			t.Fatalf("replies only, %s: %d", name, c)
-		}
-	}
 	if len(e.apr.asks) != 0 {
-		t.Fatalf("approval asked for a reply to strangers: %+v", e.apr.asks)
+		t.Fatalf("asked for what cannot be sent: %+v", e.apr.asks)
 	}
 	c, r := req(reply)
 	if c != 200 || r.Status != OutboxPending || r.Approval == "" || len(outbox.Received()) != 0 {
@@ -481,7 +480,6 @@ func TestAgentSend(t *testing.T) {
 	if len(e.apr.asks) != 1 || e.apr.asks[0].Sender != "Claude" || !strings.Contains(e.apr.asks[0].Details, "Thanks") {
 		t.Fatalf("approval %+v", e.apr.asks)
 	}
-	e.cfg.set(KeyAgentSend, SendAsk)
 	c, r2 := req(fresh)
 	if c != 200 || r2.Status != OutboxPending {
 		t.Fatalf("ask first %d %+v", c, r2)
@@ -532,32 +530,6 @@ func TestAgentSend(t *testing.T) {
 	}
 }
 
-func TestAutoSendsOnlyForAnAgreedRun(t *testing.T) {
-	e := newFull(t, nil, map[string]string{KeyAgentSend: SendAuto})
-	smtpSrv, outbox := mailboxtest.SMTPServer(t, "alex", "secret")
-	acc, err := e.svc.Create(t.Context(), MailAccountInput{
-		Name: "P", Address: "me@example.com", Kind: KindWebhook, HookProvider: "raw",
-		SMTP: &MailServerConfig{Host: smtpSrv.Host, Port: smtpSrv.Port, Security: "none", Username: "alex"}, SMTPPassword: "secret",
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	in := MailSendInput{Account: acc.ID, To: []string{"bo@example.net"}, Subject: "Hi", Body: "Hello"}
-	agreed := false
-	e.svc.auto = func(context.Context) bool { return agreed }
-	if r, err := e.svc.RequestSend(t.Context(), in); err != nil || r.Status != OutboxPending || len(outbox.Received()) != 0 {
-		t.Fatalf("%+v %v", r, err)
-	}
-	agreed = true
-	if r, err := e.svc.RequestSend(t.Context(), in); err != nil || r.Status != OutboxSent || len(outbox.Received()) != 1 || len(e.apr.asks) != 1 {
-		t.Fatalf("%+v %v", r, err)
-	}
-	e.cfg.set(KeyAgentSend, SendAsk)
-	if r, err := e.svc.RequestSend(t.Context(), in); err != nil || r.Status != OutboxPending || len(outbox.Received()) != 1 {
-		t.Fatalf("the owner's own choice to be asked: %+v %v", r, err)
-	}
-}
-
 type gateFake struct {
 	pass sendlimits.Pass
 	err  error
@@ -581,7 +553,7 @@ func (f senderFunc) Send(context.Context, mailbox.Server, string, []string, []by
 func (f senderFunc) Test(context.Context, mailbox.Server) error { return nil }
 
 func TestAutomaticMailGoesThroughTheGate(t *testing.T) {
-	e := newFull(t, nil, map[string]string{KeyAgentSend: SendAuto})
+	e := newFull(t, nil, map[string]string{KeyAgentSend: agentpolicy.Limit})
 	ctx := t.Context()
 	acc, err := e.svc.Create(ctx, MailAccountInput{
 		Name: "P", Address: "me@example.com", Kind: KindWebhook, HookProvider: "raw",
@@ -592,7 +564,6 @@ func TestAutomaticMailGoesThroughTheGate(t *testing.T) {
 	}
 	g := &gateFake{}
 	e.svc.gate = g
-	e.svc.auto = func(context.Context) bool { return true }
 	in := MailSendInput{Account: acc.ID, To: []string{"bo@example.net", "cy@example.net"}, Cc: []string{"di@example.net"}, Subject: "Hi", Body: "Hello"}
 	for _, tc := range []struct {
 		err  error
@@ -633,8 +604,8 @@ func TestAutomaticMailGoesThroughTheGate(t *testing.T) {
 		t.Fatal("the owner's own mail went through the gate", err)
 	}
 	g.err = nil
-	e.cfg.set(KeyAgentSend, SendAsk)
-	if r, err := e.svc.RequestSend(ctx, in); err != nil || r.Status != OutboxPending || r.Note != "" || len(g.seen) != 2 {
+	g.pass = sendlimits.Pass{Ask: true, Grant: "send:x"}
+	if r, err := e.svc.RequestSend(ctx, in); err != nil || r.Status != OutboxPending || r.Note != "" || e.apr.asks[len(e.apr.asks)-1].Grant != "send:x" {
 		t.Fatalf("%+v %v", r, err)
 	}
 }

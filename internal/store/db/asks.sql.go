@@ -83,13 +83,14 @@ func (q *Queries) AskAnsweredIn(ctx context.Context, arg AskAnsweredInParams) (O
 
 const askAnsweredInChat = `-- name: AskAnsweredInChat :one
 SELECT id, kind, caller, who, chat, run, step, bind, title, body, fields, amount, known, currency, recipient, status, auto, used, answer, unattended, item, told, created_at, expires_at, closed_at, send_limit, app, list FROM owner_asks
-WHERE caller = ?1 AND run = '' AND chat = ?2 AND chat != '' AND bind = ?3 AND auto = 0 AND used = 0 AND status = 'allowed' AND closed_at > ?4
+WHERE caller = ?1 AND run = '' AND chat = ?2 AND (chat != '' OR CAST(?3 AS INTEGER) = 1) AND bind = ?4 AND auto = 0 AND used = 0 AND status = 'allowed' AND closed_at > ?5
 ORDER BY closed_at DESC, id DESC LIMIT 1
 `
 
 type AskAnsweredInChatParams struct {
 	Caller string
 	Chat   string
+	Once   int64
 	Bind   string
 	Since  int64
 }
@@ -98,6 +99,7 @@ func (q *Queries) AskAnsweredInChat(ctx context.Context, arg AskAnsweredInChatPa
 	row := q.db.QueryRowContext(ctx, askAnsweredInChat,
 		arg.Caller,
 		arg.Chat,
+		arg.Once,
 		arg.Bind,
 		arg.Since,
 	)

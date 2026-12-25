@@ -354,7 +354,7 @@ func (e *Engine) approve(ctx context.Context, key, title, body string) bool {
 }
 
 func (e *Engine) ask(ctx context.Context, r asks.Request) (asks.Ask, bool) {
-	a, err := e.asks.Request(ctx, asks.Caller{Key: caller, Label: "Passkeys", OnlyOwner: true}, r)
+	a, err := e.asks.Request(ctx, asks.Caller{Key: caller, Label: "Passkeys", Own: true}, r)
 	if err != nil {
 		return a, false
 	}

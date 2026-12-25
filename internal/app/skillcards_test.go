@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/agentpolicy"
 	"github.com/popcan-app/popcan/internal/asks"
 	"github.com/popcan-app/popcan/internal/audit"
 	"github.com/popcan-app/popcan/internal/chatref"
@@ -69,7 +70,11 @@ func TestSkillCards(t *testing.T) {
 		t.Fatalf("one click reverts to the approved version: %+v", after)
 	}
 
-	svc := asks.New(asks.Deps{Q: st.Q, Inbox: in, Policy: func(context.Context) asks.Policy { return asks.Policy{Auto: true, Pays: true} }, Now: now, Log: store.NopLogger()})
+	svc := asks.New(asks.Deps{Q: st.Q, Inbox: in, Policy: func(context.Context) agentpolicy.Policy {
+		return agentpolicy.From(func(k string) string {
+			return map[string]string{agentpolicy.KeyWork: "true", agentpolicy.KeySend: agentpolicy.Limit, agentpolicy.KeySpend: agentpolicy.Limit, agentpolicy.KeyPayLimit: "1000", agentpolicy.KeyPayDayLimit: "1000", agentpolicy.KeyPayCurrency: "EUR", agentpolicy.KeyDelete: agentpolicy.Yes}[k]
+		})
+	}, Now: now, Log: store.NopLogger()})
 	q := ownerAsk{asks: svc}
 	c := toolbox.Caller{Kind: "token", ID: "tok_1", Label: "MCP client"}
 	asked, err := q.Ask(ctx, c, toolbox.Question{Title: "Which account?"})

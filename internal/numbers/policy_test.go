@@ -248,9 +248,9 @@ func TestSendPolicyExpiredAndPausedApprovals(t *testing.T) {
 	}
 }
 
-func TestSendPolicyNeverAndReplies(t *testing.T) {
+func TestSendPolicyNever(t *testing.T) {
 	e := setup(t)
-	acc, line := connectTwilio(t, e)
+	_, line := connectTwilio(t, e)
 	ctx := context.Background()
 	v := Viewer{TokenID: "tok1"}
 	e.set.set(KeySendSMS, SendNever)
@@ -261,49 +261,12 @@ func TestSendPolicyNeverAndReplies(t *testing.T) {
 	if _, err := e.svc.Send(ctx, v, SmsSendInput{Line: line.ID, To: "+15550142", Text: "x"}); !errors.Is(err, ErrForbidden) {
 		t.Fatal("an unknown policy must refuse")
 	}
-	e.set.set(KeySendSMS, SendReplies)
-	if _, err := e.svc.Send(ctx, v, SmsSendInput{Line: line.ID, To: "+15550142", Text: "cold"}); !errors.Is(err, ErrForbidden) {
-		t.Fatal("replies allowed a new conversation")
-	}
-	if _, err := e.svc.Send(ctx, ownerView, SmsSendInput{Line: line.ID, To: "+15550177", Text: "owner started"}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := e.svc.Send(ctx, v, SmsSendInput{Line: line.ID, To: "+15550177", Text: "follow up"}); !errors.Is(err, ErrForbidden) {
-		t.Fatal("replies allowed a thread nobody wrote in")
-	}
-	e.twilioIn(t, acc, "SM20", "+15550142", "Reply 1 to leave it at the door")
-	r, err := e.svc.Send(ctx, v, SmsSendInput{Line: line.ID, To: "+1 555 0142", Text: "1"})
-	if err != nil || r.Status != StatusSent {
-		t.Fatalf("reply %v %+v", err, r)
-	}
-	if e.sentCount() != 2 {
-		t.Fatalf("sent %d", e.sentCount())
-	}
+	e.set.set(KeySendSMS, SendLimit)
+	e.svc.gate = &gateFake{}
 	e.set.set(KeyReadSMS, ReadNothing)
-	r, err = e.svc.Send(ctx, v, SmsSendInput{Line: line.ID, To: "+15550142", Text: "2"})
+	r, err := e.svc.Send(ctx, v, SmsSendInput{Line: line.ID, To: "+15550142", Text: "2"})
 	if err != nil || r.Thread != nil {
-		t.Fatalf("a sent reply leaked the thread to a token that may not read: %+v", r)
-	}
-}
-
-func TestAutoSendsOnlyForAnAgreedRun(t *testing.T) {
-	e := setup(t)
-	_, line := connectTwilio(t, e)
-	in := SmsSendInput{Line: line.ID, To: "+15550142", Text: "x"}
-	v := Viewer{TokenID: "tok1"}
-	agreed := false
-	e.svc.auto = func(context.Context) bool { return agreed }
-	e.set.set(KeySendSMS, SendAuto)
-	if r, err := e.svc.Send(t.Context(), v, in); err != nil || r.Status != StatusPending || e.sentCount() != 0 {
-		t.Fatalf("%+v %v", r, err)
-	}
-	agreed = true
-	if r, err := e.svc.Send(t.Context(), v, in); err != nil || r.Status != StatusSent || e.sentCount() != 1 {
-		t.Fatalf("%+v %v", r, err)
-	}
-	e.set.set(KeySendSMS, SendAsk)
-	if r, err := e.svc.Send(t.Context(), v, in); err != nil || r.Status != StatusPending || e.sentCount() != 1 {
-		t.Fatalf("the owner's own choice to be asked: %+v %v", r, err)
+		t.Fatalf("a sent SMS leaked the thread to a token that may not read: %+v", r)
 	}
 }
 
@@ -325,14 +288,13 @@ func (g *gateFake) Done(_ context.Context, _ sendlimits.Message, _ sendlimits.Pa
 
 func TestAutomaticSMSGoesThroughTheGate(t *testing.T) {
 	e := setup(t)
-	acc, line := connectTwilio(t, e)
+	_, line := connectTwilio(t, e)
 	ctx := t.Context()
 	in := SmsSendInput{Line: line.ID, To: "+15550142", Text: "x"}
 	v := Viewer{TokenID: "tok1"}
 	g := &gateFake{}
 	e.svc.gate = g
-	e.svc.auto = func(context.Context) bool { return true }
-	e.set.set(KeySendSMS, SendAuto)
+	e.set.set(KeySendSMS, SendLimit)
 	if r, err := e.svc.Send(ctx, v, in); err != nil || r.Status != StatusSent || len(g.done) != 1 || !g.done[0] || g.seen[0].Count != 1 {
 		t.Fatalf("%+v %v %+v", r, err, g)
 	}
@@ -343,10 +305,7 @@ func TestAutomaticSMSGoesThroughTheGate(t *testing.T) {
 	e.fake.failStatus = 0
 
 	g.pass = sendlimits.Pass{Task: "task_1", Stop: &askform.AskLimit{Channel: sendlimits.SMS, Period: askform.PeriodDay, Used: 5, Limit: 5, Count: 1}}
-	for _, policy := range []string{SendAuto, SendReplies} {
-		if policy == SendReplies {
-			e.twilioIn(t, acc, "SM30", in.To, "Reply 1")
-		}
+	for _, policy := range []string{SendLimit, SendAsk} {
 		e.set.set(KeySendSMS, policy)
 		g.seen, g.done = nil, nil
 		sent := e.sentCount()

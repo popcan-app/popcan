@@ -40,7 +40,7 @@ func newEnv(t *testing.T, st *store.Store) env {
 		t.Cleanup(func() { _ = st.Close() })
 	}
 	sec := memory.New()
-	svc := New(Options{Store: st, Secrets: sec, Fetcher: imap.New(imap.Options{Timeout: 5 * time.Second}), Sender: smtp.New(smtp.Options{Timeout: 5 * time.Second}), Now: func() time.Time { return clock }})
+	svc := New(Options{Store: st, Secrets: sec, Fetcher: imap.New(imap.Options{Timeout: 5 * time.Second}), Sender: smtp.New(smtp.Options{Timeout: 5 * time.Second}), Config: &testConfig{m: map[string]string{KeyAgentRead: ReadCodes}}, Now: func() time.Time { return clock }})
 	return env{svc: svc, sec: sec, st: st}
 }
 

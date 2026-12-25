@@ -12,9 +12,11 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"slices"
 	"sync"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/agentpolicy"
 	"github.com/popcan-app/popcan/internal/askform"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/inbox"
@@ -62,17 +64,6 @@ const (
 	currencyUnits     = askform.Milli
 )
 
-// Policy is what the owner lets go ahead without asking.
-type Policy struct {
-	// Auto covers what sends, deletes or weakens checks, and plain confirmations.
-	Auto bool
-	// Pays covers payments, within the limits. Limits are whole units of Currency; 0 is no limit.
-	Pays     bool
-	Limit    int64
-	DayLimit int64
-	Currency string
-}
-
 // Caller is who asks. Run is the skill run the request belongs to, and After the waiting run it goes on from.
 type Caller struct {
 	Key        string
@@ -81,8 +72,10 @@ type Caller struct {
 	Run        string
 	After      string
 	Unattended bool
-	// OnlyOwner requests never go ahead by a standing grant or the automatic approvals.
+	// OnlyOwner requests never go ahead by a standing grant or by the answers in the settings.
 	OnlyOwner bool
+	// Own requests are about what the owner does themselves. The answers about agents do not touch them; they always wait.
+	Own bool
 	// List is the list of the caller from outside the run works for.
 	List string
 }
@@ -106,7 +99,7 @@ type Request struct {
 	TTL time.Duration
 	// Grant lets the owner allow this kind of step always. Payments take none.
 	Grant string
-	// Once makes the owner's yes good for one call, also inside the run it was given to.
+	// Once makes the owner's yes good for one call, also inside the run it was given to and for a caller without a chat.
 	Once bool
 	// Limit is the sending limit that stopped a message: only the owner lets it go, whatever their switches say.
 	// It is shown and not part of what they agree to, since the count goes on.
@@ -147,7 +140,7 @@ func (a Ask) Told() bool { return a.told }
 
 type grantedKey struct{}
 
-// Granted marks calls of a skill run whose sends the owner, or the auto-approve switch, already let go.
+// Granted marks calls of a skill run whose sends the owner already let go.
 func Granted(ctx context.Context) context.Context { return context.WithValue(ctx, grantedKey{}, true) }
 
 func IsGranted(ctx context.Context) bool { v, _ := ctx.Value(grantedKey{}).(bool); return v }
@@ -166,7 +159,7 @@ type Inbox interface {
 type Deps struct {
 	Q      *db.Queries
 	Inbox  Inbox
-	Policy func(ctx context.Context) Policy
+	Policy agentpolicy.Source
 	Rule   Rule
 	Now    func() time.Time
 	Log    *slog.Logger
@@ -188,8 +181,8 @@ func New(d Deps) *Service {
 	return &Service{d: d, codes: map[string]code{}, wake: make(chan struct{})}
 }
 
-// PaysItself says whether the owner turned automatic payments on.
-func (s *Service) PaysItself(ctx context.Context) bool { return s.d.Policy(ctx).Pays }
+// PaysItself says whether payments within the owner's limits go ahead without them.
+func (s *Service) PaysItself(ctx context.Context) bool { return s.d.Policy(ctx).PaysAlone() }
 
 func (s *Service) OnClosed(f func(ctx context.Context, a Ask)) {
 	s.mu.Lock()
@@ -292,7 +285,7 @@ func (s *Service) row(c Caller, r Request, b string, now time.Time) db.AskInsert
 }
 
 // Request puts a question to the owner, or answers what they said to the same question of the run or chat this goes on from.
-// A confirmation or a payment goes ahead by itself when the owner's settings let it.
+// A confirmation or a payment goes ahead by itself when the owner's answers let it.
 func (s *Service) Request(ctx context.Context, c Caller, r Request) (Ask, error) {
 	r, err := clean(r)
 	if err != nil {
@@ -301,15 +294,28 @@ func (s *Service) Request(ctx context.Context, c Caller, r Request) (Ask, error)
 	if c.Key == "" {
 		return Ask{}, ErrInvalid
 	}
-	level := Default
-	if r.Kind != KindQuestion {
-		level = s.level(ctx, r.Apps, r.Acts)
+	level, byApp := agentpolicy.AskOwner, false
+	c.OnlyOwner = c.OnlyOwner || c.Own
+	if r.Kind != KindQuestion && !c.Own {
+		acts := r.Acts
+		if r.Kind == KindPay && !slices.Contains(acts, Pay) {
+			acts = append(slices.Clone(acts), Pay)
+		}
+		level, byApp = s.decide(ctx, r.Apps, acts)
 	}
-	if level == Never {
-		s.audit(ctx, c.Key, "app-rule-refused", r.Apps[0])
-		return Ask{Kind: r.Kind, Status: StatusDenied, Title: r.Title, Caller: c.Key, Chat: c.Chat, Run: c.Run, App: r.Apps[0]}, nil
+	if level == agentpolicy.Refuse {
+		out := Ask{Kind: r.Kind, Status: StatusDenied, Title: r.Title, Caller: c.Key, Chat: c.Chat, Run: c.Run}
+		if len(r.Apps) > 0 {
+			out.App = r.Apps[0]
+		}
+		if byApp {
+			s.audit(ctx, c.Key, "app-rule-refused", out.App)
+		} else {
+			s.audit(ctx, c.Key, "agent-policy-refused", r.Kind)
+		}
+		return out, nil
 	}
-	if level == AskMe {
+	if byApp && level == agentpolicy.AskOwner {
 		c.OnlyOwner = true
 	}
 	if c.OnlyOwner {
@@ -327,12 +333,12 @@ func (s *Service) Request(ctx context.Context, c Caller, r Request) (Ask, error)
 	if r.Limit == nil && !c.OnlyOwner && r.Kind == KindConfirm && s.d.Inbox.Granted(ctx, r.Grant) {
 		return Ask{Kind: r.Kind, Status: StatusAllowed, Title: r.Title, Caller: c.Key, Chat: c.Chat}, nil
 	}
-	if r.Limit == nil && r.Kind != KindQuestion && !c.OnlyOwner {
-		why, err := s.allowed(ctx, r, level, now)
+	if r.Limit == nil && level == agentpolicy.Go && !c.OnlyOwner {
+		ok, err := s.affordable(ctx, r, now)
 		if err != nil {
 			return Ask{}, err
 		}
-		if why != "" {
+		if ok {
 			return s.auto(ctx, c, r, b, now)
 		}
 	}
@@ -387,7 +393,11 @@ func (s *Service) before(ctx context.Context, c Caller, r Request, b string, now
 	if kind == KindQuestion {
 		return Ask{}, false
 	}
-	old, err := s.d.Q.AskAnsweredInChat(ctx, db.AskAnsweredInChatParams{Caller: c.Key, Chat: c.Chat, Bind: b, Since: since})
+	once := int64(0)
+	if r.Once {
+		once = 1
+	}
+	old, err := s.d.Q.AskAnsweredInChat(ctx, db.AskAnsweredInChatParams{Caller: c.Key, Chat: c.Chat, Once: once, Bind: b, Since: since})
 	if err != nil {
 		return Ask{}, false
 	}
@@ -397,37 +407,20 @@ func (s *Service) before(ctx context.Context, c Caller, r Request, b string, now
 	return askOf(old), true
 }
 
-// allowed answers why a request goes ahead by itself, or nothing when the owner has to decide.
-func (s *Service) allowed(ctx context.Context, r Request, level Level, now time.Time) (string, error) {
+// affordable says whether a payment keeps to the owner's limits. Everything else does.
+func (s *Service) affordable(ctx context.Context, r Request, now time.Time) (bool, error) {
+	if r.Kind != KindPay {
+		return true, nil
+	}
 	p := s.d.Policy(ctx)
-	if r.Kind == KindConfirm {
-		if level == Allow {
-			return "the owner allows it in this app", nil
-		}
-		if p.Auto {
-			return "auto-approve is on", nil
-		}
-		return "", nil
+	if !p.PaysAlone() || !r.Known || r.Currency != p.PayCurrency || r.Amount > units(p.PayLimit) {
+		return false, nil
 	}
-	if !p.Pays || !r.Known {
-		return "", nil
+	spent, err := s.d.Q.AskPaidSince(ctx, db.AskPaidSinceParams{Currency: r.Currency, ClosedAt: now.Add(-day).Unix()})
+	if err != nil {
+		return false, ErrStorage
 	}
-	if p.Limit <= 0 && p.DayLimit <= 0 {
-		return "automatic payments are on", nil
-	}
-	if r.Currency != p.Currency || p.Limit > 0 && r.Amount > units(p.Limit) {
-		return "", nil
-	}
-	if p.DayLimit > 0 {
-		spent, err := s.d.Q.AskPaidSince(ctx, db.AskPaidSinceParams{Currency: r.Currency, ClosedAt: now.Add(-day).Unix()})
-		if err != nil {
-			return "", ErrStorage
-		}
-		if spent > units(p.DayLimit)-r.Amount {
-			return "", nil
-		}
-	}
-	return "automatic payments are on, within the limits", nil
+	return spent <= units(p.PayDayLimit)-r.Amount, nil
 }
 
 func units(n int64) int64 {
@@ -451,7 +444,7 @@ func (s *Service) auto(ctx context.Context, c Caller, r Request, b string, now t
 	return a, nil
 }
 
-// Passed records something that went ahead by itself under the auto-approve switch and needs no request of its own.
+// Passed records something that went ahead by itself and needs no request of its own.
 func (s *Service) Passed(ctx context.Context, c Caller, title, action string) {
 	s.record(ctx, Ask{Kind: KindConfirm, Title: textcap.Line(title, MaxTitle), Who: textcap.Line(c.Label, 80), Caller: c.Key, Chat: c.Chat, Run: c.Run}, action)
 }

@@ -19,7 +19,6 @@ import {
   monthSpend,
   normalizePeer,
   priceUnknownNames,
-  policyValue,
   preview,
   providers,
   releaseMatches,
@@ -211,11 +210,6 @@ describe("release, settings and names", () => {
   test("line name is required", () => {
     expect(labelProblem("  ")).toBe("nameRequired")
     expect(labelProblem("US")).toBeUndefined()
-  })
-  test("policies fall back on unknown values", () => {
-    expect(policyValue("codes", ["nothing", "codes", "everything"], "nothing")).toBe("codes")
-    expect(policyValue("all", ["nothing", "codes", "everything"], "nothing")).toBe("nothing")
-    expect(policyValue(undefined, ["never", "ask"], "ask")).toBe("ask")
   })
   test("names and hook base", () => {
     expect(displayName({ name: "Mira Okafor", peer: "+15550142" })).toBe("Mira Okafor")

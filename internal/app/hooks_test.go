@@ -502,8 +502,8 @@ func TestAMessageDecidesNoPaymentAndNoCode(t *testing.T) {
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	e.payingSkill()
-	e.set("approvals.auto", "true")
-	e.set("approvals.pays", "true")
+	e.alone()
+	e.set("agents.spend", "limit")
 	m := e.model()
 	before, err := e.a.Agents.Skills.Get(ctx, "com-example-shop")
 	if err != nil {

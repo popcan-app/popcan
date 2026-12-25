@@ -9,8 +9,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	gomail "github.com/emersion/go-message/mail"
-
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/sendlimits"
@@ -41,15 +39,11 @@ func toAgentSend(r db.MailOutbox) MailAgentSend {
 }
 
 func (s *Service) RequestSend(ctx context.Context, in MailSendInput) (MailAgentSend, error) {
-	policy := s.agentSend(ctx)
-	if policy == SendNever || s.approve == nil {
+	if s.neverSends(ctx) || s.approve == nil {
 		return MailAgentSend{}, ErrForbidden
 	}
 	v := s.viewFor(ctx)
 	if !v.sees(in.Account) {
-		return MailAgentSend{}, ErrForbidden
-	}
-	if policy == SendReplies && in.ReplyTo == "" {
 		return MailAgentSend{}, ErrForbidden
 	}
 	var orig MailMessage
@@ -82,9 +76,6 @@ func (s *Service) RequestSend(ctx context.Context, in MailSendInput) (MailAgentS
 	if err != nil {
 		return MailAgentSend{}, err
 	}
-	if policy == SendReplies && !onlyReplyParties(orig, append(append(to[:0:0], to...), cc...)) {
-		return MailAgentSend{}, ErrForbidden
-	}
 	draft := MailSendInput{
 		Account: in.Account, To: in.To, Cc: in.Cc, Subject: textcap.Line(in.Subject, 1000), Body: textcap.Clean(in.Body, maxBody),
 		ReplyTo: in.ReplyTo, From: from,
@@ -115,15 +106,13 @@ func (s *Service) RequestSend(ctx context.Context, in MailSendInput) (MailAgentS
 		Body:    "An agent wants to send a message from " + acc.Name + " (" + strconv.Itoa(len(rcpt)) + " recipients). It is sent only if you allow it.",
 		Details: shown("From: " + from + "\nTo: " + strings.Join(rcpt, ", ") + "\nSubject: " + draft.Subject + "\n\n" + draft.Body),
 	}
-	msg := sendlimits.Message{Channel: sendlimits.Mail, Count: len(rcpt), Sender: sender, Key: jsonOf(draft), Title: req.Title, Body: req.Body, Details: req.Details}
-	var pass sendlimits.Pass
-	alone := policy == SendAuto && s.auto != nil && s.auto(ctx)
-	if alone {
-		if pass, err = s.gate.Pass(ctx, msg); err != nil {
-			return MailAgentSend{}, err
-		}
-		req.Limit, req.Task, alone = pass.Stop, pass.Task, pass.Stop == nil
+	msg := sendlimits.Message{Channel: sendlimits.Mail, Count: len(rcpt), Sender: sender, Key: jsonOf(draft), Title: req.Title, Body: req.Body, Details: req.Details, To: rcpt}
+	pass, err := s.gate.Pass(ctx, msg)
+	if err != nil {
+		return MailAgentSend{}, err
 	}
+	req.Limit, req.Task, req.Grant = pass.Stop, pass.Task, pass.Grant
+	alone := !pass.Waits()
 	if err := s.st.Q.MailOutboxInsert(ctx, db.MailOutboxInsertParams{ID: id, AccountID: in.Account, Draft: jsonOf(draft), TokenID: token, CreatedAt: now, UpdatedAt: now}); err != nil {
 		if alone {
 			s.gate.Done(ctx, msg, pass, false)
@@ -159,26 +148,6 @@ func shown(text string) string {
 		return text
 	}
 	return textcap.Clean(text, inbox.MaxDetails-100) + "\n\n[Cut here. The whole text has " + strconv.Itoa(n) + " characters.]"
-}
-
-func onlyReplyParties(orig MailMessage, rcpts []*gomail.Address) bool {
-	parties := map[string]bool{}
-	add := func(a string) {
-		if a = strings.ToLower(strings.TrimSpace(a)); a != "" {
-			parties[a] = true
-		}
-	}
-	add(orig.From.Address)
-	add(orig.ReplyTo)
-	for _, a := range append(append([]MailAddress{}, orig.To...), orig.Cc...) {
-		add(a.Address)
-	}
-	for _, r := range rcpts {
-		if !parties[r.Address] {
-			return false
-		}
-	}
-	return true
 }
 
 func (s *Service) AgentSend(ctx context.Context, id string) (MailAgentSend, error) {

@@ -124,6 +124,32 @@ func (q *Queries) SignInAfter(ctx context.Context, arg SignInAfterParams) (Signi
 	return i, err
 }
 
+const signInAgreed = `-- name: SignInAgreed :one
+SELECT COUNT(*) FROM signin_requests WHERE caller = ?1 AND chat = ?2 AND app = ?3 AND site = ?4
+AND status = 'answered' AND asked != '[]' AND asked != 'null' AND closed_at > ?5
+`
+
+type SignInAgreedParams struct {
+	Caller string
+	Chat   string
+	App    string
+	Site   string
+	Since  int64
+}
+
+func (q *Queries) SignInAgreed(ctx context.Context, arg SignInAgreedParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, signInAgreed,
+		arg.Caller,
+		arg.Chat,
+		arg.App,
+		arg.Site,
+		arg.Since,
+	)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const signInAnswered = `-- name: SignInAnswered :many
 SELECT id, caller, who, chat, run, app, site, label, signers, reason, fields, asked, sources, reference, reader, unattended, changed, status, public_key, sealed_key, nonce, item, told, created_at, expires_at, closed_at, slot FROM signin_requests WHERE status = 'answered' AND closed_at > ? ORDER BY closed_at DESC LIMIT 2000
 `

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/agentpolicy"
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/mail"
@@ -94,7 +95,7 @@ func TestCodeAccessFollowsTheOwnersSettings(t *testing.T) {
 	if s := a.agentSettings(ctx).Scopes; !slices.Contains(s, "codes.read") {
 		t.Fatal("built-in agent lacks codes.read")
 	}
-	if err := a.Settings.Set(ctx, mail.KeyAgentCodes, "false"); err != nil {
+	if err := a.Settings.Set(ctx, agentpolicy.KeyRead, agentpolicy.ReadNothing); err != nil {
 		t.Fatal(err)
 	}
 	if acc := a.codeAccess(ctx, false, can); acc.Mail || acc.SMS || acc.Notifications {

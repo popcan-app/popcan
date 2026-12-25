@@ -1,18 +1,21 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agent"
+	"github.com/popcan-app/popcan/internal/agentpolicy"
 	"github.com/popcan-app/popcan/internal/asks"
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/chatref"
@@ -106,9 +109,11 @@ func newSendEnv(t *testing.T) *sendEnv {
 
 func (e *sendEnv) limit(channel, day string) {
 	e.t.Helper()
-	for p, v := range map[string]string{"day": day, "week": "", "month": ""} {
-		e.set(sendlimits.Key(channel, p), v)
+	key := agentpolicy.KeySMSDay
+	if channel == sendlimits.Mail {
+		key = agentpolicy.KeyMailDay
 	}
+	e.set(key, cmp.Or(day, strconv.Itoa(sendlimits.Max)))
 }
 
 func (e *sendEnv) run(ctx context.Context, fn string, params map[string]any, task string) runs.SkillRun {
@@ -198,7 +203,7 @@ func TestARunAboveTheLimitWaitsAndGoesOnOnce(t *testing.T) {
 	if e.used(sendlimits.SMS, "") != 2 {
 		t.Fatal("a message the owner allowed counts")
 	}
-	e.set(sendlimits.Key(sendlimits.SMS, "day"), "3")
+	e.set(agentpolicy.KeySMSDay, "3")
 	if it := e.answer(inbox.AllowOnce); it.Body != "d" {
 		t.Fatalf("%+v", it)
 	}
@@ -285,17 +290,16 @@ func TestAStepThatAlreadySentKeepsTheRestForTheOwner(t *testing.T) {
 	}
 }
 
-func TestAYesToTheRunLiftsNoLimit(t *testing.T) {
+func TestEachMessageIsAskedWithItsRecipient(t *testing.T) {
 	t.Parallel()
 	e := newSendEnv(t)
-	e.set("approvals.auto", "false")
-	e.limit(sendlimits.SMS, "1")
+	e.asksFirst()
 	r := e.run(t.Context(), "text", map[string]any{"texts": []string{"a", "b"}}, "")
-	if it := e.answer(inbox.AllowOnce); it.Limit != nil || len(e.sms.all()) != 0 {
+	if it := e.answer(inbox.AllowOnce); it.Limit != nil || it.Body != "a" || !strings.Contains(it.Title, "+15550142") || !it.CanAlways {
 		t.Fatalf("%+v", it)
 	}
 	e.until("the second message waits", func() bool { return len(e.waiting()) == 1 && len(e.sms.all()) == 1 })
-	if it := e.answer(inbox.AllowOnce); it.Limit == nil {
+	if it := e.answer(inbox.AllowOnce); it.Body != "b" {
 		t.Fatalf("%+v", it)
 	}
 	if r = e.settled(r.ID); r.Status != runs.StatusDone || len(e.sms.all()) != 2 {
@@ -351,7 +355,7 @@ func TestADirectSendGoesOutWithinTheLimits(t *testing.T) {
 		t.Fatal("the owner's own message", c, b)
 	}
 	e.limit(sendlimits.SMS, "")
-	e.set("approvals.auto", "false")
+	e.asksFirst()
 	if r := send("four"); r.Status != numbers.StatusPending || r.Note != "" {
 		t.Fatalf("with auto-approve off everything waits: %+v", r)
 	}
@@ -441,11 +445,11 @@ func TestOnlyTheOwnerSetsSendingLimits(t *testing.T) {
 	ctx := t.Context()
 	_, token, _ := e.a.Auth.CreateAPIToken(ctx, "x", []string{"*"})
 	for _, v := range []string{"", "999", "0"} {
-		if c, _ := e.do(token, http.MethodPut, "/api/v1/settings/approvals.smsDay", `{"value":"`+v+`"}`); c != http.StatusForbidden {
+		if c, _ := e.do(token, http.MethodPut, "/api/v1/settings/agents.smsDay", `{"value":"`+v+`"}`); c != http.StatusForbidden {
 			t.Errorf("a token set %q: %d", v, c)
 		}
 	}
-	if c, _ := e.do(token, http.MethodDelete, "/api/v1/settings/approvals.mailDay", ""); c != http.StatusForbidden {
+	if c, _ := e.do(token, http.MethodDelete, "/api/v1/settings/agents.mailDay", ""); c != http.StatusForbidden {
 		t.Error("a token reset a limit", c)
 	}
 	body := func(limits string) string {
@@ -479,7 +483,7 @@ func TestOnlyTheOwnerSetsSendingLimits(t *testing.T) {
 	if c, b := e.do(e.owner, http.MethodPut, path, body(`,"sendLimits":{"sms":{"day":1},"mail":{}}`)); c != http.StatusOK || !strings.Contains(b, `"day":1`) {
 		t.Fatal("an old session may lower a limit", c, b)
 	}
-	if c, _ := e.do(e.owner, http.MethodPut, "/api/v1/settings/approvals.smsDay", `{"value":"9"}`); c != http.StatusPreconditionRequired {
+	if c, _ := e.do(e.owner, http.MethodPut, "/api/v1/settings/agents.smsDay", `{"value":"9"}`); c != http.StatusPreconditionRequired {
 		t.Fatal("an old session changed a limit of the server", c)
 	}
 }

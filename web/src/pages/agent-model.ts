@@ -39,24 +39,12 @@ export function connStatus(c: ModelConnection): BackendStatus {
   return "connected"
 }
 
-export type RiskyMode = "auto" | "ask" | "block"
-
-export const riskyLabel: Record<RiskyMode, MessageKey> = {
-  auto: "approvals.mode.auto",
-  ask: "approvals.mode.ask",
-  block: "approvals.mode.block",
-}
-
-export function riskyMode(settings: ReadonlyMap<string, Setting>): RiskyMode {
-  if (settings.get("agent.blockRisky")?.value === "true") return "block"
-  return settings.get("approvals.auto")?.value === "true" ? "auto" : "ask"
-}
-
 const MAX_LIMIT = 1_000_000
 
+/** A limit of payments. It is never empty and never 0. */
 export function parseLimit(text: string): string | undefined {
   const s = text.trim()
-  return /^\d{1,7}$/.test(s) && Number(s) <= MAX_LIMIT ? String(Number(s)) : undefined
+  return /^\d{1,7}$/.test(s) && Number(s) >= 1 && Number(s) <= MAX_LIMIT ? String(Number(s)) : undefined
 }
 
 export function currencyCode(text: string): string | undefined {

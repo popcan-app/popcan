@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/agentpolicy"
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/codes"
@@ -23,19 +24,14 @@ const (
 	KeyCheckEvery     = "mail.checkEvery"
 	KeyKeep           = "mail.keep"
 	KeyRemoteImages   = "mail.remoteImages"
-	KeyAgentRead      = "mail.agentRead"
-	KeyAgentSend      = "mail.agentSend"
-	KeyAgentCodes     = "mail.agentCodes"
+	KeyAgentRead      = agentpolicy.KeyRead
+	KeyAgentSend      = agentpolicy.KeySend
 	KeyAgentMailboxes = "mail.agentMailboxes"
 
-	ReadNothing = "nothing"
-	ReadCodes   = "codes"
-	ReadAll     = "all"
-	SendNever   = "never"
-	SendAsk     = "ask"
-	SendReplies = "replies"
-	// SendAuto lets messages go within the limits, and asks above them.
-	SendAuto    = "auto"
+	ReadNothing = agentpolicy.ReadNothing
+	ReadCodes   = agentpolicy.ReadCodes
+	ReadAll     = agentpolicy.ReadAll
+	SendNever   = agentpolicy.Never
 	LeaksAsk    = "ask"
 	LeaksAuto   = "auto"
 	LeaksNever  = "never"
@@ -89,8 +85,8 @@ func (s *Service) viewFor(ctx context.Context) view {
 		return view{}
 	}
 	v := view{agent: true, read: s.cfg.Get(ctx, KeyAgentRead)}
-	if v.read != ReadAll && v.read != ReadNothing {
-		v.read = ReadCodes
+	if v.read != ReadAll && v.read != ReadCodes {
+		v.read = ReadNothing
 	}
 	for id := range strings.SplitSeq(s.cfg.Get(ctx, KeyAgentMailboxes), ",") {
 		if id = strings.TrimSpace(id); id != "" && len(v.allowed) < MaxAccounts {
@@ -100,16 +96,14 @@ func (s *Service) viewFor(ctx context.Context) view {
 	return v
 }
 
-func (s *Service) agentSend(ctx context.Context) string {
-	switch v := s.cfg.Get(ctx, KeyAgentSend); v {
-	case SendNever, SendReplies, SendAuto:
-		return v
-	}
-	return SendAsk
+func (s *Service) neverSends(ctx context.Context) bool {
+	v := s.cfg.Get(ctx, KeyAgentSend)
+	return v != agentpolicy.Ask && v != agentpolicy.Limit
 }
 
 func (s *Service) AgentsMayUseCodes(ctx context.Context) bool {
-	return s.cfg.Get(ctx, KeyAgentCodes) == "true"
+	v := s.cfg.Get(ctx, KeyAgentRead)
+	return v == ReadCodes || v == ReadAll
 }
 
 // AgentMailboxes are the mailboxes agents may read codes from; empty means all.

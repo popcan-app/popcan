@@ -98,7 +98,7 @@ func TestForget(t *testing.T) {
 }
 
 func TestProtectionsAreOwnerOnly(t *testing.T) {
-	keys := []string{"agent.rules", "agent.blockRisky", "approvals.auto", "approvals.pays", "approvals.payLimit", "approvals.payDayLimit", "approvals.payCurrency", "numbers.agentsSendSms", "mail.aliasLeaks", "mail.agentRead", "mail.agentSend", "mail.agentCodes", "mail.agentMailboxes", "mail.remoteImages", "apps.grantAll", "apps.grantSpecial", "apps.grantExclude", "limits.parallel"}
+	keys := []string{"agent.rules", "agents.work", "agents.read", "agents.phone", "agents.signIn", "agents.send", "agents.smsDay", "agents.mailDay", "agents.spend", "agents.payLimit", "agents.payDayLimit", "agents.payCurrency", "agents.delete", "mail.aliasLeaks", "mail.agentMailboxes", "mail.remoteImages", "apps.grantAll", "apps.grantSpecial", "apps.grantExclude", "limits.parallel"}
 	for _, k := range keys {
 		i := slices.IndexFunc(Builtin, func(d Def) bool { return d.Key == k })
 		if i < 0 || !Builtin[i].Owner {
@@ -107,7 +107,7 @@ func TestProtectionsAreOwnerOnly(t *testing.T) {
 	}
 }
 
-func TestAgentsMayWorkByDefault(t *testing.T) {
+func TestAgentsAskFirstByDefault(t *testing.T) {
 	ctx := context.Background()
 	st, err := store.Open(ctx, ":memory:")
 	if err != nil {
@@ -116,21 +116,25 @@ func TestAgentsMayWorkByDefault(t *testing.T) {
 	defer st.Close()
 	s := New(st.Q, time.Now, Builtin)
 	for k, want := range map[string]string{
-		"agent.deviceControl": "true", "agent.httpFetch": "true", "agent.httpAllow": "*", "agent.httpDeny": "",
-		"mail.agentCodes": "true", "agent.blockRisky": "false", "approvals.auto": "true", "approvals.pays": "false", "mail.agentSend": "auto", "numbers.agentsSendSms": "auto",
+		"agents.work": "true", "agents.phone": "yes", "agent.httpFetch": "true", "agent.httpAllow": "*", "agent.httpDeny": "",
+		"agents.read": "codes", "agents.signIn": "ask", "agents.send": "ask", "agents.spend": "ask", "agents.delete": "ask",
 	} {
 		if got := s.Get(ctx, k); got != want {
 			t.Errorf("%s = %q, want %q", k, got, want)
 		}
 	}
-	if err := s.Set(ctx, "agent.deviceControl", "false"); err != nil || s.Get(ctx, "agent.deviceControl") != "false" {
+	if err := s.Set(ctx, "agents.phone", "look"); err != nil || s.Get(ctx, "agents.phone") != "look" {
 		t.Fatal("a saved value must win over the default", err)
 	}
-	if err := s.Set(ctx, "agent.blockRisky", "true"); err != nil {
-		t.Fatal(err)
+	for _, k := range []string{"agents.payLimit", "agents.payDayLimit"} {
+		for _, v := range []string{"", "0", "-1"} {
+			if err := s.Set(ctx, k, v); err == nil {
+				t.Errorf("%s took %q", k, v)
+			}
+		}
 	}
 	for _, v := range []string{"", "eur", "EURO", "E1R"} {
-		if err := s.Set(ctx, "approvals.payCurrency", v); err == nil {
+		if err := s.Set(ctx, "agents.payCurrency", v); err == nil {
 			t.Error("currency", v)
 		}
 	}

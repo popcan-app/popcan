@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/agentpolicy"
 	"github.com/popcan-app/popcan/internal/askform"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/store"
@@ -18,10 +19,31 @@ import (
 type env struct {
 	*Service
 	in     *inbox.Service
-	policy *Policy
+	policy *agentpolicy.Policy
 	now    *time.Time
 	audit  *[]string
 	closed *[]Ask
+}
+
+func asksFirst() *agentpolicy.Policy {
+	return &agentpolicy.Policy{Working: true, Read: agentpolicy.ReadCodes, Phone: agentpolicy.Yes, SignIn: agentpolicy.Ask, Send: agentpolicy.Ask, Spend: agentpolicy.Ask, Delete: agentpolicy.Ask, PayCurrency: "EUR"}
+}
+
+func alone() agentpolicy.Policy {
+	p := *asksFirst()
+	p.SignIn, p.Send, p.Delete = agentpolicy.SignInSaved, agentpolicy.Limit, agentpolicy.Yes
+	return p
+}
+
+func pays(p agentpolicy.Policy, limit, day int64) agentpolicy.Policy {
+	p.Spend, p.PayLimit, p.PayDayLimit = agentpolicy.Limit, limit, day
+	return p
+}
+
+func neverPays() agentpolicy.Policy {
+	p := pays(alone(), 100, 100)
+	p.Spend = agentpolicy.Never
+	return p
 }
 
 func setup(t testing.TB) env {
@@ -34,10 +56,10 @@ func setup(t testing.TB) env {
 	now := time.Unix(1_800_000_000, 0)
 	clock := func() time.Time { return now }
 	log := slog.New(slog.DiscardHandler)
-	e := env{in: inbox.New(st.Q, clock, log), policy: &Policy{Currency: "EUR"}, now: &now, audit: &[]string{}, closed: &[]Ask{}}
+	e := env{in: inbox.New(st.Q, clock, log), policy: asksFirst(), now: &now, audit: &[]string{}, closed: &[]Ask{}}
 	var mu sync.Mutex
 	e.Service = New(Deps{
-		Q: st.Q, Inbox: e.in, Now: clock, Log: log, Policy: func(context.Context) Policy { return *e.policy },
+		Q: st.Q, Inbox: e.in, Now: clock, Log: log, Policy: func(context.Context) agentpolicy.Policy { return *e.policy },
 		Audit: func(_ context.Context, actor, action, target string) {
 			mu.Lock()
 			*e.audit = append(*e.audit, actor+" "+action+" "+target)
@@ -84,7 +106,7 @@ func TestConfirmationsFollowTheSwitch(t *testing.T) {
 	if a := e.req(t, runOf("run_1", ""), r); a.Status != StatusPending {
 		t.Fatal(a)
 	}
-	e.policy.Auto = true
+	*e.policy = alone()
 	a := e.req(t, runOf("run_2", ""), r)
 	if a.Status != StatusAllowed || !a.Auto {
 		t.Fatal(a)
@@ -108,18 +130,21 @@ func TestConfirmationsFollowTheSwitch(t *testing.T) {
 
 func TestPaymentLimits(t *testing.T) {
 	for name, tc := range map[string]struct {
-		p    Policy
+		p    agentpolicy.Policy
 		r    Request
 		auto bool
 	}{
-		"off":                    {Policy{Auto: true, Currency: "EUR"}, pay("1", "EUR", "S"), false},
-		"on":                     {Policy{Pays: true, Currency: "EUR"}, pay("900", "USD", "S"), true},
-		"unknown amount":         {Policy{Pays: true, Currency: "EUR"}, Request{Kind: KindPay, Title: "Pay"}, false},
-		"at the limit":           {Policy{Pays: true, Limit: 20, Currency: "EUR"}, pay("20", "EUR", "S"), true},
-		"above the limit":        {Policy{Pays: true, Limit: 20, Currency: "EUR"}, pay("20.001", "EUR", "S"), false},
-		"other currency":         {Policy{Pays: true, Limit: 20, Currency: "EUR"}, pay("1", "USD", "S"), false},
-		"day limit":              {Policy{Pays: true, DayLimit: 20, Currency: "EUR"}, pay("20.01", "EUR", "S"), false},
-		"other currency per day": {Policy{Pays: true, DayLimit: 20, Currency: "EUR"}, pay("1", "JPY", "S"), false},
+		"off":                    {alone(), pay("1", "EUR", "S"), false},
+		"on":                     {pays(*asksFirst(), 1000, 1000), pay("900", "EUR", "S"), true},
+		"no limit for one":       {pays(*asksFirst(), 0, 100), pay("1", "EUR", "S"), false},
+		"no limit for a day":     {pays(*asksFirst(), 100, 0), pay("1", "EUR", "S"), false},
+		"never":                  {neverPays(), pay("1", "EUR", "S"), false},
+		"unknown amount":         {pays(*asksFirst(), 1000, 1000), Request{Kind: KindPay, Title: "Pay"}, false},
+		"at the limit":           {pays(*asksFirst(), 20, 1000), pay("20", "EUR", "S"), true},
+		"above the limit":        {pays(*asksFirst(), 20, 1000), pay("20.001", "EUR", "S"), false},
+		"other currency":         {pays(*asksFirst(), 20, 1000), pay("1", "USD", "S"), false},
+		"day limit":              {pays(*asksFirst(), 1000, 20), pay("20.01", "EUR", "S"), false},
+		"other currency per day": {pays(*asksFirst(), 1000, 20), pay("1", "JPY", "S"), false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := setup(t)
@@ -133,7 +158,7 @@ func TestPaymentLimits(t *testing.T) {
 
 func TestTheDayLimitHoldsForPaymentsAtOnce(t *testing.T) {
 	e := setup(t)
-	*e.policy = Policy{Pays: true, DayLimit: 50, Currency: "EUR"}
+	*e.policy = pays(*asksFirst(), 1000, 50)
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	passed := 0
@@ -166,14 +191,14 @@ func TestTheDayLimitHoldsForPaymentsAtOnce(t *testing.T) {
 
 func TestARepeatedRunDoesNotCountItsPaymentTwice(t *testing.T) {
 	e := setup(t)
-	*e.policy = Policy{Pays: true, DayLimit: 10, Currency: "EUR"}
+	*e.policy = pays(*asksFirst(), 1000, 10)
 	if a := e.req(t, runOf("run_1", ""), pay("10", "EUR", "Shop")); a.Status != StatusAllowed {
 		t.Fatal(a)
 	}
 	if a := e.req(t, runOf("run_2", "run_1"), pay("10", "EUR", "Shop")); a.Status != StatusAllowed {
 		t.Fatal("the run that goes on asks for the same payment again", a)
 	}
-	e.policy.Pays = false
+	e.policy.Spend = agentpolicy.Ask
 	if a := e.req(t, runOf("run_3", "run_2"), pay("10", "EUR", "Shop")); a.Status != StatusPending {
 		t.Fatal("an automatic yes does not outlive the switch", a)
 	}
@@ -255,7 +280,7 @@ func TestAChatStepIsUsedOnce(t *testing.T) {
 
 func TestQuestions(t *testing.T) {
 	e := setup(t)
-	e.policy.Auto, e.policy.Pays = true, true
+	*e.policy = pays(alone(), 1000, 1000)
 	r := Request{Kind: KindQuestion, Title: "Which size?", Fields: []askform.AskField{{Name: "size", Kind: askform.KindSize, Options: []string{"M", "L"}}}}
 	a := e.req(t, runOf("run_1", ""), r)
 	if a.Status != StatusPending {
@@ -424,7 +449,7 @@ func FuzzAnswer(f *testing.F) {
 
 func TestALimitIsTheOwnersWhateverTheSwitchesSay(t *testing.T) {
 	e := setup(t)
-	e.policy.Auto = true
+	*e.policy = alone()
 	limit := &askform.AskLimit{Channel: askform.ChannelSMS, Period: askform.PeriodDay, Used: 5, Limit: 5, Count: 1}
 	r := Request{Kind: KindConfirm, Action: "send sms\nx", Title: "Send an SMS", Once: true, Limit: limit, Task: "task_1"}
 	if _, ok := e.Answered(t.Context(), runOf("run_1", ""), r); ok {
@@ -465,7 +490,7 @@ func TestALimitIsTheOwnersWhateverTheSwitchesSay(t *testing.T) {
 
 func TestSomeRequestsOnlyTheOwnerAnswers(t *testing.T) {
 	e := setup(t)
-	e.policy.Auto, e.policy.Pays = true, true
+	*e.policy = pays(alone(), 1000, 1000)
 	c := runOf("run_1", "")
 	c.OnlyOwner = true
 	confirm := Request{Kind: KindConfirm, Action: "x", Title: "Send it", Grant: "agent:send"}
@@ -478,7 +503,7 @@ func TestSomeRequestsOnlyTheOwnerAnswers(t *testing.T) {
 			t.Fatalf("%+v %v", it, err)
 		}
 	}
-	e.policy.Auto = false
+	*e.policy = *asksFirst()
 	free := e.req(t, runOf("run_2", ""), confirm)
 	it, _ := e.in.Get(t.Context(), free.Item)
 	if err := e.in.Decide(t.Context(), it.ID, it.Nonce, inbox.AllowAlways); err != nil {
@@ -490,5 +515,19 @@ func TestSomeRequestsOnlyTheOwnerAnswers(t *testing.T) {
 	c.Run = "run_4"
 	if a := e.req(t, c, confirm); a.Status != StatusPending {
 		t.Fatalf("a standing approval covered it: %+v", a)
+	}
+}
+
+func TestWhatTheOwnerDoesThemselvesWaitsAlsoWhileAgentsArePaused(t *testing.T) {
+	e := setup(t)
+	r := Request{Kind: KindConfirm, Action: "x", Title: "Sign in with a passkey"}
+	for _, p := range []agentpolicy.Policy{alone(), {}} {
+		*e.policy = p
+		if a := e.req(t, Caller{Key: "passkeys", Own: true}, r); a.Status != StatusPending {
+			t.Fatalf("%+v", a)
+		}
+	}
+	if a := e.req(t, runOf("run_1", ""), r); a.Status != StatusDenied {
+		t.Fatalf("a paused agent asked: %+v", a)
 	}
 }

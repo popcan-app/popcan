@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/agentpolicy"
 	"github.com/popcan-app/popcan/internal/asks"
 	"github.com/popcan-app/popcan/internal/home"
 	"github.com/popcan-app/popcan/internal/inbox"
@@ -52,7 +53,7 @@ func newTapApp(t *testing.T) *tapApp {
 	a := &App{Store: st, Log: store.NopLogger()}
 	a.Surfaces.Inbox = inbox.New(st.Q, time.Now, store.NopLogger())
 	x := &tapApp{T: t, a: a}
-	a.Surfaces.Asks = asks.New(asks.Deps{Q: st.Q, Inbox: a.Surfaces.Inbox, Now: time.Now, Log: a.Log, Policy: func(context.Context) asks.Policy { return asks.Policy{Pays: x.pays} }})
+	a.Surfaces.Asks = asks.New(asks.Deps{Q: st.Q, Inbox: a.Surfaces.Inbox, Now: time.Now, Log: a.Log, Policy: x.policy})
 	a.Surfaces.Inbox.OnResolved(asks.Asker, inbox.CallbackFunc(a.Surfaces.Asks.Resolved))
 	a.Agents.Widgets = widgets.New(st.Q, time.Now)
 	a.Agents.Skills = skills.New(skills.MemoryRepo(time.Now), st.Q, runnertest.New(t), skills.Deps{Asks: skillAsks{a}, Traces: trace.New(st.Q, t.TempDir(), time.Now)}, time.Now)
@@ -331,4 +332,12 @@ func TestAutomaticPaymentsStartFromATap(t *testing.T) {
 	if len(x.pending()) != 0 || !strings.Contains(x.orders(), `"value":1`) {
 		t.Fatal("asked although payments go by themselves", x.orders())
 	}
+}
+
+func (x *tapApp) policy(context.Context) agentpolicy.Policy {
+	p := agentpolicy.Policy{Working: true, Send: agentpolicy.Ask, Spend: agentpolicy.Ask, Delete: agentpolicy.Ask, PayLimit: 1000, PayDayLimit: 1000, PayCurrency: "EUR"}
+	if x.pays {
+		p.Spend = agentpolicy.Limit
+	}
+	return p
 }

@@ -43,7 +43,7 @@ func (a *App) wireSignIn(ctx context.Context, now func() time.Time) {
 		a.Network.Ring.Hide(a.Surfaces.Secrets.Flow)
 	}
 	svc := signin.New(signin.Deps{
-		Q: a.Store.Q, Stash: a.Surfaces.Stash, Inbox: a.Surfaces.Inbox, Mask: a.Surfaces.Secrets, Now: now, Log: a.Log,
+		Q: a.Store.Q, Stash: a.Surfaces.Stash, Inbox: a.Surfaces.Inbox, Mask: a.Surfaces.Secrets, Now: now, Log: a.Log, Policy: a.agentPolicy,
 		Audit: func(ctx context.Context, actor, action, target string) {
 			if a.Audit != nil {
 				_ = a.Audit.Record(ctx, actor, action, target, http.StatusOK)

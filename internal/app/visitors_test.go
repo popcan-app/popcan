@@ -194,7 +194,7 @@ func TestAVisitorsMessageNeverAsksInTheInbox(t *testing.T) {
 	if code := call(); code != http.StatusOK {
 		t.Fatal(code)
 	}
-	e.set("numbers.agentsSendSms", "ask")
+	e.set("agents.send", "ask")
 	if code := call(); code != http.StatusInternalServerError {
 		t.Error(code)
 	}

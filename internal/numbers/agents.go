@@ -7,6 +7,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/popcan-app/popcan/internal/agentpolicy"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/sendlimits"
@@ -16,20 +17,19 @@ import (
 )
 
 const (
-	KeyReadSMS        = "numbers.agentsReadSms"
-	KeySendSMS        = "numbers.agentsSendSms"
+	KeyReadSMS        = agentpolicy.KeyRead
+	KeySendSMS        = agentpolicy.KeySend
 	KeySignupLine     = "numbers.signupLine"
 	KeyBlockSpam      = "numbers.blockSpam"
 	KeyStopAtCents    = "numbers.stopAtCents"
 	KeyStopAtMessages = "numbers.stopAtMessages"
 
-	ReadNothing    = "nothing"
-	ReadCodes      = "codes"
-	ReadEverything = "everything"
-	SendNever      = "never"
-	SendAsk        = "ask"
-	SendReplies    = "replies"
-	SendAuto       = "auto"
+	ReadNothing    = agentpolicy.ReadNothing
+	ReadCodes      = agentpolicy.ReadCodes
+	ReadEverything = agentpolicy.ReadAll
+	SendNever      = agentpolicy.Never
+	SendAsk        = agentpolicy.Ask
+	SendLimit      = agentpolicy.Limit
 
 	StatusSent    = "sent"
 	StatusPending = "pending"
@@ -45,7 +45,7 @@ const (
 
 var defaults = map[string]string{
 	KeyReadSMS:        ReadCodes,
-	KeySendSMS:        SendAuto,
+	KeySendSMS:        SendAsk,
 	KeySignupLine:     "",
 	KeyBlockSpam:      "true",
 	KeyStopAtCents:    "0",
@@ -84,19 +84,10 @@ func (s *Service) AgentsMayReadEverything(ctx context.Context) bool {
 	return s.readPolicy(ctx, Viewer{}) == ReadEverything
 }
 
-func (s *Service) isReply(ctx context.Context, line, peer string) bool {
-	t, err := s.st.Q.TelThreadByPeer(ctx, db.TelThreadByPeerParams{LineID: line, Peer: peer})
-	if err != nil {
-		return false
-	}
-	n, err := s.st.Q.TelHasIncoming(ctx, t.ID)
-	return err == nil && n > 0
-}
-
 func message(l db.TelLine, to, text string) sendlimits.Message {
 	return sendlimits.Message{
 		Channel: sendlimits.SMS, Count: 1, Sender: "An API token", Key: l.ID + "\n" + to + "\n" + text,
-		Title: "Send an SMS to " + to, Body: text, Details: "From " + l.Label + " (" + l.Number + ")",
+		Title: "Send an SMS to " + to, Body: text, Details: "From " + l.Label + " (" + l.Number + ")", To: []string{to},
 	}
 }
 
@@ -115,7 +106,7 @@ func (s *Service) askToSend(ctx context.Context, v Viewer, l db.TelLine, to, tex
 	m := message(l, to, text)
 	t, err := s.approvals.RequestApproval(ctx, inbox.ApprovalRequest{
 		Asker: Asker, Ref: id, Sender: m.Sender, SenderKey: "numbers:token:" + token,
-		Title: m.Title, Body: m.Body, Details: m.Details, TTL: pendingTTL, Limit: pass.Stop, TaskID: pass.Task,
+		Title: m.Title, Body: m.Body, Details: m.Details, TTL: pendingTTL, Limit: pass.Stop, TaskID: pass.Task, GrantKey: pass.Grant,
 	})
 	if err != nil || t.ID == "" {
 		_ = s.st.Q.TelPendingDelete(ctx, id)

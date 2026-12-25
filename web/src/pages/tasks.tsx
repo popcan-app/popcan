@@ -65,7 +65,7 @@ import {
   type Skill,
   type Task,
 } from "../api/api.gen"
-import { t } from "../i18n"
+import { t, type MessageKey } from "../i18n"
 import { ConfirmDelete } from "../lib/confirm-delete"
 import { formText } from "../lib/form"
 import { when } from "../lib/format"
@@ -74,7 +74,8 @@ import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
 import { needsReauth, Reauth } from "../shell/reauth"
-import { riskyLabel, riskyMode, settingMap, type RiskyMode } from "./agent-model"
+import { settingMap } from "./agent-model"
+import { stepsLabel } from "./agent-policy-model"
 import { LimitFields, LimitNote } from "./send-limits"
 import { limitsDraft, limitsOf } from "./send-limits-model"
 import { money, tokens } from "./usage-model"
@@ -348,7 +349,7 @@ function TaskFields({
   now: number
   zone: { offsetMinutes: number; label?: string }
   budget?: TaskBudget
-  risky?: RiskyMode
+  risky?: MessageKey
   usage: SendUsage | undefined
   onSaved: (t: Task) => void
   onDirty: (dirty: boolean) => void
@@ -446,7 +447,7 @@ function TaskFields({
               </Field>
               <KeyValueList className="mt-0.5">
                 <KeyValueRow label={t("tasks.agent.agent")} value={t("tasks.agent.builtIn")} />
-                {risky !== undefined && <KeyValueRow label={t("tasks.agent.risky")} value={t(riskyLabel[risky])} />}
+                {risky !== undefined && <KeyValueRow label={t("tasks.agent.risky")} value={t(risky)} />}
                 {budget && (
                   <KeyValueRow
                     label={t("tasks.budget.task")}
@@ -1029,7 +1030,7 @@ export default function TasksPage({ match }: RouteProps) {
                     now={now}
                     zone={zone}
                     budget={task.kind === "agent" ? budgetOf(usage.data, task.id) : undefined}
-                    risky={settings.data && riskyMode(settingMap(settings.data))}
+                    risky={settings.data && stepsLabel(settingMap(settings.data))}
                     usage={send.data}
                     onSaved={() => {
                       list.reload()

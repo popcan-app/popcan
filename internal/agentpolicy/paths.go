@@ -1,0 +1,162 @@
+package agentpolicy
+
+import (
+	"maps"
+	"slices"
+)
+
+// scopes is the act behind every scope a token, a tool or a need of a skill can have. One that is missing is refused.
+var scopes = map[string]Act{
+	"":                Work,
+	"agent.chat":      Work,
+	"agent.read":      Work,
+	"backups.read":    Work,
+	"backups.write":   Work,
+	"calendar.read":   Work,
+	"calendar.write":  Work,
+	"codes.read":      ReadSome,
+	"contacts.read":   ReadPeople,
+	"contacts.write":  ReadPeople,
+	"data.read":       Work,
+	"data.write":      Work,
+	"devices.a11y":    Drive,
+	"devices.control": Drive,
+	"devices.read":    Work,
+	"devices.write":   Drive,
+	"files.read":      Work,
+	"files.write":     Drive,
+	"inbox.read":      Work,
+	"inbox.write":     Work,
+	"link.read":       Work,
+	"link.write":      Work,
+	"mail.read":       ReadSome,
+	"mail.send":       Send,
+	"mail.write":      Work,
+	"mcp.external":    Work,
+	"mcp.use":         Work,
+	"models.use":      Work,
+	"net.fetch":       Work,
+	"network.read":    Work,
+	"network.write":   Work,
+	"numbers.read":    ReadSome,
+	"numbers.write":   Work,
+	"servers.read":    Work,
+	"settings.read":   Work,
+	"settings.write":  Work,
+	"shell.read":      Work,
+	"skills.draft":    Work,
+	"skills.read":     Work,
+	"skills.run":      Work,
+	"skills.write":    Work,
+	"stash.read":      SignIn,
+	"stash.write":     SignIn,
+	"tasks.read":      Work,
+	"tasks.run":       Work,
+	"tasks.write":     Work,
+	"traffic.read":    Work,
+	"traffic.write":   Work,
+	"usage.read":      Work,
+	"voice.use":       Work,
+	"wallet.read":     Work,
+	"wallet.write":    Work,
+	"widgets.read":    Work,
+	"widgets.write":   Work,
+}
+
+// OfScope is the act behind a scope.
+func OfScope(scope string) (Act, bool) {
+	a, ok := scopes[scope]
+	return a, ok
+}
+
+// steps are the operations of the API and the tools that need an answer of their own beside their scope's. Everything that
+// deletes or opens a sign-in stands here; Work marks what only ends, resets or removes something agents make themselves.
+var steps = map[string]Act{
+	"calendar-delete":            Delete,
+	"calls-delete":               Delete,
+	"calls-trunks-delete":        Delete,
+	"contacts-delete":            Delete,
+	"contacts-merge":             Delete,
+	"backups-delete":             Delete,
+	"devices-apps-clear-data":    Delete,
+	"devices-packages-uninstall": Delete,
+	"devices-profiles-remove":    Delete,
+	"devices-snapshots-delete":   Delete,
+	"files-delete":               Delete,
+	"link-id-delete":             Delete,
+	"link-id-merge":              Delete,
+	"mail-accounts-delete":       Delete,
+	"mail-aliases-delete":        Delete,
+	"mail-messages-delete":       Delete,
+	"net-exit-remove":            Delete,
+	"numbers-accounts-delete":    Delete,
+	"numbers-threads-delete":     Delete,
+	"skills-delete":              Delete,
+	"stash-delete":               Delete,
+	"wallet-delete":              Delete,
+
+	"stash-otp":            SignIn,
+	"stash-reveal":         SignIn,
+	"wallet-secret-reveal": SignIn,
+	"widgets-reveal":       SignIn,
+
+	"a11y-fix-delete":               Work,
+	"a11y-fixes-delete":             Work,
+	"a11y-guesses-forget":           Work,
+	"agent-chat-delete":             Work,
+	"agent-connection-delete":       Work,
+	"agent-sign-in-cancel":          Work,
+	"agentdata-reset":               Work,
+	"apps-files-delete":             Work,
+	"apps-jobs-cancel":              Work,
+	"apps-update-sources-delete":    Work,
+	"backups-restore-cancel":        Work,
+	"calls-notice-phrase-delete":    Work,
+	"calls-waits-close":             Work,
+	"devices-apps-clear-cache":      Work,
+	"devices-browser-close":         Work,
+	"devices-displays-remove":       Work,
+	"devices-notifications-clear":   Work,
+	"devices-notifications-dismiss": Work,
+	"help-revoke":                   Work,
+	"home-layout-reset":             Work,
+	"inbox-grant-revoke":            Work,
+	"inbox-unmute":                  Work,
+	"link-id-forget":                Work,
+	"mail-blocked-delete":           Work,
+	"mcp-server-delete":             Work,
+	"model-role-clear":              Work,
+	"settings-reset":                Work,
+	"skills-artifact-delete":        Work,
+	"skills-editing-end":            Work,
+	"skills-remote-delete":          Work,
+	"skills-revoke":                 Work,
+	"skills-remote-reset-host-key":  Work,
+	"tasks-delete":                  Work,
+	"traces-delete":                 Work,
+	"traffic-flows-clear":           Work,
+	"traffic-pin-forget":            Work,
+	"traffic-window-close":          Work,
+	"voice-phrase-delete":           Work,
+	"voice-phrases-forget":          Work,
+	"voice-remove":                  Work,
+	"webhooks-delete":               Work,
+	"widgets-delete":                Work,
+
+	"calendar_delete": Delete,
+	"contacts_delete": Delete,
+	"wallet_remove":   Delete,
+
+	"memory_delete": Work,
+	"tasks_remove":  Work,
+	"widget_remove": Work,
+}
+
+// OfStep is the act of an operation or a tool that needs an answer of its own, and whether it is listed.
+func OfStep(name string) (Act, bool) {
+	a, ok := steps[name]
+	return a, ok
+}
+
+// Steps are the names OfStep knows.
+func Steps() []string { return slices.Sorted(maps.Keys(steps)) }

@@ -121,7 +121,6 @@ import {
   lineUsage,
   monthSpend,
   normalizePeer,
-  policyValue,
   preview,
   limitChanges,
   priceUnknownNames,
@@ -134,10 +133,8 @@ import {
   type ConnectForm,
   type Provider,
   type ProviderAccount,
-  type ReadPolicy,
-  type SendPolicy,
 } from "./sip-model"
-import { LimitsLink } from "./send-limits"
+import { PolicyLink } from "./send-limits"
 
 type Tab = "sms" | "calls" | "lines"
 
@@ -1050,45 +1047,10 @@ function AgentsGroup({ overview }: { overview: NumbersOverview }) {
     setError(undefined)
     settings.put(key, v).catch((e: unknown) => setError(errorText(e)))
   }
-  const read = policyValue<ReadPolicy>(
-    settings.value("numbers.agentsReadSms"),
-    ["nothing", "codes", "everything"],
-    "codes",
-  )
-  const send = policyValue<SendPolicy>(
-    settings.value("numbers.agentsSendSms"),
-    ["never", "auto", "ask", "replies"],
-    "auto",
-  )
   return (
     <SettingsGroup title={t("inbox.calls.agents.title")}>
       {error && <Callout tone="danger" icon={warnIcon} title={error} />}
-      <SettingsRow label={t("inbox.calls.agents.readSms.label")} description={t("numbersp.agents.readSms.description")}>
-        <SettingsSelect
-          label={t("inbox.calls.agents.readSms.aria")}
-          value={read}
-          options={[
-            { value: "nothing", label: t("inbox.calls.agents.readSms.nothing") },
-            { value: "codes", label: t("inbox.calls.agents.readSms.codes") },
-            { value: "everything", label: t("inbox.calls.agents.readSms.everything") },
-          ]}
-          onValueChange={(v) => put("numbers.agentsReadSms", v)}
-        />
-      </SettingsRow>
-      <SettingsRow label={t("inbox.calls.agents.sendSms.label")} description={t("numbersp.agents.sendSms.description")}>
-        <SettingsSelect
-          label={t("inbox.calls.agents.sendSms.aria")}
-          value={send}
-          options={[
-            { value: "never", label: t("inbox.calls.agents.sendSms.never") },
-            { value: "auto", label: t("inbox.calls.agents.sendSms.auto") },
-            { value: "ask", label: t("inbox.calls.agents.sendSms.ask") },
-            { value: "replies", label: t("inbox.calls.agents.sendSms.rules") },
-          ]}
-          onValueChange={(v) => put("numbers.agentsSendSms", v)}
-        />
-      </SettingsRow>
-      <LimitsLink />
+      <PolicyLink />
       <SettingsRow
         label={t("inbox.calls.agents.signUp.label")}
         description={t("inbox.calls.agents.signUp.description")}

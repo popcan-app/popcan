@@ -310,24 +310,14 @@ func viewText(v agent.ChatView) string {
 func TestRiskyStepModes(t *testing.T) {
 	e := riskyEnv(t)
 	e.asks.ch = nil
-	e.set.Ask = agent.AskBlock
-	e.model.turns = []agent.Response{shellUse("tu_1"), toolUse("tu_2", "device_status", `{}`)}
-	_, v := run(t, e, "shell")
-	if shellRuns(v) != 0 || len(e.asks.asked) != 0 || !strings.Contains(viewText(v), agent.ErrStepBlocked.Error()) {
-		t.Fatalf("blocked mode ran or asked: %s %v", viewText(v), e.asks.asked)
-	}
 	e.set.Ask = agent.AskNever
 	e.model.turns = []agent.Response{shellUse("tu_0")}
-	if _, v = run(t, e, "shell"); shellRuns(v) != 1 || len(e.asks.asked) != 0 {
+	_, v := run(t, e, "shell")
+	if shellRuns(v) != 1 || len(e.asks.asked) != 0 {
 		t.Fatalf("never asking must run the step without a card: %s %v", viewText(v), e.asks.asked)
 	}
 	if len(e.asks.passed) != 1 || e.asks.passed[0].Tool != "terminal_run" {
 		t.Fatalf("a step nobody was asked about must be recorded: %+v", e.asks.passed)
-	}
-	e.set.Ask = "something else"
-	e.model.turns = []agent.Response{shellUse("tu_3")}
-	if _, v = run(t, e, "shell"); shellRuns(v) != 0 {
-		t.Fatal("an unknown mode must block")
 	}
 	e.set.Ask = agent.AskInbox
 	e.asks.always = true

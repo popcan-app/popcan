@@ -131,7 +131,7 @@ func TestAButtonOfAPageFollowsTheRulesOfTheApp(t *testing.T) {
 func TestTheHistorySaysWhatBeganARun(t *testing.T) {
 	t.Parallel()
 	e := newSignInEnv(t)
-	e.set("approvals.pays", "true")
+	e.set("agents.spend", "limit")
 	press := e.payPage()
 	if a := press("a"); a.Outcome != widgets.OutcomeStarted {
 		t.Fatalf("%+v", a)

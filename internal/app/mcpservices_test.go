@@ -132,7 +132,7 @@ func TestAServiceWaitsForTheOwnerToPay(t *testing.T) {
 	t.Parallel()
 	e := newSignInEnv(t)
 	e.payingSkill()
-	e.set("approvals.pays", "true")
+	e.set("agents.spend", "limit")
 	key := e.service("shop", shopService)
 	second := e.serviceKey("shop")
 	s := e.program("shop", key)

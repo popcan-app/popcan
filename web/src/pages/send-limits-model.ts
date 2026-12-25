@@ -10,13 +10,6 @@ export type Period = (typeof PERIODS)[number]
 export const MAX_SEND_LIMIT = 100_000
 export const limitsPath = "/agent?tab=settings"
 
-const settingKeys = {
-  sms: { day: "approvals.smsDay", week: "approvals.smsWeek", month: "approvals.smsMonth" },
-  mail: { day: "approvals.mailDay", week: "approvals.mailWeek", month: "approvals.mailMonth" },
-} as const
-
-export const limitKey = (channel: Channel, period: Period): string => settingKeys[channel][period]
-
 /** Empty is no limit, 0 always asks. undefined is not a limit at all. */
 export function parseSendLimit(text: string): string | undefined {
   const s = text.trim()

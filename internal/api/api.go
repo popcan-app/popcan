@@ -5,11 +5,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"reflect"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
@@ -92,6 +94,7 @@ type Server struct {
 	observe func(ctx context.Context, e Event)
 	hide    func([]byte) []byte
 	protect Protection
+	limit   Limit
 	log     *slog.Logger
 
 	prefixMu sync.Mutex
@@ -231,6 +234,10 @@ func (s *Server) middleware(ctx huma.Context, next func(huma.Context)) {
 				_ = huma.WriteErr(s.API, c, code, why)
 				return
 			}
+			if code, why := s.limited(c.Context(), p, op.OperationID, scope, public, r); why != "" {
+				_ = huma.WriteErr(s.API, c, code, why)
+				return
+			}
 			next(c)
 			if s.observe != nil && op != nil && ctx.Method() != http.MethodGet && ctx.Method() != http.MethodHead {
 				s.observe(context.WithoutCancel(c.Context()), Event{Principal: p, Operation: op.OperationID, Target: firstParam(ctx, op), Status: ctx.Status()})
@@ -253,11 +260,47 @@ type Protection func(ctx context.Context, operation string, param func(string) s
 // Protect is asked for everyone but the owner's own session.
 func (s *Server) Protect(f Protection) { s.protect = f }
 
+// Limit answers a status and a reason when the owner's answers about agents stop a token. What it asks for is the request
+// as the owner can read it, and false when it is too long for that.
+type Limit func(ctx context.Context, p auth.Principal, operation, scope string, what func() (string, bool)) (int, string)
+
+// Limit is asked for every token before every operation that is not public, and for raw routes, which have no operation.
+func (s *Server) Limit(f Limit) { s.limit = f }
+
 func (s *Server) refused(ctx context.Context, p auth.Principal, operation string, param func(string) string) (int, string) {
 	if s.protect == nil || p.Kind == "owner" {
 		return 0, ""
 	}
 	return s.protect(ctx, operation, param)
+}
+
+const maxShown = 4 << 10
+
+func (s *Server) limited(ctx context.Context, p auth.Principal, operation, scope string, public bool, r *http.Request) (int, string) {
+	if s.limit == nil || public || p.Kind == "owner" {
+		return 0, ""
+	}
+	return s.limit(ctx, p, operation, scope, func() (string, bool) { return shown(r) })
+}
+
+// shown is the whole request as text, and leaves its body to be read again.
+func shown(r *http.Request) (string, bool) {
+	if r == nil {
+		return "", false
+	}
+	what := r.Method + " " + r.URL.RequestURI()
+	if r.Body == nil {
+		return what, len(what) <= maxShown
+	}
+	head, err := io.ReadAll(io.LimitReader(r.Body, maxShown+1))
+	r.Body = struct {
+		io.Reader
+		io.Closer
+	}{io.MultiReader(bytes.NewReader(head), r.Body), r.Body}
+	if len(head) > 0 {
+		what += "\n" + string(head)
+	}
+	return what, err == nil && len(what) <= maxShown && utf8.ValidString(what)
 }
 
 func (s *Server) SetLogger(l *slog.Logger) { s.log = l }

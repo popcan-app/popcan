@@ -78,6 +78,14 @@ func smsErr(err error) error {
 	return err
 }
 
+// sending marks a message of a run that was agreed to as a whole.
+func sending(ctx context.Context) context.Context {
+	if skills.Agreed(ctx) {
+		return asks.Granted(ctx)
+	}
+	return ctx
+}
+
 type skillMail struct{ m *mail.Service }
 
 func address(a mail.MailAddress) string {
@@ -136,7 +144,7 @@ func (s skillMail) send(ctx context.Context, c skills.CommCaller, in mail.MailSe
 		}
 		return skills.SendResult{Status: skills.SendSent, ID: m.ID}, nil
 	}
-	r, err := s.m.RequestSend(asks.Granted(ctx), in)
+	r, err := s.m.RequestSend(sending(ctx), in)
 	if err != nil {
 		return skills.SendResult{}, mailErr(err)
 	}
@@ -260,7 +268,7 @@ func (s skillSMS) Send(ctx context.Context, c skills.CommCaller, from, to, text 
 	if err != nil {
 		return skills.SendResult{}, err
 	}
-	r, err := s.n.Send(asks.Granted(ctx), viewer(c), numbers.SmsSendInput{Line: line, To: to, Text: text})
+	r, err := s.n.Send(sending(ctx), viewer(c), numbers.SmsSendInput{Line: line, To: to, Text: text})
 	if err != nil {
 		return skills.SendResult{}, smsErr(err)
 	}

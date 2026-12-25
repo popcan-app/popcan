@@ -772,6 +772,16 @@ func (s *Service) Cancel(ctx context.Context, id string) (SkillRun, error) {
 	return l.snapshot(), nil
 }
 
+// CancelAll ends every run that waits or works now.
+func (s *Service) CancelAll(ctx context.Context) {
+	s.mu.Lock()
+	ids := slices.Clone(s.order)
+	s.mu.Unlock()
+	for _, id := range ids {
+		_, _ = s.Cancel(ctx, id)
+	}
+}
+
 func (s *Service) Get(ctx context.Context, id string) (SkillRun, error) {
 	s.mu.Lock()
 	l, ok := s.live[id]

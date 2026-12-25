@@ -40,7 +40,7 @@ type widgetRunner struct {
 	on   presser
 	sk   widgetSkills
 	runs widgetRuns
-	// auto is the owner's switch for automatic payments: with it the run itself asks, within the limits.
+	// auto is the owner's answer that lets payments within the limits go: with it the run itself asks, within the limits.
 	auto func(ctx context.Context) bool
 	// never says that the owner forbids paying in one of the apps, so nobody is asked about it.
 	never func(ctx context.Context, apps []string) bool

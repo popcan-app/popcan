@@ -160,7 +160,7 @@ func TestAStepThatWaitsKeepsTheAppItWasIn(t *testing.T) {
 	if err := dev.lease(ctx, 0, "tap", []string{ruledApp}, nil); err != nil {
 		t.Fatal(err)
 	}
-	e.set("approvals.auto", "false")
+	e.asksFirst()
 	x := agentApprovals{in: e.a.Surfaces.Inbox, asks: e.a.Surfaces.Asks, works: e.a.Works, held: e.a.heldApp}
 	if v, err := x.Later(ctx, agent.Approval{Sender: "Agent", Title: "Agent wants to pay", Chat: "chat_9", Tool: "sms_send"}); err != nil || v != agent.StepWaits {
 		t.Fatal(v, err)

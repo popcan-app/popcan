@@ -560,7 +560,7 @@ const ACTS: Record<AppRule["act"], { label: MessageKey; description: MessageKey 
 
 export function ruleText(r: AppRule): { label: string; lines: string[] } {
   const lines = [t(ACTS[r.act].description)]
-  if (r.why === "payments-off") lines.push(t("apps.rules.paymentsOff"))
+  if (r.level === "allow" && r.effective !== "allow") lines.push(t("apps.rules.stricter"))
   if (r.why === "limits") lines.push(t("apps.rules.limits"))
   if (!r.complete && r.effective !== "allow")
     lines.push(t(r.effective === "never" ? "apps.rules.neverGap" : "apps.rules.askGap"))

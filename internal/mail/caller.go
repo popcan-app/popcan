@@ -22,7 +22,7 @@ func (s *Service) AccountsAs(ctx context.Context) (MailAccountList, error) {
 func (s *Service) SendersAs(ctx context.Context) ([]MailAccount, error) {
 	ctx = callerCtx(ctx)
 	v := s.viewFor(ctx)
-	if v.agent && s.agentSend(ctx) == SendNever {
+	if v.agent && s.neverSends(ctx) {
 		return nil, ErrForbidden
 	}
 	rows, err := s.st.Q.MailAccountList(ctx)

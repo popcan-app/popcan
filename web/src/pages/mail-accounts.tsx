@@ -58,7 +58,7 @@ import {
   type AccountForm,
 } from "./mail-model"
 import { accountError, kindLabel, mailIcon, warnIcon } from "./mail-shared"
-import { LimitsLink } from "./send-limits"
+import { PolicyLink } from "./send-limits"
 
 function SecuritySelect({
   value,
@@ -467,17 +467,6 @@ function PolicyGroups({
     settings.put(key, value).catch((e: unknown) => onError(errorText(e)))
   }
   if (!settings.ready) return <Skeleton className="h-40" />
-  const read = [
-    { value: "nothing", label: t("inbox.mail.agents.read.nothing") },
-    { value: "codes", label: t("inbox.mail.agents.read.codesReceipts") },
-    { value: "all", label: t("inbox.mail.agents.read.everything") },
-  ]
-  const send = [
-    { value: "never", label: t("inbox.mail.agents.send.never") },
-    { value: "auto", label: t("inbox.mail.agents.send.auto") },
-    { value: "ask", label: t("inbox.mail.agents.send.ask") },
-    { value: "replies", label: t("inbox.mail.agents.send.repliesOnly") },
-  ]
   const check = [
     { value: "push", label: t("inbox.mail.sync.check.push") },
     { value: "5", label: t("inbox.mail.sync.check.every", { minutes: 5 }) },
@@ -522,30 +511,7 @@ function PolicyGroups({
         </SettingsRow>
       </SettingsGroup>
       <SettingsGroup title={t("inbox.mail.agents.title")}>
-        <SettingsRow label={t("inbox.mail.agents.read.label")} description={t("mailp.agents.read.description")}>
-          <SettingsSelect
-            label={t("inbox.mail.agents.read.aria")}
-            value={settings.get("mail.agentRead")}
-            options={read}
-            onValueChange={(v) => set("mail.agentRead", v)}
-          />
-        </SettingsRow>
-        <SettingsRow label={t("inbox.mail.agents.send.label")} description={t("inbox.mail.agents.send.description")}>
-          <SettingsSelect
-            label={t("inbox.mail.agents.send.aria")}
-            value={settings.get("mail.agentSend")}
-            options={send}
-            onValueChange={(v) => set("mail.agentSend", v)}
-          />
-        </SettingsRow>
-        <LimitsLink />
-        <SettingsRow label={t("inbox.mail.agents.codes.label")} description={t("inbox.mail.agents.codes.description")}>
-          <Switch
-            aria-label={t("inbox.mail.agents.codes.aria")}
-            checked={settings.get("mail.agentCodes") === "true"}
-            onCheckedChange={(v) => set("mail.agentCodes", String(v))}
-          />
-        </SettingsRow>
+        <PolicyLink />
         <SettingsRow
           label={t("inbox.mail.agents.mailboxes")}
           description={seenBy(accounts, settings.get("mail.agentMailboxes"))}

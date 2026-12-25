@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/popcan-app/popcan/internal/agentdata"
+	"github.com/popcan-app/popcan/internal/agentpolicy"
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/assets"
 	"github.com/popcan-app/popcan/internal/barcode"
@@ -194,6 +195,32 @@ type Lite struct {
 	Only bool
 }
 
+// Rules are the owner's answers about agents.
+type Rules interface {
+	// May refuses a scope the answers close.
+	May(ctx context.Context, scope string) error
+	// Step answers whether a call that needs an answer of its own goes ahead now. It asks the owner when it has to.
+	Step(ctx context.Context, c Caller, tool string, args json.RawMessage) error
+}
+
+// SetRules is called before the first call. Nobody but the owner's own session is free of them.
+func (b *Box) SetRules(r Rules) { b.rules = r }
+
+// narrowed is the caller with the rights the owner's answers leave.
+func (b *Box) narrowed(ctx context.Context, c Caller) Caller {
+	if b.rules == nil || c.Kind == "owner" {
+		return c
+	}
+	narrow := func(f func(string) bool) func(string) bool {
+		if f == nil {
+			return nil
+		}
+		return func(scope string) bool { return f(scope) && b.rules.May(ctx, scope) == nil }
+	}
+	c.Can, c.Holds = narrow(c.Can), narrow(c.Holds)
+	return c
+}
+
 type Box struct {
 	deps      Deps
 	tools     []Tool
@@ -201,6 +228,7 @@ type Box struct {
 	works     *work.Service
 	obs       *observer
 	mask      *signin.Mask
+	rules     Rules
 	external  External
 	extMu     sync.Mutex
 	extOffers []mcpclient.Offer
@@ -312,6 +340,7 @@ const (
 )
 
 func (b *Box) List(c Caller, groups ...string) []Tool {
+	c = b.narrowed(context.Background(), c)
 	out := make([]Tool, 0, len(b.tools))
 	for _, t := range b.tools {
 		if v, ok := c.offered(t); ok && c.allowed(v) && (t.Group == "" || slices.Contains(groups, t.Group)) {
@@ -373,6 +402,12 @@ func (b *Box) call(ctx context.Context, c Caller, name string, args json.RawMess
 	if !c.allowed(t) {
 		return Result{}, ErrDenied
 	}
+	if b.rules != nil && c.Kind != "owner" {
+		if err := b.rules.May(ctx, t.Scope); err != nil {
+			return Result{}, err
+		}
+		c = b.narrowed(ctx, c)
+	}
 	if len(args) == 0 || string(args) == "null" {
 		args = json.RawMessage("{}")
 	}
@@ -387,6 +422,11 @@ func (b *Box) call(ctx context.Context, c Caller, name string, args json.RawMess
 	}
 	if err := scripthost.ValidateArgs(t.Schema, args, MaxArgsBytes); err != nil {
 		return Result{}, fmt.Errorf("%w: %s", ErrArgs, strings.TrimPrefix(err.Error(), scripthost.ErrInvalid.Error()+": "))
+	}
+	if b.rules != nil && c.Kind != "owner" && t.Function == "" {
+		if err := b.rules.Step(ctx, c, t.Name, args); err != nil {
+			return Result{}, err
+		}
 	}
 	defer func() {
 		if r := recover(); r != nil {
@@ -455,7 +495,7 @@ func Message(err error) string {
 		}
 	}
 	for _, known := range []error{
-		ErrUnknownTool, ErrDenied, ErrTrafficHidden, ErrScreenText, agenttools.ErrUnavailable, agenttools.ErrUnsupported, agenttools.ErrNotFound,
+		ErrUnknownTool, ErrDenied, ErrTrafficHidden, ErrScreenText, agentpolicy.ErrPaused, agentpolicy.ErrRefused, agentpolicy.ErrAsked, agentpolicy.ErrDenied, agenttools.ErrUnavailable, agenttools.ErrUnsupported, agenttools.ErrNotFound,
 		agenttools.ErrInvalid, agenttools.ErrDenied, agenttools.ErrTooLarge, agenttools.ErrLease, agenttools.ErrRejected, skills.ErrNotApproved, skills.ErrNotFound, skills.ErrDenied,
 		skills.ErrStale, skills.ErrChanged, skills.ErrInvalid, skills.ErrRenaming, workspace.ErrEditing, ErrResume, ErrQuestion,
 		signals.ErrDenied, signals.ErrInvalid, signals.ErrNoLink, signals.ErrOpened, mail.ErrForbidden, mail.ErrNotFound, mail.ErrInvalid, calls.ErrDenied, calls.ErrNotFound, calls.ErrInvalid, calls.ErrNoVoice, calls.ErrPaused, calls.ErrFull, ErrCallWait,

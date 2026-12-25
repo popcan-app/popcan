@@ -3,9 +3,13 @@ package app
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"errors"
+	"strings"
 
+	"github.com/popcan-app/popcan/internal/agentpolicy"
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/asks"
 	"github.com/popcan-app/popcan/internal/chatref"
@@ -18,10 +22,25 @@ func (a *App) sendLimits(ctx context.Context) sendlimits.SendLimitSet {
 	return sendlimits.FromSettings(func(key string) string { return a.Settings.Get(ctx, key) })
 }
 
-// sendsAlone: a skill run was agreed to as a whole before it sends, a chat of an API client or one that a message
-// started always waits, everybody else follows the switch.
-func (a *App) sendsAlone(ctx context.Context) bool {
-	return asks.IsGranted(ctx) || chatref.Client(ctx) == "" && chatref.Event(ctx) == "" && !chatref.Assist(ctx) && a.Settings.Bool(ctx, "approvals.auto")
+// sendsAlone: a skill run that was agreed to as a whole sends, a chat of an API client or one that a message started
+// always waits, everybody else follows the owner's answer and the rules of the apps the run is in. always says whether
+// the owner may allow the same for good.
+func (a *App) sendsAlone(ctx context.Context, run string, apps []string) (alone, always bool) {
+	if asks.IsGranted(ctx) {
+		return true, false
+	}
+	level, byApp := a.Surfaces.Asks.Decide(ctx, apps, []asks.Act{asks.Send})
+	own := !a.steered(ctx, run) && !chatref.Assist(ctx)
+	return own && level == agentpolicy.Go, own && !byApp
+}
+
+// alwaysSends is what the owner allows with "always": one skill, one recipient.
+func alwaysSends(skill string, m sendlimits.Message) string {
+	if len(m.To) != 1 {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(m.Channel + "\n" + strings.ToLower(m.To[0])))
+	return "send:" + skill + ":" + hex.EncodeToString(sum[:])
 }
 
 // chatTask is the task whose agent chat makes this call.
@@ -37,7 +56,7 @@ func (a *App) chatTask(ctx context.Context) (string, error) {
 	return c.TaskID, nil
 }
 
-// sendGate lets SMS and mail go within the owner's limits. Above one a skill run ends here and goes on after the answer,
+// sendGate lets SMS and mail go as the owner's answers and limits say. When they have to be asked, a skill run ends here and goes on after the answer,
 // when its step can be made again; any other message is kept by its own package and waits in the Inbox.
 type sendGate struct{ a *App }
 
@@ -59,10 +78,31 @@ func (g sendGate) Pass(ctx context.Context, m sendlimits.Message) (sendlimits.Pa
 		who, list := g.a.forWhom(ctx, run.ID)
 		task, caller.Label, caller.List = "", caller.Label+who, list
 	}
-	req := asks.Request{Kind: asks.KindConfirm, Action: "send " + m.Channel + "\n" + m.Key, Title: m.Title, Body: m.Body, Details: m.Details, Once: true, Task: task}
+	var apps []string
+	if inRun {
+		apps = g.a.runApps(ctx, run.Skill)
+	}
+	alone, always := g.a.sendsAlone(ctx, run.ID, apps)
+	req := asks.Request{Kind: asks.KindConfirm, Acts: []asks.Act{asks.Send}, Apps: apps, To: strings.Join(m.To, ", "), Action: "send " + m.Channel + "\n" + m.Key, Title: m.Title, Body: m.Body, Details: m.Details, Once: true, Task: task}
 	if kept {
 		if t, ok := g.a.Surfaces.Asks.Answered(ctx, caller, req); ok {
 			return p, sendAnswer(t)
+		}
+	}
+	if !alone {
+		if kept && always && caller.List == "" {
+			p.Grant = alwaysSends(run.Skill, m)
+		}
+		if p.Grant == "" || !g.a.Surfaces.Inbox.Granted(ctx, p.Grant) {
+			if byVisitor(ctx) {
+				return p, asks.ErrFull
+			}
+			p.Ask = true
+			if !waits {
+				return p, nil
+			}
+			req.Grant = p.Grant
+			return g.wait(ctx, caller, req, p)
 		}
 	}
 	if p.Place, p.Stop, err = g.a.Surfaces.SendLimits.Take(ctx, m.Channel, m.Count, p.Task); err != nil || p.Stop == nil {
@@ -74,12 +114,18 @@ func (g sendGate) Pass(ctx context.Context, m sendlimits.Message) (sendlimits.Pa
 	if !waits {
 		return p, nil
 	}
-	req.Limit, req.Apps = p.Stop, g.a.runApps(ctx, run.Skill)
+	req.Limit = p.Stop
+	return g.wait(ctx, caller, req, p)
+}
+
+// wait puts the message to the owner and ends the run here until they answer.
+func (g sendGate) wait(ctx context.Context, caller asks.Caller, req asks.Request, p sendlimits.Pass) (sendlimits.Pass, error) {
+	caller.OnlyOwner = caller.OnlyOwner || req.Grant == ""
 	t, err := g.a.Surfaces.Asks.Request(ctx, caller, req)
 	if errors.Is(err, asks.ErrFull) && caller.List == "" {
 		return p, nil
 	}
-	p.Stop = nil
+	p.Ask, p.Stop = false, nil
 	if err != nil {
 		return p, err
 	}
@@ -119,7 +165,7 @@ func (g sendGate) Done(ctx context.Context, m sendlimits.Message, p sendlimits.P
 		}
 		return
 	}
-	if asks.IsGranted(ctx) {
+	if _, inRun := runs.From(ctx); inRun || asks.IsGranted(ctx) {
 		return
 	}
 	who, _ := api.PrincipalFrom(ctx)

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/popcan-app/popcan/internal/agentpolicy"
 	"github.com/popcan-app/popcan/internal/askform"
 	"github.com/popcan-app/popcan/internal/capacity"
 	"github.com/popcan-app/popcan/internal/deviceapi"
@@ -105,7 +106,6 @@ var Builtin = []Def{
 	{Key: "agent.enabled", Kind: Bool, Default: "false", Group: "agent"},
 	{Key: "agent.dailyTokenBudget", Kind: Int, Default: "2000000", Min: 0, Max: 1 << 30, Group: "agent"},
 	{Key: "agent.consent", Kind: Bool, Default: "false", Group: "agent", Owner: true},
-	{Key: "agent.deviceControl", Kind: Bool, Default: "true", Group: "agent", Owner: true},
 	{Key: "agent.httpFetch", Kind: Bool, Default: "true", Group: "agent", Owner: true},
 	{Key: "agent.httpAllow", Kind: String, Default: "*", Group: "agent", Owner: true},
 	{Key: "agent.httpDeny", Kind: String, Default: "", Group: "agent", Owner: true},
@@ -151,12 +151,7 @@ var Builtin = []Def{
 	{Key: "mail.checkEvery", Kind: Enum, Default: "5", Options: []string{"push", "5", "15"}, Group: "mail"},
 	{Key: "mail.keep", Kind: Enum, Default: "all", Options: []string{"30", "90", "all"}, Group: "mail", Owner: true},
 	{Key: "mail.remoteImages", Kind: Enum, Default: "never", Options: []string{"never", "contacts", "always"}, Group: "mail", Owner: true},
-	{Key: "mail.agentRead", Kind: Enum, Default: "codes", Options: []string{"nothing", "codes", "all"}, Group: "mail", Owner: true},
-	{Key: "mail.agentSend", Kind: Enum, Default: "auto", Options: []string{"never", "ask", "replies", "auto"}, Group: "mail", Owner: true},
-	{Key: "mail.agentCodes", Kind: Bool, Default: "true", Group: "mail", Owner: true},
 	{Key: "mail.agentMailboxes", Kind: String, Default: "", Group: "mail", Owner: true},
-	{Key: "numbers.agentsReadSms", Kind: Enum, Default: "codes", Options: []string{"nothing", "codes", "everything"}, Group: "numbers", Owner: true},
-	{Key: "numbers.agentsSendSms", Kind: Enum, Default: "auto", Options: []string{"never", "ask", "replies", "auto"}, Group: "numbers", Owner: true},
 	{Key: "numbers.signupLine", Kind: String, Default: "", Group: "numbers", Owner: true},
 	{Key: "numbers.blockSpam", Kind: Bool, Default: "true", Group: "numbers", Owner: true},
 	{Key: "numbers.stopAtCents", Kind: Int, Default: "0", Min: 0, Max: 100_000_000, Group: "numbers", Owner: true},
@@ -172,26 +167,21 @@ var Builtin = []Def{
 	{Key: "calls.publicAddress", Kind: String, Default: "", Group: "calls", Owner: true},
 	{Key: "calls.keepDays", Kind: Enum, Default: "30", Options: []string{"1", "7", "30", "90"}, Group: "calls", Owner: true},
 	{Key: "agent.rules", Kind: String, Default: "", Group: "agent", Owner: true},
-	{Key: "agent.blockRisky", Kind: Bool, Default: "false", Group: "agent", Owner: true},
-	{Key: "approvals.auto", Kind: Bool, Default: "true", Group: "approvals", Owner: true},
-	{Key: "approvals.pays", Kind: Bool, Default: "false", Group: "approvals", Owner: true, Fresh: func(v string) bool { return v != "false" }},
-	{Key: "approvals.payLimit", Kind: Int, Default: "0", Min: 0, Max: 1_000_000, Group: "approvals", Owner: true, Fresh: always},
-	{Key: "approvals.payDayLimit", Kind: Int, Default: "0", Min: 0, Max: 1_000_000, Group: "approvals", Owner: true, Fresh: always},
-	{Key: "approvals.payCurrency", Kind: String, Default: "EUR", Group: "approvals", Owner: true, Check: currency, Fresh: always},
-	{Key: "approvals.smsDay", Kind: String, Default: "5", Group: "approvals", Owner: true, Check: sendLimit, Fresh: always},
-	{Key: "approvals.smsWeek", Kind: String, Default: "20", Group: "approvals", Owner: true, Check: sendLimit, Fresh: always},
-	{Key: "approvals.smsMonth", Kind: String, Default: "50", Group: "approvals", Owner: true, Check: sendLimit, Fresh: always},
-	{Key: "approvals.mailDay", Kind: String, Default: "20", Group: "approvals", Owner: true, Check: sendLimit, Fresh: always},
-	{Key: "approvals.mailWeek", Kind: String, Default: "60", Group: "approvals", Owner: true, Check: sendLimit, Fresh: always},
-	{Key: "approvals.mailMonth", Kind: String, Default: "200", Group: "approvals", Owner: true, Check: sendLimit, Fresh: always},
+	{Key: agentpolicy.KeyWork, Kind: Bool, Default: "true", Group: "agents", Owner: true},
+	{Key: agentpolicy.KeyRead, Kind: Enum, Default: agentpolicy.ReadCodes, Options: []string{agentpolicy.ReadNothing, agentpolicy.ReadCodes, agentpolicy.ReadAll}, Group: "agents", Owner: true},
+	{Key: agentpolicy.KeyPhone, Kind: Enum, Default: agentpolicy.Yes, Options: []string{agentpolicy.PhoneLook, agentpolicy.Yes}, Group: "agents", Owner: true},
+	{Key: agentpolicy.KeySignIn, Kind: Enum, Default: agentpolicy.Ask, Options: []string{agentpolicy.Never, agentpolicy.Ask, agentpolicy.SignInSaved}, Group: "agents", Owner: true},
+	{Key: agentpolicy.KeySend, Kind: Enum, Default: agentpolicy.Ask, Options: []string{agentpolicy.Never, agentpolicy.Ask, agentpolicy.Limit}, Group: "agents", Owner: true},
+	{Key: agentpolicy.KeySMSDay, Kind: Int, Default: "5", Min: 0, Max: sendlimits.Max, Group: "agents", Owner: true, Fresh: always},
+	{Key: agentpolicy.KeyMailDay, Kind: Int, Default: "20", Min: 0, Max: sendlimits.Max, Group: "agents", Owner: true, Fresh: always},
+	{Key: agentpolicy.KeySpend, Kind: Enum, Default: agentpolicy.Ask, Options: []string{agentpolicy.Never, agentpolicy.Ask, agentpolicy.Limit}, Group: "agents", Owner: true, Fresh: func(v string) bool { return v == agentpolicy.Limit }},
+	{Key: agentpolicy.KeyPayLimit, Kind: Int, Default: "20", Min: 1, Max: 1_000_000, Group: "agents", Owner: true, Fresh: always},
+	{Key: agentpolicy.KeyPayDayLimit, Kind: Int, Default: "50", Min: 1, Max: 1_000_000, Group: "agents", Owner: true, Fresh: always},
+	{Key: agentpolicy.KeyPayCurrency, Kind: String, Default: "EUR", Group: "agents", Owner: true, Check: currency, Fresh: always},
+	{Key: agentpolicy.KeyDelete, Kind: Enum, Default: agentpolicy.Ask, Options: []string{agentpolicy.Never, agentpolicy.Ask, agentpolicy.Yes}, Group: "agents", Owner: true},
 }
 
 func always(string) bool { return true }
-
-func sendLimit(v string) error {
-	_, err := sendlimits.Parse(v)
-	return err
-}
 
 func currency(v string) error {
 	if !askform.Currency(v) {

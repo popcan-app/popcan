@@ -4,7 +4,7 @@ Questions, confirmations and payments for the owner (DECISIONS 139). One request
 
 ## Flow
 
-1. `Request` first looks for the owner's own yes to the same request: in the run this one goes on from, or in the chat. Then the policy decides: confirmations follow `Policy.Auto`, payments `Policy.Pays` and its limits, questions always ask.
+1. `Request` first looks for the owner's own yes to the same request: in the run this one goes on from, or in the chat. Then the owner's answers decide (`internal/agentpolicy`, DECISIONS 303), payments within their limits; questions always ask.
 2. What goes ahead by itself is stored as allowed, audited (`auto-approve`, `auto-pay`) and recorded in the Inbox. If it cannot be stored, nothing goes ahead.
 3. Otherwise the owner answers in the Inbox, or on a card through `Answer`. `Resolved` settles the row either way and `OnClosed` tells `internal/app`, which goes on with the run or chat.
 
@@ -12,16 +12,15 @@ Questions, confirmations and payments for the owner (DECISIONS 139). One request
 
 ## Rules per app
 
-`Deps.Rule` is the owner's rule for an act (`open`, `send`, `pay`, `delete`) in an app (DECISIONS 156). The strictest of all apps and acts of a request counts, and a rule that cannot be read asks. From the strongest:
+`Deps.Rule` is the owner's rule for an act (`open`, `send`, `pay`, `delete`) in an app (DECISIONS 156). It only narrows the owner's answers for all agents. The strictest of the answers and of all apps and acts of a request counts, and a rule that cannot be read asks. From the strongest:
 
-1. `never` refuses, also over an earlier yes and for the owner's own button (`app-rule-refused` in the audit).
+1. `never`, in the answers or in the app, refuses, also over an earlier yes and for the owner's own button (`agent-policy-refused` or `app-rule-refused` in the audit).
 2. The owner's own yes to this very request, then the same request that is still open.
 3. `ask` in the app, a sending limit, or a caller only the owner answers: the owner is asked and standing grants do not count.
 4. A standing grant.
-5. `allow` in the app, for `send` and `delete`. For `pay` it changes nothing: automatic payments stay with `approvals.pays` and its limits.
-6. The server's switches (`approvals.auto`, `approvals.pays`).
+5. The owner's answers. `allow` in the app is the same as no rule.
 
-`sendlimits` and `agent.blockRisky` are asked on their own and no rule here loosens them. A raw tap says nothing about what it does, so `send`, `pay` and `delete` cannot see it; `AppRules` says so in `complete` and `gaps`.
+`sendlimits` is asked on its own and no rule here loosens it. A raw tap says nothing about what it does, so `send`, `pay` and `delete` cannot see it; `AppRules` says so in `complete` and `gaps`.
 
 A request lives an hour, or a day when nobody watches. The owner can give it more time from the Inbox (`Extend`, called by `inbox.Service.Extend`), the same span again each time, up to a week after it was asked; only the deadline moves, never what the owner agrees to. At most 20 of one caller wait at once. Requests of callers from outside (`Caller.List`) are counted apart: 5 of one list, 25 together (DECISIONS 286).
 
@@ -31,7 +30,7 @@ A request lives an hour, or a day when nobody watches. The owner can give it mor
 - A yes is used once: a run adopts it with a conditional update, a chat marks it used. It is good for an hour.
 - The day's limit is checked and the payment stored under one lock, so payments at once do not pass it together. A repeated step of a run does not count twice.
 - An unknown amount or a currency other than the policy's is never within a limit.
-- A request with a `Limit` (a message above a sending limit, DECISIONS 148) always waits for the owner, whatever the switches and standing grants say. The limit is shown and not hashed. `Once` makes its yes good for one call, also inside the run, while a no stays a no for that whole run; `Answered` looks that yes up without asking.
+- A request with a `Limit` (a message above a sending limit, DECISIONS 148) always waits for the owner, whatever the answers and standing grants say. The limit is shown and not hashed. `Once` makes its yes good for one call, also inside the run, while a no stays a no for that whole run; `Answered` looks that yes up without asking.
 - A card's code is random, kept only as a hash in memory, tied to one request and one token, good for one try within 15 minutes and compared in constant time. The audit (`ask-allow`, `ask-deny`, `ask-answer`) names the token.
 - `Answer` can allow once, refuse or answer this one request. It never makes a standing grant.
 - `Caller.OnlyOwner` (chats API clients open, DECISIONS 145) skips automatic approvals, automatic payments and standing grants: the owner answers each request.

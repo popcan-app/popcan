@@ -52,6 +52,10 @@ func (s *Server) Raw(scope string, h http.HandlerFunc) http.Handler {
 			http.Error(w, why, code)
 			return
 		}
+		if code, why := s.limited(r.Context(), p, "", scope, false, r); why != "" {
+			http.Error(w, why, code)
+			return
+		}
 		ctx := context.WithValue(context.WithValue(r.Context(), requestKey, req), principalKey, p)
 		h(w, r.WithContext(ctx))
 	})

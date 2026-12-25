@@ -23,14 +23,6 @@ const (
 	refusedAnswer = "the owner did not allow it"
 )
 
-func (a *App) approvalPolicy(ctx context.Context) asks.Policy {
-	s := a.Settings
-	return asks.Policy{
-		Auto: s.Bool(ctx, "approvals.auto"), Pays: s.Bool(ctx, "approvals.pays"),
-		Limit: int64(s.Int(ctx, "approvals.payLimit")), DayLimit: int64(s.Int(ctx, "approvals.payDayLimit")), Currency: s.Get(ctx, "approvals.payCurrency"),
-	}
-}
-
 func (a *App) appRule(ctx context.Context, app string, act asks.Act) (asks.Level, error) {
 	if a.Apps == nil {
 		return asks.Default, nil
@@ -40,7 +32,7 @@ func (a *App) appRule(ctx context.Context, app string, act asks.Act) (asks.Level
 
 func (a *App) wireAsks(ctx context.Context, now func() time.Time) {
 	svc := asks.New(asks.Deps{
-		Q: a.Store.Q, Inbox: a.Surfaces.Inbox, Policy: a.approvalPolicy, Rule: a.appRule, Now: now, Log: a.Log,
+		Q: a.Store.Q, Inbox: a.Surfaces.Inbox, Policy: a.agentPolicy, Rule: a.appRule, Now: now, Log: a.Log,
 		Audit: func(ctx context.Context, actor, action, target string) {
 			if a.Audit != nil {
 				_ = a.Audit.Record(ctx, actor, action, target, http.StatusOK)
@@ -96,7 +88,7 @@ func (s skillAsks) Request(ctx context.Context, c skills.AskCaller, r skills.Ask
 	caller := s.caller(ctx, c)
 	caller.OnlyOwner = caller.OnlyOwner || r.OnlyOwner
 	if who, _ := s.a.forWhom(ctx, c.Run); who != "" {
-		// Only what does nothing but send may follow the owner's switches: its daily limit holds it.
+		// Only what does nothing but send may follow the owner's answers: its daily limit holds it.
 		caller.Label += who
 		caller.OnlyOwner = caller.OnlyOwner || r.Kind != skills.AskConfirm || len(r.Risk) != 1 || r.Risk[0] != "sends"
 	}

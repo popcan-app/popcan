@@ -220,6 +220,8 @@ type Approval struct {
 	// Limit is the sending limit that stopped the message, Task the scheduled task it is sent for.
 	Limit *askform.AskLimit
 	Task  string
+	// Grant is what an "always" of the owner covers, when they may give one.
+	Grant string
 }
 
 type Options struct {
@@ -232,9 +234,7 @@ type Options struct {
 	Images  ImageFetcher
 	Config  Config
 	Approve func(ctx context.Context, a Approval) (string, error)
-	// Auto says whether mail.agentSend auto lets a message go without asking, within the limits of Gate.
-	Auto func(ctx context.Context) bool
-	// Gate counts what goes out without asking. Without one there are no limits.
+	// Gate decides what agents send without asking, and counts it. Without one everything waits for the owner.
 	Gate sendlimits.Gate
 	Rand io.Reader
 	Now  func() time.Time
@@ -251,7 +251,6 @@ type Service struct {
 	images    ImageFetcher
 	cfg       Config
 	approve   func(ctx context.Context, a Approval) (string, error)
-	auto      func(ctx context.Context) bool
 	gate      sendlimits.Gate
 	rand      io.Reader
 	now       func() time.Time
@@ -288,7 +287,7 @@ func New(o Options) *Service {
 	}
 	return &Service{
 		st: o.Store, secrets: o.Secrets, fetcher: o.Fetcher, sender: o.Sender, lister: o.Lister, watcher: o.Watcher,
-		images: o.Images, cfg: o.Config, approve: o.Approve, auto: o.Auto, gate: cmp.Or[sendlimits.Gate](o.Gate, sendlimits.Open{}), rand: o.Rand, now: o.Now, log: o.Log, pushers: map[string]pusher{}, wake: make(chan struct{}),
+		images: o.Images, cfg: o.Config, approve: o.Approve, gate: cmp.Or[sendlimits.Gate](o.Gate, sendlimits.Closed{}), rand: o.Rand, now: o.Now, log: o.Log, pushers: map[string]pusher{}, wake: make(chan struct{}),
 	}
 }
 

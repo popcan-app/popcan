@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { toolJson } from "@popcan/ui"
-import type { ChatItem, AgentStatus, ChatToolCall, ModelConnection, Setting } from "../api/api.gen"
+import type { ChatItem, AgentStatus, ChatToolCall, ModelConnection } from "../api/api.gen"
 import {
   chatPollMs,
   chatSaid,
@@ -24,7 +24,6 @@ import {
   problemOf,
   PROVIDERS,
   providerKey,
-  riskyMode,
   ruleCount,
   settingMap,
   toMessage,
@@ -143,19 +142,11 @@ test("roles offer the connections that can do them", () => {
   expect(emptyPick("fast")).toBe("agentp.role.sameAsAgent")
 })
 
-const setting = (key: string, value: string): Setting => ({
-  key,
-  value,
-  kind: "bool",
-  default: "",
-  group: "approvals",
-  isSet: true,
-})
-
 test("limits and currencies", () => {
   for (const [text, want] of [
     ["20", "20"],
-    [" 0 ", "0"],
+    [" 1 ", "1"],
+    ["0", undefined],
     ["007", "7"],
     ["1000001", undefined],
     ["-1", undefined],
@@ -167,17 +158,8 @@ test("limits and currencies", () => {
   expect(currencyCode("EURO")).toBeUndefined()
 })
 
-const mode = (auto: string, block: string) =>
-  riskyMode(
-    new Map(Object.entries({ "approvals.auto": auto, "agent.blockRisky": block }).map(([k, v]) => [k, setting(k, v)])),
-  )
-
-test("rules and the approval mode", () => {
+test("rules are counted", () => {
   expect(ruleCount("one\n\n  \ntwo")).toBe(2)
-  expect(mode("true", "false")).toBe("auto")
-  expect(mode("false", "false")).toBe("ask")
-  expect(mode("true", "true")).toBe("block")
-  expect(riskyMode(new Map())).toBe("ask")
 })
 
 test("chat items become thread messages", () => {

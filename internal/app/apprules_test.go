@@ -56,7 +56,7 @@ func TestAnAppsRulesHoldForSkillRuns(t *testing.T) {
 	t.Parallel()
 	e := newSignInEnv(t)
 	e.payingSkill()
-	e.set("approvals.pays", "true")
+	e.set("agents.spend", "limit")
 	if r := e.ranShop("pay", ""); r.Status != runs.StatusDone {
 		t.Fatalf("%+v", r)
 	}

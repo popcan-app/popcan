@@ -54,15 +54,15 @@ func TestSettingsAPI(t *testing.T) {
 		method, key, value string
 		want               int
 	}{
-		{http.MethodPut, "approvals.auto", "false", 204},
-		{http.MethodPut, "approvals.auto", "true", 204},
-		{http.MethodPut, "approvals.pays", "true", 428},
-		{http.MethodPut, "approvals.pays", "false", 204},
-		{http.MethodDelete, "approvals.pays", "", 204},
-		{http.MethodPut, "approvals.payLimit", "100", 428},
-		{http.MethodDelete, "approvals.payLimit", "", 428},
-		{http.MethodDelete, "approvals.payDayLimit", "", 428},
-		{http.MethodPut, "approvals.payCurrency", "USD", 428},
+		{http.MethodPut, "agents.work", "false", 204},
+		{http.MethodPut, "agents.work", "true", 204},
+		{http.MethodPut, "agents.spend", "limit", 428},
+		{http.MethodPut, "agents.spend", "never", 204},
+		{http.MethodDelete, "agents.spend", "", 204},
+		{http.MethodPut, "agents.payLimit", "100", 428},
+		{http.MethodDelete, "agents.payLimit", "", 428},
+		{http.MethodDelete, "agents.payDayLimit", "", 428},
+		{http.MethodPut, "agents.payCurrency", "USD", 428},
 		{http.MethodPut, "npm.registry", "https://mirror.example", 428},
 		{http.MethodPut, "npm.registry", "https://registry.npmjs.org", 204},
 		{http.MethodPut, "npm.enabled", "true", 404},
@@ -74,16 +74,16 @@ func TestSettingsAPI(t *testing.T) {
 			t.Errorf("%s %s %q: %d %s", tc.method, tc.key, tc.value, c, b)
 		}
 	}
-	if st.Bool(context.Background(), "approvals.pays") || st.Int(context.Background(), "approvals.payLimit") != 0 {
+	if st.Get(context.Background(), "agents.spend") != "ask" || st.Int(context.Background(), "agents.payLimit") != 20 {
 		t.Fatal("changed without a recent sign-in")
 	}
 	recent = true
-	if c, _ := e.Do(http.MethodPut, "/api/v1/settings/approvals.pays", `{"value":"true"}`); c != 204 {
+	if c, _ := e.Do(http.MethodPut, "/api/v1/settings/agents.spend", `{"value":"limit"}`); c != 204 {
 		t.Fatal(c)
 	}
 	_, tok, _ := e.Auth.CreateAPIToken(context.Background(), "admin", []string{"settings.write", "settings.read"})
 	e.Token = tok
-	for _, key := range []string{"agent.consent", "agent.deviceControl", "test.secret", "agent.rules", "agent.blockRisky", "approvals.auto", "approvals.pays", "approvals.payLimit", "approvals.payDayLimit", "approvals.payCurrency", "npm.registry", "devices.image", "docker.socket", "stash.revealMinutes", "server.origin"} {
+	for _, key := range []string{"agent.consent", "agents.work", "agents.phone", "test.secret", "agent.rules", "agents.read", "agents.signIn", "agents.send", "agents.spend", "agents.delete", "agents.payLimit", "agents.payDayLimit", "agents.payCurrency", "npm.registry", "devices.image", "docker.socket", "stash.revealMinutes", "server.origin"} {
 		if c, _ := e.Do(http.MethodPut, "/api/v1/settings/"+key, `{"value":"false"}`); c != 403 {
 			t.Fatalf("token changed %s: %d", key, c)
 		}

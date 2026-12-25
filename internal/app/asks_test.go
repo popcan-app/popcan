@@ -198,9 +198,9 @@ func TestAutomaticPaymentsKeepToTheLimits(t *testing.T) {
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	e.payingSkill()
-	e.set("approvals.pays", "true")
-	e.set("approvals.payLimit", "20")
-	e.set("approvals.payDayLimit", "30")
+	e.set("agents.spend", "limit")
+	e.set("agents.payLimit", "20")
+	e.set("agents.payDayLimit", "30")
 	pay := func(amount float64) runs.SkillRun {
 		t.Helper()
 		r, err := e.a.Agents.Runs.Submit(ctx, runs.Request{Ref: "com-example-shop#pay", Params: mustJSON(map[string]any{"amount": amount, "size": "M"}), Caller: skillsOwner, CallerLabel: "You"})
@@ -273,7 +273,7 @@ func TestDeletesFollowTheSwitch(t *testing.T) {
 	if e.taps() != 1 || !strings.Contains(e.get(e.owner, "/api/v1/audit"), `"auto-approve"`) || !strings.Contains(e.get(e.owner, "/api/v1/inbox"), "Went ahead without asking") {
 		t.Fatal("the delete did not go ahead on the record")
 	}
-	e.set("approvals.auto", "false")
+	e.asksFirst()
 	r := latest(runs.StatusWaiting)
 	e.until("the phone is free", func() bool { return len(e.a.Works.List()) == 0 })
 	asked := e.a.Surfaces.Asks.OfRun(ctx, r.ID)
@@ -334,23 +334,23 @@ func TestOnlyTheOwnerChangesApprovals(t *testing.T) {
 		_ = res.Body.Close()
 		return res.StatusCode
 	}
-	before := e.a.approvalPolicy(t.Context())
-	for key, v := range map[string]string{"approvals.auto": "false", "approvals.pays": "true", "approvals.payLimit": "900", "approvals.payDayLimit": "900", "approvals.payCurrency": "USD"} {
+	before := e.a.agentPolicy(t.Context())
+	for key, v := range map[string]string{"agents.work": "false", "agents.send": "limit", "agents.spend": "limit", "agents.payLimit": "900", "agents.payDayLimit": "900", "agents.payCurrency": "USD"} {
 		if c := put(token, key, v); c < 400 {
 			t.Errorf("a token changed %s: %d", key, c)
 		}
 	}
-	if got := e.a.approvalPolicy(t.Context()); got != before {
+	if got := e.a.agentPolicy(t.Context()); got != before {
 		t.Fatalf("%+v", got)
 	}
-	if c := put(e.owner, "approvals.pays", "true"); c != http.StatusOK && c != http.StatusNoContent {
+	if c := put(e.owner, "agents.spend", "limit"); c != http.StatusOK && c != http.StatusNoContent {
 		t.Fatalf("the owner right after signing in: %d", c)
 	}
 	if _, err := e.a.Store.DB.ExecContext(t.Context(), "UPDATE sessions SET created_at = created_at - 86400"); err != nil {
 		t.Fatal(err)
 	}
-	e.set("approvals.pays", "false")
-	if c := put(e.owner, "approvals.pays", "true"); c != http.StatusPreconditionRequired {
+	e.set("agents.spend", "ask")
+	if c := put(e.owner, "agents.spend", "limit"); c != http.StatusPreconditionRequired {
 		t.Fatalf("an old session turned automatic payments on: %d", c)
 	}
 }
@@ -364,7 +364,7 @@ func TestAStepOfAScheduledChatWaitsForTheOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := work.With(t.Context(), w)
-	e.set("approvals.auto", "false")
+	e.asksFirst()
 	ap := agent.Approval{Sender: "Agent", Title: "Agent wants to use sms_send", Details: `{"to":"+15550100"}`, GrantKey: "agent:sms_send", Chat: "chat_9", Tool: "sms_send"}
 	if v, err := x.Later(ctx, ap); err != nil || v != agent.StepWaits || !e.a.Surfaces.Asks.Waiting(ctx, "chat_9") {
 		t.Fatal(v, err)
@@ -404,11 +404,11 @@ func TestMailNobodyAgreedToWaits(t *testing.T) {
 	if r, err := e.a.Surfaces.Mail.RequestSend(ctx, in); err == nil {
 		t.Fatalf("a direct send within the limits asked: %+v", r)
 	}
-	e.set("approvals.auto", "false")
+	e.asksFirst()
 	if r, err := e.a.Surfaces.Mail.RequestSend(ctx, in); err != nil || r.Status != mail.OutboxPending {
 		t.Fatalf("with auto-approve off a direct send waits: %+v %v", r, err)
 	}
-	e.set("approvals.auto", "true")
+	e.alone()
 	if r, err := e.a.skillMail().Send(ctx, skills.CommCaller{ID: "tok_1"}, skills.MailDraft{To: in.To, Subject: "Hi", Text: "Hello"}); err == nil && r.Status == skills.SendPending {
 		t.Fatal("an agreed run asked again")
 	}

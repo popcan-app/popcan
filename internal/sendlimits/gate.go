@@ -16,13 +16,19 @@ type Message struct {
 	Title   string
 	Body    string
 	Details string
+	// To are the recipients, as the owner reads them.
+	To []string
 }
 
-// Pass is the answer to a message. With Stop the owner has to decide and nothing may leave yet. Place is empty when the
+// Pass is the answer to a message. With Ask or Stop the owner has to decide and nothing may leave yet. Place is empty when the
 // owner already allowed this very message, which then counts towards no limit.
 type Pass struct {
 	Place string
 	Stop  *askform.AskLimit
+	// Ask says that the owner is asked although no limit stopped the message.
+	Ask bool
+	// Grant is what an "always" of the owner covers, when they may give one.
+	Grant string
 	// Task is the scheduled task the message is sent for.
 	Task string
 }
@@ -31,13 +37,16 @@ type Pass struct {
 type Gate interface {
 	// Pass takes the message's place in the limits. An error ends the send before anything is stored.
 	Pass(ctx context.Context, m Message) (Pass, error)
-	// Done follows every Pass without a Stop. left is false only when the message certainly never left.
+	// Done follows every Pass that lets the message go. left is false only when the message certainly never left.
 	Done(ctx context.Context, m Message, p Pass, left bool)
 }
 
-// Open is a Gate without limits.
-type Open struct{}
+// Waits says whether the owner decides about the message.
+func (p Pass) Waits() bool { return p.Ask || p.Stop != nil }
 
-func (Open) Pass(context.Context, Message) (Pass, error) { return Pass{}, nil }
+// Closed is a Gate that lets nothing go without the owner.
+type Closed struct{}
 
-func (Open) Done(context.Context, Message, Pass, bool) {}
+func (Closed) Pass(context.Context, Message) (Pass, error) { return Pass{Ask: true}, nil }
+
+func (Closed) Done(context.Context, Message, Pass, bool) {}

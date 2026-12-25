@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/agentpolicy"
 	"github.com/popcan-app/popcan/internal/api/apitest"
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/mail"
@@ -380,7 +381,7 @@ func TestSkillMailSendsOnlyFromMailboxesAgentsMayUse(t *testing.T) {
 	}
 	hidden, allowed := l.Items[0], l.Items[1]
 	_ = a.Settings.Set(ctx, mail.KeyAgentRead, mail.ReadNothing)
-	_ = a.Settings.Set(ctx, mail.KeyAgentSend, mail.SendAsk)
+	_ = a.Settings.Set(ctx, mail.KeyAgentSend, agentpolicy.Ask)
 	if err := a.Settings.Set(ctx, mail.KeyAgentMailboxes, allowed.ID); err != nil {
 		t.Fatal(err)
 	}

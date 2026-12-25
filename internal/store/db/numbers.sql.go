@@ -399,18 +399,6 @@ func (q *Queries) TelContactPhones(ctx context.Context) ([]TelContactPhonesRow, 
 	return items, nil
 }
 
-const telHasIncoming = `-- name: TelHasIncoming :one
-SELECT COUNT(*) FROM tel_messages m
-WHERE m.thread_id = ? AND m.direction = 'in'
-`
-
-func (q *Queries) TelHasIncoming(ctx context.Context, threadID string) (int64, error) {
-	row := q.db.QueryRowContext(ctx, telHasIncoming, threadID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const telHasOutgoing = `-- name: TelHasOutgoing :one
 SELECT COUNT(*) FROM tel_messages m JOIN tel_threads t ON t.id = m.thread_id
 WHERE t.peer = ? AND m.direction = 'out'

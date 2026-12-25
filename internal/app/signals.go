@@ -6,10 +6,12 @@ import (
 	"net/url"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/asks"
 	"github.com/popcan-app/popcan/internal/linkopen"
 	"github.com/popcan-app/popcan/internal/mail"
 	"github.com/popcan-app/popcan/internal/msgscan"
 	"github.com/popcan-app/popcan/internal/numbers"
+	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/signals"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/toolbox"
@@ -72,8 +74,8 @@ func (a *App) workFlows(wk string) []signals.Flow {
 }
 
 // codeAccess is what the owner lets a caller read through signals: everything for the
-// owner; for agents and tokens nothing unless mail.agentCodes is on, then mail from
-// mail.agentMailboxes, SMS when numbers.agentsReadSms allows codes, and notifications of
+// owner; for agents and tokens nothing unless they may read codes, then mail from
+// mail.agentMailboxes, SMS, and notifications of
 // any app with inbox.read.
 func (a *App) codeAccess(ctx context.Context, owner bool, can func(string) bool) signals.Access {
 	if owner {
@@ -169,9 +171,32 @@ func (s skillCodes) Open(ctx context.Context, c skills.CommCaller, id string) (s
 	return skills.OpenedLink{Site: got.Site, Page: got.Page}, nil
 }
 
+// mayOTP asks for a code of an authenticator as for the sign-in it belongs to.
+func (s skillCodes) mayOTP(ctx context.Context, c skills.CommCaller, slug string) error {
+	if s.a.Surfaces.Asks == nil {
+		return nil
+	}
+	run, ok := runs.From(ctx)
+	if !ok {
+		return skills.ErrCommUnavailable
+	}
+	caller := skillAsks(s).caller(ctx, skills.AskCaller{Skill: run.Skill, Run: run.ID, After: run.After, Draft: run.Draft})
+	t, err := s.a.Surfaces.Asks.Request(ctx, caller, asks.Request{
+		Kind: asks.KindConfirm, Key: "otp " + slug, Title: "Skill " + run.Skill + " wants a one-time code of " + slug, Body: "Your answer covers this one code.", Acts: []asks.Act{asks.SignIn},
+	})
+	if err != nil {
+		return scriptErr(toolbox.Message(err))
+	}
+	_, err = askAnswer(t, run.Draft)
+	return err
+}
+
 func (s skillCodes) TOTP(ctx context.Context, c skills.CommCaller, slug string) (skills.TOTPCode, error) {
 	if s.a.Surfaces.Stash == nil {
 		return skills.TOTPCode{}, skills.ErrCommUnavailable
+	}
+	if err := s.mayOTP(ctx, c, slug); err != nil {
+		return skills.TOTPCode{}, err
 	}
 	o, err := s.a.Surfaces.Stash.OTPBySlug(ctx, slug, vault.StashActor{Kind: "skill", Name: c.ID})
 	switch {

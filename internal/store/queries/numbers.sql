@@ -183,10 +183,6 @@ SELECT COUNT(*) FROM tel_pending WHERE token_id = ?;
 SELECT COUNT(*) FROM tel_messages m JOIN tel_threads t ON t.id = m.thread_id
 WHERE t.peer = ? AND m.direction = 'out';
 
--- name: TelHasIncoming :one
-SELECT COUNT(*) FROM tel_messages m
-WHERE m.thread_id = ? AND m.direction = 'in';
-
 -- name: TelContactPhones :many
 SELECT name, phones FROM contacts WHERE phones != '[]' ORDER BY id LIMIT 5000;
 

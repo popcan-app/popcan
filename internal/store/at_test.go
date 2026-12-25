@@ -12,7 +12,7 @@ import (
 )
 
 // Versions that a test starts from, in order: one run of the migrations leaves a copy at each.
-var startingPoints = []int64{265, 275, 276, 280, 283, 291, 292, 296, 304, 308, 336, 348, 351}
+var startingPoints = []int64{265, 275, 276, 280, 283, 291, 292, 296, 304, 308, 336, 348, 351, 355}
 
 var images = sync.OnceValues(func() (map[int64][]byte, error) {
 	raw, err := sql.Open("sqlite", "file::memory:")

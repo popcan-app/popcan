@@ -206,9 +206,7 @@ type Options struct {
 	Providers []telephony.Provider
 	Settings  Settings
 	Approvals Approvals
-	// Auto says whether numbers.agentsSendSms auto lets an SMS go without asking, within the limits of Gate.
-	Auto func(ctx context.Context) bool
-	// Gate counts what goes out without asking. Without one there are no limits.
+	// Gate decides what agents send without asking, and counts it. Without one everything waits for the owner.
 	Gate    sendlimits.Gate
 	Drafter Drafter
 	Now     func() time.Time
@@ -221,7 +219,6 @@ type Service struct {
 	providers map[string]telephony.Provider
 	settings  Settings
 	approvals Approvals
-	auto      func(ctx context.Context) bool
 	gate      sendlimits.Gate
 	drafter   Drafter
 	now       func() time.Time
@@ -242,7 +239,7 @@ func New(o Options) *Service {
 	for _, p := range o.Providers {
 		ps[p.Kind()] = p
 	}
-	return &Service{st: o.Store, secrets: o.Secrets, providers: ps, settings: o.Settings, approvals: o.Approvals, auto: o.Auto, gate: cmp.Or[sendlimits.Gate](o.Gate, sendlimits.Open{}), drafter: o.Drafter, now: o.Now, log: o.Log}
+	return &Service{st: o.Store, secrets: o.Secrets, providers: ps, settings: o.Settings, approvals: o.Approvals, gate: cmp.Or[sendlimits.Gate](o.Gate, sendlimits.Closed{}), drafter: o.Drafter, now: o.Now, log: o.Log}
 }
 
 // NewSMS is an inbound text just stored, for signals.
@@ -1095,16 +1092,7 @@ func (s *Service) Send(ctx context.Context, v Viewer, in SmsSendInput) (SmsSendR
 	var pass sendlimits.Pass
 	if !v.Owner {
 		switch s.setting(ctx, KeySendSMS) {
-		case SendReplies:
-			if !s.isReply(ctx, l.ID, to) {
-				return SmsSendResult{}, ErrForbidden
-			}
-		case SendAuto:
-			if s.auto == nil || !s.auto(ctx) {
-				return s.askToSend(ctx, v, l, to, text, pass)
-			}
-		case SendAsk:
-			return s.askToSend(ctx, v, l, to, text, pass)
+		case SendAsk, SendLimit:
 		default:
 			return SmsSendResult{}, ErrForbidden
 		}
@@ -1112,7 +1100,7 @@ func (s *Service) Send(ctx context.Context, v Viewer, in SmsSendInput) (SmsSendR
 		if pass, err = s.gate.Pass(ctx, msg); err != nil {
 			return SmsSendResult{}, err
 		}
-		if pass.Stop != nil {
+		if pass.Waits() {
 			return s.askToSend(ctx, v, l, to, text, pass)
 		}
 	}

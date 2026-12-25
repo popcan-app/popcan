@@ -208,9 +208,6 @@ func TestACodeOfAKeptAppIsTheOwners(t *testing.T) {
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	b := &bridge{a: e.a, now: time.Now}
-	if err := e.a.Settings.Set(ctx, "mail.agentCodes", "true"); err != nil {
-		t.Fatal(err)
-	}
 	if err := e.a.Settings.Set(ctx, "a11y.excludePackages", shopApp); err != nil {
 		t.Fatal(err)
 	}

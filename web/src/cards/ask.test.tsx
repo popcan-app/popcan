@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { renderToStaticMarkup } from "react-dom/server"
-import type { Setting } from "../api/api.gen"
-import { ApprovalRows, SendLimitRows } from "../pages/agent-approvals"
+import type { SendUsage, Setting } from "../api/api.gen"
+import { PolicyRows } from "../pages/agent-policy"
 import { ApprovalDetails, FormAnswer, FormQuestion } from "../pages/ask-panel"
 import { AskCard } from "./ask"
 import {
@@ -167,24 +167,25 @@ test("the panel draws the same request, its form and its answer", () => {
 })
 
 const WARNING =
-  "Popcan knows a payment by the pays mark in a skill. If the mark is missing, or the agent itself taps Pay on the screen, the payment goes through without asking you."
+  "An agent that uses an app can also send, pay or delete by tapping. To be sure, close that app to agents."
 
-const rows = (values: Record<string, string>) =>
+const rows = (values: Record<string, string>, usage?: SendUsage) =>
   renderToStaticMarkup(
-    <ApprovalRows
+    <PolicyRows
       settings={new Map(Object.entries(values).map(([key, value]) => [key, { key, value } as Setting]))}
       status={undefined}
+      usage={usage}
       onSave={() => undefined}
+      onPreset={() => undefined}
     />,
   )
 
-test("the warning and the limits stand next to the switches whatever is set", () => {
-  for (const auto of ["true", "false"])
-    for (const pays of ["true", "false"]) {
-      const html = rows({ "approvals.auto": auto, "approvals.pays": pays, "approvals.payLimit": "20" })
-      expect(html).toContain(WARNING)
-      expect(html).toContain("Limit per payment")
-    }
+test("the warning about tapping stands next to the answers whatever they are", () => {
+  for (const spend of ["never", "ask", "limit"]) {
+    const html = rows({ "agents.work": "true", "agents.spend": spend, "agents.payLimit": "20" })
+    expect(html).toContain(WARNING)
+    expect(html.includes("Limit per payment")).toBe(spend === "limit")
+  }
   expect(rows({})).toContain(WARNING)
 })
 
@@ -206,24 +207,11 @@ test("a request a limit of 0 stopped counts nothing", () => {
 
 const use = (used: number, limit?: number) => ({ used, limit })
 
-test("the sending limits show what is used and what they do not see", () => {
-  const part = { day: use(3, 5), week: use(9), month: use(9, 50) }
-  const settings = new Map(
-    Object.entries({ "approvals.smsDay": "5", "approvals.smsWeek": "", "approvals.smsMonth": "50" }).map(
-      ([key, value]) => [key, { key, value } as Setting],
-    ),
-  )
-  const html = renderToStaticMarkup(
-    <SendLimitRows settings={settings} usage={{ sms: part, mail: part, waiting: [] }} onSave={() => undefined} />,
-  )
-  for (const text of [
-    "SMS per day",
-    "3 of 5 today",
-    "9 in 7 days",
-    "9 of 50 in 30 days",
-    "No limit",
-    "tapping in an app",
-  ])
-    expect(html).toContain(text)
-  expect(html).not.toContain("Mail recipients per day")
+test("the sending limits show what is used, and go when agents never send", () => {
+  const part = { day: use(3, 5), week: use(9), month: use(9) }
+  const usage = { sms: part, mail: part, waiting: [] }
+  const answers = { "agents.work": "true", "agents.smsDay": "5", "agents.mailDay": "20" }
+  const html = rows({ ...answers, "agents.send": "ask" }, usage)
+  for (const text of ["SMS per day", "Mail recipients per day", "3 of 5 today"]) expect(html).toContain(text)
+  expect(rows({ ...answers, "agents.send": "never" }, usage)).not.toContain("SMS per day")
 })

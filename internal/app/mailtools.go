@@ -73,7 +73,7 @@ func mailFilter(q toolbox.MailQuery) mail.MailFilter {
 
 func (t mailTools) Search(ctx context.Context, c toolbox.Caller, q toolbox.MailQuery) ([]toolbox.MailHit, string, error) {
 	l, err := t.a.Surfaces.Mail.MessagesAs(asAgent(ctx, c), mailFilter(q))
-	return mailHits(l), t.a.Settings.Get(ctx, mail.KeyAgentRead), err
+	return mailHits(l), t.a.agentPolicy(ctx).Read, err
 }
 
 func (t mailTools) Read(ctx context.Context, c toolbox.Caller, id string) (toolbox.MailText, error) {

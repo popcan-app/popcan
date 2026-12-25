@@ -134,6 +134,11 @@ type untouchedKey struct{}
 // and be made again by the run that goes on.
 func Untouched(ctx context.Context) bool { v, _ := ctx.Value(untouchedKey{}).(bool); return v }
 
+type agreedKey struct{}
+
+// Agreed says that the owner, or their answers, let the whole run go ahead, and not only this message.
+func Agreed(ctx context.Context) bool { v, _ := ctx.Value(agreedKey{}).(bool); return v }
+
 func commCaller(ctx context.Context, slug string) CommCaller {
 	ri := runFrom(ctx)
 	if ri.caller.owner() {

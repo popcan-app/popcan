@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agent"
 	"github.com/popcan-app/popcan/internal/agentcli/host"
 	"github.com/popcan-app/popcan/internal/agentdata"
+	"github.com/popcan-app/popcan/internal/agentpolicy"
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/agenttools/fetch"
 	"github.com/popcan-app/popcan/internal/api"
@@ -22,7 +24,6 @@ import (
 	"github.com/popcan-app/popcan/internal/gitssh"
 	"github.com/popcan-app/popcan/internal/housekeeping"
 	"github.com/popcan-app/popcan/internal/inbox"
-	"github.com/popcan-app/popcan/internal/mail"
 	"github.com/popcan-app/popcan/internal/mcp"
 	"github.com/popcan-app/popcan/internal/mcpclient"
 	"github.com/popcan-app/popcan/internal/mcpservices"
@@ -96,28 +97,20 @@ func splitList(s string) []string {
 
 func (a *App) agentSettings(ctx context.Context) agent.Settings {
 	s := a.Settings
-	scopes := append([]string{}, agentBaseScopes...)
-	if s.Bool(ctx, "agent.deviceControl") {
-		scopes = append(scopes, "devices.control", "devices.write")
-	}
+	p := a.agentPolicy(ctx)
+	scopes := append([]string{"devices.control", "devices.write", "codes.read", "mail.read"}, agentBaseScopes...)
 	if s.Bool(ctx, "agent.httpFetch") {
 		scopes = append(scopes, "net.fetch")
 	}
-	if s.Get(ctx, mail.KeyAgentCodes) == "true" {
-		scopes = append(scopes, "codes.read")
-	}
-	if s.Get(ctx, mail.KeyAgentRead) != mail.ReadNothing {
-		scopes = append(scopes, "mail.read")
+	if p.Working {
+		scopes = slices.DeleteFunc(scopes, func(scope string) bool { return p.MayScope(scope) != nil })
 	}
 	ask := agent.AskInbox
-	if s.Bool(ctx, "approvals.auto") {
+	if p.Decide(agentpolicy.Step) == agentpolicy.Go {
 		ask = agent.AskNever
 	}
-	if s.Bool(ctx, "agent.blockRisky") {
-		ask = agent.AskBlock
-	}
 	return agent.Settings{
-		Enabled: s.Bool(ctx, "agent.enabled"), Consent: s.Bool(ctx, "agent.consent"),
+		Enabled: p.Working && s.Bool(ctx, "agent.enabled"), Consent: s.Bool(ctx, "agent.consent"),
 		DailyBudget: int64(s.Int(ctx, "agent.dailyTokenBudget")), CacheTTL: s.Get(ctx, "agent.cacheTtl"), Scopes: scopes,
 		Rules: s.Get(ctx, "agent.rules"), Ask: ask,
 	}
@@ -232,9 +225,10 @@ func (a *App) wireAgent(ctx context.Context) error {
 		Hide:       a.hide,
 		ScreenText: func(ctx context.Context) bool { return a.Settings.Get(ctx, "privacy.screenText") != "none" },
 		ReviewDrafts: func(ctx context.Context) bool {
-			return chatref.Client(ctx) != "" || chatref.Event(ctx) != "" || chatref.Assist(ctx) || !a.Settings.Bool(ctx, "approvals.auto")
+			return chatref.Client(ctx) != "" || chatref.Event(ctx) != "" || chatref.Assist(ctx) || a.agentPolicy(ctx).Decide(agentpolicy.Step) != agentpolicy.Go
 		},
-		AutoPays: func(ctx context.Context) bool { return a.Settings.Bool(ctx, "approvals.pays") },
+		AutoPays: func(ctx context.Context) bool { return a.agentPolicy(ctx).PaysAlone() },
+		May:      agentRules{a}.Need,
 		Packages: packages,
 		Scratch:  filepath.Join(a.Config.DataDir, housekeeping.DirTemp),
 	}, now)
@@ -379,6 +373,8 @@ func (a *App) wireAgent(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	ag.Box.SetRules(agentRules{a})
+	a.API.Limit(agentRules{a}.token)
 	if a.Surfaces.Stash != nil {
 		ag.MCPServers = mcpclient.New(q, stash.New(a.Surfaces.Stash), Version, now)
 		ag.MCPServers.SetNotify(a.mcpSignInNotice)
@@ -486,6 +482,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	repair.Register(a.API, ag.Repairs)
 
 	follow = a.followOwner(ctx)
+	a.pauseAgents(context.WithoutCancel(ctx))
 
 	a.wireHooks(ctx)
 	a.wireSkillApps(ctx)
@@ -493,7 +490,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	a.wireViews(ctx)
 
 	a.gate.start()
-	ag.Tasks.SetHeld(a.Upkeep.Holding)
+	ag.Tasks.SetHeld(a.agentsHeld(ctx))
 	ag.Tasks.SetWindow(func(t time.Time) (time.Time, time.Time) {
 		w, loc := a.upkeepWindow(context.WithoutCancel(ctx))
 		return w.Next(t.In(loc))

@@ -1828,11 +1828,10 @@
             "type": "string"
           },
           "why": {
-            "description": "What decided: the app's rule, the server's settings, automatic payments being off, or their limits",
+            "description": "What decided: the app's rule, the owner's answers for the whole server, or the limits of payments",
             "enum": [
               "app",
               "default",
-              "payments-off",
               "limits"
             ],
             "type": "string"

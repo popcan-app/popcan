@@ -1,16 +1,6 @@
 import { expect, test } from "bun:test"
 import type { AskLimit } from "../api/api.gen"
-import {
-  CHANNELS,
-  limitKey,
-  limitPath,
-  limitsDraft,
-  limitsOf,
-  parseSendLimit,
-  PERIODS,
-  stoppedText,
-  usedText,
-} from "./send-limits-model"
+import { limitPath, limitsDraft, limitsOf, parseSendLimit, stoppedText, usedText } from "./send-limits-model"
 
 test("an empty field is no limit and 0 is one", () => {
   expect(parseSendLimit("")).toBe("")
@@ -70,9 +60,4 @@ test("the limits of a task survive the editor", () => {
   const draft = limitsDraft(set)
   draft.mail.day = "many"
   expect(limitsOf(draft)).toBeUndefined()
-})
-
-test("every limit has its own setting", () => {
-  expect(new Set(CHANNELS.flatMap((c) => PERIODS.map((p) => limitKey(c, p)))).size).toBe(6)
-  expect(limitKey("mail", "week")).toBe("approvals.mailWeek")
 })

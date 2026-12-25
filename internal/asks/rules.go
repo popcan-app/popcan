@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/popcan-app/popcan/internal/agentpolicy"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -18,13 +19,32 @@ const (
 	Send   Act = "send"
 	Pay    Act = "pay"
 	Delete Act = "delete"
+	SignIn Act = "signIn"
 )
 
+// Acts are those an app can have a rule for.
 var Acts = []Act{Open, Send, Pay, Delete}
+
+// question is the question of the owner an act belongs to. Using an app is held where the phone is reached.
+func (a Act) question() agentpolicy.Act {
+	switch a {
+	case Open:
+		return agentpolicy.Work
+	case Send:
+		return agentpolicy.Send
+	case Pay:
+		return agentpolicy.Pay
+	case Delete:
+		return agentpolicy.Delete
+	case SignIn:
+		return agentpolicy.SignIn
+	}
+	return agentpolicy.Act(a)
+}
 
 func (a Act) Valid() bool { return slices.Contains(Acts, a) }
 
-// Level is the owner's rule for one act in one app. Default follows the switches of the whole server.
+// Level is the owner's rule for one act in one app. It only narrows their answers for the whole server, which Default follows.
 type Level string
 
 const (
@@ -61,19 +81,45 @@ func (s *Service) level(ctx context.Context, apps []string, acts []Act) Level {
 	return out
 }
 
-// Refuses says whether a rule of one of the apps forbids one of the acts. An earlier yes of the owner does not change that.
-func (s *Service) Refuses(ctx context.Context, apps []string, acts []Act) bool {
-	return s.level(ctx, apps, acts) == Never
+// decide is the strictest of the owner's answers and the rules of the apps, and whether an app's rule made it so strict.
+func (s *Service) decide(ctx context.Context, apps []string, acts []Act) (level agentpolicy.Level, byApp bool) {
+	p := s.d.Policy(ctx)
+	level = agentpolicy.Go
+	if len(acts) == 0 {
+		level = p.Decide(agentpolicy.Step)
+	}
+	for _, a := range acts {
+		level = agentpolicy.Strictest(level, p.Decide(a.question()))
+	}
+	app := agentpolicy.Go
+	switch s.level(ctx, apps, acts) {
+	case Never:
+		app = agentpolicy.Refuse
+	case AskMe:
+		app = agentpolicy.AskOwner
+	}
+	out := agentpolicy.Strictest(level, app)
+	return out, app != agentpolicy.Go && out == app
 }
 
-// Enter asks for an act in an app whose rule says to ask first. One yes holds for the run, or for an hour of the chat or
+// Decide says what happens with acts in apps before anything is asked, and whether an app's rule says so.
+func (s *Service) Decide(ctx context.Context, apps []string, acts []Act) (level agentpolicy.Level, byApp bool) {
+	return s.decide(ctx, apps, acts)
+}
+
+// Refuses says whether the owner never allows one of the acts. An earlier yes of theirs does not change that.
+func (s *Service) Refuses(ctx context.Context, apps []string, acts []Act) bool {
+	level, _ := s.decide(ctx, apps, acts)
+	return level == agentpolicy.Refuse
+}
+
+// Enter asks for an act in an app when a rule or an answer says to ask first. One yes holds for the run, or for an hour of the chat or
 // client it was given to.
 func (s *Service) Enter(ctx context.Context, c Caller, app, name string, act Act) (Ask, error) {
-	switch s.level(ctx, []string{app}, []Act{act}) {
-	case Never:
+	switch level, _ := s.decide(ctx, []string{app}, []Act{act}); level {
+	case agentpolicy.Refuse:
 		return Ask{Kind: KindConfirm, Status: StatusDenied, Caller: c.Key, App: app}, nil
-	case AskMe:
-	default:
+	case agentpolicy.Go:
 		return Ask{Kind: KindConfirm, Status: StatusAllowed, Caller: c.Key, App: app}, nil
 	}
 	if name == "" {
@@ -85,7 +131,7 @@ func (s *Service) Enter(ctx context.Context, c Caller, app, name string, act Act
 	}
 	title, body := who+" wants to use "+name, "You asked to be asked before agents use this app. Your answer covers this task."
 	if act == Delete {
-		title, body = who+" wants to delete the data of "+name, "You asked to be asked before agents delete something in this app."
+		title, body = who+" wants to delete the data of "+name, "You asked to be asked before agents delete something."
 	}
 	r := Request{Kind: KindConfirm, Key: "enter " + string(act) + " " + app, Title: title, Body: body, Apps: []string{app}, Acts: []Act{act}}
 	since := s.d.Now().Add(-Fresh)
@@ -105,10 +151,9 @@ func keyBind(r Request) string {
 }
 
 const (
-	WhyApp         = "app"
-	WhyDefault     = "default"
-	WhyPaymentsOff = "payments-off"
-	WhyLimits      = "limits"
+	WhyApp     = "app"
+	WhyDefault = "default"
+	WhyLimits  = "limits"
 
 	GapTaps = "taps"
 )
@@ -118,14 +163,14 @@ type AppRule struct {
 	Act       Act      `json:"act" enum:"open,send,pay,delete"`
 	Level     Level    `json:"level" enum:",allow,ask,never" doc:"The owner's rule for this app; empty follows the server's settings"`
 	Effective Level    `json:"effective" enum:"allow,ask,never" doc:"What happens now, with the server's settings counted in"`
-	Why       string   `json:"why" enum:"app,default,payments-off,limits" doc:"What decided: the app's rule, the server's settings, automatic payments being off, or their limits"`
+	Why       string   `json:"why" enum:"app,default,limits" doc:"What decided: the app's rule, the owner's answers for the whole server, or the limits of payments"`
 	Choices   []Level  `json:"choices" doc:"The levels that can be set"`
 	Complete  bool     `json:"complete" doc:"Popcan recognises every such step. False means an agent can still do it by tapping the app's own buttons, which Popcan cannot tell apart"`
 	Covers    []string `json:"covers" doc:"Where the rule holds: app-use is every launch, tap, text, screen and data read; skill-functions are functions that say they send, pay or delete; clear-data is an agent's command that deletes the app's data"`
 	Gaps      []string `json:"gaps" doc:"What the rule does not see: taps are raw taps of an agent on the app's screen"`
 }
 
-// AppRules describes the rules of one app after every switch of the server.
+// AppRules describes the rules of one app with the owner's answers counted in.
 func (s *Service) AppRules(ctx context.Context, app string) ([]AppRule, error) {
 	p := s.d.Policy(ctx)
 	out := make([]AppRule, 0, len(Acts))
@@ -144,21 +189,12 @@ func (s *Service) AppRules(ctx context.Context, app string) ([]AppRule, error) {
 		case Delete:
 			r.Covers = append(r.Covers, "clear-data")
 		}
-		if l == Default {
-			r.Why, r.Effective = WhyDefault, Allow
-			if (act == Send || act == Delete) && !p.Auto {
-				r.Effective = AskMe
-			}
+		server := map[agentpolicy.Level]Level{agentpolicy.Go: Allow, agentpolicy.AskOwner: AskMe, agentpolicy.Refuse: Never}[p.Decide(act.question())]
+		if l == Default || server.strict() > l.strict() {
+			r.Effective, r.Why = server, WhyDefault
 		}
-		if act == Pay && (l == Default || l == Allow) {
-			switch {
-			case !p.Pays:
-				r.Effective, r.Why = AskMe, WhyPaymentsOff
-			case p.Limit > 0 || p.DayLimit > 0:
-				r.Effective, r.Why = Allow, WhyLimits
-			default:
-				r.Effective = Allow
-			}
+		if act == Pay && r.Effective == Allow {
+			r.Why = WhyLimits
 		}
 		out = append(out, r)
 	}
@@ -176,6 +212,8 @@ func ActsOf(risks []string) []Act {
 			out = append(out, Send)
 		case "deletes":
 			out = append(out, Delete)
+		case "signsIn":
+			out = append(out, SignIn)
 		}
 	}
 	return out

@@ -35,7 +35,7 @@ func TestAgentPlatformWired(t *testing.T) {
 		t.Fatalf("example skills not seeded: %v %d", err, len(list))
 	}
 	st := a.agentSettings(ctx)
-	if st.Enabled || st.Consent || st.Ask != agent.AskNever {
+	if st.Enabled || st.Consent || st.Ask != agent.AskInbox {
 		t.Fatalf("agent defaults: %+v", st)
 	}
 	for _, sc := range []string{"devices.control", "net.fetch", "codes.read"} {
@@ -54,7 +54,7 @@ func TestAgentPlatformWired(t *testing.T) {
 			t.Errorf("the agent's rules name %s, which is not a tool", name)
 		}
 	}
-	_ = a.Settings.Set(ctx, "agent.deviceControl", "false")
+	_ = a.Settings.Set(ctx, "agents.phone", "look")
 	if st := a.agentSettings(ctx); slices.Contains(st.Scopes, "devices.control") {
 		t.Fatal(st.Scopes)
 	}

@@ -34,10 +34,10 @@ export function LimitNote({ limit }: { limit: AskLimit }) {
   )
 }
 
-/** The way to the limits from where mail and SMS are set up. */
-export function LimitsLink() {
+/** The way to the answers about agents from where mail and SMS are set up. */
+export function PolicyLink() {
   return (
-    <SettingsRow label={t("approvals.send.link.label")} description={t("approvals.send.link.description")}>
+    <SettingsRow label={t("approvals.link.label")} description={t("approvals.link.description")}>
       <Button size="sm" onClick={() => navigate(limitsPath)}>
         {t("common.action.open")}
       </Button>

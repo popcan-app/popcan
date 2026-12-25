@@ -24,6 +24,7 @@ import (
 
 	"golang.org/x/net/idna"
 
+	"github.com/popcan-app/popcan/internal/agentpolicy"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/inbox"
@@ -255,6 +256,8 @@ type Deps struct {
 	Now   func() time.Time
 	Log   *slog.Logger
 	Audit func(ctx context.Context, actor, action, target string)
+	// Policy is the owner's answers about agents. Without it every sign-in is asked for.
+	Policy agentpolicy.Source
 }
 
 type heldCode struct {
@@ -505,10 +508,21 @@ func (s *Service) Request(ctx context.Context, c Caller, r Request) (Ticket, err
 	if t.App, t.Site, t.Label, t.signers, err = s.place(ctx, r); err != nil {
 		return Ticket{}, err
 	}
+	if s.level(ctx, c) == agentpolicy.Refuse {
+		return Ticket{}, Refuse("the owner does not let agents sign in")
+	}
 	if old, ok := s.after(ctx, c, t, now); ok {
 		return old, nil
 	}
+	level := s.level(ctx, c)
+	if level == agentpolicy.AskOwner && s.agreed(ctx, t, now) {
+		level = agentpolicy.Go
+	}
 	stored, code := split(fields)
+	if code && len(stored) > 0 && level != agentpolicy.Go {
+		// The code comes by itself once the owner agreed to the sign-in, and is asked for then.
+		code, t.Fields = false, stored
+	}
 	bound, err := s.d.Stash.Bound(ctx, t.App, t.Site)
 	if err != nil {
 		return Ticket{}, ErrStorage
@@ -526,7 +540,7 @@ func (s *Service) Request(ctx context.Context, c Caller, r Request) (Ticket, err
 		if r.Slot != nil && r.Slot.Card && (e == "" || r.Again) {
 			return Ticket{}, Refuse("the owner has not chosen a card for %s that fits; ask them to choose one in Stash, under slots", r.Slot.Title)
 		}
-		if e != "" && !r.Again {
+		if e != "" && !r.Again && (level == agentpolicy.Go || r.Slot != nil && r.Slot.Card) {
 			t.sources = sourcesOf(e, stored)
 			for _, b := range from {
 				if b.Kind == vault.KindLogin && !slices.ContainsFunc(bound, func(o vault.BoundLogin) bool { return o.ID == b.ID }) {
@@ -537,7 +551,7 @@ func (s *Service) Request(ctx context.Context, c Caller, r Request) (Ticket, err
 			t.Asked = append(t.Asked, stored...)
 		}
 	}
-	if code && !s.codeArrives(ctx, c, &t, bound) {
+	if code && (level != agentpolicy.Go || !s.codeArrives(ctx, c, &t, bound)) {
 		t.Asked = append(t.Asked, KindCode)
 	}
 	if len(t.Asked) == 0 {
@@ -545,6 +559,23 @@ func (s *Service) Request(ctx context.Context, c Caller, r Request) (Ticket, err
 	}
 	slices.Sort(t.Asked)
 	return s.ask(ctx, c, t, now)
+}
+
+func (s *Service) level(ctx context.Context, c Caller) agentpolicy.Level {
+	switch {
+	case c.Reader == "":
+		return agentpolicy.Go
+	case s.d.Policy == nil:
+		return agentpolicy.AskOwner
+	}
+	return s.d.Policy(ctx).Decide(agentpolicy.SignIn)
+}
+
+// agreed says whether the owner answered a sign-in of this caller at this place a short time ago. Their answer covers
+// what belongs to the same sign-in, such as the code that follows the password.
+func (s *Service) agreed(ctx context.Context, t Ticket, now time.Time) bool {
+	n, err := s.d.Q.SignInAgreed(ctx, db.SignInAgreedParams{Caller: t.Caller, Chat: t.Chat, App: t.App, Site: t.Site, Since: now.Add(-ApprovedTTL).Unix()})
+	return err == nil && n > 0
 }
 
 func (s *Service) slotEntry(ctx context.Context, sl Slot) ([]vault.BoundLogin, error) {
@@ -940,7 +971,7 @@ func (s *Service) Wait(ctx context.Context, c Caller, id string, limit time.Dura
 		if err != nil {
 			return Ticket{}, err
 		}
-		if t.Status == StatusPending && slices.Equal(t.Asked, []string{KindCode}) && c.Code != nil {
+		if t.Status == StatusPending && slices.Equal(t.Asked, []string{KindCode}) && c.Code != nil && (s.level(ctx, c) == agentpolicy.Go || s.agreed(ctx, t, s.d.Now())) {
 			if v := textcap.Line(c.Code(ctx, t.App, t.Site), 64); v != "" {
 				if t, err = s.close(ctx, t, map[string]string{KindCode: v}, "", StatusAnswered); err != nil && !errors.Is(err, ErrClosed) {
 					return Ticket{}, err
@@ -1210,6 +1241,9 @@ func (s *Service) Fill(ctx context.Context, c Caller, reference, field string, e
 	}
 	if t.ID == "" {
 		return false, ErrReference
+	}
+	if s.level(ctx, c) == agentpolicy.Refuse {
+		return false, Refuse("the owner does not let agents sign in")
 	}
 	p := s.phone()
 	if p == nil {

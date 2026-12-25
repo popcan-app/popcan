@@ -3154,6 +3154,24 @@ Decided by the agent on the maintainer's approved plan; the maintainer may revis
 - **Deleted entries stay for 30 days**, unreadable for everyone and out of their slots. A passkey taken off a login goes there as a login of its own. Clients cannot see or empty that list.
 - **Logins leave and come back as CSV**, with all sites and apps in the url column. The file is not protected in any way, so only a session signed in recently gets it. Passkeys stay: there is no settled way to hand them over.
 
+## 303. One policy for agents: a switch and six answers (2026-12-25, supersedes the defaults of 104, the switches of 139, the server's weekly and monthly limits of 148 and the loosening "allow" of 156)
+
+What agents may do was spread over a dozen settings of the agent, mail, numbers and approvals. It is now one switch and six questions in `internal/agentpolicy`.
+
+- **The same for everybody who is not the owner.** The built-in agent, agent apps, skills, services, tasks, visitors' pages, MCP clients and API tokens. The strictest of the answers, the app's rule, the login's rule and the token's rights wins. "Allow" in an app is the same as no rule there.
+- **Never is never.** No earlier yes, standing answer or run that was agreed to passes it.
+- **The switch** "Agents may work" refuses every tool, run and token request, stops the chats and runs that work and holds tasks and sources.
+- **New owners are asked first.** Old settings are deleted, not translated (migration 00356). Two buttons in the panel fill in the answers.
+- **Limits are never empty.** Both limits of payments are whole numbers from 1 and start at 20 and 50. The server's limits of messages are per day only; a task keeps its own per day, week and month. "Replies only" is gone.
+- **Calls and publishing always ask.** No answer opens them, and today only the owner's session does either.
+- **A function that only sends asks about the message, not the run**, with its recipient. The owner can allow it always for this skill and this recipient; such a message still counts towards the limits, and a mail with more than one recipient, a chat on somebody else's word or an app that asks gets no "always". A function that also pays or deletes is one question as before.
+- **Deleting for a token or a tool** waits in the Inbox and is good for exactly the same call once, within the hour. Only what is the owner's counts: removing a widget, a memory or a schedule an agent made needs no answer.
+- **Signing in.** With "ask", what is saved is offered to the owner instead of used, and their answer covers the same caller at the same place for 30 minutes, so that a code after the password is not a second question. Autofill offers nothing while an agent has a hand on the app, unless the answer is to use what is saved. Passkeys always wait for the owner, as before.
+- **A step no question names**, such as a request to a site by the built-in agent or a draft that widens a skill, goes ahead only when agents both send and delete on their own.
+- **A run the owner starts themselves** reads what the owner can read, and is one question before it sends. Everything else holds for it like for any run.
+- **What it cannot see.** An agent that uses an app can send, pay or delete by tapping. The panel says so next to the answers, whatever they are.
+- **One table of paths.** `internal/agentpolicy/paths.go` names the act behind every scope, operation and tool. A new one without an entry is refused, and a test names it.
+
 ## 304. Small safety rules for calls, the tunnel, backups, sessions and visitors' text (2026-12-25, amends 262, 294, 295 and 296)
 
 Decided by the agent on the maintainer's approved plan; the maintainer may revisit.

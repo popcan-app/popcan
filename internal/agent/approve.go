@@ -14,7 +14,7 @@ import (
 )
 
 var (
-	ErrStepBlocked = errors.New("agent: the owner blocks risky steps")
+	ErrStepBlocked = errors.New("agent: the owner cannot be asked about this step")
 	ErrStepDenied  = errors.New("agent: the owner did not allow this step")
 	ErrStepWaits   = errors.New("agent: the owner is asked in the Inbox to allow this step, and nobody waits here: the phone was released. Finish now. This chat goes on by itself after the answer; then make exactly the same call again")
 	ErrStepTooLong = errors.New("agent: this step's arguments are too long for the owner to review; split it into smaller steps")
@@ -23,7 +23,6 @@ var (
 const (
 	AskInbox        = "inbox"
 	AskNever        = "never"
-	AskBlock        = "block"
 	ApprovalTTL     = 10 * time.Minute
 	ApprovalAsker   = "agent"
 	maxApprovalArgs = 8000
@@ -61,7 +60,7 @@ type Approvals interface {
 	Request(ctx context.Context, a Approval) (item string, allowedAlready bool, err error)
 	// Withdraw takes back an approval nobody waits for any more.
 	Withdraw(ctx context.Context, item string)
-	// Passed records a step that needed no answer, because the owner left auto-approve on.
+	// Passed records a step that needed no answer, because the owner lets agents work on their own.
 	Passed(ctx context.Context, a Approval)
 	// Later asks for a step of a chat nobody watches. It is allowed once the owner answered the same request.
 	Later(ctx context.Context, a Approval) (StepAnswer, error)
@@ -176,15 +175,11 @@ func (s *Service) approve(ctx context.Context, st Settings, l *live, caller tool
 			ask = AskInbox
 		}
 	}
-	switch ask {
-	case AskNever:
+	if ask == AskNever {
 		if s.d.Approvals != nil {
 			s.d.Approvals.Passed(ctx, a)
 		}
 		return nil
-	case AskInbox:
-	default:
-		return ErrStepBlocked
 	}
 	if s.d.Approvals == nil {
 		return ErrStepBlocked

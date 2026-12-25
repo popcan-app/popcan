@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/popcan-app/popcan/internal/agentpolicy"
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/asks"
 	"github.com/popcan-app/popcan/internal/chatref"
@@ -14,13 +15,13 @@ import (
 	"github.com/popcan-app/popcan/internal/work"
 )
 
-// enterApp lets an agent into an app whose rule says to ask first. A skill run asked before it started, so its yes is
+// enterApp lets an agent into an app, or lets it do an act there, when a rule or an answer says to ask first. A skill run asked before it started, so its yes is
 // already there; a chat or a client is told to try again after the owner's answer.
 func (a *App) enterApp(ctx context.Context, target string, act asks.Act) error {
 	if a.Surfaces.Asks == nil {
 		return nil
 	}
-	if l, err := a.appRule(ctx, target, act); err == nil && (l == asks.Default || l == asks.Allow) {
+	if level, _ := a.Surfaces.Asks.Decide(ctx, []string{target}, []asks.Act{act}); level == agentpolicy.Go {
 		return nil
 	}
 	c, err := a.appCaller(ctx)

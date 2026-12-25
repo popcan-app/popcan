@@ -25,7 +25,7 @@ func (a *App) wireSources(ctx context.Context) {
 			w, loc := a.upkeepWindow(bg)
 			return w.Next(t.In(loc))
 		},
-		Held: a.Upkeep.Holding, Retry: repair.RetryDelay, Limit: a.Capacity.Limit,
+		Held: a.agentsHeld(bg), Retry: repair.RetryDelay, Limit: a.Capacity.Limit,
 		Offline: ag.Repairs.Offline().Offline, Repairing: ag.Repairs.Repairing,
 		Changed: func(slug string) {
 			if ag.Views != nil {

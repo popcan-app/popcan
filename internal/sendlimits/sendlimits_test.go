@@ -285,9 +285,9 @@ func TestRaises(t *testing.T) {
 }
 
 func TestFromSettings(t *testing.T) {
-	m := map[string]string{"approvals.smsDay": "5", "approvals.smsMonth": "0", "approvals.mailWeek": "lots"}
+	m := map[string]string{"agents.smsDay": "5", "agents.mailDay": "lots"}
 	s := FromSettings(func(k string) string { return m[k] })
-	if *s.SMS.Day != 5 || s.SMS.Week != nil || *s.SMS.Month != 0 || s.Mail.Day != nil || *s.Mail.Week != 0 {
+	if *s.SMS.Day != 5 || s.SMS.Week != nil || s.SMS.Month != nil || *s.Mail.Day != 0 {
 		t.Fatalf("%+v", s)
 	}
 }

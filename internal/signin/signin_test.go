@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/agentpolicy"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/store/storetest"
@@ -65,14 +66,15 @@ func (p *phone) Type(_ context.Context, t Typing) (bool, error) {
 
 type env struct {
 	*Service
-	st    *store.Store
-	stash *vault.Service
-	inbox *inbox.Service
-	phone *phone
-	clock *clock
-	dir   string
-	log   *bytes.Buffer
-	audit *[]string
+	st     *store.Store
+	stash  *vault.Service
+	inbox  *inbox.Service
+	phone  *phone
+	clock  *clock
+	dir    string
+	log    *bytes.Buffer
+	audit  *[]string
+	policy *agentpolicy.Policy
 }
 
 func newEnv(t *testing.T) env {
@@ -90,11 +92,12 @@ func newEnv(t *testing.T) env {
 	in := inbox.New(st.Q, c.now, log)
 	ph := &phone{signer: shopSigner}
 	var audit []string
-	s := New(Deps{Q: st.Q, Stash: v, Inbox: in, Phone: ph, Mask: NewMask(c.now), Now: c.now, Log: log, Audit: func(_ context.Context, actor, action, target string) {
+	pol := &agentpolicy.Policy{Working: true, SignIn: agentpolicy.SignInSaved}
+	s := New(Deps{Q: st.Q, Stash: v, Inbox: in, Phone: ph, Mask: NewMask(c.now), Now: c.now, Log: log, Policy: func(context.Context) agentpolicy.Policy { return *pol }, Audit: func(_ context.Context, actor, action, target string) {
 		audit = append(audit, actor+" "+action+" "+target)
 	}})
 	in.OnResolved(Asker, inbox.CallbackFunc(s.Resolved))
-	return env{s, st, v, in, ph, c, dir, &out, &audit}
+	return env{s, st, v, in, ph, c, dir, &out, &audit, pol}
 }
 
 var agentA = Caller{Key: "token:a", Label: "Claude", Reader: "mcp"}

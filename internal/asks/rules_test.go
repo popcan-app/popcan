@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/popcan-app/popcan/internal/agentpolicy"
 	"github.com/popcan-app/popcan/internal/askform"
 	"github.com/popcan-app/popcan/internal/inbox"
 )
@@ -28,28 +29,28 @@ func TestAppRulesComeBeforeTheSwitches(t *testing.T) {
 	inPay := func(r Request) Request { r.Apps, r.Acts = []string{a}, []Act{Pay}; return r }
 	for name, tc := range map[string]struct {
 		rules     map[string]Level
-		policy    Policy
+		policy    agentpolicy.Policy
 		onlyOwner bool
 		req       Request
 		want      string
 	}{
-		"nothing set, the switch is on":               {nil, Policy{Auto: true}, false, confirm(Send, a), StatusAllowed},
-		"nothing set, the switch is off":              {nil, Policy{}, false, confirm(Send, a), StatusPending},
-		"never beats the switch":                      {map[string]Level{a + " send": Never}, Policy{Auto: true}, false, confirm(Send, a), StatusDenied},
-		"ask beats the switch":                        {map[string]Level{a + " send": AskMe}, Policy{Auto: true}, false, confirm(Send, a), StatusPending},
-		"allow in the app beats the switch being off": {map[string]Level{a + " send": Allow}, Policy{}, false, confirm(Send, a), StatusAllowed},
-		"allow covers only its act":                   {map[string]Level{a + " send": Allow}, Policy{}, false, confirm(Delete, a), StatusPending},
-		"allow in one app does not cover the other":   {map[string]Level{a + " send": Allow}, Policy{}, false, confirm(Send, a, b), StatusPending},
-		"the strictest app decides":                   {map[string]Level{a + " send": Allow, b + " send": Never}, Policy{Auto: true}, false, confirm(Send, a, b), StatusDenied},
-		"allow does not cover a client's chat":        {map[string]Level{a + " send": Allow}, Policy{Auto: true}, true, confirm(Send, a), StatusPending},
-		"a rule that cannot be read asks":             {map[string]Level{a + " send": "broken"}, Policy{Auto: true}, false, confirm(Send, a), StatusPending},
-		"a payment is not allowed past its switch":    {map[string]Level{a + " pay": Allow}, Policy{Auto: true}, false, inPay(pay("1", "EUR", "Shop")), StatusPending},
-		"a payment is not allowed past the limit":     {map[string]Level{a + " pay": Allow}, Policy{Pays: true, Limit: 5, Currency: "EUR"}, false, inPay(pay("6", "EUR", "Shop")), StatusPending},
-		"a payment within the limits":                 {map[string]Level{a + " pay": Allow}, Policy{Pays: true, Limit: 5, Currency: "EUR"}, false, inPay(pay("5", "EUR", "Shop")), StatusAllowed},
-		"a payment is asked in this app":              {map[string]Level{a + " pay": AskMe}, Policy{Pays: true}, false, inPay(pay("1", "EUR", "Shop")), StatusPending},
-		"a payment never goes out of this app":        {map[string]Level{a + " pay": Never}, Policy{Pays: true}, false, inPay(pay("1", "EUR", "Shop")), StatusDenied},
-		"a question is not a step in the app":         {map[string]Level{a + " open": Never}, Policy{}, false, Request{Kind: KindQuestion, Title: "Size?", Options: []string{"M"}, Apps: []string{a}, Acts: []Act{Open}}, StatusPending},
-		"a request without apps follows the switch":   {map[string]Level{a + " send": Never}, Policy{Auto: true}, false, confirm(Send), StatusAllowed},
+		"nothing set, the switch is on":               {nil, alone(), false, confirm(Send, a), StatusAllowed},
+		"nothing set, the switch is off":              {nil, *asksFirst(), false, confirm(Send, a), StatusPending},
+		"never beats the switch":                      {map[string]Level{a + " send": Never}, alone(), false, confirm(Send, a), StatusDenied},
+		"ask beats the switch":                        {map[string]Level{a + " send": AskMe}, alone(), false, confirm(Send, a), StatusPending},
+		"allow in the app does not loosen the answer": {map[string]Level{a + " send": Allow}, *asksFirst(), false, confirm(Send, a), StatusPending},
+		"allow covers only its act":                   {map[string]Level{a + " send": Allow}, *asksFirst(), false, confirm(Delete, a), StatusPending},
+		"allow in one app does not cover the other":   {map[string]Level{a + " send": Allow}, *asksFirst(), false, confirm(Send, a, b), StatusPending},
+		"the strictest app decides":                   {map[string]Level{a + " send": Allow, b + " send": Never}, alone(), false, confirm(Send, a, b), StatusDenied},
+		"allow does not cover a client's chat":        {map[string]Level{a + " send": Allow}, alone(), true, confirm(Send, a), StatusPending},
+		"a rule that cannot be read asks":             {map[string]Level{a + " send": "broken"}, alone(), false, confirm(Send, a), StatusPending},
+		"a payment is not allowed past its switch":    {map[string]Level{a + " pay": Allow}, alone(), false, inPay(pay("1", "EUR", "Shop")), StatusPending},
+		"a payment is not allowed past the limit":     {map[string]Level{a + " pay": Allow}, pays(*asksFirst(), 5, 1000), false, inPay(pay("6", "EUR", "Shop")), StatusPending},
+		"a payment within the limits":                 {map[string]Level{a + " pay": Allow}, pays(*asksFirst(), 5, 1000), false, inPay(pay("5", "EUR", "Shop")), StatusAllowed},
+		"a payment is asked in this app":              {map[string]Level{a + " pay": AskMe}, pays(*asksFirst(), 1000, 1000), false, inPay(pay("1", "EUR", "Shop")), StatusPending},
+		"a payment never goes out of this app":        {map[string]Level{a + " pay": Never}, pays(*asksFirst(), 1000, 1000), false, inPay(pay("1", "EUR", "Shop")), StatusDenied},
+		"a question is not a step in the app":         {map[string]Level{a + " open": Never}, *asksFirst(), false, Request{Kind: KindQuestion, Title: "Size?", Options: []string{"M"}, Apps: []string{a}, Acts: []Act{Open}}, StatusPending},
+		"a request without apps follows the switch":   {map[string]Level{a + " send": Never}, alone(), false, confirm(Send), StatusAllowed},
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := setup(t)
@@ -67,7 +68,7 @@ func TestAppRulesComeBeforeTheSwitches(t *testing.T) {
 func TestAnAppRuleDoesNotLoosenTheSendingLimit(t *testing.T) {
 	e := setup(t)
 	e.rules(map[string]Level{"com.example.a send": Allow})
-	e.policy.Auto = true
+	*e.policy = alone()
 	r := confirm(Send, "com.example.a")
 	r.Limit = &askform.AskLimit{Channel: askform.ChannelSMS, Period: askform.PeriodDay, Used: 5, Limit: 5, Count: 1}
 	if got := e.req(t, runOf("run_1", ""), r); got.Status != StatusPending {
@@ -103,7 +104,7 @@ func TestNeverBeatsAnEarlierYes(t *testing.T) {
 func TestEnteringAnApp(t *testing.T) {
 	const app = "com.example.a"
 	e := setup(t)
-	e.policy.Auto = true
+	*e.policy = alone()
 	chat := Caller{Key: "agent:builtin", Label: "Popcan", Chat: "chat_1"}
 	enter := func(c Caller) Ask {
 		t.Helper()
@@ -169,10 +170,10 @@ func TestWhatTheRulesComeTo(t *testing.T) {
 		}
 		return AppRule{}
 	}
-	if r := line(Pay); r.Effective != AskMe || r.Why != WhyPaymentsOff || r.Complete || len(r.Gaps) != 1 {
+	if r := line(Pay); r.Effective != AskMe || r.Why != WhyDefault || r.Complete || len(r.Gaps) != 1 {
 		t.Fatalf("%+v", r)
 	}
-	e.policy.Pays, e.policy.Limit = true, 5
+	*e.policy = pays(*asksFirst(), 5, 50)
 	if r := line(Pay); r.Effective != Allow || r.Why != WhyLimits {
 		t.Fatalf("%+v", r)
 	}
@@ -185,7 +186,7 @@ func TestWhatTheRulesComeTo(t *testing.T) {
 	if r := line(Delete); r.Effective != AskMe {
 		t.Fatalf("%+v", r)
 	}
-	e.policy.Auto = true
+	*e.policy = alone()
 	if r := line(Delete); r.Effective != Allow {
 		t.Fatalf("%+v", r)
 	}

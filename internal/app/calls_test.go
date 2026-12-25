@@ -149,7 +149,7 @@ func TestCallsBecomeText(t *testing.T) {
 	if _, err := a.skillCalls().Transcript(ctx, agents, "tc_a", 0); !errors.Is(err, skills.ErrCommDenied) {
 		t.Fatal(err)
 	}
-	if err := a.Settings.Set(ctx, "numbers.agentsReadSms", "everything"); err != nil {
+	if err := a.Settings.Set(ctx, "agents.read", "all"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := read(can("mail.read", "models.use")); !errors.Is(err, toolbox.ErrDenied) {

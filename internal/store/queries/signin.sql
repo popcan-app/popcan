@@ -62,3 +62,7 @@ UPDATE runs SET status = sqlc.arg(status), error = sqlc.arg(error), continued_as
 
 -- name: SignInSettle :exec
 UPDATE signin_requests SET sources = ?, reference = ? WHERE id = ?;
+
+-- name: SignInAgreed :one
+SELECT COUNT(*) FROM signin_requests WHERE caller = sqlc.arg(caller) AND chat = sqlc.arg(chat) AND app = sqlc.arg(app) AND site = sqlc.arg(site)
+AND status = 'answered' AND asked != '[]' AND asked != 'null' AND closed_at > sqlc.arg(since);

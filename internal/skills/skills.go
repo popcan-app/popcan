@@ -193,7 +193,7 @@ type Deps struct {
 	SlotFilled func(ctx context.Context, key string) bool
 	// Storage keeps the files of skills outside git.
 	Storage *skillfiles.Store
-	// Asks reaches the owner, who agrees before a function pays, sends or deletes. Without it nothing is asked, as in tests.
+	// Asks reaches the owner, who agrees before a function pays, sends or deletes when their answers say so. Without it nothing is asked, as in tests.
 	Asks  Asks
 	Rules Rules
 	// Hide is applied to what a run leaves behind: its artifacts and its tape.
@@ -202,6 +202,9 @@ type Deps struct {
 	Replay     Replayer
 	Traces     Traces
 	ScreenText func(ctx context.Context) bool
+	// May refuses a need the owner's answers about agents close, and every call while agents are paused. own marks a run the
+	// owner started themselves.
+	May func(ctx context.Context, own bool, need string) error
 	// ReviewDrafts makes every draft that widens a skill or weakens its checks wait for the owner, even one within the agent's own rights.
 	ReviewDrafts func(ctx context.Context) bool
 	// AutoPays says whether payments go ahead without the owner. While they do not, a draft may not take the mark off a payment by itself.
@@ -987,6 +990,9 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 		params = json.RawMessage("{}")
 	}
 	if err := scripthost.Validate(g.Function.Params, params, 1<<20); err != nil {
+		return nil, err
+	}
+	if err := s.may(ctx, c.owner(), ""); err != nil {
 		return nil, err
 	}
 	if err := s.Ready(ctx, c, ref); err != nil {

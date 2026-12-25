@@ -133,7 +133,7 @@ func (st *runState) where(name string) string {
 	return name + " in step " + strconv.Itoa(st.current) + " " + textcap.Line(st.name, 80)
 }
 
-// gate lets a change of a function that pays, sends or deletes go ahead once the owner, or the switch they left on, agreed.
+// gate lets a change of a function that pays, sends or deletes go ahead once the owner, or their answers in the settings, agreed.
 // A payment the function asked for opens only its own step; without one the whole run is one question with no amount.
 func (st *runState) gate(ctx context.Context) error {
 	st.gateMu.Lock()
@@ -143,17 +143,10 @@ func (st *runState) gate(ctx context.Context) error {
 	if st.inStep {
 		step = st.current
 	}
-	refused := st.refused
-	open := st.open || st.paid[step] && st.has(riskPays) || st.hooks.ResumeOf == "" && st.hooks.Confirmed != "" && st.hooks.Confirmed == st.tree
+	open := st.agreedTo() || st.paid[step] && st.has(riskPays)
 	st.mu.Unlock()
-	if rules := st.s.deps.Rules; !refused && rules != nil && rules.Refuses(ctx, st.apps, st.risk) {
-		refused = true
-		st.mu.Lock()
-		st.refused = true
-		st.mu.Unlock()
-	}
-	if refused {
-		return ErrRefused
+	if err := st.refuses(ctx); err != nil {
+		return err
 	}
 	if open || st.s.deps.Asks == nil {
 		return nil
@@ -177,6 +170,43 @@ func (st *runState) gate(ctx context.Context) error {
 	st.mu.Lock()
 	st.open = true
 	st.mu.Unlock()
+	return nil
+}
+
+// agreedTo says whether the whole run was agreed to already. The caller holds mu.
+func (st *runState) agreedTo() bool {
+	return st.open || st.hooks.ResumeOf == "" && st.hooks.Confirmed != "" && st.hooks.Confirmed == st.tree
+}
+
+// onlySends says whether sending is all the function says it does.
+func (st *runState) onlySends() bool {
+	return st.has(riskSends) && !slices.ContainsFunc(st.risk, func(r string) bool { return r != riskSends })
+}
+
+// refuses ends a run whose function does something the owner never allows, whatever they agreed to before.
+func (st *runState) refuses(ctx context.Context) error {
+	st.mu.Lock()
+	refused := st.refused
+	st.mu.Unlock()
+	if rules := st.s.deps.Rules; !refused && rules != nil && rules.Refuses(ctx, st.apps, st.risk) {
+		refused = true
+		st.mu.Lock()
+		st.refused = true
+		st.mu.Unlock()
+	}
+	if refused {
+		return ErrRefused
+	}
+	return nil
+}
+
+func (s *Service) may(ctx context.Context, own bool, need string) error {
+	if s.deps.May == nil {
+		return nil
+	}
+	if err := s.deps.May(ctx, own, need); err != nil {
+		return fmt.Errorf("%w: %w", scripthost.ErrCapability, err)
+	}
 	return nil
 }
 

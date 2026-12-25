@@ -226,12 +226,15 @@ func (st *runState) wrap(mods map[string]scripthost.Module) {
 			if f.Call == nil {
 				continue
 			}
-			call, mutates, full := f.Call, f.Mutates, mod+"."+name
+			call, mutates, full, need := f.Call, f.Mutates, mod+"."+name, f.Need
 			module, fn := mod, name
 			// What these send is never harmless, whatever the skill says.
 			sends := mod == "mail" || mod == "sms"
 			harmful := sends || mod == "signin" && st.signsInAsked
 			f.Call = func(ctx context.Context, a []any) (any, error) {
+				if err := st.s.may(ctx, runFrom(ctx).caller.owner(), need); err != nil {
+					return nil, err
+				}
 				if sends && mutates {
 					st.sendMu.Lock()
 					defer st.sendMu.Unlock()
@@ -245,19 +248,27 @@ func (st *runState) wrap(mods map[string]scripthost.Module) {
 					st.mu.Unlock()
 					return nil, ErrWaiting
 				}
-				alone, mine := false, 0
+				alone, mine, agreed := false, 0, false
 				if mutates && st.risky && (st.harmless == 0 || harmful) {
 					if st.dry {
 						st.stopped = st.where(full)
 						st.mu.Unlock()
 						return nil, ErrStopped
 					}
+					agreed = st.agreedTo()
 					st.mu.Unlock()
-					if err := st.gate(ctx); err != nil {
+					if sends && !agreed && st.onlySends() && !runFrom(ctx).caller.owner() {
+						// The message itself is asked about, with its recipient. What the owner started sends as them, so there the run is.
+						if err := st.refuses(ctx); err != nil {
+							return nil, err
+						}
+					} else if err := st.gate(ctx); err != nil {
 						st.mu.Lock()
 						st.waiting = st.waiting || errors.Is(err, ErrWaiting)
 						st.mu.Unlock()
 						return nil, err
+					} else {
+						agreed = true
 					}
 					st.mu.Lock()
 					alone = !st.outside && (!st.inStep || !st.effect)
@@ -276,6 +287,9 @@ func (st *runState) wrap(mods map[string]scripthost.Module) {
 				st.mu.Unlock()
 				if sends {
 					ctx = context.WithValue(ctx, untouchedKey{}, alone && !st.hooks.Draft)
+					if agreed {
+						ctx = context.WithValue(ctx, agreedKey{}, true)
+					}
 				}
 				v, err := call(ctx, a)
 				if errors.Is(err, ErrWaiting) {

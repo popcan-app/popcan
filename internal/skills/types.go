@@ -10,7 +10,7 @@ const Declarations = `declare module "popcan" {
     mutates?: boolean
     /**
      * What a mistake would cost. Before the first change of a function that pays, the owner confirms the payment; one that
-     * sends or deletes asks too when the owner turned auto-approve off. Mark honestly: Popcan knows a payment only by this.
+     * sends or deletes asks too unless the owner lets agents do it on their own. Mark honestly: Popcan knows a payment only by this.
      */
     risk?: ("pays" | "sends" | "deletes" | "signsIn")[]
     timeoutMs?: number

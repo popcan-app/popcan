@@ -119,8 +119,12 @@ func newSignInEnv(t *testing.T, opts ...Option) *signInEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := settings.New(st.Q, time.Now, settings.Builtin).Set(ctx, "devices.provider", "fake"); err != nil {
-		t.Fatal(err)
+	for k, v := range map[string]string{
+		"devices.provider": "fake", "agents.signIn": "saved", "agents.send": "limit", "agents.delete": "yes", "agents.payLimit": "1000", "agents.payDayLimit": "1000",
+	} {
+		if err := settings.New(st.Q, time.Now, settings.Builtin).Set(ctx, k, v); err != nil {
+			t.Fatal(err)
+		}
 	}
 	_ = st.Close()
 	e := &signInEnv{t: t, dir: dir, log: &lockedBuffer{}, wire: &lockedBuffer{}}
@@ -143,6 +147,10 @@ func newSignInEnv(t *testing.T, opts ...Option) *signInEnv {
 	t.Cleanup(e.srv.Close)
 	return e
 }
+
+func (e *signInEnv) alone() { e.set("agents.send", "limit"); e.set("agents.delete", "yes") }
+
+func (e *signInEnv) asksFirst() { e.set("agents.send", "ask"); e.set("agents.delete", "ask") }
 
 func (e *signInEnv) mcp(token string) *sdk.ClientSession {
 	e.t.Helper()
@@ -851,7 +859,7 @@ func (e *signInEnv) waitingSkill() {
 		e.t.Fatal(err)
 	}
 	e.approve("com-example-shop")
-	if err := e.a.Settings.Set(ctx, "approvals.pays", "true"); err != nil {
+	if err := e.a.Settings.Set(ctx, "agents.spend", "limit"); err != nil {
 		e.t.Fatal(err)
 	}
 	c := skillSignIns{e.a}.caller(skillCaller("com-example-shop"))

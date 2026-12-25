@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/popcan-app/popcan/internal/agentpolicy"
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/mail"
 	"github.com/popcan-app/popcan/internal/numbers"
@@ -62,7 +63,7 @@ func TestSkillMailFollowsAgentPolicies(t *testing.T) {
 		t.Fatalf("a call without a principal saw %d messages", len(l.Items))
 	}
 
-	_ = a.Settings.Set(ctx, mail.KeyAgentSend, mail.SendAsk)
+	_ = a.Settings.Set(ctx, mail.KeyAgentSend, agentpolicy.Ask)
 	r, err := m.Send(ctx, agent, skills.MailDraft{To: []string{"bo@example.net"}, Subject: "Hi", Text: "Hello"})
 	if err != nil || r.Status != skills.SendPending || r.ID == "" {
 		t.Fatal(err, r)
@@ -72,10 +73,6 @@ func TestSkillMailFollowsAgentPolicies(t *testing.T) {
 	}
 	if _, err := m.Send(ctx, agent, skills.MailDraft{To: []string{"bo@example.net"}, Text: "x", From: "other@example.net"}); !errors.Is(err, skills.ErrCommInvalid) {
 		t.Fatal(err)
-	}
-	_ = a.Settings.Set(ctx, mail.KeyAgentSend, mail.SendReplies)
-	if _, err := m.Send(ctx, agent, skills.MailDraft{To: []string{"bo@example.net"}, Text: "x"}); !errors.Is(err, skills.ErrCommDenied) {
-		t.Fatalf("replies policy let a new message through: %v", err)
 	}
 	if _, err := m.Reply(ctx, agent, codes[0].ID, "Thanks"); err != nil {
 		t.Fatalf("reply to a readable message: %v", err)
