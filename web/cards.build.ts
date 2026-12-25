@@ -10,7 +10,7 @@ const web = fileURLToPath(new URL("./", import.meta.url))
 const out = join(web, "../internal/cards/static")
 const licences = join(web, "../internal/webui/static/.vite/licenses.md")
 
-const CARDS: { name: string; title: string; plain?: boolean; folds?: false }[] = [
+const CARDS: { name: string; title: string; plain?: boolean; folds?: false; slides?: false }[] = [
   { name: "ask", title: "Question" },
   { name: "code", title: "Code" },
   { name: "diff", title: "Changes" },
@@ -20,9 +20,9 @@ const CARDS: { name: string; title: string; plain?: boolean; folds?: false }[] =
   { name: "skill-diff", title: "Skill changes" },
   { name: "wallet", title: "Wallet" },
   { name: "widget-preview", title: "Widget preview", folds: false },
-  { name: "widget", title: "Widget" },
-  { name: "page", title: "Page", plain: true },
-  { name: "variants", title: "Variants" },
+  { name: "widget", title: "Widget", slides: false },
+  { name: "page", title: "Page", plain: true, slides: false },
+  { name: "variants", title: "Variants", slides: false },
 ]
 const MAX_BYTES = 1 << 20
 
@@ -71,6 +71,15 @@ const noList = swap("popcan-card-no-list", {
     .join("\n"),
 })
 
+// Nothing in a card is dragged, and only a mark that slides from one choice to another moves with the layout.
+const noDrag = swap("popcan-card-no-drag", {
+  "/framer-motion/dist/es/motion/features/drag.mjs": "export const drag = {}",
+})
+const noSlide = swap("popcan-card-no-slide", {
+  "/framer-motion/dist/es/motion/features/layout.mjs": "export const layout = {}",
+})
+const sliding = /\/vendor\/label\/ui\/src\/(?:motion\/indicator|components\/(?:tabs|segmented-control))\.tsx$/
+
 const known = new Set(
   [...(await Bun.file(licences).text()).matchAll(/^## (\S+) - (\S+) \(/gm)].map((m) => `${m[1]} ${m[2]}`),
 )
@@ -89,6 +98,8 @@ async function make(card: (typeof CARDS)[number]) {
       ownMessages,
       ...(card.plain ? [plainCode] : []),
       ...(card.folds === false ? [noList] : []),
+      noDrag,
+      ...(card.slides === false ? [noSlide] : []),
       react(),
       tailwindcss(),
     ],
@@ -115,6 +126,8 @@ async function make(card: (typeof CARDS)[number]) {
   }
   if (scripts.length !== 1) throw new Error(`${card.name}: ${scripts.length} scripts, want one`)
   for (const id of modules) {
+    if (card.slides === false && sliding.test(id))
+      throw new Error(`${card.name}: ${id} slides, but the card has no layout`)
     const pkg = await packageOf(id)
     if (pkg && !known.has(pkg)) throw new Error(`${card.name}: ${pkg} is not in the panel's licence report`)
   }
