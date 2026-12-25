@@ -15,7 +15,7 @@ import (
 
 const (
 	labelTunnel     = "app.popcan.tunnel"
-	labelTunnelRole = "app.popcan.tunnel.role"
+	labelTunnelRole = labelTunnel + ".role"
 
 	tunnelUser   = "65532:65532"
 	tunnelMemory = 256 << 20
@@ -40,7 +40,12 @@ func NewTunnel(owner, image string, cfg func(context.Context) Config) *Tunnel {
 }
 
 func tunnelConfig(owner, role, image, network string) containerConfig {
-	cc := containerConfig{Image: image, User: tunnelUser, WorkingDir: "/", Labels: map[string]string{labelTunnel: owner, labelTunnelRole: role}}
+	return confined(image, network, map[string]string{labelTunnel: owner, labelTunnelRole: role})
+}
+
+// confined is a container that does one piece of work of the server and is trusted with nothing else.
+func confined(image, network string, labels map[string]string) containerConfig {
+	cc := containerConfig{Image: image, User: tunnelUser, WorkingDir: "/", Labels: labels}
 	hc := &cc.HostConfig
 	hc.NetworkMode = network
 	hc.CapDrop = []string{"ALL"}
@@ -80,25 +85,11 @@ func (t *Tunnel) Run(ctx context.Context, key string, carry func(context.Context
 		_ = t.p.removeContainer(ctx, e, helper)
 		_ = t.p.removeContainer(ctx, e, walls)
 	}()
-	wc := tunnelConfig(t.owner, "fence", image.ref, "none")
-	wc.Cmd, wc.OpenStdin, wc.StdinOnce = []string{"sidecar", "fence"}, true, true
-	if err := t.p.createContainer(ctx, e, walls, wc); err != nil {
+	streams, err := t.p.wall(ctx, e, walls, tunnelConfig(t.owner, "fence", image.ref, "none"), "sidecar", "fence")
+	if err != nil {
 		return err
 	}
-	rw, err := e.duplex(ctx, "/containers/"+url.PathEscape(walls)+"/attach", url.Values{"stream": {"1"}, "stdin": {"1"}, "stdout": {"1"}})
-	if err != nil {
-		return mapErr(err)
-	}
-	out, in := io.Pipe()
-	streams := &runnerConn{Reader: out, Writer: rw, close: sync.OnceValue(func() error {
-		_ = out.Close()
-		return rw.Close()
-	})}
 	defer func() { _ = streams.Close() }()
-	if err := t.p.startContainer(ctx, e, walls); err != nil {
-		return mapErr(err)
-	}
-	go func() { _ = in.CloseWithError(demux(in, rw)) }()
 
 	hc := tunnelConfig(t.owner, "helper", t.image, "container:"+walls)
 	hc.Cmd = fence.HelperArgs(tunnelDir + "/" + tunnelKey)
@@ -128,20 +119,48 @@ func (t *Tunnel) Run(ctx context.Context, key string, carry func(context.Context
 	return <-ended
 }
 
-// Sweep removes the containers an earlier run of this server left behind, helpers before the fences they stand in.
+// wall starts a container with no network but its loopback and hands over its standard streams.
+func (p *Provider) wall(ctx context.Context, e *engine, name string, cc containerConfig, cmd ...string) (io.ReadWriteCloser, error) {
+	cc.Cmd, cc.OpenStdin, cc.StdinOnce = cmd, true, true
+	if err := p.createContainer(ctx, e, name, cc); err != nil {
+		return nil, err
+	}
+	rw, err := e.duplex(ctx, "/containers/"+url.PathEscape(name)+"/attach", url.Values{"stream": {"1"}, "stdin": {"1"}, "stdout": {"1"}})
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	out, in := io.Pipe()
+	streams := &runnerConn{Reader: out, Writer: rw, close: sync.OnceValue(func() error {
+		_ = out.Close()
+		return rw.Close()
+	})}
+	if err := p.startContainer(ctx, e, name); err != nil {
+		_ = streams.Close()
+		return nil, mapErr(err)
+	}
+	go func() { _ = in.CloseWithError(demux(in, rw)) }()
+	return streams, nil
+}
+
+// Sweep removes the containers an earlier run of this server left behind.
 func (t *Tunnel) Sweep(ctx context.Context) error {
-	_, e := t.p.config(ctx)
+	return t.p.sweep(ctx, labelTunnel, t.owner)
+}
+
+// sweep removes helpers before the fences they stand in.
+func (p *Provider) sweep(ctx context.Context, label, owner string) error {
+	_, e := p.config(ctx)
 	var errs []error
 	for _, role := range []string{"helper", "fence"} {
 		var found []struct {
 			ID string `json:"Id"`
 		}
-		q := mergeQ(filters(map[string][]string{"label": {labelTunnel + "=" + t.owner, labelTunnelRole + "=" + role}}), url.Values{"all": {"1"}})
+		q := mergeQ(filters(map[string][]string{"label": {label + "=" + owner, label + ".role=" + role}}), url.Values{"all": {"1"}})
 		if err := e.do(ctx, http.MethodGet, "/containers/json", q, nil, &found); err != nil {
 			return mapErr(err)
 		}
 		for _, c := range found {
-			if err := t.p.removeContainer(ctx, e, c.ID); !errors.Is(err, devices.ErrExists) {
+			if err := p.removeContainer(ctx, e, c.ID); !errors.Is(err, devices.ErrExists) {
 				errs = append(errs, err)
 			}
 		}

@@ -4174,7 +4174,7 @@ These details were decided by the agent and may be revisited.
 
 ## 369. Backups will be kept by restic, run as a program in a container (2026-12-25, will amend 61, 272, 274, 337)
 
-The maintainer decided on restic. The details are the agent's and may be revisited. The engine, its places and the commands its container runs are here with their tests. The container itself comes after them, together with its removal by `popcan-uninstall`. Nothing in Popcan calls any of it yet, and today's archives and their key work as before until Popcan's own backup moves over.
+The maintainer decided on restic. The details are the agent's and may be revisited. The engine, its container and its places are here with their tests; nothing in Popcan calls them yet, and today's archives and their key work as before until Popcan's own backup moves over.
 
 - **A finished format instead of our own.** Each backup of 61 is a whole archive, and only Popcan opens it. restic stores what changed, checks what lies at a place, speaks SFTP and S3, and opens the backups without Popcan.
 - **A program and not a library.** restic keeps its Go packages internal and promises nothing about them; its commands, exit codes and JSON are documented. So its memory, its faults and its access stay outside the server. The price is one container and about a second for each step, and about 39 MB in the image. The version is pinned by checksum in the image and in `mise.toml`, and changes only with a release of Popcan.
@@ -4188,7 +4188,7 @@ The maintainer decided on restic. The details are the agent's and may be revisit
   - A place sees when backups come and how large they are, and can delete or hold them back. It cannot read them, and a changed byte is found by a check that reads the data.
 - **One server writes to an area.** Which one is written into the area as the name of a key nobody knows. It is looked at before each piece of work and is no lock.
 - **Lost in a copy of a volume**: sockets, `trusted.*` and `security.selinux`. Restic says nothing about it when it is not root. Whether the phone misses the last one is seen with a real phone.
-- **The tests with the real program take more than the 5 seconds of TEST-12**, up to 20 on a busy Mac, because restic derives a key anew at every start. They run side by side. The ways through the container get their own part of the Podman job.
+- **The tests with the real program take more than the 5 seconds of TEST-12**, up to 20 on a busy Mac, because restic derives a key anew at every start. They run side by side. The ways through the container run in their own part of the Podman job.
 - **Not verified**: a real cloud, a NAS, a second disk, a real phone's data, and a place that is slow. The test of a place took 8 to 22 seconds on a small virtual machine with the servers beside it, so it has a minute.
 
 ## 370. A computer at home that sleeps (2026-12-25, amends 179, 307, 360, 367, 368)

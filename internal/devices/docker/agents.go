@@ -348,7 +348,9 @@ type closer struct {
 func (c closer) Close() error { return c.close() }
 
 // demux copies the standard output out of Docker's multiplexed stream.
-func demux(out io.Writer, in io.Reader) error {
+func demux(out io.Writer, in io.Reader) error { return demuxBoth(out, io.Discard, in) }
+
+func demuxBoth(out, said io.Writer, in io.Reader) error {
 	var head [8]byte
 	for {
 		if _, err := io.ReadFull(in, head[:]); err != nil {
@@ -359,7 +361,7 @@ func demux(out io.Writer, in io.Reader) error {
 		}
 		dst := out
 		if head[0] != 1 {
-			dst = io.Discard
+			dst = said
 		}
 		if _, err := io.CopyN(dst, in, int64(binary.BigEndian.Uint32(head[4:]))); err != nil {
 			return err
