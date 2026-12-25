@@ -97,6 +97,7 @@ const waits = {
 
 const box = () => document.querySelector('[data-slot="chat-composer"]')
 const pay = () => holding("12.50", '[aria-label="' + t("agentp.chat.waiting") + '"] button')
+const model = () => holding(t("agentp.chat.noModel"), '[data-slot="chat-composer"] button')
 
 test("while a question waits the box is one line, and its button steps back when the owner writes", async () => {
   setNarrow(true)
@@ -109,9 +110,11 @@ test("while a question waits the box is one line, and its button steps back when
   app = await openPage("/agent/chat_1", Agent)
   const filled = (await until(pay, "Pay")).className
   expect(box()?.getAttribute("data-variant")).toBe("line")
+  expect(model()).toBeFalsy()
   const field = document.querySelector("textarea")
   await type("textarea", "Is there a cheaper one?")
   await until(() => box()?.getAttribute("data-variant") === "framed", "the whole box")
+  expect(model()).toBeTruthy()
   expect(document.querySelector("textarea")).toBe(field)
   expect(pay()?.className).not.toBe(filled)
   await type("textarea", "")

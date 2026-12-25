@@ -328,18 +328,20 @@ function ChatPane({
           onValueChange={state.setDraft}
           placeholder={t(asked ? "requests.chat.else" : "agent.chats.placeholder")}
           context={
-            <>
-              <PickChip
-                label={t("agent.inspector.chat.agent")}
-                icon={<Bot aria-hidden />}
-                text={conn?.name ?? t("agentp.chat.noModel")}
-                value={conn?.id ?? ""}
-                options={connections.map((c) => [c.id, c.name] as const)}
-                disabled={live || !chat || connections.length === 0}
-                onPick={state.pick}
-              />
-              <FileChips files={state.attachments.files} disabled={!canSend} onRemove={state.attachments.remove} />
-            </>
+            line ? undefined : (
+              <>
+                <PickChip
+                  label={t("agent.inspector.chat.agent")}
+                  icon={<Bot aria-hidden />}
+                  text={conn?.name ?? t("agentp.chat.noModel")}
+                  value={conn?.id ?? ""}
+                  options={connections.map((c) => [c.id, c.name] as const)}
+                  disabled={live || !chat || connections.length === 0}
+                  onPick={state.pick}
+                />
+                <FileChips files={state.attachments.files} disabled={!canSend} onRemove={state.attachments.remove} />
+              </>
+            )
           }
           onSend={state.send}
           {...(canSend ? { onAttach: picker.pick } : {})}
