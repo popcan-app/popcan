@@ -267,9 +267,14 @@ func TestAHiddenKeyIsGone(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	f, _ := os.OpenFile(svc.file(after.ID), os.O_WRONLY, 0)
-	_, _ = f.WriteAt([]byte{0xff}, int64(headerLen+10))
-	_ = f.Close()
+	raw, err := os.ReadFile(svc.file(after.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw[headerLen+10] ^= 0xff
+	if err := os.WriteFile(svc.file(after.ID), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := svc.Restore(ctx, after.ID, RestoreRequest{RecoveryKey: k.RecoveryKey}); !errors.Is(err, ErrArchive) {
 		t.Fatalf("tampered archive %v", err)
 	}
