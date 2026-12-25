@@ -185,18 +185,8 @@ func (s *Service) run(ctx context.Context, p plan, devs Devices, report func(n, 
 			return BackupRestore{}, err
 		}
 	}
-	res := BackupRestore{ID: p.it.ID, NeedsRestart: true, DevicesSkipped: !p.it.KeyHere}
-	if len(m.Devices) > 0 {
-		refs, err := taken(ctx, devs, m)
-		own := ownSnapshot(m.Devices, refs)
-		if res.DevicesSkipped = err == nil && len(own) == 0; len(own) > 0 {
-			err = devs.Restore(ctx, own)
-		}
-		if err != nil {
-			_ = os.RemoveAll(s.staging())
-			return BackupRestore{}, err
-		}
-	}
+	// The phone never goes back with the server: the server changes at the next start or not at all, the phone at once.
+	res := BackupRestore{ID: p.it.ID, NeedsRestart: true, DevicesSkipped: !p.it.KeyHere || len(m.Devices) > 0}
 	if err := os.WriteFile(filepath.Join(s.staging(), pendingFile), []byte(p.it.ID), 0o600); err != nil {
 		_ = os.RemoveAll(s.staging())
 		return BackupRestore{}, err

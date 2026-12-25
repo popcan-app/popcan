@@ -247,51 +247,40 @@ func dropArchive(t *testing.T, svc *Service, name string, m Manifest) {
 	}
 }
 
-func TestOnlyTheOwnSnapshotOfAnArchiveIsRestored(t *testing.T) {
+func TestTheServerComesBackWithoutThePhone(t *testing.T) {
 	t.Parallel()
 	id := ids.New(idPrefix)
 	own, foreign := BackupDeviceSnapshot{Device: fleet.PhoneID, Ref: id + "/phone"}, BackupDeviceSnapshot{Device: fleet.PhoneID, Ref: "owners-own-snapshot"}
-	broken := errors.New("the engine does not answer")
-	for _, tc := range []struct {
-		name     string
-		named    []BackupDeviceSnapshot
-		devs     *FakeDevices
-		restored string
-		skipped  bool
-		err      error
+	for name, tc := range map[string]struct {
+		named []BackupDeviceSnapshot
+		phone []BackupDeviceSnapshot
+		err   error
 	}{
-		{"own", []BackupDeviceSnapshot{foreign, own}, &FakeDevices{}, own.Ref, false, nil},
-		{"foreign", []BackupDeviceSnapshot{foreign}, &FakeDevices{}, "", true, nil},
-		{"gone", []BackupDeviceSnapshot{own}, &FakeDevices{Gone: true}, "", true, nil},
-		{"none", nil, &FakeDevices{TakenErr: broken}, "", false, nil},
-		{"not asked", []BackupDeviceSnapshot{own}, &FakeDevices{TakenErr: broken}, "", false, broken},
+		"own":     {[]BackupDeviceSnapshot{foreign, own}, []BackupDeviceSnapshot{own}, nil},
+		"foreign": {[]BackupDeviceSnapshot{foreign}, nil, ErrNotFound},
+		"none":    {nil, nil, ErrNotFound},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			svc, _, data, c := setup(t)
+		t.Run(name, func(t *testing.T) {
+			svc, _, _, c := setup(t)
 			c.t = time.Now().Add(time.Hour)
 			dropArchive(t, svc, id, Manifest{Format: 2, ID: id, Devices: tc.named})
-			tc.devs.Snaps = []BackupDeviceSnapshot{{Device: fleet.PhoneID}}
-			svc.SetDevices(&FakeDevices{Snaps: tc.devs.Snaps})
+			devs := &FakeDevices{Snaps: []BackupDeviceSnapshot{{Device: fleet.PhoneID}}}
+			svc.SetDevices(devs)
 			if err := svc.Adopt(t.Context()); err != nil {
 				t.Fatal(err)
 			}
-			svc.SetDevices(tc.devs)
 			r, err := svc.Restore(t.Context(), id, RestoreRequest{})
-			if !errors.Is(err, tc.err) || r.DevicesSkipped != tc.skipped || r.NeedsRestart != (tc.err == nil) {
-				t.Fatalf("%+v %v", r, err)
+			if err != nil || !r.NeedsRestart || r.DevicesSkipped != (len(tc.named) > 0) || len(devs.Restored) != 0 {
+				t.Fatalf("%+v %v %+v", r, err, devs.Restored)
 			}
-			var got, want []BackupDeviceSnapshot
-			for _, s := range tc.devs.Restored {
-				got = append(got, s...)
+			if err := svc.CancelRestore(); err != nil || len(devs.Restored) != 0 {
+				t.Fatalf("%v %+v", err, devs.Restored)
 			}
-			if tc.restored != "" {
-				want = []BackupDeviceSnapshot{{Device: fleet.PhoneID, Ref: tc.restored}}
+			if _, err := svc.Restore(t.Context(), id, RestoreRequest{PhoneOnly: true}); !errors.Is(err, tc.err) {
+				t.Fatal(err)
 			}
-			if !slices.Equal(got, want) {
+			if got := slices.Concat(devs.Restored...); !slices.Equal(got, tc.phone) {
 				t.Fatalf("restored %+v", got)
-			}
-			if _, err := os.Stat(filepath.Join(data, "restore")); tc.err != nil && !errors.Is(err, os.ErrNotExist) {
-				t.Fatal("staging left:", err)
 			}
 		})
 	}
