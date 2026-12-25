@@ -233,6 +233,7 @@ func (p *Popcan) doing(w BackupWork) func(engine.Progress) {
 	p.mu.Lock()
 	p.work = &w
 	p.mu.Unlock()
+	p.s.named()
 	return func(x engine.Progress) {
 		pct := percent(x)
 		p.mu.Lock()
@@ -300,7 +301,7 @@ type piece struct {
 func (p *Popcan) pump(ctx context.Context) {
 	done := map[string]bool{}
 	for ctx.Err() == nil {
-		if _, err := p.s.begin(); err != nil {
+		if !p.s.shortTurn() {
 			return
 		}
 		more := p.prepare(ctx) == nil && p.next(ctx, done)

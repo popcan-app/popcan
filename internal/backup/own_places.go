@@ -145,7 +145,7 @@ func (p *Popcan) SavePlace(ctx context.Context, id string, in BackupPlaceInput) 
 	if id == places.Here {
 		return BackupPlaceTest{}, ErrInvalid
 	}
-	if _, err := p.s.begin(); err != nil {
+	if _, err := p.s.turn(ctx); err != nil {
 		return BackupPlaceTest{}, err
 	}
 	defer p.again()
@@ -240,7 +240,7 @@ func (p *Popcan) TestPlace(ctx context.Context, id string) (BackupPlaceTest, err
 	if err != nil {
 		return BackupPlaceTest{}, err
 	}
-	if _, err := p.s.begin(); err != nil {
+	if _, err := p.s.turn(ctx); err != nil {
 		return BackupPlaceTest{}, err
 	}
 	defer p.again()
@@ -259,9 +259,10 @@ func (p *Popcan) RemovePlace(ctx context.Context, id string) error {
 	if id == places.Here {
 		return ErrInvalid
 	}
-	if _, err := p.s.begin(); err != nil {
+	if _, err := p.s.turn(ctx); err != nil {
 		return err
 	}
+	defer p.kick()
 	defer p.end()
 	p.plans.Lock()
 	defer p.plans.Unlock()

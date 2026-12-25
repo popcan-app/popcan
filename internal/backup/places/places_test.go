@@ -243,7 +243,8 @@ func TestADiskLeadsNowhereElse(t *testing.T) {
 	}
 	gone := disk()
 	gone.Folder = "unplugged"
-	if _, err := b.Save(t.Context(), gone, nil); !errors.Is(err, engine.ErrPlaceGone) {
+	var tr *Trouble
+	if _, err := b.Save(t.Context(), gone, nil); !errors.As(err, &tr) || tr.Step != StepReach || !errors.Is(err, engine.ErrPlaceGone) {
 		t.Error(err)
 	}
 	p := save(t, b, disk())

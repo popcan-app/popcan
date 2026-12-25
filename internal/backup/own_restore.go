@@ -96,7 +96,7 @@ func (p *Popcan) Restore(ctx context.Context, id, place string) (OwnRestoring, e
 	if err != nil {
 		return OwnRestoring{}, err
 	}
-	if _, err := p.s.begin(); err != nil {
+	if _, err := p.s.turn(ctx); err != nil {
 		return OwnRestoring{}, err
 	}
 	if err := p.able(ctx); err != nil {
@@ -279,10 +279,11 @@ func (p *Popcan) clearStaging() error {
 	return os.RemoveAll(p.s.staging())
 }
 
-func (p *Popcan) CancelRestore(context.Context) error {
-	if _, err := p.s.begin(); err != nil {
+func (p *Popcan) CancelRestore(ctx context.Context) error {
+	if _, err := p.s.turn(ctx); err != nil {
 		return err
 	}
+	defer p.kick()
 	defer p.end()
 	p.mu.Lock()
 	p.last = nil

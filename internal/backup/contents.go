@@ -302,7 +302,7 @@ func (p *Popcan) FilesWaiting() int {
 
 // RestoreApps writes the waiting files back, app by app, and forgets those that are done. It answers how many files still wait.
 func (p *Popcan) RestoreApps(ctx context.Context, r AppRestorer) (int, error) {
-	if _, err := p.s.begin(); err != nil {
+	if _, err := p.s.turn(ctx); err != nil {
 		return p.FilesWaiting(), nil
 	}
 	defer p.s.end()

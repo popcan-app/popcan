@@ -95,12 +95,11 @@ func (a *App) wireBackups(ctx context.Context, now func() time.Time) error {
 		if err != nil {
 			return err
 		}
-		self := ""
-		if contained {
-			self, _ = os.Hostname()
-		}
+		reach := a.engineConfig()
 		runner := docker.NewBackups(owner, func(ctx context.Context) docker.Config {
-			return docker.Config{Socket: a.Settings.Get(ctx, "docker.socket"), SidecarImage: a.Settings.Get(ctx, "devices.sidecarImage"), Self: self, Log: a.Log}
+			c := reach(ctx)
+			c.SidecarImage = a.Settings.Get(ctx, "devices.sidecarImage")
+			return c
 		})
 		eng, sweep = restic.New(runner), runner.Sweep
 	}

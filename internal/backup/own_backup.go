@@ -31,7 +31,7 @@ func (p *Popcan) able(ctx context.Context) error {
 }
 
 func (p *Popcan) Create(ctx context.Context) (OwnBackup, error) {
-	if _, err := p.s.begin(); err != nil {
+	if _, err := p.s.turn(ctx); err != nil {
 		return OwnBackup{}, err
 	}
 	err := p.able(ctx)
@@ -55,7 +55,7 @@ func (p *Popcan) CreateNow(ctx context.Context) (OwnBackup, error) {
 }
 
 func (p *Popcan) createNow(ctx context.Context, trigger string) (OwnBackup, error) {
-	if _, err := p.s.begin(); err != nil {
+	if _, err := p.s.turn(ctx); err != nil {
 		return OwnBackup{}, err
 	}
 	defer p.kick()
@@ -397,7 +397,11 @@ func (p *Popcan) bring(ctx context.Context, row *db.BackupArea) error {
 		}); err != nil {
 			return err
 		}
-		if err := p.with(ctx, row, true, func(a engine.Area) error { return p.eng.Copy(ctx, at, a, snaps) }); err != nil {
+		if err := p.with(ctx, row, true, func(a engine.Area) error {
+			err := p.eng.Copy(ctx, at, a, snaps)
+			p.measure(row, a)
+			return err
+		}); err != nil {
 			if errors.Is(err, engine.ErrDamaged) || errors.Is(err, engine.ErrNotFound) {
 				delete(p.looked, src.ID)
 				return errors.Join(err, p.check(ctx, &src, 0, 0))

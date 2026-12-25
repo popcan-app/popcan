@@ -41,6 +41,8 @@ const (
 
 	codeInterrupted = "interrupted"
 
+	shortWork = 20 * time.Second
+
 	weeklyEvery = 6 * 24 * time.Hour
 	failedKeep  = 30 * 24 * time.Hour
 )
@@ -129,12 +131,16 @@ type BackupRestore struct {
 
 // Service keeps the copies of the phone. Popcan is beside it and shares its one turn for work.
 type Service struct {
-	db       *sql.DB
-	q        *db.Queries
-	data     string
-	now      func() time.Time
-	mu       sync.Mutex
-	running  bool
+	db      *sql.DB
+	q       *db.Queries
+	data    string
+	now     func() time.Time
+	mu      sync.Mutex
+	running bool
+	// short is work without a name in the status, queue how many wait for its end.
+	short    bool
+	queue    int
+	changed  chan struct{}
 	devices  Devices
 	failures func(ctx context.Context, id, code string)
 	progress *BackupRestoreState
@@ -155,7 +161,7 @@ type Service struct {
 
 func New(sqldb *sql.DB, q *db.Queries, dataDir string, now func() time.Time) *Service {
 	life, stop := context.WithCancel(context.Background())
-	return &Service{life: life, stop: stop, db: sqldb, q: q, data: dataDir, now: now, rename: os.Rename, sync: syncPath}
+	return &Service{changed: make(chan struct{}), life: life, stop: stop, db: sqldb, q: q, data: dataDir, now: now, rename: os.Rename, sync: syncPath}
 }
 
 func (s *Service) Wait() { s.bg.Wait() }
@@ -192,9 +198,31 @@ func (s *Service) OnFinished(f func(ctx context.Context, id string)) { s.finishe
 
 func (s *Service) staging() string { return filepath.Join(s.data, dirStaging) }
 
-func (s *Service) begin() (Devices, error) {
+// turn takes the turn for work. It waits a little for a short piece that has no name in the status, since the caller
+// could not know of it, and answers ErrBusy for any other.
+func (s *Service) turn(ctx context.Context) (Devices, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.queue++
+	defer func() { s.queue-- }()
+	late := time.NewTimer(shortWork)
+	defer late.Stop()
+	for s.running && s.short {
+		changed := s.changed
+		s.mu.Unlock()
+		out := false
+		select {
+		case <-changed:
+		case <-late.C:
+			out = true
+		case <-ctx.Done():
+			out = true
+		}
+		s.mu.Lock()
+		if out {
+			break
+		}
+	}
 	if s.running {
 		return nil, ErrBusy
 	}
@@ -202,9 +230,34 @@ func (s *Service) begin() (Devices, error) {
 	return s.devices, nil
 }
 
+// shortTurn takes the turn for a piece nobody asked for, unless somebody waits.
+func (s *Service) shortTurn() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.running || s.queue > 0 {
+		return false
+	}
+	s.running, s.short = true, true
+	return true
+}
+
+// named says that the work that goes on is in the status from now on.
+func (s *Service) named() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.short = false
+	s.tell()
+}
+
+// tell wakes who waits in turn. The caller holds the lock.
+func (s *Service) tell() {
+	close(s.changed)
+	s.changed = make(chan struct{})
+}
+
 // Start makes a copy of the phone in the background and answers the one that began. after runs when it is over.
 func (s *Service) Start(ctx context.Context, after func(context.Context)) (BackupItem, error) {
-	devs, err := s.begin()
+	devs, err := s.turn(ctx)
 	if err != nil {
 		return BackupItem{}, err
 	}
@@ -229,7 +282,8 @@ func (s *Service) Start(ctx context.Context, after func(context.Context)) (Backu
 
 func (s *Service) end() {
 	s.mu.Lock()
-	s.running = false
+	s.running, s.short = false, false
+	s.tell()
 	s.mu.Unlock()
 }
 
@@ -305,7 +359,7 @@ func (s *Service) CreateWeekly(ctx context.Context) (BackupItem, error) {
 
 // copyPhone answers a finished copy also beside an error, when the phone did not come back in time.
 func (s *Service) copyPhone(ctx context.Context, trigger, label string) (BackupItem, error) {
-	devs, err := s.begin()
+	devs, err := s.turn(ctx)
 	if err != nil {
 		return BackupItem{}, err
 	}

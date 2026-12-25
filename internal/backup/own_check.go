@@ -203,7 +203,7 @@ func (p *Popcan) onPlace(ctx context.Context, place string, f func(context.Conte
 	if _, err := p.book.Get(place); err != nil {
 		return err
 	}
-	if _, err := p.s.begin(); err != nil {
+	if _, err := p.s.turn(ctx); err != nil {
 		return err
 	}
 	err := p.able(ctx)
@@ -383,7 +383,7 @@ func (p *Popcan) Upkeep(ctx context.Context) (int, error) {
 }
 
 func (p *Popcan) turn(ctx context.Context, area string, f func(context.Context, *db.BackupArea) error) error {
-	if _, err := p.s.begin(); err != nil {
+	if _, err := p.s.turn(ctx); err != nil {
 		return err
 	}
 	defer p.end()

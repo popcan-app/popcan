@@ -231,7 +231,7 @@ func (p *Popcan) PutKey(ctx context.Context, typed string) (BackupKeyFacts, erro
 	if err != nil {
 		return BackupKeyFacts{}, err
 	}
-	if _, err := p.s.begin(); err != nil {
+	if _, err := p.s.turn(ctx); err != nil {
 		return BackupKeyFacts{}, err
 	}
 	defer p.kick()
@@ -287,7 +287,7 @@ func (p *Popcan) opensAny(ctx context.Context, text string) error {
 }
 
 func (p *Popcan) ChangeKey(ctx context.Context) (BackupKeyFacts, error) {
-	if _, err := p.s.begin(); err != nil {
+	if _, err := p.s.turn(ctx); err != nil {
 		return BackupKeyFacts{}, err
 	}
 	defer p.again()
@@ -320,7 +320,7 @@ func (p *Popcan) ChangeKey(ctx context.Context) (BackupKeyFacts, error) {
 }
 
 func (p *Popcan) StartOver(ctx context.Context) (BackupKeyFacts, error) {
-	if _, err := p.s.begin(); err != nil {
+	if _, err := p.s.turn(ctx); err != nil {
 		return BackupKeyFacts{}, err
 	}
 	defer p.again()

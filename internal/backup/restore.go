@@ -31,7 +31,7 @@ func (s *Service) StartRestore(ctx context.Context, id string) (BackupRestoreSta
 	if err != nil {
 		return BackupRestoreState{}, err
 	}
-	devs, err := s.begin()
+	devs, err := s.turn(ctx)
 	if err != nil {
 		return BackupRestoreState{}, err
 	}

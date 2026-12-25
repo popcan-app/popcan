@@ -184,8 +184,10 @@ func (b *Book) Save(ctx context.Context, in Place, test func(context.Context, Pl
 	undo := func() {}
 	if in.Kind == KindDisk && in.Folder != old.Folder {
 		var err error
-		if undo, err = b.mark(in); err != nil {
+		if undo, err = b.mark(in); errors.Is(err, ErrInvalid) {
 			return Place{}, err
+		} else if err != nil {
+			return Place{}, &Trouble{Step: StepReach, Err: err}
 		}
 	}
 	if test != nil {
