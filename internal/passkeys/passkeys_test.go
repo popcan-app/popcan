@@ -41,7 +41,7 @@ type fakeAsks struct {
 	options   []string
 	pick      string
 	hold      func()
-	withdrawn int
+	withdrawn []string
 }
 
 func (a *fakeAsks) Request(_ context.Context, c asks.Caller, r asks.Request) (asks.Ask, error) {
@@ -69,9 +69,9 @@ func (a *fakeAsks) Wait(_ context.Context, id string, _ time.Duration) (asks.Ask
 	return asks.Ask{ID: id, Status: a.status}, nil
 }
 
-func (a *fakeAsks) Withdraw(context.Context, string) {
+func (a *fakeAsks) Withdraw(_ context.Context, id string) {
 	a.mu.Lock()
-	a.withdrawn++
+	a.withdrawn = append(a.withdrawn, id)
 	a.mu.Unlock()
 }
 

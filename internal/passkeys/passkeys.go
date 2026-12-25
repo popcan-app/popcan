@@ -392,9 +392,10 @@ func (e *Engine) ask(ctx context.Context, r asks.Request) (asks.Ask, bool) {
 		return a, false
 	}
 	if a.Status == asks.StatusPending {
-		a, err = e.asks.Wait(ctx, a.ID, e.window)
+		id := a.ID
+		a, err = e.asks.Wait(ctx, id, e.window)
 		if err != nil || a.Status == asks.StatusPending {
-			e.asks.Withdraw(context.WithoutCancel(ctx), a.ID)
+			e.asks.Withdraw(context.WithoutCancel(ctx), id)
 		}
 	}
 	return a, err == nil

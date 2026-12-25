@@ -13,10 +13,11 @@ type waitingAsks struct {
 	waits chan struct{}
 }
 
-func (a waitingAsks) Wait(ctx context.Context, id string, _ time.Duration) (asks.Ask, error) {
+// Wait answers as the store does when it cannot read the request any more.
+func (a waitingAsks) Wait(ctx context.Context, _ string, _ time.Duration) (asks.Ask, error) {
 	close(a.waits)
 	<-ctx.Done()
-	return asks.Ask{ID: id, Status: asks.StatusPending}, ctx.Err()
+	return asks.Ask{}, ctx.Err()
 }
 
 func TestAnEndedRequestTakesItsQuestionBack(t *testing.T) {
@@ -32,7 +33,7 @@ func TestAnEndedRequestTakesItsQuestionBack(t *testing.T) {
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if w.withdrawn != 1 {
-		t.Fatalf("withdrawn %d times", w.withdrawn)
+	if len(w.withdrawn) != 1 || w.withdrawn[0] == "" {
+		t.Fatalf("withdrawn %q", w.withdrawn)
 	}
 }
