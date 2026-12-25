@@ -4461,6 +4461,8 @@ One file for moving, a second way in on the first page and a step of the setup f
 - **The key comes before the list of days**, against the drawing, which has the days first: when a backup was made is encrypted too.
 - **An upload comes in pieces** with the offset in the question, so it goes on after a broken line, a closed page and a restart. Rejected: tus, for one kind of upload from our own page.
 - **Nothing here changes before the last step.** Then the page asks for the old server to be off and only after that restarts. Popcan cannot know whether it is off.
+- **The address the backup came in at works until the owner has opened the old one here.** The restored server knows only the old address, which still leads to the old server, and would refuse the page it was restored from.
+- **The file goes when the key changes**, since it opens only with the key it was made with.
 - **The places of the old server are suggestions** until the owner accepts them, because the old one may still write there. Accepting takes over the areas there.
 - **SFTP asks for the password on the way in.** The key pair of the old server is in its backup, which is not open yet.
 - **The phone stays behind** until its area is part of Popcan's backups. The format and the page have the place for it, and `offered` hides it until then.

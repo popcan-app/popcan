@@ -123,7 +123,7 @@ test(
     await heading("Is the old server off?")
     expect(a.net.sent("POST", "/session/setup/restore/restart")).toEqual([])
     await click(await button("It is off, restart"))
-    await heading("Everything is here")
+    await heading("Your Popcan is here")
     expect(document.body.textContent).toContain("https://old.example still leads to the old one.")
     await click(await button("Sign in"))
     expect(a.done()).toBe(1)
@@ -151,7 +151,7 @@ test(
     expect(document.body.textContent).toContain("podman restart popcan")
     expect(byText("button", "It is off, restart")).toBeUndefined()
     a.session.hasOwner = true
-    await heading("Everything is here")
+    await heading("Your Popcan is here")
   },
   waits,
 )

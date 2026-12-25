@@ -36,9 +36,9 @@ test("the file is made, loaded once by itself, and the next steps are said", asy
       <MovePage />
     </StatusProvider>,
   )
-  await until(() => byText("h2", "Take everything to another server"), "Take everything to another server")
+  await until(() => byText("h2", "Take Popcan to another server"), "Take Popcan to another server")
   await click(await button("Download"))
-  await until(() => byText("h2", "Packing everything"), "Packing everything")
+  await until(() => byText("h2", "Making the file"), "Making the file")
   expect(b.net.sent("POST", "/backups-move")).toEqual([{}])
   expect(clicked).toEqual([])
   b.finish()
@@ -47,7 +47,7 @@ test("the file is made, loaded once by itself, and the next steps are said", asy
   expect(clicked).toEqual(["/api/v1/backups-move/mv_1/file"])
   expect(document.body.textContent).toContain("podman stop popcan")
   await click(await button("Delete the file here"))
-  await until(() => byText("h2", "Take everything to another server"), "Take everything to another server")
+  await until(() => byText("h2", "Take Popcan to another server"), "Take Popcan to another server")
 }, 10_000)
 
 test("a place of the old server is used only after a yes", async () => {

@@ -59,10 +59,10 @@ You need the backup key of the old server (Backups → Backup key) and its backu
 
 Then install Popcan here, open its setup link, choose "I have a backup" and follow the page. It changes nothing before you have seen what is in the backup. In the end it asks you to turn the old server off for good (`podman stop popcan` there) and restarts. Sign in with the password of the old server.
 
-- **A large file** takes hours over the internet. The upload goes on after a broken line, also when you come back later and choose the same file. You can also copy the file by hand, and the page then lists it: `cp server.popcan /var/lib/popcan/backups/ && chown 65532:65532 /var/lib/popcan/backups/server.popcan`. Delete it there afterwards.
+- **A large file** takes hours over the internet. The upload goes on after a broken line, also when you come back later and choose the same file. The setup link works for 24 hours; when it ends before the upload does, print a new one with `podman exec popcan popcan setup-link` and go on there. You can also copy the file by hand, and the page then lists it: `cp server.popcan /var/lib/popcan/backups/ && chown 65532:65532 /var/lib/popcan/backups/server.popcan`. Delete it there afterwards.
 - **It works only before there is an owner.** On a server that has one, restore a backup of its own.
-- **The phone does not come with it**, it starts new here.
-- **Afterwards:** point your [address](ACCESS.md) to this server; passkeys work again as soon as it has the old one. Test a call and an SMS. Backups → Places asks whether to go on in the places of the old server; until you say so nothing is written there.
+- **The phone does not come with it**, it starts new here. The recordings of calls stay behind too.
+- **Afterwards:** point your [address](ACCESS.md) to this server; until you have opened it there, the address you brought the backup in at works too; passkeys work again as soon as it has the old one. Test a call and an SMS. Backups → Places asks whether to go on in the places of the old server; until you say so nothing is written there.
 
 **Without Popcan**, the file is a plain tar and [restic](https://restic.net) opens it. The key goes into a text file:
 
