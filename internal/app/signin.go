@@ -141,7 +141,7 @@ func (s skillSignIns) Fill(ctx context.Context, c skills.SignInCaller, f skills.
 type followAgent interface {
 	Get(ctx context.Context, id string) (agent.Chat, error)
 	Wait(ctx context.Context, id string, max time.Duration) (agent.Chat, error)
-	Send(ctx context.Context, id, text string) (agent.Chat, error)
+	GoOn(ctx context.Context, id, text string) (agent.Chat, error)
 }
 
 // waited is a sign-in or another request somebody waited for.
@@ -342,7 +342,11 @@ func (f *ownerFollow) chat(ctx context.Context, w waited) {
 		case c.Connection != "":
 			sctx = agent.AsOwner(ctx)
 		}
-		if _, err = f.agent.Send(sctx, c.ID, w.text); err == nil {
+		if _, err = f.agent.GoOn(sctx, c.ID, w.text); err == nil {
+			return
+		}
+		if errors.Is(err, agent.ErrStopped) {
+			w.changed(ctx, stoppedChat)
 			return
 		}
 		if !errors.Is(err, agent.ErrRunning) && !errors.Is(err, agent.ErrBusy) {

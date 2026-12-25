@@ -1047,7 +1047,7 @@ func (f *fakeChats) Wait(context.Context, string, time.Duration) (agent.Chat, er
 	return agent.Chat{ID: "chat_1", Status: agent.StatusIdle}, nil
 }
 
-func (f *fakeChats) Send(_ context.Context, _, text string) (agent.Chat, error) {
+func (f *fakeChats) GoOn(_ context.Context, _, text string) (agent.Chat, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.busy > 0 {

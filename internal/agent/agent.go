@@ -37,6 +37,7 @@ var (
 	ErrBudget     = errors.New("agent: the daily token budget is used up")
 	ErrBusy       = errors.New("agent: too many chats are running")
 	ErrRunning    = errors.New("agent: this chat is already running")
+	ErrStopped    = errors.New("agent: this chat was stopped")
 	ErrChatFull   = errors.New("agent: this chat is full, start a new one")
 	ErrNotFound   = errors.New("agent: chat not found")
 	ErrInvalid    = errors.New("agent: invalid message")
@@ -361,6 +362,9 @@ func (c Chat) Stopped() bool { return c.Status == StatusIdle && c.Error == stopp
 
 // Stop ends what a chat does. One that only waits for the owner waits no more.
 func (s *Service) Stop(ctx context.Context, id string) {
+	if s.Cancel(id) {
+		return
+	}
 	waits := false
 	if s.d.Inbox != nil {
 		p, err := s.d.Inbox.PendingForChat(ctx, id)
@@ -518,8 +522,17 @@ func (s *Service) Send(ctx context.Context, id, text string) (Chat, error) {
 	return s.SendFiles(ctx, id, text, Attached{})
 }
 
+// GoOn is Send after an answer of the owner. A chat that was stopped meanwhile stays stopped.
+func (s *Service) GoOn(ctx context.Context, id, text string) (Chat, error) {
+	return s.send(ctx, id, text, Attached{}, true)
+}
+
 // SendFiles is Send with files that were uploaded for the message.
 func (s *Service) SendFiles(ctx context.Context, id, text string, att Attached) (Chat, error) {
+	return s.send(ctx, id, text, att, false)
+}
+
+func (s *Service) send(ctx context.Context, id, text string, att Attached, goOn bool) (Chat, error) {
 	text = textcap.Clean(text, MaxText)
 	if text == "" {
 		return Chat{}, ErrInvalid
@@ -562,6 +575,13 @@ func (s *Service) SendFiles(ctx context.Context, id, text string, att Attached) 
 	if _, ok := s.live[id]; ok {
 		s.mu.Unlock()
 		return Chat{}, ErrRunning
+	}
+	if goOn {
+		now, err := s.d.Q.GetAgentChat(ctx, id)
+		if err != nil || now.Status == StatusIdle && now.Error == stopped {
+			s.mu.Unlock()
+			return Chat{}, cmp.Or(err, ErrStopped)
+		}
 	}
 	if !s.fits(chat, byOwner(ctx), p.External != "") {
 		s.mu.Unlock()

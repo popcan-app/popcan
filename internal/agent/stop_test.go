@@ -2,6 +2,7 @@ package agent_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -59,6 +60,12 @@ func TestStopOfAWaitingChatHoldsUntilTheNextMessage(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.svc.Stop(ctx, c.ID)
+	if got, _ := e.svc.Get(ctx, c.ID); !got.Stopped() {
+		t.Fatalf("%+v", got)
+	}
+	if _, err := e.svc.GoOn(ctx, c.ID, "The owner answered"); !errors.Is(err, agent.ErrStopped) {
+		t.Fatalf("an answer starts a stopped chat again: %v", err)
+	}
 	if got, _ := e.svc.Get(ctx, c.ID); !got.Stopped() {
 		t.Fatalf("%+v", got)
 	}
