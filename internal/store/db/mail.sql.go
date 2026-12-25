@@ -774,6 +774,42 @@ func (q *Queries) MailOutboxSetStatus(ctx context.Context, arg MailOutboxSetStat
 	return err
 }
 
+const mailOutboxUntold = `-- name: MailOutboxUntold :many
+SELECT o.id, o.status, i.id AS item FROM mail_outbox o
+JOIN inbox_items i ON i.id = o.approval
+WHERE i.kind = 'approval' AND i.status = 'allowed' AND i.result = ''
+ORDER BY o.updated_at, o.id
+`
+
+type MailOutboxUntoldRow struct {
+	ID     string
+	Status string
+	Item   string
+}
+
+func (q *Queries) MailOutboxUntold(ctx context.Context) ([]MailOutboxUntoldRow, error) {
+	rows, err := q.db.QueryContext(ctx, mailOutboxUntold)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MailOutboxUntoldRow{}
+	for rows.Next() {
+		var i MailOutboxUntoldRow
+		if err := rows.Scan(&i.ID, &i.Status, &i.Item); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const mailTokenName = `-- name: MailTokenName :one
 SELECT name FROM api_tokens WHERE id = ?
 `

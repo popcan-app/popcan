@@ -137,6 +137,9 @@ func (s *Service) RequestSendAs(ctx context.Context, sender string, in MailSendI
 		return MailAgentSend{}, err
 	}
 	if alone {
+		if pass.Item != "" {
+			_ = s.st.Q.MailOutboxSetApproval(ctx, db.MailOutboxSetApprovalParams{Approval: pass.Item, ID: id})
+		}
 		left, err := s.sendOut(ctx, id)
 		msg.Mail = id
 		if err != nil {
@@ -196,28 +199,65 @@ func (s *Service) Resolved(ctx context.Context, id string, allowed bool) error {
 	return err
 }
 
+// Untold is an allowed mail whose request does not say what became of it, because the server stopped.
+type Untold struct {
+	ID   string
+	Item string
+	Err  error
+}
+
+// Untold is asked at the start, before anything can send. A mail that had not left by then does not leave any more.
+func (s *Service) Untold(ctx context.Context) ([]Untold, error) {
+	rows, err := s.st.Q.MailOutboxUntold(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Untold, 0, len(rows))
+	for _, r := range rows {
+		u := Untold{ID: r.ID, Item: r.Item}
+		switch r.Status {
+		case OutboxSent:
+		case OutboxUnsure:
+			u.Err = ErrUnsure
+		case OutboxPending:
+			u.Err = ErrStopped
+			if _, err := s.st.Q.MailOutboxFinish(ctx, db.MailOutboxFinishParams{Status: OutboxFailed, UpdatedAt: s.now().Unix(), ID: r.ID}); err != nil {
+				return out, err
+			}
+		default:
+			u.Err = ErrSend
+		}
+		out = append(out, u)
+	}
+	return out, nil
+}
+
 // FailReason says why a mail the owner allowed did not leave, for them to read.
 func FailReason(err error) string {
-	if errors.Is(err, ErrUnsure) {
+	switch {
+	case errors.Is(err, ErrUnsure):
 		return "The mail server did not confirm it, so it may have been sent."
+	case errors.Is(err, ErrStopped):
+		return "Popcan stopped before it was sent."
 	}
 	return "The mail server did not take the message."
 }
 
 // sendOut sends a waiting message once. left is false when it certainly never went out.
 func (s *Service) sendOut(ctx context.Context, id string) (left bool, err error) {
-	r, err := s.st.Q.MailOutboxGet(ctx, id)
+	kept := context.WithoutCancel(ctx)
+	r, err := s.st.Q.MailOutboxGet(kept, id)
 	if err != nil || r.Status != OutboxPending {
 		return false, err
 	}
 	now := s.now().Unix()
 	var draft MailSendInput
 	if err := json.Unmarshal([]byte(r.Draft), &draft); err != nil {
-		_, _ = s.st.Q.MailOutboxFinish(ctx, db.MailOutboxFinishParams{Status: OutboxFailed, UpdatedAt: now, ID: id})
+		_, _ = s.st.Q.MailOutboxFinish(kept, db.MailOutboxFinishParams{Status: OutboxFailed, UpdatedAt: now, ID: id})
 		return false, err
 	}
 	// Until the server answered nobody knows, and Popcan may stop before that.
-	n, err := s.st.Q.MailOutboxFinish(ctx, db.MailOutboxFinishParams{Status: OutboxUnsure, UpdatedAt: now, ID: id})
+	n, err := s.st.Q.MailOutboxFinish(kept, db.MailOutboxFinishParams{Status: OutboxUnsure, UpdatedAt: now, ID: id})
 	if err != nil || n == 0 {
 		return false, err
 	}
@@ -229,7 +269,7 @@ func (s *Service) sendOut(ctx context.Context, id string) (left bool, err error)
 	case err != nil:
 		status = OutboxFailed
 	}
-	if serr := s.st.Q.MailOutboxSetStatus(context.WithoutCancel(ctx), db.MailOutboxSetStatusParams{Status: status, ID: id}); serr != nil {
+	if serr := s.st.Q.MailOutboxSetStatus(kept, db.MailOutboxSetStatusParams{Status: status, ID: id}); serr != nil {
 		s.log.Warn("what became of a mail not kept", "outbox", id)
 	}
 	if err != nil {

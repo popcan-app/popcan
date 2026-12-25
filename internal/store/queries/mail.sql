@@ -110,6 +110,12 @@ DELETE FROM mail_outbox WHERE status != 'pending' AND updated_at < ?;
 -- name: MailTokenName :one
 SELECT name FROM api_tokens WHERE id = ?;
 
+-- name: MailOutboxUntold :many
+SELECT o.id, o.status, i.id AS item FROM mail_outbox o
+JOIN inbox_items i ON i.id = o.approval
+WHERE i.kind = 'approval' AND i.status = 'allowed' AND i.result = ''
+ORDER BY o.updated_at, o.id;
+
 -- name: MailOutboxSetStatus :exec
 UPDATE mail_outbox SET status = ? WHERE id = ?;
 

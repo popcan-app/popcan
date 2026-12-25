@@ -36,6 +36,8 @@ type smsFake struct {
 	mu   sync.Mutex
 	sent []string
 	err  error
+	// during runs while a message is on its way.
+	during func()
 }
 
 func (*smsFake) Kind() string { return "twilio" }
@@ -45,6 +47,12 @@ func (*smsFake) Numbers(context.Context, telephony.Credentials) ([]telephony.Num
 }
 
 func (f *smsFake) Send(_ context.Context, _ telephony.Credentials, _, to, text string) (telephony.Message, error) {
+	f.mu.Lock()
+	during := f.during
+	f.mu.Unlock()
+	if during != nil {
+		during()
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {

@@ -256,8 +256,17 @@ func (a *App) EnsureSetupLink(ctx context.Context, out io.Writer) error {
 	return a.PrintLink(ctx, out, auth.PurposeSetup)
 }
 
+const (
+	// requestsFinish is how long open requests go on after the server stopped to take new ones, and requestsEnd how long
+	// it waits for them at all. Work that goes on without the page that asked is stored and taken up by the next server.
+	requestsFinish = time.Second
+	requestsEnd    = 3 * time.Second
+)
+
 func (a *App) Serve(ctx context.Context) error {
-	srv := &http.Server{Addr: a.Config.Listen, Handler: a.Handler(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second}
+	requests, endRequests := context.WithCancel(context.Background())
+	defer endRequests()
+	srv := &http.Server{Addr: a.Config.Listen, Handler: a.Handler(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second, BaseContext: func(net.Listener) context.Context { return requests }}
 	srv.RegisterOnShutdown(a.Agents.Widgets.CloseStreams)
 	srv.RegisterOnShutdown(a.Agents.CloseStreams)
 	srv.RegisterOnShutdown(a.Agents.Agent.CloseStreams)
@@ -280,9 +289,15 @@ func (a *App) Serve(ctx context.Context) error {
 	select {
 	case <-ctx.Done():
 		a.noteStopped()
-		sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		sctx, cancel := context.WithTimeout(context.Background(), requestsEnd)
 		defer cancel()
-		return srv.Shutdown(sctx)
+		defer time.AfterFunc(requestsFinish, endRequests).Stop()
+		err := srv.Shutdown(sctx)
+		if errors.Is(err, context.DeadlineExceeded) {
+			a.Log.Info("requests that did not end were cut off")
+			return srv.Close()
+		}
+		return err
 	case err := <-errc:
 		if errors.Is(err, http.ErrServerClosed) {
 			return nil

@@ -207,8 +207,14 @@ SELECT name, phones FROM contacts WHERE phones != '[]' ORDER BY id LIMIT 5000;
 -- name: TelPendingInsert :exec
 INSERT INTO tel_pending (id, line_id, peer, text, token_id, created_at) VALUES (?, ?, ?, ?, ?, ?);
 
--- name: TelPendingTake :one
-DELETE FROM tel_pending WHERE id = ? RETURNING *;
+-- name: TelPendingGet :one
+SELECT * FROM tel_pending WHERE id = ?;
+
+-- name: TelPendingUntold :many
+SELECT sqlc.embed(p), i.id AS item FROM tel_pending p
+JOIN inbox_items i ON i.id = p.id OR i.asker = 'numbers' AND i.ref = p.id
+WHERE i.kind = 'approval' AND i.status = 'allowed' AND i.result = ''
+ORDER BY p.created_at, p.id;
 
 -- name: TelPendingDelete :exec
 DELETE FROM tel_pending WHERE id = ?;

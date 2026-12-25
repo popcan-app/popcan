@@ -47,14 +47,10 @@ func (a *App) wireComms(ctx context.Context) {
 		if !yes {
 			return err
 		}
-		res := inbox.InboxResult{State: inbox.ResultDone, Mail: r.Ref}
-		if err != nil {
-			res.State, res.Reason = inbox.ResultFailed, mail.FailReason(err)
-			a.allowedMailFailed(ctx, r, err)
-		}
-		a.Surfaces.Inbox.Report(ctx, r.ItemID, res)
+		a.allowedMail(context.WithoutCancel(ctx), r.ItemID, r.Ref, err)
 		return nil
 	}))
+	a.tellUntold(ctx)
 	a.background(ctx, func(ctx context.Context) { a.Surfaces.Mail.Run(ctx, time.Minute) })
 
 	a.Surfaces.Codes = codes.New(codes.Options{Store: a.Store, Now: time.Now, Log: a.Log, Access: func(ctx context.Context) codes.Access {
@@ -71,6 +67,7 @@ func (a *App) wireComms(ctx context.Context) {
 	})
 	a.Surfaces.Numbers.OnNew(a.signalSMS)
 	a.Surfaces.Inbox.OnResolved(numbers.Asker, inbox.CallbackFunc(a.Surfaces.Numbers.Resolved))
+	a.Surfaces.Numbers.TellUntold(ctx)
 	numbers.Register(a.API, a.Surfaces.Numbers, func(ctx context.Context) string { return a.Settings.Get(ctx, "server.origin") })
 	a.background(ctx, func(ctx context.Context) { a.Surfaces.Numbers.Run(ctx, numbersPollEvery) })
 	a.Shell.Add(count("calls", "numbers.read", a.Surfaces.Numbers.Unread))
@@ -78,12 +75,33 @@ func (a *App) wireComms(ctx context.Context) {
 	a.wireCalls(ctx, sound, sipua.New(sipua.Options{Log: a.Log, Sound: sound, Contacts: filepath.Join(a.Config.DataDir, "sip-contacts.json")}))
 }
 
-func (a *App) allowedMailFailed(ctx context.Context, r inbox.Resolution, cause error) {
-	m := inbox.Message{Kind: inbox.KindMessage, Sender: "Mail", SenderKey: "mail:failed", Title: "A mail you allowed was not sent", Body: mail.FailReason(cause), Event: r.Ref}
+// tellUntold says of the mails whose sending the last server did not end what became of them.
+func (a *App) tellUntold(ctx context.Context) {
+	l, err := a.Surfaces.Mail.Untold(ctx)
+	if err != nil {
+		a.Log.Warn("what became of the mails at the last stop is not known", "error", err)
+	}
+	for _, u := range l {
+		a.allowedMail(ctx, u.Item, u.ID, u.Err)
+	}
+}
+
+// allowedMail puts what became of a mail on the request the owner allowed, and tells them when it failed.
+func (a *App) allowedMail(ctx context.Context, item, id string, err error) {
+	res := inbox.InboxResult{State: inbox.ResultDone, Mail: id}
+	if err != nil {
+		res.State, res.Reason = inbox.ResultFailed, mail.FailReason(err)
+		a.allowedMailFailed(ctx, item, id, err)
+	}
+	a.Surfaces.Inbox.Report(ctx, item, res)
+}
+
+func (a *App) allowedMailFailed(ctx context.Context, item, id string, cause error) {
+	m := inbox.Message{Kind: inbox.KindMessage, Sender: "Mail", SenderKey: "mail:failed", Title: "A mail you allowed was not sent", Body: mail.FailReason(cause), Event: id}
 	if errors.Is(cause, mail.ErrUnsure) {
 		m.Title = "A mail you allowed may have been sent"
 	}
-	if it, err := a.Surfaces.Inbox.Get(ctx, r.ItemID); err == nil {
+	if it, err := a.Surfaces.Inbox.Get(ctx, item); err == nil {
 		subject := ""
 		for l := range strings.Lines(it.Details) {
 			if v, ok := strings.CutPrefix(l, "Subject: "); ok {

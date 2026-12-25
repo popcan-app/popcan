@@ -1148,6 +1148,7 @@ func (s *Service) sendNow(ctx context.Context, l db.TelLine, to, text, replaces 
 		return db.TelThread{}, false, err
 	}
 	m, err := s.providers[a.Provider].Send(ctx, cred, l.Number, to, text)
+	ctx = context.WithoutCancel(ctx)
 	partial := errors.Is(err, telephony.ErrPartial)
 	if err != nil && !partial {
 		s.log.Warn("sms send failed", "line", l.ID, "error", errCode(err))
@@ -1221,13 +1222,20 @@ func (s *Service) Send(ctx context.Context, v Viewer, in SmsSendInput) (SmsSendR
 			return s.askToSend(ctx, v, l, to, text, pass)
 		}
 	}
+	if pass.Item != "" {
+		// The request belongs to a run. The row under its id is what is left when the server stops meanwhile.
+		if err := s.st.Q.TelPendingInsert(ctx, db.TelPendingInsertParams{ID: pass.Item, LineID: l.ID, Peer: to, Text: text, TokenID: textcap.Line(v.TokenID, 64), CreatedAt: s.now().Unix()}); err != nil {
+			s.log.Warn("an sms on its way is not noted", "line", l.ID)
+		}
+		defer s.settled(ctx, pass.Item)
+	}
 	t, left, err := s.sendNow(ctx, l, to, text, in.Replace)
 	if !v.Owner {
 		msg.Thread = t.ID
 		if err != nil {
 			msg.Failure = failReason(err) + "."
 		}
-		s.gate.Done(ctx, msg, pass, left)
+		s.gate.Done(context.WithoutCancel(ctx), msg, pass, left)
 	} else if errors.Is(err, ErrSend) || errors.Is(err, ErrUnsure) {
 		m := telephony.Message{Direction: telephony.Out, From: l.Number, To: to, Text: text, At: s.now()}
 		if _, err := s.ingestAs(context.WithoutCancel(ctx), l, m, storing{"sent", unsentStatus(err), in.Replace}); err != nil {

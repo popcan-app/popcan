@@ -847,6 +847,24 @@ func (q *Queries) TelPendingDelete(ctx context.Context, id string) error {
 	return err
 }
 
+const telPendingGet = `-- name: TelPendingGet :one
+SELECT id, line_id, peer, text, token_id, created_at FROM tel_pending WHERE id = ?
+`
+
+func (q *Queries) TelPendingGet(ctx context.Context, id string) (TelPending, error) {
+	row := q.db.QueryRowContext(ctx, telPendingGet, id)
+	var i TelPending
+	err := row.Scan(
+		&i.ID,
+		&i.LineID,
+		&i.Peer,
+		&i.Text,
+		&i.TokenID,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const telPendingInsert = `-- name: TelPendingInsert :exec
 INSERT INTO tel_pending (id, line_id, peer, text, token_id, created_at) VALUES (?, ?, ?, ?, ?, ?)
 `
@@ -881,22 +899,47 @@ func (q *Queries) TelPendingPrune(ctx context.Context, createdAt int64) error {
 	return err
 }
 
-const telPendingTake = `-- name: TelPendingTake :one
-DELETE FROM tel_pending WHERE id = ? RETURNING id, line_id, peer, text, token_id, created_at
+const telPendingUntold = `-- name: TelPendingUntold :many
+SELECT p.id, p.line_id, p.peer, p.text, p.token_id, p.created_at, i.id AS item FROM tel_pending p
+JOIN inbox_items i ON i.id = p.id OR i.asker = 'numbers' AND i.ref = p.id
+WHERE i.kind = 'approval' AND i.status = 'allowed' AND i.result = ''
+ORDER BY p.created_at, p.id
 `
 
-func (q *Queries) TelPendingTake(ctx context.Context, id string) (TelPending, error) {
-	row := q.db.QueryRowContext(ctx, telPendingTake, id)
-	var i TelPending
-	err := row.Scan(
-		&i.ID,
-		&i.LineID,
-		&i.Peer,
-		&i.Text,
-		&i.TokenID,
-		&i.CreatedAt,
-	)
-	return i, err
+type TelPendingUntoldRow struct {
+	TelPending TelPending
+	Item       string
+}
+
+func (q *Queries) TelPendingUntold(ctx context.Context) ([]TelPendingUntoldRow, error) {
+	rows, err := q.db.QueryContext(ctx, telPendingUntold)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TelPendingUntoldRow{}
+	for rows.Next() {
+		var i TelPendingUntoldRow
+		if err := rows.Scan(
+			&i.TelPending.ID,
+			&i.TelPending.LineID,
+			&i.TelPending.Peer,
+			&i.TelPending.Text,
+			&i.TelPending.TokenID,
+			&i.TelPending.CreatedAt,
+			&i.Item,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const telSpendByAccount = `-- name: TelSpendByAccount :many

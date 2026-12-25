@@ -149,7 +149,7 @@ func (s *Service) queuePending(ctx context.Context, p db.TelPendingInsertParams)
 }
 
 func (s *Service) Resolved(ctx context.Context, r inbox.Resolution) error {
-	p, err := s.st.Q.TelPendingTake(ctx, r.Ref)
+	p, err := s.st.Q.TelPendingGet(context.WithoutCancel(ctx), r.Ref)
 	if errors.Is(err, sql.ErrNoRows) {
 		if r.Decision == inbox.AllowOnce || r.Decision == inbox.AllowAlways {
 			return &inbox.NothingError{Why: "The message no longer waits, so nothing was sent."}
@@ -159,6 +159,8 @@ func (s *Service) Resolved(ctx context.Context, r inbox.Resolution) error {
 	if err != nil {
 		return err
 	}
+	// The row stays until the end was told, so that the next server knows of a message this one did not finish.
+	defer s.settled(ctx, p.ID)
 	if r.Decision != inbox.AllowOnce && r.Decision != inbox.AllowAlways {
 		s.log.Info("sms send declined", "approval", r.ItemID)
 		return nil
@@ -170,12 +172,36 @@ func (s *Service) Resolved(ctx context.Context, r inbox.Resolution) error {
 	}
 	if err != nil {
 		s.log.Warn("approved sms not sent", "approval", r.ItemID, "error", errName(err))
-		thread := s.approvedFailed(ctx, p, err)
-		s.report(ctx, r.ItemID, inbox.InboxResult{State: inbox.ResultFailed, Reason: failReason(err) + ".", Thread: thread})
+		s.tellFailed(context.WithoutCancel(ctx), p, r.ItemID, err)
 		return nil
 	}
 	s.report(ctx, r.ItemID, inbox.InboxResult{State: inbox.ResultDone, Thread: t.ID})
 	return nil
+}
+
+func (s *Service) settled(ctx context.Context, id string) {
+	if err := s.st.Q.TelPendingDelete(context.WithoutCancel(ctx), id); err != nil {
+		s.log.Warn("a settled sms still waits", "pending", id)
+	}
+}
+
+func (s *Service) tellFailed(ctx context.Context, p db.TelPending, item string, cause error) {
+	thread := s.approvedFailed(ctx, p, cause)
+	s.report(ctx, item, inbox.InboxResult{State: inbox.ResultFailed, Reason: failReason(cause) + ".", Thread: thread})
+}
+
+// TellUntold says of the allowed messages whose sending the last server did not end that they may have been sent. It
+// runs at the start, before anything can send.
+func (s *Service) TellUntold(ctx context.Context) {
+	rows, err := s.st.Q.TelPendingUntold(ctx)
+	if err != nil {
+		s.log.Warn("what became of the sms at the last stop is not known", "error", err)
+		return
+	}
+	for _, r := range rows {
+		s.tellFailed(ctx, r.TelPending, r.Item, ErrUnsure)
+		s.settled(ctx, r.TelPending.ID)
+	}
 }
 
 func (s *Service) report(ctx context.Context, item string, res inbox.InboxResult) {

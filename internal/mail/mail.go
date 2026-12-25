@@ -38,6 +38,7 @@ var (
 	ErrSend     = errors.New("mail: the server did not take the message")
 	// ErrUnsure: nobody knows whether the message left.
 	ErrUnsure      = errors.New("mail: the message may have been sent; do not send it again")
+	ErrStopped     = errors.New("mail: popcan stopped before the message was sent")
 	ErrUnavailable = errors.New("mail: mail sync is not connected")
 	ErrNoPhone     = errors.New("mail: the phone did not open the link")
 	ErrForbidden   = errors.New("mail: agents may not do this")
