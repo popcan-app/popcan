@@ -23,11 +23,13 @@ A machine that works for the main machine of a Popcan elsewhere: `popcan helper`
 
 ## Connections
 
-- 7400 and 7300 take the main machine alone.
+- 7400, 7300 and 7330 take the main machine alone.
 - 7300 leads to the sidecar of the phone the last order named and nowhere else; the caller names no address. The sidecar asks for its token.
 - The phone's sidecar finds its way out at port 7320 of this machine's address in the phone's network. The bytes go to 7320 of the main machine, which asks for the token.
-- At most 256 connections each at 7300 and on the way out.
-- 7410 (apps) and 7330 (public addresses) are closed: no order starts an app or makes a machine an exit yet.
+- That address is the last one of the network and stays the same after an update, so the phone finds its way out again. When it is taken, the engine picks one.
+- 7330 opens public addresses through `internal/machines/public`. It always answers; whether the machine is an exit is the owner's choice on the main machine, which asks only then.
+- At most 256 connections each at 7300, at 7330 and on the way out.
+- 7410 (apps) is closed: no order starts an app yet.
 
 ## Files
 

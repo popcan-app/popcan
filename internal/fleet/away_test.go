@@ -26,6 +26,7 @@ type distant struct {
 	ask, tell error
 	done      bool
 	starts    int
+	asks      int
 }
 
 func (p *distant) set(ask, tell error, done bool) {
@@ -37,6 +38,7 @@ func (p *distant) set(ask, tell error, done bool) {
 func (p *distant) asked() error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	p.asks++
 	return p.ask
 }
 
@@ -165,6 +167,10 @@ func TestAPhoneWhoseMachineIsAwayHasNotFailed(t *testing.T) {
 	d := seen(t, m)
 	if d.Away == nil || d.Away.Code != AwayLine || d.Away.Since != 1_700_000_010 || d.State != devices.Running || d.Connected || d.Booting || d.GaveUp {
 		t.Fatalf("%+v %+v", d, d.Away)
+	}
+	asks := p.asks
+	if d, err := m.Seen(ctx); err != nil || d.Away == nil || d.State != devices.Running || p.asks != asks {
+		t.Fatalf("everybody asks a machine that is silent: %+v %v", d, err)
 	}
 	if p.started() != starts || len(m.downs) != 0 {
 		t.Fatalf("started %d times, counted %d", p.started()-starts, len(m.downs))

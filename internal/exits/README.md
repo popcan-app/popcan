@@ -5,8 +5,8 @@ a connection that should leave through an exit to the server's egress listener, 
 
 - `Apply` takes the full desired set of enabled exits and converges to it: exits not in the set stop, new ones start,
   changed ones restart. It is idempotent and returns once the set is accepted, not when tunnels are up. `Check` refuses
-  more than `MaxExits` exits, duplicate or reserved ids (`direct`, `block`), unknown kinds (`wireguard` and `openvpn`
-  exist), a reconnect delay above
+  more than `MaxExits` exits, duplicate or reserved ids (`direct`, `block`), unknown kinds (`wireguard`, `openvpn`
+  and `machine` exist), a reconnect delay above
   five minutes and two exits with the same WireGuard private key (one key is live in one place only, or the handshakes
   flap; the import refuses it too).
 - `Dial` returns `ErrUnknown` for an exit not in the last applied set and `ErrDown` while the exit has no recent
@@ -26,7 +26,7 @@ a connection that should leave through an exit to the server's egress listener, 
   Stash) and prints and logs only its id and kind, never keys or the login.
 
 The implementations are `exits/wireguard` (userspace WireGuard on a netstack tun) and `exits/openvpn` (the OpenVPN
-binary as a process feeding a netstack over a unix socket); `exits/mux` runs one pool per kind behind the contract.
+binary as a process feeding a netstack over a unix socket) and `exits/machine` (another machine of the owner); `exits/mux` runs one pool per kind behind the contract.
 `exits/exitstest` is the conformance suite and `exits/fake` the fake for other packages' tests.
 
 Tailscale exit nodes are not a kind (docs/DECISIONS.md 77): the client library would roughly double the dependency

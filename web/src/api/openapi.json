@@ -15304,7 +15304,7 @@
         "additionalProperties": false,
         "properties": {
           "id": {
-            "description": "The id of the app or the task, or the package of the phone's app",
+            "description": "The id of the app or the task, or the package of the phone's app. Empty for exit and routed: every app without an exit of its own",
             "type": "string"
           },
           "kind": {

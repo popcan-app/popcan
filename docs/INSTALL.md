@@ -77,10 +77,10 @@ restic -r areas/popcan --password-file key.txt restore latest --target out
 
 Apps on the phone reach the internet, and no private address: not the network the machine is in, not the machine at its own private address and not Popcan's other containers. Popcan runs in a container and cannot see which networks are around the machine, so it closes all the ranges that are kept for private networks: `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10` (Tailscale among others) and `fc00::/7`. It is so from the first start, and nothing has to be set.
 
-| Where Popcan runs         | What is closed for apps                                                            | What stays open                                                                                   |
-| ------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| Mac, or a virtual machine | the home network and the virtual machine                                           | nothing private                                                                                   |
-| Server at home            | the home network with the router, and the server's own services                    | nothing private                                                                                   |
+| Where Popcan runs         | What is closed for apps                                                                                                | What stays open |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------- | --------------- |
+| Mac, or a virtual machine | the home network and the virtual machine                                                                               | nothing private |
+| Server at home            | the home network with the router, and the server's own services                                                        | nothing private |
 | Rented server             | the provider's private network, and the server's own services at every address the machine has itself, public ones too | nothing private |
 
 A rented server that has its public address itself keeps apps from it, and with it from everything it serves there: the panel, published pages and other sites on the same server do not open on the phone. With some providers the machine has only a private address and they lead the public one to it. Popcan cannot see such an address, so it stays open like every other one on the internet; let services listen on `127.0.0.1` where you can. A new address counts within the hour, or after `popcan-server`.

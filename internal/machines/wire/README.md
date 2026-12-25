@@ -24,6 +24,8 @@ What the machines of one Popcan say to each other: messages, codes, limits, port
 | 7420 | main   | backups                              | a machine for what is placed there |
 | 7430 | main   | copies between machines              | the two machines of a running move |
 
+At 7330 a connection begins with one line that names a public address (`internal/machines/public`). `Names` (`10.77.1.53:53`) is no machine: named there, it is the resolver of the machine that is asked.
+
 The packets of the tunnel go over UDP or over a WebSocket at `LinkPath` of the panel's address (`internal/machines/link`).
 
 ## Joining

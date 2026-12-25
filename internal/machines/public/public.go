@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/netip"
+	"slices"
 	"strings"
 	"time"
 
@@ -35,6 +36,8 @@ type Options struct {
 	Dial func(ctx context.Context, to netip.AddrPort) (net.Conn, error)
 	// Resolvers answer the names. Without them they are those of this machine.
 	Resolvers func() []netip.AddrPort
+	// Closed are the addresses of this machine itself: nothing leads to them from the inside.
+	Closed func() []netip.Prefix
 }
 
 // Way is a machine as an exit.
@@ -50,6 +53,9 @@ func New(o Options) *Way {
 	if o.Resolvers == nil {
 		o.Resolvers = func() []netip.AddrPort { return resolvers(resolvConf) }
 	}
+	if o.Closed == nil {
+		o.Closed = func() []netip.Prefix { return nil }
+	}
 	return &Way{o}
 }
 
@@ -60,7 +66,9 @@ func (w *Way) Dial(ctx context.Context, to netip.AddrPort) (net.Conn, error) {
 		go w.answer(there)
 		return here, nil
 	}
-	if !to.IsValid() || to.Port() == 0 || !dialguard.Public.Allows(to.Addr()) {
+	to = netip.AddrPortFrom(to.Addr().Unmap(), to.Port())
+	own := func(p netip.Prefix) bool { return p.Contains(to.Addr()) }
+	if !to.IsValid() || to.Port() == 0 || !dialguard.Public.Allows(to.Addr()) || slices.ContainsFunc(w.o.Closed(), own) {
 		return nil, ErrRefused
 	}
 	c, err := w.o.Dial(ctx, to)

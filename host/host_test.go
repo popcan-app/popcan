@@ -336,6 +336,9 @@ func TestTheServerIsLockedDownAndPublished(t *testing.T) {
 	if strings.Contains(calls, "rm -f") || strings.Contains(calls, ":443") {
 		t.Error(calls)
 	}
+	if !regexp.MustCompile(`-v \S+/conf\.addresses:/etc/conf\.d/popcan\.addresses:ro `).MatchString(calls) {
+		t.Errorf("the server cannot keep apps from the machine's own addresses: %s", calls)
+	}
 	mounted := regexp.MustCompile(`-v (\S+/conf\.address):/etc/conf\.d/popcan\.address:ro `).FindStringSubmatch(calls)
 	if mounted == nil {
 		t.Fatalf("the server does not know its address: %s", calls)
@@ -553,5 +556,35 @@ func TestACloudMachineIsOpenToItselfOnly(t *testing.T) {
 	}
 	if ssh := read(t, "root/etc/ssh/sshd_config.d/popcan.conf"); !strings.Contains(ssh, "\nAllowTcpForwarding local\n") {
 		t.Error("Alpine's sshd refuses the tunnel")
+	}
+}
+
+func TestTheServerKnowsTheMachinesOwnAddresses(t *testing.T) {
+	t.Parallel()
+	conf := filepath.Join(t.TempDir(), "conf")
+	run := func(ip string) string {
+		cmd := exec.Command("sh", "root/usr/local/sbin/popcan-addresses", conf)
+		cmd.Env = programs(t, map[string]string{"ip": ip})
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatal(string(out), err)
+		}
+		return read(t, conf+".addresses")
+	}
+	if got := run("exit 1"); got != "" {
+		t.Fatalf("no address, yet %q", got)
+	}
+	before, err := os.Stat(conf + ".addresses")
+	if err != nil {
+		t.Fatal(err)
+	}
+	both := "echo '2: eth0    inet 192.0.2.7/24 brd 192.0.2.255 scope global eth0'; echo '2: eth0    inet6 2001:db8::7/64 scope global '"
+	if got := run(both); got != "192.0.2.7\n2001:db8::7\n" {
+		t.Fatalf("%q", got)
+	}
+	if after, err := os.Stat(conf + ".addresses"); err != nil || !os.SameFile(before, after) {
+		t.Fatal("the container still has the old file", err)
+	}
+	if got := run("exit 1"); got != "192.0.2.7\n2001:db8::7\n" {
+		t.Fatalf("a failure forgot the addresses: %q", got)
 	}
 }

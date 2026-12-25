@@ -67,7 +67,7 @@ func wishesDir(cfg config.Config) string { return filepath.Join(cfg.DataDir, "ho
 func RunHelper(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	phone := helperPhone(log)
 	err := helper.Run(ctx, helper.Options{
-		Dir: machineDir(cfg), Wishes: wishesDir(cfg), Phone: phone, Open: helper.Through(link.HelperOptions{HTTP: helperHTTP(), Log: log}), Facts: helperFacts(cfg, phone.EgressAddr), Log: log,
+		Dir: machineDir(cfg), Wishes: wishesDir(cfg), Phone: phone, Open: helper.Through(link.HelperOptions{HTTP: helperHTTP(), Log: log}), Facts: helperFacts(cfg, phone.EgressAddr), Public: wayOut(), Log: log,
 	})
 	if !errors.Is(err, helper.ErrNotJoined) && !errors.Is(err, helper.ErrLeft) {
 		return err

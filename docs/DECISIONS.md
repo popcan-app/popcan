@@ -4498,3 +4498,18 @@ These details were decided by the agent and may be revisited. Nothing of it runs
 - **The line is measured only when the owner checks a machine**, for three seconds. A slow one is said and forbids nothing.
 - **UDP is offered at the panel's own names on port 20001**, whether or not that port is open. Where it is not, the tunnel goes through the panel's address. The port is opened with `MACHINES_PORT` on the server.
 - **Not verified**: two real servers, a proxy in front of the panel, an update of a real machine.
+
+## 391. The ways out of a phone on another machine, and a machine's own addresses (2026-12-26, amends 74, 377, 378, 379, 384, 389)
+
+These details were decided by the agent and may be revisited. Everything but the last three points waits behind `machines.enabled`, which is off.
+
+- **The keys of a VPN and the decision who may use it stay on the main machine.** An app's connection goes from the sidecar beside the phone through the tunnel to the main machine and leaves there. Rejected: exits that run on the phone's machine, which is shorter, but puts keys on a machine that may not be the owner's own.
+- **A machine is an exit like a VPN** (kind `machine`), chosen in rules and for an app. The way is always over the main machine, also between two helpers. Skills cannot ask for one: it has no country and no words of the owner.
+- **The exit that is the phone's own machine means directly.** Nothing goes to the main machine and back, and the choice becomes a real one when the phone is made elsewhere.
+- **Names are asked where the connection leaves**, at the exit's own resolver. Rejected: the resolver of the main machine, which would tell its provider what is opened and get answers for another country.
+- **The kill switch does not open an app when the line to the phone's machine is cut.** The sidecar there cannot ask whether the exit works. It counts for an exit that is down behind a line that works, as for a VPN.
+- **A helper has a fixed address in the phone's network**, the last one. A new address after an update would leave every steered app without internet until the main machine applies again.
+- **Port 7330 of a helper always answers**, for the main machine alone, which already runs containers there. Whether the machine is an exit is one row on the main machine.
+- **`auto` closes the machine's own public addresses too.** A connection from the inside passes no firewall in front of the machine. Root writes them to a file, since a container does not see them. This is on every machine, the setting for several ones or not. The price: the panel, published pages and other sites on the same server do not open on the phone, unless the owner sets `custom` or `off`.
+- **An exit never leads to the exit's own public addresses**, whatever the setting.
+- **An address that the provider translates cannot be seen** and stays open. Rejected: asking a service on the internet for it, one more stranger for a part of the servers.

@@ -144,6 +144,21 @@ a push, and an alert that pins a host recompiles), applies the exit pool (`Optio
 statistics every 30 s. A broken event stream is reopened with backoff (1 s to 30 s, back to 1 s after a stream that
 lived 30 s). Kicks are coalesced so no change is ever dropped.
 
+## A phone on another machine
+
+`Options.Machines` is a `machines.Lines`; without it, or with the phone on the main machine, everything is as above.
+
+- The guard and the home network are those of the phone's machine (`Site`), as it told them last. While it never told
+  them, or told only half, nothing is applied (`ErrNoGuard`): an empty guard would leave its networks open.
+- The exit that is the phone's own machine is compiled to `direct`. The owner's choice stays as it is.
+- Another machine as an exit resolves names at `wire.Names`, so the page of a site and its lookup leave at one place.
+- While the machine is away the panel is answered from what is known and `Status.Waits` names the machine. The sidecar
+  there keeps the last plan, and without the line it reaches no exit, so its routed apps have no internet, also with the
+  kill switch off. An exit that is down behind a line that works follows the kill switch, as a VPN does.
+- `Lines.Changed` applies everything again, without waiting for a retry.
+- `Uses` names the apps that lose the internet with a machine: `exit` for those that leave there, `routed` for those of a
+  phone that is there and leave elsewhere than directly. An empty id is every app without an exit of its own.
+
 ## Dry runs
 
 `Test(ctx, conn)` and `Steered(ctx, package)` compile the phone's plan now, with a placeholder egress

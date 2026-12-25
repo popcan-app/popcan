@@ -4135,7 +4135,7 @@ export type MachineSwitch = {
 }
 
 export type MachineUse = {
-  /** The id of the app or the task, or the package of the phone's app */
+  /** The id of the app or the task, or the package of the phone's app. Empty for exit and routed: every app without an exit of its own */
   id: string
   /** While the machine is away: the phone and an app go on there and cannot be reached, exit and routed are apps of the phone without internet, and a task waits */
   kind: "phone" | "app" | "exit" | "routed" | "task"

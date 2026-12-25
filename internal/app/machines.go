@@ -20,6 +20,7 @@ import (
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/machines"
+	"github.com/popcan-app/popcan/internal/machines/public"
 	"github.com/popcan-app/popcan/internal/machines/remote"
 	"github.com/popcan-app/popcan/internal/machines/service"
 	"github.com/popcan-app/popcan/internal/machines/wire"
@@ -199,4 +200,9 @@ func loginOf(caller string) (service.Login, bool) {
 		return service.Login{}, false
 	}
 	return service.Login{Machine: p[0], Entry: p[1], Target: p[2]}, true
+}
+
+// wayOut is this machine as an exit. Its own public addresses stay closed: no firewall in front of it sees a connection from the inside.
+func wayOut() *public.Way {
+	return public.New(public.Options{Closed: ownAddresses(config.AddressesFile)})
 }

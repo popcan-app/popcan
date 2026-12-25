@@ -53,7 +53,10 @@ func through(t *testing.T, w *Way, to string) (net.Conn, error) {
 func TestOnlyPublicAddressesOpen(t *testing.T) {
 	t.Parallel()
 	var asked []string
-	w := New(Options{Dial: func(_ context.Context, to netip.AddrPort) (net.Conn, error) {
+	own := func() []netip.Prefix {
+		return []netip.Prefix{netip.MustParsePrefix("203.0.113.9/32"), netip.MustParsePrefix("2a01:4f8::1/128")}
+	}
+	w := New(Options{Closed: own, Dial: func(_ context.Context, to netip.AddrPort) (net.Conn, error) {
 		asked = append(asked, to.String())
 		if to.Port() == 81 {
 			return nil, io.ErrUnexpectedEOF
@@ -62,7 +65,7 @@ func TestOnlyPublicAddressesOpen(t *testing.T) {
 		go func() { _, _ = io.WriteString(b, "hello"); _ = b.Close() }()
 		return a, nil
 	}})
-	for _, to := range []string{"192.168.1.1:80", "10.77.0.1:7400", "10.77.1.53:80", "127.0.0.1:80", "169.254.169.254:80", "100.64.0.1:80", "[fd00::1]:80", "[::ffff:10.0.0.1]:80", "[64:ff9b::a00:1]:80", "0.0.0.0:80"} {
+	for _, to := range []string{"192.168.1.1:80", "10.77.0.1:7400", "10.77.1.53:80", "127.0.0.1:80", "169.254.169.254:80", "100.64.0.1:80", "[fd00::1]:80", "[::ffff:10.0.0.1]:80", "[64:ff9b::a00:1]:80", "0.0.0.0:80", "203.0.113.9:80", "[::ffff:203.0.113.9]:80", "[2a01:4f8::1]:80"} {
 		if _, err := through(t, w, to); !errors.Is(err, ErrRefused) {
 			t.Errorf("%s: %v", to, err)
 		}

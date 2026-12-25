@@ -44,6 +44,10 @@ any other, and returned with its bodies.
   another exit already uses (`ErrDuplicateKey`), with the check and the write serialized so two concurrent imports of
   one key cannot both pass; `ExitSpecs` gives the enabled exits as `exits.Spec` for the pool;
   `ExitRoutes` lists the rules and app choices that use each exit.
+- Machines as exits (`machines.go`): `SetMachines` takes a `machines.Lines`. A machine that is an exit has the id `m-…`,
+  in rules and choices like any other, but no row here: its name, and whether it is one, belong to its machine, so
+  `ChangeExit` and `RemoveExit` do not know it. The machine the phone is on is listed with `here` and gets no spec. An
+  exit that is gone is a problem of its rules, as a removed VPN is, and its apps are blocked.
 - OpenVPN exits (`ov-…` ids): `ImportOpenVPN(name, profile, username, password)` parses the profile with
   `routing.ParseOpenVPN`; a profile with `auth-user-pass` needs a login (`ErrLogin`), taken from the arguments or the
   profile's inline `<auth-user-pass>`, and stores it in Stash through `SetSecrets` as a private password entry ("VPN:
