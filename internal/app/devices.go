@@ -86,7 +86,7 @@ func (a *App) wireDevices(ctx context.Context) error {
 	windows := browsers.New(browsers.Options{Fleet: m, Now: now, Log: a.Log})
 	a.closers = append(a.closers, windows.Close)
 	a.readDeclared(ctx)
-	perms := permpolicy.New(permpolicy.Options{Fleet: fleet.Watched{Manager: m}, Settings: a.Settings, Store: a.Store.Q, Now: now, Log: a.Log, Denied: a.declaredDenied})
+	perms := permpolicy.New(permpolicy.Options{Fleet: fleet.Watched{Manager: m}, Settings: a.Settings, Store: a.Store.Q, Now: now, Log: a.Log, Denied: a.declaredDenied, Copies: a.copies})
 	a.perms = perms
 	a.Settings.Subscribe(perms.Setting)
 	a.background(ctx, func(ctx context.Context) { perms.Run(ctx, permpolicy.DefaultEvery) })

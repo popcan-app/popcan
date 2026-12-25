@@ -205,7 +205,7 @@ func TestARemovedProfileTakesItsMutesAlong(t *testing.T) {
 
 func TestTheHistoryOfACopyIsItsOwn(t *testing.T) {
 	t.Parallel()
-	e := newCopyEnv(t, deviceapi.FeatureAppPermissions, deviceapi.FeatureAppUsers)
+	e := newCopyEnv(t, deviceapi.FeatureAppPermissions, deviceapi.FeatureAppEnabled, deviceapi.FeatureAppUsers)
 	e.dev.Update(func(s *deviceapitest.State) {
 		s.Packages = append(s.Packages, deviceapi.Package{Package: "com.example.copied", Users: []int{0, 10}})
 	})
@@ -213,10 +213,38 @@ func TestTheHistoryOfACopyIsItsOwn(t *testing.T) {
 	if code, body := e.send(e.owner, http.MethodPut, base+"/permissions/camera?user=10", `{"level":"deny"}`); code != http.StatusOK {
 		t.Fatalf("%d %s", code, body)
 	}
-	for app, want := range map[string]int{"com.example.copied@10": 1, "com.example.copied": 0} {
+	if code, body := e.send(e.owner, http.MethodPut, base+"/enabled?user=10", `{"enabled":true}`); code != http.StatusNoContent {
+		t.Fatalf("%d %s", code, body)
+	}
+	for app, want := range map[string]int{"com.example.copied@10": 1, "com.example.copied": 1} {
 		l, _, err := e.a.History.List(t.Context(), app, "", 10)
 		if err != nil || len(l) != want {
 			t.Errorf("%s: %+v %v", app, l, err)
 		}
+	}
+}
+
+func TestADeclaredLimitHoldsForACopy(t *testing.T) {
+	t.Parallel()
+	e := newCopyEnv(t, deviceapi.FeaturePermissionPolicy, deviceapi.FeatureAppUsers)
+	ctx := t.Context()
+	e.a.declared.Store(&inForce{denied: map[string][]string{shopApp: {"camera"}}})
+	e.a.Workspaces.Copied(ctx, shopApp, 10)
+	level := func() string {
+		t.Helper()
+		p, err := e.a.perms.Policy(ctx)
+		if err != nil || p.Apps[shopApp]["camera"] != "deny" {
+			t.Fatalf("%+v %v", p, err)
+		}
+		return p.Users["10"].Apps[shopApp]["camera"]
+	}
+	if got := level(); got != "deny" {
+		t.Fatalf("the copy: %q", got)
+	}
+	if err := e.a.perms.Choose(ctx, shopCopy, "camera", "use", nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := level(); got != "use" {
+		t.Fatalf("the owner's own choice for the copy: %q", got)
 	}
 }

@@ -41,3 +41,18 @@ func (a *App) forgetProfile(ctx context.Context, user int) {
 		}
 	}
 }
+
+func (a *App) copies(ctx context.Context) []string {
+	faces, err := a.Store.Q.AppFaceList(ctx)
+	if err != nil {
+		a.Log.Warn("the copies of apps could not be read", "err", err)
+		return nil
+	}
+	var out []string
+	for _, f := range faces {
+		if f.User > 0 {
+			out = append(out, f.App)
+		}
+	}
+	return out
+}

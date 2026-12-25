@@ -3598,6 +3598,7 @@ Decided by the agent; the maintainer may revisit.
 - **A notification of a copy** shows the profile in its sender, "Shop (Work)", and says `app` with the profile to agents and rules. Opening it, its buttons, replies and clearing reach that copy.
 - **What is set for the main app stays with the main app.** A mute, a rule that waits for a notification, a code an app's work waits for and an automatic permission each name one copy. So a muted app no longer silences its copy, and a rule for a copy has to name it. Rejected: a rule that takes every copy unless told otherwise, because the owner would not see that it reaches another account.
 - **A script that runs in a profile and names an app without one means its own copy**, as it does for the other calls about apps.
+- **What an approved skill switches off in an app** is off in its copies too, unless the owner chose otherwise for the copy.
 - **What is kept from agents is kept for every copy.** An app on the list the owner keeps from agents is hidden with its copies, whichever profile they are in.
 - **Permissions, special access and sizes** take `user` in the API and are on the page of the copy. Switching an app off, its contacts and what agents may read stay with the whole app. Permissions chosen while installing apply to the main app only.
 - **What was done to a copy** through the API stands in the history of that copy, no longer in that of the main app.

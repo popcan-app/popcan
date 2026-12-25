@@ -59,6 +59,9 @@ type Options struct {
 	Log      *slog.Logger
 	// Denied are the groups the approved declarations switch off, by app. The owner's own choice for a group comes first.
 	Denied func() map[string][]string
+	// Copies are the copies on the phone, as deviceapi.FormatAppTarget writes them. What a declaration switches off, it
+	// switches off in them too.
+	Copies func(ctx context.Context) []string
 }
 
 type Applier struct {
@@ -214,14 +217,21 @@ func (a *Applier) Policy(ctx context.Context) (deviceapi.PermissionPolicy, error
 	if err != nil {
 		return deviceapi.PermissionPolicy{}, err
 	}
-	return Desired(a.server(ctx), prefs.Grants, a.declared(choices), access, slices.Contains(d.Features, deviceapi.FeatureAppUsers)), nil
+	return Desired(a.server(ctx), prefs.Grants, a.declared(ctx, choices), access, slices.Contains(d.Features, deviceapi.FeatureAppUsers)), nil
 }
 
-func (a *Applier) declared(choices []db.AppPermissionChoicesRow) []db.AppPermissionChoicesRow {
+func (a *Applier) declared(ctx context.Context, choices []db.AppPermissionChoicesRow) []db.AppPermissionChoicesRow {
 	if a.o.Denied == nil {
 		return choices
 	}
-	denied := a.o.Denied()
+	denied := maps.Clone(a.o.Denied())
+	if a.o.Copies != nil && len(denied) > 0 {
+		for _, target := range a.o.Copies(ctx) {
+			if pkg, user, ok := deviceapi.ParseAppTarget(target); ok && user > 0 && len(denied[pkg]) > 0 {
+				denied[target] = denied[pkg]
+			}
+		}
+	}
 	for _, pkg := range slices.Sorted(maps.Keys(denied)) {
 		for _, grp := range denied[pkg] {
 			if !slices.ContainsFunc(choices, func(c db.AppPermissionChoicesRow) bool { return c.Package == pkg && c.Grp == grp }) {

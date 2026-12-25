@@ -237,6 +237,9 @@ func (a *App) copiedApp(ctx context.Context, pkg string, user int) {
 		return
 	}
 	a.Workspaces.Copied(ctx, pkg, user)
+	if a.perms != nil {
+		a.perms.Kick()
+	}
 	by := appinstall.Caller(ctx, a.tokenName)
 	_ = a.History.Record(ctx, deviceapi.FormatAppTarget(pkg, user), apphistory.Copied, apphistory.Who{Kind: by.Kind, Actor: by.Actor, Label: by.Label}, "")
 }
