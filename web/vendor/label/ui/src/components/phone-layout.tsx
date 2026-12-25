@@ -91,6 +91,7 @@ function PhoneLayout({
     const shown = view === "detail" ? detailRef.current : listRef.current
     const hidden = view === "detail" ? listRef.current : detailRef.current
     if (!shown || !hidden || hidden.getClientRects().length > 0) return
+    if (shown.getBoundingClientRect().top < 0) shown.scrollIntoView({ block: "start" })
     const active = shown.ownerDocument.activeElement
     if (active && active !== shown.ownerDocument.body && !hidden.contains(active)) return
     shown.focus({ preventScroll: true })
