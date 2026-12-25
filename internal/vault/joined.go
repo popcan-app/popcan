@@ -491,6 +491,9 @@ func (s *Service) Tidy(ctx context.Context, backup func(context.Context) error) 
 	if n, err := s.st.Q.StashTidied(ctx); err != nil || n > 0 {
 		return 0, err
 	}
+	if _, err := s.keys.Load(); err != nil {
+		return 0, err
+	}
 	all, apart, err := s.loginViews(ctx, s.st.Q)
 	if err != nil {
 		return 0, err
@@ -508,7 +511,7 @@ func (s *Service) Tidy(ctx context.Context, backup func(context.Context) error) 
 		}
 		for _, p := range certain(all, apart) {
 			switch err := s.join(ctx, q, p.into, p.from, false, StashActor{Kind: byOwner}); {
-			case errors.Is(err, ErrDiffers), errors.Is(err, ErrFull):
+			case errors.Is(err, ErrDiffers), errors.Is(err, ErrFull), errors.Is(err, ErrKey):
 			case err != nil:
 				return err
 			default:

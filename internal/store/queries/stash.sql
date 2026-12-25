@@ -43,13 +43,13 @@ WHERE id = ?;
 UPDATE stash_entries SET no_clients = 0 WHERE id = ?;
 
 -- name: StashOldKinds :many
-SELECT * FROM stash_entries WHERE kind IN ('password', 'otp', 'passkey') ORDER BY id;
+SELECT * FROM stash_entries WHERE kind IN ('password', 'otp', 'passkey') ORDER BY created_at, id;
 
 -- name: StashToLogin :exec
 UPDATE stash_entries SET kind = 'login', sealed = ?, ref = ?, has_password = ?, has_code = ? WHERE id = ?;
 
 -- name: StashPasskeyAdd :exec
-INSERT INTO stash_passkeys (id, entry_id, rp_id, username, sealed, created_at, last_used) VALUES (?, ?, ?, ?, ?, ?, ?);
+INSERT INTO stash_passkeys (id, entry_id, rp_id, username, sealed, created_at, last_used) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING;
 
 -- name: StashCountPasskeys :exec
 UPDATE stash_entries SET passkeys = (SELECT COUNT(*) FROM stash_passkeys WHERE stash_passkeys.entry_id = stash_entries.id) WHERE stash_entries.id = ?;
@@ -62,7 +62,8 @@ SELECT p.* FROM stash_passkeys p JOIN stash_entries e ON e.id = p.entry_id
 WHERE e.deleted_at = 0 AND e.joined_into = '' AND (CAST(sqlc.arg(rp_id) AS TEXT) = '' OR p.rp_id = sqlc.arg(rp_id)) ORDER BY p.created_at DESC, p.id LIMIT sqlc.arg(lim);
 
 -- name: StashPasskeyUsed :execrows
-UPDATE stash_passkeys SET last_used = ? WHERE id = ?;
+UPDATE stash_passkeys SET last_used = ? WHERE stash_passkeys.id = ?
+  AND EXISTS (SELECT 1 FROM stash_entries e WHERE e.id = stash_passkeys.entry_id AND e.deleted_at = 0);
 
 -- name: StashPasskeyMark :exec
 UPDATE stash_passkeys SET mark = ? WHERE id = ?;

@@ -967,6 +967,9 @@ func (s *Service) Resolve(ctx context.Context, slug string, by StashActor) (stri
 	if err != nil {
 		return "", err
 	}
+	if by.Kind != byOwner && r.Own != 1 && r.Access == string(AccessMe) {
+		return "", ErrClosed
+	}
 	v, err := s.valueOf(r)
 	if err != nil {
 		return "", err

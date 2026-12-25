@@ -272,3 +272,53 @@ func TestALoginSavedForAnAgentIsClosedToClients(t *testing.T) {
 		t.Fatalf("%+v", c)
 	}
 }
+
+func TestACopyOfAPasskeyDoesNotStopTheStart(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	s, st, _ := newSvc(t)
+	res, err := s.CreatePasskey(ctx, createReq("example.com", algES256), "", you)
+	if err != nil {
+		t.Fatal(err)
+	}
+	held, err := s.passkeysAt(ctx, "")
+	if err != nil || len(held) != 1 {
+		t.Fatal(err)
+	}
+	if _, err := st.Q.StashDelete(ctx, held[0].row.EntryID); err != nil {
+		t.Fatal(err)
+	}
+	key, _ := s.keys.Load()
+	for id, at := range map[string]int64{"z-first": 1, "a-copy": 2} {
+		sealed, err := seal(key, id, []byte(jsonOf(map[string]any{"passkey": held[0].key})))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := st.Q.StashInsert(ctx, db.StashInsertParams{ID: id, Kind: "passkey", Name: id, Slug: id, Sealed: sealed, Meta: "{}", Access: "ask", Sites: "[]", Apps: "[]", Devices: "[]", ByKind: "you", CreatedAt: at}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if left, err := s.Upgrade(ctx); err != nil || left != 0 {
+		t.Fatal(left, err)
+	}
+	for id, want := range map[string]int{"z-first": 1, "a-copy": 0} {
+		if e, err := s.Get(ctx, id); err != nil || e.Kind != KindLogin || e.Passkeys != want {
+			t.Fatalf("%s: %+v %v", id, e, err)
+		}
+	}
+	if _, err := s.SignPasskey(ctx, res.CredentialID, "example.com", make([]byte, 32), you); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAValueForTheOwnerAloneIsNotResolved(t *testing.T) {
+	t.Parallel()
+	s, _, _ := newSvc(t)
+	e := addLogin(t, s, StashInput{Name: "Mine", Value: new("pw-secret"), Access: AccessMe})
+	if v, err := s.Resolve(t.Context(), e.Slug, StashActor{Kind: "skill", Name: "x"}); !errors.Is(err, ErrClosed) || v != "" {
+		t.Fatal(err)
+	}
+	if v, err := s.Resolve(t.Context(), e.Slug, you); err != nil || v != "pw-secret" {
+		t.Fatal(err)
+	}
+}

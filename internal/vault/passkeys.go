@@ -207,8 +207,7 @@ func (s *Service) CreatePasskey(ctx context.Context, in deviceapi.PasskeyCreate,
 // SignPasskey answers a WebAuthn assertion. It matches the credential to the request's relying party, so a request for a
 // foreign origin or an unknown credential is refused; a discoverable request without a credential id is refused when more
 // than one account has a credential for the relying party, rather than signed as an arbitrary one. Of several for one
-// account the newest signs. The sign
-// counter stays zero, which WebAuthn reads as "not counted": a counter set back by a restored copy would lock the owner out.
+// account the newest signs. The sign counter stays zero, which WebAuthn reads as "not counted": a counter set back by a restored copy would lock the owner out.
 func (s *Service) SignPasskey(ctx context.Context, credentialID, rpID string, clientDataHash []byte, by StashActor) (PasskeyAssertion, error) {
 	if rpID == "" || len(clientDataHash) == 0 {
 		return PasskeyAssertion{}, ErrInvalid

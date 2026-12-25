@@ -679,7 +679,7 @@ func (q *Queries) StashLogins(ctx context.Context) ([]StashEntry, error) {
 }
 
 const stashOldKinds = `-- name: StashOldKinds :many
-SELECT id, kind, name, slug, username, note, sealed, ref, meta, sites, apps, devices, by_kind, by_name, created_at, updated_at, version, email, access, has_password, has_code, passkeys, own, no_clients, deleted_at, joined_into, gave FROM stash_entries WHERE kind IN ('password', 'otp', 'passkey') ORDER BY id
+SELECT id, kind, name, slug, username, note, sealed, ref, meta, sites, apps, devices, by_kind, by_name, created_at, updated_at, version, email, access, has_password, has_code, passkeys, own, no_clients, deleted_at, joined_into, gave FROM stash_entries WHERE kind IN ('password', 'otp', 'passkey') ORDER BY created_at, id
 `
 
 func (q *Queries) StashOldKinds(ctx context.Context) ([]StashEntry, error) {
@@ -823,7 +823,7 @@ func (q *Queries) StashParts(ctx context.Context, joinedInto string) ([]StashPar
 }
 
 const stashPasskeyAdd = `-- name: StashPasskeyAdd :exec
-INSERT INTO stash_passkeys (id, entry_id, rp_id, username, sealed, created_at, last_used) VALUES (?, ?, ?, ?, ?, ?, ?)
+INSERT INTO stash_passkeys (id, entry_id, rp_id, username, sealed, created_at, last_used) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING
 `
 
 type StashPasskeyAddParams struct {
@@ -924,7 +924,8 @@ func (q *Queries) StashPasskeyMove(ctx context.Context, arg StashPasskeyMovePara
 }
 
 const stashPasskeyUsed = `-- name: StashPasskeyUsed :execrows
-UPDATE stash_passkeys SET last_used = ? WHERE id = ?
+UPDATE stash_passkeys SET last_used = ? WHERE stash_passkeys.id = ?
+  AND EXISTS (SELECT 1 FROM stash_entries e WHERE e.id = stash_passkeys.entry_id AND e.deleted_at = 0)
 `
 
 type StashPasskeyUsedParams struct {

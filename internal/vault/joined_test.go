@@ -329,3 +329,26 @@ func TestTidyingIsForTheOwner(t *testing.T) {
 		}
 	}
 }
+
+func TestADamagedLoginDoesNotHoldUpTheOthers(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	s, st, _ := newSvc(t)
+	var bad StashEntry
+	for _, site := range []string{"one.example", "two.example"} {
+		addLogin(t, s, StashInput{Name: site, Username: "ada", Value: new("pw"), Sites: []string{site}})
+		bad = addLogin(t, s, StashInput{Name: site + " code", Username: "ada", Seed: new(testSeed), Sites: []string{site}})
+	}
+	if _, err := st.DB.ExecContext(ctx, "UPDATE stash_entries SET sealed = x'00' WHERE id = ?", bad.ID); err != nil {
+		t.Fatal(err)
+	}
+	backups := 0
+	for range 2 {
+		if _, err := s.Tidy(ctx, func(context.Context) error { backups++; return nil }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if l, err := s.List(ctx, "", "", "", "", "", 0); err != nil || l.Total != 3 || backups != 1 {
+		t.Fatalf("%+v, %d backups, %v", l, backups, err)
+	}
+}
