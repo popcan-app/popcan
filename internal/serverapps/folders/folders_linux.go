@@ -16,6 +16,7 @@ const (
 	maxUsers  = 4 << 20
 	maxDepth  = 200
 	maxGrants = 512
+	atOnce    = 1000
 )
 
 type tree struct{ apps, shared, doors, images, proc string }
@@ -238,28 +239,41 @@ func descend(fd int, st *unix.Stat_t, dev uint64, depth int, visit func(int, *un
 	if st.Mode&unix.S_IFMT != unix.S_IFDIR || depth >= maxDepth {
 		return nil
 	}
-	names, err := list(fd, -1)
+	d, err := unix.Openat(fd, ".", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	if errors.Is(err, unix.ENOENT) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
-	for _, n := range names {
-		sub, err := below(fd, n, unix.O_PATH)
-		if errors.Is(err, unix.ENOENT) || errors.Is(err, ErrLink) {
-			continue
+	f := os.NewFile(uintptr(d), ".")
+	defer f.Close()
+	for {
+		names, err := f.Readdirnames(atOnce)
+		if errors.Is(err, io.EOF) || errors.Is(err, unix.ENOENT) {
+			return nil
 		}
 		if err != nil {
 			return err
 		}
-		var s unix.Stat_t
-		if err = unix.Fstat(sub, &s); err == nil && s.Dev == dev {
-			err = descend(sub, &s, dev, depth+1, visit)
-		}
-		_ = unix.Close(sub)
-		if err != nil {
-			return err
+		for _, n := range names {
+			sub, err := below(fd, n, unix.O_PATH)
+			if errors.Is(err, unix.ENOENT) || errors.Is(err, ErrLink) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			var s unix.Stat_t
+			if err = unix.Fstat(sub, &s); err == nil && s.Dev == dev {
+				err = descend(sub, &s, dev, depth+1, visit)
+			}
+			_ = unix.Close(sub)
+			if err != nil {
+				return err
+			}
 		}
 	}
-	return nil
 }
 
 func sizes(base string) (map[string]int64, error) {
@@ -279,14 +293,12 @@ func sizes(base string) (map[string]int64, error) {
 			continue
 		}
 		var sum int64
-		err = each(sub, func(_ int, st *unix.Stat_t) error {
+		// What one app does to its folder meanwhile is no reason not to know the others.
+		_ = each(sub, func(_ int, st *unix.Stat_t) error {
 			sum += st.Blocks * 512
 			return nil
 		})
 		_ = unix.Close(sub)
-		if err != nil {
-			return nil, err
-		}
 		out[n] = sum
 	}
 	return out, nil
