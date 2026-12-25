@@ -42,7 +42,7 @@ system resolver, used only for the peer's endpoint, never for an app's target), 
   a backoff of `Tick` doubling up to 5 min, reset once it is `up`.
 - Allowed IPs and addresses given as IPv4-mapped IPv6 (`::ffff:10.0.0.0/104`) become the IPv4 prefix (`10.0.0.0/8`);
   a mapped prefix shorter than /96 is `ErrSpec`.
-- Closing an exit (`Apply`, a reconnect, `Close`) is safe with traffic in flight in both directions: `netTun` (`tun.go`)
+- Closing an exit (`Apply`, a reconnect, `Close`) is safe with traffic in flight in both directions: the stack (`internal/wgnet`)
   ends senders and readers through a `done` channel and never closes the packet channel. The library's own
   `tun/netstack` does close it, which panics ("send on closed channel") when the stack is answering a packet of the peer
   and hangs when nobody reads the tun. Open connections of the exit end with an error. The stack speaks TCP and ICMP only.
