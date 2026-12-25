@@ -255,6 +255,7 @@ func (s *Service) archiveOf(f os.DirEntry) (string, bool) {
 }
 
 // adoptCopies lists the copies of the phone that no backup names. They count as made by hand, so nothing removes them.
+// What a failed backup left, also one that a crash of the server ended, is deleted.
 func (s *Service) adoptCopies(ctx context.Context) error {
 	s.mu.Lock()
 	devs := s.devices
@@ -272,9 +273,9 @@ func (s *Service) adoptCopies(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	known := map[string]bool{}
+	known, failed := map[string]bool{}, map[string]bool{}
 	for _, r := range rows {
-		known[r.ID] = true
+		known[r.ID], failed[r.ID] = true, r.Status == "failed"
 		var named []BackupDeviceSnapshot
 		_ = json.Unmarshal([]byte(r.Devices), &named)
 		for _, d := range named {
@@ -283,6 +284,10 @@ func (s *Service) adoptCopies(ctx context.Context) error {
 	}
 	var errs []error
 	for _, c := range copies {
+		if failed[c.Backup] && !known[c.Ref] {
+			errs = append(errs, devs.Drop(ctx, []BackupDeviceSnapshot{{Device: fleet.PhoneID, Ref: c.Ref}}))
+			continue
+		}
 		if known[c.Ref] || known[c.Backup] {
 			continue
 		}

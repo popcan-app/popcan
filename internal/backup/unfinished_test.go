@@ -114,3 +114,30 @@ func TestACopyThatCannotBeDeletedHoldsNoOtherBack(t *testing.T) {
 		t.Fatalf("listed %+v, left %+v", got, phone.left)
 	}
 }
+
+func TestACopyACrashInterruptedIsRemovedAtTheNextStart(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	svc, _, _, c := setup(t)
+	id, err := svc.openPhone(ctx, triggerManual, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	phone := &halfCopied{left: []PhoneCopy{{Ref: "half", Backup: id, Name: "backup-" + id, Created: c.t}, {Ref: "mine", Name: "Mine", Created: c.t}}}
+	svc.SetDevices(phone)
+	if err := svc.Adopt(ctx); err != nil || len(phone.left) != 2 {
+		t.Fatalf("a copy that is being made is gone: %+v %v", phone.left, err)
+	}
+	if err := svc.Recover(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Adopt(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(phone.left) != 1 || phone.left[0].Ref != "mine" {
+		t.Fatalf("left %+v", phone.left)
+	}
+	if it, err := svc.Get(ctx, id); err != nil || it.Status != "failed" || it.Error != codeInterrupted {
+		t.Fatalf("%+v %v", it, err)
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -181,6 +182,11 @@ func TestAServerThatEndsDuringItsOwnWorkFinishesItAndTurnsThePhoneOn(t *testing.
 			}
 			k.p.PublishImage(fake.DefaultImage, next, !c.sick)
 			k.kill(t, c.at, func() error { return c.do(k.m, mine.ID) })
+			if strings.HasSuffix(c.name, "half a copy") {
+				if list, err := k.m.Snapshots(ctx); err != nil || len(list) != 1 || list[0].ID != mine.ID {
+					t.Fatalf("half a copy is listed: %+v %v", list, err)
+				}
+			}
 			if c.at == "in the restore" {
 				uninstall(t, k.p.Provider)
 			}

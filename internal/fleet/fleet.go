@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"math"
 	"net"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -457,13 +458,18 @@ func (m *Manager) Restart(ctx context.Context) error {
 	return m.powerWanted(context.WithoutCancel(ctx))
 }
 
+// Snapshots leaves out a copy that is not whole: one being made, or one a server that ended left behind.
 func (m *Manager) Snapshots(ctx context.Context) ([]devices.Snapshot, error) {
-	if _, err := m.row(ctx); err != nil {
+	r, err := m.row(ctx)
+	if err != nil {
 		return nil, err
 	}
 	list, err := m.p.ListSnapshots(ctx, PhoneID)
 	if errors.Is(err, devices.ErrNotFound) {
 		return []devices.Snapshot{}, nil
+	}
+	if c, ok := leftover(r); ok && c.Kind == choreCopy {
+		list = slices.DeleteFunc(list, func(s devices.Snapshot) bool { return !slices.Contains(c.Known, s.ID) })
 	}
 	return list, err
 }
