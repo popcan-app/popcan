@@ -57,7 +57,7 @@ appears), a failed IPv4 bind or an IPv6 port someone else holds is reported as a
   link-local including `169.254.169.254`, the egress address, every guard prefix, IPv4-mapped forms) or to one of the
   sidecar's own interface addresses is reset before anything is dialled, whatever exit was chosen.
 - **Owner.** sock_diag (`NETLINK_INET_DIAG`): TCP by the exact tuple, UDP by a dump matched on the asking socket's
-  address and port (both families, so dual-stack sockets are found); `/proc/net/{tcp,udp}{,6}` as the fallback. The
+  address and port (both families, so dual-stack sockets are found, without sockets that are IPv6 only for an IPv4 asker), where sockets of different uids on one port mean no owner; `/proc/net/{tcp,udp}{,6}` as the fallback. The
   overflow uid 65534, sockets their app already closed (the kernel names root and no inode for them), connections without
   an original destination and failures are misses and decide as uid -1, which `Decide` blocks while any app-specific
   policy exists. Nothing is cached: a client port can be reused by another uid as soon as a connection closes.
@@ -76,8 +76,9 @@ appears), a failed IPv4 bind or an IPv6 port someone else holds is reported as a
   newly guarded address, or a direct fallback the kill switch now forbids. While an enabled rule has a `time` condition
   the same check runs every 10 s, so a connection opened before the rule's window does not outlive its start. Connections whose path is the same are not
   touched. One still being dialled during an `Apply` is checked against the new config before any of the app's bytes
-  are sent (reason `policy-changed`). A lookup already in flight finishes under the config it started with, and a
-  decrypted connection keeps being decrypted until it closes. Connections an app opened before the device steered it
+  are sent (reason `policy-changed`). A lookup already in flight finishes under the config it started with, except that
+  one whose exit refused it asks the config of that moment before it goes direct: it is refused when the kill switch came on,
+  the app became strict or got another exit meanwhile. A decrypted connection keeps being decrypted until it closes. Connections an app opened before the device steered it
   never pass through the sidecar: they keep their direct path until they close or the device ends them.
 - **Egress.** One `CONNECT ip:port` per connection to `Egress.Addr`, always an IP literal, with
   `Proxy-Authorization: Bearer` and `Popcan-Exit`; the reply head is capped at 8 KiB and 10 s.

@@ -4349,3 +4349,9 @@ These details were decided by the agent and may be revisited.
 - **Tried** in a Lima VM on arm64 with 4 GB and the phone, by connections under an app's user id and by the phone's browser, direct and through a WireGuard server: the virtual machine, Podman's gateway, the Mac at its address in the home network and the router refuse, the internet answers, and `off` and `custom` open what they say. A program on the Mac's `127.0.0.1` refuses the virtual machine, and the forwarded socket answers. **Not verified**: a server at home, a rented one, and a proxy on the Mac.
 
 - **Not here yet**: the main machine's side in the server, so nobody can make a code to join, the engine for apps and with it the wishes `apps` and `addresses`, and the ports for apps and public addresses.
+
+## 385. A UDP port shared by two apps has no owner, and a refused lookup asks again (2026-12-26, amends 375)
+
+- **Different uids on one UDP port mean an unknown asker.** Linux lets sockets that agree to it share a port, and nothing in a lookup says which of them sent it. All matching sockets of both families are read, not the first one, and an unknown asker is treated as in 375. Several sockets of one uid are still that uid, and an IPv6-only socket is no match for an IPv4 asker, since both may hold one port number by chance.
+- **Both families are always read.** The kernel is asked for the one port, so the second question is cheap. Rejected: preferring the most exact socket, because an app can open one as exact as another's.
+- **A lookup whose exit refused it follows the config of that moment.** It goes direct only if the config in force then says so for the same exit, or sends the app direct; with another exit it is refused and the app asks again. A lookup that was direct from the start still finishes that way, since its name is already on its way.

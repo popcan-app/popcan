@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -986,6 +987,52 @@ func TestMitmPlainHTTPHostRules(t *testing.T) {
 	}
 }
 
+func TestALookupRefusedByItsExitAsksTheConfigOfNow(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		change func(*netplan.Sidecar)
+		left   bool
+	}{
+		{"nothing", func(*netplan.Sidecar) {}, true},
+		{"kill switch on", func(s *netplan.Sidecar) { s.KillSwitch = true }, false},
+		{"strict", func(s *netplan.Sidecar) { s.Apps[len(s.Apps)-1].Strict = true }, false},
+		{"blocked", func(s *netplan.Sidecar) { s.Apps[len(s.Apps)-1].Exit = routing.ExitBlock }, false},
+		{"direct", func(s *netplan.Sidecar) { s.KillSwitch, s.Apps[len(s.Apps)-1].Exit = true, routing.ExitDirect }, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			config := func() netplan.Sidecar {
+				cfg := testConfig()
+				cfg.KillSwitch = false
+				cfg.Apps = append(cfg.Apps, netplan.AppExit{Package: "com.example.free", Exit: "wg-home"})
+				return cfg
+			}
+			w := newWorld(t, config())
+			w.reply = egressReply{status: http.StatusServiceUnavailable, reason: netplan.ReasonDown}
+			var once sync.Once
+			w.onDial = func() {
+				once.Do(func() {
+					cfg := config()
+					c.change(&cfg)
+					cfg.Generation, cfg.Listeners = 2, w.p.State().Listeners
+					if _, err := w.p.Apply(cfg); err != nil {
+						t.Error(err)
+					}
+				})
+			}
+			rcode, _ := w.lookup(dnsRoute, false, uidFree, "free.example")
+			if left := slices.Contains(w.dialed(), "udp "+resolver); left != c.left || (rcode == dnsmessage.RCodeRefused) == c.left {
+				t.Fatal(rcode, left)
+			}
+		})
+	}
+}
+
+func readProc(s string, local, remote netip.AddrPort) (int, bool) {
+	var o sole
+	procOwner(strings.NewReader(s), local, remote, &o)
+	return o.owner()
+}
+
 func TestProcOwner(t *testing.T) {
 	tcp := `  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode
    0: 0F02000A:D431 0C6433C6:01BB 01 00000000:00000000 00:00000000 00000000 10101        0 1 1 0000000000000000 100 0 0 10 0
@@ -993,22 +1040,29 @@ func TestProcOwner(t *testing.T) {
 `
 	peer := netip.MustParseAddrPort("10.0.2.15:54321")
 	dst := netip.MustParseAddrPort("198.51.100.12:443")
-	if uid, ok := procOwner(strings.NewReader(tcp), peer, dst); !ok || uid != uidBank {
+	if uid, ok := readProc(tcp, peer, dst); !ok || uid != uidBank {
 		t.Fatal(uid, ok)
 	}
-	if _, ok := procOwner(strings.NewReader(tcp), peer, netip.MustParseAddrPort("198.51.100.12:80")); ok {
+	if _, ok := readProc(tcp, peer, netip.MustParseAddrPort("198.51.100.12:80")); ok {
 		t.Fatal("wrong remote matched")
 	}
 	udp6 := `  sl  local_address                         remote_address                        st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode
    0: 00000000000000000000000000000000:D431 00000000000000000000000000000000:0000 07 00000000:00000000 00:00000000 00000000 10102        0 3 2 0000000000000000 0
 `
-	if uid, ok := procOwner(strings.NewReader(udp6), peer, netip.AddrPort{}); !ok || uid != uidBlocked {
+	if uid, ok := readProc(udp6, peer, netip.AddrPort{}); !ok || uid != uidBlocked {
 		t.Fatal(uid, ok)
 	}
 	for _, bad := range []string{"", "x\n0: zz:zz", "h\n 0: 0F02000A:D431 0C6433C6:01BB 01 0 0 0 notanumber"} {
-		if _, ok := procOwner(strings.NewReader(bad), peer, dst); ok {
+		if _, ok := readProc(bad, peer, dst); ok {
 			t.Fatal("bad proc accepted")
 		}
+	}
+	shared := udp6 + "   1: 00000000000000000000000000000000:D431 00000000000000000000000000000000:0000 07 0:0 0:0 0 10103 0 4\n"
+	if _, ok := readProc(shared, peer, netip.AddrPort{}); ok {
+		t.Fatal("a port of two apps has an owner")
+	}
+	if uid, ok := readProc(strings.Replace(shared, "10103", "10102", 1), peer, netip.AddrPort{}); !ok || uid != uidBlocked {
+		t.Fatal("two sockets of one app", uid, ok)
 	}
 	dir := t.TempDir()
 	o := newSysOwners(dir)
@@ -1031,7 +1085,7 @@ func TestProcOwner(t *testing.T) {
 	}
 	for inode, want := range map[string]bool{"0": false, "7": true} {
 		line := "h\n 0: 0F02000A:D431 0C6433C6:01BB 06 0:0 0:0 0 0 0 " + inode + "\n"
-		if uid, ok := procOwner(strings.NewReader(line), peer, dst); ok != want || ok && uid != 0 {
+		if uid, ok := readProc(line, peer, dst); ok != want || ok && uid != 0 {
 			t.Fatalf("inode %s: uid %d, %v", inode, uid, ok)
 		}
 	}
@@ -1055,25 +1109,38 @@ func TestDiagWire(t *testing.T) {
 	msg[20], msg[21] = 0xd4, 0x31
 	copy(msg[24:], []byte{10, 0, 2, 15})
 	binary.NativeEndian.PutUint32(msg[diagMsgUID:], uidShop)
-	if uid, res := diagParse(msg, 7, peer); res != diagFound || uid != uidShop {
-		t.Fatal(uid, res)
+	parse := func(b []byte, seq uint32, peer netip.AddrPort) (int, bool) {
+		var s sole
+		_ = diagParse(b, seq, peer, &s)
+		return s.owner()
+	}
+	if uid, ok := parse(msg, 7, peer); !ok || uid != uidShop {
+		t.Fatal(uid, ok)
+	}
+	other := slices.Clone(msg)
+	if uid, ok := parse(slices.Concat(msg, other), 7, peer); !ok || uid != uidShop {
+		t.Fatal("two sockets of one app", uid, ok)
+	}
+	binary.NativeEndian.PutUint32(other[diagMsgUID:], uidBank)
+	if _, ok := parse(slices.Concat(msg, other), 7, peer); ok {
+		t.Fatal("a port of two apps has an owner")
 	}
 	binary.NativeEndian.PutUint32(msg[diagMsgUID:], 0)
-	if uid, res := diagParse(msg, 7, peer); res != diagMore {
-		t.Fatal("a closed socket belongs to root", uid, res)
+	if uid, ok := parse(msg, 7, peer); ok {
+		t.Fatal("a closed socket belongs to root", uid)
 	}
 	binary.NativeEndian.PutUint32(msg[diagMsgIno:], 9)
-	if uid, res := diagParse(msg, 7, peer); res != diagFound || uid != 0 {
-		t.Fatal(uid, res)
+	if uid, ok := parse(msg, 7, peer); !ok || uid != 0 {
+		t.Fatal(uid, ok)
 	}
-	if _, res := diagParse(msg, 8, peer); res == diagFound {
+	if _, ok := parse(msg, 8, peer); ok {
 		t.Fatal("other sequence matched")
 	}
-	if _, res := diagParse(msg, 7, netip.MustParseAddrPort("10.0.2.15:1")); res == diagFound {
+	if _, ok := parse(msg, 7, netip.MustParseAddrPort("10.0.2.15:1")); ok {
 		t.Fatal("other port matched")
 	}
 	for _, n := range []int{0, 5, 16, 40} {
-		if _, res := diagParse(msg[:n], 7, peer); res == diagFound {
+		if _, ok := parse(msg[:n], 7, peer); ok {
 			t.Fatal("truncated message matched")
 		}
 	}

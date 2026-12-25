@@ -44,6 +44,19 @@ func validUID(uid int, ok bool) (int, bool) {
 	return uid, true
 }
 
+// sole is the one uid that all matching sockets have, or none once two differ.
+type sole struct {
+	uid         int
+	seen, mixed bool
+}
+
+func (s *sole) add(uid int) {
+	s.mixed = s.mixed || s.seen && uid != s.uid
+	s.uid, s.seen = uid, true
+}
+
+func (s *sole) owner() (int, bool) { return s.uid, s.seen && !s.mixed }
+
 func (o *sysOwners) TCP(peer, dst netip.AddrPort) (int, bool) {
 	if !dst.IsValid() {
 		return -1, false
@@ -60,11 +73,10 @@ func (o *sysOwners) TCP(peer, dst netip.AddrPort) (int, bool) {
 func (o *sysOwners) UDP(peer netip.AddrPort) (int, bool) {
 	o.slot <- struct{}{}
 	defer func() { <-o.slot }()
-	uid, ok := validUID(diagUDP(peer))
-	if !ok {
-		uid, ok = validUID(o.procLookup(peer, netip.AddrPort{}, "udp"))
+	if s := diagUDP(peer); s.seen {
+		return validUID(s.owner())
 	}
-	return uid, ok
+	return validUID(o.procLookup(peer, netip.AddrPort{}, "udp"))
 }
 
 func (o *sysOwners) procLookup(peer, dst netip.AddrPort, proto string) (int, bool) {
@@ -72,26 +84,25 @@ func (o *sysOwners) procLookup(peer, dst netip.AddrPort, proto string) (int, boo
 	if peer.Addr().Unmap().Is4() {
 		names = []string{proto, proto + "6"}
 	}
+	var s sole
 	for _, name := range names {
-		if uid, ok := o.procFile(o.proc+"/net/"+name, peer, dst); ok {
-			return uid, true
-		}
+		o.procFile(o.proc+"/net/"+name, peer, dst, &s)
 	}
-	return -1, false
+	return s.owner()
 }
 
-func (o *sysOwners) procFile(path string, peer, dst netip.AddrPort) (int, bool) {
+func (o *sysOwners) procFile(path string, peer, dst netip.AddrPort, into *sole) {
 	f, err := os.Open(path)
 	if err != nil {
-		return -1, false
+		return
 	}
 	defer f.Close()
-	return procOwner(io.LimitReader(f, maxProcFile), peer, dst)
+	procOwner(io.LimitReader(f, maxProcFile), peer, dst, into)
 }
 
 var errProc = errors.New("netdata: bad proc line")
 
-func procOwner(r io.Reader, local, remote netip.AddrPort) (int, bool) {
+func procOwner(r io.Reader, local, remote netip.AddrPort, into *sole) {
 	s := bufio.NewScanner(r)
 	s.Buffer(make([]byte, maxProcLine), maxProcLine)
 	first := true
@@ -119,14 +130,14 @@ func procOwner(r io.Reader, local, remote netip.AddrPort) (int, bool) {
 		}
 		uid, err := strconv.Atoi(f[7])
 		if err != nil {
-			return -1, false
+			into.seen, into.mixed = true, true
+			continue
 		}
 		if uid == 0 && (len(f) < 10 || f[9] == "0") {
 			continue
 		}
-		return uid, true
+		into.add(uid)
 	}
-	return -1, false
 }
 
 func localMatch(sock, peer netip.Addr) bool {
@@ -166,6 +177,8 @@ const (
 	diagReqLen = 16 + 56
 	diagMsgUID = 16 + 64
 	diagMsgIno = diagMsgUID + 4
+	diagMsgLen = diagMsgIno + 4
+	diagV6Only = 11
 )
 
 func diagRequest(proto uint8, peer, dst netip.AddrPort, dump bool, seq uint32) []byte {
@@ -185,9 +198,9 @@ func diagRequest(proto uint8, peer, dst netip.AddrPort, dump bool, seq uint32) [
 	}
 	r[0], r[1] = family, proto
 	binary.NativeEndian.PutUint32(r[4:], 0xffffffff)
+	id := r[8:]
+	binary.BigEndian.PutUint16(id[0:], peer.Port())
 	if !dump {
-		id := r[8:]
-		binary.BigEndian.PutUint16(id[0:], peer.Port())
 		binary.BigEndian.PutUint16(id[2:], dst.Port())
 		putDiagAddr(id[4:20], peer.Addr())
 		putDiagAddr(id[20:36], dst.Addr())
@@ -220,15 +233,15 @@ type diagResult int
 const (
 	diagMore diagResult = iota
 	diagDone
-	diagFound
+	diagFailed
 )
 
-func diagParse(buf []byte, seq uint32, local netip.AddrPort) (int, diagResult) {
+func diagParse(buf []byte, seq uint32, local netip.AddrPort, into *sole) diagResult {
 	for len(buf) >= 16 {
 		n := int(binary.NativeEndian.Uint32(buf[0:]))
 		typ := binary.NativeEndian.Uint16(buf[4:])
 		if n < 16 || n > len(buf) {
-			return -1, diagDone
+			return diagFailed
 		}
 		msg := buf[:n]
 		buf = buf[min((n+3)&^3, len(buf)):]
@@ -236,27 +249,43 @@ func diagParse(buf []byte, seq uint32, local netip.AddrPort) (int, diagResult) {
 			continue
 		}
 		switch typ {
-		case 3, 2:
-			return -1, diagDone
+		case 3:
+			return diagDone
+		case 2:
+			return diagFailed
 		case 20:
 		default:
 			continue
 		}
-		if n < diagMsgIno+4 {
+		if n < diagMsgLen {
 			continue
 		}
 		body := msg[16:]
 		v4 := body[0] == 2
 		sport := binary.BigEndian.Uint16(body[4:])
 		src := diagAddr(body[8:24], v4)
-		if local.IsValid() && (sport != local.Port() || !localMatch(src, local.Addr())) {
+		if local.IsValid() && (sport != local.Port() || !localMatch(src, local.Addr()) || local.Addr().Unmap().Is4() && !v4 && v6Only(msg[diagMsgLen:])) {
 			continue
 		}
 		uid := int(binary.NativeEndian.Uint32(msg[diagMsgUID:]))
 		if uid == 0 && binary.NativeEndian.Uint32(msg[diagMsgIno:]) == 0 {
 			continue
 		}
-		return uid, diagFound
+		into.add(uid)
 	}
-	return -1, diagMore
+	return diagMore
+}
+
+func v6Only(attrs []byte) bool {
+	for len(attrs) >= 5 {
+		n := int(binary.NativeEndian.Uint16(attrs))
+		if n < 5 || n > len(attrs) {
+			return false
+		}
+		if binary.NativeEndian.Uint16(attrs[2:]) == diagV6Only {
+			return attrs[4] != 0
+		}
+		attrs = attrs[min((n+3)&^3, len(attrs)):]
+	}
+	return false
 }

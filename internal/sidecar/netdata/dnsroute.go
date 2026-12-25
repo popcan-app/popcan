@@ -35,11 +35,28 @@ func (p *Plane) routeDNS(ctx context.Context, dc *dnsCtx) []byte {
 	if !ok {
 		return p.reply(dc, traffic.RcodeServFail)
 	}
-	dc.ev.Exit = st.ix.Refused(d, ref.Reason)
+	dc.ev.Exit = p.afterRefusal(dc, d, ref.Reason)
 	if dc.ev.Exit != routing.ExitDirect {
 		return p.reply(dc, traffic.RcodeRefused)
 	}
 	return p.direct(ctx, dc)
+}
+
+// afterRefusal is where a lookup goes when its exit did not take it. The config of this moment
+// decides, not the one the lookup began with: the kill switch may have come on meanwhile.
+func (p *Plane) afterRefusal(dc *dnsCtx, d netplan.Decision, reason string) string {
+	if now := p.cur.Load(); now != dc.st {
+		next := p.decide(now, netplan.Conn{UID: dc.uid, Host: dc.q.Name, Time: p.now()})
+		dc.st = now
+		if next.Exit == routing.ExitDirect {
+			return routing.ExitDirect
+		}
+		if next.Exit != d.Exit {
+			return routing.ExitBlock
+		}
+		d = next
+	}
+	return dc.st.ix.Refused(d, reason)
 }
 
 func (p *Plane) direct(ctx context.Context, dc *dnsCtx) []byte {

@@ -54,8 +54,9 @@ func FuzzProcOwner(f *testing.F) {
 	peer := netip.MustParseAddrPort("10.0.2.15:54321")
 	dst := netip.MustParseAddrPort("198.51.100.12:443")
 	f.Fuzz(func(t *testing.T, b []byte) {
-		_, _ = procOwner(bytes.NewReader(b), peer, dst)
-		_, _ = procOwner(bytes.NewReader(b), peer, netip.AddrPort{})
+		var s sole
+		procOwner(bytes.NewReader(b), peer, dst, &s)
+		procOwner(bytes.NewReader(b), peer, netip.AddrPort{}, &s)
 	})
 }
 
@@ -64,7 +65,8 @@ func FuzzDiagParse(f *testing.F) {
 	f.Add([]byte{16, 0, 0, 0, 3, 0, 0, 0, 7, 0, 0, 0, 0, 0, 0, 0})
 	peer := netip.MustParseAddrPort("10.0.2.15:54321")
 	f.Fuzz(func(t *testing.T, b []byte) {
-		_, _ = diagParse(b, 7, peer)
-		_, _ = diagParse(b, 0, netip.AddrPort{})
+		var s sole
+		_ = diagParse(b, 7, peer, &s)
+		_ = diagParse(b, 0, netip.AddrPort{}, &s)
 	})
 }
