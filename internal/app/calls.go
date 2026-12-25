@@ -59,7 +59,7 @@ func (a *App) wireCalls(ctx context.Context, sound *soundport.Holder, phone voic
 			case w.Open:
 				a.Signals.CallAwaited(w.Work)
 			default:
-				a.Signals.CallStopped(w.Work, !w.Given)
+				a.Signals.CallStopped(w.Work, !w.Settled)
 			}
 		},
 		WaitCode: func(ctx context.Context, c calls.WaitCode) {

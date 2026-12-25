@@ -87,8 +87,8 @@ type WaitCode struct {
 type WaitStop struct {
 	Work string
 	Open bool
-	// Given means that the task got a code from it before.
-	Given bool
+	// Settled means that the task got a code from it before, or that its time was up.
+	Settled bool
 }
 
 type openWait struct {
@@ -155,7 +155,7 @@ func (s *Service) OpenWait(ctx context.Context, in WaitInput, who ForTask) (Call
 	out := w.view()
 	s.mu.Unlock()
 	if w.Task != "" {
-		s.waitStopped(WaitStop{Work: w.Task, Open: true})
+		s.tellTask(w.Task, true, false)
 	}
 	time.AfterFunc(wire.MaxWait, func() { s.runOut(w.ID) })
 	s.log.Info("wait for a call opened", "wait", w.ID, "line", w.Line, "mode", in.Mode)
@@ -223,12 +223,7 @@ func (s *Service) StopWait(id string) error {
 		return err
 	}
 	if w.Task != "" {
-		s.mu.Lock()
-		more := slices.ContainsFunc(s.waits, func(o *openWait) bool { return o.Task == w.Task })
-		s.mu.Unlock()
-		if !more {
-			s.waitStopped(WaitStop{Work: w.Task, Given: w.given != 0})
-		}
+		s.tellTask(w.Task, false, w.over || w.given != 0)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -238,6 +233,18 @@ func (s *Service) StopWait(id string) error {
 		}
 	}
 	return nil
+}
+
+// tellTask passes on that a task has a wait or none, unless that changed meanwhile: whoever changed it tells it then.
+func (s *Service) tellTask(work string, open, settled bool) {
+	s.telling.Lock()
+	defer s.telling.Unlock()
+	s.mu.Lock()
+	now := slices.ContainsFunc(s.waits, func(o *openWait) bool { return o.Task == work })
+	s.mu.Unlock()
+	if now == open {
+		s.waitStopped(WaitStop{Work: work, Open: open, Settled: settled})
+	}
 }
 
 // WaitForTask opens a wait for a task on the line it names, or on the only one with voice, and answers the line's number.

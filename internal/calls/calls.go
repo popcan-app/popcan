@@ -130,6 +130,7 @@ type Service struct {
 	agentsMay   func(ctx context.Context) bool
 	waitCode    func(ctx context.Context, c WaitCode)
 	waitStopped func(w WaitStop)
+	telling     sync.Mutex
 	kick        chan struct{}
 	job         job
 

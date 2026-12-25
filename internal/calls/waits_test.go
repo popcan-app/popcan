@@ -382,7 +382,7 @@ func TestATaskHearsThatTheOwnerStoppedItsLastWait(t *testing.T) {
 		t.Fatal(err)
 	}
 	stop(third)
-	if len(got) != 5 || got[4] != (WaitStop{Work: "w_1", Given: true}) {
+	if len(got) != 5 || got[4] != (WaitStop{Work: "w_1", Settled: true}) {
 		t.Fatalf("%+v", got)
 	}
 	e.svc.EndTaskWaits(func(string) bool { return false })
@@ -390,5 +390,11 @@ func TestATaskHearsThatTheOwnerStoppedItsLastWait(t *testing.T) {
 	e.svc.EndTaskWaits(func(string) bool { return false })
 	if len(got) != 6 {
 		t.Fatalf("a task that is over was told: %+v", got)
+	}
+	fourth := open("voice", task)
+	e.svc.runOut(fourth)
+	stop(fourth)
+	if len(got) != 8 || got[7] != (WaitStop{Work: "w_1", Settled: true}) {
+		t.Fatalf("a wait that ran out was taken off the list: %+v", got)
 	}
 }
