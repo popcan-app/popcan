@@ -19,16 +19,17 @@ const draw = (values: Record<string, string>) => {
 test("the three positions say what an app can still notice", () => {
   const html = draw({ "a11y.reading": "hidden" })
   expect(html.match(/role="radio"/g)).toHaveLength(3)
-  expect(html).toContain("Apps can still notice that accessibility is on")
+  expect(html).toContain("Apps can notice when accessibility is on")
   expect(html).toContain("except from the first web page it reads until reading pauses")
   expect(html).toContain("Agents and skills see only pictures")
-  expect(html).toContain("pictures show them to agents too")
-  expect(html).toContain("No app is kept from being read")
+  expect(html).toContain("Every app can be read")
+  expect(html).not.toContain("Pictures show them to agents too")
+  expect(draw({ "a11y.reading": "off" })).toContain("Pictures show them to agents too")
 })
 
 test("every app that is not read is named and can be read again", () => {
   const html = draw({ "a11y.reading": "off", "a11y.excludePackages": "com.example.bank,org.example.pay" })
   expect(html).toContain('aria-label="Read com.example.bank again"')
   expect(html).toContain('aria-label="Read org.example.pay again"')
-  expect(html).not.toContain("No app is kept")
+  expect(html).not.toContain("Every app can be read")
 })

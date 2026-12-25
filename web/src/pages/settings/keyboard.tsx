@@ -1,33 +1,42 @@
-import { Input, SettingsGroup, SettingsNote, SettingsRow } from "@popcan/ui"
-import { Keyboard } from "lucide-react"
+import { Input } from "@popcan/ui"
 import { useId, useState } from "react"
 import { t } from "../../i18n"
-import { attempt } from "../../lib/act"
 import { parseShortcut, SHORTCUT_ACTIONS } from "../../lib/a11y-keys"
+import { attempt } from "../../lib/act"
 import type { Settings } from "../../lib/settings"
 import { useShellStatus } from "../../shell/status"
-import { Choice, Toggle } from "./parts"
 import type { BodyProps } from "./body"
+import { Group, Quiet, Row, SettingFlip, SettingPick } from "./quiet"
 
 const RELEASE_KEYS = ["ctrlBracket", "ctrlBackquote", "ctrlPeriod"] as const
 
-export function ShortcutField({ s, k, label }: { s: Settings; k: string; label: string }) {
+export function ShortcutRow({ s, k, label }: { s: Settings; k: string; label: string }) {
   const value = s.get(k)
   const [bad, setBad] = useState(false)
   const errorId = useId()
   return (
-    <div className="grid min-w-0 justify-items-end gap-1">
+    <Row
+      label={label}
+      hint={
+        bad && (
+          <span id={errorId} role="alert" className="text-danger">
+            {t("settings.accessibility.keys.invalid")}
+          </span>
+        )
+      }
+    >
       <Input
         aria-label={label}
         aria-invalid={bad || undefined}
         aria-describedby={bad ? errorId : undefined}
         key={value}
         defaultValue={value}
+        placeholder={t("settings.option.off")}
         disabled={!s.ready}
         dir="ltr"
         spellCheck={false}
         autoComplete="off"
-        className="w-40 max-w-full font-mono"
+        className="w-36 max-w-full font-mono max-md:min-h-11 max-md:w-32"
         onBlur={(e) => {
           const next = e.currentTarget.value.trim()
           const ok = next === "" || parseShortcut(next) !== undefined
@@ -35,53 +44,37 @@ export function ShortcutField({ s, k, label }: { s: Settings; k: string; label: 
           if (ok && next !== value) void attempt(() => s.put(k, next))
         }}
       />
-      {bad ? (
-        <p id={errorId} className="text-xs text-destructive">
-          {t("settings.accessibility.keys.invalid")}
-        </p>
-      ) : null}
-    </div>
+    </Row>
   )
 }
 
 export function KeyboardPage({ s }: BodyProps) {
-  const shell = useShellStatus()
-  const panel = (k: string) => (v: string) => void attempt(() => s.put(k, v).then(shell.reload))
+  const { reload } = useShellStatus()
   return (
     <>
-      <SettingsGroup title={t("settings.accessibility.keyboard.title")}>
-        <SettingsRow
+      <Group title={t("settings.accessibility.keyboard.title")}>
+        <SettingPick
+          s={s}
+          k="a11y.releaseKey"
           label={t("settings.accessibility.releaseKey.label")}
-          description={t("settings.accessibility.releaseKey.description")}
-        >
-          <Choice
-            s={s}
-            k="a11y.releaseKey"
-            label={t("settings.accessibility.releaseKey.label")}
-            onChange={panel("a11y.releaseKey")}
-            options={RELEASE_KEYS.map((k) => [k, t(`a11y.key.${k}`)] as const)}
-          />
-        </SettingsRow>
-        <SettingsRow
+          hint={t("settings.accessibility.releaseKey.description")}
+          saved={reload}
+          options={RELEASE_KEYS.map((k) => [k, t(`a11y.key.${k}`)] as const)}
+        />
+        <SettingFlip
+          s={s}
+          k="a11y.forwardTab"
           label={t("settings.accessibility.forwardTab.label")}
-          description={t("settings.accessibility.forwardTab.description")}
-        >
-          <Toggle
-            s={s}
-            k="a11y.forwardTab"
-            label={t("settings.accessibility.forwardTab.label")}
-            onChange={panel("a11y.forwardTab")}
-          />
-        </SettingsRow>
-      </SettingsGroup>
-      <SettingsGroup title={t("settings.accessibility.keys.title")}>
-        <SettingsNote icon={<Keyboard />}>{t("settings.accessibility.keys.description")}</SettingsNote>
+          hint={t("settings.accessibility.forwardTab.description")}
+          saved={reload}
+        />
+      </Group>
+      <Group title={t("settings.accessibility.keys.title")} description={t("settings.accessibility.keys.description")}>
         {SHORTCUT_ACTIONS.map((a) => (
-          <SettingsRow key={a} label={t(`a11y.shortcut.${a}`)}>
-            <ShortcutField s={s} k={`a11y.keys.${a}`} label={t(`a11y.shortcut.${a}`)} />
-          </SettingsRow>
+          <ShortcutRow key={a} s={s} k={`a11y.keys.${a}`} label={t(`a11y.shortcut.${a}`)} />
         ))}
-      </SettingsGroup>
+      </Group>
+      {s.get("panel.shortcuts") === "true" && <Quiet>{t("settings.accessibility.keys.all")}</Quiet>}
     </>
   )
 }

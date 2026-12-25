@@ -1,4 +1,4 @@
-import { AppearancePanel, Button, SettingsGroup, SettingsRow, Slider } from "@popcan/ui"
+import { AppearancePanel, Slider } from "@popcan/ui"
 import type { LookId } from "@popcan/tokens/looks"
 import { useState } from "react"
 import { t } from "../../i18n"
@@ -7,8 +7,8 @@ import { attempt } from "../../lib/act"
 import { resolveLook, syncLook } from "../../lib/look"
 import { APPEARANCE_KEYS, DEFAULT_BLUR, sidebarWidth } from "../../lib/prefs"
 import { useShellStatus } from "../../shell/status"
-import { Muted, Toggle } from "./parts"
 import type { BodyProps } from "./body"
+import { Act, Group, Row, SettingFlip } from "./quiet"
 
 const px = (value: number) => t("settings.appearance.unit.px", { value })
 
@@ -28,41 +28,31 @@ export function Appearance({ s }: BodyProps) {
   const glass = s.get("appearance.glass") !== "false"
   return (
     <>
-      <SettingsGroup title={t("settings.appearance.look.title")}>
-        <AppearancePanel
-          {...kitProps.appearancePanel}
-          className="p-3"
-          look={resolveLook(setting, dark)}
-          onLookChange={(next: LookId) => void set(next)}
-          followSystem={setting === "system"}
-          onFollowSystemChange={(on) => void set(on ? "system" : resolveLook("system", dark))}
-          followSystemLabel={t("settings.appearance.followSystem.label")}
-          followSystemDescription={t("settings.appearance.followSystem.description")}
-          lookLabel={null}
-          looksLabel={t("settings.appearance.look.label")}
-          disabled={!s.ready}
-        />
-      </SettingsGroup>
-      <SettingsGroup title={t("settings.appearance.glass.title")}>
-        <SettingsRow
+      <AppearancePanel
+        {...kitProps.appearancePanel}
+        className="gap-5"
+        look={resolveLook(setting, dark)}
+        onLookChange={(next: LookId) => void set(next)}
+        followSystem={setting === "system"}
+        onFollowSystemChange={(on) => void set(on ? "system" : resolveLook("system", dark))}
+        followSystemLabel={t("settings.appearance.followSystem.label")}
+        followSystemDescription={t("settings.appearance.followSystem.description")}
+        lookLabel={null}
+        looksLabel={t("settings.appearance.look.label")}
+        disabled={!s.ready}
+      />
+      <Group title={t("settings.appearance.details.title")}>
+        <SettingFlip
+          s={s}
+          k="appearance.glass"
           label={t("settings.appearance.frosted.label")}
-          description={t("settings.appearance.frosted.description")}
-        >
-          <Toggle
-            s={s}
-            k="appearance.glass"
-            label={t("settings.appearance.frosted.label")}
-            onChange={(v) => void save("appearance.glass", v)}
-          />
-        </SettingsRow>
-        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-3 py-2">
-          <span className="min-w-0 truncate text-sm leading-snug font-medium">{t("settings.appearance.blur")}</span>
-          <output aria-hidden className="text-xs text-muted-foreground tabular-nums">
-            {px(shown)}
-          </output>
+          hint={t("settings.appearance.frosted.description")}
+          saved={shell.reload}
+        />
+        <Row label={t("settings.appearance.blur")} hint={px(shown)}>
           <Slider
             aria-label={t("settings.appearance.blur")}
-            className="col-span-full"
+            className="w-50 max-md:w-32"
             min={0}
             max={40}
             step={1}
@@ -74,41 +64,36 @@ export function Appearance({ s }: BodyProps) {
             }
             valueText={px}
           />
-        </div>
-      </SettingsGroup>
-      <SettingsGroup title={t("settings.appearance.motion.title")}>
-        <SettingsRow
-          label={t("settings.appearance.reducedMotion.label")}
-          description={t("settings.appearance.reducedMotion.description")}
-        >
-          <Muted>{reduced ? t("settings.panel.appearance.on") : t("settings.appearance.reducedMotion.value")}</Muted>
-        </SettingsRow>
-      </SettingsGroup>
-      <SettingsGroup title={t("settings.appearance.layout.title")}>
-        <SettingsRow
+        </Row>
+        <Row
           label={t("settings.appearance.sidebarWidth.label")}
-          description={t("settings.appearance.sidebarWidth.description")}
-        >
-          <span className="text-sm tabular-nums">
-            {t("settings.appearance.sidebarWidth.value", { width: sidebarWidth(shell.data?.prefs) })}
-          </span>
-        </SettingsRow>
-      </SettingsGroup>
-      <div className="flex min-w-0 flex-wrap gap-2">
-        <Button
-          size="sm"
-          disabled={!s.ready}
-          onClick={() =>
-            void attempt(async () => {
-              await Promise.all(APPEARANCE_KEYS.map((k) => s.reset(k)))
-              syncLook("system")
-              shell.reload()
-            })
+          hint={t("settings.appearance.sidebarWidth.description")}
+          value={
+            <span className="tabular-nums">
+              {t("settings.appearance.sidebarWidth.value", { width: sidebarWidth(shell.data?.prefs) })}
+            </span>
           }
-        >
-          {t("settings.appearance.reset")}
-        </Button>
-      </div>
+        />
+        <Row
+          label={t("settings.appearance.reducedMotion.label")}
+          hint={t("settings.appearance.reducedMotion.description")}
+          value={t(reduced ? "settings.panel.appearance.on" : "settings.appearance.reducedMotion.value")}
+        />
+      </Group>
+      <Act
+        variant="quiet"
+        className="-ms-2 justify-self-start"
+        disabled={!s.ready}
+        onClick={() =>
+          void attempt(async () => {
+            await Promise.all(APPEARANCE_KEYS.map((k) => s.reset(k)))
+            syncLook("system")
+            shell.reload()
+          })
+        }
+      >
+        {t("settings.appearance.reset")}
+      </Act>
     </>
   )
 }

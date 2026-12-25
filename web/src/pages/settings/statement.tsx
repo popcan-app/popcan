@@ -1,5 +1,6 @@
-import { SettingsGroup } from "@popcan/ui"
+import { useMemo } from "react"
 import { t } from "../../i18n"
+import { useHead } from "./head"
 
 const LIMITS = [
   "tree",
@@ -14,16 +15,18 @@ const LIMITS = [
 ] as const
 
 export function Statement() {
+  useHead(useMemo(() => ({ description: t("settings.accessibility.statement.intro") }), []))
   return (
-    <SettingsGroup title={t("settings.accessibility.statement.title")}>
-      <div className="grid min-w-0 gap-2 px-3 py-2 text-sm">
-        <p>{t("settings.accessibility.statement.intro")}</p>
-        <ul className="grid list-disc gap-1 ps-5 text-muted-foreground">
-          {LIMITS.map((l) => (
-            <li key={l}>{t(`settings.accessibility.statement.limit.${l}`)}</li>
-          ))}
-        </ul>
-      </div>
-    </SettingsGroup>
+    <dl className="grid min-w-0 divide-y divide-border border-y border-border">
+      {LIMITS.map((l) => (
+        <div
+          key={l}
+          className="grid min-w-0 grid-cols-[11rem_minmax(0,1fr)] gap-x-6 gap-y-1 py-3.5 text-sm max-md:grid-cols-1"
+        >
+          <dt className="font-medium">{t(`settings.accessibility.statement.name.${l}`)}</dt>
+          <dd className="text-muted-foreground">{t(`settings.accessibility.statement.limit.${l}`)}</dd>
+        </div>
+      ))}
+    </dl>
   )
 }
