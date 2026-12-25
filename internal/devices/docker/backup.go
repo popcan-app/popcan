@@ -117,7 +117,7 @@ func (b *Backups) run(ctx context.Context, cancel context.CancelCauseFunc, cfg C
 		cc.HostConfig.NetworkMode = "container:" + name + "-fence"
 		cc.Env = append(cc.Env, "HTTPS_PROXY="+fence.ProxyURL, "HTTP_PROXY="+fence.ProxyURL)
 	}
-	if err := b.p.createVolume(ctx, e, b.cache(), map[string]string{labelBackup: b.owner}); err != nil {
+	if err := b.p.createVolume(ctx, e, b.cache(), map[string]string{labelBackup: b.owner}); err != nil && !b.p.hasVolume(ctx, e, b.cache()) {
 		return cannot("cache", err)
 	}
 	if err := b.p.createContainer(ctx, e, name, cc); err != nil {

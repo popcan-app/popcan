@@ -290,6 +290,14 @@ func TestNothingRunsWithoutItsFence(t *testing.T) {
 	}
 }
 
+func TestRunsThatMakeTheCacheAtTheSameTime(t *testing.T) {
+	t.Parallel()
+	f := &backupEngine{broken: "/volumes/create"}
+	if code, err := backupsOn(t, f).Run(t.Context(), backupCommand(f)); err != nil || code != 0 {
+		t.Fatalf("another run made the cache first: %d %v", code, err)
+	}
+}
+
 func TestSweepingBackups(t *testing.T) {
 	t.Parallel()
 	f := &backupEngine{}

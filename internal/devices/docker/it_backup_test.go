@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -44,7 +45,7 @@ func itBackups(t *testing.T, owner string) *Backups {
 		t.Fatal(err)
 	}
 	return NewBackups(owner, func(context.Context) Config {
-		return Config{SidecarImage: os.Getenv("POPCAN_IT_SIDECAR_IMAGE"), Self: self}
+		return Config{SidecarImage: os.Getenv("POPCAN_IT_SIDECAR_IMAGE"), Self: self, Log: slog.New(slog.NewTextHandler(os.Stderr, nil))}
 	})
 }
 
