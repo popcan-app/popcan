@@ -52,6 +52,11 @@ func TestAProgramLeavesTheWidgetsItCannotSeeAsTheyAre(t *testing.T) {
 		}
 	}
 
+	before := look()
+	do(tok, http.MethodDelete, "")
+	if got := look(); got != before {
+		t.Errorf("a reset without a layout moved the widgets: %s, before %s", got, before)
+	}
 	do(tok, http.MethodPut, agents)
 	if got, want := look(), "agents:c s, agents:b s, agents:a s, panel:server m, panel:today m"; got != want {
 		t.Errorf("without a layout before: %s", got)

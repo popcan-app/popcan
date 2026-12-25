@@ -393,11 +393,11 @@ func (w HomeWidgets) ForOthers() any {
 	return w
 }
 
-// ordered are all widgets as they are laid out, hidden ones in their places.
-func (s *Service) ordered(ctx context.Context) ([]HomeWidget, error) {
+// ordered are all widgets as they are laid out, hidden ones in their places, and the layout they follow.
+func (s *Service) ordered(ctx context.Context) ([]HomeWidget, map[string]db.HomeLayout, error) {
 	rows, err := s.st.Q.HomeLayoutList(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	layout := make(map[string]db.HomeLayout, len(rows))
 	for _, r := range rows {
@@ -432,11 +432,11 @@ func (s *Service) ordered(ctx context.Context) ([]HomeWidget, error) {
 		}
 		return cmp.Or(cmp.Compare(a.Source, b.Source), cmp.Compare(a.ID, b.ID))
 	})
-	return all, nil
+	return all, layout, nil
 }
 
 func (s *Service) Widgets(ctx context.Context) (HomeWidgets, error) {
-	all, err := s.ordered(ctx)
+	all, _, err := s.ordered(ctx)
 	if err != nil {
 		return HomeWidgets{}, err
 	}
@@ -515,7 +515,7 @@ func (s *Service) SetLayout(ctx context.Context, entries []HomeLayoutEntry) erro
 
 // SetLayoutForOthers saves the layout of a caller that does not see the widgets the panel fills: those stay as they are.
 func (s *Service) SetLayoutForOthers(ctx context.Context, entries []HomeLayoutEntry) error {
-	all, err := s.ordered(ctx)
+	all, layout, err := s.ordered(ctx)
 	if err != nil {
 		return err
 	}
@@ -525,7 +525,7 @@ func (s *Service) SetLayoutForOthers(ctx context.Context, entries []HomeLayoutEn
 	}
 	merged := slices.DeleteFunc(slices.Clone(entries), func(e HomeLayoutEntry) bool { return unseen[e.ID] })
 	for i, w := range all {
-		if unseen[w.ID] {
+		if _, placed := layout[w.ID]; placed && unseen[w.ID] {
 			merged = slices.Insert(merged, min(i, len(merged)), HomeLayoutEntry{ID: w.ID, Size: w.Size, Tone: w.Tone, Hidden: w.Hidden})
 		}
 	}
