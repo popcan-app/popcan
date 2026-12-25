@@ -28,9 +28,6 @@ const (
 	loginWindow = deviceapi.PackageGoogleServices + "/org.microg.gms.auth.login."
 	storeWindow = deviceapi.PackageStore + "/"
 	storeLogin  = deviceapi.PackageStore + "/app.popcan.store.auth."
-
-	googleSigner = "f0fd6c5b410f25cb25c3b53346c8972fae30f8ee7411df910480ad6b2d60db83"
-	popcanSigner = "4871ef537b081d9d6eae6aec353d7eac91df3a75c8485b3a3b6ffa49ce06c334"
 )
 
 // signInOperations reach the focused window of any display or put an app on one, so they wait for the owner's sign-in.
@@ -172,26 +169,4 @@ func (g bundledGuard) operation(ctx context.Context, operation string, param fun
 		return http.StatusForbidden, g.refusal(ctx, pkg)
 	}
 	return 0, ""
-}
-
-func spoofs(pkg string) bool {
-	return pkg == deviceapi.PackageGoogleServices || pkg == deviceapi.PackagePlayStandIn
-}
-
-// realSigners names who signed a microG that an older image shows with Google's certificate, so a skill bound to it stays
-// bound when the image changes.
-func realSigners(pkg string, reported []string, overridden bool) []string {
-	if !spoofs(pkg) || !overridden || !slices.Contains(reported, googleSigner) {
-		return reported
-	}
-	var out []string
-	for _, s := range reported {
-		if s == googleSigner {
-			s = popcanSigner
-		}
-		if !slices.Contains(out, s) {
-			out = append(out, s)
-		}
-	}
-	return out
 }

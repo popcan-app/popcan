@@ -151,10 +151,10 @@ func TestAnUpdateStartsAHook(t *testing.T) {
 		return []deviceapi.Package{{Package: shopApp, VersionName: name, VersionCode: code, LastUpdate: code, Enabled: true}}
 	}
 	p := e.a.presence.Load()
-	p.record(t.Context(), ps("1.0", 1), deviceapi.SignatureState{})
-	p.record(t.Context(), ps("1.0", 1), deviceapi.SignatureState{})
+	p.record(t.Context(), ps("1.0", 1))
+	p.record(t.Context(), ps("1.0", 1))
 	before, _ := e.a.Agents.Runs.List(t.Context(), "", task.ID, 5)
-	p.record(t.Context(), ps("2.0", 2), deviceapi.SignatureState{})
+	p.record(t.Context(), ps("2.0", 2))
 	e.until("the update runs it", func() bool {
 		l, _ := e.a.Agents.Runs.List(t.Context(), "", task.ID, 5)
 		return slices.ContainsFunc(l, func(r runs.SkillRun) bool { return string(r.Result) == `"1.0-2.0"` && r.Event == hooks.AppUpdated })

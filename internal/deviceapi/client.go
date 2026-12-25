@@ -279,3 +279,11 @@ func (c *link) write(ctx context.Context, line []byte) error {
 	}
 	return nil
 }
+
+func (c *Client) callRaw(ctx context.Context, method string, params any) ([]byte, error) {
+	var out json.RawMessage
+	if err := c.Call(ctx, method, params, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}

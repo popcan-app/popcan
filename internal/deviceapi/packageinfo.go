@@ -9,6 +9,8 @@ import (
 )
 
 const (
+	FeaturePackageSigners = "packageSigners"
+
 	maxInfoPermissions = 1000
 	maxInfoABIs        = 16
 	maxInfoProblems    = 16

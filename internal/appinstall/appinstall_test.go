@@ -131,7 +131,7 @@ func newEnv(t *testing.T) *env {
 	e.p.SetInitial(func() deviceapitest.State {
 		s := deviceapitest.Default()
 		s.Features = append(s.Features, deviceapi.FeaturePackageSigners)
-		s.System.APKs = map[string]deviceapi.Package{
+		s.APKs = map[string]deviceapi.Package{
 			sum("notes 2"):     {Package: notes, VersionCode: 2, VersionName: "2.0", Signers: []string{signer}},
 			sum("notes 3"):     {Package: notes, VersionCode: 3, VersionName: "3.0", Signers: []string{signer}},
 			sum("notes 1"):     {Package: notes, VersionCode: 1, VersionName: "1.0", Signers: []string{signer}},

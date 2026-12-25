@@ -360,3 +360,18 @@ func TestDecodeObscured(t *testing.T) {
 		t.Fatalf("long name cut to %d", len(got))
 	}
 }
+
+func waitEvent(t *testing.T, c *deviceapi.Client, name string) deviceapi.Event {
+	t.Helper()
+	timeout := time.After(5 * time.Second)
+	for {
+		select {
+		case ev := <-c.Events():
+			if ev.Name == name {
+				return ev
+			}
+		case <-timeout:
+			t.Fatal("no event", name)
+		}
+	}
+}

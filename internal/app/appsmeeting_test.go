@@ -225,7 +225,7 @@ func TestAnInstalledUpdateRunsItsHookOnTheApp(t *testing.T) {
 	sum := sha256.Sum256([]byte(body))
 	e.dev.Update(func(s *deviceapitest.State) {
 		s.Packages[0].VersionName, s.Packages[0].VersionCode = "1.0", 1
-		s.System.APKs = map[string]deviceapi.Package{hex.EncodeToString(sum[:]): newer}
+		s.APKs = map[string]deviceapi.Package{hex.EncodeToString(sum[:]): newer}
 	})
 	e.a.presence.Load().refresh(ctx)
 	files := scripthost.Files{

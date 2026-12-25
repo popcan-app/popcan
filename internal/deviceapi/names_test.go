@@ -43,9 +43,6 @@ var (
 	wireName     = regexp.MustCompile(`^[a-z][A-Za-z0-9]*(\.[A-Za-z0-9]+)+$`)
 )
 
-// Events of the protocol package that no Java code sends.
-var neverSent = []string{"autofill.save"}
-
 func found(re *regexp.Regexp, src string) []string {
 	set := map[string]bool{}
 	for _, m := range re.FindAllStringSubmatch(src, -1) {
@@ -125,7 +122,7 @@ func TestThePhoneAndTheProtocolPackageUseTheSameNames(t *testing.T) {
 	if n := missing(want.Events, found(javaEmit, java)); len(n) > 0 {
 		t.Errorf("Java sends events the protocol package does not know: %v", n)
 	}
-	if n := missing(append(found(quoted, java), neverSent...), want.Events); len(n) > 0 {
+	if n := missing(found(quoted, java), want.Events); len(n) > 0 {
 		t.Errorf("Java never sends %v", n)
 	}
 	if *updateNames {

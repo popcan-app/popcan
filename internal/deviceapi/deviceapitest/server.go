@@ -78,9 +78,10 @@ type State struct {
 	PolicySets      int
 	Logs            []deviceapi.LogEntry
 	Browsers        map[int]BrowserTab
-	System          SystemState
-	Services        ServicesState
-	Store           StoreState
+	// APKs names what an upload holds, by its SHA-256.
+	APKs     map[string]deviceapi.Package
+	Services ServicesState
+	Store    StoreState
 }
 
 type PeerPipe struct {
@@ -160,10 +161,8 @@ func New(st State) *Server {
 	s.netHandlers()
 	s.logHandlers()
 	s.browserHandlers()
-	s.systemHandlers()
 	s.serviceHandlers()
 	s.storeHandlers()
-	s.boot()
 	return s
 }
 
@@ -795,16 +794,12 @@ func (s *Server) builtin() {
 		if !ok {
 			return nil, notFound()
 		}
-		if p.Target == deviceapi.TargetSystem {
-			return s.stageSystem(c, id, apk)
-		}
 		pkg := apk.Package
 		c.After(func() {
 			s.mu.Lock()
 			s.st.Packages = slices.DeleteFunc(s.st.Packages, func(x deviceapi.Package) bool { return x.Package == pkg })
 			s.st.Packages = append(s.st.Packages, apk)
 			s.st.Apps = append(slices.DeleteFunc(s.st.Apps, func(x deviceapi.App) bool { return x.Package == pkg }), deviceapi.App{Package: pkg, Activity: pkg + ".Main", Label: u.Name})
-			s.markUpdatedOnData(pkg)
 			s.mu.Unlock()
 			s.netInstallPackage(pkg)
 			s.Emit("packages.installed", map[string]any{"id": id, "package": pkg, "format": "apk", "versionCode": apk.VersionCode, "versionName": apk.VersionName, "splits": []string{}, "ms": 10})
@@ -1186,4 +1181,18 @@ func Frame(w, h, seed int) []byte {
 	_ = png.Encode(&buf, img)
 	frames.Store(key, buf.Bytes())
 	return slices.Clone(buf.Bytes())
+}
+
+func (s *Server) uploadedPackage(id string) deviceapi.Package {
+	if p, ok := s.st.APKs[s.sums[id]]; ok {
+		p.Enabled = true
+		return p
+	}
+	pkg := "com.example." + strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' {
+			return r
+		}
+		return -1
+	}, strings.ToLower(id))
+	return deviceapi.Package{Package: pkg, VersionName: "1.0", VersionCode: 1, Enabled: true}
 }

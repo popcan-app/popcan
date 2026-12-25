@@ -5,7 +5,7 @@ reports a focused fillable field; this engine matches the Stash entries bound to
 labels, and when the user picks one it answers with the secret to fill. Without this engine the device's
 `autofill.query` and `autofill.get` requests go unanswered and time out after 120 s.
 
-Scope: this is step 7c, matching and the app-cert binding only. Saving a new login (`autofill.save`, D-6) and the
+Scope: this is step 7c, matching and the app-cert binding only. Saving a new login (D-6) and the
 agent-fill path (D-7) are not here.
 
 ## What it does

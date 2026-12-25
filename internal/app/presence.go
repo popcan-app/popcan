@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"encoding/json"
-	"slices"
 	"sync"
 	"time"
 
@@ -23,33 +22,27 @@ type presence struct {
 	looking sync.Mutex
 }
 
-func (p *presence) list(ctx context.Context) ([]deviceapi.Package, deviceapi.SignatureState, error) {
+func (p *presence) list(ctx context.Context) ([]deviceapi.Package, error) {
 	var ps []deviceapi.Package
-	var sig deviceapi.SignatureState
 	err := p.a.Fleet.Do(ctx, func(c *deviceapi.Client) error {
 		var err error
-		if ps, err = c.Packages(ctx, false); err != nil {
-			return err
-		}
-		if c.Hello().Has(deviceapi.FeatureSignatures) && slices.ContainsFunc(ps, func(pk deviceapi.Package) bool { return spoofs(pk.Package) }) {
-			sig, err = c.Signatures(ctx)
-		}
+		ps, err = c.Packages(ctx, false)
 		return err
 	})
-	return ps, sig, err
+	return ps, err
 }
 
 func (p *presence) refresh(ctx context.Context) {
 	p.looking.Lock()
 	defer p.looking.Unlock()
-	ps, sig, err := p.list(ctx)
+	ps, err := p.list(ctx)
 	if err != nil || len(ps) == 0 {
 		return
 	}
-	p.record(ctx, ps, sig)
+	p.record(ctx, ps)
 }
 
-func (p *presence) record(ctx context.Context, ps []deviceapi.Package, sig deviceapi.SignatureState) {
+func (p *presence) record(ctx context.Context, ps []deviceapi.Package) {
 	type update struct {
 		pk   deviceapi.Package
 		name string
@@ -62,8 +55,7 @@ func (p *presence) record(ctx context.Context, ps []deviceapi.Package, sig devic
 		if was, err := p.q.DevicePackageVersion(ctx, db.DevicePackageVersionParams{Device: fleet.PhoneID, Package: pk.Package}); err == nil && was.VersionCode != 0 && was.VersionCode != pk.VersionCode {
 			updated = append(updated, update{pk, was.VersionName, was.VersionCode})
 		}
-		g, ok := sig.Find(pk.Package)
-		signers := realSigners(pk.Package, pk.Signers, ok && g.Granted && sig.Active)
+		signers := pk.Signers
 		if signers == nil {
 			signers = []string{}
 		}
