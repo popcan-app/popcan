@@ -3894,6 +3894,7 @@ The owner approved the drawn screens and their rules; the details here were deci
 - **Wallet is one list with groups** (Soon, Cards, Everything else, Paused, Archive) instead of tabs, a total and filters. An item is edited, archived and deleted from "More", and deleting can be undone for a moment. Edit offers the fields the server takes from the owner. "Find new offers" is gone: it did the same as "Refresh balance".
 - **The calendar opens on a day** with its month above it on a phone. "Now and next", the calendars, the sync, import and export are in "More".
 - **A task is a page of what it does, its settings as rows and its runs.** Each row opens a dialog that saves only its part and keeps the rest as the server has it. A run opens its own page instead of a panel at the side. A chat that waits for the owner is known from the list of recent work, since the chat itself only says that it runs.
+- **The list of tasks begins with what needs the owner, then what goes on.** Failed work stays among what ended, with its mark, since nothing says when the owner has seen it.
 - **Restart and Turn off of the phone are in "More"** in both widths, and other screens are chosen from a list below on a phone.
 - **A rule of Internet is moved, switched off and deleted in what its row opens** on a narrow screen. A wide window keeps the editor with its handles.
 - **Code is read first on a phone**, with wrapped lines, and is changed after "Edit the code" in "More".

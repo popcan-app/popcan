@@ -116,13 +116,15 @@ export function RecentRows({
   items,
   tasks,
   now,
+  label = t("tasks.recent.title"),
 }: {
   items: readonly RecentItem[]
   tasks: readonly Task[]
   now: number
+  label?: string
 }) {
   return (
-    <SourceList label={t("tasks.recent.title")}>
+    <SourceList label={label}>
       {items.map((i) => {
         const title = recentTitle(i, tasks)
         const state = i.state in linkStates ? linkStates[i.state as keyof typeof linkStates] : "done"
@@ -151,42 +153,74 @@ function Recent({
   tasks,
   queued,
   now,
+  children,
 }: {
   kind: "chat" | "run" | undefined
   tasks: readonly Task[]
   queued: readonly Run[]
   now: number
+  /** What stands between the work that goes on and the work that ended */
+  children: ReactNode
 }) {
   const [count, setCount] = useState(RECENT_PART)
   const [list, setList] = useState<RecentList>()
   const read = useQuery(`tasks-recent:${kind ?? ""}:${count}`, () => readRecent(kind, count), 5000)
   if (read.data && read.data !== list) setList(read.data)
-  if (read.error && !list) return <LoadError {...kitProps.loadError} onRetry={read.reload} />
-  if (!list) return <p className="px-2 text-sm text-muted-foreground">{t("app.loading")}</p>
+  if (!list)
+    return (
+      <>
+        {children}
+        <Part title={t("tasks.recent.title")}>
+          {read.error ? (
+            <LoadError {...kitProps.loadError} onRetry={read.reload} />
+          ) : (
+            <p className="px-2 text-sm text-muted-foreground">{t("app.loading")}</p>
+          )}
+        </Part>
+      </>
+    )
   const failed = read.error !== undefined && !read.data
   const more = () => (failed ? read.reload() : setCount(count + RECENT_PART))
   const above = new Set(queued.map((r) => r.id))
   const items = list.items.filter((i) => !above.has(i.id))
+  const waiting = items.filter((i) => i.state === "waiting")
+  const running = items.filter((i) => i.state === "running")
+  const ended = items.filter((i) => i.state !== "waiting" && i.state !== "running")
   return (
     <>
-      {items.length === 0 ? (
-        <Empty
-          icon={<MessageSquare aria-hidden />}
-          title={t("tasks.recent.empty.title")}
-          description={t("tasks.recent.empty.description")}
-        />
-      ) : (
-        <RecentRows items={items} tasks={tasks} now={now} />
+      {waiting.length > 0 && (
+        <Part title={t("tasks.group.waiting")}>
+          <RecentRows items={waiting} tasks={tasks} now={now} label={t("tasks.group.waiting")} />
+        </Part>
       )}
-      {failed && (
-        <p role="alert" className="px-2 text-sm text-danger">
-          {t("tasks.recent.moreFailed")}
-        </p>
+      {running.length > 0 && (
+        <Part title={t("tasks.group.working")}>
+          <RecentRows items={running} tasks={tasks} now={now} label={t("tasks.group.working")} />
+        </Part>
       )}
-      {list.next && (
-        <Button size="sm" variant="ghost" className="justify-self-start" loading={read.loading} onClick={more}>
-          {t("tasks.recent.more")}
-        </Button>
+      {children}
+      {(ended.length > 0 || items.length === 0 || list.next || failed) && (
+        <Part title={t("tasks.recent.title")}>
+          {ended.length === 0 && items.length > 0 ? null : ended.length === 0 ? (
+            <Empty
+              icon={<MessageSquare aria-hidden />}
+              title={t("tasks.recent.empty.title")}
+              description={t("tasks.recent.empty.description")}
+            />
+          ) : (
+            <RecentRows items={ended} tasks={tasks} now={now} />
+          )}
+          {failed && (
+            <p role="alert" className="px-2 text-sm text-danger">
+              {t("tasks.recent.moreFailed")}
+            </p>
+          )}
+          {list.next && (
+            <Button size="sm" variant="ghost" className="justify-self-start" loading={read.loading} onClick={more}>
+              {t("tasks.recent.more")}
+            </Button>
+          )}
+        </Part>
       )}
     </>
   )
@@ -245,18 +279,17 @@ export function TasksOverview() {
       <div className="h-full min-h-0 overflow-y-auto" onClick={followLink}>
         <div className="mx-auto grid w-full max-w-225 min-w-0 gap-6 px-4 py-5">
           <QueueRows queued={queued} />
-          <Part title={t("tasks.scheduled.title")}>
-            {list.error && !list.data ? (
-              <LoadError {...kitProps.loadError} onRetry={list.reload} />
-            ) : list.data ? (
-              <ScheduledRows key={filter} tasks={shown} now={now} />
-            ) : (
-              <p className="px-2 text-sm text-muted-foreground">{t("app.loading")}</p>
-            )}
-          </Part>
-          <Part title={t("tasks.recent.title")}>
-            <Recent key={filter} kind={RECENT_KINDS[filter]} tasks={all} queued={queued} now={now} />
-          </Part>
+          <Recent key={filter} kind={RECENT_KINDS[filter]} tasks={all} queued={queued} now={now}>
+            <Part title={t("tasks.scheduled.title")}>
+              {list.error && !list.data ? (
+                <LoadError {...kitProps.loadError} onRetry={list.reload} />
+              ) : list.data ? (
+                <ScheduledRows key={filter} tasks={shown} now={now} />
+              ) : (
+                <p className="px-2 text-sm text-muted-foreground">{t("app.loading")}</p>
+              )}
+            </Part>
+          </Recent>
         </div>
       </div>
       <NewTaskDialog

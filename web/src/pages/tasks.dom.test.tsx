@@ -106,3 +106,25 @@ test("a task that waits leads to its chat, and one that works can be stopped", a
   app = await openPage("/tasks/task_1", Tasks)
   await until(() => dock() && named(t("common.action.stop"), "button", dock()!), "Stop")
 })
+
+const recent = (id: string, title: string, state: string) => ({ kind: "chat", id, at: 1, title, state })
+
+test("work that waits for the owner stands first, then what goes on", async () => {
+  setNarrow(true)
+  serve({
+    "/tasks": [task],
+    "/skills": [],
+    "/tasks-recent": {
+      items: [recent("a", "Ended", "done"), recent("b", "Goes on", "running"), recent("c", "Asks", "waiting")],
+    },
+  })
+  app = await openPage("/tasks", Tasks)
+  await until(() => holding("Asks", "a"), "the rows")
+  const order = [...document.querySelectorAll("section h2, section h3")].map((e) => e.textContent)
+  expect(order).toEqual([
+    t("tasks.group.waiting"),
+    t("tasks.group.working"),
+    t("tasks.scheduled.title"),
+    t("tasks.recent.title"),
+  ])
+})
