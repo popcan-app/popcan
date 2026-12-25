@@ -3586,7 +3586,7 @@ Decided by the agent; may be revisited.
 - **English and the kit's words stay in the first file** (about 410 and 106 kB before compression), since every text is read without waiting. Splitting them by page would need a change in translations.
 - **The database keeps up to eight idle connections** instead of the two of Go. Every new one parses the whole schema, and those opened at the same time wait for one another. More memory while many requests ran at once is the price.
 - **Tests wait less, not check less**: how often the server looks at updates, networks and stores can be set by a test, the fake shop has a smaller screen, and the two sizes of a screenshot are separate tests. The migration test compares every order of the newest branches at the version where they meet; one order also goes through all later migrations.
-- **Measured on a busy Mac**, old and new one after the other: the tests of `internal/app` took 219 s and then 162 s, with 255 s and 227 s of processor time. On an idle one they took 53 s and then 43 to 50 s.
+- **Measured on a busy Mac**, old and new in turn, twice: the tests of `internal/app` took 219 and 78 s, then 162 and 47 s, with 11 to 18 % less processor time; those of `internal/store` 163 and 22 s, then 125 and 14 s, with about 38 % less.
 - **Not reached**: `make check` was not measured as a whole again, and three minutes without a cache are not shown.
 
 ## 338. Apps thaw with a lease, one live contact per line, codes by address (2026-12-25, amends 85, 100, 319)
