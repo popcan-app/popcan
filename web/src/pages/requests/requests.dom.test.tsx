@@ -12,6 +12,7 @@ const { t } = await import("../../i18n")
 const { default: Inbox } = await import("./index")
 const { NeedsYou } = await import("./home-needs")
 const { ChatRequests } = await import("./chat-requests")
+const { powerOf } = await import("./note")
 const { Asks, useAsks } = await import("../apps/now")
 const { InboxBell } = await import("../../shell/inbox-bell")
 const { default: InboxList } = await import("../../shell/inbox-list")
@@ -82,6 +83,7 @@ let app: Mounted | undefined
 let items: InboxItem[] = []
 let view: SignInView = signin
 let posts: Post[] = []
+let device: object | undefined
 let onPost: (post: Post) => Response | Promise<Response> = () => new Response(null, { status: 204 })
 
 const json = (body: unknown, status = 200) =>
@@ -94,6 +96,8 @@ function answer(path: string): Response {
     const item = items.find((i) => path.endsWith(`/${i.id}`))
     return item ? json(item) : json({ detail: "gone" }, 404)
   }
+  if (path === "/api/v1/device" && device) return json(device)
+  if (path === "/api/v1/device/fault" && device) return json({ code: "space", detail: "" })
   if (path === "/api/v1/signin/signin_1") return json(view)
   if (path === "/api/v1/inbox-mutes") return json([{ senderKey: "a", sender: "Offers", createdAt: 1 }])
   if (path === "/api/v1/inbox-grants") return json([])
@@ -102,6 +106,7 @@ function answer(path: string): Response {
 
 beforeEach(() => {
   posts = []
+  device = undefined
   view = signin
   onPost = () => new Response(null, { status: 204 })
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -404,6 +409,56 @@ test("a phone that came back shows how to open the notification again", async ()
   await click(await until(() => document.querySelector("button[aria-label='Mark all as read']"), "a reload"))
   await until(() => !text().includes("The phone is starting"), "the phone on")
   await find("Open on the phone")
+})
+
+test("a phone that does not start is said on the page of the notification at once, with a way to try again", async () => {
+  const note = {
+    ...base,
+    kind: "notification",
+    source: "app",
+    status: "open",
+    needsYou: false,
+    deviceOff: true,
+    reply: true,
+  }
+  items = [note as InboxItem]
+  device = { state: "stopped", desired: "stopped", connected: false }
+  openPage("/inbox/inb_1")
+  onPost = () => {
+    device = { state: "failed", desired: "running", connected: false }
+    return json(device)
+  }
+  await click(await find("Turn on the phone"))
+  await has(t("apps.phone.failed"))
+  expect(document.querySelector('[role="alert"]')?.textContent).toContain(t("a11y.alerts.open"))
+  expect(text()).not.toContain("The phone is starting")
+  expect(document.querySelector('[data-slot="reply-composer-input"]')?.hasAttribute("disabled")).toBe(true)
+  onPost = () => {
+    device = { state: "running", desired: "running", connected: true }
+    return json(device)
+  }
+  await click(await find(t("apps.phone.start")))
+  await until(() => !text().includes(t("apps.phone.failed")), "the phone on")
+  expect(posts.map((p) => p.path)).toEqual(["/api/v1/device/start", "/api/v1/device/restart"])
+})
+
+test("a start the server refuses is said at once too", async () => {
+  items = [{ ...base, kind: "notification", source: "app", status: "open", needsYou: false, deviceOff: true }]
+  device = { state: "stopped", desired: "stopped", connected: false }
+  openPage("/inbox/inb_1")
+  onPost = () => json({ status: 409, detail: "busy" }, 409)
+  await click(await find("Turn on the phone"))
+  await has(t("apps.phone.failed"))
+})
+
+test("what the server knows of the phone, in the four words of this page", () => {
+  const phone = { state: "running", desired: "running", connected: true } as const
+  expect(powerOf(phone)).toBe("on")
+  expect(powerOf({ ...phone, connected: false, booting: true })).toBe("starting")
+  expect(powerOf({ ...phone, connected: false })).toBe("failed")
+  expect(powerOf({ ...phone, state: "stopped", desired: "stopped", connected: false })).toBe("off")
+  expect(powerOf({ ...phone, state: "stopped", connected: false })).toBe("starting")
+  expect(powerOf({ ...phone, state: "stopped", connected: false, gaveUp: true })).toBe("failed")
 })
 
 test("the bell closes when an answer in it leads to another page", async () => {

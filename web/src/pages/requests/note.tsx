@@ -1,13 +1,25 @@
-import { cn, MessageThread, ReplyComposer, type ThreadMessage } from "@popcan/ui"
+import { Callout, cn, MessageThread, ReplyComposer, TextButton, type ThreadMessage } from "@popcan/ui"
 import { ArrowRight } from "lucide-react"
 import { useState } from "react"
-import { deviceStart, inboxAction, inboxOpen, inboxReply, type InboxItem } from "../../api/api.gen"
+import {
+  deviceFault,
+  deviceGet,
+  deviceRestart,
+  deviceStart,
+  inboxAction,
+  inboxOpen,
+  inboxReply,
+  type Device,
+  type InboxItem,
+} from "../../api/api.gen"
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
-import { attempt, errorText } from "../../lib/act"
+import { errorText } from "../../lib/act"
 import { navigate } from "../../lib/router"
+import { useQuery } from "../../lib/use-query"
 import { chatPath } from "../addresses"
-import { appPath, senderApp } from "../apps-model"
+import { appPath, faultText, senderApp } from "../apps-model"
+import { phonePath } from "../phone-view"
 import { sharedPath } from "../pages/shared-model"
 import { skillPath } from "../skills-model"
 import { taskPath } from "../tasks-model"
@@ -25,16 +37,65 @@ const threadOf = (item: InboxItem): ThreadMessage[] =>
     text: m.text,
   }))
 
+const REPLY_NOTES = {
+  on: "requests.note.reply",
+  off: "requests.note.off",
+  starting: "requests.note.startingReply",
+  failed: "requests.note.failedReply",
+} as const
+
+const LOOK_MS = 15_000
+const START_MS = 2_000
+
+export type Power = "on" | "off" | "starting" | "failed"
+
+export function powerOf(d: Pick<Device, "state" | "desired" | "connected" | "booting" | "gaveUp">): Power {
+  if (d.gaveUp) return "failed"
+  if (d.state === "running") return d.connected ? "on" : d.booting ? "starting" : "failed"
+  if (d.desired === "stopped") return "off"
+  return d.state === "failed" || d.state === "missing" ? "failed" : "starting"
+}
+
+/** The phone as this page needs it: what the server says now, not what held when the notification was read. */
+function usePower(phone: boolean, wasOff: boolean) {
+  const [asked, setAsked] = useState<number>()
+  const [refused, setRefused] = useState<string>()
+  const [sending, setSending] = useState(false)
+  const [fast, setFast] = useState(false)
+  const device = useQuery(
+    `note-device:${phone}`,
+    () => (phone ? deviceGet() : Promise.resolve(undefined)),
+    phone ? (fast ? START_MS : LOOK_MS) : 0,
+  )
+  const known = asked === undefined || (device.updated ?? 0) > asked ? device.data : undefined
+  const told = known ? powerOf(known) : !wasOff ? "on" : asked !== undefined ? "starting" : "off"
+  const power: Power = sending ? "starting" : refused !== undefined ? "failed" : told
+  if (fast !== (power === "starting")) setFast(power === "starting")
+  const failed = power === "failed"
+  const fault = useQuery(`note-fault:${failed}`, () => (failed ? deviceFault() : Promise.resolve(undefined))).data
+  const start = () => {
+    setSending(true)
+    setRefused(undefined)
+    void (device.data?.state === "failed" ? deviceRestart() : deviceStart())
+      .catch((e: unknown) => setRefused(errorText(e)))
+      .finally(() => {
+        setAsked(Date.now())
+        setSending(false)
+        device.reload()
+      })
+  }
+  return { power, start, why: failed ? (faultText(fault) ?? refused) : undefined }
+}
+
 /** A message that asks nothing: a notification of the phone or a word of an agent or of Popcan. */
 export function NoteView({ item, now, onChanged }: { item: InboxItem; now: number; onChanged: () => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const [sent, setSent] = useState<string>()
-  const [started, setStarting] = useState(false)
   const [reply, setReply] = useState("")
   const phone = item.kind === "notification"
-  const off = item.deviceOff === true
-  const starting = started && off
+  const { power, start, why } = usePower(phone, item.deviceOff === true)
+  const down = phone && power !== "on"
   const run = (work: () => Promise<unknown>) => {
     setBusy(true)
     setError(undefined)
@@ -98,8 +159,8 @@ export function NoteView({ item, now, onChanged }: { item: InboxItem; now: numbe
           {...kitProps.replyComposer}
           label={t("inbox.reply.label")}
           placeholder={t("inbox.reply.placeholder", { app: item.sender })}
-          note={t(off ? "requests.note.off" : "requests.note.reply")}
-          disabled={off}
+          note={t(REPLY_NOTES[power])}
+          disabled={down}
           sending={busy}
           value={reply}
           onValueChange={setReply}
@@ -109,23 +170,20 @@ export function NoteView({ item, now, onChanged }: { item: InboxItem; now: numbe
         />
       )}
       {phone && item.stale && <p className="text-sm text-muted-foreground">{t("requests.note.gone")}</p>}
+      {phone && power === "failed" && (
+        <Callout tone="danger" role="alert" title={t("apps.phone.failed")}>
+          {why ?? t("apps.phone.failedText")}{" "}
+          <TextButton onClick={() => navigate(phonePath())}>{t("a11y.alerts.open")}</TextButton>
+        </Callout>
+      )}
       {(phone || actions.length > 0 || links.length > 0) && (
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          {phone && off && !starting && (
-            <Press
-              variant="neutral"
-              disabled={busy}
-              onClick={() =>
-                void attempt(() => deviceStart()).then((ok) => {
-                  setStarting(ok)
-                  onChanged()
-                })
-              }
-            >
-              {t("requests.note.turnOn")}
+          {phone && (power === "off" || power === "failed") && (
+            <Press variant="neutral" disabled={busy} onClick={start}>
+              {t(power === "failed" ? "apps.phone.start" : "requests.note.turnOn")}
             </Press>
           )}
-          {starting && (
+          {phone && power === "starting" && (
             <p role="status" className="text-sm text-muted-foreground">
               {t("requests.note.starting")}
             </p>
@@ -135,7 +193,7 @@ export function NoteView({ item, now, onChanged }: { item: InboxItem; now: numbe
               key={a}
               variant="ghost"
               className={soft}
-              disabled={busy || (phone && off)}
+              disabled={busy || down}
               onClick={() => run(() => inboxAction({ id: item.id }, { action: a }).then(() => setSent(a)))}
             >
               <span dir="auto" className="min-w-0 truncate">
@@ -143,7 +201,7 @@ export function NoteView({ item, now, onChanged }: { item: InboxItem; now: numbe
               </span>
             </Press>
           ))}
-          {phone && !starting && (
+          {phone && power !== "starting" && (
             <Press
               variant="ghost"
               className={cn(actions.length === 0 && soft)}
