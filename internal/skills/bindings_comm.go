@@ -60,6 +60,7 @@ type MailSummary struct {
 	Subject string `json:"subject"`
 	Date    int64  `json:"date"`
 	Snippet string `json:"snippet"`
+	Junk    bool   `json:"junk"`
 }
 
 type MailBody struct {
@@ -224,7 +225,7 @@ func capSummaries(in []MailSummary, limit int) []MailSummary {
 		}
 		out = append(out, MailSummary{
 			ID: textcap.Line(m.ID, 40), From: textcap.Line(m.From, 320), Subject: textcap.Line(m.Subject, MaxMailSubject),
-			Date: m.Date, Snippet: textcap.Line(m.Snippet, MaxSnippet),
+			Date: m.Date, Snippet: textcap.Line(m.Snippet, MaxSnippet), Junk: m.Junk,
 		})
 	}
 	return out

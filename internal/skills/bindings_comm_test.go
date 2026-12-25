@@ -115,7 +115,7 @@ func TestCommBindings(t *testing.T) {
 	for i := range many {
 		many[i] = SMSMessage{ID: "s" + strconv.Itoa(i), Text: "hi"}
 	}
-	long := MailSummary{ID: "m_1", From: "ann@example.com", Subject: "Hi\u202e", Snippet: strings.Repeat("é", 500)}
+	long := MailSummary{ID: "m_1", From: "ann@example.com", Subject: "Hi\u202e", Junk: true, Snippet: strings.Repeat("é", 500)}
 	cases := []struct {
 		name   string
 		policy policy
@@ -128,7 +128,7 @@ func TestCommBindings(t *testing.T) {
 	}{
 		{name: "search", ctx: agentRun, module: "mail", fn: "search", args: []any{map[string]any{"query": "hello"}}, check: func(t *testing.T, out any, _ *fakeComm) {
 			l := out.([]MailSummary)
-			if len(l) != 1 || utf8.RuneCountInString(l[0].Snippet) != MaxSnippet || l[0].Subject != "Hi" {
+			if len(l) != 1 || utf8.RuneCountInString(l[0].Snippet) != MaxSnippet || l[0].Subject != "Hi" || !l[0].Junk {
 				t.Fatalf("%+v", l)
 			}
 		}},

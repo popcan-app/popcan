@@ -102,7 +102,7 @@ func (s skillMail) Search(ctx context.Context, c skills.CommCaller, q skills.Mai
 	}
 	out := make([]skills.MailSummary, 0, len(l.Items))
 	for _, m := range l.Items {
-		out = append(out, skills.MailSummary{ID: m.ID, From: address(m.From), Subject: m.Subject, Date: m.At, Snippet: m.Preview})
+		out = append(out, skills.MailSummary{ID: m.ID, From: address(m.From), Subject: m.Subject, Date: m.At, Snippet: m.Preview, Junk: m.Junk})
 	}
 	return out, nil
 }
