@@ -8,7 +8,7 @@ import { needsReauth } from "../../shell/reauth"
 import { isHere, type Place } from "./address-model"
 import { footer44, NoOtherWay } from "./bits"
 import type { Moving } from "./moving"
-import { tunnelError, type TunnelError } from "./tunnel-model"
+import { noAnswer, tunnelError, type TunnelError } from "./tunnel-model"
 
 function textOf(st: TunnelOverview, again: boolean) {
   if (again) return t("settings.address.cf.again.text")
@@ -57,7 +57,7 @@ export function Disconnect({
       } catch (e) {
         if (needsReauth(e)) throw e
         const known = tunnelError(e)
-        if (!known && using) onGone({ to, earlier: true })
+        if (!known && using && noAnswer(e)) onGone({ to, earlier: true })
         else if (!known) throw e
         else if (known.code === "token" || known.code === "rights") {
           setAgain(true)

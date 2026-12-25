@@ -9,7 +9,7 @@ import { useQuery } from "../../lib/use-query"
 import type { BodyProps } from "../settings/body"
 import { settingsPath } from "../settings/map"
 import { nameOf, placeOf } from "./address-model"
-import { Act, PageHead, Section, Text, useCopied } from "./bits"
+import { Act, PageHead, Section, Text, Unread, useCopied } from "./bits"
 import { serverOf } from "./failures"
 
 const caddy = (panel: string, pages: string, at: string, port: number) => `${panel} {
@@ -178,5 +178,7 @@ function Body({ s, now }: { s: Settings; now: AddressAddressNow }) {
 
 export function Guide({ s }: BodyProps) {
   const q = useQuery("address", () => addressGet())
-  return <div className="grid min-w-0 gap-9">{s.ready && q.data ? <Body s={s} now={q.data} /> : null}</div>
+  return (
+    <div className="grid min-w-0 gap-9">{s.ready && q.data ? <Body s={s} now={q.data} /> : <Unread of={[q]} />}</div>
+  )
 }

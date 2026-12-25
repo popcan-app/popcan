@@ -11,7 +11,7 @@ import { useQuery } from "../../lib/use-query"
 import type { BodyProps } from "../settings/body"
 import { settingsPath } from "../settings/map"
 import { isHere, nameOf, pagesProblem, panelProblem, placeOf, proxyOk } from "./address-model"
-import { Act, PageHead, Text } from "./bits"
+import { Act, PageHead, Text, Unread } from "./bits"
 import { startCheck } from "./check"
 import { MoveDialog, Moved } from "./moving"
 import { saveAddresses, type Addresses } from "./save"
@@ -57,11 +57,12 @@ function Line({
 
 function Form({ s, now }: { s: Settings; now: AddressAddressNow }) {
   const place = placeOf(now)
-  const [start] = useState<Addresses>(() => ({
+  const saved: Addresses = {
     panel: s.get("server.origin"),
     pages: s.get("server.pagesOrigin"),
     proxy: s.get("server.proxy"),
-  }))
+  }
+  const [start] = useState(saved)
   const [a, setA] = useState(start)
   const [asked, setAsked] = useState(false)
   const [more, setMore] = useState(start.proxy !== "")
@@ -78,7 +79,7 @@ function Form({ s, now }: { s: Settings; now: AddressAddressNow }) {
 
   const save = () => {
     setBusy(true)
-    void attempt(() => saveAddresses(start, a)).then((ok) => {
+    void attempt(() => saveAddresses(saved, a)).then((ok) => {
       setBusy(false)
       s.reload()
       if (!ok) {
@@ -195,7 +196,9 @@ export function OwnDomain({ s, now }: BodyProps) {
         </div>
       ) : s.ready && address.data && (tunnel.data || tunnel.error) ? (
         <Form s={s} now={address.data} />
-      ) : null}
+      ) : (
+        <Unread of={[address]} />
+      )}
     </div>
   )
 }

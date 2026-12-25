@@ -11,7 +11,7 @@ import type { BodyProps } from "../settings/body"
 import { settingsPath } from "../settings/map"
 import { MCP_SCOPE, servesMcp } from "../settings/model"
 import { claudeAddress, hostOf, placeOf, type ClaudeProblem, type Place } from "./address-model"
-import { Act, Outside, Row, Rows, Section, Step, Steps, Text, Value } from "./bits"
+import { Act, Outside, Row, Rows, Section, Step, Steps, Text, Unread, Value } from "./bits"
 
 const CONNECTORS = "https://claude.ai/customize/connectors"
 const CLAUDE = "claude.ai"
@@ -85,7 +85,7 @@ export function Programs({ s, now }: BodyProps) {
   const holds = held.length > 0
   useLayoutEffect(() => (holds ? holdLeaving((run) => setGo({ run })) : undefined), [holds])
 
-  if (!s.ready || !at.data || !tokens.data) return null
+  if (!s.ready || !at.data || !tokens.data) return <Unread of={[at, tokens]} />
   const keys = programsOf(tokens.data, now)
   const adding = open || holds || keys.length === 0
   const address = at.data.panel.address ?? ""

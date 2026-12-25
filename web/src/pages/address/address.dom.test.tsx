@@ -7,6 +7,7 @@ const { ROUTES } = await import("../../routes")
 const { match, navigate, useLocation } = await import("../../lib/router")
 const { StatusProvider } = await import("../../shell/status")
 const { t } = await import("../../i18n")
+const { kitProps } = await import("../../i18n/kit.gen")
 const { default: Settings } = await import("../settings")
 
 function Here() {
@@ -289,4 +290,42 @@ test("a key is taken back by name", async () => {
   await shows(t("settings.address.programs.takeClaude"))
   await click(await button(t("settings.address.programs.take"), await dialog()))
   await button(t("settings.address.programs.key.make"))
+})
+
+test("a save that broke off goes on from what the server has by then", async () => {
+  ownDomain()
+  await open("/settings/address/own")
+  await type(await input(0), "https://new.example.com")
+  await type(await input(1), "https://web.example.com")
+  let reads = 0
+  answers["PUT settings/server.pagesOrigin"] = () => {
+    delete answers["PUT settings/server.pagesOrigin"]
+    answers["GET settings"] = () => {
+      reads++
+      return json(
+        Object.entries(settings).map(([key, value]) => ({ key, value, kind: "string", group: "x", isSet: true })),
+      )
+    }
+    return json({ detail: "no" }, 500)
+  }
+  await click(await button(t("settings.address.form.save")))
+  await until(() => reads > 0, "the settings read again")
+  await settle()
+  expect(settings["server.origin"]).toBe("https://new.example.com")
+  await type(await input(0), "https://popcan.example.com")
+  await click(await button(t("settings.address.form.save")))
+  await until(() => location.pathname === "/settings/address", "the address")
+  expect(settings).toMatchObject({
+    "server.origin": "https://popcan.example.com",
+    "server.pagesOrigin": "https://web.example.com",
+  })
+})
+
+test("a page whose answer does not come offers to ask again", async () => {
+  answers["GET address"] = () => json({ detail: "no" }, 500)
+  await open("/settings/address")
+  const again = await button(kitProps.loadError.retryLabel)
+  delete answers["GET address"]
+  await click(again)
+  await shows(t("settings.address.off.home"))
 })

@@ -1,14 +1,29 @@
-import { Button, cn, CopyButton, CopyField, StatusDot, type ButtonProps, type Status } from "@popcan/ui"
+import { Button, cn, CopyButton, CopyField, LoadError, StatusDot, type ButtonProps, type Status } from "@popcan/ui"
 import { ExternalLink } from "lucide-react"
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
 import { copy } from "../../lib/act"
 import { useNarrow } from "../../lib/use-narrow"
+import type { Query } from "../../lib/use-query"
 import { useHead } from "../settings/head"
 import type { Place } from "./address-model"
 
 const COPIED_MS = 2_000
+
+/** Stands in for a page whose first answers did not come. */
+export function Unread({ of }: { of: readonly Query<unknown>[] }) {
+  const lost = of.filter((q) => q.error && q.data === undefined)
+  if (lost.length === 0) return null
+  return (
+    <LoadError
+      {...kitProps.loadError}
+      onRetry={() => {
+        for (const q of lost) q.reload()
+      }}
+    />
+  )
+}
 
 export function useCopied() {
   const [copied, setCopied] = useState("")

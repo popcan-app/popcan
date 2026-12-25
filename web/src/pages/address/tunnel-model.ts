@@ -16,6 +16,9 @@ export function tunnelError(e: unknown): { code: TunnelError; field?: "panel" | 
   return { code, field: at }
 }
 
+/** Whether no answer of Popcan came: the browser got none, or one of those Cloudflare gives for a server it does not reach. */
+export const noAnswer = (e: unknown): boolean => !(e instanceof ApiError) || e.status >= 502
+
 export type TunnelView = "off" | "making" | "removing" | "connected" | "connecting" | "slow" | "helper" | "unfinished"
 
 const SLOW_S = 180

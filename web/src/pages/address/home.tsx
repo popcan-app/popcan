@@ -27,7 +27,7 @@ import {
   type Found,
   type Place,
 } from "./address-model"
-import { Act, AddressRow, HereRow, Outside, Row, Rows, Section, StatusLine, Text } from "./bits"
+import { Act, AddressRow, HereRow, Outside, Row, Rows, Section, StatusLine, Text, Unread } from "./bits"
 import { startCheck, useChecking } from "./check"
 import { Disconnect } from "./disconnect"
 import { Failure } from "./failures"
@@ -413,7 +413,7 @@ export function Address({ s, now }: BodyProps) {
   const tunnel = useQuery("tunnel", () => tunnelGet(), POLL)
   const tokens = useQuery("settings-tokens", () => tokensList())
   const [moved, setMoved] = useState<{ moving: Moving; place: Place }>()
-  if (!s.ready || !at.data || (!tunnel.data && !tunnel.error)) return null
+  if (!s.ready || !at.data || (!tunnel.data && !tunnel.error)) return <Unread of={[at]} />
   const place = placeOf(at.data)
   const names = tokens.data && programsOf(tokens.data, now).map((x) => x.name)
   const parts: Parts = {

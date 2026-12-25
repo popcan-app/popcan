@@ -11,7 +11,7 @@ import { needsReauth } from "../../shell/reauth"
 import type { BodyProps } from "../settings/body"
 import { settingsPath } from "../settings/map"
 import { hostOf } from "./address-model"
-import { Act, Outside, PageHead, StatusLine, Step, Steps, Text } from "./bits"
+import { Act, Outside, PageHead, StatusLine, Step, Steps, Text, Unread } from "./bits"
 import { errorOf, namesProblem, tidy, tunnelError, tunnelView, type TunnelError } from "./tunnel-model"
 import { CloudflareWay } from "./way"
 
@@ -511,7 +511,9 @@ export function CloudflareTunnel({ s, now }: BodyProps) {
         </>
       ) : s.ready && q.data ? (
         <Flow s={s} st={q.data} now={now} reload={q.reload} />
-      ) : null}
+      ) : (
+        <Unread of={[q]} />
+      )}
     </div>
   )
 }

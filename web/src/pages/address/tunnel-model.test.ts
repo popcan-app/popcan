@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import type { TunnelOverview } from "../../api/api.gen"
 import { ApiError } from "../../api/request"
-import { namesProblem, tidy, tunnelError, tunnelView } from "./tunnel-model"
+import { namesProblem, noAnswer, tidy, tunnelError, tunnelView } from "./tunnel-model"
 
 const taken = (location: string) => new ApiError(409, "x", [], { code: "taken", errors: [{ location }] })
 const view = (st: Partial<TunnelOverview>) => tunnelView({ state: "off", tokenUrl: "", ...st }, 1_000_000)
@@ -31,4 +31,10 @@ test("names are single labels and differ", () => {
   expect(namesProblem("a", "b_c")).toEqual({ field: "pages", same: false })
   for (const bad of ["", "a.b", "-a", "a".repeat(64)])
     expect(namesProblem(bad, "")).toEqual({ field: "panel", same: false })
+})
+
+test("an error of Popcan is an answer, silence and Cloudflare's own errors are none", () => {
+  expect(noAnswer(new ApiError(500, "no"))).toBe(false)
+  expect(noAnswer(new ApiError(530, "no"))).toBe(true)
+  expect(noAnswer(new TypeError("no"))).toBe(true)
 })
