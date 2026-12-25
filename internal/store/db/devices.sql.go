@@ -45,7 +45,7 @@ func (q *Queries) CreateDevice(ctx context.Context, arg CreateDeviceParams) erro
 }
 
 const getDevice = `-- name: GetDevice :one
-SELECT id, name, kind, state, cpu_millis, memory_mib, identity, sidecar_token, created_at, updated_at, peer_uid, maintenance, off_at, off_reminded_at, data_id FROM devices WHERE id = ?
+SELECT id, name, kind, state, cpu_millis, memory_mib, identity, sidecar_token, created_at, updated_at, peer_uid, maintenance, off_at, off_reminded_at, data_id, zone FROM devices WHERE id = ?
 `
 
 func (q *Queries) GetDevice(ctx context.Context, id string) (Device, error) {
@@ -67,6 +67,7 @@ func (q *Queries) GetDevice(ctx context.Context, id string) (Device, error) {
 		&i.OffAt,
 		&i.OffRemindedAt,
 		&i.DataID,
+		&i.Zone,
 	)
 	return i, err
 }
@@ -150,7 +151,7 @@ func (q *Queries) RenameDevice(ctx context.Context, arg RenameDeviceParams) erro
 }
 
 const setDeviceContainer = `-- name: SetDeviceContainer :exec
-UPDATE devices SET cpu_millis = ?, memory_mib = ?, identity = ?, sidecar_token = ?, peer_uid = ?, data_id = ? WHERE id = ?
+UPDATE devices SET cpu_millis = ?, memory_mib = ?, identity = ?, sidecar_token = ?, peer_uid = ?, data_id = ?, zone = '' WHERE id = ?
 `
 
 type SetDeviceContainerParams struct {
@@ -191,7 +192,7 @@ func (q *Queries) SetDeviceCopyPeer(ctx context.Context, arg SetDeviceCopyPeerPa
 }
 
 const setDeviceData = `-- name: SetDeviceData :exec
-UPDATE devices SET data_id = ?1, peer_uid = NULL WHERE id = ?2 AND data_id != ?1
+UPDATE devices SET data_id = ?1, peer_uid = NULL, zone = '' WHERE id = ?2 AND data_id != ?1
 `
 
 type SetDeviceDataParams struct {
@@ -297,6 +298,21 @@ type SetDeviceStateParams struct {
 
 func (q *Queries) SetDeviceState(ctx context.Context, arg SetDeviceStateParams) error {
 	_, err := q.db.ExecContext(ctx, setDeviceState, arg.State, arg.UpdatedAt, arg.ID)
+	return err
+}
+
+const setDeviceZone = `-- name: SetDeviceZone :exec
+UPDATE devices SET zone = ?1 WHERE id = ?2 AND data_id = ?3
+`
+
+type SetDeviceZoneParams struct {
+	Zone   string
+	ID     string
+	DataID string
+}
+
+func (q *Queries) SetDeviceZone(ctx context.Context, arg SetDeviceZoneParams) error {
+	_, err := q.db.ExecContext(ctx, setDeviceZone, arg.Zone, arg.ID, arg.DataID)
 	return err
 }
 

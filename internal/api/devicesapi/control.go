@@ -19,7 +19,7 @@ type DisplayPath struct {
 type Settings struct {
 	Rotation *string             `json:"rotation,omitempty" enum:"auto,0,1,2,3"`
 	Locales  *string             `json:"locales,omitempty" maxLength:"200" pattern:"^[A-Za-z0-9,_-]*$"`
-	Timezone *string             `json:"timezone,omitempty" maxLength:"64" pattern:"^[A-Za-z0-9/_+-]+$"`
+	Timezone *string             `json:"timezone,omitempty" maxLength:"64" pattern:"^[A-Za-z0-9/_+-]+$" doc:"Stays until the server's own time zone is changed"`
 	Hour24   *bool               `json:"hour24,omitempty"`
 	Theme    *deviceapi.Theme    `json:"theme,omitempty"`
 	Airplane *bool               `json:"airplane,omitempty"`

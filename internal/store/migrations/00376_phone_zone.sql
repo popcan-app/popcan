@@ -1,0 +1,2 @@
+-- +goose Up
+ALTER TABLE devices ADD COLUMN zone TEXT NOT NULL DEFAULT '';

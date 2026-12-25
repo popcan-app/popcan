@@ -50,6 +50,7 @@ func (a *App) wireBridge(ctx context.Context) {
 	a.Surfaces.Inbox.SetDevices(notifyActions{m: a.Fleet, hide: a.hideText, start: replyStart, keyWait: replyKeyWait, poll: replyKeyPoll})
 	a.watchNotifications = b.ensure
 	a.background(ctx, a.watchOff)
+	a.wireZone(ctx)
 	a.background(ctx, func(ctx context.Context) {
 		adoptBackups(ctx, a.Surfaces.Backups.Adopt, adoptAgain, a.Log)
 	})
@@ -170,6 +171,7 @@ func (b *bridge) ended(ctx context.Context, key string) {
 }
 
 func (b *bridge) resync(ctx context.Context) {
+	b.a.giveZone(ctx)
 	var list []deviceapi.Notification
 	err := b.a.Fleet.Do(ctx, func(c *deviceapi.Client) error {
 		var err error

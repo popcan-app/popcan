@@ -26,13 +26,16 @@ UPDATE devices SET off_reminded_at = ? WHERE id = ? AND state != 'running';
 UPDATE devices SET maintenance = ? WHERE id = ?;
 
 -- name: SetDeviceContainer :exec
-UPDATE devices SET cpu_millis = ?, memory_mib = ?, identity = ?, sidecar_token = ?, peer_uid = ?, data_id = ? WHERE id = ?;
+UPDATE devices SET cpu_millis = ?, memory_mib = ?, identity = ?, sidecar_token = ?, peer_uid = ?, data_id = ?, zone = '' WHERE id = ?;
 
 -- name: SetDevicePeerUID :exec
 UPDATE devices SET peer_uid = ? WHERE id = ? AND data_id = ? AND peer_uid IS NULL;
 
 -- name: SetDeviceData :exec
-UPDATE devices SET data_id = sqlc.arg(data_id), peer_uid = NULL WHERE id = sqlc.arg(id) AND data_id != sqlc.arg(data_id);
+UPDATE devices SET data_id = sqlc.arg(data_id), peer_uid = NULL, zone = '' WHERE id = sqlc.arg(id) AND data_id != sqlc.arg(data_id);
+
+-- name: SetDeviceZone :exec
+UPDATE devices SET zone = sqlc.arg(zone) WHERE id = sqlc.arg(id) AND data_id = sqlc.arg(data_id);
 
 -- name: SetDeviceCopyPeer :exec
 UPDATE devices SET peer_uid = ? WHERE id = ?;

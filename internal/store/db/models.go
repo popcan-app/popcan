@@ -509,6 +509,7 @@ type Device struct {
 	OffAt         int64
 	OffRemindedAt int64
 	DataID        string
+	Zone          string
 }
 
 type DeviceCa struct {
@@ -711,6 +712,7 @@ type MailAccount struct {
 	UpdatedAt    int64
 	JunkAt       int64
 	Agents       string
+	Former       string
 }
 
 type MailFolder struct {

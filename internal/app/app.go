@@ -123,6 +123,8 @@ type App struct {
 
 	a11y *a11ySync
 
+	zoneMu sync.Mutex
+
 	watchNotifications func(context.Context, fleet.Device)
 	hooks              *hooks.Hub
 	gate               hookGate
