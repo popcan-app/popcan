@@ -64,7 +64,7 @@ func viewOf(r runs.SkillRun) runView {
 
 func ownRun(ctx context.Context, d Deps, c Caller, id string) (runs.SkillRun, error) {
 	r, err := d.Runs.Get(ctx, id)
-	if err != nil {
+	if err != nil || r.CallerKind == skills.CallerVisitor {
 		return runs.SkillRun{}, skills.ErrNotFound
 	}
 	if w, ok := work.From(ctx); ok && r.Work != "" && w.ID == r.Work {
@@ -489,7 +489,7 @@ func authoringTools(d Deps) []Tool {
 				}
 				var list []runs.SkillRun
 				if c.Kind == "owner" {
-					list, err = d.Runs.List(ctx, in.Skill, "", in.Limit)
+					list, err = ownersRuns(ctx, d, in.Skill, in.Limit)
 				} else {
 					list, err = d.Runs.ListCaller(ctx, c.ID, in.Skill, in.Limit)
 				}

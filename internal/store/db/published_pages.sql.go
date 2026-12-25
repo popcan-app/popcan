@@ -117,21 +117,24 @@ func (q *Queries) ListPageLinks(ctx context.Context) ([]PageLink, error) {
 }
 
 const listPublishable = `-- name: ListPublishable :many
-SELECT p.name, p.version, p.title, p.description, p.functions, p.shared, p.built_at,
-  CAST(COALESCE(s.version, '') AS TEXT) AS published_version, CAST(COALESCE(s.published_at, 0) AS INTEGER) AS published_at
+SELECT p.name, p.version, p.title, p.description, p.functions, p.hosts, p.shared, p.built_at,
+  CAST(COALESCE(s.version, '') AS TEXT) AS published_version, CAST(COALESCE(s.functions, '[]') AS TEXT) AS published_functions, CAST(COALESCE(s.hosts, '[]') AS TEXT) AS published_hosts, CAST(COALESCE(s.published_at, 0) AS INTEGER) AS published_at
 FROM public_pages p LEFT JOIN published_pages s ON s.name = p.name ORDER BY p.name
 `
 
 type ListPublishableRow struct {
-	Name             string
-	Version          string
-	Title            string
-	Description      string
-	Functions        string
-	Shared           string
-	BuiltAt          int64
-	PublishedVersion string
-	PublishedAt      int64
+	Name               string
+	Version            string
+	Title              string
+	Description        string
+	Functions          string
+	Hosts              string
+	Shared             string
+	BuiltAt            int64
+	PublishedVersion   string
+	PublishedFunctions string
+	PublishedHosts     string
+	PublishedAt        int64
 }
 
 func (q *Queries) ListPublishable(ctx context.Context) ([]ListPublishableRow, error) {
@@ -149,9 +152,12 @@ func (q *Queries) ListPublishable(ctx context.Context) ([]ListPublishableRow, er
 			&i.Title,
 			&i.Description,
 			&i.Functions,
+			&i.Hosts,
 			&i.Shared,
 			&i.BuiltAt,
 			&i.PublishedVersion,
+			&i.PublishedFunctions,
+			&i.PublishedHosts,
 			&i.PublishedAt,
 		); err != nil {
 			return nil, err
@@ -237,8 +243,9 @@ func (q *Queries) PathTaken(ctx context.Context, path string) (int64, error) {
 }
 
 const publishPage = `-- name: PublishPage :exec
-INSERT INTO published_pages (name, version, title, description, script, published_at) VALUES (?, ?, ?, ?, ?, ?)
-ON CONFLICT(name) DO UPDATE SET version = excluded.version, title = excluded.title, description = excluded.description, script = excluded.script, published_at = excluded.published_at
+INSERT INTO published_pages (name, version, title, description, script, server, functions, hosts, published_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(name) DO UPDATE SET version = excluded.version, title = excluded.title, description = excluded.description, script = excluded.script,
+  server = excluded.server, functions = excluded.functions, hosts = excluded.hosts, published_at = excluded.published_at
 `
 
 type PublishPageParams struct {
@@ -247,6 +254,9 @@ type PublishPageParams struct {
 	Title       string
 	Description string
 	Script      []byte
+	Server      string
+	Functions   string
+	Hosts       string
 	PublishedAt int64
 }
 
@@ -257,6 +267,9 @@ func (q *Queries) PublishPage(ctx context.Context, arg PublishPageParams) error 
 		arg.Title,
 		arg.Description,
 		arg.Script,
+		arg.Server,
+		arg.Functions,
+		arg.Hosts,
 		arg.PublishedAt,
 	)
 	return err
@@ -276,6 +289,29 @@ func (q *Queries) PublishedScript(ctx context.Context, arg PublishedScriptParams
 	var script []byte
 	err := row.Scan(&script)
 	return script, err
+}
+
+const publishedServer = `-- name: PublishedServer :one
+SELECT version, server, functions, hosts FROM published_pages WHERE name = ?
+`
+
+type PublishedServerRow struct {
+	Version   string
+	Server    string
+	Functions string
+	Hosts     string
+}
+
+func (q *Queries) PublishedServer(ctx context.Context, name string) (PublishedServerRow, error) {
+	row := q.db.QueryRowContext(ctx, publishedServer, name)
+	var i PublishedServerRow
+	err := row.Scan(
+		&i.Version,
+		&i.Server,
+		&i.Functions,
+		&i.Hosts,
+	)
+	return i, err
 }
 
 const withdrawPage = `-- name: WithdrawPage :execrows

@@ -65,8 +65,14 @@ func (g sendGate) Pass(ctx context.Context, m sendlimits.Message) (sendlimits.Pa
 			return p, sendAnswer(t)
 		}
 	}
-	if p.Place, p.Stop, err = g.a.Surfaces.SendLimits.Take(ctx, m.Channel, m.Count, p.Task); err != nil || p.Stop == nil || !waits {
+	if p.Place, p.Stop, err = g.a.Surfaces.SendLimits.Take(ctx, m.Channel, m.Count, p.Task); err != nil || p.Stop == nil {
 		return p, err
+	}
+	if inRun && run.Caller == skills.CallerVisitor {
+		return sendlimits.Pass{Task: p.Task}, asks.ErrFull
+	}
+	if !waits {
+		return p, nil
 	}
 	req.Limit, req.Apps = p.Stop, g.a.runApps(ctx, run.Skill)
 	t, err := g.a.Surfaces.Asks.Request(ctx, caller, req)

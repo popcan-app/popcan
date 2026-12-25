@@ -13,7 +13,10 @@ AND (CAST(sqlc.arg(caller_id) AS TEXT) = '' OR caller_id = sqlc.arg(caller_id))
 ORDER BY queued_at DESC, id DESC LIMIT sqlc.arg(lim);
 
 -- name: PruneRuns :exec
-DELETE FROM runs WHERE id IN (SELECT id FROM runs ORDER BY queued_at DESC, id DESC LIMIT -1 OFFSET sqlc.arg(keep));
+DELETE FROM runs WHERE id IN (SELECT id FROM runs WHERE caller_kind <> 'visitor' ORDER BY queued_at DESC, id DESC LIMIT -1 OFFSET sqlc.arg(keep));
+
+-- name: PruneVisitorRuns :exec
+DELETE FROM runs WHERE id IN (SELECT id FROM runs WHERE caller_kind = 'visitor' ORDER BY queued_at DESC, id DESC LIMIT -1 OFFSET sqlc.arg(keep));
 
 -- name: FailInterruptedRuns :exec
 UPDATE runs SET status = 'failed', error = 'interrupted by a restart', finished_at = ? WHERE status IN ('queued', 'running');

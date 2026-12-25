@@ -1,11 +1,12 @@
 -- name: ListPublishable :many
-SELECT p.name, p.version, p.title, p.description, p.functions, p.shared, p.built_at,
-  CAST(COALESCE(s.version, '') AS TEXT) AS published_version, CAST(COALESCE(s.published_at, 0) AS INTEGER) AS published_at
+SELECT p.name, p.version, p.title, p.description, p.functions, p.hosts, p.shared, p.built_at,
+  CAST(COALESCE(s.version, '') AS TEXT) AS published_version, CAST(COALESCE(s.functions, '[]') AS TEXT) AS published_functions, CAST(COALESCE(s.hosts, '[]') AS TEXT) AS published_hosts, CAST(COALESCE(s.published_at, 0) AS INTEGER) AS published_at
 FROM public_pages p LEFT JOIN published_pages s ON s.name = p.name ORDER BY p.name;
 
 -- name: PublishPage :exec
-INSERT INTO published_pages (name, version, title, description, script, published_at) VALUES (?, ?, ?, ?, ?, ?)
-ON CONFLICT(name) DO UPDATE SET version = excluded.version, title = excluded.title, description = excluded.description, script = excluded.script, published_at = excluded.published_at;
+INSERT INTO published_pages (name, version, title, description, script, server, functions, hosts, published_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(name) DO UPDATE SET version = excluded.version, title = excluded.title, description = excluded.description, script = excluded.script,
+  server = excluded.server, functions = excluded.functions, hosts = excluded.hosts, published_at = excluded.published_at;
 
 -- name: WithdrawPage :execrows
 DELETE FROM published_pages WHERE name = ?;
@@ -15,6 +16,9 @@ SELECT COUNT(*) FROM published_pages WHERE name = ?;
 
 -- name: PublishedScript :one
 SELECT script FROM published_pages WHERE name = ? AND version = ?;
+
+-- name: PublishedServer :one
+SELECT version, server, functions, hosts FROM published_pages WHERE name = ?;
 
 -- name: ListPageLinks :many
 SELECT * FROM page_links ORDER BY created_at, id;

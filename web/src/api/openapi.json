@@ -14793,7 +14793,8 @@
               "skill",
               "task",
               "agent",
-              "upload"
+              "upload",
+              "page"
             ],
             "type": "string"
           }
@@ -17445,6 +17446,16 @@
       "SharedFunction": {
         "additionalProperties": false,
         "properties": {
+          "hosts": {
+            "description": "The sites it may reach",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "mutates": {
+            "type": "boolean"
+          },
           "name": {
             "type": "string"
           },
@@ -17457,7 +17468,9 @@
         },
         "required": [
           "name",
-          "needs"
+          "needs",
+          "hosts",
+          "mutates"
         ],
         "type": "object"
       },
@@ -17543,7 +17556,7 @@
             "type": "string"
           },
           "functions": {
-            "description": "Server functions of the page. They do not answer visitors yet",
+            "description": "What every visitor may call, with its rights",
             "items": {
               "$ref": "#/components/schemas/SharedFunction"
             },
@@ -17557,6 +17570,24 @@
           },
           "name": {
             "type": "string"
+          },
+          "newHosts": {
+            "description": "The sites it may reach and the published one may not",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "newNeeds": {
+            "description": "What the version in the workspace may use and the published one may not",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "previewed": {
+            "description": "The owner opened the preview of this version, so it can be published",
+            "type": "boolean"
           },
           "published": {
             "description": "When the version visitors get was published; missing while the page is private",
@@ -17585,6 +17616,9 @@
           "built",
           "shared",
           "functions",
+          "newNeeds",
+          "newHosts",
+          "previewed",
           "changed",
           "links"
         ],
@@ -26090,7 +26124,8 @@
                 "skill",
                 "task",
                 "agent",
-                "upload"
+                "upload",
+                "page"
               ],
               "type": "string"
             }
@@ -26149,7 +26184,8 @@
                 "skill",
                 "task",
                 "agent",
-                "upload"
+                "upload",
+                "page"
               ],
               "type": "string"
             }
@@ -26234,7 +26270,8 @@
                 "skill",
                 "task",
                 "agent",
-                "upload"
+                "upload",
+                "page"
               ],
               "type": "string"
             }
@@ -26305,7 +26342,8 @@
                 "skill",
                 "task",
                 "agent",
-                "upload"
+                "upload",
+                "page"
               ],
               "type": "string"
             }
@@ -26390,7 +26428,8 @@
                 "skill",
                 "task",
                 "agent",
-                "upload"
+                "upload",
+                "page"
               ],
               "type": "string"
             }
@@ -26465,7 +26504,8 @@
                 "skill",
                 "task",
                 "agent",
-                "upload"
+                "upload",
+                "page"
               ],
               "type": "string"
             }
@@ -26543,7 +26583,8 @@
                 "skill",
                 "task",
                 "agent",
-                "upload"
+                "upload",
+                "page"
               ],
               "type": "string"
             }
@@ -26649,7 +26690,8 @@
                 "skill",
                 "task",
                 "agent",
-                "upload"
+                "upload",
+                "page"
               ],
               "type": "string"
             }
@@ -26713,7 +26755,8 @@
                 "skill",
                 "task",
                 "agent",
-                "upload"
+                "upload",
+                "page"
               ],
               "type": "string"
             }
@@ -43717,7 +43760,7 @@
             "description": "Error"
           }
         },
-        "summary": "Give visitors the version of a page the owner saw; 409 with the code changed when the workspace holds another one (owner only)",
+        "summary": "Give visitors the version of a page the owner saw; 409 with the code changed when the workspace holds another one, preview when they did not open its preview (owner only)",
         "tags": [
           "Pages"
         ]

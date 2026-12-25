@@ -1,0 +1,207 @@
+package skills
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/agentdata"
+	"github.com/popcan-app/popcan/internal/ai"
+	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/workspace"
+)
+
+const (
+	// pageRoot starts the reference of a published page's function, public/<name>#<function>. No skill can have such a name.
+	pageRoot = "public/"
+
+	// VisitorTimeout is how long one call of a visitor may run, whatever its function asks for.
+	VisitorTimeout = 20 * time.Second
+	// MaxVisitorResult is the largest answer a visitor gets.
+	MaxVisitorResult = 64 << 10
+	// VisitorTokens is what the visitors of one page may use of the owner's models in a day (UTC).
+	VisitorTokens = 200_000
+)
+
+// visitorNeeds are the needs a page for visitors may have. None of them reads what is the owner's: letters, texts, the phone
+// or the databases of skills.
+var visitorNeeds = []string{"ai", "db", "image", "kv", "mail.send", "net", "notify", "sms.send"}
+
+// Program is the server half of a page as the owner published it.
+type Program struct {
+	Version   string
+	Source    string
+	Functions []scripthost.FnSpec
+	Hosts     []string
+}
+
+// Rights are what each function of the page may do.
+func (p Program) Rights() map[string]FunctionRights {
+	out := make(map[string]FunctionRights, len(p.Functions))
+	for _, f := range p.Functions {
+		out[f.Name] = PageRights(f, p.Hosts)
+	}
+	return out
+}
+
+// PageRights are what a server function of a page may do. Hosts count only for one that may use the network.
+func PageRights(f scripthost.FnSpec, hosts []string) FunctionRights {
+	if !slices.Contains(f.Needs, "net") {
+		hosts = nil
+	}
+	return FunctionRights{Needs: sortedSet(f.Needs), Hosts: sortedSet(hosts), Risk: sortedSet(f.Risk), Mutates: f.Mutates}
+}
+
+// Visitors run the functions of published pages: Engine is apart from the one of the owner's skills, and Program answers
+// ErrNotFound for a page that is not published.
+type Visitors struct {
+	Engine  scripthost.Engine
+	Program func(ctx context.Context, page string) (Program, error)
+}
+
+type visitors struct {
+	mu  sync.Mutex
+	set Visitors
+	day int64
+	// tokens counts by page what its visitors used of the models today.
+	tokens map[string]int64
+}
+
+// SetVisitors lets callers of the kind CallerVisitor in. Without it none of their calls runs.
+func (s *Service) SetVisitors(v Visitors) {
+	s.visitors.mu.Lock()
+	defer s.visitors.mu.Unlock()
+	s.visitors.set = v
+}
+
+// PageRef names a server function of a published page.
+func PageRef(page, fn string) string { return pageRoot + page + "#" + fn }
+
+// CallRef is ParseRef for one kind of caller: visitors call functions of published pages only, everybody else those of skills.
+func CallRef(kind, ref string) (slug, fn string, err error) {
+	if kind != CallerVisitor {
+		return ParseRef(ref)
+	}
+	slug, fn, ok := strings.Cut(ref, "#")
+	if page, is := strings.CutPrefix(slug, pageRoot); !ok || !is || !workspace.ValidSlug(page) || !validFnName(fn) {
+		return "", "", fmt.Errorf("%w: a visitor calls published pages only", ErrDenied)
+	}
+	return slug, fn, nil
+}
+
+// NotForVisitors says why a page may not have a function, or nothing.
+func NotForVisitors(f scripthost.FnSpec) string {
+	if f.View != nil || f.Source != nil || f.Action != nil || f.Tool {
+		return "is no server function; use server() for what visitors call"
+	}
+	for _, n := range f.Needs {
+		if !slices.Contains(visitorNeeds, n) {
+			return "needs " + n + ", which no page for visitors may have"
+		}
+	}
+	for _, r := range f.Risk {
+		if r != riskSends {
+			return "has the risk " + r + ", which asks the owner each time; a visitor's call cannot wait for that"
+		}
+	}
+	return ""
+}
+
+func (s *Service) visitorGrant(ctx context.Context, c Caller, slug, name string) (Grant, Program, scripthost.Engine, error) {
+	refuse := func(err error) (Grant, Program, scripthost.Engine, error) { return Grant{}, Program{}, nil, err }
+	page, ok := strings.CutPrefix(slug, pageRoot)
+	if !ok || !c.listed(slug, name) {
+		return refuse(ErrDenied)
+	}
+	s.visitors.mu.Lock()
+	set := s.visitors.set
+	s.visitors.mu.Unlock()
+	if set.Engine == nil || set.Program == nil {
+		return refuse(scripthost.ErrUnavailable)
+	}
+	p, err := set.Program(ctx, page)
+	if err != nil {
+		return refuse(err)
+	}
+	i := slices.IndexFunc(p.Functions, func(f scripthost.FnSpec) bool { return f.Name == name })
+	if i < 0 {
+		return refuse(ErrNotFound)
+	}
+	f := p.Functions[i]
+	if why := NotForVisitors(f); why != "" {
+		return refuse(fmt.Errorf("%w: %s", ErrDenied, why))
+	}
+	now := PageRights(f, p.Hosts)
+	g := Grant{Function: Function{FnSpec: f, Status: StatusApproved}, Skill: Skill{Slug: slug, TreeHash: p.Version}, Needs: now.Needs, Hosts: now.Hosts}
+	return g, p, set.Engine, c.accepts(slug, g)
+}
+
+// callVisitor runs a function of a published page. It has no checkpoints, no snapshots, no trace and nothing that waits for
+// the owner or hands over to an agent, and gets only the modules named here.
+func (s *Service) callVisitor(ctx context.Context, c Caller, slug, name string, params json.RawMessage, h Hooks) (json.RawMessage, error) {
+	g, p, engine, err := s.visitorGrant(ctx, c, slug, name)
+	if err != nil {
+		return nil, err
+	}
+	if len(params) == 0 {
+		params = json.RawMessage("{}")
+	}
+	if err := scripthost.Validate(g.Function.Params, params, MaxVisitorResult); err != nil {
+		return nil, err
+	}
+	lim := s.limits
+	lim.Timeout = VisitorTimeout
+	if own := time.Duration(g.Function.Timeout) * time.Millisecond; own > 0 {
+		lim.Timeout = min(own, VisitorTimeout)
+	}
+	page := strings.TrimPrefix(slug, pageRoot)
+	owner := agentdata.Owner{Kind: agentdata.KindPage, ID: page}
+	comm := s.commModules(slug)
+	mods := map[string]scripthost.Module{
+		"http":   httpModule(s.httpClient(g.Hosts), nil),
+		"image":  imageModule(),
+		"mail":   {"send": comm["mail"]["send"]},
+		"sms":    {"send": comm["sms"]["send"]},
+		"notify": notifyModule(s.deps.Notify, owner.String()),
+		"ai":     s.visitorAI(page, slug).module(),
+	}
+	if s.deps.Data != nil {
+		maps.Copy(mods, dataModules(s.deps.Data, owner, g.Needs))
+		data, sd := dbModule(s.deps.Data, owner, g.Needs)
+		defer sd.close()
+		mods["db"] = data
+	}
+	env := scripthost.Env{Modules: mods, Granted: g.Needs, Now: s.now, Limits: lim, Log: h.Log, Slug: page}
+	out, err := engine.Call(withRun(ctx, c, g.Function.Risk, ""), scripthost.Files{workspace.Entry: p.Source}, workspace.Entry, name, params, g.Function.Mutates, env)
+	if err != nil {
+		return nil, err
+	}
+	if len(out) > MaxVisitorResult {
+		return nil, fmt.Errorf("%w: a visitor gets at most %d KiB", scripthost.ErrTooLarge, MaxVisitorResult>>10)
+	}
+	return out, checkReturns(g.Function.Returns, out)
+}
+
+var errVisitorTokens = errors.New("the visitors of this page used up what they may ask the models today")
+
+func (s *Service) visitorAI(page, slug string) *aiRun {
+	return &aiRun{svc: s.deps.AI, caller: ai.Caller{Skill: slug}, owner: slug, share: func(n int64) error {
+		v := &s.visitors
+		v.mu.Lock()
+		defer v.mu.Unlock()
+		if day := s.now().Unix() / (24 * 60 * 60); v.tokens == nil || day != v.day {
+			v.day, v.tokens = day, map[string]int64{}
+		}
+		if n == 0 && v.tokens[page] >= VisitorTokens {
+			return fmt.Errorf("%w: %w", scripthost.ErrTooLarge, errVisitorTokens)
+		}
+		v.tokens[page] += n
+		return nil
+	}}
+}

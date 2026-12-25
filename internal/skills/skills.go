@@ -249,6 +249,7 @@ type Service struct {
 	sources  atomic.Pointer[Sources]
 	mcp      atomic.Pointer[MCP]
 	drawLane atomic.Pointer[DrawLane]
+	visitors visitors
 	programs struct {
 		mu    sync.Mutex
 		sync  sync.Mutex
@@ -874,6 +875,10 @@ type Grant struct {
 
 // Authorize says whether the caller may run a function now. A view is nobody's to run: Popcan calls it by itself.
 func (s *Service) Authorize(ctx context.Context, c Caller, slug, name string) (Grant, error) {
+	if c.Kind == CallerVisitor {
+		g, _, _, err := s.visitorGrant(ctx, c, slug, name)
+		return g, err
+	}
 	g, err := s.authorize(ctx, c, slug, name)
 	if err == nil && g.Function.View != nil && c.Kind != CallerView {
 		return Grant{}, errIsView(name)
@@ -941,9 +946,12 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 	if err := s.notRenaming(); err != nil {
 		return nil, err
 	}
-	slug, name, err := ParseRef(ref)
+	slug, name, err := CallRef(c.Kind, ref)
 	if err != nil {
 		return nil, err
+	}
+	if c.Kind == CallerVisitor {
+		return s.callVisitor(ctx, c, slug, name, params, h)
 	}
 	var (
 		g     Grant

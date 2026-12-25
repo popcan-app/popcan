@@ -56,7 +56,7 @@ export function resultColumns(names: readonly string[], rows: readonly (readonly
   })
 }
 
-export type Group = "task" | "skill" | "agent" | "upload"
+export type Group = "task" | "skill" | "agent" | "upload" | "page"
 
 export const MAX_UPLOAD_BYTES = 64 << 20
 const databaseExt = /\.(db|sqlite|sqlite3|db3)$/i

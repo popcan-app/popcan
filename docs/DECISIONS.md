@@ -3019,6 +3019,23 @@ Decided by the agent on the maintainer's approved plan; the maintainer may revis
 - **Tests of migrations share one run** and start from copies of its database at each version. They do not run side by side: SQLite's allocator has one lock, and it was no faster. The same was measured for the WireGuard tests, which stay as they were.
 - **Noise in pictures of tests comes from ChaCha8 and is stored uncompressed.** The pictures stay above the limits they are made for.
 
+## 294. Visitors call the server functions of published pages (2026-12-25, amends 277, 283, 286, 290)
+
+Decided by the agent on the maintainer's approved plan; the maintainer may revisit. `POST <link>/call/<function>` runs a server function of a published page and answers with its result.
+
+- **A visitor is a caller with a closed list**, run by `internal/closedlist` like a program with a key of a service. The list is made from the published version: its functions, each with the rights the owner accepted. `skills.CallRef` gives a visitor nothing but `public/<page>#<function>`, so no skill, tool or draft can end up on such a list.
+- **What a function may ask for is a short list of its own**: its page's database and small values, sites it names, models, pictures, sending mail and SMS, and a notice to the owner. Everything else is refused when the page is written and again at each call: the phone, Stash, codes, reading mail and SMS, other skills and their databases, and functions that pay, delete or sign in. Rejected: asking the owner in the middle of a visitor's call, because strangers could then fill the Inbox with questions.
+- **The runs have a container, workers and a queue of their own**, so visitors neither share a process with the owner's skills nor take their places. The same image and limits hold for both.
+- **What goes out is the result or one of five words** (`input`, `often`, `day`, `later`, `failed`). An error, a log, a step or a run's id stays inside. The handler reads no cookie and no key, and sets none.
+- **Limits are constants, not settings**: 30 calls a minute for a visitor, 120 for a page and 5,000 a day; 20 seconds for a call; 20 SMS and 20 mail recipients in 24 hours; 200,000 model tokens a day for a page. The model count is in memory and starts again with the server; the owner's own budget holds besides. Over a sending limit the message is refused and nobody is asked.
+- **A visitor is told apart by a salted hash of the address**, which is new with each start. The address is kept nowhere. Behind a proxy that is not set as trusted all visitors count as one.
+- **The owner publishes what the preview showed.** Publishing asks for a preview of exactly this version since the last start of the server; another version asks again. Functions do not run in the preview, because it would write into the page's real database.
+- **The published copy holds the server half too**, with its rights. A later version that may do more changes nothing for visitors until the owner publishes it, and the dialog shows the added rights apart from those accepted before.
+- **What visitors wrote reaches an agent only inside a frame** that says strangers wrote it: `visitors_data` reads a page's database, read only, and notices of a page lose their title in the agents' Inbox. Runs of visitors are not among the runs agents can list or read. Their input is not stored, and the newest 200 are kept apart from the owner's history.
+- **A page's database stays** when the page is withdrawn or deleted, like that of a skill; the owner deletes it under Agent data.
+- **Left out for now**: bookings, the phone, files, limits for each page in the panel, and a check against robots. `popcan/public` offers pages the database and `fetch`; the server already takes the other rights of the list, so a later runner image can add them.
+- **Not verified**: the second container on a real Docker or Podman, and a page in a browser.
+
 ## 295. The owner's own SIP server is a connection like any other (2026-12-25, amends 81, 276, 282 and 289)
 
 Decided by the agent on the maintainer's approved plan; the maintainer may revisit.

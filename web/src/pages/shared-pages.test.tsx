@@ -2,8 +2,8 @@ import { expect, test } from "bun:test"
 import { renderToStaticMarkup } from "react-dom/server"
 import type { SharedPage } from "../api/api.gen"
 import { ApiError } from "../api/request"
-import { PublishWarning, SharedPageCard } from "./shared-pages"
-import { failedAs, goodPath, linkInput, newLink, shareState, withKind } from "./shared-pages-model"
+import { LookFirst, PublishWarning, SharedPageCard } from "./shared-pages"
+import { failedAs, goodPath, linkInput, newLink, pageRights, shareState, withKind } from "./shared-pages-model"
 
 const page: SharedPage = {
   name: "poll",
@@ -12,6 +12,9 @@ const page: SharedPage = {
   built: 1,
   shared: [],
   functions: [],
+  newNeeds: [],
+  newHosts: [],
+  previewed: true,
   changed: false,
   links: [],
 }
@@ -21,21 +24,48 @@ const draw = (p: SharedPage, address = true) =>
     <SharedPageCard page={p} address={address} onShare={() => undefined} onChanged={() => undefined} />,
   )
 
-test("the warning names what both halves hold and what does not work yet", () => {
+test("the warning names what both halves hold and what strangers can do", () => {
   const plain = renderToStaticMarkup(<PublishWarning page={page} />)
   expect(plain).toContain("open to strangers")
   expect(plain).toContain("Every visitor can read this code")
-  expect(plain).not.toContain("do not answer")
+  expect(plain).not.toContain("can call")
   expect(plain).not.toContain("both use")
   const full = renderToStaticMarkup(
     <PublishWarning
-      page={{ ...page, shared: ["days", "owner"], functions: [{ name: "vote", needs: ["db"] }], published: 5 }}
+      page={{
+        ...page,
+        shared: ["days", "owner"],
+        functions: [{ name: "vote", needs: ["db", "net"], hosts: ["api.example.com"], mutates: true }],
+        newNeeds: ["net"],
+        newHosts: ["api.example.com"],
+        published: 5,
+      }}
     />,
   )
   expect(full).toContain("days, owner")
-  expect(full).toContain("does not answer visitors yet")
+  expect(full).toContain("Every visitor can call this server function")
+  expect(full).toContain("Connect to api.example.com")
+  expect(full).toContain("Keep its own database")
   expect(full).toContain("vote")
   expect(full).toContain("changed version")
+})
+
+const labels = (p: SharedPage) => Object.values(pageRights(p)).map((l) => l.map((i) => i.id))
+
+test("new rights stand apart from those the owner accepted", () => {
+  const fn = { name: "vote", needs: ["db", "mail.send"], hosts: [], mutates: true }
+  expect(labels({ ...page, functions: [fn] })).toEqual([["need:db", "need:mail.send"], [], []])
+  expect(labels({ ...page, functions: [fn], published: 5, newNeeds: ["mail.send"] })).toEqual([
+    ["need:mail.send"],
+    [],
+    ["need:db"],
+  ])
+})
+
+test("publishing starts with a look at the preview", () => {
+  const drawn = renderToStaticMarkup(<LookFirst page={page} onLooked={() => undefined} />)
+  expect(drawn).toContain("Open the preview first")
+  expect(drawn).not.toContain("do not run in the preview")
 })
 
 test("a link starts as a secret one for a week, and a readable one has no end", () => {

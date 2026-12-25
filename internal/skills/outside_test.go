@@ -77,7 +77,7 @@ func TestACallerFromOutsideHasItsListAndNothingElse(t *testing.T) {
 		err error
 	}{
 		"a listed function":              {skills.Caller{Kind: skills.CallerService, ID: "k", Allow: yes, List: list}, "search", skills.Hooks{}, nil},
-		"a listed one for a visitor":     {skills.Caller{Kind: skills.CallerVisitor, ID: "p", List: list}, "search", skills.Hooks{}, nil},
+		"a skill listed for a visitor":   {skills.Caller{Kind: skills.CallerVisitor, ID: "p", List: list}, "search", skills.Hooks{}, skills.ErrDenied},
 		"no list at all":                 {skills.Caller{Kind: skills.CallerService, ID: "k"}, "search", skills.Hooks{}, skills.ErrDenied},
 		"a visitor without a list":       {skills.Caller{Kind: skills.CallerVisitor, ID: "p", Allow: yes}, "search", skills.Hooks{}, skills.ErrDenied},
 		"an approved one off the list":   {skills.Caller{Kind: skills.CallerService, ID: "k", Allow: yes, List: list}, "other", skills.Hooks{}, skills.ErrDenied},

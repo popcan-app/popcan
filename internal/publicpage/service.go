@@ -27,7 +27,7 @@ const (
 	React = "19.3.1"
 
 	// recipe is part of a page's version: raise it to have every kept page built again.
-	recipe = "1"
+	recipe = "2"
 
 	maxTitle       = 120
 	maxDescription = 300
@@ -72,7 +72,9 @@ type Page struct {
 	Title       string
 	Description string
 	Functions   []scripthost.FnSpec
-	Bookings    map[string]json.RawMessage
+	// Hosts are those of meta.hosts, which functions with the need net may reach.
+	Hosts    []string
+	Bookings map[string]json.RawMessage
 	// Shared names the values both halves hold. The owner sees them before the page is published.
 	Shared []string
 	// Browser is the script visitors get, with the licences of what it holds. It is a file of its own, never part of HTML.
@@ -169,12 +171,13 @@ func (s *Service) put(ctx context.Context, name string, p Page) error {
 	functions, ferr := json.Marshal(p.Functions)
 	bookings, berr := json.Marshal(p.Bookings)
 	shared, serr := json.Marshal(p.Shared)
-	if err := errors.Join(ferr, berr, serr); err != nil {
+	hosts, herr := json.Marshal(append([]string{}, p.Hosts...))
+	if err := errors.Join(ferr, berr, serr, herr); err != nil {
 		return err
 	}
 	return s.o.Q.PutPublicPage(ctx, db.PutPublicPageParams{
 		Name: name, Version: p.Version, Title: p.Title, Description: p.Description, Functions: string(functions),
-		Bookings: string(bookings), Shared: string(shared), Browser: p.Browser, Server: p.Server, BuiltAt: s.o.Now().Unix(),
+		Bookings: string(bookings), Shared: string(shared), Browser: p.Browser, Server: p.Server, Hosts: string(hosts), BuiltAt: s.o.Now().Unix(),
 	})
 }
 
@@ -185,7 +188,7 @@ func (s *Service) Get(ctx context.Context, name string) (Page, error) {
 		return Page{}, err
 	}
 	p := Page{Name: r.Name, Version: r.Version, Title: r.Title, Description: r.Description, Browser: r.Browser, Server: r.Server, BuiltAt: time.Unix(r.BuiltAt, 0)}
-	return p, errors.Join(json.Unmarshal([]byte(r.Functions), &p.Functions), json.Unmarshal([]byte(r.Bookings), &p.Bookings), json.Unmarshal([]byte(r.Shared), &p.Shared))
+	return p, errors.Join(json.Unmarshal([]byte(r.Functions), &p.Functions), json.Unmarshal([]byte(r.Bookings), &p.Bookings), json.Unmarshal([]byte(r.Shared), &p.Shared), json.Unmarshal([]byte(r.Hosts), &p.Hosts))
 }
 
 func broken(ps []scripthost.Problem) bool {
@@ -260,11 +263,11 @@ func (s *Service) make(ctx context.Context, source string) (b built, whole bool,
 	if b.page.Title, b.page.Description, why = heading(halves.Meta); why != "" {
 		b.problems = append(b.problems, problem(scripthost.SeverityError, why))
 	}
-	_, fns, err := s.o.Skills.Check(ctx, scripthost.Files{"index.ts": halves.Server})
+	meta, fns, err := s.o.Skills.Check(ctx, scripthost.Files{"index.ts": halves.Server})
 	if errors.Is(err, scripthost.ErrUnavailable) || ctx.Err() != nil {
 		return built{}, false, errors.Join(err, ctx.Err())
 	}
-	b.page.Functions = fns
+	b.page.Functions, b.page.Hosts = fns, meta.Hosts
 	b.problems = append(b.problems, serverProblems(fns, err)...)
 	whole = !lost(err)
 	if s.o.Types != nil {
@@ -287,10 +290,8 @@ func serverProblems(fns []scripthost.FnSpec, err error) []scripthost.Problem {
 	}
 	var out []scripthost.Problem
 	for _, f := range fns {
-		for _, need := range f.Needs {
-			if skills.NeverOutside(need) {
-				out = append(out, problem(scripthost.SeverityError, f.Name+" needs "+need+", which no page for visitors may have"))
-			}
+		if why := skills.NotForVisitors(f); why != "" {
+			out = append(out, problem(scripthost.SeverityError, f.Name+" "+why))
 		}
 	}
 	return out

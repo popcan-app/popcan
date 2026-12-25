@@ -72,18 +72,21 @@ const GROUPS: readonly { kind: Group; label: MessageKey }[] = [
   { kind: "task", label: "agent.data.group.tasks" },
   { kind: "skill", label: "agent.data.group.skills" },
   { kind: "agent", label: "agent.data.group.memory" },
+  { kind: "page", label: "agentdata.group.pages" },
   { kind: "upload", label: "agentdata.group.uploads" },
 ]
 const tones: Record<Group, string> = {
   task: "bg-agent-soft text-agent",
   skill: "bg-warn-soft text-warn",
   agent: "bg-primary-soft text-primary",
+  page: "bg-warn-soft text-warn",
   upload: "bg-ok-soft text-ok",
 }
 const describe: Record<Group, MessageKey> = {
   task: "agent.data.owner.scriptTask",
   skill: "agent.data.owner.skill",
   agent: "agent.data.owner.memory",
+  page: "agentdata.owner.page",
   upload: "agentdata.owner.upload",
 }
 

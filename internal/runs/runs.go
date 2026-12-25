@@ -48,6 +48,8 @@ const (
 	DefaultWorkers = 4
 	DefaultQueue   = 64
 	DefaultKeep    = 2000
+	// KeepVisitors is how many runs of visitors are kept, apart from the others, so that a busy page pushes out none of the owner's.
+	KeepVisitors = 200
 
 	// OutsideOfList and OutsideAll are how many runs of callers from outside may run or wait, for one list and together.
 	OutsideOfList   = 8
@@ -282,7 +284,7 @@ func (s *Service) Close() error {
 }
 
 func (s *Service) Submit(ctx context.Context, req Request) (SkillRun, error) {
-	slug, fn, err := skills.ParseRef(req.Ref)
+	slug, fn, err := skills.CallRef(req.Caller.Kind, req.Ref)
 	if err != nil {
 		return SkillRun{}, err
 	}
@@ -307,7 +309,8 @@ func (s *Service) Submit(ctx context.Context, req Request) (SkillRun, error) {
 		TaskID: req.TaskID, Event: req.Event, Profile: req.Profile, Display: req.Display, Status: StatusQueued, Steps: []RunStep{}, Logs: []scripthost.Line{},
 		QueuedAt: s.now().Unix(), ResumeOf: req.ResumeOf, ForTask: req.ForTask,
 	}}
-	if len(req.Params) <= MaxParamsBytes && json.Valid(req.Params) {
+	// What a visitor typed stays out of the record: such a run never goes on later.
+	if req.Caller.Kind != skills.CallerVisitor && len(req.Params) <= MaxParamsBytes && json.Valid(req.Params) {
 		l.run.Params = req.Params
 	}
 	first := l.snapshot()
@@ -684,7 +687,11 @@ func (s *Service) persist(ctx context.Context, r SkillRun) {
 		Params: string(r.Params), Failure: failure, ResumeOf: r.ResumeOf, ForTask: r.ForTask,
 	})
 	if r.FinishedAt != 0 {
-		_ = s.q.PruneRuns(ctx, int64(s.cfg.Keep))
+		if r.CallerKind == skills.CallerVisitor {
+			_ = s.q.PruneVisitorRuns(ctx, KeepVisitors)
+		} else {
+			_ = s.q.PruneRuns(ctx, int64(s.cfg.Keep))
+		}
 	}
 }
 

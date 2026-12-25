@@ -21,6 +21,8 @@ import (
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/publicpage"
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/sendlimits"
+	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -29,6 +31,7 @@ var (
 	ErrNoLink    = errors.New("there is no such link")
 	ErrNoAddress = errors.New("set an address for published pages in Settings first")
 	ErrChanged   = errors.New("the page changed meanwhile; look at it again before you publish it")
+	ErrUnseen    = errors.New("open the preview of this version first; it may have changed since you looked at it")
 	ErrWarning   = errors.New("accept the warning first")
 	ErrPrivate   = errors.New("publish the page first")
 	ErrTaken     = errors.New("another link has this name")
@@ -56,8 +59,10 @@ const (
 var validPath = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,47}$`)
 
 type SharedFunction struct {
-	Name  string   `json:"name"`
-	Needs []string `json:"needs"`
+	Name    string   `json:"name"`
+	Needs   []string `json:"needs"`
+	Hosts   []string `json:"hosts" doc:"The sites it may reach"`
+	Mutates bool     `json:"mutates"`
 }
 
 type SharedLink struct {
@@ -76,8 +81,11 @@ type SharedPage struct {
 	Version     string           `json:"version" doc:"The version in the workspace, which publishing names"`
 	Built       int64            `json:"built"`
 	Shared      []string         `json:"shared" doc:"Names of values that the visitors' half and the server's half both hold: every visitor can read them"`
-	Functions   []SharedFunction `json:"functions" doc:"Server functions of the page. They do not answer visitors yet"`
+	Functions   []SharedFunction `json:"functions" doc:"What every visitor may call, with its rights"`
 	Published   int64            `json:"published,omitempty" doc:"When the version visitors get was published; missing while the page is private"`
+	NewNeeds    []string         `json:"newNeeds" doc:"What the version in the workspace may use and the published one may not"`
+	NewHosts    []string         `json:"newHosts" doc:"The sites it may reach and the published one may not"`
+	Previewed   bool             `json:"previewed" doc:"The owner opened the preview of this version, so it can be published"`
 	Changed     bool             `json:"changed" doc:"The workspace holds another version than visitors get"`
 	Links       []SharedLink     `json:"links"`
 }
@@ -112,7 +120,7 @@ type Deps struct {
 
 type preview struct {
 	hash string
-	page string
+	page publicpage.Page
 	ends time.Time
 }
 
@@ -120,13 +128,18 @@ type Service struct {
 	d        Deps
 	mu       sync.Mutex
 	previews []preview
+	// seen is the version of each page the owner opened last.
+	seen   map[string]string
+	lists  Lists
+	limits SendLimits
+	salt   []byte
 }
 
 func New(d Deps) *Service {
 	if d.Now == nil {
 		d.Now = time.Now
 	}
-	return &Service{d: d}
+	return &Service{d: d, seen: map[string]string{}, salt: newSalt()}
 }
 
 func newKey() (key, hash string) {
@@ -157,15 +170,20 @@ func (s *Service) List(ctx context.Context) (SharedPages, error) {
 	}
 	for _, r := range rows {
 		p := SharedPage{
-			Name: r.Name, Title: r.Title, Description: r.Description, Version: r.Version, Built: r.BuiltAt, Shared: []string{}, Functions: []SharedFunction{},
+			Name: r.Name, Title: r.Title, Description: r.Description, Version: r.Version, Built: r.BuiltAt, Shared: []string{}, NewNeeds: []string{}, NewHosts: []string{}, Previewed: s.saw(r.Name, r.Version), Functions: []SharedFunction{},
 			Published: r.PublishedAt, Changed: r.PublishedAt > 0 && r.PublishedVersion != r.Version, Links: append([]SharedLink{}, by[r.Name]...),
 		}
-		var fns []scripthost.FnSpec
-		if errors.Join(json.Unmarshal([]byte(r.Functions), &fns), json.Unmarshal([]byte(r.Shared), &p.Shared)) != nil {
+		now, nerr := program(r.Functions, r.Hosts)
+		public, perr := program(r.PublishedFunctions, r.PublishedHosts)
+		if errors.Join(nerr, perr, json.Unmarshal([]byte(r.Shared), &p.Shared)) != nil {
 			return out, ErrStorage
 		}
-		for _, f := range fns {
-			p.Functions = append(p.Functions, SharedFunction{Name: f.Name, Needs: append([]string{}, f.Needs...)})
+		for _, f := range now.Functions {
+			may := skills.PageRights(f, now.Hosts)
+			p.Functions = append(p.Functions, SharedFunction{Name: f.Name, Needs: may.Needs, Hosts: may.Hosts, Mutates: may.Mutates})
+		}
+		if p.Changed {
+			p.NewNeeds, p.NewHosts = more(allRights(public.Functions, public.Hosts), allRights(now.Functions, now.Hosts))
 		}
 		out.Pages = append(out.Pages, p)
 	}
@@ -201,6 +219,21 @@ func (s *Service) Publish(ctx context.Context, name, version string, understood 
 	if p.Version != version {
 		return nil, ErrChanged
 	}
+	if !s.saw(name, version) {
+		return nil, ErrUnseen
+	}
+	functions, ferr := json.Marshal(append([]scripthost.FnSpec{}, p.Functions...))
+	hosts, herr := json.Marshal(append([]string{}, p.Hosts...))
+	if errors.Join(ferr, herr) != nil {
+		return nil, ErrStorage
+	}
+	if _, limits := s.opened(); limits != nil {
+		most := PageSends
+		day := sendlimits.SendLimits{Day: &most}
+		if limits.SetTask(ctx, listOf(name), sendlimits.SendLimitSet{SMS: day, Mail: day}) != nil {
+			return nil, ErrStorage
+		}
+	}
 	script, err := pack(p.Browser)
 	if err != nil {
 		return nil, ErrStorage
@@ -217,7 +250,7 @@ func (s *Service) Publish(ctx context.Context, name, version string, understood 
 		if now.Version != version {
 			return ErrChanged
 		}
-		if err := q.PublishPage(ctx, db.PublishPageParams{Name: name, Version: version, Title: p.Title, Description: p.Description, Script: script, PublishedAt: s.d.Now().Unix()}); err != nil {
+		if err := q.PublishPage(ctx, db.PublishPageParams{Name: name, Version: version, Title: p.Title, Description: p.Description, Script: script, Server: p.Server, Functions: string(functions), Hosts: string(hosts), PublishedAt: s.d.Now().Unix()}); err != nil {
 			return err
 		}
 		if in == nil {
@@ -328,7 +361,7 @@ func (s *Service) Withdraw(ctx context.Context, name string) error {
 		return ErrStorage
 	}
 	s.mu.Lock()
-	s.previews = slices.DeleteFunc(s.previews, func(p preview) bool { return p.page == name })
+	s.previews = slices.DeleteFunc(s.previews, func(p preview) bool { return p.page.Name == name })
 	s.mu.Unlock()
 	if n == 0 {
 		return ErrPrivate
@@ -336,15 +369,18 @@ func (s *Service) Withdraw(ctx context.Context, name string) error {
 	return nil
 }
 
-// Preview makes a link for the owner's own browser. It shows what the workspace holds, for an hour or until a restart.
+// Preview makes a link for the owner's own browser, for an hour or until a restart. It keeps showing the version it was made
+// for, which is then the only one Publish takes. Its server functions do not run: nobody accepted their rights yet.
 func (s *Service) Preview(ctx context.Context, name string) (string, error) {
 	origin := s.d.Origin(ctx)
 	if origin == "" {
 		return "", ErrNoAddress
 	}
-	if _, err := s.d.Pages.Get(ctx, name); errors.Is(err, sql.ErrNoRows) {
+	page, err := s.d.Pages.Get(ctx, name)
+	if errors.Is(err, sql.ErrNoRows) {
 		return "", ErrNotFound
-	} else if err != nil {
+	}
+	if err != nil {
 		return "", ErrStorage
 	}
 	key, hash := newKey()
@@ -353,20 +389,28 @@ func (s *Service) Preview(ctx context.Context, name string) (string, error) {
 	if len(s.previews) >= maxPreviews {
 		s.previews = s.previews[1:]
 	}
-	s.previews = append(s.previews, preview{hash: hash, page: name, ends: s.d.Now().Add(previewLife)})
+	s.previews = append(s.previews, preview{hash: hash, page: page, ends: s.d.Now().Add(previewLife)})
+	s.seen[name] = page.Version
 	return origin + "/" + previewRoot + "/" + key + "/", nil
 }
 
-func (s *Service) previewed(key string) string {
+// saw says whether version is the one of the page the owner opened last.
+func (s *Service) saw(name, version string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.seen[name] == version
+}
+
+func (s *Service) previewed(key string) (publicpage.Page, bool) {
 	hash := hashOf(key)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, p := range s.previews {
 		if p.hash == hash && s.d.Now().Before(p.ends) {
-			return p.page
+			return p.page, true
 		}
 	}
-	return ""
+	return publicpage.Page{}, false
 }
 
 func pack(script string) ([]byte, error) {

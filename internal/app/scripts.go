@@ -62,24 +62,29 @@ func (noScripts) Analyze(context.Context, scripthost.Files, scripthost.LintSpec)
 	return nil, scripthost.ErrUnavailable
 }
 
-func (a *App) scriptEngine(ctx context.Context) (scripthost.Engine, error) {
+// scriptEngines are the one skills run in and the one of the functions visitors call. Each has a container of its own, so that
+// visitors neither slow down nor touch what runs for the owner; the second one starts with the first call.
+func (a *App) scriptEngines(ctx context.Context) (own, visitors scripthost.Engine, err error) {
 	switch {
 	case a.scripts != nil:
-		return a.scripts, nil
+		return a.scripts, a.scripts, nil
 	case !a.scriptContainer:
-		return noScripts{}, nil
+		return noScripts{}, noScripts{}, nil
 	}
 	owner, err := a.engineOwner(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	link := docker.NewRunners(owner, func(ctx context.Context) docker.Config {
 		return docker.Config{Socket: a.Settings.Get(ctx, "docker.socket"), Image: a.Settings.Get(ctx, "agents.image"), Log: a.Log}
 	})
-	pool := runner.NewPool(link, runner.Options{Zone: a.scriptZone})
-	a.closers = append(a.closers, pool.Close)
+	start := func() scripthost.Engine {
+		pool := runner.NewPool(link, runner.Options{Zone: a.scriptZone})
+		a.closers = append(a.closers, pool.Close)
+		return runner.New(pool)
+	}
 	a.sweepScripts = link.Sweep
-	return runner.New(pool), nil
+	return start(), start(), nil
 }
 
 // engineOwner names this server on a Docker engine it may share with others.

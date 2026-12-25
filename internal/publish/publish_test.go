@@ -45,7 +45,7 @@ func (e *env) build(name, version string) {
 	e.t.Helper()
 	err := e.q.PutPublicPage(e.t.Context(), db.PutPublicPageParams{
 		Name: name, Version: version, Title: "Title " + version, Description: "About <it>", Functions: `[{"name":"vote","needs":["db"]}]`,
-		Bookings: "{}", Shared: `["days"]`, Browser: "script " + version, Server: "SERVER HALF", BuiltAt: 1,
+		Bookings: "{}", Hosts: "[]", Shared: `["days"]`, Browser: "script " + version, Server: "SERVER HALF", BuiltAt: 1,
 	})
 	if err != nil {
 		e.t.Fatal(err)
@@ -54,6 +54,9 @@ func (e *env) build(name, version string) {
 
 func (e *env) publish(name, version string, in *publish.SharedLinkInput) *publish.SharedLink {
 	e.t.Helper()
+	if _, err := e.svc.Preview(e.t.Context(), name); err != nil {
+		e.t.Fatal(err)
+	}
 	l, err := e.svc.Publish(e.t.Context(), name, version, true, in)
 	if err != nil {
 		e.t.Fatal(err)
@@ -261,6 +264,9 @@ func TestPublishingNeedsTheWarningAnAddressAndAGoodLink(t *testing.T) {
 	if _, err := e.svc.Publish(t.Context(), "none", "v1", true, nil); !errors.Is(err, publish.ErrNotFound) {
 		t.Error(err)
 	}
+	if _, err := e.svc.Preview(t.Context(), "poll"); err != nil {
+		t.Fatal(err)
+	}
 	long := 4000
 	for _, in := range []publish.SharedLinkInput{
 		{},
@@ -295,7 +301,7 @@ func TestPublishingNeedsTheWarningAnAddressAndAGoodLink(t *testing.T) {
 	}
 }
 
-func TestAPreviewShowsTheWorkspaceForAnHour(t *testing.T) {
+func TestAPreviewKeepsItsVersionForAnHour(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	e.build("poll", "v1")
@@ -305,7 +311,7 @@ func TestAPreviewShowsTheWorkspaceForAnHour(t *testing.T) {
 	}
 	e.shows(at, "v1")
 	e.build("poll", "v2")
-	e.shows(at, "v2")
+	e.shows(at, "v1")
 	e.now = e.now.Add(time.Hour)
 	e.gone(at)
 	if _, err := e.svc.Preview(t.Context(), "none"); !errors.Is(err, publish.ErrNotFound) {

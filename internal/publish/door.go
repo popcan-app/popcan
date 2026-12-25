@@ -18,8 +18,8 @@ import (
 // policy leaves a page the freedom of an ordinary website: it lives under a host of its own, where nobody is signed in.
 const policy = "base-uri 'none'; object-src 'none'; frame-ancestors 'none'"
 
-// Handler answers visitors. It reads no cookie, no header with a key and no body, and everything it does not serve is
-// the same 404, whether it never was there, ended or was withdrawn.
+// Handler answers visitors. It reads no cookie and no header with a key, and a body only for a call of a server function
+// (call). Everything it does not serve is the same 404, whether it never was there, ended or was withdrawn.
 func (s *Service) Handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !s.serve(w, r) {
@@ -30,7 +30,8 @@ func (s *Service) Handler() http.Handler {
 
 func (s *Service) serve(w http.ResponseWriter, r *http.Request) bool {
 	ctx := r.Context()
-	if r.Method != http.MethodGet && r.Method != http.MethodHead || r.Header.Get("Service-Worker") != "" {
+	calls := r.Method == http.MethodPost
+	if !calls && r.Method != http.MethodGet && r.Method != http.MethodHead || r.Header.Get("Service-Worker") != "" {
 		return false
 	}
 	// Under the panel's host name a page would share its cookies and its storage, whatever the port.
@@ -49,6 +50,10 @@ func (s *Service) serve(w http.ResponseWriter, r *http.Request) bool {
 	if !ok {
 		return false
 	}
+	if calls {
+		dir, name, _ := strings.Cut(rest, "/")
+		return !draft && dir == callRoot && s.call(w, r, p.Name, name)
+	}
 	switch {
 	case !slash:
 		w.Header().Set("Location", at+"/")
@@ -66,12 +71,7 @@ func (s *Service) find(ctx context.Context, root, at string) (publicpage.Page, b
 	now := s.d.Now().Unix()
 	switch root {
 	case previewRoot:
-		name := s.previewed(at)
-		if name == "" {
-			return publicpage.Page{}, false
-		}
-		p, err := s.d.Pages.Get(ctx, name)
-		return p, err == nil
+		return s.previewed(at)
 	case secretRoot:
 		r, err := s.d.Q.PageAtKey(ctx, db.PageAtKeyParams{KeyHash: hashOf(at), Now: now})
 		return publicpage.Page{Name: r.Name, Version: r.Version, Title: r.Title, Description: r.Description}, err == nil

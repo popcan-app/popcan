@@ -20,6 +20,8 @@ func errHTTP(err error) error {
 		return huma.Error422UnprocessableEntity(err.Error())
 	case errors.Is(err, ErrChanged):
 		return api.Coded(http.StatusConflict, "changed", err.Error())
+	case errors.Is(err, ErrUnseen):
+		return api.Coded(http.StatusConflict, "preview", err.Error())
 	case errors.Is(err, ErrNoAddress):
 		return api.Coded(http.StatusConflict, "address", err.Error())
 	case errors.Is(err, ErrTaken):
@@ -56,7 +58,7 @@ func Register(s *api.Server, svc *Service) {
 			}
 			return &struct{ Body SharedPages }{Body: l}, nil
 		})
-	api.Register(s, op("shared-page-publish", http.MethodPost, "/{name}/publish", "Give visitors the version of a page the owner saw; 409 with the code changed when the workspace holds another one (owner only)"),
+	api.Register(s, op("shared-page-publish", http.MethodPost, "/{name}/publish", "Give visitors the version of a page the owner saw; 409 with the code changed when the workspace holds another one, preview when they did not open its preview (owner only)"),
 		func(ctx context.Context, in *struct {
 			Name string `path:"name" maxLength:"64"`
 			Body struct {

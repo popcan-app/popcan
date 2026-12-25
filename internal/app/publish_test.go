@@ -20,10 +20,16 @@ func TestAVisitorGetsAPageAndNothingOfThePanel(t *testing.T) {
 	if code := d.set(c, at, "server.pagesOrigin", "https://pages.example"); code != http.StatusNoContent {
 		t.Fatal(code)
 	}
-	if err := d.a.Store.Q.PutPublicPage(t.Context(), db.PutPublicPageParams{Name: "poll", Version: "v1", Title: "Which day?", Functions: "[]", Bookings: "{}", Shared: "[]", Browser: "script", Server: "SERVER HALF"}); err != nil {
+	if err := d.a.Store.Q.PutPublicPage(t.Context(), db.PutPublicPageParams{Name: "poll", Version: "v1", Title: "Which day?", Functions: "[]", Bookings: "{}", Hosts: "[]", Shared: "[]", Browser: "script", Server: "SERVER HALF"}); err != nil {
 		t.Fatal(err)
 	}
 	body := `{"version":"v1","understood":true,"link":{"kind":"readable","path":"poll"}}`
+	if code := d.ask(http.MethodPost, at+"/api/v1/shared-pages/poll/publish", body, own, c).StatusCode; code != http.StatusConflict {
+		t.Fatalf("published without a look: %d", code)
+	}
+	if code := d.ask(http.MethodPost, at+"/api/v1/shared-pages/poll/preview", "", own, c).StatusCode; code != http.StatusOK {
+		t.Fatal(code)
+	}
 	_, token, err := d.a.Auth.CreateAPIToken(t.Context(), "client", []string{"*"})
 	if err != nil {
 		t.Fatal(err)

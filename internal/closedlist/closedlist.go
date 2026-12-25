@@ -56,6 +56,8 @@ type Tool struct {
 }
 
 type Limits struct {
+	// PerCaller is how many calls one caller of the list may make in a minute, 0 as many as the list. What it is refused counts for nobody.
+	PerCaller int
 	PerMinute int
 	PerDay    int
 }
@@ -184,11 +186,20 @@ func (s *Service) fast(c Caller) bool {
 		s.minute = m
 		clear(s.minutes)
 	}
-	n, known := s.minutes[c.List]
-	if n >= c.Limits.PerMinute || !known && len(s.minutes) >= maxLists {
+	keys := []string{c.List}
+	own := c.List + "\x00" + c.ID
+	if most := c.Limits.PerCaller; most > 0 {
+		if s.minutes[own] >= most {
+			return true
+		}
+		keys = append(keys, own)
+	}
+	if n, known := s.minutes[c.List]; n >= c.Limits.PerMinute || !known && len(s.minutes) >= maxLists {
 		return true
 	}
-	s.minutes[c.List] = n + 1
+	for _, k := range keys {
+		s.minutes[k]++
+	}
 	return false
 }
 
@@ -263,7 +274,7 @@ func (t Tool) arguments(raw json.RawMessage) (json.RawMessage, error) {
 }
 
 func (s *Service) function(ctx context.Context, c Caller, t Tool, args json.RawMessage) (Answer, error) {
-	slug, fn, err := skills.ParseRef(t.Function)
+	slug, fn, err := skills.CallRef(c.Kind, t.Function)
 	if err != nil {
 		return Answer{}, ErrUnknownTool
 	}

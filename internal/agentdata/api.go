@@ -42,7 +42,7 @@ func ownerOnly(ctx context.Context) error {
 }
 
 type ownerPath struct {
-	Kind string `path:"kind" enum:"skill,task,agent,upload"`
+	Kind string `path:"kind" enum:"skill,task,agent,upload,page"`
 	ID   string `path:"id" maxLength:"64"`
 }
 
@@ -62,7 +62,7 @@ func validFile(f string) error {
 }
 
 type filePath struct {
-	Kind string `path:"kind" enum:"skill,task,agent,upload"`
+	Kind string `path:"kind" enum:"skill,task,agent,upload,page"`
 	ID   string `path:"id" maxLength:"64"`
 	File string `path:"file" maxLength:"40"`
 }
@@ -135,7 +135,7 @@ func Register(s *api.Server, st *Store) {
 		})
 	api.Register(s, api.Scoped(huma.Operation{OperationID: "agentdata-tables", Method: http.MethodGet, Path: "/api/v1/agentdata/{kind}/{id}/files/{file}/tables", Summary: "Tables of one data file with columns, indexes and row counts", Tags: tags}, "data.read"),
 		func(ctx context.Context, in *struct {
-			Kind string `path:"kind" enum:"skill,task,agent,upload"`
+			Kind string `path:"kind" enum:"skill,task,agent,upload,page"`
 			ID   string `path:"id" maxLength:"64"`
 			File string `path:"file" maxLength:"40"`
 		},
@@ -152,7 +152,7 @@ func Register(s *api.Server, st *Store) {
 		})
 	api.Register(s, api.Scoped(huma.Operation{OperationID: "agentdata-rows", Method: http.MethodGet, Path: "/api/v1/agentdata/{kind}/{id}/files/{file}/tables/{table}/rows", Summary: "A page of rows of one table", Tags: tags}, "data.read"),
 		func(ctx context.Context, in *struct {
-			Kind   string `path:"kind" enum:"skill,task,agent,upload"`
+			Kind   string `path:"kind" enum:"skill,task,agent,upload,page"`
 			ID     string `path:"id" maxLength:"64"`
 			File   string `path:"file" maxLength:"40"`
 			Table  string `path:"table" maxLength:"128"`
@@ -178,7 +178,7 @@ func Register(s *api.Server, st *Store) {
 		})
 	api.Register(s, api.Scoped(huma.Operation{OperationID: "agentdata-query", Method: http.MethodPost, Path: "/api/v1/agentdata/{kind}/{id}/files/{file}/query", Summary: "Run a read-only SQL statement", Tags: tags}, "data.read"),
 		func(ctx context.Context, in *struct {
-			Kind string `path:"kind" enum:"skill,task,agent,upload"`
+			Kind string `path:"kind" enum:"skill,task,agent,upload,page"`
 			ID   string `path:"id" maxLength:"64"`
 			File string `path:"file" maxLength:"40"`
 			Body QueryBody
@@ -208,7 +208,7 @@ func Register(s *api.Server, st *Store) {
 		})
 	api.Register(s, api.Scoped(huma.Operation{OperationID: "agentdata-policy-set", Method: http.MethodPut, Path: "/api/v1/agentdata/{kind}/{id}/policy", Summary: "Change the data policy of an owner", Tags: tags}, "data.write"),
 		func(ctx context.Context, in *struct {
-			Kind string `path:"kind" enum:"skill,task,agent,upload"`
+			Kind string `path:"kind" enum:"skill,task,agent,upload,page"`
 			ID   string `path:"id" maxLength:"64"`
 			Body Policy
 		},
@@ -225,7 +225,7 @@ func Register(s *api.Server, st *Store) {
 		})
 	api.Register(s, api.Scoped(huma.Operation{OperationID: "agentdata-exec", Method: http.MethodPost, Path: "/api/v1/agentdata/{kind}/{id}/files/{file}/exec", Summary: "Run a statement that changes data or schema, approved by the owner", Tags: tags}, "data.write"),
 		func(ctx context.Context, in *struct {
-			Kind string `path:"kind" enum:"skill,task,agent,upload"`
+			Kind string `path:"kind" enum:"skill,task,agent,upload,page"`
 			ID   string `path:"id" maxLength:"64"`
 			File string `path:"file" maxLength:"40"`
 			Body QueryBody

@@ -984,6 +984,7 @@ type PublicPage struct {
 	Browser     string
 	Server      string
 	BuiltAt     int64
+	Hosts       string
 }
 
 type PublishedPage struct {
@@ -993,6 +994,9 @@ type PublishedPage struct {
 	Description string
 	Script      []byte
 	PublishedAt int64
+	Server      string
+	Functions   string
+	Hosts       string
 }
 
 type RecoveryCode struct {

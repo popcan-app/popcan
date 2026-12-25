@@ -49,15 +49,18 @@ type (
 	Blob   = sqlview.Blob
 )
 
+// KindPage owns what the server functions of a page for visitors keep. Strangers wrote it.
+const KindPage = "page"
+
 type Owner struct {
-	Kind string `json:"kind" enum:"skill,task,agent,upload"`
+	Kind string `json:"kind" enum:"skill,task,agent,upload,page"`
 	ID   string `json:"id"`
 }
 
 func (o Owner) String() string { return o.Kind + ":" + o.ID }
 
 func (o Owner) Valid() bool {
-	if o.Kind != "skill" && o.Kind != "task" && o.Kind != "agent" && o.Kind != "upload" {
+	if o.Kind != "skill" && o.Kind != "task" && o.Kind != "agent" && o.Kind != "upload" && o.Kind != KindPage {
 		return false
 	}
 	return validName(o.ID, 64, "abcdefghijklmnopqrstuvwxyz0123456789-_")
@@ -211,7 +214,7 @@ func (s *Store) Size(o Owner) (int64, error) {
 
 func (s *Store) Owners() ([]OwnerInfo, error) {
 	out := []OwnerInfo{}
-	for _, kind := range []string{"agent", "skill", "task", "upload"} {
+	for _, kind := range []string{"agent", KindPage, "skill", "task", "upload"} {
 		entries, err := os.ReadDir(filepath.Join(s.dir, kind))
 		if errors.Is(err, fs.ErrNotExist) {
 			continue

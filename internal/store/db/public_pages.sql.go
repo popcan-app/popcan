@@ -19,7 +19,7 @@ func (q *Queries) DeletePublicPage(ctx context.Context, name string) error {
 }
 
 const getPublicPage = `-- name: GetPublicPage :one
-SELECT name, version, title, description, functions, bookings, shared, browser, server, built_at FROM public_pages WHERE name = ?
+SELECT name, version, title, description, functions, bookings, shared, browser, server, built_at, hosts FROM public_pages WHERE name = ?
 `
 
 func (q *Queries) GetPublicPage(ctx context.Context, name string) (PublicPage, error) {
@@ -36,6 +36,7 @@ func (q *Queries) GetPublicPage(ctx context.Context, name string) (PublicPage, e
 		&i.Browser,
 		&i.Server,
 		&i.BuiltAt,
+		&i.Hosts,
 	)
 	return i, err
 }
@@ -73,9 +74,9 @@ func (q *Queries) ListPublicPageVersions(ctx context.Context) ([]ListPublicPageV
 }
 
 const putPublicPage = `-- name: PutPublicPage :exec
-INSERT INTO public_pages (name, version, title, description, functions, bookings, shared, browser, server, built_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO public_pages (name, version, title, description, functions, bookings, shared, browser, server, hosts, built_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(name) DO UPDATE SET version = excluded.version, title = excluded.title, description = excluded.description, functions = excluded.functions,
-  bookings = excluded.bookings, shared = excluded.shared, browser = excluded.browser, server = excluded.server, built_at = excluded.built_at
+  bookings = excluded.bookings, shared = excluded.shared, browser = excluded.browser, server = excluded.server, hosts = excluded.hosts, built_at = excluded.built_at
 `
 
 type PutPublicPageParams struct {
@@ -88,6 +89,7 @@ type PutPublicPageParams struct {
 	Shared      string
 	Browser     string
 	Server      string
+	Hosts       string
 	BuiltAt     int64
 }
 
@@ -102,6 +104,7 @@ func (q *Queries) PutPublicPage(ctx context.Context, arg PutPublicPageParams) er
 		arg.Shared,
 		arg.Browser,
 		arg.Server,
+		arg.Hosts,
 		arg.BuiltAt,
 	)
 	return err

@@ -3907,7 +3907,7 @@ export type NumbersUsage = {
 
 export type Owner = {
   id: string
-  kind: "skill" | "task" | "agent" | "upload"
+  kind: "skill" | "task" | "agent" | "upload" | "page"
 }
 
 export type OwnerInfo = {
@@ -4660,6 +4660,9 @@ export type SharedPagePublishRequest = {
 }
 
 export type SharedFunction = {
+  /** The sites it may reach */
+  hosts: string[]
+  mutates: boolean
   name: string
   needs: string[]
 }
@@ -4689,10 +4692,16 @@ export type SharedPage = {
   /** The workspace holds another version than visitors get */
   changed: boolean
   description?: string
-  /** Server functions of the page. They do not answer visitors yet */
+  /** What every visitor may call, with its rights */
   functions: SharedFunction[]
   links: SharedLink[]
   name: string
+  /** The sites it may reach and the published one may not */
+  newHosts: string[]
+  /** What the version in the workspace may use and the published one may not */
+  newNeeds: string[]
+  /** The owner opened the preview of this version, so it can be published */
+  previewed: boolean
   /** When the version visitors get was published; missing while the page is private */
   published?: number
   /** Names of values that the visitors' half and the server's half both hold: every visitor can read them */
@@ -6492,12 +6501,12 @@ export function agentStatus(options?: RequestOptions): Promise<AgentStatus> {
 }
 
 /** Run a statement that changes data or schema, approved by the owner */
-export function agentdataExec(params: { kind: "skill" | "task" | "agent" | "upload"; id: string; file: string }, body: QueryBody, options?: RequestOptions): Promise<ExecResult> {
+export function agentdataExec(params: { kind: "skill" | "task" | "agent" | "upload" | "page"; id: string; file: string }, body: QueryBody, options?: RequestOptions): Promise<ExecResult> {
   return request<ExecResult>("POST", `/api/v1/agentdata/${encodeURIComponent(String(params.kind))}/${encodeURIComponent(String(params.id))}/files/${encodeURIComponent(String(params.file))}/exec`, undefined, body, options)
 }
 
 /** Download a consistent copy of a data file */
-export function agentdataExport(params: { kind: "skill" | "task" | "agent" | "upload"; id: string; file: string }, options?: RequestOptions): Promise<void> {
+export function agentdataExport(params: { kind: "skill" | "task" | "agent" | "upload" | "page"; id: string; file: string }, options?: RequestOptions): Promise<void> {
   return request<void>("GET", `/api/v1/agentdata/${encodeURIComponent(String(params.kind))}/${encodeURIComponent(String(params.id))}/files/${encodeURIComponent(String(params.file))}/export`, undefined, undefined, options)
 }
 
@@ -6507,37 +6516,37 @@ export function agentdataOwners(options?: RequestOptions): Promise<OwnerInfo[]> 
 }
 
 /** Who may write and change the schema of an owner's data */
-export function agentdataPolicy(params: { kind: "skill" | "task" | "agent" | "upload"; id: string }, options?: RequestOptions): Promise<Policy> {
+export function agentdataPolicy(params: { kind: "skill" | "task" | "agent" | "upload" | "page"; id: string }, options?: RequestOptions): Promise<Policy> {
   return request<Policy>("GET", `/api/v1/agentdata/${encodeURIComponent(String(params.kind))}/${encodeURIComponent(String(params.id))}/policy`, undefined, undefined, options)
 }
 
 /** Change the data policy of an owner */
-export function agentdataPolicySet(params: { kind: "skill" | "task" | "agent" | "upload"; id: string }, body: Policy, options?: RequestOptions): Promise<Policy> {
+export function agentdataPolicySet(params: { kind: "skill" | "task" | "agent" | "upload" | "page"; id: string }, body: Policy, options?: RequestOptions): Promise<Policy> {
   return request<Policy>("PUT", `/api/v1/agentdata/${encodeURIComponent(String(params.kind))}/${encodeURIComponent(String(params.id))}/policy`, undefined, body, options)
 }
 
 /** Run a read-only SQL statement */
-export function agentdataQuery(params: { kind: "skill" | "task" | "agent" | "upload"; id: string; file: string }, body: QueryBody, options?: RequestOptions): Promise<Result> {
+export function agentdataQuery(params: { kind: "skill" | "task" | "agent" | "upload" | "page"; id: string; file: string }, body: QueryBody, options?: RequestOptions): Promise<Result> {
   return request<Result>("POST", `/api/v1/agentdata/${encodeURIComponent(String(params.kind))}/${encodeURIComponent(String(params.id))}/files/${encodeURIComponent(String(params.file))}/query`, undefined, body, options)
 }
 
 /** Delete every data file of an owner */
-export function agentdataReset(params: { kind: "skill" | "task" | "agent" | "upload"; id: string }, options?: RequestOptions): Promise<void> {
+export function agentdataReset(params: { kind: "skill" | "task" | "agent" | "upload" | "page"; id: string }, options?: RequestOptions): Promise<void> {
   return request<void>("DELETE", `/api/v1/agentdata/${encodeURIComponent(String(params.kind))}/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
 }
 
 /** A page of rows of one table */
-export function agentdataRows(params: { kind: "skill" | "task" | "agent" | "upload"; id: string; file: string; table: string; limit?: number; offset?: number }, options?: RequestOptions): Promise<Result> {
+export function agentdataRows(params: { kind: "skill" | "task" | "agent" | "upload" | "page"; id: string; file: string; table: string; limit?: number; offset?: number }, options?: RequestOptions): Promise<Result> {
   return request<Result>("GET", `/api/v1/agentdata/${encodeURIComponent(String(params.kind))}/${encodeURIComponent(String(params.id))}/files/${encodeURIComponent(String(params.file))}/tables/${encodeURIComponent(String(params.table))}/rows`, { "limit": params.limit, "offset": params.offset }, undefined, options)
 }
 
 /** Save a consistent copy of a data file next to it */
-export function agentdataSnapshot(params: { kind: "skill" | "task" | "agent" | "upload"; id: string; file: string }, options?: RequestOptions): Promise<FileInfo> {
+export function agentdataSnapshot(params: { kind: "skill" | "task" | "agent" | "upload" | "page"; id: string; file: string }, options?: RequestOptions): Promise<FileInfo> {
   return request<FileInfo>("POST", `/api/v1/agentdata/${encodeURIComponent(String(params.kind))}/${encodeURIComponent(String(params.id))}/files/${encodeURIComponent(String(params.file))}/snapshot`, undefined, undefined, options)
 }
 
 /** Tables of one data file with columns, indexes and row counts */
-export function agentdataTables(params: { kind: "skill" | "task" | "agent" | "upload"; id: string; file: string }, options?: RequestOptions): Promise<Table[]> {
+export function agentdataTables(params: { kind: "skill" | "task" | "agent" | "upload" | "page"; id: string; file: string }, options?: RequestOptions): Promise<Table[]> {
   return request<Table[]>("GET", `/api/v1/agentdata/${encodeURIComponent(String(params.kind))}/${encodeURIComponent(String(params.id))}/files/${encodeURIComponent(String(params.file))}/tables`, undefined, undefined, options)
 }
 
@@ -8256,7 +8265,7 @@ export function sharedPagePreview(params: { name: string }, options?: RequestOpt
   return request<PreviewOutBody>("POST", `/api/v1/shared-pages/${encodeURIComponent(String(params.name))}/preview`, undefined, undefined, options)
 }
 
-/** Give visitors the version of a page the owner saw; 409 with the code changed when the workspace holds another one (owner only) */
+/** Give visitors the version of a page the owner saw; 409 with the code changed when the workspace holds another one, preview when they did not open its preview (owner only) */
 export function sharedPagePublish(params: { name: string }, body: SharedPagePublishRequest, options?: RequestOptions): Promise<LinkOutBody> {
   return request<LinkOutBody>("POST", `/api/v1/shared-pages/${encodeURIComponent(String(params.name))}/publish`, undefined, body, options)
 }

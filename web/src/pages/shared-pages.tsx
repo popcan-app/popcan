@@ -9,6 +9,7 @@ import {
   InlineConfirm,
   Input,
   Panel,
+  PermissionsDelta,
   RadioGroup,
   RadioGroupItem,
   SectionHeading,
@@ -36,7 +37,16 @@ import { attempt, copy, ErrorLine, errorText } from "../lib/act"
 import { dateTime } from "../lib/format"
 import { navigate } from "../lib/router"
 import { useQuery } from "../lib/use-query"
-import { failedAs, linkInput, LIVES, newLink, shareState, withKind, type LinkDraft } from "./shared-pages-model"
+import {
+  failedAs,
+  linkInput,
+  LIVES,
+  newLink,
+  pageRights,
+  shareState,
+  withKind,
+  type LinkDraft,
+} from "./shared-pages-model"
 
 const LOOK_MS = 60_000
 const warnIcon = <TriangleExclamationPoint />
@@ -117,6 +127,7 @@ function LinkFields({
 /** The one warning before a page is published. It is made from the page's own code and not from what its author says. */
 export function PublishWarning({ page }: { page: SharedPage }) {
   const functions = page.functions.map((f) => f.name)
+  const rights = pageRights(page)
   return (
     <Callout tone="danger" icon={warnIcon} title={t("pages.shared.warning.title")}>
       <div className="grid min-w-0 gap-2 text-sm text-foreground">
@@ -135,9 +146,32 @@ export function PublishWarning({ page }: { page: SharedPage }) {
             <bdi className="font-mono">{functions.join(", ")}</bdi>
           </p>
         )}
+        {rights.added.length + rights.unchanged.length > 0 && (
+          <>
+            <p>{t("pages.shared.warning.may", { count: functions.length })}</p>
+            <PermissionsDelta {...kitProps.permissionsDelta} {...rights} defaultUnchangedOpen headingLevel={3} />
+          </>
+        )}
         <p>{t("pages.shared.warning.server")}</p>
         <p>{t("pages.shared.warning.version")}</p>
       </div>
+    </Callout>
+  )
+}
+
+/** Publishing takes only the version whose preview was opened, so a page that changed meanwhile asks for another look. */
+export function LookFirst({ page, onLooked }: { page: SharedPage; onLooked: () => void }) {
+  return (
+    <Callout
+      tone="info"
+      actions={
+        <Button size="sm" onClick={() => void attempt(() => openPreview(page.name).then(onLooked))}>
+          {t("pages.shared.preview")}
+        </Button>
+      }
+    >
+      {t("pages.shared.previewFirst")}
+      {page.functions.length > 0 && ` ${t("pages.shared.previewCalls")}`}
     </Callout>
   )
 }
@@ -171,12 +205,13 @@ function ShareForm({
 }) {
   const withLink = !publish || shareState(page) !== "public"
   const [draft, setDraft] = useState(() => newLink(page))
-  const [understood, setUnderstood] = useState(false)
+  const [accepted, setAccepted] = useState<string>()
+  const understood = accepted === page.version
   const [busy, setBusy] = useState(false)
   const [taken, setTaken] = useState(false)
   const [error, setError] = useState<string>()
   const link = withLink ? linkInput(draft) : undefined
-  const ready = (!withLink || link !== undefined) && (!publish || understood)
+  const ready = (!withLink || link !== undefined) && (!publish || (understood && page.previewed))
 
   const send = async () => {
     setBusy(true)
@@ -188,7 +223,7 @@ function ShareForm({
       else if (link) onDone((await sharedPageLinkCreate({ name }, link)).link)
     } catch (e) {
       if (failedAs(e, "taken")) setTaken(true)
-      else setError(failedAs(e, "changed") ? t("pages.shared.moved") : errorText(e))
+      else setError(failedAs(e, "changed") || failedAs(e, "preview") ? t("pages.shared.moved") : errorText(e))
       onStale()
     } finally {
       setBusy(false)
@@ -200,6 +235,7 @@ function ShareForm({
   }
   return (
     <form className="grid min-w-0 gap-3" onSubmit={submit}>
+      {publish && !page.previewed && <LookFirst page={page} onLooked={onStale} />}
       {publish && <PublishWarning page={page} />}
       {withLink && (
         <LinkFields
@@ -213,7 +249,7 @@ function ShareForm({
       )}
       {publish && (
         <label className="flex items-center gap-2 text-sm font-medium">
-          <Checkbox checked={understood} onCheckedChange={(v) => setUnderstood(v === true)} />
+          <Checkbox checked={understood} onCheckedChange={(v) => setAccepted(v === true ? page.version : undefined)} />
           {t("pages.shared.warning.accept")}
         </label>
       )}
@@ -327,7 +363,11 @@ export function SharedPageCard({
         </ul>
       )}
       <div className="flex min-w-0 flex-wrap gap-2">
-        <Button size="sm" disabled={!address} onClick={() => void attempt(() => openPreview(page.name))}>
+        <Button
+          size="sm"
+          disabled={!address}
+          onClick={() => void attempt(() => openPreview(page.name).then(onChanged))}
+        >
           {t("pages.shared.preview")}
         </Button>
         {(!page.published || page.changed) && (
@@ -389,7 +429,14 @@ export function SharedPagesSection() {
           />
         ))}
       </ul>
-      {sharing && <ShareDialog {...sharing} onChanged={q.reload} onClose={() => setSharing(undefined)} />}
+      {sharing && (
+        <ShareDialog
+          {...sharing}
+          page={q.data.pages.find((p) => p.name === sharing.page.name) ?? sharing.page}
+          onChanged={q.reload}
+          onClose={() => setSharing(undefined)}
+        />
+      )}
     </section>
   )
 }

@@ -56,9 +56,11 @@ type Agents struct {
 
 	Skills *skills.Service
 	Runs   *runs.Service
-	Tasks  *tasks.Service
-	Usage  *usage.Service
-	Agent  *agent.Service
+	// VisitorRuns are the runs of visitors of published pages, apart from all others.
+	VisitorRuns *runs.Service
+	Tasks       *tasks.Service
+	Usage       *usage.Service
+	Agent       *agent.Service
 	// Models routes calls of skills to the models the owner picked by role.
 	Models *models.Router
 	// External runs agent CLIs in their own containers.
@@ -184,7 +186,11 @@ func (a *App) wireAgent(ctx context.Context) error {
 		if a.Surfaces.Inbox == nil {
 			return agenttools.ErrUnavailable
 		}
-		_, err := a.Surfaces.Inbox.Post(ctx, inbox.Message{Kind: inbox.KindMessage, Source: "agent", Sender: sender, Title: title, Body: body})
+		m := inbox.Message{Kind: inbox.KindMessage, Source: "agent", Sender: sender, Title: title, Body: body}
+		if page, ok := pageOf(sender); ok {
+			m.Sender, m.SenderKey = "Visitors of "+page, sender
+		}
+		_, err := a.Surfaces.Inbox.Post(ctx, m)
 		return err
 	}
 	var ring *traffic.Ring
@@ -192,7 +198,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	if a.Network != nil {
 		ring, replay = a.Network.Ring, a.Network.Replay
 	}
-	engine, err := a.scriptEngine(ctx)
+	engine, forVisitors, err := a.scriptEngines(ctx)
 	if err != nil {
 		return err
 	}
@@ -391,6 +397,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	}))
 
 	a.wireMCPServices(ctx, now)
+	a.wireVisitors(ctx, forVisitors, now)
 
 	deps := agent.Deps{Q: q, Box: ag.Box, Settings: a.agentSettings, Usage: ag.Usage, Now: now, Work: a.chatWork, Token: a.Auth.TokenPrincipal, Providers: models.Providers, Target: a.assistTarget, Limit: a.Capacity.Limit, Hide: a.hideWritten}
 	if a.Surfaces.Stash != nil {

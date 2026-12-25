@@ -243,11 +243,20 @@ func (q *Queries) ListRuns(ctx context.Context, arg ListRunsParams) ([]Run, erro
 }
 
 const pruneRuns = `-- name: PruneRuns :exec
-DELETE FROM runs WHERE id IN (SELECT id FROM runs ORDER BY queued_at DESC, id DESC LIMIT -1 OFFSET ?1)
+DELETE FROM runs WHERE id IN (SELECT id FROM runs WHERE caller_kind <> 'visitor' ORDER BY queued_at DESC, id DESC LIMIT -1 OFFSET ?1)
 `
 
 func (q *Queries) PruneRuns(ctx context.Context, keep int64) error {
 	_, err := q.db.ExecContext(ctx, pruneRuns, keep)
+	return err
+}
+
+const pruneVisitorRuns = `-- name: PruneVisitorRuns :exec
+DELETE FROM runs WHERE id IN (SELECT id FROM runs WHERE caller_kind = 'visitor' ORDER BY queued_at DESC, id DESC LIMIT -1 OFFSET ?1)
+`
+
+func (q *Queries) PruneVisitorRuns(ctx context.Context, keep int64) error {
+	_, err := q.db.ExecContext(ctx, pruneVisitorRuns, keep)
 	return err
 }
 

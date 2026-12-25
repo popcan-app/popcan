@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/agentdata"
 	"github.com/popcan-app/popcan/internal/calendar"
 	"github.com/popcan-app/popcan/internal/contacts"
 	"github.com/popcan-app/popcan/internal/inbox"
@@ -400,6 +401,10 @@ func inboxViewOf(it inbox.InboxItem, zone *time.Location) inboxView {
 	v := inboxView{ID: it.ID, Kind: string(it.Kind), From: it.Sender, Title: it.Title, Body: it.Body, Status: it.Status, At: time.Unix(it.CreatedAt, 0).In(zone).Format(time.RFC3339), Unread: it.Unread, NeedsYou: it.NeedsYou}
 	if secretive(it.Title + "\n" + it.Body) {
 		v.Title, v.Body, v.Withheld = "", "", true
+		return v
+	}
+	if strings.HasPrefix(it.SenderKey, agentdata.KindPage+":") {
+		v.Title, v.Body = "A notice of a page for visitors", fromVisitors(it.Title+"\n"+it.Body)
 	}
 	return v
 }

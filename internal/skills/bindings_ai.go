@@ -41,6 +41,8 @@ type aiRun struct {
 	store  aiStore
 	caller ai.Caller
 	owner  string
+	// share counts tokens where several runs share them, and refuses the next call with 0 once they are used up.
+	share func(tokens int64) error
 
 	mu       sync.Mutex
 	calls    int
@@ -61,6 +63,11 @@ func (r *aiRun) begin(draws bool) error {
 	case r.tokens >= MaxAITokens:
 		return fmt.Errorf("%w: ai tokens per run (at most %d)", scripthost.ErrTooLarge, MaxAITokens)
 	}
+	if r.share != nil {
+		if err := r.share(0); err != nil {
+			return err
+		}
+	}
 	r.calls++
 	if draws {
 		r.drawings++
@@ -72,6 +79,9 @@ func (r *aiRun) spent(n int64) {
 	r.mu.Lock()
 	r.tokens += n
 	r.mu.Unlock()
+	if r.share != nil {
+		_ = r.share(n)
+	}
 }
 
 func aiErr(err error) error {

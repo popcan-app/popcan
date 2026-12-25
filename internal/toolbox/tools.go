@@ -172,6 +172,9 @@ func Default(d Deps) (*Box, error) {
 	if d.Assets != nil {
 		tools = append(tools, assetsSaveTool(d))
 	}
+	if d.Data != nil {
+		tools = append(tools, visitorTool(d))
+	}
 	if d.Tasks != nil {
 		tools = append(tools, taskTools(d)...)
 		if d.Skills != nil {

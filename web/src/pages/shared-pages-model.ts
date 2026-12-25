@@ -1,5 +1,6 @@
 import type { SharedLink, SharedLinkInput, SharedPage } from "../api/api.gen"
 import { ApiError } from "../api/request"
+import { permissionsOf } from "./skills-model"
 
 export type LinkKind = SharedLinkInput["kind"]
 
@@ -39,7 +40,26 @@ export function shareState(page: SharedPage): ShareState {
   return page.links.some((l: SharedLink) => !l.ended) ? "public" : "noLink"
 }
 
-export function failedAs(e: unknown, code: "changed" | "taken" | "address"): boolean {
+/** What strangers can make the server do through a page: first what they could not do before, then the rest. */
+export function pageRights(page: SharedPage) {
+  const split = (all: readonly string[], fresh: readonly string[]) => {
+    const now = [...new Set(all)].toSorted()
+    const isNew = (x: string) => !page.published || fresh.includes(x)
+    return { added: now.filter(isNew), removed: [], unchanged: now.filter((x) => !isNew(x)) }
+  }
+  return permissionsOf(
+    split(
+      page.functions.flatMap((f) => f.needs),
+      page.newNeeds,
+    ),
+    split(
+      page.functions.flatMap((f) => f.hosts),
+      page.newHosts,
+    ),
+  )
+}
+
+export function failedAs(e: unknown, code: "changed" | "taken" | "address" | "preview"): boolean {
   if (!(e instanceof ApiError) || typeof e.body !== "object" || e.body === null) return false
   return "code" in e.body && e.body.code === code
 }

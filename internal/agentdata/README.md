@@ -1,6 +1,6 @@
 # agentdata
 
-Databases that skills, tasks and agents keep (the Agent data page). Each owner (`skill:<slug>`, `task:<id>`, `agent:memory`, and `upload:owner` for databases the owner adds) has a folder of SQLite files under `$POPCAN_DATA/agentdata/<kind>/<id>/<file>.db` (file names `[a-z0-9_]`, ≤ 40).
+Databases that skills, tasks and agents keep (the Agent data page). Each owner (`skill:<slug>`, `task:<id>`, `agent:memory`, `page:<name>` for published pages, and `upload:owner` for databases the owner adds) has a folder of SQLite files under `$POPCAN_DATA/agentdata/<kind>/<id>/<file>.db` (file names `[a-z0-9_]`, ≤ 40).
 
 - Statements, the authorizer, result caps and the schema readers are `internal/sqlview`, shared with the Apps data page.
 - Every file is opened on one dedicated connection with an SQLite authorizer installed, so every statement is checked when it is compiled. Three modes: `ModeRead` (select only), `ModeData` (also insert, update, delete) and `ModeWrite` (also create, alter and drop tables, indexes, views and triggers). In every mode `ATTACH`, `DETACH`, transactions, `VACUUM`, `load_extension`, virtual tables other than FTS5, the raw pages of a file (`sqlite_dbpage`, `dbstat`) and pragmas other than the schema readers (`table_info`, `index_list`, …) are refused (`ErrDenied`); attached databases are also limited to 0.

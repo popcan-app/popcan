@@ -48,7 +48,7 @@ type runCardView struct {
 }
 
 func (c Caller) started(r runs.SkillRun) bool {
-	return c.Kind == "owner" || r.CallerKind == c.Kind && r.CallerID == c.ID
+	return c.Kind == "owner" && r.CallerKind != skills.CallerVisitor || r.CallerKind == c.Kind && r.CallerID == c.ID
 }
 
 func (d Deps) runCard(ctx context.Context, c Caller, r runs.SkillRun) runCardView {
