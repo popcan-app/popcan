@@ -43,6 +43,8 @@ const grounds = {
   dark: "bg-[radial-gradient(120%_90%_at_0_0,color-mix(in_oklab,var(--wf),var(--color-paper)_18%),var(--wf)_55%)] rtl:bg-[radial-gradient(120%_90%_at_100%_0,color-mix(in_oklab,var(--wf),var(--color-paper)_18%),var(--wf)_55%)] after:bg-paper/8",
 } as const
 
+const tiles = { themed: "bg-(--wf)", light: "bg-stage/20", dark: "bg-paper/20" } as const
+
 export type WalletTone = keyof typeof tones
 
 export interface WalletFaceProps extends Omit<ComponentProps<"div">, "children" | "color"> {
@@ -132,7 +134,10 @@ function WalletFace({
       <div data-slot="wallet-face-top" className="flex min-w-0 items-center gap-2.5">
         <span
           aria-hidden
-          className="grid size-7.5 shrink-0 place-items-center rounded-lg bg-paper/20 font-bold [&_svg]:size-4"
+          className={cn(
+            "grid size-7.5 shrink-0 place-items-center rounded-lg font-bold [&_svg]:size-4",
+            tiles[ink ?? "themed"],
+          )}
         >
           <span className="text-current">{logo ?? firstLetter(name)}</span>
         </span>
