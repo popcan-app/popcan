@@ -82,6 +82,13 @@ export function formProblems(d: Draft, entry?: StashEntry): Problems {
   return out
 }
 
+/** Whether nothing says where the entry belongs once it is saved like this, by the server's own rule: then nobody uses it. */
+export function losesPlace(d: Pick<Draft, "apps" | "sites">, entry: StashEntry | undefined): boolean {
+  if (!entry || d.apps.length > 0) return false
+  if (entry.unplaced) return true
+  return entry.apps.length > 0 && (d.sites.every((s) => !s.trim()) || entry.apps.every((app) => app.includes("@")))
+}
+
 type Detail = { id: string; sensitive?: boolean }
 
 const isSaved = (list: readonly Detail[] | undefined, x: Detail) =>

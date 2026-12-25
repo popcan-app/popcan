@@ -46,6 +46,7 @@ export function SlotsDialog({
       ) : (
         <ul className="mt-2 divide-y divide-border border-t border-border">
           {slots.map((slot) => {
+            const waits = items.data?.some((e) => e.id === slot.entry?.id && e.unplaced)
             const manyKinds = slotTakes(slot).length > 1
             return (
               <li
@@ -57,6 +58,7 @@ export function SlotsDialog({
                     {slot.title}
                   </span>
                   <span className="text-xs text-muted-foreground">{slotDetail(slot)}</span>
+                  {waits && <span className="text-xs text-warn">{t("stash.unplaced.text")}</span>}
                 </div>
                 <Select
                   value={slot.entry?.id ?? ""}

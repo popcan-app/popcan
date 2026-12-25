@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import type { StashChange, StashEntry, StashPersona } from "../../api/api.gen"
 import { ApiError } from "../../api/request"
-import { bodyOf, draftOf, emptyDraft, formProblems, moved } from "./form-model"
+import { bodyOf, draftOf, emptyDraft, formProblems, losesPlace, moved } from "./form-model"
 import {
   cannotOf,
   cardNumberOk,
@@ -189,4 +189,18 @@ test("small answers", () => {
   expect(daysLeft(0, 1000)).toBe(0)
   expect(detailOf({ kind: "login", password: false, code: false, passkeys: 0 })).toBe("Sign-up not finished")
   expect(detailOf({ kind: "login", password: false, code: false, passkeys: 1 })).toBe("Passkey")
+})
+
+const bound = (apps: string[]) => ({ ...entry, apps })
+
+test("the last app taken off leaves a login without a place by the server's rule", () => {
+  const none = { apps: [], sites: ["one.example"] }
+  expect(losesPlace(none, bound(["com.example.shop"]))).toBe(false)
+  expect(losesPlace({ apps: [], sites: [""] }, bound(["com.example.shop"]))).toBe(true)
+  expect(losesPlace(none, bound(["com.example.shop@0", "com.example.shop@10"]))).toBe(true)
+  expect(losesPlace(none, bound(["com.example.shop@10", "com.example.bank"]))).toBe(false)
+  expect(losesPlace({ apps: ["com.example.shop"], sites: [] }, bound(["com.example.shop@10"]))).toBe(false)
+  expect(losesPlace(none, bound([]))).toBe(false)
+  expect(losesPlace(none, { ...bound([]), unplaced: true })).toBe(true)
+  expect(losesPlace(none, undefined)).toBe(false)
 })

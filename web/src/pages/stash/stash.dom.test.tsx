@@ -489,6 +489,47 @@ test("what a skill needs is one press away and offers the items that fit", async
   )
 })
 
+test("a login that lost its place says so in the list, on its page, in its slot and among the deleted", async () => {
+  const lost = summary({ unplaced: true })
+  const slot = { key: "shop", profile: 0, kind: "account", title: "Shop account", updatedAt: 0 }
+  const lists = { fields: [], apps: [], sites: [], skills: ["Find a train"] }
+  const linked = { ...slot, ...lists, entry: { id: "s1", kind: "login", name: "Corner Shop" } }
+  answers["GET /api/v1/stash"] = ({ kind }) => ({ body: list(!kind || kind === "login" ? [lost] : []) })
+  answers["GET /api/v1/stash/s1"] = () => ({ body: entry({ unplaced: true, sites: [] }) })
+  answers["GET /api/v1/stash-slots"] = () => ({ body: { slots: [linked, { ...slot, ...lists, key: "b" }] } })
+  answers["GET /api/v1/stash-deleted"] = () => ({ body: { items: [{ ...lost, deletedAt: 100, goneAt: 200 }] } })
+  await open()
+  expect((await row("Corner Shop")).textContent).toContain(t("stash.unplaced.tag"))
+  await shows(t("stash.unplaced.text"))
+  await click(
+    await until(() => all("button").find((b) => b.textContent?.includes(t("stash.slots.choose"))), "the notice"),
+  )
+  await until(
+    () => document.querySelector("[role=dialog]")?.textContent?.includes(t("stash.unplaced.text")),
+    "the slot",
+  )
+  await press(t("common.action.done"))
+  await press(t("stash.unplaced.choose"))
+  await shows(t("stash.unplaced.formText"))
+  await press(t("common.action.cancel"))
+  await click(
+    await until(() => all("button").find((b) => b.textContent?.startsWith(t("stash.deleted.title"))), "the bin"),
+  )
+  await until(() => all("li").some((l) => l.textContent?.includes(t("stash.unplaced.text"))), "the deleted one")
+})
+
+test("taking the last app off a login for one profile warns before it is saved", async () => {
+  answers["GET /api/v1/stash/s1"] = () => ({ body: entry({ apps: ["com.example.shop@10"] }) })
+  await open()
+  await press(t("common.action.edit"))
+  const chip = await button("com.example.shop@10")
+  expect(text()).not.toContain(t("stash.unplaced.formText"))
+  await click(chip)
+  await shows(t("stash.unplaced.formText"))
+  await click(chip)
+  expect(text()).not.toContain(t("stash.unplaced.formText"))
+})
+
 test("deleting everything asks first and says so afterwards", async () => {
   let items = [summary({ passkeys: 2 })]
   answers["GET /api/v1/stash"] = () => ({ body: list(items) })

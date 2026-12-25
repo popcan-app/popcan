@@ -32,7 +32,7 @@ function option(e: { id: string; kind: StashSummary["kind"]; name: string; usern
 }
 
 export function slotOptions(slot: Pick<StashSlot, "kind" | "entry">, entries: readonly StashSummary[]): SlotOption[] {
-  const out = entries.filter((e) => fills[slot.kind].includes(e.kind)).map(option)
+  const out = entries.filter((e) => !e.unplaced && fills[slot.kind].includes(e.kind)).map(option)
   const own = slot.entry
   if (own && !out.some((o) => o.id === own.id)) out.unshift(option(own))
   return out

@@ -56,6 +56,7 @@ export function DeletedPage({
                     <span className="text-xs text-muted-foreground">
                       {t("stash.deleted.when", { when: atText(entry.deletedAt, now) })}
                     </span>
+                    {entry.unplaced && <span className="text-xs text-warn">{t("stash.unplaced.text")}</span>}
                     <span className="text-xs text-muted-foreground md:hidden">{left}</span>
                   </div>
                   <span className="shrink-0 text-muted-foreground tabular-nums max-md:hidden">{left}</span>

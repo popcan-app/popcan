@@ -8,7 +8,7 @@ import { useNow } from "../../lib/use-now"
 import { iconUrl } from "../apps-model"
 import { AccessChoice } from "./access"
 import type { PhoneApps } from "./apps"
-import { bodyOf, draftOf, emptyDraft, formProblems, moved, type Draft, type Problems } from "./form-model"
+import { bodyOf, draftOf, emptyDraft, formProblems, losesPlace, moved, type Draft, type Problems } from "./form-model"
 import { AddButton, addRow, Secret } from "./fields"
 import { PersonaFields } from "./persona-fields"
 import { useRun } from "./run"
@@ -239,7 +239,7 @@ function startOpen(entry: StashEntry | undefined): Set<string> {
   if (entry?.code) open.add("code")
   if (entry?.email) open.add("email")
   if (entry?.note) open.add("note")
-  if (entry && entry.sites.length + entry.apps.length > 0) open.add("places")
+  if (entry && (entry.unplaced || entry.sites.length + entry.apps.length > 0)) open.add("places")
   return open
 }
 
@@ -461,6 +461,9 @@ export function ItemForm({
             <h3 className="text-title font-medium">{t("stash.form.where")}</h3>
             <Sites value={draft.sites} onChange={(sites) => set({ sites })} />
             <Apps value={draft.apps} apps={apps} onChange={(chosen) => set({ apps: chosen })} />
+            <p role="status" className="text-sm text-warn empty:hidden">
+              {losesPlace(draft, entry) ? t("stash.unplaced.formText") : null}
+            </p>
           </section>
         )}
 

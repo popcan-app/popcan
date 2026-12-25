@@ -66,6 +66,13 @@ const twin = (username: string): StashSummary => ({
   username,
 })
 
+test("a login without a place is not offered, but stays in the slot it fills", () => {
+  const lost = { ...entry("lost", "login"), unplaced: true }
+  expect(slotOptions(slot({}), [...entries, lost]).map((o) => o.id)).toEqual(["a"])
+  const own = slot({ entry: { id: "lost", kind: "login", name: "lost" } })
+  expect(slotOptions(own, [...entries, lost]).map((o) => o.id)).toEqual(["lost", "a"])
+})
+
 test("two logins of one name are told apart", () => {
   expect(slotOptions(slot({}), [twin("kim"), twin("bo")]).map((o) => o.name)).toEqual(["Shop · kim", "Shop · bo"])
 })

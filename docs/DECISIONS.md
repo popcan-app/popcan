@@ -4011,4 +4011,5 @@ These details were decided by the agent and may be revisited.
 - **What comes out of a login keeps to its profiles.** A copy waits like its original, and a passkey taken off a login and brought back has the apps of that login. Logins of different profiles are not joined by themselves; the owner may join them. A login taken apart that has no app left waits, unless it was for every profile before it was joined and did not wait since.
 - **The address of a login of another profile is not shown to agents and skills by `mail_address`**, since codes are mailed to it. They are told that there is a login, as for one the owner keeps.
 - **The CSV export does not say that a login waits**, so an import of it is a login for every profile that asks the owner every time.
+- **The panel says where a login waits**: in the list, on its page with a button to choose an app, among the deleted and in a slot it fills. The form warns before the last app goes, by the server's own rule, and the choice for a slot leaves such logins out.
 - **Not verified**: a real phone.

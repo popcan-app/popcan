@@ -1,6 +1,7 @@
 import {
   AppIcon,
   Button,
+  Callout,
   cn,
   CopyButton,
   MoreMenu,
@@ -514,6 +515,13 @@ export function Detail({
         </div>
       </header>
 
+      {entry.unplaced && (
+        <Callout tone="warn" title={t("stash.unplaced.text")}>
+          <Button variant="neutral" className="mt-2" onClick={onEdit}>
+            {t("stash.unplaced.choose")}
+          </Button>
+        </Callout>
+      )}
       {unresolved && (
         <p role="alert" className="text-sm text-danger">
           {t("stash.ref.unresolved")}

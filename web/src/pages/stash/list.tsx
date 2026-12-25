@@ -252,6 +252,7 @@ export function StashList({
                       {detailOf(item)}
                     </span>
                   </span>
+                  {item.unplaced && <Tag tone="warn">{t("stash.unplaced.tag")}</Tag>}
                   {item.access === "me" && <Tag tone="outline">{t("stash.list.onlyYou")}</Tag>}
                 </button>
               </li>
