@@ -208,10 +208,9 @@ test("the question about the data of one owner stays about it when the list chan
     "POST /agentdata/skill/parcels/files/parcels.db/snapshot": { name: "copy.db" },
   })
   const answer = globalThis.fetch
-  let release = () => {}
-  const held = new Promise<void>((done) => (release = done))
+  const held = Promise.withResolvers<void>()
   globalThis.fetch = (async (...asked: Parameters<typeof fetch>) => {
-    if (asked[1]?.method === "POST") await held
+    if (asked[1]?.method === "POST") await held.promise
     return answer(...asked)
   }) as typeof fetch
   app = await openPage("/agent-data", AgentData)
@@ -220,7 +219,7 @@ test("the question about the data of one owner stays about it when the list chan
   await fromMenu(t("agent.data.actions.reset"))
   const question = await until(() => document.querySelector('[role="alertdialog"]'), "the question")
   owners = [store("receipts"), store("parcels")]
-  release()
+  held.resolve()
   await until(() => holding("receipts.db"), "the new list")
   expect(question.textContent).toContain("parcels")
   globalThis.fetch = answer
