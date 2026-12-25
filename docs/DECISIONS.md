@@ -3959,3 +3959,15 @@ These details were decided by the agent and may be revisited.
 - **A persona has its own form only.** Plain fields on a persona are refused, since slots and sign-ins take logins, cards, keys and notes and nothing could use them. Rejected: hiding them, because the owner would not learn that what was saved is of no use.
 - **The nightly tests with a phone still use the runner's Docker.** They run on the runner itself, which has no address in Podman's closed network. Moving them needs the tests in a container inside that network, with an outside address they can reach.
 - **Not verified**: a real phone, a real crash during a copy, a mail from a real service.
+
+## 353. The new screens as one panel (2026-12-25, amends 339 to 348)
+
+These details were decided by the agent and may be revisited.
+
+- **The panel starts with the words it needs.** The build puts the namespaces of `web/src/i18n/start.ts` into the first file and the words of all others into a file of their own, which comes before the first page. A test fails when a file of the start uses a namespace that is not listed. Compared with the panel before the new screens the first files grew by 13 kB with gzip instead of 67. Rejected: a file of words per page, because pages share many of them.
+- **A restart from Settings shows the page of 347** in place of the panel, and the System page no longer follows it itself. A restart that finishes a restore stays on Backups, which says which password counts afterwards.
+- **`/calls?wait=<id>` is a wait and `/calls?waitOn=<line>` the question which call to wait for.** A recording of the call card opens its call in the conversation.
+- **A contact has its menu in the line on top** of a narrow window and beside its name in a wide one. Deleting asks in the dialog of 348.
+- **The sentence the owner agrees to about Stash is the same text** in the setup and in Stash.
+- **A notice about a waiting version of a shared page** has a button that opens the version.
+- **Not verified**: the panel in a browser, on a phone and with a screen reader.
