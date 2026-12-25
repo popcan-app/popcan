@@ -196,6 +196,8 @@
 1 github.com/popcan-app/popcan/internal/secrets
 1 github.com/popcan-app/popcan/internal/secrets/memory
 1 github.com/popcan-app/popcan/internal/secrets/secretstest
+1 github.com/popcan-app/popcan/internal/serverapps/compose
+1 github.com/popcan-app/popcan/internal/serverapps/spec
 1 github.com/popcan-app/popcan/internal/shell
 1 github.com/popcan-app/popcan/internal/skillfiles
 1 github.com/popcan-app/popcan/internal/telephony

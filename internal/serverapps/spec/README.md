@@ -1,0 +1,29 @@
+# spec
+
+What a server app is after its file was read. Later parts see this and never the file. Nothing uses it yet.
+
+- `Plan` holds every value that is needed to run the app, with the defaults written out: services, the order to start them, folders with their owner, configs, secrets as references, the way to the internet, the page, the first login and the copies.
+- `Encode` writes equal plans as equal bytes, `Hash` is the SHA-256 of them. A plan holds no line numbers, so a comment in the file changes nothing. It holds what the file says in clear text, and `stash:<app>/<name>` where a value lies in the Stash.
+- `Decode` takes only what `Encode` writes, up to 4 MiB, and answers `ErrPlan` without a reason.
+- `Plan.Wishes` is what the owner has to say yes to. It is worked out from the plan, so it cannot disagree with it.
+- `Line` is what became of a line of the file that is not simply used: `refused`, `asks`, `dropped` or `said`, with file, line, column, path, a code and the name it is about. There is no sentence in it. `Detail` is text of the file, cleaned and cut to 200 characters, never the value of a variable.
+
+## Fields that need a word
+
+| Field                                                        | Meaning                                                                                                    |
+| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| `Service.Command`, `Service.Entrypoint`                      | `null` is the one of the image, an empty list is none                                                      |
+| `Text`                                                       | A string in JSON, or a list of parts when a secret is in it                                                |
+| `Service.Names`                                              | More names in the app's network                                                                            |
+| `Folder.User`                                                | The owner by the file. Empty: the user of the image of the service `From`                                  |
+| `Folder.Name`, `Mount.Name`                                  | A path below the app's own folder, or below the shared ones, never with `..`. `.` is the whole             |
+| `Limits.MemoryAndSwap`                                       | Always equal to `Memory`: no swap                                                                          |
+| `Limits.MemoryFrom`                                          | `limit` and `hint` come from the file, `default` is 512 MiB                                                |
+| `Limits.MilliCPU`, `SharedMemory`, `OpenFiles`, `Mount.Size` | 0 is what the engine does by itself                                                                        |
+| `Health`                                                     | `null` is the check of the image as it is; without `Test` it is that check with other times; `Off` is none |
+| `Order`                                                      | Every service after those it needs                                                                         |
+| `Port`                                                       | A port that exists inside. None is opened on the machine                                                   |
+
+## Differences
+
+`Diff` compares two plans by meaning. Each `Change` is `same`, `less` or `more`, and `NeedsOwner` is true when one is `more`: another source of an image, a new service from one, a new shared folder or write instead of read, a larger limit, a protection taken away, the internet, the page outside, the app's own sign-in, a path without sign-in. A changed variable is named without its value.

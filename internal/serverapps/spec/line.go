@@ -1,0 +1,111 @@
+package spec
+
+type Answer string
+
+const (
+	Refused Answer = "refused"
+	Asks    Answer = "asks"
+	Dropped Answer = "dropped"
+	Said    Answer = "said"
+)
+
+type Code string
+
+// Line is what became of one line of a file that is not simply used.
+type Line struct {
+	Answer  Answer `json:"answer"`
+	Code    Code   `json:"code"`
+	File    string `json:"file"`
+	Line    int    `json:"line"`
+	Column  int    `json:"column"`
+	Path    string `json:"path"`
+	Service string `json:"service"`
+	Detail  string `json:"detail"`
+}
+
+const (
+	FileTooLarge   Code = "file-too-large"
+	TooDeep        Code = "too-deep"
+	TooMuch        Code = "too-much"
+	NotYAML        Code = "not-yaml"
+	SecondDocument Code = "second-document"
+	KeyTwice       Code = "key-twice"
+	UnknownTag     Code = "unknown-tag"
+	WrongForm      Code = "wrong-form"
+	BadValue       Code = "bad-value"
+	AboveLimit     Code = "above-limit"
+	Missing        Code = "missing"
+	UnknownLine    Code = "unknown-line"
+	NotSupported   Code = "not-supported"
+	Later          Code = "later"
+
+	UnknownVariable Code = "unknown-variable"
+	BadVariable     Code = "bad-variable"
+	SecretHere      Code = "secret-here"
+	OtherStash      Code = "other-stash"
+
+	BadName        Code = "bad-name"
+	OtherName      Code = "other-name"
+	NameTaken      Code = "name-taken"
+	BadImage       Code = "bad-image"
+	UnknownService Code = "unknown-service"
+	NeedsItself    Code = "needs-itself"
+
+	HostNetwork    Code = "host-network"
+	OtherNetwork   Code = "other-network"
+	OwnNetwork     Code = "own-network"
+	MachineAddress Code = "machine-address"
+	FullRights     Code = "full-rights"
+	KernelRight    Code = "kernel-right"
+	Device         Code = "device"
+	Graphics       Code = "graphics"
+	MachinePart    Code = "machine-part"
+	EngineSocket   Code = "engine-socket"
+
+	MachinePath   Code = "machine-path"
+	PathUp        Code = "path-up"
+	AllApps       Code = "all-apps"
+	BadTarget     Code = "bad-target"
+	TargetTwice   Code = "target-twice"
+	FolderTwice   Code = "folder-twice"
+	OtherFolder   Code = "other-app-folder"
+	UnknownFolder Code = "unknown-folder"
+	VolumeDriver  Code = "volume-driver"
+	Propagation   Code = "propagation"
+
+	OldLine        Code = "old-line"
+	OtherBlock     Code = "other-block"
+	OneNetwork     Code = "one-network"
+	ExtraName      Code = "extra-name"
+	PortClosed     Code = "port-closed"
+	TimeFile       Code = "time-file"
+	OwnRules       Code = "own-rules"
+	SecurityOption Code = "security-option"
+	SwapFixed      Code = "swap-fixed"
+	AlreadySo      Code = "already-so"
+	NoValue        Code = "no-value"
+	Repeated       Code = "repeated"
+	MountOption    Code = "mount-option"
+
+	SharedFolder Code = "shared-folder"
+	OutsideOpen  Code = "outside"
+	AppSignIn    Code = "app-sign-in"
+	OpenPath     Code = "open-path"
+
+	MovingTag     Code = "moving-tag"
+	NumberText    Code = "number-as-text"
+	SuggestPort   Code = "suggest-port"
+	SuggestTitle  Code = "suggest-title"
+	SuggestIcon   Code = "suggest-icon"
+	NoPage        Code = "no-page"
+	StopsByItself Code = "always-restart"
+)
+
+func Blocked(lines []Line) bool {
+	for _, l := range lines {
+		if l.Answer == Refused {
+			return true
+		}
+	}
+	return false
+}

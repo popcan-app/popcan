@@ -1,0 +1,50 @@
+package spec
+
+// Wish is something the owner has to say yes to.
+type Wish struct {
+	Code    Code   `json:"code"`
+	Service string `json:"service"`
+	Subject string `json:"subject"`
+	Write   bool   `json:"write"`
+}
+
+func (p Plan) Wishes() []Wish {
+	out := []Wish{}
+	for _, s := range p.Services {
+		for _, m := range s.Mounts {
+			if m.Kind == FromShared {
+				out = append(out, Wish{Code: SharedFolder, Service: s.Name, Subject: m.Name, Write: !m.ReadOnly})
+			}
+		}
+	}
+	if w := p.Web; w != nil {
+		if w.Outside {
+			out = append(out, Wish{Code: OutsideOpen, Service: w.Service})
+		}
+		if w.SignIn == SignInApp {
+			out = append(out, Wish{Code: AppSignIn, Service: w.Service})
+		}
+		for _, path := range w.Open {
+			out = append(out, Wish{Code: OpenPath, Service: w.Service, Subject: path})
+		}
+	}
+	return out
+}
+
+func (p Plan) Service(name string) (Service, bool) {
+	for _, s := range p.Services {
+		if s.Name == name {
+			return s, true
+		}
+	}
+	return Service{}, false
+}
+
+// Memory is what all services together may take.
+func (p Plan) Memory() int64 {
+	var sum int64
+	for _, s := range p.Services {
+		sum += s.Limits.Memory
+	}
+	return sum
+}

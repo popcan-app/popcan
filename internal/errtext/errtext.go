@@ -16,7 +16,7 @@ contacts contentline cron csvimport declare decode deviceapi deviceapitest devic
 fake fence filesapi fixes fleet gateway gitpack gitssh googleaccounts help home hooks housekeeping ical inbox link linkopen mail mailbox
 mailparse mcpclient mcpservices mitm modelhttp netapply netdata netplan network npmget numbers openvpn pagedef pages places portal publicpage
 publish repair restic routing runner runs schedule scripthost secrets sendlimits settings setup sidecar signals signin sipua skills slots sources
-speech sqlview stash store storepics tasks telephony toolbox totp trace traffic tunnel typecheck upkeep usage vcard views voice volcopy
+spec speech sqlview stash store storepics tasks telephony toolbox totp trace traffic tunnel typecheck upkeep usage vcard views voice volcopy
 wallet weather webhooks widgetdef widgetimage widgets wireguard work workspace
 `)
 

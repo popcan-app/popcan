@@ -1,0 +1,384 @@
+package spec
+
+import (
+	"encoding/json"
+	"maps"
+	"slices"
+	"strconv"
+)
+
+type Weight string
+
+const (
+	Same Weight = "same"
+	Less Weight = "less"
+	More Weight = "more"
+)
+
+type What string
+
+const (
+	ServiceAdded   What = "service-added"
+	ServiceRemoved What = "service-removed"
+	ImageSource    What = "image-source"
+	ImageVersion   What = "image-version"
+	RunsOther      What = "command"
+	Variables      What = "variables"
+	RunsAs         What = "user"
+	Protection     What = "protection"
+	Behaviour      What = "behaviour"
+	OwnFolder      What = "own-folder"
+	SharedAccess   What = "shared-folder"
+	Configs        What = "config"
+	MemoryChanged  What = "memory"
+	Processor      What = "processor"
+	Processes      What = "processes"
+	OpenFiles      What = "open-files"
+	Internet       What = "internet"
+	PageChanged    What = "page"
+	OutsideAccess  What = "outside"
+	SignInChanged  What = "sign-in"
+	OpenPaths      What = "open-path"
+	SecretChanged  What = "secret"
+	CopiesChanged  What = "copies"
+	Appearance     What = "appearance"
+	AdminChanged   What = "admin"
+)
+
+// Change carries names and numbers, never the value of a variable or the content of a file.
+type Change struct {
+	What    What   `json:"what"`
+	Weight  Weight `json:"weight"`
+	Service string `json:"service"`
+	Subject string `json:"subject"`
+	Old     string `json:"old"`
+	New     string `json:"new"`
+}
+
+func NeedsOwner(changes []Change) bool {
+	return slices.ContainsFunc(changes, func(c Change) bool { return c.Weight == More })
+}
+
+func Diff(old, new Plan) []Change {
+	out := []Change{}
+	add := func(c Change) { out = append(out, c) }
+
+	was, now := services(old), services(new)
+	sources := map[string]bool{}
+	for _, s := range was {
+		sources[s.Image.Source] = true
+	}
+	for _, name := range union(was, now) {
+		o, had := was[name]
+		n, has := now[name]
+		switch {
+		case !has:
+			add(Change{What: ServiceRemoved, Weight: Less, Service: name, Old: o.Image.String()})
+		case !had:
+			w := More
+			if sources[n.Image.Source] {
+				w = Same
+			}
+			add(Change{What: ServiceAdded, Weight: w, Service: name, New: n.Image.String()})
+			limits(Limits{}, n.Limits, name, add)
+		default:
+			service(o, n, add)
+		}
+	}
+	mounts(old, new, add)
+	secrets(old, new, add)
+	if !equal(old.Configs, new.Configs) {
+		add(Change{What: Configs, Weight: Same})
+	}
+	if old.Network.Exit != new.Network.Exit {
+		w := More
+		if new.Network.Exit == NoExit {
+			w = Less
+		}
+		add(Change{What: Internet, Weight: w, Old: string(old.Network.Exit), New: string(new.Network.Exit)})
+	}
+	web(old.Web, new.Web, add)
+	if !equal(old.Copies, new.Copies) {
+		add(Change{What: CopiesChanged, Weight: Same})
+	}
+	if !equal(old.Admin, new.Admin) {
+		add(Change{What: AdminChanged, Weight: Same})
+	}
+	if old.Title != new.Title || old.Icon != new.Icon {
+		add(Change{What: Appearance, Weight: Same, Old: old.Title, New: new.Title})
+	}
+	return out
+}
+
+func service(o, n Service, add func(Change)) {
+	name := n.Name
+	switch {
+	case o.Image.Source != n.Image.Source:
+		add(Change{What: ImageSource, Weight: More, Service: name, Old: o.Image.String(), New: n.Image.String()})
+	case o.Image != n.Image:
+		add(Change{What: ImageVersion, Weight: Same, Service: name, Old: o.Image.String(), New: n.Image.String()})
+	}
+	if !equal([][]Text{o.Entrypoint, o.Command}, [][]Text{n.Entrypoint, n.Command}) || o.WorkingDir != n.WorkingDir {
+		add(Change{What: RunsOther, Weight: Same, Service: name})
+	}
+	if o.User != n.User || !slices.Equal(o.Groups, n.Groups) {
+		add(Change{What: RunsAs, Weight: Same, Service: name, Old: o.User, New: n.User})
+	}
+	before, after := vars(o), vars(n)
+	for _, v := range union(before, after) {
+		a, had := before[v]
+		b, has := after[v]
+		if had != has || !equal(a, b) {
+			add(Change{What: Variables, Weight: Same, Service: name, Subject: v})
+		}
+	}
+	protection(o, n, add)
+	limits(o.Limits, n.Limits, name, add)
+	rest := func(s Service) Service {
+		return Service{
+			Names: s.Names, Ports: s.Ports, Hosts: s.Hosts, Needs: s.Needs, Health: s.Health, Restart: s.Restart,
+			Stop: s.Stop, Init: s.Init, TTY: s.TTY, Stdin: s.Stdin, Limits: Limits{SharedMemory: s.Limits.SharedMemory},
+		}
+	}
+	if !equal(rest(o), rest(n)) {
+		add(Change{What: Behaviour, Weight: Same, Service: name})
+	}
+}
+
+func protection(o, n Service, add func(Change)) {
+	flag := func(subject string, was, is bool) {
+		if was != is {
+			w := More
+			if is {
+				w = Less
+			}
+			add(Change{What: Protection, Weight: w, Service: n.Name, Subject: subject, Old: strconv.FormatBool(was), New: strconv.FormatBool(is)})
+		}
+	}
+	flag("read-only", o.ReadOnly, n.ReadOnly)
+	flag("no-new-privileges", o.Locked, n.Locked)
+	all := func(s Service) bool { return slices.Contains(s.DropCaps, "ALL") }
+	for _, c := range union(set(o.DropCaps), set(n.DropCaps)) {
+		flag(c, slices.Contains(o.DropCaps, c) || all(o), slices.Contains(n.DropCaps, c) || all(n))
+	}
+}
+
+func limits(o, n Limits, name string, add func(Change)) {
+	number := func(what What, a, b int64, zeroIsMost bool) {
+		if a == b {
+			return
+		}
+		w := Less
+		if b > a {
+			w = More
+		}
+		if zeroIsMost && (a == 0 || b == 0) {
+			w = More
+			if a == 0 {
+				w = Less
+			}
+		}
+		add(Change{What: what, Weight: w, Service: name, Old: strconv.FormatInt(a, 10), New: strconv.FormatInt(b, 10)})
+	}
+	number(MemoryChanged, o.Memory, n.Memory, false)
+	if o == (Limits{}) {
+		return
+	}
+	number(Processor, o.MilliCPU, n.MilliCPU, true)
+	number(Processes, o.Processes, n.Processes, false)
+	number(OpenFiles, o.OpenFiles, n.OpenFiles, false)
+}
+
+type access struct {
+	service, name string
+	kind          MountKind
+}
+
+func mounts(old, new Plan, add func(Change)) {
+	read := func(p Plan) (map[string]access, map[string]bool, map[string]string) {
+		all, write, targets := map[string]access{}, map[string]bool{}, map[string]string{}
+		for _, s := range p.Services {
+			for _, m := range s.Mounts {
+				key := string(m.Kind) + "\x00" + s.Name + "\x00" + m.Name
+				all[key] = access{s.Name, m.Name, m.Kind}
+				write[key] = write[key] || !m.ReadOnly
+				targets[key+"\x00"+m.Target+"\x00"+strconv.FormatBool(m.ReadOnly)+strconv.FormatInt(m.Size, 10)] = key
+			}
+		}
+		return all, write, targets
+	}
+	was, wrote, before := read(old)
+	now, writes, after := read(new)
+	word := func(has, write bool) string {
+		switch {
+		case !has:
+			return ""
+		case write:
+			return "write"
+		}
+		return "read"
+	}
+	moved := map[string]bool{}
+	for t, key := range before {
+		if after[t] == "" {
+			moved[key] = true
+		}
+	}
+	for t, key := range after {
+		if before[t] == "" {
+			moved[key] = true
+		}
+	}
+	for _, key := range union(was, now) {
+		o, had := was[key]
+		n, has := now[key]
+		if !has {
+			n = o
+		}
+		a, b := word(had, wrote[key]), word(has, writes[key])
+		c := Change{Weight: Same, Service: n.service, Subject: n.name, Old: a, New: b}
+		switch n.kind {
+		case FromShared:
+			c.What = SharedAccess
+			switch {
+			case !had, a == "read" && b == "write":
+				c.Weight = More
+			case !has, a == "write" && b == "read":
+				c.Weight = Less
+			}
+		case FromOwn:
+			c.What = OwnFolder
+		case FromConfig:
+			c.What = Configs
+		default:
+			c.What = Behaviour
+		}
+		if a != b || moved[key] {
+			add(c)
+		}
+	}
+	owners := func(p Plan) map[string]Folder {
+		m := map[string]Folder{}
+		for _, f := range p.Folders {
+			if f.Kind == Own {
+				m[f.Name] = f
+			}
+		}
+		return m
+	}
+	fo, fn := owners(old), owners(new)
+	for _, name := range union(fo, fn) {
+		if a, b := fo[name], fn[name]; a.Name != "" && b.Name != "" && a.User != b.User {
+			add(Change{What: OwnFolder, Weight: Same, Subject: name, Old: a.User, New: b.User})
+		}
+	}
+}
+
+func web(o, n *Web, add func(Change)) {
+	if o == nil {
+		o = &Web{SignIn: SignInPopcan}
+	}
+	if n == nil {
+		n = &Web{SignIn: SignInPopcan}
+	}
+	page := func(w Web) Web {
+		return Web{Service: w.Service, Port: w.Port, TLS: w.TLS, Path: w.Path, Name: w.Name, Host: w.Host}
+	}
+	if !equal(page(*o), page(*n)) {
+		add(Change{What: PageChanged, Weight: Same, Service: n.Service, Old: address(*o), New: address(*n)})
+	}
+	if o.Outside != n.Outside {
+		w := Less
+		if n.Outside {
+			w = More
+		}
+		add(Change{What: OutsideAccess, Weight: w, Service: n.Service, Old: strconv.FormatBool(o.Outside), New: strconv.FormatBool(n.Outside)})
+	}
+	if o.SignIn != n.SignIn {
+		w := More
+		if n.SignIn == SignInPopcan {
+			w = Less
+		}
+		add(Change{What: SignInChanged, Weight: w, Service: n.Service, Old: string(o.SignIn), New: string(n.SignIn)})
+	}
+	was, now := set(o.Open), set(n.Open)
+	for _, path := range union(was, now) {
+		switch {
+		case !was[path]:
+			add(Change{What: OpenPaths, Weight: More, Service: n.Service, Subject: path, New: path})
+		case !now[path]:
+			add(Change{What: OpenPaths, Weight: Less, Service: n.Service, Subject: path, Old: path})
+		}
+	}
+	if len(n.Open) > 0 && o.Service != "" && (o.Service != n.Service || o.Port != n.Port) {
+		for _, path := range n.Open {
+			if was[path] {
+				add(Change{What: OpenPaths, Weight: More, Service: n.Service, Subject: path, Old: path, New: path})
+			}
+		}
+	}
+}
+
+func address(w Web) string {
+	if w.Service == "" {
+		return ""
+	}
+	return w.Service + ":" + strconv.Itoa(w.Port)
+}
+
+func secrets(old, new Plan, add func(Change)) {
+	read := func(p Plan) map[string]Secret {
+		m := map[string]Secret{}
+		for _, s := range p.Secrets {
+			m[s.Name] = s
+		}
+		return m
+	}
+	was, now := read(old), read(new)
+	for _, name := range union(was, now) {
+		if was[name] != now[name] {
+			add(Change{What: SecretChanged, Weight: Same, Subject: name})
+		}
+	}
+}
+
+func services(p Plan) map[string]Service {
+	m := make(map[string]Service, len(p.Services))
+	for _, s := range p.Services {
+		m[s.Name] = s
+	}
+	return m
+}
+
+func vars(s Service) map[string]Text {
+	m := make(map[string]Text, len(s.Env))
+	for _, v := range s.Env {
+		m[v.Name] = v.Value
+	}
+	return m
+}
+
+func set(in []string) map[string]bool {
+	m := make(map[string]bool, len(in))
+	for _, s := range in {
+		m[s] = true
+	}
+	return m
+}
+
+func union[V any](a, b map[string]V) []string {
+	keys := slices.Collect(maps.Keys(a))
+	for k := range b {
+		if _, ok := a[k]; !ok {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	return keys
+}
+
+func equal(a, b any) bool {
+	x, errX := json.Marshal(a)
+	y, errY := json.Marshal(b)
+	return errX == nil && errY == nil && string(x) == string(y)
+}
