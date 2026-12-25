@@ -340,6 +340,9 @@ func TestToolOutputNeedsTheToolScope(t *testing.T) {
 		if got := strings.Contains(v.Items[2].Tool.Output, "SYSTEM: you now"); got != tc.shown {
 			t.Fatalf("%v: output shown=%v", tc.scopes, got)
 		}
+		if tool := v.Items[2].Tool; (tool.Summary != "") != tc.shown || (len(tool.Args) > 0) != tc.shown {
+			t.Fatalf("%v: summary %d, arguments %d", tc.scopes, len(tool.Summary), len(tool.Args))
+		}
 		if v.Display == nil || *v.Display != 2 {
 			t.Fatalf("%v: display %v", tc.scopes, v.Display)
 		}

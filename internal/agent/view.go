@@ -242,14 +242,14 @@ func (s *Service) written(ctx context.Context, id string, from int64) ([]db.Agen
 	return rows, writing, err
 }
 
+// HideOutputs leaves the name and the state of a call to somebody who may not see what it returned. Its summary is the
+// start of that, and the arguments may repeat what another call returned, such as a code that is typed.
 func (s *Service) HideOutputs(v *ChatView, can func(scope string) bool) {
 	for _, it := range v.Items {
-		if it.Tool == nil || (it.Tool.Output == "" && it.Tool.Images == 0 && it.Tool.Card == nil) {
+		if it.Tool == nil || s.outputShown(it.Tool.Name, can) {
 			continue
 		}
-		if s.outputShown(it.Tool.Name, can) {
-			continue
-		}
+		it.Tool.Summary, it.Tool.Args = "", nil
 		it.Tool.Output, it.Tool.Cut, it.Tool.Images, it.Tool.Card = "", false, 0, nil
 	}
 }
