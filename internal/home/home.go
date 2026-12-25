@@ -393,10 +393,11 @@ func (w HomeWidgets) ForOthers() any {
 	return w
 }
 
-func (s *Service) Widgets(ctx context.Context) (HomeWidgets, error) {
+// ordered are all widgets as they are laid out, hidden ones in their places.
+func (s *Service) ordered(ctx context.Context) ([]HomeWidget, error) {
 	rows, err := s.st.Q.HomeLayoutList(ctx)
 	if err != nil {
-		return HomeWidgets{}, err
+		return nil, err
 	}
 	layout := make(map[string]db.HomeLayout, len(rows))
 	for _, r := range rows {
@@ -431,6 +432,14 @@ func (s *Service) Widgets(ctx context.Context) (HomeWidgets, error) {
 		}
 		return cmp.Or(cmp.Compare(a.Source, b.Source), cmp.Compare(a.ID, b.ID))
 	})
+	return all, nil
+}
+
+func (s *Service) Widgets(ctx context.Context) (HomeWidgets, error) {
+	all, err := s.ordered(ctx)
+	if err != nil {
+		return HomeWidgets{}, err
+	}
 	out := HomeWidgets{Items: []HomeWidget{}, Hidden: []HomeWidget{}}
 	for _, w := range all {
 		if len(out.Items)+len(out.Hidden) == MaxWidgets {
@@ -502,6 +511,25 @@ func (s *Service) SetLayout(ctx context.Context, entries []HomeLayoutEntry) erro
 		}
 		return nil
 	})
+}
+
+// SetLayoutForOthers saves the layout of a caller that does not see the widgets the panel fills: those stay as they are.
+func (s *Service) SetLayoutForOthers(ctx context.Context, entries []HomeLayoutEntry) error {
+	all, err := s.ordered(ctx)
+	if err != nil {
+		return err
+	}
+	unseen := map[string]bool{}
+	for _, w := range all {
+		unseen[w.ID] = w.Body.Kind == KindPanel
+	}
+	merged := slices.DeleteFunc(slices.Clone(entries), func(e HomeLayoutEntry) bool { return unseen[e.ID] })
+	for i, w := range all {
+		if unseen[w.ID] {
+			merged = slices.Insert(merged, min(i, len(merged)), HomeLayoutEntry{ID: w.ID, Size: w.Size, Tone: w.Tone, Hidden: w.Hidden})
+		}
+	}
+	return s.SetLayout(ctx, merged)
 }
 
 func (s *Service) Reset(ctx context.Context) error { return s.st.Q.HomeLayoutClear(ctx) }
