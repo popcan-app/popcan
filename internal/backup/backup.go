@@ -35,6 +35,8 @@ const (
 	labelImage = "image"
 
 	shortWork = 20 * time.Second
+	// cutWork is longer than a run of the engine gets to stop.
+	cutWork = 40 * time.Second
 
 	weeklyEvery = 6 * 24 * time.Hour
 	failedKeep  = 30 * 24 * time.Hour
@@ -102,7 +104,11 @@ func (s *Service) turn(ctx context.Context) error {
 	defer s.mu.Unlock()
 	s.queue++
 	defer func() { s.queue-- }()
-	late := time.NewTimer(shortWork)
+	wait := shortWork
+	if s.ending {
+		wait = cutWork
+	}
+	late := time.NewTimer(wait)
 	defer late.Stop()
 	for s.running && s.short {
 		changed := s.changed

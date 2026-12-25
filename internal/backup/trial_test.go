@@ -279,3 +279,38 @@ func TestACopyOrACheckDoesNotHoldARestart(t *testing.T) {
 		t.Fatal("nothing goes on")
 	}
 }
+
+func TestStartingOverSaysThatADiskCannotBeWritten(t *testing.T) {
+	t.Parallel()
+	r := rigged(t)
+	disk := r.disk("usb")
+	r.made()
+	r.pumped()
+	row, ok, err := r.areaOf(t.Context(), ThingPopcan, disk)
+	if err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	a, err := r.door(t.Context(), &row, r.keyNow().Key, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	locked := filepath.Join(a.Reach.Folder, "locked")
+	put(t, filepath.Join(locked, "x"), "x")
+	if err := os.Chmod(locked, 0o500); err != nil { //nolint:gosec // a folder has to be opened
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o700) }) //nolint:gosec // a folder has to be opened
+	r.told.take()
+	if _, err := r.StartOver(t.Context(), true); err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		r.pumped()
+	}
+	if n := r.told.take(); len(n) != 1 || !n[0].Kept || n[0].Place != disk {
+		t.Fatalf("%+v", n)
+	}
+	if k := r.keyNow(); k.Over || len(k.Old) != 0 {
+		t.Fatal("starting over goes on")
+	}
+}

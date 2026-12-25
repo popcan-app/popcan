@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/popcan-app/popcan/internal/backup/engine"
 	"github.com/popcan-app/popcan/internal/backup/places"
@@ -543,6 +544,9 @@ func (p *Popcan) leave(ctx context.Context, row *db.BackupArea) error {
 		stays = true
 	case a.Reach.Folder != "":
 		err = os.RemoveAll(a.Reach.Folder)
+		if row.Place != places.Here && (errors.Is(err, fs.ErrPermission) || errors.Is(err, syscall.EROFS)) {
+			stays, err = true, nil
+		}
 	default:
 		err = p.with(ctx, row, true, func(a engine.Area) error {
 			snaps, err := p.eng.List(ctx, a)
