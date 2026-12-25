@@ -75,3 +75,6 @@ UPDATE signin_requests SET by_owner = ? WHERE id = ?;
 
 -- name: SignInForget :exec
 UPDATE signin_requests SET caller = '' WHERE status != 'pending' AND app LIKE CAST(sqlc.arg(copies) AS TEXT);
+
+-- name: SignInOpen :many
+SELECT * FROM signin_requests WHERE status = 'pending' ORDER BY created_at, id LIMIT 500;

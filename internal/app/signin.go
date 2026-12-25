@@ -12,8 +12,10 @@ import (
 
 	"github.com/popcan-app/popcan/internal/agent"
 	"github.com/popcan-app/popcan/internal/asks"
+	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/declare"
 	"github.com/popcan-app/popcan/internal/inbox"
+	"github.com/popcan-app/popcan/internal/mcpservices"
 	"github.com/popcan-app/popcan/internal/notify"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/scripthost"
@@ -43,7 +45,7 @@ func (a *App) wireSignIn(ctx context.Context, now func() time.Time) {
 		a.Network.Ring.Hide(a.Surfaces.Secrets.Flow)
 	}
 	svc := signin.New(signin.Deps{
-		Q: a.Store.Q, Stash: a.Surfaces.Stash, Inbox: a.Surfaces.Inbox, Mask: a.Surfaces.Secrets, Now: now, Log: a.Log, Policy: a.agentPolicy,
+		Q: a.Store.Q, Stash: a.Surfaces.Stash, Inbox: a.Surfaces.Inbox, Mask: a.Surfaces.Secrets, Now: now, Log: a.Log, Policy: a.agentPolicy, Ended: a.asked, EndedNow: a.askedNow,
 		Audit: func(ctx context.Context, actor, action, target string) {
 			if a.Audit != nil {
 				_ = a.Audit.Record(ctx, actor, action, target, http.StatusOK)
@@ -73,7 +75,7 @@ type skillSignIns struct{ a *App }
 func (s skillSignIns) caller(c skills.SignInCaller) signin.Caller {
 	out := signin.Caller{Key: "skill:" + c.Skill, Label: "Skill " + c.Skill, Reader: "skills", Run: c.Run, After: c.After, Adopt: c.Run, Unattended: true}
 	if c.Draft {
-		out.Run, out.After, out.Unattended = "draft:"+c.Skill, "draft:"+c.Skill, false
+		out.Run, out.After, out.Unattended = draftRun+c.Skill, draftRun+c.Skill, false
 	}
 	if c.Codes && s.a.Signals != nil {
 		out.Code = func(ctx context.Context, app, _ string) string {
@@ -150,6 +152,8 @@ type waited struct {
 	// text is what a chat is told, empty when nobody answered.
 	text string
 	tell func(ctx context.Context) bool
+	// nothing says on the request that its answer changed nothing.
+	nothing func(ctx context.Context, why string)
 }
 
 func (f *ownerFollow) signedIn(t signin.Ticket) waited {
@@ -173,7 +177,8 @@ func (f *ownerFollow) signedIn(t signin.Ticket) waited {
 func (f *ownerFollow) asked(t asks.Ask) waited {
 	w := waited{
 		id: t.ID, run: t.Run, chat: t.Chat, pending: t.Status == asks.StatusPending, told: t.Told() || t.Auto, unattended: t.Unattended,
-		tell: func(ctx context.Context) bool { return f.asks.Tell(ctx, t.ID) },
+		tell:    func(ctx context.Context) bool { return f.asks.Tell(ctx, t.ID) },
+		nothing: func(ctx context.Context, why string) { f.asks.Nothing(ctx, t.ID, why) },
 	}
 	switch t.Status {
 	case asks.StatusAnswered:
@@ -260,7 +265,10 @@ func (f *ownerFollow) run(ctx context.Context, id string, restarted bool) {
 	}
 	next, err := f.goOn(ctx, r)
 	if err != nil {
-		_, _ = f.runs.Settle(ctx, id, runs.StatusFailed, "the owner answered, but the run could not go on: "+err.Error(), "")
+		_, _ = f.runs.Settle(ctx, id, runs.StatusFailed, cannotGoOn+err.Error(), "")
+		if all[i].nothing != nil {
+			all[i].nothing(ctx, couldNot(err))
+		}
 		return
 	}
 	_, _ = f.runs.Settle(ctx, id, runs.StatusContinued, "", next.ID)
@@ -350,8 +358,11 @@ func (a *App) runCaller(ctx context.Context, r runs.SkillRun) (skills.Caller, er
 		return skills.Caller{Kind: "owner"}, nil
 	case "token":
 		p, err := a.Auth.TokenPrincipal(ctx, r.CallerID)
+		if errors.Is(err, auth.ErrUnauthorized) {
+			return skills.Caller{}, endedError{lostToken}
+		}
 		if err != nil {
-			return skills.Caller{}, errors.New("the API token that started it was revoked or has expired")
+			return skills.Caller{}, err
 		}
 		return skills.CallerFor(p), nil
 	case "agent":
@@ -372,8 +383,11 @@ func (a *App) runCaller(ctx context.Context, r runs.SkillRun) (skills.Caller, er
 	}
 	if r.CallerKind == skills.CallerService && a.Agents.Services != nil {
 		c, err := a.Agents.Services.CallerOf(ctx, r.CallerID)
+		if errors.Is(err, mcpservices.ErrUnauthorized) {
+			return skills.Caller{}, endedError{"the key that started it was removed, or its service was turned off or deleted"}
+		}
 		if err != nil {
-			return skills.Caller{}, errors.New("the key that started it was removed, or its service was turned off")
+			return skills.Caller{}, err
 		}
 		return c.Skills(), nil
 	}
@@ -404,8 +418,21 @@ func (a *App) followOwner(ctx context.Context) *ownerFollow {
 	for _, t := range a.Surfaces.Asks.Untold(ctx) {
 		f.closed(f.asked(t))
 	}
+	a.endAsks(ctx)
 	for _, r := range a.Agents.Runs.Waiting(ctx) {
 		f.wg.Go(func() { f.run(base, r.ID, true) })
 	}
+	a.background(ctx, func(ctx context.Context) {
+		t := time.NewTicker(signInSweep)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				a.endAsks(ctx)
+			}
+		}
+	})
 	return f
 }

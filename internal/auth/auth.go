@@ -429,6 +429,9 @@ func tokenPrincipal(t db.ApiToken) Principal {
 
 func (s *Service) TokenPrincipal(ctx context.Context, id string) (Principal, error) {
 	t, err := s.q.GetAPIToken(ctx, id)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return Principal{}, err
+	}
 	if err != nil || t.Widget.Valid || s.expired(t) {
 		return Principal{}, ErrUnauthorized
 	}

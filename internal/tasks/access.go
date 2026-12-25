@@ -73,8 +73,11 @@ func (s *Service) caller(ctx context.Context, t Task, starter string) (skills.Ca
 	}
 	for _, id := range tokens {
 		p, err := s.access.Tokens.TokenPrincipal(ctx, id)
-		if err != nil {
+		if errors.Is(err, auth.ErrUnauthorized) {
 			return c, ErrNoToken
+		}
+		if err != nil {
+			return c, err
 		}
 		// A lite token talks to the agent only in chats of its own, which keep its name on every message and to its rights.
 		if t.Kind == KindAgent && (p.Lite() || !p.Can(scopeAgent)) {

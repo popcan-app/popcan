@@ -22,7 +22,7 @@ func (a *App) wireMCPServices(ctx context.Context, now func() time.Time) {
 	ag.Services = mcpservices.New(mcpservices.Deps{
 		Q: a.Store.Q, Functions: ag.Skills, Box: ag.Box, Lists: lists, Limits: a.Surfaces.SendLimits, MaxIdle: a.Auth.TokenMaxAge, Now: now,
 		Files: ag.Skills, Runs: ag.Runs, Schedules: serviceSchedules{a}, ChatOf: a.draftChat, Ending: a.keyEnds,
-		RequestOf: a.requestOf,
+		RequestOf: a.requestOf, Ended: a.endAsks,
 		Repairing: func(ctx context.Context, ref string) bool { return ag.Repairs != nil && ag.Repairs.Repairing(ctx, ref) },
 	})
 	ag.Skills.OnDeclared(a.syncServices)

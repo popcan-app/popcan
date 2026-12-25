@@ -262,6 +262,7 @@ type Stash interface {
 
 type Inbox interface {
 	SignIn(ctx context.Context, r inbox.SignInItem) (string, error)
+	Report(ctx context.Context, id string, res inbox.InboxResult)
 }
 
 type Deps struct {
@@ -275,7 +276,20 @@ type Deps struct {
 	Audit func(ctx context.Context, actor, action, target string)
 	// Policy is the owner's answers about agents. Without it every sign-in is asked for.
 	Policy agentpolicy.Source
+	// Ended is why an answer cannot reach whoever asked, or nothing while it can. EndedNow is asked at the moment of a
+	// yes and may look closer. Either may be nil.
+	Ended    Ended
+	EndedNow Ended
 }
+
+type Ended func(ctx context.Context, run, chat, caller string) string
+
+// EndedError says why an answer changed nothing.
+type EndedError struct{ Why string }
+
+func (e *EndedError) Error() string { return "signin: " + e.Why }
+
+func (e *EndedError) Unwrap() error { return ErrClosed }
 
 type heldCode struct {
 	value string
@@ -1074,6 +1088,11 @@ func (s *Service) Answer(ctx context.Context, id, nonce string, a Answer) (Ticke
 	if err != nil {
 		return Ticket{}, err
 	}
+	if r.Status == StatusExpired {
+		if err := s.gone(ctx, ticketOf(r), a.Deny); err != nil {
+			return Ticket{}, err
+		}
+	}
 	if r.Status != StatusPending {
 		return Ticket{}, ErrClosed
 	}
@@ -1081,6 +1100,9 @@ func (s *Service) Answer(ctx context.Context, id, nonce string, a Answer) (Ticke
 		return Ticket{}, ErrNotFound
 	}
 	t := ticketOf(r)
+	if err := s.gone(ctx, t, a.Deny); err != nil {
+		return Ticket{}, err
+	}
 	if a.Deny {
 		return s.close(ctx, t, nil, "", false, StatusDenied)
 	}
@@ -1276,6 +1298,56 @@ func (s *Service) expire(ctx context.Context, id string) {
 	_, _ = s.close(ctx, ticketOf(r), nil, "", false, StatusExpired)
 }
 
+// gone takes a request back whose answer can reach nobody, and says why.
+func (s *Service) gone(ctx context.Context, t Ticket, deny bool) error {
+	ended := s.d.EndedNow
+	if deny {
+		ended = s.d.Ended
+	}
+	if ended == nil {
+		return nil
+	}
+	why := ended(ctx, t.Run, t.Chat, t.Caller)
+	if why == "" {
+		return nil
+	}
+	s.takeBack(ctx, t, why)
+	return &EndedError{Why: why}
+}
+
+func (s *Service) takeBack(ctx context.Context, t Ticket, why string) {
+	ctx = context.WithoutCancel(ctx)
+	_, _ = s.d.Q.SignInTold(ctx, t.ID)
+	if _, err := s.close(ctx, t, nil, "", false, StatusExpired); err == nil {
+		s.d.Inbox.Report(ctx, t.item, inbox.InboxResult{State: inbox.ResultNothing, Reason: why})
+	}
+}
+
+// EndRun takes back what a run that ended still asks.
+func (s *Service) EndRun(ctx context.Context, run, why string) {
+	for _, t := range s.OfRun(ctx, run) {
+		if t.Status == StatusPending {
+			s.takeBack(ctx, t, why)
+		}
+	}
+}
+
+// EndGone takes back every request whose asker is gone.
+func (s *Service) EndGone(ctx context.Context) {
+	if s.d.Ended == nil {
+		return
+	}
+	rows, err := s.d.Q.SignInOpen(ctx)
+	if err != nil {
+		return
+	}
+	for _, r := range rows {
+		if why := s.d.Ended(ctx, r.Run, r.Chat, r.Caller); why != "" {
+			s.takeBack(ctx, ticketOf(r), why)
+		}
+	}
+}
+
 // Resolved closes a request whose Inbox copy ran out or was declined there.
 func (s *Service) Resolved(ctx context.Context, r inbox.Resolution) error {
 	switch r.Decision {
@@ -1288,6 +1360,9 @@ func (s *Service) Resolved(ctx context.Context, r inbox.Resolution) error {
 		}
 		if row.Status != StatusPending {
 			return ErrClosed
+		}
+		if err := s.gone(ctx, ticketOf(row), true); err != nil {
+			return err
 		}
 		_, err = s.close(ctx, ticketOf(row), nil, "", false, StatusDenied)
 		return err

@@ -183,6 +183,8 @@ type Deps struct {
 	Schedules Schedules
 	// RequestOf is the item of the Inbox a waiting run asks the owner with, or nothing.
 	RequestOf func(ctx context.Context, run string) string
+	// Ended is told after a key or a service went or was turned off.
+	Ended func(ctx context.Context)
 	// Repairing says that an agent repairs the function ref now.
 	Repairing func(ctx context.Context, ref string) bool
 	// ChatOf is the agent chat whose drafts an actor holds, empty when it is none.
@@ -605,6 +607,9 @@ func (s *Service) save(ctx context.Context, r db.McpService) error {
 	if err != nil || n != 1 {
 		return ErrStorage
 	}
+	if r.Enabled != 1 {
+		s.ended(ctx)
+	}
 	return nil
 }
 
@@ -691,6 +696,7 @@ func (s *Service) DeleteKey(ctx context.Context, service, id string) error {
 	if n == 0 {
 		return ErrNoKey
 	}
+	s.ended(ctx)
 	return nil
 }
 
@@ -726,6 +732,9 @@ func (s *Service) Open(ctx context.Context, name, key string) (*Door, error) {
 // CallerOf is the caller a kept run belongs to, with what is left of its list now.
 func (s *Service) CallerOf(ctx context.Context, keyID string) (closedlist.Caller, error) {
 	row, err := s.d.Q.MCPServiceByKeyID(ctx, keyID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return closedlist.Caller{}, ErrStorage
+	}
 	if err != nil {
 		return closedlist.Caller{}, ErrUnauthorized
 	}

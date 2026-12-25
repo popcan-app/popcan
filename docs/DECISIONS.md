@@ -4098,6 +4098,19 @@ These details were decided by the agent and may be revisited.
 - **Deleted text is written over** (`secure_delete`). Measured on an Apple Silicon Mac: 5000 small writes with deletions took 0.38 to 0.44 s with it and 0.37 to 0.40 s without; deleting 10 000 messages at once took 20 ms instead of 13; deleting 80 MB of large rows took 0.19 s instead of 0.02. Before, 19 000 pieces of deleted text could be read in the test's file, afterwards none. Rejected: `fast`, which left 13 000, and a `VACUUM` now and then, which stops all writing. The write-ahead log can hold a deleted text until later writes take its place or Popcan stops; backups made before keep it as well.
 - **Not verified**: a real Asterisk with the new contact, and the panel in a browser.
 
+## 363. A question ends with whoever asked it, secret fields by the built script, one card per file (2026-12-25, amends 138, 139, 290, 332, 334)
+
+These details were decided by the agent and may be revisited.
+
+- **A question lasts as long as somebody waits for it.** A run that is stopped, fails or runs out of time takes back what it asked. So does a chat that is stopped, fails or is deleted, and whatever loses its ground: a deleted task or skill, a service that is deleted or turned off, a key or a token that is gone. A waiting run of these ends as stopped, with the reason. The end itself closes the questions; a look every 30 seconds catches what was missed.
+- **An answer that reaches nobody is 409 `no-effect`**, for questions, payments, steps of a chat and sign-ins, and the request keeps the reason. Before a yes counts it is checked that the run could go on. A password typed for a run that is gone is not saved. A yes that was given in time, and that the run ended without using, says so afterwards.
+- **What waits by itself still does what the owner says**: a mail, a message, a booking, a repair and a change are kept by Popcan and not by the run, so a yes to them has its effect after the run ended. An idle chat, a draft and paused agents keep their questions.
+- **Stop works on a chat that only waits for the owner.** It takes its questions back and the chat does not go on.
+- **Fields that may hold a password or a card are found in the syntax tree of the built script.** Popcan follows the type of a field through switches, variables, pieces and properties of components. A type it cannot know counts as a secret field, and so does a script it cannot read. Not seen: boxes a page draws itself without a field, and HTML that is put together outside the script. Rejected: a pattern over the text, which misses a "show password" switch.
+- **Only the newest change of a file keeps its card.** An older card that touches the same file closes and says that a newer change took its place, so no card offers a Revert that cannot work. The history keeps every change. Rejected: one card for all changes since the owner last looked, because its Revert would undo work of different agents at once.
+- **A notice about a daily check names the function and the service** it was made for.
+- **Not verified**: the panel in a browser, and a real phone.
+
 ## 366. The gate finds words nobody uses, and the kit's warning stands before a page is shared (2026-12-25, amends 334, 361)
 
 These details were decided by the agent and may be revisited.

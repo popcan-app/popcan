@@ -7194,7 +7194,7 @@ export function addressGet(options?: RequestOptions): Promise<AddressAddressNow>
   return request<AddressAddressNow>("GET", `/api/v1/address`, undefined, undefined, options)
 }
 
-/** Stop a running chat */
+/** Stop a chat that runs or waits for the owner */
 export function agentChatCancel(params: { id: string }, options?: RequestOptions): Promise<Chat> {
   return request<Chat>("POST", `/api/v1/agent/chats/${encodeURIComponent(String(params.id))}/cancel`, undefined, undefined, options)
 }
@@ -9114,7 +9114,7 @@ export function signOut(options?: RequestOptions): Promise<CookieOutBody> {
   return request<CookieOutBody>("DELETE", `/api/v1/session`, undefined, undefined, options)
 }
 
-/** Give the sign-in for one time or to keep, pick a saved one, sign in on the phone yourself, or refuse (owner session only); 409 when it is already answered or expired */
+/** Give the sign-in for one time or to keep, pick a saved one, sign in on the phone yourself, or refuse (owner session only); 409 when it is already answered or expired, with the code no-effect when nobody waits for it any more */
 export function signinAnswer(params: { id: string }, body: SigninAnswerRequest, options?: RequestOptions): Promise<SignInView> {
   return request<SignInView>("POST", `/api/v1/signin/${encodeURIComponent(String(params.id))}/answer`, undefined, body, options)
 }

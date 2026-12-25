@@ -163,7 +163,7 @@ func TestAServiceWaitsForTheOwnerToPay(t *testing.T) {
 	if _, b := e.send(e.owner, http.MethodPut, "/api/v1/mcp-services/shop", `{"title":"Shop","tools":[]}`); json.Unmarshal([]byte(b), &v) != nil || len(v.Keys) != 2 {
 		t.Fatal(b)
 	}
-	e.allow(id)
+	e.late(e.openAsk(id), "could not go on")
 	if r := e.ended(id); r.Status == runs.StatusDone || e.taps() != 1 {
 		t.Fatalf("a tool taken off the list went on: %+v, %d taps", r, e.taps())
 	}

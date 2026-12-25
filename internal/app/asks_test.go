@@ -368,8 +368,12 @@ func TestAStepOfAScheduledChatWaitsForTheOwner(t *testing.T) {
 	}
 	ctx := work.With(t.Context(), w)
 	e.asksFirst()
-	ap := agent.Approval{Sender: "Agent", Title: "Agent wants to use sms_send", Details: `{"to":"+15550100"}`, GrantKey: "agent:sms_send", Chat: "chat_9", Tool: "sms_send"}
-	if v, err := x.Later(ctx, ap); err != nil || v != agent.StepWaits || !e.a.Surfaces.Asks.Waiting(ctx, "chat_9") {
+	chat, err := e.a.Agents.Agent.Create(ctx, "Texts", agent.SourceTask, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ap := agent.Approval{Sender: "Agent", Title: "Agent wants to use sms_send", Details: `{"to":"+15550100"}`, GrantKey: "agent:sms_send", Chat: chat.ID, Tool: "sms_send"}
+	if v, err := x.Later(ctx, ap); err != nil || v != agent.StepWaits || !e.a.Surfaces.Asks.Waiting(ctx, chat.ID) {
 		t.Fatal(v, err)
 	}
 	items, _, _ := e.a.Surfaces.Inbox.List(ctx, inbox.FilterNeeds, "", 5)

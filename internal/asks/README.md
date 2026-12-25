@@ -43,3 +43,7 @@ A request lives an hour, or a day when nobody watches. The owner can give it mor
 - Audit targets hold ids and amounts, no text.
 
 Fuzz target: `FuzzAnswer`.
+
+## When whoever asked is gone
+
+`Deps.Ended` says why an answer cannot reach the run, chat or program that asked; `EndedNow` looks closer before a yes counts. `EndRun` takes back the open requests of one run, `EndGone` those of everybody who is gone. The item in the Inbox keeps the reason, and a late answer is 409 `no-effect`. A yes the run never used gets the reason too. `internal/app/ended.go` decides who is gone (DECISIONS 363).

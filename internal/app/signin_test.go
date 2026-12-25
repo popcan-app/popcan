@@ -976,8 +976,15 @@ func TestARunThatPaidOutsideAStepIsNotRepeated(t *testing.T) {
 	if r, err = e.a.Agents.Runs.Wait(ctx, r.ID, 20*time.Second); err != nil || r.Status != runs.StatusWaiting || len(r.Result) != 0 {
 		t.Fatalf("%+v %v", r, err)
 	}
-	e.answer(e.a.Surfaces.SignIn.OfRun(ctx, r.ID)[0].ID, signin.Answer{Values: map[string]string{"code": "482913"}, Save: true})
-	e.until("the run ends", func() bool { r, _ = e.a.Agents.Runs.Get(ctx, r.ID); return r.Status == runs.StatusFailed })
+	tk := e.a.Surfaces.SignIn.OfRun(ctx, r.ID)[0]
+	nonce, _ := e.a.Surfaces.SignIn.Private(ctx, tk)
+	var gone *signin.EndedError
+	if _, err := e.a.Surfaces.SignIn.Answer(ctx, tk.ID, nonce, signin.Answer{Values: map[string]string{"code": "482913"}}); !errors.As(err, &gone) || !strings.Contains(gone.Why, "outside a step") {
+		t.Fatalf("the answer had no effect and says %v", err)
+	}
+	if r, _ = e.a.Agents.Runs.Get(ctx, r.ID); r.Status != runs.StatusFailed {
+		t.Fatal(r.Status)
+	}
 	if !strings.Contains(r.Error, "outside a step") {
 		t.Fatal(r.Error)
 	}

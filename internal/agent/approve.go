@@ -96,7 +96,8 @@ func argSet(args json.RawMessage, name string) bool {
 	return false
 }
 
-func (s *Service) Resolved(ref string, allowed bool) {
+// Resolved gives an answer to the step that waits for it, if one does.
+func (s *Service) Resolved(ref string, allowed bool) bool {
 	s.mu.Lock()
 	ch, ok := s.waits[ref]
 	delete(s.waits, ref)
@@ -104,6 +105,7 @@ func (s *Service) Resolved(ref string, allowed bool) {
 	if ok {
 		ch <- allowed
 	}
+	return ok
 }
 
 func eventName(kind string) string {

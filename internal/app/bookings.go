@@ -75,7 +75,9 @@ func (d bookingDesk) Ask(ctx context.Context, r bookings.Request) (string, error
 	return t.ID, err
 }
 
-func (d bookingDesk) Withdraw(ctx context.Context, item string) { _ = d.in.Withdraw(ctx, item) }
+func (d bookingDesk) Withdraw(ctx context.Context, item string) {
+	_ = d.in.TakeBack(ctx, item, "The booking was cancelled before you answered.")
+}
 
 func (d bookingDesk) Tell(ctx context.Context, r bookings.Request, title string) {
 	sender, body := bookingWords(r)

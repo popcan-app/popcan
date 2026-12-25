@@ -3,6 +3,7 @@ package agent
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"sync/atomic"
 	"time"
 
@@ -26,6 +27,19 @@ func (s *Service) Ring(chat string) {
 func (s *Service) gone(chat string) {
 	s.bells.Ring(chat)
 	s.bells.End(chat)
+	s.mu.Lock()
+	fs := slices.Clone(s.left)
+	s.mu.Unlock()
+	for _, f := range fs {
+		f()
+	}
+}
+
+// OnGone is told after a chat was deleted.
+func (s *Service) OnGone(f func()) {
+	s.mu.Lock()
+	s.left = append(s.left, f)
+	s.mu.Unlock()
 }
 
 // CloseStreams ends every open stream of chats, so a server that stops does not wait for the panels.

@@ -166,6 +166,8 @@ type Inbox interface {
 	Withdraw(ctx context.Context, id string) error
 	Granted(ctx context.Context, key string) bool
 	Close(ctx context.Context, id, status string) error
+	TakeBack(ctx context.Context, id, why string) error
+	Report(ctx context.Context, id string, res inbox.InboxResult)
 }
 
 type Deps struct {
@@ -176,7 +178,13 @@ type Deps struct {
 	Now    func() time.Time
 	Log    *slog.Logger
 	Audit  func(ctx context.Context, actor, action, target string)
+	// Ended is why an answer cannot reach whoever asked, or nothing while it can. EndedNow is asked at the moment of a
+	// yes and may look closer. Either may be nil.
+	Ended    Ended
+	EndedNow Ended
 }
+
+type Ended func(ctx context.Context, run, chat, caller string) string
 
 type Service struct {
 	d Deps
@@ -666,7 +674,54 @@ func (s *Service) Wait(ctx context.Context, id string, max time.Duration) (Ask, 
 // Withdraw takes a pending request back from the owner, because what asked for it ended.
 func (s *Service) Withdraw(ctx context.Context, id string) {
 	if a, err := s.get(ctx, id); err == nil && a.Status == StatusPending && a.Item != "" {
-		_ = s.d.Inbox.Withdraw(ctx, a.Item)
+		_ = s.d.Inbox.TakeBack(ctx, a.Item, "Whoever asked no longer waits.")
+	}
+}
+
+// takeBack closes a request whose answer can reach nobody, and tells nobody but the owner.
+func (s *Service) takeBack(ctx context.Context, a Ask, why string) {
+	ctx = context.WithoutCancel(ctx)
+	_, _ = s.d.Q.AskTold(ctx, a.ID)
+	if a.Item != "" && s.d.Inbox.TakeBack(ctx, a.Item, why) == nil {
+		return
+	}
+	if s.settle(ctx, a.ID, StatusExpired, "") == nil {
+		s.d.Inbox.Report(ctx, a.Item, inbox.InboxResult{State: inbox.ResultNothing, Reason: why})
+	}
+}
+
+// EndRun takes back what a run that ended still asks. A yes it never used says that it changed nothing.
+func (s *Service) EndRun(ctx context.Context, run, why string) {
+	for _, a := range s.OfRun(ctx, run) {
+		switch {
+		case a.Status == StatusPending:
+			s.takeBack(ctx, a, why)
+		case (a.Status == StatusAllowed || a.Status == StatusAnswered) && !a.Auto && s.Tell(ctx, a.ID):
+			s.Nothing(ctx, a.ID, why)
+		}
+	}
+}
+
+// Nothing says on the request why its answer changed nothing.
+func (s *Service) Nothing(ctx context.Context, id, why string) {
+	if a, err := s.get(ctx, id); err == nil && a.Item != "" {
+		s.d.Inbox.Report(ctx, a.Item, inbox.InboxResult{State: inbox.ResultNothing, Reason: why})
+	}
+}
+
+// EndGone takes back every request whose asker is gone.
+func (s *Service) EndGone(ctx context.Context) {
+	if s.d.Ended == nil {
+		return
+	}
+	rows, err := s.d.Q.AskPendingAll(ctx)
+	if err != nil {
+		return
+	}
+	for _, r := range rows {
+		if why := s.d.Ended(ctx, r.Run, r.Chat, r.Caller); why != "" {
+			s.takeBack(ctx, askOf(r), why)
+		}
 	}
 }
 
@@ -722,7 +777,21 @@ func (s *Service) Resolved(ctx context.Context, r inbox.Resolution) error {
 	case inbox.Deny:
 		status = StatusDenied
 	}
-	err := s.settle(context.WithoutCancel(ctx), r.Ref, status, r.Answer)
+	ctx = context.WithoutCancel(ctx)
+	ended := s.d.EndedNow
+	if status == StatusDenied {
+		ended = s.d.Ended
+	}
+	if status != StatusExpired && ended != nil {
+		if a, err := s.get(ctx, r.Ref); err == nil && a.Status == StatusPending {
+			if why := ended(ctx, a.Run, a.Chat, a.Caller); why != "" {
+				_, _ = s.d.Q.AskTold(ctx, a.ID)
+				_ = s.settle(ctx, a.ID, StatusExpired, "")
+				return &inbox.NothingError{Why: why}
+			}
+		}
+	}
+	err := s.settle(ctx, r.Ref, status, r.Answer)
 	if errors.Is(err, ErrStorage) {
 		s.d.Log.Warn("an answer of the owner waits for the next sweep", "ask", r.Ref)
 		return nil

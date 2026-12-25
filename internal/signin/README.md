@@ -35,3 +35,7 @@ Fuzz targets: `FuzzOpenSealed`, `FuzzCleanSite`, `FuzzMask`. `TestTheValueIsNowh
 ## Slots
 
 `Request` may name a Stash slot instead of a place (DECISIONS 150). A filled slot answers at once, an empty one asks the owner, and the entry saved by the answer fills the slot. A card slot is never asked for on a card: empty means refused. `card number`, `card cvc`, `card expiry` and `card holder` are typed like any other field and known to `Mask`, which also hides a card number written in groups.
+
+## When whoever asked is gone
+
+`Deps.Ended` says why an answer cannot reach the run, chat or program that asked; `EndedNow` looks closer before a yes counts. `EndRun` takes back the open requests of one run, `EndGone` those of everybody who is gone. The item in the Inbox keeps the reason, and a late answer is 409 `no-effect`. Nothing that was typed is saved then. `internal/app/ended.go` decides who is gone (DECISIONS 363).

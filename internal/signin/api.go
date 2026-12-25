@@ -47,6 +47,9 @@ func (s *Service) view(ctx context.Context, t Ticket) SignInView {
 }
 
 func apiErr(err error) error {
+	if gone, ok := errors.AsType[*EndedError](err); ok {
+		return api.Coded(http.StatusConflict, "no-effect", gone.Why)
+	}
 	switch {
 	case err == nil:
 		return nil
@@ -87,7 +90,7 @@ func Register(s *api.Server, svc *Service) {
 			}
 			return &struct{ Body SignInView }{Body: svc.view(ctx, t)}, nil
 		})
-	api.Register(s, op("signin-answer", http.MethodPost, "/api/v1/signin/{id}/answer", "Give the sign-in for one time or to keep, pick a saved one, sign in on the phone yourself, or refuse (owner session only); 409 when it is already answered or expired"),
+	api.Register(s, op("signin-answer", http.MethodPost, "/api/v1/signin/{id}/answer", "Give the sign-in for one time or to keep, pick a saved one, sign in on the phone yourself, or refuse (owner session only); 409 when it is already answered or expired, with the code no-effect when nobody waits for it any more"),
 		func(ctx context.Context, in *struct {
 			ID   string `path:"id" maxLength:"40"`
 			Body struct {

@@ -35,7 +35,7 @@ func (a *App) appRule(ctx context.Context, app string, act asks.Act) (asks.Level
 
 func (a *App) wireAsks(ctx context.Context, now func() time.Time) {
 	svc := asks.New(asks.Deps{
-		Q: a.Store.Q, Inbox: a.Surfaces.Inbox, Policy: a.agentPolicy, Rule: a.appRule, Now: now, Log: a.Log,
+		Q: a.Store.Q, Inbox: a.Surfaces.Inbox, Policy: a.agentPolicy, Rule: a.appRule, Ended: a.asked, EndedNow: a.askedNow, Now: now, Log: a.Log,
 		Audit: func(ctx context.Context, actor, action, target string) {
 			if a.Audit != nil {
 				_ = a.Audit.Record(ctx, actor, action, target, http.StatusOK)
@@ -65,7 +65,7 @@ func (s skillAsks) caller(ctx context.Context, c skills.AskCaller) asks.Caller {
 	caller := asks.Caller{Key: "skill:" + c.Skill, Label: "Skill " + c.Skill, Run: c.Run, After: c.After, Chat: chatref.Chat(ctx), Unattended: true, OnlyOwner: s.a.steered(ctx, c.Run)}
 	_, caller.List = s.a.forWhom(ctx, c.Run)
 	if c.Draft {
-		caller.Run, caller.After, caller.Unattended = "draft:"+c.Skill, "draft:"+c.Skill, false
+		caller.Run, caller.After, caller.Unattended = draftRun+c.Skill, draftRun+c.Skill, false
 	}
 	return caller
 }
@@ -231,7 +231,9 @@ func (x agentApprovals) Request(ctx context.Context, r agent.Approval) (string, 
 	return t.ID, t.Decision == inbox.AllowAlways, err
 }
 
-func (x agentApprovals) Withdraw(ctx context.Context, item string) { _ = x.in.Withdraw(ctx, item) }
+func (x agentApprovals) Withdraw(ctx context.Context, item string) {
+	_ = x.in.TakeBack(ctx, item, stoppedChat)
+}
 
 func (x agentApprovals) caller(r agent.Approval) asks.Caller {
 	return asks.Caller{Key: "agent:" + cmp.Or(r.Caller, agent.CallerID), Label: r.Sender, Chat: r.Chat, Unattended: true, OnlyOwner: r.OnlyOwner}

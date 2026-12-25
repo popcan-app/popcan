@@ -182,7 +182,10 @@ func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logg
 	a.Settings = settings.New(st.Q, now, settings.Builtin)
 	a.API = api.New(a.Auth)
 	a.API.SetLogger(log)
-	a.Auth.OnEnd(a.API.Recheck)
+	a.Auth.OnEnd(func(ctx context.Context) {
+		a.API.Recheck(ctx)
+		a.endAsks(context.WithoutCancel(ctx))
+	})
 	a.background(ctx, func(ctx context.Context) { a.API.Watch(ctx, sessionLook) })
 	session.Register(a.API, a.Auth, a.setUpAt, a.serverFit)
 	settingsapi.Register(a.API, a.Settings, a.recentOwner)

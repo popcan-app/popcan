@@ -251,7 +251,10 @@ func (a *App) wireHooks(ctx context.Context) {
 	ag.Tasks.SetFiles(ag.Skills)
 	ag.Tasks.SetReadable(a.readable)
 	ag.Tasks.OnEvent(a.hookNotice(bg, &told{}))
-	ag.Tasks.OnDeleted(func(ctx context.Context, id string) { _ = ag.Data.DeleteOwner(ctx, toolbox.TaskOwner(id)) })
+	ag.Tasks.OnDeleted(func(ctx context.Context, id string) {
+		_ = ag.Data.DeleteOwner(ctx, toolbox.TaskOwner(id))
+		a.endAsks(context.WithoutCancel(ctx))
+	})
 	ag.Skills.OnTasksLanded(func(ctx context.Context, l skills.Landed) {
 		var by *tasks.Author
 		if l.By.Kind != "" {

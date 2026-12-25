@@ -204,6 +204,7 @@ type Service struct {
 	live      map[string]*live
 	waits     map[string]chan bool
 	finished  []func(Chat)
+	left      []func()
 	bells     bell.Bell
 	base      context.Context
 	stop      context.CancelFunc
@@ -350,6 +351,36 @@ func (s *Service) Cancel(id string) bool {
 		l.cancel()
 	}
 	return ok
+}
+
+const stopped = "stopped"
+
+// Stopped says that the chat was stopped and not used since.
+func (c Chat) Stopped() bool { return c.Status == StatusIdle && c.Error == stopped }
+
+// Stop ends what a chat does. One that only waits for the owner waits no more.
+func (s *Service) Stop(ctx context.Context, id string) {
+	if s.Cancel(id) || s.d.Inbox == nil {
+		return
+	}
+	c, err := s.Get(ctx, id)
+	if err != nil || c.Status == StatusRunning {
+		return
+	}
+	if p, err := s.d.Inbox.PendingForChat(ctx, id); err != nil || len(p) == 0 {
+		return
+	}
+	if s.d.Q.SetAgentChatStatus(ctx, db.SetAgentChatStatusParams{ID: id, Status: StatusIdle, Error: stopped, UpdatedAt: s.d.Now().Unix()}) != nil {
+		return
+	}
+	s.Ring(id)
+	c.Status, c.Error = StatusIdle, stopped
+	s.mu.Lock()
+	fs := slices.Clone(s.finished)
+	s.mu.Unlock()
+	for _, f := range fs {
+		f(c)
+	}
 }
 
 func (s *Service) gate(ctx context.Context, connection string) (Settings, db.AgentConnection, error) {
@@ -645,7 +676,7 @@ func (s *Service) loop(ctx context.Context, l *live, st Settings, p Target) {
 	switch {
 	case err == nil:
 	case errors.Is(err, context.Canceled) || ctx.Err() != nil:
-		status, errText = StatusIdle, "stopped"
+		status, errText = StatusIdle, stopped
 	default:
 		status, errText = StatusFailed, publicError(err)
 	}

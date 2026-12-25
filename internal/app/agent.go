@@ -309,9 +309,12 @@ func (a *App) wireAgent(ctx context.Context) error {
 		bg := context.WithoutCancel(ctx)
 		if r.Status == runs.StatusWaiting {
 			ag.Tasks.Report(bg, r.TaskID, r.ID, r.Status)
-			follow.run(bg, r.ID, false)
+			if a.runAsked(bg, r.ID) == "" {
+				follow.run(bg, r.ID, false)
+			}
 			return
 		}
+		a.takeBack(bg, r)
 		secs := int64(0)
 		if r.StartedAt > 0 && r.FinishedAt >= r.StartedAt {
 			secs = r.FinishedAt - r.StartedAt
@@ -427,10 +430,8 @@ func (a *App) wireAgent(ctx context.Context) error {
 		a.Surfaces.Calls.SetListener(ag.Models)
 	}
 	if a.Surfaces.Inbox != nil {
-		a.Surfaces.Inbox.OnResolved(agent.ApprovalAsker, inbox.CallbackFunc(func(_ context.Context, r inbox.Resolution) error {
-			ag.Agent.Resolved(r.Ref, r.Decision == inbox.AllowOnce || r.Decision == inbox.AllowAlways)
-			return nil
-		}))
+		a.Surfaces.Inbox.OnResolved(agent.ApprovalAsker, a.stepAnswered(ag.Agent))
+		a.Surfaces.Inbox.TakeBackAll(ctx, agent.ApprovalAsker, "", "The chat that asked was stopped by a restart.")
 		a.Surfaces.Inbox.OnChat(ag.Agent.Ring)
 	}
 	ag.Agent.Start(ctx)
@@ -446,7 +447,11 @@ func (a *App) wireAgent(ctx context.Context) error {
 	a.wireA11y(ctx)
 	a.Shell.Add(ag.Agent)
 	ag.Tasks.SetAgent(ag.Agent)
+	ag.Agent.OnGone(func() { a.endAsks(context.WithoutCancel(ctx)) })
 	ag.Agent.OnFinish(func(c agent.Chat) {
+		if why := a.chatAsked(context.WithoutCancel(ctx), c.ID); why != "" {
+			a.endAsks(context.WithoutCancel(ctx))
+		}
 		if c.Source != agent.SourceTask {
 			return
 		}
@@ -493,6 +498,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	follow = a.followOwner(ctx)
 	a.pauseAgents(context.WithoutCancel(ctx))
 	ag.Skills.OnDelete(skills.DeleteHook{Delete: func(ctx context.Context, slug string) error {
+		a.dropAsks(context.WithoutCancel(ctx), slug)
 		return errors.Join(a.Surfaces.Inbox.RevokeGrantsUnder(ctx, sendGrants(slug)), a.Surfaces.Inbox.RevokeGrantsUnder(ctx, keyGrants(slug)))
 	}})
 

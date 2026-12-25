@@ -134,7 +134,14 @@ func (s *Service) drop(ctx context.Context, r db.McpService) error {
 	if s.d.Q.DeleteMCPService(ctx, r.ID) != nil || s.d.Limits.TaskGone(ctx, r.ID) != nil {
 		return ErrStorage
 	}
+	s.ended(ctx)
 	return nil
+}
+
+func (s *Service) ended(ctx context.Context) {
+	if s.d.Ended != nil {
+		s.d.Ended(context.WithoutCancel(ctx))
+	}
 }
 
 func (s *Service) add(ctx context.Context, sk skills.Skill) error {

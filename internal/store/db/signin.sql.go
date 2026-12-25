@@ -495,6 +495,62 @@ func (q *Queries) SignInOfRun(ctx context.Context, run string) ([]SigninRequest,
 	return items, nil
 }
 
+const signInOpen = `-- name: SignInOpen :many
+SELECT id, caller, who, chat, run, app, site, label, signers, reason, fields, asked, sources, reference, reader, unattended, changed, status, public_key, sealed_key, nonce, item, told, created_at, expires_at, closed_at, slot, by_owner FROM signin_requests WHERE status = 'pending' ORDER BY created_at, id LIMIT 500
+`
+
+func (q *Queries) SignInOpen(ctx context.Context) ([]SigninRequest, error) {
+	rows, err := q.db.QueryContext(ctx, signInOpen)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SigninRequest{}
+	for rows.Next() {
+		var i SigninRequest
+		if err := rows.Scan(
+			&i.ID,
+			&i.Caller,
+			&i.Who,
+			&i.Chat,
+			&i.Run,
+			&i.App,
+			&i.Site,
+			&i.Label,
+			&i.Signers,
+			&i.Reason,
+			&i.Fields,
+			&i.Asked,
+			&i.Sources,
+			&i.Reference,
+			&i.Reader,
+			&i.Unattended,
+			&i.Changed,
+			&i.Status,
+			&i.PublicKey,
+			&i.SealedKey,
+			&i.Nonce,
+			&i.Item,
+			&i.Told,
+			&i.CreatedAt,
+			&i.ExpiresAt,
+			&i.ClosedAt,
+			&i.Slot,
+			&i.ByOwner,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const signInOverdue = `-- name: SignInOverdue :many
 SELECT id FROM signin_requests WHERE status = 'pending' AND expires_at <= ? LIMIT 200
 `

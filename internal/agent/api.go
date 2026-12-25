@@ -302,12 +302,12 @@ func Register(s *api.Server, svc *Service) {
 			}
 			return &cardOut{Body: cardResult(ctx, res)}, nil
 		})
-	api.Register(s, api.Scoped(huma.Operation{OperationID: "agent-chat-cancel", Method: http.MethodPost, Path: "/api/v1/agent/chats/{id}/cancel", Summary: "Stop a running chat", Tags: tags}, "agent.chat"),
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "agent-chat-cancel", Method: http.MethodPost, Path: "/api/v1/agent/chats/{id}/cancel", Summary: "Stop a chat that runs or waits for the owner", Tags: tags}, "agent.chat"),
 		func(ctx context.Context, in *struct {
 			ID string `path:"id" maxLength:"40"`
 		},
 		) (*chatOut, error) {
-			svc.Cancel(in.ID)
+			svc.Stop(ctx, in.ID)
 			c, err := svc.Get(ctx, in.ID)
 			if err != nil {
 				return nil, errHTTP(err)
