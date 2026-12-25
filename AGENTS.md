@@ -48,6 +48,7 @@ Open work: [docs/PLAN.md](docs/PLAN.md). Run `make check` before considering a c
 - `internal/tunnel`: a tunnel in the owner's own Cloudflare account, made and taken back from the panel, and `fence`, the wall around its helper `cloudflared`, which has no network and reaches the two ports alone (DECISIONS 296)
 - `internal/backup/engine`: the contract of the program that will keep backups, with the seams to whatever starts it and to the places; `engine/restic` is it over restic, `enginetest` its fake, its suite and a local runner. Nothing uses it yet, the backups of today are `internal/backup`
 - `internal/backup/sftp`: `popcan sidecar sftp`, the SSH connection under restic's SFTP, with the host's key compared
+- `internal/backup/places`: where those backups will go (this server, another disk, SFTP, S3), the files with their secrets, the test of a place, and which server writes to an area
 - `internal/dialguard`: the named policies for the addresses the server's own outgoing connections may open; a new client that takes an address from anyone picks one (DECISIONS 280)
 - `internal/*`: one package per job; each has a `README.md`
 - `web/`: the panel (React 19, Vite, Tailwind 4); `web/vendor/label` and `web/vendor/translations` are vendored by `scripts/label.sh` and `scripts/translations.sh`; `web/src/api/api.gen.ts` and `openapi.json` are generated

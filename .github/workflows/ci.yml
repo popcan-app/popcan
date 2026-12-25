@@ -98,7 +98,7 @@ jobs:
       - uses: ./popcan/.github/actions/setup
         with:
           name: go-${{ matrix.shard }}
-          tools: go bun http:restic
+          tools: go bun http:restic http:rest-server http:versitygw
       - run: mise exec go bun -- make test-shard SHARD=${{ matrix.shard }} SHARDS=4
 
   files:
@@ -162,7 +162,7 @@ jobs:
       - uses: ./popcan/.github/actions/setup
         with:
           name: race
-          tools: go bun http:restic
+          tools: go bun http:restic http:rest-server http:versitygw
       - run: mise exec go bun -- make test-full
 
   cla:

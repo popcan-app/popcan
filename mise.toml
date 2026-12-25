@@ -15,3 +15,22 @@ linux-x64 = { url = "https://github.com/restic/restic/releases/download/v{{versi
 linux-arm64 = { url = "https://github.com/restic/restic/releases/download/v{{version}}/restic_{{version}}_linux_arm64.bz2", checksum = "sha256:1188daded239bccb5952a01d2ad33e77a0d3dc34f9d9fc1e7fdda618d44938ef" }
 macos-x64 = { url = "https://github.com/restic/restic/releases/download/v{{version}}/restic_{{version}}_darwin_amd64.bz2", checksum = "sha256:21f0070ef2bc6f3da2e33c070628e3e026e5237ba5fcddb1f9e0e8cabdd809d5" }
 macos-arm64 = { url = "https://github.com/restic/restic/releases/download/v{{version}}/restic_{{version}}_darwin_arm64.bz2", checksum = "sha256:0962c515acd9fb6937a658e9d8505200f72a6a0c6a2d334c0290b8002377dfb7" }
+
+# Two servers the tests of places run restic against.
+[tools."http:rest-server"]
+version = "0.15.0"
+
+[tools."http:rest-server".platforms]
+linux-x64 = { url = "https://github.com/restic/rest-server/releases/download/v{{version}}/rest-server_{{version}}_linux_amd64.tar.gz", checksum = "sha256:822e3d7211077305ec358a8c6548ef46307ae53f71bc6a4a6da72ac53e35e007" }
+linux-arm64 = { url = "https://github.com/restic/rest-server/releases/download/v{{version}}/rest-server_{{version}}_linux_arm64.tar.gz", checksum = "sha256:1ed250ee1cc6229ca0d22085616292233d9714d4820bf5e4c37e1b29fc4de8ea" }
+macos-x64 = { url = "https://github.com/restic/rest-server/releases/download/v{{version}}/rest-server_{{version}}_darwin_amd64.tar.gz", checksum = "sha256:d00e3476d604181f2fdbd826ff65fc150c16ae985b3b0f77b262df7e18b8a707" }
+macos-arm64 = { url = "https://github.com/restic/rest-server/releases/download/v{{version}}/rest-server_{{version}}_darwin_arm64.tar.gz", checksum = "sha256:044d862050281581b4fa73c2c5386cfaa084345e644d7091d7528653ce447152" }
+
+[tools."http:versitygw"]
+version = "1.12.0"
+
+[tools."http:versitygw".platforms]
+linux-x64 = { url = "https://github.com/versity/versitygw/releases/download/v{{version}}/versitygw_v{{version}}_Linux_x86_64.tar.gz", checksum = "sha256:15b44981a0e50e3c96eaa44c416b396a12122fe3f625e71f2db1c26cf36d508e" }
+linux-arm64 = { url = "https://github.com/versity/versitygw/releases/download/v{{version}}/versitygw_v{{version}}_Linux_arm64.tar.gz", checksum = "sha256:3d7f2cf798db0d50029af945a713cf0377b67a50d314b0ad3f4b0fe47970d7b6" }
+macos-x64 = { url = "https://github.com/versity/versitygw/releases/download/v{{version}}/versitygw_v{{version}}_Darwin_x86_64.tar.gz", checksum = "sha256:89f9e40c397aeeff7d83d9452782a42078210df14d29cd00b1d85144eff5aa9a" }
+macos-arm64 = { url = "https://github.com/versity/versitygw/releases/download/v{{version}}/versitygw_v{{version}}_Darwin_arm64.tar.gz", checksum = "sha256:82ac17ed41ab90feff4faf02c4e97ed9ef6bbfa5f20575171376deb54b40f6b3" }
