@@ -2144,6 +2144,13 @@
             "minimum": 0,
             "type": "integer"
           },
+          "held": {
+            "description": "Apps whose choice the phone refused. One that has an exit or is blocked goes through Popcan's rules all the same, without UDP",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "warnings": {
             "description": "no-dns-steering, routed-lookups-direct, udp-blocked-for-routed, blocklist-unavailable, exit-no-dns",
             "items": {
@@ -2156,6 +2163,7 @@
           "generation",
           "applied",
           "error",
+          "held",
           "features",
           "warnings",
           "appliedAt"
@@ -32273,6 +32281,17 @@
               "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$",
               "type": "string"
             }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "user",
+            "schema": {
+              "format": "int64",
+              "maximum": 999,
+              "minimum": 0,
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -32318,6 +32337,17 @@
               "maxLength": 256,
               "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$",
               "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "user",
+            "schema": {
+              "format": "int64",
+              "maximum": 999,
+              "minimum": 0,
+              "type": "integer"
             }
           }
         ],

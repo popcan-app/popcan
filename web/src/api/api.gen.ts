@@ -586,6 +586,8 @@ export type ApplyStatus = {
   error: string
   features: string[]
   generation: number
+  /** Apps whose choice the phone refused. One that has an exit or is blocked goes through Popcan's rules all the same, without UDP */
+  held: string[]
   /** no-dns-steering, routed-lookups-direct, udp-blocked-for-routed, blocklist-unavailable, exit-no-dns */
   warnings: string[]
 }
@@ -7204,13 +7206,13 @@ export function devicesAppsAccessSet(params: { package: string }, body: DeviceAp
 }
 
 /** Delete an app's cache */
-export function devicesAppsClearCache(params: { package: string }, options?: RequestOptions): Promise<void> {
-  return request<void>("POST", `/api/v1/device/apps/${encodeURIComponent(String(params.package))}/clear-cache`, undefined, undefined, options)
+export function devicesAppsClearCache(params: { package: string; user?: number }, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/device/apps/${encodeURIComponent(String(params.package))}/clear-cache`, { "user": params.user }, undefined, options)
 }
 
 /** Delete an app's data */
-export function devicesAppsClearData(params: { package: string }, options?: RequestOptions): Promise<void> {
-  return request<void>("POST", `/api/v1/device/apps/${encodeURIComponent(String(params.package))}/clear-data`, undefined, undefined, options)
+export function devicesAppsClearData(params: { package: string; user?: number }, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/device/apps/${encodeURIComponent(String(params.package))}/clear-data`, { "user": params.user }, undefined, options)
 }
 
 /** Which contacts an app can see */

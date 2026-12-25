@@ -35,7 +35,7 @@ func TestNetAgainstFake(t *testing.T) {
 	if err != nil || len(ns.Apps) != 1 || ns.Apps[0].Decrypting {
 		t.Fatal(ns, err)
 	}
-	if err := c.NetMitmWindow(ctx, []string{"com.example.notes"}, 60_000); err != nil {
+	if err := c.NetMitmWindow(ctx, []string{"com.example.notes"}, 0, 60_000); err != nil {
 		t.Fatal(err)
 	}
 	ns, err = c.NetDNSSet(ctx, 7402, true)
@@ -135,8 +135,8 @@ func TestNetValidation(t *testing.T) {
 			_, e := c.NetAppsSet(ctx, []deviceapi.NetAppChoice{{Package: "com.a.b", Route: &r}})
 			return e
 		}(),
-		"window":   c.NetMitmWindow(ctx, []string{"com.a.b"}, 31*60*1000),
-		"empty":    c.NetMitmWindow(ctx, nil, 1000),
+		"window":   c.NetMitmWindow(ctx, []string{"com.a.b"}, 0, 31*60*1000),
+		"empty":    c.NetMitmWindow(ctx, nil, 0, 1000),
 		"ca":       func() error { _, e := c.CAAdd(ctx, nil); return e }(),
 		"dns port": func() error { _, e := c.NetDNSSet(ctx, 70000, true); return e }(),
 		"vis mode": func() error {

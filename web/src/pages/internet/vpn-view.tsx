@@ -408,6 +408,11 @@ function DeviceStatus({ device }: { device: Device | undefined }) {
       >
         <ul className="grid gap-0.5">
           {s.error ? <li>{applyErrorText(s.error)}</li> : null}
+          {s.held.length > 0 ? (
+            <li>
+              <bdi>{t("internetp.applyError.partialApps", { apps: s.held.join(", ") })}</bdi>
+            </li>
+          ) : null}
           {s.warnings.map((w) => (
             <li key={w}>{warningText(w)}</li>
           ))}

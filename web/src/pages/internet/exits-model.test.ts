@@ -224,7 +224,8 @@ describe("safety and apply status", () => {
       expect(text).not.toContain("internetp.")
       expect(text).not.toContain("listener:")
     }
-    expect(applyErrorText("net.apps.set:busy")).toBe("The device refused a network change (net.apps.set:busy).")
+    expect(applyErrorText("net.apps.set:busy")).toContain("(net.apps.set:busy), so the latest network settings are not in force")
+    expect(applyErrorText("net.apps.set:partial")).toContain("some apps")
     expect(applyErrorText("")).toBe("")
   })
 })

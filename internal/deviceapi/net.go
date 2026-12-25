@@ -28,6 +28,7 @@ type NetDNS struct {
 
 type NetApp struct {
 	Package    string   `json:"package,omitempty"`
+	User       int      `json:"user,omitempty"`
 	UID        int      `json:"uid,omitempty"`
 	Packages   []string `json:"packages,omitempty"`
 	Route      string   `json:"route,omitempty"`
@@ -58,6 +59,7 @@ const (
 
 type NetAppChoice struct {
 	Package string  `json:"package"`
+	User    int     `json:"user,omitempty"`
 	UID     int     `json:"uid,omitempty"`
 	Route   *string `json:"route,omitempty"`
 	Mitm    *bool   `json:"mitm,omitempty"`
@@ -65,6 +67,10 @@ type NetAppChoice struct {
 	DNS     *bool   `json:"dns,omitempty"`
 	Remove  bool    `json:"-"`
 }
+
+func (a NetApp) Target() string { return FormatAppTarget(a.Package, a.User) }
+
+func (a NetAppChoice) Target() string { return FormatAppTarget(a.Package, a.User) }
 
 type CACert struct {
 	SHA256 string `json:"sha256"`
@@ -74,6 +80,7 @@ type CACert struct {
 const (
 	MaxNetApps    = 500
 	MaxNetChoices = 4096
+	perUser       = 100000
 )
 
 var (
@@ -136,7 +143,7 @@ func (c *Client) NetAppsSet(ctx context.Context, apps []NetAppChoice) (NetState,
 	}
 	items := make([]any, 0, len(apps))
 	for _, a := range apps {
-		if !ValidPackage(a.Package) || a.UID < 0 || (a.Decrypt != nil && *a.Decrypt != "always" && *a.Decrypt != "window") ||
+		if !ValidPackage(a.Package) || a.UID < 0 || !ValidProfileUser(a.User) || (a.UID > 0 && a.UID/perUser != a.User) || (a.Decrypt != nil && *a.Decrypt != "always" && *a.Decrypt != "window") ||
 			(a.Route != nil && !routeID.MatchString(*a.Route)) ||
 			(a.Remove && (a.Route != nil || a.Mitm != nil || a.Decrypt != nil || a.DNS != nil)) {
 			return NetState{}, ErrInvalid
@@ -148,6 +155,9 @@ func (c *Client) NetAppsSet(ctx context.Context, apps []NetAppChoice) (NetState,
 		item := map[string]any{"package": a.Package, "route": nil, "mitm": nil}
 		if a.UID > 0 {
 			item["uid"] = a.UID
+		}
+		if a.User > 0 {
+			item["user"] = a.User
 		}
 		if c.hello.Has("mitmWindows") {
 			item["decrypt"], item["mitmUntil"] = nil, nil
@@ -181,8 +191,8 @@ func (c *Client) NetDNSSet(ctx context.Context, port int, all bool) (NetState, e
 	return out, err
 }
 
-func (c *Client) NetMitmWindow(ctx context.Context, packages []string, durationMs int64) error {
-	if len(packages) == 0 || len(packages) > 64 || durationMs < 0 || durationMs > 30*60*1000 {
+func (c *Client) NetMitmWindow(ctx context.Context, packages []string, user int, durationMs int64) error {
+	if !ValidProfileUser(user) || len(packages) == 0 || len(packages) > 64 || durationMs < 0 || durationMs > 30*60*1000 {
 		return ErrInvalid
 	}
 	for _, p := range packages {
@@ -190,7 +200,11 @@ func (c *Client) NetMitmWindow(ctx context.Context, packages []string, durationM
 			return ErrInvalid
 		}
 	}
-	return c.Call(ctx, "net.mitm.window", map[string]any{"packages": packages, "durationMs": durationMs}, nil)
+	p := map[string]any{"packages": packages, "durationMs": durationMs}
+	if user > 0 {
+		p["user"] = user
+	}
+	return c.Call(ctx, "net.mitm.window", p, nil)
 }
 
 func (c *Client) CAList(ctx context.Context) ([]CACert, error) {

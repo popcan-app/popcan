@@ -6,6 +6,7 @@ import (
 	"maps"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
@@ -23,6 +24,7 @@ const (
 	firstAppUID     = 10000
 	lastAppUID      = 19999
 	firstInstallUID = 10200
+	perUser         = 100000
 )
 
 var netRouteID = regexp.MustCompile(`^[a-z0-9-]{1,32}$`)
@@ -47,9 +49,11 @@ type NetStep struct {
 
 const RouteReject = "reject"
 
+// Route is the way of an app, named as deviceapi.FormatAppTarget writes it.
 func (s NetStep) Route(pkg string) string {
+	base, user, _ := deviceapi.ParseAppTarget(pkg)
 	for _, u := range s.UIDs {
-		if slices.Contains(u.Packages, pkg) {
+		if u.UID/perUser == user && slices.Contains(u.Packages, base) {
 			return s.Routes[u.UID]
 		}
 	}
@@ -82,11 +86,47 @@ func ServeNet(s *Server, uids []deviceapi.NetUID, available deviceapi.NetAvailab
 	return &Net{s: s}
 }
 
+func userKey(user int, name string) string {
+	if user == 0 {
+		return name
+	}
+	return strconv.Itoa(user) + ":" + name
+}
+
+func splitKey(key string) (int, string) {
+	if head, rest, ok := strings.Cut(key, ":"); ok {
+		if user, err := strconv.Atoi(head); err == nil {
+			return user, rest
+		}
+	}
+	return 0, key
+}
+
+func keyTarget(key string) string {
+	user, name := splitKey(key)
+	return deviceapi.FormatAppTarget(name, user)
+}
+
+func sharedKey(key string) bool {
+	_, name := splitKey(key)
+	return strings.HasPrefix(name, "shared:")
+}
+
 func netKey(u deviceapi.NetUID) string {
 	if u.SharedUserID != "" {
-		return "shared:" + u.SharedUserID
+		return userKey(u.UID/perUser, "shared:"+u.SharedUserID)
 	}
-	return u.Packages[0]
+	return userKey(u.UID/perUser, u.Packages[0])
+}
+
+func netMember(u deviceapi.NetUID, key string) bool {
+	user, name := splitKey(key)
+	return u.UID/perUser == user && slices.Contains(u.Packages, name)
+}
+
+func netAppUID(uid int) bool {
+	app := uid % perUser
+	return uid >= firstAppUID && deviceapi.ValidProfileUser(uid/perUser) && app >= firstAppUID && app <= lastAppUID
 }
 
 func (st *State) netUID(uid int) (deviceapi.NetUID, bool) {
@@ -98,9 +138,9 @@ func (st *State) netUID(uid int) (deviceapi.NetUID, bool) {
 	return deviceapi.NetUID{}, false
 }
 
-func (st *State) netPackage(pkg string) (int, bool) {
+func (st *State) netPackage(pkg string, user int) (int, bool) {
 	for _, u := range st.NetUIDs {
-		if slices.Contains(u.Packages, pkg) {
+		if u.UID/perUser == user && slices.Contains(u.Packages, pkg) {
 			return u.UID, true
 		}
 	}
@@ -162,7 +202,7 @@ func (st *State) merged(u deviceapi.NetUID) (NetChoice, bool) {
 	}
 	missing, members := false, 0
 	for _, p := range slices.Sorted(slices.Values(u.Packages)) {
-		if c, ok := st.NetChoices[p]; ok {
+		if c, ok := st.NetChoices[userKey(u.UID/perUser, p)]; ok {
 			cands = append(cands, st.resolve(c))
 			members++
 		} else {
@@ -191,7 +231,7 @@ func (st *State) merged(u deviceapi.NetUID) (NetChoice, bool) {
 
 func (st *State) choice(key string) NetChoice {
 	for _, u := range st.NetUIDs {
-		if netKey(u) == key || (st.pending() && slices.Contains(u.Packages, key)) {
+		if netKey(u) == key || (st.pending() && netMember(u, key)) {
 			c, _ := st.merged(u)
 			return c
 		}
@@ -200,10 +240,11 @@ func (st *State) choice(key string) NetChoice {
 }
 
 func (st *State) installed(key string) bool {
-	if strings.HasPrefix(key, "shared:") {
+	if sharedKey(key) {
 		return slices.ContainsFunc(st.NetUIDs, func(u deviceapi.NetUID) bool { return netKey(u) == key })
 	}
-	_, ok := st.netPackage(key)
+	user, name := splitKey(key)
+	_, ok := st.netPackage(name, user)
 	return ok
 }
 
@@ -232,14 +273,16 @@ func (st *State) netApp(key string) deviceapi.NetApp {
 	}
 	a.DNS = st.Net.DNS != nil && a.Route == RouteDirect && (c.DNS == nil || *c.DNS)
 	for _, u := range st.NetUIDs {
-		if netKey(u) == key || (st.pending() && slices.Contains(u.Packages, key)) {
+		if netKey(u) == key || (st.pending() && netMember(u, key)) {
 			a.UID, a.Packages = u.UID, slices.Clone(u.Packages)
 		}
 	}
-	if !strings.HasPrefix(key, "shared:") {
-		a.Package = key
+	user, name := splitKey(key)
+	a.User = user
+	if !sharedKey(key) {
+		a.Package = name
 	}
-	a.Decrypting = a.Mitm && (a.Decrypt == "always" || slices.ContainsFunc(a.Packages, func(p string) bool { return st.MitmWindows[p] > 0 }))
+	a.Decrypting = a.Mitm && (a.Decrypt == "always" || slices.ContainsFunc(a.Packages, func(p string) bool { return st.MitmWindows[deviceapi.FormatAppTarget(p, user)] > 0 }))
 	return a
 }
 
@@ -275,8 +318,8 @@ func (s *Server) netStep(method string) {
 		step.NewApps = st.newApps()
 	}
 	for k, c := range st.NetChoices {
-		if !strings.HasPrefix(k, "shared:") && !st.installed(k) {
-			step.Stored[k] = *st.resolve(c).Route
+		if !sharedKey(k) && !st.installed(k) {
+			step.Stored[keyTarget(k)] = *st.resolve(c).Route
 		}
 	}
 	s.netSteps = append(s.netSteps, step)
@@ -406,8 +449,20 @@ func setField[T any](raw map[string]json.RawMessage, key string, dst **T, ok fun
 	return nil
 }
 
+func netUser(raw map[string]json.RawMessage) (int, error) {
+	user := 0
+	if b, ok := raw["user"]; ok && (json.Unmarshal(b, &user) != nil || !deviceapi.ValidProfileUser(user)) {
+		return 0, bad()
+	}
+	return user, nil
+}
+
 func (s *Server) netTarget(raw map[string]json.RawMessage) (deviceapi.NetUID, error) {
 	var none deviceapi.NetUID
+	user, err := netUser(raw)
+	if err != nil {
+		return none, err
+	}
 	uid := -1
 	b, hasUID := raw["uid"]
 	if hasUID && json.Unmarshal(b, &uid) != nil {
@@ -421,12 +476,12 @@ func (s *Server) netTarget(raw map[string]json.RawMessage) (deviceapi.NetUID, er
 		if slices.Contains(s.st.NetSystem, pkg) {
 			return none, bad()
 		}
-		owner, found := s.st.netPackage(pkg)
+		owner, found := s.st.netPackage(pkg, user)
 		if !found && !hasUID && s.st.pending() {
 			if !deviceapi.StorablePackage(pkg) {
 				return none, bad()
 			}
-			return deviceapi.NetUID{Packages: []string{pkg}}, nil
+			return deviceapi.NetUID{UID: user * perUser, Packages: []string{pkg}}, nil
 		}
 		if !found {
 			return none, notFound()
@@ -436,7 +491,7 @@ func (s *Server) netTarget(raw map[string]json.RawMessage) (deviceapi.NetUID, er
 		}
 		uid = owner
 	}
-	if uid < firstAppUID || uid > lastAppUID {
+	if !netAppUID(uid) {
 		return none, bad()
 	}
 	u, found := s.st.netUID(uid)
@@ -467,7 +522,7 @@ func (s *Server) netAppsSet(c *Call) (any, error) {
 		if c, ok := s.st.merged(u); ok {
 			ch = c
 			for _, p := range u.Packages {
-				delete(next, p)
+				delete(next, userKey(u.UID/perUser, p))
 			}
 		}
 		for _, err := range []error{
@@ -521,11 +576,16 @@ func (s *Server) netWindow(c *Call) (any, error) {
 		Packages   []string `json:"packages"`
 		DurationMs *int64   `json:"durationMs"`
 	}
-	if decode(c, &p) != nil || p.DurationMs == nil || *p.DurationMs < 0 || *p.DurationMs > netMaxWindowMs || len(p.Packages) == 0 || len(p.Packages) > netMaxList {
+	var raw map[string]json.RawMessage
+	if decode(c, &p) != nil || decode(c, &raw) != nil || p.DurationMs == nil || *p.DurationMs < 0 || *p.DurationMs > netMaxWindowMs || len(p.Packages) == 0 || len(p.Packages) > netMaxList {
 		return nil, bad()
 	}
+	user, err := netUser(raw)
+	if err != nil {
+		return nil, err
+	}
 	for _, pkg := range p.Packages {
-		if _, ok := s.st.netPackage(pkg); !ok {
+		if _, ok := s.st.netPackage(pkg, user); !ok {
 			return nil, notFound()
 		}
 	}
@@ -533,7 +593,7 @@ func (s *Server) netWindow(c *Call) (any, error) {
 		s.st.MitmWindows = map[string]int64{}
 	}
 	for _, pkg := range p.Packages {
-		s.st.MitmWindows[pkg] = *p.DurationMs
+		s.st.MitmWindows[deviceapi.FormatAppTarget(pkg, user)] = *p.DurationMs
 	}
 	return s.netCommit(c)
 }
@@ -558,10 +618,10 @@ func (s *Server) netInstall(u deviceapi.NetUID) {
 
 func (s *Server) netInstallPackage(pkg string) {
 	s.mu.Lock()
-	_, known := s.st.netPackage(pkg)
+	_, known := s.st.netPackage(pkg, 0)
 	uid := firstInstallUID
 	for _, u := range s.st.NetUIDs {
-		uid = max(uid, u.UID+1)
+		uid = max(uid, u.UID%perUser+1)
 	}
 	s.mu.Unlock()
 	if !known {
@@ -579,7 +639,7 @@ func (s *Server) netRemove(uid int) {
 
 func (s *Server) netUninstall(pkg string) {
 	s.mu.Lock()
-	uid, _ := s.st.netPackage(pkg)
+	uid, _ := s.st.netPackage(pkg, 0)
 	u, ok := s.st.netUID(uid)
 	s.mu.Unlock()
 	if !ok {

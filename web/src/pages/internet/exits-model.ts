@@ -236,6 +236,7 @@ const errorKeys: Record<string, MessageKey> = {
   "sidecar-state": "internetp.applyError.sidecar",
   "sidecar-stale": "internetp.applyError.sidecar",
   internal: "internetp.applyError.internal",
+  "net.apps.set:partial": "internetp.applyError.partial",
   "listener:tcp": "internetp.applyError.listenerTcp",
   "listener:dns": "internetp.applyError.listenerDns",
   "listener:dns-route": "internetp.applyError.listenerDnsRoute",

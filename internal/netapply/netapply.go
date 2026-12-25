@@ -45,6 +45,7 @@ const (
 	ScanEvery      = 5 * time.Second
 	AnswerEvery    = time.Second
 	MaxPending     = 4096
+	MaxSplits      = 128
 
 	SidecarWait   = 15 * time.Second
 	BlocklistWait = time.Minute
@@ -97,6 +98,7 @@ type Status struct {
 	Generation uint64    `json:"generation"`
 	Applied    uint64    `json:"applied"`
 	Error      string    `json:"error"`
+	Held       []string  `json:"held"`
 	Features   []string  `json:"features"`
 	Warnings   []string  `json:"warnings"`
 	AppliedAt  time.Time `json:"appliedAt"`
@@ -125,6 +127,7 @@ type device struct {
 	early     []string
 	polling   bool
 	down      map[string]bool
+	held      []string
 }
 
 type Applier struct {
@@ -371,7 +374,9 @@ func fingerprint(p netplan.Plan) string {
 	s.Generation = 0
 	windows := []string{}
 	for _, w := range p.MitmWindows {
-		windows = append(windows, w.Packages...)
+		for _, p := range w.Packages {
+			windows = append(windows, deviceapi.FormatAppTarget(p, w.User))
+		}
 	}
 	b, _ := json.Marshal(struct {
 		S         netplan.Sidecar
@@ -556,13 +561,17 @@ func (a *Applier) callDevice(ctx context.Context, features []string, plan netpla
 		if err != nil {
 			return step("net.routes.set", err)
 		}
+		var left []deviceapi.NetAppChoice
 		if plan.Stored {
-			if err = steerStored(ctx, c, plan, st); refused(err) {
-				err = steerApps(ctx, c, unstored(plan))
+			if left, err = steerStored(ctx, c, plan, st); refused(err) {
+				left, err = steerApps(ctx, c, unstored(plan))
 			}
 		} else {
-			err = steerApps(ctx, c, plan)
+			left, err = steerApps(ctx, c, plan)
 		}
+		d.dmu.Lock()
+		d.held = targetsOf(left)
+		d.dmu.Unlock()
 		if err != nil {
 			return err
 		}
@@ -573,32 +582,33 @@ func (a *Applier) callDevice(ctx context.Context, features []string, plan netpla
 		}
 		if has(features, "mitmWindows") {
 			for _, w := range plan.MitmWindows {
-				if err := c.NetMitmWindow(ctx, w.Packages, w.DurationMs); err != nil {
-					return step("net.mitm.window", err)
+				if werr := c.NetMitmWindow(ctx, w.Packages, w.User, w.DurationMs); werr != nil {
+					err = cmp.Or(err, step("net.mitm.window", werr))
 				}
 			}
 		}
-		return nil
+		if len(left) > 0 {
+			return &stepError{code: "net.apps.set:partial"}
+		}
+		return err
 	})
 }
 
-func steerApps(ctx context.Context, c *deviceapi.Client, plan netplan.Plan) error {
+func steerApps(ctx context.Context, c *deviceapi.Client, plan netplan.Plan) ([]deviceapi.NetAppChoice, error) {
 	setDefault := func() error {
 		_, err := c.NetDefaultSet(ctx, plan.Default, false)
 		return step("net.default.set", err)
 	}
 	if plan.Default != routing.ExitDirect {
 		if err := setDefault(); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	if err := setApps(ctx, c, steeredFirst(plan.Apps)); err != nil {
-		return err
+	left, err := setInstalled(ctx, c, plan, plan.Apps)
+	if err == nil && plan.Default == routing.ExitDirect && !slices.ContainsFunc(left, routed) {
+		err = setDefault()
 	}
-	if plan.Default == routing.ExitDirect {
-		return setDefault()
-	}
-	return nil
+	return left, err
 }
 
 func steeredFirst(apps []deviceapi.NetAppChoice) []deviceapi.NetAppChoice {
@@ -679,10 +689,13 @@ func (a *Applier) Status(ctx context.Context) (Status, error) {
 	if err != nil {
 		return Status{}, err
 	}
-	st := Status{Generation: rec.Generation, Applied: rec.Applied, Error: rec.Error, Features: []string{}, Warnings: rec.Warnings, AppliedAt: rec.AppliedAt}
+	st := Status{Generation: rec.Generation, Applied: rec.Applied, Error: rec.Error, Held: []string{}, Features: []string{}, Warnings: rec.Warnings, AppliedAt: rec.AppliedAt}
 	if fd, ok := a.fleetDevice(ctx); ok {
 		st.Features = slices.Clone(fd.Features)
 	}
+	a.d.dmu.Lock()
+	st.Held = append(st.Held, a.d.held...)
+	a.d.dmu.Unlock()
 	return st, nil
 }
 

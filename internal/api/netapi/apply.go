@@ -30,6 +30,7 @@ type ApplyStatus struct {
 	Generation uint64    `json:"generation"`
 	Applied    uint64    `json:"applied"`
 	Error      string    `json:"error"`
+	Held       []string  `json:"held" doc:"Apps whose choice the phone refused. One that has an exit or is blocked goes through Popcan's rules all the same, without UDP"`
 	Features   []string  `json:"features"`
 	Warnings   []string  `json:"warnings" doc:"no-dns-steering, routed-lookups-direct, udp-blocked-for-routed, blocklist-unavailable, exit-no-dns"`
 	AppliedAt  time.Time `json:"appliedAt"`

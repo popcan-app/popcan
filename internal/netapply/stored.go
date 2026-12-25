@@ -15,9 +15,9 @@ type storedCalls struct {
 	clear                   bool
 }
 
-func routeOnly(pkg string) deviceapi.NetAppChoice {
+func routeOnly(pkg string, user int) deviceapi.NetAppChoice {
 	route := netplan.RouteID
-	return deviceapi.NetAppChoice{Package: pkg, Route: &route}
+	return deviceapi.NetAppChoice{Package: pkg, User: user, Route: &route}
 }
 
 func loose(route string) bool { return route == "" || route == routing.ExitDirect }
@@ -26,7 +26,7 @@ func planStored(st deviceapi.NetState, plan netplan.Plan) storedCalls {
 	installed := map[string]bool{}
 	for _, u := range plan.Sidecar.UIDs {
 		for _, p := range u.Packages {
-			installed[p] = true
+			installed[deviceapi.FormatAppTarget(p, u.UID/100000)] = true
 		}
 	}
 	uids := map[int]bool{}
@@ -38,41 +38,41 @@ func planStored(st deviceapi.NetState, plan netplan.Plan) storedCalls {
 			uids[a.UID] = true
 		case a.Package == "":
 			out.clear = out.clear || loose(a.Route) == (plan.Default == netplan.RouteID)
-		case !installed[a.Package]:
-			have[a.Package] = a
+		case !installed[a.Target()]:
+			have[a.Target()] = a
 		}
 	}
 	want := map[string]deviceapi.NetAppChoice{}
 	for _, w := range plan.Pending {
-		want[w.Package] = w
+		want[w.Target()] = w
 	}
 	ix := netplan.NewIndex(&plan.Sidecar)
 	added := 0
-	for _, pkg := range slices.Sorted(maps.Keys(have)) {
-		a := have[pkg]
-		if w, ok := want[pkg]; ok {
+	for _, target := range slices.Sorted(maps.Keys(have)) {
+		a := have[target]
+		if w, ok := want[target]; ok {
 			if a.Route != netplan.RouteID {
-				out.tight = append(out.tight, routeOnly(pkg))
+				out.tight = append(out.tight, routeOnly(a.Package, a.User))
 			}
 			if a.Route != netplan.RouteID || a.Mitm != (w.Mitm != nil && *w.Mitm) {
 				out.set = append(out.set, w)
 			}
 			continue
 		}
-		protected := ix.MayLeaveDirect([]string{pkg})
+		protected := ix.MayLeaveDirect([]string{target})
 		switch {
 		case loose(a.Route) && protected && plan.Default != netplan.RouteID:
-			out.tight = append(out.tight, routeOnly(pkg))
-			out.set = append(out.set, routeOnly(pkg))
+			out.tight = append(out.tight, routeOnly(a.Package, a.User))
+			out.set = append(out.set, routeOnly(a.Package, a.User))
 		case loose(a.Route):
-			out.early = append(out.early, deviceapi.NetAppChoice{Package: pkg, Remove: true})
+			out.early = append(out.early, deviceapi.NetAppChoice{Package: a.Package, User: a.User, Remove: true})
 		case !protected:
-			out.late = append(out.late, deviceapi.NetAppChoice{Package: pkg, Remove: true})
+			out.late = append(out.late, deviceapi.NetAppChoice{Package: a.Package, User: a.User, Remove: true})
 		}
 	}
 	for _, w := range plan.Pending {
-		if _, ok := have[w.Package]; !ok {
-			out.tight = append(out.tight, routeOnly(w.Package))
+		if _, ok := have[w.Target()]; !ok {
+			out.tight = append(out.tight, routeOnly(w.Package, w.User))
 			out.set = append(out.set, w)
 			added++
 		}
@@ -129,7 +129,7 @@ func tightenStored(ctx context.Context, c *deviceapi.Client, plan netplan.Plan, 
 		flipped, cleared = flipped || f, true
 		calls = storedCalls{}
 		for _, w := range plan.Pending {
-			calls.tight = append(calls.tight, routeOnly(w.Package))
+			calls.tight = append(calls.tight, routeOnly(w.Package, w.User))
 		}
 	}
 	if err := setApps(ctx, c, calls.early); err != nil {
@@ -138,44 +138,48 @@ func tightenStored(ctx context.Context, c *deviceapi.Client, plan netplan.Plan, 
 	if err := setApps(ctx, c, calls.tight); err != nil {
 		return err
 	}
-	choices := tightened(before, plan, flipped, cleared)
-	if err := setApps(ctx, c, slices.DeleteFunc(slices.Clone(choices), func(x deviceapi.NetAppChoice) bool { return !routed(x) })); err != nil {
-		return err
-	}
-	return setApps(ctx, c, slices.DeleteFunc(choices, routed))
+	_, err := setInstalled(ctx, c, plan, tightened(before, plan, flipped, cleared))
+	return err
 }
 
-func steerStored(ctx context.Context, c *deviceapi.Client, plan netplan.Plan, st deviceapi.NetState) error {
+func steerStored(ctx context.Context, c *deviceapi.Client, plan netplan.Plan, st deviceapi.NetState) ([]deviceapi.NetAppChoice, error) {
 	if plan.Default != routing.ExitDirect {
 		var err error
 		if st, err = c.NetDefaultSet(ctx, plan.Default, false); err != nil {
-			return step("net.default.set", err)
+			return nil, step("net.default.set", err)
 		}
 	}
 	calls := planStored(st, plan)
 	if calls.clear {
 		if _, err := clearUnderRoute(ctx, c, st); err != nil {
-			return err
+			return nil, err
 		}
 		calls = storedCalls{set: plan.Pending}
 	}
-	for _, list := range [][]deviceapi.NetAppChoice{calls.early, calls.set, steeredFirst(plan.Apps), calls.late} {
+	for _, list := range [][]deviceapi.NetAppChoice{calls.early, calls.set} {
 		if err := setApps(ctx, c, list); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	if plan.Default != routing.ExitDirect {
-		return nil
-	}
-	st, err := c.NetDefaultSet(ctx, plan.Default, false)
+	left, err := setInstalled(ctx, c, plan, plan.Apps)
 	if err != nil {
-		return step("net.default.set", err)
+		return left, err
+	}
+	if err := setApps(ctx, c, calls.late); err != nil {
+		return left, err
+	}
+	if plan.Default != routing.ExitDirect || slices.ContainsFunc(left, routed) {
+		return left, nil
+	}
+	st, err = c.NetDefaultSet(ctx, plan.Default, false)
+	if err != nil {
+		return left, step("net.default.set", err)
 	}
 	if st.NewApps != deviceapi.NewAppsReject && slices.ContainsFunc(st.Apps, func(a deviceapi.NetApp) bool { return a.UID == 0 && !loose(a.Route) }) {
 		if _, err := c.NetDefaultSet(ctx, netplan.RouteID, false); err != nil {
-			return step("net.default.set", err)
+			return left, step("net.default.set", err)
 		}
-		return &stepError{code: "net.default.set:newApps"}
+		return left, &stepError{code: "net.default.set:newApps"}
 	}
-	return nil
+	return left, nil
 }

@@ -2988,6 +2988,8 @@ export type MessageKey =
   | "internetp.applyError.listenerDnsRoute"
   | "internetp.applyError.listenerMitm"
   | "internetp.applyError.listenerTcp"
+  | "internetp.applyError.partial"
+  | "internetp.applyError.partialApps"
   | "internetp.applyError.sidecar"
   | "internetp.applyError.unsupported"
   | "internetp.dns.all.description"
@@ -7754,6 +7756,7 @@ export interface MessageArgs {
   "internetp.ago.seconds": { count: number }
   "internetp.app.defaultExit": { exit: string | number }
   "internetp.applyError.device": { code: string | number }
+  "internetp.applyError.partialApps": { apps: string | number }
   "internetp.dns.allow.invalid": { domain: string | number }
   "internetp.dns.allow.tooMany": { count: number; max: number }
   "internetp.dns.custom.more": { number: number }

@@ -55,11 +55,83 @@ func tighten(ctx context.Context, c *deviceapi.Client, plan netplan.Plan) error 
 			cleared = true
 		}
 	}
-	choices := tightened(before, plan, flipped, cleared)
-	if err := setApps(ctx, c, slices.DeleteFunc(slices.Clone(choices), func(x deviceapi.NetAppChoice) bool { return !routed(x) })); err != nil {
-		return err
+	_, err = setInstalled(ctx, c, plan, tightened(before, plan, flipped, cleared))
+	return err
+}
+
+// setInstalled sends the choices of installed apps, the routed ones first, and returns those the phone refused. A
+// refused app that must not leave directly follows the default, which then goes to the sidecar.
+func setInstalled(ctx context.Context, c *deviceapi.Client, plan netplan.Plan, choices []deviceapi.NetAppChoice) ([]deviceapi.NetAppChoice, error) {
+	left, err := setEach(ctx, c, steeredFirst(choices))
+	if err != nil || !slices.ContainsFunc(left, routed) {
+		return left, err
 	}
-	return setApps(ctx, c, slices.DeleteFunc(choices, routed))
+	st, err := c.NetState(ctx)
+	if err != nil {
+		return left, step("net.state", err)
+	}
+	out := map[int]bool{}
+	for _, x := range left {
+		out[x.UID] = true
+	}
+	open := slices.ContainsFunc(left, func(x deviceapi.NetAppChoice) bool {
+		return routed(x) && slices.ContainsFunc(st.Apps, func(a deviceapi.NetApp) bool { return a.UID == x.UID && loose(a.Route) })
+	})
+	flipped := st.Default.Route != netplan.RouteID
+	switch {
+	case open:
+		if _, err := clearUnderRoute(ctx, c, st); err != nil {
+			return left, err
+		}
+	case flipped:
+		if _, err := c.NetDefaultSet(ctx, netplan.RouteID, false); err != nil {
+			return left, step("net.default.set", err)
+		}
+	default:
+		return left, nil
+	}
+	again := slices.DeleteFunc(tightened(st, plan, flipped, open), func(x deviceapi.NetAppChoice) bool { return out[x.UID] })
+	more, err := setEach(ctx, c, steeredFirst(again))
+	return append(left, more...), err
+}
+
+func setEach(ctx context.Context, c *deviceapi.Client, choices []deviceapi.NetAppChoice) ([]deviceapi.NetAppChoice, error) {
+	left := []deviceapi.NetAppChoice{}
+	splits := MaxSplits
+	var send func([]deviceapi.NetAppChoice) error
+	send = func(list []deviceapi.NetAppChoice) error {
+		_, err := c.NetAppsSet(ctx, list)
+		if err == nil {
+			return nil
+		}
+		if code := deviceapi.Code(err); code != "bad_params" && code != "not_found" {
+			return step("net.apps.set", err)
+		}
+		if len(list) == 1 || splits == 0 {
+			left = append(left, list...)
+			return nil
+		}
+		splits--
+		if err := send(list[:len(list)/2]); err != nil {
+			return err
+		}
+		return send(list[len(list)/2:])
+	}
+	for chunk := range slices.Chunk(choices, AppsChunk) {
+		if err := send(chunk); err != nil {
+			return left, err
+		}
+	}
+	return left, nil
+}
+
+func targetsOf(choices []deviceapi.NetAppChoice) []string {
+	out := []string{}
+	for _, x := range choices {
+		out = append(out, x.Target())
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 func setApps(ctx context.Context, c *deviceapi.Client, choices []deviceapi.NetAppChoice) error {
@@ -74,7 +146,7 @@ func setApps(ctx context.Context, c *deviceapi.Client, choices []deviceapi.NetAp
 func hasLooseLeftover(st deviceapi.NetState, plan netplan.Plan) bool {
 	ix := netplan.NewIndex(&plan.Sidecar)
 	return slices.ContainsFunc(st.Apps, func(a deviceapi.NetApp) bool {
-		return a.UID == 0 && a.Route == routing.ExitDirect && (a.Package == "" || ix.MayLeaveDirect([]string{a.Package}))
+		return a.UID == 0 && a.Route == routing.ExitDirect && (a.Package == "" || ix.MayLeaveDirect([]string{a.Target()}))
 	})
 }
 
@@ -111,7 +183,7 @@ func tightened(st deviceapi.NetState, plan netplan.Plan, flipped, cleared bool) 
 		if !cleared && cur.Route == route && (known || !flipped) {
 			continue
 		}
-		c := deviceapi.NetAppChoice{Package: want.Package, UID: want.UID, Route: &route}
+		c := deviceapi.NetAppChoice{Package: want.Package, User: want.User, UID: want.UID, Route: &route}
 		if cleared && cur.Mitm {
 			c.Mitm = &cur.Mitm
 			if cur.Decrypt != "" {
