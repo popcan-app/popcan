@@ -126,6 +126,8 @@ type Service struct {
 
 	mu       sync.Mutex
 	ceremony map[string]ceremony
+
+	ended func(ctx context.Context)
 }
 
 type ceremony struct {
@@ -140,6 +142,15 @@ func New(q *db.Queries, now func() time.Time) *Service {
 }
 
 func (s *Service) SetPolicy(p Policy) { s.policy = p }
+
+// OnEnd is told after sessions or a token ended, so that what they keep open can end too.
+func (s *Service) OnEnd(f func(ctx context.Context)) { s.ended = f }
+
+func (s *Service) Ended(ctx context.Context) {
+	if s.ended != nil {
+		s.ended(ctx)
+	}
+}
 
 func (s *Service) SessionTTL(ctx context.Context) time.Duration {
 	if s.policy != nil {
@@ -249,6 +260,7 @@ func (s *Service) Recover(ctx context.Context, token, password, ua string) (stri
 	if err := s.q.DeleteAllSessions(ctx); err != nil {
 		return "", err
 	}
+	s.Ended(ctx)
 	return s.newSession(ctx, ua)
 }
 
@@ -286,6 +298,7 @@ func (s *Service) ChangePassword(ctx context.Context, visitor, session, current,
 	if err := s.q.DeleteOtherSessions(ctx, HashToken(session)); err != nil {
 		return err
 	}
+	s.Ended(ctx)
 	return s.q.SetOwnerPassword(ctx, sql.NullString{String: hash, Valid: true})
 }
 
@@ -340,6 +353,7 @@ func (s *Service) newSession(ctx context.Context, ua string) (string, error) {
 }
 
 func (s *Service) Logout(ctx context.Context, token string) error {
+	defer s.Ended(ctx)
 	return s.q.DeleteSession(ctx, HashToken(token))
 }
 
@@ -480,6 +494,7 @@ func (s *Service) SetChatRights(ctx context.Context, id, rights string) error {
 }
 
 func (s *Service) RevokeAPIToken(ctx context.Context, id string) error {
+	defer s.Ended(ctx)
 	return s.q.RevokeAPIToken(ctx, db.RevokeAPITokenParams{RevokedAt: sql.NullInt64{Int64: s.now().Unix(), Valid: true}, ID: id})
 }
 

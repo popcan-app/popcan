@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"io"
 	"maps"
 	"net/http"
 	"net/url"
@@ -61,38 +62,56 @@ func (s *Server) Raw(scope string, h http.HandlerFunc) http.Handler {
 			return
 		}
 		ctx := context.WithValue(context.WithValue(r.Context(), requestKey, req), principalKey, p)
-		if p.Kind != "owner" && s.limit != nil {
-			var end func()
-			ctx, end = s.follow(ctx, p, scope)
-			defer end()
+		ctx, end := s.follow(ctx, p, token, scope)
+		defer end()
+		r = r.WithContext(ctx)
+		if r.Body != nil && r.Body != http.NoBody {
+			r.Body = followedBody{r.Body, ctx}
 		}
-		h(w, r.WithContext(ctx))
+		h(w, r)
 	})
 }
 
 type rawCall struct {
 	p      auth.Principal
+	token  string
 	scope  string
 	cancel context.CancelFunc
 }
 
-func (c *rawCall) check(ctx context.Context, limit Limit) {
-	if _, why := limit(ctx, c.p, "", c.scope, func() (string, bool) { return "", false }); why != "" {
+type followedBody struct {
+	io.ReadCloser
+	ctx context.Context
+}
+
+func (b followedBody) Read(p []byte) (int, error) {
+	if err := b.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return b.ReadCloser.Read(p)
+}
+
+func (s *Server) check(ctx context.Context, c *rawCall) {
+	if _, err := s.auth.Authenticate(ctx, c.token); err != nil {
+		c.cancel()
+		return
+	}
+	if _, why := s.limited(ctx, c.p, "", c.scope, false, nil); why != "" {
 		c.cancel()
 	}
 }
 
-// follow keeps a raw call where Recheck finds it. It is checked once more here, for an answer that changed meanwhile.
-func (s *Server) follow(ctx context.Context, p auth.Principal, scope string) (context.Context, func()) {
+// follow keeps a raw call where Recheck finds it. It is checked once more here, for what changed meanwhile.
+func (s *Server) follow(ctx context.Context, p auth.Principal, token, scope string) (context.Context, func()) {
 	ctx, cancel := context.WithCancel(ctx)
-	c := &rawCall{p: p, scope: scope, cancel: cancel}
+	c := &rawCall{p: p, token: token, scope: scope, cancel: cancel}
 	s.rawMu.Lock()
 	if s.raws == nil {
 		s.raws = map[*rawCall]struct{}{}
 	}
 	s.raws[c] = struct{}{}
 	s.rawMu.Unlock()
-	c.check(ctx, s.limit)
+	s.check(ctx, c)
 	return ctx, func() {
 		s.rawMu.Lock()
 		delete(s.raws, c)
@@ -101,13 +120,14 @@ func (s *Server) follow(ctx context.Context, p auth.Principal, scope string) (co
 	}
 }
 
-// Recheck ends the open streams of tokens that Limit refuses now.
+// Recheck ends the open raw calls whose session or token is gone, and those of tokens that Limit refuses now.
 func (s *Server) Recheck(ctx context.Context) {
+	ctx = context.WithoutCancel(ctx)
 	s.rawMu.Lock()
 	open := slices.Collect(maps.Keys(s.raws))
 	s.rawMu.Unlock()
 	for _, c := range open {
-		c.check(ctx, s.limit)
+		s.check(ctx, c)
 	}
 }
 

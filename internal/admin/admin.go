@@ -94,6 +94,7 @@ type Service struct {
 	resets   []func(context.Context) error
 	mayReset func(context.Context) error
 	forget   func(context.Context) (Forgotten, error)
+	ended    func(context.Context)
 }
 
 type Options struct {
@@ -107,12 +108,14 @@ type Options struct {
 	Phone   func(context.Context) doctor.Result
 	Secrets []string
 	Forget  func(ctx context.Context) (Forgotten, error)
+	// Ended is told after sessions were ended.
+	Ended func(ctx context.Context)
 }
 
 func New(o Options) *Service {
 	sec := slices.Clone(o.Secrets)
 	slices.Sort(sec)
-	return &Service{db: o.DB, q: o.Q, data: o.DataDir, version: o.Version, now: o.Now, started: o.Now(), probe: o.Probe, phone: o.Phone, secrets: sec, forget: o.Forget}
+	return &Service{db: o.DB, q: o.Q, data: o.DataDir, version: o.Version, now: o.Now, started: o.Now(), probe: o.Probe, phone: o.Phone, secrets: sec, forget: o.Forget, ended: o.Ended}
 }
 
 // MayReset sets what can still speak against a reset, before anything is erased.
@@ -153,6 +156,12 @@ func (s *Service) Sessions(ctx context.Context, current string) ([]AdminSession,
 	return out, nil
 }
 
+func (s *Service) sessionsEnded(ctx context.Context) {
+	if s.ended != nil {
+		s.ended(ctx)
+	}
+}
+
 func (s *Service) RevokeSession(ctx context.Context, id, current string) error {
 	if len(id) != sessionID {
 		return ErrNotFound
@@ -168,6 +177,7 @@ func (s *Service) RevokeSession(ctx context.Context, id, current string) error {
 		if current != "" && r.TokenHash == auth.HashToken(current) {
 			return ErrCurrent
 		}
+		defer s.sessionsEnded(ctx)
 		return s.q.DeleteSession(ctx, r.TokenHash)
 	}
 	return ErrNotFound
@@ -178,6 +188,7 @@ func (s *Service) RevokeOtherSessions(ctx context.Context, current string) (int,
 	if err != nil {
 		return 0, err
 	}
+	defer s.sessionsEnded(ctx)
 	cur := auth.HashToken(current)
 	n := 0
 	for _, r := range rows {
@@ -428,6 +439,7 @@ func (s *Service) Reset(ctx context.Context, confirm string) error {
 	if err := errors.Join(tx.Commit(), conn.Close()); err != nil {
 		return err
 	}
+	s.sessionsEnded(ctx)
 	var errs []error
 	for _, f := range s.resets {
 		errs = append(errs, f(ctx))

@@ -158,6 +158,7 @@ func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logg
 	a.Settings = settings.New(st.Q, now, settings.Builtin)
 	a.API = api.New(a.Auth)
 	a.API.SetLogger(log)
+	a.Auth.OnEnd(a.API.Recheck)
 	session.Register(a.API, a.Auth, a.setUpAt)
 	settingsapi.Register(a.API, a.Settings, a.recentOwner)
 	a.wireReach()
