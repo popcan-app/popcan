@@ -21,6 +21,7 @@ import {
   KeyValueRow,
   LoadError,
   OutputLog,
+  PhoneLayout,
   ProblemList,
   problemsToDiagnostics,
   RunList,
@@ -914,6 +915,7 @@ export default function SkillsPage({ match }: RouteProps) {
     () => (skill ? runsList({ skill: skill.slug, limit: 30 }) : Promise.resolve([])),
     4000,
   )
+  const [listed, setListed] = useState(slug ? undefined : "")
   const [expanded, setExpanded] = useState<readonly string[]>([])
   const [tabs, setTabs] = useState<string[]>([])
   const [active, setActive] = useState<string>()
@@ -957,6 +959,7 @@ export default function SkillsPage({ match }: RouteProps) {
   }
   const open = (id: string) => {
     if (!exists(id)) return
+    setListed(undefined)
     setReviewing(undefined)
     setActive(id)
     setExpanded([...new Set([...expanded, ...foldersOf(id)])])
@@ -1045,6 +1048,7 @@ export default function SkillsPage({ match }: RouteProps) {
                 onDeleted={() => {
                   setEdits((e) => dropSkill(e, skill.slug))
                   setSlug(undefined)
+                  setListed("")
                   list.reload()
                   remote.reload()
                 }}
@@ -1092,247 +1096,263 @@ export default function SkillsPage({ match }: RouteProps) {
       inspectorLabel={t("skillsp.side.info")}
       status={t("skillsp.summary", { count: skills.length, pending })}
     >
-      <div className="flex h-full min-h-0 min-w-0">
-        <nav
-          aria-label={t("skillsp.files")}
-          className="flex w-60 max-w-[40%] min-w-0 shrink-0 flex-col overflow-y-auto border-e border-border bg-background"
-        >
-          <div className="sticky top-0 z-10 flex min-h-9.5 min-w-0 items-center gap-1 border-b border-border bg-background px-3 py-1.5">
-            <h2 className="min-w-0 flex-1 truncate text-xs font-semibold">{t("skillsp.title")}</h2>
-            <IconButton label={t("skillsp.new.title")} size="sm" onClick={() => setNewOpen(true)}>
-              <Plus aria-hidden />
-            </IconButton>
-            <IconButton
-              label={t("skillsp.folder.title")}
-              size="sm"
-              disabled={!snap}
-              onClick={() => setFolderOpen(true)}
-            >
-              <FolderPlus aria-hidden />
-            </IconButton>
-          </div>
-          {list.error && !list.data ? (
-            <LoadError {...kitProps.loadError} onRetry={list.reload} />
-          ) : !list.data ? (
-            <p role="status" className="px-3 py-2 text-sm text-muted-foreground">
-              {t("app.loading")}
-            </p>
-          ) : (
-            <FileTree
-              {...kitProps.fileTree}
-              label={t("skillsp.files")}
-              nodes={tree}
-              statusLabels={kit.gitStatusMark.statusLabels}
-              expanded={skill ? [skill.slug, ...expanded] : expanded}
-              onExpandedChange={(ids) => {
-                setExpanded(ids.filter((id) => id.includes("/")))
-                const opened = ids.find((id) => !id.includes("/") && id !== skill?.slug)
-                if (opened) pickSkill(opened)
-              }}
-              selectedId={file ?? skill?.slug}
-              onSelect={open}
-            />
-          )}
-        </nav>
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          {skill && file ? (
-            <>
-              <EditorTabs
-                {...kitProps.editorTabs}
-                label={t("skillsp.openFiles")}
-                tabs={(openTabs.length ? openTabs : [file]).map((id) => ({
-                  id,
-                  label: splitId(id).path.split("/").at(-1) ?? id,
-                  title: id,
-                  dirty: statuses.has(id),
-                }))}
-                value={file}
-                onValueChange={(id) => {
-                  setReviewing(undefined)
-                  setActive(id)
+      <PhoneLayout
+        {...kitProps.phoneLayout}
+        view={listed === (slug ?? "") ? "list" : "detail"}
+        onBack={() => setListed(slug ?? "")}
+        backLabel={t("skillsp.files")}
+        listWidth="min(15rem,40%)"
+        listLabel={t("skillsp.files")}
+        detailLabel={skill?.slug ?? t("skillsp.empty.title")}
+        list={
+          <div className="flex min-w-0 flex-col">
+            <div className="sticky top-0 z-10 flex min-h-9.5 min-w-0 items-center gap-1 border-b border-border bg-background px-3 py-1.5">
+              <h2 className="min-w-0 flex-1 truncate text-xs font-semibold">{t("skillsp.title")}</h2>
+              <IconButton label={t("skillsp.new.title")} size="sm" onClick={() => setNewOpen(true)}>
+                <Plus aria-hidden />
+              </IconButton>
+              <IconButton
+                label={t("skillsp.folder.title")}
+                size="sm"
+                disabled={!snap}
+                onClick={() => setFolderOpen(true)}
+              >
+                <FolderPlus aria-hidden />
+              </IconButton>
+            </div>
+            {list.error && !list.data ? (
+              <LoadError {...kitProps.loadError} onRetry={list.reload} />
+            ) : !list.data ? (
+              <p role="status" className="px-3 py-2 text-sm text-muted-foreground">
+                {t("app.loading")}
+              </p>
+            ) : (
+              <FileTree
+                {...kitProps.fileTree}
+                label={t("skillsp.files")}
+                nodes={tree}
+                statusLabels={kit.gitStatusMark.statusLabels}
+                expanded={skill ? [skill.slug, ...expanded] : expanded}
+                onExpandedChange={(ids) => {
+                  setExpanded(ids.filter((id) => id.includes("/")))
+                  const opened = ids.find((id) => !id.includes("/") && id !== skill?.slug)
+                  if (opened) {
+                    pickSkill(opened)
+                    setListed(opened)
+                  }
                 }}
-                onClose={(id) => setTabs(tabs.filter((x) => x !== id))}
-                actions={
-                  <div className="flex items-center gap-1.5">
-                    <Button size="sm" variant="ghost" onClick={check}>
-                      {t("skillsp.check")}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="primary"
-                      loading={saving === here}
-                      disabled={changes.length === 0 || conflicts.length > 0 || saving !== undefined}
-                      onClick={() => commit(edits)}
-                    >
-                      {t("common.action.save")}
-                    </Button>
-                  </div>
-                }
+                selectedId={file ?? skill?.slug}
+                onSelect={open}
               />
-              <div className="flex min-h-8 min-w-0 items-center gap-2 border-b border-border px-3.5 py-1">
-                <span className="min-w-0 flex-1 truncate font-mono text-2xs text-muted-foreground">
-                  {file.split("/").join(" › ")}
-                </span>
-                {statuses.has(file) && !shownReview && (
-                  <InlineConfirm
-                    {...kitProps.inlineConfirm}
-                    key={file}
-                    label={t("skillsp.discard.label")}
-                    question={t("skillsp.discard.question")}
-                    confirmLabel={t("skillsp.discard.confirm")}
-                    icon={<Undo2 aria-hidden />}
-                    disabled={saving === here}
-                    onConfirm={() => setEdits((e) => dropEdit(e, file))}
-                  />
-                )}
+            )}
+            {list.data && skills.length === 0 && (
+              <div className="@3xl/phone-layout:hidden">
+                <NoFile list={list} files={files} />
               </div>
-              {saveError && side !== "git" && (
-                <p role="alert" className="border-b border-border px-3.5 py-1.5 text-sm text-danger">
-                  {saveError}
-                </p>
-              )}
-              {conflict && !shownReview && (
-                <Callout
-                  className="m-2 shrink-0"
-                  tone="warn"
-                  icon={warnIcon}
-                  title={t("skillsp.conflict.title", { file: conflict })}
+            )}
+          </div>
+        }
+        detail={
+          <div className="flex h-full min-h-0 min-w-0 flex-col">
+            {skill && file ? (
+              <>
+                <EditorTabs
+                  {...kitProps.editorTabs}
+                  label={t("skillsp.openFiles")}
+                  tabs={(openTabs.length ? openTabs : [file]).map((id) => ({
+                    id,
+                    label: splitId(id).path.split("/").at(-1) ?? id,
+                    title: id,
+                    dirty: statuses.has(id),
+                  }))}
+                  value={file}
+                  onValueChange={(id) => {
+                    setReviewing(undefined)
+                    setActive(id)
+                  }}
+                  onClose={(id) => setTabs(tabs.filter((x) => x !== id))}
                   actions={
-                    <>
+                    <div className="flex items-center gap-1.5">
+                      <Button size="sm" variant="ghost" onClick={check}>
+                        {t("skillsp.check")}
+                      </Button>
                       <Button
                         size="sm"
-                        onClick={() =>
-                          setEdits((e) => keepMine(e, `${here}/${conflict}`, base.get(`${here}/${conflict}`)))
-                        }
+                        variant="primary"
+                        loading={saving === here}
+                        disabled={changes.length === 0 || conflicts.length > 0 || saving !== undefined}
+                        onClick={() => commit(edits)}
                       >
-                        {t("skillsp.conflict.mine")}
+                        {t("common.action.save")}
                       </Button>
-                      <Button size="sm" onClick={() => setEdits((e) => dropEdit(e, `${here}/${conflict}`))}>
-                        {t("skillsp.conflict.saved")}
-                      </Button>
-                    </>
+                    </div>
                   }
-                >
-                  {t("skillsp.conflict.description")}
-                </Callout>
-              )}
-              {retryReview && (
-                <LoadError
-                  {...kitProps.loadError}
-                  className="m-2 shrink-0"
-                  title={t("skillsp.review.failed")}
-                  onRetry={retryReview}
                 />
-              )}
-              {review && review.files.length > 0 && !shownReview && (
-                <div className="flex min-w-0 flex-wrap items-center gap-2 border-b border-border px-3.5 py-1.5">
-                  <p className="min-w-0 flex-1 text-sm">{t("skillsp.review.offer")}</p>
-                  <Button size="sm" onClick={startReview}>
-                    <ScanEye aria-hidden />
-                    {t("skillsp.review.open")}
-                  </Button>
-                </div>
-              )}
-              {shownReview ? (
-                <ReviewPane
-                  key={`${here}:${shownReview.reviewHash}`}
-                  skill={skill}
-                  review={shownReview}
-                  latest={review}
-                  onLatest={(next) => setReviewing(next.files.length > 0 ? next : undefined)}
-                  onOpenFile={(path) => open(`${here}/${path}`)}
-                  onClose={() => setReviewing(undefined)}
-                  onDone={() => {
-                    setReviewing(undefined)
-                    list.reload()
-                    remote.reload()
-                  }}
-                  onStale={() => {
-                    list.reload()
-                    reviewQuery.reload()
-                  }}
-                />
-              ) : (
-                <SkillEditor
-                  key={file}
-                  file={file}
-                  source={source}
-                  problems={problems}
-                  onChange={(v) => {
-                    if (saveError) setError(here, undefined)
-                    setEdits((e) => editFile(e, file, v, base.get(file), saving === here))
-                  }}
-                  onSave={(v) => {
-                    const next = editFile(edits, file, v, base.get(file), saving === here)
-                    setEdits(() => next)
-                    commit(next)
-                  }}
-                />
-              )}
-            </>
-          ) : (
-            <div className="grid min-h-0 flex-1 place-items-center">
-              <NoFile list={list} files={files} />
-            </div>
-          )}
-          <BottomPanel
-            {...kitProps.bottomPanel}
-            label={t("skillsp.bottom")}
-            value={bottom}
-            onValueChange={setBottom}
-            className="h-47.5 shrink-0"
-            actions={
-              run && bottom === "output" ? (
-                <div className="flex min-w-0 items-center gap-1.5">
-                  <RepairButton key={run.id} run={run} onStarted={runs.reload} />
-                  {run.work && (
-                    <Button size="sm" variant="ghost" onClick={() => setTracing(run.id)}>
-                      <ListTree aria-hidden />
-                      {t("skillsp.trace.open")}
-                    </Button>
+                <div className="flex min-h-8 min-w-0 items-center gap-2 border-b border-border px-3.5 py-1">
+                  <span className="min-w-0 flex-1 truncate font-mono text-2xs text-muted-foreground">
+                    {file.split("/").join(" › ")}
+                  </span>
+                  {statuses.has(file) && !shownReview && (
+                    <InlineConfirm
+                      {...kitProps.inlineConfirm}
+                      key={file}
+                      label={t("skillsp.discard.label")}
+                      question={t("skillsp.discard.question")}
+                      confirmLabel={t("skillsp.discard.confirm")}
+                      icon={<Undo2 aria-hidden />}
+                      disabled={saving === here}
+                      onConfirm={() => setEdits((e) => dropEdit(e, file))}
+                    />
                   )}
                 </div>
-              ) : undefined
-            }
-            runs={
-              <Loaded q={runs}>
-                {(all) => (
-                  <RunList
-                    {...kitProps.runList}
-                    label={t("tasks.runs.title")}
-                    runs={all.map((r) => runSummary(r, (at) => when(at, now)))}
-                    onOpen={(id) => {
-                      setRunId(id)
-                      setBottom("output")
-                    }}
-                    empty={t("tasks.runs.none")}
+                {saveError && side !== "git" && (
+                  <p role="alert" className="border-b border-border px-3.5 py-1.5 text-sm text-danger">
+                    {saveError}
+                  </p>
+                )}
+                {conflict && !shownReview && (
+                  <Callout
+                    className="m-2 shrink-0"
+                    tone="warn"
+                    icon={warnIcon}
+                    title={t("skillsp.conflict.title", { file: conflict })}
+                    actions={
+                      <>
+                        <Button
+                          size="sm"
+                          onClick={() =>
+                            setEdits((e) => keepMine(e, `${here}/${conflict}`, base.get(`${here}/${conflict}`)))
+                          }
+                        >
+                          {t("skillsp.conflict.mine")}
+                        </Button>
+                        <Button size="sm" onClick={() => setEdits((e) => dropEdit(e, `${here}/${conflict}`))}>
+                          {t("skillsp.conflict.saved")}
+                        </Button>
+                      </>
+                    }
+                  >
+                    {t("skillsp.conflict.description")}
+                  </Callout>
+                )}
+                {retryReview && (
+                  <LoadError
+                    {...kitProps.loadError}
+                    className="m-2 shrink-0"
+                    title={t("skillsp.review.failed")}
+                    onRetry={retryReview}
                   />
                 )}
-              </Loaded>
-            }
-            output={
-              <OutputLog
-                {...kitProps.outputLog}
-                label={t("skillsp.output")}
-                lines={outputOf(run)}
-                live={run?.status === "running"}
-                empty={t("skillsp.noOutput")}
-              />
-            }
-            problems={
-              <ProblemList
-                {...kitProps.problemList}
-                label={t("skillsp.problems")}
-                severityLabels={kit.problemList.severityLabels}
-                problems={problems}
-                onSelect={(p) => p.file && open(p.file)}
-                empty={t("skillsp.noProblems")}
-              />
-            }
-            problemCount={problems.length}
-          />
-        </div>
-      </div>
+                {review && review.files.length > 0 && !shownReview && (
+                  <div className="flex min-w-0 flex-wrap items-center gap-2 border-b border-border px-3.5 py-1.5">
+                    <p className="min-w-0 flex-1 text-sm">{t("skillsp.review.offer")}</p>
+                    <Button size="sm" onClick={startReview}>
+                      <ScanEye aria-hidden />
+                      {t("skillsp.review.open")}
+                    </Button>
+                  </div>
+                )}
+                {shownReview ? (
+                  <ReviewPane
+                    key={`${here}:${shownReview.reviewHash}`}
+                    skill={skill}
+                    review={shownReview}
+                    latest={review}
+                    onLatest={(next) => setReviewing(next.files.length > 0 ? next : undefined)}
+                    onOpenFile={(path) => open(`${here}/${path}`)}
+                    onClose={() => setReviewing(undefined)}
+                    onDone={() => {
+                      setReviewing(undefined)
+                      list.reload()
+                      remote.reload()
+                    }}
+                    onStale={() => {
+                      list.reload()
+                      reviewQuery.reload()
+                    }}
+                  />
+                ) : (
+                  <SkillEditor
+                    key={file}
+                    file={file}
+                    source={source}
+                    problems={problems}
+                    onChange={(v) => {
+                      if (saveError) setError(here, undefined)
+                      setEdits((e) => editFile(e, file, v, base.get(file), saving === here))
+                    }}
+                    onSave={(v) => {
+                      const next = editFile(edits, file, v, base.get(file), saving === here)
+                      setEdits(() => next)
+                      commit(next)
+                    }}
+                  />
+                )}
+              </>
+            ) : (
+              <div className="grid min-h-0 flex-1 place-items-center">
+                <NoFile list={list} files={files} />
+              </div>
+            )}
+            <BottomPanel
+              {...kitProps.bottomPanel}
+              label={t("skillsp.bottom")}
+              value={bottom}
+              onValueChange={setBottom}
+              className="h-47.5 shrink-0"
+              actions={
+                run && bottom === "output" ? (
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <RepairButton key={run.id} run={run} onStarted={runs.reload} />
+                    {run.work && (
+                      <Button size="sm" variant="ghost" onClick={() => setTracing(run.id)}>
+                        <ListTree aria-hidden />
+                        {t("skillsp.trace.open")}
+                      </Button>
+                    )}
+                  </div>
+                ) : undefined
+              }
+              runs={
+                <Loaded q={runs}>
+                  {(all) => (
+                    <RunList
+                      {...kitProps.runList}
+                      label={t("tasks.runs.title")}
+                      runs={all.map((r) => runSummary(r, (at) => when(at, now)))}
+                      onOpen={(id) => {
+                        setRunId(id)
+                        setBottom("output")
+                      }}
+                      empty={t("tasks.runs.none")}
+                    />
+                  )}
+                </Loaded>
+              }
+              output={
+                <OutputLog
+                  {...kitProps.outputLog}
+                  label={t("skillsp.output")}
+                  lines={outputOf(run)}
+                  live={run?.status === "running"}
+                  empty={t("skillsp.noOutput")}
+                />
+              }
+              problems={
+                <ProblemList
+                  {...kitProps.problemList}
+                  label={t("skillsp.problems")}
+                  severityLabels={kit.problemList.severityLabels}
+                  problems={problems}
+                  onSelect={(p) => p.file && open(p.file)}
+                  empty={t("skillsp.noProblems")}
+                />
+              }
+              problemCount={problems.length}
+            />
+          </div>
+        }
+      />
       {run?.work && tracing === run.id && (
         <RunTraceSheet run={run} work={run.work} onClose={() => setTracing(undefined)} />
       )}
@@ -1346,6 +1366,7 @@ export default function SkillsPage({ match }: RouteProps) {
           onCreate={(path) => {
             const id = `${skill.slug}/${path}`
             setEdits((e) => editFile(e, id, starterOf(path), undefined))
+            setListed(undefined)
             setReviewing(undefined)
             setActive(id)
             setTabs([...tabs, id])

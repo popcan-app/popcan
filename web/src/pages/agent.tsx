@@ -13,6 +13,7 @@ import {
   KeyValueList,
   KeyValueRow,
   LoadError,
+  PhoneLayout,
   ScrollArea,
   SegmentedControl,
   SegmentedControlItem,
@@ -26,6 +27,7 @@ import {
   Switch,
   Tag,
   TokenList,
+  type PhoneLayoutView,
 } from "@popcan/ui"
 import { Bot, ChevronDown, KeyRound, Square } from "lucide-react"
 import { useEffect, useRef, useState, type ReactNode } from "react"
@@ -377,70 +379,89 @@ function Chats({
     conn?.name ?? t("agentp.builtIn"),
   )
   useSpeakReplies(id, view.data?.items)
+  const [pane, setPane] = useState<PhoneLayoutView>("detail")
   const canSend = chats.ready && chats.placed && !byClient
   return (
-    <div className="grid h-full min-h-0 grid-cols-[minmax(0,16.25rem)_minmax(0,1fr)]">
-      <ChatList chats={list.data} failed={list.error !== undefined} selected={id} onRetry={list.reload} />
-      <div className="flex min-h-0 min-w-0 flex-col">
-        {id && view.error && !view.data ? (
-          <LoadError {...kitProps.loadError} onRetry={view.reload} />
-        ) : (
-          <ChatLog
-            chat={id}
-            items={view.data?.items}
-            writing={view.data?.writing}
-            running={live}
-            youLabel={chat?.client}
-            agentLabel={conn?.name ?? t("agentp.builtIn")}
-          />
-        )}
-        <div className="grid gap-1.5 px-4.5 pb-3.5">
-          {view.data && id ? <ChatRequests items={view.data.pending} onDone={view.reload} /> : null}
-          {error && (
-            <p role="alert" className="text-sm text-danger">
-              {error}
-            </p>
-          )}
-          {canSend ? (
-            <ChatVoice
-              onDraft={chats.dictate}
-              onSend={(text) => {
-                if (!live) chats.send(text)
-              }}
-              onStop={chat && live ? () => chats.act(agentChatCancel({ id: chat.id })) : undefined}
+    <PhoneLayout
+      {...kitProps.phoneLayout}
+      view={pane}
+      onBack={() => setPane("list")}
+      backLabel={t("agent.chats.title")}
+      detailTitle={chat?.title || t("agent.chats.new")}
+      listWidth="16.25rem"
+      listLabel={t("agent.chats.title")}
+      detailLabel={chat?.title || t("agent.chats.new")}
+      list={
+        <ChatList
+          chats={list.data}
+          failed={list.error !== undefined}
+          selected={id}
+          onRetry={list.reload}
+          onPick={setPane}
+        />
+      }
+      detail={
+        <div className="flex h-full min-h-0 min-w-0 flex-col">
+          {id && view.error && !view.data ? (
+            <LoadError {...kitProps.loadError} onRetry={view.reload} />
+          ) : (
+            <ChatLog
+              chat={id}
+              items={view.data?.items}
+              writing={view.data?.writing}
+              running={live}
+              youLabel={chat?.client}
+              agentLabel={conn?.name ?? t("agentp.builtIn")}
             />
-          ) : null}
-          <ChatComposer
-            {...kitProps.chatComposer}
-            value={chats.draft}
-            onValueChange={chats.setDraft}
-            placeholder={t("agent.chats.placeholder")}
-            context={
-              <PickChip
-                label={t("agent.inspector.chat.agent")}
-                icon={<Bot aria-hidden />}
-                text={conn?.name ?? t("agentp.chat.noModel")}
-                value={conn?.id ?? ""}
-                options={connections.map((c) => [c.id, c.name] as const)}
-                disabled={live || connections.length === 0}
-                onPick={(connection) => setPick({ connection })}
+          )}
+          <div className="grid gap-1.5 px-4.5 pb-3.5">
+            {view.data && id ? <ChatRequests items={view.data.pending} onDone={view.reload} /> : null}
+            {error && (
+              <p role="alert" className="text-sm text-danger">
+                {error}
+              </p>
+            )}
+            {canSend ? (
+              <ChatVoice
+                onDraft={chats.dictate}
+                onSend={(text) => {
+                  if (!live) chats.send(text)
+                }}
+                onStop={chat && live ? () => chats.act(agentChatCancel({ id: chat.id })) : undefined}
               />
-            }
-            onSend={chats.send}
-            running={live}
-            onStop={chat ? () => chats.act(agentChatCancel({ id: chat.id })) : undefined}
-            disabled={!canSend}
-            busyReason={
-              byClient
-                ? t("agentp.chat.clientOnly", { name: chat.client ?? "" })
-                : chats.ready
-                  ? undefined
-                  : t("agentp.chat.notReady")
-            }
-          />
+            ) : null}
+            <ChatComposer
+              {...kitProps.chatComposer}
+              value={chats.draft}
+              onValueChange={chats.setDraft}
+              placeholder={t("agent.chats.placeholder")}
+              context={
+                <PickChip
+                  label={t("agent.inspector.chat.agent")}
+                  icon={<Bot aria-hidden />}
+                  text={conn?.name ?? t("agentp.chat.noModel")}
+                  value={conn?.id ?? ""}
+                  options={connections.map((c) => [c.id, c.name] as const)}
+                  disabled={live || connections.length === 0}
+                  onPick={(connection) => setPick({ connection })}
+                />
+              }
+              onSend={chats.send}
+              running={live}
+              onStop={chat ? () => chats.act(agentChatCancel({ id: chat.id })) : undefined}
+              disabled={!canSend}
+              busyReason={
+                byClient
+                  ? t("agentp.chat.clientOnly", { name: chat.client ?? "" })
+                  : chats.ready
+                    ? undefined
+                    : t("agentp.chat.notReady")
+              }
+            />
+          </div>
         </div>
-      </div>
-    </div>
+      }
+    />
   )
 }
 

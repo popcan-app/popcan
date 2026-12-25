@@ -12,6 +12,7 @@ import {
   KindPicker,
   LoadError,
   Meter,
+  PhoneLayout,
   RunStrip,
   RunTimeline,
   ScheduleEditor,
@@ -907,170 +908,177 @@ export default function TasksPage({ match }: RouteProps) {
       inspectorLabel={t("tasks.page.inspectorLabel")}
       status={<span className="tabular-nums">{t("tasks.page.status", { active, running })}</span>}
     >
-      <div className="flex h-full min-h-0 min-w-0">
-        <nav
-          aria-label={t("tasks.list.label")}
-          className="w-80 max-w-[45%] min-w-0 shrink-0 overflow-y-auto border-e border-border bg-background p-1.5"
-        >
-          {list.error && !list.data ? (
-            <LoadError {...kitProps.loadError} onRetry={list.reload} />
-          ) : shown.length === 0 && !list.loading ? (
-            <Empty
-              icon={listIcon}
-              title={t("tasks.list.empty.title")}
-              description={t("tasks.list.empty.description")}
-            />
-          ) : (
-            <ul className="grid min-w-0 gap-px">
-              {shown.map((x) => (
-                <li key={x.id} className="min-w-0">
-                  <TaskRow
-                    {...kitProps.taskRow}
-                    name={x.name}
-                    kind={x.kind}
-                    schedule={rowSchedule(describeStart(x), x)}
-                    next={x.nextAt ? when(x.nextAt, now) : undefined}
-                    status={taskStatus(x.lastStatus)}
-                    enabled={x.enabled}
-                    selected={x.id === task?.id}
-                    onClick={() => {
-                      setSelectedId(x.id)
-                      setRunId(undefined)
-                    }}
-                  />
-                </li>
-              ))}
-            </ul>
-          )}
-        </nav>
-        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto px-4.5 py-4">
-          {task ? (
-            <TaskDetail
-              name={task.name}
-              kind={task.kind}
-              status={taskStatus(task.lastStatus)}
-              tags={
-                task.profile > 0 || task.agent || note || resting || fromSkill ? (
-                  <>
-                    {note ? <Tag>{note}</Tag> : null}
-                    {resting ? <Tag>{t("tasks.detail.resting", { time: when(resting, now) })}</Tag> : null}
-                    {fromSkill ? (
-                      <Tag>
-                        <span className="min-w-0 truncate">{t("tasks.detail.fromSkill", { slug: fromSkill })}</span>
-                      </Tag>
-                    ) : null}
-                    {task.agent ? (
-                      <Tag>
-                        <Bot aria-hidden />
-                        <span className="min-w-0 truncate">
-                          {t("tasks.detail.madeBy", { name: madeBy(task) ?? "" })}
-                        </span>
-                      </Tag>
-                    ) : null}
-                    {task.profile > 0 ? (
-                      <Tag>
-                        <Smartphone aria-hidden />
-                        <span className="min-w-0 truncate">{profileLabel(task.profile, profileList)}</span>
-                      </Tag>
-                    ) : null}
-                  </>
-                ) : undefined
-              }
-              actions={
-                <>
-                  <Switch
-                    aria-label={t("tasks.detail.enabled")}
-                    checked={task.enabled}
-                    onCheckedChange={(on) => act(tasksEnable({ id: task.id }, { enabled: on }))}
-                  />
-                  {byHand && (
-                    <Button
-                      variant={task.kind === "agent" ? "agent" : "primary"}
-                      onClick={() => act(tasksRun({ id: task.id }))}
-                    >
-                      <Play aria-hidden />
-                      <span className="truncate">{t("tasks.detail.runNow")}</span>
-                    </Button>
-                  )}
-                  {!fromSkill && (
-                    <ConfirmDelete
-                      key={task.id}
-                      question={t("tasks.detail.deleteQuestion")}
-                      onConfirm={() => {
-                        act(tasksDelete({ id: task.id }))
-                        setSelectedId(undefined)
+      <PhoneLayout
+        {...kitProps.phoneLayout}
+        view={selectedId ? "detail" : "list"}
+        onBack={() => setSelectedId(undefined)}
+        listWidth="min(20rem,45%)"
+        listLabel={t("tasks.list.label")}
+        detailLabel={task?.name ?? t("tasks.detail.empty.title")}
+        list={
+          <div className="min-w-0 p-1.5">
+            {list.error && !list.data ? (
+              <LoadError {...kitProps.loadError} onRetry={list.reload} />
+            ) : shown.length === 0 && !list.loading ? (
+              <Empty
+                icon={listIcon}
+                title={t("tasks.list.empty.title")}
+                description={t("tasks.list.empty.description")}
+              />
+            ) : (
+              <ul className="grid min-w-0 gap-px">
+                {shown.map((x) => (
+                  <li key={x.id} className="min-w-0">
+                    <TaskRow
+                      {...kitProps.taskRow}
+                      name={x.name}
+                      kind={x.kind}
+                      schedule={rowSchedule(describeStart(x), x)}
+                      next={x.nextAt ? when(x.nextAt, now) : undefined}
+                      status={taskStatus(x.lastStatus)}
+                      enabled={x.enabled}
+                      selected={x.id === task?.id}
+                      onClick={() => {
+                        setSelectedId(x.id)
+                        setRunId(undefined)
                       }}
                     />
-                  )}
-                </>
-              }
-            >
-              {actionError && (
-                <p role="alert" className="text-sm text-danger">
-                  {actionError}
-                </p>
-              )}
-              <TaskWaiting waiting={send.data?.waiting ?? []} />
-              {fromSkill ? (
-                <SkillHook task={task} slug={fromSkill} hook={task.hook} />
-              ) : (
-                <TaskEditor
-                  key={task.id}
-                  task={task}
-                  refs={refs}
-                  profiles={profileList}
-                  now={now}
-                  zone={zone}
-                  budget={task.kind === "agent" ? budgetOf(usage.data, task.id) : undefined}
-                  risky={settings.data && riskyMode(settingMap(settings.data))}
-                  usage={send.data}
-                  onSaved={() => {
-                    list.reload()
-                    send.reload()
-                  }}
-                />
-              )}
-              <section className="mt-3 grid min-w-0 gap-2">
-                <div className="flex min-w-0 flex-wrap items-center gap-2">
-                  <h3 className="min-w-0 flex-1 truncate text-2xs font-semibold text-muted-foreground">
-                    {t("tasks.runs.title")}
-                  </h3>
-                  {runList.length > 0 && (
-                    <RunStrip
-                      {...kitProps.runStrip}
-                      label={t("tasks.runs.last", { count: runList.length })}
-                      runs={runList.toReversed().map((r, i) => ({
-                        id: r.id,
-                        status: r.status,
-                        label: t("tasks.runs.item", { number: i + 1 }),
-                      }))}
-                      selectedId={run?.id}
-                      onSelect={setRunId}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        }
+        detail={
+          <div className="min-w-0 px-4.5 py-4">
+            {task ? (
+              <TaskDetail
+                name={task.name}
+                kind={task.kind}
+                status={taskStatus(task.lastStatus)}
+                tags={
+                  task.profile > 0 || task.agent || note || resting || fromSkill ? (
+                    <>
+                      {note ? <Tag>{note}</Tag> : null}
+                      {resting ? <Tag>{t("tasks.detail.resting", { time: when(resting, now) })}</Tag> : null}
+                      {fromSkill ? (
+                        <Tag>
+                          <span className="min-w-0 truncate">{t("tasks.detail.fromSkill", { slug: fromSkill })}</span>
+                        </Tag>
+                      ) : null}
+                      {task.agent ? (
+                        <Tag>
+                          <Bot aria-hidden />
+                          <span className="min-w-0 truncate">
+                            {t("tasks.detail.madeBy", { name: madeBy(task) ?? "" })}
+                          </span>
+                        </Tag>
+                      ) : null}
+                      {task.profile > 0 ? (
+                        <Tag>
+                          <Smartphone aria-hidden />
+                          <span className="min-w-0 truncate">{profileLabel(task.profile, profileList)}</span>
+                        </Tag>
+                      ) : null}
+                    </>
+                  ) : undefined
+                }
+                actions={
+                  <>
+                    <Switch
+                      aria-label={t("tasks.detail.enabled")}
+                      checked={task.enabled}
+                      onCheckedChange={(on) => act(tasksEnable({ id: task.id }, { enabled: on }))}
                     />
-                  )}
-                </div>
-                <div className="min-w-0 overflow-hidden rounded-xl border border-border bg-surface">
-                  <RunsTable
-                    label={t("tasks.runs.title")}
-                    columns={runColumns(task.kind, run?.id, setRunId, now)}
-                    rows={runList}
-                    getRowId={(r) => r.id}
-                    selectedIds={run ? [run.id] : []}
-                    loading={runs.loading && !runs.data}
-                    empty={t("tasks.runs.none")}
+                    {byHand && (
+                      <Button
+                        variant={task.kind === "agent" ? "agent" : "primary"}
+                        onClick={() => act(tasksRun({ id: task.id }))}
+                      >
+                        <Play aria-hidden />
+                        <span className="truncate">{t("tasks.detail.runNow")}</span>
+                      </Button>
+                    )}
+                    {!fromSkill && (
+                      <ConfirmDelete
+                        key={task.id}
+                        question={t("tasks.detail.deleteQuestion")}
+                        onConfirm={() => {
+                          act(tasksDelete({ id: task.id }))
+                          setSelectedId(undefined)
+                        }}
+                      />
+                    )}
+                  </>
+                }
+              >
+                {actionError && (
+                  <p role="alert" className="text-sm text-danger">
+                    {actionError}
+                  </p>
+                )}
+                <TaskWaiting waiting={send.data?.waiting ?? []} />
+                {fromSkill ? (
+                  <SkillHook task={task} slug={fromSkill} hook={task.hook} />
+                ) : (
+                  <TaskEditor
+                    key={task.id}
+                    task={task}
+                    refs={refs}
+                    profiles={profileList}
+                    now={now}
+                    zone={zone}
+                    budget={task.kind === "agent" ? budgetOf(usage.data, task.id) : undefined}
+                    risky={settings.data && riskyMode(settingMap(settings.data))}
+                    usage={send.data}
+                    onSaved={() => {
+                      list.reload()
+                      send.reload()
+                    }}
                   />
-                </div>
-              </section>
-            </TaskDetail>
-          ) : (
-            <Empty
-              icon={listIcon}
-              title={t("tasks.detail.empty.title")}
-              description={t("tasks.detail.empty.description")}
-            />
-          )}
-        </div>
-      </div>
+                )}
+                <section className="mt-3 grid min-w-0 gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <h3 className="min-w-0 flex-1 truncate text-2xs font-semibold text-muted-foreground">
+                      {t("tasks.runs.title")}
+                    </h3>
+                    {runList.length > 0 && (
+                      <RunStrip
+                        {...kitProps.runStrip}
+                        label={t("tasks.runs.last", { count: runList.length })}
+                        runs={runList.toReversed().map((r, i) => ({
+                          id: r.id,
+                          status: r.status,
+                          label: t("tasks.runs.item", { number: i + 1 }),
+                        }))}
+                        selectedId={run?.id}
+                        onSelect={setRunId}
+                      />
+                    )}
+                  </div>
+                  <div className="min-w-0 overflow-hidden rounded-xl border border-border bg-surface">
+                    <RunsTable
+                      label={t("tasks.runs.title")}
+                      columns={runColumns(task.kind, run?.id, setRunId, now)}
+                      rows={runList}
+                      getRowId={(r) => r.id}
+                      selectedIds={run ? [run.id] : []}
+                      loading={runs.loading && !runs.data}
+                      empty={t("tasks.runs.none")}
+                    />
+                  </div>
+                </section>
+              </TaskDetail>
+            ) : (
+              <Empty
+                icon={listIcon}
+                title={t("tasks.detail.empty.title")}
+                description={t("tasks.detail.empty.description")}
+              />
+            )}
+          </div>
+        }
+      />
       <NewTaskDialog
         open={newOpen}
         onOpenChange={setNewOpen}

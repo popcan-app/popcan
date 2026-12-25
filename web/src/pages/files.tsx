@@ -14,6 +14,7 @@ import {
   Input,
   LoadError,
   NewFolderDialog,
+  PhoneLayout,
   RenameDialog,
   SegmentedControl,
   SegmentedControlItem,
@@ -27,6 +28,7 @@ import {
   type StorageRoot,
   type StorageSelection,
   type TransferMode,
+  type PhoneLayoutView,
 } from "@popcan/ui"
 import { FileQuestion, Folder, FolderPlus, Power, Search, SearchX, Smartphone, Tablet, Upload } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
@@ -479,6 +481,7 @@ export default function FilesPage({ match }: RouteProps) {
   const [version, setVersion] = useState(0)
   const [view, setView] = useState<FileBrowserView>("list")
   const [query, setQuery] = useState("")
+  const [pane, setPane] = useState<PhoneLayoutView>("detail")
   const [selected, setSelected] = useState<Scoped<string | null>>({ key: "", value: null })
   const [checked, setChecked] = useState<Scoped<string[]>>({ key: "", value: [] })
   const [renaming, setRenaming] = useState<string | null>(null)
@@ -668,99 +671,113 @@ export default function FilesPage({ match }: RouteProps) {
       inspectorLabel={t("files.preview.label")}
       status={status}
     >
-      <div className="flex h-full min-h-0 min-w-0">
-        <div className="w-62.5 shrink-0 overflow-y-auto border-e border-border bg-background p-2">
-          <StorageTree
-            {...kitProps.storageTree}
-            label={t("files.tree.label")}
-            roots={[root]}
-            selected={{ rootId: PHONE_ROOT, folderId: topFolder(path) }}
-            onSelect={(s) => go(selectionPath(s))}
-          />
-        </div>
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <div className="flex min-h-9.5 min-w-0 flex-wrap items-center gap-2 border-b border-border px-3 py-1.5">
-            <Breadcrumbs
-              {...kitProps.breadcrumbs}
-              className="min-w-0 flex-1"
-              segments={segments(path, label)}
-              onNavigate={go}
-            />
-            <Input
-              type="search"
-              variant="search"
-              className="w-45"
-              start={<Search aria-hidden />}
-              placeholder={t("files.toolbar.search.placeholder")}
-              aria-label={t("files.toolbar.search.label")}
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
+      <PhoneLayout
+        {...kitProps.phoneLayout}
+        view={pane}
+        onBack={() => setPane("list")}
+        listWidth="15.625rem"
+        listLabel={t("files.tree.label")}
+        detailLabel={t("files.list.label")}
+        backLabel={t("files.tree.label")}
+        list={
+          <div className="min-w-0 p-2">
+            <StorageTree
+              {...kitProps.storageTree}
+              label={t("files.tree.label")}
+              roots={[root]}
+              selected={{ rootId: PHONE_ROOT, folderId: topFolder(path) }}
+              onSelect={(s) => {
+                go(selectionPath(s))
+                setPane("detail")
+              }}
             />
           </div>
-          <div className="min-h-0 min-w-0 flex-1 overflow-y-auto px-2.5 py-1.5">
-            <FileBrowser
-              {...kitProps.fileBrowser}
-              label={t("files.list.label")}
-              view={view}
-              entries={entries}
-              query={query}
-              now={now}
-              loading={listing.loading && !listing.data}
-              maxItems={LIST_LIMIT}
-              selectedId={selectedId}
-              onSelect={(entry) => setSelected({ key: loc, value: entry.id })}
-              onOpen={open}
-              checkedIds={checkedIds}
-              onCheckedIdsChange={(ids) => setChecked({ key: loc, value: ids })}
-              onAction={onAction}
-              actionLabels={kitProps.fileActionsMenu.labels}
-              empty={
-                <Empty
-                  icon={<Folder />}
-                  title={t("files.list.empty.title")}
-                  description={t("files.list.empty.description")}
-                />
-              }
-              filteredEmpty={
-                <Empty
-                  icon={<SearchX />}
-                  title={t("files.list.noMatches.title")}
-                  description={t("files.list.noMatches.description")}
-                />
-              }
-              asleep={
-                device && !alive ? (
-                  <Empty
-                    icon={<Power />}
-                    title={t("files.list.asleep.title")}
-                    description={
-                      listing.data?.cached ? t("files.list.asleep.description") : t("files.list.asleep.noListing")
-                    }
-                  />
-                ) : undefined
-              }
-              error={
-                alive && listing.error && !listing.data ? (
-                  <LoadError {...kitProps.loadError} onRetry={listing.reload} />
-                ) : undefined
-              }
-            />
-          </div>
-          {alive && checkedIds.length > 0 ? (
-            <div className="min-w-0 px-2.5 py-2">
-              <BulkBar
-                {...kitProps.bulkBar}
-                count={checkedIds.length}
-                onDownload={download}
-                onCopy={() => setTransfer({ mode: "copy", ids: checkedIds })}
-                onMove={() => setTransfer({ mode: "move", ids: checkedIds })}
-                onDelete={() => setDeleting(checkedIds)}
-                onClear={() => setChecked({ key: loc, value: [] })}
+        }
+        detail={
+          <div className="flex h-full min-h-0 min-w-0 flex-col">
+            <div className="flex min-h-9.5 min-w-0 flex-wrap items-center gap-2 border-b border-border px-3 py-1.5">
+              <Breadcrumbs
+                {...kitProps.breadcrumbs}
+                className="min-w-0 flex-1"
+                segments={segments(path, label)}
+                onNavigate={go}
+              />
+              <Input
+                type="search"
+                variant="search"
+                className="w-45"
+                start={<Search aria-hidden />}
+                placeholder={t("files.toolbar.search.placeholder")}
+                aria-label={t("files.toolbar.search.label")}
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
               />
             </div>
-          ) : null}
-        </div>
-      </div>
+            <div className="min-h-0 min-w-0 flex-1 overflow-y-auto px-2.5 py-1.5">
+              <FileBrowser
+                {...kitProps.fileBrowser}
+                label={t("files.list.label")}
+                view={view}
+                entries={entries}
+                query={query}
+                now={now}
+                loading={listing.loading && !listing.data}
+                maxItems={LIST_LIMIT}
+                selectedId={selectedId}
+                onSelect={(entry) => setSelected({ key: loc, value: entry.id })}
+                onOpen={open}
+                checkedIds={checkedIds}
+                onCheckedIdsChange={(ids) => setChecked({ key: loc, value: ids })}
+                onAction={onAction}
+                actionLabels={kitProps.fileActionsMenu.labels}
+                empty={
+                  <Empty
+                    icon={<Folder />}
+                    title={t("files.list.empty.title")}
+                    description={t("files.list.empty.description")}
+                  />
+                }
+                filteredEmpty={
+                  <Empty
+                    icon={<SearchX />}
+                    title={t("files.list.noMatches.title")}
+                    description={t("files.list.noMatches.description")}
+                  />
+                }
+                asleep={
+                  device && !alive ? (
+                    <Empty
+                      icon={<Power />}
+                      title={t("files.list.asleep.title")}
+                      description={
+                        listing.data?.cached ? t("files.list.asleep.description") : t("files.list.asleep.noListing")
+                      }
+                    />
+                  ) : undefined
+                }
+                error={
+                  alive && listing.error && !listing.data ? (
+                    <LoadError {...kitProps.loadError} onRetry={listing.reload} />
+                  ) : undefined
+                }
+              />
+            </div>
+            {alive && checkedIds.length > 0 ? (
+              <div className="min-w-0 px-2.5 py-2">
+                <BulkBar
+                  {...kitProps.bulkBar}
+                  count={checkedIds.length}
+                  onDownload={download}
+                  onCopy={() => setTransfer({ mode: "copy", ids: checkedIds })}
+                  onMove={() => setTransfer({ mode: "move", ids: checkedIds })}
+                  onDelete={() => setDeleting(checkedIds)}
+                  onClear={() => setChecked({ key: loc, value: [] })}
+                />
+              </div>
+            ) : null}
+          </div>
+        }
+      />
       {renamed ? (
         <RenameDialog
           {...kitProps.renameDialog}

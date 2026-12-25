@@ -30,7 +30,7 @@ How to use all of this is in [ACCESSIBILITY-GUIDE.md](ACCESSIBILITY-GUIDE.md).
 - Turning reduced motion off in the panel does not bring back the CSS animations the system's own setting stops.
 - Voice needs the panel on HTTPS or on localhost; over plain HTTP the browser gives no microphone, and the panel says so.
 - The default shortcuts use Alt+Shift, which some browsers and ChromeOS use too; they can be changed.
-- Agent, Agent data, Apps data, Calendar, Files, Skills and Tasks keep their columns side by side, so on a narrow screen (320 px) or at 400% zoom the columns are cut off or squeezed. Mail, Numbers, Contacts, News, Inbox and Stash show one column at a time there; this has been checked by tests of their markup, not on a real small screen.
+- Pages with a list beside its content show one column at a time on a narrow screen (320 px) or at 400% zoom. This has been checked by tests of their markup, not on a real small screen. The week and the month of the Calendar keep seven columns there, so the names of events are cut; the list beside them shows more of each.
 - The screen reader view has been checked by its tests, not with real assistive technology on a real phone.
 
 ## Telling us

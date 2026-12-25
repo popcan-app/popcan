@@ -16,6 +16,7 @@ import {
   LoadError,
   makeTimeFormatter,
   Panel,
+  PhoneLayout,
   SchemaCards,
   SegmentedControl,
   SegmentedControlItem,
@@ -271,6 +272,8 @@ function SqlView({ stack, db }: { stack: Stack; db: AppsDataDatabase }) {
 
 interface WorkspaceProps {
   sidebar: ReactNode
+  named: boolean
+  onBack: () => void
   tabs: ReactNode
   status: string
   online: boolean
@@ -282,7 +285,20 @@ interface WorkspaceProps {
   fallback: ReactNode
 }
 
-function Workspace({ sidebar, tabs, status, online, stack, db, view, onView, onFile, fallback }: WorkspaceProps) {
+function Workspace({
+  sidebar,
+  named,
+  onBack,
+  tabs,
+  status,
+  online,
+  stack,
+  db,
+  view,
+  onView,
+  onFile,
+  fallback,
+}: WorkspaceProps) {
   const userParam = stack && stack.user > 0 ? { user: stack.user } : {}
   const base = stack && db ? `${stack.key}/${db.path}` : ""
   const tables = useQuery(`appsdata-tables:${base}:${online}`, () =>
@@ -295,6 +311,13 @@ function Workspace({ sidebar, tabs, status, online, stack, db, view, onView, onF
   const [cell, setCell] = useState<GridCell>(firstCell)
   const [copiedKey, setCopiedKey] = useState<string>()
   const [widths, setWidths] = useState<Record<string, readonly number[]>>({})
+  const [at, setAt] = useState(base)
+  if (at !== base) {
+    setAt(base)
+    setPicked(undefined)
+    setOffset(0)
+    setCell(firstCell)
+  }
   const list = tables.data ?? []
   const table = list.find((x) => x.name === picked) ?? list[0]
   const rowsQuery = useQuery(`appsdata-rows:${base}/${table?.name ?? ""}/${offset}:${online}`, () =>
@@ -424,53 +447,62 @@ function Workspace({ sidebar, tabs, status, online, stack, db, view, onView, onF
       }
       inspectorLabel={t("data.page.inspectorLabel")}
     >
-      <div className="flex h-full min-h-0 min-w-0">
-        {sidebar}
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          {stack && db && (
-            <>
-              <div className="flex min-h-9.5 min-w-0 flex-wrap items-center gap-2.5 border-b border-border px-3 py-1.5">
-                <span aria-hidden className="grid min-w-5 shrink-0 place-items-center [&>svg]:size-4">
-                  {iconOf(stack, online)}
-                </span>
-                <div className="me-1.5 grid min-w-0 flex-1 leading-tight">
-                  <b className="truncate font-mono text-sm font-semibold" dir="auto" title={db.path}>
-                    {baseName(db.path)}
-                  </b>
-                  <span
-                    className="truncate font-mono text-2xs text-muted-foreground"
-                    dir="auto"
-                    title={devicePath(stack.app.package, db.path, stack.user)}
-                  >
-                    {devicePath(stack.app.package, db.path, stack.user)}
+      <PhoneLayout
+        {...kitProps.phoneLayout}
+        view={named ? "detail" : "list"}
+        onBack={onBack}
+        detailHeader={stack !== undefined}
+        listWidth="min(18.75rem,40%)"
+        listLabel={t("data.filter.label")}
+        detailLabel={stack ? appName(stack.app) : t("appsdata.empty.title")}
+        list={sidebar}
+        detail={
+          <div className="flex h-full min-h-0 min-w-0 flex-col">
+            {stack && db && (
+              <>
+                <div className="flex min-h-9.5 min-w-0 flex-wrap items-center gap-2.5 border-b border-border px-3 py-1.5">
+                  <span aria-hidden className="grid min-w-5 shrink-0 place-items-center [&>svg]:size-4">
+                    {iconOf(stack, online)}
                   </span>
+                  <div className="me-1.5 grid min-w-0 flex-1 leading-tight">
+                    <b className="truncate font-mono text-sm font-semibold" dir="auto" title={db.path}>
+                      {baseName(db.path)}
+                    </b>
+                    <span
+                      className="truncate font-mono text-2xs text-muted-foreground"
+                      dir="auto"
+                      title={devicePath(stack.app.package, db.path, stack.user)}
+                    >
+                      {devicePath(stack.app.package, db.path, stack.user)}
+                    </span>
+                  </div>
+                  <SegmentedControl
+                    aria-label={t("data.view.label")}
+                    value={view}
+                    onValueChange={(v) => onView(v === "schema" || v === "sql" ? v : "data")}
+                  >
+                    <SegmentedControlItem value="data">{t("data.view.data")}</SegmentedControlItem>
+                    <SegmentedControlItem value="schema">{t("data.view.schema")}</SegmentedControlItem>
+                    <SegmentedControlItem value="sql">{t("data.view.sql")}</SegmentedControlItem>
+                  </SegmentedControl>
                 </div>
-                <SegmentedControl
-                  aria-label={t("data.view.label")}
-                  value={view}
-                  onValueChange={(v) => onView(v === "schema" || v === "sql" ? v : "data")}
-                >
-                  <SegmentedControlItem value="data">{t("data.view.data")}</SegmentedControlItem>
-                  <SegmentedControlItem value="schema">{t("data.view.schema")}</SegmentedControlItem>
-                  <SegmentedControlItem value="sql">{t("data.view.sql")}</SegmentedControlItem>
-                </SegmentedControl>
-              </div>
-              {stack.app.databases.length > 1 && (
-                <FileTabs
-                  label={t("data.files.label")}
-                  files={stack.app.databases.map((d) => ({
-                    name: labels.get(d.path) ?? d.path,
-                    description: bytes(d.size),
-                  }))}
-                  value={labels.get(db.path)}
-                  onValueChange={(name) => onFile([...labels].find(([, l]) => l === name)?.[0] ?? name)}
-                />
-              )}
-            </>
-          )}
-          {content}
-        </div>
-      </div>
+                {stack.app.databases.length > 1 && (
+                  <FileTabs
+                    label={t("data.files.label")}
+                    files={stack.app.databases.map((d) => ({
+                      name: labels.get(d.path) ?? d.path,
+                      description: bytes(d.size),
+                    }))}
+                    value={labels.get(db.path)}
+                    onValueChange={(name) => onFile([...labels].find(([, l]) => l === name)?.[0] ?? name)}
+                  />
+                )}
+              </>
+            )}
+            {content}
+          </div>
+        }
+      />
     </PageShell>
   )
 }
@@ -481,14 +513,14 @@ export default function AppsDataPage() {
   const user = pickedUser ?? userOf(location)
   const list = useQuery(`appsdata:${user}`, () => appsdataList(user > 0 ? { user } : {}), 30_000)
   const [query, setQuery] = useState("")
-  const [picked, setPicked] = useState<string>()
+  const [picked, setPicked] = useState<string | null>()
   const [file, setFile] = useState<string>()
   const [view, setView] = useState<View>("data")
 
   const phone = list.data
   const online = phone?.online ?? false
   const stacks = stacksOf(phone)
-  const wanted = picked ?? targetOf(location)
+  const wanted = picked === undefined ? targetOf(location) : picked
   const stack = stacks.find((s) => s.key === wanted) ?? stacks[0]
   const db = stack?.app.databases.find((d) => d.path === file) ?? stack?.app.databases[0]
   const fileCount = stacks.reduce((n, s) => n + s.app.databases.length, 0)
@@ -532,7 +564,7 @@ export default function AppsDataPage() {
 
   const note = phone && !online ? t("appsdata.asleepNote") : phone?.error ? t("appsdata.liveError") : undefined
   const sidebar = (
-    <div className="flex w-75 min-w-0 shrink-0 flex-col border-e border-border bg-background">
+    <div className="flex h-full min-h-0 min-w-0 flex-col">
       <div className="flex min-h-9.5 min-w-0 items-center border-b border-border px-3 py-1.5">
         <Input
           type="search"
@@ -579,8 +611,9 @@ export default function AppsDataPage() {
 
   return (
     <Workspace
-      key={stack && db ? `${stack.key}/${db.path}` : "none"}
       sidebar={sidebar}
+      named={Boolean(wanted) || (!stack && !list.loading)}
+      onBack={() => setPicked(null)}
       tabs={tabs}
       status={t("data.page.status", { count: stacks.length, databases: fileCount })}
       online={online}

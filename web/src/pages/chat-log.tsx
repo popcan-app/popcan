@@ -86,18 +86,24 @@ export const ChatList = memo(function ChatList({
   failed,
   selected,
   onRetry,
+  onPick,
 }: {
   chats: readonly Chat[] | undefined
   failed: boolean
   selected: string | undefined
   onRetry: () => void
+  onPick: (view: "detail") => void
 }) {
   const now = useNow(60_000)
+  const open = (id: string) => {
+    navigate(chatPath(id))
+    onPick("detail")
+  }
   return (
-    <div className="flex min-h-0 min-w-0 flex-col border-e border-border bg-background">
+    <div className="flex h-full min-h-0 min-w-0 flex-col">
       <div className="flex min-h-9.5 min-w-0 items-center gap-2 border-b border-border px-3 py-1.5">
         <h2 className="min-w-0 flex-1 truncate text-xs font-semibold">{t("agent.chats.title")}</h2>
-        <IconButton label={t("agent.chats.new")} size="sm" onClick={() => navigate(chatPath(""))}>
+        <IconButton label={t("agent.chats.new")} size="sm" onClick={() => open("")}>
           <Plus aria-hidden />
         </IconButton>
       </div>
@@ -119,7 +125,7 @@ export const ChatList = memo(function ChatList({
                   badge={
                     c.status === "running" ? <StatusDot status="busy" label={t("agent.chats.running")} /> : undefined
                   }
-                  onClick={() => navigate(chatPath(c.id))}
+                  onClick={() => open(c.id)}
                 />
               ))}
             </SourceList>

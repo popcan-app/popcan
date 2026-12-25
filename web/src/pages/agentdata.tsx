@@ -13,6 +13,7 @@ import {
   KeyValueRow,
   LoadError,
   Meter,
+  PhoneLayout,
   SchemaCards,
   SegmentedControl,
   SegmentedControlItem,
@@ -616,67 +617,78 @@ export default function AgentDataPage() {
       }
       inspectorLabel={t("agent.data.access.title")}
     >
-      <div className="flex h-full min-h-0 min-w-0">
-        <div className="flex w-75 min-w-0 shrink-0 flex-col border-e border-border bg-background">
-          <div className="flex min-h-9.5 min-w-0 items-center border-b border-border px-3 py-1.5">
-            <Input
-              type="search"
-              variant="search"
-              aria-label={t("agent.data.filter.label")}
-              placeholder={t("agent.data.filter.label")}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              start={<Search />}
-              className="flex-1"
-            />
+      <PhoneLayout
+        {...kitProps.phoneLayout}
+        view={selected || (!owner && !owners.loading) ? "detail" : "list"}
+        onBack={() => setSelected(undefined)}
+        detailHeader={owner !== undefined}
+        listWidth="min(18.75rem,40%)"
+        listLabel={t("agent.data.filter.label")}
+        detailLabel={name || t("agentdata.empty.title")}
+        list={
+          <div className="flex h-full min-h-0 min-w-0 flex-col">
+            <div className="flex min-h-9.5 min-w-0 items-center border-b border-border px-3 py-1.5">
+              <Input
+                type="search"
+                variant="search"
+                aria-label={t("agent.data.filter.label")}
+                placeholder={t("agent.data.filter.label")}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                start={<Search />}
+                className="flex-1"
+              />
+            </div>
+            <div className="grid min-h-0 min-w-0 flex-1 content-start gap-6 overflow-y-auto px-4.5 pt-6.5 pb-4">
+              {GROUPS.map((g) => {
+                const items = shown.filter((o) => o.owner.kind === g.kind)
+                if (items.length === 0) return null
+                return (
+                  <section key={g.kind} aria-label={t(g.label)} className="grid min-w-0 gap-2">
+                    <div className="flex min-w-0 items-center gap-2 text-xs font-semibold text-muted-foreground">
+                      <span className="min-w-0 flex-1 truncate">{t(g.label)}</span>
+                      <span className="font-medium tabular-nums">
+                        {t("agentdata.fileCount", { count: items.reduce((n, o) => n + o.files.length, 0) })}
+                      </span>
+                    </div>
+                    <DatabaseStackGrid>
+                      {items.map((o) => (
+                        <DatabaseStack
+                          {...kitProps.databaseStack}
+                          key={ownerKey(o)}
+                          name={ownerName(o, tasks.data, uploadsName())}
+                          description={t(describe[o.owner.kind])}
+                          icon={<OwnerIcon kind={o.owner.kind} />}
+                          files={o.files.map((f) => ({ name: f.name, size: bytes(f.size) }))}
+                          selected={owner ? ownerKey(o) === ownerKey(owner) : false}
+                          onClick={() => {
+                            setSelected(ownerKey(o))
+                            setFile(undefined)
+                          }}
+                        />
+                      ))}
+                    </DatabaseStackGrid>
+                  </section>
+                )
+              })}
+            </div>
           </div>
-          <div className="grid min-h-0 min-w-0 flex-1 content-start gap-6 overflow-y-auto px-4.5 pt-6.5 pb-4">
-            {GROUPS.map((g) => {
-              const items = shown.filter((o) => o.owner.kind === g.kind)
-              if (items.length === 0) return null
-              return (
-                <section key={g.kind} aria-label={t(g.label)} className="grid min-w-0 gap-2">
-                  <div className="flex min-w-0 items-center gap-2 text-xs font-semibold text-muted-foreground">
-                    <span className="min-w-0 flex-1 truncate">{t(g.label)}</span>
-                    <span className="font-medium tabular-nums">
-                      {t("agentdata.fileCount", { count: items.reduce((n, o) => n + o.files.length, 0) })}
-                    </span>
-                  </div>
-                  <DatabaseStackGrid>
-                    {items.map((o) => (
-                      <DatabaseStack
-                        {...kitProps.databaseStack}
-                        key={ownerKey(o)}
-                        name={ownerName(o, tasks.data, uploadsName())}
-                        description={t(describe[o.owner.kind])}
-                        icon={<OwnerIcon kind={o.owner.kind} />}
-                        files={o.files.map((f) => ({ name: f.name, size: bytes(f.size) }))}
-                        selected={owner ? ownerKey(o) === ownerKey(owner) : false}
-                        onClick={() => {
-                          setSelected(ownerKey(o))
-                          setFile(undefined)
-                        }}
-                      />
-                    ))}
-                  </DatabaseStackGrid>
-                </section>
-              )
-            })}
-          </div>
-        </div>
-        <DataDropTarget
-          {...kitProps.dataDropTarget}
-          className="flex min-h-0 min-w-0 flex-1 flex-col"
-          title={t("agent.data.import.dropTitle")}
-          description={t("agent.data.import.dropDescription")}
-          maxSize={MAX_UPLOAD_BYTES}
-          error={dropError}
-          onDismissError={() => setDropError(undefined)}
-          onFiles={upload}
-        >
-          {main}
-        </DataDropTarget>
-      </div>
+        }
+        detail={
+          <DataDropTarget
+            {...kitProps.dataDropTarget}
+            className="flex h-full min-h-0 min-w-0 flex-col"
+            title={t("agent.data.import.dropTitle")}
+            description={t("agent.data.import.dropDescription")}
+            maxSize={MAX_UPLOAD_BYTES}
+            error={dropError}
+            onDismissError={() => setDropError(undefined)}
+            onFiles={upload}
+          >
+            {main}
+          </DataDropTarget>
+        }
+      />
     </PageShell>
   )
 }

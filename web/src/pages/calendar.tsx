@@ -11,6 +11,7 @@ import {
   Input,
   MonthGrid,
   PastDeck,
+  PhoneLayout,
   SegmentedControl,
   SegmentedControlItem,
   Textarea,
@@ -26,6 +27,7 @@ import {
   formatWeekRange,
   startOfWeek,
   type CalendarEvent,
+  type PhoneLayoutView,
   type ZoneOffset,
 } from "@popcan/ui"
 import { CalendarDays, ChevronLeft, ChevronRight, Download, Plus, RefreshCw, Upload } from "lucide-react"
@@ -144,6 +146,7 @@ export default function Page() {
   const today = dayOf(now, zone)
   const [mode, setMode] = useState<CalendarMode>("week")
   const [anchor, setAnchor] = useState(today)
+  const [pane, setPane] = useState<PhoneLayoutView>("detail")
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set())
   const [selected, setSelected] = useState<CalendarEventItem | null>(null)
   const [creating, setCreating] = useState<{ day: number | null } | null>(null)
@@ -241,153 +244,165 @@ export default function Page() {
         calendars: (sources.data?.sources.length ?? 0) - hidden.size,
       })}
     >
-      <div className="flex h-full min-h-0 min-w-0">
-        <aside
-          aria-label={t("calendar.next.title")}
-          className="w-80 max-w-[45%] min-w-0 shrink-0 overflow-y-auto border-e border-border bg-background"
-        >
-          <div className="sticky top-0 z-10 flex min-h-9.5 min-w-0 items-center gap-2 border-b border-border bg-background/88 px-3 py-1.5 backdrop-blur-sm">
-            <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{t("calendar.next.title")}</h2>
-            <span className="shrink-0 text-label text-muted-foreground tabular-nums">{formatTimeOf(now, zone)}</span>
-          </div>
-          <div className="grid min-w-0 content-start gap-2.5 px-4.5 pt-2.5 pb-4">
-            {note ? (
-              <p role="status" className="text-xs text-muted-foreground">
-                {note}
-              </p>
-            ) : null}
-            <PastDeck
-              {...kitProps.pastDeck}
-              events={upcoming.filter((e) => dayOf(e.start, zone) === today)}
-              now={now}
-              timeZone={zone}
-              onSelect={select}
-            />
-            <CalendarList
-              {...kitProps.calendarList}
-              events={upcoming.filter((e) => e.end > now).slice(0, 7)}
-              now={now}
-              timeZone={zone}
-              grouped={false}
-              maxItems={7}
-              onSelect={select}
-              empty={empty}
-            />
-            <div className="mt-2 grid min-w-0 gap-2">
-              <CalendarSourceToggles
-                {...kitProps.calendarSourceToggles}
-                sources={sourceRows(sources.data?.sources ?? [], names)}
-                hiddenIds={hidden}
-                onToggle={toggle}
-                empty={
-                  <Empty
-                    icon={<CalendarDays aria-hidden />}
-                    title={t("calendar.sources.emptyTitle")}
-                    description={t("calendar.sources.emptyDescription")}
-                  />
-                }
+      <PhoneLayout
+        {...kitProps.phoneLayout}
+        view={pane}
+        onBack={() => setPane("list")}
+        listWidth="min(20rem,45%)"
+        listLabel={t("calendar.next.title")}
+        detailLabel={viewTitle(mode, anchor)}
+        backLabel={t("calendar.next.title")}
+        list={
+          <>
+            <div className="sticky top-0 z-10 flex min-h-9.5 min-w-0 items-center gap-2 border-b border-border bg-background/88 px-3 py-1.5 backdrop-blur-sm">
+              <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{t("calendar.next.title")}</h2>
+              <span className="shrink-0 text-label text-muted-foreground tabular-nums">{formatTimeOf(now, zone)}</span>
+              <Button size="sm" className="@3xl/phone-layout:hidden" onClick={() => setPane("detail")}>
+                {viewTitle(mode, anchor)}
+                <ChevronRight aria-hidden className="rtl:rotate-180" />
+              </Button>
+            </div>
+            <div className="grid min-w-0 content-start gap-2.5 px-4.5 pt-2.5 pb-4">
+              {note ? (
+                <p role="status" className="text-xs text-muted-foreground">
+                  {note}
+                </p>
+              ) : null}
+              <PastDeck
+                {...kitProps.pastDeck}
+                events={upcoming.filter((e) => dayOf(e.start, zone) === today)}
+                now={now}
+                timeZone={zone}
+                onSelect={select}
               />
-              <div className="flex flex-wrap gap-1.5">
-                <Button
-                  size="sm"
-                  disabled={!sources.data?.syncAvailable}
-                  title={sources.data?.syncAvailable ? undefined : t("calendar.sync.unavailable")}
-                  onClick={() => void calendarSync().then(reload).catch(fail)}
-                >
-                  <RefreshCw aria-hidden />
-                  {t("calendar.sync.button")}
-                </Button>
-                <Button
-                  size="sm"
-                  onClick={() =>
-                    void pickText(".ics,text/calendar", 4 << 20).then((text) => {
-                      if (text === null) setNote(t("calendar.import.tooLarge"))
-                      else
-                        void calendarImport({ ics: text })
-                          .then((r) => {
-                            setNote(
-                              t("calendar.import.done", { added: r.added, updated: r.updated, calendar: r.calendar }),
-                            )
-                            reload()
-                          })
-                          .catch(fail)
-                    })
+              <CalendarList
+                {...kitProps.calendarList}
+                events={upcoming.filter((e) => e.end > now).slice(0, 7)}
+                now={now}
+                timeZone={zone}
+                grouped={false}
+                maxItems={7}
+                onSelect={select}
+                empty={empty}
+              />
+              <div className="mt-2 grid min-w-0 gap-2">
+                <CalendarSourceToggles
+                  {...kitProps.calendarSourceToggles}
+                  sources={sourceRows(sources.data?.sources ?? [], names)}
+                  hiddenIds={hidden}
+                  onToggle={toggle}
+                  empty={
+                    <Empty
+                      icon={<CalendarDays aria-hidden />}
+                      title={t("calendar.sources.emptyTitle")}
+                      description={t("calendar.sources.emptyDescription")}
+                    />
                   }
-                >
-                  <Upload aria-hidden />
-                  {t("calendar.import.button")}
-                </Button>
-                <Button size="sm" onClick={() => void download("/api/v1/calendar-export", "calendar.ics").catch(fail)}>
-                  <Download aria-hidden />
-                  {t("calendar.export.button")}
-                </Button>
+                />
+                <div className="flex flex-wrap gap-1.5">
+                  <Button
+                    size="sm"
+                    disabled={!sources.data?.syncAvailable}
+                    title={sources.data?.syncAvailable ? undefined : t("calendar.sync.unavailable")}
+                    onClick={() => void calendarSync().then(reload).catch(fail)}
+                  >
+                    <RefreshCw aria-hidden />
+                    {t("calendar.sync.button")}
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={() =>
+                      void pickText(".ics,text/calendar", 4 << 20).then((text) => {
+                        if (text === null) setNote(t("calendar.import.tooLarge"))
+                        else
+                          void calendarImport({ ics: text })
+                            .then((r) => {
+                              setNote(
+                                t("calendar.import.done", { added: r.added, updated: r.updated, calendar: r.calendar }),
+                              )
+                              reload()
+                            })
+                            .catch(fail)
+                      })
+                    }
+                  >
+                    <Upload aria-hidden />
+                    {t("calendar.import.button")}
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={() => void download("/api/v1/calendar-export", "calendar.ics").catch(fail)}
+                  >
+                    <Download aria-hidden />
+                    {t("calendar.export.button")}
+                  </Button>
+                </div>
               </div>
             </div>
+          </>
+        }
+        detail={
+          <div className="flex h-full min-h-0 min-w-0 flex-col">
+            <h2 className="min-w-0 truncate px-4.5 pt-3 pb-2 text-base font-semibold tracking-tight tabular-nums">
+              {viewTitle(mode, anchor)}
+            </h2>
+            {range.data?.truncated ? <p className="px-4.5 pb-1 text-xs text-warn">{t("calendar.truncated")}</p> : null}
+            <div
+              className={cn(
+                "grid min-h-0 min-w-0 flex-1",
+                mode === "month" && "px-3 pb-3",
+                mode === "year" && "overflow-y-auto px-4.5 pb-4.5",
+              )}
+            >
+              {mode === "week" && (
+                <WeekGrid
+                  {...kitProps.weekGrid}
+                  events={events}
+                  anchor={dayStart(anchor, zone)}
+                  now={now}
+                  timeZone={zone}
+                  startHour={7}
+                  endHour={23}
+                  scrollToHour={8}
+                  label={t("calendar.mode.week")}
+                  onEventSelect={select}
+                  onDaySelect={(day) => setCreating({ day })}
+                />
+              )}
+              {mode === "month" && (
+                <MonthGrid
+                  {...kitProps.monthGrid}
+                  events={events}
+                  year={d.year}
+                  month={d.month}
+                  now={now}
+                  timeZone={zone}
+                  label={viewTitle("month", anchor)}
+                  onEventSelect={select}
+                  onDaySelect={(day) => {
+                    setAnchor(day)
+                    setMode("week")
+                  }}
+                />
+              )}
+              {mode === "year" && (
+                <YearGrid
+                  {...kitProps.yearGrid}
+                  events={events}
+                  year={d.year}
+                  now={now}
+                  timeZone={zone}
+                  label={String(d.year)}
+                  onMonthSelect={(month) => {
+                    setAnchor(daysFromCivil(d.year, month, 1))
+                    setMode("month")
+                  }}
+                />
+              )}
+            </div>
           </div>
-        </aside>
-        <section aria-labelledby="calendar-title" className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface">
-          <h2
-            id="calendar-title"
-            className="min-w-0 truncate px-4.5 pt-3 pb-2 text-base font-semibold tracking-tight tabular-nums"
-          >
-            {viewTitle(mode, anchor)}
-          </h2>
-          {range.data?.truncated ? <p className="px-4.5 pb-1 text-xs text-warn">{t("calendar.truncated")}</p> : null}
-          <div
-            className={cn(
-              "grid min-h-0 min-w-0 flex-1",
-              mode === "month" && "px-3 pb-3",
-              mode === "year" && "overflow-y-auto px-4.5 pb-4.5",
-            )}
-          >
-            {mode === "week" && (
-              <WeekGrid
-                {...kitProps.weekGrid}
-                events={events}
-                anchor={dayStart(anchor, zone)}
-                now={now}
-                timeZone={zone}
-                startHour={7}
-                endHour={23}
-                scrollToHour={8}
-                label={t("calendar.mode.week")}
-                onEventSelect={select}
-                onDaySelect={(day) => setCreating({ day })}
-              />
-            )}
-            {mode === "month" && (
-              <MonthGrid
-                {...kitProps.monthGrid}
-                events={events}
-                year={d.year}
-                month={d.month}
-                now={now}
-                timeZone={zone}
-                label={viewTitle("month", anchor)}
-                onEventSelect={select}
-                onDaySelect={(day) => {
-                  setAnchor(day)
-                  setMode("week")
-                }}
-              />
-            )}
-            {mode === "year" && (
-              <YearGrid
-                {...kitProps.yearGrid}
-                events={events}
-                year={d.year}
-                now={now}
-                timeZone={zone}
-                label={String(d.year)}
-                onMonthSelect={(month) => {
-                  setAnchor(daysFromCivil(d.year, month, 1))
-                  setMode("month")
-                }}
-              />
-            )}
-          </div>
-        </section>
-      </div>
+        }
+      />
       <EventDetailDialog
         {...kitProps.eventDetail}
         event={selected?.source === "device" ? toDetail(selected) : null}
