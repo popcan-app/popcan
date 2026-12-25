@@ -85,9 +85,11 @@ function Panel({ owner }: { owner?: string }) {
   }
   return (
     <Shell section={undefined} owner={owner}>
-      <div className="grid h-full place-items-center">
-        <Empty title={t("app.notFound")} />
-      </div>
+      <PageStandIn title={t("app.notFound")}>
+        <div className="grid h-full place-items-center">
+          <Empty title={t("app.notFound")} />
+        </div>
+      </PageStandIn>
     </Shell>
   )
 }

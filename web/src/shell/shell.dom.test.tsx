@@ -123,6 +123,8 @@ const named = (name: string, selector: string, within: ParentNode = document) =>
   )
 const row = (id: SectionId) => one(`a[href="${sectionOf(id).path}"]`, place())
 const title = () => one("main h1")?.textContent
+const menuButton = () => one('[data-slot="app-shell-bar"] button') ?? one('[data-slot="page-header-menu"] button')
+const openMenu = async () => click(await until(menuButton, "the menu button"))
 const headingOf = (id: SectionId) => t(`shell.section.${id}`)
 const seeAll = () =>
   [...document.querySelectorAll<HTMLElement>("button")].find((b) => b.textContent?.startsWith("See all"))
@@ -212,9 +214,8 @@ for (const [way, go] of [
 
 test("in the narrow menu every way closes it, the page already open too", async () => {
   await open("/")
-  const menu = await until(() => one('[data-slot="app-shell-bar"] button'), "the menu button")
   for (const id of ["home", "phone", "phone", "files"] as const) {
-    await click(menu)
+    await openMenu()
     const drawer = await until(() => one('[data-slot="app-shell-drawer"]'), "the menu")
     await click(await until(() => row(id), id))
     await until(() => !drawer.isConnected || drawer.dataset.state === "closed", "the menu closed")
@@ -222,13 +223,31 @@ test("in the narrow menu every way closes it, the page already open too", async 
     await until(() => !one('[data-slot="app-shell-drawer"]'), "the menu gone")
   }
   for (const href of ["/agent/chat_1", "/tasks"]) {
-    await click(menu)
+    await openMenu()
     await until(() => one('[data-slot="app-shell-drawer"]'), "the menu")
     await click(await until(() => one(`a[href="${href}"]`, place()), href))
     await until(() => !one('[data-slot="app-shell-drawer"]'), "the menu gone")
     expect(location.pathname).toBe(href)
   }
 }, 30_000)
+
+test("a page has one line on top with the menu and the bell, and Home keeps its search", async () => {
+  await open("/")
+  const search = () => named(t("ui.shellBar.searchLabel"), '[data-slot="app-shell-bar"] button')
+  expect(search()).toBeTruthy()
+  expect(one('[data-slot="page-header-menu"]')).toBeNull()
+  navigate("/files")
+  await arrived("files")
+  await until(() => !one('[data-slot="app-shell-bar"]'), "one line")
+  const header = await until(() => one('[data-slot="page-header"]'), "the header")
+  expect(one('[data-slot="page-header-menu"] button', header)).toBeTruthy()
+  expect(one('[data-slot="page-header-inbox"] [data-slot="inbox-button"]', header)?.getAttribute("aria-label")).toBe(
+    t("ui.inboxButton.inboxLabel", { count: 2 }),
+  )
+  navigate("/nowhere")
+  await until(() => title() === t("app.notFound"), "a page that is not there")
+  expect(menuButton()).toBeTruthy()
+})
 
 test("a section that is not pinned stands in the sidebar while it is open", async () => {
   status.prefs = { "panel.pinned": "files" }

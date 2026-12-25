@@ -1,6 +1,6 @@
 import { PopcanMark } from "@popcan/brand"
 import { appShellSidebar, AppShell, ConnectionBanner, ModeSwitch, ShellBar, Sidebar, SidebarTop } from "@popcan/ui"
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { settingsPut } from "../api/api.gen"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
@@ -62,11 +62,12 @@ export function Shell({
     content?.parentElement?.scrollTo(0, 0)
   }, [section])
 
-  const slots = useMemo(() => ({ header, inspector, setInspector }), [header, inspector])
-  const go = (path: string) => {
+  const go = useCallback((path: string) => {
     setMenuOpen(false)
     navigate(path)
-  }
+  }, [])
+  const inbox = useMemo(() => <InboxBell size="lg" status={status} go={go} />, [status, go])
+  const slots = useMemo(() => ({ header, inspector, setInspector, inbox }), [header, inspector, inbox])
   const top = {
     mark,
     onSearch: openCommandPalette,
@@ -112,12 +113,9 @@ export function Shell({
             saveWidth(next)
           }}
           bar={
-            <ShellBar
-              {...kitProps.shellBar}
-              {...top}
-              onClick={followLink}
-              inbox={<InboxBell size="lg" status={status} go={go} />}
-            />
+            section === "home" ? (
+              <ShellBar {...kitProps.shellBar} {...top} onClick={followLink} inbox={inbox} />
+            ) : undefined
           }
           banner={
             lost ? (
