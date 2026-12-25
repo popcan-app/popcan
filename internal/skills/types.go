@@ -407,7 +407,7 @@ const Declarations = `declare module "popcan" {
     events(span: { from: number; to: number }): { events: CalendarEvent[]; truncated: boolean }
     /** Needs calendar.free. The starts that can be booked, in seconds. It says nothing about the events in between. */
     free(options: BookingOptions): number[]
-    /** Needs calendar.book. Claims the time in one step. link opens a page with the booking, a calendar file and "Cancel": give it only to who booked. It is missing while the server has no address for pages. */
+    /** Needs calendar.book. Claims the time in one step. link opens a page with the booking, a calendar file and "Cancel": give it only to who booked. It is missing while the server has no address for pages that others can reach. */
     book(options: BookingOptions, input: { start: number; name: string; note?: string }): { status: "booked" | "requested" | "taken"; link?: string }
   }
   /**

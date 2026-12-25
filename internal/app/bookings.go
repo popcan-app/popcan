@@ -6,8 +6,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/bookings"
 	"github.com/popcan-app/popcan/internal/inbox"
+	"github.com/popcan-app/popcan/internal/settings"
 )
 
 // wireBookings lets skills and pages find and claim times in the calendar. The owner answers in the Inbox (DECISIONS 301).
@@ -15,11 +17,21 @@ func (a *App) wireBookings(now func() time.Time) {
 	svc := bookings.New(bookings.Deps{
 		Q: a.Store.Q, Store: a.Store, Calendar: a.Surfaces.Calendar, Desk: bookingDesk{a.Surfaces.Inbox}, Title: a.bookingTitle, Now: now,
 		Origin: func(ctx context.Context) string { return strings.TrimSuffix(a.pagesOrigin(ctx), "/") },
+		LinkAt: a.bookingOrigin,
 	})
 	a.Surfaces.Bookings = svc
 	a.Surfaces.Inbox.OnResolved(bookings.Asker, inbox.CallbackFunc(func(ctx context.Context, r inbox.Resolution) error {
 		return svc.Answer(ctx, r.Ref, r.Decision == inbox.AllowOnce)
 	}))
+}
+
+// bookingOrigin is empty for a skill while pages open on the owner's computer only: whoever it writes to is elsewhere.
+func (a *App) bookingOrigin(ctx context.Context, owner string) string {
+	at := strings.TrimSuffix(a.pagesOrigin(ctx), "/")
+	if _, page := pageOf(owner); !page && settings.OnThisComputer(api.NameOf(at)) {
+		return ""
+	}
+	return at
 }
 
 func (a *App) bookingTitle(ctx context.Context, owner string) string {

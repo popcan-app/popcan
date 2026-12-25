@@ -91,8 +91,10 @@ type Deps struct {
 	Desk     Desk
 	// Title is what the page or skill calls itself.
 	Title func(ctx context.Context, owner string) string
-	// Origin is the address of published pages without a slash at its end, empty until the owner sets one.
+	// Origin is the address of published pages without a slash at its end, empty while there is none.
 	Origin func(ctx context.Context) string
+	// LinkAt is the same for the link that a skill or page gets, empty when it may give out none.
+	LinkAt func(ctx context.Context, owner string) string
 	Now    func() time.Time
 }
 
@@ -297,7 +299,7 @@ func (s *Service) Book(ctx context.Context, owner string, o Options, in Input) (
 		_ = s.d.Q.SetBookingItem(ctx, db.SetBookingItemParams{ItemID: item, ID: row.ID})
 	}
 	res := Result{Status: status}
-	if origin := s.d.Origin(ctx); origin != "" {
+	if origin := s.d.LinkAt(ctx, owner); origin != "" {
 		res.Link = origin + "/" + Root + "/" + key + "/"
 	}
 	return res, nil

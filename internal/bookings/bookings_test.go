@@ -96,6 +96,7 @@ func newEnv(t *testing.T) *env {
 			}
 			return "Book a call"
 		}, Origin: func(context.Context) string { return origin },
+		LinkAt: func(context.Context, string) string { return origin },
 	})
 	e.tick()
 	return e
