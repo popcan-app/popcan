@@ -244,7 +244,7 @@ func applyPending(dataDir string, rename func(from, to string) error) (string, e
 		if err := errors.Join(os.RemoveAll(prev), os.RemoveAll(filepath.Join(dataDir, waitingApps)), os.RemoveAll(filepath.Join(dataDir, KeptAnswers)), os.RemoveAll(filepath.Join(dataDir, keptRows))); err != nil {
 			return "", err
 		}
-		if held, err = start(staging); err != nil {
+		if held, err = start(staging, syncPath); err != nil {
 			return "", err
 		}
 	}
@@ -282,7 +282,7 @@ func applyPending(dataDir string, rename func(from, to string) error) (string, e
 }
 
 // start marks the restore as under way with the names it holds, so one that goes on knows what is already in place.
-func start(staging string) ([]string, error) {
+func start(staging string, sync func(string) error) ([]string, error) {
 	held := []string{}
 	for _, name := range []string{nameDB, nameKey, dirSkills} {
 		if _, err := os.Lstat(filepath.Join(staging, name)); err == nil {
@@ -293,7 +293,13 @@ func start(staging string) ([]string, error) {
 	if err := os.WriteFile(file+".new", []byte(strings.Join(held, "\n")), 0o600); err != nil {
 		return nil, err
 	}
-	return held, os.Rename(file+".new", file)
+	if err := sync(file + ".new"); err != nil {
+		return nil, err
+	}
+	if err := os.Rename(file+".new", file); err != nil {
+		return nil, err
+	}
+	return held, sync(staging)
 }
 
 func startedWith(staging string) ([]string, error) {
