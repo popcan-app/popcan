@@ -1,6 +1,6 @@
 # signals
 
-One-time codes and sign-in links routed to the work (`internal/work`) that waits for them. Mail (`mail.OnNew`), SMS (`numbers.OnNew`) and device notifications (the bridge) feed `FromMail`, `FromSMS` and `FromNotification`; agents read them through `codes_wait` and `codes_list` (`internal/toolbox`) and skills through the `codes` module.
+One-time codes and sign-in links routed to the work (`internal/work`) that waits for them. Mail (`mail.OnNew`), SMS (`numbers.OnNew`), device notifications (the bridge) and calls a work waits for feed `FromMail`, `FromSMS`, `FromNotification` and `FromCall`; agents read them through `codes_wait` and `codes_list` (`internal/toolbox`) and skills through the `codes` module.
 
 ## What becomes a signal
 
@@ -24,6 +24,8 @@ One-time codes and sign-in links routed to the work (`internal/work`) that waits
 | It arrived within 3 minutes after the work's `POST` to an `/otp`, `/verify`, `/2fa`, `/login`, `/signin` or `/auth` path, or after it typed an address | 0.2    |
 
 The sum is capped at 1 and rounded to two decimals. The best candidate gets the signal when it scores at least 0.4 and no other candidate has the same score; a tie goes to nobody, and below 0.4 the signal stays only in the owner's Inbox and code lists. A signal routed to nobody is routed again whenever a work waits or lists, with what works hold and wait for then; one already routed stays with its work.
+
+A code from a phone call (`FromCall`, channel `call`) skips both steps: it goes to the live work that opened the wait, or nowhere. Its sender and excerpt never hold the number, which may be the code.
 
 ## Claims
 

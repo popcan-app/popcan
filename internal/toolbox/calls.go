@@ -9,6 +9,7 @@ import (
 
 type Calls interface {
 	AgentCalls(ctx context.Context, owner bool, query string, limit int) ([]calls.AgentCall, error)
+	WaitForTask(ctx context.Context, in calls.WaitInput, who calls.ForTask) (calls.CallWait, string, error)
 	AgentTranscript(ctx context.Context, owner bool, id string, from int) (calls.AgentTranscript, error)
 }
 

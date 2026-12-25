@@ -9,6 +9,7 @@ import (
 	"github.com/popcan-app/popcan/internal/calls"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/secrets/stash"
+	"github.com/popcan-app/popcan/internal/signals"
 	"github.com/popcan-app/popcan/internal/softphone"
 	"github.com/popcan-app/popcan/internal/voice"
 	"github.com/popcan-app/popcan/internal/voice/soundport"
@@ -37,6 +38,11 @@ func (a *App) wireCalls(ctx context.Context, sound *soundport.Holder, phone voic
 				return
 			}
 			_, _ = a.Surfaces.Inbox.Post(ctx, inbox.Message{Kind: inbox.KindMessage, Sender: "Calls", SenderKey: "calls:" + n.Kind, Title: t.title, Body: t.body + " Call " + n.Call + " on line " + n.Line + "."})
+		},
+		WaitCode: func(ctx context.Context, c calls.WaitCode) {
+			if a.Signals != nil {
+				a.Signals.FromCall(ctx, signals.Call{Work: c.Work, Ref: c.Ref, Line: c.Line, App: c.App, Code: c.Code})
+			}
 		},
 		AgentsMay: a.Surfaces.Numbers.AgentsMayReadEverything,
 		Written: func(ctx context.Context, w calls.Written) {

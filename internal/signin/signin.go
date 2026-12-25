@@ -68,6 +68,8 @@ const (
 	maxFieldName  = 60
 	maxOpen       = 5
 	codeEvery     = 3 * time.Second
+	// ApprovedTTL is how long an answer of the owner lets the same caller wait for a call with the code.
+	ApprovedTTL = 30 * time.Minute
 )
 
 // Caller is who asks, and the only one whose grants a reference opens.
@@ -884,6 +886,20 @@ func (s *Service) Own(ctx context.Context, c Caller, id string) (Ticket, error) 
 		return Ticket{}, ErrNotFound
 	}
 	return ticketOf(r), nil
+}
+
+// Approved is the caller's request when the owner answered it a short time ago. One that Stash, an authenticator or a
+// code that arrived answered does not count.
+func (s *Service) Approved(ctx context.Context, c Caller, id string) (Ticket, error) {
+	t, err := s.Own(ctx, c, id)
+	if err != nil {
+		return Ticket{}, err
+	}
+	typed, _ := split(t.Asked)
+	if t.Status != StatusAnswered || len(typed) == 0 || s.d.Now().Sub(time.Unix(t.closedAt, 0)) > ApprovedTTL {
+		return Ticket{}, ErrNotFound
+	}
+	return t, nil
 }
 
 func (s *Service) changed() <-chan struct{} {

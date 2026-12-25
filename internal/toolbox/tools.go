@@ -145,6 +145,9 @@ func Default(d Deps) (*Box, error) {
 	}
 	if d.Calls != nil {
 		tools = append(tools, callTools(d)...)
+		if d.SignIn != nil && d.Signals != nil {
+			tools = append(tools, codeCallTool(d))
+		}
 	}
 	if d.Store != nil {
 		tools = append(tools, storeTools(d)...)

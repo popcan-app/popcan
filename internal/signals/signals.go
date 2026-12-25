@@ -36,6 +36,8 @@ const (
 	ChannelMail         = "mail"
 	ChannelSMS          = "sms"
 	ChannelNotification = "notification"
+	// ChannelCall is a phone call the work asked to wait for. It never goes to another work.
+	ChannelCall = "call"
 
 	Visible     = 10 * time.Minute
 	Keep        = 24 * time.Hour
@@ -61,7 +63,8 @@ type Access struct {
 	Notifications bool
 }
 
-func (a Access) any() bool { return a.Mail || a.SMS || a.Notifications }
+// Any says whether the caller may use codes at all.
+func (a Access) Any() bool { return a.Mail || a.SMS || a.Notifications }
 
 // Query narrows what a work waits for. Every field is optional.
 type Query struct {
@@ -73,7 +76,7 @@ type Query struct {
 
 func (q Query) Valid() bool {
 	return slices.Contains([]string{"", KindOTP, KindLink}, q.Kind) &&
-		slices.Contains([]string{"", ChannelMail, ChannelSMS, ChannelNotification}, q.Channel) &&
+		slices.Contains([]string{"", ChannelMail, ChannelSMS, ChannelNotification, ChannelCall}, q.Channel) &&
 		textcap.Valid(q.From, 100) && len(q.App) <= 255
 }
 
@@ -101,7 +104,7 @@ type Match struct {
 type Signal struct {
 	ID         string `json:"id"`
 	Kind       string `json:"kind" enum:"otp,link"`
-	Channel    string `json:"channel" enum:"mail,sms,notification"`
+	Channel    string `json:"channel" enum:"mail,sms,notification,call"`
 	At         int64  `json:"at"`
 	From       string `json:"from"`
 	To         string `json:"to"`
@@ -274,6 +277,34 @@ func (s *Service) FromNotification(ctx context.Context, n Notification) {
 		p: db.SignalInsertParams{Channel: ChannelNotification, Ref: ref, Sender: label, Recipient: "", App: app, Device: "", Code: code},
 		r: rec{channel: ChannelNotification, sender: label, app: app},
 	}, text, nil, msgscan.Lure(text))
+}
+
+// Call is a code from a phone call a work waits for: the digits of the number that called, or what the owner heard.
+type Call struct {
+	Work, Ref, Line, App, Code string
+}
+
+// FromCall gives the code to the work that waits for the call, and to nobody else.
+func (s *Service) FromCall(ctx context.Context, c Call) {
+	code := textcap.Line(c.Code, 32)
+	if code == "" || !validWork(c.Work) || !slices.ContainsFunc(s.views(), func(v work.View) bool { return v.ID == c.Work }) {
+		return
+	}
+	id := ids.New("sg_")
+	p := db.SignalInsertParams{
+		ID: id, Kind: KindOTP, Channel: ChannelCall, Ref: textcap.Line(c.Ref, 100), At: s.o.Now().Unix(), Sender: "Phone call", Recipient: "line:" + textcap.Line(c.Line, 64),
+		Line: c.Line, App: textcap.Line(c.App, 255), Code: code, Excerpt: "A phone call you waited for", Addresses: "[]", Hosts: "[]",
+	}
+	if n, err := s.q.SignalInsert(ctx, p); err != nil || n == 0 {
+		return
+	}
+	why := []string{"it waits for this call"}
+	if n, err := s.q.SignalAssign(ctx, db.SignalAssignParams{Work: c.Work, Score: Exact, Why: jsonOf(why), ID: id}); err != nil || n == 0 {
+		return
+	}
+	s.record(ctx, c.Work, map[string]any{"event": "matched", "id": id, "kind": KindOTP, "channel": ChannelCall, "score": Exact, "why": why})
+	s.o.Log.Info("signal received", "id", id, "channel", ChannelCall, "matched", true)
+	s.broadcast()
 }
 
 func (s *Service) add(ctx context.Context, in incoming, text string, anchors []msgscan.Anchor, lure bool) {
@@ -479,7 +510,7 @@ func (s *Service) Expect(wk string, acc Access, q Query, within time.Duration) e
 	if !q.Valid() || !validWork(wk) {
 		return ErrInvalid
 	}
-	if !acc.any() {
+	if !acc.Any() {
 		return ErrDenied
 	}
 	s.register(wk, acc, &q, min(max(within, 0), MaxWait)+Visible)
@@ -495,7 +526,7 @@ func (s *Service) Wait(ctx context.Context, wk string, acc Access, q Query, time
 	if !q.Valid() || !validWork(wk) {
 		return Signal{}, ErrInvalid
 	}
-	if !acc.any() {
+	if !acc.Any() {
 		return Signal{}, ErrDenied
 	}
 	timeout = min(max(timeout, 0), MaxWait)
@@ -594,7 +625,7 @@ func (s *Service) List(ctx context.Context, wk string, acc Access) ([]Signal, er
 	if !validWork(wk) {
 		return nil, ErrInvalid
 	}
-	if !acc.any() {
+	if !acc.Any() {
 		return nil, ErrDenied
 	}
 	s.register(wk, acc, nil, 0)

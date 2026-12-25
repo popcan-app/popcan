@@ -119,6 +119,8 @@ func eligible(c candidate, r rec) bool {
 		return c.access.SMS
 	case ChannelNotification:
 		return c.access.Notifications || holdsApp(c.apps, r.app)
+	case ChannelCall:
+		return true
 	}
 	return false
 }
@@ -247,6 +249,9 @@ type routed struct {
 // sent to, else the single best eligible candidate scoring at least Maybe. A tie goes to
 // nobody.
 func route(r rec, holders map[string]string, cands []candidate) routed {
+	if r.channel == ChannelCall {
+		return routed{}
+	}
 	for _, k := range r.keys() {
 		if w := holders[k]; w != "" {
 			return routed{work: w, score: Exact, why: []string{"recipient " + k + " held by " + w}}
