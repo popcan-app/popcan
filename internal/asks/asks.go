@@ -778,6 +778,11 @@ func (s *Service) Resolved(ctx context.Context, r inbox.Resolution) error {
 		status = StatusDenied
 	}
 	ctx = context.WithoutCancel(ctx)
+	if _, err := s.get(ctx, r.Ref); errors.Is(err, ErrNotFound) && status != StatusExpired {
+		// The card is up a moment before its request is stored, and this lock is held until it is.
+		s.policy.Lock()
+		s.policy.Unlock() //nolint:staticcheck // Only waits.
+	}
 	ended := s.d.EndedNow
 	if status == StatusDenied {
 		ended = s.d.Ended

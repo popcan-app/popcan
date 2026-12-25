@@ -2,8 +2,10 @@ package app
 
 import (
 	"net/http"
+	"slices"
 	"testing"
 
+	"github.com/popcan-app/popcan/internal/asks"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/sendlimits"
@@ -34,7 +36,13 @@ func TestTheResultOfARunsMessageComesBackToItsRequest(t *testing.T) {
 	if got := e.result(first.ID); got.State != inbox.ResultDone || got.Thread == "" {
 		t.Fatalf("%+v", got)
 	}
-	e.until("the second message waits", func() bool { return len(e.waiting()) == 1 })
+	e.until("the run waits with its second message", func() bool {
+		r = e.settled(r.ID)
+		if r.Status != runs.StatusWaiting {
+			t.Fatalf("%+v", r)
+		}
+		return slices.ContainsFunc(e.a.Surfaces.Asks.OfRun(t.Context(), r.ID), func(a asks.Ask) bool { return a.Status == asks.StatusPending })
+	})
 	e.sms.fail(telephony.ErrRejected)
 	second := e.answer(inbox.AllowOnce)
 	if got := e.result(second.ID); got.State != inbox.ResultFailed {
