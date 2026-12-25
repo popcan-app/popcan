@@ -25,6 +25,7 @@ const (
 	unregisterLimit = 3 * time.Second
 	minRefresh      = time.Second
 	maxBindingsSeen = 32
+	watchEvery      = time.Second
 )
 
 type trunk struct {
@@ -49,6 +50,8 @@ type trunk struct {
 	contactPort int
 	cseq        uint32
 	registered  bool
+	// conn is the TCP or TLS connection the server knows this line by.
+	conn sip.Connection
 	// failed makes the next attempt look the server's address up again, silent take another one of several.
 	failed, silent bool
 	// refused is the certificate that was not accepted last.
@@ -115,24 +118,86 @@ func (t *trunk) run() {
 			t.p.log.Warn("sipua: trunk loop recovered", "account", t.acc.ID)
 		}
 	}()
-	backoff := t.p.opts.RetryMin
+	pause, steady := t.p.opts.RetryMin, false
 	for {
 		next, ok := t.attempt()
-		if ok {
-			backoff = t.p.opts.RetryMin
-		} else {
-			next = backoff
-			backoff = min(2*backoff, t.p.opts.RetryMax)
+		began := time.Now()
+		if !ok {
+			next, pause, steady = pause, min(2*pause, t.p.opts.RetryMax), false
 		}
-		timer := time.NewTimer(next)
-		select {
-		case <-t.ctx.Done():
-			timer.Stop()
+		switch t.wait(next, ok && t.acc.Transport != voice.UDP) {
+		case waitStopped:
 			t.shutdown()
 			return
-		case <-timer.C:
+		case waitClosed:
+			t.lost()
+			if steady || time.Since(began) >= t.p.opts.RetryMax {
+				pause, steady = t.p.opts.RetryMin, false
+				continue
+			}
+			next, pause = pause, min(2*pause, t.p.opts.RetryMax)
+			if t.wait(next, false) == waitStopped {
+				t.shutdown()
+				return
+			}
+		case waitOver:
+			if ok {
+				pause, steady = t.p.opts.RetryMin, true
+			}
 		}
 	}
+}
+
+type waited int
+
+const (
+	waitOver waited = iota
+	waitClosed
+	waitStopped
+)
+
+// wait looks at the connection from time to time, because sipgo does not say when one ends.
+func (t *trunk) wait(d time.Duration, watch bool) waited {
+	over := time.NewTimer(d)
+	defer over.Stop()
+	var look <-chan time.Time
+	if watch {
+		tick := time.NewTicker(max(min(t.p.opts.RetryMin/2, watchEvery), time.Millisecond))
+		defer tick.Stop()
+		look = tick.C
+	}
+	for {
+		select {
+		case <-t.ctx.Done():
+			return waitStopped
+		case <-over.C:
+			return waitOver
+		case <-look:
+			if t.closed() {
+				return waitClosed
+			}
+		}
+	}
+}
+
+func (t *trunk) closed() bool {
+	t.mu.Lock()
+	st, conn, dest := t.st, t.conn, t.dest
+	t.mu.Unlock()
+	now := st.ua.TransportLayer().Pool(string(t.acc.Transport)).Get(dest)
+	if now != nil {
+		_, _ = now.TryClose()
+	}
+	return now != conn
+}
+
+// lost says that the server cannot reach this line any more; its address is looked up again before the next attempt.
+func (t *trunk) lost() {
+	t.set(voice.RegFailed, voice.RegConnect, time.Time{})
+	t.mu.Lock()
+	t.silent = false
+	t.mu.Unlock()
+	t.p.log.Info("sipua: connection to the server closed", "account", t.acc.ID)
 }
 
 func (t *trunk) attempt() (time.Duration, bool) {
@@ -193,9 +258,6 @@ func (t *trunk) ensureStack() error {
 	local := localIPFor(peer)
 	if old != nil && (bound == nil || bound.Equal(local.AsSlice()) || local.IsLoopback() && !peer.IsLoopback()) {
 		t.mu.Lock()
-		if bound == nil && peer != was {
-			t.contactHost, t.contactPort = "", 0
-		}
 		t.peer, t.dest = peer, net.JoinHostPort(peer.String(), strconv.Itoa(t.port()))
 		t.mu.Unlock()
 		return nil
@@ -344,7 +406,8 @@ func (t *trunk) register(ctx context.Context, expires int) (int, voice.RegError,
 			return 0, voice.RegConnect, false
 		}
 		t.mu.Lock()
-		if t.contactPort == 0 {
+		if expires > 0 {
+			t.conn = conn
 			t.contactHost, t.contactPort = ap.Addr().Unmap().String(), int(ap.Port())
 		}
 		rt.contact = t.contactLocked()

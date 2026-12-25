@@ -58,6 +58,7 @@ type Provider struct {
 	ds        *sipgo.DialogServerCache
 	udp       netip.AddrPort
 	tls       netip.AddrPort
+	secure    *listener
 	pool      *x509.CertPool
 	challenge bool
 	dials     chan *inbound
@@ -105,8 +106,10 @@ func New(t *testing.T, o Options) *Provider {
 	if err != nil {
 		t.Fatal(err)
 	}
+	kept := &listener{Listener: l}
 	p := &Provider{
-		t: t, id: o.ID, ua: ua, pool: pool, challenge: o.Challenge,
+		secure: kept,
+		t:      t, id: o.ID, ua: ua, pool: pool, challenge: o.Challenge,
 		udp:      netip.MustParseAddrPort(pc.LocalAddr().String()),
 		tls:      netip.MustParseAddrPort(l.Addr().String()),
 		dials:    make(chan *inbound, maxDials),
@@ -127,7 +130,7 @@ func New(t *testing.T, o Options) *Provider {
 	srv.OnOptions(func(req *sip.Request, tx sip.ServerTransaction) { reply(tx, req, 200, "OK") })
 	go func() { _ = srv.ServeUDP(pc) }()
 	go func() {
-		_ = srv.ServeTLS(tls.NewListener(l, &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}))
+		_ = srv.ServeTLS(tls.NewListener(kept, &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}))
 	}()
 	t.Cleanup(func() {
 		_ = pc.Close()
@@ -175,6 +178,53 @@ func (p *Provider) Bindings() int {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return len(p.bindings)
+}
+
+// Bound is where the last registration asks to be called and the address it came from.
+func (p *Provider) Bound() (contact, source string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, b := range p.bindings {
+		return net.JoinHostPort(b.uri.Host, strconv.Itoa(b.uri.Port)), b.source
+	}
+	return "", ""
+}
+
+// Drop closes every TLS connection and, as a server that restarts, forgets who was registered over them.
+func (p *Provider) Drop() {
+	p.mu.Lock()
+	for tok, b := range p.bindings {
+		if b.transport == "TLS" {
+			delete(p.bindings, tok)
+		}
+	}
+	p.mu.Unlock()
+	p.secure.drop()
+}
+
+type listener struct {
+	net.Listener
+	mu    sync.Mutex
+	conns []net.Conn
+}
+
+func (l *listener) Accept() (net.Conn, error) {
+	c, err := l.Listener.Accept()
+	if err == nil {
+		l.mu.Lock()
+		l.conns = append(l.conns, c)
+		l.mu.Unlock()
+	}
+	return c, err
+}
+
+func (l *listener) drop() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, c := range l.conns {
+		_ = c.Close()
+	}
+	l.conns = nil
 }
 
 func (p *Provider) Registers() int {
