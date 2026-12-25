@@ -643,11 +643,29 @@ type PhoneData struct {
 	Image  string
 }
 
+// volumes are those of the phone on this machine; whoever reads or fills them does it here.
+func (m *Manager) volumes(ctx context.Context) (devices.VolumeKeeper, error) {
+	v, ok := m.p.(devices.VolumeKeeper)
+	if at, placed := m.p.(interface {
+		Volumes(ctx context.Context) (devices.VolumeKeeper, error)
+	}); placed {
+		var err error
+		if v, err = at.Volumes(ctx); err != nil {
+			return nil, err
+		}
+		ok = v != nil
+	}
+	if !ok {
+		return nil, ErrUnsupported
+	}
+	return v, nil
+}
+
 // ReadData runs f with the phone off.
 func (m *Manager) ReadData(ctx context.Context, f func(PhoneData) error) error {
-	v, ok := m.p.(devices.VolumeKeeper)
-	if !ok {
-		return ErrUnsupported
+	v, err := m.volumes(ctx)
+	if err != nil {
+		return err
 	}
 	d, err := m.p.Get(ctx, PhoneID)
 	if err != nil {
@@ -676,9 +694,9 @@ func (m *Manager) Make(ctx context.Context) error {
 
 // EmptySnapshot makes a copy that something else fills, and answers its volume.
 func (m *Manager) EmptySnapshot(ctx context.Context, name string, peer *uint32) (devices.Snapshot, string, error) {
-	v, ok := m.p.(devices.VolumeKeeper)
-	if !ok {
-		return devices.Snapshot{}, "", ErrUnsupported
+	v, err := m.volumes(ctx)
+	if err != nil {
+		return devices.Snapshot{}, "", err
 	}
 	if err := m.ensureContainer(ctx); err != nil {
 		return devices.Snapshot{}, "", err

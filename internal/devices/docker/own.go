@@ -2,7 +2,9 @@ package docker
 
 import (
 	"context"
+	"net/http"
 	"net/netip"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -42,4 +44,28 @@ func (p *Provider) Own(ctx context.Context) (devices.Own, error) {
 		}
 	}
 	return own, nil
+}
+
+const ownRepo = "ghcr.io/popcan-app/popcan"
+
+// OwnDigest names the published image this server runs. One that was built here has none.
+func (p *Provider) OwnDigest(ctx context.Context) (string, error) {
+	c, e := p.config(ctx)
+	if c.Self == "" {
+		return "", devices.ErrNotFound
+	}
+	ci, err := p.inspect(ctx, e, c.Self)
+	if err != nil {
+		return "", err
+	}
+	var img imageInfo
+	if err := e.do(ctx, http.MethodGet, "/images/"+url.PathEscape(ci.ImageID)+"/json", nil, nil, &img); err != nil {
+		return "", mapErr(err)
+	}
+	for _, d := range img.RepoDigests {
+		if digest, ok := strings.CutPrefix(d, ownRepo+"@"); ok {
+			return digest, nil
+		}
+	}
+	return "", devices.ErrNotFound
 }

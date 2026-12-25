@@ -1,0 +1,169 @@
+package service
+
+import (
+	"context"
+	"net"
+	"net/netip"
+	"sync"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/machines"
+	"github.com/popcan-app/popcan/internal/machines/wire"
+)
+
+const listenAgain = time.Second
+
+// allow is asked by the tunnel for every connection to this machine.
+func (s *Service) allow(machine string, port uint16) bool {
+	return port == wire.PortEgress && machine != "" && s.where().Machine == machine
+}
+
+func (s *Service) Site(context.Context) (machines.Site, error) {
+	at := s.where().Machine
+	if at == "" {
+		return machines.Site{}, nil
+	}
+	_, away := s.heard(at)
+	out := machines.Site{Machine: at, Away: away}
+	s.mu.Lock()
+	f := s.far[at]
+	s.mu.Unlock()
+	if f == nil {
+		return out, machines.ErrNetworks
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !f.known {
+		return out, machines.ErrNetworks
+	}
+	out.Networks = f.networks
+	return out, nil
+}
+
+func (s *Service) Exits(ctx context.Context) ([]machines.Exit, error) {
+	if !s.o.On(ctx) || s.o.Exit == nil {
+		return nil, nil
+	}
+	rows, err := s.rows(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []machines.Exit
+	for _, r := range rows {
+		if r.ExitOn == 0 || s.hasPhone(r.ID) {
+			continue
+		}
+		away := false
+		if !s.atHome(r.ID) {
+			_, away = s.heard(r.ID)
+		}
+		out = append(out, machines.Exit{Machine: r.ID, Name: r.Name, Away: away})
+	}
+	return out, nil
+}
+
+func (s *Service) DialExit(ctx context.Context, machine string, to netip.AddrPort) (net.Conn, error) {
+	if !s.o.On(ctx) || s.o.Exit == nil {
+		return nil, machines.ErrNotFound
+	}
+	row, err := s.one(ctx, machine)
+	if err != nil {
+		return nil, err
+	}
+	if row.ExitOn == 0 || row.State == leaving {
+		return nil, machines.ErrNotFound
+	}
+	if s.atHome(machine) {
+		return s.o.Exit(ctx, nil, netip.Addr{}, to)
+	}
+	if _, away := s.heard(machine); away {
+		return nil, wire.ErrAway
+	}
+	at, err := netip.ParseAddr(row.Address)
+	if err != nil {
+		return nil, err
+	}
+	return s.o.Exit(ctx, s, at, to)
+}
+
+// Egress follows the tunnel: it goes on when the switch is turned off and on again.
+func (s *Service) Egress(context.Context) (net.Listener, error) {
+	e := &egress{come: make(chan net.Conn), done: make(chan struct{})}
+	s.works.Go(func() { s.takeIn(e) })
+	return e, nil
+}
+
+func (s *Service) takeIn(e *egress) {
+	for {
+		again := s.lines.wait()
+		if l := s.line.Load(); l != nil {
+			if in, err := l.Listen(netip.AddrPortFrom(wire.Main, wire.PortEgress)); err == nil {
+				e.accept(in)
+			}
+		}
+		t := time.NewTimer(listenAgain)
+		if s.line.Load() == nil {
+			t.Stop()
+		}
+		select {
+		case <-e.done:
+			t.Stop()
+			return
+		case <-s.ctx.Done():
+			_, _ = t.Stop(), e.Close()
+			return
+		case <-again:
+		case <-t.C:
+		}
+		t.Stop()
+	}
+}
+
+type egress struct {
+	come chan net.Conn
+	done chan struct{}
+	once sync.Once
+}
+
+func (e *egress) accept(in net.Listener) {
+	over := make(chan struct{})
+	defer close(over)
+	defer func() { _ = in.Close() }()
+	go func() {
+		select {
+		case <-e.done:
+			_ = in.Close()
+		case <-over:
+		}
+	}()
+	for {
+		c, err := in.Accept()
+		if err != nil {
+			return
+		}
+		select {
+		case e.come <- c:
+		case <-e.done:
+			_ = c.Close()
+			return
+		}
+	}
+}
+
+func (e *egress) Accept() (net.Conn, error) {
+	select {
+	case c := <-e.come:
+		return c, nil
+	case <-e.done:
+		return nil, net.ErrClosed
+	}
+}
+
+func (e *egress) Close() error {
+	e.once.Do(func() { close(e.done) })
+	return nil
+}
+
+func (e *egress) Addr() net.Addr {
+	return net.TCPAddrFromAddrPort(netip.AddrPortFrom(wire.Main, wire.PortEgress))
+}

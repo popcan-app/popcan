@@ -46,6 +46,22 @@ type Stash interface {
 	AutofillBindCert(ctx context.Context, entryID, target, cert string) error
 }
 
+// Machine is the rule for a phone on a machine that gets no more trust than it needs. On the machine Popcan runs on it says
+// yes to everything.
+type Machine interface {
+	// Open answers the name of the machine, which is empty for the one Popcan runs on, and whether logins go there at all.
+	Open(ctx context.Context) (name string, ok bool)
+	// May answers no the first time and asks the owner. target is the site, or the app when there is none.
+	May(ctx context.Context, entry, target string) bool
+	Filled(ctx context.Context, entry, target string)
+}
+
+type here struct{}
+
+func (here) Open(context.Context) (string, bool)      { return "", true }
+func (here) May(context.Context, string, string) bool { return true }
+func (here) Filled(context.Context, string, string)   {}
+
 type Options struct {
 	Stash Stash
 	Fleet Fleet
@@ -57,6 +73,8 @@ type Options struct {
 	Driving func(ctx context.Context, pkg string, user int) []vault.StashActor
 	// Hide hears of a value right before it goes to the phone, so that it can be kept from agents.
 	Hide func(vault.AutofillSecret)
+	// Machine is asked before a login leaves. Without one the phone is on the machine Popcan runs on.
+	Machine Machine
 }
 
 // pending holds the result of one query, keyed by requestId: the entries offered and, for each, the app binding to
@@ -68,6 +86,8 @@ type pending struct {
 	user    int
 	by      []vault.StashActor
 	want    vault.AutofillWant
+	// target is what the owner allows a login for on another machine.
+	target string
 }
 
 type Engine struct {
@@ -79,6 +99,7 @@ type Engine struct {
 	resub time.Duration
 	who   func(ctx context.Context, pkg string, user int) []vault.StashActor
 	hide  func(vault.AutofillSecret)
+	at    Machine
 
 	mu      sync.Mutex
 	watched bool
@@ -105,7 +126,10 @@ func New(o Options) *Engine {
 	if o.Hide == nil {
 		o.Hide = func(vault.AutofillSecret) {}
 	}
-	return &Engine{who: o.Driving, hide: o.Hide, st: o.Stash, fl: o.Fleet, log: o.Log, now: o.Now, ttl: o.TTL, resub: o.Resub, pend: map[string]*pending{}}
+	if o.Machine == nil {
+		o.Machine = here{}
+	}
+	return &Engine{at: o.Machine, who: o.Driving, hide: o.Hide, st: o.Stash, fl: o.Fleet, log: o.Log, now: o.Now, ttl: o.TTL, resub: o.Resub, pend: map[string]*pending{}}
 }
 
 func (e *Engine) Run(ctx context.Context) {
@@ -191,7 +215,10 @@ func (e *Engine) handleQuery(ctx context.Context, q deviceapi.AutofillQuery) {
 	}
 	cands := match(parseQuery(q.Package, q.User, q.Signers, q.WebDomain), recs)
 	by := e.who(ctx, q.Package, q.User)
-	p := &pending{expires: e.now().Add(e.ttl), entries: make(map[string]candidate, len(cands)), pkg: q.Package, user: q.User, by: by, want: wanted(q.Fields)}
+	p := &pending{expires: e.now().Add(e.ttl), entries: make(map[string]candidate, len(cands)), pkg: q.Package, user: q.User, by: by, want: wanted(q.Fields), target: targetOf(q)}
+	if _, ok := e.at.Open(ctx); !ok {
+		cands = nil
+	}
 	offer := deviceapi.AutofillOffer{RequestID: q.RequestID, Entries: []deviceapi.AutofillEntry{}}
 	for _, c := range cands {
 		if len(offer.Entries) == maxOffer {
@@ -241,8 +268,13 @@ func (e *Engine) handleGet(ctx context.Context, g deviceapi.AutofillGet) {
 		e.respond(ctx, deviceapi.AutofillResponse{RequestID: g.RequestID, Error: errNotAllowed})
 		return
 	}
+	name, ok := e.at.Open(ctx)
+	if !ok || !e.at.May(ctx, g.EntryID, p.target) {
+		e.respond(ctx, deviceapi.AutofillResponse{RequestID: g.RequestID, Error: errNotAllowed})
+		return
+	}
 	if len(by) == 0 {
-		by = []vault.StashActor{{Kind: "you"}}
+		by = []vault.StashActor{{Kind: "you", Name: name}}
 	}
 	sec, err := e.st.AutofillReveal(ctx, g.EntryID, p.want, vault.Place{App: deviceapi.FormatAppTarget(p.pkg, p.user)}, by)
 	if err != nil {
@@ -255,7 +287,15 @@ func (e *Engine) handleGet(ctx context.Context, g deviceapi.AutofillGet) {
 		}
 	}
 	e.hide(sec)
+	e.at.Filled(ctx, g.EntryID, p.target)
 	e.respond(ctx, deviceapi.AutofillResponse{RequestID: g.RequestID, Username: sec.Username, Password: sec.Password, OTP: sec.OTP})
+}
+
+func targetOf(q deviceapi.AutofillQuery) string {
+	if q.WebDomain != "" {
+		return strings.ToLower(q.WebDomain)
+	}
+	return deviceapi.FormatAppTarget(q.Package, q.User)
 }
 
 // wanted reads from an app's fields whether its form takes a password, a one-time code or both.

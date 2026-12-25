@@ -1,0 +1,760 @@
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/devices/fake"
+	"github.com/popcan-app/popcan/internal/fleet"
+	"github.com/popcan-app/popcan/internal/ids"
+	"github.com/popcan-app/popcan/internal/machines"
+	"github.com/popcan-app/popcan/internal/machines/helper"
+	"github.com/popcan-app/popcan/internal/machines/link"
+	"github.com/popcan-app/popcan/internal/machines/machinetest"
+	"github.com/popcan-app/popcan/internal/machines/remote"
+	"github.com/popcan-app/popcan/internal/machines/wire"
+	"github.com/popcan-app/popcan/internal/secrets/stash"
+	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/store/db"
+	"github.com/popcan-app/popcan/internal/vault"
+)
+
+var (
+	mainAt   = netip.MustParseAddrPort("192.0.2.1:20001")
+	otherAt  = netip.MustParseAddrPort("192.0.2.9:20001")
+	helperAt = netip.MustParseAddrPort("198.51.100.2:20001")
+	fits     = wire.Facts{Protocol: wire.Protocol, Version: "1.0.0", Arch: "arm64", CPUs: 4, Binder: "binder", Memory: 8 << 30, MemoryFree: 4 << 30, Disk: 100 << 30, DiskFree: 50 << 30}
+)
+
+const token = "not-a-real-token-not-a-real-token"
+
+// popcan is one main process with its data.
+type popcan struct {
+	*Service
+	t      *testing.T
+	st     *store.Store
+	dir    string
+	clock  *machinetest.Clock
+	panel  *httptest.Server
+	here   *fake.Provider
+	off    atomic.Bool
+	mu     sync.Mutex
+	told   []string
+	asked  []Login
+	placed *remote.Placed
+}
+
+func (p *popcan) said() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return slices.Clone(p.told)
+}
+
+func (p *popcan) questions() []Login {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return slices.Clone(p.asked)
+}
+
+func begin(t *testing.T, n *machinetest.Net, at netip.AddrPort, dir string, clock *machinetest.Clock) *popcan {
+	t.Helper()
+	st, err := store.Open(t.Context(), filepath.Join(dir, "popcan.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	if _, err := st.Q.GetDevice(t.Context(), fleet.PhoneID); err != nil {
+		if err := st.Q.CreateDevice(t.Context(), db.CreateDeviceParams{ID: fleet.PhoneID, Name: "Phone", Kind: "phone", State: "stopped", Identity: "{}", SidecarToken: token}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p := &popcan{t: t, st: st, dir: dir, clock: clock, here: fake.New(nil)}
+	t.Cleanup(func() { _ = p.here.Close() })
+	p.panel = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == wire.LinkPath {
+			p.ServeLink(w, r)
+			return
+		}
+		h, err := p.Hello(r.Context())
+		if err != nil || r.URL.Path != wire.HelloPath {
+			http.NotFound(w, r)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(h)
+	}))
+	t.Cleanup(p.panel.Close)
+	v := vault.New(st, vault.NewKeyring(filepath.Join(dir, "stash.key")), time.Now, func(string) string { return "" })
+	p.Service, err = New(t.Context(), Options{
+		Store: st, Secrets: stash.New(v), Dir: filepath.Join(dir, "machine"), Phone: fleet.PhoneID, Here: remote.Place{Phone: p.here},
+		Facts: func(context.Context) wire.Facts { return fits }, Version: "1.0.0",
+		Settings: func(context.Context, string) wire.PhoneSettings {
+			return wire.PhoneSettings{Image: fake.DefaultImage, CA: "certificate"}
+		},
+		On:   func(context.Context) bool { return !p.off.Load() },
+		Name: func(context.Context) string { return "Living room" },
+		Addresses: func(context.Context) wire.Addresses {
+			return wire.Addresses{UDP: []string{at.String()}, Panel: p.panel.URL}
+		},
+		Tell: func(_ context.Context, title, _ string) {
+			p.mu.Lock()
+			defer p.mu.Unlock()
+			p.told = append(p.told, title)
+		},
+		Ask: func(_ context.Context, l Login) error {
+			p.mu.Lock()
+			defer p.mu.Unlock()
+			p.asked = append(p.asked, l)
+			return nil
+		},
+		Port: at.Port(), Bind: n.Bind(at), Now: clock.Now, tick: 100 * time.Millisecond, away: 4 * time.Second,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.placed = remote.NewPlaced(p.Place)
+	ctx, stop := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { defer close(done); p.Run(ctx) }()
+	t.Cleanup(func() {
+		stop()
+		<-done
+		_ = p.Service.Close()
+	})
+	return p
+}
+
+// machine is another server that runs `popcan helper`.
+type machine struct {
+	t           *testing.T
+	dir, wishes string
+	phone       *fake.Provider
+	open        helper.Open
+	facts       atomic.Pointer[wire.Facts]
+	id          string
+	over        chan error
+	stop        context.CancelFunc
+}
+
+func newMachine(t *testing.T, n *machinetest.Net) *machine {
+	t.Helper()
+	m := &machine{t: t, dir: filepath.Join(t.TempDir(), "machine"), wishes: filepath.Join(t.TempDir(), "host"), phone: fake.New(nil), open: helper.Through(link.HelperOptions{Bind: n.Bind(helperAt)})}
+	m.facts.Store(&fits)
+	t.Cleanup(func() { _ = m.phone.Close() })
+	return m
+}
+
+func (m *machine) read(context.Context) wire.Facts { return *m.facts.Load() }
+
+func (m *machine) join(command string) (wire.Joined, error) {
+	word := strings.Fields(command)
+	ctx, stop := context.WithTimeout(m.t.Context(), time.Minute)
+	defer stop()
+	got, err := helper.Join(ctx, helper.Joining{Dir: m.dir, Wishes: m.wishes, Open: m.open, Facts: m.read, HTTP: http.DefaultClient}, word[1], word[2])
+	m.id = got.Machine
+	return got, err
+}
+
+func (m *machine) run() {
+	ctx, stop := context.WithCancel(m.t.Context())
+	m.stop, m.over = stop, make(chan error, 1)
+	go func() {
+		m.over <- helper.Run(ctx, helper.Options{Dir: m.dir, Wishes: m.wishes, Phone: devices.Fill(m.phone), Open: m.open, Facts: m.read})
+	}()
+	m.t.Cleanup(func() { _ = m.end() })
+}
+
+func (m *machine) end() error {
+	m.stop()
+	err, ok := <-m.over
+	if ok {
+		close(m.over)
+	}
+	return err
+}
+
+func (p *popcan) farFor(id string) *far {
+	p.Service.mu.Lock()
+	defer p.Service.mu.Unlock()
+	return p.far[id]
+}
+
+func until(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	for end := time.Now().Add(40 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+		if ok() {
+			return
+		}
+	}
+	t.Fatalf("never: %s", what)
+}
+
+func (p *popcan) server(id string) machines.ServerDetail {
+	d, _ := p.Get(p.t.Context(), id)
+	return d
+}
+
+func (p *popcan) code() machines.NewCode {
+	p.t.Helper()
+	c, err := p.NewCode(p.t.Context())
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	return c
+}
+
+func joined(t *testing.T, n *machinetest.Net, p *popcan) *machine {
+	t.Helper()
+	m := newMachine(t, n)
+	if _, err := m.join(p.code().Command); err != nil {
+		t.Fatal(err)
+	}
+	m.run()
+	until(t, "the machine works", func() bool { return p.server(m.id).State == machines.Works })
+	return m
+}
+
+func TestAMachineJoinsGetsThePhoneAndLeaves(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	n, clock := machinetest.NewNet(1), machinetest.NewClock()
+	p := begin(t, n, mainAt, t.TempDir(), clock)
+
+	if _, err := p.Hello(ctx); !errors.Is(err, wire.ErrClosed) {
+		t.Fatalf("without a code: %v", err)
+	}
+	c := p.code()
+	if !strings.HasPrefix(c.Command, "popcan-join "+p.panel.URL+" PCJ1-") {
+		t.Fatal(c.Command)
+	}
+	m := newMachine(t, n)
+	got, err := m.join(c.Command)
+	if err != nil || got.Name != "Server 2" || got.Address != wire.Main.Next() {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if again, err := m.join(c.Command); !errors.Is(err, helper.ErrPanel) || again.Machine != "" {
+		t.Fatalf("a used code opens the door: %v", err)
+	}
+	m.id = got.Machine
+	if v, err := p.Code(ctx, c.ID); err != nil || v.State != machines.CodeUsed || v.Machine == nil || v.Machine.ID != got.Machine {
+		t.Fatalf("%+v %v", v, err)
+	}
+	m.run()
+	until(t, "it works", func() bool { return p.server(m.id).State == machines.Works })
+	d := p.server(m.id)
+	if d.Main || d.Phone || d.Way != machines.WayDirect || d.Arch != "arm64" || len(d.Problems) != 0 || d.From != helperAt.Addr().String() {
+		t.Fatalf("%+v", d)
+	}
+	list, err := p.List(ctx)
+	if err != nil || len(list) != 2 || !list[0].Main || !list[0].Phone || list[0].Name != "Living room" {
+		t.Fatalf("%+v %v", list, err)
+	}
+	if d, err := p.Check(ctx, m.id); err != nil || d.Speed <= 0 {
+		t.Fatalf("%+v %v", d, err)
+	}
+
+	at, err := p.PlacePhone(ctx, m.id)
+	if err != nil || at.Machine != m.id || at.Made {
+		t.Fatalf("%+v %v", at, err)
+	}
+	if _, err := p.placed.Create(ctx, devices.Spec{ID: fleet.PhoneID, Name: "Phone", Kind: devices.Phone, SidecarToken: token}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.phone.Get(ctx, fleet.PhoneID); err != nil {
+		t.Fatalf("it was made elsewhere: %v", err)
+	}
+	if _, err := p.here.Get(ctx, fleet.PhoneID); !errors.Is(err, devices.ErrNotFound) {
+		t.Fatalf("it was made here: %v", err)
+	}
+	if _, err := p.PlacePhone(ctx, p.me().id); !errors.Is(err, machines.ErrPhone) {
+		t.Fatalf("a phone was moved: %v", err)
+	}
+	if _, err := p.Remove(ctx, m.id, false); !errors.Is(err, machines.ErrUsed) {
+		t.Fatalf("a machine with the phone was removed: %v", err)
+	}
+	if err := p.placed.Delete(ctx, fleet.PhoneID); err != nil {
+		t.Fatal(err)
+	}
+	if v, err := p.Remove(ctx, m.id, false); err != nil || v.State != machines.Leaving || v.Phone {
+		t.Fatalf("%+v %v", v, err)
+	}
+	until(t, "it is gone", func() bool { _, err := p.Get(ctx, m.id); return errors.Is(err, machines.ErrNotFound) })
+	if at, err := p.Phone(ctx); err != nil || at.Machine != p.me().id {
+		t.Fatalf("%+v %v", at, err)
+	}
+	next := newMachine(t, machinetest.NewNet(2))
+	next.open = m.open
+	if got, err := next.join(p.code().Command); err != nil || got.Address == wire.Main.Next() {
+		t.Errorf("%+v %v", got, err)
+	}
+}
+
+func TestJoining(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	n, clock := machinetest.NewNet(1), machinetest.NewClock()
+	p := begin(t, n, mainAt, t.TempDir(), clock)
+	open := func() wire.Key {
+		word := strings.Fields(p.code().Command)
+		c, err := wire.ParseCode(word[2])
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c.Key(p.me().key.Public()).Public()
+	}
+	by, key := open(), machinetest.NewKey(t).Public()
+	ask := func(by, key wire.Key) (wire.Joined, error) {
+		return p.Join(ctx, by, wire.Join{Protocol: wire.Protocol, Key: key, Facts: fits})
+	}
+	if _, err := ask(machinetest.NewKey(t).Public(), key); !errors.Is(err, wire.ErrClosed) {
+		t.Errorf("without a code: %v", err)
+	}
+	if _, err := ask(by, by); !errors.Is(err, wire.ErrMessage) {
+		t.Errorf("with the key of the code: %v", err)
+	}
+	if _, err := ask(by, p.me().key.Public()); !errors.Is(err, wire.ErrMessage) {
+		t.Errorf("with the main key: %v", err)
+	}
+	if _, err := p.Join(ctx, by, wire.Join{Protocol: wire.Protocol + 1, Key: key, Facts: fits}); !errors.Is(err, wire.ErrProtocol) {
+		t.Errorf("another version: %v", err)
+	}
+	first, err := ask(by, key)
+	if err != nil || first.Check() != nil || !p.me().key.Proves(first.Term) {
+		t.Fatalf("%+v %v", first, err)
+	}
+	if again, err := ask(by, key); err != nil || again.Machine != first.Machine {
+		t.Errorf("a lost answer: %+v %v", again, err)
+	}
+	if _, err := ask(by, machinetest.NewKey(t).Public()); !errors.Is(err, wire.ErrClosed) {
+		t.Errorf("another key with a used code: %v", err)
+	}
+	if _, err := ask(open(), key); !errors.Is(err, wire.ErrClosed) {
+		t.Errorf("a machine that is there already: %v", err)
+	}
+	if _, err := p.Remove(ctx, first.Machine, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ask(open(), key); !errors.Is(err, wire.ErrClosed) {
+		t.Errorf("a removed machine came back: %v", err)
+	}
+	if _, err := ask(by, key); !errors.Is(err, wire.ErrClosed) {
+		t.Errorf("a removed machine came back with its old code: %v", err)
+	}
+	peers, err := p.Peers(ctx)
+	if err != nil || slices.ContainsFunc(peers, func(x wire.Peer) bool { return x.Key == key || x.Key == by }) {
+		t.Errorf("a removed machine is let in: %v", err)
+	}
+	late := open()
+	clock.Advance(wire.CodeLives)
+	if _, err := ask(late, machinetest.NewKey(t).Public()); !errors.Is(err, wire.ErrClosed) {
+		t.Errorf("a code that ran out: %v", err)
+	}
+	for range openCodes {
+		p.code()
+	}
+	if _, err := p.NewCode(ctx); !errors.Is(err, machines.ErrFull) {
+		t.Errorf("too many codes: %v", err)
+	}
+}
+
+func TestOnlyWhoHoldsTheMainKeyCanReplaceThisServer(t *testing.T) {
+	t.Parallel()
+	n, clock := machinetest.NewNet(1), machinetest.NewClock()
+	dir := t.TempDir()
+	p := begin(t, n, mainAt, dir, clock)
+	m := joined(t, n, p)
+	f := func() *far { return p.farFor(m.id) }
+	stranger := machinetest.NewKey(t)
+	for name, lie := range map[string]wire.Term{
+		"a number":      {Number: 1 << 60},
+		"another proof": {Number: 1 << 60, Proof: p.me().term.Proof},
+		"another key":   stranger.Prove(1<<60, m.id),
+	} {
+		p.believe(t.Context(), f(), lie)
+		if p.newer.Load() {
+			t.Fatalf("%s: this server gave up", name)
+		}
+	}
+
+	// The copy of the database and of the Stash starts elsewhere, without what is this machine's own.
+	if err := p.st.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	restored := t.TempDir()
+	if _, err := p.st.DB.ExecContext(t.Context(), "VACUUM INTO ?", filepath.Join(restored, "popcan.db")); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(dir, "stash.key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(restored, "stash.key"), b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	clock.Advance(2 * time.Second)
+	q := begin(t, n, otherAt, restored, clock)
+	until(t, "the copy opens its tunnel", func() bool { return q.line.Load() != nil })
+	if q.me().key.Public() != p.me().key.Public() || q.me().term.Number <= p.me().term.Number {
+		t.Fatal("the copy is not the newer one")
+	}
+	if err := m.end(); err != nil {
+		t.Fatal(err)
+	}
+	open := m.open
+	to := func(p *popcan) helper.Open {
+		return func(ctx context.Context, l helper.Line) (helper.Tunnel, error) {
+			l.Addresses = p.addresses(ctx)
+			return open(ctx, l)
+		}
+	}
+	m.open = to(q)
+	m.run()
+	until(t, "the copy reaches the machine", func() bool { return q.server(m.id).State == machines.Works })
+	if q.server(m.id).Speed != 0 {
+		t.Error("nobody measured the line")
+	}
+	until(t, "the machine heard the newer term", func() bool {
+		facts, err := q.farFor(m.id).phone.Facts(t.Context())
+		return err == nil && facts.Term.Number == q.me().term.Number
+	})
+
+	if err := m.end(); err != nil {
+		t.Fatal(err)
+	}
+	m.open = to(p)
+	m.run()
+	clock.Advance(2 * factsEvery)
+	until(t, "the old one hears that it was replaced", func() bool { return p.newer.Load() })
+	if err := f().phone.Look(t.Context(), p.addresses(t.Context())); !errors.Is(err, wire.ErrTerm) {
+		t.Errorf("the machine still takes orders of the old one: %v", err)
+	}
+	if q.newer.Load() {
+		t.Error("the newer one gave up")
+	}
+}
+
+func TestARestartKeepsTheTermAndTheMachines(t *testing.T) {
+	t.Parallel()
+	n, clock := machinetest.NewNet(1), machinetest.NewClock()
+	dir := t.TempDir()
+	st, err := store.Open(t.Context(), filepath.Join(dir, "x.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = st.Close()
+	p := begin(t, n, mainAt, dir, clock)
+	p.code()
+	was := p.me()
+	if err := p.Service.Close(); err != nil {
+		t.Fatal(err)
+	}
+	clock.Advance(time.Hour)
+	q := begin(t, machinetest.NewNet(2), mainAt, dir, clock)
+	until(t, "it is up again", func() bool { return q.line.Load() != nil })
+	if me := q.me(); me.id != was.id || me.term != was.term || me.key.Public() != was.key.Public() {
+		t.Errorf("%+v, was %+v", me, was)
+	}
+}
+
+func TestAMachineThatIsAwayIsToldOnce(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	n, clock := machinetest.NewNet(1), machinetest.NewClock()
+	p := begin(t, n, mainAt, t.TempDir(), clock)
+	m := joined(t, n, p)
+	n.Cut(helperAt, true)
+	until(t, "it is away", func() bool { return p.server(m.id).State == machines.Away })
+	if d := p.server(m.id); d.Since == 0 || d.Way != machines.WayNone || !slices.ContainsFunc(d.Problems, func(x machines.Problem) bool { return x.Code == machines.ProblemAway }) {
+		t.Errorf("%+v", d)
+	}
+	for name, err := range map[string]error{
+		"remove": func() error { _, err := p.Remove(ctx, m.id, false); return err }(),
+		"check":  func() error { _, err := p.Check(ctx, m.id); return err }(),
+		"update": func() error { _, err := p.Update(ctx, m.id); return err }(),
+	} {
+		if !errors.Is(err, wire.ErrAway) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if _, err := p.PlacePhone(ctx, m.id); !errors.Is(err, machines.ErrFit) {
+		t.Errorf("the phone was placed on a machine that is away: %v", err)
+	}
+	silent := func() bool { return slices.Contains(p.said(), "Server 2 does not answer") }
+	if silent() {
+		t.Error("the owner was told at once")
+	}
+	clock.Advance(tellAfter)
+	until(t, "the owner is told", silent)
+	n.Cut(helperAt, false)
+	until(t, "it is back", func() bool { return slices.Contains(p.said(), "Server 2 is back") })
+	if got := p.said(); len(got) != 3 {
+		t.Errorf("%q", got)
+	}
+}
+
+func TestALostMachineTakesThePhoneAlong(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	n, clock := machinetest.NewNet(1), machinetest.NewClock()
+	p := begin(t, n, mainAt, t.TempDir(), clock)
+	m := joined(t, n, p)
+	if _, err := p.PlacePhone(ctx, m.id); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.st.Q.SetDeviceData(ctx, db.SetDeviceDataParams{DataID: "data1", ID: fleet.PhoneID}); err != nil {
+		t.Fatal(err)
+	}
+	was := p.where()
+	n.Cut(helperAt, true)
+	if _, err := p.Remove(ctx, m.id, true); err != nil {
+		t.Fatal(err)
+	}
+	d, err := p.st.Q.GetDevice(ctx, fleet.PhoneID)
+	if err != nil || d.Machine != "" || d.DataID != "" || d.State != "stopped" || d.Placement <= was.Placement {
+		t.Errorf("%+v %v", d, err)
+	}
+	if at, err := p.Place(ctx); err != nil || at.Machine != "" {
+		t.Errorf("%+v %v", at, err)
+	}
+}
+
+func TestOffOpensNothingAndMakesNoPhoneHere(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	n, clock := machinetest.NewNet(1), machinetest.NewClock()
+	dir := t.TempDir()
+	p := begin(t, n, mainAt, dir, clock)
+	m := joined(t, n, p)
+	if _, err := p.PlacePhone(ctx, m.id); err != nil {
+		t.Fatal(err)
+	}
+	p.off.Store(true)
+	p.Kick()
+	until(t, "the tunnel is closed", func() bool { return p.line.Load() == nil })
+	if _, err := p.placed.Create(ctx, devices.Spec{ID: fleet.PhoneID, Name: "Phone", Kind: devices.Phone, SidecarToken: token}); !errors.Is(err, wire.ErrAway) {
+		t.Errorf("%v", err)
+	}
+	if _, err := p.here.Get(ctx, fleet.PhoneID); !errors.Is(err, devices.ErrNotFound) {
+		t.Errorf("a second phone was made here: %v", err)
+	}
+	if peers, err := p.Peers(ctx); err != nil || len(peers) != 0 {
+		t.Errorf("%v %v", peers, err)
+	}
+	if _, err := p.Hello(ctx); !errors.Is(err, wire.ErrClosed) {
+		t.Error(err)
+	}
+	w := httptest.NewRecorder()
+	p.ServeLink(w, httptest.NewRequest(http.MethodGet, wire.LinkPath, nil))
+	if w.Code != http.StatusNotFound {
+		t.Error(w.Code)
+	}
+	p.off.Store(false)
+	p.Kick()
+	until(t, "it works again", func() bool { return p.server(m.id).State == machines.Works })
+}
+
+func TestAServerWithTheSwitchOffHasNoKeyAndNoRow(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	st, err := store.Open(t.Context(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+	s, err := New(t.Context(), Options{Store: st, Dir: filepath.Join(dir, "machine"), Phone: fleet.PhoneID, On: func(context.Context) bool { return false }, Here: remote.Place{Phone: fake.New(nil)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.round(t.Context())
+	rows, err := st.Q.MachineList(t.Context())
+	if err != nil || len(rows) != 0 || s.line.Load() != nil {
+		t.Errorf("%v %v", rows, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "machine")); !errors.Is(err, os.ErrNotExist) {
+		t.Error("it left files")
+	}
+	if err := s.Close(); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestTheLinesOfAPhoneElsewhere(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	n, clock := machinetest.NewNet(1), machinetest.NewClock()
+	p := begin(t, n, mainAt, t.TempDir(), clock)
+	p.o.Exit = func(_ context.Context, _ wire.Net, machine netip.Addr, _ netip.AddrPort) (net.Conn, error) {
+		c, other := net.Pipe()
+		go func() { _, _ = io.WriteString(other, machine.String()); _ = other.Close() }()
+		return c, nil
+	}
+	m := joined(t, n, p)
+	if s, err := p.Site(ctx); err != nil || s.Machine != "" {
+		t.Fatal(s, err)
+	}
+	in, err := p.Egress(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = in.Close() }()
+	if p.allow(m.id, wire.PortEgress) || p.allow("", wire.PortEgress) {
+		t.Error("a machine without the phone reaches the ways out")
+	}
+	if _, err := p.PlacePhone(ctx, m.id); err != nil {
+		t.Fatal(err)
+	}
+	if !p.allow(m.id, wire.PortEgress) || p.allow(m.id, wire.PortOrders) || p.allow(m.id, wire.PortBackups) {
+		t.Error("the phone's machine reaches the wrong ports")
+	}
+	if s, err := p.Site(ctx); !errors.Is(err, machines.ErrNetworks) || s.Machine != m.id {
+		t.Errorf("%+v %v", s, err)
+	}
+	more := fits
+	more.Networks.Guard = []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")}
+	m.facts.Store(&more)
+	if _, err := p.Check(ctx, m.id); err != nil {
+		t.Fatal(err)
+	}
+	m.facts.Store(&fits)
+	if _, err := p.Check(ctx, m.id); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := p.Site(ctx); err != nil || len(s.Networks.Guard) != 1 {
+		t.Errorf("what was told once is forgotten: %+v %v", s, err)
+	}
+
+	to := netip.MustParseAddrPort("198.51.100.200:443")
+	if _, err := p.DialExit(ctx, p.me().id, to); !errors.Is(err, machines.ErrNotFound) {
+		t.Errorf("a machine that is no exit: %v", err)
+	}
+	for _, id := range []string{m.id, p.me().id} {
+		if v, err := p.SetExit(ctx, id, true); err != nil || !v.Exit {
+			t.Fatal(v, err)
+		}
+	}
+	list, err := p.Exits(ctx)
+	if err != nil || len(list) != 1 || list[0].Machine != p.me().id || list[0].Away {
+		t.Errorf("%+v %v", list, err)
+	}
+	c, err := p.DialExit(ctx, m.id, to)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := io.ReadAll(c); string(b) != wire.Main.Next().String() {
+		t.Errorf("%q", b)
+	}
+	n.Cut(helperAt, true)
+	until(t, "it is away", func() bool { return p.server(m.id).State == machines.Away })
+	if _, err := p.DialExit(ctx, m.id, to); !errors.Is(err, wire.ErrAway) {
+		t.Error(err)
+	}
+}
+
+func TestLoginsForAPhoneElsewhere(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	n, clock := machinetest.NewNet(1), machinetest.NewClock()
+	p := begin(t, n, mainAt, t.TempDir(), clock)
+	if name, ok := p.Open(ctx); name != "" || !ok || !p.May(ctx, "e1", "a") || len(p.questions()) != 0 {
+		t.Fatal("something is asked on the machine Popcan runs on")
+	}
+	p.code()
+	id := ids.New(wire.MachineID)
+	if err := p.st.Q.MachineAdd(ctx, db.MachineAddParams{ID: id, Name: "Attic", PublicKey: machinetest.NewKey(t).Public().String(), Address: "10.77.0.2", Now: clock.Now().Unix()}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.st.Q.PhonePlace(ctx, db.PhonePlaceParams{Machine: id, ID: fleet.PhoneID}); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.readPlace(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	first := Login{id, "e0", "shop.example"}
+	if p.May(ctx, first.Entry, first.Target) || !slices.Equal(p.questions(), []Login{first}) {
+		t.Fatalf("the first time: %v", p.questions())
+	}
+	if err := p.AnswerLogin(ctx, first, true); err != nil || !p.May(ctx, first.Entry, first.Target) || p.May(ctx, first.Entry, "other.example") {
+		t.Fatal("a yes is for that login at that site", err)
+	}
+	p.Filled(ctx, first.Entry, first.Target)
+	refused := Login{id, "e1", "bank.example"}
+	p.May(ctx, refused.Entry, refused.Target)
+	if err := p.AnswerLogin(ctx, refused, false); err != nil {
+		t.Fatal(err)
+	}
+	was := len(p.questions())
+	if p.May(ctx, refused.Entry, refused.Target) || len(p.questions()) != was {
+		t.Error("a no is asked again")
+	}
+
+	for i := range 50 {
+		if p.May(ctx, "x"+strconv.Itoa(i), "shop.example") {
+			t.Fatal("a login was given without a yes")
+		}
+	}
+	if got := len(p.questions()); got > was+maxLogins {
+		t.Errorf("%d questions", got)
+	}
+	if name, ok := p.Open(ctx); ok || name != "Attic" || p.May(ctx, first.Entry, first.Target) {
+		t.Error("a login still goes there")
+	}
+	if got := p.said(); !slices.Equal(got, []string{"Logins on Attic are stopped"}) {
+		t.Errorf("%q", got)
+	}
+	l, err := p.Logins(ctx)
+	if err != nil || l.StoppedAt == 0 || len(l.Asked) == 0 || !slices.ContainsFunc(l.Asked, func(x machines.PhoneLogin) bool { return x.Entry == "e0" && x.FilledAt != 0 }) {
+		t.Fatalf("%+v %v", l, err)
+	}
+	clock.Advance(time.Second)
+	if l, err := p.AllowLogins(ctx, true); err != nil || l.StoppedAt != 0 {
+		t.Fatalf("%+v %v", l, err)
+	}
+	clock.Advance(time.Second)
+	if !p.May(ctx, first.Entry, first.Target) {
+		t.Error("it does not go on after the owner's yes")
+	}
+	if l, err := p.AllowLogins(ctx, false); err != nil || l.StoppedAt == 0 || p.May(ctx, first.Entry, first.Target) {
+		t.Errorf("%+v %v", l, err)
+	}
+}
+
+func TestNames(t *testing.T) {
+	t.Parallel()
+	n, clock := machinetest.NewNet(1), machinetest.NewClock()
+	p := begin(t, n, mainAt, t.TempDir(), clock)
+	p.code()
+	id := p.me().id
+	for _, bad := range []string{"", "  ", strings.Repeat("x", machines.MaxName+1), "a\nb", "a\u202eb"} {
+		if _, err := p.Rename(t.Context(), id, bad); !errors.Is(err, machines.ErrName) {
+			t.Errorf("%q: %v", bad, err)
+		}
+	}
+	if v, err := p.Rename(t.Context(), id, " Attic "); err != nil || v.Name != "Attic" {
+		t.Errorf("%+v %v", v, err)
+	}
+	if _, err := p.Remove(t.Context(), id, true); !errors.Is(err, machines.ErrMain) {
+		t.Error(err)
+	}
+	if _, err := p.Update(t.Context(), id); !errors.Is(err, machines.ErrMain) {
+		t.Error(err)
+	}
+	if _, err := p.Rename(t.Context(), "m_none", "x"); !errors.Is(err, machines.ErrNotFound) {
+		t.Error(err)
+	}
+}

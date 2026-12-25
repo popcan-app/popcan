@@ -9,13 +9,14 @@ import (
 	"strings"
 
 	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/machines/wire"
 	"github.com/popcan-app/popcan/internal/numbers"
 )
 
 func (a *App) origin(ctx context.Context) string { return a.Settings.Get(ctx, "server.origin") }
 
 func machinePath(path string) bool {
-	return strings.HasPrefix(path, numbers.HookPath)
+	return strings.HasPrefix(path, numbers.HookPath) || path == wire.LinkPath
 }
 
 // ownName takes any name until there is an owner: the setup link's token is all that opens anything then.

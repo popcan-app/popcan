@@ -162,6 +162,9 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 				return err
 			}
 		}
+		if err := a.machines.service.Forget(ctx); err != nil {
+			return err
+		}
 		if err := a.Surfaces.Link.Forget(ctx); err != nil {
 			return err
 		}

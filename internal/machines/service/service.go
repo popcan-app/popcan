@@ -1,0 +1,394 @@
+// Package service is the machines of one Popcan on the main one: who they are, how they come and go, where the phone is.
+package service
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"golang.zx2c4.com/wireguard/conn"
+
+	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/ids"
+	"github.com/popcan-app/popcan/internal/machines"
+	"github.com/popcan-app/popcan/internal/machines/link"
+	"github.com/popcan-app/popcan/internal/machines/remote"
+	"github.com/popcan-app/popcan/internal/machines/wire"
+	"github.com/popcan-app/popcan/internal/secrets"
+	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/store/db"
+)
+
+const (
+	// Port is the UDP port of the tunnel.
+	Port = 20001
+
+	tick   = 5 * time.Second
+	reader = "machines"
+)
+
+type Options struct {
+	Store   *store.Store
+	Secrets secrets.Store
+	// Dir holds what is this machine's own and in no backup: the term.
+	Dir string
+	// Phone is the id of the phone, Here the one of this machine.
+	Phone string
+	Here  remote.Place
+	// Facts are those of this machine.
+	Facts    func(ctx context.Context) wire.Facts
+	Settings func(ctx context.Context, device string) wire.PhoneSettings
+	On       func(ctx context.Context) bool
+	// Name is what this machine is called at first.
+	Name func(ctx context.Context) string
+	// Addresses are where another machine finds this one. Panel is empty when none can.
+	Addresses func(ctx context.Context) wire.Addresses
+	Version   string
+	// Digest names the image of this Popcan. Without it no other machine is updated.
+	Digest func(ctx context.Context) (string, error)
+	// Title is the name of an entry in Stash.
+	Title func(ctx context.Context, entry string) string
+	// Tell puts a line into the Inbox, Ask a question about a login. The answer comes through AnswerLogin.
+	Tell func(ctx context.Context, title, body string)
+	Ask  func(ctx context.Context, l Login) error
+	// Exit opens a public address from another machine, or from this one when machine is not valid. Without it there are no
+	// exits.
+	Exit func(ctx context.Context, tun wire.Net, machine netip.Addr, to netip.AddrPort) (net.Conn, error)
+	From func(*http.Request) netip.Addr
+	Port uint16
+	Bind conn.Bind
+	Now  func() time.Time
+	Log  *slog.Logger
+
+	tick, away time.Duration
+}
+
+type Service struct {
+	o     Options
+	here  *maker
+	users []machines.Users
+
+	// peers is fired when others may enter, lines when the network of the phone has something new.
+	peers, lines signal
+	wake         chan struct{}
+	ctx          context.Context
+	cancel       context.CancelFunc
+	works        sync.WaitGroup
+
+	// making is held by whoever makes a phone, so that its place does not change meanwhile.
+	making sync.RWMutex
+	join   sync.Mutex
+	raise  sync.Mutex
+	line   atomic.Pointer[line]
+	// newer is true once another main machine proved itself.
+	newer atomic.Bool
+
+	mu     sync.Mutex
+	self   self
+	placed db.PhonePlacedRow
+	far    map[string]*far
+	mine   said
+	denied map[Login]time.Time
+}
+
+type self struct {
+	id   string
+	key  wire.PrivateKey
+	term wire.Term
+}
+
+// line is this machine's end of the tunnel while it is open.
+type line struct {
+	*link.Main
+	orders *http.Server
+	since  time.Time
+}
+
+var (
+	_ machines.Service = (*Service)(nil)
+	_ machines.Lines   = (*Service)(nil)
+	_ wire.Desk        = desk{}
+)
+
+// New reads where the phone is and opens nothing.
+func New(ctx context.Context, o Options) (*Service, error) {
+	if o.Now == nil {
+		o.Now = time.Now
+	}
+	if o.Log == nil {
+		o.Log = slog.New(slog.DiscardHandler)
+	}
+	if o.Port == 0 {
+		o.Port = Port
+	}
+	if o.tick == 0 {
+		o.tick = tick
+	}
+	if o.away == 0 {
+		o.away = link.Away
+	}
+	if o.Tell == nil {
+		o.Tell = func(context.Context, string, string) {}
+	}
+	if o.Ask == nil {
+		o.Ask = func(context.Context, Login) error { return nil }
+	}
+	if o.Title == nil {
+		o.Title = func(context.Context, string) string { return "" }
+	}
+	s := &Service{o: o, wake: make(chan struct{}, 1), far: map[string]*far{}, denied: map[Login]time.Time{}}
+	s.here = &maker{Full: devices.Fill(o.Here.Phone), s: s}
+	s.o.Here.Volumes, _ = o.Here.Phone.(devices.VolumeKeeper)
+	s.o.Here.Phone = s.here
+	s.ctx, s.cancel = context.WithCancel(context.WithoutCancel(ctx))
+	return s, s.readPlace(ctx)
+}
+
+// UsedBy adds a part that puts something on machines or needs them. It is for the start alone.
+func (s *Service) UsedBy(u machines.Users) { s.users = append(s.users, u) }
+
+// Kick is for a change of the switch or of the addresses.
+func (s *Service) Kick() {
+	s.peers.fire()
+	select {
+	case s.wake <- struct{}{}:
+	default:
+	}
+}
+
+func (s *Service) Close() error {
+	s.cancel()
+	s.down()
+	s.works.Wait()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, f := range s.far {
+		_ = f.phone.Close()
+	}
+	return nil
+}
+
+// Forget is for a Popcan that begins anew: the rows are gone, and the next main key is another one.
+func (s *Service) Forget(ctx context.Context) error {
+	s.down()
+	s.mu.Lock()
+	for _, f := range s.far {
+		_ = f.phone.Close()
+	}
+	s.self, s.far, s.mine, s.denied = self{}, map[string]*far{}, said{}, map[Login]time.Time{}
+	s.mu.Unlock()
+	s.newer.Store(false)
+	err := os.Remove(s.termFile())
+	if errors.Is(err, os.ErrNotExist) {
+		err = nil
+	}
+	s.Kick()
+	return errors.Join(err, s.readPlace(ctx))
+}
+
+func (s *Service) down() {
+	s.raise.Lock()
+	defer s.raise.Unlock()
+	if l := s.line.Swap(nil); l != nil {
+		_, _ = l.orders.Close(), l.Main.Close()
+		s.lines.fire()
+	}
+}
+
+// up opens the tunnel. The first time it makes the key and the row of this machine.
+func (s *Service) up(ctx context.Context) (*line, error) {
+	if l := s.line.Load(); l != nil {
+		return l, nil
+	}
+	s.raise.Lock()
+	defer s.raise.Unlock()
+	if l := s.line.Load(); l != nil {
+		return l, nil
+	}
+	if s.ctx.Err() != nil {
+		return nil, s.ctx.Err()
+	}
+	me, err := s.load(ctx)
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	s.self = me
+	s.mu.Unlock()
+	m, err := link.Serve(link.MainOptions{Key: me.key, Desk: desk{s}, Port: s.o.Port, Bind: s.o.Bind, Allow: s.allow, From: s.o.From, Now: s.o.Now, Log: s.o.Log})
+	if err != nil {
+		return nil, err
+	}
+	at, err := m.Listen(netip.AddrPortFrom(wire.Main, wire.PortOrders))
+	if err != nil {
+		_ = m.Close()
+		return nil, err
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST "+wire.JoinPath, s.serveJoin)
+	l := &line{Main: m, since: s.o.Now(), orders: &http.Server{Handler: m.Orders(mux), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: time.Minute, MaxHeaderBytes: 8 << 10}}
+	s.works.Go(func() { _ = l.orders.Serve(at) })
+	s.line.Store(l)
+	s.lines.fire()
+	return l, nil
+}
+
+func (s *Service) load(ctx context.Context) (self, error) {
+	row, err := s.o.Store.Q.MachineSelf(ctx)
+	var me self
+	switch {
+	case err == nil:
+		text, err := s.o.Secrets.Value(ctx, row.KeySecret, reader)
+		if err != nil {
+			return self{}, err
+		}
+		if me.key, err = wire.ParsePrivateKey(text); err != nil {
+			return self{}, err
+		}
+		me.id = row.Machine
+	case errors.Is(err, sql.ErrNoRows):
+		if me, err = s.first(ctx); err != nil {
+			return self{}, err
+		}
+	default:
+		return self{}, err
+	}
+	me.term, err = s.term(me)
+	return me, err
+}
+
+func (s *Service) first(ctx context.Context) (self, error) {
+	key, err := wire.NewPrivateKey(rand.Reader)
+	if err != nil {
+		return self{}, err
+	}
+	secret, err := s.o.Secrets.Put(ctx, "", secrets.Secret{Kind: secrets.KindKey, Name: "Key of this Popcan for its servers", Value: key.Open(), Note: "Used by Popcan to be known by your other servers"})
+	if err != nil {
+		return self{}, err
+	}
+	me := self{id: ids.New(wire.MachineID), key: key}
+	err = s.o.Store.Tx(ctx, func(q *db.Queries) error {
+		if err := q.MachineAdd(ctx, db.MachineAddParams{ID: me.id, Name: s.o.Name(ctx), PublicKey: key.Public().String(), Address: wire.Main.String(), Now: s.o.Now().Unix()}); err != nil {
+			return err
+		}
+		return q.MachineSelfPut(ctx, db.MachineSelfPutParams{Machine: me.id, KeySecret: secret})
+	})
+	if err != nil {
+		_ = s.o.Secrets.Delete(context.WithoutCancel(ctx), secret)
+	}
+	return me, err
+}
+
+func (s *Service) termFile() string { return filepath.Join(s.o.Dir, "term.json") }
+
+// term is made when this machine becomes the main one. It is not in the database: a restore here must not turn it back,
+// and one elsewhere must bring a higher one.
+func (s *Service) term(me self) (wire.Term, error) {
+	var t wire.Term
+	b, err := os.ReadFile(s.termFile())
+	if err == nil && json.Unmarshal(b, &t) == nil && me.key.Proves(t) {
+		return t, nil
+	}
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return wire.Term{}, err
+	}
+	t = me.key.Prove(wire.NextTerm(0, s.o.Now()), me.id)
+	if b, err = json.Marshal(t); err != nil {
+		return wire.Term{}, err
+	}
+	return t, put(s.termFile(), b)
+}
+
+// put is on the disk when it returns, whole or not at all.
+func put(name string, b []byte) error {
+	dir := filepath.Dir(name)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(dir, "term.*.tmp")
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(b)
+	if err = errors.Join(err, f.Sync(), f.Close()); err == nil {
+		err = os.Rename(f.Name(), name)
+	}
+	if err != nil {
+		_ = os.Remove(f.Name())
+		return err
+	}
+	d, err := os.Open(dir)
+	if err != nil {
+		return err
+	}
+	return errors.Join(d.Sync(), d.Close())
+}
+
+func (s *Service) me() self {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.self
+}
+
+func (s *Service) currentTerm() wire.Term { return s.me().term }
+
+func (s *Service) ServeLink(w http.ResponseWriter, r *http.Request) {
+	l := s.line.Load()
+	if l == nil || !s.o.On(r.Context()) {
+		http.NotFound(w, r)
+		return
+	}
+	l.ServeHTTP(w, r)
+}
+
+// Dial makes the service the wire.Net of the providers, whether the tunnel is open or not.
+func (s *Service) Dial(ctx context.Context, to netip.AddrPort) (net.Conn, error) {
+	l := s.line.Load()
+	if l == nil {
+		return nil, wire.ErrAway
+	}
+	return l.Dial(ctx, to)
+}
+
+func (s *Service) Listen(at netip.AddrPort) (net.Listener, error) {
+	l := s.line.Load()
+	if l == nil {
+		return nil, wire.ErrAway
+	}
+	return l.Listen(at)
+}
+
+// signal closes its channel for everybody who waits.
+type signal struct {
+	mu sync.Mutex
+	ch chan struct{}
+}
+
+func (s *signal) wait() <-chan struct{} {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ch == nil {
+		s.ch = make(chan struct{})
+	}
+	return s.ch
+}
+
+func (s *signal) fire() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ch != nil {
+		close(s.ch)
+	}
+	s.ch = nil
+}

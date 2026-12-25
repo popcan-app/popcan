@@ -166,7 +166,7 @@ func (a *App) wireAutofill(ctx context.Context) {
 		a.Log.Warn("autofilled values could not be hidden again after the restart")
 	}
 	e := autofill.New(autofill.Options{
-		Stash: a.Surfaces.Stash, Fleet: a.Fleet, Log: a.Log, Driving: a.driving,
+		Stash: a.Surfaces.Stash, Fleet: a.Fleet, Log: a.Log, Driving: a.driving, Machine: a.machines.service,
 		Hide: func(sec vault.AutofillSecret) { hideFilled(mask, time.Now(), sec) },
 	})
 	a.background(ctx, e.Run)

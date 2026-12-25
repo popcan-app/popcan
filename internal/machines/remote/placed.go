@@ -21,6 +21,8 @@ type Place struct {
 	Machine string
 	Phone   devices.Provider
 	Free    func(ctx context.Context) (int64, error)
+	// Volumes is nil on every machine but the main one.
+	Volumes devices.VolumeKeeper
 }
 
 // Placed is the phone's provider wherever the phone is: each call goes to the machine it is on at that moment.
@@ -47,6 +49,12 @@ func on[T any](ctx context.Context, p *Placed, f func(devices.Full) (T, error)) 
 func (p *Placed) do(ctx context.Context, f func(devices.Full) error) error {
 	_, err := on(ctx, p, func(d devices.Full) (struct{}, error) { return struct{}{}, f(d) })
 	return err
+}
+
+// Volumes are those of the main machine, or nil while the phone is on another one.
+func (p *Placed) Volumes(ctx context.Context) (devices.VolumeKeeper, error) {
+	at, err := p.where(ctx)
+	return at.Volumes, err
 }
 
 // Free is fleet.Options.Free for the disk of the phone's machine.

@@ -44,6 +44,7 @@ import (
 	"github.com/popcan-app/popcan/internal/googleaccounts"
 	"github.com/popcan-app/popcan/internal/hooks"
 	"github.com/popcan-app/popcan/internal/housekeeping"
+	"github.com/popcan-app/popcan/internal/machines/wire"
 	"github.com/popcan-app/popcan/internal/mcpclient"
 	"github.com/popcan-app/popcan/internal/netapply"
 	"github.com/popcan-app/popcan/internal/network"
@@ -223,7 +224,7 @@ func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logg
 	}
 	serverlog.Register(a.API, a.serverLog)
 	a.wireServerSide(ctx)
-	a.wireMachines()
+	a.startMachines(ctx)
 	a.wireNetApply(ctx)
 	a.startUpkeep(ctx)
 	return a, nil
@@ -250,6 +251,10 @@ func (a *App) Handler() http.Handler {
 	return a.tunnel.HTTPS(a.byAddress(a.reach.Door(reach.Panel, a.API.Guard(guard, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, assets.Path) || r.URL.Path == mcpclient.DocumentPath || r.URL.Path == "/mcp" || strings.HasPrefix(r.URL.Path, "/mcp/") {
 			a.API.Mux.ServeHTTP(w, r)
+			return
+		}
+		if r.URL.Path == wire.LinkPath {
+			a.machines.service.ServeLink(w, r)
 			return
 		}
 		ui.ServeHTTP(w, r)

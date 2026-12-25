@@ -126,4 +126,3 @@ func word(s string, most int) bool {
 		return unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r)
 	})
 }
-

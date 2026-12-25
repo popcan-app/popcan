@@ -74,6 +74,9 @@ SELECT machine, placement FROM devices WHERE id = ?;
 -- name: PhonePlace :execrows
 UPDATE devices SET machine = sqlc.arg(machine), placement = placement + 1 WHERE id = sqlc.arg(id) AND data_id = '' AND machine != sqlc.arg(machine);
 
+-- name: PhoneLost :execrows
+UPDATE devices SET machine = '', placement = placement + 1, state = 'stopped', data_id = '', peer_uid = NULL, zone = '', maintenance = '' WHERE machine = ? AND machine != '';
+
 -- name: PhoneFillGet :one
 SELECT * FROM phone_fills WHERE machine = ? AND entry = ? AND target = ?;
 

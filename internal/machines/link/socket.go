@@ -61,9 +61,9 @@ func (s *socket) DstToString() string {
 	}
 	return string(Web) + " " + s.from.String()
 }
-func (s *socket) DstToBytes() []byte  { return []byte(s.name) }
-func (s *socket) DstIP() netip.Addr   { return s.from }
-func (s *socket) SrcIP() netip.Addr   { return netip.Addr{} }
+func (s *socket) DstToBytes() []byte { return []byte(s.name) }
+func (s *socket) DstIP() netip.Addr  { return s.from }
+func (s *socket) SrcIP() netip.Addr  { return netip.Addr{} }
 
 func (s *socket) send(bufs [][]byte) error {
 	if !s.known.Load() {

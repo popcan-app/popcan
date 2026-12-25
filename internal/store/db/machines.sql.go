@@ -651,6 +651,18 @@ func (q *Queries) PhoneFillsSince(ctx context.Context, arg PhoneFillsSinceParams
 	return items, nil
 }
 
+const phoneLost = `-- name: PhoneLost :execrows
+UPDATE devices SET machine = '', placement = placement + 1, state = 'stopped', data_id = '', peer_uid = NULL, zone = '', maintenance = '' WHERE machine = ? AND machine != ''
+`
+
+func (q *Queries) PhoneLost(ctx context.Context, machine string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, phoneLost, machine)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const phonePlace = `-- name: PhonePlace :execrows
 UPDATE devices SET machine = ?1, placement = placement + 1 WHERE id = ?2 AND data_id = '' AND machine != ?1
 `

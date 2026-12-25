@@ -2,16 +2,158 @@ package app
 
 import (
 	"context"
+	"net"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
 
+	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/asks"
+	"github.com/popcan-app/popcan/internal/config"
+	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/fleet"
+	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/machines"
+	"github.com/popcan-app/popcan/internal/machines/remote"
+	"github.com/popcan-app/popcan/internal/machines/service"
+	"github.com/popcan-app/popcan/internal/machines/wire"
+	"github.com/popcan-app/popcan/internal/reach"
+	"github.com/popcan-app/popcan/internal/secrets/stash"
 )
 
-// machineSide is the machines beside this one. A service that is nil is off, whatever the setting says.
+const loginAsker = "phone-login:"
+
+// machineSide is the machines beside this one. The service is always there; while the setting is off it opens nothing.
 type machineSide struct {
-	service machines.Service
+	service *service.Service
 }
 
-func (a *App) wireMachines() {
-	on := func(ctx context.Context) bool { return a.Settings.Get(ctx, machines.Setting) == "true" }
-	machines.Register(a.API, a.machines.service, on, a.recentOwner)
+func (a *App) machinesOn(ctx context.Context) bool {
+	return a.Settings.Get(ctx, machines.Setting) == "true"
+}
+
+// wireMachines makes the service around the phone's provider on this machine.
+func (a *App) wireMachines(ctx context.Context, phone devices.Provider) error {
+	facts := helperFacts(a.Config, devices.Fill(phone).EgressAddr)
+	o := service.Options{
+		Store: a.Store, Secrets: stash.New(a.Surfaces.Stash), Dir: filepath.Join(a.Config.DataDir, "machine"), Phone: fleet.PhoneID,
+		Here: remote.Place{Phone: phone, Free: func(context.Context) (int64, error) { return a.diskFree() }}, Facts: facts,
+		Settings: func(ctx context.Context, device string) wire.PhoneSettings {
+			return wire.PhoneSettings{Image: a.Settings.Get(ctx, "devices.image"), CA: string(a.deviceCA(ctx, device))}
+		},
+		On: a.machinesOn, Name: a.machineName, Addresses: a.machineAddresses, Version: Version,
+		Title: func(ctx context.Context, entry string) string {
+			e, err := a.Surfaces.Stash.Get(ctx, entry)
+			if err != nil {
+				return ""
+			}
+			return e.Name
+		},
+		Tell: func(ctx context.Context, title, body string) {
+			if _, err := a.Surfaces.Inbox.Post(ctx, inbox.Message{Kind: inbox.KindInfo, Source: "system", Sender: "Servers", SenderKey: "system:servers", Title: title, Body: body}); err != nil {
+				a.Log.Warn("a message about the servers was not kept", "error", err)
+			}
+		},
+		Ask: a.askLogin, From: api.AddressOf, Log: a.Log,
+	}
+	if own, ok := phone.(interface {
+		OwnDigest(ctx context.Context) (string, error)
+	}); ok {
+		o.Digest = own.OwnDigest
+	}
+	s, err := service.New(ctx, o)
+	if err != nil {
+		return err
+	}
+	a.closers = append(a.closers, s.Close)
+	a.machines.service = s
+	a.Surfaces.Asks.OnClosed(func(ctx context.Context, t asks.Ask) {
+		l, ok := loginOf(t.Caller)
+		if !ok || t.Status != asks.StatusAllowed && t.Status != asks.StatusDenied {
+			return
+		}
+		if err := s.AnswerLogin(ctx, l, t.Status == asks.StatusAllowed); err != nil {
+			a.Log.Warn("the answer about a login was not kept", "error", err)
+		}
+	})
+	machines.Register(a.API, s, a.machinesOn, a.recentOwner)
+	return nil
+}
+
+func (a *App) startMachines(ctx context.Context) {
+	a.Settings.Subscribe(func(key, _ string) {
+		if key == machines.Setting || key == "server.origin" {
+			a.machines.service.Kick()
+		}
+	})
+	a.background(ctx, a.machines.service.Run)
+}
+
+func (a *App) machineName(ctx context.Context) string {
+	if name := strings.TrimSpace(a.Settings.Get(ctx, "server.name")); name != "" && len(name) <= machines.MaxName {
+		return name
+	}
+	return "Server 1"
+}
+
+// machineAddresses are the panel's own address and the UDP port at the same names. Where that port is closed the panel's
+// address carries the tunnel as well.
+func (a *App) machineAddresses(ctx context.Context) wire.Addresses {
+	out := wire.Addresses{Panel: strings.TrimRight(a.origin(ctx), "/")}
+	here := a.machineAtHome(ctx)
+	if out.Panel == "" {
+		out.Panel = here
+	}
+	for _, at := range []string{out.Panel, here} {
+		u, err := url.Parse(at)
+		if err != nil || u.Hostname() == "" {
+			continue
+		}
+		if udp := net.JoinHostPort(u.Hostname(), strconv.Itoa(service.Port)); len(out.UDP) == 0 || out.UDP[0] != udp {
+			out.UDP = append(out.UDP, udp)
+		}
+	}
+	return out
+}
+
+// machineAtHome is where others in the home network reach the panel, or nothing.
+func (a *App) machineAtHome(ctx context.Context) string {
+	if u, ok := writtenAddress(config.AddressFile); ok {
+		return u
+	}
+	p := a.place(ctx)
+	if p.Listens != reach.ListensNetwork || inContainer(os.Stat) {
+		return ""
+	}
+	if p.Host == "" {
+		ip := routedIP()
+		if !ip.IsValid() {
+			return ""
+		}
+		p.Host = ip.String()
+	}
+	return "http://" + net.JoinHostPort(p.Host, strconv.Itoa(p.Port))
+}
+
+func (a *App) askLogin(ctx context.Context, l service.Login) error {
+	title := "a login"
+	if e, err := a.Surfaces.Stash.Get(ctx, l.Entry); err == nil {
+		title = e.Name
+	}
+	_, err := a.Surfaces.Asks.Request(ctx, asks.Caller{Key: loginAsker + l.Machine + ":" + l.Entry + ":" + l.Target, Label: "Phone", OnlyOwner: true, Own: true}, asks.Request{
+		Kind: asks.KindConfirm, Title: "Fill in " + title + " on the phone?",
+		Body: "The phone runs on another server, which then gets this login for " + l.Target + ". After your yes choose the login on the phone again.",
+	})
+	return err
+}
+
+func loginOf(caller string) (service.Login, bool) {
+	rest, ok := strings.CutPrefix(caller, loginAsker)
+	p := strings.SplitN(rest, ":", 3)
+	if !ok || len(p) != 3 {
+		return service.Login{}, false
+	}
+	return service.Login{Machine: p[0], Entry: p[1], Target: p[2]}, true
 }

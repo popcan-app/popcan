@@ -19,6 +19,7 @@ import (
 	"github.com/popcan-app/popcan/internal/devices/fake"
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/inbox"
+	"github.com/popcan-app/popcan/internal/machines/remote"
 	"github.com/popcan-app/popcan/internal/permpolicy"
 	"github.com/popcan-app/popcan/internal/shell"
 )
@@ -54,8 +55,12 @@ func (a *App) wireDevices(ctx context.Context) error {
 	if c, ok := p.(closer); ok {
 		a.closers = append(a.closers, c.Close)
 	}
+	if err := a.wireMachines(ctx, p); err != nil {
+		return err
+	}
+	placed := remote.NewPlaced(a.machines.service.Place)
 	m := fleet.New(fleet.Options{
-		Provider: p, Queries: a.Store.Q, Now: now, Log: a.Log, Free: a.diskFree, GaveUp: a.phoneGaveUp, Updated: a.phoneUpdated,
+		Provider: placed, Queries: a.Store.Q, Now: now, Log: a.Log, Free: placed.Free, GaveUp: a.phoneGaveUp, Updated: a.phoneUpdated,
 		Restored: a.phoneRestored, Orders: filepath.Join(a.Config.DataDir, "phone.update"),
 		Flush: func(context.Context) error { return a.Store.Flush() },
 	})
