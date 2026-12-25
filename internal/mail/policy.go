@@ -12,14 +12,12 @@ import (
 )
 
 const (
-	KeyAgentRead      = agentpolicy.KeyRead
-	KeyAgentSend      = agentpolicy.KeySend
-	KeyAgentMailboxes = "mail.agentMailboxes"
-
-	ReadNothing = agentpolicy.ReadNothing
-	ReadCodes   = agentpolicy.ReadCodes
-	ReadAll     = agentpolicy.ReadAll
-	SendNever   = agentpolicy.Never
+	KeyAgentRead = agentpolicy.KeyRead
+	KeyAgentSend = agentpolicy.KeySend
+	ReadNothing  = agentpolicy.ReadNothing
+	ReadCodes    = agentpolicy.ReadCodes
+	ReadAll      = agentpolicy.ReadAll
+	SendNever    = agentpolicy.Never
 )
 
 type view struct {
@@ -29,11 +27,11 @@ type view struct {
 }
 
 func (v view) sees(account string) bool {
-	return !v.agent || len(v.allowed) == 0 || slices.Contains(v.allowed, account)
+	return !v.agent || slices.Contains(v.allowed, account)
 }
 
 func (v view) allowedArg() string {
-	if !v.agent || len(v.allowed) == 0 {
+	if !v.agent {
 		return ""
 	}
 	return "," + strings.Join(v.allowed, ",") + ","
@@ -69,11 +67,12 @@ func (s *Service) viewFor(ctx context.Context) view {
 	if v.read != ReadAll && v.read != ReadCodes {
 		v.read = ReadNothing
 	}
-	for id := range strings.SplitSeq(s.cfg.Get(ctx, KeyAgentMailboxes), ",") {
-		if id = strings.TrimSpace(id); id != "" && len(v.allowed) < MaxAccounts {
-			v.allowed = append(v.allowed, id)
-		}
+	allowed, err := s.st.Q.MailAccountsForAgents(ctx)
+	if err != nil {
+		s.log.Warn("the mailboxes for agents were not read")
+		return v
 	}
+	v.allowed = allowed
 	return v
 }
 
@@ -87,7 +86,7 @@ func (s *Service) AgentsMayUseCodes(ctx context.Context) bool {
 	return v == ReadCodes || v == ReadAll
 }
 
-// AgentMailboxes are the mailboxes agents may read codes from; empty means all.
+// AgentMailboxes are the mailboxes agents may see; empty means none.
 func (s *Service) AgentMailboxes(ctx context.Context) []string {
 	return s.viewFor(api.WithPrincipal(ctx, auth.Principal{Kind: "token"})).allowed
 }

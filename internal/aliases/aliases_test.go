@@ -275,3 +275,45 @@ func TestOnlyTheOwner(t *testing.T) {
 		t.Fatal(code, got)
 	}
 }
+
+func TestTheLastRefusalIsKeptUntilItWorksAgain(t *testing.T) {
+	t.Parallel()
+	each(t, func(t *testing.T, r rig, _ string) {
+		ctx := t.Context()
+		want := func(problem string) {
+			t.Helper()
+			if st, err := r.Status(ctx); err != nil || st.Problem != problem || (st.ProblemAt != 0) != (problem != "") {
+				t.Fatalf("want %q: %+v %v", problem, st, err)
+			}
+		}
+		want("")
+		r.cloud.Break(http.StatusTooManyRequests)
+		if _, err := r.Make(ctx, "a.example", "a.example"); !errors.Is(err, ErrLimit) {
+			t.Fatal(err)
+		}
+		want("limit")
+		r.cloud.Break(0)
+		if _, err := r.Domains(ctx); err != nil {
+			t.Fatal(err)
+		}
+		want("limit")
+		if _, err := r.Make(ctx, "a.example", "a.example"); err != nil {
+			t.Fatal(err)
+		}
+		want("")
+		r.cloud.Break(http.StatusUnauthorized)
+		if _, err := r.Domains(ctx); !errors.Is(err, ErrKey) {
+			t.Fatal(err)
+		}
+		want("key")
+		r.cloud.Break(0)
+		if _, err := r.Domains(ctx); err != nil {
+			t.Fatal(err)
+		}
+		want("")
+		gone, cancel := context.WithCancel(ctx)
+		cancel()
+		_, _ = r.Make(gone, "b.example", "b.example")
+		want("")
+	})
+}

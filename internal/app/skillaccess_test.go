@@ -377,7 +377,7 @@ func TestSkillMailSendsOnlyFromMailboxesAgentsMayUse(t *testing.T) {
 	hidden, allowed := l.Items[0], l.Items[1]
 	_ = a.Settings.Set(ctx, mail.KeyAgentRead, mail.ReadNothing)
 	_ = a.Settings.Set(ctx, mail.KeyAgentSend, agentpolicy.Ask)
-	if err := a.Settings.Set(ctx, mail.KeyAgentMailboxes, allowed.ID); err != nil {
+	if _, err := a.Surfaces.Mail.ShowAgents(ctx, mail.SeeSome, []string{allowed.ID}); err != nil {
 		t.Fatal(err)
 	}
 	m, agent := a.skillMail(), skills.CommCaller{ID: "tok_1"}

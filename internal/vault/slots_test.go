@@ -134,7 +134,7 @@ func TestLinkingASlot(t *testing.T) {
 	if err := s.SyncSlots(ctx, declaring(account("shop"))); err != nil {
 		t.Fatal(err)
 	}
-	variable, err := s.Create(ctx, StashInput{Kind: KindVariable, Name: "TOKEN", Value: new("v")}, you)
+	variable, err := s.Create(ctx, StashInput{Kind: KindNote, Name: "TOKEN", Value: new("v")}, you)
 	if err != nil {
 		t.Fatal(err)
 	}

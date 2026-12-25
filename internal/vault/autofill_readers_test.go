@@ -17,14 +17,14 @@ func TestAutofillKeepsToTheReaders(t *testing.T) {
 	}
 	agent := StashActor{Kind: "agent", Name: "Helper"}
 	for _, by := range [][]StashActor{nil, {{Kind: "mcp"}}, {{Kind: "skill"}}, {{Kind: "task"}}, {agent}, {you, agent}} {
-		if got, err := s.AutofillReveal(ctx, e.ID, AutofillWant{}, by); !errors.Is(err, ErrClosed) || got.Password != "" {
+		if got, err := s.AutofillReveal(ctx, e.ID, AutofillWant{}, Place{}, by); !errors.Is(err, ErrClosed) || got.Password != "" {
 			t.Fatalf("%+v: err=%v", by, err)
 		}
 	}
 	if _, err := s.Update(ctx, e.ID, StashInput{Name: "Example", Apps: e.Apps, Access: AccessAll}, you); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.AutofillReveal(ctx, e.ID, AutofillWant{}, []StashActor{agent, {Kind: "stranger"}}); !errors.Is(err, ErrClosed) {
+	if _, err := s.AutofillReveal(ctx, e.ID, AutofillWant{}, Place{}, []StashActor{agent, {Kind: "stranger"}}); !errors.Is(err, ErrClosed) {
 		t.Fatalf("a stranger: %v", err)
 	}
 	filled := func() (n int) {
@@ -41,7 +41,7 @@ func TestAutofillKeepsToTheReaders(t *testing.T) {
 	if filled() != 0 {
 		t.Fatal("a refused fill counts as one")
 	}
-	if got, err := s.AutofillReveal(ctx, e.ID, AutofillWant{}, []StashActor{agent}); err != nil || got.Password != pw {
+	if got, err := s.AutofillReveal(ctx, e.ID, AutofillWant{}, Place{}, []StashActor{agent}); err != nil || got.Password != pw {
 		t.Fatalf("an open entry was refused: %v", err)
 	}
 	got, err := s.Get(ctx, e.ID)

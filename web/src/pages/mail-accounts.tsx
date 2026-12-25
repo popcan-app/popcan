@@ -15,12 +15,12 @@ import {
   SelectTrigger,
   SettingsGroup,
   SettingsRow,
-  Skeleton,
   Switch,
 } from "@popcan/ui"
 import { Plus } from "lucide-react"
 import { useState } from "react"
 import {
+  mailAccountsAgents,
   mailAccountsCreate,
   mailAccountsDelete,
   mailAccountsSync,
@@ -31,11 +31,10 @@ import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { errorText } from "../lib/act"
 import { when } from "../lib/format"
-import type { Settings } from "../lib/settings"
 import { useNow } from "../lib/use-now"
 import { AliasService } from "./mail-alias-service"
-import { emptyForm, formOf, formProblem, inputOf, parseIdList, toggleId, type AccountForm } from "./mail-model"
-import { accountError, kindLabel, mailIcon, warnIcon } from "./mail-shared"
+import { emptyForm, formOf, formProblem, inputOf, shownToAgents, toggleId, type AccountForm } from "./mail-model"
+import { accountError, checkError, kindLabel, mailIcon, warnIcon } from "./mail-shared"
 import { PolicyLink } from "./send-limits"
 
 function SecuritySelect({
@@ -92,7 +91,7 @@ function AccountEditor({
         onSaved()
         onClose()
       })
-      .catch((e: unknown) => setError(errorText(e)))
+      .catch((e: unknown) => setError(checkError(e) ?? errorText(e)))
       .finally(() => setBusy(false))
   }
   return (
@@ -197,16 +196,14 @@ function AccountEditor({
 
 function MailboxesDialog({
   accounts,
-  value,
   onClose,
   onSave,
 }: {
   accounts: readonly MailAccount[]
-  value: string
   onClose: () => void
-  onSave: (v: string) => void
+  onSave: (ids: readonly string[]) => void
 }) {
-  const [ids, setIds] = useState(() => parseIdList(value).filter((id) => accounts.some((a) => a.id === id)))
+  const [ids, setIds] = useState<readonly string[]>(() => shownToAgents(accounts))
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent {...kitProps.dialogContent} title={t("inbox.mail.agents.mailboxes")}>
@@ -218,7 +215,7 @@ function MailboxesDialog({
                 <label className="flex min-h-8 min-w-0 items-center gap-2 text-sm">
                   <Checkbox
                     checked={ids.includes(a.id)}
-                    onCheckedChange={(v) => setIds(parseIdList(toggleId(ids, a.id, v === true)))}
+                    onCheckedChange={(v) => setIds(toggleId(ids, a.id, v === true))}
                   />
                   <span className="min-w-0 truncate">{a.name}</span>
                   <bdi className="min-w-0 truncate font-mono text-xs text-muted-foreground">{a.address}</bdi>
@@ -234,7 +231,7 @@ function MailboxesDialog({
               type="button"
               variant="primary"
               onClick={() => {
-                onSave(ids.join(","))
+                onSave(ids)
                 onClose()
               }}
             >
@@ -247,60 +244,43 @@ function MailboxesDialog({
   )
 }
 
-function seenBy(accounts: readonly MailAccount[], value: string): string {
-  const ids = parseIdList(value)
-  const names = accounts.filter((a) => ids.includes(a.id)).map((a) => a.name)
-  return names.length ? names.join(", ") : t("mailp.agents.mailboxes.all")
+function seenBy(accounts: readonly MailAccount[]): string {
+  const names = accounts.filter((a) => a.agents === "yes").map((a) => a.name)
+  if (names.length === 0) return t("mailp.agents.mailboxes.none")
+  return names.length === accounts.length ? t("mailp.agents.mailboxes.all") : names.join(", ")
 }
 
 function PolicyGroups({
   accounts,
-  settings,
+  onChanged,
   onError,
 }: {
   accounts: readonly MailAccount[]
-  settings: Settings
+  onChanged: () => void
   onError: (e: string) => void
 }) {
   const [choosing, setChoosing] = useState(false)
-  const set = (key: string, value: string) => {
-    settings.put(key, value).catch((e: unknown) => onError(errorText(e)))
+  const save = (ids: readonly string[]) => {
+    mailAccountsAgents(ids.length ? { see: "some", mailboxes: [...ids] } : { see: "none" })
+      .then(onChanged)
+      .catch((e: unknown) => onError(errorText(e)))
   }
-  if (!settings.ready) return <Skeleton className="h-40" />
   return (
     <>
       <SettingsGroup title={t("inbox.mail.agents.title")}>
         <PolicyLink />
-        <SettingsRow
-          label={t("inbox.mail.agents.mailboxes")}
-          description={seenBy(accounts, settings.get("mail.agentMailboxes"))}
-        >
+        <SettingsRow label={t("inbox.mail.agents.mailboxes")} description={seenBy(accounts)}>
           <Button size="sm" onClick={() => setChoosing(true)}>
             {t("common.action.edit")}
           </Button>
         </SettingsRow>
       </SettingsGroup>
-      {choosing && (
-        <MailboxesDialog
-          accounts={accounts}
-          value={settings.get("mail.agentMailboxes")}
-          onClose={() => setChoosing(false)}
-          onSave={(v) => set("mail.agentMailboxes", v)}
-        />
-      )}
+      {choosing && <MailboxesDialog accounts={accounts} onClose={() => setChoosing(false)} onSave={save} />}
     </>
   )
 }
 
-export function AccountsTab({
-  accounts,
-  settings,
-  onChanged,
-}: {
-  accounts: readonly MailAccount[]
-  settings: Settings
-  onChanged: () => void
-}) {
+export function AccountsTab({ accounts, onChanged }: { accounts: readonly MailAccount[]; onChanged: () => void }) {
   const now = useNow(60_000)
   const [editing, setEditing] = useState<MailAccount | null | undefined>()
   const [error, setError] = useState<string>()
@@ -365,7 +345,7 @@ export function AccountsTab({
         )}
       </section>
       <AliasService />
-      <PolicyGroups accounts={accounts} settings={settings} onError={setError} />
+      <PolicyGroups accounts={accounts} onChanged={onChanged} onError={setError} />
       {editing !== undefined && (
         <AccountEditor
           key={editing?.id ?? "new"}

@@ -7,14 +7,11 @@ import {
   EntryTypePicker,
   Field,
   Input,
-  KeyValueList,
-  KeyValueRow,
   Panel,
   PersonaView,
   RadioGroup,
   RadioGroupItem,
   RiskAcceptDialog,
-  Switch,
   Tag,
   type CardField,
   type EntryTypeOption,
@@ -22,7 +19,7 @@ import {
   type VaultKind,
 } from "@popcan/ui"
 import { useState, type ReactNode } from "react"
-import { stashCreate, type StashCard, type StashEntry, type StashInput, type StashSecret } from "../api/api.gen"
+import { stashCreate, type StashEntry, type StashInput, type StashSecret } from "../api/api.gen"
 import { locale, t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { copy, errorText } from "../lib/act"
@@ -134,24 +131,18 @@ export function PersonaGroups({
   )
 }
 
-function cardRule(rule: Partial<StashCard>): EntryChange {
-  return ({ meta }) => ({ meta: meta.card ? { ...meta, card: { ...meta.card, ...rule } } : meta })
-}
-
 export function CardGroups({
   entry,
   secret,
   now,
   onReveal,
   onHide,
-  onSave,
 }: {
   entry: StashEntry
   secret: StashSecret | undefined
   now: number
   onReveal: () => void
   onHide: () => void
-  onSave: (change: EntryChange) => void
 }) {
   const [copied, setCopied] = useState<CardField | null>(null)
   const card = entry.meta.card
@@ -180,31 +171,6 @@ export function CardGroups({
               : undefined
           }
         />
-      </Group>
-      <Group title={t("stash.card.pay.title")}>
-        <KeyValueList>
-          <KeyValueRow
-            label={t("stash.card.pay.askFirst")}
-            value={
-              <Switch
-                aria-label={t("stash.card.pay.askFirst")}
-                checked={card.askFirst}
-                onCheckedChange={(v) => onSave(cardRule({ askFirst: v }))}
-              />
-            }
-          />
-          <KeyValueRow label={t("stash.card.pay.limit")} value={card.limit || "—"} />
-          <KeyValueRow
-            label={t("stash.card.pay.boundOnly")}
-            value={
-              <Switch
-                aria-label={t("stash.card.pay.boundOnly")}
-                checked={card.boundOnly}
-                onCheckedChange={(v) => onSave(cardRule({ boundOnly: v }))}
-              />
-            }
-          />
-        </KeyValueList>
       </Group>
     </>
   )
@@ -251,8 +217,6 @@ function inputFor(kind: NewKind, f: FormData): StashInput {
           last: "",
           holder: formText(f, "holder"),
           expires: formText(f, "expires"),
-          askFirst: true,
-          boundOnly: true,
         },
       },
     }

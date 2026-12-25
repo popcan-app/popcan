@@ -21,7 +21,7 @@ const refuse = `CREATE TRIGGER refuse BEFORE INSERT ON mail_messages WHEN NEW.me
 func imapAccount(t *testing.T, e env, srv mailbox.Server) MailAccount {
 	t.Helper()
 	acc, err := e.svc.Create(context.Background(), MailAccountInput{
-		Name: "P", Address: "alex@example.com", Password: "secret",
+		Name: "P", Address: "alex@example.com", Password: "secret", Agents: new(true),
 		IMAP: &MailServerConfig{Host: srv.Host, Port: srv.Port, Security: "none", Username: "alex"},
 	})
 	if err != nil {

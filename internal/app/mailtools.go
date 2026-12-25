@@ -71,7 +71,7 @@ func mailHits(l mail.MailMessageList) []toolbox.MailHit {
 }
 
 func mailHit(m mail.MailMessageSummary, text string) toolbox.MailHit {
-	return toolbox.MailHit{ID: m.ID, At: m.At, From: address(m.From), Subject: m.Subject, Text: text, Junk: m.Junk, Lure: m.Lure}
+	return toolbox.MailHit{ID: m.ID, At: m.At, From: address(m.From), Subject: m.Subject, Text: text, Junk: m.Junk, Lure: m.Lure != ""}
 }
 
 func mailFilter(q toolbox.MailQuery) mail.MailFilter {

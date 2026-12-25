@@ -27,7 +27,7 @@ func TestMailCodeReachesTheWaitingWorkWithoutPush(t *testing.T) {
 	defer a.Close()
 	srv, add := mailboxtest.IMAPServer(t, "alex", "secret")
 	acc, err := a.Surfaces.Mail.Create(ctx, mail.MailAccountInput{
-		Name: "P", Address: "alex@example.com",
+		Name: "P", Address: "alex@example.com", Agents: new(true),
 		IMAP: &mail.MailServerConfig{Host: srv.Host, Port: srv.Port, Security: "none", Username: "alex"}, Password: "secret",
 	})
 	if err != nil {
@@ -86,6 +86,19 @@ func TestCodeAccessFollowsTheOwnersSettings(t *testing.T) {
 	}
 	defer a.Close()
 	can := func(s string) bool { return s == "inbox.read" }
+	newPostBox(t, a, nil)
+	if acc := a.codeAccess(ctx, false, can); !acc.Mail || len(acc.Mailboxes) != 1 {
+		t.Fatalf("a mailbox agents may see: %+v", acc)
+	}
+	if _, err := a.Surfaces.Mail.ShowAgents(ctx, mail.SeeNone, nil); err != nil {
+		t.Fatal(err)
+	}
+	if acc := a.codeAccess(ctx, false, can); acc.Mail || !acc.SMS {
+		t.Fatalf("no mailbox for agents: %+v", acc)
+	}
+	if _, err := a.Surfaces.Mail.ShowAgents(ctx, mail.SeeEvery, nil); err != nil {
+		t.Fatal(err)
+	}
 	if acc := a.codeAccess(ctx, false, can); !acc.Mail || !acc.SMS || !acc.Notifications {
 		t.Fatalf("codes on by default: %+v", acc)
 	}

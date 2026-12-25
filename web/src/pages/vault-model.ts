@@ -20,13 +20,13 @@ export const RISKY_KINDS: ReadonlySet<VaultKind> = new Set<VaultKind>(["persona"
 
 export function storedKind(kind: VaultKind): StoredKind {
   if (kind === "password" || kind === "otp" || kind === "passkey") return "login"
-  return kind === "note" ? "variable" : kind
+  return kind === "variable" ? "note" : kind
 }
 
 /** What an entry is shown as: a login goes by the most telling thing it holds */
 export function shownKind(
   e: Pick<StashSummary, "kind" | "password" | "code" | "passkeys">,
-): Exclude<VaultKind, "note"> {
+): Exclude<VaultKind, "variable"> {
   if (e.kind !== "login") return e.kind
   if (e.password) return "password"
   if (e.code) return "otp"
@@ -42,7 +42,7 @@ const HOLDS: Readonly<Record<string, Holds>> = {
 }
 
 /** A filter as the list takes it, with the name of its count */
-export function filterQuery(filter: "all" | Exclude<VaultKind, "note">): {
+export function filterQuery(filter: "all" | Exclude<VaultKind, "variable">): {
   kind: StoredKind | ""
   holds: Holds
   count: string

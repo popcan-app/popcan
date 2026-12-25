@@ -64,7 +64,7 @@ func TestTheOldAnswersAboutAgentsAreDeleted(t *testing.T) {
 	}
 	defer s.Close()
 	var left string
-	if err := s.DB.QueryRowContext(ctx, "SELECT group_concat(key) FROM (SELECT key FROM settings ORDER BY key)").Scan(&left); err != nil || left != "agent.rules,mail.agentMailboxes" {
+	if err := s.DB.QueryRowContext(ctx, "SELECT group_concat(key) FROM (SELECT key FROM settings ORDER BY key)").Scan(&left); err != nil || left != "agent.rules" {
 		t.Fatal(left, err)
 	}
 }

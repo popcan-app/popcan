@@ -329,7 +329,7 @@ func (s *Service) SignPasskey(ctx context.Context, credentialID, rpID string, us
 				}
 			}
 		}
-		return s.history(ctx, q, match.row.EntryID, by, "read", "Signed in with a passkey")
+		return s.noted(ctx, q, match.row.EntryID, by, mark{change: "read", summary: "Signed in with a passkey", used: partPasskey, place: Place{Site: rpID}})
 	})
 	if err != nil {
 		return PasskeyAssertion{}, err

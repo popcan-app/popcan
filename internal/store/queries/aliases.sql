@@ -3,7 +3,10 @@ SELECT * FROM alias_service WHERE id = 1;
 
 -- name: AliasServiceSet :exec
 INSERT INTO alias_service (id, service, secret, domain, created_at) VALUES (1, ?, ?, ?, ?)
-ON CONFLICT (id) DO UPDATE SET service = excluded.service, secret = excluded.secret, domain = excluded.domain, created_at = excluded.created_at;
+ON CONFLICT (id) DO UPDATE SET service = excluded.service, secret = excluded.secret, domain = excluded.domain, created_at = excluded.created_at, problem = '', problem_at = 0;
+
+-- name: AliasServiceProblem :exec
+UPDATE alias_service SET problem = ?, problem_at = ? WHERE id = 1;
 
 -- name: AliasServiceDomain :execrows
 UPDATE alias_service SET domain = ? WHERE id = 1;
@@ -20,3 +23,6 @@ ON CONFLICT (site) DO UPDATE SET address = excluded.address, service = excluded.
 
 -- name: AliasSiteDelete :exec
 DELETE FROM alias_sites WHERE site = ?;
+
+-- name: AliasSitesByAddress :many
+SELECT * FROM alias_sites WHERE address IN (sqlc.slice(addresses)) ORDER BY site LIMIT 10;

@@ -389,7 +389,11 @@ func (x arrivals) wait(ctx context.Context, w skills.Await) (hooks.Event, error)
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	if m := x.a.Surfaces.Mail; w.Filter.On == hooks.Mail && m != nil {
-		go poll(ctx, func() { m.SyncMailboxes(ctx, m.AgentMailboxes(ctx), signals.PollEvery) })
+		go poll(ctx, func() {
+			if boxes := m.AgentMailboxes(ctx); len(boxes) > 0 {
+				m.SyncMailboxes(ctx, boxes, signals.PollEvery)
+			}
+		})
 	}
 	return x.a.hooks.Wait(ctx, w.Since, w.Timeout, func(e hooks.Event) bool { return w.Filter.Match(e) && !w.Seen(e.ID) })
 }

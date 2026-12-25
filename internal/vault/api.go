@@ -14,7 +14,10 @@ import (
 const tag = "Stash"
 
 func apiErr(err error) error {
+	var full *JoinError
 	switch {
+	case errors.As(err, &full):
+		return api.Coded(http.StatusUnprocessableEntity, full.Reason, "the two logins together have more than one login can hold: "+full.Reason)
 	case errors.Is(err, ErrNotFound):
 		return huma.Error404NotFound("not found")
 	case errors.Is(err, ErrInvalid):
@@ -22,11 +25,11 @@ func apiErr(err error) error {
 	case errors.Is(err, ErrOwner):
 		return huma.Error403Forbidden("only the owner can set references, change where another entry is used and who reads it, or delete it")
 	case errors.Is(err, ErrSlugTaken):
-		return huma.Error409Conflict("this slug is taken")
+		return api.Coded(http.StatusConflict, "slug-taken", "this slug is taken")
 	case errors.Is(err, ErrStale):
-		return huma.Error412PreconditionFailed("the entry was changed in the meantime; get it again and repeat the change")
+		return api.Coded(http.StatusPreconditionFailed, "stale", "the entry was changed in the meantime; get it again and repeat the change")
 	case errors.Is(err, ErrDiffers):
-		return huma.Error409Conflict("the two hold different passwords, codes or user names; say that this one keeps its own")
+		return api.Coded(http.StatusConflict, "differs", "the two hold different passwords, codes or user names; say that this one keeps its own")
 	case errors.Is(err, ErrFull):
 		return huma.Error422UnprocessableEntity("too many entries")
 	case errors.Is(err, ErrUnresolved):
@@ -59,7 +62,7 @@ func Register(s *api.Server, svc *Service, signIns api.SignIns, window func(cont
 	recent := func(ctx context.Context) error { return api.RecentOwner(ctx, signIns, window(ctx), now()) }
 	api.Register(s, op("stash-list", http.MethodGet, "/api/v1/stash", "List Stash entries (never values)", "stash.read"),
 		func(ctx context.Context, in *struct {
-			Kind   string `query:"kind" enum:"login,key,variable,persona,card,"`
+			Kind   string `query:"kind" enum:"login,key,note,persona,card,"`
 			Holds  string `query:"holds" enum:"password,code,passkey," doc:"Only logins that have one"`
 			Q      string `query:"q" maxLength:"100"`
 			App    string `query:"app" maxLength:"255" doc:"Only entries bound to this app target (\"com.pkg\" or \"com.pkg@<user>\")"`
@@ -192,6 +195,28 @@ func Register(s *api.Server, svc *Service, signIns api.SignIns, window func(cont
 			return &struct{}{}, apiErr(svc.LinkSlot(ctx, in.Key, in.Body.Profile, in.Body.Entry))
 		})
 	registerTidy(s, svc)
+	api.Register(s, op("stash-clear", http.MethodDelete, "/api/v1/stash", "Delete every entry for good, also what was recently deleted; what Popcan keeps for itself stays (owner session signed in recently)", "stash.write"),
+		func(ctx context.Context, _ *struct{}) (*struct {
+			Body struct {
+				Deleted int `json:"deleted"`
+			}
+		}, error,
+		) {
+			if err := recent(ctx); err != nil {
+				return nil, err
+			}
+			n, err := svc.Clear(ctx)
+			if err != nil {
+				return nil, apiErr(err)
+			}
+			out := &struct {
+				Body struct {
+					Deleted int `json:"deleted"`
+				}
+			}{}
+			out.Body.Deleted = n
+			return out, nil
+		})
 	api.Register(s, op("stash-export", http.MethodPost, "/api/v1/stash/export", "All logins with their passwords as CSV; passkeys cannot leave (owner session signed in recently)", "stash.write"),
 		func(ctx context.Context, _ *struct{}) (*struct{ Body StashExport }, error) {
 			if err := recent(ctx); err != nil {
@@ -319,6 +344,7 @@ func registerTidy(s *api.Server, svc *Service) {
 			ID   string `path:"id" maxLength:"40"`
 			Body struct {
 				From string `json:"from" maxLength:"40"`
+				Name string `json:"name,omitempty" maxLength:"200" doc:"What the joined login is called; its own name when left out"`
 				Keep bool   `json:"keep,omitempty" doc:"This login keeps its own password, code and user name where the two differ; without it such a join is refused with 409"`
 			}
 		},
@@ -326,7 +352,7 @@ func registerTidy(s *api.Server, svc *Service) {
 			if err := ownerOnly(ctx); err != nil {
 				return nil, err
 			}
-			return answer(svc.Join(ctx, in.ID, in.Body.From, in.Body.Keep, actorOf(ctx)))
+			return answer(svc.Join(ctx, in.ID, in.Body.From, in.Body.Keep, in.Body.Name, actorOf(ctx)))
 		})
 	api.Register(s, op("stash-take-out", http.MethodPost, "/api/v1/stash/{id}/take-out", "Take a joined login out again, with what it brought (owner session only)", "stash.write"),
 		func(ctx context.Context, in *struct {

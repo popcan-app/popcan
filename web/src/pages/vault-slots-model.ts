@@ -3,11 +3,11 @@ import { t } from "../i18n"
 
 const fills: Readonly<Record<StashSlot["kind"], readonly StashSummary["kind"][]>> = {
   account: ["login"],
-  secret: ["login", "key", "variable"],
+  secret: ["login", "key", "note"],
   card: ["card"],
 }
 
-export const SLOT_ENTRY_KINDS = ["login", "key", "variable", "card"] as const
+export const SLOT_ENTRY_KINDS = ["login", "key", "note", "card"] as const
 
 export const EMPTY = "none"
 

@@ -13,6 +13,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/api/apitest"
 	"github.com/popcan-app/popcan/internal/linkopen"
+	"github.com/popcan-app/popcan/internal/mailbox"
 	"github.com/popcan-app/popcan/internal/mailbox/imap"
 	"github.com/popcan-app/popcan/internal/mailbox/mailboxtest"
 	"github.com/popcan-app/popcan/internal/mailbox/smtp"
@@ -209,10 +210,11 @@ func TestValidation(t *testing.T) {
 func TestTheAPIReadsAndNeverChangesMail(t *testing.T) {
 	a := apitest.New(t)
 	e := newEnv(t, a.Store)
+	e.svc.lister = lister(func() ([]mailbox.Folder, error) { return nil, nil })
 	Register(a.API, e.svc)
 	a.Start()
 	a.Owner()
-	code, body := a.Do(http.MethodPost, "/api/v1/mail/accounts", `{"name":"Main","address":"me@example.com","imap":{"host":"imap.example.com","port":993,"security":"tls","username":"me"},"password":"hush-hush"}`)
+	code, body := a.Do(http.MethodPost, "/api/v1/mail/accounts", `{"name":"Main","address":"me@example.com","imap":{"host":"imap.example.com","port":993,"security":"tls","username":"me"},"password":"hush-hush","agents":true}`)
 	var acc MailAccount
 	if err := json.Unmarshal([]byte(body), &acc); code != 200 || err != nil || strings.Contains(body, "hush-hush") {
 		t.Fatalf("create %d %s", code, body)
@@ -243,8 +245,8 @@ func TestTheAPIReadsAndNeverChangesMail(t *testing.T) {
 	if _, b := a.Do(http.MethodGet, "/api/v1/mail/messages/"+list.Items[0].ID, ""); !strings.Contains(b, `"linkSite":"shop.example"`) {
 		t.Fatal(b)
 	}
-	if c, _ := a.Do(http.MethodPost, open, ""); c != 503 {
-		t.Fatalf("no phone: %d", c)
+	if c, b := a.Do(http.MethodPost, open, ""); c != 503 || !strings.Contains(b, `"code":"phone"`) {
+		t.Fatalf("no phone: %d %s", c, b)
 	}
 	var went []string
 	var fails error
@@ -253,8 +255,8 @@ func TestTheAPIReadsAndNeverChangesMail(t *testing.T) {
 		t.Fatalf("open %d %v", c, went)
 	}
 	fails = linkopen.ErrRefused
-	if c, _ := a.Do(http.MethodPost, open, ""); c != 409 {
-		t.Fatalf("refused: %d", c)
+	if c, b := a.Do(http.MethodPost, open, ""); c != 409 || !strings.Contains(b, `"code":"link-refused"`) {
+		t.Fatalf("refused: %d %s", c, b)
 	}
 	if c, _ := a.Do(http.MethodPost, "/api/v1/mail/messages/"+id+"/open-link", ""); c != 404 {
 		t.Fatalf("a mail without a link: %d", c)

@@ -81,7 +81,7 @@ func TestAClientChangesOnlyTheRulesOfItsOwnEntries(t *testing.T) {
 	}
 }
 
-func TestACardKeepsItsPayRules(t *testing.T) {
+func TestAClientDoesNotChangeTheFaceOfACard(t *testing.T) {
 	ctx := t.Context()
 	s, _, _ := newSvc(t)
 	e, err := s.Create(ctx, StashInput{Kind: KindCard, Name: "Card", Value: new("4242424242424242")}, you)
@@ -93,7 +93,7 @@ func TestACardKeepsItsPayRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	loose := *m.Card
-	loose.AskFirst = false
+	loose.Holder = "SOMEBODY ELSE"
 	m.Card = &loose
 	if _, err := s.Update(ctx, e.ID, StashInput{Name: "Card", Meta: &m}, client); !errors.Is(err, ErrOwner) {
 		t.Fatal(err)
@@ -228,7 +228,7 @@ func TestReferencesNeverReachTheDataFolder(t *testing.T) {
 		if _, err := s.OTPBySlug(ctx, e.Slug, you); !errors.Is(err, ErrUnresolved) {
 			t.Errorf("resolved %s: %v", p, err)
 		}
-		if _, err := s.AutofillReveal(ctx, e.ID, AutofillWant{}, []StashActor{you}); err == nil {
+		if _, err := s.AutofillReveal(ctx, e.ID, AutofillWant{}, Place{}, []StashActor{you}); err == nil {
 			t.Errorf("filled %s", p)
 		}
 		if _, err := s.Part(ctx, e.ID, PartCode); err == nil {

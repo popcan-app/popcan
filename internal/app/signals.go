@@ -76,7 +76,7 @@ func (a *App) workFlows(wk string) []signals.Flow {
 
 // codeAccess is what the owner lets a caller read through signals: everything for the
 // owner; for agents and tokens nothing unless they may read codes, then mail from
-// mail.agentMailboxes, SMS, and notifications of
+// the mailboxes agents may see, SMS, and notifications of
 // any app with inbox.read.
 func (a *App) codeAccess(ctx context.Context, owner bool, can func(string) bool) signals.Access {
 	if owner {
@@ -86,7 +86,8 @@ func (a *App) codeAccess(ctx context.Context, owner bool, can func(string) bool)
 	if m == nil || !m.AgentsMayUseCodes(ctx) {
 		return signals.Access{}
 	}
-	acc := signals.Access{Mail: true, Mailboxes: m.AgentMailboxes(ctx), Notifications: can != nil && can("inbox.read")}
+	boxes := m.AgentMailboxes(ctx)
+	acc := signals.Access{Mail: len(boxes) > 0, Mailboxes: boxes, Notifications: can != nil && can("inbox.read")}
 	if n := a.Surfaces.Numbers; n != nil {
 		acc.SMS = n.AgentsMayReadCodes(ctx)
 	}

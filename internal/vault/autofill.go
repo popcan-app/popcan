@@ -103,7 +103,7 @@ func Open(a Access, noClients bool, by []StashActor) bool {
 // AutofillReveal resolves the value of the picked entry for everyone who uses the phone right now, when the entry is open
 // to all of them, and records the fill in its history. The caller never sees the sealed data; only the value to fill is
 // returned.
-func (s *Service) AutofillReveal(ctx context.Context, entryID string, want AutofillWant, by []StashActor) (AutofillSecret, error) {
+func (s *Service) AutofillReveal(ctx context.Context, entryID string, want AutofillWant, at Place, by []StashActor) (AutofillSecret, error) {
 	r, err := s.get(ctx, entryID)
 	if err != nil {
 		return AutofillSecret{}, err
@@ -128,8 +128,12 @@ func (s *Service) AutofillReveal(ctx context.Context, entryID string, want Autof
 		}
 		out.OTP = c.Code
 	}
+	used := PartPassword
+	if out.Password == "" && out.OTP != "" {
+		used = PartCode
+	}
 	for _, a := range by {
-		if err := s.history(ctx, s.st.Q, r.ID, a, "read", filledSummary); err != nil {
+		if err := s.noted(ctx, s.st.Q, r.ID, a, mark{change: "read", summary: filledSummary, used: used, place: at}); err != nil {
 			return AutofillSecret{}, err
 		}
 	}

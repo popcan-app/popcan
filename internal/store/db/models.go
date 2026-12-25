@@ -123,6 +123,8 @@ type AliasService struct {
 	Secret    string
 	Domain    string
 	CreatedAt int64
+	Problem   string
+	ProblemAt int64
 }
 
 type AliasSite struct {
@@ -692,6 +694,7 @@ type MailAccount struct {
 	CreatedAt    int64
 	UpdatedAt    int64
 	JunkAt       int64
+	Agents       string
 }
 
 type MailFolder struct {
@@ -1327,6 +1330,9 @@ type StashHistory struct {
 	Actor     string
 	Change    string
 	Summary   string
+	Used      string
+	App       string
+	Site      string
 }
 
 type StashPasskey struct {

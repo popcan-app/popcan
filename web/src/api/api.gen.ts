@@ -289,6 +289,9 @@ export type AliasDomain = {
 export type AliasStatus = {
   /** Where new aliases are made; empty leaves it to the account */
   domain: string
+  /** Why the service last refused; gone once it works again */
+  problem?: "key" | "refused" | "limit" | "domain" | "unreachable" | "service"
+  problemAt?: number
   service: "none" | "simplelogin" | "addy"
 }
 
@@ -3509,6 +3512,13 @@ export type LinkSupportRegion = {
   region: string
 }
 
+export type MailAccountsAgentsRequest = {
+  /** The ids to show, with some */
+  mailboxes?: string[]
+  /** every: all there are now; a mailbox added later stays hidden until it is answered for */
+  see: "every" | "none" | "some"
+}
+
 export type MailAccountsSyncResponse = {
   account: MailAccount
   added: number
@@ -3517,6 +3527,8 @@ export type MailAccountsSyncResponse = {
 export type MailAccount = {
   accent: "primary" | "ok" | "warn" | "danger" | "agent" | "brand"
   address: string
+  /** Whether agents may see it; new: the owner has not answered yet, and it is hidden */
+  agents: "new" | "yes" | "no"
   canSend: boolean
   created: number
   displayName: string
@@ -3533,6 +3545,8 @@ export type MailAccount = {
 export type MailAccountInput = {
   accent?: "primary" | "ok" | "warn" | "danger" | "agent" | "brand"
   address: string
+  /** Whether agents may see this mailbox. A new one stays hidden from them until this is answered; a stored one keeps its answer when left out */
+  agents?: boolean
   displayName?: string
   enabled?: boolean
   imap?: MailServerConfig
@@ -3559,8 +3573,17 @@ export type MailAgentSend = {
   status: "pending" | "sent" | "denied" | "failed"
 }
 
+export type MailAlias = {
+  address: string
+  service: "simplelogin" | "addy"
+  /** The site it was made for */
+  site: string
+}
+
 export type MailMessage = {
   account: string
+  /** The address of the owner's alias service it came to, when Popcan made it */
+  alias?: MailAlias
   at: number
   attachments: number
   body: string
@@ -3572,7 +3595,8 @@ export type MailMessage = {
   junk: boolean
   /** The site of the link that signs in or confirms, when the mail has one */
   linkSite?: string
-  lure: boolean
+  /** words: a link and words that are common in scams; strong: the mail server also took it for junk, so it may be phishing */
+  lure?: "words" | "strong"
   messageId?: string
   preview: string
   received: number
@@ -3596,7 +3620,8 @@ export type MailMessageSummary = {
   id: string
   /** The mail server put it into its junk folder */
   junk: boolean
-  lure: boolean
+  /** words: a link and words that are common in scams; strong: the mail server also took it for junk, so it may be phishing */
+  lure?: "words" | "strong"
   preview: string
   subject: string
 }
@@ -5425,6 +5450,10 @@ export type StashApartRequest = {
   b: string
 }
 
+export type StashClearResponse = {
+  deleted: number
+}
+
 export type StashImportRequest = {
   csv: string
 }
@@ -5433,6 +5462,8 @@ export type StashJoinRequest = {
   from: string
   /** This login keeps its own password, code and user name where the two differ; without it such a join is refused with 409 */
   keep?: boolean
+  /** What the joined login is called; its own name when left out */
+  name?: string
 }
 
 export type StashSlotLinkRequest = {
@@ -5454,32 +5485,43 @@ export type StashActor = {
   name?: string
 }
 
+export type StashAlias = {
+  address: string
+  service: "simplelogin" | "addy"
+  site: string
+}
+
 export type StashAlike = {
-  /** They hold different passwords, codes or user names: the owner says which to keep */
-  differs: boolean
-  from: StashSummary
-  into: StashSummary
+  /** Why the two cannot be joined as they are */
+  cannot?: "too-many-passkeys" | "too-many-sites" | "too-many-apps"
+  /** What both have and is not the same: the owner says which login to keep. Empty when nothing gets lost */
+  differs: ("password" | "code" | "username")[]
+  from: StashSide
+  into: StashSide
   /** The site or app both are for */
   place: string
 }
 
 export type StashCard = {
-  askFirst: boolean
   billing?: string
-  boundOnly: boolean
   brand: string
   expires: string
   holder: string
   last: string
-  limit?: string
 }
 
 export type StashChange = {
   actor: StashActor
+  /** The app it went to */
+  app?: string
   at: number
-  change: "create" | "value" | "edit" | "read" | "reveal"
+  change: "create" | "import" | "value" | "edit" | "read" | "reveal"
   id: number
+  /** The site it went to */
+  site?: string
   summary: string
+  /** What of it was used, for a read */
+  used?: "login" | "password" | "code" | "passkey" | "value" | "field" | "persona"
 }
 
 export type StashDeleted = {
@@ -5494,7 +5536,7 @@ export type StashDeleted = {
   goneAt: number
   id: string
   isRef: boolean
-  kind: "login" | "key" | "variable" | "persona" | "card"
+  kind: "login" | "key" | "note" | "persona" | "card"
   name: string
   /** How many passkeys the login has */
   passkeys: number
@@ -5512,7 +5554,7 @@ export type StashEdit = {
   cvc?: string
   email?: string
   fields?: StashField[]
-  kind: "login" | "key" | "variable" | "persona" | "card"
+  kind: "login" | "key" | "note" | "persona" | "card"
   meta?: StashMeta
   name: string
   note?: string
@@ -5530,6 +5572,8 @@ export type StashEdit = {
 export type StashEntry = {
   /** Who may use it: only the owner, others after asking the owner every time, or agents and skills too */
   access: "me" | "ask" | "all"
+  /** Its email or login name is an alias Popcan made */
+  alias?: StashAlias
   apps: string[]
   by: StashActor
   changes: number
@@ -5539,12 +5583,15 @@ export type StashEntry = {
   createdAt: number
   email?: string
   hasValue: boolean
+  /** All that is kept, the newest first: the last 100 */
   history: StashChange[]
   id: string
   isRef: boolean
   /** The passkeys of a login, oldest first */
   keys: StashPasskey[]
-  kind: "login" | "key" | "variable" | "persona" | "card"
+  kind: "login" | "key" | "note" | "persona" | "card"
+  /** Missing while nobody has used it */
+  lastUse?: StashUse
   meta: StashMeta
   name: string
   note: string
@@ -5557,9 +5604,14 @@ export type StashEntry = {
   /** Sensitive values are blank */
   persona?: StashPersona
   ref?: string
+  /** The owner's services made of those skills */
+  services: StashService[]
   sites: string[]
+  /** The skills that use it: they have a slot it fills or may use its code */
+  skills: string[]
   slug: string
-  snippet: string
+  /** The line for skills, only for a login with one-time codes */
+  snippet?: string
   updatedAt: number
   username?: string
   /** Goes up with every change; a change names the version it was made to */
@@ -5593,7 +5645,7 @@ export type StashInput = {
   cvc?: string
   email?: string
   fields?: StashField[]
-  kind: "login" | "key" | "variable" | "persona" | "card"
+  kind: "login" | "key" | "note" | "persona" | "card"
   meta?: StashMeta
   name: string
   note?: string
@@ -5626,8 +5678,13 @@ export type StashOTP = {
 }
 
 export type StashPart = {
+  /** Who could use it before it was joined */
+  access: "me" | "ask" | "all"
   id: string
+  joinedAt: number
   name: string
+  /** Fewer may use the joined login since then, because of this part */
+  stricter: boolean
   username?: string
 }
 
@@ -5685,6 +5742,35 @@ export type StashSecret = {
   value: string
 }
 
+export type StashService = {
+  name: string
+  title: string
+}
+
+export type StashSide = {
+  /** Who may use it: only the owner, others after asking the owner every time, or agents and skills too */
+  access: "me" | "ask" | "all"
+  apps: string[]
+  by: StashActor
+  /** A login that makes one-time codes */
+  code: boolean
+  email?: string
+  id: string
+  isRef: boolean
+  kind: "login" | "key" | "note" | "persona" | "card"
+  /** Missing while nobody has used it */
+  lastUse?: StashUse
+  name: string
+  /** How many passkeys the login has */
+  passkeys: number
+  /** A login that has a password */
+  password: boolean
+  sites: string[]
+  slug: string
+  updatedAt: number
+  username?: string
+}
+
 export type StashSlot = {
   apps: string[]
   /** What fills the slot; missing while it is empty */
@@ -5703,7 +5789,7 @@ export type StashSlot = {
 
 export type StashSlotEntry = {
   id: string
-  kind: "login" | "key" | "variable" | "persona" | "card"
+  kind: "login" | "key" | "note" | "persona" | "card"
   name: string
   username?: string
 }
@@ -5717,7 +5803,7 @@ export type StashSummary = {
   email?: string
   id: string
   isRef: boolean
-  kind: "login" | "key" | "variable" | "persona" | "card"
+  kind: "login" | "key" | "note" | "persona" | "card"
   name: string
   /** How many passkeys the login has */
   passkeys: number
@@ -5726,6 +5812,17 @@ export type StashSummary = {
   slug: string
   updatedAt: number
   username?: string
+}
+
+export type StashUse = {
+  /** The app it went to, as com.pkg or com.pkg@<user> */
+  app?: string
+  at: number
+  by: StashActor
+  /** The site it went to */
+  site?: string
+  /** What of it was used */
+  used?: "login" | "password" | "code" | "passkey" | "value" | "field" | "persona"
 }
 
 export type StateOutBody = {
@@ -8188,7 +8285,12 @@ export function linkSupportPay(body: LinkSupportPayRequest, options?: RequestOpt
   return request<LinkPayLink>("POST", `/api/v1/link/support/pay`, undefined, body, options)
 }
 
-/** Add a mailbox */
+/** Choose which of the present mailboxes agents may see (owner session only) */
+export function mailAccountsAgents(body: MailAccountsAgentsRequest, options?: RequestOptions): Promise<MailAccountList> {
+  return request<MailAccountList>("PUT", `/api/v1/mail/agent-mailboxes`, undefined, body, options)
+}
+
+/** Add a mailbox once its incoming server took the password (422 with auth, connect, server, secret or invalid when not) */
 export function mailAccountsCreate(body: MailAccountInput, options?: RequestOptions): Promise<MailAccount> {
   return request<MailAccount>("POST", `/api/v1/mail/accounts`, undefined, body, options)
 }
@@ -8208,7 +8310,7 @@ export function mailAccountsSync(params: { id: string }, options?: RequestOption
   return request<MailAccountsSyncResponse>("POST", `/api/v1/mail/accounts/${encodeURIComponent(String(params.id))}/sync`, undefined, undefined, options)
 }
 
-/** Change a mailbox; empty secrets keep the stored ones */
+/** Change a mailbox; empty secrets keep the stored ones, and another connection is tried first as for a new one */
 export function mailAccountsUpdate(params: { id: string }, body: MailAccountInput, options?: RequestOptions): Promise<MailAccount> {
   return request<MailAccount>("PUT", `/api/v1/mail/accounts/${encodeURIComponent(String(params.id))}`, undefined, body, options)
 }
@@ -8993,6 +9095,11 @@ export function stashApart(body: StashApartRequest, options?: RequestOptions): P
   return request<void>("POST", `/api/v1/stash-alike/apart`, undefined, body, options)
 }
 
+/** Delete every entry for good, also what was recently deleted; what Popcan keeps for itself stays (owner session signed in recently) */
+export function stashClear(options?: RequestOptions): Promise<StashClearResponse> {
+  return request<StashClearResponse>("DELETE", `/api/v1/stash`, undefined, undefined, options)
+}
+
 /** Create an entry */
 export function stashCreate(body: StashInput, options?: RequestOptions): Promise<StashEntry> {
   return request<StashEntry>("POST", `/api/v1/stash`, undefined, body, options)
@@ -9034,7 +9141,7 @@ export function stashJoin(params: { id: string }, body: StashJoinRequest, option
 }
 
 /** List Stash entries (never values) */
-export function stashList(params: { kind?: "login" | "key" | "variable" | "persona" | "card" | ""; holds?: "password" | "code" | "passkey" | ""; q?: string; app?: string; cursor?: string; limit?: number } = {}, options?: RequestOptions): Promise<StashListResult> {
+export function stashList(params: { kind?: "login" | "key" | "note" | "persona" | "card" | ""; holds?: "password" | "code" | "passkey" | ""; q?: string; app?: string; cursor?: string; limit?: number } = {}, options?: RequestOptions): Promise<StashListResult> {
   return request<StashListResult>("GET", `/api/v1/stash`, { "kind": params.kind, "holds": params.holds, "q": params.q, "app": params.app, "cursor": params.cursor, "limit": params.limit }, undefined, options)
 }
 

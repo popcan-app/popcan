@@ -28,7 +28,7 @@ func (q *Queries) StashAddCert(ctx context.Context, arg StashAddCertParams) (int
 }
 
 const stashAddHistory = `-- name: StashAddHistory :exec
-INSERT INTO stash_history (entry_id, at, actor_kind, actor, change, summary) VALUES (?, ?, ?, ?, ?, ?)
+INSERT INTO stash_history (entry_id, at, actor_kind, actor, change, summary, used, app, site) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type StashAddHistoryParams struct {
@@ -38,6 +38,9 @@ type StashAddHistoryParams struct {
 	Actor     string
 	Change    string
 	Summary   string
+	Used      string
+	App       string
+	Site      string
 }
 
 func (q *Queries) StashAddHistory(ctx context.Context, arg StashAddHistoryParams) error {
@@ -48,6 +51,9 @@ func (q *Queries) StashAddHistory(ctx context.Context, arg StashAddHistoryParams
 		arg.Actor,
 		arg.Change,
 		arg.Summary,
+		arg.Used,
+		arg.App,
+		arg.Site,
 	)
 	return err
 }
@@ -167,6 +173,45 @@ func (q *Queries) StashCertsOf(ctx context.Context, entryID string) ([]StashCert
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const stashClear = `-- name: StashClear :execrows
+DELETE FROM stash_entries WHERE own = 0
+`
+
+func (q *Queries) StashClear(ctx context.Context) (int64, error) {
+	result, err := q.db.ExecContext(ctx, stashClear)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const stashCodeSkills = `-- name: StashCodeSkills :many
+SELECT DISTINCT slug FROM skill_approvals WHERE EXISTS (SELECT 1 FROM json_each(skill_approvals.needs) WHERE json_each.value IN ('*', 'stash.otp:*', CAST(?1 AS TEXT))) ORDER BY slug
+`
+
+func (q *Queries) StashCodeSkills(ctx context.Context, need string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, stashCodeSkills, need)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var slug string
+		if err := rows.Scan(&slug); err != nil {
+			return nil, err
+		}
+		items = append(items, slug)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
@@ -383,7 +428,7 @@ func (q *Queries) StashHeldCounts(ctx context.Context) (StashHeldCountsRow, erro
 }
 
 const stashHistory = `-- name: StashHistory :many
-SELECT id, entry_id, at, actor_kind, actor, change, summary FROM stash_history WHERE entry_id = ? ORDER BY id DESC LIMIT ?
+SELECT id, entry_id, at, actor_kind, actor, change, summary, used, app, site FROM stash_history WHERE entry_id = ? ORDER BY id DESC LIMIT ?
 `
 
 type StashHistoryParams struct {
@@ -408,6 +453,9 @@ func (q *Queries) StashHistory(ctx context.Context, arg StashHistoryParams) ([]S
 			&i.Actor,
 			&i.Change,
 			&i.Summary,
+			&i.Used,
+			&i.App,
+			&i.Site,
 		); err != nil {
 			return nil, err
 		}
@@ -521,6 +569,28 @@ func (q *Queries) StashKindCounts(ctx context.Context) ([]StashKindCountsRow, er
 		return nil, err
 	}
 	return items, nil
+}
+
+const stashLastUse = `-- name: StashLastUse :one
+SELECT id, entry_id, at, actor_kind, actor, change, summary, used, app, site FROM stash_history WHERE entry_id = ? AND change = 'read' ORDER BY id DESC LIMIT 1
+`
+
+func (q *Queries) StashLastUse(ctx context.Context, entryID string) (StashHistory, error) {
+	row := q.db.QueryRowContext(ctx, stashLastUse, entryID)
+	var i StashHistory
+	err := row.Scan(
+		&i.ID,
+		&i.EntryID,
+		&i.At,
+		&i.ActorKind,
+		&i.Actor,
+		&i.Change,
+		&i.Summary,
+		&i.Used,
+		&i.App,
+		&i.Site,
+	)
+	return i, err
 }
 
 const stashList = `-- name: StashList :many
@@ -761,7 +831,7 @@ func (q *Queries) StashOverdue(ctx context.Context, before int64) ([]string, err
 }
 
 const stashParts = `-- name: StashParts :many
-SELECT id, kind, name, slug, username, email, ref, access, has_password, has_code, by_kind, by_name, created_at, updated_at, passkeys
+SELECT id, kind, name, slug, username, email, ref, access, has_password, has_code, by_kind, by_name, created_at, updated_at, passkeys, gave
 FROM stash_entries WHERE joined_into = ? ORDER BY created_at, id
 `
 
@@ -781,6 +851,7 @@ type StashPartsRow struct {
 	CreatedAt   int64
 	UpdatedAt   int64
 	Passkeys    int64
+	Gave        string
 }
 
 func (q *Queries) StashParts(ctx context.Context, joinedInto string) ([]StashPartsRow, error) {
@@ -808,6 +879,7 @@ func (q *Queries) StashParts(ctx context.Context, joinedInto string) ([]StashPar
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Passkeys,
+			&i.Gave,
 		); err != nil {
 			return nil, err
 		}

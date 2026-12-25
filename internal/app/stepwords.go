@@ -313,7 +313,7 @@ func (a *App) exitWords(ctx context.Context, c stepCall) (stepText, error) {
 	return stepText{}, errNothing
 }
 
-var stashKinds = map[vault.Kind]string{vault.KindLogin: "login", vault.KindKey: "key", vault.KindVariable: "variable", vault.KindPersona: "persona", vault.KindCard: "card"}
+var stashKinds = map[vault.Kind]string{vault.KindLogin: "login", vault.KindKey: "key", vault.KindNote: "note", vault.KindPersona: "persona", vault.KindCard: "card"}
 
 func (a *App) stashWords(ctx context.Context, c stepCall) (stepText, error) {
 	s := a.Surfaces.Stash

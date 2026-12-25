@@ -51,7 +51,7 @@ func TestJoinAndTakeOut(t *testing.T) {
 	if err := s.LinkSlot(ctx, "shop", 0, part.ID); err != nil {
 		t.Fatal(err)
 	}
-	got, err := s.Join(ctx, base.ID, part.ID, false, you)
+	got, err := s.Join(ctx, base.ID, part.ID, false, "", you)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +72,7 @@ func TestJoinAndTakeOut(t *testing.T) {
 		"resolve": func() error { _, err := s.Resolve(ctx, "shop-code", skill); return err },
 		"update":  func() error { _, err := s.Update(ctx, part.ID, StashInput{Name: "x"}, you); return err },
 		"delete":  func() error { return s.Delete(ctx, part.ID, you) },
-		"twice":   func() error { _, err := s.Join(ctx, base.ID, part.ID, true, you); return err },
+		"twice":   func() error { _, err := s.Join(ctx, base.ID, part.ID, true, "", you); return err },
 		"purge":   func() error { return s.Purge(ctx, part.ID) },
 	} {
 		if err := f(); !errors.Is(err, ErrNotFound) {
@@ -117,16 +117,16 @@ func TestDifferentPasswordsAreTheOwnersChoice(t *testing.T) {
 	b := addLogin(t, s, StashInput{Name: "B", Slug: "b", Username: "ada", Value: new("second-secret"), Sites: []string{"www.shop.example"}})
 	addLogin(t, s, StashInput{Name: "C", Username: "bob", Value: new("third"), Sites: []string{"shop.example"}})
 	l, err := s.Alike(ctx)
-	if err != nil || len(l) != 1 || !l[0].Differs || l[0].Place != "shop.example" || pairOf(l[0].Into.ID, l[0].From.ID) != pairOf(a.ID, b.ID) {
+	if err != nil || len(l) != 1 || !slices.Equal(l[0].Differs, []string{PartPassword}) || l[0].Place != "shop.example" || pairOf(l[0].Into.ID, l[0].From.ID) != pairOf(a.ID, b.ID) {
 		t.Fatalf("%+v %v", l, err)
 	}
 	if raw, _ := json.Marshal(l); strings.Contains(string(raw), "secret") {
 		t.Fatalf("%s", raw)
 	}
-	if _, err := s.Join(ctx, a.ID, b.ID, false, you); !errors.Is(err, ErrDiffers) || strings.Contains(err.Error(), "-secret") {
+	if _, err := s.Join(ctx, a.ID, b.ID, false, "", you); !errors.Is(err, ErrDiffers) || strings.Contains(err.Error(), "-secret") {
 		t.Fatal(err)
 	}
-	if _, err := s.Join(ctx, a.ID, b.ID, true, you); err != nil {
+	if _, err := s.Join(ctx, a.ID, b.ID, true, "", you); err != nil {
 		t.Fatal(err)
 	}
 	if v, _ := s.Part(ctx, a.ID, PartPassword); v != "first-secret" {
@@ -245,11 +245,14 @@ func TestRecentlyDeleted(t *testing.T) {
 		t.Fatalf("%+v", p)
 	}
 	for name, err := range map[string]error{
-		"sign":   sign(t, s, "shop.example"),
-		"code":   func() error { _, err := s.OTPBySlug(ctx, "shop", skill); return err }(),
-		"value":  func() error { _, err := s.Resolve(ctx, "shop", skill); return err }(),
-		"part":   func() error { _, err := s.Part(ctx, e.ID, PartPassword); return err }(),
-		"fill":   func() error { _, err := s.AutofillReveal(ctx, e.ID, AutofillWant{}, []StashActor{you}); return err }(),
+		"sign":  sign(t, s, "shop.example"),
+		"code":  func() error { _, err := s.OTPBySlug(ctx, "shop", skill); return err }(),
+		"value": func() error { _, err := s.Resolve(ctx, "shop", skill); return err }(),
+		"part":  func() error { _, err := s.Part(ctx, e.ID, PartPassword); return err }(),
+		"fill": func() error {
+			_, err := s.AutofillReveal(ctx, e.ID, AutofillWant{}, Place{}, []StashActor{you})
+			return err
+		}(),
 		"reveal": func() error { _, err := s.Reveal(ctx, e.ID, you); return err }(),
 		"again":  s.Delete(ctx, e.ID, you),
 	} {

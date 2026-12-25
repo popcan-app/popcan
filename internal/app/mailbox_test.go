@@ -19,7 +19,7 @@ func newPostBox(t *testing.T, a *App, smtp *mail.MailServerConfig) *postBox {
 	t.Helper()
 	srv, add := mailboxtest.IMAPServer(t, "alex", "secret")
 	acc, err := a.Surfaces.Mail.Create(t.Context(), mail.MailAccountInput{
-		Name: "Me", Address: "me@example.com", Password: "secret", SMTP: smtp,
+		Name: "Me", Address: "me@example.com", Agents: new(true), Password: "secret", SMTP: smtp,
 		IMAP: &mail.MailServerConfig{Host: srv.Host, Port: srv.Port, Security: "none", Username: "alex"},
 	})
 	if err != nil {

@@ -138,7 +138,7 @@ func TestCardAndPersonaHideSecrets(t *testing.T) {
 	s, _, _ := newSvc(t)
 	c, err := s.Create(ctx, StashInput{
 		Kind: KindCard, Name: "Travel card", Value: new("4000000000000002"), CVC: new("123"),
-		Meta: &StashMeta{Card: &StashCard{Brand: "Example Pay", Last: "0002", Holder: "A TESTER", Expires: "08/29", AskFirst: true}},
+		Meta: &StashMeta{Card: &StashCard{Brand: "Example Pay", Last: "0002", Holder: "A TESTER", Expires: "08/29"}},
 	}, you)
 	if err != nil {
 		t.Fatal(err)
@@ -147,7 +147,7 @@ func TestCardAndPersonaHideSecrets(t *testing.T) {
 	if strings.Contains(string(b), "4000000000000002") || strings.Contains(string(b), `"123"`) {
 		t.Fatal("card secrets in the entry")
 	}
-	if !c.Meta.Card.AskFirst || c.Meta.Card.Last != "0002" {
+	if c.Meta.Card.Last != "0002" {
 		t.Fatalf("card meta %+v", c.Meta.Card)
 	}
 	p, _ := s.Create(ctx, StashInput{Kind: KindPersona, Name: "Home", Fields: []StashField{{Label: "Recipient", Value: "A Tester"}, {Label: "Door code", Value: "4711", Secret: true}}}, you)

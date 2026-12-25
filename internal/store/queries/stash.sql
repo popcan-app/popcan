@@ -78,7 +78,16 @@ UPDATE stash_entries SET by_kind = ?, by_name = ?, updated_at = ?, version = ver
 DELETE FROM stash_entries WHERE id = ?;
 
 -- name: StashAddHistory :exec
-INSERT INTO stash_history (entry_id, at, actor_kind, actor, change, summary) VALUES (?, ?, ?, ?, ?, ?);
+INSERT INTO stash_history (entry_id, at, actor_kind, actor, change, summary, used, app, site) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- name: StashLastUse :one
+SELECT * FROM stash_history WHERE entry_id = ? AND change = 'read' ORDER BY id DESC LIMIT 1;
+
+-- name: StashCodeSkills :many
+SELECT DISTINCT slug FROM skill_approvals WHERE EXISTS (SELECT 1 FROM json_each(skill_approvals.needs) WHERE json_each.value IN ('*', 'stash.otp:*', CAST(sqlc.arg(need) AS TEXT))) ORDER BY slug;
+
+-- name: StashClear :execrows
+DELETE FROM stash_entries WHERE own = 0;
 
 -- name: StashHistory :many
 SELECT * FROM stash_history WHERE entry_id = ? ORDER BY id DESC LIMIT ?;
@@ -107,7 +116,7 @@ UPDATE stash_slots SET entry_id = NULL, updated_at = sqlc.arg(at) WHERE entry_id
 SELECT id FROM stash_entries WHERE deleted_at > 0 AND deleted_at < sqlc.arg(before) AND joined_into = '' LIMIT 500;
 
 -- name: StashParts :many
-SELECT id, kind, name, slug, username, email, ref, access, has_password, has_code, by_kind, by_name, created_at, updated_at, passkeys
+SELECT id, kind, name, slug, username, email, ref, access, has_password, has_code, by_kind, by_name, created_at, updated_at, passkeys, gave
 FROM stash_entries WHERE joined_into = ? ORDER BY created_at, id;
 
 -- name: StashLogins :many

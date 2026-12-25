@@ -84,13 +84,14 @@ const FILTERS: readonly [Filter, MessageKey][] = [
   ["otp", "stash.filter.otp"],
   ["passkey", "stash.filter.passkeys"],
   ["key", "stash.filter.keys"],
-  ["variable", "stash.filter.variables"],
+  ["note", "stash.filter.notes"],
   ["persona", "stash.filter.personas"],
   ["card", "stash.filter.cards"],
 ]
 
 const changeKinds: Record<string, ChangeKind> = {
   create: "create",
+  import: "create",
   value: "value",
   read: "read",
   reveal: "read",
@@ -292,7 +293,7 @@ function Detail({
           onSave={save}
         />
       ) : entry.kind === "card" ? (
-        <CardGroups entry={entry} secret={s.secret} now={now} onReveal={s.reveal} onHide={s.hide} onSave={save} />
+        <CardGroups entry={entry} secret={s.secret} now={now} onReveal={s.reveal} onHide={s.hide} />
       ) : (
         <ValueGroup entry={entry} s={s} />
       )}
@@ -317,14 +318,16 @@ function Detail({
             value={<span className="font-mono text-xs text-muted-foreground">{entry.id}</span>}
           />
         </KeyValueList>
-        <CodeBlock
-          {...kitProps.codeBlock}
-          code={entry.snippet}
-          language="ts"
-          label={t("stash.script.snippet")}
-          onCopy={copy}
-          className="mt-1.5"
-        />
+        {entry.snippet && (
+          <CodeBlock
+            {...kitProps.codeBlock}
+            code={entry.snippet}
+            language="ts"
+            label={t("stash.script.snippet")}
+            onCopy={copy}
+            className="mt-1.5"
+          />
+        )}
       </Group>
       <Group title={t("stash.bound.title")}>
         <div className="grid min-w-0 gap-2 rounded-lg border border-border bg-surface p-2.5">

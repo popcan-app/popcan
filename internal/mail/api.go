@@ -14,7 +14,10 @@ import (
 const tag = "Mail"
 
 func apiErr(err error) error {
+	var check *CheckError
 	switch {
+	case errors.As(err, &check):
+		return api.Coded(http.StatusUnprocessableEntity, check.Class, "the mailbox did not open: "+check.Class)
 	case errors.Is(err, ErrNotFound):
 		return huma.Error404NotFound("not found")
 	case errors.Is(err, ErrInvalid):
@@ -30,9 +33,9 @@ func apiErr(err error) error {
 	case errors.Is(err, ErrUnavailable):
 		return huma.Error503ServiceUnavailable("the mail server could not be reached")
 	case errors.Is(err, linkopen.ErrRefused):
-		return huma.Error409Conflict("this link is not https or leads to a private address, so it was not opened")
+		return api.Coded(http.StatusConflict, "link-refused", "this link is not https or leads to a private address, so it was not opened")
 	case errors.Is(err, ErrNoPhone):
-		return huma.Error503ServiceUnavailable("the phone did not open the link")
+		return api.Coded(http.StatusServiceUnavailable, "phone", "the phone did not open the link")
 	case errors.Is(err, ErrForbidden):
 		return huma.Error403Forbidden("the owner does not let agents do this")
 	case errors.Is(err, ErrExists):
@@ -65,10 +68,13 @@ func Register(s *api.Server, svc *Service) {
 			}
 			return &struct{ Body MailAccountList }{Body: l}, nil
 		})
-	api.Register(s, op("mail-accounts-create", http.MethodPost, "/api/v1/mail/accounts", "Add a mailbox", "mail.write"),
+	api.Register(s, op("mail-accounts-create", http.MethodPost, "/api/v1/mail/accounts", "Add a mailbox once its incoming server took the password (422 with auth, connect, server, secret or invalid when not)", "mail.write"),
 		func(ctx context.Context, in *struct{ Body MailAccountInput }) (*struct{ Body MailAccount }, error) {
 			if err := ownerOnly(ctx); err != nil {
 				return nil, err
+			}
+			if err := svc.Check(ctx, "", in.Body); err != nil {
+				return nil, apiErr(err)
 			}
 			a, err := svc.Create(ctx, in.Body)
 			if err != nil {
@@ -76,7 +82,7 @@ func Register(s *api.Server, svc *Service) {
 			}
 			return &struct{ Body MailAccount }{Body: a}, nil
 		})
-	api.Register(s, op("mail-accounts-update", http.MethodPut, "/api/v1/mail/accounts/{id}", "Change a mailbox; empty secrets keep the stored ones", "mail.write"),
+	api.Register(s, op("mail-accounts-update", http.MethodPut, "/api/v1/mail/accounts/{id}", "Change a mailbox; empty secrets keep the stored ones, and another connection is tried first as for a new one", "mail.write"),
 		func(ctx context.Context, in *struct {
 			ID   string `path:"id" maxLength:"40"`
 			Body MailAccountInput
@@ -84,6 +90,9 @@ func Register(s *api.Server, svc *Service) {
 		) (*struct{ Body MailAccount }, error) {
 			if err := ownerOnly(ctx); err != nil {
 				return nil, err
+			}
+			if err := svc.Check(ctx, in.ID, in.Body); err != nil {
+				return nil, apiErr(err)
 			}
 			a, err := svc.Update(ctx, in.ID, in.Body)
 			if err != nil {
@@ -97,6 +106,23 @@ func Register(s *api.Server, svc *Service) {
 				return nil, err
 			}
 			return &struct{}{}, apiErr(svc.Delete(ctx, in.ID))
+		})
+	api.Register(s, op("mail-accounts-agents", http.MethodPut, "/api/v1/mail/agent-mailboxes", "Choose which of the present mailboxes agents may see (owner session only)", "mail.write"),
+		func(ctx context.Context, in *struct {
+			Body struct {
+				See       string   `json:"see" enum:"every,none,some" doc:"every: all there are now; a mailbox added later stays hidden until it is answered for"`
+				Mailboxes []string `json:"mailboxes,omitempty" maxItems:"20" doc:"The ids to show, with some"`
+			}
+		},
+		) (*struct{ Body MailAccountList }, error) {
+			if err := ownerOnly(ctx); err != nil {
+				return nil, err
+			}
+			l, err := svc.ShowAgents(ctx, in.Body.See, in.Body.Mailboxes)
+			if err != nil {
+				return nil, apiErr(err)
+			}
+			return &struct{ Body MailAccountList }{Body: l}, nil
 		})
 	api.Register(s, op("mail-accounts-sync", http.MethodPost, "/api/v1/mail/accounts/{id}/sync", "Check a mailbox for new mail now", "mail.write"),
 		func(ctx context.Context, in *idIn) (*struct {

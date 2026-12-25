@@ -130,7 +130,7 @@ func (s *Service) partOf(r db.StashEntry, part string) (string, error) {
 		return "", err
 	}
 	label, field := strings.CutPrefix(part, PartField)
-	if single := r.Kind == string(KindCard) || r.Kind == string(KindKey) || r.Kind == string(KindVariable); field && single {
+	if single := r.Kind == string(KindCard) || r.Kind == string(KindKey) || r.Kind == string(KindNote); field && single {
 		v := sec.Value
 		if r.Ref != "" {
 			if v, err = s.resolve(r.Ref); err != nil {
@@ -167,9 +167,9 @@ func (s *Service) partOf(r db.StashEntry, part string) (string, error) {
 	return v, nil
 }
 
-// Typed notes in an entry's history that the server typed one of its values.
-func (s *Service) Typed(ctx context.Context, id string, by StashActor) {
-	_ = s.history(ctx, s.st.Q, id, by, "read", "Typed on the phone")
+// Typed notes in an entry's history that the server typed one of its parts and where.
+func (s *Service) Typed(ctx context.Context, id, part string, at Place, by StashActor) {
+	_ = s.noted(ctx, s.st.Q, id, by, mark{change: "read", summary: "Typed on the phone", used: usedOf(part), place: at})
 }
 
 // SaveSignIn stores a sign-in in the transaction that claim runs first in. An entry bound to the same

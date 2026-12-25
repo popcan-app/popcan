@@ -34,7 +34,7 @@ func (m *MailMessageSummary) hide() {
 
 func (m *MailMessage) hideAll() {
 	_, m.Body = hideBoth(m.Subject, m.Body, m.Code)
-	m.LinkSite = ""
+	m.LinkSite, m.Alias = "", nil
 	m.hide()
 }
 
@@ -64,11 +64,14 @@ func (s *Service) WaitAs(ctx context.Context, f MailFilter, timeout time.Duratio
 		return l, err
 	}
 	if timeout > 0 {
-		boxes := s.viewFor(ctx).allowed
+		v := s.viewFor(ctx)
+		boxes := v.allowed
 		if f.Account != "" {
 			boxes = []string{f.Account}
 		}
-		go s.pollWhile(wait, boxes)
+		if !v.agent || len(v.allowed) > 0 {
+			go s.pollWhile(wait, boxes)
+		}
 	}
 	for {
 		ch := s.wakeup()

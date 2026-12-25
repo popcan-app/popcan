@@ -1,10 +1,16 @@
 -- name: MailAccountInsert :exec
-INSERT INTO mail_accounts (id, name, address, accent, imap, smtp, secret_id, smtp_secret_id, display_name, enabled, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO mail_accounts (id, name, address, accent, imap, smtp, secret_id, smtp_secret_id, display_name, enabled, agents, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: MailAccountUpdate :exec
-UPDATE mail_accounts SET name = ?, address = ?, accent = ?, imap = ?, smtp = ?, secret_id = ?, smtp_secret_id = ?, display_name = ?, enabled = ?, updated_at = ?
+UPDATE mail_accounts SET name = ?, address = ?, accent = ?, imap = ?, smtp = ?, secret_id = ?, smtp_secret_id = ?, display_name = ?, enabled = ?, agents = ?, updated_at = ?
 WHERE id = ?;
+
+-- name: MailAccountsForAgents :many
+SELECT id FROM mail_accounts WHERE agents = 'yes' ORDER BY id;
+
+-- name: MailAccountSetAgents :execrows
+UPDATE mail_accounts SET agents = ? WHERE id = ?;
 
 -- name: MailAccountResetSync :exec
 UPDATE mail_accounts SET error = '', junk_at = 0 WHERE id = ?;

@@ -115,7 +115,7 @@ func TestAPIAccess(t *testing.T) {
 		if p.Kind == "owner" {
 			return Access{Allowed: true}
 		}
-		return Access{Agent: true, Allowed: allow}
+		return Access{Agent: true, Allowed: allow, Mailboxes: []string{"ma_1", "ma_2"}}
 	}})
 	seed(t, a.Store, now)
 	Register(a.API, svc)

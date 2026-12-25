@@ -40,7 +40,7 @@ func (s *fakeStash) AutofillRecords(context.Context) ([]vault.AutofillRecord, er
 	return s.recs, nil
 }
 
-func (s *fakeStash) AutofillReveal(_ context.Context, id string, want vault.AutofillWant, by []vault.StashActor) (vault.AutofillSecret, error) {
+func (s *fakeStash) AutofillReveal(_ context.Context, id string, want vault.AutofillWant, _ vault.Place, by []vault.StashActor) (vault.AutofillSecret, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.revealErr != nil {

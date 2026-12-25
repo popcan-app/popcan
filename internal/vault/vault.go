@@ -40,14 +40,14 @@ var (
 type Kind string
 
 const (
-	KindLogin    Kind = "login"
-	KindKey      Kind = "key"
-	KindVariable Kind = "variable"
-	KindPersona  Kind = "persona"
-	KindCard     Kind = "card"
+	KindLogin   Kind = "login"
+	KindKey     Kind = "key"
+	KindNote    Kind = "note"
+	KindPersona Kind = "persona"
+	KindCard    Kind = "card"
 )
 
-var Kinds = []Kind{KindLogin, KindKey, KindVariable, KindPersona, KindCard}
+var Kinds = []Kind{KindLogin, KindKey, KindNote, KindPersona, KindCard}
 
 const (
 	maxEntries  = 10_000
@@ -70,14 +70,11 @@ type StashField struct {
 }
 
 type StashCard struct {
-	Brand     string `json:"brand"`
-	Last      string `json:"last"`
-	Holder    string `json:"holder"`
-	Expires   string `json:"expires"`
-	Billing   string `json:"billing,omitempty"`
-	Limit     string `json:"limit,omitempty"`
-	AskFirst  bool   `json:"askFirst"`
-	BoundOnly bool   `json:"boundOnly"`
+	Brand   string `json:"brand"`
+	Last    string `json:"last"`
+	Holder  string `json:"holder"`
+	Expires string `json:"expires"`
+	Billing string `json:"billing,omitempty"`
 }
 
 type StashMeta struct {
@@ -102,7 +99,7 @@ type StashActor struct {
 
 type StashSummary struct {
 	ID        string     `json:"id"`
-	Kind      Kind       `json:"kind" enum:"login,key,variable,persona,card"`
+	Kind      Kind       `json:"kind" enum:"login,key,note,persona,card"`
 	Name      string     `json:"name"`
 	Slug      string     `json:"slug"`
 	Username  string     `json:"username,omitempty"`
@@ -120,8 +117,11 @@ type StashChange struct {
 	ID         int64      `json:"id"`
 	At         int64      `json:"at"`
 	StashActor StashActor `json:"actor"`
-	Change     string     `json:"change" enum:"create,value,edit,read,reveal"`
+	Change     string     `json:"change" enum:"create,import,value,edit,read,reveal"`
 	Summary    string     `json:"summary"`
+	Used       string     `json:"used,omitempty" enum:"login,password,code,passkey,value,field,persona" doc:"What of it was used, for a read"`
+	App        string     `json:"app,omitempty" doc:"The app it went to"`
+	Site       string     `json:"site,omitempty" doc:"The site it went to"`
 }
 
 type StashEntry struct {
@@ -135,9 +135,13 @@ type StashEntry struct {
 	Meta     StashMeta      `json:"meta"`
 	Sites    []string       `json:"sites"`
 	Apps     []string       `json:"apps"`
-	History  []StashChange  `json:"history"`
+	History  []StashChange  `json:"history" doc:"All that is kept, the newest first: the last 100"`
+	LastUse  *StashUse      `json:"lastUse,omitempty" doc:"Missing while nobody has used it"`
+	Skills   []string       `json:"skills" doc:"The skills that use it: they have a slot it fills or may use its code"`
+	Services []StashService `json:"services" doc:"The owner's services made of those skills"`
+	Alias    *StashAlias    `json:"alias,omitempty" doc:"Its email or login name is an alias Popcan made"`
 	Changes  int            `json:"changes"`
-	Snippet  string         `json:"snippet"`
+	Snippet  string         `json:"snippet,omitempty" doc:"The line for skills, only for a login with one-time codes"`
 	Created  int64          `json:"createdAt"`
 	HasValue bool           `json:"hasValue"`
 	Persona  *StashPersona  `json:"persona,omitempty" doc:"Sensitive values are blank"`
@@ -154,7 +158,7 @@ type StashSecret struct {
 }
 
 type StashInput struct {
-	Kind     Kind          `json:"kind" enum:"login,key,variable,persona,card"`
+	Kind     Kind          `json:"kind" enum:"login,key,note,persona,card"`
 	Name     string        `json:"name" maxLength:"200"`
 	Slug     string        `json:"slug,omitempty" maxLength:"64"`
 	Username string        `json:"username,omitempty" maxLength:"300"`
@@ -176,6 +180,8 @@ type StashInput struct {
 	Own bool `json:"-"`
 	// NoClients keeps connected clients asking although agents and skills need not: nobody said yes to a client.
 	NoClients bool `json:"-"`
+	// Imported is an entry that came from a file.
+	Imported bool `json:"-"`
 	// Version is the one a change was made to; 0 is whichever is stored.
 	Version int64 `json:"-"`
 }
@@ -388,16 +394,12 @@ func cleanFields(in []StashField) []StashField {
 	return out
 }
 
-func snippet(kind Kind, slug string, code bool) string {
-	switch {
-	case kind == KindPersona:
-		return `const to = await vault.persona("` + slug + `")`
-	case kind == KindCard:
-		return `const card = await vault.card("` + slug + `")`
-	case kind == KindLogin && code:
-		return `const { code } = await codes.totp("` + slug + `")`
+// snippet is the line by which a skill gets what it may have of an entry: the code of a login and nothing else.
+func snippet(slug string, code bool) string {
+	if !code {
+		return ""
 	}
-	return `const value = await vault.get("` + slug + `")`
+	return `const { code } = await codes.totp("` + slug + `")`
 }
 
 func (s *Service) uniqueSlug(ctx context.Context, q *db.Queries, base, self string) (string, error) {
@@ -514,6 +516,9 @@ func (s *Service) create(ctx context.Context, q *db.Queries, in StashInput, by S
 	}); err != nil {
 		return "", err
 	}
+	if in.Imported {
+		return id, s.history(ctx, q, id, by, "import", "Imported")
+	}
 	return id, s.history(ctx, q, id, by, "create", "Created")
 }
 
@@ -535,12 +540,12 @@ func normalizeMeta(m *StashMeta, kind Kind) StashMeta {
 		out = *m
 	}
 	if kind == KindCard {
-		c := StashCard{AskFirst: true, BoundOnly: true}
+		c := StashCard{}
 		if out.Card != nil {
 			c = *out.Card
 		}
 		c.Brand, c.Holder, c.Expires = textcap.Line(c.Brand, 40), textcap.Line(c.Holder, 120), textcap.Line(c.Expires, 7)
-		c.Last, c.Billing, c.Limit = textcap.Line(c.Last, 4), textcap.Line(c.Billing, 64), textcap.Line(c.Limit, 40)
+		c.Last, c.Billing = textcap.Line(c.Last, 4), textcap.Line(c.Billing, 64)
 		out.Card = &c
 	} else {
 		out.Card = nil
@@ -579,14 +584,7 @@ func jsonOf(v any) string {
 }
 
 func (s *Service) history(ctx context.Context, q *db.Queries, id string, by StashActor, change, summary string) error {
-	if err := q.StashAddHistory(ctx, db.StashAddHistoryParams{EntryID: id, At: s.now().Unix(), ActorKind: by.Kind, Actor: by.Name, Change: change, Summary: summary}); err != nil {
-		return err
-	}
-	rows, err := q.StashHistory(ctx, db.StashHistoryParams{EntryID: id, Limit: keepHistory})
-	if err == nil && len(rows) == keepHistory {
-		return q.StashPruneHistory(ctx, db.StashPruneHistoryParams{EntryID: id, ID: rows[len(rows)-1].ID})
-	}
-	return nil
+	return s.noted(ctx, q, id, by, mark{change: change, summary: summary})
 }
 
 func summaryOf(r db.StashListRow) StashSummary {
@@ -685,7 +683,7 @@ func (s *Service) Get(ctx context.Context, id string) (StashEntry, error) {
 		StashSummary: summaryOf(rowOf(r)),
 		Version:      r.Version,
 		Note:         r.Note, Ref: r.Ref, Sites: []string{}, Apps: []string{}, Created: r.CreatedAt,
-		Snippet: snippet(kindOf(r.Kind), r.Slug, r.HasCode == 1), History: []StashChange{},
+		Snippet: snippet(r.Slug, r.HasCode == 1), History: []StashChange{},
 	}
 	if e.Keys, err = s.passkeysOf(ctx, r.ID); err != nil {
 		return StashEntry{}, err
@@ -695,7 +693,9 @@ func (s *Service) Get(ctx context.Context, id string) (StashEntry, error) {
 		return StashEntry{}, err
 	}
 	for _, p := range parts {
-		e.Parts = append(e.Parts, StashPart{ID: p.ID, Name: p.Name, Username: p.Username})
+		var g gave
+		_ = json.Unmarshal([]byte(p.Gave), &g)
+		e.Parts = append(e.Parts, StashPart{ID: p.ID, Name: p.Name, Username: p.Username, JoinedAt: g.At, Access: Access(p.Access), Stricter: g.Stricter})
 	}
 	_ = json.Unmarshal([]byte(r.Meta), &e.Meta)
 	_ = json.Unmarshal([]byte(r.Sites), &e.Sites)
@@ -714,16 +714,23 @@ func (s *Service) Get(ctx context.Context, id string) (StashEntry, error) {
 			e.Persona = &p
 		}
 	}
-	hist, err := s.st.Q.StashHistory(ctx, db.StashHistoryParams{EntryID: id, Limit: 50})
+	hist, err := s.st.Q.StashHistory(ctx, db.StashHistoryParams{EntryID: id, Limit: keepHistory})
 	if err != nil {
 		return StashEntry{}, err
 	}
 	for _, h := range hist {
-		e.History = append(e.History, StashChange{ID: h.ID, At: h.At, StashActor: StashActor{Kind: h.ActorKind, Name: h.Actor}, Change: h.Change, Summary: h.Summary})
+		e.History = append(e.History, StashChange{ID: h.ID, At: h.At, StashActor: StashActor{Kind: h.ActorKind, Name: h.Actor}, Change: h.Change, Summary: h.Summary, Used: h.Used, App: h.App, Site: h.Site})
 	}
 	n, _ := s.st.Q.StashHistoryCount(ctx, id)
 	e.Changes = int(n)
-	return e, nil
+	if e.LastUse, err = s.lastUse(ctx, id); err != nil {
+		return StashEntry{}, err
+	}
+	if e.Skills, e.Services, err = s.users(ctx, r); err != nil {
+		return StashEntry{}, err
+	}
+	e.Alias, err = s.aliasOf(ctx, r)
+	return e, err
 }
 
 func (s *Service) Update(ctx context.Context, id string, in StashInput, by StashActor) (StashEntry, error) {
@@ -908,7 +915,7 @@ func (s *Service) Reveal(ctx context.Context, id string, by StashActor) (StashSe
 		}
 		*x.to = v
 	}
-	_ = s.history(ctx, s.st.Q, id, by, "reveal", "Revealed in the panel")
+	_ = s.noted(ctx, s.st.Q, id, by, mark{change: "reveal", summary: "Revealed in the panel", used: wholeOf(r)})
 	return out, nil
 }
 
@@ -969,7 +976,7 @@ func (s *Service) OTPBySlug(ctx context.Context, slug string, by StashActor) (St
 	if err != nil {
 		return StashOTP{}, err
 	}
-	_ = s.history(ctx, s.st.Q, r.ID, by, "read", "Read")
+	_ = s.noted(ctx, s.st.Q, r.ID, by, mark{change: "read", summary: "Read", used: PartCode})
 	return out, nil
 }
 
@@ -988,7 +995,7 @@ func (s *Service) Resolve(ctx context.Context, slug string, by StashActor) (stri
 	if err != nil {
 		return "", err
 	}
-	_ = s.history(ctx, s.st.Q, r.ID, by, "read", "Read")
+	_ = s.noted(ctx, s.st.Q, r.ID, by, mark{change: "read", summary: "Read", used: wholeOf(r)})
 	return v, nil
 }
 
@@ -1009,7 +1016,7 @@ func (s *Service) ReadFor(ctx context.Context, id, feature string) (string, erro
 	by, now := StashActor{Kind: "task", Name: feature}, s.now()
 	n, err := s.st.Q.StashReadsSince(ctx, db.StashReadsSinceParams{EntryID: id, ActorKind: by.Kind, Actor: by.Name, Since: now.Add(-sameReader).Unix(), Until: now.Unix()})
 	if err != nil || n == 0 {
-		_ = s.history(ctx, s.st.Q, id, by, "read", "Read")
+		_ = s.noted(ctx, s.st.Q, id, by, mark{change: "read", summary: "Read", used: wholeOf(r)})
 	}
 	return v, nil
 }
@@ -1044,7 +1051,7 @@ func (s *Service) Import(ctx context.Context, data []byte, by StashActor) (Stash
 	out := StashImportResult{Skipped: res.Skipped}
 	err = s.st.Tx(ctx, func(q *db.Queries) error {
 		for _, l := range res.Logins {
-			in := StashInput{Kind: KindLogin, Name: l.Name, Username: l.Username, Email: l.Email, Note: l.Note, Access: AccessAsk, Literal: true}
+			in := StashInput{Kind: KindLogin, Name: l.Name, Username: l.Username, Email: l.Email, Note: l.Note, Access: AccessAsk, Literal: true, Imported: true}
 			if l.Password != "" {
 				in.Value = &l.Password
 			}

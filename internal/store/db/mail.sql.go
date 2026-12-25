@@ -65,7 +65,7 @@ func (q *Queries) MailAccountDelete(ctx context.Context, id string) (int64, erro
 }
 
 const mailAccountGet = `-- name: MailAccountGet :one
-SELECT id, name, address, accent, imap, smtp, secret_id, smtp_secret_id, display_name, enabled, error, synced_at, created_at, updated_at, junk_at FROM mail_accounts WHERE id = ?
+SELECT id, name, address, accent, imap, smtp, secret_id, smtp_secret_id, display_name, enabled, error, synced_at, created_at, updated_at, junk_at, agents FROM mail_accounts WHERE id = ?
 `
 
 func (q *Queries) MailAccountGet(ctx context.Context, id string) (MailAccount, error) {
@@ -87,13 +87,14 @@ func (q *Queries) MailAccountGet(ctx context.Context, id string) (MailAccount, e
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.JunkAt,
+		&i.Agents,
 	)
 	return i, err
 }
 
 const mailAccountInsert = `-- name: MailAccountInsert :exec
-INSERT INTO mail_accounts (id, name, address, accent, imap, smtp, secret_id, smtp_secret_id, display_name, enabled, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO mail_accounts (id, name, address, accent, imap, smtp, secret_id, smtp_secret_id, display_name, enabled, agents, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type MailAccountInsertParams struct {
@@ -107,6 +108,7 @@ type MailAccountInsertParams struct {
 	SmtpSecretID string
 	DisplayName  string
 	Enabled      int64
+	Agents       string
 	CreatedAt    int64
 	UpdatedAt    int64
 }
@@ -123,6 +125,7 @@ func (q *Queries) MailAccountInsert(ctx context.Context, arg MailAccountInsertPa
 		arg.SmtpSecretID,
 		arg.DisplayName,
 		arg.Enabled,
+		arg.Agents,
 		arg.CreatedAt,
 		arg.UpdatedAt,
 	)
@@ -130,7 +133,7 @@ func (q *Queries) MailAccountInsert(ctx context.Context, arg MailAccountInsertPa
 }
 
 const mailAccountList = `-- name: MailAccountList :many
-SELECT id, name, address, accent, imap, smtp, secret_id, smtp_secret_id, display_name, enabled, error, synced_at, created_at, updated_at, junk_at FROM mail_accounts ORDER BY created_at, id LIMIT 100
+SELECT id, name, address, accent, imap, smtp, secret_id, smtp_secret_id, display_name, enabled, error, synced_at, created_at, updated_at, junk_at, agents FROM mail_accounts ORDER BY created_at, id LIMIT 100
 `
 
 func (q *Queries) MailAccountList(ctx context.Context) ([]MailAccount, error) {
@@ -158,6 +161,7 @@ func (q *Queries) MailAccountList(ctx context.Context) ([]MailAccount, error) {
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.JunkAt,
+			&i.Agents,
 		); err != nil {
 			return nil, err
 		}
@@ -179,6 +183,23 @@ UPDATE mail_accounts SET error = '', junk_at = 0 WHERE id = ?
 func (q *Queries) MailAccountResetSync(ctx context.Context, id string) error {
 	_, err := q.db.ExecContext(ctx, mailAccountResetSync, id)
 	return err
+}
+
+const mailAccountSetAgents = `-- name: MailAccountSetAgents :execrows
+UPDATE mail_accounts SET agents = ? WHERE id = ?
+`
+
+type MailAccountSetAgentsParams struct {
+	Agents string
+	ID     string
+}
+
+func (q *Queries) MailAccountSetAgents(ctx context.Context, arg MailAccountSetAgentsParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, mailAccountSetAgents, arg.Agents, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const mailAccountSetError = `-- name: MailAccountSetError :exec
@@ -211,7 +232,7 @@ func (q *Queries) MailAccountSetJunk(ctx context.Context, arg MailAccountSetJunk
 }
 
 const mailAccountUpdate = `-- name: MailAccountUpdate :exec
-UPDATE mail_accounts SET name = ?, address = ?, accent = ?, imap = ?, smtp = ?, secret_id = ?, smtp_secret_id = ?, display_name = ?, enabled = ?, updated_at = ?
+UPDATE mail_accounts SET name = ?, address = ?, accent = ?, imap = ?, smtp = ?, secret_id = ?, smtp_secret_id = ?, display_name = ?, enabled = ?, agents = ?, updated_at = ?
 WHERE id = ?
 `
 
@@ -225,6 +246,7 @@ type MailAccountUpdateParams struct {
 	SmtpSecretID string
 	DisplayName  string
 	Enabled      int64
+	Agents       string
 	UpdatedAt    int64
 	ID           string
 }
@@ -240,10 +262,38 @@ func (q *Queries) MailAccountUpdate(ctx context.Context, arg MailAccountUpdatePa
 		arg.SmtpSecretID,
 		arg.DisplayName,
 		arg.Enabled,
+		arg.Agents,
 		arg.UpdatedAt,
 		arg.ID,
 	)
 	return err
+}
+
+const mailAccountsForAgents = `-- name: MailAccountsForAgents :many
+SELECT id FROM mail_accounts WHERE agents = 'yes' ORDER BY id
+`
+
+func (q *Queries) MailAccountsForAgents(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, mailAccountsForAgents)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const mailFolderCursor = `-- name: MailFolderCursor :exec

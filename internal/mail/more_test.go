@@ -94,7 +94,7 @@ func mailTo(id, from, to, subject, body string) []byte {
 
 func box(t *testing.T, e env, address string) MailAccount {
 	t.Helper()
-	a, err := e.svc.Create(context.Background(), MailAccountInput{Name: address, Address: address, Password: "secret", IMAP: &MailServerConfig{Host: "imap.example.com", Port: 993, Security: "tls", Username: "alex"}})
+	a, err := e.svc.Create(context.Background(), MailAccountInput{Name: address, Address: address, Password: "secret", Agents: new(true), IMAP: &MailServerConfig{Host: "imap.example.com", Port: 993, Security: "tls", Username: "alex"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +167,9 @@ func TestAgentReadPolicy(t *testing.T) {
 		t.Fatal("search reached hidden mail")
 	}
 	e.cfg.set(KeyAgentRead, ReadAll)
-	e.cfg.set(KeyAgentMailboxes, personal.ID)
+	if _, err := e.svc.ShowAgents(context.Background(), SeeSome, []string{personal.ID}); err != nil {
+		t.Fatal(err)
+	}
 	if _, n := count("/api/v1/mail/messages"); n != 3 {
 		t.Fatalf("everything in one mailbox: %d", n)
 	}
@@ -205,7 +207,7 @@ func TestAgentSend(t *testing.T) {
 	ctx := context.Background()
 	smtpSrv, outbox := mailboxtest.SMTPServer(t, "alex", "secret")
 	acc, err := e.svc.Create(ctx, MailAccountInput{
-		Name: "P", Address: "me@example.com", IMAP: &MailServerConfig{Host: "imap.example.com", Port: 993, Security: "tls", Username: "alex"}, Password: "secret",
+		Name: "P", Address: "me@example.com", IMAP: &MailServerConfig{Host: "imap.example.com", Port: 993, Security: "tls", Username: "alex"}, Password: "secret", Agents: new(true),
 		SMTP: &MailServerConfig{Host: smtpSrv.Host, Port: smtpSrv.Port, Security: "none", Username: "alex"}, SMTPPassword: "secret",
 	})
 	if err != nil {
@@ -338,7 +340,7 @@ func TestAutomaticMailGoesThroughTheGate(t *testing.T) {
 	e := newFull(t, nil, map[string]string{KeyAgentSend: agentpolicy.Limit})
 	ctx := t.Context()
 	acc, err := e.svc.Create(ctx, MailAccountInput{
-		Name: "P", Address: "me@example.com", IMAP: &MailServerConfig{Host: "imap.example.com", Port: 993, Security: "tls", Username: "alex"}, Password: "secret",
+		Name: "P", Address: "me@example.com", IMAP: &MailServerConfig{Host: "imap.example.com", Port: 993, Security: "tls", Username: "alex"}, Password: "secret", Agents: new(true),
 		SMTP: &MailServerConfig{Host: "smtp.example.com", Port: 587, Security: "starttls", Username: "alex"}, SMTPPassword: "secret",
 	})
 	if err != nil {
@@ -403,7 +405,7 @@ func TestALongMailSaysItIsCut(t *testing.T) {
 }
 
 func TestOnNewCarriesTheMessage(t *testing.T) {
-	e := newFull(t, nil, map[string]string{KeyAgentMailboxes: "a1, a2"})
+	e := newFull(t, nil, nil)
 	inbox := box(t, e.env, "inbox@example.com")
 	var got []NewMail
 	e.svc.OnNew(func(_ context.Context, m NewMail) { got = append(got, m) })
@@ -420,7 +422,7 @@ func TestOnNewCarriesTheMessage(t *testing.T) {
 		len(m.Links) != 1 || m.Links[0].Text != "Confirm" {
 		t.Fatalf("event %+v", m)
 	}
-	if b := e.svc.AgentMailboxes(context.Background()); !slices.Equal(b, []string{"a1", "a2"}) {
+	if b := e.svc.AgentMailboxes(context.Background()); !slices.Equal(b, []string{inbox.ID}) {
 		t.Fatal(b)
 	}
 }

@@ -60,7 +60,7 @@ test("added items get ids no other item has", () => {
 })
 
 test("kinds, birthdays and masked numbers", () => {
-  expect(storedKind("note")).toBe("variable")
+  expect(storedKind("note")).toBe("note")
   expect(storedKind("card")).toBe("card")
   expect(storedKind("otp")).toBe("login")
   expect(formatBirthday("1990-04-01", "en")).toContain("1990")
@@ -91,7 +91,8 @@ const entry: StashEntry = {
   apps: [],
   history: [],
   changes: 0,
-  snippet: "",
+  skills: [],
+  services: [],
   hasValue: true,
 }
 

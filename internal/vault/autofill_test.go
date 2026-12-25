@@ -112,18 +112,18 @@ func TestAutofillRevealPasswordAndOTP(t *testing.T) {
 	s := newAutofillStash(t)
 	ctx := context.Background()
 	pw := mk(t, s, vault.StashInput{Kind: vault.KindLogin, Name: "Example", Username: "ada", Value: new("s3cret")})
-	got, err := s.AutofillReveal(ctx, pw.ID, vault.AutofillWant{}, []vault.StashActor{{Kind: "you"}})
+	got, err := s.AutofillReveal(ctx, pw.ID, vault.AutofillWant{}, vault.Place{}, []vault.StashActor{{Kind: "you"}})
 	if err != nil || got.Password != "s3cret" || got.Username != "ada" || got.OTP != "" {
 		t.Fatalf("password reveal %+v err=%v", got, err)
 	}
 	otp := mk(t, s, vault.StashInput{Kind: vault.KindLogin, Name: "2FA", Seed: new("JBSWY3DPEHPK3PXP")})
-	got, err = s.AutofillReveal(ctx, otp.ID, vault.AutofillWant{}, []vault.StashActor{{Kind: "you"}})
+	got, err = s.AutofillReveal(ctx, otp.ID, vault.AutofillWant{}, vault.Place{}, []vault.StashActor{{Kind: "you"}})
 	if err != nil || got.OTP == "" || got.Password != "" {
 		t.Fatalf("otp reveal %+v err=%v", got, err)
 	}
 
 	key := mk(t, s, vault.StashInput{Kind: vault.KindKey, Name: "Key", Value: new("k")})
-	if _, err := s.AutofillReveal(ctx, key.ID, vault.AutofillWant{}, []vault.StashActor{{Kind: "you"}}); err == nil {
+	if _, err := s.AutofillReveal(ctx, key.ID, vault.AutofillWant{}, vault.Place{}, []vault.StashActor{{Kind: "you"}}); err == nil {
 		t.Fatal("only password and otp entries are fillable")
 	}
 }

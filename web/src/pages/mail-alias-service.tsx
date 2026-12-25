@@ -9,12 +9,12 @@ import {
   type AliasDomain,
   type AliasStatus,
 } from "../api/api.gen"
-import { ApiError } from "../api/request"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { attempt, ErrorLine } from "../lib/act"
 import { useQuery } from "../lib/use-query"
 import { needsReauth } from "../shell/reauth"
+import { codeOf } from "./mail-shared"
 
 const NAMES = { simplelogin: "SimpleLogin", addy: "addy.io" } as const
 type Service = keyof typeof NAMES
@@ -23,8 +23,7 @@ const ERRORS = ["domain", "key", "limit", "refused", "unreachable"] as const
 const AUTO = "auto"
 
 export function aliasError(e: unknown): string {
-  const body = e instanceof ApiError ? e.body : undefined
-  const code = typeof body === "object" && body !== null && "code" in body ? body.code : undefined
+  const code = codeOf(e)
   return t(`mailp.aliases.error.${ERRORS.find((x) => x === code) ?? "other"}`)
 }
 

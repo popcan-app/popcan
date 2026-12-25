@@ -3662,6 +3662,22 @@ The owner approved the drawn screens on 2026-12-25 and decided the first two poi
 - **Not built**: a second step after the password, by the owner's decision.
 - **Not verified**: a real download on Podman and on Docker, real keys of the three providers, and the panel in a browser.
 
+## 336. What the drawn Mail and Stash screens stand on (2026-12-25, amends 150, 302, 303, 307, 308)
+
+The owner approved the drawn screens on 2026-12-25; where they left a question open, the written recommendation was taken.
+
+- **Each mailbox carries the owner's answer about agents** (`new`, `yes`, `no`) instead of a list in the settings. A new one is hidden until it is answered for. "Every" and "none" are answers for the mailboxes there are now, so removing one never shows agents another, and "every" does not reach one that is added later. Rejected: a stored word for every mailbox, which would answer for mailboxes nobody was asked about.
+- **A mailbox is tried before it is saved**, by the same client and under the same rules as a check for new mail. Only the incoming server is tried: a sign-in there does no harm, and the outgoing one shows at the first message.
+- **Phishing has two levels.** A link with words common in scams is a quiet hint; the same in a mail the server put into Junk is the warning. The owner's own tap on a link asks first only with the warning, and that question belongs to the panel.
+- **Search finds a mail by the address it came to.** Mail stored before is not indexed again. Agents do not find a mail by an address they are not shown.
+- **Codes from texts and apps stay above the mail list** while they are valid.
+- **Aliases** are named only when Popcan made them; asking the service for each opened mail would tell it what the owner reads. The last refusal of the service is kept with its time.
+- **Card rules are gone** ("Ask me first", a limit, bound places only): nothing followed them. Paying is decided by the owner's answers for agents and the question before each payment.
+- **A note is a kind of its own** and replaces the variable.
+- **Joining**: one question for each pair, not one for each field; no backup before a join by hand, since Take out brings everything back.
+- **Deleting all items skips "Recently deleted"** and asks for a fresh sign-in, because nothing brings them back. The entries Popcan keeps for itself, such as passwords of mailboxes, stay.
+- **Not verified**: the panel in a browser, a real mail provider, and a real phone.
+
 ## 338. Apps thaw with a lease, one live contact per line, codes by address (2026-12-25, amends 85, 100, 319)
 
 These details were decided by the agent and may be revisited.

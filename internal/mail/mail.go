@@ -51,6 +51,7 @@ const (
 	messagePrefix  = "mm_"
 	previewRunes   = 200
 	searchRunes    = 4000
+	addressRunes   = 1000
 	syncTimeout    = 2 * time.Minute
 	maxClockSkew   = 24 * time.Hour
 	checkEvery     = 5 * time.Minute
@@ -83,6 +84,7 @@ type MailAccountInput struct {
 	SMTPPassword string            `json:"smtpPassword,omitempty" maxLength:"4096"`
 	DisplayName  string            `json:"displayName,omitempty" maxLength:"200"`
 	Enabled      *bool             `json:"enabled,omitempty"`
+	Agents       *bool             `json:"agents,omitempty" doc:"Whether agents may see this mailbox. A new one stays hidden from them until this is answered; a stored one keeps its answer when left out"`
 }
 
 type MailAccount struct {
@@ -96,6 +98,7 @@ type MailAccount struct {
 	CanSend     bool              `json:"canSend"`
 	DisplayName string            `json:"displayName"`
 	Enabled     bool              `json:"enabled"`
+	Agents      string            `json:"agents" enum:"new,yes,no" doc:"Whether agents may see it; new: the owner has not answered yet, and it is hidden"`
 	Error       string            `json:"error,omitempty" enum:"auth,connect,server,secret,invalid,storage"`
 	SyncedAt    int64             `json:"syncedAt"`
 	Created     int64             `json:"created"`
@@ -118,7 +121,7 @@ type MailMessageSummary struct {
 	Subject     string      `json:"subject"`
 	Preview     string      `json:"preview"`
 	Code        string      `json:"code,omitempty"`
-	Lure        bool        `json:"lure"`
+	Lure        string      `json:"lure,omitempty" enum:"words,strong" doc:"words: a link and words that are common in scams; strong: the mail server also took it for junk, so it may be phishing"`
 	Attachments int         `json:"attachments"`
 	At          int64       `json:"at"`
 }
@@ -133,6 +136,13 @@ type MailMessage struct {
 	Body       string        `json:"body"`
 	Received   int64         `json:"received"`
 	LinkSite   string        `json:"linkSite,omitempty" doc:"The site of the link that signs in or confirms, when the mail has one"`
+	Alias      *MailAlias    `json:"alias,omitempty" doc:"The address of the owner's alias service it came to, when Popcan made it"`
+}
+
+type MailAlias struct {
+	Address string `json:"address"`
+	Site    string `json:"site" doc:"The site it was made for"`
+	Service string `json:"service" enum:"simplelogin,addy"`
 }
 
 type MailMessageList struct {
@@ -287,7 +297,7 @@ func toAccount(r db.MailAccount) MailAccount {
 	a := MailAccount{
 		ID: r.ID, Name: r.Name, Address: r.Address, Accent: r.Accent,
 		IMAP: decodeServer(r.Imap), SMTP: decodeServer(r.Smtp), HasPassword: r.SecretID != "",
-		DisplayName: r.DisplayName, Enabled: r.Enabled == 1, Error: r.Error, SyncedAt: r.SyncedAt, Created: r.CreatedAt,
+		DisplayName: r.DisplayName, Enabled: r.Enabled == 1, Agents: r.Agents, Error: r.Error, SyncedAt: r.SyncedAt, Created: r.CreatedAt,
 	}
 	if a.SMTP != nil {
 		a.CanSend = r.SmtpSecretID != "" || r.SecretID != "" || a.SMTP.Username == ""
@@ -339,6 +349,7 @@ type cleaned struct {
 	name, address, accent, displayName string
 	imap, smtp                         *MailServerConfig
 	enabled                            bool
+	agents                             string
 }
 
 func clean(in MailAccountInput, prev *db.MailAccount) (cleaned, error) {
@@ -351,6 +362,13 @@ func clean(in MailAccountInput, prev *db.MailAccount) (cleaned, error) {
 	}
 	if prev != nil && in.Enabled == nil {
 		c.enabled = prev.Enabled == 1
+	}
+	c.agents = agentsNew
+	if prev != nil {
+		c.agents = prev.Agents
+	}
+	if in.Agents != nil {
+		c.agents = answer(*in.Agents)
 	}
 	if c.accent == "" {
 		c.accent = "primary"
@@ -422,7 +440,7 @@ func (s *Service) Create(ctx context.Context, in MailAccountInput) (MailAccount,
 	now := s.now().Unix()
 	if err := s.st.Q.MailAccountInsert(ctx, db.MailAccountInsertParams{
 		ID: id, Name: c.name, Address: c.address, Accent: c.accent, Imap: encodeServer(c.imap), Smtp: encodeServer(c.smtp),
-		SecretID: sec, SmtpSecretID: smtpSec, DisplayName: c.displayName, Enabled: b2i(c.enabled), CreatedAt: now, UpdatedAt: now,
+		SecretID: sec, SmtpSecretID: smtpSec, DisplayName: c.displayName, Enabled: b2i(c.enabled), Agents: c.agents, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		undo()
 		return MailAccount{}, err
@@ -460,7 +478,7 @@ func (s *Service) Update(ctx context.Context, id string, in MailAccountInput) (M
 	}
 	if err := s.st.Q.MailAccountUpdate(ctx, db.MailAccountUpdateParams{
 		Name: c.name, Address: c.address, Accent: c.accent, Imap: encodeServer(c.imap), Smtp: encodeServer(c.smtp),
-		SecretID: sec, SmtpSecretID: smtpSec, DisplayName: c.displayName, Enabled: b2i(c.enabled), UpdatedAt: s.now().Unix(), ID: id,
+		SecretID: sec, SmtpSecretID: smtpSec, DisplayName: c.displayName, Enabled: b2i(c.enabled), Agents: c.agents, UpdatedAt: s.now().Unix(), ID: id,
 	}); err != nil {
 		return MailAccount{}, err
 	}
@@ -532,7 +550,7 @@ func (s *Service) ingest(ctx context.Context, acc db.MailAccount, m mailbox.Fetc
 	if len(p.ReplyTo) > 0 {
 		replyTo = p.ReplyTo[0].Addr
 	}
-	id := ids.New(messagePrefix)
+	id, came := ids.New(messagePrefix), recipients(p)
 	code, lure := msgscan.Code(scan), msgscan.Lure(scan)
 	subject, shown := hideBoth(p.Subject, head, code)
 	n, err := s.st.Q.MailMessageInsert(ctx, db.MailMessageInsertParams{
@@ -540,9 +558,9 @@ func (s *Service) ingest(ctx context.Context, acc db.MailAccount, m mailbox.Fetc
 		Refs: jsonOf(nonNil(p.References)), FromName: p.From.Name, FromAddr: p.From.Addr, ReplyTo: replyTo,
 		ToAddrs: jsonOf(addrList(p.To)), CcAddrs: jsonOf(addrList(p.Cc)), Subject: p.Subject,
 		Preview: textcap.Line(p.Text, previewRunes), Body: p.Text, Attachments: int64(p.Attachments),
-		Code: code, Lure: b2i(lure), Search: searchText(p.From.Name, p.From.Addr, p.Subject, head),
+		Code: code, Lure: b2i(lure), Search: searchText(p.From.Name, p.From.Addr, p.Subject, textcap.Line(strings.Join(came, " "), addressRunes), head),
 		At: at.Unix(), CreatedAt: now.Unix(),
-		AgentSearch: searchText(p.From.Name, p.From.Addr, subject, shown), Link: linkOf(p),
+		AgentSearch: searchText(p.From.Name, p.From.Addr, subject, textcap.Line(strings.Join(addresses(p.To, p.Cc), " "), addressRunes), shown), Link: linkOf(p),
 	})
 	if err != nil || n == 0 {
 		return "", err
@@ -550,7 +568,7 @@ func (s *Service) ingest(ctx context.Context, acc db.MailAccount, m mailbox.Fetc
 	s.arrived()
 	if s.onNew != nil {
 		s.onNew(ctx, NewMail{
-			ID: id, Account: acc.ID, From: p.From.Addr, FromName: p.From.Name, To: recipients(p),
+			ID: id, Account: acc.ID, From: p.From.Addr, FromName: p.From.Name, To: came,
 			Subject: p.Subject, Text: head, Code: code, Lure: lure, Links: p.Links, At: at, Received: m.Received, Junk: junk,
 		})
 	}
@@ -578,8 +596,12 @@ type NewMail struct {
 }
 
 func recipients(p mailparse.Message) []string {
+	return addresses(p.DeliveredTo, p.To, p.Cc)
+}
+
+func addresses(lists ...[]mailparse.Address) []string {
 	var out []string
-	for _, list := range [][]mailparse.Address{p.DeliveredTo, p.To, p.Cc} {
+	for _, list := range lists {
 		for _, a := range list {
 			out = append(out, strings.ToLower(a.Addr))
 		}
@@ -808,7 +830,7 @@ func (s *Service) Messages(ctx context.Context, f MailFilter) (MailMessageList, 
 	for _, r := range rows {
 		m := MailMessageSummary{
 			ID: r.ID, Account: r.AccountID, Junk: r.Junk == 1, From: MailAddress{Name: r.FromName, Address: r.FromAddr},
-			Subject: r.Subject, Preview: r.Preview, Code: r.Code, Lure: r.Lure == 1,
+			Subject: r.Subject, Preview: r.Preview, Code: r.Code, Lure: lureOf(r.Lure == 1, r.Junk == 1),
 			Attachments: int(r.Attachments), At: r.At,
 		}
 		if f.view.agent {
@@ -843,7 +865,7 @@ func (s *Service) Message(ctx context.Context, id string) (MailMessage, error) {
 	}
 	m := MailMessage{
 		ID: r.ID, Account: r.AccountID, Junk: r.Junk == 1, From: MailAddress{Name: r.FromName, Address: r.FromAddr},
-		Subject: r.Subject, Preview: r.Preview, Code: r.Code, Lure: r.Lure == 1,
+		Subject: r.Subject, Preview: r.Preview, Code: r.Code, Lure: lureOf(r.Lure == 1, r.Junk == 1),
 		Attachments: int(r.Attachments), At: r.At,
 		MessageID: r.MessageID, ReplyTo: r.ReplyTo, Body: r.Body, References: []string{}, To: []MailAddress{}, Cc: []MailAddress{},
 		Received: r.CreatedAt, LinkSite: siteOf(r.Link),
@@ -851,6 +873,7 @@ func (s *Service) Message(ctx context.Context, id string) (MailMessage, error) {
 	_ = json.Unmarshal([]byte(r.Refs), &m.References)
 	_ = json.Unmarshal([]byte(r.ToAddrs), &m.To)
 	_ = json.Unmarshal([]byte(r.CcAddrs), &m.Cc)
+	m.Alias = s.aliasOf(ctx, append(slices.Clone(m.To), m.Cc...))
 	if strings.HasSuffix(m.MessageID, "@popcan.invalid") && strings.HasPrefix(m.MessageID, "sha256-") {
 		m.MessageID = ""
 	}

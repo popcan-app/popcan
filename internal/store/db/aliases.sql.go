@@ -7,6 +7,7 @@ package db
 
 import (
 	"context"
+	"strings"
 )
 
 const aliasServiceDelete = `-- name: AliasServiceDelete :exec
@@ -31,7 +32,7 @@ func (q *Queries) AliasServiceDomain(ctx context.Context, domain string) (int64,
 }
 
 const aliasServiceGet = `-- name: AliasServiceGet :one
-SELECT id, service, secret, domain, created_at FROM alias_service WHERE id = 1
+SELECT id, service, secret, domain, created_at, problem, problem_at FROM alias_service WHERE id = 1
 `
 
 func (q *Queries) AliasServiceGet(ctx context.Context) (AliasService, error) {
@@ -43,13 +44,29 @@ func (q *Queries) AliasServiceGet(ctx context.Context) (AliasService, error) {
 		&i.Secret,
 		&i.Domain,
 		&i.CreatedAt,
+		&i.Problem,
+		&i.ProblemAt,
 	)
 	return i, err
 }
 
+const aliasServiceProblem = `-- name: AliasServiceProblem :exec
+UPDATE alias_service SET problem = ?, problem_at = ? WHERE id = 1
+`
+
+type AliasServiceProblemParams struct {
+	Problem   string
+	ProblemAt int64
+}
+
+func (q *Queries) AliasServiceProblem(ctx context.Context, arg AliasServiceProblemParams) error {
+	_, err := q.db.ExecContext(ctx, aliasServiceProblem, arg.Problem, arg.ProblemAt)
+	return err
+}
+
 const aliasServiceSet = `-- name: AliasServiceSet :exec
 INSERT INTO alias_service (id, service, secret, domain, created_at) VALUES (1, ?, ?, ?, ?)
-ON CONFLICT (id) DO UPDATE SET service = excluded.service, secret = excluded.secret, domain = excluded.domain, created_at = excluded.created_at
+ON CONFLICT (id) DO UPDATE SET service = excluded.service, secret = excluded.secret, domain = excluded.domain, created_at = excluded.created_at, problem = '', problem_at = 0
 `
 
 type AliasServiceSetParams struct {
@@ -114,4 +131,46 @@ func (q *Queries) AliasSiteSet(ctx context.Context, arg AliasSiteSetParams) erro
 		arg.CreatedAt,
 	)
 	return err
+}
+
+const aliasSitesByAddress = `-- name: AliasSitesByAddress :many
+SELECT site, address, service, created_at FROM alias_sites WHERE address IN (/*SLICE:addresses*/?) ORDER BY site LIMIT 10
+`
+
+func (q *Queries) AliasSitesByAddress(ctx context.Context, addresses []string) ([]AliasSite, error) {
+	query := aliasSitesByAddress
+	var queryParams []interface{}
+	if len(addresses) > 0 {
+		for _, v := range addresses {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:addresses*/?", strings.Repeat(",?", len(addresses))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:addresses*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AliasSite{}
+	for rows.Next() {
+		var i AliasSite
+		if err := rows.Scan(
+			&i.Site,
+			&i.Address,
+			&i.Service,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

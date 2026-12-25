@@ -1029,6 +1029,22 @@
             "description": "Where new aliases are made; empty leaves it to the account",
             "type": "string"
           },
+          "problem": {
+            "description": "Why the service last refused; gone once it works again",
+            "enum": [
+              "key",
+              "refused",
+              "limit",
+              "domain",
+              "unreachable",
+              "service"
+            ],
+            "type": "string"
+          },
+          "problemAt": {
+            "format": "int64",
+            "type": "integer"
+          },
           "service": {
             "enum": [
               "none",
@@ -12999,6 +13015,32 @@
         ],
         "type": "object"
       },
+      "Mail-accounts-agentsRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "mailboxes": {
+            "description": "The ids to show, with some",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "see": {
+            "description": "every: all there are now; a mailbox added later stays hidden until it is answered for",
+            "enum": [
+              "every",
+              "none",
+              "some"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "see"
+        ],
+        "type": "object"
+      },
       "Mail-accounts-syncResponse": {
         "additionalProperties": false,
         "properties": {
@@ -13031,6 +13073,15 @@
             "type": "string"
           },
           "address": {
+            "type": "string"
+          },
+          "agents": {
+            "description": "Whether agents may see it; new: the owner has not answered yet, and it is hidden",
+            "enum": [
+              "new",
+              "yes",
+              "no"
+            ],
             "type": "string"
           },
           "canSend": {
@@ -13086,6 +13137,7 @@
           "canSend",
           "displayName",
           "enabled",
+          "agents",
           "syncedAt",
           "created"
         ],
@@ -13108,6 +13160,10 @@
           "address": {
             "maxLength": 320,
             "type": "string"
+          },
+          "agents": {
+            "description": "Whether agents may see this mailbox. A new one stays hidden from them until this is answered; a stored one keeps its answer when left out",
+            "type": "boolean"
           },
           "displayName": {
             "maxLength": 200,
@@ -13200,11 +13256,40 @@
         ],
         "type": "object"
       },
+      "MailAlias": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "service": {
+            "enum": [
+              "simplelogin",
+              "addy"
+            ],
+            "type": "string"
+          },
+          "site": {
+            "description": "The site it was made for",
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "site",
+          "service"
+        ],
+        "type": "object"
+      },
       "MailMessage": {
         "additionalProperties": false,
         "properties": {
           "account": {
             "type": "string"
+          },
+          "alias": {
+            "$ref": "#/components/schemas/MailAlias",
+            "description": "The address of the owner's alias service it came to, when Popcan made it"
           },
           "at": {
             "format": "int64",
@@ -13241,7 +13326,12 @@
             "type": "string"
           },
           "lure": {
-            "type": "boolean"
+            "description": "words: a link and words that are common in scams; strong: the mail server also took it for junk, so it may be phishing",
+            "enum": [
+              "words",
+              "strong"
+            ],
+            "type": "string"
           },
           "messageId": {
             "type": "string"
@@ -13284,7 +13374,6 @@
           "from",
           "subject",
           "preview",
-          "lure",
           "attachments",
           "at"
         ],
@@ -13336,7 +13425,12 @@
             "type": "boolean"
           },
           "lure": {
-            "type": "boolean"
+            "description": "words: a link and words that are common in scams; strong: the mail server also took it for junk, so it may be phishing",
+            "enum": [
+              "words",
+              "strong"
+            ],
+            "type": "string"
           },
           "preview": {
             "type": "string"
@@ -13352,7 +13446,6 @@
           "from",
           "subject",
           "preview",
-          "lure",
           "attachments",
           "at"
         ],
@@ -19876,6 +19969,19 @@
         ],
         "type": "object"
       },
+      "Stash-clearResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "deleted": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "deleted"
+        ],
+        "type": "object"
+      },
       "Stash-importRequest": {
         "additionalProperties": false,
         "properties": {
@@ -19899,6 +20005,11 @@
           "keep": {
             "description": "This login keeps its own password, code and user name where the two differ; without it such a join is refused with 409",
             "type": "boolean"
+          },
+          "name": {
+            "description": "What the joined login is called; its own name when left out",
+            "maxLength": 200,
+            "type": "string"
           }
         },
         "required": [
@@ -19976,18 +20087,59 @@
         ],
         "type": "object"
       },
+      "StashAlias": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "service": {
+            "enum": [
+              "simplelogin",
+              "addy"
+            ],
+            "type": "string"
+          },
+          "site": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "site",
+          "service"
+        ],
+        "type": "object"
+      },
       "StashAlike": {
         "additionalProperties": false,
         "properties": {
+          "cannot": {
+            "description": "Why the two cannot be joined as they are",
+            "enum": [
+              "too-many-passkeys",
+              "too-many-sites",
+              "too-many-apps"
+            ],
+            "type": "string"
+          },
           "differs": {
-            "description": "They hold different passwords, codes or user names: the owner says which to keep",
-            "type": "boolean"
+            "description": "What both have and is not the same: the owner says which login to keep. Empty when nothing gets lost",
+            "items": {
+              "enum": [
+                "password",
+                "code",
+                "username"
+              ],
+              "type": "string"
+            },
+            "type": "array"
           },
           "from": {
-            "$ref": "#/components/schemas/StashSummary"
+            "$ref": "#/components/schemas/StashSide"
           },
           "into": {
-            "$ref": "#/components/schemas/StashSummary"
+            "$ref": "#/components/schemas/StashSide"
           },
           "place": {
             "description": "The site or app both are for",
@@ -20005,14 +20157,8 @@
       "StashCard": {
         "additionalProperties": false,
         "properties": {
-          "askFirst": {
-            "type": "boolean"
-          },
           "billing": {
             "type": "string"
-          },
-          "boundOnly": {
-            "type": "boolean"
           },
           "brand": {
             "type": "string"
@@ -20025,18 +20171,13 @@
           },
           "last": {
             "type": "string"
-          },
-          "limit": {
-            "type": "string"
           }
         },
         "required": [
           "brand",
           "last",
           "holder",
-          "expires",
-          "askFirst",
-          "boundOnly"
+          "expires"
         ],
         "type": "object"
       },
@@ -20046,6 +20187,10 @@
           "actor": {
             "$ref": "#/components/schemas/StashActor"
           },
+          "app": {
+            "description": "The app it went to",
+            "type": "string"
+          },
           "at": {
             "format": "int64",
             "type": "integer"
@@ -20053,6 +20198,7 @@
           "change": {
             "enum": [
               "create",
+              "import",
               "value",
               "edit",
               "read",
@@ -20064,7 +20210,24 @@
             "format": "int64",
             "type": "integer"
           },
+          "site": {
+            "description": "The site it went to",
+            "type": "string"
+          },
           "summary": {
+            "type": "string"
+          },
+          "used": {
+            "description": "What of it was used, for a read",
+            "enum": [
+              "login",
+              "password",
+              "code",
+              "passkey",
+              "value",
+              "field",
+              "persona"
+            ],
             "type": "string"
           }
         },
@@ -20118,7 +20281,7 @@
             "enum": [
               "login",
               "key",
-              "variable",
+              "note",
               "persona",
               "card"
             ],
@@ -20202,7 +20365,7 @@
             "enum": [
               "login",
               "key",
-              "variable",
+              "note",
               "persona",
               "card"
             ],
@@ -20272,6 +20435,10 @@
             ],
             "type": "string"
           },
+          "alias": {
+            "$ref": "#/components/schemas/StashAlias",
+            "description": "Its email or login name is an alias Popcan made"
+          },
           "apps": {
             "items": {
               "type": "string"
@@ -20303,6 +20470,7 @@
             "type": "boolean"
           },
           "history": {
+            "description": "All that is kept, the newest first: the last 100",
             "items": {
               "$ref": "#/components/schemas/StashChange"
             },
@@ -20325,11 +20493,15 @@
             "enum": [
               "login",
               "key",
-              "variable",
+              "note",
               "persona",
               "card"
             ],
             "type": "string"
+          },
+          "lastUse": {
+            "$ref": "#/components/schemas/StashUse",
+            "description": "Missing while nobody has used it"
           },
           "meta": {
             "$ref": "#/components/schemas/StashMeta"
@@ -20363,7 +20535,21 @@
           "ref": {
             "type": "string"
           },
+          "services": {
+            "description": "The owner's services made of those skills",
+            "items": {
+              "$ref": "#/components/schemas/StashService"
+            },
+            "type": "array"
+          },
           "sites": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "skills": {
+            "description": "The skills that use it: they have a slot it fills or may use its code",
             "items": {
               "type": "string"
             },
@@ -20373,6 +20559,7 @@
             "type": "string"
           },
           "snippet": {
+            "description": "The line for skills, only for a login with one-time codes",
             "type": "string"
           },
           "updatedAt": {
@@ -20396,8 +20583,9 @@
           "sites",
           "apps",
           "history",
+          "skills",
+          "services",
           "changes",
-          "snippet",
           "createdAt",
           "hasValue",
           "id",
@@ -20519,7 +20707,7 @@
             "enum": [
               "login",
               "key",
-              "variable",
+              "note",
               "persona",
               "card"
             ],
@@ -20642,11 +20830,28 @@
       "StashPart": {
         "additionalProperties": false,
         "properties": {
+          "access": {
+            "description": "Who could use it before it was joined",
+            "enum": [
+              "me",
+              "ask",
+              "all"
+            ],
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },
+          "joinedAt": {
+            "format": "int64",
+            "type": "integer"
+          },
           "name": {
             "type": "string"
+          },
+          "stricter": {
+            "description": "Fewer may use the joined login since then, because of this part",
+            "type": "boolean"
           },
           "username": {
             "type": "string"
@@ -20654,7 +20859,10 @@
         },
         "required": [
           "id",
-          "name"
+          "name",
+          "joinedAt",
+          "access",
+          "stricter"
         ],
         "type": "object"
       },
@@ -20862,6 +21070,116 @@
         ],
         "type": "object"
       },
+      "StashService": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "title"
+        ],
+        "type": "object"
+      },
+      "StashSide": {
+        "additionalProperties": false,
+        "properties": {
+          "access": {
+            "description": "Who may use it: only the owner, others after asking the owner every time, or agents and skills too",
+            "enum": [
+              "me",
+              "ask",
+              "all"
+            ],
+            "type": "string"
+          },
+          "apps": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "by": {
+            "$ref": "#/components/schemas/StashActor"
+          },
+          "code": {
+            "description": "A login that makes one-time codes",
+            "type": "boolean"
+          },
+          "email": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "isRef": {
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "login",
+              "key",
+              "note",
+              "persona",
+              "card"
+            ],
+            "type": "string"
+          },
+          "lastUse": {
+            "$ref": "#/components/schemas/StashUse",
+            "description": "Missing while nobody has used it"
+          },
+          "name": {
+            "type": "string"
+          },
+          "passkeys": {
+            "description": "How many passkeys the login has",
+            "format": "int64",
+            "type": "integer"
+          },
+          "password": {
+            "description": "A login that has a password",
+            "type": "boolean"
+          },
+          "sites": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sites",
+          "apps",
+          "id",
+          "kind",
+          "name",
+          "slug",
+          "access",
+          "password",
+          "code",
+          "passkeys",
+          "isRef",
+          "by",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
       "StashSlot": {
         "additionalProperties": false,
         "properties": {
@@ -20941,7 +21259,7 @@
             "enum": [
               "login",
               "key",
-              "variable",
+              "note",
               "persona",
               "card"
             ],
@@ -20993,7 +21311,7 @@
             "enum": [
               "login",
               "key",
-              "variable",
+              "note",
               "persona",
               "card"
             ],
@@ -21034,6 +21352,44 @@
           "isRef",
           "by",
           "updatedAt"
+        ],
+        "type": "object"
+      },
+      "StashUse": {
+        "additionalProperties": false,
+        "properties": {
+          "app": {
+            "description": "The app it went to, as com.pkg or com.pkg@\u003cuser\u003e",
+            "type": "string"
+          },
+          "at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "by": {
+            "$ref": "#/components/schemas/StashActor"
+          },
+          "site": {
+            "description": "The site it went to",
+            "type": "string"
+          },
+          "used": {
+            "description": "What of it was used",
+            "enum": [
+              "login",
+              "password",
+              "code",
+              "passkey",
+              "value",
+              "field",
+              "persona"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "by"
         ],
         "type": "object"
       },
@@ -40176,7 +40532,7 @@
             ]
           }
         ],
-        "summary": "Add a mailbox",
+        "summary": "Add a mailbox once its incoming server took the password (422 with auth, connect, server, secret or invalid when not)",
         "tags": [
           "Mail"
         ]
@@ -40281,7 +40637,7 @@
             ]
           }
         ],
-        "summary": "Change a mailbox; empty secrets keep the stored ones",
+        "summary": "Change a mailbox; empty secrets keep the stored ones, and another connection is tried first as for a new one",
         "tags": [
           "Mail"
         ]
@@ -40334,6 +40690,57 @@
           }
         ],
         "summary": "Check a mailbox for new mail now",
+        "tags": [
+          "Mail"
+        ]
+      }
+    },
+    "/api/v1/mail/agent-mailboxes": {
+      "put": {
+        "operationId": "mail-accounts-agents",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Mail-accounts-agentsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailAccountList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "mail.write"
+            ]
+          }
+        ],
+        "summary": "Choose which of the present mailboxes agents may see (owner session only)",
         "tags": [
           "Mail"
         ]
@@ -47623,6 +48030,45 @@
       }
     },
     "/api/v1/stash": {
+      "delete": {
+        "operationId": "stash-clear",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Stash-clearResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stash.write"
+            ]
+          }
+        ],
+        "summary": "Delete every entry for good, also what was recently deleted; what Popcan keeps for itself stays (owner session signed in recently)",
+        "tags": [
+          "Stash"
+        ]
+      },
       "get": {
         "operationId": "stash-list",
         "parameters": [
@@ -47634,7 +48080,7 @@
               "enum": [
                 "login",
                 "key",
-                "variable",
+                "note",
                 "persona",
                 "card",
                 ""

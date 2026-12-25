@@ -246,7 +246,7 @@ type Stash interface {
 	BoundEntry(ctx context.Context, id string) (vault.BoundLogin, error)
 	Part(ctx context.Context, id, part string) (string, error)
 	PartToHide(ctx context.Context, id, part string) (string, error)
-	Typed(ctx context.Context, id string, by vault.StashActor)
+	Typed(ctx context.Context, id, part string, at vault.Place, by vault.StashActor)
 	SaveSignIn(ctx context.Context, in vault.SignIn, by vault.StashActor, claim func(q *db.Queries) error, done func(q *db.Queries, id, slug string) error) error
 	SlugOf(ctx context.Context, id string) string
 	SealFor(id string, b []byte) ([]byte, error)
@@ -1389,7 +1389,7 @@ func (s *Service) Fill(ctx context.Context, c Caller, reference, field string, e
 		return false, err
 	}
 	if src.Entry != "" {
-		s.d.Stash.Typed(context.WithoutCancel(ctx), src.Entry, vault.StashActor{Kind: actorKind(c.Reader), Name: textcap.Line(c.Label, 80)})
+		s.d.Stash.Typed(context.WithoutCancel(ctx), src.Entry, src.Part, vault.Place{App: t.App, Site: t.Site}, vault.StashActor{Kind: actorKind(c.Reader), Name: textcap.Line(c.Label, 80)})
 	}
 	return moved, nil
 }

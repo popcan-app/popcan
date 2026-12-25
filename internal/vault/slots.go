@@ -22,7 +22,7 @@ type StashSlotEntry struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`
 	Username string `json:"username,omitempty"`
-	Kind     Kind   `json:"kind" enum:"login,key,variable,persona,card"`
+	Kind     Kind   `json:"kind" enum:"login,key,note,persona,card"`
 }
 
 // StashSlot is a place skills declared and the owner fills with an entry. It never holds a value.
@@ -55,7 +55,7 @@ func slotKind(slot string, k Kind) bool {
 	case declare.KindCard:
 		return k == KindCard
 	case declare.KindSecret:
-		return k == KindLogin || k == KindKey || k == KindVariable
+		return k == KindLogin || k == KindKey || k == KindNote
 	}
 	return k == KindLogin
 }
@@ -306,7 +306,7 @@ func (s *Service) LinkSlot(ctx context.Context, key string, profile int, entry s
 
 // Covers says whether the entry holds every one of the fields.
 func (b BoundLogin) Covers(fields []string) bool {
-	if b.Kind == KindKey || b.Kind == KindVariable {
+	if b.Kind == KindKey || b.Kind == KindNote {
 		return b.HasPassword && len(fields) == 1 && fields[0] != PartLogin && fields[0] != PartPassword && fields[0] != PartCode
 	}
 	if b.Kind != KindLogin && b.Kind != KindCard {

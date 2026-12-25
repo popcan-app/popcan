@@ -15,6 +15,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/msgscan"
 	"github.com/popcan-app/popcan/internal/store/db"
+	"github.com/popcan-app/popcan/internal/textcap"
 )
 
 const (
@@ -25,19 +26,59 @@ const (
 // ErrDiffers refuses to join two logins that hold different things of one sort until the owner says which to keep.
 var ErrDiffers = errors.New("stash: the two logins hold different passwords, codes or user names")
 
+// JoinError says what two logins have too much of to be one.
+type JoinError struct{ Reason string }
+
+func (e *JoinError) Error() string { return "stash: the two logins together have " + e.Reason }
+
+func (e *JoinError) Is(target error) bool { return target == ErrFull }
+
+const (
+	tooManyPasskeys = "too-many-passkeys"
+	tooManySites    = "too-many-sites"
+	tooManyApps     = "too-many-apps"
+)
+
+// fits says whether two logins may become one, by the first thing they have too much of.
+func fits(a, b db.StashEntry) error {
+	sites, _ := added(listOf(a.Sites), listOf(b.Sites))
+	apps, _ := added(listOf(a.Apps), listOf(b.Apps))
+	switch {
+	case a.Passkeys+b.Passkeys > maxPasskeysOf:
+		return &JoinError{tooManyPasskeys}
+	case len(sites) > maxBindings:
+		return &JoinError{tooManySites}
+	case len(apps) > maxBindings:
+		return &JoinError{tooManyApps}
+	}
+	return nil
+}
+
 // StashPart is a login that was joined into another one.
 type StashPart struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`
 	Username string `json:"username,omitempty"`
+	JoinedAt int64  `json:"joinedAt"`
+	Access   Access `json:"access" enum:"me,ask,all" doc:"Who could use it before it was joined"`
+	Stricter bool   `json:"stricter" doc:"Fewer may use the joined login since then, because of this part"`
+}
+
+// StashSide is one of two logins that look alike.
+type StashSide struct {
+	StashSummary
+	Sites   []string  `json:"sites"`
+	Apps    []string  `json:"apps"`
+	LastUse *StashUse `json:"lastUse,omitempty" doc:"Missing while nobody has used it"`
 }
 
 // StashAlike are two logins that look like one account.
 type StashAlike struct {
-	Into    StashSummary `json:"into"`
-	From    StashSummary `json:"from"`
-	Place   string       `json:"place" doc:"The site or app both are for"`
-	Differs bool         `json:"differs" doc:"They hold different passwords, codes or user names: the owner says which to keep"`
+	Into    StashSide `json:"into"`
+	From    StashSide `json:"from"`
+	Place   string    `json:"place" doc:"The site or app both are for"`
+	Differs []string  `json:"differs" enum:"password,code,username" doc:"What both have and is not the same: the owner says which login to keep. Empty when nothing gets lost"`
+	Cannot  string    `json:"cannot,omitempty" enum:"too-many-passkeys,too-many-sites,too-many-apps" doc:"Why the two cannot be joined as they are"`
 }
 
 type slotRow struct {
@@ -47,6 +88,10 @@ type slotRow struct {
 
 // gave is what a joined login added to the other one, so that it can be taken out again. It holds no value.
 type gave struct {
+	At       int64     `json:"at,omitempty"`
+	Stricter bool      `json:"stricter,omitempty"`
+	Named    string    `json:"named,omitempty"`
+	Was      string    `json:"was,omitempty"`
 	Password bool      `json:"password,omitempty"`
 	Code     bool      `json:"code,omitempty"`
 	Username bool      `json:"username,omitempty"`
@@ -89,11 +134,19 @@ func stricter(a, b string) string {
 	return a
 }
 
-// differ says whether two logins hold different things of one sort. A value that is the same in both is no difference.
-func differ(a, b db.StashEntry, x, y secret) bool {
-	return x.hasValue(a.Ref) && y.hasValue(b.Ref) && (x.Value != y.Value || a.Ref != b.Ref) ||
-		x.hasSeed() && y.hasSeed() && (x.Seed != y.Seed || x.SeedRef != y.SeedRef) ||
-		a.Username != "" && b.Username != "" && !strings.EqualFold(a.Username, b.Username)
+// differ names what two logins both hold and is not the same.
+func differ(a, b db.StashEntry, x, y secret) []string {
+	out := []string{}
+	if x.hasValue(a.Ref) && y.hasValue(b.Ref) && (x.Value != y.Value || a.Ref != b.Ref) {
+		out = append(out, PartPassword)
+	}
+	if x.hasSeed() && y.hasSeed() && (x.Seed != y.Seed || x.SeedRef != y.SeedRef) {
+		out = append(out, PartCode)
+	}
+	if a.Username != "" && b.Username != "" && !strings.EqualFold(a.Username, b.Username) {
+		out = append(out, "username")
+	}
+	return out
 }
 
 func (s *Service) loginIn(ctx context.Context, q *db.Queries, id string) (db.StashEntry, secret, error) {
@@ -109,16 +162,16 @@ func (s *Service) loginIn(ctx context.Context, q *db.Queries, id string) (db.Sta
 }
 
 // Join puts what the login from holds into the login into. Where both hold something of one sort, into keeps its own, and
-// that needs keep: the owner's word. Nothing is lost: from stays, out of sight, until it is taken out again.
-func (s *Service) Join(ctx context.Context, into, from string, keep bool, by StashActor) (StashEntry, error) {
-	err := s.st.Tx(ctx, func(q *db.Queries) error { return s.join(ctx, q, into, from, keep, by) })
+// that needs keep: the owner's word. The joined login is called name when one is given. Nothing is lost: from stays, out of sight, until it is taken out again.
+func (s *Service) Join(ctx context.Context, into, from string, keep bool, name string, by StashActor) (StashEntry, error) {
+	err := s.st.Tx(ctx, func(q *db.Queries) error { return s.join(ctx, q, into, from, keep, name, by) })
 	if err != nil {
 		return StashEntry{}, err
 	}
 	return s.passkeyChanged(ctx, into)
 }
 
-func (s *Service) join(ctx context.Context, q *db.Queries, into, from string, keep bool, by StashActor) error {
+func (s *Service) join(ctx context.Context, q *db.Queries, into, from string, keep bool, name string, by StashActor) error {
 	if into == from {
 		return ErrInvalid
 	}
@@ -130,13 +183,16 @@ func (s *Service) join(ctx context.Context, q *db.Queries, into, from string, ke
 	if err != nil {
 		return err
 	}
-	if !keep && differ(r, p, sec, more) {
+	if err := fits(r, p); err != nil {
+		return err
+	}
+	if !keep && len(differ(r, p, sec, more)) > 0 {
 		return ErrDiffers
 	}
-	if r.Passkeys+p.Passkeys > maxPasskeysOf {
-		return ErrFull
+	g := gave{At: s.now().Unix()}
+	if name = textcap.Line(name, 200); name != "" && name != r.Name {
+		g.Was, g.Named, r.Name = r.Name, name, name
 	}
-	var g gave
 	if !sec.hasValue(r.Ref) && more.hasValue(p.Ref) {
 		sec.Value, r.Ref, g.Password = more.Value, p.Ref, true
 	}
@@ -160,13 +216,12 @@ func (s *Service) join(ctx context.Context, q *db.Queries, into, from string, ke
 	sites, apps := listOf(r.Sites), listOf(r.Apps)
 	sites, g.Sites = added(sites, listOf(p.Sites))
 	apps, g.Apps = added(apps, listOf(p.Apps))
-	if len(sites) > maxBindings || len(apps) > maxBindings {
-		return ErrFull
-	}
 	slices.Sort(sites)
 	slices.Sort(apps)
 	r.Sites, r.Apps = jsonOf(sites), jsonOf(apps)
+	was := r.Access
 	r.Access = stricter(r.Access, p.Access)
+	g.Stricter = r.Access != was
 	if p.NoClients == 1 {
 		if err := q.StashDenyClients(ctx, into); err != nil {
 			return err
@@ -274,6 +329,9 @@ func (s *Service) TakeOut(ctx context.Context, into, part string, by StashActor)
 		var g gave
 		if json.Unmarshal([]byte(p.Gave), &g) != nil {
 			return ErrInvalid
+		}
+		if g.Named != "" && r.Name == g.Named {
+			r.Name = g.Was
 		}
 		if g.Password && sec.Value == had.Value && r.Ref == p.Ref {
 			sec.Value, r.Ref = "", ""
@@ -511,7 +569,7 @@ func (s *Service) Tidy(ctx context.Context, backup func(context.Context) error) 
 			return err
 		}
 		for _, p := range certain(all, apart) {
-			switch err := s.join(ctx, q, p.into, p.from, false, StashActor{Kind: byOwner}); {
+			switch err := s.join(ctx, q, p.into, p.from, false, "", StashActor{Kind: byOwner}); {
 			case errors.Is(err, ErrDiffers), errors.Is(err, ErrFull), errors.Is(err, ErrKey):
 			case err != nil:
 				return err
@@ -581,15 +639,45 @@ func (s *Service) Alike(ctx context.Context) ([]StashAlike, error) {
 					return out, nil
 				}
 				seen[k] = true
-				out = append(out, StashAlike{Into: summaryOf(rowOf(into.StashEntry)), From: summaryOf(rowOf(from.StashEntry)), Place: b.place, Differs: s.differs(into.StashEntry, from.StashEntry)})
+				pair, err := s.alikeOf(ctx, into.StashEntry, from.StashEntry)
+				if err != nil {
+					return nil, err
+				}
+				pair.Place = b.place
+				out = append(out, pair)
 			}
 		}
 	}
 	return out, nil
 }
 
-func (s *Service) differs(a, b db.StashEntry) bool {
+func (s *Service) alikeOf(ctx context.Context, a, b db.StashEntry) (StashAlike, error) {
+	into, err := s.sideOf(ctx, a)
+	if err != nil {
+		return StashAlike{}, err
+	}
+	from, err := s.sideOf(ctx, b)
+	if err != nil {
+		return StashAlike{}, err
+	}
+	out := StashAlike{Into: into, From: from, Differs: s.differs(a, b)}
+	if full, ok := errors.AsType[*JoinError](fits(a, b)); ok {
+		out.Cannot = full.Reason
+	}
+	return out, nil
+}
+
+func (s *Service) sideOf(ctx context.Context, r db.StashEntry) (StashSide, error) {
+	use, err := s.lastUse(ctx, r.ID)
+	return StashSide{StashSummary: summaryOf(rowOf(r)), Sites: listOf(r.Sites), Apps: listOf(r.Apps), LastUse: use}, err
+}
+
+// differs takes what cannot be opened for different.
+func (s *Service) differs(a, b db.StashEntry) []string {
 	x, err := s.openSecret(a.ID, a.Sealed)
 	y, err2 := s.openSecret(b.ID, b.Sealed)
-	return err != nil || err2 != nil || differ(a, b, x, y)
+	if err != nil || err2 != nil {
+		return []string{PartPassword}
+	}
+	return differ(a, b, x, y)
 }

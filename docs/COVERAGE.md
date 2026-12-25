@@ -494,7 +494,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 |---|---|---|---|
 | story: Default | /mail | mail-accounts-list, mail-messages-list, mail-messages-get | done |
 | story: Aliases | /mail | aliases-get, aliases-connect, aliases-domains, aliases-domain, aliases-disconnect | partial |
-| story: Accounts | /mail | mail-accounts-list, mail-accounts-create, mail-accounts-update, mail-accounts-delete, mail-accounts-sync, settings-put | partial |
+| story: Accounts | /mail | mail-accounts-list, mail-accounts-create, mail-accounts-update, mail-accounts-delete, mail-accounts-sync, mail-accounts-agents | partial |
 | story: EmptyMailbox | /mail | mail-messages-list | done |
 | control: AccountCard.onReconnect | /mail | mail-accounts-update | done |
 | control: AccountCard.onRemove | /mail | mail-accounts-delete | done |
@@ -908,6 +908,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Slots of skills, filled with a saved entry or emptied (not in the design, DECISIONS 150) | /stash | stash-slots, stash-slot-link, stash-list | done |
 | panel: Who may use an entry, in one choice (not in the design, DECISIONS 302) | /stash | stash-update | done |
 | panel: Recently deleted, with Restore (not in the design, DECISIONS 306) | /stash | stash-deleted, stash-restore | done |
+| panel: Duplicates side by side, and delete everything (not in the design, DECISIONS 336) | /stash | stash-alike, stash-join, stash-apart, stash-take-out, stash-clear | planned |
 
 ## Pages/Wallet
 

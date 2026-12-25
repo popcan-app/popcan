@@ -27,7 +27,6 @@ import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { copy, errorText } from "../lib/act"
 import { when } from "../lib/format"
-import { useSettings } from "../lib/settings"
 import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
@@ -39,11 +38,11 @@ import { WalletParcelCard } from "./wallet-parcel"
 type Tab = "mail" | "accounts"
 
 function badgeOf(m: MailMessageSummary): ReactNode {
-  if (!m.code && !m.lure && !m.junk) return undefined
+  if (!m.code && m.lure !== "strong" && !m.junk) return undefined
   return (
     <>
       {m.junk && <Tag size="sm">{t("mailp.junk")}</Tag>}
-      {m.lure && (
+      {m.lure === "strong" && (
         <Tag size="sm" tone="danger">
           <TriangleExclamationPoint aria-hidden />
           {t("mailp.lure.title")}
@@ -137,7 +136,8 @@ function Reader({
         {account && <Tag size="sm">{account.name}</Tag>}
         {m.junk && <Tag size="sm">{t("mailp.junk")}</Tag>}
       </div>
-      {m.lure && (
+      {m.lure === "words" && <p className="text-xs text-muted-foreground">{t("mailp.lure.words")}</p>}
+      {m.lure === "strong" && (
         <Callout tone="danger" icon={warnIcon} title={t("mailp.lure.title")}>
           {t("mailp.lure.detail")}
         </Callout>
@@ -246,7 +246,6 @@ export function MailTab({ accounts, codes }: { accounts: readonly MailAccount[];
 
 export default function Page() {
   const [tab, setTab] = useState<Tab>("mail")
-  const settings = useSettings()
   const accounts = useQuery("mail:accounts", () => mailAccountsList(), 60_000)
   const codes = useQuery("codes", () => codesList(), 15_000)
   const items = accounts.data?.items ?? []
@@ -268,7 +267,7 @@ export default function Page() {
   if (accounts.error && !accounts.data) body = <LoadError {...kitProps.loadError} onRetry={accounts.reload} />
   else if (!accounts.data) body = null
   else if (tab === "mail") body = <MailTab accounts={items} codes={codes.data?.items ?? []} />
-  else body = <AccountsTab accounts={items} settings={settings} onChanged={reload} />
+  else body = <AccountsTab accounts={items} onChanged={reload} />
   return (
     <PageShell
       section="mail"

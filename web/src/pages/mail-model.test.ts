@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import type { Code, MailAccount } from "../api/api.gen"
-import { codeFor, parseIdList, remaining, toggleId, emptyForm, formOf, formProblem, inputOf } from "./mail-model"
+import { codeFor, shownToAgents, remaining, toggleId, emptyForm, formOf, formProblem, inputOf } from "./mail-model"
 
 const acc = (over: Partial<MailAccount>): MailAccount => ({
   id: "ma_a",
@@ -11,6 +11,7 @@ const acc = (over: Partial<MailAccount>): MailAccount => ({
   canSend: true,
   displayName: "",
   enabled: true,
+  agents: "yes",
   syncedAt: 0,
   created: 0,
   ...over,
@@ -79,9 +80,15 @@ describe("codes and settings", () => {
     expect(remaining(code({}), 2_000_000)).toBe(0)
   })
   test("id lists", () => {
-    expect(parseIdList(" a, ,b ")).toEqual(["a", "b"])
-    expect(toggleId(["a", "b"], "a", false)).toBe("b")
-    expect(toggleId(["a"], "c", true)).toBe("a,c")
-    expect(toggleId(["a"], "a", true)).toBe("a")
+    expect(
+      shownToAgents([
+        { id: "a", agents: "yes" },
+        { id: "b", agents: "new" },
+        { id: "c", agents: "no" },
+      ]),
+    ).toEqual(["a"])
+    expect(toggleId(["a", "b"], "a", false)).toEqual(["b"])
+    expect(toggleId(["a"], "c", true)).toEqual(["a", "c"])
+    expect(toggleId(["a"], "a", true)).toEqual(["a"])
   })
 })

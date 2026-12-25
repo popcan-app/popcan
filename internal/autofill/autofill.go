@@ -42,7 +42,7 @@ type Fleet interface {
 // no value, and AutofillReveal returns only the value to fill.
 type Stash interface {
 	AutofillRecords(ctx context.Context) ([]vault.AutofillRecord, error)
-	AutofillReveal(ctx context.Context, entryID string, want vault.AutofillWant, by []vault.StashActor) (vault.AutofillSecret, error)
+	AutofillReveal(ctx context.Context, entryID string, want vault.AutofillWant, at vault.Place, by []vault.StashActor) (vault.AutofillSecret, error)
 	AutofillBindCert(ctx context.Context, entryID, target, cert string) error
 }
 
@@ -244,7 +244,7 @@ func (e *Engine) handleGet(ctx context.Context, g deviceapi.AutofillGet) {
 	if len(by) == 0 {
 		by = []vault.StashActor{{Kind: "you"}}
 	}
-	sec, err := e.st.AutofillReveal(ctx, g.EntryID, p.want, by)
+	sec, err := e.st.AutofillReveal(ctx, g.EntryID, p.want, vault.Place{App: deviceapi.FormatAppTarget(p.pkg, p.user)}, by)
 	if err != nil {
 		e.respond(ctx, deviceapi.AutofillResponse{RequestID: g.RequestID, Error: errNotAllowed})
 		return

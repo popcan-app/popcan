@@ -99,15 +99,12 @@ export function remaining(c: Pick<Code, "expiresAt">, nowMs: number): number {
   return Math.max(0, Math.floor(c.expiresAt - nowMs / 1000))
 }
 
-export function parseIdList(s: string): string[] {
-  return s
-    .split(",")
-    .map((x) => x.trim())
-    .filter(Boolean)
+export function shownToAgents(accounts: readonly Pick<MailAccount, "id" | "agents">[]): string[] {
+  return accounts.filter((a) => a.agents === "yes").map((a) => a.id)
 }
 
-export function toggleId(list: readonly string[], id: string, on: boolean): string {
+export function toggleId(list: readonly string[], id: string, on: boolean): string[] {
   const set = list.filter((x) => x !== id)
   if (on) set.push(id)
-  return set.join(",")
+  return set
 }

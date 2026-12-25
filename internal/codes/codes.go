@@ -55,8 +55,9 @@ type Notification struct {
 }
 
 type Access struct {
-	Agent         bool
-	Allowed       bool
+	Agent   bool
+	Allowed bool
+	// Mailboxes are those an agent may see; empty means none.
 	Mailboxes     []string
 	SMS           bool
 	Notifications bool
@@ -142,7 +143,7 @@ func (s *Service) List(ctx context.Context, a Access) (CodeList, error) {
 		return out, err
 	}
 	for _, m := range mail {
-		if a.Agent && len(a.Mailboxes) > 0 && !slices.Contains(a.Mailboxes, m.AccountID) {
+		if a.Agent && !slices.Contains(a.Mailboxes, m.AccountID) {
 			continue
 		}
 		sender := m.FromName
