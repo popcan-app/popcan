@@ -69,7 +69,7 @@ func (s *Service) Slots(ctx context.Context) ([]StashSlot, error) {
 	for _, r := range rows {
 		sl := slotOf(r)
 		if r.EntryID.Valid {
-			if e, err := s.st.Q.StashGet(ctx, r.EntryID.String); err == nil {
+			if e, err := s.get(ctx, r.EntryID.String); err == nil {
 				sl.Entry = &StashSlotEntry{ID: e.ID, Name: e.Name, Username: e.Username, Kind: Kind(e.Kind)}
 			}
 		}
@@ -178,7 +178,7 @@ func (s *Service) SyncSlots(ctx context.Context, bySkill map[string]declare.Decl
 
 func (s *Service) describeSlot(ctx context.Context, r db.StashSlot, w StashSlot) error {
 	if r.EntryID.Valid && w.Kind != r.Kind {
-		e, err := s.st.Q.StashGet(ctx, r.EntryID.String)
+		e, err := s.get(ctx, r.EntryID.String)
 		if err == nil && !slotKind(w.Kind, Kind(e.Kind)) {
 			if _, err := s.st.Q.StashSlotLink(ctx, db.StashSlotLinkParams{Key: r.Key, Profile: r.Profile, UpdatedAt: s.now().Unix()}); err != nil {
 				return err
@@ -260,8 +260,8 @@ func (s *Service) SlotEntry(ctx context.Context, key string, profile int) (b Bou
 	if err != nil {
 		return BoundLogin{}, false, err
 	}
-	e, err := s.st.Q.StashGet(ctx, r.EntryID.String)
-	if errors.Is(err, sql.ErrNoRows) {
+	e, err := s.get(ctx, r.EntryID.String)
+	if errors.Is(err, ErrNotFound) {
 		return BoundLogin{}, false, nil
 	}
 	if err != nil {

@@ -233,6 +233,7 @@ type Stash interface {
 	Bound(ctx context.Context, app, site string) ([]vault.BoundLogin, error)
 	SlotEntry(ctx context.Context, key string, profile int) (b vault.BoundLogin, ok bool, err error)
 	Part(ctx context.Context, id, part string) (string, error)
+	PartToHide(ctx context.Context, id, part string) (string, error)
 	Typed(ctx context.Context, id string, by vault.StashActor)
 	SaveSignIn(ctx context.Context, in vault.SignIn, by vault.StashActor, claim func(q *db.Queries) error, done func(q *db.Queries, id, slug string) error) error
 	SlugOf(ctx context.Context, id string) string
@@ -311,7 +312,7 @@ func (s *Service) Start(ctx context.Context) {
 			if src.Entry == "" || plain(name) || src.Part == vault.PartCode {
 				continue
 			}
-			if v, err := s.d.Stash.Part(ctx, src.Entry, src.Part); err == nil {
+			if v, err := s.d.Stash.PartToHide(ctx, src.Entry, src.Part); err == nil {
 				s.d.Mask.Add(v, time.Unix(r.ClosedAt, 0).Add(MaskTTL))
 			}
 		}
@@ -406,7 +407,7 @@ func packageOf(app string) string {
 
 // silent says whether an entry may be used without asking the owner now. Whoever uses a card asked already.
 func silent(b vault.BoundLogin, reader string) bool {
-	return reader == "" || b.Access == vault.AccessAll && !(b.NoClients && reader == "mcp") || b.Kind == vault.KindCard && b.Access == vault.AccessAsk
+	return reader == "" || b.Access == vault.AccessAll && (!b.NoClients || reader != "mcp") || b.Kind == vault.KindCard && b.Access == vault.AccessAsk
 }
 
 // pinned compares the app's certificates with those seen when the entry was last used for it.
@@ -773,7 +774,7 @@ func (s *Service) cover(ctx context.Context, t Ticket, now time.Time) {
 		if src.Entry == "" || src.Part == vault.PartCode || plain(f) {
 			continue
 		}
-		if v, err := s.d.Stash.Part(ctx, src.Entry, src.Part); err == nil {
+		if v, err := s.d.Stash.PartToHide(ctx, src.Entry, src.Part); err == nil {
 			s.d.Mask.Add(v, now.Add(MaskTTL))
 		}
 	}

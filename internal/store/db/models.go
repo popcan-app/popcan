@@ -1292,6 +1292,11 @@ type SkillTest struct {
 	RanAt    int64
 }
 
+type StashApart struct {
+	A string
+	B string
+}
+
 type StashAppCert struct {
 	EntryID string
 	Target  string
@@ -1323,6 +1328,9 @@ type StashEntry struct {
 	Passkeys    int64
 	Own         int64
 	NoClients   int64
+	DeletedAt   int64
+	JoinedInto  string
+	Gave        string
 }
 
 type StashHistory struct {
@@ -1357,6 +1365,12 @@ type StashSlot struct {
 	Skills    string
 	EntryID   sql.NullString
 	UpdatedAt int64
+}
+
+type StashTidied struct {
+	ID     int64
+	At     int64
+	Joined int64
 }
 
 type Task struct {

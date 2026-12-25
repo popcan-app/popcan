@@ -600,8 +600,8 @@ func (q *Queries) SignInWaitingChat(ctx context.Context, arg SignInWaitingChatPa
 }
 
 const stashBound = `-- name: StashBound :many
-SELECT id, kind, name, slug, username, note, sealed, ref, meta, sites, apps, devices, by_kind, by_name, created_at, updated_at, version, email, access, has_password, has_code, passkeys, own, no_clients FROM stash_entries
-WHERE kind = 'login' AND own = 0
+SELECT id, kind, name, slug, username, note, sealed, ref, meta, sites, apps, devices, by_kind, by_name, created_at, updated_at, version, email, access, has_password, has_code, passkeys, own, no_clients, deleted_at, joined_into, gave FROM stash_entries
+WHERE kind = 'login' AND own = 0 AND deleted_at = 0 AND joined_into = ''
   AND ((CAST(?1 AS TEXT) != '' AND EXISTS (SELECT 1 FROM json_each(stash_entries.apps) WHERE json_each.value = ?1))
     OR (CAST(?2 AS TEXT) != '' AND EXISTS (SELECT 1 FROM json_each(stash_entries.sites) WHERE lower(json_each.value) = ?2)))
 ORDER BY updated_at DESC, id LIMIT 50
@@ -646,6 +646,9 @@ func (q *Queries) StashBound(ctx context.Context, arg StashBoundParams) ([]Stash
 			&i.Passkeys,
 			&i.Own,
 			&i.NoClients,
+			&i.DeletedAt,
+			&i.JoinedInto,
+			&i.Gave,
 		); err != nil {
 			return nil, err
 		}

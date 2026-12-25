@@ -253,6 +253,10 @@ export type Alert = {
   title?: string
 }
 
+export type AlikeOutBody = {
+  pairs: StashAlike[]
+}
+
 export type AppAsk = {
   /** What an ask is about, such as a payment */
   about?: string
@@ -1540,6 +1544,10 @@ export type DeclaredSlot = {
   reason?: string
   sites?: string[]
   title: string
+}
+
+export type DeletedOutBody = {
+  items: StashDeleted[]
 }
 
 export type Device = {
@@ -5115,8 +5123,19 @@ export type StartBody = {
   waitMs?: number
 }
 
+export type StashApartRequest = {
+  a: string
+  b: string
+}
+
 export type StashImportRequest = {
   csv: string
+}
+
+export type StashJoinRequest = {
+  from: string
+  /** This login keeps its own password, code and user name where the two differ; without it such a join is refused with 409 */
+  keep?: boolean
 }
 
 export type StashSlotLinkRequest = {
@@ -5129,9 +5148,22 @@ export type StashSlotsResponse = {
   slots: StashSlot[]
 }
 
+export type StashTakeOutRequest = {
+  part: string
+}
+
 export type StashActor = {
   kind: "you" | "agent" | "skill" | "task" | "mcp"
   name?: string
+}
+
+export type StashAlike = {
+  /** They hold different passwords, codes or user names: the owner says which to keep */
+  differs: boolean
+  from: StashSummary
+  into: StashSummary
+  /** The site or app both are for */
+  place: string
 }
 
 export type StashCard = {
@@ -5151,6 +5183,29 @@ export type StashChange = {
   change: "create" | "value" | "edit" | "read" | "reveal"
   id: number
   summary: string
+}
+
+export type StashDeleted = {
+  /** Who may use it: only the owner, others after asking the owner every time, or agents and skills too */
+  access: "me" | "ask" | "all"
+  by: StashActor
+  /** A login that makes one-time codes */
+  code: boolean
+  deletedAt: number
+  email?: string
+  /** When it is deleted for good */
+  goneAt: number
+  id: string
+  isRef: boolean
+  kind: "login" | "key" | "variable" | "persona" | "card"
+  name: string
+  /** How many passkeys the login has */
+  passkeys: number
+  /** A login that has a password */
+  password: boolean
+  slug: string
+  updatedAt: number
+  username?: string
 }
 
 export type StashEdit = {
@@ -5196,6 +5251,8 @@ export type StashEntry = {
   meta: StashMeta
   name: string
   note: string
+  /** Logins joined into this one, which can be taken out again */
+  parts?: StashPart[]
   /** How many passkeys the login has */
   passkeys: number
   /** A login that has a password */
@@ -5260,6 +5317,12 @@ export type StashOTP = {
   code: string
   issuedAt: number
   period: number
+}
+
+export type StashPart = {
+  id: string
+  name: string
+  username?: string
 }
 
 export type StashPasskey = {
@@ -8596,14 +8659,29 @@ export function slotsPresence(options?: RequestOptions): Promise<void> {
   return request<void>("POST", `/api/v1/slots/presence`, undefined, undefined, options)
 }
 
+/** List logins that look like duplicates (owner session only) */
+export function stashAlike(options?: RequestOptions): Promise<AlikeOutBody> {
+  return request<AlikeOutBody>("GET", `/api/v1/stash-alike`, undefined, undefined, options)
+}
+
+/** Say that two logins are not one account (owner session only) */
+export function stashApart(body: StashApartRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/stash-alike/apart`, undefined, body, options)
+}
+
 /** Create an entry */
 export function stashCreate(body: StashInput, options?: RequestOptions): Promise<StashEntry> {
   return request<StashEntry>("POST", `/api/v1/stash`, undefined, body, options)
 }
 
-/** Delete an entry */
+/** Delete an entry; the owner can bring it back for 30 days */
 export function stashDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
   return request<void>("DELETE", `/api/v1/stash/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** List recently deleted entries, kept for 30 days (owner session only) */
+export function stashDeleted(options?: RequestOptions): Promise<DeletedOutBody> {
+  return request<DeletedOutBody>("GET", `/api/v1/stash-deleted`, undefined, undefined, options)
 }
 
 /** Copy an entry with its sealed values (owner session only) */
@@ -8621,6 +8699,11 @@ export function stashImport(body: StashImportRequest, options?: RequestOptions):
   return request<StashImportResult>("POST", `/api/v1/stash/import`, undefined, body, options)
 }
 
+/** Join another login into this one (owner session only) */
+export function stashJoin(params: { id: string }, body: StashJoinRequest, options?: RequestOptions): Promise<StashEntry> {
+  return request<StashEntry>("POST", `/api/v1/stash/${encodeURIComponent(String(params.id))}/join`, undefined, body, options)
+}
+
 /** List Stash entries (never values) */
 export function stashList(params: { kind?: "login" | "key" | "variable" | "persona" | "card" | ""; holds?: "password" | "code" | "passkey" | ""; q?: string; app?: string; cursor?: string; limit?: number } = {}, options?: RequestOptions): Promise<StashListResult> {
   return request<StashListResult>("GET", `/api/v1/stash`, { "kind": params.kind, "holds": params.holds, "q": params.q, "app": params.app, "cursor": params.cursor, "limit": params.limit }, undefined, options)
@@ -8629,6 +8712,21 @@ export function stashList(params: { kind?: "login" | "key" | "variable" | "perso
 /** The current one-time code (owner session signed in recently) */
 export function stashOtp(params: { id: string }, options?: RequestOptions): Promise<StashOTP> {
   return request<StashOTP>("POST", `/api/v1/stash/${encodeURIComponent(String(params.id))}/otp`, undefined, undefined, options)
+}
+
+/** Take a passkey off a login; it can be brought back for 30 days (owner session only) */
+export function stashPasskeyRemove(params: { id: string; passkey: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/stash/${encodeURIComponent(String(params.id))}/passkeys/${encodeURIComponent(String(params.passkey))}`, undefined, undefined, options)
+}
+
+/** Delete a deleted entry for good (owner session only) */
+export function stashPurge(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/stash-deleted/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Bring a deleted entry back (owner session only) */
+export function stashRestore(params: { id: string }, options?: RequestOptions): Promise<StashEntry> {
+  return request<StashEntry>("POST", `/api/v1/stash-deleted/${encodeURIComponent(String(params.id))}/restore`, undefined, undefined, options)
 }
 
 /** Reveal a value (owner session signed in recently) */
@@ -8644,6 +8742,11 @@ export function stashSlotLink(params: { key: string }, body: StashSlotLinkReques
 /** List the slots skills declared and what fills them (never values) */
 export function stashSlots(options?: RequestOptions): Promise<StashSlotsResponse> {
   return request<StashSlotsResponse>("GET", `/api/v1/stash-slots`, undefined, undefined, options)
+}
+
+/** Take a joined login out again, with what it brought (owner session only) */
+export function stashTakeOut(params: { id: string }, body: StashTakeOutRequest, options?: RequestOptions): Promise<StashEntry> {
+  return request<StashEntry>("POST", `/api/v1/stash/${encodeURIComponent(String(params.id))}/take-out`, undefined, body, options)
 }
 
 /** Change an entry; the value changes only when sent */

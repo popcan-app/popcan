@@ -182,7 +182,7 @@ func TestPasskeyDeleteKicksSync(t *testing.T) {
 	if err != nil || len(items.Items) != 1 {
 		t.Fatalf("list items %+v err=%v", items, err)
 	}
-	if err := s.Delete(ctx, items.Items[0].ID); err != nil {
+	if err := s.Delete(ctx, items.Items[0].ID, you); err != nil {
 		t.Fatal(err)
 	}
 	if kicked != 1 {

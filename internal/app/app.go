@@ -226,6 +226,7 @@ func (a *App) Serve(ctx context.Context) error {
 	if err := a.Surfaces.Backups.EnsureKey(ctx); err != nil {
 		a.Log.Error("the backup key could not be made", "err", err)
 	}
+	a.background(ctx, a.tidyStash)
 	a.background(ctx, a.servePages)
 	a.background(ctx, a.tunnel.Run)
 	a.background(ctx, func(ctx context.Context) { a.Surfaces.Link.Run(ctx, 6*time.Hour) })

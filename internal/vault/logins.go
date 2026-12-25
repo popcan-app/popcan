@@ -2,9 +2,7 @@ package vault
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
-	"errors"
 
 	"github.com/popcan-app/popcan/internal/store/db"
 )
@@ -123,7 +121,7 @@ func (s *Service) toLogin(ctx context.Context, q *db.Queries, r db.StashEntry) (
 		Passkey *passkeyData `json:"passkey"`
 	}
 	if json.Unmarshal(b, &old) != nil {
-		return false, nil
+		return false, nil //nolint:nilerr // what is not readable stays as it is
 	}
 	sec, ref := old.secret, r.Ref
 	switch r.Kind {
@@ -164,12 +162,12 @@ func (s *Service) addPasskey(ctx context.Context, q *db.Queries, entry string, p
 
 // saveInto readies a login of the owner's list for another passkey.
 func (s *Service) saveInto(ctx context.Context, q *db.Queries, id string, by StashActor) error {
-	r, err := q.StashGet(ctx, id)
-	if errors.Is(err, sql.ErrNoRows) || err == nil && (r.Own == 1 || r.Kind != string(KindLogin)) {
-		return ErrNotFound
-	}
+	r, err := s.getIn(ctx, q, id)
 	if err != nil {
 		return err
+	}
+	if r.Own == 1 || r.Kind != string(KindLogin) {
+		return ErrNotFound
 	}
 	if r.Passkeys >= maxPasskeysOf {
 		return ErrFull

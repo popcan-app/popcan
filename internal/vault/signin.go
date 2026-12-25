@@ -93,6 +93,19 @@ func (s *Service) Part(ctx context.Context, id, part string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return s.partOf(r, part)
+}
+
+// PartToHide is Part for a value that must stay hidden after it was typed: it reads deleted and joined entries as well.
+func (s *Service) PartToHide(ctx context.Context, id, part string) (string, error) {
+	r, err := s.any(ctx, s.st.Q, id)
+	if err != nil {
+		return "", err
+	}
+	return s.partOf(r, part)
+}
+
+func (s *Service) partOf(r db.StashEntry, part string) (string, error) {
 	if part == PartLogin {
 		if r.Username == "" && r.Email == "" {
 			return "", ErrNotFound
@@ -247,7 +260,7 @@ func (s *Service) updateSignIn(ctx context.Context, q *db.Queries, r db.StashEnt
 
 // SlugOf is the entry's slug, empty when it is gone.
 func (s *Service) SlugOf(ctx context.Context, id string) string {
-	r, err := s.st.Q.StashGet(ctx, id)
+	r, err := s.get(ctx, id)
 	if err != nil {
 		return ""
 	}

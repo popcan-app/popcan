@@ -143,7 +143,7 @@ func (s *Service) AutofillFilled(ctx context.Context, since time.Time, f func(pa
 		return err
 	}
 	for _, r := range rows {
-		if v, err := s.Part(ctx, r.EntryID, PartPassword); err == nil {
+		if v, err := s.PartToHide(ctx, r.EntryID, PartPassword); err == nil {
 			f(v, time.Unix(r.At, 0))
 		}
 	}

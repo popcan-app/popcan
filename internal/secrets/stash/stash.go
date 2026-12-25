@@ -94,7 +94,7 @@ func (s *Store) readEach(ctx context.Context, id, reader string) (string, error)
 }
 
 func (s *Store) Delete(ctx context.Context, id string) error {
-	if err := s.v.Delete(ctx, id); err != nil && !errors.Is(err, vault.ErrNotFound) {
+	if err := s.v.Delete(ctx, id, actor(secrets.Actor{})); err != nil && !errors.Is(err, vault.ErrNotFound) {
 		return mapErr(err)
 	}
 	return nil

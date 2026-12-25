@@ -131,6 +131,7 @@ type StashEntry struct {
 	Ref      string         `json:"ref,omitempty"`
 	CodeRef  string         `json:"codeRef,omitempty"`
 	Keys     []StashPasskey `json:"keys" doc:"The passkeys of a login, oldest first"`
+	Parts    []StashPart    `json:"parts,omitempty" doc:"Logins joined into this one, which can be taken out again"`
 	Meta     StashMeta      `json:"meta"`
 	Sites    []string       `json:"sites"`
 	Apps     []string       `json:"apps"`
@@ -662,9 +663,14 @@ func (s *Service) List(ctx context.Context, kind, holds, q, app, cursor string, 
 	return res, nil
 }
 
+// get reads an entry that is neither deleted nor joined into another.
 func (s *Service) get(ctx context.Context, id string) (db.StashEntry, error) {
-	r, err := s.st.Q.StashGet(ctx, id)
-	if errors.Is(err, sql.ErrNoRows) {
+	return s.getIn(ctx, s.st.Q, id)
+}
+
+func (s *Service) getIn(ctx context.Context, q *db.Queries, id string) (db.StashEntry, error) {
+	r, err := s.any(ctx, q, id)
+	if err == nil && !live(r) {
 		return db.StashEntry{}, ErrNotFound
 	}
 	return r, err
@@ -683,6 +689,13 @@ func (s *Service) Get(ctx context.Context, id string) (StashEntry, error) {
 	}
 	if e.Keys, err = s.passkeysOf(ctx, r.ID); err != nil {
 		return StashEntry{}, err
+	}
+	parts, err := s.st.Q.StashParts(ctx, r.ID)
+	if err != nil {
+		return StashEntry{}, err
+	}
+	for _, p := range parts {
+		e.Parts = append(e.Parts, StashPart{ID: p.ID, Name: p.Name, Username: p.Username})
 	}
 	_ = json.Unmarshal([]byte(r.Meta), &e.Meta)
 	_ = json.Unmarshal([]byte(r.Sites), &e.Sites)
@@ -715,10 +728,7 @@ func (s *Service) Get(ctx context.Context, id string) (StashEntry, error) {
 
 func (s *Service) Update(ctx context.Context, id string, in StashInput, by StashActor) (StashEntry, error) {
 	err := s.st.Tx(ctx, func(q *db.Queries) error {
-		r, err := q.StashGet(ctx, id)
-		if errors.Is(err, sql.ErrNoRows) {
-			return ErrNotFound
-		}
+		r, err := s.getIn(ctx, q, id)
 		if err != nil {
 			return err
 		}
@@ -860,22 +870,7 @@ func (s *Service) DeleteBy(ctx context.Context, id string, by StashActor) error 
 			return ErrOwner
 		}
 	}
-	return s.Delete(ctx, id)
-}
-
-func (s *Service) Delete(ctx context.Context, id string) error {
-	row, _ := s.st.Q.StashGet(ctx, id)
-	n, err := s.st.Q.StashDelete(ctx, id)
-	if err != nil {
-		return err
-	}
-	if n == 0 {
-		return ErrNotFound
-	}
-	if row.Passkeys > 0 {
-		s.notifyPasskey()
-	}
-	return nil
+	return s.Delete(ctx, id, by)
 }
 
 func (s *Service) Reveal(ctx context.Context, id string, by StashActor) (StashSecret, error) {
@@ -949,10 +944,7 @@ func (s *Service) codeOf(r db.StashEntry) (StashOTP, error) {
 // OTPBySlug is the current code of a login for a skill that may use only its code. Nothing else of the login leaves, and
 // the read is recorded in its history.
 func (s *Service) OTPBySlug(ctx context.Context, slug string, by StashActor) (StashOTP, error) {
-	r, err := s.st.Q.StashBySlug(ctx, slug)
-	if errors.Is(err, sql.ErrNoRows) || err == nil && r.Own == 1 {
-		return StashOTP{}, ErrNotFound
-	}
+	r, err := s.codeAt(ctx, slug)
 	if err != nil {
 		return StashOTP{}, err
 	}
@@ -969,7 +961,7 @@ func (s *Service) OTPBySlug(ctx context.Context, slug string, by StashActor) (St
 
 func (s *Service) Resolve(ctx context.Context, slug string, by StashActor) (string, error) {
 	r, err := s.st.Q.StashBySlug(ctx, slug)
-	if errors.Is(err, sql.ErrNoRows) {
+	if errors.Is(err, sql.ErrNoRows) || err == nil && !live(r) {
 		return "", ErrNotFound
 	}
 	if err != nil {
@@ -1078,10 +1070,7 @@ func cardFromNumber(m StashMeta, number string) StashMeta {
 func (s *Service) Duplicate(ctx context.Context, id string, by StashActor) (StashEntry, error) {
 	var newID string
 	err := s.st.Tx(ctx, func(q *db.Queries) error {
-		r, err := q.StashGet(ctx, id)
-		if errors.Is(err, sql.ErrNoRows) {
-			return ErrNotFound
-		}
+		r, err := s.getIn(ctx, q, id)
 		if err != nil {
 			return err
 		}

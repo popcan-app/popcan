@@ -3148,6 +3148,10 @@ Decided by the agent on the maintainer's approved plan; the maintainer may revis
 - **Whoever may use only the code gets only the code.** `codes.totp` reads nothing else, also when the same login holds a password.
 - **An older passkey is marked, not removed.** The site may not know the newer one yet. The mark changes once the newer one has signed in.
 - **Popcan's own passwords are not in the list** and the API answers 404 for them. They are changed where they are used.
+- **Joining hides a login and does not merge rows away.** The joined login keeps its row, so "take out" gives back exactly what it was, and its slug goes on for a skill that may use its code. Different passwords, codes or user names are joined only when the owner says which login keeps its own; the other values stay with the hidden login.
+- **Popcan joins by itself only a login without a password** with the one login it can belong to: the same user name, the same host for a code or a parent site for a passkey, the same `access`, and neither made by a client. It happens once per database, after a backup; without the backup nothing is joined. Everything else is a suggestion.
+- **A new passkey asks where to save it** in the same question that asks whether it may be made. The only login of the same user name and site comes first, otherwise "New login" does. The words of the choices are in English, as in the rest of that question.
+- **Deleted entries stay for 30 days**, unreadable for everyone and out of their slots. A passkey taken off a login goes there as a login of its own. Clients cannot see or empty that list.
 
 ## 304. Small safety rules for calls, the tunnel, backups, sessions and visitors' text (2026-12-25, amends 262, 294, 295 and 296)
 

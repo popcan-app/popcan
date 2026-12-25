@@ -920,6 +920,21 @@
         ],
         "type": "object"
       },
+      "AlikeOutBody": {
+        "additionalProperties": false,
+        "properties": {
+          "pairs": {
+            "items": {
+              "$ref": "#/components/schemas/StashAlike"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "pairs"
+        ],
+        "type": "object"
+      },
       "AppAsk": {
         "additionalProperties": false,
         "properties": {
@@ -5823,6 +5838,21 @@
           "key",
           "title",
           "fields"
+        ],
+        "type": "object"
+      },
+      "DeletedOutBody": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StashDeleted"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
         ],
         "type": "object"
       },
@@ -19108,6 +19138,24 @@
         },
         "type": "object"
       },
+      "Stash-apartRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "a": {
+            "maxLength": 40,
+            "type": "string"
+          },
+          "b": {
+            "maxLength": 40,
+            "type": "string"
+          }
+        },
+        "required": [
+          "a",
+          "b"
+        ],
+        "type": "object"
+      },
       "Stash-importRequest": {
         "additionalProperties": false,
         "properties": {
@@ -19118,6 +19166,23 @@
         },
         "required": [
           "csv"
+        ],
+        "type": "object"
+      },
+      "Stash-joinRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "maxLength": 40,
+            "type": "string"
+          },
+          "keep": {
+            "description": "This login keeps its own password, code and user name where the two differ; without it such a join is refused with 409",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "from"
         ],
         "type": "object"
       },
@@ -19156,6 +19221,19 @@
         ],
         "type": "object"
       },
+      "Stash-take-outRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "part": {
+            "maxLength": 40,
+            "type": "string"
+          }
+        },
+        "required": [
+          "part"
+        ],
+        "type": "object"
+      },
       "StashActor": {
         "additionalProperties": false,
         "properties": {
@@ -19175,6 +19253,32 @@
         },
         "required": [
           "kind"
+        ],
+        "type": "object"
+      },
+      "StashAlike": {
+        "additionalProperties": false,
+        "properties": {
+          "differs": {
+            "description": "They hold different passwords, codes or user names: the owner says which to keep",
+            "type": "boolean"
+          },
+          "from": {
+            "$ref": "#/components/schemas/StashSummary"
+          },
+          "into": {
+            "$ref": "#/components/schemas/StashSummary"
+          },
+          "place": {
+            "description": "The site or app both are for",
+            "type": "string"
+          }
+        },
+        "required": [
+          "into",
+          "from",
+          "place",
+          "differs"
         ],
         "type": "object"
       },
@@ -19250,6 +19354,93 @@
           "actor",
           "change",
           "summary"
+        ],
+        "type": "object"
+      },
+      "StashDeleted": {
+        "additionalProperties": false,
+        "properties": {
+          "access": {
+            "description": "Who may use it: only the owner, others after asking the owner every time, or agents and skills too",
+            "enum": [
+              "me",
+              "ask",
+              "all"
+            ],
+            "type": "string"
+          },
+          "by": {
+            "$ref": "#/components/schemas/StashActor"
+          },
+          "code": {
+            "description": "A login that makes one-time codes",
+            "type": "boolean"
+          },
+          "deletedAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "email": {
+            "type": "string"
+          },
+          "goneAt": {
+            "description": "When it is deleted for good",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "isRef": {
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "login",
+              "key",
+              "variable",
+              "persona",
+              "card"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "passkeys": {
+            "description": "How many passkeys the login has",
+            "format": "int64",
+            "type": "integer"
+          },
+          "password": {
+            "description": "A login that has a password",
+            "type": "boolean"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "deletedAt",
+          "goneAt",
+          "id",
+          "kind",
+          "name",
+          "slug",
+          "access",
+          "password",
+          "code",
+          "passkeys",
+          "isRef",
+          "by",
+          "updatedAt"
         ],
         "type": "object"
       },
@@ -19428,6 +19619,13 @@
           },
           "note": {
             "type": "string"
+          },
+          "parts": {
+            "description": "Logins joined into this one, which can be taken out again",
+            "items": {
+              "$ref": "#/components/schemas/StashPart"
+            },
+            "type": "array"
           },
           "passkeys": {
             "description": "How many passkeys the login has",
@@ -19689,6 +19887,25 @@
           "code",
           "issuedAt",
           "period"
+        ],
+        "type": "object"
+      },
+      "StashPart": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
         ],
         "type": "object"
       },
@@ -46672,6 +46889,229 @@
         ]
       }
     },
+    "/api/v1/stash-alike": {
+      "get": {
+        "operationId": "stash-alike",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlikeOutBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stash.read"
+            ]
+          }
+        ],
+        "summary": "List logins that look like duplicates (owner session only)",
+        "tags": [
+          "Stash"
+        ]
+      }
+    },
+    "/api/v1/stash-alike/apart": {
+      "post": {
+        "operationId": "stash-apart",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Stash-apartRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stash.write"
+            ]
+          }
+        ],
+        "summary": "Say that two logins are not one account (owner session only)",
+        "tags": [
+          "Stash"
+        ]
+      }
+    },
+    "/api/v1/stash-deleted": {
+      "get": {
+        "operationId": "stash-deleted",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedOutBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stash.read"
+            ]
+          }
+        ],
+        "summary": "List recently deleted entries, kept for 30 days (owner session only)",
+        "tags": [
+          "Stash"
+        ]
+      }
+    },
+    "/api/v1/stash-deleted/{id}": {
+      "delete": {
+        "operationId": "stash-purge",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stash.write"
+            ]
+          }
+        ],
+        "summary": "Delete a deleted entry for good (owner session only)",
+        "tags": [
+          "Stash"
+        ]
+      }
+    },
+    "/api/v1/stash-deleted/{id}/restore": {
+      "post": {
+        "operationId": "stash-restore",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StashEntry"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stash.write"
+            ]
+          }
+        ],
+        "summary": "Bring a deleted entry back (owner session only)",
+        "tags": [
+          "Stash"
+        ]
+      }
+    },
     "/api/v1/stash-slots": {
       "get": {
         "operationId": "stash-slots",
@@ -46858,7 +47298,7 @@
             ]
           }
         ],
-        "summary": "Delete an entry",
+        "summary": "Delete an entry; the owner can bring it back for 30 days",
         "tags": [
           "Stash"
         ]
@@ -47026,6 +47466,68 @@
         ]
       }
     },
+    "/api/v1/stash/{id}/join": {
+      "post": {
+        "operationId": "stash-join",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Stash-joinRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StashEntry"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stash.write"
+            ]
+          }
+        ],
+        "summary": "Join another login into this one (owner session only)",
+        "tags": [
+          "Stash"
+        ]
+      }
+    },
     "/api/v1/stash/{id}/otp": {
       "post": {
         "operationId": "stash-otp",
@@ -47078,6 +47580,60 @@
         ]
       }
     },
+    "/api/v1/stash/{id}/passkeys/{passkey}": {
+      "delete": {
+        "operationId": "stash-passkey-remove",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "passkey",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stash.write"
+            ]
+          }
+        ],
+        "summary": "Take a passkey off a login; it can be brought back for 30 days (owner session only)",
+        "tags": [
+          "Stash"
+        ]
+      }
+    },
     "/api/v1/stash/{id}/reveal": {
       "post": {
         "operationId": "stash-reveal",
@@ -47125,6 +47681,68 @@
           }
         ],
         "summary": "Reveal a value (owner session signed in recently)",
+        "tags": [
+          "Stash"
+        ]
+      }
+    },
+    "/api/v1/stash/{id}/take-out": {
+      "post": {
+        "operationId": "stash-take-out",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Stash-take-outRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StashEntry"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stash.write"
+            ]
+          }
+        ],
+        "summary": "Take a joined login out again, with what it brought (owner session only)",
         "tags": [
           "Stash"
         ]

@@ -25,6 +25,8 @@ func apiErr(err error) error {
 		return huma.Error409Conflict("this slug is taken")
 	case errors.Is(err, ErrStale):
 		return huma.Error412PreconditionFailed("the entry was changed in the meantime; get it again and repeat the change")
+	case errors.Is(err, ErrDiffers):
+		return huma.Error409Conflict("the two hold different passwords, codes or user names; say that this one keeps its own")
 	case errors.Is(err, ErrFull):
 		return huma.Error422UnprocessableEntity("too many entries")
 	case errors.Is(err, ErrUnresolved):
@@ -107,7 +109,7 @@ func Register(s *api.Server, svc *Service, signIns api.SignIns, window func(cont
 			}
 			return &struct{ Body StashEntry }{Body: e}, nil
 		})
-	api.Register(s, op("stash-delete", http.MethodDelete, "/api/v1/stash/{id}", "Delete an entry", "stash.write"),
+	api.Register(s, op("stash-delete", http.MethodDelete, "/api/v1/stash/{id}", "Delete an entry; the owner can bring it back for 30 days", "stash.write"),
 		func(ctx context.Context, in *idIn) (*struct{}, error) {
 			if err := svc.Listed(ctx, in.ID); err != nil {
 				return nil, apiErr(err)
@@ -189,6 +191,7 @@ func Register(s *api.Server, svc *Service, signIns api.SignIns, window func(cont
 			}
 			return &struct{}{}, apiErr(svc.LinkSlot(ctx, in.Key, in.Body.Profile, in.Body.Entry))
 		})
+	registerTidy(s, svc)
 	importOp := op("stash-import", http.MethodPost, "/api/v1/stash/import", "Import logins from a CSV export (owner session only)", "stash.write")
 	importOp.MaxBodyBytes = 3 << 20
 	api.Register(s, importOp,
@@ -206,5 +209,125 @@ func Register(s *api.Server, svc *Service, signIns api.SignIns, window func(cont
 				return nil, apiErr(err)
 			}
 			return &struct{ Body StashImportResult }{Body: r}, nil
+		})
+}
+
+func ownerOnly(ctx context.Context) error {
+	if p, _ := api.PrincipalFrom(ctx); p.Kind != "owner" {
+		return huma.Error403Forbidden("owner only")
+	}
+	return nil
+}
+
+type entryOut struct{ Body StashEntry }
+
+func answer(e StashEntry, err error) (*entryOut, error) {
+	if err != nil {
+		return nil, apiErr(err)
+	}
+	return &entryOut{Body: e}, nil
+}
+
+func registerTidy(s *api.Server, svc *Service) {
+	type deletedOut struct {
+		Body struct {
+			Items []StashDeleted `json:"items"`
+		}
+	}
+	api.Register(s, op("stash-deleted", http.MethodGet, "/api/v1/stash-deleted", "List recently deleted entries, kept for 30 days (owner session only)", "stash.read"),
+		func(ctx context.Context, _ *struct{}) (*deletedOut, error) {
+			if err := ownerOnly(ctx); err != nil {
+				return nil, err
+			}
+			l, err := svc.Deleted(ctx)
+			if err != nil {
+				return nil, apiErr(err)
+			}
+			out := &deletedOut{}
+			out.Body.Items = l
+			return out, nil
+		})
+	api.Register(s, op("stash-restore", http.MethodPost, "/api/v1/stash-deleted/{id}/restore", "Bring a deleted entry back (owner session only)", "stash.write"),
+		func(ctx context.Context, in *idIn) (*entryOut, error) {
+			if err := ownerOnly(ctx); err != nil {
+				return nil, err
+			}
+			return answer(svc.Restore(ctx, in.ID, actorOf(ctx)))
+		})
+	api.Register(s, op("stash-purge", http.MethodDelete, "/api/v1/stash-deleted/{id}", "Delete a deleted entry for good (owner session only)", "stash.write"),
+		func(ctx context.Context, in *idIn) (*struct{}, error) {
+			if err := ownerOnly(ctx); err != nil {
+				return nil, err
+			}
+			return &struct{}{}, apiErr(svc.Purge(ctx, in.ID))
+		})
+	api.Register(s, op("stash-passkey-remove", http.MethodDelete, "/api/v1/stash/{id}/passkeys/{passkey}", "Take a passkey off a login; it can be brought back for 30 days (owner session only)", "stash.write"),
+		func(ctx context.Context, in *struct {
+			ID      string `path:"id" maxLength:"40"`
+			Passkey string `path:"passkey" maxLength:"64"`
+		},
+		) (*struct{}, error) {
+			if err := ownerOnly(ctx); err != nil {
+				return nil, err
+			}
+			return &struct{}{}, apiErr(svc.RemovePasskey(ctx, in.ID, in.Passkey, actorOf(ctx)))
+		})
+	type alikeOut struct {
+		Body struct {
+			Pairs []StashAlike `json:"pairs"`
+		}
+	}
+	api.Register(s, op("stash-alike", http.MethodGet, "/api/v1/stash-alike", "List logins that look like duplicates (owner session only)", "stash.read"),
+		func(ctx context.Context, _ *struct{}) (*alikeOut, error) {
+			if err := ownerOnly(ctx); err != nil {
+				return nil, err
+			}
+			l, err := svc.Alike(ctx)
+			if err != nil {
+				return nil, apiErr(err)
+			}
+			out := &alikeOut{}
+			out.Body.Pairs = l
+			return out, nil
+		})
+	api.Register(s, op("stash-apart", http.MethodPost, "/api/v1/stash-alike/apart", "Say that two logins are not one account (owner session only)", "stash.write"),
+		func(ctx context.Context, in *struct {
+			Body struct {
+				A string `json:"a" maxLength:"40"`
+				B string `json:"b" maxLength:"40"`
+			}
+		},
+		) (*struct{}, error) {
+			if err := ownerOnly(ctx); err != nil {
+				return nil, err
+			}
+			return &struct{}{}, apiErr(svc.Apart(ctx, in.Body.A, in.Body.B))
+		})
+	api.Register(s, op("stash-join", http.MethodPost, "/api/v1/stash/{id}/join", "Join another login into this one (owner session only)", "stash.write"),
+		func(ctx context.Context, in *struct {
+			ID   string `path:"id" maxLength:"40"`
+			Body struct {
+				From string `json:"from" maxLength:"40"`
+				Keep bool   `json:"keep,omitempty" doc:"This login keeps its own password, code and user name where the two differ; without it such a join is refused with 409"`
+			}
+		},
+		) (*entryOut, error) {
+			if err := ownerOnly(ctx); err != nil {
+				return nil, err
+			}
+			return answer(svc.Join(ctx, in.ID, in.Body.From, in.Body.Keep, actorOf(ctx)))
+		})
+	api.Register(s, op("stash-take-out", http.MethodPost, "/api/v1/stash/{id}/take-out", "Take a joined login out again, with what it brought (owner session only)", "stash.write"),
+		func(ctx context.Context, in *struct {
+			ID   string `path:"id" maxLength:"40"`
+			Body struct {
+				Part string `json:"part" maxLength:"40"`
+			}
+		},
+		) (*entryOut, error) {
+			if err := ownerOnly(ctx); err != nil {
+				return nil, err
+			}
+			return answer(svc.TakeOut(ctx, in.ID, in.Body.Part, actorOf(ctx)))
 		})
 }
