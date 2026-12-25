@@ -12,7 +12,10 @@ import (
 	"golang.zx2c4.com/wireguard/conn"
 )
 
-const waiting = 1024
+const (
+	waiting = 16384
+	queued  = 100 * time.Millisecond
+)
 
 // Net carries packets between binds and loses them on demand. Like the internet it tells nobody what it lost.
 type Net struct {
@@ -22,6 +25,7 @@ type Net struct {
 	cut    map[netip.AddrPort]bool
 	lose   int
 	delay  time.Duration
+	rate   int
 	lost   int
 	passed int
 }
@@ -51,6 +55,24 @@ func (n *Net) Delay(d time.Duration) {
 	n.delay = d
 }
 
+// Rate lets this many bytes a second out of every machine. What waits longer than queued is lost. Zero is no limit.
+func (n *Net) Rate(bytes int) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.rate = bytes
+}
+
+// Move gives the machine at an address another one, as a router does that forgot it.
+func (n *Net) Move(from, to netip.AddrPort) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if b := n.binds[from]; b != nil && n.binds[to] == nil {
+		delete(n.binds, from)
+		b.at = to
+		n.binds[to] = b
+	}
+}
+
 func (n *Net) Count() (passed, lost int) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
@@ -60,33 +82,35 @@ func (n *Net) Count() (passed, lost int) {
 // Bind is the network card of the machine at an address.
 func (n *Net) Bind(at netip.AddrPort) conn.Bind { return &bind{net: n, at: at} }
 
-func (n *Net) send(from, to netip.AddrPort, packet []byte) {
+func (n *Net) send(b *bind, to netip.AddrPort, packet []byte) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	if n.cut[from] || n.cut[to] || n.random.IntN(100) < n.lose {
+	if n.binds[b.at] != b || n.cut[b.at] || n.cut[to] || n.random.IntN(100) < n.lose {
 		n.lost++
 		return
 	}
-	n.passed++
-	p := received{from: from, bytes: append([]byte(nil), packet...)}
-	if n.delay == 0 {
-		n.deliver(to, p)
-		return
+	now := time.Now()
+	p := received{from: b.at, bytes: append([]byte(nil), packet...), due: now}
+	if n.rate > 0 {
+		if b.free.Before(now) {
+			b.free = now
+		}
+		if b.free.Sub(now) > queued {
+			n.lost++
+			return
+		}
+		b.free = b.free.Add(time.Duration(len(packet)) * time.Second / time.Duration(n.rate))
+		p.due = b.free
 	}
-	time.AfterFunc(n.delay, func() {
-		n.mu.Lock()
-		defer n.mu.Unlock()
-		n.deliver(to, p)
-	})
-}
-
-func (n *Net) deliver(to netip.AddrPort, p received) {
-	b := n.binds[to]
-	if b == nil {
+	p.due = p.due.Add(n.delay)
+	other := n.binds[to]
+	if other == nil {
+		n.lost++
 		return
 	}
 	select {
-	case b.in <- p:
+	case other.in <- p:
+		n.passed++
 	default:
 		n.lost++
 	}
@@ -95,6 +119,7 @@ func (n *Net) deliver(to netip.AddrPort, p received) {
 type received struct {
 	from  netip.AddrPort
 	bytes []byte
+	due   time.Time
 }
 
 type bind struct {
@@ -102,6 +127,7 @@ type bind struct {
 	at   netip.AddrPort
 	in   chan received
 	done chan struct{}
+	free time.Time
 }
 
 func (b *bind) Open(uint16) ([]conn.ReceiveFunc, uint16, error) {
@@ -118,6 +144,13 @@ func (b *bind) Open(uint16) ([]conn.ReceiveFunc, uint16, error) {
 		case <-done:
 			return 0, net.ErrClosed
 		case p := <-in:
+			if early := time.Until(p.due); early > 0 {
+				select {
+				case <-done:
+					return 0, net.ErrClosed
+				case <-time.After(early):
+				}
+			}
 			sizes[0], eps[0] = copy(bufs[0], p.bytes), endpoint(p.from)
 			return 1, nil
 		}
@@ -140,7 +173,7 @@ func (b *bind) Send(bufs [][]byte, to conn.Endpoint) error {
 		return conn.ErrWrongEndpointType
 	}
 	for _, p := range bufs {
-		b.net.send(b.at, netip.AddrPort(e), p)
+		b.net.send(b, netip.AddrPort(e), p)
 	}
 	return nil
 }
