@@ -117,19 +117,13 @@ func (r *reader) read(files Files) {
 	if !r.identity(base, over) {
 		return
 	}
+	r.unasked(base, over)
 	r.know(base, over)
 	r.fill(base, 0)
 	r.fill(over, 0)
 	r.shape(base)
 	r.shape(over)
-	root := settle(base)
-	if over.kind == mapping {
-		if base.kind == none {
-			root = settle(over)
-		} else {
-			root = join(base, over, nil)
-		}
-	}
+	root := whole(base, over)
 	name(root, "")
 	r.waits, _ = mark(root)
 	r.top(root)

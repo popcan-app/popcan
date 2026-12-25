@@ -1,0 +1,49 @@
+-- compose.yaml --
+name: demo
+services:
+  one:
+    image: example.com/demo/one:1
+    profiles: [tools]
+  two:
+    image: example.com/demo/two:1
+    profiles: [tools]
+  web:
+    image: example.com/demo/web:1.2
+-- compose.override.yaml --
+{}
+-- want --
+dropped only-on-request compose.yaml:5:5 services.one.profiles "tools"
+dropped only-on-request compose.yaml:8:5 services.two.profiles "tools"
+{
+ "app": "demo",
+ "copies": {
+  "beforeUpdate": true
+ },
+ "network": {
+  "exit": "direct"
+ },
+ "order": [
+  "web"
+ ],
+ "services": [
+  {
+   "image": {
+    "source": "example.com/demo/web",
+    "tag": "1.2"
+   },
+   "limits": {
+    "memory": 536870912,
+    "memoryAndSwap": 536870912,
+    "memoryFrom": "default",
+    "processes": 512
+   },
+   "name": "web",
+   "restart": {
+    "when": "no"
+   },
+   "stop": {
+    "grace": 10000000000
+   }
+  }
+ ]
+}

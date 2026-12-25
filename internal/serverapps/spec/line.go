@@ -82,6 +82,7 @@ const (
 	PortClosed     Code = "port-closed"
 	TimeFile       Code = "time-file"
 	OwnRules       Code = "own-rules"
+	OnlyOnRequest  Code = "only-on-request"
 	SecurityOption Code = "security-option"
 	SwapFixed      Code = "swap-fixed"
 	AlreadySo      Code = "already-so"

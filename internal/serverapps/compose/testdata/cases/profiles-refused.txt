@@ -1,0 +1,20 @@
+-- compose.yaml --
+name: demo
+services:
+  one:
+    image: example.com/demo/web:1.2
+    profiles: tools
+  two:
+    image: example.com/demo/web:1.2
+    profiles: [tools, [more]]
+  three:
+    image: example.com/demo/web:1.2
+    profiles: { tools: true }
+  four:
+    image: example.com/demo/web:1.2
+    profiles: [1]
+-- want --
+refused wrong-form compose.yaml:5:5 services.one.profiles "profiles"
+refused wrong-form compose.yaml:8:5 services.two.profiles "profiles"
+refused wrong-form compose.yaml:11:5 services.three.profiles "profiles"
+refused wrong-form compose.yaml:14:5 services.four.profiles "profiles"

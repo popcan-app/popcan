@@ -5,12 +5,12 @@ services:
     image: example.com/demo/web:1.2
     cpu_shares: 90
     logging: { driver: json-file, options: { tag: '${NOT_LOOKED_UP}' } }
-    profiles: [debug]
+    profiles: []
     labels: { a: '$NOT_LOOKED_UP' }
 -- want --
 dropped own-rules compose.yaml:5:5 services.web.cpu_shares "cpu_shares"
 dropped own-rules compose.yaml:6:5 services.web.logging "logging"
-dropped own-rules compose.yaml:7:5 services.web.profiles "profiles"
+dropped already-so compose.yaml:7:5 services.web.profiles "profiles"
 dropped own-rules compose.yaml:8:5 services.web.labels "labels"
 {
  "app": "demo",

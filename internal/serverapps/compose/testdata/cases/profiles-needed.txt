@@ -1,0 +1,12 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/demo/web:1.2
+    depends_on: [db]
+  db:
+    image: example.com/demo/db:1.2
+    profiles: [own-db]
+-- want --
+refused unknown-service compose.yaml:5:17 services.web.depends_on "db"
+dropped only-on-request compose.yaml:8:5 services.db.profiles "own-db"

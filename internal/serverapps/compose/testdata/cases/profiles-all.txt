@@ -1,0 +1,9 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/demo/web:1.2
+    profiles: [tools]
+-- want --
+refused missing compose.yaml:2:1 services "services"
+dropped only-on-request compose.yaml:5:5 services.web.profiles "tools"

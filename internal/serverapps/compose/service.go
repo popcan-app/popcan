@@ -169,7 +169,7 @@ func (r *reader) service(f field) spec.Service {
 		"security_opt":  func(n *node) { r.security(&s, n) },
 		"cpu_shares":    r.drop(spec.OwnRules, "cpu_shares"),
 		"logging":       r.drop(spec.OwnRules, "logging"),
-		"profiles":      r.drop(spec.OwnRules, "profiles"),
+		"profiles":      r.never(spec.WrongForm, "profiles"),
 		"labels":        func(n *node) { r.labels(s.Name, n) },
 		"cap_add":       r.never(spec.KernelRight, "cap_add"),
 		"privileged":    r.privileged,

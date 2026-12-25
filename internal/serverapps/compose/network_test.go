@@ -186,7 +186,7 @@ func compare(t *testing.T, files map[string][]byte, accepted map[string]spec.Pla
 			if err := os.WriteFile(path, files[app], 0o600); err != nil {
 				return err
 			}
-			cmd := exec.CommandContext(ctx, docker, "compose", "--profile", "*", "-f", path, "config", "--format", "json") //nolint:gosec // the test's own file
+			cmd := exec.CommandContext(ctx, docker, "compose", "-f", path, "config", "--format", "json") //nolint:gosec // the test's own file
 			cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME"), "AppID=" + plan.App, "TZ=" + berlin.TZ, "PUID=1000", "PGID=1000"}
 			for _, name := range asking[app] {
 				cmd.Env = append(cmd.Env, name+"="+answering(asking[app]).Answers[name])
