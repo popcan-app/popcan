@@ -212,6 +212,7 @@ func (m *Manager) ensureContainer(ctx context.Context) error {
 	if err := m.fetch(ctx); err != nil {
 		return m.started(err)
 	}
+	m.arrived()
 	// What the owner changed while the image came counts.
 	r, err := m.row(ctx)
 	if err != nil {

@@ -70,6 +70,7 @@ func TestThePhoneSaysWhyItIsNotUp(t *testing.T) {
 				t.Fatal(err)
 			}
 			m.drop(PhoneID)
+			m.resumed.Store(true)
 			f, err := m.Fault(ctx)
 			if err != nil || f.Code != tc.code || f.Reason != tc.reason || f.Say() == "" || !slices.Equal(f.Lines, tc.fault.Lines) || f.Lines == nil {
 				t.Fatalf("%+v %v", f, err)
@@ -78,6 +79,69 @@ func TestThePhoneSaysWhyItIsNotUp(t *testing.T) {
 				t.Fatalf("%+v", f)
 			}
 		})
+	}
+}
+
+func TestAPhoneThatIsAboutToStartHasNoFault(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	e := newEnv(t)
+	p := &faulty{Provider: e.p, fault: devices.Fault{Exit: 137, Memory: true}}
+	e.m.p = p
+	if _, err := e.m.EnsurePhone(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(e.m.setDesired(ctx, desiredRunning), e.m.ensureContainer(ctx)); err != nil {
+		t.Fatal(err)
+	}
+	if f, err := e.m.Fault(ctx); err != nil || f.Code != "" {
+		t.Fatalf("a container that was not started yet: %+v %v", f, err)
+	}
+	p.start = devices.ErrUnavailable
+	if e.m.power(ctx) == nil {
+		t.Fatal("it starts")
+	}
+	if f, err := e.m.Fault(ctx); err != nil || f.Code == "" {
+		t.Fatalf("a start that failed has no reason: %+v %v", f, err)
+	}
+}
+
+// slow looks at the fault while the phone is made of an image that has just arrived.
+type slow struct {
+	*fake.Provider
+	look func()
+}
+
+func (p *slow) Create(ctx context.Context, spec devices.Spec) (devices.Device, error) {
+	p.look()
+	return p.Provider.Create(ctx, spec)
+}
+
+func (p *slow) Fault(context.Context, string) (devices.Fault, error) {
+	return devices.Fault{}, devices.ErrNotFound
+}
+
+func TestADownloadThatArrivedIsNoFault(t *testing.T) {
+	t.Parallel()
+	for old, want := range map[error]string{devices.ErrDownload: "", devices.ErrDiskFull: "", devices.ErrHost: "host"} {
+		e := newEnv(t)
+		looked := false
+		e.m.p = &slow{Provider: e.p, look: func() {
+			looked = true
+			if f, err := e.m.Fault(t.Context()); err != nil || f.Code != want {
+				t.Errorf("after %v: %+v %v", old, f, err)
+			}
+		}}
+		if _, err := e.m.EnsurePhone(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.m.setDesired(t.Context(), desiredRunning); err != nil {
+			t.Fatal(err)
+		}
+		_ = e.m.started(old)
+		if err := e.m.ensureContainer(t.Context()); err != nil || !looked {
+			t.Fatal(looked, err)
+		}
 	}
 }
 

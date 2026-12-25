@@ -50,6 +50,10 @@ func (m *Manager) Fault(ctx context.Context) (PhoneFault, error) {
 			return out, nil
 		}
 	}
+	// Until Run has taken the phone up, a container that is off was not started yet: it is new, or the host was off.
+	if failed == nil && !f.Running && !m.resumed.Load() {
+		return out, nil
+	}
 	if f.Lines != nil {
 		out.Lines = f.Lines
 	}
@@ -72,6 +76,19 @@ func (m *Manager) Fault(ctx context.Context) (PhoneFault, error) {
 		out.Code, out.Exit = "exited", f.Exit
 	}
 	return out, nil
+}
+
+// arrived forgets that an earlier download failed: the image is here.
+func (m *Manager) arrived() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.arrivedLocked()
+}
+
+func (m *Manager) arrivedLocked() {
+	if errors.Is(m.startErr, devices.ErrDownload) || errors.Is(m.startErr, devices.ErrDiskFull) {
+		m.startErr = nil
+	}
 }
 
 // Say is the fault in one sentence for the host checks.

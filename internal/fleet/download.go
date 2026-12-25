@@ -78,8 +78,8 @@ func (m *Manager) runFetch(ctx context.Context, p devices.ImageFetcher, d PhoneD
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	ended := ctx.Err()
-	if err == nil && (errors.Is(m.startErr, devices.ErrDownload) || errors.Is(m.startErr, devices.ErrDiskFull)) {
-		m.startErr = nil
+	if err == nil {
+		m.arrivedLocked()
 	}
 	m.stopFetch()
 	m.stopFetch = nil
