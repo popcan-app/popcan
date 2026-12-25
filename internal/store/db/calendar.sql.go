@@ -10,7 +10,7 @@ import (
 )
 
 const eventAll = `-- name: EventAll :many
-SELECT id, calendar, title, location, note, starts_at, ends_at, all_day, rrule, uid, source, device, created_at, updated_at, device_name, local_id FROM calendar_events ORDER BY starts_at, id LIMIT ?
+SELECT id, calendar, title, location, note, starts_at, ends_at, all_day, rrule, uid, source, device, created_at, updated_at, device_name, local_id, zone FROM calendar_events ORDER BY starts_at, id LIMIT ?
 `
 
 func (q *Queries) EventAll(ctx context.Context, limit int64) ([]CalendarEvent, error) {
@@ -39,6 +39,7 @@ func (q *Queries) EventAll(ctx context.Context, limit int64) ([]CalendarEvent, e
 			&i.UpdatedAt,
 			&i.DeviceName,
 			&i.LocalID,
+			&i.Zone,
 		); err != nil {
 			return nil, err
 		}
@@ -54,7 +55,7 @@ func (q *Queries) EventAll(ctx context.Context, limit int64) ([]CalendarEvent, e
 }
 
 const eventByUID = `-- name: EventByUID :one
-SELECT id, calendar, title, location, note, starts_at, ends_at, all_day, rrule, uid, source, device, created_at, updated_at, device_name, local_id FROM calendar_events WHERE source = ? AND device = ? AND uid = ?
+SELECT id, calendar, title, location, note, starts_at, ends_at, all_day, rrule, uid, source, device, created_at, updated_at, device_name, local_id, zone FROM calendar_events WHERE source = ? AND device = ? AND uid = ?
 `
 
 type EventByUIDParams struct {
@@ -83,6 +84,7 @@ func (q *Queries) EventByUID(ctx context.Context, arg EventByUIDParams) (Calenda
 		&i.UpdatedAt,
 		&i.DeviceName,
 		&i.LocalID,
+		&i.Zone,
 	)
 	return i, err
 }
@@ -149,7 +151,7 @@ func (q *Queries) EventDelete(ctx context.Context, id string) error {
 }
 
 const eventGet = `-- name: EventGet :one
-SELECT id, calendar, title, location, note, starts_at, ends_at, all_day, rrule, uid, source, device, created_at, updated_at, device_name, local_id FROM calendar_events WHERE id = ?
+SELECT id, calendar, title, location, note, starts_at, ends_at, all_day, rrule, uid, source, device, created_at, updated_at, device_name, local_id, zone FROM calendar_events WHERE id = ?
 `
 
 func (q *Queries) EventGet(ctx context.Context, id string) (CalendarEvent, error) {
@@ -172,13 +174,14 @@ func (q *Queries) EventGet(ctx context.Context, id string) (CalendarEvent, error
 		&i.UpdatedAt,
 		&i.DeviceName,
 		&i.LocalID,
+		&i.Zone,
 	)
 	return i, err
 }
 
 const eventInsert = `-- name: EventInsert :exec
-INSERT INTO calendar_events (id, calendar, title, location, note, starts_at, ends_at, all_day, rrule, uid, source, device, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO calendar_events (id, calendar, title, location, note, starts_at, ends_at, all_day, rrule, zone, uid, source, device, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type EventInsertParams struct {
@@ -191,6 +194,7 @@ type EventInsertParams struct {
 	EndsAt    int64
 	AllDay    int64
 	Rrule     string
+	Zone      string
 	Uid       string
 	Source    string
 	Device    string
@@ -209,6 +213,7 @@ func (q *Queries) EventInsert(ctx context.Context, arg EventInsertParams) error 
 		arg.EndsAt,
 		arg.AllDay,
 		arg.Rrule,
+		arg.Zone,
 		arg.Uid,
 		arg.Source,
 		arg.Device,
@@ -219,7 +224,7 @@ func (q *Queries) EventInsert(ctx context.Context, arg EventInsertParams) error 
 }
 
 const eventRange = `-- name: EventRange :many
-SELECT id, calendar, title, location, note, starts_at, ends_at, all_day, rrule, uid, source, device, created_at, updated_at, device_name, local_id FROM calendar_events
+SELECT id, calendar, title, location, note, starts_at, ends_at, all_day, rrule, uid, source, device, created_at, updated_at, device_name, local_id, zone FROM calendar_events
 WHERE rrule = '' AND starts_at < ?1 AND ends_at > ?2
 ORDER BY starts_at, id
 LIMIT ?3
@@ -257,6 +262,7 @@ func (q *Queries) EventRange(ctx context.Context, arg EventRangeParams) ([]Calen
 			&i.UpdatedAt,
 			&i.DeviceName,
 			&i.LocalID,
+			&i.Zone,
 		); err != nil {
 			return nil, err
 		}
@@ -272,7 +278,7 @@ func (q *Queries) EventRange(ctx context.Context, arg EventRangeParams) ([]Calen
 }
 
 const eventRecurring = `-- name: EventRecurring :many
-SELECT id, calendar, title, location, note, starts_at, ends_at, all_day, rrule, uid, source, device, created_at, updated_at, device_name, local_id FROM calendar_events WHERE rrule != '' AND starts_at < ?1 ORDER BY starts_at, id LIMIT ?2
+SELECT id, calendar, title, location, note, starts_at, ends_at, all_day, rrule, uid, source, device, created_at, updated_at, device_name, local_id, zone FROM calendar_events WHERE rrule != '' AND starts_at < ?1 ORDER BY starts_at, id LIMIT ?2
 `
 
 type EventRecurringParams struct {
@@ -306,6 +312,7 @@ func (q *Queries) EventRecurring(ctx context.Context, arg EventRecurringParams) 
 			&i.UpdatedAt,
 			&i.DeviceName,
 			&i.LocalID,
+			&i.Zone,
 		); err != nil {
 			return nil, err
 		}
@@ -336,7 +343,7 @@ func (q *Queries) EventSetDeviceRef(ctx context.Context, arg EventSetDeviceRefPa
 }
 
 const eventUpdate = `-- name: EventUpdate :exec
-UPDATE calendar_events SET calendar = ?, title = ?, location = ?, note = ?, starts_at = ?, ends_at = ?, all_day = ?, rrule = ?, updated_at = ?
+UPDATE calendar_events SET calendar = ?, title = ?, location = ?, note = ?, starts_at = ?, ends_at = ?, all_day = ?, rrule = ?, zone = ?, updated_at = ?
 WHERE id = ?
 `
 
@@ -349,6 +356,7 @@ type EventUpdateParams struct {
 	EndsAt    int64
 	AllDay    int64
 	Rrule     string
+	Zone      string
 	UpdatedAt int64
 	ID        string
 }
@@ -363,6 +371,7 @@ func (q *Queries) EventUpdate(ctx context.Context, arg EventUpdateParams) error 
 		arg.EndsAt,
 		arg.AllDay,
 		arg.Rrule,
+		arg.Zone,
 		arg.UpdatedAt,
 		arg.ID,
 	)
@@ -370,7 +379,7 @@ func (q *Queries) EventUpdate(ctx context.Context, arg EventUpdateParams) error 
 }
 
 const eventsOfDevice = `-- name: EventsOfDevice :many
-SELECT id, calendar, title, location, note, starts_at, ends_at, all_day, rrule, uid, source, device, created_at, updated_at, device_name, local_id FROM calendar_events WHERE source = 'device' AND device = ? ORDER BY id
+SELECT id, calendar, title, location, note, starts_at, ends_at, all_day, rrule, uid, source, device, created_at, updated_at, device_name, local_id, zone FROM calendar_events WHERE source = 'device' AND device = ? ORDER BY id
 `
 
 func (q *Queries) EventsOfDevice(ctx context.Context, device string) ([]CalendarEvent, error) {
@@ -399,6 +408,7 @@ func (q *Queries) EventsOfDevice(ctx context.Context, device string) ([]Calendar
 			&i.UpdatedAt,
 			&i.DeviceName,
 			&i.LocalID,
+			&i.Zone,
 		); err != nil {
 			return nil, err
 		}

@@ -314,6 +314,17 @@ func (q *Queries) PublishedServer(ctx context.Context, name string) (PublishedSe
 	return i, err
 }
 
+const publishedTitle = `-- name: PublishedTitle :one
+SELECT title FROM published_pages WHERE name = ?
+`
+
+func (q *Queries) PublishedTitle(ctx context.Context, name string) (string, error) {
+	row := q.db.QueryRowContext(ctx, publishedTitle, name)
+	var title string
+	err := row.Scan(&title)
+	return title, err
+}
+
 const withdrawPage = `-- name: WithdrawPage :execrows
 DELETE FROM published_pages WHERE name = ?
 `

@@ -201,4 +201,20 @@ func TestSilentDeviceDoesNotHoldThePass(t *testing.T) {
 	}
 }
 
+func TestARefreshSaysWhenThePhoneWasNotRead(t *testing.T) {
+	svc, e, fl := setup(t)
+	e.wait = 50 * time.Millisecond
+	if err := svc.Refresh(t.Context()); !errors.Is(err, calendar.ErrUnavailable) {
+		t.Fatalf("a stopped phone: %v", err)
+	}
+	fl.set(t)
+	if err := svc.Refresh(t.Context()); err != nil {
+		t.Fatalf("a phone without a calendar: %v", err)
+	}
+	fl.set(t, FeatureCalendar).srv.Handle("calendar.calendars", func(*deviceapitest.Call) (any, error) { return nil, errors.New("broken") })
+	if err := svc.Refresh(t.Context()); !errors.Is(err, calendar.ErrUnavailable) {
+		t.Fatalf("a phone that fails: %v", err)
+	}
+}
+
 func itoa(n int) string { b, _ := json.Marshal(n); return string(b) }

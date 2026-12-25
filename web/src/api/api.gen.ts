@@ -813,6 +813,8 @@ export type CalendarSourcesResponse = {
 
 export type CalendarEventItem = {
   allDay: boolean
+  /** Somebody booked this time; its texts may be a stranger's */
+  booked?: boolean
   calendar: string
   end: number
   eventId: string
@@ -825,6 +827,7 @@ export type CalendarEventItem = {
   start: number
   title: string
   tone: string
+  zone?: string
 }
 
 export type CalendarImportResult = {
@@ -842,6 +845,8 @@ export type CalendarInput = {
   rrule?: string
   start: number
   title: string
+  /** IANA time zone in which a repeating event keeps its time of day; UTC when missing */
+  zone?: string
 }
 
 export type CalendarRange = {

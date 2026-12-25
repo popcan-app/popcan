@@ -45,3 +45,6 @@ WHERE l.path = ? AND l.path <> '' AND (l.expires_at = 0 OR l.expires_at > sqlc.a
 -- name: PageAtKey :one
 SELECT p.name, p.version, p.title, p.description FROM page_links l JOIN published_pages p ON p.name = l.page
 WHERE l.key_hash = ? AND l.key_hash <> '' AND (l.expires_at = 0 OR l.expires_at > sqlc.arg(now));
+
+-- name: PublishedTitle :one
+SELECT title FROM published_pages WHERE name = ?;

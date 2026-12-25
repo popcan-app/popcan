@@ -39,9 +39,21 @@ func eligible(d fleet.Device) bool {
 }
 
 func (e *Engine) Pull(ctx context.Context) ([]calendar.DeviceCalendar, error) {
+	cals, err := e.Read(ctx)
+	if errors.Is(err, calendar.ErrAsleep) || errors.Is(err, calendar.ErrUnavailable) {
+		return nil, nil
+	}
+	return cals, err
+}
+
+// Read is Pull for a caller that must know: a phone whose calendar could not be read is an error. A phone without a calendar has nothing to read.
+func (e *Engine) Read(ctx context.Context) ([]calendar.DeviceCalendar, error) {
 	d, err := e.fl.Get(ctx)
 	if err != nil {
 		return nil, err
+	}
+	if !d.Connected || d.State != devices.Running {
+		return nil, calendar.ErrAsleep
 	}
 	if !eligible(d) {
 		return nil, nil
@@ -55,7 +67,7 @@ func (e *Engine) Pull(ctx context.Context) ([]calendar.DeviceCalendar, error) {
 	})
 	cancel()
 	if err != nil {
-		return nil, nil //nolint:nilerr // best-effort device calendar pull
+		return nil, calendar.ErrUnavailable
 	}
 	return cals, nil
 }
@@ -145,6 +157,7 @@ func convert(le deviceapi.ListedCalendarEvent) (calendar.DeviceEvent, bool) {
 		End:      end,
 		AllDay:   e.AllDay,
 		RRule:    strings.ToUpper(e.RRule),
+		Zone:     e.Timezone,
 		LocalID:  string(le.LocalID),
 	}, true
 }

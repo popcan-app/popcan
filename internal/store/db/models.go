@@ -273,6 +273,25 @@ type Blocklist struct {
 	Error     string
 }
 
+type CalendarBooking struct {
+	ID         string
+	Owner      string
+	Title      string
+	Name       string
+	Note       string
+	Zone       string
+	StartsAt   int64
+	EndsAt     int64
+	Gap        int64
+	AllDayFree int64
+	Status     string
+	EventID    string
+	ItemID     string
+	KeyHash    string
+	CreatedAt  int64
+	ExpiresAt  int64
+}
+
 type CalendarEvent struct {
 	ID         string
 	Calendar   string
@@ -290,6 +309,7 @@ type CalendarEvent struct {
 	UpdatedAt  int64
 	DeviceName string
 	LocalID    string
+	Zone       string
 }
 
 type CallDial struct {

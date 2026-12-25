@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/fleet"
@@ -36,6 +37,7 @@ const (
 	maxRecurring = 1000
 	idPrefix     = "ev_"
 	defaultCal   = "Popcan"
+	bookedUID    = "booking:"
 )
 
 var tones = []string{"primary", "agent", "ok", "warn", "brand", "danger"}
@@ -55,6 +57,7 @@ type CalendarInput struct {
 	End      int64  `json:"end"`
 	AllDay   bool   `json:"allDay,omitempty"`
 	RRule    string `json:"rrule,omitempty" maxLength:"300"`
+	Zone     string `json:"zone,omitempty" maxLength:"64" doc:"IANA time zone in which a repeating event keeps its time of day; UTC when missing"`
 }
 
 type CalendarEventItem struct {
@@ -69,7 +72,9 @@ type CalendarEventItem struct {
 	End      int64  `json:"end"`
 	AllDay   bool   `json:"allDay"`
 	RRule    string `json:"rrule,omitempty"`
+	Zone     string `json:"zone,omitempty"`
 	Source   string `json:"source" enum:"local,import,device"`
+	Booked   bool   `json:"booked,omitempty" doc:"Somebody booked this time; its texts may be a stranger's"`
 	OnDevice bool   `json:"onDevice"`
 }
 
@@ -122,17 +127,37 @@ type Service struct {
 	zones  ical.Zones
 	sync   Sync
 	opener Opener
+	// reading holds one place, so that callers that come together share a read of the phone.
+	reading chan struct{}
+	reads   atomic.Uint64
 }
 
 func New(st *store.Store, now func() time.Time, zones ical.Zones) *Service {
-	return &Service{st: st, now: now, zones: zones}
+	return &Service{st: st, now: now, zones: zones, reading: make(chan struct{}, 1)}
+}
+
+// Reader is a Sync that tells a phone whose calendar could not be read from one with nothing in it.
+type Reader interface {
+	Read(ctx context.Context) ([]DeviceCalendar, error)
 }
 
 func (s *Service) SetSync(sy Sync) { s.sync = sy }
 
 func (s *Service) SetOpener(o Opener) { s.opener = o }
 
-func clean(in CalendarInput) (CalendarInput, error) {
+// location is where an event keeps its time of day. Days have no zone.
+func (s *Service) location(name string, allDay bool) *time.Location {
+	if name == "" || allDay || s.zones == nil {
+		return time.UTC
+	}
+	z, err := s.zones(name)
+	if err != nil {
+		return time.UTC
+	}
+	return z
+}
+
+func (s *Service) clean(in CalendarInput) (CalendarInput, error) {
 	in.Calendar = textcap.Line(in.Calendar, 100)
 	if in.Calendar == "" {
 		in.Calendar = defaultCal
@@ -149,6 +174,10 @@ func clean(in CalendarInput) (CalendarInput, error) {
 			return in, ErrInvalid
 		}
 	}
+	in.Zone = textcap.Line(in.Zone, 64)
+	if in.AllDay || in.Zone != "" && s.location(in.Zone, false) == time.UTC {
+		in.Zone = ""
+	}
 	return in, nil
 }
 
@@ -160,7 +189,7 @@ func b2i(b bool) int64 {
 }
 
 func toItem(r db.CalendarEvent) CalendarEventItem {
-	return CalendarEventItem{ID: r.ID, EventID: r.ID, Calendar: r.Calendar, Tone: toneOf(r.Calendar), Title: r.Title, Location: r.Location, Note: r.Note, Start: r.StartsAt, End: r.EndsAt, AllDay: r.AllDay == 1, RRule: r.Rrule, Source: r.Source, OnDevice: r.Source == "device" && r.LocalID != ""}
+	return CalendarEventItem{ID: r.ID, EventID: r.ID, Calendar: r.Calendar, Tone: toneOf(r.Calendar), Title: r.Title, Location: r.Location, Note: r.Note, Start: r.StartsAt, End: r.EndsAt, AllDay: r.AllDay == 1, RRule: r.Rrule, Zone: r.Zone, Source: r.Source, Booked: r.Source == "local" && strings.HasPrefix(r.Uid, bookedUID), OnDevice: r.Source == "device" && r.LocalID != ""}
 }
 
 func (s *Service) insert(ctx context.Context, q *db.Queries, in CalendarInput, uid, source, device string) (string, error) {
@@ -173,15 +202,15 @@ func (s *Service) insert(ctx context.Context, q *db.Queries, in CalendarInput, u
 	}
 	id := ids.New(idPrefix)
 	at := s.now().Unix()
-	return id, q.EventInsert(ctx, db.EventInsertParams{ID: id, Calendar: in.Calendar, Title: in.Title, Location: in.Location, Note: in.Note, StartsAt: in.Start, EndsAt: in.End, AllDay: b2i(in.AllDay), Rrule: in.RRule, Uid: uid, Source: source, Device: device, CreatedAt: at, UpdatedAt: at})
+	return id, q.EventInsert(ctx, db.EventInsertParams{ID: id, Calendar: in.Calendar, Title: in.Title, Location: in.Location, Note: in.Note, StartsAt: in.Start, EndsAt: in.End, AllDay: b2i(in.AllDay), Rrule: in.RRule, Zone: in.Zone, Uid: uid, Source: source, Device: device, CreatedAt: at, UpdatedAt: at})
 }
 
 func (s *Service) update(ctx context.Context, q *db.Queries, id string, in CalendarInput) error {
-	return q.EventUpdate(ctx, db.EventUpdateParams{Calendar: in.Calendar, Title: in.Title, Location: in.Location, Note: in.Note, StartsAt: in.Start, EndsAt: in.End, AllDay: b2i(in.AllDay), Rrule: in.RRule, UpdatedAt: s.now().Unix(), ID: id})
+	return q.EventUpdate(ctx, db.EventUpdateParams{Calendar: in.Calendar, Title: in.Title, Location: in.Location, Note: in.Note, StartsAt: in.Start, EndsAt: in.End, AllDay: b2i(in.AllDay), Rrule: in.RRule, Zone: in.Zone, UpdatedAt: s.now().Unix(), ID: id})
 }
 
 func (s *Service) Create(ctx context.Context, in CalendarInput) (CalendarEventItem, error) {
-	in, err := clean(in)
+	in, err := s.clean(in)
 	if err != nil {
 		return CalendarEventItem{}, err
 	}
@@ -214,7 +243,7 @@ func (s *Service) Update(ctx context.Context, id string, in CalendarInput) (Cale
 	if cur.Source == "device" {
 		return CalendarEventItem{}, ErrInvalid
 	}
-	in, err = clean(in)
+	in, err = s.clean(in)
 	if err != nil {
 		return CalendarEventItem{}, err
 	}
@@ -232,18 +261,22 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 }
 
 func (s *Service) Range(ctx context.Context, from, to int64) (CalendarRange, error) {
+	return s.rangeOf(ctx, s.st.Q, from, to)
+}
+
+func (s *Service) rangeOf(ctx context.Context, q *db.Queries, from, to int64) (CalendarRange, error) {
 	if to <= from || time.Duration(to-from)*time.Second > MaxRange {
 		return CalendarRange{}, ErrInvalid
 	}
 	res := CalendarRange{Events: []CalendarEventItem{}}
-	rows, err := s.st.Q.EventRange(ctx, db.EventRangeParams{Until: to, Since: from, Lim: maxOccur + 1})
+	rows, err := q.EventRange(ctx, db.EventRangeParams{Until: to, Since: from, Lim: maxOccur + 1})
 	if err != nil {
 		return CalendarRange{}, err
 	}
 	for _, r := range rows {
 		res.Events = append(res.Events, toItem(r))
 	}
-	rec, err := s.st.Q.EventRecurring(ctx, db.EventRecurringParams{Until: to, Lim: maxRecurring + 1})
+	rec, err := q.EventRecurring(ctx, db.EventRecurringParams{Until: to, Lim: maxRecurring + 1})
 	if err != nil {
 		return CalendarRange{}, err
 	}
@@ -258,7 +291,7 @@ func (s *Service) Range(ctx context.Context, from, to int64) (CalendarRange, err
 		}
 		base := toItem(r)
 		dur := time.Duration(r.EndsAt-r.StartsAt) * time.Second
-		for _, o := range rule.Occurrences(time.Unix(r.StartsAt, 0).UTC(), fromT, toT, dur, maxOccur) {
+		for _, o := range rule.Occurrences(time.Unix(r.StartsAt, 0).In(s.location(r.Zone, r.AllDay == 1)), fromT, toT, dur, maxOccur) {
 			it := base
 			it.Start = o.Unix()
 			it.End = o.Add(dur).Unix()
@@ -312,7 +345,7 @@ func (s *Service) Count(ctx context.Context) int {
 }
 
 func fromEvent(e ical.Event, calendar string) CalendarInput {
-	return CalendarInput{Calendar: calendar, Title: e.Title, Location: e.Location, Note: e.Note, Start: e.Start.Unix(), End: e.End.Unix(), AllDay: e.AllDay, RRule: e.RRule}
+	return CalendarInput{Calendar: calendar, Title: e.Title, Location: e.Location, Note: e.Note, Start: e.Start.Unix(), End: e.End.Unix(), AllDay: e.AllDay, RRule: e.RRule, Zone: e.Zone}
 }
 
 func eventUID(e ical.Event) string {
@@ -323,11 +356,11 @@ func eventUID(e ical.Event) string {
 }
 
 func same(r db.CalendarEvent, in CalendarInput) bool {
-	return in == CalendarInput{Calendar: r.Calendar, Title: r.Title, Location: r.Location, Note: r.Note, Start: r.StartsAt, End: r.EndsAt, AllDay: r.AllDay == 1, RRule: r.Rrule}
+	return in == CalendarInput{Calendar: r.Calendar, Title: r.Title, Location: r.Location, Note: r.Note, Start: r.StartsAt, End: r.EndsAt, AllDay: r.AllDay == 1, RRule: r.Rrule, Zone: r.Zone}
 }
 
 func (s *Service) upsert(ctx context.Context, q *db.Queries, e ical.Event, calendar, source, device string) (string, bool, error) {
-	in, cerr := clean(fromEvent(e, calendar))
+	in, cerr := s.clean(fromEvent(e, calendar))
 	if cerr != nil {
 		return "", false, nil //nolint:nilerr // an invalid entry is skipped, not an error
 	}
@@ -382,19 +415,28 @@ func (s *Service) Export(ctx context.Context) ([]byte, error) {
 	}
 	cal := ical.Calendar{Name: "Popcan"}
 	for _, r := range rows {
-		cal.Events = append(cal.Events, ical.Event{UID: r.ID + "@popcan", Title: r.Title, Location: r.Location, Note: r.Note, Start: time.Unix(r.StartsAt, 0).UTC(), End: time.Unix(r.EndsAt, 0).UTC(), AllDay: r.AllDay == 1, RRule: r.Rrule})
+		cal.Events = append(cal.Events, ical.Event{UID: r.ID + "@popcan", Title: r.Title, Location: r.Location, Note: r.Note, Start: time.Unix(r.StartsAt, 0).UTC(), End: time.Unix(r.EndsAt, 0).UTC(), AllDay: r.AllDay == 1, RRule: r.Rrule, Zone: r.Zone})
 	}
-	return ical.Encode(cal), nil
+	return ical.Encode(cal, s.zones), nil
 }
 
 func (s *Service) SyncNow(ctx context.Context) (CalendarSyncResult, error) {
 	if s.sync == nil {
 		return CalendarSyncResult{}, ErrUnavailable
 	}
+	leave, err := s.enter(ctx)
+	if err != nil {
+		return CalendarSyncResult{}, err
+	}
+	defer leave()
 	cals, err := s.sync.Pull(ctx)
 	if err != nil {
 		return CalendarSyncResult{}, ErrUnavailable
 	}
+	return s.mirror(ctx, cals)
+}
+
+func (s *Service) mirror(ctx context.Context, cals []DeviceCalendar) (CalendarSyncResult, error) {
 	if len(cals) == 0 {
 		return CalendarSyncResult{}, nil
 	}
@@ -402,7 +444,7 @@ func (s *Service) SyncNow(ctx context.Context) (CalendarSyncResult, error) {
 		return strings.Compare(a.Name, b.Name)
 	})
 	var res CalendarSyncResult
-	err = s.st.Tx(ctx, func(q *db.Queries) error {
+	err := s.st.Tx(ctx, func(q *db.Queries) error {
 		old, err := q.EventsOfDevice(ctx, fleet.PhoneID)
 		if err != nil {
 			return err
@@ -418,7 +460,7 @@ func (s *Service) SyncNow(ctx context.Context) (CalendarSyncResult, error) {
 				name = "Phone"
 			}
 			for _, e := range c.Events[:min(len(c.Events), MaxEvents)] {
-				in, cerr := clean(fromEvent(e.Event, name))
+				in, cerr := s.clean(keepable(fromEvent(e.Event, name)))
 				if cerr != nil {
 					continue
 				}
@@ -458,6 +500,17 @@ func (s *Service) SyncNow(ctx context.Context) (CalendarSyncResult, error) {
 		return nil
 	})
 	return res, err
+}
+
+// keepable keeps the time of an event taken whose title is missing or whose rule Popcan cannot expand; of the latter only the first time.
+func keepable(in CalendarInput) CalendarInput {
+	if textcap.Line(in.Title, 500) == "" {
+		in.Title = "Event"
+	}
+	if _, err := ical.ParseRule(in.RRule); err != nil {
+		in.RRule = ""
+	}
+	return in
 }
 
 func localRef(id string) string {

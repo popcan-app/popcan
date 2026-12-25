@@ -2962,6 +2962,10 @@
           "allDay": {
             "type": "boolean"
           },
+          "booked": {
+            "description": "Somebody booked this time; its texts may be a stranger's",
+            "type": "boolean"
+          },
           "calendar": {
             "type": "string"
           },
@@ -3003,6 +3007,9 @@
             "type": "string"
           },
           "tone": {
+            "type": "string"
+          },
+          "zone": {
             "type": "string"
           }
         },
@@ -3074,6 +3081,11 @@
           },
           "title": {
             "maxLength": 500,
+            "type": "string"
+          },
+          "zone": {
+            "description": "IANA time zone in which a repeating event keeps its time of day; UTC when missing",
+            "maxLength": 64,
             "type": "string"
           }
         },

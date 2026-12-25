@@ -89,6 +89,9 @@ func (d Deps) eventView(it calendar.CalendarEventItem) eventView {
 	} else {
 		v.Start, v.End = time.Unix(it.Start, 0).In(d.zone()).Format(time.RFC3339), time.Unix(it.End, 0).In(d.zone()).Format(time.RFC3339)
 	}
+	if it.Booked {
+		v.Title, v.Location, v.Note = "A booking", "", fromVisitors(it.Title+"\n"+it.Location+"\n"+it.Note)
+	}
 	return v
 }
 
@@ -117,7 +120,7 @@ func (d Deps) saveEvent(ctx context.Context, a eventArgs) (calendar.CalendarEven
 		if err != nil {
 			return old, err
 		}
-		in = calendar.CalendarInput{Calendar: old.Calendar, Title: old.Title, Location: old.Location, Note: old.Note, Start: old.Start, End: old.End, AllDay: old.AllDay, RRule: old.RRule}
+		in = calendar.CalendarInput{Calendar: old.Calendar, Title: old.Title, Location: old.Location, Note: old.Note, Start: old.Start, End: old.End, AllDay: old.AllDay, RRule: old.RRule, Zone: old.Zone}
 		if a.AllDay != nil && *a.AllDay != old.AllDay && (a.Start == nil || a.End == nil) {
 			return old, fmt.Errorf("%w: give start and end when allDay changes", ErrArgs)
 		}
@@ -128,6 +131,9 @@ func (d Deps) saveEvent(ctx context.Context, a eventArgs) (calendar.CalendarEven
 	set(&in.Location, a.Location)
 	set(&in.Note, a.Note)
 	set(&in.RRule, a.Repeats)
+	if in.RRule != "" && in.Zone == "" {
+		in.Zone = d.zone().String()
+	}
 	set(&in.Calendar, a.Calendar)
 	set(&in.AllDay, a.AllDay)
 	length := in.End - in.Start

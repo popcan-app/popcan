@@ -33,6 +33,8 @@ type Event struct {
 	End      time.Time
 	AllDay   bool
 	RRule    string
+	// Zone is where a repeating event keeps its time of day, empty for UTC.
+	Zone string
 }
 
 type Calendar struct {
@@ -96,11 +98,14 @@ func Parse(data []byte, zones Zones) (Calendar, error) {
 			cur.Note = textcap.Clean(contentline.Unescape(l.Value), maxNote)
 		case "DTSTART":
 			if t, allDay, ok := parseTime(l, zones); ok {
-				cur.Start, cur.AllDay = t, allDay
+				cur.Start, cur.AllDay, cur.Zone = t.UTC(), allDay, ""
+				if z := t.Location().String(); z != "UTC" && z != "Local" {
+					cur.Zone = z
+				}
 			}
 		case "DTEND":
 			if t, _, ok := parseTime(l, zones); ok {
-				cur.End = t
+				cur.End = t.UTC()
 			}
 		case "DURATION":
 			if d, ok := ParseDuration(l.Value); ok {
@@ -156,7 +161,7 @@ func parseTime(l contentline.Line, zones Zones) (time.Time, bool, bool) {
 		}
 	}
 	t, err := time.ParseInLocation("20060102T150405", v, loc)
-	return t.UTC(), false, err == nil && sane(t)
+	return t, false, err == nil && sane(t)
 }
 
 func sane(t time.Time) bool { return t.Year() >= 1900 && t.Year() <= 2200 }
@@ -206,7 +211,16 @@ func ParseDuration(v string) (time.Duration, bool) {
 	return d, !digits && d > 0
 }
 
-func Encode(cal Calendar) []byte {
+func zoneOf(e Event, zones Zones) (*time.Location, bool) {
+	if e.RRule == "" || e.Zone == "" || zones == nil {
+		return nil, false
+	}
+	z, err := zones(e.Zone)
+	return z, err == nil
+}
+
+// Encode writes a repeating event with a zone in its own time; the names are those of the IANA database.
+func Encode(cal Calendar, zones Zones) []byte {
 	var b strings.Builder
 	b.WriteString("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Popcan//Calendar//EN\r\n")
 	if cal.Name != "" {
@@ -218,6 +232,9 @@ func Encode(cal Calendar) []byte {
 		if e.AllDay {
 			b.WriteString("DTSTART;VALUE=DATE:" + e.Start.UTC().Format("20060102") + "\r\n")
 			b.WriteString("DTEND;VALUE=DATE:" + e.End.UTC().Format("20060102") + "\r\n")
+		} else if z, ok := zoneOf(e, zones); ok {
+			b.WriteString("DTSTART;TZID=" + z.String() + ":" + e.Start.In(z).Format("20060102T150405") + "\r\n")
+			b.WriteString("DTEND;TZID=" + z.String() + ":" + e.End.In(z).Format("20060102T150405") + "\r\n")
 		} else {
 			b.WriteString("DTSTART:" + e.Start.UTC().Format("20060102T150405Z") + "\r\n")
 			b.WriteString("DTEND:" + e.End.UTC().Format("20060102T150405Z") + "\r\n")

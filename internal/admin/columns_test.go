@@ -25,6 +25,7 @@ var scrubbed = []string{
 
 // kept columns look like keys by their name and are none.
 var kept = map[string]string{
+	"calendar_bookings.key_hash":     "a hash of the link by which a visitor cancels one booking; it opens nothing else",
 	"agent_chats.input_tokens":       "a count",
 	"agent_chats.output_tokens":      "a count",
 	"agent_chats.token_id":           "the id of a token, never its value",

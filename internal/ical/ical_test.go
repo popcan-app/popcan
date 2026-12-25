@@ -117,7 +117,7 @@ func TestLimitsAndRoundTrip(t *testing.T) {
 		t.Fatal("span not capped")
 	}
 	orig, _ := Parse([]byte(sample), zones)
-	again, err := Parse(Encode(orig), nil)
+	again, err := Parse(Encode(orig, zones), nil)
 	if err != nil || len(again.Events) != len(orig.Events) || again.Name != orig.Name {
 		t.Fatal(err)
 	}
@@ -166,4 +166,63 @@ func FuzzRule(f *testing.F) {
 			t.Fatal("limit")
 		}
 	})
+}
+
+func TestRepeatsKeepTheirTimeOfDayAndTheirDays(t *testing.T) {
+	berlin, err := time.LoadLocation("Europe/Berlin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := func(s string, z *time.Location) time.Time {
+		d, err := time.ParseInLocation("2006-01-02 15:04", s, z)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	for _, tt := range []struct {
+		rule, start string
+		want        string
+	}{
+		{"FREQ=WEEKLY;COUNT=3", "2027-03-18 14:00", "03-18 13:00,03-25 13:00,04-01 12:00"},
+		{"FREQ=WEEKLY;BYDAY=TU;UNTIL=20270330", "2027-03-23 23:30", "03-23 22:30,03-30 21:30"},
+		{"FREQ=WEEKLY;INTERVAL=2;BYDAY=SU,MO;COUNT=4", "2027-01-04 09:00", "01-04 08:00,01-10 08:00,01-18 08:00,01-24 08:00"},
+		{"FREQ=WEEKLY;INTERVAL=2;WKST=SU;BYDAY=SU,MO;COUNT=4", "2027-01-04 09:00", "01-04 08:00,01-17 08:00,01-18 08:00,01-31 08:00"},
+		{"FREQ=MONTHLY;BYDAY=2TU;COUNT=3", "2027-01-12 09:00", "01-12 08:00,02-09 08:00,03-09 08:00"},
+		{"FREQ=MONTHLY;BYDAY=-1FR;COUNT=3", "2027-01-29 09:00", "01-29 08:00,02-26 08:00,03-26 08:00"},
+		{"FREQ=MONTHLY;BYDAY=TU;BYSETPOS=2;COUNT=2", "2027-01-12 09:00", "01-12 08:00,02-09 08:00"},
+		{"FREQ=MONTHLY;BYMONTHDAY=-1;COUNT=3", "2027-01-31 09:00", "01-31 08:00,02-28 08:00,03-31 07:00"},
+		{"FREQ=YEARLY;BYMONTH=1;BYMONTHDAY=12;COUNT=2", "2027-01-12 09:00", "01-12 08:00,01-12 08:00"},
+	} {
+		r, err := ParseRule(tt.rule)
+		if err != nil {
+			t.Errorf("%s: %v", tt.rule, err)
+			continue
+		}
+		start := at(tt.start, berlin)
+		var got []string
+		for _, o := range r.Occurrences(start, start, start.AddDate(3, 0, 0), time.Hour, 100) {
+			got = append(got, o.UTC().Format("01-02 15:04"))
+		}
+		if strings.Join(got, ",") != tt.want {
+			t.Errorf("%s: %v", tt.rule, got)
+		}
+	}
+	for _, bad := range []string{"FREQ=WEEKLY;BYDAY=2TU", "FREQ=MONTHLY;BYDAY=TU", "FREQ=DAILY;BYMONTH=3", "FREQ=MONTHLY;BYDAY=9TU", "FREQ=MONTHLY;BYMONTHDAY=0", "FREQ=MONTHLY;BYSETPOS=1", "FREQ=WEEKLY;WKST=XX"} {
+		if _, err := ParseRule(bad); err == nil {
+			t.Errorf("%s is taken", bad)
+		}
+	}
+}
+
+func TestARepeatingEventKeepsItsZoneInAFile(t *testing.T) {
+	in := "BEGIN:VEVENT\r\nUID:a\r\nSUMMARY:A\r\nDTSTART;TZID=Europe/Berlin:20270318T140000\r\nDTEND;TZID=Europe/Berlin:20270318T150000\r\nRRULE:FREQ=WEEKLY\r\nEND:VEVENT\r\n"
+	cal, err := Parse([]byte(in), zones)
+	if err != nil || cal.Events[0].Zone != "Europe/Berlin" || cal.Events[0].Start.Location() != time.UTC {
+		t.Fatalf("%+v %v", cal, err)
+	}
+	again, err := Parse(Encode(cal, zones), zones)
+	if err != nil || again.Events[0] != cal.Events[0] {
+		t.Fatalf("%+v %v", again, err)
+	}
 }
