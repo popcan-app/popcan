@@ -71,6 +71,7 @@ func signInCall(t *testing.T, box *toolbox.Box, c toolbox.Caller, tool, args str
 }
 
 func TestSignInWithoutCards(t *testing.T) {
+	t.Parallel()
 	box, svc, ph := signInBox(t)
 	a, b := tokenCaller("a"), tokenCaller("b")
 	for _, tl := range box.List(a) {
@@ -126,6 +127,7 @@ func TestSignInWithoutCards(t *testing.T) {
 }
 
 func TestSignInNeedsDeviceControl(t *testing.T) {
+	t.Parallel()
 	box, _, _ := signInBox(t)
 	c := toolbox.Caller{Kind: "token", ID: "r", Can: scopes("devices.read")}
 	for tool, args := range map[string]string{

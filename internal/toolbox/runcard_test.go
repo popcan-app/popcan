@@ -94,6 +94,7 @@ func watcher(scope ...string) toolbox.Caller {
 }
 
 func TestRunCardFollowsTheRun(t *testing.T) {
+	t.Parallel()
 	e := cardRunSetup(t)
 	for i := range 40 {
 		e.runs.step("step " + strconv.Itoa(i))
@@ -127,6 +128,7 @@ func TestRunCardFollowsTheRun(t *testing.T) {
 }
 
 func TestRunCardKeepsToTheCallersRights(t *testing.T) {
+	t.Parallel()
 	e := cardRunSetup(t)
 	stranger := toolbox.Caller{Kind: "token", ID: "other", Can: scopes("skills.run", "devices.read")}
 	for _, tool := range []string{toolbox.RunCard, "runs_stop"} {
@@ -155,6 +157,7 @@ func TestRunCardKeepsToTheCallersRights(t *testing.T) {
 }
 
 func TestRunCardDropsAnUnsafePicture(t *testing.T) {
+	t.Parallel()
 	e := cardRunSetup(t)
 	c := watcher("devices.read")
 	if picture(t, e.call(t, c, toolbox.RunCard)) == "" {
@@ -172,6 +175,7 @@ func TestRunCardDropsAnUnsafePicture(t *testing.T) {
 }
 
 func TestRunCardHidesTypedSecrets(t *testing.T) {
+	t.Parallel()
 	const secret = "hunter2-correct-horse"
 	e := cardRunSetup(t)
 	e.mask.Add(secret, time.Now().Add(time.Hour))

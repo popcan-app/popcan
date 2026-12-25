@@ -44,6 +44,7 @@ func liveWidget(t *testing.T, res toolbox.Result) liveSnapshot {
 }
 
 func TestAWidgetIsShownLiveAndOnlyTheOwnerPressesIt(t *testing.T) {
+	t.Parallel()
 	box, w, a := previewBox(t)
 	ctx := toolbox.WithOrigin(t.Context(), "https://popcan.test")
 	pic, err := a.Save(ctx, "token:a", noise(t, 8, 255))
@@ -143,6 +144,7 @@ func TestAWidgetIsShownLiveAndOnlyTheOwnerPressesIt(t *testing.T) {
 }
 
 func TestAWidgetCardDoesNotGiveAwayAHiddenValue(t *testing.T) {
+	t.Parallel()
 	read := func(value string) (agent, owner toolbox.Result) {
 		t.Helper()
 		mask := signin.NewMask(time.Now)
@@ -216,6 +218,7 @@ func (f *fakePages) Press(_ context.Context, _, _ string, in pages.PagePress) (p
 }
 
 func TestAPageIsShownLiveAndOnlyTheOwnerPressesIt(t *testing.T) {
+	t.Parallel()
 	_, _, a := previewBox(t)
 	ctx := toolbox.WithOrigin(t.Context(), "https://popcan.test")
 	pic, err := a.Save(ctx, "skill:docs", noise(t, 8, 255))
@@ -313,6 +316,7 @@ func TestAPageIsShownLiveAndOnlyTheOwnerPressesIt(t *testing.T) {
 }
 
 func TestPressesAreForCardsOnly(t *testing.T) {
+	t.Parallel()
 	box, err := toolbox.Default(toolbox.Deps{Devices: fake.New(), Widgets: widgets.New(nil, nil), Pages: &fakePages{}})
 	if err != nil {
 		t.Fatal(err)

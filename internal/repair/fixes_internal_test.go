@@ -92,6 +92,7 @@ func failedTask(id, class string) runs.SkillRun {
 }
 
 func TestOnlyABookedRetryKeepsTheOwnerUninformed(t *testing.T) {
+	t.Parallel()
 	st := openStore(t)
 	retry := &booker{}
 	sk := &quiet{}
@@ -135,6 +136,7 @@ func TestOnlyABookedRetryKeepsTheOwnerUninformed(t *testing.T) {
 }
 
 func TestAnOfflineServerEscalatesAfterADay(t *testing.T) {
+	t.Parallel()
 	st := openStore(t)
 	now := at0
 	s := New(Deps{Q: st.Q, Skills: quiet{}, Retry: &booker{}, Now: func() time.Time { return now }})
@@ -160,6 +162,7 @@ func TestAnOfflineServerEscalatesAfterADay(t *testing.T) {
 }
 
 func TestABreakOrALocalFailureEndsAWaitingRetry(t *testing.T) {
+	t.Parallel()
 	for _, class := range []string{skills.ClassBreak, skills.ClassLocal} {
 		st := openStore(t)
 		s := New(Deps{Q: st.Q, Skills: quiet{}, Retry: &booker{}, Now: func() time.Time { return at0 }})
@@ -175,6 +178,7 @@ func TestABreakOrALocalFailureEndsAWaitingRetry(t *testing.T) {
 }
 
 func TestRetriesComeBackAfterARestartAndANewSchedule(t *testing.T) {
+	t.Parallel()
 	st := openStore(t)
 	now := at0
 	first := &booker{}
@@ -223,6 +227,7 @@ func watching(t *testing.T, q *db.Queries) db.Repair {
 }
 
 func TestTheWatchSkipsRunsOfTheOldCode(t *testing.T) {
+	t.Parallel()
 	st := openStore(t)
 	rep := &regressions{}
 	s := New(Deps{Q: st.Q, Skills: quiet{}, Reports: rep, Now: func() time.Time { return at0 }})
@@ -254,6 +259,7 @@ func TestTheWatchSkipsRunsOfTheOldCode(t *testing.T) {
 }
 
 func TestRunsFinishingTogetherEachEndOneWatch(t *testing.T) {
+	t.Parallel()
 	st := openStore(t)
 	s := New(Deps{Q: st.Q, Skills: quiet{}, Now: func() time.Time { return at0 }})
 	fixedRepair(t, st.Q, at0)

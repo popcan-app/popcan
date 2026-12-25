@@ -102,6 +102,7 @@ func subsetProblems(at string, s map[string]any, top bool) []string {
 var openBlocks = []string{"widget_update $.blocks[]: open object"}
 
 func TestSchemasStayInTheCommonSubset(t *testing.T) {
+	t.Parallel()
 	tools := everyTool(t)
 	if len(tools) < 70 {
 		t.Fatalf("only %d tools built", len(tools))
@@ -122,6 +123,7 @@ func TestSchemasStayInTheCommonSubset(t *testing.T) {
 }
 
 func TestSubsetProblemsCatchesWhatGeminiDrops(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ schema, want string }{
 		{`{"type":"object","properties":{"a":{"type":["string","null"]}},"additionalProperties":false}`, "type must be one string"},
 		{`{"type":"object","properties":{"a":{"anyOf":[{"type":"string"}]}},"additionalProperties":false}`, "keyword anyOf"},

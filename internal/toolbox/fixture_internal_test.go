@@ -7,6 +7,7 @@ import (
 )
 
 func TestWithTrafficRecord(t *testing.T) {
+	t.Parallel()
 	body := func(s string) *string { return &s }
 	const url = "https://api.shop.example/v2/offers"
 	legacy := `[{"method":"POST","url":"` + url + `","status":200,"body":{"old":true}},{"method":"GET","url":"` + url + `","status":200,"body":{}}]`

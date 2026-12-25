@@ -18,6 +18,7 @@ import (
 )
 
 func TestClassify(t *testing.T) {
+	t.Parallel()
 	failed := func(f *skills.Failure) runs.SkillRun { return runs.SkillRun{Status: runs.StatusFailed, Failure: f} }
 	for _, c := range []struct {
 		name string
@@ -40,6 +41,7 @@ func TestClassify(t *testing.T) {
 }
 
 func TestRetryDelaysSpreadWithinAFifth(t *testing.T) {
+	t.Parallel()
 	for attempt := 1; attempt <= 8; attempt++ {
 		base := repair.Delays[min(attempt, len(repair.Delays))-1]
 		seen := map[time.Duration]bool{}
@@ -81,6 +83,7 @@ func (c *clock) add(d time.Duration) {
 }
 
 func TestOffline(t *testing.T) {
+	t.Parallel()
 	c := &clock{t: time.Date(2026, 12, 20, 3, 0, 0, 0, time.UTC)}
 	o := repair.NewOffline(c.now)
 	var back atomic.Int32
@@ -218,6 +221,7 @@ func (b *classBench) quiet(what string) {
 }
 
 func TestTransientFailuresAreTriedAgainAndSpendNoRepair(t *testing.T) {
+	t.Parallel()
 	b := newClassBench(t, promo)
 	b.down.Store(true)
 	start := b.clock.now()
@@ -264,6 +268,7 @@ func TestTransientFailuresAreTriedAgainAndSpendNoRepair(t *testing.T) {
 }
 
 func TestATransientFailureBecomesABreakOnlyAfterSixHoursAndFourTries(t *testing.T) {
+	t.Parallel()
 	b := newClassBench(t, promo)
 	b.down.Store(true)
 	b.model.verdict = "upstream"
@@ -289,6 +294,7 @@ func TestATransientFailureBecomesABreakOnlyAfterSixHoursAndFourTries(t *testing.
 }
 
 func TestTheServerCatchesUpWhenItIsBackOnline(t *testing.T) {
+	t.Parallel()
 	b := newClassBench(t, promo)
 	b.down.Store(true)
 	b.task()
@@ -315,6 +321,7 @@ func TestTheServerCatchesUpWhenItIsBackOnline(t *testing.T) {
 }
 
 func TestAFailureThatGoesOnWhenTriedAgainIsFlaky(t *testing.T) {
+	t.Parallel()
 	b := newClassBench(t, promo)
 	b.dev.SetTree(agenttools.UINode{Children: []agenttools.UINode{{Text: "Offers"}}})
 	failed := b.task()
@@ -356,6 +363,7 @@ func TestAFailureThatGoesOnWhenTriedAgainIsFlaky(t *testing.T) {
 }
 
 func TestTheVerdictNeverSetsTheStatus(t *testing.T) {
+	t.Parallel()
 	b := newClassBench(t, promo)
 	b.model.verdict = "fixed"
 	b.task()
@@ -386,6 +394,7 @@ func TestTheVerdictNeverSetsTheStatus(t *testing.T) {
 }
 
 func TestVerdictsAreChecked(t *testing.T) {
+	t.Parallel()
 	b := newClassBench(t, promo)
 	for _, v := range []repair.Verdict{
 		{Verdict: "done", Cause: "x"},
@@ -406,6 +415,7 @@ func TestVerdictsAreChecked(t *testing.T) {
 }
 
 func TestARepairThatBreaksAgainIsMarkedRegressed(t *testing.T) {
+	t.Parallel()
 	b := newClassBench(t, promo)
 	b.model.resume = true
 	failed := b.task()
@@ -446,6 +456,7 @@ func TestARepairThatBreaksAgainIsMarkedRegressed(t *testing.T) {
 }
 
 func TestTheWatchEndsAfterThreeRuns(t *testing.T) {
+	t.Parallel()
 	b := newClassBench(t, promo)
 	b.model.resume = true
 	b.task()
@@ -477,6 +488,7 @@ export const claim = fn({ why: "Claim", needs: ["devices", "devices.control"], m
 `
 
 func TestARunThatSentIsNotTriedAgainEarly(t *testing.T) {
+	t.Parallel()
 	b := newClassBench(t, sendsThenFetches)
 	b.down.Store(true)
 	r := b.task()

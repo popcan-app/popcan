@@ -46,6 +46,7 @@ func webBox(t *testing.T) (*toolbox.Box, *recordingWeb) {
 }
 
 func TestWebTools(t *testing.T) {
+	t.Parallel()
 	box, web := webBox(t)
 	ctx := t.Context()
 	reader := toolbox.Caller{Kind: "token", ID: "tok_r", Can: scopes("devices.read")}
@@ -109,6 +110,7 @@ func TestWebTools(t *testing.T) {
 }
 
 func TestDeviceLogsAreDisplayText(t *testing.T) {
+	t.Parallel()
 	box, web := webBox(t)
 	ctx := t.Context()
 	reader := toolbox.Caller{Kind: "token", ID: "tok_r", Can: scopes("devices.read")}
@@ -129,6 +131,7 @@ func TestDeviceLogsAreDisplayText(t *testing.T) {
 }
 
 func TestWebUnwired(t *testing.T) {
+	t.Parallel()
 	box, err := toolbox.Default(toolbox.Deps{})
 	if err != nil {
 		t.Fatal(err)
@@ -191,6 +194,7 @@ func (s *searchWeb) Page(_ context.Context, _ int, o agenttools.PageOptions) (ag
 }
 
 func TestWebSearchStaysInChromium(t *testing.T) {
+	t.Parallel()
 	webview := agenttools.WebPage{ID: "webview_devtools_remote_9/W", Kind: "webview", Visible: true}
 	web := &searchWeb{pages: []agenttools.WebPage{webview}}
 	box, err := toolbox.Default(toolbox.Deps{Devices: fake.New(), Web: web})
@@ -216,6 +220,7 @@ func TestWebSearchStaysInChromium(t *testing.T) {
 }
 
 func TestWebNavigateOpensOnlyWithoutPages(t *testing.T) {
+	t.Parallel()
 	webview := agenttools.WebPage{ID: "webview_devtools_remote_9/W", Kind: "webview", Visible: true}
 	web := &searchWeb{pages: []agenttools.WebPage{webview}}
 	box, err := toolbox.Default(toolbox.Deps{Devices: fake.New(), Web: web})
@@ -245,6 +250,7 @@ func TestWebNavigateOpensOnlyWithoutPages(t *testing.T) {
 }
 
 func TestWebSearch(t *testing.T) {
+	t.Parallel()
 	web := &searchWeb{links: []agenttools.Link{
 		{Href: "https://duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.varle.lt%2Fserveriu-spintos%2F", Text: "Serverių spintos | Varle.lt"},
 		{Href: "https://html.duckduckgo.com/html/", Text: "DuckDuckGo"},
@@ -288,6 +294,7 @@ func TestWebSearch(t *testing.T) {
 }
 
 func TestEmptyPagesSayHowToOpenOne(t *testing.T) {
+	t.Parallel()
 	box, _ := webBox(t)
 	res, err := box.Call(t.Context(), toolbox.Caller{Kind: "owner"}, "web_pages", json.RawMessage(`{"display":2}`))
 	if err != nil || !strings.HasPrefix(res.Text, "[]\nNo page is open there: web_navigate") {
@@ -296,6 +303,7 @@ func TestEmptyPagesSayHowToOpenOne(t *testing.T) {
 }
 
 func TestHTTPFetchReadable(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/racks":

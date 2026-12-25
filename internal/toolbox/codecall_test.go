@@ -29,6 +29,7 @@ func (w *waitingCalls) WaitForTask(_ context.Context, in calls.WaitInput, who ca
 }
 
 func TestAWaitForACallNeedsTheOwnersSignIn(t *testing.T) {
+	t.Parallel()
 	st, err := store.Open(context.Background(), ":memory:")
 	if err != nil {
 		t.Fatal(err)

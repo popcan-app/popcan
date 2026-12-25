@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"image"
-	"image/color"
 	"image/png"
 	"math/rand/v2"
 	"slices"
@@ -26,13 +25,13 @@ import (
 
 func noise(t *testing.T, side int, alpha uint8) []byte {
 	t.Helper()
-	r := rand.New(rand.NewPCG(1, 2))
 	img := image.NewNRGBA(image.Rect(0, 0, side, side))
-	for i := range side * side {
-		img.Set(i%side, i/side, color.NRGBA{uint8(r.Uint32()), uint8(r.Uint32()), uint8(r.Uint32()), alpha})
+	_, _ = rand.NewChaCha8([32]byte{1, 2}).Read(img.Pix)
+	for i := 3; i < len(img.Pix); i += 4 {
+		img.Pix[i] = alpha
 	}
 	var b bytes.Buffer
-	if err := png.Encode(&b, img); err != nil {
+	if err := (&png.Encoder{CompressionLevel: png.NoCompression}).Encode(&b, img); err != nil {
 		t.Fatal(err)
 	}
 	return b.Bytes()
@@ -60,6 +59,7 @@ func maskedBox(t *testing.T, mask *signin.Mask) (*toolbox.Box, *widgets.Service,
 }
 
 func TestWidgetPreview(t *testing.T) {
+	t.Parallel()
 	box, w, a := previewBox(t)
 	ctx := t.Context()
 	reader := toolbox.Caller{Kind: "token", ID: "r", Can: scopes("widgets.read")}
@@ -130,6 +130,7 @@ func TestWidgetPreview(t *testing.T) {
 }
 
 func TestWidgetPreviewSaysWhatDefineSays(t *testing.T) {
+	t.Parallel()
 	box, _, _ := previewBox(t)
 	c := toolbox.Caller{Kind: "token", ID: "w", Can: scopes("widgets.read", "widgets.write")}
 	blocks := func(b string) string {
@@ -157,6 +158,7 @@ func TestWidgetPreviewSaysWhatDefineSays(t *testing.T) {
 }
 
 func TestCardsAreCheckedAgainstTheirTool(t *testing.T) {
+	t.Parallel()
 	call := func(name string, size int) toolbox.Tool {
 		return toolbox.Tool{Name: name, Schema: json.RawMessage(`{"type":"object"}`), Call: func(context.Context, toolbox.Caller, json.RawMessage) (toolbox.Result, error) {
 			return toolbox.Result{Text: "x", Card: &toolbox.Card{Name: "one", Data: json.RawMessage(`"` + strings.Repeat("x", size) + `"`)}}, nil
@@ -183,6 +185,7 @@ func TestCardsAreCheckedAgainstTheirTool(t *testing.T) {
 }
 
 func TestWidgetFaceTools(t *testing.T) {
+	t.Parallel()
 	box, _, a := previewBox(t)
 	ctx := t.Context()
 	c := toolbox.Caller{Kind: "token", ID: "w", Can: scopes("widgets.read", "widgets.write")}
@@ -233,6 +236,7 @@ func TestWidgetFaceTools(t *testing.T) {
 }
 
 func TestWidgetPreviewOfWhatIsStored(t *testing.T) {
+	t.Parallel()
 	box, w, _ := previewBox(t)
 	ctx := t.Context()
 	mine := widgets.Definition{Title: "Mine", Blocks: widgetdef.Blocks{&widgetdef.Text{Text: "Hello"}}}

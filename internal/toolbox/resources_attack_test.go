@@ -16,6 +16,7 @@ import (
 
 // TestCutsLeaveNoHalfValue moves a typed value over the place where a long text is cut.
 func TestCutsLeaveNoHalfValue(t *testing.T) {
+	t.Parallel()
 	st, err := store.Open(t.Context(), ":memory:")
 	if err != nil {
 		t.Fatal(err)

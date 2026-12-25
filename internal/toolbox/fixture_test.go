@@ -36,6 +36,7 @@ test("reads the replayed traffic", async () => { expect(await orders({})).toEqua
 `
 
 func TestSkillsFixture(t *testing.T) {
+	t.Parallel()
 	st, err := store.Open(t.Context(), ":memory:")
 	if err != nil {
 		t.Fatal(err)
@@ -151,6 +152,7 @@ test("waits for each request by its body", async () => { expect(await offers({})
 `
 
 func TestSkillsFixtureBatchKeepsParallelRequestsApart(t *testing.T) {
+	t.Parallel()
 	st, err := store.Open(t.Context(), ":memory:")
 	if err != nil {
 		t.Fatal(err)

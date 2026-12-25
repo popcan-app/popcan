@@ -37,6 +37,7 @@ func (h *heardVerdicts) Verdict(_ context.Context, chat string, v toolbox.Repair
 }
 
 func TestRepairVerdict(t *testing.T) {
+	t.Parallel()
 	agentCaller := toolbox.Caller{Kind: "agent", ID: "builtin", Can: func(s string) bool { return s == "skills.draft" }}
 	none, err := toolbox.Default(toolbox.Deps{})
 	if err != nil {
@@ -83,6 +84,7 @@ func TestRepairVerdict(t *testing.T) {
 }
 
 func TestTheRepairCardReadsOnlyItsOwnChat(t *testing.T) {
+	t.Parallel()
 	reader := toolbox.Caller{Kind: "agent", ID: "builtin", Can: func(s string) bool { return s == "skills.read" }}
 	box, err := toolbox.Default(toolbox.Deps{Repairs: &heardVerdicts{}})
 	if err != nil {

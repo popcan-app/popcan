@@ -41,6 +41,7 @@ func (f *fakeAppData) Diff(_ context.Context, _ string, profile int, since strin
 }
 
 func TestAppDataTools(t *testing.T) {
+	t.Parallel()
 	fa := &fakeAppData{}
 	box, err := toolbox.Default(toolbox.Deps{AppData: fa})
 	if err != nil {

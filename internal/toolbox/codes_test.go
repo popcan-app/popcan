@@ -37,6 +37,7 @@ func codesBox(t *testing.T) (*toolbox.Box, *signals.Service) {
 }
 
 func TestCodesWaitClaimsForTheLeasedLine(t *testing.T) {
+	t.Parallel()
 	box, sig := codesBox(t)
 	a := toolbox.Caller{Kind: "token", ID: "tok_a", Can: scopes("codes.read", "numbers.read", "devices.control", "devices.read")}
 	b := toolbox.Caller{Kind: "token", ID: "tok_b", Can: scopes("codes.read", "numbers.read", "devices.control", "devices.read")}
@@ -74,6 +75,7 @@ func TestCodesWaitClaimsForTheLeasedLine(t *testing.T) {
 }
 
 func TestSkillWorkToolsAreListedOnlyInTheirGroup(t *testing.T) {
+	t.Parallel()
 	box, _ := codesBox(t)
 	names := func(c toolbox.Caller, groups ...string) []string {
 		var out []string

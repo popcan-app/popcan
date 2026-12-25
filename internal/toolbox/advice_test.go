@@ -9,6 +9,7 @@ import (
 )
 
 func TestAWidgetWhoseTapNeedsWordsIsAdvised(t *testing.T) {
+	t.Parallel()
 	e := setup(t, false)
 	ctx := t.Context()
 	src := `import { fn, s } from "popcan"

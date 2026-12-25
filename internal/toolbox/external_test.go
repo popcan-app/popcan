@@ -38,6 +38,7 @@ func externalBox(t *testing.T, x toolbox.External) *toolbox.Box {
 func all(string) bool { return true }
 
 func TestExternalToolsReachOnlyTheOwnersAgent(t *testing.T) {
+	t.Parallel()
 	x := &fakeExternal{answer: "42", offers: []mcpclient.Offer{{Server: "notes", Tool: "find", Description: "Finds \"notes\"", Schema: json.RawMessage(`{"type":"object","properties":{"q":{"type":"string"}}}`), Mutates: false, Ask: true}}}
 	b := externalBox(t, x)
 	agent := toolbox.Caller{Kind: "agent", ID: "builtin", Can: all}
@@ -78,6 +79,7 @@ func TestExternalToolsReachOnlyTheOwnersAgent(t *testing.T) {
 }
 
 func TestExternalArgumentsAreChecked(t *testing.T) {
+	t.Parallel()
 	x := &fakeExternal{offers: []mcpclient.Offer{{Server: "notes", Tool: "find", Schema: json.RawMessage(`{"type":"object","properties":{"q":{"type":"string"}},"required":["q"]}`)}}}
 	b := externalBox(t, x)
 	agent := toolbox.Caller{Kind: "agent", ID: "builtin", Can: all}
@@ -90,6 +92,7 @@ func TestExternalArgumentsAreChecked(t *testing.T) {
 }
 
 func TestExternalFailuresAreTold(t *testing.T) {
+	t.Parallel()
 	x := &fakeExternal{offers: []mcpclient.Offer{{Server: "notes", Tool: "find"}}, answer: "server text", err: mcpclient.ErrToolError}
 	b := externalBox(t, x)
 	agent := toolbox.Caller{Kind: "agent", ID: "builtin", Can: all}
@@ -110,6 +113,7 @@ func TestExternalFailuresAreTold(t *testing.T) {
 }
 
 func TestExternalNames(t *testing.T) {
+	t.Parallel()
 	short := toolbox.ExternalName("gh", "list_issues")
 	if short != "ext__gh__list_issues" {
 		t.Fatal(short)
@@ -125,6 +129,7 @@ func TestExternalNames(t *testing.T) {
 }
 
 func TestAWithdrawnToolIsGone(t *testing.T) {
+	t.Parallel()
 	x := &fakeExternal{offers: []mcpclient.Offer{{Server: "notes", Tool: "find"}}}
 	b := externalBox(t, x)
 	agent := toolbox.Caller{Kind: "agent", ID: "builtin", Can: all}
@@ -135,6 +140,7 @@ func TestAWithdrawnToolIsGone(t *testing.T) {
 }
 
 func TestExternalArgumentsReachTheServerWhole(t *testing.T) {
+	t.Parallel()
 	x := &fakeExternal{offers: []mcpclient.Offer{{Server: "home", Tool: "turn_on", Schema: json.RawMessage(`{"type":"object","properties":{"device":{"type":"string"},"work":{"type":"string"}},"required":["device"]}`)}}}
 	b := externalBox(t, x)
 	agent := toolbox.Caller{Kind: "agent", ID: "builtin", Can: all}
@@ -147,6 +153,7 @@ func TestExternalArgumentsReachTheServerWhole(t *testing.T) {
 }
 
 func TestOnlyTheOwnersAgentReachesExternalTools(t *testing.T) {
+	t.Parallel()
 	for c, want := range map[*toolbox.Caller]bool{
 		{Kind: "agent", ID: "builtin"}:                true,
 		{Kind: "agent", ID: "builtin", Lite: true}:    false,

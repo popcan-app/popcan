@@ -23,6 +23,7 @@ func toolText(t *testing.T, e env, c toolbox.Caller, tool, args string) string {
 }
 
 func TestWorkspaceTools(t *testing.T) {
+	t.Parallel()
 	e := setup(t, false)
 	ctx := t.Context()
 	var names []string
@@ -76,6 +77,7 @@ func TestWorkspaceTools(t *testing.T) {
 }
 
 func TestWorkspaceToolsAccess(t *testing.T) {
+	t.Parallel()
 	e := setup(t, false)
 	ctx := t.Context()
 	reader := toolbox.Caller{Kind: "token", ID: "r", Can: scopes("skills.read", "skills.run")}
@@ -109,6 +111,7 @@ func TestWorkspaceToolsAccess(t *testing.T) {
 }
 
 func TestSecondEditorIsTold(t *testing.T) {
+	t.Parallel()
 	e := setup(t, false)
 	if _, err := e.sk.Save(t.Context(), "calc", scripthost.Files{"index.ts": calcIndex}, "Start", "Owner"); err != nil {
 		t.Fatal(err)
@@ -139,6 +142,7 @@ func FuzzWorkspaceRead(f *testing.F) {
 }
 
 func TestWorkspaceCardsShowTheCodeAndTheLines(t *testing.T) {
+	t.Parallel()
 	e := setup(t, false)
 	ctx := t.Context()
 	callJSON(t, e, author, "workspace_edit", `{"files":[{"path":"shared/money.ts","content":"export const rate = 2\n"}]}`)

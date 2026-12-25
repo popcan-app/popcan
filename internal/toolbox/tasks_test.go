@@ -53,6 +53,7 @@ type notice struct {
 }
 
 func TestTaskTools(t *testing.T) {
+	t.Parallel()
 	st, err := store.Open(t.Context(), ":memory:")
 	if err != nil {
 		t.Fatal(err)
@@ -151,6 +152,7 @@ func TestTaskTools(t *testing.T) {
 }
 
 func TestToolsOfATask(t *testing.T) {
+	t.Parallel()
 	st, err := store.Open(t.Context(), ":memory:")
 	if err != nil {
 		t.Fatal(err)

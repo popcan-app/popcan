@@ -13,6 +13,7 @@ import (
 )
 
 func TestNotificationsRecent(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	st, err := store.Open(ctx, ":memory:")
 	if err != nil {
@@ -76,6 +77,7 @@ func TestNotificationsRecent(t *testing.T) {
 }
 
 func TestNotificationsRecentWithholdsCodes(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	st, err := store.Open(ctx, ":memory:")
 	if err != nil {

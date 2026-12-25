@@ -45,6 +45,7 @@ func (b *bench) task(caller string) {
 }
 
 func TestExternalAgentRepairsTheOwnersTask(t *testing.T) {
+	t.Parallel()
 	b, rt := externalBench(t)
 	var tools []string
 	rt.Set(func(r *clifake.Runtime) {
@@ -79,6 +80,7 @@ func TestExternalAgentRepairsTheOwnersTask(t *testing.T) {
 }
 
 func TestExternalAgentRepairsWithItsFiles(t *testing.T) {
+	t.Parallel()
 	b, rt := externalBench(t)
 	const index = "workflows/promo/index.ts"
 	rt.Set(func(r *clifake.Runtime) {
@@ -115,6 +117,7 @@ func TestExternalAgentRepairsWithItsFiles(t *testing.T) {
 }
 
 func TestExternalAgentLeavesATokensTask(t *testing.T) {
+	t.Parallel()
 	b, rt := externalBench(t)
 	b.task("tok_1")
 	select {
@@ -132,6 +135,7 @@ func TestExternalAgentLeavesATokensTask(t *testing.T) {
 }
 
 func TestSkillToolsAppearOnceTheChatWorksOnASkill(t *testing.T) {
+	t.Parallel()
 	b, rt := externalBenchWith(t, false)
 	var before, after []string
 	rt.Set(func(r *clifake.Runtime) {

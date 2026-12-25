@@ -59,6 +59,7 @@ func text(t *testing.T, box *toolbox.Box, ctx context.Context, c toolbox.Caller,
 }
 
 func TestDigestAfterActions(t *testing.T) {
+	t.Parallel()
 	box, ws, r := observeBox(t)
 	w, _ := ws.Begin(work.KindChat, "agent:builtin", "chat", 0)
 	defer ws.End(w)
@@ -100,6 +101,7 @@ func TestDigestAfterActions(t *testing.T) {
 }
 
 func TestTrafficTools(t *testing.T) {
+	t.Parallel()
 	box, ws, r := observeBox(t)
 	w, _ := ws.Begin(work.KindChat, "agent:builtin", "chat", 0)
 	defer ws.End(w)
@@ -157,6 +159,7 @@ func TestTrafficTools(t *testing.T) {
 }
 
 func TestTrafficListAndWhyNothingWasFound(t *testing.T) {
+	t.Parallel()
 	box, ws, r := observeBox(t)
 	w, _ := ws.Begin(work.KindChat, "agent:builtin", "chat", 0)
 	defer ws.End(w)
@@ -192,6 +195,7 @@ func TestTrafficListAndWhyNothingWasFound(t *testing.T) {
 func itoa(n uint64) string { b, _ := json.Marshal(n); return string(b) }
 
 func TestTrafficToolGroups(t *testing.T) {
+	t.Parallel()
 	box, _, _ := observeBox(t)
 	c := toolbox.Caller{Kind: "agent", ID: "builtin", Can: scopes("devices.read")}
 	names := func(groups ...string) string {
@@ -234,6 +238,7 @@ func (r *replayRing) Replay(_ context.Context, wk string, id uint64, ch traffic.
 }
 
 func TestTrafficReplayTool(t *testing.T) {
+	t.Parallel()
 	m := slots.NewManager(nil, time.Now)
 	m.DisplaysPresent([]int{0})
 	ws := work.New(work.Options{Slots: m})

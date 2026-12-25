@@ -9,6 +9,7 @@ import (
 	"image"
 	"image/draw"
 	"image/png"
+	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -43,7 +44,7 @@ func qrPNG(t *testing.T, text string, ec string) []byte {
 		}
 	}
 	var b bytes.Buffer
-	_ = png.Encode(&b, img)
+	_ = (&png.Encoder{CompressionLevel: png.NoCompression}).Encode(&b, img)
 	return b.Bytes()
 }
 
@@ -81,6 +82,7 @@ func assetSetup(t *testing.T, body []byte) assetEnv {
 }
 
 func TestAssetsSave(t *testing.T) {
+	t.Parallel()
 	img := qrPNG(t, "https://example.com/offer", "Q")
 	e := assetSetup(t, img)
 	b64 := base64.StdEncoding.EncodeToString(img)
@@ -136,14 +138,9 @@ func TestAssetsSave(t *testing.T) {
 }
 
 func TestAssetsSaveLargeURL(t *testing.T) {
+	t.Parallel()
 	img := image.NewNRGBA(image.Rect(0, 0, 1400, 1000))
-	x := uint32(1)
-	for i := range img.Pix {
-		x ^= x << 13
-		x ^= x >> 17
-		x ^= x << 5
-		img.Pix[i] = byte(x)
-	}
+	_, _ = rand.NewChaCha8([32]byte{1, 2}).Read(img.Pix)
 	var b bytes.Buffer
 	if err := png.Encode(&b, img); err != nil {
 		t.Fatal(err)
@@ -159,6 +156,7 @@ func TestAssetsSaveLargeURL(t *testing.T) {
 }
 
 func TestImageCodes(t *testing.T) {
+	t.Parallel()
 	img := qrPNG(t, "LOYALTY-0042", "H")
 	e := assetSetup(t, img)
 	saved, err := e.svc.Save(t.Context(), "agent:x", img)
@@ -217,6 +215,7 @@ func TestImageCodes(t *testing.T) {
 }
 
 func TestAssetsSaveURLs(t *testing.T) {
+	t.Parallel()
 	e := assetSetup(t, qrPNG(t, "OFFER-1", "Q"))
 	c := toolbox.Caller{Kind: "token", ID: "a", Can: scopes("widgets.write", "net.fetch")}
 	res, err := e.box.Call(t.Context(), c, "assets_save", json.RawMessage(`{"urls":["`+e.srv.URL+`/a.png","`+e.srv.URL+`/page","`+e.srv.URL+`/b.png"]}`))

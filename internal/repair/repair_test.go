@@ -311,6 +311,7 @@ func (b *bench) repaired() repair.Repair {
 }
 
 func TestRepairFixesAndResumes(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name         string
 		agentResumes bool
@@ -358,6 +359,7 @@ func TestRepairFixesAndResumes(t *testing.T) {
 var notes = []skills.FileChange{{Path: "notes.md", Content: new("Mine")}}
 
 func TestRepairYieldsToALiveEditor(t *testing.T) {
+	t.Parallel()
 	b := newBench(t, "")
 	b.model.stuck = make(chan struct{})
 	failed := b.claim()
@@ -385,6 +387,7 @@ func TestRepairYieldsToALiveEditor(t *testing.T) {
 }
 
 func TestNoRepairWhileTheSkillIsEdited(t *testing.T) {
+	t.Parallel()
 	for _, policy := range []string{"", "ask"} {
 		b := newBench(t, policy)
 		live := skills.Caller{Kind: "token", ID: "tok_1"}
@@ -422,6 +425,7 @@ func TestNoRepairWhileTheSkillIsEdited(t *testing.T) {
 }
 
 func TestRepairPolicyAndLimits(t *testing.T) {
+	t.Parallel()
 	t.Run("off", func(t *testing.T) {
 		b := newBench(t, "off")
 		b.claim()
@@ -538,6 +542,7 @@ func TestRepairPolicyAndLimits(t *testing.T) {
 }
 
 func TestARepairedRunOfAClientIsNotResumedAsTheAgent(t *testing.T) {
+	t.Parallel()
 	b := newBench(t, "")
 	b.caller = skills.Caller{Kind: "agent", ID: "tok_client"}
 	failed := b.claim()
@@ -565,6 +570,7 @@ export const claim = fn({ why: "Claim", needs: ["devices", "devices.control"], m
 `
 
 func TestAHandoffIsARepair(t *testing.T) {
+	t.Parallel()
 	b := newBenchFrom(t, handed, "", nil, false)
 	failed := b.claim()
 	if failed.Status != runs.StatusFailed || failed.Failure == nil || failed.Failure.Kind != skills.FailedHandoff || failed.Failure.Message != "The tab Promoz is gone" {
@@ -587,6 +593,7 @@ func TestAHandoffIsARepair(t *testing.T) {
 }
 
 func TestAHandoffKeepsTheRulesOfRepairs(t *testing.T) {
+	t.Parallel()
 	b := newBenchFrom(t, handed, "", nil, false)
 	b.caller = skills.Caller{Kind: "agent", ID: "tok_client"}
 	failed := b.claim()
@@ -599,6 +606,7 @@ func TestAHandoffKeepsTheRulesOfRepairs(t *testing.T) {
 }
 
 func TestTheRepairOfAHooksRunAsksTheOwner(t *testing.T) {
+	t.Parallel()
 	b := newBenchFrom(t, handed, "", nil, false)
 	r, err := b.runs.Submit(t.Context(), runs.Request{Ref: "promo#claim", Caller: b.caller, CallerLabel: "Widget", Event: "mail"})
 	if err != nil {
@@ -629,6 +637,7 @@ export const claim = fn({ why: "Claim", needs: ["devices", "devices.control"], m
 `
 
 func TestAHandoffNeverRepeatsWhatItSent(t *testing.T) {
+	t.Parallel()
 	b := newBenchFrom(t, handedAfterSending, "", nil, false)
 	b.model.resume = true
 	failed := b.claim()
@@ -643,6 +652,7 @@ func TestAHandoffNeverRepeatsWhatItSent(t *testing.T) {
 }
 
 func TestAHandoffDoesNotLoop(t *testing.T) {
+	t.Parallel()
 	b := newBenchFrom(t, strings.ReplaceAll(handed, `.endsWith("z")`, `.length > 0`), "", nil, false)
 	repairs := 0
 	for range 5 {
@@ -662,6 +672,7 @@ func TestAHandoffDoesNotLoop(t *testing.T) {
 }
 
 func TestALongReasonLeavesTheRules(t *testing.T) {
+	t.Parallel()
 	b := newBenchFrom(t, strings.Replace(handed, "The tab Promoz is gone", strings.Repeat("Le bouton à côté disparu ", 40), 1), "", nil, false)
 	b.claim()
 	b.repaired()
@@ -671,6 +682,7 @@ func TestALongReasonLeavesTheRules(t *testing.T) {
 }
 
 func TestTheInboxDoesNotQuoteTheEvent(t *testing.T) {
+	t.Parallel()
 	b := newBenchFrom(t, handed, "ask", nil, false)
 	for event, quoted := range map[string]bool{"": true, "mail": false} {
 		b.asks.mu.Lock()

@@ -23,6 +23,7 @@ func (l loosened) FixReasons(_ context.Context, slug, from, to string) []string 
 }
 
 func TestTheReportSaysWhatTheFixLoosened(t *testing.T) {
+	t.Parallel()
 	const weak = `checkpoint "promos" is removed or weaker`
 	for _, reasons := range [][]string{nil, {weak}} {
 		st := openStore(t)
@@ -44,6 +45,7 @@ func TestTheReportSaysWhatTheFixLoosened(t *testing.T) {
 }
 
 func TestARepairThatIsNotDoneHasNothingToCheck(t *testing.T) {
+	t.Parallel()
 	st := openStore(t)
 	s := New(Deps{Q: st.Q, Skills: loosened{reasons: []string{"weaker"}}, Now: func() time.Time { return at0 }})
 	fixedRepair(t, st.Q, at0)

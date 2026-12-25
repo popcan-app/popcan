@@ -36,6 +36,7 @@ func manyFunctions(t *testing.T, sk *skills.Service, n int) {
 }
 
 func TestFunctionsPastTheCapStayReachable(t *testing.T) {
+	t.Parallel()
 	e := setup(t, false)
 	manyFunctions(t, e.sk, toolbox.MaxFunctionTools+3)
 	ctx := t.Context()
@@ -81,6 +82,7 @@ func TestFunctionsPastTheCapStayReachable(t *testing.T) {
 }
 
 func TestLiteRunsStayTheCallersOwn(t *testing.T) {
+	t.Parallel()
 	e := setup(t, false)
 	manyFunctions(t, e.sk, 1)
 	ctx := t.Context()

@@ -31,6 +31,7 @@ func walletCard(t *testing.T, res toolbox.Result) walletCardData {
 }
 
 func TestWalletCardDrawsALoyaltyCode(t *testing.T) {
+	t.Parallel()
 	box, _ := walletSetup(t)
 	c := walletAgent("wallet.read", "wallet.write")
 	res, err := box.Call(toolbox.WithOrigin(t.Context(), "https://phone.example"), c, "wallet_upsert",
@@ -50,6 +51,7 @@ func TestWalletCardDrawsALoyaltyCode(t *testing.T) {
 
 // A ticket or a coupon opens with a tap in Popcan, and its maker may have repeated the code in other words.
 func TestWalletCardLeavesCodesInPopcan(t *testing.T) {
+	t.Parallel()
 	box, _ := walletSetup(t)
 	c := walletAgent("wallet.read", "wallet.write")
 	for kind, code := range map[string]string{"ticket": "QX 471-902", "order": "QX 471-902", "giftcard": "QX 471-902", "promo": "QX 471-902", "pass": "QX 471-902"} {
@@ -78,6 +80,7 @@ func TestWalletCardLeavesCodesInPopcan(t *testing.T) {
 }
 
 func TestWalletCardOfAnEmptyAndALongList(t *testing.T) {
+	t.Parallel()
 	box, _ := walletSetup(t)
 	c := walletAgent("wallet.read", "wallet.write")
 	res, err := box.Call(t.Context(), c, "wallet_list", json.RawMessage(`{"kind":"order"}`))

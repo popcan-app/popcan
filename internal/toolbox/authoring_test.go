@@ -57,6 +57,7 @@ func approveAll(t *testing.T, sk *skills.Service, slug string) {
 }
 
 func TestAuthoringGroups(t *testing.T) {
+	t.Parallel()
 	e := setup(t, false)
 	names := func(groups ...string) []string {
 		out := []string{}
@@ -83,6 +84,7 @@ func TestAuthoringGroups(t *testing.T) {
 }
 
 func TestAuthoringFlow(t *testing.T) {
+	t.Parallel()
 	e := setup(t, false)
 	ctx := t.Context()
 	if _, err := e.sk.Save(ctx, "calc", scripthost.Files{"index.ts": calcIndex}, "Start", "Owner"); err != nil {
@@ -184,6 +186,7 @@ func (f *fakeAsker) Answer(_ context.Context, c toolbox.Caller, id string, _ tim
 }
 
 func TestAskOwner(t *testing.T) {
+	t.Parallel()
 	f := &fakeAsker{}
 	box, err := toolbox.Default(toolbox.Deps{Owner: f})
 	if err != nil {
@@ -209,6 +212,7 @@ func TestAskOwner(t *testing.T) {
 }
 
 func TestFinishedRunsAnswerTheirLastLogs(t *testing.T) {
+	t.Parallel()
 	e := setup(t, false)
 	src := `import { fn, log, warn } from "popcan"
 export const meta = { name: "Logs" }
@@ -234,6 +238,7 @@ export const many = fn({ why: "Many" }, () => {
 }
 
 func TestSkillsTypesIndexAndNames(t *testing.T) {
+	t.Parallel()
 	e := setup(t, false)
 	idx, err := e.box.Call(t.Context(), author, "skills_types", nil)
 	if err != nil || idx.Text != skills.TypesIndex() {
@@ -258,6 +263,7 @@ type skillCard struct {
 }
 
 func TestSkillCards(t *testing.T) {
+	t.Parallel()
 	e := setup(t, false)
 	call := func(tool string, args any) skillCard {
 		t.Helper()

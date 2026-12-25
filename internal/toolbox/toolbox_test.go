@@ -75,6 +75,7 @@ func setup(t *testing.T, withDevices bool) env {
 var owner = toolbox.Caller{Kind: "owner", Label: "You"}
 
 func TestScopes(t *testing.T) {
+	t.Parallel()
 	e := setup(t, true)
 	reader := toolbox.Caller{Kind: "token", ID: "tok_a", Can: scopes("devices.read")}
 	names := map[string]bool{}
@@ -121,6 +122,7 @@ func TestScopes(t *testing.T) {
 }
 
 func TestDevicesUnavailable(t *testing.T) {
+	t.Parallel()
 	e := setup(t, false)
 	_, err := e.box.Call(t.Context(), owner, "device_status", nil)
 	if !errors.Is(err, agenttools.ErrUnavailable) || toolbox.Message(err) != err.Error() {
@@ -129,6 +131,7 @@ func TestDevicesUnavailable(t *testing.T) {
 }
 
 func TestDeviceTools(t *testing.T) {
+	t.Parallel()
 	e := setup(t, true)
 	ctx := t.Context()
 	res, err := e.box.Call(ctx, owner, "device_ui_tree", json.RawMessage(`{}`))
@@ -170,6 +173,7 @@ func TestDeviceTools(t *testing.T) {
 }
 
 func TestSkills(t *testing.T) {
+	t.Parallel()
 	e := setup(t, false)
 	ctx := t.Context()
 	src := `import { fn, s } from "popcan"
@@ -204,6 +208,7 @@ export const add = fn({ why: "add", params: s.object({ a: s.number() }) }, ({ a 
 }
 
 func TestMemoryAndWidgetsAreIsolated(t *testing.T) {
+	t.Parallel()
 	e := setup(t, false)
 	ctx := t.Context()
 	a := toolbox.Caller{Kind: "token", ID: "tok_A", Can: scopes("data.read", "data.write", "widgets.read", "widgets.write")}
@@ -233,6 +238,7 @@ func TestMemoryAndWidgetsAreIsolated(t *testing.T) {
 }
 
 func TestImages(t *testing.T) {
+	t.Parallel()
 	e := setup(t, false)
 	var buf bytes.Buffer
 	_ = png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 40, 20)))
@@ -254,6 +260,7 @@ func TestImages(t *testing.T) {
 }
 
 func TestPanicAndMessages(t *testing.T) {
+	t.Parallel()
 	box, err := toolbox.New(toolbox.Tool{
 		Name: "boom", Schema: json.RawMessage(`{"type":"object"}`),
 		Call: func(_ context.Context, _ toolbox.Caller, args json.RawMessage) (toolbox.Result, error) {
@@ -286,6 +293,7 @@ func TestPanicAndMessages(t *testing.T) {
 }
 
 func TestArgsErrorNamesPropertyAndWorkIsDropped(t *testing.T) {
+	t.Parallel()
 	var got string
 	box, err := toolbox.New(toolbox.Tool{
 		Name: "plain", Schema: json.RawMessage(`{"type":"object","properties":{"card":{"type":"string"}},"additionalProperties":false}`),
@@ -307,6 +315,7 @@ func TestArgsErrorNamesPropertyAndWorkIsDropped(t *testing.T) {
 }
 
 func TestWidgetTools(t *testing.T) {
+	t.Parallel()
 	e := setup(t, false)
 	ctx := t.Context()
 	res, err := e.box.Call(ctx, owner, "widgets_schema", nil)
@@ -342,6 +351,7 @@ func TestWidgetTools(t *testing.T) {
 }
 
 func TestAViewIsListedAndNeverCalled(t *testing.T) {
+	t.Parallel()
 	e := setup(t, false)
 	ctx := t.Context()
 	files := scripthost.Files{

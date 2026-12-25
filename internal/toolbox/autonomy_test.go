@@ -35,6 +35,7 @@ export const refresh = fn({ why: "Refresh the IKI card", needs: ["devices", "dev
 var agentRights = []string{"skills.read", "skills.run", "skills.draft", "devices.read", "devices.control", "widgets.read", "widgets.write", "wallet.read", "wallet.write", "data.read", "data.write", "inbox.write", "tasks.write"}
 
 func TestOwnerTaskBecomesAScheduledSkill(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	st, err := store.Open(ctx, ":memory:")
 	if err != nil {

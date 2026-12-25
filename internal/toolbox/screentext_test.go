@@ -14,6 +14,7 @@ import (
 )
 
 func TestScreenTextOff(t *testing.T) {
+	t.Parallel()
 	allow := false
 	dev := fake.New()
 	dev.SetTree(agenttools.UINode{Class: "android.widget.Button", Text: "Secret balance 1,234", Desc: "account", Resource: "app:id/balance"})

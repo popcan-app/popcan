@@ -6,6 +6,7 @@ import (
 )
 
 func TestButtonsOfAClientFailClosed(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	client := Caller{Kind: "agent", ID: "tok_x", Client: "tok_x", Can: func(string) bool { return true }}
 	for _, ref := range []string{"a#b", "nonsense", "A#B", "a#meta"} {

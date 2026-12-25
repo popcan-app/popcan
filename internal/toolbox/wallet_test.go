@@ -49,6 +49,7 @@ func walletAgent(scopes ...string) toolbox.Caller {
 }
 
 func TestWalletToolsScopes(t *testing.T) {
+	t.Parallel()
 	box, _ := walletSetup(t)
 	want := map[string]string{"wallet_list": "wallet.read", "wallet_upsert": "wallet.write", "wallet_offers_set": "wallet.write", "wallet_remove": "wallet.write"}
 	for name, scope := range want {
@@ -67,6 +68,7 @@ func TestWalletToolsScopes(t *testing.T) {
 }
 
 func TestWalletToolsCardAndOffers(t *testing.T) {
+	t.Parallel()
 	box, svc := walletSetup(t)
 	a := walletAgent("wallet.read", "wallet.write")
 	up := walletCall[wallet.Upserted](t, box, a, "wallet_upsert", `{"key":"greenleaf","kind":"card","title":"Greenleaf","number":"4006381333931","codeFormat":"ean13","balance":"120","unit":"pts","actions":{"refresh":"greenleaf#offers"}}`)
@@ -101,6 +103,7 @@ func TestWalletToolsCardAndOffers(t *testing.T) {
 }
 
 func TestWalletListHidesOthersKeys(t *testing.T) {
+	t.Parallel()
 	box, svc := walletSetup(t)
 	if _, err := svc.Upsert(t.Context(), "skill:shop", wallet.Keyed{Key: "greenleaf", Kind: wallet.KindCard, Title: "Greenleaf"}, wallet.WalletActor{Kind: "skill", Name: "shop"}); err != nil {
 		t.Fatal(err)
@@ -118,6 +121,7 @@ func TestWalletListHidesOthersKeys(t *testing.T) {
 }
 
 func TestWalletToolsRefuse(t *testing.T) {
+	t.Parallel()
 	box, svc := walletSetup(t)
 	a := walletAgent("wallet.read", "wallet.write")
 	owners, err := svc.Create(t.Context(), wallet.WalletInput{Kind: wallet.KindCard, Title: "Owner's"}, wallet.WalletActor{Kind: "you"})
@@ -142,6 +146,7 @@ func TestWalletToolsRefuse(t *testing.T) {
 }
 
 func TestWalletActor(t *testing.T) {
+	t.Parallel()
 	ext := chatref.With(t.Context(), chatref.Ref{Chat: "chat_1", Agent: "Claude Code", Connection: "ext_claude", External: true})
 	builtin := chatref.With(t.Context(), chatref.Ref{Chat: "chat_2", Agent: "The built-in agent", Connection: "conn_1"})
 	agent := toolbox.Caller{Kind: "agent", ID: "builtin", Label: "Built-in agent"}
@@ -165,6 +170,7 @@ func TestWalletActor(t *testing.T) {
 }
 
 func TestWalletUpsertByExternalAgent(t *testing.T) {
+	t.Parallel()
 	box, _ := walletSetup(t)
 	a := walletAgent("wallet.read", "wallet.write")
 	ctx := chatref.With(t.Context(), chatref.Ref{Chat: "chat_1", Agent: "Claude Code", Connection: "ext_claude", External: true})
@@ -182,6 +188,7 @@ func TestWalletUpsertByExternalAgent(t *testing.T) {
 }
 
 func TestWalletOfferByHandHintsAtSkillAndOffersSet(t *testing.T) {
+	t.Parallel()
 	box, _ := walletSetup(t)
 	a := walletAgent("wallet.read", "wallet.write")
 	card := `{"key":"shop","kind":"card","title":"Shop"}`
@@ -214,6 +221,7 @@ func TestWalletOfferByHandHintsAtSkillAndOffersSet(t *testing.T) {
 }
 
 func TestWalletOffersSetNamesANullOffer(t *testing.T) {
+	t.Parallel()
 	box, _ := walletSetup(t)
 	_, err := box.Call(t.Context(), walletAgent("wallet.write"), "wallet_offers_set", json.RawMessage(`{"card":"iki:card","offers":[null]}`))
 	if !errors.Is(err, toolbox.ErrArgs) || !strings.HasSuffix(err.Error(), "$.offers[0] must be an object (an offer: {key, title, ...}); got null") {

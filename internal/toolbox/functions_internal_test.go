@@ -12,6 +12,7 @@ import (
 var toolName = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,48}$`)
 
 func TestFunctionNames(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("com-example-", 4) + "shop"
 	for ref, want := range map[string]string{
 		"greeter#hello":          "greeter__hello",
@@ -30,6 +31,7 @@ func TestFunctionNames(t *testing.T) {
 }
 
 func TestNamesThatMeetAreToldApartTheSameWay(t *testing.T) {
+	t.Parallel()
 	same := func(ref string, hash int) string {
 		if hash == nameHash {
 			return "x__same"

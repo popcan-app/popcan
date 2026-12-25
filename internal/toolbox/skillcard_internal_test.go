@@ -24,6 +24,7 @@ func hunk(lines int) string {
 }
 
 func TestPatchesAreCutInWholeLines(t *testing.T) {
+	t.Parallel()
 	if a, r := countPatch("--- a/x\n+++ b/x\n@@ -1 +1,2 @@\n--- old\n+++ new\n+more\n same\n\\ No newline at end of file\n"); a != 2 || r != 1 {
 		t.Fatal("lines that look like a header are not counted", a, r)
 	}
@@ -43,6 +44,7 @@ func TestPatchesAreCutInWholeLines(t *testing.T) {
 }
 
 func TestALargeChangeKeepsTheCodeFirst(t *testing.T) {
+	t.Parallel()
 	diff := []skills.FileDiff{{Path: "fixtures/tapes.json", Status: "modified", Patch: hunk(4000)}}
 	for i := range 80 {
 		diff = append(diff, skills.FileDiff{Path: "part" + strconv.Itoa(i) + ".ts", Status: "added", Patch: hunk(2000)})
@@ -64,6 +66,7 @@ func TestALargeChangeKeepsTheCodeFirst(t *testing.T) {
 }
 
 func TestAReviewLinksToPopcanInsideThePanelToo(t *testing.T) {
+	t.Parallel()
 	for _, origin := range []string{"", "https://phone.example"} {
 		res, err := Deps{}.withSkillCard(WithOrigin(t.Context(), origin), Result{Text: "{}"}, "calc", diffReview, nil, nil)
 		if err != nil || !strings.Contains(string(res.Card.Data), `"link":"`+origin+`/skills/calc"`) {
@@ -74,6 +77,7 @@ func TestAReviewLinksToPopcanInsideThePanelToo(t *testing.T) {
 
 // A client may give its model the data instead of the text, and a draft is saved many times.
 func TestTheLinesOfADiffStayOutOfAModelsWay(t *testing.T) {
+	t.Parallel()
 	diff := []skills.FileDiff{{Path: "index.ts", Status: "added", Patch: hunk(300)}, {Path: "more.ts", Status: "added", Patch: hunk(300)}}
 	for text, want := range map[string]string{`{"saved":true}`: `"saved":true`, "diff --git a b": `"text":"diff --git a b"`} {
 		res, err := Deps{}.withSkillCard(t.Context(), Result{Text: text}, "calc", diffSaved, diff, nil)
@@ -91,6 +95,7 @@ func TestTheLinesOfADiffStayOutOfAModelsWay(t *testing.T) {
 }
 
 func TestBriefIsMasked(t *testing.T) {
+	t.Parallel()
 	box, err := New(Tool{Name: "show", Schema: json.RawMessage(`{"type":"object"}`), Card: &CardSpec{Name: "one"}, Call: func(context.Context, Caller, json.RawMessage) (Result, error) {
 		both := json.RawMessage(`{"line":"hunter2-horse"}`)
 		return Result{Card: &Card{Name: "one", Data: both, Brief: both}}, nil

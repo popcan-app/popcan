@@ -15,6 +15,7 @@ import (
 )
 
 func TestNotificationsOfKeptAppsAreTheOwners(t *testing.T) {
+	t.Parallel()
 	st, err := store.Open(t.Context(), ":memory:")
 	if err != nil {
 		t.Fatal(err)
@@ -61,6 +62,7 @@ func TestNotificationsOfKeptAppsAreTheOwners(t *testing.T) {
 }
 
 func TestUITreeTellsSensitiveAndMoving(t *testing.T) {
+	t.Parallel()
 	dev := fake.New()
 	box, err := toolbox.Default(toolbox.Deps{Devices: dev})
 	if err != nil {

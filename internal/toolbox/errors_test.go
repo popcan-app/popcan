@@ -11,6 +11,7 @@ import (
 )
 
 func TestMessageKeepsTheDetail(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		err  error
 		want string
@@ -26,6 +27,7 @@ func TestMessageKeepsTheDetail(t *testing.T) {
 }
 
 func TestPinErrorSaysWhy(t *testing.T) {
+	t.Parallel()
 	done := runs.SkillRun{Status: runs.StatusDone}
 	for _, c := range []struct {
 		r    runs.SkillRun

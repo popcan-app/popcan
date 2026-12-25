@@ -3,7 +3,6 @@ package skills
 import (
 	"bytes"
 	"image"
-	"image/color"
 	"image/png"
 	"math/rand/v2"
 	"testing"
@@ -13,15 +12,13 @@ import (
 )
 
 func noise(t *testing.T, w, h int) []byte {
-	r := rand.New(rand.NewPCG(1, 2))
 	pic := image.NewRGBA(image.Rect(0, 0, w, h))
-	for y := range h {
-		for x := range w {
-			pic.Set(x, y, color.RGBA{uint8(r.Uint32()), uint8(r.Uint32()), uint8(r.Uint32()), 255})
-		}
+	_, _ = rand.NewChaCha8([32]byte{1, 2}).Read(pic.Pix)
+	for i := 3; i < len(pic.Pix); i += 4 {
+		pic.Pix[i] = 255
 	}
 	var buf bytes.Buffer
-	if err := png.Encode(&buf, pic); err != nil {
+	if err := (&png.Encoder{CompressionLevel: png.NoCompression}).Encode(&buf, pic); err != nil {
 		t.Fatal(err)
 	}
 	if buf.Len() <= maxScreenshotBytes {

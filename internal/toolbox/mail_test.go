@@ -91,6 +91,7 @@ func mailBox(t *testing.T, f *fakeMail, o toolbox.Asker) *toolbox.Box {
 }
 
 func TestMailToolsNeedTheirScopes(t *testing.T) {
+	t.Parallel()
 	names := func(c toolbox.Caller) []string {
 		var out []string
 		for _, tl := range mailBox(t, &fakeMail{}, &pickOwner{}).List(c) {
@@ -118,6 +119,7 @@ func TestMailToolsNeedTheirScopes(t *testing.T) {
 }
 
 func TestMailSearchAndWait(t *testing.T) {
+	t.Parallel()
 	f := &fakeMail{reads: mail.ReadCodes, hits: []toolbox.MailHit{{ID: "m1", Subject: "Order"}}}
 	box := mailBox(t, f, &pickOwner{})
 	got, err := call(t, box, owner, "mail_search", `{"query":"order","since":1000}`)
@@ -144,6 +146,7 @@ func TestMailSearchAndWait(t *testing.T) {
 }
 
 func TestMailAddressLetsTheOwnerPick(t *testing.T) {
+	t.Parallel()
 	f := &fakeMail{address: toolbox.SiteAddress{Site: "shop.example", Choose: []string{"a@example.com", "b@example.com"}}}
 	o := &pickOwner{answer: asks.Ask{ID: "ask_1", Status: asks.StatusPending}}
 	box := mailBox(t, f, o)
@@ -164,6 +167,7 @@ func TestMailAddressLetsTheOwnerPick(t *testing.T) {
 }
 
 func TestLinkOpenRunsInTheCallersWork(t *testing.T) {
+	t.Parallel()
 	f := &fakeMail{opened: linkopen.Answer{Status: linkopen.StatusOpened, Site: "shop.example", Page: "p1", Next: "go on"}}
 	box := mailBox(t, f, &pickOwner{})
 	res, err := box.Call(t.Context(), owner, "link_open", json.RawMessage(`{"id":"sg_1"}`))

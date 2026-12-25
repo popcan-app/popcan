@@ -83,6 +83,7 @@ func token(list ...string) toolbox.Caller {
 }
 
 func TestResourcesOfTheWorkspace(t *testing.T) {
+	t.Parallel()
 	box, mask, _ := texts(t)
 	ctx, c := t.Context(), token("skills.read")
 	list, err := box.Resources(ctx, c)
@@ -136,6 +137,7 @@ func TestResourcesOfTheWorkspace(t *testing.T) {
 }
 
 func TestResourcesAreForFullTokensOnly(t *testing.T) {
+	t.Parallel()
 	box, _, _ := texts(t)
 	ctx := t.Context()
 	all := []string{"skills.read", "skills.run", "skills.draft"}
@@ -176,6 +178,7 @@ func TestResourcesAreForFullTokensOnly(t *testing.T) {
 }
 
 func TestAnExampleIsOneText(t *testing.T) {
+	t.Parallel()
 	box, _, _ := texts(t)
 	text, mime, err := box.ReadResource(t.Context(), token("skills.read"), "popcan://examples/weather-now")
 	if err != nil || mime != "text/markdown" || !strings.HasPrefix(text, "# Weather now") {
@@ -192,6 +195,7 @@ func TestAnExampleIsOneText(t *testing.T) {
 }
 
 func TestTraceResource(t *testing.T) {
+	t.Parallel()
 	box, _, traces := texts(t)
 	ctx, c := t.Context(), token("skills.run")
 	for i := range 450 {
@@ -241,6 +245,7 @@ func TestTraceResource(t *testing.T) {
 }
 
 func TestPrompts(t *testing.T) {
+	t.Parallel()
 	box, _, _ := texts(t)
 	ctx, c := t.Context(), token("skills.read", "skills.run", "skills.draft")
 	if len(box.Prompts(c)) != 2 {

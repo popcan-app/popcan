@@ -33,6 +33,7 @@ func (r *tries) RetryAt(context.Context, string, time.Time) bool { r.n++; return
 func (r *tries) Seed() string                                    { return "seed" }
 
 func TestLocalAndUnscheduledTransientFailuresStayWithTheOwner(t *testing.T) {
+	t.Parallel()
 	st, err := store.Open(t.Context(), ":memory:")
 	if err != nil {
 		t.Fatal(err)

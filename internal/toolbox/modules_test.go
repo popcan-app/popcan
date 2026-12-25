@@ -13,6 +13,7 @@ import (
 )
 
 func TestExamplesAndGuidesAreReadByAnyReader(t *testing.T) {
+	t.Parallel()
 	e := setup(t, false)
 	ctx, c := t.Context(), toolbox.Caller{Kind: "token", ID: "tok_r", Can: scopes("skills.read")}
 	res, err := e.box.Call(ctx, c, "examples_search", json.RawMessage(`{"query":"weather"}`))
@@ -77,6 +78,7 @@ export default defineWidget({
 }
 
 func TestVariantsAreShownAndOnlyTheOwnerChooses(t *testing.T) {
+	t.Parallel()
 	e := setup(t, false)
 	ctx := t.Context()
 	agent := toolbox.Caller{Kind: "token", ID: "tok_a", Can: scopes("skills.read", "skills.draft")}
@@ -134,6 +136,7 @@ func TestVariantsAreShownAndOnlyTheOwnerChooses(t *testing.T) {
 }
 
 func TestVariantsAreNeverOfferedToLiteCallersOrClients(t *testing.T) {
+	t.Parallel()
 	e := setup(t, false)
 	all := scopes("skills.read", "skills.draft", "skills.write", "skills.run")
 	lite := toolbox.Caller{Kind: "token", ID: "tok_l", Lite: true, Can: all}
@@ -152,6 +155,7 @@ func TestVariantsAreNeverOfferedToLiteCallersOrClients(t *testing.T) {
 }
 
 func TestModuleHistoryAndDiff(t *testing.T) {
+	t.Parallel()
 	e := setup(t, false)
 	ctx := t.Context()
 	one := `import { defineWidget, Face } from "popcan/widgets"

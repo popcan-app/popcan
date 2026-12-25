@@ -20,6 +20,7 @@ import (
 )
 
 func TestCropOutsideTheImageSaysItsSize(t *testing.T) {
+	t.Parallel()
 	st, err := store.Open(t.Context(), ":memory:")
 	if err != nil {
 		t.Fatal(err)
@@ -50,6 +51,7 @@ func TestCropOutsideTheImageSaysItsSize(t *testing.T) {
 }
 
 func TestDeviceToolsDefaultToTheDisplayTheWorkHolds(t *testing.T) {
+	t.Parallel()
 	m := slots.NewManager(nil, time.Now)
 	m.DisplaysPresent([]int{0, 2})
 	ws := work.New(work.Options{Slots: m})
@@ -76,6 +78,7 @@ func TestDeviceToolsDefaultToTheDisplayTheWorkHolds(t *testing.T) {
 }
 
 func TestUITreeSaysWhenTheDeviceCutIt(t *testing.T) {
+	t.Parallel()
 	dev := fake.New()
 	box, err := toolbox.Default(toolbox.Deps{Devices: dev})
 	if err != nil {
@@ -99,6 +102,7 @@ func (refusing) Tap(context.Context, int, int, int) error {
 }
 
 func TestRefusedTapReachesTheAgent(t *testing.T) {
+	t.Parallel()
 	box, err := toolbox.Default(toolbox.Deps{Devices: refusing{fake.New()}})
 	if err != nil {
 		t.Fatal(err)

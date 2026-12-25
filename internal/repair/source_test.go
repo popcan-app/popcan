@@ -95,6 +95,7 @@ func (b sourceBench) settled(n int) {
 }
 
 func TestAConfirmedBreakOfASourceIsRepairedAndWatched(t *testing.T) {
+	t.Parallel()
 	b := newSourceBench(t, "")
 	b.model.resume = true
 	failed := b.claim()
@@ -121,6 +122,7 @@ func TestAConfirmedBreakOfASourceIsRepairedAndWatched(t *testing.T) {
 }
 
 func TestAnOutageOfASourceNeverReachesAnAgent(t *testing.T) {
+	t.Parallel()
 	b := newSourceBench(t, "")
 	b.down.Store(true)
 	for range 2 * repair.EscalateAttempts {
@@ -136,6 +138,7 @@ func TestAnOutageOfASourceNeverReachesAnAgent(t *testing.T) {
 }
 
 func TestASourceNobodySeesStartsNoRepair(t *testing.T) {
+	t.Parallel()
 	b := newSourceBench(t, "")
 	b.shown.Store(false)
 	b.claim()
@@ -152,6 +155,7 @@ func TestASourceNobodySeesStartsNoRepair(t *testing.T) {
 }
 
 func TestASourceIsRepairedOnceForAFailureOfItsCode(t *testing.T) {
+	t.Parallel()
 	b := newSourceBench(t, "")
 	b.model.verdict = "upstream"
 	b.claim()
@@ -172,6 +176,7 @@ var tapsThenLooks = strings.Replace(promo, `() => checkpoint("promos", { ui: { t
 	`() => { devices.tap(0, 2, 2); return checkpoint("promos", { ui: { text: "Promoz" }, timeoutMs: 50 }).node.text })`, 1)
 
 func TestAnUnconfirmedBreakOfASourceAsksNobody(t *testing.T) {
+	t.Parallel()
 	for name, then := range map[string]func(b sourceBench){
 		"an outage at the second try": func(b sourceBench) { b.down.Store(true) },
 		"hidden meanwhile":            func(b sourceBench) { b.shown.Store(false) },
@@ -197,6 +202,7 @@ func TestAnUnconfirmedBreakOfASourceAsksNobody(t *testing.T) {
 }
 
 func TestAFlakySourceIsReportedOnlyAFewTimesADay(t *testing.T) {
+	t.Parallel()
 	b := newSourceBench(t, "")
 	for i := range repair.MaxFlaky + 2 {
 		hold := make(chan struct{})
@@ -221,6 +227,7 @@ func TestAFlakySourceIsReportedOnlyAFewTimesADay(t *testing.T) {
 }
 
 func TestAskingAboutASourceComesAfterTheConfirmationAndOnce(t *testing.T) {
+	t.Parallel()
 	b := newSourceBench(t, "ask")
 	failed := b.claim()
 	b.settled(2)
@@ -263,6 +270,7 @@ func (b sourceBench) again(status string) {
 }
 
 func TestARepairThatDidNotDoItsWorkIsTriedAgainAfterADay(t *testing.T) {
+	t.Parallel()
 	t.Run("an editor took over", func(t *testing.T) {
 		b := newSourceBench(t, "")
 		b.model.stuck = make(chan struct{})
@@ -324,6 +332,7 @@ func (b sourceBench) asked(n int) string {
 }
 
 func TestAQuestionNobodyAnsweredIsAskedAgain(t *testing.T) {
+	t.Parallel()
 	b := newSourceBench(t, "ask")
 	failed := b.claim()
 	if got := b.asked(1); got != failed.ID {

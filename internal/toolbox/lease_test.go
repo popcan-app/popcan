@@ -65,6 +65,7 @@ func call(t *testing.T, box *toolbox.Box, c toolbox.Caller, tool, args string) (
 }
 
 func TestCallWithoutWorkTakesALeaseForItself(t *testing.T) {
+	t.Parallel()
 	box, ws, dev := leaseBox(t)
 	if _, err := call(t, box, owner, "device_tap", `{"x":1,"y":1}`); err != nil {
 		t.Fatal(err)
@@ -75,6 +76,7 @@ func TestCallWithoutWorkTakesALeaseForItself(t *testing.T) {
 }
 
 func TestExplicitLeaseAcrossMCPCalls(t *testing.T) {
+	t.Parallel()
 	box, ws, dev := leaseBox(t)
 	a := toolbox.Caller{Kind: "token", ID: "tok_a", Label: "A", Can: scopes("devices.read", "devices.control")}
 	b := toolbox.Caller{Kind: "token", ID: "tok_b", Label: "B", Can: scopes("devices.read", "devices.control")}
@@ -117,6 +119,7 @@ func TestExplicitLeaseAcrossMCPCalls(t *testing.T) {
 }
 
 func TestLeaseMessages(t *testing.T) {
+	t.Parallel()
 	for _, err := range []error{work.ErrNoLease, slots.ErrRevoked, errors.Join(agenttools.ErrLease, slots.ErrPreempted)} {
 		if m := toolbox.Message(err); m == "the tool failed" || strings.Contains(m, "\n") {
 			t.Fatalf("%v: %q", err, m)
@@ -125,6 +128,7 @@ func TestLeaseMessages(t *testing.T) {
 }
 
 func TestATurnKeepsWorkingAfterItsWorkEnded(t *testing.T) {
+	t.Parallel()
 	box, ws, dev := leaseBox(t)
 	agent := toolbox.Caller{Kind: "agent", ID: "builtin", Label: "Chat", Can: scopes("devices.read", "devices.control")}
 	w, err := ws.Begin(work.KindChat, "agent:builtin", "Chat", 0)
@@ -187,6 +191,7 @@ func (l runLeases) Hold(ctx context.Context, req runs.Request, label string) (co
 }
 
 func TestSkillsCallRunsInsideTheCallersWork(t *testing.T) {
+	t.Parallel()
 	a := toolbox.Caller{Kind: "token", ID: "tok_a", Label: "A", Can: scopes("devices.control", "skills.run")}
 	b := toolbox.Caller{Kind: "token", ID: "tok_b", Label: "B", Can: scopes("devices.control", "skills.run")}
 	ag := toolbox.Caller{Kind: "agent", ID: "builtin", Label: "Agent", Can: scopes("devices.control", "skills.run")}
@@ -287,6 +292,7 @@ export const refresh = fn({ why: "refresh" }, () => 1)`}, "x", "Owner"); err != 
 }
 
 func TestDeviceArgumentOfOlderClients(t *testing.T) {
+	t.Parallel()
 	box, ws, dev := leaseBox(t)
 	for _, tool := range box.List(owner, toolbox.GroupSkill) {
 		sch, err := scripthost.ParseSchema(tool.Schema)

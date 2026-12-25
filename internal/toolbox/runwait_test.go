@@ -132,6 +132,7 @@ func callIn(t *testing.T, ctx context.Context, box *toolbox.Box, c toolbox.Calle
 }
 
 func TestRunsWaitReplacesPolling(t *testing.T) {
+	t.Parallel()
 	box, rs := waitSetup(t, true)
 	ctx := work.With(t.Context(), &work.Work{ID: "wk_chat"})
 	dry := callIn(t, ctx, box, author, "skills_dryrun", `{"slug":"iki","function":"sync"}`)
@@ -175,6 +176,7 @@ func TestRunsWaitReplacesPolling(t *testing.T) {
 }
 
 func TestDryrunCountsOmittedProgress(t *testing.T) {
+	t.Parallel()
 	box, rs := waitSetup(t, false)
 	for i := range 40 {
 		rs.step("s" + strconv.Itoa(i))
@@ -189,6 +191,7 @@ func TestDryrunCountsOmittedProgress(t *testing.T) {
 }
 
 func TestRunsWaitTimesOutWithProgress(t *testing.T) {
+	t.Parallel()
 	box, _ := waitSetup(t, false)
 	ctx := work.With(t.Context(), &work.Work{ID: "wk_chat"})
 	callIn(t, ctx, box, author, "skills_dryrun", `{"slug":"iki","function":"sync"}`)
@@ -213,6 +216,7 @@ func TestRunsWaitTimesOutWithProgress(t *testing.T) {
 }
 
 func TestAskOwnerIsNoSleep(t *testing.T) {
+	t.Parallel()
 	box, err := toolbox.Default(toolbox.Deps{Owner: &fakeAsker{}})
 	if err != nil {
 		t.Fatal(err)
