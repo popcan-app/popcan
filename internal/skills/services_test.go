@@ -140,6 +140,7 @@ func TestToolsKeepWhatProgramsRelyOn(t *testing.T) {
 		"a tool is gone":     {`export const loans = tool(`, `export const lent = tool(`, "programs call loans, and it is gone"},
 		"what it says":       {`description: "Find books`, `description: "Seek books`, "search describes itself differently to programs"},
 		"what an input says": {`maxLength: 80`, `maxLength: 80, description: "Words"`, "search describes itself differently to programs"},
+		"what a choice says": {input, `s.object({ query: { anyOf: [s.string({ minLength: 1, maxLength: 80 }), s.number({ description: "Words" })] } })`, "search describes itself differently to programs"},
 		"what it answers":    {`free: s.boolean()`, `free: s.any()`, "search changes what it returns"},
 		"a new tool's right": {`export const loans`, "export const more = tool({ description: \"More\", input: s.object({}), output: s.any() }, () => 1)\nexport const loans", "new function more"},
 	} {

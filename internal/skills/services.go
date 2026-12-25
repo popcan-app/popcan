@@ -134,8 +134,12 @@ func redescribed(was, is *scripthost.Schema) bool {
 			return true
 		}
 	}
-	for i := range min(len(was.AnyOf), len(is.AnyOf)) {
-		if redescribed(was.AnyOf[i], is.AnyOf[i]) {
+	for i, choice := range is.AnyOf {
+		before := &scripthost.Schema{}
+		if i < len(was.AnyOf) {
+			before = was.AnyOf[i]
+		}
+		if redescribed(before, choice) {
 			return true
 		}
 	}
