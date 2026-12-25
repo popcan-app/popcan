@@ -20,7 +20,7 @@ test("the three positions say what an app can still notice", () => {
   const html = draw({ "a11y.reading": "hidden" })
   expect(html.match(/role="radio"/g)).toHaveLength(3)
   expect(html).toContain("Apps can still notice that accessibility is on")
-  expect(html).toContain("except for a short time while it reads a web page")
+  expect(html).toContain("except from the first web page it reads until reading pauses")
   expect(html).toContain("Agents and skills see only pictures")
   expect(html).toContain("pictures show them to agents too")
   expect(html).toContain("No app is kept from being read")

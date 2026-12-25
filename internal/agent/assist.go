@@ -79,8 +79,8 @@ func (s *Service) assistStep(ctx context.Context, t toolbox.Tool, args json.RawM
 	name, pkg := "", ""
 	if s.d.Target != nil && slices.Contains(assistTools, t.Name) {
 		var ok bool
-		if name, pkg, ok = s.d.Target(ctx, t.Name, args); !ok && t.Name == "device_tap" {
-			return "Assist wants to tap where Popcan cannot read what it touches", true
+		if name, pkg, ok = s.d.Target(ctx, t.Name, args); !ok && (t.Name == "device_tap" || t.Name == "device_swipe") {
+			return "Assist wants to touch the screen where Popcan cannot read what is there", true
 		}
 	}
 	what, risky := AssistRisky(t.Name, args, name, pkg)
