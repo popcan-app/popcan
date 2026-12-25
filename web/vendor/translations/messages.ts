@@ -1078,7 +1078,6 @@ export type MessageKey =
   | "apps.phone.fault.lines"
   | "apps.phone.fault.memory"
   | "apps.phone.fault.refused"
-  | "apps.phone.fault.shared"
   | "apps.phone.fault.silent"
   | "apps.phone.fault.space"
   | "apps.phone.gaveUp"
