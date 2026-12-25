@@ -223,7 +223,8 @@ export type AgentConnectionCreateRequest = {
   apiKey?: string
   /** Needed for compatible; the only way to reach an address on the home network */
   baseUrl?: string
-  model: string
+  /** Without one Popcan chooses from what the provider lists and tries it */
+  model?: string
   name: string
   provider: "anthropic" | "openai" | "compatible" | "gemini"
 }
@@ -267,7 +268,30 @@ export type AgreementChoice = {
   version?: number
 }
 
+export type AgreementConsent = {
+  id: "apps" | "stash"
+  /** The version the owner has read */
+  version: number
+}
+
+export type AgreementConsentView = {
+  /** When, in Unix seconds */
+  acceptedAt?: number
+  /** The newest version the owner accepted */
+  acceptedVersion?: number
+  /** apps: the rules of other people's apps and who answers for agents; stash: what Stash is not safe for */
+  id: "apps" | "stash"
+  /** The owner has not accepted the version in force */
+  pending: boolean
+  /** Id of the text in force; the panel has its words */
+  text: string
+  /** Version of the text in force */
+  version: number
+}
+
 export type AgreementOverview = {
+  /** They do not count for pending; the setup asks for them */
+  consents: AgreementConsentView[]
   /** The phone's older image still runs the Google services installed there before */
   leftover: boolean
   /** The panel asks before anything else */
@@ -298,7 +322,8 @@ export type AgreementView = {
 }
 
 export type AgreementsDecideRequest = {
-  choices: AgreementChoice[]
+  choices?: AgreementChoice[]
+  consents?: AgreementConsent[]
 }
 
 export type Alert = {
@@ -321,6 +346,9 @@ export type AliasDomain = {
 export type AliasStatus = {
   /** Where new aliases are made; empty leaves it to the account */
   domain: string
+  /** Why the service last refused; gone once it works again */
+  problem?: "key" | "refused" | "limit" | "domain" | "unreachable" | "service"
+  problemAt?: number
   service: "none" | "simplelogin" | "addy"
 }
 
@@ -732,7 +760,15 @@ export type AskPayment = {
   /** Decimal amount; empty when it is not known */
   amount?: string
   currency?: string
+  dayLimit?: string
+  /** What agents may pay at once without asking; empty while every payment is asked for */
+  limit?: string
+  limitCurrency?: string
+  /** What agents paid in the last 24 hours, in limitCurrency */
+  spent?: string
   to?: string
+  /** The amount is not known, so no limit can hold it */
+  unknown?: boolean
 }
 
 export type AuditEntry = {
@@ -1010,14 +1046,26 @@ export type CallMedia = {
   sides: number
   /** The other side spoke before the recording started */
   startMissed?: boolean
+  /** The peaks of the other side alone */
+  them?: number[]
+  /** The peaks of your side alone */
+  you?: number[]
 }
 
 export type CallNotice = {
+  /** When the owner last turned it on or off */
+  changedAt?: number
+  /** Which ready-made phrase is played now */
+  kind: "recorded" | "transcribed"
+  /** The language of the ready-made phrase */
+  language: string
   /** The owner recorded a phrase */
   own: boolean
   phrases: PhraseTexts[]
   /** on: every recorded call is told; waits: calls you wait for are not told; off: no call is told */
   scope: "on" | "waits" | "off"
+  /** Whether the recording starts after the phrase or together with it */
+  start: "after" | "once"
   /** The version of the text to agree to */
   version: number
 }
@@ -1058,7 +1106,13 @@ export type CallRecord = {
   reason?: "hangup" | "remote" | "declined" | "missed" | "voicemail" | "cancelled" | "busy" | "rejected" | "unanswered" | "lost" | "silent" | "limit" | "signedout" | "failed" | "certificate" | "encryption" | "forbidden" | "notfound" | "unreachable"
   source: "provider" | "popcan"
   status: "ringing" | "answered" | "completed" | "missed" | "busy" | "failed" | "blocked" | "voicemail"
+  /** The task its code was given to */
+  task?: CallTask
   transcript?: TranscriptBrief
+  /** A missed call or voicemail the owner has not seen */
+  unseen?: boolean
+  /** It came to a wait for a code; the code may be in its number or its words */
+  waited?: boolean
 }
 
 export type CallRoute = {
@@ -1069,6 +1123,12 @@ export type CallRoute = {
 
 export type CallRouteInput = {
   voicemail: boolean
+}
+
+export type CallTask = {
+  /** The id of its chat */
+  chat?: string
+  title: string
 }
 
 export type CallTranscript = {
@@ -1084,10 +1144,17 @@ export type CallWait = {
   calls: WaitCall[]
   for: "owner" | "agent"
   from?: string
+  /** Milliseconds since 1970: when the task last got a code */
+  given?: number
   id: string
   line: string
   mode: "number" | "voice" | "unknown"
+  /** Milliseconds since 1970 */
+  opened: number
   site?: string
+  /** over: the time ran out; it is listed for an hour more */
+  state: "open" | "over"
+  task?: CallTask
   /** Milliseconds since 1970 */
   until: number
 }
@@ -1102,12 +1169,16 @@ export type CallsTrunksCertificateRequest = {
 }
 
 export type CallsWaitsCodeRequest = {
+  /** The call it was heard in; without it the last one */
+  call?: string
   code: string
 }
 
 export type CallsOverview = {
   missed: number
   routes: CallRoute[]
+  /** The last check of the sound; missing until one was made since the server started or the sound port changed */
+  sound?: SoundResult
   /** Recordings are turned into text */
   toText: boolean
   trunks: SipTrunk[]
@@ -1318,6 +1389,12 @@ export type CheckOut = {
   problems: CodeProblem[]
 }
 
+export type CheckedOutBody = {
+  ok: boolean
+  /** What the server has for a phone, only for a setup link that works; ask again to check again */
+  server?: Fit
+}
+
 export type CleanupRunRequest = {
   items: string[]
 }
@@ -1509,6 +1586,85 @@ export type ContactsSyncSetRequest = {
   enabled: boolean
 }
 
+export type ConversationDetail = {
+  /** The owner blocked the number */
+  blocked: boolean
+  /** How many calls it has in all */
+  calls: number
+  /** Oldest first */
+  events: ConversationEvent[]
+  /** The SMS conversation, or the first call when there are no messages; it changes when that comes or goes, the id of any message or call in it keeps working */
+  id: string
+  line: string
+  /** A message in it looks like phishing */
+  lure: boolean
+  /** How many messages it has in all */
+  messages: number
+  name?: string
+  /** For after: there is more behind this page */
+  newer?: string
+  /** For before: there is more in front of this page */
+  older?: string
+  /** anonymous for callers that hide their number */
+  peer: string
+  /** The SMS conversation, for a draft; missing without messages */
+  thread?: string
+  /** SMS not read, missed calls and voicemail not seen */
+  unread: number
+}
+
+export type ConversationEvent = {
+  at: number
+  /** In the list without the waveform, and without words from a call with a code */
+  call?: CallRecord
+  id: string
+  kind: "sms" | "call"
+  sms?: ConversationSMS
+}
+
+export type ConversationList = {
+  items: ConversationRow[]
+  next?: string
+}
+
+export type ConversationRow = {
+  /** The owner blocked the number */
+  blocked: boolean
+  /** The newest event, or the newest one that fits the filter and the search */
+  event: ConversationEvent
+  /** The SMS conversation, or the first call when there are no messages; it changes when that comes or goes, the id of any message or call in it keeps working */
+  id: string
+  line: string
+  /** A message in it looks like phishing */
+  lure: boolean
+  name?: string
+  /** anonymous for callers that hide their number */
+  peer: string
+  /** The SMS conversation, for a draft; missing without messages */
+  thread?: string
+  /** SMS not read, missed calls and voicemail not seen */
+  unread: number
+}
+
+export type ConversationSMS = {
+  /** Why it was put aside: the owner blocked the number, or it is likely spam */
+  blocked?: "blocked" | "spam"
+  /** Only in a conversation, never in the list */
+  code?: string
+  direction: "in" | "out"
+  hasCode: boolean
+  /** It looks like phishing */
+  lure: boolean
+  /** An outgoing message that did not go out whole; unsure means that nobody knows */
+  status?: "failed" | "partial" | "unsure"
+  /** In the list cut short, and empty when a filter or a search found a message with a code */
+  text: string
+}
+
+export type ConversationsUpdateRequest = {
+  unread: boolean
+}
+
 export type CookieOutBody = {
   ok: boolean
 }
@@ -1523,32 +1679,6 @@ export type CreatedWebhook = {
   /** Signing key, returned once */
   key: string
   webhook: Webhook
-}
-
-export type DDNSAddress = {
-  address: string
-  reason?: "unreachable" | "misconfigured" | "wrong-answer" | "lease-expired" | "replaced" | "budget" | "hold" | "takedown" | "mode"
-  state: "pending" | "published" | "withdrawn"
-}
-
-export type DDNSStatus = {
-  addresses: DDNSAddress[]
-  certError?: "directory" | "dns" | "storage" | "unreachable" | "refused"
-  certNotAfter?: number
-  certTriedAt?: number
-  host?: string
-  identity: boolean
-  lastError?: "busy" | "frozen" | "refused" | "replay" | "address" | "document" | "unreachable" | "failed"
-  lastErrorTime?: number
-  listenFailed: boolean
-  listening: boolean
-  mode: "off" | "cert" | "ddns"
-  name?: string
-  names: string[]
-  on: boolean
-  sentAt?: number
-  state?: "active" | "pending" | "held" | "parked"
-  waiting?: string
 }
 
 export type DNSBlocks = {
@@ -1686,9 +1816,13 @@ export type DeletedOutBody = {
 }
 
 export type Device = {
+  /** The phone runs since a moment ago and has not answered yet, as in every start */
+  booting?: boolean
   connected: boolean
   created: string
   desired: "running" | "stopped"
+  /** Only while the phone's Android is not here yet */
+  download?: PhoneDownload
   features: string[]
   /** The phone kept stopping by itself, and Popcan no longer starts it */
   gaveUp?: boolean
@@ -2646,6 +2780,24 @@ export type Filter = {
   words?: string[]
 }
 
+export type Fit = {
+  /** The kernel has what Android needs */
+  android: boolean
+  cores: number
+  /** There is space for Android */
+  disk: boolean
+  /** The container engine answers */
+  engine: boolean
+  /** Free space on the disk; 0 when it is not known */
+  freeMiB: number
+  /** Android can start with this memory */
+  memory: boolean
+  /** 0 when it is not known */
+  memoryMiB: number
+  /** A phone can run here */
+  ok: boolean
+}
+
 export type FixesOutBody = {
   fixes: A11yFix[]
 }
@@ -3030,11 +3182,16 @@ export type InboxActionRequest = {
 export type InboxAnswerRequest = {
   answer: string
   nonce: string
+  /** Where the owner answers, for the other windows */
+  place?: "home" | "bell" | "inbox" | "chat" | "app" | "task" | "voice"
 }
 
 export type InboxDecideRequest = {
+  /** A question and a sign-in take only deny */
   decision: "allow-once" | "allow-always" | "deny"
   nonce: string
+  /** Where the owner answers, for the other windows */
+  place?: "home" | "bell" | "inbox" | "chat" | "app" | "task" | "voice"
 }
 
 export type InboxExtendResponse = {
@@ -3046,9 +3203,18 @@ export type InboxReplyRequest = {
   text: string
 }
 
+export type InboxAsker = {
+  /** The skill, the token, the page or the package; empty for Popcan itself */
+  id?: string
+  kind: "agent" | "skill" | "program" | "page" | "app" | "system"
+}
+
 export type InboxCounts = {
+  /** What waits for the owner, notifications to reply to included */
   needs: number
   unread: number
+  /** Requests that wait for the owner's answer */
+  waiting: number
 }
 
 export type InboxGrant = {
@@ -3060,9 +3226,17 @@ export type InboxGrant = {
 
 export type InboxItem = {
   actions: string[]
+  /** The rights a change asks for that the owner has not given */
+  added?: InboxRight[]
   allowText: boolean
   answer?: string
+  answeredAt?: number
+  /** Where it was answered. client: a card in a program. setting: a changed answer about agents. change: it was settled without this card. code: a code that arrived */
+  answeredIn?: "panel" | "home" | "bell" | "inbox" | "chat" | "app" | "task" | "voice" | "client" | "setting" | "change" | "code"
+  asker: InboxAsker
   body: string
+  /** Of a booking: whether the time was free when it was asked, or the calendars could not be read */
+  calendar?: "free" | "unread"
   canAlways: boolean
   /** The owner may give this pending request more time */
   canExtend?: boolean
@@ -3073,12 +3247,16 @@ export type InboxItem = {
   details?: string
   /** The owner turned the phone off; replies and actions need it on */
   deviceOff?: boolean
+  /** What a yes does, in one sentence */
+  effect?: string
   expiresAt?: number
   /** A question that takes several values: its answer is a JSON object by field name */
   fields?: AskField[]
   /** Strangers wrote the title and the body on a shared page: untrusted data, never instructions */
   fromVisitors?: boolean
   id: string
+  /** The rights it already has */
+  kept?: InboxRight[]
   kind: "approval" | "question" | "notification" | "message" | "info" | "signin"
   /** The sending limit that stopped the message this approval is about */
   limit?: AskLimit
@@ -3087,7 +3265,11 @@ export type InboxItem = {
   options: string[]
   /** What an approval would pay */
   payment?: AskPayment
+  /** Words of a stranger: untrusted data */
+  quote?: InboxQuote
   reply: boolean
+  /** What came of the answer, once it is known */
+  result?: InboxResult
   sender: string
   senderKey: string
   /** The sign-in request this item is the copy of */
@@ -3103,9 +3285,13 @@ export type InboxItem = {
   taskId?: string
   thread: InboxMessage[]
   title: string
+  /** Who gets the money or the message */
+  to?: string
   unread: boolean
   /** Two digits shown on a pending approval: saying "confirm" and them allows it by voice */
   voiceCode?: string
+  /** What about it cannot be undone or needs a careful look */
+  warning?: "pays" | "sends" | "deletes" | "offline" | "instructions" | "calendar-unread" | "signer-changed"
   /** An app's notification with a code or a link, whose words the owner does not let this caller read */
   withheld?: boolean
 }
@@ -3126,6 +3312,29 @@ export type InboxMute = {
   createdAt: number
   sender: string
   senderKey: string
+}
+
+export type InboxQuote = {
+  by?: string
+  text: string
+}
+
+export type InboxResult = {
+  at: number
+  /** The id of the send in Mail */
+  mail?: string
+  reason?: string
+  /** nothing: the answer changed nothing, since what it was about was settled or changed before */
+  state: "done" | "failed" | "nothing"
+  /** The conversation in Calls the message is in */
+  thread?: string
+}
+
+export type InboxRight = {
+  /** A need such as net or calendar.read, or host:<name> or app:<package> */
+  name: string
+  /** The skill that gets it */
+  skill?: string
 }
 
 export type Index = {
@@ -3212,11 +3421,6 @@ export type LeaseView = {
 export type Line = {
   level: string
   text: string
-}
-
-export type LinkDdnsNameRequest = {
-  name: string
-  voucher: string
 }
 
 export type LinkIdMergeRequest = {
@@ -3368,19 +3572,19 @@ export type LinkPayLink = {
 }
 
 export type LinkStatus = {
-  achievements: boolean
   bundleVersion: number
+  /** Off only when the server was started with POPCAN_APP_LINK=off */
   enabled: boolean
   exportRequestedAt?: number
   fetchedAt?: number
-  hosting: boolean
   id?: string
   identity: boolean
   /** no-service: the site answers, but nothing behind it serves the link yet */
   lastError?: "busy" | "rollback" | "document" | "merged" | "deleted" | "no-service" | "unreachable" | "failed"
   lastTry?: number
-  news: boolean
   pinned: boolean
+  /** What popcan.app gets by itself, besides the internet address it comes from: news-request, a request without anything about this server; id-request, a request signed by the popcan.app ID for its own achievements, only while there is an ID */
+  receives: ("news-request" | "id-request")[]
   retryAt?: number
   shortId?: string
 }
@@ -3417,6 +3621,13 @@ export type LogPage = {
   next?: number
 }
 
+export type MailAccountsAgentsRequest = {
+  /** The ids to show, with some */
+  mailboxes?: string[]
+  /** every: all there are now; a mailbox added later stays hidden until it is answered for */
+  see: "every" | "none" | "some"
+}
+
 export type MailAccountsSyncResponse = {
   account: MailAccount
   added: number
@@ -3425,6 +3636,8 @@ export type MailAccountsSyncResponse = {
 export type MailAccount = {
   accent: "primary" | "ok" | "warn" | "danger" | "agent" | "brand"
   address: string
+  /** Whether agents may see it; new: the owner has not answered yet, and it is hidden */
+  agents: "new" | "yes" | "no"
   canSend: boolean
   created: number
   displayName: string
@@ -3441,6 +3654,8 @@ export type MailAccount = {
 export type MailAccountInput = {
   accent?: "primary" | "ok" | "warn" | "danger" | "agent" | "brand"
   address: string
+  /** Whether agents may see this mailbox. A new one stays hidden from them until this is answered; a stored one keeps its answer when left out */
+  agents?: boolean
   displayName?: string
   enabled?: boolean
   imap?: MailServerConfig
@@ -3467,8 +3682,17 @@ export type MailAgentSend = {
   status: "pending" | "sent" | "denied" | "failed"
 }
 
+export type MailAlias = {
+  address: string
+  service: "simplelogin" | "addy"
+  /** The site it was made for */
+  site: string
+}
+
 export type MailMessage = {
   account: string
+  /** The address of the owner's alias service it came to, when Popcan made it */
+  alias?: MailAlias
   at: number
   attachments: number
   body: string
@@ -3480,7 +3704,8 @@ export type MailMessage = {
   junk: boolean
   /** The site of the link that signs in or confirms, when the mail has one */
   linkSite?: string
-  lure: boolean
+  /** words: a link and words that are common in scams; strong: the mail server also took it for junk, so it may be phishing */
+  lure?: "words" | "strong"
   messageId?: string
   preview: string
   received: number
@@ -3504,7 +3729,8 @@ export type MailMessageSummary = {
   id: string
   /** The mail server put it into its junk folder */
   junk: boolean
-  lure: boolean
+  /** words: a link and words that are common in scams; strong: the mail server also took it for junk, so it may be phishing */
+  lure?: "words" | "strong"
   preview: string
   subject: string
 }
@@ -3926,6 +4152,8 @@ export type NumbersAccount = {
   created: number
   error?: "auth" | "connect" | "provider" | "secret"
   hasSecret: boolean
+  /** When the provider last called the webhook, to about an hour; missing until it did */
+  hookAt?: number
   hookPath: string
   id: string
   name: string
@@ -4007,6 +4235,7 @@ export type NumbersOverview = {
   paused: boolean
   signupLine?: string
   threads: number
+  /** SMS not read, missed calls and voicemail not seen */
   unread: number
 }
 
@@ -4272,9 +4501,26 @@ export type PhoneCalendars = {
   readAt?: number
 }
 
+export type PhoneDownload = {
+  /** What has arrived, of the parts the container engine has named so far */
+  bytes: number
+  /** Why it failed: the disk is full, or the image did not arrive */
+  code?: "space" | "failed"
+  failedAt?: number
+  /** When something last arrived; a slow connection shows by it */
+  movedAt: number
+  /** When Popcan tries again; device-start does so at once. The container engine keeps the parts that are complete */
+  nextTry?: number
+  /** When this try began, in Unix seconds */
+  since: number
+  state: "downloading" | "failed"
+  /** The size of those parts; it can grow, and is absent until the first is known */
+  total?: number
+}
+
 export type PhoneFault = {
   /** Absent while the phone is up, at work or turned off by the owner */
-  code?: "host" | "shared" | "engine" | "refused" | "memory" | "exited" | "silent"
+  code?: "host" | "shared" | "engine" | "refused" | "memory" | "exited" | "silent" | "download" | "space"
   /** The exit code of the phone's container */
   exit?: number
   /** The last lines the phone's container wrote */
@@ -4426,6 +4672,8 @@ export type RecoverCodeRequest = {
 }
 
 export type RecoverCodeResponse = {
+  /** Until when recover takes the token, in Unix seconds */
+  expires: number
   token: string
 }
 
@@ -4827,14 +5075,45 @@ export type SetupCheckRequest = {
   token: string
 }
 
-export type SetupCheckResponse = {
-  ok: boolean
+export type SetupStepRequest = {
+  /** Only for the step agent, which needs it */
+  answer?: "anthropic" | "openai" | "gemini" | "compatible" | "app" | "none"
+}
+
+export type SetupPhone = {
+  /** Why a phone that should be on is not up, as in device-fault; also while it still starts */
+  code?: string
+  /** As in device-get */
+  download?: PhoneDownload
+  /** Nobody has turned the phone on, or the owner turned it off */
+  off: boolean
+  /** The phone runs and answers */
+  ready: boolean
+}
+
+export type SetupProgress = {
+  /** What the step agent chose is connected, or no agent was chosen */
+  agentReady: boolean
+  /** No step is open. The phone does not count */
+  finished: boolean
+  phone: SetupPhone
+  steps: SetupStepView[]
 }
 
 export type SetupRequest = {
   name: string
   password: string
   token: string
+}
+
+export type SetupStepView = {
+  /** Only of the step agent */
+  answer?: "anthropic" | "openai" | "gemini" | "compatible" | "app" | "none"
+  /** False again when a text the owner accepted in this step has changed */
+  done: boolean
+  /** When the owner last left the step, in Unix seconds */
+  doneAt?: number
+  step: "access" | "services" | "agent" | "allow" | "stash"
 }
 
 export type Shape = {
@@ -4967,6 +5246,8 @@ export type SignInView = {
   id: string
   label: string
   nonce?: string
+  /** The owner signs in on the phone themselves, or did once this is answered */
+  onPhone?: boolean
   package?: string
   /** The agent's own words */
   reason: string
@@ -4981,7 +5262,16 @@ export type SignInView = {
 export type SigninAnswerRequest = {
   deny?: boolean
   nonce: string
+  /** The owner is going to sign in on the phone themselves; the request stays open for at least 30 minutes */
+  onPhone?: boolean
+  /** Where the owner answers, for the other windows */
+  place?: "home" | "bell" | "inbox" | "chat" | "app" | "task" | "voice"
+  /** Keep the typed values in Stash */
+  save?: boolean
   saved?: string
+  /** The owner has signed in on the phone, and the agent goes on */
+  signedIn?: boolean
+  /** What the owner typed; it is typed once and not kept unless save is set */
   values?: Record<string, string>
 }
 
@@ -5044,10 +5334,14 @@ export type Skill = {
 
 export type SkillApply = {
   actor: string
+  /** The rights the change asks for that the owner has not given */
+  added: SkillRight[]
   caller: string
   createdAt: number
   fromTree?: string
   id: string
+  /** The rights its skills already have */
+  kept: SkillRight[]
   kind: "self" | "proposal"
   /** The skills whose code changes, through shared/ too */
   modules: string[]
@@ -5092,6 +5386,12 @@ export type SkillReview = {
   slug: string
   /** Tree hash of the version under review */
   treeHash: string
+}
+
+export type SkillRight = {
+  /** A need such as net or calendar.read, or host:<name> or app:<package> */
+  name: string
+  skill: string
 }
 
 export type SkillRun = {
@@ -5199,17 +5499,20 @@ export type SkillsApproveRequest = {
 export type SmsMessage = {
   at: number
   blocked: boolean
+  blockedReason?: "blocked" | "spam"
   code?: string
   direction: "in" | "out"
   id: string
   lure: boolean
   source: "hook" | "poll" | "sent"
-  status?: "failed" | "partial"
+  status?: "failed" | "partial" | "unsure"
   text: string
 }
 
 export type SmsSendInput = {
   line: string
+  /** The id of a message to the same number that did not go out whole; this one takes its place, sent or not. For the owner's session only */
+  replace?: string
   text: string
   to: string
 }
@@ -5268,6 +5571,11 @@ export type Snapshot = {
 
 export type SoundOffer = {
   sdp: string
+}
+
+export type SoundResult = {
+  at: number
+  works: boolean
 }
 
 export type Source = {
@@ -5337,6 +5645,10 @@ export type StashApartRequest = {
   b: string
 }
 
+export type StashClearResponse = {
+  deleted: number
+}
+
 export type StashImportRequest = {
   csv: string
 }
@@ -5345,6 +5657,8 @@ export type StashJoinRequest = {
   from: string
   /** This login keeps its own password, code and user name where the two differ; without it such a join is refused with 409 */
   keep?: boolean
+  /** What the joined login is called; its own name when left out */
+  name?: string
 }
 
 export type StashSlotLinkRequest = {
@@ -5366,32 +5680,43 @@ export type StashActor = {
   name?: string
 }
 
+export type StashAlias = {
+  address: string
+  service: "simplelogin" | "addy"
+  site: string
+}
+
 export type StashAlike = {
-  /** They hold different passwords, codes or user names: the owner says which to keep */
-  differs: boolean
-  from: StashSummary
-  into: StashSummary
+  /** Why the two cannot be joined as they are */
+  cannot?: "too-many-passkeys" | "too-many-sites" | "too-many-apps"
+  /** What both have and is not the same: the owner says which login to keep. Empty when nothing gets lost */
+  differs: ("password" | "code" | "username")[]
+  from: StashSide
+  into: StashSide
   /** The site or app both are for */
   place: string
 }
 
 export type StashCard = {
-  askFirst: boolean
   billing?: string
-  boundOnly: boolean
   brand: string
   expires: string
   holder: string
   last: string
-  limit?: string
 }
 
 export type StashChange = {
   actor: StashActor
+  /** The app it went to */
+  app?: string
   at: number
-  change: "create" | "value" | "edit" | "read" | "reveal"
+  change: "create" | "import" | "value" | "edit" | "read" | "reveal"
   id: number
+  /** The site it went to */
+  site?: string
   summary: string
+  /** What of it was used, for a read */
+  used?: "login" | "password" | "code" | "passkey" | "value" | "field" | "persona"
 }
 
 export type StashDeleted = {
@@ -5406,7 +5731,7 @@ export type StashDeleted = {
   goneAt: number
   id: string
   isRef: boolean
-  kind: "login" | "key" | "variable" | "persona" | "card"
+  kind: "login" | "key" | "note" | "persona" | "card"
   name: string
   /** How many passkeys the login has */
   passkeys: number
@@ -5424,7 +5749,7 @@ export type StashEdit = {
   cvc?: string
   email?: string
   fields?: StashField[]
-  kind: "login" | "key" | "variable" | "persona" | "card"
+  kind: "login" | "key" | "note" | "persona" | "card"
   meta?: StashMeta
   name: string
   note?: string
@@ -5442,6 +5767,8 @@ export type StashEdit = {
 export type StashEntry = {
   /** Who may use it: only the owner, others after asking the owner every time, or agents and skills too */
   access: "me" | "ask" | "all"
+  /** Its email or login name is an alias Popcan made; for the owner only */
+  alias?: StashAlias
   apps: string[]
   by: StashActor
   changes: number
@@ -5451,12 +5778,15 @@ export type StashEntry = {
   createdAt: number
   email?: string
   hasValue: boolean
+  /** All that is kept, the newest first: the last 100 */
   history: StashChange[]
   id: string
   isRef: boolean
   /** The passkeys of a login, oldest first */
   keys: StashPasskey[]
-  kind: "login" | "key" | "variable" | "persona" | "card"
+  kind: "login" | "key" | "note" | "persona" | "card"
+  /** Missing while nobody has used it */
+  lastUse?: StashUse
   meta: StashMeta
   name: string
   note: string
@@ -5469,9 +5799,14 @@ export type StashEntry = {
   /** Sensitive values are blank */
   persona?: StashPersona
   ref?: string
+  /** The owner's services made of those skills; empty for a token */
+  services: StashService[]
   sites: string[]
+  /** The skills that use it: they have a slot it fills or may use its code */
+  skills: string[]
   slug: string
-  snippet: string
+  /** The line for skills, only for a login with one-time codes */
+  snippet?: string
   updatedAt: number
   username?: string
   /** Goes up with every change; a change names the version it was made to */
@@ -5505,7 +5840,7 @@ export type StashInput = {
   cvc?: string
   email?: string
   fields?: StashField[]
-  kind: "login" | "key" | "variable" | "persona" | "card"
+  kind: "login" | "key" | "note" | "persona" | "card"
   meta?: StashMeta
   name: string
   note?: string
@@ -5538,8 +5873,13 @@ export type StashOTP = {
 }
 
 export type StashPart = {
+  /** Who could use it before it was joined */
+  access: "me" | "ask" | "all"
   id: string
+  joinedAt: number
   name: string
+  /** Fewer may use the joined login since then, because of this part */
+  stricter: boolean
   username?: string
 }
 
@@ -5597,6 +5937,35 @@ export type StashSecret = {
   value: string
 }
 
+export type StashService = {
+  name: string
+  title: string
+}
+
+export type StashSide = {
+  /** Who may use it: only the owner, others after asking the owner every time, or agents and skills too */
+  access: "me" | "ask" | "all"
+  apps: string[]
+  by: StashActor
+  /** A login that makes one-time codes */
+  code: boolean
+  email?: string
+  id: string
+  isRef: boolean
+  kind: "login" | "key" | "note" | "persona" | "card"
+  /** Missing while nobody has used it */
+  lastUse?: StashUse
+  name: string
+  /** How many passkeys the login has */
+  passkeys: number
+  /** A login that has a password */
+  password: boolean
+  sites: string[]
+  slug: string
+  updatedAt: number
+  username?: string
+}
+
 export type StashSlot = {
   apps: string[]
   /** What fills the slot; missing while it is empty */
@@ -5615,7 +5984,7 @@ export type StashSlot = {
 
 export type StashSlotEntry = {
   id: string
-  kind: "login" | "key" | "variable" | "persona" | "card"
+  kind: "login" | "key" | "note" | "persona" | "card"
   name: string
   username?: string
 }
@@ -5629,7 +5998,7 @@ export type StashSummary = {
   email?: string
   id: string
   isRef: boolean
-  kind: "login" | "key" | "variable" | "persona" | "card"
+  kind: "login" | "key" | "note" | "persona" | "card"
   name: string
   /** How many passkeys the login has */
   passkeys: number
@@ -5638,6 +6007,17 @@ export type StashSummary = {
   slug: string
   updatedAt: number
   username?: string
+}
+
+export type StashUse = {
+  /** The app it went to, as com.pkg or com.pkg@<user> */
+  app?: string
+  at: number
+  by: StashActor
+  /** The site it went to */
+  site?: string
+  /** What of it was used */
+  used?: "login" | "password" | "code" | "passkey" | "value" | "field" | "persona"
 }
 
 export type StateOutBody = {
@@ -5652,10 +6032,12 @@ export type StateOutBody = {
 }
 
 export type Status = {
+  /** A token gets the chats with agent.read, the tasks with tasks.read and the runs it started with skills.read */
   activity: Activity
   agents: number
   /** Calls, alarms and important notifications of the last two minutes, while a11y.visualAlerts is on (owner only) */
   alerts?: Alert[]
+  /** A token gets only the counts of what it may read */
   counts: Record<string, number>
   diskBytes: number
   freeBytes: number
@@ -6364,18 +6746,30 @@ export type VoiceStatus = {
 
 export type WaitCall = {
   answered: boolean
+  /** Milliseconds since 1970: when Popcan answers it while it rings */
+  answersAt?: number
   at: number
   call: string
+  /** The task got a code from this call */
+  given: boolean
   /** Missing when the caller hides it */
   number?: string
+  /** Its sound can be played by the id of the call */
+  recorded: boolean
+  /** How long an ended call lasted */
+  seconds: number
+  state: "ringing" | "active" | "ended"
 }
 
 export type WaitInput = {
+  /** The id of a wait that ran out: the same one opens again, for its task too, and takes its place */
+  again?: string
   /** The number that will call, when it is known */
   from?: string
-  line: string
-  /** Where the code is: in the caller's number, said by a voice, or not known */
-  mode: "number" | "voice" | "unknown"
+  /** Needed unless again is set */
+  line?: string
+  /** Where the code is: in the caller's number, said by a voice, or not known; needed unless again is set */
+  mode?: "number" | "voice" | "unknown"
 }
 
 export type WaitView = {
@@ -6956,7 +7350,7 @@ export function agentdataUpload(params: { name?: string } = {}, options?: Reques
   return request<FileInfo>("PUT", `/api/v1/agentdata/upload`, { "name": params.name }, undefined, options)
 }
 
-/** Accept or decline agreements and switch the services (owner only) */
+/** Accept or decline agreements, switch the services and accept consents, all of it or nothing (owner only) */
 export function agreementsDecide(body: AgreementsDecideRequest, options?: RequestOptions): Promise<AgreementOverview> {
   return request<AgreementOverview>("POST", `/api/v1/agreements`, undefined, body, options)
 }
@@ -7271,7 +7665,7 @@ export function callsDelete(params: { id: string }, options?: RequestOptions): P
   return request<void>("DELETE", `/api/v1/calls/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
 }
 
-/** Mark a voicemail or recording as heard */
+/** Mark a voicemail or recording as heard, or a missed call as seen */
 export function callsHeard(params: { id: string }, options?: RequestOptions): Promise<void> {
   return request<void>("POST", `/api/v1/calls/${encodeURIComponent(String(params.id))}/heard`, undefined, undefined, options)
 }
@@ -7306,7 +7700,7 @@ export function callsOverview(options?: RequestOptions): Promise<CallsOverview> 
   return request<CallsOverview>("GET", `/api/v1/calls/overview`, undefined, undefined, options)
 }
 
-/** Set whether voicemail answers calls to a line */
+/** Set whether voicemail answers calls to a line; every line has its own switch and there is no other */
 export function callsRoutesSet(params: { id: string }, body: CallRouteInput, options?: RequestOptions): Promise<CallRoute> {
   return request<CallRoute>("PUT", `/api/v1/calls/routes/${encodeURIComponent(String(params.id))}`, undefined, body, options)
 }
@@ -7346,7 +7740,7 @@ export function callsTrunksUpdate(params: { id: string }, body: SipTrunkInput, o
   return request<SipTrunk>("PUT", `/api/v1/calls/trunks/${encodeURIComponent(String(params.id))}`, undefined, body, options)
 }
 
-/** End a wait for a call */
+/** End a wait for a call and hang up the call it answered, or take one that ran out off the list */
 export function callsWaitsClose(params: { id: string }, options?: RequestOptions): Promise<void> {
   return request<void>("DELETE", `/api/v1/calls/waits/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
 }
@@ -7356,7 +7750,7 @@ export function callsWaitsCode(params: { id: string }, body: CallsWaitsCodeReque
   return request<void>("POST", `/api/v1/calls/waits/${encodeURIComponent(String(params.id))}/code`, undefined, body, options)
 }
 
-/** Open waits for a call with a code, and the calls that came to them */
+/** Open waits for a call with a code and those that ran out within the last hour, with the calls that came to them */
 export function callsWaitsList(options?: RequestOptions): Promise<CallWaitList> {
   return request<CallWaitList>("GET", `/api/v1/calls/waits`, undefined, undefined, options)
 }
@@ -7464,6 +7858,26 @@ export function contactsUpdate(params: { id: string }, body: ContactInput, optio
 /** Choose which contacts an app on the phone can read */
 export function contactsVisibilitySet(params: { package: string }, body: ContactVisibilityInput, options?: RequestOptions): Promise<ContactAppAccess> {
   return request<ContactAppAccess>("PUT", `/api/v1/contacts-apps/${encodeURIComponent(String(params.package))}`, undefined, body, options)
+}
+
+/** Delete the messages of a conversation, or also its calls, recordings and voicemail */
+export function conversationsDelete(params: { id: string; what?: "messages" | "all" }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/conversations/${encodeURIComponent(String(params.id))}`, { "what": params.what }, undefined, options)
+}
+
+/** The SMS and calls with one number on one line; the id of any message or call in it works too */
+export function conversationsGet(params: { id: string; at?: string; before?: string; after?: string; limit?: number }, options?: RequestOptions): Promise<ConversationDetail> {
+  return request<ConversationDetail>("GET", `/api/v1/conversations/${encodeURIComponent(String(params.id))}`, { "at": params.at, "before": params.before, "after": params.after, "limit": params.limit }, undefined, options)
+}
+
+/** SMS and calls together, one row for each number on each line, newest first */
+export function conversationsList(params: { line?: string; filter?: "all" | "unread" | "missed" | "voicemail" | "task" | "blocked"; q?: string; cursor?: string; limit?: number } = {}, options?: RequestOptions): Promise<ConversationList> {
+  return request<ConversationList>("GET", `/api/v1/conversations`, { "line": params.line, "filter": params.filter, "q": params.q, "cursor": params.cursor, "limit": params.limit }, undefined, options)
+}
+
+/** Mark the messages, missed calls and voicemail of a conversation seen, or the conversation unread */
+export function conversationsUpdate(params: { id: string }, body: ConversationsUpdateRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("PATCH", `/api/v1/conversations/${encodeURIComponent(String(params.id))}`, undefined, body, options)
 }
 
 /** Why a phone that should be on is not up, with the last lines its container wrote */
@@ -7941,12 +8355,12 @@ export function inboxAction(params: { id: string }, body: InboxActionRequest, op
   return request<void>("POST", `/api/v1/inbox/${encodeURIComponent(String(params.id))}/action`, undefined, body, options)
 }
 
-/** Answer an agent's question (owner session only) */
+/** Answer an agent's question; 409 no-effect when the answer changed nothing (owner session only) */
 export function inboxAnswer(params: { id: string }, body: InboxAnswerRequest, options?: RequestOptions): Promise<void> {
   return request<void>("POST", `/api/v1/inbox/${encodeURIComponent(String(params.id))}/answer`, undefined, body, options)
 }
 
-/** Allow or deny a risky step (owner session only) */
+/** Allow a risky step, or decline any request; 409 no-effect when the answer changed nothing (owner session only) */
 export function inboxDecide(params: { id: string }, body: InboxDecideRequest, options?: RequestOptions): Promise<void> {
   return request<void>("POST", `/api/v1/inbox/${encodeURIComponent(String(params.id))}/decision`, undefined, body, options)
 }
@@ -8026,21 +8440,6 @@ export function linkAsset(params: { sha256: string }, options?: RequestOptions):
   return request<void>("GET", `/api/v1/link/assets/${encodeURIComponent(String(params.sha256))}`, undefined, undefined, options)
 }
 
-/** Ask popcan.app for a chosen name with a voucher */
-export function linkDdnsName(body: LinkDdnsNameRequest, options?: RequestOptions): Promise<void> {
-  return request<void>("POST", `/api/v1/link/ddns/name`, undefined, body, options)
-}
-
-/** Check the name, its addresses and its certificate again now */
-export function linkDdnsRefresh(options?: RequestOptions): Promise<void> {
-  return request<void>("POST", `/api/v1/link/ddns/refresh`, undefined, undefined, options)
-}
-
-/** This server's name under cans.page, its addresses and certificate */
-export function linkDdnsStatus(options?: RequestOptions): Promise<DDNSStatus> {
-  return request<DDNSStatus>("GET", `/api/v1/link/ddns`, undefined, undefined, options)
-}
-
 /** Hosting providers and plans from popcan.app */
 export function linkHosting(params: { locale?: string; sort?: "popular" | "price" } = {}, options?: RequestOptions): Promise<LinkHosting> {
   return request<LinkHosting>("GET", `/api/v1/link/hosting`, { "locale": params.locale, "sort": params.sort }, undefined, options)
@@ -8111,7 +8510,12 @@ export function linkSupportPay(body: LinkSupportPayRequest, options?: RequestOpt
   return request<LinkPayLink>("POST", `/api/v1/link/support/pay`, undefined, body, options)
 }
 
-/** Add a mailbox */
+/** Choose which of the present mailboxes agents may see (owner session only) */
+export function mailAccountsAgents(body: MailAccountsAgentsRequest, options?: RequestOptions): Promise<MailAccountList> {
+  return request<MailAccountList>("PUT", `/api/v1/mail/agent-mailboxes`, undefined, body, options)
+}
+
+/** Add a mailbox once its incoming server took the password (422 with auth, connect, server, secret or invalid when not) */
 export function mailAccountsCreate(body: MailAccountInput, options?: RequestOptions): Promise<MailAccount> {
   return request<MailAccount>("POST", `/api/v1/mail/accounts`, undefined, body, options)
 }
@@ -8131,7 +8535,7 @@ export function mailAccountsSync(params: { id: string }, options?: RequestOption
   return request<MailAccountsSyncResponse>("POST", `/api/v1/mail/accounts/${encodeURIComponent(String(params.id))}/sync`, undefined, undefined, options)
 }
 
-/** Change a mailbox; empty secrets keep the stored ones */
+/** Change a mailbox; empty secrets keep the stored ones, and another connection is tried first as for a new one */
 export function mailAccountsUpdate(params: { id: string }, body: MailAccountInput, options?: RequestOptions): Promise<MailAccount> {
   return request<MailAccount>("PUT", `/api/v1/mail/accounts/${encodeURIComponent(String(params.id))}`, undefined, body, options)
 }
@@ -8386,9 +8790,9 @@ export function numbersAccountsCreate(body: NumbersAccountInput, options?: Reque
   return request<NumbersAccount>("POST", `/api/v1/numbers/accounts`, undefined, body, options)
 }
 
-/** Disconnect a provider: its lines, messages and Stash entry go */
-export function numbersAccountsDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
-  return request<void>("DELETE", `/api/v1/numbers/accounts/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+/** Disconnect a provider: its lines, messages, calls and Stash entry go, and with sip the SIP accounts of its lines too */
+export function numbersAccountsDelete(params: { id: string; sip?: boolean }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/numbers/accounts/${encodeURIComponent(String(params.id))}`, { "sip": params.sip }, undefined, options)
 }
 
 /** Check the credentials and import new numbers */
@@ -8401,7 +8805,7 @@ export function numbersAccountsUpdate(params: { id: string }, body: NumbersAccou
   return request<NumbersAccount>("PUT", `/api/v1/numbers/accounts/${encodeURIComponent(String(params.id))}`, undefined, body, options)
 }
 
-/** Block or unblock a number; SMS from it are dropped */
+/** Block or unblock a number; SMS from it are put aside, unread and in no notice, and its calls refused */
 export function numbersBlock(body: NumbersBlockRequest, options?: RequestOptions): Promise<void> {
   return request<void>("POST", `/api/v1/numbers/blocked`, undefined, body, options)
 }
@@ -8637,8 +9041,18 @@ export function setup(body: SetupRequest, options?: RequestOptions): Promise<Coo
 }
 
 /** Check a setup or recovery link */
-export function setupCheck(body: SetupCheckRequest, options?: RequestOptions): Promise<SetupCheckResponse> {
-  return request<SetupCheckResponse>("POST", `/api/v1/session/setup/check`, undefined, body, options)
+export function setupCheck(body: SetupCheckRequest, options?: RequestOptions): Promise<CheckedOutBody> {
+  return request<CheckedOutBody>("POST", `/api/v1/session/setup/check`, undefined, body, options)
+}
+
+/** Which steps of the first setup are open, and why the phone is not up (owner only) */
+export function setupProgress(options?: RequestOptions): Promise<SetupProgress> {
+  return request<SetupProgress>("GET", `/api/v1/setup`, undefined, undefined, options)
+}
+
+/** Note that the owner has answered a step of the setup (owner only) */
+export function setupStep(params: { step: "access" | "services" | "agent" | "allow" | "stash" }, body: SetupStepRequest, options?: RequestOptions): Promise<SetupProgress> {
+  return request<SetupProgress>("PUT", `/api/v1/setup/steps/${encodeURIComponent(String(params.step))}`, undefined, body, options)
 }
 
 /** Make another link to a published page (owner only) */
@@ -8691,7 +9105,7 @@ export function signOut(options?: RequestOptions): Promise<CookieOutBody> {
   return request<CookieOutBody>("DELETE", `/api/v1/session`, undefined, undefined, options)
 }
 
-/** Give the sign-in, pick a saved one or refuse (owner session only); 409 when it is already answered or expired */
+/** Give the sign-in for one time or to keep, pick a saved one, sign in on the phone yourself, or refuse (owner session only); 409 when it is already answered or expired */
 export function signinAnswer(params: { id: string }, body: SigninAnswerRequest, options?: RequestOptions): Promise<SignInView> {
   return request<SignInView>("POST", `/api/v1/signin/${encodeURIComponent(String(params.id))}/answer`, undefined, body, options)
 }
@@ -8921,6 +9335,11 @@ export function stashApart(body: StashApartRequest, options?: RequestOptions): P
   return request<void>("POST", `/api/v1/stash-alike/apart`, undefined, body, options)
 }
 
+/** Delete every entry for good, also what was recently deleted; what Popcan keeps for itself stays (owner session signed in recently) */
+export function stashClear(options?: RequestOptions): Promise<StashClearResponse> {
+  return request<StashClearResponse>("DELETE", `/api/v1/stash`, undefined, undefined, options)
+}
+
 /** Create an entry */
 export function stashCreate(body: StashInput, options?: RequestOptions): Promise<StashEntry> {
   return request<StashEntry>("POST", `/api/v1/stash`, undefined, body, options)
@@ -8962,7 +9381,7 @@ export function stashJoin(params: { id: string }, body: StashJoinRequest, option
 }
 
 /** List Stash entries (never values) */
-export function stashList(params: { kind?: "login" | "key" | "variable" | "persona" | "card" | ""; holds?: "password" | "code" | "passkey" | ""; q?: string; app?: string; cursor?: string; limit?: number } = {}, options?: RequestOptions): Promise<StashListResult> {
+export function stashList(params: { kind?: "login" | "key" | "note" | "persona" | "card" | ""; holds?: "password" | "code" | "passkey" | ""; q?: string; app?: string; cursor?: string; limit?: number } = {}, options?: RequestOptions): Promise<StashListResult> {
   return request<StashListResult>("GET", `/api/v1/stash`, { "kind": params.kind, "holds": params.holds, "q": params.q, "app": params.app, "cursor": params.cursor, "limit": params.limit }, undefined, options)
 }
 
