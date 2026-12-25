@@ -16,14 +16,10 @@ func machinePath(path string) bool {
 	return strings.HasPrefix(path, numbers.HookPath)
 }
 
-// ownName takes any name until there is an owner: the setup link's token is all that opens anything then. A TLS
-// connection comes from the listener of DDNS, which takes its own name alone.
+// ownName takes any name until there is an owner: the setup link's token is all that opens anything then.
 func (a *App) ownName(r *http.Request, name string) bool {
 	ctx := r.Context()
-	if r.TLS != nil || name != "" && name == api.NameOf(a.origin(ctx)) {
-		return true
-	}
-	if st := a.DDNS.Status(ctx); st.On && st.Host != "" && name == st.Host {
+	if name != "" && name == api.NameOf(a.origin(ctx)) {
 		return true
 	}
 	st, err := a.Auth.State(ctx)
@@ -33,10 +29,7 @@ func (a *App) ownName(r *http.Request, name string) bool {
 // pagesName is never a name of the panel, so a proxy that sends it to the panel's port shows nobody the panel there.
 func (a *App) pagesName(r *http.Request, name string) bool {
 	ctx := r.Context()
-	if name == "" || name != api.NameOf(a.pagesOrigin(ctx)) || name == api.NameOf(a.origin(ctx)) {
-		return false
-	}
-	return a.DDNS.Status(ctx).Host != name
+	return name != "" && name == api.NameOf(a.pagesOrigin(ctx)) && name != api.NameOf(a.origin(ctx))
 }
 
 // setUpAt keeps the name the owner opened the setup link under as the public address, when there is none yet.
@@ -47,9 +40,6 @@ func (a *App) setUpAt(ctx context.Context, r api.Request) api.Request {
 	}
 	name := api.HostName(u.Host)
 	if name != api.HostName(r.Host) || api.LocalName(name) {
-		return r
-	}
-	if st := a.DDNS.Status(ctx); st.On && name == st.Host {
 		return r
 	}
 	origin := u.Scheme + "://" + u.Host

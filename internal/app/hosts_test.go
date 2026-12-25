@@ -84,11 +84,6 @@ func TestTheServerAnswersOnlyUnderItsOwnNames(t *testing.T) {
 			}
 		}
 	}
-	r := httptest.NewRequestWithContext(context.WithoutCancel(t.Context()), http.MethodGet, "https://w2n8c5t4rb.cans.page/api/v1/session", nil)
-	w := httptest.NewRecorder()
-	if d.h.ServeHTTP(w, r); w.Code != http.StatusOK {
-		t.Errorf("through the listener of DDNS: %d", w.Code)
-	}
 	_, token, err := d.a.Auth.CreateAPIToken(t.Context(), "client", []string{"*"})
 	if err != nil {
 		t.Fatal(err)

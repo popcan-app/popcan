@@ -285,11 +285,11 @@ func TestTheServerIsLockedDownAndPublished(t *testing.T) {
 
 func TestTheSettingsOfTheServer(t *testing.T) {
 	t.Parallel()
-	calls, out, err := server(t, "LISTEN=127.0.0.1:9000\nPAGES_PORT=9001\nCALL_PORT=\nGIT_PORT=2222\nTLS_PORT=443\nIMAGE=localhost/popcan:rc\n", "HERE=1", "LINK=")
+	calls, out, err := server(t, "LISTEN=127.0.0.1:9000\nPAGES_PORT=9001\nCALL_PORT=\nGIT_PORT=2222\nAPP_LINK=off\nIMAGE=localhost/popcan:rc\n", "HERE=1", "LINK=")
 	if err != nil {
 		t.Fatal(out)
 	}
-	for _, want := range []string{"-p 127.0.0.1:9000:8080", "-p 127.0.0.1:9001:8081", "-p 0.0.0.0:2222:2222", "-p 0.0.0.0:443:443 --sysctl net.ipv4.ip_unprivileged_port_start=443", "localhost/popcan:rc\n", "rm -f -t 30 popcan\n"} {
+	for _, want := range []string{"-p 127.0.0.1:9000:8080", "-p 127.0.0.1:9001:8081", "-p 0.0.0.0:2222:2222", "-e POPCAN_APP_LINK=off ", "localhost/popcan:rc\n", "rm -f -t 30 popcan\n"} {
 		if !strings.Contains(calls, want) {
 			t.Errorf("no %q in\n%s", want, calls)
 		}

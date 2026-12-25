@@ -33,7 +33,6 @@ var kept = map[string]string{
 	"backups.key_id":                 "the id of a key",
 	"call_dials.key":                 "a random name of a dial, of no use without a sign-in",
 	"contacts.sort_key":              "a name to look a row up by",
-	"ddns_names.dns_key":             "a public key",
 	"device_prefs.keyboard_mode":     "a setting or a public address",
 	"git_host.public_key":            "a public key",
 	"git_host.secret_id":             "ids of entries in Stash, whose values stay sealed",

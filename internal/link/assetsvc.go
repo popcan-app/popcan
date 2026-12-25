@@ -61,38 +61,12 @@ func referenced(b *bundle.Bundle) map[string]bundle.Asset {
 }
 
 func (s *Service) servable(ctx context.Context, sha string) (bundle.Asset, bool) {
-	sw := s.opt.Switches(ctx)
 	b, _ := s.current(ctx)
 	if b == nil {
 		return bundle.Asset{}, false
 	}
-	if sw.news() {
-		for _, n := range b.News {
-			if n.Image != nil && n.Image.SHA256 == sha {
-				return *n.Image, true
-			}
-		}
-	}
-	if sw.achievements() {
-		for _, a := range b.Catalog {
-			if a.Preview != nil && a.Preview.SHA256 == sha {
-				return *a.Preview, true
-			}
-			for _, v := range a.Variants {
-				if v.Preview != nil && v.Preview.SHA256 == sha {
-					return *v.Preview, true
-				}
-			}
-		}
-	}
-	if sw.hosting() {
-		for _, p := range b.Providers {
-			if p.Logo != nil && p.Logo.SHA256 == sha {
-				return *p.Logo, true
-			}
-		}
-	}
-	return bundle.Asset{}, false
+	a, ok := referenced(b)[sha]
+	return a, ok
 }
 
 func (s *Service) Asset(ctx context.Context, sha string) ([]byte, string, error) {

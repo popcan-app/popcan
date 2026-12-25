@@ -5329,145 +5329,6 @@
         ],
         "type": "object"
       },
-      "DDNSAddress": {
-        "additionalProperties": false,
-        "properties": {
-          "address": {
-            "type": "string"
-          },
-          "reason": {
-            "enum": [
-              "unreachable",
-              "misconfigured",
-              "wrong-answer",
-              "lease-expired",
-              "replaced",
-              "budget",
-              "hold",
-              "takedown",
-              "mode"
-            ],
-            "type": "string"
-          },
-          "state": {
-            "enum": [
-              "pending",
-              "published",
-              "withdrawn"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "address",
-          "state"
-        ],
-        "type": "object"
-      },
-      "DDNSStatus": {
-        "additionalProperties": false,
-        "properties": {
-          "addresses": {
-            "items": {
-              "$ref": "#/components/schemas/DDNSAddress"
-            },
-            "type": "array"
-          },
-          "certError": {
-            "enum": [
-              "directory",
-              "dns",
-              "storage",
-              "unreachable",
-              "refused"
-            ],
-            "type": "string"
-          },
-          "certNotAfter": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "certTriedAt": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "host": {
-            "type": "string"
-          },
-          "identity": {
-            "type": "boolean"
-          },
-          "lastError": {
-            "enum": [
-              "busy",
-              "frozen",
-              "refused",
-              "replay",
-              "address",
-              "document",
-              "unreachable",
-              "failed"
-            ],
-            "type": "string"
-          },
-          "lastErrorTime": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "listenFailed": {
-            "type": "boolean"
-          },
-          "listening": {
-            "type": "boolean"
-          },
-          "mode": {
-            "enum": [
-              "off",
-              "cert",
-              "ddns"
-            ],
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "names": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "on": {
-            "type": "boolean"
-          },
-          "sentAt": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "state": {
-            "enum": [
-              "active",
-              "pending",
-              "held",
-              "parked"
-            ],
-            "type": "string"
-          },
-          "waiting": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "on",
-          "identity",
-          "names",
-          "mode",
-          "addresses",
-          "listening",
-          "listenFailed"
-        ],
-        "type": "object"
-      },
       "DNSBlocks": {
         "additionalProperties": false,
         "properties": {
@@ -11709,27 +11570,6 @@
         ],
         "type": "object"
       },
-      "Link-ddns-nameRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "name": {
-            "maxLength": 63,
-            "minLength": 3,
-            "type": "string"
-          },
-          "voucher": {
-            "maxLength": 512,
-            "minLength": 16,
-            "pattern": "^[A-Za-z0-9_-]+$",
-            "type": "string"
-          }
-        },
-        "required": [
-          "name",
-          "voucher"
-        ],
-        "type": "object"
-      },
       "Link-id-mergeRequest": {
         "additionalProperties": false,
         "properties": {
@@ -12309,14 +12149,12 @@
       "LinkStatus": {
         "additionalProperties": false,
         "properties": {
-          "achievements": {
-            "type": "boolean"
-          },
           "bundleVersion": {
             "format": "int64",
             "type": "integer"
           },
           "enabled": {
+            "description": "Off only when the server was started with POPCAN_APP_LINK=off",
             "type": "boolean"
           },
           "exportRequestedAt": {
@@ -12326,9 +12164,6 @@
           "fetchedAt": {
             "format": "int64",
             "type": "integer"
-          },
-          "hosting": {
-            "type": "boolean"
           },
           "id": {
             "type": "string"
@@ -12354,11 +12189,19 @@
             "format": "int64",
             "type": "integer"
           },
-          "news": {
-            "type": "boolean"
-          },
           "pinned": {
             "type": "boolean"
+          },
+          "receives": {
+            "description": "What popcan.app gets by itself, besides the internet address it comes from: news-request, a request without anything about this server; id-request, a request signed by the popcan.app ID for its own achievements, only while there is an ID",
+            "items": {
+              "enum": [
+                "news-request",
+                "id-request"
+              ],
+              "type": "string"
+            },
+            "type": "array"
           },
           "retryAt": {
             "format": "int64",
@@ -12370,9 +12213,7 @@
         },
         "required": [
           "enabled",
-          "news",
-          "achievements",
-          "hosting",
+          "receives",
           "pinned",
           "identity",
           "bundleVersion"
@@ -38327,125 +38168,6 @@
           }
         ],
         "summary": "An image the signed bundle references (news image, achievement preview, provider logo)",
-        "tags": [
-          "popcan.app"
-        ]
-      }
-    },
-    "/api/v1/link/ddns": {
-      "get": {
-        "operationId": "link-ddns-status",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DDNSStatus"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": [
-              "link.read"
-            ]
-          }
-        ],
-        "summary": "This server's name under cans.page, its addresses and certificate",
-        "tags": [
-          "popcan.app"
-        ]
-      }
-    },
-    "/api/v1/link/ddns/name": {
-      "post": {
-        "operationId": "link-ddns-name",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Link-ddns-nameRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": [
-              "link.write"
-            ]
-          }
-        ],
-        "summary": "Ask popcan.app for a chosen name with a voucher",
-        "tags": [
-          "popcan.app"
-        ]
-      }
-    },
-    "/api/v1/link/ddns/refresh": {
-      "post": {
-        "operationId": "link-ddns-refresh",
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": [
-              "link.write"
-            ]
-          }
-        ],
-        "summary": "Check the name, its addresses and its certificate again now",
         "tags": [
           "popcan.app"
         ]

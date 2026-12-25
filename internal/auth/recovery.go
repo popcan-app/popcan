@@ -10,10 +10,10 @@ import (
 )
 
 const (
-	RecoveryCodes   = 10
-	recoveryAlpha   = "abcdefghjkmnpqrstuvwxyz23456789"
-	recoveryGroups  = 3
-	recoveryGroup   = 4
+	RecoveryCodes  = 10
+	recoveryAlpha  = "abcdefghjkmnpqrstuvwxyz23456789"
+	recoveryGroups = 3
+	recoveryGroup  = 4
 	// RecoveryLinkTTL is how long a redeemed recovery code lets its owner set a new password.
 	RecoveryLinkTTL = 15 * time.Minute
 )

@@ -27,7 +27,6 @@
 23 github.com/popcan-app/popcan/internal/backup
 22 github.com/popcan-app/popcan/internal/widgets
 21 github.com/popcan-app/popcan/internal/blocklist
-20 github.com/popcan-app/popcan/internal/ddns
 20 github.com/popcan-app/popcan/internal/traffic/sketch
 19 github.com/popcan-app/popcan/internal/sources
 17 github.com/popcan-app/popcan/internal/api/filesapi

@@ -47,9 +47,8 @@ export type ClaudeProblem = "none" | "http" | "port" | "local"
 const LOCAL = /(^|\.)(localhost|local|internal|home\.arpa|lan|home)$/
 
 /** Claude's servers call Popcan from the internet, over https on port 443 alone. */
-export function claudeAddress(origin: string, ddns: string | undefined): { url: string } | { problem: ClaudeProblem } {
-  const own = reachable(origin || ddns || "")
-  return "problem" in own && ddns ? reachable(ddns) : own
+export function claudeAddress(origin: string): { url: string } | { problem: ClaudeProblem } {
+  return reachable(origin)
 }
 
 function reachable(value: string): { url: string } | { problem: ClaudeProblem } {

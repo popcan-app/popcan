@@ -61,7 +61,7 @@ func (a *App) apart(ctx context.Context, key, value string) error {
 			return settings.ErrInvalid
 		}
 	case "server.pagesOrigin":
-		if name == api.NameOf(a.origin(ctx)) || name == api.HostName(api.RequestFrom(ctx).Host) || name == a.DDNS.Status(ctx).Host {
+		if name == api.NameOf(a.origin(ctx)) || name == api.HostName(api.RequestFrom(ctx).Host) {
 			return settings.ErrInvalid
 		}
 	}

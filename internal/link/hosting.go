@@ -76,7 +76,7 @@ func (s *Service) Hosting(ctx context.Context, locale, sortBy string) LinkHostin
 	}
 	out := LinkHosting{Sort: sortBy, Providers: []LinkHostingProvider{}}
 	sw := s.opt.Switches(ctx)
-	if !sw.hosting() {
+	if !sw.Enabled {
 		out.Off = true
 		return out
 	}

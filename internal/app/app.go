@@ -35,7 +35,6 @@ import (
 	"github.com/popcan-app/popcan/internal/capacity"
 	"github.com/popcan-app/popcan/internal/catalogue/play"
 	"github.com/popcan-app/popcan/internal/config"
-	"github.com/popcan-app/popcan/internal/ddns"
 	"github.com/popcan-app/popcan/internal/devices/fake"
 	"github.com/popcan-app/popcan/internal/fixes"
 	"github.com/popcan-app/popcan/internal/fleet"
@@ -73,7 +72,6 @@ type App struct {
 	API      *api.Server
 	Log      *slog.Logger
 	Shell    *shell.Registry
-	DDNS     *ddns.Service
 	Network  *network.Service
 	Surfaces Surfaces
 	Agents   Agents
@@ -217,13 +215,13 @@ func (a *App) Close() error {
 func (a *App) Handler() http.Handler {
 	ui := webui.Handler()
 	guard := api.Guard{Own: a.ownName, Pages: a.pagesName, Machine: machinePath}
-	return a.tunnel.HTTPS(api.Forwarded(a.proxies(), a.origin, a.DDNS.Wrap(a.reach.Door(reach.Panel, a.API.Guard(guard, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return a.tunnel.HTTPS(api.Forwarded(a.proxies(), a.origin, a.reach.Door(reach.Panel, a.API.Guard(guard, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, assets.Path) || r.URL.Path == mcpclient.DocumentPath || r.URL.Path == "/mcp" || strings.HasPrefix(r.URL.Path, "/mcp/") {
 			a.API.Mux.ServeHTTP(w, r)
 			return
 		}
 		ui.ServeHTTP(w, r)
-	}))))))
+	})))))
 }
 
 func (a *App) EnsureSetupLink(ctx context.Context, out io.Writer) error {
@@ -252,7 +250,6 @@ func (a *App) Serve(ctx context.Context) error {
 	a.background(ctx, a.servePages)
 	a.background(ctx, a.tunnel.Run)
 	a.background(ctx, func(ctx context.Context) { a.Surfaces.Link.Run(ctx, 6*time.Hour) })
-	a.background(ctx, func(ctx context.Context) { a.DDNS.Run(ctx, srv.Handler) })
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(ln) }()
 	select {

@@ -25,6 +25,8 @@ The setup link in that output is a secret until the owner exists. `popcan-server
 
 `popcan-server` reads `/etc/conf.d/popcan`, pulls the image, makes the new container and only then removes the old one, gives files in the data directory to the server's user (uid 65532) and starts the server. Run it after every change of the settings and for every update. When the image cannot be pulled it takes the one that is here; when the container cannot be made, for example because of a setting, the old one goes on running. An image named `localhost/...` is never pulled.
 
+`APP_LINK=off` in `/etc/conf.d/popcan` turns off everything that comes from popcan.app; without it, it is on.
+
 Podman's OpenRC service starts the container at every boot, and the server starts the phone. The container mounts `/run/podman` and not the socket, for the reason in [deploy/README.md](../deploy/README.md#popcan-comes-back-after-a-reboot-on-alpine-with-podman).
 
 `popcan-server` writes the address and port the panel has in the home network to `/etc/conf.d/popcan.address` and shows that file to the container, so that `popcan setup-link` and `popcan recover-link` print a link that opens on another computer. Run it again when the machine gets another address.

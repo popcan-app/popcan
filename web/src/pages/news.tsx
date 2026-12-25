@@ -1,17 +1,7 @@
-import {
-  Button,
-  IntegrationOffNotice,
-  NewsArticle,
-  NewsList,
-  PhoneLayout,
-  SettingsGroup,
-  SettingsRow,
-  Switch,
-  type NewsListState,
-} from "@popcan/ui"
-import { Globe, Newspaper, RefreshCw, Trophy } from "lucide-react"
+import { Button, IntegrationOffNotice, NewsArticle, NewsList, PhoneLayout, type NewsListState } from "@popcan/ui"
+import { RefreshCw } from "lucide-react"
 import { useMemo, useState } from "react"
-import { linkDdnsStatus, linkNews, linkNewsRead, linkRefresh, linkStatus, settingsPut } from "../api/api.gen"
+import { linkNews, linkNewsRead, linkRefresh, linkStatus } from "../api/api.gen"
 import { locale, t, type MessageKey } from "../i18n"
 import { attempt } from "../lib/act"
 import { kit, kitProps } from "../i18n/kit.gen"
@@ -19,7 +9,6 @@ import { navigate } from "../lib/router"
 import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
-import { ddnsSummary, panelAddress } from "./ddns-model"
 import { ago, emptyReason, type Why } from "./link-model"
 import {
   isNewsFilter,
@@ -40,10 +29,6 @@ const EMPTY = {
   waiting: "newsp.empty.description",
 } as const satisfies Record<Why, MessageKey>
 
-const newsIcon = <Newspaper />
-const trophyIcon = <Trophy />
-const addressIcon = <Globe />
-
 const labels: NewsLabels = {
   severity: (s) => t(`newsp.severity.${s}`),
   tag: (k) => t(`newsp.tag.${k}`),
@@ -53,8 +38,6 @@ export default function Page() {
   const [filter, setFilter] = useState<NewsFilter>("all")
   const q = useQuery(`link-news-${filter}`, () => linkNews({ filter, locale }), 60_000)
   const status = useQuery("link-status", () => linkStatus(), 60_000)
-  const ddns = useQuery("link-ddns", () => linkDdnsStatus(), 60_000)
-  const address = panelAddress(ddns.data)
   const now = useNow(60_000)
   const [opened, setOpened] = useState<NewsView>()
   const [busy, setBusy] = useState(false)
@@ -70,7 +53,6 @@ export default function Page() {
   const reload = () => {
     q.reload()
     status.reload()
-    ddns.reload()
   }
 
   const refresh = async () => {
@@ -85,9 +67,6 @@ export default function Page() {
     setOpened(item)
     if (item?.unread) void linkNewsRead({ id }).then(reload, () => undefined)
   }
-
-  const toggle = (key: string, on: boolean) =>
-    attempt(() => settingsPut({ key }, { value: on ? "true" : "false" }).then(reload))
 
   const why = emptyReason(st)
   let state: NewsListState = "ready"
@@ -165,13 +144,6 @@ export default function Page() {
                 actionLabel={t("news.off.action")}
                 onOpenSettings={() => navigate("/settings/link")}
               />
-            ) : off ? (
-              <IntegrationOffNotice
-                title={t("newsp.newsOff.title")}
-                description={t("newsp.newsOff.description")}
-                actionLabel={t("news.off.action")}
-                onOpenSettings={() => navigate("/settings/link")}
-              />
             ) : null}
             <NewsList
               {...kitProps.newsList}
@@ -188,51 +160,6 @@ export default function Page() {
               emptyAction={off ? undefined : refreshButton}
               totalCount={off ? undefined : (data?.total ?? items.length)}
             />
-            <SettingsGroup title={t("news.link.title")}>
-              <SettingsRow
-                icon={newsIcon}
-                iconTone="primary"
-                label={t("news.link.news.label")}
-                description={t("news.link.news.description")}
-              >
-                <Switch
-                  aria-label={t("news.link.news.aria")}
-                  checked={st?.news ?? false}
-                  disabled={!st?.enabled}
-                  onCheckedChange={(v) => void toggle("link.news", v)}
-                />
-              </SettingsRow>
-              <SettingsRow
-                icon={trophyIcon}
-                iconTone="agent"
-                label={t("news.link.achievements.label")}
-                description={t("news.link.achievements.description")}
-              >
-                <Switch
-                  aria-label={t("news.link.achievements.label")}
-                  checked={st?.achievements ?? false}
-                  disabled={!st?.enabled}
-                  onCheckedChange={(v) => void toggle("link.achievements", v)}
-                />
-              </SettingsRow>
-              <SettingsRow
-                icon={addressIcon}
-                iconTone="ok"
-                label={t("news.link.ddns.label")}
-                description={
-                  address
-                    ? t("news.link.ddns.description", { address })
-                    : t(ddns.data?.on ? ddnsSummary(ddns.data).key : "ddns.row.description")
-                }
-              >
-                <Switch
-                  aria-label={t("news.link.ddns.label")}
-                  checked={ddns.data?.on ?? false}
-                  disabled={!st?.enabled || !ddns.data}
-                  onCheckedChange={(v) => void toggle("link.ddns", v)}
-                />
-              </SettingsRow>
-            </SettingsGroup>
           </div>
         }
         detail={

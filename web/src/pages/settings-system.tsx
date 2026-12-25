@@ -15,7 +15,16 @@ import {
 } from "@popcan/ui"
 import { ChevronRight, Download, Eye, Globe, History, Shield } from "lucide-react"
 import { useState } from "react"
-import { auditList, cleanupPlan, cleanupRun, storageUsage, tokensList, type AuditEntry } from "../api/api.gen"
+import {
+  auditList,
+  cleanupPlan,
+  cleanupRun,
+  linkStatus,
+  storageUsage,
+  tokensList,
+  type AuditEntry,
+  type LinkStatus,
+} from "../api/api.gen"
 import { t, tOr } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { attempt } from "../lib/act"
@@ -29,7 +38,6 @@ import { InboxSettings } from "./inbox-settings"
 import { CaptureDevices } from "./internet/capture-devices"
 import { OtherAddresses } from "./settings-address"
 import { panelAddressOk } from "./settings-address-model"
-import { Ddns } from "./settings-ddns"
 import { Tunnel } from "./settings-tunnel"
 import { LinkIdentity } from "./settings-link-id"
 import { actorOf, cleanable, cleanupKind, parseHosts, storageParts, usedPercent } from "./settings-model"
@@ -444,32 +452,33 @@ export function Privacy({ s }: { s: Settings }) {
 }
 
 export function PopcanLink({ s }: { s: Settings }) {
-  const on = s.get("link.enabled") === "true"
+  const status = useQuery("link-status-settings", () => linkStatus(), 60_000).data
+  const receives = (what: LinkStatus["receives"][number]) =>
+    status ? t(status.receives.includes(what) ? "settings.panel.link.news.on" : "settings.panel.link.none") : "\u2026"
   return (
     <>
       <SettingsNote icon={<Eye />}>{t("settings.panel.link.note")}</SettingsNote>
       <SettingsGroup title={t("settings.panel.link.title")}>
         <SettingsRow
           icon={<Globe />}
-          label={t("settings.panel.link.enabled.label")}
-          description={<Mono>{s.get("link.portal")}</Mono>}
+          label={<Mono>{s.get("link.portal")}</Mono>}
+          description={t("settings.panel.link.state.how")}
         >
-          <Toggle s={s} k="link.enabled" label={t("settings.panel.link.enabled.label")} />
+          {status ? t(status.enabled ? "settings.panel.link.state.on" : "settings.panel.link.state.off") : "\u2026"}
         </SettingsRow>
         <SettingsRow
           label={t("settings.panel.link.news.label")}
           description={t("settings.panel.link.news.description")}
         >
-          <Toggle s={s} k="link.news" label={t("settings.panel.link.news.label")} disabled={!on} />
+          {receives("news-request")}
         </SettingsRow>
         <SettingsRow
           label={t("settings.panel.link.achievements.label")}
           description={t("settings.panel.link.achievements.description")}
         >
-          <Toggle s={s} k="link.achievements" label={t("settings.panel.link.achievements.label")} disabled={!on} />
+          {receives("id-request")}
         </SettingsRow>
       </SettingsGroup>
-      <Ddns s={s} linkOn={on} />
       <LinkIdentity />
     </>
   )

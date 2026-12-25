@@ -34,7 +34,7 @@ func site(t *testing.T, h http.HandlerFunc) (*link.Service, *bytes.Buffer) {
 	return link.New(link.Options{
 		Q: st.Q, Root: contractstest.Public(contractstest.RootKey()), Fetch: client, Now: contractstest.Epoch,
 		Log:      slog.New(slog.NewTextHandler(&log, nil)),
-		Switches: func(context.Context) link.Switches { return link.Switches{Enabled: true, News: true, Portal: srv.URL} },
+		Switches: func(context.Context) link.Switches { return link.Switches{Enabled: true, Portal: srv.URL} },
 	}), &log
 }
 

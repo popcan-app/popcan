@@ -1,15 +1,13 @@
 import { Button, CopyButton, SettingsAction, SettingsGroup, SettingsNote, SettingsRow } from "@popcan/ui"
 import { ExternalLink, KeyRound, Shield } from "lucide-react"
 import { useState } from "react"
-import { linkDdnsStatus, tokensCreate } from "../api/api.gen"
+import { tokensCreate } from "../api/api.gen"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { attempt, copy } from "../lib/act"
 import { dateTime } from "../lib/format"
 import { navigate } from "../lib/router"
 import type { Settings } from "../lib/settings"
-import { useQuery } from "../lib/use-query"
-import { panelAddress } from "./ddns-model"
 import { claudeAddress } from "./settings-address-model"
 import { MCP_SCOPE } from "./settings-model"
 import { Mono } from "./settings-parts"
@@ -33,10 +31,9 @@ function Value({ value }: { value: string }) {
 }
 
 export function ConnectClaude({ s }: { s: Settings }) {
-  const ddns = useQuery("link-ddns-claude", () => linkDdnsStatus())
   const [key, setKey] = useState<{ token: string; ends: number }>()
   const [busy, setBusy] = useState(false)
-  const at = claudeAddress(s.get("server.origin"), panelAddress(ddns.data))
+  const at = claudeAddress(s.get("server.origin"))
   const days = Number(s.get("access.tokenMaxDays")) || 30
   const create = () => {
     setBusy(true)

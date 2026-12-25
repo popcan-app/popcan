@@ -45,22 +45,12 @@ const (
 )
 
 type Switches struct {
-	Enabled      bool
-	News         bool
-	Achievements bool
-	Hosting      bool
-	Portal       string
-}
-
-func (s Switches) news() bool         { return s.Enabled && s.News }
-func (s Switches) achievements() bool { return s.Enabled && s.Achievements }
-func (s Switches) hosting() bool      { return s.Enabled && s.Hosting }
-func (s Switches) any() bool {
-	return s.news() || s.achievements() || s.hosting()
+	Enabled bool
+	Portal  string
 }
 
 type Fetcher interface {
-	Bundle(ctx context.Context, portal string, since int64) ([]byte, error)
+	Bundle(ctx context.Context, portal string) ([]byte, error)
 	State(ctx context.Context, portal string, signer sign.Signer) ([]byte, error)
 	Asset(ctx context.Context, a bundle.Asset, limit int64) ([]byte, error)
 	Delete(ctx context.Context, portal string, signer sign.Signer) error
@@ -97,7 +87,6 @@ type Service struct {
 	notBefore time.Time
 
 	fetches fetches
-	kick    chan struct{}
 }
 
 func New(opt Options) *Service {
@@ -113,7 +102,7 @@ func New(opt Options) *Service {
 	if opt.Rand == nil {
 		opt.Rand = rand.Reader
 	}
-	return &Service{opt: opt, kick: make(chan struct{}, 1)}
+	return &Service{opt: opt}
 }
 
 func (s *Service) pinned() bool { return len(s.opt.Root) == ed25519.PublicKeySize }
@@ -217,7 +206,7 @@ func (s *Service) remote(err error) error {
 
 func (s *Service) Refresh(ctx context.Context) error {
 	sw := s.opt.Switches(ctx)
-	if !sw.any() {
+	if !sw.Enabled {
 		return ErrOff
 	}
 	if !s.pinned() {
@@ -231,7 +220,7 @@ func (s *Service) Refresh(ctx context.Context) error {
 	}
 	s.load(ctx)
 	err := s.refreshBundle(ctx, sw.Portal)
-	if err == nil && sw.achievements() {
+	if err == nil {
 		err = s.refreshState(ctx, sw.Portal)
 		if errors.Is(err, ErrNoIdentity) {
 			err = nil
@@ -271,24 +260,15 @@ func code(err error) string {
 }
 
 func (s *Service) refreshBundle(ctx context.Context, portal string) error {
-	var since int64
 	s.mu.Lock()
-	if s.bundle != nil {
-		since = s.bundle.Version
-	}
+	held := s.bundle != nil
 	s.mu.Unlock()
-	raw, err := s.opt.Fetch.Bundle(ctx, portal, since)
-	if errors.Is(err, ErrNoService) && since == 0 {
+	raw, err := s.opt.Fetch.Bundle(ctx, portal)
+	if errors.Is(err, ErrNoService) && !held {
 		return ErrNoService
 	}
 	if err != nil {
 		return s.remote(err)
-	}
-	if raw == nil {
-		if since == 0 {
-			return ErrFetch
-		}
-		return nil
 	}
 	b, err := s.openBundle(raw)
 	if err != nil {
@@ -342,27 +322,31 @@ func (s *Service) refreshState(ctx context.Context, portal string) error {
 }
 
 type LinkStatus struct {
-	Enabled           bool   `json:"enabled"`
-	News              bool   `json:"news"`
-	Achievements      bool   `json:"achievements"`
-	Hosting           bool   `json:"hosting"`
-	Pinned            bool   `json:"pinned"`
-	Identity          bool   `json:"identity"`
-	ID                string `json:"id,omitempty"`
-	ShortID           string `json:"shortId,omitempty"`
-	BundleVersion     int64  `json:"bundleVersion"`
-	FetchedAt         int64  `json:"fetchedAt,omitempty"`
-	LastTry           int64  `json:"lastTry,omitempty"`
-	LastError         string `json:"lastError,omitempty" enum:"busy,rollback,document,merged,deleted,no-service,unreachable,failed" doc:"no-service: the site answers, but nothing behind it serves the link yet"`
-	RetryAt           int64  `json:"retryAt,omitempty"`
-	ExportRequestedAt int64  `json:"exportRequestedAt,omitempty"`
+	Enabled           bool     `json:"enabled" doc:"Off only when the server was started with POPCAN_APP_LINK=off"`
+	Receives          []string `json:"receives" enum:"news-request,id-request" doc:"What popcan.app gets by itself, besides the internet address it comes from: news-request, a request without anything about this server; id-request, a request signed by the popcan.app ID for its own achievements, only while there is an ID"`
+	Pinned            bool     `json:"pinned"`
+	Identity          bool     `json:"identity"`
+	ID                string   `json:"id,omitempty"`
+	ShortID           string   `json:"shortId,omitempty"`
+	BundleVersion     int64    `json:"bundleVersion"`
+	FetchedAt         int64    `json:"fetchedAt,omitempty"`
+	LastTry           int64    `json:"lastTry,omitempty"`
+	LastError         string   `json:"lastError,omitempty" enum:"busy,rollback,document,merged,deleted,no-service,unreachable,failed" doc:"no-service: the site answers, but nothing behind it serves the link yet"`
+	RetryAt           int64    `json:"retryAt,omitempty"`
+	ExportRequestedAt int64    `json:"exportRequestedAt,omitempty"`
 }
 
 func (s *Service) Status(ctx context.Context) LinkStatus {
 	sw := s.opt.Switches(ctx)
 	b, _ := s.current(ctx)
-	out := LinkStatus{Enabled: sw.Enabled, News: sw.news(), Achievements: sw.achievements(), Hosting: sw.hosting(), Pinned: s.pinned()}
+	out := LinkStatus{Enabled: sw.Enabled, Receives: []string{}, Pinned: s.pinned()}
+	if sw.Enabled {
+		out.Receives = append(out.Receives, "news-request")
+	}
 	if signer, err := s.signer(ctx); err == nil {
+		if sw.Enabled {
+			out.Receives = append(out.Receives, "id-request")
+		}
 		out.Identity = true
 		out.ID = signer.ID()
 		out.ShortID = shortID(signer.ID())

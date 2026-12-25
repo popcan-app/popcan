@@ -60,13 +60,11 @@ test("every problem has words, and the wrong port says which one it is", () => {
 })
 
 test("Claude gets an address only when its servers can reach it", () => {
-  expect(claudeAddress("https://panel.example/", undefined)).toEqual({ url: "https://panel.example/mcp" })
-  expect(claudeAddress("https://panel.example:443", undefined)).toEqual({ url: "https://panel.example/mcp" })
-  expect(claudeAddress("", "https://abc.cans.page")).toEqual({ url: "https://abc.cans.page/mcp" })
-  expect(claudeAddress("http://192.0.2.10:8080", "https://abc.cans.page")).toEqual({ url: "https://abc.cans.page/mcp" })
-  expect(claudeAddress("", undefined)).toEqual({ problem: "none" })
-  expect(claudeAddress("http://panel.example", undefined)).toEqual({ problem: "http" })
-  expect(claudeAddress("https://panel.example:8443", undefined)).toEqual({ problem: "port" })
+  expect(claudeAddress("https://panel.example/")).toEqual({ url: "https://panel.example/mcp" })
+  expect(claudeAddress("https://panel.example:443")).toEqual({ url: "https://panel.example/mcp" })
+  expect(claudeAddress("")).toEqual({ problem: "none" })
+  expect(claudeAddress("http://panel.example")).toEqual({ problem: "http" })
+  expect(claudeAddress("https://panel.example:8443")).toEqual({ problem: "port" })
   for (const v of [
     "http://192.0.2.10:8080",
     "https://popcan",
@@ -74,7 +72,7 @@ test("Claude gets an address only when its servers can reach it", () => {
     "https://a.home.arpa",
     "https://[fd00::1]",
   ])
-    expect([v, claudeAddress(v, undefined)]).toEqual([v, { problem: "local" }])
+    expect([v, claudeAddress(v)]).toEqual([v, { problem: "local" }])
 })
 
 function fake() {

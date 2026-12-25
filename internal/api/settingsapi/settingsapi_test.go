@@ -37,13 +37,13 @@ func TestSettingsAPI(t *testing.T) {
 	if c, _ := e.Do(http.MethodPut, "/api/v1/settings/nope", `{"value":"1"}`); c != 404 {
 		t.Fatalf("unknown: %d", c)
 	}
-	if c, _ := e.Do(http.MethodPut, "/api/v1/settings/link.news", `{"value":"maybe"}`); c != 422 {
+	if c, _ := e.Do(http.MethodPut, "/api/v1/settings/panel.shortcuts", `{"value":"maybe"}`); c != 422 {
 		t.Fatalf("invalid: %d", c)
 	}
-	if c, _ := e.Do(http.MethodPut, "/api/v1/settings/link.news", `{"value":"false"}`); c != 204 {
+	if c, _ := e.Do(http.MethodPut, "/api/v1/settings/panel.shortcuts", `{"value":"false"}`); c != 204 {
 		t.Fatalf("put: %d", c)
 	}
-	if c, _ := e.Do(http.MethodDelete, "/api/v1/settings/link.news", ""); c != 204 {
+	if c, _ := e.Do(http.MethodDelete, "/api/v1/settings/panel.shortcuts", ""); c != 204 {
 		t.Fatalf("reset: %d", c)
 	}
 	if c, _ := e.Do(http.MethodPut, "/api/v1/settings/agent.consent", `{"value":"true"}`); c != 204 {
@@ -97,7 +97,7 @@ func TestSettingsAPI(t *testing.T) {
 	if c, _ := e.Do(http.MethodDelete, "/api/v1/settings/limits.parallel", ""); c != 403 {
 		t.Fatalf("token reset the jobs at once: %d", c)
 	}
-	if c, _ := e.Do(http.MethodPut, "/api/v1/settings/link.news", `{"value":"false"}`); c != 204 {
+	if c, _ := e.Do(http.MethodPut, "/api/v1/settings/panel.shortcuts", `{"value":"false"}`); c != 204 {
 		t.Fatalf("token put: %d", c)
 	}
 }

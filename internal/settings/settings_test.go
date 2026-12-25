@@ -30,7 +30,7 @@ func TestSettings(t *testing.T) {
 		{"appearance.look", "pink"},
 		{"panel.openOn", "devices"},
 		{"panel.pinned", "mail,home"},
-		{"link.news", "yes"},
+		{"a11y.visualAlerts", "yes"},
 		{"backups.keep", "0"},
 		{"backups.keep", "x"},
 		{"backups.savedKey", "PCBK1-ABCD"},
@@ -156,14 +156,14 @@ func TestFailedReadIsNotRemembered(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	if err := New(st.Q, time.Now, Builtin).Set(ctx, "link.enabled", "false"); err != nil {
+	if err := New(st.Q, time.Now, Builtin).Set(ctx, "panel.shortcuts", "false"); err != nil {
 		t.Fatal(err)
 	}
 	s := New(st.Q, time.Now, Builtin)
 	gone, cancel := context.WithCancel(ctx)
 	cancel()
-	_ = s.Get(gone, "link.enabled")
-	if s.Bool(ctx, "link.enabled") {
+	_ = s.Get(gone, "panel.shortcuts")
+	if s.Bool(ctx, "panel.shortcuts") {
 		t.Fatal("a cancelled read switched the link back on")
 	}
 }

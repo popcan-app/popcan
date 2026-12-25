@@ -1,6 +1,6 @@
 # Coverage
 
-Every story and control of label's `Pages/*` stories, mapped to the panel route that renders it, the API operations (`operationId`, comma-separated; `client` for what needs no server call) behind it, and a status: `done` (works against the real backend), `partial` (works, with limits noted in docs/PLAN.md), `planned` (not built yet) `todo-external` (needs an external integration, PLAN §14) or `dropped` (the design still shows it, the product decided against it: DECISIONS 135). `web/src/coverage.test.ts` fails when a story or control has no row, a status is unknown, or a `done`/`partial` row names a route or operation that does not exist. Run `bun scripts/coverage.ts` after vendoring label to add rows for new stories and controls. Rows whose item starts with `panel:` cover panel features the design has no story for; the script keeps them.
+Every story and control of label's `Pages/*` stories, mapped to the panel route that renders it, the API operations (`operationId`, comma-separated; `client` for what needs no server call) behind it, and a status: `done` (works against the real backend), `partial` (works, with limits noted in docs/PLAN.md), `planned` (not built yet) `todo-external` (needs an external integration, PLAN §14) or `dropped` (the design still shows it, the product decided against it: DECISIONS 135, 335). `web/src/coverage.test.ts` fails when a story or control has no row, a status is unknown, or a `done`/`partial` row names a route or operation that does not exist. Run `bun scripts/coverage.ts` after vendoring label to add rows for new stories and controls. Rows whose item starts with `panel:` cover panel features the design has no story for; the script keeps them.
 
 ## Pages/Achievements
 
@@ -597,9 +597,9 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: NewsList.onOpen: News | /news | link-news-read | done |
 | control: NewsList.onRetry: News | /news | link-refresh | done |
 | control: SegmentedControl.onValueChange: News filter | /news | link-news | done |
-| control: Switch.onCheckedChange: Achievements | /news | settings-put, link-status | done |
-| control: Switch.onCheckedChange: Address under cans.page | /news | settings-put, link-ddns-status | done |
-| control: Switch.onCheckedChange: News from popcan.app | /news | settings-put, link-status | done |
+| control: Switch.onCheckedChange: Achievements | - | - | dropped |
+| control: Switch.onCheckedChange: Address under cans.page | - | - | dropped |
+| control: Switch.onCheckedChange: News from popcan.app | - | - | dropped |
 
 ## Pages/Settings
 
@@ -682,9 +682,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Git over SSH to the skills: switch, port, clone command, key of the server, the owner's public keys (not in the design, DECISIONS 155) | /settings/:tab | git-access, git-keys-add, git-keys-delete, settings-put | done |
 | panel: Pages address, trusted proxy and the check of the addresses (not in the design, DECISIONS 273) | /settings/:tab | settings-list, settings-put, address-check, address-check-result | done |
 | panel: Cloudflare tunnel: token, domain and names, state, disconnect (not in the design, DECISIONS 296) | /settings/:tab | tunnel-get, tunnel-zones, tunnel-connect, tunnel-disconnect | done |
-| panel: Connect claude.ai: server URL, key and steps (not in the design, DECISIONS 273) | /settings/:tab | settings-list, link-ddns-status, tokens-create | done |
-| panel: Address under cans.page: switch, name, mode, addresses, certificate (not in the design) | /settings/:tab | link-ddns-status, link-ddns-refresh, settings-put | done |
-| panel: Address under cans.page: a chosen name with a voucher (not in the design) | /settings/:tab | link-ddns-name | done |
+| panel: Connect claude.ai: server URL, key and steps (not in the design, DECISIONS 273) | /settings/:tab | settings-list, tokens-create | done |
 | panel: popcan.app ID shown (not in the design) | /settings/:tab | link-status | done |
 | panel: popcan.app ID create with confirm step (not in the design) | /settings/:tab | link-id-create | done |
 | panel: popcan.app ID restore from 12 words (not in the design) | /settings/:tab | link-id-restore | done |

@@ -95,7 +95,7 @@ func keep(filter string, it LinkNewsItem) bool {
 
 func (s *Service) News(ctx context.Context, locale, filter string) LinkNews {
 	out := LinkNews{Items: []LinkNewsItem{}}
-	if !s.opt.Switches(ctx).news() {
+	if !s.opt.Switches(ctx).Enabled {
 		out.Off = true
 		return out
 	}
@@ -154,7 +154,7 @@ func (s *Service) News(ctx context.Context, locale, filter string) LinkNews {
 }
 
 func (s *Service) MarkRead(ctx context.Context, newsID string) error {
-	if !s.opt.Switches(ctx).news() {
+	if !s.opt.Switches(ctx).Enabled {
 		return ErrOff
 	}
 	b, _ := s.current(ctx)
@@ -235,7 +235,7 @@ func tier(n int) (string, int) {
 
 func (s *Service) Achievements(ctx context.Context, locale string) LinkAchievements {
 	out := LinkAchievements{Items: []LinkAchievement{}}
-	if !s.opt.Switches(ctx).achievements() {
+	if !s.opt.Switches(ctx).Enabled {
 		out.Off = true
 		return out
 	}

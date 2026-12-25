@@ -144,18 +144,14 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 		Assets:   linkAssets,
 		Switches: func(ctx context.Context) link.Switches {
 			return link.Switches{
-				Enabled:      a.Settings.Bool(ctx, "link.enabled"),
-				News:         a.Settings.Bool(ctx, "link.news"),
-				Achievements: a.Settings.Bool(ctx, "link.achievements"),
-				Hosting:      a.Settings.Bool(ctx, "link.hosting"),
-				Portal:       a.Settings.Get(ctx, "link.portal"),
+				Enabled: !a.Config.AppLinkOff,
+				Portal:  a.Settings.Get(ctx, "link.portal"),
 			}
 		},
 		Now: now,
 		Log: a.Log,
 	})
 	link.Register(a.API, a.Surfaces.Link, link.Auth{SignIns: a.Auth, Window: backupCfg.Window})
-	a.wireDDNS(keeper, backupCfg.Window)
 	a.Shell.Add(shell.SourceFunc(func(ctx context.Context, s *shell.Status) {
 		s.Counts["news"] = a.Surfaces.Link.News(ctx, "", link.FilterAll).Unread
 	}))
@@ -182,9 +178,6 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 			}
 		}
 		if err := a.Surfaces.Link.Forget(ctx); err != nil {
-			return err
-		}
-		if err := a.DDNS.Forget(ctx); err != nil {
 			return err
 		}
 		if err := errors.Join(keyring.Forget(), a.Surfaces.Backups.Forget()); err != nil {

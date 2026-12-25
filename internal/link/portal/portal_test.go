@@ -48,7 +48,7 @@ func TestAgainstEdge(t *testing.T) {
 	c := New(contractstest.Epoch)
 	ctx := t.Context()
 
-	if _, err := c.Bundle(ctx, srv.URL, 0); !errors.Is(err, link.ErrNoService) {
+	if _, err := c.Bundle(ctx, srv.URL); !errors.Is(err, link.ErrNoService) {
 		t.Fatalf("empty edge: %v", err)
 	}
 	raw, err := contractstest.Seal(contractstest.Bundle(4))
@@ -56,7 +56,7 @@ func TestAgainstEdge(t *testing.T) {
 		t.Fatal(err)
 	}
 	edge.SetBundle(4, raw)
-	got, err := c.Bundle(ctx, srv.URL, 0)
+	got, err := c.Bundle(ctx, srv.URL)
 	if err != nil || string(got) != string(raw) {
 		t.Fatalf("bundle: %v", err)
 	}
@@ -85,7 +85,7 @@ func TestTooLarge(t *testing.T) {
 		_, _ = w.Write([]byte(strings.Repeat("x", bundle.MaxEnvelope+10)))
 	}))
 	t.Cleanup(srv.Close)
-	if _, err := New(contractstest.Epoch).Bundle(t.Context(), srv.URL, 0); !errors.Is(err, ErrTooLarge) {
+	if _, err := New(contractstest.Epoch).Bundle(t.Context(), srv.URL); !errors.Is(err, ErrTooLarge) {
 		t.Fatalf("got %v", err)
 	}
 }
@@ -128,7 +128,7 @@ func TestRefusalMapping(t *testing.T) {
 				_, _ = w.Write([]byte(tc.body))
 			}))
 			t.Cleanup(srv.Close)
-			if _, err := New(contractstest.Epoch).Bundle(t.Context(), srv.URL, 0); !tc.check(err) {
+			if _, err := New(contractstest.Epoch).Bundle(t.Context(), srv.URL); !tc.check(err) {
 				t.Fatalf("got %v", err)
 			}
 		})
@@ -171,17 +171,36 @@ func TestAssetRefusals(t *testing.T) {
 	}
 }
 
-func TestBundleNotModified(t *testing.T) {
-	edge := contractstest.NewEdge(contractstest.Config{})
-	srv := httptest.NewServer(edge)
-	t.Cleanup(srv.Close)
+func TestRequestsSayNothingAboutTheServer(t *testing.T) {
+	var got []*http.Request
 	raw, err := contractstest.Seal(contractstest.Bundle(4))
 	if err != nil {
 		t.Fatal(err)
 	}
-	edge.SetBundle(4, raw)
-	if got, err := New(contractstest.Epoch).Bundle(t.Context(), srv.URL, 4); err != nil || got != nil {
-		t.Fatalf("since=4: %v", err)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = append(got, r)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(raw)
+	}))
+	t.Cleanup(srv.Close)
+	c := New(contractstest.Epoch)
+	for range 2 {
+		if _, err := c.Bundle(t.Context(), srv.URL); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, r := range got {
+		if r.URL.RawQuery != "" || r.ContentLength > 0 || r.UserAgent() != "Popcan" {
+			t.Errorf("%s %d %q", r.URL, r.ContentLength, r.UserAgent())
+		}
+		for name := range r.Header {
+			if name != "User-Agent" && name != "Accept" && name != "Accept-Encoding" {
+				t.Errorf("header %s", name)
+			}
+		}
+	}
+	if len(got) != 2 {
+		t.Fatalf("%d requests", len(got))
 	}
 }
 

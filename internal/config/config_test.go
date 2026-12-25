@@ -11,10 +11,14 @@ func TestLoad(t *testing.T) {
 		env     map[string]string
 		data    string
 		listen  string
+		off     bool
 		wantErr bool
 	}{
 		{name: "defaults", env: nil, data: DefaultData, listen: DefaultListen},
 		{name: "set", env: map[string]string{EnvData: "/srv/p", EnvListen: "127.0.0.1:9000"}, data: "/srv/p", listen: "127.0.0.1:9000"},
+		{name: "popcan.app on", env: map[string]string{EnvAppLink: "on"}, data: DefaultData, listen: DefaultListen},
+		{name: "popcan.app off", env: map[string]string{EnvAppLink: "off"}, data: DefaultData, listen: DefaultListen, off: true},
+		{name: "popcan.app unclear", env: map[string]string{EnvAppLink: "0"}, wantErr: true},
 		{name: "bad listen", env: map[string]string{EnvListen: "nope"}, wantErr: true},
 	}
 	for _, tt := range tests {
@@ -29,7 +33,7 @@ func TestLoad(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if c.DataDir != tt.data || c.Listen != tt.listen {
+			if c.DataDir != tt.data || c.Listen != tt.listen || c.AppLinkOff != tt.off {
 				t.Fatalf("got %+v", c)
 			}
 		})

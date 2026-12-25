@@ -19,6 +19,6 @@ One phone per server (DECISIONS 135) from `device:16`, driven only through the d
 2. **Phone.** Following the device log live over `@popcan.logs`; today the newest entries are read on demand.
 3. **Skills.** Pages for the drafts of agents, for what they applied on their own (`skills-applies`) and for pinned tapes; the operations exist. Opening a problem at its line needs a line in the kit's editor.
 4. **Usage and tasks.** Use per hour, so that Today is more than one bar; a token budget per task instead of the one all agents share.
-5. **popcan.app.** A run of the names under `cans.page` against the live DNS once the portal deploys it; the final root key (`RootID` in `internal/link/root.go`) when the maintainer publishes it; figures and levels for Support and Achievements (QUESTIONS 15).
+5. **popcan.app.** The final root key (`RootID` in `internal/link/root.go`) when the maintainer publishes it; figures and levels for Support and Achievements (QUESTIONS 15).
 6. **Updates.** The Updates section stays hidden until popcan.app publishes releases.
 7. **Design.** The rows `planned`, `partial` and `todo-external` in COVERAGE.md. The git mirror's deploy key is shown on the Skills page, not under Settings as in the design.

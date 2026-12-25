@@ -32,13 +32,11 @@ test("viewStatus", () => {
 })
 
 const st = (over: Partial<LinkStatus>): LinkStatus => ({
-  achievements: true,
   bundleVersion: 0,
   enabled: true,
-  hosting: true,
   identity: false,
-  news: true,
   pinned: true,
+  receives: ["news-request"],
   ...over,
 })
 

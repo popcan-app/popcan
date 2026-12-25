@@ -121,9 +121,9 @@ func TestNewsFilterAndImage(t *testing.T) {
 	if all := r.svc.News(ctx, "en", FilterAll); all.Items[2].ID != "old" || all.Items[2].Tag != "" {
 		t.Fatalf("untagged %+v", all.Items[2])
 	}
-	*r.sw = Switches{Enabled: true, Achievements: true}
+	*r.sw = Switches{}
 	if err := r.svc.MarkRead(ctx, "new"); !errors.Is(err, ErrOff) {
-		t.Fatalf("mark read while news off: %v", err)
+		t.Fatalf("mark read while switched off: %v", err)
 	}
 }
 
@@ -198,7 +198,7 @@ func TestHosting(t *testing.T) {
 	if p := r.svc.Hosting(ctx, "en", ""); p.Providers[0].Href != "" || p.Providers[0].Plans[0].Href != "" {
 		t.Fatal("href built from an invalid portal origin")
 	}
-	r.sw.Hosting = false
+	*r.sw = Switches{}
 	if p := r.svc.Hosting(ctx, "en", ""); !p.Off || len(p.Providers) != 0 {
 		t.Fatalf("hosting off %+v", p)
 	}
@@ -234,9 +234,7 @@ func TestAssets(t *testing.T) {
 		{"unreferenced", strings.Repeat("ab", 32), *r.sw, ErrNotFound},
 		{"not a hash", "../../etc/passwd", *r.sw, ErrNotFound},
 		{"upper case hash", strings.ToUpper(r.logo.SHA256), *r.sw, ErrNotFound},
-		{"logo while hosting off", r.logo.SHA256, Switches{Enabled: true, News: true, Achievements: true}, ErrNotFound},
-		{"news image while news off", r.news.SHA256, Switches{Enabled: true, Achievements: true, Hosting: true}, ErrNotFound},
-		{"master off", r.news.SHA256, Switches{News: true, Achievements: true, Hosting: true}, ErrOff},
+		{"switched off", r.news.SHA256, Switches{}, ErrOff},
 	}
 	saved := *r.sw
 	for _, tc := range tests {
@@ -281,9 +279,6 @@ func TestAssetsRetainedByBundle(t *testing.T) {
 	r.fetch.bundle = seal(t, b)
 	if err := r.svc.Refresh(ctx); err != nil {
 		t.Fatal(err)
-	}
-	if r.fetch.since != 3 {
-		t.Fatalf("since %d", r.fetch.since)
 	}
 	if n, _ := r.svc.opt.Assets.Usage(); n != 1 {
 		t.Fatalf("unreferenced assets kept: %d", n)

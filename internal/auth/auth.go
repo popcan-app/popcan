@@ -55,7 +55,7 @@ const (
 	extendCap    = 24 * time.Hour
 	ceremonyTTL  = 5 * time.Minute
 	// linkMemory is how long a used or expired link can still be told from an unknown one.
-	linkMemory = 30 * 24 * time.Hour
+	linkMemory   = 30 * 24 * time.Hour
 	maxCeremony  = 1024
 	maxTokenName = 80
 

@@ -103,7 +103,7 @@ func newWorld(t *testing.T) *world {
 	client := portal.New(w.clock.now)
 	w.rec = &recorder{next: srv.Client().Transport}
 	client.HTTP.Transport = w.rec
-	w.sw = &link.Switches{Enabled: true, News: true, Achievements: true, Hosting: true, Portal: srv.URL}
+	w.sw = &link.Switches{Enabled: true, Portal: srv.URL}
 	w.svc = link.New(link.Options{
 		Q: st.Q, Root: contractstest.Public(contractstest.RootKey()), Fetch: client, Identity: ident{w.me}, Assets: cache,
 		Switches: func(context.Context) link.Switches { return *w.sw }, Now: w.clock.now,
@@ -325,108 +325,50 @@ func TestRetryAfterFromEdge(t *testing.T) {
 }
 
 func TestSwitchedOffSendsNothing(t *testing.T) {
-	cases := []struct {
-		name string
-		sw   link.Switches
-	}{
-		{"master off", link.Switches{News: true, Achievements: true, Hosting: true}},
-		{"everything off", link.Switches{}},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			w := newWorld(t)
-			ctx := t.Context()
-			if err := w.svc.Refresh(ctx); err != nil {
-				t.Fatal(err)
-			}
-			if _, err := w.svc.RequestExport(ctx); err != nil {
-				t.Fatal(err)
-			}
-			tc.sw.Portal = w.sw.Portal
-			*w.sw = tc.sw
-			before := w.rec.n.Load()
-
-			if n := w.svc.News(ctx, "en", link.FilterAll); !n.Off || len(n.Items) != 0 {
-				t.Fatalf("news %+v", n)
-			}
-			if a := w.svc.Achievements(ctx, "en"); !a.Off || len(a.Items) != 0 {
-				t.Fatalf("achievements %+v", a)
-			}
-			if h := w.svc.Hosting(ctx, "en", link.SortPrice); !h.Off || len(h.Providers) != 0 {
-				t.Fatalf("hosting %+v", h)
-			}
-			if s := w.svc.Support(ctx); !s.Off {
-				t.Fatalf("support %+v", s)
-			}
-			_ = w.svc.Status(ctx)
-			errs := []error{w.svc.Refresh(ctx), w.svc.MarkRead(ctx, "n1"), w.svc.DeleteID(ctx), w.svc.MergeFrom(ctx, "x")}
-			for _, sha := range w.shas {
-				_, _, err := w.svc.Asset(ctx, sha)
-				errs = append(errs, err)
-			}
-			_, err := w.svc.PayLink(ctx, nil)
-			errs = append(errs, err)
-			_, err = w.svc.RequestExport(ctx)
-			errs = append(errs, err)
-			_, err = w.svc.ReadExport(ctx)
-			errs = append(errs, err)
-			for i, err := range errs {
-				if !errors.Is(err, link.ErrOff) {
-					t.Errorf("call %d: %v", i, err)
-				}
-			}
-			run, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
-			defer cancel()
-			w.svc.Run(run, time.Millisecond)
-			if got := w.rec.n.Load() - before; got != 0 {
-				t.Fatalf("%d requests left the server while switched off", got)
-			}
-		})
-	}
-}
-
-func TestSubSwitchesOffSendNothing(t *testing.T) {
 	w := newWorld(t)
 	ctx := t.Context()
 	if err := w.svc.Refresh(ctx); err != nil {
 		t.Fatal(err)
 	}
-	*w.sw = link.Switches{Enabled: true, Portal: w.sw.Portal}
+	if _, err := w.svc.RequestExport(ctx); err != nil {
+		t.Fatal(err)
+	}
+	*w.sw = link.Switches{Portal: w.sw.Portal}
 	before := w.rec.n.Load()
-	if err := w.svc.Refresh(ctx); !errors.Is(err, link.ErrOff) {
-		t.Fatalf("refresh: %v", err)
+
+	if n := w.svc.News(ctx, "en", link.FilterAll); !n.Off || len(n.Items) != 0 {
+		t.Fatalf("news %+v", n)
 	}
+	if a := w.svc.Achievements(ctx, "en"); !a.Off || len(a.Items) != 0 {
+		t.Fatalf("achievements %+v", a)
+	}
+	if h := w.svc.Hosting(ctx, "en", link.SortPrice); !h.Off || len(h.Providers) != 0 {
+		t.Fatalf("hosting %+v", h)
+	}
+	if s := w.svc.Support(ctx); !s.Off {
+		t.Fatalf("support %+v", s)
+	}
+	_ = w.svc.Status(ctx)
+	errs := []error{w.svc.Refresh(ctx), w.svc.MarkRead(ctx, "n1"), w.svc.DeleteID(ctx), w.svc.MergeFrom(ctx, "x")}
 	for _, sha := range w.shas {
-		if _, _, err := w.svc.Asset(ctx, sha); !errors.Is(err, link.ErrNotFound) {
-			t.Fatalf("asset while its view is off: %v", err)
-		}
+		_, _, err := w.svc.Asset(ctx, sha)
+		errs = append(errs, err)
 	}
-	if !w.svc.News(ctx, "en", "").Off || !w.svc.Achievements(ctx, "en").Off || !w.svc.Hosting(ctx, "en", "").Off {
-		t.Fatal("a view stayed on")
+	_, err := w.svc.PayLink(ctx, nil)
+	errs = append(errs, err)
+	_, err = w.svc.RequestExport(ctx)
+	errs = append(errs, err)
+	_, err = w.svc.ReadExport(ctx)
+	errs = append(errs, err)
+	for i, err := range errs {
+		if !errors.Is(err, link.ErrOff) {
+			t.Errorf("call %d: %v", i, err)
+		}
 	}
 	run, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
 	defer cancel()
 	w.svc.Run(run, time.Millisecond)
 	if got := w.rec.n.Load() - before; got != 0 {
-		t.Fatalf("%d requests with every sub-switch off", got)
-	}
-}
-
-func TestIDActionsFollowTheMasterSwitchOnly(t *testing.T) {
-	w := newWorld(t)
-	ctx := t.Context()
-	if err := w.svc.Refresh(ctx); err != nil {
-		t.Fatal(err)
-	}
-	*w.sw = link.Switches{Enabled: true, Portal: w.sw.Portal}
-	before := w.rec.n.Load()
-	if _, err := w.svc.RequestExport(ctx); err != nil {
-		t.Fatalf("export with every view off: %v", err)
-	}
-	if w.rec.n.Load() == before {
-		t.Fatal("owner-started export sent nothing")
-	}
-	if _, err := w.svc.PayLink(ctx, nil); err != nil {
-		t.Fatalf("pay link with every view off: %v", err)
+		t.Fatalf("%d requests left the server while switched off", got)
 	}
 }

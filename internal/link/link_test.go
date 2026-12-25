@@ -3,6 +3,7 @@ package link
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -25,12 +26,10 @@ type fakeFetch struct {
 	assetCalls    int
 	assetErr      error
 	assetGate     chan struct{}
-	since         int64
 	onState       func()
 }
 
-func (f *fakeFetch) Bundle(_ context.Context, _ string, since int64) ([]byte, error) {
-	f.since = since
+func (f *fakeFetch) Bundle(_ context.Context, _ string) ([]byte, error) {
 	return f.bundle, f.err
 }
 
@@ -157,7 +156,7 @@ func setup(t *testing.T, withRoot bool) rig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sw := &Switches{Enabled: true, News: true, Achievements: true, Hosting: true, Portal: "https://portal.example.test"}
+	sw := &Switches{Enabled: true, Portal: "https://portal.example.test"}
 	f := &fakeFetch{}
 	opt := Options{Q: st.Q, Fetch: f, Identity: fakeIdentity{me}, Switches: func(context.Context) Switches { return *sw }, Now: contractstest.Epoch}
 	if withRoot {
@@ -260,37 +259,28 @@ func TestHiddenStaysHiddenWithoutUnlock(t *testing.T) {
 	}
 }
 
-func TestSwitchesOff(t *testing.T) {
+func TestSwitchedOff(t *testing.T) {
 	r := setup(t, true)
 	r.fetch.bundle = seal(t, sampleBundle(1))
 	if err := r.svc.Refresh(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	tests := []struct {
-		name                   string
-		sw                     Switches
-		news, achieve, support bool
-	}{
-		{"all off", Switches{}, true, true, true},
-		{"master off keeps nothing", Switches{News: true, Achievements: true}, true, true, true},
-		{"news off", Switches{Enabled: true, Achievements: true, Hosting: true}, true, false, false},
-		{"achievements off", Switches{Enabled: true, News: true, Hosting: true}, false, true, false},
+	if st := r.svc.Status(t.Context()); !st.Enabled || !slices.Equal(st.Receives, []string{"news-request", "id-request"}) {
+		t.Fatalf("status while on: %+v", st)
 	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			*r.sw = tc.sw
-			if n := r.svc.News(t.Context(), "en", FilterAll); n.Off != tc.news || (n.Off && len(n.Items) != 0) {
-				t.Fatalf("news %+v", n)
-			}
-			if a := r.svc.Achievements(t.Context(), "en"); a.Off != tc.achieve || (a.Off && len(a.Items) != 0) {
-				t.Fatalf("achievements %+v", a)
-			}
-			if s := r.svc.Support(t.Context()); s.Off != tc.support {
-				t.Fatalf("support %+v", s)
-			}
-		})
+	*r.sw = Switches{Portal: r.sw.Portal}
+	if n := r.svc.News(t.Context(), "en", FilterAll); !n.Off || len(n.Items) != 0 {
+		t.Fatalf("news %+v", n)
 	}
-	*r.sw = Switches{}
+	if a := r.svc.Achievements(t.Context(), "en"); !a.Off || len(a.Items) != 0 {
+		t.Fatalf("achievements %+v", a)
+	}
+	if s := r.svc.Support(t.Context()); !s.Off {
+		t.Fatalf("support %+v", s)
+	}
+	if st := r.svc.Status(t.Context()); st.Enabled || len(st.Receives) != 0 {
+		t.Fatalf("status while off: %+v", st)
+	}
 	r.fetch.err = errors.New("must not be called")
 	if err := r.svc.Refresh(t.Context()); !errors.Is(err, ErrOff) {
 		t.Fatalf("refresh while off: %v", err)

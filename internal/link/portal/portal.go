@@ -30,6 +30,9 @@ var (
 	ErrAsset    = fmt.Errorf("portal: asset does not match its reference: %w", link.ErrDocument)
 )
 
+// userAgent names the product alone: no version, no system and no number of this server.
+const userAgent = "Popcan"
+
 type Client struct {
 	HTTP *http.Client
 	Now  func() time.Time
@@ -44,6 +47,7 @@ func noRedirect(*http.Request, []*http.Request) error { return http.ErrUseLastRe
 func origin(portal string) (string, error) { return link.Origin(portal) }
 
 func (c *Client) do(req *http.Request) (*http.Response, error) {
+	req.Header.Set("User-Agent", userAgent)
 	res, err := c.HTTP.Do(req)
 	if err != nil {
 		return nil, ErrFetch
@@ -139,17 +143,15 @@ func (c *Client) get(ctx context.Context, portal, target string, signer sign.Sig
 	return raw, res.StatusCode, err
 }
 
-func (c *Client) Bundle(ctx context.Context, portal string, since int64) ([]byte, error) {
-	target := bundle.PathBundle
-	if since > 0 {
-		target += "?since=" + strconv.FormatInt(since, 10)
-	}
-	raw, status, err := c.get(ctx, portal, target, nil, false)
+func (c *Client) Bundle(ctx context.Context, portal string) ([]byte, error) {
+	raw, status, err := c.get(ctx, portal, bundle.PathBundle, nil, false)
 	switch {
 	case err != nil:
 		return nil, err
 	case status == http.StatusNotFound:
 		return nil, link.ErrNoService
+	case status != http.StatusOK:
+		return nil, ErrStatus
 	}
 	return raw, nil
 }
