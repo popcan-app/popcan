@@ -39,6 +39,9 @@ type trunk struct {
 	cancel  context.CancelFunc
 	done    chan struct{}
 
+	// age grows with every trunk: a trunk takes back contacts of the ones before it, never of one that replaces it.
+	age uint64
+
 	mu          sync.Mutex
 	reg         voice.Registration
 	st          *stack
@@ -53,11 +56,10 @@ type trunk struct {
 	registered  bool
 	// conn is the TCP or TLS connection the server knows this line by.
 	conn sip.Connection
-	// bound is the contact the server took last, until it expires there. A server that allows one contact for an account
-	// refuses another until that one is taken back, which free asks for.
-	bound      sip.ContactHeader
-	boundUntil time.Time
-	free       bool
+	// contact is what this trunk asks to be called by, named also by the server's own forms of it.
+	contact []string
+	// apart keeps contacts of ours before this one out of the next registration, stuck also out of the attempts after it.
+	apart, stuck bool
 	// failed makes the next attempt look the server's address up again, silent take another one of several.
 	failed, silent bool
 	// refused is the certificate that was not accepted last.
@@ -69,7 +71,7 @@ func startTrunk(p *Phone, a voice.Account) *trunk {
 	t := &trunk{
 		p: p, acc: a, token: newToken(), callID: newID(), fromTag: newID(),
 		ctx: ctx, cancel: cancel, done: make(chan struct{}),
-		reg: voice.Registration{Account: a.ID, State: voice.RegRegistering, At: p.now()},
+		reg: voice.Registration{Account: a.ID, State: voice.RegRegistering, At: p.now()}, age: p.ages.Add(1),
 	}
 	go t.run()
 	return t
@@ -215,8 +217,8 @@ func (t *trunk) attempt() (time.Duration, bool) {
 		}
 		return 0, false
 	}
-	t.free = false
-	for range 4 {
+	t.apart = t.stuck
+	for range 6 {
 		granted, code, again := t.register(t.ctx, t.expiry())
 		if t.ctx.Err() != nil {
 			return 0, false
@@ -373,9 +375,12 @@ func (t *trunk) aor(user string) sip.Uri {
 	return sip.Uri{Scheme: "sip", User: user, Host: t.domain()}
 }
 
-func (t *trunk) register(ctx context.Context, expires int) (int, voice.RegError, bool) {
-	ctx, cancel := context.WithTimeout(ctx, attemptTimeout)
-	defer cancel()
+// line names the account at its server, whatever way leads there.
+func (t *trunk) line() string {
+	return t.acc.ID + " " + t.acc.Username + "@" + t.domain()
+}
+
+func (t *trunk) request(expires int) (*sip.Request, route, *stack) {
 	t.mu.Lock()
 	st := t.st
 	t.cseq++
@@ -400,6 +405,13 @@ func (t *trunk) register(ctx context.Context, expires int) (int, voice.RegError,
 	req.AppendHeader(sip.NewHeader("Allow", allowMethods))
 	req.SetBody(nil)
 	rt.prepare(req)
+	return req, rt, st
+}
+
+func (t *trunk) register(ctx context.Context, expires int) (int, voice.RegError, bool) {
+	ctx, cancel := context.WithTimeout(ctx, attemptTimeout)
+	defer cancel()
+	req, rt, st := t.request(expires)
 
 	hangUp := func(error) {}
 	if t.acc.Transport != voice.UDP {
@@ -427,60 +439,134 @@ func (t *trunk) register(ctx context.Context, expires int) (int, voice.RegError,
 		}
 	}
 	contact := rt.contact
-	if t.free {
-		old := t.bound.Clone()
-		old.Params = sip.NewParams()
-		old.Params.Add("expires", "0")
-		req.AppendHeader(old)
-	}
+	uri := contact.Address.String()
 	req.AppendHeader(&contact)
-
-	res, err := st.cli.Do(ctx, req, keep)
-	if err != nil {
-		hangUp(err)
-		return 0, connectError(err), false
+	var old []string
+	known := false
+	if expires > 0 {
+		have := t.p.bindings.list(t.line(), t.age)
+		known = slices.Contains(have, uri)
+		if !slices.Contains(t.contact, uri) {
+			t.contact = []string{uri}
+		}
+		old = slices.DeleteFunc(have, func(u string) bool { return slices.Contains(t.contact, u) })
+		// The server may take it and the answer get lost.
+		t.p.bindings.change(t.line(), t.age, nil, []string{uri}, t.p.now().Add(time.Duration(expires)*time.Second))
+		if !t.apart {
+			endContacts(req, old)
+		}
 	}
-	authed := false
-	if res.StatusCode == sip.StatusUnauthorized || res.StatusCode == sip.StatusProxyAuthRequired {
-		authed = true
-		user := t.acc.AuthUser
-		if user == "" {
-			user = t.acc.Username
-		}
-		res, err = st.cli.DoDigestAuth(ctx, req, res, sipgo.DigestAuth{Username: user, Password: t.acc.Password})
-		t.mu.Lock()
-		t.cseq = max(t.cseq, req.CSeq().SeqNo)
-		t.mu.Unlock()
-		if err != nil {
-			if req.GetHeader("Authorization") == nil && req.GetHeader("Proxy-Authorization") == nil {
-				return 0, voice.RegRefused, false
-			}
-			hangUp(err)
-			return 0, connectError(err), false
-		}
+
+	res, authed, code := t.send(ctx, st, req, hangUp)
+	if code != "" {
+		return 0, code, false
 	}
 	if !res.IsSuccess() {
-		if expires > 0 && !t.free && mayBeFull(res.StatusCode) && t.p.now().Before(t.boundUntil) && t.bound.Address.String() != contact.Address.String() {
-			t.free = true
+		if expires > 0 && !known {
+			t.p.bindings.change(t.line(), t.age, []string{uri}, nil, time.Time{})
+		}
+		if len(old) > 0 && !t.apart && mayMindOld(res.StatusCode) {
+			t.apart = true
+			t.takeBack(ctx, old)
 			return 0, "", true
 		}
 		return 0, refusal(res.StatusCode, authed), false
 	}
 	if expires == 0 {
+		t.p.bindings.change(t.line(), t.age, t.contact, nil, time.Time{})
 		return 0, "", false
 	}
 	granted := grantedExpiry(res, t.token, expires)
-	t.free, t.bound, t.boundUntil = false, contact, t.p.now().Add(time.Duration(granted)*time.Second)
+	named := contactsOf(res)
+	for _, c := range named {
+		if len(t.contact) < maxBindings && subtle.ConstantTimeCompare([]byte(c.User), []byte(t.token)) == 1 && !slices.Contains(old, c.String()) && !slices.Contains(t.contact, c.String()) {
+			t.contact = append(t.contact, c.String())
+		}
+	}
+	left := old
+	if !t.apart {
+		left = slices.DeleteFunc(slices.Clone(old), func(u string) bool {
+			return !slices.ContainsFunc(named, func(c *sip.Uri) bool { return c.String() == u })
+		})
+	}
+	t.apart = false
+	gone := old
+	if len(left) > 0 && !t.takeBack(ctx, left) {
+		gone = slices.DeleteFunc(slices.Clone(old), func(u string) bool { return slices.Contains(left, u) })
+	}
+	t.stuck = false
+	t.p.bindings.change(t.line(), t.age, gone, t.contact, t.p.now().Add(time.Duration(granted)*time.Second))
 	if t.learnPublic(res) {
 		return 0, "", true
 	}
 	return granted, "", false
 }
 
-// mayBeFull holds for the answers of servers that have as many contacts of an account as they allow: 403 from Asterisk,
-// 503 from Kamailio and OpenSIPS.
-func mayBeFull(code int) bool {
-	return code == sip.StatusForbidden || code == sip.StatusServiceUnavailable
+func (t *trunk) send(ctx context.Context, st *stack, req *sip.Request, hangUp func(error)) (*sip.Response, bool, voice.RegError) {
+	res, err := st.cli.Do(ctx, req, keep)
+	if err != nil {
+		hangUp(err)
+		return nil, false, connectError(err)
+	}
+	if res.StatusCode != sip.StatusUnauthorized && res.StatusCode != sip.StatusProxyAuthRequired {
+		return res, false, ""
+	}
+	user := t.acc.AuthUser
+	if user == "" {
+		user = t.acc.Username
+	}
+	res, err = st.cli.DoDigestAuth(ctx, req, res, sipgo.DigestAuth{Username: user, Password: t.acc.Password})
+	t.mu.Lock()
+	t.cseq = max(t.cseq, req.CSeq().SeqNo)
+	t.mu.Unlock()
+	if err != nil {
+		if req.GetHeader("Authorization") == nil && req.GetHeader("Proxy-Authorization") == nil {
+			return nil, true, voice.RegRefused
+		}
+		hangUp(err)
+		return nil, true, connectError(err)
+	}
+	return res, true, ""
+}
+
+// takeBack ends contacts of ours in a request without a new one and says whether the server answered. Only contacts this
+// server made are named, never "*".
+func (t *trunk) takeBack(ctx context.Context, old []string) bool {
+	req, _, st := t.request(0)
+	endContacts(req, old)
+	res, _, code := t.send(ctx, st, req, func(error) {})
+	switch {
+	case code != "":
+	case res.IsSuccess():
+		t.p.bindings.change(t.line(), t.age, old, nil, time.Time{})
+	case res.StatusCode == sip.StatusForbidden:
+		t.stuck = true
+	}
+	return code == ""
+}
+
+// mayMindOld holds for answers that may be about the old contacts beside the new one and not about the account.
+func mayMindOld(code int) bool {
+	switch refusal(code, true) {
+	case voice.RegAuth:
+		return code == sip.StatusForbidden
+	case voice.RegRefused:
+		return true
+	}
+	return false
+}
+
+func contactsOf(res *sip.Response) []*sip.Uri {
+	var out []*sip.Uri
+	for i, h := range res.GetHeaders("Contact") {
+		if i >= maxBindingsSeen {
+			break
+		}
+		if c, ok := h.(*sip.ContactHeader); ok && !c.Address.Wildcard {
+			out = append(out, &c.Address)
+		}
+	}
+	return out
 }
 
 func refusal(code int, authed bool) voice.RegError {

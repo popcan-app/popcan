@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/emiago/sipgo"
@@ -31,7 +32,9 @@ type Options struct {
 	Now   func() time.Time
 	TLS   *tls.Config
 	// Lookup finds the addresses of a server's name; nil asks the system.
-	Lookup    func(ctx context.Context, host string) ([]netip.Addr, error)
+	Lookup func(ctx context.Context, host string) ([]netip.Addr, error)
+	// Contacts is a file that keeps the contacts servers may still have, so that they are taken back after a crash.
+	Contacts  string
 	RingLimit time.Duration
 	DialLimit time.Duration
 	RetryMin  time.Duration
@@ -42,6 +45,8 @@ type Phone struct {
 	log      *slog.Logger
 	now      func() time.Time
 	opts     Options
+	bindings *bindings
+	ages     atomic.Uint64
 	incoming chan voice.Offer
 
 	mu       sync.Mutex
@@ -88,6 +93,7 @@ func New(o Options) *Phone {
 		log:      o.Log,
 		now:      o.Now,
 		opts:     o,
+		bindings: openBindings(o.Contacts, o.Log, o.Now),
 		incoming: make(chan voice.Offer, voice.MaxOffers),
 		trunks:   map[string]*trunk{},
 		dialogs:  map[string]*dialog{},

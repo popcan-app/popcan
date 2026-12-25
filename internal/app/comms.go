@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"path/filepath"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/codes"
@@ -56,7 +57,7 @@ func (a *App) wireComms(ctx context.Context) {
 	a.background(ctx, func(ctx context.Context) { a.Surfaces.Numbers.Run(ctx, numbersPollEvery) })
 	a.Shell.Add(shell.SourceFunc(func(ctx context.Context, s *shell.Status) { s.Counts["sip"] = a.Surfaces.Numbers.Unread(ctx) }))
 	sound := a.soundPort()
-	a.wireCalls(ctx, sound, sipua.New(sipua.Options{Log: a.Log, Sound: sound}))
+	a.wireCalls(ctx, sound, sipua.New(sipua.Options{Log: a.Log, Sound: sound, Contacts: filepath.Join(a.Config.DataDir, "sip-contacts.json")}))
 }
 
 const mailApprovalTTL = 24 * time.Hour

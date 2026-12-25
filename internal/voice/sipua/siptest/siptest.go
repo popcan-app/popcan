@@ -45,6 +45,12 @@ type Options struct {
 	// OneContact, when set, is the answer to a contact beside the one the account has. The server then does not notice
 	// that a connection ended.
 	OneContact int
+	// Keeps makes the server not notice that a connection ended, as OneContact does.
+	Keeps bool
+	// OneHeader, when set, is the answer to a registration that names several contacts.
+	OneHeader int
+	// Rewrites makes the server keep the address a registration came from in place of the first contact's own.
+	Rewrites bool
 }
 
 type binding struct {
@@ -66,6 +72,9 @@ type Provider struct {
 	pool      *x509.CertPool
 	challenge bool
 	one       int
+	keeps     bool
+	header    int
+	rewrites  bool
 	dials     chan *inbound
 	plain     atomic.Bool
 	grant     atomic.Int32
@@ -114,7 +123,7 @@ func New(t *testing.T, o Options) *Provider {
 	kept := &listener{Listener: l}
 	p := &Provider{
 		secure: kept,
-		t:      t, id: o.ID, ua: ua, pool: pool, challenge: o.Challenge, one: o.OneContact,
+		t:      t, id: o.ID, ua: ua, pool: pool, challenge: o.Challenge, one: o.OneContact, keeps: o.Keeps || o.OneContact != 0, header: o.OneHeader, rewrites: o.Rewrites,
 		udp:      netip.MustParseAddrPort(pc.LocalAddr().String()),
 		tls:      netip.MustParseAddrPort(l.Addr().String()),
 		dials:    make(chan *inbound, maxDials),
@@ -195,11 +204,24 @@ func (p *Provider) Bound() (contact, source string) {
 	return "", ""
 }
 
+// Contacts are the addresses of a user the server would call.
+func (p *Provider) Contacts(user string) []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	var out []string
+	for _, b := range p.bindings {
+		if user == "" || b.uri.User == user {
+			out = append(out, net.JoinHostPort(b.uri.Host, strconv.Itoa(b.uri.Port)))
+		}
+	}
+	return out
+}
+
 // Drop closes every TLS connection and, as a server that restarts, forgets who was registered over them.
 func (p *Provider) Drop() {
 	p.mu.Lock()
 	for tok, b := range p.bindings {
-		if b.transport == "TLS" && p.one == 0 {
+		if b.transport == "TLS" && !p.keeps {
 			delete(p.bindings, tok)
 		}
 	}
@@ -243,8 +265,8 @@ func (p *Provider) Grant(seconds int) { p.grant.Store(int32(seconds)) }
 func (p *Provider) Token() string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	for tok := range p.bindings {
-		return tok
+	for _, b := range p.bindings {
+		return b.uri.User
 	}
 	return ""
 }
@@ -322,32 +344,45 @@ func (p *Provider) onRegister(req *sip.Request, tx sip.ServerTransaction) {
 	resp := sip.NewResponseFromRequest(req, 200, "OK", nil)
 	p.mu.Lock()
 	p.registers++
+	if n := len(req.GetHeaders("Contact")); p.header != 0 && n > 1 {
+		p.mu.Unlock()
+		reply(tx, req, p.header, "One Contact Only")
+		return
+	}
 	if p.one != 0 && !p.makeRoom(req) {
 		p.mu.Unlock()
 		reply(tx, req, p.one, "Too Many Contacts")
 		return
 	}
-	for _, h := range req.GetHeaders("Contact") {
+	for i, h := range req.GetHeaders("Contact") {
 		c, ok := h.(*sip.ContactHeader)
 		if !ok {
 			continue
 		}
+		c = c.Clone()
+		if at, err := netip.ParseAddrPort(req.Source()); err == nil && p.rewrites && i == 0 {
+			c.Address.Host, c.Address.Port = "localhost", int(at.Port())
+		}
 		if v, _ := c.Params.Get("expires"); v == "0" {
+			maps.DeleteFunc(p.bindings, func(_ string, b binding) bool { return b.uri.String() == c.Address.String() })
 			continue
 		}
 		if expires == 0 {
-			delete(p.bindings, c.Address.User)
+			delete(p.bindings, key(c.Address))
 			continue
 		}
-		p.bindings[c.Address.User] = binding{uri: *c.Address.Clone(), source: req.Source(), transport: req.Transport()}
-		rc := c.Clone()
-		rc.Params = sip.NewParams()
-		rc.Params.Add("expires", strconv.Itoa(expires))
+		p.bindings[key(c.Address)] = binding{uri: *c.Address.Clone(), source: req.Source(), transport: req.Transport()}
+	}
+	for _, b := range p.bindings {
+		rc := &sip.ContactHeader{Address: *b.uri.Clone(), Params: sip.NewParams()}
+		rc.Params.Add("expires", strconv.Itoa(max(expires, 1)))
 		resp.AppendHeader(rc)
 	}
 	p.mu.Unlock()
 	_ = tx.Respond(resp)
 }
+
+func key(u sip.Uri) string { return u.User + "@" + net.JoinHostPort(u.Host, strconv.Itoa(u.Port)) }
 
 // makeRoom takes back the contacts a request gives up and says whether no other than the one it names is left.
 func (p *Provider) makeRoom(req *sip.Request) bool {
@@ -373,11 +408,15 @@ func (p *Provider) makeRoom(req *sip.Request) bool {
 	return true
 }
 
-// Bind registers a contact of another phone of the same account.
+// Bind registers a contact of another phone of the same account, in place of all others where only one is allowed.
 func (p *Provider) Bind(user string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.bindings = map[string]binding{user: {uri: sip.Uri{Scheme: "sip", User: user, Host: "192.0.2.7", Port: 5060}, transport: "UDP"}}
+	b := binding{uri: sip.Uri{Scheme: "sip", User: user, Host: "192.0.2.7", Port: 5060}, transport: "UDP"}
+	if p.one != 0 {
+		clear(p.bindings)
+	}
+	p.bindings[key(b.uri)] = b
 }
 
 func (p *Provider) onBye(req *sip.Request, tx sip.ServerTransaction) {
