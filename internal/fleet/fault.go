@@ -75,7 +75,7 @@ func (f PhoneFault) Say() string {
 	case "":
 		return ""
 	case "host":
-		return "the phone does not start: the host has no binder devices for it; run install.sh again"
+		return "the phone does not start: the host has no binder devices for it; popcan doctor says how to mend that"
 	case "shared":
 		return "the phone does not start: another phone runs on this host, which can run one"
 	case "engine":

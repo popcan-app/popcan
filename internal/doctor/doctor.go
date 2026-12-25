@@ -37,6 +37,17 @@ type Probe interface {
 	KeepsProcesses(path string) bool
 }
 
+// machineFile is there on a machine set up by host/, whose popcan-server also shows it to the server's container.
+const machineFile = "/etc/conf.d/popcan"
+
+// mend picks the advice for a machine set up by host/ or for any other host.
+func mend(p Probe, machine, other string) string {
+	if p.Exists(machineFile) {
+		return machine
+	}
+	return other
+}
+
 type Check struct {
 	ID  string
 	Run func(Probe) Result
@@ -48,9 +59,9 @@ func Checks() []Check {
 			d, err := binder.Detect(p.ReadFile)
 			switch {
 			case errors.Is(err, binder.ErrPartial):
-				return Result{Status: Fail, Detail: "binder_linux is loaded without hwbinder and vndbinder; run install.sh, then reboot the host"}
+				return Result{Status: Fail, Detail: "binder_linux is loaded without hwbinder and vndbinder; " + mend(p, "run host/setup.sh again, then restart the machine", "run install.sh, then reboot the host")}
 			case err != nil:
-				return Result{Status: Fail, Detail: "this kernel has no binder and no phone can start; run install.sh, which says what this host needs"}
+				return Result{Status: Fail, Detail: "this kernel has no binder and no phone can start; " + mend(p, "run host/setup.sh again, which installs Alpine's kernel linux-lts and restarts the machine", "run install.sh, which says what this host needs")}
 			case d.Shared():
 				return sharedBinder(p, d)
 			}
@@ -69,17 +80,17 @@ func Checks() []Check {
 					continue
 				}
 				if err := p.Dial(s); err != nil {
-					return Result{Status: Fail, Detail: fmt.Sprintf("%s cannot be opened (%v); give the server's group access to it", s, err)}
+					return Result{Status: Fail, Detail: fmt.Sprintf("%s cannot be opened (%v); ", s, err) + mend(p, "run rc-service podman-sock restart on the machine", "give the server's group access to it")}
 				}
 				if p.LacksInit(s) {
-					return Result{Status: Fail, Detail: "Podman has no catatonit, so no container of an agent or a skill can start; install the package catatonit on the host or run install.sh again"}
+					return Result{Status: Fail, Detail: "Podman has no catatonit, so no container of an agent or a skill can start; " + mend(p, "run apk add catatonit on the machine", "install the package catatonit on the host or run install.sh again")}
 				}
 				if p.KeepsProcesses(s) {
-					return Result{Status: Warn, Detail: "Podman runs crun while AppArmor is on, which can keep the processes of a container from being ended: agents then lose installed packages and every stop takes 10 s; run install.sh again, or, if it did not set Podman up, install runc and set runtime = \"runc\" under [engine] in /etc/containers/containers.conf"}
+					return Result{Status: Warn, Detail: "Podman runs crun while AppArmor is on, which can keep the processes of a container from being ended: agents then lose installed packages and every stop takes 10 s; " + mend(p, "take apparmor out of the kernel's command line and restart the machine", "run install.sh again, or, if it did not set Podman up, install runc and set runtime = \"runc\" under [engine] in /etc/containers/containers.conf")}
 				}
 				return Result{Status: OK, Detail: s + " answers"}
 			}
-			return Result{Status: Fail, Detail: "no /var/run/docker.sock or /run/podman/podman.sock; mount one into the server container or set the socket in Settings"}
+			return Result{Status: Fail, Detail: "no /var/run/docker.sock or /run/podman/podman.sock; " + mend(p, "run rc-service podman restart, then popcan-server on the machine", "mount one into the server container or set the socket in Settings")}
 		}},
 		{ID: "cgroup-v2", Run: func(p Probe) Result {
 			if p.Exists("/sys/fs/cgroup/cgroup.controllers") {
@@ -101,7 +112,7 @@ func Checks() []Check {
 func sharedBinder(p Probe, d binder.Driver) Result {
 	record, err := p.ReadData(binder.NodesFile)
 	if err != nil {
-		return Result{Status: Warn, Detail: "binder is one for the whole host, and nothing says that the phone's devices are in " + binder.NodesDir + "; run install.sh again, or install.sh modules if you start the server yourself"}
+		return Result{Status: Warn, Detail: "binder is one for the whole host, and nothing says that the phone's devices are in " + binder.NodesDir + "; " + mend(p, "run host/setup.sh again, which installs a kernel with a binder of its own for the phone", "run install.sh again, or install.sh modules if you start the server yourself")}
 	}
 	boot, err := p.ReadFile(binder.BootID)
 	if err != nil || !d.NodesMade(record, boot) {

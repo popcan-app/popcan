@@ -892,7 +892,7 @@ func (p *Provider) aloneOnBinder(ctx context.Context, c Config, e *engine, id st
 func startErr(c Config, err error) error {
 	var ee *engineError
 	if errors.As(err, &ee) && strings.Contains(ee.message, binder.NodesDir) {
-		c.Log.Warn("the host has no binder nodes in " + binder.NodesDir + "; run install.sh again")
+		c.Log.Warn("the host has no binder nodes in " + binder.NodesDir + "; popcan doctor says how to mend that")
 		return devices.ErrHost
 	}
 	return mapErr(err)

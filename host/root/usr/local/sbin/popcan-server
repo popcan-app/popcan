@@ -1,7 +1,8 @@
 #!/bin/sh
 set -eu
+conf="${1:-/etc/conf.d/popcan}"
 # shellcheck disable=SC1090
-. "${1:-/etc/conf.d/popcan}"
+. "$conf"
 say() { printf 'popcan: %s\n' "$*"; }
 die() { say "$*" >&2; exit 1; }
 
@@ -29,7 +30,7 @@ set -- --replace --name popcan-new --restart unless-stopped -p "$address:$port:8
 	--log-driver k8s-file --log-opt max-size=512k \
 	--cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m \
 	--group-add "$(getent group docker | cut -d: -f3)" \
-	-v /run/podman:/run/podman -v "$DATA:/data"
+	-v /run/podman:/run/podman -v "$DATA:/data" -v "$conf:/etc/conf.d/popcan:ro"
 [ -z "$PAGES_PORT" ] || set -- "$@" -p "$address:$PAGES_PORT:8081"
 [ -z "$CALL_PORT" ] || set -- "$@" -p "0.0.0.0:$CALL_PORT:$CALL_PORT/udp"
 [ -z "$GIT_PORT" ] || set -- "$@" -p "0.0.0.0:$GIT_PORT:$GIT_PORT"
@@ -61,3 +62,9 @@ case "$address" in
 esac
 say "open this link within 24 hours to create the owner:"
 say "http://${address:-127.0.0.1}:$port$link"
+case "$address" in
+127.*)
+	say "only this machine can open it. On your computer, run this first and leave it running:"
+	say "ssh -L $port:$address:$port${PAGES_PORT:+ -L $PAGES_PORT:$address:$PAGES_PORT} <user>@<this machine>"
+	;;
+esac

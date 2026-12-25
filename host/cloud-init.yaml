@@ -1,8 +1,15 @@
 #cloud-config
+# The panel listens on 127.0.0.1:8080 of the machine, so nobody else on the internet can open it. To reach it, run this
+# on your computer and leave it running, then open the setup link, which is on the machine's console and in
+# /var/log/popcan-setup.log:
+#   ssh -L 8080:127.0.0.1:8080 -L 8081:127.0.0.1:8081 alpine@<address of the machine>
+# In a network of your own you can leave out the line with LISTEN: the panel is then open to that whole network.
+# Later the address is in /etc/conf.d/popcan; run popcan-server after a change.
 runcmd:
   - |
     set -e
     wget -qO /root/popcan.tar.gz https://github.com/popcan-app/popcan/archive/refs/heads/main.tar.gz
     tar -xzf /root/popcan.tar.gz -C /root popcan-main/host
     rm /root/popcan.tar.gz
+    sed -i 's/^LISTEN=.*/LISTEN=127.0.0.1:8080/' /root/popcan-main/host/popcan.conf
     sh /root/popcan-main/host/setup.sh

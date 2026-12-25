@@ -88,6 +88,7 @@ main() {
 		nohup sh -c 'sleep 3; reboot' >/dev/null 2>&1 &
 		exit 0
 	fi
+	! rc-service -q sshd status >/dev/null 2>&1 || rc-service -q sshd reload
 	rc-service -q modules restart
 	/usr/local/sbin/popcan-memory
 	rc-service -q crond start

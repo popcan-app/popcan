@@ -3018,3 +3018,13 @@ Decided by the agent on the maintainer's approved plan; the maintainer may revis
 - **The time limits of drawing a widget belong to the renderer**, not to the package. Tests of hostile input give it five minutes, so a busy computer cannot refuse for the wrong reason, and a test of its own shows that a layout which takes too long is stopped.
 - **Tests of migrations share one run** and start from copies of its database at each version. They do not run side by side: SQLite's allocator has one lock, and it was no faster. The same was measured for the WireGuard tests, which stay as they were.
 - **Noise in pictures of tests comes from ChaCha8 and is stored uncompressed.** The pictures stay above the limits they are made for.
+
+## 299. Small things about a machine's first hour and the tests (2026-12-25, amends 253, 292)
+
+Decided by the agent; the maintainer may revisit.
+
+- **A machine made with cloud-init opens the panel to itself only.** Such a machine is mostly rented and on the internet, and the panel speaks plain HTTP. The file sets `LISTEN=127.0.0.1:8080` and says how to reach it; `popcan-server` prints the command of the tunnel. By hand and in Lima nothing changes: there the machine is mostly in a network of its own.
+- **`setup.sh` allows tunnels that start at the owner's computer** (`AllowTcpForwarding local`). Alpine's SSH server refuses every tunnel. Who may sign in there has a shell and could pass connections on without it.
+- **The doctor's advice fits the system.** It knows a machine of `host/` by `/etc/conf.d/popcan`, which the server's container sees read-only. The kernel's name was the other choice and cannot tell such a machine from an older Alpine with `install.sh`.
+- **The job on Alpine runs every night**, with the images as they are, and before a release. It never runs on a push to `main`. Nothing else of its workflow runs at night.
+- **Passwords are cheap to hash in tests** that import `internal/auth/authtest`. The cost is in a package only `internal/auth` can import, there is no setting for it, and tests check the full cost and that no program contains `authtest`.

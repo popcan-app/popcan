@@ -9,7 +9,7 @@ The machine Popcan runs on: Alpine 3.25 on a server or virtual machine of its ow
 | `root/`           | files copied to `/` as they are                                                                                               |
 | `popcan.conf`     | becomes `/etc/conf.d/popcan`: address, ports, data directory and image of the server                                          |
 | `first.start`     | starts the server after the one restart, and removes itself                                                                   |
-| `cloud-init.yaml` | user data for a rented server or a virtual machine                                                                            |
+| `cloud-init.yaml` | user data for a rented server or a virtual machine; the panel then listens on the machine itself only, reached through SSH    |
 | `lima.yaml`       | the same machine on a Mac with Apple silicon                                                                                  |
 
 ## What one run does
@@ -26,6 +26,12 @@ The setup link in that output is a secret until the owner exists. `popcan-server
 `popcan-server` reads `/etc/conf.d/popcan`, pulls the image, makes the new container and only then removes the old one, gives files in the data directory to the server's user (uid 65532) and starts the server. Run it after every change of the settings and for every update. When the image cannot be pulled it takes the one that is here; when the container cannot be made, for example because of a setting, the old one goes on running. An image named `localhost/...` is never pulled.
 
 Podman's OpenRC service starts the container at every boot, and the server starts the phone. The container mounts `/run/podman` and not the socket, for the reason in [deploy/README.md](../deploy/README.md#popcan-comes-back-after-a-reboot-on-alpine-with-podman).
+
+The container also sees `/etc/conf.d/popcan`, read-only: by it the doctor knows this machine and names `setup.sh` and not `install.sh`.
+
+## Reaching the panel
+
+`LISTEN=:8080` opens the panel to every network the machine is in. The cloud-init file changes that to `127.0.0.1:8080`, since a rented server is on the internet and the panel speaks plain HTTP. `popcan-server` then prints the command for a tunnel, `ssh -L 8080:127.0.0.1:8080 <user>@<machine>`. Alpine's SSH server forbids tunnels, so `root/etc/ssh/sshd_config.d/popcan.conf` allows those that start at the owner's computer.
 
 ## Logs and memory
 

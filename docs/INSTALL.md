@@ -6,7 +6,7 @@ Popcan runs as one container next to the phone it starts on the same host. The w
 
 Take a fresh server or virtual machine with Alpine 3.25 and nothing else on it, best from Alpine's cloud image named `cloudinit-metal`. It needs 2 GiB of memory (4 recommended) and 20 GB of disk.
 
-- **With cloud-init:** give [host/cloud-init.yaml](../host/cloud-init.yaml) as user data when you create the machine. That is all.
+- **With cloud-init:** give [host/cloud-init.yaml](../host/cloud-init.yaml) as user data when you create the machine. The panel then listens on the machine itself only; on your computer run `ssh -L 8080:127.0.0.1:8080 alpine@<address>`, leave it running and open the setup link. For a machine in your own network, leave out the line with `LISTEN`.
 - **By hand**, as root:
 
   ```sh
@@ -16,7 +16,7 @@ Take a fresh server or virtual machine with Alpine 3.25 and nothing else on it, 
 
 One run sets everything up. The machine restarts once by itself, because Android needs an option of the kernel that is off in Alpine. About two minutes later, on a fast connection, the server's setup link is on the machine's console and in `/var/log/popcan-setup.log`, which only root can read. Open it within 24 hours; `podman exec popcan popcan setup-link` prints a new one.
 
-The address of the panel, the ports, the data directory and the image are in `/etc/conf.d/popcan`. On a server with a public address, set `LISTEN=127.0.0.1:8080` and go through an SSH tunnel until you have [another way in](ACCESS.md). After a change, and for every update, run `popcan-server`; the data stays. `setup.sh` from a newer copy brings the system's part up to date. What each file does is in [host/README.md](../host/README.md).
+The address of the panel, the ports, the data directory and the image are in `/etc/conf.d/popcan`. Set up by hand, the panel is open to every network of the machine: on a server with a public address, set `LISTEN=127.0.0.1:8080` and go through an SSH tunnel until you have [another way in](ACCESS.md). After a change, and for every update, run `popcan-server`; the data stays. `setup.sh` from a newer copy brings the system's part up to date. What each file does is in [host/README.md](../host/README.md).
 
 **On a Mac with Apple silicon** the same machine runs in [Lima](https://lima-vm.io) 2 or newer:
 

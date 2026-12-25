@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -264,6 +265,12 @@ func TestTheServerIsLockedDownAndPublished(t *testing.T) {
 	if !strings.Contains(out, "http://192.0.2.7:8080/setup#abc_-1") {
 		t.Errorf("no link: %s", out)
 	}
+	if strings.Contains(out, "ssh -L") {
+		t.Errorf("a panel open to the network needs no tunnel: %s", out)
+	}
+	if !regexp.MustCompile(`-v \S+/conf:/etc/conf\.d/popcan:ro `).MatchString(calls) {
+		t.Errorf("the server cannot tell on which system it runs: %s", calls)
+	}
 	if strings.Contains(calls, "rm -f") || strings.Contains(calls, ":443") {
 		t.Error(calls)
 	}
@@ -337,7 +344,7 @@ func TestMemory(t *testing.T) {
 func TestTheMachineFiles(t *testing.T) {
 	t.Parallel()
 	cloud, lima, conf := read(t, "cloud-init.yaml"), read(t, "lima.yaml"), read(t, "popcan.conf")
-	if !strings.HasPrefix(cloud, "#cloud-config\nruncmd:\n") {
+	if !strings.HasPrefix(cloud, "#cloud-config\n") || !strings.Contains(cloud, "\nruncmd:\n") {
 		t.Error("cloud-init reads no file without its first line")
 	}
 	for _, y := range []string{cloud, lima} {
@@ -357,5 +364,28 @@ func TestTheMachineFiles(t *testing.T) {
 		if !strings.Contains(conf, want) {
 			t.Errorf("popcan.conf has no %q", want)
 		}
+	}
+}
+
+func TestACloudMachineIsOpenToItselfOnly(t *testing.T) {
+	t.Parallel()
+	cloud := read(t, "cloud-init.yaml")
+	const change = "sed -i 's/^LISTEN=.*/LISTEN=127.0.0.1:8080/' "
+	before, after, ok := strings.Cut(cloud, "    "+change+"/root/popcan-main/host/popcan.conf\n")
+	if !ok || !strings.Contains(before, "tar -xzf") || !strings.Contains(after, "/host/setup.sh\n") {
+		t.Fatalf("cloud-init.yaml does not set the address before setup.sh:\n%s", cloud)
+	}
+	if !strings.Contains(before, "#   ssh -L 8080:127.0.0.1:8080 ") {
+		t.Error("cloud-init.yaml does not say how to reach the panel")
+	}
+	calls, out, err := server(t, "LISTEN=127.0.0.1:8080\n")
+	if err != nil || !strings.Contains(calls, "-p 127.0.0.1:8080:8080") || !strings.Contains(calls, "-p 127.0.0.1:8081:8081") {
+		t.Fatalf("%v %s\n%s", err, out, calls)
+	}
+	if !strings.Contains(out, "http://127.0.0.1:8080/setup#abc_-1") || !strings.Contains(out, "ssh -L 8080:127.0.0.1:8080 -L 8081:127.0.0.1:8081 ") {
+		t.Errorf("it does not say how to reach the panel: %s", out)
+	}
+	if ssh := read(t, "root/etc/ssh/sshd_config.d/popcan.conf"); !strings.Contains(ssh, "\nAllowTcpForwarding local\n") {
+		t.Error("Alpine's sshd refuses the tunnel")
 	}
 }
