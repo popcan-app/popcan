@@ -257,9 +257,10 @@ func hideCut(s, f string) string {
 		}
 		rest := s[i+n:]
 		marked := slices.ContainsFunc(cutMarks, func(mark string) bool { return strings.HasPrefix(rest, mark) })
-		quoted := rest == "" || rest[0] == '"' || rest[0] == '\\'
-		word := quoted && plainWord(f, n)
-		if name := strings.HasPrefix(strings.TrimLeft(rest, `\`), `":`); !word && (rest == "" || marked && !name) {
+		after := strings.TrimLeft(rest, `\`)
+		cut := strings.HasPrefix(after, "n[truncated]") || strings.HasPrefix(after, "u2026")
+		word := (rest == "" || rest[0] == '"' || rest[0] == '\\') && !cut && plainWord(f, n)
+		if name := strings.HasPrefix(after, `":`); !word && (rest == "" || marked && !name) {
 			b.WriteString(s[:i] + Hidden)
 			s = rest
 		} else {

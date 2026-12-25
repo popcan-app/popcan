@@ -219,6 +219,8 @@ func TestMaskKeepsAWordThatOnlyBeginsLikeASecret(t *testing.T) {
 		"garden…":                              Hidden + "…",
 		"the garden...":                        "the " + Hidden + "...",
 		"garden\n[truncated]":                  Hidden + "\n[truncated]",
+		`{"text":"garden\n[truncated]"}`:       `{"text":"` + Hidden + `\n[truncated]"}`,
+		`{"text":"garden\u2026"}`:              `{"text":"` + Hidden + `\u2026"}`,
 		"garden-":                              Hidden,
 		`["garden-la"]`:                        `["` + Hidden + `"]`,
 		`["kd72jf"]`:                           `["` + Hidden + `"]`,
