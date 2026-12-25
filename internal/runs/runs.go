@@ -884,6 +884,26 @@ func (s *Service) list(ctx context.Context, caller, skill, task string, limit in
 	if err != nil {
 		return nil, ErrStorage
 	}
+	return s.fromRows(rows), nil
+}
+
+// ListBeforeAs lists the runs this caller may see that come after this place in the list, newest first.
+func (s *Service) ListBeforeAs(ctx context.Context, p auth.Principal, at int64, id string, limit int) ([]SkillRun, error) {
+	if p.Kind != "owner" && p.TokenID == "" {
+		return []SkillRun{}, nil
+	}
+	caller := p.TokenID
+	if p.Kind == "owner" {
+		caller = ""
+	}
+	rows, err := s.q.ListRunsBefore(ctx, db.ListRunsBeforeParams{CallerID: caller, At: at, ID: id, Lim: int64(limit)})
+	if err != nil {
+		return nil, ErrStorage
+	}
+	return s.fromRows(rows), nil
+}
+
+func (s *Service) fromRows(rows []db.Run) []SkillRun {
 	out := make([]SkillRun, 0, len(rows))
 	for _, r := range rows {
 		if l, ok := s.liveRun(r.ID); ok {
@@ -892,7 +912,7 @@ func (s *Service) list(ctx context.Context, caller, skill, task string, limit in
 		}
 		out = append(out, fromRow(r))
 	}
-	return out, nil
+	return out
 }
 
 func (s *Service) liveRun(id string) (SkillRun, bool) {

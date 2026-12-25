@@ -119,6 +119,9 @@ WHERE id = sqlc.arg(id);
 -- name: InboxPendingForChat :many
 SELECT * FROM inbox_items WHERE chat = ? AND status = 'pending' AND done_at = 0 ORDER BY created_at, id LIMIT ?;
 
+-- name: InboxChatsWaiting :many
+SELECT DISTINCT chat FROM inbox_items WHERE chat IN (sqlc.slice(chats)) AND status = 'pending' AND done_at = 0;
+
 -- name: InboxSetChat :execrows
 UPDATE inbox_items SET chat = ? WHERE id = ? AND chat = '';
 

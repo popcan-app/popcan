@@ -15665,6 +15665,84 @@
         ],
         "type": "object"
       },
+      "RecentItem": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "When the chat last changed or the run was queued",
+            "format": "int64",
+            "type": "integer"
+          },
+          "by": {
+            "description": "The client that opened the chat, or who started the run",
+            "type": "string"
+          },
+          "event": {
+            "description": "The kind of event that started it",
+            "type": "string"
+          },
+          "fromVisitors": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "chat",
+              "run"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "description": "waiting is for the owner",
+            "enum": [
+              "queued",
+              "running",
+              "waiting",
+              "done",
+              "failed",
+              "cancelled",
+              "skipped"
+            ],
+            "type": "string"
+          },
+          "taskId": {
+            "type": "string"
+          },
+          "title": {
+            "description": "The title of the chat, or the function of the run as skill#name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "title",
+          "state",
+          "at"
+        ],
+        "type": "object"
+      },
+      "RecentPage": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RecentItem"
+            },
+            "type": "array"
+          },
+          "next": {
+            "description": "The place to go on from; missing at the end",
+            "type": "string"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "RecentTask": {
         "additionalProperties": false,
         "properties": {
@@ -47773,6 +47851,84 @@
           }
         ],
         "summary": "Check a cron expression and list its next times",
+        "tags": [
+          "Tasks"
+        ]
+      }
+    },
+    "/api/v1/tasks-recent": {
+      "get": {
+        "description": "A token sees the chats with agent.read and the runs it started with skills.read.",
+        "operationId": "tasks-recent",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "enum": [
+                "chat",
+                "run"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "next of the page before",
+            "explode": false,
+            "in": "query",
+            "name": "before",
+            "schema": {
+              "description": "next of the page before",
+              "maxLength": 80,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecentPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tasks.read"
+            ]
+          }
+        ],
+        "summary": "Agent chats and skill runs in one list, newest first",
         "tags": [
           "Tasks"
         ]

@@ -546,6 +546,9 @@ func TestChatItems(t *testing.T) {
 			t.Fatalf("%q: %v %+v", chat, err, got)
 		}
 	}
+	if got, err := s.ChatsWaiting(ctx, []string{"chat_a", "chat_b", "chat_none"}); err != nil || len(got) != 2 || !got["chat_a"] || !got["chat_b"] {
+		t.Fatalf("%v %v", err, got)
+	}
 	it, _ := s.Get(ctx, ids["from the context"])
 	if err := s.Decide(ctx, it.ID, it.Nonce, Deny); err != nil {
 		t.Fatal(err)
@@ -570,6 +573,9 @@ func TestChatItems(t *testing.T) {
 	}
 	if list, _ := s.PendingForChat(ctx, "chat_b"); len(list) != 0 {
 		t.Fatalf("withdrawn items leave the chat: %+v", list)
+	}
+	if got, err := s.ChatsWaiting(ctx, []string{"chat_a", "chat_b"}); err != nil || len(got) != 1 || !got["chat_a"] {
+		t.Fatalf("%v %v", err, got)
 	}
 
 	if err := s.SetChat(ctx, ids["no chat"], "chat_r"); err != nil {

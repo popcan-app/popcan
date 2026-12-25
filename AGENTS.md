@@ -21,6 +21,7 @@ Open work: [docs/PLAN.md](docs/PLAN.md). Run `make check` before considering a c
 - `internal/publish`: what of those pages is published, the links that open them and the handler that answers visitors; only the owner's session publishes, and visitors call its functions through `internal/closedlist` (DECISIONS 290, 294)
 - `internal/bookings`: free times in the calendar and bookings of them for pages and skills, and the page "Your booking" on the port for pages (DECISIONS 301)
 - `internal/pagedef`, `internal/pages`: the form of a page a skill draws, and the Pages section with its buttons and questions (DECISIONS 154)
+- `internal/recent`: the one list of agent chats and skill runs of the Tasks page, with the rights of the two lists it joins (DECISIONS 327)
 - `internal/bell`: the one stream of events that tells open panels to read a list or a chat again
 - `internal/binder`: which binder the host's kernel has, for the provider and the doctor alike
 - `internal/weather`: the weather for views, from one source, only for a place the owner chose (DECISIONS 154)

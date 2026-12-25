@@ -285,6 +285,76 @@ func (q *Queries) ListRuns(ctx context.Context, arg ListRunsParams) ([]Run, erro
 	return items, nil
 }
 
+const listRunsBefore = `-- name: ListRunsBefore :many
+SELECT id, ref, skill, function, caller, caller_kind, task_id, device, display, status, steps, logs, result, error, queued_at, started_at, finished_at, caller_id, work_id, params, failure, resume_of, profile, continued_as, for_task, event, app_version, draft FROM runs WHERE (CAST(?1 AS TEXT) = '' OR caller_id = ?1)
+AND queued_at <= ?2 AND (queued_at < ?2 OR id < CAST(?3 AS TEXT))
+ORDER BY queued_at DESC, id DESC LIMIT ?4
+`
+
+type ListRunsBeforeParams struct {
+	CallerID string
+	At       int64
+	ID       string
+	Lim      int64
+}
+
+func (q *Queries) ListRunsBefore(ctx context.Context, arg ListRunsBeforeParams) ([]Run, error) {
+	rows, err := q.db.QueryContext(ctx, listRunsBefore,
+		arg.CallerID,
+		arg.At,
+		arg.ID,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Run{}
+	for rows.Next() {
+		var i Run
+		if err := rows.Scan(
+			&i.ID,
+			&i.Ref,
+			&i.Skill,
+			&i.Function,
+			&i.Caller,
+			&i.CallerKind,
+			&i.TaskID,
+			&i.Device,
+			&i.Display,
+			&i.Status,
+			&i.Steps,
+			&i.Logs,
+			&i.Result,
+			&i.Error,
+			&i.QueuedAt,
+			&i.StartedAt,
+			&i.FinishedAt,
+			&i.CallerID,
+			&i.WorkID,
+			&i.Params,
+			&i.Failure,
+			&i.ResumeOf,
+			&i.Profile,
+			&i.ContinuedAs,
+			&i.ForTask,
+			&i.Event,
+			&i.AppVersion,
+			&i.Draft,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const ongoingRuns = `-- name: OngoingRuns :many
 SELECT id, ref, skill, function, task_id, status, queued_at, started_at, finished_at FROM runs
 WHERE status IN ('queued', 'running', 'waiting') AND caller_kind IN ('owner', 'token', 'task') AND draft = 0

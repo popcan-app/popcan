@@ -7,6 +7,10 @@ SELECT * FROM agent_chats WHERE id = ?;
 -- name: ListAgentChats :many
 SELECT * FROM agent_chats ORDER BY updated_at DESC, id DESC LIMIT ?;
 
+-- name: ListAgentChatsBefore :many
+SELECT * FROM agent_chats WHERE updated_at <= sqlc.arg(at) AND (updated_at < sqlc.arg(at) OR id < CAST(sqlc.arg(id) AS TEXT))
+ORDER BY updated_at DESC, id DESC LIMIT sqlc.arg(lim);
+
 -- name: CountAgentChats :one
 SELECT COUNT(*) FROM agent_chats;
 

@@ -337,6 +337,62 @@ func (q *Queries) ListAgentChats(ctx context.Context, limit int64) ([]AgentChat,
 	return items, nil
 }
 
+const listAgentChatsBefore = `-- name: ListAgentChatsBefore :many
+SELECT id, title, source, task_id, device, status, error, input_tokens, output_tokens, bytes, created_at, updated_at, connection, observe, session, session_connection, session_seq, token_id, client, event, model FROM agent_chats WHERE updated_at <= ?1 AND (updated_at < ?1 OR id < CAST(?2 AS TEXT))
+ORDER BY updated_at DESC, id DESC LIMIT ?3
+`
+
+type ListAgentChatsBeforeParams struct {
+	At  int64
+	ID  string
+	Lim int64
+}
+
+func (q *Queries) ListAgentChatsBefore(ctx context.Context, arg ListAgentChatsBeforeParams) ([]AgentChat, error) {
+	rows, err := q.db.QueryContext(ctx, listAgentChatsBefore, arg.At, arg.ID, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AgentChat{}
+	for rows.Next() {
+		var i AgentChat
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.Source,
+			&i.TaskID,
+			&i.Device,
+			&i.Status,
+			&i.Error,
+			&i.InputTokens,
+			&i.OutputTokens,
+			&i.Bytes,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Connection,
+			&i.Observe,
+			&i.Session,
+			&i.SessionConnection,
+			&i.SessionSeq,
+			&i.TokenID,
+			&i.Client,
+			&i.Event,
+			&i.Model,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAgentChatsOfToken = `-- name: ListAgentChatsOfToken :many
 SELECT id, title, source, task_id, device, status, error, input_tokens, output_tokens, bytes, created_at, updated_at, connection, observe, session, session_connection, session_seq, token_id, client, event, model FROM agent_chats WHERE token_id = ? ORDER BY updated_at DESC, id DESC LIMIT ?
 `

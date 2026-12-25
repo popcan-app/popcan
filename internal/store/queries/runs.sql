@@ -12,6 +12,11 @@ SELECT * FROM runs WHERE (CAST(sqlc.arg(skill) AS TEXT) = '' OR skill = sqlc.arg
 AND (CAST(sqlc.arg(caller_id) AS TEXT) = '' OR caller_id = sqlc.arg(caller_id))
 ORDER BY queued_at DESC, rowid DESC LIMIT sqlc.arg(lim);
 
+-- name: ListRunsBefore :many
+SELECT * FROM runs WHERE (CAST(sqlc.arg(caller_id) AS TEXT) = '' OR caller_id = sqlc.arg(caller_id))
+AND queued_at <= sqlc.arg(at) AND (queued_at < sqlc.arg(at) OR id < CAST(sqlc.arg(id) AS TEXT))
+ORDER BY queued_at DESC, id DESC LIMIT sqlc.arg(lim);
+
 -- name: PruneRuns :exec
 DELETE FROM runs WHERE id IN (SELECT id FROM runs WHERE caller_kind <> 'visitor' ORDER BY queued_at DESC, rowid DESC LIMIT -1 OFFSET sqlc.arg(keep));
 

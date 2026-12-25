@@ -7,6 +7,7 @@ package db
 
 import (
 	"context"
+	"strings"
 )
 
 const inboxAnswer = `-- name: InboxAnswer :execrows
@@ -55,6 +56,43 @@ func (q *Queries) InboxAppendThread(ctx context.Context, arg InboxAppendThreadPa
 		arg.ID,
 	)
 	return err
+}
+
+const inboxChatsWaiting = `-- name: InboxChatsWaiting :many
+SELECT DISTINCT chat FROM inbox_items WHERE chat IN (/*SLICE:chats*/?) AND status = 'pending' AND done_at = 0
+`
+
+func (q *Queries) InboxChatsWaiting(ctx context.Context, chats []string) ([]string, error) {
+	query := inboxChatsWaiting
+	var queryParams []interface{}
+	if len(chats) > 0 {
+		for _, v := range chats {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:chats*/?", strings.Repeat(",?", len(chats))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:chats*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var chat string
+		if err := rows.Scan(&chat); err != nil {
+			return nil, err
+		}
+		items = append(items, chat)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const inboxCount = `-- name: InboxCount :one

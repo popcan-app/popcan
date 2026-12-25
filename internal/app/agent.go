@@ -33,6 +33,7 @@ import (
 	"github.com/popcan-app/popcan/internal/notify"
 	"github.com/popcan-app/popcan/internal/npmget"
 	"github.com/popcan-app/popcan/internal/pages"
+	"github.com/popcan-app/popcan/internal/recent"
 	"github.com/popcan-app/popcan/internal/repair"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/secrets/stash"
@@ -445,6 +446,11 @@ func (a *App) wireAgent(ctx context.Context) error {
 	a.closers = append(a.closers, ext.Close, ag.Agent.Close)
 	ext.Start(ag.Agent.ExternalEnabled(ctx))
 	agent.Register(a.API, ag.Agent)
+	var waiting recent.Waiting
+	if a.Surfaces.Inbox != nil {
+		waiting = a.Surfaces.Inbox.ChatsWaiting
+	}
+	recent.Register(a.API, recent.New(ag.Agent, ag.Runs, waiting))
 	a.wireVoice(ctx)
 	a.wireA11y(ctx)
 	a.Shell.Add(ag.Agent)

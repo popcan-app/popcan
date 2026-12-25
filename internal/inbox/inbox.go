@@ -874,6 +874,22 @@ func (s *Service) PendingForChat(ctx context.Context, chat string) ([]InboxItem,
 	return out, nil
 }
 
+// ChatsWaiting says which of these chats have an approval or a question that waits for the owner.
+func (s *Service) ChatsWaiting(ctx context.Context, chats []string) (map[string]bool, error) {
+	out := map[string]bool{}
+	if len(chats) == 0 {
+		return out, nil
+	}
+	rows, err := s.q.InboxChatsWaiting(ctx, chats)
+	if err != nil {
+		return nil, err
+	}
+	for _, chat := range rows {
+		out[chat] = true
+	}
+	return out, nil
+}
+
 // SetChat links an item to the chat that started after it, such as a repair the owner agreed to; an item keeps its first chat.
 func (s *Service) SetChat(ctx context.Context, id, chat string) error {
 	if chat == "" || len(chat) > maxChatID {

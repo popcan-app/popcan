@@ -4205,6 +4205,29 @@ export type QueryBody = {
   sql: string
 }
 
+export type RecentItem = {
+  /** When the chat last changed or the run was queued */
+  at: number
+  /** The client that opened the chat, or who started the run */
+  by?: string
+  /** The kind of event that started it */
+  event?: string
+  fromVisitors?: boolean
+  id: string
+  kind: "chat" | "run"
+  /** waiting is for the owner */
+  state: "queued" | "running" | "waiting" | "done" | "failed" | "cancelled" | "skipped"
+  taskId?: string
+  /** The title of the chat, or the function of the run as skill#name */
+  title: string
+}
+
+export type RecentPage = {
+  items: RecentItem[]
+  /** The place to go on from; missing at the end */
+  next?: string
+}
+
 export type RecentTask = {
   /** Unix seconds of the last change */
   at: number
@@ -8803,6 +8826,11 @@ export function tasksGet(params: { id: string }, options?: RequestOptions): Prom
 /** Scheduled and triggered tasks */
 export function tasksList(options?: RequestOptions): Promise<Task[]> {
   return request<Task[]>("GET", `/api/v1/tasks`, undefined, undefined, options)
+}
+
+/** Agent chats and skill runs in one list, newest first */
+export function tasksRecent(params: { kind?: "chat" | "run"; before?: string; limit?: number } = {}, options?: RequestOptions): Promise<RecentPage> {
+  return request<RecentPage>("GET", `/api/v1/tasks-recent`, { "kind": params.kind, "before": params.before, "limit": params.limit }, undefined, options)
 }
 
 /** Run a task now */

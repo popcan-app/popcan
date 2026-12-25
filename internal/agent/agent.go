@@ -274,6 +274,19 @@ func (s *Service) List(ctx context.Context, limit int) ([]Chat, error) {
 	return out, nil
 }
 
+// ListBefore lists the chats that come after this place in the list, newest first.
+func (s *Service) ListBefore(ctx context.Context, at int64, id string, limit int) ([]Chat, error) {
+	rows, err := s.d.Q.ListAgentChatsBefore(ctx, db.ListAgentChatsBeforeParams{At: at, ID: id, Lim: int64(limit)})
+	if err != nil {
+		return nil, ErrStorage
+	}
+	out := make([]Chat, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, fromRow(r))
+	}
+	return out, nil
+}
+
 func (s *Service) Create(ctx context.Context, title, source, taskID string) (Chat, error) {
 	return s.CreateOn(ctx, title, source, taskID, "")
 }
