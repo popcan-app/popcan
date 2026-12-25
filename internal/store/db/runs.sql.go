@@ -285,6 +285,57 @@ func (q *Queries) ListRuns(ctx context.Context, arg ListRunsParams) ([]Run, erro
 	return items, nil
 }
 
+const ongoingRuns = `-- name: OngoingRuns :many
+SELECT id, ref, skill, function, task_id, status, queued_at, started_at, finished_at FROM runs
+WHERE status IN ('queued', 'running', 'waiting') AND caller_kind IN ('owner', 'token', 'task') AND draft = 0
+ORDER BY queued_at DESC, rowid DESC LIMIT ?
+`
+
+type OngoingRunsRow struct {
+	ID         string
+	Ref        string
+	Skill      string
+	Function   string
+	TaskID     string
+	Status     string
+	QueuedAt   int64
+	StartedAt  int64
+	FinishedAt int64
+}
+
+func (q *Queries) OngoingRuns(ctx context.Context, limit int64) ([]OngoingRunsRow, error) {
+	rows, err := q.db.QueryContext(ctx, ongoingRuns, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OngoingRunsRow{}
+	for rows.Next() {
+		var i OngoingRunsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Ref,
+			&i.Skill,
+			&i.Function,
+			&i.TaskID,
+			&i.Status,
+			&i.QueuedAt,
+			&i.StartedAt,
+			&i.FinishedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const pruneRuns = `-- name: PruneRuns :exec
 DELETE FROM runs WHERE id IN (SELECT id FROM runs WHERE caller_kind <> 'visitor' ORDER BY queued_at DESC, rowid DESC LIMIT -1 OFFSET ?1)
 `

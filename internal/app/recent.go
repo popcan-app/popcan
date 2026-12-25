@@ -57,7 +57,7 @@ func (a *App) recentTasks(ctx context.Context, s *shell.Status) {
 		failed = true
 		a.Log.Warn("chats for the sidebar were not read", "error", err)
 	}
-	rows, err := a.Store.Q.RecentRuns(ctx, recentRead)
+	rows, err := a.recentRuns(ctx)
 	if err != nil {
 		failed = true
 		a.Log.Warn("runs for the sidebar were not read", "error", err)
@@ -74,6 +74,24 @@ func (a *App) recentTasks(ctx context.Context, s *shell.Status) {
 	}
 	s.TasksFailed = failed
 	s.Tasks = latest(append(chatRows(chats, asked), runRows(rows, asked, names)...), recentShown)
+}
+
+// recentRuns are the latest runs, and those that still go on however old they are.
+func (a *App) recentRuns(ctx context.Context) ([]db.RecentRunsRow, error) {
+	rows, err := a.Store.Q.RecentRuns(ctx, recentRead)
+	if err != nil {
+		return nil, err
+	}
+	ongoing, err := a.Store.Q.OngoingRuns(ctx, recentRead)
+	if err != nil {
+		return rows, err
+	}
+	for _, o := range ongoing {
+		if !slices.ContainsFunc(rows, func(r db.RecentRunsRow) bool { return r.ID == o.ID }) {
+			rows = append(rows, db.RecentRunsRow(o))
+		}
+	}
+	return rows, nil
 }
 
 func chatRows(chats []agent.Chat, asked []db.InboxPendingWorkRow) []shell.RecentTask {

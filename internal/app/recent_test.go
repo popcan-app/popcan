@@ -3,6 +3,7 @@ package app
 import (
 	"net/http"
 	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/popcan-app/popcan/internal/agent"
@@ -76,6 +77,27 @@ func TestThePhoneAndTheDiskInAWord(t *testing.T) {
 	}
 	if lowSpace(0, 0, 85) || lowSpace(100, 16, 85) || !lowSpace(100, 15, 85) {
 		t.Error("low space")
+	}
+}
+
+func TestAnOldRunThatStillWaitsStaysAmongTheTasks(t *testing.T) {
+	t.Parallel()
+	e := newAccessEnv(t)
+	insert := func(id, status string, at int64) {
+		if err := e.a.Store.Q.InsertRun(t.Context(), db.InsertRunParams{ID: id, Ref: "parcel#plain", Skill: "parcel", Function: "plain", CallerKind: "owner", Status: status, QueuedAt: at}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	insert("old", runs.StatusWaiting, 1)
+	for i := range recentRead + 5 {
+		insert("done"+strconv.Itoa(i), runs.StatusDone, int64(i+2))
+	}
+	var st shell.Status
+	if c := e.do(e.owner, http.MethodGet, "/api/v1/shell", "", &st); c != http.StatusOK || len(st.Tasks) != recentShown {
+		t.Fatal(c, st.Tasks)
+	}
+	if last := st.Tasks[recentShown-1]; last.ID != "old" || last.State != "waiting" {
+		t.Fatalf("%+v", st.Tasks)
 	}
 }
 

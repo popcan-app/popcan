@@ -45,3 +45,8 @@ WHERE queued_at >= ? AND status IN ('done', 'failed') AND draft = 0 AND resume_o
 SELECT id, ref, skill, function, task_id, status, queued_at, started_at, finished_at FROM runs
 WHERE caller_kind IN ('owner', 'token', 'task') AND draft = 0 AND status <> 'continued'
 ORDER BY queued_at DESC, rowid DESC LIMIT ?;
+
+-- name: OngoingRuns :many
+SELECT id, ref, skill, function, task_id, status, queued_at, started_at, finished_at FROM runs
+WHERE status IN ('queued', 'running', 'waiting') AND caller_kind IN ('owner', 'token', 'task') AND draft = 0
+ORDER BY queued_at DESC, rowid DESC LIMIT ?;
