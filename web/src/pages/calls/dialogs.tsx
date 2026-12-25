@@ -55,7 +55,7 @@ export function DeleteTalkDialog({
   const go = () => {
     setBusy(true)
     setError(undefined)
-    onDelete(both ? what : "all").catch((e: unknown) => {
+    onDelete(both ? what : messages > 0 ? "messages" : "all").catch((e: unknown) => {
       setBusy(false)
       setError(e instanceof ApiError && e.status === 409 ? t("callsp.delete.busy") : errorText(e))
     })

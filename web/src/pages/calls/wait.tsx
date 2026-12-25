@@ -342,7 +342,8 @@ export function WaitLarge({
   const view = waitView({ ...wait, given }, now, snapshot.calls, snapshot.hearing)
   const { phase, left, live, digits } = view
   const over = left <= 0 && !live
-  const askCode = wait.for === "agent" && !given && !over
+  const has = live ? given !== undefined && live.given : given !== undefined
+  const askCode = wait.for === "agent" && !has && !over
   const calls = wait.calls.filter((c) => c.state === "ended" && (digits === undefined || c.number !== digits))
   const place = {
     line: line ? shortLabel(line) : wait.line,
@@ -383,6 +384,11 @@ export function WaitLarge({
             }}
           />
         )}
+        {live && has && wait.for === "agent" && (
+          <p role="status" className="text-sm font-medium">
+            {t("callsp.wait.view.sent")}
+          </p>
+        )}
         <Calls calls={calls} />
         {over ? (
           <div className="flex flex-wrap justify-center gap-2">
@@ -398,7 +404,9 @@ export function WaitLarge({
         ) : (
           <div className="grid justify-items-center gap-1">
             <div className="flex flex-wrap justify-center gap-2">
-              {phase === "sent" && <Soft onClick={() => setAnother(wait.given)}>{t("callsp.wait.code.another")}</Soft>}
+              {(phase === "sent" || (live && has)) && (
+                <Soft onClick={() => setAnother(wait.given)}>{t("callsp.wait.code.another")}</Soft>
+              )}
               <Button variant="ghost" className={touch} onClick={stop}>
                 {t("callsp.wait.stopAction")}
               </Button>

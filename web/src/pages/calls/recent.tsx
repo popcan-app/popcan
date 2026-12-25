@@ -42,7 +42,11 @@ function useRows(line: string, filter: Filter, query: string) {
   const key = `calls:recent:${line}:${filter}:${query}`
   const params = { line: line || undefined, filter, q: query || undefined }
   const q = useQuery(key, () => conversationsList(params), LIST_MS)
-  const [more, setMore] = useState<{ key: string; rows: ConversationRow[]; next?: string }>({ key: "", rows: [] })
+  const [more, setMore] = useState<{ key: string; rows: ConversationRow[]; next?: string; pages: number }>({
+    key: "",
+    rows: [],
+    pages: 0,
+  })
   const [loading, setLoading] = useState(false)
   const extra = more.key === key ? more : undefined
   const next = extra ? extra.next : q.data?.next
@@ -51,8 +55,24 @@ function useRows(line: string, filter: Filter, query: string) {
     const id = `${row.line} ${row.peer}`
     if (!shown.has(id)) shown.set(id, row)
   }
+  const reload = () => {
+    q.reload()
+    if (!extra) return
+    const { pages } = extra
+    void (async () => {
+      const rows: ConversationRow[] = []
+      let place = (await conversationsList(params)).next
+      for (let i = 0; i < pages && place; i++) {
+        const page = await conversationsList({ ...params, cursor: place })
+        rows.push(...page.items)
+        place = page.next
+      }
+      setMore((m) => (m.key === key && m.pages === pages ? { key, rows, next: place, pages } : m))
+    })().catch(() => undefined)
+  }
   return {
     q,
+    reload,
     rows: [...shown.values()],
     loadingMore: loading,
     onMore: next
@@ -60,7 +80,12 @@ function useRows(line: string, filter: Filter, query: string) {
           setLoading(true)
           void attempt(async () => {
             const page = await conversationsList({ ...params, cursor: next })
-            setMore({ key, rows: [...(extra?.rows ?? []), ...page.items], next: page.next })
+            setMore({
+              key,
+              rows: [...(extra?.rows ?? []), ...page.items],
+              next: page.next,
+              pages: (extra?.pages ?? 0) + 1,
+            })
           }).then(() => setLoading(false))
         }
       : undefined,
@@ -170,7 +195,7 @@ export function Recent({ match }: { match: Match }) {
     navigate(waitPath(next.id), instead)
   }
   const onChanged = () => {
-    list.q.reload()
+    list.reload()
     known.reload()
   }
   const talkLines: TalkLines = { lines, voice, paused: known.paused, toText: known.toText }
@@ -182,8 +207,19 @@ export function Recent({ match }: { match: Match }) {
     view: waitView(w, serverNow, snapshot.calls ?? [], snapshot.hearing),
   }))
   const plain = filter === "all" && !line && !wanted && !query.trim()
+  const bare = plain && list.q.data?.items.length === 0
+  const held = useQuery(`calls:held:${bare}`, () =>
+    bare ? conversationsList({ filter: "blocked", limit: 1 }) : Promise.resolve({ items: [] }),
+  )
   const nothing =
-    known.ready && !waitId && !talk && !to && shownWaits.length === 0 && plain && list.q.data?.items.length === 0
+    known.ready &&
+    !waitId &&
+    !talk &&
+    !to &&
+    shownWaits.length === 0 &&
+    bare &&
+    !held.loading &&
+    !held.data?.items.length
   const tabsRow = narrow ? <CallsTabsRow value="recent" /> : undefined
 
   const place = (
@@ -287,7 +323,10 @@ export function Recent({ match }: { match: Match }) {
         backLabel={t("callsp.recent.back")}
         actions={tools}
       >
-        <div className="flex h-full min-h-0 min-w-0 flex-col bg-surface">{body}</div>
+        <div className="flex h-full min-h-0 min-w-0 flex-col bg-surface">
+          {!waitId && <h2 className="sr-only">{t("callsp.talk.title")}</h2>}
+          {body}
+        </div>
       </PageShell>
     )
     return (
@@ -316,7 +355,13 @@ export function Recent({ match }: { match: Match }) {
   const rows = (
     <TalkList
       top={tabsRow}
-      state={list.q.data && known.ready ? "ready" : (list.q.error ?? known.error) ? "error" : "loading"}
+      state={
+        list.q.data && known.ready && !(bare && held.loading)
+          ? "ready"
+          : (list.q.error ?? known.error)
+            ? "error"
+            : "loading"
+      }
       rows={list.rows}
       waits={shownWaits}
       lines={lines}

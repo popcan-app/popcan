@@ -512,3 +512,80 @@ test("a contact is called and written to, shows its conversations and is deleted
   await press(t("contacts.person.messageValue", { number: "+1 555 0142" }))
   await until(() => location.pathname === "/calls/talk/th_1", "the conversation")
 })
+
+test("a call that comes after the code was given can bring another one", async () => {
+  const first = {
+    call: "c8",
+    at: Date.now() - 60_000,
+    answered: true,
+    given: true,
+    recorded: false,
+    seconds: 9,
+    state: "ended",
+  }
+  const second = { ...first, call: "c9", at: Date.now() - 4000, given: false, seconds: 0, state: "active" }
+  const task = wait({ for: "agent", mode: "voice", site: "RailGo", given: Date.now() - 50_000, calls: [first, second] })
+  answers["GET /api/v1/calls/waits"] = { items: [task] }
+  answers["POST /api/v1/calls/waits/w1/code"] = () => {
+    answers["GET /api/v1/calls/waits"] = {
+      items: [{ ...task, given: Date.now(), calls: [first, { ...second, given: true }] }],
+    }
+    return null
+  }
+  open("/calls?wait=w1")
+  await type(await field(t("callsp.wait.code.for", { site: "RailGo" })), "777888")
+  await press(t("callsp.wait.code.send"))
+  await says(t("callsp.wait.view.sent"))
+  await press(t("callsp.wait.code.another"))
+  await field(t("callsp.wait.code.for", { site: "RailGo" }))
+})
+
+test("a conversation shown with messages only loses nothing else", async () => {
+  answers["GET /api/v1/conversations/th_1"] = talk([text("m1", "Hi")])
+  answers["DELETE /api/v1/conversations/th_1"] = null
+  open("/calls/talk/th_1")
+  await press(t("callsp.talk.more", { name: "Marta" }))
+  await press(t("callsp.talk.delete"))
+  await says(t("callsp.delete.onlyMessages", { count: 1 }))
+  await press(t("common.action.delete"))
+  await wasAsked("DELETE /api/v1/conversations/th_1?what=messages")
+})
+
+test("a change is seen on later pages of the list too", async () => {
+  let gone = false
+  const tomas = { ...row, id: "th_2", peer: "+15550177", name: "Tomas", unread: 0, event: text("m2", "Later") }
+  answers["GET /api/v1/conversations"] = (url: URL) =>
+    url.searchParams.get("cursor")
+      ? { items: gone ? [] : [tomas] }
+      : { items: [{ ...row, event: text("m1", "See you at noon") }], next: "n1" }
+  answers["GET /api/v1/conversations/th_2"] = { ...talk([text("m2", "Later")]), ...tomas, event: undefined }
+  answers["DELETE /api/v1/conversations/th_2"] = () => {
+    gone = true
+    return null
+  }
+  open("/calls")
+  await talkRow()
+  await press(t("app.loadMore"))
+  await click(await until(() => all("li > button").find((b) => b.textContent?.includes("Tomas")), "Tomas"))
+  await press(t("callsp.talk.more", { name: "Tomas" }))
+  await press(t("callsp.talk.delete"))
+  await press(t("common.action.delete"))
+  await until(() => gone && !document.body.textContent?.includes("Tomas"), "the list without Tomas")
+})
+
+test("the filter for blocked stays in reach when there is nothing else", async () => {
+  answers["GET /api/v1/conversations"] = (url: URL) =>
+    url.searchParams.get("filter") === "blocked"
+      ? { items: [{ ...row, blocked: true, event: text("m1", "Hi", { blocked: "blocked" }) }] }
+      : { items: [] }
+  open("/calls")
+  await click(await until(() => button(t("callsp.recent.more")), "the filters"))
+  expect(button(t("callsp.recent.showAll"))).toBeUndefined()
+  await click(
+    await until(
+      () => all("[role=menuitemradio]").find((i) => i.textContent === t("callsp.recent.filter.blocked")),
+      "Blocked",
+    ),
+  )
+  await talkRow()
+})

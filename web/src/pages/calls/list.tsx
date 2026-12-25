@@ -361,16 +361,18 @@ export function TalkList(props: TalkListProps) {
             title={query.trim() ? t("callsp.recent.none.title") : t("callsp.recent.noMatch.title")}
             description={query.trim() ? t("callsp.recent.none.description") : t("callsp.recent.noMatch.description")}
             action={
-              <Soft
-                className="mt-2"
-                onClick={() => {
-                  onFilter("all")
-                  onLine("")
-                  onQuery("")
-                }}
-              >
-                {t("callsp.recent.showAll")}
-              </Soft>
+              (!plain || line) && (
+                <Soft
+                  className="mt-2"
+                  onClick={() => {
+                    onFilter("all")
+                    onLine("")
+                    onQuery("")
+                  }}
+                >
+                  {t("callsp.recent.showAll")}
+                </Soft>
+              )
             }
           />
         )}

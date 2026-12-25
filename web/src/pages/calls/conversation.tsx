@@ -447,7 +447,7 @@ export function Conversation({
               },
         ]),
     { id: "unread", label: t("callsp.talk.markUnread"), icon: <Mail aria-hidden />, onSelect: markUnread },
-    ...(hidden
+    ...(hidden || (byName && !data.blocked)
       ? []
       : [
           {
