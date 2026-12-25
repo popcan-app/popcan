@@ -222,3 +222,39 @@ func TestAnAccountKnowsThatItsWebhookWorks(t *testing.T) {
 		t.Fatal(at())
 	}
 }
+
+func TestWhatTheOwnerDeletedDoesNotComeBack(t *testing.T) {
+	e := setup(t)
+	acc, line := connectTwilio(t, e)
+	ctx := t.Context()
+	e.twilioIn(t, acc, "SM60", "+15550142", "Your code is 482913")
+	th, err := e.a.Store.Q.TelThreadByPeer(ctx, db.TelThreadByPeerParams{LineID: line.ID, Peer: "+15550142"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.DeleteThread(ctx, th.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.fake.mu.Lock()
+	e.fake.inbox = []map[string]string{{"sid": "SM60", "from": "+15550142", "to": "+15550101", "body": "Your code is 482913", "direction": "inbound", "date_sent": clock.UTC().Format("Mon, 02 Jan 2006 15:04:05 -0700")}}
+	e.fake.mu.Unlock()
+	e.svc.PollAll(ctx)
+	if n, _ := e.a.Store.Q.TelMessageCount(ctx); n != 0 || len(e.news) != 1 || e.svc.Unread(ctx) != 0 {
+		t.Fatalf("%d messages, told %d times", n, len(e.news))
+	}
+	e.twilioIn(t, acc, "SM61", "+15550142", "hello")
+	if n, _ := e.a.Store.Q.TelMessageCount(ctx); n != 1 {
+		t.Fatal("a new message is lost", n)
+	}
+	call := telephony.Call{From: "+15550142", To: "+15550101", Direction: telephony.In, Status: telephony.CallMissed, RemoteID: "CA60", At: clock}
+	if !e.svc.recordCall(ctx, acc.ID, call) {
+		t.Fatal("the call is not listed")
+	}
+	if err := e.a.Store.Q.TelGoneCalls(ctx, db.TelGoneCallsParams{At: clock.Unix(), Line: line.ID, Peer: "+15550142"}); err != nil {
+		t.Fatal(err)
+	}
+	e.exec(t, `DELETE FROM tel_calls`)
+	if e.svc.recordCall(ctx, acc.ID, call) {
+		t.Fatal("a deleted call came back")
+	}
+}

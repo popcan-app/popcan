@@ -325,3 +325,86 @@ func TestExcerptsAreShort(t *testing.T) {
 	}
 	_ = excerpt("İİİİ needle", "needle")
 }
+
+func TestATaskWithoutAChatIsInTheFilter(t *testing.T) {
+	t.Parallel()
+	e, tr, w, codes := waiting(t, WaitInput{Mode: "number"}, ForTask{Work: "w_1", Title: "Find a train"})
+	e.phone.in <- newOffer(tr.ID, caller("+15550199"), "x")
+	<-codes
+	waitFor(t, "the call of the task", func() bool {
+		l := e.list(t, ConversationsInput{Filter: "task"})
+		return len(l.Items) == 1 && l.Items[0].Event.Call.Task != nil && l.Items[0].Event.Call.Task.Title == "Find a train"
+	})
+	_ = e.svc.StopWait(w.ID)
+}
+
+func TestWhatWasPutAsideIsNeverUnread(t *testing.T) {
+	t.Parallel()
+	e, _, _ := talks(t)
+	if err := e.svc.MarkConversation(t.Context(), "ts_4", true); !errors.Is(err, ErrInvalid) {
+		t.Fatal(err)
+	}
+	if n, _ := e.st.Q.TelUnread(t.Context()); n != 2 {
+		t.Fatal("unread that no filter shows", n)
+	}
+}
+
+func TestADeclinedCallWasSeen(t *testing.T) {
+	t.Parallel()
+	e, a, _ := talks(t)
+	for id, c := range map[string]struct {
+		status, reason string
+		seen           int64
+	}{"tc_1": {"missed", "declined", 1}, "tc_2": {"missed", "missed", 0}, "tc_3": {"voicemail", "declined", 0}} {
+		e.called(t, id, a, "+15550190", "ringing", 400)
+		if err := e.st.Q.CallLogFinish(t.Context(), db.CallLogFinishParams{Status: c.status, Duration: 7, HandledBy: "panel", Reason: c.reason, ID: id}); err != nil {
+			t.Fatal(err)
+		}
+		if r, err := e.st.Q.CallLogGet(t.Context(), id); err != nil || r.Seen != c.seen || r.Status != c.status || r.Duration != 7 || r.HandledBy != "panel" || r.Reason != c.reason {
+			t.Errorf("%s: %+v %v", id, r, err)
+		}
+	}
+}
+
+func TestADeletedConversationIsRemembered(t *testing.T) {
+	t.Parallel()
+	e, a, _ := talks(t)
+	ctx := t.Context()
+	d, err := e.svc.Conversation(ctx, ConversationInput{ID: "ts_1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.st.Q.TelMessageInsert(ctx, db.TelMessageInsertParams{ID: "ts_9", ThreadID: d.Thread, Direction: "in", Text: "x", RemoteID: "SM9", Source: "poll", At: e.clock.Load(), CreatedAt: e.clock.Load()}); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ id, peer string }{{"tc_all", "+15550142"}, {"tc_one", "+15550199"}} {
+		if _, err := e.st.Q.TelCallInsert(ctx, db.TelCallInsertParams{ID: c.id, LineID: a, Peer: c.peer, Direction: "in", Status: "missed", RemoteID: "CA" + c.id, At: e.clock.Load()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := e.svc.DropConversation(ctx, "ts_1", DropAll); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.Delete(ctx, "tc_one"); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"SM9", "CAtc_all", "CAtc_one"} {
+		if n, err := e.st.Q.TelIsGone(ctx, db.TelIsGoneParams{LineID: a, RemoteID: id}); err != nil || n != 1 {
+			t.Errorf("%s: %d %v", id, n, err)
+		}
+	}
+}
+
+func TestAMissedCallIsSeenInTheHistory(t *testing.T) {
+	t.Parallel()
+	e, _, _ := talks(t)
+	if status, body := e.a.Do(http.MethodPost, "/api/v1/calls/tc_missed/heard", ""); status != 204 {
+		t.Fatal(status, body)
+	}
+	if r, err := e.st.Q.CallLogGet(t.Context(), "tc_missed"); err != nil || r.Seen != 1 || r.Heard != 0 {
+		t.Fatalf("%+v %v", r, err)
+	}
+	if n, _ := e.st.Q.TelUnread(t.Context()); n != 2 {
+		t.Fatal("its messages were marked read", n)
+	}
+}

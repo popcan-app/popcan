@@ -157,9 +157,16 @@ func (s *Service) WaitAgain(ctx context.Context, id string) (CallWait, error) {
 		return CallWait{}, ErrNotFound
 	}
 	w := *s.ranOut[i]
+	busy := false
+	for _, c := range s.live {
+		busy = busy || c.wait == id && !c.isOver()
+	}
 	s.mu.Unlock()
 	if w.done {
 		return CallWait{}, ErrTaskOver
+	}
+	if busy {
+		return CallWait{}, ErrBusy
 	}
 	out, err := s.OpenWait(ctx, WaitInput{Line: w.Line, Mode: string(w.Mode), From: w.From}, w.who)
 	if err != nil {

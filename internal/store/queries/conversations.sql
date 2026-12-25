@@ -37,7 +37,7 @@ WITH hit AS (
       OR (sqlc.arg(filter) = 'unread' AND c.seen = 0 AND c.direction = 'in' AND c.status IN ('missed', 'voicemail') AND c.wait = '')
       OR (sqlc.arg(filter) = 'missed' AND c.direction = 'in' AND c.status IN ('missed', 'busy', 'failed') AND c.wait = '')
       OR (sqlc.arg(filter) = 'voicemail' AND c.status = 'voicemail')
-      OR (sqlc.arg(filter) = 'task' AND c.task != '')
+      OR (sqlc.arg(filter) = 'task' AND c.task_title != '')
       OR (sqlc.arg(filter) = 'blocked' AND (c.blocked_reason != '' OR c.peer IN (SELECT number FROM tel_blocked) OR '+' || c.peer IN (SELECT number FROM tel_blocked))))
     AND (sqlc.arg(needle) = ''
       OR (sqlc.arg(digits) != '' AND instr(c.peer, sqlc.arg(digits)) > 0)
@@ -55,6 +55,8 @@ SELECT
   CAST(COALESCE((SELECT t.id FROM tel_threads t WHERE t.line_id = sqlc.arg(line) AND t.peer = sqlc.arg(peer)), '') AS TEXT) AS thread,
   CAST(COALESCE((SELECT t.unread FROM tel_threads t WHERE t.line_id = sqlc.arg(line) AND t.peer = sqlc.arg(peer)), 0) AS INTEGER) AS unread,
   CAST(COALESCE((SELECT t.lure FROM tel_threads t WHERE t.line_id = sqlc.arg(line) AND t.peer = sqlc.arg(peer)), 0) AS INTEGER) AS lure,
+  EXISTS (SELECT 1 FROM tel_threads t JOIN tel_messages m ON m.thread_id = t.id
+    WHERE t.line_id = sqlc.arg(line) AND t.peer = sqlc.arg(peer) AND m.blocked_reason = '') AS shown,
   (SELECT COUNT(*) FROM tel_calls c WHERE c.line_id = sqlc.arg(line) AND c.peer = sqlc.arg(peer)
     AND c.seen = 0 AND c.direction = 'in' AND c.status IN ('missed', 'voicemail') AND c.wait = '') AS unseen,
   CAST(COALESCE((SELECT c.id FROM tel_calls c WHERE c.line_id = sqlc.arg(line) AND c.peer = sqlc.arg(peer) ORDER BY c.at, c.id LIMIT 1), '') AS TEXT) AS first_call;
@@ -103,3 +105,26 @@ DELETE FROM tel_calls WHERE line_id = ? AND peer = ? RETURNING id;
 
 -- name: CallsUnseen :one
 SELECT COUNT(*) FROM tel_calls WHERE seen = 0 AND direction = 'in' AND status IN ('missed', 'voicemail') AND wait = '';
+
+-- name: TelGoneThread :exec
+INSERT INTO tel_gone (line_id, remote_id, at)
+SELECT t.line_id, m.remote_id, CAST(sqlc.arg(at) AS INTEGER) FROM tel_messages m JOIN tel_threads t ON t.id = m.thread_id
+WHERE t.id = sqlc.arg(thread) AND m.direction = 'in' AND m.remote_id != '' AND m.created_at >= sqlc.arg(since)
+ON CONFLICT DO NOTHING;
+
+-- name: TelGoneCalls :exec
+INSERT INTO tel_gone (line_id, remote_id, at)
+SELECT c.line_id, c.remote_id, CAST(sqlc.arg(at) AS INTEGER) FROM tel_calls c
+WHERE c.line_id = sqlc.arg(line) AND c.peer = sqlc.arg(peer) AND c.remote_id != '' AND c.at >= sqlc.arg(since)
+ON CONFLICT DO NOTHING;
+
+-- name: TelGoneCall :exec
+INSERT INTO tel_gone (line_id, remote_id, at)
+SELECT c.line_id, c.remote_id, CAST(sqlc.arg(at) AS INTEGER) FROM tel_calls c WHERE c.id = sqlc.arg(id) AND c.remote_id != ''
+ON CONFLICT DO NOTHING;
+
+-- name: TelIsGone :one
+SELECT COUNT(*) FROM tel_gone WHERE line_id = ? AND remote_id = ?;
+
+-- name: TelGoneSweep :exec
+DELETE FROM tel_gone WHERE at < ?;

@@ -89,7 +89,8 @@ func (q *Queries) CallLogDropMedia(ctx context.Context, id string) error {
 }
 
 const callLogFinish = `-- name: CallLogFinish :exec
-UPDATE tel_calls SET status = ?, duration = ?, handled_by = ?, reason = ? WHERE id = ?
+UPDATE tel_calls SET status = ?1, duration = ?2, handled_by = ?3, reason = ?4,
+  seen = CASE WHEN ?1 = 'missed' AND ?4 = 'declined' THEN 1 ELSE seen END WHERE id = ?5
 `
 
 type CallLogFinishParams struct {
@@ -353,7 +354,7 @@ func (q *Queries) CallLogPage(ctx context.Context, arg CallLogPageParams) ([]Tel
 }
 
 const callLogSetHeard = `-- name: CallLogSetHeard :execrows
-UPDATE tel_calls SET heard = 1, seen = 1 WHERE id = ? AND media != ''
+UPDATE tel_calls SET heard = CASE WHEN media != '' THEN 1 ELSE heard END, seen = 1 WHERE id = ?
 `
 
 func (q *Queries) CallLogSetHeard(ctx context.Context, id string) (int64, error) {

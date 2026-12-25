@@ -668,7 +668,13 @@ func (s *Service) ingestAs(ctx context.Context, line db.TelLine, m telephony.Mes
 	unread := b2i(m.Direction == telephony.In && reason == "")
 	added := false
 	msgID := ids.New("ts_")
+	remote := textcap.Line(m.RemoteID, 64)
 	err := s.st.Tx(ctx, func(q *db.Queries) error {
+		if remote != "" && m.Direction == telephony.In {
+			if n, err := q.TelIsGone(ctx, db.TelIsGoneParams{LineID: line.ID, RemoteID: remote}); err != nil || n > 0 {
+				return err
+			}
+		}
 		var tid string
 		var err error
 		if reason == BlockedByOwner {
@@ -684,7 +690,7 @@ func (s *Service) ingestAs(ctx context.Context, line db.TelLine, m telephony.Mes
 		}
 		n, err := q.TelMessageInsert(ctx, db.TelMessageInsertParams{
 			ID: msgID, ThreadID: tid, Direction: dir, Text: text, Code: code, Lure: b2i(lure),
-			RemoteID: textcap.Line(m.RemoteID, 64), Source: how.source, At: at.Unix(), CreatedAt: s.now().Unix(),
+			RemoteID: remote, Source: how.source, At: at.Unix(), CreatedAt: s.now().Unix(),
 			BlockedReason: reason, Status: how.status, Folded: strings.ToLower(text),
 		})
 		if err != nil {
@@ -820,6 +826,10 @@ func (s *Service) recordCall(ctx context.Context, account string, c telephony.Ca
 	if n, err := s.st.Q.CallLineHasTrunk(ctx, sql.NullString{String: line.ID, Valid: true}); err != nil || n > 0 {
 		return false
 	}
+	remote := textcap.Line(c.RemoteID, 64)
+	if n, err := s.st.Q.TelIsGone(ctx, db.TelIsGoneParams{LineID: line.ID, RemoteID: remote}); err != nil || n > 0 {
+		return false
+	}
 	at := c.At
 	if at.IsZero() || at.After(s.now().Add(time.Hour)) {
 		at = s.now()
@@ -830,7 +840,7 @@ func (s *Service) recordCall(ctx context.Context, account string, c telephony.Ca
 	}
 	n, err := s.st.Q.TelCallInsert(ctx, db.TelCallInsertParams{
 		ID: ids.New("tc_"), LineID: line.ID, Peer: peer, Direction: string(c.Direction), Status: status,
-		Duration: int64(min(max(c.Duration, 0), 24*time.Hour) / time.Second), RemoteID: textcap.Line(c.RemoteID, 64), At: at.Unix(),
+		Duration: int64(min(max(c.Duration, 0), 24*time.Hour) / time.Second), RemoteID: remote, At: at.Unix(),
 		Seen: b2i(at.Unix() < line.CreatedAt),
 	})
 	return err == nil && n > 0
@@ -1027,7 +1037,16 @@ func (s *Service) MarkThread(ctx context.Context, id string, unread bool) error 
 }
 
 func (s *Service) DeleteThread(ctx context.Context, id string) error {
-	n, err := s.st.Q.TelThreadDelete(ctx, id)
+	var n int64
+	err := s.st.Tx(ctx, func(q *db.Queries) error {
+		now := s.now()
+		if err := q.TelGoneThread(ctx, db.TelGoneThreadParams{At: now.Unix(), Thread: id, Since: now.Add(-telephony.Relisted).Unix()}); err != nil {
+			return err
+		}
+		var err error
+		n, err = q.TelThreadDelete(ctx, id)
+		return err
+	})
 	if err != nil {
 		return err
 	}

@@ -232,3 +232,25 @@ func TestTheNoticeSaysWhatIsPlayed(t *testing.T) {
 		t.Fatalf("%+v %v", n, err)
 	}
 }
+
+func TestAWaitDoesNotOpenAgainWhileItsCallGoesOn(t *testing.T) {
+	t.Parallel()
+	e, tr, w, codes := waiting(t, WaitInput{Mode: "voice"}, trainTask)
+	o := newOffer(tr.ID, caller("+15550199"), "x")
+	e.phone.in <- o
+	far := <-o.answered
+	call := e.only(t, wire.Active).ID
+	e.svc.runOut(w.ID)
+	if _, err := e.svc.WaitAgain(t.Context(), w.ID); !errors.Is(err, ErrBusy) {
+		t.Fatal(err)
+	}
+	if err := e.svc.GiveCode(t.Context(), w.ID, call, "482913"); err != nil {
+		t.Fatal(err)
+	}
+	<-codes
+	_ = far.Hangup(t.Context())
+	waitFor(t, "end", func() bool { return e.svc.find(call) == nil })
+	if _, err := e.svc.WaitAgain(t.Context(), w.ID); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -8,7 +8,7 @@ import {
   type CallEntry,
 } from "@popcan/ui"
 import { Search } from "lucide-react"
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react"
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 import {
   callsCallBack,
   callsHeard,
@@ -35,6 +35,7 @@ import {
   callSides,
   dialRefusal,
   dialLine,
+  unseenMissed,
   upsertItems,
   voiceLines,
   type CallNote,
@@ -228,6 +229,17 @@ export function CallHistory({
     onChanged?.()
   })
   const { q, items } = pages
+  const marked = useRef(new Set<string>())
+  const markSeen = useEffectEvent((ids: string[]) => {
+    const fresh = ids.filter((id) => !marked.current.has(id))
+    if (fresh.length === 0 || document.visibilityState !== "visible") return
+    for (const id of fresh) marked.current.add(id)
+    void Promise.allSettled(fresh.map((id) => callsHeard({ id }))).then(() => onChanged?.())
+  })
+  const missed = unseenMissed(items).join(" ")
+  useEffect(() => {
+    if (missed) markSeen(missed.split(" "))
+  }, [missed])
   const calls: CallEntry[] = items.map((c) => {
     const name = peerName(c)
     const refusal = dialRefusal(c)

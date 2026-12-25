@@ -1497,7 +1497,7 @@ export type ConversationDetail = {
   calls: number
   /** Oldest first */
   events: ConversationEvent[]
-  /** Stays good while one of its messages or calls is left */
+  /** The SMS conversation, or the first call when there are no messages; it changes when that comes or goes, the id of any message or call in it keeps working */
   id: string
   line: string
   /** A message in it looks like phishing */
@@ -1536,7 +1536,7 @@ export type ConversationRow = {
   blocked: boolean
   /** The newest event, or the newest one that fits the filter and the search */
   event: ConversationEvent
-  /** Stays good while one of its messages or calls is left */
+  /** The SMS conversation, or the first call when there are no messages; it changes when that comes or goes, the id of any message or call in it keeps working */
   id: string
   line: string
   /** A message in it looks like phishing */
@@ -7343,7 +7343,7 @@ export function callsDelete(params: { id: string }, options?: RequestOptions): P
   return request<void>("DELETE", `/api/v1/calls/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
 }
 
-/** Mark a voicemail or recording as heard */
+/** Mark a voicemail or recording as heard, or a missed call as seen */
 export function callsHeard(params: { id: string }, options?: RequestOptions): Promise<void> {
   return request<void>("POST", `/api/v1/calls/${encodeURIComponent(String(params.id))}/heard`, undefined, undefined, options)
 }

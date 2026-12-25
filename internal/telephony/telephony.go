@@ -146,7 +146,9 @@ type Accountant interface {
 }
 
 const (
-	MaxText   = 1600
+	MaxText = 1600
+	// Relisted is how long a deleted message or call may still be listed by its provider.
+	Relisted  = 30 * 24 * time.Hour
 	MaxEvents = 50
 	MaxCalls  = 500
 	maxMoney  = 1_000_000_000_000_000

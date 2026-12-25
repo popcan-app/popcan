@@ -42,7 +42,8 @@ UPDATE tel_calls SET wait_answered = 1 WHERE tel_calls.id = sqlc.arg(id)
   AND (SELECT COUNT(*) FROM tel_calls o WHERE o.line_id = tel_calls.line_id AND o.wait_answered = 1 AND o.at > sqlc.arg(since)) < CAST(sqlc.arg(most) AS INTEGER);
 
 -- name: CallLogFinish :exec
-UPDATE tel_calls SET status = ?, duration = ?, handled_by = ?, reason = ? WHERE id = ?;
+UPDATE tel_calls SET status = sqlc.arg(status), duration = sqlc.arg(duration), handled_by = sqlc.arg(handled_by), reason = sqlc.arg(reason),
+  seen = CASE WHEN sqlc.arg(status) = 'missed' AND sqlc.arg(reason) = 'declined' THEN 1 ELSE seen END WHERE id = sqlc.arg(id);
 
 -- name: CallLogSetMedia :execrows
 UPDATE tel_calls SET media = ?, media_seconds = ?, media_bytes = ?, media_sides = ?, peaks = ?, side_peaks = ? WHERE id = ?;
@@ -76,7 +77,7 @@ ORDER BY at DESC, id DESC LIMIT sqlc.arg(lim);
 SELECT COUNT(*) FROM tel_calls WHERE direction = 'in' AND status IN ('missed', 'voicemail') AND wait = '' AND at >= ?;
 
 -- name: CallLogSetHeard :execrows
-UPDATE tel_calls SET heard = 1, seen = 1 WHERE id = ? AND media != '';
+UPDATE tel_calls SET heard = CASE WHEN media != '' THEN 1 ELSE heard END, seen = 1 WHERE id = ?;
 
 -- name: CallLogUnheard :one
 SELECT COUNT(*) FROM tel_calls WHERE media = 'voicemail' AND heard = 0;

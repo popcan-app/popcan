@@ -190,6 +190,7 @@ func (s *Service) BackfillPrices(ctx context.Context) {
 }
 
 func (s *Service) sweepSpend(ctx context.Context) {
+	_ = s.st.Q.TelGoneSweep(ctx, s.now().Add(-telephony.Relisted).Unix())
 	_ = s.st.Q.TelSpendSweep(ctx, s.now().Add(-spendKeep).Unix())
 }
 

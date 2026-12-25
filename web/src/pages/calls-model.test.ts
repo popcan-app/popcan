@@ -20,6 +20,7 @@ import {
   textSwitch,
   timeMark,
   trunkForm,
+  unseenMissed,
   trunkInput,
   trunkProblem,
   upsertItems,
@@ -284,4 +285,9 @@ describe("a connection to an own SIP server", () => {
     expect(trunkInput({ ...f, transport: "tcp", srtp: true }, false).srtp).toBe(false)
     expect(trunkInput({ ...trunkForm(trunk), srtp: false }, true).srtp).toBe(false)
   })
+})
+
+test("the history marks missed calls as seen and leaves voicemail unheard", () => {
+  const media = { kind: "voicemail" as const, seconds: 3, peaks: [], heard: false, sides: 1 }
+  expect(unseenMissed([{ id: "a", unseen: true }, { id: "b" }, { id: "c", unseen: true, media }])).toEqual(["a"])
 })

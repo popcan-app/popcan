@@ -1470,6 +1470,12 @@ type TelCall struct {
 	SidePeaks     string
 }
 
+type TelGone struct {
+	LineID   string
+	RemoteID string
+	At       int64
+}
+
 type TelLine struct {
 	ID        string
 	AccountID string

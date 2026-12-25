@@ -237,3 +237,8 @@ export function timeMark(seconds: number): string {
   const tail = `${String(Math.floor(s / 60) % 60).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`
   return s >= 3600 ? `${Math.floor(s / 3600)}:${tail}` : tail
 }
+
+/** The missed calls that are seen once the history shows them; voicemail is seen when it is heard. */
+export function unseenMissed(calls: readonly Pick<CallRecord, "id" | "unseen" | "media">[]): string[] {
+  return calls.filter((c) => c.unseen && !c.media).map((c) => c.id)
+}

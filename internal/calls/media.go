@@ -357,7 +357,15 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 		return ErrBusy
 	}
 	defer s.stopWriting(id)
-	n, err := s.st.Q.CallLogDelete(ctx, id)
+	var n int64
+	err := s.st.Tx(ctx, func(q *db.Queries) error {
+		if err := q.TelGoneCall(ctx, db.TelGoneCallParams{At: s.now().Unix(), ID: id}); err != nil {
+			return err
+		}
+		var err error
+		n, err = q.CallLogDelete(ctx, id)
+		return err
+	})
 	if err != nil {
 		return err
 	}

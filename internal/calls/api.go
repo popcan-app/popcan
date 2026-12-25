@@ -91,7 +91,7 @@ func Register(s *api.Server, svc *Service, recent func(context.Context) error) {
 			}
 			return &struct{ Body CallPage }{Body: p}, nil
 		})
-	api.Register(s, op("calls-heard", http.MethodPost, "/api/v1/calls/{id}/heard", "Mark a voicemail or recording as heard", "numbers.write"),
+	api.Register(s, op("calls-heard", http.MethodPost, "/api/v1/calls/{id}/heard", "Mark a voicemail or recording as heard, or a missed call as seen", "numbers.write"),
 		func(ctx context.Context, in *idIn) (*struct{}, error) {
 			if err := ownerOnly(ctx); err != nil {
 				return nil, err

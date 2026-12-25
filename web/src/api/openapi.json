@@ -5515,7 +5515,7 @@
             "type": "array"
           },
           "id": {
-            "description": "Stays good while one of its messages or calls is left",
+            "description": "The SMS conversation, or the first call when there are no messages; it changes when that comes or goes, the id of any message or call in it keeps working",
             "type": "string"
           },
           "line": {
@@ -5630,7 +5630,7 @@
             "description": "The newest event, or the newest one that fits the filter and the search"
           },
           "id": {
-            "description": "Stays good while one of its messages or calls is left",
+            "description": "The SMS conversation, or the first call when there are no messages; it changes when that comes or goes, the id of any message or call in it keeps working",
             "type": "string"
           },
           "line": {
@@ -32215,7 +32215,7 @@
             ]
           }
         ],
-        "summary": "Mark a voicemail or recording as heard",
+        "summary": "Mark a voicemail or recording as heard, or a missed call as seen",
         "tags": [
           "Calls"
         ]
@@ -33213,12 +33213,12 @@
             }
           },
           {
-            "description": "Rows show the newest event that fits; blocked numbers and likely spam are in no other filter",
+            "description": "Rows show the newest event that fits; a message or call that was blocked is in no other filter",
             "explode": false,
             "in": "query",
             "name": "filter",
             "schema": {
-              "description": "Rows show the newest event that fits; blocked numbers and likely spam are in no other filter",
+              "description": "Rows show the newest event that fits; a message or call that was blocked is in no other filter",
               "enum": [
                 "all",
                 "unread",

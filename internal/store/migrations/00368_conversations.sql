@@ -25,7 +25,16 @@ SELECT l.id, 0, l.created_at FROM tel_lines l WHERE EXISTS (SELECT 1 FROM settin
 ON CONFLICT (line_id) DO UPDATE SET voicemail = 0;
 DELETE FROM settings WHERE key = 'calls.voicemail';
 
+CREATE TABLE tel_gone (
+  line_id TEXT NOT NULL REFERENCES tel_lines (id) ON DELETE CASCADE,
+  remote_id TEXT NOT NULL,
+  at INTEGER NOT NULL,
+  PRIMARY KEY (line_id, remote_id)
+);
+CREATE INDEX tel_gone_at ON tel_gone (at);
+
 -- +goose Down
+DROP TABLE tel_gone;
 ALTER TABLE tel_accounts DROP COLUMN hook_at;
 DROP INDEX tel_calls_unseen;
 DROP INDEX tel_calls_conversation;

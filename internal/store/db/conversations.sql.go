@@ -206,7 +206,7 @@ WITH hit AS (
       OR (?4 = 'unread' AND c.seen = 0 AND c.direction = 'in' AND c.status IN ('missed', 'voicemail') AND c.wait = '')
       OR (?4 = 'missed' AND c.direction = 'in' AND c.status IN ('missed', 'busy', 'failed') AND c.wait = '')
       OR (?4 = 'voicemail' AND c.status = 'voicemail')
-      OR (?4 = 'task' AND c.task != '')
+      OR (?4 = 'task' AND c.task_title != '')
       OR (?4 = 'blocked' AND (c.blocked_reason != '' OR c.peer IN (SELECT number FROM tel_blocked) OR '+' || c.peer IN (SELECT number FROM tel_blocked))))
     AND (?5 = ''
       OR (?6 != '' AND instr(c.peer, ?6) > 0)
@@ -318,6 +318,8 @@ SELECT
   CAST(COALESCE((SELECT t.id FROM tel_threads t WHERE t.line_id = ?1 AND t.peer = ?2), '') AS TEXT) AS thread,
   CAST(COALESCE((SELECT t.unread FROM tel_threads t WHERE t.line_id = ?1 AND t.peer = ?2), 0) AS INTEGER) AS unread,
   CAST(COALESCE((SELECT t.lure FROM tel_threads t WHERE t.line_id = ?1 AND t.peer = ?2), 0) AS INTEGER) AS lure,
+  EXISTS (SELECT 1 FROM tel_threads t JOIN tel_messages m ON m.thread_id = t.id
+    WHERE t.line_id = ?1 AND t.peer = ?2 AND m.blocked_reason = '') AS shown,
   (SELECT COUNT(*) FROM tel_calls c WHERE c.line_id = ?1 AND c.peer = ?2
     AND c.seen = 0 AND c.direction = 'in' AND c.status IN ('missed', 'voicemail') AND c.wait = '') AS unseen,
   CAST(COALESCE((SELECT c.id FROM tel_calls c WHERE c.line_id = ?1 AND c.peer = ?2 ORDER BY c.at, c.id LIMIT 1), '') AS TEXT) AS first_call
@@ -332,6 +334,7 @@ type ConversationHeadRow struct {
 	Thread    string
 	Unread    int64
 	Lure      int64
+	Shown     int64
 	Unseen    int64
 	FirstCall string
 }
@@ -343,6 +346,7 @@ func (q *Queries) ConversationHead(ctx context.Context, arg ConversationHeadPara
 		&i.Thread,
 		&i.Unread,
 		&i.Lure,
+		&i.Shown,
 		&i.Unseen,
 		&i.FirstCall,
 	)
@@ -506,4 +510,87 @@ func (q *Queries) ConversationUnsee(ctx context.Context, arg ConversationUnseePa
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const telGoneCall = `-- name: TelGoneCall :exec
+INSERT INTO tel_gone (line_id, remote_id, at)
+SELECT c.line_id, c.remote_id, CAST(?1 AS INTEGER) FROM tel_calls c WHERE c.id = ?2 AND c.remote_id != ''
+ON CONFLICT DO NOTHING
+`
+
+type TelGoneCallParams struct {
+	At int64
+	ID string
+}
+
+func (q *Queries) TelGoneCall(ctx context.Context, arg TelGoneCallParams) error {
+	_, err := q.db.ExecContext(ctx, telGoneCall, arg.At, arg.ID)
+	return err
+}
+
+const telGoneCalls = `-- name: TelGoneCalls :exec
+INSERT INTO tel_gone (line_id, remote_id, at)
+SELECT c.line_id, c.remote_id, CAST(?1 AS INTEGER) FROM tel_calls c
+WHERE c.line_id = ?2 AND c.peer = ?3 AND c.remote_id != '' AND c.at >= ?4
+ON CONFLICT DO NOTHING
+`
+
+type TelGoneCallsParams struct {
+	At    int64
+	Line  string
+	Peer  string
+	Since int64
+}
+
+func (q *Queries) TelGoneCalls(ctx context.Context, arg TelGoneCallsParams) error {
+	_, err := q.db.ExecContext(ctx, telGoneCalls,
+		arg.At,
+		arg.Line,
+		arg.Peer,
+		arg.Since,
+	)
+	return err
+}
+
+const telGoneSweep = `-- name: TelGoneSweep :exec
+DELETE FROM tel_gone WHERE at < ?
+`
+
+func (q *Queries) TelGoneSweep(ctx context.Context, at int64) error {
+	_, err := q.db.ExecContext(ctx, telGoneSweep, at)
+	return err
+}
+
+const telGoneThread = `-- name: TelGoneThread :exec
+INSERT INTO tel_gone (line_id, remote_id, at)
+SELECT t.line_id, m.remote_id, CAST(?1 AS INTEGER) FROM tel_messages m JOIN tel_threads t ON t.id = m.thread_id
+WHERE t.id = ?2 AND m.direction = 'in' AND m.remote_id != '' AND m.created_at >= ?3
+ON CONFLICT DO NOTHING
+`
+
+type TelGoneThreadParams struct {
+	At     int64
+	Thread string
+	Since  int64
+}
+
+func (q *Queries) TelGoneThread(ctx context.Context, arg TelGoneThreadParams) error {
+	_, err := q.db.ExecContext(ctx, telGoneThread, arg.At, arg.Thread, arg.Since)
+	return err
+}
+
+const telIsGone = `-- name: TelIsGone :one
+SELECT COUNT(*) FROM tel_gone WHERE line_id = ? AND remote_id = ?
+`
+
+type TelIsGoneParams struct {
+	LineID   string
+	RemoteID string
+}
+
+func (q *Queries) TelIsGone(ctx context.Context, arg TelIsGoneParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, telIsGone, arg.LineID, arg.RemoteID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }

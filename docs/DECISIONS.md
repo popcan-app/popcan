@@ -3631,7 +3631,7 @@ The owner approved the drawn screens on 2026-12-25; the details here were decide
 - **SMS of blocked numbers are kept**, because a lost code cannot be brought back: without a notice, not unread, never shown to agents, not in the list of codes. At most 1000 blocked messages stay, so that a flood does not push out the others.
 - **A code is not repeated in the list.** The preview of the newest message is what the list of SMS always showed. A message with a code that a filter or a search finds has no text there, and a call of a wait has no words.
 - **Unread is one count**: SMS not read, missed calls and voicemail not seen. Calls from before the change count as seen, except voicemail nobody heard, and so do calls a new provider account lists from before it was connected.
-- **Deleting a conversation takes the messages**, and the calls only when asked.
+- **Deleting a conversation takes the messages**, and the calls only when asked. Providers list the messages of the last day and the calls of the last hour again, so the ids of deleted ones are kept for 30 days and not stored a second time.
 - **A wait that ran out is listed for an hour**, in memory like the open ones. Opening it again keeps its task. It does not end by itself once the task has a code, since the site may refuse the code and call again.
 - **Stop waiting asks nothing and hangs up**, also a call that still rings for the wait. A call somebody took goes on.
 - **A code can be given after the wait ran out** while the task is there, since the call may last longer than the wait. It names its call, so the history says which task it went to.

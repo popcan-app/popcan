@@ -53,7 +53,7 @@ type ConversationEvent struct {
 }
 
 type Conversation struct {
-	ID      string `json:"id" doc:"Stays good while one of its messages or calls is left"`
+	ID      string `json:"id" doc:"The SMS conversation, or the first call when there are no messages; it changes when that comes or goes, the id of any message or call in it keeps working"`
 	Line    string `json:"line"`
 	Peer    string `json:"peer" doc:"anonymous for callers that hide their number"`
 	Name    string `json:"name,omitempty"`
@@ -393,7 +393,7 @@ func (s *Service) MarkConversation(ctx context.Context, id string, unread bool) 
 		if h.Unread+h.Unseen > 0 {
 			return nil
 		}
-		if h.Thread != "" {
+		if h.Shown == 1 {
 			_, err := q.TelThreadSetUnread(ctx, db.TelThreadSetUnreadParams{Unread: 1, ID: h.Thread})
 			return err
 		}
@@ -420,6 +420,8 @@ func (s *Service) DropConversation(ctx context.Context, id, what string) error {
 	if what == DropAll && s.talking(t) {
 		return ErrBusy
 	}
+	now := s.now()
+	since := now.Add(-telephony.Relisted).Unix()
 	var calls []string
 	err = s.st.Tx(ctx, func(q *db.Queries) error {
 		h, err := q.ConversationHead(ctx, db.ConversationHeadParams{Line: t.line, Peer: t.peer})
@@ -427,6 +429,9 @@ func (s *Service) DropConversation(ctx context.Context, id, what string) error {
 			return err
 		}
 		if h.Thread != "" {
+			if err := q.TelGoneThread(ctx, db.TelGoneThreadParams{At: now.Unix(), Thread: h.Thread, Since: since}); err != nil {
+				return err
+			}
 			if _, err := q.TelThreadDelete(ctx, h.Thread); err != nil {
 				return err
 			}
@@ -434,6 +439,9 @@ func (s *Service) DropConversation(ctx context.Context, id, what string) error {
 			return ErrNotFound
 		}
 		if what == DropAll {
+			if err := q.TelGoneCalls(ctx, db.TelGoneCallsParams{At: now.Unix(), Line: t.line, Peer: t.peer, Since: since}); err != nil {
+				return err
+			}
 			calls, err = q.ConversationDropCalls(ctx, db.ConversationDropCallsParams{LineID: t.line, Peer: t.peer})
 		}
 		return err
@@ -464,7 +472,7 @@ func registerConversations(s *api.Server, svc *Service) {
 	api.Register(s, op("conversations-list", http.MethodGet, "/api/v1/conversations", "SMS and calls together, one row for each number on each line, newest first", "numbers.read"),
 		func(ctx context.Context, in *struct {
 			Line   string `query:"line" maxLength:"64"`
-			Filter string `query:"filter" enum:"all,unread,missed,voicemail,task,blocked" required:"false" doc:"Rows show the newest event that fits; blocked numbers and likely spam are in no other filter"`
+			Filter string `query:"filter" enum:"all,unread,missed,voicemail,task,blocked" required:"false" doc:"Rows show the newest event that fits; a message or call that was blocked is in no other filter"`
 			Q      string `query:"q" maxLength:"100" doc:"Text in names, numbers, messages and transcripts"`
 			Cursor string `query:"cursor" maxLength:"100"`
 			Limit  int    `query:"limit" minimum:"0" maximum:"200"`
