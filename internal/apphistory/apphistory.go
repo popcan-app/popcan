@@ -283,16 +283,14 @@ func (s *Service) List(ctx context.Context, app, page string, limit int) ([]AppE
 		limit = pageSize
 	}
 	limit = min(limit, MaxPage)
-	events, err := s.q.AppEventList(ctx, db.AppEventListParams{App: deviceapi.FormatAppTarget(pkg, user), At: c.at, ID: c.event, Lim: int64(limit + 1)})
+	target := deviceapi.FormatAppTarget(pkg, user)
+	events, err := s.q.AppEventList(ctx, db.AppEventListParams{App: target, At: c.at, ID: c.event, Lim: int64(limit + 1)})
 	if err != nil {
 		return nil, "", err
 	}
-	var entries []db.Audit
-	if user == 0 {
-		entries, err = s.q.AuditOfApp(ctx, db.AuditOfAppParams{Target: pkg, At: c.at, ID: c.entry, Lim: int64(limit + 1)})
-		if err != nil {
-			return nil, "", err
-		}
+	entries, err := s.q.AuditOfApp(ctx, db.AuditOfAppParams{Target: target, At: c.at, ID: c.entry, Lim: int64(limit + 1)})
+	if err != nil {
+		return nil, "", err
 	}
 	out := make([]AppEvent, 0, limit)
 	i, j := 0, 0
@@ -309,7 +307,7 @@ func (s *Service) List(ctx context.Context, app, page string, limit int) ([]AppE
 		e := entries[j]
 		j++
 		c = cursor{e.At, 0, e.ID}
-		ev := AppEvent{ID: "a" + strconv.FormatInt(e.ID, 10), At: e.At, Until: e.At, App: pkg, Action: audited[e.Action], Kind: KindOwner}
+		ev := AppEvent{ID: "a" + strconv.FormatInt(e.ID, 10), At: e.At, Until: e.At, App: target, Action: audited[e.Action], Kind: KindOwner}
 		if e.Actor != KindOwner {
 			ev.Kind = KindClient
 			if id, ok := strings.CutPrefix(e.Actor, "token:"); ok && s.Token != nil {

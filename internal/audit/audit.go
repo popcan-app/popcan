@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -68,7 +69,11 @@ func (l *Log) Record(ctx context.Context, actor, action, target string, status i
 	if action == "" {
 		return nil
 	}
-	return l.q.AddAudit(ctx, db.AddAuditParams{At: l.now().Unix(), Actor: safe(actor), Action: action, Target: safe(target), Detail: strconv.Itoa(status)})
+	// Any other name with an @ could be somebody's address.
+	if app, _, ok := deviceapi.ParseAppTarget(target); !ok || safe(app) == "" {
+		target = safe(target)
+	}
+	return l.q.AddAudit(ctx, db.AddAuditParams{At: l.now().Unix(), Actor: safe(actor), Action: action, Target: target, Detail: strconv.Itoa(status)})
 }
 
 func entry(r db.Audit) AuditEntry {

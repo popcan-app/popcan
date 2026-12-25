@@ -3600,6 +3600,7 @@ Decided by the agent; the maintainer may revisit.
 - **A script that runs in a profile and names an app without one means its own copy**, as it does for the other calls about apps.
 - **What is kept from agents is kept for every copy.** An app on the list the owner keeps from agents is hidden with its copies, whichever profile they are in.
 - **Permissions, special access and sizes** take `user` in the API and are on the page of the copy. Switching an app off, its contacts and what agents may read stay with the whole app. Permissions chosen while installing apply to the main app only.
+- **What was done to a copy** through the API stands in the history of that copy, no longer in that of the main app.
 - **A removed profile takes its permission choices and mutes along**, because the phone may give its number to a new one.
 - **A phone without `notificationUsers` or `appUsers`** works as before: notifications count for the main app, the page of a copy sends the owner to the main app, and a call about a copy is refused instead of reaching the main app.
 - **Not verified**: a real phone and the panel in a browser.

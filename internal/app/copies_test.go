@@ -202,3 +202,21 @@ func TestARemovedProfileTakesItsMutesAlong(t *testing.T) {
 		t.Fatalf("the next profile 10 starts muted: %v", err)
 	}
 }
+
+func TestTheHistoryOfACopyIsItsOwn(t *testing.T) {
+	t.Parallel()
+	e := newCopyEnv(t, deviceapi.FeatureAppPermissions, deviceapi.FeatureAppUsers)
+	e.dev.Update(func(s *deviceapitest.State) {
+		s.Packages = append(s.Packages, deviceapi.Package{Package: "com.example.copied", Users: []int{0, 10}})
+	})
+	base := "/api/v1/device/apps/com.example.copied"
+	if code, body := e.send(e.owner, http.MethodPut, base+"/permissions/camera?user=10", `{"level":"deny"}`); code != http.StatusOK {
+		t.Fatalf("%d %s", code, body)
+	}
+	for app, want := range map[string]int{"com.example.copied@10": 1, "com.example.copied": 0} {
+		l, _, err := e.a.History.List(t.Context(), app, "", 10)
+		if err != nil || len(l) != want {
+			t.Errorf("%s: %+v %v", app, l, err)
+		}
+	}
+}

@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"unicode/utf8"
@@ -317,7 +318,12 @@ func firstParam(ctx huma.Context, op *huma.Operation) string {
 	if start < 0 || end <= start+1 {
 		return ""
 	}
-	return ctx.Param(strings.TrimSuffix(op.Path[start+1:end], "..."))
+	name := strings.TrimSuffix(op.Path[start+1:end], "...")
+	v := ctx.Param(name)
+	if user, err := strconv.Atoi(ctx.Query("user")); name == "package" && err == nil && user > 0 {
+		v += "@" + strconv.Itoa(user)
+	}
+	return v
 }
 
 func Public(op huma.Operation) huma.Operation {
