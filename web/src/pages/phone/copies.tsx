@@ -27,6 +27,7 @@ import { Act, alertClass, Column, Hero, momentOf, Note, Open, Row, Rows, rowTime
 import { BrokenList } from "../backups/list"
 import { readFailed, writeFailed } from "../backups/restored"
 import { PRESET } from "../backups/words"
+import { comesBack } from "../machines/model"
 import { phonePath } from "../phone-view"
 import { copiesState, cutOff } from "./copies-model"
 import { PhonePlanDialog } from "./copies-plan"
@@ -89,7 +90,7 @@ function CopiesHero({
       const title = t(`apps.phone.copies.${state}`)
       return (
         <Hero title={title} below={<Progress value={null} label={title} className="h-1.5" />}>
-          <p>{t(device.away ? "machines.phone.away.copy" : "apps.phone.copies.offText")}</p>
+          <p>{t(comesBack(device.away) ? "machines.phone.away.copy" : "apps.phone.copies.offText")}</p>
         </Hero>
       )
     }

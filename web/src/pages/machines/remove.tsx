@@ -1,6 +1,8 @@
+import { LoadError } from "@popcan/ui"
 import { useState } from "react"
 import { machinesRemove, machinesUses, type MachineServer } from "../../api/api.gen"
 import { t } from "../../i18n"
+import { kitProps } from "../../i18n/kit.gen"
 import { attempt } from "../../lib/act"
 import { navigate } from "../../lib/router"
 import { useQuery } from "../../lib/use-query"
@@ -55,10 +57,14 @@ export function RemoveServer({ item = "" }: BodyProps) {
   const offline = goingOut(known)
   if (m.main) return <Headline title={t("machines.one.main.title")} text={t("machines.one.main.text")} status="ok" />
   const remove = () =>
-    void attempt(() => said(() => machinesRemove({ machine: m.id }))).then((ok) => {
-      if (ok) setLeft(true)
-      q.reload()
-      uses.reload()
+    void attempt(async () => {
+      try {
+        await said(() => machinesRemove({ machine: m.id }))
+        setLeft(true)
+      } finally {
+        q.reload()
+        uses.reload()
+      }
     })
   if (busy.length > 0)
     return (
@@ -77,6 +83,7 @@ export function RemoveServer({ item = "" }: BodyProps) {
         </Group>
       </>
     )
+  if (!uses.data && uses.error) return <LoadError {...kitProps.loadError} onRetry={uses.reload} />
   const text = t("machines.remove.ask.text")
   return (
     <>
@@ -122,10 +129,10 @@ export function Lost({ item = "" }: BodyProps) {
   if (m.main) return <Headline title={t("machines.one.main.title")} text={t("machines.one.main.text")} status="ok" />
   const remove = () => {
     setBusy(true)
-    void attempt(() => said(() => machinesRemove({ machine: m.id, lost: true }))).then((ok) => {
-      setBusy(false)
-      if (ok) setDone(name)
-    })
+    void attempt(async () => {
+      await said(() => machinesRemove({ machine: m.id, lost: true }))
+      setDone(name)
+    }).then(() => setBusy(false))
   }
   return (
     <>

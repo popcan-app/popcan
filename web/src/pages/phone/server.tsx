@@ -58,10 +58,10 @@ function Logins({
   const { stoppedAt, asked } = logins
   const put = (on: boolean) => {
     setBusy(true)
-    void attempt(() => said(() => phoneLoginsPut({ on }))).then(() => {
-      setBusy(false)
+    void attempt(async () => {
+      await said(() => phoneLoginsPut({ on }))
       reload()
-    })
+    }).then(() => setBusy(false))
   }
   return (
     <>
@@ -107,10 +107,10 @@ function Choose({ place, reload }: { place: MachinePhonePlace; reload: () => voi
   const chosen = place.places.find((p) => p.machine === value)
   const save = () => {
     setBusy(true)
-    void attempt(() => said(() => phonePlacePut({ machine: value }))).then(() => {
-      setBusy(false)
+    void attempt(async () => {
+      await said(() => phonePlacePut({ machine: value }))
       reload()
-    })
+    }).then(() => setBusy(false))
   }
   return (
     <>

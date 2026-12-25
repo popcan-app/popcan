@@ -191,6 +191,9 @@ export const PREPARE =
 
 export type Away = NonNullable<Device["away"]>
 
+/** Whether what was begun goes on once the server answers again. From another Popcan or another place it does not. */
+export const comesBack = (a: Pick<Away, "code"> | undefined): boolean => a?.code === "line" || a?.code === "version"
+
 export const awayTitle = (a: Pick<Away, "code">): string => t(`machines.phone.away.${a.code}.title`)
 
 export const awayText = (a: Away, name: string | undefined, now: number): string =>

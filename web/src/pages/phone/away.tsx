@@ -6,9 +6,9 @@ import { useNow } from "../../lib/use-now"
 import { useQuery } from "../../lib/use-query"
 import { phoneLine } from "../apps-model"
 import { Headline, Mark, useServers } from "../machines/bits"
-import { awayText, awayTitle, type Away } from "../machines/model"
+import { awayText, awayTitle, comesBack, type Away } from "../machines/model"
 import { lostPath, serverPath, SERVERS } from "../machines/paths"
-import { Act, Group, Row } from "../settings/quiet"
+import { Act, Group, Quiet, Row } from "../settings/quiet"
 import type { PhoneProps } from "./parts"
 
 const LOOK_MS = 30_000
@@ -25,8 +25,11 @@ function useSaid(away: Away) {
   return { title: awayTitle(away), text: awayText(away, name, useNow(LOOK_MS)) }
 }
 
+const updateGoesOn = ({ away, work, download }: Device): boolean =>
+  comesBack(away) && (work?.kind === "update" || download?.update === true)
+
 /** In place of the screens: what is known of the phone while its server does not answer. */
-export function PhoneAway({ away, overview }: { away: Away } & Pick<PhoneProps, "overview">) {
+export function PhoneAway({ away, device, overview }: { away: Away } & Pick<PhoneProps, "device" | "overview">) {
   const { machine } = away
   const said = useSaid(away)
   const uses = useQuery(
@@ -46,6 +49,7 @@ export function PhoneAway({ away, overview }: { away: Away } & Pick<PhoneProps, 
           <Act onClick={() => navigate(lostPath(machine))}>{t("machines.phone.away.lost")}</Act>
         )}
       </Headline>
+      {updateGoesOn(device) && <Quiet>{t("machines.phone.away.update")}</Quiet>}
       <Group title={t("machines.phone.away.last.title")}>
         <Row label={phoneLine(overview.phone)} hint={t("machines.phone.away.last.text")} />
       </Group>
@@ -71,9 +75,8 @@ export function PhoneAway({ away, overview }: { away: Away } & Pick<PhoneProps, 
 
 /** Above the other pages of the phone, which show what was known last. */
 export function AwayBar({ device }: { device: Device & { away: Away } }) {
-  const { away, work, download } = device
+  const { away } = device
   const said = useSaid(away)
-  const updating = work?.kind === "update" || download?.update === true
   return (
     <div className="px-5 pt-5 max-md:px-4">
       <Callout
@@ -83,7 +86,7 @@ export function AwayBar({ device }: { device: Device & { away: Away } }) {
         actions={<Act onClick={() => navigate(awayPath(away))}>{t("machines.phone.away.look")}</Act>}
       >
         {said.text}
-        {updating && <p className="mt-1">{t("machines.phone.away.update")}</p>}
+        {updateGoesOn(device) && <p className="mt-1">{t("machines.phone.away.update")}</p>}
       </Callout>
     </div>
   )

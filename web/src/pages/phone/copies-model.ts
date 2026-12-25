@@ -1,5 +1,6 @@
 import type { BackupItem, BackupStatus, Device, PhoneWork } from "../../api/api.gen"
 import { weeklyMiss } from "../backups-model"
+import { comesBack } from "../machines/model"
 
 export type CopiesState =
   | "copying"
@@ -43,5 +44,5 @@ const CUT_SECONDS = 60
 /** Whether a restore ended only because the line to the phone's server broke. The phone keeps its order and goes on with it. */
 export function cutOff(st: Pick<BackupStatus, "lastRestore">, away: Device["away"]): boolean {
   const { error, finished = 0 } = st.lastRestore ?? {}
-  return away !== undefined && error === "failed" && finished >= away.since - CUT_SECONDS
+  return away !== undefined && comesBack(away) && error === "failed" && finished >= away.since - CUT_SECONDS
 }

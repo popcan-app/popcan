@@ -101,7 +101,10 @@ function Exit({ m, reload }: { m: MachineServer; reload: () => void }) {
   const [asked, setAsked] = useState<{ on: boolean; apps: string[] }>()
   const { name } = m
   const put = (on: boolean) =>
-    void attempt(() => said(() => machinesExitPut({ machine: m.id }, { on }))).then((ok) => ok && reload())
+    void attempt(async () => {
+      await said(() => machinesExitPut({ machine: m.id }, { on }))
+      reload()
+    })
   const flip = (on: boolean) => {
     if (on) {
       setAsked({ on, apps: [] })

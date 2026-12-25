@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test"
 import { t } from "../../i18n"
 import { click, until } from "../../testing/dom"
+import { useFailure } from "../../lib/act"
 import { detail, main, SEEN, server } from "../../testing/machines"
 import { control, field, openPage, Refusal, says, there, type } from "../../testing/settings-page"
 import { AddServer, Checks, Lost, OneServer, RemoveServer, Servers } from "."
@@ -133,7 +134,21 @@ async function toCommand() {
   await click(await there(t("machines.add.next")))
 }
 
-const openAdd = (answers: Parameters<typeof openPage>[1]) => openPage(AddServer, answers, { narrow: true })
+function Add() {
+  const again = useFailure()?.again
+  return (
+    <>
+      <AddServer />
+      {again && (
+        <button type="button" onClick={again}>
+          signed in again
+        </button>
+      )}
+    </>
+  )
+}
+
+const openAdd = (answers: Parameters<typeof openPage>[1]) => openPage(Add, answers, { narrow: true })
 
 test("a server is added: the command, the wait, the name", async () => {
   let state: object = { id: "c1", state: "open", expiresAt: code.expiresAt }
@@ -182,6 +197,74 @@ test("a new command drops the one before", async () => {
   await until(() => sent("POST").length === 2, "the next one")
   expect(sent("DELETE").length).toBe(1)
   await says(t("machines.add.go.own"))
+})
+
+test("a new command is made although the one before is gone already", async () => {
+  let gone = false
+  page = openAdd({
+    "POST /api/v1/machine-codes": code,
+    "GET /api/v1/machine-codes/c1": () =>
+      gone ? new Refusal(404) : { id: "c1", state: "open", expiresAt: code.expiresAt },
+    "DELETE /api/v1/machine-codes/c1": () => {
+      gone = true
+      return new Refusal(404)
+    },
+  })
+  await toCommand()
+  await click(await there(t("machines.add.go.message")))
+  await click(await there(t("machines.add.again")))
+  await says(t("machines.add.go.own"))
+  expect(sent("DELETE").length).toBe(1)
+})
+
+test("a server that joined just before the command was dropped is shown", async () => {
+  let used = false
+  page = openAdd({
+    "POST /api/v1/machine-codes": code,
+    "GET /api/v1/machine-codes/c1": () =>
+      used
+        ? {
+            id: "c1",
+            state: "used",
+            expiresAt: code.expiresAt,
+            machine: server(),
+          }
+        : { id: "c1", state: "open", expiresAt: code.expiresAt },
+    "DELETE /api/v1/machine-codes/c1": () => {
+      used = true
+      return new Refusal(404)
+    },
+    [`GET ${ONE}`]: detail(),
+  })
+  await toCommand()
+  await click(await there(t("machines.add.go.message")))
+  await click(await there(t("machines.add.again")))
+  await says(t("machines.add.joined.title"))
+}, 15_000)
+
+test("a command the server no longer knows has run out", async () => {
+  page = openAdd({ "POST /api/v1/machine-codes": code })
+  await toCommand()
+  await says(t("machines.add.expired.title"))
+})
+
+test("a server is out also when the owner had to sign in again for it", async () => {
+  let asked = 0
+  page = openAdd({
+    "POST /api/v1/machine-codes": code,
+    "GET /api/v1/machine-codes/c1": {
+      id: "c1",
+      state: "used",
+      expiresAt: code.expiresAt,
+      machine: server(),
+    },
+    [`GET ${ONE}`]: detail(),
+    [`DELETE ${ONE}`]: () => (++asked === 1 ? new Refusal(428) : server({ state: "leaving" })),
+  })
+  await toCommand()
+  await click(await there(t("machines.add.joined.notYours")))
+  await click(await there("signed in again"))
+  await says(t("machines.add.out.title"))
 })
 
 test("a command that ran out can be made again", async () => {

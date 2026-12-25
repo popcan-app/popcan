@@ -18,7 +18,7 @@ import { machinesGet } from "../../api/api.gen"
 import { PageHead, Step, Steps } from "../address/bits"
 import { Command } from "../backups/bits"
 import { Act, Dlg, Group, OpenRow, Quiet, Row } from "../settings/quiet"
-import { Mark } from "./bits"
+import { isGone, Mark } from "./bits"
 import { hard, minutesLeft, PREPARE, problemText, said } from "./model"
 import { NameField, nameFits, rename } from "./name"
 import { SERVERS } from "./paths"
@@ -201,9 +201,11 @@ function Joined({ server, onOut }: { server: MachineServer; onOut: () => void })
   }
   const out = async () => {
     setBusy("out")
-    const ok = await attempt(() => said(() => machinesRemove({ machine: server.id, lost: true })))
+    await attempt(async () => {
+      await said(() => machinesRemove({ machine: server.id, lost: true }))
+      onOut()
+    })
     setBusy(undefined)
-    if (ok) onOut()
   }
   return (
     <>
@@ -244,6 +246,22 @@ function Ended({ kind, busy, onNew }: { kind: "expired" | "used" | "out"; busy: 
   )
 }
 
+/** False when a server has joined with the code in the meantime, which the page must show then. */
+async function dropped(code: string): Promise<boolean> {
+  try {
+    await machinesCodeDrop({ code })
+    return true
+  } catch (e) {
+    if (!isGone(e)) throw e
+  }
+  try {
+    return (await machinesCodeGet({ code })).state !== "used"
+  } catch (e) {
+    if (!isGone(e)) throw e
+    return true
+  }
+}
+
 /** The code is shown once, so it lives only as long as this page. */
 export function AddServer() {
   const [kind, setKind] = useState<Kind>()
@@ -254,11 +272,11 @@ export function AddServer() {
   const [unreachable, setUnreachable] = useState(false)
   const [settled, setSettled] = useState(false)
   const id = code?.id
-  const state = useQuery(
+  const { data: state, error: unread } = useQuery(
     `machine-code:${id ?? ""}:${settled}`,
     () => (id === undefined ? Promise.resolve(undefined) : machinesCodeGet({ code: id })),
     id === undefined || settled ? 0 : WAIT_MS,
-  ).data
+  )
   const [last, setLast] = useState(state)
   if (state && state !== last) setLast(state)
   const seen = last?.id === id ? last : undefined
@@ -269,7 +287,7 @@ export function AddServer() {
     setBusy(true)
     void attempt(async () => {
       try {
-        if (id !== undefined && !over) await machinesCodeDrop({ code: id })
+        if (id !== undefined && !over && !(await dropped(id))) return
         setCode(await machinesCodeCreate())
         setSettled(false)
         setHelp(false)
@@ -282,7 +300,7 @@ export function AddServer() {
   }
   const stop = () =>
     void attempt(async () => {
-      if (id !== undefined) await machinesCodeDrop({ code: id })
+      if (id !== undefined && !(await dropped(id))) return
       setCode(undefined)
       setKind(undefined)
     })
@@ -308,7 +326,7 @@ export function AddServer() {
     ) : (
       <Ended kind="used" busy={busy} onNew={create} />
     )
-  if (seen?.state === "expired") return <Ended kind="expired" busy={busy} onNew={create} />
+  if (seen?.state === "expired" || (!over && isGone(unread))) return <Ended kind="expired" busy={busy} onNew={create} />
   if (help) return <Help busy={busy} onNew={create} onBack={() => setHelp(false)} />
   return <Join kind={kind} code={code} onHelp={() => setHelp(true)} onStop={stop} />
 }

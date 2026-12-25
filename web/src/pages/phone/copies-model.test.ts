@@ -45,4 +45,7 @@ test("only a restore that ended as the line broke goes on by itself", () => {
   expect(cutOff(ended(995, "interrupted"), away)).toBe(false)
   expect(cutOff(ended(995), undefined)).toBe(false)
   expect(cutOff({}, away)).toBe(false)
+  expect(cutOff(ended(995), { ...away, code: "version" })).toBe(true)
+  expect(cutOff(ended(995), { ...away, code: "replaced" })).toBe(false)
+  expect(cutOff(ended(995), { ...away, code: "moved" })).toBe(false)
 })

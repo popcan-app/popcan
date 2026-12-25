@@ -57,7 +57,7 @@ export function useServerHead(name: string | undefined, from?: string) {
   )
 }
 
-export const isGone = (error: Error | undefined): boolean => error instanceof ApiError && error.status === 404
+export const isGone = (error: unknown): boolean => error instanceof ApiError && error.status === 404
 
 export function Gone() {
   return (
@@ -68,7 +68,10 @@ export function Gone() {
 }
 
 /** One server by the address of the page, with what stands in while it is not read. */
-export function useServer(id: string): { q: Query<MachineServerDetail>; instead: ReactNode } {
+export function useServer(id: string): {
+  q: Query<MachineServerDetail>
+  instead: ReactNode
+} {
   const q = useQuery(`machine:${id}`, () => machinesGet({ machine: id }), LOOK_MS)
   const instead = isGone(q.error) ? (
     <Gone />

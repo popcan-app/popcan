@@ -78,6 +78,25 @@ test("an update that waits for the phone's server goes on by itself", async () =
   phone({}, { away, work: { kind: "update", since: 1 }, created: "2026-12-01T10:00:00Z", image: "x", id: "d" })
   app = await openPage("/phone/android", Phone)
   await says(t("machines.phone.away.update"))
+  app.unmount()
+  document.body.replaceChildren()
+  app = await openPage("/phone", Phone)
+  await says(t("machines.phone.away.update"))
+})
+
+test("an update does not go on while another Popcan has the phone", async () => {
+  phone({}, { away: { ...away, code: "replaced" }, work: { kind: "update", since: 1 } })
+  app = await openPage("/phone", Phone)
+  await says(t("machines.phone.away.replaced.title"))
+  expect(document.body.textContent).not.toContain(t("machines.phone.away.update"))
+})
+
+test("the page of one screen has no screen and no start while the server is away", async () => {
+  phone({}, { away, state: "stopped" })
+  app = await openPage("/phone/screen", Phone)
+  await says(t("machines.phone.away.line.title"))
+  expect(document.querySelector("video, canvas")).toBeNull()
+  expect(named(t("apps.phone.turnOn"))).toBeUndefined()
 })
 
 const place = (made: boolean, machine = "m_living") => ({

@@ -208,7 +208,7 @@ export function Main({ display, ...props }: MainProps) {
     <MainColumn>
       <LowSpace status={server} go={navigate} />
       <LoginsStopped />
-      {away ? <PhoneAway away={away} overview={props.overview} /> : <PhonePower {...props} />}
+      {away ? <PhoneAway away={away} device={props.device} overview={props.overview} /> : <PhonePower {...props} />}
       {!away && (state === "running" || state === "starting") ? (
         <Screens {...props} display={display} />
       ) : (
@@ -285,10 +285,10 @@ export function PhonePages({
     setPrefs,
     reload: again,
   }
-  if (part === "main") return <Main {...props} display={display} />
+  const { away } = device.data
+  if (part === "main" || (part === "screen" && away)) return <Main {...props} display={display} />
   if (part === "screen") return <ScreenPage {...props} display={display} />
   const Part = PAGES[part]
-  const { away } = device.data
   return (
     <>
       {away && <AwayBar device={{ ...device.data, away }} />}
