@@ -523,6 +523,23 @@ test("a stranger who hung up is not said to have brought the code, and a task ge
   await until(() => document.querySelector("form input"), "the field for the code")
 })
 
+test("a wait that ran out does not ask for digits it no longer takes", async () => {
+  const came = { call: "c9", at: Date.now() - 4000, answered: false, given: false, recorded: false, seconds: 0 }
+  answers["GET /api/v1/calls/waits"] = {
+    items: [
+      wait({
+        for: "agent",
+        state: "over",
+        until: Date.now() - 1000,
+        calls: [{ ...came, number: "+15550177", state: "ended" }],
+      }),
+    ],
+  }
+  open("/calls?wait=w1")
+  await says(t("callsp.wait.number.maybeOwn"))
+  expect(document.body.textContent).not.toContain(t("callsp.wait.number.maybeTask"))
+})
+
 test("a wait that ran out can be opened again or put away", async () => {
   answers["GET /api/v1/calls/waits"] = { items: [wait({ state: "over", until: Date.now() - 1000 })] }
   answers["POST /api/v1/calls/waits"] = () => wait({ id: "w2" })

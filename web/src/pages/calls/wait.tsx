@@ -301,7 +301,7 @@ function Body({
             className={cn("font-medium tracking-tight", bigNumber)}
           />
           <Left left={left}>
-            {wait.for === "agent" ? t("callsp.wait.number.maybeTask") : t("callsp.wait.number.maybeOwn")}
+            {wait.for === "agent" && left > 0 ? t("callsp.wait.number.maybeTask") : t("callsp.wait.number.maybeOwn")}
           </Left>
         </>
       )
