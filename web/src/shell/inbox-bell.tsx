@@ -3,6 +3,7 @@ import { lazy, useState } from "react"
 import type { Status } from "../api/api.gen"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
+import { useLocation } from "../lib/router"
 import { Later } from "./later"
 import type { Go } from "./sidebar"
 
@@ -14,9 +15,10 @@ export function needsCount(status: Status | undefined): number {
 }
 
 export function InboxBell({ status, size, go }: { status: Status | undefined; size?: "lg"; go: Go }) {
-  const [open, setOpen] = useState(false)
+  const location = useLocation()
+  const [openAt, setOpenAt] = useState<string>()
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={openAt === location} onOpenChange={(open) => setOpenAt(open ? location : undefined)}>
       <PopoverTrigger asChild>
         <InboxButton {...kitProps.inboxButton} size={size} count={needsCount(status)} />
       </PopoverTrigger>
@@ -29,7 +31,7 @@ export function InboxBell({ status, size, go }: { status: Status | undefined; si
           <InboxList
             status={status}
             go={(path) => {
-              setOpen(false)
+              setOpenAt(undefined)
               go(path)
             }}
           />
