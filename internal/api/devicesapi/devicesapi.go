@@ -55,6 +55,7 @@ type Handler struct {
 	uninstalled func(ctx context.Context, pkg string)
 	copied      func(ctx context.Context, pkg string, user int)
 	touch       func(ctx context.Context, display int, text bool) error
+	used        func(display int)
 	switched    func(ctx context.Context)
 	secrets     *signin.Mask
 	rates       func(ctx context.Context) FrameRates
@@ -87,6 +88,8 @@ type Options struct {
 	Permissions   Permissions
 	// Touch may refuse an input of an open stream; text goes to whatever has the focus.
 	Touch func(ctx context.Context, display int, text bool) error
+	// Used is told of a display somebody works on over REST, before the phone is.
+	Used func(display int)
 	// Copied hears of an app put into an Android profile, and with an empty package of a removed profile.
 	Copied func(ctx context.Context, pkg string, user int)
 	// Switched hears that an app was turned on or off, which the phone sends no event about.
@@ -142,7 +145,7 @@ func Register(s *api.Server, m *fleet.Manager, o Options) *Handler {
 	}
 	s.PrefixSchemas(reflect.TypeFor[deviceapi.Display]().PkgPath(), "Device")
 	s.PrefixSchemas(reflect.TypeFor[Handler]().PkgPath(), "Device")
-	h := &Handler{m: m, fwd: o.Forwarding, health: o.UpdateHealth, log: o.Log, streams: newLimiter(o.MaxStreams), policy: o.Policy, forwarding: o.AppForwarding, before: o.BeforeUpdate, browsers: o.Browsers, perms: o.Permissions, uninstalled: o.Uninstalled, secrets: o.Secrets, copied: o.Copied, switched: o.Switched, touch: o.Touch, holder: o.Holder, present: o.Present, excluded: o.Excluded, notice: o.Notice, a11yOn: o.A11yOn, readingOff: o.ReadingOff, repair: o.Repair, reader: o.Reader, code: o.Code, voice: o.Voice, as: o.As, a11ySubs: map[int]int{}, rates: o.FrameRates}
+	h := &Handler{m: m, fwd: o.Forwarding, health: o.UpdateHealth, log: o.Log, streams: newLimiter(o.MaxStreams), policy: o.Policy, forwarding: o.AppForwarding, before: o.BeforeUpdate, browsers: o.Browsers, perms: o.Permissions, uninstalled: o.Uninstalled, secrets: o.Secrets, copied: o.Copied, switched: o.Switched, touch: o.Touch, used: o.Used, holder: o.Holder, present: o.Present, excluded: o.Excluded, notice: o.Notice, a11yOn: o.A11yOn, readingOff: o.ReadingOff, repair: o.Repair, reader: o.Reader, code: o.Code, voice: o.Voice, as: o.As, a11ySubs: map[int]int{}, rates: o.FrameRates}
 	h.registerDevices(s)
 	h.registerControl(s)
 	h.registerApps(s)

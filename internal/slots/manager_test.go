@@ -6,6 +6,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/popcan-app/popcan/internal/deviceapi"
 )
 
 type fakeOps struct {
@@ -169,6 +171,26 @@ type fakeProfiles struct {
 	ensured []string
 	frozen  []string
 	freezeU []int
+	state   map[string]bool
+	shown   string
+}
+
+func (f *fakeProfiles) Shown(context.Context, int) (string, int, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.shown, 0, f.shown != ""
+}
+
+func (f *fakeProfiles) show(pkg string) {
+	f.mu.Lock()
+	f.shown = pkg
+	f.mu.Unlock()
+}
+
+func (f *fakeProfiles) stopped(target string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.state[target]
 }
 
 func (f *fakeProfiles) EnsureClone(_ context.Context, slotName, pkg string) (int, error) {
@@ -181,6 +203,13 @@ func (f *fakeProfiles) EnsureClone(_ context.Context, slotName, pkg string) (int
 func (f *fakeProfiles) FreezeApp(_ context.Context, pkg string, user int, frozen bool) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if frozen && f.shown == pkg {
+		return ErrShown
+	}
+	if f.state == nil {
+		f.state = map[string]bool{}
+	}
+	f.state[deviceapi.FormatAppTarget(pkg, user)] = frozen
 	if frozen {
 		f.frozen = append(f.frozen, pkg)
 		f.freezeU = append(f.freezeU, user)

@@ -19,6 +19,7 @@ type Process struct {
 	UID        int      `json:"uid"`
 	Packages   []string `json:"packages"`
 	Importance int      `json:"importance"`
+	Frozen     bool     `json:"frozen,omitempty"`
 }
 
 func (c *Client) appCall(ctx context.Context, method, pkg string) error {
@@ -60,6 +61,13 @@ func (c *Client) FreezeApp(ctx context.Context, pkg string, user int, frozen boo
 	}
 	err := c.Call(ctx, "apps.freeze", p, &out)
 	return capSlice(out.PIDs, 256), err
+}
+
+// thaw lets a frozen app run again. An app that cannot be frozen needs nothing.
+func (c *Client) thaw(ctx context.Context, pkg string, user int) {
+	if c.Hello().Has(FeatureAppFreeze) {
+		_, _ = c.FreezeApp(ctx, pkg, user, false)
+	}
 }
 
 type AndroidProfile struct {

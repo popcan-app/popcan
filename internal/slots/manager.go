@@ -4,10 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
-
-	"github.com/popcan-app/popcan/internal/deviceapi"
 )
 
 type DisplayOps interface {
@@ -17,7 +16,10 @@ type DisplayOps interface {
 
 type ProfileOps interface {
 	EnsureClone(ctx context.Context, slotName, pkg string) (int, error)
+	// FreezeApp answers ErrShown instead of freezing the app the main screen shows.
 	FreezeApp(ctx context.Context, pkg string, user int, frozen bool) error
+	// Shown is the app in front on a display.
+	Shown(ctx context.Context, display int) (pkg string, user int, ok bool)
 }
 
 type Manager struct {
@@ -25,10 +27,16 @@ type Manager struct {
 	profiles ProfileOps
 	now      func() time.Time
 
+	// ice lets one freeze or thaw run at a time, each after a look at the leases there are by then. It is taken before mu.
+	ice sync.Mutex
+
 	mu      sync.Mutex
 	core    *Core
 	waiting map[string]chan Decision
 	changed chan struct{}
+	placed  map[copyOf]place
+	// touched is when somebody last worked on a display by hand, while its app in front is looked at.
+	touched map[int]time.Time
 }
 
 func NewManager(ops DisplayOps, now func() time.Time) *Manager {
@@ -38,6 +46,8 @@ func NewManager(ops DisplayOps, now func() time.Time) *Manager {
 		core:    NewCore(0),
 		waiting: map[string]chan Decision{},
 		changed: make(chan struct{}),
+		placed:  map[copyOf]place{},
+		touched: map[int]time.Time{},
 	}
 }
 
@@ -134,25 +144,13 @@ func (h *Handle) LeaveAtomic() {
 func (h *Handle) Release() {
 	h.m.mu.Lock()
 	snap, _ := h.m.core.Lease(h.lease.ID)
-	profiles := h.m.profiles
 	ds, err := h.m.core.Release(h.lease.ID, h.m.now())
 	if err == nil {
 		h.m.deliver(ds)
 	}
 	h.m.mu.Unlock()
-	if err == nil && profiles != nil && snap.Display > 0 && len(snap.Apps) > 0 {
-		fctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		defer cancel()
-		for _, target := range snap.Apps {
-			pkg, user, ok := deviceapi.ParseAppTarget(target)
-			if !ok {
-				pkg = target
-			}
-			if u := snap.Users[target]; u > 0 {
-				user = u
-			}
-			_ = profiles.FreezeApp(fctx, pkg, user, true)
-		}
+	if err == nil && snap.Display > 0 {
+		h.m.rest(snap)
 	}
 }
 
@@ -246,6 +244,7 @@ func (t *Ticket) Wait(ctx context.Context) (*Handle, error) {
 			l.Users[pkg] = user
 		}
 	}
+	m.wake(ctx)
 	return &Handle{m: m, lease: l}, nil
 }
 
@@ -376,6 +375,11 @@ func (m *Manager) DisplaysPresent(present []int) []string {
 		m.core.AddDisplay(id)
 	}
 	lost := m.core.DisplaysLost(present)
+	for a, p := range m.placed {
+		if !slices.Contains(present, p.display) {
+			m.placed[a] = place{frozen: p.frozen}
+		}
+	}
 	m.notify()
 	return lost
 }

@@ -4,7 +4,8 @@ Displays, leases and the queue of the single phone (`Core` is the pure allocatio
 
 Guarantees (property-tested over random sequences):
 
-- A package target (`"com.pkg"` or `"com.pkg@<user>"` validated with `deviceapi.ParseAppTarget`) is held by at most one lease unless `MaxClones > 0` for a bare `"com.pkg"` target, which grants up to `1 + MaxClones` concurrent leases per package on separate displays (`Users` maps packages in clone slots or explicit `@<user>` targets to Android profile user ids through `ProfileOps`, and freezes idle virtual display apps on release); an exclusive resource (everything but `audio`) by at most one; a display by at most one.
+- A package target (`"com.pkg"` or `"com.pkg@<user>"` validated with `deviceapi.ParseAppTarget`) is held by at most one lease unless `MaxClones > 0` for a bare `"com.pkg"` target, which grants up to `1 + MaxClones` concurrent leases per package on separate displays (`Users` maps packages in clone slots or explicit `@<user>` targets to Android profile user ids through `ProfileOps`); an exclusive resource (everything but `audio`) by at most one; a display by at most one.
+- An app of a lease that ended on a virtual display is frozen, unless another lease holds it or that display, or the main screen shows it. A lease on the app or its display thaws it, and so does the owner: `Touched` follows the app in front for 3 seconds after a touch. Freezes and thaws run one at a time, each after a look at the leases there are by then (DECISIONS 338).
 - Virtual displays never exceed the device budget (`Profile.MaxDisplays`: memory, CPU and watched streams, capped at `ImageMax`, 8 by default or 16 in `HeadlessProfile`).
 - `any` and `new` never take display 0; `main` and `display:0` wait while the owner is present (input in the last 120 s, or pinned by Take over).
 - Conflicts are checked in the order package → resource → display budget, and every waiter has a reason the panel shows.

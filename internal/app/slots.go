@@ -53,9 +53,30 @@ func (f fleetProfiles) FreezeApp(ctx context.Context, pkg string, user int, froz
 		if !c.Hello().Has(deviceapi.FeatureAppFreeze) {
 			return nil
 		}
+		if frozen {
+			main := 0
+			tasks, err := c.Tasks(ctx, &main)
+			if err != nil {
+				return err
+			}
+			if t, ok := deviceapi.Foreground(tasks, main); ok && t.Package == pkg && t.User == user {
+				return slots.ErrShown
+			}
+		}
 		_, err := c.FreezeApp(ctx, pkg, user, frozen)
 		return err
 	})
+}
+
+func (f fleetProfiles) Shown(ctx context.Context, display int) (pkg string, user int, ok bool) {
+	_ = f.m.Do(ctx, func(c *deviceapi.Client) error {
+		tasks, err := c.Tasks(ctx, &display)
+		var t deviceapi.Task
+		t, ok = deviceapi.Foreground(tasks, display)
+		pkg, user = t.Package, t.User
+		return err
+	})
+	return pkg, user, ok
 }
 
 func (a *App) wireSlots(ctx context.Context) error {
@@ -86,8 +107,15 @@ func (a *App) syncSlots(ctx context.Context) {
 		}
 		var present []int
 		var hasProfiles bool
+		var procs []deviceapi.Process
 		err := a.Fleet.Do(ctx, func(c *deviceapi.Client) error {
 			hasProfiles = c.Hello().Has(deviceapi.FeatureProfiles)
+			if !a.frozenRead.Load() {
+				if list, err := c.Running(ctx, ""); err == nil {
+					procs = list
+					a.frozenRead.Store(true)
+				}
+			}
 			ds, err := c.Displays(ctx)
 			for _, x := range ds {
 				if a.GoogleAccounts != nil && a.GoogleAccounts.Private(x.ID) {
@@ -97,6 +125,13 @@ func (a *App) syncSlots(ctx context.Context) {
 			}
 			return err
 		})
+		for _, p := range procs {
+			for _, pkg := range p.Packages {
+				if p.Frozen {
+					a.Slots.Frozen(pkg, p.UID/100000)
+				}
+			}
+		}
 		if hasProfiles {
 			a.Slots.SetBudget(slots.HeadlessProfile(d.Resources.MemoryMiB, d.Resources.CPUMillis, 8))
 		} else {

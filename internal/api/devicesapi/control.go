@@ -53,7 +53,8 @@ func touchOp(id, path, summary string) huma.Operation {
 	return o
 }
 
-func (h *Handler) touched(ctx context.Context, f func(context.Context, *deviceapi.Client) (bool, error)) (*Touched, error) {
+func (h *Handler) touched(ctx context.Context, display int, f func(context.Context, *deviceapi.Client) (bool, error)) (*Touched, error) {
+	h.use(display)
 	out := &Touched{Status: http.StatusNoContent}
 	return out, h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
 		pending, err := f(ctx, c)
@@ -62,6 +63,13 @@ func (h *Handler) touched(ctx context.Context, f func(context.Context, *deviceap
 		}
 		return err
 	})
+}
+
+// use says that somebody works on a display by hand, before the phone is told.
+func (h *Handler) use(display int) {
+	if h.used != nil {
+		h.used(display)
+	}
 }
 
 func (h *Handler) registerControl(s *api.Server) {
@@ -212,7 +220,7 @@ func (h *Handler) registerControl(s *api.Server) {
 			}
 		},
 		) (*Touched, error) {
-			return h.touched(ctx, func(ctx context.Context, c *deviceapi.Client) (bool, error) {
+			return h.touched(ctx, in.Display, func(ctx context.Context, c *deviceapi.Client) (bool, error) {
 				return c.SendTap(ctx, in.Display, in.Body.X, in.Body.Y, in.Body.Wait)
 			})
 		})
@@ -230,7 +238,7 @@ func (h *Handler) registerControl(s *api.Server) {
 		},
 		) (*Touched, error) {
 			b := in.Body
-			return h.touched(ctx, func(ctx context.Context, c *deviceapi.Client) (bool, error) {
+			return h.touched(ctx, in.Display, func(ctx context.Context, c *deviceapi.Client) (bool, error) {
 				return c.SendSwipe(ctx, deviceapi.Swipe{Display: in.Display, X1: b.X1, Y1: b.Y1, X2: b.X2, Y2: b.Y2, MS: b.MS, Wait: b.Wait})
 			})
 		})
@@ -244,6 +252,7 @@ func (h *Handler) registerControl(s *api.Server) {
 			}
 		},
 		) (*Empty, error) {
+			h.use(in.Display)
 			return &Empty{}, h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
 				return c.Key(ctx, in.Display, in.Body.Code, in.Body.Meta, in.Body.Wait)
 			})
@@ -318,6 +327,9 @@ func (h *Handler) registerControl(s *api.Server) {
 			if err := in.Body.Validate(); err != nil {
 				return nil, Err(err)
 			}
+			if in.Body.Display != nil {
+				h.use(*in.Body.Display)
+			}
 			var r deviceapi.ActResult
 			err := h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
 				var err error
@@ -348,6 +360,7 @@ func (h *Handler) registerControl(s *api.Server) {
 	})
 	api.Register(s, op("devices-notifications-open", http.MethodPost, "/api/v1/device/notifications/{key}/open", "Open a notification", scopeWrite),
 		func(ctx context.Context, in *NotificationPath) (*Empty, error) {
+			h.use(0)
 			return &Empty{}, h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error { return c.OpenNotification(ctx, in.Key) })
 		})
 	api.Register(s, op("devices-notifications-action", http.MethodPost, "/api/v1/device/notifications/{key}/action", "Run a notification action", scopeWrite),

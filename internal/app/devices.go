@@ -97,8 +97,14 @@ func (a *App) wireDevices(ctx context.Context) error {
 		return err
 	}
 	guard := bundledGuard{a.Services, a.GoogleAccounts, m}
-	o := devicesapi.Options{Touch: func(ctx context.Context, display int, text bool) error {
+	used := func(display int) {
+		if a.Slots != nil {
+			a.Slots.Touched(display)
+		}
+	}
+	o := devicesapi.Options{Used: used, Touch: func(ctx context.Context, display int, text bool) error {
 		a.drives.noteToken(ctx, display)
+		used(display)
 		return guard.touch(ctx, display, text)
 	}, Copied: a.copiedApp, Switched: func(ctx context.Context) { _ = a.Workspaces.Refresh(ctx) }, Log: a.Log, Secrets: a.Surfaces.Secrets, Policy: a.Apps, BeforeUpdate: a.backupBeforeUpdate, Browsers: windows, Permissions: perms, Uninstalled: func(ctx context.Context, pkg string) {
 		if pr := a.presence.Load(); pr != nil {

@@ -80,11 +80,13 @@ type App struct {
 	Fleet    *fleet.Manager
 	Files    *filesapi.Handler
 	Slots    *slots.Manager
-	drives   drives
-	Works    *work.Service
-	Traces   *trace.Store
-	Signals  *signals.Service
-	Apps     *apppolicy.Service
+	// frozenRead says that the apps the phone had frozen when the server started are known.
+	frozenRead atomic.Bool
+	drives     drives
+	Works      *work.Service
+	Traces     *trace.Store
+	Signals    *signals.Service
+	Apps       *apppolicy.Service
 	// Agreements is the owner's word about the services in the phone's image, Services keeps the phone to it.
 	Agreements     *agreements.Service
 	Services       *agreements.Keeper

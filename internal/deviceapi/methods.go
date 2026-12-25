@@ -213,11 +213,18 @@ func (c *Client) AppIcon(ctx context.Context, pkg string) ([]byte, error) {
 	return out.PNG, err
 }
 
+// Launch opens an app and lets it run again if it was frozen.
 func (c *Client) Launch(ctx context.Context, req LaunchRequest) (string, error) {
+	if req.Package != "" {
+		c.thaw(ctx, req.Package, req.User)
+	}
 	var out struct {
 		Component string `json:"component"`
 	}
 	err := c.Call(ctx, "display.launch", req, &out)
+	if pkg, _, ok := strings.Cut(out.Component, "/"); ok && err == nil && pkg != req.Package {
+		c.thaw(ctx, pkg, req.User)
+	}
 	return out.Component, err
 }
 
