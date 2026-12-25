@@ -2,6 +2,14 @@
 
 Popcan runs as one container next to the phone it starts on the same host. The way that stays is a machine of its own with Alpine 3.25; the installer for other systems below still works.
 
+## What the phone's container protects
+
+**Give Popcan a machine that does nothing else.** A rented server or a virtual machine of its own is enough.
+
+The phone is Android in a container, and a container is no wall against an Android that was broken into. All its processes share the kernel of the host, and Android needs more of that kernel than most containers do: binder, its own network rules and many capabilities, `SYS_ADMIN` among them. The container is not a privileged one, and apps see none of the host's files while everything works as it should. But an app or a web page that finds a hole in Android and then one in the kernel is on the host, with everything that is there.
+
+So keep nothing beside Popcan that you would not give to the phone's worst app: no other services, no files of your own, no keys to other machines. In a virtual machine such an attacker still has the wall of the virtual machine ahead. Install the updates of the host's kernel and of the phone, and install apps only from places you trust.
+
 ## A machine of its own: Alpine 3.25
 
 Take a fresh server or virtual machine with Alpine 3.25 and nothing else on it, best from Alpine's cloud image named `cloudinit-metal`. It needs 2 GiB of memory (4 recommended) and 20 GB of disk.
@@ -40,7 +48,7 @@ These steps are tested end to end on a clean Alpine Linux 3.24 (`linux-lts`) VM 
 - cgroup v2 unified hierarchy (`rc_cgroup_mode="unified"` on Alpine OpenRC), PSI (`/proc/pressure`; `psi=1` on Alpine `linux-lts`, enabled automatically by `install.sh`), and `nft_tproxy` for UDP routes.
 - At least 2 GiB of RAM for one phone, 4 GiB recommended; at least 10 GB of disk on Alpine and 20 GB on Ubuntu, 20 GB recommended. Extra active displays need more memory, not measured yet. The measurements behind these numbers are in [REQUIREMENTS.md](REQUIREMENTS.md).
 
-Nothing else on the host changes: the phone runs unprivileged with only the capabilities Android needs.
+Nothing else on the host changes: the phone runs unprivileged with only the capabilities Android needs. That is [no wall against a broken-in Android](#what-the-phones-container-protects).
 
 The host's processor decides which apps the phone takes. Many apps bring code for both kinds or none at all. On an amd64 host the phone refuses an app that ships native code for ARM only, because the image holds no translation from ARM; on an arm64 host it refuses one that ships only x86 code.
 
