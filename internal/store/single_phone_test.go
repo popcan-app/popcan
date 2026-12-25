@@ -1,27 +1,12 @@
 package store
 
 import (
-	"database/sql"
-	"path/filepath"
 	"testing"
-
-	"github.com/pressly/goose/v3"
 )
 
 func TestRowsOfOldDevicesMoveToThePhone(t *testing.T) {
 	ctx := t.Context()
-	path := filepath.Join(t.TempDir(), "p.db")
-	raw, err := sql.Open("sqlite", "file:"+path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	p, err := goose.NewProvider(goose.DialectSQLite3, raw, migrationsFS(), goose.WithLogger(goose.NopLogger()))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := p.UpTo(ctx, 276); err != nil {
-		t.Fatal(err)
-	}
+	path, raw, _ := migratedTo(t, 276)
 	for _, q := range []string{
 		`INSERT INTO devices (id, name, kind, state, sidecar_token, created_at, updated_at) VALUES ('dold', 'Pixel', 'tablet', 'running', 'pcs_a', 1, 1), ('dnew', 'Tablet', 'tablet', 'stopped', 'pcs_b', 2, 2)`,
 		`INSERT INTO calendar_events (id, calendar, title, starts_at, ends_at, uid, source, device, created_at, updated_at) VALUES

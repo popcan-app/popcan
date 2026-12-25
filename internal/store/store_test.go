@@ -10,8 +10,6 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/pressly/goose/v3"
-
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -50,18 +48,7 @@ func TestMemory(t *testing.T) {
 
 func TestBlockingRiskyStepsSurvivesTheNewNever(t *testing.T) {
 	ctx := context.Background()
-	path := filepath.Join(t.TempDir(), "p.db")
-	raw, err := sql.Open("sqlite", "file:"+path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	p, err := goose.NewProvider(goose.DialectSQLite3, raw, migrationsFS(), goose.WithLogger(goose.NopLogger()))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := p.UpTo(ctx, 265); err != nil {
-		t.Fatal(err)
-	}
+	path, raw, _ := migratedTo(t, 265)
 	if _, err := raw.ExecContext(ctx, `INSERT INTO settings (key, value, updated_at) VALUES ('agent.askRisky', 'never', 1)`); err != nil {
 		t.Fatal(err)
 	}
@@ -93,18 +80,7 @@ func TestChoicesAboutAskingSurviveAutoApprove(t *testing.T) {
 		"another setting stays": {map[string]string{"agent.rules": "x"}, map[string]string{"agent.rules": "x"}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "p.db")
-			raw, err := sql.Open("sqlite", "file:"+path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			p, err := goose.NewProvider(goose.DialectSQLite3, raw, migrationsFS(), goose.WithLogger(goose.NopLogger()))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if _, err := p.UpTo(ctx, 280); err != nil {
-				t.Fatal(err)
-			}
+			path, raw, _ := migratedTo(t, 280)
 			for k, v := range tc.before {
 				if _, err := raw.ExecContext(ctx, `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, 1)`, k, v); err != nil {
 					t.Fatal(err)

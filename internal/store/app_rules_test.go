@@ -2,29 +2,14 @@ package store
 
 import (
 	"context"
-	"database/sql"
-	"path/filepath"
 	"testing"
-
-	"github.com/pressly/goose/v3"
 
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
 func TestBlockedAppsBecomeNever(t *testing.T) {
 	ctx := context.Background()
-	path := filepath.Join(t.TempDir(), "p.db")
-	raw, err := sql.Open("sqlite", "file:"+path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	p, err := goose.NewProvider(goose.DialectSQLite3, raw, migrationsFS(), goose.WithLogger(goose.NopLogger()))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := p.UpTo(ctx, 291); err != nil {
-		t.Fatal(err)
-	}
+	_, raw, p := migratedTo(t, 291)
 	if _, err := raw.ExecContext(ctx, `INSERT INTO app_policies (device, package, agents_blocked, updated_at) VALUES ('phone', 'com.example.bank', 1, 1), ('phone', 'com.example.bank@10', 0, 1)`); err != nil {
 		t.Fatal(err)
 	}

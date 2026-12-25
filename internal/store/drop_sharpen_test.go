@@ -1,27 +1,12 @@
 package store
 
 import (
-	"database/sql"
-	"path/filepath"
 	"testing"
-
-	"github.com/pressly/goose/v3"
 )
 
 func TestSharpenTablesGoAndAssetsStay(t *testing.T) {
 	ctx := t.Context()
-	path := filepath.Join(t.TempDir(), "p.db")
-	raw, err := sql.Open("sqlite", "file:"+path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	p, err := goose.NewProvider(goose.DialectSQLite3, raw, migrationsFS(), goose.WithLogger(goose.NopLogger()))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := p.UpTo(ctx, 308); err != nil {
-		t.Fatal(err)
-	}
+	_, raw, p := migratedTo(t, 308)
 	for _, q := range []string{
 		`INSERT INTO assets (id, mime, size, width, height, owner, created_at, last_used, upgrade, upgraded_from_width, upgraded_from_height, upgrade_matcher) VALUES ('a1', 'image/png', 10, 8, 6, 'agent:a', 1, 1, 'upgraded', 4, 3, 2), ('a2', 'image/png', 10, 4, 3, 'agent:a', 1, 1, '', 0, 0, 0)`,
 		`INSERT INTO app_image_index (package, user_id, path, size, mtime, format, width, height, start) VALUES ('com.example.notes', 0, 'cache/a.0', 10, 1, 'png', 8, 6, 0)`,

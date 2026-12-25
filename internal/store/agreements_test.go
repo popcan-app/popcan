@@ -1,27 +1,12 @@
 package store
 
 import (
-	"database/sql"
-	"path/filepath"
 	"testing"
-
-	"github.com/pressly/goose/v3"
 )
 
 func TestAnEarlierConsentIsNotCarriedOver(t *testing.T) {
 	ctx := t.Context()
-	path := filepath.Join(t.TempDir(), "p.db")
-	raw, err := sql.Open("sqlite", "file:"+path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	p, err := goose.NewProvider(goose.DialectSQLite3, raw, migrationsFS(), goose.WithLogger(goose.NopLogger()))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := p.UpTo(ctx, 304); err != nil {
-		t.Fatal(err)
-	}
+	path, raw, _ := migratedTo(t, 304)
 	if _, err := raw.ExecContext(ctx, `INSERT INTO audit (at, actor, action, target, detail) VALUES (1, 'owner', 'extras-consent.microg.v1', 'phone', '200')`); err != nil {
 		t.Fatal(err)
 	}

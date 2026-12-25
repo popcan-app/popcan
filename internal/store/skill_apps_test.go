@@ -1,28 +1,13 @@
 package store
 
 import (
-	"database/sql"
-	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/pressly/goose/v3"
 )
 
 func TestSkillsTakeTheirAppsName(t *testing.T) {
 	ctx := t.Context()
-	path := filepath.Join(t.TempDir(), "p.db")
-	raw, err := sql.Open("sqlite", "file:"+path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	p, err := goose.NewProvider(goose.DialectSQLite3, raw, migrationsFS(), goose.WithLogger(goose.NopLogger()))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := p.UpTo(ctx, 275); err != nil {
-		t.Fatal(err)
-	}
+	path, raw, _ := migratedTo(t, 275)
 	for _, q := range []string{
 		`INSERT INTO skills (slug, tree_hash, commit_hash, meta, updated_at) VALUES
 		  ('iki', 't1', 'c1', '{"name":"IKI","app":"lt.iki.app"}', 10),
