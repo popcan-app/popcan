@@ -444,7 +444,7 @@ func (s *Service) recordFrom(ctx context.Context, k *deviceConn, m wire.Record) 
 		return
 	}
 	if !*m.On {
-		c.stopRecording()
+		s.stopRecording(c)
 	} else if err := s.startRecording(ctx, c); err != nil {
 		code = wire.CodeFailed
 		if errors.Is(err, ErrNotFound) {

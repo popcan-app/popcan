@@ -516,3 +516,31 @@ func TestOnlyTheOtherSideOfACallWithACodeIsWrittenDown(t *testing.T) {
 		t.Fatal(c.Parts)
 	}
 }
+
+func TestARecordingStoppedAsTheNoticeEndsStaysOff(t *testing.T) {
+	t.Parallel()
+	e := setup(t)
+	c := &liveCall{notice: wire.NoticePlaying, rec: &recorder{}}
+	c.waiting.Store(true)
+	c.legMu.Lock()
+	told, stopped := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(told)
+		e.svc.told(c, true)
+	}()
+	waitFor(t, "the end of the notice", func() bool { return !c.waiting.Load() })
+	go func() {
+		defer close(stopped)
+		e.svc.stopRecording(c)
+	}()
+	select {
+	case <-stopped:
+	case <-time.After(50 * time.Millisecond):
+	}
+	c.legMu.Unlock()
+	<-told
+	<-stopped
+	if c.recording.Load() {
+		t.Fatal("recorded after the owner stopped it")
+	}
+}

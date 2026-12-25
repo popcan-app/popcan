@@ -120,7 +120,9 @@ func (s *Service) record(c *liveCall) error {
 	return nil
 }
 
-func (c *liveCall) stopRecording() {
+func (s *Service) stopRecording(c *liveCall) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	c.waiting.Store(false)
 	c.recording.Store(false)
 }
