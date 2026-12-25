@@ -27,10 +27,12 @@ import (
 const (
 	goodToken = "good_token-for-the-tests"
 	weakToken = "weak_token-for-the-tests"
-	tunnelKey = "eyJ0dW5uZWwiOiJrZXkifQ=="
-	zoneID    = "11111111111111111111111111111111"
-	accountID = "22222222222222222222222222222222"
-	tunnelID  = "33333333-3333-3333-3333-333333333333"
+	// strangeToken belongs to another account.
+	strangeToken = "strange_token-for-the-tests"
+	tunnelKey    = "eyJ0dW5uZWwiOiJrZXkifQ=="
+	zoneID       = "11111111111111111111111111111111"
+	accountID    = "22222222222222222222222222222222"
+	tunnelID     = "33333333-3333-3333-3333-333333333333"
 )
 
 type entry struct {
@@ -67,6 +69,10 @@ func (c *cloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		w.WriteHeader(status)
 		_ = json.NewEncoder(w).Encode(map[string]any{"success": status < 300, "errors": errs, "result": result, "result_info": map[string]int{"total_pages": 1}})
+	}
+	if r.Header.Get("Authorization") == "Bearer "+strangeToken {
+		say(404, 7003, nil)
+		return
 	}
 	if auth := r.Header.Get("Authorization"); auth != "Bearer "+goodToken && auth != "Bearer "+weakToken {
 		say(403, 9109, nil)
@@ -406,6 +412,24 @@ func TestDisconnectThatFailsCanBeFinished(t *testing.T) {
 	n := len(r.cloud.calls)
 	if err := r.Disconnect(t.Context(), "", true); err != nil || len(r.cloud.calls) != n || r.state(t).State != StateOff {
 		t.Fatal(err)
+	}
+}
+
+func TestATokenOfAnotherAccountTakesNothingBack(t *testing.T) {
+	t.Parallel()
+	r := setUp(t)
+	if err := r.Connect(t.Context(), choice); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Disconnect(t.Context(), strangeToken, false); !errors.Is(err, ErrZone) {
+		t.Fatalf("%v", err)
+	}
+	if _, ready := r.key(t.Context()); !ready || len(r.cloud.records) != 2 || r.cloud.tunnel == "" {
+		t.Fatalf("%+v", r.cloud.records)
+	}
+	r.cloud.records, r.cloud.tunnel = nil, ""
+	if err := r.Disconnect(t.Context(), goodToken, false); err != nil || r.state(t).State != StateOff {
+		t.Fatalf("what the owner deleted at Cloudflare: %v", err)
 	}
 }
 

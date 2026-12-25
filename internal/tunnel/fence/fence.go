@@ -43,15 +43,18 @@ func HelperArgs(keyFile string) []string {
 	}
 }
 
+// slots are the connections each end may have at once. The edge has its own, so that visitors never take them.
+var slots = map[string]int{Panel: 240, Pages: 240, EdgeA: 16, EdgeB: 16}
+
 const (
-	maxConns   = 512
 	maxStreams = 1000
 	readyEvery = 2 * time.Second
 	readyBytes = 4 << 10
 	pingEvery  = 30 * time.Second
-	streamHeld = 256 << 10
-	linkHeld   = 64 << 20
-	host       = "http://popcan"
+	streamHeld = 128 << 10
+	// linkHeld has room for what every slot may hold, so that stalled streams never close the link for the others.
+	linkHeld = 72 << 20
+	host     = "http://popcan"
 )
 
 var ErrEnded = errors.New("fence: the link ended")
@@ -107,8 +110,7 @@ func Inside(ctx context.Context, in io.ReadCloser, out io.WriteCloser) error {
 }
 
 type inner struct {
-	rt    http.RoundTripper
-	slots chan struct{}
+	rt http.RoundTripper
 }
 
 func inside(ctx context.Context, in io.ReadCloser, out io.WriteCloser, listen func(string) (net.Listener, error), ready string) error {
@@ -130,7 +132,7 @@ func inside(ctx context.Context, in io.ReadCloser, out io.WriteCloser, listen fu
 		},
 	}
 	defer rt.CloseIdleConnections()
-	f := &inner{rt: rt, slots: make(chan struct{}, maxConns)}
+	f := &inner{rt: rt}
 	// The first request opens the link before the helper starts to use it.
 	if err := f.say(ctx, 0); err != nil {
 		return ErrEnded
@@ -159,15 +161,16 @@ func inside(ctx context.Context, in io.ReadCloser, out io.WriteCloser, listen fu
 }
 
 func (f *inner) accept(ctx context.Context, ln net.Listener, name string) {
+	free := make(chan struct{}, slots[name])
 	for {
 		c, err := ln.Accept()
 		if err != nil {
 			return
 		}
 		select {
-		case f.slots <- struct{}{}:
+		case free <- struct{}{}:
 			go func() {
-				defer func() { <-f.slots }()
+				defer func() { <-free }()
 				f.carry(ctx, c, name)
 			}()
 		default:

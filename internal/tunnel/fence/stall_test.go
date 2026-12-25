@@ -10,7 +10,7 @@ import (
 
 func TestStalledStreamsDoNotHoldUpTheOthers(t *testing.T) {
 	t.Parallel()
-	const stalled = 20
+	const stalled = 12
 	far := make(chan net.Conn, stalled)
 	r := start(t, Ends{Panel: echo(t), dial: func(context.Context, string) (net.Conn, error) {
 		near, end := net.Pipe()

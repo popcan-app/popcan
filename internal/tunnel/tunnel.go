@@ -368,6 +368,9 @@ func (s *Service) Disconnect(ctx context.Context, token string, leave bool) erro
 		}
 	}
 	if !leave {
+		if err := cf.reaches(ctx, t.Account); err != nil {
+			return err
+		}
 		if _, err := cf.records(ctx, t.Zone, t.Panel); err != nil && !errors.Is(err, errGone) {
 			return err
 		}

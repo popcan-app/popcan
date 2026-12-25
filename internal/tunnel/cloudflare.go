@@ -252,6 +252,17 @@ func (c client) findTunnel(ctx context.Context, account, name string) (string, e
 	return "", errGone
 }
 
+// reaches says that the token is one of this account. Only then does "not found" mean that something is gone: to a token
+// of another account everything here is.
+func (c client) reaches(ctx context.Context, account string) error {
+	var list []struct{}
+	_, err := c.do(ctx, http.MethodGet, tunnels(account), url.Values{"per_page": {"1"}, "is_deleted": {"false"}}, nil, &list)
+	if errors.Is(err, errGone) {
+		return ErrZone
+	}
+	return err
+}
+
 func (c client) route(ctx context.Context, account, tunnel string, to [][2]string) error {
 	rules := []map[string]string{}
 	for _, r := range to {

@@ -13,7 +13,7 @@ The wall around the tunnel's helper (DECISIONS 296; [internal/tunnel](../README.
 
 - The other side names an end and never an address; anything else is refused before a connection opens (`TestNothingElseCanBeOpened`).
 - Cloudflare's names must resolve to public addresses (`dialguard.Public`).
-- At most 512 connections at once. A side that is done sending can still receive. A ping every 30 s finds a link that hangs.
+- At most 240 connections at once to each of the two ports and 16 to each server of the edge; no end takes the places of another. A side that is done sending can still receive. A ping every 30 s finds a link that hangs.
 - When the link ends, both sides end.
 
 `HelperArgs` are `cloudflared`'s arguments for these ports. `--edge` and `--tunnel-api-url` are options it does not document, so a new version of the image needs a look at them.
