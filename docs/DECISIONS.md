@@ -3462,7 +3462,6 @@ The owner chose the redesign on 2026-12-23; the details here were decided by the
 - **A section has a placement, not a group**: main, yours, tasks, develop, phone setup or account. The present sidebar lists the placements plainly until the new shell takes them over.
 - **`panel.pinned`** holds the ids of the pinned sections of Yours, separated by commas; every one but Pages by default, and an empty value pins none. The server refuses ids it does not know, and a test holds both lists together. A section added to Yours later is under More for an owner who has chosen pins. Rejected: storing what is not pinned, which would put every new section into the sidebar unasked. An API token with `settings.write` may change it, as the other looks of the panel.
 - **`panel.openOn`** has `phone` in place of `devices`, and the sidebar is 264 px wide by default. A saved width stays.
-- **Settings › Agents** lists links until the agent settings move there.
 - **Not verified**: the panel in a browser.
 
 ## 322. One quiet sidebar with two modes, and a shell that stays (2026-12-25, amends 161, 321)
@@ -3472,38 +3471,12 @@ The owner chose the redesign on 2026-12-23; the details here were decided by the
 - **The shell is mounted once and pages change inside it.** A page gives its header and its inspector to `PageShell`, which draws them in the shell's places. So the title takes the focus after a change of section, the menu of a narrow window closes the same way everywhere, and the banner is read out once. While a page's file loads, or when it breaks, the sidebar stays and the header has the section's name. Rejected: a shell in every page as before, which started again with each page.
 - **The mode follows the address.** Skills, Agent data and App databases are Develop, everything else is the other mode. The switch opens the last page seen in the other mode. An address with the dialog for a new skill is not remembered.
 - **The bell counts what waits for the owner**, not what is unread; the popover names both. Little space on the server is one more thing that waits, there, on Home and on the phone's page. The limit is the one the cleaning of old data has (`retention.diskPercent`).
-- **Tasks are chats and runs in one list of 8**, newest first; what still goes on stays in the list even when it is older. Listed are the runs the owner, a token or a task started. Not listed are drafts, runs that were continued as others, and runs of widgets, pages, visitors and of a chat, which has a row of its own. A run opens under its task, else under its skill, with `?run=<id>`. When chats or runs cannot be read, the list says so.
+- **Tasks are chats and runs in one list of 8**, newest first; what still goes on stays in the list even when it is older. Listed are the runs the owner, a token or a task started. Not listed are drafts, runs that were continued as others, and runs of widgets, pages, visitors and of a chat, which has a row of its own. A run opens at `/tasks/<id of the run>`, a page of its own (DECISIONS 327). When chats or runs cannot be read, the list says so.
 - **A queued run looks like a waiting one and is named "In the queue"**, and a stopped one like a done one, named "Stopped": the kit has four states.
-- **Internet and Backups light up Phone** in the sidebar. They are found through the search until they are part of the phone's setup.
+- **Internet and Backups light up Phone** in the sidebar. They are rows of its Setup (DECISIONS 323).
 - **The look switch goes between the default light and the default dark look.** Any other look is chosen in Settings as before.
 - **Gone from the frame:** the status bar and the activity panel. The state of the connection is the banner, the phone has a dot, live runs are in Tasks and a run that works has "Watch" where it is shown, what comes next is on the Tasks page, free space is on Home, and the line a page had in the status bar is beside its title. One-line descriptions under titles that never changed are gone.
 - **Not verified**: the panel in a browser, on a narrow screen, right to left and with large text.
-
-## 327. Agent settings in Settings, chats and runs in one list (2026-12-25, amends 97, 195, 321)
-
-The owner chose this in the redesign of 2026-12-23; the details here were decided by the agent and may be revisited.
-
-- **Settings › Agents** holds the switches of the built-in agent, its daily budget and what keeps it from running. Each other part has an address of its own under `/settings/agents/`: `connections`, `models`, `policy`, `rules`, `servers` and `clients`. Their content is what the Agent page had. Rejected: one long page that jumps to a part, because the lists above it load later and would move it away.
-- **`/agent` without a chat is gone**, and so is the list beside a chat. A chat is at `/agent/:id`; after it is deleted the panel shows Tasks. What was typed and not sent stays with each chat until the panel is loaded again, since other chats are now opened from Tasks.
-- **A new chat starts on Home**: `/?prompt=<text>` puts the text into the composer and the cursor behind it; an empty `prompt` only moves the cursor there.
-- **`/tasks`** shows what waits for a free place, the scheduled tasks, and one list of chats and runs, newest first. A chat stands at its last change, a run at the time it was queued. `/tasks/<id>` opens a task, or a run when the id starts with `run_`. A run of a task that is a prompt is a chat and opens as one.
-- **`tasks-recent`** joins the two lists in the server (`internal/recent`), since two lists read in parts by the panel would come in the wrong order. It needs `tasks.read`, and shows a token the chats only with `agent.read` and the runs it started only with `skills.read`; whether a chat waits for the owner only with `inbox.read`. Everyday tokens are refused, as for the lists it joins.
-- **Not verified**: the panel in a browser.
-
-## 325. Home: a task, what needs the owner, and the widgets (2026-12-25, amends 140, 321)
-
-The owner chose the redesign on 2026-12-23; the details here were decided by the agent and may be revisited.
-
-- **Home starts tasks.** Its composer creates the chat and opens `/agent/<id>`; `/agent/new` is gone.
-- **`/?prompt=` fills in the task and never starts it.** Anyone may write such a link, so marks that hide text or turn it around are taken out and long gaps are closed before the owner reads it. What was typed before stays above it.
-- **A file added to a task goes to the phone**, into Download under a name that is free, and the task names it in plain sight. Chats hold no files of their own. An agent has no tool that hands it the content of such a file: it opens the file in an app, or picks it where an app asks for one. Without a running phone nothing can be added. Rejected: files kept with a chat, which is a feature of its own.
-- **Everything that waits stands in one list, each thing once**: the phone that is off, requests of the Inbox, low space, the backup key. A sign-in and its copy in the Inbox are one row. The newest five requests are shown; the rest are counted and are in the Inbox. An answered row says how it ended and stays until the page is left. While a part of the list did not load, Home does not say that nothing waits.
-- **"Allow once" stands in the row only when the row shows all there is to the request.** With a text, details, a payment, a limit, fields or a visitor behind it, the request is opened in its place first. "Deny" always stands there.
-- **`backups.savedKey` holds the id of the key the owner saved**, not a yes: a new key brings the reminder back. A key that is not on the server needs none. Only the owner's session may write it, so no migration was needed.
-- **Today and this server are widgets of a new kind, `panel`**, which the panel fills itself. The server sends only their place, size and colour, and sends them to the owner's session alone: a token with `widgets.read` would otherwise get the calendar and the state of the server without the scopes for them.
-- **Cards are flat, in the one colour of their accent**, so the choice of a tone left the widget menu. Stored tones stay in the layout.
-- **Low space** is the rule Home had: 75 % of the disk.
-- **Not verified**: the panel in a browser, and an upload to a real phone.
 
 ## 323. The Phone page shows the phone's screens, and its setup is a list of rows (2026-12-25, amends 161, 321)
 
@@ -3516,7 +3489,7 @@ The owner chose the arrangement on 2026-12-23; the details here were decided by 
 - **"Open task"** opens the chat, else the scheduled task, else the page of the app, which shows the steps of a run and stops it.
 - **Setup**: Internet, Backups, Permissions and Android stand first, the rest is behind "N more", and a row with a warning always shows. An answer that did not come is a warning, never an empty row. Internet and Backups keep their addresses and have a way back to the phone.
 - **Two pages are new**, `/phone/android` (software update, frames a second, details) and `/phone/camera` (camera and place), for what stood on the main page.
-- **The Backups row does not say "Save your backup key"**: the server does not know whether the owner saved it. It warns when the key cannot be read, the last backup failed, none exists or the schedule is off.
+- **The Backups row** warns when the key cannot be read, the last backup failed, none exists, the schedule is off or the key in use is not marked as saved (`backups.savedKey`, DECISIONS 325).
 - **Not verified**: the panel in a browser and at 390 px, and a real phone.
 
 ## 324. One list for the phone's apps and the stores (2026-12-25, amends 161)
@@ -3535,6 +3508,21 @@ The owner chose the redesign on 2026-12-23; the details here were decided by the
 - **300 apps**: a row is drawn again only when what it says changed, and rows outside the window are not laid out.
 - **Not verified**: the panel in a browser, at 390 px and with a real store.
 
+## 325. Home: a task, what needs the owner, and the widgets (2026-12-25, amends 140, 321)
+
+The owner chose the redesign on 2026-12-23; the details here were decided by the agent and may be revisited.
+
+- **Home starts tasks.** Its composer creates the chat and opens `/agent/<id>`; `/agent/new` is gone.
+- **`/?prompt=` fills in the task and never starts it.** Anyone may write such a link, so marks that hide text or turn it around are taken out and long gaps are closed before the owner reads it. What was typed before stays above it.
+- **A file added to a task goes to the phone**, into Download under a name that is free, and the task names it in plain sight. Chats hold no files of their own. An agent has no tool that hands it the content of such a file: it opens the file in an app, or picks it where an app asks for one. Without a running phone nothing can be added. Rejected: files kept with a chat, which is a feature of its own.
+- **Everything that waits stands in one list, each thing once**: the phone that is off, requests of the Inbox, low space, the backup key. A sign-in and its copy in the Inbox are one row. The newest five requests are shown; the rest are counted and are in the Inbox. An answered row says how it ended and stays until the page is left. While a part of the list did not load, Home does not say that nothing waits.
+- **"Allow once" stands in the row only when the row shows all there is to the request.** With a text, details, a payment, a limit, fields or a visitor behind it, the request is opened in its place first. "Deny" always stands there.
+- **`backups.savedKey` holds the id of the key the owner saved**, not a yes: a new key brings the reminder back. A key that is not on the server needs none. Only the owner's session may write it, so no migration was needed.
+- **Today and this server are widgets of a new kind, `panel`**, which the panel fills itself. The server sends only their place, size and colour, and sends them to the owner's session alone: a token with `widgets.read` would otherwise get the calendar and the state of the server without the scopes for them.
+- **Cards are flat, in the one colour of their accent**, so the choice of a tone left the widget menu. Stored tones stay in the layout.
+- **Low space** is what the bell and the Phone page call low: the limit of `retention.diskPercent`. The 75 % Home had is gone.
+- **Not verified**: the panel in a browser, and an upload to a real phone.
+
 ## 326. The quiet Develop page (2026-12-25, amends 321)
 
 The owner chose the redesign on 2026-12-23; the details here were decided by the agent and may be revisited.
@@ -3544,7 +3532,18 @@ The owner chose the redesign on 2026-12-23; the details here were decided by the
 - **Why a skill is paused or held, and who edits it, stand above the code**, because the side now opens on the phone.
 - **The phone beside the code is for looking.** It follows the newest running run of the skill to its display and shows the phone's own screen otherwise, at the picture rate of the chat's screen, and only while it can be seen. Taps belong to the Phone page, one press away. Rejected: a second full remote control in a narrow column.
 - **"Started by" is a word for the kind of caller**, with a name for tasks, programs and services only. The name a visitor or an agent gives is not shown there. The Android profile stands after it when it is not the main one, since its column is gone.
-- **Every file has an address**, `/skills/<skill>/<path>`. The tree (`skills-tree.tsx`) reads the address and hands out addresses, so it works in the sidebar beside any page. Until it is there it stands on the page.
+- **Every file has an address**, `/skills/<skill>/<path>`. The tree (`skills-tree.tsx`) reads the address and hands out addresses, so it stands in the sidebar beside every page of Develop, and the page has no list of its own. New skill is a row above it and opens `/skills?new=1`.
 - **What is typed outlives the page**: edits, commit messages, parameters of a run and queries in App databases and Agent data are kept in the browser's memory while the panel is open. The browser asks before the tab closes only for edits and commit messages. Rejected: the browser's storage, which would keep code and queries after signing out.
 - **The two databases pages** lose their subtitle, and their counts stand above the list instead of in the status bar.
 - **Not verified**: the panel in a browser, at 390 px, and a real phone.
+
+## 327. Agent settings in Settings, chats and runs in one list (2026-12-25, amends 97, 195, 321)
+
+The owner chose this in the redesign of 2026-12-23; the details here were decided by the agent and may be revisited.
+
+- **Settings › Agents** holds the switches of the built-in agent, its daily budget and what keeps it from running. Each other part has an address of its own under `/settings/agents/`: `connections`, `models`, `policy`, `rules`, `servers` and `clients`. Their content is what the Agent page had. Rejected: one long page that jumps to a part, because the lists above it load later and would move it away.
+- **`/agent` without a chat is gone**, and so is the list beside a chat. A chat is at `/agent/:id`; after it is deleted the panel shows Tasks. What was typed and not sent stays with each chat until the panel is loaded again, since other chats are now opened from Tasks.
+- **A new chat starts on Home**: `/?prompt=<text>` puts the text into the composer and the cursor behind it; an empty `prompt` only moves the cursor there.
+- **`/tasks`** shows what waits for a free place, the scheduled tasks, and one list of chats and runs, newest first. A chat stands at its last change, a run at the time it was queued. `/tasks/<id>` opens a task, or a run when the id starts with `run_`. A run of a task that is a prompt is a chat and opens as one.
+- **`tasks-recent`** joins the two lists in the server (`internal/recent`), since two lists read in parts by the panel would come in the wrong order. It needs `tasks.read`, and shows a token the chats only with `agent.read` and the runs it started only with `skills.read`; whether a chat waits for the owner only with `inbox.read`. Everyday tokens are refused, as for the lists it joins.
+- **Not verified**: the panel in a browser.

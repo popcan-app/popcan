@@ -114,7 +114,6 @@ test("server stats become card values", () => {
     memory: { used: 8, total: 16 },
     disk: { used: 79, total: 100 },
     diskPercent: 79,
-    diskWarn: true,
     uptimeDays: 21,
     uptimeHours: undefined,
     temperature: 54,
@@ -124,7 +123,6 @@ test("server stats become card values", () => {
   )
   expect(fresh?.uptimeDays).toBeUndefined()
   expect(fresh?.uptimeHours).toBe(2)
-  expect(fresh?.diskWarn).toBe(false)
   expect(fresh?.temperature).toBeUndefined()
   expect(fresh?.cpu).toEqual([5])
   expect(fresh?.cpuNow).toBe(0)
@@ -305,16 +303,7 @@ test("the greeting follows the clock and works without a name", () => {
 })
 
 test("each thing waits once, the phone first and the key last", () => {
-  const server = serverView({
-    available: true,
-    cpu: [],
-    cpuNow: 0,
-    memoryUsed: 0,
-    memoryTotal: 0,
-    diskUsed: 80 * 1024 ** 3,
-    diskTotal: 100 * 1024 ** 3,
-    uptimeSec: 0,
-  })
+  const space = { lowSpace: true, diskBytes: 100 * 1024 ** 3, freeBytes: 20 * 1024 ** 3 }
   const needs = needsOf({
     inbox: [
       ask("a"),
@@ -325,13 +314,14 @@ test("each thing waits once, the phone first and the key last", () => {
       ask("d", { needsYou: false }),
     ],
     device: { work: undefined, offSince: 5, state: "failed" } as unknown as NeedSources["device"],
-    server,
+    space,
     backups: keys("k1"),
     savedKey: "",
   })
   expect(ids(needs)).toEqual(["phone", "c", "b", "a", "space", "key"])
   expect(needs[0]).toMatchObject({ restart: true, gaveUp: false })
   expect(needs[4]).toMatchObject({ percent: 80, free: 20 })
+  expect(needsOf({ space: { ...space, lowSpace: false } })).toEqual([])
 })
 
 const ofKeys = (backups: NeedSources["backups"], savedKey?: string) => ids(needsOf({ backups, savedKey }))

@@ -36,7 +36,6 @@ import {
   type BackupKeyShown,
   type Device,
   type InboxItem,
-  type ServerStats,
 } from "../api/api.gen"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
@@ -57,7 +56,6 @@ import {
   needsOf,
   outcomeOf,
   plainApproval,
-  serverView,
   type Answers,
   type HomeNeed,
   type NeedRows,
@@ -354,7 +352,7 @@ export function NeedsList({
 const missing = (q: Query<unknown>) => q.error !== undefined && q.data === undefined
 const waits = (q: Query<unknown>) => q.error === undefined && q.data === undefined
 
-export function NeedsYou({ device, server }: { device: Query<Device>; server: Query<ServerStats> }) {
+export function NeedsYou({ device }: { device: Query<Device> }) {
   const shell = useShellStatus()
   const inbox = useQuery("home-needs", () => inboxList({ filter: "needs", limit: 50 }), 15_000)
   const backups = useQuery("backups-status", () => backupsStatus(), 60_000)
@@ -363,7 +361,7 @@ export function NeedsYou({ device, server }: { device: Query<Device>; server: Qu
   const needs = needsOf({
     inbox: inbox.data?.items,
     device: device.data,
-    server: server.data && serverView(server.data),
+    space: shell.data,
     backups: backups.data,
     savedKey: shell.data?.prefs?.["backups.savedKey"],
   })
@@ -371,7 +369,7 @@ export function NeedsYou({ device, server }: { device: Query<Device>; server: Qu
   if (kept !== answers) setAnswers(kept)
   const list = needRows(needs, kept, inbox.data ? inbox.data.counts.needs - inbox.data.items.length : 0, opened)
 
-  const sources = [inbox, device, server, backups, shell]
+  const sources = [inbox, device, backups, shell]
   const failed = sources.filter(missing)
   const loading = sources.some(waits)
   const before = useRef<number>(undefined)

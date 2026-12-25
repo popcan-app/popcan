@@ -216,6 +216,17 @@ test("a section that is not pinned stands in the sidebar while it is open", asyn
   expect(row("contacts")).toBeNull()
 })
 
+test("a new task opens Home with the cursor in the task, from Home too", async () => {
+  await open("/files")
+  for (let i = 0; i < 2; i++) {
+    await click(await until(() => named(t("ui.taskGroup.newLabel"), "button, a", place()), "a new task"))
+    await until(() => location.pathname === "/" && location.search === "", "Home")
+    await until(() => document.activeElement?.tagName === "TEXTAREA", "the cursor in the task")
+    for (let n = 0; n < 10; n++) await settle()
+    expect(document.activeElement?.tagName).toBe("TEXTAREA")
+  }
+})
+
 test("a pin is kept in the settings and shows at once", async () => {
   status.prefs = { "panel.pinned": "files" }
   await open("/")

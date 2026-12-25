@@ -24,6 +24,7 @@ import { useSettings, type Settings } from "../../lib/settings"
 import { useNow } from "../../lib/use-now"
 import { useQuery, type Query } from "../../lib/use-query"
 import { useReloadOn } from "../apps/parts"
+import { keyToSave } from "../backups-model"
 import { cardStatus, DIRECT, exitChoices } from "../internet/exits-model"
 import { defaultProblem, referencedExits } from "../internet/route-model"
 import { phonePath } from "../phone-view"
@@ -63,14 +64,15 @@ function internet({ rules, exits }: SetupData): Told {
   }
 }
 
-function backupWarning(b: BackupStatus): string | undefined {
+function backupWarning(b: BackupStatus, savedKey: string | undefined): string | undefined {
   if (b.keyBroken) return t("apps.phone.setup.backups.key")
   if (b.last?.status === "failed") return t("apps.phone.setup.backups.failed")
   if (!b.scheduleValid) return t("apps.phone.setup.backups.off")
-  return b.last ? undefined : t("apps.phone.setup.backups.none")
+  if (!b.last) return t("apps.phone.setup.backups.none")
+  return keyToSave(b, savedKey) ? t("home.needs.key.title") : undefined
 }
 
-function backups({ backups: q }: SetupData, now: number): Told {
+function backups({ backups: q, settings }: SetupData, now: number): Told {
   if (!q.data) return lost(q) ?? {}
   const { last } = q.data
   return {
@@ -80,7 +82,7 @@ function backups({ backups: q }: SetupData, now: number): Told {
         : last?.status === "done"
           ? when(last.created, now)
           : undefined,
-    warning: backupWarning(q.data),
+    warning: backupWarning(q.data, settings.ready ? settings.get("backups.savedKey") : undefined),
   }
 }
 

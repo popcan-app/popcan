@@ -9,15 +9,15 @@ import {
   type WidgetDefinition as KitWidget,
   type WidgetFieldDef,
 } from "@popcan/ui"
-import type { BackupStatus, Device, HomeWidget, InboxItem, ServerStats, TapAnswer } from "../api/api.gen"
+import type { BackupStatus, Device, HomeWidget, InboxItem, ServerStats, Status, TapAnswer } from "../api/api.gen"
 import { type MessageKey, t } from "../i18n"
 import { linkPath, panelPath } from "../lib/links"
 import type { TapOutcome } from "../lib/widget-taps"
 import { optionLabel } from "./automation-model"
+import { keyToSave } from "./backups-model"
 
 export const MAX_PROMPT = 2000
 export const STORAGE_PATH = "/settings/storage"
-export const DISK_WARN = 0.75
 const GB = 1024 ** 3
 
 export const WIDGET_ICONS = [
@@ -295,7 +295,6 @@ export interface ServerView {
   memory: { used: number; total: number }
   disk: { used: number; total: number }
   diskPercent: number
-  diskWarn: boolean
   uptimeDays?: number
   uptimeHours?: number
   temperature?: number
@@ -315,7 +314,6 @@ export function serverView(s: ServerStats): ServerView | undefined {
     memory: { used: gb(s.memoryUsed), total: gb(s.memoryTotal) },
     disk: { used: gb(s.diskUsed), total: gb(s.diskTotal) },
     diskPercent: Math.round(ratio * 100),
-    diskWarn: ratio >= DISK_WARN,
     uptimeDays: s.uptimeSec > 0 && days >= 1 ? days : undefined,
     uptimeHours: s.uptimeSec > 0 && days < 1 ? Math.floor(s.uptimeSec / 3600) : undefined,
     temperature: s.tempC && s.tempC > 0 ? Math.round(s.tempC) : undefined,
@@ -337,14 +335,15 @@ const byNeed = (a: HomeNeed, b: HomeNeed) =>
 export interface NeedSources {
   inbox?: readonly InboxItem[]
   device?: Pick<Device, "work" | "offSince" | "gaveUp" | "state">
-  server?: ServerView
+  /** The disk of the server, and whether the owner's limit calls it low */
+  space?: Pick<Status, "lowSpace" | "diskBytes" | "freeBytes">
   backups?: Pick<BackupStatus, "keys" | "keyBroken">
   /** The key the owner says is saved; nothing while that is not known yet. */
   savedKey?: string
 }
 
 /** Everything that waits for the owner, each thing once. A sign-in and its copy in the Inbox are one. */
-export function needsOf({ inbox, device, server, backups, savedKey }: NeedSources): HomeNeed[] {
+export function needsOf({ inbox, device, space, backups, savedKey }: NeedSources): HomeNeed[] {
   const out: HomeNeed[] = []
   if (device && !device.work && (device.offSince || device.gaveUp))
     out.push({ id: "phone", kind: "phone", gaveUp: device.gaveUp === true, restart: device.state === "failed" })
@@ -355,16 +354,14 @@ export function needsOf({ inbox, device, server, backups, savedKey }: NeedSource
     seen.add(same)
     out.push({ id: item.id, kind: "ask", item })
   }
-  if (server?.diskWarn) out.push({ id: "space", kind: "space", percent: server.diskPercent, free: gbLeft(server.disk) })
-  const key = backups?.keys.find((k) => k.current)
+  if (space?.lowSpace) {
+    const percent = Math.round((1 - space.freeBytes / space.diskBytes) * 100)
+    out.push({ id: "space", kind: "space", percent, free: gb(space.freeBytes) })
+  }
+  const key = keyToSave(backups, savedKey)
   if (backups?.keyBroken) out.push({ id: "key", kind: "key", key: "", broken: true })
-  else if (key?.onServer && savedKey !== undefined && savedKey !== key.id)
-    out.push({ id: "key", kind: "key", key: key.id, broken: false })
+  else if (key) out.push({ id: "key", kind: "key", key, broken: false })
   return out.toSorted(byNeed)
-}
-
-function gbLeft(disk: ServerView["disk"]): number {
-  return Math.max(0, Math.round((disk.total - disk.used) * 10) / 10)
 }
 
 /** What the owner answered on this page. It stays in its place until the page is left or the same thing comes back. */

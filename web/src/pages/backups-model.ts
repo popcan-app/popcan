@@ -1,5 +1,11 @@
 import { dayIndexOf, type BackupAttempt, type BackupKind, type BackupRestoreState } from "@popcan/ui"
-import type { BackupContent, BackupItem, BackupKeyCheck, BackupRestoreState as ApiRestoreState } from "../api/api.gen"
+import type {
+  BackupContent,
+  BackupItem,
+  BackupKeyCheck,
+  BackupRestoreState as ApiRestoreState,
+  BackupStatus,
+} from "../api/api.gen"
 
 export const SERVER = "server"
 export const PHONE = "phone"
@@ -124,4 +130,10 @@ const reasons = {
 
 export function contentReason(m: NonNullable<BackupContent["missing"]>) {
   return reasons[m]
+}
+
+/** The key in use, when the owner has not said yet that this very key is saved. */
+export function keyToSave(b: Pick<BackupStatus, "keys"> | undefined, savedKey: string | undefined): string | undefined {
+  const key = b?.keys.find((k) => k.current)
+  return key?.onServer && savedKey !== undefined && savedKey !== key.id ? key.id : undefined
 }

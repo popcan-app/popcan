@@ -633,7 +633,7 @@ export default function HomePage({ match }: RouteProps) {
             phoneOn={device.data?.state === "running" && device.data.connected}
           />
         </div>
-        <NeedsYou device={device} server={server} />
+        <NeedsYou device={device} />
         <section aria-labelledby="home-widgets" className="grid min-w-0 gap-2">
           <div className="flex min-h-7 min-w-0 flex-wrap items-center justify-between gap-2">
             <h2 id="home-widgets" className="text-sm font-medium">

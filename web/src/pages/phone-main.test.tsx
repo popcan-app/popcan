@@ -140,6 +140,7 @@ const rules: RulesView = { default: "direct", hits: {}, problems: {}, rules: [],
 const exit = { id: "x", name: "Home VPN", enabled: true, state: "up" } as ExitView
 const backups = {
   keyBroken: false,
+  keys: [],
   scheduleValid: true,
   last: { status: "done", created: 1_700_000_000 },
 } as unknown as BackupStatus
@@ -197,6 +198,7 @@ test("a row warns when something is wrong, and when its answer did not come", ()
   })
   expect(backup({ scheduleValid: false })?.warning).toBe("Automatic backups are off")
   expect(backup({ last: undefined })?.warning).toBe("There is no backup yet")
+  expect(backup({ keys: [{ id: "k1", current: true, onServer: true }] })?.warning).toBe("Save your backup key")
   expect(item({ ...data, phone: { ...phone, usedBytes: 96 } }, "space")?.warning).toContain("almost full")
   const none = {
     ...data,
