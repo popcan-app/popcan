@@ -12,6 +12,9 @@ import (
 	"github.com/popcan-app/popcan/internal/routing"
 )
 
+// startingTries is how many tries, about a minute and a half, may fail without a warning while the phone starts.
+const startingTries = 6
+
 type listsResult int
 
 const (
@@ -40,7 +43,7 @@ func (a *Applier) Apply(ctx context.Context) error {
 	d := &a.d
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	skip := true
+	skip, starting := true, false
 	up, err := func() (*uploads, error) {
 		select {
 		case a.sem <- struct{}{}:
@@ -61,7 +64,7 @@ func (a *Applier) Apply(ctx context.Context) error {
 				return nil, ErrNotConnected
 			}
 		}
-		skip = false
+		skip, starting = false, !fd.Connected || !fd.Ready
 		return a.apply(ctx, features)
 	}()
 	if skip {
@@ -77,8 +80,13 @@ func (a *Applier) Apply(ctx context.Context) error {
 	} else {
 		d.failures, d.retryAt = 0, time.Time{}
 	}
+	expected := starting && d.failures <= startingTries
 	d.dmu.Unlock()
-	if err != nil {
+	switch {
+	case err == nil:
+	case expected:
+		a.o.Log.Debug("network plan waits for the phone to start", "code", ErrorCode(err))
+	default:
 		a.o.Log.Warn("network plan not applied", "code", ErrorCode(err))
 	}
 	return err
