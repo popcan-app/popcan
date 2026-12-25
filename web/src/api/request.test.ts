@@ -55,3 +55,53 @@ test("only an answer that refuses the sign-in is heard, and not after listening 
   await failure("{}", 401)
   expect(heard).toBe(1)
 })
+
+function counted(): { sent: string[]; answer: (status?: number) => void } {
+  const sent: string[] = []
+  const waiting: ((r: Response) => void)[] = []
+  globalThis.fetch = Object.assign(
+    (url: string, init?: RequestInit) => {
+      sent.push(`${init?.method} ${url}`)
+      return new Promise<Response>((done) => waiting.push(done))
+    },
+    { preconnect: realFetch.preconnect },
+  ) as typeof fetch
+  return {
+    sent,
+    answer: (status = 200) => {
+      for (const done of waiting.splice(0)) done(new Response(JSON.stringify({ id: sent.length }), { status }))
+    },
+  }
+}
+
+const post = (path: string, body: unknown = { name: "a" }) => request("POST", path, undefined, body)
+
+test("the same form sent twice makes one thing", async () => {
+  const f = counted()
+  const both = [post("/api/v1/twice"), post("/api/v1/twice")]
+  f.answer()
+  expect(await Promise.all(both)).toEqual([{ id: 1 }, { id: 1 }])
+  expect(await post("/api/v1/twice")).toEqual({ id: 1 })
+  expect(f.sent).toEqual(["POST /api/v1/twice"])
+})
+
+test("other words, a change between them and a failure make a request of their own", async () => {
+  const f = counted()
+  const first = [post("/api/v1/own"), post("/api/v1/own", { name: "b" }), post("/api/v1/own")]
+  const change = request("PUT", "/api/v1/setting", undefined, {})
+  const after = post("/api/v1/own")
+  expect(f.sent).toHaveLength(5)
+  const ends = Promise.allSettled([...first, change, after])
+  f.answer(500)
+  expect((await ends).map((e) => e.status)).toEqual(Array.from({ length: 5 }, () => "rejected"))
+  const again = post("/api/v1/own")
+  f.answer()
+  expect(await again).toEqual({ id: 6 })
+})
+
+test("each press on the phone and on a widget counts", () => {
+  const f = counted()
+  for (const path of ["/api/v1/device/displays/0/key", "/api/v1/device/text", "/api/v1/widgets/w1/tap"])
+    for (let i = 0; i < 2; i++) void post(path)
+  expect(f.sent).toHaveLength(6)
+})

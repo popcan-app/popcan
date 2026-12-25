@@ -42,7 +42,44 @@ export interface RequestOptions {
 
 type Query = Record<string, string | number | boolean | readonly string[] | null | undefined>
 
-export async function request<T>(
+/** Presses that may follow each other quickly and each count: input on the phone and buttons of widgets and pages. */
+const EACH_COUNTS = /^\/api\/v1\/device\/(displays\/|text|ui\/)|\/tap$/
+
+const TWICE_MS = 500
+
+let last: { key: string; at: number; done: boolean; answer: Promise<unknown> } | undefined
+
+/** A form sent twice or a button clicked twice makes one request: the same POST again, with no other change between them, gets the answer of the first. */
+export function request<T>(
+  method: string,
+  path: string,
+  query: Query | undefined,
+  body: unknown,
+  options?: RequestOptions,
+): Promise<T> {
+  const ask = () => send<T>(method, path, query, body, options)
+  if (method === "GET") return ask()
+  if (method !== "POST" || options?.signal || EACH_COUNTS.test(path)) {
+    last = undefined
+    return ask()
+  }
+  const key = JSON.stringify([path, query, body])
+  if (last?.key === key && (!last.done || Date.now() - last.at < TWICE_MS)) return last.answer as Promise<T>
+  const answer = ask()
+  const mine = { key, at: Date.now(), done: false, answer }
+  last = mine
+  answer.then(
+    () => {
+      mine.done = true
+    },
+    () => {
+      if (last === mine) last = undefined
+    },
+  )
+  return answer
+}
+
+async function send<T>(
   method: string,
   path: string,
   query: Query | undefined,
