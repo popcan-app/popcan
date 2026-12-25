@@ -1,7 +1,0 @@
--- +goose Up
-ALTER TABLE runs ADD COLUMN app_version TEXT NOT NULL DEFAULT '';
-ALTER TABLE runs ADD COLUMN draft INTEGER NOT NULL DEFAULT 0;
-
--- +goose Down
-ALTER TABLE runs DROP COLUMN draft;
-ALTER TABLE runs DROP COLUMN app_version;

@@ -4,10 +4,13 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/popcan-app/popcan/internal/store/db"
@@ -46,26 +49,65 @@ func TestMemory(t *testing.T) {
 	}
 }
 
-func TestTheOldAnswersAboutAgentsAreDeleted(t *testing.T) {
-	ctx := context.Background()
-	path, raw, _ := migratedTo(t, 355)
-	for _, k := range []string{
-		"approvals.auto", "approvals.pays", "approvals.payLimit", "approvals.smsDay", "agent.blockRisky", "agent.deviceControl",
-		"mail.agentRead", "mail.agentSend", "mail.agentCodes", "numbers.agentsReadSms", "numbers.agentsSendSms", "agent.rules", "mail.agentMailboxes",
-	} {
-		if _, err := raw.ExecContext(ctx, `INSERT INTO settings (key, value, updated_at) VALUES (?, 'x', 1)`, k); err != nil {
-			t.Fatal(err)
-		}
-	}
-	_ = raw.Close()
-	s, err := Open(ctx, path)
+func versions(t *testing.T, path string, rows ...int) {
+	t.Helper()
+	raw, err := sql.Open("sqlite", "file:"+path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close()
-	var left string
-	if err := s.DB.QueryRowContext(ctx, "SELECT group_concat(key) FROM (SELECT key FROM settings ORDER BY key)").Scan(&left); err != nil || left != "agent.rules" {
-		t.Fatal(left, err)
+	defer raw.Close()
+	if _, err := raw.ExecContext(t.Context(), "DELETE FROM goose_db_version"); err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range rows {
+		if _, err := raw.ExecContext(t.Context(), "INSERT INTO goose_db_version (version_id, is_applied) VALUES (?, 1)", v); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestADatabaseOfAnOlderPopcanIsRefusedAsItIs(t *testing.T) {
+	for _, last := range []int{1, firstMigration - 1, firstMigration + 1} {
+		path := emptyFile(t)
+		versions(t, path, 0, 1, last)
+		before, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s, err := Open(t.Context(), path); !errors.Is(err, ErrOpen) || !errors.Is(err, ErrOlder) || s != nil {
+			t.Fatalf("version %d: %v", last, err)
+		}
+		raw, err := sql.Open("sqlite", "file:"+path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var n int
+		if err := raw.QueryRowContext(t.Context(), "SELECT count(*) FROM goose_db_version").Scan(&n); err != nil || n != 3 {
+			t.Fatalf("version %d: %d versions, %v", last, n, err)
+		}
+		_ = raw.Close()
+		if after, err := os.ReadFile(path); err != nil || len(after) != len(before) {
+			t.Fatalf("version %d: the file changed, %v", last, err)
+		}
+	}
+}
+
+func TestADatabaseWithAllEarlierMigrationsOpens(t *testing.T) {
+	path := emptyFile(t)
+	versions(t, path, 0, 1, firstMigration-2, firstMigration)
+	for range 2 {
+		s, err := Open(t.Context(), path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = s.Close()
+	}
+}
+
+func TestTheFirstMigrationIsTheOneThatIsAskedFor(t *testing.T) {
+	names, err := fs.Glob(migrationsFS(), "*.sql")
+	if err != nil || len(names) == 0 || !strings.HasPrefix(names[0], fmt.Sprintf("%05d_", firstMigration)) {
+		t.Fatal(names, err)
 	}
 }
 

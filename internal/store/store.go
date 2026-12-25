@@ -20,7 +20,12 @@ import (
 //go:embed migrations/*.sql
 var migrations embed.FS
 
-var ErrOpen = errors.New("store: cannot open database")
+const firstMigration = 372
+
+var (
+	ErrOpen  = errors.New("store: cannot open database")
+	ErrOlder = errors.New("it was made by an older Popcan, which this one cannot read; start with an empty data folder")
+)
 
 type Store struct {
 	DB *sql.DB
@@ -111,8 +116,27 @@ func Migrate(ctx context.Context, sqldb *sql.DB) error {
 	if err != nil {
 		return fmt.Errorf("%w: migrations: %s", ErrOpen, err.Error())
 	}
+	if err := Readable(ctx, sqldb); err != nil {
+		return fmt.Errorf("%w: %w", ErrOpen, err)
+	}
 	if _, err := p.Up(ctx); err != nil {
 		return fmt.Errorf("%w: migrate: %s", ErrOpen, err.Error())
+	}
+	return nil
+}
+
+// Readable answers ErrOlder for a database from before the first migration of this server.
+func Readable(ctx context.Context, sqldb *sql.DB) error {
+	var known int
+	if err := sqldb.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_schema WHERE name = 'goose_db_version'").Scan(&known); err != nil || known == 0 {
+		return err
+	}
+	var used, first bool
+	if err := sqldb.QueryRowContext(ctx, "SELECT coalesce(max(version_id > 0), 0), coalesce(max(version_id = ? AND is_applied), 0) FROM goose_db_version", firstMigration).Scan(&used, &first); err != nil {
+		return err
+	}
+	if used && !first {
+		return ErrOlder
 	}
 	return nil
 }
