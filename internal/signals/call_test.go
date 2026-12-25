@@ -52,3 +52,59 @@ func TestACallCodeForAnEndedWorkIsDropped(t *testing.T) {
 		t.Fatalf("%d %v", n, err)
 	}
 }
+
+func TestAStoppedCallEndsTheWaitOfItsWork(t *testing.T) {
+	t.Parallel()
+	for _, q := range []Query{{Channel: ChannelCall}, {}, {Kind: KindOTP}} {
+		e := newEnv(t)
+		e.works.set(holding("w_1", nil), holding("w_2", nil))
+		acc := Access{SMS: true}
+		e.svc.CallAwaited("w_1")
+		done := make(chan error, 1)
+		go func() {
+			_, err := e.svc.Wait(context.Background(), "w_1", acc, q, time.Minute)
+			done <- err
+		}()
+		e.svc.CallStopped("w_1", true)
+		select {
+		case err := <-done:
+			if !errors.Is(err, ErrStopped) {
+				t.Fatal(q, err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("the work waits on", q)
+		}
+		if _, err := e.svc.Wait(t.Context(), "w_1", acc, Query{}, 0); !errors.Is(err, ErrTimeout) {
+			t.Fatal("told twice about a wait for anything", err)
+		}
+		for range 2 {
+			if _, err := e.svc.Wait(t.Context(), "w_1", acc, Query{Channel: ChannelCall}, time.Minute); !errors.Is(err, ErrStopped) {
+				t.Fatal("waits for a call that cannot come", err)
+			}
+		}
+		if _, err := e.svc.Wait(t.Context(), "w_2", acc, Query{Channel: ChannelCall}, 0); !errors.Is(err, ErrTimeout) {
+			t.Fatal("another work was told", err)
+		}
+		e.svc.CallAwaited("w_1")
+		if _, err := e.svc.Wait(t.Context(), "w_1", acc, Query{Channel: ChannelCall}, 0); !errors.Is(err, ErrTimeout) {
+			t.Fatal("a new wait counts as stopped", err)
+		}
+	}
+}
+
+func TestAStoppedCallLeavesOtherWaitsAlone(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.works.set(holding("w_1", nil))
+	acc := Access{SMS: true, Mail: true}
+	e.svc.FromCall(t.Context(), Call{Work: "w_1", Ref: "tc_1", Line: "tl_1", Code: "482913"})
+	e.svc.CallStopped("w_1", true)
+	for _, q := range []Query{{Channel: ChannelSMS}, {Channel: ChannelMail}, {Kind: KindLink}} {
+		if _, err := e.svc.Wait(t.Context(), "w_1", acc, q, 0); !errors.Is(err, ErrTimeout) {
+			t.Fatal(q, err)
+		}
+	}
+	if s, err := e.svc.Wait(t.Context(), "w_1", acc, Query{}, 0); err != nil || s.Code != "482913" {
+		t.Fatal("the code that came before is lost", err)
+	}
+}

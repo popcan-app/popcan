@@ -92,3 +92,19 @@ func TestSkillWorkToolsAreListedOnlyInTheirGroup(t *testing.T) {
 		t.Fatal("group not listed")
 	}
 }
+
+func TestCodesWaitSaysThatTheOwnerStoppedTheCall(t *testing.T) {
+	t.Parallel()
+	box, sig := codesBox(t)
+	a := toolbox.Caller{Kind: "token", ID: "tok_a", Can: scopes("codes.read", "numbers.read", "devices.control", "devices.read")}
+	got, err := call(t, box, a, "lease_request", `{"resources":["line:+15550100"]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := got["id"].(string)
+	sig.CallStopped(id, true)
+	got, err = call(t, box, a, "codes_wait", `{"work":"`+id+`"}`)
+	if err != nil || got["stopped"] != true || got["timeout"] != nil || got["next"] == "" {
+		t.Fatalf("%v %v", got, err)
+	}
+}

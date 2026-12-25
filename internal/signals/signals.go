@@ -25,6 +25,8 @@ import (
 
 var (
 	ErrTimeout = errors.New("signals: nothing arrived in time")
+	// ErrStopped means that the owner stopped the wait for a phone call the work asked for.
+	ErrStopped = errors.New("signals: the owner stopped the wait for the call")
 	ErrDenied  = errors.New("signals: the owner does not let this caller use codes")
 	ErrInvalid = errors.New("signals: invalid request")
 )
@@ -151,6 +153,8 @@ type interest struct {
 	// given are the addresses made for this work alone.
 	given   []learned
 	touched time.Time
+	// noCall means that the owner stopped the wait for a call, tell that the next wait for anything still has to hear it.
+	noCall, tell bool
 }
 
 type Service struct {
@@ -331,6 +335,37 @@ func (s *Service) FromCall(ctx context.Context, c Call) {
 	s.record(ctx, c.Work, map[string]any{"event": "matched", "id": id, "kind": KindOTP, "channel": ChannelCall, "score": Exact, "why": why})
 	s.o.Log.Info("signal received", "id", id, "channel", ChannelCall, "matched", true)
 	s.broadcast()
+}
+
+// CallStopped tells a work that no call will come: every wait for a call ends at once from then on, and with tell also the
+// one under way, or the next one, for whatever may come.
+func (s *Service) CallStopped(wk string, tell bool) {
+	if !validWork(wk) {
+		return
+	}
+	s.touch(wk, func(i *interest) { i.noCall, i.tell = true, tell })
+	s.broadcast()
+}
+
+// CallAwaited says that the work waits for a call again.
+func (s *Service) CallAwaited(wk string) {
+	if validWork(wk) {
+		s.touch(wk, func(i *interest) { i.noCall, i.tell = false, false })
+	}
+}
+
+func (s *Service) stopped(wk string, q Query) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	i := s.interests[wk]
+	if i == nil {
+		return false
+	}
+	told := q.Channel == ChannelCall && i.noCall || q.Channel == "" && q.Kind != KindLink && i.tell
+	if told {
+		i.tell = false
+	}
+	return told
 }
 
 func (s *Service) add(ctx context.Context, in incoming, text string, anchors []msgscan.Anchor, lure bool) {
@@ -599,6 +634,9 @@ func (s *Service) Wait(ctx context.Context, wk string, acc Access, q Query, time
 		s.rescore(ctx)
 		if sig, ok := s.claim(ctx, wk, acc, q); ok {
 			return sig, nil
+		}
+		if s.stopped(wk, q) {
+			return Signal{}, ErrStopped
 		}
 		select {
 		case <-ch:

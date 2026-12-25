@@ -58,6 +58,9 @@ func codeTools(d Deps) []Tool {
 				if errors.Is(err, signals.ErrTimeout) {
 					return jsonText(map[string]any{"timeout": true, "work": w.ID})
 				}
+				if errors.Is(err, signals.ErrStopped) {
+					return jsonText(map[string]any{"stopped": true, "work": w.ID, "next": "The owner stopped the wait for the phone call, so no code comes by phone. Do not wait for a call again or have another one made unless the owner asks for it. Go on another way or tell the owner what is missing."})
+				}
 				if err != nil {
 					return Result{}, err
 				}
