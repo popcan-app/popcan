@@ -427,6 +427,23 @@ func TestOnNewCarriesTheMessage(t *testing.T) {
 	}
 }
 
+func TestAMailOfUnknownOutcomeIsNotCalledFailed(t *testing.T) {
+	for want, cause := range map[string]error{OutboxFailed: mailbox.ErrRejected, OutboxUnsure: mailbox.ErrUnsure} {
+		e := newFull(t, nil, map[string]string{KeyAgentSend: agentpolicy.Limit})
+		acc := box(t, e.env, "me@example.com")
+		exec(t, e.env, `UPDATE mail_accounts SET smtp = '{"host":"smtp.example.com","port":465,"security":"tls"}'`)
+		e.svc.gate = &gateFake{}
+		e.svc.sender = senderFunc(func() error { return cause })
+		if _, err := e.svc.RequestSend(t.Context(), MailSendInput{Account: acc.ID, To: []string{"bo@example.net"}, Subject: "Hi", Body: "Hello"}); err == nil {
+			t.Fatal("no error for", want)
+		}
+		var status string
+		if err := e.st.DB.QueryRowContext(t.Context(), `SELECT status FROM mail_outbox`).Scan(&status); err != nil || status != want {
+			t.Fatal(status, want, err)
+		}
+	}
+}
+
 func TestAMailThatFailedAfterItsRequestEndedIsOnRecord(t *testing.T) {
 	e := newFull(t, nil, map[string]string{KeyAgentSend: agentpolicy.Limit})
 	acc := box(t, e.env, "me@example.com")

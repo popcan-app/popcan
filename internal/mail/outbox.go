@@ -23,12 +23,14 @@ const (
 	OutboxSent      = "sent"
 	OutboxDenied    = "denied"
 	OutboxFailed    = "failed"
-	ApprovalAsker   = "mail"
+	// OutboxUnsure means that the server did not confirm the message, which may have left.
+	OutboxUnsure  = "unsure"
+	ApprovalAsker = "mail"
 )
 
 type MailAgentSend struct {
 	ID       string `json:"id"`
-	Status   string `json:"status" enum:"pending,sent,denied,failed"`
+	Status   string `json:"status" enum:"pending,sent,denied,failed,unsure" doc:"unsure: the mail server did not confirm it, so it may have been sent; do not send it again by yourself"`
 	Approval string `json:"approval,omitempty"`
 	Note     string `json:"note,omitempty" doc:"Why the message waits for the owner, when a sending limit stopped it"`
 }
@@ -220,7 +222,11 @@ func (s *Service) sendOut(ctx context.Context, id string) (left bool, err error)
 	}
 	_, left, err = s.send(ctx, draft)
 	if err != nil {
-		_ = s.st.Q.MailOutboxSetStatus(context.WithoutCancel(ctx), db.MailOutboxSetStatusParams{Status: OutboxFailed, ID: id})
+		status := OutboxFailed
+		if left {
+			status = OutboxUnsure
+		}
+		_ = s.st.Q.MailOutboxSetStatus(context.WithoutCancel(ctx), db.MailOutboxSetStatusParams{Status: status, ID: id})
 		s.log.Warn("agent mail not sent", "outbox", id, "unsure", left)
 		if left {
 			return true, ErrUnsure
