@@ -167,25 +167,26 @@ const (
 	waitStopped
 )
 
-// wait looks at the connection from time to time, because sipgo does not say when one ends.
+// wait looks from time to time at the connection, because sipgo does not say when one ends, and at the wall clock,
+// because the timer stands still while the machine sleeps.
 func (t *trunk) wait(d time.Duration, watch bool) waited {
 	over := time.NewTimer(d)
 	defer over.Stop()
-	var look <-chan time.Time
-	if watch {
-		tick := time.NewTicker(max(min(t.p.opts.RetryMin/2, watchEvery), time.Millisecond))
-		defer tick.Stop()
-		look = tick.C
-	}
+	tick := time.NewTicker(max(min(t.p.opts.RetryMin/2, watchEvery), time.Millisecond))
+	defer tick.Stop()
+	until := t.p.now().Round(0).Add(d)
 	for {
 		select {
 		case <-t.ctx.Done():
 			return waitStopped
 		case <-over.C:
 			return waitOver
-		case <-look:
-			if t.closed() {
+		case <-tick.C:
+			if watch && t.closed() {
 				return waitClosed
+			}
+			if t.p.now().Round(0).After(until) {
+				return waitOver
 			}
 		}
 	}
