@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/audio"
+	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/page"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/telephony"
@@ -342,7 +343,13 @@ func (s *Service) List(ctx context.Context, in ListInput) (CallPage, error) {
 }
 
 func (s *Service) Heard(ctx context.Context, id string) error {
-	n, err := s.st.Q.CallLogSetHeard(ctx, id)
+	var n int64
+	err := s.st.Tx(ctx, func(q *db.Queries) (err error) {
+		if n, err = q.CallLogSetHeard(ctx, id); err != nil {
+			return err
+		}
+		return inbox.CloseEvents(ctx, q, "", s.now())
+	})
 	if err != nil {
 		return err
 	}
@@ -363,8 +370,10 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 			return err
 		}
 		var err error
-		n, err = q.CallLogDelete(ctx, id)
-		return err
+		if n, err = q.CallLogDelete(ctx, id); err != nil {
+			return err
+		}
+		return s.forgetTraces(ctx, q)
 	})
 	if err != nil {
 		return err

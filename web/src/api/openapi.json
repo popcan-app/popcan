@@ -11913,6 +11913,10 @@
           "color": {
             "type": "string"
           },
+          "conversation": {
+            "description": "The call or the SMS conversation a message is about; conversations-get takes it",
+            "type": "string"
+          },
           "createdAt": {
             "format": "int64",
             "type": "integer"
@@ -12073,7 +12077,7 @@
             "type": "string"
           },
           "withheld": {
-            "description": "An app's notification with a code or a link, whose words the owner does not let this caller read",
+            "description": "An app's notification with a code or a link, or a message about a call or an SMS, whose words the owner does not let this caller read",
             "type": "boolean"
           }
         },
@@ -13573,11 +13577,13 @@
             "type": "string"
           },
           "status": {
+            "description": "unsure: the mail server did not confirm it, so it may have been sent; do not send it again by yourself",
             "enum": [
               "pending",
               "sent",
               "denied",
-              "failed"
+              "failed",
+              "unsure"
             ],
             "type": "string"
           }
@@ -19277,6 +19283,10 @@
           "accepted": {
             "description": "SHA-256 of the one certificate the owner accepted, in hex",
             "type": "string"
+          },
+          "addressUnknown": {
+            "description": "The server is reached over TCP or TLS and did not say by which address it sees this line: calls arrive only when it sends them over the connection that is open",
+            "type": "boolean"
           },
           "authUser": {
             "type": "string"

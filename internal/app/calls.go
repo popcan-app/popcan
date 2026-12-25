@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"path/filepath"
 	"strconv"
@@ -16,9 +17,28 @@ import (
 	"github.com/popcan-app/popcan/internal/webhooks"
 )
 
-var callNotices = map[string]struct{ title, body string }{
-	"missed":    {"Missed call", "A call to one of your lines was not answered."},
-	"voicemail": {"New voicemail", "A caller left you a voicemail."},
+var callNotices = map[string]struct{ title, did string }{
+	"missed":    {"Missed call", " called "},
+	"voicemail": {"New voicemail", " left you a voicemail on "},
+}
+
+func (a *App) callNotice(ctx context.Context, n calls.Notice) {
+	t, ok := callNotices[n.Kind]
+	if !ok {
+		return
+	}
+	who := cmp.Or(n.Peer, "A hidden number")
+	if n.Name != "" {
+		who = n.Name + " (" + n.Peer + ")"
+	}
+	line := "your line"
+	if l, err := a.Store.Q.TelLineGet(ctx, n.Line); err == nil {
+		line = cmp.Or(l.Label, l.Number, line)
+	}
+	_, _ = a.Surfaces.Inbox.Post(ctx, inbox.Message{Kind: inbox.KindMessage, Sender: "Calls", SenderKey: "calls:" + n.Kind, Title: t.title, Body: who + t.did + line + ".", Event: n.Call})
+	if err := inbox.CloseEvents(ctx, a.Store.Q, "", time.Now()); err != nil {
+		a.Log.Warn("messages about calls not closed")
+	}
 }
 
 func (a *App) soundPort() *soundport.Holder {
@@ -32,12 +52,15 @@ func (a *App) wireCalls(ctx context.Context, sound *soundport.Holder, phone voic
 	svc := calls.New(calls.Options{
 		Store: a.Store, Secrets: stash.New(a.Surfaces.Stash), Phone: phone, Softphone: softphone.New(softphone.Options{Sound: sound, Log: a.Log, MaxLegs: calls.MaxLegs}), Settings: a.Settings,
 		Names: a.Surfaces.Numbers.ContactNames, Dir: filepath.Join(a.Config.DataDir, "calls"), Now: time.Now, Log: a.Log,
-		Notify: func(ctx context.Context, n calls.Notice) {
-			t, ok := callNotices[n.Kind]
-			if !ok {
-				return
+		Notify: a.callNotice,
+		WaitStopped: func(w calls.WaitStop) {
+			switch {
+			case a.Signals == nil:
+			case w.Open:
+				a.Signals.CallAwaited(w.Work)
+			default:
+				a.Signals.CallStopped(w.Work, !w.Given)
 			}
-			_, _ = a.Surfaces.Inbox.Post(ctx, inbox.Message{Kind: inbox.KindMessage, Sender: "Calls", SenderKey: "calls:" + n.Kind, Title: t.title, Body: t.body + " Call " + n.Call + " on line " + n.Line + "."})
 		},
 		WaitCode: func(ctx context.Context, c calls.WaitCode) {
 			if a.Signals != nil {

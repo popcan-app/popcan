@@ -3236,6 +3236,8 @@ export type InboxItem = {
   /** Agent chat the request was made in */
   chat?: string
   color?: string
+  /** The call or the SMS conversation a message is about; conversations-get takes it */
+  conversation?: string
   createdAt: number
   details?: string
   /** The owner turned the phone off; replies and actions need it on */
@@ -3285,7 +3287,7 @@ export type InboxItem = {
   voiceCode?: string
   /** What about it cannot be undone or needs a careful look */
   warning?: "pays" | "sends" | "deletes" | "offline" | "instructions" | "calendar-unread" | "signer-changed"
-  /** An app's notification with a code or a link, whose words the owner does not let this caller read */
+  /** An app's notification with a code or a link, or a message about a call or an SMS, whose words the owner does not let this caller read */
   withheld?: boolean
 }
 
@@ -3672,7 +3674,8 @@ export type MailAgentSend = {
   id: string
   /** Why the message waits for the owner, when a sending limit stopped it */
   note?: string
-  status: "pending" | "sent" | "denied" | "failed"
+  /** unsure: the mail server did not confirm it, so it may have been sent; do not send it again by yourself */
+  status: "pending" | "sent" | "denied" | "failed" | "unsure"
 }
 
 export type MailAlias = {
@@ -5288,6 +5291,8 @@ export type SigninAnswerRequest = {
 export type SipTrunk = {
   /** SHA-256 of the one certificate the owner accepted, in hex */
   accepted?: string
+  /** The server is reached over TCP or TLS and did not say by which address it sees this line: calls arrive only when it sends them over the connection that is open */
+  addressUnknown?: boolean
   authUser?: string
   /** SHA-256 of the certificate the server showed and Popcan does not trust, in hex */
   certificate?: string

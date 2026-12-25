@@ -4086,6 +4086,18 @@ These details were decided by the agent and may be revisited.
 - **Words nobody uses are removed from translations**, after a search for literals and for every template that could make a key.
 - **Exports that only their own test used are removed** with that test. Kept: seams that tests of other packages build on (`MemoryRepo`, `WithScripts`, `Local`, `Fixed`, `ReadWAV`, the signatures of telephone providers) and the lists that attack tests walk (`agentpolicy.Steps`, `agent.MayWait`).
 
+## 362. Calls through a router, stopped waits, messages about calls, what a deletion takes (2026-12-25, amends 282, 295, 333)
+
+These details were decided by the agent and may be revisited.
+
+- **A line asks to be called where its server sees it, over TCP and TLS as over UDP.** The server names the far end of the connection it holds, and a server that calls that address finds the connection. This works with a server that keeps contacts as they are. Rejected: RFC 5626 (`reg-id`, `+sip.instance`), which needs a server that supports it, while those that do not would still call the private address. When a server names no address, the account says that calls may not arrive and [SIP.md](SIP.md) says what the server must do.
+- **A stopped wait is told to its task at once**, with `stopped` and the advice not to ask for another call. A task that waits for a code of any kind is told once; for a call it is told until it has a new wait. A wait that ran out or whose task got the code is no news for waits of another kind.
+- **A message about a call or a failed SMS names who and which line, and goes with what it is about**: it closes when that is seen and is deleted when that is deleted. Since it names people now, agents and tokens read its text only when they may read conversations. A call the owner declined posts no message.
+- **Nobody knows is not "not sent".** An SMS or a mail the provider did not confirm is announced as one that may have been sent, and `mail-agent-send-get` answers `unsure` for it instead of `failed`, so that a program does not send it twice. A mail that fails after a yes is announced as an SMS is.
+- **Deleting takes the codes too**, in the same transaction, whatever deletes a message or a call.
+- **Deleted text is written over** (`secure_delete`). Measured on an Apple Silicon Mac: 5000 small writes with deletions took 0.38 to 0.44 s with it and 0.37 to 0.40 s without; deleting 10 000 messages at once took 20 ms instead of 13; deleting 80 MB of large rows took 0.19 s instead of 0.02. Before, 19 000 pieces of deleted text could be read in the test's file, afterwards none. Rejected: `fast`, which left 13 000, and a `VACUUM` now and then, which stops all writing. The write-ahead log can hold a deleted text until later writes take its place or Popcan stops; backups made before keep it as well.
+- **Not verified**: a real Asterisk with the new contact, and the panel in a browser.
+
 ## 366. The gate finds words nobody uses, and the kit's warning stands before a page is shared (2026-12-25, amends 334, 361)
 
 These details were decided by the agent and may be revisited.

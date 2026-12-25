@@ -1,8 +1,11 @@
 package app
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/api"
@@ -47,6 +50,7 @@ func (a *App) wireComms(ctx context.Context) {
 		res := inbox.InboxResult{State: inbox.ResultDone, Mail: r.Ref}
 		if err != nil {
 			res.State, res.Reason = inbox.ResultFailed, mail.FailReason(err)
+			a.allowedMailFailed(ctx, r.ItemID, err)
 		}
 		a.Surfaces.Inbox.Report(ctx, r.ItemID, res)
 		return nil
@@ -72,6 +76,26 @@ func (a *App) wireComms(ctx context.Context) {
 	a.Shell.Add(count("calls", "numbers.read", a.Surfaces.Numbers.Unread))
 	sound := a.soundPort()
 	a.wireCalls(ctx, sound, sipua.New(sipua.Options{Log: a.Log, Sound: sound, Contacts: filepath.Join(a.Config.DataDir, "sip-contacts.json")}))
+}
+
+func (a *App) allowedMailFailed(ctx context.Context, item string, cause error) {
+	m := inbox.Message{Kind: inbox.KindMessage, Sender: "Mail", SenderKey: "mail:failed", Title: "A mail you allowed was not sent", Body: mail.FailReason(cause)}
+	if errors.Is(cause, mail.ErrUnsure) {
+		m.Title = "A mail you allowed may have been sent"
+	}
+	if it, err := a.Surfaces.Inbox.Get(ctx, item); err == nil {
+		subject := ""
+		for l := range strings.Lines(it.Details) {
+			if v, ok := strings.CutPrefix(l, "Subject: "); ok {
+				subject = strings.TrimSpace(v)
+				break
+			}
+		}
+		m.Body = "To " + it.To + ". Subject: " + cmp.Or(subject, "none") + "\n" + m.Body
+	}
+	if _, err := a.Surfaces.Inbox.Post(ctx, m); err != nil {
+		a.Log.Warn("notice about a mail not kept")
+	}
 }
 
 const mailApprovalTTL = 24 * time.Hour

@@ -185,3 +185,15 @@ UPDATE inbox_items SET result = sqlc.arg(result) WHERE id = sqlc.arg(id) AND sta
 
 -- name: InboxPendingRef :many
 SELECT * FROM inbox_items WHERE asker = ? AND ref = ? AND status = 'pending' LIMIT 20;
+
+-- name: InboxEventsGone :exec
+DELETE FROM inbox_items WHERE asker = 'event'
+  AND ((substr(ref, 1, 3) = 'tc_' AND NOT EXISTS (SELECT 1 FROM tel_calls c WHERE c.id = inbox_items.ref))
+    OR (substr(ref, 1, 3) = 'tt_' AND NOT EXISTS (SELECT 1 FROM tel_threads t WHERE t.id = inbox_items.ref)));
+
+-- name: InboxEventsSeen :exec
+UPDATE inbox_items SET done_at = sqlc.arg(now), read_at = CASE WHEN read_at = 0 THEN sqlc.arg(now) ELSE read_at END
+WHERE asker = 'event' AND done_at = 0
+  AND (ref = sqlc.arg(seen)
+    OR EXISTS (SELECT 1 FROM tel_calls c WHERE c.id = inbox_items.ref AND c.seen = 1)
+    OR (substr(ref, 1, 3) = 'tt_' AND NOT EXISTS (SELECT 1 FROM tel_messages m WHERE m.thread_id = inbox_items.ref AND m.direction = 'out' AND m.status != '')));

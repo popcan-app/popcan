@@ -327,6 +327,10 @@ func TestDecliningGoesToVoicemailOrIsBusy(t *testing.T) {
 			if voicemail == "false" && o.rejection() != voice.RejectBusy {
 				t.Fatal("the caller was not told busy")
 			}
+			waitFor(t, "end of the call", func() bool { return e.svc.find(id) == nil })
+			if n := len(e.notices); n != 0 {
+				t.Fatal("notices about a declined call", n)
+			}
 		})
 	}
 }

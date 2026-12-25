@@ -275,9 +275,20 @@ func (s *Service) OnLinesGone(f func(ctx context.Context)) { s.onGone = f }
 func (s *Service) OnDropSIP(f func(ctx context.Context, sip string) error) { s.onDrop = f }
 
 func (s *Service) linesGone(ctx context.Context) {
+	if err := s.forgetTraces(ctx, s.st.Q); err != nil {
+		s.log.Warn("codes of deleted messages not deleted")
+	}
 	if s.onGone != nil {
 		s.onGone(context.WithoutCancel(ctx))
 	}
+}
+
+// forgetTraces takes what was made of deleted messages and calls: their codes and their messages in Inbox.
+func (s *Service) forgetTraces(ctx context.Context, q *db.Queries) error {
+	if err := q.SignalsForget(ctx); err != nil {
+		return err
+	}
+	return inbox.CloseEvents(ctx, q, "", s.now())
 }
 
 func b2i(b bool) int64 {
@@ -1035,6 +1046,9 @@ func (s *Service) MarkThread(ctx context.Context, id string, unread bool) error 
 	if n == 0 {
 		return ErrNotFound
 	}
+	if !unread {
+		return inbox.CloseEvents(ctx, s.st.Q, id, s.now())
+	}
 	return nil
 }
 
@@ -1046,8 +1060,10 @@ func (s *Service) DeleteThread(ctx context.Context, id string) error {
 			return err
 		}
 		var err error
-		n, err = q.TelThreadDelete(ctx, id)
-		return err
+		if n, err = q.TelThreadDelete(ctx, id); err != nil {
+			return err
+		}
+		return s.forgetTraces(ctx, q)
 	})
 	if err != nil {
 		return err
@@ -1135,6 +1151,9 @@ func (s *Service) sendNow(ctx context.Context, l db.TelLine, to, text, replaces 
 		return db.TelThread{}, true, ErrPartial
 	}
 	s.log.Info("sms sent", "line", l.ID)
+	if replaces != "" {
+		_ = inbox.CloseEvents(ctx, s.st.Q, "", s.now())
+	}
 	t, err = s.st.Q.TelThreadByPeer(ctx, db.TelThreadByPeerParams{LineID: l.ID, Peer: to})
 	return t, true, err
 }

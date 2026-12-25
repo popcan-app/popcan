@@ -81,6 +81,8 @@ type Notice struct {
 	Kind string
 	Call string
 	Line string
+	// Peer is the number or the extension's name, empty for a hidden one, and Name whose it is among the contacts.
+	Peer, Name string
 }
 
 type Options struct {
@@ -97,9 +99,11 @@ type Options struct {
 	AgentsMay func(ctx context.Context) bool
 	// WaitCode gets the codes of waits that a task opened.
 	WaitCode func(ctx context.Context, c WaitCode)
-	Dir      string
-	Now      func() time.Time
-	Log      *slog.Logger
+	// WaitStopped hears that the owner stopped the last wait of a task, or that the task has one again.
+	WaitStopped func(w WaitStop)
+	Dir         string
+	Now         func() time.Time
+	Log         *slog.Logger
 }
 
 type Service struct {
@@ -122,11 +126,12 @@ type Service struct {
 	public  publicIP
 	lookup  func(ctx context.Context, host string) ([]netip.Addr, error)
 
-	written   func(ctx context.Context, w Written)
-	agentsMay func(ctx context.Context) bool
-	waitCode  func(ctx context.Context, c WaitCode)
-	kick      chan struct{}
-	job       job
+	written     func(ctx context.Context, w Written)
+	agentsMay   func(ctx context.Context) bool
+	waitCode    func(ctx context.Context, c WaitCode)
+	waitStopped func(w WaitStop)
+	kick        chan struct{}
+	job         job
 
 	mu   sync.Mutex
 	live map[string]*liveCall
@@ -180,8 +185,11 @@ func New(o Options) *Service {
 	if o.WaitCode == nil {
 		o.WaitCode = func(context.Context, WaitCode) {}
 	}
+	if o.WaitStopped == nil {
+		o.WaitStopped = func(WaitStop) {}
+	}
 	return &Service{
-		waitCode: o.WaitCode, waitRing: wire.WaitRing, waitCall: wire.MaxWaitCall,
+		waitCode: o.WaitCode, waitStopped: o.WaitStopped, waitRing: wire.WaitRing, waitCall: wire.MaxWaitCall,
 		written: o.Written, agentsMay: o.AgentsMay, kick: make(chan struct{}, 1),
 		st: o.Store, secrets: o.Secrets, phone: o.Phone, soft: o.Softphone, settings: o.Settings, names: o.Names, notify: o.Notify,
 		lookup: lookupHost, maxCall: MaxCall, idleCall: MaxIdle,
@@ -215,23 +223,24 @@ type SipTrunkInput struct {
 }
 
 type SipTrunk struct {
-	ID           string `json:"id"`
-	Name         string `json:"name"`
-	Host         string `json:"host"`
-	Port         int    `json:"port"`
-	Transport    string `json:"transport" enum:"udp,tcp,tls"`
-	SRTP         bool   `json:"srtp"`
-	Domain       string `json:"domain,omitempty"`
-	Username     string `json:"username"`
-	AuthUser     string `json:"authUser,omitempty"`
-	HasPassword  bool   `json:"hasPassword"`
-	Line         string `json:"line,omitempty"`
-	State        string `json:"state" enum:"off,registering,registered,failed"`
-	Error        string `json:"error,omitempty" enum:"auth,unknown,host,timeout,certificate,connect,provider"`
-	RegisteredAt int64  `json:"registeredAt,omitempty"`
-	Certificate  string `json:"certificate,omitempty" doc:"SHA-256 of the certificate the server showed and Popcan does not trust, in hex"`
-	Accepted     string `json:"accepted,omitempty" doc:"SHA-256 of the one certificate the owner accepted, in hex"`
-	Created      int64  `json:"created"`
+	ID             string `json:"id"`
+	Name           string `json:"name"`
+	Host           string `json:"host"`
+	Port           int    `json:"port"`
+	Transport      string `json:"transport" enum:"udp,tcp,tls"`
+	SRTP           bool   `json:"srtp"`
+	Domain         string `json:"domain,omitempty"`
+	Username       string `json:"username"`
+	AuthUser       string `json:"authUser,omitempty"`
+	HasPassword    bool   `json:"hasPassword"`
+	Line           string `json:"line,omitempty"`
+	State          string `json:"state" enum:"off,registering,registered,failed"`
+	Error          string `json:"error,omitempty" enum:"auth,unknown,host,timeout,certificate,connect,provider"`
+	RegisteredAt   int64  `json:"registeredAt,omitempty"`
+	Certificate    string `json:"certificate,omitempty" doc:"SHA-256 of the certificate the server showed and Popcan does not trust, in hex"`
+	AddressUnknown bool   `json:"addressUnknown,omitempty" doc:"The server is reached over TCP or TLS and did not say by which address it sees this line: calls arrive only when it sends them over the connection that is open"`
+	Accepted       string `json:"accepted,omitempty" doc:"SHA-256 of the one certificate the owner accepted, in hex"`
+	Created        int64  `json:"created"`
 }
 
 func cleanTrunk(in SipTrunkInput) (SipTrunkInput, error) {
@@ -264,7 +273,7 @@ func (s *Service) toTrunk(r db.CallTrunk, a db.TelAccount, regs map[string]voice
 	if reg, ok := regs[r.AccountID]; ok {
 		t.State = string(reg.State)
 		t.Error = string(reg.Error)
-		t.Certificate = reg.Certificate
+		t.Certificate, t.AddressUnknown = reg.Certificate, reg.Unseen
 		if reg.State == voice.RegRegistered && !reg.At.IsZero() {
 			t.RegisteredAt = reg.At.Unix()
 		}
@@ -431,7 +440,12 @@ func (s *Service) DeleteTrunk(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := s.st.Q.TelAccountDelete(ctx, id); err != nil {
+	if err := s.st.Tx(ctx, func(q *db.Queries) error {
+		if _, err := q.TelAccountDelete(ctx, id); err != nil {
+			return err
+		}
+		return s.forgetTraces(ctx, q)
+	}); err != nil {
 		return err
 	}
 	if a.SecretID != "" {

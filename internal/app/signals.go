@@ -125,7 +125,7 @@ func runWork(ctx context.Context) (string, error) {
 
 func codesErr(err error) error {
 	switch {
-	case errors.Is(err, signals.ErrTimeout):
+	case errors.Is(err, signals.ErrTimeout), errors.Is(err, signals.ErrStopped):
 		return skills.ErrCodeTimeout
 	case errors.Is(err, signals.ErrDenied):
 		return skills.ErrCodeDenied

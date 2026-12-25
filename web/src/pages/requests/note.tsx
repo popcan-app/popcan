@@ -114,15 +114,13 @@ export function NoteView({ item, now, onChanged }: { item: InboxItem; now: numbe
   }
   const app = senderApp(item.senderKey)
   const shared = item.source === "system" && /^shared-page:(.+)$/.exec(item.senderKey)?.[1]
+  const talk = item.conversation ?? item.result?.thread
   const links = [
     shared && { label: t("requests.note.sharedPage"), path: `${sharedPath(shared)}/review` },
     item.taskId && { label: t("inbox.openTask"), path: taskPath(item.taskId) },
     item.chat && { label: t("inbox.openChat"), path: chatPath(item.chat) },
     item.skill && { label: t("inbox.openSkill"), path: skillPath(item.skill) },
-    item.result?.thread && {
-      label: t("requests.done.openTalk"),
-      path: `/calls/talk/${encodeURIComponent(item.result.thread)}`,
-    },
+    talk && { label: t("requests.done.openTalk"), path: `/calls/talk/${encodeURIComponent(talk)}` },
   ].filter((l): l is { label: string; path: string } => Boolean(l))
   const actions = phone && item.stale ? [] : item.actions
   return (

@@ -3788,6 +3788,8 @@ const messages: Messages = {
   "numbers.account.check": "Check for new numbers",
   "numbers.account.checkedAt": "Connected, checked at {time}",
   "numbers.account.connectedAt": "Connected since {time}",
+  "numbers.account.deaf.next": "The server did not say at which address it sees Popcan. It has to send calls over the connection Popcan signed in by. In Asterisk that is rewrite_contact=yes on the endpoint.",
+  "numbers.account.deaf.short": "Incoming calls may not arrive",
   "numbers.account.edit": "Edit the sign-in",
   "numbers.account.extension": "Add another extension",
   "numbers.account.fact.balance": "Balance",

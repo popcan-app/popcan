@@ -3803,6 +3803,8 @@ export type MessageKey =
   | "numbers.account.check"
   | "numbers.account.checkedAt"
   | "numbers.account.connectedAt"
+  | "numbers.account.deaf.next"
+  | "numbers.account.deaf.short"
   | "numbers.account.edit"
   | "numbers.account.extension"
   | "numbers.account.fact.balance"

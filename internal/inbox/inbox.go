@@ -134,6 +134,8 @@ type InboxItem struct {
 	Stale     bool           `json:"stale,omitempty" doc:"The notification is no longer on the phone; its actions and reply are gone"`
 	SignIn    string         `json:"signIn,omitempty" doc:"The sign-in request this item is the copy of"`
 
+	Conversation string `json:"conversation,omitempty" doc:"The call or the SMS conversation a message is about; conversations-get takes it"`
+
 	Asker      InboxAsker   `json:"asker"`
 	Effect     string       `json:"effect,omitempty" doc:"What a yes does, in one sentence"`
 	Warning    string       `json:"warning,omitempty" enum:"pays,sends,deletes,offline,instructions,calendar-unread,signer-changed" doc:"What about it cannot be undone or needs a careful look"`
@@ -154,15 +156,22 @@ type InboxItem struct {
 
 	PhoneOff bool `json:"deviceOff,omitempty" doc:"The owner turned the phone off; replies and actions need it on"`
 
-	Withheld bool `json:"withheld,omitempty" doc:"An app's notification with a code or a link, whose words the owner does not let this caller read"`
+	Withheld bool `json:"withheld,omitempty" doc:"An app's notification with a code or a link, or a message about a call or an SMS, whose words the owner does not let this caller read"`
 
 	CanExtend bool `json:"canExtend,omitempty" doc:"The owner may give this pending request more time"`
 
 	VoiceCode string `json:"voiceCode,omitempty" doc:"Two digits shown on a pending approval: saying \"confirm\" and them allows it by voice"`
 }
 
-// ForAgents is the item as the owner's answers let agents and tokens see it, or false. Only what apps wrote is held back.
+// ForAgents is the item as the owner's answers let agents and tokens see it, or false. Held back is what apps wrote, and
+// who called or was written to.
 func (it InboxItem) ForAgents(p agentpolicy.Policy) (InboxItem, bool) {
+	if it.Conversation != "" {
+		if _, words := p.Notice(false); !words {
+			it.Body, it.Conversation, it.Withheld = "", "", true
+		}
+		return it, true
+	}
 	if it.Source != "app" {
 		return it, true
 	}
@@ -315,6 +324,8 @@ type Message struct {
 	Body      string
 	Chat      string
 	TaskID    string
+	// Event is the call or the SMS conversation it tells about; CloseEvents closes it with that.
+	Event string
 }
 
 type InboxCounts struct {
@@ -688,11 +699,15 @@ func (s *Service) Post(ctx context.Context, m Message) (string, error) {
 	if muted, err := s.q.InboxMuted(ctx, key); err == nil && muted > 0 {
 		return "", nil
 	}
-	id := ids.New("inb_")
+	id, asker, event := ids.New("inb_"), "", textcap.Line(m.Event, maxRef)
+	if event != "" {
+		asker = eventAsker
+	}
 	err := s.insert(ctx, db.InboxInsertParams{
 		ID: id, Kind: string(m.Kind), Source: src, Sender: sender, SenderKey: key, Task: textcap.Line(m.Task, maxTitle),
 		Device: "", Title: title, Body: textcap.Clean(m.Body, maxBody), Options: "[]", Actions: "[]",
 		Thread: "[]", Status: StatusOpen, CreatedAt: s.now().Unix(), Chat: chatOf(ctx, m.Chat), TaskID: textcap.Line(m.TaskID, maxChatID),
+		Asker: asker, Ref: event,
 	})
 	return id, err
 }
@@ -757,6 +772,9 @@ func toItem(r db.InboxItem) InboxItem {
 		_ = json.Unmarshal([]byte(r.Ask), &p)
 		it.Fields, it.Payment, it.Limit = p.Fields, p.Payment, p.Limit
 		it.Effect, it.Warning, it.To, it.Quote, it.Added, it.Kept, it.Calendar = p.Effect, p.Warning, p.To, p.Quote, p.Added, p.Kept, p.Calendar
+	}
+	if r.Asker == eventAsker {
+		it.Conversation = r.Ref
 	}
 	it.Asker, it.AnsweredAt, it.AnsweredIn, it.Result = askerOf(r), r.AnsweredAt, r.AnsweredIn, resultOf(r)
 	_ = json.Unmarshal([]byte(r.Options), &it.Options)

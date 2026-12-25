@@ -265,6 +265,14 @@ test("a broken account shows on the line and offers the certificate", async () =
   expect(s.body).toEqual({ fingerprint: "4f".repeat(32) })
 })
 
+test("an account whose server does not say where it sees Popcan says what to do", async () => {
+  answers["/api/v1/calls/overview"] = { ...calls, trunks: [{ ...trunk, addressUnknown: true }] }
+  show()
+  await row("Calls for Work")
+  await until(() => dialog()?.textContent?.includes(t("numbers.account.deaf.next")), "the advice")
+  expect(dialog()?.textContent).toContain(t("numbers.account.deaf.short"))
+})
+
 test("a line is opened by its address, renamed, and its voicemail turned off", async () => {
   show("/calls/numbers?line=tl_1")
   await pressIn(t("inbox.calls.settings.voicemail.label"))

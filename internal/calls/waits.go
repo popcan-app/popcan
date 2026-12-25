@@ -83,6 +83,14 @@ type WaitCode struct {
 	Work, App, Line, Ref, Code string
 }
 
+// WaitStop says that the owner stopped the last wait of a task, or with Open that the task has a wait again.
+type WaitStop struct {
+	Work string
+	Open bool
+	// Given means that the task got a code from it before.
+	Given bool
+}
+
 type openWait struct {
 	wire.Wait
 	who    ForTask
@@ -146,6 +154,9 @@ func (s *Service) OpenWait(ctx context.Context, in WaitInput, who ForTask) (Call
 	s.waits = append(s.waits, w)
 	out := w.view()
 	s.mu.Unlock()
+	if w.Task != "" {
+		s.waitStopped(WaitStop{Work: w.Task, Open: true})
+	}
 	time.AfterFunc(wire.MaxWait, func() { s.runOut(w.ID) })
 	s.log.Info("wait for a call opened", "wait", w.ID, "line", w.Line, "mode", in.Mode)
 	s.broadcast()
@@ -204,10 +215,20 @@ func (s *Service) moveOver(gone func(*openWait) bool) {
 	}
 }
 
-// StopWait ends a wait and hangs up what it holds: a call that still rings for it or that nobody took from it.
+// StopWait ends a wait, tells its task and hangs up what it holds: a call that still rings for it or that nobody took from
+// it.
 func (s *Service) StopWait(id string) error {
-	if err := s.CloseWait(id); err != nil {
+	w, err := s.closeWait(id)
+	if err != nil {
 		return err
+	}
+	if w.Task != "" {
+		s.mu.Lock()
+		more := slices.ContainsFunc(s.waits, func(o *openWait) bool { return o.Task == w.Task })
+		s.mu.Unlock()
+		if !more {
+			s.waitStopped(WaitStop{Work: w.Task, Given: w.given != 0})
+		}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -247,17 +268,24 @@ func (s *Service) WaitForTask(ctx context.Context, in WaitInput, who ForTask) (w
 
 // CloseWait ends a wait, or takes one that ran out off the list.
 func (s *Service) CloseWait(id string) error {
+	_, err := s.closeWait(id)
+	return err
+}
+
+func (s *Service) closeWait(id string) (openWait, error) {
 	is := func(w *openWait) bool { return w.ID == id }
 	s.mu.Lock()
-	n := len(s.waits) + len(s.ranOut)
-	s.waits, s.ranOut = slices.DeleteFunc(s.waits, is), slices.DeleteFunc(s.ranOut, is)
-	closed := len(s.waits)+len(s.ranOut) < n
-	s.mu.Unlock()
-	if !closed {
-		return ErrNotFound
+	all := slices.Concat(s.waits, s.ranOut)
+	i := slices.IndexFunc(all, is)
+	if i < 0 {
+		s.mu.Unlock()
+		return openWait{}, ErrNotFound
 	}
+	w := *all[i]
+	s.waits, s.ranOut = slices.DeleteFunc(s.waits, is), slices.DeleteFunc(s.ranOut, is)
+	s.mu.Unlock()
 	s.broadcast()
-	return nil
+	return w, nil
 }
 
 // EndTaskWaits ends the waits of tasks that are over.
@@ -377,11 +405,14 @@ func (s *Service) GiveCode(ctx context.Context, id, call, typed string) error {
 	w.given, w.arrived = s.now().UnixMilli(), true
 	task, line, who := w.Task, w.Line, w.who
 	s.mu.Unlock()
-	s.waitCode(ctx, WaitCode{Work: task, App: who.App, Line: line, Ref: ids.New("heard_"), Code: code})
+	s.waitCode(ctx, WaitCode{Work: task, App: who.App, Line: line, Ref: heardRef(call), Code: code})
 	s.keepTask(ctx, id, call, who)
 	s.broadcast()
 	return nil
 }
+
+// heardRef names a code the owner typed by the call it was heard in, so that it goes with the call.
+func heardRef(call string) string { return strings.TrimPrefix(call+":"+ids.New("heard_"), ":") }
 
 // gave notes that the task got a code from a call of its wait. The caller holds Service.mu.
 func (w *openWait) gave(call string, at time.Time) bool {

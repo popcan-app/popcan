@@ -1,6 +1,7 @@
 package numbers
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -185,12 +186,13 @@ func (s *Service) report(ctx context.Context, item string, res inbox.InboxResult
 
 func (s *Service) approvedFailed(ctx context.Context, p db.TelPending, cause error) (conversation string) {
 	l, err := s.st.Q.TelLineGet(ctx, p.LineID)
-	thread := ""
+	thread, kept := "", true
 	if err == nil {
 		if !errors.Is(cause, ErrPartial) {
 			m := telephony.Message{Direction: telephony.Out, From: l.Number, To: p.Peer, Text: p.Text, At: s.now()}
 			if _, err := s.ingestAs(ctx, l, m, storing{source: "sent", status: unsentStatus(cause)}); err != nil {
 				s.log.Warn("failed sms not recorded", "line", l.ID)
+				kept = false
 			}
 		}
 		if t, err := s.st.Q.TelThreadByPeer(ctx, db.TelThreadByPeerParams{LineID: l.ID, Peer: telephony.Normalize(p.Peer)}); err == nil {
@@ -200,17 +202,35 @@ func (s *Service) approvedFailed(ctx context.Context, p db.TelPending, cause err
 	if s.approvals == nil {
 		return thread
 	}
-	body := "Line " + p.LineID
-	if thread != "" {
-		body += ", conversation " + thread
+	to := p.Peer
+	if name := s.contactNames(ctx)[telephony.Normalize(p.Peer)]; name != "" {
+		to = name + " (" + p.Peer + ")"
+	}
+	body := "To " + to
+	if name := cmp.Or(l.Label, l.Number); name != "" {
+		body += " from " + name
 	}
 	body += ". " + failReason(cause) + "."
+	event := thread
+	if !kept {
+		event = ""
+	}
 	if _, err := s.approvals.Post(ctx, inbox.Message{
-		Kind: inbox.KindMessage, Sender: "Numbers", SenderKey: "numbers:failed", Title: "An SMS you allowed was not sent", Body: body,
+		Kind: inbox.KindMessage, Sender: "Numbers", SenderKey: "numbers:failed", Title: failTitle(cause), Body: body, Event: event,
 	}); err != nil {
 		s.log.Warn("numbers inbox message failed", "line", p.LineID)
 	}
 	return thread
+}
+
+func failTitle(cause error) string {
+	switch {
+	case errors.Is(cause, ErrUnsure):
+		return "An SMS you allowed may have been sent"
+	case errors.Is(cause, ErrPartial):
+		return "Only part of an SMS you allowed was sent"
+	}
+	return "An SMS you allowed was not sent"
 }
 
 func unsentStatus(cause error) string {

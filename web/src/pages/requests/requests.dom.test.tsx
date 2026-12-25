@@ -522,6 +522,16 @@ test("a notice about a waiting shared page leads to its new version", async () =
   await until(() => location.pathname === "/shared-pages/poll/review", "the new version")
 })
 
+test("a message about a call leads to its conversation", async () => {
+  items = [
+    { ...base, kind: "message", source: "system", sender: "Calls", senderKey: "calls:missed", conversation: "tc_1" },
+  ]
+  history.replaceState(null, "", "/inbox/inb_1")
+  show(<Inbox match={{ params: { id: "inb_1" }, query: new URLSearchParams() }} />)
+  await click(await find(t("requests.done.openTalk")))
+  await until(() => location.pathname === "/calls/talk/tc_1", "the conversation")
+})
+
 test("the settings of the Inbox name who is muted and bring them back", async () => {
   items = []
   openPage("/inbox")

@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/page"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/telephony"
@@ -388,7 +389,10 @@ func (s *Service) MarkConversation(ctx context.Context, id string, unread bool) 
 					return err
 				}
 			}
-			return q.ConversationSeen(ctx, db.ConversationSeenParams{LineID: t.line, Peer: t.peer})
+			if err := q.ConversationSeen(ctx, db.ConversationSeenParams{LineID: t.line, Peer: t.peer}); err != nil {
+				return err
+			}
+			return inbox.CloseEvents(ctx, q, h.Thread, s.now())
 		}
 		if h.Unread+h.Unseen > 0 {
 			return nil
@@ -442,9 +446,11 @@ func (s *Service) DropConversation(ctx context.Context, id, what string) error {
 			if err := q.TelGoneCalls(ctx, db.TelGoneCallsParams{At: now.Unix(), Line: t.line, Peer: t.peer, Since: since}); err != nil {
 				return err
 			}
-			calls, err = q.ConversationDropCalls(ctx, db.ConversationDropCallsParams{LineID: t.line, Peer: t.peer})
+			if calls, err = q.ConversationDropCalls(ctx, db.ConversationDropCallsParams{LineID: t.line, Peer: t.peer}); err != nil {
+				return err
+			}
 		}
-		return err
+		return s.forgetTraces(ctx, q)
 	})
 	if err != nil {
 		return err
@@ -455,6 +461,14 @@ func (s *Service) DropConversation(ctx context.Context, id, what string) error {
 	}
 	s.log.Info("conversation deleted", "line", t.line, "calls", len(calls))
 	return nil
+}
+
+// forgetTraces takes what was made of deleted messages and calls: their codes and their messages in Inbox.
+func (s *Service) forgetTraces(ctx context.Context, q *db.Queries) error {
+	if err := q.SignalsForget(ctx); err != nil {
+		return err
+	}
+	return inbox.CloseEvents(ctx, q, "", s.now())
 }
 
 func (s *Service) talking(t talkKey) bool {

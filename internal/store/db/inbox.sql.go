@@ -197,6 +197,35 @@ func (q *Queries) InboxDrop(ctx context.Context, arg InboxDropParams) (int64, er
 	return result.RowsAffected()
 }
 
+const inboxEventsGone = `-- name: InboxEventsGone :exec
+DELETE FROM inbox_items WHERE asker = 'event'
+  AND ((substr(ref, 1, 3) = 'tc_' AND NOT EXISTS (SELECT 1 FROM tel_calls c WHERE c.id = inbox_items.ref))
+    OR (substr(ref, 1, 3) = 'tt_' AND NOT EXISTS (SELECT 1 FROM tel_threads t WHERE t.id = inbox_items.ref)))
+`
+
+func (q *Queries) InboxEventsGone(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, inboxEventsGone)
+	return err
+}
+
+const inboxEventsSeen = `-- name: InboxEventsSeen :exec
+UPDATE inbox_items SET done_at = ?1, read_at = CASE WHEN read_at = 0 THEN ?1 ELSE read_at END
+WHERE asker = 'event' AND done_at = 0
+  AND (ref = ?2
+    OR EXISTS (SELECT 1 FROM tel_calls c WHERE c.id = inbox_items.ref AND c.seen = 1)
+    OR (substr(ref, 1, 3) = 'tt_' AND NOT EXISTS (SELECT 1 FROM tel_messages m WHERE m.thread_id = inbox_items.ref AND m.direction = 'out' AND m.status != '')))
+`
+
+type InboxEventsSeenParams struct {
+	Now  int64
+	Seen string
+}
+
+func (q *Queries) InboxEventsSeen(ctx context.Context, arg InboxEventsSeenParams) error {
+	_, err := q.db.ExecContext(ctx, inboxEventsSeen, arg.Now, arg.Seen)
+	return err
+}
+
 const inboxExpire = `-- name: InboxExpire :execrows
 UPDATE inbox_items SET status = 'expired', answered_at = ? WHERE id = ? AND status = 'pending'
 `

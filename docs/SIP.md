@@ -1,0 +1,20 @@
+# Your own SIP server
+
+Popcan signs in to a SIP server like a phone (Calls and messages, Numbers, Accounts). The line works through address translation and needs no port of Popcan open for SIP; the sound comes through UDP port 20000 ([README](../README.md)).
+
+## How calls find Popcan
+
+Popcan runs in a container, so its own address means nothing to a server outside. It takes the address the server names in its answer to the sign-in (`received` and `rport` of the `Via` header, RFC 3581) and asks to be called there:
+
+- **UDP:** the address and port the router gave Popcan.
+- **TCP and TLS:** the far end of the connection Popcan signed in by. No new connection can be opened to it. The server has to use the one that is open, as RFC 5923 describes, and a server that looks for an open connection to the address of the contact finds it.
+
+A connection that ends is opened and signed in anew within seconds.
+
+## When calls do not arrive
+
+The account says "Incoming calls may not arrive" when a server over TCP or TLS did not name an address. A server can also name one and still not use the open connection; Popcan cannot see that. In both cases the server has to send calls over the connection the sign-in came by:
+
+- **Asterisk** (`pjsip.conf`): `rewrite_contact=yes`, and for UDP also `force_rport=yes`, on the endpoint.
+- **Another server:** look for the setting for phones behind NAT that replaces the contact of a sign-in with the address it came from.
+- A proxy or load balancer in front of the server has to keep the connection and pass calls back through it.

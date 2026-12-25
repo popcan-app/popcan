@@ -236,6 +236,13 @@ test("a conversation opens beside the list, with messages and calls in one line 
   await wasAsked('PATCH /api/v1/conversations/th_1 {"unread":false}')
 })
 
+test("a message that failed is seen by opening its conversation", async () => {
+  const failed = text("m1", "On my way", { direction: "out", status: "failed" })
+  answers["GET /api/v1/conversations/th_1"] = talk([failed], { unread: 0 })
+  open("/calls/talk/th_1")
+  await wasAsked('PATCH /api/v1/conversations/th_1 {"unread":false}')
+})
+
 test("on a narrow screen a conversation stands alone and has a way back", async () => {
   open("/calls", true)
   await click(await talkRow())

@@ -44,7 +44,8 @@ export function useTalk(id: string, at: string | undefined, onSeen: () => void):
     const before = seen.current
     const now = data.events.map((e) => e.id).join(" ")
     seen.current = now
-    if (data.unread === 0 || now === before) return
+    const failed = data.events.some((e) => e.sms?.direction === "out" && e.sms.status !== undefined)
+    if ((data.unread === 0 && !failed) || now === before) return
     conversationsUpdate({ id }, { unread: false })
       .then(() => told())
       .catch(() => {

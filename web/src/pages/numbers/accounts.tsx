@@ -217,6 +217,12 @@ export function AccountDialog({
                   : t(`numbers.link.${state.link}`)}
               </StatusLabel>
             )}
+            {!state.trouble && trunk?.addressUnknown && (
+              <>
+                <Wrong>{t("numbers.account.deaf.short")}</Wrong>
+                <Quiet>{t("numbers.account.deaf.next")}</Quiet>
+              </>
+            )}
           </div>
           <dl className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-2.5 border-y border-border py-4 text-sm">
             {sip ? (

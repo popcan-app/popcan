@@ -277,7 +277,7 @@ func TestApprovedSendFailureIsReported(t *testing.T) {
 			msg = &items[i]
 		}
 	}
-	if msg == nil || !strings.Contains(msg.Body, line.ID) || !strings.Contains(msg.Body, d.ID) || strings.Contains(msg.Body+msg.Title, "Secret") {
+	if msg == nil || msg.Body != "To +15550142 from "+line.Label+". The provider did not take the message." || msg.Conversation != d.ID || strings.Contains(msg.Body+msg.Title, "Secret") {
 		t.Fatalf("owner not told %+v", msg)
 	}
 	if u, _ := e.svc.Usage(ctx); u.Sent != 0 || len(e.spendRows(t)) != 0 {
@@ -304,7 +304,7 @@ func TestApprovedSendForReleasedLine(t *testing.T) {
 	items, _, _ := e.inbox.List(ctx, inbox.FilterAll, "", 50)
 	found := false
 	for _, x := range items {
-		found = found || (x.Kind == inbox.KindMessage && strings.Contains(x.Body, line.ID) && strings.Contains(x.Body, "no longer exists"))
+		found = found || (x.Kind == inbox.KindMessage && x.Body == "To +15550142. The line no longer exists.")
 	}
 	if !found || e.sentCount() != 0 {
 		t.Fatalf("owner not told about a line that went away: %+v", items)

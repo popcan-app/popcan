@@ -345,3 +345,50 @@ func TestATaskThatEndsTakesItsWaitsWithIt(t *testing.T) {
 		t.Fatalf("%+v", l)
 	}
 }
+
+func TestATaskHearsThatTheOwnerStoppedItsLastWait(t *testing.T) {
+	t.Parallel()
+	e := setup(t)
+	var got []WaitStop
+	e.svc.waitStopped = func(w WaitStop) { got = append(got, w) }
+	line := e.trunk(t, SipTrunkInput{}).Line
+	open := func(mode string, who ForTask) string {
+		t.Helper()
+		w, err := e.svc.OpenWait(t.Context(), WaitInput{Line: line, Mode: mode}, who)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return w.ID
+	}
+	stop := func(id string) {
+		t.Helper()
+		if err := e.svc.StopWait(id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	task := ForTask{Work: "w_1"}
+	stop(open("number", ForTask{}))
+	first, second := open("number", task), open("voice", task)
+	stop(first)
+	if len(got) != 2 || !got[0].Open || !got[1].Open {
+		t.Fatalf("%+v", got)
+	}
+	stop(second)
+	if len(got) != 3 || got[2] != (WaitStop{Work: "w_1"}) {
+		t.Fatalf("%+v", got)
+	}
+	third := open("voice", task)
+	if err := e.svc.GiveCode(t.Context(), third, "", "4829"); err != nil {
+		t.Fatal(err)
+	}
+	stop(third)
+	if len(got) != 5 || got[4] != (WaitStop{Work: "w_1", Given: true}) {
+		t.Fatalf("%+v", got)
+	}
+	e.svc.EndTaskWaits(func(string) bool { return false })
+	_ = open("voice", task)
+	e.svc.EndTaskWaits(func(string) bool { return false })
+	if len(got) != 6 {
+		t.Fatalf("a task that is over was told: %+v", got)
+	}
+}

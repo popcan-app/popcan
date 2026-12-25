@@ -250,8 +250,9 @@ func (s *Service) finish(ctx context.Context, c *liveCall, status string, why wi
 		s.log.Warn("call log failed", "call", c.id)
 	}
 	s.update(c, func() { c.status, c.reason, c.ended = "ended", shownReason(why), s.now() })
-	if c.dir == "in" && c.wait == "" && (status == "missed" || status == "voicemail") {
-		s.notify(ctx, Notice{Kind: status, Call: c.id, Line: c.line})
+	if c.dir == "in" && c.wait == "" && (status == "missed" && kept != wire.EndDeclined || status == "voicemail") {
+		name, _ := nameOf(s.names(ctx), c.peer)
+		s.notify(ctx, Notice{Kind: status, Call: c.id, Line: c.line, Peer: c.peer, Name: name})
 	}
 }
 
