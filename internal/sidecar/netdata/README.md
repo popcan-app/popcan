@@ -58,7 +58,8 @@ appears), a failed IPv4 bind or an IPv6 port someone else holds is reported as a
   sidecar's own interface addresses is reset before anything is dialled, whatever exit was chosen.
 - **Owner.** sock_diag (`NETLINK_INET_DIAG`): TCP by the exact tuple, UDP by a dump matched on the asking socket's
   address and port (both families, so dual-stack sockets are found); `/proc/net/{tcp,udp}{,6}` as the fallback. The
-  overflow uid 65534 and failures are misses and decide as uid -1, which `Decide` blocks while any app-specific
+  overflow uid 65534, sockets their app already closed (the kernel names root and no inode for them), connections without
+  an original destination and failures are misses and decide as uid -1, which `Decide` blocks while any app-specific
   policy exists. Nothing is cached: a client port can be reused by another uid as soon as a connection closes.
 - **The app decides, not the port.** Which listener a lookup or a connection arrives at never changes where it goes: the
   uid is looked up for every query (each one of a DNS-over-TCP connection too) and for every connection, on all four

@@ -45,6 +45,9 @@ func validUID(uid int, ok bool) (int, bool) {
 }
 
 func (o *sysOwners) TCP(peer, dst netip.AddrPort) (int, bool) {
+	if !dst.IsValid() {
+		return -1, false
+	}
 	o.slot <- struct{}{}
 	defer func() { <-o.slot }()
 	uid, ok := validUID(diagTCP(peer, dst))
@@ -118,6 +121,9 @@ func procOwner(r io.Reader, local, remote netip.AddrPort) (int, bool) {
 		if err != nil {
 			return -1, false
 		}
+		if uid == 0 && (len(f) < 10 || f[9] == "0") {
+			continue
+		}
 		return uid, true
 	}
 	return -1, false
@@ -159,6 +165,7 @@ func procAddr(s string) (netip.AddrPort, error) {
 const (
 	diagReqLen = 16 + 56
 	diagMsgUID = 16 + 64
+	diagMsgIno = diagMsgUID + 4
 )
 
 func diagRequest(proto uint8, peer, dst netip.AddrPort, dump bool, seq uint32) []byte {
@@ -235,7 +242,7 @@ func diagParse(buf []byte, seq uint32, local netip.AddrPort) (int, diagResult) {
 		default:
 			continue
 		}
-		if n < diagMsgUID+4 {
+		if n < diagMsgIno+4 {
 			continue
 		}
 		body := msg[16:]
@@ -245,7 +252,11 @@ func diagParse(buf []byte, seq uint32, local netip.AddrPort) (int, diagResult) {
 		if local.IsValid() && (sport != local.Port() || !localMatch(src, local.Addr())) {
 			continue
 		}
-		return int(binary.NativeEndian.Uint32(msg[diagMsgUID:])), diagFound
+		uid := int(binary.NativeEndian.Uint32(msg[diagMsgUID:]))
+		if uid == 0 && binary.NativeEndian.Uint32(msg[diagMsgIno:]) == 0 {
+			continue
+		}
+		return uid, diagFound
 	}
 	return -1, diagMore
 }

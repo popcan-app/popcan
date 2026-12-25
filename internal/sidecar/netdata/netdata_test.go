@@ -1026,6 +1026,15 @@ func TestProcOwner(t *testing.T) {
 			t.Fatalf("reused tuple decided as uid %d, want %s", got, uid)
 		}
 	}
+	if _, ok := o.TCP(peer, netip.AddrPort{}); ok {
+		t.Fatal("a connection without a destination has an owner")
+	}
+	for inode, want := range map[string]bool{"0": false, "7": true} {
+		line := "h\n 0: 0F02000A:D431 0C6433C6:01BB 06 0:0 0:0 0 0 0 " + inode + "\n"
+		if uid, ok := procOwner(strings.NewReader(line), peer, dst); ok != want || ok && uid != 0 {
+			t.Fatalf("inode %s: uid %d, %v", inode, uid, ok)
+		}
+	}
 	if uid, ok := validUID(overflowUID, true); ok || uid != -1 {
 		t.Fatal("overflow uid accepted")
 	}
@@ -1047,6 +1056,14 @@ func TestDiagWire(t *testing.T) {
 	copy(msg[24:], []byte{10, 0, 2, 15})
 	binary.NativeEndian.PutUint32(msg[diagMsgUID:], uidShop)
 	if uid, res := diagParse(msg, 7, peer); res != diagFound || uid != uidShop {
+		t.Fatal(uid, res)
+	}
+	binary.NativeEndian.PutUint32(msg[diagMsgUID:], 0)
+	if uid, res := diagParse(msg, 7, peer); res != diagMore {
+		t.Fatal("a closed socket belongs to root", uid, res)
+	}
+	binary.NativeEndian.PutUint32(msg[diagMsgIno:], 9)
+	if uid, res := diagParse(msg, 7, peer); res != diagFound || uid != 0 {
 		t.Fatal(uid, res)
 	}
 	if _, res := diagParse(msg, 8, peer); res == diagFound {
