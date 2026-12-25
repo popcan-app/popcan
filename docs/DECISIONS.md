@@ -3784,13 +3784,14 @@ The owner approved the drawn screens; the details here were decided by the agent
 
 - **The first setup is `/setup` with nine steps**, each at `/setup?step=<name>`: Welcome, Your account, Accessibility, Google and apps, Turning on, AI agent, What you allow, Passwords, Ready. The link's token stays in the hash and leaves the address with the account. The server keeps which steps were left; the panel keeps nothing.
 - **An answer is sent when its step is left**, not before. A key or a password is never kept for a step that was not left. The two agreements open one after the other on Continue, and refusing one leaves its service off.
+- **Coming back changes only what is answered.** Answers about agents that fit neither choice stay as they are until the owner picks one, and a compact or standard look from Settings stays until something bigger is asked for.
 - **Setup goes on without a phone.** A failed check of the server, a full disk or a download that stopped can wait; Ready and Home then name the phone first.
 - **The panel no longer asks for the first answer about Google services and Popcan Store before anything else.** They are off until the setup asks, and Home shows Continue setup. Only a text that was accepted and has changed stands before the panel, one service at a time.
 - **Consents have texts of their own**, `appsV1` and `stashV1`, held by a hash in the tests like the agreements. A panel older than the text in force does not consent to it. Another receiver of what an agent sees asks for the rules again.
 - **What Popcan looks like can be chosen from the first page** and is written to the account once there is one. Answers about accessibility write settings only after the owner touched them.
 - **Reading app traffic and giving apps their permissions are on from the start**, each with a sentence that says what that means, and off with one switch in the same step.
 - **How the store signs in is not asked in the setup**, because the phone has to run for it. Ready links to the page that does it.
-- **Home shows a sentence in place of the task field** while the owner was never asked about an agent.
+- **Home shows a sentence in place of the task field** while the owner was never asked about an agent and turned none on in Settings.
 - **What is typed in a chat, a task or an SMS is held in the memory of the tab** when the sign-in ends, and is back after the next one. It is not written to the browser's storage, so a reload loses it.
 - **The restart page** appears in the tab that asked for the restart and goes away when a server with a later start answers. After 3 minutes it says that this takes longer than usual.
 - **Not built**: a second step after the password, what exactly changed in an agreement, how many minutes a download still takes.

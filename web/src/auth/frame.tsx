@@ -148,6 +148,14 @@ export function Command({ children }: { children: string }) {
   )
 }
 
+/** The last step of a new link, whose address the server may know only as localhost. */
+export const openLink = (say: string): ReactNode => (
+  <>
+    <span>{say}</span>
+    <span className="text-sm text-muted-foreground">{t("auth.console.local")}</span>
+  </>
+)
+
 export function Steps({ items }: { items: readonly ReactNode[] }) {
   return (
     <ol className="grid min-w-0 gap-5">

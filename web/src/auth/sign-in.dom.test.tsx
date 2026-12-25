@@ -106,6 +106,7 @@ test("a dead recovery link shows how to get another one", async () => {
   app = mount(<RecoverLink passkeys={0} onDone={() => undefined} />)
   await heading("This link no longer works")
   expect(document.body.textContent).toContain("podman exec popcan popcan recover-link")
+  expect(document.body.textContent).toContain("starts with localhost")
 })
 
 test("an open text is held when the sign-in ends and comes back", async () => {

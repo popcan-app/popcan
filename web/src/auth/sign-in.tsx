@@ -16,6 +16,7 @@ import {
   Command,
   Entry,
   Form,
+  openLink,
   Problem,
   RECOVER_COMMAND,
   Secret,
@@ -145,13 +146,13 @@ function InAgain({ kept, onDone }: { kept: boolean; onDone: (to?: string) => voi
   )
 }
 
-const consoleSteps = (last: string) => [
+const consoleSteps = () => [
   t("auth.console.signIn"),
   <>
     <span>{t("auth.console.run")}</span>
     <Command>{RECOVER_COMMAND}</Command>
   </>,
-  last,
+  openLink(t("auth.console.open")),
 ]
 
 export interface SignInProps {
@@ -380,7 +381,7 @@ export function SignIn({ passkeys, ended = false, kept = false, start, onDone }:
     case "console":
       return (
         <Entry step={step} art="console" kept={kept} title={t("auth.console.title")} text={t("auth.console.text")}>
-          <Steps items={consoleSteps(t("auth.console.open"))} />
+          <Steps items={consoleSteps()} />
           <Actions>
             <Side onClick={() => to("code")}>{t("auth.console.found")}</Side>
             {back}
@@ -460,7 +461,7 @@ export function RecoverLink({ passkeys, onDone }: { passkeys: number; onDone: ()
             <span>{t("auth.deadLink.make")}</span>
             <Command>{RECOVER_COMMAND}</Command>
           </>,
-          t("auth.deadLink.open"),
+          openLink(t("auth.deadLink.open")),
         ]}
       />
       <Actions>
