@@ -77,3 +77,17 @@ func FuzzParse(f *testing.F) {
 		}
 	})
 }
+
+func TestACommaInsideAnAddressIsNoOtherSite(t *testing.T) {
+	for in, want := range map[string]string{
+		"https://shop.example/login?ids=1,bank.example":         "shop.example",
+		"https://shop.example/a,b":                              "shop.example",
+		"https://shop.example/?to=1,https://bank.example":       "shop.example",
+		"https://shop.example, https://www.shop.example/log-in": "shop.example www.shop.example",
+		"shop.example": "shop.example",
+	} {
+		if sites, _ := Places(in); strings.Join(sites, " ") != want {
+			t.Errorf("%s: %q", in, sites)
+		}
+	}
+}

@@ -153,14 +153,23 @@ func hostOf(u string) string {
 
 func Host(u string) string { return hostOf(u) }
 
-// Places are the sites and apps of a url column, which may hold several, comma-separated.
+// Places are the sites and apps of a url column, which may hold several, comma-separated. After the first one each needs
+// its scheme, and nothing after a query counts: a comma inside an address must not bind the login to another site.
 func Places(urls string) (sites, apps []string) {
+	first := true
 	for u := range strings.SplitSeq(urls, ",") {
 		u = strings.TrimSpace(u)
+		if !first && !strings.Contains(u, "://") {
+			continue
+		}
+		first = false
 		if app, ok := strings.CutPrefix(u, AppScheme); ok {
 			apps = append(apps, strings.TrimSuffix(app, "/"))
 		} else if h := hostOf(u); h != "" {
 			sites = append(sites, h)
+		}
+		if strings.ContainsAny(u, "?#") {
+			break
 		}
 	}
 	return sites, apps
