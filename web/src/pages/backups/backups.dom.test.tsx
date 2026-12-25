@@ -5,6 +5,7 @@ import { click, mount, press, settle, until, type Mounted } from "../../testing/
 
 void mock.module("../../lib/capture.worklet.ts?worker&url", () => ({ default: "" }))
 const { StatusProvider } = await import("../../shell/status")
+const { FailureLine } = await import("../../shell/failures")
 const { t } = await import("../../i18n")
 const { default: Backups } = await import("./index")
 const { CopiesPage } = await import("../phone/copies")
@@ -262,4 +263,56 @@ test("the space page warns when the next backup has no room", async () => {
   open(<SpacePage {...props} />, true)
   await shows(t("apps.phone.space.onlyFree", { size: "3 B" }))
   await button(t("apps.phone.space.freeUp"))
+})
+
+test("a backup whose key does not fit any more asks for the saved one", async () => {
+  answers["POST backups/bk_1/restore"] = () => json({ detail: "no" }, 422)
+  open(<Backups />)
+  await click(await button(t("backups.list.restoreOf", { when: "" }).trim()))
+  await click(await button(t("backups.restore.confirm"), await dialog()))
+  await shows(t("backups.restore.keyHint"))
+})
+
+test("a restart that needs a new sign-in is followed all the same", async () => {
+  st = { ...st, pendingRestore: "bk_1" }
+  answers["POST system/restart"] = () => json({ detail: "sign in" }, 428)
+  open(
+    <>
+      <Backups />
+      <FailureLine />
+    </>,
+  )
+  await click(await button(t("backups.hero.restart")))
+  await click(await button(t("backups.restart.do"), await dialog()))
+  await shows(t("app.reauth.title"))
+  answers["POST system/restart"] = () => json({})
+  answers["POST session/password"] = () => json({})
+  document.querySelector("[role=dialog] form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+  await shows(t("backups.hero.restarting"))
+})
+
+test("a copy that was not brought back is told also to who comes later, until it is read", async () => {
+  st = {
+    ...st,
+    lastRestore: {
+      id: "ph_1",
+      devicesSkipped: false,
+      needsRestart: false,
+      phoneOnly: true,
+      finished: 9,
+      error: "failed",
+    },
+  }
+  open(<CopiesPage {...props} />)
+  await shows(t("apps.phone.copies.restoreFailed"))
+  await click(await button(t("common.action.done")))
+  app?.unmount()
+  open(<CopiesPage {...props} />)
+  await shows(t("apps.phone.copies.about"))
+})
+
+test("room for a backup but not for a copy of the phone says only that", async () => {
+  st = { ...st, needed: 1, phoneNeeded: 50 }
+  open(<SpacePage {...props} />)
+  await shows(t("apps.phone.space.lowCopyOnly", { total: "100 B", needed: "50 B" }))
 })

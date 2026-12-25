@@ -23,7 +23,7 @@ export function RestoreDialog({
   const [typed, setTyped] = useState("")
   const [wrong, setWrong] = useState(false)
   const [busy, setBusy] = useState(false)
-  const asks = !of.keyHere
+  const [asks, setAsks] = useState(!of.keyHere)
   const missing = of.contents.filter((c) => c.missing).length
   const time = momentOf(of.created, now)
   const start = () => {
@@ -33,7 +33,8 @@ export function RestoreDialog({
         await backupsRestore({ id: of.id }, asks ? { recoveryKey: typed.trim() } : {})
       } catch (e) {
         if (!(e instanceof ApiError) || e.status !== 422) throw e
-        setWrong(true)
+        setWrong(asks)
+        setAsks(true)
         return
       }
       onStarted()

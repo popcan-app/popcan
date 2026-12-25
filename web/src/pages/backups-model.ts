@@ -122,10 +122,16 @@ export interface Restored {
 }
 
 /** Follows a restore asked for in this browser: it counts once it waited for the restart, and no more when it was given up. */
-export function followed(r: Restored | undefined, pending: string | undefined, started: number | undefined) {
+export function followed(
+  r: Restored | undefined,
+  pending: string | undefined,
+  started: number | undefined,
+  /** Whether the start was read after what is pending: the two answers of a restart come one by one. */
+  later: boolean,
+) {
   if (!r || r.seen || started === undefined) return r
   if (pending === r.id) return r.ready ? r : { ...r, ready: true }
-  return r.ready && !pending && started === r.started ? undefined : r
+  return r.ready && later && !pending && started === r.started ? undefined : r
 }
 
 export type HeroKind =

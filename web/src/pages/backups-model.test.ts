@@ -172,10 +172,11 @@ test("a restore is told as done only after Popcan started anew with it ready", (
 
 test("a restore that was given up or never became ready is not told as done", () => {
   const r = { id: "bk_1", created: at, foreign: false, started: 5 }
-  expect(followed(r, "bk_1", 5)?.ready).toBe(true)
-  expect(followed(r, undefined, 6)).toBe(r)
+  expect(followed(r, "bk_1", 5, true)?.ready).toBe(true)
+  expect(followed(r, undefined, 6, true)).toBe(r)
   const ready = { ...r, ready: true }
-  expect(followed(ready, undefined, 5)).toBeUndefined()
-  expect(followed(ready, undefined, 6)).toBe(ready)
-  expect(followed(ready, undefined, undefined)).toBe(ready)
+  expect(followed(ready, undefined, 5, false)).toBe(ready)
+  expect(followed(ready, undefined, 5, true)).toBeUndefined()
+  expect(followed(ready, undefined, 6, true)).toBe(ready)
+  expect(followed(ready, undefined, undefined, true)).toBe(ready)
 })

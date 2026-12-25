@@ -23,6 +23,7 @@ import { useReloadOn } from "../apps/parts"
 import { copySize, splitDone, whyOf } from "../backups-model"
 import { Act, alertClass, Column, Hero, momentOf, Row, Rows, rowTime, Section } from "../backups/bits"
 import { BrokenList } from "../backups/list"
+import { readFailed, writeFailed } from "../backups/restored"
 import { phonePath } from "../phone-view"
 import { copiesState } from "./copies-model"
 import { PhoneHead, type PhoneProps } from "./parts"
@@ -187,7 +188,7 @@ export function CopiesPage({ device, overview, reload }: PhoneProps) {
   const st = status.data
   const items = list.data?.items ?? []
   const ended = st?.lastRestore?.finished ?? 0
-  if (st && since === undefined) setSince(ended)
+  if (st && since === undefined) setSince(st.lastRestore?.error ? readFailed() : ended)
   const working =
     device.work !== undefined || Boolean(st?.restoring) || items.some((b) => b.status === "running") || busy
   if (quick !== working) setQuick(working)
@@ -227,7 +228,10 @@ export function CopiesPage({ device, overview, reload }: PhoneProps) {
             since={since ?? ended}
             now={now}
             onSave={() => setAsked({ kind: "save" })}
-            onDone={() => setSince(ended)}
+            onDone={() => {
+              writeFailed(ended)
+              setSince(ended)
+            }}
           />
         ) : error ? (
           <LoadError {...kitProps.loadError} onRetry={again} />

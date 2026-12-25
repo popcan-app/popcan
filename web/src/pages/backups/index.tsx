@@ -94,7 +94,7 @@ export default function Page() {
   if (quick !== working) setQuick(working)
 
   const pending = st?.pendingRestore
-  const kept = st ? followed(restored, pending, started) : restored
+  const kept = st ? followed(restored, pending, started, (restart.updated ?? 0) > (status.updated ?? 0)) : restored
   if (kept !== restored) setRestored(kept)
   useEffect(() => writeRestored(restored), [restored])
   useEffect(() => {
@@ -130,9 +130,11 @@ export default function Page() {
   }
   const restartNow = () => {
     if (started === undefined) return
-    void attempt(() => systemRestart()).then((ok) => {
-      if (ok) setRestarting(started)
-      else restart.reload()
+    void attempt(async () => {
+      await systemRestart()
+      setRestarting(started)
+    }).then((ok) => {
+      if (!ok) restart.reload()
     })
   }
 

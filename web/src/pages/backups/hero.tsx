@@ -213,7 +213,9 @@ export function BackupsHero(p: HeroProps) {
           }
         >
           <p>{t("backups.hero.stoppedText")}</p>
-          {good ? <p>{t("backups.hero.stoppedLast", { time: goodAt })}</p> : null}
+          {good ? (
+            <p>{t(good.keyHere ? "backups.hero.lastGood" : "backups.hero.stoppedLast", { time: goodAt })}</p>
+          ) : null}
         </Hero>
       )
     case "failed": {

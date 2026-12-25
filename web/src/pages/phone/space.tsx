@@ -219,7 +219,10 @@ export function SpacePage({ device, overview, live, reload }: PhoneProps) {
             {total === 0 ? null : low ? (
               <p>
                 {phoneNeeded > freeBytes
-                  ? t("apps.phone.space.lowCopy", { total: bytes(total), needed: bytes(phoneNeeded) })
+                  ? t(needed > freeBytes ? "apps.phone.space.lowCopy" : "apps.phone.space.lowCopyOnly", {
+                      total: bytes(total),
+                      needed: bytes(phoneNeeded),
+                    })
                   : t("apps.phone.space.low", { total: bytes(total) })}
               </p>
             ) : packed ? (
