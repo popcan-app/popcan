@@ -74,6 +74,12 @@ describe("the form of a mailbox", () => {
     const imap = { host: "mail.example.com", port: 143, security: "starttls", username: "alex" } as const
     expect(inputOf(formOf(acc({ imap }))).imap).toEqual(imap)
   })
+  test("a saved mailbox keeps a sending name that differs from the one for reading", () => {
+    const imap = { host: "mail.example.com", port: 993, security: "tls", username: "alex" } as const
+    const smtp = { host: "mail.example.com", port: 465, security: "tls", username: "alex@example.com" } as const
+    expect(inputOf(formOf(acc({ imap, smtp })), false).smtp).toEqual(smtp)
+    expect(inputOf(formOf(acc({ imap, smtp: { ...smtp, username: "alex" } }))).smtp?.username).toBe("alex")
+  })
   test("mailboxes that open only through a sign-in page", () => {
     expect(needsSignInPage("alex@outlook.com")).toBe(true)
     expect(needsSignInPage("alex@example.com")).toBe(false)

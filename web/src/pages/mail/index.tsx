@@ -1,12 +1,12 @@
 import { Button, cn, Empty, LoadError, PhoneLayout } from "@popcan/ui"
 import { useState, type ReactNode } from "react"
-import { codesList, mailAccountsList, type Code } from "../../api/api.gen"
+import { codesList, mailAccountsList, type Code, type MailAccount } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
 import { useOnePane } from "../../lib/use-media"
 import { useQuery } from "../../lib/use-query"
 import { PageShell } from "../../shell/page-shell"
-import { MailList, OtherCodes } from "./list"
+import { MailList, OtherCodes, useMails } from "./list"
 import { senderName } from "./mail-model"
 import { MailboxDialog } from "./mailbox-dialog"
 import { tap } from "./parts"
@@ -42,9 +42,73 @@ function First({ codes, onConnect }: { codes: readonly Code[]; onConnect: () => 
   )
 }
 
+interface Opened {
+  id: string
+  from: string
+}
+
+function Inbox({
+  accounts,
+  codes,
+  onePane,
+  open,
+  onOpen,
+  onChecked,
+  onSetUp,
+}: {
+  accounts: readonly MailAccount[]
+  codes: readonly Code[]
+  onePane: boolean
+  open: Opened | undefined
+  onOpen: (mail: Opened | undefined) => void
+  onChecked: () => void
+  onSetUp: () => void
+}) {
+  const [find, setFind] = useState("")
+  const [box, setBox] = useState("")
+  const mails = useMails(find, box)
+  return (
+    <PhoneLayout
+      {...kitProps.phoneLayout}
+      mode={onePane ? "narrow" : "wide"}
+      listWidth="21.25rem"
+      detailHeader={false}
+      view={open ? "detail" : "list"}
+      onBack={() => onOpen(undefined)}
+      listLabel={t("mailp.list.label")}
+      detailLabel={t("mailp.reader.label")}
+      list={
+        <MailList
+          mails={mails}
+          find={find}
+          onFind={setFind}
+          box={box}
+          onBox={setBox}
+          accounts={accounts}
+          codes={codes}
+          selected={open?.id}
+          onOpen={(m) => onOpen({ id: m.id, from: senderName(m) })}
+          onChecked={onChecked}
+          onSetUp={onSetUp}
+        />
+      }
+      placeholder={
+        mails.items.length > 0 ? (
+          <Empty
+            className="grid h-full content-center"
+            title={t("mailp.reader.empty.title")}
+            description={t("mailp.reader.empty.description")}
+          />
+        ) : null
+      }
+      detail={open ? <Reader key={open.id} id={open.id} accounts={accounts} codes={codes} /> : null}
+    />
+  )
+}
+
 export default function Page() {
   const [tab, setTab] = useState<Tab>("mail")
-  const [open, setOpen] = useState<{ id: string; from: string }>()
+  const [open, setOpen] = useState<Opened>()
   const [connecting, setConnecting] = useState(false)
   const onePane = useOnePane()
   const accounts = useQuery("mail:accounts", () => mailAccountsList(), 60_000)
@@ -69,33 +133,14 @@ export default function Page() {
   else if (boxes.length === 0) body = <First codes={live} onConnect={() => setConnecting(true)} />
   else
     body = (
-      <PhoneLayout
-        {...kitProps.phoneLayout}
-        mode={onePane ? "narrow" : "wide"}
-        listWidth="21.25rem"
-        detailHeader={false}
-        view={open ? "detail" : "list"}
-        onBack={back}
-        listLabel={t("mailp.list.label")}
-        detailLabel={t("mailp.reader.label")}
-        list={
-          <MailList
-            accounts={boxes}
-            codes={live}
-            selected={open?.id}
-            onOpen={(m) => setOpen({ id: m.id, from: senderName(m) })}
-            onChecked={reload}
-            onSetUp={() => setTab("setup")}
-          />
-        }
-        placeholder={
-          <Empty
-            className="grid h-full content-center"
-            title={t("mailp.reader.empty.title")}
-            description={t("mailp.reader.empty.description")}
-          />
-        }
-        detail={open ? <Reader key={open.id} id={open.id} accounts={boxes} codes={live} /> : null}
+      <Inbox
+        accounts={boxes}
+        codes={live}
+        onePane={onePane}
+        open={open}
+        onOpen={setOpen}
+        onChecked={reload}
+        onSetUp={() => setTab("setup")}
       />
     )
   return (

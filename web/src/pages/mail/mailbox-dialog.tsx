@@ -114,14 +114,19 @@ function Form({ box, onClose, onSaved }: { box?: MailAccount; onClose: () => voi
   const [failure, setFailure] = useState<string>()
   const [servers, setServers] = useState(box?.error === "invalid")
   const [busy, setBusy] = useState(false)
+  const form = useRef<HTMLFormElement>(null)
   const passwordRef = useRef<HTMLInputElement>(null)
   const address = f.address.trim()
   const incoming = incomingOf(f)
   const blocked = needsSignInPage(address)
   const stop = (next: Problem) => {
     setProblem(next)
-    if (next === "auth" || next === "secret" || next === "password") passwordRef.current?.focus()
     if (next === "host" || next === "connect" || next === "invalid") setServers(true)
+    if (next === "auth" || next === "secret" || next === "password") return passwordRef.current?.focus()
+    setTimeout(() =>
+      form.current?.querySelector<HTMLElement>("input[aria-invalid=true], [data-wrong] [role=radio]")?.focus(),
+    )
+    return undefined
   }
   const submit = () => {
     if (blocked || busy) return
@@ -181,6 +186,7 @@ function Form({ box, onClose, onSaved }: { box?: MailAccount; onClose: () => voi
       }
     >
       <form
+        ref={form}
         id={formId}
         noValidate
         autoComplete="off"
@@ -250,6 +256,7 @@ function Form({ box, onClose, onSaved }: { box?: MailAccount; onClose: () => voi
             </div>
             <RadioGroup
               aria-labelledby={`${formId}-agents`}
+              data-wrong={problem === "agents" ? "" : undefined}
               aria-describedby={problem === "agents" ? `${formId}-agents-error` : undefined}
               value={f.agents === undefined ? "" : f.agents ? "yes" : "no"}
               onValueChange={(next) => {
@@ -318,7 +325,7 @@ function Form({ box, onClose, onSaved }: { box?: MailAccount; onClose: () => voi
               <p className="font-medium">{t("mailp.dialog.outgoing")}</p>
               <ServerFields
                 value={outgoingOf(f)}
-                address={address}
+                address={incoming.user.trim() || address}
                 error={problem === "sendHost" ? t("mailp.dialog.host.sending") : undefined}
                 onChange={(outgoing) => {
                   set({ outgoing })

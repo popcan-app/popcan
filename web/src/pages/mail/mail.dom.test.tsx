@@ -150,6 +150,13 @@ test("a mail opens beside the list on a wide page and instead of it on a narrow 
   expect(all("[role=tab]")).toHaveLength(0)
 })
 
+test("an empty mailbox does not ask to choose a mail", async () => {
+  answers["GET /api/v1/mail/messages"] = () => ({ body: { items: [] } })
+  start()
+  await shows(t("mailp.list.empty.title"))
+  expect(text()).not.toContain(t("mailp.reader.empty.title"))
+})
+
 test("a link opens on the phone with one press", async () => {
   answers["GET /api/v1/mail/messages/m1"] = () => ({ body: mail({ linkSite: "shop.example" }) })
   answers["POST /api/v1/mail/messages/m1/open-link"] = () => ({ body: {} })
@@ -174,10 +181,15 @@ test("a new mailbox is asked about agents, and a refused password is said at its
   answers["POST /api/v1/mail/accounts"] = () => ({ status: 422, body: { detail: "no", code: "auth" } })
   start()
   await press(t("mailp.dialog.connect"))
-  await type(await labelled(t("mailp.dialog.address")), "alex@example.com")
+  await press(t("mailp.dialog.go"))
+  const address = await labelled(t("mailp.dialog.address"))
+  await until(() => document.activeElement === address, "the address in focus")
+  await type(address, "alex@example.com")
   await type(await labelled(t("mailp.account.field.password.label")), "app-password")
   await press(t("mailp.dialog.go"))
   await shows(t("mailp.dialog.agents.missing"))
+  await until(() => document.activeElement?.getAttribute("value") === "yes", "the question in focus")
+  expect(all("[role=dialog] [role=radio][aria-checked=true]")).toHaveLength(0)
   expect(made("POST", "/api/v1/mail/accounts")).toHaveLength(0)
   await click(await choice("no"))
   await press(t("mailp.dialog.go"))

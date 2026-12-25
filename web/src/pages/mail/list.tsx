@@ -160,7 +160,7 @@ export function OtherCodes({ codes, className }: { codes: readonly Code[]; class
   )
 }
 
-function useMails(q: string, account: string) {
+export function useMails(q: string, account: string) {
   const key = JSON.stringify([q, account])
   const params = { q, limit: PAGE, ...(account ? { account } : {}) }
   const first = useQuery(`mail:list:${key}`, () => mailMessagesList(params), 60_000)
@@ -181,6 +181,11 @@ function useMails(q: string, account: string) {
 }
 
 export function MailList({
+  mails: { first, items, more },
+  find,
+  onFind,
+  box,
+  onBox,
   accounts,
   codes,
   selected,
@@ -188,6 +193,11 @@ export function MailList({
   onChecked,
   onSetUp,
 }: {
+  mails: ReturnType<typeof useMails>
+  find: string
+  onFind: (text: string) => void
+  box: string
+  onBox: (id: string) => void
   accounts: readonly MailAccount[]
   codes: readonly Code[]
   selected: string | undefined
@@ -196,16 +206,13 @@ export function MailList({
   onSetUp: () => void
 }) {
   const now = useNow(60_000)
-  const [query, setQuery] = useState("")
-  const [box, setBox] = useState("")
+  const [query, setQuery] = useState(find)
   const [checking, setChecking] = useState(false)
-  const [find, setFind] = useState("")
-  const findLater = useDebounced((text: string) => setFind(text.trim()), 250)
+  const findLater = useDebounced((text: string) => onFind(text.trim()), 250)
   const search = (text: string) => {
     setQuery(text)
     findLater(text)
   }
-  const { first, items, more } = useMails(find, box)
   const on = accounts.filter((a) => a.enabled)
   const looked = on.filter((a) => !box || a.id === box)
   const lost = looked.filter((a) => a.error)
@@ -259,7 +266,7 @@ export function MailList({
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start">
-                <DropdownMenuRadioGroup value={box} onValueChange={setBox}>
+                <DropdownMenuRadioGroup value={box} onValueChange={onBox}>
                   <DropdownMenuRadioItem value="">{t("mailp.list.allMailboxes")}</DropdownMenuRadioItem>
                   {accounts.map(({ id, name }) => (
                     <DropdownMenuRadioItem key={id} value={id}>

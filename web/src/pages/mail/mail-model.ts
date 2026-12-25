@@ -49,11 +49,11 @@ export const emptyForm = (): MailboxForm => ({
   sentName: "",
 })
 
-const serverOf = (s: MailServerConfig, address: string): ServerForm => ({
+const serverOf = (s: MailServerConfig, usual: string): ServerForm => ({
   host: s.host,
   port: String(s.port),
   security: s.security,
-  user: s.username === address ? "" : (s.username ?? ""),
+  user: s.username === usual ? "" : (s.username ?? ""),
 })
 
 export function formOf(a: MailAccount): MailboxForm {
@@ -63,7 +63,7 @@ export function formOf(a: MailAccount): MailboxForm {
     address: a.address,
     incoming: a.imap ? serverOf(a.imap, a.address) : undefined,
     sending: a.smtp !== undefined,
-    outgoing: a.smtp ? serverOf(a.smtp, a.address) : undefined,
+    outgoing: a.smtp ? serverOf(a.smtp, a.imap?.username ?? a.address) : undefined,
     sentName: a.displayName,
   }
 }
