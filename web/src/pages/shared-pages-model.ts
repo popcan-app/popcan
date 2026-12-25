@@ -1,5 +1,6 @@
 import type { SharedLink, SharedLinkInput, SharedPage } from "../api/api.gen"
 import { ApiError } from "../api/request"
+import { t } from "../i18n"
 import { permissionsOf } from "./skills-model"
 
 export type LinkKind = SharedLinkInput["kind"]
@@ -40,6 +41,9 @@ export function shareState(page: SharedPage): ShareState {
   return page.links.some((l: SharedLink) => !l.ended) ? "public" : "noLink"
 }
 
+const changeItems = (names: readonly string[]) =>
+  names.map((name) => ({ id: `changes:${name}`, label: t("pages.shared.warning.changes", { name }) }))
+
 /** What strangers can make the server do through a page: first what they could not do before, then the rest. */
 export function pageRights(page: SharedPage) {
   const split = (all: readonly string[], fresh: readonly string[]) => {
@@ -47,7 +51,7 @@ export function pageRights(page: SharedPage) {
     const isNew = (x: string) => !page.published || fresh.includes(x)
     return { added: now.filter(isNew), removed: [], unchanged: now.filter((x) => !isNew(x)) }
   }
-  return permissionsOf(
+  const rights = permissionsOf(
     split(
       page.functions.flatMap((f) => f.needs),
       page.newNeeds,
@@ -57,6 +61,15 @@ export function pageRights(page: SharedPage) {
       page.newHosts,
     ),
   )
+  const changes = split(
+    page.functions.filter((f) => f.mutates).map((f) => f.name),
+    page.newMutates,
+  )
+  return {
+    added: [...rights.added, ...changeItems(changes.added)],
+    removed: rights.removed,
+    unchanged: [...rights.unchanged, ...changeItems(changes.unchanged)],
+  }
 }
 
 export function failedAs(e: unknown, code: "changed" | "taken" | "address" | "preview"): boolean {

@@ -186,3 +186,14 @@ func more(had, has skills.FunctionRights) (needs, hosts []string) {
 	}
 	return added(had.Needs, has.Needs), added(had.Hosts, has.Hosts)
 }
+
+// newMutates are the functions of now that change data and of which the owner accepted nothing like it.
+func newMutates(had, now []scripthost.FnSpec) []string {
+	out := []string{}
+	for _, f := range now {
+		if f.Mutates && !slices.ContainsFunc(had, func(h scripthost.FnSpec) bool { return h.Name == f.Name && h.Mutates }) {
+			out = append(out, f.Name)
+		}
+	}
+	return out
+}

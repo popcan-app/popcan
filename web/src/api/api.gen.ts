@@ -4723,6 +4723,8 @@ export type SharedPage = {
   name: string
   /** The sites it may reach and the published one may not */
   newHosts: string[]
+  /** Functions of the version in the workspace that change data and did not in the published one */
+  newMutates: string[]
   /** What the version in the workspace may use and the published one may not */
   newNeeds: string[]
   /** The owner opened the preview of this version, so it can be published */

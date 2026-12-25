@@ -17655,6 +17655,13 @@
             },
             "type": "array"
           },
+          "newMutates": {
+            "description": "Functions of the version in the workspace that change data and did not in the published one",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "newNeeds": {
             "description": "What the version in the workspace may use and the published one may not",
             "items": {
@@ -17695,6 +17702,7 @@
           "functions",
           "newNeeds",
           "newHosts",
+          "newMutates",
           "previewed",
           "changed",
           "links"

@@ -14,6 +14,7 @@ const page: SharedPage = {
   functions: [],
   newNeeds: [],
   newHosts: [],
+  newMutates: [],
   previewed: true,
   changed: false,
   links: [],
@@ -38,6 +39,7 @@ test("the warning names what both halves hold and what strangers can do", () => 
         functions: [{ name: "vote", needs: ["db", "net"], hosts: ["api.example.com"], mutates: true }],
         newNeeds: ["net"],
         newHosts: ["api.example.com"],
+        newMutates: ["vote"],
         published: 5,
       }}
     />,
@@ -47,6 +49,7 @@ test("the warning names what both halves hold and what strangers can do", () => 
   expect(full).toContain("Connect to api.example.com")
   expect(full).toContain("Keep its own database")
   expect(full).toContain("vote")
+  expect(full).toContain("Change data with vote")
   expect(full).toContain("changed version")
 })
 
@@ -54,11 +57,18 @@ const labels = (p: SharedPage) => Object.values(pageRights(p)).map((l) => l.map(
 
 test("new rights stand apart from those the owner accepted", () => {
   const fn = { name: "vote", needs: ["db", "mail.send"], hosts: [], mutates: true }
-  expect(labels({ ...page, functions: [fn] })).toEqual([["need:db", "need:mail.send"], [], []])
+  expect(labels({ ...page, functions: [fn] })).toEqual([["need:db", "need:mail.send", "changes:vote"], [], []])
   expect(labels({ ...page, functions: [fn], published: 5, newNeeds: ["mail.send"] })).toEqual([
     ["need:mail.send"],
     [],
-    ["need:db"],
+    ["need:db", "changes:vote"],
+  ])
+  const add = { name: "add", needs: ["db"], hosts: [], mutates: true }
+  const look = { ...add, name: "look", mutates: false }
+  expect(labels({ ...page, functions: [fn, add, look], published: 5, newMutates: ["add"] })).toEqual([
+    ["changes:add"],
+    [],
+    ["need:db", "need:mail.send", "changes:vote"],
   ])
 })
 

@@ -86,6 +86,7 @@ type SharedPage struct {
 	Published   int64            `json:"published,omitempty" doc:"When the version visitors get was published; missing while the page is private"`
 	NewNeeds    []string         `json:"newNeeds" doc:"What the version in the workspace may use and the published one may not"`
 	NewHosts    []string         `json:"newHosts" doc:"The sites it may reach and the published one may not"`
+	NewMutates  []string         `json:"newMutates" doc:"Functions of the version in the workspace that change data and did not in the published one"`
 	Previewed   bool             `json:"previewed" doc:"The owner opened the preview of this version, so it can be published"`
 	Changed     bool             `json:"changed" doc:"The workspace holds another version than visitors get"`
 	Links       []SharedLink     `json:"links"`
@@ -178,7 +179,7 @@ func (s *Service) List(ctx context.Context) (SharedPages, error) {
 	}
 	for _, r := range rows {
 		p := SharedPage{
-			Name: r.Name, Title: r.Title, Description: r.Description, Version: r.Version, Built: r.BuiltAt, Shared: []string{}, NewNeeds: []string{}, NewHosts: []string{}, Previewed: s.saw(r.Name, r.Version), Functions: []SharedFunction{},
+			Name: r.Name, Title: r.Title, Description: r.Description, Version: r.Version, Built: r.BuiltAt, Shared: []string{}, NewNeeds: []string{}, NewHosts: []string{}, NewMutates: []string{}, Previewed: s.saw(r.Name, r.Version), Functions: []SharedFunction{},
 			Published: r.PublishedAt, Changed: r.PublishedAt > 0 && r.PublishedVersion != r.Version, Links: append([]SharedLink{}, by[r.Name]...),
 		}
 		now, nerr := program(r.Functions, r.Hosts)
@@ -192,6 +193,7 @@ func (s *Service) List(ctx context.Context) (SharedPages, error) {
 		}
 		if p.Changed {
 			p.NewNeeds, p.NewHosts = more(allRights(public.Functions, public.Hosts), allRights(now.Functions, now.Hosts))
+			p.NewMutates = newMutates(public.Functions, now.Functions)
 		}
 		out.Pages = append(out.Pages, p)
 	}
