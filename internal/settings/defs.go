@@ -20,7 +20,7 @@ import (
 const VoiceImage = "ghcr.io/speaches-ai/speaches:latest-cpu"
 
 // AgentsImage is the image skills run in. Its protocol must be runner.Version.
-const AgentsImage = "ghcr.io/popcan-app/agents@sha256:757db073286bdd12e00cb3ddf6c13b99f7cba2b36395179621c820e7ad7595b8"
+const AgentsImage = "ghcr.io/popcan-app/agents@sha256:5ffd3c0ffa03b6d9f1a963c1d12afcff4e1ad2940b39a3fffebb2e1cb3327720"
 
 // ShellImage is where external agents run commands, built from images/shell of the same repository. It is pulled for the
 // first command, so a server without external agents never has it.
