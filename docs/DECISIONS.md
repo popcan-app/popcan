@@ -4029,3 +4029,17 @@ These details were decided by the agent and may be revisited.
 - **The rows of Agents count what can be used now**: a model with a key whose last test did not fail, an agent app that is signed in, a tool server that answers.
 - **Home shows a sentence in place of the task field while the phone cannot start** because of the server, its space or a failed download, or after Popcan gave up on it. What was typed is kept. A phone that is off or still starts keeps the field.
 - **Not verified**: the panel in a browser, with a screen reader and with a real phone.
+
+## 358. Doors: helpers, wrong addresses and the ways in and out (2026-12-25, amends 191, 335, 337, 347)
+
+The owner approved the drawn screens; the details here were decided by the agent and may be revisited.
+
+- **The helper's page is the drawn one**: connecting, sees, controls, hidden, ended and dead link. `help-visit` says whether the screen is hidden because the owner signs in, so a phone that does not answer is shown as connecting and not as a sign-in. Only an answer that the link is over ends the page; a server that is away is asked again. Text the phone did not get stays in the field. Rejected: telling the helper why the phone does not answer, which is the owner's business.
+- **The last picture goes away when the stream breaks.** A still picture that takes no taps looks like a phone that hangs.
+- **The two pages about a wrong address** are drawn by the server in the light or dark colours of the system, with the picture and without a script, a link or a file. They name the address that was asked for and nothing else about the server; the IP address in them is an example.
+- **`/recover` drops the used token from the address** once the new password is saved. Loaded again by an owner who is signed in, it leads into the panel. An old link that is opened anew still says that it is dead.
+- **Cancel ends a passkey sign-in for good.** The browser's question is closed and an answer that still comes is not sent. When the server was already asked, that sign-in is ended again, and the next one waits for it. Closing "Confirm it is you" sends nothing either.
+- **A chosen model whose last try failed is not ready.** `agentReady` uses the result Popcan stores for each try of a connection; one that was never tried still counts. Ready then leads to the models, where it can be tried again. An own server has words of its own.
+- **After erasing, the page "Popcan is empty" stands in that tab** until the owner goes on. A reload shows the page about a server without an owner, which is just as true.
+- **What is typed in a chat, a task or an SMS survives a reload**, in the `sessionStorage` of the tab, for a day at most. Signing out and erasing delete it. A text with a word that looks like a password, a key or a code, or with four digits in a row, is held in memory only, as before; so some harmless texts are lost with a reload. A passphrase of plain words cannot be told from a sentence. Passwords, recovery codes and keys have fields that never take part. Rejected: `localStorage`, which other tabs and later sign-ins read.
+- **Not verified**: the pages in a browser and with a screen reader, a real passkey, a real helper on a phone.
