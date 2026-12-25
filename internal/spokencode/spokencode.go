@@ -1,6 +1,7 @@
 package spokencode
 
 import (
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -14,6 +15,7 @@ const (
 	Pause     = 1500 * time.Millisecond
 	Clear     = 0.6
 
+	maxTimes = 4
 	maxWords = 1000
 	maxText  = 200
 	maxRun   = 64
@@ -35,6 +37,8 @@ type run struct {
 	digits  string
 	unclear bool
 	paused  bool
+	single  bool
+	group   bool
 }
 
 func Known(lang string) bool {
@@ -76,7 +80,7 @@ func Read(lang string, words []Word, want int) Reading {
 	}
 	return Reading{
 		Code: best, Times: counts[best],
-		Sure: want > 0 && len(best) == want && clear[best] >= 2 && len(order) == 1 && !odd,
+		Sure: want > 0 && len(best) == want && clear[best] >= 2 && counts[best] <= maxTimes && len(order) == 1 && !odd,
 	}
 }
 
@@ -122,7 +126,7 @@ func listen(lang string, words []Word) []run {
 			end()
 			now.paused = true
 		}
-		doubt := !(w.Confidence >= Clear)
+		doubt := !(w.Confidence >= Clear) || amount(w.Text)
 		for _, text := range split(w.Text) {
 			d, digit := l.digits[text]
 			many, plural := l.many[text]
@@ -134,7 +138,11 @@ func listen(lang string, words []Word) []run {
 				n := int(now.digits[len(now.digits)-1] - '0')
 				now.digits = now.digits[:len(now.digits)-1]
 				add(many, n)
+				now.unclear = true
 			case numeral(text):
+				now.single = now.single || len(text) == 1
+				now.group = now.group || len(text) > 1
+				now.unclear = now.unclear || now.single && now.group
 				for i := range len(text) {
 					add(text[i], max(1, factor))
 					factor = 0
@@ -176,6 +184,15 @@ func split(text string) []string {
 	text = norm.NFC.String(strings.ToLower(text))
 	text = strings.NewReplacer("'", "", "’", "", "ʼ", "", "`", "", "ё", "е").Replace(text)
 	return strings.FieldsFunc(text, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+}
+
+func amount(text string) bool {
+	text = strings.Trim(text, ".,")
+	if len(text) > maxText || !strings.ContainsAny(text, ".,") {
+		return false
+	}
+	parts := strings.FieldsFunc(text, func(r rune) bool { return !unicode.IsDigit(r) })
+	return len(parts) > 1 && slices.ContainsFunc(parts, func(p string) bool { return len(p) > 1 })
 }
 
 func numeral(text string) bool {

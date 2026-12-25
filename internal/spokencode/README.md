@@ -15,6 +15,6 @@ Turns the words a speech model heard in a call into the code that was read out. 
 
 ## Guarantees
 
-- **Sure is narrow.** Only a code of the expected length, heard at least twice with every digit at a confidence of `Clear` or more, and no other run of four or more digits in the call. Everything else is a best guess for the owner to look at. An engine that gives no confidence must say so by passing 1, and then sure rests on the other rules.
+- **Sure is narrow.** Only a code of the expected length, heard two to four times with every digit at a confidence of `Clear` or more, and no other run of four or more digits in the call. More than four readings are a model that repeats itself. Numerals written as an amount (`8.199`) count as a guess (models that write numbers down drop digits there), and so do numerals that mix single digits with groups (`7 9 10 1`) and counted digits (`two zeros`, which may be `2 0`). Everything else is a best guess for the owner to look at. An engine that gives no confidence must say so by passing 1, and then sure rests on the other rules.
 - **A digit that the model left out in both readings in the same way cannot be noticed without the expected length.** That is why nothing is sure without it.
 - **Untrusted input.** The words are what a stranger said. At most 1000 words of 200 bytes and 64 digits in a run are read, in linear time, without a panic (fuzzed). Nothing is logged.
