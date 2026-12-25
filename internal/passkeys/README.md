@@ -9,7 +9,9 @@ and `passkey.get` requests go unanswered and time out after 120 s.
 - Offers the device the metadata of the credentials in Stash (`passkeys.sync`) when the connection comes up, when it
   reconnects (`fleet.reconnected`), after the engine registers a new credential, on a slow safety ticker, and whenever
   the owner removes one in the panel (`vault.OnPasskeyChange` → `Kick`). The sync carries no private key.
-- Answers `passkey.create` by asking the owner, then having Stash generate an ES256 key and returning the attestation.
+- Answers `passkey.create` by asking the owner, and where to save it when Stash has logins of the site (`PasskeyPlaces`,
+  DECISIONS 302): the only login that fits comes first, otherwise a new one. An answer that is none of the choices creates
+  nothing. Then Stash generates an ES256 key and the attestation goes back.
 - Answers `passkey.get` by asking the owner, then having Stash sign the assertion and returning it.
 - Cancels an in-flight request on `passkey.cancel`.
 
@@ -18,7 +20,7 @@ and `passkey.get` requests go unanswered and time out after 120 s.
 
 ## Guarantees
 
-- **Owner approval, always.** Every create and sign-in is an owner-only `asks` confirmation (`Caller.OnlyOwner`), so no
+- **Owner approval, always.** Every create and sign-in is an owner-only `asks` confirmation or question (`Caller.OnlyOwner`), so no
   automatic approval, standing grant or client chat ever answers for the owner. A request that is not allowed is refused
   with `not_allowed`; a cancelled or timed-out one with `cancelled`.
 - **The question names the app** by its package, as the system app gives it. The name an app shows is its own choice, so

@@ -34,6 +34,9 @@ type fakeAsks struct {
 	binds     []string
 	body      string
 	once      bool
+	kind      string
+	options   []string
+	pick      string
 }
 
 func (a *fakeAsks) Request(_ context.Context, c asks.Caller, r asks.Request) (asks.Ask, error) {
@@ -42,8 +45,8 @@ func (a *fakeAsks) Request(_ context.Context, c asks.Caller, r asks.Request) (as
 	a.requests++
 	a.onlyOwner = c.OnlyOwner
 	a.binds = append(a.binds, r.Action)
-	a.once, a.body = r.Once, r.Body
-	return asks.Ask{ID: "ask1", Status: a.status}, nil
+	a.once, a.body, a.kind, a.options = r.Once, r.Body, r.Kind, r.Options
+	return asks.Ask{ID: "ask1", Status: a.status, Answer: a.pick}, nil
 }
 
 func (a *fakeAsks) seen() ([]string, bool) {
@@ -269,5 +272,72 @@ func TestEngineOffersCreatedPasskey(t *testing.T) {
 		case <-deadline:
 			t.Fatal("device was never offered the created passkey")
 		}
+	}
+}
+
+func TestTheOwnerChoosesWhereAPasskeyIsSaved(t *testing.T) {
+	ctx := t.Context()
+	login := func(h *harness, name, user string) string {
+		pw := "pw-secret"
+		e, err := h.stash.Create(ctx, vault.StashInput{Kind: vault.KindLogin, Name: name, Username: user, Value: &pw, Sites: []string{"accounts.example.com"}}, vault.StashActor{Kind: "you"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return e.ID
+	}
+	for name, c := range map[string]struct {
+		status, pick string
+		twice        bool
+		options      []string
+		into         string
+		refused      bool
+	}{
+		"the login that fits":  {status: asks.StatusAnswered, pick: "Shop · ada", options: []string{"Shop · ada", "New login", "Other · bob", "Do not create it"}, into: "Shop"},
+		"a new one":            {status: asks.StatusAnswered, pick: "New login", options: []string{"Shop · ada", "New login", "Other · bob", "Do not create it"}},
+		"two that fit":         {status: asks.StatusAnswered, pick: "Shop · ada (2)", twice: true},
+		"no":                   {status: asks.StatusAnswered, pick: "Do not create it", refused: true},
+		"something else":       {status: asks.StatusAnswered, pick: "whatever", refused: true},
+		"a yes without a word": {status: asks.StatusAllowed, refused: true},
+		"no answer":            {status: asks.StatusExpired, refused: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := start(t, c.status)
+			h.asks.pick = c.pick
+			ids := map[string]string{"Shop": login(h, "Shop", "ada"), "Other": login(h, "Other", "bob")}
+			if c.twice {
+				login(h, "Shop", "ada")
+			}
+			h.srv.Emit("passkey.create", map[string]any{
+				"requestId": "c1", "rp": map[string]any{"id": "example.com", "name": "Example"}, "package": "com.shop.app",
+				"user":             map[string]any{"id": "dXNlcg", "name": "ada"},
+				"pubKeyCredParams": []map[string]any{{"type": "public-key", "alg": -7}},
+			})
+			r := h.waitResponse(t)
+			if c.refused {
+				if l, _ := h.stash.Passkeys(ctx); r.Error == "" || len(l) != 0 {
+					t.Fatalf("%+v %+v", r, l)
+				}
+				return
+			}
+			if r.Error != "" {
+				t.Fatalf("%+v", r)
+			}
+			h.asks.mu.Lock()
+			got, kind := h.asks.options, h.asks.kind
+			h.asks.mu.Unlock()
+			if c.twice {
+				c.options = []string{"New login", "Shop · ada", "Shop · ada (2)", "Other · bob", "Do not create it"}
+			}
+			if kind != asks.KindQuestion || !slices.Equal(got, c.options) {
+				t.Fatalf("%s %q", kind, got)
+			}
+			l, err := h.stash.List(ctx, "login", "passkey", "", "", "", 0)
+			if err != nil || len(l.Items) != 1 {
+				t.Fatalf("%+v %v", l, err)
+			}
+			if it := l.Items[0]; !c.twice && it.Password != (c.into != "") || !c.twice && c.into != "" && it.ID != ids[c.into] {
+				t.Fatalf("%+v", it)
+			}
+		})
 	}
 }

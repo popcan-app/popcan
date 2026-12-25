@@ -9,6 +9,7 @@ import (
 	"errors"
 	"log/slog"
 	"slices"
+	"strconv"
 	"sync"
 	"time"
 
@@ -49,6 +50,7 @@ type Fleet interface {
 // Stash keeps the credential keys. It holds the private key; the engine never sees it.
 type Stash interface {
 	Passkeys(ctx context.Context) ([]deviceapi.Passkey, error)
+	PasskeyPlaces(ctx context.Context, rpID, username string) ([]vault.PasskeyPlace, error)
 	CreatePasskey(ctx context.Context, in deviceapi.PasskeyCreate, into string, by vault.StashActor) (vault.PasskeyCreated, error)
 	SignPasskey(ctx context.Context, credentialID, rpID string, clientDataHash []byte, by vault.StashActor) (vault.PasskeyAssertion, error)
 }
@@ -245,11 +247,12 @@ func (e *Engine) cancel(requestID string) {
 }
 
 func (e *Engine) handleCreate(ctx context.Context, p deviceapi.PasskeyCreate) {
-	if ok := e.approve(ctx, p.RequestID, "Register a passkey", asker(p.Package)+" asked to create a passkey for "+site(p.RP.ID)+"."); !ok {
+	into, ok := e.place(ctx, p)
+	if !ok {
 		e.refuse(ctx, p.RequestID, reason(ctx))
 		return
 	}
-	res, err := e.st.CreatePasskey(ctx, p, "", actor())
+	res, err := e.st.CreatePasskey(ctx, p, into, actor())
 	if err != nil {
 		e.refuse(ctx, p.RequestID, createError(err))
 		return
@@ -298,22 +301,67 @@ func asker(pkg string) string {
 
 func site(rpID string) string { return textcap.Line(rpID, 255) }
 
+const (
+	newLogin  = "New login"
+	refusal   = "Do not create it"
+	maxPlaces = 5
+)
+
+// place asks the owner whether a passkey may be made and, when Stash has logins of the site, in which of them it is saved.
+// The first answer is the suggested one: the only login that fits, or else a new one.
+func (e *Engine) place(ctx context.Context, p deviceapi.PasskeyCreate) (into string, ok bool) {
+	const title = "Register a passkey"
+	body := asker(p.Package) + " asked to create a passkey for " + site(p.RP.ID) + "."
+	places, err := e.st.PasskeyPlaces(ctx, p.RP.ID, p.User.Name)
+	if err != nil {
+		return "", false
+	}
+	if len(places) == 0 {
+		return "", e.approve(ctx, p.RequestID, title, body)
+	}
+	places = places[:min(len(places), maxPlaces)]
+	ids := map[string]string{newLogin: ""}
+	var names []string
+	for _, l := range places {
+		name := textcap.Line(l.Name, 80)
+		if l.Username != "" {
+			name += " · " + textcap.Line(l.Username, 80)
+		}
+		base := name
+		for n := 2; name == refusal || name == newLogin || slices.Contains(names, name); n++ {
+			name = base + " (" + strconv.Itoa(n) + ")"
+		}
+		ids[name], names = l.ID, append(names, name)
+	}
+	at := 0
+	if places[0].Fits && (len(places) == 1 || !places[1].Fits) {
+		at = 1
+	}
+	options := append(slices.Insert(names, at, newLogin), refusal)
+	a, ok := e.ask(ctx, asks.Request{Kind: asks.KindQuestion, Action: title + "\n" + p.RequestID, Title: title, Body: body + " Where should it be saved?", Options: options, TTL: e.window, Once: true})
+	if !ok || a.Status != asks.StatusAnswered {
+		return "", false
+	}
+	into, ok = ids[a.Answer]
+	return into, ok
+}
+
 // approve asks the owner and waits for the answer. The caller is owner-only, so the request always waits for the owner:
 // an automatic approval, a standing grant, or a client chat never signs on their behalf.
 func (e *Engine) approve(ctx context.Context, key, title, body string) bool {
-	c := asks.Caller{Key: caller, Label: "Passkeys", OnlyOwner: true}
-	r := asks.Request{Kind: asks.KindConfirm, Action: title + "\n" + key, Title: title, Body: body, TTL: e.window, Once: true}
-	a, err := e.asks.Request(ctx, c, r)
+	a, ok := e.ask(ctx, asks.Request{Kind: asks.KindConfirm, Action: title + "\n" + key, Title: title, Body: body, TTL: e.window, Once: true})
+	return ok && a.Status == asks.StatusAllowed
+}
+
+func (e *Engine) ask(ctx context.Context, r asks.Request) (asks.Ask, bool) {
+	a, err := e.asks.Request(ctx, asks.Caller{Key: caller, Label: "Passkeys", OnlyOwner: true}, r)
 	if err != nil {
-		return false
+		return a, false
 	}
 	if a.Status == asks.StatusPending {
 		a, err = e.asks.Wait(ctx, a.ID, e.window)
-		if err != nil {
-			return false
-		}
 	}
-	return a.Status == asks.StatusAllowed
+	return a, err == nil
 }
 
 func (e *Engine) sync(ctx context.Context) {
