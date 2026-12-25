@@ -106,6 +106,30 @@ test("a phone that starts shows it on its screen", () => {
   expect(button(html, "Turn on")).toBeUndefined()
 })
 
+test("Android on its way is told apart from a phone that starts, also while the phone is off", () => {
+  const download = { state: "downloading", bytes: 1, since: 1, movedAt: 1 } as const
+  const on = draw(
+    <Main {...props({ state: "missing", connected: false, download }, { state: "missing" })} display={0} />,
+  )
+  expect(on).toContain("Downloading Android")
+  expect(button(on, "Try again")).toBeUndefined()
+  expect(on).not.toContain('role="alert"')
+  const off = (d: Device["download"]) =>
+    draw(
+      <Main
+        {...props(
+          { state: "stopped", desired: "stopped", connected: false, download: d },
+          { state: "stopped", off: true, connected: false },
+        )}
+        display={0}
+      />,
+    )
+  expect(off(download)).toContain("ahead of the first start")
+  expect(button(off(download), "Turn on")).toBeDefined()
+  expect(off({ ...download, unpacking: true })).toContain("Unpacking Android")
+  expect(off({ ...download, state: "failed", code: "failed" })).toContain("Popcan tries again by itself")
+})
+
 test("a phone that keeps stopping says so as an alert and can be tried again", () => {
   const html = draw(
     <Main {...props({ state: "failed", connected: false, gaveUp: true }, { state: "failed" })} display={undefined} />,

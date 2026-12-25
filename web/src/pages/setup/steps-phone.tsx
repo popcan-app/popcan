@@ -1,6 +1,6 @@
 import { cn, Field, Input, SegmentedControl, SegmentedControlItem } from "@popcan/ui"
 import { Check, TriangleAlert } from "lucide-react"
-import type { SetupPhone } from "../../api/api.gen"
+import type { PhoneDownload, SetupPhone } from "../../api/api.gen"
 import { Command } from "../../auth/frame"
 import { t, type MessageKey } from "../../i18n"
 import { clock } from "../../lib/format"
@@ -25,6 +25,7 @@ const WORDS: Readonly<Record<PhoneView, readonly [title: MessageKey, text: Messa
   on: ["setup.power.onTitle", "setup.power.onText"],
   getting: ["setup.power.title", "setup.power.text"],
   slow: ["setup.power.slowTitle", "setup.power.slowText"],
+  unpacking: ["setup.power.title", "setup.power.unpackText"],
   starting: ["setup.power.title", "setup.power.startText"],
   waking: ["setup.power.title", "setup.power.startText"],
   failed: ["setup.power.failedTitle", "setup.power.failedText"],
@@ -34,6 +35,7 @@ const WORDS: Readonly<Record<PhoneView, readonly [title: MessageKey, text: Messa
 }
 
 export function powerWords(view: PhoneView, phone: SetupPhone | undefined): readonly [title: string, text: string] {
+  if (view === "off" && phone?.download) return [t("setup.power.offTitle"), t(aheadText(phone.download))]
   const [title, text] = WORDS[view]
   if (view !== "fault") return [t(title), t(text)]
   return [
@@ -41,6 +43,11 @@ export function powerWords(view: PhoneView, phone: SetupPhone | undefined): read
     (phone?.code === "refused" || phone?.code === "exited" ? undefined : faultText(faultOf(phone))) ??
       t("setup.todo.phoneFault"),
   ]
+}
+
+function aheadText(d: PhoneDownload): MessageKey {
+  if (d.state !== "failed") return "setup.power.aheadText"
+  return d.code === "space" ? "setup.power.spaceText" : "setup.power.failedText"
 }
 
 const faultOf = (phone: SetupPhone | undefined) => ({ code: phone?.code }) as Parameters<typeof faultText>[0]
@@ -54,12 +61,13 @@ function stageOf(view: PhoneView): number {
 }
 
 export function Power({ view, phone }: { view: PhoneView; phone: SetupPhone | undefined }) {
-  if (view === "off") return null
+  const download = phone?.download
+  if (view === "off" && !download) return null
   if (view === "host") return <Command>{HOST_COMMAND}</Command>
   const at = stageOf(view)
-  const stuck = isStuck(view)
+  const off = view === "off"
+  const stuck = isStuck(view) || (off && download?.state === "failed")
   const on = view === "on"
-  const download = phone?.download
   const percent = at > 0 ? 100 : downloaded(download)
   const known = at > 0 || download?.total !== undefined
   const tried = download?.failedAt
@@ -88,48 +96,51 @@ export function Power({ view, phone }: { view: PhoneView; phone: SetupPhone | un
           </div>
           <p className="text-base text-muted-foreground tabular-nums">
             {at > 0 || !download ? t("setup.power.here") : downloadSize(download)}
+            {download?.unpacking ? `. ${t("setup.power.unpacking")}` : ""}
             {stuck && tried ? `. ${t("setup.power.last", { time: clock(tried) })}` : ""}
           </p>
         </div>
       )}
-      <ol className="grid">
-        {STAGES.map((name, i) => {
-          const done = i < at || on
-          const now = i === at && !on
-          return (
-            <li
-              key={name}
-              aria-current={now ? "step" : undefined}
-              className={cn(
-                "flex min-h-12 items-center gap-4 text-md",
-                now ? "font-medium" : !done && "text-muted-foreground",
-              )}
-            >
-              <span
-                aria-hidden
+      {off ? null : (
+        <ol className="grid">
+          {STAGES.map((name, i) => {
+            const done = i < at || on
+            const now = i === at && !on
+            return (
+              <li
+                key={name}
+                aria-current={now ? "step" : undefined}
                 className={cn(
-                  "grid size-6 shrink-0 place-items-center rounded-full",
-                  done
-                    ? "bg-ok text-background"
-                    : now
-                      ? stuck
-                        ? "text-danger"
-                        : "inset-ring-[6px] inset-ring-ok"
-                      : "inset-ring inset-ring-control",
+                  "flex min-h-12 items-center gap-4 text-md",
+                  now ? "font-medium" : !done && "text-muted-foreground",
                 )}
               >
-                {done ? (
-                  <Check className="size-4" strokeWidth={3} />
-                ) : now && stuck ? (
-                  <TriangleAlert className="size-5" />
-                ) : null}
-              </span>
-              {t(`setup.power.stage.${name}`)}
-              {now && stuck ? <span className="font-normal text-danger">{t("setup.power.halt")}</span> : null}
-            </li>
-          )
-        })}
-      </ol>
+                <span
+                  aria-hidden
+                  className={cn(
+                    "grid size-6 shrink-0 place-items-center rounded-full",
+                    done
+                      ? "bg-ok text-background"
+                      : now
+                        ? stuck
+                          ? "text-danger"
+                          : "inset-ring-[6px] inset-ring-ok"
+                        : "inset-ring inset-ring-control",
+                  )}
+                >
+                  {done ? (
+                    <Check className="size-4" strokeWidth={3} />
+                  ) : now && stuck ? (
+                    <TriangleAlert className="size-5" />
+                  ) : null}
+                </span>
+                {t(`setup.power.stage.${name}`)}
+                {now && stuck ? <span className="font-normal text-danger">{t("setup.power.halt")}</span> : null}
+              </li>
+            )
+          })}
+        </ol>
+      )}
     </>
   )
 }

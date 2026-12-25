@@ -280,6 +280,20 @@ test("a phone that cannot start is named, tried again and may wait", async () =>
   await button(/^Turn on your phone/)
 })
 
+test("a download ahead of the first start is preparation, and unpacking is no slow connection", async () => {
+  const p = popcan({}, true)
+  const download = { state: "downloading", bytes: 50, total: 200, since: 1, movedAt: 1 } as const
+  Object.assign(p.phone, { download })
+  open(p, "/setup?step=power")
+  await heading(/Your phone is off$/)
+  await until(() => byText("div", /^Popcan already downloads Android/), "the preparation")
+  expect(document.querySelector("[role=progressbar]")?.getAttribute("aria-valuenow")).toBe("25")
+  expect(byText("li", /^Starting it/)).toBeUndefined()
+  Object.assign(p.phone, { off: false, download: { ...download, bytes: 200, unpacking: true } })
+  await click(await button("Turn on the phone"))
+  await until(() => byText("div", /^Android has arrived and is being unpacked/), "the unpacking")
+})
+
 test("an agreement replaced while the setup was open has to be read again", async () => {
   const p = popcan({ "POST /agreements": () => new Refusal(409) }, true)
   p.agreements.services = p.agreements.services.map((s) => ({ ...s, acceptedVersion: 1, acceptedAt: 1, on: true }))

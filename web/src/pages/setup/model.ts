@@ -59,6 +59,7 @@ export type PhoneView =
   | "on"
   | "getting"
   | "slow"
+  | "unpacking"
   | "starting"
   | "waking"
   | "failed"
@@ -81,6 +82,7 @@ export function phoneView(
   if (phone.code === "host") return "host"
   const { download } = phone
   if (download?.state === "failed") return download.code === "space" ? "space" : "failed"
+  if (download?.unpacking) return "unpacking"
   if (download) return stillMs > SLOW_MS ? "slow" : "getting"
   if (phone.code === "download") return "failed"
   if (phone.code === "space") return "space"

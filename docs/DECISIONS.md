@@ -3997,6 +3997,7 @@ These details were decided by the agent and may be revisited.
 - **Rejected: one layer at a time** (`image_parallel_copies = 1`), which keeps the layers before the broken one. It saves nothing before the first 473 MB are here, unpacks while nothing downloads, and the total would be known only at the end. Rejected: downloading the layers ourselves into a folder, which needs the room twice and a client for registries. What would help is a device image whose first layer is split into several small ones; that belongs to the device repository.
 - **`download.unpacking`** is true while everything has arrived and is written out. Podman does not say it, so it is worked out from the bytes left: at most what comes in two seconds at the last speed.
 - **The setup link is not written to a serial console.** Providers often keep its output, so more people could read the link than on the screen. INSTALL.md says where to look.
+- **The panel tells a download ahead from a start.** While the phone is off the setup and the Phone page show it as preparation and still offer to turn the phone on; Home names it beside the open steps. While it is unpacked, nothing says that the connection is slow.
 - **Not verified**: a real machine, a real download with this server, and the time of unpacking in the panel.
 
 ## 356. A login serves only its own profiles, and none once it lost them (2026-12-25, amends 150, 320, 352)

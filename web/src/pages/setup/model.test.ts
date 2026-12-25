@@ -53,6 +53,8 @@ test("the phone is described by what stops it", () => {
   expect(view({ code: "host" })).toBe("host")
   expect(view({ code: "download", download: downloading })).toBe("getting")
   expect(view({ download: downloading }, "starting", 21_000)).toBe("slow")
+  expect(view({ download: { ...downloading, unpacking: true } }, "starting", 21_000)).toBe("unpacking")
+  expect(view({ off: true, download: downloading })).toBe("off")
   expect(view({ download: { ...downloading, state: "failed", code: "space" } })).toBe("space")
   expect(view({ download: { ...downloading, state: "failed", code: "failed" } })).toBe("failed")
   expect(view({ code: "silent" }, "running")).toBe("waking")

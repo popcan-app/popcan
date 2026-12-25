@@ -14,6 +14,7 @@ import type {
   AppUse,
   ChatItem,
   DevicePackage,
+  PhoneDownload,
   PhoneFault,
   Skill,
   SkillRun,
@@ -529,6 +530,29 @@ const FAULTS: Record<NonNullable<PhoneFault["code"]>, MessageKey> = {
 export function faultText(f: PhoneFault | undefined): string | undefined {
   if (!f?.code || !Object.hasOwn(FAULTS, f.code)) return undefined
   return t(FAULTS[f.code], { reason: f.reason ?? "", code: f.exit ?? 0 })
+}
+
+/** What the owner is told while the phone's Android is not here yet. A failed one that the phone waits for is its fault instead. */
+export function downloadText(
+  d: PhoneDownload | undefined,
+  off: boolean,
+): { title: string; text: string; failed: boolean } | undefined {
+  if (!d) return undefined
+  if (d.state === "failed")
+    return off
+      ? {
+          title: t("apps.phone.download.failed"),
+          text: t(d.code === "space" ? "apps.phone.download.spaceText" : "apps.phone.download.failedText"),
+          failed: true,
+        }
+      : undefined
+  if (d.unpacking)
+    return { title: t("apps.phone.download.unpacking"), text: t("apps.phone.download.unpackText"), failed: false }
+  return {
+    title: t("apps.phone.download.title"),
+    text: t(off ? "apps.phone.download.aheadText" : "apps.phone.download.text"),
+    failed: false,
+  }
 }
 
 /** Whether the phone is down against the owner's wish, so its reason is worth asking for. */

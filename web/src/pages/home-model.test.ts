@@ -350,6 +350,12 @@ test("an unfinished setup waits on Home with its open steps", () => {
   ])
   const again = { off: false, ready: false, code: "download", download: { state: "downloading" } }
   expect(needsOf({ setup: setupWith([], again) })).toEqual([])
+  const ahead = (unpacking: boolean) =>
+    needsOf({
+      setup: setupWith(["services"], { off: true, ready: false, download: { state: "downloading", unpacking } }),
+    })
+  expect(ahead(false)).toMatchObject([{ kind: "setup", download: "getting" }])
+  expect(ahead(true)).toMatchObject([{ kind: "setup", download: "unpacking" }])
 })
 
 test("an answered row stays in place until the same thing comes back", () => {

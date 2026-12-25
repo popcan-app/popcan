@@ -6,11 +6,20 @@ import { deviceFault, deviceRestart, deviceStart, deviceStop } from "../../api/a
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
 import { ErrorLine, useAct } from "../../lib/act"
-import { when } from "../../lib/format"
+import { bytes, when } from "../../lib/format"
 import { useNow } from "../../lib/use-now"
 import { useQuery } from "../../lib/use-query"
 import { useLineEnd } from "../../shell/item-head"
-import { faultText, hasFault, needsStart, phoneLine, phoneTrouble, troubleText, type PhoneTrouble } from "../apps-model"
+import {
+  downloadText,
+  faultText,
+  hasFault,
+  needsStart,
+  phoneLine,
+  phoneTrouble,
+  troubleText,
+  type PhoneTrouble,
+} from "../apps-model"
 import { Confirm, WorkNote, type PhoneProps } from "./parts"
 
 const FAULT_MS = 30_000
@@ -38,7 +47,10 @@ export function PhonePower({ device, overview, reload }: Pick<PhoneProps, "devic
   const [asked, setAsked] = useState<Ask>()
   const { busy, error, act } = useAct(reload)
   const trouble = phoneTrouble(overview.phone)
-  const down = hasFault(trouble)
+  const { download } = device
+  const comes = downloadText(download, device.desired === "stopped")
+  const waits = comes !== undefined && device.desired === "running"
+  const down = hasFault(trouble) && !waits
   const fault = useQuery(
     `device-fault:${trouble ?? ""}`,
     () => (down ? deviceFault() : Promise.resolve(undefined)),
@@ -84,14 +96,16 @@ export function PhonePower({ device, overview, reload }: Pick<PhoneProps, "devic
       {trouble || !on ? (
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
           <p className="flex min-w-0 flex-1 basis-52 items-center gap-2 text-sm text-muted-foreground">
-            <StatusDot status={trouble ? DOTS[trouble] : "ok"} label={null} />
+            <StatusDot status={trouble ? DOTS[waits ? "starting" : trouble] : "ok"} label={null} />
             <span className="min-w-0 [overflow-wrap:anywhere]">
               {trouble === "off" && device.offSince
                 ? t("apps.phone.offSince", { time: when(device.offSince, now) })
-                : phoneLine(overview.phone)}
+                : waits
+                  ? comes.title
+                  : phoneLine(overview.phone)}
             </span>
           </p>
-          {!on && needsStart(trouble) ? (
+          {!on && !waits && needsStart(trouble) ? (
             <Button
               variant="neutral"
               loading={busy === "start"}
@@ -104,7 +118,19 @@ export function PhonePower({ device, overview, reload }: Pick<PhoneProps, "devic
           ) : null}
         </div>
       ) : null}
-      {trouble && !device.work ? (
+      {comes ? (
+        <Callout tone={comes.failed ? "warn" : "neutral"} title={comes.title}>
+          {comes.text}
+          {download && !comes.failed ? (
+            <p className="mt-1 tabular-nums">
+              {download.total
+                ? t("setup.power.size", { done: bytes(download.bytes), total: bytes(download.total) })
+                : t("setup.power.sizeUnknown", { done: bytes(download.bytes) })}
+            </p>
+          ) : null}
+        </Callout>
+      ) : null}
+      {trouble && !device.work && !waits ? (
         <Callout
           tone={failed ? "danger" : "neutral"}
           role={trouble === "failed" ? "alert" : "status"}

@@ -318,6 +318,8 @@ export type HomeNeed =
       of: number
       /** The phone cannot come up before the owner does something about it */
       stuck?: "host" | "space" | "download"
+      /** Android is on its way, also ahead of the first start */
+      download?: "getting" | "unpacking"
     }
 
 const needRank = { phone: 0, setup: 1, ask: 2, space: 3, key: 4 } as const
@@ -343,6 +345,11 @@ function stuckPhone(phone: SetupProgress["phone"]) {
   return code === "host" || code === "space" || code === "download" ? code : undefined
 }
 
+function downloadOf({ download }: SetupProgress["phone"]) {
+  if (download?.state !== "downloading") return undefined
+  return download.unpacking ? "unpacking" : "getting"
+}
+
 /** Everything that waits for the owner, each thing once. A sign-in and its copy in the Inbox are one. */
 export function needsOf({ inbox, device, space, backups, savedKey, setup }: NeedSources): HomeNeed[] {
   const out: HomeNeed[] = []
@@ -350,7 +357,7 @@ export function needsOf({ inbox, device, space, backups, savedKey, setup }: Need
   const of = setup?.steps.length ?? 0
   const stuck = setup && stuckPhone(setup.phone)
   if (stuck) out.push({ id: "phone", kind: "setup", open, of, stuck })
-  if (open.length > 0) out.push({ id: "setup", kind: "setup", open, of })
+  if (open.length > 0) out.push({ id: "setup", kind: "setup", open, of, download: setup && downloadOf(setup.phone) })
   const neverOn = setup?.phone.off === true && open.includes("services") && !device?.gaveUp
   if (!stuck && !neverOn && device && !device.work && (device.offSince || device.gaveUp))
     out.push({ id: "phone", kind: "phone", gaveUp: device.gaveUp === true, restart: device.state === "failed" })
