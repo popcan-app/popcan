@@ -13,6 +13,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/agentpolicy"
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/textcap"
 	"github.com/popcan-app/popcan/internal/workspace"
 )
 
@@ -126,11 +127,23 @@ func (s *Service) withdrawn(ctx context.Context, l Landing) ([]string, error) {
 	return out, nil
 }
 
+// PublicPages names published pages in what the owner and agents read about them.
+func PublicPages(names []string) string {
+	quoted := make([]string, len(names))
+	for i, n := range names {
+		quoted[i] = textcap.Quote(n, 80)
+	}
+	if len(names) == 1 {
+		return "the public page " + quoted[0]
+	}
+	return "the public pages " + strings.Join(quoted, ", ")
+}
+
 func takesOffline(pages []string) string {
 	if len(pages) == 1 {
-		return "takes the public page " + pages[0] + " offline and ends its links"
+		return "takes " + PublicPages(pages) + " offline and ends its links"
 	}
-	return "takes the public pages " + strings.Join(pages, ", ") + " offline and ends their links"
+	return "takes " + PublicPages(pages) + " offline and ends their links"
 }
 
 func (s *Service) deletes(ctx context.Context) agentpolicy.Level {

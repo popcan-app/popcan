@@ -301,7 +301,7 @@ func TestTakingAPublishedPageOfflineGoesByTheAnswerAboutDeleting(t *testing.T) {
 	publishFile(t, e.a, "textme", sendingPage)
 
 	e.set("agents.delete", agentpolicy.Never)
-	if res := change(gone, moved); res.Applied || res.Review || len(res.Reasons) != 1 || !strings.Contains(res.Reasons[0], "takes the public page textme offline") || !shown("textme") {
+	if res := change(gone, moved); res.Applied || res.Review || len(res.Reasons) != 1 || !strings.Contains(res.Reasons[0], "takes the public page “textme” offline") || !shown("textme") {
 		t.Fatalf("never: %+v, shown %v", res, shown("textme"))
 	}
 	empty := ""
@@ -313,7 +313,7 @@ func TestTakingAPublishedPageOfflineGoesByTheAnswerAboutDeleting(t *testing.T) {
 	if res := change(gone); res.Applied || !res.Review || !shown("textme") {
 		t.Fatalf("ask: %+v", res)
 	}
-	it := card("Helper wants to take the public page textme offline")
+	it := card("Helper wants to take the public page “textme” offline")
 	if !strings.Contains(it.Body, "Visitors can open this now") || !slices.Equal(it.Options, []string{answerAccept, answerDrop}) {
 		t.Fatalf("%+v", it)
 	}
@@ -327,7 +327,7 @@ func TestTakingAPublishedPageOfflineGoesByTheAnswerAboutDeleting(t *testing.T) {
 	if res := change(skills.FileChange{Path: "public/again/index.tsx", Delete: true}); !res.Applied || shown("again") {
 		t.Fatalf("yes: %+v", res)
 	}
-	if it := card("Helper took the public page again offline"); !strings.Contains(it.Body, "It was public") {
+	if it := card("Helper took the public page “again” offline"); !strings.Contains(it.Body, "It was public") {
 		t.Fatalf("%+v", it)
 	}
 }

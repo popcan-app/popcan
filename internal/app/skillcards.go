@@ -97,7 +97,7 @@ func (n skillNotices) SelfApplied(ctx context.Context, a skills.SkillApply, diff
 	}
 	title, body := who+" changed "+subject(a), noteText(lead, a.Note, a.Reasons)
 	if len(a.Offline) > 0 {
-		title, body = who+" took "+publicPages(a.Offline)+" offline", strings.TrimSpace(wentText+"\n\n"+body)
+		title, body = who+" took "+skills.PublicPages(a.Offline)+" offline", strings.TrimSpace(wentText+"\n\n"+body)
 	}
 	_, _ = n.in.Ask(ctx, inbox.QuestionRequest{
 		Asker: skillsAsker, Ref: a.ID, Sender: who, SenderKey: "agent:" + sender(a.Actor),
@@ -116,7 +116,7 @@ func (n skillNotices) Proposed(ctx context.Context, a skills.SkillApply, diff []
 	}
 	title := who + " proposes a change to " + subject(a)
 	if len(a.Offline) > 0 {
-		title, body, take = who+" wants to take "+publicPages(a.Offline)+" offline", offlineText+"\n\n"+body, answerAccept
+		title, body, take = who+" wants to take "+skills.PublicPages(a.Offline)+" offline", offlineText+"\n\n"+body, answerAccept
 	}
 	_, _ = n.in.Ask(ctx, inbox.QuestionRequest{
 		Asker: skillsAsker, Ref: a.ID, Sender: who, SenderKey: "agent:" + sender(a.Actor),
@@ -129,13 +129,6 @@ const (
 	offlineText = "Visitors can open this now. Accepting ends all its links at once, and they do not come back with the file."
 	wentText    = "It was public. Its links no longer work, and if you take this back the page is private until you publish it again."
 )
-
-func publicPages(names []string) string {
-	if len(names) == 1 {
-		return "the public page " + names[0]
-	}
-	return "the public pages " + strings.Join(names, ", ")
-}
 
 const steersText = "Accepting puts the new instructions or package.json in force at once. Functions still wait for your review."
 
