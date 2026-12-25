@@ -3400,3 +3400,16 @@ Decided by the agent on the maintainer's approved plan; the maintainer may revis
 - **A schedule keeps the mark of the chat that made it** (migration 00364). When a mail, a call or a service had a say in that chat, the chats of the schedule are marked too: their notes are untrusted, and no standing answer counts there. The mark goes when the owner or trusted work writes other content; a new name or time keeps it.
 - **The network plan after a restart of the phone** was applied again without a restart of the server already; a test holds that now. While the phone starts, a failed try is a debug line, and a warning after about a minute and a half.
 - **Not verified**: a real phone, and the questions in the panel.
+
+## 317. App copies in the network plan, refused apps, fresh codes and the reading mode (2026-12-25, amends 53, 298)
+
+Decided by the agent on the maintainer's approved plan; the maintainer may revisit.
+
+- **An app is named with its Android user** in every call about one: network choices, decryption windows, clearing data, logs and opening. The fake phone of the tests refuses a uid of another user, as the phone does.
+- **A copy is behind its exit from its first packet.** For every protected app the phone keeps a choice for each profile it has, before the copy exists. The first packets of any new app then wait a moment while a profile exists, as they already do while a protected app is missing.
+- **One refused app does not hold up the plan.** The others get their settings. The refused one goes to the sidecar by the default route, which decides by the same rules, so it does not leave past its exit; it has no UDP meanwhile. Rejected: blocking it outright, since the sidecar can carry it safely, and leaving it as it was, which could be direct.
+- **The panel says so**: which apps were refused, and for any other refusal that the latest network settings are not in force.
+- **A code is for a task only if it came after the task began**, or after it last typed the address. The time a chat typed an address is kept for the chat. A task that types the address again gives up a code it had not taken; the newer one is what the site expects.
+- **The date of a mail counts when Popcan sees it late**, within limits, since mailboxes are read every five minutes.
+- **A change of the reading mode answers at once**, and the next call to the phone waits up to 3 s for the phone to have it. Rejected: holding the setting until the phone answers, as the phone may be off.
+- **Not verified**: a real phone and a real mailbox.

@@ -17,7 +17,10 @@ import (
 	"github.com/popcan-app/popcan/internal/settings"
 )
 
-const a11ySyncEvery = 30 * time.Second
+const (
+	a11ySyncEvery  = 30 * time.Second
+	readingSettles = 3 * time.Second
+)
 
 func (a *App) a11yOptions(o *devicesapi.Options) {
 	o.Holder = func(display int) (string, bool) {
@@ -77,6 +80,9 @@ type a11ySync struct {
 func (a *App) phoneAs(ctx context.Context, c *deviceapi.Client) (*deviceapi.Client, error) {
 	p, _ := api.PrincipalFrom(ctx)
 	if p.Kind == "owner" {
+		if a.a11y != nil {
+			a.a11y.settle(ctx, c)
+		}
 		return c, nil
 	}
 	if p.Kind != "token" || p.Can("devices.write") {
@@ -151,6 +157,37 @@ func (y *a11ySync) set(ctx context.Context, c *deviceapi.Client) error {
 	}
 	y.mu.Lock()
 	defer y.mu.Unlock()
+	return y.tell(ctx, c)
+}
+
+// settle lets a call of the owner wait shortly for the phone to have the latest choice, and never fails it.
+func (y *a11ySync) settle(ctx context.Context, c *deviceapi.Client) {
+	if !c.Hello().Has(deviceapi.FeatureA11yMode) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, readingSettles)
+	if y.mu.TryLock() {
+		defer cancel()
+		defer y.mu.Unlock()
+		_ = y.tell(ctx, c)
+		return
+	}
+	done := make(chan struct{})
+	go func() {
+		defer cancel()
+		defer close(done)
+		_ = y.set(ctx, c)
+	}()
+	select {
+	case <-done:
+	case <-ctx.Done():
+	}
+}
+
+func (y *a11ySync) tell(ctx context.Context, c *deviceapi.Client) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	cfg := a11yConfig(ctx, y.s, c.Hello().Has(deviceapi.FeatureReadingModes))
 	key := fmt.Sprintf("%s %v", cfg.Mode, *cfg.ExcludePackages)
 	if c == y.on && key == y.last {

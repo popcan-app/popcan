@@ -27,6 +27,15 @@ The sum is capped at 1 and rounded to two decimals. The best candidate gets the 
 
 A code from a phone call (`FromCall`, channel `call`) skips both steps: it goes to the live work that opened the wait, or nowhere. Its sender and excerpt never hold the number, which may be the code.
 
+## Codes from before
+
+A signal is for a work only when it came after the work last typed the address or number it was sent to, else after that
+address was made for the work, else after the work began (`candidate.since`). This holds for routing, claiming and listing,
+also for the holder of a key. What a chat typed counts for its later works, so a code that came between two of them is
+found. The message that started a work and a call it waits for are never too old. A mail counts from its own date plus 2
+minutes when Popcan sees it later than that, at most 5 minutes back, and only when the date is less than 29 minutes old:
+further off, the sender's clock or time zone is wrong.
+
 ## Claims
 
 - `Wait(work, access, query, timeout)` returns the newest visible signal routed to that work, matching the query and allowed by the caller's access, and marks it claimed by the work in the same statement (`consumed_by` set only when empty). A signal is claimed once: its value reaches one work and never another. It waits up to `timeout` (at most 3 minutes), woken by every new signal; `ErrTimeout` when nothing came.

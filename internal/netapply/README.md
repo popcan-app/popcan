@@ -35,7 +35,8 @@ phone it builds `netplan.Input` from `internal/network`, its cached `net.uids`, 
    With feature `pendingChoices` (Stored choices below) the order is: the `popcan` default, removals of stale `direct`
    stored choices of missing packages, the `popcan` choices of missing protected packages, the installed apps' choices,
    removals of stale routed stored choices, the `direct` default.
-   A failed device call makes the next apply load `net.uids` again;
+   A failed device call makes the next apply load `net.uids` again. An app of a clone profile is named with its `user`
+   everywhere, as is a window for it;
 8. uploads the block lists the sidecar lacks (by SHA-256, from `Options.Blocklists`) after the device calls, outside the
    four apply slots (at most four uploads at once), and `PutNet`s the config again with them. A change that arrives
    meanwhile cancels the upload, or its wait for a free upload slot, so a hanging sidecar never holds back the next rule. A list that cannot be opened or
@@ -86,10 +87,19 @@ are unknown) is dropped with `net.apps.clear`, the only call that reaches uninst
 `popcan` before the clear and every installed app gets its route and decryption back after it, so no protected app is
 direct in between; unprotected apps are routed for that moment.
 
+## An app the phone refuses
+
+When the phone refuses a batch of installed apps' choices (`bad_params`, `not_found`), the batch is halved until the refused
+app stands alone (at most `MaxSplits` halvings, then the rest of the batch counts as refused), and all others get theirs.
+A refused app that the plan routes must not stay direct: the default becomes `popcan` and stays so, and when the phone
+holds a `direct` choice of that app, the choices are cleared under that default and sent again. The sidecar then decides for
+the app by its uid, and an app whose uid it does not know is blocked while the plan names apps. The remaining steps run,
+the apply fails with `net.apps.set:partial`, `Status.Held` names the refused apps, and it is retried.
+
 ## Stored choices
 
 On a device with feature `pendingChoices` the plan carries a stored `popcan` choice (package, no uid) for every protected
-package without a uid, and the default is no longer `popcan` because such a package is missing (DECISIONS 53). `tighten`
+package without a uid, and for the copy each clone profile the phone has may get of it, and the default is no longer `popcan` because such a package is missing (DECISIONS 53). `tighten`
 and the device calls read the device's stored choices of missing packages from `net.state` and send, in order:
 
 1. the `popcan` default when the plan has one;
