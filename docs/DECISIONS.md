@@ -3777,3 +3777,17 @@ These details were decided by the agent and may be revisited.
 - **A failed copy of the phone keeps its row until its volume is deleted**, so an unfinished volume is not listed as a finished copy.
 - **The engine client over TCP has connections of its own.** It shared Go's default ones, which anything else in the process may close between a request and its answer. The Unix socket had its own already.
 - **Not verified**: a real phone, a real slow line, and a copy that a crash of the server interrupted, which has no row.
+
+## 352. A reset like new, logins that keep to their profiles, copies cut off by a crash (2026-12-25, amends 100, 150, 338, 350, 351)
+
+These details were decided by the agent and may be revisited.
+
+- **A reset leaves the rows a new database starts with**, with a schedule seed of its own. A test compares every table of a reset database with a new one. The running server keeps the seed it has read until it restarts.
+- **A login whose apps all name a profile is for those profiles alone**, its sites, codes and passkeys included. An app without a number is for every profile, as before. A skill's slot for another profile's app refuses such a login. A sign-in that meets one in a slot goes on without the slot and looks for a login of its own profile, and the slot keeps what it holds. Rejected: ending the sign-in with an error, because the profile may have a login of its own.
+- **The apps of a removed profile leave the logins, and the logins stay.** Deleted logins are cleaned too, so that one brought back is not bound to a profile that came later under the same number. A login left without any app leaves the slots that skills share. One with a passkey is then bound to the main profile, because a passkey of a login without apps is offered in every profile. Sign-in permissions for the profile end.
+- **A profile removed outside Popcan is noticed at the next look at the profiles**, and everything of it goes as with a removal in the panel. `phone_profiles` holds the profiles seen before, and only one of these can count as removed. A phone that does not answer, or a list without the main profile, removes nothing. What fails is tried again at the next look. A profile removed and made again under the same number between two looks cannot be told apart.
+- **A mail counts for the address of the login that was filled in** when its user name is no address. The address is the one saved with the login, and it counts for 3 minutes like a typed one.
+- **A copy of the phone that a crash cut off is not listed as finished and is removed at the next start.** So is the volume of a copy whose row says it failed.
+- **A persona has its own form only.** Plain fields on a persona are refused, since slots and sign-ins take logins, cards, keys and notes and nothing could use them. Rejected: hiding them, because the owner would not learn that what was saved is of no use.
+- **The nightly tests with a phone still use the runner's Docker.** They run on the runner itself, which has no address in Podman's closed network. Moving them needs the tests in a container inside that network, with an outside address they can reach.
+- **Not verified**: a real phone, a real crash during a copy, a mail from a real service.
