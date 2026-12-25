@@ -8,7 +8,7 @@ import type {
   SkillApply,
 } from "../../api/api.gen"
 import { ApiError } from "../../api/request"
-import { locale, t, tOr } from "../../i18n"
+import { locale, t, tOr, type MessageKey } from "../../i18n"
 import { dayTime } from "../../lib/day-time"
 import { needKeys, permissionsOf } from "../skills-model"
 import { settingsPath } from "../settings/map"
@@ -210,15 +210,23 @@ export const asksEvery = (tool: McpServiceTool): boolean => tool.rights.risk.som
 
 const isHost = (name: string): boolean => name.includes(".") && !name.includes(":") && !Object.hasOwn(needKeys, name)
 
+const risks = {
+  pays: "services.may.pays",
+  sends: "services.may.sends",
+  deletes: "services.may.deletes",
+  signsIn: "services.may.signsIn",
+} as const satisfies Record<string, MessageKey>
+
 /** What a tool may do now and was not accepted, in words. */
 export function newWords(tool: McpServiceTool): string[] {
   const none: string[] = []
-  const names = tool.new.filter((n) => n !== "mutates")
+  const may = tool.new.flatMap((n) => (Object.hasOwn(risks, n) ? [t(risks[n as keyof typeof risks])] : []))
+  const names = tool.new.filter((n) => n !== "mutates" && !Object.hasOwn(risks, n))
   const { added } = permissionsOf(
     { added: names.filter((n) => !isHost(n)), removed: none, unchanged: none },
     { added: names.filter(isHost), removed: none, unchanged: none },
   )
-  return [...added.map((p) => p.label), ...(tool.new.includes("mutates") ? [lower(t("services.one.changes"))] : [])]
+  return [...added.map((p) => p.label), ...may, ...(tool.new.includes("mutates") ? [t("services.one.changes")] : [])]
 }
 
 /** What the change of a service's code asks for. */
@@ -250,6 +258,12 @@ export const inputOf = (service: McpService, change: Partial<McpServiceInput> = 
   tools: service.file ? [] : service.tools.map(asInput),
   ...change,
 })
+
+/** The service with all a tool may do now accepted, as the owner was shown it. */
+export const withRights = (service: McpService, tool: McpServiceTool): McpServiceInput =>
+  inputOf(service, {
+    tools: service.tools.map((x) => (x.name === tool.name ? { ...asInput(x), rights: tool.asks } : asInput(x))),
+  })
 
 export const withReceiver = (service: McpService, to: string): McpServiceInput =>
   inputOf(service, {

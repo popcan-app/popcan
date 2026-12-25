@@ -292,6 +292,19 @@ function Body({
           <Left left={left}>{wait.for === "agent" ? t("callsp.wait.number.task") : t("callsp.wait.number.own")}</Left>
         </>
       )
+    case "maybe":
+      return (
+        <>
+          <Digits
+            value={digits ?? ""}
+            label={t("callsp.wait.copyNumber")}
+            className={cn("font-medium tracking-tight", bigNumber)}
+          />
+          <Left left={left}>
+            {wait.for === "agent" ? t("callsp.wait.number.maybeTask") : t("callsp.wait.number.maybeOwn")}
+          </Left>
+        </>
+      )
     case "hidden":
       return <Left left={left}>{t("callsp.wait.number.none")}</Left>
     case "ended":
@@ -377,7 +390,7 @@ export function WaitLarge({
         {askCode && (
           <CodeForm
             wait={wait}
-            main={phase === "listening" || phase === "ended"}
+            main={phase === "listening" || phase === "ended" || phase === "maybe"}
             onGiven={() => {
               setAnother(undefined)
               onChanged()

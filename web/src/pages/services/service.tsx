@@ -47,6 +47,7 @@ import {
   toolLine,
   toolTitle,
   withReceiver,
+  withRights,
   type Names,
 } from "./model"
 
@@ -119,6 +120,7 @@ function Controls({
 
 function Decide({
   title,
+  lead,
   words,
   onAllow,
   onKeep,
@@ -128,10 +130,11 @@ function Decide({
   note,
 }: {
   title: string
+  lead?: string
   words: readonly string[]
   onAllow: () => Promise<unknown>
   onKeep?: () => Promise<unknown>
-  name: string
+  name: string | undefined
   allow?: string
   disabled?: boolean
   note?: string
@@ -172,7 +175,7 @@ function Decide({
         </>
       }
     >
-      <p>{t(words.length > 0 ? "services.wait.wants" : "services.wait.nothing")}</p>
+      <p dir="auto">{lead ?? t(words.length > 0 ? "services.wait.wants" : "services.wait.nothing")}</p>
       {words.length > 0 && <Lines items={words} />}
       {note && (
         <p className="text-muted-foreground" dir="auto">
@@ -221,10 +224,12 @@ function WaitingCode({ service, onDone }: { service: McpService; onDone: (words:
 function Waiting({
   service,
   pending,
+  onChange,
   onDone,
 }: {
   service: McpService
   pending: SkillApply | undefined
+  onChange: (body: McpServiceInput) => Promise<unknown>
   onDone: (words: string) => void
 }) {
   if (pending)
@@ -243,7 +248,17 @@ function Waiting({
   if (!tool) return null
   if (service.file) return <WaitingCode service={service} onDone={onDone} />
   const skill = tool.function?.split("#")[0]
-  const names = newWords(tool).join(", ")
+  if (tool.asks)
+    return (
+      <Decide
+        key={tool.name}
+        title={t("services.wait.title")}
+        lead={t("services.wait.tool", { name: tool.name })}
+        words={newWords(tool)}
+        name={skill}
+        onAllow={() => onChange(withRights(service, tool)).then(() => onDone(t("services.wait.allowed")))}
+      />
+    )
   return (
     <Attention
       icon={<CircleAlert />}
@@ -254,7 +269,7 @@ function Waiting({
         </Button>
       }
     >
-      <p>{names ? t("services.wait.new", { names }) : t("services.wait.skill")}</p>
+      <p>{t("services.wait.skill")}</p>
       <p className="text-muted-foreground">{t("services.wait.meanwhile")}</p>
     </Attention>
   )
@@ -371,7 +386,7 @@ export function ServicePage({
         </p>
       </div>
 
-      <Waiting service={service} pending={pending} onDone={settle} />
+      <Waiting service={service} pending={pending} onChange={change} onDone={settle} />
 
       {state === "fails" && check && (
         <Attention
@@ -517,7 +532,13 @@ export function ServicePage({
         <Rows>
           {file && (
             <Row label={t("services.upkeep.check")} hint={checkLine(service, now)}>
-              {state === "owner" && <Act onClick={() => navigate("/inbox")}>{t("services.upkeep.request")}</Act>}
+              {state === "owner" && (
+                <Act
+                  onClick={() => navigate(check?.request ? `/inbox/${encodeURIComponent(check.request)}` : "/inbox")}
+                >
+                  {t("services.upkeep.request")}
+                </Act>
+              )}
               {state === "fails" && (
                 <Act onClick={() => setOpen({ kind: "broken" })}>{t("services.upkeep.details")}</Act>
               )}

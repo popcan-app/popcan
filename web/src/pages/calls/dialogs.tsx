@@ -261,8 +261,8 @@ export function NewDialog({
   const from = lines.find((l) => l.id === line)
   const calls = voice.includes(line)
   const sms = from !== undefined && canSms(from)
-  const check = useQuery<NumberCheck>(`calls:check:${calls ? line : ""}:${askedNumber}`, () =>
-    calls && callable(askedNumber) ? callsNumberCheck({ line, to: askedNumber }) : Promise.resolve({}),
+  const check = useQuery<NumberCheck>(`calls:check:${calls || sms ? line : ""}:${askedNumber}`, () =>
+    (calls || sms) && callable(askedNumber) ? callsNumberCheck({ line, to: askedNumber }) : Promise.resolve({}),
   )
   const said = askedNumber === number ? check.data : undefined
   const problem = said?.problem

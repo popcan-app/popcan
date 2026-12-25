@@ -382,6 +382,22 @@ test("a new call warns about costs and refuses emergency numbers", async () => {
   expect(dialled).toEqual([["l1", "+19005550133"]])
 })
 
+test("a line for messages only is asked about emergency numbers too", async () => {
+  answers["GET /api/v1/calls/overview"] = { trunks: [], routes: [], missed: 0, unheard: 0, toText: true }
+  answers["GET /api/v1/calls/number"] = (url: URL) =>
+    url.searchParams.get("to") === "112" ? { problem: "emergency" } : {}
+  open("/calls")
+  await talkRow()
+  await press(t("callsp.talk.new"))
+  const to = await field(t("callsp.new.to"))
+  const message = () => button(t("callsp.new.message")) as HTMLButtonElement | undefined
+  await type(to, "+15550133")
+  await until(() => message()?.disabled === false, "a number to write to")
+  await type(to, "112")
+  await says(t("callsp.new.emergency"))
+  expect(message()?.disabled).toBe(true)
+})
+
 test("a new message to a contact opens the conversation it already has", async () => {
   answers["GET /api/v1/calls/number"] = {}
   open("/calls")

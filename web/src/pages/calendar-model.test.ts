@@ -1,7 +1,16 @@
 import { describe, expect, test } from "bun:test"
 import { daysFromCivil } from "@popcan/ui"
 import type { CalendarEventItem } from "../api/api.gen"
-import { dayDefaults, sourceGroup, sourceKey, sourceRows, toDetail, toEvent } from "./calendar-model"
+import {
+  dayDefaults,
+  eventInput,
+  eventTimes,
+  sourceGroup,
+  sourceKey,
+  sourceRows,
+  toDetail,
+  toEvent,
+} from "./calendar-model"
 
 const names = { popcan: "Popcan", imported: "Imported", device: "Phone" }
 
@@ -19,6 +28,14 @@ const item = (over: Partial<CalendarEventItem> = {}): CalendarEventItem => ({
   ...over,
 })
 
+const fields = (e: CalendarEventItem) => ({
+  title: e.title,
+  calendar: e.calendar,
+  location: "",
+  note: "",
+  ...eventTimes(e),
+})
+
 describe("calendar model", () => {
   test("sources are grouped by phone, Popcan and imported", () => {
     const rows = sourceRows(
@@ -32,6 +49,24 @@ describe("calendar model", () => {
     expect(rows.map((r) => r.device)).toEqual(["Phone", "Popcan", "Imported"])
     expect(rows[0]?.count).toBe(3)
     expect(sourceGroup({ source: "device" }, names)).toBe("Phone")
+  })
+
+  test("an event goes through the form unchanged, all-day ones as whole days", () => {
+    const timed = item({ start: 1_790_000_007, end: 1_790_003_607, rrule: "FREQ=DAILY", zone: "Europe/Riga" })
+    expect(eventInput(fields(timed), timed)).toMatchObject({
+      start: timed.start,
+      end: timed.end,
+      allDay: false,
+      rrule: "FREQ=DAILY",
+      zone: "Europe/Riga",
+    })
+    const day = 86_400
+    const trip = item({ start: 20_000 * day, end: 20_002 * day, allDay: true })
+    expect(eventTimes(trip)).toEqual({ start: "2024-10-04", end: "2024-10-05" })
+    expect(eventInput(fields(trip), trip)).toMatchObject({ start: trip.start, end: trip.end, allDay: true })
+    expect(eventInput({ ...fields(trip), end: "2024-10-06" }, trip)?.end).toBe(20_003 * day)
+    expect(eventInput({ ...fields(trip), end: "2024-10-01" }, trip)).toBeUndefined()
+    expect(eventInput({ ...fields(timed), start: "" }, timed)).toBeUndefined()
   })
 
   test("the source key matches the server's source id", () => {

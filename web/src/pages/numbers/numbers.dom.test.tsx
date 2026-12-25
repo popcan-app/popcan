@@ -3,9 +3,11 @@ import type { ComponentProps } from "react"
 import { click, mount, press as pressKey, settle, until, type Mounted } from "../../testing/dom"
 
 void mock.module("../../lib/capture.worklet.ts?worker&url", () => ({ default: "" }))
+Reflect.deleteProperty(Element.prototype, "animate")
 const { StatusProvider } = await import("../../shell/status")
 const { PhoneContext } = await import("../../shell/phone")
 const { t } = await import("../../i18n")
+const { shortDate } = await import("../../lib/format")
 const { default: Numbers } = await import("./index")
 
 const phone = {
@@ -338,6 +340,16 @@ test("a company listens only after the owner agreed, and nothing is sent before"
   await pressIn(t("numbers.consent.action"))
   expect((await sends("PUT", "/api/v1/models/roles/stt")).body).toEqual({ connection: "mc_1" })
   expect((await sends("PUT", "/api/v1/settings/calls.transcribe")).body).toEqual({ value: "any" })
+})
+
+test("the date the owner agreed is told", async () => {
+  const at = 1_790_000_000
+  answers["/api/v1/settings"] = [{ ...setting("calls.transcribe", "any"), changed: at }]
+  answers["/api/v1/models/roles"] = [
+    { role: "stt", local: false, address: "api.openai.com", connectionName: "Example Speech", usedModel: "speech-1" },
+  ]
+  show()
+  await says(t("numbers.listening.since", { date: shortDate(at) }))
 })
 
 test("without a model at home nothing is turned on", async () => {

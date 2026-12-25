@@ -5,7 +5,7 @@ import {
   type CalendarSource,
   type EventTone,
 } from "@popcan/ui"
-import type { CalendarEventItem, CalendarSource as ApiSource } from "../api/api.gen"
+import type { CalendarEventItem, CalendarInput, CalendarSource as ApiSource } from "../api/api.gen"
 
 export interface SourceNames {
   popcan: string
@@ -61,4 +61,40 @@ export function dayDefaults(day: number, startHour = 9): { start: string; end: s
   const date = `${String(d.year).padStart(4, "0")}-${pad(d.month + 1)}-${pad(d.day)}`
   const h = Math.min(Math.max(Math.trunc(startHour), 0), 22)
   return { start: `${date}T${pad(h)}:00`, end: `${date}T${pad(h + 1)}:00` }
+}
+
+const DAY = 86_400
+
+const utcDay = (at: number) => new Date(at * 1000).toISOString().slice(0, 10)
+
+function localTime(at: number): string {
+  const d = new Date(at * 1000)
+  const date = `${String(d.getFullYear()).padStart(4, "0")}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+  return `${date}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+/** The start and the end as the fields of the form show them. All-day events are whole days of UTC, their end is the day after. */
+export function eventTimes(e: Pick<CalendarEventItem, "start" | "end" | "allDay">): { start: string; end: string } {
+  if (e.allDay) return { start: utcDay(e.start), end: utcDay(Math.max(e.start, e.end - DAY)) }
+  return { start: localTime(e.start), end: localTime(e.end) }
+}
+
+export type EventFields = Record<"title" | "calendar" | "location" | "note" | "start" | "end", string>
+
+/** What the form asks the server to keep, or nothing when the times make no event. What the form does not show stays. */
+export function eventInput(f: EventFields, old?: CalendarEventItem): CalendarInput | undefined {
+  const before = old && eventTimes(old)
+  const read = (value: string) => Math.floor(Date.parse(old?.allDay ? `${value}T00:00Z` : value) / 1000)
+  const start = old && f.start === before?.start ? old.start : read(f.start)
+  const end = old && f.end === before?.end ? old.end : read(f.end) + (old?.allDay ? DAY : 0)
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return undefined
+  return {
+    title: f.title.trim(),
+    calendar: f.calendar.trim(),
+    location: f.location.trim(),
+    note: f.note,
+    start,
+    end,
+    ...(old && { allDay: old.allDay, rrule: old.rrule, zone: old.zone }),
+  }
 }

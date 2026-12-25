@@ -16,6 +16,7 @@ import { agentConnections, modelRoleSet, settingsPut, type CallNotice, type Mode
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
 import { attempt } from "../../lib/act"
+import { shortDate } from "../../lib/format"
 import { navigate } from "../../lib/router"
 import { useQuery } from "../../lib/use-query"
 import { connectionsFor, modelNameOk } from "../agent-model"
@@ -47,6 +48,7 @@ export function ListeningSection({
 }) {
   const now = listeningOf(settings.value("calls.transcribe"), role)
   const [wanted, setWanted] = useState(false)
+  const since = settings.changed("calls.transcribe")
   const none = wanted && now.who === "off"
   const works = role !== undefined && now.who !== "off" && !now.trouble
   const choose = (next: string) => {
@@ -114,6 +116,9 @@ export function ListeningSection({
                 {t("numbers.phrase.change")}
               </Button>
             </Row>
+            {since && (
+              <Quiet className="py-3 text-xs">{t("numbers.listening.since", { date: shortDate(since) })}</Quiet>
+            )}
             <Row
               label={t("numbers.listening.captions.label")}
               description={

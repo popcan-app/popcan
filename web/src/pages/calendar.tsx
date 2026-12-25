@@ -34,6 +34,7 @@ import {
   Clock,
   Download,
   Layers,
+  Pencil,
   Plus,
   RefreshCw,
   Trash2,
@@ -43,12 +44,14 @@ import { useState } from "react"
 import {
   calendarCreate,
   calendarDelete,
+  calendarGet,
   calendarImport,
   calendarOpen,
   calendarPhone,
   calendarRange,
   calendarSources,
   calendarSync,
+  calendarUpdate,
   type CalendarEventItem,
 } from "../api/api.gen"
 import { ApiError } from "../api/request"
@@ -67,7 +70,16 @@ import { PageShell } from "../shell/page-shell"
 import { kitProps } from "../i18n/kit.gen"
 import { CalendarDays } from "./calendar-days"
 import { PhoneCalendarList } from "./phone-calendars"
-import { dayDefaults, sourceKey, sourceRows, toDetail, toEvent } from "./calendar-model"
+import {
+  dayDefaults,
+  eventInput,
+  eventTimes,
+  sourceKey,
+  sourceRows,
+  toDetail,
+  toEvent,
+  type EventFields,
+} from "./calendar-model"
 
 const zone: ZoneOffset = (ms) => -new Date(ms).getTimezoneOffset()
 
@@ -79,77 +91,86 @@ function viewTitle(mode: CalendarMode, anchor: number) {
   return formatWeekRange(first, first + 6)
 }
 
-function NewEvent({
-  open,
+function EventForm({
+  event,
   day,
-  onOpenChange,
+  onClose,
   onSaved,
 }: {
-  open: boolean
+  event?: CalendarEventItem
   day: number | null
-  onOpenChange: (o: boolean) => void
+  onClose: () => void
   onSaved: () => void
 }) {
-  const defaults = day === null ? undefined : dayDefaults(day)
+  const defaults = event ? eventTimes(event) : day === null ? undefined : dayDefaults(day)
   const [error, setError] = useState<string>()
+  const [busy, setBusy] = useState(false)
+  const time = event?.allDay ? "date" : "datetime-local"
+  const save = (form: HTMLFormElement) => {
+    const get = (name: keyof EventFields) => formText(form, name)
+    const input = eventInput(
+      {
+        title: get("title"),
+        calendar: get("calendar"),
+        location: get("location"),
+        note: get("note"),
+        start: get("start"),
+        end: get("end"),
+      },
+      event,
+    )
+    if (!input) return setError(t("calendar.new.badTime"))
+    setBusy(true)
+    setError(undefined)
+    ;(event ? calendarUpdate({ id: event.eventId }, input) : calendarCreate(input))
+      .then(() => {
+        onClose()
+        onSaved()
+      })
+      .catch(() => setError(t("calendar.new.error")))
+      .finally(() => setBusy(false))
+  }
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
         {...kitProps.dialogContent}
-        title={t("calendar.new.title")}
+        title={event ? t("calendar.edit.title") : t("calendar.new.title")}
         footer={
           <>
-            <Button onClick={() => onOpenChange(false)}>{t("common.action.cancel")}</Button>
-            <Button type="submit" form="calendar-new" variant="neutral">
+            <Button onClick={onClose}>{t("common.action.cancel")}</Button>
+            <Button type="submit" form="calendar-event" variant="neutral" loading={busy}>
               {t("common.action.save")}
             </Button>
           </>
         }
       >
         <form
-          id="calendar-new"
+          id="calendar-event"
           className="grid gap-3"
           onSubmit={(e) => {
             e.preventDefault()
-            const f = e.currentTarget
-            const start = Date.parse(formText(f, "start"))
-            const end = Date.parse(formText(f, "end"))
-            if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) {
-              setError(t("calendar.new.badTime"))
-              return
-            }
-            calendarCreate({
-              title: formText(f, "title").trim(),
-              calendar: formText(f, "calendar").trim(),
-              location: formText(f, "location").trim(),
-              note: formText(f, "note"),
-              start: Math.floor(start / 1000),
-              end: Math.floor(end / 1000),
-            })
-              .then(() => {
-                onOpenChange(false)
-                onSaved()
-              })
-              .catch(() => setError(t("calendar.new.error")))
+            if (!busy) save(e.currentTarget)
           }}
         >
+          {event?.rrule ? <p className="text-sm text-muted-foreground">{t("calendar.edit.series")}</p> : null}
+          {event?.booked ? <p className="text-sm text-muted-foreground">{t("calendar.edit.booked")}</p> : null}
           <Field label={t("calendar.field.title")} error={error}>
-            <Input name="title" required maxLength={500} />
+            <Input name="title" required maxLength={500} defaultValue={event?.title} />
           </Field>
           <Field label={t("calendar.field.start")}>
-            <Input name="start" type="datetime-local" required defaultValue={defaults?.start} />
+            <Input name="start" type={time} required defaultValue={defaults?.start} />
           </Field>
           <Field label={t("calendar.field.end")}>
-            <Input name="end" type="datetime-local" required defaultValue={defaults?.end} />
+            <Input name="end" type={time} required defaultValue={defaults?.end} />
           </Field>
           <Field label={t("calendar.field.calendar")}>
-            <Input name="calendar" maxLength={100} placeholder="Popcan" />
+            <Input name="calendar" maxLength={100} placeholder="Popcan" defaultValue={event?.calendar} />
           </Field>
           <Field label={t("calendar.field.location")}>
-            <Input name="location" maxLength={500} />
+            <Input name="location" maxLength={500} defaultValue={event?.location} />
           </Field>
           <Field label={t("calendar.field.note")}>
-            <Textarea name="note" rows={3} maxLength={4000} />
+            <Textarea name="note" rows={3} maxLength={4000} defaultValue={event?.note} />
           </Field>
         </form>
       </DialogContent>
@@ -165,6 +186,8 @@ export default function Page() {
   const narrow = useNarrow()
   const [over, setOver] = useState<"next" | "sources">()
   const [deleting, setDeleting] = useState<CalendarEventItem>()
+  const [editing, setEditing] = useState<CalendarEventItem>()
+  const [reading, setReading] = useState(false)
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set())
   const [selected, setSelected] = useState<CalendarEventItem | null>(null)
   const [creating, setCreating] = useState<{ day: number | null } | null>(null)
@@ -194,6 +217,14 @@ export default function Page() {
   const select = (e: CalendarEvent) => {
     setOpenError(undefined)
     setSelected(byId.get(e.id) ?? null)
+  }
+  // A day of a series starts later than the series, which is what is changed.
+  const edit = (item: CalendarEventItem) => {
+    setReading(true)
+    void attempt(async () => {
+      setEditing(await calendarGet({ id: item.eventId }))
+      setSelected(null)
+    }).finally(() => setReading(false))
   }
   const names = { popcan: t("calendar.sources.popcan"), imported: t("calendar.sources.imported"), device: phoneLabel }
   const openOnDevice = (item: CalendarEventItem) => {
@@ -485,6 +516,7 @@ export default function Page() {
           <DialogContent
             {...kitProps.dialogContent}
             title={selected.title}
+            showClose
             footer={
               <>
                 <Button
@@ -497,7 +529,10 @@ export default function Page() {
                   <Trash2 aria-hidden />
                   {selected.rrule ? t("calendar.deleteSeries") : t("common.action.delete")}
                 </Button>
-                <Button onClick={() => setSelected(null)}>{t("common.action.close")}</Button>
+                <Button loading={reading} onClick={() => edit(selected)}>
+                  <Pencil aria-hidden />
+                  {t("common.action.edit")}
+                </Button>
               </>
             }
           >
@@ -527,13 +562,17 @@ export default function Page() {
           onConfirm={() => void attempt(() => calendarDelete({ id: deleting.eventId }).then(reload))}
         />
       ) : null}
-      <NewEvent
-        key={creating?.day ?? "none"}
-        open={creating !== null}
-        day={creating?.day ?? null}
-        onOpenChange={(o) => !o && setCreating(null)}
-        onSaved={reload}
-      />
+      {creating || editing ? (
+        <EventForm
+          event={editing}
+          day={creating?.day ?? null}
+          onClose={() => {
+            setCreating(null)
+            setEditing(undefined)
+          }}
+          onSaved={reload}
+        />
+      ) : null}
     </PageShell>
   )
 }

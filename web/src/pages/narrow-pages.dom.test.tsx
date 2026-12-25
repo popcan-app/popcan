@@ -1,6 +1,6 @@
 import { afterEach, expect, mock, test } from "bun:test"
 import type { CalendarEventItem } from "../api/api.gen"
-import { click, until, type Mounted } from "../testing/dom"
+import { byText, click, type as typeIn, until, type Mounted } from "../testing/dom"
 
 void mock.module("../lib/capture.worklet.ts?worker&url", () => ({ default: "" }))
 const { heading, holding, named, openPage, restore, serve, setNarrow } = await import("../testing/page")
@@ -116,6 +116,13 @@ const calendar = (events: CalendarEventItem[]) =>
       syncAvailable: true,
     },
     "DELETE /calendar/e1": {},
+    "/calendar/e1": event({
+      start: noon - 7 * 86_400,
+      end: noon - 7 * 86_400 + 3600,
+      rrule: "FREQ=WEEKLY",
+      zone: "UTC",
+    }),
+    "PUT /calendar/e1": {},
   })
 
 test("the calendar of a narrow screen is a day with its events, and one leads to its question", async () => {
@@ -133,6 +140,45 @@ test("the calendar of a narrow screen is a day with its events, and one leads to
   await click(named(t("calendar.deleteSeries"), "button", question)!)
   await until(() => sent.length === 1, "deleted")
   expect(sent[0]?.method).toBe("DELETE")
+})
+
+test("a series is edited from its own start, and what the form does not show stays", async () => {
+  for (const narrow of [true, false]) {
+    setNarrow(narrow)
+    const sent = calendar([event({ id: "e1@2", rrule: "FREQ=WEEKLY" })])
+    app = await openPage("/calendar", Calendar)
+    await click(await until(() => holding("Dinner", narrow ? "li button" : "button"), "the event"))
+    const shown = await until(() => document.querySelector('[role="dialog"]'), "the event")
+    await click(named(t("common.action.edit"), "button", shown)!)
+    const form = await until(() => document.querySelector("#calendar-event"), "the form")
+    expect(form.textContent).toContain(t("calendar.edit.series"))
+    await typeIn('#calendar-event [name="title"]', "Supper")
+    await click(await until(() => byText("button", t("common.action.save")), "Save"))
+    await until(() => sent.length === 1, "saved")
+    expect(sent[0]).toMatchObject({
+      method: "PUT",
+      body: {
+        title: "Supper",
+        start: noon - 7 * 86_400,
+        end: noon - 7 * 86_400 + 3600,
+        rrule: "FREQ=WEEKLY",
+        zone: "UTC",
+      },
+    })
+    await until(() => !document.querySelector('[role="dialog"]'), "closed")
+    app.unmount()
+    document.body.replaceChildren()
+  }
+  app = undefined
+})
+
+test("an event of the phone is only read", async () => {
+  setNarrow(true)
+  calendar([event({ source: "device", onDevice: true })])
+  app = await openPage("/calendar", Calendar)
+  await click(await until(() => holding("Dinner", "li button"), "the event"))
+  const shown = await until(() => document.querySelector('[role="dialog"]'), "the event")
+  expect(named(t("common.action.edit"), "button", shown)).toBeUndefined()
 })
 
 test("what stood beside the calendar is in its menu at both widths", async () => {

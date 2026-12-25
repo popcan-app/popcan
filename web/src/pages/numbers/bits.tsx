@@ -7,6 +7,7 @@ import { useQuery } from "../../lib/use-query"
 
 export interface Settings {
   value: (key: string) => string | undefined
+  changed: (key: string) => number | undefined
   put: (key: string, value: string) => Promise<boolean>
   reload: () => void
 }
@@ -15,6 +16,7 @@ export function useSettings(): Settings {
   const q = useQuery("numbers:settings", () => settingsList())
   return {
     value: (key) => q.data?.find((s) => s.key === key)?.value,
+    changed: (key) => q.data?.find((s) => s.key === key)?.changed,
     put: (key, value) =>
       attempt(async () => {
         await settingsPut({ key }, { value })

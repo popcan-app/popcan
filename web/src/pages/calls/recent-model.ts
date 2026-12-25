@@ -167,6 +167,8 @@ export function callDetail(c: CallRecord): string | undefined {
   }
   if (c.reason === "declined") return t("callsp.talk.note.declined")
   if (c.handledBy === "agent") return t("callsp.talk.note.agent")
+  if (kind === "missed" && c.reason === "cancelled") return t("callsp.talk.note.hungUp")
+  if (kind === "missed" && c.reason === "unanswered") return t("callsp.talk.note.rangOut")
   if (kind === "in" && c.handledBy === "panel" && !c.media) return t("callsp.talk.note.answered")
   return undefined
 }
@@ -184,6 +186,7 @@ export type WaitPhase =
   | "over"
   | "none"
   | "number"
+  | "maybe"
   | "hidden"
   | "ended"
   | "waiting"
@@ -193,7 +196,7 @@ export interface WaitView {
   /** Seconds until the wait ends by itself. */
   left: number
   live?: CallWait["calls"][number]
-  /** The number that is the code. */
+  /** The number that is the code, or may be it when nobody knew where the code is. */
   digits?: string
 }
 
@@ -206,6 +209,7 @@ const titles: Record<WaitPhase, MessageKey> = {
   over: "callsp.wait.view.over",
   none: "callsp.wait.view.none",
   number: "callsp.wait.view.number",
+  maybe: "callsp.wait.view.maybe",
   hidden: "callsp.wait.view.hidden",
   ended: "callsp.wait.view.ended",
   waiting: "callsp.wait.view.waiting",
@@ -226,8 +230,9 @@ export function waitView(wait: CallWait, now: number, calls: readonly Call[], he
     if (calls.find((c) => c.id === live.call)?.by?.kind === "device") return as("taken")
     return as(hearing === live.call ? "listening" : "in")
   }
-  if (digits) return as("number")
+  if (digits && !rang) return as("number")
   if (wait.given) return as("sent")
+  if (digits) return as("maybe")
   if (left <= 0) return as(wait.calls.length > 0 ? "over" : "none")
   if (wait.mode === "number" && wait.calls.length > 0) return as("hidden")
   if (wait.for === "agent" && wait.calls.length > 0) return as("ended")

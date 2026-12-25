@@ -18,6 +18,7 @@ import {
   stateOf,
   toolLine,
   withReceiver,
+  withRights,
 } from "./model"
 
 const rights = { hosts: [], needs: [], risk: [], mutates: false }
@@ -105,7 +106,7 @@ test("new rights are said in words, hosts apart from needs", () => {
   expect(newWords({ ...tool, new: ["mail.send", "mail.example.com", "mutates"] })).toEqual([
     "Send mail",
     "Connect to mail.example.com",
-    "changes things",
+    "Changes things",
   ])
   const added = ["host:a.example", "app:com.shop", "calendar.read"].map((name) => ({ name, skill: "x" }))
   expect(addedWords({ added } as unknown as SkillApply)).toEqual([
@@ -113,6 +114,15 @@ test("new rights are said in words, hosts apart from needs", () => {
     "Read your calendar, with titles, places and notes",
     "Connect to a.example",
   ])
+})
+
+test("risks of a tool are said in words, and allowing takes all it asks for", () => {
+  const asks = { ...tool.rights, risk: ["pays"], mutates: true }
+  const waits = { ...tool, state: "waiting" as const, new: ["pays", "mutates"], asks }
+  expect(newWords(waits)).toEqual(["Pay", "Changes things"])
+  const other = { ...tool, name: "other" }
+  const body = withRights({ ...code, tools: [waits, other] }, waits)
+  expect(body.tools?.map((x) => x.rights)).toEqual([asks, undefined])
 })
 
 test("a fixed value is told with its own name", () => {

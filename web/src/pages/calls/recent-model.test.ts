@@ -90,6 +90,9 @@ describe("a call", () => {
     expect(callDetail(call({ blockedReason: "spam", status: "blocked" }))).toBe(t("callsp.talk.note.spam"))
     expect(callDetail(call({ handledBy: "panel" }))).toBe(t("callsp.talk.note.answered"))
     expect(callDetail(call({ handledBy: "panel", media }))).toBeUndefined()
+    expect(callDetail(call({ status: "missed", reason: "cancelled" }))).toBe(t("callsp.talk.note.hungUp"))
+    expect(callDetail(call({ status: "missed", reason: "unanswered" }))).toBe(t("callsp.talk.note.rangOut"))
+    expect(callDetail(call({ status: "missed" }))).toBeUndefined()
   })
 })
 
@@ -178,7 +181,11 @@ describe("a wait", () => {
       digits: number,
     })
     expect(phase(wait({ mode: "number", calls: [came()] }))).toBe("hidden")
-    expect(phase(wait({ calls: [came({ number })] }))).toBe("number")
+    expect(waitView(wait({ calls: [came({ number })] }), 10_000, [], undefined)).toMatchObject({
+      phase: "maybe",
+      digits: number,
+    })
+    expect(phase(wait({ calls: [came({ number })], given: 9_000 }))).toBe("sent")
     expect(phase(wait({ calls: [came({ number, answered: true })] }))).toBe("waiting")
   })
   test("of a task asks for the code after the call and thanks for it", () => {

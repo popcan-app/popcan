@@ -234,6 +234,42 @@ test("a failed check offers a repair and says what it means", async () => {
   await says(t("services.broken.answer"))
 })
 
+test("a check that needs the owner leads to its own request", async () => {
+  known["GET /api/v1/mcp-services"] = [
+    {
+      ...trains,
+      check: { tool: "departures", ok: false, class: "owner", at: now, next: now, repairing: false, request: "ask:a1" },
+    },
+  ]
+  open(`${LIST}/trains`)
+  await click(await button(t("services.upkeep.request")))
+  await until(() => location.pathname === "/inbox/ask%3Aa1", "the request")
+})
+
+test("new rights of a skill's function are allowed on the service", async () => {
+  const asks = { ...rights, mutates: true, risk: ["pays"] }
+  const tool = {
+    ...events,
+    name: "tickets",
+    ready: undefined,
+    function: "tickets#buy",
+    fixed: undefined,
+    state: "waiting",
+    new: ["pays", "mutates"],
+    asks,
+  }
+  known["GET /api/v1/mcp-services"] = [{ ...work, tools: [events, tool] }]
+  open(`${LIST}/work`)
+  await says(t("services.wait.tool", { name: "tickets" }))
+  await says(t("services.may.pays"))
+  await click(await button(t("services.draft.allow")))
+  const sent = await call("PUT", "/api/v1/mcp-services/work")
+  expect((sent.body as { tools: { name: string; rights: object }[] }).tools).toMatchObject([
+    { name: "calendar_list" },
+    { name: "tickets", rights: asks },
+  ])
+})
+
 test("a new version says what it wants and is allowed or left", async () => {
   known["GET /api/v1/skills-applies"] = [
     {

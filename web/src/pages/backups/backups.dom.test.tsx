@@ -225,6 +225,18 @@ const props = {
   reload: () => undefined,
 }
 
+test("the copy made before an update of the system stands with its reason and can be kept", async () => {
+  phone = [item({ id: "ph_1", trigger: "before-update", label: "image", phoneOnly: true })]
+  open(<CopiesPage {...props} />)
+  await shows(t("apps.phone.copies.why.image"))
+  const menu = await until(() => [...document.querySelectorAll<HTMLElement>("[data-slot=more-menu]")].at(-1), "a menu")
+  menu.focus()
+  await press("Enter")
+  await click(await button(t("backups.list.keep")))
+  await until(() => asked.some((x) => x.path === "backups/ph_1/pin"), "kept")
+  expect(asked.at(-1)?.body).toEqual({ pinned: true })
+})
+
 for (const narrow of [false, true])
   test(`a copy of the phone is made, brought back and deleted as a backup, ${narrow ? "narrow" : "wide"}`, async () => {
     open(<CopiesPage {...props} />, narrow)
