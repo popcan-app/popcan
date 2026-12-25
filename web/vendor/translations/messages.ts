@@ -1606,6 +1606,7 @@ export type MessageKey =
   | "backups.restore.error.key"
   | "backups.restore.error.newer"
   | "backups.restore.error.noSpace"
+  | "backups.restore.error.older"
   | "backups.restore.keyHint"
   | "backups.restore.keyLabel"
   | "backups.restore.keyWrong"
@@ -5343,6 +5344,8 @@ export type MessageKey =
   | "ui.calendarSourceToggles.show"
   | "ui.calendarSourceToggles.summary"
   | "ui.calendarSourceToggles.title"
+  | "ui.callCard.label"
+  | "ui.callCard.showCall"
   | "ui.callList.callBackLabel"
   | "ui.callList.directionLabels.blocked"
   | "ui.callList.directionLabels.incoming"
@@ -5737,6 +5740,7 @@ export type MessageKey =
   | "ui.filePreview.pause"
   | "ui.filePreview.play"
   | "ui.filePreview.save"
+  | "ui.filePreview.size"
   | "ui.filePreview.where"
   | "ui.fileTree.countLabel"
   | "ui.fileTree.moreRows"
@@ -6207,6 +6211,9 @@ export type MessageKey =
   | "ui.providerCard.unavailableText"
   | "ui.publicId.copiedLabel"
   | "ui.publicId.copyLabel"
+  | "ui.publishWarning.noRights"
+  | "ui.publishWarning.rightsTitle"
+  | "ui.publishWarning.title"
   | "ui.pushSettings.ask"
   | "ui.pushSettings.askDescription"
   | "ui.pushSettings.askTitle"
@@ -6428,6 +6435,13 @@ export type MessageKey =
   | "ui.serverFacts.label"
   | "ui.settingsLayout.linksLabel"
   | "ui.settingsLayout.navLabel"
+  | "ui.settingsMap.found"
+  | "ui.settingsMap.navLabel"
+  | "ui.settingsMap.nothing"
+  | "ui.settingsMap.nothingHint"
+  | "ui.settingsMap.resultsLabel"
+  | "ui.settingsMap.searchLabel"
+  | "ui.settingsMap.showAll"
   | "ui.setupList.less"
   | "ui.setupList.more"
   | "ui.setupSteps.label"
@@ -6475,6 +6489,7 @@ export type MessageKey =
   | "ui.spendBreakdown.emptyText"
   | "ui.spendBreakdown.freeLabel"
   | "ui.spendBreakdown.otherLabel"
+  | "ui.splitFrame.backLabel"
   | "ui.sqlConsole.historyLabel"
   | "ui.sqlConsole.label"
   | "ui.sqlConsole.runLabel"
@@ -6608,6 +6623,28 @@ export type MessageKey =
   | "ui.supportBanner.toggleLabel"
   | "ui.tableChips.lessText"
   | "ui.tableChips.moreText"
+  | "ui.talkTimeline.callAgain"
+  | "ui.talkTimeline.callBack"
+  | "ui.talkTimeline.clipped"
+  | "ui.talkTimeline.copied"
+  | "ui.talkTimeline.copyCode"
+  | "ui.talkTimeline.failed"
+  | "ui.talkTimeline.fresh"
+  | "ui.talkTimeline.kinds.blocked"
+  | "ui.talkTimeline.kinds.failed"
+  | "ui.talkTimeline.kinds.in"
+  | "ui.talkTimeline.kinds.missed"
+  | "ui.talkTimeline.kinds.out"
+  | "ui.talkTimeline.kinds.voicemail"
+  | "ui.talkTimeline.length"
+  | "ui.talkTimeline.loadEarlier"
+  | "ui.talkTimeline.more"
+  | "ui.talkTimeline.partial"
+  | "ui.talkTimeline.retry"
+  | "ui.talkTimeline.retryAll"
+  | "ui.talkTimeline.sending"
+  | "ui.talkTimeline.they"
+  | "ui.talkTimeline.you"
   | "ui.taskGroup.emptyLabel"
   | "ui.taskGroup.groupLabel"
   | "ui.taskGroup.newLabel"
@@ -6786,6 +6823,7 @@ export type MessageKey =
   | "ui.vpnConnectionCard.remove"
   | "ui.vpnConnectionCard.routes"
   | "ui.vpnConnectionCard.sent"
+  | "ui.waitingRow.label"
   | "ui.walletFace.numberLabel"
   | "ui.weekGrid.allDayLabel"
   | "ui.weekGrid.moreLabel"
@@ -8061,6 +8099,7 @@ export interface MessageArgs {
   "ui.calendarSourceToggles.more": { count: string | number }
   "ui.calendarSourceToggles.show": { device: string | number; name: string | number }
   "ui.calendarSourceToggles.summary": { calendars: number; devices: number }
+  "ui.callCard.showCall": { name: string | number }
   "ui.callList.callBackLabel": { name: string | number }
   "ui.capabilityPicker.groupLabel": { group: string | number }
   "ui.capabilityPicker.riskySummary": { count: number; name: string | number }
@@ -8249,6 +8288,9 @@ export interface MessageArgs {
   "ui.serverCard.diskMeterLabel": { name: string | number }
   "ui.serverCard.memoryMeterLabel": { name: string | number }
   "ui.serverCard.uptimeLabel": { uptime: string | number }
+  "ui.settingsMap.found": { count: string | number }
+  "ui.settingsMap.nothing": { query: string | number }
+  "ui.settingsMap.showAll": { count: string | number }
   "ui.setupList.more": { count: number }
   "ui.signerNote.checked": { maker: string | number }
   "ui.signerNote.different": { maker: string | number }
@@ -8279,6 +8321,8 @@ export interface MessageArgs {
   "ui.supportAmounts.tooLarge": { max: string | number }
   "ui.supportAmounts.tooSmall": { min: string | number }
   "ui.tableChips.moreText": { hidden: string | number }
+  "ui.talkTimeline.length": { duration: string | number }
+  "ui.talkTimeline.more": { kind: string | number; time: string | number }
   "ui.taskTimeline.earlierLabel": { count: number }
   "ui.tokenList.lastUsed": { ago: string | number }
   "ui.tokenList.morePills": { count: string | number }
