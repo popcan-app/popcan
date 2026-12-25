@@ -1,0 +1,212 @@
+// Package folders makes, shares, measures, checks and removes the folders of server apps, without following a link. An
+// app writes into them, so any name below may be one. It runs in a container of its own in the apps' engine.
+package folders
+
+import (
+	"encoding/json"
+	"errors"
+	"strconv"
+	"strings"
+)
+
+// Where the container has what it works on.
+const (
+	Apps   = "/apps/data"
+	Shared = "/apps/shared"
+	Doors  = "/doors"
+	Images = "/images"
+)
+
+var (
+	ErrLink  = errors.New("folders: a link is in the way")
+	ErrUser  = errors.New("folders: the image has no such user")
+	ErrOther = errors.New("folders: another folder is mounted")
+	ErrJob   = errors.New("folders: not a job")
+)
+
+// User is a user or `user:group` by number or name. A name is looked up in the image with this number.
+type User struct {
+	Name  string `json:"name"`
+	Image int    `json:"image"`
+}
+
+// Folder is a path below Apps or Shared.
+type Folder struct {
+	Shared bool   `json:"shared,omitempty"`
+	Path   string `json:"path"`
+	Owner  User   `json:"owner"`
+}
+
+// Share lets a user into a shared folder and into all that is in it now and later.
+type Share struct {
+	Path  string `json:"path"`
+	User  User   `json:"user"`
+	Write bool   `json:"write"`
+}
+
+// Mounted is what has to be mounted at a place of the container whose first process is 1 here.
+type Mounted struct {
+	Shared bool   `json:"shared,omitempty"`
+	Path   string `json:"path"`
+	Target string `json:"target"`
+}
+
+type Job struct {
+	Make    []Folder  `json:"make,omitempty"`
+	Share   []Share   `json:"share,omitempty"`
+	Door    string    `json:"door,omitempty"`
+	Mounted []Mounted `json:"mounted,omitempty"`
+	Remove  string    `json:"remove,omitempty"`
+	Measure bool      `json:"measure,omitempty"`
+}
+
+type Result struct {
+	// Error is one of the words of Fault.
+	Error  string           `json:"error,omitempty"`
+	Apps   map[string]int64 `json:"apps,omitempty"`
+	Shared map[string]int64 `json:"shared,omitempty"`
+}
+
+var faults = map[string]error{"link": ErrLink, "user": ErrUser, "other": ErrOther, "job": ErrJob}
+
+// Fault is the error behind the word of a result.
+func (r Result) Fault() error {
+	if r.Error == "" {
+		return nil
+	}
+	if err := faults[r.Error]; err != nil {
+		return err
+	}
+	return errors.New("folders: it did not work")
+}
+
+func word(err error) string {
+	if err == nil {
+		return ""
+	}
+	for w, e := range faults {
+		if errors.Is(err, e) {
+			return w
+		}
+	}
+	return "failed"
+}
+
+func Decode(s string) (Job, error) {
+	var j Job
+	d := json.NewDecoder(strings.NewReader(s))
+	d.DisallowUnknownFields()
+	if d.Decode(&j) != nil {
+		return Job{}, ErrJob
+	}
+	return j, nil
+}
+
+// parts takes a path that climbs nowhere. "." has none.
+func parts(p string) ([]string, error) {
+	if p == "." {
+		return nil, nil
+	}
+	out := strings.Split(p, "/")
+	for _, x := range out {
+		if x == "" || x == "." || x == ".." || strings.ContainsRune(x, 0) {
+			return nil, ErrJob
+		}
+	}
+	return out, nil
+}
+
+// who finds the numbers of a user in the files of an image.
+func who(name string, passwd, group []byte) (uid, gid int, err error) {
+	user, grp, grouped := strings.Cut(name, ":")
+	if user == "" {
+		user = "0"
+	}
+	if uid, err = number(user); err != nil {
+		uid = -1
+	}
+	for l := range strings.Lines(string(passwd)) {
+		f := strings.Split(strings.TrimSpace(l), ":")
+		if len(f) < 4 || uid < 0 && f[0] != user || uid >= 0 && f[2] != strconv.Itoa(uid) {
+			continue
+		}
+		u, err1 := number(f[2])
+		g, err2 := number(f[3])
+		if err1 != nil || err2 != nil {
+			return 0, 0, ErrUser
+		}
+		uid, gid = u, g
+		break
+	}
+	if uid < 0 {
+		return 0, 0, ErrUser
+	}
+	if !grouped {
+		return uid, gid, nil
+	}
+	if gid, err = number(grp); err == nil {
+		return uid, gid, nil
+	}
+	for l := range strings.Lines(string(group)) {
+		if f := strings.Split(strings.TrimSpace(l), ":"); len(f) >= 3 && f[0] == grp {
+			if gid, err = number(f[2]); err == nil {
+				return uid, gid, nil
+			}
+		}
+	}
+	return 0, 0, ErrUser
+}
+
+func number(s string) (int, error) {
+	n, err := strconv.ParseUint(s, 10, 32)
+	if err != nil || n > 1<<20 {
+		return 0, ErrUser
+	}
+	return int(n), nil
+}
+
+type mountLine struct{ device, root, at string }
+
+// mounts reads the lines of mountinfo.
+func mounts(b []byte) []mountLine {
+	var out []mountLine
+	for l := range strings.Lines(string(b)) {
+		if f := strings.Fields(l); len(f) >= 5 {
+			out = append(out, mountLine{f[2], unescape(f[3]), unescape(f[4])})
+		}
+	}
+	return out
+}
+
+func unescape(s string) string {
+	return strings.NewReplacer(`\040`, " ", `\011`, "\t", `\012`, "\n", `\134`, `\`).Replace(s)
+}
+
+func mountAt(ms []mountLine, at string) (mountLine, bool) {
+	for i := len(ms) - 1; i >= 0; i-- {
+		if ms[i].at == at {
+			return ms[i], true
+		}
+	}
+	return mountLine{}, false
+}
+
+// same says whether each folder is mounted where it should be, by what the kernel mounted and not by its name.
+func same(want []Mounted, here, there []mountLine) error {
+	for _, w := range want {
+		base := Apps
+		if w.Shared {
+			base = Shared
+		}
+		b, ok1 := mountAt(here, base)
+		m, ok2 := mountAt(there, strings.TrimSuffix(w.Target, "/"))
+		root := strings.TrimSuffix(b.root, "/")
+		if w.Path != "." {
+			root += "/" + w.Path
+		}
+		if !ok1 || !ok2 || m.device != b.device || m.root != root && (root != "" || m.root != "/") {
+			return ErrOther
+		}
+	}
+	return nil
+}

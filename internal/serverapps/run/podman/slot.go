@@ -1,0 +1,547 @@
+package podman
+
+import (
+	"bytes"
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"net/http"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/engine"
+	"github.com/popcan-app/popcan/internal/serverapps/folders"
+	"github.com/popcan-app/popcan/internal/serverapps/run"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
+)
+
+const (
+	labelApp     = "app.popcan.server-app"
+	labelMark    = labelApp + ".mark"
+	labelService = labelApp + ".service"
+	labelRole    = labelApp + ".role"
+	labelCheck   = labelApp + ".check"
+
+	roleService = "service"
+	rolePipe    = "pipe"
+	roleHelper  = "helper"
+
+	pipeDir = "/run/popcan"
+
+	checkEvery   = 30 * time.Second
+	checkTimeout = 30 * time.Second
+)
+
+// closed are the networks no app reaches. The fence of the machine refuses them too, but only here one app can be told
+// from another.
+var closed = []string{
+	"10.0.0.0/8", "100.64.0.0/10", "169.254.0.0/16", "172.16.0.0/12", "192.0.0.0/24", "192.0.2.0/24", "192.88.99.0/24", "192.168.0.0/16",
+	"198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24", "224.0.0.0/4", "240.0.0.0/4",
+}
+
+type namespace struct {
+	Mode  string `json:"nsmode"`
+	Value string `json:"value,omitempty"`
+}
+
+type mount struct {
+	Destination string   `json:"destination"`
+	Type        string   `json:"type"`
+	Source      string   `json:"source"`
+	Options     []string `json:"options"`
+}
+
+type imageMount struct {
+	Source      string
+	Destination string
+}
+
+type secretMount struct {
+	Source string
+	Target string
+	UID    uint32
+	GID    uint32
+	Mode   uint32
+}
+
+type rlimit struct {
+	Type string `json:"type"`
+	Hard uint64 `json:"hard"`
+	Soft uint64 `json:"soft"`
+}
+
+type memoryLimit struct {
+	Limit int64 `json:"limit"`
+	Swap  int64 `json:"swap"`
+}
+
+type cpuLimit struct {
+	Quota  int64  `json:"quota"`
+	Period uint64 `json:"period"`
+}
+
+type pidsLimit struct {
+	Limit int64 `json:"limit"`
+}
+
+type limits struct {
+	Memory memoryLimit `json:"memory"`
+	CPU    *cpuLimit   `json:"cpu,omitempty"`
+	Pids   pidsLimit   `json:"pids"`
+}
+
+type healthConfig struct {
+	Test        []string
+	Interval    time.Duration
+	Timeout     time.Duration
+	StartPeriod time.Duration
+	Retries     int
+}
+
+type logConfig struct {
+	Driver string `json:"driver"`
+	Size   int64  `json:"size"`
+}
+
+type joined struct {
+	Aliases []string `json:"aliases,omitempty"`
+}
+
+// container is what of Podman's own form is used here.
+type container struct {
+	Name       string            `json:"name"`
+	Image      string            `json:"image"`
+	Entrypoint []string          `json:"entrypoint,omitempty"`
+	Command    []string          `json:"command,omitempty"`
+	Env        map[string]string `json:"env,omitempty"`
+	SecretEnv  map[string]string `json:"secret_env,omitempty"`
+	Labels     map[string]string `json:"labels"`
+	User       string            `json:"user,omitempty"`
+	Groups     []string          `json:"groups,omitempty"`
+	WorkDir    string            `json:"work_dir,omitempty"`
+	Terminal   bool              `json:"terminal,omitempty"`
+	Stdin      bool              `json:"stdin,omitempty"`
+	ReadOnly   bool              `json:"read_only_filesystem,omitempty"`
+	Locked     bool              `json:"no_new_privileges,omitempty"`
+	CapAdd     []string          `json:"cap_add,omitempty"`
+	CapDrop    []string          `json:"cap_drop,omitempty"`
+	Init       bool              `json:"init,omitempty"`
+	Hostname   string            `json:"hostname,omitempty"`
+	Hosts      []string          `json:"hostadd,omitempty"`
+	NetNS      *namespace        `json:"netns,omitempty"`
+	PidNS      *namespace        `json:"pidns,omitempty"`
+	Networks   map[string]joined `json:"networks,omitempty"`
+	Mounts     []mount           `json:"mounts,omitempty"`
+	Images     []imageMount      `json:"image_volumes,omitempty"`
+	Secrets    []secretMount     `json:"secrets,omitempty"`
+	Limits     limits            `json:"resource_limits"`
+	Shm        int64             `json:"shm_size,omitempty"`
+	Rlimits    []rlimit          `json:"r_limits,omitempty"`
+	Signal     int               `json:"stop_signal,omitempty"`
+	Grace      uint              `json:"stop_timeout"`
+	Restart    string            `json:"restart_policy"`
+	Health     *healthConfig     `json:"healthconfig,omitempty"`
+	Log        logConfig         `json:"log_configuration"`
+}
+
+func bind(from, to string, readOnly bool) mount {
+	o := []string{"rbind", "rprivate", "nosuid", "nodev", "rw"}
+	if readOnly {
+		o[4] = "ro"
+	}
+	return mount{Destination: to, Type: "bind", Source: from, Options: o}
+}
+
+// box is a container of Popcan's own program.
+func box(name, image, role string, memory int64) container {
+	return container{
+		Name: name, Image: image, Entrypoint: []string{program}, User: "0:0", Labels: map[string]string{labelRole: role},
+		ReadOnly: true, Locked: true, CapDrop: []string{"ALL"}, Restart: "no", Grace: 2,
+		Limits: limits{Memory: memoryLimit{memory, memory}, Pids: pidsLimit{64}}, Log: logConfig{"k8s-file", 1 << 20},
+	}
+}
+
+func at(name, call string) string {
+	return "/libpod/containers/" + url.PathEscape(name) + "/" + call
+}
+
+func prefix(app string) string            { return "popcan-app-" + app }
+func named(app, mark, what string) string { return prefix(app) + "-" + mark + "-" + what }
+func network(p spec.Plan) string {
+	if p.Network.Exit == spec.Direct {
+		return prefix(p.App)
+	}
+	return prefix(p.App) + "-closed"
+}
+
+// mark tells one set of containers from the next: the plan and the values of its secrets.
+func mark(salt, hash string, s run.Slot) string {
+	h := hmac.New(sha256.New, []byte(salt))
+	h.Write([]byte(hash))
+	for _, x := range s.Plan.Secrets {
+		v := sha256.Sum256([]byte(s.Secrets[x.Ref]))
+		h.Write([]byte(x.Ref + "\x00"))
+		h.Write(v[:])
+	}
+	return hex.EncodeToString(h.Sum(nil))[:12]
+}
+
+func fill(t spec.Text, secrets map[string]string) string {
+	var b strings.Builder
+	for _, p := range t {
+		b.WriteString(p.Text)
+		b.WriteString(secrets[p.Secret])
+	}
+	return b.String()
+}
+
+func fillAll(ts []spec.Text, secrets map[string]string) []string {
+	out := make([]string, 0, len(ts))
+	for _, t := range ts {
+		out = append(out, fill(t, secrets))
+	}
+	return out
+}
+
+type imageConfig struct {
+	ID     string `json:"Id"`
+	Config struct {
+		User        string
+		Entrypoint  []string
+		Cmd         []string
+		Healthcheck *healthConfig
+	}
+}
+
+func (r *Runtime) image(ctx context.Context, i spec.Image) (imageConfig, error) {
+	var c imageConfig
+	err := r.e.Do(ctx, http.MethodGet, "/images/"+url.PathEscape(i.Source+"@"+i.Digest)+"/json", nil, nil, &c)
+	if errors.Is(err, engine.ErrMissing) {
+		return c, run.ErrMissing
+	}
+	return c, r.mapErr("image", err)
+}
+
+// words are the program and its arguments. Podman takes an empty list for the image's, compose for none.
+func words(x spec.Service, i imageConfig, secrets map[string]string) []string {
+	entry, cmd := i.Config.Entrypoint, i.Config.Cmd
+	if x.Entrypoint != nil {
+		entry, cmd = fillAll(x.Entrypoint, secrets), nil
+	}
+	if x.Command != nil {
+		cmd = fillAll(x.Command, secrets)
+	}
+	return slices.Concat(entry, cmd)
+}
+
+func health(x spec.Service, i imageConfig, secrets map[string]string) *healthConfig {
+	c := i.Config.Healthcheck
+	if h := x.Health; h != nil {
+		if h.Off {
+			return nil
+		}
+		n := healthConfig{}
+		if c != nil {
+			n = *c
+		}
+		if h.Test != nil {
+			n.Test = fillAll(h.Test, secrets)
+		}
+		n.Interval, n.Timeout = or(h.Interval, n.Interval), or(h.Timeout, n.Timeout)
+		n.StartPeriod, n.Retries = or(h.StartPeriod, n.StartPeriod), or(h.Retries, n.Retries)
+		c = &n
+	}
+	if c == nil || len(c.Test) == 0 || c.Test[0] == "NONE" {
+		return nil
+	}
+	n := *c
+	n.Interval, n.Timeout, n.Retries = or(n.Interval, checkEvery), or(n.Timeout, checkTimeout), or(n.Retries, 3)
+	return &n
+}
+
+func or[T comparable](a, b T) T {
+	var zero T
+	if a == zero {
+		return b
+	}
+	return a
+}
+
+var signals = map[string]int{
+	"HUP": 1, "INT": 2, "QUIT": 3, "ABRT": 6, "KILL": 9, "USR1": 10, "USR2": 12, "ALRM": 14, "TERM": 15, "CONT": 18, "STOP": 19, "WINCH": 28, "PWR": 30, "RTMIN": 34, "RTMAX": 64,
+}
+
+func signal(s string) int {
+	if n, err := strconv.Atoi(s); err == nil {
+		return n
+	}
+	name := strings.TrimPrefix(s, "SIG")
+	if i := strings.IndexAny(name, "+-"); i > 0 {
+		n, _ := strconv.Atoi(name[i:])
+		if base := signals[name[:i]]; base != 0 {
+			return base + n
+		}
+		return 0
+	}
+	return signals[name]
+}
+
+// service is the container of one service. What holds a secret goes through Podman's own store of them, except words of
+// a command, where everybody in the container sees them anyway.
+func (r *Runtime) service(s run.Slot, m string, x spec.Service, i imageConfig, secret func(value string) string) container {
+	c := container{
+		Name: named(s.Plan.App, m, x.Name), Image: i.ID, Entrypoint: words(x, i, s.Secrets), Env: map[string]string{}, SecretEnv: map[string]string{},
+		Labels: map[string]string{labelApp: s.Plan.App, labelMark: m, labelService: x.Name, labelRole: roleService},
+		User:   x.User, Groups: x.Groups, WorkDir: x.WorkingDir, Terminal: x.TTY, Stdin: x.Stdin, ReadOnly: x.ReadOnly, Locked: x.Locked,
+		CapDrop: x.DropCaps, Init: x.Init, Hostname: hostname(x.Name), NetNS: &namespace{Mode: "bridge"},
+		Networks: map[string]joined{network(s.Plan): {Aliases: append([]string{x.Name}, x.Names...)}},
+		Limits: limits{
+			Memory: memoryLimit{x.Limits.Memory, x.Limits.MemoryAndSwap}, Pids: pidsLimit{x.Limits.Processes},
+		},
+		Shm: x.Limits.SharedMemory, Signal: signal(x.Stop.Signal), Grace: uint(or(x.Stop.Grace, 10*time.Second) / time.Second),
+		Restart: "no", Health: health(x, i, s.Secrets), Log: logConfig{"k8s-file", 1 << 20},
+	}
+	if n := x.Limits.MilliCPU; n > 0 {
+		c.Limits.CPU = &cpuLimit{Quota: n * 100, Period: 100_000}
+	}
+	if n := x.Limits.OpenFiles; n > 0 {
+		c.Rlimits = []rlimit{{"RLIMIT_NOFILE", uint64(n), uint64(or(x.Limits.OpenFilesFirst, n))}}
+	}
+	if c.Health != nil {
+		c.Labels[labelCheck] = c.Health.Interval.String()
+	}
+	for _, h := range x.Hosts {
+		c.Hosts = append(c.Hosts, h.Name+":"+h.Address)
+	}
+	for _, v := range x.Env {
+		if plain, ok := v.Value.Plain(); ok {
+			c.Env[v.Name] = plain
+		} else {
+			c.SecretEnv[v.Name] = secret(fill(v.Value, s.Secrets))
+		}
+	}
+	for _, m := range x.Mounts {
+		switch m.Kind {
+		case spec.FromOwn:
+			c.Mounts = append(c.Mounts, bind(join(r.c.Folders+"/data/"+s.Plan.App, m.Name), m.Target, m.ReadOnly))
+		case spec.FromShared:
+			c.Mounts = append(c.Mounts, bind(join(r.c.Folders+"/shared", m.Name), m.Target, m.ReadOnly))
+		case spec.FromMemory:
+			o := []string{"rw", "nosuid", "nodev", "mode=1777"}
+			if m.Size > 0 {
+				o = append(o, "size="+strconv.FormatInt(m.Size, 10))
+			}
+			c.Mounts = append(c.Mounts, mount{Destination: m.Target, Type: "tmpfs", Source: "tmpfs", Options: o})
+		case spec.FromConfig:
+			for _, f := range s.Plan.Configs {
+				if f.Name == m.Name {
+					c.Secrets = append(c.Secrets, secretMount{Source: secret(or(fill(f.Content, s.Secrets), "\n")), Target: m.Target, Mode: 0o444})
+				}
+			}
+		}
+	}
+	return c
+}
+
+func hostname(service string) string {
+	h := strings.Trim(strings.NewReplacer("_", "-", ".", "-").Replace(strings.ToLower(service)), "-")
+	return or(h, "app")
+}
+
+func join(dir, name string) string {
+	if name == "." {
+		return dir
+	}
+	return dir + "/" + name
+}
+
+func (r *Runtime) pipe(p spec.Plan, m, image string) container {
+	c := box(named(p.App, m, "-pipe"), image, rolePipe, pipeMemory)
+	c.Labels[labelApp], c.Labels[labelMark] = p.App, m
+	c.Command = []string{"sidecar", "pipe", pipeDir + "/pipe", target(*p.Web)}
+	c.NetNS, c.Networks = &namespace{Mode: "bridge"}, map[string]joined{network(p): {}}
+	c.Limits.Pids.Limit = 128
+	c.Mounts = []mount{bind(r.c.Doors+"/"+p.App, pipeDir, false)}
+	return c
+}
+
+func target(w spec.Web) string { return w.Service + ":" + strconv.Itoa(w.Port) }
+
+func (r *Runtime) create(ctx context.Context, c container) error {
+	err := r.e.Do(ctx, http.MethodPost, "/libpod/containers/create", nil, c, nil)
+	return r.mapErr("create "+c.Name, err)
+}
+
+func (r *Runtime) act(ctx context.Context, name, call string, q url.Values) error {
+	err := r.e.Do(ctx, http.MethodPost, at(name, call), q, nil, nil)
+	if errors.Is(err, engine.ErrNotModified) {
+		return nil
+	}
+	return r.mapErr(call+" "+name, err)
+}
+
+func (r *Runtime) drop(ctx context.Context, name string) error {
+	err := r.e.Do(ctx, http.MethodDelete, "/libpod/containers/"+url.PathEscape(name), url.Values{"force": {"true"}, "v": {"true"}, "timeout": {"2"}, "ignore": {"true"}}, nil, nil)
+	if errors.Is(err, engine.ErrMissing) {
+		return nil
+	}
+	return r.mapErr("drop", err)
+}
+
+func (r *Runtime) ensureNetwork(ctx context.Context, p spec.Plan) error {
+	type route struct {
+		Destination string `json:"destination"`
+		Type        string `json:"route_type"`
+	}
+	body := map[string]any{
+		"name": network(p), "driver": "bridge", "dns_enabled": true, "ipv6_enabled": false, "internal": p.Network.Exit != spec.Direct,
+		"options": map[string]string{"isolate": "strict"}, "labels": map[string]string{labelApp: p.App},
+	}
+	if p.Network.Exit == spec.Direct {
+		var routes []route
+		for _, d := range closed {
+			routes = append(routes, route{d, "unreachable"})
+		}
+		body["routes"] = routes
+	}
+	err := r.e.Do(ctx, http.MethodPost, "/libpod/networks/create", nil, body, nil)
+	if errors.Is(err, engine.ErrConflict) {
+		return nil
+	}
+	return r.mapErr("network", err)
+}
+
+// build makes everything a slot needs and starts nothing. What is there already stays.
+func (r *Runtime) build(ctx context.Context, s run.Slot, m string, images []imageConfig, there map[string]found) error {
+	p := s.Plan
+	job := folders.Job{Make: []folders.Folder{}}
+	var refs []string
+	index := map[string]int{}
+	for i, x := range p.Services {
+		index[x.Name] = i
+		refs = append(refs, images[i].ID)
+	}
+	for _, f := range p.Folders {
+		i, ok := index[f.From]
+		if !ok && f.Kind == spec.Own {
+			return run.ErrInvalid
+		}
+		job.Make = append(job.Make, folders.Folder{Shared: f.Kind == spec.Shared, Path: ownPath(p.App, f.Kind == spec.Shared, f.Name), Owner: folders.User{
+			Name: or(f.User, images[i].Config.User), Image: i,
+		}})
+	}
+	for i, x := range p.Services {
+		for _, m := range x.Mounts {
+			if m.Kind != spec.FromShared {
+				continue
+			}
+			users := []string{or(x.User, images[i].Config.User)}
+			for _, v := range x.Env {
+				if id, ok := v.Value.Plain(); ok && v.Name == "PUID" && id != "" {
+					users = append(users, id)
+				}
+			}
+			for _, u := range users {
+				job.Share = append(job.Share, folders.Share{Path: m.Name, Write: !m.ReadOnly, User: folders.User{Name: u, Image: i}})
+			}
+		}
+	}
+	image := ""
+	if p.Web != nil {
+		var err error
+		if image, err = r.helperImage(ctx); err != nil {
+			return err
+		}
+		job.Door = p.App
+	}
+	if len(job.Make) > 0 || job.Door != "" {
+		if _, err := r.folders(ctx, job, refs, 0); err != nil {
+			return folderErr(err)
+		}
+	}
+	if err := r.ensureNetwork(ctx, p); err != nil {
+		return err
+	}
+	for i, x := range p.Services {
+		name := named(p.App, m, x.Name)
+		if _, ok := there[name]; ok {
+			continue
+		}
+		var values []string
+		c := r.service(s, m, x, images[i], func(value string) string {
+			values = append(values, value)
+			return name + "-" + strconv.Itoa(len(values))
+		})
+		for n, v := range values {
+			if err := r.putSecret(ctx, name+"-"+strconv.Itoa(n+1), p.App, m, v); err != nil {
+				return err
+			}
+		}
+		if err := r.create(ctx, c); err != nil {
+			return err
+		}
+	}
+	if c := r.pipe; p.Web != nil {
+		if _, ok := there[named(p.App, m, "-pipe")]; !ok {
+			return r.create(ctx, c(p, m, image))
+		}
+	}
+	return nil
+}
+
+func ownPath(app string, shared bool, name string) string {
+	if shared {
+		return name
+	}
+	return join(app, name)
+}
+
+func folderErr(err error) error {
+	if errors.Is(err, folders.ErrLink) || errors.Is(err, folders.ErrUser) || errors.Is(err, folders.ErrOther) || errors.Is(err, folders.ErrJob) {
+		return errors.Join(run.ErrFolder, err)
+	}
+	return err
+}
+
+func (r *Runtime) putSecret(ctx context.Context, name, app, m, value string) error {
+	q := url.Values{"name": {name}, "replace": {"true"}, "labels": {`{"` + labelApp + `":"` + app + `","` + labelMark + `":"` + m + `"}`}}
+	res, err := r.e.Request(ctx, http.MethodPost, "/libpod/secrets/create", q, bytes.NewReader([]byte(value)), "application/octet-stream")
+	if err != nil {
+		return r.mapErr("putsecret", err)
+	}
+	return res.Body.Close()
+}
+
+// sweep removes the containers and secrets of the app but those of the marks to keep.
+func (r *Runtime) sweep(ctx context.Context, app string, there map[string]found, keep ...string) error {
+	for name, c := range there {
+		if c.Labels[labelApp] == app && !slices.Contains(keep, c.Labels[labelMark]) {
+			if err := r.drop(ctx, name); err != nil {
+				return err
+			}
+		}
+	}
+	var secrets []struct {
+		ID   string
+		Spec struct {
+			Name   string
+			Labels map[string]string
+		}
+	}
+	if err := r.e.Do(ctx, http.MethodGet, "/libpod/secrets/json", nil, nil, &secrets); err != nil {
+		return r.mapErr("sweep", err)
+	}
+	for _, s := range secrets {
+		if s.Spec.Labels[labelApp] == app && !slices.Contains(keep, s.Spec.Labels[labelMark]) {
+			if err := r.e.Do(ctx, http.MethodDelete, "/libpod/secrets/"+url.PathEscape(s.ID), nil, nil, nil); err != nil && !errors.Is(err, engine.ErrMissing) {
+				return r.mapErr("sweep", err)
+			}
+		}
+	}
+	return nil
+}

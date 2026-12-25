@@ -1,0 +1,769 @@
+// Package podman runs server apps in an engine of their own, a rootless Podman beside the one of the phone.
+package podman
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"log/slog"
+	"maps"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/engine"
+	"github.com/popcan-app/popcan/internal/serverapps/folders"
+	"github.com/popcan-app/popcan/internal/serverapps/pipe"
+	"github.com/popcan-app/popcan/internal/serverapps/run"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
+	"github.com/popcan-app/popcan/internal/textcap"
+)
+
+// What host/ sets up on the machine.
+const (
+	DefaultRun     = "/run/popcan-apps"
+	DefaultDoors   = "/run/popcan-doors"
+	DefaultFolders = "/var/lib/popcan-apps"
+	DefaultMemory  = "/run/popcan-host/apps"
+	DefaultOwner   = 2100
+
+	maxLogLine = 4000
+	maxLogs    = 8 << 20
+)
+
+type Code string
+
+const (
+	// Memory: a service reached its limit and was ended by the kernel.
+	Memory Code = "memory"
+	// Crashed: a service ended too often, so its app was stopped.
+	Crashed Code = "crashed"
+	// Unready: a service others wait for did not become ready after a restart of the machine.
+	Unready Code = "unready"
+	// DiskLow: no images and no new apps until there is room.
+	DiskLow Code = "disk-low"
+	// DiskFull: the app that grew most was stopped.
+	DiskFull Code = "disk-full"
+)
+
+type Event struct {
+	Code    Code
+	App     string
+	Service string
+	Bytes   int64
+}
+
+type Config struct {
+	// Dir keeps what should run, in the server's own data.
+	Dir   string
+	Image Image
+	// Said hears what the owner should know. It must not wait.
+	Said func(Event)
+	Log  *slog.Logger
+	Now  func() time.Time
+
+	// Empty ones are what host/ sets up.
+	Run, Doors, Folders, Memory string
+	Owner                       uint32
+	// Dial replaces the way to the engine in tests.
+	Dial func(ctx context.Context) (net.Conn, error)
+}
+
+type Runtime struct {
+	c     Config
+	e     *engine.Engine
+	log   *slog.Logger
+	f     files
+	carry sync.Mutex
+
+	mu    sync.Mutex
+	kept  kept
+	apps  map[string]*app
+	away  bool
+	low   bool
+	sizes map[string]int64
+}
+
+// app is what is known while the server runs.
+type app struct {
+	turn chan struct{}
+	// cancel ends the work that has the turn.
+	cancel   context.CancelFunc
+	services map[string]*service
+}
+
+type service struct {
+	seen    bool
+	started time.Time
+	since   time.Time
+	state   run.State
+	exit    int
+	memory  bool
+	ends    []time.Time
+	again   time.Time
+	checked time.Time
+	fails   int
+}
+
+type found struct {
+	Names     []string
+	State     string
+	ExitCode  int
+	StartedAt int64
+	Pid       int
+	Labels    map[string]string
+}
+
+func (f found) runs() bool { return f.State == "running" }
+
+var _ run.Runtime = (*Runtime)(nil)
+
+func New(c Config) (*Runtime, error) {
+	c.Run, c.Doors, c.Folders = or(c.Run, DefaultRun), or(c.Doors, DefaultDoors), or(c.Folders, DefaultFolders)
+	c.Memory, c.Owner = or(c.Memory, DefaultMemory), or(c.Owner, DefaultOwner)
+	if c.Now == nil {
+		c.Now = time.Now
+	}
+	if c.Said == nil {
+		c.Said = func(Event) {}
+	}
+	if c.Dial == nil {
+		c.Dial = func(ctx context.Context) (net.Conn, error) { return open(ctx, c.Run, "podman.sock", c.Owner) }
+	}
+	r := &Runtime{c: c, e: engine.Over(c.Dial), log: or(c.Log, slog.Default()), f: files{c.Dir}, apps: map[string]*app{}}
+	var err error
+	if r.kept, err = r.f.load(); err != nil {
+		return nil, err
+	}
+	if r.kept.Salt == "" {
+		r.kept.Salt = rand.Text()
+		if err := r.f.save(r.kept); err != nil {
+			return nil, err
+		}
+	}
+	return r, nil
+}
+
+// mapErr turns an error of the engine into one of the contract. Its words are only for the log.
+func (r *Runtime) mapErr(what string, err error) error {
+	var e *engine.Error
+	if errors.As(err, &e) {
+		r.log.Warn("the engine for server apps refused", "what", what, "said", e.Message)
+	}
+	switch {
+	case err == nil, errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		return err
+	case errors.Is(err, engine.ErrMissing):
+		return run.ErrNotFound
+	}
+	return run.ErrUnavailable
+}
+
+// memory is what all apps together may take, as root's script last said. Without it the engine is not to be used.
+func (r *Runtime) memory() (int64, bool) {
+	b, err := os.ReadFile(r.c.Memory)
+	if err != nil {
+		return 0, false
+	}
+	v, ok := strings.CutPrefix(strings.TrimSpace(string(b)), "memory=")
+	n, err := strconv.ParseInt(v, 10, 64)
+	return n, ok && err == nil && n > 0
+}
+
+func (r *Runtime) ready() error {
+	if _, ok := r.memory(); !ok {
+		return run.ErrUnavailable
+	}
+	return nil
+}
+
+func (r *Runtime) record(name string) record {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.kept.Apps[name]
+}
+
+// put changes what is kept of an app, on the disk first.
+func (r *Runtime) put(name string, change func(*record)) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	x := r.kept.Apps[name]
+	change(&x)
+	next := kept{Salt: r.kept.Salt, Apps: maps.Clone(r.kept.Apps)}
+	next.Apps[name] = x
+	if err := r.f.save(next); err != nil {
+		return err
+	}
+	r.kept = next
+	return nil
+}
+
+func (r *Runtime) live(name string) *app {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	a := r.apps[name]
+	if a == nil {
+		a = &app{turn: make(chan struct{}, 1), services: map[string]*service{}}
+		r.apps[name] = a
+	}
+	return a
+}
+
+// take waits for the turn of an app. A stop does not wait for a start: it ends it.
+func (r *Runtime) take(ctx context.Context, name string, now bool) (context.Context, *app, func(), error) {
+	a := r.live(name)
+	if now {
+		r.mu.Lock()
+		if a.cancel != nil {
+			a.cancel()
+		}
+		r.mu.Unlock()
+	}
+	select {
+	case a.turn <- struct{}{}:
+	case <-ctx.Done():
+		return nil, nil, nil, ctx.Err()
+	}
+	ctx, done := r.begin(ctx, a)
+	return ctx, a, done, nil
+}
+
+func (r *Runtime) begin(ctx context.Context, a *app) (context.Context, func()) {
+	ctx, cancel := context.WithCancel(ctx)
+	r.mu.Lock()
+	a.cancel = cancel
+	r.mu.Unlock()
+	return ctx, func() {
+		r.mu.Lock()
+		a.cancel = nil
+		r.mu.Unlock()
+		cancel()
+		<-a.turn
+	}
+}
+
+func (r *Runtime) set(s *service, change func(*service)) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	was := s.state
+	change(s)
+	if s.state != was {
+		s.since = r.c.Now()
+	}
+}
+
+func (r *Runtime) one(a *app, name string) *service {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	s := a.services[name]
+	if s == nil {
+		s = &service{state: run.Stopped, since: r.c.Now()}
+		a.services[name] = s
+	}
+	return s
+}
+
+func (r *Runtime) find(name string, placement int64) (record, error) {
+	x := r.record(name)
+	if placement < x.Placement {
+		return x, run.ErrPlacement
+	}
+	if x.Removed || x.Placement != placement || x.Next == "" {
+		return x, run.ErrNotFound
+	}
+	return x, nil
+}
+
+func (r *Runtime) list(ctx context.Context) (map[string]found, error) {
+	if err := r.ready(); err != nil {
+		return nil, err
+	}
+	var all []found
+	q := engine.Filters(map[string][]string{"label": {labelRole}})
+	q.Set("all", "true")
+	if err := r.e.Do(ctx, http.MethodGet, "/libpod/containers/json", q, nil, &all); err != nil {
+		return nil, r.mapErr("list", err)
+	}
+	out := make(map[string]found, len(all))
+	for _, c := range all {
+		if len(c.Names) > 0 {
+			out[c.Names[0]] = c
+		}
+	}
+	return out, nil
+}
+
+func (r *Runtime) Pull(ctx context.Context, images []spec.Image, said func(devices.Fetched)) error {
+	for _, i := range images {
+		if i.Digest == "" || i.Source == "" {
+			return run.ErrInvalid
+		}
+	}
+	if err := r.ready(); err != nil {
+		return err
+	}
+	var before devices.Fetched
+	for _, i := range images {
+		if _, err := r.image(ctx, i); err == nil {
+			continue
+		} else if !errors.Is(err, run.ErrMissing) {
+			return err
+		}
+		if r.full() {
+			return run.ErrDisk
+		}
+		var last devices.Fetched
+		err := r.e.Pull(ctx, i.Source+"@"+i.Digest, func(f engine.Fetched) {
+			last = devices.Fetched{Bytes: before.Bytes + f.Bytes, Total: before.Total + f.Total, Unpacking: f.Unpacking}
+			if said != nil {
+				said(last)
+			}
+		})
+		switch {
+		case errors.Is(err, engine.ErrFull):
+			return run.ErrDisk
+		case errors.Is(err, engine.ErrDownload):
+			return devices.ErrDownload
+		case err != nil:
+			return r.mapErr("pull", err)
+		}
+		before.Bytes, before.Total = last.Bytes, last.Total
+	}
+	return nil
+}
+
+func (r *Runtime) full() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.low
+}
+
+func (r *Runtime) Prepare(ctx context.Context, s run.Slot) error {
+	if err := s.Check(); err != nil {
+		return err
+	}
+	if spec.Check(s.Plan) != nil {
+		return run.ErrInvalid
+	}
+	hash, err := spec.Hash(s.Plan)
+	if err != nil {
+		return run.ErrInvalid
+	}
+	name := s.Plan.App
+	ctx, _, done, err := r.take(ctx, name, false)
+	if err != nil {
+		return err
+	}
+	defer done()
+	was := r.record(name)
+	if s.Placement < was.Placement {
+		return run.ErrPlacement
+	}
+	there, err := r.list(ctx)
+	if err != nil {
+		return err
+	}
+	images := make([]imageConfig, len(s.Plan.Services))
+	for i, x := range s.Plan.Services {
+		if images[i], err = r.image(ctx, x.Image); err != nil {
+			return err
+		}
+	}
+	if r.full() {
+		return run.ErrDisk
+	}
+	m := mark(r.kept.Salt, hash, s)
+	if err := r.put(name, func(x *record) {
+		if x.Removed {
+			*x = record{}
+		}
+		x.Placement = s.Placement
+	}); err != nil {
+		return err
+	}
+	if err := r.build(ctx, s, m, images, there); err != nil {
+		return err
+	}
+	if err := r.f.putPlan(s.Plan, hash); err != nil {
+		return err
+	}
+	if err := r.put(name, func(x *record) {
+		x.Next, x.NextMark = hash, m
+		if x.Since.IsZero() {
+			x.Since = r.c.Now()
+		}
+	}); err != nil {
+		return err
+	}
+	x := r.record(name)
+	keep := []string{x.NextMark}
+	if r.running(there, name, x.RunsMark) {
+		keep = append(keep, x.RunsMark)
+	}
+	r.f.keepPlans(name, x.Next, x.Runs)
+	return r.sweep(ctx, name, there, keep...)
+}
+
+func (r *Runtime) running(there map[string]found, app, mark string) bool {
+	for _, c := range there {
+		if mark != "" && c.Labels[labelApp] == app && c.Labels[labelMark] == mark && c.Labels[labelRole] == roleService && c.runs() {
+			return true
+		}
+	}
+	return false
+}
+
+func (r *Runtime) Start(ctx context.Context, name string, placement int64, trial time.Duration) error {
+	if trial < 0 || trial > run.MaxTrial {
+		return run.ErrInvalid
+	}
+	ctx, a, done, err := r.take(ctx, name, false)
+	if err != nil {
+		return err
+	}
+	defer done()
+	x, err := r.find(name, placement)
+	if err != nil {
+		return err
+	}
+	there, err := r.list(ctx)
+	if err != nil {
+		return err
+	}
+	if x.Wanted || r.running(there, name, x.RunsMark) {
+		if x.RunsMark != x.NextMark {
+			return run.ErrState
+		}
+	}
+	p, err := r.f.plan(name, x.Next)
+	if err != nil {
+		return run.ErrNotFound
+	}
+	if !x.Wanted {
+		if err := r.room(p); err != nil {
+			return err
+		}
+	}
+	if err := r.put(name, func(x *record) {
+		if !x.Wanted {
+			x.Since = r.c.Now()
+		}
+		x.Runs, x.RunsMark, x.Wanted, x.GaveUp, x.Until = x.Next, x.NextMark, true, "", time.Time{}
+		if trial > 0 {
+			x.Until = r.c.Now().Add(trial)
+		}
+	}); err != nil {
+		return err
+	}
+	if !x.Wanted {
+		r.mu.Lock()
+		clear(a.services)
+		r.mu.Unlock()
+	}
+	if err := r.up(ctx, a, p, x.NextMark, x.Wanted); err != nil {
+		if x.Wanted {
+			return err
+		}
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+		defer cancel()
+		return errors.Join(err, r.off(ctx, a, name, p, x.NextMark, ""))
+	}
+	return nil
+}
+
+// room refuses an app when the limits of all that should run would pass what all may take.
+func (r *Runtime) room(p spec.Plan) error {
+	most, ok := r.memory()
+	if !ok {
+		return run.ErrUnavailable
+	}
+	sum := p.Memory()
+	r.mu.Lock()
+	others := maps.Clone(r.kept.Apps)
+	r.mu.Unlock()
+	for name, x := range others {
+		if name == p.App || !x.Wanted {
+			continue
+		}
+		other, err := r.f.plan(name, x.Runs)
+		if err != nil {
+			return run.ErrUnavailable
+		}
+		sum += other.Memory()
+	}
+	if sum > most {
+		return run.Short{Missing: sum - most}
+	}
+	return nil
+}
+
+func (r *Runtime) Confirm(ctx context.Context, name string, placement int64) error {
+	_, _, done, err := r.take(ctx, name, false)
+	if err != nil {
+		return err
+	}
+	defer done()
+	x, err := r.find(name, placement)
+	if err != nil {
+		return err
+	}
+	if !x.Wanted || r.expired(x) {
+		return run.ErrState
+	}
+	return r.put(name, func(x *record) { x.Until = time.Time{} })
+}
+
+func (r *Runtime) expired(x record) bool { return !x.Until.IsZero() && !r.c.Now().Before(x.Until) }
+
+func (r *Runtime) Stop(ctx context.Context, name string, placement int64) error {
+	if _, err := r.find(name, placement); err != nil {
+		return err
+	}
+	ctx, a, done, err := r.take(ctx, name, true)
+	if err != nil {
+		return err
+	}
+	defer done()
+	x, err := r.find(name, placement)
+	if err != nil || x.Runs == "" {
+		return err
+	}
+	p, err := r.f.plan(name, x.Runs)
+	if err != nil {
+		return err
+	}
+	return r.off(ctx, a, name, p, x.RunsMark, "")
+}
+
+// off notes first that the app should not run, so that nothing starts it again, and then stops it.
+func (r *Runtime) off(ctx context.Context, a *app, name string, p spec.Plan, mark string, why Code) error {
+	if err := r.put(name, func(x *record) {
+		if x.Wanted {
+			x.Since = r.c.Now()
+		}
+		x.Wanted, x.Until = false, time.Time{}
+		x.GaveUp = why
+	}); err != nil {
+		return err
+	}
+	return r.down(ctx, a, p, mark)
+}
+
+func (r *Runtime) Remove(ctx context.Context, name string, placement int64, data bool) error {
+	x := r.record(name)
+	if placement < x.Placement {
+		return run.ErrPlacement
+	}
+	if x.Placement != placement {
+		return run.ErrNotFound
+	}
+	ctx, a, done, err := r.take(ctx, name, !data)
+	if err != nil {
+		return err
+	}
+	defer done()
+	if x = r.record(name); x.Placement != placement {
+		return run.ErrPlacement
+	}
+	there, err := r.list(ctx)
+	if err != nil {
+		return err
+	}
+	if data && (x.Wanted || r.running(there, name, x.RunsMark)) {
+		return run.ErrState
+	}
+	if x.Runs != "" && !x.Removed {
+		if p, err := r.f.plan(name, x.Runs); err == nil {
+			if err := r.off(ctx, a, name, p, x.RunsMark, ""); err != nil {
+				return err
+			}
+		}
+	}
+	if err := r.sweep(ctx, name, there); err != nil {
+		return err
+	}
+	for _, n := range []string{prefix(name), prefix(name) + "-closed"} {
+		if err := r.e.Do(ctx, http.MethodDelete, "/libpod/networks/"+n, url.Values{"force": {"true"}}, nil, nil); err != nil && !errors.Is(err, engine.ErrMissing) {
+			return r.mapErr("remove", err)
+		}
+	}
+	if data {
+		if _, err := r.folders(ctx, folders.Job{Remove: name}, nil, 0); err != nil {
+			return folderErr(err)
+		}
+	}
+	if err := r.put(name, func(x *record) { *x = record{Placement: placement, Removed: true} }); err != nil {
+		return err
+	}
+	r.mu.Lock()
+	clear(a.services)
+	delete(r.sizes, name)
+	r.mu.Unlock()
+	r.f.keepPlans(name)
+	return nil
+}
+
+func (r *Runtime) State(ctx context.Context) ([]run.AppState, error) {
+	there, err := r.list(ctx)
+	if err != nil {
+		return nil, err
+	}
+	r.mu.Lock()
+	records := maps.Clone(r.kept.Apps)
+	r.mu.Unlock()
+	names := map[string]bool{}
+	for n, x := range records {
+		names[n] = !x.Removed && x.Next != ""
+	}
+	for _, c := range there {
+		if n := c.Labels[labelApp]; n != "" {
+			names[n] = true
+		}
+	}
+	out := []run.AppState{}
+	for _, n := range slices.Sorted(maps.Keys(names)) {
+		if names[n] {
+			out = append(out, r.state(n, records[n], there))
+		}
+	}
+	return out, nil
+}
+
+func (r *Runtime) state(name string, x record, there map[string]found) run.AppState {
+	s := run.AppState{App: name, Placement: x.Placement, Plan: or(x.Runs, x.Next), State: run.Prepared, Trial: !x.Until.IsZero(), Services: []run.ServiceState{}}
+	if x.Next != s.Plan {
+		s.Next = x.Next
+	}
+	p, err := r.f.plan(name, s.Plan)
+	if err != nil {
+		// Something of this name is here that nobody prepared, or it is half removed.
+		s.State = run.Stopped
+		for _, c := range there {
+			if c.Labels[labelApp] == name && c.runs() {
+				s.State = run.Failing
+			}
+		}
+		return s
+	}
+	switch {
+	case x.GaveUp != "":
+		s.State = run.Failing
+	case x.Wanted:
+		s.State = run.Healthy
+	case x.Runs != "":
+		s.State = run.Stopped
+	}
+	a := r.live(name)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, v := range p.Services {
+		one := run.ServiceState{Service: v.Name, State: s.State, Since: x.Since}
+		if k := a.services[v.Name]; k != nil && x.Runs != "" {
+			one.State, one.Exit, one.Memory, one.Since = k.state, k.exit, k.memory, k.since
+		} else if x.Wanted {
+			one.State = run.Starting
+		}
+		finished := one.State == run.Stopped && one.Exit == 0 && v.Restart.When == spec.RestartNever
+		if x.Wanted && !finished {
+			switch {
+			case one.State == run.Failing || one.State == run.Stopped:
+				s.State = run.Failing
+			case one.State == run.Starting && s.State == run.Healthy:
+				s.State = run.Starting
+			}
+		}
+		s.Services = append(s.Services, one)
+	}
+	return s
+}
+
+func (r *Runtime) Logs(ctx context.Context, name, service string, since time.Time, most int) ([]run.Line, error) {
+	x := r.record(name)
+	if x.Removed || x.Next == "" {
+		return nil, run.ErrNotFound
+	}
+	p, err := r.f.plan(name, or(x.Runs, x.Next))
+	if err != nil {
+		return nil, run.ErrNotFound
+	}
+	if _, ok := p.Service(service); !ok && service != "" {
+		return nil, run.ErrNotFound
+	}
+	most = max(0, min(most, run.MaxLines))
+	out := []run.Line{}
+	if err := r.ready(); err != nil || most == 0 {
+		return out, err
+	}
+	for _, v := range p.Services {
+		if service != "" && service != v.Name {
+			continue
+		}
+		q := url.Values{"stdout": {"true"}, "stderr": {"true"}, "timestamps": {"true"}, "tail": {strconv.Itoa(most)}}
+		if !since.IsZero() {
+			q.Set("since", strconv.FormatInt(since.Unix(), 10))
+		}
+		lines, err := r.logs(ctx, named(name, or(x.RunsMark, x.NextMark), v.Name), v, q)
+		if errors.Is(err, run.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, lines...)
+	}
+	slices.SortStableFunc(out, func(a, b run.Line) int { return a.At.Compare(b.At) })
+	return out[max(0, len(out)-most):], nil
+}
+
+func (r *Runtime) logs(ctx context.Context, container string, v spec.Service, q url.Values) ([]run.Line, error) {
+	res, err := r.e.Request(ctx, http.MethodGet, at(container, "logs"), q, nil, "")
+	if err != nil {
+		return nil, r.mapErr("logs", err)
+	}
+	defer res.Body.Close()
+	var out []run.Line
+	err = engine.Frames(res.Body, v.TTY, maxLogs, func(failed bool, line string) {
+		when, text, _ := strings.Cut(line, " ")
+		t, err := time.Parse(time.RFC3339Nano, when)
+		if err != nil {
+			t, text = time.Time{}, line
+		}
+		out = append(out, run.Line{Service: v.Name, At: t, Error: failed, Text: textcap.Line(text, maxLogLine)})
+	})
+	if err != nil {
+		return nil, run.ErrUnavailable
+	}
+	return out, nil
+}
+
+// Dump is not here yet: it comes with the copies of apps.
+func (r *Runtime) Dump(ctx context.Context, name string, placement int64, d spec.Database) error {
+	if _, err := r.find(name, placement); err != nil {
+		return err
+	}
+	return errors.ErrUnsupported
+}
+
+// Dial opens a connection to a port of an app that its page uses. The first byte written goes to the app.
+func (r *Runtime) Dial(ctx context.Context, name, service string, port int) (net.Conn, error) {
+	x := r.record(name)
+	if x.Removed || !x.Wanted {
+		return nil, run.ErrNotFound
+	}
+	c, err := open(ctx, r.c.Doors, name+"/pipe", r.c.Owner)
+	if err != nil {
+		return nil, err
+	}
+	if err := pipe.Ask(ctx, c, net.JoinHostPort(service, strconv.Itoa(port))); err != nil {
+		_ = c.Close()
+		return nil, run.ErrUnavailable
+	}
+	return c, nil
+}

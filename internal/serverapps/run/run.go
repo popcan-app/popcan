@@ -27,7 +27,17 @@ var (
 	ErrMissing = errors.New("run: an image is not here")
 	ErrMemory  = errors.New("run: not enough memory for all apps together")
 	ErrDisk    = errors.New("run: not enough room on the disk")
+	// ErrFolder is a folder that cannot be used: a link is in its way, or its user is not in the image.
+	ErrFolder = errors.New("run: a folder of the app cannot be used")
+	// ErrNeeds is a Start that gave up on a service others wait for. The machine may only be busy.
+	ErrNeeds = errors.New("run: a service others wait for did not become ready")
 )
+
+// Short is ErrMemory with the bytes that are missing.
+type Short struct{ Missing int64 }
+
+func (s Short) Error() string     { return ErrMemory.Error() }
+func (s Short) Is(err error) bool { return err == ErrMemory }
 
 // Slot is one app on one machine. Placement grows with every move of the app.
 type Slot struct {

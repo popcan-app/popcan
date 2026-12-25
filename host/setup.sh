@@ -118,8 +118,7 @@ main() {
 	echo 'rc_cgroup_mode="unified"' >>/etc/rc.conf
 	rc-update -q add cgroups boot
 	rc-update -q add modules boot
-	for s in podman podman-sock crond local; do rc-update -q add "$s" default; done
-	[ "$role" != helper ] || rc-update -q add popcan-wishes default
+	for s in podman podman-sock crond local popcan-apps-ground popcan-wishes; do rc-update -q add "$s" default; done
 	boot_options ""
 	if ! kernel_ready /proc || [ ! -d "/lib/modules/$(uname -r)" ]; then
 		cp "$here/first.start" /etc/local.d/popcan-first.start
@@ -136,6 +135,7 @@ main() {
 	! rc-service -q sshd status >/dev/null 2>&1 || rc-service -q sshd reload
 	rc-service -q modules restart
 	/usr/local/sbin/popcan-memory
+	rc-service -q popcan-apps-ground restart
 	rc-service -q crond start
 	rc-service -q syslog restart # and crond with it
 	if engine_changed "" || ! rc-service -q podman status >/dev/null 2>&1; then
@@ -143,7 +143,10 @@ main() {
 		engine_state "" >/run/popcan-engine
 	fi
 	rc-service -q podman-sock restart
-	[ "$role" = helper ] || exec /usr/local/sbin/popcan-server
+	if [ "$role" != helper ]; then
+		rc-service -q popcan-wishes restart
+		exec /usr/local/sbin/popcan-server
+	fi
 	# popcan-wishes runs popcan-server too, and two at once would mix up the containers.
 	rc-service -q popcan-wishes stop || true
 	failed=0

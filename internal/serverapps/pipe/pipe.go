@@ -1,0 +1,140 @@
+// Package pipe joins one unix socket with named ports of one server app. It runs in the app's network.
+package pipe
+
+import (
+	"context"
+	"errors"
+	"io"
+	"io/fs"
+	"net"
+	"os"
+	"slices"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+)
+
+const (
+	MaxTargets = 16
+	maxLine    = 300
+	greet      = 10 * time.Second
+	reach      = 10 * time.Second
+	most       = 1024
+
+	Yes = '+'
+	No  = '-'
+)
+
+var ErrRefused = errors.New("pipe: the app does not take the connection")
+
+// Serve answers on l until ctx ends. Each connection names a target of the list in its first line.
+func Serve(ctx context.Context, l net.Listener, targets []string) error {
+	if len(targets) == 0 || len(targets) > MaxTargets {
+		return errors.New("pipe: no targets")
+	}
+	defer context.AfterFunc(ctx, func() { _ = l.Close() })()
+	places := make(chan struct{}, most)
+	for {
+		c, err := l.Accept()
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil
+			}
+			return err
+		}
+		select {
+		case places <- struct{}{}:
+			go func() {
+				defer func() { <-places }()
+				serve(ctx, c, targets)
+			}()
+		default:
+			_ = c.Close()
+		}
+	}
+}
+
+func serve(ctx context.Context, c net.Conn, targets []string) {
+	defer c.Close()
+	_ = c.SetDeadline(time.Now().Add(greet))
+	target, ok := line(c)
+	if !ok || !slices.Contains(targets, target) {
+		_, _ = c.Write([]byte{No})
+		return
+	}
+	d := net.Dialer{Timeout: reach}
+	app, err := d.DialContext(ctx, "tcp4", target)
+	if err != nil {
+		_ = c.SetDeadline(time.Now().Add(greet))
+		_, _ = c.Write([]byte{No})
+		return
+	}
+	defer app.Close()
+	_ = c.SetDeadline(time.Now().Add(greet))
+	if _, err := c.Write([]byte{Yes}); err != nil {
+		return
+	}
+	_ = c.SetDeadline(time.Time{})
+	defer context.AfterFunc(ctx, func() { _ = c.Close(); _ = app.Close() })()
+	join(c, app)
+}
+
+// line reads byte by byte, so that nothing after it is lost.
+func line(c net.Conn) (string, bool) {
+	var b strings.Builder
+	one := make([]byte, 1)
+	for b.Len() <= maxLine {
+		if _, err := io.ReadFull(c, one); err != nil {
+			return "", false
+		}
+		if one[0] == '\n' {
+			return b.String(), true
+		}
+		b.WriteByte(one[0])
+	}
+	return "", false
+}
+
+func join(a, b net.Conn) {
+	var wg sync.WaitGroup
+	for _, x := range [][2]net.Conn{{a, b}, {b, a}} {
+		wg.Go(func() {
+			if _, err := io.Copy(x[0], x[1]); err != nil {
+				_ = a.Close()
+				_ = b.Close()
+				return
+			}
+			if h, ok := x[0].(interface{ CloseWrite() error }); ok {
+				_ = h.CloseWrite()
+			}
+		})
+	}
+	wg.Wait()
+}
+
+// Ask names the target on a new connection to a pipe. After it the connection is the app's.
+func Ask(ctx context.Context, c net.Conn, target string) error {
+	defer context.AfterFunc(ctx, func() { _ = c.SetDeadline(time.Unix(1, 0)) })()
+	_ = c.SetDeadline(time.Now().Add(greet + reach))
+	if _, err := io.WriteString(c, target+"\n"); err != nil {
+		return ErrRefused
+	}
+	answer := make([]byte, 1)
+	if _, err := io.ReadFull(c, answer); err != nil || answer[0] != Yes {
+		return ErrRefused
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return c.SetDeadline(time.Time{})
+}
+
+// Listen makes the socket for the group of its folder alone. The folder gives the group, which this process cannot.
+func Listen(path string) (net.Listener, error) {
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	defer syscall.Umask(syscall.Umask(0o117))
+	return net.Listen("unix", path)
+}

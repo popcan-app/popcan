@@ -1,0 +1,127 @@
+#!/bin/sh
+# What root does for the engine of server apps, which runs as a user of its own: popcan-apps ground|fence|fenced|memory|engine|rest|kill
+set -eu
+conf="${2:-/etc/conf.d/popcan}"
+root="${3:-}"
+user=popcan-apps
+uid=2100
+first=1000000
+count=1048576
+server=65532
+home="$root/var/lib/popcan-apps"
+run="$root/run/popcan-apps"
+cgroup="$root/sys/fs/cgroup/popcan-apps"
+least=768
+say() { printf 'popcan-apps: %s\n' "$*"; }
+die() { say "$*" >&2; exit 1; }
+
+# wish reads what the server wrote. Its folder belongs to the server, so only a plain file counts.
+wish() {
+	DATA=
+	# shellcheck disable=SC1090
+	. "$conf"
+	[ ! -L "$DATA/host" ] && [ ! -L "$DATA/host/$1" ] && [ -f "$DATA/host/$1" ] || return 0
+	timeout 2 head -c 4096 "$DATA/host/$1" 2>/dev/null | tr '\000' '?' || true
+}
+
+ground() {
+	getent group "$user" >/dev/null || addgroup -S -g "$uid" "$user"
+	getent passwd "$user" >/dev/null || adduser -S -D -H -h /var/lib/popcan-apps -s /sbin/nologin -u "$uid" -G "$user" "$user"
+	[ "$(getent passwd "$user" | cut -d: -f3)" = "$uid" ] || die "the user $user has another number than $uid"
+	for f in subuid subgid; do
+		grep -qx "$user:$first:$count" "$root/etc/$f" 2>/dev/null || echo "$user:$first:$count" >>"$root/etc/$f"
+	done
+	# Only the folders themselves: what is in them belongs to the apps' user, who could have put a link there.
+	install -d -m 0711 -o "$uid" -g "$uid" "$home"
+	install -d -m 2750 -o "$uid" -g "$server" "$run" "$root/run/popcan-doors"
+	install -d -m 0755 "$root/run/popcan-host"
+	for c in cpu memory pids; do echo "+$c" >"$root/sys/fs/cgroup/cgroup.subtree_control"; done
+	mkdir -p "$cgroup/engine"
+	for c in cpu memory pids; do echo "+$c" >"$cgroup/cgroup.subtree_control"; done
+	echo 1 >"$cgroup/cpu.idle"
+	echo 256M >"$cgroup/memory.swap.max"
+	for d in "$cgroup" "$cgroup/engine"; do
+		chown "$uid:$uid" "$d" "$d/cgroup.procs" "$d/cgroup.subtree_control" "$d/cgroup.threads"
+	done
+}
+
+ipv4() { grep -Ex '((25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])(\.|$)){4}' || true; }
+list() { ipv4 | sort -u | tr '\n' ',' | sed 's/,$//'; }
+
+fence() {
+	resolvers="$(sed -n 's/^nameserver[[:space:]]*\([0-9.]*\)[[:space:]]*$/\1/p' "$root/etc/resolv.conf" 2>/dev/null | list)"
+	own="$(wish addresses | list)"
+	[ -z "$resolvers" ] || resolvers="ip daddr { $resolvers } meta l4proto { tcp, udp } th dport 53 accept"
+	[ -z "$own" ] || own="ip daddr { $own } reject"
+	nft -f - <<NFT
+table inet popcan_apps
+delete table inet popcan_apps
+table inet popcan_apps {
+	chain out {
+		type filter hook output priority filter; policy accept;
+		meta skuid { $uid, $first-$((first + count - 1)) } jump apps
+	}
+	chain apps {
+		meta nfproto ipv6 reject
+		$resolvers
+		fib daddr type { local, broadcast, anycast, multicast } reject
+		$own
+		ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, 192.0.2.0/24, 192.88.99.0/24, 192.168.0.0/16, 198.18.0.0/15, 198.51.100.0/24, 203.0.113.0/24, 224.0.0.0/3 } reject
+	}
+}
+NFT
+}
+
+fenced() { nft list chain inet popcan_apps apps >/dev/null 2>&1; }
+
+# memory leaves the machine and the phone their part. The server reads the number from /run/popcan-host.
+memory() {
+	keep=768
+	[ -z "$(podman ps -aq --filter label=app.popcan.device)" ] || keep=2560
+	most=$(($(awk '/^MemTotal:/ { print int($2 / 1024) }' "$root/proc/meminfo") - keep))
+	[ "$most" -gt 0 ] || most=0
+	echo "memory=$((most * 1048576))" >"$root/run/popcan-host/apps.new"
+	mv "$root/run/popcan-host/apps.new" "$root/run/popcan-host/apps"
+	[ "$most" -ge "$least" ] || die "this machine is too small for server apps"
+	echo "${most}M" >"$cgroup/memory.max"
+}
+
+# as runs a program as the apps' user, inside the limits of all apps.
+as() {
+	echo 0 >"$cgroup/engine/cgroup.procs"
+	cd /
+	exec env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$home" XDG_RUNTIME_DIR="$run/user" \
+		CONTAINERS_CONF_OVERRIDE=/etc/popcan/apps.conf su-exec "$user" "$@"
+}
+
+engine() {
+	fenced || die "no fence, so no engine"
+	ulimit -n 1048576 2>/dev/null || true
+	# shellcheck disable=SC2016
+	as sh -euc '
+		umask 077
+		mkdir -p "$XDG_RUNTIME_DIR" "$HOME/data" "$HOME/shared"
+		sock="${XDG_RUNTIME_DIR%/user}/podman.sock"
+		rm -f "$sock"
+		(
+			until [ -S "$sock" ]; do sleep 0.2; done
+			chmod 0660 "$sock"
+		) &
+		exec podman --root "$HOME/storage" --runroot "$XDG_RUNTIME_DIR/containers" system service --time 0 "unix://$sock"'
+}
+
+rest() {
+	# shellcheck disable=SC2016
+	(as timeout 60 sh -c 'exec podman --root "$HOME/storage" --runroot "$XDG_RUNTIME_DIR/containers" stop --all --time 20') >/dev/null 2>&1 || true
+}
+
+end() {
+	[ ! -e "$cgroup/cgroup.kill" ] || echo 1 >"$cgroup/cgroup.kill"
+}
+
+[ "$(id -u)" = 0 ] || die "run as root"
+case "${1:-}" in
+ground | fence | fenced | memory | engine | rest) "$1" ;;
+kill) end ;;
+*) die "usage: popcan-apps ground|fence|fenced|memory|engine|rest|kill" ;;
+esac

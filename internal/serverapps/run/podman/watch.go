@@ -1,0 +1,546 @@
+package podman
+
+import (
+	"bufio"
+	"context"
+	"crypto/tls"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"slices"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/engine"
+	"github.com/popcan-app/popcan/internal/serverapps/folders"
+	"github.com/popcan-app/popcan/internal/serverapps/run"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
+)
+
+const (
+	look      = 2 * time.Second
+	settle    = 10 * time.Second
+	patience  = 5 * time.Minute
+	manyEnds  = 3
+	endsIn    = 10 * time.Minute
+	diskEvery = 30 * time.Second
+	sizeEvery = time.Hour
+
+	diskFloor = 5 << 30
+	diskEmpty = 2 << 30
+)
+
+// Run keeps the apps as they should be until ctx ends: it starts them after a restart of the machine, asks for their
+// health, starts again what ended, ends trials and watches the disk. The engine does none of it here. A container it
+// started again by itself would also mount its folders without anybody looking for links.
+func (r *Runtime) Run(ctx context.Context) {
+	t := time.NewTicker(look)
+	defer t.Stop()
+	r.setAway(true)
+	var disk, size time.Time
+	for {
+		if there, err := r.list(ctx); err != nil {
+			r.setAway(true)
+		} else {
+			if r.setAway(false) {
+				r.tidy(ctx, there)
+			}
+			for name, x := range r.records() {
+				if x.Wanted {
+					r.attend(ctx, name)
+				}
+			}
+			if now := time.Now(); now.Sub(disk) >= diskEvery {
+				disk = now
+				if now.Sub(size) >= sizeEvery {
+					size = now
+					r.measure(ctx)
+				}
+				r.watchDisk(ctx)
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+func (r *Runtime) records() map[string]record {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.kept.Apps
+}
+
+// setAway forgets what was seen when the engine went: after it nothing that stands still ended by itself.
+func (r *Runtime) setAway(away bool) (changed bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	changed = r.away != away
+	r.away = away
+	if away {
+		for _, a := range r.apps {
+			for _, s := range a.services {
+				s.seen = false
+			}
+		}
+	}
+	return changed
+}
+
+func (r *Runtime) tidy(ctx context.Context, there map[string]found) {
+	for name, c := range there {
+		if c.Labels[labelRole] == roleHelper && time.Since(time.Unix(c.StartedAt, 0)) > helperTime {
+			_ = r.drop(ctx, name)
+		}
+	}
+}
+
+// attend looks after one app unless something else works on it.
+func (r *Runtime) attend(ctx context.Context, name string) {
+	a := r.live(name)
+	select {
+	case a.turn <- struct{}{}:
+	default:
+		return
+	}
+	ctx, done := r.begin(ctx, a)
+	go func() {
+		defer done()
+		x := r.record(name)
+		p, err := r.f.plan(name, x.Runs)
+		if err != nil || !x.Wanted {
+			return
+		}
+		if r.expired(x) {
+			err = r.off(ctx, a, name, p, x.RunsMark, "")
+		} else {
+			err = r.tend(ctx, a, p, x.RunsMark)
+		}
+		if err != nil && ctx.Err() == nil {
+			r.log.Warn("a server app could not be looked after", "app", name, "err", err)
+		}
+	}()
+}
+
+func (r *Runtime) tend(ctx context.Context, a *app, p spec.Plan, mark string) error {
+	there, err := r.list(ctx)
+	if err != nil {
+		return err
+	}
+	now := r.c.Now()
+	resume := false
+	for _, v := range p.Services {
+		s, c := r.one(a, v.Name), there[named(p.App, mark, v.Name)]
+		if c.runs() {
+			r.sees(s, c)
+			continue
+		}
+		if !s.seen {
+			resume = resume || !finished(v, c)
+			continue
+		}
+		if s.state == run.Stopped {
+			continue
+		}
+		if s.again.IsZero() {
+			if gave, err := r.ended(ctx, a, p, mark, v, s, now); err != nil || gave {
+				return err
+			}
+		}
+		if !s.again.IsZero() && !now.Before(s.again) {
+			r.set(s, func(s *service) { s.again = time.Time{} })
+			if err := r.startOne(ctx, a, p, mark, v); err != nil {
+				return err
+			}
+		}
+	}
+	if p.Web != nil && !there[named(p.App, mark, "-pipe")].runs() {
+		resume = true
+	}
+	if resume {
+		err := r.up(ctx, a, p, mark, true)
+		if errors.Is(err, run.ErrNeeds) {
+			r.c.Said(Event{Code: Unready, App: p.App})
+			return r.off(ctx, a, p.App, p, mark, Unready)
+		}
+		return err
+	}
+	for _, v := range p.Services {
+		r.check(ctx, a, p, mark, v, there[named(p.App, mark, v.Name)])
+	}
+	return nil
+}
+
+func finished(v spec.Service, c found) bool {
+	return v.Restart.When == spec.RestartNever && c.State == "exited" && c.ExitCode == 0
+}
+
+func (r *Runtime) sees(s *service, c found) {
+	r.set(s, func(s *service) {
+		started := time.Unix(c.StartedAt, 0)
+		if !s.seen || !s.started.Equal(started) {
+			s.seen, s.started, s.again, s.checked, s.fails = true, started, time.Time{}, time.Time{}, 0
+			if s.state != run.Healthy {
+				s.state = run.Starting
+			}
+		}
+	})
+}
+
+// ended decides what follows when a service ended by itself. gave says that the whole app was stopped.
+func (r *Runtime) ended(ctx context.Context, a *app, p spec.Plan, mark string, v spec.Service, s *service, now time.Time) (gave bool, err error) {
+	var c engine.ContainerInfo
+	if err := r.e.Do(ctx, http.MethodGet, at(named(p.App, mark, v.Name), "json"), nil, nil, &c); err != nil {
+		return false, r.mapErr("ended", err)
+	}
+	if err := r.ready(); err != nil {
+		return false, err
+	}
+	code, memory := c.State.ExitCode, c.State.OOMKilled
+	again := v.Restart.When == spec.RestartUnasked || v.Restart.When == spec.RestartFailed && code != 0
+	r.set(s, func(s *service) {
+		s.ends = append(slices.DeleteFunc(s.ends, func(t time.Time) bool { return now.Sub(t) > endsIn }), now)
+		s.exit, s.memory = code, memory
+		if again && v.Restart.When == spec.RestartFailed && v.Restart.Most > 0 && len(s.ends) > v.Restart.Most {
+			again = false
+		}
+		if again {
+			s.state, s.again = run.Failing, now.Add(time.Duration(len(s.ends)-1)*5*time.Second)
+		} else {
+			s.state = run.Stopped
+		}
+	})
+	if memory {
+		r.c.Said(Event{Code: Memory, App: p.App, Service: v.Name, Bytes: v.Limits.Memory})
+	}
+	if again && len(s.ends) >= manyEnds {
+		r.c.Said(Event{Code: Crashed, App: p.App, Service: v.Name})
+		return true, r.off(ctx, a, p.App, p, mark, Crashed)
+	}
+	return false, nil
+}
+
+// up starts the pipe and the services in their order. resume leaves what ran to its end as it is.
+func (r *Runtime) up(ctx context.Context, a *app, p spec.Plan, mark string, resume bool) error {
+	there, err := r.list(ctx)
+	if err != nil {
+		return err
+	}
+	if pipe := named(p.App, mark, "-pipe"); p.Web != nil && !there[pipe].runs() {
+		if err := r.folderOfDoor(ctx, p.App); err != nil {
+			return err
+		}
+		if err := r.act(ctx, pipe, "start", nil); err != nil {
+			return err
+		}
+	}
+	for _, name := range p.Order {
+		v, _ := p.Service(name)
+		c := there[named(p.App, mark, name)]
+		if c.runs() {
+			r.sees(r.one(a, name), c)
+			continue
+		}
+		if resume && finished(v, c) {
+			r.set(r.one(a, name), func(s *service) { s.seen, s.state, s.exit = true, run.Stopped, 0 })
+			continue
+		}
+		for _, n := range v.Needs {
+			if err := r.await(ctx, a, p, mark, n); err != nil {
+				return err
+			}
+		}
+		if err := r.startOne(ctx, a, p, mark, v); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// folderOfDoor makes the folder of the pipe's socket again: it lies in memory and is gone after a restart.
+func (r *Runtime) folderOfDoor(ctx context.Context, app string) error {
+	_, err := r.folders(ctx, folders.Job{Door: app}, nil, 0)
+	return folderErr(err)
+}
+
+func (r *Runtime) await(ctx context.Context, a *app, p spec.Plan, mark string, n spec.Need) error {
+	v, ok := p.Service(n.Service)
+	if !ok || n.Until == spec.Started {
+		return nil
+	}
+	end := time.Now().Add(patience)
+	for {
+		there, err := r.list(ctx)
+		if err != nil {
+			return err
+		}
+		c, s := there[named(p.App, mark, v.Name)], r.one(a, v.Name)
+		r.check(ctx, a, p, mark, v, c)
+		r.mu.Lock()
+		state := s.state
+		r.mu.Unlock()
+		switch {
+		case n.Until == spec.Healthy && state == run.Healthy, n.Until == spec.Completed && c.State == "exited" && c.ExitCode == 0:
+			return nil
+		case !c.runs() || time.Now().After(end):
+			if n.Optional {
+				return nil
+			}
+			return run.ErrNeeds
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Second):
+		}
+	}
+}
+
+// startOne sets the container up, looks at what the kernel mounted, and only then lets it begin. A look at the folders
+// before would not do: another service can put a link into one at any moment.
+func (r *Runtime) startOne(ctx context.Context, a *app, p spec.Plan, mark string, v spec.Service) error {
+	name := named(p.App, mark, v.Name)
+	if err := r.act(ctx, name, "init", nil); err != nil {
+		return err
+	}
+	var want []folders.Mounted
+	for _, m := range v.Mounts {
+		if m.Kind == spec.FromOwn || m.Kind == spec.FromShared {
+			shared := m.Kind == spec.FromShared
+			want = append(want, folders.Mounted{Shared: shared, Path: ownPath(p.App, shared, m.Name), Target: m.Target})
+		}
+	}
+	if len(want) > 0 {
+		var c struct{ State struct{ Pid int } }
+		if err := r.e.Do(ctx, http.MethodGet, at(name, "json"), nil, nil, &c); err != nil {
+			return r.mapErr("startone", err)
+		}
+		if c.State.Pid <= 1 {
+			return run.ErrUnavailable
+		}
+		if _, err := r.folders(ctx, folders.Job{Mounted: want}, nil, c.State.Pid); err != nil {
+			_ = r.act(context.WithoutCancel(ctx), name, "stop", url.Values{"timeout": {"0"}})
+			return folderErr(err)
+		}
+	}
+	if err := r.act(ctx, name, "start", nil); err != nil {
+		return err
+	}
+	r.set(r.one(a, v.Name), func(s *service) {
+		s.seen, s.started, s.state, s.checked, s.fails, s.again = true, time.Now().Truncate(time.Second), run.Starting, time.Time{}, 0, time.Time{}
+	})
+	return nil
+}
+
+func (r *Runtime) down(ctx context.Context, a *app, p spec.Plan, mark string) error {
+	var errs []error
+	order := slices.Clone(p.Order)
+	slices.Reverse(order)
+	for _, name := range order {
+		s := r.one(a, name)
+		r.set(s, func(s *service) { s.seen, s.again = false, time.Time{} })
+		if err := r.act(ctx, named(p.App, mark, name), "stop", nil); err != nil && !errors.Is(err, run.ErrNotFound) {
+			errs = append(errs, err)
+			continue
+		}
+		r.set(s, func(s *service) { s.state = run.Stopped })
+	}
+	if p.Web != nil {
+		if err := r.act(ctx, named(p.App, mark, "-pipe"), "stop", nil); err != nil && !errors.Is(err, run.ErrNotFound) {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// check asks for the health of a running service when it is time. A failed check never stops or restarts anything: while
+// the phone or an agent is busy the apps may get next to nothing of the processor.
+func (r *Runtime) check(ctx context.Context, a *app, p spec.Plan, mark string, v spec.Service, c found) {
+	if !c.runs() {
+		return
+	}
+	s := r.one(a, v.Name)
+	r.sees(s, c)
+	now := r.c.Now()
+	r.mu.Lock()
+	was, checked, started := s.state, s.checked, s.started
+	r.mu.Unlock()
+	every := checkEvery
+	if d, err := time.ParseDuration(c.Labels[labelCheck]); err == nil && d > 0 {
+		every = max(d, look)
+	}
+	if was != run.Healthy {
+		every = min(every, 5*time.Second)
+	}
+	if now.Sub(checked) < every {
+		return
+	}
+	next := run.Starting
+	if c.Labels[labelCheck] != "" {
+		var got struct{ Status string }
+		if err := r.e.Do(ctx, http.MethodGet, at(named(p.App, mark, v.Name), "healthcheck"), nil, nil, &got); err != nil {
+			return
+		}
+		switch got.Status {
+		case "healthy":
+			next = run.Healthy
+		case "unhealthy":
+			next = run.Failing
+		}
+	} else {
+		if now.Sub(started) < settle {
+			return
+		}
+		if p.Web == nil || p.Web.Service != v.Name || r.answers(ctx, p) {
+			next = run.Healthy
+		}
+	}
+	r.set(s, func(s *service) {
+		s.checked = now
+		if next == run.Healthy {
+			s.fails, s.state = 0, next
+			return
+		}
+		s.fails++
+		if next == run.Failing || s.state == run.Healthy && s.fails >= 3 || s.state != run.Healthy && now.Sub(started) > patience {
+			s.state = run.Failing
+		}
+	})
+}
+
+// answers says whether the page of the app answers anything that is HTTP.
+func (r *Runtime) answers(ctx context.Context, p spec.Plan) bool {
+	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
+	defer cancel()
+	c, err := r.Dial(ctx, p.App, p.Web.Service, p.Web.Port)
+	if err != nil {
+		return false
+	}
+	defer c.Close()
+	defer context.AfterFunc(ctx, func() { _ = c.Close() })()
+	if p.Web.TLS {
+		c = tls.Client(c, &tls.Config{InsecureSkipVerify: true}) //nolint:gosec // a certificate of the app itself, over a socket
+	}
+	return speaksHTTP(ctx, c, or(p.Web.Host, "localhost"), or(p.Web.Path, "/"))
+}
+
+func speaksHTTP(ctx context.Context, c net.Conn, host, path string) bool {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+host+path, nil)
+	if err != nil {
+		return false
+	}
+	req.Close = true
+	if req.Write(c) != nil {
+		return false
+	}
+	res, err := http.ReadResponse(bufio.NewReader(io.LimitReader(c, 1<<20)), req)
+	if err != nil {
+		return false
+	}
+	return res.Body.Close() == nil
+}
+
+func (r *Runtime) disk(ctx context.Context) (free, all int64, ok bool) {
+	var info struct {
+		Store struct {
+			GraphRootAllocated int64 `json:"graphRootAllocated"`
+			GraphRootUsed      int64 `json:"graphRootUsed"`
+		} `json:"store"`
+	}
+	if err := r.e.Do(ctx, http.MethodGet, "/libpod/info", nil, nil, &info); err != nil || info.Store.GraphRootAllocated <= 0 {
+		return 0, 0, false
+	}
+	return info.Store.GraphRootAllocated - info.Store.GraphRootUsed, info.Store.GraphRootAllocated, true
+}
+
+func (r *Runtime) watchDisk(ctx context.Context) {
+	free, all, ok := r.disk(ctx)
+	if !ok {
+		return
+	}
+	low := free < min(all/10, diskFloor)
+	r.mu.Lock()
+	was := r.low
+	r.low = low
+	r.mu.Unlock()
+	if low && !was {
+		r.c.Said(Event{Code: DiskLow, Bytes: free})
+	}
+	if free < diskEmpty {
+		r.stopLargest(ctx, free)
+	}
+}
+
+func (r *Runtime) measured(ctx context.Context) (map[string]int64, error) {
+	got, err := r.folders(ctx, folders.Job{Measure: true}, nil, 0)
+	if err != nil {
+		return nil, err
+	}
+	out := got.Apps
+	if out == nil {
+		out = map[string]int64{}
+	}
+	var all []struct {
+		Labels map[string]string
+		Size   *struct {
+			RwSize int64 `json:"rwSize"`
+		}
+	}
+	q := url.Values{"all": {"true"}, "size": {"true"}}
+	if err := r.e.Do(ctx, http.MethodGet, "/libpod/containers/json", q, nil, &all); err != nil {
+		return nil, r.mapErr("measured", err)
+	}
+	for _, c := range all {
+		if n := c.Labels[labelApp]; n != "" && c.Size != nil {
+			out[n] += c.Size.RwSize
+		}
+	}
+	return out, nil
+}
+
+func (r *Runtime) measure(ctx context.Context) {
+	got, err := r.measured(ctx)
+	if err != nil {
+		return
+	}
+	r.mu.Lock()
+	r.sizes = got
+	r.mu.Unlock()
+}
+
+// stopLargest stops the running app that grew most since the last look. The disk is the phone's and the database's too.
+func (r *Runtime) stopLargest(ctx context.Context, free int64) {
+	got, err := r.measured(ctx)
+	if err != nil {
+		return
+	}
+	r.mu.Lock()
+	before := r.sizes
+	r.mu.Unlock()
+	name, most := "", int64(-1)
+	for n, x := range r.records() {
+		if grown := got[n] - before[n]; x.Wanted && (grown > most || grown == most && got[n] > got[name]) {
+			name, most = n, grown
+		}
+	}
+	if name == "" {
+		return
+	}
+	ctx, a, done, err := r.take(ctx, name, true)
+	if err != nil {
+		return
+	}
+	defer done()
+	x := r.record(name)
+	p, err := r.f.plan(name, x.Runs)
+	if err != nil || !x.Wanted {
+		return
+	}
+	if err := r.off(ctx, a, name, p, x.RunsMark, DiskFull); err != nil {
+		r.log.Warn("the disk is nearly full and a server app could not be stopped", "app", name, "err", err)
+	}
+	r.c.Said(Event{Code: DiskFull, App: name, Bytes: free})
+}

@@ -1,0 +1,10 @@
+#!/sbin/openrc-run
+description="Keep server apps away from this machine and its networks"
+depend() {
+	need popcan-apps-ground
+	after net modules
+}
+start() {
+	/usr/local/sbin/popcan-apps fence
+	eend $?
+}

@@ -1,0 +1,96 @@
+package spec
+
+import (
+	"path"
+	"regexp"
+	"slices"
+	"strings"
+)
+
+var (
+	appForm     = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$`)
+	serviceForm = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$`)
+	digestForm  = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+	sourceForm  = regexp.MustCompile(`^[a-z0-9][a-zA-Z0-9._:/-]{0,254}$`)
+)
+
+// Check says whether a machine may run the plan, whoever sends it. It is a second lock behind the reader of the file:
+// an image without a digest, a path out of the app's folders or a service without limits never runs.
+func Check(p Plan) error {
+	if !appForm.MatchString(p.App) || len(p.Services) == 0 || len(p.Order) != len(p.Services) {
+		return ErrPlan
+	}
+	folders := map[string]bool{}
+	for _, f := range p.Folders {
+		if f.Kind != Own && f.Kind != Shared || !below(f.Name) {
+			return ErrPlan
+		}
+		folders[string(f.Kind)+":"+f.Name] = true
+	}
+	started := map[string]bool{}
+	for _, name := range p.Order {
+		s, ok := p.Service(name)
+		if !ok || started[name] {
+			return ErrPlan
+		}
+		for _, n := range s.Needs {
+			if _, there := p.Service(n.Service); there && !started[n.Service] || !there && !n.Optional {
+				return ErrPlan
+			}
+		}
+		started[name] = true
+		if !s.runs(p, folders) {
+			return ErrPlan
+		}
+	}
+	if w := p.Web; w != nil && (!started[w.Service] || w.Port < 1 || w.Port > 65535) {
+		return ErrPlan
+	}
+	return nil
+}
+
+func (s Service) runs(p Plan, folders map[string]bool) bool {
+	l := s.Limits
+	if !serviceForm.MatchString(s.Name) || !digestForm.MatchString(s.Image.Digest) || !sourceForm.MatchString(s.Image.Source) ||
+		l.Memory <= 0 || l.MemoryAndSwap != l.Memory || l.Processes <= 0 || l.MilliCPU < 0 || l.SharedMemory < 0 {
+		return false
+	}
+	var targets []string
+	for _, m := range s.Mounts {
+		if !mountable(m.Target) || slices.Contains(targets, m.Target) {
+			return false
+		}
+		targets = append(targets, m.Target)
+		switch m.Kind {
+		case FromOwn, FromShared:
+			if !folders[string(m.Kind)+":"+m.Name] {
+				return false
+			}
+		case FromConfig:
+			if !slices.ContainsFunc(p.Configs, func(c Config) bool { return c.Name == m.Name }) {
+				return false
+			}
+		case FromMemory:
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+func below(name string) bool {
+	return name == "." || name != "" && len(name) <= 200 && path.Clean(name) == name && name[0] != '/' && name != ".." &&
+		!strings.HasPrefix(name, "../") && !strings.ContainsAny(name, "\\:\x00")
+}
+
+func mountable(target string) bool {
+	if len(target) < 2 || target[0] != '/' || path.Clean(target) != target || strings.ContainsAny(target, ":\x00") {
+		return false
+	}
+	for _, d := range []string{"/proc", "/sys", "/dev"} {
+		if target == d || strings.HasPrefix(target, d+"/") && !strings.HasPrefix(target, "/dev/shm") {
+			return false
+		}
+	}
+	return true
+}

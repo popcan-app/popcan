@@ -1,0 +1,22 @@
+#!/sbin/openrc-run
+description="The engine for server apps; popcan-wishes starts and stops it"
+supervisor=supervise-daemon
+command=/usr/local/sbin/popcan-apps
+command_args=engine
+respawn_delay=2
+respawn_max=0
+output_logger="logger -t popcan-apps"
+error_logger="logger -t popcan-apps"
+depend() {
+	need popcan-apps-fence
+	after podman
+}
+start_pre() {
+	/usr/local/sbin/popcan-apps memory
+}
+stop_pre() {
+	/usr/local/sbin/popcan-apps rest
+}
+stop_post() {
+	/usr/local/sbin/popcan-apps kill
+}

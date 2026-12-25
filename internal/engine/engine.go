@@ -61,11 +61,16 @@ func New(socket string) *Engine {
 		return &Engine{hc: &http.Client{Transport: &http.Transport{MaxIdleConns: 8, IdleConnTimeout: 30 * time.Second}}, root: strings.TrimRight(socket, "/")}
 	}
 	path := strings.TrimPrefix(socket, "unix://")
+	return Over(func(ctx context.Context) (net.Conn, error) {
+		var d net.Dialer
+		return d.DialContext(ctx, "unix", path)
+	})
+}
+
+// Over speaks to an engine whose socket the caller opens in a way of its own.
+func Over(dial func(context.Context) (net.Conn, error)) *Engine {
 	tr := &http.Transport{
-		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			var d net.Dialer
-			return d.DialContext(ctx, "unix", path)
-		},
+		DialContext:     func(ctx context.Context, _, _ string) (net.Conn, error) { return dial(ctx) },
 		MaxIdleConns:    8,
 		IdleConnTimeout: 30 * time.Second,
 	}
@@ -431,4 +436,55 @@ func Unframe(b []byte) []byte {
 		rest = rest[8+n:]
 	}
 	return out.Bytes()
+}
+
+// Frames reads the multiplexed stream of a log line by line, up to most bytes. failed marks the second output.
+func Frames(r io.Reader, plain bool, most int64, each func(failed bool, line string)) error {
+	rest := map[bool][]byte{}
+	take := func(failed bool, b []byte) {
+		b = append(rest[failed], b...)
+		for {
+			i := bytes.IndexByte(b, '\n')
+			if i < 0 {
+				break
+			}
+			each(failed, strings.TrimSuffix(string(b[:i]), "\r"))
+			b = b[i+1:]
+		}
+		rest[failed] = b
+	}
+	in := bufio.NewReader(io.LimitReader(r, most))
+	head, buf := make([]byte, 8), make([]byte, 32<<10)
+	for {
+		failed, n := false, len(buf)
+		if !plain {
+			if _, err := io.ReadFull(in, head); err != nil {
+				break
+			}
+			if head[0] > 2 || head[1]|head[2]|head[3] != 0 {
+				return ErrUnavailable
+			}
+			failed, n = head[0] == 2, int(binary.BigEndian.Uint32(head[4:]))
+		}
+		for n > 0 {
+			got, err := in.Read(buf[:min(n, len(buf))])
+			take(failed, buf[:got])
+			if err != nil {
+				n = -1
+				break
+			}
+			if !plain {
+				n -= got
+			}
+		}
+		if n < 0 {
+			break
+		}
+	}
+	for _, failed := range []bool{false, true} {
+		if len(rest[failed]) > 0 {
+			each(failed, string(rest[failed]))
+		}
+	}
+	return nil
 }

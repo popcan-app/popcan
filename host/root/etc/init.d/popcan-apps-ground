@@ -1,0 +1,10 @@
+#!/sbin/openrc-run
+description="The user, folders and limits of the engine for server apps"
+depend() {
+	need cgroups localmount
+	before podman
+}
+start() {
+	/usr/local/sbin/popcan-apps ground
+	eend $?
+}

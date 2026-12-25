@@ -1,0 +1,434 @@
+package folders
+
+import (
+	"bytes"
+	"encoding/binary"
+	"errors"
+	"io"
+	"os"
+	"slices"
+	"strconv"
+
+	"golang.org/x/sys/unix"
+)
+
+const (
+	maxUsers  = 4 << 20
+	maxDepth  = 200
+	maxGrants = 512
+)
+
+type tree struct{ apps, shared, doors, images, proc string }
+
+// Run does all a job names and stops at the first fault.
+func Run(j Job) Result {
+	return tree{Apps, Shared, Doors, Images, "/proc"}.run(j)
+}
+
+func (t tree) run(j Job) Result {
+	var r Result
+	err := t.do(j, &r)
+	r.Error = word(err)
+	return r
+}
+
+func (t tree) do(j Job, r *Result) error {
+	for _, f := range j.Make {
+		if err := t.make(f); err != nil {
+			return err
+		}
+	}
+	for _, s := range j.Share {
+		if err := t.share(s); err != nil {
+			return err
+		}
+	}
+	if j.Door != "" {
+		if p, err := parts(j.Door); err != nil || len(p) != 1 {
+			return ErrJob
+		}
+		fd, _, err := walk(t.doors, j.Door, 0o750)
+		if err != nil {
+			return err
+		}
+		_ = unix.Close(fd)
+	}
+	if len(j.Mounted) > 0 {
+		here, err := os.ReadFile(t.proc + "/self/mountinfo")
+		if err != nil {
+			return err
+		}
+		there, err := os.ReadFile(t.proc + "/1/mountinfo")
+		if err != nil {
+			return err
+		}
+		if err := same(j.Mounted, mounts(here), mounts(there)); err != nil {
+			return err
+		}
+	}
+	if j.Remove != "" {
+		if p, err := parts(j.Remove); err != nil || len(p) != 1 {
+			return ErrJob
+		}
+		for _, base := range []string{t.apps, t.doors} {
+			root, err := os.OpenRoot(base)
+			if err != nil {
+				return err
+			}
+			err = root.RemoveAll(j.Remove)
+			_ = root.Close()
+			if err != nil {
+				return err
+			}
+		}
+	}
+	if j.Measure {
+		var err error
+		if r.Apps, err = sizes(t.apps); err != nil {
+			return err
+		}
+		if r.Shared, err = sizes(t.shared); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func fault(err error) error {
+	if errors.Is(err, unix.ELOOP) || errors.Is(err, unix.ENOTDIR) || errors.Is(err, unix.EXDEV) {
+		return ErrLink
+	}
+	return err
+}
+
+func below(fd int, name string, flags int) (int, error) {
+	got, err := unix.Openat2(fd, name, &unix.OpenHow{
+		Flags: uint64(flags | unix.O_CLOEXEC | unix.O_NOFOLLOW), Resolve: unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_MAGICLINKS,
+	})
+	return got, fault(err)
+}
+
+// walk opens a folder and makes what is missing of it when mode is set. made says that the last one is new.
+func walk(base, path string, mode uint32) (fd int, made bool, err error) {
+	names, err := parts(path)
+	if err != nil {
+		return -1, false, err
+	}
+	if fd, err = unix.Open(base, unix.O_PATH|unix.O_DIRECTORY|unix.O_CLOEXEC, 0); err != nil {
+		return -1, false, err
+	}
+	for _, n := range names {
+		made = false
+		if mode != 0 {
+			err := unix.Mkdirat(fd, n, mode)
+			if err != nil && !errors.Is(err, unix.EEXIST) {
+				_ = unix.Close(fd)
+				return -1, false, err
+			}
+			made = err == nil
+		}
+		next, err := below(fd, n, unix.O_PATH|unix.O_DIRECTORY)
+		_ = unix.Close(fd)
+		if err != nil {
+			return -1, false, err
+		}
+		fd = next
+	}
+	return fd, made, nil
+}
+
+func (t tree) numbers(u User) (uid, gid int, err error) {
+	var files [2][]byte
+	for i, name := range []string{"etc/passwd", "etc/group"} {
+		if files[i], err = t.fromImage(u.Image, name); err != nil {
+			return 0, 0, err
+		}
+	}
+	return who(u.Name, files[0], files[1])
+}
+
+func (t tree) fromImage(image int, name string) ([]byte, error) {
+	root, err := unix.Open(t.images+"/"+strconv.Itoa(image), unix.O_PATH|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	if errors.Is(err, unix.ENOENT) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = unix.Close(root) }()
+	fd, err := unix.Openat2(root, name, &unix.OpenHow{
+		Flags: unix.O_RDONLY | unix.O_CLOEXEC | unix.O_NONBLOCK, Resolve: unix.RESOLVE_IN_ROOT | unix.RESOLVE_NO_MAGICLINKS,
+	})
+	if err != nil {
+		return nil, nil
+	}
+	f := os.NewFile(uintptr(fd), name)
+	defer f.Close()
+	if fi, err := f.Stat(); err != nil || !fi.Mode().IsRegular() {
+		return nil, nil
+	}
+	b, err := io.ReadAll(io.LimitReader(f, maxUsers))
+	if err != nil {
+		return nil, nil
+	}
+	return b, nil
+}
+
+// make gives a folder its owner when it is new. One with content keeps what it has.
+func (t tree) make(f Folder) error {
+	base := t.apps
+	if f.Shared {
+		base = t.shared
+	}
+	fd, made, err := walk(base, f.Path, 0o755)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = unix.Close(fd) }()
+	if f.Shared {
+		return nil
+	}
+	uid, gid, err := t.numbers(f.Owner)
+	if err != nil {
+		return err
+	}
+	if !made {
+		var st unix.Stat_t
+		if err := unix.Fstat(fd, &st); err != nil {
+			return err
+		}
+		// A run that was cut off between making and giving leaves an empty folder of root.
+		if st.Uid != 0 || uid == 0 {
+			return nil
+		}
+		if names, err := list(fd, 1); err != nil || len(names) > 0 {
+			return err
+		}
+	}
+	return unix.Fchownat(fd, "", uid, gid, unix.AT_EMPTY_PATH)
+}
+
+func list(fd, most int) ([]string, error) {
+	d, err := unix.Openat(fd, ".", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return nil, err
+	}
+	f := os.NewFile(uintptr(d), ".")
+	defer f.Close()
+	names, err := f.Readdirnames(most)
+	if errors.Is(err, io.EOF) {
+		err = nil
+	}
+	return names, err
+}
+
+// each visits a folder and all below it, by descriptor, and enters no other file system.
+func each(fd int, visit func(fd int, st *unix.Stat_t) error) error {
+	var top unix.Stat_t
+	if err := unix.Fstat(fd, &top); err != nil {
+		return err
+	}
+	return descend(fd, &top, top.Dev, 0, visit)
+}
+
+func descend(fd int, st *unix.Stat_t, dev uint64, depth int, visit func(int, *unix.Stat_t) error) error {
+	if err := visit(fd, st); err != nil {
+		return err
+	}
+	if st.Mode&unix.S_IFMT != unix.S_IFDIR || depth >= maxDepth {
+		return nil
+	}
+	names, err := list(fd, -1)
+	if err != nil {
+		return err
+	}
+	for _, n := range names {
+		sub, err := below(fd, n, unix.O_PATH)
+		if errors.Is(err, unix.ENOENT) || errors.Is(err, ErrLink) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		var s unix.Stat_t
+		if err = unix.Fstat(sub, &s); err == nil && uint64(s.Dev) == dev {
+			err = descend(sub, &s, dev, depth+1, visit)
+		}
+		_ = unix.Close(sub)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func sizes(base string) (map[string]int64, error) {
+	fd, _, err := walk(base, ".", 0)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = unix.Close(fd) }()
+	names, err := list(fd, -1)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]int64{}
+	for _, n := range names {
+		sub, err := below(fd, n, unix.O_PATH|unix.O_DIRECTORY)
+		if err != nil {
+			continue
+		}
+		var sum int64
+		err = each(sub, func(_ int, st *unix.Stat_t) error {
+			sum += st.Blocks * 512
+			return nil
+		})
+		_ = unix.Close(sub)
+		if err != nil {
+			return nil, err
+		}
+		out[n] = sum
+	}
+	return out, nil
+}
+
+const (
+	aclAccess  = "system.posix_acl_access"
+	aclDefault = "system.posix_acl_default"
+
+	aclUserObj, aclUser, aclGroupObj, aclGroup, aclMask, aclOther = 0x01, 0x02, 0x04, 0x08, 0x10, 0x20
+
+	noID = 0xffffffff
+)
+
+type entry struct {
+	Tag, Perm uint16
+	ID        uint32
+}
+
+type acl []entry
+
+func (a acl) bytes() []byte {
+	var b bytes.Buffer
+	_ = binary.Write(&b, binary.LittleEndian, uint32(2))
+	_ = binary.Write(&b, binary.LittleEndian, []entry(a))
+	return b.Bytes()
+}
+
+func readACL(b []byte) acl {
+	if len(b) < 4 || (len(b)-4)%8 != 0 || binary.LittleEndian.Uint32(b) != 2 {
+		return nil
+	}
+	a := make(acl, (len(b)-4)/8)
+	_ = binary.Read(bytes.NewReader(b[4:]), binary.LittleEndian, a)
+	return a
+}
+
+func fromMode(mode uint32) acl {
+	return acl{{aclUserObj, uint16(mode >> 6 & 7), noID}, {aclGroupObj, uint16(mode >> 3 & 7), noID}, {aclOther, uint16(mode & 7), noID}}
+}
+
+func (a acl) lets(uid uint32, perm uint16) bool {
+	return slices.ContainsFunc(a, func(e entry) bool { return e.Tag == aclUser && e.ID == uid && e.Perm&perm == perm })
+}
+
+// with lets one more user in. The mask is what named users and the group can have at most.
+func (a acl) with(uid uint32, perm uint16) acl {
+	out, mask := acl{{aclUser, perm, uid}}, perm
+	for _, e := range a {
+		switch {
+		case e.Tag == aclMask || e.Tag == aclUser && e.ID == uid:
+			continue
+		case e.Tag == aclUser || e.Tag == aclGroupObj || e.Tag == aclGroup:
+			mask |= e.Perm
+		}
+		out = append(out, e)
+	}
+	out = append(out, entry{aclMask, mask, noID})
+	slices.SortStableFunc(out, func(x, y entry) int {
+		if x.Tag != y.Tag {
+			return int(x.Tag) - int(y.Tag)
+		}
+		return int(int64(x.ID) - int64(y.ID))
+	})
+	return out
+}
+
+func getACL(at, name string, mode uint32) (acl, error) {
+	b := make([]byte, 4+8*maxGrants)
+	n, err := unix.Getxattr(at, name, b)
+	if errors.Is(err, unix.ENODATA) {
+		return fromMode(mode), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	a := readACL(b[:n])
+	if a == nil {
+		return nil, ErrJob
+	}
+	return a, nil
+}
+
+// share names the user in the rules of the folder, so that what one app writes another can read. The numbers are those
+// inside: the kernel turns them into the machine's.
+func (t tree) share(s Share) error {
+	uid, _, err := t.numbers(s.User)
+	if err != nil {
+		return err
+	}
+	if uid == 0 {
+		return nil
+	}
+	fd, _, err := walk(t.shared, s.Path, 0)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = unix.Close(fd) }()
+	perm := uint16(5)
+	if s.Write {
+		perm = 7
+	}
+	handle := func(fd int) string { return t.proc + "/self/fd/" + strconv.Itoa(fd) }
+	var st unix.Stat_t
+	if err := unix.Fstat(fd, &st); err != nil {
+		return err
+	}
+	if a, err := getACL(handle(fd), aclDefault, st.Mode); err != nil || a.lets(uint32(uid), perm) {
+		return err
+	}
+	set := func(fd int, st *unix.Stat_t) error {
+		at := handle(fd)
+		names, perm := []string{aclAccess}, perm
+		switch st.Mode & unix.S_IFMT {
+		case unix.S_IFDIR:
+			names = []string{aclAccess, aclDefault}
+		case unix.S_IFREG:
+			if st.Mode&0o111 == 0 {
+				perm &^= 1
+			}
+		default:
+			return nil
+		}
+		for _, name := range names {
+			a, err := getACL(at, name, st.Mode)
+			if err != nil {
+				return err
+			}
+			if err := unix.Setxattr(at, name, a.with(uint32(uid), perm).bytes(), 0); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	// The folder itself comes last: a run that was cut off before it begins anew.
+	if err := each(fd, func(f int, st *unix.Stat_t) error {
+		if f == fd {
+			return nil
+		}
+		return set(f, st)
+	}); err != nil {
+		return err
+	}
+	return set(fd, &st)
+}

@@ -1,10 +1,16 @@
 #!/bin/sh
-# Carries out what the helper on this machine wishes of root. It may only name an image of Popcan by its digest; every
-# other word, link or file is passed over. popcan-wishes CONF once looks once.
+# Carries out what the server or helper on this machine wishes of root: whether the engine for server apps runs, which
+# addresses are the machine's own, and, from a helper, an image of Popcan by its digest. Every other word, link or file
+# is passed over. popcan-wishes CONF once looks once.
 set -eu
 conf="${1:-/etc/conf.d/popcan}"
 once="${2:-}"
+resolv="${3:-/etc/resolv.conf}"
+here="$(dirname "$0")"
 tried=
+fence=
+rounds=0
+wait=0
 ROLE=
 # shellcheck disable=SC1090
 . "$conf"
@@ -30,11 +36,42 @@ image() {
 		return 0
 	fi
 	tried="$want"
-	"$(dirname "$0")/popcan-server" "$conf" "$want" || true
+	"$here/popcan-server" "$conf" "$want" || true
 }
 
-while [ "$ROLE" = helper ]; do
-	image
+runs() { rc-service -q popcan-apps status >/dev/null 2>&1; }
+
+apps() {
+	case "$(wish apps)" in
+	on) ;;
+	off | "")
+		! runs || rc-service -q popcan-apps stop || true
+		return 0
+		;;
+	*) return 0 ;;
+	esac
+	if ! runs; then
+		[ "$rounds" -ge "$wait" ] || return 0
+		wait=$((rounds + 30))
+		rc-service -q popcan-apps start || return 0
+	fi
+	now="$(wish addresses; cat "$resolv" 2>/dev/null || true)"
+	if [ "$now" != "$fence" ] || ! "$here/popcan-apps" fenced "$conf"; then
+		if ! "$here/popcan-apps" fence "$conf"; then
+			"$here/popcan-apps" kill "$conf"
+			rc-service -q popcan-apps stop || true
+			fence=
+			return 0
+		fi
+		fence="$now"
+	fi
+	[ $((rounds % 30)) != 0 ] || "$here/popcan-apps" memory "$conf" || rc-service -q popcan-apps stop || true
+}
+
+while :; do
+	[ "$ROLE" != helper ] || image
+	apps
 	[ -z "$once" ] || exit 0
+	rounds=$((rounds + 1))
 	sleep 2
 done
