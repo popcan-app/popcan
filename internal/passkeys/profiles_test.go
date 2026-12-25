@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -22,10 +23,13 @@ type phone struct {
 // answerFleet tells how the phone took each answer.
 type answerFleet struct {
 	fakeFleet
+	mu   sync.Mutex
 	done chan error
 }
 
 func (f *answerFleet) Do(_ context.Context, fn func(*deviceapi.Client) error) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	n := len(f.srv.Calls())
 	err := fn(f.c)
 	if slices.Contains(f.srv.Calls()[n:], "passkey.respond") {
