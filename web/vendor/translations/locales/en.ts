@@ -4202,7 +4202,7 @@ const messages: Messages = {
   "settings.panel.scope.widgets.write": "Change widgets",
   "settings.panel.security.codes.once": "Each code signs you in once when you lose every passkey. The old codes stop working now. Keep these offline; Popcan does not show them again.",
   "settings.panel.security.passkeyName": "Passkey",
-  "settings.panel.security.password.done": "Password changed",
+  "settings.panel.security.password.done": "Password changed. Other browsers were signed out",
   "settings.panel.security.password.title": "Password",
   "settings.panel.security.password.wrong": "The current password is wrong or the new one is too short",
   "settings.panel.security.reveal.description": "How long after signing in Stash values can be revealed and backups downloaded or restored",

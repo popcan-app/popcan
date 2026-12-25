@@ -252,8 +252,8 @@ func (s *Service) Recover(ctx context.Context, token, password, ua string) (stri
 	return s.newSession(ctx, ua)
 }
 
-// ChangePassword counts wrong current passwords like Login does.
-func (s *Service) ChangePassword(ctx context.Context, visitor, current, next string) error {
+// ChangePassword counts wrong current passwords like Login does and ends every session but the given one.
+func (s *Service) ChangePassword(ctx context.Context, visitor, session, current, next string) error {
 	o, err := s.q.GetOwner(ctx)
 	if err != nil {
 		return ErrNoOwner
@@ -281,6 +281,10 @@ func (s *Service) ChangePassword(ctx context.Context, visitor, current, next str
 	defer s.changing.Unlock()
 	if !s.unchanged(ctx, o) {
 		return ErrBadCredentials
+	}
+	ctx = context.WithoutCancel(ctx)
+	if err := s.q.DeleteOtherSessions(ctx, HashToken(session)); err != nil {
+		return err
 	}
 	return s.q.SetOwnerPassword(ctx, sql.NullString{String: hash, Valid: true})
 }

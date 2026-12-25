@@ -490,7 +490,6 @@ function McpClients() {
   const [mode, setMode] = useState(NEW_TOKEN_MODE)
   const offered = mcpScopes(mode)
   const [token, setToken] = useState<string>()
-  const [error, setError] = useState<string>()
   const endpoint = `${location.origin}/mcp`
   const now = useNow(60_000)
   const tokens = useQuery("mcp-tokens", () => tokensList())
@@ -558,14 +557,12 @@ function McpClients() {
           className="flex min-w-0 items-center gap-2"
           onSubmit={(e) => {
             e.preventDefault()
-            setError(undefined)
-            tokensCreate({ name: name.trim(), mode, scopes: mcpTokenScopes(scopes, mode) })
-              .then((r) => {
-                setToken(r.token)
-                setName("")
-                tokens.reload()
-              })
-              .catch((err: unknown) => setError(errorText(err)))
+            void attempt(async () => {
+              const r = await tokensCreate({ name: name.trim(), mode, scopes: mcpTokenScopes(scopes, mode) })
+              setToken(r.token)
+              setName("")
+              tokens.reload()
+            })
           }}
         >
           <Input
@@ -589,11 +586,6 @@ function McpClients() {
             <Copy value={token} />
           </span>
         </SettingsRow>
-      )}
-      {error && (
-        <p role="alert" className="px-3 pb-2 text-sm text-danger">
-          {error}
-        </p>
       )}
     </SettingsGroup>
   )

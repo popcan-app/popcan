@@ -33,7 +33,7 @@ func TestEveryOwnerHasHisOwnServer(t *testing.T) {
 		t.Fatal("a server without an owner took his session")
 	}
 	b.Owner()
-	if err := a.Auth.ChangePassword(t.Context(), "", Password, "another long password"); err != nil {
+	if err := a.Auth.ChangePassword(t.Context(), "", "", Password, "another long password"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := b.Auth.Login(t.Context(), "visitor", "another long password", ""); err == nil {

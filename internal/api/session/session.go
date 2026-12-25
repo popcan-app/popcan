@@ -226,7 +226,7 @@ func Register(s *api.Server, a *auth.Service, at api.SetUpAt) {
 			return o, nil
 		})
 
-	api.Register(s, huma.Operation{OperationID: "password-change", Method: http.MethodPut, Path: "/api/v1/session/password", Summary: "Change the password", Tags: []string{tag}},
+	api.Register(s, huma.Operation{OperationID: "password-change", Method: http.MethodPut, Path: "/api/v1/session/password", Summary: "Change the password; every other session ends", Tags: []string{tag}},
 		func(ctx context.Context, in *struct {
 			Body struct {
 				Current string `json:"current" maxLength:"1024"`
@@ -237,7 +237,8 @@ func Register(s *api.Server, a *auth.Service, at api.SetUpAt) {
 			if p, _ := api.PrincipalFrom(ctx); p.Kind != "owner" {
 				return nil, huma.Error403Forbidden("owner only")
 			}
-			return &struct{}{}, api.Err(a.ChangePassword(ctx, api.RequestFrom(ctx).Visitor, in.Body.Current, in.Body.Next))
+			r := api.RequestFrom(ctx)
+			return &struct{}{}, api.Err(a.ChangePassword(ctx, r.Visitor, r.Session, in.Body.Current, in.Body.Next))
 		})
 
 	api.Register(s, huma.Operation{OperationID: "passkeys-list", Method: http.MethodGet, Path: "/api/v1/session/passkeys", Summary: "List passkeys", Tags: []string{tag}},
@@ -253,15 +254,15 @@ func Register(s *api.Server, a *auth.Service, at api.SetUpAt) {
 			return &struct{ Body []PasskeyOut }{Body: out}, nil
 		})
 
-	api.Register(s, huma.Operation{OperationID: "passkey-add-begin", Method: http.MethodPost, Path: "/api/v1/session/passkeys/begin", Summary: "Start adding a passkey", Tags: []string{tag}},
+	api.Register(s, huma.Operation{OperationID: "passkey-add-begin", Method: http.MethodPost, Path: "/api/v1/session/passkeys/begin", Summary: "Start adding a passkey (recent sign-in)", Tags: []string{tag}},
 		func(ctx context.Context, in *struct {
 			Body struct {
 				Name string `json:"name" maxLength:"80"`
 			}
 		},
 		) (*ceremonyOut, error) {
-			if p, _ := api.PrincipalFrom(ctx); p.Kind != "owner" {
-				return nil, huma.Error403Forbidden("owner only")
+			if err := recentOwner(ctx, a); err != nil {
+				return nil, err
 			}
 			opts, id, err := a.BeginPasskeyRegistration(ctx, api.RequestFrom(ctx).RP(), in.Body.Name)
 			if err != nil {
@@ -297,7 +298,7 @@ func Register(s *api.Server, a *auth.Service, at api.SetUpAt) {
 			return &struct{}{}, api.Err(a.DeletePasskey(ctx, in.ID))
 		})
 
-	api.Register(s, huma.Operation{OperationID: "tokens-create", Method: http.MethodPost, Path: "/api/v1/tokens", Summary: "Create an API token", Tags: []string{tag}},
+	api.Register(s, huma.Operation{OperationID: "tokens-create", Method: http.MethodPost, Path: "/api/v1/tokens", Summary: "Create an API token (recent sign-in)", Tags: []string{tag}},
 		func(ctx context.Context, in *struct {
 			Body struct {
 				Name       string   `json:"name" maxLength:"80"`
@@ -309,8 +310,8 @@ func Register(s *api.Server, a *auth.Service, at api.SetUpAt) {
 		},
 		) (*struct{ Body CreatedTokenOut }, error,
 		) {
-			if p, _ := api.PrincipalFrom(ctx); p.Kind != "owner" {
-				return nil, huma.Error403Forbidden("owner only")
+			if err := recentOwner(ctx, a); err != nil {
+				return nil, err
 			}
 			id, tok, exp, err := a.CreateOwnerToken(ctx, in.Body.Name, in.Body.Scopes, time.Duration(in.Body.Days)*24*time.Hour, in.Body.Mode)
 			if err != nil {

@@ -225,7 +225,10 @@ export function Security({ s, now }: { s: Settings; now: number }) {
             setPwError(undefined)
             setPwDone(false)
             passwordChange(v)
-              .then(() => setPwDone(true))
+              .then(() => {
+                setPwDone(true)
+                sessions.reload()
+              })
               .catch((e: unknown) =>
                 setPwError(
                   e instanceof ApiError && e.status < 500
