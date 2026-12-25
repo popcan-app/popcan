@@ -44,6 +44,15 @@ import {
   reviewKey,
   skillPath,
   skillRoute,
+  afterClose,
+  fileRoute,
+  filePath,
+  openFiles,
+  placeOf,
+  shownSkill,
+  startedBy,
+  watchedRun,
+  workOf,
   reviewOutdated,
   runSummary,
   showBlob,
@@ -129,7 +138,7 @@ const run: SkillRun = {
 
 test("runs and output", () => {
   const s = runSummary(run, (at) => `at${at}`)
-  expect(s).toMatchObject({ result: "failed", durationMs: 3000, startedText: "at12", device: "—" })
+  expect(s).toMatchObject({ result: "failed", durationMs: 3000, startedText: "at12", device: "You" })
   expect(
     runSummary({ ...run, status: "queued", startedAt: undefined, finishedAt: undefined }, String).durationMs,
   ).toBeNull()
@@ -581,4 +590,57 @@ test("stateNotice speaks only for paused and held skills", () => {
   expect(stateNotice({ ...base, state: "paused" })).toContain("lt.iki.app is not installed on the phone")
   expect(stateNotice({ ...base, state: "held" })).toContain("different signing key")
   expect(stateNotice({ ...base, app: undefined, state: "paused" })).toBeUndefined()
+})
+
+const by = (r: Partial<SkillRun>) => startedBy({ callerKind: "owner", caller: "Owner", profile: 0, ...r })
+
+test("a run names who started it, and the profile it ran in", () => {
+  expect(by({})).toBe("You")
+  expect(by({ callerKind: "agent", caller: "Built-in agent" })).toBe("Agent")
+  expect(by({ callerKind: "task", caller: "Morning promos" })).toBe("Task: Morning promos")
+  expect(by({ callerKind: "task", caller: "" })).toBe("Task")
+  expect(by({ callerKind: "task", caller: "New mail", event: "mail" })).toBe("Event: New mail")
+  expect(by({ callerKind: "visitor", caller: "Call the bank" })).toBe("Visitor")
+  expect(by({ callerKind: "something new" })).toBe("Popcan")
+  expect(by({ profile: 10 })).toMatch(/^You, .*10/)
+})
+
+test("a file of a skill has an address of its own", () => {
+  expect(filePath("shop/lib/a b.ts")).toBe("/skills/shop/lib/a%20b.ts")
+  expect(placeOf(filePath("shop/lib/a b.ts"))).toEqual({ slug: "shop", file: "shop/lib/a b.ts" })
+  expect(placeOf("/skills/shop")).toEqual({ slug: "shop", file: undefined })
+  expect(placeOf("/skills")).toEqual({ slug: undefined, file: undefined })
+  expect(placeOf("/agent-data")).toBeUndefined()
+  expect(fileRoute("../x/y")).toBeUndefined()
+  expect(shownSkill([skill("a"), skill("b")], "b")?.slug).toBe("b")
+  expect(shownSkill([skill("a"), skill("b")], undefined)?.slug).toBe("a")
+})
+
+test("the editor shows the file asked for, then the last one, then the start of the skill", () => {
+  const all = [{ path: "index.ts" }, { path: "a.ts" }, { path: "b.ts" }]
+  expect(openFiles("s", all, [], undefined, undefined)).toEqual({ file: "s/index.ts", tabs: ["s/index.ts"] })
+  expect(openFiles("s", all, ["s/a.ts", "other/x.ts"], "s/b.ts", undefined)).toEqual({
+    file: "s/b.ts",
+    tabs: ["s/a.ts", "s/b.ts"],
+  })
+  expect(openFiles("s", all, ["s/a.ts", "s/b.ts"], undefined, "s/b.ts").file).toBe("s/b.ts")
+  expect(openFiles("s", all, ["s/a.ts"], "s/gone.ts", "s/gone.ts").file).toBe("s/a.ts")
+  expect(openFiles("s", [{ path: "index.tsx" }], [], undefined, undefined).file).toBe("s/index.tsx")
+  expect(openFiles("s", [], [], undefined, undefined)).toEqual({ file: undefined, tabs: [] })
+  expect(afterClose(["a", "b", "c"], "b")).toBe("c")
+  expect(afterClose(["a", "b"], "b")).toBe("a")
+  expect(afterClose(["a"], "a")).toBeUndefined()
+})
+
+test("what is typed stands over the saved files", () => {
+  const w = workOf("weather", files, type({}, "weather/index.ts", "two"))
+  expect([...w.statuses]).toEqual([["weather/index.ts", "modified"]])
+  expect(w.base.get("weather/index.ts")).toBe("one")
+  expect(w.current.find((f) => f.path === "index.ts")?.content).toBe("two")
+  expect(w.conflicts).toEqual([])
+})
+
+test("the phone beside the code follows the run at work", () => {
+  expect(watchedRun([run])).toBeUndefined()
+  expect(watchedRun([run, { ...run, id: "run_2", status: "running", display: 7 }])?.display).toBe(7)
 })

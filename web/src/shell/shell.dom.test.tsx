@@ -297,8 +297,8 @@ test("the title keeps the focus after the bell's popover closes", async () => {
   expect(document.activeElement?.tagName).toBe("H1")
 })
 
-test("a run older than the latest ones opens as itself, with its output", async () => {
-  await open("/skills/plants?run=run_1")
+test("a run opens as a page of its own, with its output", async () => {
+  await open("/tasks/run_1")
   await until(() => document.body.textContent?.includes("The can was empty"), "the output of the run")
 })
 

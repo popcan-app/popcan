@@ -3534,3 +3534,17 @@ The owner chose the redesign on 2026-12-23; the details here were decided by the
 - **The skills of an app stand on its first page also while an agent works in it** and when it is turned off. Skills with nothing to run are named too, and a list that did not load says so.
 - **300 apps**: a row is drawn again only when what it says changed, and rows outside the window are not laid out.
 - **Not verified**: the panel in a browser, at 390 px and with a real store.
+
+## 326. The quiet Develop page (2026-12-25, amends 321)
+
+The owner chose the redesign on 2026-12-23; the details here were decided by the agent and may be revisited.
+
+- **The page stands on the kit's `DevelopFrame`**: the editor with its tabs and Run, below it Runs, Output and Problems, beside it Phone, Changes and Skill. Changes is the former Git tab whole. Skill holds what the Skill and Artifacts tabs held, and Delete.
+- **Run is a button above the code.** It opens the choice of a function and its parameters, and says so when unsaved changes will not be part of the run. A started run opens its output.
+- **Why a skill is paused or held, and who edits it, stand above the code**, because the side now opens on the phone.
+- **The phone beside the code is for looking.** It follows the newest running run of the skill to its display and shows the phone's own screen otherwise, at the picture rate of the chat's screen, and only while it can be seen. Taps belong to the Phone page, one press away. Rejected: a second full remote control in a narrow column.
+- **"Started by" is a word for the kind of caller**, with a name for tasks, programs and services only. The name a visitor or an agent gives is not shown there. The Android profile stands after it when it is not the main one, since its column is gone.
+- **Every file has an address**, `/skills/<skill>/<path>`. The tree (`skills-tree.tsx`) reads the address and hands out addresses, so it works in the sidebar beside any page. Until it is there it stands on the page.
+- **What is typed outlives the page**: edits, commit messages, parameters of a run and queries in App databases and Agent data are kept in the browser's memory while the panel is open. The browser asks before the tab closes only for edits and commit messages. Rejected: the browser's storage, which would keep code and queries after signing out.
+- **The two databases pages** lose their subtitle, and their counts stand above the list instead of in the status bar.
+- **Not verified**: the panel in a browser, at 390 px, and a real phone.

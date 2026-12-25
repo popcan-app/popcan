@@ -9,12 +9,11 @@ import { clock } from "../lib/format"
 import { readLastPage, rememberPage, shortcutsOn, sidebarWidth } from "../lib/prefs"
 import { followLink, match, navigate, useLocation } from "../lib/router"
 import { useDebounced } from "../lib/use-debounced"
-import { asksForNew, skillFileOf } from "../pages/skills-address"
+import { asksForNew } from "../pages/skills-address"
 import { openCommandPalette } from "./commands"
 import { InboxBell } from "./inbox-bell"
 import { modeOf, pageOfMode, type SectionId } from "./sections"
 import { Account, Develop, Everyday, usePins } from "./sidebar"
-import { useSkillTree } from "./skill-tree"
 import { PageSlotsContext } from "./slots"
 import { connectionOf, useShellStatus } from "./status"
 
@@ -49,8 +48,6 @@ export function Shell({
   const pins = usePins(status?.prefs, shell.reload)
   const mode = section ? modeOf(section) : "everyday"
   const skills = match("/skills/*", location)
-  const file = skillFileOf(skills?.params["*"])
-  const tree = useSkillTree(mode === "develop", file)
   const dialog = skills !== null && asksForNew(skills.query)
   const lost = connectionOf(shell) === "lost"
 
@@ -95,7 +92,7 @@ export function Shell({
       footer={<Account status={status} owner={owner} reload={shell.reload} go={go} />}
     >
       {mode === "develop" ? (
-        <Develop status={status} section={section} file={file} tree={tree} go={go} />
+        <Develop status={status} section={section} go={go} />
       ) : (
         <Everyday status={status} failed={lost} section={section} location={location} pins={pins} go={go} />
       )}

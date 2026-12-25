@@ -12,7 +12,6 @@ import InboxPage from "./inbox"
 import { MailTab } from "./mail"
 import NewsPage from "./news"
 import { MessagesTab } from "./sip"
-import SkillsPage from "./skills"
 import VaultPage from "./vault"
 
 void mock.module("../lib/capture.worklet.ts?worker&url", () => ({ default: "" }))
@@ -44,7 +43,6 @@ test("a page with a list starts at its list when there is room for one column on
     ["messages", messages],
     ["mail", mail],
     ["stash", <VaultPage key="v" match={match()} />],
-    ["skills", <SkillsPage key="s" match={match()} />],
     ["agent data", <AgentDataPage key="d" />],
     ["apps data", <AppsDataPage key="p" />],
   ]
@@ -54,7 +52,6 @@ test("a page with a list starts at its list when there is room for one column on
 test("an address or a call that names an item opens the item", () => {
   expect(views(<InboxPage match={match({ id: "n1" })} />)).toEqual(["detail auto"])
   expect(views(people("c1"))).toEqual(["detail auto"])
-  expect(views(<SkillsPage match={match({ "*": "shop" })} />)).toEqual(["detail auto"])
 })
 
 test("the calendar and the files of a folder come first, with a named way to the list beside them", () => {

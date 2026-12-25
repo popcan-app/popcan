@@ -25,6 +25,7 @@ import type {
 } from "../api/api.gen"
 import { ApiError } from "../api/request"
 import { type MessageKey, t } from "../i18n"
+import { match } from "../lib/router"
 
 export const SLUG = /^[a-z][a-z0-9-]{0,63}$/
 
@@ -122,12 +123,20 @@ const results: Record<SkillRun["status"], RunResult> = {
   continued: "ok",
 }
 
+const NAMED = new Set(["task", "token", "service"])
+
+export function startedBy(r: Pick<SkillRun, "callerKind" | "caller" | "event" | "profile">): string {
+  const kind = t("skillsp.runs.startedBy", { kind: r.event ? "hook" : r.callerKind })
+  const by = NAMED.has(r.callerKind) && r.caller ? t("skillsp.runs.named", { by: kind, name: r.caller }) : kind
+  return r.profile > 0 ? t("skillsp.runs.inProfile", { by, profile: t("tasks.profile.item", { id: r.profile }) }) : by
+}
+
 export function runSummary(r: SkillRun, started: (at: number) => string): RunSummary {
   const begun = r.startedAt ?? r.queuedAt
   return {
     id: r.id,
     label: r.function,
-    device: r.profile > 0 ? t("tasks.profile.item", { id: r.profile }) : "—",
+    device: startedBy(r),
     startedText: started(begun),
     durationMs: r.finishedAt !== undefined && r.finishedAt >= begun ? (r.finishedAt - begun) * 1000 : null,
     result: results[r.status],
@@ -576,13 +585,84 @@ export function commitsOf(
   }))
 }
 
-export function skillPath(slug: string | undefined): string {
-  return slug ? `/skills/${encodeURIComponent(slug)}` : "/skills"
+export function skillPath(slug: string | undefined, file = ""): string {
+  if (!slug) return "/skills"
+  return ["/skills", slug, ...file.split("/").filter(Boolean)].map((p, i) => (i ? encodeURIComponent(p) : p)).join("/")
+}
+
+export function filePath(id: string): string {
+  const { slug, path } = splitId(id)
+  return skillPath(slug, path)
 }
 
 export function skillRoute(rest: string | undefined): string | undefined {
   const slug = rest?.split("/")[0]
   return slug && SLUG.test(slug) ? slug : undefined
+}
+
+/** The id of the file an address below /skills/ names. */
+export function fileRoute(rest: string | undefined): string | undefined {
+  return rest && skillRoute(rest) && splitId(rest).path ? rest : undefined
+}
+
+/** What an address of the panel says about the open skill and file; undefined outside /skills. */
+export function placeOf(address: string): { slug?: string; file?: string } | undefined {
+  const found = match("/skills/*", address)
+  return found ? { slug: skillRoute(found.params["*"]), file: fileRoute(found.params["*"]) } : undefined
+}
+
+/** The skill a place shows: the named one, else the first. */
+export function shownSkill(skills: readonly Skill[], slug: string | undefined): Skill | undefined {
+  return skills.find((s) => s.slug === slug) ?? skills[0]
+}
+
+export interface Work {
+  base: ReadonlyMap<string, string>
+  current: readonly File[]
+  changes: GitChange[]
+  conflicts: string[]
+  statuses: Statuses
+}
+
+/** The files of a skill with what is typed over them. */
+export function workOf(slug: string, files: readonly File[], edits: Edits): Work {
+  const changes = changesOf(edits, slug, files)
+  return {
+    base: new Map(files.map((f) => [`${slug}/${f.path}`, f.content])),
+    current: mergeFiles(files, edits, slug),
+    changes,
+    conflicts: conflictsOf(edits, slug, files),
+    statuses: new Map(changes.map((c) => [`${slug}/${c.path}`, c.status])),
+  }
+}
+
+/** The file the editor shows and the tabs beside it: the one asked for, else the last one, else the start of the skill. */
+export function openFiles(
+  slug: string,
+  files: readonly Pick<File, "path">[],
+  tabs: readonly string[],
+  wanted: string | undefined,
+  last: string | undefined,
+): { file: string | undefined; tabs: string[] } {
+  const ids = new Set(files.map((f) => `${slug}/${f.path}`))
+  const open = tabs.filter((id) => ids.has(id))
+  if (wanted && ids.has(wanted)) return { file: wanted, tabs: open.includes(wanted) ? open : [...open, wanted] }
+  if (last && open.includes(last)) return { file: last, tabs: open }
+  if (open[0]) return { file: open[0], tabs: open }
+  const start = ids.has(`${slug}/index.ts`) ? `${slug}/index.ts` : [...ids][0]
+  return { file: start, tabs: start ? [start] : [] }
+}
+
+/** The tab that shows after one is closed. */
+export function afterClose(tabs: readonly string[], closed: string): string | undefined {
+  const at = tabs.indexOf(closed)
+  const rest = tabs.filter((id) => id !== closed)
+  return rest[Math.min(Math.max(at, 0), rest.length - 1)]
+}
+
+/** The display the phone beside the code shows: that of the newest run at work, else the phone's own. */
+export function watchedRun(runs: readonly SkillRun[]): SkillRun | undefined {
+  return runs.find((r) => r.status === "running")
 }
 
 export function footprintLines(f: Footprint): string[] {

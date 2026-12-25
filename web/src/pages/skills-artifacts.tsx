@@ -89,7 +89,7 @@ export function SkillArtifacts({ slug }: { slug: string }) {
   )
 
   return (
-    <InspectorGroup>
+    <InspectorGroup title={t("skillsp.side.artifacts")}>
       <p className="mb-2 text-sm text-muted-foreground">{t("skillsp.artifacts.about")}</p>
       {list.error && !list.data ? (
         <LoadError {...kitProps.loadError} onRetry={list.reload} />

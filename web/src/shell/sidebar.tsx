@@ -1,7 +1,5 @@
 import {
   AccountMenu,
-  Button,
-  FileTree,
   IconButton,
   SectionGroup,
   SectionRow,
@@ -17,14 +15,14 @@ import { Moon, Plus, Sun } from "lucide-react"
 import { useState } from "react"
 import { settingsPut, type Status } from "../api/api.gen"
 import { t } from "../i18n"
-import { kit, kitProps } from "../i18n/kit.gen"
+import { kitProps } from "../i18n/kit.gen"
 import { attempt } from "../lib/act"
 import { otherLook, syncLook } from "../lib/look"
 import type { Prefs } from "../lib/prefs"
 import { agentPath } from "../pages/home-model"
-import { NEW_SKILL_PATH, skillFilePath } from "../pages/skills-address"
+import { NEW_SKILL_PATH } from "../pages/skills-address"
+import { SkillsTree } from "../pages/skills-tree"
 import { PINNED_KEY, pinnedSections, sectionOf, sectionsIn, type Section, type SectionId } from "./sections"
-import type { SkillTree } from "./skill-tree"
 import { recentPath } from "../pages/tasks-model"
 import { recentLook } from "./tasks"
 
@@ -144,14 +142,10 @@ const plus = <Plus />
 export function Develop({
   status,
   section,
-  file,
-  tree,
   go,
 }: {
   status: Status | undefined
   section: SectionId | undefined
-  file: string | undefined
-  tree: SkillTree
   go: Go
 }) {
   return (
@@ -166,41 +160,7 @@ export function Develop({
             ))}
         </SourceListGroup>
       </SourceList>
-      <div className="grid min-w-0">
-        <SourceList label={t("shell.section.skills")}>
-          <SourceListGroup>
-            <SectionRow
-              section={shellSection(sectionOf("skills"), status)}
-              selected={section === "skills" && file === undefined}
-            />
-          </SourceListGroup>
-        </SourceList>
-        {tree.nodes.length > 0 ? (
-          <FileTree
-            {...kitProps.fileTree}
-            label={t("skillsp.files")}
-            nodes={tree.nodes}
-            statusLabels={kit.gitStatusMark.statusLabels}
-            expanded={tree.expanded}
-            onExpandedChange={tree.setExpanded}
-            selectedId={section === "skills" ? file : undefined}
-            onSelect={(id) => go(skillFilePath(id))}
-          />
-        ) : null}
-        {tree.loading ? (
-          <p role="status" className="px-2 py-1.5 text-sm text-muted-foreground">
-            {t("app.loading")}
-          </p>
-        ) : null}
-        {tree.failed ? (
-          <div role="alert" className="grid min-w-0 justify-items-start gap-1.5 px-2 py-1.5 text-sm text-danger">
-            {t("shell.develop.files.failed")}
-            <Button size="sm" onClick={tree.reload}>
-              {t("common.action.retry")}
-            </Button>
-          </div>
-        ) : null}
-      </div>
+      <SkillsTree onOpen={go} />
     </div>
   )
 }

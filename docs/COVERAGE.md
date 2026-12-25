@@ -814,6 +814,10 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Health: all skills by week, with runs, breaks, repairs and tokens (not in the design, DECISIONS 311) | /skills | repairs-report | done |
 | panel: Sources of a widget module: schedule, last success, next run, state, why the last try failed, run now (not in the design, DECISIONS 223) | /skills | skills-sources, skills-source-run | done |
 | panel: Settings of the widgets, pages and Wallet items of a skill, also from a page (not in the design, DECISIONS 154) | /skills | views-config, views-config-set | done |
+| panel: The quiet Develop page: editor, runs below, phone, changes and skill beside it, one part at a time in a narrow window (DECISIONS 326) | /skills | client | done |
+| panel: The phone beside the code follows the run at work; take over, give back, open the phone (DECISIONS 326) | /skills | device-get, slots-get, slots-action | done |
+| panel: Who or what started a run, with its profile (DECISIONS 326) | /skills | runs-list | done |
+| panel: The tree of skills and files as a piece of its own, with an address for every file (DECISIONS 326) | /skills/* | skills-list, skills-files | done |
 
 ## Pages/Support Popcan
 

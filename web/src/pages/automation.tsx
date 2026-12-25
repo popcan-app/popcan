@@ -170,7 +170,10 @@ export function SkillHealth({ slug, runs }: { slug: string; runs: readonly Skill
   return (
     <InspectorGroup title={t("skillsp.repair.title")}>
       <div className="grid min-w-0 gap-1.5 text-sm">
-        {h.failing.length === 0 && !h.repair && <p className="text-muted-foreground">{t("skillsp.repair.healthy")}</p>}
+        {repairs.error && !repairs.data && <LoadError {...kitProps.loadError} onRetry={repairs.reload} />}
+        {h.failing.length === 0 && repairs.data && !h.repair && (
+          <p className="text-muted-foreground">{t("skillsp.repair.healthy")}</p>
+        )}
         {h.failing.map((fn) => (
           <p key={fn} className="flex min-w-0 items-center gap-1.5 text-danger">
             <TriangleAlert aria-hidden className="size-3.5 shrink-0" />
