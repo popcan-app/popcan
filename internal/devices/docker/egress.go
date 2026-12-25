@@ -44,6 +44,8 @@ func (p *Provider) joinSelf(ctx context.Context, c Config, e *engine) error {
 			if e.do(ctx, http.MethodPost, "/networks/"+url.PathEscape(c.Network)+"/connect", nil, body, nil) == nil {
 				return nil
 			}
+			// Podman counts a container as joined, without an address, when the one it asked for is taken.
+			_ = e.do(ctx, http.MethodPost, "/networks/"+url.PathEscape(c.Network)+"/disconnect", nil, map[string]any{"Container": c.Self, "Force": true}, nil)
 		}
 	}
 	return e.do(ctx, http.MethodPost, "/networks/"+url.PathEscape(c.Network)+"/connect", nil, map[string]string{"Container": c.Self}, nil)

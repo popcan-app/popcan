@@ -364,12 +364,16 @@ func (f *fakeEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			fail(w, 404, "no such network or container")
 			return
 		}
+		if ip, joined := c.IPs[n]; joined && ip == "" {
+			fail(w, 403, "network is already connected")
+			return
+		}
 		f.seq++
 		c.IPs[n] = fmt.Sprintf("172.30.0.%d", f.seq)
 		if want := b.EndpointConfig.IPAMConfig.IPv4Address; want != "" {
 			for _, other := range f.containers {
 				if other != c && other.IPs[n] == want {
-					delete(c.IPs, n)
+					c.IPs[n] = ""
 					fail(w, 500, "the address is taken")
 					return
 				}
@@ -377,6 +381,13 @@ func (f *fakeEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			c.IPs[n] = want
 		}
 		w.WriteHeader(http.StatusOK)
+	case strings.HasPrefix(path, "/networks/") && strings.HasSuffix(path, "/disconnect"):
+		var b struct{ Container string }
+		_ = json.NewDecoder(r.Body).Decode(&b)
+		if c := f.containers[b.Container]; c != nil {
+			delete(c.IPs, strings.TrimSuffix(strings.TrimPrefix(path, "/networks/"), "/disconnect"))
+		}
+		fail(w, 500, "Podman says so although it left")
 	case strings.HasPrefix(path, "/networks/"):
 		if !f.networks[strings.TrimPrefix(path, "/networks/")] {
 			fail(w, 404, "no such network")

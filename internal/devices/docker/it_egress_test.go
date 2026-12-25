@@ -29,7 +29,7 @@ func TestITAHelperKeepsItsAddress(t *testing.T) {
 	t.Cleanup(func() { remove("networks", network) })
 	address := func(name string) netip.Addr {
 		t.Helper()
-		body := map[string]any{"Image": image, "Entrypoint": []string{"/bin/sh", "-c", "sleep 300"}}
+		body := map[string]any{"Image": image, "OpenStdin": true, "Entrypoint": []string{"/bin/sh", "-c", "read -r x"}}
 		if err := e.do(t.Context(), http.MethodPost, "/containers/create", url.Values{"name": {name}}, body, nil); err != nil {
 			t.Fatal(err)
 		}
