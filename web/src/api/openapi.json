@@ -25152,7 +25152,6 @@
             "type": "string"
           },
           "codeFormat": {
-            "description": "barcode is code128",
             "enum": [
               "none",
               "qr",

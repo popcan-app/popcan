@@ -6873,7 +6873,6 @@ export type WalletInput = {
   balance?: string
   /** The balance's money value, for example €3.35 */
   balanceValue?: string
-  /** barcode is code128 */
   codeFormat?: "none" | "qr" | "aztec" | "pdf417" | "datamatrix" | "code128" | "code39" | "code93" | "ean13" | "ean8" | "upca" | "upce" | "itf" | "codabar" | ""
   /** What the code encodes when it differs from the number; never printed */
   codeValue?: string

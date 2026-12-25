@@ -207,7 +207,7 @@ type WalletInput struct {
 	Color        string     `json:"color,omitempty" maxLength:"20"`
 	Number       string     `json:"number,omitempty" maxLength:"128" doc:"What is printed on the card: the card or coupon number"`
 	CodeValue    string     `json:"codeValue,omitempty" maxLength:"1024" doc:"What the code encodes when it differs from the number; never printed"`
-	CodeFormat   string     `json:"codeFormat,omitempty" enum:"none,qr,aztec,pdf417,datamatrix,code128,code39,code93,ean13,ean8,upca,upce,itf,codabar," doc:"barcode is code128"`
+	CodeFormat   string     `json:"codeFormat,omitempty" enum:"none,qr,aztec,pdf417,datamatrix,code128,code39,code93,ean13,ean8,upca,upce,itf,codabar,"`
 	Balance      string     `json:"balance,omitempty" maxLength:"40"`
 	Unit         string     `json:"unit,omitempty" maxLength:"20"`
 	BalanceValue string     `json:"balanceValue,omitempty" maxLength:"40" doc:"The balance's money value, for example €3.35"`
