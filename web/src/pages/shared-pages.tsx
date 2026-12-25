@@ -55,6 +55,11 @@ import {
 const LOOK_MS = 60_000
 const warnIcon = <TriangleExclamationPoint />
 
+/** The server knows that a preview was opened once its window asked for the page, so the list is read again when the owner is back. */
+export function onReturn(run: () => void, page: Pick<EventTarget, "addEventListener"> = window) {
+  page.addEventListener("focus", run, { once: true })
+}
+
 /** The window opens with the press, because browsers block one that opens after an answer. */
 async function openPreview(name: string) {
   const tab = window.open("about:blank", "_blank")
@@ -169,7 +174,7 @@ export function LookFirst({ page, onLooked }: { page: SharedPage; onLooked: () =
     <Callout
       tone="info"
       actions={
-        <Button size="sm" onClick={() => void attempt(() => openPreview(page.name).then(onLooked))}>
+        <Button size="sm" onClick={() => void attempt(() => openPreview(page.name).then(() => onReturn(onLooked)))}>
           {t("pages.shared.preview")}
         </Button>
       }
@@ -386,7 +391,7 @@ export function SharedPageCard({
         <Button
           size="sm"
           disabled={!address}
-          onClick={() => void attempt(() => openPreview(page.name).then(onChanged))}
+          onClick={() => void attempt(() => openPreview(page.name).then(() => onReturn(onChanged)))}
         >
           {t("pages.shared.preview")}
         </Button>

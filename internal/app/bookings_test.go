@@ -61,9 +61,7 @@ func TestAVisitorBooksAndCancelsATimeTheOwnerConfirms(t *testing.T) {
 	if err := a.Store.Q.PutPublicPage(ctx, db.PutPublicPageParams{Name: "call", Version: "v1", Title: "Book a call", Functions: callFunctions, Hosts: "[]", Bookings: "{}", Shared: "[]", Browser: "script", Server: callPage}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.published.Preview(ctx, "call"); err != nil {
-		t.Fatal(err)
-	}
+	lookAt(t, a, "call")
 	if _, err := a.published.Publish(ctx, "call", "v1", true, &publish.SharedLinkInput{Kind: publish.KindReadable, Path: "call"}); err != nil {
 		t.Fatal(err)
 	}

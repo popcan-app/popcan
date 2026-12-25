@@ -46,9 +46,7 @@ func TestAVisitorCallsAPublishedPageAndGetsNothingElse(t *testing.T) {
 	if err := a.Store.Q.PutPublicPage(t.Context(), db.PutPublicPageParams{Name: "guests", Version: "v1", Title: "Guests", Functions: guestbookFunctions, Hosts: "[]", Bookings: "{}", Shared: "[]", Browser: "script", Server: guestbook}); err != nil {
 		t.Fatal(err)
 	}
-	if code := d.ask(http.MethodPost, at+"/api/v1/shared-pages/guests/preview", "", own, c).StatusCode; code != http.StatusOK {
-		t.Fatal(code)
-	}
+	lookAt(t, a, "guests")
 	if code := d.ask(http.MethodPost, at+"/api/v1/shared-pages/guests/publish", `{"version":"v1","understood":true,"link":{"kind":"readable","path":"guests"}}`, own, c).StatusCode; code != http.StatusOK {
 		t.Fatal(code)
 	}
@@ -154,9 +152,7 @@ export const tell = fn({ needs: ["sms.send"], risk: ["sends"], mutates: true }, 
 	if err := e.a.Store.Q.PutPublicPage(ctx, db.PutPublicPageParams{Name: "tell", Version: "v1", Title: "Tell", Functions: functions, Hosts: "[]", Bookings: "{}", Shared: "[]", Server: source}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.a.published.Preview(ctx, "tell"); err != nil {
-		t.Fatal(err)
-	}
+	lookAt(t, e.a, "tell")
 	if _, err := e.a.published.Publish(ctx, "tell", "v1", true, &publish.SharedLinkInput{Kind: publish.KindReadable, Path: "tell"}); err != nil {
 		t.Fatal(err)
 	}

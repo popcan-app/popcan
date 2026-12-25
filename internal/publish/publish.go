@@ -381,7 +381,7 @@ func (s *Service) Withdraw(ctx context.Context, name string) error {
 }
 
 // Preview makes a link for the owner's own browser, for an hour or until a restart. It keeps showing the version it was made
-// for, which is then the only one Publish takes. Its server functions do not run: nobody accepted their rights yet.
+// for, which is the only one Publish takes once it was opened. Its server functions do not run: nobody accepted their rights yet.
 func (s *Service) Preview(ctx context.Context, name string) (string, error) {
 	origin := s.d.Origin(ctx)
 	if origin == "" {
@@ -401,8 +401,14 @@ func (s *Service) Preview(ctx context.Context, name string) (string, error) {
 		s.previews = s.previews[1:]
 	}
 	s.previews = append(s.previews, preview{hash: hash, page: page, ends: s.d.Now().Add(previewLife)})
-	s.seen[name] = page.Version
 	return origin + "/" + previewRoot + "/" + key + "/", nil
+}
+
+// opens notes that the preview of a page was opened.
+func (s *Service) opens(p publicpage.Page) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.seen[p.Name] = p.Version
 }
 
 // saw says whether version is the one of the page the owner opened last.

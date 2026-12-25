@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { renderToStaticMarkup } from "react-dom/server"
 import type { PhoneCalendars, SharedPage } from "../api/api.gen"
 import { ApiError } from "../api/request"
-import { LookFirst, PublishWarning, SharedPageCard } from "./shared-pages"
+import { LookFirst, onReturn, PublishWarning, SharedPageCard } from "./shared-pages"
 import {
   failedAs,
   goodPath,
@@ -93,6 +93,16 @@ test("publishing starts with a look at the preview", () => {
   const drawn = renderToStaticMarkup(<LookFirst page={page} onLooked={() => undefined} />)
   expect(drawn).toContain("Open the preview first")
   expect(drawn).not.toContain("do not run in the preview")
+})
+
+test("the list is read again once when the owner comes back from the preview", () => {
+  const page = new EventTarget()
+  let reads = 0
+  onReturn(() => reads++, page)
+  expect(reads).toBe(0)
+  page.dispatchEvent(new Event("focus"))
+  page.dispatchEvent(new Event("focus"))
+  expect(reads).toBe(1)
 })
 
 test("a link starts as a secret one for a week, and a readable one has no end", () => {

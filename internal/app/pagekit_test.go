@@ -39,9 +39,7 @@ func TestAPageUsesWhatPopcanPublicOffers(t *testing.T) {
 	if err := e.a.Store.Q.PutPublicPage(ctx, db.PutPublicPageParams{Name: "kit", Version: "v1", Title: "Kit", Functions: string(functions), Hosts: "[]", Bookings: "{}", Shared: "[]", Server: kitPage}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.a.published.Preview(ctx, "kit"); err != nil {
-		t.Fatal(err)
-	}
+	lookAt(t, e.a, "kit")
 	if _, err := e.a.published.Publish(ctx, "kit", "v1", true, &publish.SharedLinkInput{Kind: publish.KindReadable, Path: "kit"}); err != nil {
 		t.Fatal(err)
 	}
@@ -101,9 +99,7 @@ func TestAFunctionOfAPageWritesOnlyWhenItSaysSo(t *testing.T) {
 	if err := e.a.Store.Q.PutPublicPage(ctx, db.PutPublicPageParams{Name: "reading", Version: "v1", Title: "Reading", Functions: string(functions), Hosts: "[]", Bookings: "{}", Shared: "[]", Server: readingPage}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.a.published.Preview(ctx, "reading"); err != nil {
-		t.Fatal(err)
-	}
+	lookAt(t, e.a, "reading")
 	if _, err := e.a.published.Publish(ctx, "reading", "v1", true, &publish.SharedLinkInput{Kind: publish.KindReadable, Path: "reading"}); err != nil {
 		t.Fatal(err)
 	}

@@ -54,14 +54,24 @@ func (e *env) build(name, version string) {
 
 func (e *env) publish(name, version string, in *publish.SharedLinkInput) *publish.SharedLink {
 	e.t.Helper()
-	if _, err := e.svc.Preview(e.t.Context(), name); err != nil {
-		e.t.Fatal(err)
-	}
+	e.look(name)
 	l, err := e.svc.Publish(e.t.Context(), name, version, true, in)
 	if err != nil {
 		e.t.Fatal(err)
 	}
 	return l
+}
+
+// look opens the preview of a page as the owner's browser does.
+func (e *env) look(name string) {
+	e.t.Helper()
+	at, err := e.svc.Preview(e.t.Context(), name)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	if code, _ := e.get(at); code != http.StatusOK {
+		e.t.Fatal(code)
+	}
 }
 
 func (e *env) ask(method, address string, head map[string]string) *http.Response {
@@ -264,9 +274,7 @@ func TestPublishingNeedsTheWarningAnAddressAndAGoodLink(t *testing.T) {
 	if _, err := e.svc.Publish(t.Context(), "none", "v1", true, nil); !errors.Is(err, publish.ErrNotFound) {
 		t.Error(err)
 	}
-	if _, err := e.svc.Preview(t.Context(), "poll"); err != nil {
-		t.Fatal(err)
-	}
+	e.look("poll")
 	long := 4000
 	for _, in := range []publish.SharedLinkInput{
 		{},

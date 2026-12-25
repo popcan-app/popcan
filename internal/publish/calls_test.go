@@ -189,8 +189,21 @@ func TestOnlyTheVersionTheOwnerPreviewedIsPublished(t *testing.T) {
 	if l, err := e.svc.List(t.Context()); err != nil || l.Pages[0].Previewed || l.Pages[0].Published != 0 {
 		t.Fatalf("%+v %v", l, err)
 	}
-	if _, err := e.svc.Preview(t.Context(), "poll"); err != nil {
+	if at, err = e.svc.Preview(t.Context(), "poll"); err != nil {
 		t.Fatal(err)
+	}
+	if e.ask(http.MethodHead, at, nil).StatusCode != http.StatusOK {
+		t.Fatal("no preview")
+	}
+	if l, err := e.svc.List(t.Context()); err != nil || l.Pages[0].Previewed {
+		t.Fatalf("nobody opened it: %+v %v", l, err)
+	}
+	if _, err := e.svc.Publish(t.Context(), "poll", "v2", true, nil); !errors.Is(err, publish.ErrUnseen) {
+		t.Fatalf("an address nobody opened: %v", err)
+	}
+	e.shows(at, "v2")
+	if l, err := e.svc.List(t.Context()); err != nil || !l.Pages[0].Previewed {
+		t.Fatalf("%+v %v", l, err)
 	}
 	if _, err := e.svc.Publish(t.Context(), "poll", "v2", true, nil); err != nil {
 		t.Fatal(err)

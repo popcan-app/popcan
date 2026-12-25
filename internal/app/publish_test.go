@@ -27,7 +27,15 @@ func TestAVisitorGetsAPageAndNothingOfThePanel(t *testing.T) {
 	if code := d.ask(http.MethodPost, at+"/api/v1/shared-pages/poll/publish", body, own, c).StatusCode; code != http.StatusConflict {
 		t.Fatalf("published without a look: %d", code)
 	}
-	if code := d.ask(http.MethodPost, at+"/api/v1/shared-pages/poll/preview", "", own, c).StatusCode; code != http.StatusOK {
+	look := d.ask(http.MethodPost, at+"/api/v1/shared-pages/poll/preview", "", own, c)
+	var preview struct{ URL string }
+	if err := json.NewDecoder(look.Body).Decode(&preview); err != nil || look.StatusCode != http.StatusOK {
+		t.Fatal(look.StatusCode, err)
+	}
+	if code := d.ask(http.MethodPost, at+"/api/v1/shared-pages/poll/publish", body, own, c).StatusCode; code != http.StatusConflict {
+		t.Fatalf("published with a preview nobody opened: %d", code)
+	}
+	if code := (&door{t: t, a: d.a, h: d.a.PagesHandler()}).ask(http.MethodGet, preview.URL, "", nil).StatusCode; code != http.StatusOK {
 		t.Fatal(code)
 	}
 	_, token, err := d.a.Auth.CreateAPIToken(t.Context(), "client", []string{"*"})

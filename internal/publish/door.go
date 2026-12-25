@@ -65,7 +65,13 @@ func (s *Service) serve(w http.ResponseWriter, r *http.Request) bool {
 		w.WriteHeader(http.StatusFound)
 		return true
 	case rest == "":
-		return s.document(w, r, p)
+		if !s.document(w, r, p) {
+			return false
+		}
+		if draft && r.Method == http.MethodGet {
+			s.opens(p)
+		}
+		return true
 	case rest == p.Script():
 		return s.script(w, r, p, draft)
 	}
