@@ -668,7 +668,7 @@ func deviceTools(d Deps) []Tool {
 			},
 		},
 		{
-			Name: "device_key", Leased: true, Digest: true, Scope: "devices.control", Mutates: true, Description: "Press a key.",
+			Name: "device_key", Leased: true, Digest: true, Scope: "devices.control", Mutates: true, Description: "Press a key. It also reaches an app without a text field, which device_text does not.",
 			Schema: obj(with(map[string]prop{"key": enum("Key", "back", "home", "recents", "enter", "delete", "tab", "escape", "up", "down", "left", "right", "volume_up", "volume_down", "power")}), "key"),
 			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {
@@ -682,7 +682,7 @@ func deviceTools(d Deps) []Tool {
 			},
 		},
 		{
-			Name: "device_text", Leased: true, Digest: true, Scope: "devices.control", Mutates: true, Description: "Type text into the focused field.",
+			Name: "device_text", Leased: true, Digest: true, Scope: "devices.control", Mutates: true, Description: "Type text into the text field that has the focus on the display; tap the field first. Without one nothing is typed: an app that reads keys itself, such as a terminal or a game, takes keys from device_key.",
 			Schema: obj(with(map[string]prop{"text": str("Text to type", 2000)}), "text"),
 			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {

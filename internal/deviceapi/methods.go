@@ -123,8 +123,17 @@ func (c *Client) Key(ctx context.Context, display, code, meta int, wait bool) er
 	return c.Call(ctx, "input.key", map[string]any{"display": display, "code": code, "meta": meta, "wait": wait}, nil)
 }
 
-func (c *Client) Commit(ctx context.Context, text string) error {
-	return c.Call(ctx, "ime.commit", map[string]string{"text": text}, nil)
+// Commit types into the app that has the keyboard. The text of an agent names its display and goes nowhere else; the
+// owner's does not, since the phone gives only that to an app without a text field, such as a terminal or a game.
+func (c *Client) Commit(ctx context.Context, display int, text string) error {
+	return c.Call(ctx, "ime.commit", c.typing(display, map[string]any{"text": text}), nil)
+}
+
+func (c *Client) typing(display int, p map[string]any) map[string]any {
+	if c.Agent() {
+		p["display"] = display
+	}
+	return p
 }
 
 // ImeText is the text around the cursor of the focused editor: the whole text with the selection, or only the text
@@ -152,12 +161,12 @@ func (c *Client) ImeText(ctx context.Context, maxChars int) (ImeText, error) {
 	return out, err
 }
 
-func (c *Client) ImeDelete(ctx context.Context, before int) error {
-	return c.Call(ctx, "ime.delete", map[string]int{"before": before}, nil)
+func (c *Client) ImeDelete(ctx context.Context, display, before int) error {
+	return c.Call(ctx, "ime.delete", c.typing(display, map[string]any{"before": before}), nil)
 }
 
-func (c *Client) ImeAction(ctx context.Context) error {
-	return c.Call(ctx, "ime.action", map[string]any{}, nil)
+func (c *Client) ImeAction(ctx context.Context, display int) error {
+	return c.Call(ctx, "ime.action", c.typing(display, map[string]any{}), nil)
 }
 
 func (c *Client) Tree(ctx context.Context, display *int, compact bool) (Tree, error) {

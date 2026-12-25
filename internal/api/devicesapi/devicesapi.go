@@ -185,13 +185,15 @@ func Err(err error) error {
 			return huma.Error404NotFound(msg)
 		case "bad_params", "bad_request", "unknown_method", "invalid":
 			return huma.Error400BadRequest(msg)
+		case "no_editor":
+			return huma.Error409Conflict("no text field has the focus there; an app that reads keys itself takes them from the key operation")
 		case "excluded":
 			return huma.Error403Forbidden("this app is not to be read (Settings, Accessibility)")
 		case "reading_off":
 			return huma.Error403Forbidden("reading the screen is off (Settings, Accessibility)")
 		case "unsupported":
 			return huma.Error501NotImplemented(msg)
-		case "busy", "conflict", "downgrade", "signature", "incompatible", "no_editor", "rejected", "nothing_pending":
+		case "busy", "conflict", "downgrade", "signature", "incompatible", "rejected", "nothing_pending":
 			return huma.Error409Conflict(msg)
 		case "not_ready", "helper_unavailable", "hal_unavailable":
 			return huma.Error503ServiceUnavailable(msg)

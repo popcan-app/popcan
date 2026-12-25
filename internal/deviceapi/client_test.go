@@ -86,7 +86,7 @@ func TestOrderedRepliesAndErrors(t *testing.T) {
 	}
 	defer c.Close()
 	errc := make(chan error, 1)
-	go func() { errc <- c.Commit(t.Context(), "x") }()
+	go func() { errc <- c.Commit(t.Context(), 0, "x") }()
 	time.Sleep(10 * time.Millisecond)
 	v, err := c.Ping(t.Context())
 	if err != nil || v != 1 {

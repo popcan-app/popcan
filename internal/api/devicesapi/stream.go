@@ -330,7 +330,7 @@ func runInput(ctx context.Context, c *deviceapi.Client, display int, m InputMess
 	case "key":
 		return c.Key(ctx, display, m.Code, m.Meta, false)
 	case "text":
-		return c.Commit(ctx, m.Text)
+		return c.Commit(ctx, display, m.Text)
 	case "touch":
 		return c.Touch(ctx, display, m.Touch, false)
 	}

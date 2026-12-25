@@ -43,8 +43,9 @@ func (h *Handler) registerDictation(s *api.Server) {
 	api.Register(s, op("devices-input-dictate", http.MethodPost, "/api/v1/device/text/dictate", "Edit the focused field the way dictation does: type, delete the last word, start a new line or send", scopeWrite),
 		func(ctx context.Context, in *struct {
 			Body struct {
-				Action string `json:"action" enum:"type,deleteWord,newLine,send"`
-				Text   string `json:"text,omitempty" maxLength:"4000" doc:"For type: the words; a space goes before them when the text before the cursor needs one"`
+				Action  string `json:"action" enum:"type,deleteWord,newLine,send"`
+				Text    string `json:"text,omitempty" maxLength:"4000" doc:"For type: the words; a space goes before them when the text before the cursor needs one"`
+				Display int    `json:"display,omitempty" minimum:"0" doc:"Where a program's text goes, the main screen without it. The owner's goes to the app that has the keyboard"`
 			}
 		},
 		) (*Empty, error) {
@@ -58,20 +59,20 @@ func (h *Handler) registerDictation(s *api.Server) {
 					if t, err := c.ImeText(ctx, lookBack); err == nil {
 						text = spaced(t.BeforeCursor(), text)
 					}
-					return c.Commit(ctx, text)
+					return c.Commit(ctx, in.Body.Display, text)
 				case "deleteWord":
 					t, err := c.ImeText(ctx, lookBack)
 					if err != nil {
 						return err
 					}
 					if n := wordBefore(t.BeforeCursor()); n > 0 {
-						return c.ImeDelete(ctx, n)
+						return c.ImeDelete(ctx, in.Body.Display, n)
 					}
 					return nil
 				case "newLine":
-					return c.Commit(ctx, "\n")
+					return c.Commit(ctx, in.Body.Display, "\n")
 				}
-				return c.ImeAction(ctx)
+				return c.ImeAction(ctx, in.Body.Display)
 			})
 		})
 }

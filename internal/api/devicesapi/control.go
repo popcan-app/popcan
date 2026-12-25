@@ -251,11 +251,14 @@ func (h *Handler) registerControl(s *api.Server) {
 	api.Register(s, op("devices-input-text", http.MethodPost, "/api/v1/device/text", "Type text into the focused field", scopeWrite),
 		func(ctx context.Context, in *struct {
 			Body struct {
-				Text string `json:"text" minLength:"1" maxLength:"65536"`
+				Text    string `json:"text" minLength:"1" maxLength:"65536"`
+				Display int    `json:"display,omitempty" minimum:"0" doc:"Where a program's text goes, the main screen without it. The owner's goes to the app that has the keyboard"`
 			}
 		},
 		) (*Empty, error) {
-			return &Empty{}, h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error { return c.Commit(ctx, in.Body.Text) })
+			return &Empty{}, h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
+				return c.Commit(ctx, in.Body.Display, in.Body.Text)
+			})
 		})
 
 	api.Register(s, op("devices-ui-tree", http.MethodGet, "/api/v1/device/ui", "Read the accessibility tree", scopeRead),

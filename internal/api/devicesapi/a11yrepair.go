@@ -220,7 +220,7 @@ func (s *a11ySession) actSynthetic(ctx context.Context, m A11yIn, n mirror.Node)
 		if err := s.c.Tap(ctx, s.display, x, y, true); err != nil {
 			return err
 		}
-		return s.c.Commit(ctx, m.Text)
+		return s.c.Commit(ctx, s.display, m.Text)
 	}
 	return errUnsupported
 }

@@ -127,7 +127,7 @@ func (h *Handler) registerReader(s *api.Server) {
 			if !ok {
 				return out, nil
 			}
-			err := h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error { return c.Commit(ctx, code) })
+			err := h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error { return c.Commit(ctx, 0, code) })
 			if err != nil {
 				return nil, err
 			}

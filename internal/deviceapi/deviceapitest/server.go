@@ -65,6 +65,8 @@ type State struct {
 	// Editor is the text of the focused field, with the cursor at its end; EditorActions counts its action key.
 	Editor        string
 	EditorActions int
+	// TextField is the only display with a focused text field, -1 for none; every display has one without it.
+	TextField *int
 	// AudioPCM is what @popcan.audio plays once to a pcm client before silence.
 	AudioPCM []byte
 	// MicrophoneBytes is the sound fed through @popcan.microphone.
@@ -439,6 +441,23 @@ func decode(c *Call, v any) error {
 	return nil
 }
 
+// typing refuses text as the phone does: on a display without a text field, and for an agent also without a display when
+// no field has the focus. The owner's text without a display always goes through.
+func (s *Server) typing(c *Call) error {
+	var p struct {
+		Display *int `json:"display"`
+	}
+	if err := decode(c, &p); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if at := s.st.TextField; at != nil && (p.Display != nil && *p.Display != *at || c.As == "agent" && *at < 0) {
+		return &deviceapi.Error{Code: "no_editor"}
+	}
+	return nil
+}
+
 func (s *Server) builtin() {
 	ok := func(*Call) (any, error) { return nil, nil }
 	s.handlers["ime.commit"] = func(c *Call) (any, error) {
@@ -446,6 +465,9 @@ func (s *Server) builtin() {
 			Text string `json:"text"`
 		}
 		if err := decode(c, &p); err != nil {
+			return nil, err
+		}
+		if err := s.typing(c); err != nil {
 			return nil, err
 		}
 		s.Update(func(st *State) { st.Editor += p.Text })
@@ -464,13 +486,19 @@ func (s *Server) builtin() {
 		if err := decode(c, &p); err != nil || p.Before < 0 {
 			return nil, bad()
 		}
+		if err := s.typing(c); err != nil {
+			return nil, err
+		}
 		s.Update(func(st *State) {
 			r := []rune(st.Editor)
 			st.Editor = string(r[:max(0, len(r)-p.Before)])
 		})
 		return nil, nil
 	}
-	s.handlers["ime.action"] = func(*Call) (any, error) {
+	s.handlers["ime.action"] = func(c *Call) (any, error) {
+		if err := s.typing(c); err != nil {
+			return nil, err
+		}
 		s.Update(func(st *State) { st.EditorActions++ })
 		return nil, nil
 	}

@@ -487,7 +487,7 @@ func (d agentDevices) Key(ctx context.Context, display int, key string) error {
 }
 
 func (d agentDevices) Text(ctx context.Context, display int, text string) error {
-	return d.noteTyped(ctx, text, d.guarded(ctx, display, "text", true, []slots.Resource{slots.Keyboard}, func(c *deviceapi.Client) error { return c.Commit(ctx, text) }))
+	return d.noteTyped(ctx, text, d.guarded(ctx, display, "text", true, []slots.Resource{slots.Keyboard}, func(c *deviceapi.Client) error { return c.Commit(ctx, display, text) }))
 }
 
 func uiNode(n deviceapi.Node) agenttools.UINode {

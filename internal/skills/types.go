@@ -80,6 +80,7 @@ const Declarations = `declare module "popcan" {
     tap(display: number, x: number, y: number): void
     swipe(display: number, x1: number, y1: number, x2: number, y2: number, ms?: number): void
     key(display: number, key: string): void
+    /** Types into the text field that has the focus on this display. Without one it throws and types nothing: tap the field first, or press keys with devices.key in an app that reads keys itself, such as a terminal or a game. */
     text(display: number, text: string): void
     act(display: number, selector: Selector, action: Action): void
     launch(display: number, pkg: string, opts?: { profile?: number }): void

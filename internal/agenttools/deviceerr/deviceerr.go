@@ -25,6 +25,7 @@ var codes = map[string]error{
 	"unsupported":    agenttools.ErrUnsupported,
 	"unknown_method": agenttools.ErrUnsupported,
 	"disabled":       agenttools.ErrUnsupported,
+	"no_editor":      agenttools.ErrNoField,
 }
 
 // Map answers err as an error of agenttools. What it does not know is ErrUnavailable, joined with err.

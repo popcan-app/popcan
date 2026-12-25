@@ -16,7 +16,7 @@ import (
 func TestMap(t *testing.T) {
 	t.Parallel()
 	for code, want := range map[string]error{
-		"excluded": agenttools.ErrKept, "reading_off": agenttools.ErrReadingOff, "not_found": agenttools.ErrNotFound, "bad_params": agenttools.ErrInvalid, "invalid_params": agenttools.ErrInvalid,
+		"excluded": agenttools.ErrKept, "no_editor": agenttools.ErrNoField, "reading_off": agenttools.ErrReadingOff, "not_found": agenttools.ErrNotFound, "bad_params": agenttools.ErrInvalid, "invalid_params": agenttools.ErrInvalid,
 		"too_large": agenttools.ErrTooLarge, "unsupported": agenttools.ErrUnsupported, "unknown_method": agenttools.ErrUnsupported, "disabled": agenttools.ErrUnsupported,
 		"rejected": agenttools.ErrRejected, "timeout": agenttools.ErrUnavailable, "internal": agenttools.ErrUnavailable, "unreachable": agenttools.ErrUnavailable, "new_code": agenttools.ErrUnavailable,
 	} {

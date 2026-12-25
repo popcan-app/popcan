@@ -23,6 +23,9 @@ var ErrKept = fmt.Errorf("%w: the owner keeps the app on the screen, or the one 
 // ErrReadingOff is ErrDenied for what needs the screen read while the owner turned that off.
 var ErrReadingOff = fmt.Errorf("%w: the owner turned reading the screen off (Settings › Accessibility); you only have pictures of it (device_screenshot)", ErrDenied)
 
+// ErrNoField is ErrRejected for text while no text field of the display has the focus.
+var ErrNoField = fmt.Errorf("%w: no text field has the focus on this display, so nothing was typed. Tap the field first and type again. An app that reads keys itself, such as a terminal or a game, takes no text: press its keys with device_key (devices.key in a skill)", ErrRejected)
+
 const MaxProfileUser = 999
 
 func ValidProfile(user int) bool {
