@@ -166,6 +166,7 @@ func parseTime(l contentline.Line, zones Zones) (time.Time, bool, bool) {
 
 func sane(t time.Time) bool { return t.Year() >= 1900 && t.Year() <= 2200 }
 
+// ParseDuration also reads P3600S, which Android's calendar apps write for repeating events.
 func ParseDuration(v string) (time.Duration, bool) {
 	v = strings.TrimPrefix(strings.TrimSpace(strings.ToUpper(v)), "+")
 	if !strings.HasPrefix(v, "P") || len(v) > 32 {
@@ -201,7 +202,7 @@ func ParseDuration(v string) (time.Duration, bool) {
 			d += time.Duration(n) * time.Hour
 		case c == 'M' && inTime:
 			d += time.Duration(n) * time.Minute
-		case c == 'S' && inTime:
+		case c == 'S':
 			d += time.Duration(n) * time.Second
 		default:
 			return 0, false

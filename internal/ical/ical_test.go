@@ -89,7 +89,7 @@ func TestBadRules(t *testing.T) {
 }
 
 func TestDurations(t *testing.T) {
-	for in, want := range map[string]time.Duration{"PT15M": 15 * time.Minute, "P1D": 24 * time.Hour, "P1W": 7 * 24 * time.Hour, "P1DT2H": 26 * time.Hour, "PT1H30M5S": time.Hour + 30*time.Minute + 5*time.Second} {
+	for in, want := range map[string]time.Duration{"PT15M": 15 * time.Minute, "P3600S": time.Hour, "P1D": 24 * time.Hour, "P1W": 7 * 24 * time.Hour, "P1DT2H": 26 * time.Hour, "PT1H30M5S": time.Hour + 30*time.Minute + 5*time.Second} {
 		if d, ok := ParseDuration(in); !ok || d != want {
 			t.Errorf("%s: %v %v", in, d, ok)
 		}

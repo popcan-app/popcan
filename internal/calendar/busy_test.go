@@ -27,6 +27,9 @@ func TestARepeatingEventKeepsItsHourAcrossAChangeOfClocks(t *testing.T) {
 	if it, err := s.Create(t.Context(), CalendarInput{Title: "Odd", Start: start, End: start, Zone: "../../etc"}); err != nil || it.Zone != "" {
 		t.Fatalf("%+v %v", it, err)
 	}
+	if it, err := s.Create(t.Context(), CalendarInput{Title: "Odd", Start: start, End: start, Zone: "Local"}); err != nil || it.Zone != "" {
+		t.Fatalf("%+v %v", it, err)
+	}
 	if _, err := s.Zone("Local"); !errors.Is(err, ErrInvalid) {
 		t.Error(err)
 	}
@@ -98,11 +101,12 @@ func TestAnOddEventOfThePhoneStillTakesItsTime(t *testing.T) {
 	s.SetSync(&slowPhone{events: []DeviceEvent{
 		{UID: "l:1", Start: at, End: at.Add(time.Hour), LocalID: "1"},
 		{UID: "l:2", Title: "Odd rule", Start: at, End: at.Add(time.Hour), RRule: "FREQ=HOURLY", LocalID: "2"},
+		{UID: "l:3", Title: "A day without an end", Start: at, End: at, AllDay: true, LocalID: "3"},
 	}})
 	if err := s.Refresh(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if busy, err := s.BusyIn(t.Context(), s.st.Q, day, day+60); err != nil || len(busy) != 2 {
+	if busy, err := s.BusyIn(t.Context(), s.st.Q, day, day+60); err != nil || len(busy) != 3 {
 		t.Fatalf("%+v %v", busy, err)
 	}
 }

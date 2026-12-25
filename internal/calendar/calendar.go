@@ -147,7 +147,7 @@ func (s *Service) SetOpener(o Opener) { s.opener = o }
 
 // location is where an event keeps its time of day. Days have no zone.
 func (s *Service) location(name string, allDay bool) *time.Location {
-	if name == "" || allDay || s.zones == nil {
+	if name == "" || name == "Local" || allDay || s.zones == nil {
 		return time.UTC
 	}
 	z, err := s.zones(name)
@@ -502,10 +502,13 @@ func (s *Service) mirror(ctx context.Context, cals []DeviceCalendar) (CalendarSy
 	return res, err
 }
 
-// keepable keeps the time of an event taken whose title is missing or whose rule Popcan cannot expand; of the latter only the first time.
+// keepable keeps the time of an event taken whose title or, for a whole day, end is missing, or whose rule Popcan cannot expand; of the latter only the first time.
 func keepable(in CalendarInput) CalendarInput {
 	if textcap.Line(in.Title, 500) == "" {
 		in.Title = "Event"
+	}
+	if in.AllDay && in.End == in.Start {
+		in.End += 24 * 3600
 	}
 	if _, err := ical.ParseRule(in.RRule); err != nil {
 		in.RRule = ""
