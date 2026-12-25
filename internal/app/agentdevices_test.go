@@ -6,11 +6,13 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/agenttools/agenttoolstest"
+	"github.com/popcan-app/popcan/internal/agenttools/images"
 	"github.com/popcan-app/popcan/internal/apppolicy"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/deviceapi/deviceapitest"
@@ -165,39 +167,55 @@ func startedPhone(t *testing.T) (agentDevices, *deviceapitest.Server) {
 
 func TestScreenshotIsInDisplayPixels(t *testing.T) {
 	t.Parallel()
-	img, asked := screenshotOf(t, 1080, 2400)
-	if img.Width != 1080 || img.Height != 2400 || asked != 2400 {
-		t.Fatalf("%dx%d, asked for %d", img.Width, img.Height, asked)
+	ad, dev := startedPhone(t)
+	asked := shotSizes(dev, 1080, 2400)
+	img, err := ad.Screenshot(t.Context(), 0)
+	if err != nil || img.Width != 1080 || img.Height != 2400 || asked() != 2400 {
+		t.Fatalf("%dx%d, asked for %d: %v", img.Width, img.Height, asked(), err)
+	}
+	if err := ad.m.Do(t.Context(), func(c *deviceapi.Client) error {
+		if c.MaxLine() != deviceapi.FrameMaxLine {
+			t.Errorf("a line takes %d bytes", c.MaxLine())
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
 	}
 }
 
-// The screen is hardly larger than what fits into a line, since the race detector looks at every one of its pixels.
+// The line is a short one, since the race detector looks at every pixel of a screen that is larger than it.
 func TestAScreenAboveTheLineIsAskedForSmaller(t *testing.T) {
 	t.Parallel()
-	img, asked := screenshotOf(t, 2100, 3000)
-	if img.Width != 2100 || img.Height != 3000 || asked >= 3000 || asked*asked*7/10*16/3 > deviceapi.FrameMaxLine {
-		t.Fatalf("%dx%d, asked for %d", img.Width, img.Height, asked)
-	}
-}
-
-func screenshotOf(t *testing.T, w, h int) (shot agenttools.Image, asked int) {
-	t.Helper()
-	ad, dev := startedPhone(t)
-	draw := dev.Handler("display.screenshot")
-	dev.Handle("display.screenshot", func(c *deviceapitest.Call) (any, error) {
-		var p struct {
-			MaxSize int `json:"maxSize"`
-		}
-		_ = json.Unmarshal(c.Params, &p)
-		asked = p.MaxSize
-		return draw(c)
-	})
-	dev.Update(func(s *deviceapitest.State) { s.Displays[0].Width, s.Displays[0].Height = w, h })
-	shot, err := ad.Screenshot(t.Context(), 0)
+	const maxLine = 1 << 20
+	dev := deviceapitest.New(deviceapitest.Default())
+	asked := shotSizes(dev, 420, 600)
+	c, err := deviceapi.New(t.Context(), dev.Pipe(), deviceapi.Options{MaxLine: maxLine})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return shot, asked
+	defer c.Close()
+	img, err := agentDevices{}.shoot(t.Context(), c, 0)
+	if side := asked(); err != nil || img.Width != 420 || img.Height != 600 || side >= 600 || side*side*7/10*16/3 > maxLine {
+		t.Fatalf("%dx%d, asked for %d: %v", img.Width, img.Height, side, err)
+	}
+	if pic, _, err := images.Decode(img.Data); err != nil || pic.Bounds().Dx() != 420 || pic.Bounds().Dy() != 600 {
+		t.Fatalf("the picture itself has another size: %v", err)
+	}
+}
+
+func shotSizes(dev *deviceapitest.Server, w, h int) (asked func() int) {
+	var size atomic.Int64
+	draw := dev.Handler("display.screenshot")
+	dev.Handle("display.screenshot", func(c *deviceapitest.Call) (any, error) {
+		var p struct {
+			MaxSize int64 `json:"maxSize"`
+		}
+		_ = json.Unmarshal(c.Params, &p)
+		size.Store(p.MaxSize)
+		return draw(c)
+	})
+	dev.Update(func(s *deviceapitest.State) { s.Displays[0].Width, s.Displays[0].Height = w, h })
+	return func() int { return int(size.Load()) }
 }
 
 func TestShotSideFitsTheLine(t *testing.T) {

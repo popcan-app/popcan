@@ -402,24 +402,28 @@ func (d agentDevices) FreezeApp(ctx context.Context, pkg string, profile int, fr
 func (d agentDevices) Screenshot(ctx context.Context, display int) (agenttools.Image, error) {
 	var img agenttools.Image
 	err := d.guarded(ctx, display, "screenshot", false, nil, func(c *deviceapi.Client) error {
-		var w, h int
-		if ds, err := c.Displays(ctx); err == nil {
-			if i := slices.IndexFunc(ds, func(s deviceapi.Display) bool { return s.ID == display }); i >= 0 {
-				w, h = ds[i].Width, ds[i].Height
-			}
-		}
-		f, err := d.mask.Shot(ctx, c, display, shotSide(w, h, c.MaxLine()))
-		if errors.Is(err, signin.ErrUnsafe) {
-			return fmt.Errorf("%w: a secret Popcan typed may be on this screen and could not be blacked out; read the screen as text", agenttools.ErrRejected)
-		}
-		if err != nil {
-			return err
-		}
-		img = agenttools.Image{Format: "png", Data: f.PNG, Width: f.Width, Height: f.Height}
-		img = toDisplayPixels(img, w, h)
-		return nil
+		var err error
+		img, err = d.shoot(ctx, c, display)
+		return err
 	})
 	return img, err
+}
+
+func (d agentDevices) shoot(ctx context.Context, c *deviceapi.Client, display int) (agenttools.Image, error) {
+	var w, h int
+	if ds, err := c.Displays(ctx); err == nil {
+		if i := slices.IndexFunc(ds, func(s deviceapi.Display) bool { return s.ID == display }); i >= 0 {
+			w, h = ds[i].Width, ds[i].Height
+		}
+	}
+	f, err := d.mask.Shot(ctx, c, display, shotSide(w, h, c.MaxLine()))
+	if errors.Is(err, signin.ErrUnsafe) {
+		return agenttools.Image{}, fmt.Errorf("%w: a secret Popcan typed may be on this screen and could not be blacked out; read the screen as text", agenttools.ErrRejected)
+	}
+	if err != nil {
+		return agenttools.Image{}, err
+	}
+	return toDisplayPixels(agenttools.Image{Format: "png", Data: f.PNG, Width: f.Width, Height: f.Height}, w, h), nil
 }
 
 func shotSide(w, h, maxLine int) int {
