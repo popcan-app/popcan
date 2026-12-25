@@ -1,6 +1,8 @@
 import type { SettingsMapItem } from "@popcan/ui"
+import { upkeepStatus } from "../../api/api.gen"
 import { t } from "../../i18n"
 import type { Settings } from "../../lib/settings"
+import { useQuery } from "../../lib/use-query"
 import { languageName } from "./general"
 import type { SettingsPageId } from "./map"
 import { READING } from "./reading"
@@ -14,12 +16,16 @@ export interface MapNote {
 
 /** What the list of a narrow screen says beside the name of a page. Only what the server really answered. */
 export function useMapNotes(s: Settings): Partial<Record<SettingsPageId, MapNote>> {
+  const night = useQuery("settings-upkeep", () => upkeepStatus()).data
   if (!s.ready) return {}
   const reading = READING.find((r) => r === s.get("a11y.reading"))
   const origin = s.get("server.origin")
   const paused = s.def("agents.work") !== undefined && s.get("agents.work") === "false"
   return {
     agents: { mark: paused ? { status: "warn", label: t("settings.map.paused") } : undefined },
+    system: {
+      mark: night && night.failed > 0 ? { status: "error", label: t("settings.map.needsYou") } : undefined,
+    },
     general: { value: languageName(s.get("panel.language")) },
     accessibility: { value: reading && t(`settings.accessibility.reading.${reading}.label`) },
     address: { value: URL.canParse(origin) ? new URL(origin).host : undefined },

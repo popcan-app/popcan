@@ -96,6 +96,8 @@ export function Advanced({ s }: BodyProps) {
           hint={t("settings.network.capture.description")}
         />
         {s.get("network.mitm") === "true" && <CaptureDevices />}
+        <PageRow page="agents/models" label={t("settings.advanced.models")} hint={t("settings.advanced.underAgents")} />
+        <PageRow page="agents/rules" hint={t("settings.advanced.underAgents")} />
         <OpenRow
           label={t("settings.network.routing.label")}
           hint={t("settings.panel.network.routing")}
@@ -117,7 +119,7 @@ export function Advanced({ s }: BodyProps) {
           hint={t("settings.advanced.eraseHint")}
         />
       </Group>
-      <Group title={t("settings.advanced.about")}>
+      <Group title={t("settings.advanced.about")} description={t("settings.about.tagline")}>
         <Row
           label={about ? t("settings.advanced.version", { version: about.version }) : t("settings.system.popcan")}
           hint={
