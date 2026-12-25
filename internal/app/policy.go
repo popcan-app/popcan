@@ -8,11 +8,15 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/popcan-app/popcan/internal/agent"
 	"github.com/popcan-app/popcan/internal/agentpolicy"
 	"github.com/popcan-app/popcan/internal/asks"
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/inbox"
+	"github.com/popcan-app/popcan/internal/mail"
 	"github.com/popcan-app/popcan/internal/msgscan"
+	"github.com/popcan-app/popcan/internal/numbers"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/toolbox"
 )
@@ -126,6 +130,7 @@ func (a *App) pauseAgents(ctx context.Context) {
 	a.Settings.Subscribe(func(key, _ string) {
 		if strings.HasPrefix(key, "agents.") {
 			a.API.Recheck(ctx)
+			a.followAnswers(ctx)
 		}
 		if key != agentpolicy.KeyWork || a.agentPolicy(ctx).Working {
 			return
@@ -138,6 +143,28 @@ func (a *App) pauseAgents(ctx context.Context) {
 		a.Agents.Runs.CancelAll(ctx)
 		a.Agents.VisitorRuns.CancelAll(ctx)
 	})
+}
+
+// followAnswers settles the open questions that a changed answer decides.
+func (a *App) followAnswers(ctx context.Context) {
+	p := a.agentPolicy(ctx)
+	if !p.Working || a.Surfaces.Asks == nil {
+		return
+	}
+	a.Surfaces.Asks.Follow(ctx)
+	if p.Decide(agentpolicy.Step) == agentpolicy.Go {
+		a.Surfaces.Inbox.Follow(ctx, agent.ApprovalAsker, func(it inbox.InboxItem) inbox.Decision {
+			if it.CanAlways {
+				return inbox.AllowOnce
+			}
+			return ""
+		})
+	}
+	if p.Decide(agentpolicy.Send) == agentpolicy.Refuse {
+		for _, asker := range []string{mail.ApprovalAsker, numbers.Asker} {
+			a.Surfaces.Inbox.Follow(ctx, asker, func(inbox.InboxItem) inbox.Decision { return inbox.Deny })
+		}
+	}
 }
 
 func (a *App) agentsHeld(ctx context.Context) func() bool {

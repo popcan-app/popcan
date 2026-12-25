@@ -80,6 +80,8 @@ type Caller struct {
 	Own bool
 	// List is the list of the caller from outside the run works for.
 	List string
+	// steered requests are never let go by an answer of the owner about agents, only refused.
+	steered bool
 }
 
 type Request struct {
@@ -113,6 +115,9 @@ type Request struct {
 	Acts []Act
 	// Key, when set, is all the owner's yes is bound to.
 	Key string
+	// Rechecked says that whoever asks looks at the owner's answers again before anything happens. A new answer may then
+	// close the request although nothing but the owner's yes lets it go now.
+	Rechecked bool
 }
 
 type Ask struct {
@@ -156,6 +161,7 @@ type Inbox interface {
 	Record(ctx context.Context, l inbox.LogLine) error
 	Withdraw(ctx context.Context, id string) error
 	Granted(ctx context.Context, key string) bool
+	Close(ctx context.Context, id, status string) error
 }
 
 type Deps struct {
@@ -282,7 +288,7 @@ func (s *Service) row(c Caller, r Request, b string, now time.Time) db.AskInsert
 	return db.AskInsertParams{
 		ID: ids.New("ask_"), Kind: r.Kind, Caller: c.Key, Who: textcap.Line(c.Label, 80), Chat: c.Chat, Run: c.Run, Step: int64(r.Step), Bind: b,
 		Title: r.Title, Body: r.Body, Fields: jsonOf(fields), Amount: r.Amount, Known: b2i(r.Known), Currency: r.Currency, Recipient: r.To,
-		Status: StatusPending, Unattended: b2i(c.Unattended), CreatedAt: now.Unix(), ExpiresAt: now.Add(ttl).Unix(), SendLimit: limit, App: app, List: c.List,
+		Status: StatusPending, Unattended: b2i(c.Unattended), CreatedAt: now.Unix(), ExpiresAt: now.Add(ttl).Unix(), SendLimit: limit, App: app, List: c.List, Follows: followed(c, r),
 	}
 }
 
@@ -298,6 +304,7 @@ func (s *Service) Request(ctx context.Context, c Caller, r Request) (Ask, error)
 	}
 	level, byApp := agentpolicy.AskOwner, false
 	c.OnlyOwner = c.OnlyOwner || c.Own
+	c.steered = c.OnlyOwner && !r.Rechecked || r.Limit != nil
 	if r.Kind != KindQuestion && !c.Own {
 		acts := r.Acts
 		if r.Kind == KindPay && !slices.Contains(acts, Pay) {
@@ -330,7 +337,12 @@ func (s *Service) Request(ctx context.Context, c Caller, r Request) (Ask, error)
 		return a, nil
 	}
 	if old, err := s.d.Q.AskSame(ctx, db.AskSameParams{Caller: c.Key, Run: c.Run, Chat: c.Chat, Bind: b, Now: now.Unix()}); err == nil {
-		return askOf(old), nil
+		if level != agentpolicy.Go || c.steered {
+			return askOf(old), nil
+		}
+		if ok, err := s.affordable(ctx, r, now); err != nil || !ok || !s.close(ctx, old, StatusAllowed, true) {
+			return askOf(old), nil
+		}
 	}
 	if r.Limit == nil && !c.OnlyOwner && r.Kind == KindConfirm && s.d.Inbox.Granted(ctx, r.Grant) {
 		return Ask{Kind: r.Kind, Status: StatusAllowed, Title: r.Title, Caller: c.Key, Chat: c.Chat}, nil
@@ -703,16 +715,25 @@ func (s *Service) settle(ctx context.Context, id, status, answer string) error {
 		return nil
 	}
 	a.Status, a.Answer = status, answer
-	s.mu.Lock()
-	delete(s.codes, id)
-	close(s.wake)
-	s.wake = make(chan struct{})
-	closed := s.closed
-	s.mu.Unlock()
+	s.publish(ctx, a)
+	return nil
+}
+
+// publish wakes whoever waits for the request and tells those that go on after it.
+func (s *Service) publish(ctx context.Context, a Ask) {
+	closed := s.wakeUp(a.ID)
 	for _, f := range closed {
 		f(ctx, a)
 	}
-	return nil
+}
+
+func (s *Service) wakeUp(id string) []func(ctx context.Context, a Ask) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.codes, id)
+	close(s.wake)
+	s.wake = make(chan struct{})
+	return s.closed
 }
 
 // Sweep settles what the Inbox already closed, such as an answer given right before the server stopped, and forgets old requests.

@@ -88,7 +88,7 @@ func (g sendGate) Pass(ctx context.Context, m sendlimits.Message) (sendlimits.Pa
 		apps = g.a.runApps(ctx, run.Skill)
 	}
 	alone, always := g.a.sendsAlone(ctx, run.ID, apps)
-	req := asks.Request{Kind: asks.KindConfirm, Acts: []asks.Act{asks.Send}, Apps: apps, To: strings.Join(m.To, ", "), Action: "send " + m.Channel + "\n" + m.Key, Title: m.Title, Body: m.Body, Details: m.Details, Once: true, Task: task}
+	req := asks.Request{Kind: asks.KindConfirm, Acts: []asks.Act{asks.Send}, Apps: apps, To: strings.Join(m.To, ", "), Action: "send " + m.Channel + "\n" + m.Key, Title: m.Title, Body: m.Body, Details: m.Details, Once: true, Task: task, Rechecked: !g.a.steered(ctx, run.ID) && !chatref.Assist(ctx)}
 	if kept {
 		if t, ok := g.a.Surfaces.Asks.Answered(ctx, caller, req); ok {
 			return p, sendAnswer(t)

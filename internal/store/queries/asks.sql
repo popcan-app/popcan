@@ -1,12 +1,16 @@
 -- name: AskInsert :exec
-INSERT INTO owner_asks (id, kind, caller, who, chat, run, step, bind, title, body, fields, amount, known, currency, recipient, status, auto, unattended, item, created_at, expires_at, closed_at, send_limit, app, list)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO owner_asks (id, kind, caller, who, chat, run, step, bind, title, body, fields, amount, known, currency, recipient, status, auto, unattended, item, created_at, expires_at, closed_at, send_limit, app, list, follows)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: AskGet :one
 SELECT * FROM owner_asks WHERE id = ?;
 
 -- name: AskClose :execrows
 UPDATE owner_asks SET status = sqlc.arg(status), answer = sqlc.arg(answer), closed_at = sqlc.arg(now) WHERE id = sqlc.arg(id) AND status = 'pending';
+
+-- name: AskFollow :execrows
+-- auto is 2 for a request closed by a changed answer: it lets nothing go by itself, so nothing takes it for a yes.
+UPDATE owner_asks SET status = sqlc.arg(status), auto = 2, told = MAX(told, CAST(sqlc.arg(told) AS INTEGER)), closed_at = sqlc.arg(now) WHERE id = sqlc.arg(id) AND status = 'pending';
 
 -- name: AskTold :execrows
 UPDATE owner_asks SET told = 1 WHERE id = ? AND told = 0;
@@ -56,7 +60,7 @@ SELECT COUNT(*) AS every, CAST(COALESCE(SUM(list = sqlc.arg(list)), 0) AS INTEGE
 SELECT * FROM owner_asks WHERE status = 'pending' ORDER BY created_at, id LIMIT 1000;
 
 -- name: AskUntoldChats :many
-SELECT * FROM owner_asks WHERE unattended = 1 AND run = '' AND chat != '' AND told = 0 AND status != 'pending' AND auto = 0 AND closed_at > ? ORDER BY closed_at, id LIMIT 100;
+SELECT * FROM owner_asks WHERE unattended = 1 AND run = '' AND chat != '' AND told = 0 AND status != 'pending' AND auto != 1 AND closed_at > ? ORDER BY closed_at, id LIMIT 100;
 
 -- name: AskWaitingChat :one
 SELECT COUNT(*) FROM owner_asks WHERE chat = ? AND run = '' AND unattended = 1 AND status = 'pending' AND expires_at > ?;

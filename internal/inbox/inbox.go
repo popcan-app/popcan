@@ -1014,6 +1014,43 @@ func (s *Service) resolve(ctx context.Context, r db.InboxItem, res Resolution) {
 	}
 }
 
+// Close marks a pending item decided by its own asker, which hears nothing of it.
+func (s *Service) Close(ctx context.Context, id, status string) error {
+	r, err := s.q.InboxGet(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	n, err := s.q.InboxClose(ctx, db.InboxCloseParams{Status: status, Now: s.now().Unix(), ID: id})
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return ErrNotPending
+	}
+	s.chatChanged(r.Chat)
+	return nil
+}
+
+// Follow answers the open approvals of an asker as decide says, after the owner changed what agents may do. An empty
+// decision leaves one open.
+func (s *Service) Follow(ctx context.Context, asker string, decide func(it InboxItem) Decision) {
+	rows, err := s.q.InboxOpen(ctx, maxPending*4)
+	if err != nil {
+		return
+	}
+	for _, r := range rows {
+		if r.Asker != asker || r.Status != StatusPending || r.Kind != string(KindApproval) {
+			continue
+		}
+		if d := decide(toItem(r)); d == AllowOnce || d == Deny {
+			_ = s.Decide(ctx, r.ID, r.Nonce, d)
+		}
+	}
+}
+
 // Withdraw expires a pending approval or question whose asker stopped waiting, so it no longer asks the owner.
 func (s *Service) Withdraw(ctx context.Context, id string) error {
 	r, err := s.q.InboxGet(ctx, id)

@@ -907,6 +907,7 @@ type OwnerAsk struct {
 	SendLimit  string
 	App        string
 	List       string
+	Follows    string
 }
 
 type PageLink struct {
@@ -1383,6 +1384,7 @@ type Task struct {
 	Model           string
 	RestUntil       int64
 	Every           string
+	Outside         string
 }
 
 type TaskEvent struct {
