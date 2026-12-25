@@ -20,6 +20,7 @@ import (
 	"github.com/popcan-app/popcan/internal/scripthost/runner/runnertest"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/store/storetest"
 	"github.com/popcan-app/popcan/internal/workspace"
 )
@@ -97,6 +98,7 @@ func (c *counting) BuildPage(ctx context.Context, source string, packages map[st
 }
 
 type env struct {
+	q     *db.Queries
 	sk    *skills.Service
 	pages *publicpage.Service
 	react *installed
@@ -115,10 +117,16 @@ func newEnv(t *testing.T) env {
 	if !ok {
 		t.Fatal("the test engine builds no pages")
 	}
-	e := env{sk: skills.New(skills.MemoryRepo(time.Now), st.Q, engine, skills.Deps{}, time.Now), react: &installed{t: t}, build: &counting{Builder: builder}}
+	e := env{q: st.Q, sk: skills.New(skills.MemoryRepo(time.Now), st.Q, engine, skills.Deps{}, time.Now), react: &installed{t: t}, build: &counting{Builder: builder}}
 	e.pages = publicpage.New(publicpage.Options{Q: st.Q, Builder: e.build, Packages: e.react, Skills: e.sk, Types: checker(t)})
 	e.sk.SetPrograms(workspace.PublicPage, e.pages)
 	return e
+}
+
+// untyped builds pages without the type check, which takes most of the time.
+func (e env) untyped(t *testing.T) *publicpage.Service {
+	t.Helper()
+	return publicpage.New(publicpage.Options{Q: e.q, Builder: e.build, Packages: e.react, Skills: e.sk})
 }
 
 var agent = skills.Caller{Kind: "token", ID: "tok_1", Allow: func(string) bool { return false }}

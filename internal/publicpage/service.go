@@ -29,7 +29,7 @@ const (
 	React = "19.3.1"
 
 	// recipe is part of a page's version: raise it to have every kept page built again.
-	recipe = "3"
+	recipe = "4"
 
 	maxTitle       = 120
 	maxDescription = 300
@@ -84,7 +84,7 @@ type Page struct {
 	Bookings map[string]json.RawMessage
 	// Shared names the values both halves hold. The owner sees them before the page is published.
 	Shared []string
-	// SecretFields says that the source names a field for a password or a card number.
+	// SecretFields says that the page has a field for a password or a card number, or one that cannot be told from these.
 	SecretFields bool
 	// Browser is the script visitors get, with the licences of what it holds. It is a file of its own, never part of HTML.
 	Browser string
@@ -226,24 +226,6 @@ func (s *Service) Get(ctx context.Context, name string) (Page, error) {
 	return p, errors.Join(json.Unmarshal([]byte(r.Functions), &p.Functions), json.Unmarshal([]byte(r.Bookings), &p.Bookings), json.Unmarshal([]byte(r.Shared), &p.Shared), json.Unmarshal([]byte(r.Hosts), &p.Hosts))
 }
 
-// secretFields finds what a browser fills with a password or a card, in JSX and in props written as an object.
-var secretFields = regexp.MustCompile("(?i)\\btype[\"']?\\s*[=:]\\s*\\{?\\s*[\"'`]password[\"'`]|((current|new)-password|cc-(number|csc|exp))\\b")
-
-// SecretKinds are what a page's source or script asks a visitor for: a password, a card.
-func SecretKinds(code string) []string {
-	out := []string{}
-	for _, m := range secretFields.FindAllStringSubmatch(code, -1) {
-		kind := SecretPassword
-		if strings.HasPrefix(strings.ToLower(m[1]), "cc-") {
-			kind = SecretCard
-		}
-		if !slices.Contains(out, kind) {
-			out = append(out, kind)
-		}
-	}
-	return out
-}
-
 func broken(ps []scripthost.Problem) bool {
 	return slices.ContainsFunc(ps, func(p scripthost.Problem) bool { return p.Severity == scripthost.SeverityError })
 }
@@ -321,7 +303,7 @@ func (s *Service) make(ctx context.Context, source string) (b built, whole bool,
 	case err != nil:
 		return built{}, false, unavailable(err)
 	}
-	b.page = Page{Bookings: halves.Bookings, Shared: append([]string{}, halves.Shared...), Browser: r.notice + halves.Browser, Server: halves.Server, SecretFields: secretFields.MatchString(source)}
+	b.page = Page{Bookings: halves.Bookings, Shared: append([]string{}, halves.Shared...), Browser: r.notice + halves.Browser, Server: halves.Server, SecretFields: len(SecretKinds(halves.Browser)) > 0}
 	var why string
 	if b.page.Title, b.page.Description, why = heading(halves.Meta); why != "" {
 		b.problems = append(b.problems, problem(scripthost.SeverityError, why))
