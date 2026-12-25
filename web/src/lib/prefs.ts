@@ -46,6 +46,11 @@ export function startPath(prefs: Prefs | undefined, lastPage: string | null): st
   }
 }
 
+/** Where the panel goes when it is opened. An address that names a page or fills in a task stays. */
+export function startsAt(opened: string, now: string, prefs: Prefs | undefined, lastPage: string | null) {
+  return opened === "/" && now === "/" ? startPath(prefs, lastPage) : null
+}
+
 export type Density = "compact" | "comfortable" | "large"
 export type Contrast = "system" | "standard" | "more"
 export type ReduceMotion = "system" | "on" | "off"

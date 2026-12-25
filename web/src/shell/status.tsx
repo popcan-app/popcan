@@ -1,9 +1,9 @@
 import { MotionProvider } from "@popcan/ui/motion"
-import { createContext, use, useEffect, type ReactNode } from "react"
+import { createContext, use, useEffect, useState, type ReactNode } from "react"
 import { shellStatus, type Status } from "../api/api.gen"
 import { ApiError } from "../api/request"
 import { syncLook } from "../lib/look"
-import { applyPrefs, kitReducedMotion, readLastPage, rememberPage, startPath, type Prefs } from "../lib/prefs"
+import { applyPrefs, kitReducedMotion, readLastPage, rememberPage, startsAt, type Prefs } from "../lib/prefs"
 import { navigate, useLocation } from "../lib/router"
 import { useQuery, type Query } from "../lib/use-query"
 
@@ -46,18 +46,19 @@ let startHandled = false
 
 function PrefsSync({ prefs }: { prefs: Prefs | undefined }) {
   const location = useLocation()
+  const [opened] = useState(location)
   useEffect(() => applyPrefs(document.documentElement, prefs), [prefs])
   useEffect(() => {
     if (!prefs) return
     if (!startHandled) {
       startHandled = true
-      const to = location === "/" ? startPath(prefs, readLastPage()) : null
+      const to = startsAt(opened, location, prefs, readLastPage())
       if (to) {
         navigate(to, true)
         return
       }
     }
     rememberPage(location)
-  }, [prefs, location])
+  }, [prefs, location, opened])
   return null
 }

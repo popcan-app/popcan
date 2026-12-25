@@ -14,6 +14,7 @@ import {
   shortcutsOn,
   sidebarWidth,
   startPath,
+  startsAt,
 } from "./prefs"
 
 test("glassBlur follows the switch and clamps", () => {
@@ -32,6 +33,13 @@ test("sidebarWidth and shortcuts", () => {
   expect(sidebarWidth({ "appearance.sidebarWidth": "9000" })).toBe(380)
   expect(shortcutsOn({})).toBe(true)
   expect(shortcutsOn({ "panel.shortcuts": "false" })).toBe(false)
+})
+
+test("only the bare address goes to the chosen page", () => {
+  const prefs = { "panel.openOn": "inbox" }
+  expect(startsAt("/", "/", prefs, null)).toBe("/inbox")
+  expect(startsAt("/?prompt=Order%20milk", "/", prefs, null)).toBeNull()
+  expect(startsAt("/", "/apps", prefs, null)).toBeNull()
 })
 
 test("startPath never leaves the panel", () => {
