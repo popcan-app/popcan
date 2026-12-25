@@ -189,6 +189,7 @@ func (t *trunk) ensureStack() error {
 			peer = pickAddr(ips, was, silent)
 		}
 	}
+	peer = peer.Unmap()
 	local := localIPFor(peer)
 	if old != nil && (bound == nil || bound.Equal(local.AsSlice()) || local.IsLoopback() && !peer.IsLoopback()) {
 		t.mu.Lock()
