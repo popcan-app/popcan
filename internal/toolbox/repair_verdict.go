@@ -9,6 +9,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/cards"
 	"github.com/popcan-app/popcan/internal/chatref"
+	"github.com/popcan-app/popcan/internal/textcap"
 )
 
 var ErrNoRepair = errors.New("toolbox: this chat repairs nothing now")
@@ -50,13 +51,30 @@ type Repairs interface {
 // ownAgent says whether the caller is the owner or the built-in agent in a chat of the owner's.
 func (c Caller) ownAgent() bool { return c.Kind == "owner" || c.Kind == "agent" && c.Client == "" }
 
-// withEarlier puts what earlier repairs of the function found in front of a failure bundle.
+// maxEarlierRepairs leaves most of an answer to the failure itself.
+const maxEarlierRepairs = 2 << 10
+
+// withEarlier puts what earlier repairs of the function found in front of a failure bundle, shortened.
 func (d Deps) withEarlier(ctx context.Context, c Caller, ref string, bundle []byte) []byte {
 	if d.Repairs == nil || !c.ownAgent() || len(bundle) < 3 || bundle[0] != '{' {
 		return bundle
 	}
-	before, err := json.Marshal(d.Repairs.Earlier(ctx, ref))
-	if err != nil || len(before) < 3 {
+	list := d.Repairs.Earlier(ctx, ref)
+	for i, r := range list {
+		if r.Verdict != nil {
+			v := *r.Verdict
+			for _, f := range []*string{&v.Cause, &v.Evidence, &v.Tried, &v.Next} {
+				*f = textcap.Line(*f, 200)
+			}
+			list[i].Verdict = &v
+		}
+	}
+	before, err := json.Marshal(list)
+	for err == nil && len(before) > maxEarlierRepairs {
+		list = list[:len(list)-1]
+		before, err = json.Marshal(list)
+	}
+	if err != nil || len(list) == 0 {
 		return bundle
 	}
 	return slices.Concat([]byte(`{"earlierRepairs":`), before, []byte(","), bundle[1:])
