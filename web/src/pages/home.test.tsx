@@ -7,7 +7,7 @@ import type { HomeNeed, NeedRows } from "./home-model"
 import { NeedsList } from "./home-needs"
 
 void mock.module("../lib/capture.worklet.ts?worker&url", () => ({ default: "" }))
-const { ServerCard } = await import("./home")
+const { default: HomePage, ServerCard } = await import("./home")
 const { StartProblem, TaskComposer, withPart } = await import("./home-composer")
 
 const noop = () => undefined
@@ -89,6 +89,8 @@ test("a part added to the task keeps what is typed", () => {
   expect(withPart("", "b")).toBe("b")
   expect(withPart("  \n", "b")).toBe("b")
   expect(withPart("a \n", "b")).toBe("a\nb")
+  expect(withPart("a\nb ", "b")).toBe("a\nb ")
+  expect(withPart("ab", "b")).toBe("ab\nb")
 })
 
 test("a task that cannot start says why and leads to the settings", () => {
@@ -99,4 +101,12 @@ test("a task that cannot start says why and leads to the settings", () => {
 test("the card of the server tells a failure from no numbers", () => {
   const q = { data: undefined, error: new Error("down"), loading: false, updated: undefined, reload: noop }
   expect(draw(<ServerCard stats={q} />)).toContain("Try again")
+})
+
+test("Home has the task first, then what waits, then the widgets", () => {
+  const html = draw(<HomePage match={{ params: {}, query: new URLSearchParams("prompt=Order+milk") }} />)
+  const at = ["Good ", ">Order milk</textarea>", "needs-you-strip", ">Arrange<"].map((part) => html.indexOf(part))
+  expect(at).not.toContain(-1)
+  expect(at).toEqual(at.toSorted((a, b) => a - b))
+  expect(html).not.toContain("Nothing needs you")
 })

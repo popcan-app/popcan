@@ -531,7 +531,7 @@ export default function HomePage({ match }: RouteProps) {
   const device = useQuery("device", () => deviceGet(), 30_000)
   const server = useQuery("home-server", () => homeServer(), 15_000)
   const settings = useQuery("home-settings", () => settingsList())
-  useSyncExternalStore(taps.subscribe, taps.version)
+  useSyncExternalStore(taps.subscribe, taps.version, taps.version)
   useWidgetEvents(q.reload)
   useHideInBackground(() => taps.hide())
   const [local, setLocal] = useState<{ base: HomeWidgets | undefined; value: HomeWidgets } | null>(null)

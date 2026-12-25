@@ -225,9 +225,10 @@ function SpaceRow({ need }: { need: Extract<HomeNeed, { kind: "space" }> }) {
   )
 }
 
-function KeyRow({ need, done, onDone, onChanged }: RowProps<"key">) {
+function KeyRow({ need, done, onDone }: RowProps<"key">) {
   const [shown, setShown] = useState<BackupKeyShown>()
   const [open, setOpen] = useState(false)
+  const kept = useRef(false)
   const show = () =>
     void attempt(async () => {
       setShown(await backupsKeyShow({ key: need.key }))
@@ -236,9 +237,8 @@ function KeyRow({ need, done, onDone, onChanged }: RowProps<"key">) {
   const saved = () =>
     void attempt(() => settingsPut({ key: "backups.savedKey" }, { value: need.key })).then((ok) => {
       if (!ok) return
+      kept.current = true
       setOpen(false)
-      onDone(need, t("home.needs.key.done"))
-      onChanged()
     })
   return (
     <>
@@ -266,6 +266,13 @@ function KeyRow({ need, done, onDone, onChanged }: RowProps<"key">) {
           {...kitProps.dialogContent}
           title={t("backups.key.show.title", { key: shortKey(shown?.keyId ?? "") })}
           showClose
+          onCloseAutoFocus={(event) => {
+            setShown(undefined)
+            if (!kept.current) return
+            kept.current = false
+            event.preventDefault()
+            onDone(need, t("home.needs.key.done"))
+          }}
         >
           {shown && (
             <div className="grid min-w-0 gap-3">
@@ -364,7 +371,7 @@ export function NeedsYou({ device, server }: { device: Query<Device>; server: Qu
   if (kept !== answers) setAnswers(kept)
   const list = needRows(needs, kept, inbox.data ? inbox.data.counts.needs - inbox.data.items.length : 0, opened)
 
-  const sources = [inbox, device, server, backups]
+  const sources = [inbox, device, server, backups, shell]
   const failed = sources.filter(missing)
   const loading = sources.some(waits)
   const before = useRef<number>(undefined)

@@ -20,6 +20,7 @@ const said = (draft: string, text: string) => addToDraft({ "": draft }, "", text
 
 /** The task with another part under what is typed already, which is never lost. */
 export function withPart(draft: string, part: string): string {
+  if (`\n${draft.trimEnd()}`.endsWith(`\n${part}`)) return draft
   return draft.trim() ? `${draft.trimEnd()}\n${part}` : part
 }
 
@@ -111,7 +112,10 @@ export function TaskComposer({ prompt, phoneOn }: { prompt: string | undefined; 
   useEffect(() => () => upload.current?.abort(), [])
 
   const start = (text: string, spoken = false) => {
-    if (sending || uploading !== undefined) return
+    if (sending || uploading !== undefined) {
+      if (spoken) setDraft((d) => said(d, text))
+      return
+    }
     const at = location.pathname
     setError(undefined)
     setSending(true)
@@ -124,6 +128,7 @@ export function TaskComposer({ prompt, phoneOn }: { prompt: string | undefined; 
         if (location.pathname === at) navigate(chatPath(c.id))
       })
       .catch((e: unknown) => {
+        if (spoken) setDraft((d) => said(d, text))
         setError(errorText(e))
         requestAnimationFrame(() => input.current?.focus())
       })
