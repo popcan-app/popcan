@@ -10477,7 +10477,7 @@ function publicParts(modules) {
   return {
     ...Object.fromEntries(offered),
     s,
-    server: ({ input, output, ...spec }, impl) => fn({ ...sending(spec), params: input, returns: output }, impl),
+    server: ({ input, output, ...spec }, impl) => fn({ ...sending(spec), params: input, returns: output }, (params) => working(() => impl(params))),
     bookings: (options) => ({
       free: () => call("calendar", "free", [options]),
       book: (input) => call("calendar", "book", [options, input])
@@ -10683,7 +10683,7 @@ function responseOf(a, asked) {
 function fetchShim(http) {
   return async (input, init) => {
     if (!atWork())
-      throw Error('fetch works in a source, an action, a tool or a schedule; elsewhere use http from "popcan"');
+      throw Error('fetch works in a source, an action, a tool, a schedule or a server function of a page; elsewhere use http from "popcan"');
     let call = http();
     if (call === void 0)
       throw Error('fetch needs "net" and the host in meta.hosts');
