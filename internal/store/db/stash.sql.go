@@ -7,6 +7,7 @@ package db
 
 import (
 	"context"
+	"database/sql"
 )
 
 const stashAddCert = `-- name: StashAddCert :execrows
@@ -149,6 +150,15 @@ func (q *Queries) StashBySlug(ctx context.Context, slug string) (StashEntry, err
 		&i.Gave,
 	)
 	return i, err
+}
+
+const stashCertsForget = `-- name: StashCertsForget :exec
+DELETE FROM stash_app_certs WHERE target LIKE CAST(?1 AS TEXT)
+`
+
+func (q *Queries) StashCertsForget(ctx context.Context, copies string) error {
+	_, err := q.db.ExecContext(ctx, stashCertsForget, copies)
+	return err
 }
 
 const stashCertsOf = `-- name: StashCertsOf :many
@@ -748,6 +758,39 @@ func (q *Queries) StashLogins(ctx context.Context) ([]StashEntry, error) {
 	return items, nil
 }
 
+const stashOfApps = `-- name: StashOfApps :many
+SELECT id, apps, passkeys FROM stash_entries WHERE EXISTS (SELECT 1 FROM json_each(stash_entries.apps) WHERE json_each.value LIKE CAST(?1 AS TEXT))
+`
+
+type StashOfAppsRow struct {
+	ID       string
+	Apps     string
+	Passkeys int64
+}
+
+func (q *Queries) StashOfApps(ctx context.Context, copies string) ([]StashOfAppsRow, error) {
+	rows, err := q.db.QueryContext(ctx, stashOfApps, copies)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []StashOfAppsRow{}
+	for rows.Next() {
+		var i StashOfAppsRow
+		if err := rows.Scan(&i.ID, &i.Apps, &i.Passkeys); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const stashOverdue = `-- name: StashOverdue :many
 SELECT id FROM stash_entries WHERE deleted_at > 0 AND deleted_at < ?1 AND joined_into = '' LIMIT 500
 `
@@ -1117,6 +1160,21 @@ func (q *Queries) StashSetApart(ctx context.Context, arg StashSetApartParams) er
 	return err
 }
 
+const stashSetApps = `-- name: StashSetApps :exec
+UPDATE stash_entries SET apps = ?, updated_at = ?, version = version + 1 WHERE id = ?
+`
+
+type StashSetAppsParams struct {
+	Apps      string
+	UpdatedAt int64
+	ID        string
+}
+
+func (q *Queries) StashSetApps(ctx context.Context, arg StashSetAppsParams) error {
+	_, err := q.db.ExecContext(ctx, stashSetApps, arg.Apps, arg.UpdatedAt, arg.ID)
+	return err
+}
+
 const stashSetDeleted = `-- name: StashSetDeleted :execrows
 UPDATE stash_entries SET deleted_at = ?1 WHERE id = ?2 AND joined_into = '' AND (deleted_at = 0) = (?1 > 0)
 `
@@ -1160,6 +1218,29 @@ type StashSetTidiedParams struct {
 
 func (q *Queries) StashSetTidied(ctx context.Context, arg StashSetTidiedParams) error {
 	_, err := q.db.ExecContext(ctx, stashSetTidied, arg.At, arg.Joined)
+	return err
+}
+
+const stashSlotsEmpty = `-- name: StashSlotsEmpty :exec
+UPDATE stash_slots SET entry_id = NULL, updated_at = ? WHERE entry_id = ?
+`
+
+type StashSlotsEmptyParams struct {
+	UpdatedAt int64
+	EntryID   sql.NullString
+}
+
+func (q *Queries) StashSlotsEmpty(ctx context.Context, arg StashSlotsEmptyParams) error {
+	_, err := q.db.ExecContext(ctx, stashSlotsEmpty, arg.UpdatedAt, arg.EntryID)
+	return err
+}
+
+const stashSlotsForget = `-- name: StashSlotsForget :exec
+DELETE FROM stash_slots WHERE profile = ?
+`
+
+func (q *Queries) StashSlotsForget(ctx context.Context, profile int64) error {
+	_, err := q.db.ExecContext(ctx, stashSlotsForget, profile)
 	return err
 }
 

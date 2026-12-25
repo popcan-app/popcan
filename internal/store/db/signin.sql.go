@@ -262,6 +262,15 @@ func (q *Queries) SignInClose(ctx context.Context, arg SignInCloseParams) (int64
 	return result.RowsAffected()
 }
 
+const signInForget = `-- name: SignInForget :exec
+UPDATE signin_requests SET caller = '' WHERE status != 'pending' AND app LIKE CAST(?1 AS TEXT)
+`
+
+func (q *Queries) SignInForget(ctx context.Context, copies string) error {
+	_, err := q.db.ExecContext(ctx, signInForget, copies)
+	return err
+}
+
 const signInGet = `-- name: SignInGet :one
 SELECT id, caller, who, chat, run, app, site, label, signers, reason, fields, asked, sources, reference, reader, unattended, changed, status, public_key, sealed_key, nonce, item, told, created_at, expires_at, closed_at, slot, by_owner FROM signin_requests WHERE id = ?
 `

@@ -163,3 +163,18 @@ INSERT INTO signin_pins (entry_id, package, signers) VALUES (?, ?, ?) ON CONFLIC
 
 -- name: StashDropPin :exec
 DELETE FROM signin_pins WHERE entry_id = ? AND package = ?;
+
+-- name: StashOfApps :many
+SELECT id, apps, passkeys FROM stash_entries WHERE EXISTS (SELECT 1 FROM json_each(stash_entries.apps) WHERE json_each.value LIKE CAST(sqlc.arg(copies) AS TEXT));
+
+-- name: StashSetApps :exec
+UPDATE stash_entries SET apps = ?, updated_at = ?, version = version + 1 WHERE id = ?;
+
+-- name: StashCertsForget :exec
+DELETE FROM stash_app_certs WHERE target LIKE CAST(sqlc.arg(copies) AS TEXT);
+
+-- name: StashSlotsForget :exec
+DELETE FROM stash_slots WHERE profile = ?;
+
+-- name: StashSlotsEmpty :exec
+UPDATE stash_slots SET entry_id = NULL, updated_at = ? WHERE entry_id = ?;

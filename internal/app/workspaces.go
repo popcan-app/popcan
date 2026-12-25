@@ -133,7 +133,7 @@ func (a *App) wireWorkspaces(ctx context.Context, m *fleet.Manager, updates *app
 	a.closers = append(a.closers, store.Close)
 	a.AppStore = store
 	a.Workspaces = apps.New(apps.Options{
-		Phone: m, Queries: a.Store.Q, Now: now, History: a.History, Jobs: a.Installs, Updates: found.Updates, Sources: updates.Sources, Store: a.storeCheck, News: store.News, Policy: a.Apps, Auto: auto, Approvals: agent.ApprovalAsker,
+		Phone: m, Queries: a.Store.Q, Now: now, History: a.History, Jobs: a.Installs, Updates: found.Updates, Sources: updates.Sources, Store: a.storeCheck, News: store.News, Policy: a.Apps, Auto: auto, Approvals: agent.ApprovalAsker, Profiles: a.lookedAtProfiles,
 		Works: func() []work.View {
 			if a.Works == nil {
 				return nil

@@ -72,3 +72,6 @@ UPDATE signin_requests SET by_owner = 1, expires_at = MAX(expires_at, sqlc.arg(u
 
 -- name: SignInOwnDone :exec
 UPDATE signin_requests SET by_owner = ? WHERE id = ?;
+
+-- name: SignInForget :exec
+UPDATE signin_requests SET caller = '' WHERE status != 'pending' AND app LIKE CAST(sqlc.arg(copies) AS TEXT);

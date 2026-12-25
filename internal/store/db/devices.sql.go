@@ -88,6 +88,51 @@ func (q *Queries) GetDevicePrefs(ctx context.Context, deviceID string) (DevicePr
 	return i, err
 }
 
+const phoneProfileAdd = `-- name: PhoneProfileAdd :exec
+INSERT INTO phone_profiles (user) VALUES (?) ON CONFLICT DO NOTHING
+`
+
+func (q *Queries) PhoneProfileAdd(ctx context.Context, user int64) error {
+	_, err := q.db.ExecContext(ctx, phoneProfileAdd, user)
+	return err
+}
+
+const phoneProfileDrop = `-- name: PhoneProfileDrop :exec
+DELETE FROM phone_profiles WHERE user = ?
+`
+
+func (q *Queries) PhoneProfileDrop(ctx context.Context, user int64) error {
+	_, err := q.db.ExecContext(ctx, phoneProfileDrop, user)
+	return err
+}
+
+const phoneProfiles = `-- name: PhoneProfiles :many
+SELECT user FROM phone_profiles ORDER BY user LIMIT 1000
+`
+
+func (q *Queries) PhoneProfiles(ctx context.Context) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, phoneProfiles)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []int64{}
+	for rows.Next() {
+		var user int64
+		if err := rows.Scan(&user); err != nil {
+			return nil, err
+		}
+		items = append(items, user)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const renameDevice = `-- name: RenameDevice :exec
 UPDATE devices SET name = ?, updated_at = ? WHERE id = ?
 `

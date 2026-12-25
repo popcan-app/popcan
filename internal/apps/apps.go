@@ -58,6 +58,8 @@ type Options struct {
 	Auto func(ctx context.Context) bool
 	// Approvals is the asker of the Inbox items in which an agent asks before a step of its chat.
 	Approvals string
+	// Profiles is told the Android profiles of the phone, the main one included, whenever it named them.
+	Profiles func(ctx context.Context, users []int)
 }
 
 type Service struct {

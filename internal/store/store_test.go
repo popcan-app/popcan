@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/pressly/goose/v3"
+
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -93,7 +95,21 @@ func TestADatabaseOfAnOlderPopcanIsRefusedAsItIs(t *testing.T) {
 }
 
 func TestADatabaseWithAllEarlierMigrationsOpens(t *testing.T) {
-	path := emptyFile(t)
+	path := filepath.Join(t.TempDir(), "p.db")
+	raw, err := sql.Open("sqlite", "file:"+path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := goose.NewProvider(goose.DialectSQLite3, raw, migrationsFS(), goose.WithLogger(goose.NopLogger()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.UpTo(t.Context(), firstMigration); err != nil {
+		t.Fatal(err)
+	}
+	if err := raw.Close(); err != nil {
+		t.Fatal(err)
+	}
 	versions(t, path, 0, 1, firstMigration-2, firstMigration)
 	for range 2 {
 		s, err := Open(t.Context(), path)

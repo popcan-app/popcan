@@ -82,6 +82,13 @@ func (s *Service) refresh(ctx context.Context) error {
 	}); err != nil {
 		return err
 	}
+	if profiles && s.o.Profiles != nil {
+		have := make([]int, 0, len(users))
+		for u := range users {
+			have = append(have, int(u))
+		}
+		s.o.Profiles(ctx, have)
+	}
 	if len(ps) == 0 {
 		return nil
 	}

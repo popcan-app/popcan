@@ -970,6 +970,10 @@ type PhoneCalendar struct {
 	LeftOut int64
 }
 
+type PhoneProfile struct {
+	User int64
+}
+
 type PlayCheck struct {
 	ID        int64
 	CheckedAt int64

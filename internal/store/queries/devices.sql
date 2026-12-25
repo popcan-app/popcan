@@ -43,3 +43,12 @@ ON CONFLICT (device_id) DO UPDATE SET
   camera_mode = excluded.camera_mode,
   grant_permissions = excluded.grant_permissions,
   updated_at = excluded.updated_at;
+
+-- name: PhoneProfiles :many
+SELECT user FROM phone_profiles ORDER BY user LIMIT 1000;
+
+-- name: PhoneProfileAdd :exec
+INSERT INTO phone_profiles (user) VALUES (?) ON CONFLICT DO NOTHING;
+
+-- name: PhoneProfileDrop :exec
+DELETE FROM phone_profiles WHERE user = ?;

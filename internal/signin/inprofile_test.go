@@ -77,3 +77,28 @@ func TestALoginMovedToAnotherProfileIsNotTyped(t *testing.T) {
 		t.Fatalf("typed %d values: %v", len(e.phone.typed), err)
 	}
 }
+
+func TestWhatWasGivenForARemovedProfileEnds(t *testing.T) {
+	e := newEnv(t)
+	ctx := t.Context()
+	if _, err := e.stash.Create(ctx, vault.StashInput{Kind: vault.KindLogin, Name: "Mine", Username: "kim", Value: new(marked), Apps: []string{shop, shop + "@10"}, Access: vault.AccessAll}, vault.StashActor{Kind: "you"}); err != nil {
+		t.Fatal(err)
+	}
+	given := map[string]Ticket{}
+	for _, app := range []string{shop, shop + "@10"} {
+		tk, err := e.Request(ctx, agentA, Request{App: app, Fields: []string{"password"}, Reason: "To read"})
+		if err != nil || tk.Status != StatusAnswered {
+			t.Fatalf("%+v %v", tk, err)
+		}
+		given[app] = tk
+	}
+	if err := e.ForgetProfile(ctx, 10); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Own(ctx, agentA, given[shop+"@10"].ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("the copy: %v", err)
+	}
+	if _, err := e.Own(ctx, agentA, given[shop].ID); err != nil {
+		t.Errorf("the main app: %v", err)
+	}
+}
