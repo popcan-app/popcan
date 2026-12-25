@@ -12,6 +12,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agent"
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/bell"
+	"github.com/popcan-app/popcan/internal/usage"
 )
 
 type stream struct {
@@ -233,5 +234,29 @@ func TestChatEventsAreForReadersOfThatChat(t *testing.T) {
 		if code, _ := e.api.Do(http.MethodGet, "/api/v1/agent/chats/"+tc.chat+"/events", ""); code != tc.code {
 			t.Errorf("%s: %d, want %d", tc.chat, code, tc.code)
 		}
+	}
+}
+
+func TestADeletedChatLeavesNoWordsInTheUsage(t *testing.T) {
+	e := setup(t)
+	ctx := t.Context()
+	c, _ := run(t, e, "Zebra crossing")
+	words := func() (n int) {
+		if err := e.api.Store.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM usage WHERE label = ?`, c.Title).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if words() == 0 {
+		t.Fatal("the title was not recorded")
+	}
+	if err := usage.New(e.api.Store.Q, time.Now, time.UTC).Prune(ctx); err != nil || words() == 0 {
+		t.Fatal("a chat that is still there lost its title", err)
+	}
+	if err := e.svc.Delete(ctx, c.ID); err != nil {
+		t.Fatal(err)
+	}
+	if words() != 0 {
+		t.Fatal("the title of a deleted chat stays")
 	}
 }

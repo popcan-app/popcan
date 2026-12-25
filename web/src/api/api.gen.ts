@@ -6815,6 +6815,7 @@ export type UsageRow = {
   failed: number
   input: number
   kind: "model" | "task" | "chat" | "skill" | "client"
+  /** The name, or the title of a chat; a deleted chat has none */
   label?: string
   model?: string
   output: number

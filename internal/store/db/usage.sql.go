@@ -132,6 +132,24 @@ func (q *Queries) DailyUsage(ctx context.Context, day string) ([]DailyUsageRow, 
 	return items, nil
 }
 
+const forgetChatUsage = `-- name: ForgetChatUsage :exec
+UPDATE usage SET label = '' WHERE kind = 'chat' AND subject = ?
+`
+
+func (q *Queries) ForgetChatUsage(ctx context.Context, subject string) error {
+	_, err := q.db.ExecContext(ctx, forgetChatUsage, subject)
+	return err
+}
+
+const forgetGoneChatsUsage = `-- name: ForgetGoneChatsUsage :exec
+UPDATE usage SET label = '' WHERE kind = 'chat' AND label != '' AND subject NOT IN (SELECT id FROM agent_chats)
+`
+
+func (q *Queries) ForgetGoneChatsUsage(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, forgetGoneChatsUsage)
+	return err
+}
+
 const pruneUsage = `-- name: PruneUsage :exec
 DELETE FROM usage WHERE day < ?
 `

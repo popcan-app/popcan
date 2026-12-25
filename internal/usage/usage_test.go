@@ -247,3 +247,50 @@ func TestTokensOfASkillAreNotItsRuns(t *testing.T) {
 		t.Fatal("counted twice in the budget:", n)
 	}
 }
+
+func TestADeletedChatTakesItsTitle(t *testing.T) {
+	svc, c := setup(t)
+	ctx := t.Context()
+	for _, id := range []string{"chat_1", "chat_2"} {
+		for range 2 {
+			if err := svc.RecordTokens(ctx, usage.Tokens{Provider: "anthropic", Model: "claude-sonnet-5-5", Source: usage.KindChat, SourceID: id, Label: "Parcels", Input: 100}); err != nil {
+				t.Fatal(err)
+			}
+			c.t = c.t.Add(24 * time.Hour)
+		}
+	}
+	if err := svc.ForgetChat(ctx, "chat_1"); err != nil {
+		t.Fatal(err)
+	}
+	r, err := svc.Report(ctx, 7, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gone, _ := find(r.Rows, usage.KindChat, "chat_1")
+	kept, _ := find(r.Rows, usage.KindChat, "chat_2")
+	if gone.Label != "" || gone.Input != 200 || kept.Label != "Parcels" {
+		t.Fatalf("%+v %+v", gone, kept)
+	}
+}
+
+func TestTheTitleOfAGoneChatIsTakenLater(t *testing.T) {
+	svc, _ := setup(t)
+	ctx := t.Context()
+	for kind, id := range map[string]string{usage.KindChat: "chat_gone", usage.KindTask: "task_1"} {
+		if err := svc.RecordTokens(ctx, usage.Tokens{Provider: "anthropic", Model: "claude-sonnet-5-5", Source: kind, SourceID: id, Label: "Parcels", Input: 100}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := svc.Prune(ctx); err != nil {
+		t.Fatal(err)
+	}
+	r, err := svc.Report(ctx, 7, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gone, _ := find(r.Rows, usage.KindChat, "chat_gone")
+	task, _ := find(r.Rows, usage.KindTask, "task_1")
+	if gone.Label != "" || gone.Input != 100 || task.Label != "Parcels" {
+		t.Fatalf("%+v %+v", gone, task)
+	}
+}

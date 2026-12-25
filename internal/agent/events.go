@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"slices"
@@ -25,6 +26,9 @@ func (s *Service) Ring(chat string) {
 
 // gone rings a chat that no longer exists one last time and ends its streams.
 func (s *Service) gone(chat string) {
+	if s.d.Usage != nil {
+		_ = s.d.Usage.ForgetChat(context.Background(), chat)
+	}
 	s.bells.Ring(chat)
 	s.bells.End(chat)
 	s.mu.Lock()

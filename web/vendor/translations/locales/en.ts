@@ -8760,6 +8760,7 @@ const messages: Messages = {
   "usage.where.column.task": "Task",
   "usage.where.column.time": "Time",
   "usage.where.column.tokens": "Tokens",
+  "usage.where.deletedChat": "Deleted chat",
   "usage.where.label": "{group, select, tasks {Spend by task} chats {Spend by chat} skills {Spend by skill} other {Spend by client}}",
   "usage.where.notBilled": "Not billed here",
   "usage.where.other": "Everything else",

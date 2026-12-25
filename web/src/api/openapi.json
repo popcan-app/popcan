@@ -24981,6 +24981,7 @@
             "type": "string"
           },
           "label": {
+            "description": "The name, or the title of a chat; a deleted chat has none",
             "type": "string"
           },
           "model": {

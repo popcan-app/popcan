@@ -36,5 +36,11 @@ SELECT CAST(COALESCE(SUM(input + output), 0) AS INTEGER) FROM usage WHERE kind =
 -- name: CostSince :one
 SELECT CAST(COALESCE(SUM(cost), 0) AS INTEGER) FROM usage WHERE kind = 'model' AND day >= ?;
 
+-- name: ForgetChatUsage :exec
+UPDATE usage SET label = '' WHERE kind = 'chat' AND subject = ?;
+
+-- name: ForgetGoneChatsUsage :exec
+UPDATE usage SET label = '' WHERE kind = 'chat' AND label != '' AND subject NOT IN (SELECT id FROM agent_chats);
+
 -- name: PruneUsage :exec
 DELETE FROM usage WHERE day < ?;

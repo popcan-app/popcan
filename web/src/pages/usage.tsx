@@ -111,6 +111,7 @@ const kindIcons: Record<UsageRow["kind"], { icon: ReactNode; tone: IconTileTone 
 
 function nameOf(r: UsageRow): string {
   if (r.subject === "other") return t("usage.where.other")
+  if (r.kind === "chat" && !r.label) return t("usage.where.deletedChat")
   return r.label || r.subject
 }
 

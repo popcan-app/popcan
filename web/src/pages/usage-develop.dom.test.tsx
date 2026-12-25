@@ -16,6 +16,23 @@ afterEach(() => {
   restore()
 })
 
+const chat = (subject: string, label?: string) => ({
+  kind: "chat",
+  subject,
+  label,
+  model: "large",
+  requests: 1,
+  input: 1000,
+  output: 100,
+  cached: 0,
+  written: 0,
+  cost: 1000,
+  saved: 0,
+  plan: 0,
+  failed: 0,
+  seconds: 0,
+})
+
 const usage = () =>
   serve({
     "/settings": [],
@@ -47,9 +64,22 @@ const usage = () =>
           failed: 0,
           seconds: 0,
         },
+        chat("chat_kept", "Parcels"),
+        chat("chat_gone"),
       ],
     },
   })
+
+test("a deleted chat is named as one", async () => {
+  setNarrow(false)
+  usage()
+  app = await openPage("/usage", Usage)
+  await until(() => holding("Large", "table"), "the page")
+  if (!holding("Parcels", "td")) await click(await until(() => named(t("usage.group.chats"), "button"), "Chats"))
+  await until(() => holding("Parcels", "td"), "the chats")
+  expect(holding(t("usage.where.deletedChat"), "td")).toBeTruthy()
+  expect(document.body.textContent).not.toContain("chat_gone")
+})
 
 test("on a narrow screen a model is a row that opens its other numbers", async () => {
   setNarrow(true)

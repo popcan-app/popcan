@@ -148,6 +148,14 @@ func (s *Service) RecordClient(ctx context.Context, id, label string) error {
 	return s.add(ctx, db.AddUsageParams{Kind: KindClient, Subject: id, Label: label, Requests: 1})
 }
 
+// ForgetChat takes the title of a deleted chat, which is what its owner wrote. The counts stay.
+func (s *Service) ForgetChat(ctx context.Context, id string) error {
+	if err := s.q.ForgetChatUsage(ctx, id); err != nil {
+		return ErrStorage
+	}
+	return nil
+}
+
 func (s *Service) TokensToday(ctx context.Context) (int64, error) {
 	n, err := s.q.TokensOnDay(ctx, s.day(s.now()))
 	if err != nil {
@@ -160,6 +168,9 @@ func (s *Service) Prune(ctx context.Context) error {
 	if err := s.q.PruneUsage(ctx, s.day(s.now().AddDate(0, 0, -KeepDays))); err != nil {
 		return ErrStorage
 	}
+	if err := s.q.ForgetGoneChatsUsage(ctx); err != nil {
+		return ErrStorage
+	}
 	return nil
 }
 
@@ -167,7 +178,7 @@ type UsageRow struct {
 	Kind     string `json:"kind" enum:"model,task,chat,skill,client"`
 	Subject  string `json:"subject"`
 	Model    string `json:"model,omitempty"`
-	Label    string `json:"label,omitempty"`
+	Label    string `json:"label,omitempty" doc:"The name, or the title of a chat; a deleted chat has none"`
 	Requests int64  `json:"requests"`
 	Failed   int64  `json:"failed"`
 	Input    int64  `json:"input"`

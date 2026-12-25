@@ -8775,6 +8775,7 @@ export type MessageKey =
   | "usage.where.column.task"
   | "usage.where.column.time"
   | "usage.where.column.tokens"
+  | "usage.where.deletedChat"
   | "usage.where.label"
   | "usage.where.notBilled"
   | "usage.where.other"

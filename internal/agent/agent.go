@@ -117,6 +117,7 @@ type Settings struct {
 type UsageRecorder interface {
 	RecordTokens(ctx context.Context, t usage.Tokens) error
 	TokensToday(ctx context.Context) (int64, error)
+	ForgetChat(ctx context.Context, id string) error
 }
 
 type Deps struct {
