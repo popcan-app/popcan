@@ -646,11 +646,7 @@ export default function Page({ match }: RouteProps) {
     { id: "/stash", label: t("settings.links.vault"), icon: <KeyRound /> },
   ]
   return (
-    <PageShell
-      section="settings"
-      subtitle={t("settings.panel.page.subtitle")}
-      status={t("settings.page.status", { count: all.length })}
-    >
+    <PageShell section="settings" status={t("settings.page.status", { count: all.length })}>
       <SettingsLayout
         {...kitProps.settingsLayout}
         className="h-full"

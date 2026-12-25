@@ -700,21 +700,21 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Everyday |  |  | planned |
-| story: Develop |  |  | planned |
-| story: Task |  |  | planned |
-| story: ConnectionLost |  |  | planned |
-| story: Narrow |  |  | planned |
-| story: NarrowMenu |  |  | planned |
-| story: NarrowDevelopMenu |  |  | planned |
-| story: NarrowConnectionLost |  |  | planned |
-| story: RightToLeft |  |  | planned |
-| story: LargeText |  |  | planned |
-| control: ConnectionBanner.onRetry: Last update at 14:20. Trying again on its own. |  |  | planned |
-| control: PageHeader.onBack |  |  | planned |
-| control: PageHeader.onTabChange |  |  | planned |
-| control: ShellFrame.onMode |  |  | planned |
-| control: ShellFrame.onPage |  |  | planned |
+| story: Everyday | / | shell-status, inbox-list, settings-put | done |
+| story: Develop | /skills | shell-status, skills-list, skills-files | done |
+| story: Task | /agent/:id | shell-status | done |
+| story: ConnectionLost | / | shell-status | done |
+| story: Narrow | / | client | done |
+| story: NarrowMenu | / | shell-status | done |
+| story: NarrowDevelopMenu | /skills | shell-status, skills-list, skills-files | done |
+| story: NarrowConnectionLost | / | shell-status | done |
+| story: RightToLeft | / | client | done |
+| story: LargeText | / | client | done |
+| control: ConnectionBanner.onRetry: Last update at 14:20. Trying again on its own. | / | shell-status | done |
+| control: PageHeader.onBack | /pages/:skill/:name | client | done |
+| control: PageHeader.onTabChange | /tasks | client | done |
+| control: ShellFrame.onMode | / | client | done |
+| control: ShellFrame.onPage | / | client | done |
 
 ## Pages/Numbers
 

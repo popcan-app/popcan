@@ -1821,16 +1821,16 @@ export default function Page() {
     usage.reload()
     cq.reload()
   }
-  const tabs = useMemo(
-    () => (
-      <SegmentedControl aria-label={t("inbox.calls.tabs.label")} value={tab} onValueChange={(v) => setTab(v as Tab)}>
-        <SegmentedControlItem value="sms">{t("inbox.calls.tabs.messages")}</SegmentedControlItem>
-        <SegmentedControlItem value="calls">{t("inbox.calls.tabs.calls")}</SegmentedControlItem>
-        <SegmentedControlItem value="lines">{t("inbox.calls.tabs.lines")}</SegmentedControlItem>
-      </SegmentedControl>
-    ),
-    [tab],
-  )
+  const tabs = {
+    label: t("inbox.calls.tabs.label"),
+    value: tab,
+    onChange: (v: string) => setTab(v as Tab),
+    items: [
+      { id: "sms", label: t("inbox.calls.tabs.messages") },
+      { id: "calls", label: t("inbox.calls.tabs.calls") },
+      { id: "lines", label: t("inbox.calls.tabs.lines") },
+    ],
+  }
   const data = ov.data
   let body: ReactNode = null
   if (ov.error && !data) body = <LoadError {...kitProps.loadError} onRetry={ov.reload} />
@@ -1844,13 +1844,7 @@ export default function Page() {
         <LinesTab overview={data} calls={calls} usage={usage.data} onChanged={reload} />
       )
   return (
-    <PageShell
-      section="sip"
-      title={t("inbox.calls.title")}
-      subtitle={t("inbox.calls.subtitle")}
-      tabs={tabs}
-      status={status(data, usage.data)}
-    >
+    <PageShell section="sip" title={t("inbox.calls.title")} tabs={tabs} status={status(data, usage.data)}>
       {body}
     </PageShell>
   )

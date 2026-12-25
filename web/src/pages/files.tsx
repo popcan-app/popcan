@@ -16,8 +16,6 @@ import {
   NewFolderDialog,
   PhoneLayout,
   RenameDialog,
-  SegmentedControl,
-  SegmentedControlItem,
   StorageTree,
   UploadDialog,
   type ConflictPolicy,
@@ -586,16 +584,15 @@ export default function FilesPage({ match }: RouteProps) {
   const names = entries.map((e) => e.name)
   const listingTotal = listing.data?.total ?? 0
 
-  const tabs = (
-    <SegmentedControl
-      aria-label={t("files.toolbar.view.label")}
-      value={view}
-      onValueChange={(v) => setView(v === "grid" ? "grid" : "list")}
-    >
-      <SegmentedControlItem value="list">{t("files.toolbar.view.list")}</SegmentedControlItem>
-      <SegmentedControlItem value="grid">{t("files.toolbar.view.grid")}</SegmentedControlItem>
-    </SegmentedControl>
-  )
+  const tabs = {
+    label: t("files.toolbar.view.label"),
+    value: view,
+    onChange: (v: string) => setView(v === "grid" ? "grid" : "list"),
+    items: [
+      { id: "list", label: t("files.toolbar.view.list") },
+      { id: "grid", label: t("files.toolbar.view.grid") },
+    ],
+  }
   const actions = (
     <>
       <Uploader key={loc} path={path} label={location} disabled={!alive} onUploaded={reload} />
@@ -647,7 +644,11 @@ export default function FilesPage({ match }: RouteProps) {
   return (
     <PageShell
       section="files"
-      subtitle={notice.key === loc && notice.value ? notice.value : label}
+      leading={
+        <span role="status" dir="auto" className="min-w-0 text-sm [overflow-wrap:anywhere] empty:hidden">
+          {notice.key === loc ? notice.value : null}
+        </span>
+      }
       tabs={tabs}
       actions={actions}
       inspector={

@@ -96,6 +96,7 @@ import { iconOf } from "../lib/widget-icons"
 import { blockLabels, sizeLabels } from "../lib/widget-labels"
 import { REVEAL_MS, WidgetTaps, aligned, type Press } from "../lib/widget-taps"
 import { PageShell } from "../shell/page-shell"
+import { LowSpace } from "../shell/inbox-bell"
 import { useShellStatus } from "../shell/status"
 import { ViewTableDialog, type ViewTableRef } from "../lib/view-table-dialog"
 import { FailingNote } from "./automation"
@@ -493,7 +494,8 @@ function Summary() {
 
 export function NeedsYou() {
   const q = useQuery("home-needs", () => inboxList({ filter: "needs", limit: 5 }), 15_000)
-  const count = q.data?.counts.needs ?? 0
+  const status = useShellStatus().data
+  const count = (q.data?.counts.needs ?? 0) + (status?.lowSpace ? 1 : 0)
   return (
     <WidgetCard
       {...kitProps.widgetCard}
@@ -519,10 +521,13 @@ export function NeedsYou() {
       }
       className="gap-1.5"
     >
+      <LowSpace status={status} go={navigate} />
       <Loaded q={q}>
         {({ items }) =>
           items.length === 0 ? (
-            <p className="mt-1 text-sm text-muted-foreground">{t("home.needs.none")}</p>
+            status?.lowSpace ? null : (
+              <p className="mt-1 text-sm text-muted-foreground">{t("home.needs.none")}</p>
+            )
           ) : (
             <ul className="-mx-1.5 mt-1 grid min-w-0 gap-1">
               {items.map((i) => {
@@ -834,8 +839,10 @@ export default function Page() {
   return (
     <PageShell
       section="home"
-      subtitle={new Date(now).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}
-      status={t("overview.status", { widgets: items.length })}
+      status={[
+        new Date(now).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" }),
+        t("overview.status", { widgets: items.length }),
+      ].join(" · ")}
       actions={arrangeButton}
     >
       <div className="grid min-w-0 gap-4.5 px-4.5 py-4">

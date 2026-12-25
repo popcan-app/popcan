@@ -1,4 +1,4 @@
-import { SegmentedControl, SegmentedControlItem, Skeleton } from "@popcan/ui"
+import { Skeleton } from "@popcan/ui"
 import { useState, useSyncExternalStore } from "react"
 import {
   netDnsAllow,
@@ -100,17 +100,16 @@ export default function Page({ match }: RouteProps) {
   }
 
   const view: View = link.view
-  const tabs = (
-    <SegmentedControl
-      aria-label={t("internet.tabs.label")}
-      value={view}
-      onValueChange={(v) => navigate(viewPath(viewOf(v), match.query))}
-    >
-      <SegmentedControlItem value="dns">{t("internet.tabs.dns")}</SegmentedControlItem>
-      <SegmentedControlItem value="vpn">{t("internet.tabs.vpn")}</SegmentedControlItem>
-      <SegmentedControlItem value="route">{t("internet.tabs.routing")}</SegmentedControlItem>
-    </SegmentedControl>
-  )
+  const tabs = {
+    label: t("internet.tabs.label"),
+    value: view,
+    onChange: (v: string) => navigate(viewPath(viewOf(v), match.query)),
+    items: [
+      { id: "dns", label: t("internet.tabs.dns") },
+      { id: "vpn", label: t("internet.tabs.vpn") },
+      { id: "route", label: t("internet.tabs.routing") },
+    ],
+  }
   const status =
     dns && rules && exitsQ.data && resolversQ.data
       ? t("internet.page.status", {
@@ -181,13 +180,7 @@ export default function Page({ match }: RouteProps) {
   }
 
   return (
-    <PageShell
-      section="network"
-      title={t("internet.page.title")}
-      subtitle={t("internet.page.subtitle")}
-      tabs={tabs}
-      status={status}
-    >
+    <PageShell section="network" title={t("internet.page.title")} tabs={tabs} status={status}>
       <div className="grid max-w-220 min-w-0 gap-4.5 px-5.5 pt-4 pb-8">
         <ErrorNote text={error} />
         {body}

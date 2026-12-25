@@ -598,7 +598,6 @@ export default function AgentDataPage() {
   return (
     <PageShell
       section="agentdata"
-      subtitle={t("agent.data.subtitle")}
       status={t("agent.data.status", { count: all.length, databases: fileCount })}
       inspector={
         owner ? (

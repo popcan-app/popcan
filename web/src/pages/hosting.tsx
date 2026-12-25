@@ -8,8 +8,6 @@ import {
   LoadError,
   PlanTable,
   ProviderCard,
-  SegmentedControl,
-  SegmentedControlItem,
 } from "@popcan/ui"
 import { Info, RefreshCw, Server } from "lucide-react"
 import { useMemo, useState } from "react"
@@ -59,19 +57,17 @@ export default function Page() {
     status.reload()
   }
 
-  const tabs = useMemo(
-    () => (
-      <SegmentedControl
-        aria-label={t("hosting.sort.label")}
-        value={sort}
-        onValueChange={(v) => isHostingSort(v) && setSort(v)}
-      >
-        <SegmentedControlItem value="popular">{t("hosting.sort.popular")}</SegmentedControlItem>
-        <SegmentedControlItem value="price">{t("hosting.sort.price")}</SegmentedControlItem>
-      </SegmentedControl>
-    ),
-    [sort],
-  )
+  const tabs = {
+    label: t("hosting.sort.label"),
+    value: sort,
+    onChange: (v: string) => {
+      if (isHostingSort(v)) setSort(v)
+    },
+    items: [
+      { id: "popular", label: t("hosting.sort.popular") },
+      { id: "price", label: t("hosting.sort.price") },
+    ],
+  }
 
   const why = emptyReason(status.data)
   const statusText = off
@@ -81,13 +77,7 @@ export default function Page() {
       : undefined
 
   return (
-    <PageShell
-      section="hosting"
-      title={t("hosting.page.title")}
-      subtitle={t("hosting.page.subtitle")}
-      tabs={off ? undefined : tabs}
-      status={statusText}
-    >
+    <PageShell section="hosting" title={t("hosting.page.title")} tabs={off ? undefined : tabs} status={statusText}>
       <div className="grid max-w-220 min-w-0 content-start gap-4 px-5.5 pt-4 pb-8">
         {off ? (
           <IntegrationOffNotice

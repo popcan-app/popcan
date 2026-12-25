@@ -11,11 +11,14 @@ import { match, useLocation } from "./lib/router"
 import { useQuery } from "./lib/use-query"
 import { MCP_SIGN_IN_PATH } from "./pages/mcp-sign-in-model"
 import { ROUTES } from "./routes"
+import type { SectionId } from "./shell/sections"
 import { SessionEndWarning } from "./shell/session-end"
 import { AlertsLayer } from "./shell/alerts"
 import { Commands } from "./shell/commands"
-import { FailureLine, PageBoundary, Unreachable } from "./shell/failures"
+import { FailureLine, PageBoundary, PageFailed, Unreachable } from "./shell/failures"
+import { PageStandIn } from "./shell/page-shell"
 import { PhoneProvider } from "./shell/phone"
+import { Shell } from "./shell/shell"
 import { StatusProvider } from "./shell/status"
 
 const HelperPage = lazy(() => import("./pages/helper"))
@@ -31,6 +34,25 @@ function Loading() {
   )
 }
 
+/** What stands in the shell while the file of a page is on its way. */
+function PageLoading({ section }: { section: SectionId }) {
+  return (
+    <PageStandIn section={section}>
+      <div role="status" className="grid h-full place-items-center text-sm text-muted-foreground">
+        {t("app.loading")}
+      </div>
+    </PageStandIn>
+  )
+}
+
+function PageBroken({ section }: { section: SectionId }) {
+  return (
+    <PageStandIn section={section}>
+      <PageFailed inside />
+    </PageStandIn>
+  )
+}
+
 function LazyPage({ children }: { children: ReactNode }) {
   return (
     <PageBoundary>
@@ -39,23 +61,29 @@ function LazyPage({ children }: { children: ReactNode }) {
   )
 }
 
-function Router() {
+function Panel({ owner }: { owner?: string }) {
   const location = useLocation()
   for (const r of ROUTES) {
     const m = match(r.path, location)
     if (m) {
       const Page = r.page
       return (
-        <LazyPage key={r.section}>
-          <Page match={m} />
-        </LazyPage>
+        <Shell section={r.section} owner={owner}>
+          <PageBoundary key={r.section} fallback={<PageBroken section={r.section} />}>
+            <Suspense fallback={<PageLoading section={r.section} />}>
+              <Page match={m} />
+            </Suspense>
+          </PageBoundary>
+        </Shell>
       )
     }
   }
   return (
-    <main className="grid h-dvh place-items-center">
-      <Empty title={t("app.notFound")} />
-    </main>
+    <Shell section={undefined} owner={owner}>
+      <div className="grid h-full place-items-center">
+        <Empty title={t("app.notFound")} />
+      </div>
+    </Shell>
   )
 }
 
@@ -117,10 +145,10 @@ export function App() {
   return (
     <StatusProvider>
       <PhoneProvider>
-        <Router />
+        <Panel owner={s.data.name} />
         <Commands />
         <AlertsLayer />
-        <div className="pointer-events-none fixed inset-x-0 bottom-9 z-[61] mx-auto grid w-[min(36rem,calc(100vw-2rem))] gap-2">
+        <div className="pointer-events-none fixed inset-x-0 bottom-4 z-[61] mx-auto grid w-[min(36rem,calc(100vw-2rem))] gap-2">
           <FailureLine key={location} />
           <SessionEndWarning expires={s.data.expires} onChanged={s.reload} />
         </div>

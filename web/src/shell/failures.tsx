@@ -7,7 +7,13 @@ import { Reauth } from "./reauth"
 
 const RETRY_MS = 5_000
 
-function Screen({ children }: { children: ReactNode }) {
+function Screen({ children, inside = false }: { children: ReactNode; inside?: boolean }) {
+  if (inside)
+    return (
+      <div role="alert" className="grid h-full place-items-center p-5">
+        {children}
+      </div>
+    )
   return (
     <main role="alert" className="grid h-dvh place-items-center p-5">
       {children}
@@ -33,9 +39,9 @@ export function Unreachable({ onRetry }: { onRetry: () => void }) {
   )
 }
 
-export function PageFailed() {
+export function PageFailed({ inside = false }: { inside?: boolean }) {
   return (
-    <Screen>
+    <Screen inside={inside}>
       <Empty
         icon={<TriangleAlert />}
         title={t("app.pageFailed.title")}
@@ -52,7 +58,7 @@ export function PageFailed() {
 }
 
 /** Keeps a page whose file is gone or that breaks from taking the panel with it. */
-export class PageBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+export class PageBoundary extends Component<{ children: ReactNode; fallback?: ReactNode }, { failed: boolean }> {
   override state = { failed: false }
 
   static getDerivedStateFromError() {
@@ -60,7 +66,7 @@ export class PageBoundary extends Component<{ children: ReactNode }, { failed: b
   }
 
   override render() {
-    return this.state.failed ? <PageFailed /> : this.props.children
+    return this.state.failed ? (this.props.fallback ?? <PageFailed />) : this.props.children
   }
 }
 

@@ -10,9 +10,9 @@ import {
   Globe,
   HardDriveDownload,
   Heart,
+  House,
   KeyRound,
   LayoutGrid,
-  LayoutDashboard,
   ListChecks,
   Mail,
   MessageSquare,
@@ -65,14 +65,13 @@ export interface Section {
   placement: Placement
   pinned?: boolean
   countKey?: MessageKey
-  agent?: boolean
 }
 
 export const SECTIONS: readonly Section[] = [
-  { id: "home", path: "/", icon: LayoutDashboard, placement: "main" },
-  { id: "inbox", path: "/inbox", icon: Bell, placement: "main", countKey: "shell.count.inbox", agent: true },
+  { id: "home", path: "/", icon: House, placement: "main" },
+  { id: "inbox", path: "/inbox", icon: Bell, placement: "main" },
   { id: "phone", path: "/phone", icon: Smartphone, placement: "main" },
-  { id: "apps", path: "/apps", icon: LayoutGrid, placement: "main" },
+  { id: "apps", path: "/apps", icon: LayoutGrid, placement: "main", countKey: "apps.updates.count" },
   {
     id: "wallet",
     path: "/wallet",
@@ -80,7 +79,6 @@ export const SECTIONS: readonly Section[] = [
     placement: "yours",
     pinned: true,
     countKey: "shell.count.wallet",
-    agent: true,
   },
   { id: "mail", path: "/mail", icon: Mail, placement: "yours", pinned: true },
   { id: "sip", path: "/numbers", icon: MessageSquare, placement: "yours", pinned: true, countKey: "shell.count.sip" },
@@ -90,8 +88,6 @@ export const SECTIONS: readonly Section[] = [
     icon: Phone,
     placement: "yours",
     pinned: true,
-    countKey: "shell.count.contacts",
-    agent: true,
   },
   {
     id: "calendar",
@@ -99,14 +95,13 @@ export const SECTIONS: readonly Section[] = [
     icon: CalendarDays,
     placement: "yours",
     pinned: true,
-    countKey: "shell.count.calendar",
   },
   { id: "files", path: "/files", icon: Folder, placement: "yours", pinned: true },
-  { id: "vault", path: "/stash", icon: KeyRound, placement: "yours", pinned: true, countKey: "shell.count.vault" },
-  { id: "pages", path: "/pages", icon: PanelsTopLeft, placement: "yours", agent: true },
+  { id: "vault", path: "/stash", icon: KeyRound, placement: "yours", pinned: true },
+  { id: "pages", path: "/pages", icon: PanelsTopLeft, placement: "yours" },
   { id: "agent", path: "/agent", icon: Bot, placement: "tasks" },
-  { id: "tasks", path: "/tasks", icon: ListChecks, placement: "tasks", countKey: "shell.count.tasks" },
-  { id: "skills", path: "/skills", icon: Code, placement: "develop", countKey: "shell.count.skills" },
+  { id: "tasks", path: "/tasks", icon: ListChecks, placement: "tasks" },
+  { id: "skills", path: "/skills", icon: Code, placement: "develop" },
   { id: "agentdata", path: "/agent-data", icon: Box, placement: "develop" },
   { id: "data", path: "/apps-data", icon: Database, placement: "develop" },
   { id: "network", path: "/internet", icon: Globe, placement: "phoneSetup" },
@@ -115,7 +110,6 @@ export const SECTIONS: readonly Section[] = [
     path: "/backups",
     icon: HardDriveDownload,
     placement: "phoneSetup",
-    countKey: "shell.count.backups",
   },
   { id: "settings", path: "/settings", icon: Settings, placement: "account" },
   { id: "usage", path: "/usage", icon: Zap, placement: "account" },
@@ -126,7 +120,6 @@ export const SECTIONS: readonly Section[] = [
     path: "/achievements",
     icon: Trophy,
     placement: "account",
-    countKey: "shell.count.achievements",
   },
   { id: "support", path: "/support", icon: Heart, placement: "account" },
 ]
@@ -143,17 +136,6 @@ export function pinnedSections(prefs: Prefs | undefined): readonly Section[] {
   return sectionsIn("yours").filter((s) => (chosen ? chosen.includes(s.id) : s.pinned === true))
 }
 
-/** The value of `panel.pinned` after one section is pinned or let go. */
-export function withPin(prefs: Prefs | undefined, id: SectionId, pinned: boolean): string {
-  const now = new Set(pinnedSections(prefs).map((s) => s.id))
-  if (pinned) now.add(id)
-  else now.delete(id)
-  return sectionsIn("yours")
-    .filter((s) => now.has(s.id))
-    .map((s) => s.id)
-    .join(",")
-}
-
 export function sectionOf(id: SectionId): Section {
   const s = SECTIONS.find((x) => x.id === id)
   if (!s) throw new Error(`unknown section ${id}`)
@@ -164,4 +146,17 @@ export function sectionForPath(pathname: string): Section | undefined {
   const path = pathname.split("?")[0] ?? "/"
   if (path === "/") return sectionOf("home")
   return SECTIONS.find((s) => s.path !== "/" && (path === s.path || path.startsWith(`${s.path}/`)))
+}
+
+export type ShellMode = "everyday" | "develop"
+
+export function modeOf(id: SectionId): ShellMode {
+  return sectionOf(id).placement === "develop" ? "develop" : "everyday"
+}
+
+/** The page the mode switch opens: the last one seen in that mode, else its first. */
+export function pageOfMode(mode: ShellMode, last: string | null): string {
+  const section = last?.startsWith("/") && !last.startsWith("//") ? sectionForPath(last) : undefined
+  if (last && section && modeOf(section.id) === mode) return last
+  return mode === "develop" ? "/skills" : "/"
 }

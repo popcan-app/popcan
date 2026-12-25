@@ -753,7 +753,6 @@ export default function AgentPage({ match }: RouteProps) {
     <PageShell
       section="agent"
       title={t("agentp.title")}
-      subtitle={t("agentp.subtitle")}
       tabs={
         <SegmentedControl aria-label={t("agentp.view")} value={tab} onValueChange={(v) => setTab(v as AgentTab)}>
           <SegmentedControlItem value="chats">{t("agent.chats.title")}</SegmentedControlItem>

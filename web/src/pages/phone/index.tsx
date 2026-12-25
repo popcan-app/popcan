@@ -32,7 +32,10 @@ import {
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
 import { bytes, dateTime } from "../../lib/format"
+import { navigate } from "../../lib/router"
 import { useQuery } from "../../lib/use-query"
+import { LowSpace } from "../../shell/inbox-bell"
+import { useShellStatus } from "../../shell/status"
 import { errorText, faultText, hasFault, needsStart, phoneLine, phoneTrouble, troubleText } from "../apps-model"
 import { phonePath, type PhonePart } from "../phone-view"
 import { ErrorLine, useAct } from "../../lib/act"
@@ -76,6 +79,7 @@ const ASKS = {
 type Ask = keyof typeof ASKS
 
 function Main({ device, overview, live, prefs, prefsError, setPrefs, reload }: PhoneProps) {
+  const server = useShellStatus().data
   const [asked, setAsked] = useState<Ask>()
   const [placing, setPlacing] = useState(false)
   const [note, setNote] = useState<string>()
@@ -123,6 +127,7 @@ function Main({ device, overview, live, prefs, prefsError, setPrefs, reload }: P
     <>
       <AppHeader {...kitProps.appHeader} title={t("apps.phone.title")} subtitle={phoneLine(overview.phone)} />
       <Page>
+        <LowSpace status={server} go={navigate} />
         {trouble && busy !== "update" && !device.work ? (
           <Callout
             tone={trouble === "failed" ? "danger" : "neutral"}

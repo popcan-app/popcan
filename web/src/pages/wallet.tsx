@@ -624,7 +624,7 @@ export default function WalletPage() {
     ? t("wallet.page.status", { items: summary.data?.total ?? 0, needs: needs.length, amount: monthly })
     : t("wallet.page.statusShort", { items: summary.data?.total ?? 0, needs: needs.length })
   return (
-    <PageShell section="wallet" subtitle={t("wallet.page.subtitle")} actions={actions} status={status}>
+    <PageShell section="wallet" actions={actions} status={status}>
       <div className="flex h-full min-h-0 min-w-0 flex-col">
         {needs.length > 0 ? (
           <section

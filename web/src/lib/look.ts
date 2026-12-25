@@ -35,3 +35,9 @@ export function syncLook(setting: string | undefined): void {
 export function applyInitialLook(): void {
   applyLook(document.documentElement, resolveLook(storedLook(), prefersDark()))
 }
+
+/** The look the light and dark switch goes to from the one that is shown. */
+export function otherLook(): LookId {
+  const shown = findLook(document.documentElement.getAttribute("data-look") ?? "")
+  return shown?.scheme === "dark" ? defaultLook.light : defaultLook.dark
+}

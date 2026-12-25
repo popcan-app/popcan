@@ -5,7 +5,6 @@ import {
   DialogContent,
   Empty,
   Field,
-  IconButton,
   LoadError,
   Panel,
   Skeleton,
@@ -13,7 +12,7 @@ import {
   TextButton,
   Textarea,
 } from "@popcan/ui"
-import { ArrowLeft, Code, PanelsTopLeft, Settings2, Sparkles } from "lucide-react"
+import { Code, PanelsTopLeft, Settings2, Sparkles } from "lucide-react"
 import type { CaptureStatus } from "@popcan/ui"
 import { useState } from "react"
 import {
@@ -91,19 +90,17 @@ function PageList() {
   const now = useNow(LOOK_MS)
   const q = useQuery("pages-list", () => pagesList(), LOOK_MS)
   useWidgetEvents(q.reload)
-  const ask = (
-    <Button variant="agent" size="sm" onClick={askForPage}>
-      <Sparkles aria-hidden />
-      {t("pages.ask.button")}
-    </Button>
-  )
+  const ask = [
+    {
+      id: "ask",
+      label: t("pages.ask.button"),
+      icon: <Sparkles aria-hidden />,
+      variant: "agent" as const,
+      onSelect: askForPage,
+    },
+  ]
   return (
-    <PageShell
-      section="pages"
-      subtitle={t("pages.subtitle")}
-      status={q.data && t("pages.status", { count: q.data.length })}
-      actions={ask}
-    >
+    <PageShell section="pages" status={q.data && t("pages.status", { count: q.data.length })} actions={ask}>
       <div className="px-4.5 py-4">
         {q.error && !q.data ? (
           <LoadError {...kitProps.loadError} title={t("app.error")} onRetry={q.reload} />
@@ -114,7 +111,12 @@ function PageList() {
             icon={<PanelsTopLeft />}
             title={t("pages.empty.title")}
             description={t("pages.empty.description")}
-            action={ask}
+            action={
+              <Button variant="agent" size="sm" onClick={askForPage}>
+                <Sparkles aria-hidden />
+                {t("pages.ask.button")}
+              </Button>
+            }
           />
         ) : (
           <ul className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-3.5">
@@ -316,31 +318,37 @@ function OnePage({ skill, name, params }: { skill: string; name: string; params:
   useWidgetEvents(changed)
   const page = q.data
   const toSkill = skillPath(skill)
+  const actions = [
+    ...(page?.settings
+      ? [
+          {
+            id: "settings",
+            label: t("views.settings.open"),
+            icon: <Settings2 aria-hidden />,
+            iconOnly: true,
+            onSelect: () => setSettings(true),
+          },
+        ]
+      : []),
+    ...(toSkill
+      ? [
+          {
+            id: "skill",
+            label: t("ui.widgetLookMenu.openSkillLabel"),
+            icon: <Code aria-hidden />,
+            iconOnly: true,
+            onSelect: () => navigate(toSkill),
+          },
+        ]
+      : []),
+  ]
   return (
     <PageShell
       section="pages"
       title={page && <bdi>{page.title}</bdi>}
-      subtitle={page?.description && <bdi>{page.description}</bdi>}
-      leading={
-        <IconButton label={t("pages.back")} onClick={() => navigate("/pages")}>
-          <ArrowLeft className="rtl:-scale-x-100" />
-        </IconButton>
-      }
+      onBack={() => navigate("/pages")}
       status={page?.renderedAt ? t("skillsp.view.drawnAt", { time: when(page.renderedAt, now) }) : undefined}
-      actions={
-        <>
-          {page?.settings && (
-            <IconButton label={t("views.settings.open")} onClick={() => setSettings(true)}>
-              <Settings2 />
-            </IconButton>
-          )}
-          {toSkill && (
-            <IconButton label={t("ui.widgetLookMenu.openSkillLabel")} onClick={() => navigate(toSkill)}>
-              <Code />
-            </IconButton>
-          )}
-        </>
-      }
+      actions={actions}
     >
       <div className="grid min-w-0 content-start gap-4 px-4.5 py-4">
         {q.error && !page ? (
@@ -349,6 +357,11 @@ function OnePage({ skill, name, params }: { skill: string; name: string; params:
           <Skeleton className="h-24 w-full" />
         ) : (
           <>
+            {page.description && (
+              <p className="text-sm text-muted-foreground" dir="auto">
+                {page.description}
+              </p>
+            )}
             {page.paused && <Callout tone="warn">{t("pages.paused.description")}</Callout>}
             {page.error && (
               <Callout tone="warn">

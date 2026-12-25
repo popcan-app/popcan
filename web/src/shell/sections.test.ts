@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { PINNED_KEY, pinnedSections, SECTIONS, sectionsIn, withPin } from "./sections"
+import { modeOf, pageOfMode, PINNED_KEY, pinnedSections, SECTIONS, sectionsIn } from "./sections"
 
 const ids = (list: readonly { id: string }[]) => list.map((s) => s.id)
 
@@ -19,11 +19,14 @@ test("every section of Yours but Pages is pinned until the owner chooses", () =>
   expect(pinnedSections({ [PINNED_KEY]: "" })).toEqual([])
 })
 
-test("a pin is added and taken away in the order of the sections", () => {
-  const all = withPin(undefined, "pages", true)
-  expect(all).toBe(ids(sectionsIn("yours")).join(","))
-  expect(withPin({ [PINNED_KEY]: "vault" }, "wallet", true)).toBe("wallet,vault")
-  expect(withPin({ [PINNED_KEY]: "vault" }, "vault", false)).toBe("")
+test("the mode follows the section, and the switch opens the last page of the other mode", () => {
+  expect(ids(SECTIONS.filter((s) => modeOf(s.id) === "develop"))).toEqual(["skills", "agentdata", "data"])
+  expect(pageOfMode("develop", null)).toBe("/skills")
+  expect(pageOfMode("develop", "/skills/shop/index.ts")).toBe("/skills/shop/index.ts")
+  expect(pageOfMode("develop", "/wallet")).toBe("/skills")
+  expect(pageOfMode("everyday", "/tasks/t1?run=r1")).toBe("/tasks/t1?run=r1")
+  for (const bad of ["//example.com", "https://example.com", "/nowhere", "/skills"])
+    expect(pageOfMode("everyday", bad)).toBe("/")
 })
 
 test("the server knows the same sections and the same default", async () => {

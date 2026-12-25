@@ -441,7 +441,6 @@ export default function UsagePage() {
     <PageShell
       section="usage"
       title={t("usage.page.title")}
-      subtitle={t("usage.page.subtitle")}
       status={t("usage.page.status", { cost: money(cost), period: periodName })}
     >
       <div className="grid max-w-245 min-w-0 gap-2 px-4.5 py-4">

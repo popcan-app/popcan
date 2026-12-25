@@ -4,8 +4,6 @@ import {
   NewsArticle,
   NewsList,
   PhoneLayout,
-  SegmentedControl,
-  SegmentedControlItem,
   SettingsGroup,
   SettingsRow,
   Switch,
@@ -96,26 +94,16 @@ export default function Page() {
   if (!data) state = q.error ? "error" : "loading"
   else if (!off && items.length === 0 && filter === "all" && (why === "portal" || failed)) state = "error"
 
-  const tabs = useMemo(
-    () => (
-      <SegmentedControl
-        aria-label={t("news.filter.label")}
-        value={filter}
-        onValueChange={(v) => {
-          if (!isNewsFilter(v)) return
-          setFilter(v)
-          setOpened(undefined)
-        }}
-      >
-        {NEWS_FILTERS.map((f) => (
-          <SegmentedControlItem key={f} value={f}>
-            {t(NEWS_FILTER_LABELS[f])}
-          </SegmentedControlItem>
-        ))}
-      </SegmentedControl>
-    ),
-    [filter],
-  )
+  const tabs = {
+    label: t("news.filter.label"),
+    value: filter,
+    onChange: (v: string) => {
+      if (!isNewsFilter(v)) return
+      setFilter(v)
+      setOpened(undefined)
+    },
+    items: NEWS_FILTERS.map((f) => ({ id: f, label: t(NEWS_FILTER_LABELS[f]) })),
+  }
 
   const refreshButton = st?.pinned ? (
     <Button size="sm" variant="flat" disabled={busy} onClick={() => void refresh()}>
@@ -123,6 +111,18 @@ export default function Page() {
       {t("newsp.refresh")}
     </Button>
   ) : undefined
+  const actions =
+    st?.pinned && !off && items.length > 0
+      ? [
+          {
+            id: "refresh",
+            label: t("newsp.refresh"),
+            icon: <RefreshCw aria-hidden />,
+            disabled: busy,
+            onSelect: () => void refresh(),
+          },
+        ]
+      : undefined
 
   let emptyTitle = t("news.list.empty.title")
   let emptyDescription = t("news.list.empty.description")
@@ -145,10 +145,9 @@ export default function Page() {
     <PageShell
       section="news"
       title={t("news.title")}
-      subtitle={t("news.subtitle")}
       tabs={off ? undefined : tabs}
       status={statusText}
-      actions={!off && items.length > 0 ? refreshButton : undefined}
+      actions={actions}
     >
       <PhoneLayout
         {...kitProps.phoneLayout}

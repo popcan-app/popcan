@@ -72,6 +72,8 @@ import { when } from "../lib/format"
 import { navigate } from "../lib/router"
 import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
+import { useAskedRun } from "../shell/asked-run"
+import { WatchRun } from "../shell/watch-run"
 import { PageShell } from "../shell/page-shell"
 import { needsReauth, Reauth } from "../shell/reauth"
 import { settingMap } from "./agent-model"
@@ -655,6 +657,7 @@ function RunInspector({
       )}
       <InspectorGroup>
         <div className="flex min-w-0 flex-wrap gap-2">
+          <WatchRun id={run.id} />
           {run.status === "running" || run.status === "queued" || run.status === "waiting" ? (
             <Button variant="danger-ghost" onClick={onStop}>
               <Square aria-hidden />
@@ -814,7 +817,7 @@ export default function TasksPage({ match }: RouteProps) {
   const now = useNow(15_000)
   const [filter, setFilter] = useState<Filter>("all")
   const selectedId = taskRoute(match.params.id)
-  const [runId, setRunId] = useState<string>()
+  const [runId, setRunId] = useAskedRun(match.query)
   const [newOpen, setNewOpen] = useState(false)
   const [actionError, setActionError] = useState<string>()
   const list = useQuery("tasks", () => tasksList(), 15_000)
@@ -887,24 +890,25 @@ export default function TasksPage({ match }: RouteProps) {
     <PageShell
       section="tasks"
       title={t("tasks.page.title")}
-      subtitle={t("tasks.page.subtitle")}
-      tabs={
-        <SegmentedControl
-          aria-label={t("tasks.filter.label")}
-          value={filter}
-          onValueChange={(v) => setFilter(v as Filter)}
-        >
-          <SegmentedControlItem value="all">{t("common.filter.all")}</SegmentedControlItem>
-          <SegmentedControlItem value="script">{t("tasks.filter.scripts")}</SegmentedControlItem>
-          <SegmentedControlItem value="agent">{t("tasks.filter.agents")}</SegmentedControlItem>
-        </SegmentedControl>
-      }
-      actions={
-        <Button variant="primary" onClick={() => setNewOpen(true)}>
-          <Plus aria-hidden />
-          <span className="truncate">{t("tasks.page.new")}</span>
-        </Button>
-      }
+      tabs={{
+        label: t("tasks.filter.label"),
+        value: filter,
+        onChange: (v) => setFilter(v as Filter),
+        items: [
+          { id: "all", label: t("common.filter.all") },
+          { id: "script", label: t("tasks.filter.scripts") },
+          { id: "agent", label: t("tasks.filter.agents") },
+        ],
+      }}
+      actions={[
+        {
+          id: "new",
+          label: t("tasks.page.new"),
+          icon: <Plus aria-hidden />,
+          variant: "primary",
+          onSelect: () => setNewOpen(true),
+        },
+      ]}
       inspector={inspector}
       inspectorLabel={t("tasks.page.inspectorLabel")}
       status={<span className="tabular-nums">{t("tasks.page.status", { active, running })}</span>}

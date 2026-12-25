@@ -296,12 +296,16 @@ export default function Page() {
     </div>
   )
 
-  const actions = (
-    <Button variant="primary" onClick={() => void backUp()} disabled={busy || st?.running}>
-      <HardDriveDownload aria-hidden />
-      {t("backups.page.backUpNow")}
-    </Button>
-  )
+  const actions = [
+    {
+      id: "back-up",
+      label: t("backups.page.backUpNow"),
+      icon: <HardDriveDownload aria-hidden />,
+      variant: "primary" as const,
+      disabled: busy || st?.running,
+      onSelect: () => void backUp(),
+    },
+  ]
 
   const lastNote =
     last && last.finished && last.finished > seen && !st?.restoring
@@ -318,7 +322,6 @@ export default function Page() {
   return (
     <PageShell
       section="backups"
-      subtitle={t("backups.page.subtitleServer")}
       actions={actions}
       inspector={inspector}
       inspectorLabel={t("backups.settings.label")}

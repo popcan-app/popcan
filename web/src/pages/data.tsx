@@ -425,7 +425,6 @@ function Workspace({
   return (
     <PageShell
       section="data"
-      subtitle={t("data.page.subtitle")}
       tabs={tabs}
       status={status}
       inspector={

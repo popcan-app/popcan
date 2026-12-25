@@ -248,7 +248,7 @@ export default function Page() {
   }
 
   return (
-    <PageShell section="support" title={t("support.page.title")} subtitle={t("support.page.subtitle")}>
+    <PageShell section="support" title={t("support.page.title")}>
       {body}
     </PageShell>
   )

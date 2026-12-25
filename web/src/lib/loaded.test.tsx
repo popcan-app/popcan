@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { NeedsYou, Today } from "../pages/home"
 import { InboxSettings } from "../pages/inbox-settings"
 import { NoFile } from "../pages/skills"
+import { StatusProvider } from "../shell/status"
 import { Loaded } from "./loaded"
 import type { Query } from "./use-query"
 
@@ -34,7 +35,7 @@ test("Home and the standing permissions load before they say there is nothing", 
     [<InboxSettings key="i" />, "No steps are allowed always"],
   ] as const
   for (const [page, empty] of pages) {
-    const html = renderToStaticMarkup(page)
+    const html = renderToStaticMarkup(<StatusProvider>{page}</StatusProvider>)
     expect(html).toContain("Loading")
     expect(html).not.toContain(empty)
   }

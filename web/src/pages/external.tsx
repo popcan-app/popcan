@@ -7,7 +7,7 @@ import { sectionOf, type SectionId } from "../shell/sections"
 export function NeedsIntegration({ section, what }: { section: SectionId; what: "mail" | "numbers" }) {
   const Icon = sectionOf(section).icon
   return (
-    <PageShell section={section} subtitle={t(`app.external.${what}.subtitle`)}>
+    <PageShell section={section}>
       <div className="grid h-full place-items-center p-6">
         <Empty
           icon={<Icon />}

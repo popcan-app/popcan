@@ -105,19 +105,24 @@ export function applyPrefs(root: HTMLElement, prefs: Prefs | undefined): void {
   setHourCycle(prefs["panel.timeFormat"] === "12" ? "h12" : "h23")
 }
 
-export function readLastPage(): string | null {
+function lastPageKey(mode: string | undefined): string {
+  return mode ? `${LAST_PAGE_KEY}.${mode}` : LAST_PAGE_KEY
+}
+
+/** The last page, of the whole panel or of one of its modes. */
+export function readLastPage(mode?: string): string | null {
   try {
-    return localStorage.getItem(LAST_PAGE_KEY)
+    return localStorage.getItem(lastPageKey(mode))
   } catch {
     return null
   }
 }
 
-export function rememberPage(path: string): void {
+export function rememberPage(path: string, mode?: string): void {
   try {
-    localStorage.setItem(LAST_PAGE_KEY, path)
+    localStorage.setItem(lastPageKey(mode), path)
   } catch {
-    // storage is off; "last page" then opens the Overview
+    // storage is off; "last page" then opens Home
   }
 }
 

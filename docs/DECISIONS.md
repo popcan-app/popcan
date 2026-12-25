@@ -3464,3 +3464,17 @@ The owner chose the redesign on 2026-12-23; the details here were decided by the
 - **`panel.openOn`** has `phone` in place of `devices`, and the sidebar is 264 px wide by default. A saved width stays.
 - **Settings › Agents** lists links until the agent settings move there.
 - **Not verified**: the panel in a browser.
+
+## 322. One quiet sidebar with two modes, and a shell that stays (2026-12-25, amends 161, 321)
+
+The owner chose the redesign on 2026-12-23; the details here were decided by the agent and may be revisited.
+
+- **The shell is mounted once and pages change inside it.** A page gives its header and its inspector to `PageShell`, which draws them in the shell's places. So the title takes the focus after a change of section, the menu of a narrow window closes the same way everywhere, and the banner is read out once. While a page's file loads, or when it breaks, the sidebar stays and the header has the section's name. Rejected: a shell in every page as before, which started again with each page.
+- **The mode follows the address.** Skills, Agent data and App databases are Develop, everything else is the other mode. The switch opens the last page seen in the other mode. An address with the dialog for a new skill is not remembered.
+- **The bell counts what waits for the owner**, not what is unread; the popover names both. Little space on the server is one more thing that waits, there, on Home and on the phone's page. The limit is the one the cleaning of old data has (`retention.diskPercent`).
+- **Tasks are chats and runs in one list of 8**, newest first; what still goes on stays in the list even when it is older. Listed are the runs the owner, a token or a task started. Not listed are drafts, runs that were continued as others, and runs of widgets, pages, visitors and of a chat, which has a row of its own. A run opens under its task, else under its skill, with `?run=<id>`. When chats or runs cannot be read, the list says so.
+- **A queued run looks like a waiting one and is named "In the queue"**, and a stopped one like a done one, named "Stopped": the kit has four states.
+- **Internet and Backups light up Phone** in the sidebar. They are found through the search until they are part of the phone's setup.
+- **The look switch goes between the default light and the default dark look.** Any other look is chosen in Settings as before.
+- **Gone from the frame:** the status bar and the activity panel. The state of the connection is the banner, the phone has a dot, live runs are in Tasks and a run that works has "Watch" where it is shown, what comes next is on the Tasks page, free space is on Home, and the line a page had in the status bar is beside its title. One-line descriptions under titles that never changed are gone.
+- **Not verified**: the panel in a browser, on a narrow screen, right to left and with large text.

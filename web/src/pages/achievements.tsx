@@ -1,15 +1,4 @@
-import {
-  AchievementCard,
-  AsyncView,
-  Button,
-  Empty,
-  IntegrationOffNotice,
-  LevelCard,
-  LoadError,
-  SegmentedControl,
-  SegmentedControlItem,
-  Tag,
-} from "@popcan/ui"
+import { AchievementCard, AsyncView, Button, Empty, IntegrationOffNotice, LevelCard, LoadError, Tag } from "@popcan/ui"
 import { RefreshCw, Trophy } from "lucide-react"
 import { useMemo, useState } from "react"
 import { linkAchievements, linkRefresh, linkStatus, type LinkAchievement } from "../api/api.gen"
@@ -94,19 +83,15 @@ export default function Page() {
     status.reload()
   }
 
-  const tabs = useMemo(
-    () =>
-      tabsList.length > 2 ? (
-        <SegmentedControl aria-label={t("achievements.category.label")} value={tab} onValueChange={setCategory}>
-          {tabsList.map((c) => (
-            <SegmentedControlItem key={c} value={c}>
-              {categoryLabel(c)}
-            </SegmentedControlItem>
-          ))}
-        </SegmentedControl>
-      ) : undefined,
-    [tabsList, tab],
-  )
+  const tabs =
+    tabsList.length > 2 && !data?.off
+      ? {
+          label: t("achievements.category.label"),
+          value: tab,
+          onChange: setCategory,
+          items: tabsList.map((c) => ({ id: c, label: categoryLabel(c) })),
+        }
+      : undefined
 
   const refreshButton = status.data?.pinned ? (
     <Button size="sm" variant="flat" disabled={busy || data?.off} onClick={() => void refresh()}>
@@ -114,6 +99,18 @@ export default function Page() {
       {t("achievements.refresh")}
     </Button>
   ) : undefined
+  const actions =
+    status.data?.pinned && data && !data.off && items.length > 0
+      ? [
+          {
+            id: "refresh",
+            label: t("achievements.refresh"),
+            icon: <RefreshCw aria-hidden />,
+            disabled: busy,
+            onSelect: () => void refresh(),
+          },
+        ]
+      : undefined
 
   const why = emptyReason(status.data)
   const lv = data ? levelOf(data.points, data.maxPoints) : undefined
@@ -188,11 +185,11 @@ export default function Page() {
     <PageShell
       section="achievements"
       title={t("achievements.page.title")}
-      subtitle={
+      status={
         data && !data.off ? t("achievements.page.subtitle", { points: data.points, max: data.maxPoints }) : undefined
       }
-      tabs={data?.off ? undefined : tabs}
-      actions={data && !data.off && items.length > 0 ? refreshButton : undefined}
+      tabs={tabs}
+      actions={actions}
     >
       {body}
     </PageShell>

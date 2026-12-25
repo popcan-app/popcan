@@ -8,13 +8,11 @@ import {
   MessageList,
   MessageView,
   PhoneLayout,
-  SegmentedControl,
-  SegmentedControlItem,
   Tag,
   type MailMessageSummary as KitSummary,
 } from "@popcan/ui"
 import { KeyRound, Smartphone, TriangleExclamationPoint } from "lucide-react"
-import { useMemo, useState, type ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 import {
   codesList,
   mailAccountsList,
@@ -257,15 +255,15 @@ export default function Page() {
     accounts.reload()
     codes.reload()
   }
-  const tabs = useMemo(
-    () => (
-      <SegmentedControl aria-label={t("inbox.mail.tabs.label")} value={tab} onValueChange={(v) => setTab(v as Tab)}>
-        <SegmentedControlItem value="mail">{t("inbox.mail.tabs.mail")}</SegmentedControlItem>
-        <SegmentedControlItem value="accounts">{t("inbox.mail.tabs.accounts")}</SegmentedControlItem>
-      </SegmentedControl>
-    ),
-    [tab],
-  )
+  const tabs = {
+    label: t("inbox.mail.tabs.label"),
+    value: tab,
+    onChange: (v: string) => setTab(v as Tab),
+    items: [
+      { id: "mail", label: t("inbox.mail.tabs.mail") },
+      { id: "accounts", label: t("inbox.mail.tabs.accounts") },
+    ],
+  }
   let body: ReactNode
   if (accounts.error && !accounts.data) body = <LoadError {...kitProps.loadError} onRetry={accounts.reload} />
   else if (!accounts.data) body = null
@@ -275,7 +273,6 @@ export default function Page() {
     <PageShell
       section="mail"
       title={t("inbox.mail.title")}
-      subtitle={t("mailp.subtitle")}
       tabs={tabs}
       status={t("mailp.status", { synced, total: items.length })}
     >

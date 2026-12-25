@@ -88,14 +88,18 @@ import { ApiError } from "../api/request"
 import { t, tOr } from "../i18n"
 import { useAct } from "../lib/act"
 import { when } from "../lib/format"
-import { held, useHeld } from "../lib/held"
+import { useHeld } from "../lib/held"
 import { Loaded } from "../lib/loaded"
 import { navigate } from "../lib/router"
 import { useNow } from "../lib/use-now"
 import { useQuery, type Query } from "../lib/use-query"
 import { ViewSettingsDialog } from "../lib/view-settings-dialog"
 import type { RouteProps } from "../routes"
+import { useAskedRun } from "../shell/asked-run"
+import { WatchRun } from "../shell/watch-run"
 import { PageShell } from "../shell/page-shell"
+import { asksForNew, skillFileOf } from "./skills-address"
+import { heldEdits } from "./skills-edits"
 import { kit, kitProps } from "../i18n/kit.gen"
 import { VariantsView } from "../cards/variants"
 import { readVariantSet } from "../cards/variants-model"
@@ -884,8 +888,6 @@ export function NoFile({ list, files }: { list: Query<unknown>; files: Query<unk
   return <Empty title={t("skillsp.empty.title")} description={t("skillsp.empty.description")} />
 }
 
-const heldEdits = held<Edits>({}, (all) => Object.keys(all).length > 0)
-
 const setSlug = (next: string | undefined) => navigate(skillPath(next))
 
 export default function SkillsPage({ match }: RouteProps) {
@@ -928,7 +930,7 @@ export default function SkillsPage({ match }: RouteProps) {
   const [reviewing, setReviewing] = useState<SkillReview>()
   const [side, setSide] = useState<Side>("info")
   const [bottom, setBottom] = useState<BottomPanelTab>("runs")
-  const [runId, setRunId] = useState<string>()
+  const [runId, setRunId] = useAskedRun(match.query)
   const [tracing, setTracing] = useState<string>()
   const [newOpen, setNewOpen] = useState(false)
   const [folderOpen, setFolderOpen] = useState(false)
@@ -964,6 +966,12 @@ export default function SkillsPage({ match }: RouteProps) {
     setActive(id)
     setExpanded([...new Set([...expanded, ...foldersOf(id)])])
     if (!tabs.includes(id)) setTabs([...tabs, id])
+  }
+  const asked = skillFileOf(match.params["*"])
+  const [taken, setTaken] = useState<string>()
+  if (asked !== taken && (!asked?.includes("/") || exists(asked))) {
+    setTaken(asked)
+    if (asked?.includes("/")) open(asked)
   }
   const startReview = () => {
     if (!review || review.files.length === 0) return
@@ -1028,7 +1036,6 @@ export default function SkillsPage({ match }: RouteProps) {
     <PageShell
       section="skills"
       title={t("skillsp.title")}
-      subtitle={t("skillsp.subtitle")}
       inspector={
         skill ? (
           <div className="grid min-w-0 content-start">
@@ -1305,6 +1312,7 @@ export default function SkillsPage({ match }: RouteProps) {
               actions={
                 run && bottom === "output" ? (
                   <div className="flex min-w-0 items-center gap-1.5">
+                    <WatchRun id={run.id} />
                     <RepairButton key={run.id} run={run} onStarted={runs.reload} />
                     {run.work && (
                       <Button size="sm" variant="ghost" onClick={() => setTracing(run.id)}>
@@ -1377,8 +1385,11 @@ export default function SkillsPage({ match }: RouteProps) {
         />
       )}
       <NewSkillDialog
-        open={newOpen}
-        onOpenChange={setNewOpen}
+        open={newOpen || asksForNew(match.query)}
+        onOpenChange={(next) => {
+          setNewOpen(next)
+          if (!next && asksForNew(match.query)) navigate(skillPath(slug), true)
+        }}
         taken={skills.map((s) => s.slug)}
         onCreated={(s) => {
           list.reload()

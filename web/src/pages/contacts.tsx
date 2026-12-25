@@ -1002,21 +1002,20 @@ export default function Page() {
   const count = useQuery("contacts-count", () => contactsList({ limit: 1 }))
   const syncStatus = useSyncStatus()
   const sync = syncStatus.data
-  const tabs = useMemo(
-    () => (
-      <SegmentedControl aria-label={t("inbox.contacts.tabs.label")} value={tab} onValueChange={(v) => setTab(v as Tab)}>
-        <SegmentedControlItem value="people">{t("inbox.contacts.tabs.people")}</SegmentedControlItem>
-        <SegmentedControlItem value="calls">{t("inbox.contacts.tabs.calls")}</SegmentedControlItem>
-        <SegmentedControlItem value="access">{t("inbox.contacts.tabs.access")}</SegmentedControlItem>
-      </SegmentedControl>
-    ),
-    [tab],
-  )
+  const tabs = {
+    label: t("inbox.contacts.tabs.label"),
+    value: tab,
+    onChange: (v: string) => setTab(v as Tab),
+    items: [
+      { id: "people", label: t("inbox.contacts.tabs.people") },
+      { id: "calls", label: t("inbox.contacts.tabs.calls") },
+      { id: "access", label: t("inbox.contacts.tabs.access") },
+    ],
+  }
   return (
     <PageShell
       section="contacts"
       title={t("inbox.contacts.title")}
-      subtitle={t("inbox.contacts.subtitle")}
       tabs={tabs}
       status={t("inbox.contacts.status", {
         contacts: count.data?.total ?? 0,

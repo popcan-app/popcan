@@ -4,7 +4,6 @@ import {
   ApprovalCard,
   Button,
   Empty,
-  IconButton,
   IconTile,
   LoadError,
   MessageThread,
@@ -13,8 +12,6 @@ import {
   PhoneLayout,
   OptionPrompt,
   ReplyComposer,
-  SegmentedControl,
-  SegmentedControlItem,
   type AppIconProps,
   type NotificationLevel,
   type PromptAnswer,
@@ -32,7 +29,7 @@ import {
   Settings,
   ShieldAlert,
 } from "lucide-react"
-import { useMemo, useState, type ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 import {
   inboxAction,
   inboxAnswer,
@@ -427,45 +424,34 @@ function InboxView({ match }: RouteProps) {
     const next = rest[index] ?? rest[index - 1]
     navigate(next ? `/inbox/${next.id}` : "/inbox")
   }
-  const tabs = useMemo(
-    () => (
-      <SegmentedControl
-        aria-label={t("inbox.filter.label")}
-        value={filter}
-        onValueChange={(v) => setFilter(v as Filter)}
-      >
-        {filters.map((f) => (
-          <SegmentedControlItem key={f.value} value={f.value}>
-            {t(f.label)}
-          </SegmentedControlItem>
-        ))}
-      </SegmentedControl>
-    ),
-    [filter],
-  )
-  const actions = (
-    <>
-      <IconButton label={t("inbox.markAllRead")} onClick={() => void attempt(() => inboxReadAll().then(reload))}>
-        <CheckCheck aria-hidden />
-      </IconButton>
-      <IconButton label={t("inbox.settings")} onClick={() => navigate(settingsPath)}>
-        <Settings aria-hidden />
-      </IconButton>
-    </>
-  )
+  const tabs = {
+    label: t("inbox.filter.label"),
+    value: filter,
+    onChange: (v: string) => setFilter(v as Filter),
+    items: filters.map((f) => ({ id: f.value, label: t(f.label) })),
+  }
+  const actions = [
+    {
+      id: "read",
+      label: t("inbox.markAllRead"),
+      icon: <CheckCheck aria-hidden />,
+      iconOnly: true,
+      onSelect: () => void attempt(() => inboxReadAll().then(reload)),
+    },
+    {
+      id: "settings",
+      label: t("inbox.settings"),
+      icon: <Settings aria-hidden />,
+      iconOnly: true,
+      onSelect: () => navigate(settingsPath),
+    },
+  ]
   const counts = list.data?.counts
   const status = counts ? (
     <span className="tabular-nums">{t("inbox.status", { needs: counts.needs, unread: counts.unread })}</span>
   ) : null
   return (
-    <PageShell
-      section="inbox"
-      title={t("inbox.title")}
-      subtitle={t("inbox.subtitle")}
-      tabs={tabs}
-      actions={actions}
-      status={status}
-    >
+    <PageShell section="inbox" title={t("inbox.title")} tabs={tabs} actions={actions} status={status}>
       <PhoneLayout
         {...kitProps.phoneLayout}
         view={selected ? "detail" : "list"}

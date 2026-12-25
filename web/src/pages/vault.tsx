@@ -592,7 +592,6 @@ export default function VaultPage({ match }: RouteProps) {
   return (
     <PageShell
       section="vault"
-      subtitle={t("stash.page.subtitleEncrypted")}
       actions={actions}
       status={t("stash.page.status", { entries: total, passwords: counts.password ?? 0 })}
       inspector={inspector}

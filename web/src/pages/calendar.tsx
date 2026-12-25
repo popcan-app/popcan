@@ -7,13 +7,10 @@ import {
   Empty,
   EventDetailDialog,
   Field,
-  IconButton,
   Input,
   MonthGrid,
   PastDeck,
   PhoneLayout,
-  SegmentedControl,
-  SegmentedControlItem,
   Textarea,
   WeekGrid,
   YearGrid,
@@ -31,7 +28,7 @@ import {
   type ZoneOffset,
 } from "@popcan/ui"
 import { CalendarDays, ChevronLeft, ChevronRight, Download, Plus, RefreshCw, Upload } from "lucide-react"
-import { useMemo, useState } from "react"
+import { useState } from "react"
 import {
   calendarCreate,
   calendarDelete,
@@ -208,23 +205,43 @@ export default function Page() {
   }
   const fail = (e: unknown) =>
     setNote(e instanceof ApiError && e.status === 503 ? t("calendar.sync.unavailable") : t("app.error"))
-  const viewSwitch = useMemo(
-    () => (
-      <SegmentedControl
-        aria-label={t("calendar.view")}
-        value={mode}
-        onValueChange={(v) => {
-          setMode(v as CalendarMode)
-          setPane("detail")
-        }}
-      >
-        <SegmentedControlItem value="week">{t("calendar.mode.week")}</SegmentedControlItem>
-        <SegmentedControlItem value="month">{t("calendar.mode.month")}</SegmentedControlItem>
-        <SegmentedControlItem value="year">{t("calendar.mode.year")}</SegmentedControlItem>
-      </SegmentedControl>
-    ),
-    [mode],
-  )
+  const tabs = {
+    label: t("calendar.view"),
+    value: mode,
+    onChange: (v: string) => {
+      setMode(v as CalendarMode)
+      setPane("detail")
+    },
+    items: [
+      { id: "week", label: t("calendar.mode.week") },
+      { id: "month", label: t("calendar.mode.month") },
+      { id: "year", label: t("calendar.mode.year") },
+    ],
+  }
+  const actions = [
+    {
+      id: "previous",
+      label: t("calendar.previous"),
+      icon: <ChevronLeft aria-hidden className="rtl:rotate-180" />,
+      iconOnly: true,
+      onSelect: () => show(shiftAnchor(mode, anchor, -1)),
+    },
+    { id: "today", label: t("common.time.today"), onSelect: () => show(today) },
+    {
+      id: "next",
+      label: t("calendar.next.label"),
+      icon: <ChevronRight aria-hidden className="rtl:rotate-180" />,
+      iconOnly: true,
+      onSelect: () => show(shiftAnchor(mode, anchor, 1)),
+    },
+    {
+      id: "new",
+      label: t("calendar.new.title"),
+      icon: <Plus aria-hidden />,
+      iconOnly: true,
+      onSelect: () => setCreating({ day: null }),
+    },
+  ]
   const empty = (
     <Empty
       icon={<CalendarDays aria-hidden />}
@@ -236,24 +253,8 @@ export default function Page() {
     <PageShell
       section="calendar"
       title={t("calendar.page.title")}
-      subtitle={t("calendar.page.subtitle")}
-      tabs={viewSwitch}
-      actions={
-        <>
-          <IconButton label={t("calendar.previous")} onClick={() => show(shiftAnchor(mode, anchor, -1))}>
-            <ChevronLeft aria-hidden className="rtl:rotate-180" />
-          </IconButton>
-          <Button size="sm" variant="flat" onClick={() => show(today)}>
-            {t("common.time.today")}
-          </Button>
-          <IconButton label={t("calendar.next.label")} onClick={() => show(shiftAnchor(mode, anchor, 1))}>
-            <ChevronRight aria-hidden className="rtl:rotate-180" />
-          </IconButton>
-          <IconButton label={t("calendar.new.title")} onClick={() => setCreating({ day: null })}>
-            <Plus aria-hidden />
-          </IconButton>
-        </>
-      }
+      tabs={tabs}
+      actions={actions}
       status={t("calendar.status", {
         events: shown.length,
         calendars: (sources.data?.sources.length ?? 0) - hidden.size,
