@@ -608,7 +608,7 @@ export function PhoneScreen({
             outline={live && !yours ? "agent" : "none"}
             taskHref={part.href}
             request={part.request ? <div aria-live="off">{part.request}</div> : undefined}
-            className="[&_[data-slot=device-stage]]:h-[clamp(30rem,75dvh,42rem)]"
+            className="[&_[data-slot=device-stage]]:h-[clamp(20rem,60dvh,42rem)] lg:[&_[data-slot=device-stage]]:h-[clamp(30rem,75dvh,42rem)]"
           >
             {picture}
           </ScreenPreview>

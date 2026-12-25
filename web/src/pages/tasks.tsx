@@ -742,6 +742,7 @@ function TaskPage({ id }: { id: string }) {
     <PageShell
       section="tasks"
       pageKey={`task:${id}`}
+      unnamed={!task}
       title={task?.name ?? t("tasks.page.title")}
       onBack={() => navigate(taskPath(undefined))}
       backLabel={t("tasks.page.back")}

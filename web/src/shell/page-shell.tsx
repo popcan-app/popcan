@@ -1,8 +1,9 @@
 import { PageHeader, type PageAction, type PageTab } from "@popcan/ui"
-import { isValidElement, use, useLayoutEffect, type ReactNode } from "react"
+import { isValidElement, use, useEffect, useLayoutEffect, useRef, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
+import { announce } from "../lib/announcer"
 import { useDocumentTitle } from "../lib/document-title"
 import { sectionOf, type SectionId } from "./sections"
 import { PageSlotsContext } from "./slots"
@@ -20,6 +21,8 @@ export interface PageShellProps {
   /** Tells pages of one section apart, so that each gets the focus when it opens. */
   pageKey?: string
   title?: ReactNode
+  /** Whether the title stands in for a name that is still being read. The name is said when it comes. */
+  unnamed?: boolean
   /** Tabs as data fold into a menu when the line is narrow; anything else stands in a row of its own when it does not fit. */
   tabs?: HeaderTabs | ReactNode
   actions?: readonly PageAction[] | ReactNode
@@ -43,11 +46,21 @@ export function asActions(actions: PageShellProps["actions"]): readonly PageActi
   return data ? (list as readonly PageAction[]) : undefined
 }
 
+function useSayName(page: string, name: string, unnamed: boolean) {
+  const waits = useRef<string>(undefined)
+  useEffect(() => {
+    const before = waits.current
+    waits.current = unnamed ? page : undefined
+    if (!unnamed && before === page) announce(name)
+  }, [page, name, unnamed])
+}
+
 /** A page inside the shell: its header and inspector go to the shell's places, its content stays where it is. */
 export function PageShell({
   section,
   pageKey = section,
   title,
+  unnamed = false,
   tabs,
   actions,
   leading,
@@ -61,6 +74,7 @@ export function PageShell({
   const slots = use(PageSlotsContext)
   const name = t(`shell.section.${sectionOf(section).id}`)
   useDocumentTitle(typeof title === "string" && title ? title : name, useShellStatus().data?.serverName)
+  useSayName(pageKey, typeof title === "string" ? title : name, unnamed)
   const setInspector = slots?.setInspector
   const label = inspector ? inspectorLabel : undefined
   useLayoutEffect(() => {

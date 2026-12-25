@@ -1,15 +1,15 @@
 import { formatTimeInput, toCron, type RunStep, type Schedule, type TaskStatus } from "@popcan/ui"
-import type {
-  Chat,
-  DeviceAndroidProfile,
-  Filter,
-  Input as TaskInput,
-  RecentItem,
-  RecentPage,
-  Skill,
-  SkillRun,
-  Task,
-  UsageReport,
+import {
+  tasksRecent,
+  type Chat,
+  type DeviceAndroidProfile,
+  type Filter,
+  type Input as TaskInput,
+  type RecentItem,
+  type Skill,
+  type SkillRun,
+  type Task,
+  type UsageReport,
 } from "../api/api.gen"
 import { locale, type MessageKey, t } from "../i18n"
 import { chatPath } from "./agent-model"
@@ -505,27 +505,25 @@ export interface RecentList {
   items: readonly RecentItem[]
   /** Where the next part starts; undefined at the end */
   next?: string
-  /** Whether more than the first part was read, so its end is no longer the end of the list */
-  grown?: boolean
 }
 
-const newestFirst = (a: RecentItem, b: RecentItem) => b.at - a.at || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)
+export const RECENT_PART = 50
+const RECENT_MAX = 100
 
-/** The list after its newest part was read again. What that part covers is taken from it, and what lies after it stays. */
-export function withNewest(list: RecentList | undefined, page: RecentPage): RecentList {
-  const last = page.items.at(-1)
-  const there = new Set(page.items.map((i) => i.id))
-  // Without a common row there may be others between the two.
-  if (!list || !last || !page.next || !list.items.some((i) => there.has(i.id)))
-    return { items: page.items, next: page.next }
-  const after = list.items.filter((i) => !there.has(i.id) && newestFirst(last, i) < 0)
-  return { items: [...page.items, ...after], next: list.grown ? list.next : page.next, grown: list.grown }
-}
-
-export function withOlder(list: RecentList, page: RecentPage): RecentList {
-  const there = new Set(list.items.map((i) => i.id))
-  const items = [...list.items, ...page.items.filter((i) => !there.has(i.id))].toSorted(newestFirst)
-  return { items, next: page.next, grown: true }
+/** The newest rows, all read in one go, so that none of them keeps an old state. */
+export async function readRecent(
+  kind: "chat" | "run" | undefined,
+  count: number,
+  ask: typeof tasksRecent = tasksRecent,
+): Promise<RecentList> {
+  const items = new Map<string, RecentItem>()
+  let next: string | undefined
+  do {
+    const page = await ask({ kind, before: next, limit: Math.min(RECENT_MAX, count - items.size) })
+    for (const i of page.items) if (!items.has(i.id)) items.set(i.id, i)
+    next = page.next
+  } while (next !== undefined && items.size < count)
+  return { items: [...items.values()], next }
 }
 
 /** The name of a row: the task that started it, or the chat's title or the function. */

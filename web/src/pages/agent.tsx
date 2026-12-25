@@ -368,6 +368,7 @@ function ChatPage({ id }: { id: string }) {
     <PageShell
       section="tasks"
       pageKey={`chat:${id}`}
+      unnamed={!chat}
       title={chat ? chat.title || t("agent.chats.new") : t("agentp.title")}
       onBack={() => navigate(taskPath(undefined))}
       backLabel={t("tasks.page.back")}

@@ -5,6 +5,7 @@ import { sectionOf, sectionsIn, SECTIONS, type SectionId } from "./sections"
 
 void mock.module("../lib/capture.worklet.ts?worker&url", () => ({ default: "" }))
 const { App } = await import("../app")
+const { announcer } = await import("../lib/announcer")
 const { t } = await import("../i18n")
 const { StatusProvider } = await import("./status")
 const { WatchRun } = await import("./watch-run")
@@ -81,6 +82,7 @@ async function answer(input: RequestInfo | URL, init?: RequestInit): Promise<Res
     })
   if (path === "runs") return json([ranOf("run_9", "Watered")])
   if (path === "runs/run_1") return json(ranOf("run_1", "The can was empty"))
+  if (path === "runs/run_5") return json({ ...ranOf("run_5", "Wet"), ref: "plants#soak" })
   if (path === "skills") return json([plants])
   if (path === "skills/plants/files") return json({ files: [{ path: "index.ts", content: "" }], treeHash: "t" })
   if (path.startsWith("settings/") && init?.method === "PUT" && typeof init.body === "string") {
@@ -311,6 +313,19 @@ test("the title keeps the focus after the bell's popover closes", async () => {
 test("a run opens as a page of its own, with its output", async () => {
   await open("/tasks/run_1")
   await until(() => document.body.textContent?.includes("The can was empty"), "the output of the run")
+})
+
+test("a run is opened under a word for it, and its name is said when it is read", async () => {
+  await open("/files")
+  await arrived("files")
+  const said: string[] = []
+  const stop = announcer.subscribe((s) => said.push(s.text))
+  navigate("/tasks/run_5")
+  await until(() => title() === "plants#soak", "the name of the run")
+  await until(() => said.length > 0, "the name said")
+  stop()
+  expect(said).toEqual(["plants#soak"])
+  expect(document.activeElement?.tagName).toBe("H1")
 })
 
 test("low space is among what waits and leads to the storage", async () => {

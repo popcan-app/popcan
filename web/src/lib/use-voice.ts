@@ -1,5 +1,5 @@
 import type { VoiceState } from "@popcan/ui"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useEffectEvent, useRef, useState } from "react"
 import { settingsPut } from "../api/api.gen"
 import { wsUrl } from "../api/request"
 import { t } from "../i18n"
@@ -43,6 +43,8 @@ export interface VoiceOptions {
   keys?: boolean
   /** The stop shortcut was pressed: what the page runs for voice stops too. */
   onStopKey?: () => void
+  /** What the phrases are for. After it changed, nothing said before is acted on. */
+  place?: string
 }
 
 export function problemText(p: VoiceProblem): string {
@@ -212,6 +214,36 @@ export function useVoice(o: VoiceOptions): Voice {
     setLoudness(0)
     c.idle = setTimeout(closeMic, KEEP_MIC_MS)
   }
+
+  // A closed socket hands out nothing more, also not what was still being recognised.
+  const hangUp = () => {
+    const c = r.current
+    const s = c.sock
+    c.sock = null
+    s?.close()
+  }
+
+  const moved = useEffectEvent(() => {
+    const c = r.current
+    if (!c.sock) return
+    const goesOn = c.listening && c.mode === "conversation"
+    hangUp()
+    if (goesOn) {
+      send({ type: "start", mode: c.mode })
+      return
+    }
+    c.listening = false
+    c.held = false
+    closeMic()
+    setTranscript(undefined)
+    setPhase("idle")
+  })
+  const place = useRef(o.place)
+  useEffect(() => {
+    if (place.current === o.place) return
+    place.current = o.place
+    moved()
+  }, [o.place])
 
   const stop = () => {
     const c = r.current

@@ -158,6 +158,7 @@ export function RunPage({ id }: { id: string }) {
     <PageShell
       section="tasks"
       pageKey={`run:${id}`}
+      unnamed={!run}
       title={run ? (task?.name ?? run.ref) : t("tasks.page.inspectorLabel")}
       onBack={() => navigate(taskPath(undefined))}
       backLabel={t("tasks.page.back")}

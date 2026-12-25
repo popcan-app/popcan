@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { toCron } from "@popcan/ui"
-import type { RecentItem, SkillRun, Task, UsageRow } from "../api/api.gen"
+import type { RecentItem, RecentPage, SkillRun, Task, UsageRow } from "../api/api.gen"
 import {
   budgetOf,
   byHand,
@@ -19,6 +19,7 @@ import {
   profileLabel,
   recentDetail,
   recentPath,
+  readRecent,
   recentTitle,
   rowSchedule,
   runOfSkill,
@@ -31,11 +32,8 @@ import {
   statusNote,
   taskStatus,
   took,
-  withNewest,
-  withOlder,
   zoneLabel,
   editedTask,
-  type RecentList,
 } from "./tasks-model"
 
 test("fromCron recognises the shapes the editor writes", () => {
@@ -231,7 +229,6 @@ const item = (id: string, at: number, more: Partial<RecentItem> = {}): RecentIte
   state: "done",
   ...more,
 })
-const idsOf = (l: RecentList) => l.items.map((i) => i.id)
 
 test("a row of the one list opens the chat or the run, and a run's address is no task's", () => {
   expect(recentPath(item("chat_a", 1))).toBe("/agent/chat_a")
@@ -241,33 +238,35 @@ test("a row of the one list opens the chat or the run, and a run's address is no
   expect(runRoute(undefined)).toBeUndefined()
 })
 
-test("the newest part read again updates, adds and removes, and what lies after it stays", () => {
-  let list = withNewest(undefined, { items: [item("run_4", 4), item("run_3", 3)], next: "3.run_3" })
-  list = withOlder(list, { items: [item("run_2", 2), item("run_1", 1)] })
-  expect([idsOf(list), list.next]).toEqual([["run_4", "run_3", "run_2", "run_1"], undefined])
-  list = withNewest(list, { items: [item("chat_a", 9), item("run_4", 4, { state: "failed" })], next: "4.run_4" })
-  expect(idsOf(list)).toEqual(["chat_a", "run_4", "run_3", "run_2", "run_1"])
-  expect(list.items[1]?.state).toBe("failed")
-  expect(list.next).toBeUndefined()
-  list = withNewest(list, { items: [item("run_4", 4), item("run_2", 2)], next: "2.run_2" })
-  expect(idsOf(list)).toEqual(["run_4", "run_2", "run_1"])
-  expect(idsOf(withNewest(list, { items: [item("run_4", 4)] }))).toEqual(["run_4"])
+test("every row that is shown is read again, however many parts it takes", async () => {
+  const all = Array.from({ length: 230 }, (_, n) => item(`run_${n}`, 1000 - n, { state: "running" }))
+  const limits: number[] = []
+  const ask = async ({ before, limit = 50 }: { before?: string; limit?: number } = {}): Promise<RecentPage> => {
+    limits.push(limit)
+    const from = before ? all.findIndex((i) => i.id === before) + 1 : 0
+    const items = all.slice(from, from + limit)
+    return { items, next: from + limit < all.length ? items.at(-1)?.id : undefined }
+  }
+  const list = await readRecent("run", 150, ask)
+  expect([list.items.length, list.next, limits]).toEqual([150, "run_149", [100, 50]])
+  for (const i of all) i.state = "done"
+  expect((await readRecent("run", 150, ask)).items.every((i) => i.state === "done")).toBe(true)
+  const whole = await readRecent(undefined, 300, ask)
+  expect([whole.items.length, whole.next]).toEqual([230, undefined])
 })
 
-test("a newest part with no row in common starts the list again, so nothing between is left out", () => {
-  const list = withOlder({ items: [item("run_2", 2)], next: "2.run_2" }, { items: [item("run_1", 1)] })
-  const got = withNewest(list, { items: [item("run_9", 9)], next: "9.run_9" })
-  expect([idsOf(got), got.next]).toEqual([["run_9"], "9.run_9"])
-})
-
-test("a row that moved between two parts shows once", () => {
-  const list = withOlder(
-    { items: [item("chat_a", 5), item("run_4", 4)], next: "4.run_4" },
-    { items: [item("chat_a", 3), item("run_1", 1)], next: "1.run_1" },
-  )
-  expect(idsOf(list)).toEqual(["chat_a", "run_4", "run_1"])
-  expect(list.items[0]?.at).toBe(5)
-  expect(list.next).toBe("1.run_1")
+test("a row that moved between two parts shows once", async () => {
+  const pages = [
+    { items: [item("chat_a", 5), item("run_4", 4)], next: "b" },
+    { items: [item("chat_a", 3), item("run_1", 1)], next: "c" },
+    { items: [] },
+  ]
+  const list = await readRecent(undefined, 4, async () => pages.shift() ?? { items: [] })
+  expect(list.items.map((i) => [i.id, i.at])).toEqual([
+    ["chat_a", 5],
+    ["run_4", 4],
+    ["run_1", 1],
+  ])
 })
 
 test("a row is named after its task, and says what ran and who started it", () => {

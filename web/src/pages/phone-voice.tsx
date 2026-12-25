@@ -1,5 +1,5 @@
 import { findNode, GridOverlay, NumberOverlay, projectInto } from "@popcan/ui"
-import { useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import {
   a11yStatus,
   devicesAppsLaunch,
@@ -67,6 +67,17 @@ export function usePhoneVoice(o: PhoneVoiceOptions): PhoneVoice {
   const [asleep, setAsleep] = useState(false)
   const [choices, setChoices] = useState<VoiceChoice[]>()
   const phrases = usePersonalPhrases()
+  const [shown, setShown] = useState(o.display)
+  if (shown !== o.display) {
+    setShown(o.display)
+    setNumbers(false)
+    setGrid(undefined)
+    setChoices(undefined)
+  }
+  const chosen = useRef(o.display)
+  useEffect(() => {
+    chosen.current = o.display
+  }, [o.display])
   const targets = voiceTargets(o.mirror.windows)
 
   const dictate = (action: DevicesInputDictateRequest["action"], text?: string) => {
@@ -145,8 +156,11 @@ export function usePhoneVoice(o: PhoneVoiceOptions): PhoneVoice {
       return { id: x.id, name: (x.name ?? "").slice(0, 500), role: n?.role ?? "button" }
     })
     voiceIntent({ phrase: phrase.slice(0, 500), nodes }).then(
-      (i) => perform(i, phrase),
+      (i) => {
+        if (chosen.current === o.display) perform(i, phrase)
+      },
       async (e: unknown) => {
+        if (chosen.current !== o.display) return
         if (e instanceof ApiError && e.status === 409) {
           const s = await a11yStatus().catch(() => undefined)
           return announce(t(s?.fast.problem === "cloud" ? "a11y.voice.intent.cloud" : "a11y.voice.intent.unset"))
@@ -247,6 +261,7 @@ export function usePhoneVoice(o: PhoneVoiceOptions): PhoneVoice {
 
   const voice = useVoice({
     keys: ready,
+    place: String(o.display),
     onStopKey: o.onStopAssist,
     onPhrase: (said) => {
       const text = personal(said, phrases)

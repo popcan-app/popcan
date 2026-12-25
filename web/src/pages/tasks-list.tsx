@@ -1,7 +1,7 @@
 import { Button, Empty, LoadError, SectionHeading, SourceList, TaskLink, TaskRow, type TaskKind } from "@popcan/ui"
 import { ListChecks, MessageSquare, Plus } from "lucide-react"
 import { useState, type ReactNode } from "react"
-import { skillsList, tasksList, tasksRecent, type RecentItem, type Run, type Task } from "../api/api.gen"
+import { skillsList, tasksList, type RecentItem, type Run, type Task } from "../api/api.gen"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { when } from "../lib/format"
@@ -17,13 +17,13 @@ import {
   describeStart,
   recentDetail,
   recentPath,
+  readRecent,
+  RECENT_PART,
   recentTitle,
   rowSchedule,
   runPath,
   taskPath,
   taskStatus,
-  withNewest,
-  withOlder,
   type RecentList,
 } from "./tasks-model"
 
@@ -148,25 +148,14 @@ function Recent({
   queued: readonly Run[]
   now: number
 }) {
+  const [count, setCount] = useState(RECENT_PART)
   const [list, setList] = useState<RecentList>()
-  const [busy, setBusy] = useState(false)
-  const [failed, setFailed] = useState(false)
-  const newest = useQuery(`tasks-recent:${kind ?? ""}`, () => tasksRecent({ kind }), 5000)
-  const [seen, setSeen] = useState(newest.data)
-  if (newest.data && newest.data !== seen) {
-    setSeen(newest.data)
-    setList(withNewest(list, newest.data))
-  }
-  if (newest.error && !list) return <LoadError {...kitProps.loadError} onRetry={newest.reload} />
+  const read = useQuery(`tasks-recent:${kind ?? ""}:${count}`, () => readRecent(kind, count), 5000)
+  if (read.data && read.data !== list) setList(read.data)
+  if (read.error && !list) return <LoadError {...kitProps.loadError} onRetry={read.reload} />
   if (!list) return <p className="px-2 text-sm text-muted-foreground">{t("app.loading")}</p>
-  const more = () => {
-    setBusy(true)
-    setFailed(false)
-    tasksRecent({ kind, before: list.next })
-      .then((page) => setList((l) => l && withOlder(l, page)))
-      .catch(() => setFailed(true))
-      .finally(() => setBusy(false))
-  }
+  const failed = read.error !== undefined && !read.data
+  const more = () => (failed ? read.reload() : setCount(count + RECENT_PART))
   const above = new Set(queued.map((r) => r.id))
   const items = list.items.filter((i) => !above.has(i.id))
   return (
@@ -186,7 +175,7 @@ function Recent({
         </p>
       )}
       {list.next && (
-        <Button size="sm" variant="ghost" className="justify-self-start" loading={busy} onClick={more}>
+        <Button size="sm" variant="ghost" className="justify-self-start" loading={read.loading} onClick={more}>
           {t("tasks.recent.more")}
         </Button>
       )}

@@ -11,7 +11,7 @@ import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
 import { navigate } from "../../lib/router"
 import { useQuery } from "../../lib/use-query"
-import { useAnnounceChange } from "../../shell/announcer"
+import { useAnnounceNew } from "../../shell/announcer"
 import { LowSpace } from "../../shell/inbox-bell"
 import { useShellStatus } from "../../shell/status"
 import { askText, errorText } from "../apps-model"
@@ -58,7 +58,7 @@ function Screens({ display: asked, ...props }: MainProps) {
   const { display, gone } = chosenScreen(screens, asked, data !== undefined && data !== before.data)
   const shown = screens.find((s) => s.display === display)
   const asks = shown?.asks ?? []
-  useAnnounceChange(asks.map((a) => a.id).join(), asks.length > 0 ? askText(asks[0]) : undefined)
+  useAnnounceNew(String(display), asks, askText)
   return (
     <PhoneScreens
       list={
