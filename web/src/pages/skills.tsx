@@ -85,7 +85,9 @@ import {
 } from "../api/api.gen"
 import { ApiError } from "../api/request"
 import { t, tOr } from "../i18n"
+import { useAct } from "../lib/act"
 import { when } from "../lib/format"
+import { held, useHeld } from "../lib/held"
 import { Loaded } from "../lib/loaded"
 import { navigate } from "../lib/router"
 import { useNow } from "../lib/use-now"
@@ -279,7 +281,7 @@ function RunBox({ skill, onStarted }: { skill: Skill; onStarted: () => void }) {
   const runnable = skill.functions.filter((f) => !f.view)
   const [fn, setFn] = useState(runnable[0]?.name ?? "")
   const [params, setParams] = useState("{}")
-  const [error, setError] = useState<string>()
+  const { busy, error, act } = useAct(onStarted)
   const parsed = parseParams(params)
   if (runnable.length === 0) return null
   return (
@@ -305,13 +307,16 @@ function RunBox({ skill, onStarted }: { skill: Skill; onStarted: () => void }) {
       </Field>
       <Button
         variant="primary"
-        disabled={!fn || !parsed.ok}
+        loading={busy !== undefined}
+        disabled={!fn || !parsed.ok || busy !== undefined}
         onClick={() => {
           if (!parsed.ok) return
-          setError(undefined)
-          runsStart({ slug: skill.slug, fn }, { params: parsed.value ?? {} })
-            .then(onStarted)
-            .catch((err: unknown) => setError(skillError(err)))
+          const value = parsed.value ?? {}
+          act("run", () =>
+            runsStart({ slug: skill.slug, fn }, { params: value }).catch((err: unknown) => {
+              throw new Error(skillError(err), { cause: err })
+            }),
+          )
         }}
       >
         <Play aria-hidden />
@@ -878,6 +883,8 @@ export function NoFile({ list, files }: { list: Query<unknown>; files: Query<unk
   return <Empty title={t("skillsp.empty.title")} description={t("skillsp.empty.description")} />
 }
 
+const heldEdits = held<Edits>({}, (all) => Object.keys(all).length > 0)
+
 const setSlug = (next: string | undefined) => navigate(skillPath(next))
 
 export default function SkillsPage({ match }: RouteProps) {
@@ -910,7 +917,8 @@ export default function SkillsPage({ match }: RouteProps) {
   const [expanded, setExpanded] = useState<readonly string[]>([])
   const [tabs, setTabs] = useState<string[]>([])
   const [active, setActive] = useState<string>()
-  const [edits, setEdits] = useState<Edits>({})
+  const edits = useHeld(heldEdits)
+  const setEdits = heldEdits.change
   const [messages, setMessages] = useState<Readonly<Record<string, string>>>({})
   const [checks, setChecks] = useState<Readonly<Record<string, Checked>>>({})
   const [errors, setErrors] = useState<Readonly<Record<string, string | undefined>>>({})
@@ -1256,7 +1264,7 @@ export default function SkillsPage({ match }: RouteProps) {
                   }}
                   onSave={(v) => {
                     const next = editFile(edits, file, v, base.get(file), saving === here)
-                    setEdits(next)
+                    setEdits(() => next)
                     commit(next)
                   }}
                 />

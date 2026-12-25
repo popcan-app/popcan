@@ -48,6 +48,7 @@ import { downloadFile, downloadUrl, readFileStart, uploadFile, type FileUpload }
 import { ApiError } from "../api/request"
 import { t } from "../i18n"
 import { kit, kitProps } from "../i18n/kit.gen"
+import { held, useHeld } from "../lib/held"
 import { navigate } from "../lib/router"
 import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
@@ -126,19 +127,10 @@ function isLive(d: Device | undefined): boolean {
   return d !== undefined && d.state === "running" && d.connected
 }
 
-let heldDrafts: FileDrafts = {}
-
-const warnUnsaved = (e: BeforeUnloadEvent) => e.preventDefault()
+const heldDrafts = held<FileDrafts>({}, (all) => Object.values(all).some((d) => d.text !== d.before))
 
 function useDrafts() {
-  const [drafts, setDrafts] = useState(heldDrafts)
-  const change = (next: (drafts: FileDrafts) => FileDrafts) => {
-    heldDrafts = next(heldDrafts)
-    setDrafts(heldDrafts)
-    if (Object.values(heldDrafts).some((d) => d.text !== d.before)) window.addEventListener("beforeunload", warnUnsaved)
-    else window.removeEventListener("beforeunload", warnUnsaved)
-  }
-  return { drafts, change }
+  return { drafts: useHeld(heldDrafts), change: heldDrafts.change }
 }
 
 interface Preview {
