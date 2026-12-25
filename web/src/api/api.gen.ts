@@ -5508,7 +5508,7 @@ export type ServerAppService = {
   name: string
   outOfMemory: boolean
   since: number
-  state: "prepared" | "starting" | "healthy" | "failing" | "stopped"
+  state: "prepared" | "starting" | "healthy" | "failing" | "stopped" | "unknown"
 }
 
 export type ServerAppShown = {
@@ -5539,11 +5539,13 @@ export type ServerJob = {
   /** owner or token:<id> */
   by: string
   bytes: number
-  /** Why it failed or went back */
+  /** Why it failed or went back; while it runs, what it waits for or why it goes back */
   code: string
   ended: number
   id: string
   kind: "install" | "change" | "start" | "stop" | "restart" | "remove"
+  /** How many bytes of memory are missing, 0 when that is not known */
+  missing: number
   started: number
   /** back undid what it had begun */
   status: "running" | "done" | "failed" | "back"

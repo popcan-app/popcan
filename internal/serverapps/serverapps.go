@@ -104,17 +104,19 @@ const (
 )
 
 type ServerJob struct {
-	ID       string    `json:"id"`
-	App      string    `json:"app"`
-	Kind     JobKind   `json:"kind" enum:"install,change,start,stop,restart,remove"`
-	Step     Step      `json:"step" enum:"check,pull,prepare,stop,start,switch,sweep,remove"`
-	Steps    []Step    `json:"steps" doc:"All steps of this kind in their order"`
-	Status   JobStatus `json:"status" enum:"running,done,failed,back" doc:"back undid what it had begun"`
-	Code     string    `json:"code" doc:"Why it failed or went back"`
-	Stopping bool      `json:"stopping"`
-	By       string    `json:"by" doc:"owner or token:<id>"`
-	Started  int64     `json:"started"`
-	Ended    int64     `json:"ended"`
+	ID     string    `json:"id"`
+	App    string    `json:"app"`
+	Kind   JobKind   `json:"kind" enum:"install,change,start,stop,restart,remove"`
+	Step   Step      `json:"step" enum:"check,pull,prepare,stop,start,switch,sweep,remove"`
+	Steps  []Step    `json:"steps" doc:"All steps of this kind in their order"`
+	Status JobStatus `json:"status" enum:"running,done,failed,back" doc:"back undid what it had begun"`
+	Code   string    `json:"code" doc:"Why it failed or went back; while it runs, what it waits for or why it goes back"`
+	// Missing goes with the code memory.
+	Missing  int64  `json:"missing" doc:"How many bytes of memory are missing, 0 when that is not known"`
+	Stopping bool   `json:"stopping"`
+	By       string `json:"by" doc:"owner or token:<id>"`
+	Started  int64  `json:"started"`
+	Ended    int64  `json:"ended"`
 	// Bytes and Total are of the images that are fetched now.
 	Bytes int64 `json:"bytes"`
 	Total int64 `json:"total"`
@@ -138,7 +140,7 @@ type ServerApp struct {
 type ServerAppService struct {
 	Name   string    `json:"name"`
 	Image  string    `json:"image"`
-	State  run.State `json:"state" enum:"prepared,starting,healthy,failing,stopped"`
+	State  run.State `json:"state" enum:"prepared,starting,healthy,failing,stopped,unknown"`
 	Since  int64     `json:"since"`
 	Exit   int       `json:"exit"`
 	Memory int64     `json:"memory" doc:"The most it may take, in bytes"`
@@ -197,7 +199,7 @@ type ServerAppCheck struct {
 	Room       ServerAppRoom     `json:"room"`
 }
 
-// ServerAppRoom is what the machine has left for apps, 0 when it is not known.
+// ServerAppRoom is what the machine has left for apps, 0 when it is not known. No memory left is 1.
 type ServerAppRoom struct {
 	Memory int64 `json:"memory"`
 	Disk   int64 `json:"disk"`

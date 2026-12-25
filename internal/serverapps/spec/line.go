@@ -50,6 +50,7 @@ const (
 	OtherName      Code = "other-name"
 	NameTaken      Code = "name-taken"
 	BadImage       Code = "bad-image"
+	NoImage        Code = "no-image"
 	UnknownService Code = "unknown-service"
 	NeedsItself    Code = "needs-itself"
 

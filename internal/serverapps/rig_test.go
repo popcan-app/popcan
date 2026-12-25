@@ -1,0 +1,368 @@
+package serverapps_test
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/secrets"
+	"github.com/popcan-app/popcan/internal/secrets/memory"
+	"github.com/popcan-app/popcan/internal/serverapps"
+	"github.com/popcan-app/popcan/internal/serverapps/run"
+	"github.com/popcan-app/popcan/internal/serverapps/runtest"
+	"github.com/popcan-app/popcan/internal/serverapps/serverappstest"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
+	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/store/db"
+)
+
+var (
+	owner = serverapps.By{Key: "owner", Owner: true}
+	agent = serverapps.By{Key: "token:t1", Label: "Claude"}
+)
+
+const app = "notes"
+
+// machine is the fake with plans that do not get well and calls that fail.
+type machine struct {
+	*runtest.Fake
+	mu    sync.Mutex
+	sick  map[string]run.ServiceState
+	fails map[string]error
+	lines []run.Line
+	calls []string
+	// slow answers how long a download goes on: until the channel closes or the caller gives up.
+	slow chan struct{}
+	busy int
+	most int
+}
+
+func (m *machine) downloads() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.busy
+}
+
+func (m *machine) called(name string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.calls = append(m.calls, name)
+	return m.fails[name]
+}
+
+func (m *machine) fail(name string, err error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.fails[name] = err
+}
+
+func (m *machine) ill(hash string, s run.ServiceState) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.sick[hash] = s
+}
+
+func (m *machine) well(hash string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.sick, hash)
+}
+
+func (m *machine) Pull(ctx context.Context, i []spec.Image, said func(devices.Fetched)) error {
+	if err := m.called("pull"); err != nil {
+		return err
+	}
+	if m.slow != nil {
+		m.mu.Lock()
+		m.busy++
+		m.most = max(m.most, m.busy)
+		m.mu.Unlock()
+		select {
+		case <-m.slow:
+		case <-ctx.Done():
+		}
+		m.mu.Lock()
+		m.busy--
+		m.mu.Unlock()
+	}
+	return m.Fake.Pull(ctx, i, said)
+}
+
+func (m *machine) Prepare(ctx context.Context, s run.Slot) error {
+	if err := m.called("prepare"); err != nil {
+		return err
+	}
+	return m.Fake.Prepare(ctx, s)
+}
+
+func (m *machine) Start(ctx context.Context, app string, placement int64, trial time.Duration) error {
+	if err := m.called("start"); err != nil {
+		return err
+	}
+	return m.Fake.Start(ctx, app, placement, trial)
+}
+
+func (m *machine) Stop(ctx context.Context, app string, placement int64) error {
+	if err := m.called("stop"); err != nil {
+		return err
+	}
+	return m.Fake.Stop(ctx, app, placement)
+}
+
+func (m *machine) State(ctx context.Context) ([]run.AppState, error) {
+	all, err := m.Fake.State(ctx)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i := range all {
+		s, bad := m.sick[all[i].Plan]
+		if !bad || all[i].State != run.Healthy {
+			continue
+		}
+		all[i].State = s.State
+		for j := range all[i].Services {
+			s.Service = all[i].Services[j].Service
+			all[i].Services[j] = s
+		}
+	}
+	return all, err
+}
+
+func (m *machine) Logs(ctx context.Context, app, service string, since time.Time, most int) ([]run.Line, error) {
+	if m.lines != nil {
+		return slices.Clone(m.lines), nil
+	}
+	return m.Fake.Logs(ctx, app, service, since, most)
+}
+
+type rig struct {
+	t       *testing.T
+	st      *store.Store
+	box     *machine
+	digests *serverappstest.Digests
+	files   *serverappstest.Files
+	stash   *memory.Store
+	room    serverapps.ServerAppRoom
+
+	mu   sync.Mutex
+	now  time.Time
+	off  bool
+	told []serverapps.Notice
+
+	m    *serverapps.Manager
+	stop func()
+}
+
+func (r *rig) clock() time.Time {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.now
+}
+
+func (r *rig) advance(d time.Duration) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.now = r.now.Add(d)
+}
+
+func (r *rig) turn(on bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.off = !on
+}
+
+func (r *rig) notices() []serverapps.Notice {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.told)
+}
+
+func newRig(t *testing.T) *rig {
+	t.Helper()
+	st, err := store.Open(t.Context(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &rig{
+		t: t, st: st, now: time.Unix(1_800_000_000, 0), digests: &serverappstest.Digests{}, files: &serverappstest.Files{}, stash: memory.New(),
+	}
+	r.box = &machine{Fake: runtest.NewFake(r.clock), sick: map[string]run.ServiceState{}, fails: map[string]error{}}
+	r.stop = func() {}
+	t.Cleanup(func() {
+		r.stop()
+		_ = st.Close()
+	})
+	return r
+}
+
+// server is a new server on the same database and machine, which does nothing before serve.
+func (r *rig) server() {
+	r.stop()
+	r.m = serverapps.New(serverapps.Options{
+		Store: r.st, Runtimes: serverappstest.Runtimes{"": r.box}, Secrets: r.stash, Digests: r.digests, Files: r.files,
+		On: func(context.Context) bool {
+			r.mu.Lock()
+			defer r.mu.Unlock()
+			return !r.off
+		},
+		Room: func(context.Context, string) serverapps.ServerAppRoom { return r.room },
+		Tell: func(_ context.Context, n serverapps.Notice) {
+			r.mu.Lock()
+			defer r.mu.Unlock()
+			r.told = append(r.told, n)
+		},
+		Now: r.clock, Log: store.NopLogger(),
+	})
+	r.m.Wait(func(ctx context.Context, d time.Duration) error {
+		r.advance(d)
+		return ctx.Err()
+	})
+}
+
+func (r *rig) serve() {
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func(m *serverapps.Manager) {
+		defer close(done)
+		m.Run(ctx)
+	}(r.m)
+	r.stop = func() {
+		cancel()
+		<-done
+	}
+}
+
+func started(t *testing.T) *rig {
+	t.Helper()
+	r := newRig(t)
+	r.server()
+	r.serve()
+	return r
+}
+
+func (r *rig) until(what string, ok func() bool) {
+	r.t.Helper()
+	for end := time.Now().Add(20 * time.Second); !ok(); time.Sleep(time.Millisecond) {
+		if time.Now().After(end) {
+			r.t.Fatalf("no end of waiting for %s", what)
+		}
+	}
+}
+
+func (r *rig) ended(id string) serverapps.ServerJob {
+	r.t.Helper()
+	var j serverapps.ServerJob
+	r.until("a job", func() bool {
+		j = did[serverapps.ServerJob](r.t)(r.m.Job(r.t.Context(), id))
+		return j.Status != serverapps.JobRunning
+	})
+	return j
+}
+
+func did[T any](t *testing.T) func(T, error) T {
+	return func(v T, err error) T {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+}
+
+const file = `name: notes
+services:
+  web:
+    image: example.org/notes:%s
+    environment:
+      KEY: $KEY
+    deploy: {resources: {limits: {memory: 256M}}}
+x-popcan:
+  version: 1
+  web: {service: web, port: 80%s}
+  secrets:
+    KEY: {make: password}
+%s`
+
+func version(v string) string { return fmt.Sprintf(file, v, "", "") }
+
+func (r *rig) draft(compose string) serverapps.ServerAppCheck {
+	r.t.Helper()
+	c := did[serverapps.ServerAppCheck](r.t)(r.m.PutDraft(r.t.Context(), app, serverapps.ServerAppFiles{Compose: compose}, owner))
+	if c.Plan == nil {
+		r.t.Fatalf("no plan: %+v", c)
+	}
+	return c
+}
+
+func (r *rig) apply(compose string) serverapps.ServerJob {
+	r.t.Helper()
+	c := r.draft(compose)
+	a := did[serverapps.ServerAppApplied](r.t)(r.m.Apply(r.t.Context(), app, serverapps.ServerAppApply{Plan: c.Plan.Hash, Yes: true}, owner))
+	return *a.Job
+}
+
+func (r *rig) installed(compose string) {
+	r.t.Helper()
+	if j := r.ended(r.apply(compose).ID); j.Status != serverapps.JobDone {
+		r.t.Fatalf("%+v", j)
+	}
+}
+
+func (r *rig) row() db.ServerApp {
+	r.t.Helper()
+	return did[db.ServerApp](r.t)(r.st.Q.ServerAppGet(r.t.Context(), app))
+}
+
+func (r *rig) onMachine() *run.AppState {
+	r.t.Helper()
+	all := did[[]run.AppState](r.t)(r.box.State(r.t.Context()))
+	if len(all) > 1 {
+		r.t.Fatalf("more than one app: %+v", all)
+	}
+	if len(all) == 0 {
+		return nil
+	}
+	return &all[0]
+}
+
+// sound is what holds after every job: the machine does what the rows say, and nothing is half done.
+func (r *rig) sound() {
+	r.t.Helper()
+	if left := did[[]db.ServerJob](r.t)(r.st.Q.ServerJobsRunning(r.t.Context())); len(left) > 0 {
+		r.t.Fatalf("a job is left: %+v", left)
+	}
+	st := r.onMachine()
+	row, err := r.st.Q.ServerAppGet(r.t.Context(), app)
+	if err != nil {
+		if st != nil || r.box.Data(app) || r.stash.Len() > 0 || len(r.files.Apps()) > 0 {
+			r.t.Fatalf("something is left of an app that is gone: %+v", st)
+		}
+		return
+	}
+	switch serverapps.State(row.State) {
+	case serverapps.Running:
+		if st == nil || st.State != run.Healthy || st.Plan != row.Plan || st.Next != "" || st.Trial || st.Placement != row.Placement || row.Wanted != 1 || row.Code != "" {
+			r.t.Fatalf("%+v does not run as it should: %+v", row, st)
+		}
+	case serverapps.Stopped:
+		if st == nil || st.State == run.Healthy || st.Next != "" && st.Next != row.Plan || row.Wanted != 0 {
+			r.t.Fatalf("%+v is not stopped: %+v", row, st)
+		}
+	case serverapps.Draft, serverapps.Removed:
+		if st != nil || row.Wanted != 0 {
+			r.t.Fatalf("%+v is still there: %+v", row, st)
+		}
+	default:
+		r.t.Fatalf("%+v", row)
+	}
+}
+
+func (r *rig) secret(name string) string {
+	r.t.Helper()
+	return did[string](r.t)(r.m.ShowSecret(r.t.Context(), app, name))
+}
+
+var _ secrets.Store = (*memory.Store)(nil)

@@ -20230,7 +20230,8 @@
               "starting",
               "healthy",
               "failing",
-              "stopped"
+              "stopped",
+              "unknown"
             ],
             "type": "string"
           }
@@ -20345,7 +20346,7 @@
             "type": "integer"
           },
           "code": {
-            "description": "Why it failed or went back",
+            "description": "Why it failed or went back; while it runs, what it waits for or why it goes back",
             "type": "string"
           },
           "ended": {
@@ -20365,6 +20366,11 @@
               "remove"
             ],
             "type": "string"
+          },
+          "missing": {
+            "description": "How many bytes of memory are missing, 0 when that is not known",
+            "format": "int64",
+            "type": "integer"
           },
           "started": {
             "format": "int64",
@@ -20416,6 +20422,7 @@
           "steps",
           "status",
           "code",
+          "missing",
           "stopping",
           "by",
           "started",

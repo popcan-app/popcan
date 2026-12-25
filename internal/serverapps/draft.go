@@ -1,0 +1,264 @@
+package serverapps
+
+import (
+	"context"
+	"errors"
+	"maps"
+	"slices"
+	"strings"
+
+	"github.com/popcan-app/popcan/internal/serverapps/compose"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
+	"github.com/popcan-app/popcan/internal/store/db"
+)
+
+const appUser = "1000"
+
+// read answers no plan while a line is refused or a variable has no value.
+func (m *Manager) read(ctx context.Context, app string, f ServerAppFiles) (*spec.Plan, []spec.Line, error) {
+	if len(f.Compose) > MaxText || len(f.Override) > MaxText || len(f.Answers) > MaxAnswers {
+		return nil, nil, ErrInvalid
+	}
+	zone := m.o.Zone(ctx)
+	if zone == "" {
+		zone = "UTC"
+	}
+	p, lines := compose.Read(
+		compose.Files{Compose: []byte(f.Compose), Override: []byte(f.Override)},
+		compose.Vars{App: app, TZ: zone, PUID: appUser, PGID: appUser, Answers: f.Answers},
+	)
+	if p.App == "" {
+		return nil, lines, nil
+	}
+	if p.Title == "" {
+		p.Title = p.App
+	}
+	fixed := map[spec.Image]string{}
+	for i, s := range p.Services {
+		if s.Image.Digest != "" {
+			continue
+		}
+		d, ok := fixed[s.Image]
+		if !ok {
+			var err error
+			d, err = m.o.Digests.Digest(ctx, s.Image)
+			if errors.Is(err, ErrNotFound) {
+				lines = append(lines, spec.Line{Answer: spec.Refused, Code: spec.NoImage, File: compose.File, Line: 1, Column: 1, Service: s.Name, Detail: s.Image.String()})
+				continue
+			}
+			if err != nil {
+				return nil, nil, err
+			}
+			fixed[s.Image] = d
+		}
+		p.Services[i].Image.Digest = d
+	}
+	if spec.Blocked(lines) {
+		return nil, lines, nil
+	}
+	return &p, lines, nil
+}
+
+func (m *Manager) check(ctx context.Context, r record, f ServerAppFiles) (ServerAppCheck, *spec.Plan, error) {
+	p, lines, err := m.read(ctx, r.ID, f)
+	if err != nil {
+		return ServerAppCheck{}, nil, err
+	}
+	out := ServerAppCheck{App: r.ID, Lines: lines, Unanswered: spec.Unanswered(lines), Secrets: []ServerAppSecret{}}
+	if p == nil {
+		out.Room = m.room(ctx, r.ID, r.Machine)
+		return out, nil, nil
+	}
+	if r.ID == "" {
+		row, err := some(m.o.Store.Q.ServerAppGet(ctx, p.App))
+		if err != nil {
+			return out, nil, err
+		}
+		if row != nil {
+			if r, err = m.record(ctx, *row); err != nil {
+				return out, nil, err
+			}
+		}
+	}
+	if State(r.State) == Removed {
+		return out, nil, ErrTaken
+	}
+	out.App, out.Title, out.Room = p.App, p.Title, m.room(ctx, p.App, r.Machine)
+	if out.Secrets, err = m.secretsOf(ctx, p.App, *p); err != nil {
+		return out, nil, err
+	}
+	hash, err := spec.Hash(*p)
+	if err != nil {
+		return out, nil, ErrInvalid
+	}
+	d := describe(r, *p, db.ServerAppPlan{Hash: hash}, out.Secrets)
+	out.Plan = &d
+	return out, p, nil
+}
+
+func (m *Manager) Check(ctx context.Context, app string, f ServerAppFiles) (ServerAppCheck, error) {
+	r := record{ID: app}
+	if app != "" {
+		row, err := some(m.o.Store.Q.ServerAppGet(ctx, app))
+		if err != nil {
+			return ServerAppCheck{}, err
+		}
+		if row != nil {
+			if r, err = m.record(ctx, *row); err != nil {
+				return ServerAppCheck{}, err
+			}
+		}
+	}
+	out, _, err := m.check(ctx, r, f)
+	return out, err
+}
+
+func (m *Manager) PutDraft(ctx context.Context, app string, f ServerAppFiles, by By) (ServerAppCheck, error) {
+	if !compose.ValidName(app) {
+		return ServerAppCheck{}, ErrInvalid
+	}
+	r := record{ID: app}
+	row, err := some(m.o.Store.Q.ServerAppGet(ctx, app))
+	if err != nil {
+		return ServerAppCheck{}, err
+	}
+	if row != nil {
+		if State(row.State) == Removed {
+			return ServerAppCheck{}, ErrTaken
+		}
+		if r, err = m.record(ctx, *row); err != nil {
+			return ServerAppCheck{}, err
+		}
+	}
+	out, p, err := m.check(ctx, r, f)
+	if err != nil {
+		return ServerAppCheck{}, err
+	}
+	tree, err := m.o.Files.Put(ctx, app, f, by)
+	if err != nil {
+		return ServerAppCheck{}, err
+	}
+	now := m.o.Now().Unix()
+	err = m.o.Store.Tx(ctx, func(q *db.Queries) error {
+		row, err := some(q.ServerAppGet(ctx, app))
+		if err != nil {
+			return err
+		}
+		title := app
+		if p != nil {
+			title = p.Title
+		}
+		switch {
+		case row == nil:
+			if err := q.ServerAppCreate(ctx, db.ServerAppCreateParams{ID: app, Title: title, State: string(Draft), Now: now}); err != nil {
+				return err
+			}
+		case State(row.State) == Removed:
+			return ErrTaken
+		}
+		if p == nil {
+			return nil
+		}
+		b, err := spec.Encode(*p)
+		if err != nil {
+			return ErrInvalid
+		}
+		newest, err := some(q.ServerAppPlanNewest(ctx, app))
+		if err != nil {
+			return err
+		}
+		at := now
+		if newest != nil && newest.Hash != out.Plan.Hash {
+			at = max(at, newest.CreatedAt+1)
+		}
+		return q.ServerAppPlanPut(ctx, db.ServerAppPlanPutParams{App: app, Hash: out.Plan.Hash, Plan: string(b), Tree: tree, CreatedAt: at})
+	})
+	if err != nil {
+		return ServerAppCheck{}, err
+	}
+	if p != nil {
+		kept, err := m.o.Store.Q.ServerAppPlanGet(ctx, db.ServerAppPlanGetParams{App: app, Hash: out.Plan.Hash})
+		if err != nil {
+			return ServerAppCheck{}, err
+		}
+		d := describe(r, *p, kept, out.Secrets)
+		out.Plan = &d
+	}
+	m.ring()
+	return out, nil
+}
+
+func describe(r record, p spec.Plan, row db.ServerAppPlan, given []ServerAppSecret) ServerAppPlan {
+	out := ServerAppPlan{
+		Hash: row.Hash, Created: row.CreatedAt, Approved: row.ApprovedAt, Asked: row.AskedAt, By: row.AskedBy,
+		Wishes: []spec.Wish{}, Changes: []spec.Change{}, Memory: p.Memory(),
+	}
+	if r.isNew() {
+		out.Wishes = p.Wishes()
+	} else {
+		out.Changes = spec.Diff(r.runs.plan, p)
+	}
+	out.NeedsMe = needsYes(r, p) || slices.ContainsFunc(given, func(s ServerAppSecret) bool { return !s.Given && s.Ask != "" })
+	return out
+}
+
+func (r record) isNew() bool { return r.runs == nil || State(r.State) == Removed }
+
+// needsYes is worked out against what runs now. A yes given earlier for the same plan does not count.
+func needsYes(r record, p spec.Plan) bool {
+	if r.isNew() {
+		return len(p.Wishes()) > 0
+	}
+	return spec.NeedsOwner(spec.Diff(r.runs.plan, p))
+}
+
+// taken is the memory of the other apps of a machine that should run.
+func (m *Manager) taken(ctx context.Context, app, machine string) (int64, error) {
+	rows, err := m.o.Store.Q.ServerAppList(ctx)
+	if err != nil {
+		return 0, err
+	}
+	var sum int64
+	for _, row := range rows {
+		if row.ID == app || row.Machine != machine || row.Wanted == 0 || row.Plan == "" {
+			continue
+		}
+		r, err := m.record(ctx, row)
+		if err != nil {
+			return 0, err
+		}
+		sum += r.shown().Memory()
+	}
+	return sum, nil
+}
+
+func (m *Manager) room(ctx context.Context, app, machine string) ServerAppRoom {
+	room := m.o.Room(ctx, machine)
+	if room.Memory <= 0 {
+		return room
+	}
+	sum, err := m.taken(ctx, app, machine)
+	if err != nil {
+		m.warn(ctx, "the memory of the server apps is not known", app, err)
+		return ServerAppRoom{Disk: room.Disk}
+	}
+	room.Memory = max(room.Memory-sum, 1)
+	return room
+}
+
+// short is how much memory is missing for a plan, 0 when it fits or nobody knows.
+func (m *Manager) short(ctx context.Context, app, machine string, p spec.Plan) int64 {
+	room := m.room(ctx, app, machine)
+	if room.Memory <= 0 {
+		return 0
+	}
+	return max(p.Memory()-room.Memory, 0)
+}
+
+func images(p spec.Plan) []spec.Image {
+	all := map[string]spec.Image{}
+	for _, s := range p.Services {
+		all[s.Image.String()] = s.Image
+	}
+	return slices.SortedFunc(maps.Values(all), func(a, b spec.Image) int { return strings.Compare(a.String(), b.String()) })
+}

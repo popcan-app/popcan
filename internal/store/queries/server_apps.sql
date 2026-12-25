@@ -26,6 +26,9 @@ INSERT INTO server_app_names (app, placement) VALUES (?, 1)
 ON CONFLICT (app) DO UPDATE SET placement = placement + 1
 RETURNING placement;
 
+-- name: ServerAppPlacementSet :execrows
+UPDATE server_apps SET placement = ? WHERE id = ?;
+
 -- name: ServerAppPlanPut :exec
 INSERT INTO server_app_plans (app, hash, plan, tree, created_at) VALUES (?, ?, ?, ?, ?)
 ON CONFLICT (app, hash) DO UPDATE SET tree = excluded.tree, created_at = excluded.created_at;
@@ -40,7 +43,8 @@ SELECT * FROM server_app_plans WHERE app = ? ORDER BY created_at DESC, rowid DES
 UPDATE server_app_plans SET approved_at = ?, approved_by = ? WHERE app = ? AND hash = ?;
 
 -- name: ServerAppPlanAsk :execrows
-UPDATE server_app_plans SET asked_at = ?, asked_by = ? WHERE app = ? AND hash = ? AND approved_at = 0;
+UPDATE server_app_plans SET asked_at = ?, asked_by = ?, approved_at = 0, approved_by = ''
+WHERE app = ? AND hash = ? AND hash != (SELECT plan FROM server_apps a WHERE a.id = server_app_plans.app);
 
 -- name: ServerAppsAsked :many
 SELECT DISTINCT app FROM server_app_plans WHERE asked_at > 0 AND approved_at = 0 ORDER BY app;

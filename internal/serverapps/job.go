@@ -1,0 +1,591 @@
+package serverapps
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/secrets"
+	"github.com/popcan-app/popcan/internal/serverapps/run"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
+	"github.com/popcan-app/popcan/internal/store/db"
+	"github.com/popcan-app/popcan/internal/textcap"
+)
+
+// Codes of a job or an app that say more than the step it ended at, which is a code too.
+const (
+	CodeInterrupted = "interrupted"
+	CodeStopped     = "stopped"
+	CodeAway        = "away"
+	CodeMemory      = "memory"
+	CodeDisk        = "disk"
+	CodeValue       = "value"
+	CodePlacement   = "placement"
+	// CodeLimit is a service that was ended because it reached its memory limit.
+	CodeLimit = "memory-limit"
+	// CodeEnded is an app that ended again and again.
+	CodeEnded     = "ended"
+	CodeUnhealthy = "unhealthy"
+	CodeGone      = "gone"
+	CodeOtherPlan = "other-plan"
+)
+
+var (
+	errOff       = errors.New("serverapps: turned off")
+	errStopped   = errors.New("serverapps: the owner stopped the job")
+	errAway      = errors.New("serverapps: the machine did not answer for too long")
+	errMemory    = errors.New("serverapps: not enough memory")
+	errLimit     = errors.New("serverapps: a service reached its memory limit")
+	errEnded     = errors.New("serverapps: a service ended")
+	errUnhealthy = errors.New("serverapps: not healthy in time")
+)
+
+// jobData is what a job has to know after a restart. It holds no secret.
+type jobData struct {
+	Plan      string `json:"plan,omitempty"`
+	Old       string `json:"old,omitempty"`
+	Machine   string `json:"machine,omitempty"`
+	Placement int64  `json:"placement,omitempty"`
+	Data      bool   `json:"data,omitempty"`
+	Wanted    bool   `json:"wanted,omitempty"`
+	Was       State  `json:"was,omitempty"`
+	By        string `json:"by,omitempty"`
+	Agent     bool   `json:"agent,omitempty"`
+	Begun     bool   `json:"begun,omitempty"`
+	// Back is why the job goes back. It is written before anything is undone.
+	Back    string `json:"back,omitempty"`
+	Waits   string `json:"waits,omitempty"`
+	Missing int64  `json:"missing,omitempty"`
+}
+
+func (d jobData) encode() string {
+	b, _ := json.Marshal(d)
+	return string(b)
+}
+
+func decodeJob(s string) jobData {
+	var d jobData
+	_ = json.Unmarshal([]byte(s), &d)
+	return d
+}
+
+func (d jobData) actor() secrets.Actor {
+	if !d.Agent {
+		return secrets.Actor{}
+	}
+	return secrets.Actor{Kind: "mcp", Name: textcap.Line(d.By, 30)}
+}
+
+// work is one job while it is done.
+type work struct {
+	m       *Manager
+	id, app string
+	kind    JobKind
+	step    Step
+	d       jobData
+}
+
+func (m *Manager) begin(ctx context.Context, wg *sync.WaitGroup) {
+	if ctx.Err() != nil || !m.o.On(ctx) {
+		return
+	}
+	jobs, err := m.o.Store.Q.ServerJobsRunning(ctx)
+	if err != nil {
+		m.warn(ctx, "the jobs of the server apps were not read", "", err)
+		return
+	}
+	for _, j := range jobs {
+		app, ours := strings.CutPrefix(j.Thing, thingPrefix)
+		m.mu.Lock()
+		if !ours || m.working[j.ID] {
+			m.mu.Unlock()
+			continue
+		}
+		m.working[j.ID] = true
+		m.mu.Unlock()
+		w := &work{m: m, id: j.ID, app: app, kind: JobKind(j.Kind), step: Step(j.Step), d: decodeJob(j.Data)}
+		wg.Go(func() {
+			if err := w.run(ctx); err != nil && !errors.Is(err, errOff) {
+				m.warn(ctx, "a job of a server app rests and will be tried again", w.app, err)
+			}
+			m.mu.Lock()
+			delete(m.working, w.id)
+			delete(m.fetched, w.id)
+			m.mu.Unlock()
+			m.ring()
+		})
+	}
+}
+
+func (m *Manager) at(ctx context.Context, step Step, when string) error {
+	m.hook(step, when)
+	return ctx.Err()
+}
+
+func (w *work) place(ctx context.Context) (func(), error) {
+	if w.kind != Install && w.kind != Change {
+		return func() {}, nil
+	}
+	w.m.mu.Lock()
+	places := w.m.heavy[w.d.Machine]
+	if places == nil {
+		places = make(chan struct{}, heavyJobs)
+		w.m.heavy[w.d.Machine] = places
+	}
+	w.m.mu.Unlock()
+	inner, leave := w.stoppable(ctx)
+	defer leave()
+	if err := w.stopping(ctx); errors.Is(err, errStopped) {
+		return func() {}, nil
+	}
+	select {
+	case places <- struct{}{}:
+		return func() { <-places }, nil
+	case <-inner.Done():
+		return func() {}, ctx.Err()
+	}
+}
+
+// run answers an error only when the job stays as it is and has to be taken up again.
+func (w *work) run(ctx context.Context) error {
+	leave, err := w.place(ctx)
+	if err != nil {
+		return err
+	}
+	defer leave()
+	steps := Steps[w.kind]
+	i := slices.Index(steps, w.step)
+	if i < 0 {
+		return w.end(ctx, JobFailed, CodeInterrupted, nil)
+	}
+	if w.d.Back == "" && w.step == StepCheck && w.d.Begun {
+		return w.end(ctx, JobFailed, CodeInterrupted, w.before())
+	}
+	for ; i < len(steps) && w.d.Back == ""; i++ {
+		if !w.m.o.On(ctx) {
+			return errOff
+		}
+		w.step, w.d.Begun = steps[i], true
+		if err := w.save(ctx); err != nil {
+			return err
+		}
+		err := w.m.at(ctx, w.step, "before")
+		if err == nil {
+			err = w.do(ctx)
+		}
+		if err == nil {
+			err = w.m.at(ctx, w.step, "after")
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if errors.Is(err, errOff) {
+			return err
+		}
+		if err != nil {
+			if over, err := w.failed(ctx, err); over || err != nil {
+				return err
+			}
+		}
+	}
+	if w.d.Back == "" {
+		err := w.end(ctx, JobDone, "", w.after())
+		if !errors.Is(err, errStopped) {
+			return err
+		}
+		w.d.Back = CodeStopped
+		if err := w.save(ctx); err != nil {
+			return err
+		}
+	}
+	return w.undo(ctx)
+}
+
+func (w *work) save(ctx context.Context) error {
+	_, err := w.m.o.Store.Q.ServerJobStep(ctx, db.ServerJobStepParams{Step: string(w.step), Data: w.d.encode(), ID: w.id})
+	w.m.ring()
+	return err
+}
+
+// stoppable is a context that StopJob ends too.
+func (w *work) stoppable(ctx context.Context) (context.Context, func()) {
+	ctx, cancel := context.WithCancel(ctx)
+	w.m.mu.Lock()
+	w.m.stops[w.id] = cancel
+	w.m.mu.Unlock()
+	return ctx, func() {
+		w.m.mu.Lock()
+		delete(w.m.stops, w.id)
+		w.m.mu.Unlock()
+		cancel()
+	}
+}
+
+func (w *work) stopping(ctx context.Context) error {
+	if !canStop(w.kind, w.step) {
+		return nil
+	}
+	j, err := w.m.o.Store.Q.ServerJobGet(ctx, w.id)
+	if err == nil && j.Stopping == 1 {
+		err = errStopped
+	}
+	return err
+}
+
+func (w *work) do(ctx context.Context) error {
+	inner, leave := w.stoppable(ctx)
+	defer leave()
+	if err := w.stopping(ctx); err != nil {
+		return err
+	}
+	err := w.perform(inner)
+	if w.step == StepSwitch || ctx.Err() != nil {
+		return err
+	}
+	if stopped := w.stopping(ctx); stopped != nil {
+		return stopped
+	}
+	return err
+}
+
+func (w *work) perform(ctx context.Context) error {
+	switch w.step {
+	case StepCheck:
+		return w.check(ctx)
+	case StepPull:
+		return w.pull(ctx)
+	case StepPrepare:
+		return w.prepare(ctx)
+	case StepStop:
+		return w.stop(ctx)
+	case StepStart:
+		return w.start(ctx, w.d.Plan)
+	case StepSwitch:
+		return w.change(ctx)
+	case StepSweep:
+		return w.sweep(ctx)
+	case StepRemove:
+		return w.remove(ctx)
+	}
+	return ErrInvalid
+}
+
+func (w *work) plan(ctx context.Context, hash string) (spec.Plan, error) {
+	row, err := found(w.m.o.Store.Q.ServerAppPlanGet(ctx, db.ServerAppPlanGetParams{App: w.app, Hash: hash}))
+	if err != nil {
+		return spec.Plan{}, err
+	}
+	return spec.Decode([]byte(row.Plan))
+}
+
+// call repeats f while the machine does not answer: for a quarter of an hour, and without an end when the job goes back,
+// since only then the old state can be had again.
+func (w *work) call(ctx context.Context, f func(rt run.Runtime) error) error {
+	since := w.m.o.Now()
+	for {
+		if !w.m.o.On(ctx) {
+			return firstOf(ctx.Err(), errOff)
+		}
+		rt, err := w.m.o.Runtimes.Apps(ctx, w.d.Machine)
+		if err == nil {
+			err = f(rt)
+		}
+		gone := errors.Is(err, run.ErrUnavailable) || errors.Is(err, ErrUnavailable)
+		if waits := map[bool]string{true: CodeAway}[gone]; waits != w.d.Waits && ctx.Err() == nil {
+			w.d.Waits = waits
+			if err := w.save(ctx); err != nil {
+				return err
+			}
+		}
+		if !gone {
+			return err
+		}
+		if w.d.Back == "" && w.step != StepSweep && w.m.o.Now().Sub(since) >= patience {
+			return errAway
+		}
+		if err := w.m.wait(ctx, retryEvery); err != nil {
+			return err
+		}
+	}
+}
+
+func (w *work) look(ctx context.Context) (*run.AppState, error) {
+	var out *run.AppState
+	err := w.call(ctx, func(rt run.Runtime) error {
+		all, err := rt.State(ctx)
+		out = pick(all, w.app)
+		return err
+	})
+	return out, err
+}
+
+func pick(all []run.AppState, app string) *run.AppState {
+	for i := range all {
+		if all[i].App == app {
+			return &all[i]
+		}
+	}
+	return nil
+}
+
+func (m *Manager) stateOf(ctx context.Context, machine, app string) (*run.AppState, error) {
+	rt, err := m.o.Runtimes.Apps(ctx, machine)
+	if err != nil {
+		return nil, err
+	}
+	all, err := rt.State(ctx)
+	return pick(all, app), err
+}
+
+func (w *work) check(ctx context.Context) error {
+	p, err := w.plan(ctx, w.d.Plan)
+	if err != nil {
+		return err
+	}
+	lacks, err := w.m.lacks(ctx, w.app, p, nil)
+	if err != nil {
+		return err
+	}
+	if lacks {
+		return ErrValue
+	}
+	if err := w.m.makeSecrets(ctx, p, w.d.actor()); err != nil {
+		return err
+	}
+	if err := w.m.at(ctx, w.step, "during"); err != nil {
+		return err
+	}
+	if w.d.Missing = w.m.short(ctx, w.app, w.d.Machine, p); w.d.Missing > 0 {
+		return errMemory
+	}
+	return nil
+}
+
+func (w *work) fetch(ctx context.Context, p spec.Plan) error {
+	return w.call(ctx, func(rt run.Runtime) error {
+		return rt.Pull(ctx, images(p), func(f devices.Fetched) {
+			w.m.mu.Lock()
+			w.m.fetched[w.id] = f
+			w.m.mu.Unlock()
+			w.m.ring()
+		})
+	})
+}
+
+func (w *work) pull(ctx context.Context) error {
+	p, err := w.plan(ctx, w.d.Plan)
+	if err != nil {
+		return err
+	}
+	if err := w.fetch(ctx, p); err != nil {
+		return err
+	}
+	return w.m.at(ctx, w.step, "during")
+}
+
+func (w *work) slot(ctx context.Context, p spec.Plan) (run.Slot, error) {
+	have, _, err := w.m.values(ctx, w.app)
+	if err != nil {
+		return run.Slot{}, err
+	}
+	s := run.Slot{Plan: p, Placement: w.d.Placement, Secrets: map[string]string{}}
+	for _, x := range p.Secrets {
+		v, ok := have[x.Name]
+		if !ok {
+			return run.Slot{}, ErrValue
+		}
+		s.Secrets[x.Ref] = v
+	}
+	return s, nil
+}
+
+// ready makes the containers of a plan, with its images when somebody removed them meanwhile.
+func (w *work) ready(ctx context.Context, p spec.Plan) error {
+	s, err := w.slot(ctx, p)
+	if err != nil {
+		return err
+	}
+	prepare := func(rt run.Runtime) error { return rt.Prepare(ctx, s) }
+	err = w.call(ctx, prepare)
+	if errors.Is(err, run.ErrMissing) {
+		if err = w.fetch(ctx, p); err == nil {
+			err = w.call(ctx, prepare)
+		}
+	}
+	return err
+}
+
+func (w *work) prepare(ctx context.Context) error {
+	p, err := w.plan(ctx, w.d.Plan)
+	if err != nil {
+		return err
+	}
+	if err := w.ready(ctx, p); err != nil {
+		return err
+	}
+	return w.m.at(ctx, w.step, "during")
+}
+
+func (w *work) halt(ctx context.Context) error {
+	if w.d.Placement == 0 {
+		return nil
+	}
+	err := w.call(ctx, func(rt run.Runtime) error { return rt.Stop(ctx, w.app, w.d.Placement) })
+	if errors.Is(err, run.ErrNotFound) {
+		return nil
+	}
+	return err
+}
+
+func (w *work) stop(ctx context.Context) error {
+	if err := w.halt(ctx); err != nil {
+		return err
+	}
+	return w.m.at(ctx, w.step, "during")
+}
+
+// start leaves the plan running and healthy, whatever ran before.
+func (w *work) start(ctx context.Context, hash string) error {
+	p, err := w.plan(ctx, hash)
+	if err != nil {
+		return err
+	}
+	if err := w.ready(ctx, p); err != nil {
+		return err
+	}
+	st, err := w.look(ctx)
+	if err != nil {
+		return err
+	}
+	if st != nil && st.Plan != hash && slices.Contains([]run.State{run.Starting, run.Healthy, run.Failing}, st.State) {
+		if err := w.halt(ctx); err != nil {
+			return err
+		}
+	}
+	err = w.call(ctx, func(rt run.Runtime) error { return rt.Start(ctx, w.app, w.d.Placement, 0) })
+	if errors.Is(err, run.ErrMemory) {
+		w.d.Missing = w.m.short(ctx, w.app, w.d.Machine, p)
+	}
+	if err != nil {
+		return err
+	}
+	if w.d.Back == "" {
+		if err := w.m.at(ctx, w.step, "during"); err != nil {
+			return err
+		}
+	}
+	return w.healthy(ctx, hash)
+}
+
+// healthy waits long: a busy machine is no fault of the app.
+func (w *work) healthy(ctx context.Context, hash string) error {
+	until := w.m.o.Now().Add(healthyIn)
+	for {
+		st, err := w.look(ctx)
+		switch {
+		case err != nil:
+			return err
+		case st == nil:
+			return run.ErrNotFound
+		case st.State == run.Healthy && st.Plan == hash:
+			return nil
+		case st.State == run.Failing || st.State == run.Stopped:
+			if err := why(st); !errors.Is(err, errUnhealthy) {
+				return err
+			}
+		}
+		if !w.m.o.Now().Before(until) {
+			return errUnhealthy
+		}
+		if err := w.m.wait(ctx, pollEvery); err != nil {
+			return err
+		}
+	}
+}
+
+// why an app does not run as it should.
+func why(st *run.AppState) error {
+	out := errUnhealthy
+	if st.State == run.Stopped {
+		out = errEnded
+	}
+	for _, s := range st.Services {
+		switch {
+		case s.State != run.Failing && s.State != run.Stopped:
+		case s.Memory:
+			return errLimit
+		case s.Exit != 0:
+			out = errEnded
+		}
+	}
+	return out
+}
+
+// change is the one point where the truth changes. The next step is written with it, so that a job that stopped here is
+// either before it or after it.
+func (w *work) change(ctx context.Context) error {
+	p, err := w.plan(ctx, w.d.Plan)
+	if err != nil {
+		return err
+	}
+	return w.m.o.Store.Tx(ctx, func(q *db.Queries) error {
+		j, err := q.ServerJobGet(ctx, w.id)
+		if err != nil {
+			return err
+		}
+		if j.Stopping == 1 {
+			return errStopped
+		}
+		if n, err := q.ServerAppPlanSwitch(ctx, db.ServerAppPlanSwitchParams{Plan: w.d.Plan, Title: p.Title, ID: w.app}); err != nil || n == 0 {
+			return firstOf(err, ErrYes)
+		}
+		if err := w.m.at(ctx, w.step, "during"); err != nil {
+			return err
+		}
+		if _, err := q.ServerAppWantedSet(ctx, db.ServerAppWantedSetParams{Wanted: 1, ID: w.app}); err != nil {
+			return err
+		}
+		if _, err := q.ServerAppStateSet(ctx, db.ServerAppStateSetParams{State: string(Running), Now: w.m.o.Now().Unix(), ID: w.app}); err != nil {
+			return err
+		}
+		_, err = q.ServerJobStep(ctx, db.ServerJobStepParams{Step: string(StepSweep), Data: w.d.encode(), ID: w.id})
+		return err
+	})
+}
+
+func (w *work) sweep(ctx context.Context) error {
+	before := w.m.o.Now().Add(-keepRecords).Unix()
+	if _, err := w.m.o.Store.Q.ServerAppPlanPrune(ctx, db.ServerAppPlanPruneParams{App: w.app, Before: before}); err != nil {
+		return err
+	}
+	if err := w.m.at(ctx, w.step, "during"); err != nil {
+		return err
+	}
+	_, err := w.m.o.Store.Q.ServerJobPrune(ctx, before)
+	return err
+}
+
+func (w *work) drop(ctx context.Context, data bool) error {
+	if w.d.Placement == 0 {
+		return nil
+	}
+	err := w.call(ctx, func(rt run.Runtime) error { return rt.Remove(ctx, w.app, w.d.Placement, data) })
+	if errors.Is(err, run.ErrNotFound) {
+		return nil
+	}
+	return err
+}
+
+func (w *work) remove(ctx context.Context) error {
+	if err := w.drop(ctx, w.d.Data); err != nil {
+		return err
+	}
+	if err := w.m.at(ctx, w.step, "during"); err != nil || !w.d.Data {
+		return err
+	}
+	return w.m.forget(ctx, w.app)
+}

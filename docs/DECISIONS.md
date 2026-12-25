@@ -4355,6 +4355,20 @@ These details were decided by the agent and may be revisited. Nothing of it runs
 - **Adding a passkey needs no fresh sign-in of a member.** Rejected for now: asking again, as the owner is asked.
 - **Not verified**: a passkey of a member in a browser.
 
+## 382. How the jobs of server apps are done (2026-12-26, amends 380)
+
+These details were decided by the agent and may be revisited. No server runs it yet: nothing gives it a runtime, digests and files, and `serverapps.enabled` is off.
+
+- **A job that was cut off does its step again**, and what is on the machine decides what is left to do. Only a cut in the first step ends the job, as `interrupted`.
+- **A yes counts for the change it was given for.** What a plan wants more is worked out against what runs now. Otherwise an agent could bring back a plan the owner had agreed to and later replaced with a narrower one.
+- **A change starts an app that was stopped**, because only a healthy start shows that the new version works.
+- **An installation that does not get well keeps running** as `failing`: a busy machine makes a first start slow, and a stop in the middle of it can harm the data. When it gets well later it counts as installed.
+- **A failed health check stops nothing.** The owner is told after 10 minutes.
+- **A password Popcan made is never made twice.** When its entry was deleted from Stash, the owner has to give the value.
+- **A removed app takes no draft**, not even from the owner: it comes back as it was, and is changed then.
+- **Nobody but the owner's session removes an app**, and an app that never ran is removed with everything.
+- **Not verified**: a real engine, and an app whose machine is another one.
+
 ## 384. Every private network is the server's LAN, and the Mac's machine is apart from the Mac (2026-12-26, amends 74, 292)
 
 These details were decided by the agent and may be revisited.

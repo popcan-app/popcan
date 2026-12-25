@@ -1,0 +1,435 @@
+package serverapps
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"log/slog"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/bell"
+	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/ids"
+	"github.com/popcan-app/popcan/internal/secrets"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
+	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/store/db"
+)
+
+const (
+	thingPrefix = "app:"
+	reader      = "server-apps"
+
+	lookEvery   = 30 * time.Second
+	pollEvery   = 2 * time.Second
+	retryEvery  = 10 * time.Second
+	patience    = 15 * time.Minute
+	healthyIn   = 5 * time.Minute
+	awayShown   = 30 * time.Second
+	tellAfter   = 10 * time.Minute
+	keepRecords = 30 * 24 * time.Hour
+	heavyJobs   = 2
+)
+
+// Options is what a Manager stands on. Shown, Zone, Room, Address, Hide and Tell may be left out.
+type Options struct {
+	Store    *store.Store
+	Runtimes Runtimes
+	Secrets  secrets.Store
+	// Shown is the Stash for a password that a person looks at.
+	Shown   secrets.Store
+	Digests Digests
+	Files   Files
+	On      func(ctx context.Context) bool
+	Zone    func(ctx context.Context) string
+	// Room is the memory all apps of a machine may take together, and the free disk.
+	Room    func(ctx context.Context, machine string) ServerAppRoom
+	Address func(ctx context.Context, app string) string
+	// Hide takes other known secrets out of a line of a log.
+	Hide func(text string) string
+	Tell func(ctx context.Context, n Notice)
+	Now  func() time.Time
+	Log  *slog.Logger
+}
+
+// Notice is something the owner should hear about.
+type Notice struct {
+	App   string
+	Title string
+	// Kind is asks, trouble, job, away or here. The last two are about a machine and have no app.
+	Kind string
+	// Code goes with trouble and job.
+	Code string
+	Job  JobKind
+	Back bool
+	By   string
+}
+
+const (
+	NoticeAsks    = "asks"
+	NoticeTrouble = "trouble"
+	NoticeJob     = "job"
+	NoticeAway    = "away"
+	NoticeHere    = "here"
+)
+
+// Manager is the Service. Nothing it wrote down is done before Run.
+type Manager struct {
+	o    Options
+	bell bell.Bell
+	wake chan struct{}
+	wait func(ctx context.Context, d time.Duration) error
+	hook func(step Step, when string)
+
+	mu       sync.Mutex
+	working  map[string]bool
+	stops    map[string]context.CancelFunc
+	fetched  map[string]devices.Fetched
+	heavy    map[string]chan struct{}
+	away     map[string]*absence
+	troubled map[string]time.Time
+}
+
+type absence struct {
+	since time.Time
+	told  bool
+}
+
+var _ Service = (*Manager)(nil)
+
+func New(o Options) *Manager {
+	if o.Shown == nil {
+		o.Shown = o.Secrets
+	}
+	if o.Zone == nil {
+		o.Zone = func(context.Context) string { return "" }
+	}
+	if o.Room == nil {
+		o.Room = func(context.Context, string) ServerAppRoom { return ServerAppRoom{} }
+	}
+	if o.Address == nil {
+		o.Address = func(context.Context, string) string { return "" }
+	}
+	if o.Hide == nil {
+		o.Hide = func(s string) string { return s }
+	}
+	if o.Tell == nil {
+		o.Tell = func(context.Context, Notice) {}
+	}
+	return &Manager{
+		o: o, wake: make(chan struct{}, 1), wait: pause, hook: func(Step, string) {},
+		working: map[string]bool{}, stops: map[string]context.CancelFunc{}, fetched: map[string]devices.Fetched{},
+		heavy: map[string]chan struct{}{}, away: map[string]*absence{}, troubled: map[string]time.Time{},
+	}
+}
+
+func pause(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
+	}
+}
+
+// Run does the jobs and looks after the apps until ctx ends. While the part is off it does neither.
+func (m *Manager) Run(ctx context.Context) {
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	wg.Go(func() {
+		t := time.NewTicker(lookEvery)
+		defer t.Stop()
+		for {
+			m.look(ctx)
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+			}
+		}
+	})
+	t := time.NewTicker(lookEvery)
+	defer t.Stop()
+	for {
+		m.begin(ctx, &wg)
+		select {
+		case <-ctx.Done():
+			return
+		case <-m.wake:
+		case <-t.C:
+		}
+	}
+}
+
+func (m *Manager) CloseStreams() { m.bell.Close() }
+
+func (m *Manager) Events(w http.ResponseWriter, r *http.Request) { m.bell.Serve(w, r, "", bell.Life) }
+
+func (m *Manager) ring() { m.bell.Ring("") }
+
+func (m *Manager) kick() {
+	m.ring()
+	select {
+	case m.wake <- struct{}{}:
+	default:
+	}
+}
+
+func (m *Manager) warn(ctx context.Context, words, app string, err error) {
+	if ctx.Err() == nil {
+		m.o.Log.Warn(words, "app", app, "err", err)
+	}
+}
+
+func found[T any](v T, err error) (T, error) {
+	if errors.Is(err, sql.ErrNoRows) {
+		return v, ErrNotFound
+	}
+	return v, err
+}
+
+// some is nil for a row that is not there.
+func some[T any](v T, err error) (*T, error) {
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return nil, nil
+	case err != nil:
+		return nil, err
+	}
+	return &v, nil
+}
+
+type kept struct {
+	db.ServerAppPlan
+	plan spec.Plan
+}
+
+func opened(r *db.ServerAppPlan) (*kept, error) {
+	if r == nil {
+		return nil, nil
+	}
+	p, err := spec.Decode([]byte(r.Plan))
+	return &kept{*r, p}, err
+}
+
+// record is an app with the plan that runs and the newest one, nil where there is none.
+type record struct {
+	db.ServerApp
+	runs, newest *kept
+}
+
+func (m *Manager) record(ctx context.Context, app db.ServerApp) (record, error) {
+	r := record{ServerApp: app}
+	newest, err := some(m.o.Store.Q.ServerAppPlanNewest(ctx, app.ID))
+	if err != nil {
+		return r, err
+	}
+	if r.newest, err = opened(newest); err != nil {
+		return r, err
+	}
+	switch {
+	case app.Plan == "":
+	case newest != nil && newest.Hash == app.Plan:
+		r.runs = r.newest
+	default:
+		runs, err := some(m.o.Store.Q.ServerAppPlanGet(ctx, db.ServerAppPlanGetParams{App: app.ID, Hash: app.Plan}))
+		if err != nil {
+			return r, err
+		}
+		if r.runs, err = opened(runs); err != nil {
+			return r, err
+		}
+	}
+	return r, nil
+}
+
+func (m *Manager) find(ctx context.Context, app string) (record, error) {
+	row, err := found(m.o.Store.Q.ServerAppGet(ctx, app))
+	if err != nil {
+		return record{}, err
+	}
+	return m.record(ctx, row)
+}
+
+// shown is the plan that says how the app looks.
+func (r record) shown() spec.Plan {
+	switch {
+	case r.runs != nil:
+		return r.runs.plan
+	case r.newest != nil:
+		return r.newest.plan
+	}
+	return spec.Plan{}
+}
+
+func (r record) asks() bool {
+	return r.newest != nil && r.newest.AskedAt > 0 && r.newest.ApprovedAt == 0 && r.newest.Hash != r.Plan
+}
+
+func (m *Manager) isAway(machine string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	a := m.away[machine]
+	return a != nil && m.o.Now().Sub(a.since) >= awayShown
+}
+
+func (m *Manager) app(ctx context.Context, r record) (ServerApp, error) {
+	p := r.shown()
+	out := ServerApp{
+		ID: r.ID, Title: r.Title, Icon: p.Icon, Machine: r.Machine, State: State(r.State), Code: r.Code, Since: r.Since,
+		Page: p.Web != nil, Asks: r.asks(),
+	}
+	if r.runs == nil && r.newest != nil {
+		out.Title = p.Title
+	}
+	if out.State != Draft && out.State != Removed && m.isAway(r.Machine) {
+		out.Code = CodeAway
+	}
+	if out.Page && r.runs != nil && out.State != Removed {
+		out.Address = m.o.Address(ctx, r.ID)
+	}
+	last, err := some(m.o.Store.Q.ServerJobLast(ctx, thingPrefix+r.ID))
+	if err != nil {
+		return out, err
+	}
+	if last != nil {
+		j := m.job(*last)
+		out.Job = &j
+	}
+	return out, nil
+}
+
+func (m *Manager) List(ctx context.Context) ([]ServerApp, error) {
+	rows, err := m.o.Store.Q.ServerAppList(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := []ServerApp{}
+	for _, row := range rows {
+		r, err := m.record(ctx, row)
+		if err != nil {
+			return nil, err
+		}
+		a, err := m.app(ctx, r)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, nil
+}
+
+func (m *Manager) Get(ctx context.Context, app string) (ServerAppDetail, error) {
+	r, err := m.find(ctx, app)
+	if err != nil {
+		return ServerAppDetail{}, err
+	}
+	a, err := m.app(ctx, r)
+	if err != nil {
+		return ServerAppDetail{}, err
+	}
+	p := r.shown()
+	out := ServerAppDetail{ServerApp: a, Created: r.CreatedAt, Plan: r.Plan, Services: m.services(ctx, r), Web: p.Web}
+	if p.Admin != nil {
+		out.Login = p.Admin.Login
+	}
+	asked := p
+	if r.newest != nil {
+		asked = r.newest.plan
+	}
+	if out.Secrets, err = m.secretsOf(ctx, app, asked); err != nil {
+		return ServerAppDetail{}, err
+	}
+	if out.Files, err = m.o.Files.Get(ctx, app, ""); err != nil && !errors.Is(err, ErrNotFound) {
+		return ServerAppDetail{}, err
+	}
+	if r.newest != nil && (r.newest.Hash != r.Plan || a.State == Removed) {
+		d := describe(r, r.newest.plan, r.newest.ServerAppPlan, out.Secrets)
+		out.Draft = &d
+	}
+	return out, nil
+}
+
+// PageOf is what somebody who opens the page of an app has to know. It asks no machine.
+type PageOf struct {
+	App  ServerApp
+	Web  *spec.Web
+	Away bool
+}
+
+// Page answers the page of the plan that runs, without one when the app has none.
+func (m *Manager) Page(ctx context.Context, app string) (PageOf, error) {
+	r, err := m.find(ctx, app)
+	if err != nil {
+		return PageOf{}, err
+	}
+	if r.runs == nil || State(r.State) == Removed {
+		return PageOf{}, ErrNotFound
+	}
+	a, err := m.app(ctx, r)
+	return PageOf{App: a, Web: r.runs.plan.Web, Away: m.isAway(r.Machine)}, err
+}
+
+func (m *Manager) services(ctx context.Context, r record) []ServerAppService {
+	p, out := r.shown(), []ServerAppService{}
+	state := State(r.State)
+	st, err := m.stateOf(ctx, r.Machine, r.ID)
+	for _, s := range p.Services {
+		x := ServerAppService{Name: s.Name, Image: s.Image.String(), State: "stopped", Memory: s.Limits.Memory}
+		if err != nil && state != Draft && state != Removed {
+			x.State = "unknown"
+		}
+		if st != nil {
+			for _, now := range st.Services {
+				if now.Service == s.Name {
+					x.State, x.Exit, x.OutOfMemory = now.State, now.Exit, now.Memory
+					if !now.Since.IsZero() {
+						x.Since = now.Since.Unix()
+					}
+				}
+			}
+		}
+		out = append(out, x)
+	}
+	return out
+}
+
+func (m *Manager) Job(ctx context.Context, id string) (ServerJob, error) {
+	j, err := found(m.o.Store.Q.ServerJobGet(ctx, id))
+	if err == nil && !strings.HasPrefix(j.Thing, thingPrefix) {
+		err = ErrNotFound
+	}
+	if err != nil {
+		return ServerJob{}, err
+	}
+	return m.job(j), nil
+}
+
+func (m *Manager) job(j db.ServerJob) ServerJob {
+	d := decodeJob(j.Data)
+	out := ServerJob{
+		ID: j.ID, App: strings.TrimPrefix(j.Thing, thingPrefix), Kind: JobKind(j.Kind), Step: Step(j.Step), Steps: Steps[JobKind(j.Kind)],
+		Status: JobStatus(j.Status), Code: j.Code, Missing: d.Missing, Stopping: j.Stopping == 1, By: j.Actor, Started: j.StartedAt, Ended: j.EndedAt,
+	}
+	if out.Steps == nil {
+		out.Steps = []Step{}
+	}
+	if out.Status == JobRunning {
+		out.Code = d.Waits
+		if out.Code == "" {
+			out.Code = d.Back
+		}
+		m.mu.Lock()
+		f := m.fetched[j.ID]
+		m.mu.Unlock()
+		out.Bytes, out.Total = f.Bytes, f.Total
+	}
+	return out
+}
+
+func newJobID() string { return ids.New("sjob_") }

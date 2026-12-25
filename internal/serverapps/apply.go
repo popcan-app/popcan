@@ -1,0 +1,230 @@
+package serverapps
+
+import (
+	"context"
+	"slices"
+
+	"github.com/popcan-app/popcan/internal/store/db"
+)
+
+func (m *Manager) Apply(ctx context.Context, app string, in ServerAppApply, by By) (ServerAppApplied, error) {
+	if !by.Owner && (in.Yes || in.Again || len(in.Secrets) > 0) {
+		return ServerAppApplied{}, ErrYes
+	}
+	r, err := m.find(ctx, app)
+	if err != nil {
+		return ServerAppApplied{}, err
+	}
+	removed := State(r.State) == Removed
+	switch {
+	case removed && !in.Again:
+		return ServerAppApplied{}, ErrTaken
+	case !removed && in.Again:
+		return ServerAppApplied{}, ErrState
+	case r.newest == nil || r.newest.Hash != in.Plan:
+		return ServerAppApplied{}, ErrChanged
+	}
+	last, err := some(m.o.Store.Q.ServerJobLast(ctx, thingPrefix+app))
+	if err != nil {
+		return ServerAppApplied{}, err
+	}
+	if last != nil && last.Status == string(JobRunning) {
+		return ServerAppApplied{}, ErrBusy
+	}
+	if r.Plan == in.Plan && !removed {
+		return ServerAppApplied{}, ErrState
+	}
+	p := r.newest.plan
+	lacks, err := m.lacks(ctx, app, p, in.Secrets)
+	if err != nil {
+		return ServerAppApplied{}, err
+	}
+	yes := needsYes(r, p)
+	switch {
+	case !by.Owner && (yes || lacks):
+		return m.ask(ctx, r, by)
+	case yes && !in.Yes:
+		return ServerAppApplied{}, ErrYes
+	case lacks:
+		return ServerAppApplied{}, ErrValue
+	}
+	if err := m.take(ctx, p, in.Secrets); err != nil {
+		return ServerAppApplied{}, err
+	}
+	kind := Change
+	if r.isNew() {
+		kind = Install
+	}
+	j, err := m.write(ctx, app, kind, by, func(q *db.Queries, now db.ServerApp) (jobData, error) {
+		if now.Plan != r.Plan || now.Placement != r.Placement || (State(now.State) == Removed) != removed {
+			return jobData{}, ErrChanged
+		}
+		at := m.o.Now().Unix()
+		if n, err := q.ServerAppPlanApprove(ctx, db.ServerAppPlanApproveParams{ApprovedAt: at, ApprovedBy: by.Key, App: app, Hash: in.Plan}); err != nil || n == 0 {
+			return jobData{}, firstOf(err, ErrChanged)
+		}
+		d := jobData{Plan: in.Plan, Old: now.Plan, Placement: now.Placement, Wanted: now.Wanted == 1, Was: State(now.State)}
+		if kind == Change {
+			return d, nil
+		}
+		if d.Was == Draft || d.Was == Removed || d.Placement == 0 {
+			if d.Placement, err = q.ServerAppPlacementNext(ctx, app); err != nil {
+				return d, err
+			}
+			if _, err := q.ServerAppPlacementSet(ctx, db.ServerAppPlacementSetParams{Placement: d.Placement, ID: app}); err != nil {
+				return d, err
+			}
+		}
+		if _, err := q.ServerAppWantedSet(ctx, db.ServerAppWantedSetParams{Wanted: 1, ID: app}); err != nil {
+			return d, err
+		}
+		_, err := q.ServerAppStateSet(ctx, db.ServerAppStateSetParams{State: string(Installing), Now: at, ID: app})
+		return d, err
+	})
+	if err != nil {
+		return ServerAppApplied{}, err
+	}
+	return ServerAppApplied{Job: &j}, nil
+}
+
+func (m *Manager) ask(ctx context.Context, r record, by By) (ServerAppApplied, error) {
+	n, err := m.o.Store.Q.ServerAppPlanAsk(ctx, db.ServerAppPlanAskParams{AskedAt: m.o.Now().Unix(), AskedBy: by.Key, App: r.ID, Hash: r.newest.Hash})
+	if err != nil || n == 0 {
+		return ServerAppApplied{}, firstOf(err, ErrChanged)
+	}
+	if !r.asks() {
+		m.o.Tell(ctx, Notice{App: r.ID, Title: r.newest.plan.Title, Kind: NoticeAsks, By: by.Label})
+	}
+	m.ring()
+	return ServerAppApplied{Asks: true}, nil
+}
+
+func firstOf(err, other error) error {
+	if err != nil {
+		return err
+	}
+	return other
+}
+
+// write puts a job down in one step with what allow says about the app as it is then.
+func (m *Manager) write(ctx context.Context, app string, kind JobKind, by By, allow func(q *db.Queries, now db.ServerApp) (jobData, error)) (ServerJob, error) {
+	id := newJobID()
+	var row db.ServerJob
+	err := m.o.Store.Tx(ctx, func(q *db.Queries) error {
+		now, err := found(q.ServerAppGet(ctx, app))
+		if err != nil {
+			return err
+		}
+		last, err := some(q.ServerJobLast(ctx, thingPrefix+app))
+		if err != nil {
+			return err
+		}
+		if last != nil && last.Status == string(JobRunning) {
+			return ErrBusy
+		}
+		d, err := allow(q, now)
+		if err != nil {
+			return err
+		}
+		d.Machine = now.Machine
+		if !by.Owner {
+			d.By = by.Label
+			d.Agent = true
+		}
+		if err := q.ServerJobCreate(ctx, db.ServerJobCreateParams{
+			ID: id, Thing: thingPrefix + app, Kind: string(kind), Step: string(Steps[kind][0]), Data: d.encode(), Actor: by.Key, StartedAt: m.o.Now().Unix(),
+		}); err != nil {
+			return err
+		}
+		row, err = q.ServerJobGet(ctx, id)
+		return err
+	})
+	if err != nil {
+		return ServerJob{}, err
+	}
+	m.kick()
+	return m.job(row), nil
+}
+
+// order is a job without a new plan, for an app in one of the states.
+func (m *Manager) order(ctx context.Context, app string, kind JobKind, by By, plan bool, states ...State) (ServerJob, error) {
+	return m.write(ctx, app, kind, by, func(q *db.Queries, now db.ServerApp) (jobData, error) {
+		if !slices.Contains(states, State(now.State)) || plan && now.Plan == "" {
+			return jobData{}, ErrState
+		}
+		d := jobData{Plan: now.Plan, Placement: now.Placement, Wanted: now.Wanted == 1, Was: State(now.State)}
+		wanted := int64(0)
+		if kind == Start || kind == Restart {
+			wanted = 1
+		}
+		_, err := q.ServerAppWantedSet(ctx, db.ServerAppWantedSetParams{Wanted: wanted, ID: app})
+		return d, err
+	})
+}
+
+func (m *Manager) Start(ctx context.Context, app string, by By) (ServerJob, error) {
+	return m.order(ctx, app, Start, by, true, Stopped, Failing)
+}
+
+func (m *Manager) Stop(ctx context.Context, app string, by By) (ServerJob, error) {
+	return m.order(ctx, app, Stop, by, false, Running, Failing)
+}
+
+func (m *Manager) Restart(ctx context.Context, app string, by By) (ServerJob, error) {
+	return m.order(ctx, app, Restart, by, true, Running, Failing)
+}
+
+// Remove of an app that never ran takes all of it: it has no data.
+func (m *Manager) Remove(ctx context.Context, app string, data bool, by By) (ServerJob, error) {
+	if !by.Owner {
+		return ServerJob{}, ErrYes
+	}
+	return m.write(ctx, app, Remove, by, func(q *db.Queries, now db.ServerApp) (jobData, error) {
+		was := State(now.State)
+		if was == Removed && !data {
+			return jobData{}, ErrState
+		}
+		d := jobData{Plan: now.Plan, Placement: now.Placement, Was: was, Data: data || was == Draft}
+		_, err := q.ServerAppWantedSet(ctx, db.ServerAppWantedSetParams{ID: app})
+		return d, err
+	})
+}
+
+func (m *Manager) StopJob(ctx context.Context, id string) (ServerJob, error) {
+	var row db.ServerJob
+	err := m.o.Store.Tx(ctx, func(q *db.Queries) error {
+		j, err := found(q.ServerJobGet(ctx, id))
+		if err != nil {
+			return err
+		}
+		if j.Status != string(JobRunning) || !canStop(JobKind(j.Kind), Step(j.Step)) {
+			return ErrState
+		}
+		if _, err := q.ServerJobStop(ctx, id); err != nil {
+			return err
+		}
+		row, err = q.ServerJobGet(ctx, id)
+		return err
+	})
+	if err != nil {
+		return ServerJob{}, err
+	}
+	m.mu.Lock()
+	if stop := m.stops[id]; stop != nil {
+		stop()
+	}
+	m.mu.Unlock()
+	m.ring()
+	return m.job(row), nil
+}
+
+// canStop is true until the truth changes.
+func canStop(kind JobKind, step Step) bool {
+	switch kind {
+	case Install, Change:
+		return slices.Index(Steps[kind], step) <= slices.Index(Steps[kind], StepSwitch)
+	case Start:
+		return true
+	}
+	return false
+}

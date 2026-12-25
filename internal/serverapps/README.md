@@ -1,6 +1,6 @@
 # serverapps
 
-The contract of the apps that run on the owner's server beside the phone (MOD-1): what the API answers (`Service`), what the service stands on, and the operations `server-apps-*` and `server-jobs-*`. The service itself is still to come. Everything is behind `serverapps.enabled`, which is off; the operations then answer 409 with the code `off`, and so they do while `Register` got no service.
+The apps that run on the owner's server beside the phone (MOD-1): what the API answers (`Service`), what the service stands on, the operations `server-apps-*` and `server-jobs-*`, and `Manager`, the service. The server does not build a `Manager` yet, because nothing gives it a runtime, digests and files. Everything is behind `serverapps.enabled`, which is off; the operations then answer 409 with the code `off`, and so they do while `Register` got no service.
 
 ## What the service stands on
 
@@ -12,15 +12,34 @@ The contract of the apps that run on the owner's server beside the phone (MOD-1)
 
 `serverappstest` has fakes of the first, third and fourth, `runtest.NewFake` is a runtime, `internal/secrets/memory` a Stash.
 
-## What the service must do
+## What the service does
 
 - Whatever changes something writes a job and answers with it. One job runs for a thing (`app:<id>`), a second is `ErrBusy`. A job outlives the server: its step is written before it begins, and what it left behind is looked up at the machine.
 - `Steps` are the steps of a job in their order. Before `switch` the old plan is the truth, after it the new one.
 - `PutDraft` changes nothing that runs. Its plan is there only when no line was refused and every variable has a value.
-- `Apply` takes the newest plan alone, else `ErrChanged`. What `spec.Wishes` names at an install and `spec.NeedsOwner` at a change needs `Yes` from the owner: without it the owner gets `ErrYes`, and a token's request is kept as `asked_at` and answered with `asks`.
+- `Apply` takes the newest plan alone, else `ErrChanged`. What `spec.Wishes` names at an install and `spec.NeedsOwner` at a change needs `Yes` from the owner: without it the owner gets `ErrYes`, and a token's request is kept as `asked_at` and answered with `asks`, as is one for a plan that lacks a password only the owner has. This is worked out against what runs now, so a yes the plan got earlier does not count, and a new request takes that yes away.
 - A removed app keeps its row, name, data and secrets. Another app of that name is `ErrTaken`; `Again` brings it back. With its data the row goes, after its secrets, which the database insists on.
 - A placement comes from `ServerAppPlacementNext`, which never gives one twice for a name, so that a late order hits nothing that came back.
 - Log lines and names of an app are untrusted, and its secrets are taken out of its log.
+
+## The jobs
+
+`Manager.Run` takes up every job that is written down, one worker for each, at most two installations or changes on a machine at once. While the setting is off it does nothing, and a job at work rests at its next call of the machine.
+
+- A server that stopped takes the job up at its step and does that step again; every step can be repeated. Only `check` ends as `interrupted`, since nothing had happened. `switch` writes the plan and the next step in one transaction.
+- What fails before `switch`, or is stopped by the owner, goes back: `back` in the data of the job says why and is written before anything is undone. A change prepares and starts the old plan again, and leaves an old app alone that was never stopped. An installation takes its containers away and is a draft again, or removed.
+- An installation whose app runs and does not get well stays as `failing` with its log. When it gets well later, `look` makes its plan the one that runs.
+- Healthy may take 5 minutes. A machine that does not answer is waited for 15 minutes, then the job goes back; going back waits without an end. Meanwhile the code of the job is `away`.
+- A change starts an app that was stopped. If it goes back, the app is stopped again.
+- Codes of jobs and apps are the constants in `job.go`; any other code is the name of the step that failed.
+
+`look` writes down how the apps are every 30 seconds. It starts and stops nothing: an app that ended too often is left off by its runtime, and becomes `failing` here. The owner is told through `Options.Tell` once for each trouble, of an app that fails its check after 10 minutes, of a machine that is away after 10 minutes.
+
+`stops_test.go` cuts the server before, during and after each step in `Steps`, and of going back. A new step has to call `Manager.at` with `during` after its first effect, or that test fails.
+
+## Passwords
+
+`check` makes those with `make`, each once: a value that is gone from the Stash is not made again, because the data of the app knows the old one, and has to come from the owner (`ErrValue`). They stay through changes and a removal without data. The log is cleaned by `signin.Mask` with the values of the app.
 
 ## Rights
 

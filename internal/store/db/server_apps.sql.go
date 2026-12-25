@@ -120,6 +120,23 @@ func (q *Queries) ServerAppPlacementNext(ctx context.Context, app string) (int64
 	return placement, err
 }
 
+const serverAppPlacementSet = `-- name: ServerAppPlacementSet :execrows
+UPDATE server_apps SET placement = ? WHERE id = ?
+`
+
+type ServerAppPlacementSetParams struct {
+	Placement int64
+	ID        string
+}
+
+func (q *Queries) ServerAppPlacementSet(ctx context.Context, arg ServerAppPlacementSetParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, serverAppPlacementSet, arg.Placement, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const serverAppPlanApprove = `-- name: ServerAppPlanApprove :execrows
 UPDATE server_app_plans SET approved_at = ?, approved_by = ? WHERE app = ? AND hash = ?
 `
@@ -145,7 +162,8 @@ func (q *Queries) ServerAppPlanApprove(ctx context.Context, arg ServerAppPlanApp
 }
 
 const serverAppPlanAsk = `-- name: ServerAppPlanAsk :execrows
-UPDATE server_app_plans SET asked_at = ?, asked_by = ? WHERE app = ? AND hash = ? AND approved_at = 0
+UPDATE server_app_plans SET asked_at = ?, asked_by = ?, approved_at = 0, approved_by = ''
+WHERE app = ? AND hash = ? AND hash != (SELECT plan FROM server_apps a WHERE a.id = server_app_plans.app)
 `
 
 type ServerAppPlanAskParams struct {
