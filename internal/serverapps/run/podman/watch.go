@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"slices"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/engine"
@@ -27,6 +28,7 @@ const (
 	endsIn    = 10 * time.Minute
 	diskEvery = 30 * time.Second
 	sizeEvery = time.Hour
+	pause     = 30 * time.Second
 
 	diskFloor = 5 << 30
 	diskEmpty = 2 << 30
@@ -41,7 +43,7 @@ func (r *Runtime) Run(ctx context.Context) {
 	r.setAway(true)
 	var work sync.WaitGroup
 	defer work.Wait()
-	var disk, size time.Time
+	work.Go(func() { r.watchDisks(ctx) })
 	for {
 		if there, err := r.list(ctx); err != nil {
 			r.setAway(true)
@@ -50,17 +52,9 @@ func (r *Runtime) Run(ctx context.Context) {
 				r.tidy(ctx, there)
 			}
 			for name, x := range r.records() {
-				if x.Wanted {
+				if x.Wanted || leftover(there, name, x) {
 					r.attend(ctx, &work, name)
 				}
-			}
-			if now := time.Now(); now.Sub(disk) >= diskEvery {
-				disk = now
-				if now.Sub(size) >= sizeEvery {
-					size = now
-					r.measure(ctx)
-				}
-				r.watchDisk(ctx)
 			}
 		}
 		select {
@@ -69,6 +63,16 @@ func (r *Runtime) Run(ctx context.Context) {
 		case <-t.C:
 		}
 	}
+}
+
+// leftover says that something of an app runs that should not: its stop was cut off or failed.
+func leftover(there map[string]found, app string, x record) bool {
+	for _, c := range there {
+		if !x.Wanted && x.RunsMark != "" && c.Labels[labelApp] == app && c.Labels[labelMark] == x.RunsMark && c.runs() {
+			return true
+		}
+	}
+	return false
 }
 
 func (r *Runtime) records() map[string]record {
@@ -114,12 +118,15 @@ func (r *Runtime) attend(ctx context.Context, work *sync.WaitGroup, name string)
 		defer done()
 		x := r.record(name)
 		p, err := r.f.plan(name, x.Runs)
-		if err != nil || !x.Wanted {
+		if err != nil {
 			return
 		}
-		if r.expired(x) {
+		switch {
+		case !x.Wanted:
+			err = r.down(ctx, a, p, x.RunsMark, nil)
+		case r.expired(x):
 			err = r.off(ctx, a, name, p, x.RunsMark, "")
-		} else {
+		default:
 			err = r.tend(ctx, a, p, x.RunsMark)
 		}
 		if err != nil && ctx.Err() == nil {
@@ -163,11 +170,14 @@ func (r *Runtime) tend(ctx context.Context, a *app, p spec.Plan, mark string) er
 	if p.Web != nil && !there[named(p.App, mark, "-pipe")].runs() {
 		resume = true
 	}
-	if resume {
+	if resume && !now.Before(a.later) {
 		err := r.up(ctx, a, p, mark, true)
 		if errors.Is(err, run.ErrNeeds) {
 			r.c.Said(Event{Code: Unready, App: p.App})
 			return r.off(ctx, a, p.App, p, mark, Unready)
+		}
+		if err != nil {
+			a.later = now.Add(pause)
 		}
 		return err
 	}
@@ -338,14 +348,14 @@ func (r *Runtime) startOne(ctx context.Context, a *app, p spec.Plan, mark string
 	return nil
 }
 
-func (r *Runtime) down(ctx context.Context, a *app, p spec.Plan, mark string) error {
+func (r *Runtime) down(ctx context.Context, a *app, p spec.Plan, mark string, q url.Values) error {
 	var errs []error
 	order := slices.Clone(p.Order)
 	slices.Reverse(order)
 	for _, name := range order {
 		s := r.one(a, name)
 		r.set(s, func(s *service) { s.seen, s.again = false, time.Time{} })
-		if err := r.act(ctx, named(p.App, mark, name), "stop", nil); err != nil && !errors.Is(err, run.ErrNotFound) {
+		if err := r.act(ctx, named(p.App, mark, name), "stop", q); err != nil && !errors.Is(err, run.ErrNotFound) {
 			errs = append(errs, err)
 			continue
 		}
@@ -446,6 +456,27 @@ func speaksHTTP(ctx context.Context, c net.Conn, host, path string) bool {
 	return res.Body.Close() == nil
 }
 
+// watchDisks has a loop of its own: an app with very many files makes a measurement take minutes.
+func (r *Runtime) watchDisks(ctx context.Context) {
+	t := time.NewTicker(diskEvery)
+	defer t.Stop()
+	var size time.Time
+	for {
+		if r.ready() == nil {
+			if now := time.Now(); now.Sub(size) >= sizeEvery {
+				size = now
+				r.measure(ctx)
+			}
+			r.watchDisk(ctx)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
 func (r *Runtime) disk(ctx context.Context) (free, all int64, ok bool) {
 	var info struct {
 		Store struct {
@@ -456,7 +487,21 @@ func (r *Runtime) disk(ctx context.Context) (free, all int64, ok bool) {
 	if err := r.e.Do(ctx, http.MethodGet, "/libpod/info", nil, nil, &info); err != nil || info.Store.GraphRootAllocated <= 0 {
 		return 0, 0, false
 	}
-	return info.Store.GraphRootAllocated - info.Store.GraphRootUsed, info.Store.GraphRootAllocated, true
+	free, all = info.Store.GraphRootAllocated-info.Store.GraphRootUsed, info.Store.GraphRootAllocated
+	// The engine counts what is kept for root as free, which neither apps nor the server can use.
+	if total, usable, ok := space(r.c.Dir); ok && total == all {
+		free = min(free, usable)
+	}
+	return free, all, true
+}
+
+func space(dir string) (all, usable int64, ok bool) {
+	var fs syscall.Statfs_t
+	if syscall.Statfs(dir, &fs) != nil {
+		return 0, 0, false
+	}
+	size := uint64(fs.Bsize)
+	return int64(fs.Blocks * size), int64(fs.Bavail * size), true //nolint:gosec // no disk is that large
 }
 
 func (r *Runtime) watchDisk(ctx context.Context) {
@@ -517,12 +562,12 @@ func (r *Runtime) measure(ctx context.Context) {
 // stopLargest stops the running app that grew most since the last look. The disk is the phone's and the database's too.
 func (r *Runtime) stopLargest(ctx context.Context, free int64) {
 	got, err := r.measured(ctx)
-	if err != nil {
-		return
-	}
 	r.mu.Lock()
 	before := r.sizes
 	r.mu.Unlock()
+	if err != nil {
+		got = before
+	}
 	name, most := "", int64(-1)
 	for n, x := range r.records() {
 		if grown := got[n] - before[n]; x.Wanted && (grown > most || grown == most && got[n] > got[name]) {

@@ -124,3 +124,39 @@ func TestWordsAndChecks(t *testing.T) {
 		}
 	}
 }
+
+func TestNoAppHasTheNetworkOfAnother(t *testing.T) {
+	t.Parallel()
+	seen := map[string]string{}
+	for _, app := range []string{"a", "a-closed", "a-closed-closed"} {
+		for _, exit := range []spec.Exit{spec.Direct, ""} {
+			n := network(spec.Plan{App: app, Network: spec.Network{Exit: exit}})
+			if other := seen[n]; other != "" || networks(app)[0] != n && networks(app)[1] != n {
+				t.Errorf("%s of %s is also of %q", n, app, other)
+			}
+			seen[n] = app
+		}
+	}
+}
+
+func TestAStopThatWasCutOffIsFinished(t *testing.T) {
+	t.Parallel()
+	c := func(app, mark, state string) map[string]found {
+		return map[string]found{"c": {State: state, Labels: map[string]string{labelApp: app, labelMark: mark}}}
+	}
+	stopped := record{RunsMark: "m"}
+	if !leftover(c("a", "m", "running"), "a", stopped) {
+		t.Error("it runs on")
+	}
+	for name, got := range map[string]bool{
+		"it should run": leftover(c("a", "m", "running"), "a", record{RunsMark: "m", Wanted: true}),
+		"it ended":      leftover(c("a", "m", "exited"), "a", stopped),
+		"another app":   leftover(c("b", "m", "running"), "a", stopped),
+		"another one":   leftover(c("a", "n", "running"), "a", stopped),
+		"it never ran":  leftover(c("a", "", "running"), "a", record{}),
+	} {
+		if got {
+			t.Error(name)
+		}
+	}
+}

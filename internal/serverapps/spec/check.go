@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 )
 
 var (
@@ -13,6 +14,9 @@ var (
 	digestForm  = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 	sourceForm  = regexp.MustCompile(`^[a-z0-9][a-zA-Z0-9._:/-]{0,254}$`)
 )
+
+// MaxGrace is the longest a service may take to end.
+const MaxGrace = 10 * time.Minute
 
 // Check says whether a machine may run the plan, whoever sends it. It is a second lock behind the reader of the file:
 // an image without a digest, a path out of the app's folders or a service without limits never runs.
@@ -52,7 +56,8 @@ func Check(p Plan) error {
 func (s Service) runs(p Plan, folders map[string]bool) bool {
 	l := s.Limits
 	if !serviceForm.MatchString(s.Name) || !digestForm.MatchString(s.Image.Digest) || !sourceForm.MatchString(s.Image.Source) ||
-		l.Memory <= 0 || l.MemoryAndSwap != l.Memory || l.Processes <= 0 || l.MilliCPU < 0 || l.SharedMemory < 0 {
+		l.Memory <= 0 || l.MemoryAndSwap != l.Memory || l.Processes <= 0 || l.MilliCPU < 0 || l.SharedMemory < 0 ||
+		s.Stop.Grace < 0 || s.Stop.Grace > MaxGrace {
 		return false
 	}
 	var targets []string

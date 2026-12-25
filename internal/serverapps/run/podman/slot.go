@@ -172,11 +172,15 @@ func at(name, call string) string {
 
 func prefix(app string) string            { return "popcan-app-" + app }
 func named(app, mark, what string) string { return prefix(app) + "-" + mark + "-" + what }
+
+// networks are the open and the closed one of an app. No name of an app has a dot, so none is another app's.
+func networks(app string) [2]string { return [2]string{prefix(app), prefix(app) + ".closed"} }
+
 func network(p spec.Plan) string {
 	if p.Network.Exit == spec.Direct {
-		return prefix(p.App)
+		return networks(p.App)[0]
 	}
-	return prefix(p.App) + "-closed"
+	return networks(p.App)[1]
 }
 
 // mark tells one set of containers from the next: the plan and the values of its secrets.

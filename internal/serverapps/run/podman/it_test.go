@@ -79,7 +79,7 @@ func (b *bench) clean(t *testing.T) {
 		if err := b.sweep(ctx, app, there); err != nil {
 			t.Fatal(err)
 		}
-		for _, n := range []string{prefix(app), prefix(app) + "-closed"} {
+		for _, n := range networks(app) {
 			_ = b.e.Do(ctx, http.MethodDelete, "/libpod/networks/"+n, url.Values{"force": {"true"}}, nil, nil)
 		}
 		if _, err := b.folders(ctx, folders.Job{Remove: app}, nil, 0); err != nil {

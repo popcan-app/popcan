@@ -35,6 +35,7 @@ func TestAPlanAMachineMayRun(t *testing.T) {
 		"a folder of the host":    func(p *Plan) { p.Folders[0].Name, p.Services[0].Mounts[0].Name = "/etc", "/etc" },
 		"a folder nobody named":   func(p *Plan) { p.Services[0].Mounts[0].Name = "other" },
 		"another kind":            func(p *Plan) { p.Services[0].Mounts[0].Kind = "bind" },
+		"an end without an end":   func(p *Plan) { p.Services[0].Stop.Grace = MaxGrace + 1 },
 		"over the kernel":         func(p *Plan) { p.Services[0].Mounts[0].Target = "/proc/sys" },
 		"over a device":           func(p *Plan) { p.Services[0].Mounts[0].Target = "/dev/null" },
 		"over everything":         func(p *Plan) { p.Services[0].Mounts[0].Target = "/" },

@@ -82,6 +82,8 @@ type Runtime struct {
 	log   *slog.Logger
 	f     files
 	carry sync.Mutex
+	// admit lets one app at a time ask for room and take it.
+	admit sync.Mutex
 
 	mu    sync.Mutex
 	kept  kept
@@ -97,6 +99,8 @@ type app struct {
 	// cancel ends the work that has the turn.
 	cancel   context.CancelFunc
 	services map[string]*service
+	// later holds back the next try to bring the app up after one that failed.
+	later time.Time
 }
 
 type service struct {
@@ -445,25 +449,13 @@ func (r *Runtime) Start(ctx context.Context, name string, placement int64, trial
 	if err != nil {
 		return run.ErrNotFound
 	}
-	if !x.Wanted {
-		if err := r.room(p); err != nil {
-			return err
-		}
-	}
-	if err := r.put(name, func(x *record) {
-		if !x.Wanted {
-			x.Since = r.c.Now()
-		}
-		x.Runs, x.RunsMark, x.Wanted, x.GaveUp, x.Until = x.Next, x.NextMark, true, "", time.Time{}
-		if trial > 0 {
-			x.Until = r.c.Now().Add(trial)
-		}
-	}); err != nil {
+	if err := r.want(name, p, x.Wanted, trial); err != nil {
 		return err
 	}
 	if !x.Wanted {
 		r.mu.Lock()
 		clear(a.services)
+		a.later = time.Time{}
 		r.mu.Unlock()
 	}
 	if err := r.up(ctx, a, p, x.NextMark, x.Wanted); err != nil {
@@ -475,6 +467,25 @@ func (r *Runtime) Start(ctx context.Context, name string, placement int64, trial
 		return errors.Join(err, r.off(ctx, a, name, p, x.NextMark, ""))
 	}
 	return nil
+}
+
+func (r *Runtime) want(name string, p spec.Plan, already bool, trial time.Duration) error {
+	r.admit.Lock()
+	defer r.admit.Unlock()
+	if !already {
+		if err := r.room(p); err != nil {
+			return err
+		}
+	}
+	return r.put(name, func(x *record) {
+		if !x.Wanted {
+			x.Since = r.c.Now()
+		}
+		x.Runs, x.RunsMark, x.Wanted, x.GaveUp, x.Until = x.Next, x.NextMark, true, "", time.Time{}
+		if trial > 0 {
+			x.Until = r.c.Now().Add(trial)
+		}
+	})
 }
 
 // room refuses an app when the limits of all that should run would pass what all may take.
@@ -552,7 +563,11 @@ func (r *Runtime) off(ctx context.Context, a *app, name string, p spec.Plan, mar
 	}); err != nil {
 		return err
 	}
-	return r.down(ctx, a, p, mark)
+	var q url.Values
+	if why == DiskFull {
+		q = url.Values{"timeout": {"10"}}
+	}
+	return r.down(ctx, a, p, mark, q)
 }
 
 func (r *Runtime) Remove(ctx context.Context, name string, placement int64, data bool) error {
@@ -588,7 +603,7 @@ func (r *Runtime) Remove(ctx context.Context, name string, placement int64, data
 	if err := r.sweep(ctx, name, there); err != nil {
 		return err
 	}
-	for _, n := range []string{prefix(name), prefix(name) + "-closed"} {
+	for _, n := range networks(name) {
 		if err := r.e.Do(ctx, http.MethodDelete, "/libpod/networks/"+n, url.Values{"force": {"true"}}, nil, nil); err != nil && !errors.Is(err, engine.ErrMissing) {
 			return r.mapErr("remove", err)
 		}
