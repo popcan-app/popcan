@@ -1,10 +1,20 @@
 import { Button } from "@popcan/ui"
 import { useMemo } from "react"
-import { agentConnections, agentStatus, tokensList, type AgentStatus, type ModelConnection } from "../../api/api.gen"
+import {
+  agentConnections,
+  agentStatus,
+  mcpServers,
+  mcpServices,
+  tokensList,
+  type AgentStatus,
+  type ExternalServer,
+  type ModelConnection,
+} from "../../api/api.gen"
 import { t } from "../../i18n"
 import { navigate } from "../../lib/router"
 import { useQuery } from "../../lib/use-query"
-import { problemOf, problemPage } from "../agent-model"
+import { connStatus, problemOf, problemPage } from "../agent-model"
+import { serverStatus } from "./agent-mcp-servers-model"
 import { AgentPolicy } from "./agent-policy"
 import { problemText } from "./agent-problem"
 import type { BodyProps } from "./body"
@@ -40,11 +50,18 @@ export function ProblemNote({
   )
 }
 
+/** How many of the models, agent apps and tool servers can be used now. */
+export const connectedCount = (list: readonly ModelConnection[], servers: readonly ExternalServer[]): number =>
+  list.filter((c) => connStatus(c) === "connected").length +
+  servers.filter((x) => (!x.signIn || x.signIn.state === "ok") && ["ok", "waiting"].includes(serverStatus(x))).length
+
 export function Agents({ s }: BodyProps) {
   useHead(useMemo(() => ({ description: t("approvals.work.description") }), []))
   const status = useQuery("agent-status", () => agentStatus(), 10_000)
   const list = useQuery("agent-connections", () => agentConnections(), 30_000)
   const tokens = useQuery("settings-tokens", () => tokensList())
+  const servers = useQuery("mcp-servers", () => mcpServers())
+  const services = useQuery("mcp-services", () => mcpServices())
   const { mcp, api } = splitTokens(tokens.data ?? [])
   return (
     <>
@@ -52,12 +69,19 @@ export function Agents({ s }: BodyProps) {
       <AgentPolicy s={s} status={status.data} onSaved={status.reload} />
       <Grants />
       <Group title={t("settings.map.more")}>
-        <PageRow page="agents/services" />
+        <PageRow page="agents/services" value={services.data?.length.toLocaleString()} />
         <PageRow
           page="account/keys"
           value={tokens.data && t("settings.access.count", { count: mcp.length + api.length })}
         />
-        <PageRow page="agents/models" />
+        <PageRow
+          page="agents/models"
+          value={
+            list.data &&
+            servers.data &&
+            t("settings.agents.connected", { count: connectedCount(list.data, servers.data) })
+          }
+        />
         <PageRow page="agents/rules" />
       </Group>
     </>

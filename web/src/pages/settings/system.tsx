@@ -19,6 +19,7 @@ import { restartPopcan } from "../../lib/restart"
 import { navigate } from "../../lib/router"
 import { useQuery } from "../../lib/use-query"
 import { chatPath, runPath } from "../addresses"
+import { phonePath } from "../phone-view"
 import type { BodyProps } from "./body"
 import { settingsPath } from "./map"
 import { diskFull } from "./model"
@@ -44,11 +45,14 @@ function doctorName(id: string): string {
 
 const DOT: Record<AdminCheck["status"], Status> = { ok: "ok", warn: "warn", fail: "error" }
 
+/** The one warning the owner can do something about. The others hold for as long as the server has this hardware. */
+const shortOfMemory = (checks: readonly AdminCheck[]) => checks.some((c) => c.id === "memory" && c.status === "warn")
+
 function Health({ checks }: { checks: readonly AdminCheck[] }) {
   const bad = checks.filter((c) => c.status !== "ok")
   const worst: Status = bad.some((c) => c.status === "fail") ? "error" : bad.length > 0 ? "warn" : "ok"
   const [toggled, setToggled] = useState<boolean>()
-  const open = toggled ?? worst === "error"
+  const open = toggled ?? (worst === "error" || shortOfMemory(checks))
   const list = useId()
   return (
     <div className="min-w-0">
@@ -190,6 +194,17 @@ export function System({ s, now }: BodyProps) {
       title: t("settings.system.night.title"),
       text: t("settings.system.night.text", { count: night.failed }),
       action: open("system/night", "settings.system.openNight"),
+    }
+  else if (checks && shortOfMemory(checks))
+    head = {
+      status: "warn",
+      title: t("settings.system.memory.title"),
+      text: t("settings.system.memory.text"),
+      action: (
+        <Act variant="neutral" onClick={() => navigate(phonePath())}>
+          {t("a11y.alerts.open")}
+        </Act>
+      ),
     }
 
   const recent = state && now / 1000 - state.started < DAY_SECONDS

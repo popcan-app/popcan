@@ -8,6 +8,7 @@ import {
   failingLabels,
   widgetOf,
   answersAfter,
+  cannotStart,
   greeting,
   needRows,
   needsOf,
@@ -382,4 +383,16 @@ test("Home shows the newest four, those opened here, and counts the rest", () =>
   const opened = needRows(needs, [], 12, new Set(["i0"]))
   expect(opened.rows).toHaveLength(5)
   expect(opened).toMatchObject({ waiting: 20, more: 15 })
+})
+
+const phone = (over: object) => ({ phone: over }) as unknown as NeedSources["setup"]
+const device = (over: object) => over as NeedSources["device"]
+
+test("the task field goes only for a phone that stays down until the owner acts", () => {
+  expect(cannotStart(undefined, undefined)).toBe(false)
+  expect(cannotStart(undefined, device({ gaveUp: true }))).toBe(true)
+  expect(cannotStart(undefined, device({ gaveUp: true, work: { kind: "restore" } }))).toBe(false)
+  expect(cannotStart(undefined, device({ state: "stopped", desired: "stopped" }))).toBe(false)
+  expect(cannotStart(phone({ code: "space", off: false, ready: false }), undefined)).toBe(true)
+  expect(cannotStart(phone({ off: false, ready: true }), device({ state: "running" }))).toBe(false)
 })

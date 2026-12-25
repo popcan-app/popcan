@@ -78,6 +78,7 @@ import { TaskComposer } from "./home-composer"
 import {
   actionTarget,
   actionsOf,
+  cannotStart,
   failingLabels,
   flatColor,
   greeting,
@@ -630,7 +631,9 @@ export default function HomePage({ match }: RouteProps) {
           <p className="text-2xl font-medium tracking-tight [overflow-wrap:anywhere] md:text-3xl" dir="auto">
             {greeting(now, settingMap(settings.data).get("server.ownerName")?.value)}
           </p>
-          {unasked(setup.data, settingMap(settings.data)) && !match.query.has("prompt") ? (
+          {cannotStart(setup.data, device.data) ? (
+            <p className="text-base text-pretty text-muted-foreground">{t("home.phone.notYet")}</p>
+          ) : unasked(setup.data, settingMap(settings.data)) && !match.query.has("prompt") ? (
             <p className="text-base text-pretty text-muted-foreground">{t("setup.home.waiting")}</p>
           ) : (
             <TaskComposer prompt={promptOf(match.query)} />

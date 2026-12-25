@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test"
+import { t } from "../../i18n"
 import { endRestart, useRestarting } from "../../lib/restart"
-import { click } from "../../testing/dom"
+import { click, until } from "../../testing/dom"
 import { control, field, openPage, says, there, type } from "../../testing/settings-page"
 import { Log } from "./log"
 import { Storage } from "./storage"
@@ -183,4 +184,23 @@ test("erasing waits for the word, and for the tunnel to end", async () => {
   await click(await there("Erase"))
   await says("lab.example.net")
   expect(control("Erase everything")).toBeUndefined()
+})
+
+const checks = (...rest: object[]) => ({ ...system, "GET /api/v1/system/doctor": rest })
+
+for (const narrow of [false, true])
+  test(`a server short of memory says so at the top, with the checks open (${narrow ? "phone" : "desk"})`, async () => {
+    page = openPage(System, checks({ id: "memory", status: "warn", detail: "2 GiB" }), { settings, narrow })
+    await says(t("settings.system.memory.title"))
+    await says(t("settings.system.memory.text"))
+    expect(document.querySelector('[aria-expanded="true"]')?.textContent).toContain(t("settings.system.health"))
+    await click(await there(t("a11y.alerts.open")))
+    expect(location.pathname).toBe("/phone")
+  })
+
+test("a warning the owner can do nothing about stays in its closed list", async () => {
+  page = openPage(System, checks({ id: "dma-heap", status: "warn", detail: "no heap" }), { settings })
+  await says("Popcan 1.12.0 is running")
+  await until(() => document.querySelector('[aria-expanded="false"]'), "the closed list")
+  expect(document.body.textContent).not.toContain(t("settings.system.memory.title"))
 })

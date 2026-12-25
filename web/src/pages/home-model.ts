@@ -350,6 +350,10 @@ function downloadOf({ download }: SetupProgress["phone"]) {
   return download.unpacking ? "unpacking" : "getting"
 }
 
+/** Whether the phone stays down until the owner does something about it. */
+export const cannotStart = (setup: NeedSources["setup"], device: NeedSources["device"]): boolean =>
+  (setup !== undefined && stuckPhone(setup.phone) !== undefined) || (device?.gaveUp === true && !device.work)
+
 /** Everything that waits for the owner, each thing once. A sign-in and its copy in the Inbox are one. */
 export function needsOf({ inbox, device, space, backups, savedKey, setup }: NeedSources): HomeNeed[] {
   const out: HomeNeed[] = []
