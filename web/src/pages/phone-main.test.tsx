@@ -1,7 +1,8 @@
 import { expect, mock, test } from "bun:test"
 import { renderToStaticMarkup } from "react-dom/server"
-import type { AppPhone, AppRow, BackupStatus, Device, ExitView, RulesView } from "../api/api.gen"
+import type { AppPhone, AppRow, BackupStatus, OwnBackupStatus, Device, ExitView, RulesView } from "../api/api.gen"
 import { StatusProvider } from "../shell/status"
+import { ownBackup } from "../testing/backups"
 import { PHONE_PAGES, phonePath, type PhonePart } from "./phone-view"
 
 void mock.module("../lib/capture.worklet.ts?worker&url", () => ({ default: "" }))
@@ -193,12 +194,17 @@ test("the software, the live picture, the details, the camera and the place have
 
 const rules: RulesView = { default: "direct", hits: {}, problems: {}, rules: [], version: 1 }
 const exit = { id: "x", name: "Home VPN", enabled: true, state: "up" } as ExitView
-const backups = {
-  keyBroken: false,
-  keys: [],
-  scheduleValid: true,
-  last: { status: "done", created: 1_700_000_000 },
-} as unknown as BackupStatus
+const backups: OwnBackupStatus = {
+  bytes: 1,
+  count: 1,
+  places: 1,
+  placesGood: 1,
+  oneDisk: true,
+  keySaved: true,
+  next: 1_700_100_000,
+  last: ownBackup({ created: 1_700_000_000 }),
+}
+const copies = {} as BackupStatus
 const settings = (values: Record<string, string>) => ({
   ready: true,
   error: undefined,
@@ -213,6 +219,7 @@ const data = {
   rules: ok(rules),
   exits: ok([exit]),
   backups: ok(backups),
+  copies: ok(copies),
 }
 const item = (d: Parameters<typeof setupItems>[0], id: string) =>
   setupItems(d, 1_700_000_100_000).find((i) => i.id === id)
@@ -240,27 +247,28 @@ test("the rows say what holds now", () => {
   expect(item(data, "android")?.value).toBe("50 B free")
   expect(item(data, "reading")?.value).toBe("Hidden")
   expect(item(data, "copies")?.description).toBe("No copies yet")
-  const copied = { ...data, backups: ok({ ...backups, phoneCopy: 1_700_000_000 }) }
+  const copied = { ...data, copies: ok({ ...copies, phoneCopy: 1_700_000_000 }) }
   expect(item(copied, "copies")?.description).toContain("Last one ")
 })
 
 test("a row warns when something is wrong, and when its answer did not come", () => {
   const down = { ...exit, state: "down", error: "handshake" } as ExitView
   expect(item({ ...data, exits: ok([down]) }, "internet")?.warning).toBe("1 VPN connection does not work")
-  const backup = (more: object) => item({ ...data, backups: ok({ ...backups, ...more }) }, "backups")
-  expect(backup({ keyBroken: true })?.warning).toContain("key")
-  expect(backup({ last: { status: "failed", created: 1 } })).toMatchObject({
+  const backup = (more: Partial<OwnBackupStatus>) => item({ ...data, backups: ok({ ...backups, ...more }) }, "backups")
+  expect(backup({ blocked: "key" })?.warning).toContain("key")
+  expect(backup({ last: ownBackup({ status: "failed" }) })).toMatchObject({
     value: undefined,
     warning: "The last backup failed",
   })
-  expect(backup({ scheduleValid: false })?.warning).toBe("Automatic backups are off")
+  expect(backup({ next: undefined })?.warning).toBe("Automatic backups are off")
   expect(backup({ last: undefined })?.warning).toBe("There is no backup yet")
-  expect(backup({ keys: [{ id: "k1", current: true, onServer: true }] })?.warning).toBe("Save your backup key")
+  expect(backup({ keySaved: false })?.warning).toBe("Save your backup key")
   expect(item({ ...data, phone: { ...phone, usedBytes: 96 } }, "space")?.warning).toContain("almost full")
   const none = {
     ...data,
     rules: broken,
     backups: broken,
+    copies: broken,
     settings: { ready: false, error: new Error("no"), get: () => "" },
   }
   for (const id of ["internet", "backups", "permissions", "copies"])

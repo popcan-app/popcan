@@ -1,0 +1,29 @@
+import { ApiError } from "../../api/request"
+import { t, type MessageKey } from "../../i18n"
+import { attempt } from "../../lib/act"
+import { TROUBLE } from "./words"
+
+const REFUSED: Record<string, MessageKey> = {
+  ...TROUBLE,
+  busy: "backups.work.busy",
+  duplicate: "backups.places.duplicate",
+  limit: "backups.places.limit",
+}
+
+function refusalOf(e: unknown): MessageKey | undefined {
+  if (!(e instanceof ApiError) || e.status !== 409) return undefined
+  const { code } = (e.body ?? {}) as { code?: string }
+  return code !== undefined && Object.hasOwn(REFUSED, code) ? REFUSED[code] : undefined
+}
+
+/** Like attempt, with the panel's words for what the server refuses. */
+export function ask(run: () => Promise<unknown>): Promise<boolean> {
+  return attempt(async () => {
+    try {
+      await run()
+    } catch (e) {
+      const why = refusalOf(e)
+      throw why ? new Error(t(why), { cause: e }) : e
+    }
+  })
+}

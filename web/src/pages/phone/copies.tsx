@@ -20,7 +20,7 @@ import { useNow } from "../../lib/use-now"
 import { useQuery } from "../../lib/use-query"
 import { nameOf } from "../apps-model"
 import { useReloadOn } from "../apps/parts"
-import { copySize, splitDone, whyOf } from "../backups-model"
+import { copySize, failureOf, splitDone, whyOf } from "../backups-model"
 import { Act, alertClass, Column, Hero, momentOf, Row, Rows, rowTime, Section } from "../backups/bits"
 import { BrokenList } from "../backups/list"
 import { readFailed, writeFailed } from "../backups/restored"
@@ -194,7 +194,7 @@ export function CopiesPage({ device, overview, reload }: PhoneProps) {
   const st = status.data
   const items = list.data?.items ?? []
   const ended = st?.lastRestore?.finished ?? 0
-  if (st && since === undefined) setSince(st.lastRestore?.error ? readFailed() : ended)
+  if (st && since === undefined) setSince(st.lastRestore?.error ? readFailed("phone") : ended)
   const working =
     device.work !== undefined || Boolean(st?.restoring) || items.some((b) => b.status === "running") || busy
   if (quick !== working) setQuick(working)
@@ -235,7 +235,7 @@ export function CopiesPage({ device, overview, reload }: PhoneProps) {
             now={now}
             onSave={() => setAsked({ kind: "save" })}
             onDone={() => {
-              writeFailed(ended)
+              writeFailed("phone", ended)
               setSince(ended)
             }}
           />
@@ -296,6 +296,7 @@ export function CopiesPage({ device, overview, reload }: PhoneProps) {
           items={broken}
           now={now}
           hint={t("apps.phone.copies.brokenHint")}
+          why={(b) => t(`backups.broken.${failureOf(b)}`)}
           onDelete={(b) => run(() => backupsDelete({ id: b.id }))}
         />
       </Column>

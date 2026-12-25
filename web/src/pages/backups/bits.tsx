@@ -41,6 +41,10 @@ export const Column = ({ children }: { children: ReactNode }) => (
 
 export const alertClass = "max-md:[&_[data-slot=button]]:min-h-11 max-md:[&_[data-slot=button]]:flex-1"
 
+/** A choice at the end of a row. */
+export const pick =
+  "-me-2 border-transparent bg-transparent text-muted-foreground shadow-none inset-ring-0 hover:bg-hover hover:text-foreground max-md:min-h-11"
+
 export function Act({ className, variant = "ghost", ...props }: ButtonProps) {
   return (
     <Button
@@ -95,14 +99,27 @@ export function Hero({
   )
 }
 
-export function Section({ title, hint, children }: { title: string; hint?: ReactNode; children: ReactNode }) {
+export function Section({
+  title,
+  hint,
+  end,
+  children,
+}: {
+  title: string
+  hint?: ReactNode
+  end?: ReactNode
+  children: ReactNode
+}) {
   const id = useId()
   return (
     <section aria-labelledby={id} className="grid min-w-0 gap-3">
       <div className="grid min-w-0 gap-1">
-        <h2 id={id} className="text-title font-medium">
-          {title}
-        </h2>
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <h2 id={id} className="text-title font-medium">
+            {title}
+          </h2>
+          {end}
+        </div>
         {hint && <div className="max-w-[62ch] text-sm text-muted-foreground">{hint}</div>}
       </div>
       {children}
@@ -265,12 +282,12 @@ export const Pair = ({ items }: { items: readonly (readonly [string, string])[] 
 
 export const RESTART = "podman restart popcan"
 
-export function Command({ text }: { text: string }) {
+export function Command({ text, label = t("backups.command") }: { text: string; label?: string }) {
   const [copied, setCopied] = useState(false)
   return (
     <div
       role="group"
-      aria-label={t("backups.command")}
+      aria-label={label}
       className="flex min-h-12 min-w-0 items-center gap-2 rounded-xl bg-hover ps-4 pe-1.5"
     >
       <code

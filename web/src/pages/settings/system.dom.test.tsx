@@ -4,6 +4,7 @@ import { testing as erasing, useErased } from "../../lib/erased"
 import { bytes } from "../../lib/format"
 import { hasOpenText, noteText } from "../../lib/kept-text"
 import { endRestart, useRestarting } from "../../lib/restart"
+import { ownBackup } from "../../testing/backups"
 import { click, until } from "../../testing/dom"
 import { control, field, openPage, Refusal, says, there, type } from "../../testing/settings-page"
 import { Log } from "./log"
@@ -246,4 +247,16 @@ test("after erasing the page about an empty Popcan comes, and a refusal changes 
   await says("the page about nothing left")
   expect(hasOpenText()).toBe(false)
   expect(page.asked.at(-1)).toEqual({ method: "POST", path: "/api/v1/system/reset", body: { confirm: "reset" } })
+})
+
+test("the last backup of Popcan stands on the page of the system and before everything is erased", async () => {
+  const last = ownBackup({ finished: at(5, 18) })
+  const own = { "GET /api/v1/backups-own/status": { count: 1, last } }
+  page = openPage(System, { ...system, ...own }, { settings })
+  await says("Last one ")
+  page.close()
+  page = openPage(Storage, { ...system, ...own, "GET /api/v1/tunnel": {} }, { settings })
+  await click(await there(t("settings.danger.reset.button")))
+  await says("Your last backup is from")
+  await says(t("settings.erase.stays.backups"))
 })

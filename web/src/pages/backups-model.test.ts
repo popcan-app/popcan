@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test"
-import type { BackupContent, BackupItem, BackupStatus } from "../api/api.gen"
+import type { BackupContent, BackupItem, OwnBackupStatus } from "../api/api.gen"
+import { backupPlace, ownBackup } from "../testing/backups"
 import {
   attemptsOf,
-  checkedKey,
   contentId,
   contentName,
   contentReason,
@@ -10,10 +10,13 @@ import {
   failureOf,
   followed,
   heroOf,
+  keepsNothing,
   newestContents,
   nextDay,
+  readBack,
   splitDone,
   weeklyMiss,
+  wholeIn,
   whyOf,
   type HeroInput,
 } from "./backups-model"
@@ -35,29 +38,25 @@ const b = (over: Partial<BackupItem>): BackupItem => ({
   ...over,
 })
 
-const key = { id: "k1", created: 1, current: true, onServer: true, saved: true }
-const st = (over: Partial<BackupStatus> = {}): BackupStatus => ({
+const own = (over: Parameters<typeof ownBackup>[0] = {}) => ownBackup({ created: at, ...over })
+
+const st = (over: Partial<OwnBackupStatus> = {}): OwnBackupStatus => ({
   bytes: 1,
   count: 1,
-  devicesReady: true,
-  keep: 7,
-  keyBroken: false,
-  keys: [key],
-  phoneBytes: 0,
-  phoneCount: 0,
-  phoneKeep: 7,
-  running: false,
-  schedule: "0 18 * * *",
-  scheduleValid: true,
+  places: 2,
+  placesGood: 2,
+  oneDisk: false,
+  keySaved: true,
   ...over,
 })
 
-test("a backup that is not done says why", () => {
-  expect(
-    ["damaged", "newer", "key", "interrupted", "no-space", "too-large", undefined, "toString"].map((error) =>
-      failureOf(b({ status: "failed", error })),
-    ),
-  ).toEqual(["damaged", "newer", "key", "interrupted", "noSpace", "tooLarge", "failed", "failed"])
+test("a copy that is not there says why", () => {
+  expect(["interrupted", "no-space", undefined, "else"].map((error) => failureOf({ error }))).toEqual([
+    "interrupted",
+    "noSpace",
+    "failed",
+    "failed",
+  ])
 })
 
 test("a copy of the phone says what it was made for and its size when that is known", () => {
@@ -79,21 +78,13 @@ test("a failed attempt never hides a good one on the same day", () => {
 test("the newest finished server backup says what skills asked for", () => {
   const c: BackupContent = { kind: "app", owner: "skill:shop", app: "com.shop", path: "files/a.db", files: 1, bytes: 5 }
   const contents = [c]
-  const old = b({ id: "bk_old", created: at - 10, contents })
-  const bad = b({ id: "bk_bad", created: at + 10, status: "failed", contents })
+  const old = own({ id: "bk_old", created: at - 10, contents })
+  const bad = own({ id: "bk_bad", created: at + 10, status: "failed", contents })
   expect(newestContents([old, bad])?.id).toBe("bk_old")
-  expect(newestContents([old, b({ id: "bk_new" })])).toBeUndefined()
+  expect(newestContents([old, own({ id: "bk_new" })])).toBeUndefined()
   expect(contentName(c)).toBe("shop · com.shop · files/a.db")
   expect(contentId(c)).not.toBe(contentId({ ...c, owner: "task:shop" }))
   expect(contentReason("phone-off")).toBe("phoneOff")
-})
-
-test("a checked key says what it opens", () => {
-  const checked = { valid: true, keyId: "0123456789abcdef", current: false, backups: 0 }
-  expect(checkedKey({ valid: false, current: false, backups: 0 })).toBe("incomplete")
-  expect(checkedKey(checked)).toBe("none")
-  expect(checkedKey({ ...checked, backups: 2 })).toBe("older")
-  expect(checkedKey({ ...checked, current: true })).toBe("current")
 })
 
 test("a failed or damaged backup is never among those to bring back", () => {
@@ -124,54 +115,59 @@ test("a weekly copy that was missed counts until there is a newer one", () => {
   expect(weeklyMiss({ weekly: { at: 100, status: "done", code: "slow-start" }, phoneCopy: 50 })).toBeUndefined()
 })
 
-const hero = (over: Partial<HeroInput>) => heroOf({ st: st(), items: [b({})], read: 0, ...over })
-const restore = { id: "bk_1", devicesSkipped: true, needsRestart: true }
+const hero = ({ st: over, ...more }: Partial<Omit<HeroInput, "st">> & { st?: Partial<OwnBackupStatus> } = {}) =>
+  heroOf({
+    st: st(over),
+    items: [own()],
+    places: [backupPlace(), backupPlace({ id: "nas", kind: "sftp" })],
+    plan: { preset: "light" },
+    phone: {},
+    read: 0,
+    ...more,
+  })
+const later = (over: Parameters<typeof ownBackup>[0]) => own({ id: "bk_2", created: at + 9, ...over })
 
 test("the page speaks about the one thing that matters now", () => {
-  expect(hero({})).toBe("ok")
-  expect(hero({ st: st({ restoring: { id: "bk_1", step: "copy" } }) })).toBe("copyFirst")
-  expect(hero({ st: st({ restoring: { id: "bk_1", step: "restore" } }) })).toBe("preparing")
-  expect(hero({ st: st({ restoring: { id: "bk_1", step: "restore", phoneOnly: true } }) })).toBe("ok")
-  expect(hero({ st: st({ pendingRestore: "bk_1" }) })).toBe("ready")
-  expect(hero({ items: [b({ status: "running" })] })).toBe("running")
-  expect(hero({ st: st({ keyBroken: true }) })).toBe("stopped")
-  expect(hero({ items: [b({}), b({ created: at + 9, status: "failed", error: "no-space" })] })).toBe("failed")
-  expect(hero({ items: [b({}), b({ created: at + 9, status: "failed", error: "damaged" })] })).toBe("ok")
+  expect(hero()).toBe("ok")
+  expect(hero({ st: { restoring: { id: "bk_1", place: "here", step: "copy" } } })).toBe("restoring")
+  expect(hero({ st: { pendingRestore: "bk_1" } })).toBe("ready")
+  expect(hero({ st: { work: { kind: "backup" } } })).toBe("running")
+  expect(hero({ st: { work: { kind: "check", place: "here" } } })).toBe("ok")
+  expect(hero({ items: [later({ status: "running" }), own()] })).toBe("running")
+  for (const blocked of ["key", "engine", "places"] as const)
+    expect(hero({ st: { blocked, keySaved: false }, items: [later({ status: "failed" })] })).toBe("blocked")
+  expect(hero({ items: [own(), later({ status: "failed", error: "no-space" })] })).toBe("failed")
+  expect(hero({ items: [own({ status: "failed" }), later({})] })).toBe("ok")
   expect(hero({ items: [] })).toBe("empty")
-  expect(hero({ st: st({ keys: [{ ...key, saved: false }] }) })).toBe("unsaved")
-  expect(
-    hero({
-      st: st({
-        keys: [
-          { ...key, id: "k2" },
-          { ...key, current: false },
-        ],
-      }),
-    }),
-  ).toBe("newKey")
-  expect(hero({ st: st({ scheduleValid: false }) })).toBe("off")
-  expect(hero({ st: st({ weekly: { at: 9, status: "skipped", code: "no-space" } }) })).toBe("noPhone")
+  expect(hero({ st: { keySaved: false } })).toBe("unsaved")
+  expect(hero({ plan: { preset: "off" } })).toBe("off")
+  expect(hero({ items: [own({ unread: 3 })] })).toBe("unread")
+  expect(hero({ st: { oneDisk: true } })).toBe("oneDisk")
+  expect(hero({ phone: { weekly: { at: 9, status: "skipped", code: "no-space" } } })).toBe("noPhone")
+})
+
+const awayNas = (used: boolean) => backupPlace({ id: "nas", kind: "sftp", used, error: "away" })
+
+test("a place counts only while new backups go there", () => {
+  expect(hero({ places: [backupPlace(), awayNas(true)] })).toBe("place")
+  expect(hero({ places: [backupPlace(), awayNas(false)] })).toBe("ok")
 })
 
 test("a restore that did not start is told until it is read", () => {
-  const lastRestore = { ...restore, error: "damaged" as const, finished: 10 }
-  expect(hero({ st: st({ lastRestore }) })).toBe("restoreFailed")
-  expect(hero({ st: st({ lastRestore }), read: 10 })).toBe("ok")
-  expect(hero({ st: st({ lastRestore: { ...lastRestore, phoneOnly: true } }) })).toBe("ok")
+  const lastRestore = { id: "bk_1", needsRestart: false, error: "damaged" as const, finished: 10 }
+  expect(hero({ st: { lastRestore } })).toBe("restoreFailed")
+  expect(hero({ st: { lastRestore }, read: 10 })).toBe("ok")
 })
 
 test("a restore is told as done only after Popcan started anew with it ready", () => {
-  const restored = { id: "bk_1", created: at, foreign: true, started: 5, ready: true }
-  const items = [b({ keyHere: false, keyId: "other" })]
+  const restored = { id: "bk_1", created: at, started: 5, ready: true }
   expect(hero({ restored, started: 6 })).toBe("restored")
   expect(hero({ restored, started: 5 })).toBe("ok")
   expect(hero({ restored: { ...restored, ready: false }, started: 6 })).toBe("ok")
-  expect(hero({ items })).toBe("foreign")
-  expect(hero({ items, started: 6, restored: { ...restored, seen: true } })).toBe("once")
 })
 
 test("a restore that was given up or never became ready is not told as done", () => {
-  const r = { id: "bk_1", created: at, foreign: false, started: 5 }
+  const r = { id: "bk_1", created: at, started: 5 }
   expect(followed(r, "bk_1", 5, true)?.ready).toBe(true)
   expect(followed(r, undefined, 6, true)).toBe(r)
   const ready = { ...r, ready: true }
@@ -179,4 +175,22 @@ test("a restore that was given up or never became ready is not told as done", ()
   expect(followed(ready, undefined, 5, true)).toBeUndefined()
   expect(followed(ready, undefined, 6, true)).toBe(ready)
   expect(followed(ready, undefined, undefined, true)).toBe(ready)
+})
+
+test("only a place that has a backup whole can give it back", () => {
+  const places = (["done", "waiting", "damaged", "kept"] as const).map((state) => ({ place: state, state }))
+  expect(wholeIn({ places })).toEqual(["done"])
+})
+
+test("the newest thing read back counts, a trial that failed does not", () => {
+  expect(readBack([backupPlace()])).toBeUndefined()
+  const trial = { at: 9, backup: "bk_1" }
+  expect(readBack([backupPlace({ checked: 5 }), backupPlace({ trial })])).toBe(9)
+  expect(readBack([backupPlace({ checked: 5, trial: { ...trial, error: "damaged" } })])).toBe(5)
+})
+
+test("rules that keep nothing are seen", () => {
+  const keep = { last: 0, daily: 0, weekly: 0, monthly: 0 }
+  expect(keepsNothing({ keep })).toBe(true)
+  expect(keepsNothing({ keep: { ...keep, monthly: 1 } })).toBe(false)
 })

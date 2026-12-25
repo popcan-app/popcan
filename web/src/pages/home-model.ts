@@ -10,7 +10,7 @@ import {
   type WidgetFieldDef,
 } from "@popcan/ui"
 import type {
-  BackupStatus,
+  OwnBackupStatus,
   Device,
   HomeWidget,
   InboxItem,
@@ -23,7 +23,7 @@ import { type MessageKey, t } from "../i18n"
 import { linkPath, panelPath } from "../lib/links"
 import type { TapOutcome } from "../lib/widget-taps"
 import { MAX_PROMPT } from "./addresses"
-import { keyToSave } from "./backups-model"
+import { keyUnsaved } from "./backups-model"
 
 const GB = 1024 ** 3
 
@@ -305,7 +305,7 @@ export type HomeNeed =
   | { id: "phone"; kind: "phone"; gaveUp: boolean; restart: boolean }
   | { id: string; kind: "ask"; item: InboxItem }
   | { id: "space"; kind: "space"; percent: number; free: number }
-  | { id: "key"; kind: "key"; key: string; broken: boolean }
+  | { id: "key"; kind: "key"; broken: boolean }
   | {
       id: "setup" | "phone"
       kind: "setup"
@@ -328,9 +328,7 @@ export interface NeedSources {
   device?: Pick<Device, "work" | "offSince" | "gaveUp" | "state">
   /** The disk of the server, and whether the owner's limit calls it low */
   space?: Pick<Status, "lowSpace" | "diskBytes" | "freeBytes">
-  backups?: Pick<BackupStatus, "keys" | "keyBroken">
-  /** The key the owner says is saved; nothing while that is not known yet. */
-  savedKey?: string
+  backups?: Pick<OwnBackupStatus, "keySaved" | "blocked">
   setup?: Pick<SetupProgress, "steps" | "phone">
 }
 
@@ -350,7 +348,7 @@ export const cannotStart = (setup: NeedSources["setup"], device: NeedSources["de
   (setup !== undefined && stuckPhone(setup.phone) !== undefined) || (device?.gaveUp === true && !device.work)
 
 /** Everything that waits for the owner, each thing once. A sign-in and its copy in the Inbox are one. */
-export function needsOf({ inbox, device, space, backups, savedKey, setup }: NeedSources): HomeNeed[] {
+export function needsOf({ inbox, device, space, backups, setup }: NeedSources): HomeNeed[] {
   const out: HomeNeed[] = []
   const open = setup?.steps.filter((s) => !s.done).map((s) => s.step) ?? []
   const of = setup?.steps.length ?? 0
@@ -371,9 +369,8 @@ export function needsOf({ inbox, device, space, backups, savedKey, setup }: Need
     const percent = Math.round((1 - space.freeBytes / space.diskBytes) * 100)
     out.push({ id: "space", kind: "space", percent, free: gb(space.freeBytes) })
   }
-  const key = keyToSave(backups, savedKey)
-  if (backups?.keyBroken) out.push({ id: "key", kind: "key", key: "", broken: true })
-  else if (key) out.push({ id: "key", kind: "key", key, broken: false })
+  const broken = backups?.blocked === "key"
+  if (backups && (broken || keyUnsaved(backups))) out.push({ id: "key", kind: "key", broken })
   return out.toSorted(byNeed)
 }
 

@@ -1,330 +1,576 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test"
 import type { ReactNode } from "react"
-import type { AppOverview, BackupItem, BackupStatus, Device } from "../../api/api.gen"
-import { click, mount, press, settle, until, type Mounted } from "../../testing/dom"
+import type { Trouble } from "./words"
+import { backupPlace, backupsServer, NOW, ownBackup, type BackupState } from "../../testing/backups"
+import { button as named, byText, click, goTo, mount, press, until, type, type Mounted } from "../../testing/dom"
+import { Refusal, serve, type Route } from "../../testing/server"
 
 void mock.module("../../lib/capture.worklet.ts?worker&url", () => ({ default: "" }))
 const { StatusProvider } = await import("../../shell/status")
 const { FailureLine } = await import("../../shell/failures")
 const { t } = await import("../../i18n")
 const { default: Backups } = await import("./index")
-const { CopiesPage } = await import("../phone/copies")
-const { SpacePage } = await import("../phone/space")
+const { NeedsYou } = await import("../requests/home-needs")
 
-const realFetch = globalThis.fetch
 const realMedia = window.matchMedia
 let app: Mounted | undefined
-let st: BackupStatus
-let server: BackupItem[]
-let phone: BackupItem[]
-let restart: { possible: boolean; started: number; busy?: string; stopped: [] }
-let settings: Record<string, string>
-let asked: { path: string; method: string; body: unknown }[]
-let answers: Record<string, () => Response>
+let net: ReturnType<typeof serve> | undefined
+let restart: { possible: boolean; started: number; stopped: [] }
 
-const nowS = Math.floor(Date.now() / 1000)
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } })
-
-const item = (over: Partial<BackupItem>): BackupItem => ({
-  id: "bk_1",
-  trigger: "schedule",
-  status: "done",
-  created: nowS - 60,
-  size: 1024,
-  parts: [],
-  contents: [],
-  devices: [],
-  pinned: false,
-  keyHere: true,
-  keyId: "k1",
-  ...over,
-})
-const key = { id: "k1", created: nowS - 9000, current: true, onServer: true, saved: true }
+const phone = {
+  devicesReady: true,
+  phoneCopy: NOW - 90_000,
+  phoneKeep: 7,
+  phoneBytes: 1,
+  phoneCount: 1,
+  free: 10 * 1024 ** 3,
+}
+const settings = { "backups.keepPhone": "7", "backups.beforeUpdates": "true" }
 
 beforeEach(() => {
   localStorage.clear()
-  st = {
-    bytes: 1,
-    count: 1,
-    devicesReady: true,
-    keep: 7,
-    keyBroken: false,
-    keys: [key],
-    phoneBytes: 2048,
-    phoneCount: 1,
-    phoneKeep: 7,
-    phoneCopy: nowS - 60,
-    running: false,
-    schedule: "0 18 * * *",
-    scheduleValid: true,
-    free: 10 * 1024 ** 3,
-  }
-  server = [item({})]
-  phone = [item({ id: "ph_1", trigger: "weekly", phoneOnly: true })]
   restart = { possible: true, started: 5, stopped: [] }
-  settings = { "backups.keep": "7", "backups.keepPhone": "7", "backups.beforeUpdates": "true" }
-  asked = []
-  answers = {}
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = new URL(input instanceof Request ? input.url : String(input), "http://localhost")
-    const path = url.pathname.replace("/api/v1/", "")
-    const method = init?.method ?? "GET"
-    const body: unknown = typeof init?.body === "string" ? JSON.parse(init.body) : undefined
-    if (method !== "GET") asked.push({ path, method, body })
-    const own = answers[`${method} ${path}`]
-    if (own) return own()
-    if (path === "backups-status") return json(st)
-    if (path === "backups") return json({ items: url.searchParams.get("of") === "phone" ? phone : server })
-    if (path === "system/restart") return json(restart)
-    if (path === "storage")
-      return json({ diskFree: 3, diskTotal: 100, threshold: 1, parts: [{ id: "backups", bytes: 9 }] })
-    if (path === "settings")
-      return json(
-        Object.entries(settings).map(([k, value]) => ({ key: k, value, kind: "string", group: "x", isSet: true })),
-      )
-    if (path.startsWith("settings/")) return json({})
-    return json({ detail: "not here" }, 404)
-  }) as typeof fetch
+  goTo("/backups")
 })
 
 afterEach(() => {
   app?.unmount()
   app = undefined
-  globalThis.fetch = realFetch
+  net?.stop()
+  net = undefined
   window.matchMedia = realMedia
 })
 
-function open(node: ReactNode, narrow = false) {
+const nas = (over: Parameters<typeof backupPlace>[0] = {}) =>
+  backupPlace({
+    id: "nas",
+    kind: "sftp",
+    name: "Hallway",
+    host: "nas.example",
+    port: 22,
+    user: "popcan",
+    hostKey: "ssh-ed25519 AAAAold",
+    fingerprint: "SHA256:old",
+    ...over,
+  })
+const twoPlaces = (over: Parameters<typeof backupPlace>[0] = {}) => ({
+  places: [backupPlace(), nas(over)],
+  plan: { ...backupsServer().state.plan, places: ["here", "nas"] },
+})
+
+function open(over: Partial<BackupState> = {}, more: Record<string, Route> = {}, node: ReactNode = <Backups />) {
+  const b = backupsServer(over)
+  net = serve({
+    ...b.routes,
+    "GET /backups-status": () => phone,
+    "GET /system/restart": () => restart,
+    "GET /settings": () =>
+      Object.entries(settings).map(([key, value]) => ({ key, value, kind: "string", group: "x", isSet: true })),
+    "PUT /settings/*": () => ({}),
+    ...more,
+  })
+  app = mount(
+    <StatusProvider>
+      {node}
+      <FailureLine />
+    </StatusProvider>,
+  )
+  return b
+}
+
+const theList = <Backups match={{ params: { thing: "popcan" }, query: new URLSearchParams() }} />
+
+function narrow() {
   window.matchMedia = ((query: string) => ({
-    matches: narrow && query.includes("47.99rem"),
+    matches: query.includes("47.99rem"),
     media: query,
     addEventListener: () => {},
     removeEventListener: () => {},
   })) as unknown as typeof window.matchMedia
-  app = mount(<StatusProvider>{node}</StatusProvider>)
 }
 
-const shows = (text: string) => until(() => document.body.textContent?.includes(text), text)
-const named = (b: HTMLElement) => b.getAttribute("aria-label") ?? b.textContent?.trim() ?? ""
-const button = (name: string, root: ParentNode = document) =>
+const text = () => document.body.textContent ?? ""
+const shows = (what: string) => until(() => text().includes(what), what)
+const gone = (what: string) => until(() => !text().includes(what), `no ${what}`)
+const dialog = () => until(() => document.querySelector("[role=dialog], [role=alertdialog]"), "the dialog")
+const inDialog = (name: string) =>
   until(
     () =>
-      [...root.querySelectorAll<HTMLElement>("button:not(:disabled), a, [role=menuitem]")].find((b) =>
-        named(b).startsWith(name),
+      [...document.querySelectorAll<HTMLElement>("[role=dialog] button, [role=alertdialog] button")].findLast(
+        (b) => b.textContent?.trim() === name && !b.hasAttribute("disabled"),
       ),
     `the button ${name}`,
   )
-const dialog = () => until(() => document.querySelector("[role=dialog], [role=alertdialog]"), "the dialog")
-async function type(text: string) {
-  const field = await until(() => document.querySelector<HTMLTextAreaElement>("[role=dialog] textarea"), "the field")
-  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, text)
-  field.dispatchEvent(new Event("input", { bubbles: true }))
-  await settle()
+const row = (label: string) =>
+  until(() => byText("li button, li a", new RegExp(`^${label}`)), `the row ${label}`).then((r) => click(r))
+const sent = (method: string, path: string) =>
+  until(() => {
+    const all = net?.sent(method, path) ?? []
+    return all.length > 0 && { body: all.at(-1) }
+  }, `${method} ${path}`).then((x) => x.body)
+
+async function menu(label: string, entry: string) {
+  const trigger = await until(
+    () => document.querySelector<HTMLElement>(`[aria-label^="${label}"]:not(:disabled)`),
+    `the menu ${label}`,
+  )
+  trigger.focus()
+  await press("Enter")
+  await click(await until(() => byText("[role=menuitem]", entry), entry))
 }
 
-for (const narrow of [false, true])
-  test(`a restore asks for the key, waits for the restart and says what it did, ${narrow ? "narrow" : "wide"}`, async () => {
-    server = [
-      item({
-        keyHere: false,
-        contents: [{ kind: "app", owner: "skill:shop", path: "a", files: 0, bytes: 0, missing: "phone-off" }],
-      }),
-    ]
-    open(<Backups />, narrow)
-    await click(await button(t("backups.list.restoreOf", { when: "" }).trim()))
-    await shows(t("backups.restore.missing", { count: 1 }))
-    await shows(t("backups.restore.wait"))
-    await type("PCBK1-WRONG")
-    answers["POST backups/bk_1/restore"] = () => json({ detail: "no" }, 422)
-    await click(await button(t("backups.restore.confirm"), await dialog()))
-    await shows(t("backups.restore.keyWrong"))
-    await type("PCBK1-RIGHT")
-    answers["POST backups/bk_1/restore"] = () => {
-      st = { ...st, pendingRestore: "bk_1" }
-      return json({ id: "bk_1", step: "restore" })
-    }
-    await click(await button(t("backups.restore.confirm"), await dialog()))
-    await shows(t("backups.hero.ready"))
-    expect(asked.at(-1)?.body).toEqual({ recoveryKey: "PCBK1-RIGHT" })
-    app?.unmount()
-    st = { ...st, pendingRestore: undefined }
-    restart = { ...restart, started: 6 }
-    open(<Backups />, narrow)
-    await shows(t("backups.hero.restoredWeek"))
-    await click(await button(t("common.action.done")))
-    await until(() => !document.body.textContent?.includes(t("backups.hero.restoredWeek")), "the end")
+for (const small of [false, true])
+  test(`everything about the backups stands on one page, ${small ? "narrow" : "wide"}`, async () => {
+    if (small) narrow()
+    open({ ...twoPlaces(), items: [ownBackup({ places: ["here", "nas"].map((place) => ({ place, state: "done" })) })] })
+    await shows(t("backups.things.title"))
+    await shows(t("backups.spot.in", { count: 2 }))
+    await shows(t("backups.phone.line"))
+    await shows("Hallway")
+    await shows(t("backups.key.saved"))
+    await shows("Light, every day at 18:00")
+    await shows(t("backups.check.never"))
+    expect(byText("a", /^Popcan/)?.getAttribute("href")).toBe("/backups/popcan")
+    expect(byText("a", /^The phone/)?.getAttribute("href")).toBe("/phone/copies")
+    expect(text()).not.toMatch(/restic|snapshot|\barea/i)
   })
 
-test("a server that cannot restart itself gives the command", async () => {
-  st = { ...st, pendingRestore: "bk_1" }
-  restart = { ...restart, possible: false }
-  open(<Backups />)
-  await shows(t("backups.hero.readyByHand"))
-  await shows("podman restart popcan")
-  await click(await button(t("backups.restore.cancel")))
-  await until(() => asked.some((x) => x.method === "DELETE" && x.path === "backups-restore"), "the cancel")
+const heroes: [string, Partial<BackupState>, string, string?][] = [
+  ["no backup yet", { items: [] }, "backups.empty.title"],
+  ["one disk", {}, "backups.places.oneDisk", "backups.places.add"],
+  ["the key is not saved", { key: { id: "k1", saved: false, broken: false } }, "backups.hero.unsavedText"],
+  ["the key is gone", { key: { saved: false, broken: true } }, "backups.blocked.key", "backups.own.key.putBack"],
+  ["the engine does not start", { status: { blocked: "engine" } }, "backups.blocked.engine", "backups.hero.server"],
+  ["the list of places is damaged", { status: { blocked: "places" }, placesBroken: true }, "backups.places.broken"],
+  [
+    "no room",
+    { items: [ownBackup({ status: "failed", error: "no-space" })] },
+    "backups.trouble.noSpace",
+    "backups.hero.makeRoom",
+  ],
+  ["another key of a host", twoPlaces({ error: "host-key" }), "backups.trouble.hostKey", "backups.hero.look"],
+  [
+    "a restore that did not start",
+    { status: { lastRestore: { id: "bk_1", needsRestart: false, error: "newer", finished: NOW } } },
+    "backups.trouble.newer",
+    "common.action.close",
+  ],
+]
+for (const [name, state, says, does] of heroes)
+  test(`the page says what is wrong and what to do: ${name}`, async () => {
+    open(state)
+    await shows(t(says as "backups.empty.title"))
+    if (does) await named(t(does as "backups.empty.title"))
+  })
+
+test("files that could not be read are counted", async () => {
+  open({ items: [ownBackup({ unread: 3 })] })
+  await shows(t("backups.own.unread", { count: 3 }))
 })
 
-test("a new key is shown at once and saved by a word of the owner", async () => {
-  answers["POST backups-key"] = () => {
-    st = {
-      ...st,
-      keys: [
-        { ...key, id: "k2", saved: false },
-        { ...key, current: false },
+test("a place that is away is named with the time and where new backups go", async () => {
+  open(twoPlaces({ error: "away", since: NOW - 9000 }))
+  await shows(t("backups.hero.placeAway", { place: "Hallway" }))
+  await shows("New backups stay on this server until it is back.")
+  await click(await named(t("backups.hero.look")))
+  await click(await inDialog(t("backups.places.test")))
+  await shows(t("backups.places.passed"))
+})
+
+test("a backup is made in the background and stands in the list when it is done", async () => {
+  const b = open({ items: [] })
+  await click(await named(t("backups.page.backUpNow")))
+  await shows(t("backups.hero.running"))
+  expect(b.state.items).toHaveLength(1)
+  b.finish()
+  await gone(t("backups.hero.running"))
+  await shows(t("backups.places.oneDisk"))
+})
+
+test("a busy server is told in plain words", async () => {
+  open(
+    { plan: { ...backupsServer().state.plan, preset: "off" } },
+    { "PUT /backups-plan": () => new Refusal(409, { code: "busy" }) },
+  )
+  await click(await named(t("backups.hero.turnOn")))
+  await shows(t("backups.work.busy"))
+})
+
+test("a restore needs no key, waits for the restart and says what it did", async () => {
+  const places = ["here", "nas"].map((place) => ({ place, state: "done" as const }))
+  const b = open(
+    {
+      ...twoPlaces(),
+      items: [
+        ownBackup({
+          places,
+          contents: [{ kind: "app", owner: "skill:shop", path: "a", files: 0, bytes: 0, missing: "phone-off" }],
+        }),
       ],
-    }
-    return json({ keyId: "k2", recoveryKey: "PCBK1-ABCD" })
-  }
-  st = { ...st, keyBroken: true }
-  open(<Backups />)
-  await shows(t("backups.hero.stopped"))
-  await click(await button(t("backups.key.new.confirm")))
-  await click(await button(t("backups.key.new.confirm"), await dialog()))
-  await shows("ABCD")
-  await click(await button(t("backups.key.show.saved")))
-  await until(() => asked.some((x) => x.path === "settings/backups.savedKey"), "the word")
-  expect(asked.at(-1)?.body).toEqual({ value: "k2" })
+    },
+    {},
+    theList,
+  )
+  await click(
+    await until(
+      () => document.querySelector(`[aria-label^="${t("backups.list.restoreOf", { when: "" }).trim()}"]`),
+      "restore",
+    ),
+  )
+  await shows(t("backups.restore.missing", { count: 1 }))
+  await shows(t("backups.restoring.fromNearest"))
+  expect((await dialog()).querySelector("textarea, input")).toBeNull()
+  await click(await inDialog(t("backups.restore.confirm")))
+  expect(await sent("POST", "/backups-own/items/bk_1/restore")).toEqual({})
+  await until(() => location.pathname === "/backups", "the page")
+  app?.unmount()
+  app = mount(
+    <StatusProvider>
+      <Backups />
+    </StatusProvider>,
+  )
+  await shows(t("backups.restoring.copy"))
+  b.finish()
+  await shows(t("backups.hero.ready"))
+  app.unmount()
+  delete b.state.status.pendingRestore
+  restart = { ...restart, started: 6 }
+  app = mount(
+    <StatusProvider>
+      <Backups />
+    </StatusProvider>,
+  )
+  await shows(t("backups.hero.restoredWeek"))
+  await click(await named(t("common.action.done")))
+  await gone(t("backups.hero.restoredWeek"))
 })
 
-test("the owner is asked before a backup goes, and one kept for good stays", async () => {
-  server = [item({ pinned: true }), item({ id: "bk_2", created: nowS - 200_000 })]
-  open(<Backups />)
-  const menus = await until(() => {
-    const list = [...document.querySelectorAll<HTMLElement>("[data-slot=more-menu]")]
-    return list.length > 1 && list
-  }, "the menus")
-  menus.at(-1)!.focus()
-  await press("Enter")
-  await until(() => document.querySelector("[role=menu]"), "the menu")
-  await click(await button(t("common.action.delete")))
-  await shows(t("backups.delete.text"))
-  await click(await button(t("common.action.delete"), await dialog()))
-  await until(() => asked.some((x) => x.method === "DELETE" && x.path === "backups/bk_2"), "the end of it")
-})
-
-test("a full disk leads to the space, the failed backup says so", async () => {
-  server = [item({ status: "failed", error: "no-space" }), item({ id: "bk_0", created: nowS - 90_000 })]
-  open(<Backups />)
-  await shows(t("backups.hero.failedRoom"))
-  await shows(t("backups.broken.noSpace"))
-  await click(await button(t("backups.hero.makeRoom")))
-  expect(location.pathname).toBe("/phone/space")
-})
-
-const device = { state: "running", connected: true, features: [] } as unknown as Device
-const overview = { apps: [], phone: { state: "stopped" } } as unknown as AppOverview
-const props = {
-  device,
-  overview,
-  live: false,
-  prefs: undefined,
-  prefsError: undefined,
-  setPrefs: () => undefined,
-  reload: () => undefined,
-}
-
-test("the copy made before an update of the system stands with its reason and can be kept", async () => {
-  phone = [item({ id: "ph_1", trigger: "before-update", label: "image", phoneOnly: true })]
-  open(<CopiesPage {...props} />)
-  await shows(t("apps.phone.copies.why.image"))
-  const menu = await until(() => [...document.querySelectorAll<HTMLElement>("[data-slot=more-menu]")].at(-1), "a menu")
-  menu.focus()
-  await press("Enter")
-  await click(await button(t("backups.list.keep")))
-  await until(() => asked.some((x) => x.path === "backups/ph_1/pin"), "kept")
-  expect(asked.at(-1)?.body).toEqual({ pinned: true })
-})
-
-for (const narrow of [false, true])
-  test(`a copy of the phone is made, brought back and deleted as a backup, ${narrow ? "narrow" : "wide"}`, async () => {
-    open(<CopiesPage {...props} />, narrow)
-    await click(await button(t("apps.phone.copies.save")))
-    await shows(t("apps.phone.copies.saveText"))
-    answers["POST backups"] = () => json(item({ id: "ph_2", status: "running" }))
-    await click(await button(t("apps.phone.copies.saveDo"), await dialog()))
-    await until(() => asked.some((x) => x.method === "POST" && x.path === "backups"), "the copy")
-    expect(asked.at(-1)?.body).toEqual({ phone: true })
-    await until(() => !document.querySelector("[role=alertdialog]"), "the page")
-    answers["POST backups/ph_1/restore"] = () => {
-      st = {
-        ...st,
-        lastRestore: { id: "ph_1", devicesSkipped: false, needsRestart: false, phoneOnly: true, finished: 9 },
-      }
-      return json({ id: "ph_1", step: "restore", phoneOnly: true })
-    }
-    await click(await button(t("apps.phone.copies.restoreOf", { when: "" }).trim()))
-    await click(await button(t("apps.phone.copies.restore"), await dialog()))
-    await shows(t("apps.phone.copies.done"))
-    expect(asked.at(-1)?.body).toEqual({ phoneOnly: true })
-    await until(() => !document.querySelector("[role=alertdialog]"), "the page")
-    ;(
-      await until(() => document.querySelector<HTMLElement>("[data-slot=more-menu]:not(:disabled)"), "the menu")
-    ).focus()
-    await press("Enter")
-    await until(() => document.querySelector("[role=menu]"), "the menu")
-    await click(await button(t("common.action.delete")))
-    await click(await button(t("common.action.delete"), await dialog()))
-    await until(() => asked.some((x) => x.method === "DELETE" && x.path === "backups/ph_1"), "the end of it")
-    expect(asked.some((x) => x.path.includes("snapshots"))).toBe(false)
-  })
-
-test("the space page warns when the next backup has no room", async () => {
-  st = { ...st, needed: 50 }
-  open(<SpacePage {...props} />, true)
-  await shows(t("apps.phone.space.onlyFree", { size: "3 B" }))
-  await button(t("apps.phone.space.freeUp"))
-})
-
-test("a backup whose key does not fit any more asks for the saved one", async () => {
-  answers["POST backups/bk_1/restore"] = () => json({ detail: "no" }, 422)
-  open(<Backups />)
-  await click(await button(t("backups.list.restoreOf", { when: "" }).trim()))
-  await click(await button(t("backups.restore.confirm"), await dialog()))
-  await shows(t("backups.restore.keyHint"))
+test("a server that cannot restart itself gives the command, and the restore can be given up", async () => {
+  restart = { ...restart, possible: false }
+  open({ status: { pendingRestore: "bk_1" } })
+  await shows("podman restart popcan")
+  await click(await named(t("backups.restore.cancel")))
+  await gone(t("backups.hero.readyByHand"))
 })
 
 test("a restart that needs a new sign-in is followed all the same", async () => {
-  st = { ...st, pendingRestore: "bk_1" }
-  answers["POST system/restart"] = () => json({ detail: "sign in" }, 428)
+  let known = false
   open(
-    <>
-      <Backups />
-      <FailureLine />
-    </>,
+    { status: { pendingRestore: "bk_1" } },
+    {
+      "POST /system/restart": () => (known ? {} : new Refusal(428)),
+      "POST /session/password": () => {
+        known = true
+        return {}
+      },
+    },
   )
-  await click(await button(t("backups.hero.restart")))
-  await click(await button(t("backups.restart.do"), await dialog()))
+  await click(await named(t("backups.hero.restart")))
+  await click(await inDialog(t("backups.restart.do")))
   await shows(t("auth.confirm.title"))
-  answers["POST system/restart"] = () => json({})
-  answers["POST session/password"] = () => json({})
   document.querySelector("[role=dialog] form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
   await shows(t("backups.hero.restarting"))
 })
 
-test("a copy that was not brought back is told also to who comes later, until it is read", async () => {
-  st = {
-    ...st,
-    lastRestore: {
-      id: "ph_1",
-      devicesSkipped: false,
-      needsRestart: false,
-      phoneOnly: true,
-      finished: 9,
-      error: "failed",
+test("the list says where a backup is, keeps one for good and asks before it deletes", async () => {
+  const b = open(
+    {
+      ...twoPlaces(),
+      items: [
+        ownBackup({
+          places: [
+            { place: "here", state: "done" },
+            { place: "nas", state: "failed", error: "no-space" },
+          ],
+        }),
+        ownBackup({ id: "bk_0", status: "failed", error: "interrupted", created: NOW - 200_000 }),
+      ],
     },
-  }
-  open(<CopiesPage {...props} />)
-  await shows(t("apps.phone.copies.restoreFailed"))
-  await click(await button(t("common.action.done")))
-  app?.unmount()
-  open(<CopiesPage {...props} />)
-  await shows(t("apps.phone.copies.about"))
+    {},
+    theList,
+  )
+  await shows(t("backups.trouble.interrupted"))
+  const more = t("backups.list.moreOf", { when: "" }).trim()
+  await menu(more, t("backups.list.what"))
+  await shows(t("backups.spot.failed"))
+  await shows(t("backups.trouble.noSpace"))
+  await press("Escape")
+  await until(() => !document.querySelector("[role=dialog]"), "the list")
+  await menu(more, t("backups.list.keep"))
+  await shows(t("backups.list.kept"))
+  await menu(more, t("backups.list.unkeep"))
+  await until(() => b.state.items[0]?.pinned === false, "not kept")
+  await until(() => !text().includes(t("backups.list.kept")), "not kept")
+  await menu(more, t("common.action.delete"))
+  await shows(t("backups.own.deleteText"))
+  await click(await inDialog(t("common.action.delete")))
+  await shows(t("backups.own.deletingHint"))
+  b.finish()
+  await gone(t("backups.own.deletingHint"))
 })
 
-test("room for a backup but not for a copy of the phone says only that", async () => {
-  st = { ...st, needed: 1, phoneNeeded: 50 }
-  open(<SpacePage {...props} />)
-  await shows(t("apps.phone.space.lowCopyOnly", { total: "100 B", needed: "50 B" }))
+test("a disk is added with its name and its folder", async () => {
+  const b = open()
+  await click(await named(t("backups.places.add")))
+  await row(t("backups.places.disk"))
+  await type("[role=dialog] input[name=name]", "USB disk")
+  await type("[role=dialog] input[name=folder]", "usb")
+  await click(await inDialog(t("common.action.add")))
+  expect(await sent("POST", "/backups-places")).toEqual({ kind: "disk", name: "USB disk", folder: "usb" })
+  await shows("USB disk")
+  expect(b.state.plan.places).toHaveLength(2)
+})
+
+test("a NAS shows its key and Popcan's line before anything is saved", async () => {
+  open()
+  await click(await named(t("backups.places.add")))
+  await row(t("backups.places.sftp"))
+  await type("[role=dialog] input[name=name]", "Hallway")
+  await type("[role=dialog] input[name=host]", "nas.example")
+  await type("[role=dialog] input[name=user]", "popcan")
+  await click((await dialog()).querySelector("[role=radio][value=key]")!)
+  await click(await inDialog(t("backups.places.look")))
+  await shows("SHA256:host")
+  await shows("ssh-ed25519 AAAApopcan popcan")
+  expect(net?.sent("POST", "/backups-places-look")).toEqual([{ host: "nas.example", port: 22 }])
+  expect(net?.sent("POST", "/backups-places")).toEqual([])
+  await click(await inDialog(t("backups.places.accept")))
+  expect(await sent("POST", "/backups-places")).toEqual({
+    kind: "sftp",
+    name: "Hallway",
+    folder: "",
+    host: "nas.example",
+    port: 22,
+    user: "popcan",
+    hostKey: "ssh-ed25519 AAAAhost",
+    byKey: true,
+  })
+  await until(() => !document.querySelector("[role=dialog]"), "the page")
+})
+
+test("a host that does not answer is told in the dialog", async () => {
+  open({ host: { error: "away" } })
+  await click(await named(t("backups.places.add")))
+  await row(t("backups.places.sftp"))
+  for (const [name, value] of Object.entries({
+    name: "Hallway",
+    host: "nas.example",
+    user: "popcan",
+    password: "secret",
+  }))
+    await type(`[role=dialog] input[name=${name}]`, value)
+  await click(await inDialog(t("backups.places.look")))
+  await shows(t("backups.trouble.away"))
+})
+
+async function typeS3(address: string) {
+  await click(await named(t("backups.places.add")))
+  await row(t("backups.places.s3"))
+  for (const [name, value] of Object.entries({
+    name: "Cloud",
+    address,
+    bucket: "popcan",
+    accessKey: "AK",
+    secret: "SK",
+  }))
+    await type(`[role=dialog] input[name=${name}]`, value)
+}
+
+const failures: [NonNullable<BackupState["fails"]>, "backups.places.step.reach", "backups.trouble.away"][] = (
+  [
+    ["reach", "certificate"],
+    ["make", "refused"],
+    ["make", "begun"],
+    ["open", "key"],
+    ["write", "no-space"],
+    ["reach", "slow"],
+  ] satisfies [string, Trouble][]
+).map(([step, error]) => [{ step, error }, `backups.places.step.${step}`, error] as never)
+
+for (const [fails, step] of failures)
+  test(`a test of S3 that fails names the step and the reason: ${fails.step}, ${fails.error}`, async () => {
+    const { TROUBLE } = await import("./words")
+    const b = open({ fails })
+    await typeS3("https://s3.example")
+    await click(await inDialog(t("common.action.add")))
+    await shows(t("backups.places.failed"))
+    await shows(t(step))
+    await shows(t(TROUBLE[fails.error!]))
+    expect(b.state.places).toHaveLength(1)
+    delete b.state.fails
+    await type("[role=dialog] input[name=region]", "eu")
+    await click(await inDialog(t("common.action.add")))
+    await until(() => b.state.places.length === 2, "the place")
+  })
+
+test("a field that cannot be used is marked, and an address without https is explained", async () => {
+  open({}, { "POST /backups-places": () => new Refusal(422, { errors: [{ location: "body.bucket", message: "no" }] }) })
+  await typeS3("http://s3.example")
+  await shows(t("backups.places.addressHttp"))
+  await click(await inDialog(t("common.action.add")))
+  await shows(t("backups.places.wrong"))
+  expect(document.querySelector("input[name=bucket]")?.getAttribute("aria-invalid")).toBe("true")
+  expect(document.querySelector("input[name=address]")?.getAttribute("aria-invalid")).not.toBe("true")
+})
+
+test("a place whose host has another key is looked at again before it is changed", async () => {
+  const b = open(twoPlaces({ error: "host-key" }))
+  await click(await named(t("backups.hero.look")))
+  await click(await inDialog(t("backups.places.change")))
+  await click(await inDialog(t("backups.places.look")))
+  await shows("SHA256:host")
+  expect((await dialog()).textContent).toContain(t("backups.trouble.hostKey"))
+  await click(await inDialog(t("backups.places.accept")))
+  await until(() => b.state.places[1]?.hostKey === "ssh-ed25519 AAAAhost", "the new key")
+})
+
+test("a place says what stays in it, and is removed after a question", async () => {
+  const b = open(twoPlaces({ keepsAll: true, waiting: 2 }))
+  await row("Hallway")
+  await shows(t("backups.places.keepsAll"))
+  await shows(t("backups.places.waiting", { count: 2 }))
+  await click(await inDialog(t("backups.places.remove")))
+  await shows(t("backups.places.removeText"))
+  await click(await inDialog(t("backups.places.remove")))
+  await until(() => b.state.places.length === 1, "one place")
+})
+
+test("backups that would not come back whole are told in their place", async () => {
+  open(twoPlaces({ lost: 2 }))
+  await row("Hallway")
+  await shows(t("backups.places.mended", { place: "Hallway" }))
+})
+
+test("the key is shown, with the one line about restic, and saved by a word of the owner", async () => {
+  const b = open({ key: { id: "k1", created: NOW, saved: false, broken: false } })
+  await click(await named(t("backups.key.show.label")))
+  await shows("AAAAA")
+  expect(text().match(/restic/g)).toHaveLength(1)
+  await click(await inDialog(t("backups.key.show.saved")))
+  await until(() => b.state.key.saved, "saved")
+  expect(await sent("POST", "/backups-key/saved")).toEqual({ id: "k1" })
+})
+
+test("a saved key is compared", async () => {
+  open()
+  await row(t("backups.key.check.title"))
+  for (const [key, answer] of [
+    ["PCBK2-SHORT", "incomplete"],
+    ["PCBK2-AAAAA-BBBBB-CCCCC-DDDDD-EEEEE-GGGGG", "none"],
+    ["PCBK2-AAAAA-BBBBB-CCCCC-DDDDD-EEEEE-FFFFF", "current"],
+  ] as const) {
+    await type("[role=dialog] textarea", key)
+    await click(await inDialog(t("backups.key.check.action")))
+    await shows(t(`backups.own.key.${answer}`))
+  }
+})
+
+test("a changed key is shown at once with the one before, and a place that is away needs both", async () => {
+  const b = open(twoPlaces({ error: "away", since: NOW }))
+  await row(t("backups.own.key.change"))
+  await shows(t("backups.own.key.changeWarning"))
+  await click(await inDialog(t("backups.own.key.change")))
+  await shows("NEW2")
+  await shows(t("backups.own.key.before"))
+  await shows(t("backups.own.key.changing"))
+  b.finish()
+  await click(await inDialog(t("backups.key.show.saved")))
+  await shows(t("backups.own.key.away", { place: "Hallway" }))
+})
+
+test("starting over says what is deleted, then shows the new key", async () => {
+  const b = open()
+  await row(t("backups.own.over.do"))
+  await shows(t("backups.own.over.text"))
+  await shows(t("backups.own.over.kept"))
+  await click(await inDialog(t("backups.own.over.confirm")))
+  await shows("NEW2")
+  b.finish()
+  expect(b.state.items[0]?.id).not.toBe("bk_1")
+})
+
+test("a broken key is put back, and a wrong one is refused in the dialog", async () => {
+  const b = open({ key: { saved: false, broken: true } })
+  await click(await named(t("backups.own.key.putBack")))
+  await type("[role=dialog] textarea", "PCBK2-WRONG")
+  await click(await inDialog(t("backups.own.key.putBack")))
+  await shows(t("backups.own.key.putBackWrong"))
+  await type("[role=dialog] textarea", b.state.keyText)
+  await click(await inDialog(t("backups.own.key.putBack")))
+  await gone(t("backups.blocked.key"))
+})
+
+const choose = async (value: string) => click((await dialog()).querySelector(`[role=radio][value=${value}]`)!)
+
+test("the plan is a choice of three, with the details below", async () => {
+  const b = open(twoPlaces())
+  await row(t("backups.plan.title"))
+  await choose("full")
+  await click(await inDialog(t("common.action.save")))
+  expect(await sent("PUT", "/backups-plan")).toEqual({
+    preset: "full",
+    schedule: "0 18 * * *",
+    places: ["here", "nas"],
+  })
+  await until(() => !document.querySelector("[role=dialog]"), "the page")
+  await shows("Full, every day at 18:00")
+  await row(t("backups.plan.title"))
+  await choose("own")
+  for (const name of ["daily", "weekly", "monthly"]) await type(`[role=dialog] input[name=${name}]`, "0")
+  await shows(t("backups.preset.nothing"))
+  expect(byText("[role=dialog] button", t("common.action.save"))?.hasAttribute("disabled")).toBe(true)
+  await type("[role=dialog] input[name=last]", "5")
+  const boxes = (await dialog()).querySelectorAll("[role=checkbox]")
+  await click(boxes[1]!)
+  await click(await inDialog(t("common.action.save")))
+  await until(() => b.state.plan.preset === "own", "own rules")
+  expect(b.state.plan.rules.keep).toEqual({ last: 5, daily: 0, weekly: 0, monthly: 0 })
+  expect(b.state.plan.rules).toMatchObject({ checkEvery: "week", checkParts: 8, trialEvery: "month" })
+  expect(b.state.plan.places).toEqual(["here"])
+  expect(net?.asked.some((a) => a.path.startsWith("/settings/"))).toBe(false)
+})
+
+test("backups that are off are turned on again with one button", async () => {
+  const b = open({ plan: { ...backupsServer().state.plan, preset: "off" } })
+  await shows(t("backups.hero.off"))
+  await click(await named(t("backups.hero.turnOn")))
+  await until(() => b.state.plan.preset === "light", "on")
+  await gone(t("backups.hero.off"))
+})
+
+test("a place is read back and the newest backup tried", async () => {
+  const b = open()
+  await row(t("backups.check.title"))
+  await shows(t("backups.check.trialNever"))
+  await click(await inDialog(t("backups.check.try")))
+  await shows(t("backups.work.trial", { place: t("backups.places.here") }))
+  b.finish()
+  await gone(t("backups.work.trial", { place: t("backups.places.here") }))
+  await shows("It is good.")
+  await menu(t("backups.places.moreOf", { place: t("backups.places.here") }), t("backups.check.next"))
+  await until(() => b.state.status.work?.kind === "check", "the check")
+  b.finish()
+  await shows("Part 1 of 4 read back")
+  await press("Escape")
+  await shows("Read back on ")
+})
+
+test("a trial that failed says why, and far places what they download", async () => {
+  open(twoPlaces({ trial: { at: NOW, backup: "bk_1", error: "damaged" }, bytes: 4 * 1024 ** 3 }))
+  await row(t("backups.check.title"))
+  await shows(t("backups.trouble.damaged"))
+  await shows(t("backups.check.download", { size: "1.0 GB", place: "Hallway" }))
+})
+
+test("Home asks for the key until it is saved", async () => {
+  const quiet = { data: undefined, error: undefined, loading: false, updated: 0, reload: () => undefined }
+  const b = open(
+    { key: { id: "k1", saved: false, broken: false } },
+    { "GET /inbox": () => ({ items: [], counts: { needs: 0 } }) },
+    <NeedsYou device={quiet} setup={quiet} />,
+  )
+  await click(await named(t("home.needs.key.show")))
+  await shows("AAAAA")
+  await click(await inDialog(t("home.needs.key.saved")))
+  await until(() => b.state.key.saved, "saved")
 })

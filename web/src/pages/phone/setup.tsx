@@ -14,8 +14,8 @@ import {
   Smartphone,
   Users,
 } from "lucide-react"
-import type { BackupStatus, DevicePrefs, ExitView, RulesView, AppPhone } from "../../api/api.gen"
-import { backupsStatus, netExits, netRulesGet } from "../../api/api.gen"
+import type { BackupStatus, OwnBackupStatus, DevicePrefs, ExitView, RulesView, AppPhone } from "../../api/api.gen"
+import { backupsOwnStatus, backupsStatus, netExits, netRulesGet } from "../../api/api.gen"
 import { t, type MessageKey } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
 import { storagePercent } from "../../lib/devices-model"
@@ -24,8 +24,9 @@ import { useSettings, type Settings } from "../../lib/settings"
 import { useNow } from "../../lib/use-now"
 import { useQuery, type Query } from "../../lib/use-query"
 import { useReloadOn } from "../apps/parts"
-import { keyToSave } from "../backups-model"
+import { keyUnsaved } from "../backups-model"
 import { momentOf } from "../backups/bits"
+import { blockedText } from "../backups/words"
 import { cardStatus, DIRECT, exitChoices } from "../internet/exits-model"
 import { defaultProblem, referencedExits } from "../internet/route-model"
 import { phonePath } from "../phone-view"
@@ -42,7 +43,8 @@ export interface SetupData {
   settings: Pick<Settings, "ready" | "error" | "get">
   rules: Read<RulesView>
   exits: Read<ExitView[]>
-  backups: Read<BackupStatus>
+  backups: Read<OwnBackupStatus>
+  copies: Read<BackupStatus>
 }
 
 type Told = Pick<SetupItem, "value" | "description" | "warning">
@@ -63,15 +65,16 @@ function internet({ rules, exits }: SetupData): Told {
   }
 }
 
-function backupWarning(b: BackupStatus, savedKey: string | undefined): string | undefined {
-  if (b.keyBroken) return t("apps.phone.setup.backups.key")
+function backupWarning(b: OwnBackupStatus): string | undefined {
+  if (b.blocked === "key") return t("apps.phone.setup.backups.key")
+  if (b.blocked) return t(blockedText(b.blocked))
   if (b.last?.status === "failed") return t("apps.phone.setup.backups.failed")
-  if (!b.scheduleValid) return t("apps.phone.setup.backups.off")
+  if (!b.next) return t("apps.phone.setup.backups.off")
   if (!b.last) return t("apps.phone.setup.backups.none")
-  return keyToSave(b, savedKey) ? t("home.needs.key.title") : undefined
+  return keyUnsaved(b) ? t("home.needs.key.title") : undefined
 }
 
-function backups({ backups: q, settings }: SetupData, now: number): Told {
+function backups({ backups: q }: SetupData, now: number): Told {
   if (!q.data) return lost(q) ?? {}
   const { last } = q.data
   return {
@@ -81,7 +84,7 @@ function backups({ backups: q, settings }: SetupData, now: number): Told {
         : last?.status === "done"
           ? when(last.created, now)
           : undefined,
-    warning: backupWarning(q.data, settings.ready ? settings.get("backups.savedKey") : undefined),
+    warning: backupWarning(q.data),
   }
 }
 
@@ -103,7 +106,7 @@ const READING: Readonly<Record<string, MessageKey>> = {
 export function setupItems(d: SetupData, now: number): SetupItem[] {
   const { usedBytes, allBytes } = d.phone
   const known = usedBytes !== undefined && allBytes ? { usedBytes, allBytes } : undefined
-  const status = d.backups.data
+  const status = d.copies.data
   const reading = READING[d.settings.get("a11y.reading")]
   return [
     { id: "internet", label: t("shell.section.network"), icon: <Globe />, href: "/internet", ...internet(d) },
@@ -171,7 +174,7 @@ export function setupItems(d: SetupData, now: number): SetupItem[] {
       label: t("apps.phone.copies.title"),
       icon: <Save />,
       href: phonePath("copies"),
-      ...(lost(d.backups) ?? {
+      ...(lost(d.copies) ?? {
         description: status?.phoneCopy
           ? t("apps.phone.copies.last", { time: momentOf(status.phoneCopy, now) })
           : status && t("apps.phone.copies.empty"),
@@ -212,8 +215,9 @@ export function PhoneSetup({ device, overview, prefs }: PhoneProps) {
   const settings = useSettings()
   const rules = useQuery("net:rules", () => netRulesGet(), LOOK_MS)
   const exits = useQuery("net:exits", () => netExits(), LOOK_MS)
-  const status = useQuery("backups-status", () => backupsStatus(), LOOK_MS)
-  useReloadOn(device.work?.kind, status.reload)
-  const items = setupItems({ phone: overview.phone, prefs, settings, rules, exits, backups: status }, now)
+  const own = useQuery("backups-own-status", () => backupsOwnStatus(), LOOK_MS)
+  const copies = useQuery("backups-status", () => backupsStatus(), LOOK_MS)
+  useReloadOn(device.work?.kind, copies.reload)
+  const items = setupItems({ phone: overview.phone, prefs, settings, rules, exits, backups: own, copies }, now)
   return <SetupList title={t("apps.phone.setup.title")} items={items} labels={labels} />
 }

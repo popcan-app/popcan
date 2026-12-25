@@ -21,7 +21,6 @@ const SETTINGS: Record<string, string> = {
   "apps.grantAll": "true",
   "agent.enabled": "false",
   "agent.consent": "false",
-  "backups.savedKey": "",
 }
 
 function service(name: "microg" | "store", over: Partial<AgreementView> = {}): AgreementView {
@@ -97,7 +96,7 @@ function popcan(over: Record<string, Route> = {}, owner = false) {
       phone.off = false
       return {}
     },
-    "GET /backups-status": () => ({ keys: [{ id: "k1", current: true, onServer: true }] }),
+    "GET /backups-own/status": () => ({ keySaved: false }),
     "GET /mail/accounts": () => ({ items: [] }),
     "GET /numbers": () => ({ lines: [] }),
     ...over,

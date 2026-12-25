@@ -18,6 +18,7 @@ function page(load: () => Promise<{ default: ComponentType<RouteProps> }>) {
 }
 
 const inboxPage = page(() => import("./pages/requests"))
+const backupsPage = page(() => import("./pages/backups"))
 const appsPage = page(() => import("./pages/apps"))
 const callsPage = page(() => import("./pages/calls"))
 const phonePage = page(() => import("./pages/phone"))
@@ -45,7 +46,8 @@ export const ROUTES: readonly Route[] = [
   { path: "/files", section: "files", page: filesPage },
   { path: "/files/*", section: "files", page: filesPage },
   { path: "/internet", section: "network", page: page(() => import("./pages/network")) },
-  { path: "/backups", section: "backups", page: page(() => import("./pages/backups")) },
+  { path: "/backups", section: "backups", page: backupsPage },
+  { path: "/backups/:thing", section: "backups", page: backupsPage },
   { path: "/mail", section: "mail", page: page(() => import("./pages/mail")) },
   { path: "/calls", section: "calls", page: callsPage },
   { path: "/calls/:tab", section: "calls", page: callsPage },

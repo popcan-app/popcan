@@ -1,6 +1,6 @@
 import { Button, Field, Input } from "@popcan/ui"
 import { useId, useState } from "react"
-import { backupsStatus, tunnelGet } from "../../api/api.gen"
+import { backupsOwnStatus, tunnelGet } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { attempt } from "../../lib/act"
 import { erasePopcan } from "../../lib/erased"
@@ -31,7 +31,7 @@ function EraseDialog({ now, onClose }: { now: number; onClose: () => void }) {
   const [word, setWord] = useState("")
   const [busy, setBusy] = useState(false)
   const tunnel = useQuery("tunnel", () => tunnelGet())
-  const last = useQuery("backups-status", () => backupsStatus()).data?.last
+  const last = useQuery("backups-own-status", () => backupsOwnStatus()).data?.last
   const panel = tunnel.data?.panel
   const title = t("settings.erase.title")
   if (panel)

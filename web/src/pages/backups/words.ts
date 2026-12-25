@@ -9,7 +9,7 @@ import type {
   OwnBackupStatus,
   OwnRestoring,
 } from "../../api/api.gen"
-import type { MessageKey } from "../../i18n"
+import { t, type MessageKey } from "../../i18n"
 
 export type Trouble = NonNullable<OwnBackup["error"]>
 export type Step = NonNullable<BackupPlaceTest["step"]>
@@ -39,7 +39,7 @@ export const TROUBLE: Record<Trouble, MessageKey> = {
   failed: "backups.trouble.failed",
 }
 
-/** Why no backup can be made at all, with what to do. */
+/** Why no backup can be made, with what to do. */
 export function blockedText(why: NonNullable<OwnBackupStatus["blocked"]>): MessageKey {
   if (why === "key") return "backups.blocked.key"
   if (why === "engine") return "backups.blocked.engine"
@@ -108,4 +108,12 @@ export const KEY_ANSWER: Record<BackupKeyAnswer["result"], MessageKey> = {
   current: "backups.own.key.current",
   old: "backups.own.key.old",
   none: "backups.own.key.none",
+}
+
+/** The name the owner gave a place. */
+export const placeName = (p: Pick<BackupPlace, "kind" | "name">): string => p.name ?? t(PLACE_KIND[p.kind])
+
+export function nameIn(places: readonly BackupPlace[], id: string | undefined): string {
+  const p = places.find((x) => x.id === id)
+  return p ? placeName(p) : (id ?? "")
 }

@@ -2,7 +2,7 @@ import { cn, StatusDot, StatusLabel, type Status } from "@popcan/ui"
 import { ChevronDown } from "lucide-react"
 import { useId, useState, type ReactNode } from "react"
 import {
-  backupsStatus,
+  backupsOwnStatus,
   deviceGet,
   storageUsage,
   systemAbout,
@@ -158,7 +158,7 @@ export function System({ s, now }: BodyProps) {
   const usage = useQuery("settings-storage", () => storageUsage()).data
   const download = useQuery("device", () => deviceGet(), 30_000).data?.download
   const night = useQuery("settings-upkeep", () => upkeepStatus(), 60_000).data
-  const backups = useQuery("backups-status", () => backupsStatus()).data
+  const backups = useQuery("backups-own-status", () => backupsOwnStatus()).data
   const { data: state, reload } = useQuery("system-restart", () => systemRestartState(), 30_000)
   const [asking, setAsking] = useState(false)
 

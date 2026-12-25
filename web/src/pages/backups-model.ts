@@ -1,34 +1,36 @@
 import { dayIndexOf, type BackupAttempt } from "@popcan/ui"
-import type { BackupContent, BackupItem, BackupKeyCheck, BackupRestore, BackupStatus } from "../api/api.gen"
+import type {
+  BackupContent,
+  BackupItem,
+  BackupPlace,
+  BackupPlan,
+  BackupRules,
+  BackupStatus,
+  OwnBackup,
+  OwnBackupStatus,
+  OwnRestore,
+} from "../api/api.gen"
 
-export function attemptsOf(items: readonly BackupItem[]): BackupAttempt[] {
+type Dated = Pick<OwnBackup, "status" | "created">
+
+export function attemptsOf(items: readonly Dated[]): BackupAttempt[] {
   const byDay = new Map<number, BackupAttempt>()
   for (const b of items) {
-    if (b.status === "running") continue
+    if (b.status !== "done" && b.status !== "failed") continue
     const day = dayIndexOf(b.created * 1000, -new Date(b.created * 1000).getTimezoneOffset())
-    const prev = byDay.get(day)
     if (b.status === "done") byDay.set(day, { day, status: "ok" })
-    else if (!prev) byDay.set(day, { day, status: "failed" })
+    else if (!byDay.has(day)) byDay.set(day, { day, status: "failed" })
   }
   return [...byDay.values()].toSorted((a, b) => a.day - b.day)
 }
 
-const FAILURES = {
-  "no-space": "noSpace",
-  "too-large": "tooLarge",
-  key: "key",
-  interrupted: "interrupted",
-  damaged: "damaged",
-  newer: "newer",
-} as const
-
-export function failureOf(b: Pick<BackupItem, "error">) {
-  const { error } = b
-  return error !== undefined && Object.hasOwn(FAILURES, error) ? FAILURES[error as keyof typeof FAILURES] : "failed"
+/** Why there is no copy of the phone. */
+export function failureOf({ error }: Pick<BackupItem, "error">) {
+  return error === "no-space" ? "noSpace" : error === "interrupted" ? "interrupted" : "failed"
 }
 
 /** Only a finished backup has something to bring back; the others are told apart so that none offers it. The newest first. */
-export function splitDone(items: readonly BackupItem[]): { done: BackupItem[]; broken: BackupItem[] } {
+export function splitDone<T extends { status: string; created: number }>(items: readonly T[]) {
   const sorted = items.toSorted((a, b) => b.created - a.created)
   return {
     done: sorted.filter((b) => b.status === "done"),
@@ -36,18 +38,8 @@ export function splitDone(items: readonly BackupItem[]): { done: BackupItem[]; b
   }
 }
 
-export function shortKey(id: string): string {
-  return id.slice(0, 8)
-}
-
 export function keyFile(id: string): string {
-  return `popcan-backup-key-${shortKey(id)}.txt`
-}
-
-export function checkedKey(c: BackupKeyCheck): "incomplete" | "current" | "older" | "none" {
-  if (!c.valid) return "incomplete"
-  if (c.current) return "current"
-  return c.backups > 0 ? "older" : "none"
+  return `popcan-backup-key-${id.slice(0, 8)}.txt`
 }
 
 export type Why = "weekly" | "manual" | "image" | "server" | { app: string }
@@ -66,9 +58,9 @@ export function copySize(b: Pick<BackupItem, "devices">): number | undefined {
   return size > 0 ? size : undefined
 }
 
-/** The newest finished backup of the server whose skills asked for something. */
-export function newestContents(items: readonly BackupItem[]): BackupItem | undefined {
-  const newest = splitDone(items.filter((b) => !b.phoneOnly)).done[0]
+/** The newest finished backup whose skills asked for something. */
+export function newestContents(items: readonly OwnBackup[]): OwnBackup | undefined {
+  const newest = splitDone(items).done[0]
   return newest && newest.contents.length > 0 ? newest : undefined
 }
 
@@ -93,11 +85,9 @@ export function contentReason(m: NonNullable<BackupContent["missing"]>) {
   return reasons[m]
 }
 
-/** The key in use, when the owner has not said yet that this very key is saved. */
-export function keyToSave(b: Pick<BackupStatus, "keys"> | undefined, savedKey: string | undefined): string | undefined {
-  const key = b?.keys.find((k) => k.current)
-  return key?.onServer && savedKey !== undefined && savedKey !== key.id ? key.id : undefined
-}
+/** The owner has not said yet that the key in use is saved. A key that cannot be read has no such question. */
+export const keyUnsaved = (st: Pick<OwnBackupStatus, "keySaved" | "blocked">): boolean =>
+  !st.keySaved && st.blocked !== "key"
 
 export type NextDay = "today" | "tomorrow" | "other"
 
@@ -114,11 +104,9 @@ export function nextDay(at: number, now: number): NextDay {
 export interface Restored {
   id: string
   created: number
-  foreign: boolean
   /** When Popcan had started as the restore was asked for. */
   started: number
   ready?: boolean
-  seen?: boolean
 }
 
 /** Follows a restore asked for in this browser: it counts once it waited for the restart, and no more when it was given up. */
@@ -129,41 +117,46 @@ export function followed(
   /** Whether the start was read after what is pending: the two answers of a restart come one by one. */
   later: boolean,
 ) {
-  if (!r || r.seen || started === undefined) return r
+  if (!r || started === undefined) return r
   if (pending === r.id) return r.ready ? r : { ...r, ready: true }
   return r.ready && later && !pending && started === r.started ? undefined : r
 }
 
 export type HeroKind =
-  | "copyFirst"
-  | "preparing"
+  | "restoring"
   | "ready"
   | "restored"
   | "running"
   | "restoreFailed"
-  | "stopped"
+  | "blocked"
   | "failed"
-  | "once"
-  | "foreign"
   | "empty"
   | "unsaved"
-  | "newKey"
+  | "place"
   | "off"
+  | "unread"
+  | "oneDisk"
   | "noPhone"
   | "ok"
 
 export interface HeroInput {
-  st: BackupStatus
-  /** Backups of the server alone. */
-  items: readonly BackupItem[]
+  st: OwnBackupStatus
+  items: readonly OwnBackup[]
+  places: readonly BackupPlace[]
+  plan: Pick<BackupPlan, "preset"> | undefined
+  phone: Pick<BackupStatus, "weekly" | "phoneCopy"> | undefined
   restored?: Restored
   started?: number
   /** When the failed restore the owner has read about ended. */
   read: number
 }
 
-export const badRestore = (last: BackupRestore | undefined, read: number): BackupRestore | undefined =>
-  last?.error && !last.phoneOnly && (last.finished ?? 0) > read ? last : undefined
+export const badRestore = (last: OwnRestore | undefined, read: number): OwnRestore | undefined =>
+  last?.error && (last.finished ?? 0) > read ? last : undefined
+
+/** The first place new backups should go to and something is wrong with. */
+export const badPlace = (places: readonly BackupPlace[]): BackupPlace | undefined =>
+  places.find((p) => p.used && p.error)
 
 /** Why there is no newer copy of the phone than the last one, when the weekly one was tried since. */
 export function weeklyMiss(
@@ -176,24 +169,37 @@ export function weeklyMiss(
 }
 
 /** The one thing the page speaks about first. */
-export function heroOf({ st, items, restored, started, read }: HeroInput): HeroKind {
-  if (st.restoring && !st.restoring.phoneOnly) return st.restoring.step === "copy" ? "copyFirst" : "preparing"
+export function heroOf({ st, items, places, plan, phone, restored, started, read }: HeroInput): HeroKind {
+  if (st.restoring) return "restoring"
   if (st.pendingRestore) return "ready"
-  if (restored?.ready && !restored.seen && started !== undefined && started !== restored.started) return "restored"
-  if (items.some((b) => b.status === "running")) return "running"
+  if (restored?.ready && started !== undefined && started !== restored.started) return "restored"
+  if (st.work?.kind === "backup" || items.some((b) => b.status === "running")) return "running"
   if (badRestore(st.lastRestore, read)) return "restoreFailed"
-  if (st.keyBroken) return "stopped"
-  const { done } = splitDone(items)
-  const last = items.toSorted((a, b) => b.created - a.created)[0]
-  if (last?.status === "failed" && last.error !== "damaged" && last.error !== "newer") return "failed"
-  if (done.length === 0) return "empty"
-  const known = new Set(st.keys.map((k) => k.id))
-  const key = st.keys.find((k) => k.current)
-  if (done.every((b) => !b.keyHere && !(b.keyId && known.has(b.keyId))))
-    return restored?.foreign && restored.seen ? "once" : "foreign"
-  if (key?.onServer && !key.saved) return "unsaved"
-  if (key && done.every((b) => b.keyId !== key.id)) return "newKey"
-  if (!st.scheduleValid) return "off"
-  if (weeklyMiss(st) === "noRoom") return "noPhone"
-  return "ok"
+  if (st.blocked) return "blocked"
+  const { done, broken } = splitDone(items)
+  const [good] = done
+  if (broken[0] && broken[0].created > (good?.created ?? 0)) return "failed"
+  if (!good) return "empty"
+  if (keyUnsaved(st)) return "unsaved"
+  if (badPlace(places)) return "place"
+  if (plan?.preset === "off") return "off"
+  if (good.unread) return "unread"
+  if (st.oneDisk) return "oneDisk"
+  return phone && weeklyMiss(phone) === "noRoom" ? "noPhone" : "ok"
 }
+
+/** The places that have a backup whole, the only ones it can be restored from. */
+export const wholeIn = (b: Pick<OwnBackup, "places">): string[] =>
+  b.places.filter((s) => s.state === "done").map((s) => s.place)
+
+/** When something of a place was last read back, whichever way. */
+export function readBack(places: readonly BackupPlace[]): number | undefined {
+  const at = places.flatMap((p) => [p.checked ?? 0, p.whole ?? 0, p.trial && !p.trial.error ? p.trial.at : 0])
+  return Math.max(0, ...at) || undefined
+}
+
+export const keepsNothing = ({ keep }: Pick<BackupRules, "keep">): boolean =>
+  keep.last + keep.daily + keep.weekly + keep.monthly === 0
+
+export const partsFor = (every: BackupRules["checkEvery"]): number | undefined =>
+  every === "week" ? 8 : every === "month" ? 4 : undefined

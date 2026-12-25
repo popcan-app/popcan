@@ -1,96 +1,133 @@
 import { AlertDialog, AlertDialogContent, LoadError, Skeleton } from "@popcan/ui"
 import { useEffect, useState } from "react"
 import {
-  backupsCreate,
-  backupsDelete,
-  backupsList,
-  backupsPin,
-  backupsRestoreCancel,
+  backupsKeyGet,
+  backupsOwnCreate,
+  backupsOwnDelete,
+  backupsOwnList,
+  backupsOwnPin,
+  backupsOwnRestoreCancel,
+  backupsOwnStatus,
+  backupsPlacesList,
+  backupsPlanGet,
+  backupsPlanPut,
   backupsStatus,
   systemRestart,
   systemRestartState,
-  type BackupItem,
   type BackupStatus,
+  type OwnBackup,
+  type OwnBackupStatus,
 } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
-import { attempt } from "../../lib/act"
-import { download } from "../../lib/download"
-import { bytes } from "../../lib/format"
+import { bytes, shortDate } from "../../lib/format"
+import { navigate } from "../../lib/router"
 import { useSettings } from "../../lib/settings"
 import { useNow } from "../../lib/use-now"
 import { useQuery } from "../../lib/use-query"
+import type { RouteProps } from "../../routes"
 import { PageShell } from "../../shell/page-shell"
-import { BackupKeys, KeyDialogs, showKey, type KeyAsk } from "../backups-key"
-import { followed, newestContents, splitDone, weeklyMiss } from "../backups-model"
+import { followed, newestContents, readBack, splitDone, weeklyMiss, wholeIn } from "../backups-model"
 import { toPhone } from "../phone-back"
 import { phonePath } from "../phone-view"
-import { alertClass, Column, momentOf, Open, Rows, Section } from "./bits"
-import { BackupsHero } from "./hero"
+import { ask } from "./ask"
+import { Act, alertClass, Column, momentOf, Note, Open, Rows, Section } from "./bits"
+import { ChecksDialog } from "./checks"
+import { ContentsDialog } from "./contents"
+import { BackupsHero, nextText, WorkLine } from "./hero"
+import { KeyDialogs, KeyRows, showKey, type KeyAsk } from "./key"
 import { BackupList, BrokenList } from "./list"
-import { ContentsDialog, DAILY, MoveDialog, PlanDialog, planOf } from "./more"
+import { PlaceDialog, PlaceForm, PlaceRows } from "./places"
+import { PlanDialog, planOf } from "./plan"
 import { readFailed, readRestored, writeFailed, writeRestored } from "./restored"
 import { RestoreDialog } from "./restore"
+import { TROUBLE } from "./words"
 
 const SLOW = 15_000
 const FAST = 2_000
+const PATH = "/backups"
+const LIST = "/backups/popcan"
 
 type Asked =
-  | { kind: "restore" | "delete"; of: BackupItem }
-  | { kind: "contents"; of?: BackupItem; back?: boolean }
-  | { kind: "plan" | "move" | "restart" }
+  | { kind: "restore" | "delete"; of: OwnBackup }
+  | { kind: "contents"; of?: OwnBackup; back?: boolean }
+  | { kind: "place" | "change"; id: string }
+  | { kind: "add" | "plan" | "checks" | "restart" }
 
-function PhoneRows({ st, now }: { st: BackupStatus; now: number }) {
-  const miss = weeklyMiss(st)
+function Things({
+  st,
+  good,
+  phone,
+  now,
+}: {
+  st: OwnBackupStatus
+  good: OwnBackup | undefined
+  phone: BackupStatus | undefined
+  now: number
+}) {
+  const whole = good ? wholeIn(good).length : 0
+  const miss = phone && weeklyMiss(phone)
   const bad = miss === "noRoom" || miss === "failed" ? t(`backups.phone.${miss}`) : undefined
-  const low = st.free !== undefined && st.free < Math.max(st.needed ?? 0, st.phoneNeeded ?? 0)
-  const free = st.free === undefined ? undefined : t("backups.phone.free", { size: bytes(st.free) })
+  const lastOf = (at: number | undefined) =>
+    at ? t("backups.phone.last", { time: momentOf(at, now) }) : t("backups.phone.noCopies")
   return (
-    <Section title={t("backups.phone.title")} hint={t(st.devicesReady ? "backups.phone.hint" : "backups.phone.none")}>
+    <Section title={t("backups.things.title")}>
       <Rows>
-        {st.devicesReady ? (
+        <Open
+          label={t("backups.things.popcan")}
+          hint={[
+            st.next ? nextText(st.next, now, "next") : t("backups.preset.off"),
+            whole > 0 && t("backups.spot.in", { count: whole }),
+          ]
+            .filter(Boolean)
+            .join(" ")}
+          value={lastOf(st.lastGood)}
+          href={LIST}
+        />
+        {phone ? (
           <Open
-            label={t("backups.phone.copies")}
-            hint={bad ? <span className="text-warn">{bad}</span> : undefined}
-            value={
-              st.phoneCopy
-                ? t("backups.phone.last", { time: momentOf(st.phoneCopy, now) })
-                : t("backups.phone.noCopies")
+            label={t("backups.phone.title")}
+            hint={
+              bad ? (
+                <span className="text-warn">{bad}</span>
+              ) : (
+                t(phone.devicesReady ? "backups.phone.line" : "backups.phone.none")
+              )
             }
+            value={phone.devicesReady ? lastOf(phone.phoneCopy) : undefined}
             href={phonePath("copies")}
           />
         ) : null}
-        <Open
-          label={t("backups.phone.space")}
-          hint={t("backups.phone.spaceHint")}
-          value={low ? <span className="text-warn">{free}</span> : free}
-          href={phonePath("space")}
-        />
       </Rows>
     </Section>
   )
 }
 
-export default function Page() {
+export default function Page({ match }: Partial<RouteProps>) {
+  const listed = match?.params["thing"] === "popcan"
   const now = useNow(30_000)
   const [quick, setQuick] = useState(false)
   const [restarting, setRestarting] = useState<number>()
   const pace = quick || restarting !== undefined ? FAST : SLOW
-  const status = useQuery("backups-status", () => backupsStatus(), pace)
-  const list = useQuery("backups-list:server", () => backupsList({ of: "server", limit: 200 }), pace)
+  const status = useQuery("backups-own-status", () => backupsOwnStatus(), pace)
+  const list = useQuery("backups-own", () => backupsOwnList({ limit: 200 }), pace)
+  const places = useQuery("backups-places", () => backupsPlacesList(), pace)
+  const key = useQuery("backups-key", () => backupsKeyGet(), pace)
+  const plan = useQuery("backups-plan", () => backupsPlanGet())
+  const phone = useQuery("backups-status", () => backupsStatus(), SLOW)
   const restart = useQuery("system-restart", () => systemRestartState(), pace)
   const settings = useSettings()
   const [restored, setRestored] = useState(readRestored)
-  const [read, setRead] = useState(readFailed)
-  const [ask, setAsk] = useState<KeyAsk>()
+  const [read, setRead] = useState(() => readFailed("own"))
+  const [keyAsk, setKeyAsk] = useState<KeyAsk>()
   const [asked, setAsked] = useState<Asked>()
   const [busy, setBusy] = useState(false)
-  const [said, setSaid] = useState("")
 
   const st = status.data
+  const all = places.data
   const items = list.data?.items ?? []
   const started = restart.data?.started
-  const working = Boolean(st?.restoring) || items.some((b) => b.status === "running")
+  const working = Boolean(st?.restoring ?? st?.work) || items.some((b) => b.status === "running")
   if (quick !== working) setQuick(working)
 
   const pending = st?.pendingRestore
@@ -102,140 +139,174 @@ export default function Page() {
   }, [restarting, started])
 
   const reload = () => {
-    status.reload()
-    list.reload()
+    for (const q of [status, list, places, key, plan]) q.reload()
   }
-  const run = (what: () => Promise<unknown>) => attempt(what).finally(reload)
-  const backUp = () => {
-    setSaid("")
-    setBusy(true)
-    void run(() => backupsCreate({})).then(() => setBusy(false))
-  }
+  const run = (what: () => Promise<unknown>) => void ask(what).finally(reload)
   const close = () => setAsked(undefined)
   const { done, broken } = splitDone(items)
-  const keys = st?.keys ?? []
-  const current = keys.find((k) => k.current)
-  const known = (b: BackupItem) => b.keyHere || keys.some((k) => k.id === b.keyId)
-  const save = () => {
-    if (current?.onServer) showKey(current, setAsk)
-    else setAsk({ kind: st?.keyBroken ? "new" : "lost" })
-  }
-  const get = (b: BackupItem) => {
-    setSaid(t("backups.list.downloading", { time: momentOf(b.created, now) }))
-    void attempt(() => download(`/api/v1/backups/${encodeURIComponent(b.id)}/archive`, `${b.id}.tar.gz.pcbk`)).then(
-      (ok) => {
-        if (!ok) setSaid("")
-      },
-    )
-  }
-  const restartNow = () => {
-    if (started === undefined) return
-    void attempt(async () => {
-      await systemRestart()
-      setRestarting(started)
-    }).then((ok) => {
-      if (!ok) restart.reload()
-    })
-  }
-
-  const failed = !st || !list.data ? (status.error ?? list.error) : undefined
+  const shown = items.filter((b) => b.status === "done" || b.status === "deleting")
   const held = working || pending !== undefined || busy
+  const work = st?.work && st.work.kind !== "backup" && st.work.kind !== "restore" ? st.work : undefined
+  const placeOf =
+    asked?.kind === "place" || asked?.kind === "change" ? all?.items.find((p) => p.id === asked.id) : undefined
+  const needs = [status, list, places, key, plan]
+  const failed = needs.find((q) => q.error && !q.data)
+  const readAt = all && readBack(all.items)
+  const low = phone.data?.free !== undefined && phone.data.free < Math.max(st?.needed ?? 0, phone.data.phoneNeeded ?? 0)
+  const free = st?.free === undefined ? undefined : t("backups.phone.free", { size: bytes(st.free) })
+
+  const main =
+    st && list.data && all && key.data && plan.data ? (
+      <>
+        <BackupsHero
+          st={st}
+          items={items}
+          places={all.items}
+          plan={plan.data}
+          phone={phone.data}
+          restart={restart.data}
+          restarting={restarting !== undefined}
+          restored={restored}
+          read={read}
+          busy={held}
+          now={now}
+          onBackUp={() => {
+            setBusy(true)
+            run(() => backupsOwnCreate().finally(() => setBusy(false)))
+          }}
+          onRestart={() => setAsked({ kind: "restart" })}
+          onCancelRestore={() =>
+            run(async () => {
+              await backupsOwnRestoreCancel()
+              setRestored(undefined)
+            })
+          }
+          onSeen={() => setRestored(undefined)}
+          onRead={() => {
+            const at = st.lastRestore?.finished ?? 0
+            writeFailed("own", at)
+            setRead(at)
+          }}
+          onSaveKey={() => showKey(setKeyAsk)}
+          onPutKey={() => setKeyAsk({ kind: "put" })}
+          onStartOver={() => setKeyAsk({ kind: "over" })}
+          onTurnOn={() =>
+            run(() =>
+              backupsPlanPut({ preset: "light", schedule: plan.data!.schedule, places: [...plan.data!.places] }),
+            )
+          }
+          onPlace={(p) => setAsked({ kind: "place", id: p.id })}
+          onAddPlace={() => setAsked({ kind: "add" })}
+        />
+        {restarting === undefined ? (
+          <>
+            {work ? <WorkLine work={work} places={all.items} /> : null}
+            {st.appFiles ? (
+              <p role="status" className="border-y border-border py-3.5 text-sm">
+                {t("backups.restore.appsWaiting", { count: st.appFiles })}
+              </p>
+            ) : null}
+            <Things st={st} good={done[0]} phone={phone.data} now={now} />
+            <PlaceRows
+              places={all}
+              onOpen={(p) => setAsked({ kind: "place", id: p.id })}
+              onAdd={() => setAsked({ kind: "add" })}
+            />
+            <KeyRows facts={key.data} places={all.items} onAsk={setKeyAsk} />
+            <Section title={t("backups.more.title")}>
+              <Rows>
+                <Open
+                  label={t("backups.plan.title")}
+                  value={planOf(plan.data)}
+                  onOpen={() => setAsked({ kind: "plan" })}
+                />
+                {st.count > 0 ? (
+                  <Open
+                    label={t("backups.check.title")}
+                    value={readAt ? t("backups.check.on", { date: shortDate(readAt) }) : t("backups.check.never")}
+                    onOpen={() => setAsked({ kind: "checks" })}
+                  />
+                ) : null}
+                <Open label={t("backups.contents.title")} onOpen={() => setAsked({ kind: "contents" })} />
+                <Open
+                  label={t("backups.phone.space")}
+                  hint={t("backups.phone.spaceHint")}
+                  value={low ? <span className="text-warn">{free}</span> : free}
+                  href={phonePath("space")}
+                />
+              </Rows>
+            </Section>
+          </>
+        ) : null}
+      </>
+    ) : null
+
+  const backups =
+    main && st ? (
+      <>
+        {st.work ? <WorkLine work={st.work} places={all?.items ?? []} /> : null}
+        {shown.length > 0 ? (
+          <BackupList
+            backups={shown}
+            size={st.bytes}
+            busy={held}
+            now={now}
+            onRestore={(of) => setAsked({ kind: "restore", of })}
+            onContents={(of) => setAsked({ kind: "contents", of })}
+            onPin={(b) => run(() => backupsOwnPin({ id: b.id }, { pinned: !b.pinned }))}
+            onDelete={(of) => setAsked({ kind: "delete", of })}
+          />
+        ) : (
+          <Section title={t("backups.list.title")}>
+            <Note>{t("backups.empty.title")}</Note>
+          </Section>
+        )}
+        <BrokenList
+          items={broken}
+          now={now}
+          hint={t("backups.broken.hint")}
+          why={(b) => t(TROUBLE[b.error ?? "failed"])}
+          onDelete={(b) => run(() => backupsOwnDelete({ id: b.id }))}
+        />
+      </>
+    ) : null
+
   return (
-    <PageShell section="backups" {...toPhone}>
+    <PageShell
+      section="backups"
+      pageKey={listed ? "popcan" : "all"}
+      {...(listed
+        ? {
+            title: t("backups.things.popcan"),
+            backLabel: t("shell.section.backups"),
+            onBack: () => navigate(PATH),
+            actions: (
+              <Act variant="neutral" disabled={!st || held} onClick={() => run(() => backupsOwnCreate())}>
+                {t("backups.page.backUpNow")}
+              </Act>
+            ),
+          }
+        : toPhone)}
+    >
       <Column>
         {failed ? <LoadError {...kitProps.loadError} title={t("app.error")} onRetry={reload} /> : null}
-        {st && list.data ? (
-          <>
-            <BackupsHero
-              st={st}
-              items={items}
-              restart={restart.data}
-              restarting={restarting !== undefined}
-              restored={restored}
-              read={read}
-              busy={held}
-              now={now}
-              onBackUp={backUp}
-              onRestore={(of) => setAsked({ kind: "restore", of })}
-              onRestart={() => setAsked({ kind: "restart" })}
-              onCancelRestore={() =>
-                void run(() => backupsRestoreCancel()).then((ok) => {
-                  if (ok) setRestored(undefined)
-                })
-              }
-              onSeen={() => setRestored(restored?.foreign ? { ...restored, seen: true } : undefined)}
-              onRead={() => {
-                const at = st.lastRestore?.finished ?? 0
-                writeFailed(at)
-                setRead(at)
-              }}
-              onSaveKey={save}
-              onNewKey={() => setAsk({ kind: "new" })}
-              onTurnOn={() => void run(() => settings.put("backups.schedule", DAILY))}
-            />
-            {restarting === undefined ? (
-              <>
-                {st.appFiles ? (
-                  <p role="status" className="border-y border-border py-3.5 text-sm">
-                    {t("backups.restore.appsWaiting", { count: st.appFiles })}
-                  </p>
-                ) : null}
-                <BackupKeys
-                  keys={keys}
-                  used={new Set(done.flatMap((b) => (b.keyId ? [b.keyId] : [])))}
-                  broken={st.keyBroken}
-                  onAsk={setAsk}
-                />
-                {done.length > 0 ? (
-                  <div className="grid gap-3">
-                    <p role="status" className="text-sm empty:hidden">
-                      {said}
-                    </p>
-                    <BackupList
-                      backups={done}
-                      keys={keys}
-                      busy={held}
-                      now={now}
-                      onRestore={(of) => setAsked({ kind: "restore", of })}
-                      onContents={(of) => setAsked({ kind: "contents", of })}
-                      onDownload={get}
-                      onPin={(b) => void run(() => backupsPin({ id: b.id }, { pinned: !b.pinned }))}
-                      onDelete={(of) => setAsked({ kind: "delete", of })}
-                    />
-                  </div>
-                ) : null}
-                <BrokenList items={broken} now={now} onDelete={(b) => void run(() => backupsDelete({ id: b.id }))} />
-                <PhoneRows st={st} now={now} />
-                <Section title={t("backups.more.title")}>
-                  <Rows>
-                    <Open
-                      label={t("backups.plan.title")}
-                      value={planOf(st)}
-                      onOpen={() => setAsked({ kind: "plan" })}
-                    />
-                    <Open label={t("backups.contents.title")} onOpen={() => setAsked({ kind: "contents" })} />
-                    <Open label={t("backups.move.title")} onOpen={() => setAsked({ kind: "move" })} />
-                  </Rows>
-                </Section>
-              </>
-            ) : null}
-          </>
-        ) : failed ? null : (
-          <Skeleton className="h-40 w-full rounded-xl" />
-        )}
+        {(listed ? backups : main) ?? (failed ? null : <Skeleton className="h-40 w-full rounded-xl" />)}
       </Column>
-      <KeyDialogs ask={ask} saved={current?.saved ?? true} onAsk={setAsk} onChanged={reload} />
+      <KeyDialogs ask={keyAsk} saved={key.data?.saved ?? false} onAsk={setKeyAsk} onChanged={reload} />
       {asked?.kind === "restore" ? (
         <RestoreDialog
           of={asked.of}
-          foreign={!known(asked.of)}
+          places={all?.items ?? []}
           now={now}
           onContents={() => setAsked({ kind: "contents", of: asked.of, back: true })}
           onStarted={() => {
             const { id, created } = asked.of
-            if (started !== undefined) setRestored({ id, created, started, foreign: !known(asked.of) })
+            const next = started === undefined ? undefined : { id, created, started }
+            setRestored(next)
+            writeRestored(next)
             close()
             reload()
+            navigate(PATH)
           }}
           onClose={close}
         />
@@ -244,19 +315,42 @@ export default function Page() {
         <ContentsDialog
           of={asked.of}
           newest={newestContents(items)}
-          keys={keys}
+          places={all?.items ?? []}
           now={now}
           onClose={() => (asked.back && asked.of ? setAsked({ kind: "restore", of: asked.of }) : close())}
         />
       ) : null}
-      {asked?.kind === "plan" && st ? <PlanDialog st={st} s={settings} onChanged={reload} onClose={close} /> : null}
-      {asked?.kind === "move" ? (
-        <MoveDialog
+      {asked?.kind === "plan" && plan.data ? (
+        <PlanDialog
+          plan={plan.data}
+          places={all?.items ?? []}
+          phone={phone.data?.devicesReady ?? false}
+          s={settings}
+          onSaved={reload}
           onClose={close}
-          onKey={() => {
+        />
+      ) : null}
+      {asked?.kind === "checks" && all ? (
+        <ChecksDialog places={all.items} work={st?.work} busy={held} now={now} onStarted={reload} onClose={close} />
+      ) : null}
+      {asked?.kind === "place" && placeOf ? (
+        <PlaceDialog
+          place={placeOf}
+          fixed={all?.broken ?? false}
+          now={now}
+          onChange={() => setAsked({ kind: "change", id: placeOf.id })}
+          onChanged={reload}
+          onClose={close}
+        />
+      ) : null}
+      {asked?.kind === "add" || (asked?.kind === "change" && placeOf) ? (
+        <PlaceForm
+          of={placeOf}
+          onSaved={() => {
             close()
-            save()
+            reload()
           }}
+          onClose={close}
         />
       ) : null}
       <AlertDialog open={asked?.kind === "restart" || asked?.kind === "delete"} onOpenChange={(o) => !o && close()}>
@@ -265,9 +359,9 @@ export default function Page() {
             {...kitProps.alertDialogContent}
             className={alertClass}
             title={t("backups.delete.title")}
-            description={t("backups.delete.text")}
+            description={t("backups.own.deleteText")}
             confirmLabel={t("common.action.delete")}
-            onConfirm={() => void run(() => backupsDelete({ id: asked.of.id }))}
+            onConfirm={() => run(() => backupsOwnDelete({ id: asked.of.id }))}
           />
         ) : asked?.kind === "restart" ? (
           <AlertDialogContent
@@ -277,7 +371,15 @@ export default function Page() {
             title={t("backups.restart.title")}
             description={t("backups.restart.text")}
             confirmLabel={t("backups.restart.do")}
-            onConfirm={restartNow}
+            onConfirm={() => {
+              if (started === undefined) return
+              void ask(async () => {
+                await systemRestart()
+                setRestarting(started)
+              }).then((ok) => {
+                if (!ok) restart.reload()
+              })
+            }}
           />
         ) : null}
       </AlertDialog>

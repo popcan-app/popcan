@@ -264,8 +264,6 @@ test("a face's buttons, rows and blocks run their functions", () => {
 
 const ask = (id: string, over: Partial<InboxItem> = {}): InboxItem =>
   ({ id, kind: "approval", status: "pending", body: "", createdAt: 1, needsYou: true, ...over }) as InboxItem
-const keys = (id: string, onServer = true) =>
-  ({ keys: [{ id, current: true, onServer }], keyBroken: false }) as unknown as NeedSources["backups"]
 const ids = (needs: readonly HomeNeed[]) => needs.map((n) => n.id)
 
 const readPrompt = (text: string) => promptOf(new URLSearchParams({ prompt: text }))
@@ -301,8 +299,7 @@ test("each thing waits once, the phone first and the key last", () => {
     ],
     device: { work: undefined, offSince: 5, state: "failed" } as unknown as NeedSources["device"],
     space,
-    backups: keys("k1"),
-    savedKey: "",
+    backups: { keySaved: false },
   })
   expect(ids(needs)).toEqual(["phone", "c", "b", "a", "space", "key"])
   expect(needs[0]).toMatchObject({ restart: true, gaveUp: false })
@@ -310,15 +307,12 @@ test("each thing waits once, the phone first and the key last", () => {
   expect(needsOf({ space: { ...space, lowSpace: false } })).toEqual([])
 })
 
-const ofKeys = (backups: NeedSources["backups"], savedKey?: string) => ids(needsOf({ backups, savedKey }))
-
-test("the key is asked about until that very key is saved", () => {
-  expect(ofKeys(keys("k1"), "")).toEqual(["key"])
-  expect(ofKeys(keys("k2"), "k1")).toEqual(["key"])
-  expect(ofKeys(keys("k1"), "k1")).toEqual([])
-  expect(ofKeys(keys("k1"))).toEqual([])
-  expect(ofKeys(keys("k1", false), "")).toEqual([])
-  expect(needsOf({ backups: { keys: [], keyBroken: true }, savedKey: "" })).toMatchObject([{ broken: true }])
+test("the key is asked about until it is saved, and otherwise when it cannot be read", () => {
+  expect(ids(needsOf({ backups: { keySaved: false } }))).toEqual(["key"])
+  expect(needsOf({ backups: { keySaved: true } })).toEqual([])
+  expect(needsOf({})).toEqual([])
+  for (const keySaved of [true, false])
+    expect(needsOf({ backups: { keySaved, blocked: "key" } })).toMatchObject([{ id: "key", broken: true }])
 })
 
 const ofPhone = (device: object) => ids(needsOf({ device: device as NeedSources["device"] }))

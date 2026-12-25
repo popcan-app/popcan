@@ -1,70 +1,69 @@
+import { SettingsSelect } from "@popcan/ui"
 import { useState } from "react"
-import { backupsRestore, type BackupItem } from "../../api/api.gen"
-import { ApiError } from "../../api/request"
+import { backupsOwnRestore, type BackupPlace, type OwnBackup } from "../../api/api.gen"
 import { t } from "../../i18n"
-import { attempt } from "../../lib/act"
-import { Act, Dlg, KeyBox, momentOf, Pair } from "./bits"
+import { wholeIn } from "../backups-model"
+import { ask } from "./ask"
+import { Act, Dlg, momentOf, Pair, pick, Row, Rows } from "./bits"
+import { nameIn } from "./words"
+
+const NEAREST = "nearest"
 
 export function RestoreDialog({
   of,
-  foreign,
+  places,
   now,
   onStarted,
   onContents,
   onClose,
 }: {
-  of: BackupItem
-  foreign: boolean
+  of: OwnBackup
+  places: readonly BackupPlace[]
   now: number
   onStarted: () => void
   onContents: () => void
   onClose: () => void
 }) {
-  const [typed, setTyped] = useState("")
-  const [wrong, setWrong] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [asks, setAsks] = useState(!of.keyHere)
+  const [from, setFrom] = useState(NEAREST)
   const missing = of.contents.filter((c) => c.missing).length
-  const time = momentOf(of.created, now)
+  const whole = wholeIn(of)
   const start = () => {
     setBusy(true)
-    void attempt(async () => {
-      try {
-        await backupsRestore({ id: of.id }, asks ? { recoveryKey: typed.trim() } : {})
-      } catch (e) {
-        if (!(e instanceof ApiError) || e.status !== 422) throw e
-        setWrong(asks)
-        setAsks(true)
-        return
-      }
+    void ask(async () => {
+      await backupsOwnRestore({ id: of.id }, from === NEAREST ? {} : { place: from })
       onStarted()
     }).then(() => setBusy(false))
   }
   return (
     <Dlg
       onClose={onClose}
-      title={t("backups.restore.title", { time })}
+      title={t("backups.restore.title", { time: momentOf(of.created, now) })}
       footer={
         <>
           <Act onClick={onClose}>{t("common.action.cancel")}</Act>
-          <Act variant="danger" disabled={asks && !typed.trim()} loading={busy} onClick={start}>
+          <Act variant="danger" loading={busy} onClick={start}>
             {t("backups.restore.confirm")}
           </Act>
         </>
       }
     >
-      <p className="text-base">{foreign ? t("backups.restore.textForeign", { time }) : t("backups.restore.text")}</p>
-      {asks ? (
-        <KeyBox
-          label={t("backups.restore.keyLabel")}
-          hint={t("backups.restore.keyHint")}
-          value={typed}
-          error={wrong ? t("backups.restore.keyWrong") : undefined}
-          onChange={(v) => {
-            setTyped(v)
-            setWrong(false)
-          }}
-        />
+      <p className="text-base">{t("backups.restore.text")}</p>
+      {whole.length > 1 ? (
+        <Rows>
+          <Row label={t("backups.restoring.from")}>
+            <SettingsSelect
+              label={t("backups.restoring.from")}
+              className={pick}
+              options={[
+                { value: NEAREST, label: t("backups.restoring.fromNearest") },
+                ...whole.map((id) => ({ value: id, label: nameIn(places, id) })),
+              ]}
+              value={from}
+              onValueChange={setFrom}
+            />
+          </Row>
+        </Rows>
       ) : null}
       <div className="grid grid-cols-2 gap-x-6 gap-y-5 border-t border-border pt-5 max-md:grid-cols-1">
         <section className="grid content-start gap-2.5">

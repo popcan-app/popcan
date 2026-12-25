@@ -1,124 +1,120 @@
 import { AlertDialog, AlertDialogContent, MoreMenu } from "@popcan/ui"
 import { useState } from "react"
-import type { BackupItem, BackupKey } from "../../api/api.gen"
+import type { OwnBackup } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
-import { bytes, shortDate } from "../../lib/format"
-import { failureOf } from "../backups-model"
+import { bytes } from "../../lib/format"
+import { wholeIn } from "../backups-model"
 import { Act, alertClass, Row, Rows, rowTime, Section } from "./bits"
-
-const FEW = 3
-
-function keyNote(b: BackupItem, keys: readonly BackupKey[]): string {
-  if (!b.keyHere) return t("backups.list.noKey")
-  const key = keys.find((k) => k.id === b.keyId)
-  return key && !key.current && key.created ? t("backups.list.key", { date: shortDate(key.created) }) : ""
-}
-
-function byWhom(b: BackupItem): string {
-  if (b.trigger === "manual") return t("backups.list.byYou")
-  return b.trigger === "before-restore" ? t("backups.list.beforeRestore") : ""
-}
+import { TRIGGER } from "./words"
 
 export interface BackupActions {
-  onRestore: (b: BackupItem) => void
-  onContents: (b: BackupItem) => void
-  onDownload: (b: BackupItem) => void
-  onPin: (b: BackupItem) => void
-  onDelete: (b: BackupItem) => void
+  onRestore: (b: OwnBackup) => void
+  onContents: (b: OwnBackup) => void
+  onPin: (b: OwnBackup) => void
+  onDelete: (b: OwnBackup) => void
+}
+
+function about(b: OwnBackup): string {
+  const whole = wholeIn(b).length
+  if (b.status === "deleting") return `${t("backups.own.deleting")}. ${t("backups.own.deletingHint")}`
+  return [
+    t(TRIGGER[b.trigger]),
+    t("backups.own.added", { size: bytes(b.added) }),
+    whole > 0 ? t("backups.spot.in", { count: whole }) : "",
+    b.pinned ? t("backups.list.kept") : "",
+  ]
+    .filter(Boolean)
+    .join(" · ")
 }
 
 export function BackupList({
   backups,
-  keys,
+  size,
   busy,
   now,
   onRestore,
   onContents,
-  onDownload,
   onPin,
   onDelete,
-}: { backups: readonly BackupItem[]; keys: readonly BackupKey[]; busy: boolean; now: number } & BackupActions) {
-  const [all, setAll] = useState(false)
-  const shown = all ? backups : backups.slice(0, FEW)
-  const size = bytes(backups.reduce((sum, b) => sum + b.size, 0))
+}: { backups: readonly OwnBackup[]; size: number; busy: boolean; now: number } & BackupActions) {
+  const count = backups.filter((b) => b.status === "done").length
   return (
-    <Section title={t("backups.list.title")} hint={t("backups.list.hint", { count: backups.length, size })}>
-      <div className="grid min-w-0">
-        <Rows>
-          {shown.map((b) => {
-            const when = rowTime(b.created, now)
-            return (
-              <Row
-                key={b.id}
-                label={when}
-                value={bytes(b.size)}
-                hint={[byWhom(b), b.pinned ? t("backups.list.kept") : "", keyNote(b, keys)].filter(Boolean).join(" · ")}
-              >
-                <Act disabled={busy} aria-label={t("backups.list.restoreOf", { when })} onClick={() => onRestore(b)}>
-                  {t("backups.restore.confirm")}
-                </Act>
-                <MoreMenu
-                  size="lg"
-                  className="max-md:size-11"
-                  label={t("backups.list.moreOf", { when })}
-                  items={[
-                    { id: "in", label: t("backups.list.what"), onSelect: () => onContents(b) },
-                    { id: "get", label: t("common.action.download"), onSelect: () => onDownload(b) },
-                    {
-                      id: "pin",
-                      label: t(b.pinned ? "backups.list.unkeep" : "backups.list.keep"),
-                      onSelect: () => onPin(b),
-                    },
-                    {
-                      id: "delete",
-                      label: t(b.pinned ? "backups.list.deleteKept" : "common.action.delete"),
-                      tone: "danger",
-                      separated: true,
-                      disabled: b.pinned,
-                      onSelect: () => onDelete(b),
-                    },
-                  ]}
-                />
-              </Row>
-            )
-          })}
-        </Rows>
-        {backups.length > FEW ? (
-          <Act
-            variant="quiet"
-            aria-expanded={all}
-            className="-ms-3 mt-1.5 justify-self-start max-md:-ms-4"
-            onClick={() => setAll(!all)}
-          >
-            {all ? t("backups.list.fewer") : t("backups.list.older", { count: backups.length - FEW })}
-          </Act>
-        ) : null}
-      </div>
+    <Section title={t("backups.list.title")} hint={t("backups.list.hint", { count, size: bytes(size) })}>
+      <Rows>
+        {backups.map((b) => {
+          const when = rowTime(b.created, now)
+          return (
+            <Row
+              key={b.id}
+              label={when}
+              value={bytes(b.size)}
+              hint={
+                <>
+                  {about(b)}
+                  {b.unread ? (
+                    <span className="block text-warn">{t("backups.own.unread", { count: b.unread })}</span>
+                  ) : null}
+                </>
+              }
+            >
+              {b.status === "deleting" ? null : (
+                <>
+                  <Act disabled={busy} aria-label={t("backups.list.restoreOf", { when })} onClick={() => onRestore(b)}>
+                    {t("backups.restore.confirm")}
+                  </Act>
+                  <MoreMenu
+                    size="lg"
+                    className="max-md:size-11"
+                    label={t("backups.list.moreOf", { when })}
+                    items={[
+                      { id: "in", label: t("backups.list.what"), onSelect: () => onContents(b) },
+                      {
+                        id: "pin",
+                        label: t(b.pinned ? "backups.list.unkeep" : "backups.list.keep"),
+                        onSelect: () => onPin(b),
+                      },
+                      {
+                        id: "delete",
+                        label: t(b.pinned ? "backups.list.deleteKept" : "common.action.delete"),
+                        tone: "danger",
+                        separated: true,
+                        disabled: b.pinned || busy,
+                        onSelect: () => onDelete(b),
+                      },
+                    ]}
+                  />
+                </>
+              )}
+            </Row>
+          )
+        })}
+      </Rows>
     </Section>
   )
 }
 
-/** Backups that did not come about or cannot be read. */
-export function BrokenList({
+/** Backups that did not come about. */
+export function BrokenList<T extends { id: string; created: number }>({
   items,
   now,
   hint,
+  why,
   onDelete,
 }: {
-  items: readonly BackupItem[]
+  items: readonly T[]
   now: number
-  hint?: string
-  onDelete: (b: BackupItem) => void
+  hint: string
+  why: (b: T) => string
+  onDelete: (b: T) => void
 }) {
-  const [asked, setAsked] = useState<BackupItem>()
+  const [asked, setAsked] = useState<T>()
   if (items.length === 0) return null
-  const cleared = items.every((b) => b.error !== "damaged" && b.error !== "newer")
   return (
-    <Section title={t("backups.broken.title")} hint={cleared ? (hint ?? t("backups.broken.hint")) : undefined}>
+    <Section title={t("backups.broken.title")} hint={hint}>
       <Rows>
         {items.map((b) => (
-          <Row key={b.id} label={rowTime(b.created, now)} hint={t(`backups.broken.${failureOf(b)}`)}>
+          <Row key={b.id} label={rowTime(b.created, now)} hint={why(b)}>
             <Act
               variant="quiet"
               aria-label={t("backups.broken.deleteOf", { when: rowTime(b.created, now) })}

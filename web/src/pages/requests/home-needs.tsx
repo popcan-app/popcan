@@ -12,13 +12,13 @@ import {
 import { ChevronRight, HardDrive, KeyRound, Smartphone } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import {
-  backupsKeyShow,
-  backupsStatus,
+  backupsKeyReveal,
+  backupsKeySaved,
+  backupsOwnStatus,
   deviceRestart,
   deviceStart,
   inboxList,
-  settingsPut,
-  type BackupKeyShown,
+  type BackupKeyText,
   type Device,
   type SetupProgress,
 } from "../../api/api.gen"
@@ -30,8 +30,7 @@ import { navigate } from "../../lib/router"
 import { useQuery, type Query } from "../../lib/use-query"
 import { useShellStatus } from "../../shell/status"
 import { AskRow, useNeedRows, type RowProps, type Settle } from "./ask-row"
-import { ShownKey } from "../backups-key"
-import { shortKey } from "../backups-model"
+import { ShownKey } from "../backups/key"
 import { STORAGE_PATH } from "../addresses"
 import { SetupRow } from "../setup/home-row"
 import { needsOf, type HomeNeed, type NeedRows } from "../home-model"
@@ -73,17 +72,18 @@ function SpaceRow({ need }: { need: Extract<HomeNeed, { kind: "space" }> }) {
 }
 
 function KeyRow({ need, done, onDone }: RowProps<"key">) {
-  const [shown, setShown] = useState<BackupKeyShown>()
+  const [shown, setShown] = useState<BackupKeyText>()
   const [open, setOpen] = useState(false)
   const kept = useRef(false)
   const show = () =>
     void attempt(async () => {
-      setShown(await backupsKeyShow({ key: need.key }))
+      setShown(await backupsKeyReveal())
       setOpen(true)
     })
   const saved = () =>
-    void attempt(() => settingsPut({ key: "backups.savedKey" }, { value: need.key })).then((ok) => {
-      if (!ok) return
+    void attempt(async () => {
+      if (!shown) return
+      await backupsKeySaved({ id: shown.id })
       kept.current = true
       setOpen(false)
     })
@@ -111,7 +111,7 @@ function KeyRow({ need, done, onDone }: RowProps<"key">) {
       >
         <DialogContent
           {...kitProps.dialogContent}
-          title={t("backups.key.show.title", { key: shortKey(shown?.keyId ?? "") })}
+          title={t("backups.key.show.title")}
           showClose
           onCloseAutoFocus={(event) => {
             setShown(undefined)
@@ -210,14 +210,13 @@ const waits = (q: Query<unknown>) => q.error === undefined && q.data === undefin
 export function NeedsYou({ device, setup }: { device: Query<Device>; setup: Query<SetupProgress> }) {
   const shell = useShellStatus()
   const inbox = useQuery("home-needs", () => inboxList({ filter: "needs", limit: 50 }), 15_000)
-  const backups = useQuery("backups-status", () => backupsStatus(), 60_000)
+  const backups = useQuery("backups-own-status", () => backupsOwnStatus(), 60_000)
   const needs = needsOf({
     setup: setup.data,
     inbox: inbox.data?.items,
     device: device.data,
     space: shell.data,
     backups: backups.data,
-    savedKey: shell.data?.prefs?.["backups.savedKey"],
   })
   const { list, opened, onOpen, onDone } = useNeedRows(
     needs,

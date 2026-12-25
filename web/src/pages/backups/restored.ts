@@ -22,20 +22,20 @@ export function writeRestored(r: Restored | undefined): void {
   }
 }
 
-const READ = "popcan.restored.read"
+const READ = { own: "popcan.restored.own", phone: "popcan.restored.read" } as const
 
 /** When the failed restore the owner has read about ended. */
-export function readFailed(): number {
+export function readFailed(of: keyof typeof READ): number {
   try {
-    return Number(localStorage.getItem(READ)) || 0
+    return Number(localStorage.getItem(READ[of])) || 0
   } catch {
     return 0
   }
 }
 
-export function writeFailed(at: number): void {
+export function writeFailed(of: keyof typeof READ, at: number): void {
   try {
-    localStorage.setItem(READ, String(at))
+    localStorage.setItem(READ[of], String(at))
   } catch {
     return
   }

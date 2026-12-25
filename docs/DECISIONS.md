@@ -4270,4 +4270,5 @@ The maintainer decided on one common key and that the server may read its backup
 - **Backups the database did not know are kept for good until the owner lets them go**: after a move, a reset or a place that was added again. Otherwise the first backup of a new server would thin out months of the old one by its own plan. A restore on a server that never had a plan takes the plan and the pins of the backup.
 - **A staging that cannot be applied is put aside** and the server starts with what it had. Before, it refused to start.
 - **A place in one of the networks of Popcan's own containers is refused**, since nothing of the owner's is there.
+- **The panel has one page and a list of Popcan's backups below it** (`/backups/popcan`); places, the plan, checks and the key are dialogs. A place on the same disk alone is a warning, not a good state. Restic is named in one line beside the shown key and nowhere else.
 - **Not verified**: the panel in a browser, and the whole way with real Podman, another disk, SFTP and S3 together with the server.

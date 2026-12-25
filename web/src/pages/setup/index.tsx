@@ -6,7 +6,7 @@ import {
   agentConnections,
   agreementsDecide,
   agreementsGet,
-  backupsStatus,
+  backupsOwnStatus,
   deviceGet,
   deviceStart,
   linkStatus,
@@ -39,7 +39,7 @@ import { useQuery } from "../../lib/use-query"
 import { needsReauth, Reauth } from "../../shell/reauth"
 import { settingMap } from "../agent-model"
 import { CONSENTS, choiceOf, isStale } from "../agreements-model"
-import { keyToSave } from "../backups-model"
+import { keyUnsaved } from "../backups-model"
 import { presetChanges } from "../settings/agent-policy-model"
 import { settingsPath } from "../settings/map"
 import { TopicDialog, type Reply, type Topic } from "./dialog"
@@ -819,14 +819,13 @@ function Ready({
   go: (step: StepId) => void
 }) {
   const more = useQuery("setup:ready", async () => {
-    const [backups, settings, mail, numbers] = await Promise.all([
-      backupsStatus().catch(() => undefined),
-      settingsList(),
+    const [backups, mail, numbers] = await Promise.all([
+      backupsOwnStatus().catch(() => undefined),
       mailAccountsList().catch(() => undefined),
       numbersOverview().catch(() => undefined),
     ])
     return {
-      key: keyToSave(backups, settingMap(settings).get("backups.savedKey")?.value ?? "") !== undefined,
+      key: backups !== undefined && keyUnsaved(backups),
       mail: mail !== undefined && mail.items.length > 0,
       numbers: numbers !== undefined && numbers.lines.length > 0,
     }

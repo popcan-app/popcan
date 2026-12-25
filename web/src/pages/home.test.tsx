@@ -72,13 +72,12 @@ test("the phone, the space and the key are rows with their own action", () => {
     list([
       { id: "phone", kind: "phone", gaveUp: false, restart: false },
       { id: "space", kind: "space", percent: 91, free: 4.2 },
-      { id: "key", kind: "key", key: "0123456789abcdef", broken: false },
+      { id: "key", kind: "key", broken: false },
     ]),
   )
   expect(html).toContain("91")
   expect(html).toContain("4.2")
   expect(html.match(/<li\b/g)?.length).toBe(3)
-  expect(html).not.toContain("0123456789abcdef")
 })
 
 test("the task of an address is filled in, not started", () => {

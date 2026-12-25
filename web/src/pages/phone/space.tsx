@@ -1,6 +1,7 @@
 import { AppIcon, cn, Meter, Skeleton, StorageBar, type StorageTone } from "@popcan/ui"
 import { useEffect, useState } from "react"
 import {
+  backupsOwnStatus,
   backupsStatus,
   devicesAppsSize,
   devicesPackagesList,
@@ -172,6 +173,7 @@ export function SpacePage({ device, overview, live, reload }: PhoneProps) {
   const disk = useQuery("storage-breakdown", () => storageBreakdown())
   const usage = useQuery("storage", () => storageUsage())
   const status = useQuery("backups-status", () => backupsStatus())
+  const own = useQuery("backups-own-status", () => backupsOwnStatus())
   useReloadOn(stamp, () => {
     storage.reload()
     disk.reload()
@@ -188,7 +190,8 @@ export function SpacePage({ device, overview, live, reload }: PhoneProps) {
   const total = usage.data?.diskTotal ?? 0
   const freeBytes = usage.data?.diskFree ?? 0
   const free = bytes(freeBytes)
-  const { needed = 0, phoneNeeded = 0 } = status.data ?? {}
+  const { needed = 0 } = own.data ?? {}
+  const { phoneNeeded = 0 } = status.data ?? {}
   const low = total > 0 && freeBytes < Math.max(needed, phoneNeeded)
   const packed = percent !== undefined && percent >= FULL
   const b = disk.data

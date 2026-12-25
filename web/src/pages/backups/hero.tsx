@@ -1,42 +1,46 @@
 import { BackupStrip, dayIndexOf, Progress } from "@popcan/ui"
 import type { ReactNode } from "react"
-import type { AdminRestart, BackupItem, BackupStatus } from "../../api/api.gen"
+import type {
+  AdminRestart,
+  BackupPlace,
+  BackupPlan,
+  BackupStatus,
+  BackupWork,
+  OwnBackup,
+  OwnBackupStatus,
+} from "../../api/api.gen"
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
 import { bytes, clock, shortDate } from "../../lib/format"
 import { navigate } from "../../lib/router"
-import { attemptsOf, badRestore, heroOf, nextDay, splitDone, type HeroKind, type Restored } from "../backups-model"
+import { attemptsOf, badPlace, badRestore, heroOf, nextDay, splitDone, type Restored } from "../backups-model"
 import { phonePath } from "../phone-view"
+import { settingsPath } from "../settings/map"
 import { Act, Command, Hero, momentOf, RESTART } from "./bits"
+import { blockedText, nameIn, placeName, RESTORING, TROUBLE, WORK } from "./words"
 
 const DAYS = 7
-const FAILED = { "no-space": "failedRoom", "too-large": "failedLarge", interrupted: "failedCut" } as const
-const RESTORE = {
-  failed: "failed",
-  "no-space": "noSpace",
-  damaged: "damaged",
-  newer: "newer",
-  older: "older",
-  key: "key",
-  interrupted: "interrupted",
-} as const
-const NOT_KEPT = { "no-space": "noSpace", failed: "failed", key: "key" } as const
 
 export interface HeroActions {
   onBackUp: () => void
-  onRestore: (b: BackupItem) => void
   onRestart: () => void
   onCancelRestore: () => void
   onSeen: () => void
   onRead: () => void
   onSaveKey: () => void
-  onNewKey: () => void
+  onPutKey: () => void
+  onStartOver: () => void
   onTurnOn: () => void
+  onPlace: (p: BackupPlace) => void
+  onAddPlace: () => void
 }
 
 export interface HeroProps extends HeroActions {
-  st: BackupStatus
-  items: readonly BackupItem[]
+  st: OwnBackupStatus
+  items: readonly OwnBackup[]
+  places: readonly BackupPlace[]
+  plan: BackupPlan | undefined
+  phone: BackupStatus | undefined
   restart: AdminRestart | undefined
   restarting: boolean
   restored: Restored | undefined
@@ -47,12 +51,12 @@ export interface HeroProps extends HeroActions {
 
 const thin = "h-1.5"
 
-function nextText(at: number, now: number, of: "next" | "empty"): string {
+export function nextText(at: number, now: number, of: "next" | "empty"): string {
   const day = nextDay(at, now)
   return t(`backups.hero.${of}.${day}`, { time: day === "other" ? `${shortDate(at)}, ${clock(at)}` : clock(at) })
 }
 
-function Strip({ items, now }: { items: readonly BackupItem[]; now: number }) {
+function Strip({ items, now }: { items: readonly OwnBackup[]; now: number }) {
   const today = dayIndexOf(now, -new Date(now).getTimezoneOffset())
   return (
     <div className="grid gap-1.5 pt-1">
@@ -72,16 +76,47 @@ function Strip({ items, now }: { items: readonly BackupItem[]; now: number }) {
   )
 }
 
+const percentOf = (progress: number | undefined) =>
+  progress === undefined ? undefined : t("backups.hero.percent", { percent: String(progress) })
+
+const Bar = ({ label, progress }: { label: string; progress?: number }) => (
+  <Progress value={progress ?? null} valueText={percentOf(progress)} label={label} className={thin} />
+)
+
+/** Work on the backups that the first sentence does not speak about. */
+export function WorkLine({ work, places }: { work: BackupWork; places: readonly BackupPlace[] }) {
+  const label = t(WORK[work.kind], { place: nameIn(places, work.place) })
+  return (
+    <div className="grid gap-2.5 border-y border-border py-3.5">
+      <p role="status" className="text-sm">
+        {label}
+      </p>
+      <Bar label={label} progress={work.progress} />
+    </div>
+  )
+}
+
+function awayText(p: BackupPlace, places: readonly BackupPlace[], now: number): string {
+  if ((p.error === "away" || p.error === "slow") && p.since) {
+    const others = places.some((x) => x.used && !x.error)
+    return t(others ? "backups.places.away" : "backups.places.awayOnly", {
+      place: placeName(p),
+      time: momentOf(p.since, now),
+    })
+  }
+  return t(TROUBLE[p.error ?? "failed"])
+}
+
 /** Where the backups stand now, or the step a restore is at. */
 export function BackupsHero(p: HeroProps) {
-  const { st, items, now, busy, restored } = p
-  const kind: HeroKind | "restarting" = p.restarting
-    ? "restarting"
-    : heroOf({ st, items, restored, started: p.restart?.started, read: p.read })
+  const { st, items, places, now, busy, restored } = p
+  const kind = p.restarting ? "restarting" : heroOf({ ...p, started: p.restart?.started })
   const { done, broken } = splitDone(items)
   const [good] = done
   const goodAt = good ? momentOf(good.created, now) : ""
   const strip = good || broken.length > 0 ? <Strip items={items} now={now} /> : undefined
+  const lastGood = good ? <p>{t("backups.hero.lastGood", { time: goodAt })}</p> : null
+  const next = st.next ? <p>{nextText(st.next, now, "next")}</p> : null
   const backUp = (first = true) => (
     <Act variant={first ? "neutral" : "ghost"} disabled={busy} onClick={p.onBackUp}>
       {t("backups.page.backUpNow")}
@@ -100,39 +135,17 @@ export function BackupsHero(p: HeroProps) {
   switch (kind) {
     case "restarting":
       return (
-        <Hero
-          title={t("backups.hero.restarting")}
-          below={<Progress value={null} label={t("backups.hero.restarting")} className={thin} />}
-        >
+        <Hero title={t("backups.hero.restarting")} below={<Bar label={t("backups.hero.restarting")} />}>
           <p>{t("backups.hero.restartingText")}</p>
         </Hero>
       )
-    case "copyFirst":
+    case "restoring": {
+      const { id = "", step = "copy", progress, place } = st.restoring ?? {}
+      const title = t(RESTORING[step], { place: nameIn(places, place) })
       return (
-        <Hero
-          title={t("backups.hero.copyFirst")}
-          below={<Progress value={null} label={t("backups.hero.copyFirst")} className={thin} />}
-        >
-          <p>{t("backups.hero.copyFirstText")}</p>
-        </Hero>
-      )
-    case "preparing": {
-      const { id = "", progress } = st.restoring ?? {}
-      const percent = progress === undefined ? undefined : t("backups.hero.percent", { percent: String(progress) })
-      return (
-        <Hero
-          title={t("backups.hero.preparing")}
-          below={
-            <Progress
-              value={progress ?? null}
-              valueText={percent}
-              label={t("backups.hero.preparing")}
-              className={thin}
-            />
-          }
-        >
+        <Hero title={title} below={<Bar label={title} progress={progress} />}>
           <p>
-            {t("backups.hero.preparingText", { time: timeOf(id) })} {percent}
+            {step === "copy" ? t("backups.hero.copyFirstText") : t("backups.hero.preparingText", { time: timeOf(id) })}
           </p>
         </Hero>
       )
@@ -158,7 +171,11 @@ export function BackupsHero(p: HeroProps) {
           }
         >
           <p>{t("backups.hero.readyText", { time: timeOf(st.pendingRestore ?? "") })}</p>
-          {skipped ? <p>{t(`backups.hero.notKept.${NOT_KEPT[skipped]}`)}</p> : null}
+          {skipped ? (
+            <p>
+              {t("backups.hero.notKept")} {t(TROUBLE[skipped])}
+            </p>
+          ) : null}
           {kept ? <p>{t("backups.hero.kept")}</p> : null}
           {p.restart?.busy ? <p>{t(`backups.hero.busy.${p.restart.busy}`)}</p> : null}
           {byHand ? <p>{t("backups.hero.byHandText")}</p> : null}
@@ -176,7 +193,7 @@ export function BackupsHero(p: HeroProps) {
             </Act>
           }
         >
-          <p>{t(restored?.foreign ? "backups.hero.restoredForeign" : "backups.hero.restoredPhone")}</p>
+          <p>{t("backups.hero.restoredPhone")}</p>
           <p>{t("backups.hero.restoredWeek")}</p>
         </Hero>
       )
@@ -184,50 +201,66 @@ export function BackupsHero(p: HeroProps) {
       return (
         <Hero
           title={t("backups.hero.running")}
-          below={<Progress value={null} label={t("backups.hero.running")} className={thin} />}
+          below={<Bar label={t("backups.hero.running")} progress={st.work?.progress} />}
         >
           <p>{t("backups.hero.runningText")}</p>
         </Hero>
       )
     case "restoreFailed": {
       const error = badRestore(st.lastRestore, p.read)?.error ?? "failed"
+      const room = error === "no-space"
       return (
         <Hero
           title={t("backups.hero.restoreFailed")}
           status="error"
           actions={
             <>
-              {error === "no-space" ? makeRoom : null}
-              <Act variant={error === "no-space" ? "ghost" : "neutral"} onClick={p.onRead}>
+              {room ? makeRoom : null}
+              <Act variant={room ? "ghost" : "neutral"} onClick={p.onRead}>
                 {t("common.action.close")}
               </Act>
             </>
           }
         >
-          <p>{t(`backups.restore.error.${RESTORE[error]}`)}</p>
+          <p>
+            {t(TROUBLE[error])} {t("backups.restoring.unchanged")}
+          </p>
         </Hero>
       )
     }
-    case "stopped":
+    case "blocked": {
+      const why = st.blocked ?? "failed"
       return (
         <Hero
-          title={t("backups.hero.stopped")}
+          title={t(why === "places" ? "backups.blocked.placesTitle" : "backups.blocked.title")}
           status="error"
           below={strip}
           actions={
-            <Act variant="neutral" onClick={p.onNewKey}>
-              {t("backups.key.new.confirm")}
-            </Act>
+            why === "key" ? (
+              <>
+                <Act variant="neutral" onClick={p.onPutKey}>
+                  {t("backups.own.key.putBack")}
+                </Act>
+                <Act onClick={p.onStartOver}>{t("backups.own.over.do")}</Act>
+              </>
+            ) : why === "engine" ? (
+              <Act variant="neutral" onClick={() => navigate(settingsPath("system"))}>
+                {t("backups.hero.server")}
+              </Act>
+            ) : why === "no-space" ? (
+              makeRoom
+            ) : (
+              backUp()
+            )
           }
         >
-          <p>{t("backups.hero.stoppedText")}</p>
-          {good ? (
-            <p>{t(good.keyHere ? "backups.hero.lastGood" : "backups.hero.stoppedLast", { time: goodAt })}</p>
-          ) : null}
+          <p>{t(blockedText(why))}</p>
+          {lastGood}
         </Hero>
       )
+    }
     case "failed": {
-      const error = broken[0]?.error ?? ""
+      const error = broken[0]?.error ?? "failed"
       const room = error === "no-space"
       return (
         <Hero
@@ -241,51 +274,21 @@ export function BackupsHero(p: HeroProps) {
             </>
           }
         >
-          <p>
-            {t(
-              Object.hasOwn(FAILED, error)
-                ? `backups.hero.${FAILED[error as keyof typeof FAILED]}`
-                : "backups.hero.failedPlain",
-            )}{" "}
-            {good ? t("backups.hero.lastGood", { time: goodAt }) : null}
-          </p>
+          <p>{t(TROUBLE[error])}</p>
+          {lastGood}
         </Hero>
       )
     }
-    case "once":
-      return (
-        <Hero title={t("backups.hero.once")} status="warn" actions={backUp()}>
-          <p>{t("backups.hero.onceText")}</p>
-        </Hero>
-      )
-    case "foreign":
-      return (
-        <Hero
-          title={t("backups.hero.foreign")}
-          actions={
-            <>
-              <Act variant="neutral" disabled={busy} onClick={() => good && p.onRestore(good)}>
-                {t("backups.hero.foreignDo")}
-              </Act>
-              {backUp(false)}
-            </>
-          }
-        >
-          <p>{t("backups.hero.foreignText")}</p>
-        </Hero>
-      )
     case "empty":
       return (
         <Hero title={t("backups.empty.title")} actions={backUp()}>
           <p>{st.next ? nextText(st.next, now, "empty") : t("backups.hero.empty.off")}</p>
         </Hero>
       )
-    case "unsaved": {
-      const key = st.keys.find((k) => k.current)
-      const own = done.some((b) => b.keyId === key?.id)
+    case "unsaved":
       return (
         <Hero
-          title={t(own ? "backups.hero.unsaved" : "backups.hero.unsavedNew")}
+          title={t("backups.hero.unsaved")}
           status="warn"
           below={strip}
           actions={
@@ -297,16 +300,32 @@ export function BackupsHero(p: HeroProps) {
             </>
           }
         >
-          <p>{t(own ? "backups.hero.unsavedText" : "backups.hero.unsavedNewText")}</p>
+          <p>{t("backups.hero.unsavedText")}</p>
+        </Hero>
+      )
+    case "place": {
+      const bad = badPlace(places)
+      if (!bad) return null
+      const away = bad.error === "away" || bad.error === "slow"
+      return (
+        <Hero
+          title={t(away ? "backups.hero.placeAway" : "backups.hero.placeBad", { place: placeName(bad) })}
+          status="warn"
+          below={strip}
+          actions={
+            <>
+              <Act variant="neutral" onClick={() => p.onPlace(bad)}>
+                {t("backups.hero.look")}
+              </Act>
+              {backUp(false)}
+            </>
+          }
+        >
+          <p>{awayText(bad, places, now)}</p>
+          {lastGood}
         </Hero>
       )
     }
-    case "newKey":
-      return (
-        <Hero title={t("backups.hero.newKey")} status="warn" below={strip} actions={backUp()}>
-          <p>{t("backups.hero.newKeyText")}</p>
-        </Hero>
-      )
     case "off":
       return (
         <Hero
@@ -325,6 +344,36 @@ export function BackupsHero(p: HeroProps) {
           <p>{t("backups.hero.offText", { time: goodAt })}</p>
         </Hero>
       )
+    case "unread":
+      return (
+        <Hero
+          title={t("backups.own.unread", { count: good?.unread ?? 0 })}
+          status="warn"
+          below={strip}
+          actions={backUp()}
+        >
+          {next}
+        </Hero>
+      )
+    case "oneDisk":
+      return (
+        <Hero
+          title={t("backups.hero.ok", { time: goodAt })}
+          status="warn"
+          below={strip}
+          actions={
+            <>
+              <Act variant="neutral" onClick={p.onAddPlace}>
+                {t("backups.places.add")}
+              </Act>
+              {backUp(false)}
+            </>
+          }
+        >
+          <p>{t("backups.places.oneDisk")}</p>
+          {next}
+        </Hero>
+      )
     case "noPhone":
       return (
         <Hero
@@ -338,25 +387,24 @@ export function BackupsHero(p: HeroProps) {
             </>
           }
         >
-          <Sizes st={st}>{t("backups.hero.noPhoneText")}</Sizes>
-          {st.phoneCopy ? <p>{t("backups.hero.phoneLast", { time: momentOf(st.phoneCopy, now) })}</p> : null}
+          <Sizes st={p.phone}>{t("backups.hero.noPhoneText")}</Sizes>
+          {p.phone?.phoneCopy ? <p>{t("backups.hero.phoneLast", { time: momentOf(p.phone.phoneCopy, now) })}</p> : null}
         </Hero>
       )
     default:
       return (
-        <Hero title={t("backups.hero.ok", { time: goodAt })} below={strip} actions={backUp()}>
-          {st.next ? <p>{nextText(st.next, now, "next")}</p> : null}
-          <p>{t("backups.hero.apart")}</p>
+        <Hero title={t("backups.hero.ok", { time: goodAt })} status="ok" below={strip} actions={backUp()}>
+          {next}
         </Hero>
       )
   }
 }
 
-function Sizes({ st, children }: { st: BackupStatus; children: ReactNode }) {
+function Sizes({ st, children }: { st: BackupStatus | undefined; children: ReactNode }) {
   return (
     <p>
       {children}{" "}
-      {st.free !== undefined && st.phoneNeeded
+      {st?.free !== undefined && st.phoneNeeded
         ? t("backups.hero.noPhoneSizes", { free: bytes(st.free), needed: bytes(st.phoneNeeded) })
         : null}
     </p>
