@@ -245,14 +245,19 @@ func Err(err error) error {
 }
 
 func (h *Handler) do(ctx context.Context, f func(context.Context, *deviceapi.Client) error) error {
-	return h.within(ctx, callWait, f)
+	return h.through(ctx, callWait, h.m.Do, f)
 }
 
-func (h *Handler) within(ctx context.Context, wait time.Duration, f func(context.Context, *deviceapi.Client) error) error {
+// apart is do for a call that takes long: it has a connection of its own and goes on when the caller leaves.
+func (h *Handler) apart(ctx context.Context, wait time.Duration, f func(context.Context, *deviceapi.Client) error) error {
+	return h.through(context.WithoutCancel(ctx), wait, h.m.Apart, f)
+}
+
+func (h *Handler) through(ctx context.Context, wait time.Duration, on func(context.Context, func(*deviceapi.Client) error) error, f func(context.Context, *deviceapi.Client) error) error {
 	h.m.Touch()
 	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
-	return Err(h.m.Do(ctx, func(c *deviceapi.Client) error {
+	return Err(on(ctx, func(c *deviceapi.Client) error {
 		c, err := h.asked(ctx, c)
 		if err != nil {
 			return err

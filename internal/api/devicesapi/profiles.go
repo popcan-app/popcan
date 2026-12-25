@@ -64,7 +64,7 @@ func (h *Handler) registerProfiles(s *api.Server) {
 	api.Register(s, op("devices-profiles-restart", http.MethodPost, "/api/v1/device/profiles/{user}/restart", "Stop an Android profile with its apps and start it again", scopeWrite),
 		func(ctx context.Context, in *ProfileUserPath) (*struct{ Body deviceapi.AndroidProfile }, error) {
 			var out deviceapi.AndroidProfile
-			err := h.within(ctx, restartWait, func(ctx context.Context, c *deviceapi.Client) error {
+			err := h.apart(ctx, restartWait, func(ctx context.Context, c *deviceapi.Client) error {
 				if !c.Hello().Has(deviceapi.FeatureProfiles) {
 					return huma.Error501NotImplemented("this device cannot manage profiles")
 				}
