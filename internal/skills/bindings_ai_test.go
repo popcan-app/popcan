@@ -107,7 +107,7 @@ func TestAIModule(t *testing.T) {
 	if err != nil || !strings.HasPrefix(ref.(string), assets.Prefix) {
 		t.Fatal(ref, err)
 	}
-	large := base64.StdEncoding.EncodeToString(append(bigPNG(t, 3000), "trailing secret metadata"...))
+	large := base64.StdEncoding.EncodeToString(append(bigPNG(t, maxAISide+32), "trailing secret metadata"...))
 	if _, err := call("vision", map[string]any{"prompt": "what is it", "image": ref, "images": []any{map[string]any{"format": "png", "data": large}}}); err != nil {
 		t.Fatal(err)
 	}
