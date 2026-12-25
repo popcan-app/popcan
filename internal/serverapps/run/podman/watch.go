@@ -323,7 +323,7 @@ func (r *Runtime) startOne(ctx context.Context, a *app, p spec.Plan, mark string
 	for _, m := range v.Mounts {
 		if m.Kind == spec.FromOwn || m.Kind == spec.FromShared {
 			shared := m.Kind == spec.FromShared
-			want = append(want, folders.Mounted{Shared: shared, Path: ownPath(p.App, shared, m.Name), Target: m.Target})
+			want = append(want, folders.Mounted{Shared: shared, Path: ownPath(p.App, shared, m.Name)})
 		}
 	}
 	if len(want) > 0 {

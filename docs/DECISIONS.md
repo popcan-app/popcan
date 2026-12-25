@@ -4363,6 +4363,7 @@ These details were decided by the agent and may be revisited. Without the wish o
 - **What is mounted is looked at after the mount and before the start.** Rejected: refusing files with a folder inside another, which are common, and a look before the mount, which a second service can outrun.
 - **The rules of shared folders are written by our own program**, so the machine needs no package `acl`.
 - **The fence has no exception for connections that are already open.** Nothing connects to these users from outside, and one that was opened while the fence was missing ends when it is back.
+- **While the wish is off, root looks at the service once a minute**, and every 2 seconds only at the file. The folders the server's container mounts are made before anything that can fail, because without them the server would not start.
 - **A missing fence is put back first.** Only when that fails everything ends at once. A firewall somebody reloads would otherwise stop every app.
 - **What all apps may take is written by root and read by the server**, in a folder of root's own. The file is gone before the engine stops, so that a stop does not look like a crash.
 - **Popcan's image is handed from one engine to the other**, not downloaded twice, so it is always the version that runs.

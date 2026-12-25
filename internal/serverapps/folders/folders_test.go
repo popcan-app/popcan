@@ -44,7 +44,7 @@ func TestOnlyTheFolderOfThePlanIsMounted(t *testing.T) {
 	there := func(root string) []mountLine {
 		return mounts([]byte("9 1 0:5 / / rw - overlay overlay rw\n10 9 8:1 " + root + " /data rw - ext4 /dev/a rw\n"))
 	}
-	want := []Mounted{{Path: "one/my data", Target: "/data"}}
+	want := []Mounted{{Path: "one/my data"}}
 	if err := same(want, here, there(`/lib/apps/data/one/my\040data`)); err != nil {
 		t.Error(err)
 	}
@@ -53,8 +53,11 @@ func TestOnlyTheFolderOfThePlanIsMounted(t *testing.T) {
 			t.Errorf("%s: %v", root, err)
 		}
 	}
-	if err := same([]Mounted{{Shared: true, Path: ".", Target: "/data"}}, here, there("/lib/apps/shared")); err != nil {
+	if err := same([]Mounted{{Shared: true, Path: "."}}, here, there("/lib/apps/shared")); err != nil {
 		t.Error(err)
+	}
+	if err := same(append(want, want...), here, there(`/lib/apps/data/one/my\040data`)); !errors.Is(err, ErrOther) {
+		t.Errorf("one mount for two: %v", err)
 	}
 	for name, ms := range map[string][]mountLine{"nothing": nil, "another disk": mounts([]byte("10 9 8:2 /lib/apps/data/one/my\\040data /data rw - ext4 /dev/b rw\n"))} {
 		if err := same(want, here, ms); !errors.Is(err, ErrOther) {

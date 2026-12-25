@@ -45,11 +45,10 @@ type Share struct {
 	Write bool   `json:"write"`
 }
 
-// Mounted is what has to be mounted at a place of the container whose first process is 1 here.
+// Mounted is a folder that has to be mounted in the container whose first process is 1 here.
 type Mounted struct {
 	Shared bool   `json:"shared,omitempty"`
 	Path   string `json:"path"`
-	Target string `json:"target"`
 }
 
 type Job struct {
@@ -183,31 +182,31 @@ func unescape(s string) string {
 	return strings.NewReplacer(`\040`, " ", `\011`, "\t", `\012`, "\n", `\134`, `\`).Replace(s)
 }
 
-func mountAt(ms []mountLine, at string) (mountLine, bool) {
-	for _, m := range slices.Backward(ms) {
-		if m.at == at {
-			return m, true
-		}
-	}
-	return mountLine{}, false
-}
-
-// same says whether each folder is mounted where it should be, by what the kernel mounted and not by its name.
+// same says whether each folder is mounted, by what the kernel mounted and not by its name. Where it is mounted says
+// nothing: a link of the image can be on the way there.
 func same(want []Mounted, here, there []mountLine) error {
+	there = slices.Clone(there)
 	for _, w := range want {
 		base := Apps
 		if w.Shared {
 			base = Shared
 		}
-		b, ok1 := mountAt(here, base)
-		m, ok2 := mountAt(there, strings.TrimSuffix(w.Target, "/"))
+		i := slices.IndexFunc(here, func(m mountLine) bool { return m.at == base })
+		if i < 0 {
+			return ErrOther
+		}
+		b := here[i]
 		root := strings.TrimSuffix(b.root, "/")
 		if w.Path != "." {
 			root += "/" + w.Path
 		}
-		if !ok1 || !ok2 || m.device != b.device || m.root != root && (root != "" || m.root != "/") {
+		if root == "" {
+			root = "/"
+		}
+		if i = slices.IndexFunc(there, func(m mountLine) bool { return m.device == b.device && m.root == root }); i < 0 {
 			return ErrOther
 		}
+		there = slices.Delete(there, i, i+1)
 	}
 	return nil
 }

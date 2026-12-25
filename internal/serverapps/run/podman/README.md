@@ -12,7 +12,8 @@
 - **Health:** the check of the file or the image, asked by `Run`. Without one a service is healthy after 10 seconds, the one with the page when it answers HTTP too. A failed check stops and restarts nothing. A service others wait for has 5 minutes, then `ErrNeeds`.
 - **Networks:** one per app, apart from the others, with the private ranges unreachable; `closed` without a way out. Nothing is published.
 - **Pipes** (`internal/serverapps/pipe`) are the only way in. `Dial` opens one; the first byte written goes to the app.
-- **Disk:** below a tenth or 5 GiB nothing is pulled or prepared. Below 2 GiB the app that grew most since the last look is stopped, every 30 seconds the next.
+- **Disk:** below a tenth or 5 GiB nothing is pulled or prepared. Below 2 GiB the app that grew most since the last look is stopped, every 30 seconds the next. What the file system keeps for root does not count as free, although the engine says so. Measuring has a loop of its own, since very many files take minutes.
+- **Stops that were cut off** by a crash of the server are finished by `Run`. An app that cannot be brought up after a restart is tried again every 30 seconds.
 
 Not here yet: `Dump`, which comes with the copies of apps, removing images nobody uses, and `Health.StartInterval`.
 

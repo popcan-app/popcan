@@ -215,6 +215,13 @@ func TestITServerAppsMountNoLink(t *testing.T) {
 	if err := b.start(t, b.shell("two", "echo secret >/data/secret; sleep 1000", nil)); err != nil {
 		t.Fatal(err)
 	}
+	// A link of the image on the way to the target is none of the app's folders.
+	if err := b.start(t, b.shell("one", "echo end; sleep 1000", func(p *spec.Plan) { p.Services[0].Mounts[0].Target = "/lib64/data" })); err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(b.Stop(t.Context(), "one", 1), b.Remove(t.Context(), "one", 1, true)); err != nil {
+		t.Fatal(err)
+	}
 	nested := func(script string) run.Slot {
 		return b.shell("one", script, func(p *spec.Plan) {
 			p.Folders = append(p.Folders, spec.Folder{Kind: spec.Own, Name: "data/sub", From: "web"})
@@ -332,6 +339,28 @@ func TestITServerAppsHaveAPage(t *testing.T) {
 	}
 	if _, err := b.Dial(t.Context(), "one", "web", 81); err == nil {
 		t.Error("a port that is not the page's")
+	}
+}
+
+func TestITServerAppsStopAfterACrashOfTheServer(t *testing.T) {
+	b := itRuntime(t)
+	if err := b.start(t, b.shell("one", "sleep 1000", nil)); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.put("one", func(x *record) { x.Wanted = false }); err != nil {
+		t.Fatal(err)
+	}
+	for end := time.Now().Add(time.Minute); ; time.Sleep(300 * time.Millisecond) {
+		there, err := b.list(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !b.running(there, "one", b.record("one").RunsMark) {
+			return
+		}
+		if time.Now().After(end) {
+			t.Fatal("it runs on")
+		}
 	}
 }
 
