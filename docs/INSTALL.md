@@ -24,7 +24,12 @@ The processor decides which apps the phone takes. Many apps bring code for both 
   sh popcan-main/host/setup.sh
   ```
 
-One run sets everything up. The machine restarts once by itself, because Android needs an option of the kernel that is off in Alpine. About two minutes later, on a fast connection, the server's setup link is on the machine's console and in `/var/log/popcan-setup.log`, which only root can read. Open it within 24 hours; `podman exec popcan popcan setup-link` prints a new one.
+One run sets everything up. The machine restarts once by itself, because Android needs an option of the kernel that is off in Alpine. About two minutes later, on a fast connection, the server's setup link is in `/var/log/popcan-setup.log`, which only root can read, and on the machine's screen. Open it within 24 hours; `podman exec popcan popcan setup-link` prints a new one.
+
+- **Commands as root:** Alpine's cloud image signs you in as `alpine`. Put `doas` before every command here that needs root, all those with `podman` and `popcan-server` among them; it asks for no password: `doas cat /var/log/popcan-setup.log`.
+- **The console of a provider:** the link is on the screen (often called VNC or web console), not on a serial console, because providers often keep what is written there. With a serial console only, sign in over SSH and read the file.
+
+As soon as the server runs, it downloads the phone's Android, about 820 MB. The phone's first start waits for that same download. A short break does not matter; when the connection stays away, Popcan tries again by itself, but mostly from the beginning.
 
 The address of the panel, the ports, the data directory and the image are in `/etc/conf.d/popcan`. Set up by hand, the panel is open to every network of the machine: on a server with a public address, set `LISTEN=127.0.0.1:8080` and go through an SSH tunnel until you have [another way in](ACCESS.md). After a change run `popcan-server`; the data stays. What each file does is in [host/README.md](../host/README.md).
 
@@ -53,7 +58,7 @@ limactl shell popcan sudo cat /var/log/popcan-setup.log
 
 Open the link with `localhost` in place of the address in it. The ports 8080, 8081 and 20000 (UDP) are forwarded to the Mac, and Podman's socket to `~/.lima/popcan/sock/docker.sock`. The virtual machine sees no folder of the Mac.
 
-**Moving here from another server:** make a backup there and save its key ([Day to day](#day-to-day)). Here, create an owner, put the file `popcan-<id>.tar.gz.pcbk` into `/var/lib/popcan/backups` (make the folder if there is none yet), run `popcan-server`, and restore it in the panel with the saved key. Then run `podman restart popcan`. The phone does not move with it.
+**Moving here from another server:** make a backup there and save its key ([Day to day](#day-to-day)). Here, create an owner, put the file `popcan-<id>.tar.gz.pcbk` into `/var/lib/popcan/backups` (make the folder if there is none yet), run `popcan-server`, and restore it in the panel with the saved key. Then run `podman restart popcan` and sign in with the password of the old server: the backup brings its owner, and the password you made here no longer works. The phone does not move with it.
 
 ## Update
 
