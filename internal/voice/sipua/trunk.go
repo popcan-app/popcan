@@ -53,6 +53,11 @@ type trunk struct {
 	registered  bool
 	// conn is the TCP or TLS connection the server knows this line by.
 	conn sip.Connection
+	// bound is the contact the server took last, until it expires there. A server that allows one contact for an account
+	// refuses another until that one is taken back, which free asks for.
+	bound      sip.ContactHeader
+	boundUntil time.Time
+	free       bool
 	// failed makes the next attempt look the server's address up again, silent take another one of several.
 	failed, silent bool
 	// refused is the certificate that was not accepted last.
@@ -210,7 +215,8 @@ func (t *trunk) attempt() (time.Duration, bool) {
 		}
 		return 0, false
 	}
-	for range 3 {
+	t.free = false
+	for range 4 {
 		granted, code, again := t.register(t.ctx, t.expiry())
 		if t.ctx.Err() != nil {
 			return 0, false
@@ -421,6 +427,12 @@ func (t *trunk) register(ctx context.Context, expires int) (int, voice.RegError,
 		}
 	}
 	contact := rt.contact
+	if t.free {
+		old := t.bound.Clone()
+		old.Params = sip.NewParams()
+		old.Params.Add("expires", "0")
+		req.AppendHeader(old)
+	}
 	req.AppendHeader(&contact)
 
 	res, err := st.cli.Do(ctx, req, keep)
@@ -447,18 +459,28 @@ func (t *trunk) register(ctx context.Context, expires int) (int, voice.RegError,
 			return 0, connectError(err), false
 		}
 	}
-	switch {
-	case res.IsSuccess():
-	default:
+	if !res.IsSuccess() {
+		if expires > 0 && !t.free && mayBeFull(res.StatusCode) && t.p.now().Before(t.boundUntil) && t.bound.Address.String() != contact.Address.String() {
+			t.free = true
+			return 0, "", true
+		}
 		return 0, refusal(res.StatusCode, authed), false
 	}
 	if expires == 0 {
 		return 0, "", false
 	}
+	granted := grantedExpiry(res, t.token, expires)
+	t.free, t.bound, t.boundUntil = false, contact, t.p.now().Add(time.Duration(granted)*time.Second)
 	if t.learnPublic(res) {
 		return 0, "", true
 	}
-	return grantedExpiry(res, t.token, expires), "", false
+	return granted, "", false
+}
+
+// mayBeFull holds for the answers of servers that have as many contacts of an account as they allow: 403 from Asterisk,
+// 503 from Kamailio and OpenSIPS.
+func mayBeFull(code int) bool {
+	return code == sip.StatusForbidden || code == sip.StatusServiceUnavailable
 }
 
 func refusal(code int, authed bool) voice.RegError {

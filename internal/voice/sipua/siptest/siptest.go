@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"encoding/hex"
 	"log/slog"
+	"maps"
 	"net"
 	"net/netip"
 	"strconv"
@@ -41,6 +42,9 @@ type Options struct {
 	ClientTLS   *tls.Config
 	Certificate *tls.Certificate
 	ID          string
+	// OneContact, when set, is the answer to a contact beside the one the account has. The server then does not notice
+	// that a connection ended.
+	OneContact int
 }
 
 type binding struct {
@@ -61,6 +65,7 @@ type Provider struct {
 	secure    *listener
 	pool      *x509.CertPool
 	challenge bool
+	one       int
 	dials     chan *inbound
 	plain     atomic.Bool
 	grant     atomic.Int32
@@ -109,7 +114,7 @@ func New(t *testing.T, o Options) *Provider {
 	kept := &listener{Listener: l}
 	p := &Provider{
 		secure: kept,
-		t:      t, id: o.ID, ua: ua, pool: pool, challenge: o.Challenge,
+		t:      t, id: o.ID, ua: ua, pool: pool, challenge: o.Challenge, one: o.OneContact,
 		udp:      netip.MustParseAddrPort(pc.LocalAddr().String()),
 		tls:      netip.MustParseAddrPort(l.Addr().String()),
 		dials:    make(chan *inbound, maxDials),
@@ -194,7 +199,7 @@ func (p *Provider) Bound() (contact, source string) {
 func (p *Provider) Drop() {
 	p.mu.Lock()
 	for tok, b := range p.bindings {
-		if b.transport == "TLS" {
+		if b.transport == "TLS" && p.one == 0 {
 			delete(p.bindings, tok)
 		}
 	}
@@ -317,9 +322,17 @@ func (p *Provider) onRegister(req *sip.Request, tx sip.ServerTransaction) {
 	resp := sip.NewResponseFromRequest(req, 200, "OK", nil)
 	p.mu.Lock()
 	p.registers++
+	if p.one != 0 && !p.makeRoom(req) {
+		p.mu.Unlock()
+		reply(tx, req, p.one, "Too Many Contacts")
+		return
+	}
 	for _, h := range req.GetHeaders("Contact") {
 		c, ok := h.(*sip.ContactHeader)
 		if !ok {
+			continue
+		}
+		if v, _ := c.Params.Get("expires"); v == "0" {
 			continue
 		}
 		if expires == 0 {
@@ -334,6 +347,37 @@ func (p *Provider) onRegister(req *sip.Request, tx sip.ServerTransaction) {
 	}
 	p.mu.Unlock()
 	_ = tx.Respond(resp)
+}
+
+// makeRoom takes back the contacts a request gives up and says whether no other than the one it names is left.
+func (p *Provider) makeRoom(req *sip.Request) bool {
+	left := maps.Clone(p.bindings)
+	named := map[string]bool{}
+	for _, h := range req.GetHeaders("Contact") {
+		c, ok := h.(*sip.ContactHeader)
+		if !ok || c.Address.Wildcard {
+			return false
+		}
+		if v, _ := c.Params.Get("expires"); v != "0" {
+			named[c.Address.String()] = true
+			continue
+		}
+		maps.DeleteFunc(left, func(_ string, b binding) bool { return b.uri.String() == c.Address.String() })
+	}
+	for _, b := range left {
+		if !named[b.uri.String()] {
+			return false
+		}
+	}
+	p.bindings = left
+	return true
+}
+
+// Bind registers a contact of another phone of the same account.
+func (p *Provider) Bind(user string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.bindings = map[string]binding{user: {uri: sip.Uri{Scheme: "sip", User: user, Host: "192.0.2.7", Port: 5060}, transport: "UDP"}}
 }
 
 func (p *Provider) onBye(req *sip.Request, tx sip.ServerTransaction) {
