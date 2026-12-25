@@ -54,6 +54,8 @@ type trunk struct {
 	contactPort int
 	cseq        uint32
 	registered  bool
+	// unseen means that the server did not say by which address it sees this line.
+	unseen bool
 	// conn is the TCP or TLS connection the server knows this line by.
 	conn sip.Connection
 	// contact is what this trunk asks to be called by, named also by the server's own forms of it.
@@ -114,6 +116,7 @@ func (t *trunk) set(state voice.RegState, code voice.RegError, expires time.Time
 		t.reg.Certificate = t.refused
 	}
 	t.registered = state == voice.RegRegistered
+	t.reg.Unseen = t.registered && t.unseen && t.acc.Transport != voice.UDP
 	t.failed = state == voice.RegFailed
 	t.silent = code == voice.RegTimeout || code == voice.RegConnect
 	t.mu.Unlock()
@@ -426,7 +429,7 @@ func (t *trunk) register(ctx context.Context, expires int) (int, voice.RegError,
 			return 0, voice.RegConnect, false
 		}
 		t.mu.Lock()
-		if expires > 0 {
+		if expires > 0 && (t.conn != conn || t.contactHost == "") {
 			t.conn = conn
 			t.contactHost, t.contactPort = ap.Addr().Unmap().String(), int(ap.Port())
 		}
@@ -598,28 +601,35 @@ func connectError(err error) voice.RegError {
 	return voice.RegConnect
 }
 
+// learnPublic takes the address the server sees this line at and says whether it is another one than the contact names.
+// Over TCP and TLS it is the server's own name for the connection, by which it finds that connection for a call.
 func (t *trunk) learnPublic(res *sip.Response) bool {
-	if t.acc.Transport != voice.UDP {
+	ip, port, ok := seenAt(res.Via())
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.unseen = !ok
+	if !ok || ip.String() == t.contactHost && port == t.contactPort {
 		return false
 	}
-	via := res.Via()
+	t.contactHost, t.contactPort = ip.String(), port
+	return true
+}
+
+func seenAt(via *sip.ViaHeader) (netip.Addr, int, bool) {
 	if via == nil {
-		return false
+		return netip.Addr{}, 0, false
 	}
-	host, _ := via.Params.Get("received")
+	host, named := via.Params.Get("received")
+	if !named {
+		host = via.Host
+	}
 	portText, _ := via.Params.Get("rport")
 	ip, err := netip.ParseAddr(host)
 	port, perr := strconv.Atoi(portText)
-	if err != nil || perr != nil || port <= 0 || port > 65535 {
-		return false
+	if err != nil || perr != nil || port <= 0 || port > 65535 || ip.IsUnspecified() {
+		return netip.Addr{}, 0, false
 	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if ip.Unmap().String() == t.contactHost && port == t.contactPort {
-		return false
-	}
-	t.contactHost, t.contactPort = ip.Unmap().String(), port
-	return true
+	return ip.Unmap(), port, true
 }
 
 func grantedExpiry(res *sip.Response, token string, asked int) int {

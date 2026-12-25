@@ -103,8 +103,11 @@ type Registration struct {
 	Error   RegError
 	// Certificate is the SHA-256 of the certificate that was not accepted, in hex.
 	Certificate string
-	At          time.Time
-	Expires     time.Time
+	// Unseen means that a server reached over TCP or TLS did not say by which address it sees the account. Its calls
+	// arrive only when it sends them over the connection that is open.
+	Unseen  bool
+	At      time.Time
+	Expires time.Time
 }
 
 type Verification string
