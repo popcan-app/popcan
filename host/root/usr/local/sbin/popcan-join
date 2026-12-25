@@ -1,0 +1,35 @@
+#!/bin/sh
+# Makes this machine one of a Popcan: popcan-join https://panel.example.com PCJ1-...
+set -eu
+conf="${3:-/etc/conf.d/popcan}"
+say() { printf 'popcan: %s\n' "$*"; }
+die() { say "$*" >&2; exit 1; }
+
+[ "$#" -ge 2 ] || die "usage: popcan-join <address of the panel> <code>"
+[ "$(id -u)" = 0 ] || die "run as root"
+[ -f "$conf" ] || die "run setup.sh --helper first"
+ROLE=
+# shellcheck disable=SC1090
+. "$conf"
+[ "$ROLE" = helper ] || die "this machine runs a Popcan of its own; only a machine set up with setup.sh --helper can join another one"
+case "$IMAGE" in
+localhost/*) ;;
+*) podman pull -q "$IMAGE" >/dev/null || podman image exists "$IMAGE" || die "cannot pull $IMAGE" ;;
+esac
+
+mkdir -p "$DATA"
+chmod 0700 "$DATA"
+chown 65532:65532 "$DATA"
+# A helper of before would write its old bond over the new one, so it stops first and comes back when the join fails.
+back() { podman start popcan >/dev/null 2>&1 || true; }
+podman stop -t 30 popcan >/dev/null 2>&1 || true
+trap back EXIT
+trap 'exit 1' HUP INT TERM
+podman run --rm --network bridge --log-driver none \
+	--cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m \
+	--group-add "$(getent group docker | cut -d: -f3)" \
+	-v /run/podman:/run/podman -v "$DATA:/data" "$IMAGE" helper join "$1" "$2"
+trap - EXIT HUP INT TERM
+# The digest was the choice of a Popcan before; a new one has its own.
+rm -f "$conf.image"
+exec "$(dirname "$0")/popcan-server" "$conf"

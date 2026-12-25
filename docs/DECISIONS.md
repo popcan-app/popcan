@@ -4320,6 +4320,19 @@ These details were decided by the agent and may be revisited. No phone is on ano
 - **An update that the next server finished is over.** Before, the order stayed and the update ran once more. The page that asked is told that the update goes on when its server ends, not that it was refused.
 - **Not verified**: anything between two real machines, and rules per app with a phone on another machine. The provider asks that machine for its address towards the phone (`EgressSource`), and nothing leads from there to the ways out yet.
 
+## 379. The helper: a machine that works for a Popcan elsewhere (2026-12-25, amends 372)
+
+These details were decided by the agent and may be revisited. A helper exists only where somebody ran `setup.sh --helper`; a server does nothing differently.
+
+- **The same image and the same container as the server**, started as `popcan helper`. `popcan-server` and `popcan-uninstall` know both kinds by `ROLE` in `/etc/conf.d/popcan`. Rejected: scripts and a container name of its own, which would double the way back after a failed update and the list of what uninstalling removes.
+- **An order that was cut off is never taken up again by the helper.** It says that nobody knows how it ended, and the main machine looks and orders again. Rejected: going on after a restart, because the arguments are not kept (they can hold a token) and the phone may run elsewhere by then.
+- **Removing data needs exactly the placement the machine knows**, every other order at least that one.
+- **The key of a machine and what it knows of its Popcan are one file**, so a crash never leaves one without the other. A new join replaces both, also without the old main machine: whoever holds a fresh code and root on the machine may do that.
+- **A machine that leaves answers for one more minute**, so that the main one hears that it did.
+- **Root takes one word from the helper**, the digest of an image of Popcan. The address of the image is fixed in the script. A helper that starts and does not say within 60 seconds that it works is replaced by the one before. A server is not: its database may already be the new one's.
+- **`setup.sh` restarts Podman only when its packages or settings changed** since it was started. The restart took the phone's API away for 3 seconds at every update of the host.
+- **Not here yet**: the tunnel itself (`popcan helper` says so and stops), the engine for apps and with it the wishes `apps` and `addresses`, and the ports for apps and public addresses.
+
 ## 384. Every private network is the server's LAN, and the Mac's machine is apart from the Mac (2026-12-26, amends 74, 292)
 
 These details were decided by the agent and may be revisited.

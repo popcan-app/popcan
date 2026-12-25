@@ -1,0 +1,261 @@
+package host
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const (
+	oldDigest = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+	newDigest = "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+)
+
+type aHelper struct{ conf, data, log string }
+
+func helperMachine(t *testing.T) aHelper {
+	t.Helper()
+	dir := t.TempDir()
+	h := aHelper{filepath.Join(dir, "conf"), filepath.Join(dir, "data"), filepath.Join(dir, "calls")}
+	write(t, h.conf, read(t, "helper.conf")+"DATA="+h.data+"\n", 0o644)
+	write(t, h.log, "", 0o644)
+	if err := os.MkdirAll(filepath.Join(h.data, "machine"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
+func (h aHelper) run(t *testing.T, script string, args []string, env ...string) (calls, out string, err error) {
+	t.Helper()
+	write(t, h.log, "", 0o644)
+	cmd := exec.Command("sh", append([]string{sbin + script}, args...)...)
+	cmd.Env = append(programs(t, map[string]string{
+		"podman":  strings.Replace(podman, `"logs popcan") `, `"logs popcan") [ "${SILENT:-}" != 1 ] || grep -qx 'rename popcan-before popcan' "$CALLS" || exit 0; `, 1),
+		"getent":  "echo docker:x:101:",
+		"chown":   "",
+		"id":      "echo 0",
+		"sleep":   "",
+		"timeout": `shift; exec "$@"`,
+	}), append([]string{"CALLS=" + h.log, "LINK="}, env...)...)
+	b, err := cmd.CombinedOutput()
+	return read(t, h.log), string(b), err
+}
+
+func (h aHelper) wish(t *testing.T, text string) {
+	t.Helper()
+	write(t, filepath.Join(h.data, "host/image"), text, 0o600)
+}
+
+func TestAHelperHasNoPortAndNoPanel(t *testing.T) {
+	t.Parallel()
+	h := helperMachine(t)
+	calls, out, err := h.run(t, "popcan-server", []string{h.conf})
+	if err != nil {
+		t.Fatal(err, out)
+	}
+	for _, want := range []string{"pull -q ghcr.io/popcan-app/popcan:main\n", "--cap-drop ALL --security-opt no-new-privileges --read-only", "--group-add 101", "-v " + h.data + ":/data", " ghcr.io/popcan-app/popcan:main helper\n"} {
+		if !strings.Contains(calls, want) {
+			t.Errorf("no %q in\n%s", want, calls)
+		}
+	}
+	if strings.Contains(calls, " -p ") || strings.Contains(calls, "doctor") {
+		t.Error(calls)
+	}
+	if !strings.Contains(out, "popcan-join") {
+		t.Errorf("it does not say what comes next: %s", out)
+	}
+}
+
+func TestJoinRunsOnceAndThenStartsTheHelper(t *testing.T) {
+	t.Parallel()
+	h := helperMachine(t)
+	write(t, h.conf+".image", oldDigest+"\n", 0o644)
+	calls, out, err := h.run(t, "popcan-join", []string{"https://panel.example.com", "PCJ1-X", h.conf})
+	if err != nil {
+		t.Fatal(err, out)
+	}
+	join, start := strings.Index(calls, " ghcr.io/popcan-app/popcan:main helper join https://panel.example.com PCJ1-X\n"), strings.Index(calls, "\nstart popcan\n")
+	if join < 0 || start < join || !strings.Contains(calls, "run --rm ") || strings.Contains(calls, oldDigest) {
+		t.Error(calls)
+	}
+	if stop := strings.Index(calls, "stop -t 30 popcan\n"); stop < 0 || stop > join {
+		t.Errorf("a helper of before runs while the machine joins: %s", calls)
+	}
+	write(t, h.conf+".image", oldDigest+"\n", 0o644)
+	calls, _, err = h.run(t, "popcan-join", []string{"https://panel.example.com", "PCJ1-X", h.conf}, "HERE=1", "NOJOIN=1")
+	if err == nil || !strings.HasSuffix(calls, "\nstart popcan\n") || strings.Contains(calls, "create") || read(t, h.conf+".image") != oldDigest+"\n" {
+		t.Errorf("after a join that failed: %v %s", err, calls)
+	}
+	write(t, h.conf, read(t, "popcan.conf"), 0o644)
+	if calls, out, err = h.run(t, "popcan-join", []string{"https://panel.example.com", "PCJ1-X", h.conf}); err == nil || calls != "" || !strings.Contains(out, "a Popcan of its own") {
+		t.Errorf("a server joined another one: %v %s %s", err, out, calls)
+	}
+}
+
+func TestAWishForAnImageIsCarriedOut(t *testing.T) {
+	t.Parallel()
+	h := helperMachine(t)
+	h.wish(t, newDigest+"\n")
+	look := func(env ...string) (string, string) {
+		t.Helper()
+		calls, out, err := h.run(t, "popcan-wishes", []string{h.conf, "once"}, env...)
+		if err != nil {
+			t.Fatal(err, out)
+		}
+		return calls, out
+	}
+	if calls, _ := look(); strings.Contains(calls, "create") {
+		t.Errorf("a machine without a helper, after an uninstall, got one: %s", calls)
+	}
+	if calls, _ := look("HERE=1", "OFFLINE=1"); strings.Contains(calls, "create") || strings.Contains(calls, "stop") {
+		t.Errorf("the helper was touched before the image was here: %s", calls)
+	}
+	calls, out := look("HERE=1")
+	if !strings.Contains(calls, "pull -q ghcr.io/popcan-app/popcan@"+newDigest+"\n") || !strings.Contains(calls, "rm -f popcan-before\n") || read(t, h.conf+".image") != newDigest+"\n" {
+		t.Fatalf("%s\n%s", out, calls)
+	}
+	if calls, _ = look("HERE=1"); calls != "" {
+		t.Errorf("done twice: %s", calls)
+	}
+	if calls, _, _ = h.run(t, "popcan-server", []string{h.conf}, "HERE=1"); !strings.Contains(calls, "popcan@"+newDigest+" helper\n") {
+		t.Errorf("a later start takes another image: %s", calls)
+	}
+}
+
+func TestAHelperThatDoesNotWorkGoesBack(t *testing.T) {
+	t.Parallel()
+	for _, fault := range []string{"BROKEN=1", "SILENT=1"} {
+		h := helperMachine(t)
+		write(t, h.conf+".image", oldDigest+"\n", 0o644)
+		h.wish(t, newDigest)
+		calls, out, err := h.run(t, "popcan-wishes", []string{h.conf, "once"}, "HERE=1", fault)
+		if err != nil || !strings.HasSuffix(calls, "rm -f popcan\nrename popcan-before popcan\nstart popcan\n") || read(t, h.conf+".image") != oldDigest+"\n" {
+			t.Errorf("%s: %v %s\n%s", fault, err, out, calls)
+		}
+	}
+	h := helperMachine(t)
+	h.wish(t, newDigest)
+	if calls, out, err := h.run(t, "popcan-wishes", []string{h.conf, "once"}, "ASIDE=1"); err != nil || !strings.Contains(calls, "\nrename popcan-before popcan\n") || !strings.Contains(calls, "\nstart popcan\n") {
+		t.Errorf("cut off between two names: %v %s\n%s", err, out, calls)
+	}
+	h = helperMachine(t)
+	if calls, out, err := h.run(t, "popcan-server", []string{h.conf}, "HERE=1", "ASIDE=1", "RUNS=true"); err != nil || !strings.Contains(calls, "rm -f popcan\nrename popcan-before popcan\n") {
+		t.Errorf("cut off before the new one showed that it works: %v %s\n%s", err, out, calls)
+	}
+}
+
+func TestAHostileWishDoesNothing(t *testing.T) {
+	t.Parallel()
+	for name, text := range map[string]string{
+		"a name": "ghcr.io/other/image:main", "a short digest": "sha256:22", "more words": newDigest + " --privileged", "two lines": newDigest + "\n" + newDigest,
+		"a command": "$(touch /tmp/x)", "capitals": strings.Replace(newDigest, "2", "A", 1), "nothing": "", "a zero": newDigest + "\x00", "far too long": strings.Repeat(newDigest, 1000),
+	} {
+		h := helperMachine(t)
+		h.wish(t, text)
+		if calls, out, err := h.run(t, "popcan-wishes", []string{h.conf, "once"}, "HERE=1"); err != nil || calls != "" {
+			t.Errorf("%s: %v %s %s", name, err, out, calls)
+		}
+	}
+	for _, link := range []string{"host", "host/image"} {
+		h := helperMachine(t)
+		away := t.TempDir()
+		write(t, filepath.Join(away, "image"), newDigest, 0o644)
+		target := away
+		if link != "host" {
+			target = filepath.Join(away, "image")
+			if err := os.MkdirAll(filepath.Join(h.data, "host"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.Symlink(target, filepath.Join(h.data, link)); err != nil {
+			t.Fatal(err)
+		}
+		if calls, out, err := h.run(t, "popcan-wishes", []string{h.conf, "once"}, "HERE=1"); err != nil || calls != "" {
+			t.Errorf("a link at %s was followed: %v %s %s", link, err, out, calls)
+		}
+	}
+	h := helperMachine(t)
+	write(t, h.conf, read(t, "popcan.conf")+"DATA="+h.data+"\n", 0o644)
+	h.wish(t, newDigest)
+	if calls, out, err := h.run(t, "popcan-wishes", []string{h.conf, "once"}, "HERE=1"); err != nil || calls != "" {
+		t.Errorf("a server took a wish: %v %s %s", err, out, calls)
+	}
+}
+
+func TestAMachineKeepsItsRole(t *testing.T) {
+	t.Parallel()
+	here, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, role := range []string{"popcan", "helper"} {
+		dir := t.TempDir()
+		if out, err := setup(t, "here='"+here+"' install_files", dir, role); err != nil || read(t, filepath.Join(dir, "etc/conf.d/popcan")) != read(t, role+".conf") {
+			t.Fatalf("%s: %v %s", role, err, out)
+		}
+		for _, next := range []string{"popcan", "helper"} {
+			if out, err := setup(t, "check_role", dir, next); (err == nil) != (next == role) {
+				t.Errorf("%s set up again as %s: %v %s", role, next, err, out)
+			}
+		}
+	}
+	if out, err := setup(t, "check_role", t.TempDir(), "helper"); err != nil {
+		t.Errorf("a fresh machine: %v %s", err, out)
+	}
+}
+
+func TestPodmanRestartsOnlyWhenItChanged(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("APK_ROOT", dir)
+	write(t, filepath.Join(dir, "etc/conf.d/podman"), "a\n", 0o644)
+	write(t, filepath.Join(dir, "etc/containers/containers.conf.d/popcan-engine.conf"), "b\n", 0o644)
+	write(t, filepath.Join(dir, "installed"), "podman-6.0.1-r0\nmusl-1.2.6-r0\n", 0o644)
+	note := func() {
+		t.Helper()
+		out, err := setup(t, "engine_state", dir)
+		if err != nil {
+			t.Fatal(err, out)
+		}
+		write(t, filepath.Join(dir, "run/popcan-engine"), out, 0o644)
+	}
+	changed := func(what string, want bool) {
+		t.Helper()
+		if out, err := setup(t, "engine_changed", dir); (err == nil) != want || out != "" {
+			t.Errorf("%s: %v %s", what, err, out)
+		}
+	}
+	changed("no note", true)
+	note()
+	changed("nothing", false)
+	write(t, filepath.Join(dir, "installed"), "podman-6.0.1-r0\nmusl-1.2.7-r0\n", 0o644)
+	changed("another package", false)
+	write(t, filepath.Join(dir, "installed"), "podman-6.0.2-r0\n", 0o644)
+	changed("a new Podman", true)
+	note()
+	write(t, filepath.Join(dir, "etc/containers/containers.conf.d/popcan-engine.conf"), "c\n", 0o644)
+	changed("a new setting", true)
+}
+
+func TestUninstallOfAHelper(t *testing.T) {
+	t.Parallel()
+	m := aMachine(t)
+	write(t, m.conf, read(t, "helper.conf")+"DATA="+m.data+"\n", 0o644)
+	write(t, m.conf+".image", oldDigest, 0o644)
+	if err := os.Remove(filepath.Join(m.data, "popcan.db")); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(m.data, "machine/main.json"), "{}", 0o600)
+	if _, out, err := m.uninstall(t, ""); err != nil || !strings.Contains(out, "in the panel of its Popcan") {
+		t.Fatal(err, out)
+	}
+	if _, out, err := m.uninstall(t, "--purge"); err != nil {
+		t.Fatal(err, out)
+	}
+	for _, gone := range []string{m.data, m.conf, m.conf + ".image", filepath.Join(m.root, "etc/init.d/popcan-wishes"), filepath.Join(m.root, "usr/local/sbin/popcan-join")} {
+		if _, err := os.Stat(gone); err == nil {
+			t.Errorf("%s stays", gone)
+		}
+	}
+}

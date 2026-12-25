@@ -1,0 +1,9 @@
+#!/sbin/openrc-run
+description="Carry out what Popcan's helper wishes of root"
+supervisor=supervise-daemon
+command=/usr/local/sbin/popcan-wishes
+output_logger="logger -t popcan-wishes"
+error_logger="logger -t popcan-wishes"
+depend() {
+	after podman podman-sock
+}

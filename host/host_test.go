@@ -156,6 +156,7 @@ func TestBootOptions(t *testing.T) {
 }
 
 const apk = `case "$1 $2" in
+"info -v") cat "$APK_ROOT/installed" ;;
 "info -e")
 	case "$3" in
 	linux-virt) [ -e "$APK_ROOT/boot/vmlinuz-virt" ] ;;
@@ -271,6 +272,7 @@ case "$1 $2" in
 "logs popcan") printf 'time=x level=INFO msg=listening addr=:8080\n%s\n' "$LINK" ;;
 "pull -q") [ "${OFFLINE:-}" != 1 ] ;;
 "image exists") [ "${KEPT:-}" = 1 ] ;;
+"run --rm") [ "${NOJOIN:-}" != 1 ] ;;
 "create "*)
 	case "$*" in *"-p :"*) exit 125 ;; esac
 	[ "${REFUSED:-}" != 1 ]

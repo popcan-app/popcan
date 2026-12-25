@@ -20,6 +20,9 @@ labelled() { podman ps -a --filter "label=$1" --format "$2"; }
 remove() { labelled "$1" '{{.ID}}' | xargs -r podman rm -f -v >/dev/null; }
 
 rm -f "$root/etc/local.d/popcan-first.start"
+ROLE="${ROLE:-}"
+# It could put a helper back while the containers go.
+[ "$ROLE" != helper ] || rc-service -q popcan-wishes stop >/dev/null 2>&1 || true
 tunnel="$(labelled app.popcan.tunnel '{{.ID}}')"
 helpers="$(labelled app.popcan.tunnel.role=helper '{{.Image}}'; labelled app.popcan.voice '{{.Image}}')"
 for name in popcan popcan-new popcan-before; do
@@ -35,9 +38,11 @@ remove app.popcan.agent
 remove app.popcan.runner
 remove app.popcan.backup.role=helper
 remove app.popcan.backup
+[ "$ROLE" != helper ] || say "remove this machine in the panel of its Popcan too; it cannot tell it any more"
 [ -z "$tunnel" ] || say "the tunnel and its DNS records stay in your Cloudflare account; delete them there"
 
 if [ -z "$purge" ]; then
+	[ "$ROLE" != helper ] || rc-service -q popcan-wishes start >/dev/null 2>&1 || true
 	say "removed the server, the phone and the containers of agents; $DATA, the phone's data and the agents' sign-in stay"
 	say "popcan-server brings Popcan back, popcan-uninstall --purge removes the rest"
 	exit 0
@@ -61,19 +66,21 @@ images | awk '{ print $3 }' | sort -u | while read -r image; do
 	podman image rm "$image" >/dev/null 2>&1 || true
 done
 
-if [ -f "$DATA/popcan.db" ]; then
+if [ "$ROLE" = helper ] && [ -d "$DATA/machine" ] || [ -f "$DATA/popcan.db" ]; then
 	rm -rf "$DATA" || say "$DATA could not be removed whole"
 elif [ -d "$DATA" ]; then
 	say "$DATA holds no popcan.db, so it stays; remove it yourself if it is Popcan's"
 fi
+rc-update -q del popcan-wishes default >/dev/null 2>&1 || true
 swapoff /dev/zram0 2>/dev/null || true
 rc-service -q podman-sock stop >/dev/null 2>&1 || true
 rc-update -q del podman-sock default >/dev/null 2>&1 || true
-rm -f "$conf" "$conf.address" "$root/var/log/popcan-setup.log" \
+rm -f "$conf" "$conf.address" "$conf.image" "$root/etc/init.d/popcan-wishes" "$root/run/popcan-engine" "$root/var/log/popcan-setup.log" \
 	"$root/etc/local.d/popcan-memory.start" "$root/etc/modules-load.d/popcan.conf" "$root/etc/init.d/podman-sock" \
 	"$root/etc/periodic/hourly/popcan-logs" "$root/etc/periodic/hourly/popcan-clean" "$root/var/lib/misc/popcan-clean" \
 	"$root/etc/containers/containers.conf.d/popcan-engine.conf" "$root/etc/containers/containers.conf.d/popcan-logs.conf" \
 	"$root/etc/containers/registries.conf.d/popcan.conf" "$root/etc/ssh/sshd_config.d/popcan.conf" \
 	"$root/usr/local/sbin/docker" "$root/usr/local/sbin/popcan-memory" "$root/usr/local/sbin/popcan-podman-sock" \
+	"$root/usr/local/sbin/popcan-join" "$root/usr/local/sbin/popcan-wishes" \
 	"$root/usr/local/sbin/popcan-server" "$root/usr/local/sbin/popcan-uninstall"
 say "removed Popcan with all its data; the packages, the kernel and its option psi=1 stay"

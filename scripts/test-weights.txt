@@ -37,6 +37,7 @@
 16 github.com/popcan-app/popcan/internal/wallet
 15 github.com/popcan-app/popcan/internal/usage
 15 github.com/popcan-app/popcan/internal/vault
+15 github.com/popcan-app/popcan/internal/machines/helper
 15 github.com/popcan-app/popcan/internal/machines/machinetest
 8 github.com/popcan-app/popcan/internal/machines/remote
 14 github.com/popcan-app/popcan/internal/deviceapi

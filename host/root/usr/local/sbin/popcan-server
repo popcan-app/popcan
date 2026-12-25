@@ -1,23 +1,32 @@
 #!/bin/sh
+# popcan-server starts the server of this machine, or its helper, on the newest image. popcan-server CONF DIGEST puts a
+# helper on that one; CONF.image then keeps it.
 set -eu
 conf="${1:-/etc/conf.d/popcan}"
+digest="${2:-}"
+ROLE=
 # shellcheck disable=SC1090
 . "$conf"
 say() { printf 'popcan: %s\n' "$*"; }
 die() { say "$*" >&2; exit 1; }
 
-case "$LISTEN" in
-*:[0-9]*) ;;
-*) die "LISTEN must look like :8080 or 127.0.0.1:8080" ;;
-esac
-address="${LISTEN%:*}"
-# Without an address Podman also listens on IPv6, where the container has none, and such connections would hang.
-address="${address:-0.0.0.0}"
-port="${LISTEN##*:}"
+if [ "$ROLE" = helper ]; then
+	[ -n "$digest" ] || [ ! -f "$conf.image" ] || digest="$(cat "$conf.image")"
+	[ -z "$digest" ] || IMAGE="ghcr.io/popcan-app/popcan@$digest"
+else
+	case "$LISTEN" in
+	*:[0-9]*) ;;
+	*) die "LISTEN must look like :8080 or 127.0.0.1:8080" ;;
+	esac
+	address="${LISTEN%:*}"
+	# Without an address Podman also listens on IPv6, where the container has none, and such connections would hang.
+	address="${address:-0.0.0.0}"
+	port="${LISTEN##*:}"
+fi
 
 # Files of somebody else in a folder without Popcan's database mean that DATA names the wrong one.
 foreign() { find "$DATA" -xdev -path "$DATA/lost+found" -prune -o ! -path "$DATA" ! -user 65532 "$@"; }
-if [ -d "$DATA" ] && [ ! -f "$DATA/popcan.db" ]; then
+if [ -d "$DATA" ] && [ ! -f "$DATA/popcan.db" ] && [ ! -d "$DATA/machine" ]; then
 	first="$(foreign -print | head -n 1)"
 	[ -z "$first" ] || die "$DATA holds no popcan.db but files of another user, such as $first; set DATA in $conf to a folder for Popcan alone"
 fi
@@ -30,28 +39,34 @@ localhost/*) ;;
 	;;
 esac
 
-mkdir -p "$DATA" "$DATA-places"
+mkdir -p "$DATA"
 chmod 0700 "$DATA"
 
-reach="${ADDRESS:-$address}"
-[ "$reach" != 0.0.0.0 ] || reach="$(ip -4 route get 192.0.2.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')"
-reach="${reach:-127.0.0.1}"
-printf '%s:%s\n' "$reach" "$port" >"$conf.address"
-
-set -- --replace --name popcan-new --restart unless-stopped -p "$address:$port:8080" \
+set -- --replace --name popcan-new --restart unless-stopped \
 	--log-driver k8s-file --log-opt max-size=512k \
 	--cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m \
 	--group-add "$(getent group docker | cut -d: -f3)" \
-	-v /run/podman:/run/podman -v "$DATA:/data" -v "$DATA-places:/var/lib/popcan-places" -v "$conf:/etc/conf.d/popcan:ro" -v "$conf.address:/etc/conf.d/popcan.address:ro" \
-	-e "POPCAN_APP_LINK=${APP_LINK:-on}"
-[ -z "$PAGES_PORT" ] || set -- "$@" -p "$address:$PAGES_PORT:8081"
-[ -z "$CALL_PORT" ] || set -- "$@" -p "0.0.0.0:$CALL_PORT:$CALL_PORT/udp"
-[ -z "$GIT_PORT" ] || set -- "$@" -p "0.0.0.0:$GIT_PORT:$GIT_PORT"
-podman create "$@" "$IMAGE" >/dev/null || die "the server could not be made; nothing changed"
+	-v /run/podman:/run/podman -v "$DATA:/data"
+if [ "$ROLE" != helper ]; then
+	mkdir -p "$DATA-places"
+	reach="${ADDRESS:-$address}"
+	[ "$reach" != 0.0.0.0 ] || reach="$(ip -4 route get 192.0.2.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')"
+	reach="${reach:-127.0.0.1}"
+	printf '%s:%s\n' "$reach" "$port" >"$conf.address"
+	set -- "$@" -p "$address:$port:8080" \
+		-v "$DATA-places:/var/lib/popcan-places" -v "$conf:/etc/conf.d/popcan:ro" -v "$conf.address:/etc/conf.d/popcan.address:ro" \
+		-e "POPCAN_APP_LINK=${APP_LINK:-on}"
+	[ -z "$PAGES_PORT" ] || set -- "$@" -p "$address:$PAGES_PORT:8081"
+	[ -z "$CALL_PORT" ] || set -- "$@" -p "0.0.0.0:$CALL_PORT:$CALL_PORT/udp"
+	[ -z "$GIT_PORT" ] || set -- "$@" -p "0.0.0.0:$GIT_PORT:$GIT_PORT"
+fi
+command=
+[ "$ROLE" != helper ] || command=helper
+podman create "$@" "$IMAGE" $command >/dev/null || die "the server could not be made; nothing changed"
 
-# A run that was cut off leaves the last server that worked as popcan-before.
+# A run that was cut off leaves the last server that worked as popcan-before. A new helper has not shown yet that it works.
 if podman container exists popcan-before; then
-	if [ "$(podman container inspect -f '{{.State.Running}}' popcan 2>/dev/null)" = true ]; then
+	if [ "$ROLE" != helper ] && [ "$(podman container inspect -f '{{.State.Running}}' popcan 2>/dev/null)" = true ]; then
 		podman rm -f popcan-before >/dev/null
 	else
 		! podman container exists popcan || podman rm -f popcan >/dev/null
@@ -68,7 +83,17 @@ fi
 podman rename popcan-new popcan
 chown 65532:65532 "$DATA"
 foreign -exec chown -h 65532:65532 {} +
-if ! podman start popcan >/dev/null; then
+ready() {
+	i=0
+	until podman logs popcan 2>&1 | grep -qE 'msg=(listening|waiting) '; do
+		i=$((i + 1))
+		[ "$i" -lt 60 ] || return 1
+		sleep 1
+	done
+}
+# Nobody may be near a helper to mend it, so it also goes back when the new one starts and says nothing.
+starts() { podman start popcan >/dev/null && { [ "$ROLE" != helper ] || ready; }; }
+if ! starts; then
 	[ -n "$before" ] || die "the server did not start; mend $conf and run popcan-server again"
 	podman rm -f popcan >/dev/null
 	podman rename popcan-before popcan
@@ -77,12 +102,16 @@ if ! podman start popcan >/dev/null; then
 fi
 [ -z "$before" ] || podman rm -f popcan-before >/dev/null
 
-i=0
-until podman logs popcan 2>&1 | grep -q 'msg=listening '; do
-	i=$((i + 1))
-	[ "$i" -lt 60 ] || die "the server does not answer; see: podman logs popcan"
-	sleep 1
-done
+if [ "$ROLE" = helper ]; then
+	[ -z "$digest" ] || printf '%s\n' "$digest" >"$conf.image"
+	if [ -f "$DATA/machine/main.json" ]; then
+		say "this machine helps its Popcan"
+	else
+		say "the helper runs; make a code in the panel and run: popcan-join <address of the panel> <code>"
+	fi
+	exit 0
+fi
+ready || die "the server does not answer; see: podman logs popcan"
 podman exec popcan popcan doctor || true
 
 link="$(podman logs popcan 2>&1 | sed -n 's|.*\(/setup#[A-Za-z0-9_-]*\).*|\1|p' | tail -n 1)"

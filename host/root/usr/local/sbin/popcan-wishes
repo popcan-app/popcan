@@ -1,0 +1,40 @@
+#!/bin/sh
+# Carries out what the helper on this machine wishes of root. It may only name an image of Popcan by its digest; every
+# other word, link or file is passed over. popcan-wishes CONF once looks once.
+set -eu
+conf="${1:-/etc/conf.d/popcan}"
+once="${2:-}"
+tried=
+ROLE=
+# shellcheck disable=SC1090
+. "$conf"
+
+wish() {
+	[ ! -L "$DATA/host" ] && [ ! -L "$DATA/host/$1" ] && [ -f "$DATA/host/$1" ] || return 0
+	timeout 2 head -c 4096 "$DATA/host/$1" 2>/dev/null | tr '\000' '?' || true
+}
+
+image() {
+	want="$(wish image)"
+	case "$want" in
+	sha256:*[!0-9a-f]* | "$tried") return 0 ;;
+	sha256:*) [ "${#want}" = 71 ] || return 0 ;;
+	*) return 0 ;;
+	esac
+	[ "$want" != "$(cat "$conf.image" 2>/dev/null)" ] || return 0
+	# Cut off between two names, an update leaves the helper of before alone.
+	podman container exists popcan || podman container exists popcan-before || return 0
+	ref="ghcr.io/popcan-app/popcan@$want"
+	if ! podman pull -q "$ref" >/dev/null && ! podman image exists "$ref"; then
+		sleep 60
+		return 0
+	fi
+	tried="$want"
+	"$(dirname "$0")/popcan-server" "$conf" "$want" || true
+}
+
+while [ "$ROLE" = helper ]; do
+	image
+	[ -z "$once" ] || exit 0
+	sleep 2
+done

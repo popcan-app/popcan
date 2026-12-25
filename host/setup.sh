@@ -1,5 +1,6 @@
 #!/bin/sh
 # Makes a fresh Alpine 3.25 the machine Popcan runs on: one run, one restart, then the server is up.
+# setup.sh --helper makes it a machine that helps a Popcan elsewhere; popcan-join then takes it there.
 set -eu
 umask 022
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -73,16 +74,44 @@ install_packages() {
 # install_files brings Popcan's files up to date and keeps the owner's settings.
 install_files() {
 	cp -R "$here/root/." "$1/"
-	[ -e "$1/etc/conf.d/popcan" ] || cp "$here/popcan.conf" "$1/etc/conf.d/popcan"
+	[ -e "$1/etc/conf.d/popcan" ] || cp "$here/${2:-popcan}.conf" "$1/etc/conf.d/popcan"
 }
+
+# check_role keeps a server from becoming a helper by a slip, and the other way round.
+check_role() {
+	[ -e "$1/etc/conf.d/popcan" ] || return 0
+	is=popcan
+	! grep -qx 'ROLE=helper' "$1/etc/conf.d/popcan" || is=helper
+	[ "$is" = "$2" ] || die "this machine is set up as a $([ "$is" = helper ] && echo "helper; run setup.sh --helper" || echo "server; a helper needs a machine of its own")"
+}
+
+# engine_state is what Podman reads when it starts. It holds a container's start and calls to the phone back while it
+# restarts, so it only does when this changed.
+engine_state() {
+	{
+		apk info -v 2>/dev/null | grep -E '^(podman|crun|catatonit|netavark|aardvark-dns|conmon)-' || true
+		cat "$1/etc/conf.d/podman" "$1"/etc/containers/*.conf "$1"/etc/containers/*.conf.d/* 2>/dev/null || true
+	} | sha256sum
+}
+
+# engine_changed compares with the state Podman was last started with. Without that note it was started at boot.
+engine_changed() { [ "$(engine_state "$1")" != "$(cat "$1/run/popcan-engine" 2>/dev/null)" ]; }
 
 main() {
 	[ "$(id -u)" = 0 ] || die "run as root"
+	role=popcan
+	case "${1:-}" in
+	"") ;;
+	--helper) role=helper ;;
+	*) die "usage: setup.sh [--helper]" ;;
+	esac
 	check_system
 	check_fresh ""
+	check_role "" "$role"
+	[ -e /run/popcan-engine ] || engine_state "" >/run/popcan-engine
 	say "installing the packages"
 	install_packages ""
-	install_files ""
+	install_files "" "$role"
 	: >/etc/containers/nodocker
 	addgroup -S docker 2>/dev/null || true
 	sed -i '/^rc_cgroup_mode=/d' /etc/rc.conf
@@ -90,12 +119,17 @@ main() {
 	rc-update -q add cgroups boot
 	rc-update -q add modules boot
 	for s in podman podman-sock crond local; do rc-update -q add "$s" default; done
+	[ "$role" != helper ] || rc-update -q add popcan-wishes default
 	boot_options ""
 	if ! kernel_ready /proc || [ ! -d "/lib/modules/$(uname -r)" ]; then
 		cp "$here/first.start" /etc/local.d/popcan-first.start
 		chmod 0755 /etc/local.d/popcan-first.start
 		sync
-		say "restarting now; the server starts by itself and writes its link to the console and to /var/log/popcan-setup.log"
+		if [ "$role" = helper ]; then
+			say "restarting now; after that run popcan-join here with the code from the panel"
+		else
+			say "restarting now; the server starts by itself and writes its link to the console and to /var/log/popcan-setup.log"
+		fi
 		nohup sh -c 'sleep 3; reboot' >/dev/null 2>&1 &
 		exit 0
 	fi
@@ -104,9 +138,18 @@ main() {
 	/usr/local/sbin/popcan-memory
 	rc-service -q crond start
 	rc-service -q syslog restart # and crond with it
-	rc-service -q podman restart
+	if engine_changed "" || ! rc-service -q podman status >/dev/null 2>&1; then
+		rc-service -q podman restart
+		engine_state "" >/run/popcan-engine
+	fi
 	rc-service -q podman-sock restart
-	exec /usr/local/sbin/popcan-server
+	[ "$role" = helper ] || exec /usr/local/sbin/popcan-server
+	# popcan-wishes runs popcan-server too, and two at once would mix up the containers.
+	rc-service -q popcan-wishes stop || true
+	failed=0
+	/usr/local/sbin/popcan-server || failed=1
+	rc-service -q popcan-wishes start
+	exit "$failed"
 }
 
 main "$@"

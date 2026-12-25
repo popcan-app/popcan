@@ -5,6 +5,7 @@ The machine Popcan runs on: Alpine 3.25 on a server or virtual machine of its ow
 | File              | What it is                                                                                                                    |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | `setup.sh`        | makes a fresh Alpine 3.25 that machine; run again, it brings the files and packages up to date and keeps `/etc/conf.d/popcan` |
+| `helper.conf`     | becomes `/etc/conf.d/popcan` with `setup.sh --helper`: a machine that works for a Popcan elsewhere                            |
 | `packages`        | what it installs                                                                                                              |
 | `root/`           | files copied to `/` as they are                                                                                               |
 | `popcan.conf`     | becomes `/etc/conf.d/popcan`: address, ports, data directory and image of the server                                          |
@@ -18,6 +19,7 @@ The machine Popcan runs on: Alpine 3.25 on a server or virtual machine of its ow
 2. It installs the packages, with `linux-lts` instead of `linux-virt`, which has no binder, and copies `root/`. A machine that came with `linux-virt` is a virtual one, so it gets `linux-firmware-none` and none of the firmware for real hardware. Its device trees go too: they take 83 MB of a `/boot` of 212 MB on arm64, and the next kernel would find no room.
 3. It adds `psi=1` to the kernel's command line, which Android's low-memory killer needs, and sets the boot menu to one second (limine, GRUB or extlinux).
 4. A kernel without PSI or binder means one restart, by itself; so does a newer kernel when it is run again. `/etc/local.d/popcan-first.start` then runs `popcan-server` until it works, every 30 seconds, writes its output to the console and to `/var/log/popcan-setup.log`, readable by root only, and is gone afterwards.
+5. When it is run again it restarts Podman only if the packages or settings of the engine changed since Podman was started, because the phone's API is away for some seconds then.
 
 The setup link in that output is a secret until the owner exists. The server downloads the phone's image itself as soon as it runs, and the panel shows how far that is.
 
@@ -32,6 +34,23 @@ The container has no capability, `no-new-privileges` and a read-only root. It ca
 Podman's OpenRC service starts the container at every boot, and the server starts the phone. The container mounts `/run/podman` and not the socket, for the reason below.
 
 `popcan-server` writes the address and port the panel has in the home network to `/etc/conf.d/popcan.address` and shows that file to the container, so that `popcan setup-link` and `popcan recover-link` print a link that opens on another computer. Run it again when the machine gets another address. `ADDRESS` in the settings replaces that address: `lima.yaml` sets it to `localhost`, since the virtual machine's own address opens nowhere else.
+
+## A machine that helps another one
+
+`setup.sh --helper` makes the same machine with `ROLE=helper` in `/etc/conf.d/popcan`, and the role stays: neither kind is set up again as the other. `popcan-server` then starts `popcan helper` in the same container, with the same limits and the same socket of Podman, but without a published port, an address or a setup link. Until it joins, the container waits.
+
+`popcan-join <address of the panel> <code>` runs `popcan helper join` once and then `popcan-server`. A helper that already runs here stops first and comes back when the join fails. The new one begins with the image of the settings, whatever a Popcan before had chosen.
+
+**Wishes.** The helper cannot act as root on the machine. It writes files into `host/` of the data directory, and `popcan-wishes`, a supervised loop of root, looks at them every 2 seconds. It opens only regular files, no links, takes at most 4 KiB, and carries out only what has exactly the known form:
+
+| File                | What it may say                                       | What root does                               |
+| ------------------- | ----------------------------------------------------- | -------------------------------------------- |
+| `image`             | a digest, `sha256:` and 64 characters                 | `popcan-server` with that image of Popcan    |
+| `apps`, `addresses` | `on` or `off`; addresses of the machine, one per line | nothing yet: the engine for apps is not here |
+
+The image always comes from `ghcr.io/popcan-app/popcan`; the wish names no other place. What cannot be downloaded is tried again every minute, and the helper runs on meanwhile. A new helper has 60 seconds to say that it works. Otherwise the one before it comes back, since nobody may be near the machine to mend it, and the same digest is not tried again until the loop starts anew. The digest that worked is in `/etc/conf.d/popcan.image` and stays for later runs of `popcan-server`.
+
+`popcan-uninstall` works as on a server. It cannot tell the main machine, so the owner removes the helper in the panel too.
 
 ## Podman's socket
 
