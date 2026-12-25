@@ -46,7 +46,7 @@ type UpdateOptions struct {
 	Pause time.Duration
 }
 
-// Updates are the newer versions Play has of apps that came from it. It asks about once a day, in batches.
+// Updates are the newer versions Play has of apps that came from it. It asks once in each service time and when the owner wants it, in batches.
 type Updates struct {
 	o    UpdateOptions
 	work sync.Mutex

@@ -2037,7 +2037,7 @@
           },
           "store": {
             "$ref": "#/components/schemas/StoreCheck",
-            "description": "Google Play, which is asked about once a day and only about the apps that came from it"
+            "description": "Google Play, which is asked in service time and after Check now, only about the apps that came from it"
           }
         },
         "required": [

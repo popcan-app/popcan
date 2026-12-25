@@ -556,7 +556,7 @@ export type AppUpdates = {
   items: AppUpdateView[]
   /** How many sources are looked at; none means no updates can be found */
   sources: number
-  /** Google Play, which is asked about once a day and only about the apps that came from it */
+  /** Google Play, which is asked in service time and after Check now, only about the apps that came from it */
   store?: StoreCheck
 }
 

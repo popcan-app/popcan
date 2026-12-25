@@ -598,7 +598,7 @@ type AppUpdates struct {
 	Auto      bool            `json:"auto" doc:"The setting apps.updates: they install by themselves at night, or the owner is told"`
 	CheckedAt int64           `json:"checkedAt,omitempty"`
 	Sources   int             `json:"sources" doc:"How many sources are looked at; none means no updates can be found"`
-	Store     *StoreCheck     `json:"store,omitempty" doc:"Google Play, which is asked about once a day and only about the apps that came from it"`
+	Store     *StoreCheck     `json:"store,omitempty" doc:"Google Play, which is asked in service time and after Check now, only about the apps that came from it"`
 	Items     []AppUpdateView `json:"items"`
 	Files     []AppFromFile   `json:"files" doc:"Apps whose version came from a file and that no source has a newer one for, so the owner brings their updates"`
 }
