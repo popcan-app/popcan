@@ -1,96 +1,105 @@
-import { Button, Field, IconTile, Textarea } from "@popcan/ui"
-import { Lock, SlidersHorizontal } from "lucide-react"
-import { useState } from "react"
+import { Field, Textarea } from "@popcan/ui"
+import { useId, useState } from "react"
 import { settingsPut, settingsReset, type AgentStatus, type Setting } from "../../api/api.gen"
 import { t } from "../../i18n"
+import { ErrorLine, useAct } from "../../lib/act"
 import { ConfirmDelete } from "../../lib/confirm-delete"
 import { ruleCount } from "../agent-model"
+import { Dlg, DlgActions } from "./quiet"
 
-const errText = (err: unknown) => (err instanceof Error && err.message ? err.message : t("app.error"))
-
+/** What every agent is told first: Popcan's own rules to read, and the owner's to write. */
 export function PromptRules({
   setting,
   status,
+  form,
   onSaved,
 }: {
   setting: Setting | undefined
   status: AgentStatus | undefined
+  form?: string
   onSaved: () => void
 }) {
   const saved = setting?.value ?? ""
   const [draft, setDraft] = useState<string | null>(null)
-  const [error, setError] = useState<string>()
+  const { error, act } = useAct(() => undefined)
   const rules = draft ?? saved
-  const run = (p: Promise<unknown>) => {
-    setError(undefined)
-    p.then(onSaved).catch((err: unknown) => setError(errText(err)))
-  }
   return (
-    <section aria-labelledby="prompt-rules" className="grid min-w-0 gap-2.5">
-      <h2 id="prompt-rules" className="mx-1 text-2xs font-semibold text-muted-foreground">
-        {t("agent.rules.title")}
-      </h2>
-      <div className="squircle grid min-w-0 gap-2.5 rounded-2xl bg-muted/40 px-3.5 py-3 shadow-raise">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <IconTile icon={<Lock />} />
-          <div className="grid min-w-0 flex-1">
-            <span className="truncate text-sm font-semibold">{t("agent.rules.popcan.title")}</span>
-            <span className="truncate text-2xs text-muted-foreground">{t("agent.rules.popcan.subtitle")}</span>
-          </div>
-        </div>
-        <pre
-          dir="auto"
-          className="min-w-0 rounded-lg bg-hover px-3 py-2.5 font-sans text-xs leading-relaxed whitespace-pre-wrap text-foreground/80 [overflow-wrap:anywhere] select-text"
-        >
-          {status?.popcanRules}
-        </pre>
-      </div>
-      <div className="squircle grid min-w-0 gap-2.5 rounded-2xl bg-surface px-3.5 py-3 shadow-raise">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <IconTile icon={<SlidersHorizontal />} tone="agent" />
-          <div className="grid min-w-0 flex-1">
-            <span className="truncate text-sm font-semibold">{t("agent.rules.yours.title")}</span>
-            <span className="truncate text-2xs text-muted-foreground">{t("agent.rules.yours.subtitle")}</span>
-          </div>
-          <ConfirmDelete
-            label={t("agent.data.actions.reset")}
-            question={t("agent.rules.yours.resetQuestion")}
-            disabled={!setting || (!rules && !saved)}
-            onConfirm={() => {
-              setDraft(null)
-              run(settingsReset({ key: "agent.rules" }))
-            }}
-          />
-          <Button
-            size="sm"
-            disabled={!setting || draft === null || draft === saved}
-            onClick={() => run(settingsPut({ key: "agent.rules" }, { value: rules }).then(() => setDraft(null)))}
-          >
-            {t("common.action.save")}
-          </Button>
-        </div>
+    <>
+      <form
+        id={form}
+        onSubmit={(e) => {
+          e.preventDefault()
+          act("save", () => settingsPut({ key: "agent.rules" }, { value: rules }).then(onSaved))
+        }}
+      >
         <Field
           label={t("agent.rules.yours.title")}
-          hideLabel
-          error={error}
-          description={
-            <span className="flex min-w-0 flex-wrap items-center gap-1.5 text-2xs">
-              <span className="tabular-nums">{t("agent.rules.yours.count", { count: ruleCount(rules) })}</span>
-            </span>
-          }
+          description={t("agent.rules.yours.count", { count: ruleCount(rules) })}
         >
           <Textarea
-            rows={6}
+            rows={5}
             dir="auto"
             spellCheck
             maxLength={4000}
             disabled={!setting}
             value={rules}
             onChange={(e) => setDraft(e.target.value)}
-            className="min-h-30 text-xs leading-relaxed"
           />
         </Field>
+      </form>
+      <ErrorLine text={error} />
+      <div>
+        <ConfirmDelete
+          label={t("agent.rules.yours.reset")}
+          question={t("agent.rules.yours.resetQuestion")}
+          disabled={!setting || (!rules && !saved)}
+          onConfirm={() => act("reset", () => settingsReset({ key: "agent.rules" }).then(onSaved))}
+        />
       </div>
-    </section>
+      {status?.popcanRules && (
+        <details className="min-w-0 border-t border-border pt-3 text-sm">
+          <summary className="cursor-pointer font-medium max-md:py-2">{t("agent.rules.popcan.title")}</summary>
+          <p className="pt-1 text-xs text-muted-foreground">{t("agent.rules.popcan.subtitle")}</p>
+          <pre
+            dir="auto"
+            className="pt-2 font-sans text-xs leading-relaxed whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere] select-text"
+          >
+            {status.popcanRules}
+          </pre>
+        </details>
+      )}
+    </>
+  )
+}
+
+export function RulesDialog({
+  setting,
+  status,
+  onClose,
+  onSaved,
+}: {
+  setting: Setting | undefined
+  status: AgentStatus | undefined
+  onClose: () => void
+  onSaved: () => void
+}) {
+  const form = useId()
+  return (
+    <Dlg
+      onClose={onClose}
+      title={t("agent.rules.title")}
+      description={t("agent.rules.yours.subtitle")}
+      footer={<DlgActions onCancel={onClose} form={form} label={t("common.action.save")} disabled={!setting} />}
+    >
+      <PromptRules
+        setting={setting}
+        status={status}
+        form={form}
+        onSaved={() => {
+          onSaved()
+          onClose()
+        }}
+      />
+    </Dlg>
   )
 }

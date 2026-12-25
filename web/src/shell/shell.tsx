@@ -12,6 +12,7 @@ import { useDebounced } from "../lib/use-debounced"
 import { asksForNew } from "../pages/skills-address"
 import { openCommandPalette } from "./commands"
 import { InboxBell } from "./inbox-bell"
+import { PausedLine } from "./paused"
 import { modeOf, pageOfMode, type SectionId } from "./sections"
 import { Account, Develop, Everyday, usePins } from "./sidebar"
 import { PageSlotsContext } from "./slots"
@@ -123,6 +124,8 @@ export function Shell({
               <ConnectionBanner {...kitProps.connectionBanner} onRetry={shell.reload}>
                 {shell.updated ? t("shell.connection.since", { time: clock(shell.updated / 1000) }) : undefined}
               </ConnectionBanner>
+            ) : status?.prefs?.["agents.work"] === "false" ? (
+              <PausedLine go={go} />
             ) : undefined
           }
           header={<div ref={setHeader} className="contents" />}

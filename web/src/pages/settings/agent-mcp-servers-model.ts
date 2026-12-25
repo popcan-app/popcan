@@ -92,3 +92,12 @@ export function overLimit(s: Pick<ExternalServer, "enabled" | "reach">, tool: Ex
 export function schemaText(schema: unknown): string {
   return JSON.stringify(schema ?? {}, null, 2)
 }
+
+export type ToolUse = "off" | "ask" | "free"
+
+/** What agents may do with a tool, in one word. */
+export const toolUse = (tool: Pick<ExternalTool, "enabled" | "ask">): ToolUse =>
+  tool.enabled ? (tool.ask ? "ask" : "free") : "off"
+
+export const toolPatch = (use: ToolUse): { enabled: boolean; ask?: boolean } =>
+  use === "off" ? { enabled: false } : { enabled: true, ask: use === "ask" }

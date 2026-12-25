@@ -9,6 +9,8 @@ import {
   serverNameOk,
   serverStatus,
   serverUrlOk,
+  toolUse,
+  toolPatch,
 } from "./agent-mcp-servers-model"
 
 const tool = {
@@ -90,4 +92,13 @@ describe("MCP servers", () => {
     )
     expect(schemaText(undefined)).toBe("{}")
   })
+})
+
+test("one word stands for whether a tool is on and asks", () => {
+  for (const use of ["ask", "free"] as const) {
+    const patch = toolPatch(use)
+    expect(toolUse({ enabled: patch.enabled, ask: patch.ask ?? false })).toBe(use)
+  }
+  expect(toolUse({ enabled: false, ask: true })).toBe("off")
+  expect(toolPatch("off")).toEqual({ enabled: false })
 })

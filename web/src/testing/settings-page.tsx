@@ -13,13 +13,22 @@ export interface Asked {
 type Answer = unknown
 
 export class Refusal {
-  constructor(
-    readonly status: number,
-    readonly body: Record<string, unknown> = {},
-  ) {}
+  readonly status: number
+  readonly body: Record<string, unknown>
+
+  constructor(status: number, body: Record<string, unknown> = {}) {
+    this.status = status
+    this.body = body
+  }
 }
 
 const NOW = new Date(2026, 11, 5, 15, 0).getTime()
+
+const json = (body: unknown, status = 200) =>
+  new Response(status === 204 ? null : JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  })
 
 /** One page of Settings with a server of answers: "GET /api/v1/x" gives a value, a function of the request or a Refusal. */
 export function openPage(
@@ -41,11 +50,6 @@ export function openPage(
     addEventListener: () => {},
     removeEventListener: () => {},
   })) as unknown as typeof window.matchMedia
-  const json = (body: unknown, status = 200) =>
-    new Response(status === 204 ? null : JSON.stringify(body), {
-      status,
-      headers: { "Content-Type": "application/json" },
-    })
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : String(input), "http://localhost")
     const method = init?.method ?? "GET"
@@ -53,13 +57,9 @@ export function openPage(
     if (method !== "GET") asked.push({ method, path: url.pathname, body })
     if (url.pathname === "/api/v1/settings")
       return json(
-        [...values].map(([key, v]) => ({
-          key,
-          kind: "string",
-          group: "x",
-          isSet: true,
-          ...(typeof v === "string" ? { value: v } : v),
-        })),
+        [...values].map(([key, v]) =>
+          Object.assign({ key, kind: "string", group: "x", isSet: true }, typeof v === "string" ? { value: v } : v),
+        ),
       )
     const key = /^\/api\/v1\/settings\/(.+)$/.exec(url.pathname)?.[1]
     if (key && !(`${method} ${url.pathname}` in answers)) {

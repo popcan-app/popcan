@@ -84,10 +84,16 @@ const PRESETS: Record<Preset, Readonly<Record<string, string>>> = {
 
 export type Change = readonly [key: string, value: string]
 
-/** What a button changes, leaving out what is set already. */
-export function presetChanges(settings: ReadonlyMap<string, Setting>, preset: Preset): Change[] {
-  return Object.entries(PRESETS[preset]).filter(([k, v]) => settings.get(k)?.value !== v)
+export type Answers = (key: string) => string
+
+/** What a set of ready answers changes, leaving out what is set already. */
+export function presetChanges(answers: Answers, preset: Preset): Change[] {
+  return Object.entries(PRESETS[preset]).filter(([k, v]) => answers(k) !== v)
 }
+
+/** The set the present answers are, or undefined for a mix of the owner's own. */
+export const presetOf = (answers: Answers): Preset | undefined =>
+  (["ask", "alone"] as const).find((p) => presetChanges(answers, p).length === 0)
 
 /** How the steps of an agent that no question names go: they wait unless agents both send and delete on their own. */
 export function stepsLabel(settings: ReadonlyMap<string, Setting>): MessageKey {
