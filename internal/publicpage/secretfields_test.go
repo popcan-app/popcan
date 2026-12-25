@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 const maker = "const x = make();\n"
@@ -26,6 +27,7 @@ func TestWhatAPageAsksForIsToldApart(t *testing.T) {
 		`r.current.type = on ? "text" : "password"`:                    {SecretPassword},
 		`let t = "text"; t = "password"; x("input",{type:t})`:          {SecretPassword},
 		`const p = {type:"text"}; p.type = f(); x("input",{...p})`:     {SecretPassword, SecretCard},
+		`(0, r.jsx)("input",{type:f()})`:                               {SecretPassword},
 		`this is no script`:                                            {SecretPassword, SecretCard},
 	} {
 		if got := SecretKinds(maker + code); !slices.Equal(got, want) {
@@ -44,6 +46,24 @@ func TestAScriptThatGoesRoundIsNotKnown(t *testing.T) {
 	} {
 		if got := SecretKinds(maker + code); !slices.Contains(got, SecretPassword) {
 			t.Errorf("%.60s: %v", code, got)
+		}
+	}
+}
+
+func TestAHugeScriptNeitherEndsTheServerNorHoldsItUp(t *testing.T) {
+	t.Parallel()
+	for name, code := range map[string]string{
+		"sum":   "y = a" + strings.Repeat("+a", 1<<21-1<<10),
+		"chain": "y = a" + strings.Repeat(".a", 1<<21-1<<10),
+		"fields": `const o0 = c ? o : o;` + strings.Repeat(`const o1 = c ? o0.q : o0.r, o2 = c ? o1.q : o1.r, o3 = c ? o2.q : o2.r;`, 20) +
+			strings.Repeat(`x("input",{type:o3.k});`, 20_000),
+	} {
+		start := time.Now()
+		if got := SecretKinds(maker + code); !slices.Contains(got, SecretPassword) {
+			t.Errorf("%s: %v", name, got)
+		}
+		if d := time.Since(start); d > time.Minute {
+			t.Errorf("%s took %s", name, d)
 		}
 	}
 }

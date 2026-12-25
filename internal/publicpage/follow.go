@@ -11,7 +11,7 @@ import (
 
 // follow gives everything v can be, as far as the script says. ok is false when it can be something else too.
 func (s *script) follow(v value, depth int) (all []value, ok bool) {
-	if s.work++; depth > maxFollow || s.work > maxWork {
+	if !s.spend(1) || depth > maxFollow {
 		return nil, false
 	}
 	depth++
@@ -90,10 +90,10 @@ func (s *script) followExpr(v value, depth int) ([]value, bool) {
 		}
 		texts, ok := []string{""}, true
 		for i, e := range t.Elements {
-			texts = combined(texts, []string{e.Parsed.String()})
+			texts = s.combined(texts, []string{e.Parsed.String()})
 			if i < len(t.Expressions) {
 				more, known := s.strings(expr(t.Expressions[i], v.in), depth)
-				texts, ok = combined(texts, more), ok && known
+				texts, ok = s.combined(texts, more), ok && known
 			}
 		}
 		return textsOf(texts, ok)
@@ -102,7 +102,7 @@ func (s *script) followExpr(v value, depth int) ([]value, bool) {
 		case token.PLUS:
 			left, ok := s.strings(expr(t.Left, v.in), depth)
 			right, known := s.strings(expr(t.Right, v.in), depth)
-			return textsOf(combined(left, right), ok && known)
+			return textsOf(s.combined(left, right), ok && known)
 		case token.LOGICAL_AND:
 			all, ok := either(t.Right)
 			return append(all, nothing...), ok
@@ -195,7 +195,7 @@ func spreads(in []ast.Expression) bool {
 
 func (s *script) givenTo(held string, in *scope, at, depth int) ([]value, bool) {
 	b := in.find(held)
-	if s.work++; b == nil || b.changed || depth > maxFollow || s.work > maxWork {
+	if b == nil || b.changed || depth > maxFollow || !s.spend(len(b.uses)) {
 		return nil, false
 	}
 	var all []value
@@ -255,8 +255,12 @@ func (s *script) partOf(o value, key string, depth int) (now []value, ok bool) {
 	default:
 		return nil, false
 	}
+	props := o.e.(*ast.ObjectLiteral).Value
+	if !s.spend(len(props)) {
+		return nil, false
+	}
 	now, ok = absent, true
-	for _, p := range o.e.(*ast.ObjectLiteral).Value {
+	for _, p := range props {
 		switch p := p.(type) {
 		case *ast.PropertyShort:
 			if p.Name.Name.String() == key {
@@ -309,8 +313,11 @@ func (s *script) strings(v value, depth int) ([]string, bool) {
 	return out, ok && len(out) < maxTexts
 }
 
-func combined(a, b []string) []string {
+func (s *script) combined(a, b []string) []string {
 	var out []string
+	if !s.spend(len(a) * len(b) / 8) {
+		return nil
+	}
 	for _, x := range a {
 		for _, y := range b {
 			if len(out) < maxTexts && len(x)+len(y) < 200 {
@@ -366,7 +373,11 @@ func (s *script) makes(c call, makers map[*name]bool) bool {
 	if id, ok := c.Callee.(*ast.Identifier); ok {
 		return makers[c.in.find(id.Name.String())]
 	}
-	_, name := memberOf(c.Callee)
+	callee := c.Callee
+	if t, ok := callee.(*ast.SequenceExpression); ok {
+		callee = t.Sequence[len(t.Sequence)-1]
+	}
+	_, name := memberOf(callee)
 	return name == "createElement" || name == "jsx" || name == "jsxs"
 }
 

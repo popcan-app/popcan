@@ -29,9 +29,7 @@ func (k kinds) token(text string) {
 // script counts as one that asks for both.
 func SecretKinds(script string) []string {
 	k := kinds{}
-	if t, ok := readScript(script); ok {
-		t.fields(k)
-	} else {
+	if !k.read(script) {
 		k[SecretPassword], k[SecretCard] = true, true
 	}
 	out := []string{}
@@ -41,6 +39,19 @@ func SecretKinds(script string) []string {
 		}
 	}
 	return out
+}
+
+func (k kinds) read(script string) (ok bool) {
+	defer func() {
+		if recover() != nil {
+			ok = false
+		}
+	}()
+	t, ok := readScript(script)
+	if ok {
+		t.fields(k)
+	}
+	return ok
 }
 
 func isPassword(texts []string) bool {

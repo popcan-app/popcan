@@ -15,6 +15,9 @@ const (
 	maxFollow = 60
 	maxWork   = 20_000
 	maxTexts  = 64
+	// maxDepth keeps a script of one endless sum from filling the stack, which would end the server.
+	maxDepth = 5000
+	maxTotal = 2_000_000
 )
 
 type valueKind int
@@ -132,6 +135,16 @@ type script struct {
 	texts     []string
 	functions map[ast.Expression]*function
 	work      int
+	total     int
+	depth     int
+	deep      bool
+}
+
+// spend counts n steps of looking. It is false once a field, or the whole script, took too many.
+func (s *script) spend(n int) bool {
+	s.work += n
+	s.total += n
+	return s.work <= maxWork && s.total <= maxTotal
 }
 
 // readScript parses what a browser gets. Nothing of it runs.
@@ -147,6 +160,9 @@ func readScript(src string) (*script, bool) {
 	top := &scope{names: map[string]*name{}, fn: true}
 	for _, st := range p.Body {
 		s.walk(st, top)
+	}
+	if s.deep {
+		return nil, false
 	}
 	for _, u := range s.uses {
 		if b := u.in.find(u.n); b != nil {
@@ -401,9 +417,14 @@ var nodeType = reflect.TypeFor[ast.Node]()
 
 // walk goes through every part of a script and notes its names, calls, objects and texts.
 func (s *script) walk(n ast.Node, in *scope) {
-	if n == nil || reflect.ValueOf(n).IsNil() {
+	if n == nil || reflect.ValueOf(n).IsNil() || s.deep {
 		return
 	}
+	if s.depth++; s.depth > maxDepth {
+		s.deep = true
+		return
+	}
+	defer func() { s.depth-- }()
 	switch t := n.(type) {
 	case *ast.Identifier:
 		s.uses = append(s.uses, use{n: t.Name.String(), in: in, at: -2})
