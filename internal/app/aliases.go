@@ -30,8 +30,12 @@ func (s skillCodes) addressCaller(ctx context.Context) (toolbox.Caller, error) {
 		c.Draft = run.ID
 	}
 	r, err := s.a.Agents.Runs.Get(ctx, run.ID)
-	if err != nil || r.CallerKind == "token" || agent.ForClient(r.CallerKind, r.CallerID) {
+	if err != nil || r.CallerKind == "token" || agent.ForClient(r.CallerKind, r.CallerID) || r.CallerKind == "task" && r.CallerID != r.TaskID {
 		c.Client = cmp.Or(r.CallerID, "unknown")
+		by, byErr := s.a.runCaller(ctx, r)
+		c.Can = func(scope string) bool {
+			return err == nil && byErr == nil && scope == "mail.write" && by.Allow != nil && by.Allow("mail.send")
+		}
 	}
 	return c, nil
 }

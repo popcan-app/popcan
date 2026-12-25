@@ -99,7 +99,12 @@ func TestARefusalNeverGivesTheOwnersAddress(t *testing.T) {
 
 func skillRun(t *testing.T, a *App, w *work.Work, id, kind string, draft bool) context.Context {
 	t.Helper()
-	if err := a.Store.Q.InsertRun(t.Context(), db.InsertRunParams{ID: id, Ref: "shop.main", Skill: "shop", Function: "main", CallerKind: kind, CallerID: "c", Status: "running"}); err != nil {
+	return skillRunBy(t, a, w, id, kind, "c", draft)
+}
+
+func skillRunBy(t *testing.T, a *App, w *work.Work, id, kind, caller string, draft bool) context.Context {
+	t.Helper()
+	if err := a.Store.Q.InsertRun(t.Context(), db.InsertRunParams{ID: id, Ref: "shop.main", Skill: "shop", Function: "main", CallerKind: kind, CallerID: caller, Status: "running"}); err != nil {
 		t.Fatal(err)
 	}
 	return runs.With(work.With(t.Context(), w), runs.Running{ID: id, Skill: "shop", Draft: draft})
@@ -120,8 +125,28 @@ func TestASkillGetsTheAddressByTheSameRule(t *testing.T) {
 	if got, err := codes.Address(draft, skills.CommCaller{}, "new.example"); err != nil || got.Address != made.Address || got.New {
 		t.Fatalf("%+v %v", got, err)
 	}
-	if got, err := codes.Address(client, skills.CommCaller{}, "new.example"); err == nil {
-		t.Fatalf("a run for a client got what the client would not: %+v", got)
+	task := skillRun(t, a, w, "run_5", "task", false)
+	for _, run := range []context.Context{client, task} {
+		if got, err := codes.Address(run, skills.CommCaller{}, "new.example"); err == nil {
+			t.Fatalf("a run for a client got what the client would not: %+v", got)
+		}
+	}
+	before := len(cloud.Aliases())
+	reader, _, err := a.Auth.CreateAPIToken(t.Context(), "reads", []string{"codes.read"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, run := range []context.Context{client, task, skillRunBy(t, a, w, "run_6", "token", reader, false)} {
+		if got, err := codes.Address(run, skills.CommCaller{}, "fresh.example"); err == nil || len(cloud.Aliases()) != before {
+			t.Fatalf("a run for a client without the right made an alias: %+v %v", got, err)
+		}
+	}
+	writer, _, err := a.Auth.CreateAPIToken(t.Context(), "writes", []string{"codes.read", "mail.write"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := codes.Address(skillRunBy(t, a, w, "run_4", "token", writer, false), skills.CommCaller{}, "fresh.example"); err != nil || !got.New {
+		t.Fatalf("a run for a client with the right: %+v %v", got, err)
 	}
 	saveLogin(t, a, "asked.example", "me@example.com", vault.AccessAsk)
 	saveLogin(t, a, "two.example", "a@example.com", vault.AccessAll)
@@ -145,5 +170,26 @@ func TestAnAliasIsKeptWithoutStash(t *testing.T) {
 	}
 	if again, err := a.mailTools(nil).Address(t.Context(), builtinAgent, w, "new.example", ""); err != nil || again.Source != toolbox.AddressAlias || again.Address != made.Address || len(cloud.Aliases()) != 1 {
 		t.Fatalf("%+v %v", again, err)
+	}
+}
+
+func TestASavedAddressDoesNotWaitForTheAliasService(t *testing.T) {
+	t.Parallel()
+	a, _, w := aliasApp(t)
+	saveLogin(t, a, "one.example", "me@example.com", vault.AccessAll)
+	a.addresses.Lock()
+	defer a.addresses.Unlock()
+	done := make(chan string, 1)
+	go func() {
+		got, _ := a.mailTools(nil).Address(context.WithoutCancel(t.Context()), builtinAgent, w, "one.example", "")
+		done <- got.Address
+	}()
+	select {
+	case got := <-done:
+		if got != "me@example.com" {
+			t.Fatal(got)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("it waits")
 	}
 }

@@ -25,6 +25,7 @@ import (
 const (
 	maxChoices = 8
 	skillKind  = "skill"
+	aliasWait  = 45 * time.Second
 )
 
 // mailTools gives agents the owner's mail, always through the view of an agent.
@@ -206,9 +207,12 @@ func (t mailTools) Address(ctx context.Context, c toolbox.Caller, w *work.Work, 
 		return toolbox.SiteAddress{}, err
 	}
 	out := toolbox.SiteAddress{Site: msgscan.Site(host)}
-	t.a.addresses.Lock()
-	defer t.a.addresses.Unlock()
 	saved, err := t.logins(ctx, c, out.Site)
+	if err == nil && len(saved.addresses) == 0 && !saved.kept {
+		t.a.addresses.Lock()
+		defer t.a.addresses.Unlock()
+		saved, err = t.logins(ctx, c, out.Site)
+	}
 	if err != nil {
 		return out, err
 	}
@@ -268,6 +272,8 @@ func (t mailTools) alias(ctx context.Context, c toolbox.Caller, out toolbox.Site
 		}
 		return out, err
 	}
+	ctx, stop := context.WithTimeout(ctx, aliasWait)
+	defer stop()
 	have, err := t.a.aliases.Find(ctx, host, out.Site)
 	if err != nil {
 		return refused(err)
@@ -276,7 +282,7 @@ func (t mailTools) alias(ctx context.Context, c toolbox.Caller, out toolbox.Site
 		out.Source, out.Address = toolbox.AddressAlias, have
 		return out, nil
 	}
-	if c.Kind == "token" && (c.Can == nil || !c.Can("mail.write")) {
+	if byClient(c) && (c.Can == nil || !c.Can("mail.write")) {
 		return none("you may not make one")
 	}
 	if c.Draft != "" && c.Kind == skillKind {
