@@ -41,5 +41,7 @@ test("a name of an object's own parts is a name like others", () => {
 
 test("the values in one line", () => {
   expect(valuesText({ city: "Riga", days: 3 })).toBe("city Riga, days 3")
+  expect(valuesText(["Riga", 3])).toBe('["Riga",3]')
+  expect(valuesText({})).toBe("No values for the skill")
   expect(valuesText(undefined)).toBe("No values for the skill")
 })

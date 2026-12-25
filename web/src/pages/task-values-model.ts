@@ -51,5 +51,7 @@ export function valuesOf(rows: readonly ValueRow[]): Values {
 
 export function valuesText(params: unknown): string {
   const rows = valueRows(params)
-  return rows.length > 0 ? rows.map((r) => `${r.name} ${r.text}`).join(", ") : t("tasks.values.none")
+  if (rows.length > 0) return rows.map((r) => `${r.name} ${r.text}`).join(", ")
+  const bare = typeof params !== "object" || Array.isArray(params)
+  return params !== undefined && bare ? JSON.stringify(params) : t("tasks.values.none")
 }

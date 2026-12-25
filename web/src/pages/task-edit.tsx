@@ -271,9 +271,8 @@ function TaskFields({
   const [again, setAgain] = useState(false)
   const sendSet = limitsOf(limits)
   const parsed = valuesOf(values)
-  const ok = { what: true, when: startOk, more: task.kind === "agent" || parsed.ok, limits: sendSet !== undefined }[
-    part
-  ]
+  const retyped = task.kind === "script" && JSON.stringify(values) !== JSON.stringify(valueRows(shown.params))
+  const ok = { what: true, when: startOk, more: !retyped || parsed.ok, limits: sendSet !== undefined }[part]
   const changes = (): Partial<TaskInput> => {
     if (part === "what") return task.kind === "agent" ? { prompt } : { ref }
     if (part === "limits") return { sendLimits: sendSet }
@@ -282,7 +281,7 @@ function TaskFields({
       return {
         profile: Number.isInteger(user) && user >= 0 && user <= 999 ? user : 0,
         model: task.kind === "agent" && model === "fast" ? "fast" : undefined,
-        ...(task.kind === "script" && parsed.ok ? { params: parsed.value } : {}),
+        ...(retyped && parsed.ok ? { params: parsed.value } : {}),
       }
     }
     return {
@@ -422,7 +421,7 @@ function TaskFields({
                   <TaskValues
                     skill={task.ref?.split("#")[0] ?? ""}
                     rows={values}
-                    error={parsed.ok ? undefined : parsed.error}
+                    error={!retyped || parsed.ok ? undefined : parsed.error}
                     onChange={setValues}
                   />
                 )}

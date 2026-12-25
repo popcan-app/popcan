@@ -173,6 +173,22 @@ test("the values of a function are rows of a name and a value", async () => {
   expect(put.body).toMatchObject({ ref: "weather#today", params: { code: "20", days: 3 } })
 })
 
+test("another change leaves the values of a function as they are, whatever their form", async () => {
+  const params = { text: "x".repeat(9000) }
+  for (const kept of [["Riga", 3], params]) {
+    setNarrow(false)
+    const sent = tasks({ ...script, params: kept })
+    app = await openPage("/tasks/task_1", Tasks)
+    await click(await until(() => holding(t("tasks.edit.profile")), "the row"))
+    const box = await until(() => document.querySelector('[role="dialog"]'), "the values")
+    await click(named(t("common.action.save"), "button", box)!)
+    const put = await until(() => sent.find((s) => s.method === "PUT"), "the save")
+    expect(put.body).toMatchObject({ params: kept })
+    app.unmount()
+    document.body.replaceChildren()
+  }
+})
+
 const recent = (id: string, title: string, state: string) => ({ kind: "chat", id, at: 1, title, state })
 
 test("work that waits for the owner stands first, then what goes on", async () => {
