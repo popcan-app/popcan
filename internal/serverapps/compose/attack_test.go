@@ -58,6 +58,7 @@ func TestNoWayAroundARule(t *testing.T) {
 		"    healthcheck: { disable: true, privileged: true }":                        spec.UnknownLine,
 		"    extra_hosts: { a: '::1' }":                                               spec.MachineAddress,
 		"    extra_hosts: ['a=[::ffff:127.0.0.1]']":                                   spec.MachineAddress,
+		"    environment: { A: $" + strings.Repeat("B", 201) + " }":                   spec.BadVariable,
 		"    environment: { A: '${B:-$$}' }":                                          spec.BadVariable,
 		"    image: example.com/a:1":                                                  spec.KeyTwice,
 		"    environment: { A: 1, A: 2 }":                                             spec.KeyTwice,
@@ -265,11 +266,11 @@ x-popcan: { version: 1, secrets: { KEY: { make: password } }, copies: { folders:
 	}
 	sound(t, plan)
 	web, _ := plan.Service("web")
-	env := ""
+	var env []string
 	for _, v := range web.Env {
-		env += v.Name + "=" + v.Value.String() + " "
+		env = append(env, v.Name+"="+v.Value.String())
 	}
-	if env != "A=$TZ-$TZ B=$TZ C=demo D=[stash:demo/KEY] " || web.Image.Tag != "1" || len(web.Needs) != 1 || len(web.Mounts) != 3 {
+	if !slices.Equal(env, []string{"A=$TZ-$TZ", "B=$TZ", "C=demo", "D=[stash:demo/KEY]"}) || web.Image.Tag != "1" || len(web.Needs) != 1 || len(web.Mounts) != 3 {
 		t.Fatalf("%s %+v", env, web)
 	}
 }

@@ -74,7 +74,7 @@ func (r *reader) expand(n *node) spec.Text {
 		}
 		body, braced := strings.CutPrefix(after, "{")
 		name := variable.FindString(body)
-		if name == "" {
+		if name == "" || len(name) > maxDetail {
 			return fail(spec.BadVariable, "")
 		}
 		rest = body[len(name):]
