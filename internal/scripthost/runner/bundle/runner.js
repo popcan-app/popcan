@@ -10452,19 +10452,35 @@ var OPTIONAL = Symbol("optional"), typed = (type) => (o) => ({ type, ...o }), s 
 };
 
 // src/public.ts
-function publicParts(calendar) {
-  let ask = (name, args) => {
-    let f = calendar()?.[name];
+var OFFERED = {
+  ai: ["text", "extract", "vision", "transcribe", "speak", "embed"],
+  kv: ["get", "set", "delete", "list"],
+  mail: ["send"],
+  notify: ["send"],
+  sms: ["send"]
+}, SENDS = /* @__PURE__ */ new Set(["mail.send", "sms.send"]);
+function sending(spec) {
+  if (!Array.isArray(spec.needs) || !spec.needs.some((n) => SENDS.has(n)))
+    return spec;
+  return { ...spec, mutates: !0, risk: [.../* @__PURE__ */ new Set([...spec.risk ?? [], "sends"])] };
+}
+function publicParts(modules) {
+  let call = (module, name, args) => {
+    let f = modules[module]?.[name];
     if (typeof f !== "function")
-      throw failure("capability", `calendar.${name}`);
+      throw failure("capability", `${module}.${name}`);
     return f(...args);
-  };
+  }, offered = Object.entries(OFFERED).map(([module, names]) => [
+    module,
+    Object.fromEntries(names.map((name) => [name, (...args) => call(module, name, args)]))
+  ]);
   return {
+    ...Object.fromEntries(offered),
     s,
-    server: ({ input, output, ...spec }, impl) => fn({ ...spec, params: input, returns: output }, impl),
+    server: ({ input, output, ...spec }, impl) => fn({ ...sending(spec), params: input, returns: output }, impl),
     bookings: (options) => ({
-      free: () => ask("free", [options]),
-      book: (input) => ask("book", [options, input])
+      free: () => call("calendar", "free", [options]),
+      book: (input) => call("calendar", "book", [options, input])
     })
   };
 }
@@ -10852,7 +10868,7 @@ class Session {
       if (/^[\w$]+$/.test(name))
         sdk[name] ??= void 0;
     Object.assign(sdk, modules, globals), Object.assign(globalThis, globals);
-    let service = { ...sdk, ...serviceParts(sdk.source) }, pageServer = { ...publicParts(() => modules.calendar), defineDatabase: this.#databases.define };
+    let service = { ...sdk, ...serviceParts(sdk.source) }, pageServer = { ...publicParts(modules), defineDatabase: this.#databases.define };
     Bun.plugin({
       name: "popcan",
       setup(build) {
