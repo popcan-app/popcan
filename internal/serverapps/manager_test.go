@@ -463,3 +463,81 @@ func TestDownloadsWaitForEachOtherAndEndWhenAsked(t *testing.T) {
 		t.Fatalf("%+v, %d downloads at once", j, r.box.most)
 	}
 }
+
+func TestDataLeavesEvenWhenBringingBackFailedBefore(t *testing.T) {
+	t.Parallel()
+	r := started(t)
+	r.installed(version("1"))
+	r.ended(did[serverapps.ServerJob](t)(r.m.Remove(t.Context(), app, false, owner)).ID)
+	r.box.fail("pull", errors.New("no such image"))
+	for range 2 {
+		a := did[serverapps.ServerAppApplied](t)(r.m.Apply(t.Context(), app, serverapps.ServerAppApply{Plan: r.get().Draft.Hash, Again: true}, owner))
+		if j := r.ended(a.Job.ID); j.Status != serverapps.JobBack || r.row().State != string(serverapps.Removed) {
+			t.Fatalf("%+v %+v", j, r.row())
+		}
+	}
+	r.ended(did[serverapps.ServerJob](t)(r.m.Remove(t.Context(), app, true, owner)).ID)
+	r.sound()
+}
+
+func TestAnAppThatRanIsNoDraftAgain(t *testing.T) {
+	t.Parallel()
+	r := started(t)
+	r.box.ill(r.draft(version("1")).Plan.Hash, run.ServiceState{State: run.Failing})
+	r.ended(r.apply(version("1")).ID)
+	r.box.fail("pull", errors.New("no such image"))
+	for range 2 {
+		if j := r.ended(r.apply(version("2")).ID); j.Status != serverapps.JobBack || r.row().State != string(serverapps.Stopped) {
+			t.Fatalf("%+v %+v", j, r.row())
+		}
+	}
+	r.ended(did[serverapps.ServerJob](t)(r.m.Remove(t.Context(), app, false, owner)).ID)
+	if !r.box.Data(app) || r.row().State != string(serverapps.Removed) {
+		t.Fatal("its data is gone without a question")
+	}
+}
+
+func TestAStopThatFailsLeavesTheAppWanted(t *testing.T) {
+	t.Parallel()
+	for name, f := range map[string]func(r *rig) serverapps.ServerJob{
+		"stop": order((*serverapps.Manager).Stop),
+		"remove": func(r *rig) serverapps.ServerJob {
+			return did[serverapps.ServerJob](t)(r.m.Remove(t.Context(), app, true, owner))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := started(t)
+			r.installed(version("1"))
+			r.box.fail("stop", run.ErrUnavailable)
+			if j := r.ended(f(r).ID); j.Status != serverapps.JobFailed || j.Code != serverapps.CodeAway {
+				t.Fatalf("%+v", j)
+			}
+			r.sound()
+		})
+	}
+}
+
+func TestNoDraftForAnAppThatIsRemoved(t *testing.T) {
+	t.Parallel()
+	r := started(t)
+	r.installed(version("1"))
+	r.server()
+	did[serverapps.ServerJob](t)(r.m.Remove(t.Context(), app, true, owner))
+	_, err := r.m.PutDraft(t.Context(), app, serverapps.ServerAppFiles{Compose: version("2")}, agent)
+	want(t, err, serverapps.ErrBusy)
+}
+
+func TestDraftsNobodyAppliedDoNotPileUp(t *testing.T) {
+	t.Parallel()
+	r := started(t)
+	r.installed(version("1"))
+	first := r.draft(version("2")).Plan.Hash
+	r.draft(version("3"))
+	if _, err := r.st.Q.ServerAppPlanGet(t.Context(), db.ServerAppPlanGetParams{App: app, Hash: first}); err == nil {
+		t.Fatal("a replaced draft is kept")
+	}
+	if did[db.ServerAppPlan](t)(r.st.Q.ServerAppPlanGet(t.Context(), db.ServerAppPlanGetParams{App: app, Hash: r.row().Plan})).ApprovedAt == 0 {
+		t.Fatal("the plan that runs lost its yes")
+	}
+}

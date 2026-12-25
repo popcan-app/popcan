@@ -82,6 +82,8 @@ func (w *work) failed(ctx context.Context, err error) (over bool, _ error) {
 		return true, w.end(ctx, JobFailed, code, &outcome{state: Stopped, code: code})
 	case w.kind == Start || w.kind == Restart:
 		return true, w.end(ctx, JobFailed, code, &outcome{state: Failing, code: code, wanted: true})
+	case w.step == StepStop:
+		return true, w.end(ctx, JobFailed, code, &outcome{state: w.d.Was, wanted: w.d.Wanted})
 	default:
 		return true, w.end(ctx, JobFailed, code, nil)
 	}
@@ -105,11 +107,14 @@ func (w *work) undo(ctx context.Context) error {
 	switch {
 	case w.kind == Install:
 		o.state = Draft
-		if w.d.Was == Removed {
+		switch w.d.Was {
+		case Removed:
 			o.state = Removed
+		case Failing, Stopped:
+			o.state = Stopped
 		}
 		if err == nil {
-			err = w.drop(ctx, false)
+			err = w.drop(ctx)
 		}
 	case w.kind == Start:
 		o.state = Stopped

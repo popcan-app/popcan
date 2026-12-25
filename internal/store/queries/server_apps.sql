@@ -44,7 +44,12 @@ UPDATE server_app_plans SET approved_at = ?, approved_by = ? WHERE app = ? AND h
 
 -- name: ServerAppPlanAsk :execrows
 UPDATE server_app_plans SET asked_at = ?, asked_by = ?, approved_at = 0, approved_by = ''
-WHERE app = ? AND hash = ? AND hash != (SELECT plan FROM server_apps a WHERE a.id = server_app_plans.app);
+WHERE app = ? AND hash = ? AND hash != (SELECT plan FROM server_apps a WHERE a.id = server_app_plans.app)
+AND NOT EXISTS (SELECT 1 FROM server_jobs j WHERE j.thing = 'app:' || server_app_plans.app AND j.status = 'running');
+
+-- name: ServerAppPlanReplaced :execrows
+DELETE FROM server_app_plans WHERE app = sqlc.arg(app) AND hash != sqlc.arg(newest) AND approved_at = 0
+AND hash != (SELECT plan FROM server_apps a WHERE a.id = server_app_plans.app);
 
 -- name: ServerAppsAsked :many
 SELECT DISTINCT app FROM server_app_plans WHERE asked_at > 0 AND approved_at = 0 ORDER BY app;

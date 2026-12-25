@@ -164,6 +164,7 @@ func (q *Queries) ServerAppPlanApprove(ctx context.Context, arg ServerAppPlanApp
 const serverAppPlanAsk = `-- name: ServerAppPlanAsk :execrows
 UPDATE server_app_plans SET asked_at = ?, asked_by = ?, approved_at = 0, approved_by = ''
 WHERE app = ? AND hash = ? AND hash != (SELECT plan FROM server_apps a WHERE a.id = server_app_plans.app)
+AND NOT EXISTS (SELECT 1 FROM server_jobs j WHERE j.thing = 'app:' || server_app_plans.app AND j.status = 'running')
 `
 
 type ServerAppPlanAskParams struct {
@@ -273,6 +274,24 @@ func (q *Queries) ServerAppPlanPut(ctx context.Context, arg ServerAppPlanPutPara
 		arg.CreatedAt,
 	)
 	return err
+}
+
+const serverAppPlanReplaced = `-- name: ServerAppPlanReplaced :execrows
+DELETE FROM server_app_plans WHERE app = ?1 AND hash != ?2 AND approved_at = 0
+AND hash != (SELECT plan FROM server_apps a WHERE a.id = server_app_plans.app)
+`
+
+type ServerAppPlanReplacedParams struct {
+	App    string
+	Newest string
+}
+
+func (q *Queries) ServerAppPlanReplaced(ctx context.Context, arg ServerAppPlanReplacedParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, serverAppPlanReplaced, arg.App, arg.Newest)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const serverAppPlanSwitch = `-- name: ServerAppPlanSwitch :execrows

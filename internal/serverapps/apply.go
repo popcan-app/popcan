@@ -184,7 +184,7 @@ func (m *Manager) Remove(ctx context.Context, app string, data bool, by By) (Ser
 		if was == Removed && !data {
 			return jobData{}, ErrState
 		}
-		d := jobData{Plan: now.Plan, Placement: now.Placement, Was: was, Data: data || was == Draft}
+		d := jobData{Plan: now.Plan, Placement: now.Placement, Wanted: now.Wanted == 1, Was: was, Data: data || was == Draft}
 		_, err := q.ServerAppWantedSet(ctx, db.ServerAppWantedSetParams{ID: app})
 		return d, err
 	})

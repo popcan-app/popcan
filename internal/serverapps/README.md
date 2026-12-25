@@ -16,10 +16,10 @@ The apps that run on the owner's server beside the phone (MOD-1): what the API a
 
 - Whatever changes something writes a job and answers with it. One job runs for a thing (`app:<id>`), a second is `ErrBusy`. A job outlives the server: its step is written before it begins, and what it left behind is looked up at the machine.
 - `Steps` are the steps of a job in their order. Before `switch` the old plan is the truth, after it the new one.
-- `PutDraft` changes nothing that runs. Its plan is there only when no line was refused and every variable has a value.
+- `PutDraft` changes nothing that runs, and is `ErrBusy` while the app is removed. A draft nobody applied goes when the next one comes. Its plan is there only when no line was refused and every variable has a value.
 - `Apply` takes the newest plan alone, else `ErrChanged`. What `spec.Wishes` names at an install and `spec.NeedsOwner` at a change needs `Yes` from the owner: without it the owner gets `ErrYes`, and a token's request is kept as `asked_at` and answered with `asks`, as is one for a plan that lacks a password only the owner has. This is worked out against what runs now, so a yes the plan got earlier does not count, and a new request takes that yes away.
 - A removed app keeps its row, name, data and secrets. Another app of that name is `ErrTaken`; `Again` brings it back. With its data the row goes, after its secrets, which the database insists on.
-- A placement comes from `ServerAppPlacementNext`, which never gives one twice for a name, so that a late order hits nothing that came back.
+- A placement comes from `ServerAppPlacementNext`, which never gives one twice for a name, so that a late order hits nothing that came back. A machine may not know the newest one, so a removal with data goes down from it until the machine knows it.
 - Log lines and names of an app are untrusted, and its secrets are taken out of its log.
 
 ## The jobs
@@ -27,7 +27,7 @@ The apps that run on the owner's server beside the phone (MOD-1): what the API a
 `Manager.Run` takes up every job that is written down, one worker for each, at most two installations or changes on a machine at once. While the setting is off it does nothing, and a job at work rests at its next call of the machine.
 
 - A server that stopped takes the job up at its step and does that step again; every step can be repeated. Only `check` ends as `interrupted`, since nothing had happened. `switch` writes the plan and the next step in one transaction.
-- What fails before `switch`, or is stopped by the owner, goes back: `back` in the data of the job says why and is written before anything is undone. A change prepares and starts the old plan again, and leaves an old app alone that was never stopped. An installation takes its containers away and is a draft again, or removed.
+- What fails before `switch`, or is stopped by the owner, goes back: `back` in the data of the job says why and is written before anything is undone. A change prepares and starts the old plan again, and leaves an old app alone that was never stopped. An installation takes its containers away and is a draft again, or removed, or stopped when an earlier one had left the app `failing`: such an app has data, which only a removal with data deletes.
 - An installation whose app runs and does not get well stays as `failing` with its log. When it gets well later, `look` makes its plan the one that runs.
 - Healthy may take 5 minutes. A machine that does not answer is waited for 15 minutes, then the job goes back; going back waits without an end. Meanwhile the code of the job is `away`.
 - A change starts an app that was stopped. If it goes back, the app is stopped again.

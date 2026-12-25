@@ -126,6 +126,9 @@ func (m *Manager) PutDraft(ctx context.Context, app string, f ServerAppFiles, by
 		if State(row.State) == Removed {
 			return ServerAppCheck{}, ErrTaken
 		}
+		if err := leaving(ctx, m.o.Store.Q, app); err != nil {
+			return ServerAppCheck{}, err
+		}
 		if r, err = m.record(ctx, *row); err != nil {
 			return ServerAppCheck{}, err
 		}
@@ -140,6 +143,9 @@ func (m *Manager) PutDraft(ctx context.Context, app string, f ServerAppFiles, by
 	}
 	now := m.o.Now().Unix()
 	err = m.o.Store.Tx(ctx, func(q *db.Queries) error {
+		if err := leaving(ctx, q, app); err != nil {
+			return err
+		}
 		row, err := some(q.ServerAppGet(ctx, app))
 		if err != nil {
 			return err
@@ -171,7 +177,11 @@ func (m *Manager) PutDraft(ctx context.Context, app string, f ServerAppFiles, by
 		if newest != nil && newest.Hash != out.Plan.Hash {
 			at = max(at, newest.CreatedAt+1)
 		}
-		return q.ServerAppPlanPut(ctx, db.ServerAppPlanPutParams{App: app, Hash: out.Plan.Hash, Plan: string(b), Tree: tree, CreatedAt: at})
+		if err := q.ServerAppPlanPut(ctx, db.ServerAppPlanPutParams{App: app, Hash: out.Plan.Hash, Plan: string(b), Tree: tree, CreatedAt: at}); err != nil {
+			return err
+		}
+		_, err = q.ServerAppPlanReplaced(ctx, db.ServerAppPlanReplacedParams{App: app, Newest: out.Plan.Hash})
+		return err
 	})
 	if err != nil {
 		return ServerAppCheck{}, err
@@ -186,6 +196,15 @@ func (m *Manager) PutDraft(ctx context.Context, app string, f ServerAppFiles, by
 	}
 	m.ring()
 	return out, nil
+}
+
+// leaving is ErrBusy while the app is removed: its last step would take a new draft with it.
+func leaving(ctx context.Context, q *db.Queries, app string) error {
+	j, err := some(q.ServerJobLast(ctx, thingPrefix+app))
+	if err == nil && j != nil && j.Status == string(JobRunning) && j.Kind == string(Remove) {
+		err = ErrBusy
+	}
+	return err
 }
 
 func describe(r record, p spec.Plan, row db.ServerAppPlan, given []ServerAppSecret) ServerAppPlan {
@@ -220,7 +239,7 @@ func (m *Manager) taken(ctx context.Context, app, machine string) (int64, error)
 	}
 	var sum int64
 	for _, row := range rows {
-		if row.ID == app || row.Machine != machine || row.Wanted == 0 || row.Plan == "" {
+		if row.ID == app || row.Machine != machine || row.Wanted == 0 || row.Plan == "" && State(row.State) != Failing {
 			continue
 		}
 		r, err := m.record(ctx, row)

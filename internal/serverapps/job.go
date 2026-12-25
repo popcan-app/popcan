@@ -569,19 +569,35 @@ func (w *work) sweep(ctx context.Context) error {
 	return err
 }
 
-func (w *work) drop(ctx context.Context, data bool) error {
+func (w *work) drop(ctx context.Context) error {
 	if w.d.Placement == 0 {
 		return nil
 	}
-	err := w.call(ctx, func(rt run.Runtime) error { return rt.Remove(ctx, w.app, w.d.Placement, data) })
+	err := w.call(ctx, func(rt run.Runtime) error { return rt.Remove(ctx, w.app, w.d.Placement, false) })
 	if errors.Is(err, run.ErrNotFound) {
 		return nil
 	}
 	return err
 }
 
+// wipe deletes the data too. An installation that ended before prepare took a placement its machine never heard of, and
+// the data is still under an earlier one.
+func (w *work) wipe(ctx context.Context) error {
+	for p := w.d.Placement; p > 0; p-- {
+		err := w.call(ctx, func(rt run.Runtime) error { return rt.Remove(ctx, w.app, p, true) })
+		if !errors.Is(err, run.ErrNotFound) {
+			return err
+		}
+	}
+	return nil
+}
+
 func (w *work) remove(ctx context.Context) error {
-	if err := w.drop(ctx, w.d.Data); err != nil {
+	drop := w.drop
+	if w.d.Data {
+		drop = w.wipe
+	}
+	if err := drop(ctx); err != nil {
 		return err
 	}
 	if err := w.m.at(ctx, w.step, "during"); err != nil || !w.d.Data {
