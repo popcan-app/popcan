@@ -30,6 +30,7 @@ import { CaptureDevices } from "./internet/capture-devices"
 import { OtherAddresses } from "./settings-address"
 import { panelAddressOk } from "./settings-address-model"
 import { Ddns } from "./settings-ddns"
+import { Tunnel } from "./settings-tunnel"
 import { LinkIdentity } from "./settings-link-id"
 import { actorOf, cleanable, cleanupKind, parseHosts, storageParts, usedPercent } from "./settings-model"
 
@@ -114,6 +115,7 @@ export function Network({ s }: { s: Settings }) {
         </SettingsRow>
         <OtherAddresses s={s} />
       </SettingsGroup>
+      <Tunnel s={s} />
       <SettingsGroup title={t("settings.network.traffic.title")}>
         <SettingsRow
           label={t("settings.network.capture.label")}
