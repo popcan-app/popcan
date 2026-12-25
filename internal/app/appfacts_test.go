@@ -1,6 +1,13 @@
 package app
 
-import "testing"
+import (
+	"errors"
+	"testing"
+
+	"github.com/popcan-app/popcan/internal/fleet"
+	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/store/db"
+)
 
 func TestAnAppsVersionCannotSpeakToAnAgent(t *testing.T) {
 	t.Parallel()
@@ -19,5 +26,27 @@ func TestAnAppsVersionCannotSpeakToAnAgent(t *testing.T) {
 		if got := appVersion(c.name, c.code); got != c.want {
 			t.Errorf("%q: %q, want %q", c.name, got, c.want)
 		}
+	}
+}
+
+func TestASkillsAppVersionIsThePhones(t *testing.T) {
+	t.Parallel()
+	st, err := store.Open(t.Context(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	a := &App{Store: st}
+	if err := errors.Join(
+		st.Q.BindSkillApp(t.Context(), db.BindSkillAppParams{Slug: "shop", Package: "com.greenleaf.example"}),
+		st.Q.PutDevicePackage(t.Context(), db.PutDevicePackageParams{Device: fleet.PhoneID, Package: "com.greenleaf.example", VersionCode: 52, VersionName: "5.2"}),
+	); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.skillAppVersion(t.Context(), "shop"); got != "5.2 (52)" {
+		t.Error(got)
+	}
+	if got := a.skillAppVersion(t.Context(), "weather"); got != "" {
+		t.Error(got)
 	}
 }
