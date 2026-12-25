@@ -167,10 +167,12 @@ Keep the port on your home network or behind a VPN such as WireGuard. Do not for
 ## Uninstall
 
 ```bash
-sudo bash install.sh uninstall           # the server, device and agent containers; data stays
-sudo bash install.sh uninstall --purge   # also the phone's data, external agents with their sign-in, the data directory, the images and the module settings
+sudo bash install.sh uninstall           # the server and every container it started; data stays
+sudo bash install.sh uninstall --purge   # also the phone's data, external agents with their sign-in, the local speech models, the data directory, the images and the module settings
 ```
 
 The data directory is the one of the server that is here, or `POPCAN_DATA`. If the server is gone already, set `POPCAN_DATA` when it was not the default.
+
+A tunnel's helper and its key go too, but the tunnel and its DNS records stay in your Cloudflare account. Disconnect the tunnel in the panel first, or delete them at Cloudflare.
 
 The modules stay loaded until the next reboot.

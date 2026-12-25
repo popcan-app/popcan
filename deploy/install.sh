@@ -1689,6 +1689,11 @@ uninstall() {
 	listen="$(server_exists && server_listen || true)"
 	drop_server_unit
 	docker rm -f "$NAME" >/dev/null 2>&1 || true
+	tunnel="$(docker ps -aq --filter label=app.popcan.tunnel)" || true
+	extra_images="$(for l in app.popcan.tunnel.role=helper app.popcan.voice; do docker ps -a --filter "label=$l" --format '{{.Image}}'; done)" || true
+	docker ps -aq --filter label=app.popcan.tunnel.role=helper | xargs -r docker rm -f -v >/dev/null
+	docker ps -aq --filter label=app.popcan.tunnel | xargs -r docker rm -f -v >/dev/null
+	docker ps -aq --filter label=app.popcan.voice | xargs -r docker rm -f -v >/dev/null
 	docker ps -aq --filter label=app.popcan.role=sidecar | xargs -r docker rm -f -v >/dev/null
 	docker ps -aq --filter label=app.popcan.device | xargs -r docker rm -f -v >/dev/null
 	docker ps -aq --filter label=app.popcan.agent | xargs -r docker rm -f -v >/dev/null
@@ -1696,9 +1701,12 @@ uninstall() {
 	if [ "$purge" = --purge ]; then
 		docker volume ls -q --filter label=app.popcan.device | xargs -r docker volume rm >/dev/null
 		docker volume ls -q --filter label=app.popcan.agent | xargs -r docker volume rm >/dev/null
-		docker network rm popcan-devices popcan-uplink popcan-agents >/dev/null 2>&1 || true
+		docker volume ls -q --filter label=app.popcan.voice | xargs -r docker volume rm >/dev/null
+		for network in popcan-devices popcan-uplink popcan-agents popcan-voice; do
+			docker network rm "$network" >/dev/null 2>&1 || true
+		done
 		drop_pinned || true
-		for image in "${IMAGE:-$REPO:latest}" "$REPO:main" "$DEVICE_IMAGE" "$AGENTS_IMAGE" "$SHELL_IMAGE"; do
+		for image in "${IMAGE:-$REPO:latest}" "$REPO:main" "$DEVICE_IMAGE" "$AGENTS_IMAGE" "$SHELL_IMAGE" $extra_images; do
 			docker image rm "$image" >/dev/null 2>&1 || true
 		done
 		[ -x /usr/local/sbin/popcan-memory ] && /usr/local/sbin/popcan-memory stop >/dev/null 2>&1 || true
@@ -1720,6 +1728,7 @@ uninstall() {
 			say "to install or purge it later, run install.sh with POPCAN_DATA='$DATA'${listen:+ POPCAN_LISTEN=$listen}: without the server nothing remembers them"
 		fi
 	fi
+	[ -z "$tunnel" ] || say "the tunnel and its DNS records stay in your Cloudflare account: delete them there. Next time disconnect the tunnel in the panel first"
 }
 
 main() {
