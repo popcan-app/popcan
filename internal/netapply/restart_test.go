@@ -91,3 +91,16 @@ func TestAFailureOfAReadyPhoneIsAWarning(t *testing.T) {
 		t.Fatalf("%v %s", err, log.String())
 	}
 }
+
+func TestAPhoneThatGoesAwayMeanwhileIsNoWarning(t *testing.T) {
+	e := newEnv(t, allFeatures, []deviceapi.NetUID{tvApp}, kernel)
+	var log bytes.Buffer
+	e.o.Log = slog.New(slog.NewTextHandler(&log, nil))
+	e.srv().Handle("net.uids", func(*deviceapitest.Call) (any, error) {
+		e.fleet.set(func(d *fakeDevice) { d.connected = false })
+		return nil, &deviceapi.Error{Code: "internal"}
+	})
+	if err := netapply.New(e.o).Apply(t.Context()); err == nil || strings.Contains(log.String(), "not applied") {
+		t.Fatalf("%v %s", err, log.String())
+	}
+}

@@ -73,6 +73,10 @@ func (a *Applier) Apply(ctx context.Context) error {
 	if up != nil {
 		err = a.upload(ctx, up, err)
 	}
+	if err != nil && !starting {
+		fd, ok := a.fleetDevice(ctx)
+		starting = !ok || !fd.Connected || !fd.Ready
+	}
 	d.dmu.Lock()
 	if err != nil {
 		d.failures++
