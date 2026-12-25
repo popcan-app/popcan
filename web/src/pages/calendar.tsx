@@ -192,6 +192,10 @@ export default function Page() {
       .finally(() => setOpening(false))
   }
   const d = civilFromDays(anchor)
+  const show = (day: number) => {
+    setAnchor(day)
+    setPane("detail")
+  }
   const toggle = (id: string, on: boolean) => {
     const next = new Set(hidden)
     if (on) next.delete(id)
@@ -202,7 +206,14 @@ export default function Page() {
     setNote(e instanceof ApiError && e.status === 503 ? t("calendar.sync.unavailable") : t("app.error"))
   const viewSwitch = useMemo(
     () => (
-      <SegmentedControl aria-label={t("calendar.view")} value={mode} onValueChange={(v) => setMode(v as CalendarMode)}>
+      <SegmentedControl
+        aria-label={t("calendar.view")}
+        value={mode}
+        onValueChange={(v) => {
+          setMode(v as CalendarMode)
+          setPane("detail")
+        }}
+      >
         <SegmentedControlItem value="week">{t("calendar.mode.week")}</SegmentedControlItem>
         <SegmentedControlItem value="month">{t("calendar.mode.month")}</SegmentedControlItem>
         <SegmentedControlItem value="year">{t("calendar.mode.year")}</SegmentedControlItem>
@@ -225,13 +236,13 @@ export default function Page() {
       tabs={viewSwitch}
       actions={
         <>
-          <IconButton label={t("calendar.previous")} onClick={() => setAnchor(shiftAnchor(mode, anchor, -1))}>
+          <IconButton label={t("calendar.previous")} onClick={() => show(shiftAnchor(mode, anchor, -1))}>
             <ChevronLeft aria-hidden className="rtl:rotate-180" />
           </IconButton>
-          <Button size="sm" variant="flat" onClick={() => setAnchor(today)}>
+          <Button size="sm" variant="flat" onClick={() => show(today)}>
             {t("common.time.today")}
           </Button>
-          <IconButton label={t("calendar.next.label")} onClick={() => setAnchor(shiftAnchor(mode, anchor, 1))}>
+          <IconButton label={t("calendar.next.label")} onClick={() => show(shiftAnchor(mode, anchor, 1))}>
             <ChevronRight aria-hidden className="rtl:rotate-180" />
           </IconButton>
           <IconButton label={t("calendar.new.title")} onClick={() => setCreating({ day: null })}>

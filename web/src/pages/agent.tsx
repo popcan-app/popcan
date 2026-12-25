@@ -380,6 +380,11 @@ function Chats({
   )
   useSpeakReplies(id, view.data?.items)
   const [pane, setPane] = useState<PhoneLayoutView>("detail")
+  const [at, setAt] = useState(id)
+  if (at !== id) {
+    setAt(id)
+    setPane("detail")
+  }
   const canSend = chats.ready && chats.placed && !byClient
   return (
     <PhoneLayout

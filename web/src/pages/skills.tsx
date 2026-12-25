@@ -966,7 +966,9 @@ export default function SkillsPage({ match }: RouteProps) {
     if (!tabs.includes(id)) setTabs([...tabs, id])
   }
   const startReview = () => {
-    if (review && review.files.length > 0) setReviewing(review)
+    if (!review || review.files.length === 0) return
+    setListed(undefined)
+    setReviewing(review)
   }
   const setError = (at: string, error: string | undefined) => setErrors((e) => ({ ...e, [at]: error }))
   const refused = (at: string, sent: readonly SkillFile[], err: unknown) => {
