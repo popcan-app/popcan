@@ -136,6 +136,8 @@ test("the form asks for what was chosen, and reading a mail follows the search",
   expect(sends?.fixed).toEqual({ to: ["a@example.net", "b@example.net"] })
   expect(contacts?.fixed).toEqual({ favorites: true })
   expect(chosenTools(["mail_read"], values)[0]?.fixed).toEqual({ mailbox: "ma_2" })
+  const anywhere = { ...values, mail_search: { query: "order" } }
+  expect(chosenTools(["mail_search", "mail_read"], anywhere)[1]?.fixed).toEqual({ mailbox: "ma_2" })
 })
 
 test("tools from a skill stay when the others change", () => {

@@ -64,7 +64,7 @@ export function Page({
       () => ({
         title: name,
         description: long ? undefined : lead,
-        aside: end,
+        aside: end && <div className={cn("flex shrink-0 items-center gap-2", touch)}>{end}</div>,
         parent: inside ? { label, onBack: () => navigate(path) } : undefined,
       }),
       [name, long, lead, end, inside, label, path],

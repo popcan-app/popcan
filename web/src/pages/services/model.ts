@@ -291,7 +291,11 @@ const receivers = (text: string): string[] =>
 
 export const goodReceivers = (text: string): boolean => receivers(text).every(isMail)
 
-/** The tools the form asks for. Reading a mail follows the mailbox of the search, so it names none of its own beside it. */
+/** Reading a mail follows the one mailbox fixed for the search. Without that it keeps its own. */
+export const readFollows = (chosen: readonly string[], values: Values): boolean =>
+  chosen.includes("mail_search") && Boolean(values["mail_search"]?.["mailbox"])
+
+/** The tools the form asks for. */
 export function chosenTools(
   chosen: readonly string[],
   values: Values,
@@ -302,7 +306,7 @@ export function chosenTools(
     const fixed: Record<string, unknown> = {}
     for (const [key, raw] of Object.entries(values[name] ?? {})) {
       const value = raw.trim()
-      if (!value || (name === "mail_read" && key === "mailbox" && chosen.includes("mail_search"))) continue
+      if (!value || (name === "mail_read" && key === "mailbox" && readFollows(chosen, values))) continue
       fixed[key] = key === "favorites" ? true : key === "to" ? receivers(value) : value
     }
     const old = before.find((tool) => tool.ready === name)

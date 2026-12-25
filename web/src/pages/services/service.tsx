@@ -123,6 +123,7 @@ function Decide({
   onAllow,
   onKeep,
   name,
+  allow = t("services.wait.allow"),
   disabled = false,
   note,
 }: {
@@ -131,6 +132,7 @@ function Decide({
   onAllow: () => Promise<unknown>
   onKeep?: () => Promise<unknown>
   name: string
+  allow?: string
   disabled?: boolean
   note?: string
 }) {
@@ -157,7 +159,7 @@ function Decide({
             disabled={disabled}
             onClick={() => run("allow", onAllow)}
           >
-            {t("services.wait.allow")}
+            {allow}
           </Button>
           {onKeep && (
             <Button variant="ghost" size="lg" loading={busy === "keep"} onClick={() => run("keep", onKeep)}>
@@ -232,7 +234,8 @@ function Waiting({
         words={addedWords(pending)}
         name={service.name}
         note={pending.note}
-        onAllow={() => skillsApplyTake({ id: pending.id }).then(() => onDone(t("services.wait.allowed")))}
+        allow={t("services.draft.take")}
+        onAllow={() => skillsApplyTake({ id: pending.id }).then(() => onDone(t("services.wait.taken")))}
         onKeep={() => skillsApplyDiscard({ id: pending.id }).then(() => onDone(t("services.wait.kept")))}
       />
     )

@@ -17,6 +17,7 @@ import {
   inputOf,
   MAX_SERVICES,
   newPath,
+  readFollows,
   readyWords,
   riskOf,
   servicePath,
@@ -218,10 +219,11 @@ export function Builder({
   const none = picked.length + kept === 0
   const risk = riskOf(picked, values)
   const searching = picked.includes("mail_search")
+  const follows = readFollows(picked, values)
   const noteOf = (tool: string): string | undefined => {
     if (tool !== "mail_read" || !searching) return undefined
     if (values["mail_search"]?.["query"]?.trim()) return t("services.build.loose")
-    return values["mail_search"]?.["mailbox"] ? t("services.build.sameBox") : undefined
+    return follows ? t("services.build.sameBox") : undefined
   }
   const submit = (e: FormEvent) => {
     e.preventDefault()
@@ -294,7 +296,7 @@ export function Builder({
                 tool={tool}
                 on={chosen.includes(tool.name)}
                 values={values[tool.name] ?? {}}
-                hidden={tool.name === "mail_read" && searching ? ["mailbox"] : []}
+                hidden={tool.name === "mail_read" && follows ? ["mailbox"] : []}
                 note={noteOf(tool.name)}
                 choices={choices}
                 badReceiver={checked && badReceiver}

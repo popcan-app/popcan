@@ -255,8 +255,9 @@ test("a new version says what it wants and is allowed or left", async () => {
   known["POST /api/v1/skills-applies/ap_1/take"] = {}
   open(`${LIST}/trains`)
   await says(t("skillsp.need.calendarRead"))
-  await click(await button(t("services.wait.allow")))
+  await click(await button(t("services.draft.take")))
   await call("POST", "/api/v1/skills-applies/ap_1/take")
+  await says(t("services.wait.taken"))
 })
 
 test("the first version of a service waits until the owner allows it", async () => {
