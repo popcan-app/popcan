@@ -118,7 +118,10 @@ var stepWords = map[string]func(a StepArgs) (does, body string){
 		return "install the app " + a.app(a.ID) + " from " + quoted(a.Source), "App: " + quoted(a.ID)
 	},
 	"store_updates": func(a StepArgs) (string, string) {
-		return "update " + quotedAll(a.Install, a.app), ""
+		if len(a.Install) == 1 {
+			return "update the app " + a.app(a.Install[0]), "App: " + quoted(a.Install[0])
+		}
+		return fmt.Sprintf("update %d apps", len(a.Install)), "Apps: " + quotedAll(a.Install, a.app)
 	},
 	"device_freeze_app": func(a StepArgs) (string, string) {
 		if a.Frozen {

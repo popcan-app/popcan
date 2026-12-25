@@ -168,12 +168,12 @@ func (a *App) contact(ctx context.Context, c stepCall, id string) (contacts.Cont
 	return it, nil
 }
 
-func contactName(it contacts.ContactItem) string {
+func contactName(it contacts.ContactItem, limit int) string {
 	name := it.Name
 	for _, v := range slices.Concat(it.Phones, it.Emails) {
 		name = cmp.Or(name, v.Value)
 	}
-	return textcap.Quote(name, maxNamed)
+	return textcap.Quote(name, limit)
 }
 
 func contactLines(it contacts.ContactItem) []string {
@@ -192,7 +192,7 @@ func (a *App) contactWords(ctx context.Context, c stepCall, id string) (stepText
 	if err != nil {
 		return stepText{}, err
 	}
-	return about("delete the contact "+contactName(it), it.Source != "local", contactLines(it)...), nil
+	return about("delete the contact "+contactName(it, maxNamed), it.Source != "local", contactLines(it)...), nil
 }
 
 func (a *App) mergeWords(ctx context.Context, c stepCall) (stepText, error) {
@@ -208,8 +208,9 @@ func (a *App) mergeWords(ctx context.Context, c stepCall) (stepText, error) {
 	if err != nil {
 		return stepText{}, err
 	}
-	lines := append([]string{"The first contact goes away, and what it has moves to the second."}, contactLines(drop)...)
-	return about("merge the contact "+contactName(drop)+" into "+contactName(keep), keep.Source != "local" || drop.Source != "local", lines...), nil
+	lines := append([]string{"This contact goes away, and what it has moves to the other: " + contactName(drop, maxNamed)}, contactLines(drop)...)
+	lines = append(lines, "This contact stays: "+contactName(keep, maxNamed))
+	return about("merge the contact "+contactName(drop, maxNamed/2)+" into "+contactName(keep, maxNamed/2), keep.Source != "local" || drop.Source != "local", lines...), nil
 }
 
 // appWords is the name of an app, as it calls itself, and its package.
