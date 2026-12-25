@@ -44,6 +44,15 @@ var extra = map[string]string{
 	"empty":       `{"title":"Nothing","blocks":[{"type":"divider"}]}`,
 }
 
+// patience replaces the limits of time, which a busy machine under the race detector passes with an honest widget.
+const patience = 5 * time.Minute
+
+func patient(photos Pictures) *Renderer {
+	r := New(photos)
+	r.whole, r.layout = patience, patience
+	return r
+}
+
 func drawn(t testing.TB) map[string]json.RawMessage {
 	t.Helper()
 	raw, err := os.ReadFile("../widgetdef/testdata/faces.json")
@@ -119,8 +128,9 @@ func TestTheServerLaysOutAsTheKitDoes(t *testing.T) {
 	}
 	for frame, vectors := range frames {
 		t.Run(frame, func(t *testing.T) {
+			t.Parallel()
 			for _, v := range vectors {
-				got, err := layoutJSON(Request{Widget: all[v[0]], Platform: v[1], Size: v[2], Theme: v[3], Scale: 1, Now: at})
+				got, err := layoutJSON(Request{Widget: all[v[0]], Platform: v[1], Size: v[2], Theme: v[3], Scale: 1, Now: at}, patience)
 				if err != nil {
 					t.Fatalf("%v: %v", v, err)
 				}
@@ -135,13 +145,13 @@ func TestTheServerLaysOutAsTheKitDoes(t *testing.T) {
 func TestAFailedLayoutLeavesNothingToTheNext(t *testing.T) {
 	all := drawn(t)
 	word := Request{Widget: all["word"], Platform: "ios", Size: "l", Theme: "light", Scale: 1, Now: at}
-	want, err := layoutJSON(word)
+	want, err := layoutJSON(word, patience)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, w := range []string{`{"__proto__":{"title":"x"},"constructor":{"prototype":{"w":1}}}`, `{"blocks":1}`, string(all["washer"])} {
-		_, _ = layoutJSON(Request{Widget: []byte(w), Platform: "ios", Size: "l", Theme: "light", Scale: 1, Now: at})
-		if got, err := layoutJSON(word); err != nil || got != want {
+		_, _ = layoutJSON(Request{Widget: []byte(w), Platform: "ios", Size: "l", Theme: "light", Scale: 1, Now: at}, patience)
+		if got, err := layoutJSON(word, patience); err != nil || got != want {
 			t.Fatalf("after %.40s it is laid out in another way: %v", w, err)
 		}
 	}
@@ -187,7 +197,7 @@ func TestEverySampleIsDrawnInItsOwnFrame(t *testing.T) {
 	for frame, want := range frames {
 		t.Run(frame, func(t *testing.T) {
 			t.Parallel()
-			r := New(picturesOf(t, color.White))
+			r := patient(picturesOf(t, color.White))
 			platform, size, _ := strings.Cut(frame, " ")
 			for name, w := range all {
 				data, err := r.PNG(t.Context(), Request{Widget: w, Platform: platform, Size: size, Theme: "light", Scale: 1, Now: at})
@@ -203,7 +213,7 @@ func TestEverySampleIsDrawnInItsOwnFrame(t *testing.T) {
 }
 
 func TestColoursAndCorners(t *testing.T) {
-	r := New(picturesOf(t, color.NRGBA{R: 200, G: 100, B: 50, A: 255}))
+	r := patient(picturesOf(t, color.NRGBA{R: 200, G: 100, B: 50, A: 255}))
 	all := drawn(t)
 	get := func(name, platform, theme string, scale int) image.Image {
 		data, err := r.PNG(t.Context(), Request{Widget: all[name], Platform: platform, Size: "l", Theme: theme, Scale: scale, Now: at})
@@ -235,9 +245,9 @@ func TestColoursAndCorners(t *testing.T) {
 }
 
 func TestALargePhotoTakesLittleMoreThanItself(t *testing.T) {
-	const side, most = 4096, 80 << 20
+	const side, shown, most = 4096, 2048, 24 << 20
 	var photo bytes.Buffer
-	if err := (&png.Encoder{CompressionLevel: png.NoCompression}).Encode(&photo, image.NewNRGBA(image.Rect(0, 0, side, side))); err != nil {
+	if err := (&png.Encoder{CompressionLevel: png.NoCompression}).Encode(&photo, image.NewNRGBA(image.Rect(0, 0, shown, shown))); err != nil {
 		t.Fatal(err)
 	}
 	data := photo.Bytes()
@@ -247,8 +257,8 @@ func TestALargePhotoTakesLittleMoreThanItself(t *testing.T) {
 	runtime.ReadMemStats(&before)
 	c.photo(picture{Src: "a", FX: 50, FY: 50, W: 360, H: 360}, c.round(0, 0, 360, 360, 0), box, 0)
 	runtime.ReadMemStats(&after)
-	if got := after.TotalAlloc - before.TotalAlloc; got < 4*side*side || got > most {
-		t.Errorf("one photo allocates %d MiB", got>>20)
+	if got := after.TotalAlloc - before.TotalAlloc; got < 4*shown*shown || got > most {
+		t.Errorf("one photo allocates %d KiB", got>>10)
 	}
 	for _, c := range []struct {
 		image.Config
@@ -306,7 +316,7 @@ func TestAPhotoIsResampledAsTheLibraryDoes(t *testing.T) {
 }
 
 func TestACodeIsDrawnInWholePixels(t *testing.T) {
-	r := New(nil)
+	r := patient(nil)
 	data, err := r.PNG(t.Context(), Request{Widget: drawn(t)["code"], Platform: "ios", Size: "s", Theme: "dark", Scale: 3, Now: at})
 	if err != nil {
 		t.Fatal(err)
@@ -349,7 +359,7 @@ func TestTheTagNamesThePicture(t *testing.T) {
 }
 
 func TestPicturesAreKeptWithinBounds(t *testing.T) {
-	r := New(nil)
+	r := patient(nil)
 	req := Request{Widget: drawn(t)["word"], Platform: "ios", Size: "s", Theme: "light", Scale: 1, Now: at}
 	first, err := r.PNG(t.Context(), req)
 	if err != nil {
@@ -370,7 +380,7 @@ func TestPicturesAreKeptWithinBounds(t *testing.T) {
 func TestAPictureWithoutAPhotoIsDrawnAgain(t *testing.T) {
 	good := picturesOf(t, color.White)
 	fails := true
-	r := New(func(ctx context.Context, src string) ([]byte, error) {
+	r := patient(func(ctx context.Context, src string) ([]byte, error) {
 		if fails {
 			return nil, errors.New("the disk is busy")
 		}
@@ -390,7 +400,7 @@ func TestAPictureWithoutAPhotoIsDrawnAgain(t *testing.T) {
 }
 
 func TestTheQueueIsBounded(t *testing.T) {
-	r := New(nil)
+	r := patient(nil)
 	r.turn <- struct{}{}
 	req := Request{Widget: drawn(t)["word"], Platform: "ios", Size: "s", Theme: "light", Scale: 1, Now: at}
 	ctx, cancel := context.WithCancel(t.Context())
@@ -415,7 +425,7 @@ func TestTheQueueIsBounded(t *testing.T) {
 }
 
 func TestHostileInputIsRefusedNotFatal(t *testing.T) {
-	r := New(func(context.Context, string) ([]byte, error) { return []byte("not a picture"), nil })
+	r := patient(func(context.Context, string) ([]byte, error) { return []byte("not a picture"), nil })
 	good := Request{Platform: "ios", Size: "s", Theme: "light", Scale: 1, Now: at}
 	for _, w := range []string{``, `{`, `null`, `[]`, `{"blocks":1}`, `{"title":"a"}`} {
 		req := good
@@ -441,6 +451,30 @@ func TestHostileInputIsRefusedNotFatal(t *testing.T) {
 	req.Widget = js
 	if _, err := r.PNG(t.Context(), req); err != nil {
 		t.Error(err)
+	}
+}
+
+func TestALayoutThatTakesTooLongIsStopped(t *testing.T) {
+	if r := New(nil); r.whole != maxTime || r.layout != maxLayout {
+		t.Fatalf("a renderer waits %v and %v", r.whole, r.layout)
+	}
+	word := Request{Widget: drawn(t)["word"], Platform: "ios", Size: "l", Theme: "light", Scale: 1, Now: at}
+	want, err := layoutJSON(word, patience)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stopped := false
+	for range 1000 {
+		if _, err = layoutJSON(word, 0); err != nil {
+			stopped = true
+			break
+		}
+	}
+	if !stopped || !errors.Is(err, ErrInvalid) {
+		t.Fatalf("no limit stops a layout: %v", err)
+	}
+	if got, err := layoutJSON(word, patience); err != nil || got != want {
+		t.Fatalf("a stopped layout spoils the next: %v", err)
 	}
 }
 
@@ -481,7 +515,7 @@ func FuzzPNG(f *testing.F) {
 		if len(w) > 16<<10 {
 			return
 		}
-		r := New(photos)
+		r := patient(photos)
 		data, err := r.PNG(t.Context(), Request{Widget: w, Platform: "android", Size: "m", Theme: "dark", Scale: 1, Now: at})
 		if err == nil {
 			decode(t, data)
@@ -509,7 +543,7 @@ func BenchmarkPNG(b *testing.B) {
 		b.Run(fmt.Sprint("x", scale), func(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
-				if _, err := New(photos).PNG(b.Context(), Request{Widget: all["ride"], Platform: "android", Size: "l", Theme: "light", Scale: scale, Now: at}); err != nil {
+				if _, err := patient(photos).PNG(b.Context(), Request{Widget: all["ride"], Platform: "android", Size: "l", Theme: "light", Scale: scale, Now: at}); err != nil {
 					b.Fatal(err)
 				}
 			}

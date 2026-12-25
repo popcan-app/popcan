@@ -88,6 +88,8 @@ type kept struct {
 // Renderer draws one picture at a time and keeps the last ones.
 type Renderer struct {
 	photos Pictures
+	whole  time.Duration
+	layout time.Duration
 	turn   chan struct{}
 
 	mu      sync.Mutex
@@ -98,7 +100,7 @@ type Renderer struct {
 }
 
 func New(photos Pictures) *Renderer {
-	return &Renderer{photos: photos, turn: make(chan struct{}, 1), order: list.New(), byTag: map[string]*list.Element{}}
+	return &Renderer{photos: photos, whole: maxTime, layout: maxLayout, turn: make(chan struct{}, 1), order: list.New(), byTag: map[string]*list.Element{}}
 }
 
 func (r *Renderer) find(tag string) ([]byte, bool) {
@@ -158,7 +160,7 @@ func (r *Renderer) PNG(ctx context.Context, req Request) ([]byte, error) {
 	if data, ok := r.find(tag); ok {
 		return data, nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, maxTime)
+	ctx, cancel := context.WithTimeout(ctx, r.whole)
 	defer cancel()
 	if err := r.enter(ctx); err != nil {
 		return nil, err
@@ -181,7 +183,7 @@ func (r *Renderer) draw(ctx context.Context, req Request) (data []byte, err erro
 			data, err = nil, ErrInvalid
 		}
 	}()
-	s, err := layout(req)
+	s, err := layout(req, r.layout)
 	if err != nil {
 		return nil, err
 	}
@@ -206,8 +208,8 @@ func (r *Renderer) draw(ctx context.Context, req Request) (data []byte, err erro
 }
 
 // layout asks the kit's own code, bundled from the vendored label, where everything goes.
-func layout(req Request) (scene, error) {
-	raw, err := layoutJSON(req)
+func layout(req Request, limit time.Duration) (scene, error) {
+	raw, err := layoutJSON(req, limit)
 	if err != nil {
 		return scene{}, err
 	}
@@ -248,12 +250,12 @@ func load() (*engine, error) {
 	return &engine{vm, made}, nil
 }
 
-func layoutJSON(req Request) (string, error) {
+func layoutJSON(req Request, limit time.Duration) (string, error) {
 	e, err := load()
 	if err != nil {
 		return "", err
 	}
-	stop := time.AfterFunc(maxLayout, func() { e.vm.Interrupt("time") })
+	stop := time.AfterFunc(limit, func() { e.vm.Interrupt("time") })
 	defer stop.Stop()
 	v, err := e.sceneOf(goja.Undefined(), e.vm.ToValue(string(req.Widget)), e.vm.ToValue(req.Platform), e.vm.ToValue(req.Size), e.vm.ToValue(req.Theme), e.vm.ToValue(req.now()))
 	if err != nil {
