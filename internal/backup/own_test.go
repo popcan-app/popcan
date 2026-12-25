@@ -224,16 +224,6 @@ func TestWhatPopcansBackupsRefuse(t *testing.T) {
 	}
 }
 
-func TestWithoutPopcansBackupsTheAnswerSaysSo(t *testing.T) {
-	t.Parallel()
-	e := ownAPI(t, nil, &signIns{})
-	for _, r := range ownRoutes {
-		if code, body := e.Do(r.method, "/api/v1/"+r.path, r.body); code != http.StatusServiceUnavailable {
-			t.Errorf("%s %s: %d %s", r.method, r.path, code, body)
-		}
-	}
-}
-
 func TestEveryTroubleHasItsWord(t *testing.T) {
 	t.Parallel()
 	for err, want := range map[error]BackupTrouble{

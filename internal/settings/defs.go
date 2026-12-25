@@ -113,10 +113,7 @@ var Builtin = []Def{
 	{Key: "traces.keepDays", Kind: Int, Default: "7", Min: 1, Max: 90, Group: "agent", Owner: true},
 	{Key: "traces.maxMiB", Kind: Int, Default: "512", Min: 16, Max: 1 << 16, Group: "agent", Owner: true},
 	{Key: "npm.registry", Kind: String, Default: npmget.DefaultRegistry, Group: "agent", Owner: true, Check: npmget.CheckRegistry, Fresh: func(v string) bool { return v != npmget.DefaultRegistry }},
-	{Key: "backups.schedule", Kind: String, Default: "0 18 * * *", Group: "backups"},
-	{Key: "backups.keep", Kind: Int, Default: "7", Min: 1, Max: 365, Group: "backups"},
 	{Key: "backups.keepPhone", Kind: Int, Default: "3", Min: 1, Max: 30, Group: "backups", Owner: true},
-	{Key: "backups.savedKey", Kind: String, Default: "", Group: "backups", Owner: true, Check: backupKeyID},
 	{Key: "backups.beforeUpdates", Kind: Bool, Default: "false", Group: "backups", Owner: true},
 	{Key: "contacts.conflictRule", Kind: Enum, Default: "newest", Options: []string{"popcan", "device", "newest"}, Group: "contacts", Owner: true},
 	{Key: "contacts.access.token", Kind: Enum, Default: "all", Options: []string{"none", "some", "all"}, Group: "contacts", Owner: true},
@@ -188,13 +185,6 @@ func speedTestURL(optional bool) func(string) error {
 		_, err := exitspeed.CheckURL(v)
 		return err
 	}
-}
-
-func backupKeyID(v string) error {
-	if v != "" && (len(v) != 16 || strings.Trim(v, "0123456789abcdef") != "") {
-		return errors.New("not the id of a backup key")
-	}
-	return nil
 }
 
 func listOf(allowed []string) func(string) error {

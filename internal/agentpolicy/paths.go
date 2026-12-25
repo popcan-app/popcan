@@ -136,7 +136,6 @@ var steps = map[string]Act{
 	"apps-files-delete":             Work,
 	"apps-jobs-cancel":              Work,
 	"apps-update-sources-delete":    Work,
-	"backups-restore-cancel":        Work,
 	"calls-notice-phrase-delete":    Work,
 	"calls-waits-close":             Work,
 	"devices-apps-clear-cache":      Work,

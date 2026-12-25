@@ -1,7 +1,6 @@
 package backup
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -105,121 +104,146 @@ func text(p string) string {
 
 func TestDeclaredContentsComeBack(t *testing.T) {
 	t.Parallel()
-	for _, hidden := range []bool{false, true} {
-		svc, st, data, _ := setup(t)
-		ctx := t.Context()
-		svc.SetSource(packed{t: t})
-		req := RestoreRequest{}
-		if hidden {
-			k, err := svc.CreateKey()
-			if err := errors.Join(err, svc.HideKey(k.KeyID, k.RecoveryKey)); err != nil {
-				t.Fatal(err)
-			}
-			req.RecoveryKey = k.RecoveryKey
+	svc, st, data, _ := setup(t)
+	own := popcanOf(t, svc)
+	ctx := t.Context()
+	own.SetSource(packed{t: t})
+	it, err := own.CreateNow(ctx)
+	if err != nil || strings.Join(it.Parts, ",") != "database,agent-data,storage,app-files" || len(it.Contents) != 2 || it.Contents[0].Bytes != 18 || it.Contents[1].Missing != MissingImage {
+		t.Fatalf("%+v %v", it, err)
+	}
+	if left, _ := filepath.Glob(filepath.Join(data, "backups", "stage", "*")); len(left) != 0 {
+		t.Fatalf("left behind: %v", left)
+	}
+	put(t, filepath.Join(data, "agentdata/skill/shop/main.db"), "newer db")
+	put(t, filepath.Join(data, "agentdata/skill/shop/main.db-wal"), "newer log")
+	put(t, filepath.Join(data, "agentdata/skill/shop/main.db.restore"), "a migration that was taken back")
+	put(t, filepath.Join(data, "agentdata/skill/shop/other.db"), "not in the backup")
+	put(t, filepath.Join(data, "storage/shop/invoices/a.txt"), "newer file")
+	if r, err := own.back(ctx, it.ID); err != nil || !r.NeedsRestart {
+		t.Fatalf("%+v %v", r, err)
+	}
+	_ = st.Close()
+	if _, err := ApplyPending(data); err != nil {
+		t.Fatal(err)
+	}
+	for p, want := range map[string]string{
+		"agentdata/skill/shop/main.db":                      "db in the backup",
+		"agentdata/skill/shop/main.db-wal":                  "missing",
+		"agentdata/skill/shop/main.db.restore":              "missing",
+		"agentdata/skill/shop/other.db":                     "not in the backup",
+		"storage/shop/invoices/a.txt":                       "file in the backup",
+		"restore.previous/agentdata/skill/shop/main.db":     "newer db",
+		"restore.previous/agentdata/skill/shop/main.db-wal": "newer log",
+		"restore.previous/storage/shop/invoices/a.txt":      "newer file",
+	} {
+		if got := text(filepath.Join(data, p)); got != want {
+			t.Errorf("%s: %q", p, got)
 		}
-		it, err := svc.Create(ctx, "manual")
-		if err != nil || strings.Join(it.Parts, ",") != "database,agent-data,storage,app-files" || len(it.Contents) != 2 || it.Contents[0].Bytes != 18 || it.Contents[1].Missing != MissingImage {
-			t.Fatalf("%+v %v", it, err)
-		}
-		if left, _ := filepath.Glob(filepath.Join(data, "backups", "*")); len(left) != 1 {
-			t.Fatalf("left behind: %v", left)
-		}
-		put(t, filepath.Join(data, "agentdata/skill/shop/main.db"), "newer db")
-		put(t, filepath.Join(data, "agentdata/skill/shop/main.db-wal"), "newer log")
-		put(t, filepath.Join(data, "agentdata/skill/shop/main.db.restore"), "a migration that was taken back")
-		put(t, filepath.Join(data, "agentdata/skill/shop/other.db"), "not in the backup")
-		put(t, filepath.Join(data, "storage/shop/invoices/a.txt"), "newer file")
-		if r, err := svc.Restore(ctx, it.ID, req); err != nil || !r.NeedsRestart {
-			t.Fatalf("%+v %v", r, err)
-		}
-		_ = st.Close()
-		if _, err := ApplyPending(data); err != nil {
-			t.Fatal(err)
-		}
-		for p, want := range map[string]string{
-			"agentdata/skill/shop/main.db":                      "db in the backup",
-			"agentdata/skill/shop/main.db-wal":                  "missing",
-			"agentdata/skill/shop/main.db.restore":              "missing",
-			"agentdata/skill/shop/other.db":                     "not in the backup",
-			"storage/shop/invoices/a.txt":                       "file in the backup",
-			"restore.previous/agentdata/skill/shop/main.db":     "newer db",
-			"restore.previous/agentdata/skill/shop/main.db-wal": "newer log",
-			"restore.previous/storage/shop/invoices/a.txt":      "newer file",
-		} {
-			if got := text(filepath.Join(data, p)); got != want {
-				t.Errorf("%s: %q", p, got)
-			}
-		}
-		put(t, filepath.Join(data, waitingApps, "files/com.example.shop/data/files/notes.db-wal"), "log")
-		if n := svc.Status(ctx, "", Keep{1, 1}).AppFiles; n != 1 {
-			t.Fatalf("the panel says %d apps wait", n)
-		}
-		if err := os.Remove(filepath.Join(data, waitingApps, "files/com.example.shop/data/files/notes.db-wal")); err != nil {
-			t.Fatal(err)
-		}
-		if n := svc.FilesWaiting(); n != 1 {
-			t.Fatalf("%d files wait for the phone", n)
-		}
-		if left, err := svc.RestoreApps(ctx, &appBack{err: ErrAppWaits}); left != 1 || !errors.Is(err, ErrAppWaits) {
-			t.Fatalf("%d %v", left, err)
-		}
-		back := &appBack{got: map[string]string{}}
-		if left, err := svc.RestoreApps(ctx, back); left != 0 || err != nil || back.got["com.example.shop/data/files/notes.db"] != "app file" || len(back.from.Signers) != 1 {
-			t.Fatalf("%d %v %+v", left, err, back)
-		}
-		if _, err := os.Stat(filepath.Join(data, waitingApps)); !errors.Is(err, fs.ErrNotExist) {
-			t.Fatal("the copies stayed on the server")
-		}
+	}
+	put(t, filepath.Join(data, waitingApps, "files/com.example.shop/data/files/notes.db-wal"), "log")
+	if n := len(own.waitingApps()); n != 1 {
+		t.Fatalf("%d apps wait", n)
+	}
+	if err := os.Remove(filepath.Join(data, waitingApps, "files/com.example.shop/data/files/notes.db-wal")); err != nil {
+		t.Fatal(err)
+	}
+	if n := own.FilesWaiting(); n != 1 {
+		t.Fatalf("%d files wait for the phone", n)
+	}
+	if left, err := own.RestoreApps(ctx, &appBack{err: ErrAppWaits}); left != 1 || !errors.Is(err, ErrAppWaits) {
+		t.Fatalf("%d %v", left, err)
+	}
+	back := &appBack{got: map[string]string{}}
+	if left, err := own.RestoreApps(ctx, back); left != 0 || err != nil || back.got["com.example.shop/data/files/notes.db"] != "app file" || len(back.from.Signers) != 1 {
+		t.Fatalf("%d %v %+v", left, err, back)
+	}
+	if _, err := os.Stat(filepath.Join(data, waitingApps)); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal("the copies stayed on the server")
 	}
 }
 
 func TestAFailingSourceFailsTheBackup(t *testing.T) {
 	t.Parallel()
 	svc, _, data, _ := setup(t)
-	svc.SetSource(packed{t: t, fail: errors.New("disk")})
-	it, err := svc.Create(t.Context(), "manual")
+	own := popcanOf(t, svc)
+	own.SetSource(packed{t: t, fail: errors.New("disk")})
+	it, err := own.CreateNow(t.Context())
 	if err != nil || it.Status != "failed" || it.Contents == nil {
 		t.Fatalf("%+v %v", it, err)
 	}
-	if left, _ := filepath.Glob(filepath.Join(data, "backups", "*")); len(left) != 0 {
+	if left, _ := filepath.Glob(filepath.Join(data, "backups", "stage", "*")); len(left) != 0 {
 		t.Fatalf("left behind: %v", left)
 	}
 }
 
-func TestDeclaredNamesAreChecked(t *testing.T) {
+func TestOnlyKnownNamesComeOutOfABackup(t *testing.T) {
 	t.Parallel()
-	one, _ := json.Marshal(Manifest{Format: 1, ID: "bk_x"})
-	two, _ := json.Marshal(Manifest{Format: 2, ID: "bk_x"})
-	three, _ := json.Marshal(Manifest{Format: 3, ID: "bk_x"})
-	for _, tc := range []struct {
-		name     string
-		manifest []byte
-		ok       bool
-	}{
-		{"agentdata/skill/shop/main.db", two, true},
-		{"storage/com-example-shop/a b/ü.txt", two, true},
-		{"appfiles/com.example.shop/user_de/shared_prefs/x.xml", two, true},
-		{"storage/shop/a.txt", one, false},
-		{"storage/shop/a.txt", three, false},
-		{"storage/shop/.hidden", two, false},
-		{"storage/shop//a.txt", two, false},
-		{"storage/shop/b/../a.txt", two, false},
-		{"storage/../appfiles.json", two, false},
-		{"storage/a.txt", two, false},
-		{"agentdata/skill/shop/main.db-wal", two, false},
-		{"agentdata/root/shop/main.db", two, false},
-		{"agentdata/skill/shop/x/main.db", two, false},
-		{"appfiles/com.example.shop/external/a", two, false},
-		{"appfiles/shop/data/a", two, false},
-		{"appfiles.json", two, false},
-		{"PENDING", two, false},
+	for name, ok := range map[string]bool{
+		"agentdata/skill/shop/main.db": true, "storage/com-example-shop/a b/ü.txt": true, "appfiles/com.example.shop/user_de/shared_prefs/x.xml": true,
+		"skills/shop/index.ts": true, "places.json": true, "stash.key": true, "assets/" + strings.Repeat("ab", 32): true,
+		"storage/shop/.hidden": false, "storage/a.txt": false, "agentdata/skill/shop/main.db-wal": false, "agentdata/root/shop/main.db": false,
+		"agentdata/skill/shop/x/main.db": false, "appfiles/com.example.shop/external/a": false, "appfiles/shop/data/a": false, "appfiles.json": false,
+		"PENDING": false, "STARTED": false, "assets/x": false, "backup-keys/key.json": false, "other": false,
 	} {
-		files := map[string][]byte{"popcan.db": sqliteHead, tc.name: []byte("x"), "manifest.json": tc.manifest}
-		_, err := Extract(bytes.NewReader(archive(t, files, []string{"popcan.db", tc.name, "manifest.json"})), t.TempDir(), DefaultLimits)
-		if (err == nil) != tc.ok || err != nil && !errors.Is(err, ErrArchive) && !errors.Is(err, ErrNewer) {
-			t.Errorf("%s: %v", tc.name, err)
+		dir := t.TempDir()
+		m, _ := json.Marshal(Manifest{Format: Format, ID: "bk_x"})
+		put(t, filepath.Join(dir, nameDB), "SQLite format 3\x00rest")
+		put(t, filepath.Join(dir, nameManifest), string(m))
+		put(t, filepath.Join(dir, name), "x")
+		if _, err := checkTree(dir, DefaultLimits); (err == nil) != ok || err != nil && !errors.Is(err, ErrArchive) {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
+}
+
+func TestWhatIsNoBackupIsRefused(t *testing.T) {
+	t.Parallel()
+	const head = "SQLite format 3\x00rest"
+	for name, c := range map[string]struct {
+		change func(dir string) error
+		want   error
+	}{
+		"whole":       {func(string) error { return nil }, nil},
+		"no manifest": {func(dir string) error { return os.Remove(filepath.Join(dir, nameManifest)) }, ErrArchive},
+		"no database": {func(dir string) error { return os.Remove(filepath.Join(dir, nameDB)) }, ErrArchive},
+		"no SQLite":   {func(dir string) error { return os.WriteFile(filepath.Join(dir, nameDB), []byte("text"), 0o600) }, ErrArchive},
+		"a link":      {func(dir string) error { return os.Symlink("/etc/passwd", filepath.Join(dir, nameKey)) }, ErrArchive},
+		"newer": {func(dir string) error {
+			return os.WriteFile(filepath.Join(dir, nameManifest), []byte(`{"format":4,"id":"bk_x"}`), 0o600)
+		}, ErrNewer},
+		"earlier": {func(dir string) error {
+			return os.WriteFile(filepath.Join(dir, nameManifest), []byte(`{"format":2,"id":"bk_x"}`), 0o600)
+		}, ErrArchive},
+		"no words":  {func(dir string) error { return os.WriteFile(filepath.Join(dir, nameManifest), []byte("{"), 0o600) }, ErrArchive},
+		"too large": {func(dir string) error { return os.WriteFile(filepath.Join(dir, nameKey), make([]byte, 1000), 0o600) }, ErrTooLarge},
+	} {
+		dir := t.TempDir()
+		put(t, filepath.Join(dir, nameDB), head)
+		put(t, filepath.Join(dir, nameManifest), `{"format":3,"id":"bk_x"}`)
+		if err := c.change(dir); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := checkTree(dir, Limits{Entries: 5, Bytes: 500}); !errors.Is(err, c.want) {
+			t.Errorf("%s: %v, want %v", name, err, c.want)
+		}
+	}
+}
+
+func FuzzReadManifest(f *testing.F) {
+	b, _ := json.Marshal(Manifest{Format: Format, ID: "bk_x", Parts: []string{"database"}, Contents: []BackupContent{{Kind: ContentStorage, Owner: "skill:shop", Path: "a"}}})
+	f.Add(b)
+	f.Add([]byte{})
+	f.Fuzz(func(t *testing.T, b []byte) {
+		m, err := readManifest(b)
+		if err != nil {
+			return
+		}
+		c := m.clean()
+		if len(c.Parts) > len(manifestParts) || len(c.Contents) > maxContents || len(c.Devices) > 0 {
+			t.Fatal("over its limits")
+		}
+	})
 }
 
 func FuzzDeclaredName(f *testing.F) {
@@ -252,15 +276,16 @@ func (c clashing) Collect(_ context.Context, k Pack) error {
 func TestNamesThatClashDoNotSpoilABackup(t *testing.T) {
 	t.Parallel()
 	svc, st, data, _ := setup(t)
+	own := popcanOf(t, svc)
 	ctx := t.Context()
-	svc.SetSource(clashing{packed{t: t}})
-	it, err := svc.Create(ctx, "manual")
+	own.SetSource(clashing{packed{t: t}})
+	it, err := own.CreateNow(ctx)
 	if err != nil || it.Status != "done" {
 		t.Fatalf("%+v %v", it, err)
 	}
 	put(t, filepath.Join(data, "storage/shop/a/new"), "a folder now")
 	put(t, filepath.Join(data, "storage/shop/x"), "a file now")
-	if _, err := svc.Restore(ctx, it.ID, RestoreRequest{}); err != nil {
+	if _, err := own.back(ctx, it.ID); err != nil {
 		t.Fatal(err)
 	}
 	_ = st.Close()
@@ -280,13 +305,14 @@ func TestNamesThatClashDoNotSpoilABackup(t *testing.T) {
 func TestARestoreThatFailsCanBeTriedAgain(t *testing.T) {
 	t.Parallel()
 	svc, st, data, _ := setup(t)
+	own := popcanOf(t, svc)
 	ctx := t.Context()
-	svc.SetSource(packed{t: t})
-	it, err := svc.Create(ctx, "manual")
+	own.SetSource(packed{t: t})
+	it, err := own.CreateNow(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.Restore(ctx, it.ID, RestoreRequest{}); err != nil {
+	if _, err := own.back(ctx, it.ID); err != nil {
 		t.Fatal(err)
 	}
 	_ = st.Close()
@@ -315,15 +341,16 @@ func TestARestoreThatStopsAnywhereGoesOn(t *testing.T) {
 	stop := errors.New("the power went")
 	for at := 0; ; at++ {
 		svc, st, data, _ := setup(t)
+		own := popcanOf(t, svc)
 		ctx := t.Context()
-		svc.SetSource(packed{t: t})
+		own.SetSource(packed{t: t})
 		put(t, filepath.Join(data, nameKey), "key in the backup")
 		put(t, filepath.Join(data, dirSkills, "shop", "index.ts"), "skill in the backup")
-		it, err := svc.Create(ctx, "manual")
+		it, err := own.CreateNow(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := svc.Restore(ctx, it.ID, RestoreRequest{}); err != nil {
+		if _, err := own.back(ctx, it.ID); err != nil {
 			t.Fatal(err)
 		}
 		_ = st.Close()

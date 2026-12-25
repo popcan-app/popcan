@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -29,7 +28,7 @@ func copyEnv(t *testing.T) (*signInEnv, func(want upkeep.Outcome, copies int)) {
 		if err != nil || out != want {
 			t.Fatalf("%+v %v, want %+v", out, err, want)
 		}
-		l, err := e.a.Surfaces.Backups.List(t.Context(), backup.OfAll, "", 50)
+		l, err := e.a.Surfaces.Backups.List(t.Context(), "", 50)
 		if err != nil || len(l.Items) != copies {
 			t.Fatalf("%+v %v", l.Items, err)
 		}
@@ -47,9 +46,9 @@ func TestTheWeeklyCopyStopsThePhoneAndBringsItBack(t *testing.T) {
 	if err != nil || d.State != devices.Running || d.Desired != "running" {
 		t.Fatalf("%+v %v", d, err)
 	}
-	st := e.a.Surfaces.Backups.Status(t.Context(), "off", backup.Keep{Server: 3, Phone: 3})
-	if st.Last == nil || st.Last.Trigger != "weekly" || st.Last.Status != "done" || st.PhoneCopy == 0 {
-		t.Fatalf("%+v", st.Last)
+	l, err := e.a.Surfaces.Backups.List(t.Context(), "", 1)
+	if err != nil || l.Items[0].Trigger != "weekly" || l.Items[0].Status != "done" {
+		t.Fatalf("%+v %v", l.Items, err)
 	}
 	run(upkeep.Outcome{Status: upkeep.Nothing}, 1)
 }
@@ -95,11 +94,8 @@ func TestABackupOfTheServerNeverCopiesThePhone(t *testing.T) {
 	if err := e.a.Fleet.Stop(ctx); err != nil {
 		t.Fatal(err)
 	}
-	for _, trigger := range []string{"schedule", "manual"} {
-		it, err := e.a.Surfaces.Backups.Create(ctx, trigger)
-		if err != nil || it.Status != "done" || len(it.Devices) != 0 {
-			t.Fatalf("%+v %v", it, err)
-		}
+	if it, err := e.a.Surfaces.Own.CreateNow(ctx); err != nil || it.Status != "done" {
+		t.Fatalf("%+v %v", it, err)
 	}
 	if list, err := e.a.Fleet.Snapshots(ctx); err != nil || len(list) != 0 {
 		t.Fatal(list, err)
@@ -109,14 +105,14 @@ func TestABackupOfTheServerNeverCopiesThePhone(t *testing.T) {
 func TestTheWeeklyCopyWaitsForAnotherBackup(t *testing.T) {
 	t.Parallel()
 	e, run := copyEnv(t)
-	var once sync.Once
-	e.a.Surfaces.Backups.OnFinished(func(context.Context, string) {
-		once.Do(func() { run(upkeep.Outcome{Status: upkeep.Skipped, Code: codeBusy}, 1) })
-	})
-	if _, err := e.a.Surfaces.Backups.Create(t.Context(), "manual"); err != nil {
+	release := e.engine.Hold(backup.ThingPopcan)
+	if _, err := e.a.Surfaces.Own.Create(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	run(upkeep.Outcome{}, 2)
+	run(upkeep.Outcome{Status: upkeep.Skipped, Code: codeBusy}, 0)
+	release()
+	e.a.Surfaces.Backups.Wait()
+	run(upkeep.Outcome{}, 1)
 }
 
 func TestTheInboxTellsAboutAPhoneThatIsLeftOff(t *testing.T) {

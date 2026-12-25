@@ -1,12 +1,10 @@
 package backup
 
 import (
-	"context"
 	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strings"
 	"syscall"
 	"time"
 
@@ -14,7 +12,6 @@ import (
 	sqlite3 "modernc.org/sqlite/lib"
 
 	"github.com/popcan-app/popcan/internal/fleet"
-	"github.com/popcan-app/popcan/internal/ids"
 )
 
 const (
@@ -31,25 +28,15 @@ func noRoom(err error) bool {
 		errors.As(err, &full) && full.Code()&0xff == sqlite3.SQLITE_FULL
 }
 
-// room is what is free and about what a backup of the server needs: a copy of the database first, then an archive as
-// large as the last one. Both are 0 when the disk does not tell.
-func (s *Service) room(ctx context.Context) (free, need int64) {
+func (s *Service) freeBytes() int64 {
 	if s.free == nil {
-		return 0, 0
+		return 0
 	}
-	free, err := s.free()
+	n, err := s.free()
 	if err != nil {
-		return 0, 0
+		return 0
 	}
-	st, err := os.Stat(filepath.Join(s.data, nameDB))
-	if err != nil {
-		return free, 0
-	}
-	last, err := s.q.BackupLastSize(ctx, int64(OfServer))
-	if err != nil || last == 0 {
-		last = st.Size()
-	}
-	return free, st.Size() + last
+	return n
 }
 
 // syncPath waits until a file, or the names in a folder, are on the disk.
@@ -85,40 +72,34 @@ func (s *Service) pending(id string) error {
 	return errors.Join(s.rename(file+".new", file), s.sync(s.staging()), s.sync(s.data))
 }
 
-// sweep removes what a backup or a restore that was cut off left behind. It runs before either can start.
+// sweep removes a staging that was never finished. The engine does not write there, so nothing has to end first.
 func (s *Service) sweep() {
 	if _, err := os.Lstat(filepath.Join(s.staging(), pendingFile)); errors.Is(err, os.ErrNotExist) {
 		_ = os.RemoveAll(s.staging())
 	}
-	files, err := os.ReadDir(s.dir())
-	if err != nil {
-		return
-	}
-	for _, f := range files {
-		for _, suffix := range []string{".db.part", ".tar.gz.part", ".work"} {
-			if id, ok := strings.CutSuffix(f.Name(), suffix); ok && ids.Valid(id, idPrefix) {
-				_ = os.RemoveAll(filepath.Join(s.dir(), f.Name()))
-			}
-		}
-	}
 }
 
 func (s *Service) dropPrevious(keep time.Duration) error {
-	dir := filepath.Join(s.data, dirPrevious)
-	st, err := os.Lstat(dir)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
+	var errs []error
+	for _, name := range []string{dirPrevious, dirAside} {
+		dir := filepath.Join(s.data, name)
+		st, err := os.Lstat(dir)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err == nil && s.now().Sub(st.ModTime()) >= keep {
+			err = os.RemoveAll(dir)
+		}
+		errs = append(errs, err)
 	}
-	if err != nil {
-		return err
-	}
-	if s.now().Sub(st.ModTime()) < keep {
-		return nil
-	}
-	return os.RemoveAll(dir)
+	return errors.Join(errs...)
 }
 
 // Forget removes the data from before the last restore, for a reset of Popcan.
 func (s *Service) Forget() error {
-	return errors.Join(os.RemoveAll(filepath.Join(s.data, dirPrevious)), os.RemoveAll(filepath.Join(s.data, lastFile)))
+	var errs []error
+	for _, name := range []string{dirPrevious, dirAside, lastFile, ownLastFile} {
+		errs = append(errs, os.RemoveAll(filepath.Join(s.data, name)))
+	}
+	return errors.Join(errs...)
 }

@@ -1,58 +1,127 @@
 package backup
 
 import (
-	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
 	"io/fs"
+	"math/big"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/popcan-app/popcan/internal/backup/engine"
 )
 
 const (
-	dirKeys     = "backup-keys"
-	fileCurrent = "current"
-	extPublic   = ".pub"
-	extPrivate  = ".key"
-	maxKeys     = 50
-	maxKeyFile  = 1024
+	dirKeys    = "backup-keys"
+	fileKey    = "key.json"
+	keyPrefix  = "PCBK2"
+	keyLetters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+	keyLen     = 30
+	keyRandom  = 134
+	keySum     = 16
+	maxKeyFile = 16 << 10
 )
 
 var (
-	ErrKeyFile   = errors.New("backup: the backup key on this server cannot be read")
-	ErrKeyHidden = errors.New("backup: the backup key is not on this server")
-	ErrKeyLimit  = errors.New("backup: too many backup keys on this server")
+	ErrKeyFile = errors.New("backup: the key of the backups on this server cannot be read")
+	ErrKey     = errors.New("backup: this key does not open the backups")
 )
 
-type BackupKey struct {
-	ID       string `json:"id"`
-	Created  int64  `json:"created"`
-	Current  bool   `json:"current" doc:"New backups are encrypted to this key"`
-	Saved    bool   `json:"saved" doc:"The owner showed that this key is saved, or said so"`
-	OnServer bool   `json:"onServer" doc:"The private half is here, so it can be shown and a restore needs no typing"`
+// newKey makes a key of 134 random bits and 16 bits of a checksum. The text as it is shown is the password of the areas.
+func newKey(random io.Reader) (string, error) {
+	n, err := rand.Int(random, new(big.Int).Lsh(big.NewInt(1), keyRandom))
+	if err != nil {
+		return "", err
+	}
+	n.Or(new(big.Int).Lsh(n, keySum), keyCheck(n))
+	letters := make([]byte, keyLen)
+	five := big.NewInt(32)
+	for i := range slices.Backward(letters) {
+		var d big.Int
+		n.DivMod(n, five, &d)
+		letters[i] = keyLetters[d.Int64()]
+	}
+	return keyText(string(letters)), nil
 }
 
-type BackupKeyShown struct {
-	KeyID       string `json:"keyId"`
-	RecoveryKey string `json:"recoveryKey"`
+func keyCheck(n *big.Int) *big.Int {
+	sum := sha256.Sum256(append([]byte("popcan backup key "), n.FillBytes(make([]byte, 17))...))
+	return new(big.Int).SetBytes(sum[:keySum/8])
 }
 
-type BackupKeyCheck struct {
-	Valid   bool   `json:"valid" doc:"The text is a complete backup key"`
-	KeyID   string `json:"keyId,omitempty"`
-	Current bool   `json:"current"`
-	Backups int    `json:"backups" doc:"Listed backups this key opens"`
+func keyText(letters string) string {
+	parts := []string{keyPrefix}
+	for c := range slices.Chunk([]byte(letters), 5) {
+		parts = append(parts, string(c))
+	}
+	return strings.Join(parts, "-")
 }
 
-type keyFile struct {
-	PublicKey []byte `json:"publicKey"`
-	Created   int64  `json:"created"`
+// parseKey brings a typed key into the form it was shown in, and refuses one that lacks a part or has a wrong letter.
+func parseKey(typed string) (string, error) {
+	s := strings.ToUpper(strings.Map(func(r rune) rune {
+		if strings.ContainsRune(" -\t\r\n\u00a0\u2013", r) {
+			return -1
+		}
+		return r
+	}, typed))
+	letters, ok := strings.CutPrefix(s, keyPrefix)
+	if !ok || len(letters) != keyLen {
+		return "", ErrKey
+	}
+	n := new(big.Int)
+	for i := range len(letters) {
+		d := strings.IndexByte(keyLetters, letters[i])
+		if d < 0 {
+			return "", ErrKey
+		}
+		n.Or(n.Lsh(n, 5), big.NewInt(int64(d)))
+	}
+	random := new(big.Int).Rsh(n, keySum)
+	if new(big.Int).Or(new(big.Int).Lsh(random, keySum), keyCheck(random)).Cmp(n) != 0 {
+		return "", ErrKey
+	}
+	return keyText(letters), nil
 }
+
+// keyID tells one key from another. The key cannot be found from it.
+func keyID(text string) string {
+	sum := sha256.Sum256([]byte("popcan backup key id " + text))
+	return hex.EncodeToString(sum[:8])
+}
+
+// keyState is all there is to know about the keys, in one file, so that a change of the key is there whole or not at all.
+type keyState struct {
+	Key     string `json:"key"`
+	Created int64  `json:"created"`
+	Saved   bool   `json:"saved"`
+	// Old are earlier keys, the last one first, which some area still opens with.
+	Old     []string `json:"old,omitempty"`
+	Started int64    `json:"started,omitempty"`
+	// Over says that starting over is not done: until then there may be areas that have to be left.
+	Over bool `json:"over,omitempty"`
+}
+
+func (k keyState) id() string { return keyID(k.Key) }
+
+func (k keyState) text(id string) (string, bool) {
+	for _, t := range append([]string{k.Key}, k.Old...) {
+		if keyID(t) == id {
+			return t, true
+		}
+	}
+	return "", false
+}
+
+func (k keyState) secret() engine.Secret { return engine.NewSecret(k.Key) }
 
 type keyring struct {
 	mu   sync.Mutex
@@ -61,298 +130,103 @@ type keyring struct {
 	now  func() time.Time
 }
 
-func validKeyID(id string) bool {
-	return len(id) == 2*keyIDLen && strings.Trim(id, "0123456789abcdef") == ""
+func (k *keyring) read() (keyState, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.load()
 }
 
-func readSmall(path string) ([]byte, error) {
-	f, err := os.Open(path)
+func (k *keyring) load() (keyState, error) {
+	f, err := os.Open(filepath.Join(k.dir, fileKey))
 	if err != nil {
-		return nil, err
+		return keyState{}, errors.Join(ErrKeyFile, err)
 	}
 	defer f.Close()
 	b, err := io.ReadAll(io.LimitReader(f, maxKeyFile+1))
-	if err == nil && len(b) > maxKeyFile {
-		err = ErrKeyFile
+	var s keyState
+	if err != nil || len(b) > maxKeyFile || json.Unmarshal(b, &s) != nil {
+		return keyState{}, ErrKeyFile
 	}
-	return b, err
+	for _, t := range append([]string{s.Key}, s.Old...) {
+		if got, err := parseKey(t); err != nil || got != t {
+			return keyState{}, ErrKeyFile
+		}
+	}
+	return s, nil
 }
 
-func writeKeyFile(dir, name string, b []byte) error {
-	f, err := os.CreateTemp(dir, ".new-")
+// write lets the file appear whole, and on the disk before anything happens with the key.
+func (k *keyring) write(s keyState) error {
+	b, err := json.Marshal(s)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(k.dir, 0o700); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(k.dir, fileKey+"-tmp-")
 	if err != nil {
 		return err
 	}
 	_, err = f.Write(b)
 	err = errors.Join(err, f.Sync(), f.Close())
 	if err == nil {
-		err = os.Rename(f.Name(), filepath.Join(dir, name))
+		err = os.Rename(f.Name(), filepath.Join(k.dir, fileKey))
 	}
 	if err != nil {
 		_ = os.Remove(f.Name())
 		return err
 	}
-	return syncPath(dir)
+	return errors.Join(syncPath(k.dir), syncPath(filepath.Dir(k.dir)))
 }
 
-func (k *keyring) put(dir string) (BackupKeyShown, error) {
-	recovery, pub, err := GenerateKey(k.rand)
-	if err != nil {
-		return BackupKeyShown{}, err
-	}
-	id := pub.ID()
-	b, _ := json.Marshal(keyFile{PublicKey: pub[:], Created: k.now().UnixMilli()})
-	for _, f := range []struct {
-		name string
-		b    []byte
-	}{{id + extPrivate, []byte(recovery + "\n")}, {id + extPublic, b}, {fileCurrent, []byte(id + "\n")}} {
-		if err := writeKeyFile(dir, f.name, f.b); err != nil {
-			return BackupKeyShown{}, err
-		}
-	}
-	return BackupKeyShown{KeyID: id, RecoveryKey: recovery}, nil
-}
-
-// first makes the key of a new server. The folder appears whole or not at all, so one without a readable current key was
-// damaged later, and no other key silently takes the place of the one the owner may have saved.
+// first makes the key of a new server. A file that is there, whatever is in it, is never replaced without the owner.
 func (k *keyring) first() error {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	if _, err := os.Lstat(k.dir); !errors.Is(err, fs.ErrNotExist) {
+	if left, _ := filepath.Glob(filepath.Join(k.dir, fileKey+"-tmp-*")); len(left) > 0 {
+		for _, f := range left {
+			_ = os.Remove(f)
+		}
+	}
+	if _, err := os.Lstat(filepath.Join(k.dir, fileKey)); !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	part := k.dir + ".part"
-	if err := errors.Join(os.RemoveAll(part), os.MkdirAll(part, 0o700)); err != nil {
+	text, err := newKey(k.rand)
+	if err != nil {
 		return err
 	}
-	if _, err := k.put(part); err != nil {
-		return err
-	}
-	if err := os.Rename(part, k.dir); err != nil {
-		return err
-	}
-	return syncPath(filepath.Dir(k.dir))
+	return k.write(keyState{Key: text, Created: k.now().Unix()})
 }
 
-func (k *keyring) add() (BackupKeyShown, error) {
+// change makes a new key the present one. The one before stays until no area opens with it.
+func (k *keyring) change(over bool) (keyState, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	if err := os.MkdirAll(k.dir, 0o700); err != nil {
-		return BackupKeyShown{}, err
+	s, err := k.load()
+	if err != nil && !over {
+		return keyState{}, err
 	}
-	held, err := k.held()
+	text, err := newKey(k.rand)
 	if err != nil {
-		return BackupKeyShown{}, err
+		return keyState{}, err
 	}
-	if len(held) >= maxKeys {
-		return BackupKeyShown{}, ErrKeyLimit
+	old := s.Old
+	if s.Key != "" {
+		old = append([]string{s.Key}, old...)
 	}
-	old, _ := k.currentID()
-	shown, err := k.put(k.dir)
-	if err == nil && old != "" && !slices.Contains(held, old) {
-		_ = os.Remove(filepath.Join(k.dir, old+extPublic))
-	}
-	return shown, err
+	now := k.now().Unix()
+	s = keyState{Key: text, Created: now, Old: old, Started: now, Over: over || s.Over}
+	return s, k.write(s)
 }
 
-// held are the ids of the keys whose private half is here.
-func (k *keyring) held() ([]string, error) {
-	files, err := os.ReadDir(k.dir)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	var ids []string
-	for _, f := range files {
-		if id, ok := strings.CutSuffix(f.Name(), extPrivate); ok && validKeyID(id) {
-			ids = append(ids, id)
-		}
-	}
-	return ids, nil
-}
-
-func (k *keyring) currentID() (string, error) {
-	b, err := readSmall(filepath.Join(k.dir, fileCurrent))
-	id := strings.TrimSpace(string(b))
-	if err != nil || !validKeyID(id) {
-		return "", ErrKeyFile
-	}
-	return id, nil
-}
-
-func (k *keyring) public(id string) (PublicKey, int64, error) {
-	b, err := readSmall(filepath.Join(k.dir, id+extPublic))
-	if err != nil {
-		return PublicKey{}, 0, ErrKeyFile
-	}
-	var f keyFile
-	if json.Unmarshal(b, &f) != nil || len(f.PublicKey) != 32 || PublicKey(f.PublicKey).ID() != id {
-		return PublicKey{}, 0, ErrKeyFile
-	}
-	return PublicKey(f.PublicKey), f.Created, nil
-}
-
-func (k *keyring) private(id string) (recovery string, priv []byte, err error) {
-	if !validKeyID(id) {
-		return "", nil, ErrKeyHidden
-	}
-	b, err := readSmall(filepath.Join(k.dir, id+extPrivate))
-	if errors.Is(err, fs.ErrNotExist) {
-		return "", nil, ErrKeyHidden
-	}
-	if err != nil {
-		return "", nil, ErrKeyFile
-	}
-	recovery = strings.TrimSpace(string(b))
-	priv, pub, err := ParseRecoveryKey(recovery)
-	if err != nil || pub.ID() != id {
-		return "", nil, ErrKeyFile
-	}
-	return recovery, priv, nil
-}
-
-// sealing is the key new backups are encrypted to. A private half that is here but damaged is an error too: the owner
-// would believe it can still be shown.
-func (k *keyring) sealing() (PublicKey, error) {
+func (k *keyring) update(f func(*keyState)) error {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	id, err := k.currentID()
-	if err != nil {
-		return PublicKey{}, err
-	}
-	pub, _, err := k.public(id)
-	if err != nil {
-		return PublicKey{}, err
-	}
-	if _, _, err := k.private(id); err != nil && !errors.Is(err, ErrKeyHidden) {
-		return PublicKey{}, err
-	}
-	return pub, nil
-}
-
-func (k *keyring) list() ([]BackupKey, error) {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	held, err := k.held()
-	if err != nil {
-		return []BackupKey{}, ErrKeyFile
-	}
-	current, broken := k.currentID()
-	ids := held
-	if broken == nil && !slices.Contains(held, current) {
-		ids = append(slices.Clone(held), current)
-	}
-	out := []BackupKey{}
-	for _, id := range ids {
-		here := slices.Contains(held, id)
-		_, created, err := k.public(id)
-		usable := err == nil
-		if here {
-			_, _, kerr := k.private(id)
-			usable, err = kerr == nil, errors.Join(err, kerr)
-		}
-		if err != nil && id == current {
-			broken = ErrKeyFile
-		}
-		if usable {
-			out = append(out, BackupKey{ID: id, Created: created / 1000, Current: id == current, OnServer: here})
-		}
-	}
-	slices.SortFunc(out, func(a, b BackupKey) int {
-		switch {
-		case a.Current != b.Current:
-			if a.Current {
-				return -1
-			}
-			return 1
-		case a.Created != b.Created:
-			return int(b.Created - a.Created)
-		}
-		return strings.Compare(a.ID, b.ID)
-	})
-	return out, broken
-}
-
-func (k *keyring) hide(id, pasted string) error {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	if _, _, err := k.private(id); errors.Is(err, ErrKeyHidden) {
-		return err
-	}
-	if _, pub, err := ParseRecoveryKey(pasted); err != nil || pub.ID() != id {
-		return ErrKey
-	}
-	current, err := k.currentID()
+	s, err := k.load()
 	if err != nil {
 		return err
 	}
-	if id == current {
-		if _, _, err := k.public(id); err != nil {
-			return err
-		}
-	}
-	if err := os.Remove(filepath.Join(k.dir, id+extPrivate)); err != nil {
-		return err
-	}
-	if id != current {
-		_ = os.Remove(filepath.Join(k.dir, id+extPublic))
-	}
-	return syncPath(k.dir)
-}
-
-// EnsureKey makes the first key of a server. One that already has backups had a key before, and it is not replaced
-// without the owner.
-func (s *Service) EnsureKey(ctx context.Context) error {
-	n, err := s.q.BackupsSealed(ctx)
-	if err != nil || n > 0 {
-		return err
-	}
-	return s.keys.first()
-}
-
-func (s *Service) CreateKey() (BackupKeyShown, error) { return s.keys.add() }
-
-func (s *Service) ShowKey(id string) (BackupKeyShown, error) {
-	s.keys.mu.Lock()
-	defer s.keys.mu.Unlock()
-	recovery, _, err := s.keys.private(id)
-	if err != nil {
-		return BackupKeyShown{}, err
-	}
-	return BackupKeyShown{KeyID: id, RecoveryKey: recovery}, nil
-}
-
-func (s *Service) HideKey(id, pasted string) error { return s.keys.hide(id, pasted) }
-
-func (s *Service) CheckKey(ctx context.Context, pasted string) (BackupKeyCheck, error) {
-	_, pub, err := ParseRecoveryKey(pasted)
-	if err != nil {
-		return BackupKeyCheck{}, nil //nolint:nilerr // a key that is not complete is an answer
-	}
-	n, err := s.q.BackupsWithKey(ctx, pub.ID())
-	if err != nil {
-		return BackupKeyCheck{}, err
-	}
-	s.keys.mu.Lock()
-	current, _ := s.keys.currentID()
-	s.keys.mu.Unlock()
-	return BackupKeyCheck{Valid: true, KeyID: pub.ID(), Current: pub.ID() == current, Backups: int(n)}, nil
-}
-
-// opening is the private key for an archive: the one the owner typed, else the one on this server.
-func (s *Service) opening(id, typed string) ([]byte, error) {
-	if strings.TrimSpace(typed) == "" {
-		_, priv, err := s.keys.private(id)
-		if err != nil {
-			return nil, ErrKey
-		}
-		return priv, nil
-	}
-	priv, pub, err := ParseRecoveryKey(typed)
-	if err != nil || pub.ID() != id {
-		return nil, ErrKey
-	}
-	return priv, nil
+	f(&s)
+	return k.write(s)
 }

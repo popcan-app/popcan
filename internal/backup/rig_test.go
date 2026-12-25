@@ -1,0 +1,171 @@
+package backup
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/backup/enginetest"
+	"github.com/popcan-app/popcan/internal/backup/places"
+	"github.com/popcan-app/popcan/internal/store"
+)
+
+type told struct {
+	mu   sync.Mutex
+	list []Notice
+}
+
+func (x *told) take() []Notice {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	out := x.list
+	x.list = nil
+	return out
+}
+
+// rig is a server with backups on an engine in memory. The engine and the disks outlive the server.
+type rig struct {
+	*Popcan
+	t     *testing.T
+	svc   *Service
+	st    *store.Store
+	data  string
+	disks string
+	c     *clock
+	fake  *enginetest.Fake
+	told  *told
+	step  func(string)
+}
+
+func rigged(t *testing.T) *rig {
+	t.Helper()
+	svc, st, data, c := setup(t)
+	return onto(t, svc, st, data, c)
+}
+
+func onto(t *testing.T, svc *Service, st *store.Store, data string, c *clock) *rig {
+	t.Helper()
+	r := &rig{t: t, svc: svc, st: st, data: data, disks: t.TempDir(), c: c, fake: enginetest.NewFake(), told: &told{}}
+	r.fake.Now = c.now
+	r.wire()
+	return r
+}
+
+func popcanOf(t *testing.T, svc *Service) *rig {
+	t.Helper()
+	return onto(t, svc, nil, svc.data, &clock{svc.now()})
+}
+
+func (r *rig) wire() {
+	r.t.Helper()
+	book, err := places.Open(places.Options{Keys: KeysDir(r.data), Areas: AreasDir(r.data), Disks: r.disks})
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	r.Popcan = r.svc.Own(Options{Engine: r.fake, Places: book, Version: "test", Tell: func(_ context.Context, n Notice) {
+		r.told.mu.Lock()
+		defer r.told.mu.Unlock()
+		r.told.list = append(r.told.list, n)
+	}})
+	if r.step != nil {
+		r.Popcan.step = r.step
+	}
+	if err := r.EnsureKey(r.t.Context()); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+// restart is the next start of the server on the same data, beside one that was cut off.
+func (r *rig) restart() {
+	r.t.Helper()
+	_ = r.st.Close()
+	r.fake.Start()
+	r.step = nil
+	if _, err := ApplyPending(r.data); err != nil {
+		r.t.Fatal(err)
+	}
+	r.st = reopen(r.t, r.data)
+	r.svc = New(r.st.DB, r.st.Q, r.data, r.c.now)
+	if err := r.svc.Recover(r.t.Context()); err != nil {
+		r.t.Fatal(err)
+	}
+	r.wire()
+}
+
+func (r *rig) disk(name string) string {
+	r.t.Helper()
+	if err := os.MkdirAll(filepath.Join(r.disks, name), 0o700); err != nil {
+		r.t.Fatal(err)
+	}
+	x, err := r.SavePlace(r.t.Context(), "", BackupPlaceInput{Kind: "disk", Name: name, Folder: name})
+	if err != nil || x.Place == nil {
+		r.t.Fatalf("%+v %v", x, err)
+	}
+	return x.Place.ID
+}
+
+func (r *rig) made() OwnBackup {
+	r.t.Helper()
+	r.c.t = r.c.t.Add(24 * time.Hour)
+	it, err := r.CreateNow(r.t.Context())
+	if err != nil || it.Status != itemDone {
+		r.t.Fatalf("%+v %v", it, err)
+	}
+	return it
+}
+
+// pumped does all work that waits, also what rests after a failure.
+func (r *rig) pumped() {
+	clear(r.rests)
+	r.pump(r.t.Context())
+}
+
+func (r *rig) items() map[string]OwnBackup {
+	r.t.Helper()
+	l, err := r.List(r.t.Context(), "", 100)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	out := map[string]OwnBackup{}
+	for _, it := range l.Items {
+		out[it.ID] = it
+	}
+	return out
+}
+
+// back prepares a restore and answers how that ended.
+func (r *rig) back(ctx context.Context, id string) (OwnRestore, error) {
+	if _, err := r.Restore(ctx, id, ""); err != nil {
+		return OwnRestore{}, err
+	}
+	r.svc.Wait()
+	st, err := r.Status(ctx)
+	if err != nil {
+		return OwnRestore{}, err
+	}
+	if st.LastRestore == nil {
+		return OwnRestore{}, errors.New("nothing is known of the restore")
+	}
+	if st.LastRestore.Error != "" {
+		return *st.LastRestore, errors.New(string(st.LastRestore.Error))
+	}
+	return *st.LastRestore, nil
+}
+
+func (r *rig) state(id, place string) string {
+	r.t.Helper()
+	it, err := r.Get(r.t.Context(), id)
+	if err != nil {
+		return err.Error()
+	}
+	i := slices.IndexFunc(it.Places, func(s BackupSpot) bool { return s.Place == place })
+	if i < 0 {
+		return ""
+	}
+	return it.Places[i].State
+}

@@ -52,11 +52,11 @@ func (a *App) wireBridge(ctx context.Context) {
 	a.background(ctx, a.watchOff)
 	a.wireZone(ctx)
 	a.background(ctx, func(ctx context.Context) {
-		adoptBackups(ctx, a.Surfaces.Backups.Adopt, adoptAgain, a.Log)
+		adoptBackups(ctx, a.Surfaces.Backups.AdoptCopies, adoptAgain, a.Log)
 	})
 }
 
-// adoptAgain is when archives are looked at again that could not be read, or whose snapshots the engine did not tell.
+// adoptAgain is when the engine is asked again for the copies of the phone it did not tell.
 var adoptAgain = []time.Duration{time.Minute, 10 * time.Minute, time.Hour}
 
 func adoptBackups(ctx context.Context, adopt func(context.Context) error, again []time.Duration, log *slog.Logger) {
@@ -65,7 +65,7 @@ func adoptBackups(ctx context.Context, adopt func(context.Context) error, again 
 		if err == nil || ctx.Err() != nil {
 			return
 		}
-		log.Warn("archives of backups could not all be listed", "err", err)
+		log.Warn("the copies of the phone could not all be listed", "err", err)
 		if i == len(again) {
 			return
 		}

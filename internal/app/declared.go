@@ -97,9 +97,9 @@ func (a *App) wireDeclared(ctx context.Context) {
 	sk.OnDeclared(apply)
 	apply(ctx)
 	sk.SweepStorage()
-	if a.Surfaces.Backups != nil {
-		a.Surfaces.Backups.SetSource(&backupFiles{inForce: sk.InForce, data: a.Agents.Data, storage: a.Agents.Storage, phone: a.backupPhone()})
-		if a.Surfaces.Backups.FilesWaiting() > 0 {
+	if a.Surfaces.Own != nil {
+		a.Surfaces.Own.SetSource(&backupFiles{inForce: sk.InForce, data: a.Agents.Data, storage: a.Agents.Storage, phone: a.backupPhone()})
+		if a.Surfaces.Own.FilesWaiting() > 0 {
 			a.background(ctx, a.restoreAppFiles)
 		}
 	}

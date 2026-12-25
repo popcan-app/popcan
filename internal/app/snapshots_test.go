@@ -154,8 +154,8 @@ func TestBackupBeforeUpdateFollowsTheSetting(t *testing.T) {
 	if err := a.backupBeforeUpdate(ctx, "image"); err == nil {
 		t.Fatal("a backup that cannot be taken must stop the update")
 	}
-	l, _ := a.Surfaces.Backups.List(ctx, backup.OfAll, "", 10)
-	if len(l.Items) != 1 || l.Items[0].Status != "failed" || !l.Items[0].PhoneOnly || l.Items[0].Trigger != "before-update" {
+	l, _ := a.Surfaces.Backups.List(ctx, "", 10)
+	if len(l.Items) != 1 || l.Items[0].Status != "failed" || l.Items[0].Trigger != "before-update" {
 		t.Fatalf("%+v", l.Items)
 	}
 }

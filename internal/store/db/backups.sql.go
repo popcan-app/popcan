@@ -19,7 +19,7 @@ func (q *Queries) BackupClear(ctx context.Context) error {
 }
 
 const backupCopies = `-- name: BackupCopies :many
-SELECT id, status, devices, trigger, label, pinned, created_at FROM backups WHERE device != '' OR devices != '[]' LIMIT ?
+SELECT id, status, devices, trigger, label, pinned, created_at FROM backups LIMIT ?
 `
 
 type BackupCopiesRow struct {
@@ -72,44 +72,12 @@ func (q *Queries) BackupDelete(ctx context.Context, id string) error {
 	return err
 }
 
-const backupDeviceKeys = `-- name: BackupDeviceKeys :many
-SELECT DISTINCT device FROM backups WHERE status = 'done' AND pinned = 0 ORDER BY device LIMIT 1000
-`
-
-func (q *Queries) BackupDeviceKeys(ctx context.Context) ([]string, error) {
-	rows, err := q.db.QueryContext(ctx, backupDeviceKeys)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []string{}
-	for rows.Next() {
-		var device string
-		if err := rows.Scan(&device); err != nil {
-			return nil, err
-		}
-		items = append(items, device)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const backupDone = `-- name: BackupDone :many
-SELECT id, "trigger", status, created_at, finished_at, size, parts, devices, error, pinned, device, label, key_id, contents FROM backups WHERE status = 'done' AND pinned = 0 AND trigger NOT IN ('weekly', 'before-restore') AND (device = '' OR trigger != 'manual') AND device = ?1 ORDER BY created_at DESC, id DESC LIMIT ?2
+SELECT id, "trigger", status, created_at, finished_at, size, parts, devices, error, pinned, device, label FROM backups WHERE status = 'done' AND pinned = 0 AND trigger NOT IN ('weekly', 'manual') ORDER BY created_at DESC, id DESC LIMIT ?1
 `
 
-type BackupDoneParams struct {
-	Device string
-	Lim    int64
-}
-
-func (q *Queries) BackupDone(ctx context.Context, arg BackupDoneParams) ([]Backup, error) {
-	rows, err := q.db.QueryContext(ctx, backupDone, arg.Device, arg.Lim)
+func (q *Queries) BackupDone(ctx context.Context, lim int64) ([]Backup, error) {
+	rows, err := q.db.QueryContext(ctx, backupDone, lim)
 	if err != nil {
 		return nil, err
 	}
@@ -130,8 +98,6 @@ func (q *Queries) BackupDone(ctx context.Context, arg BackupDoneParams) ([]Backu
 			&i.Pinned,
 			&i.Device,
 			&i.Label,
-			&i.KeyID,
-			&i.Contents,
 		); err != nil {
 			return nil, err
 		}
@@ -162,7 +128,7 @@ func (q *Queries) BackupFail(ctx context.Context, arg BackupFailParams) error {
 }
 
 const backupFailedBefore = `-- name: BackupFailedBefore :many
-SELECT id FROM backups WHERE status = 'failed' AND error NOT IN ('damaged', 'newer') AND created_at < ? ORDER BY created_at, id LIMIT 100
+SELECT id FROM backups WHERE status = 'failed' AND created_at < ? ORDER BY created_at, id LIMIT 100
 `
 
 func (q *Queries) BackupFailedBefore(ctx context.Context, createdAt int64) ([]string, error) {
@@ -189,7 +155,7 @@ func (q *Queries) BackupFailedBefore(ctx context.Context, createdAt int64) ([]st
 }
 
 const backupFinish = `-- name: BackupFinish :exec
-UPDATE backups SET status = 'done', finished_at = ?, size = ?, parts = ?, devices = ?, contents = ? WHERE id = ?
+UPDATE backups SET status = 'done', finished_at = ?, size = ?, parts = ?, devices = ? WHERE id = ?
 `
 
 type BackupFinishParams struct {
@@ -197,7 +163,6 @@ type BackupFinishParams struct {
 	Size       int64
 	Parts      string
 	Devices    string
-	Contents   string
 	ID         string
 }
 
@@ -207,14 +172,13 @@ func (q *Queries) BackupFinish(ctx context.Context, arg BackupFinishParams) erro
 		arg.Size,
 		arg.Parts,
 		arg.Devices,
-		arg.Contents,
 		arg.ID,
 	)
 	return err
 }
 
 const backupGet = `-- name: BackupGet :one
-SELECT id, "trigger", status, created_at, finished_at, size, parts, devices, error, pinned, device, label, key_id, contents FROM backups WHERE id = ?
+SELECT id, "trigger", status, created_at, finished_at, size, parts, devices, error, pinned, device, label FROM backups WHERE id = ?
 `
 
 func (q *Queries) BackupGet(ctx context.Context, id string) (Backup, error) {
@@ -233,14 +197,12 @@ func (q *Queries) BackupGet(ctx context.Context, id string) (Backup, error) {
 		&i.Pinned,
 		&i.Device,
 		&i.Label,
-		&i.KeyID,
-		&i.Contents,
 	)
 	return i, err
 }
 
 const backupInsert = `-- name: BackupInsert :exec
-INSERT INTO backups (id, trigger, status, created_at, device, label, key_id) VALUES (?, ?, 'running', ?, ?, ?, ?)
+INSERT INTO backups (id, trigger, status, created_at, device, label) VALUES (?, ?, 'running', ?, ?, ?)
 `
 
 type BackupInsertParams struct {
@@ -249,7 +211,6 @@ type BackupInsertParams struct {
 	CreatedAt int64
 	Device    string
 	Label     string
-	KeyID     string
 }
 
 func (q *Queries) BackupInsert(ctx context.Context, arg BackupInsertParams) error {
@@ -259,7 +220,6 @@ func (q *Queries) BackupInsert(ctx context.Context, arg BackupInsertParams) erro
 		arg.CreatedAt,
 		arg.Device,
 		arg.Label,
-		arg.KeyID,
 	)
 	return err
 }
@@ -273,50 +233,8 @@ func (q *Queries) BackupInterrupted(ctx context.Context, finishedAt int64) error
 	return err
 }
 
-const backupLast = `-- name: BackupLast :many
-SELECT id, "trigger", status, created_at, finished_at, size, parts, devices, error, pinned, device, label, key_id, contents FROM backups ORDER BY created_at DESC, id DESC LIMIT 1
-`
-
-func (q *Queries) BackupLast(ctx context.Context) ([]Backup, error) {
-	rows, err := q.db.QueryContext(ctx, backupLast)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []Backup{}
-	for rows.Next() {
-		var i Backup
-		if err := rows.Scan(
-			&i.ID,
-			&i.Trigger,
-			&i.Status,
-			&i.CreatedAt,
-			&i.FinishedAt,
-			&i.Size,
-			&i.Parts,
-			&i.Devices,
-			&i.Error,
-			&i.Pinned,
-			&i.Device,
-			&i.Label,
-			&i.KeyID,
-			&i.Contents,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const backupLastPhone = `-- name: BackupLastPhone :one
-SELECT CAST(COALESCE(MAX(finished_at), 0) AS INTEGER) FROM backups WHERE status = 'done' AND device != ''
+SELECT CAST(COALESCE(MAX(finished_at), 0) AS INTEGER) FROM backups WHERE status = 'done'
 `
 
 func (q *Queries) BackupLastPhone(ctx context.Context) (int64, error) {
@@ -326,50 +244,32 @@ func (q *Queries) BackupLastPhone(ctx context.Context) (int64, error) {
 	return column_1, err
 }
 
-const backupLastScheduled = `-- name: BackupLastScheduled :one
-SELECT CAST(COALESCE(MAX(created_at), 0) AS INTEGER) FROM backups WHERE trigger = 'schedule'
-`
-
-func (q *Queries) BackupLastScheduled(ctx context.Context) (int64, error) {
-	row := q.db.QueryRowContext(ctx, backupLastScheduled)
-	var column_1 int64
-	err := row.Scan(&column_1)
-	return column_1, err
-}
-
 const backupLastSize = `-- name: BackupLastSize :one
-SELECT CAST(COALESCE((SELECT b.size FROM backups b WHERE b.status = 'done' AND b.size > 0 AND (b.device != '') = CAST(?1 AS INTEGER) ORDER BY b.created_at DESC, b.id DESC LIMIT 1), 0) AS INTEGER)
+SELECT CAST(COALESCE((SELECT b.size FROM backups b WHERE b.status = 'done' AND b.size > 0 ORDER BY b.created_at DESC, b.id DESC LIMIT 1), 0) AS INTEGER)
 `
 
-func (q *Queries) BackupLastSize(ctx context.Context, phone int64) (int64, error) {
-	row := q.db.QueryRowContext(ctx, backupLastSize, phone)
+func (q *Queries) BackupLastSize(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, backupLastSize)
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
 }
 
 const backupList = `-- name: BackupList :many
-SELECT id, "trigger", status, created_at, finished_at, size, parts, devices, error, pinned, device, label, key_id, contents FROM backups
+SELECT id, "trigger", status, created_at, finished_at, size, parts, devices, error, pinned, device, label FROM backups
 WHERE (created_at < ?1 OR (created_at = ?1 AND id < ?2))
-  AND (CAST(?3 AS INTEGER) = -1 OR CAST(?3 AS INTEGER) = (device != ''))
 ORDER BY created_at DESC, id DESC
-LIMIT ?4
+LIMIT ?3
 `
 
 type BackupListParams struct {
 	BeforeAt int64
 	BeforeID string
-	Phone    int64
 	Lim      int64
 }
 
 func (q *Queries) BackupList(ctx context.Context, arg BackupListParams) ([]Backup, error) {
-	rows, err := q.db.QueryContext(ctx, backupList,
-		arg.BeforeAt,
-		arg.BeforeID,
-		arg.Phone,
-		arg.Lim,
-	)
+	rows, err := q.db.QueryContext(ctx, backupList, arg.BeforeAt, arg.BeforeID, arg.Lim)
 	if err != nil {
 		return nil, err
 	}
@@ -390,8 +290,6 @@ func (q *Queries) BackupList(ctx context.Context, arg BackupListParams) ([]Backu
 			&i.Pinned,
 			&i.Device,
 			&i.Label,
-			&i.KeyID,
-			&i.Contents,
 		); err != nil {
 			return nil, err
 		}
@@ -407,8 +305,8 @@ func (q *Queries) BackupList(ctx context.Context, arg BackupListParams) ([]Backu
 }
 
 const backupPut = `-- name: BackupPut :exec
-INSERT OR REPLACE INTO backups (id, trigger, status, created_at, finished_at, size, parts, devices, error, pinned, device, label, key_id, contents)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT OR REPLACE INTO backups (id, trigger, status, created_at, finished_at, size, parts, devices, error, pinned, device, label)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type BackupPutParams struct {
@@ -424,8 +322,6 @@ type BackupPutParams struct {
 	Pinned     int64
 	Device     string
 	Label      string
-	KeyID      string
-	Contents   string
 }
 
 func (q *Queries) BackupPut(ctx context.Context, arg BackupPutParams) error {
@@ -442,14 +338,12 @@ func (q *Queries) BackupPut(ctx context.Context, arg BackupPutParams) error {
 		arg.Pinned,
 		arg.Device,
 		arg.Label,
-		arg.KeyID,
-		arg.Contents,
 	)
 	return err
 }
 
 const backupRows = `-- name: BackupRows :many
-SELECT id, "trigger", status, created_at, finished_at, size, parts, devices, error, pinned, device, label, key_id, contents FROM backups ORDER BY created_at DESC, id DESC LIMIT ?
+SELECT id, "trigger", status, created_at, finished_at, size, parts, devices, error, pinned, device, label FROM backups ORDER BY created_at DESC, id DESC LIMIT ?
 `
 
 func (q *Queries) BackupRows(ctx context.Context, limit int64) ([]Backup, error) {
@@ -474,8 +368,6 @@ func (q *Queries) BackupRows(ctx context.Context, limit int64) ([]Backup, error)
 			&i.Pinned,
 			&i.Device,
 			&i.Label,
-			&i.KeyID,
-			&i.Contents,
 		); err != nil {
 			return nil, err
 		}
@@ -505,59 +397,23 @@ func (q *Queries) BackupSetPinned(ctx context.Context, arg BackupSetPinnedParams
 }
 
 const backupTotals = `-- name: BackupTotals :one
-SELECT COUNT(*) AS n, CAST(COALESCE(SUM(size), 0) AS INTEGER) AS bytes, COUNT(CASE WHEN device != '' THEN 1 END) AS phone_n,
-  CAST(COALESCE(SUM(CASE WHEN device != '' THEN size ELSE 0 END), 0) AS INTEGER) AS phone_bytes
-FROM backups WHERE status = 'done'
+SELECT COUNT(*) AS n, CAST(COALESCE(SUM(size), 0) AS INTEGER) AS bytes FROM backups WHERE status = 'done'
 `
 
 type BackupTotalsRow struct {
-	N          int64
-	Bytes      int64
-	PhoneN     int64
-	PhoneBytes int64
+	N     int64
+	Bytes int64
 }
 
 func (q *Queries) BackupTotals(ctx context.Context) (BackupTotalsRow, error) {
 	row := q.db.QueryRowContext(ctx, backupTotals)
 	var i BackupTotalsRow
-	err := row.Scan(
-		&i.N,
-		&i.Bytes,
-		&i.PhoneN,
-		&i.PhoneBytes,
-	)
+	err := row.Scan(&i.N, &i.Bytes)
 	return i, err
 }
 
-const backupUnread = `-- name: BackupUnread :many
-SELECT id FROM backups WHERE status = 'failed' AND error IN ('damaged', 'newer') ORDER BY created_at, id LIMIT ?
-`
-
-func (q *Queries) BackupUnread(ctx context.Context, limit int64) ([]string, error) {
-	rows, err := q.db.QueryContext(ctx, backupUnread, limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []string{}
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const backupWeekly = `-- name: BackupWeekly :many
-SELECT id, "trigger", status, created_at, finished_at, size, parts, devices, error, pinned, device, label, key_id, contents FROM backups WHERE status = 'done' AND trigger = 'weekly' ORDER BY created_at DESC, id DESC LIMIT 100
+SELECT id, "trigger", status, created_at, finished_at, size, parts, devices, error, pinned, device, label FROM backups WHERE status = 'done' AND trigger = 'weekly' ORDER BY created_at DESC, id DESC LIMIT 100
 `
 
 func (q *Queries) BackupWeekly(ctx context.Context) ([]Backup, error) {
@@ -582,8 +438,6 @@ func (q *Queries) BackupWeekly(ctx context.Context) ([]Backup, error) {
 			&i.Pinned,
 			&i.Device,
 			&i.Label,
-			&i.KeyID,
-			&i.Contents,
 		); err != nil {
 			return nil, err
 		}
@@ -596,26 +450,4 @@ func (q *Queries) BackupWeekly(ctx context.Context) ([]Backup, error) {
 		return nil, err
 	}
 	return items, nil
-}
-
-const backupsSealed = `-- name: BackupsSealed :one
-SELECT COUNT(*) FROM backups WHERE key_id != '' AND status = 'done'
-`
-
-func (q *Queries) BackupsSealed(ctx context.Context) (int64, error) {
-	row := q.db.QueryRowContext(ctx, backupsSealed)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
-const backupsWithKey = `-- name: BackupsWithKey :one
-SELECT COUNT(*) FROM backups WHERE key_id = ? AND status = 'done'
-`
-
-func (q *Queries) BackupsWithKey(ctx context.Context, keyID string) (int64, error) {
-	row := q.db.QueryRowContext(ctx, backupsWithKey, keyID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
 }

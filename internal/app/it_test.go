@@ -332,7 +332,7 @@ func TestITDeviceScreens(t *testing.T) {
 		s.start(t, nil)
 		s.awake(t)
 		s.ok(t, http.MethodDelete, "/api/v1/files?path=%2FDownload%2Fmarker.txt", "", nil)
-		if _, err := s.a.Surfaces.Backups.StartRestore(t.Context(), b.ID, backup.RestoreRequest{PhoneOnly: true}); err != nil {
+		if _, err := s.a.Surfaces.Backups.StartRestore(t.Context(), b.ID); err != nil {
 			t.Fatal(err)
 		}
 		var st backup.BackupStatus

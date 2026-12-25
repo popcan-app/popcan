@@ -34,6 +34,7 @@ import (
 	"github.com/popcan-app/popcan/internal/api/apitest"
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/backup"
+	"github.com/popcan-app/popcan/internal/backup/enginetest"
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/deviceapi/deviceapitest"
@@ -100,15 +101,16 @@ type readCloser struct{ *bytes.Reader }
 func (readCloser) Close() error { return nil }
 
 type signInEnv struct {
-	box   *postBox
-	t     *testing.T
-	a     *App
-	srv   *httptest.Server
-	dev   *deviceapitest.Server
-	dir   string
-	owner string
-	log   *lockedBuffer
-	wire  *lockedBuffer
+	engine *enginetest.Fake
+	box    *postBox
+	t      *testing.T
+	a      *App
+	srv    *httptest.Server
+	dev    *deviceapitest.Server
+	dir    string
+	owner  string
+	log    *lockedBuffer
+	wire   *lockedBuffer
 }
 
 // withQuickPhone waits less for a phone that answers at once.
@@ -134,8 +136,8 @@ func newSignInEnv(t *testing.T, opts ...Option) *signInEnv {
 		}
 	}
 	_ = st.Close()
-	e := &signInEnv{t: t, dir: dir, log: &lockedBuffer{}, wire: &lockedBuffer{}}
-	if e.a, err = Build(ctx, config.Config{DataDir: dir, Listen: ":0"}, db, slog.New(slog.NewTextHandler(e.log, &slog.HandlerOptions{Level: slog.LevelDebug})), append([]Option{WithScripts(runnertest.New(t)), withQuickPhone}, opts...)...); err != nil {
+	e := &signInEnv{engine: enginetest.NewFake(), t: t, dir: dir, log: &lockedBuffer{}, wire: &lockedBuffer{}}
+	if e.a, err = Build(ctx, config.Config{DataDir: dir, Listen: ":0"}, db, slog.New(slog.NewTextHandler(e.log, &slog.HandlerOptions{Level: slog.LevelDebug})), append([]Option{WithScripts(runnertest.New(t)), WithBackupEngine(e.engine), withQuickPhone}, opts...)...); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = e.a.Close() })
@@ -145,7 +147,7 @@ func newSignInEnv(t *testing.T, opts ...Option) *signInEnv {
 		shopPhone(&s)
 		return s
 	})
-	if err := e.a.Fleet.Start(ctx); err != nil {
+	if err := errors.Join(e.a.Surfaces.Own.EnsureKey(ctx), e.a.Fleet.Start(ctx)); err != nil {
 		t.Fatal(err)
 	}
 	e.dev = e.a.fakePhone.Device(fleet.PhoneID)
@@ -405,7 +407,7 @@ func TestTheValueIsNowhere(t *testing.T) {
 		t.Fatalf("the skill's storage did not get the screen, so it proves nothing: %.300s %v", b, err)
 	}
 	hooked := e.hookedValue(typedOne)
-	if it, err := e.a.Surfaces.Backups.Create(ctx, "manual"); err != nil || it.Status != "done" || !slices.ContainsFunc(it.Contents, func(c backup.BackupContent) bool { return c.Owner == toolbox.TaskOwner(hooked).String() }) {
+	if it, err := e.a.Surfaces.Own.CreateNow(ctx); err != nil || it.Status != "done" || !slices.ContainsFunc(it.Contents, func(c backup.BackupContent) bool { return c.Owner == toolbox.TaskOwner(hooked).String() }) {
 		t.Fatalf("%+v %v", it, err)
 	}
 	if e.a.Agents.Views.Flush(ctx) {

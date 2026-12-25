@@ -30,7 +30,7 @@ localhost/*) ;;
 	;;
 esac
 
-mkdir -p "$DATA"
+mkdir -p "$DATA" "$DATA-places"
 chmod 0700 "$DATA"
 
 reach="${ADDRESS:-$address}"
@@ -42,7 +42,7 @@ set -- --replace --name popcan-new --restart unless-stopped -p "$address:$port:8
 	--log-driver k8s-file --log-opt max-size=512k \
 	--cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m \
 	--group-add "$(getent group docker | cut -d: -f3)" \
-	-v /run/podman:/run/podman -v "$DATA:/data" -v "$conf:/etc/conf.d/popcan:ro" -v "$conf.address:/etc/conf.d/popcan.address:ro" \
+	-v /run/podman:/run/podman -v "$DATA:/data" -v "$DATA-places:/var/lib/popcan-places" -v "$conf:/etc/conf.d/popcan:ro" -v "$conf.address:/etc/conf.d/popcan.address:ro" \
 	-e "POPCAN_APP_LINK=${APP_LINK:-on}"
 [ -z "$PAGES_PORT" ] || set -- "$@" -p "$address:$PAGES_PORT:8081"
 [ -z "$CALL_PORT" ] || set -- "$@" -p "0.0.0.0:$CALL_PORT:$CALL_PORT/udp"

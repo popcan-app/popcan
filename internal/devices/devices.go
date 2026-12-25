@@ -216,6 +216,8 @@ type DiskUsage struct {
 	MoreBytes   int64
 	Images      []ImageDisk
 	Agents      int64
+	// Backups is what the backups keep outside the data folder.
+	Backups int64
 }
 
 type DiskReader interface {

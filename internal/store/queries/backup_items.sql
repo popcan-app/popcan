@@ -56,15 +56,16 @@ WHERE s.backup_id IN (sqlc.slice(backups)) ORDER BY s.backup_id, a.place != 'her
 SELECT * FROM backup_spots WHERE area_id = ? ORDER BY backup_id;
 
 -- name: BackupAreaPut :exec
-INSERT INTO backup_areas (id, thing, place, name, old, hint, opens_with, keeps_all, bytes, error, since, last_ok, part, parts_of, checked_at, whole_at, tried_at, tried_id, tried_error)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-ON CONFLICT (id) DO UPDATE SET thing = excluded.thing, place = excluded.place, name = excluded.name, old = excluded.old, hint = excluded.hint, opens_with = excluded.opens_with, keeps_all = excluded.keeps_all, bytes = excluded.bytes, error = excluded.error, since = excluded.since, last_ok = excluded.last_ok, part = excluded.part, parts_of = excluded.parts_of, checked_at = excluded.checked_at, whole_at = excluded.whole_at, tried_at = excluded.tried_at, tried_id = excluded.tried_id, tried_error = excluded.tried_error;
+INSERT INTO backup_areas (id, thing, place, name, old, hint, opens_with, keeps_all, bytes, error, since, last_ok, part, parts_of, checked_at, whole_at, tried_at, tried_id, tried_error, pruned_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (id) DO UPDATE SET thing = excluded.thing, place = excluded.place, name = excluded.name, old = excluded.old, hint = excluded.hint, opens_with = excluded.opens_with, keeps_all = excluded.keeps_all, bytes = excluded.bytes, error = excluded.error, since = excluded.since, last_ok = excluded.last_ok, part = excluded.part, parts_of = excluded.parts_of, checked_at = excluded.checked_at, whole_at = excluded.whole_at, tried_at = excluded.tried_at, tried_id = excluded.tried_id, tried_error = excluded.tried_error, pruned_at = excluded.pruned_at;
 
 -- name: BackupAreaGet :one
 SELECT * FROM backup_areas WHERE id = ?;
 
 -- name: BackupAreas :many
-SELECT a.*, CAST((SELECT COUNT(*) FROM backup_spots s WHERE s.area_id = a.id AND s.state = 'done') AS INTEGER) AS good,
+SELECT a.*, CAST((SELECT COUNT(*) FROM backup_spots s WHERE s.area_id = a.id AND s.state IN ('done', 'kept')) AS INTEGER) AS good,
+  CAST((SELECT COUNT(*) FROM backup_spots s WHERE s.area_id = a.id AND s.state = 'waiting') AS INTEGER) AS waiting,
   CAST((SELECT COUNT(*) FROM backup_spots s WHERE s.area_id = a.id AND s.state = 'damaged') AS INTEGER) AS damaged
 FROM backup_areas a WHERE a.thing = ? ORDER BY a.place != 'here', a.place, a.old, a.id;
 
@@ -77,3 +78,50 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: BackupPlanGet :one
 SELECT * FROM backup_plans WHERE thing = ?;
+
+-- name: BackupItemsAll :many
+SELECT * FROM backup_items ORDER BY created_at DESC, id DESC LIMIT ?;
+
+-- name: BackupItemsClear :exec
+DELETE FROM backup_items;
+
+-- name: BackupAreasAll :many
+SELECT * FROM backup_areas WHERE thing = ? ORDER BY place != 'here', place, old, id;
+
+-- name: BackupAreasClear :exec
+DELETE FROM backup_areas;
+
+-- name: BackupSpotsAll :many
+SELECT * FROM backup_spots;
+
+-- name: BackupItemsGoing :many
+SELECT s.backup_id, s.snapshot FROM backup_spots s JOIN backup_items b ON b.id = s.backup_id
+WHERE s.area_id = ? AND b.status = 'deleting' AND s.state != 'kept' ORDER BY b.created_at, b.id;
+
+-- name: BackupSpotsWaiting :many
+SELECT s.backup_id FROM backup_spots s JOIN backup_items b ON b.id = s.backup_id
+WHERE s.area_id = ? AND b.status = 'done' AND s.state = 'waiting' ORDER BY b.created_at, b.id;
+
+-- name: BackupItemsKept :execrows
+UPDATE backup_items SET status = 'done' WHERE status = 'deleting'
+  AND EXISTS (SELECT 1 FROM backup_spots s WHERE s.backup_id = backup_items.id)
+  AND NOT EXISTS (SELECT 1 FROM backup_spots s WHERE s.backup_id = backup_items.id AND s.state != 'kept');
+
+-- name: BackupItemsLeft :execrows
+UPDATE backup_items SET status = 'deleting', pinned = 0 WHERE thing = ? AND status = 'done' AND NOT EXISTS (
+  SELECT 1 FROM backup_spots s JOIN backup_areas a ON a.id = s.area_id WHERE s.backup_id = backup_items.id AND a.old != 2);
+
+-- name: BackupItemGo :execrows
+UPDATE backup_items SET status = 'deleting' WHERE id = ? AND status = 'done' AND pinned = 0;
+
+-- name: BackupSpotKept :exec
+UPDATE backup_spots SET state = 'kept' WHERE backup_id = ? AND area_id = ?;
+
+-- name: BackupSpotState :exec
+UPDATE backup_spots SET state = ?, error = ?, at = ? WHERE backup_id = ? AND area_id = ?;
+
+-- name: BackupItemsCount :one
+SELECT COUNT(*) AS n, CAST(COALESCE(MAX(created_at), 0) AS INTEGER) AS newest FROM backup_items WHERE thing = ? AND status = 'done';
+
+-- name: BackupPlanDelete :exec
+DELETE FROM backup_plans WHERE thing = ?;

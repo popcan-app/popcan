@@ -133,7 +133,7 @@ func TestCopiesOfThePhoneAreOneList(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.until("the phone is ready", e.a.Fleet.Ready)
-	l, err := e.a.Surfaces.Backups.List(t.Context(), backup.OfPhone, "", 10)
+	l, err := e.a.Surfaces.Backups.List(t.Context(), "", 10)
 	if err != nil || len(l.Items) != 1 || l.Items[0].Devices[0].Name != "Before the trip" {
 		t.Fatalf("%+v %v", l.Items, err)
 	}
@@ -162,7 +162,7 @@ func TestTheCopyOfASystemUpdateStandsAmongTheBackups(t *testing.T) {
 	}
 	e.a.Surfaces.Backups.SetDevices(snapshots{m: f, log: e.a.Log})
 	e.a.phoneUpdated(ctx)
-	l, err := e.a.Surfaces.Backups.List(ctx, backup.OfAll, "", 10)
+	l, err := e.a.Surfaces.Backups.List(ctx, "", 10)
 	if err != nil || len(l.Items) != 2 {
 		t.Fatalf("%+v %v", l.Items, err)
 	}
@@ -188,9 +188,9 @@ func TestTheNextServerTellsHowARestoreOfThePhoneEnded(t *testing.T) {
 		t.Fatal(err)
 	}
 	last := func(a *App) *backup.BackupRestore {
-		return a.Surfaces.Backups.Status(ctx, "off", backup.Keep{Server: 3, Phone: 3}).LastRestore
+		return a.Surfaces.Backups.Status(ctx, 3).LastRestore
 	}
-	if _, err := e.a.Surfaces.Backups.StartRestore(ctx, it.ID, backup.RestoreRequest{}); err != nil {
+	if _, err := e.a.Surfaces.Backups.StartRestore(ctx, it.ID); err != nil {
 		t.Fatal(err)
 	}
 	e.until("the copy is back", func() bool { return last(e.a) != nil })

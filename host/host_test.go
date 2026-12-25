@@ -308,7 +308,7 @@ func TestTheServerIsLockedDownAndPublished(t *testing.T) {
 		"pull -q ghcr.io/popcan-app/popcan:main\n",
 		"--cap-drop ALL --security-opt no-new-privileges --read-only",
 		"-p 0.0.0.0:8080:8080", "-p 0.0.0.0:8081:8081", "-p 0.0.0.0:20000:20000/udp",
-		"--group-add 101", "-v /run/podman:/run/podman",
+		"--group-add 101", "-v /run/podman:/run/podman", "/data-places:/var/lib/popcan-places ",
 		"--log-opt max-size=512k",
 		"rename popcan-new popcan\nstart popcan\n",
 	} {

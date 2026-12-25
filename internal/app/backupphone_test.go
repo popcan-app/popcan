@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/backup"
+	"github.com/popcan-app/popcan/internal/backup/enginetest"
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/fleet"
@@ -27,6 +28,28 @@ func (f sizedFleet) CreateSnapshot(ctx context.Context, name string) (devices.Sn
 	return s, err
 }
 
+func backedUp(t *testing.T, a *App) backup.OwnBackup {
+	t.Helper()
+	it, err := a.Surfaces.Own.CreateNow(t.Context())
+	if err != nil || it.Status != "done" {
+		t.Fatalf("%+v %v", it, err)
+	}
+	return it
+}
+
+// putBack prepares a restore that the next start applies.
+func putBack(t *testing.T, a *App, id string) {
+	t.Helper()
+	if _, err := a.Surfaces.Own.Restore(t.Context(), id, ""); err != nil {
+		t.Fatal(err)
+	}
+	a.Surfaces.Backups.Wait()
+	st, err := a.Surfaces.Own.Status(t.Context())
+	if err != nil || st.LastRestore == nil || st.LastRestore.Error != "" || !st.LastRestore.NeedsRestart {
+		t.Fatalf("%+v %v", st.LastRestore, err)
+	}
+}
+
 func TestAPhoneBackupKnowsItsSize(t *testing.T) {
 	t.Parallel()
 	f := &snapFleet{dev: &fleet.Device{ID: fleet.PhoneID, Name: "Phone", State: devices.Stopped, Desired: "stopped"}}
@@ -40,10 +63,14 @@ func TestTheServerStartsAfterARestoreWithThePhoneAsItWas(t *testing.T) {
 	for _, c := range [][2]string{{"stopped", "running"}, {"running", "stopped"}} {
 		data := t.TempDir()
 		cfg := config.Config{DataDir: data, Listen: ":0"}
+		engine := enginetest.NewFake()
 		build := func() *App {
 			t.Helper()
-			a, err := Build(t.Context(), cfg, filepath.Join(data, "popcan.db"), store.NopLogger())
+			a, err := Build(t.Context(), cfg, filepath.Join(data, "popcan.db"), store.NopLogger(), WithBackupEngine(engine))
 			if err != nil {
+				t.Fatal(err)
+			}
+			if err := a.Surfaces.Own.EnsureKey(t.Context()); err != nil {
 				t.Fatal(err)
 			}
 			return a
@@ -67,14 +94,9 @@ func TestTheServerStartsAfterARestoreWithThePhoneAsItWas(t *testing.T) {
 		}
 		set(c[0])
 		a.Surfaces.Backups.SetDevices(nil)
-		it, err := a.Surfaces.Backups.Create(t.Context(), "manual")
-		if err != nil {
-			t.Fatal(err)
-		}
+		id := backedUp(t, a).ID
 		set(c[1])
-		if _, err := a.Surfaces.Backups.Restore(t.Context(), it.ID, backup.RestoreRequest{}); err != nil {
-			t.Fatal(err)
-		}
+		putBack(t, a, id)
 		if err := a.Close(); err != nil {
 			t.Fatal(err)
 		}

@@ -28,26 +28,21 @@ func TestAttachedFilesComeBackWithARestore(t *testing.T) {
 		t.Fatal(n, err)
 	}
 	e.a.Surfaces.Backups.SetDevices(nil)
-	it, err := e.a.Surfaces.Backups.Create(ctx, "manual")
-	if err != nil {
-		t.Fatal(err)
-	}
+	it := backedUp(t, e.a)
 	if err := svc.Delete(ctx, chat.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := svc.File(ctx, chat.ID, f.ID); err == nil {
 		t.Fatal("a file outlived its chat")
 	}
-	if _, err := e.a.Surfaces.Backups.Restore(ctx, it.ID, backup.RestoreRequest{}); err != nil {
-		t.Fatal(err)
-	}
+	putBack(t, e.a, it.ID)
 	if err := e.a.Close(); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := backup.ApplyPending(e.dir); err != nil {
 		t.Fatal(err)
 	}
-	a, err := Build(ctx, config.Config{DataDir: e.dir, Listen: ":0"}, filepath.Join(e.dir, "popcan.db"), store.NopLogger())
+	a, err := Build(ctx, config.Config{DataDir: e.dir, Listen: ":0"}, filepath.Join(e.dir, "popcan.db"), store.NopLogger(), WithBackupEngine(e.engine))
 	if err != nil {
 		t.Fatal(err)
 	}

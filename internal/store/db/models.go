@@ -307,8 +307,6 @@ type Backup struct {
 	Pinned     int64
 	Device     string
 	Label      string
-	KeyID      string
-	Contents   string
 }
 
 type BackupArea struct {
@@ -331,6 +329,7 @@ type BackupArea struct {
 	TriedAt    int64
 	TriedID    string
 	TriedError string
+	PrunedAt   int64
 }
 
 type BackupItem struct {

@@ -1,0 +1,319 @@
+package backup
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+
+	"github.com/popcan-app/popcan/internal/backup/engine"
+	"github.com/popcan-app/popcan/internal/backup/places"
+	"github.com/popcan-app/popcan/internal/store/db"
+)
+
+// rekey brings an area to the present key and takes every other one from it. It can be cut anywhere: what the area
+// opens with is looked up again.
+func (p *Popcan) rekey(ctx context.Context, row *db.BackupArea) error {
+	p.doing(BackupWork{Kind: "key", Place: row.Place})
+	keys, err := p.keys.read()
+	if err != nil {
+		return err
+	}
+	if opensWith(row) != keys.id() {
+		if err := p.with(ctx, row, true, func(a engine.Area) error {
+			if row.Hint == "" || opensWith(row) == keys.id() {
+				return nil
+			}
+			b := a
+			b.Key, b.Hint = keys.secret(), ""
+			all, err := p.eng.Keys(ctx, b)
+			id := current(all)
+			if errors.Is(err, engine.ErrKey) {
+				id, err = p.eng.AddKey(ctx, a, keys.secret(), keyName)
+			}
+			if err != nil {
+				return err
+			}
+			p.step("key added")
+			row.OpensWith, row.Hint = keys.id()+"+"+opensWith(row), id
+			return p.put(ctx, row)
+		}); err != nil {
+			return err
+		}
+	}
+	p.step("key noted")
+	if err := p.with(ctx, row, true, func(a engine.Area) error {
+		all, err := p.eng.Keys(ctx, a)
+		if err != nil {
+			return err
+		}
+		for _, k := range all {
+			if k.Current || strings.HasPrefix(k.Name, writerKeys) {
+				continue
+			}
+			if err := p.eng.RemoveKey(ctx, a, k.ID); err != nil {
+				return err
+			}
+			p.step("key removed")
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	if err := p.guard(ctx, row); err != nil {
+		return err
+	}
+	p.step("key guarded")
+	row.OpensWith = keys.id()
+	if err := p.put(ctx, row); err != nil {
+		return err
+	}
+	return p.settle(ctx)
+}
+
+// settle forgets the earlier keys no area opens with.
+func (p *Popcan) settle(ctx context.Context) error {
+	all, err := p.areas(ctx)
+	if err != nil {
+		return err
+	}
+	need := map[string]bool{}
+	for _, a := range all {
+		for id := range strings.SplitSeq(a.OpensWith, "+") {
+			need[id] = true
+		}
+	}
+	return p.keys.update(func(k *keyState) {
+		k.Old = slices.DeleteFunc(k.Old, func(t string) bool { return !need[keyID(t)] })
+	})
+}
+
+// startOver goes on with new areas under a new key until a backup lies in them; only then are the earlier ones given up.
+func (p *Popcan) startOver(ctx context.Context) error {
+	keys, err := p.keys.read()
+	if err != nil {
+		return err
+	}
+	all, err := p.areas(ctx)
+	if err != nil {
+		return err
+	}
+	good := false
+	for _, a := range all {
+		if a.Old == 0 && opensWith(&a) != keys.id() {
+			a.Old = areaOld
+			if err := p.put(ctx, &a); err != nil {
+				return err
+			}
+		}
+	}
+	p.step("set aside")
+	counts, err := p.q.BackupAreas(ctx, ThingPopcan)
+	if err != nil {
+		return err
+	}
+	for _, a := range counts {
+		good = good || a.Old == 0 && a.Good > 0
+	}
+	if !good {
+		id, err := p.record(ctx, triggerManual)
+		if err != nil {
+			return err
+		}
+		if err := p.make(ctx, id, triggerManual, false); err != nil {
+			return err
+		}
+	}
+	p.step("begun anew")
+	if err := p.tx(ctx, func(q *db.Queries) error {
+		areas, err := q.BackupAreasAll(ctx, ThingPopcan)
+		if err != nil {
+			return err
+		}
+		for _, a := range areas {
+			if a.Old == 0 {
+				continue
+			}
+			a.Old = areaLeft
+			if err := q.BackupAreaPut(ctx, db.BackupAreaPutParams(a)); err != nil {
+				return err
+			}
+		}
+		_, err = q.BackupItemsLeft(ctx, ThingPopcan)
+		return err
+	}); err != nil {
+		return err
+	}
+	p.step("given up")
+	if err := p.keys.update(func(k *keyState) { k.Over = false }); err != nil {
+		return err
+	}
+	return p.settle(ctx)
+}
+
+func (p *Popcan) Key(ctx context.Context) (BackupKeyFacts, error) {
+	k, err := p.keys.read()
+	if err != nil {
+		return BackupKeyFacts{Broken: true}, nil //nolint:nilerr // a broken key is an answer
+	}
+	out := BackupKeyFacts{ID: k.id(), Created: k.Created, Saved: k.Saved}
+	if len(k.Old) == 0 && !k.Over {
+		return out, nil
+	}
+	all, err := p.areas(ctx)
+	if err != nil {
+		return BackupKeyFacts{}, err
+	}
+	out.Change = &BackupKeyChange{Started: k.Started, Places: []BackupKeyPlace{}}
+	for _, a := range all {
+		if a.Old == 0 {
+			out.Change.Places = append(out.Change.Places, BackupKeyPlace{Place: a.Place, Done: a.OpensWith == k.id(), Error: BackupTrouble(a.Error)})
+		}
+	}
+	return out, nil
+}
+
+func (p *Popcan) ShowKey(context.Context) (BackupKeyText, error) {
+	k, err := p.keys.read()
+	if err != nil {
+		return BackupKeyText{}, err
+	}
+	out := BackupKeyText{ID: k.id(), Key: k.Key}
+	if len(k.Old) > 0 {
+		out.Old = k.Old[0]
+	}
+	return out, nil
+}
+
+func (p *Popcan) CheckKey(_ context.Context, typed string) (BackupKeyAnswer, error) {
+	text, err := parseKey(typed)
+	if err != nil {
+		return BackupKeyAnswer{Result: "incomplete"}, nil //nolint:nilerr // a key that is not whole is an answer
+	}
+	k, err := p.keys.read()
+	switch {
+	case err == nil && text == k.Key:
+		return BackupKeyAnswer{Result: "current"}, p.keys.update(func(k *keyState) { k.Saved = k.Saved || k.Key == text })
+	case err == nil && slices.Contains(k.Old, text):
+		return BackupKeyAnswer{Result: "old"}, nil
+	}
+	return BackupKeyAnswer{Result: "none"}, nil
+}
+
+func (p *Popcan) KeySaved(_ context.Context, id string) error {
+	known := false
+	if err := p.keys.update(func(k *keyState) {
+		if known = k.id() == id; known {
+			k.Saved = true
+		}
+	}); err != nil {
+		return err
+	}
+	if !known {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (p *Popcan) PutKey(ctx context.Context, typed string) (BackupKeyFacts, error) {
+	text, err := parseKey(typed)
+	if err != nil {
+		return BackupKeyFacts{}, err
+	}
+	if _, err := p.s.begin(); err != nil {
+		return BackupKeyFacts{}, err
+	}
+	defer p.kick()
+	defer p.end()
+	if k, err := p.keys.read(); err == nil {
+		if k.Key != text {
+			return BackupKeyFacts{}, ErrKey
+		}
+		return p.Key(ctx)
+	}
+	if err := p.opensAny(ctx, text); err != nil {
+		return BackupKeyFacts{}, err
+	}
+	now := p.s.now().Unix()
+	if err := p.keys.write(keyState{Key: text, Created: now, Saved: true}); err != nil {
+		return BackupKeyFacts{}, err
+	}
+	p.found = false
+	return p.Key(ctx)
+}
+
+// opensAny says whether a key opens a backup of this server, in any place that answers.
+func (p *Popcan) opensAny(ctx context.Context, text string) error {
+	all, err := p.areas(ctx)
+	if err != nil {
+		return err
+	}
+	if len(all) == 0 {
+		for _, pl := range p.book.List() {
+			all = append(all, db.BackupArea{Place: pl.ID, Name: ThingPopcan})
+		}
+	}
+	var away error
+	tried := false
+	for _, row := range all {
+		a, err := p.door(ctx, &row, text, "")
+		if err == nil {
+			_, err = p.eng.Keys(ctx, a)
+		}
+		switch {
+		case err == nil:
+			return nil
+		case errors.Is(err, engine.ErrKey):
+			tried = true
+		case !errors.Is(err, engine.ErrNoArea) && !errors.Is(err, places.ErrNotFound):
+			away = err
+		}
+	}
+	if away == nil || tried {
+		return ErrKey
+	}
+	return away
+}
+
+func (p *Popcan) ChangeKey(ctx context.Context) (BackupKeyFacts, error) {
+	if _, err := p.s.begin(); err != nil {
+		return BackupKeyFacts{}, err
+	}
+	defer p.again()
+	defer p.end()
+	k, err := p.keys.read()
+	if err != nil {
+		return BackupKeyFacts{}, err
+	}
+	all, err := p.areas(ctx)
+	if err != nil {
+		return BackupKeyFacts{}, err
+	}
+	if k.Over || slices.ContainsFunc(all, func(a db.BackupArea) bool { return opensWith(&a) != k.id() }) {
+		return BackupKeyFacts{}, ErrBusy
+	}
+	if _, err := p.keys.change(false); err != nil {
+		return BackupKeyFacts{}, err
+	}
+	p.step("key made")
+	if err := p.settle(ctx); err != nil {
+		return BackupKeyFacts{}, err
+	}
+	return p.Key(ctx)
+}
+
+func (p *Popcan) StartOver(ctx context.Context) (BackupKeyFacts, error) {
+	if _, err := p.s.begin(); err != nil {
+		return BackupKeyFacts{}, err
+	}
+	defer p.again()
+	defer p.end()
+	if k, err := p.keys.read(); err == nil && k.Over {
+		return BackupKeyFacts{}, ErrBusy
+	}
+	if _, err := p.keys.change(true); err != nil {
+		return BackupKeyFacts{}, err
+	}
+	p.step("key made")
+	return p.Key(ctx)
+}

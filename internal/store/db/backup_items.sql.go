@@ -23,7 +23,7 @@ func (q *Queries) BackupAreaDelete(ctx context.Context, id string) (int64, error
 }
 
 const backupAreaGet = `-- name: BackupAreaGet :one
-SELECT id, thing, place, name, old, hint, opens_with, keeps_all, bytes, error, since, last_ok, part, parts_of, checked_at, whole_at, tried_at, tried_id, tried_error FROM backup_areas WHERE id = ?
+SELECT id, thing, place, name, old, hint, opens_with, keeps_all, bytes, error, since, last_ok, part, parts_of, checked_at, whole_at, tried_at, tried_id, tried_error, pruned_at FROM backup_areas WHERE id = ?
 `
 
 func (q *Queries) BackupAreaGet(ctx context.Context, id string) (BackupArea, error) {
@@ -49,14 +49,15 @@ func (q *Queries) BackupAreaGet(ctx context.Context, id string) (BackupArea, err
 		&i.TriedAt,
 		&i.TriedID,
 		&i.TriedError,
+		&i.PrunedAt,
 	)
 	return i, err
 }
 
 const backupAreaPut = `-- name: BackupAreaPut :exec
-INSERT INTO backup_areas (id, thing, place, name, old, hint, opens_with, keeps_all, bytes, error, since, last_ok, part, parts_of, checked_at, whole_at, tried_at, tried_id, tried_error)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-ON CONFLICT (id) DO UPDATE SET thing = excluded.thing, place = excluded.place, name = excluded.name, old = excluded.old, hint = excluded.hint, opens_with = excluded.opens_with, keeps_all = excluded.keeps_all, bytes = excluded.bytes, error = excluded.error, since = excluded.since, last_ok = excluded.last_ok, part = excluded.part, parts_of = excluded.parts_of, checked_at = excluded.checked_at, whole_at = excluded.whole_at, tried_at = excluded.tried_at, tried_id = excluded.tried_id, tried_error = excluded.tried_error
+INSERT INTO backup_areas (id, thing, place, name, old, hint, opens_with, keeps_all, bytes, error, since, last_ok, part, parts_of, checked_at, whole_at, tried_at, tried_id, tried_error, pruned_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (id) DO UPDATE SET thing = excluded.thing, place = excluded.place, name = excluded.name, old = excluded.old, hint = excluded.hint, opens_with = excluded.opens_with, keeps_all = excluded.keeps_all, bytes = excluded.bytes, error = excluded.error, since = excluded.since, last_ok = excluded.last_ok, part = excluded.part, parts_of = excluded.parts_of, checked_at = excluded.checked_at, whole_at = excluded.whole_at, tried_at = excluded.tried_at, tried_id = excluded.tried_id, tried_error = excluded.tried_error, pruned_at = excluded.pruned_at
 `
 
 type BackupAreaPutParams struct {
@@ -79,6 +80,7 @@ type BackupAreaPutParams struct {
 	TriedAt    int64
 	TriedID    string
 	TriedError string
+	PrunedAt   int64
 }
 
 func (q *Queries) BackupAreaPut(ctx context.Context, arg BackupAreaPutParams) error {
@@ -102,12 +104,14 @@ func (q *Queries) BackupAreaPut(ctx context.Context, arg BackupAreaPutParams) er
 		arg.TriedAt,
 		arg.TriedID,
 		arg.TriedError,
+		arg.PrunedAt,
 	)
 	return err
 }
 
 const backupAreas = `-- name: BackupAreas :many
-SELECT a.id, a.thing, a.place, a.name, a.old, a.hint, a.opens_with, a.keeps_all, a.bytes, a.error, a.since, a.last_ok, a.part, a.parts_of, a.checked_at, a.whole_at, a.tried_at, a.tried_id, a.tried_error, CAST((SELECT COUNT(*) FROM backup_spots s WHERE s.area_id = a.id AND s.state = 'done') AS INTEGER) AS good,
+SELECT a.id, a.thing, a.place, a.name, a.old, a.hint, a.opens_with, a.keeps_all, a.bytes, a.error, a.since, a.last_ok, a.part, a.parts_of, a.checked_at, a.whole_at, a.tried_at, a.tried_id, a.tried_error, a.pruned_at, CAST((SELECT COUNT(*) FROM backup_spots s WHERE s.area_id = a.id AND s.state IN ('done', 'kept')) AS INTEGER) AS good,
+  CAST((SELECT COUNT(*) FROM backup_spots s WHERE s.area_id = a.id AND s.state = 'waiting') AS INTEGER) AS waiting,
   CAST((SELECT COUNT(*) FROM backup_spots s WHERE s.area_id = a.id AND s.state = 'damaged') AS INTEGER) AS damaged
 FROM backup_areas a WHERE a.thing = ? ORDER BY a.place != 'here', a.place, a.old, a.id
 `
@@ -132,7 +136,9 @@ type BackupAreasRow struct {
 	TriedAt    int64
 	TriedID    string
 	TriedError string
+	PrunedAt   int64
 	Good       int64
+	Waiting    int64
 	Damaged    int64
 }
 
@@ -165,7 +171,9 @@ func (q *Queries) BackupAreas(ctx context.Context, thing string) ([]BackupAreasR
 			&i.TriedAt,
 			&i.TriedID,
 			&i.TriedError,
+			&i.PrunedAt,
 			&i.Good,
+			&i.Waiting,
 			&i.Damaged,
 		); err != nil {
 			return nil, err
@@ -179,6 +187,63 @@ func (q *Queries) BackupAreas(ctx context.Context, thing string) ([]BackupAreasR
 		return nil, err
 	}
 	return items, nil
+}
+
+const backupAreasAll = `-- name: BackupAreasAll :many
+SELECT id, thing, place, name, old, hint, opens_with, keeps_all, bytes, error, since, last_ok, part, parts_of, checked_at, whole_at, tried_at, tried_id, tried_error, pruned_at FROM backup_areas WHERE thing = ? ORDER BY place != 'here', place, old, id
+`
+
+func (q *Queries) BackupAreasAll(ctx context.Context, thing string) ([]BackupArea, error) {
+	rows, err := q.db.QueryContext(ctx, backupAreasAll, thing)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []BackupArea{}
+	for rows.Next() {
+		var i BackupArea
+		if err := rows.Scan(
+			&i.ID,
+			&i.Thing,
+			&i.Place,
+			&i.Name,
+			&i.Old,
+			&i.Hint,
+			&i.OpensWith,
+			&i.KeepsAll,
+			&i.Bytes,
+			&i.Error,
+			&i.Since,
+			&i.LastOk,
+			&i.Part,
+			&i.PartsOf,
+			&i.CheckedAt,
+			&i.WholeAt,
+			&i.TriedAt,
+			&i.TriedID,
+			&i.TriedError,
+			&i.PrunedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const backupAreasClear = `-- name: BackupAreasClear :exec
+DELETE FROM backup_areas
+`
+
+func (q *Queries) BackupAreasClear(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, backupAreasClear)
+	return err
 }
 
 const backupItemDelete = `-- name: BackupItemDelete :execrows
@@ -240,6 +305,18 @@ func (q *Queries) BackupItemGet(ctx context.Context, id string) (BackupItem, err
 		&i.Pinned,
 	)
 	return i, err
+}
+
+const backupItemGo = `-- name: BackupItemGo :execrows
+UPDATE backup_items SET status = 'deleting' WHERE id = ? AND status = 'done' AND pinned = 0
+`
+
+func (q *Queries) BackupItemGo(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, backupItemGo, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const backupItemLastPlanned = `-- name: BackupItemLastPlanned :one
@@ -367,6 +444,72 @@ func (q *Queries) BackupItemPut(ctx context.Context, arg BackupItemPutParams) er
 	return err
 }
 
+const backupItemsAll = `-- name: BackupItemsAll :many
+SELECT id, thing, "trigger", status, created_at, finished_at, size, added, unread, parts, contents, error, pinned FROM backup_items ORDER BY created_at DESC, id DESC LIMIT ?
+`
+
+func (q *Queries) BackupItemsAll(ctx context.Context, limit int64) ([]BackupItem, error) {
+	rows, err := q.db.QueryContext(ctx, backupItemsAll, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []BackupItem{}
+	for rows.Next() {
+		var i BackupItem
+		if err := rows.Scan(
+			&i.ID,
+			&i.Thing,
+			&i.Trigger,
+			&i.Status,
+			&i.CreatedAt,
+			&i.FinishedAt,
+			&i.Size,
+			&i.Added,
+			&i.Unread,
+			&i.Parts,
+			&i.Contents,
+			&i.Error,
+			&i.Pinned,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const backupItemsClear = `-- name: BackupItemsClear :exec
+DELETE FROM backup_items
+`
+
+func (q *Queries) BackupItemsClear(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, backupItemsClear)
+	return err
+}
+
+const backupItemsCount = `-- name: BackupItemsCount :one
+SELECT COUNT(*) AS n, CAST(COALESCE(MAX(created_at), 0) AS INTEGER) AS newest FROM backup_items WHERE thing = ? AND status = 'done'
+`
+
+type BackupItemsCountRow struct {
+	N      int64
+	Newest int64
+}
+
+func (q *Queries) BackupItemsCount(ctx context.Context, thing string) (BackupItemsCountRow, error) {
+	row := q.db.QueryRowContext(ctx, backupItemsCount, thing)
+	var i BackupItemsCountRow
+	err := row.Scan(&i.N, &i.Newest)
+	return i, err
+}
+
 const backupItemsCut = `-- name: BackupItemsCut :execrows
 UPDATE backup_items SET status = 'failed', finished_at = ?, error = 'interrupted' WHERE status = 'running'
 `
@@ -437,6 +580,66 @@ func (q *Queries) BackupItemsForget(ctx context.Context, createdAt int64) (int64
 	return result.RowsAffected()
 }
 
+const backupItemsGoing = `-- name: BackupItemsGoing :many
+SELECT s.backup_id, s.snapshot FROM backup_spots s JOIN backup_items b ON b.id = s.backup_id
+WHERE s.area_id = ? AND b.status = 'deleting' AND s.state != 'kept' ORDER BY b.created_at, b.id
+`
+
+type BackupItemsGoingRow struct {
+	BackupID string
+	Snapshot string
+}
+
+func (q *Queries) BackupItemsGoing(ctx context.Context, areaID string) ([]BackupItemsGoingRow, error) {
+	rows, err := q.db.QueryContext(ctx, backupItemsGoing, areaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []BackupItemsGoingRow{}
+	for rows.Next() {
+		var i BackupItemsGoingRow
+		if err := rows.Scan(&i.BackupID, &i.Snapshot); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const backupItemsKept = `-- name: BackupItemsKept :execrows
+UPDATE backup_items SET status = 'done' WHERE status = 'deleting'
+  AND EXISTS (SELECT 1 FROM backup_spots s WHERE s.backup_id = backup_items.id)
+  AND NOT EXISTS (SELECT 1 FROM backup_spots s WHERE s.backup_id = backup_items.id AND s.state != 'kept')
+`
+
+func (q *Queries) BackupItemsKept(ctx context.Context) (int64, error) {
+	result, err := q.db.ExecContext(ctx, backupItemsKept)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const backupItemsLeft = `-- name: BackupItemsLeft :execrows
+UPDATE backup_items SET status = 'deleting', pinned = 0 WHERE thing = ? AND status = 'done' AND NOT EXISTS (
+  SELECT 1 FROM backup_spots s JOIN backup_areas a ON a.id = s.area_id WHERE s.backup_id = backup_items.id AND a.old != 2)
+`
+
+func (q *Queries) BackupItemsLeft(ctx context.Context, thing string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, backupItemsLeft, thing)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const backupItemsLost = `-- name: BackupItemsLost :execrows
 DELETE FROM backup_items WHERE thing = ? AND status IN ('done', 'deleting') AND NOT EXISTS (SELECT 1 FROM backup_spots s WHERE s.backup_id = backup_items.id)
 `
@@ -447,6 +650,15 @@ func (q *Queries) BackupItemsLost(ctx context.Context, thing string) (int64, err
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const backupPlanDelete = `-- name: BackupPlanDelete :exec
+DELETE FROM backup_plans WHERE thing = ?
+`
+
+func (q *Queries) BackupPlanDelete(ctx context.Context, thing string) error {
+	_, err := q.db.ExecContext(ctx, backupPlanDelete, thing)
+	return err
 }
 
 const backupPlanGet = `-- name: BackupPlanGet :one
@@ -525,6 +737,20 @@ func (q *Queries) BackupSpotDelete(ctx context.Context, arg BackupSpotDeletePara
 	return result.RowsAffected()
 }
 
+const backupSpotKept = `-- name: BackupSpotKept :exec
+UPDATE backup_spots SET state = 'kept' WHERE backup_id = ? AND area_id = ?
+`
+
+type BackupSpotKeptParams struct {
+	BackupID string
+	AreaID   string
+}
+
+func (q *Queries) BackupSpotKept(ctx context.Context, arg BackupSpotKeptParams) error {
+	_, err := q.db.ExecContext(ctx, backupSpotKept, arg.BackupID, arg.AreaID)
+	return err
+}
+
 const backupSpotPut = `-- name: BackupSpotPut :exec
 INSERT INTO backup_spots (backup_id, area_id, snapshot, state, error, at) VALUES (?, ?, ?, ?, ?, ?)
 ON CONFLICT (backup_id, area_id) DO UPDATE SET snapshot = excluded.snapshot, state = excluded.state, error = excluded.error, at = excluded.at
@@ -549,6 +775,63 @@ func (q *Queries) BackupSpotPut(ctx context.Context, arg BackupSpotPutParams) er
 		arg.At,
 	)
 	return err
+}
+
+const backupSpotState = `-- name: BackupSpotState :exec
+UPDATE backup_spots SET state = ?, error = ?, at = ? WHERE backup_id = ? AND area_id = ?
+`
+
+type BackupSpotStateParams struct {
+	State    string
+	Error    string
+	At       int64
+	BackupID string
+	AreaID   string
+}
+
+func (q *Queries) BackupSpotState(ctx context.Context, arg BackupSpotStateParams) error {
+	_, err := q.db.ExecContext(ctx, backupSpotState,
+		arg.State,
+		arg.Error,
+		arg.At,
+		arg.BackupID,
+		arg.AreaID,
+	)
+	return err
+}
+
+const backupSpotsAll = `-- name: BackupSpotsAll :many
+SELECT backup_id, area_id, snapshot, state, error, at FROM backup_spots
+`
+
+func (q *Queries) BackupSpotsAll(ctx context.Context) ([]BackupSpot, error) {
+	rows, err := q.db.QueryContext(ctx, backupSpotsAll)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []BackupSpot{}
+	for rows.Next() {
+		var i BackupSpot
+		if err := rows.Scan(
+			&i.BackupID,
+			&i.AreaID,
+			&i.Snapshot,
+			&i.State,
+			&i.Error,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const backupSpotsClear = `-- name: BackupSpotsClear :exec
@@ -642,6 +925,34 @@ func (q *Queries) BackupSpotsOf(ctx context.Context, backups []string) ([]Backup
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const backupSpotsWaiting = `-- name: BackupSpotsWaiting :many
+SELECT s.backup_id FROM backup_spots s JOIN backup_items b ON b.id = s.backup_id
+WHERE s.area_id = ? AND b.status = 'done' AND s.state = 'waiting' ORDER BY b.created_at, b.id
+`
+
+func (q *Queries) BackupSpotsWaiting(ctx context.Context, areaID string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, backupSpotsWaiting, areaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var backup_id string
+		if err := rows.Scan(&backup_id); err != nil {
+			return nil, err
+		}
+		items = append(items, backup_id)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err

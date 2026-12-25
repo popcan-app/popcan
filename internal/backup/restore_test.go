@@ -12,44 +12,6 @@ import (
 	"github.com/popcan-app/popcan/internal/api/apitest"
 )
 
-func TestPinnedBackups(t *testing.T) {
-	t.Parallel()
-	svc, _, _, c := setup(t)
-	ctx := t.Context()
-	first, _ := svc.Create(ctx, "manual")
-	if p, err := svc.Pin(ctx, first.ID, true); err != nil || !p.Pinned {
-		t.Fatalf("%+v %v", p, err)
-	}
-	for range 3 {
-		c.t = c.t.Add(time.Minute)
-		_, _ = svc.Create(ctx, "schedule")
-	}
-	if _, err := svc.Prune(ctx, Keep{1, 1}); err != nil {
-		t.Fatal(err)
-	}
-	l, _ := svc.List(ctx, OfAll, "", 50)
-	if len(l.Items) != 2 || l.Items[1].ID != first.ID {
-		t.Fatalf("%+v", l.Items)
-	}
-	if err := svc.Delete(ctx, first.ID); !errors.Is(err, ErrPinned) {
-		t.Fatal(err)
-	}
-	if _, err := svc.Pin(ctx, first.ID, false); err != nil {
-		t.Fatal(err)
-	}
-	if err := svc.Delete(ctx, first.ID); err != nil {
-		t.Fatal(err)
-	}
-	svc.lim = Limits{Entries: 10, Bytes: 10}
-	failed, _ := svc.Create(ctx, "manual")
-	if _, err := svc.Pin(ctx, failed.ID, true); !errors.Is(err, ErrNotDone) {
-		t.Fatal(err)
-	}
-	if _, err := svc.Pin(ctx, "bk_nope", true); !errors.Is(err, ErrNotFound) {
-		t.Fatal(err)
-	}
-}
-
 func TestPhoneBackups(t *testing.T) {
 	t.Parallel()
 	svc, _, _, c := setup(t)
@@ -64,43 +26,26 @@ func TestPhoneBackups(t *testing.T) {
 			t.Fatalf("label %q accepted", bad)
 		}
 	}
-	full, _ := svc.Create(ctx, "manual")
-	c.t = c.t.Add(time.Minute)
 	one, err := svc.CreatePhone(ctx, "app:com.example.notes")
 	if err != nil || one.Trigger != "before-update" || !one.PhoneOnly || len(one.Devices) != 1 || one.Devices[0].Device != "phone" || one.Devices[0].Name != "Phone" || one.Label != "app:com.example.notes" {
 		t.Fatalf("%+v %v", one, err)
 	}
-	if _, _, err := svc.Open(ctx, one.ID); !errors.Is(err, ErrNoArchive) {
+	if _, err := svc.StartRestore(ctx, one.ID); err != nil {
 		t.Fatal(err)
 	}
-	if r, err := svc.Restore(ctx, one.ID, RestoreRequest{}); err != nil || !r.PhoneOnly || len(devs.Restored) != 1 || devs.Restored[0][0].Ref != one.ID+"/phone" {
-		t.Fatalf("%+v %v %+v", r, err, devs.Restored)
-	}
-	if svc.Pending() != "" {
-		t.Fatal("a phone restore staged the server")
-	}
-	_, _ = svc.Create(ctx, "manual")
-	if _, err := svc.Restore(ctx, full.ID, RestoreRequest{PhoneOnly: true}); !errors.Is(err, ErrNotFound) {
-		t.Fatal(err)
+	svc.Wait()
+	if len(devs.Restored) != 1 || devs.Restored[0][0].Ref != one.ID+"/phone" || there(svc.staging()) {
+		t.Fatalf("%+v", devs.Restored)
 	}
 	for range 3 {
 		c.t = c.t.Add(time.Minute)
 		_, _ = svc.CreatePhone(ctx, "image")
 	}
-	if _, err := svc.Prune(ctx, Keep{2, 2}); err != nil {
+	if _, err := svc.Prune(ctx, 2); err != nil {
 		t.Fatal(err)
 	}
-	l, _ := svc.List(ctx, OfAll, "", 50)
-	var fullCount, phoneCount int
-	for _, it := range l.Items {
-		if it.PhoneOnly {
-			phoneCount++
-		} else {
-			fullCount++
-		}
-	}
-	if fullCount != 2 || phoneCount != 2 {
-		t.Fatalf("full %d phone %d", fullCount, phoneCount)
+	if n := len(listed(t, svc)); n != 2 {
+		t.Fatal(n)
 	}
 	devs.Err = errors.New("boom")
 	var codes []string
@@ -118,64 +63,87 @@ func TestStartRestoreProgress(t *testing.T) {
 	svc.SetDevices(devs)
 	full, _ := svc.CreatePhone(ctx, "image")
 	devs.Hold = make(chan struct{})
-	st, err := svc.StartRestore(ctx, full.ID, RestoreRequest{PhoneOnly: true})
-	if err != nil || !st.PhoneOnly || st.Progress != nil {
+	st, err := svc.StartRestore(ctx, full.ID)
+	if err != nil || !st.PhoneOnly {
 		t.Fatalf("%+v %v", st, err)
 	}
-	if _, err := svc.StartRestore(ctx, full.ID, RestoreRequest{}); !errors.Is(err, ErrBusy) {
+	if _, err := svc.StartRestore(ctx, full.ID); !errors.Is(err, ErrBusy) {
 		t.Fatal("two restores at once")
 	}
-	if _, err := svc.Create(ctx, "manual"); !errors.Is(err, ErrBusy) {
+	if _, err := popcanOf(t, svc).CreateNow(ctx); !errors.Is(err, ErrBusy) {
 		t.Fatal("backup during a restore")
 	}
-	if s := svc.Status(ctx, "off", Keep{3, 3}); s.Restoring == nil || s.Restoring.ID != full.ID || !s.Running {
+	if s := svc.Status(ctx, 3); s.Restoring == nil || s.Restoring.ID != full.ID || !s.Running {
 		t.Fatalf("%+v", s)
 	}
 	close(devs.Hold)
 	svc.Wait()
-	s := svc.Status(ctx, "off", Keep{3, 3})
+	s := svc.Status(ctx, 3)
 	if s.Restoring != nil || s.LastRestore == nil || !s.LastRestore.PhoneOnly || s.LastRestore.Error != "" || s.Running {
 		t.Fatalf("%+v", s)
 	}
 	devs.Hold = nil
 	devs.Err = errors.New("boom")
-	if _, err := svc.StartRestore(ctx, full.ID, RestoreRequest{}); err != nil {
+	if _, err := svc.StartRestore(ctx, full.ID); err != nil {
 		t.Fatal(err)
 	}
 	svc.Wait()
-	if s := svc.Status(ctx, "off", Keep{3, 3}); s.LastRestore == nil || s.LastRestore.Error != "failed" || s.LastRestore.NeedsRestart {
+	if s := svc.Status(ctx, 3); s.LastRestore == nil || s.LastRestore.Error != "failed" {
 		t.Fatalf("%+v", s.LastRestore)
 	}
 }
 
-func TestAPIPin(t *testing.T) {
+func TestAPI(t *testing.T) {
 	t.Parallel()
 	e := apitest.New(t)
 	now := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
-	svc := New(e.Store.DB, e.Store.Q, t.TempDir(), "test", func() time.Time { return now })
+	svc := New(e.Store.DB, e.Store.Q, t.TempDir(), func() time.Time { return now })
+	svc.SetDevices(&FakeDevices{})
 	si := &signIns{at: now}
-	Register(e.API, svc, si, Settings{
-		Schedule: func(context.Context) string { return "off" },
-		Keep:     func(context.Context) Keep { return Keep{3, 3} },
-		Window:   func(context.Context) time.Duration { return 10 * time.Minute },
-	})
+	Register(e.API, svc, si, Settings{Keep: func(context.Context) int { return 3 }, Window: func(context.Context) time.Duration { return 10 * time.Minute }})
 	e.Start()
 	e.Owner()
-	c, body := e.Do(http.MethodPost, "/api/v1/backups", "")
+	owner := e.Token
+	_, token, _ := e.Auth.CreateAPIToken(t.Context(), "agent", []string{"backups.*"})
+	do := func(as, method, path, body string, want int) string {
+		t.Helper()
+		e.Token = as
+		c, b := e.Do(method, "/api/v1/"+path, body)
+		if c != want && (want != 200 || c != 204) {
+			t.Fatalf("%s %s: %d %s", method, path, c, b)
+		}
+		return b
+	}
+	do(token, http.MethodPost, "backups", `{"phone":true}`, 403)
+	for _, body := range []string{"", "{}", `{"phone":false}`} {
+		do(owner, http.MethodPost, "backups", body, 422)
+	}
 	var it BackupItem
-	if json.Unmarshal([]byte(body), &it) != nil || c != 200 {
-		t.Fatalf("%d %s", c, body)
+	if b := do(owner, http.MethodPost, "backups", `{"phone":true}`, 200); json.Unmarshal([]byte(b), &it) != nil || it.Status != "running" || !it.PhoneOnly {
+		t.Fatal(b)
 	}
 	svc.Wait()
-	if c, _ := e.Do(http.MethodPut, "/api/v1/backups/"+it.ID+"/pin", `{"pinned":true}`); c != 200 {
-		t.Fatalf("pin %d", c)
+	if b := do(token, http.MethodGet, "backups?of=phone", "", 200); strings.Count(b, `"trigger":`) != 1 {
+		t.Fatal(b)
 	}
-	if c, _ := e.Do(http.MethodDelete, "/api/v1/backups/"+it.ID, ""); c != 409 {
-		t.Fatalf("delete pinned %d", c)
+	do(token, http.MethodGet, "backups?of=server", "", 422)
+	if b := do(token, http.MethodGet, "backups-status", "", 200); !strings.Contains(b, `"phoneCount":1`) {
+		t.Fatal(b)
 	}
-	_, tok, _ := e.Auth.CreateAPIToken(t.Context(), "agent", []string{"backups.*"})
-	e.Token = tok
-	if c, _ := e.Do(http.MethodPut, "/api/v1/backups/"+it.ID+"/pin", `{"pinned":false}`); c != 403 {
-		t.Fatalf("a token unpins: %d", c)
+	si.at = now.Add(-time.Hour)
+	do(owner, http.MethodPost, "backups/"+it.ID+"/restore", "", http.StatusPreconditionRequired)
+	si.at = now
+	for _, r := range [][3]string{{http.MethodPost, "/restore", ""}, {http.MethodDelete, "", ""}, {http.MethodPut, "/pin", `{"pinned":true}`}} {
+		do(token, r[0], "backups/"+it.ID+r[1], r[2], 403)
 	}
+	do(owner, http.MethodPost, "backups/"+it.ID+"/restore", "", 200)
+	svc.Wait()
+	if b := do(owner, http.MethodGet, "backups-status", "", 200); !strings.Contains(b, `"lastRestore":{`) || strings.Contains(b, `"restoring"`) {
+		t.Fatal(b)
+	}
+	do(owner, http.MethodPut, "backups/"+it.ID+"/pin", `{"pinned":true}`, 200)
+	do(owner, http.MethodDelete, "backups/"+it.ID, "", 409)
+	do(owner, http.MethodPut, "backups/"+it.ID+"/pin", `{"pinned":false}`, 200)
+	do(owner, http.MethodDelete, "backups/"+it.ID, "", 200)
+	do(owner, http.MethodGet, "backups/bk_nope", "", 404)
 }

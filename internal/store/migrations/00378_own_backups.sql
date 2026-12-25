@@ -1,4 +1,8 @@
 -- +goose Up
+DELETE FROM backups WHERE device = '';
+ALTER TABLE backups DROP COLUMN key_id;
+ALTER TABLE backups DROP COLUMN contents;
+
 CREATE TABLE backup_items (
   id TEXT PRIMARY KEY,
   thing TEXT NOT NULL,
@@ -36,6 +40,7 @@ CREATE TABLE backup_areas (
   tried_at INTEGER NOT NULL DEFAULT 0,
   tried_id TEXT NOT NULL DEFAULT '',
   tried_error TEXT NOT NULL DEFAULT '',
+  pruned_at INTEGER NOT NULL DEFAULT 0,
   UNIQUE (place, name)
 );
 CREATE UNIQUE INDEX backup_areas_current ON backup_areas (thing, place) WHERE old = 0;

@@ -4174,7 +4174,7 @@ These details were decided by the agent and may be revisited.
 
 ## 369. Backups will be kept by restic, run as a program in a container (2026-12-25, will amend 61, 272, 274, 337)
 
-The maintainer decided on restic. The details are the agent's and may be revisited. The engine, its container and its places are here with their tests; nothing in Popcan calls them yet, and today's archives and their key work as before until Popcan's own backup moves over.
+The maintainer decided on restic. The details are the agent's and may be revisited. Popcan's own backup moved over with 372.
 
 - **A finished format instead of our own.** Each backup of 61 is a whole archive, and only Popcan opens it. restic stores what changed, checks what lies at a place, speaks SFTP and S3, and opens the backups without Popcan.
 - **A program and not a library.** restic keeps its Go packages internal and promises nothing about them; its commands, exit codes and JSON are documented. So its memory, its faults and its access stay outside the server. The price is one container and about a second for each step, and about 39 MB in the image. The version is pinned by checksum in the image and in `mise.toml`, and changes only with a release of Popcan.
@@ -4251,7 +4251,7 @@ These details were decided by the agent and may be revisited. Nothing uses the r
 
 ## 374. Popcan's own backup: its operations, tables and one key (2026-12-25, amends 61, 272, 274, 337, 346, 369)
 
-The maintainer decided on one common key and that the server may read its backups. The details are the agent's and may be revisited. This is the shape the service and the panel are built from; until the service is there its operations answer 503.
+The maintainer decided on one common key and that the server may read its backups. The details are the agent's and may be revisited.
 
 - **Popcan's own backups have operations of their own**, `backups-own-*`, with `backups-plan-*`, `backups-places-*` and `backups-key-*`. Copies of the phone keep `backups-list`, `backups-create`, `backups-restore`, `backups-pin`, `backups-delete` and `backups-status`, and the table `backups`. Rejected: one list for both now, because a copy of the phone is a volume without places, key or checks until it moves over too.
 - **Against 61 and 272:** archives in Popcan's own format and `popcan decrypt-backup` go. There is one key, the text that opens every place, also with plain restic. It cannot be taken off the server, so there is no operation for that, and none for a second key beside it. That a missing key is never replaced silently stays: the owner puts the saved one back (`backups-key-put`) or starts over.
@@ -4264,4 +4264,9 @@ The maintainer decided on one common key and that the server may read its backup
 - **What a token sees**: that there are places and how many are well, and their ids, never a name, an address or how the key stands. It may start a backup, nothing else.
 - **A preset is part of the plan**: `light` (7 days), `full` (7 days, 4 weeks, 6 months), `off` and `own`. The time and the places stay when the preset changes. There is no setting beside it.
 - **The tables are a copy of what lies in the places** and are read again from there, except pins, failed backups and the plan. A place can have several areas, of which one takes new backups, because starting over and damage begin a new one beside the old.
-- **Not verified**: the panel in a browser, and everything that needs the service.
+- **A backup is saved here first and copied from here**, so one state of the data is in every place and the phone's and the server's work is done once. Without this server in the plan it is saved into each place by itself.
+- **What is to do stands in the tables, not in a queue.** A server that was cut anywhere reads its areas and goes on; tests cut it at every step and at every call of the engine. The rules count days, so of two backups on one day the older one goes.
+- **An area that is gone stays gone until the owner tests the place.** Making it again silently would hide that the backups are lost. Damage is mended by itself, and a new area begins only when packs stay broken.
+- **A staging that cannot be applied is put aside** and the server starts with what it had. Before, it refused to start.
+- **A place in one of the networks of Popcan's own containers is refused**, since nothing of the owner's is there.
+- **Not verified**: the panel in a browser, and the whole way with real Podman, another disk, SFTP and S3 together with the server.

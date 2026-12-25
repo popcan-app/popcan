@@ -32,6 +32,7 @@ func TestAfterABackupOfAnotherServerThePhoneCanBeReached(t *testing.T) {
 			t.Parallel()
 			ctx := t.Context()
 			svc, st, data, clock := setup(t)
+			own := popcanOf(t, svc)
 			put := func(token, ca string, met bool) {
 				t.Helper()
 				if _, err := st.DB.ExecContext(ctx, `INSERT INTO devices (id, name, kind, state, memory_mib, sidecar_token, maintenance, created_at, updated_at) VALUES ('phone', ?1, 'phone', 'running', ?2, ?3, ?4, 1, 1)
@@ -58,12 +59,12 @@ func TestAfterABackupOfAnotherServerThePhoneCanBeReached(t *testing.T) {
 			); err != nil {
 				t.Fatal(err)
 			}
-			it, err := svc.Create(ctx, "manual")
+			it, err := own.CreateNow(ctx)
 			if err != nil {
 				t.Fatal(err)
 			}
 			put(hereToken, "here", c.met)
-			if _, err := svc.Restore(ctx, it.ID, RestoreRequest{}); err != nil {
+			if _, err := own.back(ctx, it.ID); err != nil {
 				t.Fatal(err)
 			}
 			_ = st.Close()

@@ -16,7 +16,7 @@ func (a *App) tidyStash(ctx context.Context) {
 	for {
 		if !tidied {
 			n, err := a.Surfaces.Stash.Tidy(ctx, func(ctx context.Context) error {
-				b, err := a.Surfaces.Backups.Create(ctx, "manual")
+				b, err := a.Surfaces.Own.CreateNow(ctx)
 				if err == nil && b.Status != "done" {
 					err = errNoBackup
 				}

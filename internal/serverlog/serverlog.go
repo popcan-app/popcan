@@ -259,7 +259,7 @@ var (
 	secretName = regexp.MustCompile(`(?i)(token|secret|passw|cookie|authorization|credential|recovery|private|api_?key)`)
 	secrets    = []*regexp.Regexp{
 		regexp.MustCompile(`\bpc[a-z]{0,3}_[A-Za-z0-9_-]{12,}`),
-		regexp.MustCompile(`(?i)\bPCBK1[A-Z2-7 -]{20,}`),
+		regexp.MustCompile(`(?i)\bPCBK2[A-Z2-7 -]{20,}`),
 		regexp.MustCompile(`(?i)\b(bearer|basic) +[A-Za-z0-9._~+/=-]{8,}`),
 		regexp.MustCompile(`\beyJ[A-Za-z0-9._-]{16,}`),
 		regexp.MustCompile(`\bsk-[A-Za-z0-9_-]{12,}`),

@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/popcan-app/popcan/internal/backup"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/deviceapi/deviceapitest"
 	"github.com/popcan-app/popcan/internal/devices"
@@ -186,7 +185,7 @@ func TestServiceTimePhoneImage(t *testing.T) {
 	if out, err := e.a.upkeepPhoneImage(ctx); err != nil || out.Status != "" {
 		t.Fatalf("update: %+v %v", out, err)
 	}
-	if l, err := e.a.Surfaces.Backups.List(ctx, backup.OfPhone, "", 10); err != nil || len(l.Items) != 1 || l.Items[0].Label != "image" || l.Items[0].Trigger != "before-update" {
+	if l, err := e.a.Surfaces.Backups.List(ctx, "", 10); err != nil || len(l.Items) != 1 || l.Items[0].Label != "image" || l.Items[0].Trigger != "before-update" {
 		t.Fatalf("one update makes one copy: %+v %v", l.Items, err)
 	}
 	if d, _ := e.a.Fleet.Get(ctx); d.ImageID != "sha256:fake0042" {

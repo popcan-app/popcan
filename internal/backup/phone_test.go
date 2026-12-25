@@ -81,13 +81,14 @@ func TestARestoreLeavesThePhoneOnOrOffAsItWas(t *testing.T) {
 				t.Fatal(err)
 			}
 			st := reopen(t, data)
-			svc := New(st.DB, st.Q, data, "test", time.Now)
+			svc := New(st.DB, st.Q, data, time.Now)
+			own := popcanOf(t, svc)
 			wantPhone(t, st, c.backup)
-			it, err := svc.Create(t.Context(), "manual")
+			it, err := own.CreateNow(t.Context())
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := svc.Restore(t.Context(), it.ID, RestoreRequest{}); err != nil {
+			if _, err := own.back(t.Context(), it.ID); err != nil {
 				t.Fatal(err)
 			}
 			// The server is killed: its last word is still in the write-ahead log.
@@ -114,16 +115,17 @@ func TestARestoreLeavesThePhoneOnOrOffAsItWas(t *testing.T) {
 func TestAnInterruptedRestoreKeepsWhetherThePhoneIsOn(t *testing.T) {
 	t.Parallel()
 	svc, st, staged, _ := setup(t)
+	own := popcanOf(t, svc)
 	if err := errors.Join(os.WriteFile(filepath.Join(staged, nameKey), []byte("k"), 0o600), os.MkdirAll(filepath.Join(staged, dirSkills), 0o700), os.WriteFile(filepath.Join(staged, dirSkills, "a.md"), []byte("a"), 0o600)); err != nil {
 		t.Fatal(err)
 	}
 	wantPhone(t, st, "running")
-	it, err := svc.Create(t.Context(), "manual")
+	it, err := own.CreateNow(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 	wantPhone(t, st, "stopped")
-	if _, err := svc.Restore(t.Context(), it.ID, RestoreRequest{}); err != nil {
+	if _, err := own.back(t.Context(), it.ID); err != nil {
 		t.Fatal(err)
 	}
 	_ = st.Close()
@@ -165,7 +167,8 @@ func TestAnInterruptedRestoreKeepsWhetherThePhoneIsOn(t *testing.T) {
 func TestAPhoneTheBackupDoesNotKnowComesBackWhole(t *testing.T) {
 	t.Parallel()
 	svc, st, data, _ := setup(t)
-	it, err := svc.Create(t.Context(), "manual")
+	own := popcanOf(t, svc)
+	it, err := own.CreateNow(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +180,7 @@ func TestAPhoneTheBackupDoesNotKnowComesBackWhole(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.Restore(t.Context(), it.ID, RestoreRequest{}); err != nil {
+	if _, err := own.back(t.Context(), it.ID); err != nil {
 		t.Fatal(err)
 	}
 	_ = st.Close()
@@ -192,10 +195,11 @@ func TestAPhoneTheBackupDoesNotKnowComesBackWhole(t *testing.T) {
 func TestTheOwnersNextWordAboutThePhoneCounts(t *testing.T) {
 	t.Parallel()
 	svc, st, data, _ := setup(t)
+	own := popcanOf(t, svc)
 	wantPhone(t, st, "stopped")
-	it, _ := svc.Create(t.Context(), "manual")
+	it, _ := own.CreateNow(t.Context())
 	wantPhone(t, st, "running")
-	if _, err := svc.Restore(t.Context(), it.ID, RestoreRequest{}); err != nil {
+	if _, err := own.back(t.Context(), it.ID); err != nil {
 		t.Fatal(err)
 	}
 	_ = st.Close()
@@ -208,7 +212,7 @@ func TestTheOwnersNextWordAboutThePhoneCounts(t *testing.T) {
 	if got := wantedPhone(t, again); got != "running" {
 		t.Fatalf("a start that was cut off: %q", got)
 	}
-	if err := New(again.DB, again.Q, data, "test", time.Now).Recover(t.Context()); err != nil {
+	if err := New(again.DB, again.Q, data, time.Now).Recover(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	wantPhone(t, again, "stopped")
@@ -221,12 +225,13 @@ func TestTheOwnersNextWordAboutThePhoneCounts(t *testing.T) {
 func TestADatabaseThatCannotBeReadLeavesTheBackupsWord(t *testing.T) {
 	t.Parallel()
 	svc, st, data, _ := setup(t)
+	own := popcanOf(t, svc)
 	wantPhone(t, st, "running")
 	if err := st.Q.SetDeviceMaintenance(t.Context(), db.SetDeviceMaintenanceParams{Maintenance: `{"kind":"copy"}`, ID: fleet.PhoneID}); err != nil {
 		t.Fatal(err)
 	}
-	it, _ := svc.Create(t.Context(), "manual")
-	if _, err := svc.Restore(t.Context(), it.ID, RestoreRequest{}); err != nil {
+	it, _ := own.CreateNow(t.Context())
+	if _, err := own.back(t.Context(), it.ID); err != nil {
 		t.Fatal(err)
 	}
 	_ = st.Close()
@@ -254,7 +259,7 @@ func TestTheCopyOfASystemUpdateIsListedKeptAndReplaced(t *testing.T) {
 	svc.SetDevices(devs)
 	list := func() []BackupItem {
 		t.Helper()
-		l, err := svc.List(ctx, OfPhone, "", 10)
+		l, err := svc.List(ctx, "", 10)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -264,11 +269,15 @@ func TestTheCopyOfASystemUpdateIsListedKeptAndReplaced(t *testing.T) {
 	if len(l) != 1 || l[0].Trigger != triggerUpdate || l[0].Label != "image" || l[0].Size != 42 || l[0].Created != made.Unix() || !l[0].PhoneOnly {
 		t.Fatalf("%+v", l)
 	}
-	if st := svc.Status(ctx, "off", Keep{Server: 1, Phone: 1}); st.PhoneCount != 1 || st.PhoneBytes != 42 {
+	if st := svc.Status(ctx, 1); st.PhoneCount != 1 || st.PhoneBytes != 42 {
 		t.Fatalf("%+v", st)
 	}
-	if _, err := svc.Restore(ctx, l[0].ID, RestoreRequest{PhoneOnly: true}); err != nil || len(devs.Restored) != 1 || devs.Restored[0][0].Ref != "s-1" {
-		t.Fatalf("%+v %v", devs.Restored, err)
+	if _, err := svc.StartRestore(ctx, l[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	svc.Wait()
+	if len(devs.Restored) != 1 || devs.Restored[0][0].Ref != "s-1" {
+		t.Fatalf("%+v", devs.Restored)
 	}
 	if svc.KeepsCopy(ctx, "s-1") {
 		t.Fatal("kept before the owner said so")
@@ -307,14 +316,14 @@ func TestACopyInUseDoesNotStopTheThinning(t *testing.T) {
 		devs.Loose = append(devs.Loose, PhoneCopy{Ref: ref, Created: c.t.Add(time.Duration(i-5) * time.Hour), Update: true})
 	}
 	svc.SetDevices(devs)
-	l, err := svc.List(ctx, OfPhone, "", 10)
+	l, err := svc.List(ctx, "", 10)
 	if err != nil || len(l.Items) != 3 {
 		t.Fatalf("%+v %v", l, err)
 	}
 	if err := svc.Delete(ctx, l.Items[1].ID); !errors.Is(err, ErrBusy) {
 		t.Fatal(err)
 	}
-	if n, err := svc.Prune(ctx, Keep{Server: 1, Phone: 1}); err != nil || n != 1 || len(devs.Dropped) != 1 || devs.Dropped[0][0].Ref != "s-1" {
+	if n, err := svc.Prune(ctx, 1); err != nil || n != 1 || len(devs.Dropped) != 1 || devs.Dropped[0][0].Ref != "s-1" {
 		t.Fatalf("%d %v %+v", n, err, devs.Dropped)
 	}
 }

@@ -42,7 +42,7 @@ func TestAnUnfinishedCopyOfThePhoneGoesWithItsRow(t *testing.T) {
 		"deleted": func(s *Service, _ *clock, id string) error { return s.Delete(context.Background(), id) },
 		"pruned": func(s *Service, c *clock, _ string) error {
 			c.t = c.t.Add(31 * 24 * time.Hour)
-			_, err := s.Prune(context.Background(), Keep{Server: 1, Phone: 1})
+			_, err := s.Prune(context.Background(), 1)
 			return err
 		},
 	} {
@@ -66,7 +66,7 @@ func TestAnUnfinishedCopyOfThePhoneGoesWithItsRow(t *testing.T) {
 			if err := remove(svc, c, id); err != nil {
 				t.Fatal(err)
 			}
-			if err := svc.Adopt(ctx); err != nil {
+			if err := svc.AdoptCopies(ctx); err != nil {
 				t.Fatal(err)
 			}
 			if got := listed(t, svc); len(got) != 0 || len(phone.left) != 0 {
@@ -107,7 +107,7 @@ func TestACopyThatCannotBeDeletedHoldsNoOtherBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.t = c.t.Add(31 * 24 * time.Hour)
-	if n, err := svc.Prune(ctx, Keep{Server: 1, Phone: 1}); n != 1 || err == nil {
+	if n, err := svc.Prune(ctx, 1); n != 1 || err == nil {
 		t.Errorf("%d removed: %v", n, err)
 	}
 	if got := listed(t, svc); len(got) != 1 || len(phone.left) != 1 || phone.left[0].Ref != "first" {
@@ -125,13 +125,13 @@ func TestACopyACrashInterruptedIsRemovedAtTheNextStart(t *testing.T) {
 	}
 	phone := &halfCopied{left: []PhoneCopy{{Ref: "half", Backup: id, Name: "backup-" + id, Created: c.t}, {Ref: "mine", Name: "Mine", Created: c.t}}}
 	svc.SetDevices(phone)
-	if err := svc.Adopt(ctx); err != nil || len(phone.left) != 2 {
+	if err := svc.AdoptCopies(ctx); err != nil || len(phone.left) != 2 {
 		t.Fatalf("a copy that is being made is gone: %+v %v", phone.left, err)
 	}
 	if err := svc.Recover(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.Adopt(ctx); err != nil {
+	if err := svc.AdoptCopies(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if len(phone.left) != 1 || phone.left[0].Ref != "mine" {

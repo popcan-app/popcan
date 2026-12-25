@@ -113,6 +113,10 @@ func (p *Provider) DiskUsage(ctx context.Context, keep string) (devices.DiskUsag
 			out.Agents += size
 			continue
 		}
+		if v.Labels[labelBackup] != "" {
+			out.Backups += size
+			continue
+		}
 		id, snap, ok := volumeOwner(v.Name)
 		if !ok {
 			continue

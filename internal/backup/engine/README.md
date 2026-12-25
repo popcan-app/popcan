@@ -1,6 +1,6 @@
 # engine
 
-The contract of the program that keeps backups, restic. It knows areas, snapshots and keys, and nothing of what is backed up or when. Nothing uses it yet: the backups of today are [internal/backup](../README.md). The suite and a fake in memory are in [enginetest](../enginetest/README.md).
+The contract of the program that keeps backups, restic. It knows areas, snapshots and keys, and nothing of what is backed up or when. [internal/backup](../README.md) uses it. The suite and a fake in memory are in [enginetest](../enginetest/README.md).
 
 | Seam     | Who implements it                                     | Who calls it               |
 | -------- | ----------------------------------------------------- | -------------------------- |

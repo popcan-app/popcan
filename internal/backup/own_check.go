@@ -1,0 +1,401 @@
+package backup
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/backup/engine"
+	"github.com/popcan-app/popcan/internal/backup/places"
+	"github.com/popcan-app/popcan/internal/store/db"
+)
+
+const (
+	usualParts = 4
+	pruneEvery = 6 * 24 * time.Hour
+)
+
+// check looks at an area for missing data and, with of > 0, reads a part of it. Damage is mended as far as that goes.
+func (p *Popcan) check(ctx context.Context, row *db.BackupArea, part, of int) error {
+	known := row.Error == string(TroubleDamaged)
+	rep, err := p.inspect(ctx, row, part, of)
+	switch {
+	case errors.Is(err, engine.ErrDamaged):
+		if !known {
+			p.tell(ctx, Notice{Place: row.Place, Why: TroubleDamaged})
+		}
+		return p.mend(ctx, row, rep, max(part, 1), max(of, 1))
+	case err != nil:
+		return err
+	}
+	if known && of == 1 {
+		row.Error, row.Since = "", 0
+	}
+	return p.put(ctx, row)
+}
+
+// inspect answers ErrDamaged for damage that is not in the list yet.
+func (p *Popcan) inspect(ctx context.Context, row *db.BackupArea, part, of int) (engine.Report, error) {
+	var rep engine.Report
+	err := p.with(ctx, row, false, func(a engine.Area) error {
+		var err error
+		rep, err = p.eng.Check(ctx, a, part, of)
+		if !errors.Is(err, engine.ErrDamaged) || len(rep.Packs) > 0 || rep.Index || len(rep.Snapshots) == 0 {
+			return err
+		}
+		spots, lerr := p.q.BackupSpotsIn(ctx, row.ID)
+		if lerr != nil {
+			return lerr
+		}
+		for _, id := range rep.Snapshots {
+			if !slices.ContainsFunc(spots, func(s db.BackupSpot) bool { return s.Snapshot == id && s.State == spotDamaged }) {
+				return err
+			}
+		}
+		return nil
+	})
+	return rep, err
+}
+
+func (p *Popcan) mendAll(ctx context.Context, row *db.BackupArea) error {
+	p.doing(BackupWork{Kind: "check", Place: row.Place})
+	return p.check(ctx, row, 1, 1)
+}
+
+// mend repairs an area and brings back what was lost: here from the files, elsewhere from another place. What stays
+// broken is marked, and an area that cannot be used any more is only read from now on.
+func (p *Popcan) mend(ctx context.Context, row *db.BackupArea, rep engine.Report, part, of int) error {
+	p.doing(BackupWork{Kind: "repair", Place: row.Place})
+	if err := p.with(ctx, row, true, func(a engine.Area) error { return p.eng.Repair(ctx, a, rep) }); err != nil {
+		return err
+	}
+	p.step("repaired")
+	if err := p.refill(ctx, row, rep.Snapshots); err != nil {
+		p.o.Log.WarnContext(ctx, "lost backup data was not brought back", "place", row.Place, "err", err)
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	fresh, err := p.q.BackupAreaGet(ctx, row.ID)
+	if err != nil {
+		return err
+	}
+	*row = fresh
+	rep, err = p.inspect(ctx, row, part, of)
+	if err != nil && !errors.Is(err, engine.ErrDamaged) {
+		return err
+	}
+	spots, err := p.q.BackupSpotsIn(ctx, row.ID)
+	if err != nil {
+		return err
+	}
+	now := p.s.now().UnixMilli()
+	for _, s := range spots {
+		broken := slices.Contains(rep.Snapshots, s.Snapshot)
+		if broken == (s.State == spotDamaged) || s.State != spotDone && s.State != spotDamaged && s.State != spotKept {
+			continue
+		}
+		state, why := spotDone, ""
+		if broken {
+			state, why = spotDamaged, string(TroubleDamaged)
+		}
+		if err := p.q.BackupSpotState(ctx, db.BackupSpotStateParams{State: state, Error: why, At: now, BackupID: s.BackupID, AreaID: row.ID}); err != nil {
+			return err
+		}
+	}
+	p.step("marked")
+	if len(rep.Packs) == 0 && !rep.Index {
+		row.Error, row.Since = "", 0
+		return p.put(ctx, row)
+	}
+	row.Old = areaOld
+	if err := p.put(ctx, row); err != nil {
+		return err
+	}
+	if newest, err := p.q.BackupItemsDone(ctx, db.BackupItemsDoneParams{Thing: ThingPopcan, Limit: 1}); err == nil && len(newest) == 1 && row.Place != places.Here {
+		return p.await(ctx, row.Place, newest[0].ID)
+	}
+	return nil
+}
+
+func (p *Popcan) refill(ctx context.Context, row *db.BackupArea, broken []string) error {
+	if row.Old != 0 {
+		return nil
+	}
+	plan, err := p.Plan(ctx)
+	if err != nil {
+		return err
+	}
+	if slices.Contains(plan.Places, row.Place) && (row.Place == places.Here || !slices.Contains(plan.Places, places.Here)) {
+		id, err := p.record(ctx, triggerManual)
+		if err != nil {
+			return err
+		}
+		return p.make(ctx, id, triggerManual, true)
+	}
+	if len(broken) == 0 {
+		return nil
+	}
+	spots, err := p.q.BackupSpotsIn(ctx, row.ID)
+	if err != nil {
+		return err
+	}
+	var out, again []string
+	for _, s := range spots {
+		if !slices.Contains(broken, s.Snapshot) {
+			continue
+		}
+		others, err := p.q.BackupSpotsOf(ctx, []string{s.BackupID})
+		if err != nil {
+			return err
+		}
+		if slices.ContainsFunc(others, func(o db.BackupSpotsOfRow) bool {
+			src, err := p.book.Get(o.Place)
+			return err == nil && inFolder(src) && o.AreaID != row.ID && o.State == spotDone
+		}) {
+			out, again = append(out, s.Snapshot), append(again, s.BackupID)
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	if err := p.with(ctx, row, true, func(a engine.Area) error { return p.eng.Forget(ctx, a, out) }); err != nil {
+		return err
+	}
+	for _, id := range again {
+		if err := p.q.BackupSpotState(ctx, db.BackupSpotStateParams{State: spotWaiting, BackupID: id, AreaID: row.ID}); err != nil {
+			return err
+		}
+	}
+	return p.bring(ctx, row)
+}
+
+// checkNext reads the next of so many parts back, or everything.
+func (p *Popcan) checkNext(ctx context.Context, row *db.BackupArea, of int, all bool) error {
+	p.doing(BackupWork{Kind: "check", Place: row.Place})
+	if of < 1 {
+		of = usualParts
+	}
+	part := int(row.Part)%of + 1
+	if int(row.PartsOf) != of {
+		part = 1
+	}
+	ask, from := part, of
+	if all {
+		part, ask, from = of, 1, 1
+	}
+	if err := p.check(ctx, row, ask, from); err != nil {
+		return err
+	}
+	now := p.s.now().UnixMilli()
+	row.Part, row.PartsOf, row.CheckedAt = int64(part), int64(of), now
+	if part == of {
+		row.WholeAt = now
+	}
+	return p.put(ctx, row)
+}
+
+func (p *Popcan) onPlace(ctx context.Context, place string, f func(context.Context, *db.BackupArea) error) error {
+	if _, err := p.book.Get(place); err != nil {
+		return err
+	}
+	if _, err := p.s.begin(); err != nil {
+		return err
+	}
+	err := p.able(ctx)
+	row, ok := db.BackupArea{}, false
+	if err == nil {
+		row, ok, err = p.areaOf(ctx, place)
+	}
+	if err == nil && !ok {
+		err = ErrNotFound
+	}
+	if err != nil {
+		p.end()
+		return err
+	}
+	p.background(func(ctx context.Context) {
+		if err := f(ctx, &row); err != nil && ctx.Err() == nil {
+			p.o.Log.WarnContext(ctx, "work on a place failed", "place", place, "err", err)
+		}
+	})
+	return nil
+}
+
+func (p *Popcan) Check(ctx context.Context, place string, all bool) error {
+	plan, err := p.Plan(ctx)
+	if err != nil {
+		return err
+	}
+	return p.onPlace(ctx, place, func(ctx context.Context, row *db.BackupArea) error {
+		return p.checkNext(ctx, row, plan.Rules.CheckParts, all)
+	})
+}
+
+func (p *Popcan) Trial(ctx context.Context, place string) error { return p.onPlace(ctx, place, p.try) }
+
+// try restores the newest backup of a place to look at it, and drops it again.
+func (p *Popcan) try(ctx context.Context, row *db.BackupArea) error {
+	said := p.doing(BackupWork{Kind: "trial", Place: row.Place})
+	rows, err := p.q.BackupItemsDone(ctx, db.BackupItemsDoneParams{Thing: ThingPopcan, Limit: maxRows})
+	if err != nil {
+		return err
+	}
+	spots, err := p.q.BackupSpotsIn(ctx, row.ID)
+	if err != nil {
+		return err
+	}
+	good := map[string]string{}
+	for _, s := range spots {
+		if s.State == spotDone || s.State == spotKept {
+			good[s.BackupID] = s.Snapshot
+		}
+	}
+	i := slices.IndexFunc(rows, func(r db.BackupItem) bool { return good[r.ID] != "" })
+	if i < 0 {
+		return ErrNotFound
+	}
+	it := rows[i]
+	dir := p.at(dirBackups, dirTrial)
+	defer os.RemoveAll(dir)
+	err = os.RemoveAll(dir)
+	if free := p.s.freeBytes(); err == nil && free > 0 && free < it.Size+spare {
+		err = errNoRoom
+	}
+	if err == nil {
+		err = p.with(ctx, row, false, func(a engine.Area) error {
+			return p.eng.Restore(ctx, a, good[it.ID], "", engine.Target{Folder: dir}, said)
+		})
+	}
+	p.step("tried")
+	if err == nil {
+		err = p.proves(ctx, dir, it)
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	row.TriedAt, row.TriedID, row.TriedError = p.s.now().UnixMilli(), it.ID, ""
+	if err != nil {
+		row.TriedError = string(TroubleOf(err))
+		if errors.Is(err, ErrArchive) {
+			p.tell(ctx, Notice{Place: row.Place, Why: TroubleDamaged})
+		}
+	}
+	return errors.Join(err, p.put(ctx, row))
+}
+
+// proves says whether a restored backup would work: its names, its database page by page, and the key of Stash.
+func (p *Popcan) proves(ctx context.Context, dir string, it db.BackupItem) error {
+	m, err := checkTree(dir, p.lim)
+	if err != nil {
+		return err
+	}
+	if m.ID != it.ID {
+		return ErrArchive
+	}
+	file := filepath.Join(dir, nameDB)
+	if tooOld(ctx, file) {
+		return ErrOlder
+	}
+	conn, err := readOnly(file)
+	if err != nil {
+		return ErrArchive
+	}
+	defer func() { _ = conn.Close() }()
+	return errors.Join(whole(ctx, conn), p.parts(ctx, dir, m, conn))
+}
+
+func whole(ctx context.Context, conn *sql.DB) error {
+	var said string
+	if err := conn.QueryRowContext(ctx, "PRAGMA integrity_check(1)").Scan(&said); ctx.Err() != nil {
+		return ctx.Err()
+	} else if err != nil || said != "ok" {
+		return ErrArchive
+	}
+	return nil
+}
+
+func (p *Popcan) parts(ctx context.Context, dir string, m Manifest, conn *sql.DB) error {
+	for part, name := range map[string]string{"stash-key": nameKey, "skills": dirSkills, "pictures": dirPictures, "agent-data": dirData, "storage": dirStorage, "app-files": dirApps} {
+		if _, err := os.Lstat(filepath.Join(dir, name)); slices.Contains(m.Parts, part) && err != nil {
+			return ErrArchive
+		}
+	}
+	if p.o.Opens == nil || !slices.Contains(m.Parts, "stash-key") {
+		return nil
+	}
+	if err := p.o.Opens(ctx, conn, filepath.Join(dir, nameKey)); err != nil {
+		return errors.Join(ErrArchive, err)
+	}
+	return nil
+}
+
+// Upkeep does by plan what belongs into the time of service: it frees room, reads a part of each place back, and tries
+// a restore. It answers how many places it did something for.
+func (p *Popcan) Upkeep(ctx context.Context) (int, error) {
+	plan, err := p.Plan(ctx)
+	if err != nil || plan.Preset == presetOff {
+		return 0, err
+	}
+	all, err := p.areas(ctx)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	var errs []error
+	for _, a := range all {
+		if a.Old != 0 {
+			continue
+		}
+		did := false
+		for _, x := range []struct {
+			due bool
+			do  func(context.Context, *db.BackupArea) error
+		}{
+			{p.s.now().Sub(time.UnixMilli(a.PrunedAt)) >= pruneEvery && a.KeepsAll == 0, p.prune},
+			{due(plan.Rules.CheckEvery, a.CheckedAt, p.s.now()), func(ctx context.Context, row *db.BackupArea) error {
+				return p.checkNext(ctx, row, plan.Rules.CheckParts, false)
+			}},
+			{due(plan.Rules.TrialEvery, a.TriedAt, p.s.now()), p.try},
+		} {
+			if !x.due || ctx.Err() != nil {
+				continue
+			}
+			err := p.turn(ctx, a.ID, x.do)
+			if errors.Is(err, ErrBusy) {
+				return n, err
+			}
+			if err != nil && !errors.Is(err, ErrNotFound) {
+				errs = append(errs, err)
+				continue
+			}
+			did = did || err == nil
+		}
+		if did {
+			n++
+		}
+	}
+	return n, errors.Join(append(errs, ctx.Err())...)
+}
+
+func (p *Popcan) turn(ctx context.Context, area string, f func(context.Context, *db.BackupArea) error) error {
+	if _, err := p.s.begin(); err != nil {
+		return err
+	}
+	defer p.end()
+	if err := p.able(ctx); err != nil {
+		return err
+	}
+	row, err := p.q.BackupAreaGet(ctx, area)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return f(ctx, &row)
+}

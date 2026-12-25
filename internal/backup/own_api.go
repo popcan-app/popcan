@@ -58,26 +58,11 @@ type placeIn struct {
 
 type keyIn struct{ Body BackupKeyTyped }
 
-// RegisterOwn has the operations of Popcan's own backup, its places, plan and key. Until there is an own they answer 503.
+// RegisterOwn has the operations of Popcan's own backup, its places, plan and key.
 func RegisterOwn(s *api.Server, own Own, signIns api.SignIns, window func(context.Context) time.Duration, now func() time.Time) {
-	anyone := func(context.Context) error {
-		if own == nil {
-			return api.Coded(http.StatusServiceUnavailable, "unavailable", "backups are not ready")
-		}
-		return nil
-	}
-	owner := func(ctx context.Context) error {
-		if err := api.OwnerOnly(ctx); err != nil {
-			return err
-		}
-		return anyone(ctx)
-	}
-	recent := func(ctx context.Context) error {
-		if err := api.RecentOwner(ctx, signIns, window(ctx), now()); err != nil {
-			return err
-		}
-		return anyone(ctx)
-	}
+	anyone := func(context.Context) error { return nil }
+	owner := api.OwnerOnly
+	recent := func(ctx context.Context) error { return api.RecentOwner(ctx, signIns, window(ctx), now()) }
 	const read, write = "backups.read", "backups.write"
 
 	route(s, op("backups-own-status", http.MethodGet, "/api/v1/backups-own/status", "How Popcan's own backups stand, the work going on, the last restore", read), anyone,

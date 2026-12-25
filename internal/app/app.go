@@ -16,6 +16,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/apppolicy"
 	"github.com/popcan-app/popcan/internal/backup"
+	"github.com/popcan-app/popcan/internal/backup/engine"
 
 	"github.com/popcan-app/popcan/internal/agenttools/fetch"
 	"github.com/popcan-app/popcan/internal/agreements"
@@ -120,6 +121,8 @@ type App struct {
 	netScan    time.Duration
 	storePoll  time.Duration
 	settle     settleTimes
+
+	backupEngine engine.Engine
 
 	a11y *a11ySync
 
@@ -264,9 +267,10 @@ func (a *App) Serve(ctx context.Context) error {
 		return err
 	}
 	a.Log.Info("listening", "addr", ln.Addr().String())
-	if err := a.Surfaces.Backups.EnsureKey(ctx); err != nil {
+	if err := a.Surfaces.Own.EnsureKey(ctx); err != nil {
 		a.Log.Error("the backup key could not be made", "err", err)
 	}
+	a.background(ctx, func(ctx context.Context) { a.Surfaces.Own.Run(ctx, time.Minute) })
 	a.background(ctx, a.tidyStash)
 	a.background(ctx, a.servePages)
 	a.background(ctx, a.tunnel.Run)

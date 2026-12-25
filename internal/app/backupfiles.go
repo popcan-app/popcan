@@ -389,7 +389,7 @@ func (a *App) restoreAppFiles(ctx context.Context) {
 	}
 	wait, said := appRestoreEvery, ""
 	for {
-		left, err := a.Surfaces.Backups.RestoreApps(ctx, appFilesBack{phone, a.Installs.Installing})
+		left, err := a.Surfaces.Own.RestoreApps(ctx, appFilesBack{phone, a.Installs.Installing})
 		if left == 0 {
 			return
 		}

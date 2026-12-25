@@ -50,7 +50,7 @@ The port for published pages never accepts a session and answers 404 to everythi
 
 Popcan asks popcan.app for news, and for achievements while the server has a popcan.app ID. The request carries nothing about the server: no number of the installation, no version and no count. `APP_LINK=off` turns all of it off, also after updates; the panel has no switch for it.
 
-**Moving here from another server:** make a backup there and save its key ([Day to day](#day-to-day)). Here, create an owner, put the file `popcan-<id>.tar.gz.pcbk` into `/var/lib/popcan/backups` (make the folder if there is none yet), run `popcan-server`, and restore it in the panel with the saved key. Then run `podman restart popcan` and sign in with the password of the old server: the backup brings its owner, and the password you made here no longer works. The phone does not move with it.
+**Moving here from another server:** make a backup there, then stop Popcan on both (`podman stop popcan`). Before the first owner is made here, copy the folders `backups` and `backup-keys` of its `/var/lib/popcan` into `/var/lib/popcan` here, with `cp -a` or `rsync -a --numeric-ids`, in place of what is there. Run `popcan-server`, create an owner and restore the backup in the panel. Then run `podman restart popcan` and sign in with the password of the old server: the backup brings its owner, and the password you made here no longer works. The phone does not move with it. Leave the old server off, since both would write to the same places.
 
 ## On a Mac
 
@@ -68,13 +68,15 @@ Only this Mac reaches the panel: the ports 8080, 8081 and 20000 (UDP) are forwar
 - **Commands as root:** `limactl shell popcan sudo -i` opens a root shell in the virtual machine, where every command of this page works as written; `exit` leaves it. A single command also runs from the Mac: `limactl shell popcan sudo popcan-server` updates Popcan.
 - **Stop and start:** `limactl stop popcan` and `limactl start popcan`. After a restart of the Mac it stays off until you start it; `limactl autostart enable popcan` starts it whenever you sign in to the Mac.
 - **Sleep:** while the Mac sleeps, Popcan and its phone stand still. No calls, codes or messages arrive, and tasks run after the Mac wakes. The work of the night (updates of the phone and of apps) is left out when the Mac sleeps through the whole service time, so choose hours when it is awake.
-- **A backup from another server:** the virtual machine sees no folder of the Mac, so copy the downloaded file into it, then restore it in the panel as [above](#set-up):
+- **Moving here from another server:** the virtual machine sees no folder of the Mac, so bring the two folders of [above](#set-up) in as one file:
 
   ```sh
-  limactl copy ~/Downloads/popcan-<id>.tar.gz.pcbk popcan:/tmp/
-  limactl shell popcan sudo sh -c 'mkdir -p /var/lib/popcan/backups && mv /tmp/popcan-*.pcbk /var/lib/popcan/backups/'
+  limactl copy ~/Downloads/popcan-backups.tar popcan:/tmp/
+  limactl shell popcan sudo sh -c 'podman stop popcan && cd /var/lib/popcan && rm -rf backups backup-keys && tar -xpf /tmp/popcan-backups.tar && rm /tmp/popcan-backups.tar'
   limactl shell popcan sudo popcan-server
   ```
+
+  On the old server `tar -C /var/lib/popcan -cf popcan-backups.tar backups backup-keys` makes it. It holds the backups and their key, so delete it afterwards.
 
 - **Uninstall:** `limactl delete --force popcan` removes the virtual machine with everything in it.
 
@@ -110,7 +112,8 @@ Keep the port on your home network or behind a VPN such as WireGuard. Do not for
 - `podman exec popcan popcan doctor` checks the machine again.
 - `podman exec popcan popcan recover-link` prints a one-time link to set a new password, and `podman exec popcan popcan setup-link` a new setup link while there is no owner.
 - `podman logs popcan` shows the server log; it never contains screen content or secrets.
-- Backups are made in the panel (Backups) into `backups` in the data directory, always encrypted. Save the backup key from that page outside the server. To move to another server, put a downloaded `popcan-<id>.tar.gz.pcbk` into its `backups` folder, restart Popcan and restore it with the saved key; the phone does not move with it.
+- Backups are made in the panel (Backups) into `backups` in the data directory, always encrypted, and copied to the places you add there. Save the backup key from that page outside the server.
+- To keep backups on another disk, mount it in a folder of `/var/lib/popcan-places` (with an entry in `/etc/fstab`), give it to the server with `chown 65532:65532`, run `popcan-server` and add the place in the panel.
 
 ## Uninstall
 

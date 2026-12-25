@@ -58,7 +58,7 @@ An agent's container gets three eighths of the host's RAM, between 768 MiB and 2
 
 ## Backups
 
-`Backups` is the `engine.Runner` ([internal/backup/engine](../../backup/engine/README.md)): one container of the server's own image for each run of restic, `popcan sidecar restic …`, which empties a cache above 1 GiB and then becomes restic. Nothing uses it yet.
+`Backups` is the `engine.Runner` ([internal/backup/engine](../../backup/engine/README.md)): one container of the server's own image for each run of restic, `popcan sidecar restic …`, which empties a cache above 1 GiB and then becomes restic.
 
 - **Always the server's user, 65532**, a read-only root, `no-new-privileges`, no log, 64 processes, 2 CPUs, 512 MiB with `GOGC=20` and `GOMEMLIMIT=384MiB`. A run with a volume gets the one capability to read every file, one that writes a volume those of the copy helper. Podman makes capabilities ambient for a user that is not root, so root is never needed and whatever a run leaves in an area, also one that was killed, belongs to the server (`TestITBackupOfThePhone`). Docker does not do that; volumes work on Podman alone.
 - **What it sees**: the folders and volumes of the command under `/mnt/<name>`, read-only unless it writes them; an anonymous volume with the secrets as files (0400) and the folder for temporary files; the volume `popcan-backup-cache-<owner>`, shared by all areas, since restic keeps them apart in it and encrypts them.

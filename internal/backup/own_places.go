@@ -1,0 +1,279 @@
+package backup
+
+import (
+	"context"
+	"errors"
+	"slices"
+
+	"github.com/popcan-app/popcan/internal/backup/engine"
+	"github.com/popcan-app/popcan/internal/backup/places"
+	"github.com/popcan-app/popcan/internal/store/db"
+)
+
+func (p *Popcan) Places(ctx context.Context) (BackupPlaces, error) {
+	plan, err := p.Plan(ctx)
+	if err != nil {
+		return BackupPlaces{}, err
+	}
+	areas, err := p.q.BackupAreas(ctx, ThingPopcan)
+	if err != nil {
+		return BackupPlaces{}, err
+	}
+	out := BackupPlaces{Items: []BackupPlace{}}
+	_, lerr := p.book.Export()
+	out.Broken = errors.Is(lerr, places.ErrFile)
+	for _, pl := range p.book.List() {
+		out.Items = append(out.Items, p.showPlace(pl, plan, areas))
+	}
+	return out, nil
+}
+
+func (p *Popcan) showPlace(pl places.Place, plan BackupPlan, areas []db.BackupAreasRow) BackupPlace {
+	x := BackupPlace{
+		ID: pl.ID, Kind: string(pl.Kind), Name: pl.Name, Folder: pl.Folder, Host: pl.Host, Port: pl.Port, User: pl.User, HostKey: pl.HostKey, Print: pl.Fingerprint(),
+		ByKey: pl.ByKey, Address: pl.Address, Region: pl.Region, Bucket: pl.Bucket, AccessKey: pl.AccessKey,
+		Used: slices.Contains(plan.Places, pl.ID), SameDisk: p.book.OnThisDisk(pl),
+	}
+	x.PublicKey, _ = pl.PublicKey()
+	for _, a := range areas {
+		if a.Place != pl.ID || a.Old == areaLeft {
+			continue
+		}
+		x.Count, x.Lost, x.Bytes = x.Count+int(a.Good), x.Lost+int(a.Damaged), x.Bytes+a.Bytes
+		if a.Old != 0 {
+			continue
+		}
+		x.KeepsAll, x.Error, x.Since, x.LastOK, x.Waiting = a.KeepsAll != 0, BackupTrouble(a.Error), a.Since/1000, a.LastOk/1000, int(a.Waiting)
+		x.Checked, x.Part, x.Parts, x.Whole = a.CheckedAt/1000, int(a.Part), int(a.PartsOf), a.WholeAt/1000
+		if a.TriedAt != 0 {
+			x.Trial = &BackupTrial{At: a.TriedAt / 1000, Backup: a.TriedID, Error: BackupTrouble(a.TriedError)}
+		}
+	}
+	return x
+}
+
+func (p *Popcan) placeNow(ctx context.Context, id string) (*BackupPlace, error) {
+	all, err := p.Places(ctx)
+	if err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(all.Items, func(x BackupPlace) bool { return x.ID == id })
+	if i < 0 {
+		return nil, ErrNotFound
+	}
+	return &all.Items[i], nil
+}
+
+func (p *Popcan) LookPlace(ctx context.Context, host string, port int) (BackupHost, error) {
+	line, err := p.book.PublicKey()
+	if err != nil {
+		return BackupHost{}, err
+	}
+	k, err := p.book.Look(ctx, host, port)
+	if errors.Is(err, places.ErrInvalid) {
+		return BackupHost{}, err
+	}
+	if err != nil {
+		return BackupHost{PublicKey: line, Error: TroubleOf(err)}, nil
+	}
+	return BackupHost{HostKey: k.Line, Print: k.Fingerprint, PublicKey: line}, nil
+}
+
+// tried is what a test of a place found: the area new backups go to.
+type tried struct {
+	places.Tried
+	name string
+}
+
+// ask tests a place with the area the backups use there, or with a new one.
+func (p *Popcan) ask(ctx context.Context, pl places.Place) (tried, error) {
+	keys, err := p.keys.read()
+	if err != nil {
+		return tried{}, err
+	}
+	all, err := p.areas(ctx)
+	if err != nil {
+		return tried{}, err
+	}
+	name, text, own := p.freeName(all, pl.ID, false), keys.Key, false
+	if i := slices.IndexFunc(all, func(a db.BackupArea) bool { return a.Place == pl.ID && a.Old == 0 }); i >= 0 {
+		name, own = all[i].Name, true
+		if t, ok := keys.text(opensWith(&all[i])); ok {
+			text = t
+		}
+	}
+	like, err := p.like(ctx, all, pl.ID)
+	if err != nil {
+		like = nil
+	}
+	for {
+		got, err := p.book.Try(ctx, p.eng, pl, places.Trial{Thing: name, Key: engine.NewSecret(text), Like: like})
+		p.engine(err)
+		if (errors.Is(err, engine.ErrKey) || errors.Is(err, engine.ErrBegun)) && name == ThingPopcan && !own {
+			name = p.freeName(all, pl.ID, true)
+			continue
+		}
+		return tried{got, name}, err
+	}
+}
+
+func answerOf(err error) (BackupPlaceTest, error) {
+	var t *places.Trouble
+	if !errors.As(err, &t) {
+		return BackupPlaceTest{}, err
+	}
+	return BackupPlaceTest{Step: string(t.Step), Error: TroubleOf(t.Err)}, nil
+}
+
+func (p *Popcan) SavePlace(ctx context.Context, id string, in BackupPlaceInput) (BackupPlaceTest, error) {
+	if id == places.Here {
+		return BackupPlaceTest{}, ErrInvalid
+	}
+	if _, err := p.s.begin(); err != nil {
+		return BackupPlaceTest{}, err
+	}
+	defer p.again()
+	defer p.end()
+	if err := p.able(ctx); err != nil {
+		return BackupPlaceTest{}, err
+	}
+	var got tried
+	pl, err := p.book.Save(ctx, places.Place{
+		ID: id, Kind: places.Kind(in.Kind), Name: in.Name, Folder: in.Folder, Host: in.Host, Port: in.Port, User: in.User, HostKey: in.HostKey, ByKey: in.ByKey,
+		Address: in.Address, Region: in.Region, Bucket: in.Bucket, AccessKey: in.AccessKey, Password: engine.NewSecret(in.Password), Secret: engine.NewSecret(in.Secret),
+	}, func(ctx context.Context, pl places.Place) error {
+		var err error
+		got, err = p.ask(ctx, pl)
+		return err
+	})
+	if err != nil {
+		return answerOf(err)
+	}
+	p.step("place kept")
+	return p.took(ctx, pl, got, id == "")
+}
+
+// took notes that a place passed its test, lets the newest backup go there, and puts a new one into the plan.
+func (p *Popcan) took(ctx context.Context, pl places.Place, got tried, add bool) (BackupPlaceTest, error) {
+	row, ok, err := p.areaOf(ctx, pl.ID)
+	if err != nil {
+		return BackupPlaceTest{}, err
+	}
+	switch {
+	case !ok:
+		if row, err = p.enter(ctx, pl, got.name, got.Hint, got.KeepsAll); err != nil {
+			return BackupPlaceTest{}, err
+		}
+	default:
+		if got.Made {
+			if err := p.q.BackupSpotsClear(ctx, row.ID); err != nil {
+				return BackupPlaceTest{}, err
+			}
+			if row.Error == string(TroubleDamaged) {
+				row.Error = ""
+			}
+		}
+		row.Hint, row.KeepsAll, row.LastOk = got.Hint, 0, p.s.now().UnixMilli()
+		if got.KeepsAll {
+			row.KeepsAll = 1
+		}
+		if row.Error != string(TroubleDamaged) {
+			row.Error, row.Since = "", 0
+		}
+		if err := p.put(ctx, &row); err != nil {
+			return BackupPlaceTest{}, err
+		}
+		if err := p.guard(ctx, &row); err != nil {
+			return BackupPlaceTest{}, err
+		}
+	}
+	delete(p.looked, row.ID)
+	if add {
+		plan, err := p.Plan(ctx)
+		if err != nil {
+			return BackupPlaceTest{}, err
+		}
+		if !slices.Contains(plan.Places, pl.ID) {
+			plan.Places = append(plan.Places, pl.ID)
+			if err := p.putPlan(ctx, plan); err != nil {
+				return BackupPlaceTest{}, err
+			}
+		}
+	}
+	if plan, err := p.Plan(ctx); err == nil && slices.Contains(plan.Places, pl.ID) {
+		if err := p.bringNewest(ctx, pl.ID); err != nil {
+			return BackupPlaceTest{}, err
+		}
+	}
+	x, err := p.placeNow(ctx, pl.ID)
+	return BackupPlaceTest{Place: x}, err
+}
+
+func (p *Popcan) TestPlace(ctx context.Context, id string) (BackupPlaceTest, error) {
+	pl, err := p.book.Get(id)
+	if err != nil {
+		return BackupPlaceTest{}, err
+	}
+	if _, err := p.s.begin(); err != nil {
+		return BackupPlaceTest{}, err
+	}
+	defer p.again()
+	defer p.end()
+	if err := p.able(ctx); err != nil {
+		return BackupPlaceTest{}, err
+	}
+	got, err := p.ask(ctx, pl)
+	if err != nil {
+		return answerOf(err)
+	}
+	return p.took(ctx, pl, got, false)
+}
+
+func (p *Popcan) RemovePlace(ctx context.Context, id string) error {
+	if id == places.Here {
+		return ErrInvalid
+	}
+	if _, err := p.s.begin(); err != nil {
+		return err
+	}
+	defer p.end()
+	p.plans.Lock()
+	defer p.plans.Unlock()
+	plan, err := p.Plan(ctx)
+	if err != nil {
+		return err
+	}
+	if err := p.book.Remove(id); err != nil {
+		return err
+	}
+	p.step("place removed")
+	return errors.Join(p.putPlan(ctx, p.without(plan, id)), p.forgetPlaces(ctx))
+}
+
+func (p *Popcan) without(plan BackupPlan, id string) BackupPlan {
+	plan.Places = slices.DeleteFunc(plan.Places, func(x string) bool { return x == id })
+	if len(plan.Places) == 0 {
+		plan.Places = []string{places.Here}
+	}
+	return plan
+}
+
+// forgetPlaces drops the areas of places that are in the list no more. What lies there stays.
+func (p *Popcan) forgetPlaces(ctx context.Context) error {
+	if _, err := p.book.Export(); errors.Is(err, places.ErrFile) {
+		return nil
+	}
+	all, err := p.areas(ctx)
+	if err != nil {
+		return err
+	}
+	for _, a := range all {
+		if _, err := p.book.Get(a.Place); !errors.Is(err, places.ErrNotFound) {
+			continue
+		}
+		if err := p.drop(ctx, &a); err != nil {
+			return err
+		}
+	}
+	return nil
+}

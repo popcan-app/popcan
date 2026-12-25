@@ -189,7 +189,7 @@ func Compose(phone, source string, disk Disk, usage devices.DiskUsage, known boo
 		{ID: "snapshots", Bytes: snaps},
 		{ID: "phones", Bytes: others},
 		{ID: "images", Bytes: usage.ImageBytes()},
-		{ID: "popcan", Bytes: max(popcan, 0) + usage.Agents},
+		{ID: "popcan", Bytes: max(popcan, 0) + usage.Agents + usage.Backups},
 	}
 	var known64 int64
 	for _, p := range parts {

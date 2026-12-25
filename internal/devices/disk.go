@@ -39,7 +39,7 @@ func CapDevices(all []DeviceDisk, keep string) (list []DeviceDisk, more int, mor
 }
 
 func (u DiskUsage) Valid() bool {
-	if len(u.Devices) > MaxDiskDevices || len(u.Images) > len(ImageRoles) || u.MoreDevices < 0 || u.MoreBytes < 0 || u.Agents < 0 {
+	if len(u.Devices) > MaxDiskDevices || len(u.Images) > len(ImageRoles) || u.MoreDevices < 0 || u.MoreBytes < 0 || u.Agents < 0 || u.Backups < 0 {
 		return false
 	}
 	if u.MoreDevices == 0 && u.MoreBytes != 0 {

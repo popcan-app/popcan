@@ -27,7 +27,7 @@ func TestOneWeeklyCopyIsKeptApartFromTheOthers(t *testing.T) {
 	if err != nil || first.Trigger != "weekly" || !first.PhoneOnly || first.Status != "done" || len(first.Devices) != 1 {
 		t.Fatalf("%+v %v", first, err)
 	}
-	if st := svc.Status(ctx, "off", Keep{1, 1}); st.PhoneCopy != first.Finished {
+	if st := svc.Status(ctx, 1); st.PhoneCopy != first.Finished {
 		t.Fatalf("%+v", st)
 	}
 	due(false)
@@ -36,7 +36,7 @@ func TestOneWeeklyCopyIsKeptApartFromTheOthers(t *testing.T) {
 	c.t = c.t.Add(time.Second)
 	due(true)
 	later, _ := svc.CreatePhone(ctx, "app:com.example.notes")
-	if _, err := svc.Prune(ctx, Keep{1, 1}); err != nil {
+	if _, err := svc.Prune(ctx, 1); err != nil {
 		t.Fatal(err)
 	}
 	if got := listed(t, svc); len(got) != 2 || got[first.ID].ID == "" || got[later.ID].ID == "" || got[before.ID].ID != "" {

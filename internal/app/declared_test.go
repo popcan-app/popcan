@@ -120,10 +120,7 @@ func TestDeclaredBackup(t *testing.T) {
 	live := "SQLite format 3\x00 notes"
 	e.dev.PutAppData(shopApp, "data/files/notes.db", []byte(live))
 	e.dev.PutAppData(shopApp, "data/files/notes.db-wal", []byte("log"))
-	it, err := e.a.Surfaces.Backups.Create(ctx, "manual")
-	if err != nil || it.Status != "done" {
-		t.Fatalf("%+v %v", it, err)
-	}
+	it := backedUp(t, e.a)
 	got := map[string]backup.BackupContent{}
 	for _, c := range it.Contents {
 		got[c.Kind+" "+c.Path] = c
@@ -144,10 +141,8 @@ func TestDeclaredBackup(t *testing.T) {
 	if _, err := e.a.Agents.Storage.Write(declaredShop, "invoices/a.txt", []byte("second"), false); err != nil {
 		t.Fatal(err)
 	}
-	if r, err := e.a.Surfaces.Backups.Restore(ctx, it.ID, backup.RestoreRequest{}); err != nil || !r.NeedsRestart {
-		t.Fatalf("%+v %v", r, err)
-	}
-	svc, phone := e.a.Surfaces.Backups, appFilesBack{e.a.Fleet, e.a.Installs.Installing}
+	putBack(t, e.a, it.ID)
+	svc, phone := e.a.Surfaces.Own, appFilesBack{e.a.Fleet, e.a.Installs.Installing}
 	if _, err := backup.ApplyPending(e.dir); err != nil {
 		t.Fatal(err)
 	}
@@ -195,10 +190,7 @@ func (f fakeChoices) Choices(context.Context) (map[string]routing.Choice, error)
 
 func (e *signInEnv) contents() map[string]backup.BackupContent {
 	e.t.Helper()
-	it, err := e.a.Surfaces.Backups.Create(e.t.Context(), "manual")
-	if err != nil || it.Status != "done" {
-		e.t.Fatalf("%+v %v", it, err)
-	}
+	it := backedUp(e.t, e.a)
 	out := map[string]backup.BackupContent{}
 	for _, c := range it.Contents {
 		out[c.Kind+" "+c.Path] = c

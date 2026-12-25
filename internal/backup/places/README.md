@@ -1,6 +1,6 @@
 # places
 
-Where backups go, for the engine of [internal/backup/engine](../engine/README.md). Nothing uses it yet: the service, its API and the panel come later.
+Where backups go, for the engine of [internal/backup/engine](../engine/README.md). [internal/backup](../README.md) uses it.
 
 | Kind   | Where an area lies                                                   | Secret                                                 |
 | ------ | -------------------------------------------------------------------- | ------------------------------------------------------ |

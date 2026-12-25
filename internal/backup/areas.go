@@ -1,0 +1,544 @@
+package backup
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/popcan-app/popcan/internal/backup/engine"
+	"github.com/popcan-app/popcan/internal/backup/places"
+	"github.com/popcan-app/popcan/internal/ids"
+	"github.com/popcan-app/popcan/internal/store/db"
+)
+
+const (
+	// areaOld is only read from, areaLeft is given up and goes as soon as its place lets it.
+	areaOld  = 1
+	areaLeft = 2
+
+	spotWaiting = "waiting"
+	spotDone    = "done"
+	spotFailed  = "failed"
+	spotDamaged = "damaged"
+	spotKept    = "kept"
+
+	itemRunning  = "running"
+	itemDone     = "done"
+	itemFailed   = "failed"
+	itemDeleting = "deleting"
+
+	tagID      = "popcan.id:"
+	tagWhy     = "popcan.why:"
+	tagFormat  = "popcan.format:3"
+	writerKeys = "popcan-writer-"
+	keyName    = "popcan"
+)
+
+func (p *Popcan) areas(ctx context.Context) ([]db.BackupArea, error) {
+	return p.q.BackupAreasAll(ctx, ThingPopcan)
+}
+
+func (p *Popcan) put(ctx context.Context, row *db.BackupArea) error {
+	return p.q.BackupAreaPut(context.WithoutCancel(ctx), db.BackupAreaPutParams(*row))
+}
+
+// opensWith is the key an area opens with. A second one stands after it while the area opens with the key before too.
+func opensWith(row *db.BackupArea) string {
+	id, _, _ := strings.Cut(row.OpensWith, "+")
+	return id
+}
+
+func (p *Popcan) door(ctx context.Context, row *db.BackupArea, text, hint string) (engine.Area, error) {
+	pl, err := p.book.Get(row.Place)
+	if err != nil {
+		return engine.Area{}, err
+	}
+	return p.book.Area(ctx, pl, row.Name, engine.NewSecret(text), hint)
+}
+
+// with runs f on an area, notes how the place is and tells the owner when it turned bad.
+func (p *Popcan) with(ctx context.Context, row *db.BackupArea, write bool, f func(engine.Area) error) error {
+	err := p.open(ctx, row, write, f)
+	p.engine(err)
+	return p.note(ctx, row, err)
+}
+
+func (p *Popcan) open(ctx context.Context, row *db.BackupArea, write bool, f func(engine.Area) error) error {
+	keys, err := p.keys.read()
+	if err != nil {
+		return err
+	}
+	text, known := keys.text(opensWith(row))
+	hint := row.Hint
+	if !known {
+		if text, hint, err = p.probe(ctx, row, keys); err != nil {
+			return err
+		}
+	}
+	for range 2 {
+		a, err := p.door(ctx, row, text, hint)
+		if err != nil {
+			return err
+		}
+		if err := p.admit(ctx, row, a, write); err != nil && !errors.Is(err, engine.ErrKey) {
+			return err
+		} else if err == nil {
+			err = f(a)
+			switch {
+			case errors.Is(err, engine.ErrInterrupted):
+				delete(p.unlocked, row.ID)
+				return err
+			case errors.Is(err, engine.ErrLocked) && ctx.Err() == nil:
+				delete(p.unlocked, row.ID)
+				continue
+			case !errors.Is(err, engine.ErrKey):
+				return err
+			}
+		}
+		if text, hint, err = p.probe(ctx, row, keys); err != nil {
+			return err
+		}
+	}
+	return engine.ErrLocked
+}
+
+// admit puts lost key files back, looks who writes there, and takes the locks away an earlier run of this server left.
+func (p *Popcan) admit(ctx context.Context, row *db.BackupArea, a engine.Area, write bool) error {
+	if a.Reach.Folder != "" {
+		back, err := p.book.MendKeys(a)
+		if err != nil && !errors.Is(err, engine.ErrNoArea) {
+			return err
+		}
+		if len(back) > 0 && !strings.Contains(row.OpensWith, "+") {
+			p.tell(ctx, Notice{Place: row.Place, Mended: true})
+		}
+	}
+	if !write && p.unlocked[row.ID] {
+		return nil
+	}
+	err := p.book.Hold(ctx, p.eng, a)
+	if errors.Is(err, places.ErrTaken) && !write {
+		return nil
+	}
+	if err != nil || p.unlocked[row.ID] {
+		return err
+	}
+	if err := p.eng.Unlock(ctx, a); err != nil {
+		return err
+	}
+	p.unlocked[row.ID] = true
+	return nil
+}
+
+// probe looks which of the known keys opens an area, after a change that was cut or a restore.
+func (p *Popcan) probe(ctx context.Context, row *db.BackupArea, keys keyState) (text, hint string, err error) {
+	for _, text := range append([]string{keys.Key}, keys.Old...) {
+		a, err := p.door(ctx, row, text, "")
+		if err != nil {
+			return "", "", err
+		}
+		all, err := p.eng.Keys(ctx, a)
+		if errors.Is(err, engine.ErrKey) {
+			continue
+		}
+		if err != nil {
+			return "", "", err
+		}
+		row.OpensWith, row.Hint = keyID(text), current(all)
+		if text == keys.Key && len(keys.Old) > 0 {
+			row.OpensWith += "+"
+		}
+		return text, row.Hint, p.put(ctx, row)
+	}
+	return "", "", engine.ErrKey
+}
+
+func current(all []engine.Key) string {
+	for _, k := range all {
+		if k.Current {
+			return k.ID
+		}
+	}
+	return ""
+}
+
+// passing are troubles that say nothing about the place.
+func passing(t BackupTrouble) bool {
+	return slices.Contains([]BackupTrouble{TroubleInterrupted, TroubleEngine, TroubleFailed, TroubleTooLarge, TroubleOlder, TroubleNewer, TroublePlaces}, t)
+}
+
+func (p *Popcan) note(ctx context.Context, row *db.BackupArea, err error) error {
+	if err == nil || errors.Is(err, engine.ErrPartly) {
+		row.LastOk = p.s.now().UnixMilli()
+		if row.Error != string(TroubleDamaged) {
+			row.Error, row.Since = "", 0
+		}
+		return errors.Join(err, p.put(ctx, row))
+	}
+	t := TroubleOf(err)
+	if ctx.Err() != nil || passing(t) || errors.Is(err, engine.ErrNotFound) || errors.Is(err, places.ErrNotFound) || string(t) == row.Error {
+		return err
+	}
+	row.Error, row.Since = string(t), p.s.now().UnixMilli()
+	if t != TroubleDamaged {
+		p.tell(ctx, Notice{Place: row.Place, Why: t})
+	}
+	return errors.Join(err, p.put(ctx, row))
+}
+
+// areaIn answers the area new backups in a place go to and makes the first one. An area that was there and is gone is
+// never made again by itself: that would hide the loss.
+func (p *Popcan) areaIn(ctx context.Context, place string) (db.BackupArea, error) {
+	pl, err := p.book.Get(place)
+	if err != nil {
+		return db.BackupArea{}, err
+	}
+	all, err := p.areas(ctx)
+	if err != nil {
+		return db.BackupArea{}, err
+	}
+	for _, a := range all {
+		if a.Place == place && a.Old == 0 {
+			return a, nil
+		}
+	}
+	keys, err := p.keys.read()
+	if err != nil {
+		return db.BackupArea{}, err
+	}
+	name := p.freeName(all, place, false)
+	for {
+		a, err := p.book.Area(ctx, pl, name, keys.secret(), "")
+		if err != nil {
+			return db.BackupArea{}, err
+		}
+		like, err := p.like(ctx, all, place)
+		if err != nil {
+			return db.BackupArea{}, err
+		}
+		err = p.eng.Init(ctx, a, like)
+		p.engine(err)
+		p.step("made")
+		fresh := name != ThingPopcan
+		if errors.Is(err, engine.ErrBegun) && !fresh {
+			name = p.freeName(all, place, true)
+			continue
+		}
+		if err != nil && !errors.Is(err, engine.ErrExists) {
+			return db.BackupArea{}, err
+		}
+		got, err := p.eng.Keys(ctx, a)
+		if errors.Is(err, engine.ErrKey) && !fresh {
+			name = p.freeName(all, place, true)
+			continue
+		}
+		if err != nil {
+			return db.BackupArea{}, err
+		}
+		return p.enter(ctx, places.Place{ID: place}, name, current(got), false)
+	}
+}
+
+// like is the area here, so that copies from it to a new one share data.
+func (p *Popcan) like(ctx context.Context, all []db.BackupArea, place string) (*engine.Area, error) {
+	i := slices.IndexFunc(all, func(a db.BackupArea) bool { return a.Place == places.Here && a.Old == 0 && a.Error == "" })
+	if place == places.Here || i < 0 {
+		return nil, nil
+	}
+	var out *engine.Area
+	err := p.with(ctx, &all[i], false, func(a engine.Area) error {
+		out = &a
+		return nil
+	})
+	return out, err
+}
+
+func (p *Popcan) freeName(all []db.BackupArea, place string, fresh bool) string {
+	if !fresh && !slices.ContainsFunc(all, func(a db.BackupArea) bool { return a.Place == place && a.Name == ThingPopcan }) {
+		return ThingPopcan
+	}
+	return ThingPopcan + "-" + ids.New("")[:4]
+}
+
+// enter lists an area that is there and opens with the present key.
+func (p *Popcan) enter(ctx context.Context, pl places.Place, name, hint string, keepsAll bool) (db.BackupArea, error) {
+	keys, err := p.keys.read()
+	if err != nil {
+		return db.BackupArea{}, err
+	}
+	now := p.s.now().UnixMilli()
+	row := db.BackupArea{ID: ids.New("ba_"), Thing: ThingPopcan, Place: pl.ID, Name: name, Hint: hint, OpensWith: keys.id(), LastOk: now, PrunedAt: now}
+	if keepsAll {
+		row.KeepsAll = 1
+	}
+	if err := p.put(ctx, &row); err != nil {
+		return db.BackupArea{}, err
+	}
+	return row, p.guard(ctx, &row)
+}
+
+// guard keeps copies of the key files of an area in a folder.
+func (p *Popcan) guard(ctx context.Context, row *db.BackupArea) error {
+	keys, err := p.keys.read()
+	if err != nil {
+		return err
+	}
+	text, _ := keys.text(opensWith(row))
+	a, err := p.door(ctx, row, text, row.Hint)
+	if err != nil || a.Reach.Folder == "" {
+		return err
+	}
+	all, err := p.eng.Keys(ctx, a)
+	if err != nil {
+		return err
+	}
+	var keep []string
+	for _, k := range all {
+		keep = append(keep, k.ID)
+	}
+	if err := p.book.GuardKeys(a, keep); err != nil && !errors.Is(err, engine.ErrNoArea) {
+		return err
+	}
+	return nil
+}
+
+// find lists areas on this server no row names, after a reset or a database that was lost.
+func (p *Popcan) find(ctx context.Context) error {
+	dirs, err := os.ReadDir(AreasDir(p.s.data))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	all, err := p.areas(ctx)
+	if err != nil {
+		return err
+	}
+	keys, err := p.keys.read()
+	if err != nil {
+		return err
+	}
+	for _, d := range dirs {
+		if !d.IsDir() || d.Name() != ThingPopcan && !strings.HasPrefix(d.Name(), ThingPopcan+"-") ||
+			slices.ContainsFunc(all, func(a db.BackupArea) bool { return a.Place == places.Here && a.Name == d.Name() }) {
+			continue
+		}
+		row := db.BackupArea{ID: ids.New("ba_"), Thing: ThingPopcan, Place: places.Here, Name: d.Name(), PrunedAt: p.s.now().UnixMilli()}
+		if slices.ContainsFunc(all, func(a db.BackupArea) bool { return a.Place == places.Here && a.Old == 0 }) {
+			row.Old = areaOld
+		}
+		_, _, err := p.probe(ctx, &row, keys)
+		if errors.Is(err, engine.ErrNoArea) || errors.Is(err, engine.ErrKey) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		all = append(all, row)
+	}
+	if err := p.forgetPlaces(ctx); err != nil {
+		return err
+	}
+	p.found = true
+	return nil
+}
+
+func backupOf(x engine.Snapshot) (id string, ok bool) {
+	for _, t := range x.Tags {
+		if id, ok := strings.CutPrefix(t, tagID); ok && ids.Valid(id, idPrefix) {
+			return id, true
+		}
+	}
+	return "", false
+}
+
+// look makes the list say what lies in an area. The area is right: a restored or lost database knows less.
+func (p *Popcan) look(ctx context.Context, row *db.BackupArea) error {
+	err := p.with(ctx, row, false, func(a engine.Area) error { return p.read(ctx, row, a) })
+	if err != nil {
+		return err
+	}
+	p.looked[row.ID] = true
+	if row.Old != 0 {
+		return nil
+	}
+	plan, err := p.Plan(ctx)
+	if err != nil {
+		return err
+	}
+	for _, place := range plan.Places {
+		if err := p.bringNewest(ctx, place); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (p *Popcan) read(ctx context.Context, row *db.BackupArea, a engine.Area) error {
+	snaps, err := p.eng.List(ctx, a)
+	if err != nil {
+		return err
+	}
+	spots, err := p.q.BackupSpotsIn(ctx, row.ID)
+	if err != nil {
+		return err
+	}
+	known, there := map[string]db.BackupSpot{}, map[string]bool{}
+	for _, s := range spots {
+		known[s.BackupID] = s
+	}
+	for _, x := range slices.Backward(snaps) {
+		id, ok := backupOf(x)
+		if !ok || there[id] {
+			continue
+		}
+		there[id] = true
+		it, err := p.q.BackupItemGet(ctx, id)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		spot := known[id]
+		lists := err == nil && (it.Status == itemDone || it.Status == itemDeleting)
+		if lists && spot.Snapshot == x.ID && spot.State != spotWaiting && spot.State != spotFailed {
+			continue
+		}
+		spot = db.BackupSpot{BackupID: id, AreaID: row.ID, Snapshot: x.ID, State: spotDone, At: p.s.now().UnixMilli()}
+		if lists {
+			if err := p.q.BackupSpotPut(ctx, db.BackupSpotPutParams(spot)); err != nil {
+				return err
+			}
+			continue
+		}
+		found, err := p.itemOf(ctx, a, x, id)
+		if errors.Is(err, engine.ErrNotFound) || errors.Is(err, engine.ErrTooLarge) || errors.Is(err, ErrArchive) || errors.Is(err, ErrNewer) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if err := p.tx(ctx, func(q *db.Queries) error {
+			return errors.Join(q.BackupItemPut(ctx, found), q.BackupSpotPut(ctx, db.BackupSpotPutParams(spot)))
+		}); err != nil {
+			return err
+		}
+	}
+	return p.tx(ctx, func(q *db.Queries) error {
+		for _, s := range spots {
+			if there[s.BackupID] || s.State == spotWaiting || s.State == spotFailed {
+				continue
+			}
+			if _, err := q.BackupSpotDelete(ctx, db.BackupSpotDeleteParams{BackupID: s.BackupID, AreaID: row.ID}); err != nil {
+				return err
+			}
+		}
+		_, err := q.BackupItemsLost(ctx, ThingPopcan)
+		return err
+	})
+}
+
+// itemOf is the row of a backup nothing here knows, from what its manifest says.
+func (p *Popcan) itemOf(ctx context.Context, a engine.Area, x engine.Snapshot, id string) (db.BackupItemPutParams, error) {
+	b, err := p.eng.Read(ctx, a, x.ID, nameManifest, maxManifest)
+	if err != nil {
+		return db.BackupItemPutParams{}, err
+	}
+	m, err := readManifest(b)
+	if err != nil {
+		return db.BackupItemPutParams{}, err
+	}
+	if m.ID != id {
+		return db.BackupItemPutParams{}, ErrArchive
+	}
+	return itemRow(m, x), nil
+}
+
+func itemRow(m Manifest, x engine.Snapshot) db.BackupItemPutParams {
+	m = m.clean()
+	why := m.Trigger
+	if !slices.Contains([]string{triggerManual, triggerSchedule, triggerRestore}, why) {
+		why = triggerManual
+	}
+	parts, _ := json.Marshal(m.Parts)
+	contents, _ := json.Marshal(m.Contents)
+	return db.BackupItemPutParams{
+		ID: m.ID, Thing: ThingPopcan, Trigger: why, Status: itemDone, CreatedAt: max(m.Created, 0), FinishedAt: max(x.At.UnixMilli(), m.Created),
+		Size: max(x.Size, 0), Added: max(x.Added, 0), Unread: int64(max(x.Unread, 0)), Parts: string(parts), Contents: string(contents),
+	}
+}
+
+// measure notes what an area in a folder takes. How much one elsewhere takes is not known.
+func (p *Popcan) measure(row *db.BackupArea, a engine.Area) {
+	if a.Reach.Folder == "" {
+		return
+	}
+	row.Bytes = 0
+	_ = filepath.WalkDir(a.Reach.Folder, func(_ string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil //nolint:nilerr // what cannot be read is not counted
+		}
+		if st, err := d.Info(); err == nil && d.Type().IsRegular() {
+			row.Bytes += st.Size()
+		}
+		return nil
+	})
+}
+
+// leave deletes an area that was given up, or everything in it where only that is possible.
+func (p *Popcan) leave(ctx context.Context, row *db.BackupArea) error {
+	p.doing(BackupWork{Kind: "delete", Place: row.Place})
+	keys, err := p.keys.read()
+	if err != nil {
+		return err
+	}
+	a, err := p.door(ctx, row, keys.Key, "")
+	if err != nil {
+		return p.note(ctx, row, err)
+	}
+	switch _, known := keys.text(opensWith(row)); {
+	case a.Reach.Folder != "":
+		err = os.RemoveAll(a.Reach.Folder)
+	case known:
+		err = p.with(ctx, row, true, func(a engine.Area) error {
+			snaps, err := p.eng.List(ctx, a)
+			if err != nil {
+				return err
+			}
+			var all []string
+			for _, x := range snaps {
+				all = append(all, x.ID)
+			}
+			if len(all) > 0 {
+				if err := p.eng.Forget(ctx, a, all); err != nil {
+					return err
+				}
+			}
+			return p.eng.Prune(ctx, a)
+		})
+	}
+	if err != nil {
+		return err
+	}
+	p.step("left")
+	if err := p.drop(ctx, row); err != nil {
+		return err
+	}
+	return p.settle(ctx)
+}
+
+// drop takes an area from the list with what the list said of it.
+func (p *Popcan) drop(ctx context.Context, row *db.BackupArea) error {
+	if err := p.tx(ctx, func(q *db.Queries) error {
+		if _, err := q.BackupAreaDelete(ctx, row.ID); err != nil {
+			return err
+		}
+		_, err := q.BackupItemsLost(ctx, ThingPopcan)
+		return err
+	}); err != nil {
+		return err
+	}
+	return p.book.DropKeys(row.Name + "-" + row.Place)
+}

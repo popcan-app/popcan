@@ -1,18 +1,14 @@
 package backup
 
 import (
-	"bufio"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
-	"time"
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/devices"
@@ -24,20 +20,16 @@ import (
 )
 
 const (
-	keptRows    = "restore.backups"
-	codeDamaged = "damaged"
-	codeNewer   = "newer"
-	codeOlder   = "older"
-	maxRows     = 10000
-
-	downloadPrefix = "popcan-"
-	downloadSuffix = ".tar.gz.pcbk"
+	keptRows = "restore.backups"
+	maxRows  = 10000
 )
 
 type kept struct {
 	// Known is false when the database before the restore could not be read.
 	Known bool        `json:"known"`
 	Rows  []db.Backup `json:"rows"`
+	// Own is the list of Popcan's own backups with its areas and plan: it tells of places, which a restore leaves alone.
+	Own *ownRows `json:"own,omitempty"`
 	// Phone is nil when what the owner wanted of the phone could not be read; then the backup's word stands.
 	Phone *db.Device `json:"phone,omitempty"`
 	// CA is what the phone's container trusts.
@@ -78,6 +70,7 @@ func rowsOf(ctx context.Context, database string) kept {
 	}
 	k.Rows, err = db.New(conn).BackupRows(ctx, maxRows)
 	k.Known = err == nil
+	k.Own = ownRowsOf(ctx, db.New(conn))
 	return k
 }
 
@@ -191,12 +184,12 @@ func (s *Service) Recover(ctx context.Context) error {
 		return err
 	}
 	for _, r := range k.Rows {
-		if r.Status == "done" && r.Device == "" {
-			if st, err := os.Lstat(s.file(r.ID)); err != nil || !st.Mode().IsRegular() {
-				continue
-			}
-		}
 		if err := q.BackupPut(ctx, db.BackupPutParams(r)); err != nil {
+			return err
+		}
+	}
+	if k.Own != nil {
+		if err := k.Own.put(ctx, q); err != nil {
 			return err
 		}
 	}
@@ -210,52 +203,8 @@ func (s *Service) Recover(ctx context.Context) error {
 }
 
 func (s *Service) interrupted(ctx context.Context, q *db.Queries) error {
-	return q.BackupInterrupted(ctx, s.now().UnixMilli())
-}
-
-// Adopt lists the archives in the folder of backups that no finished backup stands for, by what each says about itself.
-// A damaged one is listed as such and not read again until its file changes. One that could not be read, or whose phone
-// could not be asked for its snapshot, is an error and left for the next time.
-func (s *Service) Adopt(ctx context.Context) error {
-	files, err := os.ReadDir(s.dir())
-	if errors.Is(err, os.ErrNotExist) {
-		return s.adoptCopies(ctx)
-	}
-	if err != nil {
-		return err
-	}
-	// Archives of another server may lie here before the first start. Listed, they would look like this server's own.
-	if err := s.EnsureKey(ctx); err != nil {
-		return err
-	}
-	errs := []error{s.adoptCopies(ctx)}
-	for _, f := range files {
-		id, ok := s.archiveOf(f)
-		if !ok || !ids.Valid(id, idPrefix) || !f.Type().IsRegular() {
-			continue
-		}
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		errs = append(errs, s.adopt(ctx, id))
-	}
-	return errors.Join(errs...)
-}
-
-// archiveOf is the id of the backup in a file. One that still has the name it was downloaded under gets the right one,
-// unless that is taken.
-func (s *Service) archiveOf(f os.DirEntry) (string, bool) {
-	if id, ok := strings.CutSuffix(f.Name(), ".tar.gz"); ok {
-		return id, true
-	}
-	id, ok := strings.CutSuffix(strings.TrimPrefix(f.Name(), downloadPrefix), downloadSuffix)
-	if !ok || !strings.HasPrefix(f.Name(), downloadPrefix) || !ids.Valid(id, idPrefix) || !f.Type().IsRegular() {
-		return "", false
-	}
-	if _, err := os.Lstat(s.file(id)); !errors.Is(err, os.ErrNotExist) {
-		return "", false
-	}
-	return id, s.rename(filepath.Join(s.dir(), f.Name()), s.file(id)) == nil
+	_, err := q.BackupItemsCut(ctx, s.now().UnixMilli())
+	return errors.Join(err, q.BackupInterrupted(ctx, s.now().UnixMilli()))
 }
 
 // adoptCopies lists the copies of the phone that no backup names. They count as made by hand, so nothing removes them.
@@ -334,13 +283,13 @@ func (s *Service) putCopy(ctx context.Context, c PhoneCopy) error {
 		id = ids.New(idPrefix)
 	}
 	at := min(c.Created.UnixMilli(), s.now().UnixMilli())
-	p := finish(Manifest{ID: id, Parts: []string{"devices"}, Contents: []BackupContent{}, Devices: []BackupDeviceSnapshot{{Device: fleet.PhoneID, Name: textcap.Line(c.Name, 100), Ref: c.Ref, Size: c.Size}}}, c.Size, at)
+	p := finish(Manifest{ID: id, Parts: []string{"devices"}, Devices: []BackupDeviceSnapshot{{Device: fleet.PhoneID, Name: textcap.Line(c.Name, 100), Ref: c.Ref, Size: c.Size}}}, c.Size, at)
 	trigger, label := triggerManual, ""
 	if c.Update {
 		trigger, label = triggerUpdate, labelImage
 	}
 	return s.q.BackupPut(ctx, db.BackupPutParams{
-		ID: id, Trigger: trigger, Label: label, Status: "done", CreatedAt: at, FinishedAt: at, Size: c.Size, Device: fleet.PhoneID, Parts: p.Parts, Devices: p.Devices, Contents: p.Contents,
+		ID: id, Trigger: trigger, Label: label, Status: "done", CreatedAt: at, FinishedAt: at, Size: c.Size, Device: fleet.PhoneID, Parts: p.Parts, Devices: p.Devices,
 	})
 }
 
@@ -355,112 +304,6 @@ func (s *Service) KeepsCopy(ctx context.Context, ref string) bool {
 		_ = json.Unmarshal([]byte(r.Devices), &named)
 		return r.Pinned == 1 && slices.ContainsFunc(named, func(d BackupDeviceSnapshot) bool { return d.Ref == ref })
 	})
-}
-
-func (s *Service) adopt(ctx context.Context, id string) error {
-	old, err := s.q.BackupGet(ctx, id)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return err
-	}
-	if old.Status == "done" || old.Status == "running" {
-		return nil
-	}
-	f, err := os.Open(s.file(id))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	st, err := f.Stat()
-	if err != nil {
-		return err
-	}
-	if old.Error == codeDamaged && old.Size == st.Size() && old.FinishedAt == st.ModTime().UnixMilli() {
-		return nil
-	}
-	r, err := s.row(ctx, id, f, st.Size(), st.ModTime())
-	if err != nil {
-		return err
-	}
-	if old.ID != "" {
-		r.Trigger, r.CreatedAt, r.Pinned = old.Trigger, old.CreatedAt, old.Pinned
-	}
-	if _, err := os.Lstat(s.file(id)); errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	return s.q.BackupPut(ctx, db.BackupPutParams(r))
-}
-
-// row is the row of an archive. All the archive says is checked, since a file may have come from anywhere. A damaged
-// one keeps the time of its file, which tells whether the file changed since.
-func (s *Service) row(ctx context.Context, id string, file io.Reader, size int64, changed time.Time) (db.Backup, error) {
-	at := min(changed.UnixMilli(), s.now().UnixMilli())
-	r := db.Backup{ID: id, Trigger: "manual", Status: "done", CreatedAt: at, FinishedAt: at, Size: size, Parts: "[]", Devices: "[]", Contents: "[]"}
-	src := &source{ctx: ctx, r: file}
-	br := bufio.NewReaderSize(src, sealedChunk+1)
-	key, sealed := ReadKeyID(br)
-	r.KeyID = key
-	m, err := Manifest{}, ErrArchive
-	if sealed {
-		priv, kerr := s.opening(key, "")
-		if kerr != nil {
-			return r, nil //nolint:nilerr // without its key an archive tells no more than its header
-		}
-		var o *opener
-		if o, err = newOpener(br, priv); err == nil {
-			m, err = ReadManifest(o, s.lim)
-		}
-	}
-	if src.err != nil {
-		return db.Backup{}, src.err
-	}
-	if r.Error = fault(err, m.ID == id); r.Error != "" {
-		r.Status, r.FinishedAt = "failed", changed.UnixMilli()
-		return r, nil
-	}
-	m = m.clean()
-	if m.Created > 0 && m.Created <= at {
-		r.CreatedAt = m.Created
-	}
-	if m.Trigger == triggerSchedule || m.Trigger == triggerRestore {
-		r.Trigger = m.Trigger
-	}
-	p := finish(m, r.Size, at)
-	r.Parts, r.Devices, r.Contents = p.Parts, p.Devices, p.Contents
-	return r, nil
-}
-
-func fault(err error, own bool) string {
-	switch {
-	case errors.Is(err, ErrNewer):
-		return codeNewer
-	case err != nil || !own:
-		return codeDamaged
-	}
-	return ""
-}
-
-// source tells an archive that could not be read from one that is damaged.
-type source struct {
-	ctx context.Context //nolint:containedctx // it stops the reading of one archive, which takes no context
-	r   io.Reader
-	err error
-}
-
-func (s *source) Read(p []byte) (int, error) {
-	if s.err == nil {
-		s.err = s.ctx.Err()
-	}
-	if s.err != nil {
-		return 0, s.err
-	}
-	n, err := s.r.Read(p)
-	if err != nil && !errors.Is(err, io.EOF) {
-		s.err = err
-	}
-	return n, err
 }
 
 var (
@@ -478,7 +321,6 @@ func (m Manifest) clean() Manifest {
 		}
 	}
 	m.Parts = parts
-	m.Devices = []BackupDeviceSnapshot{}
 	contents := []BackupContent{}
 	for _, c := range m.Contents {
 		if len(contents) == maxContents {

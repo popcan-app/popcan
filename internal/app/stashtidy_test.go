@@ -37,8 +37,8 @@ func TestLoginsAreJoinedAfterABackup(t *testing.T) {
 			t.Fatalf("not joined: %+v\n%s", got, e.log)
 		}
 	}
-	l, err := e.a.Store.Q.BackupRows(ctx, 10)
-	if err != nil || len(l) != 1 || l[0].Status != "done" {
+	l, err := e.a.Surfaces.Own.List(ctx, "", 10)
+	if err != nil || len(l.Items) != 1 || l.Items[0].Status != "done" {
 		t.Fatalf("%+v %v", l, err)
 	}
 }

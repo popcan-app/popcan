@@ -27,7 +27,6 @@ import (
 	"github.com/popcan-app/popcan/internal/link/assets"
 	"github.com/popcan-app/popcan/internal/link/portal"
 	"github.com/popcan-app/popcan/internal/mail"
-	"github.com/popcan-app/popcan/internal/notify"
 	"github.com/popcan-app/popcan/internal/numbers"
 	"github.com/popcan-app/popcan/internal/secrets/stash"
 	"github.com/popcan-app/popcan/internal/sendlimits"
@@ -46,18 +45,20 @@ type Surfaces struct {
 	SignIn     *signin.Service
 	Secrets    *signin.Mask
 	Wallet     *wallet.Service
-	Backups    *backup.Service
-	Admin      *admin.Service
-	Contacts   *contacts.Service
-	Calendar   *calendar.Service
-	Bookings   *bookings.Service
-	Link       *link.Service
-	Home       *home.Service
-	Mail       *mail.Service
-	Numbers    *numbers.Service
-	Calls      *calls.Service
-	Codes      *codes.Service
-	Webhooks   *webhooks.Service
+	// Backups are the copies of the phone, Own is Popcan's own backup beside them.
+	Backups  *backup.Service
+	Own      *backup.Popcan
+	Admin    *admin.Service
+	Contacts *contacts.Service
+	Calendar *calendar.Service
+	Bookings *bookings.Service
+	Link     *link.Service
+	Home     *home.Service
+	Mail     *mail.Service
+	Numbers  *numbers.Service
+	Calls    *calls.Service
+	Codes    *codes.Service
+	Webhooks *webhooks.Service
 }
 
 func count(name, scope string, n func(ctx context.Context) int) shell.Source {
@@ -108,43 +109,12 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 	}})
 	a.Shell.Add(count("wallet", "wallet.read", a.Surfaces.Wallet.NeedsCount))
 
-	a.Surfaces.Backups = backup.New(a.Store.DB, a.Store.Q, a.Config.DataDir, Version, now)
-	a.closers = append(a.closers, a.Surfaces.Backups.Close)
-	a.Surfaces.Backups.SetFree(a.diskFree)
-	a.Surfaces.Backups.SetWeekly(a.weeklyTry)
-	if err := a.Surfaces.Backups.Recover(ctx); err != nil {
+	if err := a.wireBackups(ctx, now); err != nil {
 		return err
 	}
-	a.Surfaces.Backups.OnFailure(func(ctx context.Context, id, code string) {
-		body := "Backup " + id + " failed (" + code + "). Open Backups to try again."
-		if code == backup.CodeKey {
-			body = "Popcan cannot read its backup key. Open Backups and make a new key, then back up again."
-		}
-		if code == backup.CodeNoRoom {
-			body = "There was not enough free space for a backup. Free some in Settings, then back up again."
-		}
-		_ = a.Notify.Failed(ctx, notify.Failure{Sender: "Backups", Title: "A backup failed", Body: body})
-		a.emit(ctx, webhooks.EventBackupFailed, map[string]string{"backup": id, "code": code})
-	})
-	a.Surfaces.Backups.OnFinished(func(ctx context.Context, id string) {
-		a.emit(ctx, webhooks.EventBackupFinished, map[string]string{"backup": id})
-	})
-	backupCfg := backup.Settings{
-		Schedule: func(ctx context.Context) string { return a.Settings.Get(ctx, "backups.schedule") },
-		Keep: func(ctx context.Context) backup.Keep {
-			return backup.Keep{Server: a.Settings.Int(ctx, "backups.keep"), Phone: a.Settings.Int(ctx, "backups.keepPhone")}
-		},
-		SavedKey: func(ctx context.Context) string { return a.Settings.Get(ctx, "backups.savedKey") },
-		SaveKey:  func(ctx context.Context, id string) error { return a.Settings.Set(ctx, "backups.savedKey", id) },
-		Window: func(ctx context.Context) time.Duration {
-			return time.Duration(a.Settings.Int(ctx, "stash.revealMinutes")) * time.Minute
-		},
+	window := func(ctx context.Context) time.Duration {
+		return time.Duration(a.Settings.Int(ctx, "stash.revealMinutes")) * time.Minute
 	}
-	backup.Register(a.API, a.Surfaces.Backups, a.Auth, backupCfg)
-	backup.RegisterOwn(a.API, nil, a.Auth, backupCfg.Window, now)
-	a.background(ctx, func(ctx context.Context) {
-		a.Surfaces.Backups.Run(ctx, time.Minute, backupCfg.Schedule, backupCfg.Keep)
-	})
 
 	a.Surfaces.Admin = admin.New(admin.Options{DB: a.Store.DB, Q: a.Store.Q, DataDir: a.Config.DataDir, Version: Version, Now: now, Probe: doctor.Host(), Phone: a.phoneCheck, Secrets: a.Settings.SecretKeys(), Forget: a.forgetAgents, Ended: a.Auth.Ended})
 	linkAssets, err := assets.Open(assets.Options{Dir: filepath.Join(a.Config.DataDir, "link-assets"), Now: now})
@@ -167,7 +137,7 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 		Now: now,
 		Log: a.Log,
 	})
-	link.Register(a.API, a.Surfaces.Link, link.Auth{SignIns: a.Auth, Window: backupCfg.Window})
+	link.Register(a.API, a.Surfaces.Link, link.Auth{SignIns: a.Auth, Window: window})
 	a.Shell.Add(count("news", "link.read", func(ctx context.Context) int { return a.Surfaces.Link.News(ctx, "", link.FilterAll).Unread }))
 
 	a.Surfaces.Admin.MayReset(func(ctx context.Context) error {
@@ -202,7 +172,7 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 		return a.PrintLink(ctx, os.Stdout, auth.PurposeSetup)
 	})
 	a.Surfaces.Admin.SetRestart(admin.Restart{Possible: a.restartable, Busy: a.restartBusy, Do: a.restart, Stopped: a.stoppedHalfway})
-	admin.Register(a.API, a.Surfaces.Admin, a.Auth, backupCfg.Window)
+	admin.Register(a.API, a.Surfaces.Admin, a.Auth, window)
 	a.Shell.Add(shell.SourceFunc(a.recentTasks))
 	a.Shell.Add(shell.SourceFunc(func(ctx context.Context, s *shell.Status) {
 		s.LowSpace = lowSpace(s.DiskBytes, s.FreeBytes, a.Settings.Int(ctx, "retention.diskPercent"))
@@ -218,14 +188,7 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 		c := a.Surfaces.Inbox.Counts(ctx)
 		return home.InboxCounts{Needs: c.Needs, Unread: c.Unread}
 	}))
-	a.Surfaces.Home.AddBuiltin(home.BackupSource(func(ctx context.Context) home.BackupFacts {
-		st := a.Surfaces.Backups.Status(ctx, backupCfg.Schedule(ctx), backupCfg.Keep(ctx))
-		f := home.BackupFacts{Count: st.Count}
-		if st.Last != nil {
-			f.LastFinished, f.LastOK = max(st.Last.Finished, st.Last.Created), st.Last.Status == "done"
-		}
-		return f
-	}))
+	a.Surfaces.Home.AddBuiltin(home.BackupSource(a.backupFacts))
 	a.Surfaces.Home.AddBuiltin(home.WalletSource(a.Surfaces.Wallet.NeedsCount))
 	a.Surfaces.Home.AddBuiltin(home.NewsSource(func(ctx context.Context) home.NewsFacts {
 		n := a.Surfaces.Link.News(ctx, "", link.FilterAll)

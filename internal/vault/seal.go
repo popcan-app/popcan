@@ -1,7 +1,9 @@
 package vault
 
 import (
+	"context"
 	"crypto/rand"
+	"database/sql"
 	"errors"
 	"io/fs"
 	"os"
@@ -98,4 +100,24 @@ func open(key []byte, id string, sealed []byte) ([]byte, error) {
 		return nil, ErrKey
 	}
 	return plain, nil
+}
+
+// Opens says whether the key in a file opens an entry of a database, which holds for all of them. A database without
+// entries needs no key.
+func Opens(ctx context.Context, conn *sql.DB, keyFile string) error {
+	key, err := os.ReadFile(keyFile)
+	if err != nil || len(key) != chacha20poly1305.KeySize {
+		return ErrKey
+	}
+	var id string
+	var sealed []byte
+	err = conn.QueryRowContext(ctx, "SELECT id, sealed FROM stash_entries ORDER BY id LIMIT 1").Scan(&id, &sealed)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	_, err = open(key, id, sealed)
+	return err
 }

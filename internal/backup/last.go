@@ -10,8 +10,8 @@ import (
 	"github.com/popcan-app/popcan/internal/fleet"
 )
 
-// lastFile holds the last restore: the order from before anything happens, then how it ended. It stands beside the
-// database, which a restore of the server replaces.
+// lastFile holds the last restore of the phone: the order from before anything happens, then how it ended. It stands
+// beside the database, which a restore of Popcan replaces.
 const lastFile = "restore.last"
 
 type lastRestore struct {
@@ -22,31 +22,33 @@ type lastRestore struct {
 	Ref string `json:"ref,omitempty"`
 }
 
-func readLast(dataDir string) (lastRestore, bool) {
-	var l lastRestore
-	b, err := os.ReadFile(filepath.Join(dataDir, lastFile))
-	return l, err == nil && json.Unmarshal(b, &l) == nil && l.ID != ""
+func readLast(dataDir string) (l lastRestore, ok bool) {
+	return l, readNote(filepath.Join(dataDir, lastFile), &l) && l.ID != ""
 }
 
-func writeLast(dataDir string, l lastRestore, sync func(string) error, rename func(from, to string) error) error {
-	b, err := json.Marshal(l)
+func readNote(file string, into any) bool {
+	b, err := os.ReadFile(file)
+	return err == nil && json.Unmarshal(b, into) == nil
+}
+
+func writeNote(file string, note any, sync func(string) error, rename func(from, to string) error) error {
+	b, err := json.Marshal(note)
 	if err != nil {
 		return err
 	}
-	file := filepath.Join(dataDir, lastFile)
 	if err := os.WriteFile(file+".new", b, 0o600); err != nil {
 		return err
 	}
 	if err := sync(file + ".new"); err != nil {
 		return err
 	}
-	return errors.Join(rename(file+".new", file), sync(dataDir))
+	return errors.Join(rename(file+".new", file), sync(filepath.Dir(file)))
 }
 
 // ended stores how the restore ended. An end that cannot be stored takes the order with it: a restore done twice would
 // cost what the phone got since.
 func (s *Service) ended(res BackupRestore) {
-	if err := writeLast(s.data, lastRestore{BackupRestore: res}, s.sync, s.rename); err != nil {
+	if err := writeNote(filepath.Join(s.data, lastFile), lastRestore{BackupRestore: res}, s.sync, s.rename); err != nil {
 		_ = os.Remove(filepath.Join(s.data, lastFile))
 	}
 }
@@ -74,7 +76,7 @@ func (s *Service) close(res BackupRestore) {
 	s.ended(res)
 }
 
-// recall reads the last restore. One of the server that was cut off did not happen; one of the phone waits for Resume.
+// recall reads the last restore. One that was cut off waits for Resume.
 func (s *Service) recall() {
 	l, ok := readLast(s.data)
 	if !ok {
@@ -85,12 +87,9 @@ func (s *Service) recall() {
 	switch {
 	case !l.Open:
 		s.last = &l.BackupRestore
-		s.last.NeedsRestart = l.NeedsRestart && s.Pending() == l.ID
-	case l.PhoneOnly:
-		s.order, s.inherited, s.running = &l, true, true
-		s.progress = &BackupRestoreState{ID: l.ID, PhoneOnly: true, Step: "restore"}
 	default:
-		s.close(BackupRestore{ID: l.ID, Error: codeInterrupted, Finished: s.now().Unix()})
+		s.order, s.inherited, s.running = &l, true, true
+		s.progress = &BackupRestoreState{ID: l.ID, PhoneOnly: true}
 	}
 }
 
@@ -110,14 +109,4 @@ func (s *Service) Resume(ctx context.Context) error {
 		s.RestoreEnded(ctx, l.Ref, errors.Join(fleet.ErrGivenUp, err))
 	}
 	return err
-}
-
-// applied notes that the server's own restore took its place at a start.
-func applied(dataDir, id string) error {
-	l, ok := readLast(dataDir)
-	if !ok || l.ID != id || l.PhoneOnly {
-		return nil
-	}
-	l.Open, l.NeedsRestart, l.Error = false, false, ""
-	return writeLast(dataDir, l, syncPath, os.Rename)
 }

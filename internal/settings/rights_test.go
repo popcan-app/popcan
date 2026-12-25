@@ -13,7 +13,6 @@ var tokenKeys = []string{
 	"a11y.recognize", "a11y.reduceMotion", "a11y.releaseKey", "a11y.view", "a11y.visualAlerts",
 	"agent.cacheTtl", "agent.dailyTokenBudget", "agent.enabled",
 	"appearance.blur", "appearance.glass", "appearance.look", "appearance.sidebarWidth",
-	"backups.keep", "backups.schedule",
 	"develop.bottom", "develop.panelHeight", "develop.panelOpen", "develop.side", "develop.sideWidth",
 	"mcp.enabled",
 	"network.speedTestDownload", "network.speedTestUpload", "notify.apps", "notify.failed",

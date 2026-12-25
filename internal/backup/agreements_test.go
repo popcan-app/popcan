@@ -15,6 +15,7 @@ func TestARestoreDoesNotBringAnOlderAnswerBack(t *testing.T) {
 	for name, fail := range map[string]bool{"at once": false, "cut off half way": true} {
 		t.Run(name, func(t *testing.T) {
 			svc, st, data, _ := setup(t)
+			own := popcanOf(t, svc)
 			ctx := t.Context()
 			s := agreements.New(agreements.Options{Store: st})
 			say := func(on bool) {
@@ -24,12 +25,12 @@ func TestARestoreDoesNotBringAnOlderAnswerBack(t *testing.T) {
 				}
 			}
 			say(true)
-			it, err := svc.Create(ctx, "manual")
+			it, err := own.CreateNow(ctx)
 			if err != nil {
 				t.Fatal(err)
 			}
 			say(false)
-			if _, err := svc.Restore(ctx, it.ID, RestoreRequest{}); err != nil {
+			if _, err := own.back(ctx, it.ID); err != nil {
 				t.Fatal(err)
 			}
 			_ = st.Close()
