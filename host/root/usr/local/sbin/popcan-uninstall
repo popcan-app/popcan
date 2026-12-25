@@ -73,6 +73,8 @@ elif [ -d "$DATA" ]; then
 fi
 rc-update -q del popcan-wishes default >/dev/null 2>&1 || true
 swapoff /dev/zram0 2>/dev/null || true
+# Without this setup.sh cannot make zram again before a restart.
+[ ! -w "$root/sys/block/zram0/reset" ] || echo 1 >"$root/sys/block/zram0/reset" || true
 rc-service -q podman-sock stop >/dev/null 2>&1 || true
 rc-update -q del podman-sock default >/dev/null 2>&1 || true
 rm -f "$conf" "$conf.address" "$conf.image" "$root/etc/init.d/popcan-wishes" "$root/run/popcan-engine" "$root/var/log/popcan-setup.log" \

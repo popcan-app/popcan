@@ -124,6 +124,16 @@ func TestPurgeTakesEverything(t *testing.T) {
 	}
 }
 
+func TestPurgeGivesTheMemoryBack(t *testing.T) {
+	t.Parallel()
+	m := aMachine(t)
+	reset := filepath.Join(m.root, "sys/block/zram0/reset")
+	write(t, reset, "", 0o644)
+	if _, out, err := m.uninstall(t, "--purge"); err != nil || read(t, reset) != "1\n" {
+		t.Fatalf("%v %s: %q", err, out, read(t, reset))
+	}
+}
+
 func TestPurgeLeavesAFolderThatIsNotPopcans(t *testing.T) {
 	t.Parallel()
 	m := aMachine(t)
