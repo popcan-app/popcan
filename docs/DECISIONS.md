@@ -4149,3 +4149,15 @@ These details were decided by the agent and may be revisited.
 - **What it cannot see**: a word behind a wide template (about 980 keys rest on one), and a word that only dead code names. Rejected: asking the type checker for the values of each hole, because TypeScript 7 has no stable interface for it.
 - **The panel shows label's `PublishWarning` and `RightsList`** and has no drawings of its own beside them. All addresses a page opens are listed; before, those after the third were behind a button, also in the warning.
 - **Parts of the kit that nobody imports are gone**, with their words: `WaitingRow`, `OptionPrompt`, `AchievementCan`, `TextDiff` and helpers that only stories used. Foundations stay.
+
+## 367. A deleted message leaves its requests too, and small races around answers (2026-12-25, amends 307, 362, 363)
+
+These details were decided by the agent and may be revisited.
+
+- **Deleting a conversation, a line or a mailbox clears the text of its messages from the settled requests to send them**, in the Inbox and in the stored question behind it. Recipient, who asked, the answer and its time stay, with a note that the text was deleted. Of a mail the subject goes as well. A request that still waits keeps its text when only the conversation is deleted, because the owner needs it to answer. With the line or the mailbox it ends, since nothing could be sent.
+- **Codes from the mail of a removed mailbox go at once**, and so does a message about a mail of it that failed. A task whose SMS or call was deleted before it began does not start.
+- **What keeps its own copy**: runs (parameters, steps, logs, results), chats, data of skills and approvals of an agent's tool calls. They are the record of other work, in free text where a search would miss some and hit others, and go with the run, the chat or the skill. Notifications of apps on the phone are copies of the app. Rejected: searching all of them for the deleted words.
+- **Stop is one step with the start and the end of a run.** It either cancels the run or marks a waiting chat as stopped, and an answer that comes at that moment starts nothing then and says so on its request.
+- **A mail is `unsure` from the moment it leaves until the server answered**, so a stop in between never reads `sent`.
+- **An answer that nothing can go on after says why**: agents may not work, or the built-in agent is off, on the request and in the message about the failed task. Nothing starts by itself once that is turned on again.
+- **An answer waits for its request to be stored.** The card is up a moment earlier, and an answer in between was lost.
