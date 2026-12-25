@@ -4,6 +4,8 @@ The contract between Numbers and a phone-number provider: `Provider` lists the a
 
 Optional interfaces: `CallLister` lists the account's call records (read-only history; no adapter places, answers or records calls), `Releaser` gives a number back to the provider, `Accountant` reports the balance and, where the provider has it, this month's spend, `PriceLookup` reports the price of a sent message by its remote id once the provider has rated it (Twilio, Plivo, Telnyx). `Event` carries either a `Message` or a `Call` (direction, status, duration), and `CapVoice` marks numbers that can take calls.
 
+`IsEmergency` knows the emergency numbers of every country, also behind codes that hide the caller, an outside line or a country code. Calls and SMS both ask it.
+
 ## What an implementation must do
 
 - `Credentials` hold `Account` (account id or API key name), `Secret` (auth token, API secret or API key) and `Key` (a separate webhook verification key when the provider has one). Which field means what is the adapter's README.

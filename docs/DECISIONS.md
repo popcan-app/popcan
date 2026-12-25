@@ -4043,3 +4043,18 @@ The owner approved the drawn screens; the details here were decided by the agent
 - **After erasing, the page "Popcan is empty" stands in that tab** until the owner goes on. A reload shows the page about a server without an owner, which is just as true.
 - **What is typed in a chat, a task or an SMS survives a reload**, in the `sessionStorage` of the tab, for a day at most. Signing out and erasing delete it. A text with a word that looks like a password, a key or a code, or with four digits in a row, is held in memory only, as before; so some harmless texts are lost with a reload. A passphrase of plain words cannot be told from a sentence. Passwords, recovery codes and keys have fields that never take part. Rejected: `localStorage`, which other tabs and later sign-ins read.
 - **Not verified**: the pages in a browser and with a screen reader, a real passkey, a real helper on a phone.
+
+## 359. The copy before a system update, emergency numbers, missed calls, rights of a service's tool (2026-12-25, amends 340, 341, 343, 344, 346, 348)
+
+These details were decided by the agent and may be revisited.
+
+- **The copy of the phone made before a system update is a backup like the others**, with its reason. It can be brought back, kept and deleted, and it counts among the copies that are thinned out. A kept one survives the next update; one that is not kept is replaced by it. While an update is not finished its copy cannot be deleted. `devices-snapshots-list`, `devices-snapshots-create` and `devices-snapshots-restore` are gone, since the backups do all of it.
+- **No SMS goes to an emergency number**, on any kind of line and whoever asks: the owner, a token, a task or a message that was approved before. The answer is 422 with the code `emergency`. Calls and messages share one list, which counts the country of the line too. A line for messages only is checked in the window of a new call as well.
+- **Only a wait for a code in the number takes a missed call for the code.** With "I don't know", a caller who hangs up or rings until the end is shown with the number, and the owner says whether it was the code. A task does not get the digits by itself then.
+- **A missed call says whether the caller hung up or it rang until the end.** Only a caller's own SIP line tells it so far; the devices of the owner get `missed` as before.
+- **New rights of a service's tool that comes from a skill are allowed on the service.** `McpServiceTool.asks` holds all the tool may do, only while something of it is new. What was not shown is refused, so a skill that changed in between asks again.
+- **A daily check that needs the owner names its request**, and the button opens that one.
+- **A setting says when it got its value**, and Numbers shows it as the date the owner agreed to written calls. It is the date of the last change of this setting, not a record of the text that was agreed to.
+- **Events of Popcan are edited with the form that makes them.** A series is changed as a whole, from its first day. Times that were not touched keep their seconds. Events of the phone stay read-only.
+- **The bundled cards have no dragging, and those where nothing slides no layout motion.** The page card went from 1014 to 963 kB, the widget preview from 1017 to 1002, of 1024. The build fails when a card without layout motion gets a part that slides. Rejected: taking out the pictograms of Android widgets, because the preview shows them.
+- **Not verified**: a real phone and a real update, a real SIP line, the panel in a browser and with a screen reader, and the cards in a client.
