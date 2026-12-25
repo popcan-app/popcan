@@ -4085,3 +4085,13 @@ These details were decided by the agent and may be revisited.
 - **`docs/COVERAGE.md` is the panel's own list.** It was made from label's `Pages/*`, so `pages.json`, its script and the rows of finished and dropped drawings are gone. Rows of the panel stay, so a screen that was built as drawn has few rows or none: the list is not complete. What the drawings asked for and is still open stays as `design:`. The test still checks the status, the route and the operations of each row.
 - **Words nobody uses are removed from translations**, after a search for literals and for every template that could make a key.
 - **Exports that only their own test used are removed** with that test. Kept: seams that tests of other packages build on (`MemoryRepo`, `WithScripts`, `Local`, `Fixed`, `ReadWAV`, the signatures of telephone providers) and the lists that attack tests walk (`agentpolicy.Steps`, `agent.MayWait`).
+
+## 366. The gate finds words nobody uses, and the kit's warning stands before a page is shared (2026-12-25, amends 334, 361)
+
+These details were decided by the agent and may be revisited.
+
+- **`make check` fails on a word of `web/vendor/translations` that no code of the panel uses.** `scripts/unused-strings.ts` reads the syntax tree of the panel, its cards and scenes: every literal, every template and every joined string that begins with a namespace. A hole in a template stands for one part of a key, and a choice written inside it is taken at its word. Tests do not count as a use. The labels of the kit count through `kit.gen.ts`, so the words of a part that is gone are found too. It takes less than half a second.
+- **Exceptions stand in `KEPT` with their reason**: the words of the device app, and keys that end with a name that has a dot. One that is no longer needed fails as well.
+- **What it cannot see**: a word behind a wide template (about 980 keys rest on one), and a word that only dead code names. Rejected: asking the type checker for the values of each hole, because TypeScript 7 has no stable interface for it.
+- **The panel shows label's `PublishWarning` and `RightsList`** and has no drawings of its own beside them. All addresses a page opens are listed; before, those after the third were behind a button, also in the warning.
+- **Parts of the kit that nobody imports are gone**, with their words: `WaitingRow`, `OptionPrompt`, `AchievementCan`, `TextDiff` and helpers that only stories used. Foundations stay.
