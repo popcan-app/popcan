@@ -1,294 +1,432 @@
-import {
-  Button,
-  CopyButton,
-  Dialog,
-  DialogContent,
-  NewToken,
-  SettingsAction,
-  SettingsGroup,
-  SettingsNote,
-  SettingsRow,
-  TokenList,
-  type CapabilityDef,
-  type CreatedToken,
-  Switch,
-} from "@popcan/ui"
-import { Plus, Shield } from "lucide-react"
-import { useMemo, useState } from "react"
+import { Button, Checkbox, cn, CopyButton, Field, Input } from "@popcan/ui"
+import { ChevronDown } from "lucide-react"
+import { useId, useMemo, useState, type ReactNode } from "react"
 import {
   tokensAutonomous,
   tokensCards,
+  tokensChatRights,
   tokensCreate,
   tokensList,
+  tokensMode,
   tokensRevoke,
   type AdminToken,
 } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
 import { attempt, copy } from "../../lib/act"
-import type { Settings } from "../../lib/settings"
+import { shortDate } from "../../lib/format"
+import { Loaded } from "../../lib/loaded"
 import { useQuery } from "../../lib/use-query"
-import { Choice, Mono } from "./parts"
-import { expiryDays, MCP_SCOPE, NEW_TOKEN_MODE, newTokenRequest, splitTokens } from "./model"
-import { NewTokenMode, TokenModes } from "./tokens"
 import type { BodyProps } from "./body"
+import { useHead } from "./head"
+import {
+  AREA_IDS,
+  careful,
+  FIRST_RIGHTS,
+  RIGHT_AREAS,
+  rightKey,
+  USUAL,
+  withRights,
+  type Right,
+  type RightArea,
+} from "./key-rights"
+import { chatsWithAgent, expiryDays, MCP_SCOPE, NEW_TOKEN_MODE, newTokenRequest, servesMcp, splitTokens } from "./model"
+import {
+  Act,
+  Ask,
+  ChooseField,
+  dayOptions,
+  Dlg,
+  DlgActions,
+  Flip,
+  Group,
+  NoRows,
+  OpenRow,
+  Pick,
+  Quiet,
+  Row,
+  SettingPick,
+} from "./quiet"
+import { saidWhen } from "./said"
+import { modeHint, modeOf, NewTokenMode, tokenModes } from "./tokens"
 
-function days(s: Settings, key: string) {
-  return (s.def(key)?.options ?? []).map((d) => [d, t("settings.option.days", { count: Number(d) })] as const)
+const MAX_NAME = 80
+
+const usedText = (x: AdminToken, now: number) =>
+  x.lastUsed ? t("settings.access.used", { when: saidWhen(x.lastUsed, now) }) : t("settings.access.unused")
+
+function endText(x: AdminToken): string {
+  if (!x.expires) return t("settings.panel.access.never")
+  return t(x.whileUsed ? "settings.access.endsUnused" : "settings.access.ends", { date: shortDate(x.expires) })
 }
 
-export const SCOPES = [
-  "inbox.read",
-  "inbox.write",
-  "stash.read",
-  "stash.write",
-  "wallet.read",
-  "wallet.write",
-  "backups.read",
-  "backups.write",
-  "contacts.read",
-  "contacts.write",
-  "calendar.read",
-  "calendar.write",
-  "widgets.read",
-  "widgets.write",
-  "link.read",
-  "link.write",
-  "network.read",
-  "network.write",
-  "traffic.read",
-  "traffic.write",
-  "settings.read",
-  "settings.write",
-  "shell.read",
-  "mcp.use",
-  "skills.read",
-  "skills.write",
-  "skills.draft",
-  "skills.run",
-  "tasks.read",
-  "tasks.write",
-  "tasks.run",
-  "agent.read",
-  "agent.chat",
-  "usage.read",
-  "data.read",
-  "data.write",
-  "devices.read",
-  "devices.control",
-  "devices.shell",
-  "net.fetch",
-  "models.use",
-] as const
-
-const RISKY = new Set([
-  "stash.read",
-  "stash.write",
-  "settings.write",
-  "backups.write",
-  "traffic.read",
-  "skills.write",
-  "devices.control",
-  "devices.shell",
-  "net.fetch",
-])
-
-export function capabilityDefs(): CapabilityDef[] {
-  return SCOPES.map((id) => ({
-    id,
-    label: t(`settings.panel.scope.${id}`),
-    group: id.split(".")[0] ?? id,
-    risky: RISKY.has(id),
-  }))
+function RightBox({
+  label,
+  hint,
+  warn,
+  checked,
+  onChange,
+}: {
+  label: ReactNode
+  hint?: string
+  warn?: boolean
+  checked: boolean
+  onChange: (on: boolean) => void
+}) {
+  return (
+    <label className="flex min-h-11 min-w-0 items-center gap-3 py-1.5 text-sm">
+      <Checkbox checked={checked} onCheckedChange={(v) => onChange(v === true)} />
+      <span className="grid min-w-0">
+        {label}
+        {hint && <span className={cn("text-xs", warn ? "text-warn" : "text-muted-foreground")}>{hint}</span>}
+      </span>
+    </label>
+  )
 }
 
-function tokenRows(list: readonly AdminToken[]) {
-  return list.map((x) => ({
-    id: x.id,
-    name: x.name,
-    capabilities: x.scopes,
-    lastUsedAt: x.lastUsed ? x.lastUsed * 1000 : null,
-    expiresAt: x.expires ? x.expires * 1000 : null,
-  }))
+interface Picking {
+  picked: readonly Right[]
+  onPick: (next: Right[]) => void
+}
+
+function AllRights({ picked, onPick }: Picking) {
+  const [open, setOpen] = useState<RightArea>()
+  return (
+    <ul className="grid min-w-0 divide-y divide-border border-y border-border">
+      {AREA_IDS.map((area) => {
+        const list = RIGHT_AREAS[area]
+        const count = list.filter((r) => picked.includes(r)).length
+        return (
+          <li key={area}>
+            <button
+              type="button"
+              aria-expanded={open === area}
+              onClick={() => setOpen(open === area ? undefined : area)}
+              className="flex min-h-11 w-full min-w-0 items-center gap-3 text-start text-sm focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              <span className="min-w-0 flex-1 font-medium">{t(`settings.access.area.${area}`)}</span>
+              <span className="text-xs text-muted-foreground">
+                {count > 0
+                  ? t("settings.access.rights.count", { count, total: list.length })
+                  : t("settings.access.rights.none")}
+              </span>
+              <ChevronDown
+                aria-hidden
+                className={cn(
+                  "size-4 text-muted-foreground transition-transform motion-reduce:transition-none",
+                  open === area && "rotate-180",
+                )}
+              />
+            </button>
+            {open === area && (
+              <div className="grid pb-2">
+                {list.map((r) => (
+                  <RightBox
+                    key={r}
+                    label={t(`settings.panel.scope.${r}`)}
+                    hint={careful(r) ? t("settings.access.rights.careful") : undefined}
+                    warn
+                    checked={picked.includes(r)}
+                    onChange={(on) => onPick(withRights(picked, [r], on))}
+                  />
+                ))}
+              </div>
+            )}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+const UsualRights = ({ picked, onPick }: Picking) => (
+  <div className="grid min-w-0 divide-y divide-border border-b border-border">
+    {USUAL.map(({ id, rights }) => (
+      <RightBox
+        key={id}
+        label={t(`settings.access.usual.${id}.label`)}
+        hint={t(`settings.access.usual.${id}.hint`)}
+        checked={rights.every((r) => picked.includes(r))}
+        onChange={(on) => onPick(withRights(picked, rights, on))}
+      />
+    ))}
+  </div>
+)
+
+function NewKey({ maxDays, onClose, onMade }: { maxDays: number; onClose: () => void; onMade: () => void }) {
+  const form = useId()
+  const days = expiryDays(maxDays)
+  const [name, setName] = useState("")
+  const [picked, setPicked] = useState<readonly Right[]>(FIRST_RIGHTS)
+  const [more, setMore] = useState(false)
+  const [mode, setMode] = useState(NEW_TOKEN_MODE)
+  const [ends, setEnds] = useState(String(days[0] ?? maxDays))
+  const [busy, setBusy] = useState(false)
+  const [secret, setSecret] = useState<string>()
+  const [copied, setCopied] = useState(false)
+  if (secret)
+    return (
+      <Dlg
+        sticky
+        onClose={onClose}
+        title={t("settings.access.made.title", { name: name.trim() })}
+        description={t("settings.access.made.once")}
+        footer={
+          <>
+            <Button onClick={() => copy(secret, () => setCopied(true))}>
+              {t(copied ? "settings.panel.copied" : "common.action.copy")}
+            </Button>
+            <Button variant="neutral" onClick={onClose}>
+              {t("common.action.done")}
+            </Button>
+          </>
+        }
+      >
+        <p className="rounded-xl bg-hover p-4 font-mono text-sm [overflow-wrap:anywhere] select-all" dir="ltr">
+          {secret}
+        </p>
+      </Dlg>
+    )
+  const ok = name.trim() !== "" && picked.length > 0
+  return (
+    <Dlg
+      onClose={onClose}
+      title={t("settings.access.tokens.new")}
+      description={t("settings.access.newHint")}
+      footer={
+        <DlgActions
+          onCancel={onClose}
+          form={form}
+          label={t("settings.access.make")}
+          busy={busy}
+          disabled={!ok || busy}
+        />
+      }
+    >
+      <form
+        id={form}
+        className="grid min-w-0 gap-4"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (!ok || busy) return
+          setBusy(true)
+          void attempt(async () => {
+            const made = await tokensCreate(
+              newTokenRequest({ name: name.trim(), capabilities: picked, expiry: ends }, mode, maxDays),
+            )
+            setSecret(made.token)
+            onMade()
+          }).then(() => setBusy(false))
+        }}
+      >
+        <Field label={t("settings.access.name")}>
+          <Input dir="auto" value={name} maxLength={MAX_NAME} onChange={(e) => setName(e.target.value)} />
+        </Field>
+        <fieldset className="grid min-w-0">
+          <legend className="pb-1 text-sm font-medium">{t("settings.access.may")}</legend>
+          {more ? <AllRights picked={picked} onPick={setPicked} /> : <UsualRights picked={picked} onPick={setPicked} />}
+          <Act className="mt-3 justify-self-start" onClick={() => setMore(!more)}>
+            {t(more ? "settings.access.rights.usual" : "settings.access.rights.more")}
+          </Act>
+        </fieldset>
+        <NewTokenMode mode={mode} mcp={picked.includes(MCP_SCOPE)} disabled={busy} onChange={setMode} />
+        <Field label={t("settings.access.endsAfter")} description={t("settings.access.longest", { count: maxDays })}>
+          <ChooseField
+            label={t("settings.access.endsAfter")}
+            value={ends}
+            onValueChange={setEnds}
+            options={dayOptions(days.length > 0 ? days : [maxDays]).map(([value, label]) => ({ value, label }))}
+          />
+        </Field>
+      </form>
+    </Dlg>
+  )
+}
+
+function OneKey({ x, now, reload, onClose }: { x: AdminToken; now: number; reload: () => void; onClose: () => void }) {
+  const [asked, setAsked] = useState(false)
+  const run = (go: () => Promise<unknown>) => void attempt(() => go().then(reload))
+  const id = x.id
+  return (
+    <>
+      <Dlg
+        onClose={onClose}
+        title={x.name}
+        description={t("settings.access.line", { first: usedText(x, now), second: endText(x) })}
+      >
+        <div className="grid min-w-0 divide-y divide-border border-b border-border">
+          <Row
+            label={t("settings.access.may")}
+            hint={x.scopes
+              .map((r) => {
+                const key = rightKey(r)
+                return key ? t(key) : r
+              })
+              .join(" · ")}
+          />
+          <Pick
+            label={t("settings.access.mode.title")}
+            hint={modeHint(x.mode, servesMcp(x))}
+            value={x.mode}
+            options={tokenModes()}
+            onValueChange={(v) => run(() => tokensMode({ id }, { mode: modeOf(v) }))}
+          />
+          {chatsWithAgent(x) && (
+            <Pick
+              label={t("settings.access.chatRights.title")}
+              hint={t("settings.access.chatRights.description")}
+              value={x.chatRights}
+              options={[
+                { value: "token", label: t("settings.access.chatRights.token") },
+                { value: "agent", label: t("settings.access.chatRights.agent") },
+              ]}
+              onValueChange={(v) => run(() => tokensChatRights({ id }, { rights: v === "agent" ? "agent" : "token" }))}
+            />
+          )}
+          {servesMcp(x) && (
+            <>
+              <Flip
+                label={t("settings.access.autonomous.title")}
+                hint={t("settings.access.autonomous.description")}
+                checked={x.autonomous}
+                onChange={(autonomous) => run(() => tokensAutonomous({ id }, { autonomous }))}
+              />
+              <Flip
+                label={t("settings.access.cards.title")}
+                hint={t("settings.access.cards.description")}
+                checked={x.cards}
+                onChange={(cards) => run(() => tokensCards({ id }, { cards }))}
+              />
+            </>
+          )}
+        </div>
+        <Act variant="danger-ghost" className="justify-self-start text-danger" onClick={() => setAsked(true)}>
+          {t("settings.access.revoke.button")}
+        </Act>
+      </Dlg>
+      <Ask
+        open={asked}
+        onClose={() => setAsked(false)}
+        title={t("settings.access.revoke.question", { name: x.name })}
+        description={t("settings.access.revoke.hint")}
+        confirm={t("settings.access.revoke.confirm")}
+        tone="danger"
+        onConfirm={() => {
+          onClose()
+          run(() => tokensRevoke({ id }))
+        }}
+      />
+    </>
+  )
 }
 
 export function Keys({ s, now }: BodyProps) {
-  const tokens = useQuery("settings-tokens", () => tokensList())
-  const caps: CapabilityDef[] = useMemo(() => capabilityDefs(), [])
-  const pictureCaps: CapabilityDef[] = useMemo(
-    () => [{ id: "widgets.picture", label: t("settings.panel.scope.widgets.picture"), group: "widgets", risky: false }],
-    [],
-  )
-  const [dialog, setDialog] = useState<null | "mcp" | "api">(null)
-  const [mode, setMode] = useState(NEW_TOKEN_MODE)
-  const [mcpPicked, setMcpPicked] = useState(false)
-  const [created, setCreated] = useState<CreatedToken | null>(null)
-  const [pending, setPending] = useState(false)
+  const q = useQuery("settings-tokens", () => tokensList())
+  const [open, setOpen] = useState<string>()
+  const [making, setMaking] = useState(false)
   const [copied, setCopied] = useState(false)
-  const [endpointCopied, setEndpointCopied] = useState(false)
-  const { mcp, api, pictures } = splitTokens(tokens.data ?? [])
+  const [withdrawn, setWithdrawn] = useState<AdminToken>()
   const maxDays = Number(s.get("access.tokenMaxDays")) || 30
-  const expiry = expiryDays(maxDays).map((d) => ({ value: String(d), label: t("settings.option.days", { count: d }) }))
-  const close = () => {
-    setDialog(null)
-    setCreated(null)
-    setCopied(false)
-    tokens.reload()
-  }
-  const openDialog = (kind: "mcp" | "api") => {
-    setMode(NEW_TOKEN_MODE)
-    setMcpPicked(kind === "mcp")
-    setDialog(kind)
-  }
-  const list = (rows: readonly AdminToken[], label?: string, capabilities = caps) => (
-    <TokenList
-      {...kitProps.tokenList}
-      label={label}
-      tokens={tokenRows(rows)}
-      capabilities={capabilities}
-      now={now}
-      loading={tokens.loading && !tokens.data}
-      error={tokens.error ? t("app.error") : undefined}
-      onRetry={tokens.reload}
-      onRevoke={(id) => void attempt(() => tokensRevoke({ id }).then(tokens.reload))}
-      className="rounded-none border-0"
-    />
+  const { mcp, api, pictures } = splitTokens(q.data ?? [])
+  const keys = [...mcp, ...api]
+  const one = keys.find((x) => x.id === open)
+  const endpoint = `${window.location.origin}/mcp`
+  useHead(
+    useMemo(
+      () => ({
+        description: t("settings.panel.access.intro"),
+        aside: (
+          <Act variant="neutral" className="justify-self-start" onClick={() => setMaking(true)}>
+            {t("settings.access.tokens.new")}
+          </Act>
+        ),
+      }),
+      [],
+    ),
   )
   return (
     <>
-      <SettingsGroup title={t("settings.access.mcp.title")}>
-        {list(mcp, t("settings.access.mcp.title"))}
-        <SettingsAction hint={t("settings.access.mcp.connectHint")}>
-          <Button size="sm" onClick={() => openDialog("mcp")}>
-            <Plus aria-hidden />
-            {t("settings.access.mcp.connect")}
-          </Button>
-        </SettingsAction>
-      </SettingsGroup>
-      {mcp.length > 0 && (
-        <SettingsGroup title={t("settings.access.autonomous.title")}>
-          {mcp.map((x) => (
-            <SettingsRow
-              key={x.id}
-              label={<bdi>{x.name}</bdi>}
-              description={t("settings.access.autonomous.description")}
-            >
-              <Switch
-                aria-label={t("settings.access.autonomous.switchLabel", { name: x.name })}
-                checked={x.autonomous}
-                onCheckedChange={(autonomous) =>
-                  void attempt(() => tokensAutonomous({ id: x.id }, { autonomous }).then(tokens.reload))
-                }
-              />
-            </SettingsRow>
-          ))}
-        </SettingsGroup>
-      )}
-      {mcp.length > 0 && (
-        <SettingsGroup title={t("settings.access.cards.title")}>
-          {mcp.map((x) => (
-            <SettingsRow key={x.id} label={<bdi>{x.name}</bdi>} description={t("settings.access.cards.description")}>
-              <Switch
-                aria-label={t("settings.access.cards.switchLabel", { name: x.name })}
-                checked={x.cards}
-                onCheckedChange={(cards) =>
-                  void attempt(() => tokensCards({ id: x.id }, { cards }).then(tokens.reload))
-                }
-              />
-            </SettingsRow>
-          ))}
-        </SettingsGroup>
-      )}
-      <SettingsGroup title={t("settings.access.tokens.title")}>
-        {list(api)}
-        <SettingsAction>
-          <Button size="sm" onClick={() => openDialog("api")}>
-            <Plus aria-hidden />
-            {t("settings.access.tokens.new")}
-          </Button>
-        </SettingsAction>
-      </SettingsGroup>
+      <Group title={t("settings.access.tokens.title")}>
+        <Loaded q={q}>
+          {() =>
+            keys.length === 0 ? (
+              <NoRows>{t("settings.access.empty")}</NoRows>
+            ) : (
+              keys.map((x) => (
+                <OpenRow
+                  key={x.id}
+                  label={x.name}
+                  hint={t("settings.access.line", {
+                    first: t(servesMcp(x) ? "settings.access.kind.mcp" : "settings.access.kind.api", {
+                      tools: t(`settings.access.kind.${x.mode}`),
+                    }),
+                    second: endText(x),
+                  })}
+                  value={usedText(x, now)}
+                  onOpen={() => setOpen(x.id)}
+                />
+              ))
+            )
+          }
+        </Loaded>
+      </Group>
       {pictures.length > 0 && (
-        <SettingsGroup title={t("settings.access.pictures.title")}>
-          {list(pictures, t("settings.access.pictures.title"), pictureCaps)}
-          <SettingsNote>{t("settings.access.pictures.hint")}</SettingsNote>
-        </SettingsGroup>
-      )}
-      <TokenModes tokens={[...mcp, ...api]} reload={tokens.reload} />
-      <SettingsGroup title={t("settings.access.limits.title")}>
-        <SettingsRow
-          label={t("settings.access.lifetime.label")}
-          description={t("settings.access.lifetime.description")}
-        >
-          <Choice
-            s={s}
-            k="access.tokenMaxDays"
-            label={t("settings.access.lifetime.label")}
-            options={days(s, "access.tokenMaxDays")}
-          />
-        </SettingsRow>
-        <SettingsRow label={t("agentp.mcp.endpoint")} description={t("agentp.mcp.endpointHint")}>
-          <span className="flex min-w-0 items-center gap-1.5">
-            <Mono>{`${window.location.origin}/mcp`}</Mono>
-            <CopyButton
-              {...kitProps.copyButton}
-              copied={endpointCopied}
-              copyLabel={t("common.action.copy")}
-              onClick={() => copy(`${window.location.origin}/mcp`, () => setEndpointCopied(true))}
-            />
-          </span>
-        </SettingsRow>
-        <SettingsRow label={t("settings.access.origins.label")} description={t("settings.access.origins.description")}>
-          <Mono>{s.get("server.origin") || window.location.origin}</Mono>
-        </SettingsRow>
-      </SettingsGroup>
-      <SettingsNote icon={<Shield />}>{t("settings.panel.access.mcpNote")}</SettingsNote>
-      <Dialog open={dialog !== null} onOpenChange={(o) => !o && close()}>
-        <DialogContent
-          {...kitProps.dialogContent}
-          title={dialog === "mcp" ? t("settings.access.mcp.connect") : t("settings.access.tokens.new")}
-        >
-          <div className="grid min-w-0 gap-4">
-            {!created && <NewTokenMode mode={mode} mcp={mcpPicked} disabled={pending} onChange={setMode} />}
-            <NewToken
-              {...kitProps.newToken}
-              key={dialog ?? ""}
-              className="[&_[data-slot=device-scope-picker]]:hidden"
-              capabilities={caps}
-              devices={[]}
-              expiryOptions={expiry}
-              defaultValue={{
-                name: "",
-                capabilities: dialog === "mcp" ? [MCP_SCOPE] : [],
-                scope: { mode: "all" },
-                expiry: String(expiry.at(-1)?.value ?? maxDays),
-              }}
-              onValueChange={(v) => setMcpPicked(v.capabilities.includes(MCP_SCOPE))}
-              pending={pending}
-              created={created}
-              secretCopied={copied}
-              onCopySecret={(secret) => copy(secret, () => setCopied(true))}
-              onCancel={close}
-              onDone={close}
-              onSubmit={(v) => {
-                setPending(true)
-                void attempt(async () => {
-                  const r = await tokensCreate(newTokenRequest(v, mode, maxDays))
-                  setCreated({ name: v.name, secret: r.token })
-                }).then(() => setPending(false))
-              }}
-            />
-            {created ? (
-              <code
-                aria-hidden
-                className="rounded-lg bg-hover px-3 py-2 font-mono text-xs [overflow-wrap:anywhere] select-text"
+        <Group title={t("settings.access.pictures.title")} description={t("settings.access.pictures.hint")}>
+          {pictures.map((x) => (
+            <Row key={x.id} label={<bdi>{x.name}</bdi>} hint={usedText(x, now)}>
+              <Act
+                variant="danger-ghost"
+                aria-label={t("settings.access.pictures.withdrawOf", { name: x.name })}
+                onClick={() => setWithdrawn(x)}
               >
-                {created.secret}
-              </code>
-            ) : null}
-          </div>
-        </DialogContent>
-      </Dialog>
+                {t("settings.access.pictures.withdraw")}
+              </Act>
+            </Row>
+          ))}
+        </Group>
+      )}
+      <Group title={t("settings.access.limits.title")}>
+        <SettingPick
+          s={s}
+          k="access.tokenMaxDays"
+          label={t("settings.access.lifetime.label")}
+          options={dayOptions(s.def("access.tokenMaxDays")?.options ?? [])}
+        />
+        <Row
+          label={t("agentp.mcp.endpoint")}
+          hint={t("agentp.mcp.endpointHint")}
+          value={
+            <span dir="ltr" className="select-all">
+              {endpoint}
+            </span>
+          }
+        >
+          <CopyButton
+            {...kitProps.copyButton}
+            className="max-md:size-11"
+            copied={copied}
+            copyLabel={t("common.action.copy")}
+            onClick={() => copy(endpoint, () => setCopied(true))}
+          />
+        </Row>
+        <Row
+          label={t("settings.access.origins.label")}
+          hint={t("settings.access.origins.description")}
+          value={<span dir="ltr">{s.get("server.origin") || window.location.origin}</span>}
+        />
+      </Group>
+      <Quiet>{t("settings.access.services")}</Quiet>
+      {making && <NewKey maxDays={maxDays} onClose={() => setMaking(false)} onMade={q.reload} />}
+      {one && <OneKey key={one.id} x={one} now={now} reload={q.reload} onClose={() => setOpen(undefined)} />}
+      <Ask
+        open={withdrawn !== undefined}
+        onClose={() => setWithdrawn(undefined)}
+        title={t("settings.access.pictures.question", { name: withdrawn?.name ?? "" })}
+        description={t("settings.access.pictures.questionHint")}
+        confirm={t("settings.access.pictures.withdraw")}
+        tone="danger"
+        onConfirm={() => withdrawn && void attempt(() => tokensRevoke({ id: withdrawn.id }).then(q.reload))}
+      />
     </>
   )
 }

@@ -238,9 +238,21 @@ export function OpenRow({
 }
 
 /** The row that opens a page of Settings, with its own name. */
-export function PageRow({ page, hint, value }: { page: SettingsPageId; hint?: ReactNode; value?: ReactNode }) {
-  const { label, about } = placeOf(page)
-  return <OpenRow label={t(label)} hint={hint ?? t(about)} value={value} href={settingsPath(page)} />
+export function PageRow({
+  page,
+  label,
+  hint,
+  value,
+}: {
+  page: SettingsPageId
+  label?: string
+  hint?: ReactNode
+  value?: ReactNode
+}) {
+  const place = placeOf(page)
+  return (
+    <OpenRow label={label ?? t(place.label)} hint={hint ?? t(place.about)} value={value} href={settingsPath(page)} />
+  )
 }
 
 export const Quiet = ({ children }: { children: ReactNode }) => (
