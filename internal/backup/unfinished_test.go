@@ -1,0 +1,77 @@
+package backup
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/fleet"
+)
+
+// halfCopied is a phone with the volume of a copy the server did not finish.
+type halfCopied struct {
+	FakeDevices
+	left    []PhoneCopy
+	failing error
+}
+
+func (h *halfCopied) Copies(context.Context) ([]PhoneCopy, error) { return h.left, nil }
+
+func (h *halfCopied) Taken(_ context.Context, id string) ([]string, error) {
+	var refs []string
+	for _, c := range h.left {
+		if c.Backup == id {
+			refs = append(refs, c.Ref)
+		}
+	}
+	return refs, h.failing
+}
+
+func (h *halfCopied) Drop(_ context.Context, snaps []BackupDeviceSnapshot) error {
+	for _, s := range snaps {
+		h.left = slices.DeleteFunc(h.left, func(c PhoneCopy) bool { return c.Ref == s.Ref })
+	}
+	return nil
+}
+
+func TestAnUnfinishedCopyOfThePhoneGoesWithItsRow(t *testing.T) {
+	t.Parallel()
+	for name, remove := range map[string]func(*Service, *clock, string) error{
+		"deleted": func(s *Service, _ *clock, id string) error { return s.Delete(context.Background(), id) },
+		"pruned": func(s *Service, c *clock, _ string) error {
+			c.t = c.t.Add(31 * 24 * time.Hour)
+			_, err := s.Prune(context.Background(), Keep{Server: 1, Phone: 1})
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			ctx := t.Context()
+			svc, _, _, c := setup(t)
+			id, err := svc.openPhone(ctx, triggerManual, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			phone := &halfCopied{left: []PhoneCopy{{Ref: "half", Backup: id, Name: "backup-" + id, Created: c.t}}, failing: errors.New("no answer")}
+			svc.SetDevices(phone)
+			if err := svc.Recover(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if err := remove(svc, c, id); err == nil {
+				t.Fatal("the row went while its volume could not be deleted")
+			}
+			phone.failing = nil
+			if err := remove(svc, c, id); err != nil {
+				t.Fatal(err)
+			}
+			if err := svc.Adopt(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if got := listed(t, svc); len(got) != 0 || len(phone.left) != 0 {
+				t.Fatalf("listed %+v, left %+v on %s", got, phone.left, fleet.PhoneID)
+			}
+		})
+	}
+}

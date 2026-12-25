@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/cron"
+	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/page"
@@ -637,10 +638,32 @@ func (s *Service) drop(ctx context.Context, it BackupItem) error {
 	s.mu.Lock()
 	devs := s.devices
 	s.mu.Unlock()
-	if devs != nil && len(it.Devices) > 0 {
+	switch {
+	case devs == nil:
+	case len(it.Devices) > 0:
 		_ = devs.Drop(ctx, it.Devices)
+	case it.PhoneOnly:
+		if err := dropUnfinished(ctx, devs, it.ID); err != nil {
+			return err
+		}
 	}
 	return s.q.BackupDelete(ctx, it.ID)
+}
+
+// dropUnfinished deletes what a copy of the phone that failed left. Without its row it would be listed as a finished one.
+func dropUnfinished(ctx context.Context, devs Devices, id string) error {
+	refs, err := devs.Taken(ctx, id)
+	if errors.Is(err, devices.ErrNotFound) {
+		return nil
+	}
+	if err != nil || len(refs) == 0 {
+		return err
+	}
+	left := make([]BackupDeviceSnapshot, 0, len(refs))
+	for _, ref := range refs {
+		left = append(left, BackupDeviceSnapshot{Device: fleet.PhoneID, Ref: ref})
+	}
+	return devs.Drop(ctx, left)
 }
 
 func (s *Service) Open(ctx context.Context, id string) (io.ReadCloser, int64, error) {
@@ -699,7 +722,11 @@ func (s *Service) Prune(ctx context.Context, all Keep) (int, error) {
 		return n, err
 	}
 	for _, id := range old {
-		if err := s.q.BackupDelete(ctx, id); err != nil {
+		it, err := s.Get(ctx, id)
+		if err != nil {
+			return n, err
+		}
+		if err := s.drop(ctx, it); err != nil {
 			return n, err
 		}
 		n++
