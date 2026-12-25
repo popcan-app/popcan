@@ -75,7 +75,9 @@ func setInstalled(ctx context.Context, c *deviceapi.Client, plan netplan.Plan, c
 		out[x.UID] = true
 	}
 	open := slices.ContainsFunc(left, func(x deviceapi.NetAppChoice) bool {
-		return routed(x) && slices.ContainsFunc(st.Apps, func(a deviceapi.NetApp) bool { return a.UID == x.UID && loose(a.Route) })
+		return routed(x) && slices.ContainsFunc(st.Apps, func(a deviceapi.NetApp) bool {
+			return loose(a.Route) && (a.UID == x.UID || a.Package != "" && a.Target() == x.Target())
+		})
 	})
 	flipped := st.Default.Route != netplan.RouteID
 	switch {

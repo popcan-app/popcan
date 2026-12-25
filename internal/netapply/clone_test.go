@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -19,7 +20,7 @@ var tvCopy = deviceapi.NetUID{UID: 1010100, Packages: []string{"com.example.tv"}
 
 func TestACopyInAProfileTakesThePlan(t *testing.T) {
 	for _, features := range [][]string{allFeatures, storedFeatures} {
-		t.Run(fmt.Sprint(len(features)), func(t *testing.T) {
+		t.Run(strconv.Itoa(len(features)), func(t *testing.T) {
 			e := newEnv(t, features, []deviceapi.NetUID{tvApp, notesApp, chatApp}, kernel)
 			exit := e.exit(t)
 			e.choose(t, "com.example.tv", exit)
@@ -156,5 +157,26 @@ func TestAnAppTheOwnerLetsOutStaysOutWhenAnotherIsRefused(t *testing.T) {
 	}
 	if r := e.net().Routes(); e.net().Default() != deviceapitest.RouteDirect || r[tvApp.UID] != netplan.RouteID || r[notesApp.UID] != deviceapitest.RouteDirect {
 		t.Fatal(r)
+	}
+}
+
+func TestAnAppThatCameBackUnderAnotherUIDIsNotLeftDirect(t *testing.T) {
+	e := newEnv(t, storedFeatures, []deviceapi.NetUID{tvApp, notesApp}, kernel)
+	e.apply(t)
+	e.net().Remove(tvApp.UID)
+	e.net().Install(deviceapi.NetUID{UID: 10200, Packages: tvApp.Packages})
+	e.choose(t, "com.example.tv", e.exit(t))
+	if err := e.a.Apply(context.Background()); err == nil {
+		t.Fatal("no error")
+	}
+	if r := e.net().Routes(); r[10200] != netplan.RouteID || r[notesApp.UID] != deviceapitest.RouteDirect {
+		t.Fatal(r)
+	}
+	e.apply(t)
+	if r := e.net().Routes(); r[10200] != netplan.RouteID || e.net().Default() != deviceapitest.RouteDirect {
+		t.Fatal(r, e.net().Default())
+	}
+	if st, err := e.a.Status(context.Background()); err != nil || st.Error != "" || len(st.Held) != 0 {
+		t.Fatal(st, err)
 	}
 }
