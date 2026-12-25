@@ -1,6 +1,7 @@
 import { cn, DataTable, type DataTableColumn, type DataTableProps } from "@popcan/ui"
 import { ChevronDown } from "lucide-react"
 import { useId, useState } from "react"
+import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { Lines } from "./page-parts"
 import { useNarrow } from "./use-narrow"
@@ -78,7 +79,12 @@ export function OpenTable<Row>({ columns, end, className, ...table }: OpenTableP
         className={className}
       />
     )
-  if (table.rows.length === 0) return <p className="py-3 text-sm text-muted-foreground">{table.empty}</p>
+  if (table.rows.length === 0)
+    return (
+      <p role={table.loading ? "status" : undefined} className="py-3 text-sm text-muted-foreground">
+        {table.loading ? t("app.loading") : table.empty}
+      </p>
+    )
   return (
     <Lines aria-label={table.label}>
       {table.rows.map((row, index) => (
