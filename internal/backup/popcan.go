@@ -342,6 +342,8 @@ func (p *Popcan) tick(ctx context.Context) {
 type piece struct {
 	key string
 	do  func(context.Context) error
+	// yields says that it may take hours and gives way to a backup of the phone.
+	yields bool
 }
 
 // pump does the pieces one by one and gives the turn away between them.
@@ -370,8 +372,13 @@ func (p *Popcan) next(ctx context.Context, done map[string]bool) bool {
 			continue
 		}
 		done[x.key] = true
-		err := x.do(ctx)
-		if ctx.Err() != nil {
+		mine, cut := context.WithCancel(ctx)
+		if x.yields {
+			p.s.cuttable(cut)
+		}
+		err := x.do(mine)
+		gone := mine.Err() != nil
+		if cut(); gone {
 			return false
 		}
 		p.rested(x.key, err)
@@ -416,7 +423,7 @@ func (p *Popcan) pieces(ctx context.Context) ([]piece, error) {
 		return nil, nil //nolint:nilerr // without the key there is nothing to do; Status says so
 	}
 	var out []piece
-	add := func(k string, do func(context.Context) error) { out = append(out, piece{k, do}) }
+	add := func(k string, do func(context.Context) error) { out = append(out, piece{key: k, do: do}) }
 	if !p.known() {
 		add("find", p.find)
 	}
@@ -428,6 +435,9 @@ func (p *Popcan) pieces(ctx context.Context) ([]piece, error) {
 		return nil, err
 	}
 	for _, a := range areas {
+		slow := func(k string, do func(context.Context) error) {
+			out = append(out, piece{key: k, do: do, yields: a.Place != places.Here})
+		}
 		at := func(do func(context.Context, *db.BackupArea) error) func(context.Context) error {
 			return func(ctx context.Context) error {
 				row, err := p.q.BackupAreaGet(ctx, a.ID)
@@ -450,26 +460,26 @@ func (p *Popcan) pieces(ctx context.Context) ([]piece, error) {
 			add("key "+a.ID, at(p.rekey))
 		}
 		if !p.marked(p.looked, a.ID) {
-			add("look "+a.ID, at(p.look))
+			slow("look "+a.ID, at(p.look))
 		}
 		if a.Error == string(TroubleDamaged) && a.Old == 0 {
 			add("mend "+a.ID, at(p.mendAll))
 		}
 		full := a.Error == string(TroubleNoSpace)
 		if a.Waiting > 0 && a.Old == 0 && !full {
-			add("copy "+a.ID, at(p.copyTo))
+			slow("copy "+a.ID, at(p.copyTo))
 		}
 		going, err := p.q.BackupItemsGoing(ctx, a.ID)
 		if err != nil {
 			return nil, err
 		}
 		if len(going) > 0 {
-			add("delete "+a.ID, at(p.delete))
+			slow("delete "+a.ID, at(p.delete))
 		} else if a.PrunedAt == 0 {
-			add("clean "+a.ID, at(p.prune))
+			slow("clean "+a.ID, at(p.prune))
 		}
 		if a.Waiting > 0 && a.Old == 0 && full {
-			add("copy "+a.ID, at(p.copyTo))
+			slow("copy "+a.ID, at(p.copyTo))
 		}
 	}
 	for _, thing := range things {

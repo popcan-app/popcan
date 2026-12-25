@@ -70,6 +70,7 @@ type BackupItem struct {
 	Added    int64         `json:"added" doc:"Bytes the backups grew by"`
 	Error    BackupTrouble `json:"error,omitempty"`
 	Label    string        `json:"label,omitempty" doc:"What the backup was made for: app:<package>"`
+	Unread   int           `json:"unread,omitempty" doc:"Files that could not be read and are missing in it"`
 	Pinned   bool          `json:"pinned"`
 	Places   []BackupSpot  `json:"places" doc:"Where it lies or should lie, this server first"`
 }
@@ -106,7 +107,8 @@ type BackupRestoreState struct {
 
 type BackupRestore struct {
 	ID          string        `json:"id"`
-	Error       BackupTrouble `json:"error,omitempty" doc:"interrupted: Popcan ended meanwhile, or the phone's data is not whole and it stays off until a backup is back"`
+	Error       BackupTrouble `json:"error,omitempty" doc:"interrupted: Popcan ended meanwhile or gave up after several tries"`
+	Half        bool          `json:"half,omitempty" doc:"The phone's data is not whole, so it stays off until a backup is back"`
 	Copy        string        `json:"copy,omitempty" doc:"The backup of the phone as it was before"`
 	CopySkipped BackupTrouble `json:"copySkipped,omitempty" doc:"Why there is no such backup"`
 	Finished    int64         `json:"finished,omitempty"`
@@ -161,7 +163,7 @@ func phoneTags(id, trigger, label string, d PhoneData) []string {
 // phoneItem is the row of a backup of the phone, from what its tags say.
 func phoneItem(id string, x engine.Snapshot) db.BackupItemPutParams {
 	it := db.BackupItemPutParams{
-		ID: id, Thing: ThingPhone, Trigger: triggerManual, Status: itemDone, CreatedAt: x.At.UnixMilli(), FinishedAt: x.At.UnixMilli(),
+		ID: id, Thing: ThingPhone, Trigger: triggerManual, Status: itemDone, CreatedAt: max(x.At.UnixMilli(), 0), FinishedAt: max(x.At.UnixMilli(), 0),
 		Size: max(x.Size, 0), Added: max(x.Added, 0), Unread: int64(max(x.Unread, 0)), Parts: "[]", Contents: "[]", Peer: noPeer,
 	}
 	for _, t := range x.Tags {
@@ -183,7 +185,7 @@ func phoneItem(id string, x engine.Snapshot) db.BackupItemPutParams {
 func toItem(x OwnBackup) BackupItem {
 	return BackupItem{
 		ID: x.ID, Trigger: x.Trigger, Status: x.Status, Created: x.Created, Finished: x.Finished, Size: x.Size, Added: x.Added, Error: x.Error,
-		Label: x.Label, Pinned: x.Pinned, Places: x.Places,
+		Label: x.Label, Unread: x.Unread, Pinned: x.Pinned, Places: x.Places,
 	}
 }
 
@@ -225,7 +227,7 @@ func (p *Popcan) DeletePhone(ctx context.Context, id string) error {
 
 // StartPhone backs the phone up in the background and answers the backup that began.
 func (p *Popcan) StartPhone(ctx context.Context) (BackupItem, error) {
-	if err := p.s.turn(ctx); err != nil {
+	if err := p.s.first(ctx); err != nil {
 		return BackupItem{}, err
 	}
 	err, id := ErrInvalid, ""
@@ -264,9 +266,13 @@ func (p *Popcan) WeeklyDue(ctx context.Context) (bool, error) {
 
 func (p *Popcan) lastWeekly(ctx context.Context) (time.Time, error) {
 	rows, err := p.q.BackupItemsDone(ctx, db.BackupItemsDoneParams{Thing: ThingPhone, Limit: maxRows})
+	if err != nil {
+		return time.Time{}, err
+	}
+	whole, _, err := p.lies(ctx, rows)
 	for _, r := range rows {
-		if r.Trigger == triggerWeekly {
-			return time.UnixMilli(r.CreatedAt), nil
+		if r.Trigger == triggerWeekly && whole[r.ID] {
+			return time.UnixMilli(r.CreatedAt), err
 		}
 	}
 	return time.Time{}, err
@@ -278,7 +284,7 @@ func (p *Popcan) CreateWeekly(ctx context.Context) (BackupItem, error) {
 
 // phoneNow answers a finished backup also beside an error, when the phone did not come back in time.
 func (p *Popcan) phoneNow(ctx context.Context, trigger, label string) (BackupItem, error) {
-	if err := p.s.turn(ctx); err != nil {
+	if err := p.s.first(ctx); err != nil {
 		return BackupItem{}, err
 	}
 	defer p.kick()
@@ -437,18 +443,22 @@ func (p *Popcan) keepPhone(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	whole, free, err := p.lies(ctx, rows)
+	if err != nil {
+		return err
+	}
 	now := p.s.now()
 	var goes, weekly []string
 	var times []time.Time
 	for _, r := range rows {
 		at := time.UnixMilli(r.CreatedAt)
 		switch {
-		case r.Pinned != 0 || at.After(now):
+		case r.Pinned != 0 || at.After(now) || !free[r.ID]:
 		case r.Trigger == triggerUpdate || r.Trigger == triggerRestore:
 			if now.Sub(at) >= passingKeep {
 				goes = append(goes, r.ID)
 			}
-		case r.Trigger == triggerWeekly && plan.Preset != presetOff:
+		case r.Trigger == triggerWeekly && whole[r.ID] && plan.Preset != presetOff:
 			weekly, times = append(weekly, r.ID), append(times, at.In(now.Location()))
 		}
 	}
@@ -491,10 +501,16 @@ func (p *Popcan) PhoneStatus(ctx context.Context) BackupStatus {
 	st.Running = p.s.Running()
 	if x := p.phone(); x != nil {
 		st.DevicesReady = true
+		p.mu.Lock()
+		needed := ""
+		if p.ph.last != nil {
+			needed = p.ph.last.Ref
+		}
+		p.mu.Unlock()
 		if list, err := x.Volumes(ctx); err == nil {
 			for _, v := range list {
-				if v.Update && p.s.now().Sub(v.Created) < passingKeep && (st.WayBack == nil || v.Created.Unix() > st.WayBack.Created) {
-					st.WayBack = &BackupWayBack{ID: v.Ref, Created: v.Created.Unix(), Until: v.Created.Add(passingKeep).Unix()}
+				if v.Update && (p.s.now().Sub(v.Created) < passingKeep || v.Ref == needed) && (st.WayBack == nil || v.Created.Unix() > st.WayBack.Created) {
+					st.WayBack = &BackupWayBack{ID: v.Ref, Created: v.Created.Unix(), Until: max(v.Created.Add(passingKeep).Unix(), p.s.now().Unix())}
 				}
 			}
 		}
@@ -543,8 +559,8 @@ func (p *Popcan) RestorePhone(ctx context.Context, id, place string) (BackupRest
 			return BackupRestoreState{}, ErrNotFound
 		}
 		p.mu.Lock()
-		if l := p.ph.last; l != nil && l.ID == id && l.Ref != "" {
-			open.Ref, open.Making = l.Ref, false
+		if l := p.ph.last; l != nil && l.ID == id {
+			open.Ref = l.Ref
 		}
 		p.mu.Unlock()
 	} else {
@@ -555,12 +571,18 @@ func (p *Popcan) RestorePhone(ctx context.Context, id, place string) (BackupRest
 		if !slices.ContainsFunc(list, func(v PhoneVolume) bool { return v.Ref == id && v.Update }) {
 			return BackupRestoreState{}, ErrNotFound
 		}
-		open.Ref, open.Making = id, false
+		open.Ref = id
 	}
-	if err := p.s.turn(ctx); err != nil {
+	if err := p.s.first(ctx); err != nil {
 		return BackupRestoreState{}, err
 	}
-	err := p.able(ctx)
+	p.mu.Lock()
+	open.Half = p.ph.last != nil && p.ph.last.Half
+	p.mu.Unlock()
+	var err error
+	if open.Ref == "" {
+		err = p.able(ctx)
+	}
 	if err == nil {
 		err = p.order(open)
 	}
@@ -581,10 +603,7 @@ func (p *Popcan) RestorePhone(ctx context.Context, id, place string) (BackupRest
 // bringPhone answers false when the phone goes on with the restore by itself and keeps the turn for it.
 func (p *Popcan) bringPhone(ctx context.Context, l lastRestore, it db.BackupItem, spot db.BackupSpotsOfRow) bool {
 	x := p.phone()
-	var err error
-	if l.Making {
-		err = p.fetchPhone(ctx, &l, it, spot)
-	}
+	err := p.fetchPhone(ctx, &l, it, spot)
 	if err == nil {
 		if err = x.Restore(ctx, l.Ref); errors.Is(err, fleet.ErrHalf) && p.hand() {
 			return false
@@ -611,31 +630,58 @@ func (p *Popcan) hand() bool {
 	return p.ph.handed
 }
 
-// fetchPhone fills a volume with a backup while the phone goes on, after a backup of what is there now.
+// fetchPhone backs up what is there now and fills a volume with a backup while the phone goes on, unless a try before
+// left one.
 func (p *Popcan) fetchPhone(ctx context.Context, l *lastRestore, it db.BackupItem, spot db.BackupSpotsOfRow) error {
 	x := p.phone()
 	now, err := x.Size(ctx)
 	if err != nil {
 		now = 0
 	}
-	more := it.Size + max(it.Size-now, 0)
-	if free := p.s.freeBytes(); free > 0 && free < more+spare {
+	more := max(it.Size-now, 0)
+	if l.Ref == "" {
+		more += it.Size
+	}
+	if free := p.s.freeBytes(); more > 0 && free > 0 && free < more+spare {
 		return errNoRoom
 	}
-	if err := p.phoneRoom(ctx, more); err != nil {
-		l.CopySkipped = TroubleOf(err)
-	} else if id, err := p.record(ctx, ThingPhone, triggerRestore, ""); err != nil {
-		l.CopySkipped = TroubleOf(err)
-	} else if err := p.makePhone(ctx, id, triggerRestore, ""); err != nil && !errors.Is(err, fleet.ErrNotRunning) {
-		l.CopySkipped = TroubleOf(err)
-	} else {
-		l.Copy = id
+	// A phone whose data is not whole has nothing worth a backup.
+	if l.CopySkipped = TroubleDamaged; !l.Half {
+		l.Copy, l.CopySkipped = p.phoneFirst(ctx, more)
 	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	p.step("phone copied first")
-	said := p.doing(BackupWork{Kind: "restore", Thing: ThingPhone, Backup: it.ID, Place: spot.Place})
+	said := p.doing(BackupWork{Kind: "restore", Thing: ThingPhone, Backup: l.ID, Place: spot.Place})
+	if l.Ref == "" {
+		if err := p.unpackPhone(ctx, l, it, spot, said); err != nil {
+			return err
+		}
+	}
+	l.Making = false
+	err = p.order(*l)
+	p.step("volume whole")
+	return err
+}
+
+// phoneFirst backs up what a restore replaces. The restore goes on without it and says why.
+func (p *Popcan) phoneFirst(ctx context.Context, more int64) (id string, skipped BackupTrouble) {
+	err := p.phoneRoom(ctx, more)
+	if err == nil {
+		id, err = p.record(ctx, ThingPhone, triggerRestore, "")
+	}
+	if err == nil {
+		err = p.makePhone(ctx, id, triggerRestore, "")
+	}
+	if err != nil && !errors.Is(err, fleet.ErrNotRunning) {
+		return "", TroubleOf(err)
+	}
+	return id, ""
+}
+
+func (p *Popcan) unpackPhone(ctx context.Context, l *lastRestore, it db.BackupItem, spot db.BackupSpotsOfRow, said func(engine.Progress)) error {
+	x := p.phone()
 	var peer *uint32
 	if it.Peer >= 0 {
 		peer = new(uint32(it.Peer))
@@ -657,11 +703,6 @@ func (p *Popcan) fetchPhone(ctx context.Context, l *lastRestore, it db.BackupIte
 		})
 	}
 	p.step("volume filled")
-	if err == nil {
-		l.Making = false
-		err = p.order(*l)
-		p.step("volume whole")
-	}
 	if err != nil && p.s.life.Err() == nil {
 		_ = x.Drop(context.WithoutCancel(ctx), ref)
 		l.Ref = ""
@@ -681,6 +722,7 @@ func (p *Popcan) closePhone(l lastRestore, err error) {
 	if errors.Is(err, fleet.ErrGivenUp) {
 		l.Error = TroubleInterrupted
 	}
+	l.Half = err != nil && (l.Half || errors.Is(err, fleet.ErrHalf))
 	p.ph.order, p.ph.last, p.ph.tidied = nil, &l, time.Time{}
 	if err := writeNote(p.lastFile(), l, p.s.sync, p.s.rename); err != nil {
 		_ = os.Remove(p.lastFile())
@@ -690,6 +732,10 @@ func (p *Popcan) closePhone(l lastRestore, err error) {
 // RestoreEnded is told by the phone how a copy was put back, before the phone forgets the work.
 func (p *Popcan) RestoreEnded(_ context.Context, ref string, err error) {
 	p.mu.Lock()
+	if p.ph.order == nil && errors.Is(err, fleet.ErrHalf) && (p.ph.last == nil || p.ph.last.Ref != ref) {
+		// An update that could not go back is told like a restore, since only that helps.
+		p.closePhone(lastRestore{ID: ref, Ref: ref}, err)
+	}
 	if p.ph.order == nil || p.ph.order.Ref != ref {
 		p.mu.Unlock()
 		return

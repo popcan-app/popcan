@@ -17,7 +17,7 @@ type lastRestore struct {
 	Open bool `json:"open,omitempty"`
 	// Ref is the copy that is put back. It stays after a restore that failed, for another try.
 	Ref string `json:"ref,omitempty"`
-	// Making says that the copy is not whole yet.
+	// Making says that the phone was not asked yet, and that Ref may not be whole.
 	Making bool `json:"making,omitempty"`
 }
 

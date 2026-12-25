@@ -468,20 +468,9 @@ func (p *Popcan) keep(ctx context.Context) error {
 	if plan.Preset == presetOff {
 		return nil
 	}
-	names := make([]string, 0, len(rows))
-	for _, r := range rows {
-		names = append(names, r.ID)
-	}
-	whole, free := map[string]bool{}, map[string]bool{}
-	for part := range slices.Chunk(names, 500) {
-		spots, err := p.q.BackupSpotsOf(ctx, part)
-		if err != nil {
-			return err
-		}
-		for _, s := range spots {
-			whole[s.BackupID] = whole[s.BackupID] || s.State == spotDone || s.State == spotKept
-			free[s.BackupID] = free[s.BackupID] || s.State != spotKept
-		}
+	whole, free, err := p.lies(ctx, rows)
+	if err != nil {
+		return err
 	}
 	now := p.s.now()
 	var counted []string
@@ -502,6 +491,26 @@ func (p *Popcan) keep(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// lies says which backups are whole in some place, and which can be deleted in some place.
+func (p *Popcan) lies(ctx context.Context, rows []db.BackupItem) (whole, free map[string]bool, err error) {
+	names := make([]string, 0, len(rows))
+	for _, r := range rows {
+		names = append(names, r.ID)
+	}
+	whole, free = map[string]bool{}, map[string]bool{}
+	for part := range slices.Chunk(names, 500) {
+		spots, err := p.q.BackupSpotsOf(ctx, part)
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, s := range spots {
+			whole[s.BackupID] = whole[s.BackupID] || s.State == spotDone || s.State == spotKept
+			free[s.BackupID] = free[s.BackupID] || s.State != spotKept
+		}
+	}
+	return whole, free, nil
 }
 
 func endOfNextDay(t time.Time) time.Time {

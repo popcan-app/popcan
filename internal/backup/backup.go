@@ -58,12 +58,15 @@ type Service struct {
 	short   bool
 	queue   int
 	changed chan struct{}
-	bg      sync.WaitGroup
-	rename  func(from, to string) error
-	sync    func(path string) error
-	life    context.Context //nolint:containedctx // what runs in the background ends with the service
-	stop    context.CancelFunc
-	free    func() (int64, error)
+	// cut ends work on a place elsewhere, which begins again later. ending says that it was used.
+	cut    func()
+	ending bool
+	bg     sync.WaitGroup
+	rename func(from, to string) error
+	sync   func(path string) error
+	life   context.Context //nolint:containedctx // what runs in the background ends with the service
+	stop   context.CancelFunc
+	free   func() (int64, error)
 }
 
 func New(sqldb *sql.DB, q *db.Queries, dataDir string, now func() time.Time) *Service {
@@ -124,6 +127,23 @@ func (s *Service) turn(ctx context.Context) error {
 	return nil
 }
 
+// first is turn for work that must not wait for a slow place: it cuts off what goes on there.
+func (s *Service) first(ctx context.Context) error {
+	s.mu.Lock()
+	if s.running && s.cut != nil {
+		s.cut()
+		s.short, s.ending, s.cut = true, true, nil
+	}
+	s.mu.Unlock()
+	return s.turn(ctx)
+}
+
+func (s *Service) cuttable(cut func()) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.cut = cut
+}
+
 // shortTurn takes the turn for a piece nobody asked for, unless somebody waits.
 func (s *Service) shortTurn() bool {
 	s.mu.Lock()
@@ -139,6 +159,9 @@ func (s *Service) shortTurn() bool {
 func (s *Service) named() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.ending {
+		return
+	}
 	s.short = false
 	s.tell()
 }
@@ -151,7 +174,7 @@ func (s *Service) tell() {
 
 func (s *Service) end() {
 	s.mu.Lock()
-	s.running, s.short = false, false
+	s.running, s.short, s.ending, s.cut = false, false, false, nil
 	s.tell()
 	s.mu.Unlock()
 }
