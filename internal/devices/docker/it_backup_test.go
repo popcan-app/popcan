@@ -28,6 +28,9 @@ import (
 	"time"
 
 	backup "github.com/popcan-app/popcan/internal/backup/engine"
+	"github.com/popcan-app/popcan/internal/backup/engine/restic"
+	"github.com/popcan-app/popcan/internal/backup/enginetest"
+	"github.com/popcan-app/popcan/internal/backup/places"
 	"github.com/popcan-app/popcan/internal/backup/sftp/sftptest"
 )
 
@@ -473,5 +476,89 @@ func TestITBackupStopsAndIsSwept(t *testing.T) {
 	<-ended
 	if n := itContainers(t, b); n != 0 {
 		t.Fatalf("%d containers stay after the sweep", n)
+	}
+}
+
+func TestITResticIsAnEngine(t *testing.T) {
+	b := itBackups(t, "it-engine")
+	t.Setenv("TMPDIR", itFolder(t, "engine"))
+	enginetest.Run(t, func(t *testing.T) enginetest.Fixture { return enginetest.Folders(t, restic.New(b)) })
+}
+
+func itS3(t *testing.T) places.Place {
+	t.Helper()
+	at := net.JoinHostPort(itAddress(t), "7070")
+	c := exec.CommandContext(t.Context(), "versitygw", "--quiet", "--region", "home", "--port", at, "posix", itFolder(t, "s3"))
+	c.Env = append(os.Environ(), "ROOT_ACCESS_KEY=testkey", "ROOT_SECRET_KEY=testsecret")
+	if err := c.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = c.Process.Kill()
+		_ = c.Wait()
+	})
+	for range 200 {
+		if raw, err := net.DialTimeout("tcp", at, time.Second); err == nil {
+			_ = raw.Close()
+			return places.Place{Name: "S3", Kind: places.KindS3, Address: "http://" + at, Region: "home", Bucket: "copies", AccessKey: "testkey", Secret: backup.NewSecret("testsecret")}
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatal("versitygw does not listen")
+	return places.Place{}
+}
+
+func itSFTP(t *testing.T) places.Place {
+	t.Helper()
+	s := sftptest.Serve(t, itAddress(t), func(rw io.ReadWriter) {
+		c := exec.Command("/usr/lib/ssh/sftp-server")
+		c.Stdin, c.Stdout = rw, rw
+		_ = c.Run()
+	})
+	return places.Place{Name: "NAS", Kind: places.KindSFTP, Host: s.Host, Port: s.Port, User: s.User, HostKey: s.HostKey, Password: s.Password, Folder: itFolder(t, "nas")}
+}
+
+func TestITResticAtEveryKindOfPlace(t *testing.T) {
+	b := itBackups(t, "it-kinds")
+	root := itFolder(t, "kinds")
+	t.Setenv("TMPDIR", root)
+	o := places.Options{Keys: filepath.Join(root, "backup-keys"), Areas: filepath.Join(root, "areas"), Disks: filepath.Join(root, "disks")}
+	if err := os.MkdirAll(filepath.Join(o.Disks, "usb"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	book, err := places.Open(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, key := restic.New(b), backup.NewSecret("the common key")
+	trip := func(t *testing.T, p places.Place, hint string) {
+		t.Helper()
+		a, err := book.Area(t.Context(), p, "popcan", key, hint)
+		if err != nil {
+			t.Fatal(err)
+		}
+		enginetest.Trip(t, e, a)
+		if err := book.Hold(t.Context(), e, a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Run("here", func(t *testing.T) { trip(t, book.List()[0], "") })
+	for name, p := range map[string]places.Place{"disk": {Name: "USB disk", Kind: places.KindDisk, Folder: "usb"}, "sftp": itSFTP(t), "s3": itS3(t)} {
+		t.Run(name, func(t *testing.T) {
+			var got places.Tried
+			at := time.Now()
+			p, err := book.Save(t.Context(), p, func(ctx context.Context, p places.Place) (err error) {
+				got, err = book.Try(ctx, e, p, places.Trial{Thing: "popcan", Key: key})
+				return err
+			})
+			if err != nil || !got.Made || got.KeepsAll {
+				t.Fatalf("%+v %v", got, err)
+			}
+			t.Log("the test of the place took", time.Since(at).Round(10*time.Millisecond))
+			trip(t, p, got.Hint)
+		})
+	}
+	if n := itContainers(t, b); n != 0 {
+		t.Errorf("%d containers stay", n)
 	}
 }

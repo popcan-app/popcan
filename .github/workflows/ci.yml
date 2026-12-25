@@ -201,7 +201,7 @@ jobs:
       - run: mise exec -- make vuln
 
   podman:
-    name: agents on Podman ${{ matrix.arch }} (${{ matrix.part }})
+    name: Podman ${{ matrix.arch }} (${{ matrix.part }})
     if: github.event_name != 'schedule' || github.event.schedule == '23 2 * * *'
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
     permissions:
@@ -211,12 +211,20 @@ jobs:
       fail-fast: false
       matrix:
         arch: [amd64, arm64]
-        part: [shell, workspace]
+        part: [shell, workspace, backup, restic]
         include:
           - part: shell
             tests: ^TestITShell
           - part: workspace
             tests: ^TestITWorkspaceIsData$
+          - part: backup
+            tests: ^TestITBackup
+            tools: http:versitygw
+            script: it-backup.sh
+          - part: restic
+            tests: ^TestITRestic
+            tools: http:versitygw
+            script: it-backup.sh
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -225,13 +233,14 @@ jobs:
       - uses: ./popcan/.github/actions/setup
         with:
           name: podman
-          tools: go
+          tools: go ${{ matrix.tools }}
       - name: Podman as host/ sets it up
         run: bash scripts/ci-podman.sh podman
-      - name: attacks on the ${{ matrix.part }} of external agents
+      - name: tests of the ${{ matrix.part }}
         env:
           TESTS: ${{ matrix.tests }}
-        run: mise exec go -- bash scripts/it-podman.sh "$TESTS"
+          SCRIPT: ${{ matrix.script || 'it-podman.sh' }}
+        run: mise exec go ${{ matrix.tools }} -- bash "scripts/$SCRIPT" "$TESTS"
       - name: the shell's limits on crun, where no process can end another
         if: matrix.part == 'shell'
         run: |
