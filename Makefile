@@ -13,7 +13,7 @@ SHARDS ?= 4
 
 .PHONY: clean-web release check check-fast go-check ts-check lint vet test cross build fmt fuzz vuln work formula it-podman it-phone \
 	install fmt-check ts-lint typecheck ts-test vendor-check label translations agents gen gen-check web it network \
-	go-licences web-licences licence-check e2e load test-shard test-full race-proof files-check
+	go-licences web-licences licence-check e2e load test-shard test-full race-proof files-check strings-check
 
 # The panel's build fills folders that Go embeds, so only what comes after it runs side by side.
 check: clean-web gen-check licence-check vendor-check formula
@@ -23,7 +23,7 @@ files-check: clean-web gen-check ts-check licence-check vendor-check formula
 
 go-check: lint vet test cross build
 
-ts-check: fmt-check ts-lint typecheck ts-test
+ts-check: fmt-check ts-lint typecheck ts-test strings-check
 
 check-fast:
 	GOFLAGS="$(GOFLAGS) $(RACE_FLAGS)" bash scripts/check-fast.sh
@@ -140,6 +140,9 @@ typecheck: node_modules
 
 ts-test: node_modules
 	$(BUN) run test
+
+strings-check: node_modules
+	$(BUN) scripts/unused-strings.ts
 
 vendor-check:
 	bash scripts/label.sh check
