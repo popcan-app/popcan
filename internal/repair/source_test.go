@@ -303,6 +303,7 @@ func TestARepairThatDidNotDoItsWorkIsTriedAgainAfterADay(t *testing.T) {
 		b := newSourceBench(t, "")
 		b.shown.Store(false)
 		failed := b.claim()
+		b.quiet("nobody sees the source")
 		b.shown.Store(true)
 		if err := b.st.Q.InsertRepair(t.Context(), db.InsertRepairParams{
 			ID: "rep_cut", Skill: "promo", Ref: failed.Ref, Signature: failed.Failure.Signature(), Tree: failed.Failure.TreeHash, Run: failed.ID, Status: repair.StatusRunning, CreatedAt: b.clock.now().Unix(),
