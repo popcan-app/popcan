@@ -32,17 +32,22 @@ type Config struct {
 }
 
 // PagesListen is where published pages are served: the panel's address, one port up.
-func (c Config) PagesListen() (string, error) {
+func (c Config) PagesListen() (string, error) { return c.above(1) }
+
+// AppsListen is where the pages of server apps are served, one port above that.
+func (c Config) AppsListen() (string, error) { return c.above(2) }
+
+func (c Config) above(by int) (string, error) {
 	host, port, err := net.SplitHostPort(c.Listen)
 	if err != nil {
 		return "", ErrInvalid
 	}
 	n, err := strconv.Atoi(port)
-	if err != nil || n < 0 || n >= 65535 {
+	if err != nil || n < 0 || n > 65535-by {
 		return "", ErrInvalid
 	}
 	if n != 0 {
-		n++
+		n += by
 	}
 	return net.JoinHostPort(host, strconv.Itoa(n)), nil
 }

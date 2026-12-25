@@ -1,4 +1,4 @@
-// Package door is the contract of the way from a browser to the page of a server app.
+// Package door is the way from a browser to the page of a server app: a port of its own that lets in whom the panel let in.
 package door
 
 import (
@@ -59,7 +59,7 @@ type Visitor struct {
 	Person  string
 }
 
-// Rights answers nil, ErrClosed or ErrSignedOut as it is at this moment. It is asked on every request and again while a
+// Rights answers nil, ErrNoApp, ErrClosed or ErrSignedOut as it is at this moment. It is asked on every request and again while a
 // connection stays open.
 type Rights interface {
 	May(ctx context.Context, v Visitor, app string) error

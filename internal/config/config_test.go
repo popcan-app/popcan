@@ -48,3 +48,12 @@ func TestPagesAreOnePortUp(t *testing.T) {
 		}
 	}
 }
+
+func TestAppsAreTwoPortsUp(t *testing.T) {
+	for listen, want := range map[string]string{":8080": ":8082", "127.0.0.1:9000": "127.0.0.1:9002", ":0": ":0", ":65534": "", "nope": ""} {
+		got, err := Config{Listen: listen}.AppsListen()
+		if got != want || (err != nil) != (want == "") {
+			t.Errorf("%s: %q %v", listen, got, err)
+		}
+	}
+}

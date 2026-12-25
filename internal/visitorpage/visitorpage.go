@@ -33,6 +33,7 @@ type notice struct {
 	Style             template.CSS
 	Title, Text, Line string
 	Again             bool
+	Button, Href      string
 }
 
 var page = template.Must(template.New("notice").Parse(`<!doctype html>
@@ -54,6 +55,7 @@ div { display: grid; justify-items: center; gap: 1rem; width: 100%; max-width: 3
 <h1>{{.Title}}</h1>
 <p class="soft">{{.Text}}</p>
 {{if .Again}}<a class="solid" href="">Try again</a>
+{{else if .Button}}<a class="solid" href="{{.Href}}">{{.Button}}</a>
 {{end}}</div>
 </main></body>
 </html>
@@ -79,7 +81,7 @@ var (
 	})
 	resting = draw(notice{
 		Title: "Not available right now", Text: "This page cannot be shown at the moment. Please try again later.", Again: true,
-		Line: "M-2000 48H50c36 0 34 30 70 30s34-30 70-30H2240",
+		Line: pause,
 	})
 )
 
@@ -114,4 +116,12 @@ func Busy(w http.ResponseWriter, after time.Duration) {
 func Resting(w http.ResponseWriter) {
 	w.Header().Set("Retry-After", "60")
 	send(w, http.StatusServiceUnavailable, resting)
+}
+
+const pause = "M-2000 48H50c36 0 34 30 70 30s34-30 70-30H2240"
+
+// Say draws a notice of the caller's own words, such as why an app cannot be opened. An
+// empty href leads to the same page again, no button to nowhere.
+func Say(w http.ResponseWriter, status int, title, text, button, href string) {
+	send(w, status, draw(notice{Title: title, Text: text, Line: pause, Button: button, Href: href}))
 }

@@ -1,0 +1,174 @@
+package door
+
+import (
+	"context"
+	"crypto/tls"
+	"errors"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"net/http/httputil"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/auth"
+)
+
+const (
+	dialWait       = 10 * time.Second
+	maxAnswerHeads = 256 << 10
+)
+
+type gateKey struct{}
+
+func gateOf(r *http.Request) gate {
+	g, _ := r.Context().Value(gateKey{}).(gate)
+	return g
+}
+
+// final keeps an app's early answers (1xx) to itself: they would pass the rules for cookies.
+type final struct{ http.ResponseWriter }
+
+func (f final) WriteHeader(status int) {
+	if status >= 200 || status == http.StatusSwitchingProtocols {
+		f.ResponseWriter.WriteHeader(status)
+	}
+}
+
+func (f final) Unwrap() http.ResponseWriter { return f.ResponseWriter }
+
+func (d *Door) newProxy() *httputil.ReverseProxy {
+	return &httputil.ReverseProxy{
+		Rewrite:        d.out,
+		ModifyResponse: d.back,
+		FlushInterval:  -1,
+		ErrorLog:       log.New(io.Discard, "", 0),
+		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
+			p := gateOf(r).page
+			p.State = Failing
+			if errors.Is(err, ErrAway) {
+				p.State = Away
+			}
+			closed(w, p)
+		},
+		Transport: &http.Transport{
+			DialContext:            d.dial,
+			TLSClientConfig:        &tls.Config{InsecureSkipVerify: true}, //nolint:gosec // the pipe leads to one container, whose certificate is its own
+			DisableCompression:     true,
+			MaxIdleConns:           256,
+			MaxIdleConnsPerHost:    16,
+			IdleConnTimeout:        time.Minute,
+			MaxResponseHeaderBytes: maxAnswerHeads,
+		},
+	}
+}
+
+// What an app may take for the word of a proxy: who somebody is, where they are, what they ask for.
+var (
+	foreignHeads    = []string{"forwarded", "x-real-ip", "x-client-ip", "x-cluster-client-ip", "true-client-ip", "proxy", "te", "trailer"}
+	foreignPrefixes = []string{"x-forwarded", "cf-", "remote-", "x-remote-", "x-auth-", "x-authentik-", "x-webauth-", "x-original-", "x-rewrite-", "x-ssl-", "ssl-client-", "tailscale-"}
+)
+
+// foreignHead reads _ as -, as many servers do.
+func foreignHead(name string) bool {
+	name = strings.ReplaceAll(strings.ToLower(name), "_", "-")
+	return slices.Contains(foreignHeads, name) || slices.ContainsFunc(foreignPrefixes, func(p string) bool { return strings.HasPrefix(name, p) })
+}
+
+func (d *Door) out(pr *httputil.ProxyRequest) {
+	g, out := gateOf(pr.In), pr.Out
+	web := g.page.Web
+	scheme, host := "http", strings.TrimPrefix(strings.TrimPrefix(g.address, "https://"), "http://")
+	if web.TLS {
+		scheme = "https"
+	}
+	out.URL.Scheme, out.URL.Host = scheme, net.JoinHostPort(web.Service+"."+g.page.App, strconv.Itoa(web.Port))
+	out.URL.RawQuery = pr.In.URL.RawQuery
+	out.Host = host
+	if web.Host != "" {
+		out.Host = web.Host
+	}
+	out.Trailer = nil
+	for name := range out.Header {
+		if foreignHead(name) {
+			delete(out.Header, name)
+		}
+	}
+	if out.Method != http.MethodGet || !strings.EqualFold(out.Header.Get("Upgrade"), "websocket") || out.ContentLength != 0 {
+		out.Header.Del("Upgrade")
+		out.Header.Del("Connection")
+	}
+	if mine := d.own.pass(browserOf(g), pr.In.Header.Values("Cookie")); mine != "" {
+		out.Header.Set("Cookie", mine)
+	} else {
+		out.Header.Del("Cookie")
+	}
+	if g.client.IsValid() {
+		out.Header.Set("X-Forwarded-For", g.client.String())
+	}
+	proto, _, _ := strings.Cut(g.address, "://")
+	out.Header.Set("X-Forwarded-Proto", proto)
+	out.Header.Set("X-Forwarded-Host", host)
+}
+
+func (d *Door) back(res *http.Response) error {
+	g, h := gateOf(res.Request), res.Header
+	h.Del("Clear-Site-Data")
+	h.Del("Alt-Svc")
+	set := h.Values("Set-Cookie")
+	h.Del("Set-Cookie")
+	for _, line := range set {
+		if name, value, line, ok := ofApp(line, g.secure); ok {
+			d.own.note(browserOf(g), name, value)
+			h.Add("Set-Cookie", line)
+		}
+	}
+	return nil
+}
+
+// browserOf is one browser in one app, or nothing when nobody signed in.
+func browserOf(g gate) string {
+	if g.anyone {
+		return ""
+	}
+	return g.page.App + "\n" + auth.HashToken(g.visitor.Session)
+}
+
+func (d *Door) dial(ctx context.Context, _, address string) (net.Conn, error) {
+	host, port, err := net.SplitHostPort(address)
+	if err != nil {
+		return nil, err
+	}
+	n, err := strconv.Atoi(port)
+	dot := strings.LastIndexByte(host, '.')
+	if err != nil || dot < 0 {
+		return nil, &url.Error{Op: "dial", URL: address, Err: net.InvalidAddrError("not of an app")}
+	}
+	ctx, done := context.WithTimeout(ctx, dialWait)
+	defer done()
+	c, err := d.o.Dialer.Dial(ctx, host[dot+1:], host[:dot], n)
+	if err != nil {
+		return nil, err
+	}
+	return &idleConn{Conn: c, idle: d.idle}, nil
+}
+
+// idleConn ends when nothing went either way for a while.
+type idleConn struct {
+	net.Conn
+	idle time.Duration
+}
+
+func (c *idleConn) Read(b []byte) (int, error) {
+	_ = c.SetDeadline(time.Now().Add(c.idle))
+	return c.Conn.Read(b)
+}
+
+func (c *idleConn) Write(b []byte) (int, error) {
+	_ = c.SetDeadline(time.Now().Add(c.idle))
+	return c.Conn.Write(b)
+}

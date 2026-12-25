@@ -1,0 +1,300 @@
+package door
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"log/slog"
+	"net/http"
+	"net/http/httputil"
+	"net/netip"
+	"net/url"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
+	"github.com/popcan-app/popcan/internal/store/db"
+	"github.com/popcan-app/popcan/internal/visitorpage"
+)
+
+const (
+	// MaxPerApp is how many requests and open connections one app has at a time.
+	MaxPerApp = 240
+	recheck   = 30 * time.Second
+	idle      = 5 * time.Minute
+)
+
+type Options struct {
+	Q      *db.Queries
+	Names  Names
+	Apps   Apps
+	Rights Rights
+	Dialer Dialer
+	// Panel is the address of the panel, or nothing.
+	Panel func(ctx context.Context) string
+	On    func(ctx context.Context) bool
+	Now   func() time.Time
+	Log   *slog.Logger
+}
+
+// Door is the whole port: it knows no route and no cookie of the panel.
+type Door struct {
+	o     Options
+	codes codes
+	own   ownCookies
+	proxy *httputil.ReverseProxy
+
+	recheck, idle time.Duration
+	most          int
+
+	mu   sync.Mutex
+	busy map[string]int
+}
+
+var _ Service = (*Door)(nil)
+
+func New(o Options) *Door {
+	d := &Door{o: o, recheck: recheck, idle: idle, most: MaxPerApp, busy: map[string]int{}}
+	d.proxy = d.newProxy()
+	return d
+}
+
+// Named says whether a host name is one of an app.
+func (d *Door) Named(ctx context.Context, host string) bool {
+	_, ok := d.o.Names.App(ctx, host)
+	return ok
+}
+
+// AddressOf is where the page of an app opens.
+func (d *Door) AddressOf(ctx context.Context, app string) (string, bool) {
+	return d.o.Names.Address(ctx, app)
+}
+
+// gate is one request on its way in.
+type gate struct {
+	page    Page
+	address string
+	secure  bool
+	visitor Visitor
+	// anyone came through without a sign-in, because the app or the path wants it so.
+	anyone bool
+	home   bool
+	path   *url.URL
+	client netip.Addr
+}
+
+func say(w http.ResponseWriter, status int, title, text, button string) {
+	visitorSay(w, status, title, text, button, "")
+}
+
+func visitorSay(w http.ResponseWriter, status int, title, text, button, href string) {
+	visitorpage.Say(w, status, title, text, button, href)
+}
+
+func signedOut(err error) error {
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrSignedOut
+	}
+	return err
+}
+
+func (d *Door) refuse(w http.ResponseWriter, r *http.Request, g gate, err error) {
+	switch {
+	case errors.Is(err, ErrSignedOut):
+		d.ask(w, r, g)
+	case errors.Is(err, ErrClosed):
+		say(w, http.StatusForbidden, "This app is not open to you", "Ask the owner of this server to open "+g.page.Title+" for you.", "Try again")
+	case errors.Is(err, ErrNoApp):
+		nobody(w)
+	default:
+		d.o.Log.Warn("a visitor of an app could not be checked", "app", g.page.App, "error", err)
+		w.Header().Set("Retry-After", "10")
+		say(w, http.StatusServiceUnavailable, "Not available right now", "Please try again in a moment.", "Try again")
+	}
+}
+
+func nobody(w http.ResponseWriter) {
+	say(w, http.StatusMisdirectedRequest, "There is no app here", "Check the address. The app may have another name now, or it was removed.", "")
+}
+
+func closed(w http.ResponseWriter, p Page) {
+	title, text, after := p.Title+" does not work right now", "It started but does not answer as it should. The owner sees why in the panel.", "30"
+	switch p.State {
+	case Starting:
+		title, text, after = p.Title+" is starting", "This can take a few minutes the first time.", "5"
+	case Updating:
+		title, text, after = p.Title+" is being updated", "It is closed meanwhile, so that nothing you write gets lost.", "15"
+	case Stopped:
+		title, text, after = p.Title+" is stopped", "The owner can start it again in the panel.", "60"
+	case Away:
+		title, text, after = p.Title+" cannot be reached", "The machine it runs on does not answer. It may be off or without a connection.", "30"
+	case Open, Failing:
+	}
+	w.Header().Set("Retry-After", after)
+	say(w, http.StatusServiceUnavailable, title, text, "Try again")
+}
+
+func (d *Door) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	if !d.o.On(ctx) {
+		nobody(w)
+		return
+	}
+	app, ok := d.o.Names.App(ctx, api.HostName(r.Host))
+	if !ok {
+		nobody(w)
+		return
+	}
+	at, ok := d.o.Names.Address(ctx, app)
+	if !ok {
+		nobody(w)
+		return
+	}
+	g := gate{page: Page{App: app, Title: app}, address: at, secure: strings.HasPrefix(at, "https://"), path: r.URL, client: api.AddressOf(r), home: fromHome(r, strings.HasPrefix(at, "https://"))}
+	p, err := d.o.Apps.Page(ctx, app)
+	if err != nil {
+		d.refuse(w, r, g, err)
+		return
+	}
+	g.page = p
+	if r.Method == http.MethodConnect || r.Method == http.MethodTrace || !strings.HasPrefix(r.URL.Path, "/") {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if r.URL.Path == inPath {
+		d.enter(w, r, g)
+		return
+	}
+	if r.URL.Path == ownPath || strings.HasPrefix(r.URL.Path, ownPath+"/") {
+		http.NotFound(w, r)
+		return
+	}
+	g.anyone = g.unsigned(p.Web)
+	if !g.anyone {
+		if g.visitor, err = d.visitor(r, g); err == nil {
+			err = d.o.Rights.May(ctx, g.visitor, app)
+		}
+		if err != nil {
+			d.refuse(w, r, g, err)
+			return
+		}
+	}
+	if !g.ownPage(r) {
+		http.Error(w, "this app takes changes only from its own pages", http.StatusForbidden)
+		return
+	}
+	if p.State != Open {
+		closed(w, p)
+		return
+	}
+	if !d.take(app) {
+		w.Header().Set("Retry-After", "10")
+		say(w, http.StatusServiceUnavailable, "A moment, please", p.Title+" has too many open connections.", "Try again")
+		return
+	}
+	defer d.give(app)
+	d.pass(w, r, g)
+}
+
+// unsigned says whether nobody has to sign in here. From outside that needs the owner's yes to "outside" too.
+func (g gate) unsigned(web spec.Web) bool {
+	return (web.SignIn == spec.SignInApp || openPath(web.Open, g.path)) && (web.Outside || g.home)
+}
+
+// openPath takes no path that an app may read in another way than it stands here.
+func openPath(open []string, u *url.URL) bool {
+	p := u.Path
+	if strings.ContainsAny(p, `\%;?#`) || strings.Contains(p, "//") || strings.Contains(strings.ToLower(u.EscapedPath()), "%2f") ||
+		strings.ContainsFunc(p, func(c rune) bool { return c < 0x20 || c == 0x7f }) {
+		return false
+	}
+	for part := range strings.SplitSeq(p, "/") {
+		if part == "." || part == ".." {
+			return false
+		}
+	}
+	return slices.ContainsFunc(open, func(o string) bool { return p == o || strings.HasSuffix(o, "/") && strings.HasPrefix(p, o) })
+}
+
+var shared = netip.MustParsePrefix("100.64.0.0/10")
+
+// fromHome takes an address of a private network. The port speaks no TLS, so an https address has a proxy in front, and
+// one that does not name its visitors, or that nobody trusts, may bring anybody.
+func fromHome(r *http.Request, secure bool) bool {
+	a, p := api.AddressOf(r), api.ProxyOf(r)
+	told := p.Trusted && p.Named
+	direct := !secure && !p.Named && r.Header.Get("X-Forwarded-Proto") == "" && r.Header.Get("Forwarded") == "" && r.Header.Get("Via") == ""
+	return a.IsValid() && (told || direct) && (a.IsPrivate() || a.IsLoopback() || a.IsLinkLocalUnicast() || shared.Contains(a))
+}
+
+// ownPage keeps pages of other addresses, also of a neighbour app, from changing anything in this one with the visitor's
+// cookies. A browser that hides the origin still says that the page is of the same one.
+func (g gate) ownPage(r *http.Request) bool {
+	safe := r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions
+	if safe && len(r.Header.Values("Upgrade")) == 0 || g.anyone && openPath(g.page.Web.Open, g.path) {
+		return true
+	}
+	switch from := r.Header.Values("Origin"); {
+	case len(from) == 1 && from[0] == g.address:
+		return true
+	case len(from) == 0 && g.anyone && r.Header.Get("Sec-Fetch-Site") == "":
+		return true
+	case len(from) == 0 || len(from) == 1 && from[0] == "null":
+		return r.Header.Get("Sec-Fetch-Site") == "same-origin"
+	}
+	return false
+}
+
+func (d *Door) take(app string) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.busy[app] >= d.most {
+		return false
+	}
+	d.busy[app]++
+	return true
+}
+
+func (d *Door) give(app string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.busy[app]--; d.busy[app] <= 0 {
+		delete(d.busy, app)
+	}
+}
+
+// still asks everything again that let a connection in.
+func (d *Door) still(ctx context.Context, g gate) bool {
+	p, err := d.o.Apps.Page(ctx, g.page.App)
+	if err != nil || p.State != Open || !d.o.On(ctx) {
+		return false
+	}
+	if g.anyone {
+		return g.unsigned(p.Web)
+	}
+	return d.o.Rights.May(ctx, g.visitor, g.page.App) == nil
+}
+
+func (d *Door) pass(w http.ResponseWriter, r *http.Request, g gate) {
+	ctx, cut := context.WithCancel(r.Context())
+	defer cut()
+	go func() {
+		t := time.NewTicker(d.recheck)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				if !d.still(ctx, g) {
+					cut()
+					return
+				}
+			}
+		}
+	}()
+	d.proxy.ServeHTTP(final{w}, r.WithContext(context.WithValue(ctx, gateKey{}, g)))
+}

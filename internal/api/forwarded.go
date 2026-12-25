@@ -81,11 +81,16 @@ func peerOf(r *http.Request) netip.Addr { return parseClient(r.RemoteAddr) }
 // VisitorOf is the address a request comes from as far as it is known, for limits only: of IPv6 the network of 64 bits.
 func VisitorOf(r *http.Request) string { return visitorOf(r) }
 
-func visitorOf(r *http.Request) string {
-	a := forwardedOf(r).addr
-	if !a.IsValid() {
-		a = peerOf(r)
+// AddressOf is the address a request comes from as far as it is known, whole.
+func AddressOf(r *http.Request) netip.Addr {
+	if a := forwardedOf(r).addr; a.IsValid() {
+		return a
 	}
+	return peerOf(r)
+}
+
+func visitorOf(r *http.Request) string {
+	a := AddressOf(r)
 	if !a.IsValid() {
 		return ""
 	}

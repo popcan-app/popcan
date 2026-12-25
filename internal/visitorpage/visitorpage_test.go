@@ -37,3 +37,17 @@ func TestTheNotices(t *testing.T) {
 		})
 	}
 }
+
+func TestSay(t *testing.T) {
+	t.Parallel()
+	w := httptest.NewRecorder()
+	Say(w, http.StatusForbidden, "<b>Notes</b> is stopped", "Later.", "Open", "/")
+	if b := w.Body.String(); w.Code != http.StatusForbidden || !strings.Contains(b, "&lt;b&gt;Notes&lt;/b&gt; is stopped</h1>") || !strings.Contains(b, `<a class="solid" href="/">Open</a>`) {
+		t.Fatal(w.Code, b)
+	}
+	w = httptest.NewRecorder()
+	Say(w, http.StatusForbidden, "Notes", "", "", "")
+	if strings.Contains(w.Body.String(), "<a ") {
+		t.Fatal(w.Body.String())
+	}
+}

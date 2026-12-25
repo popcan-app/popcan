@@ -1,0 +1,228 @@
+package door
+
+import (
+	"cmp"
+	"context"
+	"database/sql"
+	"errors"
+	"net/url"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/serverapps"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
+	"github.com/popcan-app/popcan/internal/store/db"
+)
+
+const maxRead = 256
+
+// Stored answers Names, Apps and Rights from the database. Zone is the address below which every app has a name, scheme
+// and host, or nothing. Taken are the host names in it that belong to something else, such as the panel.
+type Stored struct {
+	Q     *db.Queries
+	Zone  func(ctx context.Context) string
+	Taken func(ctx context.Context, host string) bool
+	Now   func() time.Time
+
+	mu   sync.Mutex
+	read map[string]pageOf
+}
+
+type pageOf struct {
+	title string
+	web   *spec.Web
+}
+
+// pageOf reads a plan once: what is behind a hash never changes.
+func (s *Stored) pageOf(ctx context.Context, app, hash string) (pageOf, error) {
+	key := app + "\n" + hash
+	s.mu.Lock()
+	p, ok := s.read[key]
+	s.mu.Unlock()
+	if ok {
+		return p, nil
+	}
+	row, err := s.Q.ServerAppPlanGet(ctx, db.ServerAppPlanGetParams{App: app, Hash: hash})
+	if err != nil {
+		return pageOf{}, err
+	}
+	plan, err := spec.Decode([]byte(row.Plan))
+	if err != nil {
+		return pageOf{}, err
+	}
+	p = pageOf{title: cmp.Or(plan.Title, app), web: plan.Web}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.read == nil || len(s.read) >= maxRead {
+		s.read = map[string]pageOf{}
+	}
+	s.read[key] = p
+	return p, nil
+}
+
+func runs(a db.ServerApp) bool {
+	return a.Plan != "" && a.State != string(serverapps.Draft) && a.State != string(serverapps.Removed)
+}
+
+// labels gives each app with a page one label. The name of an app always wins over a label another one asks for, then
+// the older app wins; who loses is reached by its own name.
+func (s *Stored) labels(ctx context.Context, zone string) (map[string]string, error) {
+	list, err := s.Q.ServerAppList(ctx)
+	if err != nil {
+		return nil, err
+	}
+	slices.SortFunc(list, func(a, b db.ServerApp) int {
+		return cmp.Or(cmp.Compare(a.CreatedAt, b.CreatedAt), strings.Compare(a.ID, b.ID))
+	})
+	used := map[string]bool{}
+	for _, a := range list {
+		used[a.ID] = runs(a)
+	}
+	free := func(label string) bool { return s.Taken == nil || !s.Taken(ctx, label+"."+zone) }
+	out := map[string]string{}
+	for _, a := range list {
+		if !runs(a) {
+			continue
+		}
+		p, err := s.pageOf(ctx, a.ID, a.Plan)
+		if err != nil || p.web == nil {
+			continue
+		}
+		label := p.web.Name
+		if label == "" || used[label] || !free(label) {
+			label = a.ID
+		}
+		if free(label) {
+			used[label], out[label] = true, a.ID
+		}
+	}
+	return out, nil
+}
+
+func (s *Stored) zone(ctx context.Context) (scheme, host, port string) {
+	u, err := url.Parse(s.Zone(ctx))
+	if err != nil || u.Host == "" {
+		return "", "", ""
+	}
+	port = u.Port()
+	if port == "443" && u.Scheme == "https" || port == "80" && u.Scheme == "http" {
+		port = ""
+	}
+	return u.Scheme, api.HostName(u.Host), port
+}
+
+func (s *Stored) App(ctx context.Context, host string) (string, bool) {
+	_, zone, _ := s.zone(ctx)
+	label, ok := strings.CutSuffix(host, "."+zone)
+	if zone == "" || !ok || label == "" || strings.Contains(label, ".") {
+		return "", false
+	}
+	labels, err := s.labels(ctx, zone)
+	if err != nil {
+		return "", false
+	}
+	app, ok := labels[label]
+	return app, ok
+}
+
+func (s *Stored) Address(ctx context.Context, app string) (string, bool) {
+	scheme, zone, port := s.zone(ctx)
+	if zone == "" {
+		return "", false
+	}
+	labels, err := s.labels(ctx, zone)
+	if err != nil {
+		return "", false
+	}
+	for label, id := range labels {
+		if id == app {
+			at := scheme + "://" + label + "." + zone
+			if port != "" {
+				at += ":" + port
+			}
+			return at, true
+		}
+	}
+	return "", false
+}
+
+// busy is what a running job means for a visitor. Until a change stops the old plan, the app works on.
+func busy(j db.ServerJob) (State, bool) {
+	if j.Status != string(serverapps.JobRunning) {
+		return "", false
+	}
+	switch step := serverapps.Step(j.Step); serverapps.JobKind(j.Kind) {
+	case serverapps.Change:
+		return Updating, step == serverapps.StepStop || step == serverapps.StepStart || step == serverapps.StepSwitch
+	case serverapps.Install:
+		return Starting, step != serverapps.StepSweep
+	case serverapps.Start, serverapps.Restart:
+		return Starting, true
+	case serverapps.Stop, serverapps.Remove:
+		return Stopped, true
+	}
+	return "", false
+}
+
+func (s *Stored) Page(ctx context.Context, app string) (Page, error) {
+	a, err := s.Q.ServerAppGet(ctx, app)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && !runs(a) {
+		return Page{}, ErrNoApp
+	}
+	if err != nil {
+		return Page{}, err
+	}
+	p, err := s.pageOf(ctx, a.ID, a.Plan)
+	if err != nil {
+		return Page{}, err
+	}
+	if p.web == nil {
+		return Page{}, ErrNoApp
+	}
+	out := Page{App: app, Title: p.title, Web: *p.web, State: Failing}
+	j, err := s.Q.ServerJobLast(ctx, "app:"+app)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return Page{}, err
+	}
+	if st, ok := busy(j); ok {
+		out.State = st
+		return out, nil
+	}
+	switch serverapps.State(a.State) {
+	case serverapps.Running:
+		out.State = Open
+	case serverapps.Installing:
+		out.State = Starting
+	case serverapps.Stopped:
+		out.State = Stopped
+	}
+	return out, nil
+}
+
+func (s *Stored) May(ctx context.Context, v Visitor, app string) error {
+	now := s.Now().Unix()
+	if v.Person == "" {
+		may, err := s.Q.DoorOwnerMay(ctx, db.DoorOwnerMayParams{App: app, Session: v.Session, Now: now})
+		if err != nil || may != 0 {
+			return err
+		}
+		if _, err := s.Q.ServerAppGet(ctx, app); errors.Is(err, sql.ErrNoRows) {
+			return ErrNoApp
+		}
+		return ErrSignedOut
+	}
+	may, err := s.Q.DoorMemberMay(ctx, db.DoorMemberMayParams{App: app, Session: v.Session, Now: now})
+	if err != nil || may != 0 {
+		return err
+	}
+	switch _, err := s.Q.PersonSessionGet(ctx, db.PersonSessionGetParams{TokenHash: v.Session, Now: now}); {
+	case errors.Is(err, sql.ErrNoRows):
+		return ErrSignedOut
+	case err != nil:
+		return err
+	}
+	return ErrClosed
+}
