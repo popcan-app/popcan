@@ -4220,3 +4220,15 @@ These details were decided by the agent and may be revisited.
 - **Device trees go in such a machine.** They take 83 MB of its `/boot` of 212 MB on arm64, and an update of the kernel failed for want of space. `setup.sh` removes them before and after it installs. After an `apk upgrade` by hand that brought a new kernel they are back, until `setup.sh` runs again.
 - **Rejected: an image of our own.** It would save the 128 MB of the second kernel and the restart, and needs a build for both processors, a place to publish it, and a new one for each fix in Alpine.
 - **Verified** in a Lima VM on arm64 with 4 GB: 84 s from nothing to a server that answers, the phone ready, the kernel installed again twice, and a restart without the device trees that brought the server and the containers of the phone back. **Not verified**: the amd64 image, which the nightly run boots, and the pages in a browser.
+
+## 372. The ground for more than one machine (2026-12-25)
+
+These details were decided by the agent and may be revisited. Nothing of it runs: the switch `machines.enabled` is off, the panel does not show it, and nothing reads it yet.
+
+- **The client of the engine (`internal/engine`) and the network stack behind WireGuard (`internal/wgnet`) are packages of their own**, moved without a change in what they do. The client has its own errors; `internal/devices/docker` turns them into those of `devices`. Three tests of the client moved with it.
+- **One function says how the server reaches its engine** and in which container it runs itself. Five places had a copy.
+- **Code that talks to an engine runs on the machine that has it.** Another machine is reached through the interfaces that exist (`devices.Provider`, `run.Runtime`), never by a client of the engine over the network. Rejected: an address per machine for the engine's client, which would give a machine's whole engine to whoever holds the line.
+- **A closed list of orders and questions** (`internal/machines/wire`) with a number for who is the main machine and one for where a thing is placed. An order has an id, is done once and can be asked again; a question changes nothing. An error crosses the line as a code. What a machine writes down of an order never holds its arguments, because they can hold a token.
+- **A code to join has 80 random bits and 80 bits of the hash of the main machine's key.** The machine knows by it that the right one answers, and both sides make the same temporary WireGuard key and address from it. No handshake of our own.
+- **Tests run the real WireGuard over a network in memory.** Its timers and those of TCP keep the real clock: a try with Go's `testing/synctest` hung, and the network stack parks its goroutines past the calls `synctest` knows. Only what our own code asks for the time gets the clock of the test.
+- **Not verified**: anything between two real machines.

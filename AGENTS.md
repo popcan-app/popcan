@@ -50,6 +50,10 @@ Open work: [docs/PLAN.md](docs/PLAN.md). Run `make check` before considering a c
 - `internal/backup/sftp`: `popcan sidecar sftp`, the SSH connection under restic's SFTP, with the host's key compared; the container restic runs in is `internal/devices/docker/backup.go`
 - `internal/backup/places`: where those backups will go (this server, another disk, SFTP, S3), the files with their secrets, the test of a place, and which server writes to an area
 - `internal/serverapps/compose`, `internal/serverapps/spec`: the strict reader of compose files for server apps, and the plan it makes, the only form later parts see. Nothing uses them yet
+- `internal/serverapps/run`: the contract of what runs server apps on a machine; `internal/serverapps/runtest` is its suite and its fake. Nothing uses it yet
+- `internal/machines`, `internal/machines/wire`: the contract of the machines one Popcan runs on, and all they say to each other: joining, orders, questions, limits, ports; `internal/machines/machinetest` is a main machine and its helpers in one process. Behind `machines.enabled`, which is off and which nothing reads yet
+- `internal/engine`: the client of the container engine; `internal/devices/docker` stands on it
+- `internal/wgnet`: the network stack in this process that WireGuard devices use; the exits stand on it
 - `internal/dialguard`: the named policies for the addresses the server's own outgoing connections may open; a new client that takes an address from anyone picks one (DECISIONS 280)
 - `internal/*`: one package per job; each has a `README.md`
 - `web/`: the panel (React 19, Vite, Tailwind 4); `web/vendor/label` and `web/vendor/translations` are vendored by `scripts/label.sh` and `scripts/translations.sh`; `web/src/api/api.gen.ts` and `openapi.json` are generated
