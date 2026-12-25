@@ -41,6 +41,7 @@ Open work: [docs/PLAN.md](docs/PLAN.md). Run `make check` before considering a c
 - `internal/help`: Ask for help, a one-time link that shows a helper one phone's screen without an account, audited and revocable (DECISIONS 191)
 - `internal/assist`: voice requests through the `fast` role and the owner's own phrases; assist mode's risky steps are in `internal/agent/assist.go` (DECISIONS 188)
 - `internal/fixes`: fixing apps' screens in the mirror: the owner's fixes, guessed labels and recognised screens (DECISIONS 189)
+- `internal/serverlog`: what Popcan logs about its own work, cleaned of secrets and kept for the owner's page (DECISIONS 337)
 - `internal/reach`: the port for published pages and the check of the panel's and the pages' address from the owner's browser (DECISIONS 273); [docs/ACCESS.md](docs/ACCESS.md) is the guide for proxies, tunnels and claude.ai
 - `internal/tunnel`: a tunnel in the owner's own Cloudflare account, made and taken back from the panel, and `fence`, the wall around its helper `cloudflared`, which has no network and reaches the two ports alone (DECISIONS 296)
 - `internal/dialguard`: the named policies for the addresses the server's own outgoing connections may open; a new client that takes an address from anyone picks one (DECISIONS 280)

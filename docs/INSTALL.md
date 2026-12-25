@@ -35,7 +35,7 @@ limactl shell popcan sudo cat /var/log/popcan-setup.log
 
 Open the link with `localhost` in place of the address in it. The ports 8080, 8081 and 20000 (UDP) are forwarded to the Mac, and Podman's socket to `~/.lima/popcan/sock/docker.sock`. The virtual machine sees no folder of the Mac.
 
-**Moving here from another server:** make a backup there and save its key ([Day to day](#day-to-day)). Here, create an owner, put the file `popcan-<id>.tar.gz.pcbk` into `/var/lib/popcan/backups` as `<id>.tar.gz` (make the folder if there is none yet), run `popcan-server`, and restore it in the panel with the saved key. Then run `podman restart popcan`. The phone does not move with it.
+**Moving here from another server:** make a backup there and save its key ([Day to day](#day-to-day)). Here, create an owner, put the file `popcan-<id>.tar.gz.pcbk` into `/var/lib/popcan/backups` (make the folder if there is none yet), run `popcan-server`, and restore it in the panel with the saved key. Then run `podman restart popcan`. The phone does not move with it.
 
 ## Other systems
 
@@ -164,7 +164,7 @@ Keep the port on your home network or behind a VPN such as WireGuard. Do not for
 - `podman exec popcan popcan doctor` checks the host again. With Docker, write `docker` instead of `podman` in the commands here.
 - `podman exec popcan popcan recover-link` prints a one-time link to set a new password.
 - `podman logs popcan` shows the server log; it never contains screen content or secrets.
-- Backups are made in the panel (Backups) into `backups` in the data directory, always encrypted. Save the backup key from that page outside the server. To move to another server, put a downloaded `popcan-<id>.tar.gz.pcbk` into its `backups` folder as `<id>.tar.gz`, restart Popcan and restore it with the saved key; the phone does not move with it.
+- Backups are made in the panel (Backups) into `backups` in the data directory, always encrypted. Save the backup key from that page outside the server. To move to another server, put a downloaded `popcan-<id>.tar.gz.pcbk` into its `backups` folder, restart Popcan and restore it with the saved key; the phone does not move with it.
 
 ## Uninstall
 

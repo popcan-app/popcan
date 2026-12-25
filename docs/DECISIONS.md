@@ -3658,7 +3658,7 @@ The owner approved the drawn screens on 2026-12-25 and decided the first two poi
 - **An own server that is not complete is no connection.** The setup remembers the choice, and `agentReady` says that something is missing.
 - **A dead link says why only to whoever has it**: used, or expired, for 30 days. A guessed link gets neither. After too many wrong passwords the answer says how long to wait.
 - **A browser under a wrong address gets a small page of its own**, and a printed link opens at the server's address in the home network.
-- **One address for the panel**: an old one stops working when a new one is set; the server's address in the home network still opens it.
+- **One address for the panel**: an old one stops working once the new one has been opened (337); the server's address in the home network still opens it.
 - **Not built**: a second step after the password, by the owner's decision.
 - **Not verified**: a real download on Podman and on Docker, real keys of the three providers, and the panel in a browser.
 
@@ -3677,6 +3677,29 @@ The owner approved the drawn screens on 2026-12-25; where they left a question o
 - **Joining**: one question for each pair, not one for each field; no backup before a join by hand, since Take out brings everything back.
 - **Deleting all items skips "Recently deleted"** and asks for a fresh sign-in, because nothing brings them back. The entries Popcan keeps for itself, such as passwords of mailboxes, stay.
 - **Not verified**: the panel in a browser, a real mail provider, and a real phone.
+
+## 337. What the Settings, Address and Backups screens stand on (2026-12-25, amends 179, 272, 273, 274, 286, 296)
+
+The owner approved the drawn screens; the details here follow their written recommendations or were decided by the agent and may be revisited.
+
+- **Popcan restarts itself by ending.** `system-restart` ends the server the way a signal does, and the engine starts the container again. It is offered only when the engine says that it will (`always` or `unless-stopped`); else the answer is `unavailable` and the panel shows the command. It asks for a recent sign-in and waits for no work: with a backup, a restore or work on the phone going on it answers `busy`. Rejected: a helper that starts the container, since that needs more rights than ending.
+- **What a restart stopped is told once, until the next start.** The ending server writes down which runs and chats were at work, and the next one adds those a crash left as running. Nothing is started again by itself.
+- **The server log is a file of Popcan's own** (`logs/server.log`, at most 8 MiB), written beside the standard error output and read by the owner's own session alone, not by tokens. Every line is cleaned of what looks like a secret before it is written. Rejected: reading the engine's log, which holds the setup link and cannot be cleaned. It is in no backup or export and goes with a reset.
+- **One job of service time can be started alone**, and `upkeep-status` keeps how every job ended last, whichever pass that was in. A copy skipped for want of space counts as not done.
+- **Whether only the server itself can open Popcan** is read from how its container was made, not guessed from the request. What cannot be read is `unknown`.
+- **The panel's earlier address goes on working until the owner has opened the new one signed in.** An address that was never opened does not take the place of the one that works, and clearing the address ends the earlier one at once. Until then strangers see the sign-in page under the earlier name as before.
+- **The last check of each address is kept** and counts only for the address it was made for.
+- **The tunnel says what it is doing, since when it connects, which addresses come back, and why the last try failed**, also after a reload. A name that is taken is named by its field.
+- **A key for claude.ai may last as long as it is used**: `whileUsed` moves the end with every use. Only everyday keys have it, and one that gets developer tools loses it.
+- **Backups hold the pictures** of widgets and Wallet (`assets/`), only files named by their SHA-256.
+- **Too little room has a code of its own**, `no-space`, checked before the work and while it goes on. The estimate is a copy of the database and an archive as large as the last one.
+- **A backup runs in the background** and outlives the page that started it. A restart cuts it off, and it is then `interrupted`, without a message to the owner.
+- **A restore backs up first what is here**, keeps that copy until the owner deletes it, and goes on without it when there is no room or no key, and says so. A restore that fails takes its copy away again.
+- **Copies of the phone made before updates have a number of their own**, `backups.keepPhone`, 3 at first and the owner's alone. Those made by hand are never removed by a clean-up, and all copies are one list with sizes and pins.
+- **A downloaded backup is accepted under the name it was downloaded with.** An upload in the panel comes later.
+- **A passkey can be renamed**, and the panel says since when the password is the present one.
+- **Not built**: updating Popcan or the host from the panel, erasing the phone, a second step after the password, a ready Caddy container.
+- **Not verified**: a real restart on Alpine with Podman, a real Cloudflare account, the panel in a browser.
 
 ## 338. Apps thaw with a lease, one live contact per line, codes by address (2026-12-25, amends 85, 100, 319)
 
