@@ -151,8 +151,11 @@ func (s *Service) ForgetUploads(ctx context.Context) error {
 
 // Upload keeps a file for a message that is still being written.
 func (s *Service) Upload(ctx context.Context, by, name string, data []byte) (ChatFile, error) {
-	if by == "" || len(data) == 0 {
+	if by == "" {
 		return ChatFile{}, ErrInvalid
+	}
+	if len(data) == 0 {
+		return ChatFile{}, ErrFileEmpty
 	}
 	if len(data) > MaxFileBytes {
 		return ChatFile{}, ErrFileSize

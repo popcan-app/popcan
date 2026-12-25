@@ -42,6 +42,7 @@ var (
 	ErrSteps      = errors.New("agent: the step limit was reached")
 	ErrRefused    = errors.New("agent: the model declined")
 	ErrStorage    = errors.New("agent: storage failure")
+	ErrFileEmpty  = errors.New("agent: the file is empty")
 	ErrFileGone   = errors.New("agent: an attached file is not there any more; attach it again")
 	ErrFileSize   = fmt.Errorf("agent: a file may have up to %d MiB", MaxFileBytes>>20)
 	ErrFilesFull  = fmt.Errorf("agent: a message takes up to %d files, a chat up to %d files and %d MiB", MaxMessageFiles, MaxChatFiles, MaxChatFileBytes>>20)

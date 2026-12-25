@@ -154,8 +154,11 @@ func TestLimitsOfAttachedFiles(t *testing.T) {
 	if _, err := e.svc.Upload(ctx, "owner", "big", make([]byte, agent.MaxFileBytes+1)); !errors.Is(err, agent.ErrFileSize) {
 		t.Fatal(err)
 	}
-	for _, tc := range []struct{ by, data string }{{"owner", ""}, {"", "x"}} {
-		if _, err := e.svc.Upload(ctx, tc.by, "a", []byte(tc.data)); !errors.Is(err, agent.ErrInvalid) {
+	for _, tc := range []struct {
+		by, data string
+		want     error
+	}{{"owner", "", agent.ErrFileEmpty}, {"", "x", agent.ErrInvalid}} {
+		if _, err := e.svc.Upload(ctx, tc.by, "a", []byte(tc.data)); !errors.Is(err, tc.want) {
 			t.Fatal(err)
 		}
 	}

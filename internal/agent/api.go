@@ -67,7 +67,7 @@ func errHTTP(err error) error {
 		return huma.Error404NotFound("chat not found")
 	case errors.Is(err, ErrConnNotFound):
 		return huma.Error404NotFound("connection not found")
-	case errors.Is(err, ErrInvalid), errors.Is(err, ErrConnInvalid), errors.Is(err, host.ErrCode):
+	case errors.Is(err, ErrInvalid), errors.Is(err, ErrFileEmpty), errors.Is(err, ErrConnInvalid), errors.Is(err, host.ErrCode):
 		return huma.Error422UnprocessableEntity(err.Error())
 	case errors.Is(err, ErrOwnerOnly), errors.Is(err, ErrClientChat):
 		return huma.Error403Forbidden(err.Error())
