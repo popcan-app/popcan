@@ -158,7 +158,7 @@ export function PersonaFields({
   const hiddenBirthday = value.birthdaySensitive === true
   const keepsBirthday = hiddenBirthday && !value.birthday && saved?.birthdaySensitive === true
   const birthday = value.birthday !== undefined || hiddenBirthday
-  const add = (key: PersonaList) => set({ [key]: [...value[key], { id: nextItemId(value), value: "" }] })
+  const add = (key: PersonaList) => set({ [key]: [...value[key], { id: nextItemId(value, saved), value: "" }] })
   const keepsAny =
     keepsBirthday ||
     [...(saved?.emails ?? []), ...(saved?.phones ?? []), ...(saved?.pickups ?? []), ...(saved?.extra ?? [])].some(
@@ -200,7 +200,9 @@ export function PersonaFields({
       <div className={addRow}>
         <AddButton onClick={() => add("emails")}>{t(PERSONA_NAMES.emails)}</AddButton>
         <AddButton onClick={() => add("phones")}>{t(PERSONA_NAMES.phones)}</AddButton>
-        <AddButton onClick={() => set({ addresses: [...value.addresses, { id: nextItemId(value), street: "" }] })}>
+        <AddButton
+          onClick={() => set({ addresses: [...value.addresses, { id: nextItemId(value, saved), street: "" }] })}
+        >
           {t(PERSONA_NAMES.addresses)}
         </AddButton>
         <AddButton onClick={() => add("pickups")}>{t(PERSONA_NAMES.pickups)}</AddButton>

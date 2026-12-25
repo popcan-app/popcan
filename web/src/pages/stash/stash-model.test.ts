@@ -9,6 +9,7 @@ import {
   daysLeft,
   detailOf,
   editOf,
+  emptyPersona,
   formatBirthday,
   isStale,
   listed,
@@ -70,6 +71,8 @@ test("a hidden detail of a persona is a line without its value", () => {
 test("a new detail gets an id no other one has", () => {
   const id = nextItemId(persona)
   expect(nextItemId({ ...persona, extra: [{ id, value: "" }] })).not.toBe(id)
+  const saved = { ...emptyPersona(), phones: [{ id: "n1", value: "", sensitive: true }] }
+  expect(nextItemId(emptyPersona(), saved)).not.toBe("n1")
 })
 
 test("birthdays", () => {

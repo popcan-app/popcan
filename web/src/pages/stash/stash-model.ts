@@ -238,8 +238,12 @@ export function personaLines(p: StashPersona, locale: string): PersonaLine[] {
   ]
 }
 
-export function nextItemId(p: StashPersona): string {
-  const used = new Set([...p.emails, ...p.phones, ...p.addresses, ...p.extra, ...p.pickups].map((x) => x.id))
+const idsOf = (p: StashPersona): string[] =>
+  [p.emails, p.phones, p.addresses, p.extra, p.pickups].flat().map((x) => x.id)
+
+/** An id no detail has, nor had when it was saved: the server puts a hidden value back by its id. */
+export function nextItemId(p: StashPersona, saved?: StashPersona): string {
+  const used = new Set([...idsOf(p), ...(saved ? idsOf(saved) : [])])
   let n = used.size + 1
   while (used.has(`n${n}`)) n++
   return `n${n}`

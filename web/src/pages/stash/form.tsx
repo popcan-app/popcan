@@ -177,7 +177,7 @@ function CardFields({ draft, entry, problems, set }: Part) {
   )
 }
 
-function NoteField({ draft, entry, problems, set }: Part) {
+function NoteField({ draft, entry, problems, set, onShown }: Part & { onShown: (text: string) => void }) {
   const closed = Boolean(entry?.hasValue) && draft.value === ""
   return (
     <div className="grid min-w-0 gap-1">
@@ -197,7 +197,13 @@ function NoteField({ draft, entry, problems, set }: Part) {
         <Button
           variant="ghost"
           className="-ms-2.75 justify-self-start"
-          onClick={() => void attempt(async () => set({ value: (await stashReveal({ id: entry.id })).value }))}
+          onClick={() =>
+            void attempt(async () => {
+              const { value } = await stashReveal({ id: entry.id })
+              onShown(value)
+              set({ value })
+            })
+          }
         >
           {t("stash.form.showText")}
         </Button>
@@ -251,6 +257,7 @@ export function ItemForm({
   const [entry, setEntry] = useState(start)
   const [draft, setDraft] = useState<Draft>(() => (start ? draftOf(start) : emptyDraft("login")))
   const [stale, setStale] = useState(false)
+  const [shownText, setShownText] = useState("")
   const [tick, setTick] = useState(false)
   const [tried, setTried] = useState(false)
   const [open, setOpen] = useState<ReadonlySet<string>>(() => startOpen(start))
@@ -273,14 +280,16 @@ export function ItemForm({
       setTimeout(() => form.current?.querySelector<HTMLElement>("[aria-invalid=true]")?.focus())
       return
     }
+    const own = shownText && draft.value === shownText ? { ...draft, value: "" } : draft
     run(async () => {
       if (!entry) return onSaved(await stashCreate(bodyOf(draft)))
       try {
-        onSaved(await stashUpdate({ id: entry.id }, { ...bodyOf(draft, entry), version: entry.version }))
+        onSaved(await stashUpdate({ id: entry.id }, { ...bodyOf(own, entry), version: entry.version }))
       } catch (e) {
         if (!isStale(e)) throw e
         const next = await stashGet({ id: entry.id })
-        setDraft(moved(draft, draftOf(entry), draftOf(next)))
+        setDraft(moved(own, draftOf(entry), draftOf(next)))
+        setShownText("")
         setEntry(next)
         setStale(true)
         form.current?.scrollIntoView({ block: "start" })
@@ -407,7 +416,7 @@ export function ItemForm({
             </>
           )}
           {kind === "card" && <CardFields {...part} />}
-          {kind === "note" && <NoteField {...part} />}
+          {kind === "note" && <NoteField {...part} onShown={setShownText} />}
           {kind === "persona" && (
             <PersonaFields saved={entry?.persona} value={draft.persona} onChange={(persona) => set({ persona })} />
           )}

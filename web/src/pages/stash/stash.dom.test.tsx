@@ -254,6 +254,80 @@ test("an edit over a newer version is not lost and is saved against that version
   expect(made("PUT", "/api/v1/stash/s1").at(-1)?.body).toMatchObject({ version: 5, name: "My shop", note: "theirs" })
 })
 
+test("a note that was only looked at is not sent again, and never over a newer text", async () => {
+  let now = entry({ kind: "note", name: "Garage", version: 1 })
+  answers["GET /api/v1/stash"] = () => ({ body: list([summary({ kind: "note", name: "Garage" })]) })
+  answers["GET /api/v1/stash/s1"] = () => ({ body: now })
+  answers["POST /api/v1/stash/s1/reveal"] = () => ({ body: { value: "old text", resolved: true } })
+  answers["PUT /api/v1/stash/s1"] = ({ body }) =>
+    (body as { version: number }).version === now.version
+      ? { body: { ...now, version: now.version + 1 } }
+      : { status: 412, body: { detail: "changed" } }
+  start()
+  await click(await row("Garage"))
+  await press(t("common.action.edit"))
+  await press(t("stash.form.showText"))
+  await until(() => document.querySelector("textarea")?.value === "old text", "the text")
+  now = { ...now, version: 2 }
+  await press(t("common.action.save"))
+  await shows(t("stash.stale.title"))
+  expect(document.querySelector("textarea")?.value).toBe("")
+  await press(t("common.action.save"))
+  await shows(t("stash.said.saved"))
+  for (const { body } of made("PUT", "/api/v1/stash/s1")) expect(body).not.toHaveProperty("value")
+})
+
+test("a rule the owner chose later is not put down to a joined login", async () => {
+  answers["GET /api/v1/stash/s1"] = () => ({
+    body: entry({ access: "me", parts: [{ id: "p1", name: "Old shop", access: "ask", joinedAt: 0, stricter: true }] }),
+  })
+  await open()
+  await shows(t("stash.parts.joined"))
+  expect(text()).not.toContain(t("stash.access.sinceMe", { name: "Old shop" }))
+})
+
+test("what uses an item is up to date after its rule was changed", async () => {
+  let skills: string[] = []
+  let now = entry({})
+  const slot = {
+    key: "shop",
+    profile: 0,
+    kind: "account",
+    title: "Shop account",
+    fields: [],
+    apps: [],
+    sites: [],
+    skills: ["Find a train"],
+    updatedAt: 0,
+  }
+  answers["GET /api/v1/stash/s1"] = () => ({ body: { ...now, skills } })
+  answers["PUT /api/v1/stash/s1"] = () => {
+    now = entry({ access: "me", version: 2 })
+    return { body: now }
+  }
+  answers["GET /api/v1/stash-slots"] = () => ({
+    body: { slots: [skills.length > 0 ? { ...slot, entry: summary({}) } : slot] },
+  })
+  answers["PUT /api/v1/stash-slots/shop"] = () => {
+    skills = ["Find a train"]
+    return { body: {} }
+  }
+  await open()
+  await click(await until(() => all("[role=radio]").find((r) => r.getAttribute("value") === "me"), "Only me"))
+  await until(() => made("PUT", "/api/v1/stash/s1").length === 1, "the change")
+  await click(
+    await until(() => all("button").find((b) => b.textContent?.includes(t("stash.slots.choose"))), "the notice"),
+  )
+  await click(await until(() => document.querySelector<HTMLElement>("[role=combobox]:not([disabled])"), "the slot"))
+  const login = await until(() => all("[role=option]").find((o) => o.textContent?.includes("Corner Shop")), "the login")
+  login.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }))
+  await until(() => sent.some((s) => s.method === "PUT" && s.path !== "/api/v1/stash/s1"), "the link")
+  await press(t("common.action.done"))
+  await press(t("stash.more.of", { name: "Corner Shop" }))
+  await press(t("common.action.delete"))
+  await shows(t("stash.delete.users", { names: "Find a train", count: 1 }))
+})
+
 test("a new card asks for the number, and for a tick about the risk", async () => {
   answers["POST /api/v1/stash"] = () => ({ status: 201, body: entry({ id: "c1", kind: "card", name: "Prepaid" }) })
   start()

@@ -115,7 +115,7 @@ function Stash({ app, badge }: { app: string; badge: ReactNode }) {
   const [bin, setBin] = useState(false)
   const [shown, setShown] = useState<Shown>()
   const [said, setSaid] = useState<Said>()
-  const [fresh, setFresh] = useState<StashEntry>()
+  const [fresh, setFresh] = useState<{ entry: StashEntry; at: number }>()
   const [saving, setSaving] = useState<Access>()
   const count = useRef(0)
   const usedBy = useRef(new Map<string, readonly string[]>())
@@ -125,8 +125,11 @@ function Stash({ app, badge }: { app: string; badge: ReactNode }) {
   const slots = useQuery("stash-slots", () => stashSlots())
   const deleted = useQuery("stash-deleted", () => stashDeleted())
   const loaded = useQuery(`stash-entry:${open}`, () => (open ? stashGet({ id: open }) : Promise.resolve(undefined)))
-  const item =
-    fresh && fresh.id === open && fresh.version >= (loaded.data?.version ?? 0) ? fresh : open ? loaded.data : undefined
+  const newer =
+    fresh !== undefined &&
+    fresh.entry.id === open &&
+    (fresh.entry.version > (loaded.data?.version ?? 0) || fresh.at > (loaded.updated ?? 0))
+  const item = newer ? fresh.entry : open ? loaded.data : undefined
 
   const say = (text: string, undo?: () => void) => setSaid({ id: ++count.current, text, undo })
   const close = () => setShown(undefined)
@@ -158,7 +161,8 @@ function Stash({ app, badge }: { app: string; badge: ReactNode }) {
     setSaving(access)
     void attempt(async () => {
       try {
-        setFresh(await stashUpdate({ id: entry.id }, editOf(entry, { access })))
+        const saved = await stashUpdate({ id: entry.id }, editOf(entry, { access }))
+        setFresh({ entry: saved, at: Date.now() })
         found.first.reload()
       } catch (e) {
         if (!isStale(e)) throw e
@@ -257,7 +261,7 @@ function Stash({ app, badge }: { app: string; badge: ReactNode }) {
               onCancel={() => setForm("")}
               onSaved={(entry) => {
                 reload()
-                setFresh(entry)
+                setFresh({ entry, at: Date.now() })
                 show(entry.id)
                 say(t("stash.said.saved"))
               }}

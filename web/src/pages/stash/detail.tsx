@@ -479,7 +479,7 @@ export function Detail({
   const now = useNow(60_000)
   const secrets = useSecret(entry)
   const unresolved = secrets.secret?.resolved === false
-  const strict = entry.parts?.find((p) => p.stricter)
+  const strict = entry.parts?.find((p) => p.stricter && p.access === entry.access)
   return (
     <article className="mx-auto grid w-full max-w-172 min-w-0 content-start gap-8 px-6 pt-9 pb-14 max-md:gap-7 max-md:px-4 max-md:pt-5">
       <header className="flex min-w-0 items-center gap-3.5 max-md:flex-wrap">
