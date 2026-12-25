@@ -9034,6 +9034,10 @@ function leading(v) {
   if (literal !== void 0)
     return { value: literal, whole: !0 };
   let n = unwrap(v);
+  if (n?.type === "BinaryExpression" && n.operator === "+") {
+    let first = leading(n.left);
+    return first && { value: first.value, whole: !1 };
+  }
   if (n?.type !== "TemplateLiteral")
     return;
   return { value: nodes(n.quasis)[0]?.value?.cooked ?? "", whole: nodes(n.expressions).length === 0 };

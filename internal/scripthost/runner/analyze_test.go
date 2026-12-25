@@ -52,6 +52,7 @@ export const tap = fn({ mutates: true }, () => { devices.launch(0, "com.example.
 function helper() { devices.tap(0, 1, 2) }`, want: []string{"error 4: read calls devices.tap, which changes things", `error 4: read calls devices.tap, which needs "devices.control"`}},
 		"missing need":           {body: `export const read = fn({}, () => codes.wait())`, want: []string{`error 3: read calls codes.wait, which needs "codes"`}},
 		"host outside meta":      {body: "export const read = fn({}, () => [http.fetch(\"https://evil.example.net/\"), http.fetch(`https://a.cdn.example.com/${1}`), http.fetch(`https://other.example.org/${1}`)])", want: []string{"error 3: read calls http.fetch on evil.example.net", "error 3: read calls http.fetch on other.example.org"}},
+		"path built at run time": {body: `export const read = fn({ needs: ["net"] }, (p: { id: string }) => http.fetch("https://api.example.com/v1/" + p.id).body)`, none: true},
 		"host built at run time": {body: `export const read = fn({}, (p: { u: string }) => http.fetch(p.u))`, want: []string{"warning 3: read calls http.fetch on an address built at run time"}},
 		"package outside needs":  {body: `export const tap = fn({}, () => { devices.launch(0, "com.other.app"); checkpoint("x", { app: "y" }) })`, want: []string{`error 3: tap calls devices.launch, which needs "apps:com.other.app"; add it to needs`}},
 		"action without checkpoint": {body: `export const tap = fn({}, () => {
