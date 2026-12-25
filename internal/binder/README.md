@@ -2,7 +2,7 @@
 
 Which binder driver a host's kernel has, read from `/proc/devices` and `/proc/misc`, which a container sees as the host does. `internal/devices/docker` starts phones by it and `internal/doctor` reports it; `binder_driver` in `deploy/install.sh` reads the same files, and `go test ./deploy` compares both.
 
-- A `binder` major in `/proc/devices`: binderfs. Every container that mounts one has a binder of its own.
+- A `binder` or `rust_binder` major in `/proc/devices`: binderfs. The second is the driver in Rust, the only one since Linux 7.4; its file system is still `binder`. Every container that mounts one has a binder of its own.
 - `binder`, `hwbinder` and `vndbinder` in `/proc/misc`: a driver without binderfs (Debian). The host has one binder (`Driver.Shared`), and the installer keeps its nodes in `NodesDir`.
 - Fewer than three there is `ErrPartial`: the module was loaded without `devices=binder,hwbinder,vndbinder` and only a reboot helps. Nothing is `ErrMissing`.
 

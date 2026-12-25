@@ -26,6 +26,9 @@ const (
 // Names are the contexts Android needs.
 var Names = [...]string{"binder", "hwbinder", "vndbinder"}
 
+// fsNames are what a driver with binderfs calls its devices: the one in C, and the one in Rust, the only one since Linux 7.4.
+var fsNames = [...]string{"binder", "rust_binder"}
+
 var (
 	ErrMissing = errors.New("binder: this kernel has no binder")
 	ErrPartial = errors.New("binder: the driver was loaded without all of binder, hwbinder and vndbinder")
@@ -80,8 +83,11 @@ func (d Driver) Rules() []string {
 // Detect reads the driver from /proc/devices and /proc/misc.
 func Detect(read func(path string) ([]byte, error)) (Driver, error) {
 	if b, err := read(ProcDevices); err == nil {
-		if n, ok := numbers(b, "Character devices:", majors)["binder"]; ok {
-			return Driver{Major: n}, nil
+		devices := numbers(b, "Character devices:", majors)
+		for _, name := range fsNames {
+			if n, ok := devices[name]; ok {
+				return Driver{Major: n}, nil
+			}
 		}
 	}
 	b, err := read(ProcMisc)

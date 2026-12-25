@@ -30,7 +30,7 @@ if [ "${1:-}" = --passed ]; then
 fi
 
 [ "$(uname -s)" = Linux ] || fail "run it on a Linux host: the tests reach the phone at its address on Docker's network"
-grep -qw binder /proc/devices /proc/misc || fail "no binder here; run: sudo sh deploy/install.sh modules"
+grep -qwE '(rust_)?binder' /proc/devices /proc/misc || fail "no binder here; run: sudo sh deploy/install.sh modules"
 if [ -n "$(docker ps -aq --filter 'name=^popcan$')$(docker ps -aq --filter label=app.popcan.device)$(docker volume ls -q --filter label=app.popcan.device)" ]; then
 	fail "this host has a Popcan or a phone's data, and the tests use and remove a phone of the same name; use another host"
 fi

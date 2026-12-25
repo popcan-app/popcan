@@ -24,6 +24,7 @@ func TestDetect(t *testing.T) {
 		err           error
 	}{
 		"binderfs":                    {"Character devices:\n511 binder\n", "", "511", nil},
+		"the driver in Rust":          {"Character devices:\n498 rust_binder\n", "", "498", nil},
 		"binderfs beside misc":        {"Character devices:\n511 binder\n", three, "511", nil},
 		"misc":                        {"Character devices:\n 10 misc\nBlock devices:\n  9 binder\n", three, "10:261,262,263", nil},
 		"misc in another order":       {"", "125 vndbinder\n  1 psaux\n124 binder\n126 hwbinder\n", "10:124,126,125", nil},
@@ -55,6 +56,7 @@ func TestRules(t *testing.T) {
 }
 
 func FuzzDetect(f *testing.F) {
+	f.Add("Character devices:\n498 rust_binder\n", "")
 	f.Add("Character devices:\n511 binder\n", "261 binder\n262 hwbinder\n263 vndbinder\n")
 	f.Fuzz(func(t *testing.T, devices, misc string) {
 		d, err := Detect(files(devices, misc))
