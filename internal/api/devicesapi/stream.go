@@ -20,6 +20,7 @@ import (
 const (
 	maxFPS        = 15
 	maxInputMsg   = 70 << 10
+	inputQueue    = 16
 	frameWait     = 10 * time.Second
 	maxFrameFails = 5
 	sizeEvery     = time.Second
@@ -257,6 +258,19 @@ func (h *Handler) frames(ctx context.Context, ws *websocket.Conn, c *deviceapi.C
 }
 
 func (h *Handler) readInput(ctx context.Context, ws *websocket.Conn, c *deviceapi.Client, display int, v *videoPump, acted func()) {
+	inputs, done := make(chan InputMessage, inputQueue), make(chan struct{})
+	go func() {
+		defer close(done)
+		for m := range inputs {
+			if ctx.Err() == nil {
+				h.input(ctx, ws, c, display, m, acted)
+			}
+		}
+	}()
+	defer func() {
+		close(inputs)
+		<-done
+	}()
 	for {
 		typ, b, err := ws.Read(ctx)
 		if err != nil {
@@ -276,24 +290,30 @@ func (h *Handler) readInput(ctx context.Context, ws *websocket.Conn, c *deviceap
 			}
 			continue
 		}
-		ictx, cancel := context.WithTimeout(ctx, callWait)
-		if h.touch != nil && starts(m) && h.touch(ictx, display, m.Type == "text") != nil {
-			cancel()
-			_ = writeJSON(ctx, ws, streamNotice{Type: "error", Code: "rejected"})
-			continue
+		select {
+		case inputs <- m:
+		case <-ctx.Done():
+			return
 		}
-		if acted != nil && starts(m) {
-			acted()
+	}
+}
+
+func (h *Handler) input(ctx context.Context, ws *websocket.Conn, c *deviceapi.Client, display int, m InputMessage, acted func()) {
+	ictx, cancel := context.WithTimeout(ctx, callWait)
+	defer cancel()
+	if h.touch != nil && starts(m) && h.touch(ictx, display, m.Type == "text") != nil {
+		_ = writeJSON(ctx, ws, streamNotice{Type: "error", Code: "rejected"})
+		return
+	}
+	if acted != nil && starts(m) {
+		acted()
+	}
+	if err := runInput(ictx, c, display, m); err != nil {
+		code := deviceapi.Code(err)
+		if code == "" {
+			code = "failed"
 		}
-		err = runInput(ictx, c, display, m)
-		cancel()
-		if err != nil {
-			code := deviceapi.Code(err)
-			if code == "" {
-				code = "failed"
-			}
-			_ = writeJSON(ctx, ws, streamNotice{Type: "error", Code: code})
-		}
+		_ = writeJSON(ctx, ws, streamNotice{Type: "error", Code: code})
 	}
 }
 
