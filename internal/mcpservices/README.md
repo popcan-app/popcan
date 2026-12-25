@@ -9,7 +9,9 @@ MCP services of the owner: each has an address `/mcp/<name>`, a closed list of t
 - **Rights** are accepted for each service. `POST` and `PUT` answer 409 with the code `rights` and the list of what is new. A `PUT` without `rights` keeps what was accepted, so only new rights ask again. A tool whose function changed stays on the list, is shown as `waiting` with `new`, and answers that it waits for the owner.
 - **Limits** are 60 calls a minute, 2000 a day and 20 sent messages a day unless the owner sets others. They hold for all keys of a service together. Past the last one the owner is asked for every message.
 - **The owner is asked** each time a function pays, deletes or signs in, also when approvals are automatic. Codes, notifications and the shell cannot be on a list (`skills.NeverOutside`).
-- `readsAndSends` says that a service reads text of others and can send. It is a warning and stops nothing.
+- `readsAndSends` says that a service reads text of others and can send it to whom the program likes. It is a warning and stops nothing. `reads`, `sends` and `sendsTo` of each tool are what it is made from; a mail tool whose `to` is fixed does not count.
+- A mailbox fixed for `mail_search` holds for `mail_read` of the same service too, unless the owner fixed another one there.
+- The owner gets one notice 3 days before a key ends because no program used it (`WarnDue`).
 - Only the owner's own session changes or reads services.
 - Removing a key or a service, or taking a tool off, also stops runs of it that wait for the owner.
 
@@ -18,8 +20,10 @@ MCP services of the owner: each has an address `/mcp/<name>`, a closed list of t
 `files.go` keeps a service for every skill in `services/<name>/` (DECISIONS 291). The columns `module` and `check_*` of `mcp_services` are its own.
 
 - `Sync` runs after every approval, landing and deletion and once at the start. A service gets its address with the first approved tool. Title, description, tools and rights follow the approved code. What waits for the owner stays as it was approved.
-- `PUT` changes only `enabled` and `limits`; a list of tools and `DELETE` are answered with 409. The service and its keys go when the skill is deleted; one whose code cannot be read keeps them.
-- `CheckDue` calls the tool the code names in `check`, once a day while the service is on. `check` in the API holds the last outcome.
+- `PUT` changes only `enabled` and `limits`; a list of tools is answered with 409. `DELETE` deletes the skill with everything it keeps, as `skills-delete` does. The service and its keys go when the skill is deleted; one whose code cannot be read keeps them.
+- `CheckDue` calls the tool the code names in `check`, once a day while the service is on. `check` in the API holds the last outcome with its class and the site that did not answer.
+- `schedules` in the API is the state of its `schedule` functions from `internal/sources`. They wait while the service is off (`Off`) and run once when it is on again.
+- `Drafts` lists services without an address: written, proposed, waiting for the first approval, or stopped by the limit or a taken name.
 - `failure` turns the kind of a failure into words a program can act on.
 
 The calls themselves are in `internal/closedlist`, the endpoint in `internal/mcp/service.go`.

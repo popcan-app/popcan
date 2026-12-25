@@ -3642,6 +3642,24 @@ The owner approved the drawn screens on 2026-12-25; the details here were decide
 - **Not built**: starting the model of live captions again during a call, so the panel should not offer it, and opening another sound port in the firewall of the host from the panel, which belongs to `host/`.
 - **Not verified**: the panel in a browser, real providers and real calls.
 
+## 334. Published pages go live, visitors get plain pages, and services say more (2026-12-25, amends 277, 290, 291, 294, 301, 303)
+
+The owner decided that a published page is live and that new rights always ask. The rest was decided by the agent after the recommendations beside the approved screens and may be revisited.
+
+- **A later version goes online by itself.** This corrects 290, where visitors kept a version until the owner published again. The first publishing stays as it was: the owner's session, a preview of exactly this version and the accepted warning. An update passes the checks every change on main passes and has to build; one that does not build leaves the page as it is.
+- **What waits**: a new function, a function that may do more than the accepted one of its name, a new need or site, a function that now changes data, and a booking that newly goes into the calendar without the owner's yes. Rights are compared function by function, because two harmless functions can be a harmful one together. A renamed function counts as new. New texts, packages and shared values do not wait: the warning at the first publishing says so.
+- **"Ask me before each update" belongs to a page** and is off at first. Turning it off while an update waits publishes that update in the same step and has to name it; otherwise it stays on. A version that wants more goes on waiting whatever the switch says.
+- **One question in the Inbox**, not one for each version. It has no answer there, because deciding needs the preview, and it goes when nothing waits.
+- **A field for a password or a card is only named** (`secretFields`), found by reading the code. It neither stops publishing nor holds an update: the search cannot be complete, and a lock that can be walked around would promise too much.
+- **The pages of the server say nothing about the server**: links that open nothing, too many requests, not available, and "Your booking". A link that ended, one that was taken back and one that never was are the same bytes. The calendar file of a booking has a neutral maker. The packages and the source of a page are its author's and are not searched for names.
+- **Opening pages is limited** to 120 a minute for a visitor and 3,000 for all together, links that lead nowhere included. Behind a proxy that is not set as trusted all visitors count as one, which is why the number is high.
+- **Cancelling a booking asks on a page of its own**, without a script. One wrong tap would lose the time.
+- **Limits of a page stay constants.** A daily budget for paid models beside the 200,000 tokens of 294 is left out.
+- **The schedule of a service pauses with the service.** Who switches it off expects the site to be left alone.
+- **Deleting a service made from code deletes its skill**, with its data. 409 only sent the owner to another page.
+- **A mailbox fixed for searching holds for reading.** While a changed tool waits, programs go on hearing that it waits for the owner. The view lists no calls.
+- **Not verified**: the pages in a real browser, a calendar app with the file, and a real phone.
+
 ## 335. popcan.app as a whole, the first setup and the sign-in (2026-12-25, amends 162, 274, 286)
 
 The owner approved the drawn screens on 2026-12-25 and decided the first two points; the other details were decided by the agent, mostly as the drawings recommended, and may be revisited.
