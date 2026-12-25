@@ -105,7 +105,7 @@ export function VoiceSetUp() {
   return (
     <p className="text-xs text-muted-foreground">
       {t("a11y.voice.notSet")}{" "}
-      <TextButton onClick={() => navigate("/settings/voice")}>{t("a11y.voice.setUp")}</TextButton>
+      <TextButton onClick={() => navigate("/settings/accessibility/voice")}>{t("a11y.voice.setUp")}</TextButton>
     </p>
   )
 }

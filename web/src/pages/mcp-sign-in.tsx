@@ -5,7 +5,7 @@ import { t } from "../i18n"
 import { navigate } from "../lib/router"
 import { answerOf, MCP_SIGN_IN_PATH, problemKey, type SignInProblemKey } from "./mcp-sign-in-model"
 
-const back = () => navigate("/settings/agents/servers", true)
+const back = () => navigate("/settings/agents/models", true)
 
 export default function McpSignInPage() {
   const [answer] = useState(() => answerOf(window.location.search))

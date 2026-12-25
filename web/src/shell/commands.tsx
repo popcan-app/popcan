@@ -1,11 +1,12 @@
 import { CommandPalette, type PaletteCommand } from "@popcan/ui"
-import { ArrowUp, Plus, Smartphone } from "lucide-react"
+import { ArrowUp, Phone, Plus, Smartphone } from "lucide-react"
 import { useEffect, useSyncExternalStore } from "react"
 import { deleteSession } from "./session"
 import { t } from "../i18n"
 import { shortcutsOn } from "../lib/prefs"
 import { navigate } from "../lib/router"
 import { useShellStatus } from "./status"
+import { placeOf, SETTINGS_PAGE_IDS, settingsPath } from "../pages/settings/map"
 import { SECTIONS } from "./sections"
 import { kitProps } from "../i18n/kit.gen"
 
@@ -54,6 +55,16 @@ export function Commands() {
     label: t("apps.phone.screen.title"),
     icon: <Smartphone />,
   })
+  go.splice(go.findIndex((c) => c.id === "go:/calls") + 1, 0, {
+    id: "go:/calls/numbers",
+    label: t("inbox.calls.tabs.numbers"),
+    icon: <Phone />,
+  })
+  const settings: PaletteCommand[] = SETTINGS_PAGE_IDS.map((id) => ({
+    id: `go:${settingsPath(id)}`,
+    label: t(placeOf(id).label),
+    description: t(placeOf(id).about),
+  }))
   const actions: PaletteCommand[] = [{ id: "signout", label: t("commands.signOut") }]
   return (
     <CommandPalette
@@ -65,6 +76,7 @@ export function Commands() {
       emptyText={t("commands.empty")}
       groups={[
         { id: "go", label: t("commands.group.go"), items: go },
+        { id: "settings", label: t("shell.section.settings"), items: settings },
         { id: "actions", label: t("commands.group.actions"), items: actions },
       ]}
       onSelect={(id) => {

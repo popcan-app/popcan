@@ -3,7 +3,7 @@ import { linkPath } from "./lib/links"
 import { match } from "./lib/router"
 import { appPath, TABS } from "./pages/apps-model"
 import { PHONE_PAGES, phonePath, phoneViewOf } from "./pages/phone-view"
-import { AGENT_PARTS, agentPartPath, SETTINGS_TABS } from "./pages/settings/model"
+import { SETTINGS_PAGE_IDS, settingsPageOf, settingsPath } from "./pages/settings/map"
 import { ROUTES } from "./routes"
 import { sectionOf, SECTIONS } from "./shell/sections"
 
@@ -24,15 +24,13 @@ function wrong(link: string): string | undefined {
   if (!route) return "no route"
   const found = match(route.path, link)?.params ?? {}
   if (route.section === "apps" && found["app"] && !found["app"].includes(".")) return "no such page of Apps"
-  if (route.section === "settings" && found["tab"] && found["tab"] !== ID)
-    if (!SETTINGS_TABS.some((x) => x === found["tab"])) return "no such tab"
   if (
     route.section === "settings" &&
-    found["part"] &&
-    found["part"] !== ID &&
-    !AGENT_PARTS.some((x) => x === found["part"])
+    found["tab"] &&
+    found["tab"] !== ID &&
+    !settingsPageOf(found["tab"], found["part"])
   )
-    return "no such part of the agent settings"
+    return "no such page of the settings"
   const view = phoneViewOf(path)
   if (route.section === "phone" && found["part"] && found["part"] !== ID)
     if (view.part !== found["part"]) return "no such page of the phone"
@@ -57,6 +55,9 @@ test("the check knows an address that leads nowhere", () => {
     "/agent",
     "/agent?tab=settings",
     "/settings/agents/x",
+    "/settings/agents/policy",
+    "/settings/network",
+    "/numbers",
   ])
     expect([old, wrong(old) !== undefined]).toEqual([old, true])
 })
@@ -80,8 +81,7 @@ test("every address the panel puts together opens its page", () => {
   const links: [string, string][] = SECTIONS.map((s) => [s.id, s.path])
   for (const part of ["main", ...PHONE_PAGES] as const) links.push(["phone", phonePath(part, 1)])
   for (const tab of TABS) links.push(["app", appPath(ID, tab)])
-  for (const part of AGENT_PARTS) links.push(["agents", agentPartPath(part)])
-  for (const tab of SETTINGS_TABS) links.push(["settings", `/settings/${tab}`])
+  for (const id of SETTINGS_PAGE_IDS) links.push(["settings", settingsPath(id)])
   expect(bad(links)).toEqual([])
   for (const r of ROUTES) if (!r.path.includes(":") && !r.path.includes("*")) expect(wrong(r.path)).toBeUndefined()
   for (const s of SECTIONS) expect(ROUTES.find((r) => r.path === sectionOf(s.id).path)?.section).toBe(s.id)

@@ -22,7 +22,7 @@ test("how much is used", () => {
 test("a request says which limit stopped it and where to change it", () => {
   const sms: AskLimit = { channel: "sms", period: "day", used: 5, limit: 5, count: 1 }
   expect(stoppedText(sms)).toBe("Your SMS limit stopped this message: 5 of 5 today.")
-  expect(limitPath(sms)).toBe("/settings/agents/policy")
+  expect(limitPath(sms)).toBe("/settings/agents")
   const mail: AskLimit = {
     channel: "mail",
     period: "month",

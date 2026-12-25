@@ -68,7 +68,7 @@ func (d agentDevices) Shell(ctx context.Context, cmd agenttools.Command) (agentt
 		}
 	}
 	if cmd.ID == "ls" && !d.dataAllowed(ctx) {
-		return agenttools.CommandResult{}, fmt.Errorf("%w: the owner does not let agents read device data (Settings › Privacy), so ls does not run", agenttools.ErrDenied)
+		return agenttools.CommandResult{}, fmt.Errorf("%w: the owner does not let agents read device data (Settings › Agents), so ls does not run", agenttools.ErrDenied)
 	}
 	if err := d.lease(ctx, display, "shell."+cmd.ID, apps, nil); err != nil {
 		return agenttools.CommandResult{}, err

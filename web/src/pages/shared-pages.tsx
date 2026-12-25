@@ -140,7 +140,7 @@ export function CannotSend({ page }: { page: SharedPage }) {
     <Callout
       tone="warn"
       actions={
-        <Button size="sm" onClick={() => navigate("/settings/agents/policy")}>
+        <Button size="sm" onClick={() => navigate("/settings/agents")}>
           {t("pages.shared.toAgents")}
         </Button>
       }
@@ -459,7 +459,7 @@ export function SharedPagesSection() {
         <Callout
           tone="info"
           actions={
-            <Button size="sm" onClick={() => navigate("/settings/network")}>
+            <Button size="sm" onClick={() => navigate("/settings/address")}>
               {t("pages.shared.toSettings")}
             </Button>
           }

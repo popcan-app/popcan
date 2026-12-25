@@ -183,7 +183,7 @@ export default function Page() {
           title={t("support.off.title")}
           description={t("support.off.description")}
           actionLabel={t("support.off.action")}
-          onOpenSettings={() => navigate("/settings/link")}
+          onOpenSettings={() => navigate("/settings/advanced/popcan")}
         />
       </div>
     )

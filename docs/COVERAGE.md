@@ -17,46 +17,49 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | Item | Route | API | Status |
 |---|---|---|---|
 | story: Default | /agent/:id | agent-chat-get, agent-status | done |
-| story: Connections | /settings/agents/:part | agent-connections, agent-connection-create, agent-connection-test, tokens-create, tokens-list | done |
-| story: SigningIn | /settings/agents/:part | agent-sign-in, agent-connections | done |
-| story: Settings | /settings/agents/:part | agent-status, settings-list, settings-put, settings-reset | done |
-| control: Button.onClick | /settings/agents/:part | agent-chat-cancel, tokens-create | done |
-| control: Button.onClick: Disconnect | /settings/agents/:part | agent-connection-delete | done |
-| control: Button.onClick: Make default | /settings/agents/:part | agent-connection-default | done |
-| control: Button.onClick: Reset | /settings/agents/:part | settings-reset | done |
-| control: Button.onClick: Set up | /settings/agents/:part | agent-connection-create | done |
-| control: Button.onClick: Sign in | /settings/agents/:part | agent-sign-in | done |
-| control: Button.onClick: Test | /settings/agents/:part | agent-connection-test | done |
+| story: Connections | /settings/:tab/:part | agent-connections, agent-connection-create, agent-connection-test, tokens-create, tokens-list | done |
+| story: SigningIn | /settings/:tab/:part | agent-sign-in, agent-connections | done |
+| story: Settings | /settings/:tab/:part | agent-status, settings-list, settings-put, settings-reset | done |
+| control: Button.onClick | /settings/:tab/:part | agent-chat-cancel, tokens-create | done |
+| control: Button.onClick: Disconnect | /settings/:tab/:part | agent-connection-delete | done |
+| control: Button.onClick: Make default | /settings/:tab/:part | agent-connection-default | done |
+| control: Button.onClick: Reset | /settings/:tab/:part | settings-reset | done |
+| control: Button.onClick: Set up | /settings/:tab/:part | agent-connection-create | done |
+| control: Button.onClick: Sign in | /settings/:tab/:part | agent-sign-in | done |
+| control: Button.onClick: Test | /settings/:tab/:part | agent-connection-test | done |
 | control: ChatComposer.onSend | /agent/:id | agent-chat-create, agent-chat-send | done |
 | control: Chip.onClick | /agent/:id | agent-chat-update, agent-connections, device-get | done |
-| control: DeviceCode.onCancel | /settings/agents/:part | agent-sign-in-cancel | done |
-| control: DeviceCode.onCopy | /settings/agents/:part | client | done |
+| control: DeviceCode.onCancel | /settings/:tab/:part | agent-sign-in-cancel | done |
+| control: DeviceCode.onCopy | /settings/:tab/:part | client | done |
 | control: IconButton.onClick: New chat | / | client | done |
-| control: SegmentedControl.onValueChange: Agent view | /settings/agents/:part | client | done |
-| control: SegmentedControl.onValueChange: Ask me | /settings/agents/:part | settings-put | done |
+| control: SegmentedControl.onValueChange: Agent view | /settings/:tab/:part | client | done |
+| control: SegmentedControl.onValueChange: Ask me | /settings/:tab | settings-put | done |
 | control: SourceListItem.onClick | /tasks | tasks-recent, agent-chat-get | done |
-| control: Switch.onCheckedChange | /settings/agents/:part | settings-put | done |
-| control: Textarea.onChange | /settings/agents/:part | settings-put | done |
-| control: TokenList.onRevoke: MCP clients | /settings/agents/:part | tokens-list, tokens-revoke | done |
+| control: Switch.onCheckedChange | /settings/:tab/:part | settings-put | done |
+| control: Textarea.onChange | /settings/:tab/:part | settings-put | done |
+| control: TokenList.onRevoke: MCP clients | /settings/:tab/:part | tokens-list, tokens-revoke | done |
 | panel: Approvals, questions and skill change cards of a chat under its thread (not in the design) | /agent/:id | agent-chat-get, inbox-decide, inbox-answer | done |
 | panel: Sign-ins agents ask for, answered under the chat (not in the design, DECISIONS 138) | /agent/:id | agent-chat-get, signin-get, signin-answer | done |
 | panel: Questions with a form, confirmations and payments, answered under the chat (not in the design, DECISIONS 139) | /agent/:id | agent-chat-get, inbox-get, inbox-answer, inbox-decide | done |
-| panel: Approvals: automatic, payments and their limits, block (not in the design, DECISIONS 139) | /settings/agents/:part | settings-list, settings-put | done |
-| panel: SMS and mail limits per day, week and month with what is used, linked from the mail and SMS settings (not in the design, DECISIONS 148) | /settings/agents/:part | settings-list, settings-put, send-limits | done |
+| panel: Approvals: automatic, payments and their limits, block (not in the design, DECISIONS 139) | /settings/:tab | settings-list, settings-put | done |
+| panel: SMS and mail limits per day, week and month with what is used, linked from the mail and SMS settings (not in the design, DECISIONS 148) | /settings/:tab | settings-list, settings-put, send-limits | done |
 | panel: Live, read-only screen of the phone beside the chat; a click opens the phone (not in the design) | /agent/:id | agent-chat-get, device-get | done |
 | panel: Cards of tools under their call, a widget draft with Save and a switch between web, iPhone and Android sizes (not in the design, DECISIONS 137, 140) | /agent/:id | agent-chat-get, agent-chat-card | done |
 | panel: Cards of a run with its steps, last picture and Stop, of Wallet items and of a skill's changes (not in the design, DECISIONS 144) | /agent/:id | agent-chat-get, agent-chat-card, agent-chat-card-read | done |
 | panel: Live widget and page cards in a chat, read again while open and pressed with the owner's session; tables, questions and captures link to Pages (not in the design, DECISIONS 212) | /agent/:id | agent-chat-get, widgets-render, widgets-tap, pages-get, pages-tap | done |
 | panel: Chats API clients open with agent_chat: who opened it, read-only, Stop (not in the design, DECISIONS 145) | /agent/:id | agent-chats, agent-chat-get, agent-chat-cancel | done |
-| panel: Mode and scopes of a new MCP client (not in the design, DECISIONS 145) | /settings/agents/:part | tokens-create, tokens-list | done |
+| panel: Mode and scopes of a new MCP client (not in the design, DECISIONS 145) | /settings/:tab/:part | tokens-create, tokens-list | done |
 | panel: Tool output under each tool call of the history (not in the design) | /agent/:id | agent-chat-get | done |
 | panel: Answers of the built-in agent while they are written (not in the design, DECISIONS 284) | /agent/:id | agent-chat-get | done |
 | panel: Agent tools keep device work for the whole turn, display-pixel screenshots and crops, scroll by swipe, ordered UI tree (not in the design, DECISIONS 103) | /agent/:id | agent-chat-get | done |
-| panel: External agents: set up, sign in, version, hosts and notes, model, remove (not in the design, DECISIONS 152) | /settings/agents/:part | agent-externals, agent-external-add, agent-sign-in, agent-sign-in-finish, agent-sign-in-cancel, agent-connection-update, agent-connection-reinstall, agent-connection-delete | done |
+| panel: External agents: set up, sign in, version, hosts and notes, model, remove (not in the design, DECISIONS 152) | /settings/:tab/:part | agent-externals, agent-external-add, agent-sign-in, agent-sign-in-finish, agent-sign-in-cancel, agent-connection-update, agent-connection-reinstall, agent-connection-delete | done |
 | panel: The agent's switches, budget and what keeps it from running, with links to each part (DECISIONS 327) | /settings/:tab | agent-status, settings-list, settings-put | done |
-| panel: Models by role: connection, model, where the data goes, consent for skills (not in the design) | /settings/agents/:part | model-roles, model-role-set, model-role-clear, settings-put | done |
-| panel: MCP servers of the owner for chats: add with a token in Stash, switch, who may use it, check now, remove, and per tool use, ask before each call, changes things and allow a new or changed tool (not in the design, DECISIONS 195) | /settings/agents/:part | mcp-servers, mcp-server-add, mcp-server-update, mcp-server-delete, mcp-server-check, mcp-server-tool | done |
-| panel: OAuth sign-in to an MCP server: sign in at the provider and come back, sign in again when it was refused or a tool wants more rights, a client ID of the owner (not in the design, DECISIONS 233) | /settings/agents/:part | mcp-server-sign-in, mcp-server-sign-in-finish, mcp-server-client | done |
+| panel: The map of Settings with a search over every setting, and pages inside pages (DECISIONS 339) | /settings/:tab/:part | settings-list | done |
+| panel: The server's log, only for the owner's session (DECISIONS 337) | /settings/:tab/:part | system-log, system-log-file | done |
+| panel: Services of the owner (DECISIONS 339) | /settings/:tab/:part | mcp-services | partial |
+| panel: Models by role: connection, model, where the data goes, consent for skills (not in the design) | /settings/:tab/:part | model-roles, model-role-set, model-role-clear, settings-put | done |
+| panel: MCP servers of the owner for chats: add with a token in Stash, switch, who may use it, check now, remove, and per tool use, ask before each call, changes things and allow a new or changed tool (not in the design, DECISIONS 195) | /settings/:tab/:part | mcp-servers, mcp-server-add, mcp-server-update, mcp-server-delete, mcp-server-check, mcp-server-tool | done |
+| panel: OAuth sign-in to an MCP server: sign in at the provider and come back, sign in again when it was refused or a tool wants more rights, a client ID of the owner (not in the design, DECISIONS 233) | /settings/:tab/:part | mcp-server-sign-in, mcp-server-sign-in-finish, mcp-server-client | done |
 
 ## Pages/Agent data
 
@@ -608,25 +611,25 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 |---|---|---|---|
 | story: Default | /settings | settings-list, settings-put | done |
 | story: SignInAndSecurity | /settings/:tab | passkeys-list, passkey-add-begin, passkey-add-finish, passkey-delete, password-change, sessions-list, session-revoke, sessions-revoke-others | done |
-| story: ApiAndMcpAccess | /settings/:tab | tokens-list, tokens-create, tokens-revoke, settings-put | done |
-| story: StorageAndRetention | /settings/:tab | storage-usage, cleanup-plan, cleanup-run, settings-list, settings-put | done |
+| story: ApiAndMcpAccess | /settings/:tab/:part | tokens-list, tokens-create, tokens-revoke, settings-put | done |
+| story: StorageAndRetention | /settings/:tab/:part | storage-usage, cleanup-plan, cleanup-run, settings-list, settings-put | done |
 | story: NothingMatches | /settings | client | done |
 | story: AccessibilityPage | /settings/:tab | settings-list, settings-put | done |
-| story: VoicePage | /settings/:tab | settings-list, settings-put, settings-reset | partial |
+| story: VoicePage | /settings/:tab/:part | settings-list, settings-put, settings-reset | partial |
 | control: AppearancePanel.onFollowSystemChange | /settings/:tab | settings-put | done |
 | control: AppearancePanel.onLookChange | /settings/:tab | settings-put | done |
-| control: Button.onClick | /settings/:tab | tokens-create, system-export | done |
+| control: Button.onClick | /settings/:tab/:part | tokens-create, system-export | done |
 | control: Button.onClick: Check now |  |  | todo-external |
 | control: Button.onClick: Connect |  |  | todo-external |
-| control: Button.onClick: Edit | /settings/:tab | webhooks-list, webhooks-create, webhooks-update, webhooks-delete, webhooks-test | done |
-| control: Button.onClick: Edit list | /settings/:tab | settings-put | done |
-| control: Button.onClick: Install local voice | /settings/:tab | voice-install, voice-status | done |
+| control: Button.onClick: Edit | /settings/:tab/:part | webhooks-list, webhooks-create, webhooks-update, webhooks-delete, webhooks-test | done |
+| control: Button.onClick: Edit list | /settings/:tab/:part | settings-put | done |
+| control: Button.onClick: Install local voice | /settings/:tab/:part | voice-install, voice-status | done |
 | control: Button.onClick: Open | /settings/:tab | client | done |
 | control: Button.onClick: Open Internet | /settings/:tab | client | done |
-| control: Button.onClick: Open log | /settings/:tab | audit-list, audit-export | done |
+| control: Button.onClick: Open log | /settings/:tab/:part | audit-list, audit-export | done |
 | control: Button.onClick: Remove |  |  | planned |
 | control: Button.onClick: Reset appearance | /settings/:tab | settings-reset | done |
-| control: Button.onClick: Reset… | /settings/:tab | system-reset | done |
+| control: Button.onClick: Reset… | /settings/:tab/:part | system-reset | done |
 | control: Button.onClick: Rotate now |  |  | planned |
 | control: Button.onClick: Show | /settings/:tab | system-licences | done |
 | control: Button.onClick: Show new codes | /settings/:tab | recovery-codes, recovery-codes-new | done |
@@ -642,10 +645,10 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: SettingsLayout.onLinkClick | /settings | client | done |
 | control: SettingsLayout.onValueChange | /settings/:tab | client | done |
 | control: SettingsSelect.onValueChange: Agent needs approval | /settings/:tab | settings-put | done |
-| control: SettingsSelect.onValueChange: Agents may read screen text | /settings/:tab | settings-put | done |
+| control: SettingsSelect.onValueChange: Agents may read screen text | /settings/:tab/:part | settings-put | done |
 | control: SettingsSelect.onValueChange: App notifications | /settings/:tab | settings-put | done |
 | control: SettingsSelect.onValueChange: Captured traffic | /settings/:tab | settings-put | done |
-| control: SettingsSelect.onValueChange: Cleanup threshold | /settings/:tab | settings-put | done |
+| control: SettingsSelect.onValueChange: Cleanup threshold | /settings/:tab/:part | settings-put | done |
 | control: SettingsSelect.onValueChange: Failed tasks and backups | /settings/:tab | settings-put | done |
 | control: SettingsSelect.onValueChange: Give the keyboard back |  |  | planned |
 | control: SettingsSelect.onValueChange: Language | /settings/:tab | settings-put | done |
@@ -654,51 +657,51 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: SettingsSelect.onValueChange: Open on start | /settings/:tab | settings-put | done |
 | control: SettingsSelect.onValueChange: Passing messages stay |  |  | planned |
 | control: SettingsSelect.onValueChange: Session recordings | - | - | dropped |
-| control: SettingsSelect.onValueChange: Skill artifacts | /settings/:tab | settings-put | done |
+| control: SettingsSelect.onValueChange: Skill artifacts | /settings/:tab/:part | settings-put | done |
 | control: SettingsSelect.onValueChange: Speech-to-text model | /settings/:tab | settings-put | partial |
 | control: SettingsSelect.onValueChange: Stay signed in for | /settings/:tab | settings-put | done |
-| control: SettingsSelect.onValueChange: Task run history | /settings/:tab | settings-put | done |
+| control: SettingsSelect.onValueChange: Task run history | /settings/:tab/:part | settings-put | done |
 | control: SettingsSelect.onValueChange: Text-to-speech model | /settings/:tab | settings-put | partial |
 | control: SettingsSelect.onValueChange: Time zone | /settings/:tab | settings-put | done |
-| control: SettingsSelect.onValueChange: Token lifetime | /settings/:tab | settings-put | done |
-| control: SettingsSelect.onValueChange: Voice | /settings/:tab | settings-put | partial |
-| control: Slider.onValueChange | /settings/:tab | settings-put | done |
-| control: StorageCleanup.onCleanUp | /settings/:tab | cleanup-plan, cleanup-run | done |
+| control: SettingsSelect.onValueChange: Token lifetime | /settings/:tab/:part | settings-put | done |
+| control: SettingsSelect.onValueChange: Voice | /settings/:tab/:part | settings-put | partial |
+| control: Slider.onValueChange | /settings/:tab/:part | settings-put | done |
+| control: StorageCleanup.onCleanUp | /settings/:tab/:part | cleanup-plan, cleanup-run | done |
 | control: Switch.onCheckedChange | /settings/:tab | settings-put | done |
 | control: Switch.onCheckedChange: Accessibility mode | /settings/:tab | settings-put | done |
 | control: Switch.onCheckedChange: Frosted glass | /settings/:tab | settings-put | done |
-| control: TokenList.onRevoke | /settings/:tab | tokens-revoke | done |
-| control: TokenList.onRevoke: MCP clients | /settings/:tab | tokens-revoke | done |
+| control: TokenList.onRevoke | /settings/:tab/:part | tokens-revoke | done |
+| control: TokenList.onRevoke: MCP clients | /settings/:tab/:part | tokens-revoke | done |
 | control: VoiceControl.onEnd |  |  | planned |
 | control: VoiceControl.onStart |  |  | planned |
 | control: VoiceControl.onStop |  |  | planned |
 | panel: How do you use your computer, shortcut keys and the accessibility statement on the Accessibility page (not in the design, DECISIONS 186) | /settings/:tab | settings-put | done |
-| panel: Agents see traffic and app data switch (not in the design) | /settings/:tab | settings-put | done |
+| panel: Agents see traffic and app data switch (not in the design) | /settings/:tab/:part | settings-put | done |
 | panel: Capture app traffic switch for every app without a choice of its own (not in the design) | /settings/:tab | settings-put | done |
 | panel: phone that captures apps only after a restart (Restart) or an image update, under the capture switch (not in the design) | /settings/:tab | device-get, traffic-capture-device, device-restart | done |
-| panel: Keep run traces and space for traces (not in the design) | /settings/:tab | settings-put | done |
-| panel: Mark an MCP client that works on its own (not in the design, DECISIONS 138) | /settings/:tab | tokens-list, tokens-autonomous | done |
-| panel: Service time: the window, whether it updates the phone's system, the next window, Run now and what it did last time (not in the design, DECISIONS 179) | /settings/:tab | settings-list, settings-put, upkeep-status, upkeep-run | done |
-| panel: What a token gets, everyday or developer tools, chosen when it is made or later, and what the agent may do in its chats (not in the design, DECISIONS 145) | /settings/:tab | tokens-list, tokens-create, tokens-mode, tokens-chat-rights | done |
-| panel: Git over SSH to the skills: switch, port, clone command, key of the server, the owner's public keys (not in the design, DECISIONS 155) | /settings/:tab | git-access, git-keys-add, git-keys-delete, settings-put | done |
+| panel: Keep run traces and space for traces (not in the design) | /settings/:tab/:part | settings-put | done |
+| panel: Mark an MCP client that works on its own (not in the design, DECISIONS 138) | /settings/:tab/:part | tokens-list, tokens-autonomous | done |
+| panel: Service time: the window, whether it updates the phone's system, the next window, Run now and what it did last time (not in the design, DECISIONS 179) | /settings/:tab/:part | settings-list, settings-put, upkeep-status, upkeep-run | done |
+| panel: What a token gets, everyday or developer tools, chosen when it is made or later, and what the agent may do in its chats (not in the design, DECISIONS 145) | /settings/:tab/:part | tokens-list, tokens-create, tokens-mode, tokens-chat-rights | done |
+| panel: Git over SSH to the skills: switch, port, clone command, key of the server, the owner's public keys (not in the design, DECISIONS 155) | /settings/:tab/:part | git-access, git-keys-add, git-keys-delete, settings-put | done |
 | panel: Pages address, trusted proxy and the check of the addresses (not in the design, DECISIONS 273) | /settings/:tab | settings-list, settings-put, address-check, address-check-result | done |
-| panel: Cloudflare tunnel: token, domain and names, state, disconnect (not in the design, DECISIONS 296) | /settings/:tab | tunnel-get, tunnel-zones, tunnel-connect, tunnel-disconnect | done |
-| panel: Connect claude.ai: server URL, key and steps (not in the design, DECISIONS 273) | /settings/:tab | settings-list, tokens-create | done |
-| panel: popcan.app ID shown (not in the design) | /settings/:tab | link-status | done |
-| panel: popcan.app ID create with confirm step (not in the design) | /settings/:tab | link-id-create | done |
-| panel: popcan.app ID restore from 12 words (not in the design) | /settings/:tab | link-id-restore | done |
-| panel: popcan.app ID forget (not in the design) | /settings/:tab | link-id-forget | done |
-| panel: popcan.app ID merge from the other ID's 12 words (not in the design) | /settings/:tab | link-id-merge | done |
-| panel: popcan.app ID delete with a typed word (not in the design) | /settings/:tab | link-id-delete | done |
-| panel: popcan.app ID export request, pending since and download (not in the design) | /settings/:tab | link-id-export-request, link-id-export-download, link-status | done |
+| panel: Cloudflare tunnel: token, domain and names, state, disconnect (not in the design, DECISIONS 296) | /settings/:tab/:part | tunnel-get, tunnel-zones, tunnel-connect, tunnel-disconnect | done |
+| panel: Connect claude.ai: server URL, key and steps (not in the design, DECISIONS 273) | /settings/:tab/:part | settings-list, tokens-create | done |
+| panel: popcan.app ID shown (not in the design) | /settings/:tab/:part | link-status | done |
+| panel: popcan.app ID create with confirm step (not in the design) | /settings/:tab/:part | link-id-create | done |
+| panel: popcan.app ID restore from 12 words (not in the design) | /settings/:tab/:part | link-id-restore | done |
+| panel: popcan.app ID forget (not in the design) | /settings/:tab/:part | link-id-forget | done |
+| panel: popcan.app ID merge from the other ID's 12 words (not in the design) | /settings/:tab/:part | link-id-merge | done |
+| panel: popcan.app ID delete with a typed word (not in the design) | /settings/:tab/:part | link-id-delete | done |
+| panel: popcan.app ID export request, pending since and download (not in the design) | /settings/:tab/:part | link-id-export-request, link-id-export-download, link-status | done |
 | panel: Place for the weather, typed or from the browser, and off (not in the design, DECISIONS 154) | /settings/:tab | settings-put, settings-reset | done |
 | panel: Accessibility: accessibility mode, size, contrast, motion, how long passing messages stay, the key that gives the keyboard back, Tab to the phone, full resolution, who reads the screen and the apps that are not read (not in the design, DECISIONS 185, 298) | /settings/:tab | settings-list, settings-put | done |
-| panel: Voice: what listens and speaks (the roles stt and tts), where audio goes, local voice install and removal, cloud voice, language, voice name, how you talk, the pause that ends a phrase, noise suppression, spoken replies and the talk and stop shortcuts (not in the design, DECISIONS 187) | /settings/:tab | voice-status, voice-install, voice-remove, settings-list, settings-put, settings-reset | done |
+| panel: Voice: what listens and speaks (the roles stt and tts), where audio goes, local voice install and removal, cloud voice, language, voice name, how you talk, the pause that ends a phrase, noise suppression, spoken replies and the talk and stop shortcuts (not in the design, DECISIONS 187) | /settings/:tab/:part | voice-status, voice-install, voice-remove, settings-list, settings-put, settings-reset | done |
 | panel: voice bar (VoiceControl) in the Agent chat and app work chats: push to talk drafts, conversation sends, stop and sleep handled first, replies read aloud; the listening socket is raw | /agent/:id | client, voice-status, voice-speak | done |
 | panel: voice commands on the phone's screen: global commands, scrolling, numbers (NumberOverlay), names, grid (GridOverlay) and dictation; the listening and accessibility sockets are raw | /phone/:part | client, voice-status, devices-input-dictate | done |
-| panel: Accessibility, Fixing apps: the models for voice requests and for guessed names and recognised screens, where screen contents go, guessing names, recognising screens, forgetting guesses (not in the design, DECISIONS 188, 189) | /settings/:tab | a11y-status, a11y-guesses-forget, settings-put | done |
-| panel: Accessibility, Your fixes: the owner's fixes by app, delete one or an app's, export and import an app's as a file (not in the design, DECISIONS 189) | /settings/:tab | a11y-fixes, a11y-fix-delete, a11y-fixes-delete, a11y-fixes-export, a11y-fixes-import | done |
-| panel: Voice, Your way of saying commands: understanding other requests, the owner's phrases, recording one, deleting one or all (not in the design, DECISIONS 188) | /settings/:tab | voice-phrases, voice-phrase-add, voice-phrase-delete, voice-phrases-forget, settings-put | done |
+| panel: Accessibility, Fixing apps: the models for voice requests and for guessed names and recognised screens, where screen contents go, guessing names, recognising screens, forgetting guesses (not in the design, DECISIONS 188, 189) | /settings/:tab/:part | a11y-status, a11y-guesses-forget, settings-put | done |
+| panel: Accessibility, Your fixes: the owner's fixes by app, delete one or an app's, export and import an app's as a file (not in the design, DECISIONS 189) | /settings/:tab/:part | a11y-fixes, a11y-fix-delete, a11y-fixes-delete, a11y-fixes-export, a11y-fixes-import | done |
+| panel: Voice, Your way of saying commands: understanding other requests, the owner's phrases, recording one, deleting one or all (not in the design, DECISIONS 188) | /settings/:tab/:part | voice-phrases, voice-phrase-add, voice-phrase-delete, voice-phrases-forget, settings-put | done |
 | panel: voice requests the commands do not cover on the phone's screen (one action or a spoken numbered choice), assist with spoken progress and stop, confirm and deny by an approval's code, fill code, the app's own voice commands (DECISIONS 188, 189) | /phone/:part | voice-intent, devices-apps-launch, agent-chat-create, agent-chat-get, agent-chat-cancel, inbox-list, inbox-decide, devices-input-fill-code | done |
 | panel: Fix label in the mirror's context menu: name, role, hide and a voice command of one element (not in the design, DECISIONS 189) | /phone/:part | a11y-fix-add | done |
 | panel: the Reader tab of the text view and Recognize screen (DECISIONS 189); recognition goes through the raw accessibility socket | /phone/:part | devices-a11y-reader | done |

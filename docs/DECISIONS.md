@@ -3734,6 +3734,17 @@ These details were decided by the agent and may be revisited.
 - **`lease_request` takes `own`** for a display of the agent's own. Without `display` and `own` it takes the display the work holds, else the main screen, which waits while the owner uses the phone, as the other tools do. Asking for more rights stays on the display the work has. Rejected: a display of its own whenever none is named, because skills and older clients expect the main screen.
 - **Not verified**: a real phone and a real SIP server.
 
+## 339. A folder for each section, Settings as a map (2026-12-25, amends 327, 335)
+
+The owner approved the drawn screens; the details here were decided by the agent and may be revisited.
+
+- **Calls and messages is one section** with Recent (`/calls`) and Numbers (`/calls/numbers`). A conversation has the address `/calls/talk/<id>` and a contact `/contacts?person=<id>`. Contacts keeps People and Access. The section is called `calls` everywhere, also in the pinned items and the counts of the server. The earlier addresses are gone without a redirect.
+- **Settings is a map of pages** in three groups: Panel, Access and Server. A page has the address `/settings/<page>`, a page inside a page `/settings/<page>/<part>`. `web/src/pages/settings/map.ts` names them all, and the map, the search and the command palette read them from there. A wide window shows the map beside the page, a narrow one the map first and then one page with a way back.
+- **The search finds rows, not only pages**, by their label, their description and a few other words. A result opens the page and gives the row the focus. Each page lists its own rows, so a new row is added beside its page.
+- **What moved**: the sites agents may open, screen text, traces, the token budget and parallel work are in Rules and limits; reading app traffic, the export and forgetting are in Advanced; erasing everything is in Storage; Git, webhooks, popcan.app and the activity log are pages in Advanced; connecting Claude is in Address; the owner's services are in Agents. The second list of MCP clients is gone, because Access keys has them all.
+- **The server's log and the owner's services have a page** that shows what there is. Their full screens come later.
+- **Not verified**: the panel in a browser and with a screen reader.
+
 ## 349. Alpine with Podman is the only system, and the older installer is gone (2026-12-25, amends 174, 193, 194, 235, 239, 242, 245, 248, 250, 251, 292)
 
 Decided by the maintainer: Popcan runs on Alpine 3.25 with Podman on a machine of its own, and support for Debian, Ubuntu and plain Docker ends now. The details below were decided by the agent; the maintainer may revisit.

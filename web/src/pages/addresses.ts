@@ -1,7 +1,7 @@
 import type { RecentItem } from "../api/api.gen"
 
 export const MAX_PROMPT = 2000
-export const STORAGE_PATH = "/settings/storage"
+export const STORAGE_PATH = "/settings/system/storage"
 
 /** Home with a task filled in and the cursor behind it. The owner starts it; an address never starts anything. */
 export function agentPath(prompt: string): string {

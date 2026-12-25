@@ -62,7 +62,7 @@ export function ConnectClaude({ s }: { s: Settings }) {
             label={t("settings.claude.address.label")}
             description={t(`settings.claude.address.${at.problem}`)}
           >
-            <Button size="sm" onClick={() => navigate("/settings/network")}>
+            <Button size="sm" onClick={() => navigate("/settings/address")}>
               {t("settings.claude.address.open")}
             </Button>
           </SettingsRow>

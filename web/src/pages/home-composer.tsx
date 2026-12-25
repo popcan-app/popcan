@@ -8,10 +8,10 @@ import { ErrorLine, errorText } from "../lib/act"
 import { useAttachments } from "../lib/attachments"
 import { navigate } from "../lib/router"
 import { useQuery } from "../lib/use-query"
-import { addToDraft, chatPick, problemOf, problemPart } from "./agent-model"
+import { addToDraft, chatPick, problemOf, problemPage } from "./agent-model"
 import { problemText } from "./settings/agent-problem"
 import { FileChips, useFilePicker } from "./chat-files"
-import { agentPartPath } from "./settings/model"
+import { settingsPath } from "./settings/map"
 import { chatPath } from "./addresses"
 import { ChatVoice, useVoiceReady } from "./voice-bar"
 
@@ -55,7 +55,7 @@ export function AgentPicker({
           <DropdownMenuItem onSelect={onRetry}>{t("common.action.retry")}</DropdownMenuItem>
         </>
       )}
-      <DropdownMenuItem onSelect={() => navigate(agentPartPath())}>{t("home.task.settings")}</DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => navigate(settingsPath("agents"))}>{t("home.task.settings")}</DropdownMenuItem>
     </ComposerPicker>
   )
 }
@@ -76,7 +76,7 @@ export function StartProblem({
     problem && (
       <>
         {problemText(problem, status)}{" "}
-        <TextButton onClick={() => navigate(agentPartPath(problemPart(problem)))}>{t("agentp.problem.fix")}</TextButton>
+        <TextButton onClick={() => navigate(settingsPath(problemPage(problem)))}>{t("agentp.problem.fix")}</TextButton>
       </>
     )
   )

@@ -1,12 +1,10 @@
 import { expect, test } from "bun:test"
 import { ApiError } from "../../api/request"
-import { deviceFailure, metaOf, settingsPath, settingsTab, afterReply } from "./inbox-model"
+import { deviceFailure, metaOf, settingsPath, afterReply } from "./inbox-model"
+import { settingsPageOf } from "../settings/map"
 
-test("the settings button opens a tab the settings page has", async () => {
-  const page = await Bun.file(new URL("../settings/index.tsx", import.meta.url)).text()
-  expect(page).toContain(`id: "${settingsTab}",`)
-  expect(page).toContain(`case "${settingsTab}":`)
-  expect(settingsPath).toBe("/settings/notify")
+test("the settings button opens a page the settings have", () => {
+  expect(settingsPageOf(settingsPath.slice("/settings/".length))).toBe("notifications")
 })
 
 const at = (d: Date) => Math.floor(d.getTime() / 1000)

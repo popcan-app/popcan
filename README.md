@@ -13,7 +13,7 @@ What a machine needs for one phone, measured: [docs/REQUIREMENTS.md](docs/REQUIR
 
 The address, the ports and the switch for everything that comes from popcan.app (news, achievements, hosting offers and support) are in `/etc/conf.d/popcan`; everything else is set in the panel. `podman exec popcan popcan doctor` checks the machine (binder, Podman, cgroups, memory). Lost the password? `podman exec popcan popcan recover-link` prints a one-time link.
 
-The sound of phone calls comes through UDP port 20000: open it in the firewall of a rented server. Set the public address in the SIP settings of the Numbers page when the panel is opened at another address than the one calls reach.
+The sound of phone calls comes through UDP port 20000: open it in the firewall of a rented server. Set the public address in the SIP settings under Calls and messages, Numbers, when the panel is opened at another address than the one calls reach.
 
 Development: `mise install`, `make check`, `make web && go run ./cmd/popcan` with `POPCAN_DATA=./data`.
 

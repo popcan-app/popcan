@@ -20,7 +20,7 @@ import {
   parseBudget,
   parseLimit,
   problemOf,
-  problemPart,
+  problemPage,
   PROVIDERS,
   providerKey,
   ruleCount,
@@ -283,8 +283,9 @@ test("a chat has one address", () => {
 })
 
 test("a problem leads to the page that takes care of it", () => {
-  for (const p of ["key", "external", "other"] as const) expect(problemPart(p)).toBe("connections")
-  for (const p of ["disabled", "consent", "budget"] as const) expect(problemPart(p)).toBeUndefined()
+  for (const p of ["key", "external", "other", "disabled", "consent"] as const)
+    expect(problemPage(p)).toBe("agents/models")
+  expect(problemPage("budget")).toBe("agents/rules")
 })
 
 test("the hosts of an agent read as a sentence", () => {

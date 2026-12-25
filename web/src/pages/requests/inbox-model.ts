@@ -3,8 +3,7 @@ import { ApiError } from "../../api/request"
 import { type MessageKey, t } from "../../i18n"
 import { clock, dayOf, type Day } from "../../lib/format"
 
-export const settingsTab = "notify"
-export const settingsPath = `/settings/${settingsTab}`
+export const settingsPath = "/settings/notifications"
 
 export const dayLabel: Record<Day, MessageKey> = {
   today: "inbox.day.today",

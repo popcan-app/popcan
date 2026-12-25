@@ -123,7 +123,7 @@ export default function Page() {
           title={t("achievements.off.title")}
           description={t("achievements.off.description")}
           actionLabel={t("achievements.off.action")}
-          onOpenSettings={() => navigate("/settings/link")}
+          onOpenSettings={() => navigate("/settings/advanced/popcan")}
         />
       </div>
     )

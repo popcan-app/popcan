@@ -24,9 +24,9 @@ var Roles = []Role{Agent, Fast, Vision, Image, STT, TTS, Embedding}
 var (
 	ErrInvalid    = errors.New("ai: invalid call")
 	ErrTooLarge   = errors.New("ai: the call is over a limit")
-	ErrUnset      = errors.New("ai: no model is set for this role; the owner picks one in Settings, Agents, Models by role")
-	ErrExternal   = errors.New("ai: the default agent runs on the owner's plan, which skills may not use; the owner picks a model for this role in Settings, Agents, Models by role")
-	ErrConsent    = errors.New("ai: the owner has not allowed skills to send data to external models; the switch is in Settings, Agents, Models by role")
+	ErrUnset      = errors.New("ai: no model is set for this role; the owner picks one under Agents, models and tools in Settings")
+	ErrExternal   = errors.New("ai: the default agent runs on the owner's plan, which skills may not use; the owner picks a model for this role under Agents, models and tools in Settings")
+	ErrConsent    = errors.New("ai: the owner has not allowed skills to send data to external models; the switch is under Agents, models and tools in Settings")
 	ErrBudget     = errors.New("ai: today's token budget is used up")
 	ErrKey        = errors.New("ai: the API key of this role's connection cannot be read; the owner connects the model again")
 	ErrAuth       = errors.New("ai: the provider rejected the API key")

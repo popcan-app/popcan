@@ -1,14 +1,13 @@
 import { Button, SettingsGroup, SettingsRow } from "@popcan/ui"
 import { useState } from "react"
-import { inboxGrantRevoke, inboxGrantsList, inboxMutesList, inboxUnmute } from "../../api/api.gen"
+import { inboxMutesList, inboxUnmute } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { shortDate } from "../../lib/format"
 import { Loaded } from "../../lib/loaded"
 import { useQuery } from "../../lib/use-query"
 
-export function InboxSettings() {
+export function MutedSenders() {
   const mutes = useQuery("inbox-mutes", () => inboxMutesList())
-  const grants = useQuery("inbox-grants", () => inboxGrantsList())
   const [error, setError] = useState<string>()
   const act = (p: Promise<unknown>, reload: () => void) => {
     setError(undefined)
@@ -30,27 +29,6 @@ export function InboxSettings() {
                 >
                   <Button onClick={() => act(inboxUnmute({ key: m.senderKey }), mutes.reload)}>
                     {t("inbox.prefs.unmute")}
-                  </Button>
-                </SettingsRow>
-              ))
-            )
-          }
-        </Loaded>
-      </SettingsGroup>
-      <SettingsGroup title={t("inbox.prefs.always.title")}>
-        <Loaded q={grants}>
-          {(list) =>
-            list.length === 0 ? (
-              <SettingsRow label={t("inbox.prefs.always.none")} />
-            ) : (
-              list.map((g) => (
-                <SettingsRow
-                  key={g.key}
-                  label={<bdi className="min-w-0 truncate">{g.title}</bdi>}
-                  description={<bdi>{g.sender}</bdi>}
-                >
-                  <Button variant="danger-ghost" onClick={() => act(inboxGrantRevoke({ key: g.key }), grants.reload)}>
-                    {t("inbox.prefs.revoke")}
                   </Button>
                 </SettingsRow>
               ))

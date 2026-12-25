@@ -22,6 +22,7 @@ import { Shell } from "./shell/shell"
 import { StatusProvider } from "./shell/status"
 
 const HelperPage = lazy(() => import("./pages/helper"))
+const SetupPage = lazy(() => import("./pages/setup"))
 const McpSignInPage = lazy(() => import("./pages/mcp-sign-in"))
 
 const SESSION_TIMEOUT_MS = 10_000
@@ -116,13 +117,18 @@ export function App() {
       </LazyPage>
     )
   if (!s.data) return s.error ? <Unreachable onRetry={s.reload} /> : <Loading />
-  if (path === "/setup" || path === "/recover") {
+  if (path === "/setup")
+    return (
+      <LazyPage>
+        <SetupPage onDone={s.reload} />
+      </LazyPage>
+    )
+  if (path === "/recover")
     return (
       <main>
-        <SetupOrRecover purpose={path === "/setup" ? "setup" : "recover"} onDone={s.reload} />
+        <SetupOrRecover purpose="recover" onDone={s.reload} />
       </main>
     )
-  }
   if (!s.data.signedIn)
     return (
       <main>

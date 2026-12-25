@@ -84,7 +84,7 @@ export default function Page() {
             title={t("hosting.off.title")}
             description={t("hosting.off.description")}
             actionLabel={t("hosting.off.action")}
-            onOpenSettings={() => navigate("/settings/link")}
+            onOpenSettings={() => navigate("/settings/advanced/popcan")}
           />
         ) : (
           <Callout tone="info" icon={infoIcon} title={t("hosting.need.title")}>

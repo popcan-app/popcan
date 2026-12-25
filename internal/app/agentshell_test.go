@@ -74,7 +74,7 @@ func TestLsFollowsAgentData(t *testing.T) {
 	if _, err := terminal.Run(ctx, ad, "ls", map[string]string{"path": "/sdcard"}, false); !errors.Is(err, agenttools.ErrUnsupported) {
 		t.Fatal(err)
 	}
-	if _, err := ad.Shell(ctx, agenttools.Command{ID: "ls", Args: []string{"/sdcard"}}); !errors.Is(err, agenttools.ErrDenied) || !strings.Contains(err.Error(), "Privacy") {
+	if _, err := ad.Shell(ctx, agenttools.Command{ID: "ls", Args: []string{"/sdcard"}}); !errors.Is(err, agenttools.ErrDenied) || !strings.Contains(err.Error(), "Settings › Agents") {
 		t.Fatal(err)
 	}
 	ad.agentData = func(context.Context) bool { return true }

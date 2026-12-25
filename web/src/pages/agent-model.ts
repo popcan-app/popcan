@@ -14,7 +14,8 @@ import type {
   Setting,
 } from "../api/api.gen"
 import type { MessageKey } from "../i18n"
-import type { AgentPart, TokenMode } from "./settings/model"
+import type { SettingsPageId } from "./settings/map"
+import type { TokenMode } from "./settings/model"
 
 export type Problem = "disabled" | "consent" | "key" | "budget" | "external" | "other"
 
@@ -28,9 +29,9 @@ export function problemOf(s: AgentStatus, fallback?: ModelConnection): Problem |
   return "other"
 }
 
-/** The part of Settings › Agents that takes care of a problem; the page itself holds the switches and the budget. */
-export function problemPart(p: Problem): AgentPart | undefined {
-  return p === "key" || p === "external" || p === "other" ? "connections" : undefined
+/** The page of Settings that takes care of a problem. */
+export function problemPage(p: Problem): SettingsPageId {
+  return p === "budget" ? "agents/rules" : "agents/models"
 }
 
 export function connStatus(c: ModelConnection): BackendStatus {

@@ -142,7 +142,7 @@ export default function Page() {
                 title={t("news.off.title")}
                 description={t("news.off.description")}
                 actionLabel={t("news.off.action")}
-                onOpenSettings={() => navigate("/settings/link")}
+                onOpenSettings={() => navigate("/settings/advanced/popcan")}
               />
             ) : null}
             <NewsList

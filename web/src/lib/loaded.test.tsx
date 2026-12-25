@@ -1,7 +1,7 @@
 import { expect, mock, test } from "bun:test"
 import { renderToStaticMarkup } from "react-dom/server"
 import { NeedsYou } from "../pages/requests/home-needs"
-import { InboxSettings } from "../pages/settings/muted"
+import { Grants } from "../pages/settings/grants"
 import { NoFile } from "../pages/skills"
 import { StatusProvider } from "../shell/status"
 import { Loaded } from "./loaded"
@@ -35,7 +35,7 @@ test("Home and the standing permissions load before they say there is nothing", 
   const pages = [
     [<Today key="t" now={1_800_000_000_000} />, "Nothing planned today"],
     [<NeedsYou key="n" device={q({ loading: true })} />, "Nothing needs you"],
-    [<InboxSettings key="i" />, "No steps are allowed always"],
+    [<Grants key="i" />, "No steps are allowed always"],
   ] as const
   for (const [page, empty] of pages) {
     const html = renderToStaticMarkup(<StatusProvider>{page}</StatusProvider>)
