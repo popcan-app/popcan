@@ -26,6 +26,7 @@ const (
 	minRefresh      = time.Second
 	maxBindingsSeen = 32
 	watchEvery      = time.Second
+	lastingRetries  = 10
 )
 
 type trunk struct {
@@ -131,7 +132,7 @@ func (t *trunk) run() {
 			return
 		case waitClosed:
 			t.lost()
-			if steady || time.Since(began) >= t.p.opts.RetryMax {
+			if steady || time.Since(began) >= min(lastingRetries*t.p.opts.RetryMin, t.p.opts.RetryMax) {
 				pause, steady = t.p.opts.RetryMin, false
 				continue
 			}
@@ -394,6 +395,7 @@ func (t *trunk) register(ctx context.Context, expires int) (int, voice.RegError,
 	req.SetBody(nil)
 	rt.prepare(req)
 
+	hangUp := func(error) {}
 	if t.acc.Transport != voice.UDP {
 		conn, err := st.ua.TransportLayer().ClientRequestConnection(ctx, req)
 		if err != nil {
@@ -412,12 +414,18 @@ func (t *trunk) register(ctx context.Context, expires int) (int, voice.RegError,
 		}
 		rt.contact = t.contactLocked()
 		t.mu.Unlock()
+		hangUp = func(err error) {
+			if connectError(err) == voice.RegTimeout {
+				_ = conn.Close()
+			}
+		}
 	}
 	contact := rt.contact
 	req.AppendHeader(&contact)
 
 	res, err := st.cli.Do(ctx, req, keep)
 	if err != nil {
+		hangUp(err)
 		return 0, connectError(err), false
 	}
 	authed := false
@@ -435,6 +443,7 @@ func (t *trunk) register(ctx context.Context, expires int) (int, voice.RegError,
 			if req.GetHeader("Authorization") == nil && req.GetHeader("Proxy-Authorization") == nil {
 				return 0, voice.RegRefused, false
 			}
+			hangUp(err)
 			return 0, connectError(err), false
 		}
 	}

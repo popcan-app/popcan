@@ -1,6 +1,7 @@
 package sipua
 
 import (
+	"context"
 	"net"
 	"testing"
 	"time"
@@ -106,5 +107,47 @@ func TestALiveConnectionIsKnownOverIPv6(t *testing.T) {
 		t.Fatal("a live connection counts as closed")
 	}
 	_ = tr.conn.Close()
+	soon(t, "end of the connection", tr.closed)
+}
+
+func TestAServerThatClosesIdleConnectionsIsAskedAtOnce(t *testing.T) {
+	t.Parallel()
+	f := siptest.New(t, siptest.Options{})
+	p := newPhone(t, Options{RetryMin: 50 * time.Millisecond, RetryMax: time.Minute}, f)
+	if err := p.Configure(t.Context(), f.SecureConfig()); err != nil {
+		t.Fatal(err)
+	}
+	var away time.Duration
+	for range 6 {
+		waitRegistered(t, p)
+		time.Sleep(600 * time.Millisecond)
+		f.Drop()
+		dropped := time.Now()
+		soon(t, "new registration", func() bool { return f.Bindings() == 1 })
+		away = time.Since(dropped)
+	}
+	if away > time.Second {
+		t.Errorf("the line was away for %s", away)
+	}
+}
+
+func TestAConnectionWithoutAnAnswerIsNotUsedAgain(t *testing.T) {
+	t.Parallel()
+	l, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = l.Close() }()
+	st, err := newStack(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.close()
+	tr := &trunk{p: New(Options{}), st: st, dest: l.Addr().String(), acc: voice.Account{Transport: voice.TCP, Host: "127.0.0.1", Username: "1001"}}
+	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
+	defer cancel()
+	if _, code, _ := tr.register(ctx, 60); code != voice.RegTimeout {
+		t.Fatal(code)
+	}
 	soon(t, "end of the connection", tr.closed)
 }
