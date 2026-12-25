@@ -20,6 +20,8 @@ func apiErr(err error) error {
 	switch {
 	case errors.Is(err, ErrNotFound):
 		return huma.Error404NotFound("not found")
+	case errors.Is(err, ErrFrom):
+		return huma.Error422UnprocessableEntity("a caller shows a number of 3 to 15 digits, on an extension of your own server also a shorter one or a name")
 	case errors.Is(err, ErrInvalid):
 		return huma.Error422UnprocessableEntity("check the fields")
 	case errors.Is(err, ErrFull):

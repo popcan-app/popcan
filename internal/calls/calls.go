@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/netip"
@@ -31,6 +32,7 @@ import (
 
 var (
 	ErrInvalid  = errors.New("calls: invalid input")
+	ErrFrom     = fmt.Errorf("%w: a caller shows a number of 3 to 15 digits, on an extension of the owner's own server also a shorter one or a name", ErrInvalid)
 	ErrNotFound = errors.New("calls: not found")
 	ErrFull     = errors.New("calls: limit reached")
 	ErrNoVoice  = errors.New("calls: this line has no SIP account")

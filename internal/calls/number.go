@@ -3,8 +3,12 @@ package calls
 import (
 	"slices"
 	"strings"
+	"unicode"
 
 	wire "github.com/popcan-app/contracts/calls"
+
+	"github.com/popcan-app/popcan/internal/telephony"
+	"github.com/popcan-app/popcan/internal/voice"
 )
 
 const maxNumberDigits = 15
@@ -82,14 +86,49 @@ type checkedNumber struct {
 	reason wire.ConfirmReason
 }
 
-// checkNumber reads a number as it was typed, with the line it is called from for its country.
-func checkNumber(typed, line string) checkedNumber {
-	n := strings.Map(func(r rune) rune {
+func keysOf(typed string) string {
+	return strings.Map(func(r rune) rune {
 		if r >= '0' && r <= '9' || r == '+' || r == '*' || r == '#' {
 			return r
 		}
 		return -1
 	}, typed)
+}
+
+// waitedNumber reads the number of a caller somebody waits for as that caller will show it, or answers nothing. Nobody
+// dials it, so 101 is an extension like any other.
+func waitedNumber(typed, line string) string {
+	typed = strings.TrimSpace(typed)
+	own := extension(line)
+	if own && strings.IndexFunc(typed, unicode.IsLetter) >= 0 {
+		if voice.ValidToken(typed, 64) {
+			return typed
+		}
+		return ""
+	}
+	n := keysOf(typed)
+	digits := strings.TrimPrefix(n, "+")
+	switch {
+	case !isDigits(digits):
+		return ""
+	case own:
+		if r, ok := strings.CutPrefix(n, "00"); ok && len(r) > 6 {
+			n = "+" + r
+		}
+	case len(digits) > 6:
+		n = fullNumber(n, countryOf(line[1:], true))
+	default:
+		n = telephony.Normalize(digits)
+	}
+	if len(strings.TrimPrefix(n, "+")) > maxNumberDigits {
+		return ""
+	}
+	return n
+}
+
+// checkNumber reads a number as it was typed, with the line it is called from for its country.
+func checkNumber(typed, line string) checkedNumber {
+	n := keysOf(typed)
 	if isEmergency(n, 0, extension(line)) {
 		return checkedNumber{code: wire.CodeEmergency}
 	}

@@ -86,11 +86,8 @@ func (s *Service) OpenWait(ctx context.Context, in WaitInput, who ForTask) (Call
 		w.For = wire.WaitOfAgent
 	}
 	if strings.TrimSpace(in.From) != "" {
-		if w.From = checkNumber(in.From, line.Number).to; w.From == "" {
-			return CallWait{}, ErrInvalid
-		}
-		if r, ok := strings.CutPrefix(w.From, "00"); ok && len(r) > 6 {
-			w.From = "+" + r
+		if w.From = waitedNumber(in.From, line.Number); w.From == "" {
+			return CallWait{}, ErrFrom
 		}
 	}
 	if w.Validate() != nil {
