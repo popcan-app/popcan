@@ -194,6 +194,8 @@ start_at_boot() { :; }
 setup_link() { :; }
 crun_under_apparmor() { false; }
 stat() { echo 999; }
+nohup() { :; }
+pull_pinned() { :; }
 `
 
 func here(dir, file string) bool {

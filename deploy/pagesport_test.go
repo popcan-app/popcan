@@ -48,7 +48,7 @@ func TestTheInstallerOpensThePortForPagesWhereThePanelIs(t *testing.T) {
 			if c.listen != "" {
 				env = append(env, "POPCAN_LISTEN="+c.listen)
 			}
-			code, out := runWith(t, env, hostStubs+"nohup() { :; }\npull_pinned() { :; }\nPROC_NET="+dir+"\n", "install", c.args...)
+			code, out := runWith(t, env, hostStubs+"PROC_NET="+dir+"\n", "install", c.args...)
 			calls := read(t, filepath.Join(dir, "calls"))
 			run := ""
 			for l := range strings.Lines(calls) {

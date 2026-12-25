@@ -40,7 +40,7 @@ func TestTheInstallerOpensOnePortForCallSound(t *testing.T) {
 			dir, env := fakeDocker(t, c.server)
 			write(t, filepath.Join(dir, "udp"), c.udp)
 			write(t, filepath.Join(dir, "calls"), "")
-			code, out := runWith(t, env, hostStubs+"nohup() { :; }\npull_pinned() { :; }\nPROC_NET="+dir+"\n", "install", c.args...)
+			code, out := runWith(t, env, hostStubs+"PROC_NET="+dir+"\n", "install", c.args...)
 			calls := read(t, filepath.Join(dir, "calls"))
 			run := ""
 			for l := range strings.Lines(calls) {

@@ -20,7 +20,7 @@ func TestPortsForEveryAddressAreIPv4OnPodman(t *testing.T) {
 			dir, env := fakeDocker(t, "")
 			write(t, filepath.Join(dir, "calls"), "")
 			env = append(env, "POPCAN_TLS=1", "POPCAN_LISTEN="+c.listen)
-			prelude := hostStubs + "nohup() { :; }\npull_pinned() { :; }\npodman() { :; }\nPROC_NET=" + dir + "\nengine_is_podman() { " + c.podman + "; }\n"
+			prelude := hostStubs + "podman() { :; }\nPROC_NET=" + dir + "\nengine_is_podman() { " + c.podman + "; }\n"
 			code, out := runWith(t, env, prelude, "install", "--git-port", "2222")
 			var ports []string
 			for l := range strings.Lines(read(t, filepath.Join(dir, "calls"))) {
