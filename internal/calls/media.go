@@ -216,7 +216,7 @@ type CallRecord struct {
 	Source        string     `json:"source" enum:"provider,popcan"`
 	HandledBy     string     `json:"handledBy,omitempty" enum:"panel,voicemail,agent"`
 	BlockedReason string     `json:"blockedReason,omitempty" enum:"blocked,spam"`
-	Reason        string     `json:"reason,omitempty" enum:"hangup,remote,declined,missed,voicemail,cancelled,busy,rejected,unanswered,lost,silent,limit,signedout,failed" doc:"Why a call through Popcan ended"`
+	Reason        string     `json:"reason,omitempty" enum:"hangup,remote,declined,missed,voicemail,cancelled,busy,rejected,unanswered,lost,silent,limit,signedout,failed,certificate,encryption,forbidden,notfound,unreachable" doc:"Why a call through Popcan ended; the last five say why the SIP server did not take a dialled one"`
 	Blocked       bool       `json:"blocked"`
 	Media         *CallMedia `json:"media,omitempty"`
 

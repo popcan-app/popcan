@@ -8,6 +8,7 @@ import {
   fingerprintText,
   callDirection,
   callNote,
+  dialRefusal,
   dialLine,
   emptyTrunk,
   extensionForm,
@@ -42,6 +43,11 @@ function call(p: Partial<CallRecord>): CallRecord {
 }
 
 describe("call rows", () => {
+  test("why the server did not take a dialled call", () => {
+    expect(dialRefusal(call({ direction: "out", status: "failed", reason: "certificate" }))).toBe("certificate")
+    expect(dialRefusal(call({ direction: "out", status: "failed", reason: "failed" }))).toBeUndefined()
+    expect(dialRefusal(undefined)).toBeUndefined()
+  })
   test("directions", () => {
     expect(callDirection(call({ direction: "out", status: "failed" }))).toBe("outgoing")
     expect(callDirection(call({ status: "missed" }))).toBe("missed")

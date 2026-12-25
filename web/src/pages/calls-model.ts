@@ -26,6 +26,13 @@ export function callNote(
   return undefined
 }
 
+const refusals = ["certificate", "encryption", "forbidden", "notfound", "unreachable"] as const
+
+/** Why the SIP server did not take a dialled call. */
+export function dialRefusal(c: Pick<CallRecord, "reason"> | undefined): (typeof refusals)[number] | undefined {
+  return refusals.find((r) => r === c?.reason)
+}
+
 export function voiceLines(routes: readonly Pick<CallRoute, "line" | "voice">[]): string[] {
   return routes.filter((r) => r.voice).map((r) => r.line)
 }

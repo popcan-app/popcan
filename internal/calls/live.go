@@ -231,7 +231,7 @@ func (s *Service) finish(ctx context.Context, c *liveCall, status string, why wi
 	if err := s.st.Q.CallLogFinish(ctx, db.CallLogFinishParams{Status: status, Duration: max(dur, 0), HandledBy: by, Reason: string(why), ID: c.id}); err != nil {
 		s.log.Warn("call log failed", "call", c.id)
 	}
-	s.update(c, func() { c.status, c.reason, c.ended = "ended", why, s.now() })
+	s.update(c, func() { c.status, c.reason, c.ended = "ended", shownReason(why), s.now() })
 	if c.dir == "in" && c.wait == "" && (status == "missed" || status == "voicemail") {
 		s.notify(ctx, Notice{Kind: status, Call: c.id, Line: c.line})
 	}
@@ -537,6 +537,32 @@ func dialReason(err error) wire.EndReason {
 		return wire.EndUnanswered
 	case errors.Is(err, context.Canceled):
 		return wire.EndCancelled
+	case errors.Is(err, voice.ErrCertificate):
+		return endCertificate
+	case errors.Is(err, voice.ErrInsecure), errors.Is(err, voice.ErrCodec):
+		return endEncryption
+	case errors.Is(err, voice.ErrAuth):
+		return endForbidden
+	case errors.Is(err, voice.ErrNotFound):
+		return endNotFound
+	case errors.Is(err, voice.ErrUnreachable):
+		return endUnreachable
+	}
+	return wire.EndFailed
+}
+
+// These reasons are for the call history alone; devices see such a call as failed, since their contract has no word for it.
+const (
+	endCertificate wire.EndReason = "certificate"
+	endEncryption  wire.EndReason = "encryption"
+	endForbidden   wire.EndReason = "forbidden"
+	endNotFound    wire.EndReason = "notfound"
+	endUnreachable wire.EndReason = "unreachable"
+)
+
+func shownReason(why wire.EndReason) wire.EndReason {
+	if slices.Contains(wire.EndReasons(), why) {
+		return why
 	}
 	return wire.EndFailed
 }

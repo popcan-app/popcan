@@ -19,6 +19,8 @@ var (
 	ErrNoAnswer    = errors.New("voice: no answer")
 	ErrCodec       = errors.New("voice: no common codec")
 	ErrInsecure    = errors.New("voice: encryption required but not offered")
+	ErrCertificate = errors.New("voice: the server's certificate is not trusted")
+	ErrNotFound    = errors.New("voice: number not known to the server")
 	ErrTooMany     = errors.New("voice: too many calls")
 	ErrClosed      = errors.New("voice: call ended")
 	ErrFailed      = errors.New("voice: call failed")

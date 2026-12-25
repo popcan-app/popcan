@@ -152,6 +152,12 @@ function WaitCard({ wait, line, onChanged }: { wait: CallWait; line?: NumbersLin
   )
 }
 
+function waitProblem(err: unknown, from: string): string {
+  if (err instanceof ApiError && err.status === 429) return t("callsp.wait.full")
+  if (err instanceof ApiError && err.status === 422 && from.trim()) return t("callsp.wait.from.invalid")
+  return errorText(err)
+}
+
 function WaitDialog({
   lines,
   onClose,
@@ -175,9 +181,7 @@ function WaitDialog({
         onOpened()
         onClose()
       })
-      .catch((err: unknown) =>
-        setError(err instanceof ApiError && err.status === 429 ? t("callsp.wait.full") : errorText(err)),
-      )
+      .catch((err: unknown) => setError(waitProblem(err, from)))
       .finally(() => setBusy(false))
   }
   return (

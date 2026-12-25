@@ -957,8 +957,8 @@ export type CallRecord = {
   /** Whether the other side was told that the call is recorded */
   notice?: "played" | "failed"
   peer: string
-  /** Why a call through Popcan ended */
-  reason?: "hangup" | "remote" | "declined" | "missed" | "voicemail" | "cancelled" | "busy" | "rejected" | "unanswered" | "lost" | "silent" | "limit" | "signedout" | "failed"
+  /** Why a call through Popcan ended; the last five say why the SIP server did not take a dialled one */
+  reason?: "hangup" | "remote" | "declined" | "missed" | "voicemail" | "cancelled" | "busy" | "rejected" | "unanswered" | "lost" | "silent" | "limit" | "signedout" | "failed" | "certificate" | "encryption" | "forbidden" | "notfound" | "unreachable"
   source: "provider" | "popcan"
   status: "ringing" | "answered" | "completed" | "missed" | "busy" | "failed" | "blocked" | "voicemail"
   transcript?: TranscriptBrief

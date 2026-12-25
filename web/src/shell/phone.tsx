@@ -10,7 +10,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react"
-import { callsSoundCheck, numbersOverview } from "../api/api.gen"
+import { callsList, callsSoundCheck, numbersOverview } from "../api/api.gen"
 import { ApiError, wsUrl } from "../api/request"
 import { type MessageKey, t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
@@ -31,6 +31,7 @@ import {
 } from "../lib/phone"
 import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
+import { dialRefusal } from "../pages/calls-model"
 import { recordingText } from "./recording"
 
 const TAB_KEY = "popcan.callDevice"
@@ -226,6 +227,17 @@ function holderText(c: Call, waits: readonly OpenWait[]): string | undefined {
 const warn = <TriangleExclamationPoint aria-hidden />
 const phoneIcon = <PhoneIcon aria-hidden />
 
+function EndedWhy({ call }: { call: Call }) {
+  if (call.reason === "failed" && call.direction === "out" && !call.answered) return <DialWhy id={call.id} />
+  return t(endedKeys[call.reason ?? "failed"] ?? "callsp.dock.ended.failed")
+}
+
+function DialWhy({ id }: { id: string }) {
+  const q = useQuery(`calls:ended:${id}`, () => callsList({ limit: 20 }))
+  const refusal = dialRefusal(q.data?.items.find((c) => c.id === id))
+  return t(refusal ? `callsp.dock.ended.${refusal}` : "callsp.dock.ended.failed")
+}
+
 function PhoneDock({ client, snapshot }: { client: PhoneClient; snapshot: PhoneSnapshot }) {
   const [seen, setSeen] = useState<ReadonlySet<string>>(() => new Set())
   const mine = myCall(snapshot.calls)
@@ -275,7 +287,7 @@ function PhoneDock({ client, snapshot }: { client: PhoneClient; snapshot: PhoneS
           key={c.id}
           tone="info"
           icon={phoneIcon}
-          title={t(endedKeys[c.reason ?? "failed"] ?? "callsp.dock.ended.failed")}
+          title={<EndedWhy call={c} />}
           actions={
             <Button size="sm" onClick={() => setSeen((s) => new Set([...s, c.id]))}>
               {t("callsp.dock.dismiss")}

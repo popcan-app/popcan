@@ -33,6 +33,7 @@ import {
   callDirection,
   callNote,
   callSides,
+  dialRefusal,
   dialLine,
   upsertItems,
   voiceLines,
@@ -229,6 +230,7 @@ export function CallHistory({
   const { q, items } = pages
   const calls: CallEntry[] = items.map((c) => {
     const name = peerName(c)
+    const refusal = dialRefusal(c)
     return {
       id: c.id,
       name,
@@ -239,7 +241,11 @@ export function CallHistory({
       dateTime: new Date(c.at * 1000).toISOString(),
       durationSeconds: c.duration > 0 ? c.duration : undefined,
       line: lineTagOf(lines, c.line),
-      note: c.media && c.notice === "failed" ? t("callsp.history.noticeFailed") : noteText(callNote(c)),
+      note: refusal
+        ? t(`callsp.dock.ended.${refusal}`)
+        : c.media && c.notice === "failed"
+          ? t("callsp.history.noticeFailed")
+          : noteText(callNote(c)),
       voicemail: c.media ? (
         <div className="grid min-w-0 gap-1.5">
           <VoicemailPlayer

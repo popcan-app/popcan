@@ -332,9 +332,13 @@ func TestTheOtherSideEndsADialledCall(t *testing.T) {
 	for name, c := range map[string]struct {
 		err  error
 		want wire.EndReason
+		kept string
 	}{
-		"busy": {voice.ErrBusy, wire.EndBusy}, "declined": {voice.ErrDeclined, wire.EndRejected},
-		"no answer": {voice.ErrNoAnswer, wire.EndUnanswered}, "broken": {voice.ErrFailed, wire.EndFailed},
+		"busy": {voice.ErrBusy, wire.EndBusy, "busy"}, "declined": {voice.ErrDeclined, wire.EndRejected, "rejected"},
+		"no answer": {voice.ErrNoAnswer, wire.EndUnanswered, "unanswered"}, "broken": {voice.ErrFailed, wire.EndFailed, "failed"},
+		"certificate": {voice.ErrCertificate, wire.EndFailed, "certificate"}, "no encryption": {voice.ErrInsecure, wire.EndFailed, "encryption"},
+		"not allowed": {voice.ErrAuth, wire.EndFailed, "forbidden"}, "no such number": {voice.ErrNotFound, wire.EndFailed, "notfound"},
+		"no server": {voice.ErrUnreachable, wire.EndFailed, "unreachable"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -346,7 +350,7 @@ func TestTheOtherSideEndsADialledCall(t *testing.T) {
 			d.reply()
 			d.wants(wire.OK{Req: 1})
 			got := d.seesCall(wire.Ended)
-			if got.Reason != c.want || e.reasonOf(t, got.ID) != string(c.want) {
+			if got.Reason != c.want || e.reasonOf(t, got.ID) != c.kept {
 				t.Fatalf("%+v", got)
 			}
 		})

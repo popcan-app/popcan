@@ -66,6 +66,9 @@ func (p *Phone) invite(ctx context.Context, t target) (*leg, int, error) {
 	tx, err := t.cli.TransactionRequest(sctx, req, keep)
 	if err != nil {
 		st.close()
+		if connectError(err) == voice.RegCertificate {
+			return nil, 0, voice.ErrCertificate
+		}
 		return nil, 0, voice.ErrUnreachable
 	}
 	limit := time.NewTimer(p.opts.DialLimit)
@@ -117,10 +120,14 @@ func statusError(code int) error {
 		return voice.ErrNoAnswer
 	case sip.StatusUnauthorized, sip.StatusProxyAuthRequired, sip.StatusForbidden:
 		return voice.ErrAuth
-	case sip.StatusNotAcceptableHere, sip.StatusGlobalNotAcceptable, sip.StatusUnsupportedMediaType, sip.StatusNotAcceptable:
+	// Every server speaks G.711, so what it does not accept of an offer is its encryption, or that there is none.
+	case sip.StatusNotAcceptableHere, sip.StatusGlobalNotAcceptable:
+		return voice.ErrInsecure
+	case sip.StatusUnsupportedMediaType, sip.StatusNotAcceptable:
 		return voice.ErrCodec
-	case sip.StatusNotFound, sip.StatusGone, sip.StatusAddressIncomplete, sip.StatusAmbiguous,
-		sip.StatusGlobalDoesNotExistAnywhere, sip.StatusBadGateway, sip.StatusServiceUnavailable, sip.StatusGatewayTimeout:
+	case sip.StatusNotFound, sip.StatusGone, sip.StatusAddressIncomplete, sip.StatusAmbiguous, sip.StatusGlobalDoesNotExistAnywhere:
+		return voice.ErrNotFound
+	case sip.StatusBadGateway, sip.StatusServiceUnavailable, sip.StatusGatewayTimeout:
 		return voice.ErrUnreachable
 	}
 	return voice.ErrFailed

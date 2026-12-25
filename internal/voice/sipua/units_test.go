@@ -242,7 +242,7 @@ func TestParseInfoDigit(t *testing.T) {
 func TestStatusError(t *testing.T) {
 	cases := map[int]error{
 		486: voice.ErrBusy, 600: voice.ErrBusy, 603: voice.ErrDeclined, 480: voice.ErrNoAnswer, 408: voice.ErrNoAnswer,
-		403: voice.ErrAuth, 407: voice.ErrAuth, 488: voice.ErrCodec, 404: voice.ErrUnreachable, 503: voice.ErrUnreachable, 500: voice.ErrFailed,
+		403: voice.ErrAuth, 407: voice.ErrAuth, 488: voice.ErrInsecure, 606: voice.ErrInsecure, 415: voice.ErrCodec, 404: voice.ErrNotFound, 484: voice.ErrNotFound, 503: voice.ErrUnreachable, 500: voice.ErrFailed,
 	}
 	for code, want := range cases {
 		if got := statusError(code); !errors.Is(got, want) {

@@ -3483,7 +3483,7 @@
             "type": "string"
           },
           "reason": {
-            "description": "Why a call through Popcan ended",
+            "description": "Why a call through Popcan ended; the last five say why the SIP server did not take a dialled one",
             "enum": [
               "hangup",
               "remote",
@@ -3498,7 +3498,12 @@
               "silent",
               "limit",
               "signedout",
-              "failed"
+              "failed",
+              "certificate",
+              "encryption",
+              "forbidden",
+              "notfound",
+              "unreachable"
             ],
             "type": "string"
           },
