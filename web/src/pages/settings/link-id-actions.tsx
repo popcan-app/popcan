@@ -1,10 +1,8 @@
-import { Button, DialogContent, Field, Input, SettingsRow, Textarea } from "@popcan/ui"
-import { CloudOff, Download, GitMerge } from "lucide-react"
+import { Field, Input, Textarea } from "@popcan/ui"
 import { useState } from "react"
 import { linkIdDelete, linkIdExportRequest, linkIdMerge, type LinkStatus } from "../../api/api.gen"
 import { locale, t } from "../../i18n"
 import { attempt } from "../../lib/act"
-import { kitProps } from "../../i18n/kit.gen"
 import { download } from "../../lib/download"
 import { useNow } from "../../lib/use-now"
 import { needsReauth } from "../../shell/reauth"
@@ -24,7 +22,7 @@ import {
   type ActionProblem,
   type LocalExport,
 } from "./link-id-model"
-import { Muted } from "./parts"
+import { Act, Dlg, DlgActions, Quiet, Row } from "./quiet"
 
 export type IdAction =
   | { kind: "merge"; text: string; problem?: ActionProblem }
@@ -47,6 +45,36 @@ function problemText(p: ActionProblem): string {
     default:
       return t("linkid.error.other")
   }
+}
+
+export function PhraseField({
+  label,
+  value,
+  error,
+  onChange,
+}: {
+  label: string
+  value: string
+  error: string | undefined
+  onChange: (text: string) => void
+}) {
+  return (
+    <Field label={label} description={t("linkid.restore.count", { count: phraseWords(value).length })} error={error}>
+      <Textarea
+        rows={3}
+        maxLength={MAX_PHRASE}
+        autoComplete="off"
+        autoCapitalize="none"
+        autoCorrect="off"
+        spellCheck={false}
+        translate="no"
+        dir="ltr"
+        className="font-mono"
+        value={value}
+        onChange={(e) => onChange(e.currentTarget.value)}
+      />
+    </Field>
+  )
 }
 
 function Problem({ problem }: { problem?: ActionProblem }) {
@@ -107,57 +135,28 @@ export function LinkIdRows({
     )
   return (
     <>
-      <SettingsRow
-        icon={<GitMerge />}
-        label={t("linkid.row.merge.label")}
-        description={t("linkid.row.merge.description")}
-      >
-        <Button size="sm" onClick={() => setAction({ kind: "merge", text: "" })}>
-          {t("linkid.action.merge")}
-        </Button>
-      </SettingsRow>
-      <SettingsRow
-        icon={<Download />}
+      <Row
         label={t("linkid.row.export.label")}
-        description={
+        hint={
           problem ? (
-            <span role="alert" className="text-danger" title={problemText(problem)}>
+            <span role="alert" className="text-danger">
               {problemText(problem)}
             </span>
           ) : exp.kind === "pending" ? (
-            t("linkid.row.export.pending", { ago: ago(exp.since, now, locale) })
+            <span role="status">{t("linkid.row.export.pending", { ago: ago(exp.since, now, locale) })}</span>
           ) : (
             t("linkid.row.export.description")
           )
         }
       >
-        <div className="flex flex-wrap gap-2">
-          {exp.kind === "pending" ? (
-            <>
-              <Button size="sm" variant="primary" onClick={downloadExport}>
-                {t("linkid.action.exportDownload")}
-              </Button>
-              <Button size="sm" onClick={requestExport}>
-                {t("linkid.action.exportAgain")}
-              </Button>
-            </>
-          ) : (
-            <Button size="sm" onClick={requestExport}>
-              {t("linkid.action.exportRequest")}
-            </Button>
-          )}
-        </div>
-      </SettingsRow>
-      <SettingsRow
-        icon={<CloudOff />}
-        iconTone="danger"
-        label={t("linkid.row.delete.label")}
-        description={t("linkid.row.delete.description")}
-      >
-        <Button size="sm" variant="danger" onClick={() => setAction({ kind: "delete", typed: "" })}>
-          {t("linkid.action.delete")}
-        </Button>
-      </SettingsRow>
+        <Act onClick={requestExport}>
+          {t(exp.kind === "pending" ? "linkid.action.exportAgain" : "linkid.action.exportRequest")}
+        </Act>
+        {exp.kind === "pending" && <Act onClick={downloadExport}>{t("linkid.action.exportDownload")}</Act>}
+      </Row>
+      <Row label={t("linkid.row.merge.label")} hint={t("linkid.row.merge.description")}>
+        <Act onClick={() => setAction({ kind: "merge", text: "" })}>{t("linkid.action.merge")}</Act>
+      </Row>
     </>
   )
 }
@@ -193,40 +192,27 @@ export function LinkIdActionDialog({
       )
     }
     return (
-      <DialogContent
-        {...kitProps.dialogContent}
+      <Dlg
+        onClose={close}
         title={t("linkid.merge.title")}
         description={t("linkid.merge.description")}
         footer={
-          <>
-            <Button onClick={close}>{t("common.action.cancel")}</Button>
-            <Button variant="primary" disabled={!phraseReady(action.text)} onClick={merge}>
-              {t("linkid.merge.submit")}
-            </Button>
-          </>
+          <DlgActions
+            onCancel={close}
+            label={t("linkid.merge.submit")}
+            disabled={!phraseReady(action.text)}
+            onDo={merge}
+          />
         }
       >
-        <Muted>{t("linkid.merge.consequence")}</Muted>
-        <Field
+        <Quiet>{t("linkid.merge.consequence")}</Quiet>
+        <PhraseField
           label={t("linkid.merge.field")}
-          description={t("linkid.restore.count", { count: phraseWords(action.text).length })}
-          error={action.problem ? problemText(action.problem) : undefined}
-        >
-          <Textarea
-            rows={3}
-            maxLength={MAX_PHRASE}
-            autoComplete="off"
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            translate="no"
-            dir="ltr"
-            className="font-mono"
-            value={action.text}
-            onChange={(e) => setAction(() => ({ kind: "merge", text: e.currentTarget.value }))}
-          />
-        </Field>
-      </DialogContent>
+          value={action.text}
+          error={action.problem && problemText(action.problem)}
+          onChange={(text) => setAction(() => ({ kind: "merge", text }))}
+        />
+      </Dlg>
     )
   }
 
@@ -241,20 +227,20 @@ export function LinkIdActionDialog({
       "delete",
     )
   return (
-    <DialogContent
-      {...kitProps.dialogContent}
+    <Dlg
+      onClose={close}
       title={t("linkid.delete.title")}
-      description={t("linkid.row.delete.description")}
+      description={t("linkid.delete.consequence", { short: status.shortId ?? "" })}
       footer={
-        <>
-          <Button onClick={close}>{t("common.action.cancel")}</Button>
-          <Button variant="danger" disabled={!deleteConfirmed(action.typed)} onClick={remove}>
-            {t("linkid.delete.submit")}
-          </Button>
-        </>
+        <DlgActions
+          onCancel={close}
+          label={t("linkid.delete.submit")}
+          danger
+          disabled={!deleteConfirmed(action.typed)}
+          onDo={remove}
+        />
       }
     >
-      <Muted>{t("linkid.delete.consequence", { short: status.shortId ?? "" })}</Muted>
       <Field label={t("linkid.delete.field", { word: DELETE_WORD })}>
         <Input
           autoComplete="off"
@@ -266,6 +252,6 @@ export function LinkIdActionDialog({
         />
       </Field>
       <Problem problem={action.problem} />
-    </DialogContent>
+    </Dlg>
   )
 }

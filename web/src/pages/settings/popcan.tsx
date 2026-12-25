@@ -1,41 +1,53 @@
-import { SettingsGroup, SettingsNote, SettingsRow } from "@popcan/ui"
-import { Eye, Globe } from "lucide-react"
-import { linkStatus, type LinkStatus } from "../../api/api.gen"
+import { Button } from "@popcan/ui"
+import { useMemo, useState } from "react"
+import { linkStatus } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { useQuery } from "../../lib/use-query"
-import { Mono } from "./parts"
+import { useHead } from "./head"
 import { LinkIdentity } from "./link-id"
-import type { BodyProps } from "./body"
+import { Dlg, Group, OpenRow, Row } from "./quiet"
 
-export function PopcanLink({ s }: BodyProps) {
+const RECEIVES = ["news", "achievements", "off"] as const
+
+/** What the server exchanges with popcan.app, as plain information, and the ID the owner may make there. */
+export function PopcanLink() {
+  useHead(useMemo(() => ({ description: t("settings.panel.link.intro") }), []))
   const status = useQuery("link-status-settings", () => linkStatus(), 60_000).data
-  const receives = (what: LinkStatus["receives"][number]) =>
-    status ? t(status.receives.includes(what) ? "settings.panel.link.news.on" : "settings.panel.link.none") : "\u2026"
+  const [open, setOpen] = useState(false)
+  const close = () => setOpen(false)
   return (
     <>
-      <SettingsNote icon={<Eye />}>{t("settings.panel.link.note")}</SettingsNote>
-      <SettingsGroup title={t("settings.panel.link.title")}>
-        <SettingsRow
-          icon={<Globe />}
-          label={<Mono>{s.get("link.portal")}</Mono>}
-          description={t("settings.panel.link.state.how")}
-        >
-          {status ? t(status.enabled ? "settings.panel.link.state.on" : "settings.panel.link.state.off") : "\u2026"}
-        </SettingsRow>
-        <SettingsRow
-          label={t("settings.panel.link.news.label")}
-          description={t("settings.panel.link.news.description")}
-        >
-          {receives("news-request")}
-        </SettingsRow>
-        <SettingsRow
-          label={t("settings.panel.link.achievements.label")}
-          description={t("settings.panel.link.achievements.description")}
-        >
-          {receives("id-request")}
-        </SettingsRow>
-      </SettingsGroup>
+      <Group title={t("settings.panel.link.title")}>
+        {status && !status.enabled && (
+          <Row label={t("settings.panel.link.state.offLabel")} hint={t("settings.panel.link.state.offHint")} />
+        )}
+        <OpenRow
+          label={t("settings.panel.link.receives.title")}
+          hint={t("settings.panel.link.receives.hint")}
+          onOpen={() => setOpen(true)}
+        />
+      </Group>
       <LinkIdentity />
+      <Dlg
+        open={open}
+        onClose={close}
+        title={t("settings.panel.link.receives.title")}
+        description={t("settings.panel.link.receives.hint")}
+        footer={
+          <Button variant="neutral" onClick={close}>
+            {t("common.action.done")}
+          </Button>
+        }
+      >
+        <dl className="grid gap-4 text-sm">
+          {RECEIVES.map((x) => (
+            <div key={x} className="grid gap-1">
+              <dt className="font-medium">{t(`settings.panel.link.receives.${x}.title`)}</dt>
+              <dd className="text-pretty text-muted-foreground">{t(`settings.panel.link.receives.${x}.text`)}</dd>
+            </div>
+          ))}
+        </dl>
+      </Dlg>
     </>
   )
 }

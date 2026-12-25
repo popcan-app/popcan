@@ -1,35 +1,22 @@
-import {
-  Button,
-  Dialog,
-  DialogContent,
-  Field,
-  InlineConfirm,
-  Input,
-  PublicId,
-  RecoveryPhraseGrid,
-  SettingsGroup,
-  SettingsRow,
-  Textarea,
-} from "@popcan/ui"
-import { Fingerprint, KeyRound, RotateCcw, Trash2 } from "lucide-react"
+import { Button, Field, Input, PublicId, RecoveryPhraseGrid } from "@popcan/ui"
 import { useState } from "react"
 import { linkIdCreate, linkIdForget, linkIdRestore, linkStatus } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
 import { attempt, copy } from "../../lib/act"
+import { Loaded } from "../../lib/loaded"
 import { useQuery } from "../../lib/use-query"
 import { needsReauth } from "../../shell/reauth"
 import {
   confirmMatches,
   confirmPositions,
-  MAX_PHRASE,
   phraseProblem,
   phraseReady,
   phraseWords,
   type PhraseProblem,
 } from "./link-id-model"
-import { LinkIdActionDialog, LinkIdRows, type IdAction } from "./link-id-actions"
-import { Muted } from "./parts"
+import { LinkIdActionDialog, LinkIdRows, PhraseField, type IdAction } from "./link-id-actions"
+import { Act, Ask, Dlg, DlgActions, Group, Quiet, Row } from "./quiet"
 
 type Flow =
   | {
@@ -91,7 +78,7 @@ export function LinkIdentity() {
   const [flow, setFlow] = useState<Flow | null>(null)
   const [action, setAction] = useState<IdAction | null>(null)
   const [deletions, setDeletions] = useState(0)
-  const has = status?.identity === true && !!status.id
+  const [forgetting, setForgetting] = useState(false)
   const close = () => {
     setFlow(null)
     q.reload()
@@ -121,122 +108,96 @@ export function LinkIdentity() {
 
   return (
     <>
-      <SettingsGroup title={t("linkid.group.title")}>
-        {has ? (
-          <>
-            <SettingsRow
-              icon={<Fingerprint />}
-              label={t("linkid.row.id.label")}
-              description={t("linkid.row.id.description", { short: status.shortId ?? "" })}
-            >
-              <PublicId
-                {...kitProps.publicId}
-                id={status.id ?? ""}
-                label={t("linkid.row.id.label")}
-                onCopy={(v) => copy(v)}
-              />
-            </SettingsRow>
-            <SettingsRow
-              icon={<RotateCcw />}
-              label={t("linkid.row.replace.label")}
-              description={t("linkid.row.replace.description")}
-            >
-              <div className="flex flex-wrap gap-2">
-                <Button size="sm" onClick={() => setFlow(startCreate(true))}>
-                  {t("linkid.action.replaceCreate")}
-                </Button>
-                <Button size="sm" onClick={() => setFlow({ kind: "restore", replace: true, text: "" })}>
-                  {t("linkid.action.replaceRestore")}
-                </Button>
-              </div>
-            </SettingsRow>
-            <SettingsRow
-              icon={<Trash2 />}
-              label={t("linkid.row.forget.label")}
-              description={t("linkid.row.forget.description")}
-            >
-              <InlineConfirm
-                {...kitProps.inlineConfirm}
-                tone="danger"
-                label={t("linkid.row.forget.label")}
-                question={t("linkid.forget.question")}
-                confirmLabel={t("linkid.forget.confirm")}
-                onConfirm={() => void attempt(() => linkIdForget().then(q.reload))}
-              />
-            </SettingsRow>
-            <LinkIdRows status={status} setAction={setAction} reload={q.reload} deletions={deletions} />
-          </>
-        ) : (
-          <SettingsRow
-            icon={<KeyRound />}
-            label={t("linkid.row.none.label")}
-            description={t("linkid.row.none.description")}
-          >
-            <div className="flex flex-wrap gap-2">
-              <Button size="sm" variant="primary" disabled={!status} onClick={() => setFlow(startCreate(false))}>
-                {t("linkid.action.create")}
-              </Button>
-              <Button
-                size="sm"
-                disabled={!status}
-                onClick={() => setFlow({ kind: "restore", replace: false, text: "" })}
-              >
-                {t("linkid.action.restore")}
-              </Button>
-            </div>
-          </SettingsRow>
-        )}
-      </SettingsGroup>
-      <Dialog open={flow !== null} onOpenChange={(o) => !o && close()}>
-        {flow?.kind === "create" ? <CreateDialog flow={flow} setFlow={setFlow} create={create} close={close} /> : null}
-        {flow?.kind === "restore" ? (
-          <DialogContent
-            {...kitProps.dialogContent}
-            title={t("linkid.restore.title")}
-            description={t("linkid.restore.description")}
-            footer={
+      <Group title={t("linkid.group.title")} description={t("linkid.group.hint")}>
+        <Loaded q={q}>
+          {(st) =>
+            st.identity && st.id ? (
               <>
-                <Button onClick={close}>{t("common.action.cancel")}</Button>
-                <Button variant="primary" disabled={!phraseReady(flow.text)} onClick={() => restore(flow)}>
-                  {t("linkid.restore.submit")}
-                </Button>
+                <Row label={t("linkid.row.id.label")} hint={t("linkid.row.id.short", { short: st.shortId ?? "" })}>
+                  <PublicId
+                    {...kitProps.publicId}
+                    id={st.id}
+                    label={t("linkid.row.id.label")}
+                    onCopy={(v) => copy(v)}
+                  />
+                </Row>
+                <LinkIdRows status={st} setAction={setAction} reload={q.reload} deletions={deletions} />
+                <Row label={t("linkid.row.replace.label")} hint={t("linkid.row.replace.description")}>
+                  <Act onClick={() => setFlow(startCreate(true))}>{t("linkid.action.replaceCreate")}</Act>
+                  <Act onClick={() => setFlow({ kind: "restore", replace: true, text: "" })}>
+                    {t("linkid.action.replaceRestore")}
+                  </Act>
+                </Row>
+                <Row label={t("linkid.row.forget.label")} hint={t("linkid.row.forget.description")}>
+                  <Act variant="danger-ghost" onClick={() => setForgetting(true)}>
+                    {t("linkid.forget.confirm")}
+                  </Act>
+                </Row>
+                <Row label={t("linkid.row.delete.label")} hint={t("linkid.row.delete.description")}>
+                  <Act
+                    variant="danger-ghost"
+                    className="text-danger"
+                    onClick={() => setAction({ kind: "delete", typed: "" })}
+                  >
+                    {t("linkid.action.delete")}
+                  </Act>
+                </Row>
               </>
-            }
-          >
-            {flow.replace ? <Muted>{t("linkid.create.replaceWarning")}</Muted> : null}
-            <Field
-              label={t("linkid.restore.field")}
-              description={t("linkid.restore.count", { count: phraseWords(flow.text).length })}
-              error={flow.problem ? problemText(flow.problem) : undefined}
-            >
-              <Textarea
-                rows={3}
-                maxLength={MAX_PHRASE}
-                autoComplete="off"
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
-                translate="no"
-                dir="ltr"
-                className="font-mono"
-                value={flow.text}
-                onChange={(e) => setFlow({ ...flow, text: e.currentTarget.value, problem: undefined })}
-              />
-            </Field>
-          </DialogContent>
-        ) : null}
-      </Dialog>
-      <Dialog open={action !== null} onOpenChange={(o) => !o && closeAction()}>
-        {action && status ? (
-          <LinkIdActionDialog
-            action={action}
-            status={status}
-            setAction={setAction}
-            close={closeAction}
-            onDeleted={() => setDeletions((n) => n + 1)}
+            ) : (
+              <Row label={t("linkid.row.none.label")} hint={t("linkid.row.none.description")}>
+                <Act onClick={() => setFlow({ kind: "restore", replace: false, text: "" })}>
+                  {t("linkid.action.restore")}
+                </Act>
+                <Act onClick={() => setFlow(startCreate(false))}>{t("linkid.action.create")}</Act>
+              </Row>
+            )
+          }
+        </Loaded>
+      </Group>
+      <Ask
+        open={forgetting}
+        onClose={() => setForgetting(false)}
+        title={t("linkid.forget.question")}
+        description={t("linkid.forget.explain")}
+        confirm={t("linkid.forget.confirm")}
+        onConfirm={() => {
+          setForgetting(false)
+          void attempt(() => linkIdForget().then(q.reload))
+        }}
+      />
+      {flow?.kind === "create" && <CreateDialog flow={flow} setFlow={setFlow} create={create} close={close} />}
+      {flow?.kind === "restore" && (
+        <Dlg
+          onClose={close}
+          title={t("linkid.restore.title")}
+          description={t("linkid.restore.description")}
+          footer={
+            <DlgActions
+              onCancel={close}
+              label={t("linkid.restore.submit")}
+              disabled={!phraseReady(flow.text)}
+              onDo={() => restore(flow)}
+            />
+          }
+        >
+          {flow.replace && <Quiet>{t("linkid.create.replaceWarning")}</Quiet>}
+          <PhraseField
+            label={t("linkid.restore.field")}
+            value={flow.text}
+            error={flow.problem && problemText(flow.problem)}
+            onChange={(text) => setFlow({ ...flow, text, problem: undefined })}
           />
-        ) : null}
-      </Dialog>
+        </Dlg>
+      )}
+      {action && status && (
+        <LinkIdActionDialog
+          action={action}
+          status={status}
+          setAction={setAction}
+          close={closeAction}
+          onDeleted={() => setDeletions((n) => n + 1)}
+        />
+      )}
     </>
   )
 }
@@ -254,36 +215,36 @@ function CreateDialog({
 }) {
   if (flow.step === "intro")
     return (
-      <DialogContent
-        {...kitProps.dialogContent}
+      <Dlg
+        onClose={close}
         title={t("linkid.create.title")}
         description={t("linkid.create.description")}
         footer={
           <>
             <Button onClick={close}>{t("common.action.cancel")}</Button>
-            <Button variant="primary" onClick={() => create(flow)}>
+            <Button variant="neutral" onClick={() => create(flow)}>
               {t("linkid.create.start")}
             </Button>
           </>
         }
       >
-        {flow.replace ? <Muted>{t("linkid.create.replaceWarning")}</Muted> : null}
+        {flow.replace ? <Quiet>{t("linkid.create.replaceWarning")}</Quiet> : null}
         {flow.problem ? (
           <p role="alert" className="text-sm text-danger">
             {problemText(flow.problem)}
           </p>
         ) : null}
-      </DialogContent>
+      </Dlg>
     )
   if (flow.step === "show")
     return (
-      <DialogContent
-        {...kitProps.dialogContent}
+      <Dlg
         title={t("linkid.show.title")}
         description={t("linkid.show.description")}
-        onInteractOutside={(e) => e.preventDefault()}
+        onClose={close}
+        sticky
         footer={
-          <Button variant="primary" disabled={!flow.saved} onClick={() => setFlow({ ...flow, step: "confirm" })}>
+          <Button variant="neutral" disabled={!flow.saved} onClick={() => setFlow({ ...flow, step: "confirm" })}>
             {t("linkid.show.next")}
           </Button>
         }
@@ -296,7 +257,7 @@ function CreateDialog({
           saved={flow.saved}
           onSavedChange={(saved) => setFlow({ ...flow, saved })}
         />
-      </DialogContent>
+      </Dlg>
     )
   const [a, b] = flow.positions
   const answer = (i: 0 | 1, v: string) => {
@@ -309,41 +270,43 @@ function CreateDialog({
     else setFlow({ ...flow, mismatch: true })
   }
   return (
-    <DialogContent
-      {...kitProps.dialogContent}
+    <Dlg
       title={t("linkid.confirm.title")}
       description={t("linkid.confirm.description", { first: a + 1, second: b + 1 })}
-      onInteractOutside={(e) => e.preventDefault()}
+      onClose={close}
+      sticky
       footer={
         <>
           <Button onClick={() => setFlow({ ...flow, step: "show", answers: ["", ""], mismatch: false })}>
             {t("linkid.confirm.back")}
           </Button>
-          <Button variant="primary" onClick={finish}>
+          <Button variant="neutral" onClick={finish}>
             {t("linkid.confirm.done")}
           </Button>
         </>
       }
     >
-      {([a, b] as const).map((p, i) => (
-        <Field key={p} label={t("linkid.confirm.word", { n: p + 1 })}>
-          <Input
-            autoComplete="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            translate="no"
-            dir="ltr"
-            maxLength={16}
-            value={flow.answers[i]}
-            onChange={(e) => answer(i as 0 | 1, e.currentTarget.value)}
-          />
-        </Field>
-      ))}
+      <div className="grid min-w-0 grid-cols-2 gap-3">
+        {([a, b] as const).map((p, i) => (
+          <Field key={p} label={t("linkid.confirm.word", { n: p + 1 })}>
+            <Input
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              translate="no"
+              dir="ltr"
+              maxLength={16}
+              value={flow.answers[i]}
+              onChange={(e) => answer(i as 0 | 1, e.currentTarget.value)}
+            />
+          </Field>
+        ))}
+      </div>
       {flow.mismatch ? (
         <p role="alert" className="text-sm text-danger">
           {t("linkid.confirm.mismatch")}
         </p>
       ) : null}
-    </DialogContent>
+    </Dlg>
   )
 }

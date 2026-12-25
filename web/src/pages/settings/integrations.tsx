@@ -1,19 +1,5 @@
-import {
-  Button,
-  Checkbox,
-  Dialog,
-  DialogContent,
-  Field,
-  InlineConfirm,
-  Input,
-  LoadError,
-  SettingsAction,
-  SettingsGroup,
-  SettingsRow,
-  Switch,
-} from "@popcan/ui"
-import { Copy, Plus, Webhook as WebhookIcon } from "lucide-react"
-import { useState } from "react"
+import { Button, Checkbox, Field, Input, StatusLabel } from "@popcan/ui"
+import { useId, useMemo, useState } from "react"
 import {
   webhooksCreate,
   webhooksDelete,
@@ -23,202 +9,220 @@ import {
   type Webhook,
 } from "../../api/api.gen"
 import { t, tOr } from "../../i18n"
-import { kitProps } from "../../i18n/kit.gen"
-import { copy, errorText } from "../../lib/act"
+import { copy, ErrorLine, useAct } from "../../lib/act"
+import { Loaded } from "../../lib/loaded"
 import { useQuery } from "../../lib/use-query"
-import { hookProblem, toggleEvent, WEBHOOK_EVENTS, webhookTone, type WebhookEvent } from "./model"
+import { useHead } from "./head"
+import { hookProblem, toggleEvent, WEBHOOK_EVENTS, webhookStatus, type WebhookEvent } from "./model"
+import { Act, Ask, Dlg, DlgActions, Flip, Group, NoRows, OpenRow } from "./quiet"
 
 const eventName = (e: string) => tOr(`settings.panel.webhooks.event.${e}`, e)
 
-function WebhookForm({
+const stateOf = (w: Webhook) =>
+  !w.enabled
+    ? t("common.state.off")
+    : w.failures > 0
+      ? t("settings.panel.webhooks.failures", { count: w.failures })
+      : w.lastOk
+        ? t("settings.panel.webhooks.works")
+        : t("settings.panel.webhooks.unused")
+
+function HookDialog({
   hook,
-  onSaved,
-  onDeleted,
+  onClose,
+  onChanged,
   onCreated,
 }: {
-  hook: Webhook | null
-  onSaved: () => void
-  onDeleted: () => void
+  hook: Webhook | undefined
+  onClose: () => void
+  onChanged: () => void
   onCreated: (key: string) => void
 }) {
+  const form = useId()
   const [name, setName] = useState(hook?.name ?? "")
   const [url, setUrl] = useState("")
   const [enabled, setEnabled] = useState(hook?.enabled ?? true)
   const [events, setEvents] = useState<WebhookEvent[]>(
     hook ? WEBHOOK_EVENTS.filter((e) => hook.events.includes(e)) : [...WEBHOOK_EVENTS],
   )
-  const [busy, setBusy] = useState(false)
-  const [note, setNote] = useState<{ text: string; bad: boolean }>()
-  const problem = hookProblem(name, url, events, hook !== null)
-  const run = (p: Promise<unknown>) => {
-    setBusy(true)
-    setNote(undefined)
-    p.catch((err: unknown) => setNote({ text: errorText(err), bad: true })).finally(() => setBusy(false))
-  }
+  const [tested, setTested] = useState<{ ok: boolean; error?: string }>()
+  const [deleting, setDeleting] = useState(false)
+  const { busy, error, act } = useAct(onChanged)
+  const problem = hookProblem(name, url, events, hook !== undefined)
   return (
-    <form
-      className="grid gap-3"
-      onSubmit={(e) => {
-        e.preventDefault()
-        if (problem) return
-        const body = { name: name.trim(), url: url.trim(), events, enabled }
-        run(
-          hook
-            ? webhooksUpdate({ id: hook.id }, body).then(onSaved)
-            : webhooksCreate(body).then((r) => onCreated(r.key)),
-        )
-      }}
+    <Dlg
+      onClose={onClose}
+      title={hook ? hook.name : t("settings.integrations.webhooks.add")}
+      footer={
+        <DlgActions
+          start={
+            hook && (
+              <Button variant="danger-ghost" className="me-auto" onClick={() => setDeleting(true)}>
+                {t("common.action.delete")}
+              </Button>
+            )
+          }
+          onCancel={onClose}
+          form={form}
+          label={t(hook ? "common.action.save" : "common.action.add")}
+          busy={busy === "save"}
+          disabled={problem !== undefined}
+        />
+      }
     >
-      <Field label={t("settings.panel.webhooks.name")}>
-        <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} dir="auto" />
-      </Field>
-      <Field
-        label={t("settings.panel.webhooks.url")}
-        description={
-          hook ? t("settings.panel.webhooks.urlKeep", { host: hook.host }) : t("settings.panel.webhooks.urlHint")
-        }
-        error={url && problem === "url" ? t("settings.panel.webhooks.urlBad") : undefined}
+      <form
+        id={form}
+        className="grid min-w-0 gap-4"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (problem) return
+          const body = { name: name.trim(), url: url.trim(), events, enabled }
+          act("save", () =>
+            hook
+              ? webhooksUpdate({ id: hook.id }, body).then(onClose)
+              : webhooksCreate(body).then((r) => onCreated(r.key)),
+          )
+        }}
       >
-        <Input value={url} onChange={(e) => setUrl(e.target.value)} maxLength={2048} autoComplete="off" />
-      </Field>
-      <fieldset className="grid gap-1.5">
-        <legend className="mb-1 text-sm font-medium">{t("settings.panel.webhooks.events")}</legend>
-        {WEBHOOK_EVENTS.map((e) => (
-          <label key={e} className="flex items-center gap-2 text-sm">
-            <Checkbox
-              checked={events.includes(e)}
-              onCheckedChange={(on) => setEvents(toggleEvent(events, e, on === true))}
-            />
-            {eventName(e)}
-          </label>
-        ))}
-      </fieldset>
-      <label className="flex items-center justify-between gap-2 text-sm">
-        {t("settings.panel.webhooks.enabled")}
-        <Switch checked={enabled} onCheckedChange={setEnabled} />
-      </label>
-      {note ? (
-        <p role="status" className={note.bad ? "text-sm text-danger" : "text-sm text-ok"}>
-          {note.text}
-        </p>
-      ) : null}
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
-        {hook ? (
-          <>
-            <InlineConfirm
-              {...kitProps.inlineConfirm}
-              label={t("common.action.delete")}
-              question={t("settings.panel.webhooks.deleteQuestion", { name: hook.name })}
-              confirmLabel={t("common.action.delete")}
-              disabled={busy}
-              onConfirm={() => run(webhooksDelete({ id: hook.id }).then(onDeleted))}
-            />
-            <Button
-              disabled={busy}
-              onClick={() =>
-                run(
-                  webhooksTest({ id: hook.id }).then((r) =>
-                    setNote(
-                      r.ok
-                        ? { text: t("settings.panel.webhooks.testOk"), bad: false }
-                        : { text: t("settings.panel.webhooks.testFailed", { error: r.error ?? "" }), bad: true },
-                    ),
-                  ),
-                )
-              }
-            >
-              {t("settings.panel.webhooks.test")}
-            </Button>
-          </>
-        ) : null}
-        <span className="flex-1" />
-        <Button type="submit" variant="primary" disabled={busy || problem !== undefined}>
-          {hook ? t("common.action.save") : t("settings.integrations.webhooks.add")}
-        </Button>
-      </div>
-    </form>
+        <Field label={t("settings.panel.webhooks.name")}>
+          <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} dir="auto" />
+        </Field>
+        <Field
+          label={t("settings.panel.webhooks.url")}
+          description={
+            hook ? t("settings.panel.webhooks.urlKeep", { host: hook.host }) : t("settings.panel.webhooks.urlHint")
+          }
+          error={url && problem === "url" ? t("settings.panel.webhooks.urlBad") : undefined}
+        >
+          <Input dir="ltr" value={url} onChange={(e) => setUrl(e.target.value)} maxLength={2048} autoComplete="off" />
+        </Field>
+        <fieldset className="grid min-w-0">
+          <legend className="pb-1 text-sm font-medium">{t("settings.panel.webhooks.events")}</legend>
+          {WEBHOOK_EVENTS.map((e) => (
+            <label key={e} className="flex min-h-9 items-center gap-3 text-sm max-md:min-h-11">
+              <Checkbox
+                checked={events.includes(e)}
+                onCheckedChange={(on) => setEvents(toggleEvent(events, e, on === true))}
+              />
+              {eventName(e)}
+            </label>
+          ))}
+        </fieldset>
+        <Flip label={t("settings.panel.webhooks.enabled")} checked={enabled} onChange={setEnabled} />
+      </form>
+      {hook && (
+        <div className="flex min-w-0 items-center gap-3">
+          <Act
+            disabled={busy !== undefined}
+            onClick={() => {
+              setTested(undefined)
+              act("test", () => webhooksTest({ id: hook.id }).then(setTested))
+            }}
+          >
+            {t("settings.panel.webhooks.test")}
+          </Act>
+          <span role="status" className="min-w-0 text-sm text-muted-foreground [overflow-wrap:anywhere]">
+            {tested &&
+              (tested.ok
+                ? t("settings.panel.webhooks.testOk")
+                : t("settings.panel.webhooks.testFailed", { error: tested.error ?? "" }))}
+          </span>
+        </div>
+      )}
+      <ErrorLine text={error} />
+      {hook && (
+        <Ask
+          open={deleting}
+          onClose={() => setDeleting(false)}
+          title={t("settings.panel.webhooks.deleteTitle", { name: hook.name })}
+          description={t("settings.panel.webhooks.deleteHint")}
+          confirm={t("common.action.delete")}
+          onConfirm={() => {
+            setDeleting(false)
+            act("delete", () => webhooksDelete({ id: hook.id }).then(onClose))
+          }}
+        />
+      )}
+    </Dlg>
   )
 }
 
-function KeyOnce({ value, onDone }: { value: string; onDone: () => void }) {
+function KeyOnce({ value, onClose }: { value: string; onClose: () => void }) {
   const [copied, setCopied] = useState(false)
   return (
-    <div className="grid gap-3">
-      <p className="text-sm text-muted-foreground">{t("settings.panel.webhooks.keyOnce")}</p>
-      <code className="rounded-lg bg-hover px-3 py-2 font-mono text-xs [overflow-wrap:anywhere] select-text">
+    <Dlg
+      sticky
+      onClose={onClose}
+      title={t("settings.panel.webhooks.key")}
+      description={t("settings.panel.webhooks.keyOnce")}
+      footer={
+        <>
+          <Button onClick={() => copy(value, () => setCopied(true))}>
+            {t(copied ? "settings.panel.copied" : "common.action.copy")}
+          </Button>
+          <Button variant="neutral" onClick={onClose}>
+            {t("common.action.done")}
+          </Button>
+        </>
+      }
+    >
+      <code dir="ltr" className="rounded-xl bg-hover p-4 font-mono text-sm [overflow-wrap:anywhere] select-all">
         {value}
       </code>
-      <div className="flex justify-end gap-2">
-        <Button onClick={() => copy(value, () => setCopied(true))}>
-          <Copy aria-hidden />
-          {copied ? t("settings.panel.copied") : t("common.action.copy")}
-        </Button>
-        <Button variant="primary" onClick={onDone}>
-          {t("common.action.done")}
-        </Button>
-      </div>
-    </div>
+    </Dlg>
   )
 }
 
 export function Integrations() {
   const list = useQuery("settings-webhooks", () => webhooksList())
-  const [open, setOpen] = useState<Webhook | "new" | null>(null)
+  const [open, setOpen] = useState<Webhook | "new">()
   const [key, setKey] = useState<string>()
-  const close = () => {
-    setOpen(null)
-    setKey(undefined)
-    list.reload()
-  }
-  const hook = open === "new" ? null : open
+  useHead(
+    useMemo(
+      () => ({
+        description: t("settings.panel.webhooks.hint"),
+        aside: (
+          <Act variant="neutral" onClick={() => setOpen("new")}>
+            {t("settings.integrations.webhooks.add")}
+          </Act>
+        ),
+      }),
+      [],
+    ),
+  )
   return (
     <>
-      <SettingsGroup title={t("settings.integrations.webhooks.title")}>
-        {list.error && !list.data ? <LoadError {...kitProps.loadError} onRetry={list.reload} /> : null}
-        {(list.data ?? []).map((w) => (
-          <SettingsRow
-            key={w.id}
-            icon={<WebhookIcon />}
-            iconTone={webhookTone(w)}
-            label={<bdi className="truncate">{w.name}</bdi>}
-            description={[
-              w.host,
-              w.enabled ? w.events.map(eventName).join(" · ") : t("settings.option.off"),
-              w.failures > 0 ? t("settings.panel.webhooks.failures", { count: w.failures }) : "",
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          >
-            <Button size="sm" variant="flat" onClick={() => setOpen(w)}>
-              {t("common.action.edit")}
-            </Button>
-          </SettingsRow>
-        ))}
-        <SettingsAction hint={t("settings.panel.webhooks.hint")}>
-          <Button size="sm" onClick={() => setOpen("new")}>
-            <Plus aria-hidden />
-            {t("settings.integrations.webhooks.add")}
-          </Button>
-        </SettingsAction>
-      </SettingsGroup>
-      <Dialog open={open !== null} onOpenChange={(o) => !o && close()}>
-        <DialogContent
-          {...kitProps.dialogContent}
-          title={
-            key
-              ? t("settings.panel.webhooks.key")
-              : hook
-                ? t("settings.panel.webhooks.edit", { name: hook.name })
-                : t("settings.integrations.webhooks.add")
+      <Group title={t("settings.integrations.webhooks.title")}>
+        <Loaded q={list}>
+          {(all) =>
+            all.length === 0 ? (
+              <NoRows>{t("settings.panel.webhooks.none")}</NoRows>
+            ) : (
+              all.map((w) => (
+                <OpenRow
+                  key={w.id}
+                  label={w.name}
+                  hint={w.host}
+                  value={<StatusLabel status={webhookStatus(w)}>{stateOf(w)}</StatusLabel>}
+                  onOpen={() => setOpen(w)}
+                />
+              ))
+            )
           }
-        >
-          {key ? (
-            <KeyOnce value={key} onDone={close} />
-          ) : open ? (
-            <WebhookForm hook={hook} onSaved={close} onDeleted={close} onCreated={setKey} />
-          ) : null}
-        </DialogContent>
-      </Dialog>
+        </Loaded>
+      </Group>
+      {open && (
+        <HookDialog
+          hook={open === "new" ? undefined : open}
+          onClose={() => setOpen(undefined)}
+          onChanged={list.reload}
+          onCreated={(k) => {
+            setOpen(undefined)
+            setKey(k)
+          }}
+        />
+      )}
+      {key && <KeyOnce value={key} onClose={() => setKey(undefined)} />}
     </>
   )
 }

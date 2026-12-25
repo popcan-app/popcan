@@ -122,8 +122,8 @@ export function toggleEvent(list: readonly WebhookEvent[], e: WebhookEvent, on: 
   return WEBHOOK_EVENTS.filter((x) => (x === e ? on : list.includes(x)))
 }
 
-export function webhookTone(w: Webhook): "neutral" | "warn" | "ok" {
-  if (!w.enabled) return "neutral"
+export function webhookStatus(w: Webhook): "off" | "warn" | "ok" {
+  if (!w.enabled || (!w.lastOk && w.failures === 0)) return "off"
   return w.failures > 0 ? "warn" : "ok"
 }
 

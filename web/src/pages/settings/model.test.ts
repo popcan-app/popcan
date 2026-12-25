@@ -17,7 +17,7 @@ import {
   toggleEvent,
   usedPercent,
   WEBHOOK_EVENTS,
-  webhookTone,
+  webhookStatus,
 } from "./model"
 
 const tok = (id: string, scopes: string[], revoked?: number): AdminToken => ({
@@ -128,7 +128,8 @@ test("webhook events keep their order and the tone follows failures", () => {
   expect(toggleEvent(["backup.failed"], "task.failed", true)).toEqual(["task.failed", "backup.failed"])
   expect(toggleEvent(["backup.failed"], "backup.failed", false)).toEqual([])
   const w = { id: "h", name: "Chat", host: "example.com", events: [], enabled: true, failures: 0, pending: 0 }
-  expect(webhookTone(w)).toBe("ok")
-  expect(webhookTone({ ...w, failures: 2 })).toBe("warn")
-  expect(webhookTone({ ...w, enabled: false, failures: 2 })).toBe("neutral")
+  expect(webhookStatus(w)).toBe("off")
+  expect(webhookStatus({ ...w, lastOk: 1 })).toBe("ok")
+  expect(webhookStatus({ ...w, failures: 2 })).toBe("warn")
+  expect(webhookStatus({ ...w, enabled: false, failures: 2 })).toBe("off")
 })
