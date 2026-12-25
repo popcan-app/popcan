@@ -26,7 +26,7 @@ const PAYMENT = "agents.payLimit"
 const PAY_DAY = "agents.payDayLimit"
 const CURRENCY = "agents.payCurrency"
 
-type Apply = (changes: readonly Change[]) => void
+type Apply = (changes: readonly Change[]) => Promise<boolean>
 
 function DayLimit({
   s,
@@ -56,7 +56,12 @@ function DayLimit({
         maxLength={7}
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
-        onBlur={() => value !== undefined && value !== saved && onApply([[k, value]])}
+        onBlur={() => {
+          if (value !== undefined && value !== saved)
+            void onApply([[k, value]]).then((ok) => {
+              if (!ok) setDraft(saved)
+            })
+        }}
         className="w-20 tabular-nums max-md:min-h-11"
       />
       <span className="min-w-0">
@@ -119,7 +124,7 @@ function PayDialog({
             [SPEND, "limit"],
           ]
           onClose()
-          onApply(wanted.filter(([k, v]) => s.get(k) !== v))
+          void onApply(wanted.filter(([k, v]) => s.get(k) !== v))
         }}
       >
         <Field label={t("approvals.payLimit.label")}>
@@ -174,7 +179,7 @@ export function PolicyRows({
           aria-labelledby={works}
           disabled={!ready}
           checked={on}
-          onCheckedChange={(next) => onApply([[WORK, String(next)]])}
+          onCheckedChange={(next) => void onApply([[WORK, String(next)]])}
           className="max-md:before:-inset-3.5"
         />
       </div>
@@ -187,7 +192,7 @@ export function PolicyRows({
           aria-label={t("approvals.preset.label")}
           value={preset ?? ""}
           disabled={!ready || busy}
-          onValueChange={(v) => onApply(presetChanges(s.get, v as Preset))}
+          onValueChange={(v) => void onApply(presetChanges(s.get, v as Preset))}
           className="grid-cols-2 gap-3 pb-3 max-md:grid-cols-1"
         >
           {(["ask", "alone"] as const).map((p) => (
@@ -218,7 +223,9 @@ export function PolicyRows({
                     value={answer}
                     disabled={busy}
                     options={q.answers.map((a) => ({ value: a.value, label: t(a.label) }))}
-                    onValueChange={(v) => (q.key === SPEND && v === "limit" ? setPaying("on") : onApply([[q.key, v]]))}
+                    onValueChange={(v) =>
+                      q.key === SPEND && v === "limit" ? setPaying("on") : void onApply([[q.key, v]])
+                    }
                     className="text-foreground"
                   />
                 </Row>
@@ -272,7 +279,7 @@ export function AgentPolicy({
   const shell = useShellStatus()
   const apply = (changes: readonly Change[]) => {
     setBusy(true)
-    void attempt(async () => {
+    return attempt(async () => {
       try {
         for (const [key, value] of changes) await s.put(key, value)
       } finally {
@@ -281,7 +288,7 @@ export function AgentPolicy({
         shell.reload()
         onSaved()
       }
-    }).then(() => setBusy(false))
+    }).finally(() => setBusy(false))
   }
   return <PolicyRows s={s} status={status} usage={usage.data} busy={busy} onApply={apply} />
 }

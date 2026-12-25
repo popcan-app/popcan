@@ -103,9 +103,13 @@ function TypedRow({
         defaultValue={saved}
         maxLength={2000}
         onBlur={(e) => {
-          const next = parse(e.currentTarget.value)
+          const input = e.currentTarget
+          const next = parse(input.value)
           setWrong(next === undefined)
-          if (next !== undefined && next !== saved) void attempt(() => s.put(k, next))
+          if (next !== undefined && next !== saved)
+            void attempt(() => s.put(k, next)).then((ok) => {
+              if (!ok) input.value = saved
+            })
         }}
         className={
           numeric ? "w-32 tabular-nums max-md:min-h-11 max-md:w-28" : "w-60 max-w-full max-md:min-h-11 max-md:w-full"

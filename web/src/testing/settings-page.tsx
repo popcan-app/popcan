@@ -1,6 +1,7 @@
-import type { ComponentType } from "react"
+import { useState, type ComponentType } from "react"
 import { useSettings } from "../lib/settings"
 import type { BodyProps } from "../pages/settings/body"
+import { HeadContext, type Head } from "../pages/settings/head"
 import { StatusProvider } from "../shell/status"
 import { mount, settle, until, type Mounted } from "./dom"
 
@@ -69,10 +70,9 @@ export function openPage(
       return json({})
     }
     const found = answers[`${method} ${url.pathname}`]
-    const answer: unknown =
-      typeof found === "function"
-        ? (found as (body: unknown, query: URLSearchParams) => unknown)(body, url.searchParams)
-        : found
+    const answer: unknown = await (typeof found === "function"
+      ? (found as (body: unknown, query: URLSearchParams) => unknown)(body, url.searchParams)
+      : found)
     if (answer instanceof Refusal) return json(answer.body, answer.status)
     if (answer === undefined) return method === "GET" ? json({ detail: "not here" }, 404) : json(undefined, 204)
     return json(answer)
@@ -80,9 +80,13 @@ export function openPage(
 
   function Body() {
     const s = useSettings()
+    const [head, setHead] = useState<Head>()
     return (
       <StatusProvider>
-        <Page s={s} now={NOW} item={item} />
+        <HeadContext value={setHead}>
+          {head?.aside}
+          <Page s={s} now={NOW} item={item} />
+        </HeadContext>
       </StatusProvider>
     )
   }

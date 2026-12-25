@@ -180,7 +180,9 @@ const rows = (values: Record<string, string>, usage?: SendUsage) => {
     reset: () => Promise.resolve(),
     reload: () => undefined,
   }
-  return renderToStaticMarkup(<PolicyRows s={s} status={undefined} usage={usage} onApply={() => undefined} />)
+  return renderToStaticMarkup(
+    <PolicyRows s={s} status={undefined} usage={usage} onApply={() => Promise.resolve(true)} />,
+  )
 }
 
 test("the warning about tapping stands next to the answers whatever they are", () => {

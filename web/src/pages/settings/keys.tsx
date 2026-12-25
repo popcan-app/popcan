@@ -190,12 +190,12 @@ function NewKey({ maxDays, onClose, onMade }: { maxDays: number; onClose: () => 
   const ok = name.trim() !== "" && picked.length > 0
   return (
     <Dlg
-      onClose={onClose}
+      onClose={() => busy || onClose()}
       title={t("settings.access.tokens.new")}
       description={t("settings.access.newHint")}
       footer={
         <DlgActions
-          onCancel={onClose}
+          onCancel={() => busy || onClose()}
           form={form}
           label={t("settings.access.make")}
           busy={busy}

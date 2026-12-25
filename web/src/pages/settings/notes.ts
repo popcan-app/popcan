@@ -16,7 +16,7 @@ export interface MapNote {
 
 /** What the list of a narrow screen says beside the name of a page. Only what the server really answered. */
 export function useMapNotes(s: Settings): Partial<Record<SettingsPageId, MapNote>> {
-  const night = useQuery("settings-upkeep", () => upkeepStatus()).data
+  const night = useQuery("settings-upkeep", () => upkeepStatus(), 60_000).data
   if (!s.ready) return {}
   const reading = READING.find((r) => r === s.get("a11y.reading"))
   const origin = s.get("server.origin")

@@ -55,7 +55,7 @@ export function Row({
           hint
         )
       }
-      className="gap-x-6 py-2.5 max-md:gap-x-4 max-md:[&>div:first-child]:basis-32"
+      className="min-h-13 gap-x-6 px-0 py-2.5 max-md:gap-x-4 max-md:[&>div:first-child]:basis-32"
     >
       {(shown && !under) || children ? (
         <>

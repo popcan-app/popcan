@@ -241,7 +241,7 @@ function CreateDialog({
       <Dlg
         title={t("linkid.show.title")}
         description={t("linkid.show.description")}
-        onClose={close}
+        onClose={() => flow.saved && close()}
         sticky
         footer={
           <Button variant="neutral" disabled={!flow.saved} onClick={() => setFlow({ ...flow, step: "confirm" })}>
