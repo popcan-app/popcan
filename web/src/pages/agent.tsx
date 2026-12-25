@@ -286,6 +286,9 @@ function ChatPane({
   useSpeakReplies(id, view.data?.items)
   const picker = useFilePicker(state.attachments)
   const canSend = ready && chat !== undefined && !byClient
+  const asked = (view.data?.pending.length ?? 0) > 0
+  const written = state.draft.trim() !== "" || state.attachments.files.length > 0
+  const line = asked && !written
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       {view.error && !view.data ? (
@@ -301,7 +304,7 @@ function ChatPane({
         />
       )}
       <div className="mx-auto grid w-full max-w-180 min-w-0 shrink-0 gap-1.5 px-3 pb-3 md:px-4.5 md:pb-3.5">
-        {view.data ? <ChatRequests items={view.data.pending} onChanged={view.reload} /> : null}
+        {view.data ? <ChatRequests items={view.data.pending} quiet={asked && written} onChanged={view.reload} /> : null}
         {error && (
           <p role="alert" className="text-sm text-danger">
             {error}
@@ -320,9 +323,10 @@ function ChatPane({
         ) : null}
         <ChatComposer
           {...kitProps.chatComposer}
+          variant={line ? "line" : "framed"}
           value={state.draft}
           onValueChange={state.setDraft}
-          placeholder={t(view.data?.pending.length ? "requests.chat.else" : "agent.chats.placeholder")}
+          placeholder={t(asked ? "requests.chat.else" : "agent.chats.placeholder")}
           context={
             <>
               <PickChip

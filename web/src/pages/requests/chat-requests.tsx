@@ -4,6 +4,7 @@ import type { InboxItem } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { isAsk, type RequestPlace } from "./request"
 import { RequestCard } from "./request-card"
+import { Quiet } from "./shell"
 
 /** What waits, and what waited a moment ago, so that a failed or lost answer is not gone from sight. */
 export function kept<T extends { id: string }>(before: readonly T[], waiting: readonly T[]): readonly T[] {
@@ -44,10 +45,12 @@ export function Hide({ title, onHide }: { title: string; onHide: () => void }) {
 export function ChatRequests({
   items,
   place = "chat",
+  quiet = false,
   onChanged,
 }: {
   items: readonly InboxItem[]
   place?: RequestPlace
+  quiet?: boolean
   onChanged: () => void
 }) {
   const { shown, hide } = useKept(items.filter(isAsk))
@@ -56,7 +59,9 @@ export function ChatRequests({
     <section aria-label={t("agentp.chat.waiting")} className="grid max-h-[60vh] min-w-0 gap-3 overflow-y-auto">
       {shown.map(({ item, ended }) => (
         <div key={item.id} className="grid min-w-0 gap-1">
-          <RequestCard item={item} place={place} onChanged={onChanged} left={ended} />
+          <Quiet value={quiet}>
+            <RequestCard item={item} place={place} onChanged={onChanged} left={ended} />
+          </Quiet>
           {ended && <Hide title={item.title} onHide={() => hide(item.id)} />}
         </div>
       ))}

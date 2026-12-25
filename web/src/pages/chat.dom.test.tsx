@@ -1,8 +1,8 @@
 import { afterEach, expect, mock, test } from "bun:test"
-import { click, until, type Mounted } from "../testing/dom"
+import { click, type, until, type Mounted } from "../testing/dom"
 
 void mock.module("../lib/capture.worklet.ts?worker&url", () => ({ default: "" }))
-const { heading, named, openPage, restore, serve, setNarrow } = await import("../testing/page")
+const { heading, holding, named, openPage, restore, serve, setNarrow } = await import("../testing/page")
 const { t } = await import("../i18n")
 const { default: Agent } = await import("./agent")
 
@@ -68,4 +68,53 @@ test("a chat is deleted from the menu after a question, in a wide window too", a
   expect(sent.some((s) => s.method === "DELETE")).toBe(false)
   await click(named(t("common.action.delete"), "button", box)!)
   await until(() => sent.some((s) => s.method === "DELETE"), "the deletion")
+})
+
+const waits = {
+  id: "inb_1",
+  kind: "approval",
+  status: "pending",
+  source: "agent",
+  sender: "Shop",
+  senderKey: "skill:shop",
+  title: "Pay the shop",
+  body: "",
+  nonce: "n0",
+  createdAt: 1,
+  expiresAt: Math.floor(Date.now() / 1000) + 600,
+  asker: { kind: "skill", id: "shop" },
+  actions: [],
+  options: [],
+  thread: [],
+  allowText: false,
+  canAlways: false,
+  needsYou: true,
+  reply: false,
+  unread: false,
+  warning: "pays",
+  payment: { amount: "12.50", currency: "EUR", to: "Shop", limit: "5", limitCurrency: "EUR" },
+}
+
+const box = () => document.querySelector('[data-slot="chat-composer"]')
+const pay = () => holding("12.50", '[aria-label="' + t("agentp.chat.waiting") + '"] button')
+
+test("while a question waits the box is one line, and its button steps back when the owner writes", async () => {
+  setNarrow(true)
+  serve({
+    "/agent/chats/chat_1": { chat: { ...chat, status: "waiting" }, items: [], pending: [waits], display: 0 },
+    "/agent/status": { ready: true, running: 1, connectionName: "Model" },
+    "/agent/connections": [],
+    "/inbox/inb_1": waits,
+  })
+  app = await openPage("/agent/chat_1", Agent)
+  const filled = (await until(pay, "Pay")).className
+  expect(box()?.getAttribute("data-variant")).toBe("line")
+  const field = document.querySelector("textarea")
+  await type("textarea", "Is there a cheaper one?")
+  await until(() => box()?.getAttribute("data-variant") === "framed", "the whole box")
+  expect(document.querySelector("textarea")).toBe(field)
+  expect(pay()?.className).not.toBe(filled)
+  await type("textarea", "")
+  await until(() => box()?.getAttribute("data-variant") === "line", "one line again")
+  expect(pay()?.className).toBe(filled)
 })

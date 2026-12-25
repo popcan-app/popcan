@@ -20,6 +20,9 @@ export type RequestSize = "inline" | "brief" | "card" | "page"
 /** What stands at the end of an ended request on its page. */
 export const Closing = createContext<ReactNode>(null)
 
+/** While the owner writes something else, no answer of a question calls out. */
+export const Quiet = createContext(false)
+
 function PathLink({ path, children }: { path: string; children: string }) {
   return (
     <button
@@ -149,6 +152,7 @@ export interface ShellProps {
 
 export function Shell(p: ShellProps) {
   const closing = use(Closing)
+  const quiet = use(Quiet)
   const narrow = useNarrow()
   const { size, settled, yes, no } = p
   const page = size === "page"
@@ -157,7 +161,7 @@ export function Shell(p: ShellProps) {
   const act = (
     <Press
       key="yes"
-      variant={yes.danger ? "danger" : yes.careful ? "ghost" : "neutral"}
+      variant={yes.danger ? (quiet ? "danger-ghost" : "danger") : yes.careful || quiet ? "ghost" : "neutral"}
       size={page ? "lg" : "md"}
       disabled={p.busy || yes.disabled}
       onClick={yes.onClick}
@@ -171,7 +175,7 @@ export function Shell(p: ShellProps) {
   const refuse = (
     <Press
       key="no"
-      variant={yes.careful ? "neutral" : "ghost"}
+      variant={yes.careful && !quiet ? "neutral" : "ghost"}
       size={page ? "lg" : "md"}
       disabled={p.busy}
       onClick={no.onClick}
