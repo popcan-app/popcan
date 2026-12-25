@@ -3581,11 +3581,12 @@ The owner asked for attachments that belong to the chat; the details here were d
 Decided by the agent; may be revisited.
 
 - **The files of a message stand in its footer**, also in a chat that is opened again. The strip under the messages is gone.
+- **A long chat has a button for its earlier messages**, 200 at a time, since the files of an early message are reached only through it.
 - **One upload that fails does not hold up the others.** It is named with its reason. Files picked while another goes up wait their turn, and the unsent files of a chat go when the chat is deleted. An empty file is refused as empty.
 - **The bell's list and the tree of skills load when they are first shown**, with a word while they load and a way to reload when the file does not come. The first file of the panel went from 558 kB to 401 kB gzip, because the list brought the widgets, the request cards and the models of whole pages with it. `web/src/shell/start-files.test.ts` lists the helpers of the pages that may still be in it, and `web/src/pages/addresses.ts` holds the addresses the shell needs.
 - **English and the kit's words stay in the first file** (about 410 and 106 kB before compression), since every text is read without waiting. Splitting them by page would need a change in translations.
 - **The database keeps up to eight idle connections** instead of the two of Go. Every new one parses the whole schema, and those opened at the same time wait for one another. More memory while many requests ran at once is the price.
-- **Tests wait less, not check less**: how often the server looks at updates, networks and stores can be set by a test, the fake shop has a smaller screen, and the two sizes of a screenshot are separate tests. The migration test compares every order of the newest branches at the version where they meet; one order also goes through all later migrations.
+- **Tests wait less, not check less**: how often the server looks at updates, networks and stores can be set by a test, the fake shop has a smaller screen, and the two sizes of a screenshot are separate tests. The migration test compares the orders of the newest branches at the version where they meet; one order leaves its gap to the server's own start and goes through all later migrations.
 - **Measured on a busy Mac**, old and new in turn, twice: the tests of `internal/app` took 219 and 78 s, then 162 and 47 s, with 11 to 18 % less processor time; those of `internal/store` 163 and 22 s, then 125 and 14 s, with about 38 % less.
 - **Not reached**: `make check` was not measured as a whole again, and three minutes without a cache are not shown.
 

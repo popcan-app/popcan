@@ -1,6 +1,6 @@
 import { ChatThread, Empty } from "@popcan/ui"
 import { Bot } from "lucide-react"
-import { memo, useMemo } from "react"
+import { memo, useMemo, useState } from "react"
 import type { ChatItem, ChatToolCall } from "../api/api.gen"
 import { chatCard } from "../cards/chat-cards"
 import { t } from "../i18n"
@@ -32,6 +32,8 @@ export function ToolImages({ chat, item, tool }: { chat: string; item: string; t
   )
 }
 
+const PART = 200
+
 /** The messages of a chat, apart from the box, so that typing does not draw them again. */
 export const ChatLog = memo(function ChatLog({
   chat,
@@ -49,6 +51,7 @@ export const ChatLog = memo(function ChatLog({
   agentLabel: string
 }) {
   const code = useCopied()
+  const [shown, setShown] = useState(PART)
   const draw = useMemo(
     () =>
       messageKeeper((it) =>
@@ -70,6 +73,8 @@ export const ChatLog = memo(function ChatLog({
       {...kitProps.chatThread}
       className="min-h-0 flex-1"
       messages={messages}
+      maxMessages={shown}
+      onLoadEarlier={() => setShown((n) => n + PART)}
       {...(youLabel ? { youLabel } : {})}
       typing={running}
       aria-busy={writing ? true : undefined}
