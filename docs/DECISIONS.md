@@ -4523,6 +4523,6 @@ These details were decided by the agent and may be revisited. All of it shows on
 - **What the other server says on its screen has a page of answers**, in the words `host/` really prints.
 - **A server with the phone or an app on it cannot be removed, only declared lost.** Nothing can be moved yet, and the page says so. It does not promise an update at night either.
 - **A phone whose server is away keeps what was known last.** The page shows no screens and no way to turn it on, off or restart, because none of it would work. Home has one row for it in place of the row about a phone that is off.
-- **A copy that is brought back while the server is away is said to go on by itself**, also when the restore was counted as failed in the minute the line broke or later. Its order stays with the phone.
+- **A copy that is brought back while the server is away is said to go on by itself**, also when the restore was counted as failed in the minute the line broke or later. Its order stays with the phone. Nothing is promised while another Popcan has the phone or it has moved.
 - **Servers are not VPNs.** They have a group of their own among the places of the internet, count in no number of VPNs, and one that is away is named so in every choice.
 - **The networks closed for apps are named for what they do**: "Private networks", "None" and "Custom" in place of "Detect", "Off" and "Custom". The text says that apps for printers, a TV or lamps at home find nothing, and how to open them. Rejected: the list of ranges, which says nothing to most people.
