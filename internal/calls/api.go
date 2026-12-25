@@ -55,7 +55,8 @@ type idIn struct {
 	ID string `path:"id" maxLength:"64"`
 }
 
-func Register(s *api.Server, svc *Service) {
+func Register(s *api.Server, svc *Service, recent func(context.Context) error) {
+	registerNotice(s, svc, recent)
 	api.Register(s, op("calls-overview", http.MethodGet, "/api/v1/calls/overview", "SIP accounts, voicemail per line, calls in progress and counts", "numbers.read"),
 		func(ctx context.Context, _ *struct{}) (*struct{ Body CallsOverview }, error) {
 			if err := ownerOnly(ctx); err != nil {
@@ -240,11 +241,16 @@ func (s *Service) serveAudio(w http.ResponseWriter, r *http.Request) {
 	defer func() { _ = f.Close() }()
 	body := io.ReaderAt(f)
 	if sound, err := audio.Open(f, size); err == nil && sound.Channels == 2 {
-		body, size = sound.Mono()
+		switch r.URL.Query().Get("side") {
+		case "them":
+			body, size = sound.Side(0)
+		case "you":
+			body, size = sound.Side(1)
+		default:
+			body, size = sound.Mono()
+		}
 	}
-	w.Header().Set("Content-Type", "audio/wav")
-	w.Header().Set("Cache-Control", "private, no-store")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
+	soundHeaders(w)
 	w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
 	http.ServeContent(w, r, "", time.Time{}, io.NewSectionReader(body, 0, size))
 }

@@ -33,6 +33,7 @@ func TestTheOwnerReadsCaptionsAndTypesIntoACall(t *testing.T) {
 	e.svc.ringFor.Store(int64(5 * time.Second))
 	e.set.set(KeyCaptions, "true")
 	e.set.set(KeyTranscribe, TranscribeAny)
+	e.untold(t, NoticeOff)
 	e.svc.SetListener(listenerFunc(func(context.Context) (string, error) { return "please hold the line", nil }))
 	sp := &countingSpeaker{speakerFunc: func(_ context.Context, text string, rate int) ([]int16, error) {
 		if text == "fail" {

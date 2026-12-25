@@ -58,7 +58,7 @@ func (a *App) wireCalls(ctx context.Context, sound *soundport.Holder, phone voic
 	})
 	a.Surfaces.Calls = svc
 	a.Surfaces.Numbers.OnLinesGone(svc.Sweep)
-	calls.Register(a.API, svc)
+	calls.Register(a.API, svc, a.recentOwner)
 	a.background(ctx, func(ctx context.Context) {
 		svc.Run(ctx, 30*time.Second)
 		if phone != nil {

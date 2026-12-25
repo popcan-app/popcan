@@ -89,7 +89,7 @@ func TestACallThatIsOverStartsNoRecording(t *testing.T) {
 	e := setupHTTP(t)
 	c := e.svc.newCall("tl_1", "+15550142", "in", "active")
 	c.closing = true
-	e.svc.startRecording(t.Context(), c)
+	_ = e.svc.startRecording(t.Context(), c)
 	if c.rec != nil || c.recording.Load() {
 		t.Fatal("a file nobody closes was opened")
 	}

@@ -443,10 +443,16 @@ func (s *Service) recordFrom(ctx context.Context, k *deviceConn, m wire.Record) 
 		k.fail(m.Req, code)
 		return
 	}
-	if *m.On {
-		s.startRecording(ctx, c)
-	} else {
-		c.recording.Store(false)
+	if !*m.On {
+		c.stopRecording()
+	} else if err := s.startRecording(ctx, c); err != nil {
+		code = wire.CodeFailed
+		if errors.Is(err, ErrNotFound) {
+			code = wire.CodeGone
+		}
+		k.fail(m.Req, code)
+		s.broadcast()
+		return
 	}
 	k.ok(m.Req)
 	s.broadcast()

@@ -68,11 +68,22 @@ func (s *Sound) Levels(channel int) ([]int32, error) {
 }
 
 // Mono is the file as one channel, both sides mixed, for a player.
-func (s *Sound) Mono() (io.ReaderAt, int64) {
-	return mono{s}, wavHeader + s.Frames*2
+func (s *Sound) Mono() (io.ReaderAt, int64) { return mono{s, mixedSides}, wavHeader + s.Frames*2 }
+
+// Side is one channel as a file of its own; a channel the file does not have is empty.
+func (s *Sound) Side(channel int) (io.ReaderAt, int64) {
+	if channel < 0 || channel >= s.Channels {
+		s = &Sound{r: s.r, Channels: s.Channels}
+	}
+	return mono{s, channel}, wavHeader + s.Frames*2
 }
 
-type mono struct{ s *Sound }
+const mixedSides = -1
+
+type mono struct {
+	s       *Sound
+	channel int
+}
 
 func (m mono) ReadAt(p []byte, off int64) (int, error) {
 	if off < 0 {
@@ -86,14 +97,14 @@ func (m mono) ReadAt(p []byte, off int64) (int, error) {
 	for done < len(p) {
 		at, skip := (off-wavHeader)/2, int((off-wavHeader)%2)
 		n := min(int64(len(p)-done+skip+1)/2, 8*SampleRate)
-		mixed, err := m.s.Read(0, at, n)
+		mixed, err := m.s.Read(max(m.channel, 0), at, n)
 		if err != nil {
 			return done, err
 		}
 		if len(mixed) == 0 {
 			return done, io.EOF
 		}
-		if m.s.Channels == 2 {
+		if m.s.Channels == 2 && m.channel == mixedSides {
 			right, err := m.s.Read(1, at, n)
 			if err != nil {
 				return done, err

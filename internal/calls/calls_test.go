@@ -30,6 +30,8 @@ type env struct {
 	sec     *memory.Store
 	notices chan Notice
 	clock   atomic.Int64
+	// stale is what a sign-in that is not recent answers.
+	stale error
 }
 
 var apiMu sync.Mutex
@@ -61,9 +63,10 @@ func build(t *testing.T, withHTTP bool) *env {
 		Notify: func(_ context.Context, n Notice) { e.notices <- n },
 	})
 	e.svc.ringFor.Store(int64(300 * time.Millisecond))
+	e.svc.phrases = shortPhrases
 	if withHTTP {
 		apiMu.Lock()
-		Register(e.a.API, e.svc)
+		Register(e.a.API, e.svc, func(context.Context) error { return e.stale })
 		apiMu.Unlock()
 		e.a.Start()
 		e.a.Owner()
@@ -323,7 +326,8 @@ func TestVoicemail(t *testing.T) {
 	o := newOffer(tr.ID, caller("+15550142"), "x")
 	e.phone.in <- o
 	far := <-o.answered
-	for range len(greeting(audio.PCMA)) + 1 {
+	frames, _ := e.svc.greeting(t.Context(), audio.PCMA)
+	for range len(frames) + 1 {
 		if _, err := far.ReadFrame(t.Context()); err != nil {
 			t.Fatal(err)
 		}

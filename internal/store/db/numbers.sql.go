@@ -313,7 +313,7 @@ func (q *Queries) TelCallInsert(ctx context.Context, arg TelCallInsertParams) (i
 }
 
 const telCallList = `-- name: TelCallList :many
-SELECT id, line_id, peer, direction, status, duration, remote_id, at, source, handled_by, blocked_reason, media, media_seconds, media_bytes, peaks, heard, reason, wait, wait_answered FROM tel_calls WHERE CAST(?1 AS INTEGER) = 1 OR wait = '' ORDER BY at DESC, id DESC LIMIT ?2
+SELECT id, line_id, peer, direction, status, duration, remote_id, at, source, handled_by, blocked_reason, media, media_seconds, media_bytes, peaks, heard, reason, wait, wait_answered, notice, start_missed, media_sides FROM tel_calls WHERE CAST(?1 AS INTEGER) = 1 OR wait = '' ORDER BY at DESC, id DESC LIMIT ?2
 `
 
 type TelCallListParams struct {
@@ -350,6 +350,9 @@ func (q *Queries) TelCallList(ctx context.Context, arg TelCallListParams) ([]Tel
 			&i.Reason,
 			&i.Wait,
 			&i.WaitAnswered,
+			&i.Notice,
+			&i.StartMissed,
+			&i.MediaSides,
 		); err != nil {
 			return nil, err
 		}

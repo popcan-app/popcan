@@ -280,6 +280,10 @@ func (s *Service) plan(ctx context.Context, call string, sound *audio.Sound) err
 	}
 	levels := make([][]int32, sound.Channels)
 	for ch := range levels {
+		// Only the other side says a code, so the owner's words stay here.
+		if ch == 1 && r.Wait != "" {
+			continue
+		}
 		if levels[ch], err = sound.Levels(ch); err != nil {
 			return errGone
 		}

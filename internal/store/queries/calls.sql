@@ -35,7 +35,10 @@ UPDATE tel_calls SET wait_answered = 1 WHERE tel_calls.id = sqlc.arg(id)
 UPDATE tel_calls SET status = ?, duration = ?, handled_by = ?, reason = ? WHERE id = ?;
 
 -- name: CallLogSetMedia :execrows
-UPDATE tel_calls SET media = ?, media_seconds = ?, media_bytes = ?, peaks = ? WHERE id = ?;
+UPDATE tel_calls SET media = ?, media_seconds = ?, media_bytes = ?, media_sides = ?, peaks = ? WHERE id = ?;
+
+-- name: CallLogSetNotice :exec
+UPDATE tel_calls SET notice = ?, start_missed = ? WHERE id = ?;
 
 -- name: CallLogGet :one
 SELECT * FROM tel_calls WHERE id = ?;
@@ -70,6 +73,24 @@ UPDATE tel_calls SET media = '', media_seconds = 0, media_bytes = 0, peaks = '' 
 
 -- name: CallLogMediaOldest :many
 SELECT id, media_bytes, at FROM tel_calls WHERE media != '' ORDER BY at, id LIMIT 200;
+
+-- name: CallLogMediaWaited :many
+SELECT id FROM tel_calls WHERE media != '' AND wait != '' AND at < ? ORDER BY at, id LIMIT 200;
+
+-- name: CallNoticeChoice :one
+SELECT * FROM call_notice_choices ORDER BY id DESC LIMIT 1;
+
+-- name: CallNoticeChoose :exec
+INSERT INTO call_notice_choices (scope, version, at) VALUES (?, ?, ?);
+
+-- name: CallNoticePhrase :one
+SELECT sound FROM call_notice_phrase WHERE id = 1;
+
+-- name: CallNoticePhrasePut :exec
+INSERT INTO call_notice_phrase (id, sound, at) VALUES (1, ?, ?) ON CONFLICT (id) DO UPDATE SET sound = excluded.sound, at = excluded.at;
+
+-- name: CallNoticePhraseDelete :exec
+DELETE FROM call_notice_phrase;
 
 -- name: CallLogMediaBytes :one
 SELECT CAST(COALESCE(SUM(media_bytes), 0) AS INTEGER) FROM tel_calls WHERE media != '';

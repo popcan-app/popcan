@@ -112,7 +112,7 @@ func (q *Queries) CallLogFinish(ctx context.Context, arg CallLogFinishParams) er
 }
 
 const callLogGet = `-- name: CallLogGet :one
-SELECT id, line_id, peer, direction, status, duration, remote_id, at, source, handled_by, blocked_reason, media, media_seconds, media_bytes, peaks, heard, reason, wait, wait_answered FROM tel_calls WHERE id = ?
+SELECT id, line_id, peer, direction, status, duration, remote_id, at, source, handled_by, blocked_reason, media, media_seconds, media_bytes, peaks, heard, reason, wait, wait_answered, notice, start_missed, media_sides FROM tel_calls WHERE id = ?
 `
 
 func (q *Queries) CallLogGet(ctx context.Context, id string) (TelCall, error) {
@@ -138,6 +138,9 @@ func (q *Queries) CallLogGet(ctx context.Context, id string) (TelCall, error) {
 		&i.Reason,
 		&i.Wait,
 		&i.WaitAnswered,
+		&i.Notice,
+		&i.StartMissed,
+		&i.MediaSides,
 	)
 	return i, err
 }
@@ -218,6 +221,33 @@ func (q *Queries) CallLogMediaOldest(ctx context.Context) ([]CallLogMediaOldestR
 	return items, nil
 }
 
+const callLogMediaWaited = `-- name: CallLogMediaWaited :many
+SELECT id FROM tel_calls WHERE media != '' AND wait != '' AND at < ? ORDER BY at, id LIMIT 200
+`
+
+func (q *Queries) CallLogMediaWaited(ctx context.Context, at int64) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, callLogMediaWaited, at)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const callLogMissedSince = `-- name: CallLogMissedSince :one
 SELECT COUNT(*) FROM tel_calls WHERE direction = 'in' AND status IN ('missed', 'voicemail') AND wait = '' AND at >= ?
 `
@@ -230,7 +260,7 @@ func (q *Queries) CallLogMissedSince(ctx context.Context, at int64) (int64, erro
 }
 
 const callLogPage = `-- name: CallLogPage :many
-SELECT id, line_id, peer, direction, status, duration, remote_id, at, source, handled_by, blocked_reason, media, media_seconds, media_bytes, peaks, heard, reason, wait, wait_answered FROM tel_calls
+SELECT id, line_id, peer, direction, status, duration, remote_id, at, source, handled_by, blocked_reason, media, media_seconds, media_bytes, peaks, heard, reason, wait, wait_answered, notice, start_missed, media_sides FROM tel_calls
 WHERE (CAST(?1 AS INTEGER) = 0 OR at < ?1 OR (at = ?1 AND id < CAST(?2 AS TEXT)))
   AND (CAST(?3 AS TEXT) = '' OR peer = ?3)
   AND (CAST(?4 AS INTEGER) = 1 OR wait = '')
@@ -297,6 +327,9 @@ func (q *Queries) CallLogPage(ctx context.Context, arg CallLogPageParams) ([]Tel
 			&i.Reason,
 			&i.Wait,
 			&i.WaitAnswered,
+			&i.Notice,
+			&i.StartMissed,
+			&i.MediaSides,
 		); err != nil {
 			return nil, err
 		}
@@ -324,13 +357,14 @@ func (q *Queries) CallLogSetHeard(ctx context.Context, id string) (int64, error)
 }
 
 const callLogSetMedia = `-- name: CallLogSetMedia :execrows
-UPDATE tel_calls SET media = ?, media_seconds = ?, media_bytes = ?, peaks = ? WHERE id = ?
+UPDATE tel_calls SET media = ?, media_seconds = ?, media_bytes = ?, media_sides = ?, peaks = ? WHERE id = ?
 `
 
 type CallLogSetMediaParams struct {
 	Media        string
 	MediaSeconds int64
 	MediaBytes   int64
+	MediaSides   int64
 	Peaks        string
 	ID           string
 }
@@ -340,6 +374,7 @@ func (q *Queries) CallLogSetMedia(ctx context.Context, arg CallLogSetMediaParams
 		arg.Media,
 		arg.MediaSeconds,
 		arg.MediaBytes,
+		arg.MediaSides,
 		arg.Peaks,
 		arg.ID,
 	)
@@ -347,6 +382,21 @@ func (q *Queries) CallLogSetMedia(ctx context.Context, arg CallLogSetMediaParams
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const callLogSetNotice = `-- name: CallLogSetNotice :exec
+UPDATE tel_calls SET notice = ?, start_missed = ? WHERE id = ?
+`
+
+type CallLogSetNoticeParams struct {
+	Notice      string
+	StartMissed int64
+	ID          string
+}
+
+func (q *Queries) CallLogSetNotice(ctx context.Context, arg CallLogSetNoticeParams) error {
+	_, err := q.db.ExecContext(ctx, callLogSetNotice, arg.Notice, arg.StartMissed, arg.ID)
+	return err
 }
 
 const callLogUnheard = `-- name: CallLogUnheard :one
@@ -358,6 +408,71 @@ func (q *Queries) CallLogUnheard(ctx context.Context) (int64, error) {
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const callNoticeChoice = `-- name: CallNoticeChoice :one
+SELECT id, scope, version, at FROM call_notice_choices ORDER BY id DESC LIMIT 1
+`
+
+func (q *Queries) CallNoticeChoice(ctx context.Context) (CallNoticeChoice, error) {
+	row := q.db.QueryRowContext(ctx, callNoticeChoice)
+	var i CallNoticeChoice
+	err := row.Scan(
+		&i.ID,
+		&i.Scope,
+		&i.Version,
+		&i.At,
+	)
+	return i, err
+}
+
+const callNoticeChoose = `-- name: CallNoticeChoose :exec
+INSERT INTO call_notice_choices (scope, version, at) VALUES (?, ?, ?)
+`
+
+type CallNoticeChooseParams struct {
+	Scope   string
+	Version int64
+	At      int64
+}
+
+func (q *Queries) CallNoticeChoose(ctx context.Context, arg CallNoticeChooseParams) error {
+	_, err := q.db.ExecContext(ctx, callNoticeChoose, arg.Scope, arg.Version, arg.At)
+	return err
+}
+
+const callNoticePhrase = `-- name: CallNoticePhrase :one
+SELECT sound FROM call_notice_phrase WHERE id = 1
+`
+
+func (q *Queries) CallNoticePhrase(ctx context.Context) ([]byte, error) {
+	row := q.db.QueryRowContext(ctx, callNoticePhrase)
+	var sound []byte
+	err := row.Scan(&sound)
+	return sound, err
+}
+
+const callNoticePhraseDelete = `-- name: CallNoticePhraseDelete :exec
+DELETE FROM call_notice_phrase
+`
+
+func (q *Queries) CallNoticePhraseDelete(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, callNoticePhraseDelete)
+	return err
+}
+
+const callNoticePhrasePut = `-- name: CallNoticePhrasePut :exec
+INSERT INTO call_notice_phrase (id, sound, at) VALUES (1, ?, ?) ON CONFLICT (id) DO UPDATE SET sound = excluded.sound, at = excluded.at
+`
+
+type CallNoticePhrasePutParams struct {
+	Sound []byte
+	At    int64
+}
+
+func (q *Queries) CallNoticePhrasePut(ctx context.Context, arg CallNoticePhrasePutParams) error {
+	_, err := q.db.ExecContext(ctx, callNoticePhrasePut, arg.Sound, arg.At)
+	return err
 }
 
 const callRouteGet = `-- name: CallRouteGet :one

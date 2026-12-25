@@ -25,15 +25,22 @@ func (s *Service) bridge(ctx context.Context, c *liveCall, far, near voice.Leg) 
 	begun := time.Now().UnixNano()
 	c.nearAt.Store(begun)
 	c.farAt.Store(begun)
-	if s.on(ctx, KeyRecord) {
-		s.startRecording(ctx, c)
+	captioned := s.on(ctx, KeyCaptions)
+	if captioned && s.transcribing(ctx) && s.tells(ctx, c.wait) {
+		phrase := s.phrase(ctx)
+		c.unheard.Store(s.setting(ctx, KeyRecordStart) != StartOnce)
+		s.update(c, func() { s.announce(c, phrase) })
+	}
+	if s.recordsBySelf(ctx, c) {
+		_ = s.startRecording(ctx, c)
+		s.broadcast()
 	}
 	done := make(chan struct{})
 	var once sync.Once
 	stop := func() { once.Do(func() { close(done) }) }
 	defer stop()
 	var heard chan []int16
-	if s.on(ctx, KeyCaptions) {
+	if captioned {
 		heard = make(chan []int16, heardLag)
 		go s.captions(ctx, c, heard, done)
 	}
@@ -248,12 +255,15 @@ func (s *Service) nearPump(ctx context.Context, c *liveCall, leg voice.Leg) {
 		}
 		c.nearAt.Store(time.Now().UnixNano())
 		if far != nil {
-			c.speak(far, codec, f)
+			s.speak(c, far, codec, f)
 		}
 	}
 }
 
-// fillGaps keeps silence and typed speech going to the other side while nobody is on the owner's side.
+// nearLag is how long the owner's side may be quiet before the notice goes on without it.
+const nearLag = 200 * time.Millisecond
+
+// fillGaps keeps silence, typed speech and the notice going to the other side while nobody is on the owner's side.
 func (s *Service) fillGaps(c *liveCall, far voice.Leg, done <-chan struct{}) {
 	defer s.recovered("call sound crashed", c.id)
 	t := time.NewTicker(voice.FrameDuration)
@@ -269,20 +279,26 @@ func (s *Service) fillGaps(c *liveCall, far voice.Leg, done <-chan struct{}) {
 		c.legMu.Lock()
 		empty := c.near == nil
 		c.legMu.Unlock()
-		if empty {
+		switch {
+		case empty:
 			c.nearAt.Store(time.Now().UnixNano())
-			c.speak(far, codec, silence)
+			s.speak(c, far, codec, silence)
+		case !c.phrase.empty() && time.Since(time.Unix(0, c.nearAt.Load())) > nearLag:
+			s.speak(c, far, codec, silence)
 		}
 	}
 }
 
 // speak sends one frame of the owner's side, with typed speech in it, and records it.
-func (c *liveCall) speak(far voice.Leg, codec audio.Codec, f []byte) {
+func (s *Service) speak(c *liveCall, far voice.Leg, codec audio.Codec, f []byte) {
 	c.farMu.Lock()
 	defer c.farMu.Unlock()
 	to := audio.Codec(far.Codec())
 	if c.held.Load() {
 		_ = far.WriteFrame(audio.Silence(to, voice.FrameSamples))
+		return
+	}
+	if s.sayPhrase(c, far) {
 		return
 	}
 	if c.muted.Load() {
@@ -319,11 +335,16 @@ func (s *Service) farPump(ctx context.Context, c *liveCall, far voice.Leg, heard
 		if !held {
 			rec = c.recorder()
 		}
-		if rec != nil || heard != nil {
+		if rec != nil || heard != nil || c.waiting.Load() {
 			pcm := audio.Decode(codec, f, nil)
-			select {
-			case heard <- pcm:
-			default:
+			if !held {
+				c.early(pcm)
+			}
+			if !held && !c.unheard.Load() {
+				select {
+				case heard <- pcm:
+				default:
+				}
 			}
 			if rec != nil {
 				rec.add(0, pcm)
@@ -356,19 +377,4 @@ func (c *liveCall) recorder() *recorder {
 	c.legMu.Lock()
 	defer c.legMu.Unlock()
 	return c.rec
-}
-
-func (s *Service) startRecording(ctx context.Context, c *liveCall) {
-	apart := s.transcribing(ctx)
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if c.isOver() {
-		return
-	}
-	c.legMu.Lock()
-	if c.rec == nil {
-		c.rec = s.newRecorder(c.id, "recording", MaxRecording, apart)
-	}
-	c.legMu.Unlock()
-	c.recording.Store(true)
 }

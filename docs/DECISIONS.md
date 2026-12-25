@@ -2941,6 +2941,24 @@ One phone on `device:16` ran in a Lima VM on arm64 (4 CPUs, 6 GiB, 25 GiB) made 
 - **Memory**: about 4.1 GiB of 5.8 GiB stayed available with a page open; the phone's cgroup held 1.3 GiB with cache, the server 64 MiB, the sidecar 32 MiB. No swap was used. 3.5 GB of disk were in use.
 - **Not verified**: amd64, where only the kernel's configuration was read (binder, binderfs and PSI are there as on arm64); a host of 2 GiB; calls, VPN exits and agents' containers beyond the skill runner that started; days of running.
 
+## 289. Recordings with a spoken notice, both sides apart, and dialling any number (2026-12-25, amends 81, 147, 190, 260 and 282)
+
+The start after the phrase, the choice to start at once and the two tracks were decided by the maintainer; the rest by the agent on the approved plan, and the maintainer may revisit.
+
+- **No call is recorded by itself unless the owner says so.** `calls.record` starts at `manual`. Recording awaited calls is one choice away and keeps their sound and text for one day only, since they hold codes.
+- **The other side is told by a phrase, once per call, and nothing is kept or sent to a model before it was played.** A machine that speaks at once can lose about two seconds, so the owner may start at once instead. When the beginning was missed the history says so.
+- **The phrase replaces the owner's voice while it plays.** Mixed with a talking owner it could not be understood. It is on the owner's channel, so it never covers a code.
+- **Live captions that go to a model need the notice too**, since the text on turning it off speaks of both. They use the same phrase, which then says a little more than what happens.
+- **Turning the notice off is not a setting.** Settings can be written by several ways of the panel and are reset together; this needs a recent sign-in, the version of the text that was read, and a list of every change. A new meaning of the text raises `NoticeVersion`, and the notice is on again until the owner agrees anew.
+- **The owner's own phrase must hold a voice**, or an empty recording would turn the notice off without the text.
+- **Ready-made phrases are files in the binary**, about 440 KiB for seven languages, made once with Piper from voices trained on recordings in the public domain or under CC0. Rejected: making them on the server, which needs a speech model for one sentence, and the voices of macOS, whose licence does not allow it.
+- **Voicemail asks for a message** in the same language and with the same notice, instead of a tone alone.
+- **Retention is a choice of four and the space is fixed** at 2 GiB. `calls.storageMiB` is gone: no page showed it.
+- **Of an awaited call only the other side is turned into text.** Nobody but the caller says the code.
+- **The call contract did not change.** Its states of recording and notice were enough.
+- **The panel can call any number**, not only one from a list, and has a button for recording during a call.
+- **Not verified**: a real provider, a real microphone, and the phrases by native speakers.
+
 ## 290. Pages for visitors can be published (2026-12-25, amends 273, 278, 283)
 
 Decided by the agent; the maintainer may revisit. The port for pages serves what the owner published from `public/<name>/index.tsx`. This first step is for pages that only show something.

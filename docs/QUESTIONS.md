@@ -65,3 +65,9 @@ While a money limit is set, a newly connected service sends nothing until Popcan
 ## 23. Users of the phone and users of the host
 
 Android's processes run under the host's own uids, so a login on the host with uid and gid 1000 can reach into the phone (DECISIONS 239). Remapping the phone's users to a range of their own would close this, but Android then needs changes in the device image for its mounts, loop devices and binder, and existing data volumes would have to be handed to the new ids. Recommended: leave it, since the host has one owner, and look at it again if somebody runs Popcan on a host with other people's logins.
+
+## 24. The recording notice
+
+- **Phrases.** The texts in `internal/calls/notice/phrases` were written and voiced without a native speaker; a speech model understood all of them. Recommended: have one person per language listen before the first release.
+- **The text on turning the notice off** was not read by a lawyer, nor was the choice to record while the phrase plays. Recommended: send both with the words of the agreements (22).
+- **Which calls are recorded by themselves.** None today. Recommended: decide after some use whether awaited calls should be, since a missed code is easier to hear again than to ask for again.

@@ -67,6 +67,9 @@ func (s *Service) seenBy(c *liveCall, key string) wire.Call {
 	if out.Answered != 0 {
 		out.Answered = max(out.Answered, out.Started)
 	}
+	if c.notice != "" {
+		out.Notice = c.notice
+	}
 	switch out.State {
 	case wire.Ended:
 		out.Ended, out.Reason = max(millis(c.ended), out.Started, out.Answered), c.reason
@@ -79,11 +82,13 @@ func (s *Service) seenBy(c *liveCall, key string) wire.Call {
 	}
 	if out.State == wire.Active || out.State == wire.Reconnecting {
 		out.Held = c.held.Load()
-		if c.recording.Load() {
+		switch {
+		case c.waiting.Load():
+			out.Recording = wire.RecordingWaiting
+		case c.recording.Load() && out.Held:
+			out.Recording = wire.RecordingPaused
+		case c.recording.Load():
 			out.Recording = wire.RecordingOn
-			if out.Held {
-				out.Recording = wire.RecordingPaused
-			}
 		}
 	}
 	if !c.closing {

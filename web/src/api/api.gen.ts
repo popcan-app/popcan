@@ -868,11 +868,38 @@ export type CallMedia = {
   kind: "recording" | "voicemail"
   peaks: number[]
   seconds: number
+  /** 2 when each side can be played alone */
+  sides: number
+  /** The other side spoke before the recording started */
+  startMissed?: boolean
+}
+
+export type CallNotice = {
+  /** The owner recorded a phrase */
+  own: boolean
+  phrases: PhraseTexts[]
+  /** on: every recorded call is told; waits: calls you wait for are not told; off: no call is told */
+  scope: "on" | "waits" | "off"
+  /** The version of the text to agree to */
+  version: number
+}
+
+export type CallNoticeInput = {
+  /** The owner ticked the text; needed unless scope is on */
+  accepted?: boolean
+  scope: "on" | "waits" | "off"
+  /** The version the owner read; needed unless scope is on */
+  version?: number
 }
 
 export type CallPage = {
   items: CallRecord[]
   next?: string
+}
+
+export type CallPhraseInput = {
+  /** A WAV file of 16-bit PCM, 1 to 6 seconds */
+  sound: string
 }
 
 export type CallRecord = {
@@ -886,6 +913,8 @@ export type CallRecord = {
   line: string
   media?: CallMedia
   name?: string
+  /** Whether the other side was told that the call is recorded */
+  notice?: "played" | "failed"
   peer: string
   /** Why a call through Popcan ended */
   reason?: "hangup" | "remote" | "declined" | "missed" | "voicemail" | "cancelled" | "busy" | "rejected" | "unanswered" | "lost" | "silent" | "limit" | "signedout" | "failed"
@@ -4161,6 +4190,12 @@ export type PhoneWorkEnd = {
   kind: "copy" | "restore" | "update" | "restart"
 }
 
+export type PhraseTexts = {
+  language: string
+  recorded: string
+  transcribed: string
+}
+
 export type PhrasesOutBody = {
   phrases: VoicePhrase[]
 }
@@ -6751,6 +6786,26 @@ export function callsHeard(params: { id: string }, options?: RequestOptions): Pr
 /** Call history, newest first */
 export function callsList(params: { cursor?: string; limit?: number; filter?: "all" | "missed" | "blocked" | "agent" | "voicemail"; peer?: string; q?: string } = {}, options?: RequestOptions): Promise<CallPage> {
   return request<CallPage>("GET", `/api/v1/calls`, { "cursor": params.cursor, "limit": params.limit, "filter": params.filter, "peer": params.peer, "q": params.q }, undefined, options)
+}
+
+/** Whether the other side is told that a call is recorded, and the phrases */
+export function callsNotice(options?: RequestOptions): Promise<CallNotice> {
+  return request<CallNotice>("GET", `/api/v1/calls/notice`, undefined, undefined, options)
+}
+
+/** Go back to the ready-made phrase */
+export function callsNoticePhraseDelete(options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/calls/notice/phrase`, undefined, undefined, options)
+}
+
+/** Keep a phrase the owner spoke, used instead of the ready-made one */
+export function callsNoticePhraseSet(body: CallPhraseInput, options?: RequestOptions): Promise<void> {
+  return request<void>("PUT", `/api/v1/calls/notice/phrase`, undefined, body, options)
+}
+
+/** Turn the notice on, or off after agreeing to its text and a recent sign-in */
+export function callsNoticeSet(body: CallNoticeInput, options?: RequestOptions): Promise<CallNotice> {
+  return request<CallNotice>("PUT", `/api/v1/calls/notice`, undefined, body, options)
 }
 
 /** SIP accounts, voicemail per line, calls in progress and counts */

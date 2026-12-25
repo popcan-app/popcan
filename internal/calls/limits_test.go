@@ -134,7 +134,8 @@ func loudSamples(pcm []int16) int {
 func TestTheRecordingPausesOnHoldAndHoldsWhatWasTyped(t *testing.T) {
 	t.Parallel()
 	e := setup(t)
-	e.set.set(KeyRecord, "true")
+	e.set.set(KeyRecord, RecordEvery)
+	e.untold(t, NoticeOff)
 	far, near, c := e.bridged(t, func(*Service) {})
 	quiet := audio.Silence(audio.PCMU, voice.FrameSamples)
 	both := func(n int, f []byte) {
@@ -163,14 +164,9 @@ func TestTheRecordingPausesOnHoldAndHoldsWhatWasTyped(t *testing.T) {
 		r, _ := e.st.Q.CallLogGet(context.Background(), c.id)
 		return r.Media == "recording"
 	})
-	f, _, err := e.svc.Audio(t.Context(), c.id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = f.Close() }()
-	pcm, err := audio.ReadWAV(f, 1<<20)
-	if err != nil {
-		t.Fatal(err)
+	them, pcm, _ := e.tracks(t, c.id)
+	if loudSamples(them) != 0 {
+		t.Error("what was typed is on the other side's track, or the hold is")
 	}
 	if got := len(pcm) / voice.FrameSamples; got < 45 || got > 50 {
 		t.Errorf("%d frames recorded, want the 50 that were not on hold", got)

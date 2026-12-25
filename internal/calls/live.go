@@ -47,6 +47,7 @@ type liveCall struct {
 	by                              string
 	reason                          wire.EndReason
 	holder                          holder
+	notice                          wire.Notice
 	started, answered, until, ended time.Time
 	soundings                       int
 	closing                         bool
@@ -61,11 +62,15 @@ type liveCall struct {
 	turn        chan struct{}
 
 	held, muted, recording atomic.Bool
-	hangup                 chan struct{}
-	hangOnce               sync.Once
-	why                    wire.EndReason
-	dtmf                   chan rune
-	said                   said
+	// waiting is a recording that starts once the notice was played, unheard keeps a model from the call until then.
+	waiting, unheard atomic.Bool
+	spokeEarly       atomic.Int64
+	phrase           said
+	hangup           chan struct{}
+	hangOnce         sync.Once
+	why              wire.EndReason
+	dtmf             chan rune
+	said             said
 
 	legMu         sync.Mutex
 	near, far     voice.Leg
@@ -202,6 +207,7 @@ func (s *Service) finish(ctx context.Context, c *liveCall, status string, why wi
 		dur = int64(s.now().Sub(answered) / time.Second)
 	}
 	why = fitReason(why, c.dir, !answered.IsZero())
+	s.keepNotice(ctx, c)
 	if err := s.st.Q.CallLogFinish(ctx, db.CallLogFinishParams{Status: status, Duration: max(dur, 0), HandledBy: by, Reason: string(why), ID: c.id}); err != nil {
 		s.log.Warn("call log failed", "call", c.id)
 	}
@@ -533,7 +539,8 @@ func (s *Service) voicemail(ctx context.Context, c *liveCall, o voice.Offer, unh
 	})
 	codec := audio.Codec(far.Codec())
 	rec := s.newRecorder(c.id, "voicemail", MaxVoicemail, false)
-	rctx, cancel := context.WithTimeout(ctx, MaxVoicemail+5*time.Second)
+	frames, told := s.greeting(ctx, codec)
+	rctx, cancel := context.WithTimeout(ctx, MaxVoicemail+5*time.Second+time.Duration(len(frames))*voice.FrameDuration)
 	defer cancel()
 	var recording atomic.Bool
 	read := make(chan struct{})
@@ -552,7 +559,6 @@ func (s *Service) voicemail(ctx context.Context, c *liveCall, o voice.Offer, unh
 	}()
 	t := time.NewTicker(voice.FrameDuration)
 	defer t.Stop()
-	frames := greeting(codec)
 	silence := audio.Silence(codec, voice.FrameSamples)
 	for i := 0; ; i++ {
 		select {
@@ -569,7 +575,9 @@ func (s *Service) voicemail(ctx context.Context, c *liveCall, o voice.Offer, unh
 			_ = far.WriteFrame(frames[i])
 			continue
 		}
-		recording.Store(true)
+		if !recording.Swap(true) && told {
+			s.update(c, func() { c.notice = wire.NoticePlayed })
+		}
 		_ = far.WriteFrame(silence)
 	}
 	end := context.WithoutCancel(ctx)
@@ -595,16 +603,4 @@ func isDone(ch <-chan struct{}) bool {
 	default:
 		return false
 	}
-}
-
-func greeting(c audio.Codec) [][]byte {
-	var frames [][]byte
-	silent := audio.Silence(c, voice.FrameSamples)
-	for range 15 {
-		frames = append(frames, silent)
-	}
-	for i := range 20 {
-		frames = append(frames, audio.Encode(c, audio.Tone(1000, voice.FrameSamples, 0.3, i*voice.FrameSamples), nil))
-	}
-	return frames
 }

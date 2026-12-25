@@ -19,6 +19,7 @@ import (
 
 	wire "github.com/popcan-app/contracts/calls"
 
+	"github.com/popcan-app/popcan/internal/calls/notice"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/secrets"
 	"github.com/popcan-app/popcan/internal/store"
@@ -38,6 +39,7 @@ var (
 	ErrDial     = errors.New("calls: the call did not connect")
 	ErrOff      = errors.New("calls: turning calls into text is off")
 	ErrDenied   = errors.New("calls: the owner does not let agents read calls")
+	ErrNotTold  = errors.New("calls: the other side could not be told")
 )
 
 const (
@@ -51,12 +53,15 @@ const (
 	KeySoundPort  = "calls.soundPort"
 	KeyPublic     = "calls.publicAddress"
 	KeyKeepDays   = "calls.keepDays"
-	KeyStorageMiB = "calls.storageMiB"
 	KeyTranscribe = "calls.transcribe"
 	KeyBlockSpam  = "numbers.blockSpam"
 
 	MaxVoicemail = 3 * time.Minute
 	MaxRecording = 2 * time.Hour
+	// MaxStorage is what the sound of all calls may take; the oldest goes first.
+	MaxStorage = 2 << 30
+	// waitedKeep is how long the sound and the text of a call with a code stay.
+	waitedKeep = 24 * time.Hour
 	// MaxCall is how long one call may last.
 	MaxCall = wire.MaxCall
 	// MaxIdle is how long one side of a call may send no sound at all; a quiet or muted side still sends silence.
@@ -138,6 +143,9 @@ type Service struct {
 	soundWait, returnWait, endedKeep time.Duration
 	waitRing, waitCall               time.Duration
 
+	phrases    func(language string, kind notice.Kind) []int16
+	maxStorage int64
+
 	speakMu sync.Mutex
 	speaker Speaker
 }
@@ -173,6 +181,7 @@ func New(o Options) *Service {
 		written: o.Written, agentsMay: o.AgentsMay, kick: make(chan struct{}, 1),
 		st: o.Store, secrets: o.Secrets, phone: o.Phone, soft: o.Softphone, settings: o.Settings, names: o.Names, notify: o.Notify,
 		lookup: lookupHost, maxCall: MaxCall, idleCall: MaxIdle,
+		phrases: notice.Sound, maxStorage: MaxStorage,
 		dir: o.Dir, now: o.Now, log: o.Log, live: map[string]*liveCall{}, devices: map[string]*deviceConn{}, sounds: map[string]*sounding{},
 		soundWait: wire.SoundWait, returnWait: wire.ReturnWait, endedKeep: wire.EndedKeep,
 	}

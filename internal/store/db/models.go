@@ -297,6 +297,19 @@ type CallDial struct {
 	At  int64
 }
 
+type CallNoticeChoice struct {
+	ID      int64
+	Scope   string
+	Version int64
+	At      int64
+}
+
+type CallNoticePhrase struct {
+	ID    int64
+	Sound []byte
+	At    int64
+}
+
 type CallRoute struct {
 	LineID    string
 	Voicemail int64
@@ -1402,6 +1415,9 @@ type TelCall struct {
 	Reason        string
 	Wait          string
 	WaitAnswered  int64
+	Notice        string
+	StartMissed   int64
+	MediaSides    int64
 }
 
 type TelLine struct {

@@ -3178,13 +3178,85 @@
           "seconds": {
             "format": "int64",
             "type": "integer"
+          },
+          "sides": {
+            "description": "2 when each side can be played alone",
+            "format": "int64",
+            "type": "integer"
+          },
+          "startMissed": {
+            "description": "The other side spoke before the recording started",
+            "type": "boolean"
           }
         },
         "required": [
           "kind",
           "seconds",
           "peaks",
-          "heard"
+          "heard",
+          "sides"
+        ],
+        "type": "object"
+      },
+      "CallNotice": {
+        "additionalProperties": false,
+        "properties": {
+          "own": {
+            "description": "The owner recorded a phrase",
+            "type": "boolean"
+          },
+          "phrases": {
+            "items": {
+              "$ref": "#/components/schemas/PhraseTexts"
+            },
+            "type": "array"
+          },
+          "scope": {
+            "description": "on: every recorded call is told; waits: calls you wait for are not told; off: no call is told",
+            "enum": [
+              "on",
+              "waits",
+              "off"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "description": "The version of the text to agree to",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "scope",
+          "version",
+          "own",
+          "phrases"
+        ],
+        "type": "object"
+      },
+      "CallNoticeInput": {
+        "additionalProperties": false,
+        "properties": {
+          "accepted": {
+            "description": "The owner ticked the text; needed unless scope is on",
+            "type": "boolean"
+          },
+          "scope": {
+            "enum": [
+              "on",
+              "waits",
+              "off"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "description": "The version the owner read; needed unless scope is on",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "scope"
         ],
         "type": "object"
       },
@@ -3203,6 +3275,20 @@
         },
         "required": [
           "items"
+        ],
+        "type": "object"
+      },
+      "CallPhraseInput": {
+        "additionalProperties": false,
+        "properties": {
+          "sound": {
+            "contentEncoding": "base64",
+            "description": "A WAV file of 16-bit PCM, 1 to 6 seconds",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sound"
         ],
         "type": "object"
       },
@@ -3252,6 +3338,14 @@
             "$ref": "#/components/schemas/CallMedia"
           },
           "name": {
+            "type": "string"
+          },
+          "notice": {
+            "description": "Whether the other side was told that the call is recorded",
+            "enum": [
+              "played",
+              "failed"
+            ],
             "type": "string"
           },
           "peer": {
@@ -15643,6 +15737,26 @@
         "required": [
           "kind",
           "ended"
+        ],
+        "type": "object"
+      },
+      "PhraseTexts": {
+        "additionalProperties": false,
+        "properties": {
+          "language": {
+            "type": "string"
+          },
+          "recorded": {
+            "type": "string"
+          },
+          "transcribed": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "language",
+          "recorded",
+          "transcribed"
         ],
         "type": "object"
       },
@@ -29477,6 +29591,172 @@
           }
         ],
         "summary": "Call history, newest first",
+        "tags": [
+          "Calls"
+        ]
+      }
+    },
+    "/api/v1/calls/notice": {
+      "get": {
+        "operationId": "calls-notice",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallNotice"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "numbers.read"
+            ]
+          }
+        ],
+        "summary": "Whether the other side is told that a call is recorded, and the phrases",
+        "tags": [
+          "Calls"
+        ]
+      },
+      "put": {
+        "operationId": "calls-notice-set",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CallNoticeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallNotice"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "numbers.write"
+            ]
+          }
+        ],
+        "summary": "Turn the notice on, or off after agreeing to its text and a recent sign-in",
+        "tags": [
+          "Calls"
+        ]
+      }
+    },
+    "/api/v1/calls/notice/phrase": {
+      "delete": {
+        "operationId": "calls-notice-phrase-delete",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "numbers.write"
+            ]
+          }
+        ],
+        "summary": "Go back to the ready-made phrase",
+        "tags": [
+          "Calls"
+        ]
+      },
+      "put": {
+        "operationId": "calls-notice-phrase-set",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CallPhraseInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "numbers.write"
+            ]
+          }
+        ],
+        "summary": "Keep a phrase the owner spoke, used instead of the ready-made one",
         "tags": [
           "Calls"
         ]

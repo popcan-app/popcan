@@ -7,6 +7,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/audio"
+	"github.com/popcan-app/popcan/internal/calls/notice"
 	"github.com/popcan-app/popcan/internal/voice"
 )
 
@@ -235,6 +237,11 @@ func (f *fakeSoft) Accept(_ context.Context, sdp string, prefer voice.Codec, at 
 		return "v=0" + sdp + "a=answer\r\n", leg, nil
 	}
 	return "answer-for-" + sdp, leg, nil
+}
+
+// shortPhrases is a loud notice of five frames.
+func shortPhrases(string, notice.Kind) []int16 {
+	return audio.Tone(300, 5*voice.FrameSamples, 0.5, 0)
 }
 
 type settingsFake struct {

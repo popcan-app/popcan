@@ -176,7 +176,7 @@ func (s *Service) saveMedia(ctx context.Context, id string, r *recorder) {
 	peaks, _ := json.Marshal(r.peaks.Values())
 	write := s.transcribing(ctx)
 	err := s.st.Tx(ctx, func(q *db.Queries) error {
-		kept, err := q.CallLogSetMedia(ctx, db.CallLogSetMediaParams{Media: r.kind, MediaSeconds: (n + voice.SampleRate - 1) / voice.SampleRate, MediaBytes: 44 + n*2*r.sides, Peaks: string(peaks), ID: id})
+		kept, err := q.CallLogSetMedia(ctx, db.CallLogSetMediaParams{Media: r.kind, MediaSeconds: (n + voice.SampleRate - 1) / voice.SampleRate, MediaBytes: 44 + n*2*r.sides, MediaSides: r.sides, Peaks: string(peaks), ID: id})
 		if err == nil && kept == 0 {
 			err = ErrNotFound
 		}
@@ -198,6 +198,9 @@ type CallMedia struct {
 	Seconds int       `json:"seconds"`
 	Peaks   []float64 `json:"peaks"`
 	Heard   bool      `json:"heard"`
+	Sides   int       `json:"sides" doc:"2 when each side can be played alone"`
+	// StartMissed means that the other side spoke before the recording was allowed to start.
+	StartMissed bool `json:"startMissed,omitempty" doc:"The other side spoke before the recording started"`
 }
 
 type CallRecord struct {
@@ -215,6 +218,8 @@ type CallRecord struct {
 	Reason        string     `json:"reason,omitempty" enum:"hangup,remote,declined,missed,voicemail,cancelled,busy,rejected,unanswered,lost,silent,limit,signedout,failed" doc:"Why a call through Popcan ended"`
 	Blocked       bool       `json:"blocked"`
 	Media         *CallMedia `json:"media,omitempty"`
+
+	Notice string `json:"notice,omitempty" enum:"played,failed" doc:"Whether the other side was told that the call is recorded"`
 
 	Transcript *TranscriptBrief `json:"transcript,omitempty"`
 }
@@ -238,10 +243,10 @@ type ListInput struct {
 func (s *Service) toCall(r db.TelCall, names map[string]string, blocked map[string]bool) CallRecord {
 	c := CallRecord{
 		ID: r.ID, Line: r.LineID, Peer: r.Peer, Name: names[r.Peer], Direction: r.Direction, Status: r.Status, Duration: int(r.Duration),
-		At: r.At, Source: r.Source, HandledBy: r.HandledBy, BlockedReason: r.BlockedReason, Reason: r.Reason, Blocked: blocked[r.Peer],
+		At: r.At, Source: r.Source, HandledBy: r.HandledBy, BlockedReason: r.BlockedReason, Reason: r.Reason, Blocked: blocked[r.Peer], Notice: r.Notice,
 	}
 	if r.Media != "" {
-		m := &CallMedia{Kind: r.Media, Seconds: int(r.MediaSeconds), Peaks: []float64{}, Heard: r.Heard == 1}
+		m := &CallMedia{Kind: r.Media, Seconds: int(r.MediaSeconds), Peaks: []float64{}, Heard: r.Heard == 1, Sides: int(r.MediaSides), StartMissed: r.StartMissed == 1}
 		if len(r.Peaks) < 16<<10 {
 			_ = json.Unmarshal([]byte(r.Peaks), &m.Peaks)
 		}
@@ -408,8 +413,18 @@ func (s *Service) Sweep(ctx context.Context) {
 }
 
 func (s *Service) Prune(ctx context.Context) {
-	keep := time.Duration(atoiDefault(s.setting(ctx, KeyKeepDays), 90)) * 24 * time.Hour
-	limit := int64(atoiDefault(s.setting(ctx, KeyStorageMiB), 2048)) << 20
+	for range 50 {
+		ids, err := s.st.Q.CallLogMediaWaited(ctx, s.now().Add(-waitedKeep).Unix())
+		if err != nil || len(ids) == 0 {
+			break
+		}
+		for _, id := range ids {
+			if s.dropMedia(ctx, id) != nil {
+				return
+			}
+		}
+	}
+	keep := time.Duration(atoiDefault(s.setting(ctx, KeyKeepDays), 30)) * 24 * time.Hour
 	cut := s.now().Add(-keep).Unix()
 	for range 50 {
 		rows, err := s.st.Q.CallLogMediaOldest(ctx)
@@ -419,7 +434,7 @@ func (s *Service) Prune(ctx context.Context) {
 		total, _ := s.st.Q.CallLogMediaBytes(ctx)
 		dropped := false
 		for _, r := range rows {
-			if r.At >= cut && total <= limit {
+			if r.At >= cut && total <= s.maxStorage {
 				return
 			}
 			if s.dropMedia(ctx, r.ID) != nil {

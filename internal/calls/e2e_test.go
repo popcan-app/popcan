@@ -74,6 +74,7 @@ func newE2E(t *testing.T, secure bool) *e2e {
 		Names: func(context.Context) map[string]string { return map[string]string{callerNum: "Mira Okafor"} },
 	})
 	e.svc.ringFor.Store(int64(10 * time.Second))
+	e.svc.phrases = shortPhrases
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	go e.svc.serve(ctx)
@@ -226,7 +227,8 @@ func TestE2EVoicemail(t *testing.T) {
 	ctx := within(t)
 	heard := 0
 	greeted := false
-	for heard < len(greeting(audio.PCMA)) {
+	frames, _ := e.svc.greeting(ctx, audio.PCMA)
+	for heard < len(frames) {
 		f, err := far.ReadFrame(ctx)
 		if err != nil {
 			t.Fatalf("greeting: %v", err)

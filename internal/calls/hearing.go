@@ -62,6 +62,18 @@ func (q *said) add(pcm []int16) {
 	q.mu.Unlock()
 }
 
+func (q *said) empty() bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return len(q.queue) == 0
+}
+
+func (q *said) clear() {
+	q.mu.Lock()
+	q.queue = nil
+	q.mu.Unlock()
+}
+
 func (q *said) take(n int) []int16 {
 	q.mu.Lock()
 	defer q.mu.Unlock()
