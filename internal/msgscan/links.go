@@ -72,6 +72,9 @@ var imageExts = []string{".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".ico
 
 // Links scores every http(s) link of a message: the anchors of its HTML part and the URLs in
 // its text. Best first; at most MaxLinks.
+// Secretive text carries a code, or a link that may sign someone in.
+func Secretive(text string) bool { return Suspect(text) != "" || len(Links(text, nil)) > 0 }
+
 func Links(text string, anchors []Anchor) []Link {
 	seen := map[string]bool{}
 	var out []Link

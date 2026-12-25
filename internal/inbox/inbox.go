@@ -17,10 +17,13 @@ import (
 	"unicode/utf8"
 
 	"github.com/popcan-app/popcan/internal/agentdata"
+	"github.com/popcan-app/popcan/internal/agentpolicy"
+	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/askform"
 	"github.com/popcan-app/popcan/internal/chatref"
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/ids"
+	"github.com/popcan-app/popcan/internal/msgscan"
 	"github.com/popcan-app/popcan/internal/page"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/textcap"
@@ -137,9 +140,42 @@ type InboxItem struct {
 
 	PhoneOff bool `json:"deviceOff,omitempty" doc:"The owner turned the phone off; replies and actions need it on"`
 
+	Withheld bool `json:"withheld,omitempty" doc:"An app's notification with a code or a link, whose words the owner does not let this caller read"`
+
 	CanExtend bool `json:"canExtend,omitempty" doc:"The owner may give this pending request more time"`
 
 	VoiceCode string `json:"voiceCode,omitempty" doc:"Two digits shown on a pending approval: saying \"confirm\" and them allows it by voice"`
+}
+
+// ForAgents is the item as the owner's answers let agents and tokens see it, or false. Only what apps wrote is held back.
+func (it InboxItem) ForAgents(p agentpolicy.Policy) (InboxItem, bool) {
+	if it.Source != "app" {
+		return it, true
+	}
+	text := []string{it.Title, it.Body, it.Details}
+	for _, m := range it.Thread {
+		text = append(text, m.Text)
+	}
+	listed, words := p.Notice(msgscan.Secretive(strings.Join(text, "\n")))
+	if listed && !words {
+		it.Title, it.Body, it.Details, it.Thread, it.Actions, it.Withheld = "", "", "", []InboxMessage{}, []string{}, true
+	}
+	return it, listed
+}
+
+// shown is the item for whoever asks over the API.
+func (s *Service) shown(ctx context.Context, it InboxItem) (InboxItem, bool) {
+	if p, _ := api.PrincipalFrom(ctx); p.Kind == "owner" {
+		return it, true
+	}
+	if s.kept != nil && slices.ContainsFunc(s.kept(ctx), func(app string) bool { return it.SenderKey == AppSenderKey(app) }) {
+		return it, false
+	}
+	var p agentpolicy.Policy
+	if s.policy != nil {
+		p = s.policy(ctx)
+	}
+	return it.ForAgents(p)
 }
 
 type Resolution struct {
@@ -284,6 +320,14 @@ type Service struct {
 	callbacks map[string]Callback
 	devices   Devices
 	chats     []func(chat string)
+	policy    agentpolicy.Source
+	kept      func(ctx context.Context) []string
+}
+
+// Limit sets the owner's answers about agents and the apps nobody but the owner reads. Without it tokens see no
+// notification of an app.
+func (s *Service) Limit(p agentpolicy.Source, kept func(ctx context.Context) []string) {
+	s.policy, s.kept = p, kept
 }
 
 func New(q *db.Queries, now func() time.Time, log *slog.Logger) *Service {

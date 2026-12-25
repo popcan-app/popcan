@@ -5,17 +5,36 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/popcan-app/popcan/internal/agentpolicy"
 	"github.com/popcan-app/popcan/internal/asks"
 	"github.com/popcan-app/popcan/internal/auth"
+	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/msgscan"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/toolbox"
 )
 
 func (a *App) agentPolicy(ctx context.Context) agentpolicy.Policy {
 	return agentpolicy.From(func(key string) string { return a.Settings.Get(ctx, key) })
+}
+
+// agentsNotice is a notification of the phone as anybody but the owner may see it, or false.
+func (a *App) agentsNotice(ctx context.Context, n deviceapi.Notification) (deviceapi.Notification, bool) {
+	if app, _, ok := deviceapi.ParseAppTarget(n.Package); !ok || slices.Contains(a.keptApps(ctx), app) {
+		return n, false
+	}
+	text := []string{n.Title, n.Text, n.BigText, n.SubText, n.ConversationTitle}
+	for _, m := range n.Messages {
+		text = append(text, m.Text)
+	}
+	listed, words := a.agentPolicy(ctx).Notice(msgscan.Secretive(strings.Join(text, "\n")))
+	if listed && !words {
+		n = deviceapi.Notification{Key: n.Key, Package: n.Package, AppLabel: n.AppLabel, ID: n.ID, PostTime: n.PostTime, Clearable: n.Clearable}
+	}
+	return n, listed
 }
 
 // agentRules is where every path of an agent meets the owner's answers: the tools, the calls of skills and the API of tokens.
@@ -34,6 +53,8 @@ func (r agentRules) Need(ctx context.Context, own bool, need string) error {
 	switch {
 	case need == "" || strings.HasPrefix(need, skills.MCPNeed):
 		return p.May(agentpolicy.Work)
+	case need == "notifications":
+		return p.May(agentpolicy.ReadSome)
 	case need == "mail.send" || need == "sms.send":
 		return p.May(agentpolicy.Send)
 	}

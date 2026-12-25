@@ -151,6 +151,7 @@ export const harm = fn({ why: "Change them", mutates: true, needs: ["db:read:com
 func TestAHookWritesAndTheViewsFollow(t *testing.T) {
 	t.Parallel()
 	e := newSignInEnv(t)
+	e.set("agents.read", "all")
 	ctx := t.Context()
 	canary := canaryFiles(canarySkill)
 	files := scripthost.Files{

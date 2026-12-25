@@ -59,6 +59,7 @@ func TestAnIncomingCallReachesTheInboxThoughItIsOngoing(t *testing.T) {
 func TestTheSameCallerAgainIsAnotherCall(t *testing.T) {
 	t.Parallel()
 	e := newSignInEnv(t)
+	e.set("agents.read", "all")
 	ctx := t.Context()
 	f := &hooks.Filter{On: hooks.Notification, App: shopApp}
 	task, err := e.a.Agents.Tasks.Create(ctx, auth.Principal{Kind: "owner"}, tasks.Input{Name: "Calls", Kind: tasks.KindAgent, Enabled: true, Prompt: "Note it", Hook: f})

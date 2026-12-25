@@ -345,6 +345,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		SignIn: a.Surfaces.SignIn, Mask: a.Surfaces.Secrets,
 		Signals: a.Signals, CodeAccess: a.toolCodeAccess,
 		KeptApps:   a.keptApps,
+		Policy:     a.agentPolicy,
 		ScreenText: func(ctx context.Context) bool { return a.Settings.Get(ctx, "privacy.screenText") != "none" },
 		Notify: func(ctx context.Context, c toolbox.Caller, title, body string) error {
 			return post(ctx, c.Label, title, body)

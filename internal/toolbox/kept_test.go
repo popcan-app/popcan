@@ -27,7 +27,7 @@ func TestNotificationsOfKeptAppsAreTheOwners(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	box, err := toolbox.Default(toolbox.Deps{Inbox: in, Notifications: in, KeptApps: func(context.Context) []string { return []string{"net.example.bank"} }})
+	box, err := toolbox.Default(toolbox.Deps{Inbox: in, Notifications: in, Policy: readsAll, KeptApps: func(context.Context) []string { return []string{"net.example.bank"} }})
 	if err != nil {
 		t.Fatal(err)
 	}

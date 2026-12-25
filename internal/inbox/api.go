@@ -71,6 +71,13 @@ func Register(s *api.Server, svc *Service) {
 			if err != nil {
 				return nil, apiErr(err)
 			}
+			seen := make([]InboxItem, 0, len(items))
+			for _, it := range items {
+				if it, ok := svc.shown(ctx, it); ok {
+					seen = append(seen, it)
+				}
+			}
+			items = seen
 			o := &InboxListOut{}
 			o.Body.Items, o.Body.Next, o.Body.Counts = items, next, svc.Counts(ctx)
 			return o, nil
@@ -80,6 +87,10 @@ func Register(s *api.Server, svc *Service) {
 			it, err := svc.Get(ctx, in.ID)
 			if err != nil {
 				return nil, apiErr(err)
+			}
+			it, ok := svc.shown(ctx, it)
+			if !ok {
+				return nil, apiErr(ErrNotFound)
 			}
 			return &struct{ Body InboxItem }{Body: it}, nil
 		})

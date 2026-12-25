@@ -294,6 +294,7 @@ It said {data.map((r) => r.said)}.
 func TestTheValueIsNowhere(t *testing.T) {
 	t.Parallel()
 	e := newSignInEnv(t)
+	e.set("agents.read", "all")
 	ctx := t.Context()
 	_ = e.a.Settings.Set(ctx, "privacy.agentData", "true")
 	id, token, err := e.a.Auth.CreateAPIToken(ctx, "Claude", []string{"*"})

@@ -171,6 +171,12 @@ func (p Policy) Decide(act Act) Level {
 	return Refuse
 }
 
+// Notice says whether an app's notification is listed and whether its words are shown. secret is one with a code or a link.
+func (p Policy) Notice(secret bool) (listed, words bool) {
+	all := p.Decide(ReadPeople) == Go
+	return all || secret && p.Decide(ReadSome) == Go, all
+}
+
 func onlyIf(ok bool) Level {
 	if ok {
 		return Go

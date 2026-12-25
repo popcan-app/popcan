@@ -35,6 +35,7 @@ func (a *App) a11yOptions(o *devicesapi.Options) {
 	o.A11yOn = func(ctx context.Context) bool { return a.Settings.Get(ctx, "a11y.mode") == "on" }
 	o.ReadingOff = func(ctx context.Context) bool { return a.Settings.Get(ctx, "a11y.reading") == "off" }
 	o.Excluded = a.keptApps
+	o.Notice = a.agentsNotice
 	o.As = a.phoneAs
 }
 

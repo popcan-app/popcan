@@ -44,6 +44,7 @@ export const b = hooks.onAppUpdated({ run: "updated", title: "Shop updated" })
 func (e *signInEnv) hookedSkill() map[string]tasks.Task {
 	e.t.Helper()
 	ctx := e.t.Context()
+	e.set("agents.read", "all")
 	if _, err := e.a.Agents.Skills.Save(ctx, "com-example-shop", scripthost.Files{"index.ts": hookedSkill, "tasks.ts": hookedTasks}, "x", "Agent"); err != nil {
 		e.t.Fatal(err)
 	}
@@ -467,6 +468,7 @@ func TestAMailFromAnAddressOfTheOwnerStartsNothing(t *testing.T) {
 func TestTheSameWordsLaterAreAnotherNotification(t *testing.T) {
 	t.Parallel()
 	e := newSignInEnv(t)
+	e.set("agents.read", "all")
 	ctx := t.Context()
 	f := &hooks.Filter{On: hooks.Notification, App: shopApp}
 	task, err := e.a.Agents.Tasks.Create(ctx, auth.Principal{Kind: "owner"}, tasks.Input{Name: "Chat", Kind: tasks.KindAgent, Enabled: true, Prompt: "Note it", Hook: f})
@@ -500,6 +502,7 @@ func TestAFloodFillsNoLog(t *testing.T) {
 func TestAMessageDecidesNoPaymentAndNoCode(t *testing.T) {
 	t.Parallel()
 	e := newSignInEnv(t)
+	e.set("agents.read", "all")
 	ctx := t.Context()
 	e.payingSkill()
 	e.alone()

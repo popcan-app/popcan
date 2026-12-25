@@ -11,6 +11,7 @@ import (
 	"github.com/popcan-app/popcan/internal/calendar"
 	"github.com/popcan-app/popcan/internal/contacts"
 	"github.com/popcan-app/popcan/internal/inbox"
+	"github.com/popcan-app/popcan/internal/msgscan"
 )
 
 type Inbox interface {
@@ -404,7 +405,7 @@ type inboxView struct {
 // inboxViewOf leaves out what answers an item (its nonce and options) and what was answered.
 func inboxViewOf(it inbox.InboxItem, zone *time.Location) inboxView {
 	v := inboxView{ID: it.ID, Kind: string(it.Kind), From: it.Sender, Title: it.Title, Body: it.Body, Status: it.Status, At: time.Unix(it.CreatedAt, 0).In(zone).Format(time.RFC3339), Unread: it.Unread, NeedsYou: it.NeedsYou}
-	if secretive(it.Title + "\n" + it.Body) {
+	if msgscan.Secretive(it.Title + "\n" + it.Body) {
 		v.Title, v.Body, v.Withheld = "", "", true
 		return v
 	}
@@ -444,8 +445,21 @@ func inboxTools(d Deps) []Tool {
 				if c.Kind != "owner" && d.KeptApps != nil {
 					kept = d.KeptApps(ctx)
 				}
+				p := d.policy(ctx)
 				out := make([]inboxView, 0, len(items))
 				for _, it := range items {
+					if c.Kind != "owner" {
+						var ok bool
+						if it, ok = it.ForAgents(p); !ok {
+							continue
+						}
+						if it.Withheld {
+							v := inboxViewOf(it, d.zone())
+							v.Withheld = true
+							out = append(out, v)
+							continue
+						}
+					}
 					if slices.ContainsFunc(kept, func(p string) bool { return it.SenderKey == inbox.AppSenderKey(p) }) {
 						continue
 					}

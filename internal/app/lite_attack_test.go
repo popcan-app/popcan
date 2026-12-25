@@ -134,6 +134,7 @@ func TestAClientsChatPlantsNoPayment(t *testing.T) {
 func TestCodesOfNotificationsStayOutOfAClientsChat(t *testing.T) {
 	t.Parallel()
 	e := newSignInEnv(t)
+	e.set("agents.read", "all")
 	if _, err := e.a.Surfaces.Inbox.Notify(t.Context(), inbox.Notification{App: "com.bank.example", AppLabel: "Bank", Key: "k1", Title: "Your code is 482913", Body: "Never share it"}); err != nil {
 		t.Fatal(err)
 	}

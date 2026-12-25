@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agentdata"
+	"github.com/popcan-app/popcan/internal/agentpolicy"
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/agenttools/fetch"
 	"github.com/popcan-app/popcan/internal/agenttools/images"
@@ -61,8 +62,10 @@ type Deps struct {
 	CodeAccess func(ctx context.Context, c Caller) signals.Access
 	// KeptApps are the packages the owner lets no agent read.
 	KeptApps func(ctx context.Context) []string
-	Traffic  Traffic
-	Settle   Settler
+	// Policy is the owner's answers about agents. Without it notifications of apps are closed.
+	Policy  agentpolicy.Source
+	Traffic Traffic
+	Settle  Settler
 
 	ScreenText func(ctx context.Context) bool
 	Owner      Asker
@@ -95,6 +98,13 @@ type Deps struct {
 	Repairs Repairs
 	// Pages backs page_show and page_press; they exist only when it is set.
 	Pages Pages
+}
+
+func (d Deps) policy(ctx context.Context) agentpolicy.Policy {
+	if d.Policy == nil {
+		return agentpolicy.Policy{}
+	}
+	return d.Policy(ctx)
 }
 
 func (d Deps) screenText(ctx context.Context) bool { return d.ScreenText == nil || d.ScreenText(ctx) }

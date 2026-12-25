@@ -61,6 +61,7 @@ type Handler struct {
 	holder      func(display int) (string, bool)
 	present     func(display int)
 	excluded    func(ctx context.Context) []string
+	notice      func(ctx context.Context, n deviceapi.Notification) (deviceapi.Notification, bool)
 	a11yOn      func(ctx context.Context) bool
 	readingOff  func(ctx context.Context) bool
 	repair      A11yRepair
@@ -102,6 +103,8 @@ type Options struct {
 	Present func(display int)
 	// Excluded lists the apps the accessibility socket shows nothing of (a11y.excludePackages).
 	Excluded func(ctx context.Context) []string
+	// Notice is a notification as anybody but the owner may see it, or false. Without it they see none.
+	Notice func(ctx context.Context, n deviceapi.Notification) (deviceapi.Notification, bool)
 	// ReadingOff says whether the owner turned reading the screen off; the socket then says so and shows nothing.
 	ReadingOff func(ctx context.Context) bool
 	// A11yOn says whether the owner turned Accessibility mode on; the socket opens only then.
@@ -139,7 +142,7 @@ func Register(s *api.Server, m *fleet.Manager, o Options) *Handler {
 	}
 	s.PrefixSchemas(reflect.TypeFor[deviceapi.Display]().PkgPath(), "Device")
 	s.PrefixSchemas(reflect.TypeFor[Handler]().PkgPath(), "Device")
-	h := &Handler{m: m, fwd: o.Forwarding, health: o.UpdateHealth, log: o.Log, streams: newLimiter(o.MaxStreams), policy: o.Policy, forwarding: o.AppForwarding, before: o.BeforeUpdate, browsers: o.Browsers, perms: o.Permissions, uninstalled: o.Uninstalled, secrets: o.Secrets, copied: o.Copied, switched: o.Switched, touch: o.Touch, holder: o.Holder, present: o.Present, excluded: o.Excluded, a11yOn: o.A11yOn, readingOff: o.ReadingOff, repair: o.Repair, reader: o.Reader, code: o.Code, voice: o.Voice, as: o.As, a11ySubs: map[int]int{}, rates: o.FrameRates}
+	h := &Handler{m: m, fwd: o.Forwarding, health: o.UpdateHealth, log: o.Log, streams: newLimiter(o.MaxStreams), policy: o.Policy, forwarding: o.AppForwarding, before: o.BeforeUpdate, browsers: o.Browsers, perms: o.Permissions, uninstalled: o.Uninstalled, secrets: o.Secrets, copied: o.Copied, switched: o.Switched, touch: o.Touch, holder: o.Holder, present: o.Present, excluded: o.Excluded, notice: o.Notice, a11yOn: o.A11yOn, readingOff: o.ReadingOff, repair: o.Repair, reader: o.Reader, code: o.Code, voice: o.Voice, as: o.As, a11ySubs: map[int]int{}, rates: o.FrameRates}
 	h.registerDevices(s)
 	h.registerControl(s)
 	h.registerApps(s)

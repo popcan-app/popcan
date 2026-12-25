@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/agentpolicy"
 	"github.com/popcan-app/popcan/internal/asks"
 	"github.com/popcan-app/popcan/internal/calls"
 	"github.com/popcan-app/popcan/internal/capacity"
@@ -341,7 +342,7 @@ func (a *App) readable(ctx context.Context, kind, id, app string) bool {
 				return false
 			}
 		}
-		return a.Notify.AppNotifications(ctx)
+		return a.agentPolicy(ctx).Decide(agentpolicy.ReadPeople) == agentpolicy.Go && a.Notify.AppNotifications(ctx)
 	case hooks.Mail:
 		if s.Mail == nil {
 			return false

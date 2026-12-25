@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/agentpolicy"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/signals"
 	"github.com/popcan-app/popcan/internal/store"
@@ -29,7 +30,7 @@ func TestNotificationsRecent(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	box, err := toolbox.Default(toolbox.Deps{Notifications: in})
+	box, err := toolbox.Default(toolbox.Deps{Notifications: in, Policy: readsAll})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +108,7 @@ func TestNotificationsRecentWithholdsCodes(t *testing.T) {
 		{"the owner sees everything", owner, false, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			deps := toolbox.Deps{Notifications: in}
+			deps := toolbox.Deps{Notifications: in, Policy: readsAll}
 			if tc.name != "no code access wired" {
 				deps.CodeAccess = func(context.Context, toolbox.Caller) signals.Access {
 					return signals.Access{Notifications: tc.codes}
@@ -147,4 +148,8 @@ func mustBox(t *testing.T) *toolbox.Box {
 		t.Fatal(err)
 	}
 	return b
+}
+
+func readsAll(context.Context) agentpolicy.Policy {
+	return agentpolicy.Policy{Working: true, Read: agentpolicy.ReadAll}
 }

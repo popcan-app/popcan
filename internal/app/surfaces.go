@@ -64,6 +64,7 @@ type Surfaces struct {
 func (a *App) wireSurfaces(ctx context.Context) error {
 	now := time.Now
 	a.Surfaces.Inbox = inbox.New(a.Store.Q, now, a.Log)
+	a.Surfaces.Inbox.Limit(a.agentPolicy, a.keptApps)
 	inbox.Register(a.API, a.Surfaces.Inbox)
 	a.Shell.Add(shell.SourceFunc(func(ctx context.Context, s *shell.Status) {
 		c := a.Surfaces.Inbox.Counts(ctx)
