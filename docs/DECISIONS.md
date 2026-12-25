@@ -3972,6 +3972,20 @@ These details were decided by the agent and may be revisited.
 - **A notice about a waiting version of a shared page** has a button that opens the version.
 - **Not verified**: the panel in a browser, on a phone and with a screen reader.
 
+## 355. One download of the phone's Android, and what a broken one keeps (2026-12-25, amends 292, 335)
+
+These details were decided by the agent and may be revisited.
+
+- **Only the server downloads the phone's image.** It begins when the server runs and the phone was never made, also before there is an owner, so that the first start is short. A start meanwhile takes over that download, and `Device.download` shows it from its beginning. `popcan-server` no longer pulls it beside the server: Podman downloads an image again for each one who asks at the same time. The image is now also the one of the setting `devices.image`. Rejected: looking from the server for a pull that a script runs, because Podman shows nobody the progress of another's pull.
+- **After the owner turned the phone off, nothing is downloaded ahead** until the server starts again.
+- **Running `popcan-server` during that download ends it**, because the server is replaced, and the new server begins again. The pull in the script outlived this; it is rare enough.
+- **In the provider one pull of an image runs at a time**, so the check for an update and the update itself do not download it twice either.
+- **A refused connection costs the whole download.** Podman 6.2.1 takes up a broken connection once, after a second, where it was. When that fails it throws away every layer it has not unpacked, complete ones too. It unpacks them in order, and the first layer of the image is 473 of 822 MB. Its own tries, and the parameter `retry` of its API, begin at zero too. The text of the API and the documents now say so.
+- **Rejected: one layer at a time** (`image_parallel_copies = 1`), which keeps the layers before the broken one. It saves nothing before the first 473 MB are here, unpacks while nothing downloads, and the total would be known only at the end. Rejected: downloading the layers ourselves into a folder, which needs the room twice and a client for registries. What would help is a device image whose first layer is split into several small ones; that belongs to the device repository.
+- **`download.unpacking`** is true while everything has arrived and is written out. Podman does not say it, so it is worked out from the bytes left: at most what comes in two seconds at the last speed.
+- **The setup link is not written to a serial console.** Providers often keep its output, so more people could read the link than on the screen. INSTALL.md says where to look.
+- **Not verified**: a real machine, a real download with this server, and the time of unpacking in the panel.
+
 ## 356. A login serves only its own profiles, and none once it lost them (2026-12-25, amends 150, 320, 352)
 
 These details were decided by the agent and may be revisited.

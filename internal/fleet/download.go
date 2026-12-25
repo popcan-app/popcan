@@ -16,60 +16,73 @@ const (
 	DownloadFailed = "failed"
 )
 
-// PhoneDownload is the first download of the phone's Android. It goes on without the page, and after a failure by itself.
+// PhoneDownload is the first download of the phone's Android. It begins with the server, before anybody asks for the
+// phone, and goes on without the page and after a failure by itself.
 type PhoneDownload struct {
-	State    string `json:"state" enum:"downloading,failed"`
-	Bytes    int64  `json:"bytes" doc:"What has arrived, of the parts the container engine has named so far"`
-	Total    int64  `json:"total,omitempty" doc:"The size of those parts; it can grow, and is absent until the first is known"`
-	Since    int64  `json:"since" doc:"When this try began, in Unix seconds"`
-	MovedAt  int64  `json:"movedAt" doc:"When something last arrived; a slow connection shows by it"`
-	Code     string `json:"code,omitempty" enum:"space,failed" doc:"Why it failed: the disk is full, or the image did not arrive"`
-	FailedAt int64  `json:"failedAt,omitempty"`
-	NextTry  int64  `json:"nextTry,omitempty" doc:"When Popcan tries again; device-start does so at once. The container engine keeps the parts that are complete"`
+	State     string `json:"state" enum:"downloading,failed"`
+	Bytes     int64  `json:"bytes" doc:"What has arrived, of the parts the container engine has named so far"`
+	Total     int64  `json:"total,omitempty" doc:"The size of those parts; it can grow, and is absent until the first is known"`
+	Unpacking bool   `json:"unpacking,omitempty" doc:"Everything has arrived and is being unpacked; the numbers stand still for up to a minute or so, which is no slow connection"`
+	Since     int64  `json:"since" doc:"When this try began, in Unix seconds"`
+	MovedAt   int64  `json:"movedAt" doc:"When something last arrived; a slow connection shows by it"`
+	Code      string `json:"code,omitempty" enum:"space,failed" doc:"Why it failed: the disk is full, or the image did not arrive"`
+	FailedAt  int64  `json:"failedAt,omitempty"`
+	NextTry   int64  `json:"nextTry,omitempty" doc:"When Popcan tries again; device-start does so at once. It begins at zero, unless the engine had unpacked the first parts already"`
 }
 
 // fetch downloads the image of a phone that is to be made. A copy asks for it without the phone's lock, so a second one is refused.
 func (m *Manager) fetch(ctx context.Context) error {
-	p, ok := m.p.(devices.ImageFetcher)
-	if !ok {
-		return nil
-	}
-	if has, err := p.HasImage(ctx); err != nil || has {
-		m.setDownload(nil)
+	run, err := m.beginFetch(ctx)
+	if run == nil {
 		return err
 	}
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
+	return run()
+}
+
+// beginFetch claims the one download and answers what does it, or nothing when the image is here.
+func (m *Manager) beginFetch(ctx context.Context) (func() error, error) {
+	p, ok := m.p.(devices.ImageFetcher)
+	if !ok {
+		return nil, nil
+	}
+	if has, err := p.HasImage(ctx); err != nil || has {
+		m.forgetDownload()
+		return nil, err
+	}
 	now := m.now().Unix()
 	m.mu.Lock()
+	defer m.mu.Unlock()
 	if m.stopping > 0 {
-		m.mu.Unlock()
-		return context.Canceled
+		return nil, context.Canceled
 	}
 	if m.stopFetch != nil {
-		m.mu.Unlock()
-		return devices.ErrState
+		return nil, devices.ErrState
 	}
+	ctx, m.stopFetch = context.WithCancel(ctx)
 	d := PhoneDownload{State: Downloading, Since: now, MovedAt: now}
+	m.download = &d
+	return func() error { return m.runFetch(ctx, p, d) }, nil
+}
+
+func (m *Manager) runFetch(ctx context.Context, p devices.ImageFetcher, d PhoneDownload) error {
 	show := func() { shown := d; m.download = &shown }
-	show()
-	m.stopFetch = cancel
-	m.mu.Unlock()
 	err := p.FetchImage(ctx, func(f devices.Fetched) {
 		m.mu.Lock()
 		defer m.mu.Unlock()
-		d.Bytes, d.Total, d.MovedAt = f.Bytes, f.Total, m.now().Unix()
+		d.Bytes, d.Total, d.Unpacking, d.MovedAt = f.Bytes, f.Total, f.Unpacking, m.now().Unix()
 		show()
 	})
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	ended := ctx.Err()
+	m.stopFetch()
 	m.stopFetch = nil
-	if !errors.Is(err, devices.ErrDownload) && !errors.Is(err, devices.ErrDiskFull) || ctx.Err() != nil {
+	if !errors.Is(err, devices.ErrDownload) && !errors.Is(err, devices.ErrDiskFull) || ended != nil {
 		m.download, m.fetchTries = nil, 0
-		return errors.Join(err, ctx.Err())
+		return errors.Join(err, ended)
 	}
 	at := m.now()
-	d.State, d.Code, d.FailedAt = DownloadFailed, "failed", at.Unix()
+	d.State, d.Code, d.FailedAt, d.Unpacking = DownloadFailed, "failed", at.Unix(), false
 	d.NextTry = at.Add(min(fetchAgainMax, fetchAgain<<min(m.fetchTries, 5))).Unix()
 	if errors.Is(err, devices.ErrDiskFull) {
 		d.Code = "space"
@@ -79,10 +92,38 @@ func (m *Manager) fetch(ctx context.Context) error {
 	return err
 }
 
-func (m *Manager) setDownload(d *PhoneDownload) {
+// fetchAhead downloads the image of a phone nobody has asked for yet, so that its first start is short. Only Run calls it.
+func (m *Manager) fetchAhead(ctx context.Context) {
+	if m.fetchedAhead.Load() || m.downloading() || !m.fetchDue() {
+		return
+	}
+	if _, err := m.p.Get(ctx, PhoneID); !errors.Is(err, devices.ErrNotFound) {
+		m.fetchedAhead.Store(err == nil)
+		return
+	}
+	run, err := m.beginFetch(ctx)
+	if run == nil {
+		m.fetchedAhead.Store(err == nil)
+		return
+	}
+	m.reviving.Go(func() {
+		err := run()
+		if err == nil || errors.Is(err, devices.ErrHost) {
+			m.fetchedAhead.Store(true)
+		} else if errors.Is(err, devices.ErrDownload) || errors.Is(err, devices.ErrDiskFull) {
+			_ = m.started(err)
+		}
+		m.wakeUp()
+	})
+}
+
+// forgetDownload drops what a download that ended left; one that runs keeps its progress.
+func (m *Manager) forgetDownload() {
 	m.mu.Lock()
-	m.download, m.fetchTries = d, 0
-	m.mu.Unlock()
+	defer m.mu.Unlock()
+	if m.stopFetch == nil {
+		m.download, m.fetchTries = nil, 0
+	}
 }
 
 func (m *Manager) downloading() bool {
@@ -132,7 +173,7 @@ func (m *Manager) later(ctx context.Context) error {
 		return err
 	}
 	m.fresh()
-	m.setDownload(nil)
+	m.forgetDownload()
 	m.resumed.Store(false)
 	return nil
 }

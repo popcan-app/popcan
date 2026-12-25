@@ -259,7 +259,7 @@ func server(t *testing.T, conf string, env ...string) (calls, out string, err er
 
 func TestTheServerIsLockedDownAndPublished(t *testing.T) {
 	t.Parallel()
-	calls, out, err := server(t, "")
+	calls, out, err := server(t, "", "KEPT=")
 	if err != nil {
 		t.Fatal(out)
 	}
@@ -274,6 +274,9 @@ func TestTheServerIsLockedDownAndPublished(t *testing.T) {
 		if !strings.Contains(calls, want) {
 			t.Errorf("no %q in\n%s", want, calls)
 		}
+	}
+	if strings.Count(calls, "pull -q") != 1 {
+		t.Errorf("the phone's image is the server's to download: %s", calls)
 	}
 	if !strings.Contains(out, "http://192.0.2.7:8080/setup#abc_-1") {
 		t.Errorf("no link: %s", out)

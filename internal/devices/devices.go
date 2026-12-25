@@ -109,9 +109,11 @@ type ImageUpdater interface {
 }
 
 // Fetched is how far a download is. Total is the size of the parts the engine has named so far, so it can grow.
+// Unpacking says that all of them are here and the engine writes them out, which can take a minute without news.
 type Fetched struct {
-	Bytes int64
-	Total int64
+	Bytes     int64
+	Total     int64
+	Unpacking bool
 }
 
 // ImageFetcher downloads the configured image before the phone is made.

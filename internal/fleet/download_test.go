@@ -30,7 +30,7 @@ func (p *fetching) FetchImage(ctx context.Context, said func(devices.Fetched)) e
 	p.mu.Lock()
 	p.tries++
 	p.mu.Unlock()
-	said(devices.Fetched{Bytes: 5, Total: 20})
+	said(devices.Fetched{Bytes: 5, Total: 20, Unpacking: true})
 	select {
 	case <-ctx.Done():
 		return ctx.Err()
@@ -90,7 +90,7 @@ func TestTheFirstStartDownloadsWithoutThePage(t *testing.T) {
 	}
 	page()
 	d := until(t, m, "downloading", func(d Device) bool { return d.Download != nil && d.Download.Bytes == 5 })
-	if d.Desired != desiredRunning || d.Download.State != Downloading || d.Download.Total != 20 || d.Download.Since == 0 {
+	if d.Desired != desiredRunning || d.Download.State != Downloading || d.Download.Total != 20 || !d.Download.Unpacking || d.Download.Since == 0 {
 		t.Fatalf("%+v %+v", d, d.Download)
 	}
 	if f, err := m.Fault(t.Context()); err != nil || f.Code != "" {
@@ -234,5 +234,53 @@ func TestWhatChangedDuringTheDownloadCounts(t *testing.T) {
 	until(t, m, "running", func(d Device) bool { return d.State == devices.Running })
 	if d, err := p.Get(t.Context(), PhoneID); err != nil || d.Resources != want {
 		t.Fatalf("%+v %v", d.Resources, err)
+	}
+}
+
+func TestTheImageComesBeforeTheOwnerAsksAndOnlyOnce(t *testing.T) {
+	t.Parallel()
+	m, p := downloadEnv(t)
+	d := until(t, m, "downloading", func(d Device) bool { return d.Download != nil && d.Download.Bytes == 5 })
+	if d.Desired != desiredStopped || d.Download.State != Downloading {
+		t.Fatalf("%+v %+v", d, d.Download)
+	}
+	if err := m.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	p.next <- nil
+	until(t, m, "running", func(d Device) bool { return d.State == devices.Running })
+	if p.tried() != 1 {
+		t.Fatalf("%d downloads", p.tried())
+	}
+}
+
+func TestAnImageNobodyAskedForStartsNoPhone(t *testing.T) {
+	t.Parallel()
+	m, p := downloadEnv(t)
+	until(t, m, "downloading", func(d Device) bool { return d.Download != nil })
+	p.next <- nil
+	d := until(t, m, "here", func(d Device) bool { return d.Download == nil && p.tried() == 1 })
+	time.Sleep(50 * time.Millisecond)
+	if d.Desired != desiredStopped || d.State != devices.Stopped || p.tried() != 1 {
+		t.Fatalf("%+v after %d tries", d, p.tried())
+	}
+}
+
+func TestADownloadAheadThatFailedSaysSoWhenThePhoneIsWanted(t *testing.T) {
+	t.Parallel()
+	m, p := downloadEnv(t)
+	until(t, m, "downloading", func(d Device) bool { return d.Download != nil })
+	p.next <- devices.ErrDownload
+	d := until(t, m, "failed", func(d Device) bool { return d.Download != nil && d.Download.State == DownloadFailed })
+	if d.Desired != desiredStopped || d.Download.NextTry <= d.Download.FailedAt || d.Download.Unpacking {
+		t.Fatalf("%+v %+v", d, d.Download)
+	}
+	if err := m.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	p.next <- nil
+	until(t, m, "running", func(d Device) bool { return d.State == devices.Running })
+	if p.tried() != 2 {
+		t.Fatalf("%d downloads", p.tried())
 	}
 }

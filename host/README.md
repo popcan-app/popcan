@@ -19,7 +19,7 @@ The machine Popcan runs on: Alpine 3.25 on a server or virtual machine of its ow
 3. It adds `psi=1` to the kernel's command line, which Android's low-memory killer needs, and sets the boot menu to one second (limine, GRUB or extlinux).
 4. A kernel without PSI or binder means one restart, by itself; so does a newer kernel when it is run again. `/etc/local.d/popcan-first.start` then runs `popcan-server` until it works, every 30 seconds, writes its output to the console and to `/var/log/popcan-setup.log`, readable by root only, and is gone afterwards.
 
-The setup link in that output is a secret until the owner exists. `popcan-server` pulls the phone's image in the background.
+The setup link in that output is a secret until the owner exists. The server downloads the phone's image itself as soon as it runs, and the panel shows how far that is.
 
 ## The server's container
 

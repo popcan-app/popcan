@@ -84,6 +84,7 @@ type Provider struct {
 	mu      sync.Mutex
 	engines map[string]*engine
 	locks   sync.Map
+	pulls   sync.Map
 }
 
 func New(cfg func(context.Context) Config, now func() time.Time) *Provider {
@@ -341,33 +342,62 @@ type pullLine struct {
 
 const maxLayers = 512
 
-type layers map[string]devices.Fetched
+type layer struct {
+	bytes, total, step int64
+	done               bool
+}
 
-// add takes a line of a pull and says whether the download has moved. Unpacking counts nothing.
-func (l layers) add(m pullLine) bool {
-	was, known := l[m.ID]
+// here says that nothing of the layer is on its way. Podman tells a layer's bytes once a second and its end only after
+// it was unpacked, so a layer whose rest is no more than two such steps counts as here.
+func (l layer) here() bool {
+	return l.done || l.total > 0 && l.total-l.bytes <= 2*l.step
+}
+
+type layers map[string]layer
+
+func (l layers) add(m pullLine) {
+	now, known := l[m.ID]
 	if m.ID == "" || !known && len(l) >= maxLayers {
-		return false
+		return
 	}
-	now := was
 	switch m.Status {
+	case "Pulling fs layer":
+		now = layer{total: now.total}
 	case "Downloading":
-		now = devices.Fetched{Bytes: max(m.Detail.Current, 0), Total: max(m.Detail.Total, m.Detail.Current, 0)}
-	case "Verifying Checksum", "Download complete", "Extracting", "Pull complete":
-		now.Bytes = was.Total
+		at := max(m.Detail.Current, 0)
+		step := at - now.bytes
+		if step < 0 {
+			step = at
+		}
+		now = layer{bytes: at, total: max(m.Detail.Total, at), step: step}
+	case "Already exists", "Verifying Checksum", "Download complete", "Extracting", "Pull complete":
+		now.bytes, now.done = now.total, true
 	default:
-		return false
+		return
 	}
 	l[m.ID] = now
-	return now != was
 }
 
 func (l layers) sum() devices.Fetched {
 	var out devices.Fetched
+	here := true
 	for _, f := range l {
-		out.Bytes, out.Total = out.Bytes+f.Bytes, out.Total+f.Total
+		out.Bytes, out.Total, here = out.Bytes+f.bytes, out.Total+f.total, here && f.here()
 	}
+	out.Unpacking = here && out.Total > 0
 	return out
+}
+
+// pullTurn lets one pull of an image run at a time: Podman would download it once for each. Who waited then finds its layers here.
+func (p *Provider) pullTurn(ctx context.Context, ref string) (func(), error) {
+	v, _ := p.pulls.LoadOrStore(ref, make(chan struct{}, 1))
+	turn := v.(chan struct{})
+	select {
+	case turn <- struct{}{}:
+		return func() { <-turn }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
 func (p *Provider) pull(ctx context.Context, e *engine, ref string, said func(devices.Fetched)) error {
@@ -375,15 +405,21 @@ func (p *Provider) pull(ctx context.Context, e *engine, ref string, said func(de
 	if !strings.ContainsAny(ref[strings.LastIndexByte(ref, '/')+1:], ":@") {
 		ref += ":latest"
 	}
-	failed, full, parts := false, false, layers{}
-	err := e.stream(ctx, http.MethodPost, "/images/create", url.Values{"fromImage": {ref}}, nil, func(line []byte) error {
+	done, err := p.pullTurn(ctx, ref)
+	if err != nil {
+		return err
+	}
+	defer done()
+	failed, full, parts, last := false, false, layers{}, devices.Fetched{}
+	err = e.stream(ctx, http.MethodPost, "/images/create", url.Values{"fromImage": {ref}}, nil, func(line []byte) error {
 		var m pullLine
 		_ = json.Unmarshal(line, &m)
 		if m.Error != "" {
 			failed, full = true, full || strings.Contains(m.Error, "no space left")
 		}
-		if said != nil && parts.add(m) {
-			said(parts.sum())
+		if parts.add(m); said != nil && parts.sum() != last {
+			last = parts.sum()
+			said(last)
 		}
 		return nil
 	})

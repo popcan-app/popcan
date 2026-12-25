@@ -16571,7 +16571,7 @@
             "type": "integer"
           },
           "nextTry": {
-            "description": "When Popcan tries again; device-start does so at once. The container engine keeps the parts that are complete",
+            "description": "When Popcan tries again; device-start does so at once. It begins at zero, unless the engine had unpacked the first parts already",
             "format": "int64",
             "type": "integer"
           },
@@ -16591,6 +16591,10 @@
             "description": "The size of those parts; it can grow, and is absent until the first is known",
             "format": "int64",
             "type": "integer"
+          },
+          "unpacking": {
+            "description": "Everything has arrived and is being unpacked; the numbers stand still for up to a minute or so, which is no slow connection",
+            "type": "boolean"
           }
         },
         "required": [

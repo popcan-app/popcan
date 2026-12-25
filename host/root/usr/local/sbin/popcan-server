@@ -84,8 +84,6 @@ until podman logs popcan 2>&1 | grep -q 'msg=listening '; do
 	sleep 1
 done
 podman exec popcan popcan doctor || true
-podman image exists ghcr.io/popcan-app/device:16 ||
-	(trap '' HUP; exec podman pull -q ghcr.io/popcan-app/device:16 >/dev/null 2>&1) &
 
 link="$(podman logs popcan 2>&1 | sed -n 's|.*\(/setup#[A-Za-z0-9_-]*\).*|\1|p' | tail -n 1)"
 if [ -z "$link" ]; then

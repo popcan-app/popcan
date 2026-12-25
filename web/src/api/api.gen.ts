@@ -4516,13 +4516,15 @@ export type PhoneDownload = {
   failedAt?: number
   /** When something last arrived; a slow connection shows by it */
   movedAt: number
-  /** When Popcan tries again; device-start does so at once. The container engine keeps the parts that are complete */
+  /** When Popcan tries again; device-start does so at once. It begins at zero, unless the engine had unpacked the first parts already */
   nextTry?: number
   /** When this try began, in Unix seconds */
   since: number
   state: "downloading" | "failed"
   /** The size of those parts; it can grow, and is absent until the first is known */
   total?: number
+  /** Everything has arrived and is being unpacked; the numbers stand still for up to a minute or so, which is no slow connection */
+  unpacking?: boolean
 }
 
 export type PhoneFault = {

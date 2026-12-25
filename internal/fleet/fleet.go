@@ -116,13 +116,15 @@ type Manager struct {
 	stopping   int
 	stopFetch  context.CancelFunc
 	fetchTries int
-	wake       chan struct{}
-	lastWork   *PhoneWorkEnd
-	life       context.Context //nolint:containedctx // it ends the work of the background when the manager closes
-	stopJobs   context.CancelFunc
-	jobs       sync.WaitGroup
-	ensureMu   sync.Mutex
-	resumed    atomic.Bool
+	// fetchedAhead is true once there is nothing to download before the owner asks for the phone.
+	fetchedAhead atomic.Bool
+	wake         chan struct{}
+	lastWork     *PhoneWorkEnd
+	life         context.Context //nolint:containedctx // it ends the work of the background when the manager closes
+	stopJobs     context.CancelFunc
+	jobs         sync.WaitGroup
+	ensureMu     sync.Mutex
+	resumed      atomic.Bool
 	// unchecked is true after a failed check of the boot, which resume reads and writes under the phone's lock.
 	unchecked bool
 	// unmade is the same for a phone that could not be made.
@@ -367,7 +369,13 @@ func (m *Manager) lock(id string) func() {
 // Start answers at once when Android has to be downloaded first, and Run goes on with it.
 func (m *Manager) Start(ctx context.Context) error {
 	if m.downloading() {
-		return m.setDesired(ctx, desiredRunning)
+		if err := m.setDesired(ctx, desiredRunning); err != nil {
+			return err
+		}
+		m.resumed.Store(false)
+		if m.downloading() {
+			return nil
+		}
 	}
 	if err := m.start(ctx); err != nil {
 		return err
@@ -408,6 +416,7 @@ func (m *Manager) start(ctx context.Context) error {
 }
 
 func (m *Manager) Stop(ctx context.Context) error {
+	m.fetchedAhead.Store(true)
 	defer m.endFetch()()
 	if _, err := m.row(ctx); err != nil {
 		return err
@@ -420,7 +429,7 @@ func (m *Manager) Stop(ctx context.Context) error {
 	if err := m.setDesired(ctx, desiredStopped); err != nil {
 		return err
 	}
-	m.setDownload(nil)
+	m.forgetDownload()
 	m.fresh()
 	if c, ok := leftover(r); ok && (c.Kind == choreUpdate || c.Kind == choreRollback) {
 		return nil
@@ -698,6 +707,7 @@ func (m *Manager) Run(ctx context.Context) {
 		events = nil
 	}
 	m.resume(ctx)
+	m.fetchAhead(ctx)
 	m.reconcile(ctx)
 	t := time.NewTicker(m.tick)
 	defer t.Stop()
@@ -717,9 +727,11 @@ func (m *Manager) Run(ctx context.Context) {
 			}
 		case <-m.wake:
 			m.takeUp(ctx)
+			m.fetchAhead(ctx)
 			m.reconcile(ctx)
 		case <-t.C:
 			m.takeUp(ctx)
+			m.fetchAhead(ctx)
 			m.reconcile(ctx)
 		}
 	}
@@ -727,7 +739,7 @@ func (m *Manager) Run(ctx context.Context) {
 
 // takeUp resumes the phone until that worked, and again when work is left whose end could not be stored.
 func (m *Manager) takeUp(ctx context.Context) {
-	if !m.fetchDue() {
+	if m.downloading() || !m.fetchDue() {
 		return
 	}
 	if m.resumed.Load() {
