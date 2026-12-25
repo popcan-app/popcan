@@ -7,8 +7,7 @@ import { SetupOrRecover, SignIn } from "./auth/screens"
 import { t } from "./i18n"
 import { useDocumentTitle } from "./lib/document-title"
 import { tokenOf } from "./lib/help-link"
-import { movedTo } from "./lib/moved"
-import { match, navigate, useLocation } from "./lib/router"
+import { match, useLocation } from "./lib/router"
 import { useQuery } from "./lib/use-query"
 import { MCP_SIGN_IN_PATH } from "./pages/mcp-sign-in-model"
 import { ROUTES } from "./routes"
@@ -42,11 +41,6 @@ function LazyPage({ children }: { children: ReactNode }) {
 
 function Router() {
   const location = useLocation()
-  const moved = movedTo(location)
-  useEffect(() => {
-    if (moved) navigate(moved, true)
-  }, [moved])
-  if (moved) return <Loading />
   for (const r of ROUTES) {
     const m = match(r.path, location)
     if (m) {

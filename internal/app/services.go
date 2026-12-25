@@ -22,7 +22,7 @@ import (
 const (
 	ownersAccounts = "Google services of the phone are the owner's alone"
 	ownerSigningIn = "the owner is signing in to Google on the phone; try again in a few minutes"
-	ownerAdds      = "only the owner adds a Google account: in the panel, Apps, The phone, Google and Popcan Store; press back to leave this screen"
+	ownerAdds      = "only the owner adds a Google account: in the panel, Phone, Google and Popcan Store; press back to leave this screen"
 	ownersStore    = "Popcan Store is the owner's own app; find, install and update apps with store_search, store_details, store_install and store_updates"
 
 	loginWindow = deviceapi.PackageGoogleServices + "/org.microg.gms.auth.login."

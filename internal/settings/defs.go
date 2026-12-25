@@ -26,6 +26,8 @@ const AgentsImage = "ghcr.io/popcan-app/agents@sha256:86c92f11abb873836fad764812
 // first command, so a server without external agents never has it.
 const ShellImage = "ghcr.io/popcan-app/agents@sha256:781fa53ec18e63ea54235d5c7d61b02a6c1b2d97398231f7d0559923fa2f389b"
 
+var pinnable = []string{"wallet", "mail", "sip", "contacts", "calendar", "files", "vault", "pages"}
+
 var Builtin = []Def{
 	{Key: "server.name", Kind: String, Default: "Popcan", Group: "server"},
 	{Key: "server.origin", Kind: String, Default: "", Group: "server", Owner: true, Check: panelAddress},
@@ -38,12 +40,13 @@ var Builtin = []Def{
 	{Key: "panel.language", Kind: Enum, Default: "en", Options: []string{"en"}, Group: "panel"},
 	{Key: "panel.weekStart", Kind: Enum, Default: "mon", Options: []string{"mon", "sun"}, Group: "panel"},
 	{Key: "panel.timeFormat", Kind: Enum, Default: "24", Options: []string{"24", "12"}, Group: "panel"},
-	{Key: "panel.openOn", Kind: Enum, Default: "overview", Options: []string{"overview", "devices", "inbox", "last"}, Group: "panel"},
+	{Key: "panel.openOn", Kind: Enum, Default: "overview", Options: []string{"overview", "phone", "inbox", "last"}, Group: "panel"},
+	{Key: "panel.pinned", Kind: String, Default: "wallet,mail,sip,contacts,calendar,files,vault", Group: "panel", Check: listOf(pinnable)},
 	{Key: "panel.shortcuts", Kind: Bool, Default: "true", Group: "panel"},
 	{Key: "appearance.look", Kind: Enum, Default: "system", Options: []string{"system", "milk", "ink", "cola", "lime", "cherry", "tonic", "grape"}, Group: "appearance"},
 	{Key: "appearance.glass", Kind: Bool, Default: "true", Group: "appearance"},
 	{Key: "appearance.blur", Kind: Int, Default: "28", Min: 0, Max: 40, Group: "appearance"},
-	{Key: "appearance.sidebarWidth", Kind: Int, Default: "276", Min: 220, Max: 380, Group: "appearance"},
+	{Key: "appearance.sidebarWidth", Kind: Int, Default: "264", Min: 220, Max: 380, Group: "appearance"},
 	{Key: "a11y.mode", Kind: Enum, Default: "off", Options: []string{"off", "on"}, Group: "accessibility"},
 	{Key: "a11y.reading", Kind: Enum, Default: "hidden", Options: []string{"hidden", "visible", "off"}, Group: "accessibility", Owner: true},
 	{Key: "a11y.density", Kind: Enum, Default: "comfortable", Options: []string{"compact", "comfortable", "large"}, Group: "accessibility"},

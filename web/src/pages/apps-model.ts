@@ -26,69 +26,34 @@ import { match } from "../lib/router"
 export const TABS = ["now", "permissions", "history", "app"] as const
 export type Tab = (typeof TABS)[number]
 
-export const PHONE_PAGES = [
-  "screen",
-  "copies",
-  "space",
-  "profiles",
-  "new-apps",
-  "notifications",
-  "services",
-  "logs",
-] as const
-export type PhonePart = "main" | (typeof PHONE_PAGES)[number]
-
 export type AppsView =
   | { kind: "board"; all: boolean }
-  | { kind: "display"; display: number }
-  | { kind: "phone"; part: PhonePart; display?: number }
   | { kind: "updates" }
   | { kind: "install"; source: string; q: string }
   | { kind: "store"; source: string; id: string }
   | { kind: "app"; app: string; tab: Tab }
 
 const TAB_PATHS: Readonly<Record<string, Tab>> = { permissions: "permissions", history: "history", app: "app" }
-const DISPLAY = /^\d{1,7}$/
 
 export function viewOf(location: string): AppsView {
   const store = match("/apps/store/:source/:id", location)
   if (store) return { kind: "store", source: store.params["source"] ?? "", id: store.params["id"] ?? "" }
   const path = location.split("?")[0]?.replace(/\/+$/, "")
   const q = new URLSearchParams(location.split("?")[1] ?? "")
-  const asked = q.get("display") ?? ""
-  const display = DISPLAY.test(asked) ? Number(asked) : undefined
-  if (path === PHONE_PATH || path?.startsWith(`${PHONE_PATH}/`)) {
-    const rest = path.slice(PHONE_PATH.length + 1)
-    const part = PHONE_PAGES.find((p) => p === rest) ?? (rest === "" && display !== undefined ? "screen" : "main")
-    return { kind: "phone", part, display }
-  }
   if (path === "/apps/updates") return { kind: "updates" }
   if (path === "/apps/install") return { kind: "install", source: q.get("source") ?? "", q: q.get("q") ?? "" }
   const tab = match("/apps/:app/:tab", location)
   const app = tab ?? match("/apps/:app", location)
   if (app) return { kind: "app", app: app.params["app"] ?? "", tab: TAB_PATHS[tab?.params["tab"] ?? ""] ?? "now" }
-  if (display !== undefined) return { kind: "display", display }
   return { kind: "board", all: q.get("view") === "board" }
 }
 
 export const LIST_PATH = "/apps"
-export const PHONE_PATH = "/apps/phone"
 export const BOARD_PATH = "/apps?view=board"
 
 export function appPath(app: string, tab: Tab = "now"): string {
   const base = `/apps/${encodeURIComponent(app).replace("%40", "@")}`
   return tab === "now" ? base : `${base}/${tab}`
-}
-
-export function phonePath(part: PhonePart = "main", display?: number): string {
-  const base = part === "main" ? PHONE_PATH : `${PHONE_PATH}/${part}`
-  return display === undefined ? base : `${base}?display=${display}`
-}
-
-/** Where to look at a display: the app somebody uses on it, or the whole phone. */
-export function displayPath(overview: Pick<AppOverview, "apps">, display: number): string {
-  const row = overview.apps.find((a) => a.use?.display === display)
-  return row ? appPath(row.app) : phonePath("screen", display)
 }
 
 export type MainHolder = "agent" | "paused" | undefined

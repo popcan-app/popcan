@@ -1,5 +1,5 @@
-import { AppListSkeleton, PhoneLayout } from "@popcan/ui"
-import { useEffect, useMemo, useState } from "react"
+import { PhoneLayout } from "@popcan/ui"
+import { useMemo, useState } from "react"
 import { appsOverview } from "../api/api.gen"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
@@ -7,11 +7,10 @@ import { followLink, navigate, useLocation } from "../lib/router"
 import { useQuery } from "../lib/use-query"
 import { APPS_EVENTS_PATH, useServerEvents } from "../lib/widget-events"
 import { PageShell } from "../shell/page-shell"
-import { allRows, appPath, displayPath, LIST_PATH, viewOf, type AppsView } from "./apps-model"
+import { allRows, appPath, LIST_PATH, viewOf, type AppsView } from "./apps-model"
 import { Board } from "./apps/board"
 import { InstallPage } from "./apps/install"
 import type { Draft } from "./apps/now"
-import { PhonePages } from "./apps/phone"
 import { Rail } from "./apps/rail"
 import { StorePage } from "./apps/store"
 import { UpdatesPage } from "./apps/updates"
@@ -29,14 +28,8 @@ function AppsPanel({ view, draft, before }: { view: AppsView; draft: Draft; befo
   useServerEvents(APPS_EVENTS_PATH, overview.reload)
   const data = overview.data
   const failed = overview.error !== undefined
-  const target =
-    view.kind === "display" && (data || failed) ? displayPath(data ?? { apps: [] }, view.display) : undefined
-  useEffect(() => {
-    if (target) navigate(target, true)
-  }, [target])
   const rows = useMemo(() => (data ? allRows(data) : []), [data])
-  const place =
-    view.kind === "app" ? `${view.app}/${view.tab}` : view.kind === "phone" ? `phone/${view.part}` : view.kind
+  const place = view.kind === "app" ? `${view.app}/${view.tab}` : view.kind
   let detail
   switch (view.kind) {
     case "app":
@@ -70,16 +63,9 @@ function AppsPanel({ view, draft, before }: { view: AppsView; draft: Draft; befo
         />
       )
       break
-    case "phone":
-      detail = (
-        <PhonePages part={view.part} display={view.display} overview={data} error={failed} reload={overview.reload} />
-      )
-      break
     case "board":
       detail = <Board overview={data} error={failed} reload={overview.reload} />
       break
-    default:
-      detail = <AppListSkeleton rows={4} className="p-5" />
   }
   return (
     <PageShell

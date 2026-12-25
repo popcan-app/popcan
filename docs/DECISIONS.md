@@ -3452,3 +3452,15 @@ Decided by the agent on the maintainer's approved plan; the maintainer may revis
 - **A profile without shared storage** is named on the Profiles page and on the page of an app's copy, with "Start again". The server stops the profile, waits until its apps are gone and starts it: started earlier the phone only calls the stop off and mounts nothing. It has a connection of its own, so the live screen goes on meanwhile, and it ends also when the page that asked is closed. Rejected: starting it again without being asked, which would close the owner's apps.
 - **"Revert" does not take a page offline without a word.** When the change added a page that was published since, a new card names the page and when it was published, and only that card's "Revert" goes on. It asks whatever the answer about deleting is, because the owner is the one who reverts. Other changes are taken back at once, as before.
 - **Not verified**: a real phone with the image that has these methods, and the panel in a browser.
+
+## 321. The groundwork of the quiet panel: placements, pins and an address of the phone (2026-12-25, amends 161)
+
+The owner chose the redesign on 2026-12-23; the details here were decided by the agent and may be revisited.
+
+- **The phone is a section again**, at `/phone` and `/phone/<part>`. What stood under `/apps/phone` moved there unchanged. `/phone?display=<n>` does what `/apps?display=<n>` did: it leads to the app on that display, else to the phone's screen. An app stays the place for everything about one app.
+- **No redirects.** Popcan is not launched, so old addresses are gone, and `lib/moved.ts` with them. `web/src/panel-links.test.ts` reads every address in the panel's code and those the server sends, and fails when one opens no page, an unknown settings tab or an unknown part of the phone.
+- **A section has a placement, not a group**: main, yours, tasks, develop, phone setup or account. The present sidebar lists the placements plainly until the new shell takes them over.
+- **`panel.pinned`** holds the ids of the pinned sections of Yours, separated by commas; every one but Pages by default, and an empty value pins none. The server refuses ids it does not know, and a test holds both lists together. A section added to Yours later is under More for an owner who has chosen pins. Rejected: storing what is not pinned, which would put every new section into the sidebar unasked. An API token with `settings.write` may change it, as the other looks of the panel.
+- **`panel.openOn`** has `phone` in place of `devices`, and the sidebar is 264 px wide by default. A saved width stays.
+- **Settings › Agents** lists links until the agent settings move there.
+- **Not verified**: the panel in a browser.

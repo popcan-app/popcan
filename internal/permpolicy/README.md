@@ -4,7 +4,7 @@ Keeps the phone's permission policy (device protocol `permissions.policy.get`/`s
 
 ## What it pushes
 
-- `mode`: `all` or `off`. The phone's `grantPermissions` pref (`fleet.Prefs.Grants`) decides: `all`, `off`, or `default`, which follows the setting `apps.grantAll` (default on). The panel shows one switch for both, in Apps › The phone › What new apps may do, and sets the pref back to `default`.
+- `mode`: `all` or `off`. The phone's `grantPermissions` pref (`fleet.Prefs.Grants`) decides: `all`, `off`, or `default`, which follows the setting `apps.grantAll` (default on). The panel shows one switch for both, in Phone › What new apps may do, and sets the pref back to `default`.
 - `special`: the setting `apps.grantSpecial`, a list of `exactAlarm`, `noHibernation` and `battery` (default all three).
 - `exclude`: the setting `apps.grantExclude`, a list of permission groups never granted (default none).
 - `apps`: the owner's levels from `app_permission_choices` (migration 00271), package to group to level. `Choose` writes one when the panel sets a level and deletes it on `default`. Rows that are not a valid package, group or level are skipped; at most 2000 packages.

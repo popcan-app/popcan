@@ -5,7 +5,7 @@ import { setHourCycle } from "./format"
 export type Prefs = Record<string, string>
 
 export const DEFAULT_BLUR = 28
-export const DEFAULT_SIDEBAR = 276
+export const DEFAULT_SIDEBAR = 264
 export const LAST_PAGE_KEY = "popcan.lastPage"
 
 export const APPEARANCE_KEYS = [
@@ -35,8 +35,8 @@ export function shortcutsOn(prefs: Prefs | undefined): boolean {
 
 export function startPath(prefs: Prefs | undefined, lastPage: string | null): string | null {
   switch (prefs?.["panel.openOn"]) {
-    case "devices":
-      return "/apps"
+    case "phone":
+      return "/phone"
     case "inbox":
       return "/inbox"
     case "last":

@@ -464,7 +464,7 @@ function Side({ row, stamp, reload, draft }: Pick<TabProps, "row" | "stamp" | "r
         disabledReason={noAgent}
         note={
           noAgent ? (
-            <TextButton onClick={() => navigate("/agent")}>{t("apps.tell.setUp")}</TextButton>
+            <TextButton onClick={() => navigate("/settings/agents")}>{t("apps.tell.setUp")}</TextButton>
           ) : sent ? (
             <>
               {t("apps.tell.sent")}{" "}

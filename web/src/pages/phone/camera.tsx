@@ -1,11 +1,11 @@
 import { CameraInputCard, type CameraInputStatus } from "@popcan/ui"
 import { useEffect, useRef, useState } from "react"
-import { devicesCameraSet, type DevicePrefs } from "../../../api/api.gen"
-import { t } from "../../../i18n"
-import { kitProps } from "../../../i18n/kit.gen"
-import { startCameraFeed } from "../../../lib/camera-feed"
-import { CAMERA_TYPES, cameraFileProblem } from "../../../lib/devices-model"
-import { errorText } from "../../apps-model"
+import { devicesCameraSet, type DevicePrefs } from "../../api/api.gen"
+import { t } from "../../i18n"
+import { kitProps } from "../../i18n/kit.gen"
+import { startCameraFeed } from "../../lib/camera-feed"
+import { CAMERA_TYPES, cameraFileProblem } from "../../lib/devices-model"
+import { errorText } from "../apps-model"
 import type { PhoneProps } from "./parts"
 
 async function readBase64(file: File): Promise<string> {

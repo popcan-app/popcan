@@ -165,3 +165,24 @@ export function hookProblem(
   }
   return events.length > 0 ? undefined : "events"
 }
+
+export const SETTINGS_TABS = [
+  "general",
+  "appearance",
+  "accessibility",
+  "voice",
+  "agents",
+  "security",
+  "access",
+  "claude",
+  "network",
+  "notify",
+  "storage",
+  "upkeep",
+  "privacy",
+  "integrations",
+  "link",
+  "danger",
+  "about",
+] as const
+export type SettingsTab = (typeof SETTINGS_TABS)[number]

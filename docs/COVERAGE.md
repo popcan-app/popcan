@@ -123,12 +123,12 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | story: StoreUpdateFailed | /apps/store/:source/:id | apps-jobs, apps-store-install | done |
 | story: StoreUpdateWaits | /apps/store/:source/:id | apps-jobs, apps-jobs-cancel | done |
 | story: StoreLoading | /apps/store/:source/:id | apps-store-app | done |
-| story: PhonePage | /apps/phone | device-get, devices-prefs-get, devices-state, devices-snapshots-list | done |
-| story: PhoneOff | /apps/phone | device-get, device-start, device-fault | done |
-| story: AndroidHomeScreen | /apps/phone/:part | device-get, devices-displays-list, slots-get | done |
-| story: PhoneTextView | /apps/phone/:part | settings-put, devices-notifications-list, devices-notifications-action | partial |
-| story: PhoneTextViewDialog | /apps/phone/:part | settings-put, devices-notifications-list | partial |
-| story: PhoneVideoAndText | /apps/phone/:part | settings-put | partial |
+| story: PhonePage | /phone | device-get, devices-prefs-get, devices-state, devices-snapshots-list | done |
+| story: PhoneOff | /phone | device-get, device-start, device-fault | done |
+| story: AndroidHomeScreen | /phone/:part | device-get, devices-displays-list, slots-get | done |
+| story: PhoneTextView | /phone/:part | settings-put, devices-notifications-list, devices-notifications-action | partial |
+| story: PhoneTextViewDialog | /phone/:part | settings-put, devices-notifications-list | partial |
+| story: PhoneVideoAndText | /phone/:part | settings-put | partial |
 | story: PhoneNumbers |  |  | planned |
 | control: AddAppTile.onClick | /apps | client | done |
 | control: AgentAccessRow.onReset | /apps/:app/:tab | apps-rules-set | done |
@@ -165,10 +165,10 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: Button.onClick: Try again | /apps | apps-overview | done |
 | control: Button.onClick: Turn off | /apps/:app/:tab | devices-apps-enabled-set | done |
 | control: Button.onClick: Update all | /apps/updates | apps-update-all | done |
-| control: CameraInputCard.onChooseFile | /apps/phone | client | done |
-| control: CameraInputCard.onModeChange | /apps/phone | devices-prefs-update | done |
-| control: CameraInputCard.onStart | /apps/phone | devices-camera-set | done |
-| control: CameraInputCard.onStop | /apps/phone | devices-camera-set | done |
+| control: CameraInputCard.onChooseFile | /phone | client | done |
+| control: CameraInputCard.onModeChange | /phone | devices-prefs-update | done |
+| control: CameraInputCard.onStart | /phone | devices-camera-set | done |
+| control: CameraInputCard.onStop | /phone | devices-camera-set | done |
 | control: ChipGroup.onValueChange: Show | /apps | apps-overview | done |
 | control: DeviceA.onAct |  |  | planned |
 | control: DeviceA.onFixLabel |  |  | planned |
@@ -177,17 +177,17 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: ExitPicker.onValueChange: Internet | /apps/:app/:tab | net-app-exit-get, net-app-exit-put, net-exits | done |
 | control: InlineConfirm.onConfirm: Remove | /apps/:app/:tab | devices-packages-uninstall | done |
 | control: Input.onChange: Find an app | /apps | apps-overview | done |
-| control: LauncherGrid.onOpen: Apps on the phone | /apps/phone/:part | devices-apps-launch | done |
-| control: LauncherGrid.onStop: Apps on the phone | /apps/phone/:part | devices-apps-stop | done |
+| control: LauncherGrid.onOpen: Apps on the phone | /phone/:part | devices-apps-launch | done |
+| control: LauncherGrid.onStop: Apps on the phone | /phone/:part | devices-apps-stop | done |
 | control: LinkRow.onClick | /apps/:app/:tab | client | done |
-| control: LinkRow.onClick: Android 16 | /apps/phone | devices-image-update | done |
-| control: LinkRow.onClick: Android home screen | /apps/phone | client | done |
+| control: LinkRow.onClick: Android 16 | /phone | devices-image-update | done |
+| control: LinkRow.onClick: Android home screen | /phone | client | done |
 | control: LinkRow.onClick: Pays only with your yes. Knows your city, not your address | /apps/:app | apps-rules | done |
-| control: LinkRow.onClick: Place | /apps/phone | devices-state, devices-settings | done |
-| control: LinkRow.onClick: Profiles | /apps/phone/:part | devices-profiles-list, devices-profiles-create, devices-profiles-restart, devices-profiles-remove, devices-profiles-install | done |
-| control: LinkRow.onClick: Restart the phone | /apps/phone | device-restart | done |
+| control: LinkRow.onClick: Place | /phone | devices-state, devices-settings | done |
+| control: LinkRow.onClick: Profiles | /phone/:part | devices-profiles-list, devices-profiles-create, devices-profiles-restart, devices-profiles-remove, devices-profiles-install | done |
+| control: LinkRow.onClick: Restart the phone | /phone | device-restart | done |
 | control: LinkRow.onClick: Rules for every app | /apps/:app/:tab | client | done |
-| control: LinkRow.onClick: Save a copy | /apps/phone/:part | devices-snapshots-list, devices-snapshots-create, devices-snapshots-restore, devices-snapshots-delete | done |
+| control: LinkRow.onClick: Save a copy | /phone/:part | devices-snapshots-list, devices-snapshots-create, devices-snapshots-restore, devices-snapshots-delete | done |
 | control: LinkRow.onClick: Second copy | /apps/:app/:tab | devices-profiles-create, devices-profiles-install | done |
 | control: LinkRow.onClick: Sign-in | /apps/:app/:tab | stash-list | done |
 | control: LinkRow.onClick: Space | /apps/:app/:tab | devices-apps-size, devices-apps-clear-cache, devices-apps-clear-data | done |
@@ -195,15 +195,15 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: LiveScreen.onAction | /apps/:app | slots-action, devices-apps-launch, devices-apps-enabled-set | done |
 | control: NumberOverlay.onPick |  |  | planned |
 | control: PhoneLayout.onBack | /apps | client | done |
-| control: SegmentedControl.onValueChange: View | /apps/phone/:part | settings-put | done |
+| control: SegmentedControl.onValueChange: View | /phone/:part | settings-put | done |
 | control: StageControls.onBack | /apps/:app | client | done |
-| control: StageControls.onHome | /apps/phone/:part | client | done |
+| control: StageControls.onHome | /phone/:part | client | done |
 | control: StageControls.onKeyboardModeChange | /apps/:app | devices-prefs-update | done |
-| control: StageControls.onPower | /apps/phone/:part | client | done |
-| control: StageControls.onRecents | /apps/phone/:part | client | done |
+| control: StageControls.onPower | /phone/:part | client | done |
+| control: StageControls.onRecents | /phone/:part | client | done |
 | control: StageControls.onRotate | /apps/:app | devices-state, devices-settings | done |
 | control: StageControls.onScreenshot | /apps/:app | devices-screenshot | done |
-| control: StageControls.onSoundChange | /apps/phone/:part | client | done |
+| control: StageControls.onSoundChange | /phone/:part | client | done |
 | control: StageOverlay.onRetry | /apps/:app | device-start | done |
 | control: StoreHeader.onCancel | /apps/store/:source/:id | apps-jobs-cancel | done |
 | control: StoreHeader.onInstall | /apps/store/:source/:id | apps-store-install | done |
@@ -219,8 +219,8 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: VoiceControl.onEnd |  |  | planned |
 | control: VoiceControl.onStart |  |  | planned |
 | control: VoiceControl.onStop |  |  | planned |
-| panel: Notifications of the phone as a feed with actions and replies in the text view (not in the design, DECISIONS 186) | /apps/phone/:part | devices-notifications-list, devices-notifications-open, devices-notifications-action, devices-notifications-dismiss | done |
-| panel: Remappable phone shortcuts Back, Home, Notifications, Recent apps and Video or text (not in the design, DECISIONS 186) | /apps/phone/:part | settings-put | done |
+| panel: Notifications of the phone as a feed with actions and replies in the text view (not in the design, DECISIONS 186) | /phone/:part | devices-notifications-list, devices-notifications-open, devices-notifications-action, devices-notifications-dismiss | done |
+| panel: Remappable phone shortcuts Back, Home, Notifications, Recent apps and Video or text (not in the design, DECISIONS 186) | /phone/:part | settings-put | done |
 | panel: Special access: battery, background data, over other apps, unknown apps, alarms, hibernation, full screen, all files, links (not in the design) | /apps/:app/:tab | devices-apps-access, devices-apps-access-set | done |
 | panel: "Do not read this app" (not in the design, DECISIONS 298) | /apps/:app/:tab | settings-list, settings-put | done |
 | panel: Who granted each permission (Popcan, you, the device) and a note when Android refused it (not in the design, DECISIONS 112) | /apps/:app/:tab | devices-apps-permissions | done |
@@ -228,21 +228,21 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Copies of the app in Android profiles, pause and close (not in the design) | /apps/:app/:tab | devices-profiles-list, devices-profiles-install, devices-profiles-restart, devices-apps-freeze, devices-apps-stop | done |
 | panel: Links to the app's data and internet rules (not in the design) | /apps/:app/:tab | client | done |
 | panel: Old addresses of the Phone and Apps pages lead to the new ones (not in the design) | /apps | client | done |
-| panel: Logs: newest entries of Android's log with level and package filters (not in the design) | /apps/phone/:part | devices-logs | done |
-| panel: Browser: open an address in the display's Chromium window, reopened when it goes, and close it (not in the design) | /apps/phone/:part | devices-browser-open, devices-browser-close | done |
-| panel: The phone: start, turn off, what is wrong, software update with a saved copy, camera picture, place and details (not in the design) | /apps/phone | device-get, device-start, device-stop, devices-image-update, devices-camera-set, devices-settings | done |
-| panel: What new apps may do: permissions without asking, the exceptions and special access, owner only (was Settings, not in the design) | /apps/phone/:part | settings-list, settings-put, devices-prefs-update | done |
+| panel: Logs: newest entries of Android's log with level and package filters (not in the design) | /phone/:part | devices-logs | done |
+| panel: Browser: open an address in the display's Chromium window, reopened when it goes, and close it (not in the design) | /phone/:part | devices-browser-open, devices-browser-close | done |
+| panel: The phone: start, turn off, what is wrong, software update with a saved copy, camera picture, place and details (not in the design) | /phone | device-get, device-start, device-stop, devices-image-update, devices-camera-set, devices-settings | done |
+| panel: What new apps may do: permissions without asking, the exceptions and special access, owner only (was Settings, not in the design) | /phone/:part | settings-list, settings-put, devices-prefs-update | done |
 | panel: Line on Home while the phone is off or keeps stopping (not in the design) | / | device-get, device-start, device-restart | done |
 | panel: Weekly copy of the phone and the time of the last copy (not in the design) | /backups | backups-status, backups-list | done |
-| panel: Android home screen: take over and give back, screens, new and closed screen, sound, keyboard, uninstall (not in the design) | /apps/phone/:part | slots-get, slots-action, slots-presence, devices-displays-list, devices-displays-create, devices-displays-remove, devices-packages-uninstall | done |
-| panel: Notifications on the phone: open, dismiss, whether they go to Inbox (not in the design) | /apps/phone/:part | devices-notifications-list, devices-notifications-open, devices-notifications-dismiss, devices-prefs-update | done |
-| panel: Google and Popcan Store: switches, what the phone says, accepted version and date, the agreement to read again (not in the design) | /apps/phone/:part | agreements-get, agreements-decide | done |
-| panel: Google accounts on the phone: list, live sign-in that only the owner sees, remove with a warning (not in the design) | /apps/phone/:part | google-accounts-list, google-accounts-sign-in, google-accounts-sign-in-end, google-accounts-remove | done |
+| panel: Android home screen: take over and give back, screens, new and closed screen, sound, keyboard, uninstall (not in the design) | /phone/:part | slots-get, slots-action, slots-presence, devices-displays-list, devices-displays-create, devices-displays-remove, devices-packages-uninstall | done |
+| panel: Notifications on the phone: open, dismiss, whether they go to Inbox (not in the design) | /phone/:part | devices-notifications-list, devices-notifications-open, devices-notifications-dismiss, devices-prefs-update | done |
+| panel: Google and Popcan Store: switches, what the phone says, accepted version and date, the agreement to read again (not in the design) | /phone/:part | agreements-get, agreements-decide | done |
+| panel: Google accounts on the phone: list, live sign-in that only the owner sees, remove with a warning (not in the design) | /phone/:part | google-accounts-list, google-accounts-sign-in, google-accounts-sign-in-end, google-accounts-remove | done |
 | panel: Agreements before the panel after the first password and after a new version, with turning off the phone and signing out (not in the design) | / | agreements-get, agreements-decide, device-get, device-stop, sign-out | done |
-| panel: Space: how full the phone is, what takes the server's disk (the phone, its copies, other phones, Popcan's images and data, the system), which apps take the most, and packages without an icon, each with its own page (not in the design) | /apps/phone/:part | devices-storage, storage-breakdown, devices-apps-size, devices-packages-list, devices-packages-uninstall | done |
+| panel: Space: how full the phone is, what takes the server's disk (the phone, its copies, other phones, Popcan's images and data, the system), which apps take the most, and packages without an icon, each with its own page (not in the design) | /phone/:part | devices-storage, storage-breakdown, devices-apps-size, devices-packages-list, devices-packages-uninstall | done |
 | panel: Sources of updates: add, remove, why one does not answer; apps that came from files (not in the design) | /apps/updates | apps-update-sources, apps-update-sources-add, apps-update-sources-delete, apps-updates-list | done |
 | panel: Installing: added repositories, pasted links, recently looked at, why a store cannot answer (not in the design) | /apps/install | apps-store-sources, apps-store-search | done |
-| panel: Gesture buttons beside the phone's screen and the Full resolution switch (not in the design, DECISIONS 185) | /apps/phone/:part | client, settings-put | done |
+| panel: Gesture buttons beside the phone's screen and the Full resolution switch (not in the design, DECISIONS 185) | /phone/:part | client, settings-put | done |
 
 ## Pages/Backups
 
@@ -684,17 +684,17 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Accessibility: accessibility mode, size, contrast, motion, how long passing messages stay, the key that gives the keyboard back, Tab to the phone, full resolution, who reads the screen and the apps that are not read (not in the design, DECISIONS 185, 298) | /settings/:tab | settings-list, settings-put | done |
 | panel: Voice: what listens and speaks (the roles stt and tts), where audio goes, local voice install and removal, cloud voice, language, voice name, how you talk, the pause that ends a phrase, noise suppression, spoken replies and the talk and stop shortcuts (not in the design, DECISIONS 187) | /settings/:tab | voice-status, voice-install, voice-remove, settings-list, settings-put, settings-reset | done |
 | panel: voice bar (VoiceControl) in the Agent chat and app work chats: push to talk drafts, conversation sends, stop and sleep handled first, replies read aloud; the listening socket is raw | /agent/:id | client, voice-status, voice-speak | done |
-| panel: voice commands on the phone's screen: global commands, scrolling, numbers (NumberOverlay), names, grid (GridOverlay) and dictation; the listening and accessibility sockets are raw | /apps/phone/:part | client, voice-status, devices-input-dictate | done |
+| panel: voice commands on the phone's screen: global commands, scrolling, numbers (NumberOverlay), names, grid (GridOverlay) and dictation; the listening and accessibility sockets are raw | /phone/:part | client, voice-status, devices-input-dictate | done |
 | panel: Accessibility, Fixing apps: the models for voice requests and for guessed names and recognised screens, where screen contents go, guessing names, recognising screens, forgetting guesses (not in the design, DECISIONS 188, 189) | /settings/:tab | a11y-status, a11y-guesses-forget, settings-put | done |
 | panel: Accessibility, Your fixes: the owner's fixes by app, delete one or an app's, export and import an app's as a file (not in the design, DECISIONS 189) | /settings/:tab | a11y-fixes, a11y-fix-delete, a11y-fixes-delete, a11y-fixes-export, a11y-fixes-import | done |
 | panel: Voice, Your way of saying commands: understanding other requests, the owner's phrases, recording one, deleting one or all (not in the design, DECISIONS 188) | /settings/:tab | voice-phrases, voice-phrase-add, voice-phrase-delete, voice-phrases-forget, settings-put | done |
-| panel: voice requests the commands do not cover on the phone's screen (one action or a spoken numbered choice), assist with spoken progress and stop, confirm and deny by an approval's code, fill code, the app's own voice commands (DECISIONS 188, 189) | /apps/phone/:part | voice-intent, devices-apps-launch, agent-chat-create, agent-chat-get, agent-chat-cancel, inbox-list, inbox-decide, devices-input-fill-code | done |
-| panel: Fix label in the mirror's context menu: name, role, hide and a voice command of one element (not in the design, DECISIONS 189) | /apps/phone/:part | a11y-fix-add | done |
-| panel: the Reader tab of the text view and Recognize screen (DECISIONS 189); recognition goes through the raw accessibility socket | /apps/phone/:part | devices-a11y-reader | done |
-| panel: the panel's microphone as the phone's microphone (More menu on the phone's screen); the microphone socket is raw | /apps/phone/:part | client, device-get | done |
-| panel: captions of the phone's sound under its screen with their history, and typed text said into the phone's microphone (not in the design, DECISIONS 190); the captions socket is raw | /apps/phone/:part | voice-status, devices-microphone-say | done |
+| panel: voice requests the commands do not cover on the phone's screen (one action or a spoken numbered choice), assist with spoken progress and stop, confirm and deny by an approval's code, fill code, the app's own voice commands (DECISIONS 188, 189) | /phone/:part | voice-intent, devices-apps-launch, agent-chat-create, agent-chat-get, agent-chat-cancel, inbox-list, inbox-decide, devices-input-fill-code | done |
+| panel: Fix label in the mirror's context menu: name, role, hide and a voice command of one element (not in the design, DECISIONS 189) | /phone/:part | a11y-fix-add | done |
+| panel: the Reader tab of the text view and Recognize screen (DECISIONS 189); recognition goes through the raw accessibility socket | /phone/:part | devices-a11y-reader | done |
+| panel: the panel's microphone as the phone's microphone (More menu on the phone's screen); the microphone socket is raw | /phone/:part | client, device-get | done |
+| panel: captions of the phone's sound under its screen with their history, and typed text said into the phone's microphone (not in the design, DECISIONS 190); the captions socket is raw | /phone/:part | voice-status, devices-microphone-say | done |
 | panel: Accessibility, Hearing: captions of the phone's sound and visual alerts; visual alerts over every page from the shell's status (not in the design, DECISIONS 190) | /settings/:tab | settings-put, shell-status | done |
-| panel: Ask for help from the phone's menu and the text view's protected screen: mode, time, the link, its state, revoke and the last links; the helper's page at /help/<token> sits outside the panel's routes and its screen socket is raw (not in the design, DECISIONS 191) | /apps/phone/:part | help-create, help-list, help-revoke, help-visit, help-claim | done |
+| panel: Ask for help from the phone's menu and the text view's protected screen: mode, time, the link, its state, revoke and the last links; the helper's page at /help/<token> sits outside the panel's routes and its screen socket is raw (not in the design, DECISIONS 191) | /phone/:part | help-create, help-list, help-revoke, help-visit, help-claim | done |
 
 ## Pages/Shell
 

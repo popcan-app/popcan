@@ -26,7 +26,7 @@ Open work: [docs/PLAN.md](docs/PLAN.md). Run `make check` before considering a c
 - `internal/weather`: the weather for views, from one source, only for a place the owner chose (DECISIONS 154)
 - `internal/workspace`: layout, imports, merge and editing rules of the git repository agents write in; `internal/skills` stores it (DECISIONS 142)
 - `internal/gitssh`: the SSH server for the owner's git, and `gitpack`, its decoder of packs; what a push may do is decided in `internal/skills/push.go` (DECISIONS 155)
-- `internal/apps`, `internal/appinstall`, `internal/appstore`, `internal/catalogue`, `internal/apphistory`: the Apps section, its installs, stores and history (DECISIONS 156 to 161, 164, 165); its pages are in `web/src/pages/apps`
+- `internal/apps`, `internal/appinstall`, `internal/appstore`, `internal/catalogue`, `internal/apphistory`: the Apps section, its installs, stores and history (DECISIONS 156 to 161, 164, 165); its pages are in `web/src/pages/apps`, those of the phone in `web/src/pages/phone`
 - `internal/agreements`, `internal/googleaccounts`: the owner's word for Google services and Popcan Store in the phone's image, the keeper that holds the phone to it, and the Google accounts (DECISIONS 162, 163)
 - `internal/upkeep`: service time, the owner's window in which app updates, compilation, clean-ups, block lists and the phone's system update run, and automations wait while the phone restarts (DECISIONS 179)
 - `internal/mirror`: the phone's accessibility tree as the panel's screen reader view, behind the socket in `internal/api/devicesapi/a11y.go` (DECISIONS 186); [docs/ACCESSIBILITY.md](docs/ACCESSIBILITY.md) is the statement of known limits

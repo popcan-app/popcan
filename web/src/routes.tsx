@@ -18,6 +18,7 @@ function page(load: () => Promise<{ default: ComponentType<RouteProps> }>) {
 
 const inboxPage = page(() => import("./pages/inbox"))
 const appsPage = page(() => import("./pages/apps"))
+const phonePage = page(() => import("./pages/phone"))
 const filesPage = page(() => import("./pages/files"))
 const agentPage = page(() => import("./pages/agent"))
 const pagesPage = page(() => import("./pages/pages"))
@@ -31,8 +32,8 @@ export const ROUTES: readonly Route[] = [
   { path: "/inbox/:id", section: "inbox", page: inboxPage },
   { path: "/sign-in/:signIn", section: "inbox", page: inboxPage },
   { path: "/apps", section: "apps", page: appsPage },
-  { path: "/apps/phone", section: "apps", page: appsPage },
-  { path: "/apps/phone/:part", section: "apps", page: appsPage },
+  { path: "/phone", section: "phone", page: phonePage },
+  { path: "/phone/:part", section: "phone", page: phonePage },
   { path: "/apps/updates", section: "apps", page: appsPage },
   { path: "/apps/install", section: "apps", page: appsPage },
   { path: "/apps/store/:source/:id", section: "apps", page: appsPage },

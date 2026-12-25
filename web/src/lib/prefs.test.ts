@@ -27,7 +27,7 @@ test("glassBlur follows the switch and clamps", () => {
 })
 
 test("sidebarWidth and shortcuts", () => {
-  expect(sidebarWidth({})).toBe(276)
+  expect(sidebarWidth({})).toBe(264)
   expect(sidebarWidth({ "appearance.sidebarWidth": "300" })).toBe(300)
   expect(sidebarWidth({ "appearance.sidebarWidth": "9000" })).toBe(380)
   expect(shortcutsOn({})).toBe(true)
@@ -37,7 +37,7 @@ test("sidebarWidth and shortcuts", () => {
 test("startPath never leaves the panel", () => {
   expect(startPath(undefined, null)).toBeNull()
   expect(startPath({ "panel.openOn": "overview" }, "/inbox")).toBeNull()
-  expect(startPath({ "panel.openOn": "devices" }, null)).toBe("/apps")
+  expect(startPath({ "panel.openOn": "phone" }, null)).toBe("/phone")
   expect(startPath({ "panel.openOn": "inbox" }, null)).toBe("/inbox")
   expect(startPath({ "panel.openOn": "last" }, "/skills/a")).toBe("/skills/a")
   for (const hostile of ["//evil.example", "https://evil.example", "javascript:alert(1)", "/", "", null]) {

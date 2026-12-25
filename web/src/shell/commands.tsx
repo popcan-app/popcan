@@ -46,11 +46,14 @@ export function Commands() {
   go.splice(
     go.findIndex((c) => c.id === "go:/apps") + 1,
     0,
-    { id: "go:/apps/phone", label: t("apps.phone.title"), icon: <Smartphone /> },
-    { id: "go:/apps/phone/screen", label: t("apps.phone.screen.title"), icon: <Smartphone /> },
     { id: "go:/apps/updates", label: t("apps.updates.title"), icon: <ArrowUp /> },
     { id: "go:/apps/install", label: t("apps.install.title"), icon: <Plus /> },
   )
+  go.splice(go.findIndex((c) => c.id === "go:/phone") + 1, 0, {
+    id: "go:/phone/screen",
+    label: t("apps.phone.screen.title"),
+    icon: <Smartphone />,
+  })
   const actions: PaletteCommand[] = [{ id: "signout", label: t("commands.signOut") }]
   return (
     <CommandPalette

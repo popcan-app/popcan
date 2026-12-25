@@ -103,7 +103,7 @@ These go to `/etc/popcan-memory.conf`, which `popcan-memory` reads at every boot
 
 `POPCAN_TLS=1` also publishes port 443 for the address under `cans.page`. A later run without `POPCAN_TLS` keeps it, `POPCAN_TLS=0` closes it. `POPCAN_IMAGE` picks another image (a version tag such as `ghcr.io/popcan-app/popcan:0.1.0`, or a local build). Without it a new install takes `ghcr.io/popcan-app/popcan:latest` or, until the first release exists, `ghcr.io/popcan-app/popcan:main`, the newest state of development, and says so; an install that is there keeps the image it runs. One that started on `main` stays on it until you name another.
 
-Open the printed link within 24 hours, choose your name and password, then start the phone in Apps › The phone. The first start takes a few minutes while the device image finishes downloading.
+Open the printed link within 24 hours, choose your name and password, then start the phone on the Phone page. The first start takes a few minutes while the device image finishes downloading.
 
 The panel speaks plain HTTP. Across the internet, use an SSH tunnel (listen on `127.0.0.1:8080`, then `ssh -L 8080:127.0.0.1:8080 <host>`), a VPN, your own domain with TLS, or switch on "Address under cans.page" in Settings → popcan.app link for a name under `cans.page` with its own certificate (install with `POPCAN_TLS=1` and forward port 443 to this host). Passkeys need HTTPS. [ACCESS.md](ACCESS.md) has the setup for Caddy, nginx and a tunnel, the check of it, and how to connect claude.ai.
 

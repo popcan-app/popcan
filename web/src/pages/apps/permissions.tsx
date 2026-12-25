@@ -197,7 +197,7 @@ export function PermissionsTab({ row, phone, stamp, reload }: TabProps) {
             label={t("apps.rules.every")}
             description={t("apps.rules.everyText")}
             action={t("common.action.open")}
-            href="/agent"
+            href="/settings/agents"
           />
           {copy ? (
             <LinkRow

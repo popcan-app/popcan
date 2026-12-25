@@ -1,18 +1,12 @@
 import { Button, Callout, LoadError, RadioGroup, RadioGroupItem, Skeleton } from "@popcan/ui"
 import { useState } from "react"
-import {
-  storeAccessGet,
-  storeAccessSet,
-  storeAccessSignInEnd,
-  type AppOverview,
-  type Device,
-} from "../../../api/api.gen"
-import { t } from "../../../i18n"
-import { kitProps } from "../../../i18n/kit.gen"
-import { useQuery } from "../../../lib/use-query"
-import { accessChoices, accessFailed, accessOf, accessValue } from "../../store-access-model"
-import { ErrorLine, useAct } from "../../../lib/act"
-import { Title, useReloadOn } from "../parts"
+import { storeAccessGet, storeAccessSet, storeAccessSignInEnd, type AppOverview, type Device } from "../../api/api.gen"
+import { t } from "../../i18n"
+import { kitProps } from "../../i18n/kit.gen"
+import { useQuery } from "../../lib/use-query"
+import { accessChoices, accessFailed, accessOf, accessValue } from "../store-access-model"
+import { ErrorLine, useAct } from "../../lib/act"
+import { Title, useReloadOn } from "../apps/parts"
 import { SignInScreen } from "./sign-in-screen"
 
 const LOOK_MS = 2_000

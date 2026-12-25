@@ -169,7 +169,7 @@ export default function Page() {
     soon.reload()
     sources.reload()
   }
-  const phoneLabel = t("shell.section.devices")
+  const phoneLabel = t("shell.section.phone")
   const visible = (items: readonly CalendarEventItem[]) => items.filter((e) => !hidden.has(sourceKey(e)))
   const shown = visible(range.data?.events ?? [])
   const events = shown.map((e) => toEvent(e, phoneLabel))

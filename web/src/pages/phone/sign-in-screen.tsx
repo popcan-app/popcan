@@ -1,9 +1,9 @@
 import { DeviceStage, StageOverlay } from "@popcan/ui"
-import type { Device, GoogleSignIn } from "../../../api/api.gen"
-import { t } from "../../../i18n"
-import { kitProps } from "../../../i18n/kit.gen"
-import { useDeviceStream } from "../../../lib/device-stream"
-import { DeviceScreen } from "../../device-screen"
+import type { Device, GoogleSignIn } from "../../api/api.gen"
+import { t } from "../../i18n"
+import { kitProps } from "../../i18n/kit.gen"
+import { useDeviceStream } from "../../lib/device-stream"
+import { DeviceScreen } from "../device-screen"
 
 export function SignInScreen({ signIn, device, label }: { signIn: GoogleSignIn; device: Device; label: string }) {
   const stream = useDeviceStream(signIn.display, true, device.features.includes("screen"))

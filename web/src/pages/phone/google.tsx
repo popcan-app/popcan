@@ -8,13 +8,13 @@ import {
   type AppOverview,
   type Device,
   type GoogleAccounts,
-} from "../../../api/api.gen"
-import { t } from "../../../i18n"
-import { kitProps } from "../../../i18n/kit.gen"
-import { useQuery } from "../../../lib/use-query"
-import { arrived } from "../../agreements-model"
-import { ErrorLine, useAct } from "../../../lib/act"
-import { Title, useReloadOn } from "../parts"
+} from "../../api/api.gen"
+import { t } from "../../i18n"
+import { kitProps } from "../../i18n/kit.gen"
+import { useQuery } from "../../lib/use-query"
+import { arrived } from "../agreements-model"
+import { ErrorLine, useAct } from "../../lib/act"
+import { Title, useReloadOn } from "../apps/parts"
 import { Confirm } from "./parts"
 import { SignInScreen } from "./sign-in-screen"
 

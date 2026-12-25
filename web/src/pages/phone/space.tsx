@@ -8,17 +8,17 @@ import {
   type AppRow,
   type DeviceAppSize,
   type DiskBreakdown as DiskBreakdownData,
-} from "../../../api/api.gen"
-import { t } from "../../../i18n"
-import { kitProps } from "../../../i18n/kit.gen"
-import { diskSegments, diskState } from "../../../lib/disk-model"
-import { sizeTotal } from "../../../lib/app-settings"
-import { storagePercent } from "../../../lib/devices-model"
-import { bytes } from "../../../lib/format"
-import { useQuery, type Query } from "../../../lib/use-query"
-import { appPath, errorText, iconless, nameOf, readAll } from "../../apps-model"
-import { ErrorLine } from "../../../lib/act"
-import { Page, Title, useReloadOn } from "../parts"
+} from "../../api/api.gen"
+import { t } from "../../i18n"
+import { kitProps } from "../../i18n/kit.gen"
+import { diskSegments, diskState } from "../../lib/disk-model"
+import { sizeTotal } from "../../lib/app-settings"
+import { storagePercent } from "../../lib/devices-model"
+import { bytes } from "../../lib/format"
+import { useQuery, type Query } from "../../lib/use-query"
+import { appPath, errorText, iconless, nameOf, readAll } from "../apps-model"
+import { ErrorLine } from "../../lib/act"
+import { Page, Title, useReloadOn } from "../apps/parts"
 import { NeedsPhone, PhoneHead, type PhoneProps } from "./parts"
 
 const AT_ONCE = 4

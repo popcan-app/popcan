@@ -33,6 +33,7 @@ import {
   type AppsView,
   type Filter,
 } from "../apps-model"
+import { PHONE_PATH } from "../phone-view"
 import { lookOf } from "./look"
 
 const updateIcon = <ArrowUp />
@@ -95,8 +96,7 @@ export function Rail({
       end={chevron}
       label={t("apps.phone.title")}
       description={overview ? phoneLine(overview.phone) : undefined}
-      selected={view.kind === "phone"}
-      onClick={() => navigate("/apps/phone")}
+      onClick={() => navigate(PHONE_PATH)}
     />
   )
   return (

@@ -28,6 +28,8 @@ func TestSettings(t *testing.T) {
 	}
 	tests := []struct{ key, val string }{
 		{"appearance.look", "pink"},
+		{"panel.openOn", "devices"},
+		{"panel.pinned", "mail,home"},
 		{"link.news", "yes"},
 		{"backups.keep", "0"},
 		{"backups.keep", "x"},
@@ -55,6 +57,11 @@ func TestSettings(t *testing.T) {
 	for k, v := range map[string]string{"network.speedTestUpload": "", "network.speedTestDownload": "http://192.0.2.10:8080/down"} {
 		if err := s.Set(ctx, k, v); err != nil || s.Get(ctx, k) != v {
 			t.Fatalf("%s: %v", k, err)
+		}
+	}
+	for _, v := range []string{"", "pages", "wallet,mail"} {
+		if err := s.Set(ctx, "panel.pinned", v); err != nil || s.Get(ctx, "panel.pinned") != v {
+			t.Fatalf("panel.pinned %q: %v", v, err)
 		}
 	}
 	if err := s.Set(ctx, "nope", "1"); !errors.Is(err, ErrUnknown) {

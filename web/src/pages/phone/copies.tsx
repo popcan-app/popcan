@@ -8,13 +8,13 @@ import {
   devicesSnapshotsRestore,
   type DeviceSnapshot,
   type PhoneWorkEnd,
-} from "../../../api/api.gen"
-import { t, type MessageKey } from "../../../i18n"
-import { kitProps } from "../../../i18n/kit.gen"
-import { dateTime } from "../../../lib/format"
-import { useQuery } from "../../../lib/use-query"
-import { ErrorLine, useAct } from "../../../lib/act"
-import { Page, useReloadOn } from "../parts"
+} from "../../api/api.gen"
+import { t, type MessageKey } from "../../i18n"
+import { kitProps } from "../../i18n/kit.gen"
+import { dateTime } from "../../lib/format"
+import { useQuery } from "../../lib/use-query"
+import { ErrorLine, useAct } from "../../lib/act"
+import { Page, useReloadOn } from "../apps/parts"
 import { Confirm, PhoneHead, type PhoneProps } from "./parts"
 
 const saveIcon = <Save />

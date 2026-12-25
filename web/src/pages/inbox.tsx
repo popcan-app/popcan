@@ -157,7 +157,7 @@ function Detail({
     return (
       <Empty icon={bellIcon} title={t("inbox.detail.empty.title")} description={t("inbox.detail.empty.description")} />
     )
-  const phoneLabel = t("shell.section.devices")
+  const phoneLabel = t("shell.section.phone")
   const run = (p: Promise<unknown>) => {
     setBusy(true)
     setError(undefined)
@@ -316,7 +316,7 @@ function Detail({
     )
   }
   const app = senderApp(item.senderKey)
-  const open = () => run(inboxOpen({ id: item.id }).then(() => navigate(app ? appPath(app) : "/apps/phone")))
+  const open = () => run(inboxOpen({ id: item.id }).then(() => navigate(app ? appPath(app) : "/phone")))
   const mutable = item.kind !== "approval" && item.kind !== "question" && item.kind !== "signin"
   return (
     <div className="grid max-w-190 min-w-0 gap-3 px-4.5 py-4">

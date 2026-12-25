@@ -23,13 +23,13 @@ import {
   devicesProfilesList,
   devicesProfilesRemove,
   type DeviceAndroidProfile,
-} from "../../../api/api.gen"
-import { t } from "../../../i18n"
-import { kitProps } from "../../../i18n/kit.gen"
-import { useQuery } from "../../../lib/use-query"
-import { ErrorLine, useAct } from "../../../lib/act"
-import { Page, useReloadOn } from "../parts"
-import { StorageNote } from "../storage-note"
+} from "../../api/api.gen"
+import { t } from "../../i18n"
+import { kitProps } from "../../i18n/kit.gen"
+import { useQuery } from "../../lib/use-query"
+import { ErrorLine, useAct } from "../../lib/act"
+import { Page, useReloadOn } from "../apps/parts"
+import { StorageNote } from "../apps/storage-note"
 import { Confirm, NeedsPhone, PhoneHead, type PhoneProps } from "./parts"
 
 const profileIcon = <Users />

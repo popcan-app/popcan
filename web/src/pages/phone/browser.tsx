@@ -1,9 +1,9 @@
 import { Button, Field, Input } from "@popcan/ui"
 import { useState } from "react"
-import { devicesBrowserClose, devicesBrowserOpen } from "../../../api/api.gen"
-import { t } from "../../../i18n"
-import { browserURL } from "../../../lib/devices-model"
-import { errorText } from "../../apps-model"
+import { devicesBrowserClose, devicesBrowserOpen } from "../../api/api.gen"
+import { t } from "../../i18n"
+import { browserURL } from "../../lib/devices-model"
+import { errorText } from "../apps-model"
 
 export function DeviceBrowser({ display }: { display: number }) {
   const [url, setUrl] = useState("")

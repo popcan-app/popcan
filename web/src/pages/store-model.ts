@@ -11,7 +11,8 @@ import type {
 import { locale, type MessageKey, t } from "../i18n"
 import type { Group, Level } from "../lib/app-settings"
 import { bytes, shortDate } from "../lib/format"
-import { appPath, failText, jobShare, jobText, lastFailure, phonePath } from "./apps-model"
+import { appPath, failText, jobShare, jobText, lastFailure } from "./apps-model"
+import { phonePath } from "./phone-view"
 
 export const FILE_SOURCE = "file"
 export const INSTALL_PATH = "/apps/install"

@@ -148,7 +148,7 @@ function ChatScreen({ device, display }: { device: Device; display: number }) {
         type="button"
         aria-label={t("agentp.screen.open", { name: device.name })}
         title={t("agentp.screen.hint")}
-        onClick={() => navigate(`/apps?display=${display}`)}
+        onClick={() => navigate(`/phone?display=${display}`)}
         style={stream.size ? { aspectRatio: `${stream.size.width} / ${stream.size.height}` } : undefined}
         className="relative flex aspect-[9/16] max-h-[60vh] w-full min-w-0 cursor-pointer items-center justify-center overflow-hidden rounded-lg bg-stage outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
       >

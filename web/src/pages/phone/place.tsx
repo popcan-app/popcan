@@ -1,11 +1,11 @@
 import { Button, Dialog, DialogContent, Field, Input } from "@popcan/ui"
 import { useState } from "react"
-import { devicesSettings, type DeviceLocation } from "../../../api/api.gen"
-import { t } from "../../../i18n"
-import { kitProps } from "../../../i18n/kit.gen"
-import { readPlace } from "../../../lib/devices-model"
-import { errorText } from "../../apps-model"
-import { ErrorLine } from "../../../lib/act"
+import { devicesSettings, type DeviceLocation } from "../../api/api.gen"
+import { t } from "../../i18n"
+import { kitProps } from "../../i18n/kit.gen"
+import { readPlace } from "../../lib/devices-model"
+import { errorText } from "../apps-model"
+import { ErrorLine } from "../../lib/act"
 
 export function PlaceDialog({
   current,

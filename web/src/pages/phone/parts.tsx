@@ -1,12 +1,13 @@
 import { AppHeader, Button, Dialog, DialogContent, Skeleton } from "@popcan/ui"
 import { type ReactNode } from "react"
-import type { AppOverview, Device, DevicePrefs, DevicePrefsPatch } from "../../../api/api.gen"
-import { t } from "../../../i18n"
-import { kitProps } from "../../../i18n/kit.gen"
-import { navigate } from "../../../lib/router"
-import { phonePath, phoneTrouble } from "../../apps-model"
-import { ErrorLine } from "../../../lib/act"
-import { PhoneNotice } from "../parts"
+import type { AppOverview, Device, DevicePrefs, DevicePrefsPatch } from "../../api/api.gen"
+import { t } from "../../i18n"
+import { kitProps } from "../../i18n/kit.gen"
+import { navigate } from "../../lib/router"
+import { phoneTrouble } from "../apps-model"
+import { phonePath } from "../phone-view"
+import { ErrorLine } from "../../lib/act"
+import { PhoneNotice } from "../apps/parts"
 
 export interface PhoneProps {
   device: Device

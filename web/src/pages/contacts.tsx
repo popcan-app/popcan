@@ -208,7 +208,7 @@ interface CallLines {
 }
 
 export function PeopleTab({ sync, focus, calls }: { sync?: ContactSyncStatus; focus?: string; calls: CallLines }) {
-  const phoneLabel = t("shell.section.devices")
+  const phoneLabel = t("shell.section.phone")
   const { dial } = usePhone()
   const [query, setQuery] = useState("")
   const [selected, setSelected] = useState<string>()
@@ -639,7 +639,7 @@ function Picker({
       <DialogContent
         {...kitProps.dialogContent}
         title={t("contacts.pick.title", { app: row.app.label })}
-        description={t("contacts.pick.description", { device: t("shell.section.devices") })}
+        description={t("contacts.pick.description", { device: t("shell.section.phone") })}
       >
         <div className="grid gap-3">
           <SettingsGroup title={t("contacts.pick.labels")}>
@@ -690,7 +690,7 @@ function useApps(enabled: boolean) {
 }
 
 function auditText(e: ContactAuditEntry): string {
-  const phoneLabel = t("shell.section.devices")
+  const phoneLabel = t("shell.section.phone")
   const who =
     e.kind === "owner"
       ? t("contacts.audit.owner")
@@ -769,7 +769,7 @@ function AccessTab({ sync: status, reload }: { sync?: ContactSyncStatus; reload:
   const [note, setNote] = useState<string>()
   const [picking, setPicking] = useState<AppRow>()
   const [audit, setAudit] = useState(false)
-  const phoneLabel = t("shell.section.devices")
+  const phoneLabel = t("shell.section.phone")
   const canVisibility = Boolean(status?.visibility && status?.connected)
   const available = Boolean(status?.available)
   const { apps, set: setApps, reload: reloadApps } = useApps(canVisibility)

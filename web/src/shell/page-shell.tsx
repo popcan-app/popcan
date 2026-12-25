@@ -28,11 +28,11 @@ import { t } from "../i18n"
 import { attempt } from "../lib/act"
 import { useDocumentTitle } from "../lib/document-title"
 import { clock } from "../lib/format"
-import { sidebarWidth as prefSidebarWidth } from "../lib/prefs"
+import { DEFAULT_SIDEBAR, sidebarWidth as prefSidebarWidth } from "../lib/prefs"
 import { navigate } from "../lib/router"
 import { useDebounced } from "../lib/use-debounced"
 import { openCommandPalette } from "./commands"
-import { SECTION_GROUPS, sectionOf, type Section, type SectionId } from "./sections"
+import { sectionOf, sectionsIn, type Placement, type Section, type SectionId } from "./sections"
 import { connectionOf, useShellStatus, type Connection } from "./status"
 import { kitProps } from "../i18n/kit.gen"
 
@@ -68,12 +68,14 @@ function NavItem({ section, current, count }: { section: Section; current: boole
   )
 }
 
+const PLACEMENTS: readonly Placement[] = ["main", "yours", "tasks", "develop", "phoneSetup", "account"]
+
 function Navigation({ current, counts }: { current: SectionId; counts: Record<string, number> }) {
   return (
     <SourceList label={t("shell.nav.label")} highlightOnFocus>
-      {SECTION_GROUPS.map((group, index) => (
-        <SourceListGroup key={group.labelKey ?? index} label={group.labelKey ? t(group.labelKey) : undefined}>
-          {group.sections.map((s) => (
+      {PLACEMENTS.map((placement) => (
+        <SourceListGroup key={placement} label={placement === "main" ? undefined : t(`shell.group.${placement}`)}>
+          {sectionsIn(placement).map((s) => (
             <NavItem key={s.id} section={s} current={s.id === current} count={counts[s.id] ?? 0} />
           ))}
         </SourceListGroup>
@@ -113,11 +115,11 @@ function Activity({ live, queued, scheduled }: { live: Run[]; queued: Run[]; sch
               key={r.id}
               skill={r.skill}
               agent={r.agent}
-              device={r.profile ? t("devices.profiles.user", { id: r.profile }) : t("shell.section.devices")}
+              device={r.profile ? t("devices.profiles.user", { id: r.profile }) : t("shell.section.phone")}
               app={r.app ? { name: r.app, icon: runIcon(r) } : undefined}
               steps={r.steps}
               totalSteps={r.total || undefined}
-              onWatch={() => navigate(`/apps?display=${r.display}`)}
+              onWatch={() => navigate(`/phone?display=${r.display}`)}
             />
           ))}
         </LiveRunStack>
@@ -248,7 +250,13 @@ export function PageShell({
       <AppWindow
         {...kitProps.appWindow}
         sidebar={sidebar}
-        sidebarSize={{ width: sidebarWidth, onWidthChange: setSidebarWidth, min: 220, max: 380, defaultWidth: 276 }}
+        sidebarSize={{
+          width: sidebarWidth,
+          onWidthChange: setSidebarWidth,
+          min: 220,
+          max: 380,
+          defaultWidth: DEFAULT_SIDEBAR,
+        }}
         toolbar={toolbar}
         inspector={inspector}
         inspectorLabel={inspectorLabel}

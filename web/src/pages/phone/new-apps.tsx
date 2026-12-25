@@ -1,11 +1,11 @@
 import { Callout, SettingsGroup, SettingsRow, Skeleton, Switch } from "@popcan/ui"
 import { useState } from "react"
-import { devicesPrefsUpdate } from "../../../api/api.gen"
-import { t } from "../../../i18n"
-import { GROUPS, listOf, SPECIALS, toggled } from "../../../lib/app-settings"
-import { useSettings } from "../../../lib/settings"
-import { ErrorLine, useAct } from "../../../lib/act"
-import { Page } from "../parts"
+import { devicesPrefsUpdate } from "../../api/api.gen"
+import { t } from "../../i18n"
+import { GROUPS, listOf, SPECIALS, toggled } from "../../lib/app-settings"
+import { useSettings } from "../../lib/settings"
+import { ErrorLine, useAct } from "../../lib/act"
+import { Page } from "../apps/parts"
 import { PhoneHead, type PhoneProps } from "./parts"
 
 export function NewAppsPage({ prefs, reload }: PhoneProps) {

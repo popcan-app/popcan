@@ -59,38 +59,21 @@ import type { RouteProps } from "../routes"
 import { PageShell } from "../shell/page-shell"
 import { useShellStatus } from "../shell/status"
 import { Access, Security } from "./settings-account"
+import { AgentLinks } from "./settings-agents"
 import { panelAddressOk } from "./settings-address-model"
 import { ConnectClaude } from "./settings-claude"
 import { Accessibility, Voice } from "./settings-accessibility"
 import { Integrations } from "./settings-integrations"
 import { ParallelJobs } from "./settings-parallel"
 import { Choice, Mono, Muted, Seg, TextSetting, Toggle } from "./settings-parts"
-import { supportedZones, timeZones } from "./settings-model"
+import { supportedZones, timeZones, type SettingsTab } from "./settings-model"
 import { Weather } from "./settings-weather"
 import { Network, Notify, PopcanLink, Privacy, Storage } from "./settings-system"
 import { Upkeep } from "./settings-upkeep"
 import { Trademarks } from "./trademarks"
 
-type CategoryId =
-  | "general"
-  | "appearance"
-  | "accessibility"
-  | "voice"
-  | "security"
-  | "access"
-  | "claude"
-  | "network"
-  | "notify"
-  | "storage"
-  | "upkeep"
-  | "privacy"
-  | "integrations"
-  | "link"
-  | "danger"
-  | "about"
-
 interface Category extends SettingsSectionItem {
-  id: CategoryId
+  id: SettingsTab
   keywords: string
   intro?: string
 }
@@ -138,6 +121,13 @@ function categories(): Category[] {
       icon: <Mic />,
       keywords: t("settings.nav.voice.keywords"),
       intro: t("settings.nav.voice.intro"),
+    },
+    {
+      id: "agents",
+      label: t("settings.nav.agents.label"),
+      icon: <Bot />,
+      keywords: t("settings.nav.agents.keywords"),
+      intro: t("settings.nav.agents.intro"),
     },
     {
       id: "security",
@@ -303,7 +293,7 @@ function General({ s }: { s: Settings }) {
             onChange={panel("panel.openOn")}
             options={[
               ["overview", t("settings.general.openOn.overview")],
-              ["devices", t("settings.general.openOn.devices")],
+              ["phone", t("settings.general.openOn.phone")],
               ["inbox", t("settings.general.openOn.inbox")],
               ["last", t("settings.general.openOn.lastPage")],
             ]}
@@ -598,7 +588,7 @@ function LicenceList() {
   )
 }
 
-function Body({ id, s, now }: { id: CategoryId; s: Settings; now: number }) {
+function Body({ id, s, now }: { id: SettingsTab; s: Settings; now: number }) {
   switch (id) {
     case "general":
       return <General s={s} />
@@ -608,6 +598,8 @@ function Body({ id, s, now }: { id: CategoryId; s: Settings; now: number }) {
       return <Accessibility s={s} />
     case "voice":
       return <Voice s={s} />
+    case "agents":
+      return <AgentLinks />
     case "security":
       return <Security s={s} now={now} />
     case "access":
@@ -649,9 +641,9 @@ export default function Page({ match }: RouteProps) {
   const tab = match.params.tab ?? "general"
   const current = visible.find((c) => c.id === tab) ?? visible[0]
   const links = [
-    { id: "backups", label: t("settings.links.backups"), icon: <HardDriveDownload /> },
-    { id: "apps/phone/new-apps", label: t("apps.phone.newApps.title"), icon: <Smartphone /> },
-    { id: "stash", label: t("settings.links.vault"), icon: <KeyRound /> },
+    { id: "/backups", label: t("settings.links.backups"), icon: <HardDriveDownload /> },
+    { id: "/phone/new-apps", label: t("apps.phone.newApps.title"), icon: <Smartphone /> },
+    { id: "/stash", label: t("settings.links.vault"), icon: <KeyRound /> },
   ]
   return (
     <PageShell
@@ -680,7 +672,7 @@ export default function Page({ match }: RouteProps) {
         description={current?.intro}
         links={links}
         linksLabel={t("settings.links.label")}
-        onLinkClick={(id) => navigate(`/${id}`)}
+        onLinkClick={navigate}
       >
         {s.error && !s.ready ? <LoadError {...kitProps.loadError} onRetry={s.reload} /> : null}
         {current ? (

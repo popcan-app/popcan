@@ -63,7 +63,7 @@ function badgeOf(m: MailMessageSummary): ReactNode {
 
 function codeSource(c: Code): string {
   if (c.source === "sms") return t("mailp.code.sms", { sender: c.sender })
-  return t("mailp.code.app", { app: c.sender || c.app || "?", device: t("shell.section.devices") })
+  return t("mailp.code.app", { app: c.sender || c.app || "?", device: t("shell.section.phone") })
 }
 
 function LiveCode({ code, source }: { code: Code; source: string }) {

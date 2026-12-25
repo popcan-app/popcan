@@ -28,26 +28,15 @@ import {
   deviceStop,
   type AppOverview,
   type DevicePrefsPatch,
-} from "../../../api/api.gen"
-import { t } from "../../../i18n"
-import { kitProps } from "../../../i18n/kit.gen"
-import { bytes, dateTime } from "../../../lib/format"
-import { navigate } from "../../../lib/router"
-import { useQuery } from "../../../lib/use-query"
-import {
-  errorText,
-  faultText,
-  hasFault,
-  LIST_PATH,
-  needsStart,
-  phoneLine,
-  phonePath,
-  phoneTrouble,
-  troubleText,
-  type PhonePart,
-} from "../../apps-model"
-import { ErrorLine, useAct } from "../../../lib/act"
-import { Columns, Page, Title, useReloadOn } from "../parts"
+} from "../../api/api.gen"
+import { t } from "../../i18n"
+import { kitProps } from "../../i18n/kit.gen"
+import { bytes, dateTime } from "../../lib/format"
+import { useQuery } from "../../lib/use-query"
+import { errorText, faultText, hasFault, needsStart, phoneLine, phoneTrouble, troubleText } from "../apps-model"
+import { phonePath, type PhonePart } from "../phone-view"
+import { ErrorLine, useAct } from "../../lib/act"
+import { Columns, Page, Title, useReloadOn } from "../apps/parts"
 import { CameraInput } from "./camera"
 import { CopiesPage, copyTime } from "./copies"
 import { LogsPage } from "./logs"
@@ -132,12 +121,7 @@ function Main({ device, overview, live, prefs, prefsError, setPrefs, reload }: P
       : undefined
   return (
     <>
-      <AppHeader
-        {...kitProps.appHeader}
-        title={t("apps.phone.title")}
-        subtitle={phoneLine(overview.phone)}
-        back={{ onClick: () => navigate(LIST_PATH) }}
-      />
+      <AppHeader {...kitProps.appHeader} title={t("apps.phone.title")} subtitle={phoneLine(overview.phone)} />
       <Page>
         {trouble && busy !== "update" && !device.work ? (
           <Callout
@@ -388,11 +372,7 @@ export function PhonePages({
     const failed = (device.error && !device.data) || (lost && !overview)
     return (
       <>
-        <AppHeader
-          {...kitProps.appHeader}
-          title={t("apps.phone.title")}
-          back={{ onClick: () => navigate(LIST_PATH) }}
-        />
+        <AppHeader {...kitProps.appHeader} title={t("apps.phone.title")} />
         <Page>
           {failed ? (
             <LoadError {...kitProps.loadError} onRetry={again} />

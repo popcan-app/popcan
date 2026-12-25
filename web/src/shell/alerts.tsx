@@ -5,7 +5,7 @@ import { t } from "../i18n"
 import { freshAlerts, stillFlash, VIBRATION, visualAlertsOn, type Shown } from "../lib/alerts"
 import { ringingCall } from "../lib/phone"
 import { navigate } from "../lib/router"
-import { phonePath } from "../pages/apps-model"
+import { phonePath } from "../pages/phone-view"
 import { usePhone } from "./phone"
 import { useShellStatus } from "./status"
 

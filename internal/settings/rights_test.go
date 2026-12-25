@@ -17,7 +17,7 @@ var tokenKeys = []string{
 	"link.achievements", "link.enabled", "link.hosting", "link.news",
 	"mcp.enabled",
 	"network.speedTestDownload", "network.speedTestUpload", "notify.apps", "notify.failed",
-	"panel.language", "panel.openOn", "panel.shortcuts", "panel.timeFormat", "panel.weekStart",
+	"panel.language", "panel.openOn", "panel.pinned", "panel.shortcuts", "panel.timeFormat", "panel.weekStart",
 	"retention.artifactRuns", "retention.diskPercent", "retention.runDays",
 	"screen.agentFps", "screen.viewerFps", "server.name", "server.ownerName", "server.timeZone",
 	"usage.cacheWarnBelow", "usage.monthlyBudgetUsd", "usage.prices",
