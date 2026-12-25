@@ -3972,6 +3972,19 @@ These details were decided by the agent and may be revisited.
 - **A notice about a waiting version of a shared page** has a button that opens the version.
 - **Not verified**: the panel in a browser, on a phone and with a screen reader.
 
+## 354. The pinned uid of the helper app belongs to the phone's data (2026-12-25, amends 33, 262)
+
+These details were decided by the agent and may be revisited.
+
+- **The pin counts for the data it was taken from.** Android gives the helper app its uid when the data is made, so new data may have another. The data volume carries a random name in a label, `devices.data_id` holds the name the pin belongs to, and the pin goes when they differ. Only whoever controls the container engine can make another volume; nothing in the phone can. A restart, an update of the image and new containers on the old volume keep the pin. When the engine cannot tell the name, the server does not connect and asks again.
+- **After a restore of the server the backup's pin may stay**, as 262 says: it counts if the phone here is the one the backup is of, and goes at the first connection if not. Rejected: clearing it at every restore, because a phone that lost only its server would then be learned again with apps on it.
+- **A copy of the phone carries the uid of its data** in a label of its volume, and a restore of it, also the way back of a failed update, brings that uid back. A copy without one, made before the server first reached the phone or before this change, is learned at the next connection.
+- **What else belongs to the data goes with it**: which contacts the phone holds under which local number, the apps last seen and the notifications already taken over. Without this a contact of the new phone could be taken for an edit of another contact. After a restore of the server these are read again as well. Restoring a copy reads the contacts again.
+- **What the owner chose stays**: permissions, network rules, mutes, agreements and logins. Profiles seen before stay noted too, so that those a new phone lacks are forgotten as in 352.
+- **A phone that is about to start has no fault.** An end of its container counts only once the server has taken the phone up, and a failed download no longer once the image is here.
+- **The server joins the phone's network before it connects.** A new server container was not in that network yet, and the first connection waited for its limit of 20 seconds.
+- **Not verified**: a real phone, a real move, and the time after `popcan-server` on a real machine.
+
 ## 355. One download of the phone's Android, and what a broken one keeps (2026-12-25, amends 292, 335)
 
 These details were decided by the agent and may be revisited.

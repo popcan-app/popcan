@@ -53,7 +53,7 @@ func TestASnapshotKnowsItsSizeWhenTheCopierTellsIt(t *testing.T) {
 				t.Fatal(err)
 			}
 			began := time.Now()
-			s, err := p.CreateSnapshot(t.Context(), "dsize", "v1")
+			s, err := p.CreateSnapshot(t.Context(), "dsize", "v1", nil)
 			if err != nil || s.Size != c.want {
 				t.Fatalf("size %d, want %d: %v", s.Size, c.want, err)
 			}

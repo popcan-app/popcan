@@ -115,11 +115,13 @@ func RunWith(t *testing.T, factory func(t *testing.T) devices.Provider, o Option
 			}
 			_, err := p.Get(c, id)
 			check("get", err)
+			_, err = p.DataID(c, id)
+			check("data", err)
 			check("start", p.Start(c, id))
 			check("stop", p.Stop(c, id))
 			check("delete", p.Delete(c, id))
 			check("update", p.Update(c, id, devices.Resources{}))
-			_, err = p.CreateSnapshot(c, id, "x")
+			_, err = p.CreateSnapshot(c, id, "x", nil)
 			check("snapshot", err)
 			_, err = p.ListSnapshots(c, id)
 			check("snapshots", err)
@@ -161,7 +163,7 @@ func RunWith(t *testing.T, factory func(t *testing.T) devices.Provider, o Option
 				t.Fatal("no running event")
 			}
 		}
-		if _, err := p.CreateSnapshot(c, s.ID, "live"); !errors.Is(err, devices.ErrState) {
+		if _, err := p.CreateSnapshot(c, s.ID, "live", nil); !errors.Is(err, devices.ErrState) {
 			t.Fatalf("snapshot of a running device: %v", err)
 		}
 		if err := p.Stop(c, s.ID); err != nil {
@@ -171,10 +173,10 @@ func RunWith(t *testing.T, factory func(t *testing.T) devices.Provider, o Option
 			t.Fatalf("second stop: %v", err)
 		}
 		waitState(t, p, s.ID, devices.Stopped)
-		if _, err := p.CreateSnapshot(c, s.ID, "bad\nname"); !errors.Is(err, devices.ErrInvalid) {
+		if _, err := p.CreateSnapshot(c, s.ID, "bad\nname", nil); !errors.Is(err, devices.ErrInvalid) {
 			t.Fatalf("hostile snapshot name: %v", err)
 		}
-		snap, err := p.CreateSnapshot(c, s.ID, "Before update")
+		snap, err := p.CreateSnapshot(c, s.ID, "Before update", nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -207,6 +209,58 @@ func RunWith(t *testing.T, factory func(t *testing.T) devices.Provider, o Option
 		}
 	})
 
+	t.Run("the name of the data", func(t *testing.T) {
+		p := factory(t)
+		c := ctx(t)
+		s := spec("data")
+		name := func() string {
+			t.Helper()
+			id, err := p.DataID(c, s.ID)
+			if err != nil || id == "" {
+				t.Fatalf("%q %v", id, err)
+			}
+			return id
+		}
+		if _, err := p.Create(c, s); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = p.Delete(context.Background(), s.ID) })
+		first := name()
+		peer := uint32(10028)
+		one, err := p.CreateSnapshot(c, s.ID, "with", &peer)
+		if err != nil || one.Peer == nil || *one.Peer != peer {
+			t.Fatalf("%+v %v", one, err)
+		}
+		two, err := p.CreateSnapshot(c, s.ID, "without", nil)
+		if err != nil || two.Peer != nil {
+			t.Fatalf("%+v %v", two, err)
+		}
+		list, err := p.ListSnapshots(c, s.ID)
+		if err != nil || len(list) != 2 {
+			t.Fatalf("%+v %v", list, err)
+		}
+		for _, x := range list {
+			if (x.Peer != nil) != (x.ID == one.ID) || x.Peer != nil && *x.Peer != peer {
+				t.Fatalf("%+v", x)
+			}
+		}
+		if err := errors.Join(p.Update(c, s.ID, devices.Resources{CPUMillis: 1500, MemoryMiB: 3072}), p.RestoreSnapshot(c, s.ID, one.ID)); err != nil {
+			t.Fatal(err)
+		}
+		if name() != first {
+			t.Fatal("the same data has another name")
+		}
+		if err := p.Delete(c, s.ID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := p.Create(c, s); err != nil {
+			t.Fatal(err)
+		}
+		if name() == first {
+			t.Fatal("new data has the old name")
+		}
+	})
+
 	t.Run("update and delete", func(t *testing.T) {
 		p := factory(t)
 		c := ctx(t)
@@ -224,7 +278,7 @@ func RunWith(t *testing.T, factory func(t *testing.T) devices.Provider, o Option
 		if err := p.Update(c, s.ID, devices.Resources{MemoryMiB: 10}); !errors.Is(err, devices.ErrInvalid) {
 			t.Fatal(err)
 		}
-		if _, err := p.CreateSnapshot(c, s.ID, "keep"); err != nil {
+		if _, err := p.CreateSnapshot(c, s.ID, "keep", nil); err != nil {
 			t.Fatal(err)
 		}
 		if err := p.Delete(c, s.ID); err != nil {

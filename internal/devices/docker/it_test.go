@@ -157,7 +157,7 @@ func TestITBootAndDrive(t *testing.T) {
 	if err := p.Stop(ctx, "itboot"); err != nil {
 		t.Fatal(err)
 	}
-	snap, err := p.CreateSnapshot(ctx, "itboot", "after first boot")
+	snap, err := p.CreateSnapshot(ctx, "itboot", "after first boot", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

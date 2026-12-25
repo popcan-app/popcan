@@ -170,7 +170,7 @@ func TestAPhoneTheBackupDoesNotKnowComesBackWhole(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantPhone(t, st, "running")
-	if _, err := st.DB.ExecContext(t.Context(), `UPDATE devices SET name = 'Mine', cpu_millis = 2000, memory_mib = 4096, identity = '{"model":"Test"}', updated_at = 9, peer_uid = 10026`); err != nil {
+	if _, err := st.DB.ExecContext(t.Context(), `UPDATE devices SET name = 'Mine', cpu_millis = 2000, memory_mib = 4096, identity = '{"model":"Test"}', updated_at = 9, peer_uid = 10026, data_id = 'dmine'`); err != nil {
 		t.Fatal(err)
 	}
 	before, err := st.Q.GetDevice(t.Context(), fleet.PhoneID)

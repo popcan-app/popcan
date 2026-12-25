@@ -30,9 +30,9 @@ func (p *dyingProvider) die(at string) {
 	}
 }
 
-func (p *dyingProvider) CreateSnapshot(ctx context.Context, id, name string) (devices.Snapshot, error) {
+func (p *dyingProvider) CreateSnapshot(ctx context.Context, id, name string, peer *uint32) (devices.Snapshot, error) {
 	p.die("before the copy")
-	s, err := p.Provider.CreateSnapshot(ctx, id, name)
+	s, err := p.Provider.CreateSnapshot(ctx, id, name, peer)
 	p.die("in the copy")
 	return s, err
 }

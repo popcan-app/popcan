@@ -448,7 +448,7 @@ func TestFailures(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.copyStatus = 1
-	if _, err := p.CreateSnapshot(ctx, "dcopy", "broken"); !errors.Is(err, devices.ErrUnavailable) {
+	if _, err := p.CreateSnapshot(ctx, "dcopy", "broken", nil); !errors.Is(err, devices.ErrUnavailable) {
 		t.Fatal(err)
 	}
 	if s, _ := p.ListSnapshots(ctx, "dcopy"); len(s) != 0 {
@@ -467,7 +467,7 @@ func TestSnapshotCopiesData(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.content["popcan-dsnap-data"]["app"] = "v1"
-	s, err := p.CreateSnapshot(ctx, "dsnap", "v1")
+	s, err := p.CreateSnapshot(ctx, "dsnap", "v1", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

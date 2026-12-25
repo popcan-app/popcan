@@ -141,7 +141,7 @@ func TestDiskUsage(t *testing.T) {
 		}
 	}
 	p.SetDataUsage("deva", 100)
-	if _, err := p.CreateSnapshot(ctx, "deva", "one"); err != nil {
+	if _, err := p.CreateSnapshot(ctx, "deva", "one", nil); err != nil {
 		t.Fatal(err)
 	}
 	p.SetImageUsage([]devices.ImageDisk{{Role: devices.ImageDevice, Bytes: 7}})

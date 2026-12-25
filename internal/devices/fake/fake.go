@@ -28,6 +28,7 @@ type device struct {
 	d     devices.Device
 	token string
 	data  deviceapitest.State
+	id    string
 	dev   *deviceapitest.Server
 	srv   *http.Server
 	snaps map[string]snapshot
@@ -36,6 +37,7 @@ type device struct {
 type Provider struct {
 	mu      sync.Mutex
 	devs    map[string]*device
+	lost    map[string]*device
 	subs    map[chan devices.Event]struct{}
 	now     func() time.Time
 	seq     int
@@ -58,7 +60,7 @@ func New(now func() time.Time) *Provider {
 	if now == nil {
 		now = time.Now
 	}
-	return &Provider{devs: map[string]*device{}, subs: map[chan devices.Event]struct{}{}, now: now, initial: deviceapitest.Default, images: map[string]string{DefaultImage: DefaultImageID}, broken: map[string]bool{DefaultImageID: false}, usage: map[string]int64{}, imgUse: DefaultImageUsage()}
+	return &Provider{devs: map[string]*device{}, lost: map[string]*device{}, subs: map[chan devices.Event]struct{}{}, now: now, initial: deviceapitest.Default, images: map[string]string{DefaultImage: DefaultImageID}, broken: map[string]bool{DefaultImageID: false}, usage: map[string]int64{}, imgUse: DefaultImageUsage()}
 }
 
 func DefaultImageUsage() []devices.ImageDisk {
@@ -155,6 +157,17 @@ func (p *Provider) Create(_ context.Context, spec devices.Spec) (devices.Device,
 	}
 	if spec.Kind == devices.Tablet {
 		d.data.Displays[0].Width, d.data.Displays[0].Height, d.data.Displays[0].DPI = 1600, 2560, 320
+	}
+	if was := p.lost[spec.ID]; was != nil {
+		d.snaps = was.snaps
+		if was.id != "" {
+			d.data, d.id = was.data, was.id
+		}
+		delete(p.lost, spec.ID)
+	}
+	if d.id == "" {
+		p.seq++
+		d.id = fmt.Sprintf("d%06d", p.seq)
 	}
 	p.devs[spec.ID] = d
 	return clone(d.d), nil
@@ -272,6 +285,33 @@ func (p *Provider) Delete(_ context.Context, id string) error {
 	return nil
 }
 
+// Lose removes a device by hand, past the server: its containers, with data its data too. Its snapshots stay.
+func (p *Provider) Lose(id string, data bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	d := p.devs[id]
+	if d == nil {
+		return
+	}
+	p.stop(d)
+	delete(p.devs, id)
+	if data {
+		d.id = ""
+	}
+	p.lost[id] = d
+	p.emit(id, devices.Missing)
+}
+
+func (p *Provider) DataID(_ context.Context, id string) (string, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	d, err := p.get(id)
+	if err != nil {
+		return "", err
+	}
+	return d.id, nil
+}
+
 func (p *Provider) Update(_ context.Context, id string, r devices.Resources) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -286,7 +326,7 @@ func (p *Provider) Update(_ context.Context, id string, r devices.Resources) err
 	return nil
 }
 
-func (p *Provider) CreateSnapshot(_ context.Context, id, name string) (devices.Snapshot, error) {
+func (p *Provider) CreateSnapshot(_ context.Context, id, name string, peer *uint32) (devices.Snapshot, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	d, err := p.get(id)
@@ -303,7 +343,7 @@ func (p *Provider) CreateSnapshot(_ context.Context, id, name string) (devices.S
 		return devices.Snapshot{}, devices.ErrLimit
 	}
 	p.seq++
-	s := snapshot{meta: devices.Snapshot{ID: fmt.Sprintf("s%06d", p.seq), DeviceID: id, Name: name, Created: p.now()}, data: d.data}
+	s := snapshot{meta: devices.Snapshot{ID: fmt.Sprintf("s%06d", p.seq), DeviceID: id, Name: name, Created: p.now(), Peer: peer}, data: d.data}
 	d.snaps[s.meta.ID] = s
 	return s.meta, nil
 }

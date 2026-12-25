@@ -508,6 +508,7 @@ type Device struct {
 	Maintenance   string
 	OffAt         int64
 	OffRemindedAt int64
+	DataID        string
 }
 
 type DeviceCa struct {

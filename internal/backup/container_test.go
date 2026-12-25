@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/popcan-app/popcan/internal/deviceapi/deviceapitest"
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/devices/fake"
 	"github.com/popcan-app/popcan/internal/fleet"
@@ -50,6 +51,13 @@ func TestAfterABackupOfAnotherServerThePhoneCanBeReached(t *testing.T) {
 				}
 			}
 			put(thereToken, "there", true)
+			if err := errors.Join(
+				st.Q.ContactSyncDeviceEnsure(ctx, fleet.PhoneID),
+				st.Q.ContactSyncDeviceListed(ctx, db.ContactSyncDeviceListedParams{Listed: 1, Device: fleet.PhoneID}),
+				st.Q.PutDevicePackage(ctx, db.PutDevicePackageParams{Device: fleet.PhoneID, Package: "com.example.shop", Signers: "[]", SeenAt: 1}),
+			); err != nil {
+				t.Fatal(err)
+			}
 			it, err := svc.Create(ctx, "manual")
 			if err != nil {
 				t.Fatal(err)
@@ -67,6 +75,10 @@ func TestAfterABackupOfAnotherServerThePhoneCanBeReached(t *testing.T) {
 			if err != nil || r.SidecarToken != c.want || r.MemoryMib != int64(1024*len(c.ca)) || r.Name != "there" || r.Maintenance != "" {
 				t.Fatalf("%s: %+v %v", c.ca, r, err)
 			}
+			sync, err := st.Q.ContactSyncDeviceGet(ctx, fleet.PhoneID)
+			if apps, aerr := st.Q.HasDevicePackages(ctx, fleet.PhoneID); errors.Join(err, aerr) != nil || sync.Listed != 0 || apps != 0 {
+				t.Fatalf("the phone counts as holding what the backup's phone had: %+v %d %v %v", sync, apps, err, aerr)
+			}
 			if ca, err := st.Q.GetDeviceCA(ctx, fleet.PhoneID); err != nil || string(ca.CertPem) != c.ca || string(ca.KeyPem) != c.ca+" key" {
 				t.Fatalf("the CA is %q, want %q: %v", ca.CertPem, c.ca, err)
 			}
@@ -79,10 +91,12 @@ func TestAfterABackupOfAnotherServerThePhoneCanBeReached(t *testing.T) {
 func reach(t *testing.T, st *store.Store, c *clock, container string, runs bool) {
 	t.Helper()
 	ctx := t.Context()
-	if _, err := st.DB.ExecContext(ctx, "UPDATE devices SET peer_uid = NULL"); err != nil {
-		t.Fatal(err)
-	}
 	p := fake.New(c.now)
+	p.SetInitial(func() deviceapitest.State {
+		s, uid := deviceapitest.Default(), uint32(10030)
+		s.UID, s.SocketUID = &uid, &uid
+		return s
+	})
 	defer p.Close()
 	if _, err := p.Create(ctx, devices.Spec{ID: fleet.PhoneID, Name: "Phone", Kind: devices.Phone, SidecarToken: container}); err != nil {
 		t.Fatal(err)

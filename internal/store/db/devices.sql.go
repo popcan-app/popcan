@@ -45,7 +45,7 @@ func (q *Queries) CreateDevice(ctx context.Context, arg CreateDeviceParams) erro
 }
 
 const getDevice = `-- name: GetDevice :one
-SELECT id, name, kind, state, cpu_millis, memory_mib, identity, sidecar_token, created_at, updated_at, peer_uid, maintenance, off_at, off_reminded_at FROM devices WHERE id = ?
+SELECT id, name, kind, state, cpu_millis, memory_mib, identity, sidecar_token, created_at, updated_at, peer_uid, maintenance, off_at, off_reminded_at, data_id FROM devices WHERE id = ?
 `
 
 func (q *Queries) GetDevice(ctx context.Context, id string) (Device, error) {
@@ -66,6 +66,7 @@ func (q *Queries) GetDevice(ctx context.Context, id string) (Device, error) {
 		&i.Maintenance,
 		&i.OffAt,
 		&i.OffRemindedAt,
+		&i.DataID,
 	)
 	return i, err
 }
@@ -149,7 +150,7 @@ func (q *Queries) RenameDevice(ctx context.Context, arg RenameDeviceParams) erro
 }
 
 const setDeviceContainer = `-- name: SetDeviceContainer :exec
-UPDATE devices SET cpu_millis = ?, memory_mib = ?, identity = ?, sidecar_token = ?, peer_uid = ? WHERE id = ?
+UPDATE devices SET cpu_millis = ?, memory_mib = ?, identity = ?, sidecar_token = ?, peer_uid = ?, data_id = ? WHERE id = ?
 `
 
 type SetDeviceContainerParams struct {
@@ -158,6 +159,7 @@ type SetDeviceContainerParams struct {
 	Identity     string
 	SidecarToken string
 	PeerUid      sql.NullInt64
+	DataID       string
 	ID           string
 }
 
@@ -168,8 +170,37 @@ func (q *Queries) SetDeviceContainer(ctx context.Context, arg SetDeviceContainer
 		arg.Identity,
 		arg.SidecarToken,
 		arg.PeerUid,
+		arg.DataID,
 		arg.ID,
 	)
+	return err
+}
+
+const setDeviceCopyPeer = `-- name: SetDeviceCopyPeer :exec
+UPDATE devices SET peer_uid = ? WHERE id = ?
+`
+
+type SetDeviceCopyPeerParams struct {
+	PeerUid sql.NullInt64
+	ID      string
+}
+
+func (q *Queries) SetDeviceCopyPeer(ctx context.Context, arg SetDeviceCopyPeerParams) error {
+	_, err := q.db.ExecContext(ctx, setDeviceCopyPeer, arg.PeerUid, arg.ID)
+	return err
+}
+
+const setDeviceData = `-- name: SetDeviceData :exec
+UPDATE devices SET data_id = ?1, peer_uid = NULL WHERE id = ?2 AND data_id != ?1
+`
+
+type SetDeviceDataParams struct {
+	DataID string
+	ID     string
+}
+
+func (q *Queries) SetDeviceData(ctx context.Context, arg SetDeviceDataParams) error {
+	_, err := q.db.ExecContext(ctx, setDeviceData, arg.DataID, arg.ID)
 	return err
 }
 
@@ -203,16 +234,17 @@ func (q *Queries) SetDeviceOff(ctx context.Context, arg SetDeviceOffParams) erro
 }
 
 const setDevicePeerUID = `-- name: SetDevicePeerUID :exec
-UPDATE devices SET peer_uid = ? WHERE id = ? AND peer_uid IS NULL
+UPDATE devices SET peer_uid = ? WHERE id = ? AND data_id = ? AND peer_uid IS NULL
 `
 
 type SetDevicePeerUIDParams struct {
 	PeerUid sql.NullInt64
 	ID      string
+	DataID  string
 }
 
 func (q *Queries) SetDevicePeerUID(ctx context.Context, arg SetDevicePeerUIDParams) error {
-	_, err := q.db.ExecContext(ctx, setDevicePeerUID, arg.PeerUid, arg.ID)
+	_, err := q.db.ExecContext(ctx, setDevicePeerUID, arg.PeerUid, arg.ID, arg.DataID)
 	return err
 }
 

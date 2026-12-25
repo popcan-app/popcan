@@ -74,6 +74,8 @@ type Snapshot struct {
 	Created  time.Time
 	// Size is known only right after the copy, and then only when the copier told it; 0 otherwise.
 	Size int64
+	// Peer is the uid of the helper app in the copied data, as the server knew it; nil when it did not.
+	Peer *uint32
 }
 
 type Event struct {
@@ -89,7 +91,10 @@ type Provider interface {
 	Stop(ctx context.Context, id string) error
 	Delete(ctx context.Context, id string) error
 	Update(ctx context.Context, id string, r Resources) error
-	CreateSnapshot(ctx context.Context, id, name string) (Snapshot, error)
+	// DataID names the device's data. It stays while the data does, whatever happens to the containers, and nothing in
+	// the device can change it. Data from before there were names has none.
+	DataID(ctx context.Context, id string) (string, error)
+	CreateSnapshot(ctx context.Context, id, name string, peer *uint32) (Snapshot, error)
 	ListSnapshots(ctx context.Context, id string) ([]Snapshot, error)
 	RestoreSnapshot(ctx context.Context, id, snapshot string) error
 	DeleteSnapshot(ctx context.Context, id, snapshot string) error

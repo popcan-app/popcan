@@ -240,7 +240,7 @@ func TestACopyAndARestoreGoOnWithoutWhoAsked(t *testing.T) {
 
 type fullProvider struct{ *fake.Provider }
 
-func (fullProvider) CreateSnapshot(context.Context, string, string) (devices.Snapshot, error) {
+func (fullProvider) CreateSnapshot(context.Context, string, string, *uint32) (devices.Snapshot, error) {
 	return devices.Snapshot{}, devices.ErrUnavailable
 }
 
@@ -255,9 +255,9 @@ type deadAfterCopy struct {
 	stuck atomic.Bool
 }
 
-func (p *deadAfterCopy) CreateSnapshot(ctx context.Context, id, name string) (devices.Snapshot, error) {
+func (p *deadAfterCopy) CreateSnapshot(ctx context.Context, id, name string, peer *uint32) (devices.Snapshot, error) {
 	p.stuck.Store(true)
-	return p.Provider.CreateSnapshot(ctx, id, name)
+	return p.Provider.CreateSnapshot(ctx, id, name, peer)
 }
 
 func (p *deadAfterCopy) Start(ctx context.Context, id string) error {

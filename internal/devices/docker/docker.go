@@ -40,6 +40,8 @@ const (
 	labelImage    = "app.popcan.image"
 	labelCA       = "app.popcan.ca"
 	labelBinder   = "app.popcan.binder"
+	labelData     = "app.popcan.data"
+	labelPeer     = "app.popcan.peer"
 
 	envCA = "POPCAN_CA_CERTS"
 
@@ -665,6 +667,16 @@ func (p *Provider) hasVolume(ctx context.Context, e *engine, name string) bool {
 	return !errors.Is(err, errMissing)
 }
 
+func (p *Provider) DataID(ctx context.Context, id string) (string, error) {
+	if !devices.ValidID(id) {
+		return "", devices.ErrNotFound
+	}
+	_, e := p.config(ctx)
+	var v volumeInfo
+	err := e.do(ctx, http.MethodGet, "/volumes/"+url.PathEscape(dataVolume(id)), nil, nil, &v)
+	return v.Labels[labelData], mapErr(err)
+}
+
 func (p *Provider) createContainerRaw(ctx context.Context, e *engine, name string, cc containerConfig) error {
 	return e.do(ctx, http.MethodPost, "/containers/create", url.Values{"name": {name}}, cc, nil)
 }
@@ -744,7 +756,9 @@ func (p *Provider) Create(ctx context.Context, spec devices.Spec) (devices.Devic
 		m.Identity = map[string]string{}
 	}
 	left := p.hasVolume(ctx, e, dataVolume(m.ID))
-	err = p.createVolume(ctx, e, dataVolume(m.ID), m.labels(roleData))
+	data := m.labels(roleData)
+	data[labelData] = randomID("d")
+	err = p.createVolume(ctx, e, dataVolume(m.ID), data)
 	if err == nil {
 		err = p.createVolume(ctx, e, runVolume(m.ID), m.labels(roleRun))
 	}
@@ -1126,7 +1140,11 @@ func (p *Provider) snapshots(ctx context.Context, e *engine, id string) ([]devic
 			continue
 		}
 		created, _ := time.Parse(time.RFC3339, v.Labels[labelCreated])
-		out = append(out, devices.Snapshot{ID: sid, DeviceID: id, Name: v.Labels[labelSnapshot], Created: created})
+		s := devices.Snapshot{ID: sid, DeviceID: id, Name: v.Labels[labelSnapshot], Created: created}
+		if n, err := strconv.ParseUint(v.Labels[labelPeer], 10, 32); err == nil {
+			s.Peer = new(uint32(n))
+		}
+		out = append(out, s)
 	}
 	slices.SortFunc(out, func(a, b devices.Snapshot) int {
 		return cmp.Or(a.Created.Compare(b.Created), cmp.Compare(a.ID, b.ID))
@@ -1218,7 +1236,7 @@ func copied(said io.Reader) int64 {
 	return max(st.Bytes, 0)
 }
 
-func (p *Provider) CreateSnapshot(ctx context.Context, id, name string) (devices.Snapshot, error) {
+func (p *Provider) CreateSnapshot(ctx context.Context, id, name string, peer *uint32) (devices.Snapshot, error) {
 	if !devices.ValidID(id) {
 		return devices.Snapshot{}, devices.ErrNotFound
 	}
@@ -1237,9 +1255,12 @@ func (p *Provider) CreateSnapshot(ctx context.Context, id, name string) (devices
 	if len(existing) >= maxSnapshots {
 		return devices.Snapshot{}, devices.ErrLimit
 	}
-	s := devices.Snapshot{ID: randomID("s"), DeviceID: id, Name: name, Created: p.now().UTC().Truncate(time.Second)}
+	s := devices.Snapshot{ID: randomID("s"), DeviceID: id, Name: name, Created: p.now().UTC().Truncate(time.Second), Peer: peer}
 	vol := snapVolume(id, s.ID)
 	labels := map[string]string{labelDevice: id, labelRole: roleSnapshot, labelSnapshot: name, labelCreated: s.Created.Format(time.RFC3339)}
+	if peer != nil {
+		labels[labelPeer] = strconv.FormatUint(uint64(*peer), 10)
+	}
 	if err := p.createVolume(ctx, e, vol, labels); err != nil {
 		return devices.Snapshot{}, err
 	}

@@ -104,6 +104,9 @@ func KeepPhone(ctx context.Context, st *store.Store, dataDir string) error {
 	}
 	var k kept
 	_ = json.Unmarshal(b, &k)
+	if err := fleet.ForgetLists(ctx, st.Q); err != nil {
+		return err
+	}
 	if k.Phone == nil {
 		return st.Q.SetDeviceMaintenance(ctx, db.SetDeviceMaintenanceParams{ID: fleet.PhoneID})
 	}
@@ -148,7 +151,7 @@ func KeepPhone(ctx context.Context, st *store.Store, dataDir string) error {
 
 func keepContainer(ctx context.Context, q *db.Queries, p db.Device, ca *db.GetDeviceCARow) error {
 	if err := q.SetDeviceContainer(ctx, db.SetDeviceContainerParams{
-		CpuMillis: p.CpuMillis, MemoryMib: p.MemoryMib, Identity: p.Identity, SidecarToken: p.SidecarToken, PeerUid: p.PeerUid, ID: fleet.PhoneID,
+		CpuMillis: p.CpuMillis, MemoryMib: p.MemoryMib, Identity: p.Identity, SidecarToken: p.SidecarToken, PeerUid: p.PeerUid, DataID: p.DataID, ID: fleet.PhoneID,
 	}); err != nil || ca == nil {
 		return err
 	}

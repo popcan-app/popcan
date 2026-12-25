@@ -147,7 +147,11 @@ func (m *Manager) copyData(ctx context.Context, name string) (devices.Snapshot, 
 		return devices.Snapshot{}, err
 	}
 	defer m.forget(context.WithoutCancel(ctx))
-	return m.p.CreateSnapshot(ctx, PhoneID, name)
+	r, err := m.known(ctx)
+	if err != nil {
+		return devices.Snapshot{}, err
+	}
+	return m.p.CreateSnapshot(ctx, PhoneID, name, peerOf(r))
 }
 
 func (m *Manager) putBack(ctx context.Context, snap string) error {
@@ -158,7 +162,7 @@ func (m *Manager) putBack(ctx context.Context, snap string) error {
 		return err
 	}
 	defer m.forget(ctx)
-	return m.p.RestoreSnapshot(ctx, PhoneID, snap)
+	return m.restoreData(ctx, snap)
 }
 
 // settle keeps the new image if the phone comes up on it and goes back to the old image and data if not.
@@ -197,7 +201,7 @@ func (m *Manager) rollback(ctx context.Context, u devices.ImageUpdater, c chore)
 	if err := m.halt(ctx); err != nil {
 		return err
 	}
-	if err := m.p.RestoreSnapshot(ctx, PhoneID, c.Snapshot); err != nil {
+	if err := m.restoreData(ctx, c.Snapshot); err != nil {
 		m.log.Error("image rollback could not restore data", "device", PhoneID)
 		return err
 	}
@@ -290,7 +294,7 @@ func (m *Manager) carryOn(ctx context.Context, c chore) error {
 		if err := m.halt(ctx); err != nil {
 			return err
 		}
-		return m.p.RestoreSnapshot(ctx, PhoneID, c.Snapshot)
+		return m.restoreData(ctx, c.Snapshot)
 	case c.Kind == choreRollback && u != nil:
 		return m.rollback(ctx, u, c)
 	case c.Kind == choreUpdate && u != nil:
