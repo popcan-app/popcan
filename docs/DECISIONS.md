@@ -4449,3 +4449,20 @@ These details were decided by the agent and may be revisited.
 - **From the first run on a real server**: a backup made by hand is not thinned out before the next day is over. Starting over deletes the earlier backups of a place once that has a new one, or at once when somebody else has the key; a place that refuses deletion does not hold it up and is named. Every old key that still opens something is shown. After damage that cannot be mended the new area begins at once.
 - **Five shards of Go tests**, since the tests with the real restic made the slowest one too long.
 - **Not verified**: a phone with real data in its container, and the panel in a browser.
+
+## 388. Moving to another server with a file or a place (2026-12-26, amends 335, 337, 374)
+
+One file for moving, a second way in on the first page and a step of the setup for backups follow the recommendations of the design; the maintainer may object. The details are the agent's.
+
+- **The file is a plain tar of an area** and nothing else (`areas/popcan/…`). An own format would need a reader for those who lost Popcan; tar and restic are enough, and a test in CI does it with the two alone. It is not compressed, because the area is.
+- **The area for the file is copied, not the one on this server**: only one backup goes into it, so the file is small and an earlier key has no place in it. It needs the room of one backup for a day.
+- **The tar is never written.** It is read from the files of the area, so its size is known, the browser loads it itself and a broken download goes on in the middle.
+- **A backup comes in with the setup link and only while there is no owner.** A server with an owner restores its own backups. Creating an owner drops whatever waits, because the restart would replace him.
+- **The key comes before the list of days**, against the drawing, which has the days first: when a backup was made is encrypted too.
+- **An upload comes in pieces** with the offset in the question, so it goes on after a broken line, a closed page and a restart. Rejected: tus, for one kind of upload from our own page.
+- **Nothing here changes before the last step.** Then the page asks for the old server to be off and only after that restarts. Popcan cannot know whether it is off.
+- **The places of the old server are suggestions** until the owner accepts them, because the old one may still write there. Accepting takes over the areas there.
+- **SFTP asks for the password on the way in.** The key pair of the old server is in its backup, which is not open yet.
+- **The phone stays behind** until its area is part of Popcan's backups. The format and the page have the place for it, and `offered` hides it until then.
+- **The step of the setup shows about how much room each choice takes** for Popcan alone, from the size of the database and what earlier backups added.
+- **Not built**: a switch that stops the old Popcan from its panel (the page shows the command), and backups of another server on a server that has an owner.

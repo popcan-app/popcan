@@ -10,8 +10,8 @@ A backup is a snapshot of restic in an area, the folder `popcan` of a place. It 
 - `stash.key`, when it exists, so a restore can open the Stash again;
 - `skills/...` with `.git`, regular files only, and `assets/...`, the pictures;
 - `agentdata/...`, `storage/...`, `appfiles/...`: what skills declared (DECISIONS 150), see below;
-- `places.json`: the places with their secrets, for a new server; nothing reads it yet;
-- `manifest.json`: format 3 (no other is read), id, time, version, parts and `contents`.
+- `places.json`: the places with their secrets, which a new server only suggests (`Suggested`, `AcceptPlace`);
+- `manifest.json`: format 3 (no other is read), id, time, version, parts, `contents`, and the name of the owner and the address, which the page of a new server shows.
 
 **The way of a backup.** The row stands as `running`. Everything is put together in `backups/stage/<id>`, pictures as hard links. It is saved into the area on this server, or into each place when this server is none of them, and listed with its first area in one transaction. Then it is checked, and copied from here to the other places, each as soon as it answers. What still has to be copied, deleted, checked or mended is in the tables, so `pump` finds it after any stop. A piece that failed rests 5 minutes, then twice as long each time, up to 6 hours. While `pump` reads an area the status names no work, so whoever asks for something then waits up to 20 seconds (`turn`) instead of hearing `busy`.
 
@@ -66,6 +66,16 @@ They lie in an area of their own, `phone`, in the same places and under the same
 
 ## Moving to another server
 
-Stop Popcan on both. Copy `backups` and `backup-keys` of the old data directory into the new one before the new server's first start, with their owner and rights. The backups are in the list there, and one is restored as usual. The old server must not write to the same places afterwards. The backups of the phone lie there too.
+**Out** (`move.go`): `StartMove` copies one backup into an area of its own in `backups/move`, under the present key, and [export](export/README.md) shows that area as one tar. A newest backup older than an hour is made anew first. The file lies there for a day after its last reader. The phone's area joins it as another `areas/<thing>`; `offered` says what can go.
+
+**In** (`arrival.go`, `arrival_api.go`), only with the setup link and only while there is no owner. One thing goes on at a time and each state of `BackupArrival` is one page of the panel:
+
+- A file comes in pieces to `backups/arrival/upload` and goes on where it ended, also after a restart. It is unpacked to `backups/arrival/in` and then deleted. A file put into `backups` by hand stays there.
+- A place is only read: `places.Browse` lists what Popcans left there.
+- The key opens every area found. It is kept in memory and becomes the key of this server right before `PENDING` is written; a key that already has areas here is kept beside it.
+- `TakeArrival` stages the backup like any restore. The restart waits for the owner's word that the old server is off. Creating an owner ends all of it (`StopArrival`), since the restore would replace that owner.
+- The places in the backup are suggested. `AcceptPlace` takes over every area the key opens there; the one with the newest backup gets the new ones.
+
+The old server must not write to the same places afterwards. The copies of the phone never leave their server.
 
 Whoever takes over the server has the key and everything in the backups. Keep the key apart from the backups: whoever has the whole data directory has both.

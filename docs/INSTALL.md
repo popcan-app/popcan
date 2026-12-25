@@ -50,7 +50,27 @@ The port for published pages never accepts a session and answers 404 to everythi
 
 Popcan asks popcan.app for news, and for achievements while the server has a popcan.app ID. The request carries nothing about the server: no number of the installation, no version and no count. `APP_LINK=off` turns all of it off, also after updates; the panel has no switch for it.
 
-**Moving here from another server:** make a backup there, then stop Popcan on both (`podman stop popcan`). Before the first owner is made here, copy the folders `backups` and `backup-keys` of its `/var/lib/popcan` into `/var/lib/popcan` here, with `cp -a` or `rsync -a --numeric-ids`, in place of what is there. Run `popcan-server`, create an owner and restore the backup in the panel. Then run `podman restart popcan` and sign in with the password of the old server: the backup brings its owner, and the password you made here no longer works. The phone does not move with it. Leave the old server off, since both would write to the same places.
+## Moving here from another server
+
+You need the backup key of the old server (Backups → Backup key) and its backups, in one of two ways:
+
+- **A file.** On the old server open Backups → Move to another server and download it. The newest backup goes into it, or any other you choose. It ends in `.popcan` and nobody can open it without the key.
+- **A place.** When the old server backs up to a NAS, a disk or S3, the new one reads them there.
+
+Then install Popcan here, open its setup link, choose "I have a backup" and follow the page. It changes nothing before you have seen what is in the backup. In the end it asks you to turn the old server off for good (`podman stop popcan` there) and restarts. Sign in with the password of the old server.
+
+- **A large file** takes hours over the internet. The upload goes on after a broken line, also when you come back later and choose the same file. You can also copy the file by hand, and the page then lists it: `cp server.popcan /var/lib/popcan/backups/ && chown 65532:65532 /var/lib/popcan/backups/server.popcan`. Delete it there afterwards.
+- **It works only before there is an owner.** On a server that has one, restore a backup of its own.
+- **The phone does not come with it**, it starts new here.
+- **Afterwards:** point your [address](ACCESS.md) to this server; passkeys work again as soon as it has the old one. Test a call and an SMS. Backups → Places asks whether to go on in the places of the old server; until you say so nothing is written there.
+
+**Without Popcan**, the file is a plain tar and [restic](https://restic.net) opens it. The key goes into a text file:
+
+```sh
+tar -xf server.popcan
+restic -r areas/popcan --password-file key.txt snapshots
+restic -r areas/popcan --password-file key.txt restore latest --target out
+```
 
 ## What the phone's apps reach
 
@@ -98,15 +118,12 @@ Working with the virtual machine:
 - **Commands as root:** `limactl shell popcan sudo -i` opens a root shell in the virtual machine, where every command of this page works as written; `exit` leaves it. A single command also runs from the Mac: `limactl shell popcan sudo popcan-server` updates Popcan.
 - **Stop and start:** `limactl stop popcan` and `limactl start popcan`. After a restart of the Mac it stays off until you start it; `limactl autostart enable popcan` starts it whenever you sign in to the Mac.
 - **Sleep:** while the Mac sleeps, Popcan and its phone stand still. No calls, codes or messages arrive, and tasks run after the Mac wakes. The work of the night (updates of the phone and of apps) is left out when the Mac sleeps through the whole service time, so choose hours when it is awake.
-- **Moving here from another server:** the virtual machine sees no folder of the Mac, so bring the two folders of [above](#set-up) in as one file:
+- **Moving here from another server** works [as everywhere](#moving-here-from-another-server). To bring a large file in without the browser:
 
   ```sh
-  limactl copy ~/Downloads/popcan-backups.tar popcan:/tmp/
-  limactl shell popcan sudo sh -c 'podman stop popcan && cd /var/lib/popcan && rm -rf backups backup-keys && tar -xpf /tmp/popcan-backups.tar && rm /tmp/popcan-backups.tar'
-  limactl shell popcan sudo popcan-server
+  limactl copy ~/Downloads/server.popcan popcan:/tmp/
+  limactl shell popcan sudo sh -c 'mv /tmp/server.popcan /var/lib/popcan/backups/ && chown 65532:65532 /var/lib/popcan/backups/server.popcan'
   ```
-
-  On the old server `tar -C /var/lib/popcan -cf popcan-backups.tar backups backup-keys` makes it. It holds the backups and their key, so delete it afterwards.
 
 - **Podman from the Mac**, for development only: whoever holds Podman's socket is root in the virtual machine. The first line lets your user open it, the second one forwards it to `~/.lima/popcan/podman.sock` while it runs.
 
@@ -150,7 +167,7 @@ Keep the port on your home network or behind a VPN such as WireGuard. Do not for
 - `podman exec popcan popcan recover-link` prints a one-time link to set a new password, and `podman exec popcan popcan setup-link` a new setup link while there is no owner.
 - `podman logs popcan` shows the server log; it never contains screen content or secrets.
 - Backups are made in the panel (Backups) into `backups` in the data directory, always encrypted, and copied to the places you add there. Save the backup key from that page outside the server.
-- **When the server is lost**, the panel of a new one does not find backups on a NAS or in S3 yet. Until it does, the saved key opens them with plain [restic](https://restic.net): `restic -r <place>/popcan-<name>/popcan restore latest --target out` (after starting over there may be two folders: `popcan`, which is empty and answers "wrong password", and `popcan-<four characters>`; try the other one). Install Popcan, stop it before the first owner is made (`podman stop popcan`), put what is in `out` into `/var/lib/popcan` in place of what is there, delete `places.json` and `manifest.json` from it, give it to the server with `chown -R 65532:65532 /var/lib/popcan` and run `popcan-server`. Sign in with the old password, then choose "Start over" in Backups: the key and the places are not in the restored data.
+- **When the server is lost**, install a new one and choose "I have a backup" on its first page: it finds the backups on your NAS, disk or S3 and opens them with the saved key ([moving](#moving-here-from-another-server)). The same key opens them with plain [restic](https://restic.net): `restic -r <place>/popcan-<name>/popcan --password-file key.txt restore latest --target out` (after starting over there may be two folders: `popcan`, which is empty and answers "wrong password", and `popcan-<four characters>`; try the other one).
 - To keep backups on another disk, mount it in a folder of `/var/lib/popcan-places` (with an entry in `/etc/fstab`), give it to the server with `chown 65532:65532`, run `popcan-server` and add the place in the panel.
 
 ## Uninstall

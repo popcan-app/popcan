@@ -30,6 +30,10 @@ Where backups go, for the engine of [internal/backup/engine](../engine/README.md
 - `Look` gives the host key of an SFTP server for the owner to compare; it signs in nowhere. Certificates of a host are not used, neither shown nor accepted. From then on only that key is accepted, and the same kind of key is asked for.
 - `Remove` forgets the place and its secrets, also those in `places.found.json`. What lies there stays.
 
+## Looking at another server's backups
+
+`Browse` lists the folders `popcan-<server>/<thing>` below the folder of a place, for a server that has no list yet. It writes nothing: a disk is read, SFTP has a small client of its own (`browse_sftp.go`) and S3 one signed request (`browse_s3.go`), because restic only opens an area whose name is known. The answers are capped in size and number, and only names of Popcan's form pass. `AreaLeft` is the way to one of them for the engine.
+
 ## Disks
 
 `Save` writes the marker `popcan-<server>/.popcan-place` with the id of the place, only for a new place or folder. `Reach` answers `ErrPlaceGone` without it, so the empty folder of a disk that is not mounted is never filled. A link in the way of an area is `ErrPlaceGone` too. `OnThisDisk` tells whether the folder lies on the disk of the server.
