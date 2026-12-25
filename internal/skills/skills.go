@@ -42,7 +42,7 @@ var (
 	ErrUnconfirmed = errors.New("skills: this function pays and the owner has not confirmed it")
 	ErrDenied      = errors.New("skills: caller may not use this function")
 	ErrChanged     = errors.New("skills: the skill changed since it was shown")
-	ErrPublished   = errors.New("skills: this change removes a page that was published after it was proposed, so it is not put in place; the Inbox says more")
+	ErrPublished   = errors.New("skills: this takes a page offline that was published after it was put to you, so nothing changed; the Inbox says more")
 	ErrTapeDropped = errors.New("skills: the work's trace is full (8 MiB), so the run's tape was not kept")
 )
 

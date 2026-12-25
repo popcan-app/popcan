@@ -39,6 +39,8 @@ type applyChanges struct {
 	Paths   []string      `json:"paths"`
 	By      Maker         `json:"by,omitzero"`
 	Offline []string      `json:"offline,omitempty"`
+	// Undone are the published pages the owner was told go offline when they take the change back.
+	Undone []string `json:"undone,omitempty"`
 }
 
 type applyModule struct {
@@ -599,7 +601,7 @@ func (s *Service) propose(ctx context.Context, a SkillApply, l Landing, scope st
 		if err != nil {
 			return "", err
 		}
-		since := unsaid(ch, a.Offline)
+		since := unsaid(a.Offline, ch.Offline)
 		if len(since) == 0 {
 			return p.ID, nil
 		}
@@ -730,13 +732,16 @@ func (s *Service) Revert(ctx context.Context, id string) (Skill, error) {
 	if !ok {
 		return s.revertOld(ctx, r)
 	}
+	var l Landing
+	var offline []string
 	err = landing(func() error {
 		for _, m := range ch.Modules {
 			if m.From == "" {
 				return bindErr("this change added the skill %s; delete the skill instead", m.Slug)
 			}
 		}
-		l, err := s.repo.MergeLanding(ch.To, ch.From)
+		var err error
+		l, err = s.repo.MergeLanding(ch.To, ch.From)
 		if errors.Is(err, ErrStale) {
 			return ErrChanged
 		}
@@ -748,6 +753,12 @@ func (s *Service) Revert(ctx context.Context, id string) (Skill, error) {
 				if sk, err := s.Get(ctx, m.Slug); err != nil || sk.TreeHash != m.To {
 					return ErrChanged
 				}
+			}
+			if offline, err = s.withdrawn(ctx, l); err != nil {
+				return err
+			}
+			if len(unsaid(offline, ch.Undone)) > 0 {
+				return ErrPublished
 			}
 			return nil
 		}, func([]landedModule) error {
@@ -763,11 +774,33 @@ func (s *Service) Revert(ctx context.Context, id string) (Skill, error) {
 			return s.resolve(ctx, id, ApplyApplied, ApplyReverted)
 		})
 	})
+	if errors.Is(err, ErrPublished) {
+		return Skill{}, cmp.Or(s.askRevert(ctx, r, ch, l, offline), ErrPublished)
+	}
 	if err != nil {
 		return Skill{}, err
 	}
 	s.landed(ctx, Maker{}, false, ch.Paths)
 	return s.about(ctx, r)
+}
+
+// askRevert puts a card before the owner that says which published pages go offline with the change they take back.
+func (s *Service) askRevert(ctx context.Context, r db.SkillApply, ch applyChanges, l Landing, offline []string) error {
+	at, err := s.lastPublished(ctx, unsaid(offline, ch.Undone))
+	if err != nil {
+		return err
+	}
+	ch.Undone = offline
+	changes, _ := json.Marshal(ch)
+	if err := s.q.SetSkillApplyChanges(ctx, db.SetSkillApplyChangesParams{Changes: string(changes), ID: r.ID}); err != nil {
+		return ErrStorage
+	}
+	a := applyOf(r)
+	a.Offline, a.Published = offline, at
+	if s.notices != nil {
+		s.notices.RevertAsks(context.WithoutCancel(ctx), a, s.diffOf(SkillApply{}, l))
+	}
+	return nil
 }
 
 // unrevoked leaves out the approvals from before a change that the owner revoked after it: the change
@@ -898,7 +931,7 @@ func (s *Service) TakeDraft(ctx context.Context, id string) (Skill, error) {
 			if offline, err = s.withdrawn(ctx, l); err != nil {
 				return err
 			}
-			if len(unsaid(ch, offline)) > 0 {
+			if len(unsaid(offline, ch.Offline)) > 0 {
 				return ErrPublished
 			}
 			return nil
@@ -923,7 +956,7 @@ func (s *Service) TakeDraft(ctx context.Context, id string) (Skill, error) {
 // askAgain replaces a proposal whose card did not say that it takes published pages offline, or drops it while the owner
 // lets no agent delete. The agent's draft stays.
 func (s *Service) askAgain(ctx context.Context, r db.SkillApply, ch applyChanges, l Landing, offline []string) error {
-	at, err := s.lastPublished(ctx, unsaid(ch, offline))
+	at, err := s.lastPublished(ctx, unsaid(offline, ch.Offline))
 	if err != nil {
 		return err
 	}

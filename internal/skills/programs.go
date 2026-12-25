@@ -128,9 +128,9 @@ func (s *Service) withdrawn(ctx context.Context, l Landing) ([]string, error) {
 	return out, nil
 }
 
-// unsaid are the pages a proposal takes offline that its card did not name, because they were published after it.
-func unsaid(ch applyChanges, offline []string) []string {
-	return slices.DeleteFunc(slices.Clone(offline), func(n string) bool { return slices.Contains(ch.Offline, n) })
+// unsaid are the pages that go offline and that no card named yet, because they were published after it.
+func unsaid(offline, said []string) []string {
+	return slices.DeleteFunc(slices.Clone(offline), func(n string) bool { return slices.Contains(said, n) })
 }
 
 func (s *Service) lastPublished(ctx context.Context, pages []string) (int64, error) {

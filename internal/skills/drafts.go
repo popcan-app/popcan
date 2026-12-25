@@ -115,6 +115,8 @@ type Notices interface {
 	Proposed(ctx context.Context, a SkillApply, diff []FileDiff)
 	// Refused says that a proposal the owner accepted did not land, because it takes a page offline and they let no agent delete.
 	Refused(ctx context.Context, a SkillApply)
+	// RevertAsks says that a change the owner takes back did not go yet, because pages it added were published since.
+	RevertAsks(ctx context.Context, a SkillApply, diff []FileDiff)
 }
 
 func (s *Service) SetNotices(n Notices) { s.notices = n }

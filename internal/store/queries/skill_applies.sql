@@ -16,6 +16,9 @@ SELECT * FROM skill_applies WHERE slug = ? AND actor = ? AND to_tree = ? AND kin
 -- name: ResolveSkillApply :execrows
 UPDATE skill_applies SET status = sqlc.arg(status), resolved_at = sqlc.arg(resolved_at) WHERE id = sqlc.arg(id) AND status = sqlc.arg(was);
 
+-- name: SetSkillApplyChanges :exec
+UPDATE skill_applies SET changes = ? WHERE id = ?;
+
 -- name: DeleteSkillApplies :exec
 DELETE FROM skill_applies WHERE slug = ?;
 

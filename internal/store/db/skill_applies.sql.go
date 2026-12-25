@@ -197,3 +197,17 @@ func (q *Queries) ResolveSkillApply(ctx context.Context, arg ResolveSkillApplyPa
 	}
 	return result.RowsAffected()
 }
+
+const setSkillApplyChanges = `-- name: SetSkillApplyChanges :exec
+UPDATE skill_applies SET changes = ? WHERE id = ?
+`
+
+type SetSkillApplyChangesParams struct {
+	Changes string
+	ID      string
+}
+
+func (q *Queries) SetSkillApplyChanges(ctx context.Context, arg SetSkillApplyChangesParams) error {
+	_, err := q.db.ExecContext(ctx, setSkillApplyChanges, arg.Changes, arg.ID)
+	return err
+}

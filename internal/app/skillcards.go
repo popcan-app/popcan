@@ -148,7 +148,18 @@ func (n skillNotices) Refused(ctx context.Context, a skills.SkillApply) {
 	})
 }
 
+func (n skillNotices) RevertAsks(ctx context.Context, a skills.SkillApply, diff []skills.FileDiff) {
+	_ = n.in.Drop(ctx, skillsAsker, a.ID)
+	_, _ = n.in.Ask(ctx, inbox.QuestionRequest{
+		Asker: skillsAsker, Ref: a.ID, Sender: a.Caller, SenderKey: "agent:" + sender(a.Actor),
+		Title: "Taking back the change of " + a.Caller + " takes " + skills.PublicPages(a.Offline) + " offline",
+		Body:  "Published on " + n.day(ctx, a.Published) + ", after this change. " + backText, Details: patchText(diff),
+		Options: []string{answerKeep, answerRevert}, TTL: cardTTL, Skill: a.Slug,
+	})
+}
+
 const (
+	backText    = "Visitors can open it now. Reverting ends all its links at once, and they do not come back with the file."
 	offlineText = "Visitors can open this now. Accepting ends all its links at once, and they do not come back with the file."
 	wentText    = "It was public. Its links no longer work, and if you take this back the page is private until you publish it again."
 )
