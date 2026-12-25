@@ -53,7 +53,7 @@ type Block struct {
 	Sig string `json:"sig,omitempty"`
 	// Card is shown to the owner and never sent to a model.
 	Card *ChatCard `json:"card,omitempty"`
-	// File is an attachment of the message; models get what fileBlocks makes of it.
+	// File is an attachment of the message; models get what withFiles makes of it.
 	File *ChatFile `json:"file,omitempty"`
 }
 

@@ -227,6 +227,7 @@ func DefaultProviders(c ModelConnection, apiKey string) (Provider, error) {
 func (s *Service) Start(ctx context.Context) {
 	_ = s.d.Q.FailRunningAgentChats(ctx)
 	s.dropUnsent(ctx)
+	s.wg.Go(func() { s.sweepUnsent(s.base) })
 }
 
 func (s *Service) Close() error {

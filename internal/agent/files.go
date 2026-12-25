@@ -128,6 +128,19 @@ func (s *Service) dropUnsent(ctx context.Context) {
 	_ = s.d.Q.DropOldUnsentAgentFiles(ctx, s.d.Now().Add(-unsentTTL).Unix())
 }
 
+func (s *Service) sweepUnsent(ctx context.Context) {
+	t := time.NewTicker(time.Hour)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			s.dropUnsent(ctx)
+		}
+	}
+}
+
 // ForgetUploads drops every file that is in no message yet.
 func (s *Service) ForgetUploads(ctx context.Context) error {
 	if s.d.Q.DropOldUnsentAgentFiles(ctx, math.MaxInt64) != nil {
@@ -368,15 +381,21 @@ func (s *Service) withFiles(ctx context.Context, chat string, history []Message)
 	return history
 }
 
-// withoutPictures takes the attached pictures out of a history a model refused, and says whether there were any.
+// withoutPictures takes the pictures out of a history a model refused, and says whether there were any.
 func withoutPictures(history []Message) bool {
 	found := false
-	for _, m := range history {
-		for i, b := range m.Content {
-			if m.Role == "user" && b.Type == BlockImage {
-				m.Content[i] = Block{Type: BlockText, Text: "(This model does not take the picture. Tell the owner so if the task needs it.)"}
+	drop := func(blocks []Block) {
+		for i, b := range blocks {
+			if b.Type == BlockImage {
+				blocks[i] = Block{Type: BlockText, Text: "(This model does not take the picture. Tell the owner so if the task needs it.)"}
 				found = true
 			}
+		}
+	}
+	for _, m := range history {
+		drop(m.Content)
+		for _, b := range m.Content {
+			drop(b.Content)
 		}
 	}
 	return found
