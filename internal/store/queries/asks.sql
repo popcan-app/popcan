@@ -32,6 +32,11 @@ SELECT * FROM owner_asks
 WHERE caller = sqlc.arg(caller) AND run = '' AND chat = sqlc.arg(chat) AND (chat != '' OR CAST(sqlc.arg(once) AS INTEGER) = 1) AND bind = sqlc.arg(bind) AND auto = 0 AND used = 0 AND status = 'allowed' AND closed_at > sqlc.arg(since)
 ORDER BY closed_at DESC, id DESC LIMIT 1;
 
+-- name: AskDeniedSince :one
+SELECT * FROM owner_asks
+WHERE caller = sqlc.arg(caller) AND bind = sqlc.arg(bind) AND auto = 0 AND status = 'denied' AND closed_at > sqlc.arg(since)
+ORDER BY closed_at DESC, id DESC LIMIT 1;
+
 -- name: AskRetireAuto :exec
 UPDATE owner_asks SET status = 'expired' WHERE caller = sqlc.arg(caller) AND run = sqlc.arg(run) AND bind = sqlc.arg(bind) AND auto = 1 AND status = 'allowed';
 

@@ -49,8 +49,10 @@ const (
 	TTL           = time.Hour
 	UnattendedTTL = 24 * time.Hour
 	// Fresh is how long an owner's yes waits for the run or chat it was given to.
-	Fresh        = time.Hour
-	freshAnswer  = 24 * time.Hour
+	Fresh       = time.Hour
+	freshAnswer = 24 * time.Hour
+	// NoHolds is how long a no to a delete answers the same call of the same caller, wherever it asks from.
+	NoHolds      = 15 * time.Minute
 	keep         = 90 * 24 * time.Hour
 	day          = 24 * time.Hour
 	maxPendingOf = 20
@@ -326,6 +328,11 @@ func (s *Service) Request(ctx context.Context, c Caller, r Request) (Ask, error)
 	now, b := s.d.Now(), bind(r)
 	if a, ok := s.before(ctx, c, r, b, now); ok {
 		return a, nil
+	}
+	if r.Once && slices.Contains(r.Acts, Delete) {
+		if old, err := s.d.Q.AskDeniedSince(ctx, db.AskDeniedSinceParams{Caller: c.Key, Bind: b, Since: now.Add(-NoHolds).Unix()}); err == nil {
+			return askOf(old), nil
+		}
 	}
 	if old, err := s.d.Q.AskSame(ctx, db.AskSameParams{Caller: c.Key, Run: c.Run, Chat: c.Chat, Bind: b, Now: now.Unix()}); err == nil {
 		return askOf(old), nil
