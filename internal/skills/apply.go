@@ -790,15 +790,17 @@ func (s *Service) askRevert(ctx context.Context, r db.SkillApply, ch applyChange
 	if err != nil {
 		return err
 	}
+	a := applyOf(r)
+	a.Offline, a.Published = offline, at
+	if s.notices != nil {
+		if err := s.notices.RevertAsks(context.WithoutCancel(ctx), a, s.diffOf(SkillApply{}, l)); err != nil {
+			return err
+		}
+	}
 	ch.Undone = offline
 	changes, _ := json.Marshal(ch)
 	if err := s.q.SetSkillApplyChanges(ctx, db.SetSkillApplyChangesParams{Changes: string(changes), ID: r.ID}); err != nil {
 		return ErrStorage
-	}
-	a := applyOf(r)
-	a.Offline, a.Published = offline, at
-	if s.notices != nil {
-		s.notices.RevertAsks(context.WithoutCancel(ctx), a, s.diffOf(SkillApply{}, l))
 	}
 	return nil
 }

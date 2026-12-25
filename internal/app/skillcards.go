@@ -148,14 +148,15 @@ func (n skillNotices) Refused(ctx context.Context, a skills.SkillApply) {
 	})
 }
 
-func (n skillNotices) RevertAsks(ctx context.Context, a skills.SkillApply, diff []skills.FileDiff) {
+func (n skillNotices) RevertAsks(ctx context.Context, a skills.SkillApply, diff []skills.FileDiff) error {
 	_ = n.in.Drop(ctx, skillsAsker, a.ID)
-	_, _ = n.in.Ask(ctx, inbox.QuestionRequest{
+	_, err := n.in.Ask(ctx, inbox.QuestionRequest{
 		Asker: skillsAsker, Ref: a.ID, Sender: a.Caller, SenderKey: "agent:" + sender(a.Actor),
 		Title: "Taking back the change of " + a.Caller + " takes " + skills.PublicPages(a.Offline) + " offline",
 		Body:  "Published on " + n.day(ctx, a.Published) + ", after this change. " + backText, Details: patchText(diff),
 		Options: []string{answerKeep, answerRevert}, TTL: cardTTL, Skill: a.Slug,
 	})
+	return err
 }
 
 const (

@@ -1,6 +1,8 @@
 package app
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"slices"
 	"strings"
@@ -11,6 +13,14 @@ import (
 	"github.com/popcan-app/popcan/internal/publish"
 	"github.com/popcan-app/popcan/internal/skills"
 )
+
+var errUntold = errors.New("no card")
+
+type untold struct{ skills.Notices }
+
+func (untold) RevertAsks(context.Context, skills.SkillApply, []skills.FileDiff) error {
+	return errUntold
+}
 
 func TestRevertAsksAboutAPagePublishedSince(t *testing.T) {
 	t.Parallel()
@@ -69,6 +79,13 @@ func TestRevertAsksAboutAPagePublishedSince(t *testing.T) {
 				if _, err := e.a.published.Publish(ctx, "textme", l.Pages[0].Version, true, &publish.SharedLinkInput{Kind: publish.KindReadable, Path: "textme"}); err != nil {
 					t.Fatal(err)
 				}
+				sk.SetNotices(untold{})
+				for range 2 {
+					if _, err := sk.Revert(ctx, res.Apply); !errors.Is(err, errUntold) || !open() {
+						t.Fatalf("taken back though the owner was not told: %v", err)
+					}
+				}
+				sk.SetNotices(skillNotices{in: e.a.Surfaces.Inbox, audit: e.a.Audit, loc: e.a.Settings.Location})
 				revert(old)
 				if !open() {
 					t.Fatal("the page went offline without a word about it")
