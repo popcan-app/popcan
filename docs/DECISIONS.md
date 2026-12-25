@@ -3369,7 +3369,7 @@ Decided by the agent on the maintainer's approved plan; the maintainer may revis
 - **Every registration names the port of the connection in use.** The address before it is not taken back; it goes when the server notices the closed connection or when its time is up. A server that takes only one address for an account and has not noticed yet may refuse until then.
 - **Waiting is not calling.** The number a wait names may be any extension, 101 and 112 too, or a name on the owner's own server. Dialling the emergency numbers of all countries stays refused. A number no caller can show on that line is refused with the reason.
 - **The bars of a recording cover its real length.** They are made while it runs and join in pairs, so memory stays fixed. Recordings made before keep their bars.
-- **The history says why the SIP server did not take a call**: `certificate`, `encryption`, `forbidden`, `notfound` or `unreachable`. The contract with devices has no such words, so devices see `failed`, and the panel reads the reason from the history. An answer 488 or 606 counts as encryption, because every server speaks the sound formats Popcan offers.
+- **The history says why the SIP server did not take a call**: `certificate`, `encryption`, `forbidden`, `notfound` or `unreachable`. The contract with devices has no such words, so devices see `failed`, and the panel reads the reason from the history. An answer 406, 415, 488 or 606 counts as encryption, because every server speaks the sound formats Popcan offers.
 - **Uninstall takes the tunnel's helper, its fence and key and the speech server along**, and says that the tunnel stays at Cloudflare. It does not remove the tunnel there, which needs a token of the account that the installer does not have. A test compares the labels of all containers with what uninstall removes.
 - **Not verified**: Asterisk again after the change, a real Docker for uninstall, and the panel in a browser.
 
@@ -3413,3 +3413,15 @@ Decided by the agent on the maintainer's approved plan; the maintainer may revis
 - **The date of a mail counts when Popcan sees it late**, within limits, since mailboxes are read every five minutes.
 - **A change of the reading mode answers at once**, and the next call to the phone waits up to 3 s for the phone to have it. Rejected: holding the setting until the phone answers, as the phone may be off.
 - **Not verified**: a real phone and a real mailbox.
+
+## 319. One contact per line, the time a mail came, and a phone that does not answer (2026-12-25, amends 314, 317)
+
+Decided by the agent on the maintainer's approved plan; the maintainer may revisit.
+
+- **A line takes its old address back when the server has no room.** After a new connection, an answer 403 or 503 makes the line register once more with the address it had before at `expires=0` beside the new one, as RFC 3261 section 10.2 allows. This amends 314, which left the old address to expire. Only the line's own address goes, never `*`: other phones of the owner may use the account. Rejected: taking it back in every registration, which servers without a limit do not need.
+- **What a refused registration may cost**: 403 is also the answer to a wrong password, so a line that was registered may ask twice per try until its old address has expired, 10 minutes at most by default.
+- **An answer 406 or 415 to a call counts as encryption**, like 488 and 606. Nothing in the offer but its encryption is unusual, and SDP itself is known to every server. The text of 314 now says what the code does.
+- **The time the owner's mail server took a mail counts before the date its sender wrote** (IMAP's INTERNALDATE), with the same 2 minutes for clocks that differ, and however long ago it was: a code from before an outage is old. The rule of 317 stays for a mail without that time. `Received` headers are not read, since IMAP requires the server's time for every message. A mail server whose clock is more than 2 minutes slow makes fresh codes look old.
+- **A phone that does not take the reading mode within 3 s is not waited for again for 30 s** by the owner's calls. It is still told every 30 s and at each change, and the first answer ends the pause. Calls of agents wait as before and fail without an answer.
+- **Refused apps after a restart of the server**: the last result is kept, so the panel says at once that some apps were refused, and the plan is applied as soon as the phone answers, which names them again. Rejected: storing the names, which would only show while the phone is off.
+- **Not verified**: a real Asterisk or Kamailio with a limit of contacts, a real mailbox and a real phone.
