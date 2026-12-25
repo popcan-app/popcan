@@ -114,3 +114,34 @@ func TestACardNumberIsMaskedHoweverItIsGrouped(t *testing.T) {
 		}
 	}
 }
+
+func TestTheCodeBelongsToTheLoginOfTheSlot(t *testing.T) {
+	for name, c := range map[string]struct {
+		seed *string
+		want string
+	}{
+		"another account's code is not taken": {nil, StatusPending},
+		"its own code is":                     {new("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"), StatusAnswered},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			ctx := t.Context()
+			sl := e.slot(t, declare.DeclaredSlot{Kind: declare.KindAccount, Key: "shop", Title: "Shop account", Fields: []string{"login", "password"}})
+			you := vault.StashActor{Kind: "you"}
+			in, err := e.stash.Create(ctx, vault.StashInput{Kind: vault.KindLogin, Name: "Mine", Username: "kim", Value: new(marked), Seed: c.seed, Access: vault.AccessAll}, you)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := e.stash.Create(ctx, vault.StashInput{Kind: vault.KindLogin, Name: "Other", Username: "bob", Seed: new("JBSWY3DPEHPK3PXP"), Apps: []string{shop}, Access: vault.AccessAll}, you); err != nil {
+				t.Fatal(err)
+			}
+			if err := e.stash.LinkSlot(ctx, "shop", 0, in.ID); err != nil {
+				t.Fatal(err)
+			}
+			tk, err := e.Request(ctx, Caller{Key: "skill:shop", Reader: "skills", Run: "run_1"}, Request{App: shop, Fields: []string{"login", "password", "code"}, Reason: "To read", Slot: sl})
+			if err != nil || tk.Status != c.want || c.seed != nil && tk.sources[KindCode].Entry != in.ID {
+				t.Fatalf("%+v %v", tk, err)
+			}
+		})
+	}
+}

@@ -528,6 +528,11 @@ func (s *Service) Request(ctx context.Context, c Caller, r Request) (Ticket, err
 		}
 		if e != "" && !r.Again {
 			t.sources = sourcesOf(e, stored)
+			for _, b := range from {
+				if b.Kind == vault.KindLogin && !slices.ContainsFunc(bound, func(o vault.BoundLogin) bool { return o.ID == b.ID }) {
+					bound = append(bound, b)
+				}
+			}
 		} else {
 			t.Asked = append(t.Asked, stored...)
 		}
