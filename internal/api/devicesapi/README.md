@@ -77,6 +77,8 @@ A new `size` message follows when a new SPS arrives and the display's size chang
 
 Memory per connection is bounded: one access unit at most 4 MiB (`deviceapi.Splitter`), and the outgoing queue at most 16 units and 8 MiB. When a client reads too slowly, or the splitter reports a gap, the server drops units until the next keyframe and asks the device for one, instead of buffering.
 
+`go test -tags load -count=1 -v -run TestThePictureOnALine ./internal/api/devicesapi` measures how late the picture is on simulated lines, over this WebSocket and over WebRTC, in about half a minute (DECISIONS 309). It needs no phone.
+
 ## Errors
 
 Device error codes map to statuses: `not_found` 404, `bad_params` 400, `unsupported` 501, `busy` and install conflicts 409, `not_ready` 503, `timeout` 504, anything else 502. A stopped phone answers 409, a full pool 503. Error bodies carry codes, never device content.
