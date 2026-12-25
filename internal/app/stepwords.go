@@ -213,6 +213,14 @@ func (a *App) mergeWords(ctx context.Context, c stepCall) (stepText, error) {
 	return about("merge the contact "+contactName(drop, maxNamed/2)+" into "+contactName(keep, maxNamed/2), keep.Source != "local" || drop.Source != "local", lines...), nil
 }
 
+func (a *App) runRef(ctx context.Context, id string) string {
+	r, err := a.Agents.Runs.Get(ctx, id)
+	if err != nil {
+		return ""
+	}
+	return r.Ref
+}
+
 // appWords is the name of an app, as it calls itself, and its package.
 func (a *App) appWords(ctx context.Context, target string) (name, id string, err error) {
 	pkg, _, ok := deviceapi.ParseAppTarget(target)
@@ -224,7 +232,12 @@ func (a *App) appWords(ctx context.Context, target string) (name, id string, err
 
 func (a *App) clearWords(ctx context.Context, c stepCall) (stepText, error) {
 	name, id, err := a.appWords(ctx, c.at("apps"))
-	return about("delete all data of the app "+name, false, id, "The app starts as new: its sign-ins, chats and files in it are gone."), err
+	does, what := "delete all data of the app "+name, ""
+	if user, _ := strconv.Atoi(c.query.Get("user")); user > 0 {
+		does += " in " + a.profileName(ctx, user)
+		what = "The app keeps its data in other profiles."
+	}
+	return about(does, false, id, "The app starts as new: its sign-ins, chats and files in it are gone.", what), err
 }
 
 func (a *App) uninstallWords(ctx context.Context, c stepCall) (stepText, error) {

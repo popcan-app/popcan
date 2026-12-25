@@ -411,7 +411,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	a.wireMCPServices(ctx, now)
 	a.wireVisitors(forVisitors, now)
 
-	deps := agent.Deps{Q: q, Box: ag.Box, Settings: a.agentSettings, Usage: ag.Usage, Now: now, Work: a.chatWork, Token: a.Auth.TokenPrincipal, Providers: models.Providers, Target: a.assistTarget, AppName: a.appName, Limit: a.Capacity.Limit, Hide: a.hideWritten}
+	deps := agent.Deps{Q: q, Box: ag.Box, Settings: a.agentSettings, Usage: ag.Usage, Now: now, Work: a.chatWork, Token: a.Auth.TokenPrincipal, Providers: models.Providers, Target: a.assistTarget, AppName: a.appName, RunRef: a.runRef, Limit: a.Capacity.Limit, Hide: a.hideWritten}
 	if a.Surfaces.Stash != nil {
 		deps.Secrets = stash.New(a.Surfaces.Stash)
 	}

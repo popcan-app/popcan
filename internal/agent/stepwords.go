@@ -42,8 +42,17 @@ type StepArgs struct {
 	Field   string            `json:"field"`
 	Ref     string            `json:"ref"`
 	Key     string            `json:"key"`
+	Run     string            `json:"run"`
 
 	app func(pkg string) string
+	ref func(run string) string
+}
+
+// Names look up what the arguments of a tool only name by an id. Each may be missing.
+type Names struct {
+	App func(pkg string) string
+	// Run is the function of a run, or empty for a run that is not there.
+	Run func(id string) string
 }
 
 func quoted(s string) string { return textcap.Quote(s, maxNamed) }
@@ -133,7 +142,12 @@ var stepWords = map[string]func(a StepArgs) (does, body string){
 		return "type " + quoted(a.Field) + " of a sign-in you gave it into the app on the screen", ""
 	},
 	"skills_call": func(a StepArgs) (string, string) { return "run the function " + quoted(a.Ref), "" },
-	"runs_resume": func(StepArgs) (string, string) { return "go on with a run of a skill that failed", "" },
+	"runs_resume": func(a StepArgs) (string, string) {
+		if ref := a.ref(a.Run); ref != "" {
+			return "go on with a failed run of the function " + quoted(ref), "Run: " + quoted(a.Run)
+		}
+		return "go on with a failed run", "Popcan does not know this run: " + quoted(a.Run)
+	},
 	"device_key": func(a StepArgs) (string, string) {
 		return "press the key " + quoted(a.Key), "It may send what is typed on the screen."
 	},
@@ -142,8 +156,8 @@ var stepWords = map[string]func(a StepArgs) (does, body string){
 	"device_act":   func(StepArgs) (string, string) { return "press something on the screen", "" },
 }
 
-// StepWords are the words of a step for the owner, or false for a tool that has none. app names an app by its package.
-func StepWords(t toolbox.Tool, args json.RawMessage, app func(pkg string) string) (does, body string, ok bool) {
+// StepWords are the words of a step for the owner, or false for a tool that has none.
+func StepWords(t toolbox.Tool, args json.RawMessage, names Names) (does, body string, ok bool) {
 	if t.Group == toolbox.GroupExternal {
 		server, tool, _ := strings.Cut(strings.TrimPrefix(t.Name, toolbox.ExternalPrefix), "__")
 		return "use " + quoted(tool) + " of your MCP server " + quoted(server), "", true
@@ -153,10 +167,15 @@ func StepWords(t toolbox.Tool, args json.RawMessage, app func(pkg string) string
 		return "use " + t.Name, "", false
 	}
 	a := StepArgs{app: func(pkg string) string {
-		if app != nil {
-			return quoted(cmp.Or(app(pkg), pkg))
+		if names.App != nil {
+			return quoted(cmp.Or(names.App(pkg), pkg))
 		}
 		return quoted(pkg)
+	}, ref: func(run string) string {
+		if names.Run == nil {
+			return ""
+		}
+		return names.Run(run)
 	}}
 	if json.Unmarshal(args, &a) != nil {
 		return "use " + t.Name, "", true
@@ -172,11 +191,13 @@ func MayWait(t toolbox.Tool, c toolbox.Caller, args json.RawMessage) bool {
 }
 
 func (s *Service) words(ctx context.Context, t toolbox.Tool, args json.RawMessage) (does, body string) {
-	does, body, _ = StepWords(t, args, func(pkg string) string {
-		if s.d.AppName == nil {
-			return pkg
-		}
-		return s.d.AppName(ctx, pkg)
-	})
+	var names Names
+	if s.d.AppName != nil {
+		names.App = func(pkg string) string { return s.d.AppName(ctx, pkg) }
+	}
+	if s.d.RunRef != nil {
+		names.Run = func(id string) string { return s.d.RunRef(ctx, id) }
+	}
+	does, body, _ = StepWords(t, args, names)
 	return does, body
 }

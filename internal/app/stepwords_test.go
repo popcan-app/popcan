@@ -126,7 +126,7 @@ func TestEveryQuestionSaysWhatHappensToWhat(t *testing.T) {
 		if tool.Function != "" || !agent.MayWait(tool, owner, args) {
 			continue
 		}
-		does, _, ok := agent.StepWords(tool, args, nil)
+		does, _, ok := agent.StepWords(tool, args, agent.Names{})
 		if !ok || strings.Contains(does, tool.Name) {
 			t.Errorf("%s: internal/agent/stepwords.go does not say what it does: %q", tool.Name, does)
 		}

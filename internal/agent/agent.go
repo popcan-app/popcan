@@ -133,6 +133,8 @@ type Deps struct {
 	Target AssistTarget
 	// AppName is the name of an app for the owner, by its package.
 	AppName func(ctx context.Context, pkg string) string
+	// RunRef is the function a run is of, or empty.
+	RunRef func(ctx context.Context, id string) string
 	// Workspace gives external agents their drafts as files; nil runs them without.
 	Workspace Workspace
 	// Limit is how many jobs run at once (capacity.Service.Limit); nil keeps MaxRunning.
