@@ -3099,3 +3099,22 @@ Decided by the agent; the maintainer may revisit.
 - **The doctor's advice fits the system.** It knows a machine of `host/` by `/etc/conf.d/popcan`, which the server's container sees read-only. The kernel's name was the other choice and cannot tell such a machine from an older Alpine with `install.sh`.
 - **The job on Alpine runs every night**, with the images as they are, and before a release. It never runs on a push to `main`. Nothing else of its workflow runs at night.
 - **Passwords are cheap to hash in tests** that import `internal/auth/authtest`. The cost is in a package only `internal/auth` can import, there is no setting for it, and tests check the full cost and that no program contains `authtest`.
+
+## 304. Small safety rules for calls, the tunnel, backups, sessions and visitors' text (2026-12-25, amends 262, 294, 295 and 296)
+
+Decided by the agent on the maintainer's approved plan; the maintainer may revisit.
+
+- **A task never gets the name of an extension as a number.** It learns that the line has no outside number, so it cannot type `name@server` into a website.
+- **A SIP server's address is looked up again when it stops answering**, not on a timer. A server that answers keeps its address.
+- **Codes with `#` can be dialled.** Each part of a code is checked for emergency numbers. At a provider the owner is asked first, as for a short number.
+- **The owner may accept a certificate the machine does not trust**, by its fingerprint and after a recent sign-in. Only the certificate just shown can be accepted, and from then on only that one is: a new one is asked about again, and another server, port or transport drops it. This replaces "no way around it" in 295. Rejected: a switch that turns the check off.
+- **A caller shown by name can be called back on the same line.** The wire contract carries digits only, so for five minutes a random number stands for the name. A field for names in the contract would be cleaner and can replace this.
+- **The tunnel's connections to Cloudflare have places of their own**: 240 for the panel, 240 for pages and 16 for each edge. Visitors who read slowly can use up only the pages' share.
+- **"Not found" counts as gone only when the token sees the right account.** With a token of another account, disconnecting says so and forgets nothing.
+- **A reset is refused while a tunnel is connected** and the dialog leads to where it is disconnected. Rejected: disconnecting as part of the reset, because Cloudflare may not answer and the reset would then stop halfway or leave the tunnel behind.
+- **A backup or a restore is called finished after its files are on the disk.** Leftovers of one that was interrupted are removed at the next start.
+- **The data from before a restore is kept for seven days**, long enough to notice a wrong restore. It holds the old key of Stash, so it does not stay for good.
+- **A new passkey, API token or set of recovery codes needs a sign-in of the last ten minutes.** Only the start of adding a passkey is checked, since the browser's dialog may take a while.
+- **A new password ends every other session.** API tokens stay: they are listed and revoked on their own.
+- **`fromVisitors` marks what strangers wrote** in REST answers: rows and queries of a page's database, notices of a page and runs that visitors started. The download of such a database has the header `X-From-Visitors`. The text itself is not changed, because the panel shows it to the owner.
+- **Not verified**: a real SIP server, a real Cloudflare account, a power cut, and the panel's new dialogs in a browser.
