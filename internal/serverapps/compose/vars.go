@@ -105,12 +105,8 @@ func (r *reader) expand(n *node) spec.Text {
 		}
 		if r.answers(name) {
 			n.answered = true
-			r.given += len(value.String())
-			switch v := value.String(); {
-			case strings.ContainsRune(v, 0) || !utf8.ValidString(v):
-				return fail(spec.BadValue, name)
-			case r.given > MaxText:
-				return fail(spec.TooMuch, name)
+			if code := r.take(value); code != "" {
+				return fail(code, name)
 			}
 		}
 		for _, p := range value {
@@ -125,6 +121,19 @@ func (r *reader) expand(n *node) spec.Text {
 			return fail(spec.TooMuch, "")
 		}
 	}
+}
+
+// take counts an answer each time it is used and says what is wrong with it.
+func (r *reader) take(value spec.Text) spec.Code {
+	v, _ := value.Plain()
+	r.given += len(v)
+	switch {
+	case strings.ContainsRune(v, 0) || !utf8.ValidString(v):
+		return spec.BadValue
+	case r.given > MaxText:
+		return spec.TooMuch
+	}
+	return ""
 }
 
 // answers says that the value of a variable is the owner's, not Popcan's and not a secret of the file.

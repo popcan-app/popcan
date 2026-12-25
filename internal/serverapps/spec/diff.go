@@ -29,6 +29,7 @@ const (
 	Behaviour      What = "behaviour"
 	OwnFolder      What = "own-folder"
 	SharedAccess   What = "shared-folder"
+	AllAccess      What = "all-shared"
 	Configs        What = "config"
 	MemoryChanged  What = "memory"
 	Processor      What = "processor"
@@ -240,6 +241,9 @@ func mounts(old, new Plan, add func(Change)) {
 		switch n.kind {
 		case FromShared:
 			c.What = SharedAccess
+			if SharedCode(n.name) == AllShared {
+				c.What = AllAccess
+			}
 			switch {
 			case !had, a == "read" && b == "write":
 				c.Weight = More

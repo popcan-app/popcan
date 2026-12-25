@@ -235,6 +235,12 @@ func (r *reader) environment(s *spec.Service, n *node) {
 				r.say(spec.Dropped, f.at, spec.NoValue, f.name)
 				continue
 			}
+			if r.answers(f.name) {
+				if code := r.take(value); code != "" {
+					r.refuse(f.at, code, f.name)
+					continue
+				}
+			}
 			s.Env = append(s.Env, spec.Var{Name: f.name, Value: value})
 			continue
 		}

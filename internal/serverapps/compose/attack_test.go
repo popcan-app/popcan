@@ -312,6 +312,14 @@ func TestAnAnswerOpensNoWayAroundARule(t *testing.T) {
 	if _, lines := Read(Files{Compose: []byte(web("    environment:\n" + body.String()))}, vars); !slices.Contains(codes(lines), spec.TooMuch) {
 		t.Errorf("%v", codes(lines))
 	}
+	for answer, want := range map[string]spec.Code{"a\x00b": spec.BadValue, "\xff": spec.BadValue, strings.Repeat("a", MaxText+1): spec.TooMuch} {
+		vars.Answers = map[string]string{"X": answer}
+		for _, body := range []string{"    environment: [X]", "    environment: { X: }"} {
+			if _, lines := Read(Files{Compose: []byte(web(body))}, vars); !slices.Contains(codes(lines), want) {
+				t.Errorf("%s: %v, want %s", body, codes(lines), want)
+			}
+		}
+	}
 }
 
 func TestWhatNoAnswerCanMendIsRefusedAtOnce(t *testing.T) {

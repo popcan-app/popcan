@@ -42,6 +42,7 @@ func TestDiffWeighsWhatChanged(t *testing.T) {
 		"shared write":  {func(p *spec.Plan) { p.Services[0].Mounts[1].ReadOnly = false }, []string{"shared-folder more"}},
 		"shared gone":   {func(p *spec.Plan) { p.Services[0].Mounts = p.Services[0].Mounts[:1] }, []string{"shared-folder less"}},
 		"other shared":  {func(p *spec.Plan) { p.Services[0].Mounts[1].Name = "Films" }, []string{"shared-folder more", "shared-folder less"}},
+		"all shared":    {func(p *spec.Plan) { p.Services[0].Mounts[1].Name = "." }, []string{"all-shared more", "shared-folder less"}},
 		"shared moved":  {func(p *spec.Plan) { p.Services[0].Mounts[1].Target = "/p" }, []string{"shared-folder same"}},
 		"memory":        {func(p *spec.Plan) { p.Services[0].Limits.Memory = 1024 }, []string{"memory more"}},
 		"less memory":   {func(p *spec.Plan) { p.Services[0].Limits.Memory = 256 }, []string{"memory less"}},
