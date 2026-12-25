@@ -95,7 +95,7 @@ swapoff /dev/zram0 2>/dev/null || true
 rc-service -q podman-sock stop >/dev/null 2>&1 || true
 rc-update -q del podman-sock default >/dev/null 2>&1 || true
 rm -f "$conf" "$conf.address" "$conf.image" "$root/etc/init.d/popcan-wishes" "$root/run/popcan-engine" "$root/var/log/popcan-setup.log" \
-	"$root/etc/local.d/popcan-memory.start" "$root/etc/modules-load.d/popcan.conf" "$root/etc/init.d/podman-sock" \
+	"$root/etc/local.d/popcan-memory.start" "$root/etc/modules-load.d/popcan.conf" "$root/etc/sysctl.d/popcan.conf" "$root/etc/init.d/podman-sock" \
 	"$root/etc/periodic/hourly/popcan-logs" "$root/etc/periodic/hourly/popcan-clean" "$root/var/lib/misc/popcan-clean" \
 	"$root/etc/containers/containers.conf.d/popcan-engine.conf" "$root/etc/containers/containers.conf.d/popcan-logs.conf" \
 	"$root/etc/containers/registries.conf.d/popcan.conf" "$root/etc/ssh/sshd_config.d/popcan.conf" \

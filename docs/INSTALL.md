@@ -40,6 +40,7 @@ The address of the panel, the ports, the data directory and the image are in `/e
 | `PAGES_PORT`                    | `8081`            | port of published pages, on the same address; empty closes it                 |
 | `CALL_PORT`                     | `20000`           | UDP port for the sound of calls, on every address; empty closes it            |
 | `GIT_PORT`                      |                   | port for [git over SSH](#git-access-to-your-skills)                           |
+| `MACHINES_PORT`                 |                   | `20001` is for other machines of yours and does nothing yet                   |
 | `APP_LINK`                      | `on`              | `off` turns off everything that comes from popcan.app                         |
 | `DATA`                          | `/var/lib/popcan` | folder with the database, backups and files                                   |
 | `IMAGE`                         | `…/popcan:main`   | image of the server                                                           |

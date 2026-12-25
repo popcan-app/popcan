@@ -60,6 +60,8 @@ if [ "$ROLE" != helper ]; then
 	[ -z "$PAGES_PORT" ] || set -- "$@" -p "$address:$PAGES_PORT:8081"
 	[ -z "${APPS_PORT:-}" ] || set -- "$@" -p "$address:$APPS_PORT:8082"
 	[ -z "$CALL_PORT" ] || set -- "$@" -p "0.0.0.0:$CALL_PORT:$CALL_PORT/udp"
+	# The server listens on 20001 and tells its machines this number, so the port is the same outside.
+	[ "${MACHINES_PORT:-}" != 20001 ] || set -- "$@" -p "0.0.0.0:20001:20001/udp"
 	[ -z "$GIT_PORT" ] || set -- "$@" -p "0.0.0.0:$GIT_PORT:$GIT_PORT"
 fi
 command=

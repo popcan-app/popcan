@@ -118,6 +118,7 @@ main() {
 	echo 'rc_cgroup_mode="unified"' >>/etc/rc.conf
 	rc-update -q add cgroups boot
 	rc-update -q add modules boot
+	rc-update -q add sysctl boot
 	for s in podman podman-sock crond local popcan-apps-ground popcan-wishes; do rc-update -q add "$s" default; done
 	boot_options ""
 	if ! kernel_ready /proc || [ ! -d "/lib/modules/$(uname -r)" ]; then
@@ -134,6 +135,7 @@ main() {
 	fi
 	! rc-service -q sshd status >/dev/null 2>&1 || rc-service -q sshd reload
 	rc-service -q modules restart
+	rc-service -q sysctl restart
 	/usr/local/sbin/popcan-memory
 	rc-service -q popcan-apps-ground restart
 	rc-service -q crond start
