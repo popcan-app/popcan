@@ -6,6 +6,8 @@ import { sectionOf, sectionsIn, SECTIONS, type SectionId } from "./sections"
 void mock.module("../lib/capture.worklet.ts?worker&url", () => ({ default: "" }))
 const { App } = await import("../app")
 const { t } = await import("../i18n")
+const { StatusProvider } = await import("./status")
+const { WatchRun } = await import("./watch-run")
 const { navigate } = await import("../lib/router")
 
 const chat: RecentTask = { id: "chat_1", kind: "chat", title: "Find a flat", state: "waiting", at: 3 }
@@ -281,4 +283,20 @@ test("low space is among what waits and leads to the storage", async () => {
   await click(await until(() => named(t("shell.lowSpace.title"), "[title]"), "low space"))
   await settle()
   expect(location.pathname).not.toBe("/files")
+})
+
+test("a run that works leads to its screen", async () => {
+  status.activity.live = [{ id: "run_1", agent: "Owner", display: 0, skill: "plants", status: "running", steps: [] }]
+  await open("/files")
+  const watch = mount(
+    <StatusProvider>
+      <WatchRun id="run_1" />
+      <WatchRun id="run_2" />
+    </StatusProvider>,
+  )
+  const label = t("ui.liveRunCard.watchLabel")
+  await click(await until(() => named(label, "button"), "Watch"))
+  expect([...document.querySelectorAll("button")].filter((b) => b.textContent === label)).toHaveLength(1)
+  await until(() => location.pathname.startsWith("/phone"), "the phone")
+  watch.unmount()
 })
