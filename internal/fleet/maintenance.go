@@ -363,6 +363,13 @@ func leftover(r db.Device) (chore, bool) {
 	return c, err == nil
 }
 
+// hold leaves a phone whose data is not whole off until the owner puts another copy back.
+func (m *Manager) hold(ctx context.Context, c chore, why error) error {
+	m.restored(ctx, c.Snapshot, errors.Join(ErrHalf, why))
+	c.Held = true
+	return m.write(ctx, c)
+}
+
 func (m *Manager) finish(ctx context.Context) error {
 	r, err := m.row(ctx)
 	if err != nil || r.Maintenance == "" {
@@ -374,9 +381,7 @@ func (m *Manager) finish(ctx context.Context) error {
 	}
 	if c.Half && c.Tries >= choreTries {
 		m.log.Error("the phone's data is not whole and it stays off until a copy is back", "device", PhoneID)
-		m.restored(ctx, c.Snapshot, errors.Join(ErrHalf, ErrGivenUp))
-		c.Held = true
-		return m.write(ctx, c)
+		return m.hold(ctx, c, ErrGivenUp)
 	}
 	if !ok || c.Tries >= choreTries {
 		m.log.Error("the phone's maintenance is given up", "device", PhoneID, "kind", c.Kind)
@@ -403,8 +408,17 @@ func (m *Manager) finish(ctx context.Context) error {
 		return err
 	}
 	if errors.Is(err, ErrHalf) {
+		// An update that went back meanwhile stands in the row as a rollback.
+		if r, rerr := m.row(context.WithoutCancel(ctx)); rerr == nil {
+			if now, ok := leftover(r); ok {
+				c.Kind = now.Kind
+			}
+		}
 		c.Half = true
 		return errors.Join(err, m.write(context.WithoutCancel(ctx), c))
+	}
+	if c.Half && errors.Is(err, devices.ErrNotFound) {
+		return m.hold(ctx, c, err)
 	}
 	if err != nil && !errors.Is(err, devices.ErrNotFound) && !errors.Is(err, ErrUpdateFailed) {
 		return err

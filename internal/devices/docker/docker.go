@@ -1140,6 +1140,10 @@ func (p *Provider) copyVolume(ctx context.Context, c Config, e *engine, id, from
 		StatusCode int `json:"StatusCode"`
 	}
 	if err := e.do(ctx, http.MethodPost, path+"/wait", nil, nil, &w); err != nil {
+		if errors.Is(err, errMissing) {
+			// It began: not found would say that nothing was touched.
+			return 0, devices.ErrUnavailable
+		}
 		return 0, mapErr(err)
 	}
 	if w.StatusCode != 0 {

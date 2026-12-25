@@ -622,9 +622,7 @@ func (m *Manager) RestoreSnapshot(ctx context.Context, snap string) error {
 		return errors.Join(ctx.Err(), err)
 	}
 	if err != nil && c.Half {
-		c.Held = true
-		m.restored(bg, snap, err)
-		return errors.Join(err, m.write(bg, c))
+		return errors.Join(err, m.hold(bg, c, err))
 	}
 	m.conclude(bg, c, err)
 	return errors.Join(err, m.powerWanted(bg))

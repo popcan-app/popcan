@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"testing/synctest"
 
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/devices/fake"
@@ -112,4 +113,56 @@ func TestAServerThatEndsWhileACopyIsPutBackLeavesNoHalfPhone(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.off(t)
+}
+
+func TestAHalfPhoneWhoseCopyIsGoneStaysOff(t *testing.T) {
+	t.Parallel()
+	e, _, snap, ends := tornPhone(t, 1)
+	ctx := t.Context()
+	if err := e.m.RestoreSnapshot(ctx, snap); !errors.Is(err, ErrHalf) {
+		t.Fatal(err)
+	}
+	if err := errors.Join(e.p.DeleteSnapshot(ctx, PhoneID, snap), e.m.finish(ctx), e.m.Start(ctx)); err != nil {
+		t.Fatal(err)
+	}
+	e.off(t)
+	if len(*ends) != 1 || !errors.Is((*ends)[0], ErrHalf) {
+		t.Fatal(*ends)
+	}
+}
+
+func TestAnUpdateThatWentBackHalfwayStaysARollback(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		e, _, snap, _ := tornPhone(t, 1)
+		ctx := t.Context()
+		e.p.PublishImage(fake.DefaultImage, "sha256:fake0004", false)
+		was, err := e.p.Get(ctx, PhoneID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := e.m.halt(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.p.UpdateImage(ctx, PhoneID, ""); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.m.write(ctx, chore{Kind: choreUpdate, Snapshot: snap, Image: was.ImageID}); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.m.finish(ctx); !errors.Is(err, ErrHalf) {
+			t.Fatal(err)
+		}
+		r, err := e.m.row(ctx)
+		if c, ok := leftover(r); err != nil || !ok || c.Kind != choreRollback || !c.Half {
+			t.Fatalf("%+v %v", c, err)
+		}
+		e.off(t)
+		if err := e.m.finish(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if d, err := e.p.Get(ctx, PhoneID); err != nil || d.ImageID != was.ImageID {
+			t.Fatalf("%+v %v", d, err)
+		}
+	})
 }
