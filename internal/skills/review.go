@@ -291,6 +291,7 @@ func (s *Service) Reject(ctx context.Context, slug string, seen Shown, author st
 		}
 		return bases[0], nil
 	}
+	var paths, slugs []string
 	err := landing(func() error {
 		s.mu.RLock()
 		to, err := target()
@@ -310,10 +311,14 @@ func (s *Service) Reject(ctx context.Context, slug string, seen Shown, author st
 				return ErrChanged
 			}
 			return nil
-		}, func([]landedModule) error { return nil })
+		}, func(mods []landedModule) error {
+			paths, slugs = l.Paths, slugsOf(mods)
+			return nil
+		})
 	})
 	if err != nil {
 		return Skill{}, err
 	}
+	s.outdate(ctx, "", paths, slugs)
 	return s.Get(ctx, slug)
 }

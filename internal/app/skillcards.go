@@ -135,8 +135,10 @@ func (n skillNotices) Settled(ctx context.Context, id, status string) {
 		n.in.Settle(ctx, skillsAsker, id, inbox.StatusAnswered, answerDrop)
 	case skills.ApplyReverted:
 		n.in.Settle(ctx, skillsAsker, id, inbox.StatusAnswered, answerRevert)
+	case skills.ApplyGone:
+		n.in.TakeBackAll(ctx, skillsAsker, id, "The skill was deleted.")
 	default:
-		n.in.Settle(ctx, skillsAsker, id, inbox.StatusExpired)
+		n.in.TakeBackAll(ctx, skillsAsker, id, "A newer change took the place of this one.")
 	}
 }
 

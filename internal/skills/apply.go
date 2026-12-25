@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/popcan-app/popcan/internal/agentpolicy"
@@ -590,6 +591,7 @@ func (s *Service) selfApply(ctx context.Context, a SkillApply, l Landing, scope 
 	}
 	_ = s.repo.LandedDraft(a.Actor, scope, l.Paths)
 	s.overtake(ctx, a, scope)
+	s.outdate(ctx, a.ID, l.Paths, slugsOf(mods))
 	s.landed(ctx, a.by, a.by.Kind == "owner", l.Paths)
 	if s.notices != nil {
 		s.notices.SelfApplied(context.WithoutCancel(ctx), a, s.diffOf(a, l))
@@ -638,6 +640,14 @@ func (s *Service) insertApply(ctx context.Context, a SkillApply, ch applyChanges
 	}
 	_ = s.q.PruneSkillApplies(ctx, MaxApplies)
 	return nil
+}
+
+func slugsIn(ch applyChanges) []string {
+	out := make([]string, 0, len(ch.Modules))
+	for _, m := range ch.Modules {
+		out = append(out, m.Slug)
+	}
+	return out
 }
 
 func changesIn(r db.SkillApply) (applyChanges, error) {
@@ -704,6 +714,47 @@ func (s *Service) overtake(ctx context.Context, a SkillApply, scope string) {
 			_ = s.resolve(ctx, r.ID, ApplyPending, ApplyTaken)
 		} else if s.mark(ctx, r.ID, ApplyPending, ApplyDiscarded) == nil && s.notices != nil {
 			s.notices.Settled(ctx, r.ID, "")
+		}
+	}
+}
+
+// cardLife is how long a card about a change can be open.
+const cardLife = 8 * 24 * time.Hour
+
+// outdate closes the owner's cards about older changes of the same files or skills: Revert would undo the newer one, so it
+// is refused. The newest change has the card.
+func (s *Service) outdate(ctx context.Context, newest string, paths, slugs []string) {
+	if s.notices == nil {
+		return
+	}
+	ctx = context.WithoutCancel(ctx)
+	rows, err := s.q.OpenSkillApplies(ctx, s.now().Add(-cardLife).Unix())
+	if err != nil {
+		s.repo.log.Warn("skills: cards about older changes stay open")
+		return
+	}
+	shares := func(a, b []string) bool {
+		return slices.ContainsFunc(a, func(x string) bool { return slices.Contains(b, x) })
+	}
+	for _, r := range rows {
+		if a := applyOf(r); a.ID != newest && a.Kind == ApplySelf && (shares(a.Paths, paths) || shares(a.Modules, slugs)) {
+			s.notices.Settled(ctx, a.ID, "")
+		}
+	}
+}
+
+// orphan closes the cards about changes of a skill that is deleted.
+func (s *Service) orphan(ctx context.Context, slug string) {
+	if s.notices == nil {
+		return
+	}
+	rows, err := s.q.OpenSkillApplies(ctx, s.now().Add(-cardLife).Unix())
+	if err != nil {
+		return
+	}
+	for _, r := range rows {
+		if a := applyOf(r); r.Slug == slug || a.Kind == ApplySelf && slices.Contains(a.Modules, slug) {
+			s.notices.Settled(context.WithoutCancel(ctx), a.ID, ApplyGone)
 		}
 	}
 }
@@ -811,6 +862,7 @@ func (s *Service) Revert(ctx context.Context, id string) (Skill, error) {
 	if err != nil {
 		return Skill{}, err
 	}
+	s.outdate(ctx, id, ch.Paths, slugsIn(ch))
 	s.landed(ctx, Maker{}, false, ch.Paths)
 	return s.about(ctx, r)
 }
@@ -921,6 +973,7 @@ func (s *Service) TakeDraft(ctx context.Context, id string) (Skill, error) {
 	if err != nil {
 		return Skill{}, err
 	}
+	s.outdate(ctx, id, l.Paths, slugsIn(ch))
 	s.landed(ctx, ch.By, true, l.Paths)
 	return s.about(ctx, r)
 }

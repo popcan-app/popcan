@@ -88,7 +88,7 @@ func TestANewerProposalClosesTheOldCard(t *testing.T) {
 	if open := e.cards(inbox.StatusPending); len(open) != 1 || open[0].ID == old.ID || !strings.Contains(open[0].Details, "Be brief.") {
 		t.Fatalf("%+v", open)
 	}
-	if err := e.a.Surfaces.Inbox.Answer(t.Context(), old.ID, old.Nonce, answerAccept); !errors.Is(err, inbox.ErrNotPending) && !errors.Is(err, inbox.ErrNotFound) {
+	if err := e.a.Surfaces.Inbox.Answer(t.Context(), old.ID, old.Nonce, answerAccept); !errors.Is(err, inbox.ErrNoEffect) {
 		t.Fatal(err)
 	}
 }
@@ -120,5 +120,68 @@ func TestDecliningACardOfAChangeDiscardsIt(t *testing.T) {
 	}
 	if _, err := e.sk.TakeDraft(t.Context(), res.Apply); !errors.Is(err, skills.ErrChanged) {
 		t.Fatal(err)
+	}
+}
+
+func (e changeEnv) write(path, text string) {
+	e.t.Helper()
+	free := skills.Caller{Kind: "agent", ID: "builtin", Allow: func(string) bool { return true }}
+	if _, err := e.sk.EditWorkspace(e.t.Context(), free, "Helper", []skills.FileChange{{Path: path, Content: &text}}, false, "Write"); err != nil {
+		e.t.Fatal(err)
+	}
+	if res, err := e.sk.ApplyWorkspace(e.t.Context(), free, "Helper", ""); err != nil || !res.Applied {
+		e.t.Fatalf("%+v %v", res, err)
+	}
+}
+
+func TestOnlyTheNewestChangeOfAFileKeepsItsCard(t *testing.T) {
+	t.Parallel()
+	e := newChangeEnv(t)
+	e.write("shared/other.ts", "export const other = 1\n")
+	for _, text := range []string{"export const plan = 1\n", "export const plan = 2\n", "export const plan = 3\n"} {
+		e.write("shared/plan.ts", text)
+	}
+	open := e.cards(inbox.StatusPending)
+	if len(open) != 2 || !strings.Contains(open[0].Details+open[1].Details, "+export const plan = 3") || !strings.Contains(open[0].Details+open[1].Details, "+export const other") {
+		t.Fatalf("%d cards are open: %+v", len(open), open)
+	}
+	closed := e.cards(inbox.StatusExpired)
+	if len(closed) != 2 || closed[0].Result == nil || !strings.Contains(closed[0].Result.Reason, "newer change") {
+		t.Fatalf("%+v", closed)
+	}
+	if err := e.a.Surfaces.Inbox.Answer(t.Context(), closed[0].ID, closed[0].Nonce, answerRevert); !errors.Is(err, inbox.ErrNoEffect) {
+		t.Fatal(err)
+	}
+	for _, it := range open {
+		if err := e.a.Surfaces.Inbox.Answer(t.Context(), it.ID, it.Nonce, answerRevert); err != nil {
+			t.Fatalf("a card was offered that cannot be reverted: %v", err)
+		}
+	}
+	if text, err := e.sk.WorkspaceRead(t.Context(), e.agent, "shared/plan.ts", true); err != nil || text != "export const plan = 2\n" {
+		t.Fatalf("%q %v", text, err)
+	}
+}
+
+func TestADeletedSkillTakesItsCardsAlong(t *testing.T) {
+	t.Parallel()
+	e := newChangeEnv(t)
+	body := strings.Replace(textingSkill, `return "done"`, `return "sent"`, 1)
+	if _, _, err := e.sk.SaveDraft(t.Context(), e.agent, "Helper", "texts", []skills.FileChange{{Path: "index.ts", Content: &body}}, false, "Sent"); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := e.sk.ApplyDraft(t.Context(), e.agent, "Helper", "texts", ""); err != nil || !res.Applied && !res.Review {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if open := e.cards(inbox.StatusPending); len(open) != 1 {
+		t.Fatalf("%+v", open)
+	}
+	if err := e.sk.Delete(t.Context(), "texts", "Owner"); err != nil {
+		t.Fatal(err)
+	}
+	if open := e.cards(inbox.StatusPending); len(open) != 0 {
+		t.Fatalf("%+v", open)
+	}
+	if closed := e.cards(inbox.StatusExpired); len(closed) != 1 || closed[0].Result == nil || closed[0].Result.Reason != "The skill was deleted." {
+		t.Fatalf("%+v", closed)
 	}
 }

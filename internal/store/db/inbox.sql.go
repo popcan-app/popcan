@@ -1035,6 +1035,73 @@ func (q *Queries) InboxPendingForChat(ctx context.Context, arg InboxPendingForCh
 	return items, nil
 }
 
+const inboxPendingOf = `-- name: InboxPendingOf :many
+SELECT id, kind, source, sender, sender_key, task, device, device_id, ref, asker, grant_key, nonce, title, body, details, options, actions, thread, color, reply, status, answer, created_at, expires_at, read_at, done_at, answered_at, chat, skill, task_id, stale_at, ask, answered_in, result FROM inbox_items WHERE asker = ?1 AND (CAST(?2 AS TEXT) = '' OR ref = ?2) AND status = 'pending' LIMIT 500
+`
+
+type InboxPendingOfParams struct {
+	Asker string
+	Ref   string
+}
+
+func (q *Queries) InboxPendingOf(ctx context.Context, arg InboxPendingOfParams) ([]InboxItem, error) {
+	rows, err := q.db.QueryContext(ctx, inboxPendingOf, arg.Asker, arg.Ref)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []InboxItem{}
+	for rows.Next() {
+		var i InboxItem
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Source,
+			&i.Sender,
+			&i.SenderKey,
+			&i.Task,
+			&i.Device,
+			&i.DeviceID,
+			&i.Ref,
+			&i.Asker,
+			&i.GrantKey,
+			&i.Nonce,
+			&i.Title,
+			&i.Body,
+			&i.Details,
+			&i.Options,
+			&i.Actions,
+			&i.Thread,
+			&i.Color,
+			&i.Reply,
+			&i.Status,
+			&i.Answer,
+			&i.CreatedAt,
+			&i.ExpiresAt,
+			&i.ReadAt,
+			&i.DoneAt,
+			&i.AnsweredAt,
+			&i.Chat,
+			&i.Skill,
+			&i.TaskID,
+			&i.StaleAt,
+			&i.Ask,
+			&i.AnsweredIn,
+			&i.Result,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const inboxPendingRef = `-- name: InboxPendingRef :many
 SELECT id, kind, source, sender, sender_key, task, device, device_id, ref, asker, grant_key, nonce, title, body, details, options, actions, thread, color, reply, status, answer, created_at, expires_at, read_at, done_at, answered_at, chat, skill, task_id, stale_at, ask, answered_in, result FROM inbox_items WHERE asker = ? AND ref = ? AND status = 'pending' LIMIT 20
 `

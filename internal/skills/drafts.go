@@ -23,8 +23,10 @@ const (
 	ApplySelf     = "self"
 	ApplyProposal = "proposal"
 
-	ApplyApplied   = "applied"
-	ApplyReverted  = "reverted"
+	ApplyApplied  = "applied"
+	ApplyReverted = "reverted"
+	// ApplyGone is told to Notices alone.
+	ApplyGone      = "gone"
 	ApplyPending   = "pending"
 	ApplyTaken     = "taken"
 	ApplyDiscarded = "discarded"
@@ -121,7 +123,7 @@ type Notices interface {
 	// an error the owner was not told, so the next try asks again.
 	RevertAsks(ctx context.Context, a SkillApply, diff []FileDiff) error
 	// Settled says that the owner's card about a change is out of date: the change now has this status, or an empty one
-	// when a newer change took its place.
+	// when a newer change took its place. ApplyGone means that its skill is gone.
 	Settled(ctx context.Context, id, status string)
 }
 

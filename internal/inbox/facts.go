@@ -116,6 +116,28 @@ func (s *Service) noEffect(ctx context.Context, id string, err error) error {
 	return ErrNoEffect
 }
 
+// late says why a request takes no answer: it was taken back for a reason, or it is not waiting.
+func (s *Service) late(ctx context.Context, id string) error {
+	if r, err := s.q.InboxGet(ctx, id); err == nil && r.Status == StatusExpired && r.Result != "" {
+		return ErrNoEffect
+	}
+	return ErrNotPending
+}
+
+// TakeBackAll is TakeBack for everything of an asker that still waits, of one ref unless that is empty. The asker hears nothing.
+func (s *Service) TakeBackAll(ctx context.Context, asker, ref, why string) {
+	rows, err := s.q.InboxPendingOf(ctx, db.InboxPendingOfParams{Asker: asker, Ref: ref})
+	if err != nil {
+		s.log.Warn("requests that ended stay open", "asker", asker)
+		return
+	}
+	for _, r := range rows {
+		if n, err := s.q.InboxClose(ctx, db.InboxCloseParams{Status: StatusExpired, AnsweredIn: InChange, Now: s.now().Unix(), ID: r.ID}); err == nil && n == 1 {
+			s.Report(ctx, r.ID, InboxResult{State: ResultNothing, Reason: why})
+		}
+	}
+}
+
 const (
 	InPanel   = "panel"
 	InClient  = "client"

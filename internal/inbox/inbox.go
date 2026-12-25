@@ -1038,7 +1038,7 @@ func (s *Service) Decide(ctx context.Context, id, nonce string, d Decision) erro
 		return err
 	}
 	if n != 1 {
-		return ErrNotPending
+		return s.late(ctx, id)
 	}
 	if d == AllowAlways {
 		_ = s.q.InboxGrant(ctx, db.InboxGrantParams{GrantKey: r.GrantKey, Sender: r.Sender, Title: grantTitle(r), CreatedAt: s.now().Unix()})
@@ -1058,10 +1058,10 @@ func (s *Service) denySignIn(ctx context.Context, r db.InboxItem, nonce string) 
 		return ErrInvalid
 	}
 	if r.Status != StatusPending || nonce == "" || nonce != r.Nonce || r.ExpiresAt <= s.now().Unix() {
-		return ErrNotPending
+		return s.late(ctx, r.ID)
 	}
 	if cb.Resolved(ctx, Resolution{ItemID: r.ID, Ref: r.Ref, Kind: KindSignIn, Decision: Deny}) != nil {
-		return ErrNotPending
+		return s.late(ctx, r.ID)
 	}
 	return nil
 }
@@ -1100,7 +1100,7 @@ func (s *Service) Answer(ctx context.Context, id, nonce, answer string) error {
 		return err
 	}
 	if n != 1 {
-		return ErrNotPending
+		return s.late(ctx, id)
 	}
 	if err := s.resolve(ctx, r, Resolution{ItemID: id, Ref: r.Ref, Kind: KindQuestion, Decision: Answered, Answer: answer}); err != nil {
 		return s.noEffect(ctx, id, err)
@@ -1162,7 +1162,10 @@ func (s *Service) Follow(ctx context.Context, asker string, decide func(it Inbox
 }
 
 // Withdraw expires a pending approval or question whose asker stopped waiting, so it no longer asks the owner.
-func (s *Service) Withdraw(ctx context.Context, id string) error {
+func (s *Service) Withdraw(ctx context.Context, id string) error { return s.TakeBack(ctx, id, "") }
+
+// TakeBack is Withdraw that keeps why the request ended. A late answer gets ErrNoEffect then, and the item says why.
+func (s *Service) TakeBack(ctx context.Context, id, why string) error {
 	r, err := s.q.InboxGet(ctx, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
@@ -1176,6 +1179,9 @@ func (s *Service) Withdraw(ctx context.Context, id string) error {
 	}
 	if n != 1 {
 		return ErrNotPending
+	}
+	if why != "" {
+		s.Report(ctx, id, InboxResult{State: ResultNothing, Reason: why})
 	}
 	_ = s.resolve(ctx, r, Resolution{ItemID: id, Ref: r.Ref, Kind: Kind(r.Kind), Decision: Expired})
 	return nil

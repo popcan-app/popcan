@@ -92,6 +92,7 @@ func (s *Service) Delete(ctx context.Context, slug, author string) error {
 		s.mu.Unlock()
 		return err
 	}
+	s.orphan(ctx, slug)
 	if err := s.q.DeleteSkillApplies(ctx, slug); err != nil {
 		s.mu.Unlock()
 		return ErrStorage

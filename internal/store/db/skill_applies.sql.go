@@ -129,6 +129,47 @@ func (q *Queries) ListSkillApplies(ctx context.Context, arg ListSkillAppliesPara
 	return items, nil
 }
 
+const openSkillApplies = `-- name: OpenSkillApplies :many
+SELECT id, slug, actor, caller, kind, status, from_tree, to_tree, reasons, note, created_at, resolved_at, changes FROM skill_applies WHERE created_at > ?1 AND (kind = 'self' AND status = 'applied' OR kind = 'proposal' AND status = 'pending') ORDER BY created_at DESC LIMIT 500
+`
+
+func (q *Queries) OpenSkillApplies(ctx context.Context, since int64) ([]SkillApply, error) {
+	rows, err := q.db.QueryContext(ctx, openSkillApplies, since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SkillApply{}
+	for rows.Next() {
+		var i SkillApply
+		if err := rows.Scan(
+			&i.ID,
+			&i.Slug,
+			&i.Actor,
+			&i.Caller,
+			&i.Kind,
+			&i.Status,
+			&i.FromTree,
+			&i.ToTree,
+			&i.Reasons,
+			&i.Note,
+			&i.CreatedAt,
+			&i.ResolvedAt,
+			&i.Changes,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const pendingSkillProposal = `-- name: PendingSkillProposal :one
 SELECT id, slug, actor, caller, kind, status, from_tree, to_tree, reasons, note, created_at, resolved_at, changes FROM skill_applies WHERE slug = ? AND actor = ? AND to_tree = ? AND kind = 'proposal' AND status = 'pending' LIMIT 1
 `

@@ -197,3 +197,6 @@ WHERE asker = 'event' AND done_at = 0
   AND (ref = sqlc.arg(seen)
     OR EXISTS (SELECT 1 FROM tel_calls c WHERE c.id = inbox_items.ref AND c.seen = 1)
     OR (substr(ref, 1, 3) = 'tt_' AND NOT EXISTS (SELECT 1 FROM tel_messages m WHERE m.thread_id = inbox_items.ref AND m.direction = 'out' AND m.status != '')));
+
+-- name: InboxPendingOf :many
+SELECT * FROM inbox_items WHERE asker = sqlc.arg(asker) AND (CAST(sqlc.arg(ref) AS TEXT) = '' OR ref = sqlc.arg(ref)) AND status = 'pending' LIMIT 500;

@@ -674,6 +674,7 @@ func (s *Service) landPush(ctx context.Context, by string, l Landing, mods []lan
 	if err != nil {
 		return a, err
 	}
+	s.outdate(ctx, a.ID, l.Paths, slugsOf(mods))
 	s.landed(ctx, a.by, true, l.Paths)
 	if s.notices != nil {
 		s.notices.SelfApplied(ctx, a, s.diffOf(a, l))

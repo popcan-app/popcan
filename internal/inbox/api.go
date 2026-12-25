@@ -32,7 +32,7 @@ func apiErr(err error) error {
 	case errors.Is(err, ErrNotPending):
 		return huma.Error409Conflict("this item is not waiting for an answer")
 	case errors.Is(err, ErrNoEffect):
-		return api.Coded(http.StatusConflict, "no-effect", "your answer was taken but changed nothing; the request says why")
+		return api.Coded(http.StatusConflict, "no-effect", "your answer changed nothing; the request says why")
 	case errors.Is(err, ErrInvalid):
 		return huma.Error422UnprocessableEntity("invalid request")
 	case errors.Is(err, ErrFull):
