@@ -68,6 +68,14 @@ Only this Mac reaches the panel: the ports 8080, 8081 and 20000 (UDP) are forwar
 - **Commands as root:** `limactl shell popcan sudo -i` opens a root shell in the virtual machine, where every command of this page works as written; `exit` leaves it. A single command also runs from the Mac: `limactl shell popcan sudo popcan-server` updates Popcan.
 - **Stop and start:** `limactl stop popcan` and `limactl start popcan`. After a restart of the Mac it stays off until you start it; `limactl autostart enable popcan` starts it whenever you sign in to the Mac.
 - **Sleep:** while the Mac sleeps, Popcan and its phone stand still. No calls, codes or messages arrive, and tasks run after the Mac wakes. The work of the night (updates of the phone and of apps) is left out when the Mac sleeps through the whole service time, so choose hours when it is awake.
+- **A backup from another server:** the virtual machine sees no folder of the Mac, so copy the downloaded file into it, then restore it in the panel as [above](#set-up):
+
+  ```sh
+  limactl copy ~/Downloads/popcan-<id>.tar.gz.pcbk popcan:/tmp/
+  limactl shell popcan sudo sh -c 'mkdir -p /var/lib/popcan/backups && mv /tmp/popcan-*.pcbk /var/lib/popcan/backups/'
+  limactl shell popcan sudo popcan-server
+  ```
+
 - **Uninstall:** `limactl delete --force popcan` removes the virtual machine with everything in it.
 
 ## Update
