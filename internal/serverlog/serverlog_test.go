@@ -66,12 +66,13 @@ func TestNoSecretIsKept(t *testing.T) {
 	}
 	log.Error("failed "+bad[0]+" and "+bad[1], "err", errors.New(bad[2]+" "+bad[3]+" "+bad[4]+" "+bad[5]), "password", bad[6], slog.Group("login", "apiKey", bad[6]))
 	log.With("Authorization", bad[6]).Warn("get https://" + bad[7] + "@example.com/a?" + bad[8] + " typed " + bad[9] + " Bearer abcdefgh12")
+	log.Warn("refused", "err", errors.New(`answer {"access_token":"plain-one"} password=plain-two, api_key: plain-three`))
 	log.Info("image", "id", "sha256:"+strings.Repeat("0a", 32))
 	b, err := l.Text(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, x := range append(bad, "abcdefgh12") {
+	for _, x := range append(bad, "abcdefgh12", "plain-") {
 		if strings.Contains(string(b), x) {
 			t.Errorf("%q is in the log", x)
 		}

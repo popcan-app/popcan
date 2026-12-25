@@ -264,6 +264,7 @@ var (
 		regexp.MustCompile(`\beyJ[A-Za-z0-9._-]{16,}`),
 		regexp.MustCompile(`\bsk-[A-Za-z0-9_-]{12,}`),
 	}
+	named   = regexp.MustCompile(`(?i)\b([a-z0-9_-]*(?:token|secret|passw|cookie|credential|api_?key)[a-z0-9_-]*["']?\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s"',;&]+)`)
 	address = regexp.MustCompile(`([a-z][a-z0-9+.-]*://)([^\s/?#"'@]*@)?([^\s?#"']*)([?#][^\s"']*)?`)
 	opaque  = regexp.MustCompile(`[A-Za-z0-9+/_=-]{32,}`)
 )
@@ -275,6 +276,7 @@ func redact(s string) string {
 		s = re.ReplaceAllString(s, Hidden)
 	}
 	s = address.ReplaceAllString(s, "$1$3")
+	s = named.ReplaceAllString(s, "${1}"+Hidden)
 	return opaque.ReplaceAllStringFunc(s, func(run string) string {
 		if strings.ContainsAny(run, "ABCDEFGHIJKLMNOPQRSTUVWXYZ") && strings.ContainsAny(run, "abcdefghijklmnopqrstuvwxyz") && strings.ContainsAny(run, "0123456789") {
 			return Hidden
