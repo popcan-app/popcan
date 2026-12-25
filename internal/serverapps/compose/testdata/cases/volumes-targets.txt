@@ -1,0 +1,12 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/demo/web:1.2
+    volumes: ['./a:/data', './b:/data/', './c:/proc/x', './d:/', './e:relative', './f:/dev/mem', './g:/data/inside']
+-- want --
+refused target-twice compose.yaml:5:28 services.web.volumes[1] "/data"
+refused bad-target compose.yaml:5:42 services.web.volumes[2] "/proc/x"
+refused bad-target compose.yaml:5:57 services.web.volumes[3] "/"
+refused bad-target compose.yaml:5:66 services.web.volumes[4] "relative"
+refused bad-target compose.yaml:5:82 services.web.volumes[5] "/dev/mem"

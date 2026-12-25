@@ -1,0 +1,8 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+   image: a
+  - b
+-- want --
+refused not-yaml compose.yaml:2:1  ""

@@ -1,0 +1,10 @@
+-- compose.yaml --
+name: demo
+x-a: &a [x, x, x, x, x, x, x, x, x, x]
+x-b: &b [*a, *a, *a, *a, *a, *a, *a, *a, *a, *a]
+x-c: &c [*b, *b, *b, *b, *b, *b, *b, *b, *b, *b]
+x-d: &d [*c, *c, *c, *c, *c, *c, *c, *c, *c, *c]
+x-e: &e [*d, *d, *d, *d, *d, *d, *d, *d, *d, *d]
+services: { web: { image: 'example.com/a:1' } }
+-- want --
+refused too-much compose.yaml:2:13  "20000"

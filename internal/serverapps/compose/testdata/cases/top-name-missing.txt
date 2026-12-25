@@ -1,0 +1,4 @@
+-- compose.yaml --
+services: { web: { image: 'example.com/a:1' } }
+-- want --
+refused missing compose.yaml:1:1  "name"

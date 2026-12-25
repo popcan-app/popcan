@@ -1,0 +1,81 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/demo/web:1.2
+    depends_on: { db: { condition: service_healthy, restart: true, required: true }, gone: { condition: service_started, required: false } }
+  db:
+    image: postgres:16
+    healthcheck: { test: pg_isready }
+-- want --
+dropped unknown-service compose.yaml:5:17 services.web.depends_on "gone"
+{
+ "app": "demo",
+ "copies": {
+  "beforeUpdate": true
+ },
+ "network": {
+  "exit": "direct"
+ },
+ "order": [
+  "db",
+  "web"
+ ],
+ "services": [
+  {
+   "health": {
+    "interval": 30000000000,
+    "retries": 3,
+    "startInterval": 5000000000,
+    "test": [
+     "CMD-SHELL",
+     "pg_isready"
+    ],
+    "timeout": 30000000000
+   },
+   "image": {
+    "source": "docker.io/library/postgres",
+    "tag": "16"
+   },
+   "limits": {
+    "memory": 536870912,
+    "memoryAndSwap": 536870912,
+    "memoryFrom": "default",
+    "processes": 512
+   },
+   "name": "db",
+   "restart": {
+    "when": "no"
+   },
+   "stop": {
+    "grace": 10000000000
+   }
+  },
+  {
+   "image": {
+    "source": "example.com/demo/web",
+    "tag": "1.2"
+   },
+   "limits": {
+    "memory": 536870912,
+    "memoryAndSwap": 536870912,
+    "memoryFrom": "default",
+    "processes": 512
+   },
+   "name": "web",
+   "needs": [
+    {
+     "restart": true,
+     "service": "db",
+     "until": "healthy"
+    }
+   ],
+   "restart": {
+    "when": "no"
+   },
+   "stop": {
+    "grace": 10000000000
+   }
+  }
+ ]
+}

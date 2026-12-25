@@ -1,0 +1,18 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/demo/web:1.2
+    network_mode: host
+x-casaos:
+  main: web
+  port_map: "8090"
+  scheme: http
+  index: /admin
+  icon: https://example.com/icon.png
+  title: { en_us: Demo App, de_de: Beispiel }
+  description: { en_us: Costs $5 }
+-- want --
+refused host-network compose.yaml:5:5 services.web.network_mode ""
+dropped other-block compose.yaml:6:1 x-casaos "x-casaos"
+said no-page compose.yaml:8:13 x-casaos.port_map "8090"

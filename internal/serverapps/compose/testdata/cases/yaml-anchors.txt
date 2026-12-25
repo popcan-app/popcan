@@ -1,0 +1,58 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/demo/web:1.2
+    environment: &env { A: 1, B: 2 }
+    x-more: &more { C: 3 }
+    labels: *more
+x-base: &base
+  restart: always
+  init: true
+-- want --
+dropped other-block compose.yaml:6:5 services.web.x-more "x-more"
+dropped own-rules compose.yaml:7:5 services.web.labels "labels"
+dropped other-block compose.yaml:8:1 x-base "x-base"
+{
+ "app": "demo",
+ "copies": {
+  "beforeUpdate": true
+ },
+ "network": {
+  "exit": "direct"
+ },
+ "order": [
+  "web"
+ ],
+ "services": [
+  {
+   "env": [
+    {
+     "name": "A",
+     "value": "1"
+    },
+    {
+     "name": "B",
+     "value": "2"
+    }
+   ],
+   "image": {
+    "source": "example.com/demo/web",
+    "tag": "1.2"
+   },
+   "limits": {
+    "memory": 536870912,
+    "memoryAndSwap": 536870912,
+    "memoryFrom": "default",
+    "processes": 512
+   },
+   "name": "web",
+   "restart": {
+    "when": "no"
+   },
+   "stop": {
+    "grace": 10000000000
+   }
+  }
+ ]
+}

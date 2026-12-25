@@ -1,0 +1,75 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/demo/web:1.2
+    volumes:
+      - { type: bind, source: /DATA/AppData/demo/config, target: /config, bind: { create_host_path: true } }
+      - { type: volume, source: data, target: /data, read_only: true, volume: { nocopy: true } }
+      - { type: tmpfs, target: /tmp, tmpfs: { size: 64m } }
+volumes: { data: }
+-- want --
+dropped mount-option compose.yaml:7:81 services.web.volumes[1].volume.nocopy "nocopy"
+{
+ "app": "demo",
+ "copies": {
+  "beforeUpdate": true
+ },
+ "folders": [
+  {
+   "from": "web",
+   "kind": "own",
+   "name": "config"
+  },
+  {
+   "from": "web",
+   "kind": "own",
+   "name": "data"
+  }
+ ],
+ "network": {
+  "exit": "direct"
+ },
+ "order": [
+  "web"
+ ],
+ "services": [
+  {
+   "image": {
+    "source": "example.com/demo/web",
+    "tag": "1.2"
+   },
+   "limits": {
+    "memory": 536870912,
+    "memoryAndSwap": 536870912,
+    "memoryFrom": "default",
+    "processes": 512
+   },
+   "mounts": [
+    {
+     "kind": "own",
+     "name": "config",
+     "target": "/config"
+    },
+    {
+     "kind": "own",
+     "name": "data",
+     "readOnly": true,
+     "target": "/data"
+    },
+    {
+     "kind": "memory",
+     "size": 67108864,
+     "target": "/tmp"
+    }
+   ],
+   "name": "web",
+   "restart": {
+    "when": "no"
+   },
+   "stop": {
+    "grace": 10000000000
+   }
+  }
+ ]
+}

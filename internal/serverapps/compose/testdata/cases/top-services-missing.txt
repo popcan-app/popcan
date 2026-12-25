@@ -1,0 +1,4 @@
+-- compose.yaml --
+name: demo
+-- want --
+refused missing compose.yaml:1:1  "services"

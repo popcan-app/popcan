@@ -1,0 +1,37 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/demo/web:1.2
+x-popcan:
+  version: 2
+  machine: garage
+  x-note: 1
+  web: { service: nobody, port: 0, name: Not Good, open: [/, /a/../b, 'x'], signin: open, colour: red }
+  secrets: { TZ: { make: password }, A: { make: key }, B: { ask: x, make: password }, C: 'stash:mail/x', D: }
+  admin: { login: admin, password: 'stash:mail/PASSWORD' }
+  copies: { when: often, folders: { nowhere: include }, databases: [{ service: nobody, kind: oracle }], keep: { daily: 9999 } }
+-- want --
+refused bad-value compose.yaml:6:3 x-popcan.version "2"
+refused unknown-line compose.yaml:7:3 x-popcan.machine "machine"
+refused unknown-line compose.yaml:8:3 x-popcan.x-note "x-note"
+refused unknown-service compose.yaml:9:10 x-popcan.web.service "nobody"
+refused bad-value compose.yaml:9:27 x-popcan.web.port "0"
+refused bad-value compose.yaml:9:36 x-popcan.web.name "Not Good"
+refused bad-value compose.yaml:9:59 x-popcan.web.open[0] "/"
+refused bad-value compose.yaml:9:62 x-popcan.web.open[1] "/a/../b"
+refused bad-value compose.yaml:9:71 x-popcan.web.open[2] "x"
+refused bad-value compose.yaml:9:77 x-popcan.web.signin "open"
+refused unknown-line compose.yaml:9:91 x-popcan.web.colour "colour"
+refused bad-name compose.yaml:10:14 x-popcan.secrets.TZ "TZ"
+refused bad-value compose.yaml:10:43 x-popcan.secrets.A.make "key"
+refused missing compose.yaml:10:56 x-popcan.secrets.B "make"
+refused wrong-form compose.yaml:10:90 x-popcan.secrets.C ""
+refused missing compose.yaml:10:106 x-popcan.secrets.D "make"
+refused other-stash compose.yaml:11:26 x-popcan.admin.password "stash:mail/PASSWORD"
+refused bad-value compose.yaml:12:13 x-popcan.copies.when "often"
+refused unknown-folder compose.yaml:12:37 x-popcan.copies.folders.nowhere "nowhere"
+refused missing compose.yaml:12:69 x-popcan.copies.databases[0] "service"
+refused unknown-service compose.yaml:12:71 x-popcan.copies.databases[0].service "nobody"
+refused bad-value compose.yaml:12:88 x-popcan.copies.databases[0].kind "oracle"
+refused above-limit compose.yaml:12:113 x-popcan.copies.keep.daily "366"

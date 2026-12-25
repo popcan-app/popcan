@@ -1,0 +1,81 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/demo/web:1.2
+    volumes:
+      - /DATA/Media/TV Shows:/tv:ro
+      - /DATA/Downloads:/downloads
+      - /DATA:/all
+-- want --
+asks shared-folder compose.yaml:6:9 services.web.volumes[0] "Media/TV Shows"
+asks shared-folder compose.yaml:7:9 services.web.volumes[1] "Downloads"
+asks shared-folder compose.yaml:8:9 services.web.volumes[2] "."
+{
+ "app": "demo",
+ "copies": {
+  "beforeUpdate": true
+ },
+ "folders": [
+  {
+   "from": "web",
+   "kind": "shared",
+   "name": "."
+  },
+  {
+   "from": "web",
+   "kind": "shared",
+   "name": "Downloads"
+  },
+  {
+   "from": "web",
+   "kind": "shared",
+   "name": "Media/TV Shows"
+  }
+ ],
+ "network": {
+  "exit": "direct"
+ },
+ "order": [
+  "web"
+ ],
+ "services": [
+  {
+   "image": {
+    "source": "example.com/demo/web",
+    "tag": "1.2"
+   },
+   "limits": {
+    "memory": 536870912,
+    "memoryAndSwap": 536870912,
+    "memoryFrom": "default",
+    "processes": 512
+   },
+   "mounts": [
+    {
+     "kind": "shared",
+     "name": ".",
+     "target": "/all"
+    },
+    {
+     "kind": "shared",
+     "name": "Downloads",
+     "target": "/downloads"
+    },
+    {
+     "kind": "shared",
+     "name": "Media/TV Shows",
+     "readOnly": true,
+     "target": "/tv"
+    }
+   ],
+   "name": "web",
+   "restart": {
+    "when": "no"
+   },
+   "stop": {
+    "grace": 10000000000
+   }
+  }
+ ]
+}

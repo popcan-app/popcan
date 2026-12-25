@@ -1,0 +1,79 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/demo/web:1.2
+    command: serve --name "my app" 'a b' c\ d
+    entrypoint: ['/bin/sh', -c, 'echo $$HOME']
+  db:
+    image: postgres:16
+    command: []
+    entrypoint: ''
+-- want --
+{
+ "app": "demo",
+ "copies": {
+  "beforeUpdate": true
+ },
+ "network": {
+  "exit": "direct"
+ },
+ "order": [
+  "db",
+  "web"
+ ],
+ "services": [
+  {
+   "command": [],
+   "entrypoint": [],
+   "image": {
+    "source": "docker.io/library/postgres",
+    "tag": "16"
+   },
+   "limits": {
+    "memory": 536870912,
+    "memoryAndSwap": 536870912,
+    "memoryFrom": "default",
+    "processes": 512
+   },
+   "name": "db",
+   "restart": {
+    "when": "no"
+   },
+   "stop": {
+    "grace": 10000000000
+   }
+  },
+  {
+   "command": [
+    "serve",
+    "--name",
+    "my app",
+    "a b",
+    "c d"
+   ],
+   "entrypoint": [
+    "/bin/sh",
+    "-c",
+    "echo $HOME"
+   ],
+   "image": {
+    "source": "example.com/demo/web",
+    "tag": "1.2"
+   },
+   "limits": {
+    "memory": 536870912,
+    "memoryAndSwap": 536870912,
+    "memoryFrom": "default",
+    "processes": 512
+   },
+   "name": "web",
+   "restart": {
+    "when": "no"
+   },
+   "stop": {
+    "grace": 10000000000
+   }
+  }
+ ]
+}

@@ -1,0 +1,15 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/demo/web:1.2
+    configs: [nowhere]
+configs:
+  a: { file: ./a.conf }
+  b: { external: true }
+  c: {}
+-- want --
+refused unknown-folder compose.yaml:5:15 services.web.configs[0] "nowhere"
+refused not-supported compose.yaml:7:8 configs.a.file "file"
+refused not-supported compose.yaml:8:8 configs.b.external "external"
+refused missing compose.yaml:9:3 configs.c "content"

@@ -1,0 +1,44 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/demo/web:1.2
+    networks: [front]
+networks:
+  front: { driver: bridge, name: front, internal: true }
+-- want --
+dropped one-network compose.yaml:5:5 services.web.networks ""
+dropped one-network compose.yaml:6:1 networks ""
+{
+ "app": "demo",
+ "copies": {
+  "beforeUpdate": true
+ },
+ "network": {
+  "exit": "direct"
+ },
+ "order": [
+  "web"
+ ],
+ "services": [
+  {
+   "image": {
+    "source": "example.com/demo/web",
+    "tag": "1.2"
+   },
+   "limits": {
+    "memory": 536870912,
+    "memoryAndSwap": 536870912,
+    "memoryFrom": "default",
+    "processes": 512
+   },
+   "name": "web",
+   "restart": {
+    "when": "no"
+   },
+   "stop": {
+    "grace": 10000000000
+   }
+  }
+ ]
+}

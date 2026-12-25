@@ -1,0 +1,112 @@
+package compose
+
+import (
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
+)
+
+var variable = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*`)
+
+// skipped are lines that are dropped whole: what stands in them is not looked up.
+var skipped = []string{"labels", "logging", "profiles"}
+
+func (r *reader) fill(n *node, depth int) {
+	if n.kind == scalar {
+		n.text = r.expand(n)
+		return
+	}
+	for _, f := range n.keys {
+		if strings.HasPrefix(f.name, "x-") || depth == 2 && slices.Contains(skipped, f.name) {
+			raw(f.node)
+			continue
+		}
+		r.fill(f.node, depth+1)
+	}
+	for _, item := range n.items {
+		r.fill(item, depth+1)
+	}
+}
+
+func raw(n *node) {
+	if n.kind == scalar {
+		n.text = spec.Plain(n.raw)
+	}
+	for _, f := range n.keys {
+		raw(f.node)
+	}
+	for _, item := range n.items {
+		raw(item)
+	}
+}
+
+func (r *reader) expand(n *node) spec.Text {
+	out, rest := spec.Text{}, n.raw
+	var plain strings.Builder
+	flush := func() {
+		if plain.Len() > 0 {
+			out = append(out, spec.Part{Text: plain.String()})
+			plain.Reset()
+		}
+	}
+	fail := func(code spec.Code, detail string) spec.Text {
+		r.refuse(n, code, detail)
+		n.failed = true
+		return spec.Text{}
+	}
+	for {
+		before, after, found := strings.Cut(rest, "$")
+		plain.WriteString(before)
+		if !found {
+			flush()
+			return out
+		}
+		if strings.HasPrefix(after, "$") {
+			plain.WriteByte('$')
+			rest = after[1:]
+			continue
+		}
+		body, braced := strings.CutPrefix(after, "{")
+		name := variable.FindString(body)
+		if name == "" {
+			return fail(spec.BadVariable, "")
+		}
+		rest = body[len(name):]
+		value, known := r.known[name]
+		if braced {
+			inside, end, closed := strings.Cut(rest, "}")
+			if !closed || strings.Contains(inside, "$") {
+				return fail(spec.BadVariable, name)
+			}
+			rest = end
+			word, unset := strings.CutPrefix(inside, "-")
+			orEmpty := false
+			if !unset {
+				word, orEmpty = strings.CutPrefix(inside, ":-")
+			}
+			switch {
+			case inside == "":
+			case !unset && !orEmpty:
+				return fail(spec.BadVariable, name)
+			case !known, orEmpty && len(value) == 0:
+				value, known = spec.Plain(word), true
+			}
+		}
+		if !known {
+			return fail(spec.UnknownVariable, name)
+		}
+		for _, p := range value {
+			if p.Secret != "" {
+				flush()
+				out = append(out, p)
+			} else {
+				plain.WriteString(p.Text)
+			}
+		}
+		if plain.Len() > MaxText {
+			return fail(spec.TooMuch, "")
+		}
+	}
+}

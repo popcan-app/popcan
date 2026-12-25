@@ -1,0 +1,96 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/demo/web:1.2
+    ports:
+      - '80'
+      - 8080:81
+      - 127.0.0.1:8443:443/tcp
+      - '[::1]:53:53/udp'
+      - 9000-9002:9000-9002
+      - { target: 5230, published: '5230', protocol: tcp, mode: host }
+    expose: [3000, 4000-4001/udp]
+-- want --
+dropped port-closed compose.yaml:6:9 services.web.ports[0] "80/tcp"
+dropped port-closed compose.yaml:7:9 services.web.ports[1] "81/tcp"
+dropped port-closed compose.yaml:8:9 services.web.ports[2] "443/tcp"
+dropped port-closed compose.yaml:9:9 services.web.ports[3] "53/udp"
+dropped port-closed compose.yaml:10:9 services.web.ports[4] "9000-9002/tcp"
+dropped port-closed compose.yaml:11:9 services.web.ports[5] "5230/tcp"
+dropped port-closed compose.yaml:11:59 services.web.ports[5].mode "mode"
+{
+ "app": "demo",
+ "copies": {
+  "beforeUpdate": true
+ },
+ "network": {
+  "exit": "direct"
+ },
+ "order": [
+  "web"
+ ],
+ "services": [
+  {
+   "image": {
+    "source": "example.com/demo/web",
+    "tag": "1.2"
+   },
+   "limits": {
+    "memory": 536870912,
+    "memoryAndSwap": 536870912,
+    "memoryFrom": "default",
+    "processes": 512
+   },
+   "name": "web",
+   "ports": [
+    {
+     "first": 53,
+     "last": 53,
+     "protocol": "udp"
+    },
+    {
+     "first": 80,
+     "last": 80,
+     "protocol": "tcp"
+    },
+    {
+     "first": 81,
+     "last": 81,
+     "protocol": "tcp"
+    },
+    {
+     "first": 443,
+     "last": 443,
+     "protocol": "tcp"
+    },
+    {
+     "first": 3000,
+     "last": 3000,
+     "protocol": "tcp"
+    },
+    {
+     "first": 4000,
+     "last": 4001,
+     "protocol": "udp"
+    },
+    {
+     "first": 5230,
+     "last": 5230,
+     "protocol": "tcp"
+    },
+    {
+     "first": 9000,
+     "last": 9002,
+     "protocol": "tcp"
+    }
+   ],
+   "restart": {
+    "when": "no"
+   },
+   "stop": {
+    "grace": 10000000000
+   }
+  }
+ ]
+}

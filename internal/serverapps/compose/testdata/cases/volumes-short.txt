@@ -1,0 +1,91 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/demo/web:1.2
+    volumes:
+      - /DATA/AppData/$AppID/config:/config
+      - ./data:/data:ro
+      - cache:/cache:z
+      - /anonymous
+volumes: { cache: }
+-- want --
+dropped mount-option compose.yaml:8:9 services.web.volumes[2] "z"
+{
+ "app": "demo",
+ "copies": {
+  "beforeUpdate": true
+ },
+ "folders": [
+  {
+   "from": "web",
+   "kind": "own",
+   "name": "cache"
+  },
+  {
+   "from": "web",
+   "kind": "own",
+   "name": "config"
+  },
+  {
+   "from": "web",
+   "kind": "own",
+   "name": "data"
+  },
+  {
+   "from": "web",
+   "kind": "own",
+   "name": "web-anonymous"
+  }
+ ],
+ "network": {
+  "exit": "direct"
+ },
+ "order": [
+  "web"
+ ],
+ "services": [
+  {
+   "image": {
+    "source": "example.com/demo/web",
+    "tag": "1.2"
+   },
+   "limits": {
+    "memory": 536870912,
+    "memoryAndSwap": 536870912,
+    "memoryFrom": "default",
+    "processes": 512
+   },
+   "mounts": [
+    {
+     "kind": "own",
+     "name": "web-anonymous",
+     "target": "/anonymous"
+    },
+    {
+     "kind": "own",
+     "name": "cache",
+     "target": "/cache"
+    },
+    {
+     "kind": "own",
+     "name": "config",
+     "target": "/config"
+    },
+    {
+     "kind": "own",
+     "name": "data",
+     "readOnly": true,
+     "target": "/data"
+    }
+   ],
+   "name": "web",
+   "restart": {
+    "when": "no"
+   },
+   "stop": {
+    "grace": 10000000000
+   }
+  }
+ ]
+}

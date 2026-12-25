@@ -1,0 +1,21 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/demo/web:1.2
+    ulimits: { nproc: 5, nofile: { soft: 9, hard: 1 } }
+    stop_grace_period: 2h
+    stop_signal: now
+    init: maybe
+    working_dir: srv
+    tmpfs: [/sys/x]
+    cap_drop: ['a b']
+-- want --
+refused unknown-line compose.yaml:5:16 services.web.ulimits.nproc "nproc"
+refused bad-value compose.yaml:5:26 services.web.ulimits.nofile "nofile"
+refused above-limit compose.yaml:6:5 services.web.stop_grace_period "10m0s"
+refused bad-value compose.yaml:7:5 services.web.stop_signal "now"
+refused bad-value compose.yaml:8:5 services.web.init "maybe"
+refused bad-target compose.yaml:9:5 services.web.working_dir "srv"
+refused bad-target compose.yaml:10:13 services.web.tmpfs[0] "/sys/x"
+refused bad-value compose.yaml:11:16 services.web.cap_drop[0] "a b"

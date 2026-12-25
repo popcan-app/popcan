@@ -1,0 +1,16 @@
+-- compose.yaml --
+name: demo
+services:
+  a: { image: 'UPPER/app:1' }
+  b: { image: 'app:1@sha256:short' }
+  c: { image: 'localhost:5000/app:1' }
+  d: { restart: always }
+  e: { image: '192.0.2.1/app:1' }
+  f:
+-- want --
+refused bad-image compose.yaml:3:8 services.a.image "UPPER/app:1"
+refused bad-image compose.yaml:4:8 services.b.image "app:1@sha256:short"
+refused bad-image compose.yaml:5:8 services.c.image "localhost:5000/app:1"
+refused missing compose.yaml:6:3 services.d "image"
+refused bad-image compose.yaml:7:8 services.e.image "192.0.2.1/app:1"
+refused missing compose.yaml:8:3 services.f "image"

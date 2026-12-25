@@ -1,0 +1,65 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/demo/web:1.2
+    volumes: ['/DATA/AppData/immich/photos:/photos', '/DATA/AppData/Demo/own:/own']
+-- want --
+said other-app-folder compose.yaml:5:15 services.web.volumes[0] "immich"
+{
+ "app": "demo",
+ "copies": {
+  "beforeUpdate": true
+ },
+ "folders": [
+  {
+   "from": "web",
+   "kind": "own",
+   "name": "immich/photos"
+  },
+  {
+   "from": "web",
+   "kind": "own",
+   "name": "own"
+  }
+ ],
+ "network": {
+  "exit": "direct"
+ },
+ "order": [
+  "web"
+ ],
+ "services": [
+  {
+   "image": {
+    "source": "example.com/demo/web",
+    "tag": "1.2"
+   },
+   "limits": {
+    "memory": 536870912,
+    "memoryAndSwap": 536870912,
+    "memoryFrom": "default",
+    "processes": 512
+   },
+   "mounts": [
+    {
+     "kind": "own",
+     "name": "own",
+     "target": "/own"
+    },
+    {
+     "kind": "own",
+     "name": "immich/photos",
+     "target": "/photos"
+    }
+   ],
+   "name": "web",
+   "restart": {
+    "when": "no"
+   },
+   "stop": {
+    "grace": 10000000000
+   }
+  }
+ ]
+}

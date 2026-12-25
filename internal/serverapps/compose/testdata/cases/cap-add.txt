@@ -1,0 +1,12 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/demo/web:1.2
+    cap_add: [NET_ADMIN]
+  db:
+    image: postgres:16
+    cap_add: []
+-- want --
+refused kernel-right compose.yaml:5:5 services.web.cap_add "cap_add"
+dropped already-so compose.yaml:8:5 services.db.cap_add "cap_add"

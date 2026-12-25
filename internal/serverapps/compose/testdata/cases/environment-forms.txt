@@ -1,0 +1,133 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/demo/web:1.2
+    environment:
+      PORT: 8080
+      UMASK: 022
+      RATE: 1.50
+      ON: true
+      EMPTY: ''
+      TZ:
+      LOST:
+      WHERE: ${HOME_PAGE:-none}
+  db:
+    image: postgres:16
+    environment:
+      - A=1
+      - B=x=y
+      - C=
+      - TZ
+      - A=2
+      - PUID=$PUID
+-- want --
+said number-as-text compose.yaml:7:14 services.web.environment.UMASK "UMASK"
+said number-as-text compose.yaml:8:13 services.web.environment.RATE "RATE"
+dropped no-value compose.yaml:12:7 services.web.environment.LOST "LOST"
+dropped repeated compose.yaml:17:9 services.db.environment[0] "A"
+{
+ "app": "demo",
+ "copies": {
+  "beforeUpdate": true
+ },
+ "network": {
+  "exit": "direct"
+ },
+ "order": [
+  "db",
+  "web"
+ ],
+ "services": [
+  {
+   "env": [
+    {
+     "name": "A",
+     "value": "2"
+    },
+    {
+     "name": "B",
+     "value": "x=y"
+    },
+    {
+     "name": "C",
+     "value": ""
+    },
+    {
+     "name": "PUID",
+     "value": "1000"
+    },
+    {
+     "name": "TZ",
+     "value": "Europe/Berlin"
+    }
+   ],
+   "image": {
+    "source": "docker.io/library/postgres",
+    "tag": "16"
+   },
+   "limits": {
+    "memory": 536870912,
+    "memoryAndSwap": 536870912,
+    "memoryFrom": "default",
+    "processes": 512
+   },
+   "name": "db",
+   "restart": {
+    "when": "no"
+   },
+   "stop": {
+    "grace": 10000000000
+   }
+  },
+  {
+   "env": [
+    {
+     "name": "EMPTY",
+     "value": ""
+    },
+    {
+     "name": "ON",
+     "value": "true"
+    },
+    {
+     "name": "PORT",
+     "value": "8080"
+    },
+    {
+     "name": "RATE",
+     "value": "1.50"
+    },
+    {
+     "name": "TZ",
+     "value": "Europe/Berlin"
+    },
+    {
+     "name": "UMASK",
+     "value": "022"
+    },
+    {
+     "name": "WHERE",
+     "value": "none"
+    }
+   ],
+   "image": {
+    "source": "example.com/demo/web",
+    "tag": "1.2"
+   },
+   "limits": {
+    "memory": 536870912,
+    "memoryAndSwap": 536870912,
+    "memoryFrom": "default",
+    "processes": 512
+   },
+   "name": "web",
+   "restart": {
+    "when": "no"
+   },
+   "stop": {
+    "grace": 10000000000
+   }
+  }
+ ]
+}

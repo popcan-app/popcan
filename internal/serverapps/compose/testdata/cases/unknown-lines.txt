@@ -1,0 +1,12 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/demo/web:1.2
+    dns: 192.0.2.53
+    platform: linux/arm64
+    imagee: x
+-- want --
+refused unknown-line compose.yaml:5:5 services.web.dns "dns"
+refused unknown-line compose.yaml:6:5 services.web.platform "platform"
+refused unknown-line compose.yaml:7:5 services.web.imagee "imagee"

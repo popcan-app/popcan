@@ -1,0 +1,11 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/demo/web:1.2
+    extra_hosts: ['host.docker.internal:host-gateway', 'me:127.0.0.1', 'meta:169.254.169.254', 'bad:name']
+-- want --
+refused machine-address compose.yaml:5:19 services.web.extra_hosts[0] "host.docker.internal"
+refused machine-address compose.yaml:5:56 services.web.extra_hosts[1] "me"
+refused machine-address compose.yaml:5:72 services.web.extra_hosts[2] "meta"
+refused bad-value compose.yaml:5:96 services.web.extra_hosts[3] "bad"

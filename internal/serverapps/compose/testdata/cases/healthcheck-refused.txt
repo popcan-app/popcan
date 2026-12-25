@@ -1,0 +1,12 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/demo/web:1.2
+    healthcheck: { test: [curl, x], interval: 5, retries: 0, timeout: 48h, often: 1 }
+-- want --
+refused wrong-form compose.yaml:5:20 services.web.healthcheck.test ""
+refused bad-value compose.yaml:5:37 services.web.healthcheck.interval "5"
+refused bad-value compose.yaml:5:50 services.web.healthcheck.retries "0"
+refused above-limit compose.yaml:5:62 services.web.healthcheck.timeout "24h0m0s"
+refused unknown-line compose.yaml:5:76 services.web.healthcheck.often "often"

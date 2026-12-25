@@ -1,0 +1,6 @@
+-- compose.yaml --
+name: demo
+x-a: &a [*a, *a]
+services: { web: { image: 'example.com/a:1' } }
+-- want --
+refused too-deep compose.yaml:2:6  "20"

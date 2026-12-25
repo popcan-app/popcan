@@ -1,0 +1,59 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/demo/web:1.2
+    ports: ['9000:9000']
+x-casaos:
+  main: web
+  port_map: "8090"
+  scheme: http
+  index: /admin
+  icon: javascript:alert(1)
+  title: { en_us: Demo App, de_de: Beispiel }
+  description: { en_us: Costs $5 }
+-- want --
+dropped port-closed compose.yaml:5:13 services.web.ports[0] "9000/tcp"
+dropped other-block compose.yaml:6:1 x-casaos "x-casaos"
+said no-page compose.yaml:8:13 x-casaos.port_map "8090"
+{
+ "app": "demo",
+ "copies": {
+  "beforeUpdate": true
+ },
+ "network": {
+  "exit": "direct"
+ },
+ "order": [
+  "web"
+ ],
+ "services": [
+  {
+   "image": {
+    "source": "example.com/demo/web",
+    "tag": "1.2"
+   },
+   "limits": {
+    "memory": 536870912,
+    "memoryAndSwap": 536870912,
+    "memoryFrom": "default",
+    "processes": 512
+   },
+   "name": "web",
+   "ports": [
+    {
+     "first": 9000,
+     "last": 9000,
+     "protocol": "tcp"
+    }
+   ],
+   "restart": {
+    "when": "no"
+   },
+   "stop": {
+    "grace": 10000000000
+   }
+  }
+ ],
+ "title": "Demo App"
+}

@@ -32,6 +32,7 @@ require (
 	github.com/pion/webrtc/v4 v4.2.29
 	github.com/popcan-app/contracts v0.0.0-20261224222953-8ac5dba872bd
 	github.com/pressly/goose/v3 v3.30.2
+	go.yaml.in/yaml/v3 v3.0.6
 	golang.org/x/crypto v0.60.0
 	golang.org/x/image v0.48.0
 	golang.org/x/net v0.64.0

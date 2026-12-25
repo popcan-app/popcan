@@ -1,0 +1,77 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/demo/web:1.2
+    environment:
+      A: $AppID
+      B: ${TZ}
+      C: ${PUID}:${PGID}
+      D: ${NOPE:-fallback}
+      E: ${NOPE-}
+      F: a$$b
+      G: ${TZ:-other}
+-- want --
+{
+ "app": "demo",
+ "copies": {
+  "beforeUpdate": true
+ },
+ "network": {
+  "exit": "direct"
+ },
+ "order": [
+  "web"
+ ],
+ "services": [
+  {
+   "env": [
+    {
+     "name": "A",
+     "value": "demo"
+    },
+    {
+     "name": "B",
+     "value": "Europe/Berlin"
+    },
+    {
+     "name": "C",
+     "value": "1000:1000"
+    },
+    {
+     "name": "D",
+     "value": "fallback"
+    },
+    {
+     "name": "E",
+     "value": ""
+    },
+    {
+     "name": "F",
+     "value": "a$b"
+    },
+    {
+     "name": "G",
+     "value": "Europe/Berlin"
+    }
+   ],
+   "image": {
+    "source": "example.com/demo/web",
+    "tag": "1.2"
+   },
+   "limits": {
+    "memory": 536870912,
+    "memoryAndSwap": 536870912,
+    "memoryFrom": "default",
+    "processes": 512
+   },
+   "name": "web",
+   "restart": {
+    "when": "no"
+   },
+   "stop": {
+    "grace": 10000000000
+   }
+  }
+ ]
+}

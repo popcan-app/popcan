@@ -1,0 +1,5 @@
+-- compose.yaml --
+name: My_App
+services: { web: { image: 'example.com/a:1' } }
+-- want --
+refused bad-name compose.yaml:1:7 name "My_App"

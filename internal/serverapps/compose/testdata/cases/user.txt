@@ -1,0 +1,117 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/demo/web:1.2
+    user: '1000:1000'
+    group_add: [44, video]
+    volumes: ['./a:/a', './both:/both:ro']
+  db:
+    image: postgres:16
+    user: postgres
+    volumes: ['./db:/var/lib/postgresql/data', './both:/both']
+-- want --
+{
+ "app": "demo",
+ "copies": {
+  "beforeUpdate": true
+ },
+ "folders": [
+  {
+   "from": "web",
+   "kind": "own",
+   "name": "a",
+   "user": "1000:1000"
+  },
+  {
+   "from": "db",
+   "kind": "own",
+   "name": "both",
+   "user": "postgres"
+  },
+  {
+   "from": "db",
+   "kind": "own",
+   "name": "db",
+   "user": "postgres"
+  }
+ ],
+ "network": {
+  "exit": "direct"
+ },
+ "order": [
+  "db",
+  "web"
+ ],
+ "services": [
+  {
+   "image": {
+    "source": "docker.io/library/postgres",
+    "tag": "16"
+   },
+   "limits": {
+    "memory": 536870912,
+    "memoryAndSwap": 536870912,
+    "memoryFrom": "default",
+    "processes": 512
+   },
+   "mounts": [
+    {
+     "kind": "own",
+     "name": "both",
+     "target": "/both"
+    },
+    {
+     "kind": "own",
+     "name": "db",
+     "target": "/var/lib/postgresql/data"
+    }
+   ],
+   "name": "db",
+   "restart": {
+    "when": "no"
+   },
+   "stop": {
+    "grace": 10000000000
+   },
+   "user": "postgres"
+  },
+  {
+   "groups": [
+    "44",
+    "video"
+   ],
+   "image": {
+    "source": "example.com/demo/web",
+    "tag": "1.2"
+   },
+   "limits": {
+    "memory": 536870912,
+    "memoryAndSwap": 536870912,
+    "memoryFrom": "default",
+    "processes": 512
+   },
+   "mounts": [
+    {
+     "kind": "own",
+     "name": "a",
+     "target": "/a"
+    },
+    {
+     "kind": "own",
+     "name": "both",
+     "readOnly": true,
+     "target": "/both"
+    }
+   ],
+   "name": "web",
+   "restart": {
+    "when": "no"
+   },
+   "stop": {
+    "grace": 10000000000
+   },
+   "user": "1000:1000"
+  }
+ ]
+}

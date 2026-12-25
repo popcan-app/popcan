@@ -1,0 +1,66 @@
+-- compose.yaml --
+name: demo
+x-base: &base { restart: always, init: true }
+x-more: &more { init: false, tty: true }
+services:
+  a: { <<: *base, image: 'example.com/a:1' }
+  b: { <<: [*base, *more], image: 'example.com/b:1', restart: 'no' }
+-- want --
+dropped other-block compose.yaml:2:1 x-base "x-base"
+dropped other-block compose.yaml:3:1 x-more "x-more"
+{
+ "app": "demo",
+ "copies": {
+  "beforeUpdate": true
+ },
+ "network": {
+  "exit": "direct"
+ },
+ "order": [
+  "a",
+  "b"
+ ],
+ "services": [
+  {
+   "image": {
+    "source": "example.com/a",
+    "tag": "1"
+   },
+   "init": true,
+   "limits": {
+    "memory": 536870912,
+    "memoryAndSwap": 536870912,
+    "memoryFrom": "default",
+    "processes": 512
+   },
+   "name": "a",
+   "restart": {
+    "when": "unless-stopped"
+   },
+   "stop": {
+    "grace": 10000000000
+   }
+  },
+  {
+   "image": {
+    "source": "example.com/b",
+    "tag": "1"
+   },
+   "init": true,
+   "limits": {
+    "memory": 536870912,
+    "memoryAndSwap": 536870912,
+    "memoryFrom": "default",
+    "processes": 512
+   },
+   "name": "b",
+   "restart": {
+    "when": "no"
+   },
+   "stop": {
+    "grace": 10000000000
+   },
+   "tty": true
+  }
+ ]
+}

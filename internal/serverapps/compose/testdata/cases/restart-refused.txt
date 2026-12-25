@@ -1,0 +1,12 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/demo/web:1.2
+    restart: sometimes
+  db:
+    image: postgres:16
+    restart: on-failure:x
+-- want --
+refused bad-value compose.yaml:5:5 services.web.restart "sometimes"
+refused bad-value compose.yaml:8:5 services.db.restart "on-failure:x"

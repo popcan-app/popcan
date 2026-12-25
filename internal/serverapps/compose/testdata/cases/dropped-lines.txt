@@ -1,0 +1,47 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/demo/web:1.2
+    cpu_shares: 90
+    logging: { driver: json-file, options: { tag: '${NOT_LOOKED_UP}' } }
+    profiles: [debug]
+    labels: { a: '$NOT_LOOKED_UP' }
+-- want --
+dropped own-rules compose.yaml:5:5 services.web.cpu_shares "cpu_shares"
+dropped own-rules compose.yaml:6:5 services.web.logging "logging"
+dropped own-rules compose.yaml:7:5 services.web.profiles "profiles"
+dropped own-rules compose.yaml:8:5 services.web.labels "labels"
+{
+ "app": "demo",
+ "copies": {
+  "beforeUpdate": true
+ },
+ "network": {
+  "exit": "direct"
+ },
+ "order": [
+  "web"
+ ],
+ "services": [
+  {
+   "image": {
+    "source": "example.com/demo/web",
+    "tag": "1.2"
+   },
+   "limits": {
+    "memory": 536870912,
+    "memoryAndSwap": 536870912,
+    "memoryFrom": "default",
+    "processes": 512
+   },
+   "name": "web",
+   "restart": {
+    "when": "no"
+   },
+   "stop": {
+    "grace": 10000000000
+   }
+  }
+ ]
+}

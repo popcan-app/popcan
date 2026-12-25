@@ -1,0 +1,11 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/demo/web:1.2
+    volumes: ['/DATA/AppData/demo/../immich:/data', '../other:/other', './a/../../b:/b', '/DATA/../etc:/etc2']
+-- want --
+refused path-up compose.yaml:5:15 services.web.volumes[0] "/DATA/AppData/demo/../immich"
+refused path-up compose.yaml:5:53 services.web.volumes[1] "../other"
+refused path-up compose.yaml:5:72 services.web.volumes[2] "./a/../../b"
+refused path-up compose.yaml:5:90 services.web.volumes[3] "/DATA/../etc"

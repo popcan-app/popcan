@@ -1,0 +1,14 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/demo/web:1.2
+networks:
+  a: { ipam: { config: [{ subnet: 10.0.0.0/8 }] } }
+  b: { external: true }
+  c: { driver: macvlan }
+-- want --
+dropped one-network compose.yaml:5:1 networks ""
+refused other-network compose.yaml:6:8 networks.a.ipam "ipam"
+refused other-network compose.yaml:7:8 networks.b.external "external"
+refused other-network compose.yaml:8:8 networks.c.driver "macvlan"

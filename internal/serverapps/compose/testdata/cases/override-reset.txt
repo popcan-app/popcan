@@ -1,0 +1,65 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/demo/web:1.2
+    ports: ['80:80']
+    environment: { A: 1, B: 2 }
+    privileged: true
+    command: [old]
+-- compose.override.yaml --
+services:
+  web:
+    ports: !override ['90:90']
+    environment: { A: !reset null }
+    privileged: !reset null
+    command: !reset []
+    init: !reset true
+-- want --
+dropped port-closed compose.override.yaml:3:23 services.web.ports[0] "90/tcp"
+{
+ "app": "demo",
+ "copies": {
+  "beforeUpdate": true
+ },
+ "network": {
+  "exit": "direct"
+ },
+ "order": [
+  "web"
+ ],
+ "services": [
+  {
+   "env": [
+    {
+     "name": "B",
+     "value": "2"
+    }
+   ],
+   "image": {
+    "source": "example.com/demo/web",
+    "tag": "1.2"
+   },
+   "limits": {
+    "memory": 536870912,
+    "memoryAndSwap": 536870912,
+    "memoryFrom": "default",
+    "processes": 512
+   },
+   "name": "web",
+   "ports": [
+    {
+     "first": 90,
+     "last": 90,
+     "protocol": "tcp"
+    }
+   ],
+   "restart": {
+    "when": "no"
+   },
+   "stop": {
+    "grace": 10000000000
+   }
+  }
+ ]
+}

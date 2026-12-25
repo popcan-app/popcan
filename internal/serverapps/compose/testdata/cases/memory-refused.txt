@@ -1,0 +1,20 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/demo/web:1.2
+    mem_limit: 1k
+    pids_limit: -1
+    cpus: 9999
+  db:
+    image: postgres:16
+    mem_limit: 9999t
+    shm_size: much
+    deploy: { replicas: 3 }
+-- want --
+refused bad-value compose.yaml:5:5 services.web.mem_limit "1k"
+refused bad-value compose.yaml:6:5 services.web.pids_limit "-1"
+refused above-limit compose.yaml:7:5 services.web.cpus "512"
+refused above-limit compose.yaml:10:5 services.db.mem_limit "1099511627776"
+refused bad-value compose.yaml:11:5 services.db.shm_size "much"
+refused unknown-line compose.yaml:12:15 services.db.deploy.replicas "replicas"

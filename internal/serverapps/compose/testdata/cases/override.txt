@@ -1,0 +1,163 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/demo/web:1.2
+    environment: [A=1, B=2]
+    volumes: ['./a:/a', './b:/b']
+    ports: ['80:80', '53:53/udp']
+    command: [old]
+    entrypoint: [old]
+    healthcheck: { test: [CMD, old], interval: 5s }
+    restart: always
+    cap_drop: [ALL]
+-- compose.override.yaml --
+services:
+  web:
+    image: example.com/demo/web:1.3
+    environment: { B: 3, C: 4 }
+    volumes: ['/DATA/Photos:/b:ro', './c:/c']
+    ports: ['8080:80']
+    command: [new]
+    entrypoint: [new]
+    healthcheck: { test: [CMD, new] }
+    cap_drop: [CHOWN]
+  extra: { image: 'example.com/demo/extra:1' }
+-- want --
+dropped port-closed compose.yaml:7:22 services.web.ports[0] "53/udp"
+asks shared-folder compose.override.yaml:5:15 services.web.volumes[1] "Photos"
+dropped port-closed compose.override.yaml:6:13 services.web.ports[1] "80/tcp"
+{
+ "app": "demo",
+ "copies": {
+  "beforeUpdate": true
+ },
+ "folders": [
+  {
+   "from": "web",
+   "kind": "own",
+   "name": "a"
+  },
+  {
+   "from": "web",
+   "kind": "own",
+   "name": "c"
+  },
+  {
+   "from": "web",
+   "kind": "shared",
+   "name": "Photos"
+  }
+ ],
+ "network": {
+  "exit": "direct"
+ },
+ "order": [
+  "extra",
+  "web"
+ ],
+ "services": [
+  {
+   "image": {
+    "source": "example.com/demo/extra",
+    "tag": "1"
+   },
+   "limits": {
+    "memory": 536870912,
+    "memoryAndSwap": 536870912,
+    "memoryFrom": "default",
+    "processes": 512
+   },
+   "name": "extra",
+   "restart": {
+    "when": "no"
+   },
+   "stop": {
+    "grace": 10000000000
+   }
+  },
+  {
+   "command": [
+    "new"
+   ],
+   "dropCaps": [
+    "ALL",
+    "CHOWN"
+   ],
+   "entrypoint": [
+    "new"
+   ],
+   "env": [
+    {
+     "name": "A",
+     "value": "1"
+    },
+    {
+     "name": "B",
+     "value": "3"
+    },
+    {
+     "name": "C",
+     "value": "4"
+    }
+   ],
+   "health": {
+    "interval": 5000000000,
+    "retries": 3,
+    "startInterval": 5000000000,
+    "test": [
+     "CMD",
+     "new"
+    ],
+    "timeout": 30000000000
+   },
+   "image": {
+    "source": "example.com/demo/web",
+    "tag": "1.3"
+   },
+   "limits": {
+    "memory": 536870912,
+    "memoryAndSwap": 536870912,
+    "memoryFrom": "default",
+    "processes": 512
+   },
+   "mounts": [
+    {
+     "kind": "own",
+     "name": "a",
+     "target": "/a"
+    },
+    {
+     "kind": "shared",
+     "name": "Photos",
+     "readOnly": true,
+     "target": "/b"
+    },
+    {
+     "kind": "own",
+     "name": "c",
+     "target": "/c"
+    }
+   ],
+   "name": "web",
+   "ports": [
+    {
+     "first": 53,
+     "last": 53,
+     "protocol": "udp"
+    },
+    {
+     "first": 80,
+     "last": 80,
+     "protocol": "tcp"
+    }
+   ],
+   "restart": {
+    "when": "unless-stopped"
+   },
+   "stop": {
+    "grace": 10000000000
+   }
+  }
+ ]
+}

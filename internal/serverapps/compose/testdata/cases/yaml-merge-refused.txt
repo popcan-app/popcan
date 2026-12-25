@@ -1,0 +1,6 @@
+-- compose.yaml --
+name: demo
+services:
+  a: { <<: text, image: 'example.com/a:1' }
+-- want --
+refused wrong-form compose.yaml:3:12  "<<"

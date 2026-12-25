@@ -1,0 +1,10 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/demo/web:1.2
+    command: say "hello
+    entrypoint: { a: b }
+-- want --
+refused bad-value compose.yaml:5:5 services.web.command ""
+refused wrong-form compose.yaml:6:5 services.web.entrypoint ""

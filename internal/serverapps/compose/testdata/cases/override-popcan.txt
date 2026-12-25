@@ -1,0 +1,65 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/demo/web:1.2
+    environment: { K: $KEY }
+-- compose.override.yaml --
+x-popcan: { version: 1, secrets: { KEY: { make: password } }, web: { service: web, port: 80 } }
+-- want --
+{
+ "app": "demo",
+ "copies": {
+  "beforeUpdate": true
+ },
+ "network": {
+  "exit": "direct"
+ },
+ "order": [
+  "web"
+ ],
+ "secrets": [
+  {
+   "make": "password",
+   "name": "KEY",
+   "ref": "stash:demo/KEY"
+  }
+ ],
+ "services": [
+  {
+   "env": [
+    {
+     "name": "K",
+     "value": [
+      {
+       "secret": "stash:demo/KEY"
+      }
+     ]
+    }
+   ],
+   "image": {
+    "source": "example.com/demo/web",
+    "tag": "1.2"
+   },
+   "limits": {
+    "memory": 536870912,
+    "memoryAndSwap": 536870912,
+    "memoryFrom": "default",
+    "processes": 512
+   },
+   "name": "web",
+   "restart": {
+    "when": "no"
+   },
+   "stop": {
+    "grace": 10000000000
+   }
+  }
+ ],
+ "web": {
+  "path": "/",
+  "port": 80,
+  "service": "web",
+  "signIn": "popcan"
+ }
+}

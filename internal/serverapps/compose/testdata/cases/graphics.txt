@@ -1,0 +1,10 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/demo/web:1.2
+    runtime: nvidia
+    deploy: { resources: { reservations: { devices: [{ driver: nvidia, count: 1, capabilities: [gpu] }] } } }
+-- want --
+refused graphics compose.yaml:5:5 services.web.runtime "runtime"
+refused graphics compose.yaml:6:44 services.web.deploy.resources.reservations.devices "devices"

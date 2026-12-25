@@ -1,0 +1,215 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/demo/web:1.2
+    environment: { DB: 'postgres://demo:${DB_PASSWORD}@db/demo', SMTP_PASSWORD: }
+    command: serve --key=$DB_PASSWORD
+    volumes: ['./data:/data', './cache:/cache']
+  db:
+    image: postgres:16
+    environment: ['POSTGRES_PASSWORD=${DB_PASSWORD}']
+x-popcan:
+  version: 1
+  web: { service: web, port: 2283, name: photos, outside: true, signin: app, host: 'localhost:8080', open: [/api/, /share/] }
+  secrets:
+    DB_PASSWORD: { make: password }
+    SMTP_PASSWORD: { ask: Password of your mail server }
+    ADMIN_PASSWORD: { make: password }
+  admin: { login: admin, password: 'stash:demo/ADMIN_PASSWORD' }
+  network: { exit: none, home: false }
+  copies:
+    when: daily
+    keep: { daily: 7, weekly: 4, monthly: 6 }
+    before_update: false
+    places: [home-disk, s3]
+    databases: [{ service: db, kind: postgres }]
+    folders: { data: include, cache: skip }
+    stop: [web]
+-- want --
+asks outside compose.yaml:13:50 x-popcan.web.outside ""
+asks app-sign-in compose.yaml:13:65 x-popcan.web.signin ""
+asks open-path compose.yaml:13:109 x-popcan.web.open[0] "/api/"
+asks open-path compose.yaml:13:116 x-popcan.web.open[1] "/share/"
+{
+ "admin": {
+  "login": "admin",
+  "password": "stash:demo/ADMIN_PASSWORD"
+ },
+ "app": "demo",
+ "copies": {
+  "daily": 7,
+  "databases": [
+   {
+    "kind": "postgres",
+    "service": "db"
+   }
+  ],
+  "folders": [
+   {
+    "folder": "cache",
+    "take": "skip"
+   },
+   {
+    "folder": "data",
+    "take": "include"
+   }
+  ],
+  "monthly": 6,
+  "places": [
+   "home-disk",
+   "s3"
+  ],
+  "stop": [
+   "web"
+  ],
+  "weekly": 4,
+  "when": "daily"
+ },
+ "folders": [
+  {
+   "from": "web",
+   "kind": "own",
+   "name": "cache"
+  },
+  {
+   "from": "web",
+   "kind": "own",
+   "name": "data"
+  }
+ ],
+ "network": {
+  "exit": "none"
+ },
+ "order": [
+  "db",
+  "web"
+ ],
+ "secrets": [
+  {
+   "make": "password",
+   "name": "ADMIN_PASSWORD",
+   "ref": "stash:demo/ADMIN_PASSWORD"
+  },
+  {
+   "make": "password",
+   "name": "DB_PASSWORD",
+   "ref": "stash:demo/DB_PASSWORD"
+  },
+  {
+   "ask": "Password of your mail server",
+   "name": "SMTP_PASSWORD",
+   "ref": "stash:demo/SMTP_PASSWORD"
+  }
+ ],
+ "services": [
+  {
+   "env": [
+    {
+     "name": "POSTGRES_PASSWORD",
+     "value": [
+      {
+       "secret": "stash:demo/DB_PASSWORD"
+      }
+     ]
+    }
+   ],
+   "image": {
+    "source": "docker.io/library/postgres",
+    "tag": "16"
+   },
+   "limits": {
+    "memory": 536870912,
+    "memoryAndSwap": 536870912,
+    "memoryFrom": "default",
+    "processes": 512
+   },
+   "name": "db",
+   "restart": {
+    "when": "no"
+   },
+   "stop": {
+    "grace": 10000000000
+   }
+  },
+  {
+   "command": [
+    "serve",
+    [
+     {
+      "text": "--key="
+     },
+     {
+      "secret": "stash:demo/DB_PASSWORD"
+     }
+    ]
+   ],
+   "env": [
+    {
+     "name": "DB",
+     "value": [
+      {
+       "text": "postgres://demo:"
+      },
+      {
+       "secret": "stash:demo/DB_PASSWORD"
+      },
+      {
+       "text": "@db/demo"
+      }
+     ]
+    },
+    {
+     "name": "SMTP_PASSWORD",
+     "value": [
+      {
+       "secret": "stash:demo/SMTP_PASSWORD"
+      }
+     ]
+    }
+   ],
+   "image": {
+    "source": "example.com/demo/web",
+    "tag": "1.2"
+   },
+   "limits": {
+    "memory": 536870912,
+    "memoryAndSwap": 536870912,
+    "memoryFrom": "default",
+    "processes": 512
+   },
+   "mounts": [
+    {
+     "kind": "own",
+     "name": "cache",
+     "target": "/cache"
+    },
+    {
+     "kind": "own",
+     "name": "data",
+     "target": "/data"
+    }
+   ],
+   "name": "web",
+   "restart": {
+    "when": "no"
+   },
+   "stop": {
+    "grace": 10000000000
+   }
+  }
+ ],
+ "web": {
+  "host": "localhost:8080",
+  "name": "photos",
+  "open": [
+   "/api/",
+   "/share/"
+  ],
+  "outside": true,
+  "path": "/",
+  "port": 2283,
+  "service": "web",
+  "signIn": "app"
+ }
+}

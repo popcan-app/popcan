@@ -1,0 +1,18 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/demo/web:1.2
+    pid: host
+    ipc: host
+    sysctls: { net.core.somaxconn: 1024 }
+    cgroup_parent: x
+    userns_mode: host
+    uts: host
+-- want --
+refused machine-part compose.yaml:5:5 services.web.pid "pid"
+refused machine-part compose.yaml:6:5 services.web.ipc "ipc"
+refused machine-part compose.yaml:7:5 services.web.sysctls "sysctls"
+refused machine-part compose.yaml:8:5 services.web.cgroup_parent "cgroup_parent"
+refused machine-part compose.yaml:9:5 services.web.userns_mode "userns_mode"
+refused machine-part compose.yaml:10:5 services.web.uts "uts"

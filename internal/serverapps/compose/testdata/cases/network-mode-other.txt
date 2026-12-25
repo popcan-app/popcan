@@ -1,0 +1,12 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/demo/web:1.2
+    network_mode: service:db
+  db:
+    image: postgres:16
+    network_mode: container:abc
+-- want --
+refused other-network compose.yaml:5:5 services.web.network_mode "service:db"
+refused other-network compose.yaml:8:5 services.db.network_mode "container:abc"

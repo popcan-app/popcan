@@ -1,0 +1,20 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/demo/web:1.2
+x-popcan:
+  version: 1
+  web: { service: web, port: 80, signin: { way: oidc }, embed: true }
+  signin: { way: oidc }
+  api: { service: web }
+  connect: [{ app: other }]
+  network: { exit: 'vpn:home', home: true }
+-- want --
+refused later compose.yaml:7:34 x-popcan.web.signin "signin"
+refused later compose.yaml:7:57 x-popcan.web.embed "embed"
+refused later compose.yaml:8:3 x-popcan.signin "signin"
+refused later compose.yaml:9:3 x-popcan.api "api"
+refused later compose.yaml:10:3 x-popcan.connect "connect"
+refused later compose.yaml:11:14 x-popcan.network.exit "vpn:home"
+refused later compose.yaml:11:32 x-popcan.network.home "home"

@@ -1,0 +1,12 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: !!str example.com/a:1
+    command: !reset null
+    init: !custom true
+    user: !!binary aGk=
+-- want --
+refused unknown-tag compose.yaml:5:14  "!reset"
+refused unknown-tag compose.yaml:6:11  "!custom"
+refused unknown-tag compose.yaml:7:11  "!!binary"

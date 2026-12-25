@@ -1,0 +1,270 @@
+// Package compose reads the compose file of a server app. What it does not know it refuses.
+package compose
+
+import (
+	"cmp"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
+	"github.com/popcan-app/popcan/internal/textcap"
+)
+
+const (
+	File         = "compose.yaml"
+	OverrideFile = "compose.override.yaml"
+
+	MaxFile     = 256 << 10
+	MaxDepth    = 20
+	MaxNodes    = 20000
+	MaxText     = 1 << 20
+	MaxKey      = 256
+	MaxServices = 40
+	MaxLines    = 1000
+	maxList     = 500
+	maxDetail   = 200
+	maxPath     = 1000
+
+	DefaultMemory    int64 = 512 << 20
+	DefaultProcesses int64 = 512
+
+	minMemory    int64 = 6 << 20
+	maxMemory    int64 = 1 << 40
+	maxShared    int64 = 16 << 30
+	maxProcesses int64 = 32768
+	maxFiles     int64 = 1 << 20
+	maxMilliCPU  int64 = 512_000
+	maxGrace           = 10 * time.Minute
+	maxSpan            = 24 * time.Hour
+	maxRetries         = 1000
+	maxPorts           = 1024
+)
+
+type Files struct {
+	Compose  []byte
+	Override []byte
+}
+
+type Vars struct {
+	App  string
+	TZ   string
+	PUID string
+	PGID string
+}
+
+type reader struct {
+	vars     Vars
+	lines    []spec.Line
+	full     bool
+	known    map[string]spec.Text
+	plan     spec.Plan
+	origins  map[string]string
+	volumes  map[string]volume
+	users    map[string]string
+	casa     casa
+	aliases  map[string]*node
+	ports    map[string][]published
+	hints    []hint
+	password *node
+}
+
+var appName = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$`)
+
+// Read answers with an empty plan when a line is refused.
+func Read(files Files, vars Vars) (spec.Plan, []spec.Line) {
+	r := &reader{
+		vars: vars, known: map[string]spec.Text{}, origins: map[string]string{}, volumes: map[string]volume{},
+		users: map[string]string{}, ports: map[string][]published{},
+	}
+	r.read(files)
+	slices.SortStableFunc(r.lines, func(a, b spec.Line) int {
+		return cmp.Or(
+			cmp.Compare(b.File, a.File), cmp.Compare(a.Line, b.Line), cmp.Compare(a.Column, b.Column),
+			cmp.Compare(a.Code, b.Code), cmp.Compare(a.Path, b.Path), cmp.Compare(a.Detail, b.Detail),
+		)
+	})
+	lines := slices.Compact(r.lines)
+	if lines == nil {
+		lines = []spec.Line{}
+	}
+	if spec.Blocked(lines) {
+		return spec.Plan{}, lines
+	}
+	return r.plan, lines
+}
+
+func (r *reader) read(files Files) {
+	base := r.parse(File, files.Compose)
+	over := &node{file: OverrideFile, line: 1, column: 1}
+	if len(files.Override) > 0 {
+		over = r.parse(OverrideFile, files.Override)
+	}
+	if base == nil || over == nil {
+		return
+	}
+	name(base, "")
+	name(over, "")
+	if !r.identity(base, over) {
+		return
+	}
+	r.know(base, over)
+	r.fill(base, 0)
+	r.fill(over, 0)
+	r.shape(base)
+	r.shape(over)
+	root := settle(base)
+	if over.kind == mapping {
+		if base.kind == none {
+			root = settle(over)
+		} else {
+			root = join(base, over, nil)
+		}
+	}
+	name(root, "")
+	r.top(root)
+}
+
+func (r *reader) identity(base, over *node) bool {
+	n := over.get("name")
+	if n == nil {
+		n = base.get("name")
+	}
+	switch {
+	case n == nil && r.vars.App == "":
+		r.refuse(base, spec.Missing, "name")
+		return false
+	case n == nil:
+		n = base
+	case n.kind != scalar:
+		r.refuse(n, spec.WrongForm, "name")
+		return false
+	case r.vars.App == "":
+		r.plan.App = n.raw
+	case n.raw != r.vars.App:
+		r.refuse(n, spec.OtherName, n.raw)
+		return false
+	}
+	if r.vars.App != "" {
+		r.plan.App = r.vars.App
+	}
+	if !appName.MatchString(r.plan.App) {
+		r.refuse(n, spec.BadName, r.plan.App)
+		return false
+	}
+	return true
+}
+
+func (r *reader) top(root *node) {
+	r.plan.Network.Exit = spec.Direct
+	r.plan.Folders, r.plan.Configs, r.plan.Secrets = []spec.Folder{}, []spec.Config{}, []spec.Secret{}
+	r.plan.Copies = noCopies()
+	var services, popcan, page *node
+	r.each(root, map[string]func(*node){
+		"name":     func(*node) {},
+		"version":  r.drop(spec.OldLine, ""),
+		"services": func(n *node) { services = n },
+		"volumes":  r.topVolumes,
+		"networks": r.topNetworks,
+		"configs":  r.topConfigs,
+		"secrets":  r.never(spec.NotSupported, "secrets"),
+		"include":  r.never(spec.NotSupported, "include"),
+		"x-popcan": func(n *node) { popcan = n },
+		"x-casaos": func(n *node) { page = n; r.say(spec.Dropped, n, spec.OtherBlock, "x-casaos") },
+	})
+	if services.empty() || services.kind != mapping {
+		at := services
+		if at == nil {
+			at = root
+		}
+		r.refuse(at, spec.Missing, "services")
+		return
+	}
+	if len(services.keys) > MaxServices {
+		r.refuse(services, spec.TooMuch, "services")
+		return
+	}
+	r.takeAliases(services)
+	r.plan.Services = []spec.Service{}
+	for _, f := range services.keys {
+		if !serviceName.MatchString(f.name) {
+			r.refuse(f.at, spec.BadName, f.name)
+			continue
+		}
+		r.plan.Services = append(r.plan.Services, r.service(f))
+	}
+	slices.SortFunc(r.plan.Services, func(a, b spec.Service) int { return cmp.Compare(a.Name, b.Name) })
+	r.order(services)
+	r.readCasa(page)
+	r.popcan(popcan)
+	r.declared(services)
+	r.closed()
+	r.suggest()
+	r.owners()
+	sortBy(r.plan.Configs, func(c spec.Config) string { return c.Name })
+}
+
+func (r *reader) say(answer spec.Answer, n *node, code spec.Code, detail string) {
+	if r.full {
+		return
+	}
+	if len(r.lines) >= MaxLines {
+		r.full = true
+		answer, code, detail = spec.Refused, spec.TooMuch, "lines"
+	}
+	r.lines = append(r.lines, spec.Line{
+		Answer: answer, Code: code, File: n.file, Line: n.line, Column: n.column,
+		Path: textcap.Line(n.path, maxDetail), Service: textcap.Line(under(n.path), maxDetail), Detail: textcap.Line(detail, maxDetail),
+	})
+}
+
+func (r *reader) refuse(n *node, code spec.Code, detail string) { r.say(spec.Refused, n, code, detail) }
+
+func (r *reader) drop(code spec.Code, detail string) func(*node) {
+	return func(n *node) { r.say(spec.Dropped, n, code, detail) }
+}
+
+func (r *reader) never(code spec.Code, detail string) func(*node) {
+	return func(n *node) {
+		if n.empty() || n.kind == scalar && n.raw == "" {
+			r.say(spec.Dropped, n, spec.AlreadySo, detail)
+			return
+		}
+		r.refuse(n, code, detail)
+	}
+}
+
+// each gives every key of a map to its reader. A key without one is refused.
+func (r *reader) each(n *node, readers map[string]func(*node)) {
+	if n.empty() && n.kind != scalar {
+		return
+	}
+	if n.kind != mapping {
+		r.wrong(n, "")
+		return
+	}
+	for _, f := range n.keys {
+		at := *f.node
+		at.line, at.column = f.at.line, f.at.column
+		read, ok := readers[f.name]
+		switch {
+		case ok:
+			read(&at)
+		case strings.HasPrefix(f.name, "x-"):
+			r.say(spec.Dropped, &at, spec.OtherBlock, f.name)
+		default:
+			r.refuse(&at, spec.UnknownLine, f.name)
+		}
+	}
+}
+
+func (r *reader) wrong(n *node, detail string) {
+	if !n.failed {
+		r.refuse(n, spec.WrongForm, detail)
+	}
+}
+
+func sortBy[T any](in []T, key func(T) string) {
+	slices.SortStableFunc(in, func(a, b T) int { return cmp.Compare(key(a), key(b)) })
+}

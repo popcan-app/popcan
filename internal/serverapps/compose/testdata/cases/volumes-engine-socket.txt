@@ -1,0 +1,9 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/demo/web:1.2
+    volumes: ['/var/run/docker.sock:/var/run/docker.sock:ro', '/run/podman/podman.sock:/x.sock']
+-- want --
+refused engine-socket compose.yaml:5:15 services.web.volumes[0] "/var/run/docker.sock"
+refused engine-socket compose.yaml:5:63 services.web.volumes[1] "/run/podman/podman.sock"

@@ -1,0 +1,11 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/demo/web:1.2
+    volumes: ['data:/data', { type: npipe, source: a, target: /b }, { source: ./a, target: /a }, './x:/x:odd']
+-- want --
+refused unknown-folder compose.yaml:5:15 services.web.volumes[0] "data"
+refused not-supported compose.yaml:5:29 services.web.volumes[1] "npipe"
+refused missing compose.yaml:5:69 services.web.volumes[2] "type"
+refused bad-value compose.yaml:5:98 services.web.volumes[3] "odd"

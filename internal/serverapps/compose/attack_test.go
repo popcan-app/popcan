@@ -1,0 +1,270 @@
+package compose
+
+import (
+	"bytes"
+	"fmt"
+	"path"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"go.yaml.in/yaml/v3"
+
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
+)
+
+func codes(lines []spec.Line) []spec.Code {
+	var out []spec.Code
+	for _, l := range lines {
+		if l.Answer == spec.Refused {
+			out = append(out, l.Code)
+		}
+	}
+	return out
+}
+
+func web(body string) string {
+	return "name: demo\nservices:\n  web:\n    image: example.com/a:1\n" + body
+}
+
+func TestNoWayAroundARule(t *testing.T) {
+	t.Parallel()
+	for body, want := range map[string]spec.Code{
+		"    volumes: ['/var/run//docker.sock:/s']":                                   spec.EngineSocket,
+		"    volumes: ['/var/../run/docker.sock:/s']":                                 spec.EngineSocket,
+		"    volumes: ['/run/user/2100/podman/podman.sock:/s']":                       spec.EngineSocket,
+		"    volumes: ['/var/run:/run2']":                                             spec.MachinePath,
+		"    volumes: ['/DATA/AppData/:/all']":                                        spec.AllApps,
+		"    volumes: ['/DATA/./AppData:/all']":                                       spec.AllApps,
+		"    volumes: ['/DATAX/a:/a']":                                                spec.MachinePath,
+		"    volumes: ['/DATA/AppData/$$AppID/../x:/a']":                              spec.PathUp,
+		"    volumes: ['/etc/localtime/../shadow:/a']":                                spec.PathUp,
+		"    volumes: ['${UP:-..}/x:/a']":                                             spec.PathUp,
+		"    volumes: ['./a:/a/../../proc']":                                          spec.BadTarget,
+		"    volumes: [{ type: bind, source: /etc, target: /a, x-popcan: 1 }]":        spec.MachinePath,
+		"    volumes: [{ type: volume, source: /etc, target: /a }]":                   spec.UnknownFolder,
+		"    network_mode: 'ho${EMPTY:-}st'":                                          spec.HostNetwork,
+		"    network_mode: HOST":                                                      spec.OtherNetwork,
+		"    privileged: 'true'":                                                      spec.FullRights,
+		"    privileged: yes":                                                         spec.BadValue,
+		"    <<: { privileged: true }":                                                spec.FullRights,
+		"    \"privi\\x6ceged\": true":                                                spec.FullRights,
+		"    Privileged: true":                                                        spec.UnknownLine,
+		"    cap_add: ALL":                                                            spec.KernelRight,
+		"    devices: { a: b }":                                                       spec.Device,
+		"    deploy: { resources: { reservations: { devices: x } } }":                 spec.Graphics,
+		"    deploy: { resources: { limits: { devices: [x] } } }":                     spec.UnknownLine,
+		"    healthcheck: { disable: true, privileged: true }":                        spec.UnknownLine,
+		"    extra_hosts: { a: '::1' }":                                               spec.MachineAddress,
+		"    extra_hosts: ['a=[::ffff:127.0.0.1]']":                                   spec.MachineAddress,
+		"    environment: { A: '${B:-$$}' }":                                          spec.BadVariable,
+		"    image: example.com/a:1":                                                  spec.KeyTwice,
+		"    environment: { A: 1, A: 2 }":                                             spec.KeyTwice,
+		"    environment: { \"A\\n\": 1 }":                                            spec.BadName,
+		"    container_name: 'a b'":                                                   spec.BadName,
+		"    env_file: [{ path: /etc/shadow }]":                                       spec.NotSupported,
+		"x-popcan: { version: 1, secrets: { ../mail/x: { make: password } } }":        spec.BadName,
+		"x-popcan: { version: 1, admin: { login: a, password: 'stash:demo/other' } }": spec.OtherStash,
+	} {
+		plan, lines := Read(Files{Compose: []byte(web(body))}, berlin)
+		if !slices.Contains(codes(lines), want) {
+			t.Errorf("%s: %v, want %s", body, lines, want)
+		}
+		if !reflect.DeepEqual(plan, spec.Plan{}) {
+			t.Errorf("%s: a plan in spite of a refused line", body)
+		}
+	}
+}
+
+func TestTheOverrideCannotHideAnything(t *testing.T) {
+	t.Parallel()
+	base := web("    volumes: ['./a:/a']")
+	for over, want := range map[string]spec.Code{
+		"name: other": "",
+		"services: { web: { volumes: ['/etc:/a'] } }":           spec.MachinePath,
+		"services: { web: { volumes: !override ['/etc:/b'] } }": spec.MachinePath,
+		"services: { web: !override { privileged: true } }":     spec.FullRights,
+		"services: { more: { build: . } }":                      spec.NotSupported,
+		"services: { web: { image: !reset null } }":             spec.Missing,
+	} {
+		_, lines := Read(Files{Compose: []byte(base), Override: []byte(over)}, Vars{App: "demo"})
+		if want == "" {
+			want = spec.OtherName
+		}
+		if !slices.Contains(codes(lines), want) {
+			t.Errorf("%s: %v, want %s", over, lines, want)
+		}
+	}
+}
+
+func TestASecretThatIsNotAskedForIsNotUsed(t *testing.T) {
+	t.Parallel()
+	base := web("    environment: { A: $KEY }\nx-popcan: { version: 1, secrets: { KEY: { make: password } } }")
+	for over, want := range map[string]bool{
+		"x-popcan: { secrets: { KEY: !reset null } }":   true,
+		"x-popcan: !reset null":                         true,
+		"x-popcan: !override { version: 1 }":            true,
+		"x-popcan: { secrets: { MORE: { ask: Why } } }": false,
+	} {
+		_, lines := Read(Files{Compose: []byte(base), Override: []byte(over)}, berlin)
+		if got := slices.Contains(codes(lines), spec.UnknownVariable); got != want {
+			t.Errorf("%s: %v", over, lines)
+		}
+	}
+}
+
+func TestLimits(t *testing.T) {
+	t.Parallel()
+	many := func(n int, line string) string {
+		var b strings.Builder
+		for i := range n {
+			fmt.Fprintf(&b, line, i)
+		}
+		return b.String()
+	}
+	for name, c := range map[string]struct {
+		file string
+		want spec.Code
+	}{
+		"size":      {web("# " + strings.Repeat("x", MaxFile)), spec.FileTooLarge},
+		"services":  {"name: demo\nservices:\n" + many(MaxServices+1, "  s%d: { image: 'example.com/a:1' }\n"), spec.TooMuch},
+		"variables": {web("    environment:\n" + many(maxList+1, "      V%d: 1\n")), spec.TooMuch},
+		"mounts":    {web("    volumes:\n" + many(maxList+1, "      - ./a%[1]d:/a%[1]d\n")), spec.TooMuch},
+		"nodes":     {web("x-a: [" + strings.Repeat("1,", MaxNodes) + "1]"), spec.TooMuch},
+		"flow":      {web("x-a: " + strings.Repeat("[", 9000)), spec.NotYAML},
+		"key":       {web("    " + strings.Repeat("k", MaxKey+1) + ": 1"), spec.AboveLimit},
+		"text":      {"name: demo\nx-a: &a " + strings.Repeat("t", 200<<10) + "\nx-b: [*a, *a, *a, *a, *a, *a]\n", spec.TooMuch},
+		"lines":     {web(many(MaxLines+5, "    unknown%d: 1\n")), spec.TooMuch},
+	} {
+		_, lines := Read(Files{Compose: []byte(c.file)}, berlin)
+		if !slices.Contains(codes(lines), c.want) {
+			t.Errorf("%s: %d lines without %s", name, len(lines), c.want)
+		}
+		if len(lines) > MaxLines+1 {
+			t.Errorf("%s: %d lines", name, len(lines))
+		}
+	}
+	if _, lines := Read(Files{Compose: []byte("name: demo\nservices:\n" + many(MaxServices, "  s%d: { image: 'example.com/a:1' }\n"))}, berlin); spec.Blocked(lines) {
+		t.Errorf("%v", lines)
+	}
+}
+
+func TestALineNobodyKnowsIsRefusedEverywhere(t *testing.T) {
+	t.Parallel()
+	free := []string{"environment", "labels", "extra_hosts", "depends_on", "networks", "volumes", "configs", "secrets", "folders", "services", "logging"}
+	tried := 0
+	for _, path := range casesOf(t) {
+		files, _, _ := filesOf(t, path)
+		if _, lines := Read(files, berlin); spec.Blocked(lines) || len(files.Override) > 0 {
+			continue
+		}
+		var doc yaml.Node
+		if err := yaml.Unmarshal(files.Compose, &doc); err != nil {
+			t.Fatal(err)
+		}
+		var walk func(n *yaml.Node, key string)
+		walk = func(n *yaml.Node, key string) {
+			if n.Kind == yaml.MappingNode && !slices.Contains(free, key) {
+				kept := n.Content
+				n.Content = append(slices.Clone(kept), &yaml.Node{Kind: yaml.ScalarNode, Value: "surprise"}, &yaml.Node{Kind: yaml.ScalarNode, Value: "1"})
+				b, err := yaml.Marshal(&doc)
+				if err != nil {
+					t.Fatal(err)
+				}
+				n.Content = kept
+				tried++
+				if _, lines := Read(Files{Compose: b}, berlin); !slices.Contains(codes(lines), spec.UnknownLine) {
+					t.Errorf("%s: a new line below %q was not refused: %v", path, key, lines)
+				}
+			}
+			for i, c := range n.Content {
+				if n.Kind != yaml.MappingNode {
+					walk(c, "")
+					continue
+				}
+				if name := n.Content[i-i%2].Value; i%2 == 1 && (!strings.HasPrefix(name, "x-") || name == "x-popcan") && name != "labels" && name != "logging" {
+					walk(c, name)
+				}
+			}
+		}
+		walk(&doc, "")
+	}
+	if tried < 140 {
+		t.Errorf("only %d places tried", tried)
+	}
+}
+
+func FuzzRead(f *testing.F) {
+	for _, path := range casesOf(f) {
+		b, err := readCase(path)
+		if err != nil {
+			f.Fatal(err)
+		}
+		f.Add(b.Compose, b.Override)
+	}
+	f.Fuzz(func(t *testing.T, base, over []byte) {
+		files := Files{Compose: base, Override: over}
+		plan, lines := Read(files, berlin)
+		again, repeated := Read(files, berlin)
+		if !reflect.DeepEqual(plan, again) || !slices.Equal(lines, repeated) {
+			t.Fatal("not the same twice")
+		}
+		if len(lines) > MaxLines+1 {
+			t.Fatalf("%d lines", len(lines))
+		}
+		for _, l := range lines {
+			if l.Line < 1 || l.File == "" || l.Code == "" {
+				t.Fatal("a line without its place")
+			}
+		}
+		if spec.Blocked(lines) {
+			return
+		}
+		sound(t, plan)
+	})
+}
+
+func sound(t *testing.T, p spec.Plan) {
+	t.Helper()
+	b, err := spec.Encode(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	back, err := spec.Decode(b)
+	if err != nil {
+		t.Fatal("a plan that cannot be read back")
+	}
+	if c, err := spec.Encode(back); err != nil || !bytes.Equal(b, c) {
+		t.Fatal("a plan changes when it is stored")
+	}
+	if len(p.Order) != len(p.Services) || len(p.Services) == 0 {
+		t.Fatal("the order misses a service")
+	}
+	own := func(text spec.Text) {
+		for _, part := range text {
+			if part.Secret != "" && !strings.HasPrefix(part.Secret, "stash:"+p.App+"/") {
+				t.Fatal("a secret of somebody else")
+			}
+			if part.Secret != "" && !slices.ContainsFunc(p.Secrets, func(s spec.Secret) bool { return s.Ref == part.Secret }) {
+				t.Fatal("a secret nobody asks for")
+			}
+		}
+	}
+	for _, s := range p.Services {
+		if s.Limits.Memory <= 0 || s.Limits.MemoryAndSwap != s.Limits.Memory || s.Limits.Processes <= 0 {
+			t.Fatal("no limit")
+		}
+		for _, v := range s.Env {
+			own(v.Value)
+		}
+		for _, v := range append(slices.Clone(s.Command), s.Entrypoint...) {
+			own(v)
+		}
+		for _, m := range s.Mounts {
+			if strings.HasPrefix(m.Name, "/") || climbs(m.Name) || path.Clean(m.Target) != m.Target || !strings.HasPrefix(m.Target, "/") || !mountable(m.Target) {
+				t.Fatal("a mount outside")
+			}
+		}
+	}
+}

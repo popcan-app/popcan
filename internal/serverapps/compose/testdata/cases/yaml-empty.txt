@@ -1,0 +1,4 @@
+-- compose.yaml --
+# nothing
+-- want --
+refused missing compose.yaml:1:1  "name"

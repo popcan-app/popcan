@@ -1,0 +1,47 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/demo/web:1.2
+    x-casaos: { envs: [] }
+    x-mine: 1
+x-note: anything
+x-casaos: { main: web }
+-- want --
+dropped other-block compose.yaml:5:5 services.web.x-casaos "x-casaos"
+dropped other-block compose.yaml:6:5 services.web.x-mine "x-mine"
+dropped other-block compose.yaml:7:1 x-note "x-note"
+dropped other-block compose.yaml:8:1 x-casaos "x-casaos"
+{
+ "app": "demo",
+ "copies": {
+  "beforeUpdate": true
+ },
+ "network": {
+  "exit": "direct"
+ },
+ "order": [
+  "web"
+ ],
+ "services": [
+  {
+   "image": {
+    "source": "example.com/demo/web",
+    "tag": "1.2"
+   },
+   "limits": {
+    "memory": 536870912,
+    "memoryAndSwap": 536870912,
+    "memoryFrom": "default",
+    "processes": 512
+   },
+   "name": "web",
+   "restart": {
+    "when": "no"
+   },
+   "stop": {
+    "grace": 10000000000
+   }
+  }
+ ]
+}

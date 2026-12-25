@@ -1,0 +1,13 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/demo/web:1.2
+    volumes: ['data:/data']
+volumes:
+  data: { driver: nfs, driver_opts: { o: addr } }
+  other: { external: true }
+-- want --
+refused volume-driver compose.yaml:7:11 volumes.data.driver "nfs"
+refused volume-driver compose.yaml:7:24 volumes.data.driver_opts "driver_opts"
+refused volume-driver compose.yaml:8:12 volumes.other.external "external"

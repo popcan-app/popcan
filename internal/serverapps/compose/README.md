@@ -1,0 +1,35 @@
+# compose
+
+A strict reader of compose files for server apps: `Read(files, vars)` answers a `spec.Plan` and what became of the lines that are not simply used. It is pure. Nothing uses it yet.
+
+- **Every line is used, dropped with a reason or refused.** A line nobody has decided about is refused as `unknown-line`, so a new feature of compose lets nothing in by itself.
+- One refused line, and the plan is empty.
+- Every answer has the line and column in `compose.yaml` or `compose.override.yaml`, and a code of `spec`. There are no sentences here.
+- The same files give the same plan and the same lines in the same order.
+
+`testdata/cases` holds one file per rule with what comes out of it; `go test ./internal/serverapps/compose -update` writes the answers again.
+
+## Rules worth knowing
+
+- **Network:** each app has one of its own. `networks`, `network_mode: bridge` and published ports are dropped, `container_name`, `hostname` and aliases become names in it. The network of the machine, of another container and `host-gateway` are refused.
+- **Rights:** `privileged`, `devices`, `cap_add`, graphics cards, `pid`, `ipc`, `sysctls` and the like are refused. So is the socket of an engine, by any path.
+- **Folders:** `/DATA/AppData/<app>/x`, `./x` and a named volume are the app's own folder `x`; two of these forms for one name are refused. `/DATA/AppData/<other>/x` is an own folder `<other>/x`, never the one of the other app. Everything else below `/DATA` is a shared folder and asks. `/etc/localtime` and `/etc/timezone` are dropped and `TZ` is set. Any other path of the machine is refused, and so is `..`.
+- **Memory:** the limit of the file; else its reservation when that is above 512 MiB; else 512 MiB. Swap is never added.
+- **Variables:** `$NAME`, `${NAME}`, `${NAME-x}`, `${NAME:-x}` and `$$`, with `AppID`, `TZ`, `PUID`, `PGID` and the names under `x-popcan.secrets`. An unknown one without a default is refused. A secret may stand in `environment`, `command`, `entrypoint`, `healthcheck.test` and the content of a config, and nowhere else. An app can name only its own.
+- **Override:** maps are joined, lists are added up, volumes and ports are replaced by target, `command`, `entrypoint` and `healthcheck.test` as a whole. `!reset` and `!override` work, only there.
+- **`x-popcan`:** unknown fields are refused, known ones of later versions are refused as `later`.
+- **`x-casaos`:** title, icon and page are read, the rest is not looked at. The page of `x-popcan` comes first.
+- **Numbers** in `environment` are taken as they are written. `022` stays `022`, while docker compose makes 18 of it; `number-as-text` says so.
+- **Labels** are dropped; the port in one of Traefik and the name and icon of Homepage become suggestions.
+
+## Limits
+
+256 KiB a file, depth 20, 20000 nodes and 1 MiB of text with every alias counted as often as it is used, 40 services, 500 entries in a list, keys of 256 bytes, 1000 answers. A second document, a key that stands twice and unknown tags are refused.
+
+## The YAML library
+
+`go.yaml.in/yaml/v3` (MIT and Apache-2.0), kept by the YAML organisation: it gives the nodes with their lines and leaves aliases as they are, so this package counts them itself. Its texts of errors are not passed on.
+
+## The CasaOS catalogue
+
+`make network` reads the 183 files of [CasaOS-AppStore](https://github.com/IceWhaleTech/CasaOS-AppStore) (Apache-2.0) at the commit in `network_test.go`. Each is fetched there and compared with its checksum in `testdata/catalogue.txt`; none is stored here. At least 126 have to be accepted, and what is accepted has to say the same as `docker compose config` where that program is installed. The other 57 want the network or a part of the machine, a graphics card, a folder outside `/DATA`, a value nobody gave, or have a name that cannot be an address.

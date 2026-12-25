@@ -1,0 +1,48 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/demo/web:1.2
+    labels:
+      - traefik.http.services.demo.loadbalancer.server.port=8080
+      - homepage.name=Demo
+      - homepage.icon=demo.png
+      - other=1
+-- want --
+dropped own-rules compose.yaml:5:5 services.web.labels "labels"
+said suggest-port compose.yaml:6:9 services.web.labels.traefik.http.services.demo.loadbalancer.server.port "web:8080"
+said suggest-title compose.yaml:7:9 services.web.labels.homepage.name "Demo"
+said suggest-icon compose.yaml:8:9 services.web.labels.homepage.icon "demo.png"
+{
+ "app": "demo",
+ "copies": {
+  "beforeUpdate": true
+ },
+ "network": {
+  "exit": "direct"
+ },
+ "order": [
+  "web"
+ ],
+ "services": [
+  {
+   "image": {
+    "source": "example.com/demo/web",
+    "tag": "1.2"
+   },
+   "limits": {
+    "memory": 536870912,
+    "memoryAndSwap": 536870912,
+    "memoryFrom": "default",
+    "processes": 512
+   },
+   "name": "web",
+   "restart": {
+    "when": "no"
+   },
+   "stop": {
+    "grace": 10000000000
+   }
+  }
+ ]
+}

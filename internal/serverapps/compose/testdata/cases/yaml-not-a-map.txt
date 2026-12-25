@@ -1,0 +1,5 @@
+-- compose.yaml --
+- a
+- b
+-- want --
+refused wrong-form compose.yaml:1:1  ""
