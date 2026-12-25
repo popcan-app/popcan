@@ -52,7 +52,14 @@ type Request struct {
 	Headers  map[string]string `json:"headers,omitempty"`
 	Body     string            `json:"body,omitempty"`
 	MaxBytes int64             `json:"-"`
+	// Secret is a header with a value nobody else may get: it needs https, and a redirect is answered, not followed.
+	Secret *SecretHeader `json:"-"`
 }
+
+type SecretHeader struct{ Name, Value string }
+
+// HeaderAllowed says whether a request may set the header.
+func HeaderAllowed(name string) bool { return !droppedRequestHeaders[http.CanonicalHeaderKey(name)] }
 
 type Response struct {
 	Status    int               `json:"status"`
@@ -176,6 +183,9 @@ func (c *Client) Do(ctx context.Context, req Request) (Response, error) {
 	if err := c.check(p, u); err != nil {
 		return Response{}, err
 	}
+	if s := req.Secret; s != nil && (u.Scheme != "https" || !HeaderAllowed(s.Name) || s.Value == "" || len(s.Value) > 8192 || strings.ContainsFunc(s.Value, func(r rune) bool { return r < 0x20 || r > 0x7e })) {
+		return Response{}, fmt.Errorf("%w: the key cannot be sent in this request", agenttools.ErrInvalid)
+	}
 	ctx, cancel := context.WithTimeout(ctx, p.Timeout)
 	defer cancel()
 	d := *c.dialer
@@ -193,6 +203,9 @@ func (c *Client) Do(ctx context.Context, req Request) (Response, error) {
 	defer tr.CloseIdleConnections()
 	hops := 0
 	client := &http.Client{Transport: tr, CheckRedirect: func(r *http.Request, _ []*http.Request) error {
+		if req.Secret != nil {
+			return http.ErrUseLastResponse
+		}
 		hops++
 		if hops > p.MaxRedirects {
 			return fmt.Errorf("%w: stopped after %d redirects, the last one to %s", agenttools.ErrTooLarge, p.MaxRedirects, safeHost(r.URL))
@@ -212,6 +225,9 @@ func (c *Client) Do(ctx context.Context, req Request) (Response, error) {
 			continue
 		}
 		hr.Header.Set(ck, v)
+	}
+	if req.Secret != nil {
+		hr.Header.Set(req.Secret.Name, req.Secret.Value)
 	}
 	if hr.Header.Get("User-Agent") == "" {
 		hr.Header.Set("User-Agent", userAgent)

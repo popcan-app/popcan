@@ -25,7 +25,7 @@ func TestAPageForVisitorsIsOneFileAndNoSkill(t *testing.T) {
 	}
 	for _, p := range []string{
 		"public/index.tsx", "public/book.tsx", "public/book/index.ts", "public/book/page.tsx", "public/book/lib/index.tsx",
-		"public/Book/index.tsx", "public/book/AGENTS.md", "public/.agents/rules/x.md", "services/book/index.ts",
+		"public/Book/index.tsx", "public/book/AGENTS.md", "public/.agents/rules/x.md", "services/index.ts",
 	} {
 		if workspace.CheckPath(p) == nil {
 			t.Errorf("%s is taken", p)

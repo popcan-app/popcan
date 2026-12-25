@@ -147,7 +147,7 @@ func (s *Service) put(ctx context.Context, l Landing, mods []landedModule, msg, 
 func (s *Service) place(l Landing, mods []landedModule) (Landing, error) {
 	var err error
 	for _, m := range mods {
-		if m.meta.App == "" || AppSlug(m.meta.App) != m.Slug {
+		if m.meta.App == "" || m.meta.Service != nil || AppSlug(m.meta.App) != m.Slug {
 			continue
 		}
 		s.repo.SetApp(m.Slug, m.meta.App)
@@ -321,6 +321,9 @@ func (s *Service) gateLanding(ctx context.Context, l Landing, mods []landedModul
 		if m.meta, m.fns, ps, err = s.CheckProblemsFor(ctx, m.Slug, m.files); errors.Is(err, scripthost.ErrUnavailable) {
 			return err
 		}
+		if err == nil {
+			ps = append(ps, misplaced(m.Dir, m.meta)...)
+		}
 		if err != nil || hasErrors(ps) {
 			broken = true
 			problems = append(problems, at(m.Dir, ps, alone)...)
@@ -357,6 +360,9 @@ func (s *Service) gateLanding(ctx context.Context, l Landing, mods []landedModul
 		run, err := s.testFiles(ctx, m.Slug, m.files)
 		if err != nil {
 			return err
+		}
+		if m.meta.Service != nil && len(run.Results) == 0 && run.Error == "" {
+			run.Error = "its test files hold no test"
 		}
 		for _, name := range failedTests(run) {
 			if !alone {
@@ -449,7 +455,11 @@ func (s *Service) landingReasons(ctx context.Context, c Caller, l Landing, mods 
 		if err != nil {
 			return nil, false, err
 		}
-		forced = forced || len(unmarked) > 0 && !s.autoPays(ctx) || len(declared) > 0 && !c.owner()
+		promised, err := s.service(ctx, m)
+		if err != nil {
+			return nil, false, err
+		}
+		forced = forced || promised && len(why) > 0 && !c.owner() || len(unmarked) > 0 && !s.autoPays(ctx) || len(declared) > 0 && !c.owner()
 		for _, r := range slices.Concat(why, unmarked, declared) {
 			if !alone {
 				r = m.Slug + ": " + r

@@ -102,6 +102,7 @@ func (s *Service) CheckProblems(ctx context.Context, files scripthost.Files) (Me
 		own, _ := splitShared(files)
 		ps = append(ps, styleProblems(own)...)
 		ps = append(ps, strayProblems(own)...)
+		ps = append(ps, serviceProblems(own, meta)...)
 		if s.types.Available() {
 			out, _, back := laidOut(files)
 			found, terr := s.types.Check(ctx, out)

@@ -85,6 +85,7 @@ type Meta struct {
 	Apps        []string          `json:"apps,omitempty" doc:"Other apps the skill moves to (withApp, switchTo, open); every run holds them with the skill's app"`
 	Uses        []string          `json:"uses,omitempty" doc:"Device resources the code uses (clipboard, keyboard), found when it is saved; every run holds them"`
 	Declared    *declare.Declared `json:"declared,omitempty" doc:"What stash.ts, network.ts, media.ts, backup.ts and tasks.ts declare; in force once approved"`
+	Service     *ServiceMeta      `json:"service,omitempty" doc:"Set when the skill is a service that programs call over MCP"`
 	// Databases are what defineDatabase declares, found when the skill is read.
 	Databases []scripthost.Database `json:"-"`
 }
@@ -116,7 +117,7 @@ type Skill struct {
 	App       string     `json:"app,omitempty" doc:"The app the skill is bound to and named after"`
 	State     string     `json:"state" enum:"active,paused,held" doc:"paused while the app is not installed on the phone, held while it came back with another signing key"`
 	Installed bool       `json:"installed" doc:"Whether the skill's app is installed on the phone"`
-	Kind      string     `json:"kind" enum:"app,browser,workflow,widget" doc:"What the skill is for: an app, a site in the browser, a widget module in widgets/, or neither"`
+	Kind      string     `json:"kind" enum:"app,browser,workflow,widget,service" doc:"What the skill is for: an app, a site in the browser, a widget module in widgets/, a service in services/ that programs call over MCP, or neither"`
 	Editing   *Editing   `json:"editing,omitempty" doc:"Who is editing the skill now; its scheduled tasks are skipped meanwhile"`
 }
 
@@ -182,6 +183,8 @@ type Deps struct {
 	// Readable says whether the owner's settings still let skills read the event a hook starts a run on. Nil means yes.
 	Readable func(ctx context.Context, kind, id, app string) bool
 	SignIns  SignIns
+	// Keys puts the owner's keys into the requests of approved code.
+	Keys Keys
 	// NetworkReady waits for the network a skill declared and says why a run cannot start, or nothing.
 	NetworkReady func(ctx context.Context, ns []declare.DeclaredNetwork) (why string)
 	// SlotFilled says whether a Stash slot already holds an entry, for a skill that is new to it.
@@ -337,6 +340,9 @@ func (s *Service) describe(ctx context.Context, files scripthost.Files) (Meta, [
 		return Meta{}, nil, err
 	}
 	if err := checkWork(meta, d.Functions); err != nil {
+		return Meta{}, nil, err
+	}
+	if err := checkService(files, meta, d.Functions); err != nil {
 		return Meta{}, nil, err
 	}
 	if err := checkDatabases(d.Databases); err != nil {
@@ -1018,6 +1024,7 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 	if Outside(c.Kind) && !st.has(riskSignsIn) {
 		mods["signin"] = closeSignIn(mods["signin"])
 	}
+	mods["http"] = httpModule(s.httpClient(workHosts(g.Function.FnSpec, g.Hosts)), s.keysOf(slug, h.Profile, h.Draft))
 	mods["ask"] = st.askModule()
 	mods["hooks"] = s.hooksModule(slug, runApps(g.Skill.Meta, g.Needs), s.now())
 	mods["task"] = s.snapshotModule(slug, name, h)

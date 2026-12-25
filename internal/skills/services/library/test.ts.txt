@@ -1,0 +1,12 @@
+import { expect, test } from "popcan/test"
+import { loans, refresh, search } from "./index"
+
+test("search answers books", async () => {
+  const books = await search({ query: "atlas" })
+  expect(books[0].title).toBe("Atlas of Clouds")
+})
+
+test("loans are what the schedule kept", async () => {
+  await refresh()
+  expect(await loans({})).toEqual([{ title: "Atlas of Clouds", due: "2026-02-01" }])
+})

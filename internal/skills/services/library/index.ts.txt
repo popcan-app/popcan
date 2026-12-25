@@ -1,0 +1,41 @@
+import { db, defineService, s, schedule, tool } from "popcan/service"
+
+export default defineService({
+  title: "City library",
+  description: "Search the catalogue of an invented city library and see which loans are due",
+  hosts: ["library.example.com"],
+  check: { tool: "search", input: { query: "atlas" } },
+})
+
+const Book = s.object({ id: s.string(), title: s.string(), free: s.boolean() })
+const kept = db.table("main", "loans", { columns: { title: "text", due: "text" }, key: "title" })
+
+async function read(res: FetchResponse) {
+  if (!res.ok) throw new Error("the library answered " + res.status)
+  return res.json()
+}
+
+export const search = tool(
+  {
+    description: "Find books by title or author",
+    input: s.object({ query: s.string({ minLength: 1, maxLength: 80 }) }),
+    output: s.array(Book),
+    needs: ["net"],
+  },
+  async ({ query }: { query: string }) => (await read(await fetch(`https://library.example.com/v1/books?q=${encodeURIComponent(query)}`))).books,
+)
+
+export const loans = tool(
+  {
+    description: "The books on loan with the days they are due, as of the last morning",
+    input: s.object({}),
+    output: s.array(s.object({ title: s.string(), due: s.string() })),
+  },
+  () => kept.find({}, { orderBy: "due" }).map(({ title, due }) => ({ title, due })),
+)
+
+export const refresh = schedule({ every: "daily", around: "07:00", needs: ["net"], hosts: ["library.example.com"] }, async () => {
+  const { loans } = await read(await fetch("https://library.example.com/v1/loans", { key: { slot: "library" } }))
+  kept.delete({})
+  kept.upsert(loans)
+})

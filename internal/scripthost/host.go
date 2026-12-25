@@ -168,6 +168,7 @@ type FnSpec struct {
 	View    *ViewSpec       `json:"view,omitempty" doc:"Set when the function draws a widget or a page or fills the Wallet from its database; Popcan calls it itself"`
 	Source  *SourceSpec     `json:"source,omitempty" doc:"Set when the function loads data for a widget module's views; Popcan runs it on its schedule"`
 	Action  *ActionSpec     `json:"action,omitempty" doc:"Set when the function is an action of a widget module, run by a tap"`
+	Tool    bool            `json:"tool,omitempty" doc:"Set when the function is a tool of a service, for programs to call over MCP"`
 }
 
 // SourceSpec makes a function a source: the server runs it every so often and keeps what it answers for the views.

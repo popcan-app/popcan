@@ -384,7 +384,7 @@ func (f fixedFetch) Do(ctx context.Context, req fetch.Request) (fetch.Response, 
 	return f.do(ctx, req)
 }
 
-func httpModule(c httpDoer) scripthost.Module {
+func httpModule(c httpDoer, put putKey) scripthost.Module {
 	var count atomic.Int32
 	return scripthost.Module{
 		"fetch": {Need: "net", Call: func(ctx context.Context, a []any) (any, error) {
@@ -395,14 +395,20 @@ func httpModule(c httpDoer) scripthost.Module {
 			if err != nil {
 				return nil, err
 			}
-			var opts fetch.Request
+			var opts struct {
+				fetch.Request
+				Key json.RawMessage `json:"key"`
+			}
 			if len(a) > 1 && a[1] != nil {
 				if err := into(a, 1, &opts); err != nil {
 					return nil, err
 				}
 			}
 			opts.URL = url
-			res, err := c.Do(ctx, opts)
+			if len(opts.Key) > 0 && string(opts.Key) != "null" {
+				return withKey(ctx, c, put, opts.Key, opts.Request)
+			}
+			res, err := c.Do(ctx, opts.Request)
 			return res, toolErr(err)
 		}},
 	}
@@ -614,8 +620,7 @@ func notifyModule(f func(ctx context.Context, owner, title, body string) error, 
 	}
 }
 
-func (s *Service) modules(slug string, granted, hosts []string, defProfile int) map[string]scripthost.Module {
-	owner := "skill:" + slug
+func (s *Service) httpClient(hosts []string) httpDoer {
 	policy := func(ctx context.Context) fetch.Policy {
 		p := fetch.Policy{HTTPSOnly: true}
 		if s.deps.HTTPPolicy != nil {
@@ -624,14 +629,18 @@ func (s *Service) modules(slug string, granted, hosts []string, defProfile int) 
 		p.Allow, p.Lists = hosts, "the skill's hosts"
 		return p
 	}
-	var client httpDoer = fetch.New(policy)
 	if s.deps.Fetch != nil {
-		client = fixedFetch{policy: policy, do: s.deps.Fetch}
+		return fixedFetch{policy: policy, do: s.deps.Fetch}
 	}
+	return fetch.New(policy)
+}
+
+func (s *Service) modules(slug string, granted, hosts []string, defProfile int) map[string]scripthost.Module {
+	owner := "skill:" + slug
 	m := map[string]scripthost.Module{
 		"devices": deviceModule(s.deps.Devices, s.deps.WebContent, granted, defProfile),
 		"appdata": appDataModule(s.deps.AppData, granted, defProfile),
-		"http":    httpModule(client),
+		"http":    httpModule(s.httpClient(hosts), nil),
 		"image":   imageModule(),
 		"notify":  notifyModule(s.deps.Notify, owner),
 	}
@@ -643,7 +652,7 @@ func (s *Service) modules(slug string, granted, hosts []string, defProfile int) 
 	if w := widgetModule(s.deps.Widgets, owner); w != nil {
 		m["widgets"] = w
 	}
-	m["assets"] = assetsModule(s.deps.Assets, owner, imageFetcher(granted, client))
+	m["assets"] = assetsModule(s.deps.Assets, owner, imageFetcher(granted, s.httpClient(hosts)))
 	m["wallet"] = walletModule(s.deps.Wallet, slug)
 	m["ai"] = aiModule(s.deps.AI, s.deps.Assets, slug, owner)
 	maps.Copy(m, declareModules())
@@ -736,7 +745,7 @@ func testModules(files scripthost.Files) map[string]scripthost.Module {
 		"devices": testDeviceModule(devs),
 		"appdata": appDataModule(nil, []string{"*"}, 0),
 		"traffic": testTrafficModule(files),
-		"http":    httpModule(fx),
+		"http":    httpModule(fx, testKeys),
 		"image":   imageModule(),
 		"assets":  testAssetsModule(),
 		"wallet":  testWalletModule(),

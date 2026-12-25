@@ -14,18 +14,26 @@ import (
 //go:embed seed
 var seedFS embed.FS
 
-func SeedFiles() (map[string]scripthost.Files, error) {
+//go:embed services
+var serviceFS embed.FS
+
+func SeedFiles() (map[string]scripthost.Files, error) { return embedded(seedFS, "seed") }
+
+// ServiceExamples are services to start from. They are shown to agents and never added to the workspace.
+func ServiceExamples() (map[string]scripthost.Files, error) { return embedded(serviceFS, "services") }
+
+func embedded(from embed.FS, root string) (map[string]scripthost.Files, error) {
 	out := map[string]scripthost.Files{}
-	err := fs.WalkDir(seedFS, "seed", func(p string, d fs.DirEntry, err error) error {
+	err := fs.WalkDir(from, root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
 		}
-		rel := strings.TrimPrefix(p, "seed/")
+		rel := strings.TrimPrefix(p, root+"/")
 		slug, name, ok := strings.Cut(rel, "/")
 		if !ok || path.Ext(name) != ".txt" {
 			return nil
 		}
-		b, err := seedFS.ReadFile(p)
+		b, err := from.ReadFile(p)
 		if err != nil {
 			return err
 		}

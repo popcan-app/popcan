@@ -383,18 +383,21 @@ func (r *Repo) change(op, msg, author string, edit func(t workspace.Tree) error)
 	return r.commitTree(op, want, msg, author)
 }
 
-// guessDir is the folder of a skill: widgets/ for a widget module, the app's when the code (or a hint) names the app the skill is
+// guessDir is the folder of a skill: widgets/ for a widget module, services/ for a service, the app's when the code (or a hint) names the app the skill is
 // called after, else the one it has, else browser/ for a skill that uses web and workflows/.
 func (r *Repo) guessDir(t workspace.Tree, slug string, files scripthost.Files) string {
 	if isModule(files) {
 		return workspace.Module{Kind: workspace.Widget, Name: slug, Slug: slug}.Dir()
+	}
+	if isService(files) {
+		return workspace.Module{Kind: workspace.Service, Name: slug, Slug: slug}.Dir()
 	}
 	for _, pkg := range append(appLiterals(files), r.apps[slug]) {
 		if workspace.ValidPackage(pkg) && workspace.AppSlug(pkg) == slug {
 			return workspace.AppModule(pkg).Dir()
 		}
 	}
-	if dir, ok := dirOf(t, slug); ok && !strings.HasPrefix(dir, workspace.Widgets+"/") {
+	if dir, ok := dirOf(t, slug); ok && !strings.HasPrefix(dir, workspace.Widgets+"/") && !strings.HasPrefix(dir, workspace.Services+"/") {
 		return dir
 	}
 	kind := workspace.Workflow

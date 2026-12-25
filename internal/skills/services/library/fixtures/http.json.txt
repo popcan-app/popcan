@@ -1,0 +1,12 @@
+{
+  "GET https://library.example.com/v1/books?q=atlas": {
+    "status": 200,
+    "headers": { "Content-Type": "application/json" },
+    "body": "{\"books\":[{\"id\":\"b1\",\"title\":\"Atlas of Clouds\",\"free\":true}]}"
+  },
+  "GET https://library.example.com/v1/loans": {
+    "status": 200,
+    "headers": { "Content-Type": "application/json" },
+    "body": "{\"loans\":[{\"title\":\"Atlas of Clouds\",\"due\":\"2026-02-01\"}]}"
+  }
+}

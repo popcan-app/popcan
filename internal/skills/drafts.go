@@ -337,12 +337,12 @@ func (s *Service) testFiles(ctx context.Context, slug string, files scripthost.F
 	return run, nil
 }
 
-// isTestFile picks the tests of a skill, *.test.ts(x), and in a widget module also its test.ts(x).
+// isTestFile picks the tests of a skill, *.test.ts(x), and in a widget module or a service also its test.ts(x).
 func isTestFile(files scripthost.Files, n string) bool {
 	if strings.HasPrefix(n, workspace.SharedUp) {
 		return false
 	}
-	return strings.HasSuffix(n, ".test.ts") || strings.HasSuffix(n, ".test.tsx") || isModule(files) && (n == "test.ts" || n == "test.tsx")
+	return strings.HasSuffix(n, ".test.ts") || strings.HasSuffix(n, ".test.tsx") || (isModule(files) || isService(files)) && (n == "test.ts" || n == "test.tsx")
 }
 
 func failedTests(r TestRun) []string {
@@ -493,7 +493,9 @@ func (s *Service) widens(ctx context.Context, slug string, direct bool, files sc
 		if !sameJSON(f.Returns, o.Returns) {
 			out = append(out, f.Name+" changes what it returns")
 		}
+		out = append(out, toolBreaks(o, &f)...)
 	}
+	out = append(out, goneTools(old, fns)...)
 	if h := minus(meta.Hosts, sk.Meta.Hosts); len(h) > 0 {
 		out = append(out, "new hosts "+strings.Join(h, ", "))
 	}

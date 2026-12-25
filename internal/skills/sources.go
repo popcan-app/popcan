@@ -21,6 +21,8 @@ import (
 const (
 	// CallerSource runs a source of a widget module on its schedule.
 	CallerSource = "source"
+	// CallerCheck makes the daily call that shows a service still works.
+	CallerCheck = "check"
 
 	MaxSources = 16
 	// MaxSourceData is what a source may answer; the views read it on every drawing.

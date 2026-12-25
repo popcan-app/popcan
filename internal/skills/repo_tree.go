@@ -293,7 +293,7 @@ func (r *Repo) folder(root plumbing.Hash, slug string) (dir, shared plumbing.Has
 		return dir, plumbing.ZeroHash, ok, nil
 	}
 	shared, _ = subtree(t, workspace.Shared)
-	for _, top := range []string{workspace.Apps, workspace.Sites, workspace.Workflows, workspace.Widgets} {
+	for _, top := range []string{workspace.Apps, workspace.Sites, workspace.Workflows, workspace.Widgets, workspace.Services} {
 		h, found := subtree(t, top)
 		if !found {
 			continue

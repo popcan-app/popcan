@@ -25,7 +25,7 @@ Files, one job each:
 - stash.ts, network.ts, media.ts, backup.ts, tasks.ts (hooks.onMail and the like), when needed: define functions. The owner approves each widening.
 
 Tests: import { test, expect, testWidget } from "popcan/test"; skills_test runs every *.test.ts against fakes.
-- parse.ts gets parse.test.ts beside it. Cover edge cases: an empty list, a missing field, "2,50" and "" as numbers, DST changes, an unknown status.
+- parse.ts gets parse.test.ts beside it. Cover an empty list, a missing field, "2,50" and "" as numbers, DST changes, an unknown status.
 - A widget gets test("fits", () => testWidget(orders)), a page testPage(page).
 - Fixtures are real data: skills_fixture saves flows of your work into fixtures/, redacted and cut (import order from "./fixtures/order.json"); with traffic it also adds the flow to fixtures/traffic.json, which feeds traffic.* in tests.
 - ai.* answers from fixtures/ai.json, the device's UI tree from fixtures/ui.json; db starts empty in each test file.
@@ -41,6 +41,8 @@ Models: ai.extract reads text no parser can; check its answers.
 Sign-ins: signin.request({ slot }), then signin.fill, in a step.
 
 Repeated runs: task.lastSnapshots(1) and task.saveSnapshot(data) show what is new. Stuck on an unknown screen: agent.handoff({ reason }).
+
+Services: .popcan/examples/services/library/.
 
 Payments: risk ["pays"], ask.payment first in the step that pays, ask.harmless around the rest.
 
@@ -92,7 +94,7 @@ func tested(files scripthost.Files) map[string]bool {
 // styleProblems are warnings that nudge a skill towards the layout of Guide; they never block.
 func styleProblems(files scripthost.Files) []scripthost.Problem {
 	var ps []scripthost.Problem
-	if src, ok := files["index.ts"]; ok {
+	if src, ok := files["index.ts"]; ok && !isService(files) {
 		if m := typeDecl.FindStringIndex(src); m != nil {
 			ps = append(ps, styleWarning("index.ts", lineAt(src, m[0]), "Types belong in types.ts; index.ts keeps only meta and re-exports"))
 		}

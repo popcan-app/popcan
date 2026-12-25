@@ -18,6 +18,8 @@ The rules of the one git repository that holds everything agents write (DECISION
 | `runs/`, `node_modules/`, `.popcan/`                      | ignored through the committed `.gitignore`                |
 | `bunfig.toml` in any folder, `.npmrc`                     | refused: Popcan has its own settings for Bun              |
 
+A service is `Module{Kind: Service}`, `services/<name>/index.ts` with the files it loads and its tests.
+
 A widget module is `Module{Kind: Widget}`; `EntryFile` is `index.tsx` for it and `index.ts` for the rest, and `Tree.Modules` finds a module by its entry. A file loose in `widgets/` is refused: a widget is a folder (`internal/skills` moves loose ones once, `repo_widgets.go`).
 
 A page for visitors is a `Program` (`program.go`), not a `Module`: whatever lists, approves or calls skills never sees it. Another kind of program is a row in `programFolders` and its folder in `CheckPath` and `Folders`.

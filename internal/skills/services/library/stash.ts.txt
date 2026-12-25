@@ -1,0 +1,7 @@
+import { stash } from "popcan"
+
+export const library = stash.defineSecret({
+  key: "library",
+  title: "Library API key",
+  sites: ["library.example.com"],
+})

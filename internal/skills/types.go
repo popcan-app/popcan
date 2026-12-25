@@ -30,6 +30,8 @@ const Declarations = `declare module "popcan" {
     /** Other apps the skill moves to. */
     apps?: string[]
   }
+  /** A key from Stash for one request: the value of a slot that stash.ts declares with defineSecret, in force once approved. Popcan puts it into the header (Authorization with "Bearer " when header is left out) and takes it out of the answer; code never sees it. It goes only over https to the sites the slot names, and redirects are not followed. In tests nothing is needed. */
+  export interface FetchKey { slot: string; header?: string; prefix?: string }
   export function fn<P, R>(spec: FnSpec, impl: (params: P) => R | Promise<R>): (params: P) => Promise<R>
   export const s: {
     string(o?: { minLength?: number; maxLength?: number; description?: string; /** How the owner is asked for a missing value. */ format?: "date" | "address" | "size" }): Schema
@@ -97,7 +99,7 @@ const Declarations = `declare module "popcan" {
     summary(pkg: string, opts?: { profile?: number }): string
   }
   export const http: {
-    fetch(url: string, opts?: { method?: string; headers?: Record<string, string>; body?: string }): { status: number; url: string; headers: Record<string, string>; body: string; encoding: "text" | "base64"; truncated: boolean }
+    fetch(url: string, opts?: { method?: string; headers?: Record<string, string>; body?: string; key?: FetchKey }): { status: number; url: string; headers: Record<string, string>; body: string; encoding: "text" | "base64"; truncated: boolean }
   }
   /** The tools of the owner's MCP servers that skills may call, by server and tool; .popcan/mcp/<server>.d.ts fills it in. */
   export interface MCPTools {}
@@ -717,8 +719,8 @@ declare module "popcan/widgets" {
   type Tap = WidgetOpen | Action<any>
   type Figured = Extract<FacePicture, { kind: "figure" }>
   global {
-    /** In a source or an action of a widget module only: one call of the host's http.fetch, for hosts in meta.hosts. Elsewhere it fails; skills use http from popcan. */
-    function fetch(input: string | { href: string }, init?: { method?: string; headers?: Record<string, string>; body?: string }): Promise<FetchResponse>
+    /** In a source or an action of a widget module and in a tool or a schedule of a service only: one call of the host's http.fetch, for hosts in meta.hosts. Elsewhere it fails; skills use http from popcan. */
+    function fetch(input: string | { href: string }, init?: { method?: string; headers?: Record<string, string>; body?: string; key?: import("popcan").FetchKey }): Promise<FetchResponse>
     interface FetchResponse { readonly status: number; readonly ok: boolean; readonly url: string; readonly headers: { get(name: string): string | null }; json(): Promise<any>; text(): Promise<string> }
   }
   /** widgets/<name>/index.tsx: a widget module. Its database: defineDatabase(["CREATE TABLE docs (...)"]), or the spec form of popcan. */
@@ -783,6 +785,17 @@ declare module "popcan/widgets" {
   export function Steps(props: Part<"steps">): WidgetElement
   export function Heatmap(props: Part<"heatmap">): WidgetElement
   export function Split(props: Part<"split">): WidgetElement
+}
+declare module "popcan/service" {
+  import type { Schema } from "popcan"
+  export * from "popcan"
+  export interface Service { readonly __service: true }
+  /** The default export of services/<name>/index.ts: a service other programs call over MCP at /mcp/<name>, each with a key of its own. title and description are what they see. hosts are the only ones fetch reaches. check is one harmless call Popcan makes every day to see that the service still works. */
+  export function defineService(spec: { title: string; description: string; hosts?: string[]; app?: string; apps?: string[]; repair?: "off" | "ask" | "auto"; check?: { tool: string; input?: Record<string, unknown> } }): Service
+  /** One tool programs see, under the name it is exported with. input is s.object(...), and output is checked before it is answered. Say with mutates and risk what it changes, as for fn. Names, inputs and outputs of an approved tool are a promise: what breaks one waits for the owner, a new optional input does not. db is always there; fetch needs "net". */
+  export function tool<I = any, O = any>(spec: { description: string; input: Schema; output: Schema; needs?: string[]; mutates?: boolean; risk?: ("pays" | "sends" | "deletes" | "signsIn")[]; timeoutMs?: number }, run: (input: I) => O | Promise<O>): (input: I) => Promise<O>
+  /** Work Popcan starts by itself every so often, for example to read a site once and keep it in db for the tools. every is at least 10m. */
+  export function schedule(opts: { every: "10m" | "15m" | "30m" | "hourly" | "2h" | "6h" | "daily" | "weekly"; around?: string; window?: "service"; retry?: "transient" | "none"; hosts?: string[]; needs?: string[]; mutates?: boolean; why?: string; timeoutMs?: number }, run: () => void | Promise<void>): () => Promise<void>
 }
 declare module "popcan/jsx-runtime" {
   export namespace JSX {

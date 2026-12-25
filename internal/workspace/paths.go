@@ -20,6 +20,8 @@ const (
 	Browser  Kind = "browser"
 	Workflow Kind = "workflow"
 	Widget   Kind = "widget"
+	// Service is a module programs call over MCP, services/<slug>/index.ts.
+	Service Kind = "service"
 
 	MaxSlug = 64
 	MaxPath = 180
@@ -30,6 +32,7 @@ const (
 	Shared    = "shared"
 	Tasks     = "tasks"
 	Widgets   = "widgets"
+	Services  = "services"
 	Pages     = "pages"
 	Public    = "public"
 	Agents    = ".agents"
@@ -79,7 +82,7 @@ func AppSlug(pkg string) string {
 	return strings.TrimRight(s, "-")
 }
 
-// Module is one folder of code under apps/, browser/, workflows/ or widgets/. Slug is its name everywhere
+// Module is one folder of code under apps/, browser/, workflows/, widgets/ or services/. Slug is its name everywhere
 // outside git: in function references, approvals, data and tools.
 type Module struct {
 	Kind Kind
@@ -95,6 +98,8 @@ func (m Module) Dir() string {
 		return Sites + "/" + m.Name
 	case Widget:
 		return Widgets + "/" + m.Name
+	case Service:
+		return Services + "/" + m.Name
 	}
 	return Workflows + "/" + m.Name
 }
@@ -124,6 +129,8 @@ func ModuleAt(dir string) (Module, bool) {
 		return Module{Workflow, name, name}, true
 	case top == Widgets && ValidSlug(name):
 		return Module{Widget, name, name}, true
+	case top == Services && ValidSlug(name):
+		return Module{Service, name, name}, true
 	}
 	return Module{}, false
 }
@@ -235,6 +242,11 @@ func CheckPath(p string) error {
 	case Widgets:
 		if _, _, ok := Split(p); !ok {
 			return refuse(p, "is not in a widget module: widgets/<name>/index.tsx")
+		}
+		return inner(p, segs[2:])
+	case Services:
+		if _, _, ok := Split(p); !ok {
+			return refuse(p, "is not in a service: services/<name>/index.ts")
 		}
 		return inner(p, segs[2:])
 	case Tasks:
