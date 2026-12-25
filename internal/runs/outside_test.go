@@ -27,8 +27,8 @@ func TestCallersFromOutsideLeaveRoomForTheOwner(t *testing.T) {
 			t.Fatal(err)
 		}
 		last = r.ID
+		until(t, "one runs", func() bool { return c.Runs().InUse() == 1 })
 	}
-	until(t, "one runs", func() bool { return c.Runs().InUse() == 1 })
 	own, err := svc.Submit(ctx, runs.Request{Ref: "demo#block", Caller: skills.Caller{Kind: "owner"}})
 	if err != nil {
 		t.Fatal(err)
@@ -76,9 +76,14 @@ func TestARunFromOutsideDoesNotWaitForever(t *testing.T) {
 	t.Parallel()
 	svc, f := newUnitService(t, runs.Config{Workers: 1, UnitWait: 50 * time.Millisecond, Outside: capacity.NewSem(func() int { return 1 })})
 	defer close(f.gate)
-	if _, err := svc.Submit(t.Context(), outsideRun("svc_1")); err != nil {
+	first, err := svc.Submit(t.Context(), outsideRun("svc_1"))
+	if err != nil {
 		t.Fatal(err)
 	}
+	until(t, "the first runs", func() bool {
+		r, err := svc.Get(t.Context(), first.ID)
+		return err == nil && r.Status == runs.StatusRunning
+	})
 	r, err := svc.Submit(t.Context(), outsideRun("svc_1"))
 	if err != nil {
 		t.Fatal(err)

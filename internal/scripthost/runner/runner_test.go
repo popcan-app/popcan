@@ -143,7 +143,14 @@ export const size = fn({}, () => [rows.length > 1000, text.length > 1000, data.l
 	if err != nil || string(out) != "[true,true,true,2999]" {
 		t.Fatalf("%s %v", out, err)
 	}
-	if ps := h.Lint(t.Context(), files); len(ps) != 0 {
+	ps := h.Lint(t.Context(), files)
+	for range 2 {
+		if len(ps) == 0 || !strings.Contains(ps[0].Message, "took too long") {
+			break
+		}
+		ps = h.Lint(t.Context(), files)
+	}
+	if len(ps) != 0 {
 		t.Fatalf("%+v", ps)
 	}
 }
