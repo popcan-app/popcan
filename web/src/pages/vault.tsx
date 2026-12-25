@@ -70,6 +70,7 @@ import type { RouteProps } from "../routes"
 import { PageShell } from "../shell/page-shell"
 import { kitProps } from "../i18n/kit.gen"
 import { type EntryChange, fromPersona, filterQuery, isStale, saver, shownKind } from "./vault-model"
+import { DeletedButton } from "./vault-deleted"
 import { SlotsButton } from "./vault-slots"
 import { CardGroups, Group, NewEntry, PersonaGroups } from "./vault-parts"
 
@@ -577,6 +578,7 @@ export default function VaultPage({ match }: RouteProps) {
   const actions = (
     <>
       <SlotsButton />
+      <DeletedButton onRestored={reload} />
       <Button onClick={() => setImporting(true)}>
         <Upload aria-hidden />
         {t("stash.import.action")}

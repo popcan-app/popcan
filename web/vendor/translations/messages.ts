@@ -3637,6 +3637,7 @@ export type MessageKey =
   | "pages.shared.warning.functions"
   | "pages.shared.warning.may"
   | "pages.shared.warning.risk"
+  | "pages.shared.warning.sends"
   | "pages.shared.warning.server"
   | "pages.shared.warning.title"
   | "pages.shared.warning.version"
@@ -4847,6 +4848,13 @@ export type MessageKey =
   | "stash.copy.slug"
   | "stash.copy.value"
   | "stash.delete.question"
+  | "stash.deleted.description"
+  | "stash.deleted.empty"
+  | "stash.deleted.restore"
+  | "stash.deleted.restoreName"
+  | "stash.deleted.restored"
+  | "stash.deleted.title"
+  | "stash.deleted.when"
   | "stash.detail.edited"
   | "stash.detail.label"
   | "stash.edit.stale"
@@ -7933,6 +7941,7 @@ export interface MessageArgs {
   "pages.shared.warning.changes": { name: string | number }
   "pages.shared.warning.functions": { count: number }
   "pages.shared.warning.may": { count: number }
+  "pages.shared.warning.sends": { name: string | number }
   "pages.status": { count: number }
   "settings.access.autonomous.switchLabel": { name: string | number }
   "settings.access.cards.switchLabel": { name: string | number }
@@ -8106,6 +8115,9 @@ export interface MessageArgs {
   "stash.card.ariaLabel": { brand: string | number; last: string | number }
   "stash.card.numberEnding": { last: string | number }
   "stash.copy.field": { label: string | number }
+  "stash.deleted.restoreName": { name: string | number }
+  "stash.deleted.restored": { name: string | number }
+  "stash.deleted.when": { gone: string | number; time: string | number }
   "stash.detail.edited": { time: string | number }
   "stash.edit.title": { name: string | number }
   "stash.filter.app": { app: string | number }

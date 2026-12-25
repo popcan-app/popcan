@@ -867,6 +867,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: VaultRow.onClick | /stash | stash-list, stash-get | done |
 | panel: Slots of skills, filled with a saved entry or emptied (not in the design, DECISIONS 150) | /stash | stash-slots, stash-slot-link, stash-list | done |
 | panel: Who may use an entry, in one choice (not in the design, DECISIONS 302) | /stash | stash-update | done |
+| panel: Recently deleted, with Restore (not in the design, DECISIONS 306) | /stash | stash-deleted, stash-restore | done |
 
 ## Pages/Wallet
 
