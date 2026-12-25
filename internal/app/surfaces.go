@@ -68,7 +68,7 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 	inbox.Register(a.API, a.Surfaces.Inbox)
 	a.Shell.Add(shell.SourceFunc(func(ctx context.Context, s *shell.Status) {
 		c := a.Surfaces.Inbox.Counts(ctx)
-		s.Counts["inbox"] = c.Unread
+		s.Counts["inbox"], s.Counts["needs"] = c.Unread, c.Needs
 	}))
 	a.background(ctx, func(ctx context.Context) { a.Surfaces.Inbox.Run(ctx, 30*time.Second) })
 
@@ -194,7 +194,9 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 		return a.PrintLink(ctx, os.Stdout, auth.PurposeSetup)
 	})
 	admin.Register(a.API, a.Surfaces.Admin, a.Auth, backupCfg.Window)
+	a.Shell.Add(shell.SourceFunc(a.recentTasks))
 	a.Shell.Add(shell.SourceFunc(func(ctx context.Context, s *shell.Status) {
+		s.LowSpace = lowSpace(s.DiskBytes, s.FreeBytes, a.Settings.Int(ctx, "retention.diskPercent"))
 		s.Look = a.Settings.Get(ctx, "appearance.look")
 		s.Prefs = map[string]string{}
 		for _, k := range panelPrefs {

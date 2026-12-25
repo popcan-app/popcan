@@ -4205,6 +4205,21 @@ export type QueryBody = {
   sql: string
 }
 
+export type RecentTask = {
+  /** Unix seconds of the last change */
+  at: number
+  id: string
+  kind: "chat" | "run"
+  /** The skill a run belongs to */
+  skill?: string
+  /** waiting is for the owner, queued for a free place */
+  state: "live" | "waiting" | "queued" | "failed" | "stopped" | "done"
+  /** The scheduled task a run belongs to */
+  task?: string
+  /** The title of the chat, or the task or function that ran; untrusted display text */
+  title: string
+}
+
 export type RecoverCodeRequest = {
   code: string
 }
@@ -5405,14 +5420,23 @@ export type Status = {
   /** Calls, alarms and important notifications of the last two minutes, while a11y.visualAlerts is on (owner only) */
   alerts?: Alert[]
   counts: Record<string, number>
+  diskBytes: number
   freeBytes: number
   /** A helper sees the phone now through a help link, and whether they can act (owner only) */
   helper?: "view" | "control"
   host: string
   look: string
+  /** The disk of the data directory is fuller than retention.diskPercent */
+  lowSpace: boolean
+  /** How the phone is; failed also when it runs but does not answer */
+  phone: "on" | "starting" | "off" | "failed"
   prefs?: Record<string, string>
   running: boolean
   serverName: string
+  /** The latest chats and runs, newest first, with everything that still goes on (owner only) */
+  tasks: RecentTask[]
+  /** The chats or runs could not be read, so tasks is not all */
+  tasksFailed?: boolean
   version: string
 }
 

@@ -303,6 +303,57 @@ func (q *Queries) PruneVisitorRuns(ctx context.Context, keep int64) error {
 	return err
 }
 
+const recentRuns = `-- name: RecentRuns :many
+SELECT id, ref, skill, function, task_id, status, queued_at, started_at, finished_at FROM runs
+WHERE caller_kind IN ('owner', 'token', 'task') AND draft = 0 AND status <> 'continued'
+ORDER BY queued_at DESC, rowid DESC LIMIT ?
+`
+
+type RecentRunsRow struct {
+	ID         string
+	Ref        string
+	Skill      string
+	Function   string
+	TaskID     string
+	Status     string
+	QueuedAt   int64
+	StartedAt  int64
+	FinishedAt int64
+}
+
+func (q *Queries) RecentRuns(ctx context.Context, limit int64) ([]RecentRunsRow, error) {
+	rows, err := q.db.QueryContext(ctx, recentRuns, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RecentRunsRow{}
+	for rows.Next() {
+		var i RecentRunsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Ref,
+			&i.Skill,
+			&i.Function,
+			&i.TaskID,
+			&i.Status,
+			&i.QueuedAt,
+			&i.StartedAt,
+			&i.FinishedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const runsForReport = `-- name: RunsForReport :many
 SELECT skill, status, failure, queued_at FROM runs
 WHERE queued_at >= ? AND status IN ('done', 'failed') AND draft = 0 AND resume_of = '' AND caller_kind <> 'visitor'

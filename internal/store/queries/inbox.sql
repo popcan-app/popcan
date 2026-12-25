@@ -169,3 +169,6 @@ UPDATE inbox_items SET expires_at = sqlc.arg(until) WHERE id = sqlc.arg(id) AND 
 
 -- name: InboxDrop :execrows
 UPDATE inbox_items SET status = 'expired', answered_at = sqlc.arg(now) WHERE asker = sqlc.arg(asker) AND ref = sqlc.arg(ref) AND status = 'pending';
+
+-- name: InboxPendingWork :many
+SELECT DISTINCT chat, task_id FROM inbox_items WHERE status = 'pending' AND done_at = 0 AND (chat <> '' OR task_id <> '') LIMIT 500;

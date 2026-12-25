@@ -40,3 +40,8 @@ ORDER BY finished_at DESC, rowid DESC LIMIT 1;
 -- name: RunsForReport :many
 SELECT skill, status, failure, queued_at FROM runs
 WHERE queued_at >= ? AND status IN ('done', 'failed') AND draft = 0 AND resume_of = '' AND caller_kind <> 'visitor';
+
+-- name: RecentRuns :many
+SELECT id, ref, skill, function, task_id, status, queued_at, started_at, finished_at FROM runs
+WHERE caller_kind IN ('owner', 'token', 'task') AND draft = 0 AND status <> 'continued'
+ORDER BY queued_at DESC, rowid DESC LIMIT ?;

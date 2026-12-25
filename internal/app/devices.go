@@ -122,8 +122,12 @@ func (a *App) wireDevices(ctx context.Context) error {
 	filesapi.Register(a.API, m, filesapi.Options{Log: a.Log, Inspect: func(ctx context.Context, name string, size int64, body io.Reader) (appinstall.AppFile, error) {
 		return a.Installs.Inspect(ctx, name, size, "", body)
 	}})
-	a.Shell.Add(shell.SourceFunc(func(_ context.Context, s *shell.Status) {
+	a.Shell.Add(shell.SourceFunc(func(ctx context.Context, s *shell.Status) {
 		s.Running = m.Running()
+		s.Counts["apps"] = a.newVersions()
+		if d, err := m.Seen(ctx); err == nil {
+			s.Phone = phoneState(d)
+		}
 	}))
 	a.background(ctx, m.Run)
 	return nil

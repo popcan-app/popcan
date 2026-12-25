@@ -4392,10 +4392,7 @@ export type MessageKey =
   | "settings.weather.save"
   | "settings.weather.title"
   | "settings.weather.turnOff"
-  | "shell.activity.queue.next"
-  | "shell.activity.queue.position"
-  | "shell.activity.upNext"
-  | "shell.count.achievements"
+  | "shell.connection.since"
   | "shell.count.backups"
   | "shell.count.calendar"
   | "shell.count.contacts"
@@ -4404,15 +4401,23 @@ export type MessageKey =
   | "shell.count.sip"
   | "shell.count.skills"
   | "shell.count.tasks"
-  | "shell.count.vault"
   | "shell.count.wallet"
+  | "shell.develop.files.failed"
   | "shell.group.account"
   | "shell.group.develop"
   | "shell.group.phoneSetup"
   | "shell.group.tasks"
   | "shell.group.yours"
+  | "shell.inbox.more"
+  | "shell.inbox.seeAll"
+  | "shell.look.switch"
+  | "shell.lowSpace.text"
+  | "shell.lowSpace.title"
   | "shell.nav.label"
-  | "shell.nav.working"
+  | "shell.phone.failed"
+  | "shell.phone.off"
+  | "shell.phone.on"
+  | "shell.phone.starting"
   | "shell.section.achievements"
   | "shell.section.agent"
   | "shell.section.agentdata"
@@ -4438,16 +4443,9 @@ export type MessageKey =
   | "shell.section.usage"
   | "shell.section.vault"
   | "shell.section.wallet"
-  | "shell.sidebar.search"
-  | "shell.sidebar.tagline"
-  | "shell.status.agents"
-  | "shell.status.connected"
-  | "shell.status.connecting"
-  | "shell.status.devices"
-  | "shell.status.free"
-  | "shell.status.lost"
-  | "shell.status.lostAt"
-  | "shell.update.portal.title"
+  | "shell.tasks.failed"
+  | "shell.tasks.queued"
+  | "shell.tasks.stopped"
   | "signin.below"
   | "signin.gone.description"
   | "signin.gone.title"
@@ -8018,8 +8016,7 @@ export interface MessageArgs {
   "settings.voice.leaves.text": { host: string | number }
   "settings.voice.phrases.entry": { means: string | number; said: string | number }
   "settings.voice.side.uses": { connection: string | number; model: string | number }
-  "shell.activity.queue.position": { position: number }
-  "shell.count.achievements": { earned: number; total: number }
+  "shell.connection.since": { time: string | number }
   "shell.count.backups": { count: number }
   "shell.count.calendar": { count: number }
   "shell.count.contacts": { count: number }
@@ -8028,14 +8025,10 @@ export interface MessageArgs {
   "shell.count.sip": { count: number }
   "shell.count.skills": { count: number }
   "shell.count.tasks": { count: number }
-  "shell.count.vault": { count: number }
   "shell.count.wallet": { count: number }
-  "shell.status.agents": { count: number }
-  "shell.status.connected": { host: string | number }
-  "shell.status.devices": { running: "0" | (string & {}) }
-  "shell.status.free": { size: number }
-  "shell.status.lostAt": { time: string | number }
-  "shell.update.portal.title": { version: string | number }
+  "shell.inbox.more": { count: number }
+  "shell.look.switch": { look: string | number }
+  "shell.lowSpace.text": { free: string | number; total: string | number }
   "skills.bottom.typeCheck": { time: string | number }
   "skills.editor.source": { file: string | number }
   "skills.page.status": { branch: string | number; count: number; version: string | number }

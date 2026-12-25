@@ -15,7 +15,7 @@ func TestStatus(t *testing.T) {
 		s.Activity.Live = append(s.Activity.Live, Run{ID: "b", Profile: 10}, Run{ID: "a"})
 	}))
 	st := r.Status(context.Background(), "x.example")
-	if st.ServerName != "lab" || !st.Running || st.Counts["inbox"] != 4 || st.FreeBytes <= 0 {
+	if st.ServerName != "lab" || !st.Running || st.Counts["inbox"] != 4 || st.FreeBytes <= 0 || st.DiskBytes < st.FreeBytes || st.Phone != "off" || st.Tasks == nil {
 		t.Fatalf("%+v", st)
 	}
 	if st.Activity.Live[0].ID != "a" {

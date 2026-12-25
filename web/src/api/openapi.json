@@ -15665,6 +15665,58 @@
         ],
         "type": "object"
       },
+      "RecentTask": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "Unix seconds of the last change",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "chat",
+              "run"
+            ],
+            "type": "string"
+          },
+          "skill": {
+            "description": "The skill a run belongs to",
+            "type": "string"
+          },
+          "state": {
+            "description": "waiting is for the owner, queued for a free place",
+            "enum": [
+              "live",
+              "waiting",
+              "queued",
+              "failed",
+              "stopped",
+              "done"
+            ],
+            "type": "string"
+          },
+          "task": {
+            "description": "The scheduled task a run belongs to",
+            "type": "string"
+          },
+          "title": {
+            "description": "The title of the chat, or the task or function that ran; untrusted display text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "state",
+          "at"
+        ],
+        "type": "object"
+      },
       "Recover-codeRequest": {
         "additionalProperties": false,
         "properties": {
@@ -20085,6 +20137,10 @@
             },
             "type": "object"
           },
+          "diskBytes": {
+            "format": "int64",
+            "type": "integer"
+          },
           "freeBytes": {
             "format": "int64",
             "type": "integer"
@@ -20103,6 +20159,20 @@
           "look": {
             "type": "string"
           },
+          "lowSpace": {
+            "description": "The disk of the data directory is fuller than retention.diskPercent",
+            "type": "boolean"
+          },
+          "phone": {
+            "description": "How the phone is; failed also when it runs but does not answer",
+            "enum": [
+              "on",
+              "starting",
+              "off",
+              "failed"
+            ],
+            "type": "string"
+          },
           "prefs": {
             "additionalProperties": {
               "type": "string"
@@ -20115,6 +20185,17 @@
           "serverName": {
             "type": "string"
           },
+          "tasks": {
+            "description": "The latest chats and runs, newest first, with everything that still goes on (owner only)",
+            "items": {
+              "$ref": "#/components/schemas/RecentTask"
+            },
+            "type": "array"
+          },
+          "tasksFailed": {
+            "description": "The chats or runs could not be read, so tasks is not all",
+            "type": "boolean"
+          },
           "version": {
             "type": "string"
           }
@@ -20124,7 +20205,11 @@
           "host",
           "running",
           "agents",
+          "phone",
           "freeBytes",
+          "diskBytes",
+          "lowSpace",
+          "tasks",
           "counts",
           "activity",
           "version",

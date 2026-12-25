@@ -950,6 +950,38 @@ func (q *Queries) InboxPendingForChat(ctx context.Context, arg InboxPendingForCh
 	return items, nil
 }
 
+const inboxPendingWork = `-- name: InboxPendingWork :many
+SELECT DISTINCT chat, task_id FROM inbox_items WHERE status = 'pending' AND done_at = 0 AND (chat <> '' OR task_id <> '') LIMIT 500
+`
+
+type InboxPendingWorkRow struct {
+	Chat   string
+	TaskID string
+}
+
+func (q *Queries) InboxPendingWork(ctx context.Context) ([]InboxPendingWorkRow, error) {
+	rows, err := q.db.QueryContext(ctx, inboxPendingWork)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []InboxPendingWorkRow{}
+	for rows.Next() {
+		var i InboxPendingWorkRow
+		if err := rows.Scan(&i.Chat, &i.TaskID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const inboxPrune = `-- name: InboxPrune :exec
 DELETE FROM inbox_items WHERE id IN (
   SELECT id FROM inbox_items WHERE status != 'pending' ORDER BY done_at = 0, created_at, id LIMIT ?
