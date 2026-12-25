@@ -121,10 +121,16 @@ func extensionNumber(n string, digits int) checkedNumber {
 	if len(n) > maxNumberDigits+4 {
 		return checkedNumber{code: wire.CodeInvalid}
 	}
-	if strings.ContainsRune(n, '*') || digits <= 6 {
+	if strings.ContainsRune(n, '*') || digits <= 6 || digits < 10 && n[0] != '+' && n[0] != '0' {
 		return checkedNumber{to: n}
 	}
-	return ask(n, costOf(fullNumber(n, "")[1:]))
+	full := strings.TrimPrefix(n, "+")
+	for _, p := range []string{"00", "011"} {
+		if r, ok := strings.CutPrefix(n, p); ok {
+			full = r
+		}
+	}
+	return ask(n, costOf(full))
 }
 
 func ask(to string, reason wire.ConfirmReason) checkedNumber {

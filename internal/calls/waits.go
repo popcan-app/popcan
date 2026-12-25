@@ -89,6 +89,9 @@ func (s *Service) OpenWait(ctx context.Context, in WaitInput, who ForTask) (Call
 		if w.From = checkNumber(in.From, line.Number).to; w.From == "" {
 			return CallWait{}, ErrInvalid
 		}
+		if r, ok := strings.CutPrefix(w.From, "00"); ok && len(r) > 6 {
+			w.From = "+" + r
+		}
 	}
 	if w.Validate() != nil {
 		return CallWait{}, ErrInvalid

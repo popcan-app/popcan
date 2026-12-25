@@ -33,6 +33,10 @@ func TestAnExtensionDialsWhatWasTyped(t *testing.T) {
 		{"+1 415 555 0123", "+14155550123", "", ""},
 		{"+1 900 555 0100", "+19005550100", wire.CodeConfirm, wire.ConfirmPremium},
 		{"0049 900 1234567", "00499001234567", wire.CodeConfirm, wire.ConfirmPremium},
+		{"011 49 900 1234567", "011499001234567", wire.CodeConfirm, wire.ConfirmPremium},
+		{"1 900 555 0100", "19005550100", wire.CodeConfirm, wire.ConfirmPremium},
+		{"881 1234", "8811234", "", ""},
+		{"3490 5123", "34905123", "", ""},
 		{"+8816 1234 5678", "+881612345678", wire.CodeConfirm, wire.ConfirmSatellite},
 		{"002", "", wire.CodeEmergency, ""},
 		{"+7 02", "", wire.CodeEmergency, ""},
@@ -116,6 +120,21 @@ func TestBlockedExtension(t *testing.T) {
 		}
 		if _, err := e.st.DB.ExecContext(ctx, `DELETE FROM tel_calls`); err != nil {
 			t.Fatal(err)
+		}
+	}
+}
+
+func TestAWaitOnAnExtensionKnowsANumberWrittenWithZeros(t *testing.T) {
+	t.Parallel()
+	e := setup(t)
+	tr := e.trunk(t, SipTrunkInput{Name: "Office", Host: "pbx.example.com", Username: "1001", Password: "pw"})
+	w, err := e.svc.OpenWait(t.Context(), WaitInput{Line: tr.Line, Mode: "number", From: "0049 30 123456"}, ForTask{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, peer := range []string{"+4930123456", "4930123456"} {
+		if got, ok := e.svc.waitOf(tr.Line, peer, false); !ok || got.ID != w.ID {
+			t.Errorf("%s does not belong to the wait", peer)
 		}
 	}
 }
