@@ -13,8 +13,6 @@ import {
   IconTile,
   Input,
   PhoneLayout,
-  SegmentedControl,
-  SegmentedControlItem,
   SettingsGroup,
   SettingsRow,
   SettingsSelect,
@@ -50,7 +48,6 @@ import {
   type ContactInput,
   type ContactItem,
   type ContactSyncStatus,
-  type CallRecord,
   type ContactValue,
 } from "../api/api.gen"
 import { ApiError } from "../api/request"
@@ -64,10 +61,11 @@ import { dateTime } from "../lib/format"
 import { formText } from "../lib/form"
 import { useSettings } from "../lib/settings"
 import { useQuery } from "../lib/use-query"
+import type { RouteProps } from "../routes"
 import { PageShell } from "../shell/page-shell"
 import { usePhone } from "../shell/phone"
-import { CallHistory, lineTagOf, noteText, peerName, useCallLines } from "./calls/call-history"
-import { callable, callNote, dialLine, type CallFilter } from "./calls/calls-model"
+import { CallHistory, useCallLines } from "./calls/call-history"
+import { dialLine } from "./calls/calls-model"
 import {
   accessSetting,
   appRows,
@@ -77,7 +75,6 @@ import {
   clientSettable,
   conflictRule,
   conflictSetting,
-  contactForPeer,
   duplicatesOf,
   joinLabels,
   labelsSetting,
@@ -421,149 +418,6 @@ export function PeopleTab({ sync, focus, calls }: { sync?: ContactSyncStatus; fo
         }}
       />
     </>
-  )
-}
-
-function CallDialog({
-  call,
-  calls,
-  onClose,
-  onOpenContact,
-}: {
-  call: CallRecord
-  calls: CallLines
-  onClose: () => void
-  onOpenContact: (id: string) => void
-}) {
-  const { dial } = usePhone()
-  const [error, setError] = useState<string>()
-  const name = peerName(call)
-  const line = dialLine(calls.voice, call.line, calls.outgoing)
-  const canCall = line !== undefined && callable(call.peer)
-  const note = noteText(callNote(call))
-  const add = () => {
-    setError(undefined)
-    contactsCreate({ name: call.peer, phones: [{ value: call.peer }] })
-      .then((c) => onOpenContact(c.id))
-      .catch(() => setError(t("callsp.error")))
-  }
-  return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent {...kitProps.dialogContent} title={name}>
-        <div className="grid min-w-0 gap-3">
-          <SettingsGroup>
-            <SettingsRow label={t("callsp.call.number")}>
-              <span dir="ltr" className="min-w-0 truncate font-mono text-sm tabular-nums">
-                {call.peer === "anonymous" ? t("callsp.anonymous") : call.peer}
-              </span>
-            </SettingsRow>
-            <SettingsRow label={t("callsp.call.when")}>
-              <span className="text-sm tabular-nums">{dateTime(call.at)}</span>
-            </SettingsRow>
-            <SettingsRow label={t("callsp.call.line")}>{lineTagOf(calls.lines, call.line)}</SettingsRow>
-            {note ? (
-              <SettingsRow label={t("callsp.call.note")}>
-                <span className="min-w-0 text-sm">{note}</span>
-              </SettingsRow>
-            ) : null}
-          </SettingsGroup>
-          {error ? <p className="text-sm text-danger">{error}</p> : null}
-          <div className="flex flex-wrap justify-end gap-2">
-            {call.peer !== "anonymous" ? <Button onClick={add}>{t("inbox.calls.thread.addContact")}</Button> : null}
-            <Button
-              variant="primary"
-              disabled={!canCall}
-              title={line ? undefined : t("callsp.noVoice")}
-              onClick={() => {
-                if (line) void dial(line, call.peer)
-                onClose()
-              }}
-            >
-              {t("ui.contactCard.call")}
-            </Button>
-          </div>
-        </div>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-function CallsTab({
-  calls,
-  missed,
-  onOpenContact,
-}: {
-  calls: CallLines
-  missed: number
-  onOpenContact: (id: string) => void
-}) {
-  const settings = useSettings()
-  const [filter, setFilter] = useState<CallFilter>("all")
-  const [shown, setShown] = useState<CallRecord>()
-  const [error, setError] = useState<string>()
-  const put = (key: string, v: string) => {
-    setError(undefined)
-    settings.put(key, v).catch(() => setError(t("callsp.error")))
-  }
-  const select = (c: CallRecord) => {
-    if (!c.name) {
-      setShown(c)
-      return
-    }
-    contactsList({ q: c.name, limit: 20 })
-      .then((r) => {
-        const id = contactForPeer(r.items, c.peer)
-        if (id) onOpenContact(id)
-        else setShown(c)
-      })
-      .catch(() => setShown(c))
-  }
-  return (
-    <div className="grid max-w-220 min-w-0 content-start gap-5 px-5.5 pt-4 pb-8">
-      <div className="-mb-2.5 flex min-w-0 flex-wrap items-center gap-2.5">
-        <SegmentedControl
-          aria-label={t("inbox.contacts.calls.filter.label")}
-          value={filter}
-          onValueChange={(v) => setFilter(v as CallFilter)}
-        >
-          <SegmentedControlItem value="all">{t("inbox.calls.agents.answer.all")}</SegmentedControlItem>
-          <SegmentedControlItem value="missed">{t("inbox.contacts.calls.filter.missed")}</SegmentedControlItem>
-          <SegmentedControlItem value="agent">{t("inbox.contacts.calls.filter.agent")}</SegmentedControlItem>
-          <SegmentedControlItem value="blocked">{t("inbox.contacts.calls.filter.blocked")}</SegmentedControlItem>
-        </SegmentedControl>
-        <span className="ms-auto text-xs text-muted-foreground tabular-nums">
-          {t("inbox.contacts.calls.missedToday", { count: missed })}
-        </span>
-      </div>
-      <div className="overflow-hidden rounded-lg border border-border bg-surface">
-        <CallHistory
-          key={filter}
-          label={t("inbox.contacts.calls.list.label")}
-          filter={filter}
-          lines={calls.lines}
-          voice={calls.voice}
-          outgoing={calls.outgoing}
-          searchable
-          toText={calls.toText}
-          onSelect={select}
-          emptyTitle={t("inbox.contacts.calls.empty.title")}
-          emptyDescription={t("inbox.contacts.calls.empty.description")}
-        />
-      </div>
-      {error ? <p className="text-sm text-danger">{error}</p> : null}
-      <SettingsGroup title={t("inbox.contacts.screening.title")}>
-        <SettingsRow label={t("inbox.contacts.screening.spam")} description={t("numbersp.spam.description")}>
-          <Switch
-            aria-label={t("inbox.contacts.screening.spam")}
-            checked={settings.get("numbers.blockSpam") === "true"}
-            onCheckedChange={(v) => put("numbers.blockSpam", String(v))}
-          />
-        </SettingsRow>
-      </SettingsGroup>
-      {shown ? (
-        <CallDialog call={shown} calls={calls} onClose={() => setShown(undefined)} onOpenContact={onOpenContact} />
-      ) : null}
-    </div>
   )
 }
 
@@ -984,9 +838,9 @@ function AccessTab({ sync: status, reload }: { sync?: ContactSyncStatus; reload:
   )
 }
 
-export default function Page() {
+export default function Page({ match }: RouteProps) {
   const [tab, setTab] = useState<Tab>("people")
-  const [focus, setFocus] = useState<string>()
+  const focus = match.query.get("person") ?? undefined
   const callLines = useCallLines()
   const settings = useSettings()
   const calls: CallLines = {
@@ -994,10 +848,6 @@ export default function Page() {
     voice: callLines.voice,
     outgoing: settings.get("calls.outgoingLine"),
     toText: callLines.toText,
-  }
-  const openContact = (id: string) => {
-    setFocus(id)
-    setTab("people")
   }
   const count = useQuery("contacts-count", () => contactsList({ limit: 1 }))
   const syncStatus = useSyncStatus()
@@ -1008,24 +858,17 @@ export default function Page() {
     onChange: (v: string) => setTab(v as Tab),
     items: [
       { id: "people", label: t("inbox.contacts.tabs.people") },
-      { id: "calls", label: t("inbox.contacts.tabs.calls") },
       { id: "access", label: t("inbox.contacts.tabs.access") },
     ],
   }
   return (
     <PageShell
       section="contacts"
-      title={t("inbox.contacts.title")}
       tabs={tabs}
-      status={t("inbox.contacts.status", {
-        contacts: count.data?.total ?? 0,
-        calls: 0,
-      })}
+      status={count.data ? t("inbox.contacts.status", { contacts: count.data.total }) : undefined}
     >
       {tab === "people" ? (
         <PeopleTab key={focus ?? "people"} sync={sync} focus={focus} calls={calls} />
-      ) : tab === "calls" ? (
-        <CallsTab calls={calls} missed={callLines.missed} onOpenContact={openContact} />
       ) : (
         <AccessTab sync={sync} reload={syncStatus.reload} />
       )}

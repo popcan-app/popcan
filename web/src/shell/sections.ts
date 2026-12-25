@@ -37,7 +37,7 @@ export type SectionId =
   | "network"
   | "backups"
   | "mail"
-  | "sip"
+  | "calls"
   | "contacts"
   | "calendar"
   | "pages"
@@ -79,7 +79,7 @@ export const SECTIONS: readonly Section[] = [
     countKey: "shell.count.wallet",
   },
   { id: "mail", path: "/mail", icon: Mail, placement: "yours", pinned: true },
-  { id: "sip", path: "/numbers", icon: MessageSquare, placement: "yours", pinned: true, countKey: "shell.count.sip" },
+  { id: "calls", path: "/calls", icon: MessageSquare, placement: "yours", pinned: true, countKey: "shell.count.calls" },
   {
     id: "contacts",
     path: "/contacts",

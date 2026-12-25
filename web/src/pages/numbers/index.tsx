@@ -1,7 +1,6 @@
 import {
   Button,
   Callout,
-  CodeCard,
   CopyField,
   Dialog,
   DialogContent,
@@ -9,18 +8,11 @@ import {
   DropdownMenuSeparator,
   Empty,
   Field,
-  IconButton,
   IconTile,
   Input,
   LineCard,
-  LineTag,
   LoadError,
-  MessageThread,
   MoreMenu,
-  PhoneLayout,
-  ReplyComposer,
-  SegmentedControl,
-  SegmentedControlItem,
   Select,
   SelectContent,
   SelectItem,
@@ -28,38 +20,27 @@ import {
   SettingsGroup,
   SettingsRow,
   SettingsSelect,
-  SmsThreadList,
   StatusDot,
   Switch,
   Tag,
-  Textarea,
-  type SmsThreadSummary,
-  type ThreadMessage,
 } from "@popcan/ui"
-import { Ban, Cloud, KeyRound, MessageSquare, Phone, Plug, Plus, TriangleExclamationPoint } from "lucide-react"
-import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react"
+import { Cloud, Phone, Plug, TriangleExclamationPoint } from "lucide-react"
+import { useEffect, useState } from "react"
 import {
   callsRoutesSet,
   callsTrunksCreate,
   callsTrunksDelete,
   callsTrunksUpdate,
   callsOverview,
-  contactsCreate,
   settingsList,
   settingsPut,
   numbersAccountsCreate,
   numbersAccountsDelete,
   numbersAccountsRefresh,
   numbersAccountsUpdate,
-  numbersBlock,
-  numbersDraft,
   numbersLinesRelease,
   numbersLinesUpdate,
   numbersOverview,
-  numbersSend,
-  numbersThreadsGet,
-  numbersThreadsList,
-  numbersThreadsUpdate,
   numbersUsage,
   type CallsOverview,
   type NumbersAccount,
@@ -68,7 +49,6 @@ import {
   type NumbersUsage,
   type Setting,
   type SipTrunk,
-  type SmsThread,
 } from "../../api/api.gen"
 import { locale, type MessageKey, t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
@@ -80,21 +60,16 @@ import { PageShell } from "../../shell/page-shell"
 import type { SoundCheck } from "../../lib/phone"
 import { usePhone } from "../../shell/phone"
 import { TrunkCertificate } from "./call-certificate"
-import { DialNumber } from "../calls/call-dial"
-import { CallHistory } from "../calls/call-history"
 import { RecordingSettings } from "./call-recording"
 import { CallsToText } from "../calls/call-transcript"
-import { WaitForCall } from "../calls/call-waits"
 import {
   addressProblem,
-  callable,
   emptyTrunk,
   extensionForm,
   namedForm,
   newLine,
   portProblem,
   routeSummary,
-  textSwitch,
   transports,
   trunkForm,
   trunkInput,
@@ -104,13 +79,11 @@ import {
   type TrunkForm,
 } from "../calls/calls-model"
 import {
-  canSms,
   centsFromInput,
   messagesFromInput,
   centsToInput,
   connectInput,
   connectProblem,
-  displayName,
   emptyConnect,
   fieldsOf,
   formatMoney,
@@ -120,30 +93,22 @@ import {
   labelProblem,
   lineUsage,
   monthSpend,
-  normalizePeer,
-  preview,
   limitChanges,
   priceUnknownNames,
   providers,
-  readsNow,
   releaseMatches,
-  shortLabel,
-  shownMessages,
-  validPeer,
   type ConnectForm,
   type Provider,
   type ProviderAccount,
 } from "./numbers-model"
 import { PolicyLink } from "../settings/send-limits"
 
-type Tab = "sms" | "calls" | "lines"
+import { callsTabs } from "../calls/tabs"
 
 const warnIcon = <TriangleExclamationPoint />
-const smsIcon = <MessageSquare />
 const phoneIcon = <Phone />
 const cloudIcon = <Cloud />
 const plugIcon = <Plug />
-const noVoiceReason = () => t("callsp.noVoice")
 const emptyCalls: CallsOverview = {
   trunks: [],
   routes: [],
@@ -163,471 +128,17 @@ function useSettings() {
   return { value, put, reload: q.reload }
 }
 
-function lineTag(l: NumbersLine | undefined): ReactNode {
-  return l ? <LineTag accent={l.accent} label={shortLabel(l)} /> : undefined
-}
-
-function badgeOf(th: SmsThread): ReactNode {
-  if (!th.lure && !th.hasCode) return undefined
-  return (
-    <>
-      {th.lure && (
-        <Tag size="sm" tone="danger">
-          {t("inbox.calls.messages.spamLikely")}
-        </Tag>
-      )}
-      {th.hasCode && (
-        <Tag size="sm" tone="ok">
-          <KeyRound aria-hidden />
-          {t("inbox.calls.messages.code")}
-        </Tag>
-      )}
-    </>
-  )
-}
-
-const THREAD_MS = 10_000
-
-function ThreadView({
-  id,
-  lines,
-  now,
-  blocked,
-  paused,
-  voice,
-  onChanged,
-}: {
-  id: string
-  lines: readonly NumbersLine[]
-  now: number
-  blocked: boolean
-  paused: boolean
-  voice: readonly string[]
-  onChanged: () => void
-}) {
-  const { dial } = usePhone()
-  const q = useQuery(`sms:${id}`, () => numbersThreadsGet({ id }), THREAD_MS)
-  const shownThread = q.data
-  const seen = useRef<string>(undefined)
-  const changed = useEffectEvent(onChanged)
-  useEffect(() => {
-    if (!shownThread || document.visibilityState !== "visible") return
-    const before = seen.current
-    const read = readsNow(shownThread, before)
-    seen.current = shownMessages(shownThread)
-    if (!read) return
-    numbersThreadsUpdate({ id }, { unread: false })
-      .then(() => changed())
-      .catch(() => {
-        seen.current = before
-      })
-  }, [id, shownThread])
-  const [draft, setDraft] = useState("")
-  const [sending, setSending] = useState(false)
-  const [drafting, setDrafting] = useState(false)
-  const [error, setError] = useState<string>()
-  const th = q.data
-  const messages = useMemo<ThreadMessage[]>(
-    () =>
-      (th?.messages ?? []).map((m) => ({
-        id: m.id,
-        direction: m.direction,
-        text: m.text,
-        time: when(m.at, now),
-        attachment: m.code ? (
-          <CodeCard
-            {...kitProps.codeCard}
-            code={m.code}
-            source={t("inbox.calls.thread.codeSource", { name: th ? displayName(th) : "" })}
-            onCopy={() => copy(m.code ?? "")}
-          />
-        ) : undefined,
-        note: m.blocked ? (
-          <>
-            <Ban aria-hidden />
-            <span className="min-w-0">
-              {m.blockedReason === "blocked" ? t("numbersp.thread.refusedNote") : t("numbersp.thread.blockedNote")}
-            </span>
-          </>
-        ) : m.status ? (
-          <>
-            <TriangleExclamationPoint aria-hidden />
-            <span className="min-w-0">
-              {m.status === "partial"
-                ? t("numbersp.thread.partialNote")
-                : m.status === "unsure"
-                  ? t("numbersp.thread.unsureNote")
-                  : t("numbersp.thread.failedNote")}
-            </span>
-          </>
-        ) : undefined,
-      })),
-    [th, now],
-  )
-  if (q.error && !th) return <LoadError {...kitProps.loadError} onRetry={q.reload} />
-  if (!th) return null
-  const line = lines.find((l) => l.id === th.line)
-  const sms = line ? canSms(line) && !paused : false
-  const name = displayName(th)
-  const canCall = voice.includes(th.line) && callable(th.peer)
-  const run = (p: Promise<unknown>) => {
-    setError(undefined)
-    p.then(() => {
-      q.reload()
-      onChanged()
-    }).catch((e: unknown) => setError(errorText(e)))
-  }
-  const send = (text: string) => {
-    if (!line || !text.trim()) return
-    setSending(true)
-    setError(undefined)
-    numbersSend({ line: line.id, to: th.peer, text })
-      .then(() => {
-        setDraft("")
-        q.reload()
-        onChanged()
-      })
-      .catch(() => setError(t("numbersp.send.error")))
-      .finally(() => setSending(false))
-  }
-  const block = () => run(numbersBlock({ number: th.peer, blocked: !blocked }))
-  const addContact = () => run(contactsCreate({ name: th.peer, phones: [{ value: th.peer }] }))
-  const assist = () => {
-    setDrafting(true)
-    setError(undefined)
-    numbersDraft({ id })
-      .then((d) => setDraft(d.text))
-      .catch((e: unknown) => setError(errorText(e)))
-      .finally(() => setDrafting(false))
-  }
-  return (
-    <div className="grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)_auto]">
-      <div className="flex min-h-9.5 min-w-0 flex-wrap items-center gap-2 border-b border-border px-3 py-1.5">
-        <div className="grid min-w-0 flex-1 leading-snug">
-          <span dir="auto" className="min-w-0 truncate text-sm font-medium" title={name}>
-            {name}
-          </span>
-          {th.name && (
-            <span
-              dir="ltr"
-              className="min-w-0 truncate text-start font-mono text-2xs text-muted-foreground tabular-nums"
-            >
-              {th.peer}
-            </span>
-          )}
-        </div>
-        {lineTag(line)}
-        <IconButton
-          label={t("inbox.calls.thread.call", { name })}
-          title={canCall ? undefined : noVoiceReason()}
-          disabled={!canCall}
-          onClick={() => void dial(th.line, th.peer)}
-        >
-          <Phone aria-hidden />
-        </IconButton>
-        <MoreMenu label={t("common.action.more")}>
-          {!th.name && <DropdownMenuItem onSelect={addContact}>{t("inbox.calls.thread.addContact")}</DropdownMenuItem>}
-          <DropdownMenuItem onSelect={() => run(numbersThreadsUpdate({ id }, { unread: true }))}>
-            {t("inbox.calls.thread.markUnread")}
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem tone={blocked ? undefined : "danger"} onSelect={block}>
-            {blocked ? t("numbersp.blocked.unblock") : t("inbox.calls.thread.block")}
-          </DropdownMenuItem>
-        </MoreMenu>
-      </div>
-      <div className="min-h-0 overflow-y-auto">
-        <div className="grid min-h-full min-w-0 content-end gap-1.5 px-4.5 py-4">
-          {th.lure && (
-            <Callout
-              tone="danger"
-              icon={warnIcon}
-              title={t("inbox.calls.thread.phishing.title")}
-              actions={
-                !blocked && (
-                  <Button size="sm" variant="danger" onClick={block}>
-                    {t("inbox.calls.thread.block")}
-                  </Button>
-                )
-              }
-            >
-              {t("inbox.calls.thread.phishing.detail")}
-            </Callout>
-          )}
-          <MessageThread
-            {...kitProps.messageThread}
-            label={t("inbox.calls.thread.label", { name })}
-            inLabel={t("inbox.calls.thread.they")}
-            messages={messages}
-          />
-        </div>
-      </div>
-      <ReplyComposer
-        {...kitProps.replyComposer}
-        variant="inline"
-        label={t("inbox.calls.composer.label")}
-        value={draft}
-        onValueChange={setDraft}
-        onSend={send}
-        onAssist={sms && !drafting ? assist : undefined}
-        sending={sending || drafting}
-        error={error}
-        placeholder={sms ? t("inbox.calls.composer.placeholder") : t("inbox.calls.composer.noSms")}
-        disabled={!sms}
-        disabledReason={paused ? t("numbersp.composer.paused") : t("inbox.calls.composer.noSmsReason")}
-        from={line ? t("inbox.calls.composer.from", { number: line.number }) : undefined}
-        maxLength={1600}
-      />
-    </div>
-  )
-}
-
-function NewMessage({
-  lines,
-  open,
-  onOpenChange,
-  onSent,
-}: {
-  lines: readonly NumbersLine[]
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  onSent: (thread: string) => void
-}) {
-  const usable = lines.filter(canSms)
-  const [line, setLine] = useState(usable[0]?.id ?? "")
-  const [to, setTo] = useState("")
-  const [text, setText] = useState("")
-  const [error, setError] = useState<string>()
-  const [busy, setBusy] = useState(false)
-  const submit = () => {
-    if (!validPeer(to)) {
-      setError(t("numbersp.new.to.invalid"))
-      return
-    }
-    setBusy(true)
-    setError(undefined)
-    numbersSend({ line, to: normalizePeer(to), text })
-      .then((r) => {
-        onOpenChange(false)
-        if (r.thread) onSent(r.thread.id)
-      })
-      .catch(() => setError(t("numbersp.send.error")))
-      .finally(() => setBusy(false))
-  }
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent {...kitProps.dialogContent} title={t("numbersp.new.title")}>
-        {usable.length === 0 ? (
-          <Callout tone="warn" icon={warnIcon} title={t("inbox.calls.composer.noSmsReason")} />
-        ) : (
-          <form
-            className="grid gap-3"
-            onSubmit={(e) => {
-              e.preventDefault()
-              submit()
-            }}
-          >
-            <Field label={t("numbersp.new.line")}>
-              <Select value={line} onValueChange={setLine}>
-                <SelectTrigger aria-label={t("numbersp.new.line")} />
-                <SelectContent>
-                  {usable.map((l) => (
-                    <SelectItem key={l.id} value={l.id}>
-                      {l.label || l.number} · {l.number}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-            <Field label={t("numbersp.new.to.label")}>
-              <Input type="tel" dir="ltr" maxLength={32} value={to} onChange={(e) => setTo(e.target.value)} />
-            </Field>
-            <Field label={t("inbox.calls.composer.label")} error={error}>
-              <Textarea rows={4} maxLength={1600} required value={text} onChange={(e) => setText(e.target.value)} />
-            </Field>
-            <div className="flex justify-end gap-2">
-              <Button type="button" onClick={() => onOpenChange(false)}>
-                {t("common.action.cancel")}
-              </Button>
-              <Button type="submit" variant="primary" disabled={busy || !text.trim()}>
-                {kitProps.replyComposer.sendLabel}
-              </Button>
-            </div>
-          </form>
-        )}
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-export function MessagesTab({
-  overview,
-  voice,
-  onChanged,
-}: {
-  overview: NumbersOverview
-  voice: readonly string[]
-  onChanged: () => void
-}) {
-  const now = useNow(60_000)
-  const [filter, setFilter] = useState("all")
-  const [selected, setSelected] = useState<string>()
-  const [writing, setWriting] = useState(false)
-  const lineParam = filter === "all" ? undefined : filter
-  const list = useQuery(`sms:list:${filter}`, () => numbersThreadsList({ line: lineParam }), 30_000)
-  const items = list.data?.items ?? []
-  const smsLines = overview.lines.filter((l) => l.caps.includes("sms"))
-  const refresh = () => {
-    list.reload()
-    onChanged()
-  }
-  const summaries: SmsThreadSummary[] = items.map((th) => ({
-    id: th.id,
-    contact: displayName(th),
-    number: th.name ? th.peer : undefined,
-    preview: preview(th, (text) => t("inbox.calls.messages.youPrefix", { text })),
-    time: when(th.lastAt, now),
-    dateTime: new Date(th.lastAt * 1000).toISOString(),
-    unread: th.unread,
-    line: lineTag(overview.lines.find((l) => l.id === th.line)),
-    badge: badgeOf(th),
-  }))
-  const current = items.find((x) => x.id === selected)
-  return (
-    <>
-      <PhoneLayout
-        {...kitProps.phoneLayout}
-        view={current ? "detail" : "list"}
-        onBack={() => setSelected(undefined)}
-        listWidth="20rem"
-        listLabel={t("inbox.calls.messages.list.label")}
-        detailLabel={t("numbersp.thread.label")}
-        list={
-          <div className="grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)]">
-            <div className="flex min-h-9.5 min-w-0 items-center gap-2 border-b border-border px-3 py-1.5">
-              <SegmentedControl
-                aria-label={t("inbox.calls.messages.line.label")}
-                value={filter}
-                onValueChange={(v) => {
-                  setFilter(v)
-                  setSelected(undefined)
-                }}
-                className="min-w-0 flex-1"
-              >
-                <SegmentedControlItem value="all">{t("inbox.calls.messages.line.all")}</SegmentedControlItem>
-                {smsLines.slice(0, 3).map((l) => (
-                  <SegmentedControlItem key={l.id} value={l.id}>
-                    {shortLabel(l)}
-                  </SegmentedControlItem>
-                ))}
-              </SegmentedControl>
-              <IconButton label={t("numbersp.new.write")} onClick={() => setWriting(true)}>
-                <Plus aria-hidden />
-              </IconButton>
-            </div>
-            <div className="min-h-0 overflow-y-auto">
-              <SmsThreadList
-                {...kitProps.smsThreadList}
-                label={t("inbox.calls.messages.list.label")}
-                threads={summaries}
-                selectedId={selected}
-                onSelect={setSelected}
-                state={list.loading && !list.data ? "loading" : list.error && !list.data ? "error" : undefined}
-                error={list.error ? errorText(list.error) : undefined}
-                onRetry={list.reload}
-                emptyTitle={t("inbox.calls.messages.empty.title")}
-                emptyDescription={t("inbox.calls.messages.empty.description")}
-              />
-            </div>
-          </div>
-        }
-        detail={
-          current ? (
-            <ThreadView
-              key={current.id}
-              id={current.id}
-              lines={overview.lines}
-              now={now}
-              blocked={current.blocked || overview.blocked.includes(current.peer)}
-              paused={overview.paused}
-              voice={voice}
-              onChanged={refresh}
-            />
-          ) : (
-            <Empty
-              icon={smsIcon}
-              title={t("numbersp.thread.empty.title")}
-              description={t("numbersp.thread.empty.description")}
-            />
-          )
-        }
-      />
-      {writing && (
-        <NewMessage
-          lines={overview.lines}
-          open
-          onOpenChange={setWriting}
-          onSent={(id) => {
-            refresh()
-            setSelected(id)
-          }}
-        />
-      )}
-    </>
-  )
-}
-
-function CallsTab({
-  lines,
-  calls,
-  onChanged,
-}: {
-  lines: readonly NumbersLine[]
-  calls: CallsOverview
-  onChanged: () => void
-}) {
+/** What happens in every call, whichever number it is on. */
+function CallSettings() {
   const settings = useSettings()
   const [error, setError] = useState<string>()
-  const voice = voiceLines(calls.routes)
   const put = (key: string, v: string) => {
     setError(undefined)
     settings.put(key, v).catch((e: unknown) => setError(errorText(e)))
   }
   const on = (key: string) => settings.value(key) === "true"
   return (
-    <div className="grid max-w-220 min-w-0 content-start gap-5 px-5.5 pt-4 pb-8">
-      {voice.length > 0 && (
-        <>
-          <div>
-            <DialNumber
-              lines={lines.filter((l) => voice.includes(l.id))}
-              outgoing={settings.value("calls.outgoingLine")}
-            />
-          </div>
-          <WaitForCall lines={lines.filter((l) => voice.includes(l.id))} />
-        </>
-      )}
-      <div className="grid min-w-0 gap-1.5">
-        <div className="overflow-hidden rounded-lg border border-border bg-surface">
-          <CallHistory
-            label={t("inbox.calls.history.label")}
-            lines={lines}
-            voice={voice}
-            outgoing={settings.value("calls.outgoingLine")}
-            callBack
-            searchable
-            toText={textSwitch(settings.value("calls.transcribe"), undefined).on}
-            showAvatars={false}
-            noteVariant="line"
-            emptyTitle={t("numbersp.calls.empty.title")}
-            emptyDescription={t("numbersp.calls.empty.description")}
-            onChanged={onChanged}
-          />
-        </div>
-        <p className="ps-1 text-xs text-muted-foreground">
-          {voice.length > 0 ? t("numbersp.calls.history.description") : noVoiceReason()}
-        </p>
-      </div>
+    <>
       {error && <Callout tone="danger" icon={warnIcon} title={error} />}
       <SettingsGroup title={t("inbox.calls.settings.title")}>
         <RecordingSettings value={settings.value} put={put} />
@@ -650,7 +161,7 @@ function CallsTab({
           />
         </SettingsRow>
       </SettingsGroup>
-    </div>
+    </>
   )
 }
 
@@ -1752,6 +1263,7 @@ function LinesTab({
         </div>
       </section>
       <ConnectionGroup calls={calls} lines={overview.lines} onChanged={onChanged} />
+      <CallSettings />
       <AgentsGroup overview={overview} />
       <SpendingGroup usage={usage} accounts={overview.accounts} onChanged={onChanged} />
       {editing && (
@@ -1802,49 +1314,26 @@ function status(data: NumbersOverview | undefined, usage: NumbersUsage | undefin
   return t("numbersp.status", { lines, conversations, unread: data?.unread ?? 0 })
 }
 
-export default function Page() {
-  const [tab, setTab] = useState<Tab>("sms")
+export default function Numbers() {
   const ov = useQuery("numbers:overview", () => numbersOverview(), 60_000)
   const usage = useQuery("numbers:usage", () => numbersUsage(), 120_000)
   const cq = useQuery("calls:overview", () => callsOverview(), 30_000)
-  const calls = cq.data ?? emptyCalls
   const reloadCalls = cq.reload
   useEffect(() => {
     if (!cq.data?.trunks.some((tr) => tr.state === "registering")) return undefined
     const timer = setTimeout(reloadCalls, 2000)
     return () => clearTimeout(timer)
   }, [cq.data, reloadCalls])
-  const voice = voiceLines(calls.routes)
   const reload = () => {
     ov.reload()
     usage.reload()
     cq.reload()
   }
-  const tabs = {
-    label: t("inbox.calls.tabs.label"),
-    value: tab,
-    onChange: (v: string) => setTab(v as Tab),
-    items: [
-      { id: "sms", label: t("inbox.calls.tabs.messages") },
-      { id: "calls", label: t("inbox.calls.tabs.calls") },
-      { id: "lines", label: t("inbox.calls.tabs.lines") },
-    ],
-  }
   const data = ov.data
-  let body: ReactNode = null
-  if (ov.error && !data) body = <LoadError {...kitProps.loadError} onRetry={ov.reload} />
-  else if (data)
-    body =
-      tab === "sms" ? (
-        <MessagesTab overview={data} voice={voice} onChanged={reload} />
-      ) : tab === "calls" ? (
-        <CallsTab lines={data.lines} calls={calls} onChanged={reload} />
-      ) : (
-        <LinesTab overview={data} calls={calls} usage={usage.data} onChanged={reload} />
-      )
   return (
-    <PageShell section="sip" title={t("inbox.calls.title")} tabs={tabs} status={status(data, usage.data)}>
-      {body}
+    <PageShell section="calls" pageKey="numbers" tabs={callsTabs("numbers")} status={status(data, usage.data)}>
+      {ov.error && !data ? <LoadError {...kitProps.loadError} onRetry={ov.reload} /> : null}
+      {data ? <LinesTab overview={data} calls={cq.data ?? emptyCalls} usage={usage.data} onChanged={reload} /> : null}
     </PageShell>
   )
 }

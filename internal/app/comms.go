@@ -69,7 +69,7 @@ func (a *App) wireComms(ctx context.Context) {
 	a.Surfaces.Inbox.OnResolved(numbers.Asker, inbox.CallbackFunc(a.Surfaces.Numbers.Resolved))
 	numbers.Register(a.API, a.Surfaces.Numbers, func(ctx context.Context) string { return a.Settings.Get(ctx, "server.origin") })
 	a.background(ctx, func(ctx context.Context) { a.Surfaces.Numbers.Run(ctx, numbersPollEvery) })
-	a.Shell.Add(count("sip", "numbers.read", a.Surfaces.Numbers.Unread))
+	a.Shell.Add(count("calls", "numbers.read", a.Surfaces.Numbers.Unread))
 	sound := a.soundPort()
 	a.wireCalls(ctx, sound, sipua.New(sipua.Options{Log: a.Log, Sound: sound, Contacts: filepath.Join(a.Config.DataDir, "sip-contacts.json")}))
 }

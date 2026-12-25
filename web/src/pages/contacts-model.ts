@@ -9,7 +9,7 @@ import type {
 import type { MessageKey } from "../i18n"
 import { normalizePeer } from "./numbers/numbers-model"
 
-export type Tab = "people" | "calls" | "access"
+export type Tab = "people" | "access"
 export type ReadLevel = "none" | "some" | "all"
 export type AppMode = ContactAppAccess["mode"]
 export type ConflictRule = "popcan" | "device" | "newest"

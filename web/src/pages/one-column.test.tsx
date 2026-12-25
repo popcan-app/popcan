@@ -5,13 +5,13 @@ import { PhoneContext } from "../shell/phone"
 import { StatusProvider } from "../shell/status"
 import AgentDataPage from "./agentdata"
 import CalendarPage from "./calendar"
+import { Messages } from "./calls/messages"
 import { PeopleTab } from "./contacts"
 import AppsDataPage from "./data"
 import FilesPage from "./files"
 import InboxPage from "./requests"
 import { MailTab } from "./mail"
 import NewsPage from "./news"
-import { MessagesTab } from "./numbers"
 import VaultPage from "./stash"
 
 void mock.module("../lib/capture.worklet.ts?worker&url", () => ({ default: "" }))
@@ -26,7 +26,7 @@ const people = (focus?: string) => (
   </PhoneContext>
 )
 const mail = <MailTab accounts={[]} codes={[]} />
-const messages = <MessagesTab overview={overview as never} voice={[]} onChanged={noop} />
+const messages = <Messages overview={overview as never} voice={[]} onChanged={noop} />
 
 const draw = (node: ReactNode) => renderToStaticMarkup(<StatusProvider>{node}</StatusProvider>)
 
