@@ -41,6 +41,7 @@ type fakeAsks struct {
 	options   []string
 	pick      string
 	hold      func()
+	withdrawn int
 }
 
 func (a *fakeAsks) Request(_ context.Context, c asks.Caller, r asks.Request) (asks.Ask, error) {
@@ -66,6 +67,12 @@ func (a *fakeAsks) Wait(_ context.Context, id string, _ time.Duration) (asks.Ask
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return asks.Ask{ID: id, Status: a.status}, nil
+}
+
+func (a *fakeAsks) Withdraw(context.Context, string) {
+	a.mu.Lock()
+	a.withdrawn++
+	a.mu.Unlock()
 }
 
 func (a *fakeAsks) asked() (int, bool) {
@@ -94,9 +101,15 @@ func newStash(t *testing.T) *vault.Service {
 
 func start(t *testing.T, status string) *harness {
 	t.Helper()
+	a := &fakeAsks{status: status}
+	return startWith(t, a, a)
+}
+
+func startWith(t *testing.T, fake *fakeAsks, approvals passkeys.Approvals) *harness {
+	t.Helper()
 	srv := deviceapitest.New(deviceapitest.State{Features: []string{"passkeys"}})
 	h := &harness{
-		srv: srv, stash: newStash(t), asks: &fakeAsks{status: status},
+		srv: srv, stash: newStash(t), asks: fake,
 		responses: make(chan deviceapi.PasskeyResponse, 8), synced: make(chan []deviceapi.Passkey, 8),
 	}
 	srv.Handle("passkeys.sync", func(c *deviceapitest.Call) (any, error) {
@@ -119,7 +132,7 @@ func start(t *testing.T, status string) *harness {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = cl.Close() })
-	e := passkeys.New(passkeys.Options{Stash: h.stash, Fleet: &fakeFleet{c: cl}, Asks: h.asks, Window: 2 * time.Second, Every: time.Hour})
+	e := passkeys.New(passkeys.Options{Stash: h.stash, Fleet: &fakeFleet{c: cl}, Asks: approvals, Window: 2 * time.Second, Every: time.Hour})
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 	go e.Run(ctx)

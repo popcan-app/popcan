@@ -62,6 +62,8 @@ type Stash interface {
 type Approvals interface {
 	Request(ctx context.Context, c asks.Caller, r asks.Request) (asks.Ask, error)
 	Wait(ctx context.Context, id string, max time.Duration) (asks.Ask, error)
+	// Withdraw takes back a request nobody waits for any more.
+	Withdraw(ctx context.Context, id string)
 }
 
 type Options struct {
@@ -391,6 +393,9 @@ func (e *Engine) ask(ctx context.Context, r asks.Request) (asks.Ask, bool) {
 	}
 	if a.Status == asks.StatusPending {
 		a, err = e.asks.Wait(ctx, a.ID, e.window)
+		if err != nil || a.Status == asks.StatusPending {
+			e.asks.Withdraw(context.WithoutCancel(ctx), a.ID)
+		}
 	}
 	return a, err == nil
 }

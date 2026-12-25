@@ -25,6 +25,7 @@ and `passkey.get` requests go unanswered and time out after 120 s.
 - **Owner approval, always.** Every create and sign-in is an owner-only `asks` confirmation or question (`Caller.OnlyOwner`), so no
   automatic approval, standing grant or client chat ever answers for the owner. A request that is not allowed is refused
   with `not_allowed`; a cancelled or timed-out one with `cancelled`.
+- **A question ends with its request.** When the phone cancels it or the time is over, it is withdrawn from the Inbox.
 - **The question names the app** by its package, as the system app gives it. The name an app shows is its own choice, so
   it is not used; a package that is not one is said to be unnamed.
 - **A passkey keeps to its profile.** The sync names the Android users of a login that belongs to profiles only. A request

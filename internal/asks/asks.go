@@ -575,7 +575,7 @@ func (s *Service) ask(ctx context.Context, c Caller, r Request, b string, now ti
 		_ = s.d.Inbox.Withdraw(context.WithoutCancel(ctx), row.Item)
 		return Ask{}, ErrStorage
 	}
-	return s.get(ctx, row.ID)
+	return s.get(context.WithoutCancel(ctx), row.ID)
 }
 
 func (s *Service) get(ctx context.Context, id string) (Ask, error) {
@@ -622,6 +622,13 @@ func (s *Service) Wait(ctx context.Context, id string, max time.Duration) (Ask, 
 			return a, nil
 		case <-wake:
 		}
+	}
+}
+
+// Withdraw takes a pending request back from the owner, because what asked for it ended.
+func (s *Service) Withdraw(ctx context.Context, id string) {
+	if a, err := s.get(ctx, id); err == nil && a.Status == StatusPending && a.Item != "" {
+		_ = s.d.Inbox.Withdraw(ctx, a.Item)
 	}
 }
 
