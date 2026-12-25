@@ -78,28 +78,30 @@ type SharedLink struct {
 }
 
 type SharedPage struct {
-	Name         string           `json:"name"`
-	Title        string           `json:"title"`
-	Description  string           `json:"description,omitempty"`
-	Version      string           `json:"version" doc:"The version in the workspace, which publishing names"`
-	Built        int64            `json:"built"`
-	Shared       []string         `json:"shared" doc:"Names of values that the visitors' half and the server's half both hold: every visitor can read them"`
-	Functions    []SharedFunction `json:"functions" doc:"What every visitor may call, with its rights"`
-	Published    int64            `json:"published,omitempty" doc:"When the version visitors get was published; missing while the page is private"`
-	NewNeeds     []string         `json:"newNeeds" doc:"What the version in the workspace may use and the published one may not"`
-	NewHosts     []string         `json:"newHosts" doc:"The sites it may reach and the published one may not"`
-	NewMutates   []string         `json:"newMutates" doc:"Functions of the version in the workspace that change data or send, and did not in the published one"`
-	Previewed    bool             `json:"previewed" doc:"The owner opened the preview of this version, so it can be published"`
-	Changed      bool             `json:"changed" doc:"The workspace holds another version than visitors get"`
-	CannotSend   bool             `json:"cannotSend" doc:"The version in the workspace sends mail or SMS, and the owner's answers let nothing out without asking. A visitor's call cannot wait for that, so each such call fails"`
-	Ask          bool             `json:"ask" doc:"The owner is asked before each update. Off, a later version that wants nothing new goes online by itself"`
-	Waiting      string           `json:"waiting,omitempty" enum:"update,rights" doc:"The version in the workspace waits for the owner: update because ask is on, rights because it wants more than was accepted or newly asks visitors for a password or a card number. Visitors get the published one meanwhile"`
-	NewFunctions []string         `json:"newFunctions" doc:"Functions of the version in the workspace that the published one does not have, or that may do more than there"`
-	Unasked      []string         `json:"unasked" doc:"Bookings of the version in the workspace that go into the calendar without the owner's yes"`
-	NewUnasked   []string         `json:"newUnasked" doc:"Those of unasked that the published version does not have"`
-	SecretFields bool             `json:"secretFields" doc:"Its code has a field for a password or a card number"`
-	NewSecret    bool             `json:"newSecret" doc:"The version in the workspace asks for a password or a card number, and the published one does not ask for that"`
-	Links        []SharedLink     `json:"links"`
+	Name            string           `json:"name"`
+	Title           string           `json:"title"`
+	Description     string           `json:"description,omitempty"`
+	Version         string           `json:"version" doc:"The version in the workspace, which publishing names"`
+	Built           int64            `json:"built"`
+	Shared          []string         `json:"shared" doc:"Names of values that the visitors' half and the server's half both hold: every visitor can read them"`
+	Functions       []SharedFunction `json:"functions" doc:"What every visitor may call, with its rights"`
+	Published       int64            `json:"published,omitempty" doc:"When the version visitors get was published; missing while the page is private"`
+	NewNeeds        []string         `json:"newNeeds" doc:"What the version in the workspace may use and the published one may not"`
+	NewHosts        []string         `json:"newHosts" doc:"The sites it may reach and the published one may not"`
+	NewMutates      []string         `json:"newMutates" doc:"Functions of the version in the workspace that change data or send, and did not in the published one"`
+	Previewed       bool             `json:"previewed" doc:"The owner opened the preview of this version, so it can be published"`
+	Changed         bool             `json:"changed" doc:"The workspace holds another version than visitors get"`
+	CannotSend      bool             `json:"cannotSend" doc:"The version in the workspace sends mail or SMS, and the owner's answers let nothing out without asking. A visitor's call cannot wait for that, so each such call fails"`
+	Ask             bool             `json:"ask" doc:"The owner is asked before each update. Off, a later version that wants nothing new goes online by itself"`
+	Waiting         string           `json:"waiting,omitempty" enum:"update,rights" doc:"The version in the workspace waits for the owner: update because ask is on, rights because it wants more than was accepted or newly asks visitors for a password or a card number. Visitors get the published one meanwhile"`
+	NewFunctions    []string         `json:"newFunctions" doc:"Functions of the version in the workspace that the published one does not have, or that may do more than there"`
+	Unasked         []string         `json:"unasked" doc:"Bookings of the version in the workspace that go into the calendar without the owner's yes"`
+	NewUnasked      []string         `json:"newUnasked" doc:"Those of unasked that the published version does not have"`
+	SecretFields    bool             `json:"secretFields" doc:"Its code has a field for a password or a card number"`
+	Accepted        []SharedFunction `json:"accepted" doc:"Functions of the version visitors get. Empty while the page is private"`
+	AcceptedUnasked []string         `json:"acceptedUnasked" doc:"Bookings of the version visitors get that go into the calendar without the owner's yes"`
+	NewSecret       bool             `json:"newSecret" doc:"The version in the workspace asks for a password or a card number, and the published one does not ask for that"`
+	Links           []SharedLink     `json:"links"`
 }
 
 type SharedPages struct {
@@ -196,7 +198,7 @@ func (s *Service) List(ctx context.Context) (SharedPages, error) {
 	}
 	for _, r := range rows {
 		p := SharedPage{
-			Name: r.Name, Title: r.Title, Description: r.Description, Version: r.Version, Built: r.BuiltAt, Shared: []string{}, NewNeeds: []string{}, NewHosts: []string{}, NewMutates: []string{}, Previewed: s.saw(r.Name, r.Version), Functions: []SharedFunction{},
+			Name: r.Name, Title: r.Title, Description: r.Description, Version: r.Version, Built: r.BuiltAt, Shared: []string{}, NewNeeds: []string{}, NewHosts: []string{}, NewMutates: []string{}, Previewed: s.saw(r.Name, r.Version),
 			Published: r.PublishedAt, Changed: r.PublishedAt > 0 && r.PublishedVersion != r.Version, Links: append([]SharedLink{}, by[r.Name]...),
 		}
 		p.Ask, p.SecretFields, p.NewFunctions, p.NewUnasked = r.Ask == 1, r.SecretFields == 1, []string{}, []string{}
@@ -205,11 +207,8 @@ func (s *Service) List(ctx context.Context) (SharedPages, error) {
 		if errors.Join(nerr, perr, json.Unmarshal([]byte(r.Shared), &p.Shared)) != nil {
 			return out, ErrStorage
 		}
-		p.Unasked = now.unasked()
-		for _, f := range now.Functions {
-			may := skills.PageRights(f, now.Hosts)
-			p.Functions = append(p.Functions, SharedFunction{Name: f.Name, Needs: may.Needs, Hosts: may.Hosts, Mutates: may.Mutates, Sends: onlySends(f)})
-		}
+		p.Unasked, p.AcceptedUnasked = now.unasked(), public.unasked()
+		p.Functions, p.Accepted = now.shared(), public.shared()
 		p.CannotSend = s.cannotSend(ctx, now.Functions)
 		if p.Changed {
 			p.NewNeeds, p.NewHosts = more(allRights(public.Functions, public.Hosts), allRights(now.Functions, now.Hosts))
@@ -224,6 +223,15 @@ func (s *Service) List(ctx context.Context) (SharedPages, error) {
 		out.Pages = append(out.Pages, p)
 	}
 	return out, nil
+}
+
+func (a allowed) shared() []SharedFunction {
+	out := make([]SharedFunction, 0, len(a.Functions))
+	for _, f := range a.Functions {
+		may := skills.PageRights(f, a.Hosts)
+		out = append(out, SharedFunction{Name: f.Name, Needs: may.Needs, Hosts: may.Hosts, Mutates: may.Mutates, Sends: onlySends(f)})
+	}
+	return out
 }
 
 func (s *Service) newSecret(ctx context.Context, name, published string) (bool, error) {

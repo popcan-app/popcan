@@ -29,6 +29,8 @@ const shared = {
   built: now - HOUR,
   shared: [] as string[],
   functions: [vote],
+  accepted: [] as (typeof vote)[],
+  acceptedUnasked: [] as string[],
   newNeeds: [] as string[],
   newHosts: [],
   newMutates: [],
@@ -51,7 +53,7 @@ const readable = {
   created: now - HOUR,
   ended: false,
 }
-const live: Shared = { ...shared, previewed: true, published: now - HOUR, links: [readable] }
+const live: Shared = { ...shared, previewed: true, published: now - HOUR, accepted: [vote], links: [readable] }
 
 let pages: Shared[] = []
 let address: string | undefined
@@ -227,6 +229,24 @@ test("Ask me before each update is off at first and can be set", async () => {
   await click(box)
   const sent = await until(() => calls.find((c) => c.path.startsWith("/api/v1/shared-pages/poll/")), "the change")
   expect(sent.body).toEqual({ ask: true })
+})
+
+test("a shared page tells what visitors can do now, not what the waiting version would do", async () => {
+  pages = [{ ...live, ask: true, waiting: "update", functions: [], accepted: [{ ...vote, needs: ["mail.send"] }] }]
+  open("/shared-pages/poll")
+  await says(t("pages.shared.waiting.update"))
+  await says(t("pages.shared.right.mail"))
+})
+
+test("a new version forgets that an older preview was opened", async () => {
+  open("/shared-pages/poll/share")
+  replies["POST /api/v1/shared-pages/poll/preview"] = { status: 200, body: { url: "https://pages.example/p/abc" } }
+  await click(await button(t("pages.shared.look.open")))
+  await button(t("pages.shared.look.again"))
+  pages = [{ ...shared, version: "v2" }]
+  window.dispatchEvent(new Event("focus"))
+  await says(t("pages.shared.look.movedTitle"))
+  await button(t("pages.shared.look.open"))
 })
 
 test("ending a link asks first, and the focus returns when the owner keeps it", async () => {

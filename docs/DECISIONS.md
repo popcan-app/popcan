@@ -3824,6 +3824,8 @@ The owner approved the drawn screens; the details here were decided by the agent
 - **A service is made in two ways**: put together from the ready tools, or written by an agent in a chat the panel starts. The first version by an agent is read by the owner in the words of the skill review and allowed as a whole. A proposal is taken over first and then reviewed, since only then its rights are known.
 - **A service from code changes only its switch and limits in the panel**; its tools and rights follow the code, so "Fix who it may write to" asks an agent there.
 - **Reading a mail names no mailbox of its own while the search has one**, so the panel does not promise a limit that differs from what holds.
+- **A shared page shows what visitors can do through the version they get now** (`accepted`, `acceptedUnasked` in the list), also while a version that does less waits.
+- **Taking over a proposed version of a service puts it before the owner once more**, and the panel says so instead of calling it allowed.
 - **Not built, because the server does not know it**: visitors of a page counted, limits of a page that can be changed, conversations of a finished service, the last calls of a service, what a tool answers in plain words, and adding a skill's function to a service from the panel. A service with such a tool, made through the API, keeps it.
 - **Not verified**: the panel in a browser and with a screen reader, a real program at a service, and a real page on the internet.
 

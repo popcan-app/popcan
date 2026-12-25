@@ -15,9 +15,14 @@ export interface Preview {
   look: () => void
 }
 
-/** Opens the preview of a page. Its window opens with the press, because browsers block one that opens after an answer. */
-export function usePreview(name: string, onLooked: () => void): Preview {
+/** Opens the preview of a page and forgets it when the page has another version. Its window opens with the press, because browsers block one that opens after an answer. */
+export function usePreview(name: string, version: string | undefined, onLooked: () => void): Preview {
   const [state, setState] = useState<PreviewState>("idle")
+  const [of, setOf] = useState(version)
+  if (of !== version) {
+    setOf(version)
+    setState("idle")
+  }
   const look = () => {
     const tab = window.open("about:blank", "_blank")
     if (!tab) return setState("blocked")

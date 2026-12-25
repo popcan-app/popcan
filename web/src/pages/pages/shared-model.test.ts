@@ -25,6 +25,8 @@ const page: SharedPage = {
   built: 1,
   shared: [],
   functions: [],
+  accepted: [],
+  acceptedUnasked: [],
   newNeeds: [],
   newHosts: [],
   newMutates: [],
@@ -65,7 +67,8 @@ test("what a waiting version wants stands apart from what it has", () => {
   const vote = { name: "vote", needs: ["db", "mail.send"], hosts: [], mutates: true, sends: false }
   const waits = { ...page, published: 5, waiting: "rights" as const, functions: [vote] }
   expect(ids(wantedOf({ ...waits, newNeeds: ["mail.send"] }))).toEqual(["mail"])
-  expect(ids(acceptedOf({ ...waits, newNeeds: ["mail.send"] }))).toEqual(["data"])
+  const sms = { ...vote, needs: ["sms.send"] }
+  expect(ids(acceptedOf({ ...waits, newNeeds: ["mail.send"], accepted: [sms] }))).toEqual(["sms"])
   expect(ids(wantedOf({ ...waits, newMutates: ["vote"], newFunctions: ["vote", "look"] }))).toEqual([
     "changes",
     "starts",

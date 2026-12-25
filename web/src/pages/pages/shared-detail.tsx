@@ -198,8 +198,9 @@ export function SharedDetail({ page, host, taken, noTimes, now, making = false, 
     if (!ask && waits === "update") setAsked({ kind: "off" })
     else void run(() => sharedPageUpdatesSet({ name }, { ask }))
   }
-  const rights = waits === "rights" ? acceptedOf(page) : rightsOf(page)
-  const keepsData = page.functions.some((f) => f.needs.includes("db") || f.needs.includes("kv"))
+  const rights = shared ? acceptedOf(page) : rightsOf(page)
+  const functions = shared ? page.accepted : page.functions
+  const keepsData = functions.some((f) => f.needs.includes("db") || f.needs.includes("kv"))
   return (
     <Column>
       <div ref={root} tabIndex={-1} className="grid gap-4 outline-hidden">
@@ -302,7 +303,7 @@ export function SharedDetail({ page, host, taken, noTimes, now, making = false, 
         )}
       </Part>
 
-      {page.functions.length > 0 && (
+      {functions.length > 0 && (
         <Part title={t("pages.shared.section.limits")}>
           <p className="py-4 text-base text-pretty text-muted-foreground">{t("pages.shared.limits")}</p>
         </Part>

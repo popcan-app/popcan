@@ -104,14 +104,15 @@ export interface Right {
 const joined = (names: readonly string[]): string => names.join(", ")
 
 interface Wanted {
+  functions: SharedPage["functions"]
   needs: ReadonlySet<string>
   hosts: readonly string[]
   unasked: readonly string[]
 }
 
-function rights(page: SharedPage, { needs, hosts, unasked }: Wanted): Right[] {
+function rights({ functions, needs, hosts, unasked }: Wanted): Right[] {
   const keeps = needs.has("db") || needs.has("kv")
-  const writes = page.functions.some((f) => f.mutates && !f.sends && (f.needs.includes("db") || f.needs.includes("kv")))
+  const writes = functions.some((f) => f.mutates && !f.sends && (f.needs.includes("db") || f.needs.includes("kv")))
   const known = new Set([
     "db",
     "kv",
@@ -180,17 +181,28 @@ function rights(page: SharedPage, { needs, hosts, unasked }: Wanted): Right[] {
 
 const union = (all: readonly string[]): string[] => [...new Set(all)].toSorted()
 
-/** What strangers can make the server do through the version in the workspace, in words. */
-export const rightsOf = (page: SharedPage): Right[] =>
-  rights(page, {
-    needs: new Set(page.functions.flatMap((f) => f.needs)),
-    hosts: union(page.functions.flatMap((f) => f.hosts)),
-    unasked: page.unasked,
+const rightsIn = (functions: SharedPage["functions"], unasked: readonly string[]): Right[] =>
+  rights({
+    functions,
+    needs: new Set(functions.flatMap((f) => f.needs)),
+    hosts: union(functions.flatMap((f) => f.hosts)),
+    unasked,
   })
+
+/** What strangers can make the server do through the version in the workspace, in words. */
+export const rightsOf = (page: SharedPage): Right[] => rightsIn(page.functions, page.unasked)
+
+/** What the owner accepted: what strangers can do through the version they get now. */
+export const acceptedOf = (page: SharedPage): Right[] => rightsIn(page.accepted, page.acceptedUnasked)
 
 /** What the waiting version wants beyond what the owner accepted. Never empty when it waits for more rights. */
 export function wantedOf(page: SharedPage): Right[] {
-  const out = rights(page, { needs: new Set(page.newNeeds), hosts: page.newHosts, unasked: page.newUnasked })
+  const out = rights({
+    functions: page.functions,
+    needs: new Set(page.newNeeds),
+    hosts: page.newHosts,
+    unasked: page.newUnasked,
+  })
   const named = (id: "changes" | "starts", names: readonly string[]) =>
     names.length > 0 &&
     out.push({
@@ -206,15 +218,6 @@ export function wantedOf(page: SharedPage): Right[] {
   if (page.newSecret)
     out.push({ id: "secret", label: t("pages.shared.right.secret"), detail: t("pages.shared.right.secretAbout") })
   return out
-}
-
-/** What the owner accepted before, as far as the server still tells. */
-export function acceptedOf(page: SharedPage): Right[] {
-  return rights(page, {
-    needs: new Set(page.functions.flatMap((f) => f.needs).filter((n) => !page.newNeeds.includes(n))),
-    hosts: union(page.functions.flatMap((f) => f.hosts)).filter((h) => !page.newHosts.includes(h)),
-    unasked: page.unasked.filter((n) => !page.newUnasked.includes(n)),
-  })
 }
 
 export const namesOf = (all: readonly Right[]): string => joined(all.map((r) => r.label))

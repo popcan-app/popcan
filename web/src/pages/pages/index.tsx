@@ -89,7 +89,7 @@ function OneShared({
     LOOK_MS,
   )
   const tunnel = useQuery("tunnel", () => tunnelGet())
-  const preview = usePreview(name, q.reload)
+  const preview = usePreview(name, page?.version, q.reload)
   const [step, setStep] = useState<Step>("look")
   const [making, setMaking] = useState(false)
   const toStep = useCallback((next: Step) => setStep(next), [])

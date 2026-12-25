@@ -303,3 +303,22 @@ func TestAVersionThatNewlyAsksForAPasswordOrACardWaitsOnce(t *testing.T) {
 		t.Fatalf("%+v", p)
 	}
 }
+
+func TestTheListTellsWhatVisitorsCanDoNowApartFromTheWaitingVersion(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.version("v1", reads, `[]`, booksNow)
+	e.publish("poll", "v1", nil)
+	if err := e.svc.SetAsk(t.Context(), "poll", true, ""); err != nil {
+		t.Fatal(err)
+	}
+	e.version("v2", `[]`, `[]`, `{}`)
+	e.follow()
+	p := e.only()
+	if p.Waiting != publish.WaitsUpdate || len(p.Functions) != 0 || len(p.Unasked) != 0 {
+		t.Fatalf("%+v", p)
+	}
+	if len(p.Accepted) == 0 || !slices.Equal(p.AcceptedUnasked, []string{"talk"}) {
+		t.Fatalf("what visitors can do is missing: %+v", p)
+	}
+}
