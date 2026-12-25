@@ -727,7 +727,7 @@ export default function SetupPage({ session, onSession }: { session: StateOutBod
               </Button>
             ) : null}
             {stuck ? (
-              <Button variant="ghost" className={SIDE} onClick={() => run(() => leave("power"))}>
+              <Button variant="ghost" className={SIDE} disabled={busy} onClick={() => run(() => leave("power"))}>
                 {t("setup.action.without")}
               </Button>
             ) : null}

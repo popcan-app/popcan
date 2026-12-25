@@ -321,7 +321,7 @@ test("Try now says there is no answer only once there was none", async () => {
   }
   app = mount(<Page />)
   await click(await button("Try now"))
-  await button("Trying")
+  await until(() => byText("button", "Trying"), "the try")
   expect(byText("[role=status]", "Still no answer.")).toBeUndefined()
   fail?.()
   await until(() => byText("[role=status]", "Still no answer."), "still no answer")

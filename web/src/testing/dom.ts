@@ -71,8 +71,9 @@ export const byText = (selector: string, text: string | RegExp): HTMLElement | u
     typeof text === "string" ? e.textContent?.trim() === text : text.test(e.textContent ?? ""),
   )
 
+/** A button that can be pressed: one that is still at work ignores a click. */
 export const button = (text: string | RegExp): Promise<HTMLElement> =>
-  until(() => byText("button", text), `button ${text}`)
+  until(() => byText("button:not(:disabled)", text), `button ${text}`)
 
 export const heading = (text: string | RegExp): Promise<HTMLElement> => until(() => byText("h1", text), `title ${text}`)
 
