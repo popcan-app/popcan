@@ -46,6 +46,7 @@ Open work: [docs/PLAN.md](docs/PLAN.md). Run `make check` before considering a c
 - `internal/serverlog`: what Popcan logs about its own work, cleaned of secrets and kept for the owner's page (DECISIONS 337)
 - `internal/reach`: the port for published pages and the check of the panel's and the pages' address from the owner's browser (DECISIONS 273); [docs/ACCESS.md](docs/ACCESS.md) is the guide for proxies, tunnels and claude.ai
 - `internal/tunnel`: a tunnel in the owner's own Cloudflare account, made and taken back from the panel, and `fence`, the wall around its helper `cloudflared`, which has no network and reaches the two ports alone (DECISIONS 296)
+- `internal/backup/engine`: the contract of the program that will keep backups (restic), with the seams to whatever starts it and to the places; `enginetest` is its fake and suite. Nothing uses it yet, the backups of today are `internal/backup`
 - `internal/dialguard`: the named policies for the addresses the server's own outgoing connections may open; a new client that takes an address from anyone picks one (DECISIONS 280)
 - `internal/*`: one package per job; each has a `README.md`
 - `web/`: the panel (React 19, Vite, Tailwind 4); `web/vendor/label` and `web/vendor/translations` are vendored by `scripts/label.sh` and `scripts/translations.sh`; `web/src/api/api.gen.ts` and `openapi.json` are generated

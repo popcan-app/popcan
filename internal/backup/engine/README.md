@@ -1,0 +1,51 @@
+# engine
+
+The contract of the program that keeps backups, restic. It knows areas, snapshots and keys, and nothing of what is backed up or when. Nothing uses it yet: the backups of today are [internal/backup](../README.md). The suite and a fake in memory are in [enginetest](../enginetest/README.md).
+
+| Seam     | Who implements it                                     | Who calls it               |
+| -------- | ----------------------------------------------------- | -------------------------- |
+| `Engine` | a package that writes and reads restic's words        | the service of backups     |
+| `Runner` | a local process for tests, a container for the server | the engine                 |
+| `Place`  | the kinds of places                                   | the service, for an `Area` |
+
+An area is `Area{Name, Reach, Key, Hint}`: the service asks a `Place` for the `Reach` and adds the key. Everything here is data and checks; nothing opens a file or a connection.
+
+## What an Engine holds to
+
+- Every call checks its arguments first (`Check`, `CheckPair`) and answers `ErrInvalid` before anything starts. `said` may be nil and is never called after the call returned.
+- Errors are those of `errors.go`, found with `errors.Is`. The program's own words never become part of an error; they may go to the log without secrets. An unknown exit code is an error, `ErrFailed` when nothing says more.
+- Ids are whole (`CheckIDs`): the beginning of one, or a word like `latest`, is `ErrInvalid`. A tag has no comma (`CheckTags`).
+- A context that ends gives an error that is both `ErrInterrupted` and the cause of the context. The engine sets its own limit on silence and answers `ErrPlaceGone` for an area with an address, else `ErrInterrupted`.
+- After `ErrInterrupted` the area is as good as before for older snapshots. A lock may stay: only the caller knows whether another run is alive, so only it calls `Unlock`. Every call can be repeated: removing a key or a snapshot that is gone, or copying one that is there, is no error.
+- `List`, `Keys`, `Read` and `Check` take no lock and work beside one. `RemoveKey`, `Forget`, `Prune` and `Repair` need the area alone, the others share it.
+- `Backup` answers `ErrPartly` together with the snapshot. For every other error there is none. A dump that fails leaves none (`ErrSource`).
+- `Restore` puts the content of the folder directly into the target, verifies it, keeps holes as holes, overwrites what is there and leaves other files alone.
+- `Read` stops at its limit with `ErrTooLarge` and does not hold more than that in memory.
+- `Check` answers its `Report` together with `ErrDamaged`. After `Repair`, a `Backup` with `Anew` brings back the data that is still in the source, for older snapshots too; another `Check` names what stays broken.
+- `RemoveKey` of the key in use is `ErrRefused`. All keys of an area are equal: whoever has one can remove the others.
+- `Copy` gives a snapshot a new id and keeps its time and tags. `Copy`, and `Init` with `like`, take at most one area with an address, because the program takes the secrets of one place.
+- What a snapshot says about itself (time, tags, sizes) is written by whoever made it.
+
+To see whether a place can be written, read and cleaned: `Init` (or `Keys` when `ErrExists`), `AddKey` with a random secret, `RemoveKey` of it. `ErrRefused` for the last alone is a place that keeps everything.
+
+## What a Runner holds to
+
+- `Command.Check` first, `ErrInvalid` when it fails. It adds the program, its temporary folder, its cache and its limits itself; a command never names those. Without `Dir` a run starts in an empty temporary folder it can write to: a repair leaves files there.
+- A `Word` is its text and then the path of the mount or file it names, as the run sees it. Files are readable by the run alone, outlive it never, and appear in no argument, variable, label or log.
+- `Folder` of a mount is a path as the server sees it; a container form turns it into the host's. A mount without `Write` is read-only.
+- A run with a volume keeps owners and attributes, so it has the rights for that; every other run has none. Files a run leaves in the area belong to the server afterwards.
+- Without `Ends` there is no network. With them the run reaches these and nothing else: the container form sets `HTTPS_PROXY` and `HTTP_PROXY` to a proxy that takes `CONNECT` and plain requests for exactly the hosts and ports of `Ends`, and the server opens the connections under `dialguard.Network`. A local form sets neither and the run connects by itself.
+- When no connection to an end comes about for a minute while the run asks for one, the run is ended with `ErrPlaceGone`; the program alone would try for 15.
+- When the context ends, or `Out` or `Err` answers an error: TERM, after 10 seconds KILL. `Run` returns only when nothing of the run is alive, with that cause. Both writers get bytes as they come, never at the same time.
+- Runs left over from an earlier server are removed by a method of the container form, `Sweep`, which the server calls before it touches any folder of a run.
+
+## What a Place holds to
+
+- `Reach` is asked before each piece of work and never kept. Folder and disk give `Folder`; a disk looks for its marker and answers `ErrPlaceGone` without it.
+- An address gives `URL`, every host and port the program will ask for in `Ends` (Amazon's are the `dualstack` names), and its secrets in `Files`, never in `URL`, `Options` or `Env`. For S3 the file is the one of `AWS_SHARED_CREDENTIALS_FILE`, with `s3.bucket-lookup=path` and `s3.region` as options.
+- For SFTP the file is `SFTP.File` and the option is `Word{Text: "sftp.command=" + SFTPCommand, Path: <name of the file>}`. The helper reads it with `ReadSFTP`, goes through `HTTPS_PROXY` when it is set, compares the host's key, and on another one writes `HostKeyChanged` as a line to its standard error, waits a second and ends with a code other than 0: restic drops the line when the helper ends at once.
+- The names `NameArea` to `NameNewKey` belong to the engine.
+
+## Secrets
+
+`Secret` prints as `[secret]` under every verb of `fmt`, in JSON and in `slog`, also inside other structs. `Open` is the only way to its text (`TestASecretNeverPrintsItself`).

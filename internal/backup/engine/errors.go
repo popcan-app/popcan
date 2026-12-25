@@ -1,0 +1,35 @@
+package engine
+
+import "errors"
+
+var (
+	ErrNoArea = errors.New("engine: no area there")
+	// ErrExists answers Init where an area is already.
+	ErrExists = errors.New("engine: an area is already there")
+	// ErrNotFound is a snapshot, or a file or folder in it, that is not in the area.
+	ErrNotFound = errors.New("engine: not in the area")
+	ErrLocked   = errors.New("engine: the area is locked")
+	// ErrKey is a key that opens nothing, or key files that cannot be used.
+	ErrKey = errors.New("engine: the key does not open the area")
+	// ErrPartly comes with a snapshot that exists and lacks what could not be read.
+	ErrPartly  = errors.New("engine: some files could not be read")
+	ErrDamaged = errors.New("engine: data of the area is missing or broken")
+	// ErrSource is a source that is not there, is empty, or a dump that failed; there is no snapshot.
+	ErrSource  = errors.New("engine: nothing to back up")
+	ErrNoSpace = errors.New("engine: no room")
+	// ErrPlaceGone is a place that does not answer, or a disk that is not mounted.
+	ErrPlaceGone = errors.New("engine: the place is away")
+	// ErrRefused is a place that answers and does not allow this, as an append-only one does with Forget.
+	ErrRefused = errors.New("engine: the place refused")
+	// ErrHostKey is an SFTP host that shows another key than the one the owner accepted.
+	ErrHostKey = errors.New("engine: the host has another key")
+	// ErrInterrupted is a run that was cut; it may have left a lock and unused data, and can be repeated.
+	ErrInterrupted = errors.New("engine: interrupted")
+	// ErrCannotRun is a program that could not be started; the area was not touched.
+	ErrCannotRun = errors.New("engine: the program cannot run")
+	ErrTooLarge  = errors.New("engine: larger than the limit")
+	// ErrFailed is an end of the program that nothing else here describes.
+	ErrFailed = errors.New("engine: the program failed")
+	// ErrInvalid is a call that makes no sense; nothing was started.
+	ErrInvalid = errors.New("engine: invalid call")
+)
