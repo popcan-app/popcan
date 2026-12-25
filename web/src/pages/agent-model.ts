@@ -4,6 +4,7 @@ import type {
   AgentStatus,
   Chat,
   ChatCard,
+  ChatFile,
   ChatItem,
   ChatToolCall,
   ChatView,
@@ -161,6 +162,8 @@ export type CardOf = (item: string, card: ChatCard) => ReactNode
 
 export type ImagesOf = (item: string, tool: ChatToolCall) => ReactNode
 
+export type FilesOf = (files: readonly ChatFile[]) => ReactNode
+
 type ToolMessage = ChatMessage["tool"] & Pick<ToolCallProps, "footer">
 
 // ChatThread hands the whole tool object to ToolCall, so the card and the images go in as its footer.
@@ -175,6 +178,7 @@ export function toMessage(
   cutNote: string,
   cardOf?: CardOf,
   imagesOf?: ImagesOf,
+  filesOf?: FilesOf,
 ): ChatMessage {
   if (it.role === "tool" && it.tool) {
     const card = it.tool.card && cardOf?.(it.id, it.tool.card)
@@ -195,6 +199,7 @@ export function toMessage(
     role: it.role === "you" || it.role === "client" ? "you" : "agent",
     text: it.text ?? "",
     time: time(it.at),
+    footer: it.files && it.files.length > 0 ? filesOf?.(it.files) : undefined,
   }
 }
 

@@ -132,7 +132,7 @@ test("the text that is written comes with each answer and goes with the one that
   expect([after.writing, after.items.length]).toEqual([undefined, 2])
 })
 
-test("the files of a chat stand under its messages, a picture as a picture", () => {
+test("the files of a message stand inside it, a picture as a picture", () => {
   const items: ChatItem[] = [
     {
       id: "1.0",
@@ -144,11 +144,17 @@ test("the files of a chat stand under its messages, a picture as a picture", () 
         { id: "att_2", name: "<b>list.pdf", type: "application/pdf", kind: "other", size: 2048 },
       ],
     },
+    say("2.0", "I looked"),
+    { id: "3.0", role: "client", text: "And this", at: 1, files: [] },
   ]
-  const html = renderToStaticMarkup(
+  const messages = renderToStaticMarkup(
     <ChatLog chat="chat_1" items={items} running={false} youLabel={undefined} agentLabel="Agent" />,
-  )
-  expect(html).toContain('src="/api/v1/agent/chats/chat_1/files/att_1?picture=true"')
-  expect(html).toContain('href="/api/v1/agent/chats/chat_1/files/att_2"')
-  expect(html).toContain("&lt;b&gt;list.pdf")
+  ).split('data-slot="chat-message"')
+  expect(messages).toHaveLength(4)
+  expect(messages[1]).toContain('src="/api/v1/agent/chats/chat_1/files/att_1?picture=true"')
+  expect(messages[1]).toContain('href="/api/v1/agent/chats/chat_1/files/att_2"')
+  expect(messages[1]).toContain("&lt;b&gt;list.pdf")
+  expect(messages[2]).toContain("I looked")
+  expect(messages.map((m) => m.includes("chat-message-footer"))).toEqual([false, true, false, false])
+  expect([messages[0], messages[2], messages[3]].join("")).not.toContain("/files/")
 })
