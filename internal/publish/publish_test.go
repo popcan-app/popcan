@@ -28,6 +28,7 @@ type env struct {
 	now    time.Time
 	origin string
 	desk   *desk
+	close  func() error
 }
 
 func newEnv(t *testing.T) *env {
@@ -37,7 +38,7 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	e := &env{t: t, q: st.Q, pages: publicpage.New(publicpage.Options{Q: st.Q}), now: time.Unix(1_800_000_000, 0), origin: origin, desk: &desk{}}
+	e := &env{t: t, q: st.Q, pages: publicpage.New(publicpage.Options{Q: st.Q}), now: time.Unix(1_800_000_000, 0), origin: origin, desk: &desk{}, close: st.Close}
 	e.svc = publish.New(publish.Deps{Q: st.Q, Store: st, Pages: e.pages, Origin: func(context.Context) string { return e.origin }, Now: func() time.Time { return e.now }, Desk: e.desk})
 	return e
 }

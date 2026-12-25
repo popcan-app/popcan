@@ -40,8 +40,11 @@ func (a *App) bookingTitle(ctx context.Context, owner string) string {
 // bookingPages reaches the bookings, which are wired after the port for pages.
 type bookingPages struct{ a *App }
 
-func (p bookingPages) Serve(w http.ResponseWriter, r *http.Request, key, rest string) bool {
-	return p.a.Surfaces.Bookings != nil && p.a.Surfaces.Bookings.Serve(w, r, key, rest)
+func (p bookingPages) Serve(w http.ResponseWriter, r *http.Request, key, rest string) (bool, error) {
+	if p.a.Surfaces.Bookings == nil {
+		return false, nil
+	}
+	return p.a.Surfaces.Bookings.Serve(w, r, key, rest)
 }
 
 // bookingDesk shows bookings in the Inbox. Titles are Popcan's words; a stranger's name and note are only in the body.

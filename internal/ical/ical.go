@@ -1,6 +1,7 @@
 package ical
 
 import (
+	"cmp"
 	"errors"
 	"strings"
 	"time"
@@ -40,6 +41,8 @@ type Event struct {
 }
 
 type Calendar struct {
+	// Maker is the PRODID of a file that Encode writes, by default Popcan's.
+	Maker  string
 	Name   string
 	Events []Event
 }
@@ -256,7 +259,7 @@ const (
 // database, and the file holds the zone's changes of the clock.
 func Encode(cal Calendar, zones Zones) []byte {
 	var b strings.Builder
-	b.WriteString("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Popcan//Calendar//EN\r\n")
+	b.WriteString("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:" + cmp.Or(cal.Maker, "-//Popcan//Calendar//EN") + "\r\n")
 	if cal.Name != "" {
 		b.WriteString(contentline.Fold("X-WR-CALNAME:" + contentline.Escape(cal.Name)))
 	}

@@ -19,9 +19,9 @@ func TestASecondQuestionAboutABooking(t *testing.T) {
 		yes  bool
 		want string
 	}{
-		"no":                          {func(*env, bookings.Result) {}, false, "not confirmed"},
-		"the time was taken after it": {func(e *env, _ bookings.Result) { e.away = false; e.phone(e.now.Unix() + 7*3600) }, true, "not confirmed"},
-		"the phone is back":           {func(e *env, _ bookings.Result) { e.away = false }, true, "It is confirmed"},
+		"no":                          {func(*env, bookings.Result) {}, false, "Not confirmed"},
+		"the time was taken after it": {func(e *env, _ bookings.Result) { e.away = false; e.phone(e.now.Unix() + 7*3600) }, true, "Not confirmed"},
+		"the phone is back":           {func(e *env, _ bookings.Result) { e.away = false }, true, "The time is yours"},
 		"the visitor cancelled": {func(e *env, r bookings.Result) {
 			if code, _ := e.do(http.MethodPost, r.Link, "cancel", origin); code != http.StatusSeeOther || len(e.gone) != 1 || e.gone[0] != "inb_"+e.asked[1].ID {
 				e.t.Errorf("%d %v", code, e.gone)
@@ -58,7 +58,7 @@ func TestAQuestionThatCannotBeAskedAgainBooksNothing(t *testing.T) {
 	if err := e.svc.Answer(t.Context(), e.asked[0].ID, true); err != nil || len(e.titles()) != 0 || len(e.told) != 1 || !strings.HasPrefix(e.told[0], "Not booked, ") {
 		t.Fatalf("%v %v", err, e.told)
 	}
-	if _, body := e.do(http.MethodGet, r.Link, "", ""); !strings.Contains(body, "not confirmed") {
+	if _, body := e.do(http.MethodGet, r.Link, "", ""); !strings.Contains(body, "Not confirmed") {
 		t.Error(body)
 	}
 }

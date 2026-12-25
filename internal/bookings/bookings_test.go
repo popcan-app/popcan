@@ -140,7 +140,11 @@ func (e *env) do(method, link, rest, from string) (int, string) {
 	r := httptest.NewRequestWithContext(e.t.Context(), method, link+rest, nil)
 	r.Header.Set("Origin", from)
 	w := httptest.NewRecorder()
-	if !e.svc.Serve(w, r, strings.TrimSuffix(key, "/"), rest) {
+	ok, err := e.svc.Serve(w, r, strings.TrimSuffix(key, "/"), rest)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	if !ok {
 		return http.StatusNotFound, ""
 	}
 	return w.Code, w.Body.String()
@@ -211,7 +215,7 @@ func TestTheOwnerConfirmsByDefault(t *testing.T) {
 	if a := e.asked[0]; a.When != "Monday, 4 January 2027, 14:00 to 15:00 (Europe/Berlin)" || a.TTL != 7*time.Hour || a.Name != "Ada <b>" {
 		t.Errorf("%+v", a)
 	}
-	if code, body := e.do(http.MethodGet, r.Link, "", ""); code != 200 || !strings.Contains(body, "waits for confirmation") || strings.Contains(body, "Ada") || strings.Contains(body, "booking.ics") {
+	if code, body := e.do(http.MethodGet, r.Link, "", ""); code != 200 || !strings.Contains(body, "Waiting for confirmation") || strings.Contains(body, "Ada") || strings.Contains(body, "booking.ics") {
 		t.Errorf("%d %s", code, body)
 	}
 	if code, _ := e.do(http.MethodGet, r.Link, "booking.ics", ""); code != 404 {
@@ -234,7 +238,7 @@ func TestTheOwnerConfirmsByDefault(t *testing.T) {
 	if err := e.svc.Answer(t.Context(), e.asked[1].ID, false); err != nil {
 		t.Fatal(err)
 	}
-	if _, body := e.do(http.MethodGet, second.Link, "", ""); !strings.Contains(body, "not confirmed") {
+	if _, body := e.do(http.MethodGet, second.Link, "", ""); !strings.Contains(body, "Not confirmed") {
 		t.Error(body)
 	}
 	if got := e.free(o); len(got) != len(free)-1 || got[0] != free[1] {
@@ -255,7 +259,7 @@ func TestThePhoneIsReadAgainBeforeATimeIsConfirmed(t *testing.T) {
 	if got := e.titles(); len(got) != 1 || got[0] != "Secret dinner" || len(e.told) != 1 || !strings.Contains(e.told[0], "something else") {
 		t.Fatalf("%v %v", got, e.told)
 	}
-	if _, body := e.do(http.MethodGet, r.Link, "", ""); !strings.Contains(body, "not confirmed") || strings.Contains(body, "Secret") {
+	if _, body := e.do(http.MethodGet, r.Link, "", ""); !strings.Contains(body, "Not confirmed") || strings.Contains(body, "Secret") {
 		t.Error(body)
 	}
 	e.phone(free[3])
@@ -279,7 +283,7 @@ func TestACalendarThatCannotBeReadInFullConfirmsNothing(t *testing.T) {
 	if err := e.svc.Answer(t.Context(), e.asked[0].ID, true); !errors.Is(err, calendar.ErrFull) || len(e.told) != 1 || !strings.HasPrefix(e.told[0], "Not booked") {
 		t.Fatalf("%v %v", err, e.told)
 	}
-	if _, body := e.do(http.MethodGet, r.Link, "", ""); !strings.Contains(body, "not confirmed") {
+	if _, body := e.do(http.MethodGet, r.Link, "", ""); !strings.Contains(body, "Not confirmed") {
 		t.Error(body)
 	}
 	if free, err := e.svc.Free(t.Context(), owner, o); !errors.Is(err, calendar.ErrFull) || len(free) != 0 {
@@ -383,7 +387,7 @@ func TestAnUnansweredRequestGivesItsTimeBack(t *testing.T) {
 	if got := e.free(o); got[len(got)-1] != last {
 		t.Error("the time stays taken")
 	}
-	if _, body := e.do(http.MethodGet, r.Link, "", ""); !strings.Contains(body, "not confirmed") {
+	if _, body := e.do(http.MethodGet, r.Link, "", ""); !strings.Contains(body, "Not confirmed") {
 		t.Error(body)
 	}
 }
@@ -405,10 +409,10 @@ func TestACancelLinkOpensOneBookingAndNothingElse(t *testing.T) {
 			t.Errorf("%s: %d", bad, code)
 		}
 	}
-	if code, body := e.do(http.MethodGet, r.Link, "", ""); code != 200 || !strings.Contains(body, "It is confirmed") || strings.Contains(body, "Ada") || strings.Contains(body, "ada@") {
+	if code, body := e.do(http.MethodGet, r.Link, "", ""); code != 200 || !strings.Contains(body, "The time is yours") || strings.Contains(body, "Ada") || strings.Contains(body, "ada@") {
 		t.Fatalf("%d %s", code, body)
 	}
-	for _, x := range [][3]string{{http.MethodGet, "cancel", ""}, {http.MethodPost, "", origin}, {http.MethodPost, "cancel", "https://evil.example"}, {http.MethodPost, "cancel", "null"}, {http.MethodGet, "../", ""}} {
+	for _, x := range [][3]string{{http.MethodHead, "cancel/", ""}, {http.MethodPost, "", origin}, {http.MethodPost, "cancel", "https://evil.example"}, {http.MethodPost, "cancel", "null"}, {http.MethodGet, "../", ""}} {
 		if code, _ := e.do(x[0], r.Link, x[1], x[2]); code != 404 {
 			t.Errorf("%v: %d", x, code)
 		}
@@ -424,7 +428,7 @@ func TestACancelLinkOpensOneBookingAndNothingElse(t *testing.T) {
 	if len(e.titles()) != 1 || len(e.told) != 3 || !strings.HasPrefix(e.told[2], "Cancelled: ") || e.free(o)[0] != free[0] {
 		t.Errorf("%v %v", e.titles(), e.told)
 	}
-	if _, body := e.do(http.MethodGet, r.Link, "", ""); !strings.Contains(body, "cancelled") || strings.Contains(body, "<form") {
+	if _, body := e.do(http.MethodGet, r.Link, "", ""); !strings.Contains(body, "Cancelled") || strings.Contains(body, "<form") {
 		t.Error(body)
 	}
 }
@@ -447,7 +451,7 @@ func TestTheLinkFollowsWhatTheOwnerDoes(t *testing.T) {
 		t.Error(body)
 	}
 	e.now = time.Unix(ev.Start+7200, 0)
-	if _, body := e.do(http.MethodGet, r.Link, "", ""); !strings.Contains(body, "It is confirmed") || strings.Contains(body, "<form") {
+	if _, body := e.do(http.MethodGet, r.Link, "", ""); !strings.Contains(body, "Your time has begun") || strings.Contains(body, "<form") {
 		t.Error("a booking that began can be cancelled")
 	}
 	_, _ = e.do(http.MethodPost, r.Link, "cancel", origin)
@@ -458,7 +462,7 @@ func TestTheLinkFollowsWhatTheOwnerDoes(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.now = time.Unix(free[0], 0)
-	if _, body := e.do(http.MethodGet, r.Link, "", ""); !strings.Contains(body, "cancelled") {
+	if _, body := e.do(http.MethodGet, r.Link, "", ""); !strings.Contains(body, "Cancelled") {
 		t.Error(body)
 	}
 	e.now = time.Unix(free[0]+3600, 0)

@@ -121,7 +121,7 @@ type Store interface {
 
 // Bookings serves the pages of single bookings (bookings.Service).
 type Bookings interface {
-	Serve(w http.ResponseWriter, r *http.Request, key, rest string) bool
+	Serve(w http.ResponseWriter, r *http.Request, key, rest string) (bool, error)
 }
 
 type Deps struct {
@@ -156,6 +156,7 @@ type Service struct {
 	lists  Lists
 	limits SendLimits
 	salt   []byte
+	opens  opens
 }
 
 func New(d Deps) *Service {
@@ -429,8 +430,8 @@ func (s *Service) Preview(ctx context.Context, name string) (string, error) {
 	return origin + "/" + previewRoot + "/" + key + "/", nil
 }
 
-// opens notes that the preview of a page was opened.
-func (s *Service) opens(p publicpage.Page) {
+// noteOpened notes that the preview of a page was opened.
+func (s *Service) noteOpened(p publicpage.Page) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.seen[p.Name] = p.Version

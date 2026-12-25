@@ -135,7 +135,7 @@ func TestAVisitorBooksAndCancelsATimeTheOwnerConfirms(t *testing.T) {
 			}
 		}
 	}
-	if code, body := ask(http.MethodGet, got.Link, "", nil); code != 200 || !strings.Contains(body, "It is confirmed") || strings.Contains(body, "Ignore") || strings.Contains(body, "script") {
+	if code, body := ask(http.MethodGet, got.Link, "", nil); code != 200 || !strings.Contains(body, "The time is yours") || strings.Contains(body, "Ignore") || strings.Contains(body, "script") {
 		t.Fatalf("%d %s", code, body)
 	}
 	if code, body := ask(http.MethodGet, got.Link+"booking.ics", "", nil); code != 200 || !strings.Contains(body, "SUMMARY:Book a call") {

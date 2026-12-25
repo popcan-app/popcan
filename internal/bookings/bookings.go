@@ -501,7 +501,7 @@ func (s *Service) cancel(ctx context.Context, key string) error {
 				return err
 			}
 		}
-		_, err = q.SettleBooking(ctx, db.SettleBookingParams{Status: cancelled, ID: v.row.ID, Was: v.Status})
+		_, err = q.SettleBooking(ctx, db.SettleBookingParams{Status: cancelled, EventID: v.row.EventID, ID: v.row.ID, Was: v.Status})
 		return err
 	})
 	if err != nil {
