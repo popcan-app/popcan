@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"math"
+	"slices"
 )
 
 var (
@@ -178,33 +179,47 @@ func Tone(freq float64, samples int, amplitude float64, phase int) []int16 {
 	return out
 }
 
+// peakSlices is how many slices each bar is made of, so that bars stay even whatever the length.
+const peakSlices = 16
+
+// Peaks keeps the loudest sample of equal slices and joins them in pairs when they run out.
 type Peaks struct {
 	max   []int16
+	bars  int
 	count int64
 	per   int64
 }
 
-func NewPeaks(maxSamples int64, bars int) *Peaks {
-	bars = int(max(min(int64(bars), MaxPeaks, maxSamples), 1))
-	return &Peaks{max: make([]int16, bars), per: max(maxSamples/int64(bars), 1)}
+func NewPeaks(bars int) *Peaks {
+	bars = max(min(bars, MaxPeaks), 1)
+	return &Peaks{max: make([]int16, bars*peakSlices), bars: bars, per: 1}
 }
 
 func (p *Peaks) Add(samples []int16) {
 	for _, s := range samples {
-		i := min(p.count/p.per, int64(len(p.max)-1))
+		if p.count == p.per*int64(len(p.max)) {
+			half := len(p.max) / 2
+			for i := range half {
+				p.max[i] = max(p.max[2*i], p.max[2*i+1])
+			}
+			clear(p.max[half:])
+			p.per *= 2
+		}
 		if s < 0 {
 			s = -max(s, -math.MaxInt16)
 		}
+		i := p.count / p.per
 		p.max[i] = max(p.max[i], s)
 		p.count++
 	}
 }
 
 func (p *Peaks) Values() []float64 {
-	used := min((p.count+p.per-1)/p.per, int64(len(p.max)))
-	out := make([]float64, used)
+	used := int((p.count + p.per - 1) / p.per)
+	out := make([]float64, min(p.bars, used))
 	for i := range out {
-		out[i] = math.Round(float64(p.max[i])/math.MaxInt16*1000) / 1000
+		loudest := slices.Max(p.max[i*used/len(out) : (i+1)*used/len(out)])
+		out[i] = math.Round(float64(loudest)/math.MaxInt16*1000) / 1000
 	}
 	return out
 }

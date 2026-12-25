@@ -80,20 +80,38 @@ func TestMixClips(t *testing.T) {
 	}
 }
 
-func TestPeaks(t *testing.T) {
-	p := NewPeaks(800, 4)
-	p.Add(make([]int16, 200))
-	p.Add([]int16{-32768})
-	got := p.Values()
-	if len(got) != 2 || got[0] != 0 || got[1] != 1 {
-		t.Fatal(got)
+func TestPeaksSpreadOverTheRealLength(t *testing.T) {
+	const bars = 96
+	for _, n := range []int{bars, 1000, 8 * SampleRate, 13*SampleRate + 7, 600 * SampleRate} {
+		p := NewPeaks(bars)
+		pcm := make([]int16, n)
+		for i := n / 2; i < n; i++ {
+			pcm[i] = -32768
+		}
+		for len(pcm) > 0 {
+			k := min(160, len(pcm))
+			p.Add(pcm[:k])
+			pcm = pcm[k:]
+		}
+		got := p.Values()
+		if len(got) != bars {
+			t.Fatalf("%d samples: %d bars", n, len(got))
+		}
+		for i, v := range got {
+			if i < bars/2-1 && v != 0 || i > bars/2 && v != 1 {
+				t.Fatalf("%d samples: bar %d is %v", n, i, v)
+			}
+		}
 	}
-	big := NewPeaks(10, 10000)
-	big.Add(make([]int16, 100))
-	if len(big.Values()) != 10 {
-		t.Fatal(len(big.Values()))
+	if NewPeaks(bars).Values() == nil || len(NewPeaks(bars).Values()) != 0 {
+		t.Fatal("bars of nothing")
 	}
-	if len(NewPeaks(1<<20, 1<<20).max) != MaxPeaks {
+	few := NewPeaks(bars)
+	few.Add([]int16{0, 5})
+	if len(few.Values()) != 2 {
+		t.Fatal(few.Values())
+	}
+	if NewPeaks(1<<20).bars != MaxPeaks {
 		t.Fatal("bars not capped")
 	}
 }

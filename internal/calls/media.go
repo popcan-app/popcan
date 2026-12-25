@@ -59,7 +59,7 @@ func (s *Service) newRecorder(id, kind string, limit time.Duration, apart bool) 
 		r.sides = 2
 	}
 	max := int64(limit / time.Second * voice.SampleRate)
-	r.peaks = audio.NewPeaks(max, peakBars)
+	r.peaks = audio.NewPeaks(peakBars)
 	if s.dir == "" || !validID(id) {
 		r.err = ErrInvalid
 		return r
