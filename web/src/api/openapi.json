@@ -3429,6 +3429,22 @@
           "startMissed": {
             "description": "The other side spoke before the recording started",
             "type": "boolean"
+          },
+          "them": {
+            "description": "The peaks of the other side alone",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "you": {
+            "description": "The peaks of your side alone",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -3443,6 +3459,23 @@
       "CallNotice": {
         "additionalProperties": false,
         "properties": {
+          "changedAt": {
+            "description": "When the owner last turned it on or off",
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "description": "Which ready-made phrase is played now",
+            "enum": [
+              "recorded",
+              "transcribed"
+            ],
+            "type": "string"
+          },
+          "language": {
+            "description": "The language of the ready-made phrase",
+            "type": "string"
+          },
           "own": {
             "description": "The owner recorded a phrase",
             "type": "boolean"
@@ -3462,6 +3495,14 @@
             ],
             "type": "string"
           },
+          "start": {
+            "description": "Whether the recording starts after the phrase or together with it",
+            "enum": [
+              "after",
+              "once"
+            ],
+            "type": "string"
+          },
           "version": {
             "description": "The version of the text to agree to",
             "format": "int64",
@@ -3472,7 +3513,10 @@
           "scope",
           "version",
           "own",
-          "phrases"
+          "phrases",
+          "language",
+          "kind",
+          "start"
         ],
         "type": "object"
       },
@@ -3638,8 +3682,20 @@
             ],
             "type": "string"
           },
+          "task": {
+            "$ref": "#/components/schemas/CallTask",
+            "description": "The task its code was given to"
+          },
           "transcript": {
             "$ref": "#/components/schemas/TranscriptBrief"
+          },
+          "unseen": {
+            "description": "A missed call or voicemail the owner has not seen",
+            "type": "boolean"
+          },
+          "waited": {
+            "description": "It came to a wait for a code; the code may be in its number or its words",
+            "type": "boolean"
           }
         },
         "required": [
@@ -3684,6 +3740,22 @@
         },
         "required": [
           "voicemail"
+        ],
+        "type": "object"
+      },
+      "CallTask": {
+        "additionalProperties": false,
+        "properties": {
+          "chat": {
+            "description": "The id of its chat",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
         ],
         "type": "object"
       },
@@ -3758,6 +3830,11 @@
           "from": {
             "type": "string"
           },
+          "given": {
+            "description": "Milliseconds since 1970: when the task last got a code",
+            "format": "int64",
+            "type": "integer"
+          },
           "id": {
             "type": "string"
           },
@@ -3772,8 +3849,24 @@
             ],
             "type": "string"
           },
+          "opened": {
+            "description": "Milliseconds since 1970",
+            "format": "int64",
+            "type": "integer"
+          },
           "site": {
             "type": "string"
+          },
+          "state": {
+            "description": "over: the time ran out; it is listed for an hour more",
+            "enum": [
+              "open",
+              "over"
+            ],
+            "type": "string"
+          },
+          "task": {
+            "$ref": "#/components/schemas/CallTask"
           },
           "until": {
             "description": "Milliseconds since 1970",
@@ -3787,7 +3880,9 @@
           "mode",
           "for",
           "until",
-          "calls"
+          "calls",
+          "state",
+          "opened"
         ],
         "type": "object"
       },
@@ -3823,6 +3918,11 @@
       "Calls-waits-codeRequest": {
         "additionalProperties": false,
         "properties": {
+          "call": {
+            "description": "The call it was heard in; without it the last one",
+            "maxLength": 64,
+            "type": "string"
+          },
           "code": {
             "maxLength": 30,
             "minLength": 3,
@@ -3846,6 +3946,10 @@
               "$ref": "#/components/schemas/CallRoute"
             },
             "type": "array"
+          },
+          "sound": {
+            "$ref": "#/components/schemas/SoundResult",
+            "description": "The last check of the sound; missing until one was made since the server started or the sound port changed"
           },
           "toText": {
             "description": "Recordings are turned into text",
@@ -5388,6 +5492,242 @@
         },
         "required": [
           "enabled"
+        ],
+        "type": "object"
+      },
+      "ConversationDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "blocked": {
+            "description": "The owner blocked the number",
+            "type": "boolean"
+          },
+          "calls": {
+            "description": "How many calls it has in all",
+            "format": "int64",
+            "type": "integer"
+          },
+          "events": {
+            "description": "Oldest first",
+            "items": {
+              "$ref": "#/components/schemas/ConversationEvent"
+            },
+            "type": "array"
+          },
+          "id": {
+            "description": "Stays good while one of its messages or calls is left",
+            "type": "string"
+          },
+          "line": {
+            "type": "string"
+          },
+          "lure": {
+            "description": "A message in it looks like phishing",
+            "type": "boolean"
+          },
+          "messages": {
+            "description": "How many messages it has in all",
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "newer": {
+            "description": "For after: there is more behind this page",
+            "type": "string"
+          },
+          "older": {
+            "description": "For before: there is more in front of this page",
+            "type": "string"
+          },
+          "peer": {
+            "description": "anonymous for callers that hide their number",
+            "type": "string"
+          },
+          "thread": {
+            "description": "The SMS conversation, for a draft; missing without messages",
+            "type": "string"
+          },
+          "unread": {
+            "description": "SMS not read, missed calls and voicemail not seen",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "messages",
+          "calls",
+          "events",
+          "id",
+          "line",
+          "peer",
+          "unread",
+          "blocked",
+          "lure"
+        ],
+        "type": "object"
+      },
+      "ConversationEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "call": {
+            "$ref": "#/components/schemas/CallRecord",
+            "description": "In the list without the waveform, and without words from a call with a code"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "sms",
+              "call"
+            ],
+            "type": "string"
+          },
+          "sms": {
+            "$ref": "#/components/schemas/ConversationSMS"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "at"
+        ],
+        "type": "object"
+      },
+      "ConversationList": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ConversationRow"
+            },
+            "type": "array"
+          },
+          "next": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "ConversationRow": {
+        "additionalProperties": false,
+        "properties": {
+          "blocked": {
+            "description": "The owner blocked the number",
+            "type": "boolean"
+          },
+          "event": {
+            "$ref": "#/components/schemas/ConversationEvent",
+            "description": "The newest event, or the newest one that fits the filter and the search"
+          },
+          "id": {
+            "description": "Stays good while one of its messages or calls is left",
+            "type": "string"
+          },
+          "line": {
+            "type": "string"
+          },
+          "lure": {
+            "description": "A message in it looks like phishing",
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "peer": {
+            "description": "anonymous for callers that hide their number",
+            "type": "string"
+          },
+          "thread": {
+            "description": "The SMS conversation, for a draft; missing without messages",
+            "type": "string"
+          },
+          "unread": {
+            "description": "SMS not read, missed calls and voicemail not seen",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "event",
+          "id",
+          "line",
+          "peer",
+          "unread",
+          "blocked",
+          "lure"
+        ],
+        "type": "object"
+      },
+      "ConversationSMS": {
+        "additionalProperties": false,
+        "properties": {
+          "blocked": {
+            "description": "Why it was put aside: the owner blocked the number, or it is likely spam",
+            "enum": [
+              "blocked",
+              "spam"
+            ],
+            "type": "string"
+          },
+          "code": {
+            "description": "Only in a conversation, never in the list",
+            "type": "string"
+          },
+          "direction": {
+            "enum": [
+              "in",
+              "out"
+            ],
+            "type": "string"
+          },
+          "hasCode": {
+            "type": "boolean"
+          },
+          "lure": {
+            "description": "It looks like phishing",
+            "type": "boolean"
+          },
+          "status": {
+            "description": "An outgoing message that did not go out whole; unsure means that nobody knows",
+            "enum": [
+              "failed",
+              "partial",
+              "unsure"
+            ],
+            "type": "string"
+          },
+          "text": {
+            "description": "In the list cut short, and empty when a filter or a search found a message with a code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "direction",
+          "text",
+          "hasCode",
+          "lure"
+        ],
+        "type": "object"
+      },
+      "Conversations-updateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "unread": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "unread"
         ],
         "type": "object"
       },
@@ -14283,6 +14623,11 @@
           "hasSecret": {
             "type": "boolean"
           },
+          "hookAt": {
+            "description": "When the provider last called the webhook, to about an hour; missing until it did",
+            "format": "int64",
+            "type": "integer"
+          },
           "hookPath": {
             "type": "string"
           },
@@ -14645,6 +14990,7 @@
             "type": "integer"
           },
           "unread": {
+            "description": "SMS not read, missed calls and voicemail not seen",
             "format": "int64",
             "type": "integer"
           }
@@ -18993,6 +19339,13 @@
           "blocked": {
             "type": "boolean"
           },
+          "blockedReason": {
+            "enum": [
+              "blocked",
+              "spam"
+            ],
+            "type": "string"
+          },
           "code": {
             "type": "string"
           },
@@ -19020,7 +19373,8 @@
           "status": {
             "enum": [
               "failed",
-              "partial"
+              "partial",
+              "unsure"
             ],
             "type": "string"
           },
@@ -19044,6 +19398,11 @@
         "properties": {
           "line": {
             "maxLength": 40,
+            "type": "string"
+          },
+          "replace": {
+            "description": "The id of a message to the same number that did not go out whole; this one takes its place, sent or not. For the owner's session only",
+            "maxLength": 64,
             "type": "string"
           },
           "text": {
@@ -19281,6 +19640,23 @@
         },
         "required": [
           "sdp"
+        ],
+        "type": "object"
+      },
+      "SoundResult": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "works": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "at",
+          "works"
         ],
         "type": "object"
       },
@@ -23223,6 +23599,11 @@
           "answered": {
             "type": "boolean"
           },
+          "answersAt": {
+            "description": "Milliseconds since 1970: when Popcan answers it while it rings",
+            "format": "int64",
+            "type": "integer"
+          },
           "at": {
             "format": "int64",
             "type": "integer"
@@ -23230,32 +23611,63 @@
           "call": {
             "type": "string"
           },
+          "given": {
+            "description": "The task got a code from this call",
+            "type": "boolean"
+          },
           "number": {
             "description": "Missing when the caller hides it",
+            "type": "string"
+          },
+          "recorded": {
+            "description": "Its sound can be played by the id of the call",
+            "type": "boolean"
+          },
+          "seconds": {
+            "description": "How long an ended call lasted",
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "ringing",
+              "active",
+              "ended"
+            ],
             "type": "string"
           }
         },
         "required": [
           "call",
           "at",
-          "answered"
+          "answered",
+          "state",
+          "seconds",
+          "recorded",
+          "given"
         ],
         "type": "object"
       },
       "WaitInput": {
         "additionalProperties": false,
         "properties": {
+          "again": {
+            "description": "The id of a wait that ran out: the same one opens again, for its task too, and takes its place",
+            "maxLength": 64,
+            "type": "string"
+          },
           "from": {
             "description": "The number that will call, when it is known",
             "maxLength": 64,
             "type": "string"
           },
           "line": {
+            "description": "Needed unless again is set",
             "maxLength": 64,
             "type": "string"
           },
           "mode": {
-            "description": "Where the code is: in the caller's number, said by a voice, or not known",
+            "description": "Where the code is: in the caller's number, said by a voice, or not known; needed unless again is set",
             "enum": [
               "number",
               "voice",
@@ -23264,10 +23676,6 @@
             "type": "string"
           }
         },
-        "required": [
-          "line",
-          "mode"
-        ],
         "type": "object"
       },
       "WaitView": {
@@ -31206,7 +31614,7 @@
             ]
           }
         ],
-        "summary": "Set whether voicemail answers calls to a line",
+        "summary": "Set whether voicemail answers calls to a line; every line has its own switch and there is no other",
         "tags": [
           "Calls"
         ]
@@ -31516,7 +31924,7 @@
             ]
           }
         ],
-        "summary": "Open waits for a call with a code, and the calls that came to them",
+        "summary": "Open waits for a call with a code and those that ran out within the last hour, with the calls that came to them",
         "tags": [
           "Calls"
         ]
@@ -31610,7 +32018,7 @@
             ]
           }
         ],
-        "summary": "End a wait for a call",
+        "summary": "End a wait for a call and hang up the call it answered, or take one that ran out off the list",
         "tags": [
           "Calls"
         ]
@@ -32788,6 +33196,313 @@
         "summary": "Add a contact to the phone's address book now",
         "tags": [
           "Contacts"
+        ]
+      }
+    },
+    "/api/v1/conversations": {
+      "get": {
+        "operationId": "conversations-list",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "line",
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Rows show the newest event that fits; blocked numbers and likely spam are in no other filter",
+            "explode": false,
+            "in": "query",
+            "name": "filter",
+            "schema": {
+              "description": "Rows show the newest event that fits; blocked numbers and likely spam are in no other filter",
+              "enum": [
+                "all",
+                "unread",
+                "missed",
+                "voicemail",
+                "task",
+                "blocked"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Text in names, numbers, messages and transcripts",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Text in names, numbers, messages and transcripts",
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "format": "int64",
+              "maximum": 200,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "numbers.read"
+            ]
+          }
+        ],
+        "summary": "SMS and calls together, one row for each number on each line, newest first",
+        "tags": [
+          "Calls"
+        ]
+      }
+    },
+    "/api/v1/conversations/{id}": {
+      "delete": {
+        "operationId": "conversations-delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "messages without a choice",
+            "explode": false,
+            "in": "query",
+            "name": "what",
+            "schema": {
+              "description": "messages without a choice",
+              "enum": [
+                "messages",
+                "all"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "numbers.write"
+            ]
+          }
+        ],
+        "summary": "Delete the messages of a conversation, or also its calls, recordings and voicemail",
+        "tags": [
+          "Calls"
+        ]
+      },
+      "get": {
+        "operationId": "conversations-get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The id of a message or call: the page around it",
+            "explode": false,
+            "in": "query",
+            "name": "at",
+            "schema": {
+              "description": "The id of a message or call: the page around it",
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "older of another page",
+            "explode": false,
+            "in": "query",
+            "name": "before",
+            "schema": {
+              "description": "older of another page",
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "description": "newer of another page",
+            "explode": false,
+            "in": "query",
+            "name": "after",
+            "schema": {
+              "description": "newer of another page",
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "format": "int64",
+              "maximum": 200,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "numbers.read"
+            ]
+          }
+        ],
+        "summary": "The SMS and calls with one number on one line; the id of any message or call in it works too",
+        "tags": [
+          "Calls"
+        ]
+      },
+      "patch": {
+        "operationId": "conversations-update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Conversations-updateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "numbers.write"
+            ]
+          }
+        ],
+        "summary": "Mark the messages, missed calls and voicemail of a conversation seen, or the conversation unread",
+        "tags": [
+          "Calls"
         ]
       }
     },
@@ -41673,6 +42388,16 @@
               "maxLength": 40,
               "type": "string"
             }
+          },
+          {
+            "description": "Remove the SIP accounts that carry the calls of its lines too; without it they stay and have no line",
+            "explode": false,
+            "in": "query",
+            "name": "sip",
+            "schema": {
+              "description": "Remove the SIP accounts that carry the calls of its lines too; without it they stay and have no line",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -41700,7 +42425,7 @@
             ]
           }
         ],
-        "summary": "Disconnect a provider: its lines, messages and Stash entry go",
+        "summary": "Disconnect a provider: its lines, messages, calls and Stash entry go, and with sip the SIP accounts of its lines too",
         "tags": [
           "Numbers"
         ]
@@ -41856,7 +42581,7 @@
             ]
           }
         ],
-        "summary": "Block or unblock a number; SMS from it are dropped",
+        "summary": "Block or unblock a number; SMS from it are put aside, unread and in no notice, and its calls refused",
         "tags": [
           "Numbers"
         ]

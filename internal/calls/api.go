@@ -34,6 +34,8 @@ func apiErr(err error) error {
 		return huma.Error422UnprocessableEntity("the sound could not be set up")
 	case errors.Is(err, ErrBusy):
 		return huma.Error409Conflict("the call is in progress")
+	case errors.Is(err, ErrTaskOver):
+		return huma.Error409Conflict("the task that waited is over")
 	case errors.Is(err, ErrOff):
 		return huma.Error409Conflict("turn on turning calls into text first")
 	case errors.Is(err, ErrDenied):
@@ -59,6 +61,7 @@ type idIn struct {
 
 func Register(s *api.Server, svc *Service, recent func(context.Context) error) {
 	registerNotice(s, svc, recent)
+	registerConversations(s, svc)
 	api.Register(s, op("calls-overview", http.MethodGet, "/api/v1/calls/overview", "SIP accounts, voicemail per line, calls in progress and counts", "numbers.read"),
 		func(ctx context.Context, _ *struct{}) (*struct{ Body CallsOverview }, error) {
 			if err := ownerOnly(ctx); err != nil {
@@ -185,7 +188,7 @@ func Register(s *api.Server, svc *Service, recent func(context.Context) error) {
 			}
 			return &struct{}{}, apiErr(svc.DeleteTrunk(ctx, in.ID))
 		})
-	api.Register(s, op("calls-routes-set", http.MethodPut, "/api/v1/calls/routes/{id}", "Set whether voicemail answers calls to a line", "numbers.write"),
+	api.Register(s, op("calls-routes-set", http.MethodPut, "/api/v1/calls/routes/{id}", "Set whether voicemail answers calls to a line; every line has its own switch and there is no other", "numbers.write"),
 		func(ctx context.Context, in *struct {
 			ID   string `path:"id" maxLength:"64"`
 			Body CallRouteInput
@@ -211,19 +214,27 @@ func Register(s *api.Server, svc *Service, recent func(context.Context) error) {
 			}
 			return &struct{ Body SoundOffer }{Body: SoundOffer{SDP: ans}}, nil
 		})
-	api.Register(s, op("calls-waits-list", http.MethodGet, "/api/v1/calls/waits", "Open waits for a call with a code, and the calls that came to them", "numbers.read"),
+	api.Register(s, op("calls-waits-list", http.MethodGet, "/api/v1/calls/waits", "Open waits for a call with a code and those that ran out within the last hour, with the calls that came to them", "numbers.read"),
 		func(ctx context.Context, _ *struct{}) (*struct{ Body CallWaitList }, error) {
 			if err := ownerOnly(ctx); err != nil {
 				return nil, err
 			}
-			return &struct{ Body CallWaitList }{Body: svc.Waits()}, nil
+			l, err := svc.WaitList(ctx)
+			if err != nil {
+				return nil, apiErr(err)
+			}
+			return &struct{ Body CallWaitList }{Body: l}, nil
 		})
 	api.Register(s, op("calls-waits-open", http.MethodPost, "/api/v1/calls/waits", "Wait 10 minutes for a call with a code on a line", "numbers.write"),
 		func(ctx context.Context, in *struct{ Body WaitInput }) (*struct{ Body CallWait }, error) {
 			if err := ownerOnly(ctx); err != nil {
 				return nil, err
 			}
-			w, err := svc.OpenWait(ctx, in.Body, ForTask{})
+			open := func() (CallWait, error) { return svc.OpenWait(ctx, in.Body, ForTask{}) }
+			if in.Body.Again != "" {
+				open = func() (CallWait, error) { return svc.WaitAgain(ctx, in.Body.Again) }
+			}
+			w, err := open()
 			if errors.Is(err, ErrFull) {
 				return nil, huma.Error429TooManyRequests("no more waits can be open")
 			}
@@ -232,25 +243,26 @@ func Register(s *api.Server, svc *Service, recent func(context.Context) error) {
 			}
 			return &struct{ Body CallWait }{Body: w}, nil
 		})
-	api.Register(s, op("calls-waits-close", http.MethodDelete, "/api/v1/calls/waits/{id}", "End a wait for a call", "numbers.write"),
+	api.Register(s, op("calls-waits-close", http.MethodDelete, "/api/v1/calls/waits/{id}", "End a wait for a call and hang up the call it answered, or take one that ran out off the list", "numbers.write"),
 		func(ctx context.Context, in *idIn) (*struct{}, error) {
 			if err := ownerOnly(ctx); err != nil {
 				return nil, err
 			}
-			return &struct{}{}, apiErr(svc.CloseWait(in.ID))
+			return &struct{}{}, apiErr(svc.StopWait(in.ID))
 		})
 	api.Register(s, op("calls-waits-code", http.MethodPost, "/api/v1/calls/waits/{id}/code", "Give the code you heard to the task that waits for it", "numbers.write"),
 		func(ctx context.Context, in *struct {
 			ID   string `path:"id" maxLength:"64"`
 			Body struct {
 				Code string `json:"code" minLength:"3" maxLength:"30"`
+				Call string `json:"call,omitempty" maxLength:"64" doc:"The call it was heard in; without it the last one"`
 			}
 		},
 		) (*struct{}, error) {
 			if err := ownerOnly(ctx); err != nil {
 				return nil, err
 			}
-			return &struct{}{}, apiErr(svc.GiveCode(ctx, in.ID, in.Body.Code))
+			return &struct{}{}, apiErr(svc.GiveCode(ctx, in.ID, in.Body.Call, in.Body.Code))
 		})
 	s.Mux.Handle("GET /api/v1/calls/{id}/audio", s.Raw("numbers.read", svc.serveAudio))
 	s.Mux.Handle("GET /api/v1/calls/device", s.Raw("numbers.write", svc.serveDevice))

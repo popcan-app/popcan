@@ -23,5 +23,5 @@ SELECT m.id, m.code, t.peer, l.number, m.created_at
 FROM tel_messages m
 JOIN tel_threads t ON t.id = m.thread_id
 JOIN tel_lines l ON l.id = t.line_id
-WHERE m.code != '' AND m.direction = 'in' AND m.created_at > ?
+WHERE m.code != '' AND m.direction = 'in' AND m.blocked_reason != 'blocked' AND m.created_at > ?
 ORDER BY m.created_at DESC, m.seq DESC LIMIT ?;

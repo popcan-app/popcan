@@ -305,9 +305,13 @@ func TestDecliningGoesToVoicemailOrIsBusy(t *testing.T) {
 			t.Parallel()
 			e := setupHTTP(t)
 			e.steady()
-			e.set.set(KeyVoicemail, voicemail)
+			tr := e.trunk(t, SipTrunkInput{})
+			if voicemail == "false" {
+				e.silent(t, tr.Line)
+			}
 			d := e.device(t, deviceA)
-			o, _ := e.ring(t)
+			o := newOffer(tr.ID, caller("+15550142"), "x")
+			e.phone.in <- o
 			id := d.seesCall(wire.Ringing).ID
 			d.send(wire.Decline{Req: 1, Call: id})
 			d.wants(wire.OK{Req: 1})

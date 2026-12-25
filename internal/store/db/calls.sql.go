@@ -80,7 +80,7 @@ func (q *Queries) CallLogDelete(ctx context.Context, id string) (int64, error) {
 }
 
 const callLogDropMedia = `-- name: CallLogDropMedia :exec
-UPDATE tel_calls SET media = '', media_seconds = 0, media_bytes = 0, peaks = '' WHERE id = ?
+UPDATE tel_calls SET media = '', media_seconds = 0, media_bytes = 0, peaks = '', side_peaks = '' WHERE id = ?
 `
 
 func (q *Queries) CallLogDropMedia(ctx context.Context, id string) error {
@@ -112,7 +112,7 @@ func (q *Queries) CallLogFinish(ctx context.Context, arg CallLogFinishParams) er
 }
 
 const callLogGet = `-- name: CallLogGet :one
-SELECT id, line_id, peer, direction, status, duration, remote_id, at, source, handled_by, blocked_reason, media, media_seconds, media_bytes, peaks, heard, reason, wait, wait_answered, notice, start_missed, media_sides FROM tel_calls WHERE id = ?
+SELECT id, line_id, peer, direction, status, duration, remote_id, at, source, handled_by, blocked_reason, media, media_seconds, media_bytes, peaks, heard, reason, wait, wait_answered, notice, start_missed, media_sides, seen, task, task_title, side_peaks FROM tel_calls WHERE id = ?
 `
 
 func (q *Queries) CallLogGet(ctx context.Context, id string) (TelCall, error) {
@@ -141,6 +141,10 @@ func (q *Queries) CallLogGet(ctx context.Context, id string) (TelCall, error) {
 		&i.Notice,
 		&i.StartMissed,
 		&i.MediaSides,
+		&i.Seen,
+		&i.Task,
+		&i.TaskTitle,
+		&i.SidePeaks,
 	)
 	return i, err
 }
@@ -260,7 +264,7 @@ func (q *Queries) CallLogMissedSince(ctx context.Context, at int64) (int64, erro
 }
 
 const callLogPage = `-- name: CallLogPage :many
-SELECT id, line_id, peer, direction, status, duration, remote_id, at, source, handled_by, blocked_reason, media, media_seconds, media_bytes, peaks, heard, reason, wait, wait_answered, notice, start_missed, media_sides FROM tel_calls
+SELECT id, line_id, peer, direction, status, duration, remote_id, at, source, handled_by, blocked_reason, media, media_seconds, media_bytes, peaks, heard, reason, wait, wait_answered, notice, start_missed, media_sides, seen, task, task_title, side_peaks FROM tel_calls
 WHERE (CAST(?1 AS INTEGER) = 0 OR at < ?1 OR (at = ?1 AND id < CAST(?2 AS TEXT)))
   AND (CAST(?3 AS TEXT) = '' OR peer = ?3)
   AND (CAST(?4 AS INTEGER) = 1 OR wait = '')
@@ -330,6 +334,10 @@ func (q *Queries) CallLogPage(ctx context.Context, arg CallLogPageParams) ([]Tel
 			&i.Notice,
 			&i.StartMissed,
 			&i.MediaSides,
+			&i.Seen,
+			&i.Task,
+			&i.TaskTitle,
+			&i.SidePeaks,
 		); err != nil {
 			return nil, err
 		}
@@ -345,7 +353,7 @@ func (q *Queries) CallLogPage(ctx context.Context, arg CallLogPageParams) ([]Tel
 }
 
 const callLogSetHeard = `-- name: CallLogSetHeard :execrows
-UPDATE tel_calls SET heard = 1 WHERE id = ? AND media != ''
+UPDATE tel_calls SET heard = 1, seen = 1 WHERE id = ? AND media != ''
 `
 
 func (q *Queries) CallLogSetHeard(ctx context.Context, id string) (int64, error) {
@@ -357,7 +365,7 @@ func (q *Queries) CallLogSetHeard(ctx context.Context, id string) (int64, error)
 }
 
 const callLogSetMedia = `-- name: CallLogSetMedia :execrows
-UPDATE tel_calls SET media = ?, media_seconds = ?, media_bytes = ?, media_sides = ?, peaks = ? WHERE id = ?
+UPDATE tel_calls SET media = ?, media_seconds = ?, media_bytes = ?, media_sides = ?, peaks = ?, side_peaks = ? WHERE id = ?
 `
 
 type CallLogSetMediaParams struct {
@@ -366,6 +374,7 @@ type CallLogSetMediaParams struct {
 	MediaBytes   int64
 	MediaSides   int64
 	Peaks        string
+	SidePeaks    string
 	ID           string
 }
 
@@ -376,6 +385,7 @@ func (q *Queries) CallLogSetMedia(ctx context.Context, arg CallLogSetMediaParams
 		arg.MediaBytes,
 		arg.MediaSides,
 		arg.Peaks,
+		arg.SidePeaks,
 		arg.ID,
 	)
 	if err != nil {
@@ -397,6 +407,30 @@ type CallLogSetNoticeParams struct {
 func (q *Queries) CallLogSetNotice(ctx context.Context, arg CallLogSetNoticeParams) error {
 	_, err := q.db.ExecContext(ctx, callLogSetNotice, arg.Notice, arg.StartMissed, arg.ID)
 	return err
+}
+
+const callLogSetTask = `-- name: CallLogSetTask :execrows
+UPDATE tel_calls SET task = ?, task_title = ? WHERE id = ? AND wait = ? AND wait != ''
+`
+
+type CallLogSetTaskParams struct {
+	Task      string
+	TaskTitle string
+	ID        string
+	Wait      string
+}
+
+func (q *Queries) CallLogSetTask(ctx context.Context, arg CallLogSetTaskParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, callLogSetTask,
+		arg.Task,
+		arg.TaskTitle,
+		arg.ID,
+		arg.Wait,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const callLogUnheard = `-- name: CallLogUnheard :one
@@ -701,6 +735,34 @@ func (q *Queries) CallTrunkUpdate(ctx context.Context, arg CallTrunkUpdateParams
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const callTrunksOfAccount = `-- name: CallTrunksOfAccount :many
+SELECT t.account_id FROM call_trunks t JOIN tel_lines l ON l.id = t.line_id
+WHERE l.account_id = ?1 AND t.account_id != l.account_id ORDER BY t.account_id LIMIT 200
+`
+
+func (q *Queries) CallTrunksOfAccount(ctx context.Context, accountID string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, callTrunksOfAccount, accountID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var account_id string
+		if err := rows.Scan(&account_id); err != nil {
+			return nil, err
+		}
+		items = append(items, account_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const callWaitAnswer = `-- name: CallWaitAnswer :execrows

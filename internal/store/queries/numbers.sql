@@ -7,6 +7,9 @@ UPDATE tel_accounts SET name = ?, account = ?, secret_id = ?, public_key = ? WHE
 -- name: TelAccountSetError :exec
 UPDATE tel_accounts SET error = ?, checked_at = ? WHERE id = ?;
 
+-- name: TelAccountHooked :exec
+UPDATE tel_accounts SET hook_at = sqlc.arg(at) WHERE id = sqlc.arg(id) AND hook_at < sqlc.arg(at) - 3600;
+
 -- name: TelAccountGet :one
 SELECT * FROM tel_accounts WHERE id = ?;
 
@@ -56,6 +59,10 @@ ON CONFLICT (line_id, peer) DO UPDATE SET
   lure = MAX(tel_threads.lure, excluded.lure)
 RETURNING id;
 
+-- name: TelThreadForBlocked :one
+INSERT INTO tel_threads (id, line_id, peer, last_at) VALUES (?, ?, ?, 0)
+ON CONFLICT (line_id, peer) DO UPDATE SET last_at = tel_threads.last_at RETURNING id;
+
 -- name: TelThreadUndo :exec
 UPDATE tel_threads SET unread = MAX(unread - ?, 0) WHERE id = ?;
 
@@ -64,7 +71,7 @@ SELECT * FROM tel_threads WHERE line_id = ? AND peer = ?;
 
 -- name: TelThreadList :many
 SELECT * FROM tel_threads
-WHERE (CAST(sqlc.arg(line) AS TEXT) = '' OR line_id = sqlc.arg(line))
+WHERE last_at > 0 AND (CAST(sqlc.arg(line) AS TEXT) = '' OR line_id = sqlc.arg(line))
   AND (last_at < sqlc.arg(before_at) OR (last_at = sqlc.arg(before_at) AND id < sqlc.arg(before_id)))
 ORDER BY last_at DESC, id DESC
 LIMIT sqlc.arg(lim);
@@ -82,17 +89,28 @@ DELETE FROM tel_threads WHERE id = ?;
 SELECT CAST(COALESCE(SUM(unread), 0) AS INTEGER) FROM tel_threads WHERE unread > 0;
 
 -- name: TelThreadCount :one
-SELECT COUNT(*) FROM tel_threads;
+SELECT COUNT(*) FROM tel_threads WHERE last_at > 0;
 
 -- name: TelMessageInsert :execrows
-INSERT INTO tel_messages (id, thread_id, direction, text, code, lure, remote_id, source, at, created_at, blocked, status)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO tel_messages (id, thread_id, direction, text, code, lure, remote_id, source, at, created_at, blocked_reason, status, folded)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT DO NOTHING;
 
 -- name: TelMessages :many
 SELECT * FROM (
-  SELECT * FROM tel_messages WHERE thread_id = ? ORDER BY at DESC, seq DESC LIMIT ?
+  SELECT * FROM tel_messages WHERE thread_id = sqlc.arg(thread_id)
+    AND (CAST(sqlc.arg(refused) AS INTEGER) = 1 OR blocked_reason != 'blocked') ORDER BY at DESC, seq DESC LIMIT sqlc.arg(lim)
 ) ORDER BY at, seq;
+
+-- name: TelMessageOnLine :one
+SELECT m.direction, m.status, t.line_id, t.peer FROM tel_messages m JOIN tel_threads t ON t.id = m.thread_id WHERE m.id = ?;
+
+-- name: TelMessageDelete :exec
+DELETE FROM tel_messages WHERE id = ?;
+
+-- name: TelBlockedPrune :exec
+DELETE FROM tel_messages WHERE seq IN (
+  SELECT seq FROM tel_messages WHERE blocked_reason != '' ORDER BY seq DESC LIMIT -1 OFFSET sqlc.arg(keep));
 
 -- name: TelMessageCount :one
 SELECT COUNT(*) FROM tel_messages;
@@ -101,7 +119,7 @@ SELECT COUNT(*) FROM tel_messages;
 DELETE FROM tel_messages WHERE seq IN (SELECT seq FROM tel_messages ORDER BY seq ASC LIMIT ?);
 
 -- name: TelCallInsert :execrows
-INSERT INTO tel_calls (id, line_id, peer, direction, status, duration, remote_id, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO tel_calls (id, line_id, peer, direction, status, duration, remote_id, at, seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT DO NOTHING;
 
 -- name: TelCallList :many
@@ -181,7 +199,7 @@ SELECT COUNT(*) FROM tel_pending WHERE token_id = ?;
 
 -- name: TelHasOutgoing :one
 SELECT COUNT(*) FROM tel_messages m JOIN tel_threads t ON t.id = m.thread_id
-WHERE t.peer = ? AND m.direction = 'out';
+WHERE t.peer = ? AND m.direction = 'out' AND m.status != 'failed';
 
 -- name: TelContactPhones :many
 SELECT name, phones FROM contacts WHERE phones != '[]' ORDER BY id LIMIT 5000;

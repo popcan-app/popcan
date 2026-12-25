@@ -41,12 +41,12 @@ var (
 	ErrDial     = errors.New("calls: the call did not connect")
 	ErrOff      = errors.New("calls: turning calls into text is off")
 	ErrDenied   = errors.New("calls: the owner does not let agents read calls")
+	ErrTaskOver = errors.New("calls: the task that waited is over")
 	ErrNotTold  = errors.New("calls: the other side could not be told")
 )
 
 const (
 	Provider      = "sip"
-	KeyVoicemail  = "calls.voicemail"
 	KeyRecord     = "calls.record"
 	KeyOutgoing   = "calls.outgoingLine"
 	KeySoundPort  = "calls.soundPort"
@@ -131,12 +131,15 @@ type Service struct {
 	mu   sync.Mutex
 	live map[string]*liveCall
 	// past are ended calls devices still see, waits the open waits for a code.
-	past    []*liveCall
-	waits   []*openWait
+	past  []*liveCall
+	waits []*openWait
+	// ranOut are waits whose time is up; the owner still sees them for a while.
+	ranOut  []*openWait
 	devices map[string]*deviceConn
 	sounds  map[string]*sounding
-	// check is the sound check under way.
-	check *soundCheck
+	// check is the sound check under way, checked how the last one ended.
+	check   *soundCheck
+	checked *SoundResult
 	// backs are the names that can be called back, under the digits a device dials for them.
 	backs map[string]callBack
 
@@ -645,6 +648,8 @@ type CallsOverview struct {
 	Missed  int         `json:"missed"`
 	Unheard int         `json:"unheard"`
 	ToText  bool        `json:"toText" doc:"Recordings are turned into text"`
+
+	Sound *SoundResult `json:"sound,omitempty" doc:"The last check of the sound; missing until one was made since the server started or the sound port changed"`
 }
 
 func (s *Service) CallsOverview(ctx context.Context) (CallsOverview, error) {
@@ -657,6 +662,7 @@ func (s *Service) CallsOverview(ctx context.Context) (CallsOverview, error) {
 		return out, err
 	}
 	out.ToText = s.transcribing(ctx)
+	out.Sound = s.soundResult(ctx)
 	day := s.now().Add(-24 * time.Hour).Unix()
 	if n, err := s.st.Q.CallLogMissedSince(ctx, day); err == nil {
 		out.Missed = int(n)

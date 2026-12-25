@@ -205,10 +205,10 @@ func TestDeletingALineRemovesItsAudio(t *testing.T) {
 		t.Fatal(err)
 	}
 	recordedCall(t, a, "tc_b")
-	if err := a.Surfaces.Numbers.Disconnect(ctx, "ta_2"); err != nil || len(files()) != 1 {
+	if err := a.Surfaces.Numbers.Disconnect(ctx, "ta_2", false); err != nil || len(files()) != 1 {
 		t.Fatal("disconnecting a provider took another line's audio", err, files())
 	}
-	if err := a.Surfaces.Numbers.Disconnect(ctx, "ta_1"); err != nil || len(files()) != 0 {
+	if err := a.Surfaces.Numbers.Disconnect(ctx, "ta_1", false); err != nil || len(files()) != 0 {
 		t.Fatal("disconnecting a provider left audio", err, files())
 	}
 }

@@ -245,13 +245,19 @@ function ThreadView({
         note: m.blocked ? (
           <>
             <Ban aria-hidden />
-            <span className="min-w-0">{t("numbersp.thread.blockedNote")}</span>
+            <span className="min-w-0">
+              {m.blockedReason === "blocked" ? t("numbersp.thread.refusedNote") : t("numbersp.thread.blockedNote")}
+            </span>
           </>
         ) : m.status ? (
           <>
             <TriangleExclamationPoint aria-hidden />
             <span className="min-w-0">
-              {m.status === "partial" ? t("numbersp.thread.partialNote") : t("numbersp.thread.failedNote")}
+              {m.status === "partial"
+                ? t("numbersp.thread.partialNote")
+                : m.status === "unsure"
+                  ? t("numbersp.thread.unsureNote")
+                  : t("numbersp.thread.failedNote")}
             </span>
           </>
         ) : undefined,
@@ -624,13 +630,6 @@ function CallsTab({
       </div>
       {error && <Callout tone="danger" icon={warnIcon} title={error} />}
       <SettingsGroup title={t("inbox.calls.settings.title")}>
-        <SettingsRow label={t("inbox.calls.settings.voicemail.label")} description={t("callsp.voicemail.description")}>
-          <Switch
-            aria-label={t("inbox.calls.settings.voicemail.label")}
-            checked={on("calls.voicemail")}
-            onCheckedChange={(v) => put("calls.voicemail", String(v))}
-          />
-        </SettingsRow>
         <RecordingSettings value={settings.value} put={put} />
         <CallsToText mode={settings.value("calls.transcribe")} onChange={(v) => put("calls.transcribe", v)} />
         <SettingsRow

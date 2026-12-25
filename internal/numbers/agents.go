@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/popcan-app/popcan/internal/agentpolicy"
@@ -35,6 +36,10 @@ const (
 	StatusPending = "pending"
 	StatusFailed  = "failed"
 	StatusPartial = "partial"
+	StatusUnsure  = "unsure"
+
+	BlockedByOwner = "blocked"
+	BlockedAsSpam  = "spam"
 
 	Asker           = "numbers"
 	maxPending      = 50
@@ -160,7 +165,7 @@ func (s *Service) Resolved(ctx context.Context, r inbox.Resolution) error {
 	l, to, text, err := s.sendable(ctx, p.LineID, p.Peer, p.Text)
 	var t db.TelThread
 	if err == nil {
-		t, _, err = s.sendNow(ctx, l, to, text)
+		t, _, err = s.sendNow(ctx, l, to, text, "")
 	}
 	if err != nil {
 		s.log.Warn("approved sms not sent", "approval", r.ItemID, "error", errName(err))
@@ -184,7 +189,7 @@ func (s *Service) approvedFailed(ctx context.Context, p db.TelPending, cause err
 	if err == nil {
 		if !errors.Is(cause, ErrPartial) {
 			m := telephony.Message{Direction: telephony.Out, From: l.Number, To: p.Peer, Text: p.Text, At: s.now()}
-			if _, err := s.ingestAs(ctx, l, m, "sent", StatusFailed); err != nil {
+			if _, err := s.ingestAs(ctx, l, m, storing{source: "sent", status: unsentStatus(cause)}); err != nil {
 				s.log.Warn("failed sms not recorded", "line", l.ID)
 			}
 		}
@@ -206,6 +211,13 @@ func (s *Service) approvedFailed(ctx context.Context, p db.TelPending, cause err
 		s.log.Warn("numbers inbox message failed", "line", p.LineID)
 	}
 	return thread
+}
+
+func unsentStatus(cause error) string {
+	if errors.Is(cause, ErrUnsure) {
+		return StatusUnsure
+	}
+	return StatusFailed
 }
 
 func failReason(err error) string {
@@ -300,7 +312,7 @@ func (s *Service) Draft(ctx context.Context, threadID string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	msgs := d.Messages
+	msgs := slices.DeleteFunc(d.Messages, func(m SmsMessage) bool { return m.Reason == BlockedByOwner })
 	if len(msgs) > draftWindow {
 		msgs = msgs[len(msgs)-draftWindow:]
 	}

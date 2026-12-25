@@ -146,7 +146,6 @@ var Builtin = []Def{
 	{Key: "numbers.blockSpam", Kind: Bool, Default: "true", Group: "numbers", Owner: true},
 	{Key: "numbers.stopAtCents", Kind: Int, Default: "0", Min: 0, Max: 100_000_000, Group: "numbers", Owner: true},
 	{Key: "numbers.stopAtMessages", Kind: Int, Default: "0", Min: 0, Max: 1_000_000, Group: "numbers", Owner: true},
-	{Key: "calls.voicemail", Kind: Bool, Default: "true", Group: "calls", Owner: true},
 	{Key: "calls.record", Kind: Enum, Default: "manual", Options: []string{"manual", "waits", "every"}, Group: "calls", Owner: true},
 	{Key: "calls.recordStart", Kind: Enum, Default: "after", Options: []string{"after", "once"}, Group: "calls", Owner: true},
 	{Key: "calls.noticeLanguage", Kind: Enum, Default: "en", Options: []string{"de", "en", "es", "fr", "pl", "ru", "uk"}, Group: "calls", Owner: true},

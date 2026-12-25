@@ -38,6 +38,11 @@ type CallNotice struct {
 	Version int           `json:"version" doc:"The version of the text to agree to"`
 	Own     bool          `json:"own" doc:"The owner recorded a phrase"`
 	Phrases []PhraseTexts `json:"phrases"`
+
+	ChangedAt int64  `json:"changedAt,omitempty" doc:"When the owner last turned it on or off"`
+	Language  string `json:"language" doc:"The language of the ready-made phrase"`
+	Kind      string `json:"kind" enum:"recorded,transcribed" doc:"Which ready-made phrase is played now"`
+	Start     string `json:"start" enum:"after,once" doc:"Whether the recording starts after the phrase or together with it"`
 }
 
 type CallNoticeInput struct {
@@ -68,7 +73,16 @@ func (s *Service) ownPhrase(ctx context.Context) []int16 {
 }
 
 func (s *Service) Notice(ctx context.Context) CallNotice {
-	out := CallNotice{Scope: s.noticeScope(ctx), Version: NoticeVersion, Own: len(s.ownPhrase(ctx)) > 0, Phrases: []PhraseTexts{}}
+	out := CallNotice{Scope: s.noticeScope(ctx), Version: NoticeVersion, Own: len(s.ownPhrase(ctx)) > 0, Phrases: []PhraseTexts{}, Language: s.setting(ctx, KeyNoticeLanguage), Kind: "recorded", Start: "after"}
+	if s.noticeKind(ctx) == notice.Transcribed {
+		out.Kind = "transcribed"
+	}
+	if s.setting(ctx, KeyRecordStart) == StartOnce {
+		out.Start = StartOnce
+	}
+	if c, err := s.st.Q.CallNoticeChoice(ctx); err == nil {
+		out.ChangedAt = c.At
+	}
 	for _, l := range notice.Languages() {
 		out.Phrases = append(out.Phrases, PhraseTexts{Language: l, Recorded: notice.Text(l, notice.Recorded), Transcribed: notice.Text(l, notice.Transcribed)})
 	}

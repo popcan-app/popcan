@@ -9,6 +9,7 @@ import (
 	wire "github.com/popcan-app/contracts/calls"
 
 	"github.com/popcan-app/popcan/internal/calls"
+	"github.com/popcan-app/popcan/internal/chatref"
 	"github.com/popcan-app/popcan/internal/signals"
 	"github.com/popcan-app/popcan/internal/signin"
 	"github.com/popcan-app/popcan/internal/work"
@@ -48,7 +49,7 @@ func codeCallTool(d Deps) Tool {
 			if err != nil {
 				return Result{}, err
 			}
-			got, number, err := d.Calls.WaitForTask(ctx, calls.WaitInput{Line: in.Line, Mode: in.Mode, From: in.From}, calls.ForTask{Work: w.ID, App: t.App, Site: t.Label})
+			got, number, err := d.Calls.WaitForTask(ctx, calls.WaitInput{Line: in.Line, Mode: in.Mode, From: in.From}, calls.ForTask{Work: w.ID, App: t.App, Site: t.Label, Chat: chatref.Chat(ctx), Title: w.Label})
 			if err != nil {
 				return Result{}, err
 			}

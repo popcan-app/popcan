@@ -33,6 +33,8 @@ type recorder struct {
 	f     *os.File
 	wav   *audio.WAV
 	peaks *audio.Peaks
+	// apart are the peaks of the other side and of the owner's.
+	apart [2]*audio.Peaks
 	buf   [2][]int16
 	err   error
 }
@@ -60,6 +62,7 @@ func (s *Service) newRecorder(id, kind string, limit time.Duration, apart bool) 
 	}
 	max := int64(limit / time.Second * voice.SampleRate)
 	r.peaks = audio.NewPeaks(peakBars)
+	r.apart = [2]*audio.Peaks{audio.NewPeaks(peakBars), audio.NewPeaks(peakBars)}
 	if s.dir == "" || !validID(id) {
 		r.err = ErrInvalid
 		return r
@@ -106,6 +109,12 @@ func (r *recorder) add(side int, pcm []int16) {
 				a, b = b, a
 			}
 			mixed = interleave(a, b)
+			for i, pcm := range [2][]int16{a, b} {
+				if pcm == nil {
+					pcm = make([]int16, voice.FrameSamples)
+				}
+				r.apart[i].Add(pcm)
+			}
 		}
 		r.err = r.wav.Write(mixed)
 	}
@@ -175,9 +184,14 @@ func (s *Service) saveMedia(ctx context.Context, id string, r *recorder) {
 		return
 	}
 	peaks, _ := json.Marshal(r.peaks.Values())
+	apart := ""
+	if r.sides == 2 {
+		b, _ := json.Marshal([2][]float64{r.apart[0].Values(), r.apart[1].Values()})
+		apart = string(b)
+	}
 	write := s.transcribing(ctx)
 	err := s.st.Tx(ctx, func(q *db.Queries) error {
-		kept, err := q.CallLogSetMedia(ctx, db.CallLogSetMediaParams{Media: r.kind, MediaSeconds: (n + voice.SampleRate - 1) / voice.SampleRate, MediaBytes: 44 + n*2*r.sides, MediaSides: r.sides, Peaks: string(peaks), ID: id})
+		kept, err := q.CallLogSetMedia(ctx, db.CallLogSetMediaParams{Media: r.kind, MediaSeconds: (n + voice.SampleRate - 1) / voice.SampleRate, MediaBytes: 44 + n*2*r.sides, MediaSides: r.sides, Peaks: string(peaks), SidePeaks: apart, ID: id})
 		if err == nil && kept == 0 {
 			err = ErrNotFound
 		}
@@ -200,6 +214,8 @@ type CallMedia struct {
 	Peaks   []float64 `json:"peaks"`
 	Heard   bool      `json:"heard"`
 	Sides   int       `json:"sides" doc:"2 when each side can be played alone"`
+	Them    []float64 `json:"them,omitempty" doc:"The peaks of the other side alone"`
+	You     []float64 `json:"you,omitempty" doc:"The peaks of your side alone"`
 	// StartMissed means that the other side spoke before the recording was allowed to start.
 	StartMissed bool `json:"startMissed,omitempty" doc:"The other side spoke before the recording started"`
 }
@@ -219,6 +235,10 @@ type CallRecord struct {
 	Reason        string     `json:"reason,omitempty" enum:"hangup,remote,declined,missed,voicemail,cancelled,busy,rejected,unanswered,lost,silent,limit,signedout,failed,certificate,encryption,forbidden,notfound,unreachable" doc:"Why a call through Popcan ended; the last five say why the SIP server did not take a dialled one"`
 	Blocked       bool       `json:"blocked"`
 	Media         *CallMedia `json:"media,omitempty"`
+
+	Waited bool      `json:"waited,omitempty" doc:"It came to a wait for a code; the code may be in its number or its words"`
+	Task   *CallTask `json:"task,omitempty" doc:"The task its code was given to"`
+	Unseen bool      `json:"unseen,omitempty" doc:"A missed call or voicemail the owner has not seen"`
 
 	Notice string `json:"notice,omitempty" enum:"played,failed" doc:"Whether the other side was told that the call is recorded"`
 
@@ -247,10 +267,19 @@ func (s *Service) toCall(r db.TelCall, names map[string]string, blocked map[stri
 		ID: r.ID, Line: r.LineID, Peer: r.Peer, Name: name, Direction: r.Direction, Status: r.Status, Duration: int(r.Duration),
 		At: r.At, Source: r.Source, HandledBy: r.HandledBy, BlockedReason: r.BlockedReason, Reason: r.Reason, Blocked: blocked[r.Peer] || blocked[telephony.Normalize(r.Peer)], Notice: r.Notice,
 	}
+	c.Waited = r.Wait != ""
+	c.Unseen = r.Seen == 0 && !c.Waited && r.Direction == "in" && (r.Status == "missed" || r.Status == "voicemail")
+	if r.TaskTitle != "" {
+		c.Task = &CallTask{Chat: r.Task, Title: r.TaskTitle}
+	}
 	if r.Media != "" {
 		m := &CallMedia{Kind: r.Media, Seconds: int(r.MediaSeconds), Peaks: []float64{}, Heard: r.Heard == 1, Sides: int(r.MediaSides), StartMissed: r.StartMissed == 1}
 		if len(r.Peaks) < 16<<10 {
 			_ = json.Unmarshal([]byte(r.Peaks), &m.Peaks)
+		}
+		var apart [2][]float64
+		if r.SidePeaks != "" && len(r.SidePeaks) < 32<<10 && json.Unmarshal([]byte(r.SidePeaks), &apart) == nil {
+			m.Them, m.You = apart[0], apart[1]
 		}
 		c.Media = m
 	}

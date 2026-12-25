@@ -1433,6 +1433,7 @@ type TelAccount struct {
 	SpendCurrency   string
 	BalanceAt       int64
 	CallsAt         int64
+	HookAt          int64
 }
 
 type TelBlocked struct {
@@ -1463,6 +1464,10 @@ type TelCall struct {
 	Notice        string
 	StartMissed   int64
 	MediaSides    int64
+	Seen          int64
+	Task          string
+	TaskTitle     string
+	SidePeaks     string
 }
 
 type TelLine struct {
@@ -1480,19 +1485,20 @@ type TelLine struct {
 }
 
 type TelMessage struct {
-	Seq       int64
-	ID        string
-	ThreadID  string
-	Direction string
-	Text      string
-	Code      string
-	Lure      int64
-	RemoteID  string
-	Source    string
-	At        int64
-	CreatedAt int64
-	Blocked   int64
-	Status    string
+	Seq           int64
+	ID            string
+	ThreadID      string
+	Direction     string
+	Text          string
+	Code          string
+	Lure          int64
+	RemoteID      string
+	Source        string
+	At            int64
+	CreatedAt     int64
+	Status        string
+	BlockedReason string
+	Folded        string
 }
 
 type TelPending struct {

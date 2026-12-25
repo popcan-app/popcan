@@ -89,6 +89,13 @@ func (e *env) trunk(t *testing.T, in SipTrunkInput) SipTrunk {
 	return tr
 }
 
+func (e *env) silent(t *testing.T, line string) {
+	t.Helper()
+	if _, err := e.svc.SetRoute(t.Context(), line, CallRouteInput{Voicemail: false}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func waitFor(t *testing.T, what string, f func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
@@ -373,7 +380,7 @@ func TestVoicemailOffMissed(t *testing.T) {
 	t.Parallel()
 	e := setup(t)
 	tr := e.trunk(t, SipTrunkInput{})
-	e.set.set(KeyVoicemail, "false")
+	e.silent(t, tr.Line)
 	o := newOffer(tr.ID, caller("+15550142"), "x")
 	e.phone.in <- o
 	waitFor(t, "reject", func() bool { return o.rejection() != 0 })

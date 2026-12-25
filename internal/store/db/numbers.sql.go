@@ -10,7 +10,7 @@ import (
 )
 
 const telAccountByHook = `-- name: TelAccountByHook :one
-SELECT id, provider, name, account, secret_id, public_key, hook_id, error, checked_at, created_at, balance, balance_currency, month_spend, spend_currency, balance_at, calls_at FROM tel_accounts WHERE hook_id = ?
+SELECT id, provider, name, account, secret_id, public_key, hook_id, error, checked_at, created_at, balance, balance_currency, month_spend, spend_currency, balance_at, calls_at, hook_at FROM tel_accounts WHERE hook_id = ?
 `
 
 func (q *Queries) TelAccountByHook(ctx context.Context, hookID string) (TelAccount, error) {
@@ -33,6 +33,7 @@ func (q *Queries) TelAccountByHook(ctx context.Context, hookID string) (TelAccou
 		&i.SpendCurrency,
 		&i.BalanceAt,
 		&i.CallsAt,
+		&i.HookAt,
 	)
 	return i, err
 }
@@ -61,7 +62,7 @@ func (q *Queries) TelAccountDelete(ctx context.Context, id string) (int64, error
 }
 
 const telAccountGet = `-- name: TelAccountGet :one
-SELECT id, provider, name, account, secret_id, public_key, hook_id, error, checked_at, created_at, balance, balance_currency, month_spend, spend_currency, balance_at, calls_at FROM tel_accounts WHERE id = ?
+SELECT id, provider, name, account, secret_id, public_key, hook_id, error, checked_at, created_at, balance, balance_currency, month_spend, spend_currency, balance_at, calls_at, hook_at FROM tel_accounts WHERE id = ?
 `
 
 func (q *Queries) TelAccountGet(ctx context.Context, id string) (TelAccount, error) {
@@ -84,8 +85,23 @@ func (q *Queries) TelAccountGet(ctx context.Context, id string) (TelAccount, err
 		&i.SpendCurrency,
 		&i.BalanceAt,
 		&i.CallsAt,
+		&i.HookAt,
 	)
 	return i, err
+}
+
+const telAccountHooked = `-- name: TelAccountHooked :exec
+UPDATE tel_accounts SET hook_at = ?1 WHERE id = ?2 AND hook_at < ?1 - 3600
+`
+
+type TelAccountHookedParams struct {
+	At int64
+	ID string
+}
+
+func (q *Queries) TelAccountHooked(ctx context.Context, arg TelAccountHookedParams) error {
+	_, err := q.db.ExecContext(ctx, telAccountHooked, arg.At, arg.ID)
+	return err
 }
 
 const telAccountInsert = `-- name: TelAccountInsert :exec
@@ -118,7 +134,7 @@ func (q *Queries) TelAccountInsert(ctx context.Context, arg TelAccountInsertPara
 }
 
 const telAccountList = `-- name: TelAccountList :many
-SELECT id, provider, name, account, secret_id, public_key, hook_id, error, checked_at, created_at, balance, balance_currency, month_spend, spend_currency, balance_at, calls_at FROM tel_accounts ORDER BY created_at, id LIMIT 50
+SELECT id, provider, name, account, secret_id, public_key, hook_id, error, checked_at, created_at, balance, balance_currency, month_spend, spend_currency, balance_at, calls_at, hook_at FROM tel_accounts ORDER BY created_at, id LIMIT 50
 `
 
 func (q *Queries) TelAccountList(ctx context.Context) ([]TelAccount, error) {
@@ -147,6 +163,7 @@ func (q *Queries) TelAccountList(ctx context.Context) ([]TelAccount, error) {
 			&i.SpendCurrency,
 			&i.BalanceAt,
 			&i.CallsAt,
+			&i.HookAt,
 		); err != nil {
 			return nil, err
 		}
@@ -279,8 +296,18 @@ func (q *Queries) TelBlockedList(ctx context.Context) ([]string, error) {
 	return items, nil
 }
 
+const telBlockedPrune = `-- name: TelBlockedPrune :exec
+DELETE FROM tel_messages WHERE seq IN (
+  SELECT seq FROM tel_messages WHERE blocked_reason != '' ORDER BY seq DESC LIMIT -1 OFFSET ?1)
+`
+
+func (q *Queries) TelBlockedPrune(ctx context.Context, keep int64) error {
+	_, err := q.db.ExecContext(ctx, telBlockedPrune, keep)
+	return err
+}
+
 const telCallInsert = `-- name: TelCallInsert :execrows
-INSERT INTO tel_calls (id, line_id, peer, direction, status, duration, remote_id, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO tel_calls (id, line_id, peer, direction, status, duration, remote_id, at, seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT DO NOTHING
 `
 
@@ -293,6 +320,7 @@ type TelCallInsertParams struct {
 	Duration  int64
 	RemoteID  string
 	At        int64
+	Seen      int64
 }
 
 func (q *Queries) TelCallInsert(ctx context.Context, arg TelCallInsertParams) (int64, error) {
@@ -305,6 +333,7 @@ func (q *Queries) TelCallInsert(ctx context.Context, arg TelCallInsertParams) (i
 		arg.Duration,
 		arg.RemoteID,
 		arg.At,
+		arg.Seen,
 	)
 	if err != nil {
 		return 0, err
@@ -313,7 +342,7 @@ func (q *Queries) TelCallInsert(ctx context.Context, arg TelCallInsertParams) (i
 }
 
 const telCallList = `-- name: TelCallList :many
-SELECT id, line_id, peer, direction, status, duration, remote_id, at, source, handled_by, blocked_reason, media, media_seconds, media_bytes, peaks, heard, reason, wait, wait_answered, notice, start_missed, media_sides FROM tel_calls WHERE CAST(?1 AS INTEGER) = 1 OR wait = '' ORDER BY at DESC, id DESC LIMIT ?2
+SELECT id, line_id, peer, direction, status, duration, remote_id, at, source, handled_by, blocked_reason, media, media_seconds, media_bytes, peaks, heard, reason, wait, wait_answered, notice, start_missed, media_sides, seen, task, task_title, side_peaks FROM tel_calls WHERE CAST(?1 AS INTEGER) = 1 OR wait = '' ORDER BY at DESC, id DESC LIMIT ?2
 `
 
 type TelCallListParams struct {
@@ -353,6 +382,10 @@ func (q *Queries) TelCallList(ctx context.Context, arg TelCallListParams) ([]Tel
 			&i.Notice,
 			&i.StartMissed,
 			&i.MediaSides,
+			&i.Seen,
+			&i.Task,
+			&i.TaskTitle,
+			&i.SidePeaks,
 		); err != nil {
 			return nil, err
 		}
@@ -401,7 +434,7 @@ func (q *Queries) TelContactPhones(ctx context.Context) ([]TelContactPhonesRow, 
 
 const telHasOutgoing = `-- name: TelHasOutgoing :one
 SELECT COUNT(*) FROM tel_messages m JOIN tel_threads t ON t.id = m.thread_id
-WHERE t.peer = ? AND m.direction = 'out'
+WHERE t.peer = ? AND m.direction = 'out' AND m.status != 'failed'
 `
 
 func (q *Queries) TelHasOutgoing(ctx context.Context, peer string) (int64, error) {
@@ -647,25 +680,35 @@ func (q *Queries) TelMessageCount(ctx context.Context) (int64, error) {
 	return count, err
 }
 
+const telMessageDelete = `-- name: TelMessageDelete :exec
+DELETE FROM tel_messages WHERE id = ?
+`
+
+func (q *Queries) TelMessageDelete(ctx context.Context, id string) error {
+	_, err := q.db.ExecContext(ctx, telMessageDelete, id)
+	return err
+}
+
 const telMessageInsert = `-- name: TelMessageInsert :execrows
-INSERT INTO tel_messages (id, thread_id, direction, text, code, lure, remote_id, source, at, created_at, blocked, status)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO tel_messages (id, thread_id, direction, text, code, lure, remote_id, source, at, created_at, blocked_reason, status, folded)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT DO NOTHING
 `
 
 type TelMessageInsertParams struct {
-	ID        string
-	ThreadID  string
-	Direction string
-	Text      string
-	Code      string
-	Lure      int64
-	RemoteID  string
-	Source    string
-	At        int64
-	CreatedAt int64
-	Blocked   int64
-	Status    string
+	ID            string
+	ThreadID      string
+	Direction     string
+	Text          string
+	Code          string
+	Lure          int64
+	RemoteID      string
+	Source        string
+	At            int64
+	CreatedAt     int64
+	BlockedReason string
+	Status        string
+	Folded        string
 }
 
 func (q *Queries) TelMessageInsert(ctx context.Context, arg TelMessageInsertParams) (int64, error) {
@@ -680,13 +723,37 @@ func (q *Queries) TelMessageInsert(ctx context.Context, arg TelMessageInsertPara
 		arg.Source,
 		arg.At,
 		arg.CreatedAt,
-		arg.Blocked,
+		arg.BlockedReason,
 		arg.Status,
+		arg.Folded,
 	)
 	if err != nil {
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const telMessageOnLine = `-- name: TelMessageOnLine :one
+SELECT m.direction, m.status, t.line_id, t.peer FROM tel_messages m JOIN tel_threads t ON t.id = m.thread_id WHERE m.id = ?
+`
+
+type TelMessageOnLineRow struct {
+	Direction string
+	Status    string
+	LineID    string
+	Peer      string
+}
+
+func (q *Queries) TelMessageOnLine(ctx context.Context, id string) (TelMessageOnLineRow, error) {
+	row := q.db.QueryRowContext(ctx, telMessageOnLine, id)
+	var i TelMessageOnLineRow
+	err := row.Scan(
+		&i.Direction,
+		&i.Status,
+		&i.LineID,
+		&i.Peer,
+	)
+	return i, err
 }
 
 const telMessagePrune = `-- name: TelMessagePrune :exec
@@ -699,18 +766,20 @@ func (q *Queries) TelMessagePrune(ctx context.Context, limit int64) error {
 }
 
 const telMessages = `-- name: TelMessages :many
-SELECT seq, id, thread_id, direction, text, code, lure, remote_id, source, at, created_at, blocked, status FROM (
-  SELECT seq, id, thread_id, direction, text, code, lure, remote_id, source, at, created_at, blocked, status FROM tel_messages WHERE thread_id = ? ORDER BY at DESC, seq DESC LIMIT ?
+SELECT seq, id, thread_id, direction, text, code, lure, remote_id, source, at, created_at, status, blocked_reason, folded FROM (
+  SELECT seq, id, thread_id, direction, text, code, lure, remote_id, source, at, created_at, status, blocked_reason, folded FROM tel_messages WHERE thread_id = ?1
+    AND (CAST(?2 AS INTEGER) = 1 OR blocked_reason != 'blocked') ORDER BY at DESC, seq DESC LIMIT ?3
 ) ORDER BY at, seq
 `
 
 type TelMessagesParams struct {
 	ThreadID string
-	Limit    int64
+	Refused  int64
+	Lim      int64
 }
 
 func (q *Queries) TelMessages(ctx context.Context, arg TelMessagesParams) ([]TelMessage, error) {
-	rows, err := q.db.QueryContext(ctx, telMessages, arg.ThreadID, arg.Limit)
+	rows, err := q.db.QueryContext(ctx, telMessages, arg.ThreadID, arg.Refused, arg.Lim)
 	if err != nil {
 		return nil, err
 	}
@@ -730,8 +799,9 @@ func (q *Queries) TelMessages(ctx context.Context, arg TelMessagesParams) ([]Tel
 			&i.Source,
 			&i.At,
 			&i.CreatedAt,
-			&i.Blocked,
 			&i.Status,
+			&i.BlockedReason,
+			&i.Folded,
 		); err != nil {
 			return nil, err
 		}
@@ -1109,7 +1179,7 @@ func (q *Queries) TelThreadByPeer(ctx context.Context, arg TelThreadByPeerParams
 }
 
 const telThreadCount = `-- name: TelThreadCount :one
-SELECT COUNT(*) FROM tel_threads
+SELECT COUNT(*) FROM tel_threads WHERE last_at > 0
 `
 
 func (q *Queries) TelThreadCount(ctx context.Context) (int64, error) {
@@ -1129,6 +1199,24 @@ func (q *Queries) TelThreadDelete(ctx context.Context, id string) (int64, error)
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const telThreadForBlocked = `-- name: TelThreadForBlocked :one
+INSERT INTO tel_threads (id, line_id, peer, last_at) VALUES (?, ?, ?, 0)
+ON CONFLICT (line_id, peer) DO UPDATE SET last_at = tel_threads.last_at RETURNING id
+`
+
+type TelThreadForBlockedParams struct {
+	ID     string
+	LineID string
+	Peer   string
+}
+
+func (q *Queries) TelThreadForBlocked(ctx context.Context, arg TelThreadForBlockedParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, telThreadForBlocked, arg.ID, arg.LineID, arg.Peer)
+	var id string
+	err := row.Scan(&id)
+	return id, err
 }
 
 const telThreadGet = `-- name: TelThreadGet :one
@@ -1154,7 +1242,7 @@ func (q *Queries) TelThreadGet(ctx context.Context, id string) (TelThread, error
 
 const telThreadList = `-- name: TelThreadList :many
 SELECT id, line_id, peer, last_text, last_dir, last_at, unread, has_code, lure FROM tel_threads
-WHERE (CAST(?1 AS TEXT) = '' OR line_id = ?1)
+WHERE last_at > 0 AND (CAST(?1 AS TEXT) = '' OR line_id = ?1)
   AND (last_at < ?2 OR (last_at = ?2 AND id < ?3))
 ORDER BY last_at DESC, id DESC
 LIMIT ?4

@@ -62,7 +62,7 @@ func TestSpendSurvivesDeletion(t *testing.T) {
 	if !e.svc.paused(ctx) {
 		t.Fatal("releasing the line re-opened sending")
 	}
-	if err := e.svc.Disconnect(ctx, acc.ID); err != nil {
+	if err := e.svc.Disconnect(ctx, acc.ID, false); err != nil {
 		t.Fatal(err)
 	}
 	u, err := e.svc.Usage(ctx)

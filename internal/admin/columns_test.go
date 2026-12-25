@@ -73,6 +73,7 @@ var kept = map[string]string{
 	"tasks.hook":                     "a setting or a public address",
 	"tasks.source_key":               "a name to look a row up by",
 	"tasks.token_id":                 "the id of a token, never its value",
+	"tel_accounts.hook_at":           "when the webhook was last called",
 	"tel_accounts.public_key":        "a public key",
 	"tel_accounts.secret_id":         "ids of entries in Stash, whose values stay sealed",
 	"tel_pending.token_id":           "the id of a token, never its value",

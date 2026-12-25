@@ -3622,6 +3622,26 @@ The owner approved the drawn screens; the details here follow their written reco
 - **Not built**: more time for the other kinds, the card a payment uses (the server does not know it), and which of several open windows answered, only the place in the panel.
 - **Not verified**: the panel in a browser, a real provider, a real mailbox and a real phone.
 
+## 333. Messages and calls in one list (2026-12-25, amends 81, 282, 289)
+
+The owner approved the drawn screens on 2026-12-25; the details here were decided by the agent and may be revisited.
+
+- **One row for each other number on each line**, not one for a person over all lines: it stays clear which number a reply comes from. The list is `conversations-list`, joined in the server, because two lists read in parts would come in the wrong order. It is read from the present tables: a table of its own would have to be kept in step with five ways in which messages and calls come and go. With 100 000 messages and 20 000 calls a page takes about 0.1 to 0.4 seconds.
+- **A filter shows the event that fits**, sorts by it, and the conversation opens at it. Blocked numbers and likely spam stand only in the filter Blocked and in searches.
+- **SMS of blocked numbers are kept**, because a lost code cannot be brought back: without a notice, not unread, never shown to agents, not in the list of codes. At most 1000 blocked messages stay, so that a flood does not push out the others.
+- **A code is not repeated in the list.** The preview of the newest message is what the list of SMS always showed. A message with a code that a filter or a search finds has no text there, and a call of a wait has no words.
+- **Unread is one count**: SMS not read, missed calls and voicemail not seen. Calls from before the change count as seen, except voicemail nobody heard, and so do calls a new provider account lists from before it was connected.
+- **Deleting a conversation takes the messages**, and the calls only when asked.
+- **A wait that ran out is listed for an hour**, in memory like the open ones. Opening it again keeps its task. It does not end by itself once the task has a code, since the site may refuse the code and call again.
+- **Stop waiting asks nothing and hangs up**, also a call that still rings for the wait. A call somebody took goes on.
+- **A code can be given after the wait ran out** while the task is there, since the call may last longer than the wait. It names its call, so the history says which task it went to.
+- **Voicemail is a switch of each line**; the general one is gone, and where it was off all lines are off.
+- **Send again replaces the message** that failed, went out in part or may have been sent. Two presses send once.
+- **A disconnected provider takes the SIP accounts of its lines along when the owner's tick says so.** The API does it only when asked; the tick, on at first, belongs to the panel.
+- **Kept as they were**: calls are recorded on a press at first, one switch covers hidden callers, forged numbers and phishing SMS, and the question about cost is asked by the device connection for every dialled number, so the card is the place for it.
+- **Not built**: starting the model of live captions again during a call, so the panel should not offer it, and opening another sound port in the firewall of the host from the panel, which belongs to `host/`.
+- **Not verified**: the panel in a browser, real providers and real calls.
+
 ## 335. popcan.app as a whole, the first setup and the sign-in (2026-12-25, amends 162, 274, 286)
 
 The owner approved the drawn screens on 2026-12-25 and decided the first two points; the other details were decided by the agent, mostly as the drawings recommended, and may be revisited.

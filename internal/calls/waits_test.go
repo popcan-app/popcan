@@ -166,7 +166,7 @@ func TestCallsThatAreNotForTheWait(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			e, tr, _, codes := waiting(t, c.in, ForTask{Work: "w_1"})
-			e.set.set(KeyVoicemail, "false")
+			e.silent(t, tr.Line)
 			e.set.set(KeyBlockSpam, c.spam)
 			o := newOffer(tr.ID, c.from, "x")
 			e.phone.in <- o
@@ -190,7 +190,7 @@ func TestACallThatFitsTwoWaitsIsNobodys(t *testing.T) {
 	if _, err := e.svc.OpenWait(t.Context(), WaitInput{Line: tr.Line, Mode: "number"}, ForTask{Work: "w_2"}); err != nil {
 		t.Fatal(err)
 	}
-	e.set.set(KeyVoicemail, "false")
+	e.silent(t, tr.Line)
 	o := newOffer(tr.ID, caller("+15550199"), "x")
 	e.phone.in <- o
 	waitFor(t, "reject", func() bool { return o.rejection() != 0 })
@@ -213,11 +213,11 @@ func TestWaitsHaveLimits(t *testing.T) {
 		t.Error(err)
 	}
 	for _, code := range []string{"12", "1234567890123", "12.34", "\u0661\u0662\u0663", ""} {
-		if err := e.svc.GiveCode(ctx, w.ID, code); !errors.Is(err, ErrInvalid) {
+		if err := e.svc.GiveCode(ctx, w.ID, "", code); !errors.Is(err, ErrInvalid) {
 			t.Errorf("%q: %v", code, err)
 		}
 	}
-	if err := e.svc.GiveCode(ctx, w.ID, "48 29-13"); err != nil {
+	if err := e.svc.GiveCode(ctx, w.ID, "", "48 29-13"); err != nil {
 		t.Fatal(err)
 	}
 	if c := <-codes; c.Code != "482913" || c.Work != "w_1" {
@@ -227,7 +227,7 @@ func TestWaitsHaveLimits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := e.svc.GiveCode(ctx, mine.ID, "482913"); !errors.Is(err, ErrNotFound) {
+	if err := e.svc.GiveCode(ctx, mine.ID, "", "482913"); !errors.Is(err, ErrNotFound) {
 		t.Fatal("a code was given to a wait without a task", err)
 	}
 	for i := len(e.svc.Waits().Items); i < wire.MaxWaits; i++ {
@@ -245,7 +245,7 @@ func TestWaitsHaveLimits(t *testing.T) {
 	if l := e.svc.Waits(); len(l.Items) != 0 {
 		t.Fatalf("%+v", l)
 	}
-	if err := e.svc.GiveCode(ctx, mine.ID, "482913"); !errors.Is(err, ErrNotFound) {
+	if err := e.svc.GiveCode(ctx, mine.ID, "", "482913"); !errors.Is(err, ErrNotFound) {
 		t.Fatal(err)
 	}
 }

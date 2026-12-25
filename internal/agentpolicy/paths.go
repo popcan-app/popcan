@@ -74,6 +74,7 @@ func OfScope(scope string) (Act, bool) {
 var steps = map[string]Act{
 	"calendar-delete":            Delete,
 	"calls-delete":               OwnerOnly,
+	"conversations-delete":       OwnerOnly,
 	"calls-trunks-delete":        OwnerOnly,
 	"contacts-delete":            Delete,
 	"contacts-merge":             Delete,

@@ -32,6 +32,8 @@ func apiErr(err error) error {
 		return huma.Error422UnprocessableEntity("the provider refused these credentials")
 	case errors.Is(err, ErrUnsure):
 		return huma.Error502BadGateway("the message may have been sent; check with the provider before sending it again")
+	case errors.Is(err, ErrResending):
+		return huma.Error409Conflict("the message is being sent again")
 	case errors.Is(err, ErrSend):
 		return huma.Error502BadGateway("the provider did not take the message")
 	case errors.Is(err, ErrForbidden):
@@ -127,12 +129,16 @@ func Register(s *api.Server, svc *Service, origin Origin) {
 			}
 			return &struct{ Body NumbersAccount }{Body: a}, nil
 		})
-	api.Register(s, op("numbers-accounts-delete", http.MethodDelete, "/api/v1/numbers/accounts/{id}", "Disconnect a provider: its lines, messages and Stash entry go", "numbers.write"),
-		func(ctx context.Context, in *idIn) (*struct{}, error) {
+	api.Register(s, op("numbers-accounts-delete", http.MethodDelete, "/api/v1/numbers/accounts/{id}", "Disconnect a provider: its lines, messages, calls and Stash entry go, and with sip the SIP accounts of its lines too", "numbers.write"),
+		func(ctx context.Context, in *struct {
+			ID  string `path:"id" maxLength:"40"`
+			SIP bool   `query:"sip" doc:"Remove the SIP accounts that carry the calls of its lines too; without it they stay and have no line"`
+		},
+		) (*struct{}, error) {
 			if err := ownerOnly(ctx); err != nil {
 				return nil, err
 			}
-			return &struct{}{}, apiErr(svc.Disconnect(ctx, in.ID))
+			return &struct{}{}, apiErr(svc.Disconnect(ctx, in.ID, in.SIP))
 		})
 	api.Register(s, op("numbers-lines-update", http.MethodPut, "/api/v1/numbers/lines/{id}", "Rename a line, change its colour, turn it on or off", "numbers.write"),
 		func(ctx context.Context, in *struct {
@@ -190,7 +196,7 @@ func Register(s *api.Server, svc *Service, origin Origin) {
 			}
 			return &struct{}{}, apiErr(svc.DeleteThread(ctx, in.ID))
 		})
-	api.Register(s, op("numbers-block", http.MethodPost, "/api/v1/numbers/blocked", "Block or unblock a number; SMS from it are dropped", "numbers.write"),
+	api.Register(s, op("numbers-block", http.MethodPost, "/api/v1/numbers/blocked", "Block or unblock a number; SMS from it are put aside, unread and in no notice, and its calls refused", "numbers.write"),
 		func(ctx context.Context, in *struct {
 			Body struct {
 				Number  string `json:"number" maxLength:"64"`

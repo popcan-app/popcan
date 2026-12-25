@@ -19,6 +19,10 @@ SELECT * FROM call_trunks ORDER BY created_at, account_id LIMIT 32;
 -- name: CallTrunkCount :one
 SELECT COUNT(*) FROM call_trunks;
 
+-- name: CallTrunksOfAccount :many
+SELECT t.account_id FROM call_trunks t JOIN tel_lines l ON l.id = t.line_id
+WHERE l.account_id = sqlc.arg(account_id) AND t.account_id != l.account_id ORDER BY t.account_id LIMIT 200;
+
 -- name: CallTrunkByLine :one
 SELECT * FROM call_trunks WHERE line_id = ?;
 
@@ -41,10 +45,13 @@ UPDATE tel_calls SET wait_answered = 1 WHERE tel_calls.id = sqlc.arg(id)
 UPDATE tel_calls SET status = ?, duration = ?, handled_by = ?, reason = ? WHERE id = ?;
 
 -- name: CallLogSetMedia :execrows
-UPDATE tel_calls SET media = ?, media_seconds = ?, media_bytes = ?, media_sides = ?, peaks = ? WHERE id = ?;
+UPDATE tel_calls SET media = ?, media_seconds = ?, media_bytes = ?, media_sides = ?, peaks = ?, side_peaks = ? WHERE id = ?;
 
 -- name: CallLogSetNotice :exec
 UPDATE tel_calls SET notice = ?, start_missed = ? WHERE id = ?;
+
+-- name: CallLogSetTask :execrows
+UPDATE tel_calls SET task = ?, task_title = ? WHERE id = ? AND wait = ? AND wait != '';
 
 -- name: CallLogGet :one
 SELECT * FROM tel_calls WHERE id = ?;
@@ -69,13 +76,13 @@ ORDER BY at DESC, id DESC LIMIT sqlc.arg(lim);
 SELECT COUNT(*) FROM tel_calls WHERE direction = 'in' AND status IN ('missed', 'voicemail') AND wait = '' AND at >= ?;
 
 -- name: CallLogSetHeard :execrows
-UPDATE tel_calls SET heard = 1 WHERE id = ? AND media != '';
+UPDATE tel_calls SET heard = 1, seen = 1 WHERE id = ? AND media != '';
 
 -- name: CallLogUnheard :one
 SELECT COUNT(*) FROM tel_calls WHERE media = 'voicemail' AND heard = 0;
 
 -- name: CallLogDropMedia :exec
-UPDATE tel_calls SET media = '', media_seconds = 0, media_bytes = 0, peaks = '' WHERE id = ?;
+UPDATE tel_calls SET media = '', media_seconds = 0, media_bytes = 0, peaks = '', side_peaks = '' WHERE id = ?;
 
 -- name: CallLogMediaOldest :many
 SELECT id, media_bytes, at FROM tel_calls WHERE media != '' ORDER BY at, id LIMIT 200;

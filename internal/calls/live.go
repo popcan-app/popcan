@@ -49,8 +49,10 @@ type liveCall struct {
 	holder                          holder
 	notice                          wire.Notice
 	started, answered, until, ended time.Time
-	soundings                       int
-	closing                         bool
+	// answers is when a wait answers the call if nobody else does.
+	answers   time.Time
+	soundings int
+	closing   bool
 
 	claims      chan claim
 	declined    chan struct{}
@@ -204,13 +206,16 @@ func peerOf(p voice.Party, line string) string {
 	return telephony.Normalize(p.Number)
 }
 
+// anonymous is the other number in the call history when a caller hides it.
+const anonymous = "anonymous"
+
 func (s *Service) logCall(ctx context.Context, id, line, peer, dir, status, by, blocked string) {
 	s.logWaited(ctx, "", id, line, peer, dir, status, by, blocked)
 }
 
 func (s *Service) logWaited(ctx context.Context, wait, id, line, peer, dir, status, by, blocked string) {
 	if peer == "" {
-		peer = "anonymous"
+		peer = anonymous
 	}
 	if err := s.st.Q.CallLogInsert(ctx, db.CallLogInsertParams{ID: id, LineID: line, Peer: peer, Direction: dir, Status: status, At: s.now().Unix(), HandledBy: by, BlockedReason: blocked, Wait: wait}); err != nil {
 		s.log.Warn("call log failed", "call", id)
@@ -339,10 +344,11 @@ func (s *Service) handleOffer(ctx context.Context, o voice.Offer) {
 	}
 	if answers {
 		ring = min(ring, s.waitRing)
+		s.update(c, func() { c.answers = s.now().Add(ring) })
 	}
 	ringCtx, cancelRing := context.WithTimeout(ctx, ring)
 	defer cancelRing()
-	voicemail := !waited && s.route(ctx, line.ID).Voicemail && s.on(ctx, KeyVoicemail)
+	voicemail := !waited && s.route(ctx, line.ID).Voicemail
 
 	var who claim
 	var joining voice.PanelLeg

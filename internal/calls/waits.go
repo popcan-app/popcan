@@ -15,21 +15,29 @@ import (
 )
 
 const (
-	minCode   = 3
-	maxCode   = 12
-	maxHeard  = 20
-	waitedDay = 24 * time.Hour
+	minCode  = 3
+	maxCode  = 12
+	maxHeard = 20
+	// ranOutKeep is how long a wait whose time is up is still listed.
+	ranOutKeep = time.Hour
+	waitedDay  = 24 * time.Hour
 )
 
 // WaitInput is what the owner, or a task inside a sign-in the owner answered, waits for.
 type WaitInput struct {
-	Line string `json:"line" maxLength:"64"`
-	Mode string `json:"mode" enum:"number,voice,unknown" doc:"Where the code is: in the caller's number, said by a voice, or not known"`
-	From string `json:"from,omitempty" maxLength:"64" doc:"The number that will call, when it is known"`
+	Line  string `json:"line,omitempty" maxLength:"64" doc:"Needed unless again is set"`
+	Mode  string `json:"mode,omitempty" enum:"number,voice,unknown" doc:"Where the code is: in the caller's number, said by a voice, or not known; needed unless again is set"`
+	From  string `json:"from,omitempty" maxLength:"64" doc:"The number that will call, when it is known"`
+	Again string `json:"again,omitempty" maxLength:"64" doc:"The id of a wait that ran out: the same one opens again, for its task too, and takes its place"`
 }
 
-// ForTask names the task a wait belongs to, and the app or site the code is for.
-type ForTask struct{ Work, App, Site string }
+// ForTask names the task a wait belongs to with its chat and title, and the app or site the code is for.
+type ForTask struct{ Work, App, Site, Chat, Title string }
+
+type CallTask struct {
+	Chat  string `json:"chat,omitempty" doc:"The id of its chat"`
+	Title string `json:"title"`
+}
 
 // WaitCall is a call that came to a wait. Its number may be the code, so only the owner's session sees it.
 type WaitCall struct {
@@ -37,6 +45,12 @@ type WaitCall struct {
 	At       int64  `json:"at"`
 	Number   string `json:"number,omitempty" doc:"Missing when the caller hides it"`
 	Answered bool   `json:"answered"`
+
+	State     string `json:"state" enum:"ringing,active,ended"`
+	AnswersAt int64  `json:"answersAt,omitempty" doc:"Milliseconds since 1970: when Popcan answers it while it rings"`
+	Seconds   int    `json:"seconds" doc:"How long an ended call lasted"`
+	Recorded  bool   `json:"recorded" doc:"Its sound can be played by the id of the call"`
+	Given     bool   `json:"given" doc:"The task got a code from this call"`
 }
 
 type CallWait struct {
@@ -48,7 +62,13 @@ type CallWait struct {
 	Site  string     `json:"site,omitempty"`
 	Until int64      `json:"until" doc:"Milliseconds since 1970"`
 	Calls []WaitCall `json:"calls"`
-	task  string
+
+	State  string    `json:"state" enum:"open,over" doc:"over: the time ran out; it is listed for an hour more"`
+	Opened int64     `json:"opened" doc:"Milliseconds since 1970"`
+	Task   *CallTask `json:"task,omitempty"`
+	Given  int64     `json:"given,omitempty" doc:"Milliseconds since 1970: when the task last got a code"`
+
+	task string
 }
 
 type CallWaitList struct {
@@ -62,14 +82,26 @@ type WaitCode struct {
 
 type openWait struct {
 	wire.Wait
-	app   string
-	calls []WaitCall
+	who    ForTask
+	calls  []WaitCall
+	opened int64
+	given  int64
+	over   bool
+	// done means that the task of a wait that ran out is over.
+	done bool
 }
 
 func (w *openWait) view() CallWait {
-	return CallWait{
-		ID: w.ID, Line: w.Line, Mode: string(w.Mode), From: w.From, For: string(w.For), Site: w.Site, Until: w.Until, Calls: slices.Clone(w.calls), task: w.Task,
+	out := CallWait{
+		State: "open", Opened: w.opened, Given: w.given, ID: w.ID, Line: w.Line, Mode: string(w.Mode), From: w.From, For: string(w.For), Site: w.Site, Until: w.Until, Calls: slices.Clone(w.calls), task: w.Task,
 	}
+	if w.over {
+		out.State = "over"
+	}
+	if w.Task != "" && w.who.Title != "" {
+		out.Task = &CallTask{Chat: w.who.Chat, Title: w.who.Title}
+	}
+	return out
 }
 
 // OpenWait opens a wait for the owner, or for a task when who names one. The same wait again is the open one.
@@ -80,8 +112,9 @@ func (s *Service) OpenWait(ctx context.Context, in WaitInput, who ForTask) (Call
 	}
 	w := &openWait{
 		ID: ids.New("cw_"), Line: line.ID, Mode: wire.WaitMode(in.Mode), For: wire.WaitOfOwner,
-		Task: who.Work, Site: textcap.Line(who.Site, 200), Until: s.now().Add(wire.MaxWait).UnixMilli(), app: who.App, calls: []WaitCall{},
+		Task: who.Work, Site: textcap.Line(who.Site, 200), Until: s.now().Add(wire.MaxWait).UnixMilli(), who: who, opened: s.now().UnixMilli(), calls: []WaitCall{},
 	}
+	w.who.Title = textcap.Line(who.Title, 200)
 	if who.Work != "" {
 		w.For = wire.WaitOfAgent
 	}
@@ -108,10 +141,70 @@ func (s *Service) OpenWait(ctx context.Context, in WaitInput, who ForTask) (Call
 	s.waits = append(s.waits, w)
 	out := w.view()
 	s.mu.Unlock()
-	time.AfterFunc(wire.MaxWait, func() { _ = s.CloseWait(w.ID) })
+	time.AfterFunc(wire.MaxWait, func() { s.runOut(w.ID) })
 	s.log.Info("wait for a call opened", "wait", w.ID, "line", w.Line, "mode", in.Mode)
 	s.broadcast()
 	return out, nil
+}
+
+// WaitAgain opens a wait that ran out once more, for the task it was for.
+func (s *Service) WaitAgain(ctx context.Context, id string) (CallWait, error) {
+	s.mu.Lock()
+	s.pruneWaits()
+	i := slices.IndexFunc(s.ranOut, func(w *openWait) bool { return w.ID == id })
+	if i < 0 {
+		s.mu.Unlock()
+		return CallWait{}, ErrNotFound
+	}
+	w := *s.ranOut[i]
+	s.mu.Unlock()
+	if w.done {
+		return CallWait{}, ErrTaskOver
+	}
+	out, err := s.OpenWait(ctx, WaitInput{Line: w.Line, Mode: string(w.Mode), From: w.From}, w.who)
+	if err != nil {
+		return CallWait{}, err
+	}
+	_ = s.CloseWait(id)
+	return out, nil
+}
+
+// runOut ends a wait whose time is up and keeps it listed.
+func (s *Service) runOut(id string) {
+	s.mu.Lock()
+	s.moveOver(func(w *openWait) bool { return w.ID == id })
+	s.mu.Unlock()
+	s.broadcast()
+}
+
+// moveOver takes waits off the open ones. The caller holds Service.mu.
+func (s *Service) moveOver(gone func(*openWait) bool) {
+	s.waits = slices.DeleteFunc(s.waits, func(w *openWait) bool {
+		if !gone(w) {
+			return false
+		}
+		w.over = true
+		s.ranOut = append(s.ranOut, w)
+		return true
+	})
+	if n := len(s.ranOut) - wire.MaxWaits; n > 0 {
+		s.ranOut = slices.Delete(s.ranOut, 0, n)
+	}
+}
+
+// StopWait ends a wait and hangs up what it holds: a call that still rings for it or that nobody took from it.
+func (s *Service) StopWait(id string) error {
+	if err := s.CloseWait(id); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, c := range s.live {
+		if c.wait == id && !c.isOver() && (c.status == string(wire.Ringing) || c.holder.kind == wire.ByWait) {
+			c.end()
+		}
+	}
+	return nil
 }
 
 // WaitForTask opens a wait for a task on the line it names, or on the only one with voice, and answers the line's number.
@@ -140,11 +233,13 @@ func (s *Service) WaitForTask(ctx context.Context, in WaitInput, who ForTask) (w
 	return w, line.Number, nil
 }
 
+// CloseWait ends a wait, or takes one that ran out off the list.
 func (s *Service) CloseWait(id string) error {
+	is := func(w *openWait) bool { return w.ID == id }
 	s.mu.Lock()
-	n := len(s.waits)
-	s.waits = slices.DeleteFunc(s.waits, func(w *openWait) bool { return w.ID == id })
-	closed := len(s.waits) < n
+	n := len(s.waits) + len(s.ranOut)
+	s.waits, s.ranOut = slices.DeleteFunc(s.waits, is), slices.DeleteFunc(s.ranOut, is)
+	closed := len(s.waits)+len(s.ranOut) < n
 	s.mu.Unlock()
 	if !closed {
 		return ErrNotFound
@@ -164,8 +259,64 @@ func (s *Service) EndTaskWaits(live func(work string) bool) {
 	for _, id := range over {
 		_ = s.CloseWait(id)
 	}
+	s.mu.Lock()
+	kept := slices.Clone(s.ranOut)
+	s.mu.Unlock()
+	for _, w := range kept {
+		if w.Task != "" && !live(w.Task) {
+			s.mu.Lock()
+			w.done = true
+			s.mu.Unlock()
+		}
+	}
 }
 
+// WaitList is every open wait and the ones that ran out within the last hour, with what became of their calls.
+func (s *Service) WaitList(ctx context.Context) (CallWaitList, error) {
+	out := CallWaitList{Items: []CallWait{}}
+	var ended []string
+	s.mu.Lock()
+	s.pruneWaits()
+	for _, w := range slices.Concat(s.waits, s.ranOut) {
+		v := w.view()
+		for i := range v.Calls {
+			c := &v.Calls[i]
+			c.State = "ended"
+			if l := s.live[c.Call]; l != nil && !l.isOver() {
+				c.State = "active"
+				if l.status == string(wire.Ringing) {
+					c.State, c.AnswersAt = "ringing", millis(l.answers)
+				}
+				continue
+			}
+			ended = append(ended, c.Call)
+		}
+		out.Items = append(out.Items, v)
+	}
+	s.mu.Unlock()
+	if len(ended) == 0 {
+		return out, nil
+	}
+	rows, err := s.st.Q.ConversationCalls(ctx, ended)
+	if err != nil {
+		return CallWaitList{}, err
+	}
+	logged := map[string]db.TelCall{}
+	for _, r := range rows {
+		logged[r.ID] = r
+	}
+	for _, w := range out.Items {
+		for i, c := range w.Calls {
+			r, ok := logged[c.Call]
+			if ok && c.State == "ended" {
+				w.Calls[i].Seconds, w.Calls[i].Recorded = int(r.Duration), r.Media != ""
+			}
+		}
+	}
+	return out, nil
+}
+
+// Waits are the open waits.
 func (s *Service) Waits() CallWaitList {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -177,29 +328,68 @@ func (s *Service) Waits() CallWaitList {
 	return out
 }
 
-// pruneWaits drops the waits whose time is up. The caller holds Service.mu.
+// pruneWaits ends the waits whose time is up and forgets the ones that ran out long ago. The caller holds Service.mu.
 func (s *Service) pruneWaits() {
-	now := s.now().UnixMilli()
-	s.waits = slices.DeleteFunc(s.waits, func(w *openWait) bool { return w.Until <= now })
+	now := s.now()
+	s.moveOver(func(w *openWait) bool { return w.Until <= now.UnixMilli() })
+	s.ranOut = slices.DeleteFunc(s.ranOut, func(w *openWait) bool { return w.Until <= now.Add(-ranOutKeep).UnixMilli() })
 }
 
-// GiveCode hands the code the owner heard to the task that waits.
-func (s *Service) GiveCode(ctx context.Context, id, typed string) error {
+// GiveCode hands the code the owner heard to the task that waits, also from a call that went on after the wait ran out.
+// The code is from call, or from the last call that came.
+func (s *Service) GiveCode(ctx context.Context, id, call, typed string) error {
 	code, ok := spokenCode(typed)
 	if !ok {
 		return ErrInvalid
 	}
 	s.mu.Lock()
 	s.pruneWaits()
-	i := slices.IndexFunc(s.waits, func(w *openWait) bool { return w.ID == id && w.Task != "" })
+	all := slices.Concat(s.waits, s.ranOut)
+	i := slices.IndexFunc(all, func(w *openWait) bool { return w.ID == id && w.Task != "" })
 	if i < 0 {
 		s.mu.Unlock()
 		return ErrNotFound
 	}
-	w := *s.waits[i]
+	w := all[i]
+	if w.done {
+		s.mu.Unlock()
+		return ErrTaskOver
+	}
+	if call == "" && len(w.calls) > 0 {
+		call = w.calls[len(w.calls)-1].Call
+	}
+	if call != "" && !w.gave(call, s.now()) {
+		s.mu.Unlock()
+		return ErrNotFound
+	}
+	w.given = s.now().UnixMilli()
+	task, line, who := w.Task, w.Line, w.who
 	s.mu.Unlock()
-	s.waitCode(ctx, WaitCode{Work: w.Task, App: w.app, Line: w.Line, Ref: ids.New("heard_"), Code: code})
+	s.waitCode(ctx, WaitCode{Work: task, App: who.App, Line: line, Ref: ids.New("heard_"), Code: code})
+	s.keepTask(ctx, id, call, who)
+	s.broadcast()
 	return nil
+}
+
+// gave notes that the task got a code from a call of its wait. The caller holds Service.mu.
+func (w *openWait) gave(call string, at time.Time) bool {
+	for i := range w.calls {
+		if w.calls[i].Call == call {
+			w.calls[i].Given, w.given = true, at.UnixMilli()
+			return true
+		}
+	}
+	return false
+}
+
+// keepTask notes in the call history which task got a code from a call.
+func (s *Service) keepTask(ctx context.Context, wait, call string, who ForTask) {
+	if call == "" || who.Title == "" {
+		return
+	}
+	if _, err := s.st.Q.CallLogSetTask(ctx, db.CallLogSetTaskParams{Task: textcap.Line(who.Chat, 64), TaskTitle: who.Title, ID: call, Wait: wait}); err != nil {
+		s.log.Warn("call log failed", "call", call)
+	}
 }
 
 func spokenCode(typed string) (string, bool) {
@@ -240,18 +430,25 @@ func (s *Service) waitOf(line, peer string, contact bool) (wire.Wait, bool) {
 
 // came notes a call at its wait, and gives the digits of its number to the task when the code may be in them.
 func (s *Service) came(ctx context.Context, w wire.Wait, c *liveCall, digits bool) {
-	app := ""
+	code := strings.TrimPrefix(c.peer, "+")
+	gives := digits && isDigits(code) && w.Task != ""
+	var who ForTask
 	s.mu.Lock()
-	if i := slices.IndexFunc(s.waits, func(o *openWait) bool { return o.ID == w.ID }); i >= 0 {
-		o := s.waits[i]
-		app = o.app
+	all := slices.Concat(s.waits, s.ranOut)
+	if i := slices.IndexFunc(all, func(o *openWait) bool { return o.ID == w.ID }); i >= 0 {
+		o := all[i]
+		who = o.who
 		if !slices.ContainsFunc(o.calls, func(x WaitCall) bool { return x.Call == c.id }) && len(o.calls) < maxHeard {
 			o.calls = append(o.calls, WaitCall{Call: c.id, At: s.now().UnixMilli(), Number: c.peer})
 		}
+		if gives {
+			o.gave(c.id, s.now())
+		}
 	}
 	s.mu.Unlock()
-	if code := strings.TrimPrefix(c.peer, "+"); digits && isDigits(code) && w.Task != "" {
-		s.waitCode(ctx, WaitCode{Work: w.Task, App: app, Line: w.Line, Ref: c.id, Code: code})
+	if gives {
+		s.waitCode(ctx, WaitCode{Work: w.Task, App: who.App, Line: w.Line, Ref: c.id, Code: code})
+		s.keepTask(ctx, w.ID, c.id, who)
 	}
 	s.broadcast()
 }
@@ -269,7 +466,7 @@ func (s *Service) answerWaited(ctx context.Context, c *liveCall, o voice.Offer) 
 	}
 	defer func() { _ = far.Hangup(context.WithoutCancel(ctx)) }()
 	s.mu.Lock()
-	for _, w := range s.waits {
+	for _, w := range slices.Concat(s.waits, s.ranOut) {
 		for i := range w.calls {
 			if w.calls[i].Call == c.id {
 				w.calls[i].Answered = true

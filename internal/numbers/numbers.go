@@ -47,6 +47,7 @@ var (
 	ErrDraft        = errors.New("numbers: the agent wrote no draft")
 	ErrPriceUnknown = errors.New("numbers: the price of an SMS on this service is not known yet")
 	ErrPartial      = errors.New("numbers: only part of the message was sent")
+	ErrResending    = errors.New("numbers: the message is being sent again")
 	ErrTooMany      = errors.New("numbers: too many messages wait for approval")
 )
 
@@ -54,13 +55,15 @@ const (
 	MaxAccounts    = 20
 	MaxMessages    = 100000
 	threadMessages = 200
-	readerName     = "Numbers"
-	HookPath       = "/api/v1/hooks/numbers/"
-	pollBack       = 24 * time.Hour
-	errAuth        = "auth"
-	errConnect     = "connect"
-	errProvider    = "provider"
-	errSecret      = "secret"
+	// MaxBlocked is how many messages of blocked numbers and likely spam are kept; the oldest go first.
+	MaxBlocked  = 1000
+	readerName  = "Numbers"
+	HookPath    = "/api/v1/hooks/numbers/"
+	pollBack    = 24 * time.Hour
+	errAuth     = "auth"
+	errConnect  = "connect"
+	errProvider = "provider"
+	errSecret   = "secret"
 )
 
 // shortExtension is a number of the owner's own SIP server that is too short for a phone number.
@@ -89,6 +92,7 @@ type NumbersAccount struct {
 	Polls     bool   `json:"polls"`
 	Calls     bool   `json:"calls"`
 	Releases  bool   `json:"releases"`
+	HookAt    int64  `json:"hookAt,omitempty" doc:"When the provider last called the webhook, to about an hour; missing until it did"`
 	Error     string `json:"error,omitempty" enum:"auth,connect,provider,secret"`
 	CheckedAt int64  `json:"checkedAt"`
 	Created   int64  `json:"created"`
@@ -118,7 +122,7 @@ type NumbersLineInput struct {
 type NumbersOverview struct {
 	Accounts   []NumbersAccount `json:"accounts"`
 	Lines      []NumbersLine    `json:"lines"`
-	Unread     int              `json:"unread"`
+	Unread     int              `json:"unread" doc:"SMS not read, missed calls and voicemail not seen"`
 	Threads    int              `json:"threads"`
 	Blocked    []string         `json:"blocked"`
 	Paused     bool             `json:"paused"`
@@ -152,8 +156,9 @@ type SmsMessage struct {
 	Code      string `json:"code,omitempty"`
 	Lure      bool   `json:"lure"`
 	Blocked   bool   `json:"blocked"`
+	Reason    string `json:"blockedReason,omitempty" enum:"blocked,spam"`
 	Source    string `json:"source" enum:"hook,poll,sent"`
-	Status    string `json:"status,omitempty" enum:"failed,partial"`
+	Status    string `json:"status,omitempty" enum:"failed,partial,unsure"`
 	At        int64  `json:"at"`
 }
 
@@ -185,6 +190,8 @@ type SmsSendInput struct {
 	Line string `json:"line" maxLength:"40"`
 	To   string `json:"to" maxLength:"64"`
 	Text string `json:"text" maxLength:"1600"`
+
+	Replace string `json:"replace,omitempty" maxLength:"64" doc:"The id of a message to the same number that did not go out whole; this one takes its place, sent or not. For the owner's session only"`
 }
 
 type Settings interface {
@@ -226,7 +233,9 @@ type Service struct {
 	log       *slog.Logger
 	onNew     func(ctx context.Context, m NewSMS)
 	onGone    func(ctx context.Context)
+	onDrop    func(ctx context.Context, sip string) error
 	sendMu    sync.Mutex
+	resending map[string]bool
 }
 
 func New(o Options) *Service {
@@ -240,7 +249,7 @@ func New(o Options) *Service {
 	for _, p := range o.Providers {
 		ps[p.Kind()] = p
 	}
-	return &Service{st: o.Store, secrets: o.Secrets, providers: ps, settings: o.Settings, approvals: o.Approvals, gate: cmp.Or[sendlimits.Gate](o.Gate, sendlimits.Closed{}), drafter: o.Drafter, now: o.Now, log: o.Log}
+	return &Service{resending: map[string]bool{}, st: o.Store, secrets: o.Secrets, providers: ps, settings: o.Settings, approvals: o.Approvals, gate: cmp.Or[sendlimits.Gate](o.Gate, sendlimits.Closed{}), drafter: o.Drafter, now: o.Now, log: o.Log}
 }
 
 // NewSMS is an inbound text just stored, for signals.
@@ -259,6 +268,9 @@ func (s *Service) OnNew(f func(ctx context.Context, m NewSMS)) { s.onNew = f }
 
 // OnLinesGone is told after lines were deleted together with their calls.
 func (s *Service) OnLinesGone(f func(ctx context.Context)) { s.onGone = f }
+
+// OnDropSIP removes a SIP account when its provider is disconnected together with it.
+func (s *Service) OnDropSIP(f func(ctx context.Context, sip string) error) { s.onDrop = f }
 
 func (s *Service) linesGone(ctx context.Context) {
 	if s.onGone != nil {
@@ -281,7 +293,7 @@ func (s *Service) toAccount(r db.TelAccount) NumbersAccount {
 	a := NumbersAccount{
 		ID: r.ID, Provider: r.Provider, Name: r.Name, Account: r.Account, HasSecret: r.SecretID != "",
 		HookPath: HookPath + r.HookID, SignsURL: signsURL[r.Provider], Polls: polls, Calls: calls, Releases: releases,
-		Error: r.Error, CheckedAt: r.CheckedAt, Created: r.CreatedAt,
+		HookAt: r.HookAt, Error: r.Error, CheckedAt: r.CheckedAt, Created: r.CreatedAt,
 	}
 	if r.Provider == "telnyx" {
 		a.PublicKey = r.PublicKey
@@ -313,8 +325,7 @@ func (s *Service) Overview(ctx context.Context) (NumbersOverview, error) {
 	for _, l := range lines {
 		out.Lines = append(out.Lines, toLine(l, prov[l.AccountID]))
 	}
-	un, _ := s.st.Q.TelUnread(ctx)
-	out.Unread = int(un)
+	out.Unread = s.Unread(ctx)
 	n, _ := s.st.Q.TelThreadCount(ctx)
 	out.Threads = int(n)
 	if b, err := s.st.Q.TelBlockedList(ctx); err == nil {
@@ -542,13 +553,28 @@ func (s *Service) Refresh(ctx context.Context, id string) (NumbersAccount, error
 	return s.Account(ctx, id)
 }
 
-func (s *Service) Disconnect(ctx context.Context, id string) error {
+// Disconnect removes a provider account with its lines, and with sip also the SIP accounts that carry their calls.
+func (s *Service) Disconnect(ctx context.Context, id string, sip bool) error {
 	r, err := s.st.Q.TelAccountGet(ctx, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
 	}
 	if err != nil {
 		return err
+	}
+	var trunks []string
+	if sip {
+		if trunks, err = s.st.Q.CallTrunksOfAccount(ctx, id); err != nil {
+			return err
+		}
+	}
+	for _, t := range trunks {
+		if s.onDrop == nil {
+			return ErrInvalid
+		}
+		if err := s.onDrop(ctx, t); err != nil {
+			return err
+		}
 	}
 	if _, err := s.st.Q.TelAccountDelete(ctx, id); err != nil {
 		return err
@@ -601,10 +627,13 @@ func (s *Service) line(ctx context.Context, id string) (NumbersLine, error) {
 }
 
 func (s *Service) ingest(ctx context.Context, line db.TelLine, m telephony.Message, source string) (bool, error) {
-	return s.ingestAs(ctx, line, m, source, "")
+	return s.ingestAs(ctx, line, m, storing{source: source})
 }
 
-func (s *Service) ingestAs(ctx context.Context, line db.TelLine, m telephony.Message, source, status string) (bool, error) {
+// storing is how a message is kept; replaces is the id of the one it takes the place of.
+type storing struct{ source, status, replaces string }
+
+func (s *Service) ingestAs(ctx context.Context, line db.TelLine, m telephony.Message, how storing) (bool, error) {
 	peer := m.From
 	if m.Direction == telephony.Out {
 		peer = m.To
@@ -614,14 +643,14 @@ func (s *Service) ingestAs(ctx context.Context, line db.TelLine, m telephony.Mes
 		return false, ErrInvalid
 	}
 	text := textcap.Clean(m.Text, telephony.MaxText)
+	reason := ""
 	if m.Direction == telephony.In {
 		n, err := s.st.Q.TelIsBlocked(ctx, peer)
 		if err != nil {
 			return false, err
 		}
 		if n > 0 {
-			s.log.Info("sms from a blocked number dropped", "line", line.ID)
-			return false, nil
+			reason = BlockedByOwner
 		}
 	}
 	at := m.At
@@ -632,23 +661,31 @@ func (s *Service) ingestAs(ctx context.Context, line db.TelLine, m telephony.Mes
 	if m.Direction == telephony.In {
 		code, lure = msgscan.Code(text), msgscan.Lure(text)
 	}
-	blocked := m.Direction == telephony.In && lure && s.setting(ctx, KeyBlockSpam) == "true" && !s.known(ctx, peer)
+	if reason == "" && m.Direction == telephony.In && lure && s.setting(ctx, KeyBlockSpam) == "true" && !s.known(ctx, peer) {
+		reason = BlockedAsSpam
+	}
 	dir := string(m.Direction)
-	unread := b2i(m.Direction == telephony.In && !blocked)
+	unread := b2i(m.Direction == telephony.In && reason == "")
 	added := false
 	msgID := ids.New("ts_")
 	err := s.st.Tx(ctx, func(q *db.Queries) error {
-		tid, err := q.TelThreadUpsert(ctx, db.TelThreadUpsertParams{
-			ID: ids.New("tt_"), LineID: line.ID, Peer: peer, LastText: textcap.Line(text, 200), LastDir: dir, LastAt: at.Unix(),
-			Unread: unread, HasCode: b2i(code != ""), Lure: b2i(lure),
-		})
+		var tid string
+		var err error
+		if reason == BlockedByOwner {
+			tid, err = q.TelThreadForBlocked(ctx, db.TelThreadForBlockedParams{ID: ids.New("tt_"), LineID: line.ID, Peer: peer})
+		} else {
+			tid, err = q.TelThreadUpsert(ctx, db.TelThreadUpsertParams{
+				ID: ids.New("tt_"), LineID: line.ID, Peer: peer, LastText: textcap.Line(text, 200), LastDir: dir, LastAt: at.Unix(),
+				Unread: unread, HasCode: b2i(code != ""), Lure: b2i(lure),
+			})
+		}
 		if err != nil {
 			return err
 		}
 		n, err := q.TelMessageInsert(ctx, db.TelMessageInsertParams{
 			ID: msgID, ThreadID: tid, Direction: dir, Text: text, Code: code, Lure: b2i(lure),
-			RemoteID: textcap.Line(m.RemoteID, 64), Source: source, At: at.Unix(), CreatedAt: s.now().Unix(),
-			Blocked: b2i(blocked), Status: status,
+			RemoteID: textcap.Line(m.RemoteID, 64), Source: how.source, At: at.Unix(), CreatedAt: s.now().Unix(),
+			BlockedReason: reason, Status: how.status, Folded: strings.ToLower(text),
 		})
 		if err != nil {
 			return err
@@ -660,13 +697,16 @@ func (s *Service) ingestAs(ctx context.Context, line db.TelLine, m telephony.Mes
 			return nil
 		}
 		added = true
+		if how.replaces != "" {
+			return q.TelMessageDelete(ctx, how.replaces)
+		}
 		return nil
 	})
 	if err != nil || !added {
 		return false, err
 	}
-	if blocked {
-		s.log.Info("likely spam stored as blocked", "line", line.ID)
+	if reason != "" {
+		s.log.Info("sms stored as blocked", "line", line.ID, "reason", reason)
 		return true, nil
 	}
 	if m.Direction == telephony.In && s.onNew != nil {
@@ -676,6 +716,7 @@ func (s *Service) ingestAs(ctx context.Context, line db.TelLine, m telephony.Mes
 }
 
 func (s *Service) prune(ctx context.Context) {
+	_ = s.st.Q.TelBlockedPrune(ctx, MaxBlocked)
 	n, err := s.st.Q.TelMessageCount(ctx)
 	if err == nil && n > MaxMessages {
 		_ = s.st.Q.TelMessagePrune(ctx, n-MaxMessages)
@@ -717,6 +758,7 @@ func (s *Service) Hook(ctx context.Context, hookID string, req telephony.Request
 	case err != nil:
 		return telephony.Reply{}, ErrHookBad
 	}
+	_ = s.st.Q.TelAccountHooked(ctx, db.TelAccountHookedParams{At: s.now().Unix(), ID: r.ID})
 	added := 0
 	var lost error
 	for i, ev := range evs {
@@ -789,6 +831,7 @@ func (s *Service) recordCall(ctx context.Context, account string, c telephony.Ca
 	n, err := s.st.Q.TelCallInsert(ctx, db.TelCallInsertParams{
 		ID: ids.New("tc_"), LineID: line.ID, Peer: peer, Direction: string(c.Direction), Status: status,
 		Duration: int64(min(max(c.Duration, 0), 24*time.Hour) / time.Second), RemoteID: textcap.Line(c.RemoteID, 64), At: at.Unix(),
+		Seen: b2i(at.Unix() < line.CreatedAt),
 	})
 	return err == nil && n > 0
 }
@@ -941,13 +984,13 @@ func (s *Service) Thread(ctx context.Context, v Viewer, id string) (SmsThreadDet
 		return SmsThreadDetail{}, ErrForbidden
 	}
 	r, err := s.st.Q.TelThreadGet(ctx, id)
-	if errors.Is(err, sql.ErrNoRows) || (err == nil && read == ReadCodes && r.HasCode != 1) {
+	if errors.Is(err, sql.ErrNoRows) || err == nil && !v.Owner && (read == ReadCodes && r.HasCode != 1 || r.LastAt == 0) {
 		return SmsThreadDetail{}, ErrNotFound
 	}
 	if err != nil {
 		return SmsThreadDetail{}, err
 	}
-	msgs, err := s.st.Q.TelMessages(ctx, db.TelMessagesParams{ThreadID: id, Limit: threadMessages})
+	msgs, err := s.st.Q.TelMessages(ctx, db.TelMessagesParams{ThreadID: id, Refused: b2i(v.Owner), Lim: threadMessages})
 	if err != nil {
 		return SmsThreadDetail{}, err
 	}
@@ -956,7 +999,7 @@ func (s *Service) Thread(ctx context.Context, v Viewer, id string) (SmsThreadDet
 		d.LastText = ""
 	}
 	for _, m := range msgs {
-		sm := SmsMessage{ID: m.ID, Direction: m.Direction, Text: m.Text, Code: m.Code, Lure: m.Lure == 1, Blocked: m.Blocked == 1, Source: m.Source, Status: m.Status, At: m.At}
+		sm := SmsMessage{ID: m.ID, Direction: m.Direction, Text: m.Text, Code: m.Code, Lure: m.Lure == 1, Blocked: m.BlockedReason != "", Reason: m.BlockedReason, Source: m.Source, Status: m.Status, At: m.At}
 		if read == ReadCodes {
 			if m.Code == "" {
 				continue
@@ -1031,7 +1074,7 @@ func (s *Service) sendable(ctx context.Context, lineID, to, text string) (db.Tel
 }
 
 // sendNow also answers whether the SMS left, which is true as well when nobody can say.
-func (s *Service) sendNow(ctx context.Context, l db.TelLine, to, text string) (t db.TelThread, left bool, err error) {
+func (s *Service) sendNow(ctx context.Context, l db.TelLine, to, text, replaces string) (t db.TelThread, left bool, err error) {
 	a, err := s.st.Q.TelAccountGet(ctx, l.AccountID)
 	if err != nil {
 		return db.TelThread{}, false, err
@@ -1060,7 +1103,7 @@ func (s *Service) sendNow(ctx context.Context, l db.TelLine, to, text string) (t
 		status = StatusPartial
 	}
 	m.Direction, m.From, m.To, m.At, m.Text = telephony.Out, l.Number, to, s.now(), text
-	if _, err := s.ingestAs(ctx, l, m, "sent", status); err != nil {
+	if _, err := s.ingestAs(ctx, l, m, storing{"sent", status, replaces}); err != nil {
 		return db.TelThread{}, true, err
 	}
 	if partial {
@@ -1089,6 +1132,16 @@ func (s *Service) Send(ctx context.Context, v Viewer, in SmsSendInput) (SmsSendR
 	if err != nil {
 		return SmsSendResult{}, err
 	}
+	if in.Replace != "" {
+		if !v.Owner {
+			return SmsSendResult{}, ErrForbidden
+		}
+		done, err := s.resend(ctx, l, to, in.Replace)
+		if err != nil {
+			return SmsSendResult{}, err
+		}
+		defer done()
+	}
 	var msg sendlimits.Message
 	var pass sendlimits.Pass
 	if !v.Owner {
@@ -1105,13 +1158,18 @@ func (s *Service) Send(ctx context.Context, v Viewer, in SmsSendInput) (SmsSendR
 			return s.askToSend(ctx, v, l, to, text, pass)
 		}
 	}
-	t, left, err := s.sendNow(ctx, l, to, text)
+	t, left, err := s.sendNow(ctx, l, to, text, in.Replace)
 	if !v.Owner {
 		msg.Thread = t.ID
 		if err != nil {
 			msg.Failure = failReason(err) + "."
 		}
 		s.gate.Done(ctx, msg, pass, left)
+	} else if errors.Is(err, ErrSend) || errors.Is(err, ErrUnsure) {
+		m := telephony.Message{Direction: telephony.Out, From: l.Number, To: to, Text: text, At: s.now()}
+		if _, err := s.ingestAs(context.WithoutCancel(ctx), l, m, storing{"sent", unsentStatus(err), in.Replace}); err != nil {
+			s.log.Warn("failed sms not recorded", "line", l.ID)
+		}
 	}
 	if err != nil {
 		return SmsSendResult{}, err
@@ -1124,6 +1182,31 @@ func (s *Service) Send(ctx context.Context, v Viewer, in SmsSendInput) (SmsSendR
 		return SmsSendResult{}, err
 	}
 	return SmsSendResult{Status: StatusSent, Thread: &d}, nil
+}
+
+// resend holds a message that did not go out whole while it is sent again, so that two presses send it once.
+func (s *Service) resend(ctx context.Context, l db.TelLine, to, id string) (done func(), err error) {
+	s.sendMu.Lock()
+	defer s.sendMu.Unlock()
+	if s.resending[id] {
+		return nil, ErrResending
+	}
+	r, err := s.st.Q.TelMessageOnLine(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if r.LineID != l.ID || r.Peer != to || r.Direction != string(telephony.Out) || r.Status == "" {
+		return nil, ErrInvalid
+	}
+	s.resending[id] = true
+	return func() {
+		s.sendMu.Lock()
+		delete(s.resending, id)
+		s.sendMu.Unlock()
+	}, nil
 }
 
 func (s *Service) Calls(ctx context.Context, v Viewer, limit int) ([]NumbersCall, error) {
@@ -1144,6 +1227,7 @@ func (s *Service) Calls(ctx context.Context, v Viewer, limit int) ([]NumbersCall
 }
 
 func (s *Service) Unread(ctx context.Context) int {
-	n, _ := s.st.Q.TelUnread(ctx)
-	return int(n)
+	texts, _ := s.st.Q.TelUnread(ctx)
+	calls, _ := s.st.Q.CallsUnseen(ctx)
+	return int(texts + calls)
 }

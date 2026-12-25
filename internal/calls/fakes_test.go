@@ -262,8 +262,7 @@ func (s *settingsFake) Get(_ context.Context, k string) string {
 	if v, ok := s.m[k]; ok {
 		return v
 	}
-	switch k {
-	case KeyVoicemail, KeyBlockSpam:
+	if k == KeyBlockSpam {
 		return "true"
 	}
 	return ""
