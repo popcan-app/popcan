@@ -29,7 +29,7 @@ func (a *App) ownName(r *http.Request, name string) bool {
 // pagesName is never a name of the panel, so a proxy that sends it to the panel's port shows nobody the panel there.
 func (a *App) pagesName(r *http.Request, name string) bool {
 	ctx := r.Context()
-	return name != "" && name == api.NameOf(a.pagesOrigin(ctx)) && name != api.NameOf(a.origin(ctx))
+	return name != "" && (name == pagesHereName || name == api.NameOf(a.Settings.Get(ctx, "server.pagesOrigin"))) && name != api.NameOf(a.origin(ctx))
 }
 
 // setUpAt keeps the name the owner opened the setup link under as the public address, when there is none yet.

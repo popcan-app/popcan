@@ -9,7 +9,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/devices"
@@ -162,5 +164,48 @@ func TestALostEngineIsAskedForThePortOfPagesAgain(t *testing.T) {
 	d.a.here.until = d.a.here.until.Add(-2 * hereAgain)
 	if got := d.a.pagesOrigin(t.Context()); got != "http://pages.localhost:8081" {
 		t.Error(got)
+	}
+}
+
+type countedOwn struct{ asked atomic.Int32 }
+
+func (c *countedOwn) Own(context.Context) (devices.Own, error) {
+	c.asked.Add(1)
+	return devices.Own{}, context.DeadlineExceeded
+}
+
+func TestThePanelDoesNotWaitForTheEngineToKnowItsName(t *testing.T) {
+	t.Parallel()
+	d := openDoor(t)
+	d.setUp("http://localhost:8080", map[string]string{"Origin": "http://localhost:8080"})
+	own := &countedOwn{}
+	d.at(t, own, "localhost:8080")
+	d.a.here.until = time.Time{}
+	if code := d.ask(http.MethodGet, "http://localhost:8080/", "", nil).StatusCode; code == http.StatusMisdirectedRequest {
+		t.Error(code)
+	}
+	if code := d.ask(http.MethodGet, "http://pages.localhost:8080/", "", nil).StatusCode; code != http.StatusMisdirectedRequest {
+		t.Errorf("the panel under the name of pages: %d", code)
+	}
+	if n := own.asked.Load(); n != 0 {
+		t.Errorf("%d questions to the engine", n)
+	}
+}
+
+func TestASkillGivesNobodyALinkOfThisComputer(t *testing.T) {
+	t.Parallel()
+	for pages, want := range map[string]map[string]bool{
+		"http://pages.localhost:8081": {"skill:s1": false, "page:poll": true},
+		"https://pages.example":       {"skill:s1": true, "page:poll": true},
+	} {
+		d := openDoor(t)
+		if err := d.a.Settings.Set(t.Context(), "server.pagesOrigin", pages); err != nil {
+			t.Fatal(err)
+		}
+		for owner, linked := range want {
+			if got := d.a.bookingOrigin(t.Context(), owner); (got == pages) != linked || !linked && got != "" {
+				t.Errorf("%s at %s: %q", owner, pages, got)
+			}
+		}
 	}
 }
