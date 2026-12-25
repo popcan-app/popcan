@@ -88,6 +88,8 @@ type Deps struct {
 	Zone *time.Location
 	// Chats hands tasks of lite callers to the owner's agent.
 	Chats Chats
+	// Attachments backs attachment_read and attachment_to_phone; they exist only when it is set.
+	Attachments Attachments
 	// Calls backs calls_list and calls_transcript; the tools exist only when it is set.
 	Calls Calls
 	// Mail backs the mail_ tools and link_open; they exist only when it is set.
@@ -250,6 +252,9 @@ func Default(d Deps) (*Box, error) {
 	tools = append(tools, surfaceTools(d)...)
 	if d.Chats != nil {
 		tools = append(tools, chatTools(d)...)
+	}
+	if d.Attachments != nil {
+		tools = append(tools, attachmentTools(d)...)
 	}
 	b, err := New(withLite(tools)...)
 	if err != nil {

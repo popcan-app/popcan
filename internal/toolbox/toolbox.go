@@ -85,7 +85,7 @@ func (c Caller) holds(scope string) bool {
 
 // offered is the tool as this caller gets it. False is the same as no such tool.
 func (c Caller) offered(t Tool) (Tool, bool) {
-	if t.OfTask && (c.Task == "" || c.Lite || c.Client != "") || t.NoClients && c.Client != "" {
+	if t.OfTask && (c.Task == "" || c.Lite || c.Client != "") || t.OfChat && (c.Kind != "agent" || c.Lite || c.Client != "") || t.NoClients && c.Client != "" {
 		return Tool{}, false
 	}
 	if !c.Lite {
@@ -181,6 +181,8 @@ type Tool struct {
 	Digest bool
 	// OfTask tools exist only in the chat of a prompt task.
 	OfTask bool
+	// OfChat tools exist only in the owner's chats with an agent and work on the chat they are called in.
+	OfChat bool
 	// Function is the approved skill function this tool calls, for tools made of functions.
 	Function string
 	// Lite offers the tool to lite callers. A tool without it does not exist for them, so a new tool starts hidden.
@@ -509,7 +511,7 @@ func Message(err error) string {
 		tasks.ErrNotFound, tasks.ErrInvalid, tasks.ErrTooMany, tasks.ErrTooOften, tasks.ErrPromptTooOften, tasks.ErrDenied, tasks.ErrAgentDenied, tasks.ErrNoToken, tasks.ErrCron, tasks.ErrOwned, tasks.ErrFile,
 		calendar.ErrInvalid, calendar.ErrNotFound, calendar.ErrFull, contacts.ErrInvalid, contacts.ErrNotFound, contacts.ErrFull, contacts.ErrForbidden,
 		inbox.ErrInvalid, inbox.ErrNotFound, inbox.ErrNotPending, errClientButton, ErrNoChat, ErrChatBusy, ErrNoRepair,
-		ErrOwnerPresses, widgets.ErrPaused, widgets.ErrKeyUsed, pages.ErrNotFound, pages.ErrParams, pages.ErrLink, pages.ErrNotDrawn, pages.ErrInvalid, pages.ErrKeyUsed,
+		ErrOwnerPresses, ErrNoAttachment, widgets.ErrPaused, widgets.ErrKeyUsed, pages.ErrNotFound, pages.ErrParams, pages.ErrLink, pages.ErrNotDrawn, pages.ErrInvalid, pages.ErrKeyUsed,
 		agentdata.ErrInvalid, agentdata.ErrDenied, agentdata.ErrTooLarge, agentdata.ErrNotFound, agentdata.ErrFailed,
 	} {
 		if errors.Is(err, known) {

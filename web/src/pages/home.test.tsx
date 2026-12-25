@@ -80,7 +80,7 @@ test("the phone, the space and the key are rows with their own action", () => {
 })
 
 test("the task of an address is filled in, not started", () => {
-  const html = draw(<TaskComposer prompt="Order milk" phoneOn={false} />)
+  const html = draw(<TaskComposer prompt="Order milk" />)
   expect(html.match(/<textarea\b/g)?.length).toBe(1)
   expect(html).toContain(">Order milk</textarea>")
 })

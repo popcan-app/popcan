@@ -31,6 +31,7 @@ import {
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { errorText } from "../lib/act"
+import { useAttachments } from "../lib/attachments"
 import { announce } from "../lib/announcer"
 import { ConfirmDelete } from "../lib/confirm-delete"
 import { useDeviceStream } from "../lib/device-stream"
@@ -52,6 +53,7 @@ import {
   unsent,
   withDraft,
 } from "./agent-model"
+import { FileChips, useFilePicker } from "./chat-files"
 import { ChatLog } from "./chat-log"
 import { agentPath } from "./home-model"
 import { ScreenFrame } from "./screen-frame"
@@ -156,6 +158,7 @@ function useDrafts() {
 
 function useChat(id: string, onError: (e: string | undefined) => void) {
   const [drafts, changeDrafts] = useDrafts()
+  const attachments = useAttachments(id, onError)
   const [waiting, setWaiting] = useState(false)
   const [running, setRunning] = useState(false)
   const [live, setLive] = useState(false)
@@ -174,10 +177,12 @@ function useChat(id: string, onError: (e: string | undefined) => void) {
   }
   const send = (text: string) => {
     onError(undefined)
-    agentChatSend({ id }, { text })
+    const files = attachments.take()
+    agentChatSend({ id }, { text, files: files.map((f) => f.id) })
       .then(view.reload)
       .catch((err: unknown) => {
         changeDrafts((d) => unsent(d, id, text))
+        attachments.put(files)
         onError(errorText(err))
       })
   }
@@ -194,6 +199,7 @@ function useChat(id: string, onError: (e: string | undefined) => void) {
     view,
     chat,
     send,
+    attachments,
     remove,
     stop: () => act(agentChatCancel({ id })),
     pick: (connection: string) => act(agentChatUpdate({ id }, { connection })),
@@ -272,6 +278,7 @@ function ChatPane({
   const agent = conn?.name ?? t("agentp.builtIn")
   useChatSaid(id, view.data && chat ? chatSaid(chat.status, view.data.pending.length) : undefined, agent)
   useSpeakReplies(id, view.data?.items)
+  const picker = useFilePicker(state.attachments)
   const canSend = ready && chat !== undefined && !byClient
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -298,7 +305,9 @@ function ChatPane({
           <ChatVoice
             onDraft={state.dictate}
             onSend={(text) => {
-              if (!live) state.send(text)
+              if (live) return
+              if (state.attachments.uploading === undefined) state.send(text)
+              else state.dictate(text)
             }}
             onStop={live ? state.stop : undefined}
           />
@@ -309,17 +318,21 @@ function ChatPane({
           onValueChange={state.setDraft}
           placeholder={t("agent.chats.placeholder")}
           context={
-            <PickChip
-              label={t("agent.inspector.chat.agent")}
-              icon={<Bot aria-hidden />}
-              text={conn?.name ?? t("agentp.chat.noModel")}
-              value={conn?.id ?? ""}
-              options={connections.map((c) => [c.id, c.name] as const)}
-              disabled={live || !chat || connections.length === 0}
-              onPick={state.pick}
-            />
+            <>
+              <PickChip
+                label={t("agent.inspector.chat.agent")}
+                icon={<Bot aria-hidden />}
+                text={conn?.name ?? t("agentp.chat.noModel")}
+                value={conn?.id ?? ""}
+                options={connections.map((c) => [c.id, c.name] as const)}
+                disabled={live || !chat || connections.length === 0}
+                onPick={state.pick}
+              />
+              <FileChips files={state.attachments.files} disabled={!canSend} onRemove={state.attachments.remove} />
+            </>
           }
           onSend={state.send}
+          {...(canSend ? { onAttach: picker.pick } : {})}
           running={live}
           onStop={chat ? state.stop : undefined}
           disabled={!canSend}
@@ -327,10 +340,11 @@ function ChatPane({
             byClient
               ? t("agentp.chat.clientOnly", { name: chat.client ?? "" })
               : ready
-                ? undefined
+                ? picker.busy
                 : t("agentp.chat.notReady")
           }
         />
+        {picker.field}
       </div>
     </div>
   )

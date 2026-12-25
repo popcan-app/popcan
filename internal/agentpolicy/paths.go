@@ -105,6 +105,7 @@ var steps = map[string]Act{
 	"a11y-guesses-forget":           Work,
 	"agent-chat-delete":             Work,
 	"agent-connection-delete":       Work,
+	"agent-file-delete":             Work,
 	"agent-sign-in-cancel":          Work,
 	"agentdata-reset":               Work,
 	"apps-files-delete":             Work,

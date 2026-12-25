@@ -3,6 +3,7 @@ package filesapi
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -18,6 +19,7 @@ var (
 	errLimit   = errors.New("filesapi: transfer limit reached")
 	errInside  = errors.New("filesapi: destination is inside the source")
 	errNoNames = errors.New("filesapi: no free name")
+	errBusy    = errors.New("filesapi: too many transfers")
 )
 
 type TransferRequest struct {
@@ -280,4 +282,28 @@ func (h *Handler) copyFile(ctx context.Context, src, dst string, b *budget) erro
 	}
 	b.bytes += info.Size
 	return nil
+}
+
+// Put stores a file in a folder of the phone under a name that is free there and answers its path.
+func (h *Handler) Put(ctx context.Context, folder, name string, size int64, body io.Reader) (string, error) {
+	p, err := deviceapi.JoinPath(folder, name)
+	if err != nil {
+		return "", errInvalidPath
+	}
+	if !h.acquire() {
+		return "", errBusy
+	}
+	defer h.release()
+	_, taken, err := h.stat(ctx, p)
+	if err == nil && taken {
+		p, err = h.freeName(ctx, folder, name, false)
+	}
+	if err != nil {
+		return "", err
+	}
+	res, err := h.writeFile(ctx, p, size, nil, body)
+	if err != nil {
+		return "", err
+	}
+	return res.Path, nil
 }

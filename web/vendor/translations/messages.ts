@@ -546,6 +546,12 @@ export type MessageKey =
   | "agentp.ext.terms"
   | "agentp.ext.version"
   | "agentp.ext.via"
+  | "agentp.file.download"
+  | "agentp.file.failed"
+  | "agentp.file.remove"
+  | "agentp.file.tooLarge"
+  | "agentp.file.tooMany"
+  | "agentp.file.uploading"
   | "agentp.group.may"
   | "agentp.group.model"
   | "agentp.group.packages"
@@ -2661,15 +2667,10 @@ export type MessageKey =
   | "home.tap.refused.nothingToUndo"
   | "home.tap.refused.paused"
   | "home.tap.stale"
-  | "home.task.attach"
-  | "home.task.file"
   | "home.task.label"
   | "home.task.placeholder"
   | "home.task.settings"
   | "home.task.start"
-  | "home.task.uploadFailed"
-  | "home.task.uploadNoPhone"
-  | "home.task.uploading"
   | "home.today.none"
   | "home.widget.earlier"
   | "home.widget.empty"
@@ -7572,6 +7573,12 @@ export interface MessageArgs {
   "agentp.ext.terms": { vendor: string | number }
   "agentp.ext.version": { version: string | number }
   "agentp.ext.via": { vendor: string | number }
+  "agentp.file.download": { name: string | number }
+  "agentp.file.failed": { name: string | number; reason: string | number }
+  "agentp.file.remove": { name: string | number }
+  "agentp.file.tooLarge": { limit: string | number }
+  "agentp.file.tooMany": { count: number }
+  "agentp.file.uploading": { name: string | number }
   "agentp.mcpServers.checked": { time: string | number }
   "agentp.mcpServers.error": { error: string | number }
   "agentp.mcpServers.oauth.client.intro": { address: string | number }
@@ -7890,10 +7897,6 @@ export interface MessageArgs {
   "home.tap.refused.nothingToUndo": { name: string | number }
   "home.tap.refused.paused": { name: string | number }
   "home.tap.stale": { name: string | number }
-  "home.task.file": { path: string | number }
-  "home.task.uploadFailed": { name: string | number; reason: string | number }
-  "home.task.uploadNoPhone": { name: string | number }
-  "home.task.uploading": { name: string | number }
   "home.widget.earlier": { title: string | number }
   "home.widget.failing": { names: string | number }
   "home.widget.later": { title: string | number }

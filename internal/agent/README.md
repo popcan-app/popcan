@@ -80,3 +80,7 @@ An answer that is stopped, breaks off or meets the end of the server keeps the t
 ## Chats that a hook started
 
 `RunTask` puts the event into the prompt inside `<event>`, as data from outside; nothing in it can close the frame. The chat carries the kind (`event`), and every risky step in it asks the owner, with no standing answer (DECISIONS 151). A task with the model role `fast` runs on the model of that role when the chat may use its connection, else on the agent's own.
+
+## Files of a chat
+
+`files.go` keeps what the owner or a token attaches to a message (DECISIONS 329). `Upload` takes up to 20 MiB (`MaxFileBytes`) and looks at the bytes, never at the claimed type: a picture `internal/assets` can decode (up to 4096 px a side) is also kept turned upright and at most 1568 px a side, valid UTF-8 without control characters is text, the rest is other. `SendFiles` claims uploads for a chat, only for who uploaded them and only once. `history` turns them into framed text and pictures; `prompt` names them to an external agent, which reads them with `attachment_read`. Every read names the chat, and a file of another chat is not found. `FuzzUploadedFile` is the fuzz target.

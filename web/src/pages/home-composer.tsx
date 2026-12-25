@@ -5,11 +5,12 @@ import { agentChatCreate, agentConnections, agentStatus, type AgentStatus, type 
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { ErrorLine, errorText } from "../lib/act"
-import { putOnPhone, uploadProblem } from "../lib/phone-upload"
+import { useAttachments } from "../lib/attachments"
 import { navigate } from "../lib/router"
 import { useQuery } from "../lib/use-query"
 import { addToDraft, chatPath, chatPick, problemOf, problemPart } from "./agent-model"
 import { problemText } from "./agent-problem"
+import { FileChips, useFilePicker } from "./chat-files"
 import { agentPartPath } from "./settings-model"
 import { ChatVoice, useVoiceReady } from "./voice-bar"
 
@@ -82,19 +83,18 @@ export function StartProblem({
 
 let typed = ""
 
-export function TaskComposer({ prompt, phoneOn }: { prompt: string | undefined; phoneOn: boolean }) {
+export function TaskComposer({ prompt }: { prompt: string | undefined }) {
   const status = useQuery("agent-status", () => agentStatus(), 10_000)
   const connections = useQuery("agent-connections", () => agentConnections(), 30_000)
   const voice = useVoiceReady()
   const input = useRef<HTMLTextAreaElement>(null)
-  const picker = useRef<HTMLInputElement>(null)
-  const upload = useRef<AbortController>(null)
   const [draft, setDraft] = useState(typed)
   const [asked, setAsked] = useState<string>()
   const [connection, setConnection] = useState("")
   const [sending, setSending] = useState(false)
-  const [uploading, setUploading] = useState<string>()
   const [error, setError] = useState<string>()
+  const attachments = useAttachments("", setError)
+  const picker = useFilePicker(attachments)
   if (prompt !== asked) {
     setAsked(prompt)
     if (prompt) setDraft((d) => withPart(d, prompt))
@@ -109,17 +109,17 @@ export function TaskComposer({ prompt, phoneOn }: { prompt: string | undefined; 
     field?.focus()
     field?.setSelectionRange(field.value.length, field.value.length)
   }, [prompt])
-  useEffect(() => () => upload.current?.abort(), [])
 
   const start = (text: string, spoken = false) => {
-    if (sending || uploading !== undefined) {
+    if (sending || attachments.uploading !== undefined) {
       if (spoken) setDraft((d) => said(d, text))
       return
     }
     const at = location.pathname
     setError(undefined)
     setSending(true)
-    agentChatCreate({ text, connection })
+    const files = attachments.take()
+    agentChatCreate({ text, connection, files: files.map((f) => f.id) })
       .then((c) => {
         if (!spoken) {
           typed = ""
@@ -128,34 +128,13 @@ export function TaskComposer({ prompt, phoneOn }: { prompt: string | undefined; 
         if (location.pathname === at) navigate(chatPath(c.id))
       })
       .catch((e: unknown) => {
+        attachments.put(files)
         if (spoken) setDraft((d) => said(d, text))
         setError(errorText(e))
         requestAnimationFrame(() => input.current?.focus())
       })
       .finally(() => setSending(false))
   }
-  const attach = async (files: readonly File[]) => {
-    const stop = new AbortController()
-    upload.current = stop
-    setError(undefined)
-    for (const file of files) {
-      if (!phoneOn) {
-        setError(t("home.task.uploadNoPhone", { name: file.name }))
-        break
-      }
-      setUploading(file.name)
-      try {
-        const path = await putOnPhone(file, stop.signal)
-        setDraft((d) => withPart(d, t("home.task.file", { path: path.slice(1) })))
-      } catch (e) {
-        if (!stop.signal.aborted) setError(t("home.task.uploadFailed", { name: file.name, reason: uploadProblem(e) }))
-        break
-      }
-    }
-    setUploading(undefined)
-    input.current?.focus()
-  }
-
   return (
     <div className="min-w-0">
       <ChatComposer
@@ -165,44 +144,32 @@ export function TaskComposer({ prompt, phoneOn }: { prompt: string | undefined; 
         label={t("home.task.label")}
         placeholder={t("home.task.placeholder")}
         sendLabel={sendLabel}
-        attachLabel={t("home.task.attach")}
         value={draft}
         onValueChange={setDraft}
         clearOnSend={false}
         onSend={(text) => start(text)}
         disabled={sending}
-        onAttach={() => picker.current?.click()}
+        onAttach={() => picker.pick()}
         busyReason={
-          uploading !== undefined ? (
-            <>
-              {t("home.task.uploading", { name: uploading })}{" "}
-              <TextButton onClick={() => upload.current?.abort()}>{t("common.action.cancel")}</TextButton>
-            </>
-          ) : status.data?.ready === false ? (
+          picker.busy ??
+          (status.data?.ready === false ? (
             <StartProblem status={status.data} connections={connections.data} />
-          ) : undefined
+          ) : undefined)
         }
         context={
-          <AgentPicker
-            connections={connections.data}
-            failed={connections.error !== undefined}
-            value={connection}
-            onPick={setConnection}
-            onRetry={connections.reload}
-          />
+          <>
+            <AgentPicker
+              connections={connections.data}
+              failed={connections.error !== undefined}
+              value={connection}
+              onPick={setConnection}
+              onRetry={connections.reload}
+            />
+            <FileChips files={attachments.files} disabled={sending} onRemove={attachments.remove} />
+          </>
         }
       />
-      <input
-        ref={picker}
-        type="file"
-        multiple
-        hidden
-        onChange={(e) => {
-          const files = [...(e.target.files ?? [])]
-          e.target.value = ""
-          if (files.length > 0 && uploading === undefined) void attach(files)
-        }}
-      />
+      {picker.field}
       <ErrorLine text={error} />
       {status.error && !status.data ? <LoadError {...kitProps.loadError} onRetry={status.reload} /> : null}
       {voice.ready && status.data?.ready ? (

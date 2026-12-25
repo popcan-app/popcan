@@ -21,6 +21,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agreements"
 	"github.com/popcan-app/popcan/internal/aliases"
 	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/api/filesapi"
 	"github.com/popcan-app/popcan/internal/api/session"
 	"github.com/popcan-app/popcan/internal/api/settingsapi"
 	"github.com/popcan-app/popcan/internal/apphistory"
@@ -77,6 +78,7 @@ type App struct {
 	Surfaces Surfaces
 	Agents   Agents
 	Fleet    *fleet.Manager
+	Files    *filesapi.Handler
 	Slots    *slots.Manager
 	drives   drives
 	Works    *work.Service

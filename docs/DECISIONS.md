@@ -3547,3 +3547,16 @@ The owner chose this in the redesign of 2026-12-23; the details here were decide
 - **`/tasks`** shows what waits for a free place, the scheduled tasks, and one list of chats and runs, newest first. A chat stands at its last change, a run at the time it was queued. `/tasks/<id>` opens a task, or a run when the id starts with `run_`. A run of a task that is a prompt is a chat and opens as one.
 - **`tasks-recent`** joins the two lists in the server (`internal/recent`), since two lists read in parts by the panel would come in the wrong order. It needs `tasks.read`, and shows a token the chats only with `agent.read` and the runs it started only with `skills.read`; whether a chat waits for the owner only with `inbox.read`. Everyday tokens are refused, as for the lists it joins.
 - **Not verified**: the panel in a browser.
+
+## 329. Files attached to a chat (2026-12-25, amends 321)
+
+The owner asked for attachments that belong to the chat; the details here were decided by the agent and may be revisited.
+
+- **A file is kept in the database with its chat** (`agent_files`), not on the phone and not in a folder of its own. So it goes when the chat goes, however the chat is deleted, comes with every server backup and works while the phone is off. Rejected: files beside the database, which would need a sweep and a part of their own in backups.
+- **Limits**: 20 MiB a file, 10 files a message, 50 files and 100 MiB a chat, 2 GiB for all chats together. When that is full, an upload is refused and nothing older is deleted for it. The upload to the phone in Files keeps its own limit.
+- **An upload belongs to whoever made it** until it is sent: nobody else can send or drop it, and nobody can read it. It is forgotten after a day, and an uploader keeps the newest 30.
+- **What the agent gets**: every file as a framed line with its id, name, type and size, marked as data from outside. A picture also goes to the model itself, upright and at most 1568 px a side, the newest 12 of a chat up to 10 MiB; the older ones can be read again. A model that refuses the request gets it once more without the pictures. `attachment_read` answers a picture, or text in pieces of 32 KB, and only names other types. PDF and office files are not turned into text.
+- **`attachment_to_phone`** puts a file into Download through the code of the Files upload, under a free name. It needs `devices.write`, as other steps on the phone do.
+- **Both tools exist only in the owner's chats with an agent** and take the chat from the call, never from an argument. API tokens do not get them; a token reads a chat's files over REST with `agent.read`, and lite tokens not at all. A chat of an API client takes no files.
+- **A message needs text**: a file alone does not start a task.
+- **Not verified**: the panel in a browser, real models and a real phone.

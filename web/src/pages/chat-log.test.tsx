@@ -131,3 +131,24 @@ test("the text that is written comes with each answer and goes with the one that
   const after = mergeChat(during, view("a", 10, 11, [say("10.0", "Half and half")]))
   expect([after.writing, after.items.length]).toEqual([undefined, 2])
 })
+
+test("the files of a chat stand under its messages, a picture as a picture", () => {
+  const items: ChatItem[] = [
+    {
+      id: "1.0",
+      role: "you",
+      text: "Look",
+      at: 1,
+      files: [
+        { id: "att_1", name: "shelf.png", type: "image/png", kind: "picture", size: 2048 },
+        { id: "att_2", name: "<b>list.pdf", type: "application/pdf", kind: "other", size: 2048 },
+      ],
+    },
+  ]
+  const html = renderToStaticMarkup(
+    <ChatLog chat="chat_1" items={items} running={false} youLabel={undefined} agentLabel="Agent" />,
+  )
+  expect(html).toContain('src="/api/v1/agent/chats/chat_1/files/att_1?picture=true"')
+  expect(html).toContain('href="/api/v1/agent/chats/chat_1/files/att_2"')
+  expect(html).toContain("&lt;b&gt;list.pdf")
+})

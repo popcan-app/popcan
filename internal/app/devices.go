@@ -119,7 +119,7 @@ func (a *App) wireDevices(ctx context.Context) error {
 	a.wireDiskUse(m)
 	a.appUpdates = updates
 	a.background(ctx, func(ctx context.Context) { checkWhenUp(ctx, m.Ready, updates.Check, time.After) })
-	filesapi.Register(a.API, m, filesapi.Options{Log: a.Log, Inspect: func(ctx context.Context, name string, size int64, body io.Reader) (appinstall.AppFile, error) {
+	a.Files = filesapi.Register(a.API, m, filesapi.Options{Log: a.Log, Inspect: func(ctx context.Context, name string, size int64, body io.Reader) (appinstall.AppFile, error) {
 		return a.Installs.Inspect(ctx, name, size, "", body)
 	}})
 	a.Shell.Add(shell.SourceFunc(func(ctx context.Context, s *shell.Status) {

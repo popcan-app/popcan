@@ -7,6 +7,7 @@ import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { useCopied } from "../lib/clipboard"
 import { clock } from "../lib/format"
+import { MessageFiles } from "./chat-files"
 import { messageKeeper, toMessage, withWriting } from "./agent-model"
 
 export function chatImagePath(chat: string, item: string, n: number): string {
@@ -63,7 +64,8 @@ export const ChatLog = memo(function ChatLog({
   )
   const finished = useMemo(() => (chat && items ? draw(items) : []), [chat, items, draw])
   const messages = useMemo(() => withWriting(finished, writing), [finished, writing])
-  return (
+  const files = useMemo(() => (items ?? []).flatMap((it) => it.files ?? []), [items])
+  const thread = (
     <ChatThread
       {...kitProps.chatThread}
       className="min-h-0 flex-1"
@@ -76,5 +78,15 @@ export const ChatLog = memo(function ChatLog({
       agentLabel={agentLabel}
       empty={<Empty icon={<Bot />} title={t("agentp.chat.empty")} description={t("agentp.chat.emptyHint")} />}
     />
+  )
+  return (
+    <>
+      {thread}
+      {chat && files.length > 0 && (
+        <div className="max-h-32 min-w-0 shrink-0 overflow-y-auto border-t border-border px-4.5 py-2 [scrollbar-width:thin]">
+          <MessageFiles chat={chat} files={files} />
+        </div>
+      )}
+    </>
   )
 })

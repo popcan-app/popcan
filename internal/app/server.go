@@ -130,6 +130,9 @@ func (a *App) forgetAgents(ctx context.Context) (admin.Forgotten, error) {
 				f.Chats++
 			}
 		}
+		if err := ag.Agent.ForgetUploads(ctx); err != nil {
+			return f, err
+		}
 	}
 	if ag.External != nil {
 		if err := ag.External.Forget(ctx); err != nil {

@@ -553,6 +553,14 @@
             "maxLength": 40,
             "type": "string"
           },
+          "files": {
+            "description": "Ids from agent-file-upload, for the first message",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "type": "array"
+          },
           "text": {
             "maxLength": 16000,
             "type": "string"
@@ -4298,12 +4306,54 @@
         ],
         "type": "object"
       },
+      "ChatFile": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "picture",
+              "text",
+              "other"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "type": {
+            "description": "The media type its bytes have",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "type",
+          "kind",
+          "size"
+        ],
+        "type": "object"
+      },
       "ChatItem": {
         "additionalProperties": false,
         "properties": {
           "at": {
             "format": "int64",
             "type": "integer"
+          },
+          "files": {
+            "description": "What was attached to the message; each is at /api/v1/agent/chats/{id}/files/{file}, a picture also with ?picture=true",
+            "items": {
+              "$ref": "#/components/schemas/ChatFile"
+            },
+            "type": "array"
           },
           "id": {
             "type": "string"
@@ -16785,6 +16835,14 @@
       "SendBody": {
         "additionalProperties": false,
         "properties": {
+          "files": {
+            "description": "Ids from agent-file-upload",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "type": "array"
+          },
           "text": {
             "maxLength": 16000,
             "minLength": 1,
@@ -25784,6 +25842,100 @@
           }
         ],
         "summary": "Install an external agent in its own container and connect it (owner only, experimental)",
+        "tags": [
+          "Agent"
+        ]
+      }
+    },
+    "/api/v1/agent/files": {
+      "post": {
+        "description": "The answer's id goes into files of agent-chat-create or agent-chat-send. A file that is in no message is forgotten after a day.",
+        "operationId": "agent-file-upload",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "maxLength": 1000,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {}
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatFile"
+                }
+              }
+            },
+            "description": "Kept"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "agent.chat"
+            ]
+          }
+        ],
+        "summary": "Upload a file for a message to an agent; the body is the raw bytes, up to 20 MiB, and Content-Length is required",
+        "tags": [
+          "Agent"
+        ]
+      }
+    },
+    "/api/v1/agent/files/{id}": {
+      "delete": {
+        "operationId": "agent-file-delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "agent.chat"
+            ]
+          }
+        ],
+        "summary": "Forget an uploaded file that is in no message yet",
         "tags": [
           "Agent"
         ]

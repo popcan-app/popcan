@@ -628,10 +628,7 @@ export default function HomePage({ match }: RouteProps) {
           <p className="text-2xl font-medium tracking-tight [overflow-wrap:anywhere] md:text-3xl" dir="auto">
             {greeting(now, settingMap(settings.data).get("server.ownerName")?.value)}
           </p>
-          <TaskComposer
-            prompt={promptOf(match.query)}
-            phoneOn={device.data?.state === "running" && device.data.connected}
-          />
+          <TaskComposer prompt={promptOf(match.query)} />
         </div>
         <NeedsYou device={device} />
         <section aria-labelledby="home-widgets" className="grid min-w-0 gap-2">

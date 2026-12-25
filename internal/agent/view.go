@@ -32,11 +32,12 @@ type ChatToolCall struct {
 }
 
 type ChatItem struct {
-	ID   string        `json:"id"`
-	Role string        `json:"role" enum:"you,agent,tool,client" doc:"client is the API client that opened the chat"`
-	Text string        `json:"text,omitempty"`
-	Tool *ChatToolCall `json:"tool,omitempty"`
-	At   int64         `json:"at"`
+	ID    string        `json:"id"`
+	Role  string        `json:"role" enum:"you,agent,tool,client" doc:"client is the API client that opened the chat"`
+	Text  string        `json:"text,omitempty"`
+	Tool  *ChatToolCall `json:"tool,omitempty"`
+	Files []ChatFile    `json:"files,omitempty" doc:"What was attached to the message; each is at /api/v1/agent/chats/{id}/files/{file}, a picture also with ?picture=true"`
+	At    int64         `json:"at"`
 }
 
 type ChatView struct {
@@ -181,6 +182,9 @@ func (s *Service) ViewFrom(ctx context.Context, id string, from int64) (ChatView
 					role = "client"
 				}
 				items = append(items, ChatItem{ID: itemID, Role: role, Text: textcap.Clean(b.Text, maxItemText), At: r.CreatedAt})
+			case b.Type == BlockFile && b.File != nil && i > 0 && len(items) > 0:
+				last := &items[len(items)-1]
+				last.Files = append(last.Files, *b.File)
 			case b.Type == BlockToolUse:
 				open[b.ID] = append(open[b.ID], openCall{at: len(items), seq: r.Seq})
 				if disp, ok := callTarget(b.Input); ok {

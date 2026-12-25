@@ -362,7 +362,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 			return post(ctx, c.Label, title, body)
 		},
 		Tasks: ag.Tasks, TaskNotice: a.taskNotice,
-		Calendar: a.Surfaces.Calendar, Contacts: a.Surfaces.Contacts, Zone: time.Local, Chats: clientChats{a},
+		Calendar: a.Surfaces.Calendar, Contacts: a.Surfaces.Contacts, Zone: time.Local, Chats: clientChats{a}, Attachments: chatFiles{a},
 	}
 	if a.AppStore != nil {
 		box.Store = agentStore{a}

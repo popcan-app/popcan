@@ -65,6 +65,20 @@ type AgentConnection struct {
 	Kind      string
 }
 
+type AgentFile struct {
+	ID          string
+	ChatID      sql.NullString
+	Uploader    string
+	Name        string
+	Mime        string
+	Kind        string
+	Size        int64
+	PictureMime string
+	CreatedAt   int64
+	Picture     []byte
+	Data        []byte
+}
+
 type AgentMessage struct {
 	Seq       int64
 	ChatID    string

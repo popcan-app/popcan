@@ -42,6 +42,10 @@ var (
 	ErrSteps      = errors.New("agent: the step limit was reached")
 	ErrRefused    = errors.New("agent: the model declined")
 	ErrStorage    = errors.New("agent: storage failure")
+	ErrFileGone   = errors.New("agent: an attached file is not there any more; attach it again")
+	ErrFileSize   = fmt.Errorf("agent: a file may have up to %d MiB", MaxFileBytes>>20)
+	ErrFilesFull  = fmt.Errorf("agent: a message takes up to %d files, a chat up to %d files and %d MiB", MaxMessageFiles, MaxChatFiles, MaxChatFileBytes>>20)
+	ErrFilesSpace = errors.New("agent: the files of all chats take up the space there is for them; delete chats you do not need")
 	// ErrExternalCalls ends calls of the owner's MCP servers for the rest of a run.
 	ErrExternalCalls = errors.New("agent: this run has called the owner's MCP servers too often; finish without them")
 )
@@ -193,13 +197,16 @@ type Service struct {
 	connecting sync.Mutex
 	// clientSends serialises messages of API clients, so their caps hold.
 	clientSends sync.Mutex
-	live        map[string]*live
-	waits       map[string]chan bool
-	finished    []func(Chat)
-	bells       bell.Bell
-	base        context.Context
-	stop        context.CancelFunc
-	wg          sync.WaitGroup
+	// uploading serialises keeping files, so that the space for them holds.
+	uploading sync.Mutex
+	uploads   chan struct{}
+	live      map[string]*live
+	waits     map[string]chan bool
+	finished  []func(Chat)
+	bells     bell.Bell
+	base      context.Context
+	stop      context.CancelFunc
+	wg        sync.WaitGroup
 }
 
 func New(d Deps) *Service {
@@ -207,7 +214,7 @@ func New(d Deps) *Service {
 		d.Providers = DefaultProviders
 	}
 	base, stop := context.WithCancel(context.Background())
-	return &Service{d: d, live: map[string]*live{}, waits: map[string]chan bool{}, base: base, stop: stop}
+	return &Service{d: d, live: map[string]*live{}, waits: map[string]chan bool{}, uploads: make(chan struct{}, maxFileUploads), base: base, stop: stop}
 }
 
 func DefaultProviders(c ModelConnection, apiKey string) (Provider, error) {
@@ -219,6 +226,7 @@ func DefaultProviders(c ModelConnection, apiKey string) (Provider, error) {
 
 func (s *Service) Start(ctx context.Context) {
 	_ = s.d.Q.FailRunningAgentChats(ctx)
+	s.dropUnsent(ctx)
 }
 
 func (s *Service) Close() error {
@@ -446,7 +454,7 @@ func (s *Service) history(ctx context.Context, id string) ([]Message, error) {
 		}
 		out = append(out, Message{Role: r.Role, Content: blocks})
 	}
-	return answered(out), nil
+	return s.withFiles(ctx, id, answered(out)), nil
 }
 
 func (s *Service) append(ctx context.Context, id string, m Message) error {
@@ -463,6 +471,11 @@ func (s *Service) append(ctx context.Context, id string, m Message) error {
 }
 
 func (s *Service) Send(ctx context.Context, id, text string) (Chat, error) {
+	return s.SendFiles(ctx, id, text, Attached{})
+}
+
+// SendFiles is Send with files that were uploaded for the message.
+func (s *Service) SendFiles(ctx context.Context, id, text string, att Attached) (Chat, error) {
 	text = textcap.Clean(text, MaxText)
 	if text == "" {
 		return Chat{}, ErrInvalid
@@ -486,6 +499,13 @@ func (s *Service) Send(ctx context.Context, id, text string) (Chat, error) {
 	}
 	if n, err := s.d.Q.CountAgentMessages(ctx, id); err != nil || n >= MaxMessages || r.Bytes >= MaxChatBytes {
 		return Chat{}, ErrChatFull
+	}
+	if chat.byClient() && len(att.IDs) > 0 {
+		return Chat{}, ErrInvalid
+	}
+	files, err := s.checkFiles(ctx, id, att)
+	if err != nil {
+		return Chat{}, err
 	}
 	st, p, err := s.Ready(ctx, chat.Connection)
 	if err != nil {
@@ -517,7 +537,16 @@ func (s *Service) Send(ctx context.Context, id, text string) (Chat, error) {
 	l := &live{chat: chat, conn: p.Connection, external: p.External != "", name: name, cancel: cancel, done: make(chan struct{})}
 	s.live[id] = l
 	s.mu.Unlock()
-	if err := s.append(ctx, id, Message{Role: "user", Content: []Block{{Type: BlockText, Text: text, From: from}}}); err != nil {
+	content := []Block{{Type: BlockText, Text: text, From: from}}
+	for _, f := range files {
+		content = append(content, Block{Type: BlockFile, File: &f})
+	}
+	if err = s.claimFiles(ctx, id, att, files); err == nil {
+		if err = s.append(ctx, id, Message{Role: "user", Content: content}); err != nil {
+			s.releaseFiles(ctx, id, files)
+		}
+	}
+	if err != nil {
 		s.release(id, l)
 		return Chat{}, err
 	}
@@ -746,6 +775,9 @@ func (j *job) builtin(ctx context.Context, history []Message) error {
 		}
 		req := Request{Model: p.Model, System: system, Messages: history, Tools: s.toolDefs(j.caller, j.skill.Load()), MaxTokens: 16000, CacheTTL: j.st.CacheTTL, Said: j.said}
 		resp, err := p.Provider.Complete(ctx, req)
+		if errors.Is(err, ErrRequest) && withoutPictures(history) {
+			resp, err = p.Provider.Complete(ctx, req)
+		}
 		bg := context.WithoutCancel(ctx)
 		if err != nil {
 			j.keepWriting(bg, req)

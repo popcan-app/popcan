@@ -149,6 +149,8 @@ export type AgentChatCreateRequest = {
   /** A goal the owner said aloud: the agent reports each step in a sentence, and every risky step waits for the owner in the Inbox, whatever is automatic elsewhere (owner only) */
   assist?: boolean
   connection?: string
+  /** Ids from agent-file-upload, for the first message */
+  files?: string[]
   text?: string
   title?: string
 }
@@ -1166,8 +1168,19 @@ export type ChatCard = {
   name: string
 }
 
+export type ChatFile = {
+  id: string
+  kind: "picture" | "text" | "other"
+  name: string
+  size: number
+  /** The media type its bytes have */
+  type: string
+}
+
 export type ChatItem = {
   at: number
+  /** What was attached to the message; each is at /api/v1/agent/chats/{id}/files/{file}, a picture also with ?picture=true */
+  files?: ChatFile[]
   id: string
   /** client is the API client that opened the chat */
   role: "you" | "agent" | "tool" | "client"
@@ -4508,6 +4521,8 @@ export type SavedSignIn = {
 }
 
 export type SendBody = {
+  /** Ids from agent-file-upload */
+  files?: string[]
   text: string
 }
 
@@ -6622,6 +6637,16 @@ export function agentExternalAdd(params: { id: string }, body: AgentExternalAddR
 /** Agent CLIs this server can install, with their own loop and sign-in (experimental) */
 export function agentExternals(options?: RequestOptions): Promise<ExternalAgent[]> {
   return request<ExternalAgent[]>("GET", `/api/v1/agent/externals`, undefined, undefined, options)
+}
+
+/** Forget an uploaded file that is in no message yet */
+export function agentFileDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/agent/files/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Upload a file for a message to an agent; the body is the raw bytes, up to 20 MiB, and Content-Length is required */
+export function agentFileUpload(params: { name: string }, options?: RequestOptions): Promise<ChatFile> {
+  return request<ChatFile>("POST", `/api/v1/agent/files`, { "name": params.name }, undefined, options)
 }
 
 /** Delete every agent chat, the agents' own data and skill run artifacts (owner session signed in recently) */

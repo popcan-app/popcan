@@ -104,6 +104,8 @@ The tools exist when `Deps.Tasks` is set and need `tasks.write` (DECISIONS 101).
 
 ## Tools of a task
 
+`attachment_read` and `attachment_to_phone` (`OfChat`, DECISIONS 329) exist only in the owner's chats with an agent: no token, no lite caller and no client's chat has them. The chat comes from the context, so no argument reaches the files of another one. Text of a file stands in an `<attachment>` frame nothing in it can close.
+
 `task_snapshots`, `task_snapshot_save` and `task_sql` (`OfTask`, DECISIONS 151) exist only in the chat of a prompt task (`Caller.Task`): no token, no owner's chat, no lite caller and no client's chat has them. The database belongs to `TaskOwner(id)` in `internal/agentdata` and goes with the task.
 
 ## Ready tools

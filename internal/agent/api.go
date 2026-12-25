@@ -77,6 +77,12 @@ func errHTTP(err error) error {
 		return huma.Error409Conflict(err.Error())
 	case errors.Is(err, ErrNoKey):
 		return huma.Error503ServiceUnavailable(err.Error())
+	case errors.Is(err, ErrFileSize):
+		return huma.Error413RequestEntityTooLarge(err.Error())
+	case errors.Is(err, ErrFilesSpace):
+		return huma.NewError(http.StatusInsufficientStorage, err.Error())
+	case errors.Is(err, ErrFileGone), errors.Is(err, ErrFilesFull):
+		return huma.Error409Conflict(err.Error())
 	case errors.Is(err, ErrBusy), errors.Is(err, ErrBudget):
 		return huma.Error429TooManyRequests(err.Error())
 	case errors.Is(err, ErrDisabled), errors.Is(err, ErrNoConsent), errors.Is(err, ErrNoProvider), errors.Is(err, ErrRunning), errors.Is(err, ErrChatFull), errors.Is(err, ErrClientGone):
@@ -130,11 +136,13 @@ func cardHTTP(err error) error {
 }
 
 type sendBody struct {
-	Text string `json:"text" minLength:"1" maxLength:"16000"`
+	Text  string   `json:"text" minLength:"1" maxLength:"16000"`
+	Files []string `json:"files,omitempty" maxItems:"10" doc:"Ids from agent-file-upload"`
 }
 
 func Register(s *api.Server, svc *Service) {
 	RegisterStream(s, svc)
+	registerFiles(s, svc)
 	s.Mux.Handle("GET /api/v1/agent/chats/{id}/items/{item}/images/{n}", s.Raw("agent.read", svc.image))
 	tags := []string{"Agent"}
 	api.Register(s, api.Scoped(huma.Operation{OperationID: "agent-status", Method: http.MethodGet, Path: "/api/v1/agent/status", Summary: "Whether the built-in agent can run, its model, budget and tools", Tags: tags}, "agent.read"),
@@ -170,10 +178,11 @@ func Register(s *api.Server, svc *Service) {
 	api.Register(s, api.Scoped(huma.Operation{OperationID: "agent-chat-create", Method: http.MethodPost, Path: "/api/v1/agent/chats", Summary: "Start a chat, optionally with a first message", Tags: tags}, "agent.chat"),
 		func(ctx context.Context, in *struct {
 			Body struct {
-				Title      string `json:"title,omitempty" maxLength:"120"`
-				Text       string `json:"text,omitempty" maxLength:"16000"`
-				Connection string `json:"connection,omitempty" maxLength:"40"`
-				Assist     bool   `json:"assist,omitempty" doc:"A goal the owner said aloud: the agent reports each step in a sentence, and every risky step waits for the owner in the Inbox, whatever is automatic elsewhere (owner only)"`
+				Title      string   `json:"title,omitempty" maxLength:"120"`
+				Text       string   `json:"text,omitempty" maxLength:"16000"`
+				Files      []string `json:"files,omitempty" maxItems:"10" doc:"Ids from agent-file-upload, for the first message"`
+				Connection string   `json:"connection,omitempty" maxLength:"40"`
+				Assist     bool     `json:"assist,omitempty" doc:"A goal the owner said aloud: the agent reports each step in a sentence, and every risky step waits for the owner in the Inbox, whatever is automatic elsewhere (owner only)"`
 			}
 		},
 		) (*chatOut, error) {
@@ -187,6 +196,13 @@ func Register(s *api.Server, svc *Service) {
 				if err := svc.Check(ctx, in.Body.Connection); err != nil {
 					return nil, errHTTP(err)
 				}
+			}
+			att := attached(ctx, in.Body.Files)
+			if in.Body.Text == "" && len(att.IDs) > 0 {
+				return nil, errHTTP(ErrInvalid)
+			}
+			if _, err := svc.checkFiles(ctx, "", att); err != nil {
+				return nil, errHTTP(err)
 			}
 			title := in.Body.Title
 			if title == "" {
@@ -209,7 +225,7 @@ func Register(s *api.Server, svc *Service) {
 				}
 			}
 			if in.Body.Text != "" {
-				if c, err = svc.Send(ctx, c.ID, in.Body.Text); err != nil {
+				if c, err = svc.SendFiles(ctx, c.ID, in.Body.Text, att); err != nil {
 					return nil, errHTTP(err)
 				}
 			}
@@ -221,7 +237,7 @@ func Register(s *api.Server, svc *Service) {
 			Body sendBody
 		},
 		) (*chatOut, error) {
-			c, err := svc.Send(caller(ctx), in.ID, in.Body.Text)
+			c, err := svc.SendFiles(caller(ctx), in.ID, in.Body.Text, attached(ctx, in.Body.Files))
 			if err != nil {
 				return nil, errHTTP(err)
 			}
