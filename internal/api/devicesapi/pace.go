@@ -12,6 +12,8 @@ const (
 	paceRising    = 40 * time.Millisecond
 	paceOverdue   = 250 * time.Millisecond
 	paceFull      = 600 * time.Millisecond
+	paceEarly     = 60 * time.Millisecond
+	paceFirstOwed = time.Second
 	paceHold      = time.Second
 	paceMarkEvery = 100 * time.Millisecond
 	paceMarks     = 64
@@ -50,6 +52,7 @@ type pace struct {
 	owedAt   time.Duration
 
 	known     bool
+	heard     bool
 	base, old time.Duration
 	baseAt    time.Duration
 	lag       time.Duration
@@ -96,8 +99,12 @@ func (p *pace) frame(now time.Duration, size int) int64 {
 	p.sent += int64(size)
 	p.calmBytes += int64(size)
 	p.owed = max(p.owed-(now-p.owedAt), 0) + time.Duration(size)*8*time.Second/time.Duration(p.rate)
-	p.owed, p.owedAt = min(p.owed, paceOverdue), now
-	if now-p.marked < paceMarkEvery {
+	first, most := p.sent == int64(size), paceOverdue
+	if !p.heard {
+		most = paceFirstOwed
+	}
+	p.owed, p.owedAt = min(p.owed, most), now
+	if !first && now-p.marked < paceMarkEvery {
 		return 0
 	}
 	return p.mark(now)
@@ -108,7 +115,7 @@ func (p *pace) full(now time.Duration) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if !p.paused && p.known && len(p.pending) > 0 {
-		p.paused = now-p.pending[0].at-p.least() > paceFull
+		p.paused = now-p.pending[0].at-p.least() > paceFull || !p.heard && p.overdue(now) > paceEarly
 	}
 	return p.paused
 }
@@ -133,6 +140,7 @@ func (p *pace) answered(now time.Duration, id int64) bool {
 	}
 	m := p.pending[i]
 	p.pending = slices.Delete(p.pending, 0, i+1)
+	p.heard = p.heard || m.sent > 0
 	p.arrivals = append(p.arrivals, paceArrival{at: now, sent: m.sent})
 	for len(p.arrivals) > 2 && now-p.arrivals[1].at >= paceWindow {
 		p.arrivals = slices.Delete(p.arrivals, 0, 1)
