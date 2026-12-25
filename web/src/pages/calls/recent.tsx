@@ -34,7 +34,7 @@ const LIST_MS = 15_000
 const WAITS_MS = 5_000
 const QUIET_MS = 30_000
 
-type Asked = { is: "new"; to?: string; line?: string } | { is: "wait" }
+type Asked = { is: "new"; to?: string; line?: string } | { is: "wait"; line?: string }
 
 const close = () => navigate(CALLS_PATH)
 
@@ -173,6 +173,7 @@ export function Recent({ match }: { match: Match }) {
   const [filter, setFilter] = useState<Filter>("all")
   const [line, setLine] = useState("")
   const [query, setQuery] = useState("")
+  const waitOn = match.query.get("waitOn") ?? undefined
   const [asked, setAsked] = useState<Asked>()
   const [opened, setOpened] = useState<{ wait: CallWait; at: number }>()
   const [shownId, setShownId] = useState<string>()
@@ -189,6 +190,11 @@ export function Recent({ match }: { match: Match }) {
     waits.items.find((w) => w.id === waitId) ??
     (opened && opened.wait.id === waitId && (waits.q.updated ?? 0) <= opened.at ? opened.wait : undefined)
   const serverNow = now + (snapshot.clockMs || 0)
+  useEffect(() => {
+    if (waitOn === undefined) return
+    setAsked({ is: "wait", line: waitOn })
+    navigate(CALLS_PATH, true)
+  }, [waitOn])
   const showWait = (next: CallWait, instead = false) => {
     setOpened({ wait: next, at: Date.now() })
     waits.q.reload()
@@ -298,9 +304,10 @@ export function Recent({ match }: { match: Match }) {
           }}
         />
       )}
-      {asked?.is === "wait" && (
+      {asked?.is === "wait" && known.ready && (
         <WaitDialog
           lines={voiceLines}
+          first={asked.line}
           outgoing={outgoing}
           full={waits.items.filter((w) => w.state === "open").length >= MOST_WAITS}
           onClose={() => setAsked(undefined)}

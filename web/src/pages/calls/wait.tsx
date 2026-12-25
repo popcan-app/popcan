@@ -446,6 +446,7 @@ function waitProblem(err: unknown, from: string): string {
 
 export function WaitDialog({
   lines,
+  first,
   outgoing,
   full,
   onClose,
@@ -453,12 +454,14 @@ export function WaitDialog({
 }: {
   /** The lines that can take a call. */
   lines: readonly NumbersLine[]
+  /** The line to begin with */
+  first?: string
   outgoing?: string
   full: boolean
   onClose: () => void
   onOpened: (wait: CallWait) => void
 }) {
-  const [line, setLine] = useState((lines.find((l) => l.id === outgoing) ?? lines[0])?.id ?? "")
+  const [line, setLine] = useState((lines.find((l) => l.id === first) ?? lines.find((l) => l.id === outgoing) ?? lines[0])?.id ?? "")
   const [mode, setMode] = useState<WaitMode>("unknown")
   const [from, setFrom] = useState("")
   const [error, setError] = useState<string>()

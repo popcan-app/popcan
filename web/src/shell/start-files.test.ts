@@ -29,7 +29,9 @@ test("the panel starts with small helpers of the pages only", () => {
   expect([...files].filter((f) => f.startsWith("pages/")).toSorted()).toEqual([
     "pages/addresses.ts",
     "pages/agreements-model.ts",
+    "pages/calls/call-waits-model.ts",
     "pages/calls/calls-model.ts",
+    "pages/calls/paths.ts",
     "pages/mcp-sign-in-model.ts",
     "pages/phone-view.ts",
     "pages/settings/agent-mcp-servers-model.ts",

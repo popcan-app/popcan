@@ -115,7 +115,11 @@ export interface PhoneSnapshot {
   /** The server's clock minus this browser's. */
   clockMs: number
   error?: PhoneProblem
+  /** What is being connected, or was when the error came. */
+  about?: PhoneAct
   pending?: SoundFor
+  /** What the browser is asked for the microphone for. */
+  asking?: PhoneAct
   /** The call this tab hears without a voice in it. */
   hearing?: string
   /** The own call whose sound needs a press to come back. */
@@ -125,6 +129,8 @@ export interface PhoneSnapshot {
   captions: CallCaption[]
   captionProblem?: { call: string; code: string }
 }
+
+export type PhoneAct = { why: Exclude<SoundFor, "dial">; call: string } | { why: "dial"; line: string; to: string }
 
 export type SoundFor = "dial" | "answer" | "take" | "listen" | "media"
 
@@ -174,6 +180,8 @@ export class PhoneClient {
   private restoring: unknown
   private leaving: { call: string; ws: SocketLike | undefined } | undefined
   private closed = false
+  /** A dial the owner gave up, until the server has answered it. */
+  private dropping = false
   private checking = false
 
   private url: string
@@ -289,7 +297,7 @@ export class PhoneClient {
 
   private tell(message: { type: string } & Record<string, unknown>) {
     void this.ask(message).then((r) => {
-      if (!r.ok && r.code !== "gone" && r.code !== "replaced") this.set({ error: r.code })
+      if (!r.ok && r.code !== "gone" && r.code !== "replaced") this.set({ error: r.code, about: undefined })
     })
   }
 
@@ -303,7 +311,13 @@ export class PhoneClient {
     switch (m?.type) {
       case "welcome":
         this.attempt = 0
-        this.set({ connected: true, error: undefined, stopped: undefined, clockMs: m.time - this.deps.now() })
+        this.set({
+          connected: true,
+          error: undefined,
+          about: undefined,
+          stopped: undefined,
+          clockMs: m.time - this.deps.now(),
+        })
         this.back(true)
         return
       case "state":
@@ -349,7 +363,7 @@ export class PhoneClient {
   /** Connects the sound of the own call again after a reload, a lost connection or lost sound. */
   private restore() {
     const c = myCall(this.snap.calls)
-    if (!c || !this.snap.connected || this.snap.pending || this.closed) return
+    if (!c || !this.snap.connected || this.snap.pending || this.closed || this.dropping) return
     if (!c.may.includes("media") || c.id === this.leaving?.call || c.id === this.snap.silent) return
     if (this.sound?.call === c.id && !this.sound.broken && c.state !== "reconnecting") return
     void this.reconnect(c.id)
@@ -357,10 +371,10 @@ export class PhoneClient {
 
   async reconnect(call: string): Promise<void> {
     this.set({ silent: undefined })
-    const r = await this.connectSound("media", (sdp) => ({ type: "media", call, sdp }))
+    const r = await this.connectSound({ why: "media", call }, (sdp) => ({ type: "media", call, sdp }))
     if (r.ok || r.code === "replaced" || r.code === "gone" || r.code === "taken") return
     if (r.code === "microphone") {
-      this.set({ silent: call, error: "microphone" })
+      this.set({ silent: call, error: "microphone", about: { why: "media", call } })
       return
     }
     this.deps.clearTimeout(this.restoring)
@@ -371,7 +385,7 @@ export class PhoneClient {
     if (!this.trying) return
     this.trying.pc.close()
     this.trying = undefined
-    this.set({ pending: undefined })
+    this.set({ pending: undefined, asking: undefined })
   }
 
   private endSound() {
@@ -391,14 +405,15 @@ export class PhoneClient {
 
   /** Sets up new sound for a request. The sound there is stays until the new one works. */
   private async connectSound(
-    why: SoundFor,
+    act: PhoneAct,
     message: (sdp: string) => { type: string } & Record<string, unknown>,
   ): Promise<Reply> {
     this.endTrying()
+    const { why } = act
     const pc = this.deps.peer()
     const sound: Sound = { pc, stream: null, hears: why === "listen", broken: false }
     this.trying = sound
-    this.set({ pending: why, error: undefined })
+    this.set({ pending: why, error: undefined, about: act })
     pc.ontrack = (ev) => {
       sound.stream = ev.streams[0] ?? null
       if (this.sound === sound) this.deps.play(sound.stream)
@@ -410,9 +425,13 @@ export class PhoneClient {
       if (sound.hears) this.endSound()
       else this.restore()
     }
-    const r = await this.offer(sound, message)
+    const r = await this.offer(sound, act, message)
     if (this.trying !== sound) {
       pc.close()
+      if (act.why === "dial") {
+        this.dropping = false
+        if (r.ok && sound.call) this.leave(sound.call)
+      }
       return { ok: false, code: "replaced" }
     }
     this.trying = undefined
@@ -434,10 +453,12 @@ export class PhoneClient {
 
   private async offer(
     sound: Sound,
+    act: PhoneAct,
     message: (sdp: string) => { type: string } & Record<string, unknown>,
   ): Promise<Reply> {
     if (!sound.hears) {
       try {
+        if (!this.mic) this.set({ asking: act })
         const mic = this.mic ?? (await this.deps.microphone())
         if (this.trying !== sound) {
           if (mic !== this.mic) for (const t of mic.getTracks()) t.stop()
@@ -447,6 +468,8 @@ export class PhoneClient {
         for (const t of mic.getAudioTracks()) sound.pc.addTrack(t, mic)
       } catch {
         return { ok: false, code: "microphone" }
+      } finally {
+        if (this.snap.asking === act) this.set({ asking: undefined })
       }
     }
     try {
@@ -503,32 +526,33 @@ export class PhoneClient {
     }
   }
 
-  private failed(r: Reply): boolean {
-    if (!r.ok && r.code !== "replaced") this.set({ error: r.code })
+  private failed(r: Reply, about: PhoneAct): boolean {
+    if (!r.ok && r.code !== "replaced") this.set({ error: r.code, about })
     return r.ok
   }
 
   async dial(line: string, to: string, confirmed?: ConfirmReason): Promise<boolean> {
     if (this.snap.pending) return false
     const why = !this.snap.connected ? "offline" : myCall(this.snap.calls) || this.snap.hearing ? "busy" : undefined
-    this.set({ confirm: undefined, error: why })
+    const about: PhoneAct = { why: "dial", line, to }
+    this.set({ confirm: undefined, error: why, about: why && about })
     if (why) return false
     const mine = ++this.dialling
     const key = randomId()
     const until = this.deps.now() + REPEAT_DIAL_MS
     for (;;) {
-      const r = await this.connectSound("dial", (sdp) => ({ type: "dial", key, line, to, sdp, confirmed }))
+      const r = await this.connectSound(about, (sdp) => ({ type: "dial", key, line, to, sdp, confirmed }))
       if (!r.ok && r.code === "confirm" && r.reason) {
         this.set({ confirm: { line, to, reason: r.reason } })
         return false
       }
-      if (r.ok || r.code !== "offline") return this.failed(r)
+      if (r.ok || r.code !== "offline") return this.failed(r, about)
       this.set({ pending: "dial" })
       const back = await this.whenBack(until - this.deps.now())
       if (mine !== this.dialling) return false
       if (back) continue
       this.set({ pending: undefined })
-      return this.failed(r)
+      return this.failed(r, about)
     }
   }
 
@@ -542,17 +566,20 @@ export class PhoneClient {
   async answer(call: string): Promise<boolean> {
     if (this.snap.pending) return false
     const end = myCall(this.snap.calls)?.id ?? this.snap.hearing
-    return this.failed(await this.connectSound("answer", (sdp) => ({ type: "answer", call, sdp, end })))
+    const about: PhoneAct = { why: "answer", call }
+    return this.failed(await this.connectSound(about, (sdp) => ({ type: "answer", call, sdp, end })), about)
   }
 
   async take(call: string): Promise<boolean> {
     if (this.snap.pending) return false
-    return this.failed(await this.connectSound("take", (sdp) => ({ type: "take", call, sdp })))
+    const about: PhoneAct = { why: "take", call }
+    return this.failed(await this.connectSound(about, (sdp) => ({ type: "take", call, sdp })), about)
   }
 
   async listen(call: string): Promise<boolean> {
     if (this.snap.pending) return false
-    return this.failed(await this.connectSound("listen", (sdp) => ({ type: "listen", call, sdp })))
+    const about: PhoneAct = { why: "listen", call }
+    return this.failed(await this.connectSound(about, (sdp) => ({ type: "listen", call, sdp })), about)
   }
 
   stopListening() {
@@ -561,6 +588,17 @@ export class PhoneClient {
 
   decline(call: string) {
     this.tell({ type: "decline", call })
+  }
+
+  /** Gives up a number that is still being dialled. The server ends what it has made of it. */
+  cancelDial() {
+    this.dialling++
+    const call = myCall(this.snap.calls)?.id
+    if (call) return this.hangup(call)
+    this.dropping = this.trying !== undefined
+    this.endTrying()
+    this.releaseMicrophone()
+    this.set({ pending: undefined, about: undefined })
   }
 
   private leave(call: string) {
@@ -610,6 +648,6 @@ export class PhoneClient {
   }
 
   clearError() {
-    this.set({ error: undefined })
+    this.set({ error: undefined, about: undefined })
   }
 }

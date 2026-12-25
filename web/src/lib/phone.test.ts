@@ -299,6 +299,25 @@ describe("PhoneClient", () => {
     expect(e.stopped()).toBe(1)
   })
 
+  test("a number given up while it connects is ended and lets the microphone go", async () => {
+    const e = setup()
+    const done = e.c.dial("tl_1", "+14155550142")
+    expect(e.c.snapshot().asking).toEqual({ why: "dial", line: "tl_1", to: "+14155550142" })
+    await flush()
+    expect(e.c.snapshot().asking).toBeUndefined()
+    const { req } = e.ws().last()
+    e.c.cancelDial()
+    expect(e.c.snapshot()).toMatchObject({ pending: undefined, about: undefined })
+    expect(e.stopped()).toBe(1)
+    e.ws().push({ type: "media", req, call: "tc_9", sdp: "v=0 answer" })
+    e.ws().state([own({ id: "tc_9", direction: "out", may: ["hangup", "media"] })])
+    e.ws().push({ type: "ok", req })
+    expect(await done).toBe(false)
+    await flush()
+    expect(e.ws().sent.filter((m) => m.type === "media")).toHaveLength(0)
+    expect(e.ws().last()).toMatchObject({ type: "hangup", call: "tc_9" })
+  })
+
   test("a second call is answered by ending the first", async () => {
     const e = await talking()
     e.ws().state([own(), call({ id: "tc_2" })])
@@ -316,7 +335,10 @@ describe("PhoneClient", () => {
     const e = setup({ mic: false })
     expect(await e.c.dial("tl_1", "+14155550142")).toBe(false)
     expect(e.c.snapshot().error).toBe("microphone")
+    expect(e.c.snapshot().about).toEqual({ why: "dial", line: "tl_1", to: "+14155550142" })
     expect(e.ws().sent).toHaveLength(1)
+    e.c.clearError()
+    expect(e.c.snapshot()).toMatchObject({ error: undefined, about: undefined })
   })
 
   test("listens without the microphone and stops when a device takes the call", async () => {
