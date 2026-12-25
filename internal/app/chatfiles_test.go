@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/agent"
 	"github.com/popcan-app/popcan/internal/agenttools"
@@ -60,6 +61,8 @@ func TestAttachedFilesWorkWithThePhoneOffAndGoToItOnRequest(t *testing.T) {
 
 	if err := e.a.Fleet.Start(ctx); err != nil {
 		t.Fatal(err)
+	}
+	for end := time.Now().Add(10 * time.Second); !e.a.Fleet.Ready() && time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
 	}
 	for _, want := range []string{"/Download/notes (2).txt", "/Download/notes (3).txt"} {
 		res, err := e.a.Agents.Box.Call(in, c, "attachment_to_phone", args)
