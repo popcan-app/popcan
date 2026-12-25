@@ -73,11 +73,19 @@ var (
 	foreignPrefixes = []string{"x-forwarded", "cf-", "remote-", "x-remote-", "x-auth-", "x-authentik-", "x-webauth-", "x-original-", "x-rewrite-", "x-ssl-", "ssl-client-", "tailscale-"}
 )
 
-// foreignHead reads _ as -, as many servers do.
+// foreignHead reads _ and every other sign as -, as servers do that turn heads into variables.
 func foreignHead(name string) bool {
-	name = strings.ReplaceAll(strings.ToLower(name), "_", "-")
+	name = strings.Map(func(c rune) rune {
+		if c >= 'a' && c <= 'z' || c >= '0' && c <= '9' {
+			return c
+		}
+		return '-'
+	}, strings.ToLower(name))
 	return slices.Contains(foreignHeads, name) || slices.ContainsFunc(foreignPrefixes, func(p string) bool { return strings.HasPrefix(name, p) })
 }
+
+// ordersToProxy make the owner's proxy in front of the door answer with something of its own, such as a file.
+var ordersToProxy = []string{"X-Accel-Redirect", "X-Sendfile", "X-Lighttpd-Send-File", "X-Reproxy-Url", "X-Reproxy-File"}
 
 func (d *Door) out(pr *httputil.ProxyRequest) {
 	g, out := gateOf(pr.In), pr.Out
@@ -117,6 +125,9 @@ func (d *Door) out(pr *httputil.ProxyRequest) {
 
 func (d *Door) back(res *http.Response) error {
 	g, h := gateOf(res.Request), res.Header
+	for _, name := range ordersToProxy {
+		h.Del(name)
+	}
 	h.Del("Clear-Site-Data")
 	h.Del("Alt-Svc")
 	set := h.Values("Set-Cookie")

@@ -502,14 +502,14 @@ func TestWhatTheAppHears(t *testing.T) {
 	h := build(t)
 	cookie := h.in(door.Visitor{Session: h.owner}, "notes")
 	a := h.ask(http.MethodGet, notes, "/a%2Fb//c?x=1;y=%zz", cookie+"; popcan_session=s; __Host-popcan_session=s; popcan_member=m; lang=en; __Host-own=1",
-		"Remote-User: admin", "Remote_User: admin", "X_Forwarded_User: admin", "X-Auth-Request-Email: a", "X-Forwarded-Email: a", "X-Forwarded-Host: evil.example", "Forwarded: for=1.2.3.4",
+		"Remote-User: admin", "Remote_User: admin", "Remote.User: admin", "X_Forwarded_User: admin", "X-Auth-Request-Email: a", "X-Forwarded-Email: a", "X-Forwarded-Host: evil.example", "Forwarded: for=1.2.3.4",
 		"X-Forwarded-For: 10.0.0.1, 198.51.100.7", "X-Real-IP: 10.0.0.1", "X-Original-URL: /admin", "Cf-Access-Jwt-Assertion: x", "Proxy: evil", "Te: trailers",
 		"Connection: X-Forwarded-For, X-Forwarded-Host", "Upgrade: h2c", "Authorization: Basic eDp5", "X-Csrf-Token: t")
 	if a.StatusCode != http.StatusForbidden {
 		t.Fatal("an upgrade of another kind needs the origin too", a.StatusCode)
 	}
 	a = h.ask(http.MethodGet, notes, "/a%2Fb//c?x=1;y=%zz", cookie+"; popcan_session=s; __Host-popcan_session=s; popcan_member=m; lang=en; __Host-own=1", "Origin: https://"+notes,
-		"Remote-User: admin", "Remote_User: admin", "X_Forwarded_User: admin", "X-Auth-Request-Email: a", "X-Forwarded-Email: a", "X-Forwarded-Host: evil.example", "Forwarded: for=1.2.3.4",
+		"Remote-User: admin", "Remote_User: admin", "Remote.User: admin", "X_Forwarded_User: admin", "X-Auth-Request-Email: a", "X-Forwarded-Email: a", "X-Forwarded-Host: evil.example", "Forwarded: for=1.2.3.4",
 		"X-Forwarded-For: 10.0.0.1, 198.51.100.7", "X-Real-IP: 10.0.0.1", "X-Original-URL: /admin", "Cf-Access-Jwt-Assertion: x", "Proxy: evil", "Te: trailers",
 		"Connection: X-Forwarded-For, X-Forwarded-Host, Upgrade", "Upgrade: h2c", "Authorization: Basic eDp5", "X-Csrf-Token: t")
 	if a.StatusCode != http.StatusOK {
@@ -538,11 +538,16 @@ func TestWhatTheBrowserGets(t *testing.T) {
 		w.Header().Set("Clear-Site-Data", `"*"`)
 		w.Header().Set("Alt-Svc", `h2=":444"`)
 		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("X-Accel-Redirect", "/private/key")
+		w.Header().Set("X-Sendfile", "/etc/passwd")
 		w.WriteHeader(http.StatusTeapot)
 	}
 	a := h.ask(http.MethodGet, notes, "/", cookie)
 	if got := a.Header.Values("Set-Cookie"); !slices.Equal(got, []string{"a=1; Path=/x; HttpOnly; Secure", "b=2; secure"}) {
 		t.Errorf("%q", got)
+	}
+	if a.Header.Get("X-Accel-Redirect") != "" || a.Header.Get("X-Sendfile") != "" {
+		t.Error("the app gives orders to the proxy in front", a.Header)
 	}
 	if a.StatusCode != http.StatusTeapot || a.Header.Get("Clear-Site-Data") != "" || a.Header.Get("Alt-Svc") != "" || a.Header.Get("X-Frame-Options") != "DENY" {
 		t.Error(a.StatusCode, a.Header)
@@ -796,6 +801,30 @@ func TestNoRequestHidesInAnother(t *testing.T) {
 	}
 	if got := <-wire; strings.Contains(got, "SMUGGLED") {
 		t.Errorf("the rest after a refused WebSocket reached the app unchecked: %q", got)
+	}
+}
+
+func TestAnAppCannotTakeTheConnectionOver(t *testing.T) {
+	t.Parallel()
+	h := build(t)
+	cookie := h.in(door.Visitor{Session: h.owner}, "notes")
+	for name, answer := range map[string]string{
+		"without heads":     "HTTP/1.1 101 Switching Protocols\r\n\r\n",
+		"with heads":        "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n",
+		"with an empty one": "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: \r\n\r\n",
+	} {
+		h.app = func(w http.ResponseWriter, _ *http.Request) {
+			c, _, err := http.NewResponseController(w).Hijack()
+			if err != nil {
+				return
+			}
+			_, _ = io.WriteString(c, answer+"HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nevil")
+			_, _ = io.Copy(io.Discard, c)
+			_ = c.Close()
+		}
+		if a := h.ask(http.MethodGet, notes, "/", cookie); a.StatusCode != http.StatusServiceUnavailable || strings.Contains(a.body, "evil") {
+			t.Errorf("%s: %d %s", name, a.StatusCode, a.body)
+		}
 	}
 }
 

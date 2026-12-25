@@ -4380,8 +4380,9 @@ These details were decided by the agent and may be revisited. Nothing opens whil
 - **A path without a sign-in counts only when it can be read in one way.** With an encoded slash, a dot segment or a `;` it needs the sign-in, since the app may understand it as another path.
 - **Without the owner's yes to "outside", strangers from outside sign in with Popcan** even where the app or the path wants nobody to. The address is believed only from a trusted proxy that names its visitors. Everybody else has signed in, from wherever they are.
 - **Changes and WebSockets need the app's own origin.** `Sec-Fetch-Site: same-origin` counts where a browser hides the origin. Programs without an origin get through only where nobody has to sign in.
-- **Names of heads are compared with `_` as `-`**, because many servers do not tell them apart. `X-Auth-*` goes as a whole, so an app whose own key is called `X-Auth-Token` cannot be used by programs through the door yet.
+- **Names of heads are compared with `_` and every other sign as `-`**, because many servers do not tell them apart. `X-Auth-*` goes as a whole, so an app whose own key is called `X-Auth-Token` cannot be used by programs through the door yet.
 - **When a cookie comes twice, only the value the app itself gave this browser is passed on.** A script of a neighbour app can set a cookie for the whole domain. The door remembers hashes in memory, so after a restart such a browser may have to sign in to the app once more. A cookie that a neighbour set before the app did is not noticed; only a second domain would help.
+- **An app gives no orders to the proxy in front.** `X-Accel-Redirect`, `X-Sendfile` and their like would make it send a file of its own.
 - **An app's early answers (1xx), trailers of requests and upgrades to anything but a WebSocket are not passed on.**
 - **Not verified**: a real browser, Safari at `*.localhost`, a real app, the real pipe.
 

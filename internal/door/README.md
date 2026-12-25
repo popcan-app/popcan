@@ -21,7 +21,7 @@ The way from a browser to the page of a server app: the port 8082, which knows n
 
 `ServeHTTP` asks in this order: the name (421), the page, the sign-in and the right, the origin of a change or a WebSocket (403), the state (503 with a page in plain words), the 240 places of the app. While the request lasts, `still` asks page, state and right again every 30 seconds and ends it when one is gone.
 
-`out` takes Popcan's cookies and everything off that an app could take for the word of a proxy, and writes `X-Forwarded-For`, `-Proto`, `-Host` and `Host`. `back` takes `Domain`, `Clear-Site-Data`, `Alt-Svc` and cookies with Popcan's names off the answer and adds `Secure`. Bodies pass unchanged and without a limit.
+`out` takes Popcan's cookies and everything off that an app could take for the word of a proxy, and writes `X-Forwarded-For`, `-Proto`, `-Host` and `Host`. `back` takes `Domain`, `Clear-Site-Data`, `Alt-Svc`, orders to a proxy in front (`X-Accel-Redirect`, `X-Sendfile`) and cookies with Popcan's names off the answer and adds `Secure`. Bodies pass unchanged and without a limit.
 
 `Serve` gives heads 30 seconds and 64 KiB, and ends a connection after 5 minutes in which nothing went either way. The port takes 1024 connections.
 
