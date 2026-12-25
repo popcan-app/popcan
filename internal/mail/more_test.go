@@ -493,6 +493,8 @@ type gateFake struct {
 	err  error
 	seen []sendlimits.Message
 	done []bool
+	// ended: Done was called with a context that had ended.
+	ended bool
 }
 
 func (g *gateFake) Pass(_ context.Context, m sendlimits.Message) (sendlimits.Pass, error) {
@@ -500,7 +502,8 @@ func (g *gateFake) Pass(_ context.Context, m sendlimits.Message) (sendlimits.Pas
 	return g.pass, g.err
 }
 
-func (g *gateFake) Done(_ context.Context, _ sendlimits.Message, _ sendlimits.Pass, left bool) {
+func (g *gateFake) Done(ctx context.Context, _ sendlimits.Message, _ sendlimits.Pass, left bool) {
+	g.ended = g.ended || ctx.Err() != nil
 	g.done = append(g.done, left)
 }
 
@@ -598,5 +601,23 @@ func TestOnNewCarriesTheMessage(t *testing.T) {
 	}
 	if b := e.svc.AgentMailboxes(context.Background()); !slices.Equal(b, []string{"a1", "a2"}) {
 		t.Fatal(b)
+	}
+}
+
+func TestAMailThatFailedAfterItsRequestEndedIsOnRecord(t *testing.T) {
+	e := newFull(t, nil, map[string]string{KeyAgentSend: agentpolicy.Limit})
+	acc := box(t, e.env, "me@example.com")
+	exec(t, e.env, `UPDATE mail_accounts SET smtp = '{"host":"smtp.example.com","port":465,"security":"tls"}'`)
+	g := &gateFake{}
+	e.svc.gate = g
+	ctx, cancel := context.WithCancel(t.Context())
+	e.svc.sender = senderFunc(func() error { cancel(); return mailbox.ErrRejected })
+	_, err := e.svc.RequestSend(ctx, MailSendInput{Account: acc.ID, To: []string{"bo@example.net"}, Subject: "Hi", Body: "Hello"})
+	if !errors.Is(err, ErrSend) || len(g.done) != 1 || g.done[0] || g.ended {
+		t.Fatal(err, g.done, g.ended)
+	}
+	var status string
+	if err := e.st.DB.QueryRowContext(t.Context(), `SELECT status FROM mail_outbox`).Scan(&status); err != nil || status != OutboxFailed {
+		t.Fatal(status, err)
 	}
 }

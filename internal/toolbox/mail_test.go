@@ -216,3 +216,11 @@ func TestLinkOpenRunsInTheCallersWork(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestAnAgentIsToldWhatBecameOfItsMail(t *testing.T) {
+	for _, err := range []error{mail.ErrUnsure, mail.ErrSend, mail.ErrNoSMTP} {
+		if got := toolbox.Message(err); got != err.Error() {
+			t.Errorf("%v: %q", err, got)
+		}
+	}
+}

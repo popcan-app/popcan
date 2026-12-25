@@ -61,7 +61,7 @@ DELETE FROM mail_messages WHERE id IN (
 );
 
 -- name: MailMessagesBefore :execrows
-DELETE FROM mail_messages WHERE at < ?;
+DELETE FROM mail_messages WHERE created_at < ?;
 
 -- name: MailAccountAddresses :many
 SELECT id, address FROM mail_accounts ORDER BY created_at, id LIMIT 100;

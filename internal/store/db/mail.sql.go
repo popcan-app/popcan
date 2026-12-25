@@ -1015,11 +1015,11 @@ func (q *Queries) MailMessagePrune(ctx context.Context, limit int64) error {
 }
 
 const mailMessagesBefore = `-- name: MailMessagesBefore :execrows
-DELETE FROM mail_messages WHERE at < ?
+DELETE FROM mail_messages WHERE created_at < ?
 `
 
-func (q *Queries) MailMessagesBefore(ctx context.Context, at int64) (int64, error) {
-	result, err := q.db.ExecContext(ctx, mailMessagesBefore, at)
+func (q *Queries) MailMessagesBefore(ctx context.Context, createdAt int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, mailMessagesBefore, createdAt)
 	if err != nil {
 		return 0, err
 	}

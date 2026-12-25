@@ -275,3 +275,15 @@ func TestTheOwnerOpensOnlyPublicHTTPS(t *testing.T) {
 		}
 	}
 }
+
+type brokenPage struct{ *web }
+
+func (brokenPage) OpenBrowser(context.Context, int, ...string) (string, error) { return "p1", nil }
+
+func TestAPageTheOwnerOpenedIsLeftWhenItFails(t *testing.T) {
+	_, w, _, o, _ := setup(signals.ClaimedLink{})
+	w.fail, o.Web = errors.New("broken"), brokenPage{w}
+	if err := o.OpenFor(t.Context(), 0, link); !errors.Is(err, w.fail) || !slices.Equal(w.went, []string{link, blank}) {
+		t.Fatal(err, w.went)
+	}
+}

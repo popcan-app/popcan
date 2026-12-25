@@ -130,6 +130,9 @@ func (t mailTools) Send(ctx context.Context, c toolbox.Caller, l toolbox.Letter)
 		ctx = context.WithValue(ctx, outsideKey{}, c)
 	}
 	r, err := m.RequestSendAs(ctx, label, in)
+	if errors.Is(err, mail.ErrFull) {
+		err = asks.ErrFull
+	}
 	return toolbox.LetterState{ID: r.ID, Status: r.Status, Note: r.Note}, err
 }
 

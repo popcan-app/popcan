@@ -281,8 +281,9 @@ func TestTextIsKeptFor90Days(t *testing.T) {
 	e := newEnv(t, nil)
 	acc := box(t, e, "alex@example.com")
 	for name, age := range map[string]time.Duration{"fresh": Keep - time.Hour, "old": Keep + time.Hour} {
-		raw := "From: a@example.org\r\nTo: alex@example.com\r\nSubject: " + name + "\r\nMessage-Id: <" + name + "@example.org>\r\nDate: " + clock.Add(-age).UTC().Format(time.RFC1123Z) + "\r\n\r\nx\r\n"
+		raw := "From: a@example.org\r\nTo: alex@example.com\r\nSubject: " + name + "\r\nMessage-Id: <" + name + "@example.org>\r\nDate: " + clock.Add(-2*Keep).UTC().Format(time.RFC1123Z) + "\r\n\r\nx\r\n"
 		receive(t, e, acc, []byte(raw))
+		exec(t, e, "UPDATE mail_messages SET created_at = ? WHERE subject = ?", clock.Add(-age).Unix(), name)
 	}
 	e.svc.Sweep(context.Background())
 	if got := subjects(t, e); !slices.Equal(got, []string{"fresh"}) {

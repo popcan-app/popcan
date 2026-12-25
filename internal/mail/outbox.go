@@ -126,7 +126,7 @@ func (s *Service) RequestSendAs(ctx context.Context, sender string, in MailSendI
 	}
 	if alone {
 		left, err := s.sendOut(ctx, id)
-		s.gate.Done(ctx, msg, pass, left)
+		s.gate.Done(context.WithoutCancel(ctx), msg, pass, left)
 		if err != nil {
 			return MailAgentSend{}, err
 		}
@@ -198,7 +198,7 @@ func (s *Service) sendOut(ctx context.Context, id string) (left bool, err error)
 	}
 	_, left, err = s.send(ctx, draft)
 	if err != nil {
-		_ = s.st.Q.MailOutboxSetStatus(ctx, db.MailOutboxSetStatusParams{Status: OutboxFailed, ID: id})
+		_ = s.st.Q.MailOutboxSetStatus(context.WithoutCancel(ctx), db.MailOutboxSetStatusParams{Status: OutboxFailed, ID: id})
 		s.log.Warn("agent mail not sent", "outbox", id, "unsure", left)
 		if left {
 			return true, ErrUnsure

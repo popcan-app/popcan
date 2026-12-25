@@ -179,7 +179,7 @@ func (o Opener) Open(ctx context.Context, r Request) (Answer, error) {
 // ErrRefused: the link is not https, or leads home.
 var ErrRefused = errors.New("linkopen: the link is not opened")
 
-// OpenFor opens a link the owner chose, in a page of its own. It asks nothing and expects no site.
+// OpenFor opens a link the owner chose in the phone's browser. It asks nothing and expects no site.
 func (o Opener) OpenFor(ctx context.Context, display int, link string) error {
 	u, err := url.Parse(link)
 	if err != nil || u.Scheme != "https" || u.User != nil || !o.public(ctx, u.Hostname()) {
@@ -194,6 +194,7 @@ func (o Opener) OpenFor(ctx context.Context, display int, link string) error {
 	}
 	end, _, err := o.follow(ctx, display, page, link)
 	if err != nil {
+		o.leave(ctx, display, page)
 		return err
 	}
 	if end.Scheme != "https" || !o.public(ctx, end.Hostname()) {
