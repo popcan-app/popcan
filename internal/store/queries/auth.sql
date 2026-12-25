@@ -44,10 +44,13 @@ DELETE FROM sessions WHERE expires_at <= ?;
 INSERT INTO setup_tokens (token_hash, purpose, expires_at) VALUES (?, ?, ?);
 
 -- name: TakeSetupToken :one
-DELETE FROM setup_tokens WHERE token_hash = ? AND purpose = ? AND expires_at > ? RETURNING *;
+UPDATE setup_tokens SET used_at = sqlc.arg(now) WHERE token_hash = sqlc.arg(token_hash) AND purpose = sqlc.arg(purpose) AND used_at = 0 AND expires_at > sqlc.arg(now) RETURNING *;
 
 -- name: PeekSetupToken :one
-SELECT * FROM setup_tokens WHERE token_hash = ? AND purpose = ? AND expires_at > ?;
+SELECT * FROM setup_tokens WHERE token_hash = ? AND purpose = ?;
+
+-- name: PruneSetupTokens :exec
+DELETE FROM setup_tokens WHERE expires_at < ?;
 
 -- name: CreateAPIToken :exec
 INSERT INTO api_tokens (id, name, token_hash, scopes, created_at, expires_at, autonomous, mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?);

@@ -15868,12 +15868,18 @@
       "Recover-codeResponse": {
         "additionalProperties": false,
         "properties": {
+          "expires": {
+            "description": "Until when recover takes the token, in Unix seconds",
+            "format": "int64",
+            "type": "integer"
+          },
           "token": {
             "type": "string"
           }
         },
         "required": [
-          "token"
+          "token",
+          "expires"
         ],
         "type": "object"
       },
@@ -43040,6 +43046,7 @@
     },
     "/api/v1/session/passkey/finish": {
       "post": {
+        "description": "A refused passkey answers 401 with the code passkey-refused, one that was asked for too long ago 400 with passkey-expired.",
         "operationId": "passkey-sign-in-finish",
         "requestBody": {
           "content": {
@@ -43232,6 +43239,7 @@
     },
     "/api/v1/session/password": {
       "post": {
+        "description": "After too many wrong passwords it answers 429 with the code limited and the seconds to wait in retryAfter.",
         "operationId": "sign-in",
         "requestBody": {
           "content": {
@@ -43360,6 +43368,7 @@
     },
     "/api/v1/session/recover/code": {
       "post": {
+        "description": "A code that is mistyped or used answers 401 with the code code-refused.",
         "operationId": "recover-code",
         "requestBody": {
           "content": {
@@ -43509,6 +43518,7 @@
     },
     "/api/v1/session/setup/check": {
       "post": {
+        "description": "A dead link answers 400 with the code link-used or link-expired, when this server made it, and without a code otherwise. A setup link is used as soon as there is an owner.",
         "operationId": "setup-check",
         "requestBody": {
           "content": {

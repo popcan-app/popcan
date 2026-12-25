@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -27,6 +28,14 @@ var (
 	ErrUnauthorized   = errors.New("auth: unauthorized")
 	ErrRateLimited    = errors.New("auth: too many attempts")
 	ErrPasskey        = errors.New("auth: passkey ceremony failed")
+	// ErrPasskeyRefused is an ErrBadCredentials of a passkey, ErrBadCode one of a recovery code.
+	ErrPasskeyRefused = fmt.Errorf("%w: the passkey was not accepted", ErrBadCredentials)
+	ErrBadCode        = fmt.Errorf("%w: the recovery code was not accepted", ErrBadCredentials)
+	// ErrLinkUsed and ErrLinkExpired are said only to somebody who has the link.
+	ErrLinkUsed    = fmt.Errorf("%w: the link was used", ErrBadToken)
+	ErrLinkExpired = fmt.Errorf("%w: the link has expired", ErrBadToken)
+	// ErrCeremony: the passkey was asked for too long ago.
+	ErrCeremony = fmt.Errorf("%w: ask for the passkey again", ErrBadToken)
 	// ErrSessionNotExtendable: the session is not in its last minutes, or has had its extra day.
 	ErrSessionNotExtendable = errors.New("auth: session cannot be extended now")
 )
@@ -45,6 +54,8 @@ const (
 	extendStep   = time.Hour
 	extendCap    = 24 * time.Hour
 	ceremonyTTL  = 5 * time.Minute
+	// linkMemory is how long a used or expired link can still be told from an unknown one.
+	linkMemory = 30 * 24 * time.Hour
 	maxCeremony  = 1024
 	maxTokenName = 80
 
@@ -195,14 +206,30 @@ func (s *Service) NewSetupToken(ctx context.Context, purpose string, ttl time.Du
 	if err != nil {
 		return "", err
 	}
+	if err := s.q.PruneSetupTokens(ctx, s.now().Add(-linkMemory).Unix()); err != nil {
+		return "", err
+	}
 	err = s.q.CreateSetupToken(ctx, db.CreateSetupTokenParams{TokenHash: HashToken(t), Purpose: purpose, ExpiresAt: s.now().Add(ttl).Unix()})
 	return t, err
 }
 
 func (s *Service) CheckSetupToken(ctx context.Context, purpose, token string) error {
-	_, err := s.q.PeekSetupToken(ctx, db.PeekSetupTokenParams{TokenHash: HashToken(token), Purpose: purpose, ExpiresAt: s.now().Unix()})
-	if err != nil {
+	t, err := s.q.PeekSetupToken(ctx, db.PeekSetupTokenParams{TokenHash: HashToken(token), Purpose: purpose})
+	if purpose == PurposeSetup {
+		// Whether there is an owner is no secret, and no setup link works after that.
+		if st, serr := s.State(ctx); serr != nil {
+			return serr
+		} else if st.HasOwner {
+			return ErrLinkUsed
+		}
+	}
+	switch {
+	case err != nil:
 		return ErrBadToken
+	case t.UsedAt != 0:
+		return ErrLinkUsed
+	case t.ExpiresAt <= s.now().Unix():
+		return ErrLinkExpired
 	}
 	return nil
 }
@@ -227,7 +254,7 @@ func (s *Service) Setup(ctx context.Context, token, name, password, ua string) (
 		return "", err
 	}
 	ctx = context.WithoutCancel(ctx)
-	if _, err := s.q.TakeSetupToken(ctx, db.TakeSetupTokenParams{TokenHash: HashToken(token), Purpose: PurposeSetup, ExpiresAt: s.now().Unix()}); err != nil {
+	if _, err := s.q.TakeSetupToken(ctx, db.TakeSetupTokenParams{TokenHash: HashToken(token), Purpose: PurposeSetup, Now: s.now().Unix()}); err != nil {
 		return "", ErrBadToken
 	}
 	wid := make([]byte, 32)
@@ -251,7 +278,7 @@ func (s *Service) Recover(ctx context.Context, token, password, ua string) (stri
 	ctx = context.WithoutCancel(ctx)
 	s.changing.Lock()
 	defer s.changing.Unlock()
-	if _, err := s.q.TakeSetupToken(ctx, db.TakeSetupTokenParams{TokenHash: HashToken(token), Purpose: PurposeRecover, ExpiresAt: s.now().Unix()}); err != nil {
+	if _, err := s.q.TakeSetupToken(ctx, db.TakeSetupTokenParams{TokenHash: HashToken(token), Purpose: PurposeRecover, Now: s.now().Unix()}); err != nil {
 		return "", ErrBadToken
 	}
 	if err := s.q.SetOwnerPassword(ctx, sql.NullString{String: hash, Valid: true}); err != nil {
@@ -271,9 +298,9 @@ func (s *Service) ChangePassword(ctx context.Context, visitor, session, current,
 		return ErrNoOwner
 	}
 	if o.PasswordHash.Valid && o.PasswordHash.String != "" {
-		forget, free := s.changes.add(visitor, s.now())
-		if !free {
-			return ErrRateLimited
+		forget, wait := s.changes.add(visitor, s.now())
+		if wait > 0 {
+			return &Limited{After: wait}
 		}
 		ok, err := s.checkPassword(ctx, o.PasswordHash.String, current)
 		if err != nil {
@@ -309,9 +336,9 @@ func (s *Service) unchanged(ctx context.Context, checked db.Owner) bool {
 
 // Login counts the attempt before it checks the password. The visitor is whoever the caller says is asking, for counting.
 func (s *Service) Login(ctx context.Context, visitor, password, ua string) (string, error) {
-	forget, ok := s.passwords.add(visitor, s.now())
-	if !ok {
-		return "", ErrRateLimited
+	forget, wait := s.passwords.add(visitor, s.now())
+	if wait > 0 {
+		return "", &Limited{After: wait}
 	}
 	o, err := s.q.GetOwner(ctx)
 	if err != nil {
@@ -321,7 +348,7 @@ func (s *Service) Login(ctx context.Context, visitor, password, ua string) (stri
 	if !o.PasswordHash.Valid {
 		return "", ErrBadCredentials
 	}
-	ok, err = s.checkPassword(ctx, o.PasswordHash.String, password)
+	ok, err := s.checkPassword(ctx, o.PasswordHash.String, password)
 	if err != nil {
 		forget()
 		return "", err
@@ -660,7 +687,7 @@ func (s *Service) BeginPasskeyLogin(ctx context.Context, rp RP, visitor string) 
 func (s *Service) FinishPasskeyLogin(ctx context.Context, rp RP, ceremonyID string, response []byte, ua string) (string, error) {
 	c, ok := s.takeCeremony(ceremonyID)
 	if !ok {
-		return "", ErrBadToken
+		return "", ErrCeremony
 	}
 	w, err := wa(rp)
 	if err != nil {
@@ -672,11 +699,11 @@ func (s *Service) FinishPasskeyLogin(ctx context.Context, rp RP, ceremonyID stri
 	}
 	parsed, err := protocol.ParseCredentialRequestResponseBytes(response)
 	if err != nil {
-		return "", ErrPasskey
+		return "", ErrPasskeyRefused
 	}
 	cred, err := w.ValidateLogin(u, c.data, parsed)
 	if err != nil {
-		return "", ErrBadCredentials
+		return "", ErrPasskeyRefused
 	}
 	b, _ := json.Marshal(cred)
 	_ = s.q.UpdatePasskeyCredential(ctx, db.UpdatePasskeyCredentialParams{Credential: string(b), LastUsedAt: sql.NullInt64{Int64: s.now().Unix(), Valid: true}, ID: base64.RawURLEncoding.EncodeToString(cred.ID)})

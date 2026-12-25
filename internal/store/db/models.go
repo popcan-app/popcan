@@ -1127,6 +1127,7 @@ type SetupToken struct {
 	TokenHash string
 	Purpose   string
 	ExpiresAt int64
+	UsedAt    int64
 }
 
 type Signal struct {

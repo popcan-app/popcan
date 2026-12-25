@@ -4264,6 +4264,8 @@ export type RecoverCodeRequest = {
 }
 
 export type RecoverCodeResponse = {
+  /** Until when recover takes the token, in Unix seconds */
+  expires: number
   token: string
 }
 

@@ -111,7 +111,7 @@ func Register(s *api.Server, a *auth.Service, at api.SetUpAt) {
 			return signedIn(r, r.Session, time.Until(exp)), nil
 		})
 
-	api.Register(s, api.Public(huma.Operation{OperationID: "setup-check", Method: http.MethodPost, Path: "/api/v1/session/setup/check", Summary: "Check a setup or recovery link", Tags: []string{tag}}),
+	api.Register(s, api.Public(huma.Operation{OperationID: "setup-check", Method: http.MethodPost, Path: "/api/v1/session/setup/check", Summary: "Check a setup or recovery link", Description: "A dead link answers 400 with the code link-used or link-expired, when this server made it, and without a code otherwise. A setup link is used as soon as there is an owner.", Tags: []string{tag}}),
 		func(ctx context.Context, in *struct {
 			Body struct {
 				Token   string `json:"token" maxLength:"128"`
@@ -172,7 +172,7 @@ func Register(s *api.Server, a *auth.Service, at api.SetUpAt) {
 			return signedIn(r, t, a.SessionTTL(ctx)), nil
 		})
 
-	api.Register(s, api.Public(huma.Operation{OperationID: "sign-in", Method: http.MethodPost, Path: "/api/v1/session/password", Summary: "Sign in with the password", Tags: []string{tag}}),
+	api.Register(s, api.Public(huma.Operation{OperationID: "sign-in", Method: http.MethodPost, Path: "/api/v1/session/password", Summary: "Sign in with the password", Description: "After too many wrong passwords it answers 429 with the code limited and the seconds to wait in retryAfter.", Tags: []string{tag}}),
 		func(ctx context.Context, in *struct {
 			Body struct {
 				Password string `json:"password" maxLength:"1024"`
@@ -199,7 +199,7 @@ func Register(s *api.Server, a *auth.Service, at api.SetUpAt) {
 			return o, nil
 		})
 
-	api.Register(s, api.Public(huma.Operation{OperationID: "passkey-sign-in-finish", Method: http.MethodPost, Path: "/api/v1/session/passkey/finish", Summary: "Finish a passkey sign-in", Tags: []string{tag}}),
+	api.Register(s, api.Public(huma.Operation{OperationID: "passkey-sign-in-finish", Method: http.MethodPost, Path: "/api/v1/session/passkey/finish", Summary: "Finish a passkey sign-in", Description: "A refused passkey answers 401 with the code passkey-refused, one that was asked for too long ago 400 with passkey-expired.", Tags: []string{tag}}),
 		func(ctx context.Context, in *struct {
 			Body struct {
 				Ceremony string          `json:"ceremony" maxLength:"128"`
@@ -353,7 +353,7 @@ func Register(s *api.Server, a *auth.Service, at api.SetUpAt) {
 			return &struct{ Body RecoveryCodesOut }{Body: RecoveryCodesOut{Left: len(codes), Total: auth.RecoveryCodes, Codes: codes}}, nil
 		})
 
-	api.Register(s, api.Public(huma.Operation{OperationID: "recover-code", Method: http.MethodPost, Path: "/api/v1/session/recover/code", Summary: "Trade a recovery code for a short-lived recovery link", Tags: []string{tag}}),
+	api.Register(s, api.Public(huma.Operation{OperationID: "recover-code", Method: http.MethodPost, Path: "/api/v1/session/recover/code", Summary: "Trade a recovery code for a short-lived recovery link", Description: "A code that is mistyped or used answers 401 with the code code-refused.", Tags: []string{tag}}),
 		func(ctx context.Context, in *struct {
 			Body struct {
 				Code string `json:"code" maxLength:"64"`
@@ -361,7 +361,8 @@ func Register(s *api.Server, a *auth.Service, at api.SetUpAt) {
 		},
 		) (*struct {
 			Body struct {
-				Token string `json:"token"`
+				Token   string `json:"token"`
+				Expires int64  `json:"expires" doc:"Until when recover takes the token, in Unix seconds"`
 			}
 		}, error,
 		) {
@@ -371,10 +372,11 @@ func Register(s *api.Server, a *auth.Service, at api.SetUpAt) {
 			}
 			o := &struct {
 				Body struct {
-					Token string `json:"token"`
+					Token   string `json:"token"`
+					Expires int64  `json:"expires" doc:"Until when recover takes the token, in Unix seconds"`
 				}
 			}{}
-			o.Body.Token = t
+			o.Body.Token, o.Body.Expires = t, a.Now().Add(auth.RecoveryLinkTTL).Unix()
 			return o, nil
 		})
 

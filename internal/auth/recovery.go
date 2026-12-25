@@ -14,7 +14,8 @@ const (
 	recoveryAlpha   = "abcdefghjkmnpqrstuvwxyz23456789"
 	recoveryGroups  = 3
 	recoveryGroup   = 4
-	recoveryLinkTTL = 15 * time.Minute
+	// RecoveryLinkTTL is how long a redeemed recovery code lets its owner set a new password.
+	RecoveryLinkTTL = 15 * time.Minute
 )
 
 func newRecoveryCode() (string, error) {
@@ -96,10 +97,10 @@ func (s *Service) RecoveryCodesLeft(ctx context.Context) (int, error) {
 func (s *Service) RedeemRecoveryCode(ctx context.Context, code string) (string, error) {
 	norm, ok := NormalizeRecoveryCode(code)
 	if !ok {
-		return "", ErrBadCredentials
+		return "", ErrBadCode
 	}
 	if _, err := s.q.TakeRecoveryCode(ctx, HashToken(norm)); err != nil {
-		return "", ErrBadCredentials
+		return "", ErrBadCode
 	}
-	return s.NewSetupToken(ctx, PurposeRecover, recoveryLinkTTL)
+	return s.NewSetupToken(ctx, PurposeRecover, RecoveryLinkTTL)
 }

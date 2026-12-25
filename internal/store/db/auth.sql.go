@@ -445,20 +445,33 @@ func (q *Queries) ListSessions(ctx context.Context, expiresAt int64) ([]Session,
 }
 
 const peekSetupToken = `-- name: PeekSetupToken :one
-SELECT token_hash, purpose, expires_at FROM setup_tokens WHERE token_hash = ? AND purpose = ? AND expires_at > ?
+SELECT token_hash, purpose, expires_at, used_at FROM setup_tokens WHERE token_hash = ? AND purpose = ?
 `
 
 type PeekSetupTokenParams struct {
 	TokenHash string
 	Purpose   string
-	ExpiresAt int64
 }
 
 func (q *Queries) PeekSetupToken(ctx context.Context, arg PeekSetupTokenParams) (SetupToken, error) {
-	row := q.db.QueryRowContext(ctx, peekSetupToken, arg.TokenHash, arg.Purpose, arg.ExpiresAt)
+	row := q.db.QueryRowContext(ctx, peekSetupToken, arg.TokenHash, arg.Purpose)
 	var i SetupToken
-	err := row.Scan(&i.TokenHash, &i.Purpose, &i.ExpiresAt)
+	err := row.Scan(
+		&i.TokenHash,
+		&i.Purpose,
+		&i.ExpiresAt,
+		&i.UsedAt,
+	)
 	return i, err
+}
+
+const pruneSetupTokens = `-- name: PruneSetupTokens :exec
+DELETE FROM setup_tokens WHERE expires_at < ?
+`
+
+func (q *Queries) PruneSetupTokens(ctx context.Context, expiresAt int64) error {
+	_, err := q.db.ExecContext(ctx, pruneSetupTokens, expiresAt)
+	return err
 }
 
 const revokeAPIToken = `-- name: RevokeAPIToken :exec
@@ -564,19 +577,24 @@ func (q *Queries) TakeRecoveryCode(ctx context.Context, codeHash string) (string
 }
 
 const takeSetupToken = `-- name: TakeSetupToken :one
-DELETE FROM setup_tokens WHERE token_hash = ? AND purpose = ? AND expires_at > ? RETURNING token_hash, purpose, expires_at
+UPDATE setup_tokens SET used_at = ?1 WHERE token_hash = ?2 AND purpose = ?3 AND used_at = 0 AND expires_at > ?1 RETURNING token_hash, purpose, expires_at, used_at
 `
 
 type TakeSetupTokenParams struct {
+	Now       int64
 	TokenHash string
 	Purpose   string
-	ExpiresAt int64
 }
 
 func (q *Queries) TakeSetupToken(ctx context.Context, arg TakeSetupTokenParams) (SetupToken, error) {
-	row := q.db.QueryRowContext(ctx, takeSetupToken, arg.TokenHash, arg.Purpose, arg.ExpiresAt)
+	row := q.db.QueryRowContext(ctx, takeSetupToken, arg.Now, arg.TokenHash, arg.Purpose)
 	var i SetupToken
-	err := row.Scan(&i.TokenHash, &i.Purpose, &i.ExpiresAt)
+	err := row.Scan(
+		&i.TokenHash,
+		&i.Purpose,
+		&i.ExpiresAt,
+		&i.UsedAt,
+	)
 	return i, err
 }
 

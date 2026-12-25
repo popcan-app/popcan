@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 	"unicode/utf8"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -417,6 +418,7 @@ var (
 
 func Err(err error) error {
 	var se huma.StatusError
+	var limited *auth.Limited
 	switch {
 	case err == nil:
 		return nil
@@ -428,6 +430,18 @@ func Err(err error) error {
 		return huma.Error409Conflict(err.Error())
 	case errors.Is(err, ErrBadRequest):
 		return huma.Error400BadRequest(err.Error())
+	case errors.As(err, &limited):
+		return Limited(limited.After, err.Error())
+	case errors.Is(err, auth.ErrPasskeyRefused):
+		return Coded(http.StatusUnauthorized, "passkey-refused", err.Error())
+	case errors.Is(err, auth.ErrBadCode):
+		return Coded(http.StatusUnauthorized, "code-refused", err.Error())
+	case errors.Is(err, auth.ErrCeremony):
+		return Coded(http.StatusBadRequest, "passkey-expired", err.Error())
+	case errors.Is(err, auth.ErrLinkUsed):
+		return Coded(http.StatusBadRequest, "link-used", err.Error())
+	case errors.Is(err, auth.ErrLinkExpired):
+		return Coded(http.StatusBadRequest, "link-expired", err.Error())
 	case errors.Is(err, auth.ErrUnauthorized), errors.Is(err, auth.ErrBadCredentials):
 		return huma.Error401Unauthorized(err.Error())
 	case errors.Is(err, auth.ErrRateLimited):
@@ -450,6 +464,18 @@ func SessionCookieFor(r Request, token string, maxAge int) http.Cookie {
 type CodedError struct {
 	huma.ErrorModel
 	Code string `json:"code"`
+}
+
+// LimitedError is a CodedError that says in how many seconds to try again, as its Retry-After header does.
+type LimitedError struct {
+	CodedError
+	RetryAfter int `json:"retryAfter"`
+}
+
+func Limited(after time.Duration, detail string) error {
+	e := &LimitedError{RetryAfter: max(1, int((after+time.Second-1)/time.Second))}
+	e.Code, e.Title, e.Status, e.Detail = "limited", http.StatusText(http.StatusTooManyRequests), http.StatusTooManyRequests, detail
+	return huma.ErrorWithHeaders(e, http.Header{"Retry-After": {strconv.Itoa(e.RetryAfter)}})
 }
 
 func Coded(status int, code, detail string) error {
