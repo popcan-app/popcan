@@ -105,7 +105,7 @@ INSERT INTO tel_calls (id, line_id, peer, direction, status, duration, remote_id
 ON CONFLICT DO NOTHING;
 
 -- name: TelCallList :many
-SELECT * FROM tel_calls ORDER BY at DESC, id DESC LIMIT ?;
+SELECT * FROM tel_calls WHERE CAST(sqlc.arg(waited) AS INTEGER) = 1 OR wait = '' ORDER BY at DESC, id DESC LIMIT sqlc.arg(lim);
 
 -- name: TelBlock :exec
 INSERT INTO tel_blocked (number, created_at) VALUES (?, ?) ON CONFLICT DO NOTHING;

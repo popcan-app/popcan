@@ -474,7 +474,6 @@ func (s *Service) Transcript(ctx context.Context, id string) (CallTranscript, er
 	return out, nil
 }
 
-// MayRead says whether somebody other than the owner may read calls: the rule of the call list of agents.
 // TranscriptFor is Transcript, without calls that came to a wait for anybody but the owner: what was said may be a code.
 func (s *Service) TranscriptFor(ctx context.Context, owner bool, id string) (CallTranscript, error) {
 	if !owner {
@@ -485,6 +484,7 @@ func (s *Service) TranscriptFor(ctx context.Context, owner bool, id string) (Cal
 	return s.Transcript(ctx, id)
 }
 
+// MayRead says whether somebody other than the owner may read calls: the rule of the call list of agents.
 func (s *Service) MayRead(ctx context.Context, owner bool) error {
 	if owner || s.agentsMay(ctx) {
 		return nil

@@ -313,11 +313,16 @@ func (q *Queries) TelCallInsert(ctx context.Context, arg TelCallInsertParams) (i
 }
 
 const telCallList = `-- name: TelCallList :many
-SELECT id, line_id, peer, direction, status, duration, remote_id, at, source, handled_by, blocked_reason, media, media_seconds, media_bytes, peaks, heard, reason, wait, wait_answered FROM tel_calls ORDER BY at DESC, id DESC LIMIT ?
+SELECT id, line_id, peer, direction, status, duration, remote_id, at, source, handled_by, blocked_reason, media, media_seconds, media_bytes, peaks, heard, reason, wait, wait_answered FROM tel_calls WHERE CAST(?1 AS INTEGER) = 1 OR wait = '' ORDER BY at DESC, id DESC LIMIT ?2
 `
 
-func (q *Queries) TelCallList(ctx context.Context, limit int64) ([]TelCall, error) {
-	rows, err := q.db.QueryContext(ctx, telCallList, limit)
+type TelCallListParams struct {
+	Waited int64
+	Lim    int64
+}
+
+func (q *Queries) TelCallList(ctx context.Context, arg TelCallListParams) ([]TelCall, error) {
+	rows, err := q.db.QueryContext(ctx, telCallList, arg.Waited, arg.Lim)
 	if err != nil {
 		return nil, err
 	}

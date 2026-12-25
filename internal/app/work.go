@@ -59,9 +59,8 @@ func (a *App) wireWork(ctx context.Context) {
 			}
 			a.Works.Sweep()
 			if a.Surfaces.Calls != nil {
-				live := a.Works.List()
 				a.Surfaces.Calls.EndTaskWaits(func(wk string) bool {
-					return slices.ContainsFunc(live, func(v work.View) bool { return v.ID == wk })
+					return slices.ContainsFunc(a.Works.List(), func(v work.View) bool { return v.ID == wk })
 				})
 			}
 			if n++; n%120 == 1 {

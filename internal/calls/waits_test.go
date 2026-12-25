@@ -12,6 +12,7 @@ import (
 
 	wire "github.com/popcan-app/contracts/calls"
 
+	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/voice"
 )
 
@@ -126,6 +127,27 @@ func TestAWaitThatDoesNotKnowRingsFirst(t *testing.T) {
 	_ = far.Hangup(t.Context())
 	e.waitStatus(t, "completed")
 	none(t, codes)
+}
+
+func TestTheNumberCountsWhenNoMoreCallsAreAnswered(t *testing.T) {
+	t.Parallel()
+	e, tr, _, codes := waiting(t, WaitInput{Mode: "unknown"}, ForTask{Work: "w_1"})
+	if _, err := e.svc.st.DB.ExecContext(t.Context(), `INSERT INTO tel_calls (id, line_id, peer, direction, status, at, wait_answered)
+		WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?) SELECT 'tc_old' || i, ?, '', 'in', 'missed', ?, 1 FROM n`, wire.WaitCallsPerDay, tr.Line, e.svc.now().Unix()); err != nil {
+		t.Fatal(err)
+	}
+	o := newOffer(tr.ID, caller("+15550199"), "x")
+	e.phone.in <- o
+	waitFor(t, "reject", func() bool { return o.rejection() != 0 })
+	unanswered(t, o)
+	select {
+	case c := <-codes:
+		if c.Code != "15550199" {
+			t.Fatalf("%+v", c)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no code")
+	}
 }
 
 func TestCallsThatAreNotForTheWait(t *testing.T) {
@@ -251,12 +273,23 @@ func TestAgentsDoNotSeeAwaitedCalls(t *testing.T) {
 	o := newOffer(tr.ID, caller("+15550199"), "x")
 	e.phone.in <- o
 	id := e.waitStatus(t, "missed").ID
-	for _, query := range []string{"", "0199"} {
-		if l, err := e.svc.AgentCalls(t.Context(), false, query, 0); err != nil || len(l) != 0 {
-			t.Fatalf("%q: %+v %v", query, l, err)
+	if err := e.svc.st.Q.TranscriptAsk(t.Context(), db.TranscriptAskParams{CallID: id, At: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.TranscriptFor(t.Context(), true, id); err != nil {
+		t.Fatal(err)
+	}
+	for _, owner := range []bool{false, true} {
+		for _, query := range []string{"", "0199"} {
+			if l, err := e.svc.AgentCalls(t.Context(), owner, query, 0); err != nil || len(l) != 0 {
+				t.Fatalf("%v %q: %+v %v", owner, query, l, err)
+			}
+		}
+		if _, err := e.svc.AgentTranscript(t.Context(), owner, id, 0); !errors.Is(err, ErrNotFound) {
+			t.Fatal(owner, err)
 		}
 	}
-	if l, err := e.svc.AgentCalls(t.Context(), true, "0199", 0); err != nil || len(l) != 1 {
+	if l, err := e.svc.List(t.Context(), ListInput{Query: "0199", Waited: true}); err != nil || len(l.Items) != 1 {
 		t.Fatalf("%+v %v", l, err)
 	}
 	if _, err := e.svc.TranscriptFor(t.Context(), false, id); !errors.Is(err, ErrNotFound) {

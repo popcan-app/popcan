@@ -40,7 +40,7 @@ func (s *Service) AgentCalls(ctx context.Context, owner bool, query string, limi
 	if limit <= 0 {
 		limit = agentCalls
 	}
-	p, err := s.List(ctx, ListInput{Query: query, Limit: min(limit, MaxAgentCalls), Waited: owner})
+	p, err := s.List(ctx, ListInput{Query: query, Limit: min(limit, MaxAgentCalls)})
 	if err != nil {
 		return nil, err
 	}
@@ -65,7 +65,7 @@ func (s *Service) AgentTranscript(ctx context.Context, owner bool, id string, fr
 	if from < 0 {
 		return AgentTranscript{}, ErrInvalid
 	}
-	t, err := s.TranscriptFor(ctx, owner, id)
+	t, err := s.TranscriptFor(ctx, false, id)
 	if err != nil {
 		return AgentTranscript{}, err
 	}

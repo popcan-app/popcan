@@ -405,6 +405,9 @@ wait:
 				s.answerWaited(ctx, c, o)
 				return
 			}
+			if w.Mode == wire.WaitUnknown {
+				s.came(ctx, w, c, true)
+			}
 			if voicemail {
 				s.voicemail(ctx, c, o, wire.EndMissed)
 				return

@@ -1130,7 +1130,7 @@ func (s *Service) Calls(ctx context.Context, v Viewer, limit int) ([]NumbersCall
 	if s.readPolicy(ctx, v) != ReadEverything {
 		return nil, ErrForbidden
 	}
-	rows, err := s.st.Q.TelCallList(ctx, int64(page.Limit(limit)))
+	rows, err := s.st.Q.TelCallList(ctx, db.TelCallListParams{Waited: b2i(v.Owner), Lim: int64(page.Limit(limit))})
 	if err != nil {
 		return nil, err
 	}
