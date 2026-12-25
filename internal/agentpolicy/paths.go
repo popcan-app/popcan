@@ -93,6 +93,8 @@ var steps = map[string]Act{
 	"numbers-threads-delete":     OwnerOnly,
 	"skills-delete":              OwnerOnly,
 	"stash-delete":               Delete,
+	"stash-passkey-remove":       Delete,
+	"stash-purge":                Delete,
 	"wallet-delete":              Delete,
 
 	"stash-otp":            OwnerOnly,
