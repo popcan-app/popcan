@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-// pinRepo names the images Popcan pulls by digest. Those have no tag, and image prune takes images without one. install.sh makes the same names.
+// pinRepo names the images Popcan pulls by digest. Those have no tag, and image prune takes images without one.
 const pinRepo = "localhost/popcan/pinned"
 
 type imageInfo struct {

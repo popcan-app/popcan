@@ -35,6 +35,7 @@ import (
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/devices/docker"
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/network"
 	"github.com/popcan-app/popcan/internal/store"
@@ -218,7 +219,7 @@ func restartSidecar(t *testing.T, id string) {
 	t.Helper()
 	sock := os.Getenv("POPCAN_IT_DOCKER_SOCKET")
 	if sock == "" {
-		sock = "/var/run/docker.sock"
+		sock = docker.DefaultSocket
 	}
 	c := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, "unix", sock)
@@ -269,6 +270,7 @@ func TestITRoutedApp(t *testing.T) {
 		"devices.image":         os.Getenv("POPCAN_IT_DEVICE_IMAGE"),
 		"devices.network":       "popcan-it",
 		"devices.uplinkNetwork": "popcan-it-uplink",
+		"docker.socket":         os.Getenv("POPCAN_IT_DOCKER_SOCKET"),
 	} {
 		if v != "" {
 			s.ok(t, http.MethodPut, "/api/v1/settings/"+k, `{"value":`+strconv.Quote(v)+`}`, nil)

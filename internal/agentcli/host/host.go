@@ -44,7 +44,7 @@ var (
 	ErrFailed      = errors.New("external agent: it stopped with an error")
 	ErrSession     = errors.New("external agent: it no longer knows this conversation")
 	ErrTooLong     = errors.New("external agent: the run took too long")
-	ErrUnavailable = errors.New("external agent: Docker is not available")
+	ErrUnavailable = errors.New("external agent: Podman does not answer")
 	ErrNoSignIn    = errors.New("external agent: there is no sign-in to finish, start it again")
 	ErrCode        = errors.New("external agent: the code was not accepted, start the sign-in again to get a new one")
 )
@@ -184,7 +184,7 @@ func programVolume(id string) string { return "popcan-agent-" + id + "-program" 
 
 // SignInCommand does the same as SignIn from a terminal on the server.
 func SignInCommand(a agentcli.Adapter) string {
-	return "docker exec -it " + HomeName(a.Info().ID) + " " + strings.Join(a.SignIn().Command, " ")
+	return "podman exec -it " + HomeName(a.Info().ID) + " " + strings.Join(a.SignIn().Command, " ")
 }
 
 // Enable installs an agent in the background, or installs it again after an error.

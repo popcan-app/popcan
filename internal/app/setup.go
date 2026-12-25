@@ -12,7 +12,7 @@ import (
 
 func (a *App) serverFit(context.Context) doctor.Fit {
 	free, err := a.diskFree()
-	return doctor.Fits(doctor.Host(a.Config.DataDir), runtime.NumCPU(), free, err == nil)
+	return doctor.Fits(doctor.Host(), runtime.NumCPU(), free, err == nil)
 }
 
 func (a *App) wireSetup() {

@@ -4520,7 +4520,7 @@ export type PhoneDownload = {
 
 export type PhoneFault = {
   /** Absent while the phone is up, at work or turned off by the owner */
-  code?: "host" | "shared" | "engine" | "refused" | "memory" | "exited" | "silent" | "download" | "space"
+  code?: "host" | "engine" | "refused" | "memory" | "exited" | "silent" | "download" | "space"
   /** The exit code of the phone's container */
   exit?: number
   /** The last lines the phone's container wrote */

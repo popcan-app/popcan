@@ -69,7 +69,6 @@ type Config struct {
 	Network      string
 	Uplink       string
 	ProcDevices  string
-	ProcMisc     string
 	Self         string
 	SidecarPort  int
 	Log          *slog.Logger
@@ -85,7 +84,6 @@ type Provider struct {
 	mu      sync.Mutex
 	engines map[string]*engine
 	locks   sync.Map
-	shared  sync.Mutex
 }
 
 func New(cfg func(context.Context) Config, now func() time.Time) *Provider {
@@ -98,7 +96,7 @@ func New(cfg func(context.Context) Config, now func() time.Time) *Provider {
 func (p *Provider) config(ctx context.Context) (Config, *engine) {
 	c := p.cfg(ctx)
 	if c.Socket == "" {
-		c.Socket = defaultSocket
+		c.Socket = DefaultSocket
 	}
 	if c.Network == "" {
 		c.Network = "popcan-devices"
@@ -108,9 +106,6 @@ func (p *Provider) config(ctx context.Context) (Config, *engine) {
 	}
 	if c.ProcDevices == "" {
 		c.ProcDevices = binder.ProcDevices
-	}
-	if c.ProcMisc == "" {
-		c.ProcMisc = binder.ProcMisc
 	}
 	if c.SidecarPort == 0 {
 		c.SidecarPort = DefaultSidecarPort
@@ -233,8 +228,7 @@ func bootArgs(k devices.Kind) []string {
 }
 
 func (p *Provider) binder(c Config) (binder.Driver, error) {
-	paths := map[string]string{binder.ProcDevices: c.ProcDevices, binder.ProcMisc: c.ProcMisc}
-	d, err := binder.Detect(func(path string) ([]byte, error) { return os.ReadFile(paths[path]) })
+	d, err := binder.Detect(func(string) ([]byte, error) { return os.ReadFile(c.ProcDevices) })
 	if err != nil {
 		c.Log.Warn("a phone cannot run on this host", "err", err)
 		return d, devices.ErrHost
@@ -258,9 +252,6 @@ func (p *Provider) androidConfig(c Config, m meta, driver binder.Driver) contain
 	hc.Devices = append(hc.Devices, deviceMapping{PathOnHost: "/dev/null", PathInContainer: "/dev/kmsg", CgroupPermissions: "rwm"})
 	if m.DMAHeap {
 		hc.Devices = append(hc.Devices, deviceMapping{PathOnHost: "/dev/dma_heap/system", PathInContainer: "/dev/dma_heap/system", CgroupPermissions: "rwm"})
-	}
-	for _, n := range driver.Nodes {
-		hc.Devices = append(hc.Devices, deviceMapping{PathOnHost: n.HostPath(), PathInContainer: n.ContainerPath(), CgroupPermissions: "rwm"})
 	}
 	cc.Labels[labelBinder] = driver.ID()
 	hc.DeviceCgroupRules = append([]string{"b 7:* rwm"}, driver.Rules()...)
@@ -597,6 +588,7 @@ func (p *Provider) network(ctx context.Context, e *engine, name string, internal
 		return mapErr(err)
 	}
 	labels := map[string]string{labelRole: "network"}
+	// Only Podman's own API closes a network to its resolver. The tests with a phone run on Docker too, which has none.
 	if internal {
 		if err = e.createInternal(ctx, name, labels); !errors.Is(err, errMissing) {
 			return mapErr(err)
@@ -682,7 +674,7 @@ func (p *Provider) createContainers(ctx context.Context, c Config, e *engine, m 
 		err = p.createContainerRaw(ctx, e, androidName(m.ID), p.androidConfig(c, m, driver))
 	}
 	if err != nil {
-		return startErr(c, err)
+		return mapErr(err)
 	}
 	if err := p.connectUplink(ctx, c, e, containerInfo{Name: androidName(m.ID)}); err != nil {
 		return err
@@ -921,13 +913,6 @@ func (p *Provider) Start(ctx context.Context, id string) error {
 
 func (p *Provider) startAndroid(ctx context.Context, c Config, e *engine, a containerInfo) error {
 	m := metaFrom(a)
-	if driver, err := p.binder(c); err == nil && driver.Shared() {
-		p.shared.Lock()
-		defer p.shared.Unlock()
-		if err := p.aloneOnBinder(ctx, c, e, m.ID); err != nil {
-			return err
-		}
-	}
 	err := p.startContainer(ctx, e, androidName(m.ID))
 	var ee *engineError
 	if errors.As(err, &ee) && strings.Contains(ee.message, "dma_heap") {
@@ -936,33 +921,6 @@ func (p *Provider) startAndroid(ctx context.Context, c Config, e *engine, a cont
 			return err
 		}
 		err = p.startContainer(ctx, e, androidName(m.ID))
-	}
-	return startErr(c, err)
-}
-
-// aloneOnBinder refuses to start a phone beside another one, of any server, when the kernel has one binder for the
-// whole host: they would talk to each other's services.
-func (p *Provider) aloneOnBinder(ctx context.Context, c Config, e *engine, id string) error {
-	var running []struct {
-		Labels map[string]string `json:"Labels"`
-	}
-	if err := e.do(ctx, http.MethodGet, "/containers/json", filters(map[string][]string{"label": {labelRole + "=" + roleAndroid}}), nil, &running); err != nil {
-		return mapErr(err)
-	}
-	for _, r := range running {
-		if other := r.Labels[labelDevice]; other != id {
-			c.Log.Warn("another phone runs on this host, whose kernel has one binder for all", "device", id, "other", other)
-			return devices.ErrShared
-		}
-	}
-	return nil
-}
-
-func startErr(c Config, err error) error {
-	var ee *engineError
-	if errors.As(err, &ee) && strings.Contains(ee.message, binder.NodesDir) {
-		c.Log.Warn("the host has no binder nodes in " + binder.NodesDir + "; popcan doctor says how to mend that")
-		return devices.ErrHost
 	}
 	return mapErr(err)
 }

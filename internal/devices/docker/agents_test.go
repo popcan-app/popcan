@@ -29,8 +29,7 @@ type agentEngine struct {
 	mu       sync.Mutex
 	calls    []call
 	networks map[string]bool
-	isolated bool
-	podman   bool
+	docker   bool
 	mem      int64
 	hang     chan struct{}
 	stdin    string
@@ -52,12 +51,12 @@ func (f *agentEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	known := f.networks[strings.TrimPrefix(path, "/networks/")]
 	f.mu.Unlock()
 	switch {
-	case r.URL.Path == "/version" && f.podman:
+	case r.URL.Path == "/version" && !f.docker:
 		_, _ = w.Write([]byte(`{"MinAPIVersion":"1.24","Components":[{"Name":"Podman Engine"}]}`))
 	case r.URL.Path == "/version":
 		_, _ = w.Write([]byte(`{"MinAPIVersion":"1.24"}`))
 	case r.URL.Path == "/v4.0.0/libpod/networks/create":
-		if !f.podman {
+		if f.docker {
 			fail(w, 400, "client version 4.0.0 is too new")
 			return
 		}
@@ -66,13 +65,13 @@ func (f *agentEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.mu.Unlock()
 		writeJSON(w, 200, map[string]string{"name": AgentsNetwork})
 	case path == "/libpod/networks/create" && r.URL.Path != path:
-		if f.podman {
-			fail(w, 400, "given version is not supported")
-		} else {
+		if f.docker {
 			fail(w, 404, "page not found")
+		} else {
+			fail(w, 400, "given version is not supported")
 		}
 	case path == "/libpod/networks/create":
-		if !f.podman {
+		if f.docker {
 			fail(w, 404, "page not found")
 			return
 		}
@@ -82,15 +81,6 @@ func (f *agentEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]string{"name": AgentsNetwork})
 	case path == "/info" && f.mem > 0:
 		writeJSON(w, 200, map[string]int64{"MemTotal": f.mem})
-	case path == "/networks/create":
-		if strings.Contains(string(body), "isolated") && !f.isolated {
-			fail(w, 400, "unknown gateway mode")
-			return
-		}
-		f.mu.Lock()
-		f.networks[AgentsNetwork] = true
-		f.mu.Unlock()
-		writeJSON(w, 201, map[string]string{"Id": "n"})
 	case strings.HasPrefix(path, "/networks/") && r.Method == http.MethodGet:
 		if !known {
 			fail(w, 404, "no such network")
@@ -188,41 +178,22 @@ func runContainer() agentcli.Container {
 }
 
 func TestAgentsNetwork(t *testing.T) {
-	for _, c := range []struct {
-		name, self, want string
-		isolated, podman bool
-		creates          int
-	}{
-		{"on the host", "", "172.40.0.1", true, false, 1},
-		{"in a container", "server", "172.40.0.2", true, false, 1},
-		{"an engine without the isolated mode", "server", "172.40.0.2", false, false, 2},
-		{"podman", "server", "172.40.0.2", false, true, 0},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			f := &agentEngine{isolated: c.isolated, podman: c.podman}
-			a := agentsOn(t, f, c.self)
-			for range 2 {
-				if got, err := a.Addr(t.Context()); err != nil || got.String() != c.want {
-					t.Fatal(got, err)
-				}
+	for self, want := range map[string]string{"": "172.40.0.1", "server": "172.40.0.2"} {
+		f := &agentEngine{}
+		a := agentsOn(t, f, self)
+		for range 2 {
+			if got, err := a.Addr(t.Context()); err != nil || got.String() != want {
+				t.Fatal(got, err)
 			}
-			made := f.find(http.MethodPost, "/networks/create")
-			if len(made) != c.creates {
-				t.Fatal(made)
-			}
-			for _, m := range made {
-				if !strings.Contains(m.body, `"Internal":true`) || !strings.Contains(m.body, `"Name":"popcan-agents"`) {
-					t.Fatal(m.body)
-				}
-			}
-			pod := f.find(http.MethodPost, "/libpod/networks/create")
-			if want := map[bool]int{true: 1}[c.podman]; len(pod) != want {
-				t.Fatal(pod)
-			}
-			if c.podman && (!strings.Contains(pod[0].body, `"internal":true`) || !strings.Contains(pod[0].body, `"dns_enabled":false`) || !strings.Contains(pod[0].body, `"name":"popcan-agents"`)) {
-				t.Fatal(pod[0].body)
-			}
-		})
+		}
+		made := f.find(http.MethodPost, "/libpod/networks/create")
+		if len(made) != 1 || !strings.Contains(made[0].body, `"internal":true`) || !strings.Contains(made[0].body, `"dns_enabled":false`) || !strings.Contains(made[0].body, `"name":"popcan-agents"`) {
+			t.Fatal(made)
+		}
+	}
+	f := &agentEngine{docker: true}
+	if _, err := agentsOn(t, f, "server").Addr(t.Context()); !errors.Is(err, devices.ErrUnavailable) || len(f.find(http.MethodPost, "/networks/create")) != 0 {
+		t.Fatalf("agents on an engine that cannot close their network: %v", err)
 	}
 }
 

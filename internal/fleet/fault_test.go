@@ -38,7 +38,6 @@ func TestThePhoneSaysWhyItIsNotUp(t *testing.T) {
 		reason string
 	}{
 		"no binder":       {start: devices.ErrHost, code: "host"},
-		"another phone":   {start: devices.ErrShared, code: "shared"},
 		"no engine":       {start: devices.ErrUnavailable, err: devices.ErrUnavailable, code: "engine"},
 		"no container":    {start: devices.ErrUnavailable, err: devices.ErrNotFound, code: "engine"},
 		"refused":         {start: devices.ErrUnavailable, fault: devices.Fault{Refused: "no such device"}, code: "refused", reason: "no such device"},

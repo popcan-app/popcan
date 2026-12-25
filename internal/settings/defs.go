@@ -85,7 +85,7 @@ var Builtin = []Def{
 	{Key: "voice.keys.stop", Kind: String, Default: "Alt+Shift+X", Group: "voice", Check: shortcut},
 	{Key: "voice.intent", Kind: Bool, Default: "true", Group: "voice"},
 	{Key: "devices.provider", Kind: Enum, Default: "docker", Options: []string{"docker", "fake"}, Group: "devices", Owner: true},
-	{Key: "docker.socket", Kind: String, Default: "/var/run/docker.sock", Group: "devices", Owner: true, Fresh: always},
+	{Key: "docker.socket", Kind: String, Default: "/run/podman/podman.sock", Group: "devices", Owner: true, Fresh: always},
 	{Key: "devices.image", Kind: String, Default: "ghcr.io/popcan-app/device:16", Group: "devices", Owner: true, Fresh: always},
 	{Key: "agents.image", Kind: String, Default: AgentsImage, Group: "devices", Owner: true, Fresh: always},
 	{Key: "devices.sidecarImage", Kind: String, Default: "", Group: "devices", Owner: true, Fresh: always},

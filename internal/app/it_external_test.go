@@ -348,7 +348,7 @@ func TestITExternalAgent(t *testing.T) {
 	install("claude")
 	t.Run("sign-in from the panel", func(t *testing.T) { signInPage(t, s, conn.ID, "claude", "https://claude.ai/") })
 	t.Logf("sign in with: %s", conn.SignInCommand)
-	if conn.SignInCommand != "docker exec -it popcan-agent-claude claude auth login" {
+	if conn.SignInCommand != "podman exec -it popcan-agent-claude claude auth login" {
 		t.Fatal(conn.SignInCommand)
 	}
 	t.Log(dockerOut(t, "exec", "popcan-agent-claude", "claude", "--version"))

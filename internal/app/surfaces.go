@@ -145,7 +145,7 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 		a.Surfaces.Backups.Run(ctx, time.Minute, backupCfg.Schedule, backupCfg.Keep)
 	})
 
-	a.Surfaces.Admin = admin.New(admin.Options{DB: a.Store.DB, Q: a.Store.Q, DataDir: a.Config.DataDir, Version: Version, Now: now, Probe: doctor.Host(a.Config.DataDir), Phone: a.phoneCheck, Secrets: a.Settings.SecretKeys(), Forget: a.forgetAgents, Ended: a.Auth.Ended})
+	a.Surfaces.Admin = admin.New(admin.Options{DB: a.Store.DB, Q: a.Store.Q, DataDir: a.Config.DataDir, Version: Version, Now: now, Probe: doctor.Host(), Phone: a.phoneCheck, Secrets: a.Settings.SecretKeys(), Forget: a.forgetAgents, Ended: a.Auth.Ended})
 	linkAssets, err := assets.Open(assets.Options{Dir: filepath.Join(a.Config.DataDir, "link-assets"), Now: now})
 	if err != nil {
 		return err

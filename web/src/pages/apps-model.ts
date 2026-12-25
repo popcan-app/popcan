@@ -516,7 +516,6 @@ export function troubleText(p: PhoneTrouble): { title: string; text: string } {
 
 const FAULTS: Record<NonNullable<PhoneFault["code"]>, MessageKey> = {
   host: "apps.phone.fault.host",
-  shared: "apps.phone.fault.shared",
   engine: "apps.phone.fault.engine",
   refused: "apps.phone.fault.refused",
   memory: "apps.phone.fault.memory",

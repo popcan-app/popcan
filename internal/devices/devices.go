@@ -32,8 +32,6 @@ var (
 	ErrState       = errors.New("devices: not allowed in this state")
 	ErrUnavailable = errors.New("devices: provider unavailable")
 	ErrLimit       = errors.New("devices: limit reached")
-	// ErrShared is an ErrState: another phone runs on a host that can run one.
-	ErrShared = fmt.Errorf("%w: another phone runs on this host", ErrState)
 	// ErrDownload is an ErrUnavailable: the image did not arrive.
 	ErrDownload = fmt.Errorf("%w: the image did not arrive", ErrUnavailable)
 	// ErrDiskFull is an ErrUnavailable: the engine had no space for an image.

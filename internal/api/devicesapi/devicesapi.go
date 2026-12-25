@@ -216,8 +216,6 @@ func Err(err error) error {
 		return huma.Error422UnprocessableEntity("invalid request")
 	case errors.Is(err, devices.ErrExists):
 		return huma.Error409Conflict("already exists")
-	case errors.Is(err, devices.ErrShared):
-		return huma.Error409Conflict("another phone container runs on this host, whose kernel can run one phone at a time; stop it first")
 	case errors.Is(err, devices.ErrState):
 		return huma.Error409Conflict("not possible in the device's current state")
 	case errors.Is(err, devices.ErrLimit):

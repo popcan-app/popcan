@@ -542,8 +542,7 @@ func TestAStartThatTheHostRefusesSaysWhy(t *testing.T) {
 		status int
 		says   string
 	}{
-		devices.ErrShared: {http.StatusConflict, "another phone"},
-		devices.ErrHost:   {http.StatusServiceUnavailable, "binder"},
+		devices.ErrHost: {http.StatusServiceUnavailable, "binder"},
 	} {
 		se, ok := errors.AsType[huma.StatusError](Err(err))
 		if !ok || se.GetStatus() != want.status || !strings.Contains(se.Error(), want.says) {

@@ -13,7 +13,7 @@ const faultWait = 5 * time.Second
 
 // PhoneFault says why a phone the owner wants on is not up.
 type PhoneFault struct {
-	Code   string   `json:"code,omitempty" enum:"host,shared,engine,refused,memory,exited,silent,download,space" doc:"Absent while the phone is up, at work or turned off by the owner"`
+	Code   string   `json:"code,omitempty" enum:"host,engine,refused,memory,exited,silent,download,space" doc:"Absent while the phone is up, at work or turned off by the owner"`
 	Exit   int      `json:"exit,omitempty" doc:"The exit code of the phone's container"`
 	Reason string   `json:"reason,omitempty" doc:"The container engine's own words for not starting it"`
 	Lines  []string `json:"lines" doc:"The last lines the phone's container wrote"`
@@ -62,8 +62,6 @@ func (m *Manager) Fault(ctx context.Context) (PhoneFault, error) {
 		out.Code = "download"
 	case errors.Is(failed, devices.ErrDiskFull):
 		out.Code = "space"
-	case errors.Is(failed, devices.ErrShared):
-		out.Code = "shared"
 	case f.Refused != "":
 		out.Code, out.Reason = "refused", f.Refused
 	case f.Memory:
@@ -87,8 +85,6 @@ func (f PhoneFault) Say() string {
 		return "the phone does not start: its Android could not be downloaded; Popcan tries again by itself"
 	case "space":
 		return "the phone does not start: the disk is too full for its Android"
-	case "shared":
-		return "the phone does not start: another phone runs on this host, which can run one"
 	case "engine":
 		return "the phone does not start: the container engine did not start it or does not answer"
 	case "refused":

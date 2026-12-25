@@ -177,7 +177,7 @@ func TestRunnerStartsThatFail(t *testing.T) {
 		})
 	}
 	r := NewRunners("one", func(context.Context) Config { return Config{Socket: "/nonexistent/docker.sock", Image: runnerImage} })
-	if _, err := r.Dial(t.Context()); err == nil || !strings.Contains(err.Error(), "Docker does not answer") {
+	if _, err := r.Dial(t.Context()); err == nil || !strings.Contains(err.Error(), "Podman does not answer") {
 		t.Fatal(err)
 	}
 	if err := r.Sweep(t.Context()); err != devices.ErrUnavailable { //nolint:errorlint // the sentinel itself
@@ -210,7 +210,7 @@ func TestRunnerSweepSparesItsOwn(t *testing.T) {
 	}
 }
 
-func TestDockerThatStopsIsNotBlamedOnTheImage(t *testing.T) {
+func TestAnEngineThatStopsIsNotBlamedOnTheImage(t *testing.T) {
 	hs := httptest.NewServer(&runnerEngine{})
 	defer hs.Close()
 	r := NewRunners("one", func(context.Context) Config { return Config{Socket: hs.URL, Image: runnerImage} })
@@ -220,7 +220,7 @@ func TestDockerThatStopsIsNotBlamedOnTheImage(t *testing.T) {
 	}
 	_ = conn.Close()
 	hs.Close()
-	if _, err := r.Dial(t.Context()); err == nil || !strings.Contains(err.Error(), "Docker does not answer") {
+	if _, err := r.Dial(t.Context()); err == nil || !strings.Contains(err.Error(), "Podman does not answer") {
 		t.Fatal(err)
 	}
 }

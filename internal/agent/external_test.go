@@ -524,7 +524,7 @@ func TestExternalCancelAndRemove(t *testing.T) {
 
 func TestExternalConnection(t *testing.T) {
 	x := external(t)
-	if !x.ext.Default || x.ext.Kind != agent.KindExternal || x.ext.KeySet || x.ext.SignInCommand != "docker exec -it popcan-agent-fake fake login" {
+	if !x.ext.Default || x.ext.Kind != agent.KindExternal || x.ext.KeySet || x.ext.SignInCommand != "podman exec -it popcan-agent-fake fake login" {
 		t.Fatalf("%+v", x.ext)
 	}
 	if _, err := x.svc.ConnectExternal(t.Context(), fake.ID, ""); !errors.Is(err, agent.ErrConnExists) {

@@ -107,7 +107,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	if cmd == "doctor" {
-		return doctor.Run(ctx, doctor.Host(cfg.DataDir), stdout)
+		return doctor.Run(ctx, doctor.Host(), stdout)
 	}
 	if err := app.EnsureDataDir(cfg); err != nil {
 		return err

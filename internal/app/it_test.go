@@ -173,6 +173,7 @@ func TestITDeviceScreens(t *testing.T) {
 		"devices.image":         os.Getenv("POPCAN_IT_DEVICE_IMAGE"),
 		"devices.network":       "popcan-it",
 		"devices.uplinkNetwork": "popcan-it-uplink",
+		"docker.socket":         os.Getenv("POPCAN_IT_DOCKER_SOCKET"),
 	} {
 		if v != "" {
 			s.ok(t, http.MethodPut, "/api/v1/settings/"+k, `{"value":`+strconv.Quote(v)+`}`, nil)

@@ -32,7 +32,7 @@ type Runners struct {
 }
 
 // NewRunners takes the image from Config.Image. owner names this server for good, so servers that
-// share a Docker host do not sweep each other's containers.
+// share an engine do not sweep each other's containers.
 func NewRunners(owner string, cfg func(context.Context) Config) *Runners {
 	return &Runners{p: New(cfg, time.Now), owner: owner, live: map[string]bool{}}
 }
@@ -58,8 +58,8 @@ func runnerConfig(image, owner string, hostRAM int64) containerConfig {
 var (
 	errRunnerImage  = errors.New("the image in the setting agents.image is not a valid image name")
 	errRunnerPull   = errors.New("the image in the setting agents.image cannot be downloaded; check the setting and the server's internet access")
-	errRunnerEngine = errors.New("Docker does not answer; check that it runs and that Popcan may use its socket") //nolint:staticcheck // a product name
-	errRunnerStart  = errors.New("Docker did not start the container skills run in")                              //nolint:staticcheck // a product name
+	errRunnerEngine = errors.New("Podman does not answer; popcan doctor says how to mend that") //nolint:staticcheck // a product name
+	errRunnerStart  = errors.New("Podman did not start the container skills run in")            //nolint:staticcheck // a product name
 )
 
 func (r *Runners) Dial(ctx context.Context) (io.ReadWriteCloser, error) {

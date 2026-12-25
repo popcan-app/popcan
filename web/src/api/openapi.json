@@ -16584,7 +16584,6 @@
             "description": "Absent while the phone is up, at work or turned off by the owner",
             "enum": [
               "host",
-              "shared",
               "engine",
               "refused",
               "memory",

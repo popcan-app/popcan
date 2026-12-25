@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"io/fs"
 	"net"
 	"net/http"
 	"net/url"
@@ -43,10 +42,8 @@ const libpodVersion = "/v4.0.0"
 
 var probeTimeout = 10 * time.Second
 
-var (
-	defaultSocket = "/var/run/docker.sock"
-	podmanSocket  = "/run/podman/podman.sock"
-)
+// DefaultSocket is where popcan-server mounts Podman's socket. It speaks Docker's API.
+const DefaultSocket = "/run/podman/podman.sock"
 
 type engine struct {
 	hc       *http.Client
@@ -65,13 +62,7 @@ func newEngine(socket string) *engine {
 	tr := &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			var d net.Dialer
-			c, err := d.DialContext(ctx, "unix", path)
-			if err != nil && path == defaultSocket && errors.Is(err, fs.ErrNotExist) {
-				if pc, perr := d.DialContext(ctx, "unix", podmanSocket); perr == nil {
-					return pc, nil
-				}
-			}
-			return c, err
+			return d.DialContext(ctx, "unix", path)
 		},
 		MaxIdleConns:    8,
 		IdleConnTimeout: 30 * time.Second,

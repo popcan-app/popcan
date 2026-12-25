@@ -55,34 +55,3 @@ func TestPodmanWithoutAnInit(t *testing.T) {
 		t.Fatal("no engine is no Podman without an init")
 	}
 }
-
-func TestPodmanWithCrunUnderAppArmor(t *testing.T) {
-	for name, c := range map[string]struct {
-		engine, runtime string
-		security        []string
-		want            bool
-	}{
-		"crun under AppArmor": {"Podman Engine", "crun", []string{"name=apparmor", "name=seccomp,profile=default"}, true},
-		"runc under AppArmor": {"Podman Engine", "runc", []string{"name=apparmor"}, false},
-		"crun alone":          {"Podman Engine", "crun", []string{"name=seccomp,profile=default"}, false},
-		"docker":              {"Engine", "crun", []string{"name=apparmor"}, false},
-	} {
-		hs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			switch strings.TrimPrefix(r.URL.Path, apiVersion) {
-			case "/version":
-				writeJSON(w, 200, map[string]any{"MinAPIVersion": "1.24", "Components": []map[string]string{{"Name": c.engine}}})
-			case "/info":
-				writeJSON(w, 200, map[string]any{"DefaultRuntime": c.runtime, "SecurityOptions": c.security})
-			default:
-				fail(w, 404, "no such page")
-			}
-		}))
-		if got := KeepsProcesses(t.Context(), hs.URL); got != c.want {
-			t.Errorf("%s: %v", name, got)
-		}
-		hs.Close()
-	}
-	if KeepsProcesses(t.Context(), "/nonexistent/docker.sock") {
-		t.Error("no engine keeps no processes")
-	}
-}
