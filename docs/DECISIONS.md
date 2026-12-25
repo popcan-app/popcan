@@ -3292,7 +3292,7 @@ The question was whether the picture should go straight from the server to the b
 
 Decided by the agent on the maintainer's approved plan; the maintainer may revisit.
 
-- **A series that is over does not count** towards the 1 000 of one look. When it ends is worked out as the event is written: from its last date, or by counting its occurrences up to 5 000 periods. One that cannot be told counts as going on.
+- **A series that is over does not count** towards the 1 000 of one look. When it ends is worked out as the event is written: from its last date, or from its count and how often it repeats. That is a little late rather than early, and takes no walk through the series, since any app on the phone can write thousands of them. One with a count that skips months or years without its day counts as going on.
 - **Days that are too full close only the pages that look at them**, and their card and Calendar now say so. Popcan remembers in memory who got no times for this reason and looks again each time the panel asks, so the words go away with the cause. After a restart they come back with the next visitor. Rejected: checking 180 days for everybody, which would warn about pages that work.
 - **Events marked as free on the phone take no time.** They still show in Calendar, and one whose times Popcan cannot tell does not close bookings.
 - **A moved or cancelled occurrence frees its old time.** The phone names the series and the old start from the feature `calendarOccurrences` on (device DECISIONS 136); with an older one the time stays taken. Only an event of the same calendar can do that. A series keeps the latest 1 000 such starts, and older ones count as taken.

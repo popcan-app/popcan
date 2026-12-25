@@ -32,26 +32,48 @@ func TestDatesLeftOutOfASeries(t *testing.T) {
 
 func TestWhenASeriesIsOver(t *testing.T) {
 	t.Parallel()
-	start := time.Date(2026, 1, 31, 9, 0, 0, 0, time.UTC)
+	far, err := time.LoadLocation("Pacific/Honolulu")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const day = 24 * time.Hour
 	for text, x := range map[string]struct {
-		last time.Time
-		ok   bool
+		day   int
+		slack time.Duration
+		ok    bool
 	}{
-		"FREQ=DAILY":                          {},
-		"FREQ=DAILY;COUNT=3":                  {start.AddDate(0, 0, 2), true},
-		"FREQ=WEEKLY;BYDAY=SA,SU;COUNT=3":     {start.AddDate(0, 0, 7), true},
-		"FREQ=MONTHLY;COUNT=2":                {time.Date(2026, 3, 31, 9, 0, 0, 0, time.UTC), true},
-		"FREQ=DAILY;COUNT=100000":             {},
-		"FREQ=DAILY;UNTIL=20260301T000000Z":   {time.Date(2026, 3, 3, 0, 0, 0, 0, time.UTC), true},
-		"FREQ=YEARLY;INTERVAL=1000;COUNT=900": {start.AddDate(899000, 0, 0), true},
+		"FREQ=DAILY":                                             {day: 5},
+		"FREQ=DAILY;COUNT=3":                                     {5, 4 * day, true},
+		"FREQ=DAILY;UNTIL=20260301":                              {5, 4 * day, true},
+		"FREQ=DAILY;UNTIL=20260301T000000Z":                      {5, 4 * day, true},
+		"FREQ=WEEKLY;COUNT=1":                                    {5, 16 * day, true},
+		"FREQ=WEEKLY;BYDAY=SA,SU;COUNT=3":                        {5, 16 * day, true},
+		"FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TU,WE,TH,FR;COUNT=1500": {8, 30 * day, true},
+		"FREQ=MONTHLY;COUNT=2":                                   {28, 64 * day, true},
+		"FREQ=MONTHLY;BYDAY=1MO;COUNT=10":                        {20, 64 * day, true},
+		"FREQ=MONTHLY;BYDAY=-1FR;COUNT=10":                       {31, 64 * day, true},
+		"FREQ=MONTHLY;BYMONTHDAY=-1;COUNT=10":                    {31, 64 * day, true},
+		"FREQ=YEARLY;COUNT=4":                                    {5, 800 * day, true},
+		"FREQ=YEARLY;BYMONTH=1;BYDAY=1MO;COUNT=4":                {20, 800 * day, true},
+		"FREQ=MONTHLY;BYMONTHDAY=31;COUNT=2":                     {day: 5},
+		"FREQ=MONTHLY;INTERVAL=1;COUNT=2":                        {day: 31},
+		"FREQ=MONTHLY;BYDAY=5MO;COUNT=2":                         {day: 5},
 	} {
 		r, err := ParseRule(text)
 		if err != nil {
 			t.Fatal(text, err)
 		}
+		start := time.Date(2026, 1, x.day, 23, 0, 0, 0, far)
 		end, ok := r.Ends(start, time.Hour)
-		if ok != x.ok || ok && !end.Equal(x.last.Add(time.Hour)) {
+		if ok != x.ok {
 			t.Errorf("%s: %v %v", text, end, ok)
+		}
+		if !ok {
+			continue
+		}
+		all := r.Occurrences(start, start, start.AddDate(50, 0, 0), time.Hour, 5000)
+		if last := all[len(all)-1].Add(time.Hour); end.Before(last) || end.Sub(last) > x.slack {
+			t.Errorf("%s: %v, the last one is over at %v", text, end, last)
 		}
 	}
 }
