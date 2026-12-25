@@ -1,19 +1,19 @@
 import { Button, InboxButton, NeedsYouItem, Popover, PopoverContent, PopoverTrigger } from "@popcan/ui"
-import { Bell, HardDrive, KeyRound, MessageCircle, ShieldCheck, type LucideIcon } from "lucide-react"
+import { HardDrive } from "lucide-react"
 import { useId, useState } from "react"
 import { inboxList, type Status } from "../api/api.gen"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
-import { bytes, clock } from "../lib/format"
+import { bytes } from "../lib/format"
 import { Loaded } from "../lib/loaded"
 import { useQuery } from "../lib/use-query"
-import { needsLook, STORAGE_PATH, type NeedsIcon } from "../pages/home-model"
+import { AskRow, useNeedRows } from "../pages/ask-row"
+import { needsOf, STORAGE_PATH } from "../pages/home-model"
 import { sectionOf } from "./sections"
 import type { Go } from "./sidebar"
+import { useShellStatus } from "./status"
 
 const SHOWN = 6
-
-const ICONS: Record<NeedsIcon, LucideIcon> = { shield: ShieldCheck, key: KeyRound, chat: MessageCircle, bell: Bell }
 
 const disk = <HardDrive />
 
@@ -39,8 +39,14 @@ export function needsCount(status: Status | undefined): number {
 function Waiting({ status, go }: { status: Status | undefined; go: Go }) {
   const heading = useId()
   const q = useQuery("shell-inbox", () => inboxList({ filter: "needs", limit: SHOWN }), 5_000)
+  const { reload } = useShellStatus()
   const counts = q.data?.counts
-  const more = (counts?.needs ?? 0) - (q.data?.items.length ?? 0)
+  const needs = needsOf({ inbox: q.data?.items })
+  const { list, opened, onOpen, onDone } = useNeedRows(needs, (counts?.needs ?? 0) - (q.data?.items.length ?? 0))
+  const changed = () => {
+    q.reload()
+    reload()
+  }
   return (
     <section aria-labelledby={heading} className="flex min-h-0 min-w-0 flex-col gap-1.5">
       <div className="flex min-w-0 items-baseline justify-between gap-2 px-1.5">
@@ -55,33 +61,34 @@ function Waiting({ status, go }: { status: Status | undefined; go: Go }) {
       </div>
       <LowSpace status={status} go={go} />
       <Loaded q={q}>
-        {({ items }) =>
-          items.length === 0 ? (
+        {() =>
+          list.rows.length === 0 ? (
             <p className="px-1.5 py-2 text-sm text-muted-foreground">{t("home.needs.none")}</p>
           ) : (
-            <ul className="grid min-h-0 min-w-0 gap-0.5 overflow-y-auto [scrollbar-width:thin]">
-              {items.map((i) => {
-                const look = needsLook(i)
-                const Icon = ICONS[look.icon]
-                return (
-                  <li key={i.id} className="min-w-0">
-                    <NeedsYouItem
-                      tone={look.tone}
-                      icon={<Icon />}
-                      title={i.title}
-                      from={<bdi>{i.sender}</bdi>}
-                      time={clock(i.createdAt)}
-                      onClick={() => go(`/inbox/${encodeURIComponent(i.id)}`)}
-                    />
-                  </li>
-                )
-              })}
+            <ul className="min-h-0 min-w-0 overflow-y-auto px-1.5 [scrollbar-width:thin]">
+              {list.rows.map(({ need, done }) =>
+                need.kind === "ask" ? (
+                  <AskRow
+                    key={need.id}
+                    need={need}
+                    done={done}
+                    open={opened.has(need.id)}
+                    onOpen={(open) => onOpen(need.id, open)}
+                    onDone={(answered, text) => {
+                      onDone(answered, text)
+                      changed()
+                    }}
+                    onChanged={changed}
+                    go={go}
+                  />
+                ) : null,
+              )}
             </ul>
           )
         }
       </Loaded>
-      {more > 0 ? (
-        <p className="px-1.5 text-xs text-muted-foreground">{t("shell.inbox.more", { count: more })}</p>
+      {list.more > 0 ? (
+        <p className="px-1.5 text-xs text-muted-foreground">{t("shell.inbox.more", { count: list.more })}</p>
       ) : null}
       <Button variant="ghost" className="justify-self-stretch" onClick={() => go(sectionOf("inbox").path)}>
         {t("shell.inbox.seeAll")}

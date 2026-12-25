@@ -20,9 +20,7 @@ const phone = { state: "running", connected: true, off: false, usedBytes: 1, all
 const answers: Record<string, unknown> = {
   "/apps": { apps: [], asks: 0, at: 0, auto: true, incoming: [], phone, updates: 0 },
   "/apps/updates/list": { auto: false, files: [], items: [], sources: 1 },
-  "/apps/store": [
-    { id: "fdroid", kind: "fdroid", name: "F-Droid", available: true, reviews: false, versions: true },
-  ],
+  "/apps/store": [{ id: "fdroid", kind: "fdroid", name: "F-Droid", available: true, reviews: false, versions: true }],
   "/apps/store/fdroid/search": { items: entries },
   "/apps/store/fdroid/app": { unavailable: "refused" },
 }
@@ -60,6 +58,7 @@ afterEach(() => {
   globalThis.fetch = realFetch
 })
 
+const searches = () => asked.filter((p) => p === "/apps/store/fdroid/search").length
 const link = () => document.querySelector<HTMLElement>('a[href="/apps/store/fdroid/com.example.a11"]')
 const shown = (text: string) =>
   [...document.querySelectorAll("p, span, div")].some((e) => e.textContent?.includes(text) && !e.closest("[hidden]"))
@@ -74,7 +73,6 @@ test("the store part of the list is there at once after a look at an app, with i
   expect(said.length).toBeGreaterThan("App 11".length)
   pane.scrollTop = 700
   pane.dispatchEvent(new Event("scroll"))
-  const searches = () => asked.filter((p) => p === "/apps/store/fdroid/search").length
   const before = searches()
 
   navigate("/apps/store/fdroid/com.example.a11")

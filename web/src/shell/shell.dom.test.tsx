@@ -58,6 +58,21 @@ const ranOf = (id: string, text: string): SkillRun => ({
   queuedAt: 1,
 })
 
+const asked = {
+  id: "n1",
+  title: "Turn on Wi-Fi",
+  sender: "Assistant",
+  createdAt: 1,
+  kind: "approval",
+  status: "pending",
+  body: "",
+  needsYou: true,
+  nonce: "n",
+  tags: [],
+  actions: [],
+}
+
+let decided = ""
 let status: Status
 let down: boolean
 let saved: Record<string, string>
@@ -73,13 +88,12 @@ async function answer(input: RequestInfo | URL, init?: RequestInit): Promise<Res
     return json({ signedIn: true, hasOwner: true, hasPassword: true, passkeys: 1, name: "Ada", expires: 4e9 })
   if (path === "agreements") return json({ pending: false, documents: [] })
   if (path === "shell") return down ? json({ detail: "down" }, 503) : json(status)
-  if (path === "inbox")
-    return json({
-      items: [
-        { id: "n1", title: "A code is wanted", sender: "Shop", createdAt: 1, kind: "code", tags: [], actions: [] },
-      ],
-      counts: { needs: 2, unread: 4 },
-    })
+  if (path === "inbox") return json({ items: [asked], counts: { needs: 2, unread: 4 } })
+  if (path === "inbox/n1") return json({ ...asked, status: decided ? "allowed" : "pending" })
+  if (path === "inbox/n1/decision" && typeof init?.body === "string") {
+    decided = (JSON.parse(init.body) as { decision: string }).decision
+    return json({ ...asked, status: "allowed" })
+  }
   if (path === "runs") return json([ranOf("run_9", "Watered")])
   if (path === "runs/run_1") return json(ranOf("run_1", "The can was empty"))
   if (path === "runs/run_5") return json({ ...ranOf("run_5", "Wet"), ref: "plants#soak" })
@@ -164,6 +178,7 @@ beforeEach(() => {
   status = structuredClone(base)
   down = false
   saved = {}
+  decided = ""
 })
 
 afterEach(() => {
@@ -308,6 +323,17 @@ test("the title keeps the focus after the bell's popover closes", async () => {
   await until(() => !one('[data-slot="popover"]'), "the popover gone")
   for (let i = 0; i < 10; i++) await settle()
   expect(document.activeElement?.tagName).toBe("H1")
+})
+
+test("a request is answered in the bell, where it says how it ended", async () => {
+  await open("/files")
+  await click(await until(() => one('[data-slot="inbox-button"]', place()), "the bell"))
+  const popover = await until(() => one('[data-slot="popover"]'), "the popover")
+  expect(await until(() => named(t("ui.approvalCard.denyLabel"), "button", popover), "Deny")).toBeTruthy()
+  await click(await until(() => named(t("ui.approvalCard.allowLabel"), "button", popover), "Allow once"))
+  await until(() => popover.textContent?.includes(t("inbox.approval.allowedOnce")), "how it ended")
+  expect(decided).toBe("allow-once")
+  expect(location.pathname).toBe("/files")
 })
 
 test("a run opens as a page of its own, with its output", async () => {

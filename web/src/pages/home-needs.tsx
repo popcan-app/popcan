@@ -1,193 +1,39 @@
 import {
-  AppIcon,
   Button,
   Dialog,
   DialogContent,
-  IconButton,
   IconTile,
   LoadError,
   NeedsYouAction,
   NeedsYouRow,
   NeedsYouStrip,
-  ReplyComposer,
   TextButton,
 } from "@popcan/ui"
-import {
-  Bell,
-  ChevronRight,
-  HardDrive,
-  KeyRound,
-  MessageCircle,
-  ShieldCheck,
-  Smartphone,
-  type LucideIcon,
-} from "lucide-react"
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
+import { ChevronRight, HardDrive, KeyRound, Smartphone } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
 import {
   backupsKeyShow,
   backupsStatus,
   deviceRestart,
   deviceStart,
-  inboxDecide,
-  inboxGet,
   inboxList,
-  inboxReply,
   settingsPut,
   type BackupKeyShown,
   type Device,
-  type InboxItem,
 } from "../api/api.gen"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { attempt } from "../lib/act"
 import { announce } from "../lib/announcer"
-import { clock } from "../lib/format"
 import { navigate } from "../lib/router"
 import { useQuery, type Query } from "../lib/use-query"
 import { useShellStatus } from "../shell/status"
-import { ChatRequest } from "./agent-approval"
+import { AskRow, useNeedRows, type RowProps, type Settle } from "./ask-row"
 import { ShownKey } from "./backups-key"
 import { shortKey } from "./backups-model"
-import {
-  STORAGE_PATH,
-  answersAfter,
-  needRows,
-  needsLook,
-  needsOf,
-  outcomeOf,
-  plainApproval,
-  type Answers,
-  type HomeNeed,
-  type NeedRows,
-  type NeedsIcon,
-} from "./home-model"
-import { afterReply } from "./inbox-model"
-
-const NEEDS_ICONS: Record<NeedsIcon, LucideIcon> = {
-  shield: ShieldCheck,
-  key: KeyRound,
-  chat: MessageCircle,
-  bell: Bell,
-}
+import { STORAGE_PATH, needsOf, type HomeNeed, type NeedRows } from "./home-model"
 
 const stripTitle = (count: number) => t("ui.needsYouStrip.title", { count })
-
-type Settle = (need: HomeNeed, done: string) => void
-
-interface RowProps<K extends HomeNeed["kind"]> {
-  need: Extract<HomeNeed, { kind: K }>
-  done: string | undefined
-  onDone: Settle
-  onChanged: () => void
-}
-
-function AskMedia({ item }: { item: InboxItem }) {
-  if (item.source === "app") return <AppIcon name={item.sender} size="md" />
-  const look = needsLook(item)
-  const Icon = NEEDS_ICONS[look.icon]
-  return <IconTile icon={<Icon />} tone={look.tone} />
-}
-
-function Reply({ item, onSent }: { item: InboxItem; onSent: () => void }) {
-  const [text, setText] = useState("")
-  const [busy, setBusy] = useState(false)
-  const device = t("shell.section.phone")
-  return (
-    <div className="grid min-w-0 gap-2">
-      {item.body && (
-        <p dir="auto" className="min-w-0 text-sm whitespace-pre-line [overflow-wrap:anywhere]">
-          {item.body}
-        </p>
-      )}
-      <ReplyComposer
-        {...kitProps.replyComposer}
-        label={t("inbox.reply.label")}
-        placeholder={t("inbox.reply.placeholder", { app: item.sender })}
-        note={t(item.deviceOff ? "inbox.reply.offNote" : "inbox.reply.note", { device })}
-        sending={busy}
-        value={text}
-        onValueChange={setText}
-        onSend={(said) => {
-          setBusy(true)
-          void attempt(() => inboxReply({ id: item.id }, { text: said }))
-            .then((ok) => {
-              if (!ok) return
-              setText((typed) => afterReply(typed, said))
-              onSent()
-            })
-            .finally(() => setBusy(false))
-        }}
-      />
-    </div>
-  )
-}
-
-export function AskRow({
-  need,
-  done,
-  open,
-  onOpen,
-  onDone,
-  onChanged,
-}: RowProps<"ask"> & { open: boolean; onOpen: (open: boolean) => void }) {
-  const { item } = need
-  const [busy, setBusy] = useState(false)
-  // Asks how it ended instead of guessing: it may have been answered elsewhere, or only got more time.
-  const settle = () =>
-    inboxGet({ id: item.id })
-      .then((now) => {
-        const text = outcomeOf(now)
-        if (text) onDone(need, text)
-        else onChanged()
-      })
-      .catch(onChanged)
-  const decide = (decision: "allow-once" | "deny") => {
-    setBusy(true)
-    void attempt(() => inboxDecide({ id: item.id }, { decision, nonce: item.nonce ?? "" }))
-      .then(settle)
-      .finally(() => setBusy(false))
-  }
-  const answer: ReactNode =
-    item.status === "pending" ? (
-      <ChatRequest item={item} onDone={() => void settle()} />
-    ) : item.reply && !item.stale ? (
-      <Reply item={item} onSent={() => onDone(need, t("home.needs.replied"))} />
-    ) : undefined
-  const approval = item.kind === "approval" && item.status === "pending"
-  return (
-    <NeedsYouRow
-      {...kitProps.needsYouRow}
-      title={item.title}
-      detail={[item.sender, item.task].filter(Boolean).join(" · ")}
-      time={clock(item.createdAt)}
-      media={<AskMedia item={item} />}
-      done={done}
-      open={open}
-      onOpenChange={onOpen}
-      answer={answer}
-      actions={
-        <>
-          <IconButton
-            label={t("home.needs.open", { title: item.title })}
-            onClick={() => navigate(`/inbox/${encodeURIComponent(item.id)}`)}
-          >
-            <ChevronRight aria-hidden className="rtl:-scale-x-100" />
-          </IconButton>
-          {approval && (
-            <Button variant="ghost" disabled={busy} onClick={() => decide("deny")}>
-              {t("ui.approvalCard.denyLabel")}
-            </Button>
-          )}
-          {approval && plainApproval(item) && (
-            <NeedsYouAction disabled={busy} onClick={() => decide("allow-once")}>
-              {t("ui.approvalCard.allowLabel")}
-            </NeedsYouAction>
-          )}
-        </>
-      }
-    />
-  )
-}
 
 function PhoneRow({ need, done, onDone, onChanged }: RowProps<"phone">) {
   const [busy, setBusy] = useState(false)
@@ -356,8 +202,6 @@ export function NeedsYou({ device }: { device: Query<Device> }) {
   const shell = useShellStatus()
   const inbox = useQuery("home-needs", () => inboxList({ filter: "needs", limit: 50 }), 15_000)
   const backups = useQuery("backups-status", () => backupsStatus(), 60_000)
-  const [answers, setAnswers] = useState<Answers>([])
-  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
   const needs = needsOf({
     inbox: inbox.data?.items,
     device: device.data,
@@ -365,9 +209,10 @@ export function NeedsYou({ device }: { device: Query<Device> }) {
     backups: backups.data,
     savedKey: shell.data?.prefs?.["backups.savedKey"],
   })
-  const kept = answersAfter(answers, needs)
-  if (kept !== answers) setAnswers(kept)
-  const list = needRows(needs, kept, inbox.data ? inbox.data.counts.needs - inbox.data.items.length : 0, opened)
+  const { list, opened, onOpen, onDone } = useNeedRows(
+    needs,
+    inbox.data ? inbox.data.counts.needs - inbox.data.items.length : 0,
+  )
 
   const sources = [inbox, device, backups, shell]
   const failed = sources.filter(missing)
@@ -384,10 +229,6 @@ export function NeedsYou({ device }: { device: Query<Device> }) {
   const onChanged = () => {
     for (const reload of reloads) reload()
   }
-  const onDone = useCallback<Settle>(
-    (need, done) => setAnswers((all) => [...all.filter((a) => a.need.id !== need.id), { need, done, gone: false }]),
-    [],
-  )
   return (
     <NeedsList
       list={list}
@@ -400,14 +241,7 @@ export function NeedsYou({ device }: { device: Query<Device> }) {
           : undefined
       }
       opened={opened}
-      onOpen={(id, open) =>
-        setOpened((all) => {
-          const next = new Set(all)
-          if (open) next.add(id)
-          else next.delete(id)
-          return next
-        })
-      }
+      onOpen={onOpen}
       onDone={(need, done) => {
         onDone(need, done)
         onChanged()
