@@ -13,6 +13,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/auth"
+
 	"github.com/popcan-app/popcan/internal/hooks"
 
 	"github.com/popcan-app/popcan/internal/agent"
@@ -466,7 +469,7 @@ func TestCancelAndLive(t *testing.T) {
 		t.Fatal(err)
 	}
 	st := shell.Status{}
-	e.svc.Contribute(ctx, &st)
+	e.svc.Contribute(api.WithPrincipal(ctx, auth.Principal{Kind: "owner"}), &st)
 	if len(st.Activity.Live) != 1 || st.Activity.Live[0].Agent != agent.CallerLabel {
 		t.Fatalf("%+v", st.Activity)
 	}

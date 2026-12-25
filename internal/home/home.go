@@ -11,6 +11,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/textcap"
@@ -435,13 +437,28 @@ func (s *Service) ordered(ctx context.Context) ([]HomeWidget, map[string]db.Home
 	return all, layout, nil
 }
 
+// builtinScopes guard what Popcan's own widgets are made of.
+var builtinScopes = map[string]string{"inbox": "inbox.read", "backups": "backups.read", "wallet": "wallet.read", "news": "link.read"}
+
+func (w HomeWidget) shownTo(p auth.Principal) bool {
+	if p.Kind == "owner" {
+		return true
+	}
+	scope := builtinScopes[w.Source]
+	return w.Body.Kind != KindPanel && (!w.Builtin || scope == "" || p.Can(scope))
+}
+
 func (s *Service) Widgets(ctx context.Context) (HomeWidgets, error) {
 	all, _, err := s.ordered(ctx)
 	if err != nil {
 		return HomeWidgets{}, err
 	}
 	out := HomeWidgets{Items: []HomeWidget{}, Hidden: []HomeWidget{}}
+	p, asked := api.PrincipalFrom(ctx)
 	for _, w := range all {
+		if asked && !w.shownTo(p) {
+			continue
+		}
 		if len(out.Items)+len(out.Hidden) == MaxWidgets {
 			break
 		}
@@ -513,15 +530,16 @@ func (s *Service) SetLayout(ctx context.Context, entries []HomeLayoutEntry) erro
 	})
 }
 
-// SetLayoutForOthers saves the layout of a caller that does not see the widgets the panel fills: those stay as they are.
+// SetLayoutForOthers saves the layout of a caller that does not see every widget: the others stay as they are.
 func (s *Service) SetLayoutForOthers(ctx context.Context, entries []HomeLayoutEntry) error {
 	all, layout, err := s.ordered(ctx)
 	if err != nil {
 		return err
 	}
+	p, _ := api.PrincipalFrom(ctx)
 	unseen := map[string]bool{}
 	for _, w := range all {
-		unseen[w.ID] = w.Body.Kind == KindPanel
+		unseen[w.ID] = !w.shownTo(p)
 	}
 	merged := slices.DeleteFunc(slices.Clone(entries), func(e HomeLayoutEntry) bool { return unseen[e.ID] })
 	for i, w := range all {

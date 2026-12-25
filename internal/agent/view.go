@@ -260,7 +260,10 @@ func (s *Service) outputShown(tool string, can func(scope string) bool) bool {
 	return ok && can(t.Scope) || !ok && can("*")
 }
 
-func (s *Service) Contribute(_ context.Context, st *shell.Status) {
+func (s *Service) Contribute(ctx context.Context, st *shell.Status) {
+	if !shell.Sees(ctx, "agent.read") {
+		return
+	}
 	for _, l := range s.Live() {
 		steps := make([]shell.Step, 0, len(l.Steps))
 		for i, label := range l.Steps {

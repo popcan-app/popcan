@@ -62,8 +62,8 @@ type Status struct {
 	DiskBytes   int64             `json:"diskBytes"`
 	LowSpace    bool              `json:"lowSpace" doc:"The disk of the data directory is fuller than retention.diskPercent"`
 	Tasks       []RecentTask      `json:"tasks" doc:"The latest chats and runs, newest first, with everything that still goes on (owner only)"`
-	Counts      map[string]int    `json:"counts"`
-	Activity    Activity          `json:"activity"`
+	Counts      map[string]int    `json:"counts" doc:"A token gets only the counts of what it may read"`
+	Activity    Activity          `json:"activity" doc:"A token gets the chats with agent.read, the tasks with tasks.read and the runs it started with skills.read"`
 	Version     string            `json:"version"`
 	Look        string            `json:"look"`
 	Prefs       map[string]string `json:"prefs,omitempty"`
@@ -88,6 +88,12 @@ type Source interface {
 type SourceFunc func(ctx context.Context, s *Status)
 
 func (f SourceFunc) Contribute(ctx context.Context, s *Status) { f(ctx, s) }
+
+// Sees says whether whoever asks for the status may read what scope guards.
+func Sees(ctx context.Context, scope string) bool {
+	p, ok := api.PrincipalFrom(ctx)
+	return ok && p.Can(scope)
+}
 
 type Registry struct {
 	mu      sync.Mutex

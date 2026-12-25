@@ -91,7 +91,7 @@ func TestOnlyTheOwnersSessionGetsTheWidgetsThePanelFills(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.Token = tok
-	if c, b := e.Do(http.MethodGet, "/api/v1/home/widgets", ""); c != http.StatusOK || strings.Contains(b, "panel") || !strings.Contains(b, `"wallet:needs"`) || !strings.Contains(b, `"agents:x"`) {
+	if c, b := e.Do(http.MethodGet, "/api/v1/home/widgets", ""); c != http.StatusOK || strings.Contains(b, "panel") || strings.Contains(b, `"wallet:needs"`) || !strings.Contains(b, `"agents:x"`) {
 		t.Fatal(c, b)
 	}
 }

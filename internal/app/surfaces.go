@@ -61,12 +61,23 @@ type Surfaces struct {
 	Webhooks   *webhooks.Service
 }
 
+func count(name, scope string, n func(ctx context.Context) int) shell.Source {
+	return shell.SourceFunc(func(ctx context.Context, s *shell.Status) {
+		if shell.Sees(ctx, scope) {
+			s.Counts[name] = n(ctx)
+		}
+	})
+}
+
 func (a *App) wireSurfaces(ctx context.Context) error {
 	now := time.Now
 	a.Surfaces.Inbox = inbox.New(a.Store.Q, now, a.Log)
 	a.Surfaces.Inbox.Limit(a.agentPolicy, a.keptApps)
 	inbox.Register(a.API, a.Surfaces.Inbox)
 	a.Shell.Add(shell.SourceFunc(func(ctx context.Context, s *shell.Status) {
+		if !shell.Sees(ctx, "inbox.read") {
+			return
+		}
 		c := a.Surfaces.Inbox.Counts(ctx)
 		s.Counts["inbox"], s.Counts["needs"] = c.Unread, c.Needs
 	}))
@@ -82,7 +93,7 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 	vault.Register(a.API, a.Surfaces.Stash, a.Auth, func(ctx context.Context) time.Duration {
 		return time.Duration(a.Settings.Int(ctx, "stash.revealMinutes")) * time.Minute
 	}, now)
-	a.Shell.Add(shell.SourceFunc(func(ctx context.Context, s *shell.Status) { s.Counts["vault"] = a.Surfaces.Stash.Count(ctx) }))
+	a.Shell.Add(count("vault", "stash.read", a.Surfaces.Stash.Count))
 
 	a.wireAsks(ctx, now)
 	a.Surfaces.SendLimits = sendlimits.New(a.Store.Q, a.sendLimits, now)
@@ -101,7 +112,7 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 	wallet.Register(a.API, a.Surfaces.Wallet, wallet.Auth{SignIns: a.Auth, Now: now, Window: func(ctx context.Context) time.Duration {
 		return time.Duration(a.Settings.Int(ctx, "stash.revealMinutes")) * time.Minute
 	}})
-	a.Shell.Add(shell.SourceFunc(func(ctx context.Context, s *shell.Status) { s.Counts["wallet"] = a.Surfaces.Wallet.NeedsCount(ctx) }))
+	a.Shell.Add(count("wallet", "wallet.read", a.Surfaces.Wallet.NeedsCount))
 
 	a.Surfaces.Backups = backup.New(a.Store.DB, a.Store.Q, a.Config.DataDir, Version, now)
 	if err := a.Surfaces.Backups.Recover(ctx); err != nil {
@@ -152,9 +163,7 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 		Log: a.Log,
 	})
 	link.Register(a.API, a.Surfaces.Link, link.Auth{SignIns: a.Auth, Window: backupCfg.Window})
-	a.Shell.Add(shell.SourceFunc(func(ctx context.Context, s *shell.Status) {
-		s.Counts["news"] = a.Surfaces.Link.News(ctx, "", link.FilterAll).Unread
-	}))
+	a.Shell.Add(count("news", "link.read", func(ctx context.Context) int { return a.Surfaces.Link.News(ctx, "", link.FilterAll).Unread }))
 
 	a.Surfaces.Admin.MayReset(func(ctx context.Context) error {
 		if a.tunnel != nil && a.tunnel.On(ctx) {

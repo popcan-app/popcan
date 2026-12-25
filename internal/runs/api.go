@@ -35,12 +35,15 @@ func (s *Service) Contribute(ctx context.Context, st *shell.Status) {
 	p, _ := api.PrincipalFrom(ctx)
 	running, queued := s.Active()
 	for _, r := range running {
-		if !r.visibleTo(p) {
-			r.Steps = nil
+		if !r.visibleTo(p) || !p.Can("skills.read") {
+			continue
 		}
 		st.Activity.Live = append(st.Activity.Live, ShellRun(r, 0))
 	}
 	for i, r := range queued {
+		if !r.visibleTo(p) || !p.Can("skills.read") {
+			continue
+		}
 		st.Activity.Queued = append(st.Activity.Queued, ShellRun(r, i+1))
 	}
 	if len(running) > 0 {

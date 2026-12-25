@@ -12,7 +12,6 @@ import (
 	"github.com/popcan-app/popcan/internal/mailbox/smtp"
 	"github.com/popcan-app/popcan/internal/numbers"
 	"github.com/popcan-app/popcan/internal/secrets/stash"
-	"github.com/popcan-app/popcan/internal/shell"
 	"github.com/popcan-app/popcan/internal/telephony"
 	"github.com/popcan-app/popcan/internal/telephony/plivo"
 	"github.com/popcan-app/popcan/internal/telephony/telnyx"
@@ -55,7 +54,7 @@ func (a *App) wireComms(ctx context.Context) {
 	a.Surfaces.Inbox.OnResolved(numbers.Asker, inbox.CallbackFunc(a.Surfaces.Numbers.Resolved))
 	numbers.Register(a.API, a.Surfaces.Numbers, func(ctx context.Context) string { return a.Settings.Get(ctx, "server.origin") })
 	a.background(ctx, func(ctx context.Context) { a.Surfaces.Numbers.Run(ctx, numbersPollEvery) })
-	a.Shell.Add(shell.SourceFunc(func(ctx context.Context, s *shell.Status) { s.Counts["sip"] = a.Surfaces.Numbers.Unread(ctx) }))
+	a.Shell.Add(count("sip", "numbers.read", a.Surfaces.Numbers.Unread))
 	sound := a.soundPort()
 	a.wireCalls(ctx, sound, sipua.New(sipua.Options{Log: a.Log, Sound: sound, Contacts: filepath.Join(a.Config.DataDir, "sip-contacts.json")}))
 }

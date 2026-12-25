@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/api"
+
 	"github.com/popcan-app/popcan/internal/api/apitest"
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/runs"
@@ -204,7 +206,7 @@ func TestAgentTasks(t *testing.T) {
 		t.Fatal(err, a.n, got)
 	}
 	st := shell.Status{}
-	svc.Contribute(ctx, &st)
+	svc.Contribute(api.WithPrincipal(ctx, auth.Principal{Kind: "owner"}), &st)
 	if len(st.Activity.Scheduled) != 1 || st.Activity.Scheduled[0].Time != "Mon 09:00" {
 		t.Fatalf("%+v", st.Activity.Scheduled)
 	}

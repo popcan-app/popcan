@@ -15,6 +15,9 @@ import (
 )
 
 func (s *Service) Contribute(ctx context.Context, st *shell.Status) {
+	if !shell.Sees(ctx, "tasks.read") {
+		return
+	}
 	for _, t := range s.Upcoming(ctx, MaxScheduled) {
 		label := t.Ref
 		if t.Kind == KindAgent {

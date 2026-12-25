@@ -175,18 +175,18 @@ func TestQueueAndCancel(t *testing.T) {
 		t.Fatalf("queue not bounded: %v", err)
 	}
 	st := shell.Status{Counts: map[string]int{}}
-	svc.Contribute(ctx, &st)
+	svc.Contribute(api.WithPrincipal(ctx, auth.Principal{Kind: "owner"}), &st)
 	for !hasSteps(t, svc, first.ID) {
 		time.Sleep(time.Millisecond)
 	}
 	for _, c := range []struct {
 		p    auth.Principal
 		want int
-	}{{auth.Principal{Kind: "owner"}, 1}, {auth.Principal{Kind: "token", TokenID: "tok_1"}, 1}, {auth.Principal{Kind: "token", TokenID: "tok_2"}, 0}, {auth.Principal{Kind: "token"}, 0}, {auth.Principal{}, 0}} {
+	}{{auth.Principal{Kind: "owner"}, 1}, {auth.Principal{Kind: "token", TokenID: "tok_1", Scopes: []string{"skills.read"}, Mode: auth.ModeDev}, 1}, {auth.Principal{Kind: "token", TokenID: "tok_1", Scopes: []string{"shell.read"}, Mode: auth.ModeDev}, 0}, {auth.Principal{Kind: "token", TokenID: "tok_2", Scopes: []string{"skills.read"}, Mode: auth.ModeDev}, 0}, {auth.Principal{Kind: "token"}, 0}, {auth.Principal{}, 0}} {
 		seen := shell.Status{}
 		svc.Contribute(api.WithPrincipal(ctx, c.p), &seen)
-		if n := len(seen.Activity.Live[0].Steps); n != c.want {
-			t.Errorf("%+v sees %d steps", c.p, n)
+		if n := len(seen.Activity.Live); n != c.want {
+			t.Errorf("%+v sees %d runs", c.p, n)
 		}
 	}
 	if len(st.Activity.Live) != 1 || len(st.Activity.Queued) != 2 || st.Activity.Live[0].Agent != "Built-in agent" || st.Activity.Queued[0].Position != "#1" {
