@@ -3139,6 +3139,7 @@
               "no-space",
               "damaged",
               "newer",
+              "older",
               "key"
             ],
             "type": "string"
@@ -25154,7 +25155,6 @@
             "description": "barcode is code128",
             "enum": [
               "none",
-              "barcode",
               "qr",
               "aztec",
               "pdf417",

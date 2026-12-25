@@ -8,7 +8,7 @@ import (
 func FuzzValidate(f *testing.F) {
 	for _, seed := range []string{
 		`{"key":"c","kind":"card","title":"Shop","number":"4006381333931","codeFormat":"ean13","data":{"logo":"asset:` + "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" + `"}}`,
-		`{"key":"o","kind":"offer","title":"x","codeFormat":"barcode","number":"é","data":{"image":"https://x"}}`,
+		`{"key":"o","kind":"offer","title":"x","codeFormat":"code128","number":"é","data":{"image":"https://x"}}`,
 		`{"kind":"promo","title":"10%","codeFormat":"upce","number":"0123456","data":{"details":"\u202e","stamps":[1,2]}}`,
 	} {
 		f.Add([]byte(seed))

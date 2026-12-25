@@ -89,7 +89,7 @@ func (d *Definition) normalize() error {
 		return invalid("version", "version")
 	}
 	if d.Icon != "" {
-		icon := widgetdef.LegacyIcon(d.Icon, "")
+		icon := widgetdef.KnownIcon(d.Icon)
 		if icon == "" {
 			return invalid("icon", "enum")
 		}
@@ -575,7 +575,7 @@ func fromRow(w db.Widget) Widget {
 	st := readState(w.State)
 	blocks = st.with(blocks, false)
 	return Widget{
-		ID: w.ID, Owner: w.Owner, Title: w.Title, Icon: widgetdef.LegacyIcon(w.Icon, ""), Accent: w.Accent,
+		ID: w.ID, Owner: w.Owner, Title: w.Title, Icon: widgetdef.KnownIcon(w.Icon), Accent: w.Accent,
 		HideHeader: w.HideHeader != 0, Flush: w.Flush != 0, Mono: w.Mono != 0, Face: face, Blocks: blocks,
 		Size: w.Size, Tone: w.Tone, Position: w.Position, Hidden: w.Hidden != 0, CreatedAt: w.CreatedAt, UpdatedAt: w.UpdatedAt,
 		Rev: w.Rev, Sizes: sizesOf(w.Sizes), ViewError: w.ViewError, Answers: st.Answers, state: st,

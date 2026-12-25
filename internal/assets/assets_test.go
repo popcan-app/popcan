@@ -281,9 +281,6 @@ func TestServe(t *testing.T) {
 			r.Header.Set("If-None-Match", etag)
 		})
 	}
-	if res := revalidate(`"` + a.ID + `"`); res.StatusCode != http.StatusOK {
-		t.Errorf("a validator from before 00309 got %d, want 200", res.StatusCode)
-	}
 	if etag := get("/media/"+a.ID, bearer(reader)).Header.Get("ETag"); revalidate(etag).StatusCode != http.StatusNotModified {
 		t.Errorf("the current ETag %s did not revalidate", etag)
 	}

@@ -349,9 +349,6 @@ func (d *decoder) block(raw json.RawMessage, path string, depth int) ([]Block, e
 		return nil, &Error{Path: path, Code: "type"}
 	}
 	if p.Type == nil {
-		if p.Kind != nil {
-			return decodeLegacy(raw, path)
-		}
 		return nil, &Error{Path: path + ".type", Code: "required"}
 	}
 	typ := *p.Type

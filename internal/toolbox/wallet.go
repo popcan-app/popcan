@@ -155,7 +155,7 @@ func walletItemProps() map[string]prop {
 		"color":        str("Leave it out to use the app's own colour, read from package; set it only to override: a colour name (green, amber, blue, yellow, violet, teal, orange, slate, pink, red, sky, emerald, indigo, purple, gold, charcoal, brown) or #rrggbb", 20),
 		"number":       str("The card, coupon or ticket number printed under the code, as the app shows it; drawn as codeFormat when codeValue is empty", 128),
 		"codeValue":    str("What the QR code or barcode encodes when it is not the printed number, for example a time-stamped QR payload from image_codes; never printed. Send an empty value to draw the number again", 1024),
-		"codeFormat":   {"type": "string", "description": "How codeValue, or else the number, is drawn: qr, aztec, pdf417, datamatrix, code128, code39, code93, ean13, ean8, upca, upce, itf, codabar; image_codes reports the format of a code on screen. barcode is code128", "enum": append(codeFormats(), "barcode")},
+		"codeFormat":   {"type": "string", "description": "How codeValue, or else the number, is drawn: qr, aztec, pdf417, datamatrix, code128, code39, code93, ean13, ean8, upca, upce, itf, codabar; image_codes reports the format of a code on screen", "enum": codeFormats()},
 		"balance":      str("Balance", 40),
 		"unit":         str("Unit of the balance", 20),
 		"balanceValue": str("The balance's money value when the app shows one, for example €3.35", 40),

@@ -867,7 +867,7 @@ export type BackupRestore = {
   /** Why there is no such backup */
   copySkipped?: "no-space" | "failed" | "key"
   devicesSkipped: boolean
-  error?: "failed" | "no-space" | "damaged" | "newer" | "key"
+  error?: "failed" | "no-space" | "damaged" | "newer" | "older" | "key"
   finished?: number
   id: string
   needsRestart: boolean
@@ -6874,7 +6874,7 @@ export type WalletInput = {
   /** The balance's money value, for example €3.35 */
   balanceValue?: string
   /** barcode is code128 */
-  codeFormat?: "none" | "barcode" | "qr" | "aztec" | "pdf417" | "datamatrix" | "code128" | "code39" | "code93" | "ean13" | "ean8" | "upca" | "upce" | "itf" | "codabar" | ""
+  codeFormat?: "none" | "qr" | "aztec" | "pdf417" | "datamatrix" | "code128" | "code39" | "code93" | "ean13" | "ean8" | "upca" | "upce" | "itf" | "codabar" | ""
   /** What the code encodes when it differs from the number; never printed */
   codeValue?: string
   color?: string

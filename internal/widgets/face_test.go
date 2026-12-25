@@ -180,18 +180,17 @@ func TestStoredWidgetsWithoutAFaceStay(t *testing.T) {
 	e := apitest.New(t)
 	svc := widgets.New(e.Store.Q, func() time.Time { return time.Unix(100, 0) })
 	ctx := t.Context()
-	const old = `INSERT INTO widgets (id, owner, title, icon, accent, blocks, size, tone, position, created_at, updated_at) VALUES (?, 'agent', 'Old', 'cart', 'ok', ?, 'm', 'tint', 0, 1, 1)`
+	const old = `INSERT INTO widgets (id, owner, title, icon, accent, blocks, size, tone, position, created_at, updated_at) VALUES (?, 'agent', 'Old', 'ticket', 'ok', ?, 'm', 'tint', 0, 1, 1)`
 	for id, blocks := range map[string]string{
-		"flat":  `[{"kind":"stat","value":"12","values":[1,2]}]`,
 		"typed": `[{"type":"stat","value":"12"},{"type":"hologram","fallback":"Words"},{"type":"hologram"},{"type":"text","text":"Hi"}]`,
 	} {
 		if _, err := e.Store.DB.ExecContext(ctx, old, id, blocks); err != nil {
 			t.Fatal(err)
 		}
 	}
-	want := map[string][]string{"flat": {"stat", "chart"}, "typed": {"stat", "text", "text"}}
+	want := map[string][]string{"typed": {"stat", "text", "text"}}
 	list, err := svc.List(ctx, "")
-	if err != nil || len(list) != 2 {
+	if err != nil || len(list) != 1 {
 		t.Fatal(err, list)
 	}
 	for _, w := range list {

@@ -43,7 +43,7 @@ func TestAnEmptyWalletIsLookedAt(t *testing.T) {
 func TestCreateValidate(t *testing.T) {
 	ctx := context.Background()
 	s, _ := newSvc(t)
-	card, err := s.Create(ctx, WalletInput{Kind: KindCard, Title: "Greenleaf Market", Number: "2041 8812 0042", CodeFormat: "barcode", Balance: "1 240", Unit: "pts", Data: WalletData{Stamps: []int{3, 10}, Fields: []WalletPair{{Label: "Tier", Value: "Gold"}}}}, agent)
+	card, err := s.Create(ctx, WalletInput{Kind: KindCard, Title: "Greenleaf Market", Number: "2041 8812 0042", CodeFormat: "code128", Balance: "1 240", Unit: "pts", Data: WalletData{Stamps: []int{3, 10}, Fields: []WalletPair{{Label: "Tier", Value: "Gold"}}}}, agent)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,13 +54,14 @@ func TestCreateValidate(t *testing.T) {
 	}{
 		{"unknown kind", WalletInput{Kind: "boat", Title: "x"}, ErrInvalid},
 		{"no title", WalletInput{Kind: KindOrder, Title: " "}, ErrInvalid},
+		{"no exact format", WalletInput{Kind: KindCard, Title: "x", CodeFormat: "barcode", Number: "ABC"}, ErrInvalid},
 		{"bad format", WalletInput{Kind: KindCard, Title: "x", CodeFormat: "teapot"}, ErrInvalid},
 		{"aztec", WalletInput{Kind: KindCard, Title: "x", CodeFormat: "aztec", Number: "PASS-1"}, nil},
 		{"wrong ean check digit", WalletInput{Kind: KindCard, Title: "x", CodeFormat: "ean13", Number: "4006381333932"}, ErrInvalid},
 		{"letters in ean", WalletInput{Kind: KindCard, Title: "x", CodeFormat: "ean8", Number: "ABCDEFG"}, ErrInvalid},
 		{"image not an asset", WalletInput{Kind: KindPromo, Title: "x", Data: WalletData{Image: "https://example.com/a.png"}}, ErrInvalid},
 		{"logo not an asset", WalletInput{Kind: KindCard, Title: "x", Data: WalletData{Logo: "asset:XYZ"}}, ErrInvalid},
-		{"non-ascii barcode", WalletInput{Kind: KindCard, Title: "x", CodeFormat: "barcode", Number: "é"}, ErrInvalid},
+		{"non-ascii code128", WalletInput{Kind: KindCard, Title: "x", CodeFormat: "code128", Number: "é"}, ErrInvalid},
 		{"offer without card", WalletInput{Kind: KindOffer, Title: "x"}, ErrInvalid},
 		{"parent on non-offer", WalletInput{Kind: KindOrder, Title: "x", ParentID: card.ID}, ErrInvalid},
 		{"offer on card", WalletInput{Kind: KindOffer, Title: "20% off bread", ParentID: card.ID}, nil},

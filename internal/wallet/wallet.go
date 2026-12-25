@@ -207,7 +207,7 @@ type WalletInput struct {
 	Color        string     `json:"color,omitempty" maxLength:"20"`
 	Number       string     `json:"number,omitempty" maxLength:"128" doc:"What is printed on the card: the card or coupon number"`
 	CodeValue    string     `json:"codeValue,omitempty" maxLength:"1024" doc:"What the code encodes when it differs from the number; never printed"`
-	CodeFormat   string     `json:"codeFormat,omitempty" enum:"none,barcode,qr,aztec,pdf417,datamatrix,code128,code39,code93,ean13,ean8,upca,upce,itf,codabar," doc:"barcode is code128"`
+	CodeFormat   string     `json:"codeFormat,omitempty" enum:"none,qr,aztec,pdf417,datamatrix,code128,code39,code93,ean13,ean8,upca,upce,itf,codabar," doc:"barcode is code128"`
 	Balance      string     `json:"balance,omitempty" maxLength:"40"`
 	Unit         string     `json:"unit,omitempty" maxLength:"20"`
 	BalanceValue string     `json:"balanceValue,omitempty" maxLength:"40" doc:"The balance's money value, for example €3.35"`
@@ -494,16 +494,12 @@ func codeFormat(f string) (string, error) {
 	switch f {
 	case "", "none":
 		return "none", nil
-	case legacyBarcode:
-		return string(barcode.Code128), nil
 	}
 	if !slices.Contains(barcode.Formats, barcode.Format(f)) {
 		return "", invalid("unknown codeFormat")
 	}
 	return f, nil
 }
-
-const legacyBarcode = "barcode"
 
 func Validate(in WalletInput) error {
 	_, err := normalize(in)
@@ -666,9 +662,6 @@ func toItem(r db.WalletItem) WalletItem {
 		Profile: int(r.Profile), CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Package: r.Package, SourceRef: r.SourceRef,
 		HasSecret: r.SecretID != "", Actions: actionNames(r.Actions), ActionRef: r.ActionRef, ActionRefs: actionRefs(r.Actions),
 		Key: r.ExtKey, owner: r.ExtOwner, CodeValue: r.CodeValue, BalanceValue: r.BalanceValue, Look: lookOf(r.Look),
-	}
-	if it.CodeFormat == legacyBarcode {
-		it.CodeFormat = string(barcode.Code128)
 	}
 	_ = json.Unmarshal([]byte(r.Data), &it.Data)
 	return it

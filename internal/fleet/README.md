@@ -1,6 +1,6 @@
 # fleet
 
-The phone manager of `popcan server`. It keeps the single-phone row (`PhoneID = "phone"`) in the `devices` table (migration `00277_single_phone.sql`), drives a `devices.Provider` and holds the connections to the running phone's sidecar.
+The phone manager of `popcan server`. It keeps the single-phone row (`PhoneID = "phone"`) in the `devices` table, drives a `devices.Provider` and holds the connections to the running phone's sidecar.
 
 ## Guarantees
 

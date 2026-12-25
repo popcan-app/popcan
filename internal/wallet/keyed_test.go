@@ -274,7 +274,7 @@ func TestCodes(t *testing.T) {
 		linear                     bool
 	}{
 		{"ean13", "ean13", "400638133393", "ean13", true},
-		{"legacy barcode", "barcode", "ABC-123", "code128", true},
+		{"code128", "code128", "ABC-123", "code128", true},
 		{"qr", "qr", "https://example.com/c/1", "qr", false},
 		{"none draws a qr", "none", "PROMO10", "qr", false},
 		{"datamatrix", "datamatrix", "DM-1", "datamatrix", false},
@@ -304,23 +304,6 @@ func TestCodes(t *testing.T) {
 		if c := WithCode(it).Code; c == nil || len(c.Bars) == 0 || (len(c.QR) > 0) == (k == KindCard) {
 			t.Errorf("%s: %+v", k, c)
 		}
-	}
-}
-
-func TestLegacyBarcodeRows(t *testing.T) {
-	ctx := context.Background()
-	s, _ := newSvc(t)
-	it, err := s.Create(ctx, WalletInput{Kind: KindCard, Title: "Old", Number: "OLD-1", CodeFormat: "code128"}, agent)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.st.DB.ExecContext(ctx, `UPDATE wallet_items SET code_format = 'barcode' WHERE id = ?`, it.ID); err != nil {
-		t.Fatal(err)
-	}
-	got, err := s.Get(ctx, it.ID)
-	got = WithCode(got)
-	if err != nil || got.CodeFormat != "code128" || got.Code == nil || got.Code.Format != "code128" {
-		t.Fatalf("%+v %v", got, err)
 	}
 }
 

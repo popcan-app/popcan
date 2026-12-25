@@ -14,4 +14,4 @@ Runs the sources of widget modules on their schedule and keeps what they answer 
 - `Run` starts one now, also while offline: the same run as the schedule's, so its failure is kept and repaired the same way, and its next run is the next regular time of its schedule. When it cannot start (a full queue), its schedule stays as it was. `ErrRunning` while one waits or runs, `ErrNotReady` while the module is paused, edited or the source is not approved.
 - HTTP: `skills-sources` (`skills.read`) and `skills-source-run` (the owner's session only). Neither is on the list of lite tokens.
 - `Forget` drops the rows of a deleted module.
-- Table `module_sources` (migrations 00319, 00320, 00323): one row per source, keyed by skill and source.
+- Table `module_sources`: one row per source, keyed by skill and source.

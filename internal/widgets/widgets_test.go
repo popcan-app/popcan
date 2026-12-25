@@ -86,7 +86,7 @@ func TestValidation(t *testing.T) {
 		{"long title", `{"title":"` + strings.Repeat("a", 81) + `","blocks":[]}`, "title"},
 		{"control chars", `{"title":"a\u001b[31m","blocks":[]}`, "title"},
 		{"icon", `{"title":"a","icon":"<script>","blocks":[]}`, "icon"},
-		{"legacy icon", `{"title":"a","icon":"cart","blocks":[]}`, ""},
+		{"unknown icon", `{"title":"a","icon":"cart","blocks":[]}`, "icon"},
 		{"accent", `{"title":"a","accent":"red","blocks":[]}`, "accent"},
 		{"version", `{"version":2,"title":"a","blocks":[]}`, "version"},
 		{"chart kind", `{"title":"a","blocks":[{"type":"chart","kind":"pie","values":[]}]}`, "blocks.0.kind"},
@@ -116,7 +116,7 @@ func TestValidation(t *testing.T) {
 		{"too deep", `{"title":"a","blocks":[{"type":"row","blocks":[{"type":"row","blocks":[{"type":"row","blocks":[{"type":"row","blocks":[]}]}]}]}]}`, "blocks.0.blocks.0.blocks.0.blocks.0"},
 		{"wallet", `{"title":"a","blocks":[{"type":"wallet","pass":{"id":"gl","name":"Greenleaf","balance":"18,450","code":{"format":"code128","value":"GL-4400","label":"Card"}}}]}`, ""},
 		{"wallet code", `{"title":"a","blocks":[{"type":"wallet","pass":{"id":"gl","name":"Greenleaf","code":{"format":"ean8","value":"12","label":"Card"}}}]}`, "blocks.0.pass.code"},
-		{"legacy", `{"title":"a","blocks":[{"kind":"progress","current":3,"max":4}]}`, ""},
+		{"flat block", `{"title":"a","blocks":[{"kind":"progress","current":3,"max":4}]}`, "blocks.0.type"},
 	}
 	for _, c := range cases {
 		var d widgets.Definition
@@ -181,31 +181,6 @@ func TestOwnRefs(t *testing.T) {
 	}
 	if _, err := svc.Update(ctx, "skill:greenleaf", "own", nil, blocks(t, `[{"type":"cta","icon":"zap","text":"Go","label":"Go","action":"bank#transfer"}]`)); !errors.Is(err, widgets.ErrInvalid) {
 		t.Fatal(err)
-	}
-}
-
-func TestLegacyRows(t *testing.T) {
-	e := apitest.New(t)
-	svc := widgets.New(e.Store.Q, time.Now)
-	ctx := t.Context()
-	legacy := `[{"kind":"chart","chart":"bar","values":[1,2,3],"labels":["a","b","c"],"value":"6","unit":"pts"},{"kind":"list","items":[{"id":"x","title":"X","status":"danger"}]},{"kind":"shortcuts","shortcuts":[{"id":"s","label":"S","icon":"cart","run":"shop#go"}]}]`
-	if _, err := e.Store.DB.ExecContext(ctx, `INSERT INTO widgets (id, owner, title, icon, accent, blocks, created_at, updated_at) VALUES ('old', 'agent', 'Old', 'mail', 'danger', ?, 1, 1)`, legacy); err != nil {
-		t.Fatal(err)
-	}
-	w, err := svc.Get(ctx, "old")
-	if err != nil || len(w.Blocks) != 4 || w.Icon != "message" {
-		t.Fatal(err, w)
-	}
-	chart := w.Blocks[1].(*widgetdef.Chart)
-	if chart.Kind != "bar" || len(chart.Labels) != 3 || chart.Label != "Old" {
-		t.Fatalf("%+v", chart)
-	}
-	if w.Blocks[2].(*widgetdef.List).Items[0].Status != "error" || w.Blocks[3].(*widgetdef.Shortcuts).Items[0].Icon != "shopping-cart" {
-		t.Fatalf("%+v", w.Blocks)
-	}
-	v := widgets.View(w)
-	if len(v.Blocks) != 4 || widgetdef.Check(&v, widgetdef.View) != nil {
-		t.Fatalf("%+v", v)
 	}
 }
 

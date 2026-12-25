@@ -379,51 +379,6 @@ func TestEmptyArraysRendered(t *testing.T) {
 	if strings.Count(string(raw), `"values":[]`) != 1 || strings.Count(string(raw), `"items":[]`) != 3 {
 		t.Fatal(string(raw))
 	}
-	var bs widgetdef.Blocks
-	if err := json.Unmarshal([]byte(`[{"kind":"chart"},{"kind":"shortcuts"},{"kind":"gallery"}]`), &bs); err != nil {
-		t.Fatal(err)
-	}
-	widgetdef.Titled(bs, "T")
-	if err := widgetdef.CheckBlocks(bs); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func TestLegacy(t *testing.T) {
-	cases := []struct {
-		js    string
-		types []string
-	}{
-		{`[{"kind":"stat","value":"1","values":[1,2]}]`, []string{"stat", "chart"}},
-		{`[{"kind":"stat"}]`, []string{"stat"}},
-		{`[{"kind":"chart","chart":"pie","values":[1]}]`, []string{"chart"}},
-		{`[{"kind":"text","text":"x","caption":"c"}]`, []string{"text", "caption"}},
-		{`[{"kind":"progress","current":1,"max":2,"label":"L"}]`, []string{"progress"}},
-		{`[{"kind":"gallery","shots":[{"id":"a","label":"b","run":"run_abcdefghijklmnop"}]}]`, []string{"gallery"}},
-		{`[{"kind":"cta","text":"t","action":"Go","run":"s#f"}]`, []string{"cta"}},
-		{`[{"kind":"list","items":[{"id":"a","title":"b","status":"danger"}]},{"type":"divider"}]`, []string{"list", "divider"}},
-	}
-	for _, c := range cases {
-		var bs widgetdef.Blocks
-		if err := json.Unmarshal([]byte(c.js), &bs); err != nil {
-			t.Fatal(c.js, err)
-		}
-		widgetdef.Titled(bs, "Title")
-		var got []string
-		for _, b := range bs {
-			got = append(got, b.Type())
-		}
-		if !slices.Equal(got, c.types) {
-			t.Errorf("%s: %v", c.js, got)
-		}
-		if err := widgetdef.CheckBlocks(bs); err != nil {
-			t.Errorf("%s: %v", c.js, err)
-		}
-	}
-	var bs widgetdef.Blocks
-	if err := json.Unmarshal([]byte(`[{"kind":"html"}]`), &bs); err == nil {
-		t.Fatal("unknown legacy kind accepted")
-	}
 }
 
 func TestActionsAndAssets(t *testing.T) {

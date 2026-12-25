@@ -19,7 +19,6 @@ import (
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/secrets"
 	"github.com/popcan-app/popcan/internal/secrets/memory"
-	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/toolbox"
 )
 
@@ -431,34 +430,6 @@ func TestConnectionTestThroughAnthropic(t *testing.T) {
 	}
 	if _, err := e.svc.Test(ctx, "conn_missing"); !errors.Is(err, agent.ErrConnNotFound) {
 		t.Fatal(err)
-	}
-}
-
-func TestImportLegacy(t *testing.T) {
-	e := bare(t, false)
-	ctx := t.Context()
-	for k, v := range map[string]string{"agent.apiKey": "test-key-legacy", "agent.model": "claude-opus-5-5", "agent.baseUrl": "javascript:alert(1)", "agent.provider": "anthropic"} {
-		if err := e.q.PutSetting(ctx, db.PutSettingParams{Key: k, Value: v, UpdatedAt: 1}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := e.svc.ImportLegacy(ctx); err != nil {
-		t.Fatal(err)
-	}
-	list, _ := e.svc.Connections(ctx)
-	if len(list) != 1 || !list[0].Default || list[0].Model != "claude-opus-5-5" || list[0].BaseURL != "" || !list[0].KeySet {
-		t.Fatalf("%+v", list)
-	}
-	for _, k := range []string{"agent.apiKey", "agent.model", "agent.baseUrl", "agent.provider"} {
-		if v, err := e.q.GetSetting(ctx, k); err == nil {
-			t.Fatalf("%s left behind: %q", k, v)
-		}
-	}
-	if err := e.svc.ImportLegacy(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if list, _ := e.svc.Connections(ctx); len(list) != 1 || e.keys.Len() != 1 {
-		t.Fatal("import is not idempotent")
 	}
 }
 

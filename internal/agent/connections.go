@@ -37,13 +37,10 @@ const (
 	ProviderGemini     = "gemini"
 	KeyReader          = "Agent"
 	testPrompt         = "Reply with the single word OK."
-	LegacyKeySetting   = "agent.apiKey"
 	listTimeout        = 20 * time.Second
 )
 
 var ProviderKinds = []string{ProviderAnthropic, ProviderOpenAI, ProviderCompatible, ProviderGemini}
-
-var legacySettings = []string{"agent.provider", "agent.model", LegacyKeySetting, "agent.baseUrl"}
 
 type ModelConnection struct {
 	ID        string `json:"id"`
@@ -398,36 +395,4 @@ func (s *Service) Test(ctx context.Context, id string) (ModelConnection, error) 
 		return ModelConnection{}, ErrStorage
 	}
 	return s.Connection(ctx, id)
-}
-
-func (s *Service) ImportLegacy(ctx context.Context) error {
-	key, _ := s.d.Q.GetSetting(ctx, LegacyKeySetting)
-	if key != "" {
-		if s.d.Secrets == nil {
-			return ErrNoKey
-		}
-		n, err := s.d.Q.CountAgentConnections(ctx)
-		if err != nil {
-			return ErrStorage
-		}
-		if n == 0 {
-			model, _ := s.d.Q.GetSetting(ctx, "agent.model")
-			if !ValidModel(model) {
-				model = firstModel
-			}
-			base, _ := s.d.Q.GetSetting(ctx, "agent.baseUrl")
-			if !ValidBaseURL(base) {
-				base = ""
-			}
-			if _, err := s.insertConnection(ctx, "Anthropic API", ProviderAnthropic, model, base, strings.TrimSpace(key), false); err != nil {
-				return err
-			}
-		}
-	}
-	for _, k := range legacySettings {
-		if err := s.d.Q.DeleteSetting(ctx, k); err != nil {
-			return ErrStorage
-		}
-	}
-	return nil
 }

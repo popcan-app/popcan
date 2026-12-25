@@ -165,7 +165,7 @@ func (w Widget) inSize(size, tree string) (Widget, bool) {
 		blocks = widgetdef.Blocks{}
 	}
 	widgetdef.Titled(blocks, def.Title)
-	w.Size, w.Title, w.Icon, w.Accent = size, def.Title, widgetdef.LegacyIcon(def.Icon, ""), def.Accent
+	w.Size, w.Title, w.Icon, w.Accent = size, def.Title, widgetdef.KnownIcon(def.Icon), def.Accent
 	w.HideHeader, w.Flush, w.Mono, w.Face = def.HideHeader, def.Flush, def.Mono, def.Face
 	w.Blocks = w.state.with(blocks, false)
 	return w, true
