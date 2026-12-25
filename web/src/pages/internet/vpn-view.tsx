@@ -221,7 +221,7 @@ function ImportDialog({ kind, onClose, onDone }: { kind: ImportKind; onClose: ()
           {ovpn ? (
             <LoginFields username={username} password={password} onUsername={setUsername} onPassword={setPassword} />
           ) : null}
-          <div className="flex justify-end gap-2">
+          <div className="flex justify-end gap-2 max-md:*:flex-1">
             <Button type="button" onClick={onClose}>
               {t("common.action.cancel")}
             </Button>
@@ -324,7 +324,7 @@ function EditDialog({ exit, onClose, onDone }: { exit: ExitView; onClose: () => 
               onPassword={setPassword}
             />
           ) : null}
-          <div className="flex justify-end gap-2">
+          <div className="flex justify-end gap-2 max-md:*:flex-1">
             <Button type="button" onClick={onClose}>
               {t("common.action.cancel")}
             </Button>
@@ -374,7 +374,7 @@ function RemoveDialog({ exit, onClose, onDone }: { exit: ExitView; onClose: () =
         description={t("internetp.vpn.remove.description")}
       >
         <ErrorNote text={error} />
-        <div className="flex justify-end gap-2">
+        <div className="flex justify-end gap-2 max-md:*:flex-1">
           <Button onClick={onClose}>{t("common.action.cancel")}</Button>
           <Button
             variant="danger"

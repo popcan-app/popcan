@@ -118,7 +118,7 @@ export default function Page() {
   let body
   if (data?.off) {
     body = (
-      <div className="grid max-w-220 min-w-0 px-4.5 py-4">
+      <div className="grid max-w-220 min-w-0 px-4 py-4 md:px-4.5">
         <IntegrationOffNotice
           title={t("achievements.off.title")}
           description={t("achievements.off.description")}
@@ -141,7 +141,7 @@ export default function Page() {
             action={refreshButton}
           />
         }
-        className="grid min-w-0 gap-4 px-4.5 py-4"
+        className="grid min-w-0 gap-4 px-4 py-4 md:px-4.5"
       >
         {data && lv ? (
           <LevelCard

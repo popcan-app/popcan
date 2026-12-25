@@ -1,5 +1,7 @@
 import {
   Button,
+  Dialog,
+  DialogContent,
   Field,
   Popover,
   PopoverContent,
@@ -14,8 +16,10 @@ import { Play } from "lucide-react"
 import { useState } from "react"
 import { runsStart, type Skill, type SkillRun } from "../api/api.gen"
 import { t } from "../i18n"
+import { kitProps } from "../i18n/kit.gen"
 import { ErrorLine, useAct } from "../lib/act"
 import { useHeld } from "../lib/held"
+import { useNarrow } from "../lib/use-narrow"
 import { skillError } from "./skills-model"
 import { heldFunctions, heldParams } from "./skills-store"
 import { parseParams } from "./tasks-model"
@@ -99,7 +103,34 @@ export function RunButton({
   onStarted: (run: SkillRun) => void
 }) {
   const [open, setOpen] = useState(false)
+  const narrow = useNarrow()
   if (runnable(skill).length === 0) return null
+  const box = (
+    <RunBox
+      skill={skill}
+      unsaved={unsaved}
+      onStarted={(run) => {
+        setOpen(false)
+        onStarted(run)
+      }}
+    />
+  )
+  if (narrow)
+    return (
+      <>
+        <Button variant="neutral" onClick={() => setOpen(true)}>
+          <Play aria-hidden />
+          {t("skillsp.runTitle")}
+        </Button>
+        {open && (
+          <Dialog open onOpenChange={setOpen}>
+            <DialogContent {...kitProps.dialogContent} title={t("skillsp.runTitle")} showClose>
+              {box}
+            </DialogContent>
+          </Dialog>
+        )}
+      </>
+    )
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -109,14 +140,7 @@ export function RunButton({
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" aria-label={t("skillsp.runTitle")}>
-        <RunBox
-          skill={skill}
-          unsaved={unsaved}
-          onStarted={(run) => {
-            setOpen(false)
-            onStarted(run)
-          }}
-        />
+        {box}
       </PopoverContent>
     </Popover>
   )

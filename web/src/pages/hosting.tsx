@@ -78,7 +78,7 @@ export default function Page() {
 
   return (
     <PageShell section="hosting" title={t("hosting.page.title")} tabs={off ? undefined : tabs} status={statusText}>
-      <div className="grid max-w-220 min-w-0 content-start gap-4 px-5.5 pt-4 pb-8">
+      <div className="grid max-w-220 min-w-0 content-start gap-4 px-4 pt-4 pb-8 md:px-5.5">
         {off ? (
           <IntegrationOffNotice
             title={t("hosting.off.title")}

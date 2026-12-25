@@ -1,6 +1,5 @@
 import {
   Button,
-  DataTable,
   Empty,
   IconTile,
   Input,
@@ -34,6 +33,7 @@ import { usageGet, type Price, type UsageReport, type UsageRow } from "../api/ap
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { attempt } from "../lib/act"
+import { OpenTable } from "../lib/open-table"
 import { useSettings, type Settings } from "../lib/settings"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
@@ -403,10 +403,6 @@ function PricesEditor({ settings, invalid, onSaved }: { settings: Settings; inva
   )
 }
 
-const ModelTable = DataTable<ModelTotal>
-const WhereTable = DataTable<UsageRow>
-const PriceTable = DataTable<Price>
-
 export default function UsagePage() {
   const [period, setPeriod] = useState<Period>("30")
   const [group, setGroup] = useState<Group>("tasks")
@@ -443,12 +439,22 @@ export default function UsagePage() {
       title={t("usage.page.title")}
       status={t("usage.page.status", { cost: money(cost), period: periodName })}
     >
-      <div className="grid max-w-245 min-w-0 gap-2 px-4.5 py-4">
+      <div className="grid max-w-245 min-w-0 gap-2 px-4 py-4 md:px-4.5">
         {q.error && !r ? (
           <LoadError {...kitProps.loadError} onRetry={q.reload} />
         ) : (
           <>
-            <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(11.875rem,1fr))] gap-3.5">
+            <SegmentedControl
+              aria-label={t("usage.period.label")}
+              value={period}
+              onValueChange={(v) => setPeriod(v as Period)}
+              className="mb-1.5 justify-self-start"
+            >
+              <SegmentedControlItem value="1">{t("usage.period.today")}</SegmentedControlItem>
+              <SegmentedControlItem value="7">{t("usage.period.days", { count: 7 })}</SegmentedControlItem>
+              <SegmentedControlItem value="30">{t("usage.period.days", { count: 30 })}</SegmentedControlItem>
+            </SegmentedControl>
+            <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(10rem,100%),1fr))] gap-2.5 md:gap-3.5">
               <WidgetCard
                 {...kitProps.widgetCard}
                 title={t("usage.card.spent.title")}
@@ -516,21 +522,7 @@ export default function UsagePage() {
               </WidgetCard>
             </div>
 
-            <Heading
-              side={
-                <SegmentedControl
-                  aria-label={t("usage.period.label")}
-                  value={period}
-                  onValueChange={(v) => setPeriod(v as Period)}
-                >
-                  <SegmentedControlItem value="1">{t("usage.period.today")}</SegmentedControlItem>
-                  <SegmentedControlItem value="7">{t("usage.period.days", { count: 7 })}</SegmentedControlItem>
-                  <SegmentedControlItem value="30">{t("usage.period.days", { count: 30 })}</SegmentedControlItem>
-                </SegmentedControl>
-              }
-            >
-              {metric === "cost" ? t("usage.spend.title") : t("usage.tokens.byModel")}
-            </Heading>
+            <Heading>{metric === "cost" ? t("usage.spend.title") : t("usage.tokens.byModel")}</Heading>
             <Panel padding="lg" className="gap-2.5">
               {r && models.length > 0 ? (
                 <>
@@ -551,17 +543,18 @@ export default function UsagePage() {
             </Panel>
 
             <Heading>{t("usage.models.title")}</Heading>
-            <Panel padding="none" className="overflow-x-auto">
-              <ModelTable
-                {...kitProps.dataTable}
+            <Panel
+              padding="none"
+              className="max-md:rounded-none max-md:border-0 max-md:bg-transparent max-md:shadow-none md:overflow-x-auto"
+            >
+              <OpenTable
                 label={t("usage.models.title")}
                 columns={modelColumns(total, metric)}
                 rows={models}
                 getRowId={(m) => m.id}
-                layout="table"
-                density="compact"
                 loading={q.loading && !r}
                 empty={t("usage.tokens.none")}
+                end="cost"
               />
             </Panel>
 
@@ -613,17 +606,18 @@ export default function UsagePage() {
             >
               {t("usage.where.title")}
             </Heading>
-            <Panel padding="none" className="overflow-x-auto">
-              <WhereTable
-                {...kitProps.dataTable}
+            <Panel
+              padding="none"
+              className="max-md:rounded-none max-md:border-0 max-md:bg-transparent max-md:shadow-none md:overflow-x-auto"
+            >
+              <OpenTable
                 label={t("usage.where.label", { group: group })}
                 columns={whereColumns(group, prices)}
                 rows={where}
                 getRowId={(x) => `${x.kind}/${x.subject}/${x.model ?? ""}`}
-                layout="table"
-                density="compact"
                 loading={q.loading && !r}
                 empty={t("usage.tokens.none")}
+                end={group === "skills" ? "runs" : "cost"}
               />
               {group === "clients" && (
                 <p className="flex items-center gap-1.5 px-3 pb-2 text-xs text-muted-foreground [&_svg]:size-3.5">
@@ -712,16 +706,17 @@ export default function UsagePage() {
             </SettingsGroup>
 
             <Heading>{t("usage.prices.title")}</Heading>
-            <Panel padding="none" className="overflow-x-auto">
-              <PriceTable
-                {...kitProps.dataTable}
+            <Panel
+              padding="none"
+              className="max-md:rounded-none max-md:border-0 max-md:bg-transparent max-md:shadow-none md:overflow-x-auto"
+            >
+              <OpenTable
                 label={t("usage.prices.title")}
                 columns={priceColumns()}
                 rows={prices}
                 getRowId={(p) => p.model}
-                layout="table"
-                density="compact"
                 loading={q.loading && !r}
+                end="output"
               />
               <PricesEditor settings={settings} invalid={r?.pricesInvalid ?? false} onSaved={q.reload} />
             </Panel>

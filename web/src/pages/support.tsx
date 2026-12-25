@@ -178,7 +178,7 @@ export default function Page() {
   let body
   if (data?.off) {
     body = (
-      <div className="grid max-w-260 min-w-0 px-4.5 py-4">
+      <div className="grid max-w-260 min-w-0 px-4 py-4 md:px-4.5">
         <IntegrationOffNotice
           title={t("support.off.title")}
           description={t("support.off.description")}
@@ -193,7 +193,7 @@ export default function Page() {
         {...kitProps.asyncView}
         status={viewStatus({ error: q.error, hasData: !!data, empty: false })}
         error={<LoadError {...kitProps.loadError} title={t("app.error")} onRetry={q.reload} />}
-        className="grid max-w-260 min-w-0 gap-5.5 px-4.5 py-4"
+        className="grid max-w-260 min-w-0 gap-5.5 px-4 py-4 md:px-4.5"
       >
         <section aria-labelledby="sup-title" className="flex min-w-0 flex-wrap items-center gap-5">
           <CanArt />

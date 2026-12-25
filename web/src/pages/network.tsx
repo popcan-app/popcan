@@ -182,7 +182,7 @@ export default function Page({ match }: RouteProps) {
 
   return (
     <PageShell section="network" title={t("internet.page.title")} {...toPhone} tabs={tabs} status={status}>
-      <div className="grid max-w-220 min-w-0 gap-4.5 px-5.5 pt-4 pb-8">
+      <div className="grid max-w-220 min-w-0 gap-4.5 px-4 pt-4 pb-8 md:px-5.5">
         <ErrorNote text={error} />
         {body}
       </div>

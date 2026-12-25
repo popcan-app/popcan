@@ -24,12 +24,14 @@ import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
 import { bytes } from "../../lib/format"
 import { navigate } from "../../lib/router"
+import { useNarrow } from "../../lib/use-narrow"
 import { useQuery } from "../../lib/use-query"
 import { appPath, LIST_PATH } from "../apps-model"
 import { errText, isStale, ruleProblems, type RuleProblems } from "./errors"
 import { blockedText, firstVpn, trafficShare, trafficTotal, type Named } from "./exits-model"
 import { ExitBadge, ErrorNote, Failed, UdpNote } from "./parts"
 import { RuleDialog, whenKeys, type AppOption } from "./rule-dialog"
+import { RuleLines } from "./rule-lines"
 import {
   applyDraft,
   applyKitRules,
@@ -40,6 +42,7 @@ import {
   joinAppTarget,
   linkedApps,
   MAX_RULES,
+  movedRule,
   ruleErrors,
   splitAppTarget,
   staleText,
@@ -210,11 +213,17 @@ export function RouteView({
   latest,
 }: RouteViewProps) {
   const [editing, setEditing] = useState<Editing>()
+  const narrow = useNarrow()
   const rules = view.rules.map((r) => kitRule(r, view.hits, names))
-  const saveDraft = async ({ base, isNew }: Editing, draft: RuleDraft): Promise<RuleProblems | undefined> => {
+  const saveDraft = async (
+    { base, isNew }: Editing,
+    draft: RuleDraft,
+    place?: number,
+  ): Promise<RuleProblems | undefined> => {
     const { body, index } = applyDraft(base, draft, isNew)
+    const moves = place !== undefined && base.rules.findIndex((r) => r.id === draft.id) !== place
     try {
-      await onRuleSave(body)
+      await onRuleSave(moves ? { ...body, rules: movedRule(body.rules, draft.id, place) } : body)
       return undefined
     } catch (e) {
       if (!isStale(e)) return ruleProblems(e, index)
@@ -223,29 +232,55 @@ export function RouteView({
       return { conditions: [], text: staleText(now, draft.id, isNew) }
     }
   }
+  const add = () => setEditing({ base: view, draft: draftOf(undefined, "", firstVpn(named)), isNew: true })
+  const edit = (id: string) => {
+    const rule = view.rules.find((r) => r.id === id)
+    if (rule) setEditing({ base: view, draft: draftOf(rule, id, rule.exit), isNew: false })
+  }
+  const rest = (id: string) => onRules({ default: id, rules: view.rules, version: view.version })
+  const place =
+    narrow && editing && !editing.isNew ? editing.base.rules.findIndex((r) => r.id === editing.draft.id) : -1
+  const test = <RouteTest profiles={profiles} apps={apps} exits={exits} link={link} version={view.version} />
   return (
     <>
       <Traffic exits={named} />
       <ErrorNote text={error} />
-      <RoutingRuleEditor
-        {...kitProps.routingRuleEditor}
-        rules={rules}
-        exits={exits}
-        defaultExitId={view.default || "direct"}
-        disabled={saving}
-        limit={MAX_RULES}
-        errors={ruleErrors(view.problems)}
-        error={defaultProblem(view.problems)}
-        onRulesChange={(next) =>
-          onRules({ default: view.default, rules: applyKitRules(view.rules, next), version: view.version })
-        }
-        onDefaultExitChange={(id) => onRules({ default: id, rules: view.rules, version: view.version })}
-        onAdd={() => setEditing({ base: view, draft: draftOf(undefined, "", firstVpn(named)), isNew: true })}
-        onEdit={(id) => {
-          const rule = view.rules.find((r) => r.id === id)
-          if (rule) setEditing({ base: view, draft: draftOf(rule, id, rule.exit), isNew: false })
-        }}
-      />
+      {narrow ? (
+        <RuleLines
+          view={view}
+          exits={exits}
+          names={names}
+          disabled={saving}
+          test={test}
+          onSwitch={(rule, enabled) =>
+            onRules({
+              default: view.default,
+              rules: view.rules.map((r) => (r.id === rule.id ? { ...r, enabled } : r)),
+              version: view.version,
+            })
+          }
+          onRest={rest}
+          onAdd={add}
+          onEdit={edit}
+        />
+      ) : (
+        <RoutingRuleEditor
+          {...kitProps.routingRuleEditor}
+          rules={rules}
+          exits={exits}
+          defaultExitId={view.default || "direct"}
+          disabled={saving}
+          limit={MAX_RULES}
+          errors={ruleErrors(view.problems)}
+          error={defaultProblem(view.problems)}
+          onRulesChange={(next) =>
+            onRules({ default: view.default, rules: applyKitRules(view.rules, next), version: view.version })
+          }
+          onDefaultExitChange={rest}
+          onAdd={add}
+          onEdit={edit}
+        />
+      )}
       <UdpNote />
       <LinkRowList>
         {linkedApps(view.rules, link.app).map((app) => (
@@ -266,7 +301,7 @@ export function RouteView({
           onClick={() => navigate(LIST_PATH)}
         />
       </LinkRowList>
-      <RouteTest profiles={profiles} apps={apps} exits={exits} link={link} version={view.version} />
+      {narrow ? null : test}
       {editing ? (
         <RuleDialog
           initial={editing.draft}
@@ -275,7 +310,16 @@ export function RouteView({
           profiles={profiles}
           apps={apps}
           onClose={() => setEditing(undefined)}
-          onSave={(draft) => saveDraft(editing, draft)}
+          onSave={(draft, at) => saveDraft(editing, draft, at)}
+          place={place >= 0 ? { at: place, count: editing.base.rules.length } : undefined}
+          onDelete={() => {
+            setEditing(undefined)
+            onRules({
+              default: view.default,
+              rules: view.rules.filter((r) => r.id !== editing.draft.id),
+              version: view.version,
+            })
+          }}
         />
       ) : null}
     </>

@@ -13,11 +13,12 @@ import {
   Switch,
   type RouteExit,
 } from "@popcan/ui"
-import { Plus, Trash2 } from "lucide-react"
+import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react"
 import { useId, useState } from "react"
 import type { Condition, DeviceAndroidProfile } from "../../api/api.gen"
 import { type MessageKey, t } from "../../i18n"
-import { kitProps } from "../../i18n/kit.gen"
+import { kit, kitProps } from "../../i18n/kit.gen"
+import { DeleteQuestion } from "../../lib/page-parts"
 import type { RuleProblems } from "./errors"
 import { ErrorNote } from "./parts"
 import {
@@ -164,7 +165,9 @@ export function RuleDialog({
   exits,
   profiles,
   apps,
+  place,
   onClose,
+  onDelete,
   onSave,
 }: {
   initial: RuleDraft
@@ -172,10 +175,15 @@ export function RuleDialog({
   exits: readonly RouteExit[]
   profiles: readonly DeviceAndroidProfile[]
   apps: readonly AppOption[]
+  /** Where the rule stands, when the list has no way to move and delete it */
+  place?: { at: number; count: number }
   onClose: () => void
-  onSave: (draft: RuleDraft) => Promise<RuleProblems | undefined>
+  onDelete: () => void
+  onSave: (draft: RuleDraft, place?: number) => Promise<RuleProblems | undefined>
 }) {
   const [draft, setDraft] = useState(initial)
+  const [spot, setSpot] = useState(place?.at)
+  const [deleting, setDeleting] = useState(false)
   const [tried, setTried] = useState(false)
   const [refused, setRefused] = useState<readonly number[]>([])
   const [error, setError] = useState<string>()
@@ -188,7 +196,7 @@ export function RuleDialog({
     if (saving || !draftReady(draft)) return
     setSaving(true)
     setError(undefined)
-    const problem = await onSave(draft)
+    const problem = await onSave(draft, spot)
     setSaving(false)
     if (!problem) {
       onClose()
@@ -317,8 +325,44 @@ export function RuleDialog({
               onCheckedChange={(enabled) => setDraft((d) => ({ ...d, enabled }))}
             />
           </label>
+          {place && spot !== undefined && (
+            <>
+              <div className="flex min-h-11 min-w-0 items-center justify-between gap-3 text-sm">
+                <span role="status">{t("internetp.rule.place", { place: spot + 1, count: place.count })}</span>
+                <span className="flex">
+                  <IconButton
+                    label={kit.routingRuleEditor.moveUp(place.at + 1)}
+                    disabled={spot === 0}
+                    onClick={() => setSpot(spot - 1)}
+                  >
+                    <ArrowUp aria-hidden />
+                  </IconButton>
+                  <IconButton
+                    label={kit.routingRuleEditor.moveDown(place.at + 1)}
+                    disabled={spot === place.count - 1}
+                    onClick={() => setSpot(spot + 1)}
+                  >
+                    <ArrowDown aria-hidden />
+                  </IconButton>
+                </span>
+              </div>
+              <div>
+                <Button type="button" variant="danger-ghost" disabled={saving} onClick={() => setDeleting(true)}>
+                  {t("internetp.rule.delete")}
+                </Button>
+              </div>
+              {deleting && (
+                <DeleteQuestion
+                  title={t("internetp.rule.deleteQuestion")}
+                  text={t("internetp.rule.deleteText")}
+                  onClose={() => setDeleting(false)}
+                  onConfirm={onDelete}
+                />
+              )}
+            </>
+          )}
           <ErrorNote text={error} />
-          <div className="flex justify-end gap-2">
+          <div className="flex justify-end gap-2 max-md:*:flex-1">
             <Button type="button" disabled={saving} onClick={onClose}>
               {t("common.action.cancel")}
             </Button>

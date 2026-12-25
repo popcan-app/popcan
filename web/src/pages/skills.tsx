@@ -17,7 +17,7 @@ import {
   type CodeProblem,
   type DevelopPart,
 } from "@popcan/ui"
-import { ListTree, ScanEye, TriangleAlert, Undo2 } from "lucide-react"
+import { ListChecks, ListTree, Pencil, ScanEye, TriangleAlert, Undo2 } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
 import {
   runsList,
@@ -37,7 +37,9 @@ import { when } from "../lib/format"
 import { useHeld } from "../lib/held"
 import { Loaded } from "../lib/loaded"
 import { arrangement, PANEL_HEIGHT, SIDE_WIDTH } from "../lib/prefs"
+import { Dock } from "../lib/page-parts"
 import { navigate } from "../lib/router"
+import { useNarrow } from "../lib/use-narrow"
 import { useNow } from "../lib/use-now"
 import { useQuery, type Query } from "../lib/use-query"
 import type { RouteProps } from "../routes"
@@ -106,12 +108,16 @@ function SkillEditor({
   file,
   source,
   problems,
+  narrow,
+  reads,
   onChange,
   onSave,
 }: {
   file: string
   source: string
   problems: CodeProblem[]
+  narrow: boolean
+  reads: boolean
   onChange: (text: string) => void
   onSave: (text: string) => void
 }) {
@@ -125,6 +131,8 @@ function SkillEditor({
       className="min-h-0 flex-1"
       ariaLabel={t("skillsp.source", { file })}
       language={languageOf(file)}
+      wrap={narrow || undefined}
+      readOnly={reads}
       value={source}
       onChange={onChange}
       onSave={onSave}
@@ -175,6 +183,8 @@ export default function SkillsPage({ match }: RouteProps) {
     ...useHeld(heldArrangement),
   }
   const wide = useWide()
+  const narrow = useNarrow()
+  const [editing, setEditing] = useState(false)
   const [part, setPart] = useState<DevelopPart>("editor")
   const [checks, setChecks] = useState<Readonly<Record<string, Checked>>>({})
   const [errors, setErrors] = useState<Readonly<Record<string, string | undefined>>>({})
@@ -294,63 +304,87 @@ export default function SkillsPage({ match }: RouteProps) {
       .catch((err: unknown) => refused(at, sent, err))
   }
 
+  const runButton = skill && (
+    <RunButton
+      key={skill.slug}
+      skill={skill}
+      unsaved={changes.length > 0}
+      onStarted={(next) => {
+        setStarted(next)
+        setRunId(next.id)
+        showPanel("output")
+        runs.reload()
+      }}
+    />
+  )
+  const discard = file && statuses.has(file) && !shownReview && (
+    <InlineConfirm
+      {...kitProps.inlineConfirm}
+      key={file}
+      label={t("skillsp.discard.label")}
+      question={t("skillsp.discard.question")}
+      confirmLabel={t("skillsp.discard.confirm")}
+      icon={<Undo2 aria-hidden />}
+      disabled={saving === here}
+      onConfirm={() => setEdits((e) => dropEdit(e, file))}
+    />
+  )
+  const saveButton = (
+    <Button
+      size={narrow ? undefined : "sm"}
+      variant={narrow ? "neutral" : undefined}
+      loading={saving === here}
+      disabled={changes.length === 0 || conflicts.length > 0 || saving !== undefined}
+      onClick={() => {
+        commit(edits)
+        setEditing(false)
+      }}
+    >
+      {t("common.action.save")}
+    </Button>
+  )
+  const reads = narrow && !editing && !(file && statuses.has(file))
+  const dock =
+    !narrow || shownReview ? null : reads ? (
+      runButton && <Dock>{runButton}</Dock>
+    ) : (
+      <Dock>
+        {discard || <Button onClick={() => setEditing(false)}>{t("common.action.cancel")}</Button>}
+        {saveButton}
+      </Dock>
+    )
+
   const editor =
     skill && file ? (
       <>
-        <EditorTabs
-          {...kitProps.editorTabs}
-          label={t("skillsp.openFiles")}
-          tabs={tabs.map((id) => ({
-            id,
-            label: splitId(id).path.split("/").at(-1) ?? id,
-            title: id,
-            dirty: statuses.has(id),
-          }))}
-          value={file}
-          onValueChange={open}
-          onClose={close}
-          actions={
-            <RunButton
-              key={skill.slug}
-              skill={skill}
-              unsaved={changes.length > 0}
-              onStarted={(next) => {
-                setStarted(next)
-                setRunId(next.id)
-                showPanel("output")
-                runs.reload()
-              }}
-            />
-          }
-        />
-        <div className="flex min-h-9 min-w-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-border px-3.5 py-1">
-          <span className="min-w-24 flex-1 truncate font-mono text-2xs text-muted-foreground" title={file}>
-            {file.split("/").join(" › ")}
-          </span>
-          {statuses.has(file) && !shownReview && (
-            <InlineConfirm
-              {...kitProps.inlineConfirm}
-              key={file}
-              label={t("skillsp.discard.label")}
-              question={t("skillsp.discard.question")}
-              confirmLabel={t("skillsp.discard.confirm")}
-              icon={<Undo2 aria-hidden />}
-              disabled={saving === here}
-              onConfirm={() => setEdits((e) => dropEdit(e, file))}
-            />
-          )}
-          <Button size="sm" variant="ghost" onClick={check}>
-            {t("skillsp.check")}
-          </Button>
-          <Button
-            size="sm"
-            loading={saving === here}
-            disabled={changes.length === 0 || conflicts.length > 0 || saving !== undefined}
-            onClick={() => commit(edits)}
-          >
-            {t("common.action.save")}
-          </Button>
-        </div>
+        {(!narrow || tabs.length > 1) && (
+          <EditorTabs
+            {...kitProps.editorTabs}
+            label={t("skillsp.openFiles")}
+            tabs={tabs.map((id) => ({
+              id,
+              label: splitId(id).path.split("/").at(-1) ?? id,
+              title: id,
+              dirty: statuses.has(id),
+            }))}
+            value={file}
+            onValueChange={open}
+            onClose={close}
+            actions={narrow ? undefined : runButton}
+          />
+        )}
+        {!narrow && (
+          <div className="flex min-h-9 min-w-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-border px-3.5 py-1">
+            <span className="min-w-24 flex-1 truncate font-mono text-2xs text-muted-foreground" title={file}>
+              {file.split("/").join(" › ")}
+            </span>
+            {discard}
+            <Button size="sm" variant="ghost" onClick={check}>
+              {t("skillsp.check")}
+            </Button>
+            {saveButton}
+          </div>
+        )}
         <SkillNotices key={`notices:${skill.slug}`} skill={skill} onChange={reread} />
         {saveError && !(sideShown && side === "changes") && (
           <p role="alert" className="border-b border-border px-3.5 py-1.5 text-sm text-danger">
@@ -424,6 +458,8 @@ export default function SkillsPage({ match }: RouteProps) {
             file={file}
             source={source}
             problems={problems}
+            narrow={narrow}
+            reads={reads}
             onChange={(v) => {
               if (saveError) setError(here, undefined)
               setEdits((e) => editFile(e, file, v, base.get(file), saving === here))
@@ -435,6 +471,7 @@ export default function SkillsPage({ match }: RouteProps) {
             }}
           />
         )}
+        {dock}
       </>
     ) : (
       <>
@@ -578,7 +615,27 @@ export default function SkillsPage({ match }: RouteProps) {
   )
 
   return (
-    <PageShell section="skills" title={t("skillsp.title")}>
+    <PageShell
+      section="skills"
+      title={narrow && file ? (splitId(file).path.split("/").at(-1) ?? file) : t("skillsp.title")}
+      menu={
+        narrow && file
+          ? [
+              {
+                id: "edit",
+                label: t("skillsp.edit"),
+                icon: <Pencil aria-hidden />,
+                disabled: !reads,
+                onSelect: () => {
+                  setPart("editor")
+                  setEditing(true)
+                },
+              },
+              { id: "check", label: t("skillsp.check"), icon: <ListChecks aria-hidden />, onSelect: check },
+            ]
+          : undefined
+      }
+    >
       <DevelopFrame
         {...kitProps.developFrame}
         part={part}

@@ -181,6 +181,13 @@ export function applyDraft(base: RulesBase, draft: RuleDraft, isNew: boolean): {
   return { body: { default: base.default, rules, version: base.version }, index }
 }
 
+/** The rules with the one of this id at another place. */
+export function movedRule(rules: readonly Rule[], id: string, place: number): Rule[] {
+  const at = rules.findIndex((r) => r.id === id)
+  const rule = rules[at]
+  return rule ? rules.toSpliced(at, 1).toSpliced(place, 0, rule) : [...rules]
+}
+
 export interface KitRuleState {
   id: string
   enabled: boolean
