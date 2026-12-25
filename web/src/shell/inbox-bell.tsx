@@ -17,6 +17,7 @@ export function needsCount(status: Status | undefined): number {
 export function InboxBell({ status, size, go }: { status: Status | undefined; size?: "lg"; go: Go }) {
   const location = useLocation()
   const [openAt, setOpenAt] = useState<string>()
+  if (openAt !== undefined && openAt !== location) setOpenAt(undefined)
   return (
     <Popover open={openAt === location} onOpenChange={(open) => setOpenAt(open ? location : undefined)}>
       <PopoverTrigger asChild>

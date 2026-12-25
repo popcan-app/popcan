@@ -413,6 +413,9 @@ test("the bell closes when an answer in it leads to another page", async () => {
   await has("Nothing waits for you")
   navigate("/phone")
   await until(() => !text().includes("Nothing waits for you"), "the bell closed")
+  navigate("/")
+  await settle()
+  expect(text()).not.toContain("Nothing waits for you")
 })
 
 test("beside the phone an ended question stays with its own screen until it is hidden", async () => {
