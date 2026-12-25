@@ -19,21 +19,25 @@ const LOOK_MS = 3_000
 
 const updates = (d: Device | undefined) => d?.download?.update === true || d?.work?.kind === "update"
 
+/** `waits` is an update that has not begun again yet, so the phone does not show it. */
+type Note = { text: MessageKey; waits?: boolean }
+
 /** Starts the update. One that goes on although its answer was lost, as behind a proxy that waits a minute, has not failed. */
-async function update(): Promise<MessageKey> {
+async function update(): Promise<Note> {
   try {
     const u = await devicesImageUpdate()
-    if (u.rolledBack) return "apps.phone.image.rolledBack"
-    return u.changed ? "apps.phone.image.updated" : "apps.phone.image.current"
+    if (u.goesOn) return { text: "apps.phone.image.goesOn", waits: true }
+    if (u.rolledBack) return { text: "apps.phone.image.rolledBack" }
+    return { text: u.changed ? "apps.phone.image.updated" : "apps.phone.image.current" }
   } catch (e) {
-    if (updates(await deviceGet().catch(() => undefined))) return "apps.phone.image.goesOn"
+    if (updates(await deviceGet().catch(() => undefined))) return { text: "apps.phone.image.goesOn" }
     throw e
   }
 }
 
 export function AndroidPage({ device: given, overview, reload }: PhoneProps) {
   const [asked, setAsked] = useState(false)
-  const [note, setNote] = useState<MessageKey>()
+  const [note, setNote] = useState<Note>()
   const { busy, error, act } = useAct(reload)
   const asking = busy === "update"
   const seen = useQuery(
@@ -60,8 +64,8 @@ export function AndroidPage({ device: given, overview, reload }: PhoneProps) {
             {t("apps.phone.image.busyText")}
           </Callout>
         ) : null}
-        {note && (note !== "apps.phone.image.goesOn" || updates(device)) ? (
-          <Callout tone="neutral" role="status" title={t(note)} />
+        {note && (note.waits || note.text !== "apps.phone.image.goesOn" || updates(device)) ? (
+          <Callout tone="neutral" role="status" title={t(note.text)} />
         ) : null}
         <ErrorLine text={error} />
         <LinkRowList>

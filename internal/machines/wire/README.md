@@ -36,13 +36,13 @@ The packets of the tunnel go over UDP or over a WebSocket at `LinkPath` of the p
 
 ## Orders and questions
 
-| Call                        | Body       | Answer                                            |
-| --------------------------- | ---------- | ------------------------------------------------- |
-| `POST /v1/orders`           | `Order`    | 202 and `Report`; 409 and `Refusal`               |
+| Call                        | Body       | Answer                                             |
+| --------------------------- | ---------- | -------------------------------------------------- |
+| `POST /v1/orders`           | `Order`    | 202 and `Report`; 409 and `Refusal`                |
 | `GET /v1/orders/{id}?wait=` | none       | `Report`; 404 and `Refusal` `order`. At most `30s` |
-| `POST /v1/ask`              | `Question` | `Answer`                                          |
-| `GET /v1/facts`             | none       | `Facts`                                           |
-| `GET /v1/events`            | none       | lines of `Event`, hints only                      |
+| `POST /v1/ask`              | `Question` | `Answer`                                           |
+| `GET /v1/facts`             | none       | `Facts`                                            |
+| `GET /v1/events`            | none       | lines of `Event`, hints only                       |
 
 - An order is written down before its work begins (`Order.Kept`, without arguments) and with its `Answer` afterwards. The last `MaxOrders` are kept. The same id is never done twice; it is answered with the report it has. An order found open after a restart is `cut` with the refusal `unknown`, so `Hear` answers `ErrUnknown`: look, then order again under a new id.
 - A lower `Term` is `ErrTerm`, a lower `Placement` `ErrPlacement`. Orders for a phone or an app have a placement, those for the machine have none.

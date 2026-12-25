@@ -86,3 +86,12 @@ test("an update whose answer was lost has not failed while it goes on", async ()
   await start()
   await until(() => document.querySelector('[role="alert"]'), "the error of an update that ended")
 })
+
+test("an update that waits for the next server is not called up to date", async () => {
+  page = openPage(Android, {
+    "POST /api/v1/device/image/update": { from: "", to: "", changed: false, rolledBack: false, goesOn: true },
+    "GET /api/v1/device": device,
+  })
+  await start()
+  await says(t("apps.phone.image.goesOn"))
+})

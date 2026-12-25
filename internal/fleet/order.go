@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/machines/wire"
 )
 
 // orderTries is how many servers begin an update of the owner before it is left alone.
@@ -59,7 +60,7 @@ func (m *Manager) goOn(ctx context.Context) {
 	m.mu.Lock()
 	renewing := m.renewing
 	m.mu.Unlock()
-	if n == 0 || renewing || !m.resumed.Load() {
+	if n == 0 || renewing || !m.resumed.Load() || !m.answers() {
 		return
 	}
 	if r, err := m.row(ctx); err != nil || !m.idle(r) || !m.ordering.CompareAndSwap(false, true) {
@@ -71,16 +72,24 @@ func (m *Manager) goOn(ctx context.Context) {
 		m.ordering.Store(false)
 		return
 	}
-	m.owed.Store(0)
+	if !m.owed.CompareAndSwap(n, 0) {
+		m.ordering.Store(false)
+		return
+	}
 	m.order(n + 1)
 	m.log.Info("the update of the phone goes on", "device", PhoneID)
+	m.goingOn.Store(true)
 	m.reviving.Go(func() {
 		defer m.ordering.Store(false)
+		defer m.goingOn.Store(false)
 		_, err := m.updateImage(ctx, 0)
 		if ctx.Err() != nil {
 			return
 		}
-		if errors.Is(err, devices.ErrState) {
+		if errors.Is(err, devices.ErrState) || goesOn(err) {
+			if errors.Is(err, wire.ErrUnknown) {
+				n++
+			}
 			m.order(n)
 			m.owed.Store(n)
 			return

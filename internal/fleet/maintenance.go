@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/machines/wire"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -119,7 +120,10 @@ func (m *Manager) Paused(ctx context.Context, kind WorkKind, f func() error) err
 func (m *Manager) halt(ctx context.Context) error {
 	defer m.lock(PhoneID)()
 	m.drop(PhoneID)
-	if err := m.p.Stop(ctx, PhoneID); err != nil && !errors.Is(err, devices.ErrNotFound) {
+	if err := m.told(m.p.Stop(ctx, PhoneID)); err != nil && !errors.Is(err, devices.ErrNotFound) {
+		if waits(err) {
+			m.resumed.Store(false)
+		}
 		return err
 	}
 	m.refresh(ctx, PhoneID)
@@ -132,11 +136,15 @@ func (m *Manager) power(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := m.ensureContainer(ctx); err != nil {
-		return err
+	err = m.ensureContainer(ctx)
+	if err == nil {
+		m.fresh()
+		err = m.turnOn(ctx, r)
 	}
-	m.fresh()
-	if err := m.turnOn(ctx, r); err != nil {
+	if err != nil {
+		if waits(err) {
+			m.resumed.Store(false)
+		}
 		return err
 	}
 	m.refresh(ctx, PhoneID)
@@ -177,6 +185,9 @@ func (m *Manager) turnOn(ctx context.Context, r db.Device) error {
 }
 
 func (m *Manager) started(err error) error {
+	if waits(m.told(err)) {
+		return err
+	}
 	m.mu.Lock()
 	m.startErr = err
 	if err == nil {
@@ -219,6 +230,9 @@ func (m *Manager) copyData(ctx context.Context, name, was string) (devices.Snaps
 	var s devices.Snapshot
 	if err == nil {
 		s, err = m.p.CreateSnapshot(ctx, PhoneID, name, peerOf(r))
+		if uncertain(m.told(err)) {
+			return s, err
+		}
 	}
 	if err != nil || was == "" {
 		m.forget(bg)
@@ -235,8 +249,10 @@ func (m *Manager) copyData(ctx context.Context, name, was string) (devices.Snaps
 // settle keeps the new image if the phone comes up on it and goes back to the old image and data if not.
 func (m *Manager) settle(ctx context.Context, u devices.ImageUpdater, c chore, health time.Duration) error {
 	bg := context.WithoutCancel(ctx)
-	if m.healthy(ctx, health) {
+	err := m.healthy(ctx, health)
+	if err == nil {
 		m.log.Info("device image updated", "device", PhoneID)
+		m.forgetOrder()
 		m.tidyAfterUpdate(bg, c.Image, c.Snapshot)
 		m.conclude(bg, c, nil)
 		r, err := m.row(bg)
@@ -245,7 +261,11 @@ func (m *Manager) settle(ctx context.Context, u devices.ImageUpdater, c chore, h
 		}
 		return m.halt(bg)
 	}
-	if err := ctx.Err(); err != nil {
+	if ctx.Err() != nil {
+		err = ctx.Err()
+	}
+	cut := errors.Is(err, errUnsure) || errors.Is(err, wire.ErrUnknown)
+	if ctx.Err() != nil || waits(err) && !cut || cut && c.Tries < choreTries {
 		m.resumed.Store(false)
 		return err
 	}
@@ -308,6 +328,12 @@ func (m *Manager) finishLater(ctx context.Context, r db.Device) {
 		err := m.finish(ctx)
 		m.job.Unlock()
 		release()
+		if waits(err) && !errors.Is(err, wire.ErrUnknown) {
+			m.mu.Lock()
+			m.finished = revival{}
+			m.mu.Unlock()
+			return
+		}
 		if kind == WorkUpdate {
 			m.updated(ctx)
 		}
@@ -341,7 +367,7 @@ func (m *Manager) finish(ctx context.Context) error {
 		return nil
 	}
 	// An engine that does not answer yet, as after a boot of the host, is no try.
-	if _, err := m.p.Get(ctx, PhoneID); err != nil && !errors.Is(err, devices.ErrNotFound) {
+	if _, err := m.look(ctx); err != nil && !errors.Is(err, devices.ErrNotFound) {
 		return err
 	}
 	c.Tries++
@@ -350,9 +376,14 @@ func (m *Manager) finish(ctx context.Context) error {
 	}
 	m.log.Info("finishing the phone's maintenance", "device", PhoneID, "kind", c.Kind)
 	if err := m.ensureContainer(ctx); err != nil {
+		m.untry(ctx, err)
 		return err
 	}
 	err = m.carryOn(ctx, c)
+	if waits(m.told(err)) {
+		m.untry(ctx, err)
+		return err
+	}
 	if err != nil && !errors.Is(err, devices.ErrNotFound) && !errors.Is(err, ErrUpdateFailed) {
 		return err
 	}
@@ -364,6 +395,23 @@ func (m *Manager) finish(ctx context.Context) error {
 	}
 	m.conclude(ctx, c, err)
 	return nil
+}
+
+// untry takes back a try that a machine which was away or refused cut short.
+func (m *Manager) untry(ctx context.Context, err error) {
+	if !waits(err) || errors.Is(err, wire.ErrUnknown) {
+		return
+	}
+	r, err := m.row(ctx)
+	if err != nil {
+		return
+	}
+	if c, ok := leftover(r); ok && c.Tries > 0 {
+		c.Tries--
+		if err := m.write(ctx, c); err != nil {
+			m.log.Warn("a try that was cut short counts", "device", PhoneID)
+		}
+	}
 }
 
 func (m *Manager) carryOn(ctx context.Context, c chore) error {

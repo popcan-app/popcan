@@ -96,10 +96,10 @@ func (m *Manager) runFetch(ctx context.Context, p devices.ImageFetcher, d PhoneD
 
 // fetchAhead downloads the image of a phone nobody has asked for yet, so that its first start is short. Only Run calls it.
 func (m *Manager) fetchAhead(ctx context.Context) {
-	if m.fetchedAhead.Load() || m.downloading() || !m.fetchDue() {
+	if m.fetchedAhead.Load() || m.downloading() || !m.fetchDue() || !m.mayOrder() {
 		return
 	}
-	if _, err := m.p.Get(ctx, PhoneID); !errors.Is(err, devices.ErrNotFound) {
+	if _, err := m.look(ctx); !errors.Is(err, devices.ErrNotFound) {
 		if err == nil {
 			m.fetchedAhead.Store(true)
 		}
@@ -113,7 +113,10 @@ func (m *Manager) fetchAhead(ctx context.Context) {
 		return
 	}
 	m.reviving.Go(func() {
-		err := run()
+		err := m.told(run())
+		if waits(err) {
+			return
+		}
 		if err == nil || errors.Is(err, devices.ErrHost) {
 			m.fetchedAhead.Store(true)
 		} else if errors.Is(err, devices.ErrDownload) || errors.Is(err, devices.ErrDiskFull) {

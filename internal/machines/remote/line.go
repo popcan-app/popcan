@@ -37,7 +37,21 @@ const (
 	quietFor = 5 * time.Second
 	// repeats is how often an order that was cut off is given in all.
 	repeats = 3
+	// orderMost and dataMost end the wait for a machine that says for ever that it is at work.
+	orderMost = 15 * time.Minute
+	dataMost  = 2 * time.Hour
 )
+
+// longest is 0 for a download, which its caller may end.
+func longest(kind wire.Kind) time.Duration {
+	switch kind {
+	case wire.PhoneFetch, wire.PhonePull:
+		return 0
+	case wire.PhoneCopy, wire.PhoneCopyRemove, wire.PhoneRestore, wire.PhoneDelete:
+		return dataMost
+	}
+	return orderMost
+}
 
 type Options struct {
 	// Net is this machine's end of the tunnel, Address the other machine in it.
@@ -57,6 +71,7 @@ type Provider struct {
 	http     *http.Client
 	patience time.Duration
 	quietFor time.Duration
+	longest  func(kind wire.Kind) time.Duration
 
 	mu sync.Mutex
 	// silent is since when nothing is heard, tried when that was seen last, last when something was heard.
@@ -70,7 +85,7 @@ func New(o Options) *Provider {
 	if o.Log == nil {
 		o.Log = slog.New(slog.DiscardHandler)
 	}
-	p := &Provider{o: o, patience: patience, quietFor: quietFor}
+	p := &Provider{o: o, patience: patience, quietFor: quietFor, longest: longest}
 	p.http = &http.Client{
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		Transport: &http.Transport{
@@ -254,7 +269,8 @@ func hear[T any](p *Provider, kind wire.Kind, a wire.Answer, valid func(T) bool)
 }
 
 // order gives an order and waits for its end. The line may break meanwhile: the same id is never done twice, so it is sent
-// until it was answered. An order whose end is not known, also because the caller left, is ErrUnknown.
+// until it was answered. An order whose end is not known, also because the caller left, is ErrUnknown. So is one that is
+// refused after it may have arrived.
 func order[T any](ctx context.Context, p *Provider, kind wire.Kind, ph wire.Phone, said func(devices.Fetched), valid func(T) bool) (T, error) {
 	var none T
 	args, err := json.Marshal(p.settings(ctx, ph))
@@ -269,18 +285,18 @@ func order[T any](ctx context.Context, p *Provider, kind wire.Kind, ph wire.Phon
 	if said != nil {
 		step = stepAsk
 	}
-	taken, pause := false, againMin
+	taken, lost, pause, began, most := false, false, againMin, time.Now(), p.longest(kind)
 	for {
-		var r wire.Report
+		asked, r := time.Now(), wire.Report{}
 		if taken {
 			err = p.call(ctx, step+dialWait, http.MethodGet, wire.OrdersPath+"/"+o.ID+"?wait="+step.String(), nil, http.StatusOK, &r)
 		} else {
 			err = p.call(ctx, askWait, http.MethodPost, wire.OrdersPath, o, http.StatusAccepted, &r)
 		}
 		switch {
-		case err == nil && r.ID != o.ID, errors.Is(err, errNonsense), taken && errors.Is(err, wire.ErrOrder):
+		case err == nil && r.ID != o.ID, errors.Is(err, errNonsense):
 			return none, wire.ErrUnknown
-		case ctx.Err() != nil:
+		case err != nil && ctx.Err() != nil:
 			return none, fmt.Errorf("%w: %w", ctx.Err(), wire.ErrUnknown)
 		case errors.Is(err, wire.ErrAway) && !p.givenUp():
 			select {
@@ -288,18 +304,31 @@ func order[T any](ctx context.Context, p *Provider, kind wire.Kind, ph wire.Phon
 				return none, fmt.Errorf("%w: %w", ctx.Err(), wire.ErrUnknown)
 			case <-time.After(pause):
 			}
-			pause = min(2*pause, againMax)
+			lost, pause = true, min(2*pause, againMax)
 			continue
+		case errors.Is(err, wire.ErrAway):
+			return none, err
+		case err != nil && (taken || lost):
+			return none, wire.ErrUnknown
 		case errors.Is(err, wire.ErrOrder):
 			return none, devices.ErrUnavailable
 		case err != nil:
 			return none, err
 		}
-		taken, pause = true, againMin
 		if r.State == wire.Running {
 			if said != nil && r.Progress != nil {
 				said(*r.Progress)
 			}
+			if most > 0 && time.Since(began) >= most {
+				return none, wire.ErrAway
+			}
+			if taken && time.Since(asked) < againMin {
+				select {
+				case <-ctx.Done():
+				case <-time.After(againMin):
+				}
+			}
+			taken, pause = true, againMin
 			continue
 		}
 		v, err := hear(p, kind, r.Answer, valid)
@@ -310,10 +339,14 @@ func order[T any](ctx context.Context, p *Provider, kind wire.Kind, ph wire.Phon
 	}
 }
 
-// again is for orders that end in the same state however often they are given.
+// again is for orders that end in the same state however often they are given. A refusal after one that was cut off is
+// both errors: the work may have begun.
 func again[T any](ctx context.Context, p *Provider, kind wire.Kind, ph wire.Phone, said func(devices.Fetched), valid func(T) bool) (T, error) {
 	for n := 1; ; n++ {
 		v, err := order(ctx, p, kind, ph, said, valid)
+		if n > 1 && (errors.Is(err, wire.ErrTerm) || errors.Is(err, wire.ErrPlacement) || errors.Is(err, wire.ErrProtocol)) {
+			return v, fmt.Errorf("%w: %w", wire.ErrUnknown, err)
+		}
 		if !errors.Is(err, wire.ErrUnknown) || ctx.Err() != nil || n == repeats {
 			return v, err
 		}

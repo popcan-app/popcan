@@ -7287,6 +7287,10 @@
       "Device": {
         "additionalProperties": false,
         "properties": {
+          "away": {
+            "$ref": "#/components/schemas/PhoneAway",
+            "description": "Only while the machine the phone is on cannot be asked or takes no orders. The phone itself goes on, and state is what was last known of it"
+          },
           "booting": {
             "description": "The phone runs since a moment ago and has not answered yet, as in every start",
             "type": "boolean"
@@ -12281,6 +12285,10 @@
           },
           "from": {
             "type": "string"
+          },
+          "goesOn": {
+            "description": "The update is not over: the server ends, or the phone's machine is away. It goes on by itself afterwards, or goes on already",
+            "type": "boolean"
           },
           "rolledBack": {
             "type": "boolean"
@@ -17456,6 +17464,31 @@
         ],
         "type": "object"
       },
+      "PhoneAway": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "description": "It does not answer, it needs an update of Popcan, another Popcan gives it orders, or the phone was placed somewhere else",
+            "enum": [
+              "line",
+              "version",
+              "replaced",
+              "moved"
+            ],
+            "type": "string"
+          },
+          "since": {
+            "description": "In Unix seconds",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "since",
+          "code"
+        ],
+        "type": "object"
+      },
       "PhoneCalendar": {
         "additionalProperties": false,
         "properties": {
@@ -17593,7 +17626,7 @@
         "additionalProperties": false,
         "properties": {
           "code": {
-            "description": "Absent while the phone is up, at work or turned off by the owner",
+            "description": "Absent while the phone is up, at work or turned off by the owner, and while its machine is away",
             "enum": [
               "host",
               "engine",

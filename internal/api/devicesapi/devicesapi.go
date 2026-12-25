@@ -17,6 +17,7 @@ import (
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/fleet"
+	"github.com/popcan-app/popcan/internal/machines/wire"
 	"github.com/popcan-app/popcan/internal/sidecar"
 	"github.com/popcan-app/popcan/internal/signin"
 )
@@ -194,6 +195,16 @@ func Err(err error) error {
 		return huma.Error403Forbidden("reading the screen is off (Settings, Accessibility)")
 	case errors.Is(err, agenttools.ErrDenied):
 		return huma.Error403Forbidden("the owner keeps apps from agents")
+	case errors.Is(err, fleet.ErrAway), errors.Is(err, wire.ErrAway):
+		return huma.Error503ServiceUnavailable("the phone's machine is away; the phone goes on, and what waits for it does too once the machine is back")
+	case errors.Is(err, wire.ErrProtocol):
+		return huma.Error503ServiceUnavailable("the phone's machine needs an update of Popcan")
+	case errors.Is(err, wire.ErrUnknown):
+		return huma.Error503ServiceUnavailable("the phone's machine was cut off, and it is not known yet how this ended; Popcan looks again by itself")
+	case errors.Is(err, wire.ErrTerm):
+		return huma.Error409Conflict("another Popcan gives orders to the phone's machine")
+	case errors.Is(err, wire.ErrPlacement):
+		return huma.Error409Conflict("the phone is not on this machine any more")
 	case errors.Is(err, devices.ErrNotFound):
 		return huma.Error404NotFound("device not found")
 	case errors.Is(err, devices.ErrInvalid), errors.Is(err, deviceapi.ErrInvalid):

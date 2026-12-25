@@ -8,10 +8,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/devices/devicestest"
 	"github.com/popcan-app/popcan/internal/devices/fake"
+	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/machines/wire"
+	"github.com/popcan-app/popcan/internal/store"
 )
 
 func TestTheSuitePassesOverTheLine(t *testing.T) {
@@ -87,7 +90,7 @@ func TestThePhoneIsReachedThroughTheTunnelAlone(t *testing.T) {
 
 func TestAnAnswerThatIsLostIsAskedForAgainAndTheWorkIsDoneOnce(t *testing.T) {
 	t.Parallel()
-	h, p := newHelper(t)
+	h, p := newDistant(t)
 	ctx := t.Context()
 	if _, err := p.Create(ctx, h.spec()); err != nil {
 		t.Fatal(err)
@@ -106,13 +109,13 @@ func TestAnAnswerThatIsLostIsAskedForAgainAndTheWorkIsDoneOnce(t *testing.T) {
 
 func TestAMachineThatSaysNothingIsAway(t *testing.T) {
 	t.Parallel()
-	h, p := newHelper(t)
-	p.patience, p.quietFor = time.Millisecond, time.Hour
+	h, p := newDistant(t)
 	if _, err := p.List(t.Context()); err != nil {
 		t.Fatal(err)
 	}
+	p.patience, p.quietFor = time.Millisecond, time.Hour
 	h.w.Net.Cut(h.w.Helper.At, true)
-	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
 	if err := p.Start(ctx, "phone"); !errors.Is(err, context.DeadlineExceeded) || !errors.Is(err, wire.ErrUnknown) {
 		t.Fatal("the caller left:", err)
@@ -322,4 +325,91 @@ func TestEventsFollowThePhone(t *testing.T) {
 			t.Fatal("no event of the other machine")
 		}
 	}
+}
+
+func TestTheFleetReachesThePhoneThroughTheTunnel(t *testing.T) {
+	t.Parallel()
+	h, p := newDistant(t)
+	ctx := t.Context()
+	st, err := store.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := fleet.New(fleet.Options{Provider: NewPlaced(func(context.Context) (Place, error) {
+		return Place{Machine: h.w.Machine, Phone: p, Free: p.Free}, nil
+	}), Queries: st.Q})
+	t.Cleanup(func() {
+		_ = m.Close()
+		_ = st.Close()
+	})
+	if err := m.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.WaitReady(ctx, 30*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Do(ctx, func(c *deviceapi.Client) error { _, err := c.Displays(ctx); return err }); err != nil {
+		t.Fatal(err)
+	}
+	h.fake.PublishImage(fake.DefaultImage, "sha256:fake0002", true)
+	u, err := m.UpdateImage(ctx, 30*time.Second)
+	if err != nil || !u.Changed || u.GoesOn {
+		t.Fatalf("%+v %v", u, err)
+	}
+	h.w.Net.Cut(h.w.Helper.At, true)
+	p.patience = time.Millisecond
+	p.unheard(time.Now().Add(-time.Second))
+	if d, err := m.Get(ctx); err != nil || d.State != devices.Running {
+		t.Fatalf("%+v %v", d, err)
+	}
+}
+
+func TestARefusalAfterAnOrderThatMayHaveArrivedIsNoRefusal(t *testing.T) {
+	t.Parallel()
+	h, p := newHelper(t)
+	l := p.o.Net.(*loop)
+	h.set(func() { h.term = 2 })
+	lose := func() {
+		p.http.CloseIdleConnections()
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		l.lose = 1
+	}
+	lose()
+	if _, err := p.UpdateImage(t.Context(), "phone", ""); !errors.Is(err, wire.ErrUnknown) {
+		t.Fatal(err)
+	}
+	lose()
+	if err := p.RestoreSnapshot(t.Context(), "phone", "s1"); !errors.Is(err, wire.ErrUnknown) || !errors.Is(err, wire.ErrTerm) {
+		t.Fatal(err)
+	}
+}
+
+func TestAMachineThatIsAtWorkForEverIsNotWaitedForNorAskedWithoutAPause(t *testing.T) {
+	t.Parallel()
+	h, p := newHelper(t)
+	p.longest = func(wire.Kind) time.Duration { return time.Second }
+	free := make(chan struct{})
+	t.Cleanup(func() { close(free) })
+	asked := 0
+	h.set(func() {
+		h.before = func(wire.Kind) *wire.Answer { <-free; return new(wire.Say(nil, nil)) }
+		h.raw = func(path string) string {
+			id, ok := strings.CutPrefix(path, wire.OrdersPath+"/")
+			if !ok {
+				return ""
+			}
+			h.set(func() { asked++ })
+			return `{"id":"` + id + `","state":"running","progress":null,"answer":{"result":null,"refusal":null}}`
+		}
+	})
+	began := time.Now()
+	if err := p.Start(t.Context(), "phone"); !errors.Is(err, wire.ErrAway) {
+		t.Fatal(err)
+	}
+	h.set(func() {
+		if took := time.Since(began); asked > 2+int(took/againMin) {
+			t.Fatalf("asked %d times in %s", asked, took)
+		}
+	})
 }

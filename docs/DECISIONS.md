@@ -4306,6 +4306,20 @@ These details were decided by the agent and may be revisited. Nothing uses `inte
 - **Lines that lose packets were looked at once.** With 40 ms and 1 % lost each way one connection carries about 3 Mbit/s, 4 carry 14, 8 carry 27, 16 carry 57, 32 carry 109. Reno in place of Cubic, a fixed window for reordering, no RACK, and gVisor of today in place of the one of May 2025 all stay within the spread of that. It is the law of a congestion control that takes each loss for a full line, so only more connections help, or a control that does not (BBR), which gVisor lacks. The newer gVisor stays out: it brings nothing here.
 - **Not verified**: a real line between two places, a proxy or Cloudflare in front of the WebSocket for days, and why several packets at a time lose some of them (see `internal/wgnet`).
 
+## 378. A phone on another machine, and an update that outlives its server (2026-12-25, amends 262, 365, 372)
+
+These details were decided by the agent and may be revisited. No phone is on another machine yet: the switch `machines.enabled` is off and `internal/app` makes the same provider as before.
+
+- **The provider moves as a whole.** `internal/machines/remote` is `devices.Provider` with every optional interface, over orders and questions, and passes the same suite as the others. `Placed` asks the machine the phone is on for each call, so a move needs no new manager.
+- **An order is sent under one id until it is answered**, for up to 30 seconds of silence. One that was cut off is given again only where that ends in the same state. A copy, a deletion and the swap of the image are not: a second swap would answer that nothing changed, and the way back would be lost.
+- **"Away" is no state of the phone.** It stands beside the last known state, with a reason. Rejected: a new value of `state`, which every screen and every caller would have had to learn, and which hides what is known.
+- **Each error of another machine has a rule of its own**, and none counts as a failed start or a fault. Only work that was cut off counts as a try, as when this server ends in the middle. Rejected: treating them all as an engine that does not answer, which gives up after five starts and rolls back a good image because the line was cut.
+- **A connection to the phone is made by its provider.** Rejected: telling an address in the tunnel by its range, because a network of the engine may have the same one.
+- **What a machine says is checked against what was asked.** Its phone's address is never used: the tunnel leads to one port of that machine.
+- **A phone can be made for data from elsewhere**, under the name that data has, so that the pinned uid of the helper app (354) stays with it after a move.
+- **An update that the next server finished is over.** Before, the order stayed and the update ran once more. The page that asked is told that the update goes on when its server ends, not that it was refused.
+- **Not verified**: anything between two real machines, and rules per app with a phone on another machine. The provider asks that machine for its address towards the phone (`EgressSource`), and nothing leads from there to the ways out yet.
+
 ## 384. Every private network is the server's LAN, and the Mac's machine is apart from the Mac (2026-12-26, amends 74, 292)
 
 These details were decided by the agent and may be revisited.

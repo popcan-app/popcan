@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/netplan"
 	"github.com/popcan-app/popcan/internal/sidecar"
 )
@@ -23,9 +24,9 @@ const (
 	// backoffBoot is the longest pause while the phone is starting.
 	backoffBoot = 4 * time.Second
 	dialWait    = 20 * time.Second
-	// connectWait is for the bare connection to an address on this host, which answers at once or not at all.
-	connectWait = 3 * time.Second
-	maxSubs     = 32
+	// farWait is connectWait for a phone whose provider makes the connections, and knows how long that may take.
+	farWait = 15 * time.Second
+	maxSubs = 32
 )
 
 type conn struct {
@@ -79,6 +80,14 @@ func reaching(wait time.Duration, dial func(ctx context.Context, network, addr s
 		MaxIdleConns:    4,
 		IdleConnTimeout: 30 * time.Second,
 	}}
+}
+
+// dialer connects to the phone the way its provider does, else directly.
+func dialer(p devices.Provider) *http.Client {
+	if c, ok := p.(devices.Connector); ok {
+		return reaching(farWait, func(ctx context.Context, _, addr string) (net.Conn, error) { return c.Connect(ctx, addr) })
+	}
+	return reaching(devices.ConnectWait, (&net.Dialer{}).DialContext)
 }
 
 const EventReconnected = "fleet.reconnected"

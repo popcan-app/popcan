@@ -26,8 +26,10 @@ func TestMain(m *testing.M) {
 
 // helper is a machine that does what it is told, with a fake phone. Its faults are set by the test.
 type helper struct {
-	t     *testing.T
+	t *testing.T
+	// w is only there for a machine behind the real tunnel.
 	w     *machinetest.World
+	net   wire.Net
 	phone devices.Full
 	fake  *fake.Provider
 
@@ -43,16 +45,61 @@ type helper struct {
 	place  int64
 }
 
+var address = wire.Main.Next()
+
 var settings = wire.PhoneSettings{Image: "ghcr.io/popcan-app/device:16", CA: "certificate"}
 
+// newHelper is behind a line without WireGuard, which is slow under the race detector.
 func newHelper(t *testing.T) (*helper, *Provider) {
 	t.Helper()
-	h := &helper{t: t, w: machinetest.New(t), fake: fake.New(nil), orders: map[string]chan wire.Report{}, term: 1, place: 1}
+	l := &loop{at: map[netip.AddrPort]string{}}
+	return helperOn(t, nil, l, l)
+}
+
+func newDistant(t *testing.T) (*helper, *Provider) {
+	t.Helper()
+	w := machinetest.New(t)
+	return helperOn(t, w, w.Main, w.Helper)
+}
+
+// loop is a line on this machine.
+type loop struct {
+	mu sync.Mutex
+	at map[netip.AddrPort]string
+	// lose is how many of the next connections fail.
+	lose int
+}
+
+func (l *loop) Dial(ctx context.Context, to netip.AddrPort) (net.Conn, error) {
+	l.mu.Lock()
+	at := l.at[to]
+	if l.lose > 0 {
+		l.lose--
+		at = ""
+	}
+	l.mu.Unlock()
+	return (&net.Dialer{}).DialContext(ctx, "tcp", at)
+}
+
+func (l *loop) Listen(at netip.AddrPort) (net.Listener, error) {
+	ln, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		return nil, err
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.at[at] = ln.Addr().String()
+	return ln, nil
+}
+
+func helperOn(t *testing.T, w *machinetest.World, main, side wire.Net) (*helper, *Provider) {
+	t.Helper()
+	h := &helper{t: t, w: w, net: side, fake: fake.New(nil), orders: map[string]chan wire.Report{}, term: 1, place: 1}
 	h.phone = devices.Fill(h.fake)
 	t.Cleanup(func() { _ = h.fake.Close() })
 	h.serve()
 	p := New(Options{
-		Net: h.w.Main, Address: h.w.Helper.Address, Term: func() wire.Term { return wire.Term{Number: 1} }, Placement: func() int64 { return 1 },
+		Net: main, Address: address, Term: func() wire.Term { return wire.Term{Number: 1} }, Placement: func() int64 { return 1 },
 		Settings: func(context.Context, string) wire.PhoneSettings { return settings },
 	})
 	t.Cleanup(func() { _ = p.Close() })
@@ -83,16 +130,17 @@ func (h *helper) serve() {
 		mux.ServeHTTP(w, r)
 	})
 	at := func(port uint16) net.Listener {
-		l, err := h.w.Helper.Listen(netip.AddrPortFrom(h.w.Helper.Address, port))
+		l, err := h.net.Listen(netip.AddrPortFrom(address, port))
 		if err != nil {
 			h.t.Fatal(err)
 		}
 		return l
 	}
 	srv := &http.Server{Handler: outer, ReadHeaderTimeout: time.Minute}
-	go func() { _ = srv.Serve(at(wire.PortOrders)) }()
-	h.t.Cleanup(func() { _ = srv.Close() })
-	go h.splice(at(wire.PortPhone))
+	orders, phone := at(wire.PortOrders), at(wire.PortPhone)
+	go func() { _ = srv.Serve(orders) }()
+	go h.splice(phone)
+	h.t.Cleanup(func() { _, _ = srv.Close(), phone.Close() })
 }
 
 func (h *helper) splice(l net.Listener) {

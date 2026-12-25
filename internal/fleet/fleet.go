@@ -52,6 +52,7 @@ type Device struct {
 	OffSince  int64             `json:"offSince,omitempty" doc:"Unix time the owner turned the phone off; absent while it is wanted on"`
 	GaveUp    bool              `json:"gaveUp,omitempty" doc:"The phone kept stopping by itself, and Popcan no longer starts it"`
 	Work      *PhoneWork        `json:"work,omitempty" doc:"What Popcan does with the phone now; it goes on without the page"`
+	Away      *PhoneAway        `json:"away,omitempty" doc:"Only while the machine the phone is on cannot be asked or takes no orders. The phone itself goes on, and state is what was last known of it"`
 	Download  *PhoneDownload    `json:"download,omitempty" doc:"Only while the phone's Android is not here yet, or while a newer one is downloaded for an update"`
 }
 
@@ -127,6 +128,16 @@ type Manager struct {
 	leaving time.Time
 	// ending is true once the server ends; what fails then is not the end of an order.
 	ending atomic.Bool
+	// silent is since when the machine of the phone does not answer, silences how often one of its answers did not come.
+	silent   time.Time
+	silences int
+	// outdated is true when it answers and speaks another version.
+	outdated bool
+	// refusal is why it takes no orders, since when, and when one was given last.
+	refusal           error
+	refused, lastTold time.Time
+	// goingOn is true while the update runs that another server or a machine that was away left.
+	goingOn atomic.Bool
 	// owed is the update of the owner the last server did not end, and ordering is true while one runs.
 	owed      atomic.Int32
 	ordering  atomic.Bool
@@ -166,7 +177,7 @@ func New(o Options) *Manager {
 	}
 	if o.Dial == nil {
 		o.Dial = func(e, t string) (*sidecar.Client, error) {
-			return sidecar.NewClient(e, t, reaching(connectWait, (&net.Dialer{}).DialContext))
+			return sidecar.NewClient(e, t, dialer(o.Provider))
 		}
 	}
 	if o.Pool.Open <= 0 {
@@ -273,8 +284,9 @@ func (m *Manager) ensureContainer(ctx context.Context) error {
 }
 
 func (m *Manager) view(r db.Device, d *devices.Device) Device {
+	away := m.away()
 	state := devices.Stopped
-	if r.State == desiredRunning && m.idle(r) {
+	if r.State == desiredRunning && m.idle(r) && away == nil {
 		state = devices.Missing
 	}
 	out := Device{
@@ -285,7 +297,7 @@ func (m *Manager) view(r db.Device, d *devices.Device) Device {
 	_ = json.Unmarshal([]byte(r.Identity), &out.Identity)
 	if d != nil {
 		out.State, out.Image, out.ImageID = d.State, d.Image, d.ImageID
-		if d.State == devices.Stopped && r.State == desiredRunning && m.resumed.Load() && m.idle(r) {
+		if d.State == devices.Stopped && r.State == desiredRunning && m.resumed.Load() && m.idle(r) && away == nil {
 			out.State = devices.Failed
 		}
 		if d.Resources != (devices.Resources{}) || out.Resources == (devices.Resources{}) {
@@ -297,7 +309,10 @@ func (m *Manager) view(r db.Device, d *devices.Device) Device {
 		out.Connected, out.Features = c.status()
 		out.Ready = c.isReady()
 	}
-	out.Booting = out.State == devices.Running && !out.Connected && !m.gaveUp && m.justUp()
+	if out.Away = away; away != nil {
+		out.Connected, out.Ready = false, false
+	}
+	out.Booting = out.State == devices.Running && !out.Connected && !m.gaveUp && m.justUp() && away == nil
 	if m.isLeaving() && out.State == devices.Stopped && out.Desired == desiredRunning {
 		out.State = devices.Starting
 	}
@@ -314,14 +329,22 @@ func (m *Manager) Get(ctx context.Context) (Device, error) {
 	if err != nil {
 		return Device{}, err
 	}
-	d, err := m.p.Get(ctx, PhoneID)
+	d, err := m.look(ctx)
 	switch {
 	case err == nil:
 		return m.view(r, &d), nil
 	case errors.Is(err, devices.ErrNotFound):
 		return m.view(r, nil), nil
+	case !later(err):
+		return Device{}, err
 	}
-	return Device{}, err
+	m.mu.Lock()
+	d, ok := m.cache[PhoneID]
+	m.mu.Unlock()
+	if !ok {
+		return m.view(r, nil), nil
+	}
+	return m.view(r, &d), nil
 }
 
 // Seen is Get for whoever looks at the phone again and again: it takes what Run or the last start or stop read from
@@ -359,11 +382,12 @@ func (m *Manager) MemoryMiB(ctx context.Context) int {
 	return int(r.MemoryMib)
 }
 
+// Running is no for a phone whose machine is away, so that what needs the phone waits.
 func (m *Manager) Running() bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	d, ok := m.cache[PhoneID]
-	return ok && d.State == devices.Running
+	return ok && d.State == devices.Running && m.awayLocked() == nil
 }
 
 type UpdateInput struct {
@@ -449,11 +473,14 @@ func (m *Manager) start(ctx context.Context) error {
 		if errors.Is(err, devices.ErrHost) {
 			return errors.Join(err, m.later(ctx))
 		}
+		if later(err) {
+			return m.later(ctx)
+		}
 		return err
 	}
 	m.fresh()
 	if err := m.turnOn(ctx, r); err != nil {
-		if m.goingDown() {
+		if m.goingDown() || later(err) {
 			return m.later(ctx)
 		}
 		return err
@@ -485,7 +512,7 @@ func (m *Manager) Stop(ctx context.Context) error {
 		return nil
 	}
 	m.drop(PhoneID)
-	if err := m.p.Stop(ctx, PhoneID); err != nil && !errors.Is(err, devices.ErrNotFound) {
+	if err := m.told(m.p.Stop(ctx, PhoneID)); err != nil && !errors.Is(err, devices.ErrNotFound) {
 		if rerr := m.setDesired(context.WithoutCancel(ctx), r.State); rerr != nil {
 			m.log.Warn("device state not stored", "device", PhoneID)
 		}
@@ -581,6 +608,9 @@ func (m *Manager) RestoreSnapshot(ctx context.Context, snap string) error {
 	if err != nil && ctx.Err() != nil {
 		return errors.Join(ctx.Err(), err)
 	}
+	if uncertain(err) {
+		return err
+	}
 	m.conclude(bg, c, err)
 	return errors.Join(err, m.powerWanted(bg))
 }
@@ -615,7 +645,7 @@ func (m *Manager) DeleteSnapshot(ctx context.Context, snap string) error {
 }
 
 func (m *Manager) refresh(ctx context.Context, id string) {
-	d, err := m.p.Get(ctx, id)
+	d, err := m.look(ctx)
 	m.mu.Lock()
 	switch {
 	case err == nil:
@@ -728,7 +758,7 @@ func (m *Manager) conn(ctx context.Context) (*conn, error) {
 	m.mu.Lock()
 	c, ok := m.conns[PhoneID]
 	m.mu.Unlock()
-	if ok {
+	if ok && m.away() == nil {
 		return c, nil
 	}
 	m.refresh(ctx, PhoneID)
@@ -737,6 +767,9 @@ func (m *Manager) conn(ctx context.Context) (*conn, error) {
 	m.mu.Unlock()
 	if !ok && r.State != desiredRunning {
 		return nil, ErrOff
+	}
+	if m.away() != nil {
+		return nil, ErrAway
 	}
 	if !ok {
 		return nil, ErrNotRunning
@@ -876,7 +909,7 @@ func (m *Manager) Run(ctx context.Context) {
 
 // takeUp resumes the phone until that worked, and again when work is left whose end could not be stored.
 func (m *Manager) takeUp(ctx context.Context) {
-	if m.downloading() || !m.fetchDue() {
+	if m.downloading() || !m.fetchDue() || !m.mayOrder() {
 		return
 	}
 	if m.resumed.Load() {
@@ -912,9 +945,12 @@ func (m *Manager) takenUp(ctx context.Context) bool {
 	if r.State != desiredRunning {
 		return true
 	}
-	d, err := m.p.Get(ctx, PhoneID)
+	d, err := m.look(ctx)
 	if errors.Is(err, devices.ErrNotFound) {
 		if err := m.ensureContainer(ctx); err != nil {
+			if waits(err) {
+				return false
+			}
 			if !m.unmade {
 				m.log.Warn("device container not created; trying again", "device", PhoneID, "error", err)
 			}
@@ -930,6 +966,9 @@ func (m *Manager) takenUp(ctx context.Context) bool {
 	stale := false
 	if d.State != devices.Stopped && d.State != devices.Failed {
 		if stale, err = m.stale(ctx); err != nil {
+			if waits(err) {
+				return false
+			}
 			if !m.unchecked {
 				m.log.Warn("could not check whether the phone was made for this boot of the host; asking again", "device", PhoneID)
 			}
@@ -940,7 +979,7 @@ func (m *Manager) takenUp(ctx context.Context) bool {
 	m.unchecked = false
 	if stale {
 		m.log.Info("the phone was made for another boot of the host and starts again", "device", PhoneID)
-		if err := m.p.Stop(ctx, PhoneID); err != nil {
+		if err := m.told(m.p.Stop(ctx, PhoneID)); err != nil {
 			m.log.Warn("device did not stop", "device", PhoneID)
 			return false
 		}
@@ -948,7 +987,7 @@ func (m *Manager) takenUp(ctx context.Context) bool {
 	}
 	if d.State == devices.Stopped || d.State == devices.Failed {
 		if err := m.turnOn(ctx, r); err != nil {
-			if m.goingDown() {
+			if m.goingDown() || waits(err) {
 				return false
 			}
 			m.log.Warn("device did not resume", "device", PhoneID)
@@ -966,7 +1005,7 @@ func (m *Manager) stale(ctx context.Context) (bool, error) {
 }
 
 func (m *Manager) reconcile(ctx context.Context) {
-	d, err := m.p.Get(ctx, PhoneID)
+	d, err := m.look(ctx)
 	if errors.Is(err, devices.ErrNotFound) {
 		m.mu.Lock()
 		delete(m.cache, PhoneID)
@@ -983,6 +1022,9 @@ func (m *Manager) reconcile(ctx context.Context) {
 	m.cache, m.read = map[string]devices.Device{PhoneID: d}, m.now()
 	m.mu.Unlock()
 	m.ensure(ctx, PhoneID, d)
+	if !m.mayOrder() {
+		return
+	}
 	m.revive(ctx, PhoneID, d)
 	m.updateSidecar(ctx, PhoneID, d)
 }

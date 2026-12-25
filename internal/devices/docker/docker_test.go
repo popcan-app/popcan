@@ -641,8 +641,22 @@ func TestNewContainersOnTheOldVolumeKeepTheNameOfTheData(t *testing.T) {
 	if id, err := p.DataID(ctx, spec.ID); !errors.Is(err, devices.ErrNotFound) {
 		t.Fatalf("a volume that is gone: %q %v", id, err)
 	}
-	if name() == first {
+	second := name()
+	if second == first {
 		t.Fatal("a new volume has the old name")
+	}
+	spec.DataID = first
+	if _, err := p.Create(ctx, spec); !errors.Is(err, devices.ErrExists) {
+		t.Fatal("made around other data:", err)
+	}
+	if id, err := p.DataID(ctx, spec.ID); err != nil || id != second {
+		t.Fatalf("the other data is gone: %q %v", id, err)
+	}
+	f.locked(func() { delete(f.volumes, "popcan-dname-data") })
+	for range 2 {
+		if name() != first {
+			t.Fatal("data from elsewhere has another name")
+		}
 	}
 }
 

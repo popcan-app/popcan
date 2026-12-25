@@ -25,22 +25,42 @@ type ImageUpdate struct {
 	Changed    bool   `json:"changed"`
 	RolledBack bool   `json:"rolledBack"`
 	Snapshot   string `json:"snapshot,omitempty"`
+	GoesOn     bool   `json:"goesOn,omitempty" doc:"The update is not over: the server ends, or the phone's machine is away. It goes on by itself afterwards, or goes on already"`
 }
 
 // UpdateImage is the owner's update. It stands in Options.Orders until it ended, so that the next server takes it up when
 // this one ends first.
 func (m *Manager) UpdateImage(ctx context.Context, health time.Duration) (ImageUpdate, error) {
 	if !m.ordering.CompareAndSwap(false, true) {
+		if m.goingOn.Load() || m.ending.Load() {
+			return ImageUpdate{GoesOn: true}, nil
+		}
 		return ImageUpdate{}, devices.ErrState
 	}
 	defer m.ordering.Store(false)
+	if r, err := m.row(ctx); err != nil {
+		return ImageUpdate{}, err
+	} else if c, ok := leftover(r); ok && c.Kind == choreUpdate {
+		// Work that turns out not to have reached the new image is dropped, and the order brings it there then.
+		if m.orders != "" && m.ordered() == 0 {
+			m.order(1)
+			m.owed.Store(1)
+		}
+		return ImageUpdate{GoesOn: true}, nil
+	}
 	m.owed.Store(0)
 	m.order(1)
 	out, err := m.updateImage(ctx, health)
-	if err == nil || errors.Is(err, ErrUpdateFailed) || !m.ending.Load() {
+	ending := m.ending.Load()
+	if err == nil || errors.Is(err, ErrUpdateFailed) || !ending && !goesOn(err) || m.orders == "" {
 		m.forgetOrder()
+		return out, err
 	}
-	return out, err
+	if !ending {
+		m.owed.Store(1)
+	}
+	m.log.Info("the update of the phone waits and goes on by itself", "device", PhoneID)
+	return ImageUpdate{GoesOn: true}, nil
 }
 
 // updateImage downloads the configured image beside the phone. Only when that is another one than the phone's, the phone
@@ -91,7 +111,7 @@ func (m *Manager) InstallImage(ctx context.Context, image string, health time.Du
 		return ImageUpdate{}, err
 	}
 	defer release()
-	d, err := m.p.Get(ctx, PhoneID)
+	d, err := m.look(ctx)
 	if err != nil || sameImage(d.ImageID, image) {
 		return ImageUpdate{From: d.ImageID, To: image}, err
 	}
@@ -114,6 +134,10 @@ func (m *Manager) InstallImage(ctx context.Context, image string, health time.Du
 	}
 	c := chore{Kind: choreUpdate, Snapshot: snap.ID, Size: snap.Size, Image: d.ImageID}
 	ch, err := u.UpdateImage(ctx, PhoneID, "")
+	if waits(m.told(err)) {
+		m.resumed.Store(false)
+		return ImageUpdate{}, err
+	}
 	if err != nil {
 		return ImageUpdate{}, giveUp(err)
 	}
@@ -176,10 +200,19 @@ func (m *Manager) ImagePending(ctx context.Context) (devices.ImageChange, error)
 	return ch, err
 }
 
-func (m *Manager) healthy(ctx context.Context, wait time.Duration) bool {
+// healthy answers errUnsure when the phone did not come up and its machine did not always answer meanwhile.
+func (m *Manager) healthy(ctx context.Context, wait time.Duration) error {
 	ctx, cancel := context.WithTimeout(ctx, readyWait(wait))
 	defer cancel()
-	return m.power(ctx) == nil && m.awaitReady(ctx) == nil
+	before := m.silencesSoFar()
+	err := m.power(ctx)
+	if err == nil {
+		err = m.awaitReady(ctx)
+	}
+	if err != nil && !waits(err) && m.silencesSoFar() != before {
+		return errUnsure
+	}
+	return err
 }
 
 func readyWait(wait time.Duration) time.Duration {
@@ -195,9 +228,16 @@ func (m *Manager) WaitReady(ctx context.Context, wait time.Duration) error {
 	if m.Off(ctx) {
 		return ErrOff
 	}
+	if m.away() != nil {
+		return ErrAway
+	}
 	ctx, cancel := context.WithTimeout(ctx, readyWait(wait))
 	defer cancel()
-	return m.awaitReady(ctx)
+	err := m.awaitReady(ctx)
+	if err != nil && m.away() != nil {
+		return ErrAway
+	}
+	return err
 }
 
 func (m *Manager) awaitReady(ctx context.Context) error {

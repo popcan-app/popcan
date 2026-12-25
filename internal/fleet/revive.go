@@ -69,7 +69,7 @@ func (m *Manager) revive(ctx context.Context, id string, d devices.Device) {
 		if err == nil {
 			err = m.turnOn(ctx, row)
 		}
-		if err != nil && m.goingDown() {
+		if err != nil && (m.goingDown() || waits(err) && ctx.Err() == nil) {
 			m.uncount(id, r)
 			return
 		}

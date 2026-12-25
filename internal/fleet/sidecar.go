@@ -41,6 +41,12 @@ func (m *Manager) updateSidecar(ctx context.Context, id string, d devices.Device
 			defer mu.Unlock()
 			changed, err = u.UpdateSidecar(ctx, id)
 		}
+		if waits(m.told(err)) {
+			m.mu.Lock()
+			delete(m.checked, id)
+			m.mu.Unlock()
+			return
+		}
 		next := revival{last: now}
 		if err != nil {
 			next.tries = c.tries + 1

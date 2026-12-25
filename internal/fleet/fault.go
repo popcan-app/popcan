@@ -13,7 +13,7 @@ const faultWait = 5 * time.Second
 
 // PhoneFault says why a phone the owner wants on is not up.
 type PhoneFault struct {
-	Code   string   `json:"code,omitempty" enum:"host,engine,refused,memory,exited,silent,download,space" doc:"Absent while the phone is up, at work or turned off by the owner"`
+	Code   string   `json:"code,omitempty" enum:"host,engine,refused,memory,exited,silent,download,space" doc:"Absent while the phone is up, at work or turned off by the owner, and while its machine is away"`
 	Exit   int      `json:"exit,omitempty" doc:"The exit code of the phone's container"`
 	Reason string   `json:"reason,omitempty" doc:"The container engine's own words for not starting it"`
 	Lines  []string `json:"lines" doc:"The last lines the phone's container wrote"`
@@ -26,7 +26,7 @@ func (m *Manager) Fault(ctx context.Context) (PhoneFault, error) {
 	if err != nil {
 		return out, err
 	}
-	if r.State != desiredRunning || !m.idle(r) || m.ready(PhoneID) {
+	if r.State != desiredRunning || !m.idle(r) || m.ready(PhoneID) || m.away() != nil {
 		return out, nil
 	}
 	m.mu.Lock()
@@ -50,6 +50,8 @@ func (m *Manager) Fault(ctx context.Context) (PhoneFault, error) {
 		case errors.Is(err, devices.ErrNotFound):
 		case ctx.Err() != nil:
 			return out, ctx.Err()
+		case waits(err):
+			return out, nil
 		case err != nil:
 			out.Code = "engine"
 			return out, nil

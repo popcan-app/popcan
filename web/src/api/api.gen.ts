@@ -1975,6 +1975,8 @@ export type DeletedOutBody = {
 }
 
 export type Device = {
+  /** Only while the machine the phone is on cannot be asked or takes no orders. The phone itself goes on, and state is what was last known of it */
+  away?: PhoneAway
   /** The phone runs since a moment ago and has not answered yet, as in every start */
   booting?: boolean
   connected: boolean
@@ -3319,6 +3321,8 @@ export type HostPressure = {
 export type ImageUpdate = {
   changed: boolean
   from: string
+  /** The update is not over: the server ends, or the phone's machine is away. It goes on by itself afterwards, or goes on already */
+  goesOn?: boolean
   rolledBack: boolean
   snapshot?: string
   to: string
@@ -4726,6 +4730,13 @@ export type PasswordChangeRequest = {
   next: string
 }
 
+export type PhoneAway = {
+  /** It does not answer, it needs an update of Popcan, another Popcan gives it orders, or the phone was placed somewhere else */
+  code: "line" | "version" | "replaced" | "moved"
+  /** In Unix seconds */
+  since: number
+}
+
 export type PhoneCalendar = {
   account?: string
   /** Why its times are not known in full */
@@ -4767,7 +4778,7 @@ export type PhoneDownload = {
 }
 
 export type PhoneFault = {
-  /** Absent while the phone is up, at work or turned off by the owner */
+  /** Absent while the phone is up, at work or turned off by the owner, and while its machine is away */
   code?: "host" | "engine" | "refused" | "memory" | "exited" | "silent" | "download" | "space"
   /** The exit code of the phone's container */
   exit?: number
