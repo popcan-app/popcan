@@ -15,4 +15,6 @@ The owner's yes covers the site of the link and the site it ended on.
 
 The parts of an opened address that look like a token are hidden from everything agents read for a day (`Opener.Hide`), since the page or the traffic may show them.
 
+`Opener.OpenFor` opens the link of a mail the owner chose in the panel, in a page of its own, by rule 3 alone; a page that ends without `https` or at home is closed.
+
 Not covered: a page that goes on to another site later than 1.5 seconds after it loaded, and addresses the browser passes on the way.

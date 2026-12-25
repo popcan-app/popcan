@@ -135,7 +135,6 @@
 2 github.com/popcan-app/popcan/internal/pagedef
 2 github.com/popcan-app/popcan/internal/scripthost/runner/runnertest
 2 github.com/popcan-app/popcan/internal/scripthost/typecheck
-2 github.com/popcan-app/popcan/internal/smtpin
 2 github.com/popcan-app/popcan/internal/softphone
 2 github.com/popcan-app/popcan/internal/speech/hear
 1 github.com/popcan-app/popcan/internal/agentcli

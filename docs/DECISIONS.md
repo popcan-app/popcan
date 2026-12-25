@@ -3223,6 +3223,22 @@ Decided by the agent on the maintainer's approved plan; the maintainer may revis
 - **Of runs of one second the oldest go first.** Which one was dropped was random, so on a busy page a visitor's run could be gone as soon as it was done.
 - **Not verified**: a real phone and the panel's new parts in a browser.
 
+## 307. Mail is read, searched and sent by agents, and nothing more (2026-12-25, supersedes 40 and most of 46, amends 85, 148, 259, 270 and 277)
+
+Decided by the agent on the maintainer's approved plan; the maintainer may revisit.
+
+Mail in Popcan serves tasks that wait for a code or a link, and agents that search, read and send. It is not a mail program.
+
+- **The mailbox is never changed.** Popcan reads INBOX and Junk over IMAP every 5 minutes, and every 10 seconds while a task waits. Nothing is marked, moved or deleted there.
+- **Text only, for 90 days.** Originals, HTML, images, receipts, folders, unread marks and copies of sent mail are gone, and so are the settings about them. Migration 00360 deletes what was stored for them.
+- **One way in.** Inbound provider webhooks, the SMTP receiver and IMAP push are removed. Mail to an alias domain arrives when a mailbox collects it. The migration deletes webhook mailboxes with their mail and their keys in Stash.
+- **The panel does not write mail.** It has one list with search, a plain-text reader that copies the code and opens the link on the phone, and the set-up of mailboxes. Junk shows in the list with a tag.
+- **Opening the link** is an act of the owner's session. The phone opens it, the server never fetches it, and only `https` to a public address opens.
+- **`mail_send` is a tool**, so an agent no longer needs a skill to write a mail. It follows `agents.send`, the limits and the mailboxes agents may use, like `mail-agent-send` and the skills' `mail.send`.
+- **Services get the same three as ready tools**: `mail_search`, `mail_read` and `mail_send`. The owner can fix the mailbox, the search, the recipients and the subject. A mail counts towards the service's own daily limit; past it the owner is asked, for at most 5 mails of one service key at a time. API clients with plain tools do not get them.
+- **Numbers in order mails.** Without receipt detection, an agent sees `<code N>` for a number in any mail that speaks of signing in, also an order number. Hiding too much was preferred to hiding too little. With "codes and links" agents no longer see receipts.
+- **Rejected: keeping copies of sent mail.** The provider's Sent folder has them when it keeps them; the Inbox and the run show what was sent.
+
 ## 309. The live picture stays on the panel's connection (2026-12-25)
 
 Decided by the agent on measurements; the maintainer may revisit. No code of the product changed.
