@@ -93,11 +93,12 @@ type SharedPage struct {
 	Changed      bool             `json:"changed" doc:"The workspace holds another version than visitors get"`
 	CannotSend   bool             `json:"cannotSend" doc:"The version in the workspace sends mail or SMS, and the owner's answers let nothing out without asking. A visitor's call cannot wait for that, so each such call fails"`
 	Ask          bool             `json:"ask" doc:"The owner is asked before each update. Off, a later version that wants nothing new goes online by itself"`
-	Waiting      string           `json:"waiting,omitempty" enum:"update,rights" doc:"The version in the workspace waits for the owner: update because ask is on, rights because it wants more than was accepted. Visitors get the published one meanwhile"`
+	Waiting      string           `json:"waiting,omitempty" enum:"update,rights" doc:"The version in the workspace waits for the owner: update because ask is on, rights because it wants more than was accepted or newly asks visitors for a password or a card number. Visitors get the published one meanwhile"`
 	NewFunctions []string         `json:"newFunctions" doc:"Functions of the version in the workspace that the published one does not have, or that may do more than there"`
 	Unasked      []string         `json:"unasked" doc:"Bookings of the version in the workspace that go into the calendar without the owner's yes"`
 	NewUnasked   []string         `json:"newUnasked" doc:"Those of unasked that the published version does not have"`
 	SecretFields bool             `json:"secretFields" doc:"Its code has a field for a password or a card number"`
+	NewSecret    bool             `json:"newSecret" doc:"The version in the workspace asks for a password or a card number, and the published one does not ask for that"`
 	Links        []SharedLink     `json:"links"`
 }
 
@@ -213,11 +214,35 @@ func (s *Service) List(ctx context.Context) (SharedPages, error) {
 		if p.Changed {
 			p.NewNeeds, p.NewHosts = more(allRights(public.Functions, public.Hosts), allRights(now.Functions, now.Hosts))
 			p.NewMutates, p.NewFunctions, p.NewUnasked = newMutates(public.Functions, now.Functions), public.newFunctions(now), public.newUnasked(now)
-			p.Waiting = waits(p.Ask, public.covers(now))
+			if p.SecretFields {
+				if p.NewSecret, err = s.newSecret(ctx, r.Name, r.PublishedVersion); err != nil {
+					return out, err
+				}
+			}
+			p.Waiting = waits(p.Ask, public.covers(now) && !p.NewSecret)
 		}
 		out.Pages = append(out.Pages, p)
 	}
 	return out, nil
+}
+
+func (s *Service) newSecret(ctx context.Context, name, published string) (bool, error) {
+	p, err := s.page(ctx, name)
+	if err != nil {
+		return false, err
+	}
+	script, err := s.d.Q.PublishedScript(ctx, db.PublishedScriptParams{Name: name, Version: published})
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, ErrStorage
+	}
+	fresh, err := asksNew(p, script)
+	if err != nil {
+		return false, ErrStorage
+	}
+	return fresh, nil
 }
 
 // cannotSend says that a page has functions that send and the owner's answers stop every message of theirs.

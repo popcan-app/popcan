@@ -29,6 +29,7 @@ const page: SharedPage = {
   unasked: [],
   newUnasked: [],
   secretFields: false,
+  newSecret: false,
   previewed: true,
   changed: false,
   cannotSend: false,

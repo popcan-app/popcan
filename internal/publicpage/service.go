@@ -93,6 +93,11 @@ type Page struct {
 	BuiltAt time.Time
 }
 
+const (
+	SecretPassword = "password"
+	SecretCard     = "card"
+)
+
 type built struct {
 	page     Page
 	problems []scripthost.Problem
@@ -223,6 +228,21 @@ func (s *Service) Get(ctx context.Context, name string) (Page, error) {
 
 // secretFields finds what a browser fills with a password or a card, in JSX and in props written as an object.
 var secretFields = regexp.MustCompile("(?i)\\btype[\"']?\\s*[=:]\\s*\\{?\\s*[\"'`]password[\"'`]|((current|new)-password|cc-(number|csc|exp))\\b")
+
+// SecretKinds are what a page's source or script asks a visitor for: a password, a card.
+func SecretKinds(code string) []string {
+	out := []string{}
+	for _, m := range secretFields.FindAllStringSubmatch(code, -1) {
+		kind := SecretPassword
+		if strings.HasPrefix(strings.ToLower(m[1]), "cc-") {
+			kind = SecretCard
+		}
+		if !slices.Contains(out, kind) {
+			out = append(out, kind)
+		}
+	}
+	return out
+}
 
 func broken(ps []scripthost.Problem) bool {
 	return slices.ContainsFunc(ps, func(p scripthost.Problem) bool { return p.Severity == scripthost.SeverityError })

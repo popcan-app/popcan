@@ -20,7 +20,7 @@ func (d pageDesk) Ask(ctx context.Context, page, title, waits string) (string, e
 	}
 	head, body := "An update of a shared page is ready: "+title, "You asked to see each update first. Visitors keep the version you published until you put this one online."
 	if waits == publish.WaitsRights {
-		head, body = "A shared page wants more rights: "+title, "Its new version may do more than you accepted. Visitors keep the version you published until you decide."
+		head, body = "A shared page wants more rights: "+title, "Its new version may do more than you accepted, or asks visitors for a password or a card number. Visitors keep the version you published until you decide."
 	}
 	return in.Post(context.WithoutCancel(ctx), inbox.Message{Kind: inbox.KindMessage, Source: "system", Sender: "Shared pages", SenderKey: sharedPageSender + page, Title: head, Body: body})
 }

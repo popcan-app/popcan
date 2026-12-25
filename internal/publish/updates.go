@@ -77,6 +77,39 @@ func (had allowed) covers(now allowed) bool {
 	return len(needs)+len(hosts)+len(newMutates(had.Functions, now.Functions))+len(had.newFunctions(now))+len(had.newUnasked(now)) == 0
 }
 
+// asksNew says that a version asks visitors for a password or a card number and the published one, whose packed script is
+// given, did not ask for that. The scripts are compared, because the published copy keeps nothing else to tell by.
+func asksNew(p publicpage.Page, published []byte) (bool, error) {
+	if !p.SecretFields {
+		return false, nil
+	}
+	script, err := unpack(published)
+	if err != nil {
+		return false, err
+	}
+	had := publicpage.SecretKinds(string(script))
+	if len(had) == 0 {
+		return true, nil
+	}
+	return slices.ContainsFunc(publicpage.SecretKinds(p.Browser), func(kind string) bool { return !slices.Contains(had, kind) }), nil
+}
+
+func coveredBy(ctx context.Context, q *db.Queries, was db.PublishedStateRow, p publicpage.Page) (bool, error) {
+	had, err := allowedOf(was.Functions, was.Hosts, was.Bookings)
+	if err != nil || !had.covers(wants(p)) {
+		return false, err
+	}
+	if !p.SecretFields {
+		return true, nil
+	}
+	script, err := q.PublishedScript(ctx, db.PublishedScriptParams{Name: p.Name, Version: was.Version})
+	if err != nil {
+		return false, err
+	}
+	fresh, err := asksNew(p, script)
+	return !fresh, err
+}
+
 func waits(ask, covered bool) string {
 	switch {
 	case !covered:
@@ -121,11 +154,11 @@ func (s *Service) follow(ctx context.Context, name string, changed bool) error {
 		if was, err = q.PublishedState(ctx, name); err != nil || !changed {
 			return err
 		}
-		had, err := allowedOf(was.Functions, was.Hosts, was.Bookings)
+		covered, err := coveredBy(ctx, q, was, p)
 		if err != nil {
 			return err
 		}
-		if waiting = waits(was.Ask == 1, had.covers(wants(p))); waiting != "" {
+		if waiting = waits(was.Ask == 1, covered); waiting != "" {
 			return nil
 		}
 		row.Ask = was.Ask
@@ -228,11 +261,11 @@ func (s *Service) SetAsk(ctx context.Context, name string, ask bool, version str
 		if err != nil {
 			return err
 		}
-		had, err := allowedOf(was.Functions, was.Hosts, was.Bookings)
+		covered, err := coveredBy(ctx, q, was, p)
 		if err != nil {
 			return err
 		}
-		if ask || was.Version == p.Version || !had.covers(wants(p)) {
+		if ask || was.Version == p.Version || !covered {
 			_, err = q.SetPageAsk(ctx, db.SetPageAskParams{Ask: flag(ask), Name: name})
 			return err
 		}

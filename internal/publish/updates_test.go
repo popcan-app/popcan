@@ -249,3 +249,57 @@ func TestABrokenBuildLeavesThePageAsItIs(t *testing.T) {
 	_ = pages.Keep(t.Context(), map[string]string{"poll": "does not build"})
 	e.shows(link, "v2")
 }
+
+func (e *env) fields(version, script string) {
+	e.t.Helper()
+	secret := int64(0)
+	if len(publicpage.SecretKinds(script)) > 0 {
+		secret = 1
+	}
+	err := e.q.PutPublicPage(e.t.Context(), db.PutPublicPageParams{
+		Name: "poll", Version: version, Title: "Title " + version, Description: "About <it>", Functions: "[]", Bookings: "{}", Hosts: "[]",
+		Shared: "[]", Browser: script, Server: "SERVER HALF", SecretFields: secret, BuiltAt: 1,
+	})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func TestAVersionThatNewlyAsksForAPasswordOrACardWaitsOnce(t *testing.T) {
+	t.Parallel()
+	const password, card = `h("input",{type:"password"})`, `h("input",{autoComplete:"cc-number"})`
+	e := newEnv(t)
+	e.fields("v1", `h("input",{type:"text"})`)
+	e.publish("poll", "v1", readable("poll"))
+	online := func(want string) {
+		t.Helper()
+		e.follow()
+		if n, err := e.q.PublishedState(t.Context(), "poll"); err != nil || n.Version != want {
+			t.Fatalf("%s is online, not %s: %v", n.Version, want, err)
+		}
+	}
+
+	e.fields("v2", password)
+	online("v1")
+	if p := e.only(); !p.NewSecret || p.Waiting != publish.WaitsRights || !slices.Equal(e.desk.asked, []string{"poll rights"}) {
+		t.Fatalf("%+v %v", p, e.desk.asked)
+	}
+	if err := e.svc.SetAsk(t.Context(), "poll", false, "v2"); err != nil {
+		t.Fatal(err)
+	}
+	online("v1")
+	e.publish("poll", "v2", nil)
+	if p := e.only(); p.NewSecret || p.Waiting != "" {
+		t.Fatalf("%+v", p)
+	}
+
+	e.fields("v3", password+";more()")
+	online("v3")
+	e.fields("v4", password+card)
+	online("v3")
+	e.fields("v5", `h("p",{})`)
+	online("v5")
+	if p := e.only(); p.NewSecret || p.Waiting != "" {
+		t.Fatalf("%+v", p)
+	}
+}
