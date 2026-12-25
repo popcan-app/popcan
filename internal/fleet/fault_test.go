@@ -106,6 +106,24 @@ func TestAPhoneThatIsAboutToStartHasNoFault(t *testing.T) {
 	}
 }
 
+func TestADownloadThatFailedIsTheReasonAtOnce(t *testing.T) {
+	t.Parallel()
+	for code, want := range map[string]string{"failed": "download", "space": "space"} {
+		e := newEnv(t)
+		e.m.p = &faulty{Provider: e.p, err: devices.ErrNotFound}
+		if _, err := e.m.EnsurePhone(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.m.setDesired(t.Context(), desiredRunning); err != nil {
+			t.Fatal(err)
+		}
+		e.m.download = &PhoneDownload{State: DownloadFailed, Code: code}
+		if f, err := e.m.Fault(t.Context()); err != nil || f.Code != want {
+			t.Fatalf("%s: %+v %v", code, f, err)
+		}
+	}
+}
+
 // slow looks at the fault while the phone is made of an image that has just arrived.
 type slow struct {
 	*fake.Provider

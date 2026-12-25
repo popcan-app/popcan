@@ -31,6 +31,11 @@ func (m *Manager) Fault(ctx context.Context) (PhoneFault, error) {
 	}
 	m.mu.Lock()
 	failed, fetching := m.startErr, m.stopFetch != nil
+	if d := m.download; failed == nil && d != nil && d.State == DownloadFailed {
+		if failed = devices.ErrDownload; d.Code == "space" {
+			failed = devices.ErrDiskFull
+		}
+	}
 	m.mu.Unlock()
 	if fetching {
 		return out, nil
