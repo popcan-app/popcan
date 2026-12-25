@@ -2956,3 +2956,15 @@ Decided by the agent on the maintainer's approved plan; the maintainer may revis
 - **Ports are published on IPv4 addresses.** Without an address Podman 6 also listens on IPv6, but has nothing there to pass a connection on to, so it was accepted and hung, in Lima's forwards too. Now it is refused, and a browser takes IPv4.
 - **Measured** in a Lima VM on arm64 (4 CPUs, 6 GiB, 25 GiB) from Alpine's `3.25.1-aarch64-cloudinit-metal`, with the published images. One run of the Lima file took 88 s from nothing to a server that answers, its restart included; the cloud-init file, given to cloud-init in a fresh VM, did the same. An encrypted backup of one server was restored on a second, new machine: the owner, the password and an API token of the first worked there, and the phone started. Ten of ten restarts brought the server and the phone's picture back, in 24 to 49 s from the restart on a Mac with a load of up to about 50 and in 87 to 196 s with more.
 - **Not verified**: the job on Alpine in CI and `scripts/host-vm.sh`, which need a runner with KVM; amd64 with GRUB or extlinux; user data given by a provider; a machine of 2 GiB.
+
+## 293. The other list pages in one column, and tests that cost less (2026-12-25, amends 253, 284, 285)
+
+Decided by the agent on the maintainer's approved plan; the maintainer may revisit.
+
+- **Agent, Agent data, Apps data, Calendar, Files, Skills and Tasks show one column at a time** when the page itself is narrower than 48rem, with the kit's `PhoneLayout` as in 285. Agent, Calendar and Files start at the content, with a named way to the list (Chats, Now and next, Storage), because that is what the owner came for. The others start at the list. An address with a task or a skill in it opens that one.
+- **The calendar's week and month keep seven columns.** Rejected: fewer days on a narrow screen, because the day and the agenda already show that. The accessibility statement names them as the columns that are left.
+- **A message of the chat is drawn again only when it changed.** The kit compares the message, so the panel hands over the same object for a message that stayed the same.
+- **Text on coloured cards reaches 4.5:1**: the kit made its green, orange, sky and gold darker and settles the ground of every card for its ink.
+- **The time limits of drawing a widget belong to the renderer**, not to the package. Tests of hostile input give it five minutes, so a busy computer cannot refuse for the wrong reason, and a test of its own shows that a layout which takes too long is stopped.
+- **Tests of migrations share one run** and start from copies of its database at each version. They do not run side by side: SQLite's allocator has one lock, and it was no faster. The same was measured for the WireGuard tests, which stay as they were.
+- **Noise in pictures of tests comes from ChaCha8 and is stored uncompressed.** The pictures stay above the limits they are made for.
