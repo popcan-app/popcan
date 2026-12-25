@@ -18,7 +18,7 @@ func TestHostErrorsKeepTheirClassAndText(t *testing.T) {
 		class string
 		text  string
 	}{
-		{fmt.Errorf("%w: api.example.com did not answer in time", agenttools.ErrUnavailable), ClassTransient, "agenttools: unavailable"},
+		{fmt.Errorf("%w: api.example.com did not answer in time", agenttools.ErrUnavailable), ClassTransient, "agenttools: unavailable: api.example.com did not answer in time"},
 		{errors.Join(agenttools.ErrUnavailable, errors.New("slots: display lost")), ClassTransient, "agenttools: unavailable"},
 		{agenttools.ErrNotFound, "", "agenttools: not found"},
 		{agenttools.ErrDenied, "", ""},
