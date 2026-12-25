@@ -157,6 +157,9 @@ func newAutoBench(t *testing.T) *autoBench {
 		"devices.uplinkNetwork": "popcan-it-uplink",
 		"agent.consent":         "true",
 		"agent.enabled":         "true",
+		"agents.signIn":         "saved",
+		"agents.send":           "limit",
+		"agents.delete":         "yes",
 	} {
 		if v != "" {
 			s.ok(t, http.MethodPut, "/api/v1/settings/"+k, `{"value":`+strconv.Quote(v)+`}`, nil)

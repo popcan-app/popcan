@@ -325,7 +325,6 @@ func TestITExternalAgent(t *testing.T) {
 	for _, k := range []string{"agent.enabled", "agent.consent"} {
 		s.ok(t, http.MethodPut, "/api/v1/settings/"+k, `{"value":"true"}`, nil)
 	}
-	s.ok(t, http.MethodPut, "/api/v1/settings/agents.send", `{"value":"false"}`, nil)
 	var conn agent.ModelConnection
 	s.ok(t, http.MethodPost, "/api/v1/agent/externals/claude", `{}`, &conn)
 	defer func() { _ = a.Agents.External.Reset(t.Context()) }()
