@@ -54,7 +54,8 @@ func waits(sk skills.Skill) bool {
 }
 
 // Sync brings the services made from services/<name>/ up to what the owner approved. A tool whose new version waits
-// for the owner stays as it was approved, and so does one that a version not approved yet leaves out.
+// for the owner stays as it was approved, and so does one that a version not approved yet leaves out. A service whose code
+// cannot be read keeps its address and keys.
 func (s *Service) Sync(ctx context.Context) error {
 	if s.d.Files == nil {
 		return nil
@@ -75,7 +76,7 @@ func (s *Service) Sync(ctx context.Context) error {
 			continue
 		}
 		i := slices.IndexFunc(all, func(sk skills.Skill) bool { return sk.Slug == r.Module })
-		if i >= 0 && (all[i].Meta.Service != nil || waits(all[i])) {
+		if i >= 0 && (all[i].Meta.Service != nil || len(all[i].Functions) == 0 || waits(all[i])) {
 			continue
 		}
 		failed = append(failed, s.drop(ctx, r))
@@ -190,15 +191,8 @@ func (s *Service) checkView(r db.McpService, sk skills.Skill) *McpServiceCheck {
 	}
 	return &McpServiceCheck{
 		Tool: sk.Meta.Service.Check.Tool, At: r.CheckedAt, OK: r.CheckedAt > 0 && r.CheckError == "", Error: r.CheckError, Run: r.CheckRun,
-		Next: nextCheck(r).Unix(),
+		Next: max(r.CheckNext, r.CreatedAt),
 	}
-}
-
-func nextCheck(r db.McpService) time.Time {
-	if r.CheckedAt == 0 {
-		return time.Unix(r.CreatedAt, 0)
-	}
-	return time.Unix(r.CheckedAt, 0).Add(CheckEvery)
 }
 
 // CheckDue makes the daily call of every service that is due. The run is Popcan's own, so one that breaks is repaired
@@ -212,7 +206,7 @@ func (s *Service) CheckDue(ctx context.Context) error {
 		return ErrStorage
 	}
 	rows = slices.DeleteFunc(rows, func(r db.McpService) bool {
-		return r.Module == "" || r.Enabled != 1 || nextCheck(r).After(s.d.Now())
+		return r.Module == "" || r.Enabled != 1 || r.CheckNext > s.d.Now().Unix()
 	})
 	if len(rows) == 0 {
 		return nil
@@ -251,20 +245,22 @@ func (s *Service) check(ctx context.Context, r db.McpService, c skills.ServiceCh
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	at, problem := s.d.Now(), ""
+	at, every, problem := s.d.Now(), CheckEvery, ""
 	switch {
 	case err != nil:
-		at, problem = at.Add(checkAgain-CheckEvery), "the check could not start"
+		every, problem = checkAgain, "the check could not start"
 	case run.Status == runs.StatusDone:
 	case run.Status == runs.StatusQueued || run.Status == runs.StatusRunning:
 		problem = "the check did not end in time"
+	case run.Status == runs.StatusWaiting:
+		problem = "the check waits for the owner"
 	default:
-		problem = textcap.Line(failure(run.Failure, run.Error), maxProblem)
+		problem = textcap.Line(failure(run.Failure, run.Error, false), maxProblem)
 		if run.Failure != nil && run.Failure.Class == skills.ClassTransient {
-			at = at.Add(checkAgain - CheckEvery)
+			every = checkAgain
 		}
 	}
-	if s.d.Q.PutMCPServiceCheck(ctx, db.PutMCPServiceCheckParams{CheckedAt: at.Unix(), CheckRun: run.ID, CheckError: problem, ID: r.ID}) != nil {
+	if s.d.Q.PutMCPServiceCheck(ctx, db.PutMCPServiceCheckParams{CheckedAt: at.Unix(), CheckRun: run.ID, CheckError: problem, CheckNext: at.Add(every).Unix(), ID: r.ID}) != nil {
 		return ErrStorage
 	}
 	return nil

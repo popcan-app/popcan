@@ -799,6 +799,7 @@ type McpService struct {
 	CheckedAt   int64
 	CheckRun    string
 	CheckError  string
+	CheckNext   int64
 }
 
 type McpServiceKey struct {

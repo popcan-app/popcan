@@ -18,7 +18,7 @@ MCP services of the owner: each has an address `/mcp/<name>`, a closed list of t
 `files.go` keeps a service for every skill in `services/<name>/` (DECISIONS 291). The columns `module` and `check_*` of `mcp_services` are its own.
 
 - `Sync` runs after every approval, landing and deletion and once at the start. A service gets its address with the first approved tool. Title, description, tools and rights follow the approved code. What waits for the owner stays as it was approved.
-- `PUT` changes only `enabled` and `limits`; a list of tools and `DELETE` are answered with 409. The service and its keys go when the skill is deleted.
+- `PUT` changes only `enabled` and `limits`; a list of tools and `DELETE` are answered with 409. The service and its keys go when the skill is deleted; one whose code cannot be read keeps them.
 - `CheckDue` calls the tool the code names in `check`, once a day while the service is on. `check` in the API holds the last outcome.
 - `failure` turns the kind of a failure into words a program can act on.
 

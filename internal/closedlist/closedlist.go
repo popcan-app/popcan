@@ -112,6 +112,8 @@ type Answer struct {
 	Run    string
 	Result json.RawMessage
 	Error  string
+	// Function is the reference of the function that ran.
+	Function string
 	// Failure says what kind of failure it was; its details are the owner's.
 	Failure *skills.Failure
 }
@@ -325,7 +327,7 @@ func (s *Service) follow(ctx context.Context, r runs.SkillRun, max time.Duration
 		case active(r) && time.Until(end) > 0 && ctx.Err() == nil:
 			r, err = s.d.Runs.Wait(ctx, r.ID, time.Until(end))
 		default:
-			return Answer{Status: r.Status, Run: r.ID, Result: r.Result, Error: r.Error, Failure: r.Failure}, nil
+			return Answer{Status: r.Status, Run: r.ID, Result: r.Result, Error: r.Error, Function: r.Ref, Failure: r.Failure}, nil
 		}
 		if err != nil {
 			return Answer{}, err

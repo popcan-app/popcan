@@ -180,7 +180,7 @@ func TestTheDailyCheck(t *testing.T) {
 	look(1)
 	w.now = w.now.Add(CheckEvery)
 	sh.end = runs.SkillRun{Status: runs.StatusFailed, Error: "boom", Failure: &skills.Failure{Kind: "error", Class: skills.ClassTransient, Host: "library.example.com"}}
-	if c := look(2); c.OK || !strings.Contains(c.Error, "library.example.com does not answer now") || c.Next != w.now.Add(time.Hour).Unix() {
+	if c := look(2); c.OK || !strings.Contains(c.Error, "library.example.com does not answer now") || c.At != w.now.Unix() || c.Next != w.now.Add(time.Hour).Unix() {
 		t.Fatalf("%+v", c)
 	}
 	w.now = w.now.Add(time.Hour)
@@ -200,11 +200,40 @@ func TestAFailureTellsAProgramWhatToDo(t *testing.T) {
 		"no longer fits":   {Kind: scripthost.FailReturn, Class: skills.ClassBreak},
 		"the shop is shut": {Kind: "error", Class: skills.ClassBreak},
 	} {
-		if got := failure(f, "the shop is shut"); !strings.Contains(got, want) {
+		if got := failure(f, "the shop is shut", false); !strings.Contains(got, want) {
 			t.Errorf("%q has no %q", got, want)
 		}
 	}
-	if failure(nil, "") != "the tool failed" || failure(nil, "x") != "x" {
+	if failure(nil, "", false) != "the tool failed" || failure(nil, "x", false) != "x" {
 		t.Fatal("a failure without a kind lost its words")
+	}
+}
+
+func TestAProgramIsNotToldToRepeatAChange(t *testing.T) {
+	t.Parallel()
+	f := &skills.Failure{Kind: "error", Class: skills.ClassTransient}
+	if got := failure(f, "", true); strings.Contains(got, "in a few minutes") || !strings.Contains(got, "may have been made") {
+		t.Fatal(got)
+	}
+}
+
+func TestAServiceWhoseCodeCannotBeReadKeepsItsKeys(t *testing.T) {
+	t.Parallel()
+	s, w, sh := openFiles(t, fileService(toolFn("search", skills.StatusApproved)))
+	ctx := t.Context()
+	if err := s.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.CreateKey(ctx, "city", "Claude"); err != nil {
+		t.Fatal(err)
+	}
+	delete(w.grants, "city#search")
+	sh.list = []skills.Skill{{Slug: "city", Meta: skills.Meta{Name: "city"}}}
+	if err := s.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	v, err := s.Get(ctx, "city")
+	if err != nil || len(v.Keys) != 1 || names(v) != "search:waiting" {
+		t.Fatalf("%+v %v", v, err)
 	}
 }

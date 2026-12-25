@@ -57,7 +57,8 @@ func (d *Door) Call(ctx context.Context, name string, args json.RawMessage) (too
 	if err != nil {
 		return toolbox.Result{Text: message(err)}, true
 	}
-	return answer(a)
+	changes := slices.ContainsFunc(d.c.Tools, func(t closedlist.Tool) bool { return t.Mutates && t.Function != "" && t.Function == a.Function })
+	return answer(a, changes)
 }
 
 func (d *Door) wait(ctx context.Context, args json.RawMessage) (closedlist.Answer, error) {
@@ -75,7 +76,7 @@ func (d *Door) wait(ctx context.Context, args json.RawMessage) (closedlist.Answe
 	return d.lists.Wait(ctx, d.c, in.Run, wait)
 }
 
-func answer(a closedlist.Answer) (toolbox.Result, bool) {
+func answer(a closedlist.Answer, changes bool) (toolbox.Result, bool) {
 	switch a.Status {
 	case runs.StatusDone:
 		if len(a.Result) == 0 {
@@ -90,11 +91,11 @@ func answer(a closedlist.Answer) (toolbox.Result, bool) {
 		b, _ := json.Marshal(map[string]string{"run": a.Run, "status": a.Status, "next": next})
 		return toolbox.Result{Text: string(b)}, false
 	}
-	return toolbox.Result{Text: failure(a.Failure, a.Error)}, true
+	return toolbox.Result{Text: failure(a.Failure, a.Error, changes)}, true
 }
 
 // failure says in words what a program can do about a failed run.
-func failure(f *skills.Failure, text string) string {
+func failure(f *skills.Failure, text string, changes bool) string {
 	switch {
 	case text == "" && f == nil:
 		return "the tool failed"
@@ -106,6 +107,9 @@ func failure(f *skills.Failure, text string) string {
 		where := "what this tool asks"
 		if f.Host != "" {
 			where = f.Host
+		}
+		if changes {
+			return where + " does not answer now; the change may have been made all the same, so look before you try again"
 		}
 		return where + " does not answer now; try again in a few minutes"
 	case text == "":
