@@ -2,6 +2,7 @@ package app
 
 import (
 	"net/http"
+	"slices"
 	"testing"
 
 	"github.com/popcan-app/popcan/internal/agent"
@@ -49,11 +50,11 @@ func TestTheListOfTasksKeepsWhatStillGoesOn(t *testing.T) {
 	got := latest([]shell.RecentTask{
 		{ID: "old", State: "waiting", At: 1}, {ID: "a", State: "done", At: 5}, {ID: "b", State: "failed", At: 7}, {ID: "c", State: "live", At: 6},
 	}, 3)
-	var ids string
+	ids := make([]string, 0, len(got))
 	for _, x := range got {
-		ids += x.ID + " "
+		ids = append(ids, x.ID)
 	}
-	if ids != "b c old " {
+	if !slices.Equal(ids, []string{"b", "c", "old"}) {
 		t.Fatal(ids)
 	}
 	if len(latest(nil, 3)) != 0 {
