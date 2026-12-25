@@ -154,6 +154,9 @@ func askerOf(r db.InboxItem) InboxAsker {
 			if k.prefix == "token-" {
 				id = strings.Replace(id, "tok-", "tok_", 1)
 			}
+			if k.kind == "program" && !strings.HasPrefix(id, "tok_") {
+				return InboxAsker{Kind: "agent", ID: id}
+			}
 			return InboxAsker{Kind: k.kind, ID: id}
 		}
 	}

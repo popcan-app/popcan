@@ -165,6 +165,7 @@ func TestAnAskerIsNamedByItsKey(t *testing.T) {
 		"agent:token-tok-1":   {Kind: "program", ID: "tok_1"},
 		"agent:agent:builtin": {Kind: "agent", ID: "builtin"},
 		"mail:token:tok_1":    {Kind: "program", ID: "tok_1"},
+		"mail:token:builtin":  {Kind: "agent", ID: "builtin"},
 		"mail:Assistant":      {Kind: "agent"},
 		"numbers:token:tok_1": {Kind: "program", ID: "tok_1"},
 		"numbers:token:":      {Kind: "agent"},

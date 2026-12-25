@@ -104,6 +104,9 @@ func (s *Service) askToSend(ctx context.Context, v Viewer, l db.TelLine, to, tex
 		return SmsSendResult{}, err
 	}
 	m := message(l, to, text)
+	if name, err := s.st.Q.MailTokenName(ctx, token); err == nil && name != "" {
+		m.Sender = name
+	}
 	t, err := s.approvals.RequestApproval(ctx, inbox.ApprovalRequest{
 		Asker: Asker, Ref: id, Sender: m.Sender, SenderKey: "numbers:token:" + token,
 		Title: m.Title, Body: m.Body, Details: m.Details, TTL: pendingTTL, Limit: pass.Stop, TaskID: pass.Task, GrantKey: pass.Grant,

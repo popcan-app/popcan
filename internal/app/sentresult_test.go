@@ -60,7 +60,7 @@ func TestTheResultOfADirectMessageComesBackToItsRequest(t *testing.T) {
 		e.sms.fail(fail)
 		it := e.answer(inbox.AllowOnce)
 		got := e.result(it.ID)
-		if it.To != "+15550142" || fail == nil && (got.State != inbox.ResultDone || got.Thread == "") || fail != nil && (got.State != inbox.ResultFailed || got.Reason == "") {
+		if it.To != "+15550142" || it.Sender != "Claude" || it.Asker.Kind != "program" || fail == nil && (got.State != inbox.ResultDone || got.Thread == "") || fail != nil && (got.State != inbox.ResultFailed || got.Reason == "") {
 			t.Fatalf("%+v %+v", it, got)
 		}
 	}
