@@ -47,7 +47,7 @@ func TestAFunctionThatOnlySendsIsToldApart(t *testing.T) {
 		}
 		return out
 	}
-	if got := sends(`[{"name":"write","needs":["mail.send","notify"],"mutates":true},{"name":"keep","needs":["mail.send","db"],"mutates":true},{"name":"book","needs":["sms.send","calendar.book"],"mutates":true},{"name":"vote","needs":["db"],"mutates":true},{"name":"read","needs":["db"]}]`); !slices.Equal(got, []bool{true, false, false, false, false}) {
+	if got := sends(`[{"name":"write","needs":["mail.send","notify"],"mutates":true},{"name":"keep","needs":["mail.send","db"],"mutates":true},{"name":"book","needs":["sms.send","calendar.book"],"mutates":true},{"name":"vote","needs":["db"],"mutates":true},{"name":"read","needs":["db"]},{"name":"post","needs":["mail.send","net"],"mutates":true}]`); !slices.Equal(got, []bool{true, false, false, false, false, false}) {
 		t.Errorf("%v", got)
 	}
 }
@@ -55,11 +55,11 @@ func TestAFunctionThatOnlySendsIsToldApart(t *testing.T) {
 func TestASenderThatStartsToChangeDataIsNamed(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	e.functions("contact", "v1", `[{"name":"write","needs":["mail.send"],"mutates":true},{"name":"vote","needs":["db"],"mutates":true}]`, `[]`)
+	e.functions("contact", "v1", `[{"name":"write","needs":["mail.send"],"mutates":true},{"name":"post","needs":["mail.send"],"mutates":true},{"name":"vote","needs":["db"],"mutates":true}]`, `[]`)
 	e.publish("contact", "v1", nil)
-	e.functions("contact", "v2", `[{"name":"write","needs":["mail.send","db"],"mutates":true},{"name":"vote","needs":["db"],"mutates":true}]`, `[]`)
+	e.functions("contact", "v2", `[{"name":"write","needs":["mail.send","db"],"mutates":true},{"name":"post","needs":["mail.send","net"],"mutates":true},{"name":"vote","needs":["db"],"mutates":true}]`, `[]`)
 	l, err := e.svc.List(t.Context())
-	if err != nil || !slices.Equal(l.Pages[0].NewMutates, []string{"write"}) {
+	if err != nil || !slices.Equal(l.Pages[0].NewMutates, []string{"write", "post"}) {
 		t.Fatalf("%+v %v", l.Pages, err)
 	}
 }

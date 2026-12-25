@@ -64,7 +64,7 @@ type SharedFunction struct {
 	Needs   []string `json:"needs"`
 	Hosts   []string `json:"hosts" doc:"The sites it may reach"`
 	Mutates bool     `json:"mutates"`
-	Sends   bool     `json:"sends" doc:"It counts as mutates only because it sends messages: it may not write anything the page keeps"`
+	Sends   bool     `json:"sends" doc:"It counts as mutates only because it sends messages: it may not write anything the page keeps and reaches no site"`
 }
 
 type SharedLink struct {
