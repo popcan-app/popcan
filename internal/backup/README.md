@@ -11,7 +11,7 @@ A server backup is an encrypted gzip tar in `$POPCAN_DATA/backups/<id>.tar.gz` (
 - `agentdata/...`, `storage/...`, `appfiles/...`: what skills declared for backups (DECISIONS 150), see below;
 - `manifest.json`: format 2 (no other is read), id, time, version, parts, and `contents`. An archive never holds the phone.
 
-A phone backup (`CreatePhone`, trigger `before-update`) is the phone's snapshot (`phoneOnly: true`) and no archive; its `label` is `image` or `app:<package>` (a closed shape, `ValidLabel`). `Devices.SnapshotPhone` stops the phone for the copy when it runs, starts it again and waits until it reconnects; a failed copy fails the backup, which fails the update it was taken for. A finished copy is kept, and answered beside the error, when only the start afterwards was slow.
+A phone backup (`CreatePhone`, trigger `before-update`) is the phone's snapshot (`phoneOnly: true`) and no archive; before a system update `fleet.UpdateImage` makes the copy and this one is not taken; its `label` is `image` or `app:<package>` (a closed shape, `ValidLabel`). `Devices.SnapshotPhone` stops the phone for the copy when it runs, starts it again and waits until it reconnects; a failed copy fails the backup, which fails the update it was taken for. A finished copy is kept, and answered beside the error, when only the start afterwards was slow.
 
 The weekly copy of the phone (`CreateWeekly`, trigger `weekly`, DECISIONS 274) is such a backup too. `WeeklyDue` says when the last good one is six days old. One is kept, apart from the copies before updates, and the old one goes only after the new one is there; pinned ones stay. `Status.phoneCopy` is the time of the newest copy of the phone of either kind.
 

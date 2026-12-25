@@ -296,11 +296,6 @@ func (a *App) upkeepPhoneImage(ctx context.Context) (upkeep.Outcome, error) {
 		return upkeep.Outcome{Status: upkeep.Skipped, Code: codeBusy}, nil
 	}
 	restart := upkeep.Beyond(ctx)
-	if err := a.backupBeforeUpdate(restart, "image"); errors.Is(err, fleet.ErrNoSpace) {
-		return upkeep.Outcome{Status: upkeep.Skipped, Code: codeNoSpace}, nil
-	} else if err != nil {
-		return upkeep.Outcome{}, err
-	}
 	if _, err := a.Fleet.UpdateImage(restart, 0); err != nil {
 		if errors.Is(err, fleet.ErrNoSpace) {
 			return upkeep.Outcome{Status: upkeep.Skipped, Code: codeNoSpace}, nil

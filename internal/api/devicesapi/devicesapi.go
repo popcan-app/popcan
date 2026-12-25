@@ -39,11 +39,8 @@ type Permissions interface {
 	Kick()
 }
 
-type BeforeUpdate func(ctx context.Context, what string) error
-
 type Handler struct {
 	m           *fleet.Manager
-	before      BeforeUpdate
 	fwd         Forwarding
 	health      time.Duration
 	log         *slog.Logger
@@ -83,7 +80,6 @@ type Options struct {
 	Log           *slog.Logger
 	Policy        Policy
 	AppForwarding AppForwarding
-	BeforeUpdate  BeforeUpdate
 	Browsers      Browsers
 	Permissions   Permissions
 	// Touch may refuse an input of an open stream; text goes to whatever has the focus.
@@ -124,18 +120,6 @@ type Options struct {
 	Voice Voice
 }
 
-func (h *Handler) beforeUpdate(ctx context.Context, what string) error {
-	if h.before == nil {
-		return nil
-	}
-	if err := h.before(ctx, what); errors.Is(err, fleet.ErrNoSpace) {
-		return Err(err)
-	} else if err != nil {
-		return huma.Error409Conflict("the backup before the update failed")
-	}
-	return nil
-}
-
 func Register(s *api.Server, m *fleet.Manager, o Options) *Handler {
 	if o.MaxStreams <= 0 {
 		o.MaxStreams = 4
@@ -145,7 +129,7 @@ func Register(s *api.Server, m *fleet.Manager, o Options) *Handler {
 	}
 	s.PrefixSchemas(reflect.TypeFor[deviceapi.Display]().PkgPath(), "Device")
 	s.PrefixSchemas(reflect.TypeFor[Handler]().PkgPath(), "Device")
-	h := &Handler{m: m, fwd: o.Forwarding, health: o.UpdateHealth, log: o.Log, streams: newLimiter(o.MaxStreams), policy: o.Policy, forwarding: o.AppForwarding, before: o.BeforeUpdate, browsers: o.Browsers, perms: o.Permissions, uninstalled: o.Uninstalled, secrets: o.Secrets, copied: o.Copied, switched: o.Switched, touch: o.Touch, used: o.Used, holder: o.Holder, present: o.Present, excluded: o.Excluded, notice: o.Notice, a11yOn: o.A11yOn, readingOff: o.ReadingOff, repair: o.Repair, reader: o.Reader, code: o.Code, voice: o.Voice, as: o.As, a11ySubs: map[int]int{}, rates: o.FrameRates}
+	h := &Handler{m: m, fwd: o.Forwarding, health: o.UpdateHealth, log: o.Log, streams: newLimiter(o.MaxStreams), policy: o.Policy, forwarding: o.AppForwarding, browsers: o.Browsers, perms: o.Permissions, uninstalled: o.Uninstalled, secrets: o.Secrets, copied: o.Copied, switched: o.Switched, touch: o.Touch, used: o.Used, holder: o.Holder, present: o.Present, excluded: o.Excluded, notice: o.Notice, a11yOn: o.A11yOn, readingOff: o.ReadingOff, repair: o.Repair, reader: o.Reader, code: o.Code, voice: o.Voice, as: o.As, a11ySubs: map[int]int{}, rates: o.FrameRates}
 	h.registerDevices(s)
 	h.registerControl(s)
 	h.registerApps(s)

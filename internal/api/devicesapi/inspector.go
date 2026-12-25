@@ -186,9 +186,6 @@ func (h *Handler) registerInspector(s *api.Server) {
 			if _, err := h.m.Get(uctx); err != nil {
 				return nil, Err(err)
 			}
-			if err := h.beforeUpdate(uctx, "image"); err != nil {
-				return nil, err
-			}
 			u, err := h.m.UpdateImage(uctx, h.health)
 			if err != nil {
 				return nil, Err(err)

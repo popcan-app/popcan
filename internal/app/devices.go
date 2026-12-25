@@ -106,7 +106,7 @@ func (a *App) wireDevices(ctx context.Context) error {
 		a.drives.noteToken(ctx, display)
 		used(display)
 		return guard.touch(ctx, display, text)
-	}, Copied: a.copiedApp, Switched: func(ctx context.Context) { _ = a.Workspaces.Refresh(ctx) }, Log: a.Log, Secrets: a.Surfaces.Secrets, Policy: a.Apps, BeforeUpdate: a.backupBeforeUpdate, Browsers: windows, Permissions: perms, Uninstalled: func(ctx context.Context, pkg string) {
+	}, Copied: a.copiedApp, Switched: func(ctx context.Context) { _ = a.Workspaces.Refresh(ctx) }, Log: a.Log, Secrets: a.Surfaces.Secrets, Policy: a.Apps, Browsers: windows, Permissions: perms, Uninstalled: func(ctx context.Context, pkg string) {
 		if pr := a.presence.Load(); pr != nil {
 			pr.removed(ctx, pkg)
 		}

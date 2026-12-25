@@ -297,3 +297,24 @@ func TestTheCopyOfASystemUpdateIsListedKeptAndReplaced(t *testing.T) {
 		t.Fatalf("%+v %v", devs.Dropped, err)
 	}
 }
+
+func TestACopyInUseDoesNotStopTheThinning(t *testing.T) {
+	t.Parallel()
+	svc, _, _, c := setup(t)
+	ctx := t.Context()
+	devs := &FakeDevices{Busy: "s-2"}
+	for i, ref := range []string{"s-1", "s-2", "s-3"} {
+		devs.Loose = append(devs.Loose, PhoneCopy{Ref: ref, Created: c.t.Add(time.Duration(i-5) * time.Hour), Update: true})
+	}
+	svc.SetDevices(devs)
+	l, err := svc.List(ctx, OfPhone, "", 10)
+	if err != nil || len(l.Items) != 3 {
+		t.Fatalf("%+v %v", l, err)
+	}
+	if err := svc.Delete(ctx, l.Items[1].ID); !errors.Is(err, ErrBusy) {
+		t.Fatal(err)
+	}
+	if n, err := svc.Prune(ctx, Keep{Server: 1, Phone: 1}); err != nil || n != 1 || len(devs.Dropped) != 1 || devs.Dropped[0][0].Ref != "s-1" {
+		t.Fatalf("%d %v %+v", n, err, devs.Dropped)
+	}
+}

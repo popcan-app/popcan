@@ -3,8 +3,10 @@ package backup
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 
+	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/fleet"
 )
 
@@ -21,6 +23,8 @@ type FakeDevices struct {
 	CopiesErr error
 	Hold      chan struct{}
 	Loose     []PhoneCopy
+	// Busy is a copy that unfinished work may still put back.
+	Busy string
 }
 
 func (f *FakeDevices) SnapshotPhone(_ context.Context, backupID string) (BackupDeviceSnapshot, error) {
@@ -46,6 +50,9 @@ func (f *FakeDevices) Restore(_ context.Context, snaps []BackupDeviceSnapshot) e
 func (f *FakeDevices) Drop(_ context.Context, snaps []BackupDeviceSnapshot) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.Busy != "" && slices.ContainsFunc(snaps, func(d BackupDeviceSnapshot) bool { return d.Ref == f.Busy }) {
+		return devices.ErrState
+	}
 	f.Dropped = append(f.Dropped, snaps)
 	return nil
 }

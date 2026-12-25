@@ -718,7 +718,9 @@ func (s *Service) Prune(ctx context.Context, all Keep) (int, error) {
 			continue
 		}
 		for _, r := range done[keep:] {
-			if err := s.drop(ctx, toItem(r)); err != nil {
+			if err := s.drop(ctx, toItem(r)); errors.Is(err, ErrBusy) {
+				continue
+			} else if err != nil {
 				return n, err
 			}
 			n++
