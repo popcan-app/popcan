@@ -64,14 +64,19 @@ install_packages() {
 		die "the kernel is not in /boot; make space there, then run setup.sh again before any restart"
 }
 
+# install_files brings Popcan's files up to date and keeps the owner's settings.
+install_files() {
+	cp -R "$here/root/." "$1/"
+	[ -e "$1/etc/conf.d/popcan" ] || cp "$here/popcan.conf" "$1/etc/conf.d/popcan"
+}
+
 main() {
 	[ "$(id -u)" = 0 ] || die "run as root"
 	check_system
 	check_fresh ""
 	say "installing the packages"
 	install_packages ""
-	cp -R "$here/root/." /
-	[ -e /etc/conf.d/popcan ] || cp "$here/popcan.conf" /etc/conf.d/popcan
+	install_files ""
 	: >/etc/containers/nodocker
 	addgroup -S docker 2>/dev/null || true
 	sed -i '/^rc_cgroup_mode=/d' /etc/rc.conf

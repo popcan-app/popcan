@@ -217,7 +217,14 @@ func TestTheKernelIsReady(t *testing.T) {
 
 const podman = `echo "$*" >>"$CALLS"
 case "$1 $2" in
-"container exists") [ "${HERE:-}" = 1 ] ;;
+"container exists")
+	case "$3" in
+	popcan) [ "${HERE:-}" = 1 ] || grep -qx 'rename popcan-before popcan' "$CALLS" ;;
+	popcan-before) [ "${ASIDE:-}" = 1 ] ;;
+	*) false ;;
+	esac
+	;;
+"start popcan") [ "${BROKEN:-}" != 1 ] || grep -qx 'rename popcan-before popcan' "$CALLS" ;;
 "logs popcan") printf 'time=x level=INFO msg=listening addr=:8080\n%s\n' "$LINK" ;;
 "pull -q") [ "${OFFLINE:-}" != 1 ] ;;
 "image exists") [ "${KEPT:-}" = 1 ] ;;
@@ -241,7 +248,11 @@ func server(t *testing.T, conf string, env ...string) (calls, out string, err er
 		"ip":     "echo '192.0.2.1 via 192.0.2.254 dev eth0 src 192.0.2.7 uid 0'",
 	}), append([]string{"CALLS=" + log, "KEPT=1", "LINK=http://127.0.0.1:8080/setup#abc_-1"}, env...)...)
 	b, err := cmd.CombinedOutput()
-	return read(t, log), string(b), err
+	calls = ""
+	if c, err := os.ReadFile(log); err == nil {
+		calls = string(c)
+	}
+	return calls, string(b), err
 }
 
 func TestTheServerIsLockedDownAndPublished(t *testing.T) {
@@ -289,7 +300,7 @@ func TestTheSettingsOfTheServer(t *testing.T) {
 	if err != nil {
 		t.Fatal(out)
 	}
-	for _, want := range []string{"-p 127.0.0.1:9000:8080", "-p 127.0.0.1:9001:8081", "-p 0.0.0.0:2222:2222", "-e POPCAN_APP_LINK=off ", "localhost/popcan:rc\n", "rm -f -t 30 popcan\n"} {
+	for _, want := range []string{"-p 127.0.0.1:9000:8080", "-p 127.0.0.1:9001:8081", "-p 0.0.0.0:2222:2222", "-e POPCAN_APP_LINK=off ", "localhost/popcan:rc\n", "stop -t 30 popcan\nrename popcan popcan-before\nrename popcan-new popcan\nstart popcan\nrm -f popcan-before\n"} {
 		if !strings.Contains(calls, want) {
 			t.Errorf("no %q in\n%s", want, calls)
 		}
@@ -306,13 +317,61 @@ func TestTheOldServerStaysUntilTheNewOneIsMade(t *testing.T) {
 	t.Parallel()
 	for name, env := range map[string][]string{"no image": {"OFFLINE=1", "KEPT="}, "a bad setting": {"REFUSED=1"}} {
 		calls, out, err := server(t, "", append(env, "HERE=1")...)
-		if err == nil || strings.Contains(calls, "rm -f") {
+		if err == nil || strings.Contains(calls, "rm -f") || strings.Contains(calls, "stop ") {
 			t.Errorf("%s: %v %s\n%s", name, err, out, calls)
 		}
 	}
 	if _, out, err := server(t, "", "OFFLINE=1"); err != nil {
 		t.Errorf("a machine without a network cannot start the image it has: %s", out)
 	}
+}
+
+func TestTheOldServerComesBackWhenTheNewOneDoesNotStart(t *testing.T) {
+	t.Parallel()
+	calls, out, err := server(t, "", "HERE=1", "BROKEN=1")
+	if err == nil || !strings.Contains(out, "the one before it runs again") || !strings.HasSuffix(calls, "start popcan\nrm -f popcan\nrename popcan-before popcan\nstart popcan\n") {
+		t.Errorf("%v %s\n%s", err, out, calls)
+	}
+	if _, out, err = server(t, "", "BROKEN=1"); err == nil || !strings.Contains(out, "the server did not start") {
+		t.Errorf("the first server: %v %s", err, out)
+	}
+	calls, out, err = server(t, "", "ASIDE=1")
+	if err != nil || !strings.Contains(calls, "rename popcan-before popcan\n") || !strings.Contains(calls, "rm -f popcan-before\n") {
+		t.Errorf("after a run that was cut off: %v %s\n%s", err, out, calls)
+	}
+}
+
+func TestAFolderOfSomebodyElseIsNoDataDirectory(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	write(t, filepath.Join(home, "letters.txt"), "x", 0o644)
+	calls, out, err := server(t, "DATA="+home+"\n", "HERE=1")
+	if err == nil || calls != "" || !strings.Contains(out, "letters.txt") {
+		t.Errorf("%v %s\n%s", err, out, calls)
+	}
+	write(t, filepath.Join(home, "popcan.db"), "x", 0o644)
+	if _, out, err := server(t, "DATA="+home+"\n"); err != nil {
+		t.Errorf("a copy made as root: %s", out)
+	}
+}
+
+func TestAnUpdateOfTheSystemKeepsTheSettings(t *testing.T) {
+	t.Parallel()
+	here, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	conf := filepath.Join(dir, "etc/conf.d/popcan")
+	if out, err := setup(t, "here='"+here+"' install_files", dir); err != nil || read(t, conf) != read(t, "popcan.conf") {
+		t.Fatalf("a new machine: %v %s", err, out)
+	}
+	const owners = "LISTEN=127.0.0.1:8080\nAPP_LINK=off\n"
+	write(t, conf, owners, 0o644)
+	if out, err := setup(t, "here='"+here+"' install_files", dir); err != nil || read(t, conf) != owners {
+		t.Errorf("an update: %v %s %s", err, out, read(t, conf))
+	}
+	read(t, filepath.Join(dir, "usr/local/sbin/popcan-uninstall"))
 }
 
 func TestMemory(t *testing.T) {

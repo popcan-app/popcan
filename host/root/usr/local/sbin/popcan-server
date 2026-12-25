@@ -15,6 +15,13 @@ address="${LISTEN%:*}"
 address="${address:-0.0.0.0}"
 port="${LISTEN##*:}"
 
+# Files of somebody else in a folder without Popcan's database mean that DATA names the wrong one.
+foreign() { find "$DATA" -xdev -path "$DATA/lost+found" -prune -o ! -path "$DATA" ! -user 65532 "$@"; }
+if [ -d "$DATA" ] && [ ! -f "$DATA/popcan.db" ]; then
+	first="$(foreign -print | head -n 1)"
+	[ -z "$first" ] || die "$DATA holds no popcan.db but files of another user, such as $first; set DATA in $conf to a folder for Popcan alone"
+fi
+
 case "$IMAGE" in
 localhost/*) ;;
 *)
@@ -42,10 +49,25 @@ set -- --replace --name popcan-new --restart unless-stopped -p "$address:$port:8
 [ -z "$GIT_PORT" ] || set -- "$@" -p "0.0.0.0:$GIT_PORT:$GIT_PORT"
 podman create "$@" "$IMAGE" >/dev/null || die "the server could not be made; nothing changed"
 
-! podman container exists popcan || podman rm -f -t 30 popcan >/dev/null
+podman container exists popcan || ! podman container exists popcan-before || podman rename popcan-before popcan
+before=""
+if podman container exists popcan; then
+	! podman container exists popcan-before || podman rm -f popcan-before >/dev/null
+	podman stop -t 30 popcan >/dev/null
+	podman rename popcan popcan-before
+	before=1
+fi
 podman rename popcan-new popcan
-find "$DATA" -xdev ! -user 65532 -exec chown -h 65532:65532 {} +
-podman start popcan >/dev/null || die "the server did not start; mend /etc/conf.d/popcan and run popcan-server again"
+chown 65532:65532 "$DATA"
+foreign -exec chown -h 65532:65532 {} +
+if ! podman start popcan >/dev/null; then
+	[ -n "$before" ] || die "the server did not start; mend $conf and run popcan-server again"
+	podman rm -f popcan >/dev/null
+	podman rename popcan-before popcan
+	podman start popcan >/dev/null || die "neither the new server nor the one before it started; mend $conf and run popcan-server again"
+	die "the new server did not start, so the one before it runs again; mend $conf and run popcan-server again"
+fi
+[ -z "$before" ] || podman rm -f popcan-before >/dev/null
 
 i=0
 until podman logs popcan 2>&1 | grep -q 'msg=listening '; do

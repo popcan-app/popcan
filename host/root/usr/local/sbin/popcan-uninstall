@@ -1,0 +1,77 @@
+#!/bin/sh
+# Takes Popcan off this machine: popcan-uninstall keeps the data, popcan-uninstall --purge removes it too.
+set -eu
+purge="${1:-}"
+conf="${2:-/etc/conf.d/popcan}"
+root="${3:-}"
+say() { printf 'popcan: %s\n' "$*"; }
+die() { say "$*" >&2; exit 1; }
+
+case "$purge" in
+"" | --purge) ;;
+*) die "usage: popcan-uninstall [--purge]" ;;
+esac
+[ "$(id -u)" = 0 ] || die "run as root"
+[ -f "$conf" ] || die "there is no Popcan on this machine: no $conf"
+# shellcheck disable=SC1090
+. "$conf"
+
+labelled() { podman ps -a --filter "label=$1" --format "$2"; }
+remove() { labelled "$1" '{{.ID}}' | xargs -r podman rm -f -v >/dev/null; }
+
+rm -f "$root/etc/local.d/popcan-first.start"
+tunnel="$(labelled app.popcan.tunnel '{{.ID}}')"
+helpers="$(labelled app.popcan.tunnel.role=helper '{{.Image}}'; labelled app.popcan.voice '{{.Image}}')"
+for name in popcan popcan-new popcan-before; do
+	! podman container exists "$name" || podman rm -f -t 30 "$name" >/dev/null
+done
+# A container whose network another one shares goes after that one.
+remove app.popcan.tunnel.role=helper
+remove app.popcan.tunnel
+remove app.popcan.voice
+remove app.popcan.role=sidecar
+remove app.popcan.device
+remove app.popcan.agent
+remove app.popcan.runner
+[ -z "$tunnel" ] || say "the tunnel and its DNS records stay in your Cloudflare account; delete them there"
+
+if [ -z "$purge" ]; then
+	say "removed the server, the phone and the containers of agents; $DATA, the phone's data and the agents' sign-in stay"
+	say "popcan-server brings Popcan back, popcan-uninstall --purge removes the rest"
+	exit 0
+fi
+
+for label in app.popcan.device app.popcan.agent app.popcan.voice; do
+	podman volume ls -q --filter "label=$label" | xargs -r podman volume rm >/dev/null
+done
+for network in popcan-devices popcan-uplink popcan-agents popcan-voice; do
+	podman network rm "$network" >/dev/null 2>&1 || true
+done
+# Names go first, then what only has a digest. An image the owner gave a name of his own stays.
+images() { podman images --format '{{.Repository}} {{.Tag}} {{.ID}}' | awk '$1 ~ /^(ghcr\.io\/popcan-app|localhost\/popcan)\//'; }
+{
+	printf '%s\n' "$IMAGE" "$helpers"
+	images | awk '$2 != "<none>" { print $1 ":" $2 }'
+} | sort -u | while read -r image; do
+	[ -z "$image" ] || podman image rm "$image" >/dev/null 2>&1 || true
+done
+images | awk '{ print $3 }' | sort -u | while read -r image; do
+	podman image rm "$image" >/dev/null 2>&1 || true
+done
+
+if [ -f "$DATA/popcan.db" ]; then
+	rm -rf "$DATA"
+elif [ -d "$DATA" ]; then
+	say "$DATA holds no popcan.db, so it stays; remove it yourself if it is Popcan's"
+fi
+swapoff /dev/zram0 2>/dev/null || true
+rc-service -q podman-sock stop >/dev/null 2>&1 || true
+rc-update -q del podman-sock default >/dev/null 2>&1 || true
+rm -f "$conf" "$conf.address" "$root/var/log/popcan-setup.log" \
+	"$root/etc/local.d/popcan-memory.start" "$root/etc/modules-load.d/popcan.conf" "$root/etc/init.d/podman-sock" \
+	"$root/etc/periodic/hourly/popcan-logs" "$root/etc/periodic/daily/popcan-clean" \
+	"$root/etc/containers/containers.conf.d/popcan-engine.conf" "$root/etc/containers/containers.conf.d/popcan-logs.conf" \
+	"$root/etc/containers/registries.conf.d/popcan.conf" "$root/etc/ssh/sshd_config.d/popcan.conf" \
+	"$root/usr/local/sbin/docker" "$root/usr/local/sbin/popcan-memory" "$root/usr/local/sbin/popcan-podman-sock" \
+	"$root/usr/local/sbin/popcan-server" "$root/usr/local/sbin/popcan-uninstall"
+say "removed Popcan with all its data; the packages, the kernel and its option psi=1 stay"
