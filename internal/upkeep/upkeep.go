@@ -344,16 +344,28 @@ func (s *Service) waitReady(ctx context.Context, now time.Time) bool {
 	return true
 }
 
-// trim drops the oldest passes beyond maxPasses but keeps the newest scheduled one, which says what window was served.
+// trim drops the oldest passes beyond maxPasses but keeps the newest scheduled one, which says what window was served,
+// and those that say how a job ended last.
 func trim(ps []ServicePass) []ServicePass {
-	for len(ps) > maxPasses {
-		drop := 0
-		if !ps[0].ByOwner && !slices.ContainsFunc(ps[1:], func(p ServicePass) bool { return !p.ByOwner }) {
-			drop = 1
+	for i := 0; len(ps) > maxPasses && i < len(ps)-1; {
+		if needed(ps[i], ps[i+1:]) {
+			i++
+			continue
 		}
-		ps = slices.Delete(ps, drop, drop+1)
+		ps = slices.Delete(ps, i, i+1)
 	}
 	return ps
+}
+
+func needed(p ServicePass, later []ServicePass) bool {
+	if !p.ByOwner && !slices.ContainsFunc(later, func(l ServicePass) bool { return !l.ByOwner }) {
+		return true
+	}
+	return slices.ContainsFunc(p.Entries, func(e ServiceJob) bool {
+		return !slices.ContainsFunc(later, func(l ServicePass) bool {
+			return slices.ContainsFunc(l.Entries, func(x ServiceJob) bool { return x.Job == e.Job })
+		})
+	})
 }
 
 func (s *Service) pass(ctx context.Context, byOwner bool, end time.Time, only string) {

@@ -44,6 +44,29 @@ func TestOneJobRunsAloneAndEveryJobKeepsItsLastEnd(t *testing.T) {
 	}
 }
 
+func TestOneJobStartedOftenLeavesTheEndsOfTheOthers(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, at(16, 12, 0), upkeep.Default())
+	f.svc.Add(f.job("apps", upkeep.Outcome{Count: 2}, nil, time.Minute))
+	f.svc.Add(f.job("cleanup", upkeep.Outcome{}, errors.New("broken"), time.Minute))
+	f.start(t)
+	f.clk.sleeping(t)
+	for i := range 8 {
+		job := "apps"
+		if i == 0 {
+			job = "cleanup"
+		}
+		if err := f.svc.RunNow(t.Context(), job); err != nil {
+			t.Fatal(err)
+		}
+		f.got(t, job)
+		f.clk.sleeping(t)
+	}
+	if st := f.svc.Status(t.Context()); st.Failed != 1 || st.Jobs[1].Last == nil {
+		t.Fatalf("%+v", st)
+	}
+}
+
 func TestAPIStartsOneJob(t *testing.T) {
 	t.Parallel()
 	e := apitest.New(t)
