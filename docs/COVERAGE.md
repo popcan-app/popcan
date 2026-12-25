@@ -999,4 +999,4 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Cards, their rows and offers without a picture take their app's launcher icon and colour, read by the server from the item's package (not in the design) | /wallet | wallet-get, wallet-list | done |
 | panel: The big table behind a Wallet item (not in the design, DECISIONS 149) | /wallet | views-table | done |
 | panel: Credit for the weather under items that show it (not in the design, DECISIONS 154) | /wallet | views-list | done |
-| panel: Edit, archive, delete with an undo, in the menu of an item (DECISIONS 348) | /wallet | wallet-update, wallet-status, wallet-delete, wallet-create | done |
+| panel: Edit, archive with an undo, and delete after a question, in the menu of an item (DECISIONS 348) | /wallet | wallet-get, wallet-update, wallet-status, wallet-delete | done |
