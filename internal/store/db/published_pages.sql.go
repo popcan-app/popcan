@@ -117,8 +117,9 @@ func (q *Queries) ListPageLinks(ctx context.Context) ([]PageLink, error) {
 }
 
 const listPublishable = `-- name: ListPublishable :many
-SELECT p.name, p.version, p.title, p.description, p.functions, p.hosts, p.shared, p.built_at,
-  CAST(COALESCE(s.version, '') AS TEXT) AS published_version, CAST(COALESCE(s.functions, '[]') AS TEXT) AS published_functions, CAST(COALESCE(s.hosts, '[]') AS TEXT) AS published_hosts, CAST(COALESCE(s.published_at, 0) AS INTEGER) AS published_at
+SELECT p.name, p.version, p.title, p.description, p.functions, p.hosts, p.bookings, p.shared, p.secret_fields, p.built_at,
+  CAST(COALESCE(s.version, '') AS TEXT) AS published_version, CAST(COALESCE(s.functions, '[]') AS TEXT) AS published_functions, CAST(COALESCE(s.hosts, '[]') AS TEXT) AS published_hosts,
+  CAST(COALESCE(s.bookings, '{}') AS TEXT) AS published_bookings, CAST(COALESCE(s.ask, 0) AS INTEGER) AS ask, CAST(COALESCE(s.published_at, 0) AS INTEGER) AS published_at
 FROM public_pages p LEFT JOIN published_pages s ON s.name = p.name ORDER BY p.name
 `
 
@@ -129,11 +130,15 @@ type ListPublishableRow struct {
 	Description        string
 	Functions          string
 	Hosts              string
+	Bookings           string
 	Shared             string
+	SecretFields       int64
 	BuiltAt            int64
 	PublishedVersion   string
 	PublishedFunctions string
 	PublishedHosts     string
+	PublishedBookings  string
+	Ask                int64
 	PublishedAt        int64
 }
 
@@ -153,13 +158,51 @@ func (q *Queries) ListPublishable(ctx context.Context) ([]ListPublishableRow, er
 			&i.Description,
 			&i.Functions,
 			&i.Hosts,
+			&i.Bookings,
 			&i.Shared,
+			&i.SecretFields,
 			&i.BuiltAt,
 			&i.PublishedVersion,
 			&i.PublishedFunctions,
 			&i.PublishedHosts,
+			&i.PublishedBookings,
+			&i.Ask,
 			&i.PublishedAt,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPublishedStates = `-- name: ListPublishedStates :many
+SELECT s.name, s.asked, CAST(p.version <> s.version AS INTEGER) AS changed FROM published_pages s JOIN public_pages p ON p.name = s.name
+WHERE p.version <> s.version OR s.asked <> '' ORDER BY s.name
+`
+
+type ListPublishedStatesRow struct {
+	Name    string
+	Asked   string
+	Changed int64
+}
+
+func (q *Queries) ListPublishedStates(ctx context.Context) ([]ListPublishedStatesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listPublishedStates)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPublishedStatesRow{}
+	for rows.Next() {
+		var i ListPublishedStatesRow
+		if err := rows.Scan(&i.Name, &i.Asked, &i.Changed); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -243,9 +286,9 @@ func (q *Queries) PathTaken(ctx context.Context, path string) (int64, error) {
 }
 
 const publishPage = `-- name: PublishPage :exec
-INSERT INTO published_pages (name, version, title, description, script, server, functions, hosts, published_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO published_pages (name, version, title, description, script, server, functions, hosts, bookings, ask, published_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(name) DO UPDATE SET version = excluded.version, title = excluded.title, description = excluded.description, script = excluded.script,
-  server = excluded.server, functions = excluded.functions, hosts = excluded.hosts, published_at = excluded.published_at
+  server = excluded.server, functions = excluded.functions, hosts = excluded.hosts, bookings = excluded.bookings, ask = excluded.ask, published_at = excluded.published_at
 `
 
 type PublishPageParams struct {
@@ -257,6 +300,8 @@ type PublishPageParams struct {
 	Server      string
 	Functions   string
 	Hosts       string
+	Bookings    string
+	Ask         int64
 	PublishedAt int64
 }
 
@@ -270,6 +315,8 @@ func (q *Queries) PublishPage(ctx context.Context, arg PublishPageParams) error 
 		arg.Server,
 		arg.Functions,
 		arg.Hosts,
+		arg.Bookings,
+		arg.Ask,
 		arg.PublishedAt,
 	)
 	return err
@@ -325,6 +372,35 @@ func (q *Queries) PublishedServer(ctx context.Context, name string) (PublishedSe
 	return i, err
 }
 
+const publishedState = `-- name: PublishedState :one
+SELECT version, functions, hosts, bookings, ask, asked, asked_item FROM published_pages WHERE name = ?
+`
+
+type PublishedStateRow struct {
+	Version   string
+	Functions string
+	Hosts     string
+	Bookings  string
+	Ask       int64
+	Asked     string
+	AskedItem string
+}
+
+func (q *Queries) PublishedState(ctx context.Context, name string) (PublishedStateRow, error) {
+	row := q.db.QueryRowContext(ctx, publishedState, name)
+	var i PublishedStateRow
+	err := row.Scan(
+		&i.Version,
+		&i.Functions,
+		&i.Hosts,
+		&i.Bookings,
+		&i.Ask,
+		&i.Asked,
+		&i.AskedItem,
+	)
+	return i, err
+}
+
 const publishedTitle = `-- name: PublishedTitle :one
 SELECT title FROM published_pages WHERE name = ?
 `
@@ -334,6 +410,38 @@ func (q *Queries) PublishedTitle(ctx context.Context, name string) (string, erro
 	var title string
 	err := row.Scan(&title)
 	return title, err
+}
+
+const setPageAsk = `-- name: SetPageAsk :execrows
+UPDATE published_pages SET ask = ? WHERE name = ?
+`
+
+type SetPageAskParams struct {
+	Ask  int64
+	Name string
+}
+
+func (q *Queries) SetPageAsk(ctx context.Context, arg SetPageAskParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setPageAsk, arg.Ask, arg.Name)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const setPageAsked = `-- name: SetPageAsked :exec
+UPDATE published_pages SET asked = ?, asked_item = ? WHERE name = ?
+`
+
+type SetPageAskedParams struct {
+	Asked     string
+	AskedItem string
+	Name      string
+}
+
+func (q *Queries) SetPageAsked(ctx context.Context, arg SetPageAskedParams) error {
+	_, err := q.db.ExecContext(ctx, setPageAsked, arg.Asked, arg.AskedItem, arg.Name)
+	return err
 }
 
 const withdrawPage = `-- name: WithdrawPage :execrows

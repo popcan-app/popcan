@@ -62,7 +62,7 @@ func TestAVisitorBooksAndCancelsATimeTheOwnerConfirms(t *testing.T) {
 		t.Fatal(err)
 	}
 	lookAt(t, a, "call")
-	if _, err := a.published.Publish(ctx, "call", "v1", true, &publish.SharedLinkInput{Kind: publish.KindReadable, Path: "call"}); err != nil {
+	if _, err := a.published.Publish(ctx, "call", "v1", true, nil, &publish.SharedLinkInput{Kind: publish.KindReadable, Path: "call"}); err != nil {
 		t.Fatal(err)
 	}
 	a.Surfaces.Calendar.SetSync(emptyPhone{})

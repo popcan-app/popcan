@@ -138,7 +138,7 @@ func publishFile(t *testing.T, a *App, name, source string) {
 		t.Fatalf("no page %s: %+v", name, list)
 	}
 	lookAt(t, a, name)
-	if _, err := a.published.Publish(ctx, name, list.Pages[i].Version, true, &publish.SharedLinkInput{Kind: publish.KindReadable, Path: name}); err != nil {
+	if _, err := a.published.Publish(ctx, name, list.Pages[i].Version, true, nil, &publish.SharedLinkInput{Kind: publish.KindReadable, Path: name}); err != nil {
 		t.Fatal(err)
 	}
 }

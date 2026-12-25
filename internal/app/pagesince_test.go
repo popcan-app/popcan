@@ -73,7 +73,7 @@ func TestAnOldCardAsksAgainAboutAPagePublishedSince(t *testing.T) {
 				t.Fatal(list, err)
 			}
 			lookAt(t, e.a, "textme")
-			if _, err := e.a.published.Publish(ctx, "textme", list.Pages[0].Version, true, &publish.SharedLinkInput{Kind: publish.KindReadable, Path: "textme"}); err != nil {
+			if _, err := e.a.published.Publish(ctx, "textme", list.Pages[0].Version, true, nil, &publish.SharedLinkInput{Kind: publish.KindReadable, Path: "textme"}); err != nil {
 				t.Fatal(err)
 			}
 
@@ -136,7 +136,7 @@ func TestANewCardNamesEveryPageItTakesOfflineOnce(t *testing.T) {
 			t.Fatalf("%+v", list)
 		}
 		lookAt(t, e.a, name)
-		if _, err := e.a.published.Publish(ctx, name, list.Pages[i].Version, true, &publish.SharedLinkInput{Kind: publish.KindReadable, Path: name}); err != nil {
+		if _, err := e.a.published.Publish(ctx, name, list.Pages[i].Version, true, nil, &publish.SharedLinkInput{Kind: publish.KindReadable, Path: name}); err != nil {
 			t.Fatal(err)
 		}
 	}

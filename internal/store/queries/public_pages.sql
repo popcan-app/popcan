@@ -5,9 +5,9 @@ SELECT * FROM public_pages WHERE name = ?;
 SELECT name, version FROM public_pages ORDER BY name;
 
 -- name: PutPublicPage :exec
-INSERT INTO public_pages (name, version, title, description, functions, bookings, shared, browser, server, hosts, built_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO public_pages (name, version, title, description, functions, bookings, shared, browser, server, hosts, secret_fields, built_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(name) DO UPDATE SET version = excluded.version, title = excluded.title, description = excluded.description, functions = excluded.functions,
-  bookings = excluded.bookings, shared = excluded.shared, browser = excluded.browser, server = excluded.server, hosts = excluded.hosts, built_at = excluded.built_at;
+  bookings = excluded.bookings, shared = excluded.shared, browser = excluded.browser, server = excluded.server, hosts = excluded.hosts, secret_fields = excluded.secret_fields, built_at = excluded.built_at;
 
 -- name: DeletePublicPage :exec
 DELETE FROM public_pages WHERE name = ?;

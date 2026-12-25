@@ -65,6 +65,8 @@ type Options struct {
 	Skills   Describer
 	Types    Types
 	Now      func() time.Time
+	// Kept is called after each pass of Keep, also one that left pages unbuilt.
+	Kept func(ctx context.Context) error
 }
 
 // Page is a page of main, built.
@@ -80,6 +82,8 @@ type Page struct {
 	Bookings map[string]json.RawMessage
 	// Shared names the values both halves hold. The owner sees them before the page is published.
 	Shared []string
+	// SecretFields says that the source names a field for a password or a card number.
+	SecretFields bool
 	// Browser is the script visitors get, with the licences of what it holds. It is a file of its own, never part of HTML.
 	Browser string
 	// Server never leaves this server.
@@ -141,6 +145,14 @@ func (s *Service) Check(ctx context.Context, name, source string) (skills.Progra
 // Keep builds the pages of main that are new or changed and forgets those that are gone. A page that cannot be built
 // keeps its last build, whose version then is not that of its source.
 func (s *Service) Keep(ctx context.Context, main map[string]string) error {
+	err := s.keep(ctx, main)
+	if s.o.Kept != nil {
+		err = errors.Join(err, s.o.Kept(ctx))
+	}
+	return err
+}
+
+func (s *Service) keep(ctx context.Context, main map[string]string) error {
 	rows, err := s.o.Q.ListPublicPageVersions(ctx)
 	if err != nil {
 		return err
@@ -182,9 +194,13 @@ func (s *Service) put(ctx context.Context, name string, p Page) error {
 	if err := errors.Join(ferr, berr, serr, herr); err != nil {
 		return err
 	}
+	secret := int64(0)
+	if p.SecretFields {
+		secret = 1
+	}
 	return s.o.Q.PutPublicPage(ctx, db.PutPublicPageParams{
 		Name: name, Version: p.Version, Title: p.Title, Description: p.Description, Functions: string(functions),
-		Bookings: string(bookings), Shared: string(shared), Browser: p.Browser, Server: p.Server, Hosts: string(hosts), BuiltAt: s.o.Now().Unix(),
+		Bookings: string(bookings), Shared: string(shared), Browser: p.Browser, Server: p.Server, Hosts: string(hosts), SecretFields: secret, BuiltAt: s.o.Now().Unix(),
 	})
 }
 
@@ -194,9 +210,12 @@ func (s *Service) Get(ctx context.Context, name string) (Page, error) {
 	if err != nil {
 		return Page{}, err
 	}
-	p := Page{Name: r.Name, Version: r.Version, Title: r.Title, Description: r.Description, Browser: r.Browser, Server: r.Server, BuiltAt: time.Unix(r.BuiltAt, 0)}
+	p := Page{Name: r.Name, Version: r.Version, Title: r.Title, Description: r.Description, Browser: r.Browser, Server: r.Server, SecretFields: r.SecretFields == 1, BuiltAt: time.Unix(r.BuiltAt, 0)}
 	return p, errors.Join(json.Unmarshal([]byte(r.Functions), &p.Functions), json.Unmarshal([]byte(r.Bookings), &p.Bookings), json.Unmarshal([]byte(r.Shared), &p.Shared), json.Unmarshal([]byte(r.Hosts), &p.Hosts))
 }
+
+// secretFields finds what a browser fills with a password or a card, in JSX and in props written as an object.
+var secretFields = regexp.MustCompile("(?i)\\btype[\"']?\\s*[=:]\\s*\\{?\\s*[\"'`]password[\"'`]|((current|new)-password|cc-(number|csc|exp))\\b")
 
 func broken(ps []scripthost.Problem) bool {
 	return slices.ContainsFunc(ps, func(p scripthost.Problem) bool { return p.Severity == scripthost.SeverityError })
@@ -275,7 +294,7 @@ func (s *Service) make(ctx context.Context, source string) (b built, whole bool,
 	case err != nil:
 		return built{}, false, unavailable(err)
 	}
-	b.page = Page{Bookings: halves.Bookings, Shared: append([]string{}, halves.Shared...), Browser: r.notice + halves.Browser, Server: halves.Server}
+	b.page = Page{Bookings: halves.Bookings, Shared: append([]string{}, halves.Shared...), Browser: r.notice + halves.Browser, Server: halves.Server, SecretFields: secretFields.MatchString(source)}
 	var why string
 	if b.page.Title, b.page.Description, why = heading(halves.Meta); why != "" {
 		b.problems = append(b.problems, problem(scripthost.SeverityError, why))

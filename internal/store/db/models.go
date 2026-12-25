@@ -820,6 +820,7 @@ type McpService struct {
 	CheckRun    string
 	CheckError  string
 	CheckNext   int64
+	CheckClass  string
 }
 
 type McpServiceKey struct {
@@ -830,6 +831,7 @@ type McpServiceKey struct {
 	CreatedAt  int64
 	ExpiresAt  int64
 	LastUsedAt int64
+	Warned     int64
 }
 
 type ModelRole struct {
@@ -990,17 +992,18 @@ type PlayUpdate struct {
 }
 
 type PublicPage struct {
-	Name        string
-	Version     string
-	Title       string
-	Description string
-	Functions   string
-	Bookings    string
-	Shared      string
-	Browser     string
-	Server      string
-	BuiltAt     int64
-	Hosts       string
+	Name         string
+	Version      string
+	Title        string
+	Description  string
+	Functions    string
+	Bookings     string
+	Shared       string
+	Browser      string
+	Server       string
+	BuiltAt      int64
+	Hosts        string
+	SecretFields int64
 }
 
 type PublishedPage struct {
@@ -1013,6 +1016,10 @@ type PublishedPage struct {
 	Server      string
 	Functions   string
 	Hosts       string
+	Bookings    string
+	Ask         int64
+	Asked       string
+	AskedItem   string
 }
 
 type RecoveryCode struct {

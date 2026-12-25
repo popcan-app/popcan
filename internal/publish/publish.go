@@ -38,6 +38,7 @@ var (
 	ErrTaken     = errors.New("another link has this name")
 	ErrInvalid   = errors.New("this link is not valid")
 	ErrTooMany   = errors.New("this page has too many links; remove one first")
+	ErrWaiting   = errors.New("an update waits for you; name its version to put it online with this step")
 	ErrStorage   = errors.New("publish: could not be saved")
 )
 
@@ -77,21 +78,26 @@ type SharedLink struct {
 }
 
 type SharedPage struct {
-	Name        string           `json:"name"`
-	Title       string           `json:"title"`
-	Description string           `json:"description,omitempty"`
-	Version     string           `json:"version" doc:"The version in the workspace, which publishing names"`
-	Built       int64            `json:"built"`
-	Shared      []string         `json:"shared" doc:"Names of values that the visitors' half and the server's half both hold: every visitor can read them"`
-	Functions   []SharedFunction `json:"functions" doc:"What every visitor may call, with its rights"`
-	Published   int64            `json:"published,omitempty" doc:"When the version visitors get was published; missing while the page is private"`
-	NewNeeds    []string         `json:"newNeeds" doc:"What the version in the workspace may use and the published one may not"`
-	NewHosts    []string         `json:"newHosts" doc:"The sites it may reach and the published one may not"`
-	NewMutates  []string         `json:"newMutates" doc:"Functions of the version in the workspace that change data or send, and did not in the published one"`
-	Previewed   bool             `json:"previewed" doc:"The owner opened the preview of this version, so it can be published"`
-	Changed     bool             `json:"changed" doc:"The workspace holds another version than visitors get"`
-	CannotSend  bool             `json:"cannotSend" doc:"The version in the workspace sends mail or SMS, and the owner's answers let nothing out without asking. A visitor's call cannot wait for that, so each such call fails"`
-	Links       []SharedLink     `json:"links"`
+	Name         string           `json:"name"`
+	Title        string           `json:"title"`
+	Description  string           `json:"description,omitempty"`
+	Version      string           `json:"version" doc:"The version in the workspace, which publishing names"`
+	Built        int64            `json:"built"`
+	Shared       []string         `json:"shared" doc:"Names of values that the visitors' half and the server's half both hold: every visitor can read them"`
+	Functions    []SharedFunction `json:"functions" doc:"What every visitor may call, with its rights"`
+	Published    int64            `json:"published,omitempty" doc:"When the version visitors get was published; missing while the page is private"`
+	NewNeeds     []string         `json:"newNeeds" doc:"What the version in the workspace may use and the published one may not"`
+	NewHosts     []string         `json:"newHosts" doc:"The sites it may reach and the published one may not"`
+	NewMutates   []string         `json:"newMutates" doc:"Functions of the version in the workspace that change data or send, and did not in the published one"`
+	Previewed    bool             `json:"previewed" doc:"The owner opened the preview of this version, so it can be published"`
+	Changed      bool             `json:"changed" doc:"The workspace holds another version than visitors get"`
+	CannotSend   bool             `json:"cannotSend" doc:"The version in the workspace sends mail or SMS, and the owner's answers let nothing out without asking. A visitor's call cannot wait for that, so each such call fails"`
+	Ask          bool             `json:"ask" doc:"The owner is asked before each update. Off, a later version that wants nothing new goes online by itself"`
+	Waiting      string           `json:"waiting,omitempty" enum:"update,rights" doc:"The version in the workspace waits for the owner: update because ask is on, rights because it wants more than was accepted. Visitors get the published one meanwhile"`
+	NewFunctions []string         `json:"newFunctions" doc:"Functions of the version in the workspace that the published one does not have, or that may do more than there"`
+	NewUnasked   []string         `json:"newUnasked" doc:"Bookings that would now go into the calendar without the owner's yes"`
+	SecretFields bool             `json:"secretFields" doc:"Its code has a field for a password or a card number"`
+	Links        []SharedLink     `json:"links"`
 }
 
 type SharedPages struct {
@@ -129,6 +135,8 @@ type Deps struct {
 	Sends func(ctx context.Context) bool
 	// Bookings may be nil.
 	Bookings Bookings
+	// Desk may be nil.
+	Desk Desk
 }
 
 type preview struct {
@@ -138,9 +146,11 @@ type preview struct {
 }
 
 type Service struct {
-	d        Deps
-	mu       sync.Mutex
-	previews []preview
+	d  Deps
+	mu sync.Mutex
+	// following keeps two passes from asking twice.
+	following sync.Mutex
+	previews  []preview
 	// seen is the version of each page the owner opened last.
 	seen   map[string]string
 	lists  Lists
@@ -186,8 +196,9 @@ func (s *Service) List(ctx context.Context) (SharedPages, error) {
 			Name: r.Name, Title: r.Title, Description: r.Description, Version: r.Version, Built: r.BuiltAt, Shared: []string{}, NewNeeds: []string{}, NewHosts: []string{}, NewMutates: []string{}, Previewed: s.saw(r.Name, r.Version), Functions: []SharedFunction{},
 			Published: r.PublishedAt, Changed: r.PublishedAt > 0 && r.PublishedVersion != r.Version, Links: append([]SharedLink{}, by[r.Name]...),
 		}
-		now, nerr := program(r.Functions, r.Hosts)
-		public, perr := program(r.PublishedFunctions, r.PublishedHosts)
+		p.Ask, p.SecretFields, p.NewFunctions, p.NewUnasked = r.Ask == 1, r.SecretFields == 1, []string{}, []string{}
+		now, nerr := allowedOf(r.Functions, r.Hosts, r.Bookings)
+		public, perr := allowedOf(r.PublishedFunctions, r.PublishedHosts, r.PublishedBookings)
 		if errors.Join(nerr, perr, json.Unmarshal([]byte(r.Shared), &p.Shared)) != nil {
 			return out, ErrStorage
 		}
@@ -198,7 +209,8 @@ func (s *Service) List(ctx context.Context) (SharedPages, error) {
 		p.CannotSend = s.cannotSend(ctx, now.Functions)
 		if p.Changed {
 			p.NewNeeds, p.NewHosts = more(allRights(public.Functions, public.Hosts), allRights(now.Functions, now.Hosts))
-			p.NewMutates = newMutates(public.Functions, now.Functions)
+			p.NewMutates, p.NewFunctions, p.NewUnasked = newMutates(public.Functions, now.Functions), public.newFunctions(now), public.newUnasked(now)
+			p.Waiting = waits(p.Ask, public.covers(now))
 		}
 		out.Pages = append(out.Pages, p)
 	}
@@ -221,20 +233,20 @@ func (s *Service) linkOf(r db.PageLink, origin string) SharedLink {
 	return l
 }
 
-// Publish gives visitors the version the owner saw, and makes a link when one is asked for. Links from before stay.
-func (s *Service) Publish(ctx context.Context, name, version string, understood bool, in *SharedLinkInput) (*SharedLink, error) {
+// Publish gives visitors the version the owner saw, and makes a link when one is asked for. Links from before stay, and so
+// does the choice about later updates unless ask says another.
+func (s *Service) Publish(ctx context.Context, name, version string, understood bool, ask *bool, in *SharedLinkInput) (*SharedLink, error) {
 	if !understood {
 		return nil, ErrWarning
 	}
 	if s.d.Origin(ctx) == "" {
 		return nil, ErrNoAddress
 	}
-	p, err := s.d.Pages.Get(ctx, name)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrNotFound
-	}
+	s.following.Lock()
+	defer s.following.Unlock()
+	p, err := s.page(ctx, name)
 	if err != nil {
-		return nil, ErrStorage
+		return nil, err
 	}
 	if p.Version != version {
 		return nil, ErrChanged
@@ -242,10 +254,9 @@ func (s *Service) Publish(ctx context.Context, name, version string, understood 
 	if !s.saw(name, version) {
 		return nil, ErrUnseen
 	}
-	functions, ferr := json.Marshal(append([]scripthost.FnSpec{}, p.Functions...))
-	hosts, herr := json.Marshal(append([]string{}, p.Hosts...))
-	if errors.Join(ferr, herr) != nil {
-		return nil, ErrStorage
+	row, err := s.published(p)
+	if err != nil {
+		return nil, err
 	}
 	if _, limits := s.opened(); limits != nil {
 		most := PageSends
@@ -254,37 +265,35 @@ func (s *Service) Publish(ctx context.Context, name, version string, understood 
 			return nil, ErrStorage
 		}
 	}
-	script, err := pack(p.Browser)
-	if err != nil {
-		return nil, ErrStorage
-	}
 	var link *SharedLink
+	settled := ""
 	err = s.d.Store.Tx(ctx, func(q *db.Queries) error {
-		now, err := q.GetPublicPage(ctx, name)
-		if errors.Is(err, sql.ErrNoRows) {
-			return ErrNotFound
-		}
-		if err != nil {
+		was, err := q.PublishedState(ctx, name)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
-		if now.Version != version {
-			return ErrChanged
+		row.Ask, settled = was.Ask, was.AskedItem
+		if ask != nil {
+			row.Ask = flag(*ask)
 		}
-		if err := q.PublishPage(ctx, db.PublishPageParams{Name: name, Version: version, Title: p.Title, Description: p.Description, Script: script, Server: p.Server, Functions: string(functions), Hosts: string(hosts), PublishedAt: s.d.Now().Unix()}); err != nil {
+		if err := s.replace(ctx, q, row); err != nil {
 			return err
 		}
-		if in == nil {
-			return nil
+		if err := q.SetPageAsked(ctx, db.SetPageAskedParams{Name: name}); err != nil || in == nil {
+			return err
 		}
 		link, err = s.add(ctx, q, name, *in)
 		return err
 	})
+	if err == nil {
+		s.settle(ctx, settled)
+	}
 	return link, stored(err)
 }
 
 // stored keeps errors with a meaning for the owner and hides those of the database.
 func stored(err error) error {
-	for _, known := range []error{nil, ErrNotFound, ErrNoLink, ErrChanged, ErrPrivate, ErrTaken, ErrInvalid, ErrTooMany} {
+	for _, known := range []error{nil, ErrNotFound, ErrNoLink, ErrChanged, ErrPrivate, ErrTaken, ErrInvalid, ErrTooMany, ErrWaiting} {
 		if errors.Is(err, known) {
 			return known
 		}
@@ -376,10 +385,17 @@ func (s *Service) Unlink(ctx context.Context, name, id string) error {
 
 // Withdraw makes a page private and ends all of its links, those of previews too.
 func (s *Service) Withdraw(ctx context.Context, name string) error {
+	s.following.Lock()
+	defer s.following.Unlock()
+	was, err := s.d.Q.PublishedState(ctx, name)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return ErrStorage
+	}
 	n, err := s.d.Q.WithdrawPage(ctx, name)
 	if err != nil {
 		return ErrStorage
 	}
+	s.settle(ctx, was.AskedItem)
 	s.mu.Lock()
 	s.previews = slices.DeleteFunc(s.previews, func(p preview) bool { return p.page.Name == name })
 	s.mu.Unlock()

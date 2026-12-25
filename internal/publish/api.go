@@ -26,6 +26,8 @@ func errHTTP(err error) error {
 		return api.Coded(http.StatusConflict, "address", err.Error())
 	case errors.Is(err, ErrTaken):
 		return api.Coded(http.StatusConflict, "taken", err.Error())
+	case errors.Is(err, ErrWaiting):
+		return api.Coded(http.StatusConflict, "waiting", err.Error())
 	case errors.Is(err, ErrPrivate), errors.Is(err, ErrTooMany):
 		return huma.Error409Conflict(err.Error())
 	}
@@ -64,17 +66,29 @@ func Register(s *api.Server, svc *Service) {
 			Body struct {
 				Version    string           `json:"version" maxLength:"64"`
 				Understood bool             `json:"understood" doc:"The owner accepted the warning"`
+				Ask        *bool            `json:"ask,omitempty" doc:"Ask the owner before each later update. Missing keeps what was chosen; at first it is off"`
 				Link       *SharedLinkInput `json:"link,omitempty" doc:"A link to make with it"`
 			}
 		},
 		) (*linkOut, error) {
-			l, err := svc.Publish(ctx, in.Name, in.Body.Version, in.Body.Understood, in.Body.Link)
+			l, err := svc.Publish(ctx, in.Name, in.Body.Version, in.Body.Understood, in.Body.Ask, in.Body.Link)
 			if err != nil {
 				return nil, errHTTP(err)
 			}
 			out := &linkOut{}
 			out.Body.Link = l
 			return out, nil
+		})
+	api.Register(s, op("shared-page-updates-set", http.MethodPut, "/{name}/updates", "Choose whether the owner is asked before each update of a published page. New rights always ask. 409 with the code waiting when an update waits and version does not name it, changed when the workspace holds another one (owner only)"),
+		func(ctx context.Context, in *struct {
+			Name string `path:"name" maxLength:"64"`
+			Body struct {
+				Ask     bool   `json:"ask"`
+				Version string `json:"version,omitempty" maxLength:"64" doc:"The update that waits, which goes online when the question is turned off"`
+			}
+		},
+		) (*struct{}, error) {
+			return nil, errHTTP(svc.SetAsk(ctx, in.Name, in.Body.Ask, in.Body.Version))
 		})
 	api.Register(s, op("shared-page-withdraw", http.MethodDelete, "/{name}", "Make a page private and end all of its links at once (owner only)"),
 		func(ctx context.Context, in *struct {

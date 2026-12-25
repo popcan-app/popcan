@@ -171,7 +171,7 @@ func TestOnlyTheVersionTheOwnerPreviewedIsPublished(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	e.build("poll", "v1")
-	if _, err := e.svc.Publish(t.Context(), "poll", "v1", true, nil); !errors.Is(err, publish.ErrUnseen) {
+	if _, err := e.svc.Publish(t.Context(), "poll", "v1", true, nil, nil); !errors.Is(err, publish.ErrUnseen) {
 		t.Fatalf("nobody looked at it: %v", err)
 	}
 	at, err := e.svc.Preview(t.Context(), "poll")
@@ -180,10 +180,10 @@ func TestOnlyTheVersionTheOwnerPreviewedIsPublished(t *testing.T) {
 	}
 	e.build("poll", "v2")
 	e.shows(at, "v1")
-	if _, err := e.svc.Publish(t.Context(), "poll", "v2", true, nil); !errors.Is(err, publish.ErrUnseen) {
+	if _, err := e.svc.Publish(t.Context(), "poll", "v2", true, nil, nil); !errors.Is(err, publish.ErrUnseen) {
 		t.Fatalf("the owner saw another version: %v", err)
 	}
-	if _, err := e.svc.Publish(t.Context(), "poll", "v1", true, nil); !errors.Is(err, publish.ErrChanged) {
+	if _, err := e.svc.Publish(t.Context(), "poll", "v1", true, nil, nil); !errors.Is(err, publish.ErrChanged) {
 		t.Fatalf("the workspace moved on: %v", err)
 	}
 	if l, err := e.svc.List(t.Context()); err != nil || l.Pages[0].Previewed || l.Pages[0].Published != 0 {
@@ -198,14 +198,14 @@ func TestOnlyTheVersionTheOwnerPreviewedIsPublished(t *testing.T) {
 	if l, err := e.svc.List(t.Context()); err != nil || l.Pages[0].Previewed {
 		t.Fatalf("nobody opened it: %+v %v", l, err)
 	}
-	if _, err := e.svc.Publish(t.Context(), "poll", "v2", true, nil); !errors.Is(err, publish.ErrUnseen) {
+	if _, err := e.svc.Publish(t.Context(), "poll", "v2", true, nil, nil); !errors.Is(err, publish.ErrUnseen) {
 		t.Fatalf("an address nobody opened: %v", err)
 	}
 	e.shows(at, "v2")
 	if l, err := e.svc.List(t.Context()); err != nil || !l.Pages[0].Previewed {
 		t.Fatalf("%+v %v", l, err)
 	}
-	if _, err := e.svc.Publish(t.Context(), "poll", "v2", true, nil); err != nil {
+	if _, err := e.svc.Publish(t.Context(), "poll", "v2", true, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 }

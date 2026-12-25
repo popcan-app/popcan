@@ -27,6 +27,7 @@ type env struct {
 	svc    *publish.Service
 	now    time.Time
 	origin string
+	desk   *desk
 }
 
 func newEnv(t *testing.T) *env {
@@ -36,8 +37,8 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	e := &env{t: t, q: st.Q, pages: publicpage.New(publicpage.Options{Q: st.Q}), now: time.Unix(1_800_000_000, 0), origin: origin}
-	e.svc = publish.New(publish.Deps{Q: st.Q, Store: st, Pages: e.pages, Origin: func(context.Context) string { return e.origin }, Now: func() time.Time { return e.now }})
+	e := &env{t: t, q: st.Q, pages: publicpage.New(publicpage.Options{Q: st.Q}), now: time.Unix(1_800_000_000, 0), origin: origin, desk: &desk{}}
+	e.svc = publish.New(publish.Deps{Q: st.Q, Store: st, Pages: e.pages, Origin: func(context.Context) string { return e.origin }, Now: func() time.Time { return e.now }, Desk: e.desk})
 	return e
 }
 
@@ -55,7 +56,7 @@ func (e *env) build(name, version string) {
 func (e *env) publish(name, version string, in *publish.SharedLinkInput) *publish.SharedLink {
 	e.t.Helper()
 	e.look(name)
-	l, err := e.svc.Publish(e.t.Context(), name, version, true, in)
+	l, err := e.svc.Publish(e.t.Context(), name, version, true, nil, in)
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -238,7 +239,7 @@ func TestVisitorsKeepThePublishedVersionUntilTheOwnerPublishesAgain(t *testing.T
 	if err != nil || !list.Pages[0].Changed || list.Pages[0].Version != "v2" {
 		t.Fatalf("%+v %v", list, err)
 	}
-	if _, err := e.svc.Publish(t.Context(), "poll", "v1", true, nil); !errors.Is(err, publish.ErrChanged) {
+	if _, err := e.svc.Publish(t.Context(), "poll", "v1", true, nil, nil); !errors.Is(err, publish.ErrChanged) {
 		t.Fatalf("a version the owner did not see: %v", err)
 	}
 	e.shows(l.URL+"/", "v1")
@@ -268,10 +269,10 @@ func TestPublishingNeedsTheWarningAnAddressAndAGoodLink(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	e.build("poll", "v1")
-	if _, err := e.svc.Publish(t.Context(), "poll", "v1", false, readable("poll")); !errors.Is(err, publish.ErrWarning) {
+	if _, err := e.svc.Publish(t.Context(), "poll", "v1", false, nil, readable("poll")); !errors.Is(err, publish.ErrWarning) {
 		t.Error(err)
 	}
-	if _, err := e.svc.Publish(t.Context(), "none", "v1", true, nil); !errors.Is(err, publish.ErrNotFound) {
+	if _, err := e.svc.Publish(t.Context(), "none", "v1", true, nil, nil); !errors.Is(err, publish.ErrNotFound) {
 		t.Error(err)
 	}
 	e.look("poll")
@@ -284,7 +285,7 @@ func TestPublishingNeedsTheWarningAnAddressAndAGoodLink(t *testing.T) {
 		{Kind: publish.KindSecret, Days: &long},
 		*readable("s"), *readable("p"), *readable("A-b"), *readable("a/b"), *readable(".well-known"), *readable("../x"), *readable(strings.Repeat("a", 49)),
 	} {
-		if _, err := e.svc.Publish(t.Context(), "poll", "v1", true, &in); !errors.Is(err, publish.ErrInvalid) {
+		if _, err := e.svc.Publish(t.Context(), "poll", "v1", true, nil, &in); !errors.Is(err, publish.ErrInvalid) {
 			t.Errorf("%+v: %v", in, err)
 		}
 	}
@@ -301,7 +302,7 @@ func TestPublishingNeedsTheWarningAnAddressAndAGoodLink(t *testing.T) {
 		t.Error(err)
 	}
 	e.origin = ""
-	if _, err := e.svc.Publish(t.Context(), "poll", "v1", true, nil); !errors.Is(err, publish.ErrNoAddress) {
+	if _, err := e.svc.Publish(t.Context(), "poll", "v1", true, nil, nil); !errors.Is(err, publish.ErrNoAddress) {
 		t.Error(err)
 	}
 	if _, err := e.svc.Preview(t.Context(), "poll"); !errors.Is(err, publish.ErrNoAddress) {

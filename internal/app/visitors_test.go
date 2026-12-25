@@ -153,7 +153,7 @@ export const tell = fn({ needs: ["sms.send"], risk: ["sends"], mutates: true }, 
 		t.Fatal(err)
 	}
 	lookAt(t, e.a, "tell")
-	if _, err := e.a.published.Publish(ctx, "tell", "v1", true, &publish.SharedLinkInput{Kind: publish.KindReadable, Path: "tell"}); err != nil {
+	if _, err := e.a.published.Publish(ctx, "tell", "v1", true, nil, &publish.SharedLinkInput{Kind: publish.KindReadable, Path: "tell"}); err != nil {
 		t.Fatal(err)
 	}
 	pages := &door{t: t, a: e.a, h: e.a.PagesHandler()}

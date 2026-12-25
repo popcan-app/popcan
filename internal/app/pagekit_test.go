@@ -40,7 +40,7 @@ func TestAPageUsesWhatPopcanPublicOffers(t *testing.T) {
 		t.Fatal(err)
 	}
 	lookAt(t, e.a, "kit")
-	if _, err := e.a.published.Publish(ctx, "kit", "v1", true, &publish.SharedLinkInput{Kind: publish.KindReadable, Path: "kit"}); err != nil {
+	if _, err := e.a.published.Publish(ctx, "kit", "v1", true, nil, &publish.SharedLinkInput{Kind: publish.KindReadable, Path: "kit"}); err != nil {
 		t.Fatal(err)
 	}
 	pages := &door{t: t, a: e.a, h: e.a.PagesHandler()}
@@ -100,7 +100,7 @@ func TestAFunctionOfAPageWritesOnlyWhenItSaysSo(t *testing.T) {
 		t.Fatal(err)
 	}
 	lookAt(t, e.a, "reading")
-	if _, err := e.a.published.Publish(ctx, "reading", "v1", true, &publish.SharedLinkInput{Kind: publish.KindReadable, Path: "reading"}); err != nil {
+	if _, err := e.a.published.Publish(ctx, "reading", "v1", true, nil, &publish.SharedLinkInput{Kind: publish.KindReadable, Path: "reading"}); err != nil {
 		t.Fatal(err)
 	}
 	pages := &door{t: t, a: e.a, h: e.a.PagesHandler()}

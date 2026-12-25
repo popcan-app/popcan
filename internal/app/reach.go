@@ -38,7 +38,7 @@ func (a *App) wireReach() {
 		Q: a.Store.Q, Store: a.Store, Pages: publicpage.New(publicpage.Options{Q: a.Store.Q}),
 		Origin: func(ctx context.Context) string { return strings.TrimSuffix(a.pagesOrigin(ctx), "/") }, Now: time.Now,
 		Sends:    func(ctx context.Context) bool { return a.agentPolicy(ctx).Send == agentpolicy.Limit },
-		Bookings: bookingPages{a},
+		Bookings: bookingPages{a}, Desk: pageDesk{a},
 	})
 	publish.Register(a.API, a.published)
 	a.Settings.Restrict(a.apart)

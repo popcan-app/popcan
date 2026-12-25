@@ -76,7 +76,7 @@ func TestRevertAsksAboutAPagePublishedSince(t *testing.T) {
 					t.Fatal(l, err)
 				}
 				lookAt(t, e.a, "textme")
-				if _, err := e.a.published.Publish(ctx, "textme", l.Pages[0].Version, true, &publish.SharedLinkInput{Kind: publish.KindReadable, Path: "textme"}); err != nil {
+				if _, err := e.a.published.Publish(ctx, "textme", l.Pages[0].Version, true, nil, &publish.SharedLinkInput{Kind: publish.KindReadable, Path: "textme"}); err != nil {
 					t.Fatal(err)
 				}
 				sk.SetNotices(untold{})
