@@ -408,6 +408,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: UploadDialog.onDone | /files | client | done |
 | control: UploadDialog.onRemove | /files | client | done |
 | control: UploadDialog.onUpload | /files | files-upload | done |
+| panel: Folders and a file open one at a time on a narrow screen (DECISIONS 348) | /files | files-list, files-rename, files-transfer, files-delete | done |
 
 ## Pages/Overview
 
@@ -459,6 +460,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Ask the agent about picked rows of a page in a new chat (not in the design, DECISIONS 154) | /pages/:skill/:name | pages-ask | done |
 | panel: A capture block of a page takes a photo, a scanned document or a code and gives it to the skill's function (not in the design, DECISIONS 204) | /pages/:skill/:name | pages-capture | done |
 | panel: A widget or page link opens a page of a skill with the params it declares; a set never drawn is drawn within a minute (not in the design, DECISIONS 204) | /pages/:skill/:name | pages-get, open-resolve | done |
+| panel: Three ideas that fill the box of a new task (DECISIONS 348) | / | client | done |
 
 ## Pages/Hosting
 
@@ -601,6 +603,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: VpnImportOptions.onImport: Add a connection | /internet | net-exit-import, net-exit-import-openvpn | partial |
 | panel: Keep apps off this server's network: automatic, off or chosen subnets (not in the design) | /internet | net-lan, net-safety-put | planned |
 | panel: Country and tags of an exit, which skills ask for (not in the design, DECISIONS 150) | /internet | net-exit-update | done |
+| panel: The rules as rows on a narrow screen, with the place, the switch and Delete in what a row opens (DECISIONS 348) | /internet | net-rules-get, net-rules-put, net-rules-test | done |
 
 ## Pages/News
 
@@ -744,6 +747,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: PageHeader.onTabChange | /tasks | client | done |
 | control: ShellFrame.onMode | / | client | done |
 | control: ShellFrame.onPage | / | client | done |
+| panel: One line on top, tabs under it and an item in place of its list on a narrow screen (DECISIONS 348) | / | client | done |
 
 ## Pages/Numbers
 
@@ -884,6 +888,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: The model role of a prompt and the file it is kept in (not in the design, DECISIONS 151) | /tasks/:id | tasks-update | done |
 | panel: The kind of event that started a run, and why a hook did nothing or rests (not in the design, DECISIONS 151) | /tasks/:id | tasks-list, runs-list, agent-chats | done |
 | panel: Failed run: repair button (not in the design) | /skills | runs-repair | done |
+| panel: What a task does, when, its limits and more settings, each in a dialog of its own (DECISIONS 348) | /tasks/:id | tasks-update, tasks-recent | done |
 
 ## Pages/Usage
 
@@ -896,6 +901,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: SegmentedControl.onValueChange: Group by | /usage | client | done |
 | control: SegmentedControl.onValueChange: Period | /usage | usage-get | done |
 | control: Select.onValueChange | /usage | settings-put | done |
+| panel: Models, places and prices are rows that open on a narrow screen (DECISIONS 348) | /usage | usage-get | done |
 
 ## Pages/Stash
 
@@ -986,7 +992,6 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: An item says which actions failed on their last run (not in the design) | /wallet | wallet-get | done |
 | panel: Items whose skill is paused or whose app is not installed are listed under Paused with their actions off (not in the design) | /wallet | wallet-list | done |
 | panel: Offers of every card in one view, with their images (not in the design) | /wallet | wallet-list, wallet-act, wallet-open | done |
-| panel: Find new offers runs the selected card's refresh action | /wallet | wallet-act | done |
 | panel: Card logos, and card and offer codes in every format drawn from the server's encoding | /wallet | wallet-get, wallet-list | done |
 | panel: The Wallet, an open item and the Offers view reload when an agent or skill writes (not in the design) | /wallet | wallet-changes, wallet-summary, wallet-list, wallet-get, wallet-tx-list | done |
 | panel: A card's code encodes its codeValue while its number is printed, and its balance's money value shows under the balance (not in the design) | /wallet | wallet-get, wallet-list | done |
@@ -994,3 +999,4 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Cards, their rows and offers without a picture take their app's launcher icon and colour, read by the server from the item's package (not in the design) | /wallet | wallet-get, wallet-list | done |
 | panel: The big table behind a Wallet item (not in the design, DECISIONS 149) | /wallet | views-table | done |
 | panel: Credit for the weather under items that show it (not in the design, DECISIONS 154) | /wallet | views-list | done |
+| panel: Edit, archive, delete with an undo, in the menu of an item (DECISIONS 348) | /wallet | wallet-update, wallet-status, wallet-delete, wallet-create | done |

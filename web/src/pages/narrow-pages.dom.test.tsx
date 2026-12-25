@@ -154,7 +154,7 @@ test("an event of several days is on each of them, and one that ends at midnight
 test("the rows of a table are a list on a narrow screen, and one opens with all its fields", async () => {
   setNarrow(true)
   const owner = { kind: "skill", id: "parcels" }
-  serve({
+  const sent = serve({
     "/agentdata": [{ owner, files: [{ name: "parcels.db", size: 4096, updatedAt: 1 }] }],
     "/tasks": [],
     "/agentdata/skill/parcels/files/parcels.db/tables": [
@@ -179,4 +179,11 @@ test("the rows of a table are a list on a narrow screen, and one opens with all 
   const dialog = await until(() => document.querySelector('[role="dialog"]'), "its fields")
   expect([...dialog.querySelectorAll("dt")].map((e) => e.textContent)).toEqual(["id", "tracking", "shop", "locker"])
   expect(dialog.textContent).toContain(t("agentdata.row.none"))
+  await click(named(t("common.action.close"), "button", dialog)!)
+  await until(() => !document.querySelector('[role="dialog"]'), "the rows")
+  await fromMenu(t("agent.data.actions.reset"))
+  const question = await until(() => document.querySelector('[role="alertdialog"]'), "the question")
+  expect(sent).toEqual([])
+  await click(named(t("agentdata.resetConfirm"), "button", question)!)
+  await until(() => sent.length > 0, "the deletion")
 })

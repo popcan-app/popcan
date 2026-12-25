@@ -3881,6 +3881,26 @@ The owner approved the drawn screens; the details here were decided by the agent
 - **Not built**: a second step after the password, what exactly changed in an agreement, how many minutes a download still takes.
 - **Not verified**: a real phone and download, a real passkey, a real AI provider, the panel in a browser and with a screen reader.
 
+## 348. Pages on a narrow screen show one thing at a time (2026-12-25, amends 272, 325, 327, 339)
+
+The owner approved the drawn screens and their rules; the details here were decided by the agent and may be revisited. Narrow means below 48 rem.
+
+- **One line on top, and an item takes it.** A page has the menu, its name, one action and the bell. What a list opens replaces that line with its own name, a way back and "More". `PageShell` has `inside` for this, and `ItemHead` puts the head of an app or of a part of the phone there. The search bar of the shell is on Home only.
+- **Tabs stand in a row under the title**, up to three side by side and more as a list. The status of a page stands there too.
+- **The main button of an item is under the thumb** (`Dock`): run a task, answer in its chat, show a card at the till, run or save a skill. In a wide window it stays in the line on top.
+- **Questions come from below** with their buttons side by side, targets are 44 px high and the text of fields is 16 px, so that a phone does not zoom in. The rules sit on the slots of the kit in one block of `app.css`, and a test holds them. The keyboard shrinks the page through `interactive-widget`; a browser without it scrolls to the field by its own means.
+- **Tables are rows that open.** Rows of a database open all their fields, the numbers of models, tasks and prices open in place. Wide windows keep the tables. Rejected: scrolling a table sideways.
+- **Deleting is in "More" and asks in a dialog**, in both widths, for tasks, chats, contacts, events, Wallet items and databases. Rejected: a question inside the header, which has no room on a phone.
+- **Wallet is one list with groups** (Soon, Cards, Everything else, Paused, Archive) instead of tabs, a total and filters. An item is edited, archived and deleted from "More", and deleting can be undone for a moment. Edit offers the fields the server takes from the owner. "Find new offers" is gone: it did the same as "Refresh balance".
+- **The calendar opens on a day** with its month above it on a phone. "Now and next", the calendars, the sync, import and export are in "More".
+- **A task is a page of what it does, its settings as rows and its runs.** Each row opens a dialog that saves only its part and keeps the rest as the server has it. A run opens its own page instead of a panel at the side. A chat that waits for the owner is known from the list of recent work, since the chat itself only says that it runs.
+- **Restart and Turn off of the phone are in "More"** in both widths, and other screens are chosen from a list below on a phone.
+- **A rule of Internet is moved, switched off and deleted in what its row opens** on a narrow screen. A wide window keeps the editor with its handles.
+- **Code is read first on a phone**, with wrapped lines, and is changed after "Edit the code" in "More".
+- **Three ideas under the box on Home** only fill the box. They promise nothing about what an agent finds.
+- **Left out, because the server has nothing for them**: a shared folder in Files, a reason an app update waits, a search over the rows of a database, deleting one day of a repeated event.
+- **Not verified**: the panel in a browser, on a phone and with a screen reader.
+
 ## 349. Alpine with Podman is the only system, and the older installer is gone (2026-12-25, amends 174, 193, 194, 235, 239, 242, 245, 248, 250, 251, 292)
 
 Decided by the maintainer: Popcan runs on Alpine 3.25 with Podman on a machine of its own, and support for Debian, Ubuntu and plain Docker ends now. The details below were decided by the agent; the maintainer may revisit.

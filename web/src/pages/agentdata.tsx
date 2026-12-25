@@ -23,6 +23,7 @@ import {
   databaseAccept,
   type DropZoneItem,
   type Rejection,
+  type MoreMenuItem,
 } from "@popcan/ui"
 import { Archive, Code, Database, DatabaseZap, Download, Search, Sparkles, Trash2 } from "lucide-react"
 import { useRef, useState, type ReactNode } from "react"
@@ -43,7 +44,8 @@ import {
 } from "../api/api.gen"
 import { ApiError } from "../api/request"
 import { type MessageKey, t } from "../i18n"
-import { errorText } from "../lib/act"
+import { ErrorLine, errorText, useAct } from "../lib/act"
+import { DeleteQuestion } from "../lib/page-parts"
 import { bytes, dateTime } from "../lib/format"
 import { held, useHeld } from "../lib/held"
 import { RowGrid } from "../lib/row-grid"
@@ -151,23 +153,7 @@ function PolicyBox({ owner }: { owner: OwnerInfo }) {
   )
 }
 
-function Inspector({
-  owner,
-  name,
-  file,
-  onReset,
-  onSnapshot,
-}: {
-  owner: OwnerInfo
-  name: string
-  file: FileInfo | undefined
-  onReset: () => void
-  onSnapshot: (file: FileInfo) => void
-}) {
-  const [confirm, setConfirm] = useState(false)
-  const [error, setError] = useState<string>()
-  const [busy, setBusy] = useState(false)
-  const [note, setNote] = useState<string>()
+function Inspector({ owner, name, file }: { owner: OwnerInfo; name: string; file: FileInfo | undefined }) {
   const used = owner.size
   return (
     <div className="grid min-w-0 content-start">
@@ -207,66 +193,6 @@ function Inspector({
       </InspectorGroup>
       <InspectorGroup title={t("agent.data.access.title")}>
         <PolicyBox key={ownerKey(owner)} owner={owner} />
-      </InspectorGroup>
-      <InspectorGroup>
-        <div className="grid min-w-0 gap-1.5">
-          <div className="flex min-w-0 flex-wrap gap-1.5">
-            <Button
-              disabled={!file}
-              onClick={() => {
-                if (file) downloadDatabase(owner.owner.kind, owner.owner.id, file.name)
-              }}
-            >
-              <Download aria-hidden />
-              {t("agent.data.actions.export")}
-            </Button>
-            <Button
-              disabled={!file || busy}
-              onClick={() => {
-                if (!file) return
-                setBusy(true)
-                setError(undefined)
-                setNote(undefined)
-                agentdataSnapshot({ ...owner.owner, file: file.name })
-                  .then((f) => {
-                    setNote(t("agentdata.snapshot.done", { name: f.name }))
-                    onSnapshot(f)
-                  })
-                  .catch((err: unknown) => setError(errorText(err)))
-                  .finally(() => setBusy(false))
-              }}
-            >
-              <Archive aria-hidden />
-              {t("agent.data.actions.snapshot")}
-            </Button>
-          </div>
-          {note && (
-            <p role="status" className="text-xs text-muted-foreground">
-              {note}
-            </p>
-          )}
-          <Button
-            variant="danger-ghost"
-            onClick={() => {
-              if (!confirm) {
-                setConfirm(true)
-                return
-              }
-              agentdataReset(owner.owner)
-                .then(onReset)
-                .catch((err: unknown) => setError(errorText(err)))
-            }}
-          >
-            <Trash2 aria-hidden />
-            <span className="truncate">{confirm ? t("agentdata.resetConfirm") : t("agent.data.actions.reset")}</span>
-          </Button>
-          {confirm && <p className="text-xs text-muted-foreground">{t("agentdata.resetHint")}</p>}
-          {error && (
-            <p role="alert" className="text-sm text-danger">
-              {error}
-            </p>
-          )}
-        </div>
       </InspectorGroup>
     </div>
   )
@@ -479,6 +405,9 @@ export default function AgentDataPage() {
   const [uploads, setUploads] = useState<DropZoneItem[]>([])
   const [importOpen, setImportOpen] = useState(false)
   const [dropError, setDropError] = useState<string>()
+  const [emptying, setEmptying] = useState(false)
+  const [said, setSaid] = useState<string>()
+  const { busy, error, act } = useAct(owners.reload)
   const running = useRef(new Map<string, () => void>())
   const all = owners.data ?? []
   const owner = all.find((o) => ownerKey(o) === selected) ?? all[0]
@@ -546,6 +475,42 @@ export default function AgentDataPage() {
       onDone={() => setUploads([])}
     />
   )
+  const keep = () => {
+    if (!owner || !fileInfo) return
+    setSaid(undefined)
+    act("snapshot", () =>
+      agentdataSnapshot({ ...owner.owner, file: fileInfo.name }).then((f) => {
+        setSaid(t("agentdata.snapshot.done", { name: f.name }))
+        setFile(f.name)
+      }),
+    )
+  }
+  const menu: MoreMenuItem[] =
+    owner && fileInfo
+      ? [
+          {
+            id: "export",
+            label: t("agent.data.actions.export"),
+            icon: <Download aria-hidden />,
+            onSelect: () => downloadDatabase(owner.owner.kind, owner.owner.id, fileInfo.name),
+          },
+          {
+            id: "snapshot",
+            label: t("agent.data.actions.snapshot"),
+            icon: <Archive aria-hidden />,
+            disabled: busy !== undefined,
+            onSelect: keep,
+          },
+          {
+            id: "reset",
+            label: t("agent.data.actions.reset"),
+            icon: <Trash2 aria-hidden />,
+            tone: "danger",
+            separated: true,
+            onSelect: () => setEmptying(true),
+          },
+        ]
+      : []
   let main: ReactNode
   if (owners.error && !owners.data) main = <LoadError {...kitProps.loadError} onRetry={owners.reload} />
   else if (!owner || !fileName)
@@ -603,25 +568,9 @@ export default function AgentDataPage() {
   return (
     <PageShell
       section="agentdata"
-      inspector={
-        owner ? (
-          <Inspector
-            key={ownerKey(owner)}
-            owner={owner}
-            name={name}
-            file={fileInfo}
-            onSnapshot={(f) => {
-              setFile(f.name)
-              owners.reload()
-            }}
-            onReset={() => {
-              setSelected(undefined)
-              owners.reload()
-            }}
-          />
-        ) : undefined
-      }
+      inspector={owner ? <Inspector key={ownerKey(owner)} owner={owner} name={name} file={fileInfo} /> : undefined}
       inspectorLabel={t("agent.data.access.title")}
+      menu={narrow ? undefined : menu}
       inside={
         selected && owner
           ? {
@@ -629,10 +578,23 @@ export default function AgentDataPage() {
               title: name,
               onBack: () => setSelected(undefined),
               backLabel: t("agentdata.back"),
+              menu,
             }
           : undefined
       }
     >
+      {owner && emptying && (
+        <DeleteQuestion
+          title={t("agentdata.resetQuestion")}
+          text={t("agentdata.resetText", { name })}
+          label={t("agentdata.resetConfirm")}
+          onClose={() => setEmptying(false)}
+          onConfirm={() => {
+            setSaid(undefined)
+            act("reset", () => agentdataReset(owner.owner).then(() => setSelected(undefined)))
+          }}
+        />
+      )}
       <PhoneLayout
         {...kitProps.phoneLayout}
         view={selected || (!owner && !owners.loading) ? "detail" : "list"}
@@ -706,6 +668,12 @@ export default function AgentDataPage() {
             onDismissError={() => setDropError(undefined)}
             onFiles={upload}
           >
+            <ErrorLine text={error} />
+            {said && (
+              <p role="status" className="px-4 py-2 text-sm text-muted-foreground [overflow-wrap:anywhere]">
+                {said}
+              </p>
+            )}
             {main}
           </DataDropTarget>
         }
