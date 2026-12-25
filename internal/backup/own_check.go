@@ -63,14 +63,14 @@ func (p *Popcan) inspect(ctx context.Context, row *db.BackupArea, part, of int) 
 }
 
 func (p *Popcan) mendAll(ctx context.Context, row *db.BackupArea) error {
-	p.doing(BackupWork{Kind: "check", Place: row.Place})
+	p.doing(BackupWork{Kind: "check", Thing: row.Thing, Place: row.Place})
 	return p.check(ctx, row, 1, 1)
 }
 
 // mend repairs an area and brings back what was lost: here from the files, elsewhere from another place. What stays
 // broken is marked, and an area that cannot be used any more is only read from now on.
 func (p *Popcan) mend(ctx context.Context, row *db.BackupArea, rep engine.Report, part, of int) error {
-	p.doing(BackupWork{Kind: "repair", Place: row.Place})
+	p.doing(BackupWork{Kind: "repair", Thing: row.Thing, Place: row.Place})
 	if err := p.with(ctx, row, true, func(a engine.Area) error { return p.eng.Repair(ctx, a, rep) }); err != nil {
 		return err
 	}
@@ -120,25 +120,29 @@ func (p *Popcan) mend(ctx context.Context, row *db.BackupArea, rep engine.Report
 	if err := p.put(ctx, row); err != nil {
 		return err
 	}
-	if straight, err := p.straight(ctx, row.Place); err != nil || straight {
+	if row.Thing == ThingPhone && row.Place == places.Here {
+		// Nobody asked for the phone to be off now, so the new area begins with the next backup.
+		return nil
+	}
+	if straight, err := p.straight(ctx, row.Thing, row.Place); err != nil || straight {
 		if err != nil {
 			return err
 		}
-		id, err := p.record(ctx, triggerManual)
+		id, err := p.record(ctx, ThingPopcan, triggerManual, "")
 		if err != nil {
 			return err
 		}
 		return p.make(ctx, id, triggerManual, false)
 	}
-	if newest, err := p.q.BackupItemsDone(ctx, db.BackupItemsDoneParams{Thing: ThingPopcan, Limit: 1}); err == nil && len(newest) == 1 && row.Place != places.Here {
-		return p.await(ctx, row.Place, newest[0].ID)
+	if newest, err := p.q.BackupItemsDone(ctx, db.BackupItemsDoneParams{Thing: row.Thing, Limit: 1}); err == nil && len(newest) == 1 && row.Place != places.Here {
+		return p.await(ctx, row.Thing, row.Place, newest[0].ID)
 	}
 	return nil
 }
 
 // straight says that backups are made in a place, not copied there.
-func (p *Popcan) straight(ctx context.Context, place string) (bool, error) {
-	plan, err := p.Plan(ctx)
+func (p *Popcan) straight(ctx context.Context, thing, place string) (bool, error) {
+	plan, err := p.planOf(ctx, thing)
 	return err == nil && slices.Contains(plan.Places, place) && (place == places.Here || !slices.Contains(plan.Places, places.Here)), err
 }
 
@@ -146,12 +150,12 @@ func (p *Popcan) refill(ctx context.Context, row *db.BackupArea, broken []string
 	if row.Old != 0 {
 		return nil
 	}
-	straight, err := p.straight(ctx, row.Place)
+	straight, err := p.straight(ctx, row.Thing, row.Place)
 	if err != nil {
 		return err
 	}
-	if straight {
-		id, err := p.record(ctx, triggerManual)
+	if straight && row.Thing == ThingPopcan {
+		id, err := p.record(ctx, ThingPopcan, triggerManual, "")
 		if err != nil {
 			return err
 		}
@@ -196,7 +200,7 @@ func (p *Popcan) refill(ctx context.Context, row *db.BackupArea, broken []string
 
 // checkNext reads the next of so many parts back, or everything.
 func (p *Popcan) checkNext(ctx context.Context, row *db.BackupArea, of int, all bool) error {
-	p.doing(BackupWork{Kind: "check", Place: row.Place})
+	p.doing(BackupWork{Kind: "check", Thing: row.Thing, Place: row.Place})
 	if of < 1 {
 		of = usualParts
 	}
@@ -223,13 +227,13 @@ func (p *Popcan) onPlace(ctx context.Context, place string, f func(context.Conte
 	if _, err := p.book.Get(place); err != nil {
 		return err
 	}
-	if _, err := p.s.turn(ctx); err != nil {
+	if err := p.s.turn(ctx); err != nil {
 		return err
 	}
 	err := p.able(ctx)
 	row, ok := db.BackupArea{}, false
 	if err == nil {
-		row, ok, err = p.areaOf(ctx, place)
+		row, ok, err = p.areaOf(ctx, ThingPopcan, place)
 	}
 	if err == nil && !ok {
 		err = ErrNotFound
@@ -252,7 +256,12 @@ func (p *Popcan) Check(ctx context.Context, place string, all bool) error {
 		return err
 	}
 	return p.onPlace(ctx, place, func(ctx context.Context, row *db.BackupArea) error {
-		return p.checkNext(ctx, row, plan.Rules.CheckParts, all)
+		err := p.checkNext(ctx, row, plan.Rules.CheckParts, all)
+		phone, ok, perr := p.areaOf(ctx, ThingPhone, place)
+		if perr != nil || !ok || ctx.Err() != nil {
+			return errors.Join(err, perr)
+		}
+		return errors.Join(err, p.checkNext(ctx, &phone, plan.Rules.CheckParts, all))
 	})
 }
 
@@ -357,9 +366,13 @@ func (p *Popcan) parts(ctx context.Context, dir string, m Manifest, conn *sql.DB
 // Upkeep does by plan what belongs into the time of service: it frees room, reads a part of each place back, and tries
 // a restore. It answers how many places it did something for.
 func (p *Popcan) Upkeep(ctx context.Context) (int, error) {
-	plan, err := p.Plan(ctx)
-	if err != nil || plan.Preset == presetOff {
-		return 0, err
+	plans := map[string]BackupPlan{}
+	for _, thing := range things {
+		plan, err := p.planOf(ctx, thing)
+		if err != nil {
+			return 0, err
+		}
+		plans[thing] = plan
 	}
 	all, err := p.areas(ctx)
 	if err != nil {
@@ -368,7 +381,8 @@ func (p *Popcan) Upkeep(ctx context.Context) (int, error) {
 	n := 0
 	var errs []error
 	for _, a := range all {
-		if a.Old != 0 {
+		plan := plans[a.Thing]
+		if a.Old != 0 || plan.Preset == presetOff {
 			continue
 		}
 		did := false
@@ -380,7 +394,7 @@ func (p *Popcan) Upkeep(ctx context.Context) (int, error) {
 			{due(plan.Rules.CheckEvery, a.CheckedAt, p.s.now()), func(ctx context.Context, row *db.BackupArea) error {
 				return p.checkNext(ctx, row, plan.Rules.CheckParts, false)
 			}},
-			{due(plan.Rules.TrialEvery, a.TriedAt, p.s.now()), p.try},
+			{a.Thing == ThingPopcan && due(plan.Rules.TrialEvery, a.TriedAt, p.s.now()), p.try},
 		} {
 			if !x.due || ctx.Err() != nil {
 				continue
@@ -403,7 +417,7 @@ func (p *Popcan) Upkeep(ctx context.Context) (int, error) {
 }
 
 func (p *Popcan) turn(ctx context.Context, area string, f func(context.Context, *db.BackupArea) error) error {
-	if _, err := p.s.turn(ctx); err != nil {
+	if err := p.s.turn(ctx); err != nil {
 		return err
 	}
 	defer p.end()

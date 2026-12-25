@@ -14,7 +14,7 @@ func TestOneWaitsForShortWorkNobodyCanSee(t *testing.T) {
 			t.Fatal("the turn is not taken once")
 		}
 		got := make(chan error)
-		ask := func() { _, err := s.turn(t.Context()); got <- err }
+		ask := func() { err := s.turn(t.Context()); got <- err }
 		go ask()
 		synctest.Wait()
 		s.end()
@@ -24,7 +24,7 @@ func TestOneWaitsForShortWorkNobodyCanSee(t *testing.T) {
 		if err := <-got; err != nil {
 			t.Fatal(err)
 		}
-		if _, err := s.turn(t.Context()); !errors.Is(err, ErrBusy) {
+		if err := s.turn(t.Context()); !errors.Is(err, ErrBusy) {
 			t.Fatal("work somebody asked for was waited for:", err)
 		}
 		s.end()

@@ -29,16 +29,14 @@ const (
 )
 
 type Manifest struct {
-	Format  int      `json:"format"`
-	ID      string   `json:"id"`
-	Created int64    `json:"created"`
-	Version string   `json:"version"`
-	Parts   []string `json:"parts"`
-	// Devices stand in the row of a copy of the phone, never in a backup of Popcan.
-	Devices  []BackupDeviceSnapshot `json:"-"`
-	Contents []BackupContent        `json:"contents,omitempty"`
-	Apps     []BackupApp            `json:"apps,omitempty"`
-	Trigger  string                 `json:"trigger,omitempty"`
+	Format   int             `json:"format"`
+	ID       string          `json:"id"`
+	Created  int64           `json:"created"`
+	Version  string          `json:"version"`
+	Parts    []string        `json:"parts"`
+	Contents []BackupContent `json:"contents,omitempty"`
+	Apps     []BackupApp     `json:"apps,omitempty"`
+	Trigger  string          `json:"trigger,omitempty"`
 }
 
 type Limits struct {

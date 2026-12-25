@@ -31,6 +31,7 @@ const (
 	codeRolledBack = "rolled-back"
 	codeBusy       = "busy"
 	codeDownloaded = "downloaded"
+	codeAsked      = "asked"
 )
 
 var scheduledUpkeep = true
@@ -68,6 +69,7 @@ func (a *App) wireUpkeep() {
 // startUpkeep lists what service time does, in order: what keeps the phone working first, the restart last.
 func (a *App) startUpkeep(ctx context.Context) {
 	a.Surfaces.Inbox.OnResolved(imageAsker, inbox.CallbackFunc(a.phoneImageAnswered))
+	a.Surfaces.Inbox.OnResolved(copyAsker, inbox.CallbackFunc(a.phoneCopyAnswered))
 	u := a.Upkeep
 	u.Add(upkeep.Job{Name: "apps", Run: a.upkeepApps, MakeUp: a.upkeepApps})
 	u.Add(upkeep.Job{Name: "dexopt", Run: a.upkeepDexopt})
@@ -75,7 +77,7 @@ func (a *App) startUpkeep(ctx context.Context) {
 	u.Add(upkeep.Job{Name: "blocklists", Run: a.upkeepBlocklists, MakeUp: a.upkeepBlocklists})
 	u.Add(upkeep.Job{Name: "phoneImage", Room: imageRoom, Run: a.upkeepPhoneImage, MakeUp: a.askPhoneImage})
 	u.Add(upkeep.Job{Name: jobBackups, Room: backupRoom, Run: a.upkeepBackups})
-	u.Add(upkeep.Job{Name: jobPhoneCopy, Room: copyRoom, Run: a.upkeepPhoneCopy})
+	u.Add(upkeep.Job{Name: jobPhoneCopy, Room: copyRoom, Run: a.upkeepPhoneCopy, MakeUp: a.askPhoneCopy})
 	if scheduledUpkeep {
 		a.background(ctx, u.Run)
 		a.background(ctx, a.keepImagesOnceUp)

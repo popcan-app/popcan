@@ -1,9 +1,9 @@
 -- name: BackupItemPut :exec
-INSERT INTO backup_items (id, thing, trigger, status, created_at, finished_at, size, added, unread, parts, contents, error)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO backup_items (id, thing, trigger, status, created_at, finished_at, size, added, unread, parts, contents, error, label, peer, image)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (id) DO UPDATE SET thing = excluded.thing, trigger = excluded.trigger, status = excluded.status, created_at = excluded.created_at,
   finished_at = excluded.finished_at, size = excluded.size, added = excluded.added, unread = excluded.unread, parts = excluded.parts,
-  contents = excluded.contents, error = excluded.error;
+  contents = excluded.contents, error = excluded.error, label = excluded.label, peer = excluded.peer, image = excluded.image;
 
 -- name: BackupItemEnd :execrows
 UPDATE backup_items SET status = ?, finished_at = ?, error = ? WHERE id = ?;

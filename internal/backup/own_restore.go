@@ -96,7 +96,10 @@ func (p *Popcan) Restore(ctx context.Context, id, place string) (OwnRestoring, e
 	if err != nil {
 		return OwnRestoring{}, err
 	}
-	if _, err := p.s.turn(ctx); err != nil {
+	if it.Thing != ThingPopcan {
+		return OwnRestoring{}, ErrNotFound
+	}
+	if err := p.s.turn(ctx); err != nil {
 		return OwnRestoring{}, err
 	}
 	if err := p.able(ctx); err != nil {
@@ -191,7 +194,7 @@ func (p *Popcan) copyFirst(ctx context.Context, size int64) (id string, skipped 
 	if free, need := p.room(ctx); free > 0 && free < need+size {
 		return "", TroubleNoSpace
 	}
-	id, err := p.record(ctx, triggerRestore)
+	id, err := p.record(ctx, ThingPopcan, triggerRestore, "")
 	if err == nil {
 		err = p.make(ctx, id, triggerRestore, false)
 	}
@@ -280,7 +283,7 @@ func (p *Popcan) clearStaging() error {
 }
 
 func (p *Popcan) CancelRestore(ctx context.Context) error {
-	if _, err := p.s.turn(ctx); err != nil {
+	if err := p.s.turn(ctx); err != nil {
 		return err
 	}
 	defer p.kick()
@@ -302,20 +305,26 @@ type ownRows struct {
 	Items []db.BackupItem `json:"items"`
 	Areas []db.BackupArea `json:"areas"`
 	Spots []db.BackupSpot `json:"spots"`
-	Plan  *db.BackupPlan  `json:"plan,omitempty"`
+	Plans []db.BackupPlan `json:"plans,omitempty"`
 }
 
 func ownRowsOf(ctx context.Context, q *db.Queries) *ownRows {
 	var o ownRows
-	var errs [3]error
+	var errs [2]error
 	o.Items, errs[0] = q.BackupItemsAll(ctx, maxRows)
-	o.Areas, errs[1] = q.BackupAreasAll(ctx, ThingPopcan)
-	o.Spots, errs[2] = q.BackupSpotsAll(ctx)
+	for _, thing := range things {
+		rows, err := q.BackupAreasAll(ctx, thing)
+		if err != nil {
+			return nil
+		}
+		o.Areas = append(o.Areas, rows...)
+		if plan, err := q.BackupPlanGet(ctx, thing); err == nil {
+			o.Plans = append(o.Plans, plan)
+		}
+	}
+	o.Spots, errs[1] = q.BackupSpotsAll(ctx)
 	if errors.Join(errs[:]...) != nil {
 		return nil
-	}
-	if plan, err := q.BackupPlanGet(ctx, ThingPopcan); err == nil {
-		o.Plan = &plan
 	}
 	return &o
 }
@@ -337,7 +346,7 @@ func (o *ownRows) put(ctx context.Context, q *db.Queries) error {
 		items[r.ID] = true
 		if err := q.BackupItemPut(ctx, db.BackupItemPutParams{
 			ID: r.ID, Thing: r.Thing, Trigger: r.Trigger, Status: r.Status, CreatedAt: r.CreatedAt, FinishedAt: r.FinishedAt, Size: r.Size, Added: r.Added,
-			Unread: r.Unread, Parts: r.Parts, Contents: r.Contents, Error: r.Error,
+			Unread: r.Unread, Parts: r.Parts, Contents: r.Contents, Error: r.Error, Label: r.Label, Peer: r.Peer, Image: r.Image,
 		}); err != nil {
 			return err
 		}
@@ -365,8 +374,10 @@ func (o *ownRows) put(ctx context.Context, q *db.Queries) error {
 		}
 	}
 	// A server without a plan of its own has just moved here and goes on with the one in the backup.
-	if o.Plan == nil {
-		return nil
+	for _, plan := range o.Plans {
+		if err := q.BackupPlanPut(ctx, db.BackupPlanPutParams(plan)); err != nil {
+			return err
+		}
 	}
-	return q.BackupPlanPut(ctx, db.BackupPlanPutParams(*o.Plan))
+	return nil
 }

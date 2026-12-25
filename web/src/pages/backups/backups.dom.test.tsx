@@ -20,12 +20,11 @@ let restart: { possible: boolean; started: number; stopped: [] }
 const phone = {
   devicesReady: true,
   phoneCopy: NOW - 90_000,
-  phoneKeep: 7,
   phoneBytes: 1,
   phoneCount: 1,
   free: 10 * 1024 ** 3,
 }
-const settings = { "backups.keepPhone": "7", "backups.beforeUpdates": "true" }
+const settings = { "backups.beforeUpdates": "true" }
 
 beforeEach(() => {
   localStorage.clear()

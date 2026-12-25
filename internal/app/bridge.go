@@ -5,10 +5,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
-	"log/slog"
 	"slices"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -51,30 +49,6 @@ func (a *App) wireBridge(ctx context.Context) {
 	a.watchNotifications = b.ensure
 	a.background(ctx, a.watchOff)
 	a.wireZone(ctx)
-	a.background(ctx, func(ctx context.Context) {
-		adoptBackups(ctx, a.Surfaces.Backups.AdoptCopies, adoptAgain, a.Log)
-	})
-}
-
-// adoptAgain is when the engine is asked again for the copies of the phone it did not tell.
-var adoptAgain = []time.Duration{time.Minute, 10 * time.Minute, time.Hour}
-
-func adoptBackups(ctx context.Context, adopt func(context.Context) error, again []time.Duration, log *slog.Logger) {
-	for i := 0; ; i++ {
-		err := adopt(ctx)
-		if err == nil || ctx.Err() != nil {
-			return
-		}
-		log.Warn("the copies of the phone could not all be listed", "err", err)
-		if i == len(again) {
-			return
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(again[i]):
-		}
-	}
 }
 
 func (b *bridge) ensure(ctx context.Context, _ fleet.Device) {
@@ -410,71 +384,42 @@ func (n notifyActions) Open(ctx context.Context, ref, pkg string) error {
 
 type snapshotFleet interface {
 	Get(ctx context.Context) (fleet.Device, error)
-	Room(ctx context.Context) error
-	Paused(ctx context.Context, kind fleet.WorkKind, f func() error) error
-	CreateSnapshot(ctx context.Context, name string) (devices.Snapshot, error)
+	DataUsage(ctx context.Context) (int64, error)
+	ReadData(ctx context.Context, f func(fleet.PhoneData) error) error
+	EmptySnapshot(ctx context.Context, name string, peer *uint32) (devices.Snapshot, string, error)
 	RestoreSnapshot(ctx context.Context, snap string) error
 	OrderRestore(ctx context.Context, snap string) error
 	DeleteSnapshot(ctx context.Context, snap string) error
 	Snapshots(ctx context.Context) ([]devices.Snapshot, error)
 }
 
-type snapshots struct {
+// phoneCopies lets the backups reach the phone's data.
+type phoneCopies struct {
 	m     snapshotFleet
 	ready time.Duration
-	log   *slog.Logger
 }
 
 const snapshotReadyWait = 3 * time.Minute
 
-func snapshotOf(backupID string) string { return "backup-" + backupID }
+func (s phoneCopies) Size(ctx context.Context) (int64, error) { return s.m.DataUsage(ctx) }
 
-func (s snapshots) Taken(ctx context.Context, backupID string) ([]string, error) {
+func (s phoneCopies) Volumes(ctx context.Context) ([]backup.PhoneVolume, error) {
 	list, err := s.m.Snapshots(ctx)
 	if err != nil {
 		return nil, err
 	}
-	var refs []string
+	out := make([]backup.PhoneVolume, 0, len(list))
 	for _, x := range list {
-		if x.Name == snapshotOf(backupID) {
-			refs = append(refs, x.ID)
-		}
-	}
-	return refs, nil
-}
-
-// Copies answers nil while a copy is made: the engine lists it before it is whole.
-func (s snapshots) Copies(ctx context.Context) ([]backup.PhoneCopy, error) {
-	if d, err := s.m.Get(ctx); err == nil && d.Work != nil {
-		return nil, nil
-	}
-	list, err := s.m.Snapshots(ctx)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]backup.PhoneCopy, 0, len(list))
-	for _, x := range list {
-		out = append(out, copyOf(x))
+		out = append(out, backup.PhoneVolume{Ref: x.ID, Created: x.Created, Update: fleet.UpdateCopy(x)})
 	}
 	return out, nil
 }
 
-func (s snapshots) stopped(ctx context.Context, kind fleet.WorkKind, f func() error) error {
-	if err := s.m.Paused(ctx, kind, f); err != nil {
-		return err
-	}
-	return s.back(ctx)
-}
-
 // back waits for a phone the owner wants on.
-func (s snapshots) back(ctx context.Context) error {
+func (s phoneCopies) back(ctx context.Context) error {
 	if d, err := s.m.Get(ctx); err != nil || d.Desired != "running" {
 		return err
 	}
-	return s.connected(ctx)
-}
-
-func (s snapshots) connected(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, s.ready)
 	defer cancel()
 	t := time.NewTicker(500 * time.Millisecond)
@@ -491,103 +436,54 @@ func (s snapshots) connected(ctx context.Context) error {
 	}
 }
 
-func (s snapshots) SnapshotPhone(ctx context.Context, backupID string) (backup.BackupDeviceSnapshot, error) {
-	var out backup.BackupDeviceSnapshot
-	if err := s.m.Room(ctx); err != nil {
-		return out, err
+func (s phoneCopies) Read(ctx context.Context, f func(backup.PhoneData) error) error {
+	if err := s.m.ReadData(ctx, func(d fleet.PhoneData) error { return f(backup.PhoneData(d)) }); err != nil {
+		return err
 	}
-	err := s.stopped(ctx, fleet.WorkCopy, func() error {
-		d, err := s.m.Get(ctx)
-		if err != nil {
-			return err
-		}
-		snap, err := s.m.CreateSnapshot(ctx, snapshotOf(backupID))
-		if err != nil {
-			return err
-		}
-		out = backup.BackupDeviceSnapshot{Device: d.ID, Name: d.Name, Ref: snap.ID, Size: snap.Size}
-		return nil
-	})
-	if err != nil && out.Ref != "" {
-		s.log.WarnContext(ctx, "the phone is copied but not back yet", "backup", backupID, "err", err)
-		if !errors.Is(err, fleet.ErrNotRunning) {
-			err = errors.Join(fleet.ErrNotRunning, err)
-		}
-	}
-	return out, err
+	return s.back(ctx)
 }
 
-func (s snapshots) Restore(ctx context.Context, snaps []backup.BackupDeviceSnapshot) error {
-	var errs []error
-	for _, x := range snaps {
-		err := s.m.RestoreSnapshot(ctx, x.Ref)
-		if err == nil {
-			err = s.back(ctx)
-		}
-		errs = append(errs, err)
+func (s phoneCopies) Empty(ctx context.Context, name string, peer *uint32) (ref, volume string, err error) {
+	x, volume, err := s.m.EmptySnapshot(ctx, name, peer)
+	return x.ID, volume, err
+}
+
+func (s phoneCopies) Restore(ctx context.Context, ref string) error {
+	if err := s.m.RestoreSnapshot(ctx, ref); err != nil {
+		return err
 	}
-	return errors.Join(errs...)
+	return s.back(ctx)
 }
 
-func (s snapshots) OrderRestore(ctx context.Context, snap backup.BackupDeviceSnapshot) error {
-	return s.m.OrderRestore(ctx, snap.Ref)
+func (s phoneCopies) OrderRestore(ctx context.Context, ref string) error {
+	return s.m.OrderRestore(ctx, ref)
 }
 
-func (s snapshots) Drop(ctx context.Context, snaps []backup.BackupDeviceSnapshot) error {
-	var errs []error
-	for _, x := range snaps {
-		errs = append(errs, s.m.DeleteSnapshot(ctx, x.Ref))
+func (s phoneCopies) Drop(ctx context.Context, ref string) error {
+	if err := s.m.DeleteSnapshot(ctx, ref); err != nil && !errors.Is(err, devices.ErrNotFound) {
+		return err
 	}
-	return errors.Join(errs...)
-}
-
-func (a *App) keepsCopy(ctx context.Context, snap string) bool {
-	return a.Surfaces.Backups != nil && a.Surfaces.Backups.KeepsCopy(ctx, snap)
+	return nil
 }
 
 func (a *App) resumeRestore(ctx context.Context) {
-	if err := a.Surfaces.Backups.Resume(ctx); err != nil {
+	if err := a.Surfaces.Own.ResumePhone(ctx); err != nil {
 		a.Log.WarnContext(ctx, "the restore of the phone that the last server began is not taken up", "err", err)
 	}
 }
 
 func (a *App) phoneRestored(ctx context.Context, snap string, err error) {
-	if a.Surfaces.Backups != nil {
-		a.Surfaces.Backups.RestoreEnded(ctx, snap, err)
+	if a.Surfaces.Own != nil {
+		a.Surfaces.Own.RestoreEnded(ctx, snap, err)
 	}
 }
 
-func (a *App) phoneCopied(ctx context.Context, s devices.Snapshot) {
-	if a.Surfaces.Backups == nil {
-		return
-	}
-	if err := a.Surfaces.Backups.AddCopy(ctx, copyOf(s)); err != nil {
-		a.Log.WarnContext(ctx, "the copy of the phone's update is not listed yet", "err", err)
-	}
-}
-
-func copyOf(x devices.Snapshot) backup.PhoneCopy {
-	c := backup.PhoneCopy{Ref: x.ID, Name: x.Name, Created: x.Created, Size: x.Size, Update: fleet.UpdateCopy(x)}
-	if id, ok := strings.CutPrefix(x.Name, snapshotOf("")); ok {
-		c.Backup = id
-	}
-	return c
-}
-
-func (a *App) phoneUpdated(ctx context.Context) {
-	a.phoneImageThere(ctx)
-	if a.Surfaces.Backups == nil {
-		return
-	}
-	if err := a.Surfaces.Backups.AdoptCopies(ctx); err != nil {
-		a.Log.WarnContext(ctx, "the copy of the phone's update is not listed yet", "err", err)
-	}
-}
+func (a *App) phoneUpdated(ctx context.Context) { a.phoneImageThere(ctx) }
 
 func (a *App) backupBeforeUpdate(ctx context.Context, what string) error {
-	if a.Surfaces.Backups == nil || !a.Settings.Bool(ctx, "backups.beforeUpdates") {
+	if a.Surfaces.Own == nil || !a.Settings.Bool(ctx, "backups.beforeUpdates") {
 		return nil
 	}
-	_, err := a.Surfaces.Backups.CreatePhone(ctx, what)
+	_, err := a.Surfaces.Own.CreatePhone(ctx, what)
 	return err
 }

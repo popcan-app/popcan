@@ -1,13 +1,10 @@
 package backup
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
-
-	"github.com/popcan-app/popcan/internal/fleet"
 )
 
 // lastFile holds the last restore of the phone: the order from before anything happens, then how it ended. It stands
@@ -18,12 +15,10 @@ type lastRestore struct {
 	BackupRestore
 	// Open is true from the order to the end.
 	Open bool `json:"open,omitempty"`
-	// Ref is the copy an open restore of the phone puts back.
+	// Ref is the copy that is put back. It stays after a restore that failed, for another try.
 	Ref string `json:"ref,omitempty"`
-}
-
-func readLast(dataDir string) (l lastRestore, ok bool) {
-	return l, readNote(filepath.Join(dataDir, lastFile), &l) && l.ID != ""
+	// Making says that the copy is not whole yet.
+	Making bool `json:"making,omitempty"`
 }
 
 func readNote(file string, into any) bool {
@@ -43,70 +38,4 @@ func writeNote(file string, note any, sync func(string) error, rename func(from,
 		return err
 	}
 	return errors.Join(rename(file+".new", file), sync(filepath.Dir(file)))
-}
-
-// ended stores how the restore ended. An end that cannot be stored takes the order with it: a restore done twice would
-// cost what the phone got since.
-func (s *Service) ended(res BackupRestore) {
-	if err := writeNote(filepath.Join(s.data, lastFile), lastRestore{BackupRestore: res}, s.sync, s.rename); err != nil {
-		_ = os.Remove(filepath.Join(s.data, lastFile))
-	}
-}
-
-// RestoreEnded is told by the phone how a copy was put back, before the phone forgets the work.
-func (s *Service) RestoreEnded(_ context.Context, ref string, err error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.order == nil || s.order.Ref != ref {
-		return
-	}
-	res := BackupRestore{ID: s.order.ID, PhoneOnly: true, Finished: s.now().Unix()}
-	if err != nil {
-		res.Error = restoreCode(err)
-	}
-	s.close(res)
-	if s.inherited {
-		s.progress, s.running, s.inherited = nil, false, false
-	}
-}
-
-// close ends the open restore. The caller holds s.mu.
-func (s *Service) close(res BackupRestore) {
-	s.order, s.last = nil, &res
-	s.ended(res)
-}
-
-// recall reads the last restore. One that was cut off waits for Resume.
-func (s *Service) recall() {
-	l, ok := readLast(s.data)
-	if !ok {
-		return
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	switch {
-	case !l.Open:
-		s.last = &l.BackupRestore
-	default:
-		s.order, s.inherited, s.running = &l, true, true
-		s.progress = &BackupRestoreState{ID: l.ID, PhoneOnly: true}
-	}
-}
-
-// Resume gives the phone the restore of a copy that the last server was asked for and did not end.
-func (s *Service) Resume(ctx context.Context) error {
-	s.mu.Lock()
-	l, devs, inherited := s.order, s.devices, s.inherited
-	s.mu.Unlock()
-	if l == nil || !inherited {
-		return nil
-	}
-	err := ErrInvalid
-	if devs != nil {
-		err = devs.OrderRestore(ctx, BackupDeviceSnapshot{Device: fleet.PhoneID, Ref: l.Ref})
-	}
-	if err != nil {
-		s.RestoreEnded(ctx, l.Ref, errors.Join(fleet.ErrGivenUp, err))
-	}
-	return err
 }

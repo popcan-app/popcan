@@ -25,10 +25,10 @@ export function copiesState({
   work?: PhoneWork["kind"]
   since: number
 }): CopiesState {
-  if (work === "restore" || st.restoring?.phoneOnly) return "bringing"
+  if (work === "restore" || st.restoring) return "bringing"
   if (work === "copy" || items.some((b) => b.status === "running")) return "copying"
   const back = st.lastRestore
-  if (back?.phoneOnly && (back.finished ?? 0) > since) return back.error ? "restoreFailed" : "back"
+  if (back && (back.finished ?? 0) > since) return back.error ? "restoreFailed" : "back"
   const last = items.toSorted((a, b) => b.created - a.created)[0]
   if (last?.status === "failed") return last.error === "no-space" ? "noRoom" : "failed"
   const miss = weeklyMiss(st)

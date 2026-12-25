@@ -88,6 +88,7 @@ type Popcan struct {
 	restoring *OwnRestoring
 	last      *ownLast
 	rests     map[string]rest
+	ph        phoneState
 }
 
 type rest struct {
@@ -108,6 +109,7 @@ func (s *Service) Own(o Options) *Popcan {
 		unlocked: map[string]bool{}, looked: map[string]bool{}, rests: map[string]rest{},
 	}
 	p.recall()
+	p.recallPhone()
 	return p
 }
 
@@ -251,7 +253,7 @@ func (p *Popcan) marked(set map[string]bool, id string) bool {
 // Forget drops what is known of the backups when Popcan is reset, also a restore that waits. The backups and their key stay.
 func (p *Popcan) Forget() error {
 	p.mu.Lock()
-	p.anew, p.last = true, nil
+	p.anew, p.last, p.ph.last = true, nil, nil
 	p.mu.Unlock()
 	p.again()
 	return errors.Join(p.clearStaging(), os.RemoveAll(p.at(waitingApps)))
@@ -322,6 +324,16 @@ func (p *Popcan) tick(ctx context.Context) {
 	}
 	if err := p.planned(ctx); err != nil && !errors.Is(err, ErrBusy) && ctx.Err() == nil {
 		p.o.Log.WarnContext(ctx, "the planned backup was not made", "err", err)
+	}
+	if p.s.shortTurn() {
+		err := p.prepare(ctx)
+		if err == nil {
+			err = p.tidyPhone(ctx)
+		}
+		p.end()
+		if err != nil && ctx.Err() == nil {
+			p.o.Log.WarnContext(ctx, "copies of the phone that nothing needs stay", "err", err)
+		}
 	}
 	p.pump(ctx)
 }
@@ -411,7 +423,7 @@ func (p *Popcan) pieces(ctx context.Context) ([]piece, error) {
 	if key.Over {
 		add("start-over", p.startOver)
 	}
-	areas, err := p.q.BackupAreas(ctx, ThingPopcan)
+	areas, err := p.counted(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -460,19 +472,21 @@ func (p *Popcan) pieces(ctx context.Context) ([]piece, error) {
 			add("copy "+a.ID, at(p.copyTo))
 		}
 	}
-	plan, err := p.Plan(ctx)
-	if err != nil {
-		return nil, err
-	}
-	good := slices.ContainsFunc(areas, func(a db.BackupAreasRow) bool { return a.Old == 0 && a.Good > 0 })
-	for _, place := range plan.Places {
-		if good && !key.Over && !slices.ContainsFunc(areas, func(a db.BackupAreasRow) bool { return a.Place == place && a.Old == 0 }) {
-			add("begin "+place, func(ctx context.Context) error {
-				if _, err := p.areaIn(ctx, place); err != nil {
-					return err
-				}
-				return p.bringNewest(ctx, place)
-			})
+	for _, thing := range things {
+		plan, err := p.planOf(ctx, thing)
+		if err != nil {
+			return nil, err
+		}
+		good := slices.ContainsFunc(areas, func(a db.BackupAreasRow) bool { return a.Thing == thing && a.Old == 0 && a.Good > 0 })
+		for _, place := range plan.Places {
+			if good && !key.Over && !slices.ContainsFunc(areas, func(a db.BackupAreasRow) bool { return a.Thing == thing && a.Place == place && a.Old == 0 }) {
+				add("begin "+thing+" "+place, func(ctx context.Context) error {
+					if _, err := p.areaIn(ctx, thing, place); err != nil {
+						return err
+					}
+					return p.bringNewest(ctx, thing, place)
+				})
+			}
 		}
 	}
 	return out, nil

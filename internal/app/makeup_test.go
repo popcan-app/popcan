@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -139,4 +140,39 @@ func TestAPhoneInUseIsNotIdle(t *testing.T) {
 		t.Fatal("somebody watches it")
 	}
 	stop()
+}
+
+func TestAWeeklyBackupOfThePhoneThatWasMissedIsAskedForOnce(t *testing.T) {
+	t.Parallel()
+	e := newSignInEnv(t, withUpkeepPoll(time.Millisecond))
+	ctx := t.Context()
+	e.a.background(ctx, e.a.Upkeep.Run)
+	e.until("the phone is ready", e.a.Fleet.Ready)
+	cards := func() []inbox.InboxItem {
+		t.Helper()
+		l, _, err := e.a.Surfaces.Inbox.List(ctx, inbox.FilterAll, "", 50)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return slices.DeleteFunc(l, func(it inbox.InboxItem) bool { return it.Title != "Back up the phone now?" })
+	}
+	for range 2 {
+		if out, err := e.a.askPhoneCopy(ctx); err != nil || out.Status != upkeep.Skipped || out.Code != codeAsked {
+			t.Fatalf("%+v %v", out, err)
+		}
+	}
+	asked := cards()
+	if len(asked) != 1 {
+		t.Fatalf("%+v", asked)
+	}
+	if err := e.a.Surfaces.Inbox.Answer(ctx, asked[0].ID, asked[0].Nonce, answerCopy); err != nil {
+		t.Fatal(err)
+	}
+	e.until("the copy", func() bool {
+		l, err := e.a.Surfaces.Own.ListPhone(ctx, "", 10)
+		return err == nil && len(l.Items) == 1 && l.Items[0].Status == "done"
+	})
+	if out, err := e.a.askPhoneCopy(ctx); err != nil || out.Status != upkeep.Nothing || len(cards()) != 1 {
+		t.Fatalf("%+v %v", out, err)
+	}
 }

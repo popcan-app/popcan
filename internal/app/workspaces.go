@@ -84,7 +84,7 @@ func (a *App) wireWorkspaces(ctx context.Context, m *fleet.Manager, updates *app
 			return err
 		},
 		Backs: func(ctx context.Context) bool {
-			return a.Surfaces.Backups != nil && a.Settings.Bool(ctx, "backups.beforeUpdates")
+			return a.Surfaces.Own != nil && a.Settings.Bool(ctx, "backups.beforeUpdates")
 		},
 		Anyone: func() string { return a.Workspaces.Anyone() },
 		Permit: func(ctx context.Context, pkg, group, level string) error {

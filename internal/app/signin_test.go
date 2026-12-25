@@ -137,6 +137,11 @@ func newSignInEnv(t *testing.T, opts ...Option) *signInEnv {
 	}
 	_ = st.Close()
 	e := &signInEnv{engine: enginetest.NewFake(), t: t, dir: dir, log: &lockedBuffer{}, wire: &lockedBuffer{}}
+	e.engine.Volumes = t.TempDir()
+	phone := filepath.Join(e.engine.Volumes, "data-"+fleet.PhoneID)
+	if err := errors.Join(os.Mkdir(phone, 0o700), os.WriteFile(filepath.Join(phone, "app.db"), []byte("of the phone"), 0o600)); err != nil {
+		t.Fatal(err)
+	}
 	if e.a, err = Build(ctx, config.Config{DataDir: dir, Listen: ":0"}, db, slog.New(slog.NewTextHandler(e.log, &slog.HandlerOptions{Level: slog.LevelDebug})), append([]Option{WithScripts(runnertest.New(t)), WithBackupEngine(e.engine), withQuickPhone}, opts...)...); err != nil {
 		t.Fatal(err)
 	}

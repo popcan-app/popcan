@@ -28,7 +28,7 @@ func copyEnv(t *testing.T) (*signInEnv, func(want upkeep.Outcome, copies int)) {
 		if err != nil || out != want {
 			t.Fatalf("%+v %v, want %+v", out, err, want)
 		}
-		l, err := e.a.Surfaces.Backups.List(t.Context(), "", 50)
+		l, err := e.a.Surfaces.Own.ListPhone(t.Context(), "", 50)
 		if err != nil || len(l.Items) != copies {
 			t.Fatalf("%+v %v", l.Items, err)
 		}
@@ -46,7 +46,7 @@ func TestTheWeeklyCopyStopsThePhoneAndBringsItBack(t *testing.T) {
 	if err != nil || d.State != devices.Running || d.Desired != "running" {
 		t.Fatalf("%+v %v", d, err)
 	}
-	l, err := e.a.Surfaces.Backups.List(t.Context(), "", 1)
+	l, err := e.a.Surfaces.Own.ListPhone(t.Context(), "", 1)
 	if err != nil || l.Items[0].Trigger != "weekly" || l.Items[0].Status != "done" {
 		t.Fatalf("%+v %v", l.Items, err)
 	}
@@ -158,7 +158,7 @@ func TestAnUpdateWithoutSpaceForItsCopyStopsNothing(t *testing.T) {
 	t.Parallel()
 	e, _ := copyEnv(t)
 	e.a.fakePhone.SetDataUsage(fleet.PhoneID, 1<<60)
-	if _, err := e.a.Surfaces.Backups.CreatePhone(t.Context(), "image"); !errors.Is(err, fleet.ErrNoSpace) {
+	if _, err := e.a.Surfaces.Own.CreatePhone(t.Context(), "image"); !errors.Is(err, fleet.ErrNoSpace) {
 		t.Fatal(err)
 	}
 	if d, _ := e.a.Fleet.Get(t.Context()); d.State != devices.Running {

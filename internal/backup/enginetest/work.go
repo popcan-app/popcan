@@ -23,6 +23,10 @@ func (f *Fake) folder(folder, volume string) (string, error) {
 	if at := f.volumes[volume]; at != "" {
 		return at, nil
 	}
+	if f.Volumes != "" {
+		at := filepath.Join(f.Volumes, volume)
+		return at, os.MkdirAll(at, 0o700)
+	}
 	return "", engine.ErrCannotRun
 }
 

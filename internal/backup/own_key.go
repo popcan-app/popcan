@@ -125,7 +125,7 @@ func (p *Popcan) startOver(ctx context.Context) error {
 		good = good || a.Old == 0 && a.Good > 0
 	}
 	if !good {
-		id, err := p.record(ctx, triggerManual)
+		id, err := p.record(ctx, ThingPopcan, triggerManual, "")
 		if err != nil {
 			return err
 		}
@@ -145,16 +145,34 @@ func (p *Popcan) startOver(ctx context.Context) error {
 
 // renewed says that nothing in its place needs an area any more that starting over set aside.
 func (p *Popcan) renewed(all []db.BackupAreasRow, old db.BackupAreasRow, stolen bool) bool {
-	here := func(a db.BackupAreasRow) bool { return a.Place == old.Place && a.Old == 0 }
+	here := func(a db.BackupAreasRow) bool { return a.Thing == old.Thing && a.Place == old.Place && a.Old == 0 }
 	if i := slices.IndexFunc(all, here); i >= 0 && all[i].Good > 0 {
 		return true
 	}
-	good := slices.ContainsFunc(all, func(a db.BackupAreasRow) bool { return a.Old == 0 && a.Good > 0 })
-	if !good || stolen {
-		return good
+	good := func(thing string) bool {
+		return slices.ContainsFunc(all, func(a db.BackupAreasRow) bool { return a.Thing == thing && a.Old == 0 && a.Good > 0 })
 	}
-	plan, err := p.Plan(context.Background())
+	if stolen {
+		return good(ThingPopcan)
+	}
+	if !good(old.Thing) {
+		return false
+	}
+	plan, err := p.planOf(context.Background(), old.Thing)
 	return err == nil && !slices.Contains(plan.Places, old.Place)
+}
+
+// counted are the areas of every thing with how many backups lie in them.
+func (p *Popcan) counted(ctx context.Context) ([]db.BackupAreasRow, error) {
+	var out []db.BackupAreasRow
+	for _, thing := range things {
+		rows, err := p.q.BackupAreas(ctx, thing)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, rows...)
+	}
+	return out, nil
 }
 
 // part gives up each area set aside whose place has a new backup.
@@ -163,7 +181,7 @@ func (p *Popcan) part(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	all, err := p.q.BackupAreas(ctx, ThingPopcan)
+	all, err := p.counted(ctx)
 	if err != nil {
 		return err
 	}
@@ -181,8 +199,12 @@ func (p *Popcan) part(ctx context.Context) error {
 				return err
 			}
 		}
-		_, err := q.BackupItemsLeft(ctx, ThingPopcan)
-		return err
+		for _, thing := range things {
+			if _, err := q.BackupItemsLeft(ctx, thing); err != nil {
+				return err
+			}
+		}
+		return nil
 	}); err != nil {
 		return err
 	}
@@ -279,7 +301,7 @@ func (p *Popcan) PutKey(ctx context.Context, typed string) (BackupKeyFacts, erro
 	if err != nil {
 		return BackupKeyFacts{}, err
 	}
-	if _, err := p.s.turn(ctx); err != nil {
+	if err := p.s.turn(ctx); err != nil {
 		return BackupKeyFacts{}, err
 	}
 	defer p.kick()
@@ -309,7 +331,9 @@ func (p *Popcan) opensAny(ctx context.Context, text string) error {
 	}
 	if len(all) == 0 {
 		for _, pl := range p.book.List() {
-			all = append(all, db.BackupArea{Place: pl.ID, Name: ThingPopcan})
+			for _, thing := range things {
+				all = append(all, db.BackupArea{Thing: thing, Place: pl.ID, Name: thing})
+			}
 		}
 	}
 	var away error
@@ -335,7 +359,7 @@ func (p *Popcan) opensAny(ctx context.Context, text string) error {
 }
 
 func (p *Popcan) ChangeKey(ctx context.Context) (BackupKeyFacts, error) {
-	if _, err := p.s.turn(ctx); err != nil {
+	if err := p.s.turn(ctx); err != nil {
 		return BackupKeyFacts{}, err
 	}
 	defer p.again()
@@ -368,7 +392,7 @@ func (p *Popcan) ChangeKey(ctx context.Context) (BackupKeyFacts, error) {
 }
 
 func (p *Popcan) StartOver(ctx context.Context, stolen bool) (BackupKeyFacts, error) {
-	if _, err := p.s.turn(ctx); err != nil {
+	if err := p.s.turn(ctx); err != nil {
 		return BackupKeyFacts{}, err
 	}
 	defer p.again()

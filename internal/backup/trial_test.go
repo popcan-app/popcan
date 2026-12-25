@@ -18,7 +18,7 @@ import (
 
 func (r *rig) row(place string) db.BackupArea {
 	r.t.Helper()
-	row, ok, err := r.areaOf(r.t.Context(), place)
+	row, ok, err := r.areaOf(r.t.Context(), ThingPopcan, place)
 	if err != nil || !ok {
 		r.t.Fatal(ok, err)
 	}
@@ -266,7 +266,7 @@ func TestANewAreaBeginsAtOnceAfterDamageThatStays(t *testing.T) {
 func TestACopyOrACheckDoesNotHoldARestart(t *testing.T) {
 	t.Parallel()
 	r := rigged(t)
-	if _, err := r.svc.turn(t.Context()); err != nil || !r.MustEnd() {
+	if err := r.svc.turn(t.Context()); err != nil || !r.MustEnd() {
 		t.Fatal(err)
 	}
 	for kind, must := range map[string]bool{"copy": false, "check": false, "trial": false, "backup": true, "repair": true, "restore": true, "key": true} {

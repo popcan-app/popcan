@@ -9,6 +9,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/backup/engine"
 )
 
 const tag = "Backups"
@@ -23,6 +24,8 @@ func apiErr(err error) error {
 		return huma.Error409Conflict("the backup did not finish")
 	case errors.Is(err, ErrPinned):
 		return huma.Error409Conflict("the backup is pinned")
+	case errors.Is(err, engine.ErrNotFound), errors.Is(err, ErrKeyFile), errors.Is(err, engine.ErrCannotRun):
+		return ownErr(err)
 	case errors.Is(err, ErrInvalid):
 		return huma.Error422UnprocessableEntity("invalid request")
 	}
@@ -37,87 +40,79 @@ type idIn struct {
 	ID string `path:"id" maxLength:"40"`
 }
 
-type Settings struct {
-	// Keep is how many copies of the phone made before updates stay.
-	Keep   func(context.Context) int
-	Window func(context.Context) time.Duration
-}
-
-func Register(s *api.Server, svc *Service, signIns api.SignIns, cfg Settings) {
+// Register has the operations of the phone's backups.
+func Register(s *api.Server, svc *Popcan, signIns api.SignIns, window func(context.Context) time.Duration) {
 	owner := func(ctx context.Context) error {
 		if p, _ := api.PrincipalFrom(ctx); p.Kind != "owner" {
 			return huma.Error403Forbidden("owner only")
 		}
 		return nil
 	}
-	api.Register(s, op("backups-status", http.MethodGet, "/api/v1/backups-status", "The copies of the phone together, the next weekly one, and the last one put back", "backups.read"),
+	api.Register(s, op("backups-status", http.MethodGet, "/api/v1/backups-status", "The backups of the phone together, the next weekly one, the way back of a system update, and the last one put back", "backups.read"),
 		func(ctx context.Context, _ *struct{}) (*struct{ Body BackupStatus }, error) {
-			return &struct{ Body BackupStatus }{Body: svc.Status(ctx, cfg.Keep(ctx))}, nil
+			return &struct{ Body BackupStatus }{Body: svc.PhoneStatus(ctx)}, nil
 		})
-	api.Register(s, op("backups-list", http.MethodGet, "/api/v1/backups", "List the copies of the phone, newest first", "backups.read"),
+	api.Register(s, op("backups-list", http.MethodGet, "/api/v1/backups", "List the backups of the phone, newest first; Popcan's own are in backups-own-list", "backups.read"),
 		func(ctx context.Context, in *struct {
-			Of     string `query:"of" enum:"phone" doc:"Popcan's own backups are in backups-own-list"`
 			Cursor string `query:"cursor" maxLength:"128"`
 			Limit  int    `query:"limit" minimum:"0" maximum:"200"`
 		},
 		) (*struct{ Body BackupListResult }, error) {
-			r, err := svc.List(ctx, in.Cursor, in.Limit)
+			r, err := svc.ListPhone(ctx, in.Cursor, in.Limit)
 			if err != nil {
 				return nil, apiErr(err)
 			}
 			return &struct{ Body BackupListResult }{Body: r}, nil
 		})
-	api.Register(s, op("backups-get", http.MethodGet, "/api/v1/backups/{id}", "Get a copy of the phone", "backups.read"),
+	api.Register(s, op("backups-get", http.MethodGet, "/api/v1/backups/{id}", "Get a backup of the phone", "backups.read"),
 		func(ctx context.Context, in *idIn) (*struct{ Body BackupItem }, error) {
-			it, err := svc.Get(ctx, in.ID)
+			it, err := svc.GetPhone(ctx, in.ID)
 			if err != nil {
 				return nil, apiErr(err)
 			}
 			return &struct{ Body BackupItem }{Body: it}, nil
 		})
-	api.Register(s, op("backups-create", http.MethodPost, "/api/v1/backups", "Start a copy of the phone in the background; its row in the list says how it goes. The phone stops for it, so only the owner's session may ask", "backups.write"),
-		func(ctx context.Context, in *struct {
-			Body *struct {
-				Phone bool `json:"phone,omitempty" doc:"Has to be true"`
-			}
-		},
-		) (*struct{ Body BackupItem }, error) {
+	api.Register(s, op("backups-create", http.MethodPost, "/api/v1/backups", "Start a backup of the phone in the background; its row in the list says how it goes. The phone stops for it, so only the owner's session may ask", "backups.write"),
+		func(ctx context.Context, _ *struct{}) (*struct{ Body BackupItem }, error) {
 			if err := owner(ctx); err != nil {
 				return nil, err
 			}
-			if in.Body == nil || !in.Body.Phone {
-				return nil, apiErr(ErrInvalid)
-			}
-			it, err := svc.Start(ctx, func(ctx context.Context) { _, _ = svc.Prune(ctx, cfg.Keep(ctx)) })
+			it, err := svc.StartPhone(ctx)
 			if err != nil {
 				return nil, apiErr(err)
 			}
 			return &struct{ Body BackupItem }{Body: it}, nil
 		})
-	api.Register(s, op("backups-delete", http.MethodDelete, "/api/v1/backups/{id}", "Delete a copy of the phone", "backups.write"),
+	api.Register(s, op("backups-delete", http.MethodDelete, "/api/v1/backups/{id}", "Delete a backup of the phone in every place, in the background", "backups.write"),
 		func(ctx context.Context, in *idIn) (*struct{}, error) {
 			if err := owner(ctx); err != nil {
 				return nil, err
 			}
-			return &struct{}{}, apiErr(svc.Delete(ctx, in.ID))
+			return &struct{}{}, apiErr(svc.DeletePhone(ctx, in.ID))
 		})
 
-	api.Register(s, op("backups-restore", http.MethodPost, "/api/v1/backups/{id}/restore", "Put a copy of the phone back in the background (owner session signed in recently); the result is in backups-status", "backups.write"),
+	api.Register(s, op("backups-restore", http.MethodPost, "/api/v1/backups/{id}/restore", "Put a backup of the phone back in the background, or its way back after a system update (owner session signed in recently); the result is in backups-status", "backups.write"),
 		func(ctx context.Context, in *struct {
 			ID   string `path:"id" maxLength:"40"`
-			Body *RestoreRequest
+			Body *struct {
+				Place string `json:"place,omitempty" maxLength:"40" doc:"Where to take it from; absent for the nearest place that has it whole"`
+			}
 		},
 		) (*struct{ Body BackupRestoreState }, error) {
-			if err := api.RecentOwner(ctx, signIns, cfg.Window(ctx), svc.now()); err != nil {
+			if err := api.RecentOwner(ctx, signIns, window(ctx), svc.s.now()); err != nil {
 				return nil, err
 			}
-			r, err := svc.StartRestore(ctx, in.ID)
+			place := ""
+			if in.Body != nil {
+				place = in.Body.Place
+			}
+			r, err := svc.RestorePhone(ctx, in.ID, place)
 			if err != nil {
 				return nil, apiErr(err)
 			}
 			return &struct{ Body BackupRestoreState }{Body: r}, nil
 		})
-	api.Register(s, op("backups-pin", http.MethodPut, "/api/v1/backups/{id}/pin", "Pin or unpin a copy of the phone; pinned ones are never pruned or deleted", "backups.write"),
+	api.Register(s, op("backups-pin", http.MethodPut, "/api/v1/backups/{id}/pin", "Pin or unpin a backup of the phone; pinned ones never go", "backups.write"),
 		func(ctx context.Context, in *struct {
 			ID   string `path:"id" maxLength:"40"`
 			Body struct {
@@ -128,10 +123,19 @@ func Register(s *api.Server, svc *Service, signIns api.SignIns, cfg Settings) {
 			if err := owner(ctx); err != nil {
 				return nil, err
 			}
-			it, err := svc.Pin(ctx, in.ID, in.Body.Pinned)
+			it, err := svc.PinPhone(ctx, in.ID, in.Body.Pinned)
 			if err != nil {
 				return nil, apiErr(err)
 			}
 			return &struct{ Body BackupItem }{Body: it}, nil
+		})
+	api.Register(s, op("backups-phone-plan-get", http.MethodGet, "/api/v1/backups-phone-plan", "Where the phone is backed up to in service time, what is kept and how it is checked", "backups.read"),
+		func(ctx context.Context, _ *none) (*ownBody[BackupPlan], error) { return answer(svc.PhonePlan(ctx)) })
+	api.Register(s, op("backups-phone-plan-put", http.MethodPut, "/api/v1/backups-phone-plan", "Change the plan of the phone; this server is always one of its places (owner session)", "backups.write"),
+		func(ctx context.Context, in *struct{ Body BackupPlanChange }) (*ownBody[BackupPlan], error) {
+			if err := owner(ctx); err != nil {
+				return nil, err
+			}
+			return answer(svc.SetPhonePlan(ctx, in.Body))
 		})
 }

@@ -1,0 +1,5 @@
+-- +goose Up
+DROP TABLE backups;
+ALTER TABLE backup_items ADD COLUMN label TEXT NOT NULL DEFAULT '';
+ALTER TABLE backup_items ADD COLUMN peer INTEGER NOT NULL DEFAULT -1;
+ALTER TABLE backup_items ADD COLUMN image TEXT NOT NULL DEFAULT '';

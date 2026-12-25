@@ -58,7 +58,6 @@ func (a *App) wireBackups(ctx context.Context, now func() time.Time) error {
 	a.Surfaces.Backups = svc
 	a.closers = append(a.closers, svc.Close)
 	svc.SetFree(a.diskFree)
-	svc.SetWeekly(a.weeklyTry)
 	if err := svc.Recover(ctx); err != nil {
 		return err
 	}
@@ -68,16 +67,6 @@ func (a *App) wireBackups(ctx context.Context, now func() time.Time) error {
 	finished := func(ctx context.Context, id string) {
 		a.emit(ctx, webhooks.EventBackupFinished, map[string]string{"backup": id})
 	}
-	svc.OnFailure(func(ctx context.Context, id, code string) {
-		body := "Copy " + id + " of the phone failed (" + code + "). Open Backups to try again."
-		if code == backup.CodeNoRoom {
-			body = "There was not enough free space for a copy of the phone. Free some in Settings, then try again."
-		}
-		_ = a.Notify.Failed(ctx, notify.Failure{Sender: "Backups", Title: "A copy of the phone failed", Body: body})
-		failed(ctx, id, code)
-	})
-	svc.OnFinished(finished)
-
 	contained := inContainer(os.Stat)
 	book, err := places.Open(places.Options{
 		Keys: backup.KeysDir(a.Config.DataDir), Areas: backup.AreasDir(a.Config.DataDir), Disks: backupDisks, Allow: ownNetworks(net.InterfaceAddrs, contained),
@@ -107,13 +96,19 @@ func (a *App) wireBackups(ctx context.Context, now func() time.Time) error {
 		Engine: eng, Sweep: sweep, Places: book, Version: Version, Log: a.Log, Opens: opensStash, Tell: a.tellBackup, Failed: failed, Finished: finished,
 	})
 	a.Surfaces.Own = own
+	own.SetWeekly(a.weeklyTry)
+	own.OnPhoneFailure(func(ctx context.Context, id string, why backup.BackupTrouble) {
+		body := "Backup " + id + " of the phone failed (" + string(why) + "). Open the copies of the phone to try again."
+		if why == backup.TroubleNoSpace {
+			body = "There was not enough free space for a backup of the phone. Free some in Settings, then try again."
+		}
+		_ = a.Notify.Failed(ctx, notify.Failure{Sender: "Backups", Title: "A backup of the phone failed", Body: body})
+		failed(ctx, id, string(why))
+	})
 	window := func(ctx context.Context) time.Duration {
 		return time.Duration(a.Settings.Int(ctx, "stash.revealMinutes")) * time.Minute
 	}
-	backup.Register(a.API, svc, a.Auth, backup.Settings{
-		Keep:   func(ctx context.Context) int { return a.Settings.Int(ctx, "backups.keepPhone") },
-		Window: window,
-	})
+	backup.Register(a.API, own, a.Auth, window)
 	backup.RegisterOwn(a.API, own, a.Auth, window, now)
 	return nil
 }

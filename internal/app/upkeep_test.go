@@ -185,9 +185,10 @@ func TestServiceTimePhoneImage(t *testing.T) {
 	if out, err := e.a.upkeepPhoneImage(ctx); err != nil || out.Status != "" {
 		t.Fatalf("update: %+v %v", out, err)
 	}
-	if l, err := e.a.Surfaces.Backups.List(ctx, "", 10); err != nil || len(l.Items) != 1 || l.Items[0].Label != "image" || l.Items[0].Trigger != "before-update" {
-		t.Fatalf("one update makes one copy: %+v %v", l.Items, err)
+	if l, err := e.a.Surfaces.Own.ListPhone(ctx, "", 10); err != nil || len(l.Items) != 0 || e.a.Surfaces.Own.PhoneStatus(ctx).WayBack == nil {
+		t.Fatalf("one update makes one way back and no copy: %+v %v", l.Items, err)
 	}
+
 	if d, _ := e.a.Fleet.Get(ctx); d.ImageID != "sha256:fake0042" {
 		t.Fatalf("image %s", d.ImageID)
 	}

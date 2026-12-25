@@ -14,7 +14,6 @@ import (
 	"github.com/popcan-app/popcan/internal/backup"
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/devices"
-	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/reach"
 	"github.com/popcan-app/popcan/internal/store"
 )
@@ -123,74 +122,18 @@ func TestWhereTheServerListens(t *testing.T) {
 	}
 }
 
-func TestCopiesOfThePhoneAreOneList(t *testing.T) {
-	t.Parallel()
-	e, _ := copyEnv(t)
-	if err := e.a.Fleet.Paused(t.Context(), fleet.WorkCopy, func() error {
-		_, err := e.a.Fleet.CreateSnapshot(t.Context(), "Before the trip")
-		return err
-	}); err != nil {
-		t.Fatal(err)
-	}
-	e.until("the phone is ready", e.a.Fleet.Ready)
-	l, err := e.a.Surfaces.Backups.List(t.Context(), "", 10)
-	if err != nil || len(l.Items) != 1 || l.Items[0].Devices[0].Name != "Before the trip" {
-		t.Fatalf("%+v %v", l.Items, err)
-	}
-}
-
-func TestACopyThatIsBeingMadeIsNotListedYet(t *testing.T) {
-	t.Parallel()
-	f := &snapFleet{dev: &fleet.Device{ID: fleet.PhoneID, Work: &fleet.PhoneWork{Kind: fleet.WorkCopy}}, list: []devices.Snapshot{{ID: "s-1", Name: "Before the trip"}}}
-	s := snapshots{m: f}
-	if l, err := s.Copies(t.Context()); err != nil || len(l) != 0 {
-		t.Fatalf("%+v %v", l, err)
-	}
-	f.dev.Work = nil
-	if l, err := s.Copies(t.Context()); err != nil || len(l) != 1 {
-		t.Fatalf("%+v %v", l, err)
-	}
-}
-
-func TestTheCopyOfASystemUpdateStandsAmongTheBackups(t *testing.T) {
-	t.Parallel()
-	e, _ := copyEnv(t)
-	ctx := t.Context()
-	f := &snapFleet{dev: &fleet.Device{ID: fleet.PhoneID}, list: []devices.Snapshot{{ID: "s-1", Name: "Before image update", Size: 5}, {ID: "s-2", Name: "Mine"}}}
-	if l, err := (snapshots{m: f}).Copies(ctx); err != nil || len(l) != 2 || !l[0].Update || l[0].Size != 5 || l[1].Update {
-		t.Fatalf("%+v %v", l, err)
-	}
-	e.a.Surfaces.Backups.SetDevices(snapshots{m: f, log: e.a.Log})
-	e.a.phoneUpdated(ctx)
-	l, err := e.a.Surfaces.Backups.List(ctx, "", 10)
-	if err != nil || len(l.Items) != 2 {
-		t.Fatalf("%+v %v", l.Items, err)
-	}
-	for _, it := range l.Items {
-		if it.Devices[0].Ref != "s-1" {
-			continue
-		}
-		if it.Trigger != "before-update" || it.Label != "image" {
-			t.Fatalf("%+v", it)
-		}
-		if _, err := e.a.Surfaces.Backups.Pin(ctx, it.ID, true); err != nil || !e.a.keepsCopy(ctx, "s-1") || e.a.keepsCopy(ctx, "s-2") {
-			t.Fatal("the update does not know what the owner keeps:", err)
-		}
-	}
-}
-
 func TestTheNextServerTellsHowARestoreOfThePhoneEnded(t *testing.T) {
 	t.Parallel()
 	e, _ := copyEnv(t)
 	ctx := t.Context()
-	it, err := e.a.Surfaces.Backups.CreatePhone(ctx, "image")
+	it, err := e.a.Surfaces.Own.CreatePhone(ctx, "image")
 	if err != nil {
 		t.Fatal(err)
 	}
 	last := func(a *App) *backup.BackupRestore {
-		return a.Surfaces.Backups.Status(ctx, 3).LastRestore
+		return a.Surfaces.Own.PhoneStatus(ctx).LastRestore
 	}
-	if _, err := e.a.Surfaces.Backups.StartRestore(ctx, it.ID); err != nil {
+	if _, err := e.a.Surfaces.Own.RestorePhone(ctx, it.ID, ""); err != nil {
 		t.Fatal(err)
 	}
 	e.until("the copy is back", func() bool { return last(e.a) != nil })
@@ -201,11 +144,11 @@ func TestTheNextServerTellsHowARestoreOfThePhoneEnded(t *testing.T) {
 	if err := e.a.Close(); err != nil {
 		t.Fatal(err)
 	}
-	order := fmt.Sprintf(`{"id":%q,"phoneOnly":true,"open":true,"ref":"gone"}`, it.ID)
+	order := fmt.Sprintf(`{"id":%q,"open":true,"ref":"gone"}`, it.ID)
 	if err := os.WriteFile(filepath.Join(e.dir, "restore.last"), []byte(order), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	next, err := Build(ctx, config.Config{DataDir: e.dir, Listen: ":0"}, filepath.Join(e.dir, "popcan.db"), store.NopLogger(), withQuickPhone)
+	next, err := Build(ctx, config.Config{DataDir: e.dir, Listen: ":0"}, filepath.Join(e.dir, "popcan.db"), store.NopLogger(), WithBackupEngine(e.engine), withQuickPhone)
 	if err != nil {
 		t.Fatal(err)
 	}

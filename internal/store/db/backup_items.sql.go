@@ -283,7 +283,7 @@ func (q *Queries) BackupItemEnd(ctx context.Context, arg BackupItemEndParams) (i
 }
 
 const backupItemGet = `-- name: BackupItemGet :one
-SELECT id, thing, "trigger", status, created_at, finished_at, size, added, unread, parts, contents, error, pinned FROM backup_items WHERE id = ?
+SELECT id, thing, "trigger", status, created_at, finished_at, size, added, unread, parts, contents, error, pinned, label, peer, image FROM backup_items WHERE id = ?
 `
 
 func (q *Queries) BackupItemGet(ctx context.Context, id string) (BackupItem, error) {
@@ -303,6 +303,9 @@ func (q *Queries) BackupItemGet(ctx context.Context, id string) (BackupItem, err
 		&i.Contents,
 		&i.Error,
 		&i.Pinned,
+		&i.Label,
+		&i.Peer,
+		&i.Image,
 	)
 	return i, err
 }
@@ -331,7 +334,7 @@ func (q *Queries) BackupItemLastPlanned(ctx context.Context, thing string) (int6
 }
 
 const backupItemPage = `-- name: BackupItemPage :many
-SELECT id, thing, "trigger", status, created_at, finished_at, size, added, unread, parts, contents, error, pinned FROM backup_items
+SELECT id, thing, "trigger", status, created_at, finished_at, size, added, unread, parts, contents, error, pinned, label, peer, image FROM backup_items
 WHERE thing = ?1 AND (created_at < ?2 OR (created_at = ?2 AND id < ?3))
 ORDER BY created_at DESC, id DESC
 LIMIT ?4
@@ -372,6 +375,9 @@ func (q *Queries) BackupItemPage(ctx context.Context, arg BackupItemPageParams) 
 			&i.Contents,
 			&i.Error,
 			&i.Pinned,
+			&i.Label,
+			&i.Peer,
+			&i.Image,
 		); err != nil {
 			return nil, err
 		}
@@ -404,11 +410,11 @@ func (q *Queries) BackupItemPin(ctx context.Context, arg BackupItemPinParams) (i
 }
 
 const backupItemPut = `-- name: BackupItemPut :exec
-INSERT INTO backup_items (id, thing, trigger, status, created_at, finished_at, size, added, unread, parts, contents, error)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO backup_items (id, thing, trigger, status, created_at, finished_at, size, added, unread, parts, contents, error, label, peer, image)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (id) DO UPDATE SET thing = excluded.thing, trigger = excluded.trigger, status = excluded.status, created_at = excluded.created_at,
   finished_at = excluded.finished_at, size = excluded.size, added = excluded.added, unread = excluded.unread, parts = excluded.parts,
-  contents = excluded.contents, error = excluded.error
+  contents = excluded.contents, error = excluded.error, label = excluded.label, peer = excluded.peer, image = excluded.image
 `
 
 type BackupItemPutParams struct {
@@ -424,6 +430,9 @@ type BackupItemPutParams struct {
 	Parts      string
 	Contents   string
 	Error      string
+	Label      string
+	Peer       int64
+	Image      string
 }
 
 func (q *Queries) BackupItemPut(ctx context.Context, arg BackupItemPutParams) error {
@@ -440,12 +449,15 @@ func (q *Queries) BackupItemPut(ctx context.Context, arg BackupItemPutParams) er
 		arg.Parts,
 		arg.Contents,
 		arg.Error,
+		arg.Label,
+		arg.Peer,
+		arg.Image,
 	)
 	return err
 }
 
 const backupItemsAll = `-- name: BackupItemsAll :many
-SELECT id, thing, "trigger", status, created_at, finished_at, size, added, unread, parts, contents, error, pinned FROM backup_items ORDER BY created_at DESC, id DESC LIMIT ?
+SELECT id, thing, "trigger", status, created_at, finished_at, size, added, unread, parts, contents, error, pinned, label, peer, image FROM backup_items ORDER BY created_at DESC, id DESC LIMIT ?
 `
 
 func (q *Queries) BackupItemsAll(ctx context.Context, limit int64) ([]BackupItem, error) {
@@ -471,6 +483,9 @@ func (q *Queries) BackupItemsAll(ctx context.Context, limit int64) ([]BackupItem
 			&i.Contents,
 			&i.Error,
 			&i.Pinned,
+			&i.Label,
+			&i.Peer,
+			&i.Image,
 		); err != nil {
 			return nil, err
 		}
@@ -523,7 +538,7 @@ func (q *Queries) BackupItemsCut(ctx context.Context, finishedAt int64) (int64, 
 }
 
 const backupItemsDone = `-- name: BackupItemsDone :many
-SELECT id, thing, "trigger", status, created_at, finished_at, size, added, unread, parts, contents, error, pinned FROM backup_items WHERE thing = ? AND status = 'done' ORDER BY created_at DESC, id DESC LIMIT ?
+SELECT id, thing, "trigger", status, created_at, finished_at, size, added, unread, parts, contents, error, pinned, label, peer, image FROM backup_items WHERE thing = ? AND status = 'done' ORDER BY created_at DESC, id DESC LIMIT ?
 `
 
 type BackupItemsDoneParams struct {
@@ -554,6 +569,9 @@ func (q *Queries) BackupItemsDone(ctx context.Context, arg BackupItemsDoneParams
 			&i.Contents,
 			&i.Error,
 			&i.Pinned,
+			&i.Label,
+			&i.Peer,
+			&i.Image,
 		); err != nil {
 			return nil, err
 		}

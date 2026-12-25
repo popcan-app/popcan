@@ -31,8 +31,6 @@ func TestSettings(t *testing.T) {
 		{"panel.openOn", "devices"},
 		{"panel.pinned", "mail,home"},
 		{"a11y.visualAlerts", "yes"},
-		{"backups.keepPhone", "0"},
-		{"backups.keepPhone", "x"},
 		{"server.timeZone", "Mars/Olympus"},
 		{"server.timeZone", "Local"},
 		{"server.timeZone", "../../etc/passwd"},

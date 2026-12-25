@@ -27,7 +27,7 @@ func TestAttachedFilesComeBackWithARestore(t *testing.T) {
 	if n, err := e.a.Store.Q.ClaimAgentFile(ctx, db.ClaimAgentFileParams{Chat: chat.ID, ID: f.ID, Uploader: "owner"}); err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
-	e.a.Surfaces.Backups.SetDevices(nil)
+	e.a.Surfaces.Own.SetPhone(nil)
 	it := backedUp(t, e.a)
 	if err := svc.Delete(ctx, chat.ID); err != nil {
 		t.Fatal(err)

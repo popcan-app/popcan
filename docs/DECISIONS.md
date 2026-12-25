@@ -4435,3 +4435,16 @@ These details were decided by the agent and may be revisited.
 - **The container gets an AppArmor profile that allows everything**, since Alpine has none and the host's profiles go by a program's path, in containers too. The fence, the user and the limits under test are the machine's own.
 - **It needs no runner of CI**, so it can be run on any Linux host with Docker before a push.
 - **Not covered:** Alpine's kernel, and the OpenRC services.
+
+## 387. The phone is backed up by the same engine (2026-12-26, amends 274, 346, 359, 365, 374)
+
+- **One engine, two things.** The backups of the phone lie in an area of their own beside Popcan's, under the same key and in the same places. The table `backups`, the copies in volumes and `backups.keepPhone` go. Nothing reads the old ones: the project is not launched.
+- **Read straight from the stopped phone.** Rejected: a volume in between, which needs the room of a second phone. The phone is off while restic reads; the check and the way to other places come after it runs again. So this server is always a place of the phone's plan.
+- **A plan with presets and no time**: `light` keeps the newest weekly backup, `full` 4 weeks and 3 months, `off` makes none by itself. Backups before an update of an app or before a restore are not counted and go after 7 days unless pinned.
+- **The way back of a system update stays a volume**, for 7 days at most. It has to work at once and with a system that does not start, and it is no backup.
+- **A restore goes into a new volume** and only then over the phone's data. What the phone was is backed up first when there is room.
+- **A half phone never starts.** Before, a restore that failed again and again ended with a phone that started on a part of its data. Now it stays off until some restore is whole, and the panel says so.
+- **The Inbox asks for the weekly backup** once each time it is due and service time did not get to it, as for the system's update, since a machine that sleeps at night never has the phone and the hours together.
+- **From the first run on a real server**: a backup made by hand is not thinned out before the next day is over. Starting over deletes the earlier backups of a place once that has a new one, or at once when somebody else has the key; a place that refuses deletion does not hold it up and is named. Every old key that still opens something is shown. After damage that cannot be mended the new area begins at once.
+- **Five shards of Go tests**, since the tests with the real restic made the slowest one too long.
+- **Not verified**: a phone with real data in its container, and the panel in a browser.

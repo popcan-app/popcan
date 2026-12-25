@@ -107,7 +107,7 @@ func TestLinkCommandsLeaveARunningServerAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	if _, err := st.DB.ExecContext(ctx, `INSERT INTO backups (id, trigger, status, created_at, device, label) VALUES ('b1', 'manual', 'running', 1, '', '')`); err != nil {
+	if _, err := st.DB.ExecContext(ctx, `INSERT INTO backup_items (id, thing, trigger, status, created_at, parts, contents) VALUES ('b1', 'popcan', 'manual', 'running', 1, '[]', '[]')`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := st.DB.ExecContext(ctx, `INSERT INTO settings (key, value, updated_at) VALUES ('server.origin', 'https://panel.example', 1)`); err != nil {

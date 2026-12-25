@@ -47,7 +47,15 @@ const (
 )
 
 func (p *Popcan) areas(ctx context.Context) ([]db.BackupArea, error) {
-	return p.q.BackupAreasAll(ctx, ThingPopcan)
+	var out []db.BackupArea
+	for _, thing := range things {
+		rows, err := p.q.BackupAreasAll(ctx, thing)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, rows...)
+	}
+	return out, nil
 }
 
 func (p *Popcan) put(ctx context.Context, row *db.BackupArea) error {
@@ -210,7 +218,7 @@ func (p *Popcan) note(ctx context.Context, row *db.BackupArea, err error) error 
 
 // areaIn answers the area new backups in a place go to and makes the first one. An area that was there and is gone is
 // never made again by itself: that would hide the loss.
-func (p *Popcan) areaIn(ctx context.Context, place string) (db.BackupArea, error) {
+func (p *Popcan) areaIn(ctx context.Context, thing, place string) (db.BackupArea, error) {
 	pl, err := p.book.Get(place)
 	if err != nil {
 		return db.BackupArea{}, err
@@ -220,7 +228,7 @@ func (p *Popcan) areaIn(ctx context.Context, place string) (db.BackupArea, error
 		return db.BackupArea{}, err
 	}
 	for _, a := range all {
-		if a.Place == place && a.Old == 0 {
+		if a.Thing == thing && a.Place == place && a.Old == 0 {
 			return a, nil
 		}
 	}
@@ -228,22 +236,22 @@ func (p *Popcan) areaIn(ctx context.Context, place string) (db.BackupArea, error
 	if err != nil {
 		return db.BackupArea{}, err
 	}
-	name := p.freeName(all, place, false)
+	name := p.freeName(all, thing, place, false)
 	for {
 		a, err := p.book.Area(ctx, pl, name, keys.secret(), "")
 		if err != nil {
 			return db.BackupArea{}, err
 		}
-		like, err := p.like(ctx, all, place)
+		like, err := p.like(ctx, all, thing, place)
 		if err != nil {
 			return db.BackupArea{}, err
 		}
 		err = p.eng.Init(ctx, a, like)
 		p.engine(err)
 		p.step("made")
-		fresh := name != ThingPopcan
+		fresh := name != thing
 		if errors.Is(err, engine.ErrBegun) && !fresh {
-			name = p.freeName(all, place, true)
+			name = p.freeName(all, thing, place, true)
 			continue
 		}
 		if err != nil && !errors.Is(err, engine.ErrExists) {
@@ -251,19 +259,21 @@ func (p *Popcan) areaIn(ctx context.Context, place string) (db.BackupArea, error
 		}
 		got, err := p.eng.Keys(ctx, a)
 		if errors.Is(err, engine.ErrKey) && !fresh {
-			name = p.freeName(all, place, true)
+			name = p.freeName(all, thing, place, true)
 			continue
 		}
 		if err != nil {
 			return db.BackupArea{}, err
 		}
-		return p.enter(ctx, places.Place{ID: place}, name, current(got), false)
+		return p.enter(ctx, thing, places.Place{ID: place}, name, current(got), false)
 	}
 }
 
 // like is the area here, so that copies from it to a new one share data.
-func (p *Popcan) like(ctx context.Context, all []db.BackupArea, place string) (*engine.Area, error) {
-	i := slices.IndexFunc(all, func(a db.BackupArea) bool { return a.Place == places.Here && a.Old == 0 && a.Error == "" })
+func (p *Popcan) like(ctx context.Context, all []db.BackupArea, thing, place string) (*engine.Area, error) {
+	i := slices.IndexFunc(all, func(a db.BackupArea) bool {
+		return a.Thing == thing && a.Place == places.Here && a.Old == 0 && a.Error == ""
+	})
 	if place == places.Here || i < 0 {
 		return nil, nil
 	}
@@ -275,21 +285,21 @@ func (p *Popcan) like(ctx context.Context, all []db.BackupArea, place string) (*
 	return out, err
 }
 
-func (p *Popcan) freeName(all []db.BackupArea, place string, fresh bool) string {
-	if !fresh && !slices.ContainsFunc(all, func(a db.BackupArea) bool { return a.Place == place && a.Name == ThingPopcan }) {
-		return ThingPopcan
+func (p *Popcan) freeName(all []db.BackupArea, thing, place string, fresh bool) string {
+	if !fresh && !slices.ContainsFunc(all, func(a db.BackupArea) bool { return a.Place == place && a.Name == thing }) {
+		return thing
 	}
-	return ThingPopcan + "-" + ids.New("")[:4]
+	return thing + "-" + ids.New("")[:4]
 }
 
 // enter lists an area that is there and opens with the present key.
-func (p *Popcan) enter(ctx context.Context, pl places.Place, name, hint string, keepsAll bool) (db.BackupArea, error) {
+func (p *Popcan) enter(ctx context.Context, thing string, pl places.Place, name, hint string, keepsAll bool) (db.BackupArea, error) {
 	keys, err := p.keys.read()
 	if err != nil {
 		return db.BackupArea{}, err
 	}
 	now := p.s.now().UnixMilli()
-	row := db.BackupArea{ID: ids.New("ba_"), Thing: ThingPopcan, Place: pl.ID, Name: name, Hint: hint, OpensWith: keys.id(), LastOk: now, PrunedAt: now}
+	row := db.BackupArea{ID: ids.New("ba_"), Thing: thing, Place: pl.ID, Name: name, Hint: hint, OpensWith: keys.id(), LastOk: now, PrunedAt: now}
 	if keepsAll {
 		row.KeepsAll = 1
 	}
@@ -339,12 +349,13 @@ func (p *Popcan) find(ctx context.Context) error {
 		return err
 	}
 	for _, d := range dirs {
-		if !d.IsDir() || d.Name() != ThingPopcan && !strings.HasPrefix(d.Name(), ThingPopcan+"-") ||
+		thing, _, _ := strings.Cut(d.Name(), "-")
+		if !d.IsDir() || !slices.Contains(things, thing) ||
 			slices.ContainsFunc(all, func(a db.BackupArea) bool { return a.Place == places.Here && a.Name == d.Name() }) {
 			continue
 		}
-		row := db.BackupArea{ID: ids.New("ba_"), Thing: ThingPopcan, Place: places.Here, Name: d.Name(), PrunedAt: p.s.now().UnixMilli()}
-		if slices.ContainsFunc(all, func(a db.BackupArea) bool { return a.Place == places.Here && a.Old == 0 }) {
+		row := db.BackupArea{ID: ids.New("ba_"), Thing: thing, Place: places.Here, Name: d.Name(), PrunedAt: p.s.now().UnixMilli()}
+		if slices.ContainsFunc(all, func(a db.BackupArea) bool { return a.Thing == thing && a.Place == places.Here && a.Old == 0 }) {
 			row.Old = areaOld
 		}
 		_, _, err := p.probe(ctx, &row, keys)
@@ -379,12 +390,12 @@ func (p *Popcan) look(ctx context.Context, row *db.BackupArea) error {
 	if row.Old != 0 {
 		return nil
 	}
-	plan, err := p.Plan(ctx)
+	plan, err := p.planOf(ctx, row.Thing)
 	if err != nil {
 		return err
 	}
 	for _, place := range plan.Places {
-		if err := p.bringNewest(ctx, place); err != nil {
+		if err := p.bringNewest(ctx, row.Thing, place); err != nil {
 			return err
 		}
 	}
@@ -427,7 +438,17 @@ func (p *Popcan) read(ctx context.Context, row *db.BackupArea, a engine.Area) er
 			continue
 		}
 		stranger := err != nil
-		found, err := p.itemOf(ctx, a, x, id)
+		var found db.BackupItemPutParams
+		if row.Thing == ThingPhone {
+			found = phoneItem(id, x)
+			// The server ended while the phone was read, and nobody knows whether it stayed off until the end of that.
+			if !stranger {
+				found.Status = itemDeleting
+			}
+			err = nil
+		} else {
+			found, err = p.itemOf(ctx, a, x, id)
+		}
 		if errors.Is(err, engine.ErrNotFound) || errors.Is(err, engine.ErrTooLarge) || errors.Is(err, ErrArchive) || errors.Is(err, ErrNewer) {
 			continue
 		}
@@ -453,7 +474,7 @@ func (p *Popcan) read(ctx context.Context, row *db.BackupArea, a engine.Area) er
 				return err
 			}
 		}
-		_, err := q.BackupItemsLost(ctx, ThingPopcan)
+		_, err := q.BackupItemsLost(ctx, row.Thing)
 		return err
 	})
 }
@@ -484,7 +505,7 @@ func itemRow(m Manifest, x engine.Snapshot) db.BackupItemPutParams {
 	contents, _ := json.Marshal(m.Contents)
 	return db.BackupItemPutParams{
 		ID: m.ID, Thing: ThingPopcan, Trigger: why, Status: itemDone, CreatedAt: max(m.Created, 0), FinishedAt: max(x.At.UnixMilli(), m.Created),
-		Size: max(x.Size, 0), Added: max(x.Added, 0), Unread: int64(max(x.Unread, 0)), Parts: string(parts), Contents: string(contents),
+		Size: max(x.Size, 0), Added: max(x.Added, 0), Unread: int64(max(x.Unread, 0)), Parts: string(parts), Contents: string(contents), Peer: noPeer,
 	}
 }
 
@@ -563,7 +584,7 @@ func (p *Popcan) drop(ctx context.Context, row *db.BackupArea) error {
 		if _, err := q.BackupAreaDelete(ctx, row.ID); err != nil {
 			return err
 		}
-		_, err := q.BackupItemsLost(ctx, ThingPopcan)
+		_, err := q.BackupItemsLost(ctx, row.Thing)
 		return err
 	}); err != nil {
 		return err

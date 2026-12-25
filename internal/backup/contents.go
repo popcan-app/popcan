@@ -15,7 +15,6 @@ import (
 	"github.com/popcan-app/popcan/internal/declare"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/skillfiles"
-	"github.com/popcan-app/popcan/internal/store/db"
 )
 
 const (
@@ -302,7 +301,7 @@ func (p *Popcan) FilesWaiting() int {
 
 // RestoreApps writes the waiting files back, app by app, and forgets those that are done. It answers how many files still wait.
 func (p *Popcan) RestoreApps(ctx context.Context, r AppRestorer) (int, error) {
-	if _, err := p.s.turn(ctx); err != nil {
+	if err := p.s.turn(ctx); err != nil {
 		return p.FilesWaiting(), nil
 	}
 	defer p.s.end()
@@ -363,10 +362,4 @@ func (p *pack) parts() []string {
 		}
 	}
 	return out
-}
-
-func finish(m Manifest, size, at int64) db.BackupFinishParams {
-	parts, _ := json.Marshal(m.Parts)
-	devs, _ := json.Marshal(m.Devices)
-	return db.BackupFinishParams{FinishedAt: at, Size: size, Parts: string(parts), Devices: string(devs), ID: m.ID}
 }

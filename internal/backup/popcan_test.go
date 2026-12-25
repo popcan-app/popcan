@@ -19,7 +19,7 @@ import (
 
 func (r *rig) area(place string) engine.Area {
 	r.t.Helper()
-	row, ok, err := r.areaOf(r.t.Context(), place)
+	row, ok, err := r.areaOf(r.t.Context(), ThingPopcan, place)
 	if err != nil || !ok {
 		r.t.Fatalf("no area in %s: %v", place, err)
 	}
@@ -572,6 +572,7 @@ func TestStartingOverLeavesNothingOfTheOldKey(t *testing.T) {
 	r.pumped()
 	before := r.keyNow()
 	areas := []engine.Area{r.area(places.Here), r.area(disk)}
+	r.c.t = r.c.t.Add(time.Minute)
 	if _, err := r.StartOver(t.Context(), false); err != nil {
 		t.Fatal(err)
 	}
@@ -974,7 +975,7 @@ func TestDamageIsNotForgottenWhileAPlaceIsAway(t *testing.T) {
 	disk := r.disk("usb")
 	r.made()
 	r.pumped()
-	row, _, err := r.areaOf(t.Context(), disk)
+	row, _, err := r.areaOf(t.Context(), ThingPopcan, disk)
 	if err != nil {
 		t.Fatal(err)
 	}

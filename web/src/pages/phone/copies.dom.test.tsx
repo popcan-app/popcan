@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test"
 import type { ReactNode } from "react"
 import type { AppOverview, BackupItem, BackupStatus, Device } from "../../api/api.gen"
+import { backupPlace, backupsServer } from "../../testing/backups"
 import { click, mount, press, until, type Mounted } from "../../testing/dom"
 
 void mock.module("../../lib/capture.worklet.ts?worker&url", () => ({ default: "" }))
@@ -14,6 +15,7 @@ const realMedia = window.matchMedia
 let app: Mounted | undefined
 let st: BackupStatus
 let needed: number
+const plan = { ...backupsServer().state.plan, schedule: "" }
 let phone: BackupItem[]
 let asked: { path: string; method: string; body: unknown }[]
 let answers: Record<string, () => Response>
@@ -28,8 +30,8 @@ const item = (over: Partial<BackupItem>): BackupItem => ({
   status: "done",
   created: nowS - 60,
   size: 1024,
-  parts: [],
-  devices: [],
+  added: 10,
+  places: [{ place: "here", state: "done" }],
   pinned: false,
   ...over,
 })
@@ -40,13 +42,12 @@ beforeEach(() => {
     devicesReady: true,
     phoneBytes: 2048,
     phoneCount: 1,
-    phoneKeep: 7,
     phoneCopy: nowS - 60,
     running: false,
     free: 10 * 1024 ** 3,
   }
   needed = 1
-  phone = [item({ id: "ph_1", trigger: "weekly", phoneOnly: true })]
+  phone = [item({ id: "ph_1", trigger: "weekly" })]
   asked = []
   answers = {}
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -58,7 +59,10 @@ beforeEach(() => {
     const own = answers[`${method} ${path}`]
     if (own) return own()
     if (path === "backups-status") return json(st)
-    if (path === "backups") return json({ items: url.searchParams.get("of") === "phone" ? phone : [] })
+    if (path === "backups") return json({ items: phone })
+    if (path === "backups-phone-plan") return json(plan)
+    if (path === "backups-places")
+      return json({ items: [backupPlace(), backupPlace({ id: "nas", kind: "sftp" })], broken: false })
     if (path === "backups-own/status") return json({ needed })
     if (path === "storage")
       return json({ diskFree: 3, diskTotal: 100, threshold: 1, parts: [{ id: "backups", bytes: 9 }] })
@@ -107,10 +111,10 @@ const props = {
   reload: () => undefined,
 }
 
-test("the copy made before an update of the system stands with its reason and can be kept", async () => {
-  phone = [item({ id: "ph_1", trigger: "before-update", label: "image", phoneOnly: true })]
+test("a copy made before an update stands with its reason and can be kept", async () => {
+  phone = [item({ id: "ph_1", trigger: "before-update", label: "app:com.example.notes" })]
   open(<CopiesPage {...props} />)
-  await shows(t("apps.phone.copies.why.image"))
+  await shows(t("apps.phone.copies.why.app", { app: "com.example.notes" }))
   const menu = await until(() => [...document.querySelectorAll<HTMLElement>("[data-slot=more-menu]")].at(-1), "a menu")
   menu.focus()
   await press("Enter")
@@ -127,19 +131,19 @@ for (const narrow of [false, true])
     answers["POST backups"] = () => json(item({ id: "ph_2", status: "running" }))
     await click(await button(t("apps.phone.copies.saveDo"), await dialog()))
     await until(() => asked.some((x) => x.method === "POST" && x.path === "backups"), "the copy")
-    expect(asked.at(-1)?.body).toEqual({ phone: true })
+    expect(asked.at(-1)?.body).toBeUndefined()
     await until(() => !document.querySelector("[role=alertdialog]"), "the page")
     answers["POST backups/ph_1/restore"] = () => {
       st = {
         ...st,
-        lastRestore: { id: "ph_1", phoneOnly: true, finished: 9 },
+        lastRestore: { id: "ph_1", finished: 9 },
       }
-      return json({ id: "ph_1", step: "restore", phoneOnly: true })
+      return json({ id: "ph_1", step: "restore" })
     }
     await click(await button(t("apps.phone.copies.restoreOf", { when: "" }).trim()))
     await click(await button(t("apps.phone.copies.restore"), await dialog()))
     await shows(t("apps.phone.copies.done"))
-    expect(asked.at(-1)?.body).toEqual({ phoneOnly: true })
+    expect(asked.at(-1)?.body).toEqual({})
     await until(() => !document.querySelector("[role=alertdialog]"), "the page")
     ;(
       await until(() => document.querySelector<HTMLElement>("[data-slot=more-menu]:not(:disabled)"), "the menu")
@@ -151,6 +155,31 @@ for (const narrow of [false, true])
     await until(() => asked.some((x) => x.method === "DELETE" && x.path === "backups/ph_1"), "the end of it")
     expect(asked.some((x) => x.path.includes("snapshots"))).toBe(false)
   })
+
+test("the plan of the phone always names this server and may name others", async () => {
+  open(<CopiesPage {...props} />)
+  await click(await button(t("apps.phone.copies.plan.title")))
+  const dlg = await dialog()
+  const boxes = await until(() => {
+    const all = [...dlg.querySelectorAll<HTMLButtonElement>("[role=checkbox]")]
+    return all.length === 2 ? all : undefined
+  }, "the places")
+  expect(boxes[0]?.disabled ?? boxes[0]?.getAttribute("aria-disabled")).toBeTruthy()
+  await click(boxes[1]!)
+  await click([...dlg.querySelectorAll<HTMLElement>("[role=radio]")][1]!)
+  answers["PUT backups-phone-plan"] = () => json({ ...plan, preset: "full", places: ["here", "nas"] })
+  await click(await button(t("common.action.save"), dlg))
+  await until(() => asked.some((x) => x.path === "backups-phone-plan"), "the plan")
+  expect(asked.at(-1)?.body).toEqual({ preset: "full", places: ["here", "nas"], schedule: "" })
+})
+
+test("the phone from before an update of its system can be brought back", async () => {
+  st = { ...st, wayBack: { id: "upd", created: nowS - 60, until: nowS + 86_400 } }
+  open(<CopiesPage {...props} />)
+  await click(await button(t("apps.phone.copies.way.label")))
+  await click(await button(t("apps.phone.copies.restore"), await dialog()))
+  await until(() => asked.some((x) => x.path === "backups/upd/restore"), "the way back")
+})
 
 test("the space page warns when the next backup has no room", async () => {
   needed = 50
@@ -164,7 +193,6 @@ test("a copy that was not brought back is told also to who comes later, until it
     ...st,
     lastRestore: {
       id: "ph_1",
-      phoneOnly: true,
       finished: 9,
       error: "failed",
     },

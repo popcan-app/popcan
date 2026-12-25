@@ -4,7 +4,9 @@ import {
   backupsCreate,
   backupsDelete,
   backupsList,
+  backupsPhonePlanGet,
   backupsPin,
+  backupsPlacesList,
   backupsRestore,
   backupsStatus,
   type AppRow,
@@ -20,12 +22,14 @@ import { useNow } from "../../lib/use-now"
 import { useQuery } from "../../lib/use-query"
 import { nameOf } from "../apps-model"
 import { useReloadOn } from "../apps/parts"
-import { copySize, failureOf, splitDone, whyOf } from "../backups-model"
-import { Act, alertClass, Column, Hero, momentOf, Row, Rows, rowTime, Section } from "../backups/bits"
+import { failureOf, splitDone, whyOf } from "../backups-model"
+import { Act, alertClass, Column, Hero, momentOf, Open, Row, Rows, rowTime, Section } from "../backups/bits"
 import { BrokenList } from "../backups/list"
 import { readFailed, writeFailed } from "../backups/restored"
+import { PRESET } from "../backups/words"
 import { phonePath } from "../phone-view"
 import { copiesState } from "./copies-model"
+import { PhonePlanDialog } from "./copies-plan"
 import { PhoneHead, type PhoneProps } from "./parts"
 
 const SLOW = 15_000
@@ -34,7 +38,7 @@ const SKIPPED = { busy: "busy", "phone-off": "phoneOff", unsupported: "unsupport
 
 export const toBackups = { label: t("shell.section.backups"), href: "/backups" }
 
-type Asked = { kind: "save" } | { kind: "restore" | "delete"; of: BackupItem }
+type Asked = { kind: "save" } | { kind: "restore" | "delete"; of: Pick<BackupItem, "id" | "created"> }
 
 function whyText(b: BackupItem, apps: readonly AppRow[]): string {
   const why = whyOf(b)
@@ -91,6 +95,7 @@ function CopiesHero({
       return (
         <Hero title={t("apps.phone.copies.done")} status="ok" actions={done}>
           <p>{t("apps.phone.copies.doneText")}</p>
+          {st.lastRestore?.copySkipped ? <p>{t("apps.phone.copies.doneNoCopy")}</p> : null}
         </Hero>
       )
     case "restoreFailed":
@@ -177,7 +182,7 @@ function CopiesHero({
 }
 
 function listHint(st: BackupStatus, items: readonly BackupItem[]): string {
-  const values = { count: items.length, keep: st.phoneKeep }
+  const values = { count: items.length }
   return st.phoneBytes > 0
     ? t("apps.phone.copies.listHint", { ...values, size: bytes(st.phoneBytes) })
     : t("apps.phone.copies.listHintNoSize", values)
@@ -189,14 +194,20 @@ export function CopiesPage({ device, overview, reload }: PhoneProps) {
   const [since, setSince] = useState<number>()
   const [asked, setAsked] = useState<Asked>()
   const [busy, setBusy] = useState(false)
+  const [planning, setPlanning] = useState(false)
   const status = useQuery("backups-status", () => backupsStatus(), quick ? FAST : SLOW)
-  const list = useQuery("backups-list:phone", () => backupsList({ of: "phone", limit: 200 }), quick ? FAST : SLOW)
+  const list = useQuery("backups-list:phone", () => backupsList({ limit: 200 }), quick ? FAST : SLOW)
+  const plan = useQuery("backups-phone-plan", () => backupsPhonePlanGet())
+  const places = useQuery("backups-places", () => backupsPlacesList())
   const st = status.data
   const items = list.data?.items ?? []
   const ended = st?.lastRestore?.finished ?? 0
   if (st && since === undefined) setSince(st.lastRestore?.error ? readFailed("phone") : ended)
   const working =
-    device.work !== undefined || Boolean(st?.restoring) || items.some((b) => b.status === "running") || busy
+    device.work !== undefined ||
+    Boolean(st?.restoring) ||
+    items.some((b) => b.status === "running" || b.status === "deleting") ||
+    busy
   if (quick !== working) setQuick(working)
   const again = () => {
     status.reload()
@@ -217,8 +228,8 @@ export function CopiesPage({ device, overview, reload }: PhoneProps) {
   const { done, broken } = splitDone(items)
   const confirm = () => {
     if (!asked) return
-    if (asked.kind === "save") run(() => backupsCreate({ phone: true }))
-    else if (asked.kind === "restore") run(() => backupsRestore({ id: asked.of.id }, { phoneOnly: true }))
+    if (asked.kind === "save") run(() => backupsCreate())
+    else if (asked.kind === "restore") run(() => backupsRestore({ id: asked.of.id }, {}))
     else run(() => backupsDelete({ id: asked.of.id }))
   }
   const error = !st || !list.data ? (status.error ?? list.error) : undefined
@@ -244,17 +255,42 @@ export function CopiesPage({ device, overview, reload }: PhoneProps) {
         ) : (
           <Skeleton className="h-40 w-full rounded-xl" />
         )}
+        {st?.devicesReady && plan.data ? (
+          <Rows>
+            <Open
+              label={t("apps.phone.copies.plan.title")}
+              value={t(PRESET[plan.data.preset].name)}
+              onOpen={() => setPlanning(true)}
+            />
+            {st.wayBack ? (
+              <Row
+                label={t("apps.phone.copies.way.title")}
+                hint={t("apps.phone.copies.way.hint", {
+                  time: rowTime(st.wayBack.created, now),
+                  date: shortDate(st.wayBack.until),
+                })}
+              >
+                <Act
+                  disabled={working}
+                  aria-label={t("apps.phone.copies.way.label")}
+                  onClick={() => setAsked({ kind: "restore", of: st.wayBack! })}
+                >
+                  {t("apps.phone.copies.restore")}
+                </Act>
+              </Row>
+            ) : null}
+          </Rows>
+        ) : null}
         {st && done.length > 0 ? (
           <Section title={t("apps.phone.copies.list")} hint={listHint(st, done)}>
             <Rows>
               {done.map((b) => {
                 const when = rowTime(b.created, now)
-                const size = copySize(b)
                 return (
                   <Row
                     key={b.id}
                     label={when}
-                    hint={[whyText(b, overview.apps), size && bytes(size), b.pinned && t("backups.list.kept")]
+                    hint={[whyText(b, overview.apps), b.size > 0 && bytes(b.size), b.pinned && t("backups.list.kept")]
                       .filter(Boolean)
                       .join(" · ")}
                   >
@@ -300,6 +336,17 @@ export function CopiesPage({ device, overview, reload }: PhoneProps) {
           onDelete={(b) => run(() => backupsDelete({ id: b.id }))}
         />
       </Column>
+      {planning && plan.data ? (
+        <PhonePlanDialog
+          plan={plan.data}
+          places={places.data?.items ?? []}
+          onSaved={() => {
+            plan.reload()
+            again()
+          }}
+          onClose={() => setPlanning(false)}
+        />
+      ) : null}
       <AlertDialog open={asked !== undefined} onOpenChange={(o) => !o && setAsked(undefined)}>
         {asked ? (
           <AlertDialogContent

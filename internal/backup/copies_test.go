@@ -1,0 +1,437 @@
+package backup
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/backup/engine"
+	"github.com/popcan-app/popcan/internal/backup/enginetest"
+	"github.com/popcan-app/popcan/internal/backup/places"
+	"github.com/popcan-app/popcan/internal/fleet"
+)
+
+// handset is a phone whose data is one file. It outlives the server, as the volumes do.
+type handset struct {
+	r       *rig
+	dir     string
+	volumes []PhoneVolume
+	made    int
+	off     bool
+	stops   int
+	peers   map[string]*uint32
+	// fail is what goes wrong when a copy is put back, late what comes after a backup.
+	fail, late error
+	ordered    []string
+	size       int64
+}
+
+func (h *handset) at(name string) string { return filepath.Join(h.dir, name) }
+
+func (h *handset) says() string {
+	b, _ := os.ReadFile(filepath.Join(h.at("data"), "x"))
+	return string(b)
+}
+
+func (h *handset) write(text string) {
+	h.r.t.Helper()
+	put(h.r.t, filepath.Join(h.at("data"), "x"), text)
+}
+
+func (h *handset) Size(context.Context) (int64, error) { return h.size, nil }
+
+func (h *handset) Read(_ context.Context, f func(PhoneData) error) error {
+	h.stops++
+	h.off = true
+	err := f(PhoneData{Volume: "data", Peer: new(uint32(10042)), Image: "sha256:one"})
+	h.off = false
+	return errors.Join(err, h.late)
+}
+
+func (h *handset) Empty(_ context.Context, _ string, peer *uint32) (string, string, error) {
+	h.made++
+	ref := fmt.Sprintf("s-%d", h.made)
+	h.volumes = append(h.volumes, PhoneVolume{Ref: ref, Created: h.r.c.now()})
+	h.peers[ref] = peer
+	return ref, ref, os.MkdirAll(h.at(ref), 0o700)
+}
+
+func (h *handset) Restore(_ context.Context, ref string) error {
+	if h.fail != nil {
+		return h.fail
+	}
+	b, err := os.ReadFile(filepath.Join(h.at(ref), "x"))
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(h.at("data"), "x"), b, 0o600)
+}
+
+func (h *handset) OrderRestore(_ context.Context, ref string) error {
+	h.ordered = append(h.ordered, ref)
+	return nil
+}
+
+func (h *handset) Drop(_ context.Context, ref string) error {
+	h.volumes = slices.DeleteFunc(h.volumes, func(v PhoneVolume) bool { return v.Ref == ref })
+	return os.RemoveAll(h.at(ref))
+}
+
+func (h *handset) Volumes(context.Context) ([]PhoneVolume, error) {
+	return slices.Clone(h.volumes), nil
+}
+
+func phoned(t *testing.T) (*rig, *handset) {
+	t.Helper()
+	r := rigged(t)
+	h := &handset{r: r, dir: t.TempDir(), peers: map[string]*uint32{}, size: 1000}
+	r.fake.Volumes = h.dir
+	h.write("before")
+	r.SetPhone(h)
+	return r, h
+}
+
+func (r *rig) again(h *handset) {
+	r.t.Helper()
+	r.restart()
+	r.SetPhone(h)
+}
+
+func (r *rig) phoneMade(make func(context.Context) (BackupItem, error)) BackupItem {
+	r.t.Helper()
+	r.c.t = r.c.t.Add(time.Hour)
+	it, err := make(r.t.Context())
+	if err != nil || it.Status != itemDone {
+		r.t.Fatalf("%+v %v", it, err)
+	}
+	return it
+}
+
+func (r *rig) beforeUpdate(ctx context.Context) (BackupItem, error) {
+	return r.CreatePhone(ctx, "image")
+}
+
+func (r *rig) phones() map[string]BackupItem {
+	r.t.Helper()
+	l, err := r.ListPhone(r.t.Context(), "", 100)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	out := map[string]BackupItem{}
+	for _, it := range l.Items {
+		out[it.ID] = it
+	}
+	return out
+}
+
+func (r *rig) phoneBack(id string) *BackupRestore {
+	r.t.Helper()
+	if _, err := r.RestorePhone(r.t.Context(), id, ""); err != nil {
+		r.t.Fatal(err)
+	}
+	r.svc.Wait()
+	return r.PhoneStatus(r.t.Context()).LastRestore
+}
+
+func TestThePhoneIsReadOnceAndCopiedFromHere(t *testing.T) {
+	t.Parallel()
+	r, h := phoned(t)
+	disk := r.disk("usb")
+	if _, err := r.SetPhonePlan(t.Context(), BackupPlanChange{Preset: presetFull, Places: []string{places.Here, disk}}); err != nil {
+		t.Fatal(err)
+	}
+	it := r.phoneMade(r.beforeUpdate)
+	if it.Label != "image" || it.Trigger != triggerUpdate || h.stops != 1 || h.off {
+		t.Fatalf("%+v %+v", it, h)
+	}
+	r.pumped()
+	if h.stops != 1 || r.state(it.ID, places.Here) != spotDone || r.state(it.ID, disk) != spotDone {
+		t.Fatalf("%d %+v", h.stops, r.phones()[it.ID])
+	}
+	if own, err := r.List(t.Context(), "", 10); err != nil || len(own.Items) != 0 {
+		t.Fatalf("a backup of the phone is among Popcan's: %+v %v", own, err)
+	}
+	if _, err := r.SetPhonePlan(t.Context(), BackupPlanChange{Preset: presetLight, Places: []string{disk}}); !errors.Is(err, ErrInvalid) {
+		t.Fatal("a phone stays off for a place elsewhere:", err)
+	}
+}
+
+func TestThePhoneComesBackAsItWas(t *testing.T) {
+	t.Parallel()
+	r, h := phoned(t)
+	it := r.phoneMade(r.beforeUpdate)
+	h.write("after")
+	r.c.t = r.c.t.Add(time.Hour)
+	res := r.phoneBack(it.ID)
+	if res == nil || res.Error != "" || res.Copy == "" || h.says() != "before" || *h.peers["s-1"] != 10042 {
+		t.Fatalf("%+v %q %v", res, h.says(), h.peers)
+	}
+	r.tick(t.Context())
+	if len(h.volumes) != 0 {
+		t.Fatal("the volume stays after the restore", h.volumes)
+	}
+	if back := r.phoneBack(res.Copy); back.Error != "" || h.says() != "after" {
+		t.Fatalf("%+v %q", back, h.says())
+	}
+}
+
+func TestWhatThePlanKeepsOfThePhone(t *testing.T) {
+	t.Parallel()
+	r, _ := phoned(t)
+	ctx := t.Context()
+	first := r.phoneMade(r.CreateWeekly)
+	if due, err := r.WeeklyDue(ctx); err != nil || due {
+		t.Fatal(due, err)
+	}
+	pinned, passing := r.phoneMade(r.beforeUpdate), r.phoneMade(r.beforeUpdate)
+	if _, err := r.PinPhone(ctx, pinned.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	r.c.t = r.c.t.AddDate(0, 0, 6)
+	if due, err := r.WeeklyDue(ctx); err != nil || !due {
+		t.Fatal(due, err)
+	}
+	second := r.phoneMade(r.CreateWeekly)
+	r.pumped()
+	if left := r.phones(); len(left) != 3 || left[first.ID].ID != "" || left[passing.ID].ID == "" {
+		t.Fatalf("%+v", left)
+	}
+	r.c.t = r.c.t.AddDate(0, 0, 2)
+	r.tick(ctx)
+	if left := r.phones(); len(left) != 2 || left[second.ID].ID == "" || left[pinned.ID].ID == "" {
+		t.Fatalf("%+v", left)
+	}
+	if _, err := r.SetPhonePlan(ctx, BackupPlanChange{Preset: presetOff, Places: []string{places.Here}}); err != nil {
+		t.Fatal(err)
+	}
+	r.c.t = r.c.t.AddDate(0, 1, 0)
+	if due, err := r.WeeklyDue(ctx); err != nil || due {
+		t.Fatal("a weekly backup is made although it is off", err)
+	}
+}
+
+func TestTheWayBackOfAnUpdateStaysAWeek(t *testing.T) {
+	t.Parallel()
+	r, h := phoned(t)
+	ctx := t.Context()
+	put(t, filepath.Join(h.at("upd"), "x"), "older system")
+	h.volumes = []PhoneVolume{{Ref: "upd", Created: r.c.now(), Update: true}, {Ref: "left", Created: r.c.now()}}
+	r.tick(ctx)
+	if len(h.volumes) != 1 || h.volumes[0].Ref != "upd" {
+		t.Fatal(h.volumes)
+	}
+	if st := r.PhoneStatus(ctx); st.WayBack == nil || st.WayBack.ID != "upd" {
+		t.Fatalf("%+v", st)
+	}
+	if res := r.phoneBack("upd"); res.Error != "" || h.says() != "older system" || len(h.volumes) != 1 {
+		t.Fatalf("%+v %q", res, h.says())
+	}
+	r.c.t = r.c.t.AddDate(0, 0, 7)
+	r.tick(ctx)
+	if len(h.volumes) != 0 || r.PhoneStatus(ctx).WayBack != nil {
+		t.Fatal(h.volumes)
+	}
+	if _, err := r.RestorePhone(ctx, "upd", ""); !errors.Is(err, ErrNotFound) {
+		t.Fatal(err)
+	}
+}
+
+func TestRoomIsAskedBeforeThePhoneStops(t *testing.T) {
+	t.Parallel()
+	r, h := phoned(t)
+	ctx := t.Context()
+	free := fleet.CopyNeeds(h.size) - 1
+	r.svc.SetFree(func() (int64, error) { return free, nil })
+	if _, err := r.beforeUpdate(ctx); !errors.Is(err, fleet.ErrNoSpace) || h.stops != 0 {
+		t.Fatal(err, h.stops)
+	}
+	for _, it := range r.phones() {
+		if it.Status != itemFailed || it.Error != TroubleNoSpace {
+			t.Fatalf("%+v", it)
+		}
+	}
+	free++
+	it := r.phoneMade(r.beforeUpdate)
+	h.write("after")
+	h.size = 0
+	free = spare
+	if res := r.phoneBack(it.ID); res.Error != TroubleNoSpace || h.says() != "after" || h.made != 0 {
+		t.Fatalf("%+v %d", res, h.made)
+	}
+	free = 1 << 29
+	if res := r.phoneBack(it.ID); res.Error != "" || res.CopySkipped != TroubleNoSpace || h.says() != "before" {
+		t.Fatalf("%+v", res)
+	}
+}
+
+func TestAPhoneThatIsSlowToComeBackHasItsBackup(t *testing.T) {
+	t.Parallel()
+	r, h := phoned(t)
+	h.late = fleet.ErrNotRunning
+	it, err := r.CreateWeekly(t.Context())
+	if !errors.Is(err, fleet.ErrNotRunning) || it.Status != itemDone {
+		t.Fatalf("%+v %v", it, err)
+	}
+}
+
+func TestABackupThatFailsBringsThePhoneBack(t *testing.T) {
+	t.Parallel()
+	r, h := phoned(t)
+	r.fake.Fail("", enginetest.Backup, engine.ErrNoSpace)
+	if _, err := r.beforeUpdate(t.Context()); !errors.Is(err, engine.ErrNoSpace) || h.off {
+		t.Fatal(err)
+	}
+}
+
+// Each row is a moment at which the server ends while the phone is put back.
+func TestAServerThatEndsWhileThePhoneIsPutBack(t *testing.T) {
+	t.Parallel()
+	for at, c := range map[string]struct {
+		// ordered says that the next server gives the restore to the phone, else the phone was not touched and nothing stays.
+		ordered bool
+	}{
+		"phone copied first": {},
+		"volume made":        {},
+		"volume filled":      {},
+		"volume whole":       {ordered: true},
+	} {
+		t.Run(at, func(t *testing.T) {
+			t.Parallel()
+			r, h := phoned(t)
+			ctx := t.Context()
+			it := r.phoneMade(r.beforeUpdate)
+			h.write("after")
+			r.c.t = r.c.t.Add(time.Hour)
+			reached := make(chan struct{})
+			old := r.Popcan
+			old.step = func(name string) {
+				if name == at {
+					close(reached)
+					select {}
+				}
+			}
+			if _, err := old.RestorePhone(ctx, it.ID, ""); err != nil {
+				t.Fatal(err)
+			}
+			<-reached
+			r.again(h)
+			if err := r.ResumePhone(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if h.says() != "after" {
+				t.Fatal("the phone was touched")
+			}
+			if (len(h.ordered) == 1) != c.ordered {
+				t.Fatal(h.ordered)
+			}
+			if !c.ordered {
+				r.tick(ctx)
+				st := r.PhoneStatus(ctx)
+				if len(h.volumes) != 0 || st.LastRestore == nil || st.LastRestore.Error != TroubleInterrupted || st.Restoring != nil {
+					t.Fatalf("%v %+v", h.volumes, st)
+				}
+				if res := r.phoneBack(it.ID); res.Error != "" || h.says() != "before" {
+					t.Fatalf("%+v", res)
+				}
+				return
+			}
+			if err := r.svc.turn(ctx); !errors.Is(err, ErrBusy) {
+				t.Fatal("other work begins while the phone is put back:", err)
+			}
+			if err := h.Restore(ctx, h.ordered[0]); err != nil {
+				t.Fatal(err)
+			}
+			r.RestoreEnded(ctx, h.ordered[0], nil)
+			r.tick(ctx)
+			if st := r.PhoneStatus(ctx); st.LastRestore.Error != "" || st.LastRestore.ID != it.ID || len(h.volumes) != 0 || h.says() != "before" || r.svc.Running() {
+				t.Fatalf("%+v %v", st, h.volumes)
+			}
+		})
+	}
+}
+
+func TestAVolumeStaysAfterACopyThatFailed(t *testing.T) {
+	t.Parallel()
+	r, h := phoned(t)
+	ctx := t.Context()
+	it := r.phoneMade(r.beforeUpdate)
+	h.write("half")
+	h.fail = errors.Join(fleet.ErrHalf, errors.New("the engine went away"))
+	r.c.t = r.c.t.Add(time.Hour)
+	if _, err := r.RestorePhone(ctx, it.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	r.svc.Wait()
+	if st := r.PhoneStatus(ctx); st.Restoring == nil || !r.svc.Running() {
+		t.Fatalf("the phone still goes on with it: %+v", st)
+	}
+	r.RestoreEnded(ctx, "s-1", errors.Join(fleet.ErrHalf, fleet.ErrGivenUp))
+	r.tick(ctx)
+	r.again(h)
+	r.tick(ctx)
+	if st := r.PhoneStatus(ctx); st.LastRestore.Error != TroubleInterrupted || len(h.volumes) != 1 {
+		t.Fatalf("%+v %v", st.LastRestore, h.volumes)
+	}
+	h.fail = nil
+	stops := h.stops
+	if res := r.phoneBack(it.ID); res.Error != "" || h.says() != "before" || h.made != 1 || h.stops != stops {
+		t.Fatalf("%+v %d", res, h.made)
+	}
+	r.tick(ctx)
+	if len(h.volumes) != 0 {
+		t.Fatal(h.volumes)
+	}
+}
+
+func TestAReadOfThePhoneThatWasCutIsNoBackup(t *testing.T) {
+	t.Parallel()
+	r, h := phoned(t)
+	reached := make(chan struct{})
+	old := r.Popcan
+	old.step = func(name string) {
+		if name == "phone read" {
+			close(reached)
+			select {}
+		}
+	}
+	go func() { _, _ = old.CreateWeekly(context.WithoutCancel(t.Context())) }()
+	<-reached
+	r.again(h)
+	r.pumped()
+	r.pumped()
+	for _, it := range r.phones() {
+		if it.Status != itemFailed {
+			t.Fatalf("%+v", it)
+		}
+	}
+	snaps, err := r.fake.List(t.Context(), func() engine.Area {
+		row, _, _ := r.areaOf(t.Context(), ThingPhone, places.Here)
+		a, _ := r.door(t.Context(), &row, r.keyNow().Key, "")
+		return a
+	}())
+	if err != nil || len(snaps) != 0 {
+		t.Fatalf("%+v %v", snaps, err)
+	}
+}
+
+func TestAChangeOfTheKeyReachesThePhonesBackups(t *testing.T) {
+	t.Parallel()
+	r, h := phoned(t)
+	it := r.phoneMade(r.beforeUpdate)
+	if _, err := r.ChangeKey(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	r.pumped()
+	if len(r.keyNow().Old) != 0 {
+		t.Fatal("the old key is still needed")
+	}
+	h.write("after")
+	if res := r.phoneBack(it.ID); res.Error != "" || h.says() != "before" {
+		t.Fatalf("%+v", res)
+	}
+}

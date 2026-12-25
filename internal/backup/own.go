@@ -13,6 +13,11 @@ import (
 // ThingPopcan names Popcan's own backups in the tables and the areas.
 const ThingPopcan = "popcan"
 
+// ThingPhone names the backups of the phone.
+const ThingPhone = "phone"
+
+var things = []string{ThingPopcan, ThingPhone}
+
 // BackupTrouble is why something with a backup or a place did not work, one word for each thing the owner can be told.
 type BackupTrouble string
 
@@ -101,6 +106,7 @@ func TroubleOf(err error) BackupTrouble {
 type OwnBackup struct {
 	ID       string          `json:"id"`
 	Trigger  string          `json:"trigger" enum:"manual,schedule,before-restore"`
+	Label    string          `json:"-"`
 	Status   string          `json:"status" enum:"running,done,failed,deleting" doc:"done: at least one place has it. deleting: it goes from each place as soon as that answers"`
 	Created  int64           `json:"created"`
 	Finished int64           `json:"finished,omitempty"`
@@ -147,6 +153,7 @@ type OwnBackupStatus struct {
 }
 
 type BackupWork struct {
+	Thing    string `json:"thing,omitempty" enum:"popcan,phone" doc:"Whose backups; absent for Popcan's"`
 	Kind     string `json:"kind" enum:"backup,copy,check,trial,repair,clean,delete,key,start-over,restore" doc:"copy: new backups go to another place. trial: a backup is restored to look at it and dropped again. clean: room of deleted backups is freed"`
 	Backup   string `json:"backup,omitempty"`
 	Place    string `json:"place,omitempty"`
@@ -198,6 +205,12 @@ type BackupPlan struct {
 	Light    BackupRules `json:"light"`
 	Full     BackupRules `json:"full"`
 }
+
+// Rules of the presets for the phone. A copy before an update is not counted: it goes by itself after a week.
+var (
+	PhoneLight = BackupRules{Keep: BackupKeep{Last: 1}, CheckEvery: "month", CheckParts: 4}
+	PhoneFull  = BackupRules{Keep: BackupKeep{Weekly: 4, Monthly: 3}, CheckEvery: "month", CheckParts: 4}
+)
 
 // Rules of the presets.
 var (

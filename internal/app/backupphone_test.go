@@ -1,7 +1,6 @@
 package app
 
 import (
-	"context"
 	"errors"
 	"path/filepath"
 	"testing"
@@ -10,23 +9,10 @@ import (
 	"github.com/popcan-app/popcan/internal/backup"
 	"github.com/popcan-app/popcan/internal/backup/enginetest"
 	"github.com/popcan-app/popcan/internal/config"
-	"github.com/popcan-app/popcan/internal/devices"
-	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/settings"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/store/storetest"
 )
-
-type sizedFleet struct {
-	*snapFleet
-	size int64
-}
-
-func (f sizedFleet) CreateSnapshot(ctx context.Context, name string) (devices.Snapshot, error) {
-	s, err := f.snapFleet.CreateSnapshot(ctx, name)
-	s.Size = f.size
-	return s, err
-}
 
 func backedUp(t *testing.T, a *App) backup.OwnBackup {
 	t.Helper()
@@ -47,14 +33,6 @@ func putBack(t *testing.T, a *App, id string) {
 	st, err := a.Surfaces.Own.Status(t.Context())
 	if err != nil || st.LastRestore == nil || st.LastRestore.Error != "" || !st.LastRestore.NeedsRestart {
 		t.Fatalf("%+v %v", st.LastRestore, err)
-	}
-}
-
-func TestAPhoneBackupKnowsItsSize(t *testing.T) {
-	t.Parallel()
-	f := &snapFleet{dev: &fleet.Device{ID: fleet.PhoneID, Name: "Phone", State: devices.Stopped, Desired: "stopped"}}
-	if one, err := (snapshots{m: sizedFleet{f, 42}, ready: time.Second, log: store.NopLogger()}).SnapshotPhone(t.Context(), "bk_1"); err != nil || one.Size != 42 {
-		t.Fatalf("%+v %v", one, err)
 	}
 }
 
@@ -93,7 +71,7 @@ func TestTheServerStartsAfterARestoreWithThePhoneAsItWas(t *testing.T) {
 			}
 		}
 		set(c[0])
-		a.Surfaces.Backups.SetDevices(nil)
+		a.Surfaces.Own.SetPhone(nil)
 		id := backedUp(t, a).ID
 		set(c[1])
 		putBack(t, a, id)

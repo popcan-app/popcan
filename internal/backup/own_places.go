@@ -16,7 +16,7 @@ func (p *Popcan) Places(ctx context.Context) (BackupPlaces, error) {
 	if err != nil {
 		return BackupPlaces{}, err
 	}
-	areas, err := p.q.BackupAreas(ctx, ThingPopcan)
+	areas, err := p.counted(ctx)
 	if err != nil {
 		return BackupPlaces{}, err
 	}
@@ -42,6 +42,13 @@ func (p *Popcan) showPlace(pl places.Place, plan BackupPlan, areas []db.BackupAr
 		}
 		x.Count, x.Lost, x.Bytes = x.Count+int(a.Good), x.Lost+int(a.Damaged), x.Bytes+a.Bytes
 		if a.Old != 0 {
+			continue
+		}
+		if a.Thing == ThingPhone {
+			x.KeepsAll, x.Waiting = x.KeepsAll || a.KeepsAll != 0, x.Waiting+int(a.Waiting)
+			if x.Error == "" {
+				x.Error, x.Since = BackupTrouble(a.Error), a.Since/1000
+			}
 			continue
 		}
 		x.KeepsAll, x.Error, x.Since, x.LastOK, x.Waiting = a.KeepsAll != 0, BackupTrouble(a.Error), a.Since/1000, a.LastOk/1000, int(a.Waiting)
@@ -96,14 +103,14 @@ func (p *Popcan) ask(ctx context.Context, pl places.Place) (tried, error) {
 	if err != nil {
 		return tried{}, err
 	}
-	name, text, own := p.freeName(all, pl.ID, false), keys.Key, false
-	if i := slices.IndexFunc(all, func(a db.BackupArea) bool { return a.Place == pl.ID && a.Old == 0 }); i >= 0 {
+	name, text, own := p.freeName(all, ThingPopcan, pl.ID, false), keys.Key, false
+	if i := slices.IndexFunc(all, func(a db.BackupArea) bool { return a.Thing == ThingPopcan && a.Place == pl.ID && a.Old == 0 }); i >= 0 {
 		name, own = all[i].Name, true
 		if t, ok := keys.text(opensWith(&all[i])); ok {
 			text = t
 		}
 	}
-	like, err := p.like(ctx, all, pl.ID)
+	like, err := p.like(ctx, all, ThingPopcan, pl.ID)
 	if err != nil {
 		like = nil
 	}
@@ -112,10 +119,10 @@ func (p *Popcan) ask(ctx context.Context, pl places.Place) (tried, error) {
 		got, err := p.book.Try(ctx, p.eng, pl, places.Trial{Thing: name, Key: engine.NewSecret(text), Like: like})
 		p.engine(err)
 		if (errors.Is(err, engine.ErrKey) || errors.Is(err, engine.ErrBegun)) && name == ThingPopcan && !own {
-			name = p.freeName(all, pl.ID, true)
+			name = p.freeName(all, ThingPopcan, pl.ID, true)
 			continue
 		}
-		if row, ok, ferr := p.areaOf(ctx, pl.ID); err != nil && dropped && ferr == nil && ok {
+		if row, ok, ferr := p.areaOf(ctx, ThingPopcan, pl.ID); err != nil && dropped && ferr == nil && ok {
 			_ = p.guard(ctx, &row)
 		}
 		return tried{got, name}, err
@@ -145,7 +152,7 @@ func (p *Popcan) SavePlace(ctx context.Context, id string, in BackupPlaceInput) 
 	if id == places.Here {
 		return BackupPlaceTest{}, ErrInvalid
 	}
-	if _, err := p.s.turn(ctx); err != nil {
+	if err := p.s.turn(ctx); err != nil {
 		return BackupPlaceTest{}, err
 	}
 	defer p.again()
@@ -171,13 +178,13 @@ func (p *Popcan) SavePlace(ctx context.Context, id string, in BackupPlaceInput) 
 
 // took notes that a place passed its test, lets the newest backup go there, and puts a new one into the plan.
 func (p *Popcan) took(ctx context.Context, pl places.Place, got tried, add bool) (BackupPlaceTest, error) {
-	row, ok, err := p.areaOf(ctx, pl.ID)
+	row, ok, err := p.areaOf(ctx, ThingPopcan, pl.ID)
 	if err != nil {
 		return BackupPlaceTest{}, err
 	}
 	switch {
 	case !ok:
-		if row, err = p.enter(ctx, pl, got.name, got.Hint, got.KeepsAll); err != nil {
+		if row, err = p.enter(ctx, ThingPopcan, pl, got.name, got.Hint, got.KeepsAll); err != nil {
 			return BackupPlaceTest{}, err
 		}
 	default:
@@ -216,7 +223,7 @@ func (p *Popcan) took(ctx context.Context, pl places.Place, got tried, add bool)
 		}
 	}
 	if plan, err := p.Plan(ctx); err == nil && slices.Contains(plan.Places, pl.ID) {
-		if err := p.bringNewest(ctx, pl.ID); err != nil {
+		if err := p.bringNewest(ctx, ThingPopcan, pl.ID); err != nil {
 			return BackupPlaceTest{}, err
 		}
 	}
@@ -232,7 +239,7 @@ func (p *Popcan) usePlace(ctx context.Context, id string) error {
 		return err
 	}
 	plan.Places = append(plan.Places, id)
-	return p.putPlan(ctx, plan)
+	return p.putPlan(ctx, ThingPopcan, plan)
 }
 
 func (p *Popcan) TestPlace(ctx context.Context, id string) (BackupPlaceTest, error) {
@@ -240,7 +247,7 @@ func (p *Popcan) TestPlace(ctx context.Context, id string) (BackupPlaceTest, err
 	if err != nil {
 		return BackupPlaceTest{}, err
 	}
-	if _, err := p.s.turn(ctx); err != nil {
+	if err := p.s.turn(ctx); err != nil {
 		return BackupPlaceTest{}, err
 	}
 	defer p.again()
@@ -259,7 +266,7 @@ func (p *Popcan) RemovePlace(ctx context.Context, id string) error {
 	if id == places.Here {
 		return ErrInvalid
 	}
-	if _, err := p.s.turn(ctx); err != nil {
+	if err := p.s.turn(ctx); err != nil {
 		return err
 	}
 	defer p.kick()
@@ -274,7 +281,11 @@ func (p *Popcan) RemovePlace(ctx context.Context, id string) error {
 		return err
 	}
 	p.step("place removed")
-	return errors.Join(p.putPlan(ctx, p.without(plan, id)), p.forgetPlaces(ctx))
+	phone, err := p.planOf(ctx, ThingPhone)
+	if err != nil {
+		return err
+	}
+	return errors.Join(p.putPlan(ctx, ThingPopcan, p.without(plan, id)), p.putPlan(ctx, ThingPhone, p.without(phone, id)), p.forgetPlaces(ctx))
 }
 
 func (p *Popcan) without(plan BackupPlan, id string) BackupPlan {

@@ -317,8 +317,8 @@ func TestITDeviceScreens(t *testing.T) {
 			t.Fatalf("marker: %d %s", code, b)
 		}
 		s.ok(t, http.MethodGet, "/api/v1/files?path=%2FDownload", "", nil)
-		b, err := s.a.Surfaces.Backups.CreateWeekly(t.Context())
-		if err != nil || b.Status != "done" || len(b.Devices) != 1 || b.Devices[0].Device != fleet.PhoneID {
+		b, err := s.a.Surfaces.Own.CreateWeekly(t.Context())
+		if err != nil || b.Status != "done" {
 			t.Fatalf("copy %+v %v", b, err)
 		}
 		if err := s.a.Fleet.Stop(t.Context()); err != nil {
@@ -332,7 +332,7 @@ func TestITDeviceScreens(t *testing.T) {
 		s.start(t, nil)
 		s.awake(t)
 		s.ok(t, http.MethodDelete, "/api/v1/files?path=%2FDownload%2Fmarker.txt", "", nil)
-		if _, err := s.a.Surfaces.Backups.StartRestore(t.Context(), b.ID); err != nil {
+		if _, err := s.a.Surfaces.Own.RestorePhone(t.Context(), b.ID, ""); err != nil {
 			t.Fatal(err)
 		}
 		var st backup.BackupStatus

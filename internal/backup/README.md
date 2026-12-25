@@ -1,6 +1,6 @@
 # backup
 
-Backups of Popcan, and the copies of its phone. `Service` is what both share (one piece of work at a time, the folders, the start) and the copies of the phone; `Popcan` (`Service.Own`) is Popcan's own backup on the [engine](engine/README.md) and its [places](places/README.md) (DECISIONS 369, 372). `internal/app/backups.go` wires them.
+Backups of Popcan and of its phone. `Service` is what both share (one piece of work at a time, the folders, the start); `Popcan` (`Service.Own`) makes them on the [engine](engine/README.md) and its [places](places/README.md) (DECISIONS 369, 372). `internal/app/backups.go` wires them.
 
 ## Popcan's own backup
 
@@ -22,7 +22,7 @@ A backup is a snapshot of restic in an area, the folder `popcan` of a place. It 
 - `ChangeKey` writes the new key beside the old one, then each area gets the new one, and only then loses the others (`rekey`). The old one is forgotten when no area needs it.
 - `StartOver` begins new areas under a new key. When a backup lies in them, the earlier ones are given up: a folder is deleted, elsewhere everything in the area is.
 
-**The plan** (`plan.go`): a preset (`light`, `full`, `off`, `own`), a cron schedule, how many days, weeks and months to keep, how often to check and to try a restore, and the places. The rules look at days: of two backups on one day the newer one counts. Pinned ones, those made before a restore, and one that lies nowhere whole are not counted and stay. A place that refuses removals keeps its backups (`kept`).
+**The plan** (`plan.go`): a preset (`light`, `full`, `off`, `own`), a cron schedule, how many days, weeks and months to keep, how often to check and to try a restore, and the places. The rules look at days: of two backups on one day the newer one counts. Pinned ones, those made before a restore, one made by hand until the next day is over, and one that lies nowhere whole are not counted and stay. A place that refuses removals keeps its backups (`kept`).
 
 **Checks.** After every backup and copy the structure is checked. In service time (`Upkeep`, the job `backups`) each area is pruned once a week, a part of its data is read back, and a trial restore unpacks the newest backup into `backups/trial`, opens the database and the Stash with it, and deletes it. Damage is mended from what is here and from another place; when packs stay broken the area is only read from now on and a new one begins. An area that is gone is never made again by itself, since that would hide the loss; the owner's test of the place does it.
 
@@ -51,18 +51,20 @@ A restore that was cut before `PENDING` did not happen and says `interrupted`. T
 
 A restore replaces these files one by one (`applyDeclared`); the old ones go to `restore.previous`, and files the backup does not have stay. A file that stands where a folder is needed, or the other way round, moves there too. App files wait in the data directory until `RestoreApps` can write them into an installed app with the same signer. `appFiles` of the status counts the apps that wait. `CancelRestore` drops them. Names are checked by `declaredName` (`FuzzDeclaredName`), the manifest by `readManifest` and `clean` (`FuzzReadManifest`).
 
-## Copies of the phone
+## Backups of the phone
 
-A copy is a volume beside the phone's, not encrypted, and a row of the table `backups`.
+They lie in an area of their own, `phone`, in the same places and under the same key (`phone.go`), and have a plan of their own without a time: service time makes the weekly one. `Phone` is what this package asks of the phone; `internal/app/bridge.go` is it.
 
-- Trigger `manual` (`Start`), `before-update` (`CreatePhone`, `label` is `image` or `app:<package>`) or `weekly` (`CreateWeekly`, DECISIONS 274). `Devices.SnapshotPhone` stops a running phone for the copy, starts it again and waits until it reconnects; a failed copy fails the update it was taken for. A finished copy is kept, and answered beside the error, when only the start afterwards was slow.
-- `WeeklyDue` says when the last good weekly copy is six days old. One is kept, and the old one goes only after the new one is there. `Prune` keeps the newest copies made before updates (`backups.keepPhone`). Copies made by hand and pinned ones stay.
-- Copies that no row names are listed as made by hand, at every start and whenever the list of the phone is read. The copy an update of the phone's system makes for its way back is listed as `before-update` with the label `image`; the next update replaces it, unless it is pinned (`KeepsCopy`, DECISIONS 359).
-- `StartRestore` puts a copy back through `Devices.Restore`; no restart of Popcan is needed. The order stands in `restore.last` and is given to the phone again at the start (`Resume`), which ends it through `RestoreEnded` (DECISIONS 365).
-- Rows still `running` at a start say `interrupted` (`Recover`).
+- **The way there.** Room is asked first, then the phone stops, restic reads its volume into the area here, and the phone starts. Everything else, the check and the copies to other places, happens afterwards. So the plan always names this server. An area here is needed because the phone is off only as long as the read takes.
+- Trigger `weekly` (`CreateWeekly`, due when the last one is six days old), `manual`, `before-update` (label `app:<package>`; a failed one fails the update) and `before-restore`. The plan counts only the weekly ones: `light` keeps the newest, `full` 4 weeks and 3 months. Those before an update or a restore go after 7 days, the others and pinned ones stay.
+- A backup that is whole is good although the phone was slow to start afterwards; it is answered beside the error.
+- **The way back.** `RestorePhone` backs the phone up first when there is room (else `copySkipped`), makes a new volume, unpacks into it, and gives it to the phone, which copies it over its data. The order stands in `restore.last`. A server that was cut before the volume was whole drops it and says `interrupted`; later it gives the order to the phone again.
+- **A half phone never starts.** The fleet writes down that the data is not whole before it touches it, tries a cut restore again, and after the third failure keeps the phone off until another one succeeds (`fleet.ErrHalf`).
+- The way back of an update of the phone's system stays a volume, `wayBack` of the status, for 7 days or until the next update. It is no backup and leaves with the server. Volumes nothing needs are dropped (`tidyPhone`).
+- `copies_test.go` cuts the server at each step of both ways, a row for each.
 
 ## Moving to another server
 
-Stop Popcan on both. Copy `backups` and `backup-keys` of the old data directory into the new one before the new server's first start, with their owner and rights. The backups are in the list there, and one is restored as usual. The old server must not write to the same places afterwards. The copies of the phone never leave their server.
+Stop Popcan on both. Copy `backups` and `backup-keys` of the old data directory into the new one before the new server's first start, with their owner and rights. The backups are in the list there, and one is restored as usual. The old server must not write to the same places afterwards. The backups of the phone lie there too.
 
 Whoever takes over the server has the key and everything in the backups. Keep the key apart from the backups: whoever has the whole data directory has both.

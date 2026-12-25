@@ -1147,6 +1147,7 @@ export type MessageKey =
   | "apps.phone.copies.deleteText"
   | "apps.phone.copies.deleteTitle"
   | "apps.phone.copies.done"
+  | "apps.phone.copies.doneNoCopy"
   | "apps.phone.copies.doneText"
   | "apps.phone.copies.due"
   | "apps.phone.copies.empty"
@@ -1162,6 +1163,12 @@ export type MessageKey =
   | "apps.phone.copies.noRoomSizes"
   | "apps.phone.copies.noRoomText"
   | "apps.phone.copies.offText"
+  | "apps.phone.copies.plan.ask"
+  | "apps.phone.copies.plan.fullText"
+  | "apps.phone.copies.plan.lightText"
+  | "apps.phone.copies.plan.offText"
+  | "apps.phone.copies.plan.placesHint"
+  | "apps.phone.copies.plan.title"
   | "apps.phone.copies.restore"
   | "apps.phone.copies.restoreCutText"
   | "apps.phone.copies.restoreFailed"
@@ -1182,10 +1189,12 @@ export type MessageKey =
   | "apps.phone.copies.slow"
   | "apps.phone.copies.slowOpen"
   | "apps.phone.copies.title"
+  | "apps.phone.copies.way.hint"
+  | "apps.phone.copies.way.label"
+  | "apps.phone.copies.way.title"
   | "apps.phone.copies.why.app"
-  | "apps.phone.copies.why.image"
   | "apps.phone.copies.why.manual"
-  | "apps.phone.copies.why.server"
+  | "apps.phone.copies.why.restore"
   | "apps.phone.copies.why.weekly"
   | "apps.phone.details"
   | "apps.phone.download.aheadText"
@@ -1986,9 +1995,6 @@ export type MessageKey =
   | "backups.plan.atLabel"
   | "backups.plan.before"
   | "backups.plan.beforeHint"
-  | "backups.plan.keepPhone"
-  | "backups.plan.keepPhoneHint"
-  | "backups.plan.keepPhoneLabel"
   | "backups.plan.on"
   | "backups.plan.own"
   | "backups.plan.title"
@@ -9169,11 +9175,12 @@ export interface MessageArgs {
   "apps.phone.copies.last": { time: string | number }
   "apps.phone.copies.lastCopied": { time: string | number }
   "apps.phone.copies.lastGood": { time: string | number }
-  "apps.phone.copies.listHint": { count: number; keep: number; size: string | number }
-  "apps.phone.copies.listHintNoSize": { count: number; keep: number }
+  "apps.phone.copies.listHint": { count: number; size: string | number }
+  "apps.phone.copies.listHintNoSize": { count: number }
   "apps.phone.copies.noRoomSizes": { free: string | number; needed: string | number }
   "apps.phone.copies.restoreOf": { when: string | number }
   "apps.phone.copies.restoreText": { time: string | number }
+  "apps.phone.copies.way.hint": { date: string | number; time: string | number }
   "apps.phone.copies.why.app": { app: string | number }
   "apps.phone.fault.exited": { code: string | number }
   "apps.phone.fault.refused": { reason: string | number }

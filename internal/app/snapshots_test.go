@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"errors"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -20,7 +19,6 @@ type snapFleet struct {
 	dev   *fleet.Device
 	calls []string
 	fail  string
-	room  error
 }
 
 func (f *snapFleet) Get(context.Context) (fleet.Device, error) {
@@ -38,9 +36,9 @@ func (f *snapFleet) call(op string) error {
 	return nil
 }
 
-func (f *snapFleet) Room(context.Context) error { return f.room }
+func (f *snapFleet) DataUsage(context.Context) (int64, error) { return 0, nil }
 
-func (f *snapFleet) Paused(_ context.Context, _ fleet.WorkKind, do func() error) error {
+func (f *snapFleet) paused(do func() error) error {
 	if f.dev == nil {
 		return devices.ErrNotFound
 	}
@@ -59,15 +57,16 @@ func (f *snapFleet) Paused(_ context.Context, _ fleet.WorkKind, do func() error)
 	return err
 }
 
-func (f *snapFleet) CreateSnapshot(_ context.Context, name string) (devices.Snapshot, error) {
-	if f.dev.State != devices.Stopped {
-		return devices.Snapshot{}, devices.ErrState
-	}
-	return devices.Snapshot{ID: "s-phone", Name: name}, f.call("snapshot")
+func (f *snapFleet) ReadData(_ context.Context, do func(fleet.PhoneData) error) error {
+	return f.paused(func() error { return do(fleet.PhoneData{Volume: "data"}) })
 }
 
-func (f *snapFleet) RestoreSnapshot(ctx context.Context, _ string) error {
-	return f.Paused(ctx, fleet.WorkRestore, func() error { return f.call("restore") })
+func (f *snapFleet) EmptySnapshot(_ context.Context, name string, _ *uint32) (devices.Snapshot, string, error) {
+	return devices.Snapshot{ID: "s-phone", Name: name}, "volume", f.call("empty")
+}
+
+func (f *snapFleet) RestoreSnapshot(context.Context, string) error {
+	return f.paused(func() error { return f.call("restore") })
 }
 
 func (f *snapFleet) OrderRestore(context.Context, string) error { return f.call("order") }
@@ -80,59 +79,42 @@ func (f *snapFleet) Snapshots(context.Context) ([]devices.Snapshot, error) {
 	return f.list, f.call("list")
 }
 
-func TestArchivesOfBackupsAreLookedAtAgainAfterAnError(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct{ fails, calls int }{{0, 1}, {1, 2}, {9, 3}} {
-		calls := 0
-		adoptBackups(t.Context(), func(context.Context) error {
-			calls++
-			if calls <= tc.fails {
-				return errors.New("the engine does not answer")
-			}
-			return nil
-		}, []time.Duration{0, 0}, store.NopLogger())
-		if calls != tc.calls {
-			t.Errorf("%d failures: looked %d times", tc.fails, calls)
-		}
-	}
-	ctx, cancel := context.WithCancel(t.Context())
-	adoptBackups(ctx, func(context.Context) error { cancel(); return errors.New("late") }, []time.Duration{time.Hour}, store.NopLogger())
-}
-
-func TestSnapshotsStopAndStartRunningDevices(t *testing.T) {
+func TestThePhoneIsReadWhileItIsOff(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	f := &snapFleet{dev: &fleet.Device{ID: fleet.PhoneID, Name: "Phone", State: devices.Stopped, Desired: "stopped"}}
-	s := snapshots{m: f, ready: time.Second, log: store.NopLogger()}
-	f.dev = &fleet.Device{ID: fleet.PhoneID, Name: "Phone", State: devices.Running, Desired: "running"}
-	one, err := s.SnapshotPhone(ctx, "bk_2")
-	if err != nil || one.Name != "Phone" || strings.Join(f.calls, ",") != "stop,snapshot,start" {
-		t.Fatalf("%+v %v %v", one, err, f.calls)
+	f := &snapFleet{dev: &fleet.Device{ID: fleet.PhoneID, State: devices.Running, Desired: "running"}}
+	s := phoneCopies{m: f, ready: 10 * time.Millisecond}
+	read := func(d backup.PhoneData) error {
+		if d.Volume != "data" || f.dev.State != devices.Stopped {
+			t.Errorf("%+v %s", d, f.dev.State)
+		}
+		return f.call("read")
 	}
-	f.dev.State, f.dev.Desired, f.calls = devices.Stopped, "stopped", nil
-	if _, err := s.SnapshotPhone(ctx, "bk_3"); err != nil || strings.Join(f.calls, ",") != "snapshot" {
-		t.Fatalf("a stopped phone stays stopped: %v %v", err, f.calls)
+	for _, c := range []struct{ fail, desired, calls string }{
+		{"", "running", "stop,read,start"},
+		{"", "stopped", "read"},
+		{"read", "running", "stop,read,start"},
+		{"connect", "running", "stop,read,start"},
+	} {
+		f.fail, f.calls, f.dev.Desired = c.fail, nil, c.desired
+		if c.desired == "stopped" {
+			f.dev.State = devices.Stopped
+		}
+		err := s.Read(ctx, read)
+		if strings.Join(f.calls, ",") != c.calls || (err == nil) != (c.fail == "") || (c.fail == "connect") != errors.Is(err, fleet.ErrNotRunning) {
+			t.Errorf("%+v: %v %v", c, err, f.calls)
+		}
 	}
-	f.dev.State, f.dev.Desired, f.calls = devices.Running, "running", nil
-	if err := s.Restore(ctx, []backup.BackupDeviceSnapshot{{Device: fleet.PhoneID, Ref: "s-phone"}}); err != nil || strings.Join(f.calls, ",") != "stop,restore,start" {
-		t.Fatalf("%v %v", err, f.calls)
+	f.fail, f.calls, f.dev.Desired = "", nil, "running"
+	if err := s.Restore(ctx, "s-phone"); err != nil || strings.Join(f.calls, ",") != "stop,restore,start" {
+		t.Fatal(err, f.calls)
 	}
-	f.fail, f.calls = "start", nil
-	if one, err := s.SnapshotPhone(ctx, "bk_4"); !errors.Is(err, fleet.ErrNotRunning) || one.Ref == "" || slices.Contains(f.calls, "delete") {
-		t.Fatalf("a whole copy is kept when the phone does not come back: %+v %v %v", one, err, f.calls)
+	f.list = []devices.Snapshot{{ID: "s-1", Name: "Before image update"}, {ID: "s-2", Name: "backup-bk_1"}}
+	if l, err := s.Volumes(ctx); err != nil || len(l) != 2 || !l[0].Update || l[1].Update {
+		t.Fatalf("%+v %v", l, err)
 	}
-	f.fail, f.calls = "connect", nil
-	s.ready = 10 * time.Millisecond
-	if one, err := s.SnapshotPhone(ctx, "bk_6"); !errors.Is(err, fleet.ErrNotRunning) || one.Ref == "" || slices.Contains(f.calls, "delete") {
-		t.Fatalf("a phone that is slow to reconnect: %+v %v %v", one, err, f.calls)
-	}
-	f.room, f.calls = fleet.ErrNoSpace, nil
-	if one, err := s.SnapshotPhone(ctx, "bk_7"); !errors.Is(err, fleet.ErrNoSpace) || one.Ref != "" || len(f.calls) != 0 {
-		t.Fatalf("the phone is stopped without space for the copy: %+v %v %v", one, err, f.calls)
-	}
-	f.room = nil
 	f.dev = nil
-	if _, err := s.SnapshotPhone(ctx, "bk_5"); !errors.Is(err, devices.ErrNotFound) {
+	if err := s.Read(ctx, read); !errors.Is(err, devices.ErrNotFound) {
 		t.Fatal(err)
 	}
 }
@@ -154,7 +136,7 @@ func TestBackupBeforeUpdateFollowsTheSetting(t *testing.T) {
 	if err := a.backupBeforeUpdate(ctx, "image"); err == nil {
 		t.Fatal("a backup that cannot be taken must stop the update")
 	}
-	l, _ := a.Surfaces.Backups.List(ctx, "", 10)
+	l, _ := a.Surfaces.Own.ListPhone(ctx, "", 10)
 	if len(l.Items) != 1 || l.Items[0].Status != "failed" || l.Items[0].Trigger != "before-update" {
 		t.Fatalf("%+v", l.Items)
 	}

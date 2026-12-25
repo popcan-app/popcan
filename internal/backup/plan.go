@@ -26,9 +26,18 @@ const (
 	defaultCron = "0 18 * * *"
 )
 
-func (p *Popcan) Plan(ctx context.Context) (BackupPlan, error) {
-	out := BackupPlan{Preset: presetLight, Schedule: defaultCron, Places: []string{places.Here}, Rules: RulesLight, Light: RulesLight, Full: RulesFull}
-	r, err := p.q.BackupPlanGet(ctx, ThingPopcan)
+func (p *Popcan) Plan(ctx context.Context) (BackupPlan, error) { return p.planOf(ctx, ThingPopcan) }
+
+// PhonePlan is the plan for the backups of the phone. It has no time of its own: they are made in service time.
+func (p *Popcan) PhonePlan(ctx context.Context) (BackupPlan, error) { return p.planOf(ctx, ThingPhone) }
+
+func (p *Popcan) planOf(ctx context.Context, thing string) (BackupPlan, error) {
+	out := BackupPlan{Preset: presetLight, Schedule: defaultCron, Places: []string{places.Here}, Light: RulesLight, Full: RulesFull}
+	if thing == ThingPhone {
+		out.Schedule, out.Light, out.Full = "", PhoneLight, PhoneFull
+	}
+	out.Rules = out.Light
+	r, err := p.q.BackupPlanGet(ctx, thing)
 	if errors.Is(err, sql.ErrNoRows) {
 		return out, nil
 	}
@@ -48,7 +57,7 @@ func (p *Popcan) Plan(ctx context.Context) (BackupPlan, error) {
 	switch r.Preset {
 	case presetLight:
 	case presetFull:
-		out.Rules = RulesFull
+		out.Rules = out.Full
 	case presetOff:
 		out.Rules = BackupRules{}
 	default:
@@ -60,17 +69,30 @@ func (p *Popcan) Plan(ctx context.Context) (BackupPlan, error) {
 	return out, nil
 }
 
-func (p *Popcan) putPlan(ctx context.Context, x BackupPlan) error {
+func (p *Popcan) putPlan(ctx context.Context, thing string, x BackupPlan) error {
 	ids, _ := json.Marshal(x.Places)
 	r := x.Rules
 	return p.q.BackupPlanPut(ctx, db.BackupPlanPutParams{
-		Thing: ThingPopcan, Preset: x.Preset, Cron: x.Schedule, KeepLast: int64(r.Keep.Last), KeepDaily: int64(r.Keep.Daily), KeepWeekly: int64(r.Keep.Weekly),
+		Thing: thing, Preset: x.Preset, Cron: x.Schedule, KeepLast: int64(r.Keep.Last), KeepDaily: int64(r.Keep.Daily), KeepWeekly: int64(r.Keep.Weekly),
 		KeepMonthly: int64(r.Keep.Monthly), CheckEvery: r.CheckEvery, CheckParts: int64(r.CheckParts), TrialEvery: r.TrialEvery, Places: string(ids),
 	})
 }
 
 func (p *Popcan) SetPlan(ctx context.Context, in BackupPlanChange) (BackupPlan, error) {
-	if _, err := cron.Parse(in.Schedule); err != nil {
+	return p.setPlan(ctx, ThingPopcan, in)
+}
+
+func (p *Popcan) SetPhonePlan(ctx context.Context, in BackupPlanChange) (BackupPlan, error) {
+	return p.setPlan(ctx, ThingPhone, in)
+}
+
+func (p *Popcan) setPlan(ctx context.Context, thing string, in BackupPlanChange) (BackupPlan, error) {
+	if thing == ThingPhone {
+		// The phone is off while it is backed up, so that always goes here first.
+		if in.Schedule = ""; !slices.Contains(in.Places, places.Here) {
+			return BackupPlan{}, ErrInvalid
+		}
+	} else if _, err := cron.Parse(in.Schedule); err != nil {
 		return BackupPlan{}, ErrInvalid
 	}
 	if (in.Preset == presetOwn) != (in.Rules != nil) || len(in.Places) == 0 {
@@ -93,20 +115,20 @@ func (p *Popcan) SetPlan(ctx context.Context, in BackupPlanChange) (BackupPlan, 
 	}
 	p.plans.Lock()
 	defer p.plans.Unlock()
-	if err := p.usePlaces(ctx, x); err != nil {
+	if err := p.usePlaces(ctx, thing, x); err != nil {
 		return BackupPlan{}, err
 	}
 	p.kick()
-	return p.Plan(ctx)
+	return p.planOf(ctx, thing)
 }
 
 // usePlaces stores the plan. A place that is new in it gets the newest backup, and one that left it waits for none.
-func (p *Popcan) usePlaces(ctx context.Context, x BackupPlan) error {
-	before, err := p.Plan(ctx)
+func (p *Popcan) usePlaces(ctx context.Context, thing string, x BackupPlan) error {
+	before, err := p.planOf(ctx, thing)
 	if err != nil {
 		return err
 	}
-	if err := p.putPlan(ctx, x); err != nil {
+	if err := p.putPlan(ctx, thing, x); err != nil {
 		return err
 	}
 	areas, err := p.areas(ctx)
@@ -114,7 +136,7 @@ func (p *Popcan) usePlaces(ctx context.Context, x BackupPlan) error {
 		return err
 	}
 	for _, a := range areas {
-		if a.Old != 0 || slices.Contains(x.Places, a.Place) {
+		if a.Thing != thing || a.Old != 0 || slices.Contains(x.Places, a.Place) {
 			continue
 		}
 		waiting, err := p.q.BackupSpotsWaiting(ctx, a.ID)
@@ -129,7 +151,7 @@ func (p *Popcan) usePlaces(ctx context.Context, x BackupPlan) error {
 	}
 	for _, id := range x.Places {
 		if !slices.Contains(before.Places, id) {
-			if err := p.bringNewest(ctx, id); err != nil {
+			if err := p.bringNewest(ctx, thing, id); err != nil {
 				return err
 			}
 		}

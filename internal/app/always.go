@@ -95,10 +95,10 @@ func (a *App) phoneCalling(ctx context.Context) bool {
 // upkeepPhoneCopy makes the weekly copy of a phone that works. A phone that is off or does not come up is left out, so
 // that the last good copy stays.
 func (a *App) upkeepPhoneCopy(ctx context.Context) (upkeep.Outcome, error) {
-	if a.Fleet == nil || a.Surfaces.Backups == nil {
+	if a.Fleet == nil || a.Surfaces.Own == nil {
 		return upkeep.Outcome{Status: upkeep.Skipped, Code: codeNoSupport}, nil
 	}
-	due, err := a.Surfaces.Backups.WeeklyDue(ctx)
+	due, err := a.Surfaces.Own.WeeklyDue(ctx)
 	if err != nil {
 		return upkeep.Outcome{}, err
 	}
@@ -108,7 +108,7 @@ func (a *App) upkeepPhoneCopy(ctx context.Context) (upkeep.Outcome, error) {
 	if a.Fleet.Off(ctx) || !a.Fleet.Ready() {
 		return upkeep.Outcome{Status: upkeep.Skipped, Code: codePhoneOff}, nil
 	}
-	if err := a.Fleet.Room(ctx); errors.Is(err, fleet.ErrNoSpace) {
+	if err := a.Surfaces.Own.PhoneRoom(ctx); errors.Is(err, fleet.ErrNoSpace) {
 		return upkeep.Outcome{Status: upkeep.Skipped, Code: codeNoSpace}, nil
 	} else if err != nil {
 		return upkeep.Outcome{}, err
@@ -120,7 +120,10 @@ func (a *App) upkeepPhoneCopy(ctx context.Context) (upkeep.Outcome, error) {
 	if upkeep.Over(ctx) {
 		return upkeep.Outcome{Status: upkeep.Late}, nil
 	}
-	it, err := a.Surfaces.Backups.CreateWeekly(upkeep.Beyond(ctx))
+	it, err := a.Surfaces.Own.CreateWeekly(upkeep.Beyond(ctx))
+	if it.Status == "done" {
+		a.Surfaces.Inbox.TakeBackAll(context.WithoutCancel(ctx), copyAsker, "", "The phone is backed up.")
+	}
 	switch {
 	case it.Status == "done" && errors.Is(err, fleet.ErrNotRunning):
 		return upkeep.Outcome{Code: codeSlow}, nil

@@ -17,7 +17,6 @@ const NAMES = {
   weekly: "backups.preset.weeks",
   monthly: "backups.preset.months",
 } as const
-const KEEP_PHONE = ["1", "2", "3", "5", "7", "14", "30"]
 const NEVER = "never"
 
 type Every = BackupRules["checkEvery"]
@@ -103,6 +102,39 @@ function Detail({ rules, onChange }: { rules: BackupRules; onChange: (rules: Bac
   )
 }
 
+export function PlacesField({
+  places,
+  to,
+  fixed,
+  hint,
+  onChange,
+}: {
+  places: readonly BackupPlace[]
+  to: readonly string[]
+  /** The place that cannot be left out. */
+  fixed?: string
+  hint?: string
+  onChange: (to: string[]) => void
+}) {
+  if (places.length < 2) return null
+  return (
+    <fieldset className="grid gap-2.5">
+      <legend className="mb-2.5 text-sm font-medium">{t("backups.preset.places")}</legend>
+      {hint ? <Note>{hint}</Note> : null}
+      {places.map((p) => (
+        <Field key={p.id} layout="choice" label={<bdi>{placeName(p)}</bdi>}>
+          <Checkbox
+            checked={to.includes(p.id)}
+            disabled={p.id === fixed}
+            onCheckedChange={(on) => onChange(on === true ? [...to, p.id] : to.filter((id) => id !== p.id))}
+          />
+        </Field>
+      ))}
+      {to.length === 0 ? <ErrorLine text={t("backups.preset.placesNone")} /> : null}
+    </fieldset>
+  )
+}
+
 export function PlanDialog({
   plan,
   places,
@@ -128,7 +160,6 @@ export function PlanDialog({
   const valueOf = (key: string) => mine[key] ?? s.get(key)
   const own = preset === "own"
   const bad = to.length === 0 || (own && keepsNothing(rules)) || (preset !== "off" && time === "")
-  const keepPhone = valueOf("backups.keepPhone")
   const save = () => {
     setBusy(true)
     void ask(async () => {
@@ -188,41 +219,17 @@ export function PlanDialog({
           </Row>
         )}
         {phone && s.ready ? (
-          <>
-            <Row label={t("backups.plan.before")} hint={t("backups.plan.beforeHint")}>
-              <Switch
-                className="max-md:before:-inset-3.5"
-                aria-label={t("backups.plan.before")}
-                checked={valueOf("backups.beforeUpdates") === "true"}
-                onCheckedChange={(next) => setMine({ ...mine, "backups.beforeUpdates": next ? "true" : "false" })}
-              />
-            </Row>
-            <Row label={t("backups.plan.keepPhone")} hint={t("backups.plan.keepPhoneHint")}>
-              <SettingsSelect
-                label={t("backups.plan.keepPhoneLabel")}
-                className={pick}
-                options={KEEP_PHONE.includes(keepPhone) ? KEEP_PHONE : [keepPhone, ...KEEP_PHONE]}
-                value={keepPhone}
-                onValueChange={(v) => setMine({ ...mine, "backups.keepPhone": v })}
-              />
-            </Row>
-          </>
+          <Row label={t("backups.plan.before")} hint={t("backups.plan.beforeHint")}>
+            <Switch
+              className="max-md:before:-inset-3.5"
+              aria-label={t("backups.plan.before")}
+              checked={valueOf("backups.beforeUpdates") === "true"}
+              onCheckedChange={(next) => setMine({ ...mine, "backups.beforeUpdates": next ? "true" : "false" })}
+            />
+          </Row>
         ) : null}
       </Rows>
-      {places.length > 1 ? (
-        <fieldset className="grid gap-2.5">
-          <legend className="mb-2.5 text-sm font-medium">{t("backups.preset.places")}</legend>
-          {places.map((p) => (
-            <Field key={p.id} layout="choice" label={<bdi>{placeName(p)}</bdi>}>
-              <Checkbox
-                checked={to.includes(p.id)}
-                onCheckedChange={(on) => setTo(on === true ? [...to, p.id] : to.filter((id) => id !== p.id))}
-              />
-            </Field>
-          ))}
-          {to.length === 0 ? <ErrorLine text={t("backups.preset.placesNone")} /> : null}
-        </fieldset>
-      ) : null}
+      <PlacesField places={places} to={to} onChange={setTo} />
     </Dlg>
   )
 }

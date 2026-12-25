@@ -34,13 +34,13 @@ func (p *Popcan) able(ctx context.Context) error {
 }
 
 func (p *Popcan) Create(ctx context.Context) (OwnBackup, error) {
-	if _, err := p.s.turn(ctx); err != nil {
+	if err := p.s.turn(ctx); err != nil {
 		return OwnBackup{}, err
 	}
 	err := p.able(ctx)
 	id := ""
 	if err == nil {
-		id, err = p.record(ctx, triggerManual)
+		id, err = p.record(ctx, ThingPopcan, triggerManual, "")
 	}
 	if err != nil {
 		p.end()
@@ -58,12 +58,12 @@ func (p *Popcan) CreateNow(ctx context.Context) (OwnBackup, error) {
 }
 
 func (p *Popcan) createNow(ctx context.Context, trigger string) (OwnBackup, error) {
-	if _, err := p.s.turn(ctx); err != nil {
+	if err := p.s.turn(ctx); err != nil {
 		return OwnBackup{}, err
 	}
 	defer p.kick()
 	defer p.end()
-	id, err := p.record(ctx, trigger)
+	id, err := p.record(ctx, ThingPopcan, trigger, "")
 	if err != nil {
 		return OwnBackup{}, err
 	}
@@ -73,10 +73,10 @@ func (p *Popcan) createNow(ctx context.Context, trigger string) (OwnBackup, erro
 	return p.Get(context.WithoutCancel(ctx), id)
 }
 
-func (p *Popcan) record(ctx context.Context, trigger string) (string, error) {
+func (p *Popcan) record(ctx context.Context, thing, trigger, label string) (string, error) {
 	id := ids.New(idPrefix)
 	return id, p.q.BackupItemPut(ctx, db.BackupItemPutParams{
-		ID: id, Thing: ThingPopcan, Trigger: trigger, Status: itemRunning, CreatedAt: p.s.now().UnixMilli(), Parts: "[]", Contents: "[]",
+		ID: id, Thing: thing, Trigger: trigger, Status: itemRunning, CreatedAt: p.s.now().UnixMilli(), Parts: "[]", Contents: "[]", Label: label, Peer: noPeer,
 	})
 }
 
@@ -185,7 +185,7 @@ func (p *Popcan) save(ctx context.Context, id, trigger string, anew bool, said f
 	rows := map[string]db.BackupArea{}
 	var errs []error
 	for _, place := range first {
-		row, err := p.areaIn(ctx, place)
+		row, err := p.areaIn(ctx, ThingPopcan, place)
 		if err != nil {
 			errs = append(errs, err)
 			continue
@@ -222,7 +222,7 @@ func (p *Popcan) save(ctx context.Context, id, trigger string, anew bool, said f
 		if slices.Contains(first, place) {
 			continue
 		}
-		if err := p.await(ctx, place, id); err != nil {
+		if err := p.await(ctx, ThingPopcan, place, id); err != nil {
 			p.o.Log.WarnContext(ctx, "a backup does not wait for a place yet", "place", place, "err", err)
 		}
 	}
@@ -320,8 +320,8 @@ func (p *Popcan) saveIn(ctx context.Context, row *db.BackupArea, stage string, m
 }
 
 // await notes that a backup has to be copied to a place.
-func (p *Popcan) await(ctx context.Context, place, id string) error {
-	row, err := p.areaIn(ctx, place)
+func (p *Popcan) await(ctx context.Context, thing, place, id string) error {
+	row, err := p.areaIn(ctx, thing, place)
 	if err != nil {
 		p.tellOnce(ctx, place, err)
 		return err
@@ -337,15 +337,15 @@ func (p *Popcan) tellOnce(ctx context.Context, place string, err error) {
 }
 
 // bringNewest lets the newest good backup be copied to a place that has none yet.
-func (p *Popcan) bringNewest(ctx context.Context, place string) error {
+func (p *Popcan) bringNewest(ctx context.Context, thing, place string) error {
 	if place == places.Here {
 		return nil
 	}
-	row, ok, err := p.areaOf(ctx, place)
+	row, ok, err := p.areaOf(ctx, thing, place)
 	if err != nil || !ok {
 		return err
 	}
-	newest, err := p.q.BackupItemsDone(ctx, db.BackupItemsDoneParams{Thing: ThingPopcan, Limit: 1})
+	newest, err := p.q.BackupItemsDone(ctx, db.BackupItemsDoneParams{Thing: thing, Limit: 1})
 	if err != nil || len(newest) == 0 {
 		return err
 	}
@@ -356,9 +356,9 @@ func (p *Popcan) bringNewest(ctx context.Context, place string) error {
 	return p.q.BackupSpotPut(ctx, db.BackupSpotPutParams{BackupID: newest[0].ID, AreaID: row.ID, State: spotWaiting})
 }
 
-func (p *Popcan) areaOf(ctx context.Context, place string) (db.BackupArea, bool, error) {
+func (p *Popcan) areaOf(ctx context.Context, thing, place string) (db.BackupArea, bool, error) {
 	all, err := p.areas(ctx)
-	if i := slices.IndexFunc(all, func(a db.BackupArea) bool { return a.Place == place && a.Old == 0 }); err == nil && i >= 0 {
+	if i := slices.IndexFunc(all, func(a db.BackupArea) bool { return a.Thing == thing && a.Place == place && a.Old == 0 }); err == nil && i >= 0 {
 		return all[i], true, nil
 	}
 	return db.BackupArea{}, false, err
@@ -377,7 +377,7 @@ func (p *Popcan) bring(ctx context.Context, row *db.BackupArea) error {
 	if err != nil || len(waiting) == 0 {
 		return err
 	}
-	p.doing(BackupWork{Kind: "copy", Backup: waiting[len(waiting)-1], Place: row.Place})
+	p.doing(BackupWork{Kind: "copy", Thing: row.Thing, Backup: waiting[len(waiting)-1], Place: row.Place})
 	spots, err := p.q.BackupSpotsOf(ctx, waiting)
 	if err != nil {
 		return err
@@ -511,7 +511,7 @@ func endOfNextDay(t time.Time) time.Time {
 
 // delete takes what goes out of an area and frees its room.
 func (p *Popcan) delete(ctx context.Context, row *db.BackupArea) error {
-	p.doing(BackupWork{Kind: "delete", Place: row.Place})
+	p.doing(BackupWork{Kind: "delete", Thing: row.Thing, Place: row.Place})
 	going, err := p.q.BackupItemsGoing(ctx, row.ID)
 	if err != nil || len(going) == 0 {
 		return err
@@ -564,7 +564,7 @@ func (p *Popcan) delete(ctx context.Context, row *db.BackupArea) error {
 		if _, err := q.BackupItemsKept(ctx); err != nil {
 			return err
 		}
-		_, err := q.BackupItemsLost(ctx, ThingPopcan)
+		_, err := q.BackupItemsLost(ctx, row.Thing)
 		return err
 	}); err != nil || stays {
 		return err
@@ -574,7 +574,7 @@ func (p *Popcan) delete(ctx context.Context, row *db.BackupArea) error {
 
 // prune frees what no backup needs any more, also what runs that were cut left behind.
 func (p *Popcan) prune(ctx context.Context, row *db.BackupArea) error {
-	p.doing(BackupWork{Kind: "clean", Place: row.Place})
+	p.doing(BackupWork{Kind: "clean", Thing: row.Thing, Place: row.Place})
 	err := p.with(ctx, row, true, func(a engine.Area) error {
 		if err := p.eng.Prune(ctx, a); errors.Is(err, engine.ErrRefused) {
 			row.KeepsAll = 1
@@ -664,7 +664,7 @@ func (p *Popcan) shown(ctx context.Context, rows ...db.BackupItem) ([]OwnBackup,
 	for _, r := range rows {
 		x := OwnBackup{
 			ID: r.ID, Trigger: r.Trigger, Status: r.Status, Created: r.CreatedAt / 1000, Finished: r.FinishedAt / 1000, Size: r.Size, Added: r.Added, Unread: int(r.Unread),
-			Parts: []string{}, Contents: decodeContents(r.Contents), Error: BackupTrouble(r.Error), Pinned: r.Pinned != 0, Places: []BackupSpot{},
+			Parts: []string{}, Contents: decodeContents(r.Contents), Label: r.Label, Error: BackupTrouble(r.Error), Pinned: r.Pinned != 0, Places: []BackupSpot{},
 		}
 		_ = json.Unmarshal([]byte(r.Parts), &x.Parts)
 		for _, s := range spots {
@@ -685,6 +685,10 @@ func (p *Popcan) shown(ctx context.Context, rows ...db.BackupItem) ([]OwnBackup,
 }
 
 func (p *Popcan) List(ctx context.Context, cursor string, limit int) (OwnBackups, error) {
+	return p.listOf(ctx, ThingPopcan, cursor, limit)
+}
+
+func (p *Popcan) listOf(ctx context.Context, thing, cursor string, limit int) (OwnBackups, error) {
 	c, ok := page.Parse(cursor)
 	if !ok {
 		return OwnBackups{}, ErrInvalid
@@ -693,7 +697,7 @@ func (p *Popcan) List(ctx context.Context, cursor string, limit int) (OwnBackups
 		c.ID = "\U0010FFFF"
 	}
 	lim := page.Limit(limit)
-	rows, err := p.q.BackupItemPage(ctx, db.BackupItemPageParams{Thing: ThingPopcan, BeforeAt: c.At, BeforeID: c.ID, Lim: int64(lim) + 1})
+	rows, err := p.q.BackupItemPage(ctx, db.BackupItemPageParams{Thing: thing, BeforeAt: c.At, BeforeID: c.ID, Lim: int64(lim) + 1})
 	if err != nil {
 		return OwnBackups{}, err
 	}
@@ -817,8 +821,10 @@ func (p *Popcan) Status(ctx context.Context) (OwnBackupStatus, error) {
 		st.Blocked = TroublePlaces
 	}
 	if p.work != nil {
-		w := *p.work
-		st.Work = &w
+		// What stops the phone is told where the phone is.
+		if w := *p.work; w.Thing != ThingPhone || w.Kind != "backup" && w.Kind != "restore" {
+			st.Work = &w
+		}
 	}
 	if p.restoring != nil {
 		r := *p.restoring

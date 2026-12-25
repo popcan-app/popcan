@@ -240,7 +240,7 @@ func FuzzReadManifest(f *testing.F) {
 			return
 		}
 		c := m.clean()
-		if len(c.Parts) > len(manifestParts) || len(c.Contents) > maxContents || len(c.Devices) > 0 {
+		if len(c.Parts) > len(manifestParts) || len(c.Contents) > maxContents {
 			t.Fatal("over its limits")
 		}
 	})

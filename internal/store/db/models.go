@@ -294,21 +294,6 @@ type Audit struct {
 	Detail string
 }
 
-type Backup struct {
-	ID         string
-	Trigger    string
-	Status     string
-	CreatedAt  int64
-	FinishedAt int64
-	Size       int64
-	Parts      string
-	Devices    string
-	Error      string
-	Pinned     int64
-	Device     string
-	Label      string
-}
-
 type BackupArea struct {
 	ID         string
 	Thing      string
@@ -346,6 +331,9 @@ type BackupItem struct {
 	Contents   string
 	Error      string
 	Pinned     int64
+	Label      string
+	Peer       int64
+	Image      string
 }
 
 type BackupPlan struct {

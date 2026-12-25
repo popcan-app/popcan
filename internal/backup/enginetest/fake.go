@@ -61,6 +61,8 @@ type Fake struct {
 	mu      sync.Mutex
 	areas   map[string]*area
 	volumes map[string]string
+	// Volumes holds the folder of every volume that Volume did not name.
+	Volumes string
 	fails   map[Call]error
 	held    map[string]chan struct{}
 	calls   []Call

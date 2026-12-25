@@ -13,7 +13,6 @@ import (
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/fleet"
-	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/textcap"
@@ -25,9 +24,6 @@ const (
 )
 
 type kept struct {
-	// Known is false when the database before the restore could not be read.
-	Known bool        `json:"known"`
-	Rows  []db.Backup `json:"rows"`
 	// Own is the list of Popcan's own backups with its areas and plan: it tells of places, which a restore leaves alone.
 	Own *ownRows `json:"own,omitempty"`
 	// Phone is nil when what the owner wanted of the phone could not be read; then the backup's word stands.
@@ -68,8 +64,6 @@ func rowsOf(ctx context.Context, database string) kept {
 	if ca, err := db.New(conn).GetDeviceCA(ctx, fleet.PhoneID); err == nil {
 		k.CA = &ca
 	}
-	k.Rows, err = db.New(conn).BackupRows(ctx, maxRows)
-	k.Known = err == nil
 	k.Own = ownRowsOf(ctx, db.New(conn))
 	return k
 }
@@ -158,7 +152,6 @@ func keepContainer(ctx context.Context, q *db.Queries, p db.Device, ca *db.GetDe
 // back, since the restored one is older than the backup it came from.
 func (s *Service) Recover(ctx context.Context) error {
 	s.sweep()
-	s.recall()
 	file := filepath.Join(s.data, keptRows)
 	b, err := os.ReadFile(file)
 	switch {
@@ -175,19 +168,6 @@ func (s *Service) Recover(ctx context.Context) error {
 	}
 	defer func() { _ = tx.Rollback() }()
 	q := s.q.WithTx(tx)
-	if !k.Known {
-		if k.Rows, err = q.BackupRows(ctx, maxRows); err != nil {
-			return err
-		}
-	}
-	if err := q.BackupClear(ctx); err != nil {
-		return err
-	}
-	for _, r := range k.Rows {
-		if err := q.BackupPut(ctx, db.BackupPutParams(r)); err != nil {
-			return err
-		}
-	}
 	if k.Own != nil {
 		if err := k.Own.put(ctx, q); err != nil {
 			return err
@@ -204,106 +184,7 @@ func (s *Service) Recover(ctx context.Context) error {
 
 func (s *Service) interrupted(ctx context.Context, q *db.Queries) error {
 	_, err := q.BackupItemsCut(ctx, s.now().UnixMilli())
-	return errors.Join(err, q.BackupInterrupted(ctx, s.now().UnixMilli()))
-}
-
-// adoptCopies lists the copies of the phone that no backup names. They count as made by hand, so nothing removes them.
-// What a failed backup left, also one that a crash of the server ended, is deleted. The copy of an update of the
-// phone's system is listed with its reason, and leaves the list when a later update replaced it.
-func (s *Service) adoptCopies(ctx context.Context) error {
-	s.mu.Lock()
-	devs := s.devices
-	s.mu.Unlock()
-	if devs == nil {
-		return nil
-	}
-	s.adopting.Lock()
-	defer s.adopting.Unlock()
-	asked := s.now().UnixMilli()
-	copies, err := devs.Copies(ctx)
-	if err != nil || len(copies) == 0 {
-		return err
-	}
-	rows, err := s.q.BackupCopies(ctx, maxRows)
-	if err != nil {
-		return err
-	}
-	there := map[string]bool{}
-	for _, c := range copies {
-		there[c.Ref] = true
-	}
-	var errs []error
-	known, failed := map[string]bool{}, map[string]bool{}
-	for _, r := range rows {
-		known[r.ID], failed[r.ID] = true, r.Status == "failed"
-		var named []BackupDeviceSnapshot
-		_ = json.Unmarshal([]byte(r.Devices), &named)
-		for _, d := range named {
-			known[d.Ref] = true
-		}
-		gone := !slices.ContainsFunc(named, func(d BackupDeviceSnapshot) bool { return there[d.Ref] })
-		if r.Status == "done" && r.Trigger == triggerUpdate && r.Label == labelImage && len(named) > 0 && gone && r.CreatedAt < asked {
-			errs = append(errs, s.q.BackupDelete(ctx, r.ID))
-		}
-	}
-	for _, c := range copies {
-		if failed[c.Backup] && !known[c.Ref] {
-			errs = append(errs, devs.Drop(ctx, []BackupDeviceSnapshot{{Device: fleet.PhoneID, Ref: c.Ref}}))
-			continue
-		}
-		if known[c.Ref] || known[c.Backup] {
-			continue
-		}
-		errs = append(errs, s.putCopy(ctx, c))
-	}
-	return errors.Join(errs...)
-}
-
-// AddCopy lists a copy the phone made by itself, unless it is listed.
-func (s *Service) AddCopy(ctx context.Context, c PhoneCopy) error {
-	s.adopting.Lock()
-	defer s.adopting.Unlock()
-	rows, err := s.q.BackupCopies(ctx, maxRows)
-	if err != nil {
-		return err
-	}
-	for _, r := range rows {
-		var named []BackupDeviceSnapshot
-		_ = json.Unmarshal([]byte(r.Devices), &named)
-		if slices.ContainsFunc(named, func(d BackupDeviceSnapshot) bool { return d.Ref == c.Ref }) {
-			return nil
-		}
-	}
-	return s.putCopy(ctx, c)
-}
-
-func (s *Service) putCopy(ctx context.Context, c PhoneCopy) error {
-	id := c.Backup
-	if !ids.Valid(id, idPrefix) {
-		id = ids.New(idPrefix)
-	}
-	at := min(c.Created.UnixMilli(), s.now().UnixMilli())
-	p := finish(Manifest{ID: id, Parts: []string{"devices"}, Devices: []BackupDeviceSnapshot{{Device: fleet.PhoneID, Name: textcap.Line(c.Name, 100), Ref: c.Ref, Size: c.Size}}}, c.Size, at)
-	trigger, label := triggerManual, ""
-	if c.Update {
-		trigger, label = triggerUpdate, labelImage
-	}
-	return s.q.BackupPut(ctx, db.BackupPutParams{
-		ID: id, Trigger: trigger, Label: label, Status: "done", CreatedAt: at, FinishedAt: at, Size: c.Size, Device: fleet.PhoneID, Parts: p.Parts, Devices: p.Devices,
-	})
-}
-
-// AdoptCopies lists the copies of the phone anew.
-func (s *Service) AdoptCopies(ctx context.Context) error { return s.adoptCopies(ctx) }
-
-// KeepsCopy says whether the owner pinned a copy of the phone. When that cannot be read, it is kept.
-func (s *Service) KeepsCopy(ctx context.Context, ref string) bool {
-	rows, err := s.q.BackupCopies(ctx, maxRows)
-	return err != nil || slices.ContainsFunc(rows, func(r db.BackupCopiesRow) bool {
-		var named []BackupDeviceSnapshot
-		_ = json.Unmarshal([]byte(r.Devices), &named)
-		return r.Pinned == 1 && slices.ContainsFunc(named, func(d BackupDeviceSnapshot) bool { return d.Ref == ref })
-	})
+	return err
 }
 
 var (

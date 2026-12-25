@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 
@@ -16,6 +17,9 @@ const (
 	answerInstall = "Update"
 	answerNotNow  = "Not now"
 	imageAskTTL   = 7 * 24 * time.Hour
+
+	copyAsker  = "phone-copy"
+	answerCopy = "Back up"
 )
 
 // phoneIdle says that nobody would notice work on the phone now. A phone that is off is idle.
@@ -70,4 +74,45 @@ func (a *App) phoneImageThere(ctx context.Context) {
 	if d, err := a.Fleet.Get(ctx); err == nil && d.ImageID != "" && a.Surfaces.Inbox != nil {
 		a.Surfaces.Inbox.TakeBackAll(ctx, imageAsker, imageRef(d.ImageID), "The phone has this update.")
 	}
+}
+
+// askPhoneCopy asks the owner once for each weekly backup of the phone that service time did not get to, since the phone
+// is off for a moment then.
+func (a *App) askPhoneCopy(ctx context.Context) (upkeep.Outcome, error) {
+	if a.Fleet == nil || a.Surfaces.Own == nil {
+		return upkeep.Outcome{Status: upkeep.Skipped, Code: codeNoSupport}, nil
+	}
+	due, err := a.Surfaces.Own.WeeklyDue(ctx)
+	if err != nil || !due {
+		return upkeep.Outcome{Status: upkeep.Nothing}, err
+	}
+	if a.Fleet.Off(ctx) || !a.Fleet.Ready() {
+		return upkeep.Outcome{Status: upkeep.Skipped, Code: codePhoneOff}, nil
+	}
+	out, ref := upkeep.Outcome{Status: upkeep.Skipped, Code: codeAsked}, "since-"+strconv.FormatInt(a.Surfaces.Own.PhoneStatus(ctx).PhoneDue, 10)
+	n, err := a.Store.Q.InboxAsked(ctx, db.InboxAskedParams{Asker: copyAsker, Ref: ref})
+	if err != nil || n > 0 {
+		return out, err
+	}
+	_, err = a.Surfaces.Inbox.Ask(ctx, inbox.QuestionRequest{
+		Asker: copyAsker, Ref: ref, Sender: "Phone", SenderKey: "system:phone", TTL: imageAskTTL,
+		Title:   "Back up the phone now?",
+		Body:    "The weekly backup of the phone is due. Service time did not get to it, for example because the server was off or asleep. Popcan makes it once nobody uses the phone, which is off for a moment then. Otherwise it waits for the next service time.",
+		Options: []string{answerCopy, answerNotNow},
+	})
+	return out, err
+}
+
+func (a *App) phoneCopyAnswered(ctx context.Context, r inbox.Resolution) error {
+	if r.Answer != answerCopy {
+		return nil
+	}
+	if due, err := a.Surfaces.Own.WeeklyDue(ctx); err != nil || !due {
+		return errors.Join(err, &inbox.NothingError{Why: "The weekly backup of the phone is not due any more."})
+	}
+	err := a.Upkeep.RunNow(ctx, jobPhoneCopy)
+	if errors.Is(err, upkeep.ErrBusy) {
+		return &inbox.NothingError{Why: "Service time is running and makes the backup itself if it can."}
+	}
+	return err
 }

@@ -27,7 +27,7 @@ test("the weekly copy says why it was not made, and that the phone was slow afte
 })
 
 test("a copy that was brought back is told only to those who saw it happen", () => {
-  const lastRestore = { id: "s", phoneOnly: true, finished: 120 }
+  const lastRestore = { id: "s", finished: 120 }
   expect(state({ st: st({ lastRestore }) })).toBe("back")
   expect(state({ st: st({ lastRestore: { ...lastRestore, error: "failed" } }) })).toBe("restoreFailed")
   expect(state({ st: st({ lastRestore }), since: 130 })).toBe("ok")

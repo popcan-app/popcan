@@ -42,20 +42,13 @@ export function keyFile(id: string): string {
   return `popcan-backup-key-${id.slice(0, 8)}.txt`
 }
 
-export type Why = "weekly" | "manual" | "image" | "server" | { app: string }
+export type Why = "weekly" | "manual" | "restore" | { app: string }
 
 /** What a copy of the phone was made for. */
-export function whyOf(b: Pick<BackupItem, "label" | "trigger" | "phoneOnly">): Why {
-  if (b.label === "image") return "image"
+export function whyOf(b: Pick<BackupItem, "label" | "trigger">): Why {
   if (b.label?.startsWith("app:")) return { app: b.label.slice(4) }
-  if (b.trigger === "weekly") return "weekly"
-  return b.phoneOnly ? "manual" : "server"
-}
-
-/** Bytes of the phone's copy, or undefined when nobody knows them. */
-export function copySize(b: Pick<BackupItem, "devices">): number | undefined {
-  const size = b.devices.reduce((n, d) => n + (d.size ?? 0), 0)
-  return size > 0 ? size : undefined
+  if (b.trigger === "before-restore") return "restore"
+  return b.trigger === "weekly" ? "weekly" : "manual"
 }
 
 /** The newest finished backup whose skills asked for something. */

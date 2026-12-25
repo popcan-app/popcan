@@ -6,7 +6,6 @@ import {
   contentId,
   contentName,
   contentReason,
-  copySize,
   failureOf,
   followed,
   heroOf,
@@ -29,8 +28,8 @@ const b = (over: Partial<BackupItem>): BackupItem => ({
   status: "done",
   created: at,
   size: 1,
-  parts: ["database"],
-  devices: [],
+  added: 1,
+  places: [],
   pinned: false,
   ...over,
 })
@@ -48,7 +47,7 @@ const st = (over: Partial<OwnBackupStatus> = {}): OwnBackupStatus => ({
 })
 
 test("a copy that is not there says why", () => {
-  expect(["interrupted", "no-space", undefined, "else"].map((error) => failureOf({ error }))).toEqual([
+  expect((["interrupted", "no-space", undefined, "away"] as const).map((error) => failureOf({ error }))).toEqual([
     "interrupted",
     "noSpace",
     "failed",
@@ -56,14 +55,11 @@ test("a copy that is not there says why", () => {
   ])
 })
 
-test("a copy of the phone says what it was made for and its size when that is known", () => {
-  expect(whyOf(b({ trigger: "weekly", phoneOnly: true }))).toBe("weekly")
-  expect(whyOf(b({ phoneOnly: true }))).toBe("manual")
-  expect(whyOf(b({ phoneOnly: true, label: "image" }))).toBe("image")
-  expect(whyOf(b({ phoneOnly: true, label: "app:com.example.notes" }))).toEqual({ app: "com.example.notes" })
-  expect(whyOf(b({}))).toBe("server")
-  expect(copySize(b({ devices: [{ device: "phone", ref: "s1", size: 70 }] }))).toBe(70)
-  expect(copySize(b({ devices: [{ device: "phone", ref: "s1" }] }))).toBeUndefined()
+test("a copy of the phone says what it was made for", () => {
+  expect(whyOf(b({ trigger: "weekly" }))).toBe("weekly")
+  expect(whyOf(b({}))).toBe("manual")
+  expect(whyOf(b({ trigger: "before-restore" }))).toBe("restore")
+  expect(whyOf(b({ trigger: "before-update", label: "app:com.example.notes" }))).toEqual({ app: "com.example.notes" })
 })
 
 test("a failed attempt never hides a good one on the same day", () => {
