@@ -3575,3 +3575,17 @@ The owner asked for attachments that belong to the chat; the details here were d
 - **The files of a chat stand together under its messages**, since a message of the kit has no place for them.
 - **A message needs text**: a file alone does not start a task.
 - **Not verified**: the panel in a browser, real models and a real phone.
+
+## 338. Apps thaw with a lease, one live contact per line, codes by address (2026-12-25, amends 85, 100, 319)
+
+These details were decided by the agent and may be revisited.
+
+- **An app runs again when somebody works with it.** An app of an ended lease on a display of its own is still frozen, since an agent without a lease does nothing. `internal/slots` now remembers what it froze and thaws it when a lease takes the app or its display. Every launch thaws the app first, whoever asks for it. After the owner touches a display, its app in front is looked at for 3 seconds and thawed, which covers the launcher, the list of recent apps and notifications. An app the main screen shows is not frozen. Apps that the phone reports as frozen when the server starts count like those it froze itself. Rejected: no freezing, because apps on displays nobody uses would go on using the CPU.
+- **A line takes back its earlier contacts with the first registration of a new one**, in the same request and behind the new contact, since some servers rewrite only the first. A server that refuses this gets them in a request of their own, then the new one alone. The forms a server gives our contact, known by its random user, are taken back too.
+- **Contacts are kept in `sip-contacts.json` in the data folder** (readable by the server alone, at most 8 a line, until they expire), so that they are taken back after a crash. Only contacts this server made are named, never `*`, so other phones of the account stay registered. Rejected: guessing them from the server's list by the form of their user, because another Popcan may use the same account.
+- **An address typed within 3 minutes counts for a mail only when the mail came to it.** A mail that names no recipient at all is scored as before. A mail that names only other addresses, as a blind copy may, and a mail after a typed phone number lose these 0.2, so waiting alone no longer gets them; they stay in the owner's lists, and a held `alias:` or `account:`, or the sender's site in the work's traffic, still brings them to the work. SMS and notifications are scored as before.
+- **A token without a tool's scope sees the tool's name and state only.** The summary is the start of the output, and the arguments of a later call may repeat it, as when a code is typed. What the agent writes in its own words is still shown to every token with `agent.read`.
+- **A question about a passkey is withdrawn when its request ends**, also when that happens while it is being asked.
+- **Mail is checked every 10 seconds from the start of one check to the next** while a work waits. A check that ends because nobody waits any more is neither logged nor kept as an error.
+- **`lease_request` takes `own`** for a display of the agent's own. Without `display` and `own` it takes the display the work holds, else the main screen, which waits while the owner uses the phone, as the other tools do. Asking for more rights stays on the display the work has. Rejected: a display of its own whenever none is named, because skills and older clients expect the main screen.
+- **Not verified**: a real phone and a real SIP server.
