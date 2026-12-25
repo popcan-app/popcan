@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/scripthost"
@@ -54,29 +55,31 @@ func TestNothingSentAheadRunsAfterTheTimeLimit(t *testing.T) {
 	t.Parallel()
 	for name, m := range map[string]message{"host calls": {Kind: kindHost, Module: "x", Fn: "pay"}, "notes": {Kind: kindStep, Label: "a"}} {
 		t.Run(name, func(t *testing.T) {
-			var ran atomic.Int32
-			wait := func(ctx context.Context) {
-				ran.Add(1)
-				select {
-				case <-ctx.Done():
-				case <-time.After(100 * time.Millisecond):
+			synctest.Test(t, func(t *testing.T) {
+				var ran atomic.Int32
+				wait := func(ctx context.Context) {
+					ran.Add(1)
+					select {
+					case <-ctx.Done():
+					case <-time.After(100 * time.Millisecond):
+					}
 				}
-			}
-			env := scripthost.Env{
-				Limits: scripthost.Limits{Timeout: 50 * time.Millisecond},
-				Modules: map[string]scripthost.Module{"x": {"pay": {Call: func(ctx context.Context, _ []any) (any, error) {
-					wait(ctx)
-					return 1, nil
-				}}}},
-				Step: func(string) { wait(context.Background()) },
-			}
-			h := New(poolOn(t, forge(bytes.Repeat(frameOf(t, m), 20)), Options{}))
-			if _, err := h.Call(t.Context(), scripthost.Files{}, "index.ts", "x", nil, true, env); !errors.Is(err, scripthost.ErrTimeout) {
-				t.Fatal(err)
-			}
-			if n := ran.Load(); n != 1 {
-				t.Fatalf("%d ran", n)
-			}
+				env := scripthost.Env{
+					Limits: scripthost.Limits{Timeout: 50 * time.Millisecond},
+					Modules: map[string]scripthost.Module{"x": {"pay": {Call: func(ctx context.Context, _ []any) (any, error) {
+						wait(ctx)
+						return 1, nil
+					}}}},
+					Step: func(string) { wait(context.Background()) },
+				}
+				h := New(poolOn(t, forge(bytes.Repeat(frameOf(t, m), 20)), Options{}))
+				if _, err := h.Call(t.Context(), scripthost.Files{}, "index.ts", "x", nil, true, env); !errors.Is(err, scripthost.ErrTimeout) {
+					t.Fatal(err)
+				}
+				if n := ran.Load(); n != 1 {
+					t.Fatalf("%d ran", n)
+				}
+			})
 		})
 	}
 }

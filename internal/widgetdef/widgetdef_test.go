@@ -6,10 +6,10 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/google/jsonschema-go/jsonschema"
 
@@ -312,15 +312,18 @@ func TestDecoderCaps(t *testing.T) {
 		{"large", `[{"type":"text","text":"` + strings.Repeat(" ", widgetdef.MaxRawBytes) + `"}]`, "blocks", "too_long"},
 	}
 	for _, c := range cases {
-		start := time.Now()
 		var bs widgetdef.Blocks
-		err := json.Unmarshal([]byte(c.js), &bs)
+		in := []byte(c.js)
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		err := json.Unmarshal(in, &bs)
+		runtime.ReadMemStats(&after)
 		var e *widgetdef.Error
 		if !errors.As(err, &e) || e.Path != c.path || e.Code != c.code {
 			t.Errorf("%s: want %s %s, got %v", c.name, c.path, c.code, err)
 		}
-		if d := time.Since(start); d > time.Second {
-			t.Errorf("%s took %v", c.name, d)
+		if n := after.TotalAlloc - before.TotalAlloc; n > 64*uint64(len(in))+1<<20 {
+			t.Errorf("%s: %d bytes for an input of %d", c.name, n, len(in))
 		}
 	}
 	var bs widgetdef.Blocks
