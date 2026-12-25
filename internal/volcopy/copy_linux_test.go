@@ -3,6 +3,7 @@
 package volcopy_test
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -58,5 +59,53 @@ func TestCopyTree(t *testing.T) {
 	}
 	if d, _ := os.Stat(filepath.Join(dst, "data/app")); d.Mode().Perm() != 0o751 {
 		t.Fatal(d.Mode())
+	}
+}
+
+func TestASparseFileTakesItsRealSize(t *testing.T) {
+	src, dst := t.TempDir(), t.TempDir()
+	path := filepath.Join(src, "disk.img")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const size, at = 2 << 30, 1 << 30
+	_, werr := f.WriteAt([]byte("rows"), at)
+	if err := errors.Join(werr, f.Truncate(size), f.Close(), os.Chmod(path, 0o640)); err != nil {
+		t.Fatal(err)
+	}
+	named := unix.Lsetxattr(path, "user.kept", []byte("yes"), 0) == nil
+	old := time.Unix(1765263600, 0)
+	if err := os.Chtimes(path, old, old); err != nil {
+		t.Fatal(err)
+	}
+	st, err := volcopy.Copy(src, dst, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(dst, "disk.img")
+	fi, err := os.Stat(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if taken := fi.Sys().(*syscall.Stat_t).Blocks * 512; taken > 16<<20 || st.Bytes > 16<<20 {
+		t.Fatalf("the copy takes %d bytes and says %d", taken, st.Bytes)
+	}
+	if fi.Size() != size || fi.Mode().Perm() != 0o640 || !fi.ModTime().Equal(old) {
+		t.Fatal(fi.Size(), fi.Mode(), fi.ModTime())
+	}
+	got := make([]byte, 8)
+	c, err := os.Open(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if _, err := c.ReadAt(got, at); err != nil || string(got) != "rows\x00\x00\x00\x00" {
+		t.Fatalf("%q %v", got, err)
+	}
+	if v := make([]byte, 8); named {
+		if n, err := unix.Lgetxattr(out, "user.kept", v); err != nil || string(v[:n]) != "yes" {
+			t.Fatal(string(v), err)
+		}
 	}
 }

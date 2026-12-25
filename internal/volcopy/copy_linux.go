@@ -4,7 +4,6 @@ package volcopy
 
 import (
 	"errors"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -158,7 +157,7 @@ func copyFile(src, dst string) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	n, err := io.Copy(out, in)
+	n, err := copySparse(out, in)
 	if cerr := out.Close(); err == nil {
 		err = cerr
 	}
