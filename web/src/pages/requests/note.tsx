@@ -42,16 +42,17 @@ const REPLY_NOTES = {
   off: "requests.note.off",
   starting: "requests.note.startingReply",
   failed: "requests.note.failedReply",
+  silent: undefined,
 } as const
 
 const LOOK_MS = 15_000
 const START_MS = 2_000
 
-export type Power = "on" | "off" | "starting" | "failed"
+export type Power = "on" | "off" | "starting" | "failed" | "silent"
 
 export function powerOf(d: Pick<Device, "state" | "desired" | "connected" | "booting" | "gaveUp">): Power {
   if (d.gaveUp) return "failed"
-  if (d.state === "running") return d.connected ? "on" : d.booting ? "starting" : "failed"
+  if (d.state === "running") return d.connected ? "on" : d.booting ? "starting" : "silent"
   if (d.desired === "stopped") return "off"
   return d.state === "failed" || d.state === "missing" ? "failed" : "starting"
 }
@@ -69,7 +70,7 @@ function usePower(phone: boolean, wasOff: boolean) {
   )
   const known = asked === undefined || (device.updated ?? 0) > asked ? device.data : undefined
   const told = known ? powerOf(known) : !wasOff ? "on" : asked !== undefined ? "starting" : "off"
-  const power: Power = sending ? "starting" : refused !== undefined ? "failed" : told
+  const power: Power = sending ? "starting" : refused !== undefined && told !== "on" ? "failed" : told
   if (fast !== (power === "starting")) setFast(power === "starting")
   const failed = power === "failed"
   const fault = useQuery(`note-fault:${failed}`, () => (failed ? deviceFault() : Promise.resolve(undefined))).data
@@ -84,7 +85,7 @@ function usePower(phone: boolean, wasOff: boolean) {
         device.reload()
       })
   }
-  return { power, start, why: failed ? (faultText(fault) ?? refused) : undefined }
+  return { power, start, why: failed ? (faultText(fault) ?? refused) : undefined, gaveUp: known?.gaveUp === true }
 }
 
 /** A message that asks nothing: a notification of the phone or a word of an agent or of Popcan. */
@@ -94,7 +95,7 @@ export function NoteView({ item, now, onChanged }: { item: InboxItem; now: numbe
   const [sent, setSent] = useState<string>()
   const [reply, setReply] = useState("")
   const phone = item.kind === "notification"
-  const { power, start, why } = usePower(phone, item.deviceOff === true)
+  const { power, start, why, gaveUp } = usePower(phone, item.deviceOff === true)
   const down = phone && power !== "on"
   const run = (work: () => Promise<unknown>) => {
     setBusy(true)
@@ -159,7 +160,7 @@ export function NoteView({ item, now, onChanged }: { item: InboxItem; now: numbe
           {...kitProps.replyComposer}
           label={t("inbox.reply.label")}
           placeholder={t("inbox.reply.placeholder", { app: item.sender })}
-          note={t(REPLY_NOTES[power])}
+          note={REPLY_NOTES[power] && t(REPLY_NOTES[power])}
           disabled={down}
           sending={busy}
           value={reply}
@@ -171,8 +172,14 @@ export function NoteView({ item, now, onChanged }: { item: InboxItem; now: numbe
       )}
       {phone && item.stale && <p className="text-sm text-muted-foreground">{t("requests.note.gone")}</p>}
       {phone && power === "failed" && (
-        <Callout tone="danger" role="alert" title={t("apps.phone.failed")}>
+        <Callout tone="danger" role="alert" title={t(gaveUp ? "apps.phone.gaveUp" : "apps.phone.failed")}>
           {why ?? t("apps.phone.failedText")}{" "}
+          <TextButton onClick={() => navigate(phonePath())}>{t("a11y.alerts.open")}</TextButton>
+        </Callout>
+      )}
+      {phone && power === "silent" && (
+        <Callout tone="neutral" role="status" title={t("apps.phone.silent")}>
+          {t("apps.phone.silentText")}{" "}
           <TextButton onClick={() => navigate(phonePath())}>{t("a11y.alerts.open")}</TextButton>
         </Callout>
       )}

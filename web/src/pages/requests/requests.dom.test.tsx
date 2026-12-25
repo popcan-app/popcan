@@ -451,11 +451,20 @@ test("a start the server refuses is said at once too", async () => {
   await has(t("apps.phone.failed"))
 })
 
-test("what the server knows of the phone, in the four words of this page", () => {
+test("a phone that is on but does not answer is not said to have failed to start", async () => {
+  items = [{ ...base, kind: "notification", source: "app", status: "open", needsYou: false, reply: true }]
+  device = { state: "running", desired: "running", connected: false }
+  openPage("/inbox/inb_1")
+  await has(t("apps.phone.silent"))
+  expect(text()).not.toContain(t("apps.phone.failed"))
+  expect(text()).not.toContain(t("apps.phone.start"))
+})
+
+test("what the server knows of the phone, in the words of this page", () => {
   const phone = { state: "running", desired: "running", connected: true } as const
   expect(powerOf(phone)).toBe("on")
   expect(powerOf({ ...phone, connected: false, booting: true })).toBe("starting")
-  expect(powerOf({ ...phone, connected: false })).toBe("failed")
+  expect(powerOf({ ...phone, connected: false })).toBe("silent")
   expect(powerOf({ ...phone, state: "stopped", desired: "stopped", connected: false })).toBe("off")
   expect(powerOf({ ...phone, state: "stopped", connected: false })).toBe("starting")
   expect(powerOf({ ...phone, state: "stopped", connected: false, gaveUp: true })).toBe("failed")
