@@ -56,6 +56,7 @@ var kept = map[string]string{
 	"owner.password_at":              "when the password was set",
 	"page_taps.key":                  "a name to look a row up by",
 	"phone_calendars.key":            "a name to look a row up by",
+	"public_pages.secret_fields":     "labels of the fields of a page that ask for a secret, never what is typed",
 	"schedule_seed.seed":             "spreads the minutes of schedules",
 	"settings.key":                   "a name to look a row up by",
 	"signin_requests.public_key":     "a public key",
