@@ -461,3 +461,22 @@ func TestAMailThatFailedAfterItsRequestEndedIsOnRecord(t *testing.T) {
 		t.Fatal(status, err)
 	}
 }
+
+func TestAMailIsUnsureUntilTheServerTookIt(t *testing.T) {
+	e := newFull(t, nil, map[string]string{KeyAgentSend: agentpolicy.Limit})
+	acc := box(t, e.env, "me@example.com")
+	exec(t, e.env, `UPDATE mail_accounts SET smtp = '{"host":"smtp.example.com","port":465,"security":"tls"}'`)
+	e.svc.gate = &gateFake{}
+	status := func() (s string) {
+		if err := e.st.DB.QueryRowContext(t.Context(), `SELECT status FROM mail_outbox`).Scan(&s); err != nil {
+			t.Error(err)
+		}
+		return s
+	}
+	during := ""
+	e.svc.sender = senderFunc(func() error { during = status(); return nil })
+	r, err := e.svc.RequestSend(t.Context(), MailSendInput{Account: acc.ID, To: []string{"bo@example.net"}, Subject: "Hi", Body: "Hello"})
+	if err != nil || during != OutboxUnsure || r.Status != OutboxSent || status() != OutboxSent {
+		t.Fatal(err, during, r, status())
+	}
+}

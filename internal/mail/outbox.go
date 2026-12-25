@@ -216,17 +216,23 @@ func (s *Service) sendOut(ctx context.Context, id string) (left bool, err error)
 		_, _ = s.st.Q.MailOutboxFinish(ctx, db.MailOutboxFinishParams{Status: OutboxFailed, UpdatedAt: now, ID: id})
 		return false, err
 	}
-	n, err := s.st.Q.MailOutboxFinish(ctx, db.MailOutboxFinishParams{Status: OutboxSent, UpdatedAt: now, ID: id})
+	// Until the server answered nobody knows, and Popcan may stop before that.
+	n, err := s.st.Q.MailOutboxFinish(ctx, db.MailOutboxFinishParams{Status: OutboxUnsure, UpdatedAt: now, ID: id})
 	if err != nil || n == 0 {
 		return false, err
 	}
 	_, left, err = s.send(ctx, draft)
+	status := OutboxSent
+	switch {
+	case err != nil && left:
+		status = OutboxUnsure
+	case err != nil:
+		status = OutboxFailed
+	}
+	if serr := s.st.Q.MailOutboxSetStatus(context.WithoutCancel(ctx), db.MailOutboxSetStatusParams{Status: status, ID: id}); serr != nil {
+		s.log.Warn("what became of a mail not kept", "outbox", id)
+	}
 	if err != nil {
-		status := OutboxFailed
-		if left {
-			status = OutboxUnsure
-		}
-		_ = s.st.Q.MailOutboxSetStatus(context.WithoutCancel(ctx), db.MailOutboxSetStatusParams{Status: status, ID: id})
 		s.log.Warn("agent mail not sent", "outbox", id, "unsure", left)
 		if left {
 			return true, ErrUnsure
