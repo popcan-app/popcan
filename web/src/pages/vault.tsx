@@ -18,7 +18,10 @@ import {
   LoadError,
   MoreMenu,
   OtpCode,
+  Panel,
   PhoneLayout,
+  RadioGroup,
+  RadioGroupItem,
   SecretValue,
   Tag,
   Textarea,
@@ -42,7 +45,7 @@ import {
   Trash2,
   Upload,
 } from "lucide-react"
-import { useMemo, useState, type ReactNode } from "react"
+import { useMemo, useState } from "react"
 import {
   stashDelete,
   stashDuplicate,
@@ -66,13 +69,13 @@ import { navigate } from "../lib/router"
 import type { RouteProps } from "../routes"
 import { PageShell } from "../shell/page-shell"
 import { kitProps } from "../i18n/kit.gen"
-import { type EntryChange, fromPersona, isStale, saver, type StoredKind } from "./vault-model"
+import { type EntryChange, fromPersona, filterQuery, isStale, saver, shownKind } from "./vault-model"
 import { SlotsButton } from "./vault-slots"
 import { CardGroups, Group, NewEntry, PersonaGroups } from "./vault-parts"
 
 const moreIcon = <MoreHorizontal aria-hidden />
 
-type Filter = "all" | StoredKind
+type Filter = Parameters<typeof filterQuery>[0]
 
 const FILTERS: readonly [Filter, MessageKey][] = [
   ["all", "common.filter.all"],
@@ -107,61 +110,90 @@ function useSecret(id: string) {
 
 function ValueGroup({ entry, s }: { entry: StashEntry; s: ReturnType<typeof useSecret> }) {
   const now = useNow(1000)
-  const label =
-    entry.kind === "otp"
-      ? t("stash.value.code")
-      : entry.kind === "password"
-        ? t("stash.value.password")
-        : t("stash.value.value")
-  let value: ReactNode
-  if (entry.kind === "otp") {
-    value =
-      s.otp && now < (s.otp.issuedAt + s.otp.period) * 1000 ? (
-        <OtpCode
-          {...kitProps.otpCode}
-          code={s.otp.code}
-          now={now}
-          issuedAt={s.otp.issuedAt * 1000}
-          period={s.otp.period}
-          onCopy={copy}
-        />
-      ) : (
-        <Button size="sm" onClick={s.code}>
-          {t("stash.otp.show")}
-        </Button>
-      )
-  } else if (entry.kind === "passkey") {
-    value = (
-      <Tag>
-        <Fingerprint aria-hidden />
-        {t("stash.value.passkey")}
-      </Tag>
-    )
-  } else {
-    value = (
-      <SecretValue
-        {...kitProps.secretValue}
-        label={label}
-        value={s.secret?.value ?? "••••••••"}
-        revealed={s.secret !== undefined}
-        onRevealedChange={(r) => (r ? s.reveal() : s.hide())}
-        onCopy={s.secret ? copy : undefined}
-        maskLength={14}
-        copyLabel={t("stash.copy.value")}
-        align="end"
+  const secret = (
+    <SecretValue
+      {...kitProps.secretValue}
+      label={entry.kind === "login" ? t("stash.value.password") : t("stash.value.value")}
+      value={s.secret?.value ?? "••••••••"}
+      revealed={s.secret !== undefined}
+      onRevealedChange={(r) => (r ? s.reveal() : s.hide())}
+      onCopy={s.secret ? copy : undefined}
+      maskLength={14}
+      copyLabel={t("stash.copy.value")}
+      align="end"
+    />
+  )
+  const code =
+    s.otp && now < (s.otp.issuedAt + s.otp.period) * 1000 ? (
+      <OtpCode
+        {...kitProps.otpCode}
+        code={s.otp.code}
+        now={now}
+        issuedAt={s.otp.issuedAt * 1000}
+        period={s.otp.period}
+        onCopy={copy}
       />
+    ) : (
+      <Button size="sm" onClick={s.code}>
+        {t("stash.otp.show")}
+      </Button>
     )
-  }
   return (
     <Group title={t("stash.value.title")}>
       <KeyValueList>
         {entry.username ? <KeyValueRow label={t("stash.value.username")} value={entry.username} mono /> : null}
-        <KeyValueRow label={label} value={value} />
+        {entry.kind !== "login" ? (
+          <KeyValueRow label={t("stash.value.value")} value={secret} />
+        ) : entry.password ? (
+          <KeyValueRow label={t("stash.value.password")} value={secret} />
+        ) : null}
+        {entry.code ? <KeyValueRow label={t("stash.value.code")} value={code} /> : null}
+        {entry.keys.map((k) => (
+          <KeyValueRow
+            key={k.id}
+            label={t("stash.value.passkey")}
+            value={
+              <Tag>
+                <Fingerprint aria-hidden />
+                <bdi className="min-w-0 truncate">{k.username ? `${k.site} · ${k.username}` : k.site}</bdi>
+              </Tag>
+            }
+          />
+        ))}
         {entry.ref ? <KeyValueRow label={t("stash.ref.label")} value={entry.ref} mono /> : null}
+        {entry.codeRef ? <KeyValueRow label={t("stash.ref.label")} value={entry.codeRef} mono /> : null}
         {s.secret && !s.secret.resolved ? (
           <KeyValueRow label="" value={<span className="text-danger">{t("stash.ref.unresolved")}</span>} />
         ) : null}
       </KeyValueList>
+    </Group>
+  )
+}
+
+const ACCESS = [
+  ["me", "stash.readers.never"],
+  ["ask", "stash.readers.ask"],
+  ["all", "stash.readers.always"],
+] as const
+
+function AccessGroup({ entry, onSave }: { entry: StashEntry; onSave: (change: EntryChange) => void }) {
+  return (
+    <Group title={t("stash.readers.title")}>
+      <Panel padding="none" className="overflow-hidden">
+        <RadioGroup
+          variant="row"
+          value={entry.access}
+          onValueChange={(v) => {
+            const access = ACCESS.find(([a]) => a === v)?.[0]
+            if (access) onSave(() => ({ access }))
+          }}
+          aria-label={t("stash.readers.title")}
+        >
+          {ACCESS.map(([value, label]) => (
+            <RadioGroupItem key={value} value={value} label={t(label)} />
+          ))}
+        </RadioGroup>
+      </Panel>
     </Group>
   )
 }
@@ -209,13 +241,13 @@ function Detail({
   return (
     <div className="grid min-w-0 gap-3.5 px-4.5 py-4">
       <div className="flex min-w-0 items-center gap-3">
-        <VaultKindIcon kind={entry.kind} size="lg" />
+        <VaultKindIcon kind={shownKind(entry)} size="lg" />
         <div className="grid min-w-0 flex-1 gap-0.5">
           <h2 className="text-xl leading-tight font-semibold tracking-tight [overflow-wrap:anywhere]" dir="auto">
             {entry.name}
           </h2>
           <div className="flex min-w-0 flex-wrap items-center gap-1 text-sm text-muted-foreground">
-            <span>{t(`stash.kind.${entry.kind}`)}</span>
+            <span>{t(`stash.kind.${shownKind(entry)}`)}</span>
             <span aria-hidden>·</span>
             <span className="tabular-nums">{t("stash.detail.edited", { time: dateTime(entry.updatedAt) })}</span>
             <ActorTag actor={actorKind(entry.by.kind)} detail={entry.by.name || undefined} />
@@ -263,6 +295,7 @@ function Detail({
       ) : (
         <ValueGroup entry={entry} s={s} />
       )}
+      <AccessGroup entry={entry} onSave={save} />
       <Group title={t("stash.script.title")}>
         <KeyValueList>
           <KeyValueRow
@@ -378,7 +411,6 @@ function HistoryPane({ entry, usage, onAll }: { entry: StashEntry; usage: boolea
     summary: h.summary,
     kind: changeKinds[h.change] ?? "other",
   }))
-  const r = entry.meta.readers
   return (
     <div className="grid min-w-0 content-start">
       <div className="sticky top-0 z-10 flex min-h-9.5 min-w-0 items-center gap-2 border-b border-border bg-background/88 px-3 py-1.5 backdrop-blur-sm">
@@ -395,13 +427,6 @@ function HistoryPane({ entry, usage, onAll }: { entry: StashEntry; usage: boolea
       </div>
       <div className="grid min-w-0 gap-3.5 px-4.5 py-4">
         <ChangeHistory {...kitProps.changeHistory} items={items} />
-        <Group title={t("stash.readers.title")}>
-          <KeyValueList>
-            <KeyValueRow label={t("stash.readers.skills")} value={t(`stash.readers.${r.skills}`)} />
-            <KeyValueRow label={t("stash.readers.agents")} value={t(`stash.readers.${r.agents}`)} />
-            <KeyValueRow label={t("stash.readers.mcp")} value={t(`stash.readers.${r.mcp}`)} />
-          </KeyValueList>
-        </Group>
       </div>
     </div>
   )
@@ -432,10 +457,11 @@ function EntryDialog({
             e.preventDefault()
             const f = new FormData(e.currentTarget)
             const value = formText(f, "value")
+            const codeOnly = shownKind(entry) === "otp"
             put(() => ({
               name: formText(f, "name"),
               username: formText(f, "username"),
-              ...(value ? { value } : {}),
+              ...(!value ? {} : codeOnly ? { seed: value } : { value }),
             }))
               .then(() => {
                 onOpenChange(false)
@@ -524,8 +550,10 @@ export default function VaultPage({ match }: RouteProps) {
   const [creating, setCreating] = useState(false)
   const [importing, setImporting] = useState(false)
   const [usage, setUsage] = useState(false)
-  const kind = filter === "all" ? "" : filter
-  const list = useQuery(`stash:${kind}:${query}:${app}`, () => stashList({ kind, q: query.trim(), app, limit: 200 }))
+  const { kind, holds } = filterQuery(filter)
+  const list = useQuery(`stash:${filter}:${query}:${app}`, () =>
+    stashList({ kind, holds, q: query.trim(), app, limit: 200 }),
+  )
   const items = list.data?.items ?? []
   const currentId = selected ?? items[0]?.id
   const entry = useQuery(`stash-entry:${currentId ?? ""}`, () =>
@@ -592,7 +620,7 @@ export default function VaultPage({ match }: RouteProps) {
                   <Chip
                     key={key}
                     pressed={filter === key}
-                    count={key === "all" ? total : (counts[key] ?? 0)}
+                    count={key === "all" ? total : (counts[filterQuery(key).count] ?? 0)}
                     onClick={() => setFilter(key)}
                   >
                     {t(label)}
@@ -616,7 +644,7 @@ export default function VaultPage({ match }: RouteProps) {
                 items.map((e) => (
                   <div role="listitem" key={e.id} className="min-w-0">
                     <VaultRow
-                      kind={e.kind}
+                      kind={shownKind(e)}
                       name={e.name}
                       detail={e.slug}
                       selected={e.id === currentId}

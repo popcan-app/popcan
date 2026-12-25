@@ -81,7 +81,7 @@ type Caller struct {
 	// After is the run whose answered request this caller may take over, once, as the run Adopt.
 	After string
 	Adopt string
-	// Reader is which of a Stash entry's reader settings applies: agents, mcp or skills; empty for the owner.
+	// Reader is agents, mcp or skills, for whom Stash entries say whether they may be used; empty for the owner.
 	Reader string
 	// Unattended callers have nobody at the other end: the request waits in the Inbox and the caller goes on.
 	Unattended bool
@@ -404,16 +404,9 @@ func packageOf(app string) string {
 	return pkg
 }
 
-func readable(b vault.BoundLogin, reader string) bool {
-	switch reader {
-	case "mcp":
-		return b.MCP != "never" && b.MCP != ""
-	case "agents":
-		return b.Agents != "never"
-	case "skills":
-		return b.Skills != "never"
-	}
-	return true
+// silent says whether an entry may be used without asking the owner now. Whoever uses a card asked already.
+func silent(b vault.BoundLogin, reader string) bool {
+	return reader == "" || b.Access == vault.AccessAll && !(b.NoClients && reader == "mcp") || b.Kind == vault.KindCard && b.Access == vault.AccessAsk
 }
 
 // pinned compares the app's certificates with those seen when the entry was last used for it.
@@ -442,7 +435,7 @@ func pin(ctx context.Context, q *db.Queries, entry, app string, signers []string
 }
 
 func covers(b vault.BoundLogin, fields []string) bool {
-	if b.Kind != vault.KindPassword {
+	if b.Kind != vault.KindLogin {
 		return false
 	}
 	for _, f := range fields {
@@ -628,7 +621,7 @@ func (s *Service) place(ctx context.Context, r Request) (app, site, label string
 func (s *Service) pick(ctx context.Context, t Ticket, bound []vault.BoundLogin, fits func(vault.BoundLogin) bool) (entry string, changed bool) {
 	n := 0
 	for _, b := range bound {
-		if !fits(b) || !readable(b, t.reader) {
+		if !fits(b) || !silent(b, t.reader) {
 			continue
 		}
 		if !s.pinned(ctx, b.ID, t.App, t.signers) {
@@ -666,8 +659,22 @@ func (s *Service) codeArrives(ctx context.Context, c Caller, t *Ticket, bound []
 	return false
 }
 
+// sameAccount keeps the code of one account from a sign-in that already uses the password of another.
+func sameAccount(b vault.BoundLogin, t Ticket, bound []vault.BoundLogin) bool {
+	for _, src := range t.sources {
+		if src.Entry == "" || src.Entry == b.ID {
+			continue
+		}
+		i := slices.IndexFunc(bound, func(o vault.BoundLogin) bool { return o.ID == src.Entry })
+		if i >= 0 && (bound[i].HasCode || b.Username != "" && !strings.EqualFold(b.Username, bound[i].Username)) {
+			return false
+		}
+	}
+	return true
+}
+
 func (s *Service) findCode(ctx context.Context, c Caller, t *Ticket, bound []vault.BoundLogin) bool {
-	if e, _ := s.pick(ctx, *t, bound, func(b vault.BoundLogin) bool { return b.Kind == vault.KindOTP && b.HasPassword }); e != "" {
+	if e, _ := s.pick(ctx, *t, bound, func(b vault.BoundLogin) bool { return b.HasCode && sameAccount(b, *t, bound) }); e != "" {
 		t.sources[KindCode] = source{Entry: e, Part: vault.PartCode}
 		return true
 	}
@@ -866,14 +873,23 @@ func (s *Service) Code(ctx context.Context, t Ticket) string {
 
 func (s *Service) offers(ctx context.Context, t Ticket) []vault.BoundLogin {
 	stored, code := split(t.Asked)
-	if code || len(stored) == 0 {
+	if len(t.Asked) == 0 {
 		return nil
 	}
 	bound, err := s.d.Stash.Bound(ctx, t.App, t.Site)
 	if err != nil {
 		return nil
 	}
-	return slices.DeleteFunc(bound, func(b vault.BoundLogin) bool { return !covers(b, stored) })
+	out := slices.DeleteFunc(bound, func(b vault.BoundLogin) bool { return !covers(b, stored) || code && !b.HasCode })
+	key, profile, ok := slotRef(t.slot)
+	if !ok {
+		return out
+	}
+	b, ok, err := s.d.Stash.SlotEntry(ctx, key, int(profile))
+	if err != nil || !ok || !b.Covers(stored) || code && !b.HasCode || slices.ContainsFunc(out, func(o vault.BoundLogin) bool { return o.ID == b.ID }) {
+		return out
+	}
+	return append(out, b)
 }
 
 // Own is the caller's request; a request of another caller does not exist for them.
@@ -1042,6 +1058,9 @@ func (s *Service) close(ctx context.Context, t Ticket, values map[string]string,
 	settle := func(q *db.Queries, entry, slug string) error {
 		if entry != "" {
 			maps.Copy(t.sources, sourcesOf(entry, stored))
+			if _, code := split(t.Asked); code && saved != "" {
+				t.sources[KindCode] = source{Entry: entry, Part: vault.PartCode}
+			}
 			if err := pin(ctx, q, entry, t.App, t.signers, t.client); err != nil {
 				return err
 			}
@@ -1070,7 +1089,7 @@ func (s *Service) close(ctx context.Context, t Ticket, values map[string]string,
 			return settle(q, saved, slug)
 		})
 	default:
-		in := vault.SignIn{Name: t.Label, Username: values[KindLogin], Password: values[KindPassword], App: t.App, Site: t.Site, MCP: t.reader == "mcp", Client: t.client}
+		in := vault.SignIn{Name: t.Label, Username: values[KindLogin], Password: values[KindPassword], App: t.App, Site: t.Site, Client: t.client, ByClient: t.reader == "mcp"}
 		for _, f := range stored {
 			if fieldOf(f).Kind == KindSecret {
 				in.Fields = append(in.Fields, vault.StashField{Label: f, Value: values[f], Secret: true})

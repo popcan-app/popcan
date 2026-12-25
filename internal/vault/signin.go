@@ -1,18 +1,17 @@
 package vault
 
 import (
+	"cmp"
 	"context"
-	"encoding/json"
 	"slices"
 	"strings"
 
 	"github.com/popcan-app/popcan/internal/declare"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/textcap"
-	"github.com/popcan-app/popcan/internal/totp"
 )
 
-// BoundLogin is a password or one-time-code entry bound to an app or site, without its values.
+// BoundLogin is a login bound to an app or site, without its values.
 type BoundLogin struct {
 	ID          string
 	Kind        Kind
@@ -20,10 +19,10 @@ type BoundLogin struct {
 	Slug        string
 	Username    string
 	HasPassword bool
+	HasCode     bool
 	Fields      []string
-	Skills      string
-	Agents      string
-	MCP         string
+	Access      Access
+	NoClients   bool
 }
 
 const (
@@ -37,14 +36,15 @@ const (
 type SignIn struct {
 	// Client answers came through a client's card, which a person is supposed to have filled in: they never replace
 	// what Stash already holds.
-	Client   bool
+	Client bool
+	// ByClient is a sign-in a connected client asked for.
+	ByClient bool
 	Name     string
 	Username string
 	Password string
 	Fields   []StashField
 	App      string
 	Site     string
-	MCP      bool
 }
 
 // Bound lists the sign-ins bound to exactly this app (as FormatAppTarget writes it) or site.
@@ -67,11 +67,9 @@ func (s *Service) boundOf(r db.StashEntry) (BoundLogin, error) {
 	if err != nil {
 		return BoundLogin{}, err
 	}
-	var m StashMeta
-	_ = json.Unmarshal([]byte(r.Meta), &m)
 	b := BoundLogin{
-		ID: r.ID, Kind: Kind(r.Kind), Name: r.Name, Slug: r.Slug, Username: r.Username, HasPassword: sec.Value != "" || r.Ref != "",
-		Skills: m.Readers.Skills, Agents: m.Readers.Agents, MCP: m.Readers.MCP,
+		ID: r.ID, Kind: Kind(r.Kind), Name: r.Name, Slug: r.Slug, Username: cmp.Or(r.Username, r.Email), HasPassword: sec.hasValue(r.Ref), HasCode: sec.hasSeed(),
+		Access: Access(r.Access), NoClients: r.NoClients == 1,
 	}
 	if b.Kind == KindCard {
 		for _, f := range declare.CardFields {
@@ -96,10 +94,14 @@ func (s *Service) Part(ctx context.Context, id, part string) (string, error) {
 		return "", err
 	}
 	if part == PartLogin {
-		if r.Username == "" {
+		if r.Username == "" && r.Email == "" {
 			return "", ErrNotFound
 		}
-		return r.Username, nil
+		return cmp.Or(r.Username, r.Email), nil
+	}
+	if part == PartCode {
+		c, err := s.codeOf(r)
+		return c.Code, err
 	}
 	sec, err := s.openSecret(r.ID, r.Sealed)
 	if err != nil {
@@ -128,22 +130,14 @@ func (s *Service) Part(ctx context.Context, id, part string) (string, error) {
 		}
 		return sec.Fields[i].Value, nil
 	}
+	if part != PartPassword || r.Kind != string(KindLogin) {
+		return "", ErrInvalid
+	}
 	v := sec.Value
 	if r.Ref != "" {
 		if v, err = s.resolve(r.Ref); err != nil {
 			return "", err
 		}
-	}
-	switch {
-	case part == PartPassword && r.Kind == string(KindPassword):
-	case part == PartCode && r.Kind == string(KindOTP):
-		seed, err := totp.ParseSecret(v)
-		if err != nil {
-			return "", ErrInvalid
-		}
-		v, _ = totp.Code(seed, s.now())
-	default:
-		return "", ErrInvalid
 	}
 	if v == "" {
 		return "", ErrNotFound
@@ -179,17 +173,13 @@ func (s *Service) saveSignIn(ctx context.Context, q *db.Queries, in SignIn, by S
 			return "", "", err
 		}
 		for _, r := range rows {
-			if r.Kind == string(KindPassword) && r.Ref == "" && strings.EqualFold(r.Username, username) && s.takes(r, in) {
+			if r.Kind == string(KindLogin) && r.Ref == "" && strings.EqualFold(r.Username, username) && s.takes(r, in) {
 				return r.ID, r.Slug, s.updateSignIn(ctx, q, r, in, by)
 			}
 		}
 	}
-	m := &StashMeta{}
-	if in.MCP {
-		m.Readers.MCP = "always"
-	}
 	v := in.Password
-	create := StashInput{Kind: KindPassword, Name: in.Name, Username: username, Value: &v, Fields: in.Fields, Meta: m}
+	create := StashInput{Kind: KindLogin, Name: in.Name, Username: username, Value: &v, Fields: in.Fields, Access: AccessAll, NoClients: !in.ByClient}
 	if IsRef(v) {
 		create.Value = nil
 	}
@@ -247,8 +237,8 @@ func (s *Service) updateSignIn(ctx context.Context, q *db.Queries, r db.StashEnt
 		return err
 	}
 	if err := q.StashUpdate(ctx, db.StashUpdateParams{
-		Name: r.Name, Slug: r.Slug, Username: r.Username, Note: r.Note, Sealed: sealed, Ref: r.Ref, Meta: r.Meta, Sites: r.Sites, Apps: r.Apps,
-		Devices: r.Devices, ByKind: by.Kind, ByName: by.Name, UpdatedAt: s.now().Unix(), ID: r.ID,
+		Name: r.Name, Slug: r.Slug, Username: r.Username, Email: r.Email, Note: r.Note, Sealed: sealed, Ref: r.Ref, Meta: r.Meta, Access: r.Access, Sites: r.Sites, Apps: r.Apps,
+		HasPassword: b2i(sec.hasValue(r.Ref)), HasCode: r.HasCode, Devices: r.Devices, ByKind: by.Kind, ByName: by.Name, UpdatedAt: s.now().Unix(), ID: r.ID,
 	}); err != nil {
 		return err
 	}

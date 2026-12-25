@@ -8,6 +8,7 @@ import (
 	"context"
 	"log/slog"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -41,7 +42,7 @@ type Fleet interface {
 // no value, and AutofillReveal returns only the value to fill.
 type Stash interface {
 	AutofillRecords(ctx context.Context) ([]vault.AutofillRecord, error)
-	AutofillReveal(ctx context.Context, entryID string, by []vault.StashActor) (vault.AutofillSecret, error)
+	AutofillReveal(ctx context.Context, entryID string, want vault.AutofillWant, by []vault.StashActor) (vault.AutofillSecret, error)
 	AutofillBindCert(ctx context.Context, entryID, target, cert string) error
 }
 
@@ -66,6 +67,7 @@ type pending struct {
 	pkg     string
 	user    int
 	by      []vault.StashActor
+	want    vault.AutofillWant
 }
 
 type Engine struct {
@@ -189,7 +191,7 @@ func (e *Engine) handleQuery(ctx context.Context, q deviceapi.AutofillQuery) {
 	}
 	cands := match(parseQuery(q.Package, q.User, q.Signers, q.WebDomain), recs)
 	by := e.who(ctx, q.Package, q.User)
-	p := &pending{expires: e.now().Add(e.ttl), entries: make(map[string]candidate, len(cands)), pkg: q.Package, user: q.User, by: by}
+	p := &pending{expires: e.now().Add(e.ttl), entries: make(map[string]candidate, len(cands)), pkg: q.Package, user: q.User, by: by, want: wanted(q.Fields)}
 	offer := deviceapi.AutofillOffer{RequestID: q.RequestID, Entries: []deviceapi.AutofillEntry{}}
 	for _, c := range cands {
 		if len(offer.Entries) == maxOffer {
@@ -242,7 +244,7 @@ func (e *Engine) handleGet(ctx context.Context, g deviceapi.AutofillGet) {
 	if len(by) == 0 {
 		by = []vault.StashActor{{Kind: "you"}}
 	}
-	sec, err := e.st.AutofillReveal(ctx, g.EntryID, by)
+	sec, err := e.st.AutofillReveal(ctx, g.EntryID, p.want, by)
 	if err != nil {
 		e.respond(ctx, deviceapi.AutofillResponse{RequestID: g.RequestID, Error: errNotAllowed})
 		return
@@ -256,10 +258,21 @@ func (e *Engine) handleGet(ctx context.Context, g deviceapi.AutofillGet) {
 	e.respond(ctx, deviceapi.AutofillResponse{RequestID: g.RequestID, Username: sec.Username, Password: sec.Password, OTP: sec.OTP})
 }
 
+// wanted reads from an app's fields whether its form takes a password, a one-time code or both.
+func wanted(fields []deviceapi.AutofillField) vault.AutofillWant {
+	var w vault.AutofillWant
+	for _, f := range fields {
+		s := strings.ToLower(f.Hint + " " + f.Type)
+		w.Password = w.Password || strings.Contains(s, "password")
+		w.Code = w.Code || strings.Contains(s, "otp") || strings.Contains(s, "one-time-code")
+	}
+	return w
+}
+
 // open says whether an entry may be offered and filled while these use the phone. An app seen for the first time needs the
 // owner's own tap: its certificate is trusted from then on.
 func open(c candidate, by []vault.StashActor) bool {
-	return len(by) == 0 || c.bindTarget == "" && c.rec.Readers.Open(by)
+	return len(by) == 0 || c.bindTarget == "" && vault.Open(c.rec.Access, c.rec.NoClients, by)
 }
 
 func (e *Engine) respond(ctx context.Context, r deviceapi.AutofillResponse) {

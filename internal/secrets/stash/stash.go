@@ -44,19 +44,14 @@ func (s *Store) Put(ctx context.Context, id string, sec secrets.Secret) (string,
 	by := actor(sec.By)
 	kind := vault.KindKey
 	if sec.Kind == secrets.KindPassword {
-		kind = vault.KindPassword
+		kind = vault.KindLogin
 	}
 	if id == "" {
 		if sec.Value == "" {
 			return "", secrets.ErrInvalid
 		}
 		v := sec.Value
-		in := vault.StashInput{Kind: kind, Name: sec.Name, Username: sec.Username, Value: &v, Note: sec.Note, Literal: true}
-		if sec.Private {
-			m := &vault.StashMeta{}
-			m.Readers.Skills, m.Readers.Agents, m.Readers.MCP = "never", "never", "never"
-			in.Meta = m
-		}
+		in := vault.StashInput{Kind: kind, Name: sec.Name, Username: sec.Username, Value: &v, Note: sec.Note, Literal: true, Own: true}
 		e, err := s.v.Create(ctx, in, by)
 		if err != nil {
 			return "", mapErr(err)

@@ -40,7 +40,7 @@ func (s *fakeStash) AutofillRecords(context.Context) ([]vault.AutofillRecord, er
 	return s.recs, nil
 }
 
-func (s *fakeStash) AutofillReveal(_ context.Context, id string, by []vault.StashActor) (vault.AutofillSecret, error) {
+func (s *fakeStash) AutofillReveal(_ context.Context, id string, want vault.AutofillWant, by []vault.StashActor) (vault.AutofillSecret, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.revealErr != nil {
@@ -168,7 +168,7 @@ func (h *harness) noResp(t *testing.T) {
 
 func appRec(id, pkg, cert, pw, user string) vault.AutofillRecord {
 	return vault.AutofillRecord{
-		ID: id, Kind: vault.KindPassword, Label: id, Username: user,
+		ID: id, Label: id, Username: user,
 		Apps: []vault.AutofillAppBinding{{Target: pkg, Package: pkg, Cert: cert}},
 	}
 }
@@ -193,7 +193,7 @@ func TestEngineAppMatchOffersAndFills(t *testing.T) {
 
 func TestEngineSiteMatchTrustedChromium(t *testing.T) {
 	st := &fakeStash{
-		recs:    []vault.AutofillRecord{{ID: "e1", Kind: vault.KindPassword, Label: "Example", Username: "ada", Sites: []string{"example.com"}}},
+		recs:    []vault.AutofillRecord{{ID: "e1", Label: "Example", Username: "ada", Sites: []string{"example.com"}}},
 		secrets: map[string]vault.AutofillSecret{"e1": {Username: "ada", Password: "pw"}},
 	}
 	h := start(t, st)
@@ -206,7 +206,7 @@ func TestEngineSiteMatchTrustedChromium(t *testing.T) {
 
 func TestEngineTOFUBindsCertOnFirstFill(t *testing.T) {
 	st := &fakeStash{
-		recs:    []vault.AutofillRecord{{ID: "e1", Kind: vault.KindPassword, Label: "Example", Apps: []vault.AutofillAppBinding{{Target: "com.example", Package: "com.example"}}}},
+		recs:    []vault.AutofillRecord{{ID: "e1", Label: "Example", Apps: []vault.AutofillAppBinding{{Target: "com.example", Package: "com.example"}}}},
 		secrets: map[string]vault.AutofillSecret{"e1": {Password: "pw"}},
 	}
 	h := start(t, st)
@@ -244,7 +244,7 @@ func TestEngineRepackagedApp(t *testing.T) {
 }
 
 func TestEngineForeignAndHTTPWebDomain(t *testing.T) {
-	st := &fakeStash{recs: []vault.AutofillRecord{{ID: "e1", Kind: vault.KindPassword, Sites: []string{"example.com"}}}}
+	st := &fakeStash{recs: []vault.AutofillRecord{{ID: "e1", Sites: []string{"example.com"}}}}
 	h := start(t, st)
 	h.query("r1", "com.chromium", nil, "https://evil.example")
 	if o := h.waitOffer(t); len(o.Entries) != 0 {
@@ -258,7 +258,7 @@ func TestEngineForeignAndHTTPWebDomain(t *testing.T) {
 
 // TestEngineWebDomainAbsentNoSiteEntry: a record with only a web binding is unbound for an app-only caller.
 func TestEngineWebDomainAbsentNoSiteEntry(t *testing.T) {
-	st := &fakeStash{recs: []vault.AutofillRecord{{ID: "e1", Kind: vault.KindPassword, Sites: []string{"example.com"}}}}
+	st := &fakeStash{recs: []vault.AutofillRecord{{ID: "e1", Sites: []string{"example.com"}}}}
 	h := start(t, st)
 	h.query("r1", "com.example", []string{"C1"}, "")
 	if o := h.waitOffer(t); len(o.Entries) != 0 {

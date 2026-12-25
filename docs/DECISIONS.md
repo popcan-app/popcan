@@ -3134,6 +3134,21 @@ Decided by the agent on the maintainer's approved plan; the maintainer may revis
 - **Left out for now**: writing bookings into the phone's calendar, where Popcan only reads; events of other accounts on the phone, because the device API lists only the calendars of its own account, so a time taken there looks free; a message to the visitor, whose address Popcan does not ask for; a list of bookings in the panel beside the calendar and the Inbox; other languages of the page.
 - **Not verified**: a real phone and a real browser.
 
+## 302. One login for the password, the code and the passkeys (2026-12-25, amends 17, 138, 166, 263)
+
+Decided by the agent on the maintainer's approved plan; the maintainer may revisit.
+
+- **A login is one entry** with a user name, a password, one-time codes, any number of passkeys, sites, apps, an email and a note. `password`, `otp` and `passkey` are no kinds of their own any more. The id and slug of every entry stay, because slots, pins, mailboxes and skills name them.
+- **Passkeys have a table of their own**, sealed under their credential id and not under the entry's, so that a passkey can move between logins without being opened.
+- **Old entries become logins at start, not in the migration.** What an entry holds is sealed, and SQL has no key. One that does not open is left alone and tried again at the next start.
+- **One choice says who may use an entry**: only the owner, ask every time, or agents and skills. It replaces three settings for three kinds of readers. New and imported entries ask. The move never opens anything further: only an entry that was open to all three is open now.
+- **"Ask every time" means a sign-in request.** The owner sees the saved logins that fit and picks one. Autofill does not offer such a login while anyone else uses the phone, because nobody would be asked there. A key that the owner put into a skill's slot works, since linking it was the answer. A skill with the approved need `stash.otp:<slug>` gets the code without another question, since the approval names the entry.
+- **A login saved from the owner's answer to an agent is open to agents and skills, not to connected clients.** Nobody said yes to a client. A client that asks for it asks the owner. Closing the login and choosing "agents and skills" again opens it to clients too. Rejected: a fourth position, because the difference matters only here.
+- **A code comes from the account whose password was used.** A login with another user name never adds its code to a sign-in.
+- **Whoever may use only the code gets only the code.** `codes.totp` reads nothing else, also when the same login holds a password.
+- **An older passkey is marked, not removed.** The site may not know the newer one yet. The mark changes once the newer one has signed in.
+- **Popcan's own passwords are not in the list** and the API answers 404 for them. They are changed where they are used.
+
 ## 304. Small safety rules for calls, the tunnel, backups, sessions and visitors' text (2026-12-25, amends 262, 294, 295 and 296)
 
 Decided by the agent on the maintainer's approved plan; the maintainer may revisit.

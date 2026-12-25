@@ -407,7 +407,7 @@ func TestCodesThatArrivedAndAuthenticators(t *testing.T) {
 	if _, err := e.Fill(ctx, c, tk.Reference, "code", nil, nil); err != nil || e.phone.typed[0] != "482913" {
 		t.Fatalf("%v %v", e.phone.typed, err)
 	}
-	if _, err := e.stash.Create(ctx, vault.StashInput{Kind: vault.KindOTP, Name: "Shop 2FA", Value: new("JBSWY3DPEHPK3PXP"), Apps: []string{shop}}, vault.StashActor{Kind: "you"}); err != nil {
+	if _, err := e.stash.Create(ctx, vault.StashInput{Kind: vault.KindLogin, Name: "Shop 2FA", Seed: new("JBSWY3DPEHPK3PXP"), Apps: []string{shop}, Access: vault.AccessAll}, vault.StashActor{Kind: "you"}); err != nil {
 		t.Fatal(err)
 	}
 	a := Caller{Key: "agent:builtin", Reader: "agents"}
@@ -423,24 +423,32 @@ func TestCodesThatArrivedAndAuthenticators(t *testing.T) {
 func TestStashIsUsedOnlyWhenItIsCertain(t *testing.T) {
 	e := newEnv(t)
 	ctx := t.Context()
-	add := func(name, user string, apps, sites []string, m *vault.StashMeta) string {
-		x, err := e.stash.Create(ctx, vault.StashInput{Kind: vault.KindPassword, Name: name, Username: user, Value: new(marked), Apps: apps, Sites: sites, Meta: m}, vault.StashActor{Kind: "you"})
+	add := func(name, user string, apps, sites []string, a vault.Access) string {
+		x, err := e.stash.Create(ctx, vault.StashInput{Kind: vault.KindLogin, Name: name, Username: user, Value: new(marked), Apps: apps, Sites: sites, Access: a}, vault.StashActor{Kind: "you"})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return x.ID
 	}
 	a := Caller{Key: "agent:builtin", Reader: "agents"}
-	never := add("Shop", "kim", []string{shop}, nil, nil)
+	never := add("Shop", "kim", []string{shop}, nil, vault.AccessAsk)
 	mcp := e.ask(t, agentA, "login", "password")
 	if mcp.Status != StatusPending {
-		t.Fatal("an entry MCP clients may never read was used without asking")
+		t.Fatal("an entry that asks every time was used without asking")
 	}
 	if _, saved := e.Private(ctx, mcp); len(saved) != 1 || saved[0].ID != never {
 		t.Fatalf("the panel does not offer it: %+v", saved)
 	}
 	if done, err := e.Answer(ctx, mcp.ID, mcp.nonce, Answer{Saved: never}); err != nil || done.Reference != "stash:shop" {
 		t.Fatalf("%+v %v", done, err)
+	}
+	if tk := e.ask(t, a, "login", "password"); tk.Status != StatusPending {
+		t.Fatalf("the owner's yes to one caller counted for another: %+v", tk)
+	}
+	e.clock.add(LiveTTL)
+	e.Sweep(ctx)
+	if _, err := e.stash.Update(ctx, never, vault.StashInput{Name: "Shop", Username: "kim", Apps: []string{shop}, Access: vault.AccessAll}, vault.StashActor{Kind: "you"}); err != nil {
+		t.Fatal(err)
 	}
 	if tk := e.ask(t, a, "login", "password"); tk.Status != StatusAnswered {
 		t.Fatalf("one clear match: %+v", tk)
@@ -450,14 +458,14 @@ func TestStashIsUsedOnlyWhenItIsCertain(t *testing.T) {
 		t.Fatalf("another signer got the password: %+v", tk)
 	}
 	e.phone.signer = shopSigner
-	add("Shop work", "kim@work", []string{shop}, nil, nil)
+	add("Shop work", "kim@work", []string{shop}, nil, vault.AccessAll)
 	if tk := e.ask(t, a, "login", "password"); tk.Status != StatusPending {
 		t.Fatal("picked one of two")
 	}
 	if _, err := e.Request(ctx, a, Request{App: shop + "@10", Fields: []string{"password"}, Reason: "r"}); err != nil {
 		t.Fatal(err)
 	}
-	site := add("Site", "kim", nil, []string{"shop.example"}, nil)
+	site := add("Site", "kim", nil, []string{"shop.example"}, vault.AccessAll)
 	for host, want := range map[string]string{
 		"shop.example": StatusAnswered, "https://SHOP.example./login?x=1": StatusAnswered, "www.shop.example": StatusPending, "shop.example.evil.com": StatusPending, "shop.example:8443": StatusPending, "http://shop.example": StatusPending,
 	} {
@@ -477,7 +485,7 @@ func TestStashIsUsedOnlyWhenItIsCertain(t *testing.T) {
 func TestAnswersThroughAClientNeverReplaceWhatIsSaved(t *testing.T) {
 	e := newEnv(t)
 	ctx := t.Context()
-	old, err := e.stash.Create(ctx, vault.StashInput{Kind: vault.KindPassword, Name: "Shop", Username: "kim@example.com", Value: new("the real one"), Apps: []string{shop}}, vault.StashActor{Kind: "you"})
+	old, err := e.stash.Create(ctx, vault.StashInput{Kind: vault.KindLogin, Name: "Shop", Username: "kim@example.com", Value: new("the real one"), Apps: []string{shop}}, vault.StashActor{Kind: "you"})
 	if err != nil {
 		t.Fatal(err)
 	}

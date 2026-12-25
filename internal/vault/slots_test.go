@@ -138,9 +138,7 @@ func TestLinkingASlot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	never := &StashMeta{}
-	never.Readers.Skills = "never"
-	closed, err := s.Create(ctx, StashInput{Kind: KindPassword, Name: "Bank", Username: "kim", Value: new("v"), Meta: never}, you)
+	closed, err := s.Create(ctx, StashInput{Kind: KindLogin, Name: "Bank", Username: "kim", Value: new("v"), Access: AccessMe}, you)
 	if err != nil {
 		t.Fatal(err)
 	}

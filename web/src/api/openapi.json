@@ -19256,6 +19256,15 @@
       "StashEdit": {
         "additionalProperties": false,
         "properties": {
+          "access": {
+            "description": "Who may use it; ask for a new entry and unchanged for a stored one when left out",
+            "enum": [
+              "me",
+              "ask",
+              "all"
+            ],
+            "type": "string"
+          },
           "apps": {
             "items": {
               "type": "string"
@@ -19267,6 +19276,10 @@
             "maxLength": 8,
             "type": "string"
           },
+          "email": {
+            "maxLength": 300,
+            "type": "string"
+          },
           "fields": {
             "items": {
               "$ref": "#/components/schemas/StashField"
@@ -19276,9 +19289,7 @@
           },
           "kind": {
             "enum": [
-              "password",
-              "otp",
-              "passkey",
+              "login",
               "key",
               "variable",
               "persona",
@@ -19299,6 +19310,11 @@
           },
           "persona": {
             "$ref": "#/components/schemas/StashPersona"
+          },
+          "seed": {
+            "description": "For the one-time codes of a login: the key or otpauth address a site shows; empty takes it off",
+            "maxLength": 2048,
+            "type": "string"
           },
           "sites": {
             "items": {
@@ -19336,6 +19352,15 @@
       "StashEntry": {
         "additionalProperties": false,
         "properties": {
+          "access": {
+            "description": "Who may use it: only the owner, others after asking the owner every time, or agents and skills too",
+            "enum": [
+              "me",
+              "ask",
+              "all"
+            ],
+            "type": "string"
+          },
           "apps": {
             "items": {
               "type": "string"
@@ -19349,9 +19374,19 @@
             "format": "int64",
             "type": "integer"
           },
+          "code": {
+            "description": "A login that makes one-time codes",
+            "type": "boolean"
+          },
+          "codeRef": {
+            "type": "string"
+          },
           "createdAt": {
             "format": "int64",
             "type": "integer"
+          },
+          "email": {
+            "type": "string"
           },
           "hasValue": {
             "type": "boolean"
@@ -19368,11 +19403,16 @@
           "isRef": {
             "type": "boolean"
           },
+          "keys": {
+            "description": "The passkeys of a login, oldest first",
+            "items": {
+              "$ref": "#/components/schemas/StashPasskey"
+            },
+            "type": "array"
+          },
           "kind": {
             "enum": [
-              "password",
-              "otp",
-              "passkey",
+              "login",
               "key",
               "variable",
               "persona",
@@ -19388,6 +19428,15 @@
           },
           "note": {
             "type": "string"
+          },
+          "passkeys": {
+            "description": "How many passkeys the login has",
+            "format": "int64",
+            "type": "integer"
+          },
+          "password": {
+            "description": "A login that has a password",
+            "type": "boolean"
           },
           "persona": {
             "$ref": "#/components/schemas/StashPersona",
@@ -19424,6 +19473,7 @@
         "required": [
           "version",
           "note",
+          "keys",
           "meta",
           "sites",
           "apps",
@@ -19436,6 +19486,10 @@
           "kind",
           "name",
           "slug",
+          "access",
+          "password",
+          "code",
+          "passkeys",
           "isRef",
           "by",
           "updatedAt"
@@ -19483,6 +19537,15 @@
       "StashInput": {
         "additionalProperties": false,
         "properties": {
+          "access": {
+            "description": "Who may use it; ask for a new entry and unchanged for a stored one when left out",
+            "enum": [
+              "me",
+              "ask",
+              "all"
+            ],
+            "type": "string"
+          },
           "apps": {
             "items": {
               "type": "string"
@@ -19494,6 +19557,10 @@
             "maxLength": 8,
             "type": "string"
           },
+          "email": {
+            "maxLength": 300,
+            "type": "string"
+          },
           "fields": {
             "items": {
               "$ref": "#/components/schemas/StashField"
@@ -19503,9 +19570,7 @@
           },
           "kind": {
             "enum": [
-              "password",
-              "otp",
-              "passkey",
+              "login",
               "key",
               "variable",
               "persona",
@@ -19526,6 +19591,11 @@
           },
           "persona": {
             "$ref": "#/components/schemas/StashPersona"
+          },
+          "seed": {
+            "description": "For the one-time codes of a login: the key or otpauth address a site shows; empty takes it off",
+            "maxLength": 2048,
+            "type": "string"
           },
           "sites": {
             "items": {
@@ -19561,6 +19631,7 @@
               "format": "int64",
               "type": "integer"
             },
+            "description": "How many there are of each kind, and of logins with a password, a code or a passkey",
             "type": "object"
           },
           "items": {
@@ -19595,14 +19666,8 @@
               "$ref": "#/components/schemas/StashField"
             },
             "type": "array"
-          },
-          "readers": {
-            "$ref": "#/components/schemas/StashReaders"
           }
         },
-        "required": [
-          "readers"
-        ],
         "type": "object"
       },
       "StashOTP": {
@@ -19624,6 +19689,43 @@
           "code",
           "issuedAt",
           "period"
+        ],
+        "type": "object"
+      },
+      "StashPasskey": {
+        "additionalProperties": false,
+        "properties": {
+          "createdAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lastUsed": {
+            "description": "In milliseconds",
+            "format": "int64",
+            "type": "integer"
+          },
+          "mark": {
+            "description": "older: there is a newer one for the same account that was not used yet; replaced: the newer one has signed in",
+            "enum": [
+              "older",
+              "replaced"
+            ],
+            "type": "string"
+          },
+          "site": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "site",
+          "createdAt"
         ],
         "type": "object"
       },
@@ -19759,41 +19861,6 @@
         ],
         "type": "object"
       },
-      "StashReaders": {
-        "additionalProperties": false,
-        "properties": {
-          "agents": {
-            "enum": [
-              "ask",
-              "always",
-              "never"
-            ],
-            "type": "string"
-          },
-          "mcp": {
-            "enum": [
-              "ask",
-              "always",
-              "never"
-            ],
-            "type": "string"
-          },
-          "skills": {
-            "enum": [
-              "bound",
-              "always",
-              "never"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "skills",
-          "agents",
-          "mcp"
-        ],
-        "type": "object"
-      },
       "StashSecret": {
         "additionalProperties": false,
         "properties": {
@@ -19814,6 +19881,10 @@
           },
           "resolved": {
             "type": "boolean"
+          },
+          "seed": {
+            "description": "What the one-time codes of a login are made from",
+            "type": "string"
           },
           "value": {
             "type": "string"
@@ -19902,9 +19973,7 @@
           },
           "kind": {
             "enum": [
-              "password",
-              "otp",
-              "passkey",
+              "login",
               "key",
               "variable",
               "persona",
@@ -19929,8 +19998,24 @@
       "StashSummary": {
         "additionalProperties": false,
         "properties": {
+          "access": {
+            "description": "Who may use it: only the owner, others after asking the owner every time, or agents and skills too",
+            "enum": [
+              "me",
+              "ask",
+              "all"
+            ],
+            "type": "string"
+          },
           "by": {
             "$ref": "#/components/schemas/StashActor"
+          },
+          "code": {
+            "description": "A login that makes one-time codes",
+            "type": "boolean"
+          },
+          "email": {
+            "type": "string"
           },
           "id": {
             "type": "string"
@@ -19940,9 +20025,7 @@
           },
           "kind": {
             "enum": [
-              "password",
-              "otp",
-              "passkey",
+              "login",
               "key",
               "variable",
               "persona",
@@ -19952,6 +20035,15 @@
           },
           "name": {
             "type": "string"
+          },
+          "passkeys": {
+            "description": "How many passkeys the login has",
+            "format": "int64",
+            "type": "integer"
+          },
+          "password": {
+            "description": "A login that has a password",
+            "type": "boolean"
           },
           "slug": {
             "type": "string"
@@ -19969,6 +20061,10 @@
           "kind",
           "name",
           "slug",
+          "access",
+          "password",
+          "code",
+          "passkeys",
           "isRef",
           "by",
           "updatedAt"
@@ -46422,13 +46518,27 @@
             "name": "kind",
             "schema": {
               "enum": [
-                "password",
-                "otp",
-                "passkey",
+                "login",
                 "key",
                 "variable",
                 "persona",
                 "card",
+                ""
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only logins that have one",
+            "explode": false,
+            "in": "query",
+            "name": "holds",
+            "schema": {
+              "description": "Only logins that have one",
+              "enum": [
+                "password",
+                "code",
+                "passkey",
                 ""
               ],
               "type": "string"

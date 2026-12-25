@@ -18,7 +18,7 @@ func (s *Service) Key(ctx context.Context, sl Slot, field string) (string, error
 		return "", ErrStorage
 	}
 	fields := []string{field}
-	if !ok || !readable(b, "skills") || !b.Covers(fields) {
+	if !ok || b.Access == vault.AccessMe || b.Kind == vault.KindLogin && b.Access != vault.AccessAll || !b.Covers(fields) {
 		return "", ErrNoKey
 	}
 	src := sourcesOf(b.ID, fields)[field]

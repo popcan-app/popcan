@@ -88,10 +88,11 @@ func TestPrivateEntryHasNoReaders(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		r := e.Meta.Readers
-		never := r.Skills == "never" && r.Agents == "never" && r.MCP == "never"
-		if never != private {
-			t.Fatalf("private=%v readers %+v", private, r)
+		if e.Access != vault.AccessMe {
+			t.Fatalf("private=%v access %s", private, e.Access)
+		}
+		if l, err := v.List(t.Context(), "", "", "", "", "", 0); err != nil || len(l.Items) != 0 || l.Total != 0 || v.Count(t.Context()) != 0 {
+			t.Fatalf("Popcan's own entry is in the list: %+v %v", l, err)
 		}
 	}
 }
@@ -117,8 +118,8 @@ func TestActorAndInPlaceUpdate(t *testing.T) {
 		t.Fatal(err)
 	}
 	e, _ = v.Get(ctx, id)
-	if e.By.Kind != "skill" || e.Meta.Readers.Skills != "never" || e.Meta.Readers.MCP != "never" {
-		t.Fatalf("update in place %+v %+v", e.By, e.Meta.Readers)
+	if e.By.Kind != "skill" || e.Access != vault.AccessMe {
+		t.Fatalf("update in place %+v %+v", e.By, e.Access)
 	}
 	if got, _ := s.Value(ctx, id, "wallet"); got != "v2" {
 		t.Fatal("not overwritten")

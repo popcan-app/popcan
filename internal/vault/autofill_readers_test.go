@@ -11,15 +11,21 @@ func TestAutofillKeepsToTheReaders(t *testing.T) {
 	ctx := t.Context()
 	s, _, _ := newSvc(t)
 	pw := "s3cret-value"
-	e, err := s.Create(ctx, StashInput{Kind: KindPassword, Name: "Example", Value: &pw, Apps: []string{"com.example"}, Meta: &StashMeta{Readers: StashReaders{Skills: "never", Agents: "always", MCP: "ask"}}}, you)
+	e, err := s.Create(ctx, StashInput{Kind: KindLogin, Name: "Example", Value: &pw, Apps: []string{"com.example"}, Access: AccessAsk}, you)
 	if err != nil {
 		t.Fatal(err)
 	}
 	agent := StashActor{Kind: "agent", Name: "Helper"}
-	for _, by := range [][]StashActor{nil, {{Kind: "mcp"}}, {{Kind: "skill"}}, {{Kind: "task"}}, {agent, {Kind: "mcp"}}} {
-		if got, err := s.AutofillReveal(ctx, e.ID, by); !errors.Is(err, ErrClosed) || got.Password != "" {
+	for _, by := range [][]StashActor{nil, {{Kind: "mcp"}}, {{Kind: "skill"}}, {{Kind: "task"}}, {agent}, {you, agent}} {
+		if got, err := s.AutofillReveal(ctx, e.ID, AutofillWant{}, by); !errors.Is(err, ErrClosed) || got.Password != "" {
 			t.Fatalf("%+v: err=%v", by, err)
 		}
+	}
+	if _, err := s.Update(ctx, e.ID, StashInput{Name: "Example", Apps: e.Apps, Access: AccessAll}, you); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AutofillReveal(ctx, e.ID, AutofillWant{}, []StashActor{agent, {Kind: "stranger"}}); !errors.Is(err, ErrClosed) {
+		t.Fatalf("a stranger: %v", err)
 	}
 	filled := func() (n int) {
 		if err := s.AutofillFilled(ctx, s.now().Add(-time.Hour), func(v string, _ time.Time) {
@@ -35,7 +41,7 @@ func TestAutofillKeepsToTheReaders(t *testing.T) {
 	if filled() != 0 {
 		t.Fatal("a refused fill counts as one")
 	}
-	if got, err := s.AutofillReveal(ctx, e.ID, []StashActor{agent}); err != nil || got.Password != pw {
+	if got, err := s.AutofillReveal(ctx, e.ID, AutofillWant{}, []StashActor{agent}); err != nil || got.Password != pw {
 		t.Fatalf("an open entry was refused: %v", err)
 	}
 	got, err := s.Get(ctx, e.ID)

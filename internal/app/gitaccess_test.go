@@ -192,8 +192,8 @@ func TestGitAccess(t *testing.T) {
 	if out, err := s.Output("git-upload-pack '" + st.Path + "'"); err != nil || !strings.Contains(string(out), "refs/heads/main") {
 		t.Errorf("%q %v", out, err)
 	}
-	if secrets := e.get(e.owner, "/api/v1/stash"); !strings.Contains(secrets, "Git over SSH, host key") {
-		t.Error("the host key is not in the Stash")
+	if secrets := e.get(e.owner, "/api/v1/stash"); strings.Contains(secrets, "Git over SSH, host key") {
+		t.Error("a key of Popcan itself is in the owner's list")
 	}
 	if code, _ := e.send(e.owner, http.MethodDelete, "/api/v1/git-access/keys/"+added.ID, ""); code >= 300 {
 		t.Error(code)

@@ -1,6 +1,7 @@
 package vault
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/base64"
@@ -39,16 +40,14 @@ var (
 type Kind string
 
 const (
-	KindPassword Kind = "password"
-	KindOTP      Kind = "otp"
-	KindPasskey  Kind = "passkey"
+	KindLogin    Kind = "login"
 	KindKey      Kind = "key"
 	KindVariable Kind = "variable"
 	KindPersona  Kind = "persona"
 	KindCard     Kind = "card"
 )
 
-var Kinds = []Kind{KindPassword, KindOTP, KindPasskey, KindKey, KindVariable, KindPersona, KindCard}
+var Kinds = []Kind{KindLogin, KindKey, KindVariable, KindPersona, KindCard}
 
 const (
 	maxEntries  = 10_000
@@ -82,23 +81,18 @@ type StashCard struct {
 }
 
 type StashMeta struct {
-	Card    *StashCard   `json:"card,omitempty"`
-	Fields  []StashField `json:"fields,omitempty"`
-	Readers StashReaders `json:"readers"`
-}
-
-type StashReaders struct {
-	Skills string `json:"skills" enum:"bound,always,never"`
-	Agents string `json:"agents" enum:"ask,always,never"`
-	MCP    string `json:"mcp" enum:"ask,always,never"`
+	Card   *StashCard   `json:"card,omitempty"`
+	Fields []StashField `json:"fields,omitempty"`
 }
 
 type secret struct {
-	Value   string        `json:"value"`
+	Value string `json:"value"`
+	// Seed makes the codes of a login; SeedRef is a reference to it instead.
+	Seed    string        `json:"seed,omitempty"`
+	SeedRef string        `json:"seedRef,omitempty"`
 	CVC     string        `json:"cvc,omitempty"`
 	Fields  []StashField  `json:"fields,omitempty"`
 	Persona *StashPersona `json:"persona,omitempty"`
-	Passkey *passkeyData  `json:"passkey,omitempty"`
 }
 
 type StashActor struct {
@@ -108,10 +102,15 @@ type StashActor struct {
 
 type StashSummary struct {
 	ID        string     `json:"id"`
-	Kind      Kind       `json:"kind" enum:"password,otp,passkey,key,variable,persona,card"`
+	Kind      Kind       `json:"kind" enum:"login,key,variable,persona,card"`
 	Name      string     `json:"name"`
 	Slug      string     `json:"slug"`
 	Username  string     `json:"username,omitempty"`
+	Email     string     `json:"email,omitempty"`
+	Access    Access     `json:"access" enum:"me,ask,all" doc:"Who may use it: only the owner, others after asking the owner every time, or agents and skills too"`
+	Password  bool       `json:"password" doc:"A login that has a password"`
+	Code      bool       `json:"code" doc:"A login that makes one-time codes"`
+	Passkeys  int        `json:"passkeys" doc:"How many passkeys the login has"`
 	IsRef     bool       `json:"isRef"`
 	By        StashActor `json:"by"`
 	UpdatedAt int64      `json:"updatedAt"`
@@ -127,22 +126,25 @@ type StashChange struct {
 
 type StashEntry struct {
 	StashSummary
-	Version  int64         `json:"version" doc:"Goes up with every change; a change names the version it was made to"`
-	Note     string        `json:"note"`
-	Ref      string        `json:"ref,omitempty"`
-	Meta     StashMeta     `json:"meta"`
-	Sites    []string      `json:"sites"`
-	Apps     []string      `json:"apps"`
-	History  []StashChange `json:"history"`
-	Changes  int           `json:"changes"`
-	Snippet  string        `json:"snippet"`
-	Created  int64         `json:"createdAt"`
-	HasValue bool          `json:"hasValue"`
-	Persona  *StashPersona `json:"persona,omitempty" doc:"Sensitive values are blank"`
+	Version  int64          `json:"version" doc:"Goes up with every change; a change names the version it was made to"`
+	Note     string         `json:"note"`
+	Ref      string         `json:"ref,omitempty"`
+	CodeRef  string         `json:"codeRef,omitempty"`
+	Keys     []StashPasskey `json:"keys" doc:"The passkeys of a login, oldest first"`
+	Meta     StashMeta      `json:"meta"`
+	Sites    []string       `json:"sites"`
+	Apps     []string       `json:"apps"`
+	History  []StashChange  `json:"history"`
+	Changes  int            `json:"changes"`
+	Snippet  string         `json:"snippet"`
+	Created  int64          `json:"createdAt"`
+	HasValue bool           `json:"hasValue"`
+	Persona  *StashPersona  `json:"persona,omitempty" doc:"Sensitive values are blank"`
 }
 
 type StashSecret struct {
 	Value    string        `json:"value"`
+	Seed     string        `json:"seed,omitempty" doc:"What the one-time codes of a login are made from"`
 	CVC      string        `json:"cvc,omitempty"`
 	Fields   []StashField  `json:"fields,omitempty"`
 	Persona  *StashPersona `json:"persona,omitempty"`
@@ -151,11 +153,14 @@ type StashSecret struct {
 }
 
 type StashInput struct {
-	Kind     Kind          `json:"kind" enum:"password,otp,passkey,key,variable,persona,card"`
+	Kind     Kind          `json:"kind" enum:"login,key,variable,persona,card"`
 	Name     string        `json:"name" maxLength:"200"`
 	Slug     string        `json:"slug,omitempty" maxLength:"64"`
 	Username string        `json:"username,omitempty" maxLength:"300"`
+	Email    string        `json:"email,omitempty" maxLength:"300"`
+	Access   Access        `json:"access,omitempty" enum:"me,ask,all" doc:"Who may use it; ask for a new entry and unchanged for a stored one when left out"`
 	Value    *string       `json:"value,omitempty" maxLength:"16384"`
+	Seed     *string       `json:"seed,omitempty" maxLength:"2048" doc:"For the one-time codes of a login: the key or otpauth address a site shows; empty takes it off"`
 	CVC      *string       `json:"cvc,omitempty" maxLength:"8"`
 	Fields   []StashField  `json:"fields,omitempty" maxItems:"32"`
 	Persona  *StashPersona `json:"persona,omitempty"`
@@ -166,6 +171,10 @@ type StashInput struct {
 
 	// Literal keeps a value that looks like a reference as it is.
 	Literal bool `json:"-"`
+	// Own is an entry of a part of Popcan, which stays out of the owner's list.
+	Own bool `json:"-"`
+	// NoClients keeps connected clients asking although agents and skills need not: nobody said yes to a client.
+	NoClients bool `json:"-"`
 	// Version is the one a change was made to; 0 is whichever is stored.
 	Version int64 `json:"-"`
 }
@@ -176,6 +185,31 @@ type StashEdit struct {
 }
 
 func (in StashInput) isRef() bool { return in.Value != nil && !in.Literal && IsRef(*in.Value) }
+
+// setSeed puts what makes the codes of a login into its secret.
+func (in StashInput) setSeed(sec *secret, by StashActor) error {
+	if in.Seed == nil {
+		return nil
+	}
+	sec.Seed, sec.SeedRef = "", ""
+	switch {
+	case *in.Seed == "":
+	case !in.Literal && IsRef(*in.Seed):
+		if by.Kind != byOwner {
+			return ErrOwner
+		}
+		if !validRef(*in.Seed) {
+			return ErrInvalid
+		}
+		sec.SeedRef = *in.Seed
+	default:
+		if _, err := totp.ParseSecret(*in.Seed); err != nil {
+			return ErrInvalid
+		}
+		sec.Seed = *in.Seed
+	}
+	return nil
+}
 
 const byOwner, byClient = "you", "mcp"
 
@@ -353,14 +387,14 @@ func cleanFields(in []StashField) []StashField {
 	return out
 }
 
-func snippet(kind Kind, slug string) string {
-	switch kind {
-	case KindPersona:
+func snippet(kind Kind, slug string, code bool) string {
+	switch {
+	case kind == KindPersona:
 		return `const to = await vault.persona("` + slug + `")`
-	case KindCard:
+	case kind == KindCard:
 		return `const card = await vault.card("` + slug + `")`
-	case KindOTP:
-		return `const code = await vault.otp("` + slug + `")`
+	case kind == KindLogin && code:
+		return `const { code } = await codes.totp("` + slug + `")`
 	}
 	return `const value = await vault.get("` + slug + `")`
 }
@@ -441,8 +475,20 @@ func (s *Service) create(ctx context.Context, q *db.Queries, in StashInput, by S
 	if in.CVC != nil {
 		sec.CVC = textcap.Line(*in.CVC, 8)
 	}
+	if in.Kind == KindLogin {
+		if err := in.setSeed(&sec, by); err != nil {
+			return "", err
+		}
+	}
 	if err := s.checkValue(in.Kind, sec.Value, ref); err != nil {
 		return "", err
+	}
+	access := cmp.Or(in.Access, AccessAsk)
+	if !access.valid() {
+		return "", ErrInvalid
+	}
+	if in.Own {
+		access = AccessMe
 	}
 	if in.Kind == KindCard && ref == "" && sec.Value != "" {
 		sec.Value, _ = cardDigits(sec.Value)
@@ -459,8 +505,9 @@ func (s *Service) create(ctx context.Context, q *db.Queries, in StashInput, by S
 	meta := cardFromNumber(normalizeMeta(in.Meta, in.Kind), sec.Value)
 	now := s.now().Unix()
 	if err := q.StashInsert(ctx, db.StashInsertParams{
-		ID: id, Kind: string(in.Kind), Name: name, Slug: slug, Username: textcap.Line(in.Username, 300),
-		Note: textcap.Clean(in.Note, 2000), Sealed: sealed, Ref: ref, Meta: jsonOf(meta),
+		ID: id, Kind: string(in.Kind), Name: name, Slug: slug, Username: textcap.Line(in.Username, 300), Email: textcap.Line(in.Email, 300),
+		Note: textcap.Clean(in.Note, 2000), Sealed: sealed, Ref: ref, Meta: jsonOf(meta), Access: string(access), Own: b2i(in.Own), NoClients: b2i(in.NoClients),
+		HasPassword: b2i(in.Kind == KindLogin && sec.hasValue(ref)), HasCode: b2i(sec.hasSeed()),
 		Sites: jsonOf(cleanList(in.Sites, maxBindings)), Apps: jsonOf(apps),
 		Devices: "[]", ByKind: by.Kind, ByName: by.Name, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
@@ -475,11 +522,6 @@ func (s *Service) checkValue(kind Kind, value, ref string) error {
 	}
 	if kind == KindCard && ref == "" && value != "" {
 		if _, ok := cardDigits(value); !ok {
-			return ErrInvalid
-		}
-	}
-	if kind == KindOTP && ref == "" {
-		if _, err := totp.ParseSecret(value); err != nil {
 			return ErrInvalid
 		}
 	}
@@ -503,15 +545,6 @@ func normalizeMeta(m *StashMeta, kind Kind) StashMeta {
 		out.Card = nil
 	}
 	out.Fields = nil
-	pick := func(v, def string, allowed ...string) string {
-		if slices.Contains(allowed, v) {
-			return v
-		}
-		return def
-	}
-	out.Readers.Skills = pick(out.Readers.Skills, "bound", "bound", "always", "never")
-	out.Readers.Agents = pick(out.Readers.Agents, "ask", "ask", "always", "never")
-	out.Readers.MCP = pick(out.Readers.MCP, "never", "ask", "always", "never")
 	return out
 }
 
@@ -557,7 +590,8 @@ func (s *Service) history(ctx context.Context, q *db.Queries, id string, by Stas
 
 func summaryOf(r db.StashListRow) StashSummary {
 	return StashSummary{
-		ID: r.ID, Kind: Kind(r.Kind), Name: r.Name, Slug: r.Slug, Username: r.Username, IsRef: r.Ref != "",
+		ID: r.ID, Kind: kindOf(r.Kind), Name: r.Name, Slug: r.Slug, Username: r.Username, Email: r.Email, Access: Access(r.Access),
+		Password: r.HasPassword == 1, Code: r.HasCode == 1, Passkeys: int(r.Passkeys), IsRef: r.Ref != "",
 		By: StashActor{Kind: r.ByKind, Name: r.ByName}, UpdatedAt: r.UpdatedAt,
 	}
 }
@@ -565,7 +599,7 @@ func summaryOf(r db.StashListRow) StashSummary {
 type StashListResult struct {
 	Items  []StashSummary `json:"items"`
 	Next   string         `json:"next,omitempty"`
-	Counts map[string]int `json:"counts"`
+	Counts map[string]int `json:"counts" doc:"How many there are of each kind, and of logins with a password, a code or a passkey"`
 	Total  int            `json:"total"`
 }
 
@@ -588,8 +622,11 @@ func decodeCursor(c string) (string, string, bool) {
 	return string(b), id, true
 }
 
-func (s *Service) List(ctx context.Context, kind, q, app, cursor string, limit int) (StashListResult, error) {
+func (s *Service) List(ctx context.Context, kind, holds, q, app, cursor string, limit int) (StashListResult, error) {
 	if kind != "" && !validKind(Kind(kind)) {
+		return StashListResult{}, ErrInvalid
+	}
+	if holds != "" && !slices.Contains([]string{PartPassword, PartCode, partPasskey}, holds) {
 		return StashListResult{}, ErrInvalid
 	}
 	afterName, afterID, ok := decodeCursor(cursor)
@@ -597,7 +634,7 @@ func (s *Service) List(ctx context.Context, kind, q, app, cursor string, limit i
 		return StashListResult{}, ErrInvalid
 	}
 	lim := page.Limit(limit)
-	rows, err := s.st.Q.StashList(ctx, db.StashListParams{Kind: kind, Q: textcap.Line(q, 100), App: textcap.Line(app, 255), AfterName: afterName, AfterID: afterID, Lim: int64(lim) + 1})
+	rows, err := s.st.Q.StashList(ctx, db.StashListParams{Kind: kind, Holds: holds, Q: textcap.Line(q, 100), App: textcap.Line(app, 255), AfterName: afterName, AfterID: afterID, Lim: int64(lim) + 1})
 	if err != nil {
 		return StashListResult{}, err
 	}
@@ -617,6 +654,11 @@ func (s *Service) List(ctx context.Context, kind, q, app, cursor string, limit i
 		res.Counts[c.Kind] = int(c.N)
 		res.Total += int(c.N)
 	}
+	held, err := s.st.Q.StashHeldCounts(ctx)
+	if err != nil {
+		return StashListResult{}, err
+	}
+	res.Counts[PartPassword], res.Counts[PartCode], res.Counts[partPasskey] = int(held.Passwords), int(held.Codes), int(held.Keyed)
 	return res, nil
 }
 
@@ -634,16 +676,20 @@ func (s *Service) Get(ctx context.Context, id string) (StashEntry, error) {
 		return StashEntry{}, err
 	}
 	e := StashEntry{
-		StashSummary: summaryOf(db.StashListRow{ID: r.ID, Kind: r.Kind, Name: r.Name, Slug: r.Slug, Username: r.Username, Ref: r.Ref, ByKind: r.ByKind, ByName: r.ByName, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}),
+		StashSummary: summaryOf(rowOf(r)),
 		Version:      r.Version,
 		Note:         r.Note, Ref: r.Ref, Sites: []string{}, Apps: []string{}, Created: r.CreatedAt,
-		Snippet: snippet(Kind(r.Kind), r.Slug), History: []StashChange{},
+		Snippet: snippet(kindOf(r.Kind), r.Slug, r.HasCode == 1), History: []StashChange{},
+	}
+	if e.Keys, err = s.passkeysOf(ctx, r.ID); err != nil {
+		return StashEntry{}, err
 	}
 	_ = json.Unmarshal([]byte(r.Meta), &e.Meta)
 	_ = json.Unmarshal([]byte(r.Sites), &e.Sites)
 	_ = json.Unmarshal([]byte(r.Apps), &e.Apps)
 	if sec, err := s.openSecret(r.ID, r.Sealed); err == nil {
-		e.HasValue = sec.Value != "" || r.Ref != ""
+		e.HasValue = sec.hasValue(r.Ref) || sec.hasSeed()
+		e.CodeRef = sec.SeedRef
 		for _, f := range sec.Fields {
 			if f.Secret {
 				f.Value = ""
@@ -716,6 +762,17 @@ func (s *Service) Update(ctx context.Context, id string, in StashInput, by Stash
 		if in.CVC != nil {
 			sec.CVC = textcap.Line(*in.CVC, 8)
 		}
+		oldSeedRef := sec.SeedRef
+		if r.Kind == string(KindLogin) && in.Seed != nil {
+			if err := in.setSeed(&sec, by); err != nil {
+				return err
+			}
+			change, summary = "value", "Value changed"
+		}
+		access := cmp.Or(in.Access, Access(r.Access))
+		if !access.valid() {
+			return ErrInvalid
+		}
 		if in.Fields != nil {
 			merged := cleanFields(in.Fields)
 			for i, f := range merged {
@@ -752,7 +809,7 @@ func (s *Service) Update(ctx context.Context, id string, in StashInput, by Stash
 			return err
 		}
 		sites, bound := jsonOf(cleanList(in.Sites, maxBindings)), jsonOf(apps)
-		if by.Kind != byOwner && !by.made(r) && (slug != r.Slug || ref != r.Ref || sites != r.Sites || bound != r.Apps || !sameRules(meta, r)) {
+		if by.Kind != byOwner && !by.made(r) && (slug != r.Slug || ref != r.Ref || sec.SeedRef != oldSeedRef || string(access) != r.Access || sites != r.Sites || bound != r.Apps || !sameRules(meta, r)) {
 			return ErrOwner
 		}
 		madeBy := StashActor{Kind: r.ByKind, Name: r.ByName}
@@ -765,11 +822,16 @@ func (s *Service) Update(ctx context.Context, id string, in StashInput, by Stash
 			meta = jsonOf(cardFromNumber(m, sec.Value))
 		}
 		if err := q.StashUpdate(ctx, db.StashUpdateParams{
-			Name: name, Slug: slug, Username: textcap.Line(in.Username, 300), Note: textcap.Clean(in.Note, 2000), Sealed: sealed, Ref: ref,
-			Meta: meta, Sites: sites, Apps: bound,
+			Name: name, Slug: slug, Username: textcap.Line(in.Username, 300), Email: textcap.Line(in.Email, 300), Note: textcap.Clean(in.Note, 2000), Sealed: sealed, Ref: ref,
+			Meta: meta, Access: string(access), HasPassword: b2i(r.Kind == string(KindLogin) && sec.hasValue(ref)), HasCode: b2i(sec.hasSeed()), Sites: sites, Apps: bound,
 			Devices: "[]", ByKind: madeBy.Kind, ByName: madeBy.Name, UpdatedAt: s.now().Unix(), ID: id,
 		}); err != nil {
 			return err
+		}
+		if string(access) != r.Access && by.Kind == byOwner {
+			if err := q.StashAllowClients(ctx, id); err != nil {
+				return err
+			}
 		}
 		return s.history(ctx, q, id, by, change, summary)
 	})
@@ -794,7 +856,7 @@ func (s *Service) DeleteBy(ctx context.Context, id string, by StashActor) error 
 		if err != nil {
 			return err
 		}
-		if !by.made(r) || r.Kind == string(KindPasskey) {
+		if !by.made(r) || r.Passkeys > 0 {
 			return ErrOwner
 		}
 	}
@@ -810,7 +872,7 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 	if n == 0 {
 		return ErrNotFound
 	}
-	if row.Kind == string(KindPasskey) {
+	if row.Passkeys > 0 {
 		s.notifyPasskey()
 	}
 	return nil
@@ -825,14 +887,23 @@ func (s *Service) Reveal(ctx context.Context, id string, by StashActor) (StashSe
 	if err != nil {
 		return StashSecret{}, err
 	}
-	out := StashSecret{Value: sec.Value, CVC: sec.CVC, Fields: sec.Fields, Persona: sec.Persona, Ref: r.Ref, Resolved: r.Ref == ""}
+	out := StashSecret{Value: sec.Value, Seed: sec.Seed, CVC: sec.CVC, Fields: sec.Fields, Persona: sec.Persona, Ref: r.Ref, Resolved: true}
 	if out.Fields == nil {
 		out.Fields = []StashField{}
 	}
-	if r.Ref != "" {
-		if v, err := s.resolve(r.Ref); err == nil {
-			out.Value, out.Resolved = v, true
+	for _, x := range []struct {
+		ref string
+		to  *string
+	}{{r.Ref, &out.Value}, {sec.SeedRef, &out.Seed}} {
+		if x.ref == "" {
+			continue
 		}
+		v, err := s.resolve(x.ref)
+		if err != nil {
+			out.Resolved = false
+			continue
+		}
+		*x.to = v
 	}
 	_ = s.history(ctx, s.st.Q, id, by, "reveal", "Revealed in the panel")
 	return out, nil
@@ -849,16 +920,21 @@ func (s *Service) OTP(ctx context.Context, id string) (StashOTP, error) {
 	if err != nil {
 		return StashOTP{}, err
 	}
-	if r.Kind != string(KindOTP) {
+	return s.codeOf(r)
+}
+
+// codeOf makes the current code of a login and opens nothing else of it.
+func (s *Service) codeOf(r db.StashEntry) (StashOTP, error) {
+	if r.HasCode != 1 {
 		return StashOTP{}, ErrInvalid
 	}
 	sec, err := s.openSecret(r.ID, r.Sealed)
 	if err != nil {
 		return StashOTP{}, err
 	}
-	seed := sec.Value
-	if r.Ref != "" {
-		if seed, err = s.resolve(r.Ref); err != nil {
+	seed := sec.Seed
+	if sec.SeedRef != "" {
+		if seed, err = s.resolve(sec.SeedRef); err != nil {
 			return StashOTP{}, err
 		}
 	}
@@ -870,19 +946,20 @@ func (s *Service) OTP(ctx context.Context, id string) (StashOTP, error) {
 	return StashOTP{Code: code, IssuedAt: issued.Unix(), Period: totp.Period}, nil
 }
 
-// OTPBySlug is the current code of an OTP entry, recorded in its history as read by by.
+// OTPBySlug is the current code of a login for a skill that may use only its code. Nothing else of the login leaves, and
+// the read is recorded in its history.
 func (s *Service) OTPBySlug(ctx context.Context, slug string, by StashActor) (StashOTP, error) {
 	r, err := s.st.Q.StashBySlug(ctx, slug)
-	if errors.Is(err, sql.ErrNoRows) {
+	if errors.Is(err, sql.ErrNoRows) || err == nil && r.Own == 1 {
 		return StashOTP{}, ErrNotFound
 	}
 	if err != nil {
 		return StashOTP{}, err
 	}
-	if r.Kind != string(KindOTP) {
-		return StashOTP{}, ErrInvalid
+	if by.Kind != byOwner && r.Access == string(AccessMe) {
+		return StashOTP{}, ErrClosed
 	}
-	out, err := s.OTP(ctx, r.ID)
+	out, err := s.codeOf(r)
 	if err != nil {
 		return StashOTP{}, err
 	}
@@ -942,13 +1019,6 @@ func (s *Service) valueOf(r db.StashEntry) (string, error) {
 	if r.Kind == string(KindPersona) && sec.Persona != nil {
 		v = jsonOf(sec.Persona)
 	}
-	if r.Kind == string(KindOTP) {
-		b, err := totp.ParseSecret(v)
-		if err != nil {
-			return "", ErrInvalid
-		}
-		v, _ = totp.Code(b, s.now())
-	}
 	return v, nil
 }
 
@@ -966,9 +1036,12 @@ func (s *Service) Import(ctx context.Context, data []byte, by StashActor) (Stash
 	err = s.st.Tx(ctx, func(q *db.Queries) error {
 		for _, l := range res.Logins {
 			pw := l.Password
-			in := StashInput{Kind: KindPassword, Name: l.Name, Username: l.Username, Value: &pw, Note: l.Note, Literal: true}
+			in := StashInput{Kind: KindLogin, Name: l.Name, Username: l.Username, Value: &pw, Note: l.Note, Access: AccessAsk, Literal: true}
 			if h := csvimport.Host(l.URL); h != "" {
 				in.Sites = []string{h}
+			}
+			if _, err := totp.ParseSecret(l.TOTP); err == nil && l.TOTP != "" {
+				in.Seed = &l.TOTP
 			}
 			if _, err := s.create(ctx, q, in, by); err != nil {
 				if errors.Is(err, ErrFull) {
@@ -978,13 +1051,6 @@ func (s *Service) Import(ctx context.Context, data []byte, by StashActor) (Stash
 				continue
 			}
 			out.Imported++
-			if l.TOTP != "" {
-				seed := l.TOTP
-				oin := StashInput{Kind: KindOTP, Name: l.Name + " 2FA", Username: l.Username, Value: &seed, Sites: in.Sites, Literal: true}
-				if _, err := s.create(ctx, q, oin, by); err == nil {
-					out.Imported++
-				}
-			}
 		}
 		return nil
 	})
@@ -992,7 +1058,7 @@ func (s *Service) Import(ctx context.Context, data []byte, by StashActor) (Stash
 }
 
 func (s *Service) Count(ctx context.Context) int {
-	n, _ := s.st.Q.StashCount(ctx)
+	n, _ := s.st.Q.StashListed(ctx)
 	return int(n)
 }
 
@@ -1043,8 +1109,8 @@ func (s *Service) Duplicate(ctx context.Context, id string, by StashActor) (Stas
 		}
 		now := s.now().Unix()
 		if err := q.StashInsert(ctx, db.StashInsertParams{
-			ID: newID, Kind: r.Kind, Name: textcap.Line(r.Name+" copy", 200), Slug: slug, Username: r.Username, Note: r.Note,
-			Sealed: sealed, Ref: r.Ref, Meta: r.Meta, Sites: r.Sites, Apps: r.Apps, Devices: "[]",
+			ID: newID, Kind: r.Kind, Name: textcap.Line(r.Name+" copy", 200), Slug: slug, Username: r.Username, Email: r.Email, Note: r.Note,
+			Sealed: sealed, Ref: r.Ref, Meta: r.Meta, Access: r.Access, NoClients: r.NoClients, HasPassword: r.HasPassword, HasCode: r.HasCode, Sites: r.Sites, Apps: r.Apps, Devices: "[]",
 			ByKind: by.Kind, ByName: by.Name, CreatedAt: now, UpdatedAt: now,
 		}); err != nil {
 			return err

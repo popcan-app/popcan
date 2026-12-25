@@ -40,7 +40,7 @@ func pubFromSPKI(t *testing.T, spki []byte) *ecdsa.PublicKey {
 func TestPasskeyCreateAndSign(t *testing.T) {
 	ctx := context.Background()
 	s, _, _ := newSvc(t)
-	res, err := s.CreatePasskey(ctx, createReq("example.com", algES256), you)
+	res, err := s.CreatePasskey(ctx, createReq("example.com", algES256), "", you)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +92,7 @@ func signCount(t *testing.T, authData []byte) uint32 {
 func TestPasskeySignForeignOrigin(t *testing.T) {
 	ctx := context.Background()
 	s, _, _ := newSvc(t)
-	res, err := s.CreatePasskey(ctx, createReq("example.com", algES256), you)
+	res, err := s.CreatePasskey(ctx, createReq("example.com", algES256), "", you)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +105,7 @@ func TestPasskeySignForeignOrigin(t *testing.T) {
 func TestPasskeySignUnknownCredential(t *testing.T) {
 	ctx := context.Background()
 	s, _, _ := newSvc(t)
-	if _, err := s.CreatePasskey(ctx, createReq("example.com", algES256), you); err != nil {
+	if _, err := s.CreatePasskey(ctx, createReq("example.com", algES256), "", you); err != nil {
 		t.Fatal(err)
 	}
 	hash := sha256.Sum256([]byte("x"))
@@ -119,7 +119,7 @@ func TestPasskeySignUnknownCredential(t *testing.T) {
 func TestPasskeySignAmbiguousDiscoverable(t *testing.T) {
 	ctx := context.Background()
 	s, _, _ := newSvc(t)
-	if _, err := s.CreatePasskey(ctx, createReq("example.com", algES256), you); err != nil {
+	if _, err := s.CreatePasskey(ctx, createReq("example.com", algES256), "", you); err != nil {
 		t.Fatal(err)
 	}
 	hash := sha256.Sum256([]byte("discoverable"))
@@ -128,7 +128,7 @@ func TestPasskeySignAmbiguousDiscoverable(t *testing.T) {
 	}
 	second := createReq("example.com", algES256)
 	second.User.ID = "c2Vjb25kLWFjY291bnQ"
-	if _, err := s.CreatePasskey(ctx, second, you); err != nil {
+	if _, err := s.CreatePasskey(ctx, second, "", you); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.SignPasskey(ctx, "", "example.com", hash[:], you); !errors.Is(err, ErrNotFound) {
@@ -146,13 +146,13 @@ func TestPasskeySignAmbiguousDiscoverable(t *testing.T) {
 func TestPasskeyCreateExcluded(t *testing.T) {
 	ctx := context.Background()
 	s, _, _ := newSvc(t)
-	res, err := s.CreatePasskey(ctx, createReq("example.com", algES256), you)
+	res, err := s.CreatePasskey(ctx, createReq("example.com", algES256), "", you)
 	if err != nil {
 		t.Fatal(err)
 	}
 	req := createReq("example.com", algES256)
 	req.ExcludeCredentials = []deviceapi.CredentialDescriptor{{Type: "public-key", ID: res.CredentialID}}
-	if _, err := s.CreatePasskey(ctx, req, you); !errors.Is(err, ErrExcluded) {
+	if _, err := s.CreatePasskey(ctx, req, "", you); !errors.Is(err, ErrExcluded) {
 		t.Fatalf("excluded credential was re-registered: %v", err)
 	}
 }
@@ -160,7 +160,7 @@ func TestPasskeyCreateExcluded(t *testing.T) {
 func TestPasskeyCreateUnsupportedAlg(t *testing.T) {
 	ctx := context.Background()
 	s, _, _ := newSvc(t)
-	if _, err := s.CreatePasskey(ctx, createReq("example.com", -257), you); !errors.Is(err, ErrUnsupported) {
+	if _, err := s.CreatePasskey(ctx, createReq("example.com", -257), "", you); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("unsupported algorithm accepted: %v", err)
 	}
 }
@@ -170,7 +170,7 @@ func TestPasskeyDeleteKicksSync(t *testing.T) {
 	s, _, _ := newSvc(t)
 	kicked := 0
 	s.OnPasskeyChange(func() { kicked++ })
-	res, err := s.CreatePasskey(ctx, createReq("example.com", algES256), you)
+	res, err := s.CreatePasskey(ctx, createReq("example.com", algES256), "", you)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,7 +178,7 @@ func TestPasskeyDeleteKicksSync(t *testing.T) {
 	id := list[0]
 	_ = res
 	// Find the entry id via List, then delete it.
-	items, err := s.List(ctx, string(KindPasskey), "", "", "", 10)
+	items, err := s.List(ctx, string(KindLogin), partPasskey, "", "", "", 10)
 	if err != nil || len(items.Items) != 1 {
 		t.Fatalf("list items %+v err=%v", items, err)
 	}

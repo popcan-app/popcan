@@ -244,9 +244,8 @@ func TestSealedCodesInRealStash(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := e.Meta.Readers
-	if r.Skills != "never" || r.Agents != "never" || r.MCP != "never" {
-		t.Fatalf("readers %+v", r)
+	if e.Access != vault.AccessMe {
+		t.Fatalf("access %s", e.Access)
 	}
 	if e.By.Kind != "mcp" || e.By.Name != "tok_1" {
 		t.Fatalf("stash recorded %+v", e.By)
@@ -265,8 +264,8 @@ func TestSealedCodesInRealStash(t *testing.T) {
 	}
 	row, _ = s.st.Q.WalletGet(ctx, g.ID)
 	e, _ = v.Get(ctx, row.SecretID)
-	if e.By.Kind != "you" || e.Meta.Readers.Skills != "never" {
-		t.Fatalf("replacement %+v %+v", e.By, e.Meta.Readers)
+	if e.By.Kind != "you" || e.Access != vault.AccessMe {
+		t.Fatalf("replacement %+v %+v", e.By, e.Access)
 	}
 	if err := s.Delete(ctx, g.ID, owner); err != nil {
 		t.Fatal(err)

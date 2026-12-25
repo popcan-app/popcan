@@ -31,7 +31,7 @@ func mk(t *testing.T, s *vault.Service, in vault.StashInput) vault.StashEntry {
 
 func TestAutofillRecords(t *testing.T) {
 	s := newAutofillStash(t)
-	pw := mk(t, s, vault.StashInput{Kind: vault.KindPassword, Name: "Example", Username: "ada", Value: new("pw"), Sites: []string{"example.com"}, Apps: []string{"com.example", "com.example@2"}})
+	pw := mk(t, s, vault.StashInput{Kind: vault.KindLogin, Name: "Example", Username: "ada", Value: new("pw"), Sites: []string{"example.com"}, Apps: []string{"com.example", "com.example@2"}})
 	mk(t, s, vault.StashInput{Kind: vault.KindKey, Name: "Key", Value: new("k")})
 
 	recs, err := s.AutofillRecords(context.Background())
@@ -58,9 +58,9 @@ func TestAutofillRecords(t *testing.T) {
 func TestAutofillRecordsCertsScopedPerEntry(t *testing.T) {
 	s := newAutofillStash(t)
 	ctx := context.Background()
-	a := mk(t, s, vault.StashInput{Kind: vault.KindPassword, Name: "A", Value: new("pa"), Apps: []string{"com.a"}})
-	b := mk(t, s, vault.StashInput{Kind: vault.KindPassword, Name: "B", Value: new("pb"), Apps: []string{"com.b"}})
-	c := mk(t, s, vault.StashInput{Kind: vault.KindPassword, Name: "C", Value: new("pc"), Apps: []string{"com.c"}})
+	a := mk(t, s, vault.StashInput{Kind: vault.KindLogin, Name: "A", Value: new("pa"), Apps: []string{"com.a"}})
+	b := mk(t, s, vault.StashInput{Kind: vault.KindLogin, Name: "B", Value: new("pb"), Apps: []string{"com.b"}})
+	c := mk(t, s, vault.StashInput{Kind: vault.KindLogin, Name: "C", Value: new("pc"), Apps: []string{"com.c"}})
 	if err := s.AutofillBindCert(ctx, a.ID, "com.a", "CA"); err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +87,7 @@ func TestAutofillRecordsCertsScopedPerEntry(t *testing.T) {
 
 func TestAutofillBindCertIsOnceOnly(t *testing.T) {
 	s := newAutofillStash(t)
-	e := mk(t, s, vault.StashInput{Kind: vault.KindPassword, Name: "Example", Value: new("pw"), Apps: []string{"com.example"}})
+	e := mk(t, s, vault.StashInput{Kind: vault.KindLogin, Name: "Example", Value: new("pw"), Apps: []string{"com.example"}})
 	ctx := context.Background()
 	if err := s.AutofillBindCert(ctx, e.ID, "com.example", "CERT1"); err != nil {
 		t.Fatal(err)
@@ -111,19 +111,19 @@ func TestAutofillBindCertIsOnceOnly(t *testing.T) {
 func TestAutofillRevealPasswordAndOTP(t *testing.T) {
 	s := newAutofillStash(t)
 	ctx := context.Background()
-	pw := mk(t, s, vault.StashInput{Kind: vault.KindPassword, Name: "Example", Username: "ada", Value: new("s3cret")})
-	got, err := s.AutofillReveal(ctx, pw.ID, []vault.StashActor{{Kind: "you"}})
+	pw := mk(t, s, vault.StashInput{Kind: vault.KindLogin, Name: "Example", Username: "ada", Value: new("s3cret")})
+	got, err := s.AutofillReveal(ctx, pw.ID, vault.AutofillWant{}, []vault.StashActor{{Kind: "you"}})
 	if err != nil || got.Password != "s3cret" || got.Username != "ada" || got.OTP != "" {
 		t.Fatalf("password reveal %+v err=%v", got, err)
 	}
-	otp := mk(t, s, vault.StashInput{Kind: vault.KindOTP, Name: "2FA", Value: new("JBSWY3DPEHPK3PXP")})
-	got, err = s.AutofillReveal(ctx, otp.ID, []vault.StashActor{{Kind: "you"}})
+	otp := mk(t, s, vault.StashInput{Kind: vault.KindLogin, Name: "2FA", Seed: new("JBSWY3DPEHPK3PXP")})
+	got, err = s.AutofillReveal(ctx, otp.ID, vault.AutofillWant{}, []vault.StashActor{{Kind: "you"}})
 	if err != nil || got.OTP == "" || got.Password != "" {
 		t.Fatalf("otp reveal %+v err=%v", got, err)
 	}
 
 	key := mk(t, s, vault.StashInput{Kind: vault.KindKey, Name: "Key", Value: new("k")})
-	if _, err := s.AutofillReveal(ctx, key.ID, []vault.StashActor{{Kind: "you"}}); err == nil {
+	if _, err := s.AutofillReveal(ctx, key.ID, vault.AutofillWant{}, []vault.StashActor{{Kind: "you"}}); err == nil {
 		t.Fatal("only password and otp entries are fillable")
 	}
 }

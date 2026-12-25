@@ -48,7 +48,7 @@ INSERT INTO signin_pins (entry_id, package, signers) VALUES (?, ?, ?) ON CONFLIC
 
 -- name: StashBound :many
 SELECT * FROM stash_entries
-WHERE kind IN ('password', 'otp')
+WHERE kind = 'login' AND own = 0
   AND ((CAST(sqlc.arg(app) AS TEXT) != '' AND EXISTS (SELECT 1 FROM json_each(stash_entries.apps) WHERE json_each.value = sqlc.arg(app)))
     OR (CAST(sqlc.arg(site) AS TEXT) != '' AND EXISTS (SELECT 1 FROM json_each(stash_entries.sites) WHERE lower(json_each.value) = sqlc.arg(site))))
 ORDER BY updated_at DESC, id LIMIT 50;

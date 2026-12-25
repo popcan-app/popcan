@@ -10,10 +10,10 @@ agent-fill path (D-7) are not here.
 
 ## What it does
 
-- Answers `autofill.query` by matching the password and one-time-code entries in Stash and calling `autofill.offer`
+- Answers `autofill.query` by matching the logins in Stash and calling `autofill.offer`
   with each match's id, label and username. The offer carries no secret value.
 - Answers `autofill.get` (the user picked an entry) by resolving the picked entry and calling `autofill.respond` with
-  the username and the password or one-time code.
+  the username and what the form has fields for: the password, the one-time code or both.
 - Drops a pending request on `autofill.cancel`, on its TTL, or on `fleet.reconnected`.
 
 ## Matching
@@ -36,8 +36,8 @@ steer a match.
 ## While an agent uses the phone
 
 `Options.Driving` names everyone but the owner who may have a hand on the app: agents, skills, tasks and clients that hold
-a display it is on, or used one a moment ago. While there is one, only entries whose readers are open to all of them are
-offered, and the same is asked again when one is picked, for those of both moments. "Ask me each time" is not open: nobody
+a display it is on, or used one a moment ago. While there is one, only logins that all of them may use are
+offered, and the same is asked again when one is picked, for those of both moments. "Ask me every time" is not open: nobody
 is asked here, `credentials_request` does that. An app whose certificate is not known yet needs the owner's own tap. The
 fill is recorded under who used the phone, and `Options.Hide` gets every value before it goes out, so that screens,
 pictures and records of agents hide it, whoever filled it.

@@ -34,8 +34,17 @@ func (q *Queries) StashAddHistory(ctx context.Context, arg StashAddHistoryParams
 	return err
 }
 
+const stashAllowClients = `-- name: StashAllowClients :exec
+UPDATE stash_entries SET no_clients = 0 WHERE id = ?
+`
+
+func (q *Queries) StashAllowClients(ctx context.Context, id string) error {
+	_, err := q.db.ExecContext(ctx, stashAllowClients, id)
+	return err
+}
+
 const stashBySlug = `-- name: StashBySlug :one
-SELECT id, kind, name, slug, username, note, sealed, ref, meta, sites, apps, devices, by_kind, by_name, created_at, updated_at, version FROM stash_entries WHERE slug = ?
+SELECT id, kind, name, slug, username, note, sealed, ref, meta, sites, apps, devices, by_kind, by_name, created_at, updated_at, version, email, access, has_password, has_code, passkeys, own, no_clients FROM stash_entries WHERE slug = ?
 `
 
 func (q *Queries) StashBySlug(ctx context.Context, slug string) (StashEntry, error) {
@@ -59,6 +68,13 @@ func (q *Queries) StashBySlug(ctx context.Context, slug string) (StashEntry, err
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Version,
+		&i.Email,
+		&i.Access,
+		&i.HasPassword,
+		&i.HasCode,
+		&i.Passkeys,
+		&i.Own,
+		&i.NoClients,
 	)
 	return i, err
 }
@@ -74,6 +90,15 @@ func (q *Queries) StashCount(ctx context.Context) (int64, error) {
 	return count, err
 }
 
+const stashCountPasskeys = `-- name: StashCountPasskeys :exec
+UPDATE stash_entries SET passkeys = (SELECT COUNT(*) FROM stash_passkeys WHERE stash_passkeys.entry_id = stash_entries.id) WHERE stash_entries.id = ?
+`
+
+func (q *Queries) StashCountPasskeys(ctx context.Context, id string) error {
+	_, err := q.db.ExecContext(ctx, stashCountPasskeys, id)
+	return err
+}
+
 const stashDelete = `-- name: StashDelete :execrows
 DELETE FROM stash_entries WHERE id = ?
 `
@@ -87,7 +112,7 @@ func (q *Queries) StashDelete(ctx context.Context, id string) (int64, error) {
 }
 
 const stashGet = `-- name: StashGet :one
-SELECT id, kind, name, slug, username, note, sealed, ref, meta, sites, apps, devices, by_kind, by_name, created_at, updated_at, version FROM stash_entries WHERE id = ?
+SELECT id, kind, name, slug, username, note, sealed, ref, meta, sites, apps, devices, by_kind, by_name, created_at, updated_at, version, email, access, has_password, has_code, passkeys, own, no_clients FROM stash_entries WHERE id = ?
 `
 
 func (q *Queries) StashGet(ctx context.Context, id string) (StashEntry, error) {
@@ -111,7 +136,33 @@ func (q *Queries) StashGet(ctx context.Context, id string) (StashEntry, error) {
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Version,
+		&i.Email,
+		&i.Access,
+		&i.HasPassword,
+		&i.HasCode,
+		&i.Passkeys,
+		&i.Own,
+		&i.NoClients,
 	)
+	return i, err
+}
+
+const stashHeldCounts = `-- name: StashHeldCounts :one
+SELECT COUNT(CASE WHEN has_password = 1 THEN 1 END) AS passwords, COUNT(CASE WHEN has_code = 1 THEN 1 END) AS codes,
+  COUNT(CASE WHEN stash_entries.passkeys > 0 THEN 1 END) AS keyed
+FROM stash_entries WHERE own = 0 AND kind = 'login'
+`
+
+type StashHeldCountsRow struct {
+	Passwords int64
+	Codes     int64
+	Keyed     int64
+}
+
+func (q *Queries) StashHeldCounts(ctx context.Context) (StashHeldCountsRow, error) {
+	row := q.db.QueryRowContext(ctx, stashHeldCounts)
+	var i StashHeldCountsRow
+	err := row.Scan(&i.Passwords, &i.Codes, &i.Keyed)
 	return i, err
 }
 
@@ -167,27 +218,33 @@ func (q *Queries) StashHistoryCount(ctx context.Context, entryID string) (int64,
 }
 
 const stashInsert = `-- name: StashInsert :exec
-INSERT INTO stash_entries (id, kind, name, slug, username, note, sealed, ref, meta, sites, apps, devices, by_kind, by_name, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO stash_entries (id, kind, name, slug, username, email, note, sealed, ref, meta, access, sites, apps, devices, has_password, has_code, own, no_clients, by_kind, by_name, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type StashInsertParams struct {
-	ID        string
-	Kind      string
-	Name      string
-	Slug      string
-	Username  string
-	Note      string
-	Sealed    []byte
-	Ref       string
-	Meta      string
-	Sites     string
-	Apps      string
-	Devices   string
-	ByKind    string
-	ByName    string
-	CreatedAt int64
-	UpdatedAt int64
+	ID          string
+	Kind        string
+	Name        string
+	Slug        string
+	Username    string
+	Email       string
+	Note        string
+	Sealed      []byte
+	Ref         string
+	Meta        string
+	Access      string
+	Sites       string
+	Apps        string
+	Devices     string
+	HasPassword int64
+	HasCode     int64
+	Own         int64
+	NoClients   int64
+	ByKind      string
+	ByName      string
+	CreatedAt   int64
+	UpdatedAt   int64
 }
 
 func (q *Queries) StashInsert(ctx context.Context, arg StashInsertParams) error {
@@ -197,13 +254,19 @@ func (q *Queries) StashInsert(ctx context.Context, arg StashInsertParams) error 
 		arg.Name,
 		arg.Slug,
 		arg.Username,
+		arg.Email,
 		arg.Note,
 		arg.Sealed,
 		arg.Ref,
 		arg.Meta,
+		arg.Access,
 		arg.Sites,
 		arg.Apps,
 		arg.Devices,
+		arg.HasPassword,
+		arg.HasCode,
+		arg.Own,
+		arg.NoClients,
 		arg.ByKind,
 		arg.ByName,
 		arg.CreatedAt,
@@ -213,7 +276,7 @@ func (q *Queries) StashInsert(ctx context.Context, arg StashInsertParams) error 
 }
 
 const stashKindCounts = `-- name: StashKindCounts :many
-SELECT kind, COUNT(*) AS n FROM stash_entries GROUP BY kind ORDER BY kind
+SELECT kind, COUNT(*) AS n FROM stash_entries WHERE own = 0 GROUP BY kind ORDER BY kind
 `
 
 type StashKindCountsRow struct {
@@ -245,16 +308,21 @@ func (q *Queries) StashKindCounts(ctx context.Context) ([]StashKindCountsRow, er
 }
 
 const stashList = `-- name: StashList :many
-SELECT id, kind, name, slug, username, ref, by_kind, by_name, created_at, updated_at FROM stash_entries
-WHERE (CAST(?1 AS TEXT) = '' OR kind = ?1)
-  AND (CAST(?2 AS TEXT) = '' OR instr(lower(name || ' ' || slug), lower(?2)) > 0)
-  AND (CAST(?3 AS TEXT) = '' OR EXISTS (SELECT 1 FROM json_each(stash_entries.apps) WHERE json_each.value = ?3))
-  AND (lower(name) > lower(?4) OR (lower(name) = lower(?4) AND id > ?5))
+SELECT id, kind, name, slug, username, email, ref, access, has_password, has_code, by_kind, by_name, created_at, updated_at, passkeys
+FROM stash_entries
+WHERE own = 0
+  AND (CAST(?1 AS TEXT) = '' OR ?1 = 'password' AND has_password = 1 OR ?1 = 'code' AND has_code = 1
+    OR ?1 = 'passkey' AND passkeys > 0)
+  AND (CAST(?2 AS TEXT) = '' OR kind = ?2)
+  AND (CAST(?3 AS TEXT) = '' OR instr(lower(name || ' ' || slug), lower(?3)) > 0)
+  AND (CAST(?4 AS TEXT) = '' OR EXISTS (SELECT 1 FROM json_each(stash_entries.apps) WHERE json_each.value = ?4))
+  AND (lower(name) > lower(?5) OR (lower(name) = lower(?5) AND id > ?6))
 ORDER BY lower(name), id
-LIMIT ?6
+LIMIT ?7
 `
 
 type StashListParams struct {
+	Holds     string
 	Kind      string
 	Q         string
 	App       string
@@ -264,20 +332,26 @@ type StashListParams struct {
 }
 
 type StashListRow struct {
-	ID        string
-	Kind      string
-	Name      string
-	Slug      string
-	Username  string
-	Ref       string
-	ByKind    string
-	ByName    string
-	CreatedAt int64
-	UpdatedAt int64
+	ID          string
+	Kind        string
+	Name        string
+	Slug        string
+	Username    string
+	Email       string
+	Ref         string
+	Access      string
+	HasPassword int64
+	HasCode     int64
+	ByKind      string
+	ByName      string
+	CreatedAt   int64
+	UpdatedAt   int64
+	Passkeys    int64
 }
 
 func (q *Queries) StashList(ctx context.Context, arg StashListParams) ([]StashListRow, error) {
 	rows, err := q.db.QueryContext(ctx, stashList,
+		arg.Holds,
 		arg.Kind,
 		arg.Q,
 		arg.App,
@@ -298,11 +372,215 @@ func (q *Queries) StashList(ctx context.Context, arg StashListParams) ([]StashLi
 			&i.Name,
 			&i.Slug,
 			&i.Username,
+			&i.Email,
 			&i.Ref,
+			&i.Access,
+			&i.HasPassword,
+			&i.HasCode,
 			&i.ByKind,
 			&i.ByName,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Passkeys,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const stashListed = `-- name: StashListed :one
+SELECT COUNT(*) FROM stash_entries WHERE own = 0
+`
+
+func (q *Queries) StashListed(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, stashListed)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const stashOldKinds = `-- name: StashOldKinds :many
+SELECT id, kind, name, slug, username, note, sealed, ref, meta, sites, apps, devices, by_kind, by_name, created_at, updated_at, version, email, access, has_password, has_code, passkeys, own, no_clients FROM stash_entries WHERE kind IN ('password', 'otp', 'passkey') ORDER BY id
+`
+
+func (q *Queries) StashOldKinds(ctx context.Context) ([]StashEntry, error) {
+	rows, err := q.db.QueryContext(ctx, stashOldKinds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []StashEntry{}
+	for rows.Next() {
+		var i StashEntry
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Name,
+			&i.Slug,
+			&i.Username,
+			&i.Note,
+			&i.Sealed,
+			&i.Ref,
+			&i.Meta,
+			&i.Sites,
+			&i.Apps,
+			&i.Devices,
+			&i.ByKind,
+			&i.ByName,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Version,
+			&i.Email,
+			&i.Access,
+			&i.HasPassword,
+			&i.HasCode,
+			&i.Passkeys,
+			&i.Own,
+			&i.NoClients,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const stashPasskeyAdd = `-- name: StashPasskeyAdd :exec
+INSERT INTO stash_passkeys (id, entry_id, rp_id, username, sealed, created_at, last_used) VALUES (?, ?, ?, ?, ?, ?, ?)
+`
+
+type StashPasskeyAddParams struct {
+	ID        string
+	EntryID   string
+	RpID      string
+	Username  string
+	Sealed    []byte
+	CreatedAt int64
+	LastUsed  int64
+}
+
+func (q *Queries) StashPasskeyAdd(ctx context.Context, arg StashPasskeyAddParams) error {
+	_, err := q.db.ExecContext(ctx, stashPasskeyAdd,
+		arg.ID,
+		arg.EntryID,
+		arg.RpID,
+		arg.Username,
+		arg.Sealed,
+		arg.CreatedAt,
+		arg.LastUsed,
+	)
+	return err
+}
+
+const stashPasskeyList = `-- name: StashPasskeyList :many
+SELECT p.id, p.entry_id, p.rp_id, p.username, p.sealed, p.mark, p.created_at, p.last_used FROM stash_passkeys p JOIN stash_entries e ON e.id = p.entry_id
+WHERE (CAST(?1 AS TEXT) = '' OR p.rp_id = ?1) ORDER BY p.created_at DESC, p.id LIMIT ?2
+`
+
+type StashPasskeyListParams struct {
+	RpID string
+	Lim  int64
+}
+
+func (q *Queries) StashPasskeyList(ctx context.Context, arg StashPasskeyListParams) ([]StashPasskey, error) {
+	rows, err := q.db.QueryContext(ctx, stashPasskeyList, arg.RpID, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []StashPasskey{}
+	for rows.Next() {
+		var i StashPasskey
+		if err := rows.Scan(
+			&i.ID,
+			&i.EntryID,
+			&i.RpID,
+			&i.Username,
+			&i.Sealed,
+			&i.Mark,
+			&i.CreatedAt,
+			&i.LastUsed,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const stashPasskeyMark = `-- name: StashPasskeyMark :exec
+UPDATE stash_passkeys SET mark = ? WHERE id = ?
+`
+
+type StashPasskeyMarkParams struct {
+	Mark string
+	ID   string
+}
+
+func (q *Queries) StashPasskeyMark(ctx context.Context, arg StashPasskeyMarkParams) error {
+	_, err := q.db.ExecContext(ctx, stashPasskeyMark, arg.Mark, arg.ID)
+	return err
+}
+
+const stashPasskeyUsed = `-- name: StashPasskeyUsed :execrows
+UPDATE stash_passkeys SET last_used = ? WHERE id = ?
+`
+
+type StashPasskeyUsedParams struct {
+	LastUsed int64
+	ID       string
+}
+
+func (q *Queries) StashPasskeyUsed(ctx context.Context, arg StashPasskeyUsedParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, stashPasskeyUsed, arg.LastUsed, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const stashPasskeysOf = `-- name: StashPasskeysOf :many
+SELECT id, entry_id, rp_id, username, sealed, mark, created_at, last_used FROM stash_passkeys WHERE entry_id = ? ORDER BY created_at, id
+`
+
+func (q *Queries) StashPasskeysOf(ctx context.Context, entryID string) ([]StashPasskey, error) {
+	rows, err := q.db.QueryContext(ctx, stashPasskeysOf, entryID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []StashPasskey{}
+	for rows.Next() {
+		var i StashPasskey
+		if err := rows.Scan(
+			&i.ID,
+			&i.EntryID,
+			&i.RpID,
+			&i.Username,
+			&i.Sealed,
+			&i.Mark,
+			&i.CreatedAt,
+			&i.LastUsed,
 		); err != nil {
 			return nil, err
 		}
@@ -357,40 +635,74 @@ func (q *Queries) StashReadsSince(ctx context.Context, arg StashReadsSinceParams
 	return count, err
 }
 
-const stashReseal = `-- name: StashReseal :exec
-UPDATE stash_entries SET sealed = ? WHERE id = ?
+const stashToLogin = `-- name: StashToLogin :exec
+UPDATE stash_entries SET kind = 'login', sealed = ?, ref = ?, has_password = ?, has_code = ? WHERE id = ?
 `
 
-type StashResealParams struct {
-	Sealed []byte
-	ID     string
+type StashToLoginParams struct {
+	Sealed      []byte
+	Ref         string
+	HasPassword int64
+	HasCode     int64
+	ID          string
 }
 
-func (q *Queries) StashReseal(ctx context.Context, arg StashResealParams) error {
-	_, err := q.db.ExecContext(ctx, stashReseal, arg.Sealed, arg.ID)
+func (q *Queries) StashToLogin(ctx context.Context, arg StashToLoginParams) error {
+	_, err := q.db.ExecContext(ctx, stashToLogin,
+		arg.Sealed,
+		arg.Ref,
+		arg.HasPassword,
+		arg.HasCode,
+		arg.ID,
+	)
 	return err
 }
 
-const stashUpdate = `-- name: StashUpdate :exec
-UPDATE stash_entries SET name = ?, slug = ?, username = ?, note = ?, sealed = ?, ref = ?, meta = ?, sites = ?, apps = ?, devices = ?, by_kind = ?, by_name = ?, updated_at = ?, version = version + 1
-WHERE id = ?
+const stashTouch = `-- name: StashTouch :exec
+UPDATE stash_entries SET by_kind = ?, by_name = ?, updated_at = ?, version = version + 1 WHERE id = ?
 `
 
-type StashUpdateParams struct {
-	Name      string
-	Slug      string
-	Username  string
-	Note      string
-	Sealed    []byte
-	Ref       string
-	Meta      string
-	Sites     string
-	Apps      string
-	Devices   string
+type StashTouchParams struct {
 	ByKind    string
 	ByName    string
 	UpdatedAt int64
 	ID        string
+}
+
+func (q *Queries) StashTouch(ctx context.Context, arg StashTouchParams) error {
+	_, err := q.db.ExecContext(ctx, stashTouch,
+		arg.ByKind,
+		arg.ByName,
+		arg.UpdatedAt,
+		arg.ID,
+	)
+	return err
+}
+
+const stashUpdate = `-- name: StashUpdate :exec
+UPDATE stash_entries SET name = ?, slug = ?, username = ?, email = ?, note = ?, sealed = ?, ref = ?, meta = ?, access = ?, sites = ?, apps = ?, devices = ?, has_password = ?, has_code = ?, by_kind = ?, by_name = ?, updated_at = ?, version = version + 1
+WHERE id = ?
+`
+
+type StashUpdateParams struct {
+	Name        string
+	Slug        string
+	Username    string
+	Email       string
+	Note        string
+	Sealed      []byte
+	Ref         string
+	Meta        string
+	Access      string
+	Sites       string
+	Apps        string
+	Devices     string
+	HasPassword int64
+	HasCode     int64
+	ByKind      string
+	ByName      string
+	UpdatedAt   int64
+	ID          string
 }
 
 func (q *Queries) StashUpdate(ctx context.Context, arg StashUpdateParams) error {
@@ -398,13 +710,17 @@ func (q *Queries) StashUpdate(ctx context.Context, arg StashUpdateParams) error 
 		arg.Name,
 		arg.Slug,
 		arg.Username,
+		arg.Email,
 		arg.Note,
 		arg.Sealed,
 		arg.Ref,
 		arg.Meta,
+		arg.Access,
 		arg.Sites,
 		arg.Apps,
 		arg.Devices,
+		arg.HasPassword,
+		arg.HasCode,
 		arg.ByKind,
 		arg.ByName,
 		arg.UpdatedAt,

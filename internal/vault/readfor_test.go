@@ -12,7 +12,7 @@ func TestAFeaturesReadsAreNotedOnceADay(t *testing.T) {
 	svc.now = func() time.Time { return at }
 	ctx := t.Context()
 	pw := "mail-secret"
-	e, err := svc.Create(ctx, StashInput{Kind: KindPassword, Name: "Mail", Value: &pw}, StashActor{Kind: "you"})
+	e, err := svc.Create(ctx, StashInput{Kind: KindLogin, Name: "Mail", Value: &pw}, StashActor{Kind: "you"})
 	if err != nil {
 		t.Fatal(err)
 	}

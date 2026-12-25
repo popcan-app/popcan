@@ -1299,23 +1299,30 @@ type StashAppCert struct {
 }
 
 type StashEntry struct {
-	ID        string
-	Kind      string
-	Name      string
-	Slug      string
-	Username  string
-	Note      string
-	Sealed    []byte
-	Ref       string
-	Meta      string
-	Sites     string
-	Apps      string
-	Devices   string
-	ByKind    string
-	ByName    string
-	CreatedAt int64
-	UpdatedAt int64
-	Version   int64
+	ID          string
+	Kind        string
+	Name        string
+	Slug        string
+	Username    string
+	Note        string
+	Sealed      []byte
+	Ref         string
+	Meta        string
+	Sites       string
+	Apps        string
+	Devices     string
+	ByKind      string
+	ByName      string
+	CreatedAt   int64
+	UpdatedAt   int64
+	Version     int64
+	Email       string
+	Access      string
+	HasPassword int64
+	HasCode     int64
+	Passkeys    int64
+	Own         int64
+	NoClients   int64
 }
 
 type StashHistory struct {
@@ -1326,6 +1333,17 @@ type StashHistory struct {
 	Actor     string
 	Change    string
 	Summary   string
+}
+
+type StashPasskey struct {
+	ID        string
+	EntryID   string
+	RpID      string
+	Username  string
+	Sealed    []byte
+	Mark      string
+	CreatedAt int64
+	LastUsed  int64
 }
 
 type StashSlot struct {

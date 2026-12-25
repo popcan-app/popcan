@@ -1,6 +1,7 @@
 -- name: StashAutofillList :many
-SELECT id, kind, name, username, sites, apps, meta FROM stash_entries
-WHERE kind IN ('password', 'otp')
+SELECT id, name, username, email, sites, apps, access, no_clients, has_password, has_code FROM stash_entries
+WHERE kind = 'login' AND own = 0
+  AND (has_password = 1 OR has_code = 1 OR passkeys = 0)
 ORDER BY updated_at DESC, id
 LIMIT ?;
 
@@ -13,5 +14,5 @@ ON CONFLICT (entry_id, target) DO NOTHING;
 
 -- name: StashFilledSince :many
 SELECT h.entry_id, CAST(MAX(h.at) AS INTEGER) AS at FROM stash_history h JOIN stash_entries e ON e.id = h.entry_id
-WHERE e.kind = 'password' AND h.summary = sqlc.arg(summary) AND h.at >= sqlc.arg(since)
+WHERE e.kind = 'login' AND h.summary = sqlc.arg(summary) AND h.at >= sqlc.arg(since)
 GROUP BY h.entry_id;

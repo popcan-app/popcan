@@ -9,6 +9,7 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"slices"
 	"sync"
@@ -32,6 +33,9 @@ const (
 
 	maxPasskeyList  = 500
 	credentialIDLen = 16
+
+	markOlder    = "older"
+	markReplaced = "replaced"
 )
 
 var (
@@ -41,7 +45,7 @@ var (
 	ErrUnsupported = errors.New("stash: no supported passkey algorithm")
 )
 
-// passkeyData is the sealed half of a passkey entry: the private key never leaves the server.
+// passkeyData is the sealed half of a passkey: the private key never leaves the server.
 type passkeyData struct {
 	CredentialID    string `json:"credentialId"`
 	RPID            string `json:"rpId"`
@@ -79,59 +83,65 @@ var ctap2 = sync.OnceValue(func() cbor.EncMode {
 
 // Passkeys lists the credentials the server holds, as metadata for passkeys.sync; it carries no private key.
 func (s *Service) Passkeys(ctx context.Context) ([]deviceapi.Passkey, error) {
-	rows, err := s.passkeyRows(ctx)
+	rows, err := s.passkeysAt(ctx, "")
 	if err != nil {
 		return nil, err
 	}
 	out := make([]deviceapi.Passkey, 0, len(rows))
 	for _, r := range rows {
-		sec, err := s.openSecret(r.ID, r.Sealed)
-		if err != nil || sec.Passkey == nil {
-			continue
-		}
-		p := sec.Passkey
 		out = append(out, deviceapi.Passkey{
-			ID: p.CredentialID, RPID: p.RPID, UserName: p.UserName,
-			UserDisplayName: p.UserDisplayName, UserHandle: p.UserHandle, LastUsed: p.LastUsed,
+			ID: r.key.CredentialID, RPID: r.key.RPID, UserName: r.key.UserName,
+			UserDisplayName: r.key.UserDisplayName, UserHandle: r.key.UserHandle, LastUsed: r.row.LastUsed,
 		})
 	}
 	return out, nil
 }
 
-func (s *Service) passkeyRows(ctx context.Context) ([]db.StashEntry, error) {
-	list, err := s.st.Q.StashList(ctx, db.StashListParams{Kind: string(KindPasskey), Lim: maxPasskeyList})
+type storedPasskey struct {
+	row db.StashPasskey
+	key passkeyData
+}
+
+// passkeysAt opens the passkeys of a relying party, or of all, newest first.
+func (s *Service) passkeysAt(ctx context.Context, rpID string) ([]storedPasskey, error) {
+	rows, err := s.st.Q.StashPasskeyList(ctx, db.StashPasskeyListParams{RpID: rpID, Lim: maxPasskeyList})
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	key, err := s.keys.Load()
 	if err != nil {
 		return nil, err
 	}
-	out := make([]db.StashEntry, 0, len(list))
-	for _, row := range list {
-		r, err := s.get(ctx, row.ID)
-		if err != nil {
+	out := make([]storedPasskey, 0, len(rows))
+	for _, r := range rows {
+		b, err := open(key, r.ID, r.Sealed)
+		var p passkeyData
+		if err != nil || json.Unmarshal(b, &p) != nil || p.CredentialID != r.ID || p.RPID != r.RpID {
 			continue
 		}
-		out = append(out, r)
+		out = append(out, storedPasskey{row: r, key: p})
 	}
 	return out, nil
 }
 
-// CreatePasskey answers a WebAuthn registration: it generates an ES256 key, stores it sealed and returns the attestation.
-func (s *Service) CreatePasskey(ctx context.Context, in deviceapi.PasskeyCreate, by StashActor) (PasskeyCreated, error) {
+// CreatePasskey answers a WebAuthn registration: it generates an ES256 key, stores it sealed in the login
+// into, or in a new one when it is empty, and returns the attestation. Older passkeys of the same account stay, marked.
+func (s *Service) CreatePasskey(ctx context.Context, in deviceapi.PasskeyCreate, into string, by StashActor) (PasskeyCreated, error) {
 	if in.RP.ID == "" || in.User.ID == "" {
 		return PasskeyCreated{}, ErrInvalid
 	}
 	if !slices.ContainsFunc(in.PubKeyCredParams, func(p deviceapi.CredentialParam) bool { return p.Alg == algES256 }) {
 		return PasskeyCreated{}, ErrUnsupported
 	}
-	rows, err := s.passkeyRows(ctx)
+	held, err := s.passkeysAt(ctx, in.RP.ID)
 	if err != nil {
 		return PasskeyCreated{}, err
 	}
-	for _, r := range rows {
-		sec, err := s.openSecret(r.ID, r.Sealed)
-		if err != nil || sec.Passkey == nil || sec.Passkey.RPID != in.RP.ID {
-			continue
-		}
-		if slices.ContainsFunc(in.ExcludeCredentials, func(c deviceapi.CredentialDescriptor) bool { return c.ID == sec.Passkey.CredentialID }) {
+	if len(held) == maxPasskeyList {
+		return PasskeyCreated{}, ErrFull
+	}
+	for _, p := range held {
+		if slices.ContainsFunc(in.ExcludeCredentials, func(c deviceapi.CredentialDescriptor) bool { return c.ID == p.key.CredentialID }) {
 			return PasskeyCreated{}, ErrExcluded
 		}
 	}
@@ -152,7 +162,7 @@ func (s *Service) CreatePasskey(ctx context.Context, in deviceapi.PasskeyCreate,
 		return PasskeyCreated{}, err
 	}
 	credID := base64.RawURLEncoding.EncodeToString(raw)
-	pk := &passkeyData{
+	pk := passkeyData{
 		CredentialID: credID, RPID: in.RP.ID, UserHandle: in.User.ID,
 		UserName: textcap.Line(in.User.Name, 300), UserDisplayName: textcap.Line(in.User.DisplayName, 300),
 		PrivateKey: pkcs8, Alg: algES256,
@@ -169,27 +179,24 @@ func (s *Service) CreatePasskey(ctx context.Context, in deviceapi.PasskeyCreate,
 	if name == "" {
 		name = in.RP.ID
 	}
-	v := ""
-	create := StashInput{Kind: KindPasskey, Name: name, Username: pk.UserName, Value: &v, Sites: []string{in.RP.ID}}
 	err = s.st.Tx(ctx, func(q *db.Queries) error {
-		id, err := s.create(ctx, q, create, by)
-		if err != nil {
+		id := into
+		if id == "" {
+			create := StashInput{Kind: KindLogin, Name: name, Username: pk.UserName, Sites: []string{in.RP.ID}}
+			if id, err = s.create(ctx, q, create, by); err != nil {
+				return err
+			}
+		} else if err := s.saveInto(ctx, q, id, by); err != nil {
 			return err
 		}
-		r, err := q.StashGet(ctx, id)
-		if err != nil {
-			return err
+		for _, p := range held {
+			if p.key.UserHandle == pk.UserHandle {
+				if err := q.StashPasskeyMark(ctx, db.StashPasskeyMarkParams{Mark: markOlder, ID: p.row.ID}); err != nil {
+					return err
+				}
+			}
 		}
-		sec, err := s.openSecret(id, r.Sealed)
-		if err != nil {
-			return err
-		}
-		sec.Passkey = pk
-		sealed, err := s.sealSecret(id, sec)
-		if err != nil {
-			return err
-		}
-		return q.StashReseal(ctx, db.StashResealParams{Sealed: sealed, ID: id})
+		return s.addPasskey(ctx, q, id, pk, s.now().Unix())
 	})
 	if err != nil {
 		return PasskeyCreated{}, err
@@ -199,77 +206,63 @@ func (s *Service) CreatePasskey(ctx context.Context, in deviceapi.PasskeyCreate,
 
 // SignPasskey answers a WebAuthn assertion. It matches the credential to the request's relying party, so a request for a
 // foreign origin or an unknown credential is refused; a discoverable request without a credential id is refused when more
-// than one resident credential exists for the relying party, rather than signed as an arbitrary account. The sign
+// than one account has a credential for the relying party, rather than signed as an arbitrary one. Of several for one
+// account the newest signs. The sign
 // counter stays zero, which WebAuthn reads as "not counted": a counter set back by a restored copy would lock the owner out.
 func (s *Service) SignPasskey(ctx context.Context, credentialID, rpID string, clientDataHash []byte, by StashActor) (PasskeyAssertion, error) {
 	if rpID == "" || len(clientDataHash) == 0 {
 		return PasskeyAssertion{}, ErrInvalid
 	}
-	rows, err := s.passkeyRows(ctx)
+	held, err := s.passkeysAt(ctx, rpID)
 	if err != nil {
 		return PasskeyAssertion{}, err
 	}
-	var (
-		match db.StashEntry
-		pk    *passkeyData
-	)
-	for _, r := range rows {
-		sec, err := s.openSecret(r.ID, r.Sealed)
-		if err != nil || sec.Passkey == nil || sec.Passkey.RPID != rpID {
-			continue
-		}
-		if credentialID != "" && sec.Passkey.CredentialID != credentialID {
-			continue
-		}
-		if pk != nil {
+	var match *storedPasskey
+	for i, p := range held {
+		switch {
+		case credentialID != "" && p.key.CredentialID != credentialID:
+		case match == nil:
+			match = &held[i]
+		case match.key.UserHandle != p.key.UserHandle:
 			return PasskeyAssertion{}, ErrNotFound
-		}
-		match, pk = r, sec.Passkey
-		if credentialID != "" {
-			break
+		case match.row.Mark != "" && p.row.Mark == "":
+			match = &held[i]
 		}
 	}
-	if pk == nil {
+	if match == nil {
 		return PasskeyAssertion{}, ErrNotFound
 	}
-	priv, err := parseECDSA(pk.PrivateKey)
+	priv, err := parseECDSA(match.key.PrivateKey)
 	if err != nil {
 		return PasskeyAssertion{}, err
 	}
-	var out PasskeyAssertion
+	authData := assertionAuthData(rpID)
+	digest := sha256.Sum256(append(slices.Clone(authData), clientDataHash...))
+	sig, err := ecdsa.SignASN1(rand.Reader, priv, digest[:])
+	if err != nil {
+		return PasskeyAssertion{}, err
+	}
 	err = s.st.Tx(ctx, func(q *db.Queries) error {
-		r, err := q.StashGet(ctx, match.ID)
+		n, err := q.StashPasskeyUsed(ctx, db.StashPasskeyUsedParams{LastUsed: s.now().UnixMilli(), ID: match.row.ID})
 		if err != nil {
 			return err
 		}
-		sec, err := s.openSecret(r.ID, r.Sealed)
-		if err != nil || sec.Passkey == nil {
+		if n == 0 {
 			return ErrNotFound
 		}
-		sec.Passkey.LastUsed = s.now().UnixMilli()
-		authData := assertionAuthData(rpID)
-		digest := sha256.Sum256(append(slices.Clone(authData), clientDataHash...))
-		sig, err := ecdsa.SignASN1(rand.Reader, priv, digest[:])
-		if err != nil {
-			return err
+		for _, p := range held {
+			if match.row.Mark == "" && p.row.Mark == markOlder && p.key.UserHandle == match.key.UserHandle {
+				if err := q.StashPasskeyMark(ctx, db.StashPasskeyMarkParams{Mark: markReplaced, ID: p.row.ID}); err != nil {
+					return err
+				}
+			}
 		}
-		sealed, err := s.sealSecret(r.ID, sec)
-		if err != nil {
-			return err
-		}
-		if err := q.StashReseal(ctx, db.StashResealParams{Sealed: sealed, ID: r.ID}); err != nil {
-			return err
-		}
-		if err := s.history(ctx, q, r.ID, by, "read", "Signed in with a passkey"); err != nil {
-			return err
-		}
-		out = PasskeyAssertion{CredentialID: sec.Passkey.CredentialID, AuthenticatorData: authData, Signature: sig, UserHandle: sec.Passkey.UserHandle}
-		return nil
+		return s.history(ctx, q, match.row.EntryID, by, "read", "Signed in with a passkey")
 	})
 	if err != nil {
 		return PasskeyAssertion{}, err
 	}
-	return out, nil
+	return PasskeyAssertion{CredentialID: match.key.CredentialID, AuthenticatorData: authData, Signature: sig, UserHandle: match.key.UserHandle}, nil
 }
 
 func parseECDSA(pkcs8 []byte) (*ecdsa.PrivateKey, error) {
@@ -300,7 +293,7 @@ func coseKey(pub *ecdsa.PublicKey) ([]byte, error) {
 	return ctap2().Marshal(map[int]any{1: 2, 3: algES256, -1: 1, -2: raw[1:33], -3: raw[33:65]})
 }
 
-func registrationAuthData(pk *passkeyData, pub *ecdsa.PublicKey, credIDRaw []byte) ([]byte, error) {
+func registrationAuthData(pk passkeyData, pub *ecdsa.PublicKey, credIDRaw []byte) ([]byte, error) {
 	cose, err := coseKey(pub)
 	if err != nil {
 		return nil, err

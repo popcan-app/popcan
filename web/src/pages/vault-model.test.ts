@@ -9,6 +9,9 @@ import {
   maskedNumber,
   nextItemId,
   saver,
+  editOf,
+  filterQuery,
+  shownKind,
   storedKind,
   toPersona,
   withPreferred,
@@ -59,6 +62,7 @@ test("added items get ids no other item has", () => {
 test("kinds, birthdays and masked numbers", () => {
   expect(storedKind("note")).toBe("variable")
   expect(storedKind("card")).toBe("card")
+  expect(storedKind("otp")).toBe("login")
   expect(formatBirthday("1990-04-01", "en")).toContain("1990")
   expect(formatBirthday("not-a-date", "en")).toBe("not-a-date")
   expect(maskedNumber("4444")).toBe("0000000000004444")
@@ -68,7 +72,13 @@ test("kinds, birthdays and masked numbers", () => {
 const entry: StashEntry = {
   id: "stash_1",
   version: 4,
-  kind: "password",
+  kind: "login",
+  access: "ask",
+  password: true,
+  code: false,
+  passkeys: 0,
+  keys: [],
+  email: "kim@example.com",
   name: "Example",
   slug: "example",
   isRef: false,
@@ -76,7 +86,7 @@ const entry: StashEntry = {
   updatedAt: 0,
   createdAt: 0,
   note: "",
-  meta: { readers: { skills: "bound", agents: "ask", mcp: "never" } },
+  meta: {},
   sites: ["one.example"],
   apps: [],
   history: [],
@@ -110,4 +120,39 @@ test("a save from another tab is never undone", async () => {
   const e = await here((x) => ({ sites: [...x.sites, "two.example"] })).catch((x: unknown) => x)
   expect(isStale(e)).toBe(true)
   expect(s.now()).toMatchObject({ note: "theirs", sites: ["one.example"] })
+})
+
+test("a login is shown as what it holds", () => {
+  const login = {
+    kind: "login" as const,
+    password: false,
+    code: false,
+    passkeys: 0,
+  }
+  expect(shownKind({ ...login, password: true, code: true, passkeys: 2 })).toBe("password")
+  expect(shownKind({ ...login, code: true, passkeys: 1 })).toBe("otp")
+  expect(shownKind({ ...login, passkeys: 1 })).toBe("passkey")
+  expect(shownKind({ ...login, kind: "card" })).toBe("card")
+})
+
+test("filters ask for logins by what they hold", () => {
+  expect(filterQuery("otp")).toEqual({
+    kind: "login",
+    holds: "code",
+    count: "code",
+  })
+  expect(filterQuery("card")).toEqual({
+    kind: "card",
+    holds: "",
+    count: "card",
+  })
+  expect(filterQuery("all").kind).toBe("")
+})
+
+test("a change of one thing keeps the email and who may use the entry", () => {
+  expect(editOf(entry, () => ({ note: "x" }))).toMatchObject({
+    email: "kim@example.com",
+    access: "ask",
+    note: "x",
+  })
 })

@@ -30,7 +30,7 @@ func apiErr(err error) error {
 	case errors.Is(err, ErrUnresolved):
 		return huma.Error422UnprocessableEntity("the reference cannot be resolved")
 	case errors.Is(err, ErrClosed):
-		return huma.Error422UnprocessableEntity("this entry is closed to skills")
+		return huma.Error422UnprocessableEntity("this entry is only for the owner")
 	case errors.Is(err, ErrKey):
 		return huma.Error500InternalServerError("the stash key is unavailable")
 	}
@@ -57,14 +57,15 @@ func Register(s *api.Server, svc *Service, signIns api.SignIns, window func(cont
 	recent := func(ctx context.Context) error { return api.RecentOwner(ctx, signIns, window(ctx), now()) }
 	api.Register(s, op("stash-list", http.MethodGet, "/api/v1/stash", "List Stash entries (never values)", "stash.read"),
 		func(ctx context.Context, in *struct {
-			Kind   string `query:"kind" enum:"password,otp,passkey,key,variable,persona,card,"`
+			Kind   string `query:"kind" enum:"login,key,variable,persona,card,"`
+			Holds  string `query:"holds" enum:"password,code,passkey," doc:"Only logins that have one"`
 			Q      string `query:"q" maxLength:"100"`
 			App    string `query:"app" maxLength:"255" doc:"Only entries bound to this app target (\"com.pkg\" or \"com.pkg@<user>\")"`
 			Cursor string `query:"cursor" maxLength:"512"`
 			Limit  int    `query:"limit" minimum:"0" maximum:"200"`
 		},
 		) (*struct{ Body StashListResult }, error) {
-			r, err := svc.List(ctx, in.Kind, in.Q, in.App, in.Cursor, in.Limit)
+			r, err := svc.List(ctx, in.Kind, in.Holds, in.Q, in.App, in.Cursor, in.Limit)
 			if err != nil {
 				return nil, apiErr(err)
 			}
@@ -72,6 +73,9 @@ func Register(s *api.Server, svc *Service, signIns api.SignIns, window func(cont
 		})
 	api.Register(s, op("stash-get", http.MethodGet, "/api/v1/stash/{id}", "Get an entry without its value", "stash.read"),
 		func(ctx context.Context, in *idIn) (*struct{ Body StashEntry }, error) {
+			if err := svc.Listed(ctx, in.ID); err != nil {
+				return nil, apiErr(err)
+			}
 			e, err := svc.Get(ctx, in.ID)
 			if err != nil {
 				return nil, apiErr(err)
@@ -94,6 +98,9 @@ func Register(s *api.Server, svc *Service, signIns api.SignIns, window func(cont
 		) (*struct{ Body StashEntry }, error) {
 			change := in.Body.StashInput
 			change.Version = in.Body.Version
+			if err := svc.Listed(ctx, in.ID); err != nil {
+				return nil, apiErr(err)
+			}
 			e, err := svc.Update(ctx, in.ID, change, actorOf(ctx))
 			if err != nil {
 				return nil, apiErr(err)
@@ -102,12 +109,18 @@ func Register(s *api.Server, svc *Service, signIns api.SignIns, window func(cont
 		})
 	api.Register(s, op("stash-delete", http.MethodDelete, "/api/v1/stash/{id}", "Delete an entry", "stash.write"),
 		func(ctx context.Context, in *idIn) (*struct{}, error) {
+			if err := svc.Listed(ctx, in.ID); err != nil {
+				return nil, apiErr(err)
+			}
 			return &struct{}{}, apiErr(svc.DeleteBy(ctx, in.ID, actorOf(ctx)))
 		})
 	api.Register(s, op("stash-reveal", http.MethodPost, "/api/v1/stash/{id}/reveal", "Reveal a value (owner session signed in recently)", "stash.write"),
 		func(ctx context.Context, in *idIn) (*struct{ Body StashSecret }, error) {
 			if err := recent(ctx); err != nil {
 				return nil, err
+			}
+			if err := svc.Listed(ctx, in.ID); err != nil {
+				return nil, apiErr(err)
 			}
 			v, err := svc.Reveal(ctx, in.ID, actorOf(ctx))
 			if err != nil {
@@ -120,6 +133,9 @@ func Register(s *api.Server, svc *Service, signIns api.SignIns, window func(cont
 			if err := recent(ctx); err != nil {
 				return nil, err
 			}
+			if err := svc.Listed(ctx, in.ID); err != nil {
+				return nil, apiErr(err)
+			}
 			v, err := svc.OTP(ctx, in.ID)
 			if err != nil {
 				return nil, apiErr(err)
@@ -130,6 +146,9 @@ func Register(s *api.Server, svc *Service, signIns api.SignIns, window func(cont
 		func(ctx context.Context, in *idIn) (*struct{ Body StashEntry }, error) {
 			if p, _ := api.PrincipalFrom(ctx); p.Kind != "owner" {
 				return nil, huma.Error403Forbidden("owner only")
+			}
+			if err := svc.Listed(ctx, in.ID); err != nil {
+				return nil, apiErr(err)
 			}
 			e, err := svc.Duplicate(ctx, in.ID, actorOf(ctx))
 			if err != nil {

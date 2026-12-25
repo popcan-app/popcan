@@ -6,6 +6,10 @@ const entry = (id: string, kind: StashSummary["kind"]): StashSummary => ({
   by: { kind: "you" },
   id,
   isRef: false,
+  access: "all",
+  password: true,
+  code: false,
+  passkeys: 0,
   kind,
   name: id,
   slug: id,
@@ -25,7 +29,7 @@ const slot = (over: Partial<StashSlot>): StashSlot => ({
   ...over,
 })
 
-const entries = [entry("a", "password"), entry("b", "card"), entry("c", "key"), entry("d", "persona")]
+const entries = [entry("a", "login"), entry("b", "card"), entry("c", "key"), entry("d", "persona")]
 
 const ids = (s: StashSlot) => slotOptions(s, entries).map((o) => o.id)
 
@@ -36,7 +40,7 @@ test("a slot offers only the entries that fit its kind", () => {
 })
 
 test("the entry in a slot stays offered when the list does not hold it", () => {
-  const s = slot({ entry: { id: "z", kind: "password", name: "Old" } })
+  const s = slot({ entry: { id: "z", kind: "login", name: "Old" } })
   expect(slotOptions(s, entries)).toEqual([
     { id: "z", name: "Old" },
     { id: "a", name: "a" },
@@ -44,7 +48,7 @@ test("the entry in a slot stays offered when the list does not hold it", () => {
 })
 
 test("empty slots are counted, and profiles keep their slots apart", () => {
-  const filled = slot({ entry: { id: "a", kind: "password", name: "A" } })
+  const filled = slot({ entry: { id: "a", kind: "login", name: "A" } })
   expect(emptySlots([slot({}), filled, slot({ profile: 10 })])).toBe(2)
   expect(slotId(slot({}))).not.toBe(slotId(slot({ profile: 10 })))
 })
@@ -56,7 +60,11 @@ test("a slot says who uses it and where", () => {
   expect(slotDetail(slot({ skills: [] }))).toBe("No skill uses it any more · com.example.shop")
 })
 
-const twin = (username: string): StashSummary => ({ ...entry(username, "password"), name: "Shop", username })
+const twin = (username: string): StashSummary => ({
+  ...entry(username, "login"),
+  name: "Shop",
+  username,
+})
 
 test("two logins of one name are told apart", () => {
   expect(slotOptions(slot({}), [twin("kim"), twin("bo")]).map((o) => o.name)).toEqual(["Shop · kim", "Shop · bo"])

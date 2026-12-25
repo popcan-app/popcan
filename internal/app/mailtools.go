@@ -109,18 +109,14 @@ func (t mailTools) logins(ctx context.Context, c toolbox.Caller, site string) (s
 		return out, err
 	}
 	for _, r := range recs {
-		if r.Kind != vault.KindPassword || !slices.ContainsFunc(r.Sites, func(s string) bool {
+		if !slices.ContainsFunc(r.Sites, func(s string) bool {
 			host, err := signin.CleanSite(s)
 			return err == nil && msgscan.Site(host) == site
 		}) {
 			continue
 		}
-		reader := r.Readers.Agents
-		if byClient(c) {
-			reader = r.Readers.MCP
-		}
 		at := strings.ToLower(strings.TrimSpace(r.Username))
-		if reader == "never" && c.Kind != "owner" || strings.Count(at, "@") != 1 {
+		if (r.Access != vault.AccessAll || r.NoClients && byClient(c)) && c.Kind != "owner" || strings.Count(at, "@") != 1 {
 			out.kept = true
 			continue
 		}
@@ -201,10 +197,10 @@ func (t mailTools) alias(ctx context.Context, c toolbox.Caller, out toolbox.Site
 		return out, err
 	}
 	out.Source, out.Address = toolbox.AddressNew, made.Address
-	in := vault.StashInput{Kind: vault.KindPassword, Name: out.Site, Username: made.Address, Sites: []string{host}, Meta: &vault.StashMeta{}}
+	in := vault.StashInput{Kind: vault.KindLogin, Name: out.Site, Username: made.Address, Sites: []string{host}, Access: vault.AccessAll, NoClients: !byClient(c)}
 	by := vault.StashActor{Kind: "agent", Name: cmp.Or(c.Label, c.ID)}
 	if byClient(c) {
-		by, in.Meta.Readers.MCP = vault.StashActor{Kind: "mcp", Name: cmp.Or(c.Client, c.ID)}, "always"
+		by = vault.StashActor{Kind: "mcp", Name: cmp.Or(c.Client, c.ID)}
 	}
 	if _, err := t.a.Surfaces.Stash.Create(ctx, in, by); err != nil {
 		t.a.Log.Warn("the login of a new alias was not saved", "alias", made.ID)

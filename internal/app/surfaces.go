@@ -73,6 +73,11 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 
 	keyring := vault.NewKeyring(vault.KeyPath(a.Config.DataDir))
 	a.Surfaces.Stash = vault.New(a.Store, keyring, now, os.Getenv)
+	if left, err := a.Surfaces.Stash.Upgrade(ctx); err != nil {
+		return err
+	} else if left > 0 {
+		a.Log.Warn("entries of Stash could not be opened", "count", left)
+	}
 	vault.Register(a.API, a.Surfaces.Stash, a.Auth, func(ctx context.Context) time.Duration {
 		return time.Duration(a.Settings.Int(ctx, "stash.revealMinutes")) * time.Minute
 	}, now)

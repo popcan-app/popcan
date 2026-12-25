@@ -10,17 +10,15 @@ import (
 	"github.com/popcan-app/popcan/internal/vault"
 )
 
-func readerRec(id, cert string, r vault.StashReaders) vault.AutofillRecord {
+func readerRec(id, cert string, a vault.Access) vault.AutofillRecord {
 	rec := appRec(id, "com.example", cert, "pw", "ada")
-	rec.Readers = r
+	rec.Access = a
 	return rec
 }
 
 func TestAnAgentGetsOnlyWhatIsOpenToIt(t *testing.T) {
 	t.Parallel()
-	mine := vault.StashReaders{Skills: "never", Agents: "never", MCP: "never"}
-	usual := vault.StashReaders{Skills: "bound", Agents: "ask", MCP: "never"}
-	all := vault.StashReaders{Skills: "always", Agents: "always", MCP: "always"}
+	mine, usual, all := vault.AccessMe, vault.AccessAsk, vault.AccessAll
 	st := &fakeStash{
 		recs:    []vault.AutofillRecord{readerRec("mine", "C1", mine), readerRec("usual", "C1", usual), readerRec("all", "C1", all), readerRec("new", "", all)},
 		secrets: map[string]vault.AutofillSecret{"mine": {Password: "p1"}, "usual": {Password: "p2"}, "all": {Password: "p3"}, "new": {Password: "p4"}},
@@ -52,7 +50,7 @@ func TestAnAgentGetsOnlyWhatIsOpenToIt(t *testing.T) {
 	}{
 		{"agent", []string{"all"}},
 		{"mcp", []string{"all"}},
-		{"skill", []string{"usual", "all"}},
+		{"skill", []string{"all"}},
 		{"task", []string{"all"}},
 		{"stranger", nil},
 	} {

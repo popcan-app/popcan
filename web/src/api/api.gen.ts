@@ -5154,14 +5154,19 @@ export type StashChange = {
 }
 
 export type StashEdit = {
+  /** Who may use it; ask for a new entry and unchanged for a stored one when left out */
+  access?: "me" | "ask" | "all"
   apps?: string[]
   cvc?: string
+  email?: string
   fields?: StashField[]
-  kind: "password" | "otp" | "passkey" | "key" | "variable" | "persona" | "card"
+  kind: "login" | "key" | "variable" | "persona" | "card"
   meta?: StashMeta
   name: string
   note?: string
   persona?: StashPersona
+  /** For the one-time codes of a login: the key or otpauth address a site shows; empty takes it off */
+  seed?: string
   sites?: string[]
   slug?: string
   username?: string
@@ -5171,18 +5176,30 @@ export type StashEdit = {
 }
 
 export type StashEntry = {
+  /** Who may use it: only the owner, others after asking the owner every time, or agents and skills too */
+  access: "me" | "ask" | "all"
   apps: string[]
   by: StashActor
   changes: number
+  /** A login that makes one-time codes */
+  code: boolean
+  codeRef?: string
   createdAt: number
+  email?: string
   hasValue: boolean
   history: StashChange[]
   id: string
   isRef: boolean
-  kind: "password" | "otp" | "passkey" | "key" | "variable" | "persona" | "card"
+  /** The passkeys of a login, oldest first */
+  keys: StashPasskey[]
+  kind: "login" | "key" | "variable" | "persona" | "card"
   meta: StashMeta
   name: string
   note: string
+  /** How many passkeys the login has */
+  passkeys: number
+  /** A login that has a password */
+  password: boolean
   /** Sensitive values are blank */
   persona?: StashPersona
   ref?: string
@@ -5207,14 +5224,19 @@ export type StashImportResult = {
 }
 
 export type StashInput = {
+  /** Who may use it; ask for a new entry and unchanged for a stored one when left out */
+  access?: "me" | "ask" | "all"
   apps?: string[]
   cvc?: string
+  email?: string
   fields?: StashField[]
-  kind: "password" | "otp" | "passkey" | "key" | "variable" | "persona" | "card"
+  kind: "login" | "key" | "variable" | "persona" | "card"
   meta?: StashMeta
   name: string
   note?: string
   persona?: StashPersona
+  /** For the one-time codes of a login: the key or otpauth address a site shows; empty takes it off */
+  seed?: string
   sites?: string[]
   slug?: string
   username?: string
@@ -5222,6 +5244,7 @@ export type StashInput = {
 }
 
 export type StashListResult = {
+  /** How many there are of each kind, and of logins with a password, a code or a passkey */
   counts: Record<string, number>
   items: StashSummary[]
   next?: string
@@ -5231,13 +5254,23 @@ export type StashListResult = {
 export type StashMeta = {
   card?: StashCard
   fields?: StashField[]
-  readers: StashReaders
 }
 
 export type StashOTP = {
   code: string
   issuedAt: number
   period: number
+}
+
+export type StashPasskey = {
+  createdAt: number
+  id: string
+  /** In milliseconds */
+  lastUsed?: number
+  /** older: there is a newer one for the same account that was not used yet; replaced: the newer one has signed in */
+  mark?: "older" | "replaced"
+  site: string
+  username?: string
 }
 
 export type StashPersona = {
@@ -5272,18 +5305,14 @@ export type StashPersonaItem = {
   value: string
 }
 
-export type StashReaders = {
-  agents: "ask" | "always" | "never"
-  mcp: "ask" | "always" | "never"
-  skills: "bound" | "always" | "never"
-}
-
 export type StashSecret = {
   cvc?: string
   fields?: StashField[]
   persona?: StashPersona
   ref?: string
   resolved: boolean
+  /** What the one-time codes of a login are made from */
+  seed?: string
   value: string
 }
 
@@ -5305,17 +5334,26 @@ export type StashSlot = {
 
 export type StashSlotEntry = {
   id: string
-  kind: "password" | "otp" | "passkey" | "key" | "variable" | "persona" | "card"
+  kind: "login" | "key" | "variable" | "persona" | "card"
   name: string
   username?: string
 }
 
 export type StashSummary = {
+  /** Who may use it: only the owner, others after asking the owner every time, or agents and skills too */
+  access: "me" | "ask" | "all"
   by: StashActor
+  /** A login that makes one-time codes */
+  code: boolean
+  email?: string
   id: string
   isRef: boolean
-  kind: "password" | "otp" | "passkey" | "key" | "variable" | "persona" | "card"
+  kind: "login" | "key" | "variable" | "persona" | "card"
   name: string
+  /** How many passkeys the login has */
+  passkeys: number
+  /** A login that has a password */
+  password: boolean
   slug: string
   updatedAt: number
   username?: string
@@ -8584,8 +8622,8 @@ export function stashImport(body: StashImportRequest, options?: RequestOptions):
 }
 
 /** List Stash entries (never values) */
-export function stashList(params: { kind?: "password" | "otp" | "passkey" | "key" | "variable" | "persona" | "card" | ""; q?: string; app?: string; cursor?: string; limit?: number } = {}, options?: RequestOptions): Promise<StashListResult> {
-  return request<StashListResult>("GET", `/api/v1/stash`, { "kind": params.kind, "q": params.q, "app": params.app, "cursor": params.cursor, "limit": params.limit }, undefined, options)
+export function stashList(params: { kind?: "login" | "key" | "variable" | "persona" | "card" | ""; holds?: "password" | "code" | "passkey" | ""; q?: string; app?: string; cursor?: string; limit?: number } = {}, options?: RequestOptions): Promise<StashListResult> {
+  return request<StashListResult>("GET", `/api/v1/stash`, { "kind": params.kind, "holds": params.holds, "q": params.q, "app": params.app, "cursor": params.cursor, "limit": params.limit }, undefined, options)
 }
 
 /** The current one-time code (owner session signed in recently) */

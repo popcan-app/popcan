@@ -29,10 +29,10 @@ func mailApp(t *testing.T) *App {
 	return a
 }
 
-func saveLogin(t *testing.T, a *App, site, username, agents string) {
+func saveLogin(t *testing.T, a *App, site, username string, access vault.Access) {
 	t.Helper()
 	pw := "secret-1"
-	in := vault.StashInput{Kind: vault.KindPassword, Name: site, Username: username, Value: &pw, Sites: []string{site}, Meta: &vault.StashMeta{Readers: vault.StashReaders{Agents: agents, MCP: "never"}}}
+	in := vault.StashInput{Kind: vault.KindLogin, Name: site, Username: username, Value: &pw, Sites: []string{site}, Access: access}
 	if _, err := a.Surfaces.Stash.Create(t.Context(), in, vault.StashActor{Kind: "you"}); err != nil {
 		t.Fatal(err)
 	}
@@ -65,16 +65,19 @@ func TestAddressForASite(t *testing.T) {
 	if got := get(builtinAgent, "new.example", ""); got.Source != toolbox.AddressNone || got.Address != "" || !strings.Contains(got.Next, "no domain for aliases") {
 		t.Fatalf("no alias domain: %+v", got)
 	}
-	saveLogin(t, a, "one.example", "me@example.com", "ask")
+	saveLogin(t, a, "one.example", "me@example.com", vault.AccessAll)
 	if got := get(builtinAgent, "https://www.one.example/login", ""); got.Source != toolbox.AddressSaved || got.Address != "me@example.com" || got.Site != "one.example" {
 		t.Fatalf("one login: %+v", got)
 	}
-	if got := get(mcpClient, "one.example", ""); got.Address != "" || got.Next == "" {
-		t.Fatalf("a login kept from clients: %+v", got)
+	saveLogin(t, a, "asked.example", "me@example.com", vault.AccessAsk)
+	for _, c := range []toolbox.Caller{builtinAgent, mcpClient} {
+		if got := get(c, "asked.example", ""); got.Address != "" || got.Next == "" {
+			t.Fatalf("a login that asks first: %+v", got)
+		}
 	}
-	saveLogin(t, a, "two.example", "a@example.com", "ask")
-	saveLogin(t, a, "two.example", "b@example.com", "ask")
-	saveLogin(t, a, "two.example", "hidden@example.com", "never")
+	saveLogin(t, a, "two.example", "a@example.com", vault.AccessAll)
+	saveLogin(t, a, "two.example", "b@example.com", vault.AccessAll)
+	saveLogin(t, a, "two.example", "hidden@example.com", vault.AccessAsk)
 	got := get(builtinAgent, "two.example", "")
 	if !slices.Equal(got.Choose, []string{"a@example.com", "b@example.com"}) || got.Address != "" {
 		t.Fatalf("several logins: %+v", got)

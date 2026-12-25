@@ -34,7 +34,7 @@ var you = StashActor{Kind: "you"}
 func TestEncryptedAtRest(t *testing.T) {
 	ctx := context.Background()
 	s, st, dir := newSvc(t)
-	e, err := s.Create(ctx, StashInput{Kind: KindPassword, Name: "Greenleaf login", Username: "shopper@example.com", Value: new("correct-horse-battery-unique")}, you)
+	e, err := s.Create(ctx, StashInput{Kind: KindLogin, Name: "Greenleaf login", Username: "shopper@example.com", Value: new("correct-horse-battery-unique")}, you)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +52,7 @@ func TestEncryptedAtRest(t *testing.T) {
 	if bytes.Contains(sealed, []byte("correct-horse")) {
 		t.Fatal("value stored in plain form")
 	}
-	moved, _ := s.Create(ctx, StashInput{Kind: KindPassword, Name: "Other"}, you)
+	moved, _ := s.Create(ctx, StashInput{Kind: KindLogin, Name: "Other"}, you)
 	if _, err := st.DB.ExecContext(ctx, "UPDATE stash_entries SET sealed = ? WHERE id = ?", sealed, moved.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -73,8 +73,8 @@ func TestKindsRefsAndOTP(t *testing.T) {
 		in   StashInput
 		err  error
 	}{
-		{"otp seed", StashInput{Kind: KindOTP, Name: "Parcelo 2FA", Value: new("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ")}, nil},
-		{"bad otp seed", StashInput{Kind: KindOTP, Name: "x", Value: new("nope")}, ErrInvalid},
+		{"otp seed", StashInput{Kind: KindLogin, Name: "Parcelo 2FA", Seed: new("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ")}, nil},
+		{"bad otp seed", StashInput{Kind: KindLogin, Name: "x", Seed: new("nope")}, ErrInvalid},
 		{"env ref", StashInput{Kind: KindKey, Name: "Weather API key", Value: new("env:POPCAN_TEST_TOKEN")}, nil},
 		{"bad env ref", StashInput{Kind: KindKey, Name: "x", Value: new("env:1 bad")}, ErrInvalid},
 		{"relative file ref", StashInput{Kind: KindKey, Name: "x", Value: new("file:relative")}, ErrInvalid},
@@ -107,8 +107,8 @@ func TestKindsRefsAndOTP(t *testing.T) {
 	if r, _ := s.Resolve(ctx, e.Slug, StashActor{Kind: "skill", Name: "weather/run.ts"}); r != "from-file" {
 		t.Fatalf("file ref %q", r)
 	}
-	if r, _ := s.Resolve(ctx, got["otp seed"].Slug, StashActor{Kind: "agent"}); r != "081804" {
-		t.Fatalf("otp resolve %q", r)
+	if r, err := s.Resolve(ctx, got["otp seed"].Slug, StashActor{Kind: "agent"}); err != nil || r != "" {
+		t.Fatalf("a login without a password gave %q %v", r, err)
 	}
 	for _, c := range []struct {
 		slug string
@@ -166,20 +166,20 @@ func TestListAndImport(t *testing.T) {
 	s, _, _ := newSvc(t)
 	csv := "name,url,username,password,totp\nShop,https://shop.example.com,me,pw1,\nMail,https://mail.example.org,me,pw2,GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ\n,,,,\n"
 	r, err := s.Import(ctx, []byte(csv), you)
-	if err != nil || r.Imported != 3 || r.Skipped != 1 {
+	if err != nil || r.Imported != 2 || r.Skipped != 1 {
 		t.Fatalf("import %+v %v", r, err)
 	}
 	var names []string
 	cursor := ""
 	for {
-		l, err := s.List(ctx, "", "", "", cursor, 1)
+		l, err := s.List(ctx, "", "", "", "", cursor, 1)
 		if err != nil {
 			t.Fatal(err)
 		}
 		for _, it := range l.Items {
 			names = append(names, it.Name)
 		}
-		if l.Total != 3 || l.Counts["otp"] != 1 {
+		if l.Total != 2 || l.Counts["code"] != 1 || l.Counts["password"] != 2 {
 			t.Fatalf("counts %+v", l)
 		}
 		if l.Next == "" {
@@ -187,24 +187,24 @@ func TestListAndImport(t *testing.T) {
 		}
 		cursor = l.Next
 	}
-	if strings.Join(names, ",") != "Mail,Mail 2FA,Shop" {
+	if strings.Join(names, ",") != "Mail,Shop" {
 		t.Fatalf("order %v", names)
 	}
-	l, _ := s.List(ctx, "password", "sho", "", "", 0)
+	l, _ := s.List(ctx, "login", "password", "sho", "", "", 0)
 	if len(l.Items) != 1 || l.Items[0].Slug != "shop" {
 		t.Fatalf("filter %+v", l.Items)
 	}
-	if _, err := s.Create(ctx, StashInput{Kind: KindPassword, Name: "Bound", Apps: []string{"com.example.shop", "com.example.shop@10"}}, you); err != nil {
+	if _, err := s.Create(ctx, StashInput{Kind: KindLogin, Name: "Bound", Apps: []string{"com.example.shop", "com.example.shop@10"}}, you); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Create(ctx, StashInput{Kind: KindPassword, Name: "BadApp", Apps: []string{"com.example.shop@0"}}, you); !errors.Is(err, ErrInvalid) {
+	if _, err := s.Create(ctx, StashInput{Kind: KindLogin, Name: "BadApp", Apps: []string{"com.example.shop@0"}}, you); !errors.Is(err, ErrInvalid) {
 		t.Fatal("expected invalid app target error")
 	}
-	if _, err := s.Create(ctx, StashInput{Kind: KindPassword, Name: "BadApp2", Apps: []string{"not-a-package"}}, you); !errors.Is(err, ErrInvalid) {
+	if _, err := s.Create(ctx, StashInput{Kind: KindLogin, Name: "BadApp2", Apps: []string{"not-a-package"}}, you); !errors.Is(err, ErrInvalid) {
 		t.Fatal("expected invalid package error")
 	}
 	for app, want := range map[string]int{"com.example.shop": 1, "com.example.shop@10": 1, "com.example": 0, "%": 0, `com.example.shop" OR 1=1`: 0} {
-		l, err := s.List(ctx, "", "", app, "", 0)
+		l, err := s.List(ctx, "", "", "", app, "", 0)
 		if err != nil || len(l.Items) != want {
 			t.Fatalf("app %q: %+v %v", app, l.Items, err)
 		}
@@ -212,7 +212,7 @@ func TestListAndImport(t *testing.T) {
 	if _, err := s.Import(ctx, []byte("a,b\n1,2\n"), you); !errors.Is(err, ErrInvalid) {
 		t.Fatal("bad csv accepted")
 	}
-	if _, err := s.List(ctx, "", "", "", "%%%", 0); !errors.Is(err, ErrInvalid) {
+	if _, err := s.List(ctx, "", "", "", "", "%%%", 0); !errors.Is(err, ErrInvalid) {
 		t.Fatal("bad cursor")
 	}
 }
@@ -229,7 +229,7 @@ func TestAPIRevealNeedsRecentOwnerSession(t *testing.T) {
 	Register(e.API, svc, si, func(context.Context) time.Duration { return 10 * time.Minute }, func() time.Time { return now })
 	e.Start()
 	e.Owner()
-	code, body := e.Do(http.MethodPost, "/api/v1/stash", `{"kind":"password","name":"Shop","value":"pw-secret-value"}`)
+	code, body := e.Do(http.MethodPost, "/api/v1/stash", `{"kind":"login","name":"Shop","value":"pw-secret-value"}`)
 	if code != 200 || strings.Contains(body, "pw-secret-value") {
 		t.Fatalf("create %d %s", code, body)
 	}

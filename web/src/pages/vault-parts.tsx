@@ -254,9 +254,9 @@ function inputFor(kind: NewKind, f: FormData): StashInput {
           askFirst: true,
           boundOnly: true,
         },
-        readers: { skills: "bound", agents: "ask", mcp: "never" },
       },
     }
+  if (kind === "otp") return { kind: "login", name, seed: value }
   return { kind: storedKind(kind), name, username: formText(f, "username"), value }
 }
 

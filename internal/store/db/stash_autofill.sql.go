@@ -48,20 +48,24 @@ func (q *Queries) StashAppCerts(ctx context.Context, ids []string) ([]StashAppCe
 }
 
 const stashAutofillList = `-- name: StashAutofillList :many
-SELECT id, kind, name, username, sites, apps, meta FROM stash_entries
-WHERE kind IN ('password', 'otp')
+SELECT id, name, username, email, sites, apps, access, no_clients, has_password, has_code FROM stash_entries
+WHERE kind = 'login' AND own = 0
+  AND (has_password = 1 OR has_code = 1 OR passkeys = 0)
 ORDER BY updated_at DESC, id
 LIMIT ?
 `
 
 type StashAutofillListRow struct {
-	ID       string
-	Kind     string
-	Name     string
-	Username string
-	Sites    string
-	Apps     string
-	Meta     string
+	ID          string
+	Name        string
+	Username    string
+	Email       string
+	Sites       string
+	Apps        string
+	Access      string
+	NoClients   int64
+	HasPassword int64
+	HasCode     int64
 }
 
 func (q *Queries) StashAutofillList(ctx context.Context, limit int64) ([]StashAutofillListRow, error) {
@@ -75,12 +79,15 @@ func (q *Queries) StashAutofillList(ctx context.Context, limit int64) ([]StashAu
 		var i StashAutofillListRow
 		if err := rows.Scan(
 			&i.ID,
-			&i.Kind,
 			&i.Name,
 			&i.Username,
+			&i.Email,
 			&i.Sites,
 			&i.Apps,
-			&i.Meta,
+			&i.Access,
+			&i.NoClients,
+			&i.HasPassword,
+			&i.HasCode,
 		); err != nil {
 			return nil, err
 		}
@@ -113,7 +120,7 @@ func (q *Queries) StashBindAppCert(ctx context.Context, arg StashBindAppCertPara
 
 const stashFilledSince = `-- name: StashFilledSince :many
 SELECT h.entry_id, CAST(MAX(h.at) AS INTEGER) AS at FROM stash_history h JOIN stash_entries e ON e.id = h.entry_id
-WHERE e.kind = 'password' AND h.summary = ?1 AND h.at >= ?2
+WHERE e.kind = 'login' AND h.summary = ?1 AND h.at >= ?2
 GROUP BY h.entry_id
 `
 

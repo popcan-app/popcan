@@ -179,6 +179,8 @@ func (s skillCodes) TOTP(ctx context.Context, c skills.CommCaller, slug string) 
 		return skills.TOTPCode{}, skills.ErrCommNotFound
 	case errors.Is(err, vault.ErrInvalid):
 		return skills.TOTPCode{}, skills.ErrCommInvalid
+	case errors.Is(err, vault.ErrClosed):
+		return skills.TOTPCode{}, skills.ErrCodeDenied
 	case err != nil:
 		return skills.TOTPCode{}, err
 	}

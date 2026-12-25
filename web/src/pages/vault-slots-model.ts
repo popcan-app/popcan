@@ -2,12 +2,12 @@ import type { StashSlot, StashSummary } from "../api/api.gen"
 import { t } from "../i18n"
 
 const fills: Readonly<Record<StashSlot["kind"], readonly StashSummary["kind"][]>> = {
-  account: ["password"],
-  secret: ["password", "key", "variable"],
+  account: ["login"],
+  secret: ["login", "key", "variable"],
   card: ["card"],
 }
 
-export const SLOT_ENTRY_KINDS = ["password", "key", "variable", "card"] as const
+export const SLOT_ENTRY_KINDS = ["login", "key", "variable", "card"] as const
 
 export const EMPTY = "none"
 

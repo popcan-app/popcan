@@ -1,6 +1,16 @@
 # vault
 
-Stash (section id `vault`): logins, one-time-code seeds, passkey notes, API keys, variables, personas and cards that agents and skills use. Stored in `stash_entries` with a change history in `stash_history` (the newest 100 changes per entry are kept). A feature of the server that signs in with an entry again and again (`ReadFor`: mail, numbers, calls, VPN exits) is noted once a day; every read by a skill, an agent, a client or the owner is noted (`Resolve`, `Reveal`).
+Stash (section id `vault`): logins, API keys, variables, personas and cards that agents and skills use. Stored in `stash_entries` with a change history in `stash_history` (the newest 100 changes per entry are kept). A feature of the server that signs in with an entry again and again (`ReadFor`: mail, numbers, calls, VPN exits) is noted once a day; every read by a skill, an agent, a client or the owner is noted (`Resolve`, `Reveal`).
+
+## Logins (DECISIONS 302)
+
+A `login` holds a user name, a password, the seed of one-time codes, any number of passkeys, sites, apps, an email and a note. The password and the seed are sealed with the entry; each passkey is a row of `stash_passkeys`, sealed under its credential id, so it can move from one login to another. `has_password`, `has_code` and `passkeys` say what there is without opening anything.
+
+`access` says who may use an entry: `me` (the owner), `ask` (others after asking the owner every time) or `all` (agents and skills too). A new entry is `ask`. A login saved from the owner's answer to an agent is `all`, but not for connected clients (`no_clients`) until the owner closes it and opens it again in the panel. Only the owner, or a client in an entry of its own, changes it.
+
+Entries of Popcan itself (`own`, written through `internal/secrets/stash`: mailboxes, numbers, VPN exits, keys of features) are in no list, count or match, and the API knows nothing of them (`Listed`).
+
+`Upgrade` runs at each start and makes logins of the `password`, `otp` and `passkey` entries of older databases. It needs the key, so it is no migration. What it cannot open stays and is tried again at the next start.
 
 ## Encryption at rest
 
@@ -24,35 +34,35 @@ A value may be a reference instead: `env:NAME` (an environment variable of the s
 
 - Lists and `stash-get` never carry values; secret persona fields are blanked.
 - `stash-reveal` and `stash-otp` need the owner's own session, signed in within `stash.revealMinutes` (default 10); otherwise 428 (sign in again) or 403 for API tokens. Each reveal is recorded in the history.
-- API tokens with `stash.write` may create entries (an agent saving a login after a sign-up) and change their own. In an entry somebody else made, or the owner edited since, they may change the name, username, note and value, never the slug, readers, card rules, sites, apps or reference, and it stays the other's. They delete only their own entries and never a passkey (DECISIONS 255). Only the owner imports.
-- `Resolve(ctx, slug, actor)` is the in-process way for skills and agents to read a value (OTP entries yield the current code); every read is recorded. Who may read (`meta.readers`) is stored for the agent platform to enforce. `OTPBySlug(ctx, slug, actor)` returns only the current code of an `otp` entry (any other kind is `ErrInvalid`), recorded as a read; skills reach it through `codes.totp` with the approved need `stash.otp:<slug>`.
+- API tokens with `stash.write` may create entries (an agent saving a login after a sign-up) and change their own. In an entry somebody else made, or the owner edited since, they may change the name, username, note and value, never the slug, access, card rules, sites, apps or reference, and it stays the other's. They delete only their own entries and never a passkey (DECISIONS 255). Only the owner imports.
+- `Resolve(ctx, slug, actor)` is the in-process way for skills and agents to read a value (a login that has only codes yields the current code); every read is recorded, and an entry with `me` opens for the owner alone. `OTPBySlug(ctx, slug, actor)` returns only the current code of a login (without a seed it is `ErrInvalid`), never the password beside it, recorded as a read; skills reach it through `codes.totp` with the approved need `stash.otp:<slug>`.
 
 ## Duplicate
 
-`stash-duplicate` copies an entry with its sealed values, bindings, readers and note into a new id and slug (`<slug>-2`, …), named "<name> copy", with a "Duplicated" history entry. Only the owner's session may duplicate, so an API token cannot copy a private entry and then loosen the copy's readers.
+`stash-duplicate` copies an entry with its sealed values, bindings, access and note into a new id and slug (`<slug>-2`, …), named "<name> copy", with a "Duplicated" history entry. Only the owner's session may duplicate, so an API token cannot copy a private entry and then loosen the copy's access.
 
 ## Import
 
-`stash-import` takes a CSV export (see `csvimport`): each login becomes a `password` entry bound to its site, plus an `otp` entry when the export has a TOTP seed. One transaction; slugs are made unique with `-2`, `-3`, …
+`stash-import` takes a CSV export (see `csvimport`): each row becomes one login bound to its site, with its one-time codes when the export has a TOTP seed, open as `ask`. One transaction; slugs are made unique with `-2`, `-3`, …
 
 Limits: 10 000 entries, 16 KiB per value, 32 fields, 32 site and app bindings (`"com.pkg"` or `"com.pkg@<user>"`). Lists are sorted by name (case-insensitive), then id, with keyset cursors.
 
 ## Passkeys
 
-`passkeys.go` makes Popcan the WebAuthn authenticator for the device (`device/docs/PROTOCOL.md`). A `passkey` entry holds, sealed with the value, the ES256 private key (PKCS#8), the credential id, relying party, user handle and name; none of it is ever logged. `CreatePasskey` generates the key for a registration whose `pubKeyCredParams` offers ES256, refusing `excludeCredentials` the server already holds, and returns the attestation (`none`), authenticator data and SPKI public key. `SignPasskey` finds the credential for the request's relying party — a foreign `rpId` or an unknown credential is `ErrNotFound`, never a signature — then in one transaction builds the authenticator data, signs `authenticatorData ‖ clientDataHash` and records the use in the history. The sign counter is always zero, which WebAuthn defines as an authenticator that does not count, so an entry restored from an older copy keeps working; using a passkey is not an edit of its entry. The last use is kept in milliseconds. `Passkeys` lists the credentials' metadata for `passkeys.sync` without any key. Removing a passkey entry fires `OnPasskeyChange` so the device's offered set is synced again. The owner's approval for each create and sign-in is enforced by `internal/passkeys`, not here.
+`passkeys.go` makes Popcan the WebAuthn authenticator for the device (`device/docs/PROTOCOL.md`). A row of `stash_passkeys` holds, sealed, the ES256 private key (PKCS#8), the credential id, relying party, user handle and name; none of it is ever logged. `CreatePasskey` generates the key for a registration whose `pubKeyCredParams` offers ES256, refusing `excludeCredentials` the server already holds, and returns the attestation (`none`), authenticator data and SPKI public key. `SignPasskey` finds the credential for the request's relying party — a foreign `rpId` or an unknown credential is `ErrNotFound`, never a signature — then in one transaction builds the authenticator data, signs `authenticatorData ‖ clientDataHash` and records the use in the history. The sign counter is always zero, which WebAuthn defines as an authenticator that does not count, so an entry restored from an older copy keeps working; using a passkey is not an edit of its entry. The last use is kept in milliseconds. An older passkey of the same account and site is kept and marked `older`, then `replaced` once the newer one has signed; Popcan never removes one by itself. When the site names no credential, the newest unmarked one signs, and passkeys of different accounts are refused. `Passkeys` lists the credentials' metadata for `passkeys.sync` without any key. Removing a login that has passkeys fires `OnPasskeyChange` so the device's offered set is synced again. The owner's approval for each create and sign-in is enforced by `internal/passkeys`, not here.
 
 ## Autofill (DECISIONS 166)
 
 `autofill.go` serves `internal/autofill`, the server half of the device autofill protocol. `AutofillRecords` lists the
-`password` and `otp` entries with their site and app bindings, without opening any sealed value; the list is bounded
+logins with their site and app bindings, without opening any sealed value; the list is bounded
 (2000, most recently updated first). Each app binding carries the signing certificate remembered for it: the owner's
 binding stores only a package name (`"com.pkg"` or `"com.pkg@<user>"`), so the certificate is empty until the first
 confirmed fill. `AutofillBindCert` writes the certificate (base64url SHA-256) for a binding that has none, into
 `stash_app_certs` (keyed by entry and binding target) with `INSERT ... ON CONFLICT DO NOTHING`, so a certificate once
 bound is never silently rebound — a repackaged app with a different certificate can never take over an entry.
-`AutofillReveal` resolves the picked entry's value (an `otp` entry yields the current code) for everyone who uses the
-phone at that moment and records the fill in the history under each of them; an entry whose readers (`StashReaders.Open`)
-leave one of them out is `ErrClosed`. It never returns anything but the value to fill. `AutofillFilled` hands the
+`AutofillReveal` resolves what the form has fields for (`AutofillWant`), the password, the code or both, for everyone who uses the
+phone at that moment and records the fill in the history under each of them; an entry that is not open to all
+of them (`Open`) is `ErrClosed`. It never returns anything but the value to fill. `AutofillFilled` hands the
 passwords filled lately to the mask after a restart. The matching itself lives in `internal/autofill`.
 
 ## Sign-ins
@@ -61,4 +71,4 @@ passwords filled lately to the mask after a restart. The matching itself lives i
 
 ## Slots (DECISIONS 150)
 
-A slot (`stash_slots`, `slots.go`) is a place a skill declared: a key, a kind (`account`, `secret`, `card`), fields, apps and sites, and the id of the entry that fills it. `SyncSlots` makes the table match the approved skills. The skills that use a slot already decide its kind and title; a newcomer with another kind is left out. It never changes or deletes an entry, and a slot that is filled stays when no skill declares it any more. A new slot is linked by itself only when exactly one entry that is open to skills is bound to its place, and never for a card. `stash-slots` lists them without values; `stash-slot-link` is for the owner's session only.
+A slot (`stash_slots`, `slots.go`) is a place a skill declared: a key, a kind (`account`, `secret`, `card`), fields, apps and sites, and the id of the entry that fills it. `SyncSlots` makes the table match the approved skills. The skills that use a slot already decide its kind and title; a newcomer with another kind is left out. It never changes or deletes an entry, and a slot that is filled stays when no skill declares it any more. A new slot is linked by itself only when exactly one entry that is not `me` is bound to its place, and never for a card. `stash-slots` lists them without values; `stash-slot-link` is for the owner's session only.

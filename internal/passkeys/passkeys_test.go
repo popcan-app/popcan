@@ -138,7 +138,7 @@ func (h *harness) create(t *testing.T) string {
 		RequestID: "seed", RP: deviceapi.RelyingParty{ID: "example.com", Name: "Example"},
 		User:             deviceapi.PasskeyUser{ID: "dXNlcg", Name: "ada"},
 		PubKeyCredParams: []deviceapi.CredentialParam{{Type: "public-key", Alg: -7}},
-	}, vault.StashActor{Kind: "you"})
+	}, "", vault.StashActor{Kind: "you"})
 	if err != nil {
 		t.Fatal(err)
 	}

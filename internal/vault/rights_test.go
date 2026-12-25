@@ -22,9 +22,7 @@ func TestAClientChangesOnlyTheRulesOfItsOwnEntries(t *testing.T) {
 	ctx := t.Context()
 	s, _, _ := newSvc(t)
 	entry := func(by StashActor) StashEntry {
-		in := StashInput{Kind: KindPassword, Name: "Shop", Username: "me", Value: new("one"), Sites: []string{"shop.example"}, Apps: []string{"com.example.shop"}}
-		in.Meta = &StashMeta{}
-		in.Meta.Readers.MCP = "never"
+		in := StashInput{Kind: KindLogin, Name: "Shop", Username: "me", Value: new("one"), Sites: []string{"shop.example"}, Apps: []string{"com.example.shop"}}
 		e, err := s.Create(ctx, in, by)
 		if err != nil {
 			t.Fatal(err)
@@ -33,14 +31,13 @@ func TestAClientChangesOnlyTheRulesOfItsOwnEntries(t *testing.T) {
 	}
 	same := func(e StashEntry) StashInput {
 		m := e.Meta
-		return StashInput{Kind: e.Kind, Name: e.Name, Slug: e.Slug, Username: e.Username, Meta: &m, Sites: e.Sites, Apps: e.Apps}
+		return StashInput{Kind: e.Kind, Name: e.Name, Slug: e.Slug, Username: e.Username, Access: e.Access, Meta: &m, Sites: e.Sites, Apps: e.Apps}
 	}
 	changes := map[string]func(*StashInput){
 		"another site": func(in *StashInput) { in.Sites = []string{"evil.example"} },
 		"no site":      func(in *StashInput) { in.Sites = nil },
 		"another app":  func(in *StashInput) { in.Apps = append(in.Apps, "com.example.evil") },
-		"mcp readers":  func(in *StashInput) { in.Meta.Readers.MCP = "always" },
-		"skills":       func(in *StashInput) { in.Meta.Readers.Skills = "always" },
+		"access":       func(in *StashInput) { in.Access = AccessAll },
 		"slug":         func(in *StashInput) { in.Slug = "elsewhere" },
 	}
 	for _, made := range []StashActor{you, another} {
@@ -55,7 +52,7 @@ func TestAClientChangesOnlyTheRulesOfItsOwnEntries(t *testing.T) {
 		in := same(e)
 		in.Value, in.Note = new("two"), "changed after a rotation"
 		got, err := s.Update(ctx, e.ID, in, client)
-		if err != nil || got.Note != in.Note || got.By != made || got.Meta.Readers.MCP != "never" {
+		if err != nil || got.Note != in.Note || got.By != made || got.Access != AccessAsk {
 			t.Fatalf("a new value: %+v %v", got, err)
 		}
 		in.Sites = []string{"evil.example"}
@@ -115,13 +112,18 @@ func TestAClientDeletesOnlyWhatItMade(t *testing.T) {
 		"the owner's":        {KindKey, you, client, ErrOwner},
 		"another client's":   {KindKey, another, client, ErrOwner},
 		"its own":            {KindKey, client, client, nil},
-		"its own passkey":    {KindPasskey, client, client, ErrOwner},
-		"the owner's by you": {KindPasskey, you, you, nil},
+		"its own passkey":    {KindLogin, client, client, ErrOwner},
+		"the owner's by you": {KindLogin, you, you, nil},
 		"a client's by you":  {KindKey, client, you, nil},
 	} {
 		e, err := s.Create(ctx, StashInput{Kind: c.kind, Name: name, Value: new("v")}, c.made)
 		if err != nil {
 			t.Fatal(name, err)
+		}
+		if c.kind == KindLogin {
+			if _, err := s.CreatePasskey(ctx, createReq("example.com", algES256), e.ID, c.made); err != nil {
+				t.Fatal(name, err)
+			}
 		}
 		if err := s.DeleteBy(ctx, e.ID, c.by); !errors.Is(err, c.want) {
 			t.Errorf("%s: %v", name, err)
@@ -213,20 +215,20 @@ func TestReferencesNeverReachTheDataFolder(t *testing.T) {
 		link(secretFile, "file"), filepath.Join(folder, "backups", "backup.key"), link(filepath.Join(out, "file"), "twice"),
 		filepath.Join(out, "missing"),
 	} {
-		e, err := s.Create(ctx, StashInput{Kind: KindOTP, Name: "x", Value: new("file:" + p)}, you)
+		e, err := s.Create(ctx, StashInput{Kind: KindLogin, Name: "x", Seed: new("file:" + p)}, you)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if v, err := s.Reveal(ctx, e.ID, you); err != nil || v.Resolved || v.Value != "" {
+		if v, err := s.Reveal(ctx, e.ID, you); err != nil || v.Resolved || v.Seed != "" {
 			t.Errorf("revealed %s: %v", p, err)
 		}
 		if _, err := s.OTP(ctx, e.ID); !errors.Is(err, ErrUnresolved) {
 			t.Errorf("code of %s: %v", p, err)
 		}
-		if _, err := s.Resolve(ctx, e.Slug, you); !errors.Is(err, ErrUnresolved) {
+		if _, err := s.OTPBySlug(ctx, e.Slug, you); !errors.Is(err, ErrUnresolved) {
 			t.Errorf("resolved %s: %v", p, err)
 		}
-		if _, err := s.AutofillReveal(ctx, e.ID, []StashActor{you}); err == nil {
+		if _, err := s.AutofillReveal(ctx, e.ID, AutofillWant{}, []StashActor{you}); err == nil {
 			t.Errorf("filled %s", p)
 		}
 		if _, err := s.Part(ctx, e.ID, PartCode); err == nil {
@@ -265,25 +267,25 @@ func TestTheAPIAsksWhoMadeAnEntry(t *testing.T) {
 		}
 		return out
 	}
-	theirs := make(`{"kind":"password","name":"Bank","value":"v","sites":["bank.example"]}`)
+	theirs := make(`{"kind":"login","name":"Bank","value":"v","sites":["bank.example"]}`)
 	_, tok, err := e.Auth.CreateAPIToken(t.Context(), "bot", []string{"*"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	e.Token = tok
-	mine := make(`{"kind":"password","name":"Shop","value":"v","sites":["shop.example"]}`)
+	mine := make(`{"kind":"login","name":"Shop","value":"v","sites":["shop.example"]}`)
 	for _, c := range []struct {
 		method, path, body string
 		want               int
 	}{
 		{http.MethodPost, "", `{"kind":"key","name":"x","value":"env:HOME"}`, 403},
 		{http.MethodPost, "", `{"kind":"key","name":"x","value":"file:/etc/passwd"}`, 403},
-		{http.MethodPut, "/" + theirs.ID, `{"kind":"password","version":1,"name":"Bank","sites":["evil.example"]}`, 403},
-		{http.MethodPut, "/" + theirs.ID, `{"kind":"password","version":1,"name":"Bank","sites":["bank.example"],"value":"w"}`, 200},
-		{http.MethodPut, "/" + theirs.ID, `{"kind":"password","version":1,"name":"Bank","sites":["bank.example"],"note":"late"}`, 412},
-		{http.MethodPut, "/" + theirs.ID, `{"kind":"password","name":"Bank","sites":["bank.example"]}`, 422},
+		{http.MethodPut, "/" + theirs.ID, `{"kind":"login","version":1,"name":"Bank","sites":["evil.example"]}`, 403},
+		{http.MethodPut, "/" + theirs.ID, `{"kind":"login","version":1,"name":"Bank","sites":["bank.example"],"value":"w"}`, 200},
+		{http.MethodPut, "/" + theirs.ID, `{"kind":"login","version":1,"name":"Bank","sites":["bank.example"],"note":"late"}`, 412},
+		{http.MethodPut, "/" + theirs.ID, `{"kind":"login","name":"Bank","sites":["bank.example"]}`, 422},
 		{http.MethodDelete, "/" + theirs.ID, "", 403},
-		{http.MethodPut, "/" + mine.ID, `{"kind":"password","version":1,"name":"Shop","sites":["store.example"]}`, 200},
+		{http.MethodPut, "/" + mine.ID, `{"kind":"login","version":1,"name":"Shop","sites":["store.example"]}`, 200},
 		{http.MethodDelete, "/" + mine.ID, "", 204},
 	} {
 		if code, b := e.Do(c.method, "/api/v1/stash"+c.path, c.body); code != c.want || strings.Contains(b, "from-env") {
@@ -299,8 +301,7 @@ func TestTheAPIAsksWhoMadeAnEntry(t *testing.T) {
 func TestWhatTheOwnerTypesStaysOutOfAClientsEntry(t *testing.T) {
 	ctx := t.Context()
 	s, _, _ := newSvc(t)
-	in := StashInput{Kind: KindPassword, Name: "Shop", Username: "kim", Value: new("old"), Sites: []string{"shop.example", "elsewhere.example"}, Meta: &StashMeta{}}
-	in.Meta.Readers.MCP = "always"
+	in := StashInput{Kind: KindLogin, Name: "Shop", Username: "kim", Value: new("old"), Sites: []string{"shop.example", "elsewhere.example"}, Access: AccessAll}
 	theirs, err := s.Create(ctx, in, client)
 	if err != nil {
 		t.Fatal(err)

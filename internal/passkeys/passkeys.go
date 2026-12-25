@@ -49,7 +49,7 @@ type Fleet interface {
 // Stash keeps the credential keys. It holds the private key; the engine never sees it.
 type Stash interface {
 	Passkeys(ctx context.Context) ([]deviceapi.Passkey, error)
-	CreatePasskey(ctx context.Context, in deviceapi.PasskeyCreate, by vault.StashActor) (vault.PasskeyCreated, error)
+	CreatePasskey(ctx context.Context, in deviceapi.PasskeyCreate, into string, by vault.StashActor) (vault.PasskeyCreated, error)
 	SignPasskey(ctx context.Context, credentialID, rpID string, clientDataHash []byte, by vault.StashActor) (vault.PasskeyAssertion, error)
 }
 
@@ -249,7 +249,7 @@ func (e *Engine) handleCreate(ctx context.Context, p deviceapi.PasskeyCreate) {
 		e.refuse(ctx, p.RequestID, reason(ctx))
 		return
 	}
-	res, err := e.st.CreatePasskey(ctx, p, actor())
+	res, err := e.st.CreatePasskey(ctx, p, "", actor())
 	if err != nil {
 		e.refuse(ctx, p.RequestID, createError(err))
 		return

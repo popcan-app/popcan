@@ -1,13 +1,14 @@
 package vault
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"slices"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/store/db"
-	"github.com/popcan-app/popcan/internal/totp"
 )
 
 const (
@@ -25,25 +26,31 @@ type AutofillAppBinding struct {
 	Cert    string
 }
 
-// AutofillRecord is a password or one-time-code entry with its bindings, for matching. It carries no secret value.
+// AutofillRecord is a login with its bindings, for matching. It carries no secret value.
 type AutofillRecord struct {
-	ID       string
-	Kind     Kind
-	Label    string
-	Username string
-	Sites    []string
-	Apps     []AutofillAppBinding
-	Readers  StashReaders
+	ID        string
+	Label     string
+	Username  string
+	Sites     []string
+	Apps      []AutofillAppBinding
+	Access    Access
+	NoClients bool
 }
 
-// AutofillSecret is the value to fill after the user picked an entry. Only one of Password or OTP is set.
+// AutofillWant is what the form has fields for. When it names neither, everything the login has is given.
+type AutofillWant struct {
+	Password bool
+	Code     bool
+}
+
+// AutofillSecret is what to fill after the user picked a login.
 type AutofillSecret struct {
 	Username string
 	Password string
 	OTP      string
 }
 
-// AutofillRecords lists the password and one-time-code entries with their site and app bindings, for autofill matching.
+// AutofillRecords lists the logins with their site and app bindings, for autofill matching.
 // It opens no sealed secret and returns no value. The list is bounded (MOD-13); most recently updated entries win.
 func (s *Service) AutofillRecords(ctx context.Context) ([]AutofillRecord, error) {
 	rows, err := s.st.Q.StashAutofillList(ctx, maxAutofillRecords)
@@ -64,10 +71,7 @@ func (s *Service) AutofillRecords(ctx context.Context) ([]AutofillRecord, error)
 	}
 	out := make([]AutofillRecord, 0, len(rows))
 	for _, r := range rows {
-		rec := AutofillRecord{ID: r.ID, Kind: Kind(r.Kind), Label: r.Name, Username: r.Username, Sites: []string{}, Apps: []AutofillAppBinding{}}
-		var meta StashMeta
-		_ = json.Unmarshal([]byte(r.Meta), &meta)
-		rec.Readers = meta.Readers
+		rec := AutofillRecord{ID: r.ID, Label: r.Name, Username: cmp.Or(r.Username, r.Email), Access: Access(r.Access), NoClients: r.NoClients == 1, Sites: []string{}, Apps: []AutofillAppBinding{}}
 		var sites []string
 		_ = json.Unmarshal([]byte(r.Sites), &sites)
 		rec.Sites = sites
@@ -85,24 +89,11 @@ func (s *Service) AutofillRecords(ctx context.Context) ([]AutofillRecord, error)
 	return out, nil
 }
 
-// Open says whether an entry may be filled while these use the phone. "Ask me each time" is a no here: a tap on the phone
-// asks nobody, and a sign-in request does.
-func (r StashReaders) Open(by []StashActor) bool {
-	for _, a := range by {
-		ok := false
-		switch a.Kind {
-		case byOwner:
-			ok = true
-		case "agent":
-			ok = r.Agents == "always"
-		case byClient:
-			ok = r.MCP == "always"
-		case "skill":
-			ok = r.Skills == "bound" || r.Skills == "always"
-		case "task":
-			ok = r.Agents == "always" && (r.Skills == "bound" || r.Skills == "always")
-		}
-		if !ok {
+// Open says whether an entry may be filled while these use the phone. "Ask me every time" is a no for all but the owner: a
+// tap on the phone asks nobody, and a sign-in request does.
+func Open(a Access, noClients bool, by []StashActor) bool {
+	for _, w := range by {
+		if w.Kind != byOwner && (a != AccessAll || !slices.Contains([]string{"agent", byClient, "skill", "task"}, w.Kind) || noClients && w.Kind == byClient) {
 			return false
 		}
 	}
@@ -112,38 +103,30 @@ func (r StashReaders) Open(by []StashActor) bool {
 // AutofillReveal resolves the value of the picked entry for everyone who uses the phone right now, when the entry is open
 // to all of them, and records the fill in its history. The caller never sees the sealed data; only the value to fill is
 // returned.
-func (s *Service) AutofillReveal(ctx context.Context, entryID string, by []StashActor) (AutofillSecret, error) {
+func (s *Service) AutofillReveal(ctx context.Context, entryID string, want AutofillWant, by []StashActor) (AutofillSecret, error) {
 	r, err := s.get(ctx, entryID)
 	if err != nil {
 		return AutofillSecret{}, err
 	}
-	if r.Kind != string(KindPassword) && r.Kind != string(KindOTP) {
+	if r.Kind != string(KindLogin) || r.Own == 1 {
 		return AutofillSecret{}, ErrInvalid
 	}
-	var meta StashMeta
-	if json.Unmarshal([]byte(r.Meta), &meta) != nil || !meta.Readers.Open(by) {
+	if !Open(Access(r.Access), r.NoClients == 1, by) {
 		return AutofillSecret{}, ErrClosed
 	}
-	sec, err := s.openSecret(r.ID, r.Sealed)
-	if err != nil {
-		return AutofillSecret{}, err
-	}
-	value := sec.Value
-	if r.Ref != "" {
-		if value, err = s.resolve(r.Ref); err != nil {
+	out := AutofillSecret{Username: cmp.Or(r.Username, r.Email)}
+	password, code := r.HasPassword == 1, r.HasCode == 1
+	if password && (!code || want.Password || !want.Code) {
+		if out.Password, err = s.valueOf(r); err != nil {
 			return AutofillSecret{}, err
 		}
 	}
-	out := AutofillSecret{Username: r.Username}
-	switch Kind(r.Kind) {
-	case KindOTP:
-		b, err := totp.ParseSecret(value)
+	if code && (!password || want.Code || !want.Password) {
+		c, err := s.codeOf(r)
 		if err != nil {
-			return AutofillSecret{}, ErrInvalid
+			return AutofillSecret{}, err
 		}
-		out.OTP, _ = totp.Code(b, s.now())
-	default:
-		out.Password = value
+		out.OTP = c.Code
 	}
 	for _, a := range by {
 		if err := s.history(ctx, s.st.Q, r.ID, a, "read", filledSummary); err != nil {

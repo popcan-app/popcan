@@ -7,10 +7,11 @@ import type {
   StashPersona,
   StashPersonaAddress,
   StashPersonaItem,
+  StashSummary,
 } from "../api/api.gen"
 import { ApiError } from "../api/request"
 
-export type StoredKind = Exclude<VaultKind, "note">
+export type StoredKind = StashSummary["kind"]
 
 export const NEW_KINDS = ["password", "otp", "persona", "card", "note", "key"] as const satisfies readonly VaultKind[]
 export type NewKind = (typeof NEW_KINDS)[number]
@@ -18,7 +19,37 @@ export type NewKind = (typeof NEW_KINDS)[number]
 export const RISKY_KINDS: ReadonlySet<VaultKind> = new Set<VaultKind>(["persona", "card"])
 
 export function storedKind(kind: VaultKind): StoredKind {
+  if (kind === "password" || kind === "otp" || kind === "passkey") return "login"
   return kind === "note" ? "variable" : kind
+}
+
+/** What an entry is shown as: a login goes by the most telling thing it holds */
+export function shownKind(
+  e: Pick<StashSummary, "kind" | "password" | "code" | "passkeys">,
+): Exclude<VaultKind, "note"> {
+  if (e.kind !== "login") return e.kind
+  if (e.password) return "password"
+  if (e.code) return "otp"
+  return e.passkeys > 0 ? "passkey" : "password"
+}
+
+type Holds = "" | "password" | "code" | "passkey"
+
+const HOLDS: Readonly<Record<string, Holds>> = {
+  password: "password",
+  otp: "code",
+  passkey: "passkey",
+}
+
+/** A filter as the list takes it, with the name of its count */
+export function filterQuery(filter: "all" | Exclude<VaultKind, "note">): {
+  kind: StoredKind | ""
+  holds: Holds
+  count: string
+} {
+  const holds = HOLDS[filter]
+  if (holds) return { kind: "login", holds, count: holds }
+  return { kind: filter === "all" ? "" : storedKind(filter), holds: "", count: filter }
 }
 
 function item(id: string, value: string, label?: string, sensitive?: boolean): PersonaItem & StashPersonaItem {
@@ -116,6 +147,8 @@ export function editOf(e: StashEntry, change: EntryChange): StashEdit {
     name: e.name,
     slug: e.slug,
     username: e.username,
+    email: e.email,
+    access: e.access,
     note: e.note,
     meta: e.meta,
     sites: e.sites,

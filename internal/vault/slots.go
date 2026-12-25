@@ -22,7 +22,7 @@ type StashSlotEntry struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`
 	Username string `json:"username,omitempty"`
-	Kind     Kind   `json:"kind" enum:"password,otp,passkey,key,variable,persona,card"`
+	Kind     Kind   `json:"kind" enum:"login,key,variable,persona,card"`
 }
 
 // StashSlot is a place skills declared and the owner fills with an entry. It never holds a value.
@@ -55,9 +55,9 @@ func slotKind(slot string, k Kind) bool {
 	case declare.KindCard:
 		return k == KindCard
 	case declare.KindSecret:
-		return k == KindPassword || k == KindKey || k == KindVariable
+		return k == KindLogin || k == KindKey || k == KindVariable
 	}
-	return k == KindPassword
+	return k == KindLogin
 }
 
 func (s *Service) Slots(ctx context.Context) ([]StashSlot, error) {
@@ -208,7 +208,7 @@ func (s *Service) addSlot(ctx context.Context, w StashSlot) error {
 			return err
 		}
 		for _, b := range bound {
-			if b.Skills != "never" && b.Covers(w.Fields) {
+			if b.Access != AccessMe && b.Covers(w.Fields) {
 				found[b.ID] = true
 			}
 		}
@@ -285,12 +285,12 @@ func (s *Service) LinkSlot(ctx context.Context, key string, profile int, entry s
 		if err != nil {
 			return err
 		}
-		var m StashMeta
-		_ = json.Unmarshal([]byte(e.Meta), &m)
 		switch {
+		case e.Own == 1:
+			return ErrNotFound
 		case !slotKind(r.Kind, Kind(e.Kind)):
 			return ErrInvalid
-		case m.Readers.Skills == "never":
+		case e.Access == string(AccessMe):
 			return ErrClosed
 		}
 	}
@@ -309,7 +309,7 @@ func (b BoundLogin) Covers(fields []string) bool {
 	if b.Kind == KindKey || b.Kind == KindVariable {
 		return b.HasPassword && len(fields) == 1 && fields[0] != PartLogin && fields[0] != PartPassword && fields[0] != PartCode
 	}
-	if b.Kind != KindPassword && b.Kind != KindCard {
+	if b.Kind != KindLogin && b.Kind != KindCard {
 		return false
 	}
 	for _, f := range fields {

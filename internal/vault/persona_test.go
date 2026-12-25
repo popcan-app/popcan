@@ -146,7 +146,7 @@ func TestDuplicate(t *testing.T) {
 	e.Start()
 	e.Owner()
 	ctx := context.Background()
-	src, _ := svc.Create(ctx, StashInput{Kind: KindPassword, Name: "Shop", Value: new("pw-secret-value"), Sites: []string{"shop.example.com"}}, you)
+	src, _ := svc.Create(ctx, StashInput{Kind: KindLogin, Name: "Shop", Value: new("pw-secret-value"), Sites: []string{"shop.example.com"}}, you)
 	code, body := e.Do(http.MethodPost, "/api/v1/stash/"+src.ID+"/duplicate", "")
 	if code != 200 || strings.Contains(body, "pw-secret-value") {
 		t.Fatalf("duplicate %d %s", code, body)

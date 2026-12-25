@@ -30,7 +30,7 @@ func TestHTTPSHost(t *testing.T) {
 }
 
 func rec(id string, sites []string, apps ...vault.AutofillAppBinding) vault.AutofillRecord {
-	return vault.AutofillRecord{ID: id, Kind: vault.KindPassword, Label: id, Sites: sites, Apps: apps}
+	return vault.AutofillRecord{ID: id, Label: id, Sites: sites, Apps: apps}
 }
 
 func ids(cs []candidate) []string {

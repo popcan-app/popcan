@@ -10,7 +10,7 @@ func TestASaveOverAnEarlierVersionIsRefused(t *testing.T) {
 	ctx := t.Context()
 	s, _, _ := newSvc(t)
 	v := "first"
-	e, err := s.Create(ctx, StashInput{Kind: KindPassword, Name: "Example", Value: &v}, you)
+	e, err := s.Create(ctx, StashInput{Kind: KindLogin, Name: "Example", Value: &v}, you)
 	if err != nil || e.Version != 1 {
 		t.Fatalf("version %d err=%v", e.Version, err)
 	}
