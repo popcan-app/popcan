@@ -20,7 +20,9 @@ import (
 const (
 	backoffMin = 500 * time.Millisecond
 	backoffMax = 30 * time.Second
-	dialWait   = 20 * time.Second
+	// backoffBoot is the longest pause while the phone is starting.
+	backoffBoot = 4 * time.Second
+	dialWait    = 20 * time.Second
 	// connectWait is for the bare connection to an address on this host, which answers at once or not at all.
 	connectWait = 3 * time.Second
 	maxSubs     = 32
@@ -50,6 +52,7 @@ type conn struct {
 	long     chan struct{}
 	pinned   func(uid uint32)
 	reach    func(ctx context.Context) error
+	starting func() bool
 	isolated bool
 	seen     bool
 }
@@ -322,6 +325,13 @@ func (c *conn) setConnected(ok bool, features []string, ready bool) {
 	c.mu.Unlock()
 }
 
+func (c *conn) pause(wait time.Duration) time.Duration {
+	if c.starting != nil && c.starting() {
+		return min(wait, backoffBoot)
+	}
+	return min(wait, backoffMax)
+}
+
 func (c *conn) events() {
 	wait := backoffMin
 	for c.ctx.Err() == nil {
@@ -333,12 +343,13 @@ func (c *conn) events() {
 				c.log.Warn("device socket served by an unexpected process", "device", c.id)
 			}
 			c.setConnected(false, nil, false)
+			wait = c.pause(wait)
 			select {
 			case <-c.ctx.Done():
 				return
 			case <-time.After(wait):
 			}
-			wait = min(wait*2, backoffMax)
+			wait *= 2
 			if c.reach != nil {
 				rctx, cancel := context.WithTimeout(c.ctx, dialWait)
 				_ = c.reach(rctx)

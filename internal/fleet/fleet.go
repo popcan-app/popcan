@@ -297,7 +297,7 @@ func (m *Manager) view(r db.Device, d *devices.Device) Device {
 		out.Connected, out.Features = c.status()
 		out.Ready = c.isReady()
 	}
-	out.Booting = out.State == devices.Running && !out.Connected && !m.gaveUp && m.now().Sub(m.up) < bootTime
+	out.Booting = out.State == devices.Running && !out.Connected && !m.gaveUp && m.justUp()
 	if m.isLeaving() && out.State == devices.Stopped && out.Desired == desiredRunning {
 		out.State = devices.Starting
 	}
@@ -634,6 +634,15 @@ func (m *Manager) refresh(ctx context.Context, id string) {
 // bootTime is how long a phone that was started may take to answer before it counts as failed.
 const bootTime = 3 * time.Minute
 
+// justUp says that the phone began to run a moment ago. The caller holds m.mu.
+func (m *Manager) justUp() bool { return m.now().Sub(m.up) < bootTime }
+
+func (m *Manager) starting() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.justUp()
+}
+
 // rose notes when the phone began to run. The caller holds m.mu.
 func (m *Manager) rose(d devices.Device) {
 	if d.State == devices.Running {
@@ -676,6 +685,7 @@ func (m *Manager) ensure(ctx context.Context, id string, d devices.Device) {
 	}
 	nc := newConn(id, d.Endpoint, cl, m.lim, m.log)
 	nc.reach = m.reach
+	nc.starting = m.starting
 	nc.pinned = func(uid uint32) {
 		if err := m.q.SetDevicePeerUID(context.Background(), db.SetDevicePeerUIDParams{PeerUid: sql.NullInt64{Int64: int64(uid), Valid: true}, ID: id, DataID: r.DataID}); err != nil {
 			m.log.Warn("device peer uid not stored", "device", id)
