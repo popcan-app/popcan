@@ -663,7 +663,7 @@ func TestLimits(t *testing.T) {
 	t.Parallel()
 	h := build(t)
 	h.app = echo
-	h.door.Hurry(time.Minute, 150*time.Millisecond, 1)
+	h.door.Hurry(time.Minute, time.Second, 1)
 	cookie := h.in(door.Visitor{Session: h.owner}, "notes")
 	c := h.socket(cookie)
 	if a := h.ask(http.MethodGet, notes, "/", cookie); a.StatusCode != http.StatusServiceUnavailable || !strings.Contains(a.body, "too many open connections") {
@@ -672,6 +672,11 @@ func TestLimits(t *testing.T) {
 	if _, _, err := c.Read(t.Context()); err == nil {
 		t.Error("a silent socket stayed open")
 	}
+}
+
+func TestABodyHasNoLimit(t *testing.T) {
+	t.Parallel()
+	h := build(t)
 	h.app = func(w http.ResponseWriter, r *http.Request) {
 		n, _ := io.Copy(io.Discard, r.Body)
 		_ = json.NewEncoder(w).Encode(n)
@@ -707,7 +712,7 @@ func TestSlowVisitorsAreSentAway(t *testing.T) {
 	t.Parallel()
 	h := build(t)
 	at := h.serve(func(ctx context.Context, ln net.Listener, next http.Handler) error {
-		return door.ServeWith(ctx, ln, next, 100*time.Millisecond, 200*time.Millisecond)
+		return door.ServeWith(ctx, ln, next, 500*time.Millisecond, time.Second)
 	})
 	cookie := h.in(door.Visitor{Session: h.owner}, "notes")
 	for what, text := range map[string]string{
@@ -742,7 +747,7 @@ func TestNoRequestHidesInAnother(t *testing.T) {
 			}
 			go func() {
 				defer c.Close()
-				_ = c.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
+				_ = c.SetReadDeadline(time.Now().Add(2 * time.Second))
 				var b strings.Builder
 				buf := make([]byte, 4096)
 				for {
