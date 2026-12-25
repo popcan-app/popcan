@@ -96,7 +96,10 @@ func ipNets(addrs []net.Addr) []netip.Prefix {
 	return out
 }
 
-func hostLAN(ifaces hostIfaces, guard func(context.Context) []netip.Prefix) func(context.Context) []netip.Prefix {
+func hostLAN(container bool, ifaces hostIfaces, guard func(context.Context) []netip.Prefix) func(context.Context) []netip.Prefix {
+	if container {
+		return func(context.Context) []netip.Prefix { return routing.PrivateLAN() }
+	}
 	return func(ctx context.Context) []netip.Prefix {
 		list, err := ifaces()
 		if err != nil {
@@ -170,6 +173,7 @@ func (a *App) wireNetApply(ctx context.Context) {
 
 func (a *App) netApplyOptions(n *network.Service, eg *Egress) netapply.Options {
 	guard := localGuard(net.InterfaceAddrs, eg.Addr.EgressAddr)
+	container := inContainer(os.Stat)
 	var workOf func(pkg string) string
 	if a.Works != nil {
 		workOf = a.Works.HolderOf
@@ -186,8 +190,8 @@ func (a *App) netApplyOptions(n *network.Service, eg *Egress) netapply.Options {
 		Pool:      eg.Pool,
 		Egress:    eg.Addr.EgressAddr,
 		Guard:     guard,
-		LAN:       hostLAN(systemIfaces, guard),
-		Container: inContainer(os.Stat),
+		LAN:       hostLAN(container, systemIfaces, guard),
+		Container: container,
 		SpeedTest: func(ctx context.Context) (string, string) {
 			return a.Settings.Get(ctx, "network.speedTestDownload"), a.Settings.Get(ctx, "network.speedTestUpload")
 		},

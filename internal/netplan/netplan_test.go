@@ -160,6 +160,23 @@ func TestCompile(t *testing.T) {
 	}
 }
 
+func TestALANTooWideForThePhoneStaysInTheGuard(t *testing.T) {
+	in := input()
+	in.LAN = routing.PrivateLAN()
+	p, err := Compile(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"10.0.0.0/8", "100.64.0.0/10", "172.16.0.0/12", "192.168.0.0/16"}; !slices.Equal(p.LAN, want) {
+		t.Errorf("the phone gets %v", p.LAN)
+	}
+	for _, a := range []string{"10.1.2.3", "192.168.178.20", "fd12:3456::7"} {
+		if !p.Sidecar.Guarded(netip.MustParseAddr(a)) {
+			t.Errorf("%s is open to an app with a connection", a)
+		}
+	}
+}
+
 func TestCompileKeepsDirectAppsDirect(t *testing.T) {
 	in := input()
 	in.Rules.Rules = slices.DeleteFunc(slices.Clone(in.Rules.Rules), func(r routing.Rule) bool { return r.ID == "ads" })

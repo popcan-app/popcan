@@ -15,6 +15,14 @@ func pfx(s ...string) []netip.Prefix {
 	return out
 }
 
+func prefixTexts(in []netip.Prefix) []string {
+	out := []string{}
+	for _, p := range in {
+		out = append(out, p.String())
+	}
+	return out
+}
+
 func TestDetectLAN(t *testing.T) {
 	ifaces := []Iface{
 		{Name: "lo", Up: true, Loopback: true, Prefixes: pfx("127.0.0.1/8", "::1/128")},
@@ -53,6 +61,8 @@ func TestCheckLAN(t *testing.T) {
 		{LAN: LANAuto},
 		{LAN: LANOff},
 		{LAN: LANCustom, LANSubnets: []string{"192.168.1.0/24", "fd00::/48", "10.0.0.0/8"}},
+		{LAN: LANCustom, LANSubnets: []string{"fc00::/7", "fd00::/8", "fd00::/15"}},
+		{LAN: LANCustom, LANSubnets: prefixTexts(PrivateLAN())},
 		{LAN: LANAuto, LANSubnets: []string{"192.168.1.0/24"}},
 	}
 	for _, s := range ok {
@@ -65,7 +75,8 @@ func TestCheckLAN(t *testing.T) {
 		{LAN: LANCustom},
 		{LAN: LANCustom, LANSubnets: []string{"0.0.0.0/0"}},
 		{LAN: LANCustom, LANSubnets: []string{"10.0.0.0/7"}},
-		{LAN: LANCustom, LANSubnets: []string{"fd00::/15"}},
+		{LAN: LANCustom, LANSubnets: []string{"fc00::/6"}},
+		{LAN: LANCustom, LANSubnets: []string{"2001::/15"}},
 		{LAN: LANCustom, LANSubnets: []string{"127.0.0.0/8"}},
 		{LAN: LANCustom, LANSubnets: []string{"224.0.0.0/8"}},
 		{LAN: LANCustom, LANSubnets: []string{"fe80::%eth0/64"}},

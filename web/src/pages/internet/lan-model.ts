@@ -44,7 +44,14 @@ export function subnetValid(value: string): boolean {
   if (!/^[0-9]{1,3}$/.test(bitsText)) return false
   const bits = Number(bitsText)
   if (ipv4(addr)) return bits >= 8 && bits <= 32 && !addr.startsWith("127.") && !addr.startsWith("0.")
-  if (ipv6(addr)) return bits >= 16 && bits <= 128 && addr !== "::1" && addr !== "::" && !addr.startsWith("ff")
+  if (ipv6(addr))
+    return (
+      bits >= (/^f[cd][0-9a-f]{2}:/.test(addr) ? 7 : 16) &&
+      bits <= 128 &&
+      addr !== "::1" &&
+      addr !== "::" &&
+      !addr.startsWith("ff")
+    )
   return false
 }
 

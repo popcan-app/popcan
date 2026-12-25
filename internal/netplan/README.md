@@ -148,7 +148,7 @@ so the server can tell whether a sidecar already holds the rules it wants.
 
 `Sidecar.ExitsWithoutDNS()` lists the enabled exits this device can use for which no DNS server is reachable.
 
-`Input.LAN` (the server's LAN subnets) joins the sidecar's `Guard` and becomes `Plan.LAN`, at most `MaxLAN` (32) masked, sorted prefixes for `net.isolation.set` `subnets`.
+`Input.LAN` (the server's LAN subnets) joins the sidecar's `Guard` and becomes `Plan.LAN`, at most `MaxLAN` (32) masked, sorted prefixes for `net.isolation.set` `subnets`. The device refuses an IPv6 prefix wider than /16, so such a one (`fc00::/7`) stays in the guard alone; the phone's networks carry no IPv6.
 
 `IsolationPorts(apiPort)` is the sorted list the server registers with `net.isolation.set`: the sidecar's API port and
 the four listener ports.

@@ -24,7 +24,18 @@ type Iface struct {
 var (
 	bridgePrefixes = []string{"docker", "br-", "veth", "cni", "flannel", "cali", "cilium", "vxlan", "podman"}
 	sharedSpace    = netip.MustParsePrefix("100.64.0.0/10")
+	uniqueLocal    = netip.MustParsePrefix("fc00::/7")
 )
+
+func PrivateLAN() []netip.Prefix {
+	return []netip.Prefix{
+		netip.MustParsePrefix("10.0.0.0/8"),
+		sharedSpace,
+		netip.MustParsePrefix("172.16.0.0/12"),
+		netip.MustParsePrefix("192.168.0.0/16"),
+		uniqueLocal,
+	}
+}
 
 func (s Safety) LANMode() string { return cmp.Or(s.LAN, LANAuto) }
 
@@ -56,7 +67,7 @@ func LANPrefix(v string) (netip.Prefix, bool) {
 	}
 	p = p.Masked()
 	a := p.Addr()
-	if a.Zone() != "" || a.Is4In6() || a.IsLoopback() || a.IsUnspecified() || a.IsMulticast() || (a.Is4() && p.Bits() < 8) || (a.Is6() && p.Bits() < 16) {
+	if a.Zone() != "" || a.Is4In6() || a.IsLoopback() || a.IsUnspecified() || a.IsMulticast() || (a.Is4() && p.Bits() < 8) || (a.Is6() && p.Bits() < 16 && (p.Bits() < uniqueLocal.Bits() || !uniqueLocal.Contains(a))) {
 		return netip.Prefix{}, false
 	}
 	return p, true

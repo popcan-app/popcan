@@ -23,13 +23,31 @@ func TestHostLANLeavesTheEgressNetworkOut(t *testing.T) {
 		}, nil
 	}
 	guard := func(context.Context) []netip.Prefix { return []netip.Prefix{netip.MustParsePrefix("172.30.0.0/16")} }
-	got := hostLAN(ifaces, guard)(context.Background())
+	got := hostLAN(false, ifaces, guard)(context.Background())
 	if !slices.Equal(got, []netip.Prefix{netip.MustParsePrefix("192.168.1.0/24")}) {
 		t.Fatal(got)
 	}
 	broken := func() ([]routing.Iface, error) { return nil, errors.New("no interfaces") }
-	if got := hostLAN(broken, guard)(context.Background()); got == nil || len(got) != 0 {
+	if got := hostLAN(false, broken, guard)(context.Background()); got == nil || len(got) != 0 {
 		t.Fatal(got)
+	}
+}
+
+func TestInAContainerEveryPrivateNetworkIsTheLAN(t *testing.T) {
+	t.Parallel()
+	ifaces := func() ([]routing.Iface, error) {
+		return []routing.Iface{{Name: "eth0", Up: true, Prefixes: []netip.Prefix{netip.MustParsePrefix("10.88.0.0/16")}}}, nil
+	}
+	got := hostLAN(true, ifaces, func(context.Context) []netip.Prefix { return nil })(context.Background())
+	for _, a := range []string{"10.0.2.15", "10.88.0.1", "172.20.0.9", "192.168.5.2", "192.168.178.20", "100.101.102.103", "fd12:3456::7", "fc00::1"} {
+		if !slices.ContainsFunc(got, func(p netip.Prefix) bool { return p.Contains(netip.MustParseAddr(a)) }) {
+			t.Errorf("%s is open: %v", a, got)
+		}
+	}
+	for _, a := range []string{"203.0.113.7", "172.32.0.1", "2001:db8::1"} {
+		if slices.ContainsFunc(got, func(p netip.Prefix) bool { return p.Contains(netip.MustParseAddr(a)) }) {
+			t.Errorf("%s is closed: %v", a, got)
+		}
 	}
 }
 

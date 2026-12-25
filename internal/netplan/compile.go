@@ -295,6 +295,9 @@ func lanSubnets(in []netip.Prefix) []string {
 		if len(out) == MaxLAN {
 			break
 		}
+		if p.Addr().Is6() && p.Bits() < deviceBits6 {
+			continue
+		}
 		out = append(out, p.String())
 	}
 	return out
