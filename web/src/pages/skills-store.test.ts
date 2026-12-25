@@ -22,6 +22,7 @@ beforeEach(() => {
 afterEach(() => {
   forgetSkill("shop")
   forgetSkill("other")
+  heldArrangement.change(() => ({}))
   globalThis.window = real
 })
 
