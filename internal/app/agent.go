@@ -485,7 +485,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	follow = a.followOwner(ctx)
 	a.pauseAgents(context.WithoutCancel(ctx))
 	ag.Skills.OnDelete(skills.DeleteHook{Delete: func(ctx context.Context, slug string) error {
-		return a.Surfaces.Inbox.RevokeGrantsUnder(ctx, sendGrants(slug))
+		return errors.Join(a.Surfaces.Inbox.RevokeGrantsUnder(ctx, sendGrants(slug)), a.Surfaces.Inbox.RevokeGrantsUnder(ctx, keyGrants(slug)))
 	}})
 
 	a.wireHooks(ctx)

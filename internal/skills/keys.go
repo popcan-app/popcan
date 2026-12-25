@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/popcan-app/popcan/internal/agenttools/fetch"
 	"github.com/popcan-app/popcan/internal/declare"
@@ -63,6 +64,8 @@ func readKey(raw json.RawMessage) (keyAsk, error) {
 }
 
 func (s *Service) keysOf(slug string, profile int, draft bool) putKey {
+	var mu sync.Mutex
+	opened := map[string]OpenedKey{}
 	return func(ctx context.Context, k keyAsk, req *fetch.Request) (OpenedKey, error) {
 		if draft {
 			return OpenedKey{}, askErr("a draft gets no key from Stash, nor does a version nobody approved; test it on recorded answers in fixtures/http.json, the approved version gets the key")
@@ -84,9 +87,18 @@ func (s *Service) keysOf(slug string, profile int, draft bool) putKey {
 		if !sl.PerProfile {
 			profile = 0
 		}
+		// The owner's answer covers the run, so a run opens a key once.
+		mu.Lock()
+		defer mu.Unlock()
+		if got, ok := opened[sl.Key]; ok {
+			return got, nil
+		}
 		got, err := s.deps.Keys(ctx, slug, sl, profile)
 		if errors.Is(err, ErrNoKeyValue) {
 			return OpenedKey{}, withCause(askErr("the owner has not filled %q in Stash, or keeps it from skills", sl.Title), ErrNoKeyValue)
+		}
+		if err == nil {
+			opened[sl.Key] = got
 		}
 		return got, err
 	}

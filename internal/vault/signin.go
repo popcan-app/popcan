@@ -47,6 +47,15 @@ type SignIn struct {
 	Site     string
 }
 
+// BoundEntry is an entry as it is now, without its values.
+func (s *Service) BoundEntry(ctx context.Context, id string) (BoundLogin, error) {
+	r, err := s.get(ctx, id)
+	if err != nil {
+		return BoundLogin{}, err
+	}
+	return s.boundOf(r)
+}
+
 // Bound lists the sign-ins bound to exactly this app (as FormatAppTarget writes it) or site.
 func (s *Service) Bound(ctx context.Context, app, site string) ([]BoundLogin, error) {
 	rows, err := s.st.Q.StashBound(ctx, db.StashBoundParams{App: app, Site: site})

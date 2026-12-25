@@ -8,7 +8,7 @@ Sign-ins agents ask for and never see (DECISIONS 138): the request, the owner's 
 2. `Answer` takes the first answer from anywhere and closes every copy in one transaction with the Stash write. `api.go` is the panel's way (the owner's session only); `credentials_answer` is the card's.
 3. `Fill` types one field through the phone (`internal/app/signinphone.go`).
 
-`Key` (`key.go`) opens the one field of a secret slot for a header of a request the server makes (DECISIONS 291). It respects the readers of the entry and masks the value from then on.
+`Key` (`key.go`) opens the one field of a secret slot for a header of a request the server makes (DECISIONS 291). `me` is refused; `KeyAccess` says when the owner is to be asked first, which the caller does (DECISIONS 306). It masks the value from then on.
 
 A caller with nobody watching gives a code up to half a minute to arrive before the owner is asked, when the code is all that is missing.
 

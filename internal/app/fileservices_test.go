@@ -97,7 +97,7 @@ func TestASkillsKeyComesFromItsFilledSlot(t *testing.T) {
 		t.Fatal(err)
 	}
 	const value = "invented-key-value-1"
-	entry, err := e.a.Surfaces.Stash.Create(ctx, vault.StashInput{Kind: vault.KindKey, Name: "Library", Value: new(value)}, vault.StashActor{Kind: "you"})
+	entry, err := e.a.Surfaces.Stash.Create(ctx, vault.StashInput{Kind: vault.KindKey, Name: "Library", Value: new(value), Access: "all"}, vault.StashActor{Kind: "you"})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -233,6 +233,7 @@ func Refuse(format string, a ...any) error { return &Refusal{Why: fmt.Sprintf(fo
 type Stash interface {
 	Bound(ctx context.Context, app, site string) ([]vault.BoundLogin, error)
 	SlotEntry(ctx context.Context, key string, profile int) (b vault.BoundLogin, ok bool, err error)
+	BoundEntry(ctx context.Context, id string) (vault.BoundLogin, error)
 	Part(ctx context.Context, id, part string) (string, error)
 	PartToHide(ctx context.Context, id, part string) (string, error)
 	Typed(ctx context.Context, id string, by vault.StashActor)
@@ -532,6 +533,9 @@ func (s *Service) Request(ctx context.Context, c Caller, r Request) (Ticket, err
 		if r.Slot != nil {
 			if from, err = s.slotEntry(ctx, *r.Slot); err != nil {
 				return Ticket{}, err
+			}
+			if len(from) > 0 && from[0].Access == vault.AccessMe {
+				return Ticket{}, Refuse("the owner keeps what is in the slot %s to themselves", r.Slot.Title)
 			}
 			fits = func(b vault.BoundLogin) bool { return b.Covers(stored) }
 		}
@@ -1244,6 +1248,12 @@ func (s *Service) Fill(ctx context.Context, c Caller, reference, field string, e
 	}
 	if s.level(ctx, c) == agentpolicy.Refuse {
 		return false, Refuse("the owner does not let agents sign in")
+	}
+	if src.Entry != "" && !slices.Contains(t.Asked, field) {
+		b, err := s.d.Stash.BoundEntry(ctx, src.Entry)
+		if err != nil || !silent(b, c.Reader) {
+			return false, ErrReference
+		}
 	}
 	p := s.phone()
 	if p == nil {

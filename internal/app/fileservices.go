@@ -3,11 +3,17 @@ package app
 import (
 	"context"
 	"errors"
+	"strconv"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/agentpolicy"
+	"github.com/popcan-app/popcan/internal/asks"
 	"github.com/popcan-app/popcan/internal/declare"
+	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/signin"
 	"github.com/popcan-app/popcan/internal/skills"
+	"github.com/popcan-app/popcan/internal/toolbox"
+	"github.com/popcan-app/popcan/internal/vault"
 )
 
 const servicesTick = 10 * time.Minute
@@ -50,7 +56,21 @@ func (a *App) skillKey(ctx context.Context, slug string, sl declare.DeclaredSlot
 	if err != nil {
 		return skills.OpenedKey{}, scriptErr("Stash did not answer for the slot " + sl.Key)
 	}
-	v, err := a.Surfaces.SignIn.Key(ctx, signin.Slot{Key: made.Key, Profile: made.Profile}, sl.Fields[0])
+	at := signin.Slot{Key: made.Key, Profile: made.Profile}
+	entry, level, err := a.Surfaces.SignIn.KeyAccess(ctx, at)
+	switch {
+	case errors.Is(err, signin.ErrNoKey):
+		return skills.OpenedKey{}, skills.ErrNoKeyValue
+	case err != nil:
+		return skills.OpenedKey{}, scriptErr("Stash did not answer for the slot " + sl.Key)
+	case level == agentpolicy.Refuse:
+		return skills.OpenedKey{}, scriptErr("the owner does not let skills use what is in the slot " + strconv.Quote(sl.Title))
+	case level == agentpolicy.AskOwner:
+		if err := a.mayKey(ctx, slug, made, entry); err != nil {
+			return skills.OpenedKey{}, err
+		}
+	}
+	v, err := a.Surfaces.SignIn.Key(ctx, at, sl.Fields[0])
 	switch {
 	case errors.Is(err, signin.ErrNoKey):
 		return skills.OpenedKey{}, skills.ErrNoKeyValue
@@ -59,3 +79,26 @@ func (a *App) skillKey(ctx context.Context, slug string, sl declare.DeclaredSlot
 	}
 	return skills.OpenedKey{Value: v, Hide: a.Surfaces.Secrets.Text}, nil
 }
+
+// mayKey asks the owner before a run uses a key. A key that is open to skills waits only for the answer about signing in,
+// and then the owner may allow it always for this skill.
+func (a *App) mayKey(ctx context.Context, slug string, sl vault.StashSlot, entry vault.BoundLogin) error {
+	run, ok := runs.From(ctx)
+	if !ok || a.Surfaces.Asks == nil {
+		return skills.ErrCommUnavailable
+	}
+	caller := skillAsks{a}.caller(ctx, skills.AskCaller{Skill: slug, Run: run.ID, After: run.After, Draft: run.Draft})
+	caller.OnlyOwner = caller.OnlyOwner || entry.Access != vault.AccessAll
+	at := sl.Key + ":" + strconv.Itoa(sl.Profile) + ":" + entry.ID
+	t, err := a.Surfaces.Asks.Request(ctx, caller, asks.Request{
+		Kind: asks.KindConfirm, Key: "key " + at, Title: "Skill " + slug + " wants to use " + strconv.Quote(entry.Name) + " from Stash", Body: "It fills the slot " + strconv.Quote(sl.Title) + ". Your answer covers this run.",
+		Acts: []asks.Act{asks.SignIn}, Grant: keyGrants(slug) + at,
+	})
+	if err != nil {
+		return scriptErr(toolbox.Message(err))
+	}
+	_, err = askAnswer(t, run.Draft)
+	return err
+}
+
+func keyGrants(skill string) string { return "key:" + skill + ":" }
