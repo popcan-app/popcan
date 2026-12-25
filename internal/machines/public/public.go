@@ -150,7 +150,7 @@ func parse(line string) (netip.AddrPort, error) {
 
 // readLine takes nothing that comes after the line.
 func readLine(c net.Conn) (string, error) {
-	var line, b = make([]byte, 0, maxLine), make([]byte, 1)
+	line, b := make([]byte, 0, maxLine), make([]byte, 1)
 	for len(line) < maxLine {
 		if _, err := io.ReadFull(c, b); err != nil {
 			return "", err

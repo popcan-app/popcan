@@ -110,7 +110,7 @@ func ownAddresses(file string) func() []netip.Prefix {
 		defer func() { _ = f.Close() }()
 		b, _ := io.ReadAll(io.LimitReader(f, maxAddressFile))
 		list := []netip.Addr{}
-		for _, w := range strings.Fields(string(b)) {
+		for w := range strings.FieldsSeq(string(b)) {
 			if a, err := netip.ParseAddr(w); err == nil {
 				list = append(list, a)
 			}

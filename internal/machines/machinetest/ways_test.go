@@ -173,7 +173,9 @@ func (p *phoneApps) PutNet(_ context.Context, s netplan.Sidecar) (netplan.Applie
 }
 
 func (p *phoneApps) PutBlocklist(context.Context, netplan.BlocklistRef, io.Reader) error { return nil }
-func (p *phoneApps) NetState(context.Context) (netplan.State, error)                     { return p.plane.State(), nil }
+
+func (p *phoneApps) NetState(context.Context) (netplan.State, error) { return p.plane.State(), nil }
+
 func (p *phoneApps) NetEvents(ctx context.Context, _ func(traffic.Event)) error {
 	<-ctx.Done()
 	return ctx.Err()

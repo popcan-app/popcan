@@ -1,6 +1,7 @@
 package public
 
 import (
+	"context"
 	"encoding/binary"
 	"errors"
 	"io"
@@ -69,7 +70,7 @@ func (w *Way) ask(q []byte) ([]byte, error) {
 }
 
 func exchange(network string, at netip.AddrPort, q []byte) ([]byte, error) {
-	c, err := net.DialTimeout(network, at.String(), nameWait)
+	c, err := (&net.Dialer{Timeout: nameWait}).DialContext(context.Background(), network, at.String())
 	if err != nil {
 		return nil, err
 	}
