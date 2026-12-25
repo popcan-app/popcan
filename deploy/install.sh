@@ -605,6 +605,7 @@ setup_container_engine() {
 	if engine_answers; then
 		if has_podman_sock_service; then
 			install_podman_sock
+			configure_podman_common
 			rc-service podman-sock restart >/dev/null 2>&1 || true
 		elif command -v apt-get >/dev/null 2>&1 && engine_is_podman; then
 			mend_podman_debian
