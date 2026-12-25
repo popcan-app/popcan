@@ -194,10 +194,15 @@ func TestStoppingWorksAtOnce(t *testing.T) {
 	}
 	e.gone(a.URL + "/")
 	res := e.ask(http.MethodGet, b.URL+"/page-v1.js", nil)
+	draft, err := e.svc.Preview(t.Context(), "poll")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := e.svc.Withdraw(t.Context(), "poll"); err != nil {
 		t.Fatal(err)
 	}
 	e.gone(b.URL + "/")
+	e.gone(draft)
 	if again := e.ask(http.MethodGet, b.URL+"/page-v1.js", map[string]string{"If-None-Match": res.Header.Get("ETag")}); again.StatusCode != http.StatusNotFound {
 		t.Error("a browser may go on with its copy")
 	}
@@ -339,7 +344,7 @@ func TestWhatAVisitorGets(t *testing.T) {
 		t.Error("a page can stay as a service worker")
 	}
 	res := e.ask(http.MethodHead, l.URL+"/", map[string]string{"Cookie": "popcan_session=x"})
-	if h := res.Header; res.StatusCode != http.StatusOK || len(res.Cookies()) != 0 || h.Get("X-Robots-Tag") != "noindex, nofollow" || h.Get("X-Content-Type-Options") != "nosniff" || strings.Contains(h.Get("Content-Security-Policy"), "default-src") {
+	if h := res.Header; res.StatusCode != http.StatusOK || len(res.Cookies()) != 0 || h.Get("X-Robots-Tag") != "noindex, nofollow" || h.Get("X-Content-Type-Options") != "nosniff" || h.Get("Referrer-Policy") != "strict-origin" || strings.Contains(h.Get("Content-Security-Policy"), "default-src") {
 		t.Errorf("%d %v", res.StatusCode, h)
 	}
 	res = e.ask(http.MethodGet, l.URL+"/page-v1.js", map[string]string{"Accept-Encoding": "gzip, br"})

@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"slices"
 	"sync"
 	"time"
 
@@ -320,12 +321,15 @@ func (s *Service) Unlink(ctx context.Context, name, id string) error {
 	return nil
 }
 
-// Withdraw makes a page private and ends all of its links.
+// Withdraw makes a page private and ends all of its links, those of previews too.
 func (s *Service) Withdraw(ctx context.Context, name string) error {
 	n, err := s.d.Q.WithdrawPage(ctx, name)
 	if err != nil {
 		return ErrStorage
 	}
+	s.mu.Lock()
+	s.previews = slices.DeleteFunc(s.previews, func(p preview) bool { return p.page == name })
+	s.mu.Unlock()
 	if n == 0 {
 		return ErrPrivate
 	}
