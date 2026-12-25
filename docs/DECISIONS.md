@@ -3046,6 +3046,19 @@ Decided by the agent on the maintainer's approved plan; the maintainer may revis
 - **The tools are in Python**, in `scripts/speech`, because the engines are. They run by hand, not in `make check`, and neither models nor sounds are in the repository.
 - **Not verified**: real calls, a server of 2 GiB with the phone running, the licences of Kroko and FastConformer.
 
+## 298. Reading the screen is hidden, visible or off, and an app can be left unread (2026-12-25, amends 186, 188, 258)
+
+Uses the device's DECISIONS 131. Decided by the agent on the maintainer's approved plan; the maintainer may revisit.
+
+- **`a11y.reading` is a setting of its own**, `hidden` by default, and only the owner's session changes it. `a11y.mode` used to turn the phone's service on as well. It is about the panel now: the text view and the gesture buttons. The profiles for a screen reader, a switch and voice set both.
+- **The panel says what is left to notice.** Android builds the readable screen only while apps are told that accessibility is on, so Hidden means "not in the list". The entry that shows there while a web page is read is named too.
+- **Off is refused on the phone**, for the owner as well, and the text view says why it is empty. Agents get an error that names the setting and points to pictures; a sign-in that Popcan should type says that it cannot find the field.
+- **With Off, agents' pictures show what apps mark as sensitive.** Finding such fields is reading. The setting says so beside the choice. Rejected: no pictures for agents at all, because Off promises them.
+- **An assist tap waits for the owner when the screen cannot be read.** Which taps are risky is told by the words under them. A screen that could not be read counted as one without risky words.
+- **"Do not read this app" is on the app's page** and changes `a11y.excludePackages`, which stays the one list of 258. The panel reads the list again before it changes one app in it. The settings page shows the list and takes apps off it; nobody types package names any more. Such an app is read by nobody now, the owner's text view and Popcan's own sign-in included.
+- **A phone that does not know the three positions** gets the nearest it has for Hidden and Visible. With Off it would read all the same, so agents are refused every call there until the phone's image is updated.
+- **Not verified**: no phone has run this. How apps behave in each position and what reading costs is not measured; the device repository has the test and the script for it.
+
 ## 299. Small things about a machine's first hour and the tests (2026-12-25, amends 253, 292)
 
 Decided by the agent; the maintainer may revisit.

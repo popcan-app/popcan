@@ -34,6 +34,7 @@ import { ContactsRow } from "./contacts"
 import { lookOf } from "./look"
 import type { TabProps } from "./now"
 import { Columns, Page, PhoneNotice, Title, useReloadOn } from "./parts"
+import { ReadingRow } from "./reading"
 
 const LEVELS: readonly AgentAccess[] = ["allow", "ask", "never"]
 
@@ -171,6 +172,7 @@ export function PermissionsTab({ row, phone, stamp, reload }: TabProps) {
             )}
             {copy ? null : <ForwardRow app={row.package} name={name} />}
             <AppTrafficRow app={row.app} appName={name} />
+            {copy ? null : <ReadingRow pkg={row.package} />}
           </div>
         </Panel>
         {copy ? null : (

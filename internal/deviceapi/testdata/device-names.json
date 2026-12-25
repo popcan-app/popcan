@@ -318,6 +318,7 @@
     "pendingChoices",
     "permissionPolicy",
     "profiles",
+    "readingModes",
     "ready",
     "recents",
     "screen",

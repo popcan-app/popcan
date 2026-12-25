@@ -13,6 +13,8 @@ const (
 	FeatureA11yMode = "a11yMode"
 	// FeatureAgentCalls: the phone tells the calls of agents (ForAgent) from the owner's.
 	FeatureAgentCalls = "agentCalls"
+	// FeatureReadingModes: the phone knows hidden, visible and off; an older one has only its service, on or off.
+	FeatureReadingModes = "readingModes"
 
 	EventUISnapshot   = "ui.snapshot"
 	EventUIDelta      = "ui.delta"
@@ -33,7 +35,7 @@ const (
 )
 
 var (
-	A11yModes     = []string{"off", "device", "apps"}
+	A11yModes     = []string{"hidden", "visible", "off", "device", "apps"}
 	GlobalActions = []string{"back", "home", "recents", "notifications", "quickSettings", "powerDialog", "lockScreen"}
 	BridgeActions = []string{
 		"click", "longClick", "tap", "setText", "clear", "focus", "showOnScreen", "scrollForward", "scrollBackward",
@@ -308,7 +310,7 @@ func DecodeA11yState(data []byte) (A11yState, error) {
 	}
 	s.Packages = a11yPackages(s.Packages)
 	s.ExcludePackages = a11yPackages(s.ExcludePackages)
-	if !slices.Contains([]string{"", "off", "excluded", "notListed"}, s.Reason) {
+	if !slices.Contains([]string{"", "hidden", "off", "excluded", "notListed"}, s.Reason) {
 		s.Reason = ""
 	}
 	if !ValidPackage(s.Package) {

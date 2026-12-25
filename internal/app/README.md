@@ -20,7 +20,7 @@ Presses on widgets and pages (`widgettap.go`, DECISIONS 141, 154): `presser` run
 
 Hooks meet the rules of apps (DECISIONS 160): `readable` keeps the notifications of an app agents may never use from hooks, waiting runs and prompts. `agentDevices.still` lets a run wait while its app is being installed and tells a chat to try again; `leaseAgain` checks the rule and the app in front again after a wait for the phone.
 
-Agents and skills reach the phone only through `agentDevices.phone()` (`agentFleet`, DECISIONS 258): it puts `a11y.excludePackages` on the phone when that changed and marks the call as theirs. Pass it, not `a.Fleet`, to anything that serves them. `keptApps` also keeps the notifications of these apps from hooks, codes, `inbox_list` and `notifications_recent`. `phoneAs` marks the HTTP API's device calls of a token the same way.
+Agents and skills reach the phone only through `agentDevices.phone()` (`agentFleet`, DECISIONS 258): it puts `a11y.reading` and `a11y.excludePackages` on the phone when they changed and marks the call as theirs. With reading off an older phone, which would read all the same, refuses agents every call (DECISIONS 298). Pass it, not `a.Fleet`, to anything that serves them. `keptApps` also keeps the notifications of these apps from hooks, codes, `inbox_list` and `notifications_recent`. `phoneAs` marks the HTTP API's device calls of a token the same way.
 
 Sending limits (`sendgate.go`, DECISIONS 148): `sendGate` is the `sendlimits.Gate` of mail and numbers. It finds the run and task a message is for, takes its place, turns a message above a limit into a request when the run's step can be made again (`skills.Untouched`), and records direct messages that went out.
 

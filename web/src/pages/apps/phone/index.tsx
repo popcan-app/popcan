@@ -2,6 +2,7 @@ import { AppHeader, Button, Callout, KeyValueGrid, LinkRow, LinkRowList, LoadErr
 import {
   Bell,
   Download,
+  Eye,
   HardDrive,
   KeyRound,
   MapPin,
@@ -71,6 +72,7 @@ const spaceIcon = <HardDrive />
 const placeIcon = <MapPin />
 const profilesIcon = <Users />
 const rightsIcon = <KeyRound />
+const readIcon = <Eye />
 const phoneIcon = <Smartphone />
 const bellIcon = <Bell />
 const servicesIcon = <Puzzle />
@@ -253,6 +255,13 @@ function Main({ device, overview, live, prefs, prefsError, setPrefs, reload }: P
                 description={t("apps.phone.newApps.line")}
                 action={t("common.action.open")}
                 href={phonePath("new-apps")}
+              />
+              <LinkRow
+                icon={readIcon}
+                label={t("apps.phone.reading.title")}
+                description={t("apps.phone.reading.text")}
+                action={t("common.action.open")}
+                href="/settings/accessibility"
               />
             </LinkRowList>
           </section>

@@ -22,6 +22,9 @@ func TestAccessibilityAndVoiceValues(t *testing.T) {
 	}{
 		{"a11y.mode", "on", true},
 		{"a11y.mode", "auto", false},
+		{"a11y.reading", "visible", true},
+		{"a11y.reading", "off", true},
+		{"a11y.reading", "on", false},
 		{"a11y.density", "large", true},
 		{"a11y.density", "huge", false},
 		{"a11y.contrast", "more", true},
@@ -87,7 +90,7 @@ func TestTooManyExcludedPackages(t *testing.T) {
 }
 
 func TestWhereVoiceGoesIsTheOwners(t *testing.T) {
-	for _, k := range []string{"voice.cloud", "voice.image", "voice.connection", "a11y.excludePackages"} {
+	for _, k := range []string{"voice.cloud", "voice.image", "voice.connection", "a11y.excludePackages", "a11y.reading"} {
 		if !def(t, k).Owner {
 			t.Errorf("%s can be changed by an API token", k)
 		}
@@ -95,7 +98,7 @@ func TestWhereVoiceGoesIsTheOwners(t *testing.T) {
 }
 
 func TestAccessibilityIsOffByDefault(t *testing.T) {
-	for k, want := range map[string]string{"a11y.mode": "off", "a11y.forwardTab": "false", "a11y.fullResolution": "false", "a11y.excludePackages": "", "voice.cloud": "false", "voice.connection": ""} {
+	for k, want := range map[string]string{"a11y.mode": "off", "a11y.reading": "hidden", "a11y.forwardTab": "false", "a11y.fullResolution": "false", "a11y.excludePackages": "", "voice.cloud": "false", "voice.connection": ""} {
 		if got := def(t, k).Default; got != want {
 			t.Errorf("%s = %q, want %q", k, got, want)
 		}

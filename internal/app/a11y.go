@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -32,6 +33,7 @@ func (a *App) a11yOptions(o *devicesapi.Options) {
 		}
 	}
 	o.A11yOn = func(ctx context.Context) bool { return a.Settings.Get(ctx, "a11y.mode") == "on" }
+	o.ReadingOff = func(ctx context.Context) bool { return a.Settings.Get(ctx, "a11y.reading") == "off" }
 	o.Excluded = a.keptApps
 	o.As = a.phoneAs
 }
@@ -46,12 +48,13 @@ func packageList(v string) []string {
 	return out
 }
 
-// a11yConfig is what the phone is told of Accessibility mode: the service on for the whole device or off, and the
-// apps the bridge stays off for. Nothing is hidden from an app; it sees accessibility as it is.
-func a11yConfig(ctx context.Context, s *settings.Store) deviceapi.A11yConfig {
-	mode := "off"
-	if s.Get(ctx, "a11y.mode") == "on" {
-		mode = "device"
+// a11yConfig is what the phone is told of reading its screen: who does it and which apps nobody reads. An app is
+// never told anything else than what is so.
+func a11yConfig(ctx context.Context, s *settings.Store, modes bool) deviceapi.A11yConfig {
+	mode := s.Get(ctx, "a11y.reading")
+	if !modes {
+		mode = map[string]string{"visible": "device"}[mode]
+		mode = cmp.Or(mode, "off")
 	}
 	ex := packageList(s.Get(ctx, "a11y.excludePackages"))
 	if ex == nil {
@@ -94,7 +97,7 @@ func (a *App) wireA11ySync(ctx context.Context, m *fleet.Manager) {
 	y := &a11ySync{m: m, s: a.Settings, kick: make(chan struct{}, 1)}
 	a.a11y = y
 	a.Settings.Subscribe(func(key, _ string) {
-		if key == "a11y.mode" || key == "a11y.excludePackages" {
+		if key == "a11y.reading" || key == "a11y.excludePackages" {
 			select {
 			case y.kick <- struct{}{}:
 			default:
@@ -135,6 +138,9 @@ func (y *a11ySync) kept(ctx context.Context, c *deviceapi.Client) error {
 	if !c.Hello().Has(deviceapi.FeatureAgentCalls) && len(packageList(y.s.Get(ctx, "a11y.excludePackages"))) > 0 {
 		return fmt.Errorf("%w: this phone cannot keep the owner's apps from agents until it is updated", agenttools.ErrDenied)
 	}
+	if !c.Hello().Has(deviceapi.FeatureReadingModes) && y.s.Get(ctx, "a11y.reading") == "off" {
+		return fmt.Errorf("%w: reading the screen is off, and this phone cannot keep to that until it is updated", agenttools.ErrDenied)
+	}
 	return nil
 }
 
@@ -144,7 +150,7 @@ func (y *a11ySync) set(ctx context.Context, c *deviceapi.Client) error {
 	}
 	y.mu.Lock()
 	defer y.mu.Unlock()
-	cfg := a11yConfig(ctx, y.s)
+	cfg := a11yConfig(ctx, y.s, c.Hello().Has(deviceapi.FeatureReadingModes))
 	key := fmt.Sprintf("%s %v", cfg.Mode, *cfg.ExcludePackages)
 	if c == y.on && key == y.last {
 		return nil

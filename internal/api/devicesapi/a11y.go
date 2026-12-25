@@ -32,6 +32,7 @@ const (
 	a11yResubscribe = time.Second
 	a11yRenewMin    = time.Second
 	a11yRenewMax    = 10 * time.Second
+	a11yRetry       = 5 * time.Second
 	keyEnter        = 66
 )
 
@@ -150,6 +151,7 @@ type a11ySession struct {
 	recognizing atomic.Bool
 	agent       string
 	held        bool
+	off         bool
 	sent        []byte
 	stop        func()
 	lease       time.Duration
@@ -194,7 +196,9 @@ func (h *Handler) a11y(w http.ResponseWriter, r *http.Request) {
 	s := &a11ySession{h: h, ws: ws, c: client, display: display, bridge: client.Hello().Has(deviceapi.FeatureUIBridge), mask: h.hidden(ctx), owner: p.Kind == "owner", dirty: make(chan struct{}, 1), state: mirror.NewBridge(display)}
 	defer s.away()
 	if s.bridge {
-		s.lease = h.subscribeUI(ctx, client, display, true)
+		if s.lease = h.subscribeUI(ctx, client, display, true); s.lease == 0 && h.unread(ctx) {
+			s.lease = 3 * a11yRetry
+		}
 		defer h.subscribeUI(context.WithoutCancel(ctx), client, display, false)
 	} else {
 		_ = client.UIWatch(ctx)
@@ -228,6 +232,10 @@ func (h *Handler) subscribeUI(ctx context.Context, c *deviceapi.Client, display 
 	defer cancel()
 	out, _ := c.UISubscribe(cctx, display, on || n > 1, 200)
 	return time.Duration(out.LeaseMs) * time.Millisecond
+}
+
+func (h *Handler) unread(ctx context.Context) bool {
+	return h.readingOff != nil && h.readingOff(ctx)
 }
 
 func renewEvery(lease time.Duration) time.Duration {
@@ -546,7 +554,7 @@ func (s *a11ySession) loop(ctx context.Context, events <-chan deviceapi.Event) {
 			dirty = true
 		case <-driver.C:
 			s.sendState(ctx, false)
-			if s.bridge {
+			if s.bridge || s.off != s.h.unread(ctx) {
 				dirty = true
 			}
 		case <-tick.C:
@@ -636,6 +644,9 @@ func (s *a11ySession) say(ctx context.Context, text, politeness string) {
 func (s *a11ySession) refresh(ctx context.Context) bool {
 	var screen mirror.Screen
 	var cmds []fixes.VoiceCommand
+	if s.off = s.h.unread(ctx); s.off {
+		return s.send(ctx, mirror.Screen{Windows: []mirror.Window{}, Paused: "off"}, nil)
+	}
 	if s.bridge {
 		s.mu.Lock()
 		ready := s.state.Ready()

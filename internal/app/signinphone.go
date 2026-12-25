@@ -78,6 +78,12 @@ func phoneErr(err error) error {
 	if errors.Is(err, agenttools.ErrLease) {
 		return err
 	}
+	switch deviceapi.Code(err) {
+	case "reading_off":
+		return signin.Refuse("reading the screen is off (Settings › Accessibility), so Popcan cannot find the field")
+	case "excluded":
+		return signin.Refuse("the app is not to be read (Settings › Accessibility), so Popcan cannot find the field")
+	}
 	return signin.Refuse("the phone did not answer")
 }
 

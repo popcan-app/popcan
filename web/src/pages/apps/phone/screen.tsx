@@ -338,7 +338,13 @@ export function ScreenPage({
   if (view === "text") {
     stage = (
       <Page>
-        <ScreenViewBar view={view} onView={setView} paused={mirror.paused} app={mirror.pausedApp} />
+        <ScreenViewBar
+          view={view}
+          onView={setView}
+          paused={mirror.paused}
+          app={mirror.pausedApp}
+          readingOff={mirror.readingOff}
+        />
         {overlay ? (
           <Callout tone="neutral" title={stageSaid(said)}>
             {said === "asleep" || said === "failed" ? (
@@ -444,7 +450,13 @@ export function ScreenPage({
       />
       {a11yOn && view !== "text" ? (
         <div className="px-4 pb-3">
-          <ScreenViewBar view={view} onView={setView} paused={mirror.paused} app={mirror.pausedApp} />
+          <ScreenViewBar
+            view={view}
+            onView={setView}
+            paused={mirror.paused}
+            app={mirror.pausedApp}
+            readingOff={mirror.readingOff}
+          />
         </div>
       ) : null}
       {stage ?? (

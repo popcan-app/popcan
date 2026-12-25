@@ -62,6 +62,7 @@ type Handler struct {
 	present     func(display int)
 	excluded    func(ctx context.Context) []string
 	a11yOn      func(ctx context.Context) bool
+	readingOff  func(ctx context.Context) bool
 	repair      A11yRepair
 	reader      func(ctx context.Context, display int) (ReaderPage, error)
 	code        func(ctx context.Context) (code, from string, ok bool)
@@ -101,6 +102,8 @@ type Options struct {
 	Present func(display int)
 	// Excluded lists the apps the accessibility socket shows nothing of (a11y.excludePackages).
 	Excluded func(ctx context.Context) []string
+	// ReadingOff says whether the owner turned reading the screen off; the socket then says so and shows nothing.
+	ReadingOff func(ctx context.Context) bool
 	// A11yOn says whether the owner turned Accessibility mode on; the socket opens only then.
 	A11yOn func(ctx context.Context) bool
 	// Repair applies the owner's fixes and guessed labels to the mirror, and recognises screens with no tree.
@@ -136,7 +139,7 @@ func Register(s *api.Server, m *fleet.Manager, o Options) *Handler {
 	}
 	s.PrefixSchemas(reflect.TypeFor[deviceapi.Display]().PkgPath(), "Device")
 	s.PrefixSchemas(reflect.TypeFor[Handler]().PkgPath(), "Device")
-	h := &Handler{m: m, fwd: o.Forwarding, health: o.UpdateHealth, log: o.Log, streams: newLimiter(o.MaxStreams), policy: o.Policy, forwarding: o.AppForwarding, before: o.BeforeUpdate, browsers: o.Browsers, perms: o.Permissions, uninstalled: o.Uninstalled, secrets: o.Secrets, copied: o.Copied, switched: o.Switched, touch: o.Touch, holder: o.Holder, present: o.Present, excluded: o.Excluded, a11yOn: o.A11yOn, repair: o.Repair, reader: o.Reader, code: o.Code, voice: o.Voice, as: o.As, a11ySubs: map[int]int{}, rates: o.FrameRates}
+	h := &Handler{m: m, fwd: o.Forwarding, health: o.UpdateHealth, log: o.Log, streams: newLimiter(o.MaxStreams), policy: o.Policy, forwarding: o.AppForwarding, before: o.BeforeUpdate, browsers: o.Browsers, perms: o.Permissions, uninstalled: o.Uninstalled, secrets: o.Secrets, copied: o.Copied, switched: o.Switched, touch: o.Touch, holder: o.Holder, present: o.Present, excluded: o.Excluded, a11yOn: o.A11yOn, readingOff: o.ReadingOff, repair: o.Repair, reader: o.Reader, code: o.Code, voice: o.Voice, as: o.As, a11ySubs: map[int]int{}, rates: o.FrameRates}
 	h.registerDevices(s)
 	h.registerControl(s)
 	h.registerApps(s)
@@ -180,7 +183,9 @@ func Err(err error) error {
 		case "bad_params", "bad_request", "unknown_method", "invalid":
 			return huma.Error400BadRequest(msg)
 		case "excluded":
-			return huma.Error403Forbidden("the owner keeps this app from agents")
+			return huma.Error403Forbidden("this app is not to be read (Settings, Accessibility)")
+		case "reading_off":
+			return huma.Error403Forbidden("reading the screen is off (Settings, Accessibility)")
 		case "unsupported":
 			return huma.Error501NotImplemented(msg)
 		case "busy", "conflict", "downgrade", "signature", "incompatible", "no_editor", "rejected", "nothing_pending":
@@ -193,6 +198,8 @@ func Err(err error) error {
 		return huma.Error502BadGateway(msg)
 	}
 	switch {
+	case errors.Is(err, agenttools.ErrReadingOff):
+		return huma.Error403Forbidden("reading the screen is off (Settings, Accessibility)")
 	case errors.Is(err, agenttools.ErrDenied):
 		return huma.Error403Forbidden("the owner keeps apps from agents")
 	case errors.Is(err, devices.ErrNotFound):

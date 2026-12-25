@@ -97,6 +97,8 @@ export interface MirrorState {
   truncated: boolean
   paused: boolean
   pausedApp?: string
+  /** The owner turned reading the screen off, for every app. */
+  readingOff?: boolean
   readOnly: boolean
   agent?: string
   focusId?: string
@@ -280,6 +282,7 @@ export function reduceMirror(s: MirrorState, m: ServerMessage, password: (count:
         truncated: m.truncated ?? false,
         paused: !!m.paused,
         pausedApp: m.paused ? m.app : undefined,
+        readingOff: m.paused === "off",
         package: m.paused ? undefined : m.package,
         commands: m.paused ? [] : (m.commands ?? []),
         keys: m.paused ? {} : keysOf(m.windows),

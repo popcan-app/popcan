@@ -44,6 +44,7 @@ var Builtin = []Def{
 	{Key: "appearance.blur", Kind: Int, Default: "28", Min: 0, Max: 40, Group: "appearance"},
 	{Key: "appearance.sidebarWidth", Kind: Int, Default: "276", Min: 220, Max: 380, Group: "appearance"},
 	{Key: "a11y.mode", Kind: Enum, Default: "off", Options: []string{"off", "on"}, Group: "accessibility"},
+	{Key: "a11y.reading", Kind: Enum, Default: "hidden", Options: []string{"hidden", "visible", "off"}, Group: "accessibility", Owner: true},
 	{Key: "a11y.density", Kind: Enum, Default: "comfortable", Options: []string{"compact", "comfortable", "large"}, Group: "accessibility"},
 	{Key: "a11y.contrast", Kind: Enum, Default: "system", Options: []string{"system", "standard", "more"}, Group: "accessibility"},
 	{Key: "a11y.reduceMotion", Kind: Enum, Default: "system", Options: []string{"system", "on", "off"}, Group: "accessibility"},

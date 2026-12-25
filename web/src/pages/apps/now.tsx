@@ -270,7 +270,13 @@ function Screen({ row, phone, main, reload }: Omit<TabProps, "stamp">) {
   return (
     <div className="grid w-full min-w-0 justify-items-center gap-2">
       {a11yOn && display !== undefined ? (
-        <ScreenViewBar view={view} onView={setView} paused={mirror.paused} app={mirror.pausedApp} />
+        <ScreenViewBar
+          view={view}
+          onView={setView}
+          paused={mirror.paused}
+          app={mirror.pausedApp}
+          readingOff={mirror.readingOff}
+        />
       ) : null}
       <LiveScreen
         {...kitProps.liveScreen}

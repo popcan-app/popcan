@@ -4,6 +4,24 @@ A guide for the owner: what you can do with a keyboard, a screen reader, a switc
 
 Everything below is turned on in **Settings → Accessibility** unless it says otherwise. Nothing here hides from apps on the phone that accessibility is on.
 
+## Who reads the phone's screen
+
+Android builds the readable form of a screen only while it tells apps that accessibility is on. Popcan never tells an app anything false about that. **Reading the screen** in Settings → Accessibility has three positions:
+
+| Position             | Who reads                                                                                                                           | What apps can notice                                                                                                                                              |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Hidden** (default) | Popcan, for you, your agents and your skills, while something uses the phone and up to five minutes after                           | That accessibility is on during that time. Popcan is not in Android's list of accessibility services, except while it reads a web page and about 15 seconds after |
+| **Visible**          | The same, through an accessibility service in that list                                                                             | That accessibility is on, and which service it is, all the time                                                                                                   |
+| **Off**              | Nobody. Agents and skills see only pictures; the text view, sign-ins that Popcan types and steps that look for a button do not work | Nothing of Popcan                                                                                                                                                 |
+
+The profiles for a screen reader, a switch and voice choose Visible, because some apps report live changes only to a listed service.
+
+- **Do not read this app**, on the app's page under Permissions, is for an app that refuses to work while accessibility is on. Nobody reads it, and agents and skills cannot use it. Reading stops while it is open, so it sees accessibility off, unless something reads another screen of the phone at that moment. You still see its picture and can touch it.
+- **Sensitive fields.** What an app marks as sensitive is withheld from agents and skills. They see that something protected is there, what kind it is and where, and it is black in their pictures. Text inside web pages has no such marks. With Off, Popcan cannot find the marked fields, so agents' pictures show them.
+- Android's own autofill and the keyboard do not use accessibility and work in every position.
+
+Which banks and other apps work in which position has not been measured.
+
 ## The phone's screen
 
 - **Keyboard.** Every page works with Tab and Enter. The phone's screen takes the keyboard only after you press Enter on it; Tab or the release key (Ctrl+] by default, **Give the keyboard back** in Settings → Accessibility) gives it back. Escape stays the phone's Back.
@@ -89,7 +107,7 @@ Text the tools return comes from apps and people; the assistant's model must not
 ## Limits
 
 - **No emergency calls.** Popcan's phones and lines are not for emergency services. Call them from a real phone.
-- Banks and other apps that refuse accessibility, or block screenshots (FLAG_SECURE), cannot be read, recognised or shown to a helper.
+- Banks and other apps that refuse accessibility work only while they are not read (**Do not read this app**), and those that block screenshots (FLAG_SECURE) cannot be read, recognised or shown to a helper.
 - A CAPTCHA needs a person; Popcan will not solve one.
 - Apps that draw their own screens (games, maps, canvas) show little in the text view; recognised screens and the grid help but can miss.
 - Voice commands are English only. Captions and spoken requests depend on the speech model and can be wrong.

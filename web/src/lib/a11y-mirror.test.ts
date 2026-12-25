@@ -182,3 +182,14 @@ test("the phone's focus does not pull the panel's away from where the user just 
   expect(followsDeviceFocus("b", user, 10_001)).toBe(true)
   expect(followsDeviceFocus("a", user, 10_000 + USER_FOCUS_HOLD_MS)).toBe(true)
 })
+
+test("reading that is off for every app is told apart from an app that is not read", () => {
+  const off = reduceMirror(initialMirror, { type: "screen", source: "bridge", windows: [], paused: "off" }, String)
+  expect([off.paused, off.readingOff, off.pausedApp]).toEqual([true, true, undefined])
+  const kept = reduceMirror(
+    off,
+    { type: "screen", source: "bridge", windows: [], paused: "excluded", app: "Bank" },
+    String,
+  )
+  expect([kept.paused, kept.readingOff, kept.pausedApp]).toEqual([true, false, "Bank"])
+})

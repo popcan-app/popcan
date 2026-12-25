@@ -169,6 +169,8 @@ export type MessageKey =
   | "a11y.mirror.olderImage"
   | "a11y.mirror.password"
   | "a11y.mirror.readOnly"
+  | "a11y.mirror.readingOff"
+  | "a11y.mirror.readingOffBadge"
   | "a11y.mirror.recognize"
   | "a11y.mirror.recognizeHint"
   | "a11y.mirror.recognized"
@@ -440,6 +442,7 @@ export type MessageKey =
   | "agentdata.empty.title"
   | "agentdata.fileCount"
   | "agentdata.files"
+  | "agentdata.group.pages"
   | "agentdata.group.uploads"
   | "agentdata.import.failed"
   | "agentdata.import.full"
@@ -448,6 +451,7 @@ export type MessageKey =
   | "agentdata.never"
   | "agentdata.noRows"
   | "agentdata.noTables"
+  | "agentdata.owner.page"
   | "agentdata.owner.upload"
   | "agentdata.resetConfirm"
   | "agentdata.resetHint"
@@ -1181,6 +1185,8 @@ export type MessageKey =
   | "apps.phone.profiles.sleeps"
   | "apps.phone.profiles.text"
   | "apps.phone.profiles.title"
+  | "apps.phone.reading.text"
+  | "apps.phone.reading.title"
   | "apps.phone.rest"
   | "apps.phone.restart.label"
   | "apps.phone.restart.line"
@@ -1251,6 +1257,8 @@ export type MessageKey =
   | "apps.phone.toPhone"
   | "apps.profile.all"
   | "apps.profile.item"
+  | "apps.reading.label"
+  | "apps.reading.text"
   | "apps.rules.askGap"
   | "apps.rules.delete"
   | "apps.rules.deleteText"
@@ -3615,6 +3623,8 @@ export type MessageKey =
   | "pages.shared.noAddress"
   | "pages.shared.preview"
   | "pages.shared.previewBlocked"
+  | "pages.shared.previewCalls"
+  | "pages.shared.previewFirst"
   | "pages.shared.publish"
   | "pages.shared.publishAgain"
   | "pages.shared.state.noLink"
@@ -3631,6 +3641,7 @@ export type MessageKey =
   | "pages.shared.warning.both"
   | "pages.shared.warning.code"
   | "pages.shared.warning.functions"
+  | "pages.shared.warning.may"
   | "pages.shared.warning.risk"
   | "pages.shared.warning.server"
   | "pages.shared.warning.title"
@@ -3688,7 +3699,6 @@ export type MessageKey =
   | "settings.access.rpm.label"
   | "settings.access.tokens.new"
   | "settings.access.tokens.title"
-  | "settings.accessibility.apps.title"
   | "settings.accessibility.captions.description"
   | "settings.accessibility.captions.label"
   | "settings.accessibility.cloud.description"
@@ -3704,8 +3714,6 @@ export type MessageKey =
   | "settings.accessibility.density.label"
   | "settings.accessibility.density.large"
   | "settings.accessibility.display.title"
-  | "settings.accessibility.excludePackages.description"
-  | "settings.accessibility.excludePackages.label"
   | "settings.accessibility.fixes.app"
   | "settings.accessibility.fixes.command"
   | "settings.accessibility.fixes.delete"
@@ -3735,6 +3743,11 @@ export type MessageKey =
   | "settings.accessibility.guesses.forget"
   | "settings.accessibility.guesses.forgotten"
   | "settings.accessibility.hearing.title"
+  | "settings.accessibility.kept.description"
+  | "settings.accessibility.kept.empty"
+  | "settings.accessibility.kept.remove"
+  | "settings.accessibility.kept.removeLabel"
+  | "settings.accessibility.kept.title"
   | "settings.accessibility.keyboard.title"
   | "settings.accessibility.keys.description"
   | "settings.accessibility.keys.invalid"
@@ -3756,6 +3769,16 @@ export type MessageKey =
   | "settings.accessibility.profile.title"
   | "settings.accessibility.profile.voice.description"
   | "settings.accessibility.profile.voice.label"
+  | "settings.accessibility.reading.hidden.description"
+  | "settings.accessibility.reading.hidden.label"
+  | "settings.accessibility.reading.label"
+  | "settings.accessibility.reading.note"
+  | "settings.accessibility.reading.off.description"
+  | "settings.accessibility.reading.off.label"
+  | "settings.accessibility.reading.sensitive"
+  | "settings.accessibility.reading.title"
+  | "settings.accessibility.reading.visible.description"
+  | "settings.accessibility.reading.visible.label"
   | "settings.accessibility.recognize.description"
   | "settings.accessibility.recognize.label"
   | "settings.accessibility.reduceMotion.description"
@@ -4004,6 +4027,54 @@ export type MessageKey =
   | "settings.network.routing.label"
   | "settings.network.routing.open"
   | "settings.network.traffic.title"
+  | "settings.network.tunnel.disconnect.after"
+  | "settings.network.tunnel.disconnect.description"
+  | "settings.network.tunnel.disconnect.leave"
+  | "settings.network.tunnel.disconnect.leaveHint"
+  | "settings.network.tunnel.disconnect.open"
+  | "settings.network.tunnel.disconnect.submit"
+  | "settings.network.tunnel.disconnect.title"
+  | "settings.network.tunnel.disconnect.token"
+  | "settings.network.tunnel.disconnect.tokenHint"
+  | "settings.network.tunnel.error.busy"
+  | "settings.network.tunnel.error.helper"
+  | "settings.network.tunnel.error.names"
+  | "settings.network.tunnel.error.other"
+  | "settings.network.tunnel.error.rights"
+  | "settings.network.tunnel.error.settings"
+  | "settings.network.tunnel.error.taken"
+  | "settings.network.tunnel.error.token"
+  | "settings.network.tunnel.error.unreachable"
+  | "settings.network.tunnel.error.zone"
+  | "settings.network.tunnel.intro.description"
+  | "settings.network.tunnel.intro.label"
+  | "settings.network.tunnel.pages.label"
+  | "settings.network.tunnel.start"
+  | "settings.network.tunnel.state.connected"
+  | "settings.network.tunnel.state.connecting"
+  | "settings.network.tunnel.state.helper"
+  | "settings.network.tunnel.state.unfinished"
+  | "settings.network.tunnel.state.working"
+  | "settings.network.tunnel.title"
+  | "settings.network.tunnel.token.description"
+  | "settings.network.tunnel.token.hint"
+  | "settings.network.tunnel.token.label"
+  | "settings.network.tunnel.token.next"
+  | "settings.network.tunnel.token.open"
+  | "settings.network.tunnel.token.rights"
+  | "settings.network.tunnel.token.title"
+  | "settings.network.tunnel.unavailable"
+  | "settings.network.tunnel.warning"
+  | "settings.network.tunnel.zone.description"
+  | "settings.network.tunnel.zone.empty"
+  | "settings.network.tunnel.zone.label"
+  | "settings.network.tunnel.zone.pages"
+  | "settings.network.tunnel.zone.pagesHint"
+  | "settings.network.tunnel.zone.panel"
+  | "settings.network.tunnel.zone.result"
+  | "settings.network.tunnel.zone.resultPages"
+  | "settings.network.tunnel.zone.submit"
+  | "settings.network.tunnel.zone.title"
   | "settings.notify.achievements.label"
   | "settings.notify.approval.label"
   | "settings.notify.apps.aria"
@@ -7859,6 +7930,7 @@ export interface MessageArgs {
   "pages.shared.warning.again": { title: string | number }
   "pages.shared.warning.both": { count: number }
   "pages.shared.warning.functions": { count: number }
+  "pages.shared.warning.may": { count: number }
   "pages.status": { count: number }
   "settings.access.autonomous.switchLabel": { name: string | number }
   "settings.access.cards.switchLabel": { name: string | number }
@@ -7875,6 +7947,7 @@ export interface MessageArgs {
   "settings.accessibility.fixes.imported": { count: number }
   "settings.accessibility.fixes.rename": { name: string | number; target: string | number }
   "settings.accessibility.fixes.role": { role: string | number; target: string | number }
+  "settings.accessibility.kept.removeLabel": { app: string | number }
   "settings.accessibility.models.leaves": { host: string | number }
   "settings.accessibility.profile.applied": { profile: string | number }
   "settings.appearance.sidebarWidth.value": { width: string | number }
@@ -7897,6 +7970,9 @@ export interface MessageArgs {
   "settings.network.check.problem.proxyUnset": { proxy: string | number }
   "settings.network.egress.reach.value": { count: number }
   "settings.network.routing.description": { dns: string | number; rules: number; vpn: number }
+  "settings.network.tunnel.disconnect.description": { panel: string | number }
+  "settings.network.tunnel.zone.result": { panel: string | number }
+  "settings.network.tunnel.zone.resultPages": { pages: string | number; panel: string | number }
   "settings.option.days": { count: number }
   "settings.option.runs": { count: number }
   "settings.option.year": { count: number }

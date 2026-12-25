@@ -61,12 +61,17 @@ export function ScreenViewBar({
   onView,
   paused,
   app,
+  readingOff,
 }: {
   view: ScreenView
   onView: (v: ScreenView) => void
   paused?: boolean
   app?: string
+  readingOff?: boolean
 }) {
+  const badge = readingOff
+    ? { labels: { ...kitProps.a11yModeBadge.labels, paused: () => t("a11y.mirror.readingOffBadge") } }
+    : kitProps.a11yModeBadge
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-3">
       <SegmentedControl
@@ -83,7 +88,7 @@ export function ScreenViewBar({
           </SegmentedControlItem>
         ))}
       </SegmentedControl>
-      <A11yModeBadge {...kitProps.a11yModeBadge} paused={paused} app={app} />
+      <A11yModeBadge {...badge} paused={paused} app={app} />
     </div>
   )
 }
@@ -109,7 +114,8 @@ export function PhoneMirror({
         {...kitProps.deviceA11yMirror}
         labels={{
           ...kitProps.deviceA11yMirror.labels,
-          paused: (app) => t("a11y.mirror.excluded", { app: app || "none" }),
+          paused: (app) =>
+            mirror.readingOff ? t("a11y.mirror.readingOff") : t("a11y.mirror.excluded", { app: app || "none" }),
         }}
         windows={mirror.windows}
         layout={layout}

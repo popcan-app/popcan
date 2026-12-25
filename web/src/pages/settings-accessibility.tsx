@@ -20,23 +20,12 @@ import { useQuery } from "../lib/use-query"
 import { captureBlock, capturePage } from "../lib/secure-context"
 import { useShellStatus } from "../shell/status"
 import { Choice, Seg, Toggle } from "./settings-parts"
+import { Reading } from "./settings-reading"
 import { Phrases, Repair } from "./settings-repair"
 
 const RELEASE_KEYS = ["ctrlBracket", "ctrlBackquote", "ctrlPeriod"] as const
 
-function Text({
-  s,
-  k,
-  label,
-  placeholder,
-  wide,
-}: {
-  s: Settings
-  k: string
-  label: string
-  placeholder?: string
-  wide?: boolean
-}) {
+function Text({ s, k, label, placeholder }: { s: Settings; k: string; label: string; placeholder?: string }) {
   const value = s.get(k)
   return (
     <Input
@@ -48,7 +37,7 @@ function Text({
       dir="ltr"
       spellCheck={false}
       autoComplete="off"
-      className={wide ? "w-80 max-w-full" : "w-60 max-w-full"}
+      className="w-60 max-w-full"
       onBlur={(e) => {
         const next = e.currentTarget.value.trim()
         if (next !== value) void attempt(() => s.put(k, next))
@@ -185,6 +174,7 @@ export function Accessibility({ s }: { s: Settings }) {
           />
         </SettingsRow>
       </SettingsGroup>
+      <Reading s={s} />
       <SettingsGroup title={t("settings.accessibility.display.title")}>
         <SettingsRow
           label={t("settings.accessibility.density.label")}
@@ -302,20 +292,6 @@ export function Accessibility({ s }: { s: Settings }) {
             <ShortcutField s={s} k={`a11y.keys.${a}`} label={t(`a11y.shortcut.${a}`)} />
           </SettingsRow>
         ))}
-      </SettingsGroup>
-      <SettingsGroup title={t("settings.accessibility.apps.title")}>
-        <SettingsRow
-          label={t("settings.accessibility.excludePackages.label")}
-          description={t("settings.accessibility.excludePackages.description")}
-        >
-          <Text
-            s={s}
-            k="a11y.excludePackages"
-            label={t("settings.accessibility.excludePackages.label")}
-            placeholder="com.example.bank"
-            wide
-          />
-        </SettingsRow>
       </SettingsGroup>
       <Repair s={s} />
       <Statement />

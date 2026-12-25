@@ -17,6 +17,7 @@ var own = []error{
 
 var codes = map[string]error{
 	"excluded":       agenttools.ErrKept,
+	"reading_off":    agenttools.ErrReadingOff,
 	"not_found":      agenttools.ErrNotFound,
 	"bad_params":     agenttools.ErrInvalid,
 	"invalid_params": agenttools.ErrInvalid,

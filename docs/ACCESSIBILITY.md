@@ -19,7 +19,7 @@ How to use all of this is in [ACCESSIBILITY-GUIDE.md](ACCESSIBILITY-GUIDE.md).
 
 - Phones on images older than the screen reader bridge show a poorer text view: no announcements, no focus, no live regions, and an element that moved is refused instead of acted on.
 - Apps that draw their own screens (games, maps, canvas and some cross-platform apps) expose little or nothing to the text view.
-- Some apps refuse to work while accessibility is on. They can be listed in Settings → Accessibility, which pauses the text view for them; Popcan never hides that accessibility is on.
+- Some apps refuse to work while accessibility is on. **Do not read this app** on an app's page stops reading while it is open. Popcan never tells an app anything false about accessibility; what apps can notice in each position of **Reading the screen** is in the [guide](ACCESSIBILITY-GUIDE.md#who-reads-the-phones-screen) (DECISIONS 298).
 - Pinch, gestures on a chosen element and drawing are not available without the picture.
 - Voice commands are matched in English only, and naming what to tap, or showing numbers over it, needs Accessibility mode; the grid works without it. Commands have not been tried with speakers of other accents, and the local speech models have not been measured on slow machines (DECISIONS 187).
 - Guessed names and recognised screens come from a vision model and can be wrong; they are marked as guessed or as from the image. Recognised elements are tapped at the centre of their box, which can miss. A protected screen (banking, passwords) cannot be read at all; a helper with a link sees it black too, so the physical phone is the only way there.

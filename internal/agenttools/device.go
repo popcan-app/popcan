@@ -18,7 +18,10 @@ var (
 )
 
 // ErrKept is ErrDenied for an app the owner keeps from agents.
-var ErrKept = fmt.Errorf("%w: the owner keeps the app on the screen, or the one you named, from agents (Settings › Accessibility)", ErrDenied)
+var ErrKept = fmt.Errorf("%w: the owner keeps the app on the screen, or the one you named, from being read (Settings › Accessibility)", ErrDenied)
+
+// ErrReadingOff is ErrDenied for what needs the screen read while the owner turned that off.
+var ErrReadingOff = fmt.Errorf("%w: the owner turned reading the screen off (Settings › Accessibility); you only have pictures of it (device_screenshot)", ErrDenied)
 
 const MaxProfileUser = 999
 
