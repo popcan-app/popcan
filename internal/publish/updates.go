@@ -158,6 +158,14 @@ func (s *Service) settle(ctx context.Context, item string) {
 	}
 }
 
+// Gone withdraws a page whose file is gone, with the question about it.
+func (s *Service) Gone(ctx context.Context, name string) error {
+	if err := s.Withdraw(ctx, name); !errors.Is(err, ErrPrivate) {
+		return err
+	}
+	return nil
+}
+
 func (s *Service) page(ctx context.Context, name string) (publicpage.Page, error) {
 	p, err := s.d.Pages.Get(ctx, name)
 	if errors.Is(err, sql.ErrNoRows) {

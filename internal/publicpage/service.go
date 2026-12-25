@@ -67,6 +67,8 @@ type Options struct {
 	Now      func() time.Time
 	// Kept is called after each pass of Keep, also one that left pages unbuilt.
 	Kept func(ctx context.Context) error
+	// Gone is called before a page is forgotten because its file is.
+	Gone func(ctx context.Context, name string) error
 }
 
 // Page is a page of main, built.
@@ -161,6 +163,11 @@ func (s *Service) keep(ctx context.Context, main map[string]string) error {
 	for _, r := range rows {
 		have[r.Name] = r.Version
 		if _, ok := main[r.Name]; !ok {
+			if s.o.Gone != nil {
+				if err := s.o.Gone(ctx, r.Name); err != nil {
+					return err
+				}
+			}
 			if err := s.o.Q.DeletePublicPage(ctx, r.Name); err != nil {
 				return err
 			}

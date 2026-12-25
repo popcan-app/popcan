@@ -26,7 +26,7 @@ func (a *App) wirePublicPages(ctx context.Context, engine scripthost.Engine, pac
 		types.Bin, types.React = typecheck.Find(self, wd), typecheck.FindReact(self, wd)
 	}
 	sk := a.Agents.Skills
-	sk.SetPrograms(workspace.PublicPage, publicpage.New(publicpage.Options{Q: a.Store.Q, Builder: builder, Packages: packages, Skills: sk, Types: types, Now: now, Kept: a.published.Follow}))
+	sk.SetPrograms(workspace.PublicPage, publicpage.New(publicpage.Options{Q: a.Store.Q, Builder: builder, Packages: packages, Skills: sk, Types: types, Now: now, Kept: a.published.Follow, Gone: a.published.Gone}))
 	if a.skillsRead == nil {
 		return
 	}

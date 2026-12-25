@@ -207,6 +207,34 @@ func TestPublishingKeepsTheChoiceAboutUpdates(t *testing.T) {
 	}
 }
 
+func TestTheQuestionGoesWithTheFileOfThePage(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.version("v1", reads, `[]`, `{}`)
+	e.publish("poll", "v1", readable("poll"))
+	e.version("v2", reads, `[]`, booksNow)
+	e.follow()
+	pages := publicpage.New(publicpage.Options{Q: e.q, Kept: e.svc.Follow, Gone: e.svc.Gone})
+	if err := pages.Keep(t.Context(), map[string]string{}); err != nil {
+		t.Fatal(err)
+	}
+	if l, err := e.svc.List(t.Context()); err != nil || len(l.Pages) != 0 || !slices.Equal(e.desk.settled, []string{"item-rights"}) {
+		t.Fatalf("%+v %v %v", l, err, e.desk.settled)
+	}
+}
+
+func TestVisitorsBookByThePublishedOptions(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.version("v1", reads, `[]`, asksTo)
+	e.publish("poll", "v1", nil)
+	e.version("v2", reads, `[]`, booksNow)
+	e.follow()
+	if p, err := e.svc.Program(t.Context(), "poll"); err != nil || string(p.Bookings["talk"]) != asksTo[len(`{"talk":`):len(asksTo)-1] {
+		t.Fatalf("%s %v", p.Bookings["talk"], err)
+	}
+}
+
 func TestABrokenBuildLeavesThePageAsItIs(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
