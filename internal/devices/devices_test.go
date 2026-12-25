@@ -53,9 +53,6 @@ func TestIdentityEnvIsSorted(t *testing.T) {
 	if strings.Join(env, ",") != strings.Join(want, ",") {
 		t.Fatal(env)
 	}
-	if len(devices.IdentityKeys()) != 18 {
-		t.Fatal(devices.IdentityKeys())
-	}
 }
 
 func FuzzValidIdentity(f *testing.F) {

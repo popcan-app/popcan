@@ -34,7 +34,7 @@ Guarantees:
 - `CreateKey` changes the key of new backups. Older keys stay until the owner hides them, at most 50 on a server (`ErrKeyLimit`). Every backup names its key (`keyId`) and says whether it is here (`keyHere`). A restore uses the key on the server when none was typed.
 - API: listing, status and creating need `backups.read`/`backups.write`; deleting, pinning and cancelling a restore are owner-only; downloading, restoring and everything about the key also need a recent sign-in of the owner (`428` otherwise). Tokens and agents see ids of keys, never a key. A phone-only backup has no archive to download (`409`).
 
-`Devices` (nil-safe; nil means no device snapshots) is wired by the coordinator to the device platform; `FakeDevices` serves tests.
+`Devices` (nil-safe; nil means no device snapshots) is wired by the coordinator to the device platform.
 
 - Times in the API are Unix seconds.
 

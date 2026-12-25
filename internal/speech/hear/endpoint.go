@@ -132,9 +132,6 @@ func (e *Endpointer) frame(frame []int16, r *Result) {
 	}
 }
 
-// Speaking says whether a phrase has started and not ended.
-func (e *Endpointer) Speaking() bool { return e.speaking }
-
 // Reset forgets the phrase in progress and keeps what it learnt of the room.
 func (e *Endpointer) Reset() {
 	e.part, e.pre, e.phrase = e.part[:0], e.pre[:0], e.phrase[:0]

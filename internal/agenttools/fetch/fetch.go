@@ -10,7 +10,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"os"
 	"slices"
@@ -115,9 +114,6 @@ func MatchHost(pat, host string) bool {
 	}
 	return pat == host
 }
-
-// PrivateAddr says whether a is anything but a public address.
-func PrivateAddr(a netip.Addr) bool { return !dialguard.Public.Allows(a) }
 
 type Client struct {
 	policy func(ctx context.Context) Policy

@@ -141,7 +141,7 @@ func TestPDF417(t *testing.T) {
 	if !strings.HasPrefix(code.Modules[0], "11111111010101000") {
 		t.Fatalf("no start pattern: %s", code.Modules[0][:17])
 	}
-	if code.Kind() != "qr" || len(code.Matrix()) != len(code.Modules) {
+	if code.Kind() != "qr" {
 		t.Fatal("pdf417 is a module matrix")
 	}
 	if _, err := Encode(PDF417, strings.Repeat("long text ", 60), Options{}); !errors.Is(err, ErrTooLarge) {

@@ -100,17 +100,6 @@ func (c Code) Kind() string {
 	return "qr"
 }
 
-func (c Code) Matrix() [][]bool {
-	out := make([][]bool, len(c.Modules))
-	for y, row := range c.Modules {
-		out[y] = make([]bool, len(row))
-		for x := range len(row) {
-			out[y][x] = row[x] == '1'
-		}
-	}
-	return out
-}
-
 func Linear(f Format) bool {
 	switch f {
 	case QR, Aztec, PDF417, DataMatrix:

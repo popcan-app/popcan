@@ -147,15 +147,3 @@ func (l *Log) Export(ctx context.Context, w io.Writer) error {
 	}
 	return bw.Flush()
 }
-
-func Verify(pub ed25519.PublicKey, t AuditTrailer) bool {
-	sum, err := hex.DecodeString(t.SHA256)
-	if err != nil {
-		return false
-	}
-	sig, err := base64.RawURLEncoding.DecodeString(t.Signature)
-	if err != nil {
-		return false
-	}
-	return ed25519.Verify(pub, sum, sig)
-}

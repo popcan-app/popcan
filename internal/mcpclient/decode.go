@@ -120,26 +120,3 @@ func CleanResult(r *sdk.CallToolResult) (text string, failed bool) {
 	}
 	return textcap.Clean(b.String(), MaxResult), r.IsError
 }
-
-func DecodeTools(raw []byte) ([]Tool, error) {
-	if len(raw) > MaxListBytes {
-		return nil, ErrTooLarge
-	}
-	var r sdk.ListToolsResult
-	if err := json.Unmarshal(raw, &r); err != nil {
-		return nil, ErrAnswer
-	}
-	return CleanTools(r.Tools), nil
-}
-
-func DecodeResult(raw []byte) (string, bool, error) {
-	if len(raw) > MaxResult+64<<10 {
-		return "", false, ErrTooLarge
-	}
-	var r sdk.CallToolResult
-	if err := json.Unmarshal(raw, &r); err != nil {
-		return "", false, ErrAnswer
-	}
-	text, failed := CleanResult(&r)
-	return text, failed, nil
-}

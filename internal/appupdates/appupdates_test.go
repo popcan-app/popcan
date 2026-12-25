@@ -210,7 +210,7 @@ func TestRedirectToPlainHTTPRefused(t *testing.T) {
 func TestDecodeIndexHostile(t *testing.T) {
 	want := map[string]bool{"com.example.notes": true}
 	for _, doc := range []string{"", "[]", `{"packages":[]}`, `{"packages":{"com.example.notes":5}}`, `{"packages":{`, `{"packages":{}}x`, strings.Repeat("[", 10000)} {
-		if out, err := DecodeIndex(strings.NewReader(doc), want); err == nil && len(out) > 0 {
+		if out, err := decodeIndex(strings.NewReader(doc), want); err == nil && len(out) > 0 {
 			t.Fatalf("%q decoded to %v", doc, out)
 		}
 	}
@@ -225,7 +225,7 @@ func FuzzDecodeIndex(f *testing.F) {
 	f.Add(indexDoc())
 	f.Add([]byte(`{"packages":{"com.example.notes":{"versions":{}}}}`))
 	f.Fuzz(func(t *testing.T, b []byte) {
-		out, err := DecodeIndex(strings.NewReader(string(b)), map[string]bool{"com.example.notes": true})
+		out, err := decodeIndex(strings.NewReader(string(b)), map[string]bool{"com.example.notes": true})
 		if err != nil {
 			return
 		}
@@ -247,4 +247,13 @@ func FuzzDecodeEntry(f *testing.F) {
 			t.Fatalf("%+v", e)
 		}
 	})
+}
+
+func decodeIndex(r io.Reader, wanted map[string]bool) (map[string][]Version, error) {
+	out := map[string][]Version{}
+	err := WalkIndex(r, versionSink(wanted, out))
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }

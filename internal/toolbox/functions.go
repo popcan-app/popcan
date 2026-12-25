@@ -33,11 +33,6 @@ const (
 	maxFound         = 50
 )
 
-// FunctionTool names the tool of a skill function. The name depends on nothing but ref, so it stays the same when
-// other skills come and go. A skill's slug has no "_" and a function's name no "-": short names never meet each other,
-// nor the long ones, which end in "-" and a hash.
-func FunctionTool(ref string) string { return functionTool(ref, nameHash) }
-
 func functionTool(ref string, hash int) string {
 	slug, fn, _ := strings.Cut(ref, "#")
 	name := slug + functionSep + fn

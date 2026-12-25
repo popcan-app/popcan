@@ -2,6 +2,7 @@ package contentline
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -25,10 +26,10 @@ func TestParse(t *testing.T) {
 			t.Errorf("line %d: %+v", i, ls[i])
 		}
 	}
-	if !ls[1].Has("TYPE", "cell") || !ls[1].Has("TYPE", "VOICE") || ls[1].Param("PREF") != "1" {
+	if !has(ls[1], "cell") || !has(ls[1], "VOICE") || ls[1].Param("PREF") != "1" {
 		t.Fatalf("params %+v", ls[1].Params)
 	}
-	if ls[3].Param("LABEL") != "a;b:c" || !ls[4].Has("TYPE", "home") {
+	if ls[3].Param("LABEL") != "a;b:c" || !has(ls[4], "home") {
 		t.Fatalf("quoted %+v / %+v", ls[3].Params, ls[4].Params)
 	}
 }
@@ -90,4 +91,8 @@ func FuzzParse(f *testing.F) {
 			_ = Split(l.Value, ';')
 		}
 	})
+}
+
+func has(l Line, kind string) bool {
+	return slices.ContainsFunc(l.Params["TYPE"], func(v string) bool { return strings.EqualFold(v, kind) })
 }

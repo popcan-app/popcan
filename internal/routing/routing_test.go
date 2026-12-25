@@ -96,7 +96,7 @@ func TestRules(t *testing.T) {
 		{Request{App: "x", Host: "cdn.example.com", Addr: netip.MustParseAddr("::ffff:192.168.1.5"), Time: noon}, ExitDirect},
 	}
 	for i, c := range cases {
-		if got := Exit(r, c.q); got != c.want {
+		if got := exitOf(r, c.q); got != c.want {
 			t.Fatalf("case %d: %s, want %s", i, got, c.want)
 		}
 	}
@@ -113,7 +113,7 @@ func TestRules(t *testing.T) {
 			t.Fatalf("accepted %+v", bad)
 		}
 	}
-	if Exit(Rules{}, Request{}) != ExitDirect {
+	if exitOf(Rules{}, Request{}) != ExitDirect {
 		t.Fatal("empty default")
 	}
 }
@@ -153,4 +153,14 @@ func TestResolversNeverSendNullLists(t *testing.T) {
 			t.Errorf("%s: servers and tags must be lists, not null", r.ID)
 		}
 	}
+}
+
+func exitOf(r Rules, q Request) string {
+	if i := Match(r, q); i >= 0 {
+		return r.Rules[i].Exit
+	}
+	if r.Default == "" {
+		return ExitDirect
+	}
+	return r.Default
 }

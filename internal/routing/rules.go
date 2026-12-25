@@ -173,13 +173,3 @@ func Match(r Rules, q Request) int {
 	}
 	return -1
 }
-
-func Exit(r Rules, q Request) string {
-	if i := Match(r, q); i >= 0 {
-		return r.Rules[i].Exit
-	}
-	if r.Default == "" {
-		return ExitDirect
-	}
-	return r.Default
-}

@@ -323,7 +323,8 @@ func TestDecoderCaps(t *testing.T) {
 			t.Errorf("%s took %v", c.name, d)
 		}
 	}
-	if _, err := widgetdef.ParseBlocks([]byte(`[` + nested(3) + `]`)); err != nil {
+	var bs widgetdef.Blocks
+	if err := json.Unmarshal([]byte(`[`+nested(3)+`]`), &bs); err != nil || widgetdef.CheckBlocks(bs) != nil {
 		t.Fatal(err)
 	}
 }
@@ -482,8 +483,8 @@ func FuzzParseBlocks(f *testing.F) {
 	f.Add(`[{"type":"row","blocks":[{"kind":"cta","text":"t","action":"a","run":"s#f"}]}]`)
 	f.Add(`[` + nested(500) + `]`)
 	f.Fuzz(func(t *testing.T, s string) {
-		bs, err := widgetdef.ParseBlocks([]byte(s))
-		if err != nil {
+		var bs widgetdef.Blocks
+		if json.Unmarshal([]byte(s), &bs) != nil || widgetdef.CheckBlocks(bs) != nil {
 			return
 		}
 		n := 0

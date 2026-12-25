@@ -18,8 +18,6 @@ type Cursor struct {
 
 func Start() Cursor { return Cursor{At: math.MaxInt64, ID: ""} }
 
-func StartAsc() Cursor { return Cursor{At: math.MinInt64, ID: ""} }
-
 func (c Cursor) String() string { return strconv.FormatInt(c.At, 36) + "." + c.ID }
 
 func Parse(s string) (Cursor, bool) {

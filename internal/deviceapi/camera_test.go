@@ -100,7 +100,7 @@ func TestCameraFeedAgainstFake(t *testing.T) {
 	if srv.State().Cameras["back"] != "stream" {
 		t.Fatal(srv.State().Cameras)
 	}
-	_ = feed.Close()
+	_ = conn.Close()
 }
 
 func TestCameraFeedRefusedAndSilent(t *testing.T) {

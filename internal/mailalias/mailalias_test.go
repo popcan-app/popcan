@@ -26,7 +26,7 @@ func TestSlugAndLocal(t *testing.T) {
 	r := bytes.NewReader(bytes.Repeat([]byte{7, 200, 13, 42, 99}, 40))
 	for _, naming := range []string{NamingSite, NamingWords, NamingLetters, "unknown"} {
 		l, err := Local(naming, "Greenleaf Market", r)
-		if err != nil || !ValidLocal(l) {
+		if err != nil || !validLocal(l) {
 			t.Fatalf("%s: %q %v", naming, l, err)
 		}
 		switch naming {
@@ -82,11 +82,6 @@ func TestDomains(t *testing.T) {
 	if SiteDomain("user:pw@shop.example.com:8080/path") != "shop.example.com" || SiteDomain("Greenleaf Market") != "" {
 		t.Fatal("site domain")
 	}
-	for _, bad := range []string{"", ".a", "a.", "a..b", "A", "a b", "a+b", strings.Repeat("a", 65)} {
-		if ValidLocal(bad) {
-			t.Errorf("local %q accepted", bad)
-		}
-	}
 }
 
 func FuzzSiteDomain(f *testing.F) {
@@ -108,4 +103,17 @@ func FuzzSiteDomain(f *testing.F) {
 		}
 		_ = SameSite(s, s)
 	})
+}
+
+func validLocal(local string) bool {
+	if local == "" || len(local) > 64 || local[0] == '.' || local[len(local)-1] == '.' || strings.Contains(local, "..") {
+		return false
+	}
+	for i := 0; i < len(local); i++ {
+		c := local[i]
+		if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '.' && c != '-' && c != '_' {
+			return false
+		}
+	}
+	return true
 }

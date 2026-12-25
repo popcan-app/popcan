@@ -76,11 +76,6 @@ func (b *Bridge) Delta(d deviceapi.UIDelta) bool {
 	return true
 }
 
-func (b *Bridge) Node(id string) (deviceapi.BridgeNode, bool) {
-	n, ok := b.nodes[id]
-	return n, ok
-}
-
 // Screen builds the mirror from the tree as it stands.
 func (b *Bridge) Screen(labels Labels, excluded Excluded) Screen {
 	if b.paused != nil {

@@ -29,8 +29,6 @@ var identityKeys = map[string]identityKind{
 	"fingerprint": freeText, "serial": codename, "wifi_mac": mac, "bt_mac": mac, "wifi_ssid": freeText,
 }
 
-func IdentityKeys() []string { return slices.Sorted(maps.Keys(identityKeys)) }
-
 func ValidID(id string) bool {
 	if len(id) < 2 || len(id) > 32 || id[0] < 'a' || id[0] > 'z' {
 		return false

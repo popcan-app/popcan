@@ -210,15 +210,6 @@ func WalkIndex(r io.Reader, sink Sink) error {
 	return expectDelim(dec, '}')
 }
 
-func DecodeIndex(r io.Reader, wanted map[string]bool) (map[string][]Version, error) {
-	out := map[string][]Version{}
-	err := WalkIndex(r, versionSink(wanted, out))
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
 func versionSink(wanted map[string]bool, out map[string][]Version) Sink {
 	return Sink{
 		Wants: func(name string) bool { return wanted[name] },

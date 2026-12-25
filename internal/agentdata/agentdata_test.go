@@ -180,14 +180,6 @@ func FuzzQuery(f *testing.F) {
 	})
 }
 
-func TestParseOwner(t *testing.T) {
-	for in, ok := range map[string]bool{"skill:greenleaf": true, "agent:memory": true, "task:t-1": true, "skill:": false, "x:y": false, "skill:A": false, "skill:a/b": false} {
-		if _, err := agentdata.ParseOwner(in); (err == nil) != ok {
-			t.Errorf("%q", in)
-		}
-	}
-}
-
 func TestErrorsNameTheProblem(t *testing.T) {
 	s := store(t)
 	ctx := t.Context()

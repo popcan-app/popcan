@@ -59,9 +59,6 @@ func alawDecode(a byte) int16 {
 	return int16(v)
 }
 
-func UlawToPCM(u byte) int16 { return ulawTable[u] }
-func AlawToPCM(a byte) int16 { return alawTable[a] }
-
 func PCMToUlaw(s int16) byte {
 	const bias, clip = 0x84, 32635
 	v := int32(s)

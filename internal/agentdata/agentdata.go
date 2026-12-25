@@ -56,15 +56,6 @@ type Owner struct {
 
 func (o Owner) String() string { return o.Kind + ":" + o.ID }
 
-func ParseOwner(s string) (Owner, error) {
-	k, id, ok := strings.Cut(s, ":")
-	o := Owner{Kind: k, ID: id}
-	if !ok || !o.Valid() {
-		return Owner{}, fmt.Errorf("%w: owner %q is not kind:id with kind skill, task, agent or upload and an id of 1-64 characters a-z, 0-9, - and _", ErrInvalid, truncName(s))
-	}
-	return o, nil
-}
-
 func (o Owner) Valid() bool {
 	if o.Kind != "skill" && o.Kind != "task" && o.Kind != "agent" && o.Kind != "upload" {
 		return false

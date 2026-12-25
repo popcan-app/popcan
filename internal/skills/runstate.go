@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -739,13 +738,4 @@ func ResumeFrom(steps []RecordedStep, from int) (int, error) {
 		}
 	}
 	return from, nil
-}
-
-func StepByName(steps []RecordedStep, name string) int {
-	for _, st := range steps {
-		if strings.EqualFold(st.Name, name) {
-			return st.Step
-		}
-	}
-	return 0
 }

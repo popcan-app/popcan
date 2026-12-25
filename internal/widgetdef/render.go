@@ -48,24 +48,6 @@ func Decode(raw []byte, v any) error {
 	return nil
 }
 
-// ParseBlocks decodes stored blocks, legacy ones converted, and checks them.
-func ParseBlocks(raw []byte) (Blocks, error) {
-	if len(raw) > MaxBytes {
-		return nil, &Error{Path: "blocks", Code: "too_long"}
-	}
-	var bs Blocks
-	if err := json.Unmarshal(raw, &bs); err != nil {
-		if e, ok := errors.AsType[*Error](err); ok {
-			return nil, e
-		}
-		return nil, &Error{Path: "blocks", Code: "type"}
-	}
-	if err := CheckBlocks(bs); err != nil {
-		return nil, err
-	}
-	return bs, nil
-}
-
 // PhotoTones are the lightest, the darkest and the average colour of a photo's blurred copy, as #rrggbb.
 type PhotoTones struct {
 	Light   string

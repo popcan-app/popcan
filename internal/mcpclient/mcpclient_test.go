@@ -338,10 +338,11 @@ func FuzzDecodeTools(f *testing.F) {
 	f.Add([]byte(`{"tools":[{"name":"a\u202e","inputSchema":[1,2]},{"name":"b","title":"\u0000"}]}`))
 	f.Add([]byte(`{"tools":null}`))
 	f.Fuzz(func(t *testing.T, raw []byte) {
-		tools, err := mcpclient.DecodeTools(raw)
-		if err != nil {
+		var r sdk.ListToolsResult
+		if json.Unmarshal(raw, &r) != nil {
 			return
 		}
+		tools := mcpclient.CleanTools(r.Tools)
 		if len(tools) > mcpclient.MaxTools {
 			t.Fatalf("%d tools", len(tools))
 		}
@@ -359,10 +360,11 @@ func FuzzDecodeResult(f *testing.F) {
 	f.Add([]byte(`{"content":[],"structuredContent":{"a":[1,2,{"b":null}]}}`))
 	f.Add([]byte(`{"content":[{"type":"resource_link","uri":"https://e","name":"n"}]}`))
 	f.Fuzz(func(t *testing.T, raw []byte) {
-		text, _, err := mcpclient.DecodeResult(raw)
-		if err != nil {
+		var r sdk.CallToolResult
+		if len(raw) > mcpclient.MaxResult+64<<10 || json.Unmarshal(raw, &r) != nil {
 			return
 		}
+		text, _ := mcpclient.CleanResult(&r)
 		if len(text) > 4*mcpclient.MaxResult || strings.ContainsRune(text, 0) || strings.ContainsRune(text, '\u202e') {
 			t.Fatalf("text = %q", text[:min(len(text), 100)])
 		}

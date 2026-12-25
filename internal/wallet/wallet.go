@@ -91,8 +91,6 @@ var (
 	sourceRe  = regexp.MustCompile(`^(mail|sms|notification|web|agent):[A-Za-z0-9_.:@-]{1,150}$`)
 )
 
-func ValidSource(ref string) bool { return sourceRe.MatchString(ref) }
-
 type WalletPair struct {
 	Label string `json:"label"`
 	Value string `json:"value"`

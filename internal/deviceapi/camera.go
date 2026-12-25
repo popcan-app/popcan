@@ -103,8 +103,6 @@ func (f *CameraFeed) Send(frame []byte) error {
 	return nil
 }
 
-func (f *CameraFeed) Close() error { return f.conn.Close() }
-
 type Storage struct {
 	DataBytes int64 `json:"dataBytes"`
 	DataTotal int64 `json:"dataTotal"`

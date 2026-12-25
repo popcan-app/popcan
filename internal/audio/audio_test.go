@@ -13,10 +13,10 @@ import (
 func TestG711RoundTrip(t *testing.T) {
 	for i := range 256 {
 		b := byte(i)
-		if got := PCMToUlaw(UlawToPCM(b)); UlawToPCM(got) != UlawToPCM(b) {
+		if got := PCMToUlaw(ulawTable[b]); ulawTable[got] != ulawTable[b] {
 			t.Errorf("ulaw %#x -> %#x", b, got)
 		}
-		if got := PCMToAlaw(AlawToPCM(b)); got != b {
+		if got := PCMToAlaw(alawTable[b]); got != b {
 			t.Errorf("alaw %#x -> %#x", b, got)
 		}
 	}

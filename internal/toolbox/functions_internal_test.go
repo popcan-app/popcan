@@ -19,12 +19,12 @@ func TestFunctionNames(t *testing.T) {
 		long + "#offers":         "",
 		long + "#offers2":        "",
 	} {
-		got := FunctionTool(ref)
-		if want != "" && got != want || !toolName.MatchString(got) || got != FunctionTool(ref) {
+		got := functionTool(ref, nameHash)
+		if want != "" && got != want || !toolName.MatchString(got) || got != functionTool(ref, nameHash) {
 			t.Errorf("%s: %s", ref, got)
 		}
 	}
-	if FunctionTool(long+"#offers") == FunctionTool(long+"x#offers") {
+	if functionTool(long+"#offers", nameHash) == functionTool(long+"x#offers", nameHash) {
 		t.Error("two long names met")
 	}
 }
@@ -56,7 +56,7 @@ func FuzzFunctionTool(f *testing.F) {
 		if !slug.MatchString(s1) || !slug.MatchString(s2) || !fn.MatchString(f1) || !fn.MatchString(f2) {
 			t.Skip()
 		}
-		a, b := FunctionTool(s1+"#"+f1), FunctionTool(s2+"#"+f2)
+		a, b := functionTool(s1+"#"+f1, nameHash), functionTool(s2+"#"+f2, nameHash)
 		if !toolName.MatchString(a) || !strings.Contains(a, functionSep) {
 			t.Fatal(a)
 		}

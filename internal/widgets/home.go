@@ -13,12 +13,6 @@ import (
 
 const HomeSource = "agents"
 
-// View renders a widget for the panel: codes encoded, images under /media/. A block that no longer renders is left out.
-func View(w Widget) widgetdef.WidgetDefinition {
-	v, _ := viewOf(w, "", nil)
-	return v
-}
-
 // viewOf also tells which stored block each shown one is, nil when they are the same.
 func viewOf(w Widget, maker string, look widgetdef.Look) (widgetdef.WidgetDefinition, []int) {
 	w.Blocks = w.state.with(w.Blocks, true)
@@ -65,10 +59,6 @@ func drawable(def widgetdef.WidgetDefinition) *widgetdef.Face {
 		}
 	}
 	return &widgetdef.Face{}
-}
-
-func ToHome(w Widget) (home.HomeWidget, bool) {
-	return toHome(w, View, MakerName(w.Owner))
 }
 
 func toHome(w Widget, view func(Widget) widgetdef.WidgetDefinition, by string) (home.HomeWidget, bool) {

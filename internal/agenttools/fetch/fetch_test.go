@@ -6,7 +6,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/netip"
 	"strings"
 	"testing"
 
@@ -140,18 +139,6 @@ func TestLimitsAndBinary(t *testing.T) {
 	res, err = cl.Do(t.Context(), fetch.Request{URL: srv.URL + "/bin"})
 	if err != nil || res.Encoding != "base64" {
 		t.Fatalf("%v %+v", err, res)
-	}
-}
-
-func TestPrivateAddr(t *testing.T) {
-	for in, want := range map[string]bool{
-		"127.0.0.1": true, "10.1.2.3": true, "172.16.0.1": true, "192.168.1.1": true, "169.254.169.254": true,
-		"100.64.0.1": true, "0.0.0.0": true, "::1": true, "fd00::1": true, "fe80::1": true, "::ffff:127.0.0.1": true,
-		"93.184.215.14": false, "2606:2800:21f:cb07:6820:80da:af6b:8b2c": false,
-	} {
-		if fetch.PrivateAddr(netip.MustParseAddr(in)) != want {
-			t.Errorf("%s", in)
-		}
 	}
 }
 

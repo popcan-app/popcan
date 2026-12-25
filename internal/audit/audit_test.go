@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"context"
 	"crypto/ed25519"
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -124,16 +126,16 @@ func TestExportSigned(t *testing.T) {
 	if err := json.Unmarshal([]byte(lines[3]), &tr); err != nil || tr.Trailer.Entries != 3 {
 		t.Fatalf("trailer %v %+v", err, tr)
 	}
-	if !audit.Verify(k.PublicKey(), tr.Trailer) {
+	if !verify(k.PublicKey(), tr.Trailer) {
 		t.Fatal("signature does not verify")
 	}
 	forged := tr.Trailer
 	forged.SHA256 = strings.Repeat("0", 64)
-	if audit.Verify(k.PublicKey(), forged) {
+	if verify(k.PublicKey(), forged) {
 		t.Fatal("forged digest verifies")
 	}
 	other := ed25519.NewKeyFromSeed([]byte(strings.Repeat("k", 32)))
-	if audit.Verify(other.Public().(ed25519.PublicKey), tr.Trailer) {
+	if verify(other.Public().(ed25519.PublicKey), tr.Trailer) {
 		t.Fatal("wrong key verifies")
 	}
 }
@@ -149,4 +151,16 @@ func TestPrune(t *testing.T) {
 	if _, err := l.List(t.Context(), -1, 0); err == nil {
 		t.Fatal("negative cursor")
 	}
+}
+
+func verify(pub ed25519.PublicKey, t audit.AuditTrailer) bool {
+	sum, err := hex.DecodeString(t.SHA256)
+	if err != nil {
+		return false
+	}
+	sig, err := base64.RawURLEncoding.DecodeString(t.Signature)
+	if err != nil {
+		return false
+	}
+	return ed25519.Verify(pub, sum, sig)
 }

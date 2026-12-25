@@ -190,3 +190,9 @@ func TestSayingIsMixedIntoThePanelsSound(t *testing.T) {
 		t.Fatal("a closed microphone kept the queue")
 	}
 }
+
+func (s *saying) left() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.queue)
+}

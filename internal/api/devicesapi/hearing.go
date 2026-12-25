@@ -74,12 +74,6 @@ func (s *saying) mix(b []byte) []byte {
 	return out
 }
 
-func (s *saying) left() int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return len(s.queue)
-}
-
 func (s *saying) start() (panel, ok bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -40,11 +40,11 @@ func join(parts ...[]int16) []int16 {
 func TestAPhraseEndsAfterThePause(t *testing.T) {
 	e := Endpointer{EndMs: 700}
 	r := e.Push(join(hiss(500, 60), tone(800, 8000), hiss(600, 60)))
-	if !r.Started || len(r.Ended) != 0 || !e.Speaking() {
+	if !r.Started || len(r.Ended) != 0 || !e.speaking {
 		t.Fatalf("a pause shorter than EndMs ended the phrase: %+v", r)
 	}
 	r = e.Push(hiss(200, 60))
-	if len(r.Ended) != 1 || e.Speaking() {
+	if len(r.Ended) != 1 || e.speaking {
 		t.Fatalf("the phrase did not end after EndMs: %+v", r)
 	}
 	got := len(r.Ended[0]) * 1000 / Rate
@@ -76,7 +76,7 @@ func TestClicksAndRoomNoiseStartNothing(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 	e.Push(hiss(8000, 1500))
-	if e.Speaking() {
+	if e.speaking {
 		t.Fatal("a room that got louder for good keeps a phrase going")
 	}
 	if r = e.Push(join(hiss(2000, 1500), tone(40, 9000), hiss(1000, 1500))); len(r.Ended) != 0 {
@@ -96,7 +96,7 @@ func TestResetForgetsThePhrase(t *testing.T) {
 	e := Endpointer{EndMs: 300}
 	e.Push(tone(500, 8000))
 	e.Reset()
-	if r := e.Push(hiss(1000, 60)); len(r.Ended) != 0 || e.Speaking() {
+	if r := e.Push(hiss(1000, 60)); len(r.Ended) != 0 || e.speaking {
 		t.Fatal("a reset phrase ended later")
 	}
 }

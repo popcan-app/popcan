@@ -23,15 +23,6 @@ func (l Line) Param(name string) string {
 	return ""
 }
 
-func (l Line) Has(name, value string) bool {
-	for _, v := range l.Params[name] {
-		if strings.EqualFold(v, value) {
-			return true
-		}
-	}
-	return false
-}
-
 type Limits struct {
 	Bytes     int
 	Lines     int
