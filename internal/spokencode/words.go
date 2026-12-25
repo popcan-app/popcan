@@ -7,6 +7,7 @@ type language struct {
 	many   map[string]byte
 	times  map[string]int
 	number map[string]bool
+	and    map[string]bool
 	ending []string
 }
 
@@ -65,6 +66,7 @@ var languages = map[string]language{
 			9 nines`),
 		times:  map[string]int{"double": 2, "triple": 3, "treble": 3},
 		number: set(`ten eleven twelve twenty thirty forty fifty sixty seventy eighty ninety hundred thousand million`),
+		and:    set(`and`),
 		ending: []string{"teen"},
 	},
 	"de": {
@@ -81,6 +83,7 @@ var languages = map[string]language{
 		many:   table(`0 nullen`),
 		times:  map[string]int{"doppel": 2, "doppelt": 2, "doppelte": 2, "dreifach": 3},
 		number: set(`elf zwölf tausend million`),
+		and:    set(`und`),
 		ending: []string{"zehn", "zig", "dreißig", "dreissig", "hundert", "tausend"},
 	},
 	"es": {
@@ -99,6 +102,7 @@ var languages = map[string]language{
 		number: set(`diez once doce trece catorce quince veinte treinta cuarenta cincuenta sesenta setenta ochenta noventa
 			cien ciento mil millón dieciséis diecisiete dieciocho diecinueve veintiuno veintiún veintidós veintitrés
 			veinticuatro veinticinco veintiséis veintisiete veintiocho veintinueve`),
+		and:    set(`y`),
 		ending: []string{"cientos"},
 	},
 	"fr": {
@@ -115,6 +119,7 @@ var languages = map[string]language{
 		many:   table(`0 zéros`),
 		times:  map[string]int{"double": 2, "triple": 3},
 		number: set(`dix onze douze treize quatorze quinze seize vingt vingts trente quarante cinquante soixante septante huitante octante nonante cent cents mille million`), //nolint:misspell // words of other languages
+		and:    set(`et`),
 	},
 	"pl": {
 		digits: table(`0 zero
@@ -130,6 +135,7 @@ var languages = map[string]language{
 		many:   table(`0 zera`),
 		times:  map[string]int{"podwójne": 2, "podwójna": 2, "podwójny": 2, "potrójne": 3, "potrójna": 3},
 		number: set(`dziesięć sto dwieście trzysta czterysta tysiąc milion`), //nolint:misspell // words of other languages
+		and:    set(`i`),
 		ending: []string{"naście", "dzieścia", "dzieści", "dziesiąt", "set"},
 	},
 	"ru": {

@@ -142,7 +142,7 @@ func listen(lang string, words []Word) []run {
 			case numeral(text):
 				now.single = now.single || len(text) == 1
 				now.group = now.group || len(text) > 1
-				now.unclear = now.unclear || now.single && now.group
+				now.unclear = now.unclear || now.single && now.group || factor > 0 && len(text) > 1 && text[0] == text[1]
 				for i := range len(text) {
 					add(text[i], max(1, factor))
 					factor = 0
@@ -154,6 +154,8 @@ func listen(lang string, words []Word) []run {
 				factor = times
 				now.unclear = now.unclear || doubt || pending
 				pending = false
+				continue
+			case pending && l.and[text]:
 				continue
 			case l.isNumber(text) || plural || strings.ContainsFunc(text, unicode.IsDigit):
 				now.unclear = true
@@ -173,6 +175,7 @@ func listen(lang string, words []Word) []run {
 			last = w.End
 		}
 	}
+	now.unclear = now.unclear || factor > 0
 	end()
 	return runs
 }
@@ -208,7 +211,9 @@ func join(runs []run, want int) []run {
 		all, next := runs[i], i+1
 		for next < len(runs) && runs[next].paused && len(all.digits) < want {
 			all.digits += runs[next].digits
-			all.unclear = all.unclear || runs[next].unclear
+			all.single = all.single || runs[next].single
+			all.group = all.group || runs[next].group
+			all.unclear = all.unclear || runs[next].unclear || all.single && all.group
 			next++
 		}
 		if len(all.digits) != want {

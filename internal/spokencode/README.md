@@ -11,7 +11,7 @@ Turns the words a speech model heard in a call into the code that was read out. 
 - Digits as words or numerals (`four`, `482-113`), `oh` and `zwo`, `double three`, `triple nine`, `two sevens` and `two zeros` as each language says them. Case, accents written in two parts, apostrophes and punctuation do not matter.
 - Any other word ends a run of digits, and so does a pause of 1.5 s (`Pause`), unless the pieces around it have the expected length together. The same digits right after each other count as a repeat.
 - A code has 4 to 10 digits. The run of the expected length wins, then the one heard most often, then the last one, because a caller corrects a mistake after making it.
-- Tens and larger numbers (`forty-eight`) are not read: whether that is `48` or `408` is a guess. The digits next to one are never sure.
+- Tens and larger numbers (`forty-eight`) are not read: whether that is `48` or `408` is a guess. The digits next to one are never sure, also after an "and" (`treinta y dos`).
 
 ## Guarantees
 
