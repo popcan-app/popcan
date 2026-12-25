@@ -107,14 +107,14 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | story: UpdatesPage | /apps/updates | apps-updates-list, apps-updates-check, apps-update-sources, apps-update-sources-add, apps-update-sources-delete | done |
 | story: UpdatesRunning | /apps/updates | apps-updates-list, apps-update, apps-jobs-cancel | done |
 | story: UpdatesNone | /apps/updates | apps-updates-list | done |
-| story: InstallSearch | /apps/install | apps-store-sources, apps-store-search | done |
-| story: InstallFDroid | /apps/install | apps-store-sources, apps-store-search | done |
-| story: InstallSearching | /apps/install | apps-store-search | done |
-| story: InstallNothingFound | /apps/install | apps-store-search | done |
-| story: InstallFile | /apps/install | apps-files-install, apps-files-delete | done |
-| story: InstallFileUploading | /apps/install | apps-files-install, apps-files-delete | done |
-| story: InstallFileNew | /apps/install | apps-files-install, apps-files-delete, apps-rules-set | done |
-| story: InstallFileUnreadable | /apps/install | apps-files-install, apps-files-delete | done |
+| story: InstallSearch | /apps | apps-store-sources, apps-store-search | done |
+| story: InstallFDroid | /apps | apps-store-sources, apps-store-search | done |
+| story: InstallSearching | /apps | apps-store-search | done |
+| story: InstallNothingFound | /apps | apps-store-search | done |
+| story: InstallFile | /apps/file | apps-files-install, apps-files-delete | done |
+| story: InstallFileUploading | /apps/file | apps-files-install, apps-files-delete | done |
+| story: InstallFileNew | /apps/file | apps-files-install, apps-files-delete, apps-rules-set | done |
+| story: InstallFileUnreadable | /apps/file | apps-files-install, apps-files-delete | done |
 | story: StoreGooglePlay | /apps/store/:source/:id | apps-store-app, apps-store-sources, apps-store-reviews, apps-store-install | done |
 | story: StoreFDroid | /apps/store/:source/:id | apps-store-app, apps-store-sources | done |
 | story: StoreInstalled | /apps/store/:source/:id | apps-store-app, apps-store-sources | done |
@@ -131,7 +131,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | story: PhoneTextViewDialog | /phone/:part | settings-put, devices-notifications-list | partial |
 | story: PhoneVideoAndText | /phone/:part | settings-put | partial |
 | story: PhoneNumbers |  |  | planned |
-| control: AddAppTile.onClick | /apps | client | done |
+| control: AddAppTile.onClick | - | - | dropped |
 | control: AgentAccessRow.onReset | /apps/:app/:tab | apps-rules-set | done |
 | control: AgentAccessRow.onValueChange | /apps/:app/:tab | apps-rules-set | done |
 | control: ApkCompare.onCancel | /apps/:app/:tab | apps-files-delete | done |
@@ -143,16 +143,16 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: AppAccessRow.onValueChange: Agents | /apps/store/:source/:id | apps-rules, apps-rules-set | done |
 | control: AppAccessRow.onValueChange: Place | /apps/store/:source/:id | apps-store-install, settings-list | done |
 | control: AppCard.onClick | /apps | client | done |
-| control: AppListItem.onClick | /apps | client | done |
+| control: AppListItem.onClick | - | - | dropped |
 | control: AppListLink.onClick | /apps | client | done |
-| control: AppListLink.onClick: See all at once | /apps | client | done |
+| control: AppListLink.onClick: See all at once | - | - | dropped |
 | control: AppListLink.onClick: The phone | /apps | client | done |
 | control: AppSkillCard.onRun | /apps/:app | runs-start | done |
 | control: AppSkillCard.onTeach | /apps/:app | agent-chat-create | done |
 | control: AppTabs.onValueChange | /apps/:app/:tab | client | done |
 | control: AppTaskCard.onStart |  |  | planned |
 | control: AppTaskCard.onStop | /apps/:app | runs-cancel, agent-chat-cancel, slots-action | done |
-| control: AppTile.onClick | /apps | client | done |
+| control: AppTile.onClick | - | - | dropped |
 | control: AppUpdateCard.onCancel | /apps/:app/:tab | apps-jobs-cancel | done |
 | control: AppUpdateCard.onUpdate | /apps/:app/:tab | apps-update | done |
 | control: AppUpdateLink.onClick | /apps | client | done |
@@ -170,7 +170,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: CameraInputCard.onModeChange | /phone/:part | devices-prefs-update | done |
 | control: CameraInputCard.onStart | /phone/:part | devices-camera-set | done |
 | control: CameraInputCard.onStop | /phone/:part | devices-camera-set | done |
-| control: ChipGroup.onValueChange: Show | /apps | apps-overview | done |
+| control: ChipGroup.onValueChange: Show | /apps/installed | apps-overview | done |
 | control: DeviceA.onAct |  |  | planned |
 | control: DeviceA.onFixLabel |  |  | planned |
 | control: DeviceA.onFocus |  |  | planned |
@@ -210,10 +210,10 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: StoreHeader.onInstall | /apps/store/:source/:id | apps-store-install | done |
 | control: StoreHeader.onOpen | /apps/store/:source/:id | client | done |
 | control: StoreHeader.onUpdate | /apps/store/:source/:id | apps-store-install | done |
-| control: StoreResult.onClick | /apps/install | client | done |
-| control: StoreSearch.onQueryChange | /apps/install | apps-store-search | done |
-| control: StoreSearch.onSourceChange | /apps/install | apps-store-sources | done |
-| control: StoreSearch.onSubmit | /apps/install | apps-store-search | done |
+| control: StoreResult.onClick | /apps | client | done |
+| control: StoreSearch.onQueryChange | /apps | apps-store-search | done |
+| control: StoreSearch.onSourceChange | /apps | apps-store-sources | done |
+| control: StoreSearch.onSubmit | /apps | apps-store-search | done |
 | control: StoreVersionList.onInstall | /apps/store/:source/:id | apps-store-install | done |
 | control: TellAgent.onSend | /apps/:app | agent-chat-create, agent-chat-send, agent-status | done |
 | control: TellAgent.onValueChange | /apps/:app | client | done |
@@ -228,7 +228,6 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Read what the app sends: the default, Always or Never, why it is not read, the sites that refuse and where it went lately (not in the design) | /apps/:app/:tab | traffic-capture, traffic-policy-put, traffic-pins, traffic-pin-forget, traffic-flows | done |
 | panel: Copies of the app in Android profiles, pause and close (not in the design) | /apps/:app/:tab | devices-profiles-list, devices-profiles-install, devices-profiles-restart, devices-apps-freeze, devices-apps-stop | done |
 | panel: Links to the app's data and internet rules (not in the design) | /apps/:app/:tab | client | done |
-| panel: Old addresses of the Phone and Apps pages lead to the new ones (not in the design) | /apps | client | done |
 | panel: Logs: newest entries of Android's log with level and package filters (not in the design) | /phone/:part | devices-logs | done |
 | panel: Browser: open an address in the display's Chromium window, reopened when it goes, and close it (not in the design) | /phone/:part | devices-browser-open, devices-browser-close | done |
 | panel: The phone: turn on, turn off, restart and what is wrong (not in the design) | /phone | device-get, device-start, device-stop, device-restart, device-fault | done |
@@ -245,8 +244,13 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Agreements before the panel after the first password and after a new version, with turning off the phone and signing out (not in the design) | / | agreements-get, agreements-decide, device-get, device-stop, sign-out | done |
 | panel: Space: how full the phone is, what takes the server's disk (the phone, its copies, other phones, Popcan's images and data, the system), which apps take the most, and packages without an icon, each with its own page (not in the design) | /phone/:part | devices-storage, storage-breakdown, devices-apps-size, devices-packages-list, devices-packages-uninstall | done |
 | panel: Sources of updates: add, remove, why one does not answer; apps that came from files (not in the design) | /apps/updates | apps-update-sources, apps-update-sources-add, apps-update-sources-delete, apps-updates-list | done |
-| panel: Installing: added repositories, pasted links, recently looked at, why a store cannot answer (not in the design) | /apps/install | apps-store-sources, apps-store-search | done |
+| panel: Installing: added repositories, pasted links, recently looked at, why a store cannot answer (not in the design) | /apps | apps-store-sources, apps-store-search | done |
 | panel: Gesture buttons beside the phone's screen and the Full resolution switch (not in the design, DECISIONS 185) | /phone/:part | client, settings-put | done |
+| panel: One search over the store and the phone's apps, the views All, Installed and Updates, and which store (not in the design, DECISIONS 324) | /apps | apps-overview, apps-updates-list, apps-store-sources, apps-store-search | done |
+| panel: Rows of the phone's apps with Update, Cancel and a menu: open on the phone, pages of the app, remove (not in the design, DECISIONS 324) | /apps/installed | apps-update, apps-jobs-cancel, slots-presence, devices-apps-launch, devices-packages-uninstall | done |
+| panel: Install, progress, Open and why not in the list of a store (not in the design, DECISIONS 324) | /apps | apps-store-app, apps-store-install, apps-jobs, apps-jobs-cancel, apps-update | done |
+| panel: Add: an app file, a link, a place for apps (not in the design, DECISIONS 324) | /apps | apps-files-install, apps-store-search, apps-update-sources-add | done |
+| panel: Skills of the app that have nothing to run yet, and writing one (not in the design, DECISIONS 324) | /apps/:app | skills-list | done |
 
 ## Pages/Backups
 

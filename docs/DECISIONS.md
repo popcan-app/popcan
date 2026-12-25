@@ -3518,3 +3518,19 @@ The owner chose the arrangement on 2026-12-23; the details here were decided by 
 - **Two pages are new**, `/phone/android` (software update, frames a second, details) and `/phone/camera` (camera and place), for what stood on the main page.
 - **The Backups row does not say "Save your backup key"**: the server does not know whether the owner saved it. It warns when the key cannot be read, the last backup failed, none exists or the schedule is off.
 - **Not verified**: the panel in a browser and at 390 px, and a real phone.
+
+## 324. One list for the phone's apps and the stores (2026-12-25, amends 161)
+
+The owner chose the redesign on 2026-12-23; the details here were decided by the agent and may be revisited.
+
+- **`/apps` is one list with one search.** All shows the first six apps of the phone, those that install or have an update first, and the store under them; `/apps/installed` has every app of the phone, `/apps/updates` those with a newer version and everything about updates. The text and the store are in the address and stay when the view changes. The list no longer stands beside the page of an app, so an app has the whole width, and the way back leads to the list as it was left, with its place and the focus.
+- **One store at a time**, chosen under the search when there is more than one. Rejected: asking every store with each search, which would send what the owner types to more places and mix the same app from two sources.
+- **Google Play has nothing to show before a search**, so All shows the apps looked at before and says to type a name. F-Droid shows its newest. Sections such as "Travel" need a list the store does not give.
+- **Install in the list is Install on the store page with nothing changed there**: the main phone, and the permissions new apps get by default. The page is where a profile, the permissions and what agents may do are chosen first. The list knows too little to say that an app does not fit, so it reads the page of the app when Install is pressed, and shows the reason in the row instead of starting anything. Rejected: reading the page of every result, which would ask Google twenty times for each search.
+- **"Up to date" is said only when somebody looked** and the app did not come from a file. Other rows say their state or nothing.
+- **Apps in use** keep their cards with a live picture, above the rows. The page with tiles of all apps is gone.
+- **An agent's screen is not taken from a menu.** "Open on the phone" leads to the page of the app then, where the button says what it does.
+- **`/apps/install` is gone.** A file has its page `/apps/file`; a link and a place for apps are asked for in a window from Add.
+- **The skills of an app stand on its first page also while an agent works in it** and when it is turned off. Skills with nothing to run are named too, and a list that did not load says so.
+- **300 apps**: a row is drawn again only when what it says changed, and rows outside the window are not laid out.
+- **Not verified**: the panel in a browser, at 390 px and with a real store.

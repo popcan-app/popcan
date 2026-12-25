@@ -41,10 +41,9 @@ import { pollWhileShown } from "../../lib/page-visible"
 import { navigate } from "../../lib/router"
 import { useNow } from "../../lib/use-now"
 import { useQuery } from "../../lib/use-query"
-import { askedGroups, canCancel, errorText, isGone, phoneTrouble, troubleText } from "../apps-model"
+import { askedGroups, canCancel, errorText, isGone, LIST_PATH, phoneTrouble, troubleText } from "../apps-model"
 import {
   dataRows,
-  installPath,
   jobOf,
   MAIN,
   onMain,
@@ -366,7 +365,7 @@ export function StorePage({
   } else if (page.error && isGone(page.error)) {
     body = (
       <Empty title={t("apps.store.gone")} description={t("apps.store.goneText")}>
-        <Button onClick={() => navigate(installPath("", ""))}>{t("apps.store.back")}</Button>
+        <Button onClick={() => navigate(LIST_PATH)}>{t("apps.store.back")}</Button>
       </Empty>
     )
   } else if (page.error) {

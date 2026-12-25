@@ -1,10 +1,18 @@
 import { Button, Callout } from "@popcan/ui"
 import { useCallback, useEffect, useRef, type ReactNode } from "react"
-import { deviceRestart, deviceStart, type AppPhone } from "../../api/api.gen"
+import {
+  devicesAppsLaunch,
+  deviceRestart,
+  deviceStart,
+  slotsAction,
+  slotsPresence,
+  type AppPhone,
+  type AppRow,
+} from "../../api/api.gen"
 import { t } from "../../i18n"
 import { ErrorLine, useAct } from "../../lib/act"
 import { navigate } from "../../lib/router"
-import { needsStart, phoneTrouble, troubleText } from "../apps-model"
+import { needsStart, phoneTrouble, troubleText, type MainHolder } from "../apps-model"
 import { canRetry, unavailableText, wayOut } from "../store-model"
 
 export function Page({ children }: { children: ReactNode }) {
@@ -49,6 +57,19 @@ export function useReloadOn(stamp: unknown, reload: () => void) {
     seen.current = stamp
     reload()
   }, [stamp, reload])
+}
+
+/** Opens the app on the phone's main screen, taken from an agent that has it. */
+export async function openOnPhone(row: Pick<AppRow, "package" | "user">, main: MainHolder): Promise<void> {
+  const take = main === "agent"
+  if (take) await slotsAction({ display: 0, action: "takeover" })
+  else await slotsPresence()
+  try {
+    await devicesAppsLaunch({ package: row.package }, { display: 0, user: row.user })
+  } catch (e) {
+    if (take) await slotsAction({ display: 0, action: "release" }).catch(() => undefined)
+    throw e
+  }
 }
 
 export function startPhone(state: AppPhone["state"]): Promise<unknown> {

@@ -1,13 +1,13 @@
 import { expect, test } from "bun:test"
 import type { AppJob, AppJobs, CatalogueInfo, CatalogueVersion, StoreApp, StoreVersionState } from "../api/api.gen"
 import { GROUPS } from "../lib/app-settings"
+import { listPath } from "./apps-model"
 import {
   addRecent,
   androidName,
   canRetry,
   dataRows,
   firstSource,
-  installPath,
   levelsOf,
   onMain,
   openPath,
@@ -205,7 +205,8 @@ const source = (id: string, available: boolean, reason?: CatalogueInfo["reason"]
 test("sources: the first that answers is shown, every reason has words", () => {
   expect(firstSource([source("play", false, "unsupported"), source("fdroid", true)])).toBe("fdroid")
   expect(firstSource([source("play", false, "unsupported"), source("fdroid", false, "loading")])).toBe("fdroid")
-  expect(firstSource([source("play", false, "unsupported")])).toBe("file")
+  expect(firstSource([source("play", false, "unsupported")])).toBe("play")
+  expect(firstSource([])).toBe("")
   expect(firstSource([source("play", true), source("fdroid", true)])).toBe("play")
   expect(firstSource([source("play", false, "off"), source("fdroid", true)])).toBe("fdroid")
   const reasons = ["loading", "unreachable", "broken", "phone-off", "off", "unsupported", "signed-out", "refused"]
@@ -226,8 +227,8 @@ test("sources: the first that answers is shown, every reason has words", () => {
 })
 
 test("addresses and pictures are escaped", () => {
-  expect(installPath("", " ")).toBe("/apps/install")
-  expect(installPath("fdroid", "a&b")).toBe("/apps/install?source=fdroid&q=a%26b")
+  expect(listPath("all", "", " ")).toBe("/apps")
+  expect(listPath("installed", "fdroid", "a&b")).toBe("/apps/installed?source=fdroid&q=a%26b")
   expect(storePath("src_1", "a/b")).toBe("/apps/store/src_1/a%2Fb")
   expect(pictureUrl(undefined)).toBeUndefined()
   expect(pictureUrl("a/b", "large")).toBe("/api/v1/apps/pictures/a%2Fb?size=large")
@@ -258,9 +259,9 @@ test("a page read before its install ended does not offer the install again", ()
 
 test("the way back from a store page does not follow the pasted link again", () => {
   const link = "https://f-droid.org/packages/com.example.notes"
-  expect(searchPath("fdroid", link)).toBe("/apps/install?source=fdroid")
-  expect(searchPath("", "market://details?id=com.example.notes")).toBe("/apps/install")
-  expect(searchPath("fdroid", " notes")).toBe(installPath("fdroid", " notes"))
+  expect(searchPath("all", "fdroid", link)).toBe("/apps?source=fdroid")
+  expect(searchPath("all", "", "market://details?id=com.example.notes")).toBe("/apps")
+  expect(searchPath("updates", "fdroid", " notes")).toBe(listPath("updates", "fdroid", " notes"))
 })
 
 test("an app of a profile only can still go to the main phone, and its update stays in the profile", () => {

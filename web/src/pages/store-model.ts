@@ -1,35 +1,38 @@
-import type { StoreBlock, StoreFactValues, StoreInstallState, StoreLink, StoreNote, StoreVersion } from "@popcan/ui"
+import type {
+  StoreBlock,
+  StoreFactValues,
+  StoreInstallState,
+  StoreLink,
+  StoreNote,
+  StoreRowStatus,
+  StoreVersion,
+} from "@popcan/ui"
 import type {
   AppJob,
   AppJobs,
+  AppRow,
   CatalogueBlock,
   CatalogueDataUse,
   CatalogueInfo,
   StoreApp,
+  StoreEntry,
   StoreVersionState,
 } from "../api/api.gen"
 import { locale, type MessageKey, t } from "../i18n"
 import type { Group, Level } from "../lib/app-settings"
 import { bytes, shortDate } from "../lib/format"
-import { appPath, failText, jobShare, jobText, lastFailure } from "./apps-model"
+import { appPath, failText, jobShare, jobText, lastFailure, listPath, updateStatus, type Show } from "./apps-model"
 import { phonePath } from "./phone-view"
-
-export const FILE_SOURCE = "file"
-export const INSTALL_PATH = "/apps/install"
-
-export function installPath(source: string, q: string): string {
-  const p = new URLSearchParams()
-  if (source) p.set("source", source)
-  if (q.trim()) p.set("q", q)
-  const s = p.toString()
-  return s ? `${INSTALL_PATH}?${s}` : INSTALL_PATH
-}
 
 const LINK = /^\s*(https?|market):\/\//i
 
+export function isLink(text: string): boolean {
+  return LINK.test(text)
+}
+
 /** The way back to the search: a pasted link is left out, since it leads straight to a store page again. */
-export function searchPath(source: string, q: string): string {
-  return installPath(source, LINK.test(q) ? "" : q)
+export function searchPath(show: Show, source: string, q: string): string {
+  return listPath(show, source, isLink(q) ? "" : q)
 }
 
 export function storePath(source: string, id: string): string {
@@ -78,7 +81,7 @@ export function canRetry(reason: string): boolean {
 
 /** The source to look in when the address names none. */
 export function firstSource(sources: readonly CatalogueInfo[]): string {
-  return sources.find((s) => s.available)?.id ?? sources.find((s) => s.reason === "loading")?.id ?? FILE_SOURCE
+  return sources.find((s) => s.available)?.id ?? sources.find((s) => s.reason === "loading")?.id ?? sources[0]?.id ?? ""
 }
 
 export function storeContent(blocks: readonly CatalogueBlock[]): StoreBlock[] {
@@ -179,6 +182,62 @@ export function storeState(app: StoreApp, jobs: AppJobs | undefined, nowMs: numb
   return can ? { kind: "not-installed" } : { kind: "unavailable", reason: whyNot(app, state) }
 }
 
+/** What came of pressing a button in a list, until the server's own lists say it. */
+export type Mark =
+  | { kind: "started"; job?: string }
+  | { kind: "blocked"; reason: string }
+  | { kind: "failed"; reason: string }
+
+export interface Known {
+  rows: readonly AppRow[]
+  jobs: AppJobs | undefined
+  marks: Readonly<Record<string, Mark>>
+  now: number
+}
+
+export function markedStart(mark: Mark | undefined, jobs: AppJobs | undefined): StoreRowStatus | undefined {
+  if (mark?.kind !== "started") return undefined
+  return mark.job && jobs?.last.some((j) => j.id === mark.job)
+    ? undefined
+    : { kind: "waiting", reason: t("apps.job.queued") }
+}
+
+/** What the button beside an app of a store says. */
+export function entryStatus(e: Pick<StoreEntry, "package" | "installed">, k: Known): StoreRowStatus {
+  const rows = k.rows.filter((r) => r.package === e.package)
+  const row = rows.find((r) => r.user === 0)
+  const job = jobOf(k.jobs, e.package) ?? rows.find((r) => r.job)?.job
+  const going = job && updateStatus(job, undefined)
+  if (going?.kind === "waiting" || going?.kind === "downloading" || going?.kind === "installing") return going
+  const mark = k.marks[e.package]
+  const started = markedStart(mark, k.jobs)
+  if (started) return started
+  const update = row?.update !== undefined
+  if (row && !update) return { kind: "installed" }
+  if (mark?.kind === "blocked") return mark
+  if (mark?.kind === "failed") return { ...mark, update }
+  if (rows.length === 0 && e.installed) return { kind: "installed" }
+  const failed = lastFailure(k.jobs, e.package, k.now)
+  if (failed) return { kind: "failed", reason: failText(failed.reason), update }
+  if (update) return { kind: "update" }
+  return { kind: justEnded(k.jobs, e.package, k.now) ? "installing" : "available" }
+}
+
+function justEnded(jobs: AppJobs | undefined, pkg: string, nowMs: number): boolean {
+  const last = jobs?.last.find((j) => j.app === pkg)
+  return last?.status === "done" && nowMs / 1000 - (last.finishedAt ?? last.updatedAt) < SETTLES_S
+}
+
+export function entryFacts(e: StoreEntry): string[] {
+  return [
+    e.rating ? t("apps.row.rating", { rating: stars.format(e.rating) }) : undefined,
+    e.downloads,
+    e.price && !e.price.free ? e.price.amount : undefined,
+    e.size ? bytes(e.size) : undefined,
+    e.license,
+  ].flatMap((f) => (f ? [f] : []))
+}
+
 export function otherSigner(app: StoreApp): boolean {
   return app.installed !== undefined && stateOfVersion(app, suggested(app)?.code) === "other-signer"
 }
@@ -206,6 +265,7 @@ export function androidName(sdk: number | undefined): string | undefined {
   return sdk === undefined ? undefined : ANDROID[sdk]
 }
 
+const stars = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 })
 const compact = new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 1 })
 
 export function storeFacts(app: StoreApp, kind: CatalogueInfo["kind"] | undefined): StoreFactValues {

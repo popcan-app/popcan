@@ -1,4 +1,4 @@
-import type { ApkVerdict, AppState, AppUpdateStatus, RunStep } from "@popcan/ui"
+import { groupApps, type ApkVerdict, type AppState, type AppUpdateStatus, type RunStep } from "@popcan/ui"
 import type {
   AppAsk,
   AppEvent,
@@ -9,6 +9,8 @@ import type {
   AppPhone,
   AppRow,
   AppRule,
+  AppUpdates,
+  AppUpdateView,
   AppUse,
   ChatItem,
   DevicePackage,
@@ -26,10 +28,16 @@ import { match } from "../lib/router"
 export const TABS = ["now", "permissions", "history", "app"] as const
 export type Tab = (typeof TABS)[number]
 
+export const SHOWS = ["all", "installed", "updates"] as const
+export type Show = (typeof SHOWS)[number]
+
+export function isShow(v: string): v is Show {
+  return SHOWS.some((s) => s === v)
+}
+
 export type AppsView =
-  | { kind: "board"; all: boolean }
-  | { kind: "updates" }
-  | { kind: "install"; source: string; q: string }
+  | { kind: "list"; show: Show; source: string; q: string }
+  | { kind: "file" }
   | { kind: "store"; source: string; id: string }
   | { kind: "app"; app: string; tab: Tab }
 
@@ -40,16 +48,30 @@ export function viewOf(location: string): AppsView {
   if (store) return { kind: "store", source: store.params["source"] ?? "", id: store.params["id"] ?? "" }
   const path = location.split("?")[0]?.replace(/\/+$/, "")
   const q = new URLSearchParams(location.split("?")[1] ?? "")
-  if (path === "/apps/updates") return { kind: "updates" }
-  if (path === "/apps/install") return { kind: "install", source: q.get("source") ?? "", q: q.get("q") ?? "" }
+  const show = SHOWS.find((s) => s !== "all" && path === `${LIST_PATH}/${s}`)
+  if (show) return listView(show, q)
+  if (path === FILE_PATH) return { kind: "file" }
   const tab = match("/apps/:app/:tab", location)
   const app = tab ?? match("/apps/:app", location)
   if (app) return { kind: "app", app: app.params["app"] ?? "", tab: TAB_PATHS[tab?.params["tab"] ?? ""] ?? "now" }
-  return { kind: "board", all: q.get("view") === "board" }
+  return listView("all", q)
 }
 
 export const LIST_PATH = "/apps"
-export const BOARD_PATH = "/apps?view=board"
+export const FILE_PATH = "/apps/file"
+
+function listView(show: Show, q: URLSearchParams): AppsView {
+  return { kind: "list", show, source: q.get("source") ?? "", q: q.get("q") ?? "" }
+}
+
+export function listPath(show: Show, source = "", q = ""): string {
+  const base = show === "all" ? LIST_PATH : `${LIST_PATH}/${show}`
+  const p = new URLSearchParams()
+  if (source) p.set("source", source)
+  if (q.trim()) p.set("q", q)
+  const s = p.toString()
+  return s ? `${base}?${s}` : base
+}
 
 export function appPath(app: string, tab: Tab = "now"): string {
   const base = `/apps/${encodeURIComponent(app).replace("%40", "@")}`
@@ -143,6 +165,74 @@ export function shownApps(apps: readonly AppRow[], filter: Filter, query: string
   if (q) return apps.filter((a) => nameOf(a).toLowerCase().includes(q) || a.package.toLowerCase().includes(q))
   if (filter === "system") return apps.filter((a) => a.system)
   return apps.filter((a) => !a.system || BUSY.has(a.state))
+}
+
+export const FIRST_ROWS = 6
+
+/** The apps of the phone that stand above the store: those with news first, the others behind "Show all". */
+export function firstRows(rows: readonly AppRow[]): AppRow[] {
+  return rows.toSorted((a, b) => newsRank(a) - newsRank(b)).slice(0, FIRST_ROWS)
+}
+
+function newsRank(r: AppRow): number {
+  return r.job ? 0 : hasUpdate(r) ? 1 : 2
+}
+
+/** Copies in Android profiles are updated with their app. */
+export function hasUpdate(row: Pick<AppRow, "update" | "user">): boolean {
+  return row.update !== undefined && row.user === 0
+}
+
+/** The apps with a newer version, those without an icon included, which the list of apps leaves out. */
+export function updateRows(rows: readonly AppRow[], items: readonly AppUpdateView[]): AppRow[] {
+  const news = new Set(items.map((u) => u.package))
+  const here = new Set(rows.map((r) => r.package))
+  const bare = items
+    .filter((u) => !here.has(u.package))
+    .map((u): AppRow => ({
+      app: u.package,
+      asks: [],
+      colour: u.colour,
+      enabled: true,
+      label: u.label,
+      package: u.package,
+      state: "ready",
+      system: false,
+      unread: 0,
+      user: 0,
+      versionCode: u.installedCode,
+      versionName: u.installedName,
+    }))
+  return [...rows.filter((r) => hasUpdate(r) || (r.user === 0 && news.has(r.package))), ...bare]
+}
+
+/** The new answer of the server with the rows of the old one where nothing changed, so that only the others are drawn. */
+export function sameRows(before: readonly AppRow[], now: readonly AppRow[]): AppRow[] {
+  const old = new Map(before.map((r) => [r.app, r]))
+  return now.map((r) => {
+    const had = old.get(r.app)
+    return had && JSON.stringify(had) === JSON.stringify(r) ? had : r
+  })
+}
+
+/** Apps an agent, the owner or a question holds now. */
+export function busyRows(rows: readonly AppRow[]): AppRow[] {
+  return groupApps(rows.map((row) => ({ row, state: stateOf(row) })))
+    .filter((g) => g.id === "needs-you" || g.id === "in-use" || g.id === "next")
+    .flatMap((g) => g.apps.map((a) => a.row))
+}
+
+export function rowStatus(row: AppRow, news: AppUpdateView | undefined): AppUpdateStatus | undefined {
+  const job = row.job ?? (row.user === 0 ? news?.job : undefined)
+  if (job) return updateStatus(job, undefined)
+  return hasUpdate(row) || (news && row.user === 0) ? updateStatus(undefined, news?.failed) : undefined
+}
+
+/** Whether somebody looked for a newer version of the app and there is none. */
+export function isCurrent(row: AppRow, updates: AppUpdates | undefined): boolean {
+  if (!updates || row.system || row.user > 0 || row.state !== "ready") return false
+  const looked = updates.checkedAt !== undefined || updates.store?.at !== undefined
+  return looked && !updates.files.some((f) => f.package === row.package)
 }
 
 export function packageOf(app: string): string {
@@ -446,13 +536,6 @@ export function phoneLine(p: AppPhone): string {
     : t("apps.phone.on")
 }
 
-export function boardLine(apps: readonly AppRow[]): string | undefined {
-  if (apps.length === 0) return undefined
-  const agents = apps.filter((a) => a.state === "agent").length
-  const asks = apps.filter((a) => a.state === "ask").length
-  return agents + asks === 0 ? t("apps.board.quiet", { count: apps.length }) : t("apps.board.busy", { agents, asks })
-}
-
 const MAX_STEPS = 12
 
 export function runSteps(run: SkillRun): RunStep[] {
@@ -502,6 +585,18 @@ export interface AppSkillRun {
   params: boolean
 }
 
+/** Skills of the app with nothing to run: drafts, turned off, or waiting for the owner. */
+export function idleSkills(skills: readonly Skill[], pkg: string): { slug: string; label: string }[] {
+  const run = new Set(skillsFor(skills, pkg).map((s) => s.slug))
+  return skills
+    .filter((s) => ofApp(s, pkg) && !run.has(s.slug))
+    .map((s) => ({ slug: s.slug, label: s.meta.name || s.slug }))
+}
+
+function ofApp(s: Skill, pkg: string): boolean {
+  return s.app === pkg || (s.meta.apps ?? []).includes(pkg)
+}
+
 function asksForParams(schema: unknown): boolean {
   if (typeof schema !== "object" || schema === null) return false
   const s = schema as { properties?: unknown; required?: unknown }
@@ -510,7 +605,7 @@ function asksForParams(schema: unknown): boolean {
 
 export function skillsFor(skills: readonly Skill[], pkg: string): AppSkillRun[] {
   return skills
-    .filter((s) => s.state === "active" && (s.app === pkg || (s.meta.apps ?? []).includes(pkg)))
+    .filter((s) => s.state === "active" && ofApp(s, pkg))
     .flatMap((s) =>
       s.functions
         .filter((f) => f.status === "approved" && !f.view)

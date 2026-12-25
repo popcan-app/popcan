@@ -1,6 +1,5 @@
 import {
   AppIcon,
-  AppSkillCard,
   AppTaskCard,
   Button,
   Callout,
@@ -29,15 +28,12 @@ import {
   appsRules,
   deviceGet,
   devicesAppsEnabledSet,
-  devicesAppsLaunch,
   devicesInputKey,
   devicesPrefsGet,
   devicesPrefsUpdate,
   inboxGet,
   runsCancel,
   runsGet,
-  runsStart,
-  skillsList,
   slotsAction,
   slotsPresence,
   type AppAsk,
@@ -76,7 +72,6 @@ import {
   rulesLine,
   runSteps,
   screenState,
-  skillsFor,
   startedText,
   stateOf,
   toldName,
@@ -97,11 +92,11 @@ import {
 import { ScreenFrame } from "../screen-frame"
 import { ScreenGestures } from "../screen-gestures"
 import { stageSaid, type StageSaid } from "../stage-said"
-import { skillPath } from "../skills-model"
 import { ChatVoice } from "../voice-bar"
 import { lookOf } from "./look"
+import { AppSkills } from "./skills"
 import { ErrorLine, useAct, type Act } from "../../lib/act"
-import { startPhone, Title, useGoOn, useReloadOn } from "./parts"
+import { openOnPhone, startPhone, Title, useGoOn, useReloadOn } from "./parts"
 
 const PRESENCE_MS = 30_000
 const STAY_MS = 60_000
@@ -159,17 +154,6 @@ function Screen({ row, phone, main, reload }: Omit<TabProps, "stamp" | "copies">
     const id = setInterval(stay, STAY_MS)
     return () => clearInterval(id)
   }, [staying])
-  const open = async () => {
-    const take = main === "agent"
-    if (take) await slotsAction({ display: 0, action: "takeover" })
-    else await slotsPresence()
-    try {
-      await devicesAppsLaunch({ package: row.package }, { display: 0, user: row.user })
-    } catch (e) {
-      if (take) await slotsAction({ display: 0, action: "release" }).catch(() => undefined)
-      throw e
-    }
-  }
   const close = async () => {
     await devicesInputKey({ display: display ?? 0 }, { code: KEY_HOME })
     // An agent that waits for the owner in another app goes on only when the owner gives that app back.
@@ -178,7 +162,9 @@ function Screen({ row, phone, main, reload }: Omit<TabProps, "stamp" | "copies">
   const onAction = (action: LiveScreenAction) => {
     switch (action) {
       case "take":
-        act(action, () => (row.use ? slotsAction({ display: row.use.display, action: "takeover" }) : open()))
+        act(action, () =>
+          row.use ? slotsAction({ display: row.use.display, action: "takeover" }) : openOnPhone(row, main),
+        )
         break
       case "give-back":
         act(action, () => slotsAction({ display: display ?? 0, action: "release" }))
@@ -430,8 +416,6 @@ function Side({ row, stamp, reload, draft }: Pick<TabProps, "row" | "stamp" | "r
   const state = stateOf(row)
   const name = lookOf(row, false).name
   const agent = useQuery("apps:agent", () => agentStatus())
-  const skills = useQuery("apps:skills", () => skillsList())
-  useReloadOn(stamp, skills.reload)
   const [sent, setSent] = useState<string>()
   const use = row.use?.kind === "owner" ? undefined : row.use
   const chat = use?.kind === "agent" ? use.chat : undefined
@@ -512,13 +496,15 @@ function Side({ row, stamp, reload, draft }: Pick<TabProps, "row" | "stamp" | "r
   }
   if (state === "off") {
     return (
-      <Callout tone="neutral" title={t("apps.off.title", { name })}>
-        {t("apps.off.text")}
-      </Callout>
+      <>
+        <Callout tone="neutral" title={t("apps.off.title", { name })}>
+          {t("apps.off.text")}
+        </Callout>
+        <AppSkills row={row} name={name} stamp={stamp} work={work} />
+      </>
     )
   }
   const shown = use ?? row.next
-  const runs = skillsFor(skills.data ?? [], row.package)
   return (
     <>
       {row.asks.map((ask) => (
@@ -538,30 +524,15 @@ function Side({ row, stamp, reload, draft }: Pick<TabProps, "row" | "stamp" | "r
           work={work}
           composer={tell}
         />
-      ) : (
-        <AppSkillCard
-          {...kitProps.appSkillCard}
-          app={name}
-          skills={runs.map((s) => ({
-            id: s.id,
-            label: s.label,
-            description: s.params ? t("apps.skill.needsAnswers") : s.description,
-          }))}
-          loading={skills.loading && !skills.data}
-          composer={tell}
-          running={work.busy?.startsWith("run:") ? work.busy.slice(4) : undefined}
-          onRun={(id) => {
-            const s = runs.find((r) => r.id === id)
-            if (!s) return
-            if (s.params) navigate(skillPath(s.slug))
-            else
-              work.act(`run:${id}`, () =>
-                runsStart({ slug: s.slug, fn: s.fn }, { params: {}, profile: row.user > 0 ? row.user : undefined }),
-              )
-          }}
-          onTeach={noAgent ? undefined : teach}
-        />
-      )}
+      ) : null}
+      <AppSkills
+        row={row}
+        name={name}
+        stamp={stamp}
+        work={work}
+        composer={shown ? undefined : tell}
+        onTeach={noAgent ? undefined : teach}
+      />
       <ErrorLine text={work.error} />
     </>
   )

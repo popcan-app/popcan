@@ -47,7 +47,7 @@ export function Commands() {
     go.findIndex((c) => c.id === "go:/apps") + 1,
     0,
     { id: "go:/apps/updates", label: t("apps.updates.title"), icon: <ArrowUp /> },
-    { id: "go:/apps/install", label: t("apps.install.title"), icon: <Plus /> },
+    { id: "go:/apps/file", label: t("apps.add.file"), icon: <Plus /> },
   )
   go.splice(go.findIndex((c) => c.id === "go:/phone") + 1, 0, {
     id: "go:/phone/screen",

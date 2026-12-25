@@ -1,35 +1,63 @@
-import { PhoneLayout } from "@popcan/ui"
-import { useMemo, useState } from "react"
+import { useLayoutEffect, useMemo, useRef, useState, type UIEvent } from "react"
 import { appsOverview } from "../api/api.gen"
 import { t } from "../i18n"
-import { kitProps } from "../i18n/kit.gen"
 import { followLink, navigate, useLocation } from "../lib/router"
 import { useQuery } from "../lib/use-query"
 import { APPS_EVENTS_PATH, useServerEvents } from "../lib/widget-events"
 import { PageShell } from "../shell/page-shell"
-import { allRows, appPath, LIST_PATH, viewOf, type AppsView } from "./apps-model"
-import { Board } from "./apps/board"
-import { InstallPage } from "./apps/install"
+import { allRows, appPath, LIST_PATH, listPath, viewOf, type AppsView } from "./apps-model"
+import { AppsList } from "./apps/list"
 import type { Draft } from "./apps/now"
-import { Rail } from "./apps/rail"
 import { StorePage } from "./apps/store"
-import { UpdatesPage } from "./apps/updates"
+import { UploadPage } from "./apps/upload"
 import { Workspace } from "./apps/workspace"
-import { INSTALL_PATH, searchPath } from "./store-model"
+import { searchPath, storePath } from "./store-model"
 
 const SAFETY_MS = 60_000
 
-function toTop(el: HTMLElement | null) {
-  el?.closest('[data-slot="phone-layout-body"]')?.scrollTo(0, 0)
+function placeOf(view: AppsView): string {
+  if (view.kind === "app") return appPath(view.app, view.tab)
+  return view.kind === "list" ? listPath(view.show) : pageOf(view)
 }
 
-function AppsPanel({ view, draft, before }: { view: AppsView; draft: Draft; before: string }) {
+function pageOf(view: AppsView): string {
+  if (view.kind === "app") return appPath(view.app)
+  return view.kind === "store" ? storePath(view.source, view.id) : view.kind
+}
+
+/** Scrolls and moves the focus with the address: to the name of a page, and back to where the list was left. */
+function usePlace(place: string, view: AppsView) {
+  const ref = useRef<HTMLDivElement>(null)
+  const scrolled = useRef(new Map<string, number>())
+  const page = pageOf(view)
+  const last = useRef(page)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    el.scrollTo(0, scrolled.current.get(place) ?? 0)
+    const from = last.current
+    last.current = page
+    if (from === page) return
+    const heading = el.querySelector<HTMLElement>('[data-slot="app-header-title"] h1')
+    if (heading) heading.tabIndex = -1
+    const left = [...el.querySelectorAll<HTMLElement>("a[href]")].find((a) => a.getAttribute("href") === from)
+    const target = heading ?? left ?? el
+    target.focus({ preventScroll: true })
+  }, [place, page])
+  const onScroll = (e: UIEvent<HTMLElement>) => {
+    if (view.kind === "list" && e.target === e.currentTarget) scrolled.current.set(place, e.currentTarget.scrollTop)
+  }
+  return { ref, onScroll }
+}
+
+function AppsPanel({ view, draft, list, before }: { view: AppsView; draft: Draft; list: string; before: string }) {
   const overview = useQuery("apps:overview", () => appsOverview(), SAFETY_MS)
   useServerEvents(APPS_EVENTS_PATH, overview.reload)
   const data = overview.data
   const failed = overview.error !== undefined
   const rows = useMemo(() => (data ? allRows(data) : []), [data])
-  const place = view.kind === "app" ? `${view.app}/${view.tab}` : view.kind
+  const place = placeOf(view)
+  const root = usePlace(place, view)
   let detail
   switch (view.kind) {
     case "app":
@@ -41,15 +69,13 @@ function AppsPanel({ view, draft, before }: { view: AppsView; draft: Draft; befo
           app={view.app}
           tab={view.tab}
           reload={overview.reload}
+          onBack={() => navigate(list)}
           draft={draft}
         />
       )
       break
-    case "updates":
-      detail = <UpdatesPage overview={data} reload={overview.reload} />
-      break
-    case "install":
-      detail = <InstallPage overview={data} source={view.source} q={view.q} reload={overview.reload} />
+    case "file":
+      detail = <UploadPage overview={data} reload={overview.reload} onBack={() => navigate(list)} />
       break
     case "store":
       detail = (
@@ -59,12 +85,21 @@ function AppsPanel({ view, draft, before }: { view: AppsView; draft: Draft; befo
           id={view.id}
           overview={data}
           onBack={() => navigate(before)}
-          backLabel={t(before.startsWith(INSTALL_PATH) ? "apps.store.back" : "apps.store.backToApp")}
+          backLabel={t(viewOf(before).kind === "app" ? "apps.store.backToApp" : "apps.store.back")}
         />
       )
       break
-    case "board":
-      detail = <Board overview={data} error={failed} reload={overview.reload} />
+    case "list":
+      detail = (
+        <AppsList
+          overview={data}
+          failed={failed}
+          show={view.show}
+          source={view.source}
+          q={view.q}
+          reload={overview.reload}
+        />
+      )
       break
   }
   return (
@@ -72,23 +107,14 @@ function AppsPanel({ view, draft, before }: { view: AppsView; draft: Draft; befo
       section="apps"
       status={data ? t("apps.page.status", { apps: data.apps.length, updates: data.updates }) : undefined}
     >
-      <div className="size-full min-h-0 min-w-0" onClick={followLink}>
-        <PhoneLayout
-          {...kitProps.phoneLayout}
-          list={<Rail overview={data} error={failed} onRetry={overview.reload} view={view} />}
-          detail={
-            <>
-              <div key={place} ref={toTop} />
-              {detail}
-            </>
-          }
-          view={view.kind === "board" && !view.all ? "list" : "detail"}
-          onBack={() => navigate(LIST_PATH)}
-          detailHeader={false}
-          listWidth="19.25rem"
-          listLabel={t("apps.list.yours")}
-          detailLabel={t("apps.detail.label")}
-        />
+      <div
+        ref={root.ref}
+        tabIndex={-1}
+        className="@container/phone-layout relative outline-hidden size-full min-h-0 min-w-0 overflow-auto bg-surface [scrollbar-width:thin]"
+        onClick={followLink}
+        onScroll={root.onScroll}
+      >
+        {detail}
       </div>
     </PageShell>
   )
@@ -99,19 +125,16 @@ export default function AppsPage() {
   const view = viewOf(location)
   const app = view.kind === "app" ? view.app : ""
   const [drafts, setDrafts] = useState<Readonly<Record<string, string>>>({})
-  const [before, setBefore] = useState(INSTALL_PATH)
-  const back =
-    view.kind === "install"
-      ? searchPath(view.source, view.q)
-      : view.kind === "app"
-        ? appPath(view.app, view.tab)
-        : view.kind === "store"
-          ? before
-          : INSTALL_PATH
+  const [list, setList] = useState(LIST_PATH)
+  const [before, setBefore] = useState(LIST_PATH)
+  const here = view.kind === "list" ? searchPath(view.show, view.source, view.q) : list
+  if (list !== here) setList(here)
+  const back = view.kind === "app" ? appPath(view.app, view.tab) : view.kind === "store" ? before : here
   if (before !== back) setBefore(back)
   return (
     <AppsPanel
       view={view}
+      list={here}
       before={before}
       draft={{ text: drafts[app] ?? "", onChange: (text) => setDrafts((d) => ({ ...d, [app]: text })) }}
     />

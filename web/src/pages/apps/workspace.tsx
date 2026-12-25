@@ -24,11 +24,21 @@ import { NowTab, type Draft } from "./now"
 import { Page, PhoneNotice, useReloadOn } from "./parts"
 import { PermissionsTab } from "./permissions"
 
-const back = { onClick: () => navigate(LIST_PATH) }
-
 const BARE_TABS: readonly Tab[] = TABS.filter((id) => id !== "now")
 
-function Head({ row, tab, icons, tabs = TABS }: { row: AppRow; tab: Tab; icons: boolean; tabs?: readonly Tab[] }) {
+function Head({
+  row,
+  tab,
+  icons,
+  onBack,
+  tabs = TABS,
+}: {
+  row: AppRow
+  tab: Tab
+  icons: boolean
+  onBack: () => void
+  tabs?: readonly Tab[]
+}) {
   const look = lookOf(row, icons)
   return (
     <AppHeader
@@ -36,7 +46,7 @@ function Head({ row, tab, icons, tabs = TABS }: { row: AppRow; tab: Tab; icons: 
       title={look.name}
       app={{ iconSrc: look.iconSrc, paint: look.paint }}
       state={stateOf(row)}
-      back={back}
+      back={{ always: true, onClick: onBack }}
       update={
         row.update ? (
           <AppUpdateLink
@@ -57,7 +67,19 @@ function Head({ row, tab, icons, tabs = TABS }: { row: AppRow; tab: Tab; icons: 
 }
 
 /** A package that the list leaves out because it has no icon. */
-function Bare({ app, tab, reload, overview }: { app: string; tab: Tab; reload: () => void; overview: AppOverview }) {
+function Bare({
+  app,
+  tab,
+  reload,
+  onBack,
+  overview,
+}: {
+  app: string
+  tab: Tab
+  reload: () => void
+  onBack: () => void
+  overview: AppOverview
+}) {
   const live = phoneTrouble(overview.phone) === undefined
   const packages = useQuery(`apps:package:${live}`, () => (live ? devicesPackagesList() : Promise.resolve([])))
   useReloadOn(overview, packages.reload)
@@ -69,7 +91,7 @@ function Bare({ app, tab, reload, overview }: { app: string; tab: Tab; reload: (
   if (!found)
     return (
       <>
-        <AppHeader {...kitProps.appHeader} title={app} back={back} />
+        <AppHeader {...kitProps.appHeader} title={app} back={{ always: true, onClick: onBack }} />
         <Page>
           <PhoneNotice phone={overview.phone} reload={reload} />
           {packages.data ? (
@@ -94,7 +116,7 @@ function Bare({ app, tab, reload, overview }: { app: string; tab: Tab; reload: (
   }
   return (
     <>
-      <Head row={props.row} tab={shown} icons={false} tabs={BARE_TABS} />
+      <Head row={props.row} tab={shown} icons={false} tabs={BARE_TABS} onBack={onBack} />
       {shown === "permissions" ? <PermissionsTab {...props} /> : null}
       {shown === "history" ? <HistoryTab {...props} /> : null}
       {shown === "app" ? <AboutTab {...props} /> : null}
@@ -125,6 +147,7 @@ export function Workspace({
   app,
   tab,
   reload,
+  onBack,
   draft,
 }: {
   overview: AppOverview | undefined
@@ -133,13 +156,15 @@ export function Workspace({
   app: string
   tab: Tab
   reload: () => void
+  onBack: () => void
   draft: Draft
 }) {
-  if (overview && !row) return <Bare key={app} app={app} tab={tab} reload={reload} overview={overview} />
+  if (overview && !row)
+    return <Bare key={app} app={app} tab={tab} reload={reload} onBack={onBack} overview={overview} />
   if (!overview || !row) {
     return (
       <>
-        <AppHeader {...kitProps.appHeader} title={app} back={back} />
+        <AppHeader {...kitProps.appHeader} title={app} back={{ always: true, onClick: onBack }} />
         <Page>
           {error ? (
             <Callout tone="danger" role="alert" title={t("apps.load.title")}>
@@ -167,7 +192,7 @@ export function Workspace({
   }
   return (
     <>
-      <Head row={row} tab={shown} icons={here && phoneTrouble(overview.phone) === undefined} />
+      <Head row={row} tab={shown} icons={here && phoneTrouble(overview.phone) === undefined} onBack={onBack} />
       {shown === "now" ? <NowTab key={app} {...props} draft={draft} /> : null}
       {shown === "permissions" ? <PermissionsTab key={app} {...props} /> : null}
       {shown === "history" ? <HistoryTab key={app} {...props} /> : null}

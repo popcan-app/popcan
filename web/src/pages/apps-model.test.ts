@@ -9,7 +9,6 @@ import {
   allRows,
   appPath,
   askText,
-  boardLine,
   canCancel,
   chatSteps,
   clearQuestion,
@@ -129,11 +128,11 @@ const event = (over: Partial<AppEvent>): AppEvent => ({
 const flow = (host: string, exit?: string) => ({ host, dst: "203.0.113.7", reqSize: 10, respSize: 90, exit })
 
 test("addresses of the section and back", () => {
-  expect(viewOf("/apps")).toEqual({ kind: "board", all: false })
-  expect(viewOf("/apps?view=board")).toEqual({ kind: "board", all: true })
-  expect(viewOf("/apps/updates")).toEqual({ kind: "updates" })
-  expect(viewOf("/apps/install")).toEqual({ kind: "install", source: "", q: "" })
-  expect(viewOf("/apps/install?source=fdroid&q=a%20b")).toEqual({ kind: "install", source: "fdroid", q: "a b" })
+  expect(viewOf("/apps")).toEqual({ kind: "list", show: "all", source: "", q: "" })
+  expect(viewOf("/apps/installed")).toEqual({ kind: "list", show: "installed", source: "", q: "" })
+  expect(viewOf("/apps/updates")).toEqual({ kind: "list", show: "updates", source: "", q: "" })
+  expect(viewOf("/apps/file")).toEqual({ kind: "file" })
+  expect(viewOf("/apps?source=fdroid&q=a%20b")).toEqual({ kind: "list", show: "all", source: "fdroid", q: "a b" })
   expect(viewOf("/apps/store/play/com.example.notes")).toEqual({
     kind: "store",
     source: "play",
@@ -213,9 +212,6 @@ test("one line says what goes on", () => {
   expect(lineOf(row({ lastUse: { at, kind: "owner" } }), NOW)).toBe("You, 11:00")
   expect(lineOf(row({ lastUse: { at, kind: "agent" } }), NOW)).toBe("Agent, 11:00")
   expect(lineOf(row(), NOW)).toBeUndefined()
-  expect(boardLine([])).toBeUndefined()
-  expect(boardLine([row()])).toBe("1 app, none is in use")
-  expect(boardLine([row({ state: "agent" }), row({ state: "ask" })])).toBe("1 app in use by an agent, 1 needs you")
 })
 
 test("work without a title still has a name", () => {
@@ -381,9 +377,8 @@ test("a package without an icon has a page of its own", () => {
 })
 
 test("an address with a slash at the end is the same page", () => {
-  expect(viewOf("/apps/")).toEqual({ kind: "board", all: false })
-  expect(viewOf("/apps/updates/")).toEqual({ kind: "updates" })
-  expect(viewOf("/apps/install/?q=a")).toEqual({ kind: "install", source: "", q: "a" })
+  expect(viewOf("/apps/?q=a")).toEqual({ kind: "list", show: "all", source: "", q: "a" })
+  expect(viewOf("/apps/updates/")).toEqual({ kind: "list", show: "updates", source: "", q: "" })
 })
 
 test("a name an app gives itself does not speak for the owner", () => {
