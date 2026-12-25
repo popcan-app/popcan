@@ -355,7 +355,12 @@ func TestAWatchedScreenTellsOfItsOwnChanges(t *testing.T) {
 	if err := m.Start(ctx); err != nil {
 		t.Fatal(err)
 	}
-	changed, stop, err := agentDevices{m: m}.WatchScreen(ctx, 3)
+	var phone agenttools.Devices = agentDevices{m: m}
+	w, ok := phone.(agenttools.ScreenWatcher)
+	if !ok {
+		t.Fatal("skills cannot watch the screen of the phone")
+	}
+	changed, stop, err := w.WatchScreen(ctx, 3)
 	if err != nil {
 		t.Fatal(err)
 	}
