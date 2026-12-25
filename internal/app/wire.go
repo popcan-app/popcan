@@ -29,7 +29,7 @@ func (a *App) wire(ctx context.Context) error {
 	a.wireAutofill(ctx)
 	a.wireWork(ctx)
 	a.startSignals(ctx)
-	dev := agentDevices{m: a.Fleet, slots: a.Slots, works: a.Works, policy: a.Apps, record: func(wk, kind string, data any) {
+	dev := agentDevices{m: a.Fleet, times: a.settle, slots: a.Slots, works: a.Works, policy: a.Apps, record: func(wk, kind string, data any) {
 		_ = a.Traces.Add(context.WithoutCancel(ctx), wk, kind, data, nil)
 	}}
 	dev.enter, dev.bundled = a.enterApp, bundledGuard{a.Services, a.GoogleAccounts, a.Fleet}

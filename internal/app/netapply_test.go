@@ -85,6 +85,8 @@ func TestSavedListsCheckTheHash(t *testing.T) {
 	}
 }
 
+func withNetScan(d time.Duration) Option { return func(a *App) { a.netScan = d } }
+
 func TestBuiltServerAppliesThePlan(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -99,7 +101,7 @@ func TestBuiltServerAppliesThePlan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a, err = Build(ctx, cfg, db, store.NopLogger()); err != nil {
+	if a, err = Build(ctx, cfg, db, store.NopLogger(), withNetScan(50*time.Millisecond)); err != nil {
 		t.Fatal(err)
 	}
 	defer a.Close()
@@ -136,7 +138,7 @@ func TestAppliedPlanStaysQuiet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a, err = Build(ctx, cfg, db, store.NopLogger()); err != nil {
+	if a, err = Build(ctx, cfg, db, store.NopLogger(), withNetScan(50*time.Millisecond)); err != nil {
 		t.Fatal(err)
 	}
 	defer a.Close()
@@ -179,7 +181,7 @@ func TestBuiltServerCapturesEveryAppByDefault(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a, err = Build(ctx, cfg, db, store.NopLogger()); err != nil {
+	if a, err = Build(ctx, cfg, db, store.NopLogger(), withNetScan(50*time.Millisecond)); err != nil {
 		t.Fatal(err)
 	}
 	defer a.Close()

@@ -165,31 +165,39 @@ func startedPhone(t *testing.T) (agentDevices, *deviceapitest.Server) {
 
 func TestScreenshotIsInDisplayPixels(t *testing.T) {
 	t.Parallel()
+	img, asked := screenshotOf(t, 1080, 2400)
+	if img.Width != 1080 || img.Height != 2400 || asked != 2400 {
+		t.Fatalf("%dx%d, asked for %d", img.Width, img.Height, asked)
+	}
+}
+
+// The screen is hardly larger than what fits into a line, since the race detector looks at every one of its pixels.
+func TestAScreenAboveTheLineIsAskedForSmaller(t *testing.T) {
+	t.Parallel()
+	img, asked := screenshotOf(t, 2100, 3000)
+	if img.Width != 2100 || img.Height != 3000 || asked >= 3000 || asked*asked*7/10*16/3 > deviceapi.FrameMaxLine {
+		t.Fatalf("%dx%d, asked for %d", img.Width, img.Height, asked)
+	}
+}
+
+func screenshotOf(t *testing.T, w, h int) (shot agenttools.Image, asked int) {
+	t.Helper()
 	ad, dev := startedPhone(t)
-	var asked int
-	h := dev.Handler("display.screenshot")
+	draw := dev.Handler("display.screenshot")
 	dev.Handle("display.screenshot", func(c *deviceapitest.Call) (any, error) {
 		var p struct {
 			MaxSize int `json:"maxSize"`
 		}
 		_ = json.Unmarshal(c.Params, &p)
 		asked = p.MaxSize
-		return h(c)
+		return draw(c)
 	})
-	img, err := ad.Screenshot(t.Context(), 0)
+	dev.Update(func(s *deviceapitest.State) { s.Displays[0].Width, s.Displays[0].Height = w, h })
+	shot, err := ad.Screenshot(t.Context(), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if img.Width != 1080 || img.Height != 2400 || asked != 2400 {
-		t.Fatalf("%dx%d, asked for %d", img.Width, img.Height, asked)
-	}
-	dev.Update(func(s *deviceapitest.State) { s.Displays[0].Width, s.Displays[0].Height = 2400, 3600 })
-	if img, err = ad.Screenshot(t.Context(), 0); err != nil {
-		t.Fatal(err)
-	}
-	if img.Width != 2400 || img.Height != 3600 || asked >= 3600 || asked*asked*2/3*16/3 > deviceapi.FrameMaxLine {
-		t.Fatalf("%dx%d, asked for %d", img.Width, img.Height, asked)
-	}
+	return shot, asked
 }
 
 func TestShotSideFitsTheLine(t *testing.T) {

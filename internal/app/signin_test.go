@@ -111,6 +111,12 @@ type signInEnv struct {
 	wire  *lockedBuffer
 }
 
+// withQuickPhone waits less for a phone that answers at once.
+func withQuickPhone(a *App) {
+	a.settle = settleTimes{first: 70 * time.Millisecond, quiet: 40 * time.Millisecond, net: 50 * time.Millisecond, max: 3 * time.Second}
+	a.storePoll = 50 * time.Millisecond
+}
+
 func newSignInEnv(t *testing.T, opts ...Option) *signInEnv {
 	t.Helper()
 	ctx := context.Background()
@@ -129,7 +135,7 @@ func newSignInEnv(t *testing.T, opts ...Option) *signInEnv {
 	}
 	_ = st.Close()
 	e := &signInEnv{t: t, dir: dir, log: &lockedBuffer{}, wire: &lockedBuffer{}}
-	if e.a, err = Build(ctx, config.Config{DataDir: dir, Listen: ":0"}, db, slog.New(slog.NewTextHandler(e.log, &slog.HandlerOptions{Level: slog.LevelDebug})), append([]Option{WithScripts(runnertest.New(t))}, opts...)...); err != nil {
+	if e.a, err = Build(ctx, config.Config{DataDir: dir, Listen: ":0"}, db, slog.New(slog.NewTextHandler(e.log, &slog.HandlerOptions{Level: slog.LevelDebug})), append([]Option{WithScripts(runnertest.New(t)), withQuickPhone}, opts...)...); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = e.a.Close() })
@@ -224,7 +230,7 @@ func (e *signInEnv) echo(secret string) {
 			w := &st.Windows[0]
 			w.Title = "Signing in with " + secret
 			w.Nodes[1].Password, w.Nodes[1].Text = false, secret
-			w.Nodes = append(w.Nodes, deviceapi.Node{Ref: "w1:0.2", Class: "android.widget.TextView", Text: "You typed " + secret, Desc: secret, Bounds: []int{60, 900, 1020, 1000}})
+			w.Nodes = append(w.Nodes, deviceapi.Node{Ref: "w1:0.2", Class: "android.widget.TextView", Text: "You typed " + secret, Desc: secret, Bounds: []int{20, 300, 340, 334}})
 			st.Logs = append(st.Logs, deviceapi.LogEntry{Time: time.Now().UnixMilli(), Buffer: "main", Level: "D", Tag: "Login", Message: "password=" + secret})
 		})
 		for _, w := range e.a.Works.List() {
@@ -374,7 +380,7 @@ func TestTheValueIsNowhere(t *testing.T) {
 		}
 	}
 	shot, _ := e.call(s, "device_screenshot", map[string]any{"maxSide": 800, "work": held["id"]})
-	e.blackedOut(shot, image.Pt(540, 460), image.Pt(540, 950))
+	e.blackedOut(shot, image.Pt(180, 154), image.Pt(180, 317))
 
 	if _, err := e.a.Agents.Skills.Save(ctx, shopApp2Slug(shopApp), canaryFiles(canarySkill), "x", "Agent"); err != nil {
 		t.Fatal(err)
@@ -454,7 +460,7 @@ func TestTheValueIsNowhere(t *testing.T) {
 	if shown < 0 {
 		t.Fatalf("the chat has no picture of the screen: %+v", view.Items)
 	}
-	for _, at := range []image.Point{{X: 540, Y: 460}, {X: 540, Y: 950}} {
+	for _, at := range []image.Point{{X: 180, Y: 154}, {X: 180, Y: 317}} {
 		if !e.blackAt(e.owner, "/api/v1/agent/chats/"+chat+"/items/"+view.Items[shown].ID+"/images/0", at) {
 			t.Errorf("the picture in the chat shows what is at %v", at)
 		}
@@ -794,7 +800,7 @@ func TestAnEditedSecretStaysHidden(t *testing.T) {
 	if got := e.get(token, "/api/v1/device/ui"); strings.Contains(got, edited) {
 		t.Fatal(got)
 	}
-	if !e.blackAt(token, "/api/v1/device/displays/0/screenshot", image.Pt(540, 460)) {
+	if !e.blackAt(token, "/api/v1/device/displays/0/screenshot", image.Pt(180, 154)) {
 		t.Fatal("the picture shows it")
 	}
 }
@@ -1144,7 +1150,7 @@ func TestTheOwnerAnswersInThePanel(t *testing.T) {
 			t.Fatalf("hidden=%v: %s", hidden, screen)
 		}
 		for _, format := range []string{"png", "jpeg"} {
-			if black := e.blackAt(who, "/api/v1/device/displays/0/screenshot?maxSize=1200&format="+format, image.Pt(540, 460)); black != hidden {
+			if black := e.blackAt(who, "/api/v1/device/displays/0/screenshot?maxSize=1200&format="+format, image.Pt(180, 154)); black != hidden {
 				t.Fatalf("%s screenshot: hidden=%v black=%v", format, hidden, black)
 			}
 		}

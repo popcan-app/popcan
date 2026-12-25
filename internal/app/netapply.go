@@ -182,6 +182,7 @@ func (a *App) netApplyOptions(n *network.Service, eg *Egress) netapply.Options {
 		Sidecar:   a.Fleet.NetClient,
 		Log:       a.Log,
 		Now:       time.Now,
+		Scan:      a.netScan,
 		Pool:      eg.Pool,
 		Egress:    eg.Addr.EgressAddr,
 		Guard:     guard,

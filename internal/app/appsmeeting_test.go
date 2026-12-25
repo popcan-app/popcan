@@ -227,7 +227,11 @@ func TestAnInstalledUpdateRunsItsHookOnTheApp(t *testing.T) {
 		s.Packages[0].VersionName, s.Packages[0].VersionCode = "1.0", 1
 		s.APKs = map[string]deviceapi.Package{hex.EncodeToString(sum[:]): newer}
 	})
+	if err := e.a.Fleet.WaitReady(ctx, 10*time.Second); err != nil {
+		t.Fatal(err)
+	}
 	e.a.presence.Load().refresh(ctx)
+	e.a.syncSlots(ctx)
 	files := scripthost.Files{
 		"index.ts": `import { devices, fn } from "popcan"
 const N = ["devices", "devices.control", "apps:com.example.shop"]

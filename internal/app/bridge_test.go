@@ -370,6 +370,7 @@ func TestAReplyWaitsForThePhoneAndNeverTurnsItOn(t *testing.T) {
 		{"gone on a running device", noNotifications, false, "ready", inbox.ErrGone},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			a := bridgeApp(t)
 			f := withFakeFleet(t, a, tc.state)

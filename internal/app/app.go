@@ -114,7 +114,11 @@ type App struct {
 	appUpdates        *appupdates.Service
 	assets            *assets.Service
 	refreshBlocklists func(ctx context.Context) (int, error)
-	upkeepPoll        time.Duration
+	// Zero means the usual time; tests wait less.
+	upkeepPoll time.Duration
+	netScan    time.Duration
+	storePoll  time.Duration
+	settle     settleTimes
 
 	a11y *a11ySync
 

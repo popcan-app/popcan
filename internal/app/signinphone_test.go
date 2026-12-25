@@ -32,7 +32,7 @@ type fillCase struct {
 }
 
 func window(id int, pkg string, layer int, nodes ...deviceapi.Node) deviceapi.Window {
-	return deviceapi.Window{WindowID: id, Type: "application", Layer: layer, Package: pkg, Bounds: []int{0, 0, 1080, 2400}, Nodes: nodes}
+	return deviceapi.Window{WindowID: id, Type: "application", Layer: layer, Package: pkg, Bounds: []int{0, 0, 360, 800}, Nodes: nodes}
 }
 
 func inFrontWindow(id int, pkg string, nodes ...deviceapi.Node) deviceapi.Window {
@@ -42,10 +42,12 @@ func inFrontWindow(id int, pkg string, nodes ...deviceapi.Node) deviceapi.Window
 }
 
 func input(ref, id string, password, focused bool) deviceapi.Node {
-	return deviceapi.Node{Ref: ref, ID: id, Class: "android.widget.EditText", Editable: true, Password: password, Focused: focused, Bounds: []int{60, 400, 1020, 520}}
+	return deviceapi.Node{Ref: ref, ID: id, Class: "android.widget.EditText", Editable: true, Password: password, Focused: focused, Bounds: []int{20, 134, 340, 174}}
 }
 
+// shopPhone has a small screen: with the race detector a picture of a real one takes seconds.
 func shopPhone(st *deviceapitest.State) {
+	st.Displays[0].Width, st.Displays[0].Height = 360, 800
 	st.Packages = []deviceapi.Package{{Package: shopApp, Signers: []string{shopCert}}, {Package: evilApp, Signers: []string{evilCert}}, {Package: agenttools.Browser, Signers: []string{evilCert}}}
 	st.Apps = append(st.Apps, deviceapi.App{Package: shopApp, Label: "Shop"})
 	st.Tasks = []deviceapi.Task{{Package: shopApp}}
@@ -82,7 +84,7 @@ func TestFillOnlyWhereItBelongs(t *testing.T) {
 		"a window without focus":        {set: func(c fillCase) { c.st.Windows[0].Focused, c.st.Windows[0].Active = false, false }, why: "no text field"},
 		"an overlay": {set: func(c fillCase) {
 			w := window(9, evilApp, 5)
-			w.Bounds = []int{0, 300, 1080, 600}
+			w.Bounds = []int{0, 100, 360, 200}
 			c.st.Windows = append(c.st.Windows, w)
 		}, why: evilApp + " covers"},
 		"an overlay with no name": {set: func(c fillCase) {
@@ -92,7 +94,7 @@ func TestFillOnlyWhereItBelongs(t *testing.T) {
 		}, why: "another window covers"},
 		"a small window elsewhere": {set: func(c fillCase) {
 			w := window(9, evilApp, 5)
-			w.Bounds = []int{0, 2000, 300, 2300}
+			w.Bounds = []int{0, 660, 100, 760}
 			c.st.Windows = append(c.st.Windows, w)
 		}, want: "w1:0.1"},
 		"the keyboard": {set: func(c fillCase) {

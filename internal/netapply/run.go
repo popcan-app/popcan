@@ -1,6 +1,7 @@
 package netapply
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -47,7 +48,7 @@ func (a *Applier) schedule(ctx context.Context) {
 }
 
 func (a *Applier) Run(ctx context.Context) {
-	scan := time.NewTicker(ScanEvery)
+	scan := time.NewTicker(cmp.Or(a.o.Scan, ScanEvery))
 	poll := time.NewTicker(PollEvery)
 	defer scan.Stop()
 	defer poll.Stop()

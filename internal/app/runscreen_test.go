@@ -103,7 +103,7 @@ func TestARunCardNeverShowsATypedSecret(t *testing.T) {
 		t.Fatal("no picture, so this proves nothing")
 	}
 	d := e.dev.State().Displays[0]
-	for _, p := range []image.Point{{X: 540, Y: 460}, {X: 540, Y: 950}} {
+	for _, p := range []image.Point{{X: 180, Y: 154}, {X: 180, Y: 317}} {
 		r, g, b, _ := pic.At(p.X*pic.Bounds().Dx()/d.Width, p.Y*pic.Bounds().Dy()/d.Height).RGBA()
 		if r+g+b > 0x3000 {
 			t.Errorf("the card shows what is at %v", p)

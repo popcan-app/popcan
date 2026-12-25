@@ -13,6 +13,7 @@ import (
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/settings"
 	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/store/storetest"
 )
 
 type sizedFleet struct {
@@ -47,7 +48,7 @@ func TestTheServerStartsAfterARestoreWithThePhoneAsItWas(t *testing.T) {
 			}
 			return a
 		}
-		st, err := store.Open(t.Context(), filepath.Join(data, "popcan.db"))
+		st, err := store.Open(t.Context(), storetest.In(t, data))
 		if err != nil {
 			t.Fatal(err)
 		}

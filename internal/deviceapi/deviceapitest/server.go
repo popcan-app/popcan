@@ -4,16 +4,15 @@ import (
 	"bufio"
 	"bytes"
 	"cmp"
+	"compress/zlib"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"fmt"
-	"image"
-	"image/color"
-	"image/draw"
-	"image/png"
+	"hash/crc32"
 	"io"
 	"maps"
 	"net"
@@ -1206,18 +1205,38 @@ type frame struct{ w, h, seed int }
 
 var frames sync.Map
 
-// Frame is a picture of one colour. Each is made once: with the race detector a whole screen takes a second.
+// Frame is a picture of one colour, made once. It is written without image/png, which with the race detector takes a second
+// for a whole screen: every row below the first says that it equals the one above.
 func Frame(w, h, seed int) []byte {
 	key := frame{w, h, seed}
 	if b, ok := frames.Load(key); ok {
 		return slices.Clone(b.([]byte))
 	}
-	img := image.NewNRGBA(image.Rect(0, 0, w, h))
-	draw.Draw(img, img.Rect, image.NewUniform(color.NRGBA{R: uint8(seed * 40), G: uint8(120 + seed*7), B: 200, A: 255}), image.Point{}, draw.Src)
-	var buf bytes.Buffer
-	_ = png.Encode(&buf, img)
-	frames.Store(key, buf.Bytes())
-	return slices.Clone(buf.Bytes())
+	var data bytes.Buffer
+	z, _ := zlib.NewWriterLevel(&data, zlib.BestSpeed)
+	row := make([]byte, 1+3*w)
+	copy(row[1:], bytes.Repeat([]byte{uint8(seed * 40), uint8(120 + seed*7), 200}, w))
+	_, _ = z.Write(row)
+	clear(row)
+	row[0] = 2
+	for range h - 1 {
+		_, _ = z.Write(row)
+	}
+	_ = z.Close()
+	head := binary.BigEndian.AppendUint32(nil, uint32(w))
+	head = append(binary.BigEndian.AppendUint32(head, uint32(h)), 8, 2, 0, 0, 0)
+	out := []byte("\x89PNG\r\n\x1a\n")
+	for _, c := range []struct {
+		name string
+		data []byte
+	}{{"IHDR", head}, {"IDAT", data.Bytes()}, {"IEND", nil}} {
+		out = binary.BigEndian.AppendUint32(out, uint32(len(c.data)))
+		at := len(out)
+		out = append(append(out, c.name...), c.data...)
+		out = binary.BigEndian.AppendUint32(out, crc32.ChecksumIEEE(out[at:]))
+	}
+	frames.Store(key, out)
+	return slices.Clone(out)
 }
 
 func (s *Server) uploadedPackage(id string) deviceapi.Package {

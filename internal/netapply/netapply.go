@@ -90,6 +90,8 @@ type Options struct {
 	Now        func() time.Time
 	Log        *slog.Logger
 	WorkOf     func(pkg string) string
+	// Scan is how often the applier looks whether the phone runs, ScanEvery when it is zero.
+	Scan time.Duration
 	// Declared are the wishes of the approved skills, by app package.
 	Declared func() map[string]Wish
 }
