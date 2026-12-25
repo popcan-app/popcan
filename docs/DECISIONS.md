@@ -3019,6 +3019,18 @@ Decided by the agent on the maintainer's approved plan; the maintainer may revis
 - **Tests of migrations share one run** and start from copies of its database at each version. They do not run side by side: SQLite's allocator has one lock, and it was no faster. The same was measured for the WireGuard tests, which stay as they were.
 - **Noise in pictures of tests comes from ChaCha8 and is stored uncompressed.** The pictures stay above the limits they are made for.
 
+## 297. No local model reads codes from calls yet (2026-12-25)
+
+Decided by the agent on the maintainer's approved plan; the maintainer may revisit. The figures are in [SPEECH.md](SPEECH.md).
+
+- **None of the measured models is good enough**, so there is no helper and no choice of a model on this server for calls. The bar was 95% of codes right, no wrong code called sure and less than 350 MiB. Over all recordings the best were Whisper base in English with 88% and T-one in Russian with 80%, which needs 609 MiB.
+- **Vosk is out as the first choice.** It is light and was never sure of a wrong code, but it loses digits as soon as the line has noise or loses packets, and its Ukrainian model cannot be limited to digits. The next trial starts with sherpa-onnx, on recordings of real calls.
+- **The parser is a package without a model**, `internal/spokencode`, in English, German, Spanish, French, Polish, Russian and Ukrainian.
+- **Sure needs both**: the expected length and the same code heard twice, and no other code beside it. The measurement showed that even this is not enough for Whisper, which makes the same mistake in both readings. A model that does so may only suggest a code to the owner.
+- **Tens are not read.** "Forty-eight" may be 48 or 40 and 8, so the digits beside it are only a guess.
+- **The tools are in Python**, in `scripts/speech`, because the engines are. They run by hand, not in `make check`, and neither models nor sounds are in the repository.
+- **Not verified**: real calls, a server of 2 GiB with the phone running, the licences of Kroko and FastConformer.
+
 ## 299. Small things about a machine's first hour and the tests (2026-12-25, amends 253, 292)
 
 Decided by the agent; the maintainer may revisit.
