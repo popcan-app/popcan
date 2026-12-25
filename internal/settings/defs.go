@@ -32,6 +32,7 @@ var Builtin = []Def{
 	{Key: "server.name", Kind: String, Default: "Popcan", Group: "server"},
 	{Key: "server.origin", Kind: String, Default: "", Group: "server", Owner: true, Check: panelAddress},
 	{Key: "server.pagesOrigin", Kind: String, Default: "", Group: "server", Owner: true, Check: pagesAddress},
+	{Key: "server.appsOrigin", Kind: String, Default: "", Group: "server", Owner: true, Check: pagesAddress},
 	{Key: "server.proxy", Kind: String, Default: "", Group: "server", Owner: true, Check: proxyAddress},
 	{Key: "server.ownerName", Kind: String, Default: "", Group: "server"},
 	{Key: "server.timeZone", Kind: Zone, Default: "", Group: "server"},

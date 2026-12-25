@@ -13,10 +13,11 @@ import (
 
 const (
 	pagesHereName = "pages.localhost"
+	appsHereName  = "apps.localhost"
 	hereAgain     = time.Minute
 )
 
-// pagesHere is the address pages have by themselves on a machine whose panel opens at localhost.
+// pagesHere is the address pages, or apps, have by themselves on a machine whose panel opens at localhost.
 type pagesHere struct {
 	mu    sync.Mutex
 	file  string
@@ -26,22 +27,25 @@ type pagesHere struct {
 }
 
 func (a *App) pagesHere(ctx context.Context) string {
-	if name := api.NameOf(a.origin(ctx)); name != "" && name != "localhost" {
+	return a.addressHere(ctx, &a.here, pagesHereName, a.Config.PagesListen)
+}
+
+func (a *App) addressHere(ctx context.Context, h *pagesHere, name string, listen func() (string, error)) string {
+	if panel := api.NameOf(a.origin(ctx)); panel != "" && panel != "localhost" {
 		return ""
 	}
-	h := &a.here
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.known || time.Now().Before(h.until) {
 		return h.at
 	}
-	h.at, h.known = a.findPagesHere(context.WithoutCancel(ctx), h.file)
+	h.at, h.known = a.findHere(context.WithoutCancel(ctx), h.file, name, listen)
 	h.until = time.Now().Add(hereAgain)
 	return h.at
 }
 
-func (a *App) findPagesHere(ctx context.Context, file string) (at string, known bool) {
-	listen, err := a.Config.PagesListen()
+func (a *App) findHere(ctx context.Context, file, name string, port func() (string, error)) (at string, known bool) {
+	listen, err := port()
 	if err != nil {
 		return "", true
 	}
@@ -52,5 +56,5 @@ func (a *App) findPagesHere(ctx context.Context, file string) (at string, known 
 	if written, _ := writtenAddress(file); p.Listens != reach.ListensServer && api.NameOf(written) != "localhost" {
 		return "", true
 	}
-	return "http://" + net.JoinHostPort(pagesHereName, strconv.Itoa(p.Port)), true
+	return "http://" + net.JoinHostPort(name, strconv.Itoa(p.Port)), true
 }

@@ -16,6 +16,10 @@ func TestAddressesOfTheServer(t *testing.T) {
 			good: []string{"", "https://pages.example", "https://pages.example:8443/", "http://pages.localhost:8081", "http://Pages.LOCALHOST"},
 			bad:  []string{"http://pages.example", "http://localhost:8081", "http://.localhost", "http://pages.localhost.example", "http://notlocalhost", "http://127.0.0.1:8081", "https://192.0.2.10", "https://[2001:db8::1]:8443", "pages.example", "https://pages.example/x"},
 		},
+		"server.appsOrigin": {
+			good: []string{"", "https://apps.example", "https://example:8443", "http://apps.localhost:8082"},
+			bad:  []string{"http://apps.example", "https://192.0.2.10", "https://*.apps.example", "https://apps.example/x"},
+		},
 		"server.proxy": {
 			good: []string{"", "192.0.2.7", "2001:db8::7", "::ffff:192.0.2.7"},
 			bad:  []string{"192.0.2.0/24", "0.0.0.0", "::", "proxy.example", "192.0.2.7:80", "fe80::1%eth0", "224.0.0.1", "192.0.2.7,192.0.2.8"},

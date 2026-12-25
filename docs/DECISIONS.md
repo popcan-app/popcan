@@ -4369,6 +4369,22 @@ These details were decided by the agent and may be revisited. No server runs it 
 - **Nobody but the owner's session removes an app**, and an app that never ran is removed with everything.
 - **Not verified**: a real engine, and an app whose machine is another one.
 
+## 383. The door to server apps (2026-12-26, amends 273, 371, 380)
+
+These details were decided by the agent and may be revisited. Nothing opens while `serverapps.enabled` is off.
+
+- **A port of its own, two above the panel's** (8082), like the one for published pages. It knows no route and no session of the panel. The machine publishes it only when `APPS_PORT` is set. Published pages stay on theirs, because an app is a program with changes and long connections, and a page is not.
+- **An app has a name below `server.appsOrigin`**, or below `apps.localhost` where the panel opens at `localhost`. Its own name always wins over a label another app asks for, then the older app wins. Names of the panel and of the published pages are never given to an app, and a name of an app never shows the panel.
+- **The way in goes through the panel.** The browser keeps a nonce and shows the panel only its hash; the code that comes back works once, for 30 seconds, for that nonce, app and session. Whoever tries a code spends it. Rejected: a cookie for the whole domain, which every app could read.
+- **Everything that let a request in is asked again every 30 seconds**, not only for WebSockets: a stream or a download can be as long.
+- **A path without a sign-in counts only when it can be read in one way.** With an encoded slash, a dot segment or a `;` it needs the sign-in, since the app may understand it as another path.
+- **Without the owner's yes to "outside", strangers from outside sign in with Popcan** even where the app or the path wants nobody to. The address is believed only from a trusted proxy that names its visitors. Everybody else has signed in, from wherever they are.
+- **Changes and WebSockets need the app's own origin.** `Sec-Fetch-Site: same-origin` counts where a browser hides the origin. Programs without an origin get through only where nobody has to sign in.
+- **Names of heads are compared with `_` as `-`**, because many servers do not tell them apart. `X-Auth-*` goes as a whole, so an app whose own key is called `X-Auth-Token` cannot be used by programs through the door yet.
+- **When a cookie comes twice, only the value the app itself gave this browser is passed on.** A script of a neighbour app can set a cookie for the whole domain. The door remembers hashes in memory, so after a restart such a browser may have to sign in to the app once more. A cookie that a neighbour set before the app did is not noticed; only a second domain would help.
+- **An app's early answers (1xx), trailers of requests and upgrades to anything but a WebSocket are not passed on.**
+- **Not verified**: a real browser, Safari at `*.localhost`, a real app, the real pipe.
+
 ## 384. Every private network is the server's LAN, and the Mac's machine is apart from the Mac (2026-12-26, amends 74, 292)
 
 These details were decided by the agent and may be revisited.

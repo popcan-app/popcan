@@ -28,6 +28,8 @@ Sending limits (`sendgate.go`, DECISIONS 148): `sendGate` is the `sendlimits.Gat
 
 The tunnel (`tunnel.go`, DECISIONS 296): `wireTunnel` gives `internal/tunnel` the engine, the Stash and the server's own two ports on the loopback, so what comes through counts as from a proxy on this host. Its loop starts in `Serve`, and `HTTPS` stands in front of both ports.
 
+Server apps (`door.go`, DECISIONS 383): `newDoor` makes the port for their pages from the pipe to them and the database, `serveApps` keeps it open while `serverapps.enabled` is on. Apps have names below `server.appsOrigin`, else below `apps.localhost` where the panel opens at `localhost`. A name of an app never leads to the panel.
+
 ## Sign-ins
 
 `signin.go` wires `internal/signin` to tools, skills and tasks and goes on with waiting runs and scheduled chats after the answer; what waited when the server stopped is settled at start. `signinphone.go` checks the app, its signer and the window, or the page's origin, and types (DECISIONS 138).

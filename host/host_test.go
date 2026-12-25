@@ -318,6 +318,9 @@ func TestTheServerIsLockedDownAndPublished(t *testing.T) {
 			t.Errorf("no %q in\n%s", want, calls)
 		}
 	}
+	if strings.Contains(calls, ":8082") {
+		t.Errorf("a port for server apps, which nobody asked for: %s", calls)
+	}
 	if strings.Count(calls, "pull -q") != 1 || strings.Contains(calls, "popcan-app/device") {
 		t.Errorf("the phone's image is the server's to download: %s", calls)
 	}
@@ -367,11 +370,11 @@ func TestAVirtualMachineOnAMacNamesItLocalhost(t *testing.T) {
 
 func TestTheSettingsOfTheServer(t *testing.T) {
 	t.Parallel()
-	calls, out, err := server(t, "LISTEN=127.0.0.1:9000\nPAGES_PORT=9001\nCALL_PORT=\nGIT_PORT=2222\nAPP_LINK=off\nIMAGE=localhost/popcan:rc\n", "HERE=1", "LINK=")
+	calls, out, err := server(t, "LISTEN=127.0.0.1:9000\nPAGES_PORT=9001\nAPPS_PORT=9002\nCALL_PORT=\nGIT_PORT=2222\nAPP_LINK=off\nIMAGE=localhost/popcan:rc\n", "HERE=1", "LINK=")
 	if err != nil {
 		t.Fatal(out)
 	}
-	for _, want := range []string{"-p 127.0.0.1:9000:8080", "-p 127.0.0.1:9001:8081", "-p 0.0.0.0:2222:2222", "-e POPCAN_APP_LINK=off ", "localhost/popcan:rc\n", "stop -t 30 popcan\nrename popcan popcan-before\nrename popcan-new popcan\nstart popcan\nrm -f popcan-before\n"} {
+	for _, want := range []string{"-p 127.0.0.1:9000:8080", "-p 127.0.0.1:9001:8081", "-p 127.0.0.1:9002:8082", "-p 0.0.0.0:2222:2222", "-e POPCAN_APP_LINK=off ", "localhost/popcan:rc\n", "stop -t 30 popcan\nrename popcan popcan-before\nrename popcan-new popcan\nstart popcan\nrm -f popcan-before\n"} {
 		if !strings.Contains(calls, want) {
 			t.Errorf("no %q in\n%s", want, calls)
 		}

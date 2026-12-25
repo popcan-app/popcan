@@ -54,7 +54,7 @@ func (a *App) wireReach() {
 func (a *App) apart(ctx context.Context, key, value string) error {
 	if key == "git.port" {
 		at, _ := a.Config.PagesListen()
-		if _, port, _ := net.SplitHostPort(at); port == value {
+		if _, port, _ := net.SplitHostPort(at); port == value || a.portOfApps(ctx, value) {
 			return settings.ErrInvalid
 		}
 		return nil

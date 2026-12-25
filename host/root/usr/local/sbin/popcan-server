@@ -57,6 +57,7 @@ if [ "$ROLE" != helper ]; then
 		-v "$DATA-places:/var/lib/popcan-places" -v "$conf:/etc/conf.d/popcan:ro" -v "$conf.address:/etc/conf.d/popcan.address:ro" \
 		-e "POPCAN_APP_LINK=${APP_LINK:-on}"
 	[ -z "$PAGES_PORT" ] || set -- "$@" -p "$address:$PAGES_PORT:8081"
+	[ -z "${APPS_PORT:-}" ] || set -- "$@" -p "$address:$APPS_PORT:8082"
 	[ -z "$CALL_PORT" ] || set -- "$@" -p "0.0.0.0:$CALL_PORT:$CALL_PORT/udp"
 	[ -z "$GIT_PORT" ] || set -- "$@" -p "0.0.0.0:$GIT_PORT:$GIT_PORT"
 fi
