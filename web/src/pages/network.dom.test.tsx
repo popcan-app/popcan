@@ -1,5 +1,5 @@
 import { afterEach, expect, mock, test } from "bun:test"
-import { click, until, type Mounted } from "../testing/dom"
+import { click, type, until, type Mounted } from "../testing/dom"
 
 void mock.module("../lib/capture.worklet.ts?worker&url", () => ({ default: "" }))
 const { holding, named, openPage, restore, serve, setNarrow } = await import("../testing/page")
@@ -71,4 +71,115 @@ test("on a narrow screen a rule is switched in its row, and the test of an addre
   expect((put.body as typeof rules).rules.map((r) => r.enabled)).toEqual([false, true])
   await click(holding(t("internetp.route.testTitle"))!)
   await until(() => dialog()?.querySelector("input"), "the test")
+})
+
+const dns = {
+  all: false,
+  allow: ["shop.example"],
+  blocks: { ads: true, adult: false, malware: true },
+  custom: [],
+  fallback: false,
+  lists: [
+    { id: "ads", enabled: true, domains: 10, updatedAt: "2026-12-05T04:00:00Z" },
+    { id: "malware", enabled: true, domains: 5, updatedAt: "2026-12-05T04:00:00Z", error: "timeout" },
+  ],
+  protocol: "doh",
+  resolver: "quad9",
+  version: 7,
+}
+const resolvers = [
+  { id: "default", name: "", servers: [], tags: [] },
+  { id: "quad9", name: "Quad9", servers: ["9.9.9.9"], tags: ["malware"] },
+  { id: "custom", name: "", servers: [], tags: [] },
+]
+const looked = (id: string, name: string, blocked: boolean) => ({
+  id,
+  name,
+  blocked,
+  package: "",
+  time: "2026-12-05T04:00:00Z",
+})
+
+const blocking = () => {
+  let now = { ...dns }
+  return serve({
+    "/network/rules": rules,
+    "/network/exits": [],
+    "/network/resolvers": resolvers,
+    "/network/dns": () => now,
+    "PUT /network/dns": ({ body }: { body: unknown }) => (now = { ...now, ...(body as object) }),
+    "POST /network/dns/allow": ({ body }: { body: unknown }) =>
+      (now = { ...now, allow: [...now.allow, (body as { domain: string }).domain] }),
+    "/network/dns/stats": {
+      total: 200,
+      blocked: 32,
+      averageMs: 12,
+      domains: [{ domain: "maps.example", queries: 9, blocked: 0 }],
+      domainsTotal: 1,
+      page: 1,
+      pageSize: 10,
+      trend: [],
+    },
+    "/network/dns/log": (_: unknown, url: URL) =>
+      [looked("1", "ads.example", true), looked("2", "maps.example", false)].filter(
+        (q) => q.blocked || url.searchParams.get("blocked") !== "true",
+      ),
+  })
+}
+
+for (const narrow of [true, false])
+  test(`Blocking says how much was stopped and switches each list in its row (${narrow ? "phone" : "desk"})`, async () => {
+    setNarrow(narrow)
+    const sent = blocking()
+    app = await openPage("/internet?view=dns", Network)
+    await until(() => document.body.textContent?.includes(t("internetp.dns.today.blocked", { total: 200 })), "today")
+    expect(document.querySelector('[role="meter"]')?.getAttribute("aria-valuetext")).toContain("16%")
+    expect(document.body.textContent).toContain(t("internet.dns.blocking.lists.summary", { lists: 2, domains: 15 }))
+    await click(named(t("internet.dns.blocking.adult.label"), "[role=switch]")!)
+    const put = await until(() => sent.find((s) => s.method === "PUT"), "the change")
+    expect(put.body).toMatchObject({ blocks: { ads: true, adult: true, malware: true }, resolver: "quad9" })
+  })
+
+test("a blocked site is allowed from the lookups and says so from then on", async () => {
+  setNarrow(true)
+  const sent = blocking()
+  app = await openPage("/internet?view=dns", Network)
+  await click(await until(() => holding(t("internetp.dns.log.title")), "Recent lookups"))
+  await until(() => dialog()?.textContent?.includes("maps.example"), "all lookups")
+  await click(named(t("internetp.dns.log.blockedOnly"), "[role=switch]", dialog()!)!)
+  await until(() => !dialog()?.textContent?.includes("maps.example"), "only blocked")
+  await click(
+    await until(() => named(t("internetp.dns.log.allow", { domain: "ads.example" }), "button", dialog()!), "Allow"),
+  )
+  await until(() => sent.length === 1, "the change")
+  expect(sent[0]?.body).toEqual({ domain: "ads.example" })
+  await until(() => dialog()?.textContent?.includes(t("internetp.dns.log.allowed")), "allowed")
+  expect(named(t("internetp.dns.log.allow", { domain: "ads.example" }), "button", dialog()!)).toBeUndefined()
+})
+
+test("the name service is one row, and changes all at once when it is saved", async () => {
+  setNarrow(true)
+  const sent = blocking()
+  app = await openPage("/internet?view=dns", Network)
+  const row = await until(() => holding("Quad9"), "the name service")
+  expect(row.textContent).toContain(t("internetp.dns.service.doh"))
+  await click(row)
+  await click(await until(() => dialog()?.querySelector('[role="radio"][value="custom"]'), "own servers"))
+  await until(() => dialog()?.textContent?.includes(t("internetp.dns.protocol.custom")), "how they are asked")
+  await click(named(t("common.action.save"), "button", dialog()!)!)
+  await until(() => dialog()?.textContent?.includes(t("internetp.dns.custom.missing")), "what is missing")
+  expect(sent).toEqual([])
+  await type('[role="dialog"] input[dir="ltr"]', "192.0.2.1")
+  await click(named(t("common.action.save"), "button", dialog()!)!)
+  const put = await until(() => sent.find((s) => s.method === "PUT"), "the change")
+  expect(put.body).toMatchObject({ resolver: "custom", custom: ["192.0.2.1"], protocol: "doh" })
+  await until(() => !dialog(), "the page")
+})
+
+test("the sites asked for most are one press away", async () => {
+  setNarrow(false)
+  blocking()
+  app = await openPage("/internet?view=dns", Network)
+  await click(await until(() => holding(t("internetp.dns.today.more")), "Lookups of today"))
+  await until(() => dialog()?.textContent?.includes("maps.example"), "the sites")
 })

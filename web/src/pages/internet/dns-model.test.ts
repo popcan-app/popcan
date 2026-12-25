@@ -6,7 +6,6 @@ import {
   canSaveCustom,
   customRows,
   customServers,
-  customMissing,
   dnsInput,
   editAllow,
   listDescription,
@@ -21,7 +20,7 @@ import {
   resolverInUse,
   resolverName,
   resolverTags,
-  syncRows,
+  serviceText,
   validDomain,
   validServer,
 } from "./dns-model"
@@ -51,11 +50,11 @@ describe("settings", () => {
 
 describe("resolvers", () => {
   test("names, addresses and tags", () => {
-    expect(resolverName({ id: "default", name: "Server default" })).toBe("Server default")
-    expect(resolverName({ id: "custom", name: "x" })).toBe("Custom")
+    expect(resolverName({ id: "default", name: "Server default" })).toBe("The server's own network")
+    expect(resolverName({ id: "custom", name: "x" })).toBe("Your own servers")
     expect(resolverName({ id: "quad9", name: "Quad9" })).toBe("Quad9")
-    expect(resolverAddress({ id: "default", servers: [] })).toBe("From the server's network")
-    expect(resolverAddress({ id: "custom", servers: [] })).toBe("Your own servers")
+    expect(resolverAddress({ id: "default", servers: [] })).toBe("It decides how it is asked")
+    expect(resolverAddress({ id: "custom", servers: [] })).toBe("Up to you")
     expect(resolverAddress({ id: "x", servers: ["192.0.2.1", "192.0.2.2"] })).toBe("192.0.2.1 · 192.0.2.2")
     expect(resolverTags({ tags: ["fast", "no-logs", "unknown", "ads", "trackers", "malware"] })).toEqual([
       { text: "Fast", tone: "primary" },
@@ -73,7 +72,7 @@ describe("the protocol", () => {
   test("is offered only where the resolver follows it", () => {
     expect(at("quad9")).toEqual({ applies: true, note: undefined })
     expect(at("default").applies).toBe(false)
-    expect(at("default").note).toContain("server's network")
+    expect(at("default").note).toContain("choose another service")
     expect(at("custom").applies).toBe(false)
     expect(at("custom").note).toContain("https://")
   })
@@ -87,9 +86,12 @@ describe("statistics", () => {
       { id: "quad9", name: "Quad9", servers: ["192.0.2.9"] },
     ]
     expect(resolverInUse({ resolver: "quad9", custom: [] }, list)).toEqual({ name: "Quad9", address: "192.0.2.9" })
-    expect(resolverInUse({ resolver: "default", custom: [] }, list)).toEqual({ name: "Server default", address: "" })
+    expect(resolverInUse({ resolver: "default", custom: [] }, list)).toEqual({
+      name: "The server's own network",
+      address: "",
+    })
     expect(resolverInUse({ resolver: "custom", custom: ["192.0.2.1"] }, list)).toEqual({
-      name: "Custom",
+      name: "Your own servers",
       address: "192.0.2.1",
     })
     expect(resolverInUse({ resolver: "gone", custom: [] }, list)).toEqual({ name: "gone", address: "" })
@@ -178,8 +180,8 @@ describe("block lists", () => {
     const now = new Date(2026, 11, 5, 12, 0).getTime()
     const today = new Date(2026, 11, 5, 4, 0).toISOString()
     const earlier = new Date(2026, 11, 1, 4, 0).toISOString()
-    expect(listDescription(undefined, now)).toBe("Not used")
-    expect(listDescription({ id: "a", enabled: false, domains: 0, updatedAt: today }, now)).toBe("Not used")
+    expect(listDescription(undefined, now)).toBe("Off")
+    expect(listDescription({ id: "a", enabled: false, domains: 0, updatedAt: today }, now)).toBe("Off")
     expect(listDescription({ id: "a", enabled: true, domains: 0, updatedAt: today, error: "x" }, now)).toBe(
       "Last update failed",
     )
@@ -227,23 +229,13 @@ describe("custom servers", () => {
   })
 })
 
-const row = (key: number, value: string) => ({ key, value, touched: true })
-
-describe("custom server rows", () => {
-  test("the panel's own save keeps the rows, with the empty ones", () => {
-    const rows = [row(0, "192.0.2.1"), row(1, ""), row(2, "")]
-    expect(syncRows(rows, ["192.0.2.1"])).toBe(rows)
-  })
-
-  test("a change from outside replaces them", () => {
-    expect(syncRows([row(0, "192.0.2.1"), row(1, "")], ["192.0.2.7"]).map((r) => r.value)).toEqual(["192.0.2.7", ""])
-  })
-
-  test("clearing every server is a problem, untouched empty rows are not", () => {
-    expect(customMissing([row(0, ""), row(1, " ")])).toBe(true)
-    expect(customMissing([{ key: 0, value: "", touched: false }])).toBe(false)
-    expect(customMissing([row(0, ""), row(1, "192.0.2.1")])).toBe(false)
-  })
+test("how the name service is asked is one line", () => {
+  expect(serviceText({ resolver: "default", custom: [], protocol: "doh" })).toBe("It decides how it is asked")
+  expect(serviceText({ resolver: "custom", custom: ["192.0.2.1", "192.0.2.2"], protocol: "doh" })).toBe(
+    "192.0.2.1, 192.0.2.2",
+  )
+  expect(serviceText({ resolver: "quad9", custom: [], protocol: "plain" })).toBe("Asked openly")
+  expect(serviceText({ resolver: "quad9", custom: [], protocol: "dot" })).toBe("Asked hidden, over TLS")
 })
 
 const text = (n: number) => Array.from({ length: n }, (_, i) => `d${i}.example`).join("\n")

@@ -1,35 +1,34 @@
 import {
   Button,
+  cn,
   Dialog,
   DialogContent,
   DnsStats,
   Empty,
   Field,
   Input,
+  Meter,
   RadioGroup,
   RadioGroupItem,
   SegmentedControl,
   SegmentedControlItem,
-  SettingsAction,
-  SettingsGroup,
-  SettingsRow,
-  Sheet,
-  SheetContent,
   Skeleton,
   Switch,
   Tag,
   Textarea,
 } from "@popcan/ui"
-import { Plus, Shield, ShieldAlert, ShieldOff, X } from "lucide-react"
+import { Plus } from "lucide-react"
 import { useState, type ReactNode } from "react"
-import { netDnsLog, netDnsStats, type DNSLogEntry, type DNSSettings, type Resolver } from "../../api/api.gen"
-import { t } from "../../i18n"
+import { netDnsLog, netDnsStats, type DNSSettings, type Resolver } from "../../api/api.gen"
+import { locale, t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
+import { H2, Line, Lines } from "../../lib/page-parts"
 import { useNow } from "../../lib/use-now"
 import { useQuery } from "../../lib/use-query"
+import { Dlg, DlgActions } from "../settings/quiet"
 import {
   canSaveCustom,
-  customMissing,
+  customRows,
   customServers,
   editAllow,
   listDescription,
@@ -44,13 +43,12 @@ import {
   resolverInUse,
   resolverName,
   resolverTags,
-  serverRows,
-  syncRows,
+  serviceText,
   validServer,
   type LogNames,
 } from "./dns-model"
 import { errText } from "./errors"
-import { ErrorNote, Failed, heading } from "./parts"
+import { ErrorNote, Failed } from "./parts"
 
 export interface DnsViewProps {
   dns: DNSSettings
@@ -61,42 +59,57 @@ export interface DnsViewProps {
 }
 
 const PAGE_SIZE = 10
-const shieldIcon = <Shield />
-const malwareIcon = <ShieldAlert />
-const adultIcon = <ShieldOff />
-const blockedIcon = <X />
+const LOOK_MS = 30_000
+const touch = "max-md:min-h-11"
 
-function ResolverTags({ r }: { r: Resolver }): ReactNode {
-  const tags = resolverTags(r)
-  if (tags.length === 0) return <span className="text-muted-foreground">{t("internet.dns.resolver.noFiltering")}</span>
-  return tags.map((tag) => (
-    <Tag key={tag.text} tone={tag.tone}>
-      {tag.text}
-    </Tag>
-  ))
+function Today() {
+  const stats = useQuery("net:dns-stats:1", () => netDnsStats({ page: 1, pageSize: PAGE_SIZE }), LOOK_MS)
+  const s = stats.data
+  if (!s)
+    return stats.error ? <Failed error={stats.error} onRetry={stats.reload} /> : <Skeleton className="h-16 max-w-80" />
+  const share = s.total > 0 ? s.blocked / s.total : 0
+  return (
+    <section aria-label={t("internetp.dns.today.meter")} className="grid min-w-0 gap-3">
+      <div className="min-w-0">
+        <p className="text-2xl font-medium tracking-tight tabular-nums">{s.blocked.toLocaleString(locale)}</p>
+        <p className="text-sm text-muted-foreground">{t("internetp.dns.today.blocked", { total: s.total })}</p>
+      </div>
+      <Meter
+        label={t("internetp.dns.today.meter")}
+        value={s.blocked}
+        max={Math.max(1, s.total)}
+        valueText={share.toLocaleString(locale, { style: "percent", maximumFractionDigits: 0 })}
+      />
+    </section>
+  )
 }
 
-function Stats({ resolver }: { resolver: { name: string; address: string } }) {
+function StatsDialog({ resolver, onClose }: { resolver: { name: string; address: string }; onClose: () => void }) {
   const [page, setPage] = useState(1)
-  const stats = useQuery(`net:dns-stats:${page}`, () => netDnsStats({ page, pageSize: PAGE_SIZE }), 30_000)
+  const stats = useQuery(`net:dns-stats:${page}`, () => netDnsStats({ page, pageSize: PAGE_SIZE }), LOOK_MS)
   const s = stats.data
-  if (stats.error && !s) return <Failed error={stats.error} onRetry={stats.reload} />
   return (
-    <DnsStats
-      {...kitProps.dnsStats}
-      title={t("internet.dns.stats.label")}
-      total={s?.total ?? 0}
-      blocked={s?.blocked ?? 0}
-      averageMs={s && s.total > 0 ? s.averageMs : undefined}
-      trend={s?.trend}
-      resolverName={resolver.name}
-      resolverAddress={resolver.address || undefined}
-      domains={pagedDomains(s)}
-      page={page}
-      pageSize={PAGE_SIZE}
-      onPageChange={setPage}
-      state={s ? "ready" : "loading"}
-    />
+    <Dlg title={t("internet.dns.stats.label")} onClose={onClose}>
+      {stats.error && !s ? (
+        <Failed error={stats.error} onRetry={stats.reload} />
+      ) : (
+        <DnsStats
+          {...kitProps.dnsStats}
+          title={t("internet.dns.stats.label")}
+          total={s?.total ?? 0}
+          blocked={s?.blocked ?? 0}
+          averageMs={s && s.total > 0 ? s.averageMs : undefined}
+          trend={s?.trend}
+          resolverName={resolver.name}
+          resolverAddress={resolver.address || undefined}
+          domains={pagedDomains(s)}
+          page={page}
+          pageSize={PAGE_SIZE}
+          onPageChange={setPage}
+          state={s ? "ready" : "loading"}
+        />
+      )}
+    </Dlg>
   )
 }
 
@@ -106,65 +119,164 @@ function serverLabel(i: number): string {
   return t("internetp.dns.custom.more", { number: i + 1 })
 }
 
-function CustomServers({ custom, onSave }: { custom: readonly string[]; onSave: (servers: string[]) => void }) {
-  const [rows, setRows] = useState(() => serverRows(custom))
-  const [seen, setSeen] = useState(custom.join(","))
-  if (seen !== custom.join(",")) {
-    setSeen(custom.join(","))
-    setRows((r) => syncRows(r, custom))
+function ResolverText({ r }: { r: Resolver }): ReactNode {
+  const tags = resolverTags(r)
+  return (
+    <span className="grid min-w-0 gap-1.5">
+      <span className={cn("[overflow-wrap:anywhere]", r.servers.length > 0 && "font-mono")}>
+        <bdi>{resolverAddress(r)}</bdi>
+      </span>
+      {r.id !== "default" && r.id !== "custom" && (
+        <span className="flex min-w-0 flex-wrap gap-1">
+          {tags.length === 0
+            ? t("internet.dns.resolver.noFiltering")
+            : tags.map((tag) => (
+                <Tag key={tag.text} tone={tag.tone}>
+                  {tag.text}
+                </Tag>
+              ))}
+        </span>
+      )}
+    </span>
+  )
+}
+
+type Service = Pick<DNSSettings, "resolver" | "custom" | "protocol" | "fallback">
+
+function ServiceDialog({
+  dns,
+  resolvers,
+  onClose,
+  onSave,
+}: {
+  dns: DNSSettings
+  resolvers: readonly Resolver[]
+  onClose: () => void
+  onSave: (next: Service) => void
+}) {
+  const [resolver, setResolver] = useState(dns.resolver)
+  const [servers, setServers] = useState(() => customRows(dns.custom))
+  const [protocol, setProtocol] = useState(dns.protocol)
+  const [fallback, setFallback] = useState(dns.fallback)
+  const [tried, setTried] = useState(false)
+  const own = resolver === "custom"
+  const scope = protocolScope({ resolver })
+  const none = customServers(servers).length === 0
+  const wrong = (server: string, at: number) => {
+    if (!tried) return undefined
+    if (server.trim() !== "") return validServer(server) ? undefined : t("internet.dns.custom.hint")
+    return none && at === 0 ? t("internetp.dns.custom.missing") : undefined
   }
-  const commit = (key: number) => {
-    const next = rows.map((r) => (r.key === key ? { ...r, touched: true } : r))
-    setRows(next)
-    const values = next.map((r) => r.value)
-    const list = customServers(values)
-    if (canSaveCustom(values) && list.join(",") !== custom.join(",")) onSave(list)
+  const save = () => {
+    setTried(true)
+    if (own && !canSaveCustom(servers)) return
+    onSave({ resolver, protocol, fallback, custom: canSaveCustom(servers) ? customServers(servers) : dns.custom })
+    onClose()
   }
   return (
-    <SettingsGroup title={t("internet.dns.custom.title")}>
-      {rows.map((row, i) => {
-        const bad = row.touched && row.value.trim() !== "" && !validServer(row.value)
-        return (
-          <SettingsRow
-            key={row.key}
-            label={serverLabel(i)}
-            description={bad ? t("internet.dns.custom.hint") : undefined}
-          >
-            <Input
-              value={row.value}
-              aria-label={t("internet.dns.custom.serverLabel", { label: serverLabel(i) })}
-              aria-invalid={bad || undefined}
-              dir="ltr"
-              spellCheck={false}
-              autoComplete="off"
-              maxLength={255}
-              className="w-56 max-w-full font-mono"
-              onChange={(e) => {
-                const value = e.currentTarget.value
-                setRows((r) => r.map((x) => (x.key === row.key ? { ...x, value } : x)))
-              }}
-              onBlur={() => commit(row.key)}
-            />
-          </SettingsRow>
-        )
-      })}
-      <SettingsAction hint={customMissing(rows) ? t("internetp.dns.custom.missing") : t("internet.dns.custom.hint")}>
-        <Button
-          size="sm"
-          disabled={rows.length >= MAX_CUSTOM}
-          onClick={() =>
-            setRows((r) =>
-              r.length >= MAX_CUSTOM
-                ? r
-                : [...r, { key: r.reduce((n, x) => Math.max(n, x.key + 1), 0), value: "", touched: false }],
-            )
-          }
+    <Dlg
+      title={t("internet.dns.resolver.title")}
+      description={t("internetp.dns.service.about")}
+      onClose={onClose}
+      footer={<DlgActions onCancel={onClose} label={t("common.action.save")} onDo={save} />}
+    >
+      <div className="grid min-w-0 gap-7">
+        <RadioGroup
+          variant="row"
+          aria-label={t("internet.dns.resolver.label")}
+          value={resolver}
+          onValueChange={setResolver}
+          className="max-md:[&_label]:min-h-12"
         >
-          <Plus aria-hidden />
-          {t("internet.dns.custom.add")}
-        </Button>
-      </SettingsAction>
-    </SettingsGroup>
+          {resolvers.map((r) => (
+            <RadioGroupItem key={r.id} value={r.id} label={resolverName(r)} description={<ResolverText r={r} />} />
+          ))}
+        </RadioGroup>
+        {own && (
+          <section className="grid min-w-0 gap-3">
+            <h3 className="text-sm font-medium">{t("internet.dns.custom.title")}</h3>
+            {servers.map((server, at) => (
+              <Field
+                key={serverLabel(at)}
+                label={serverLabel(at)}
+                description={at === 0 ? t("internet.dns.custom.hint") : undefined}
+                error={wrong(server, at)}
+              >
+                <Input
+                  dir="ltr"
+                  className="font-mono max-md:min-h-11"
+                  spellCheck={false}
+                  autoCapitalize="none"
+                  autoComplete="off"
+                  maxLength={255}
+                  value={server}
+                  onChange={(e) => setServers(servers.map((s, i) => (i === at ? e.target.value : s)))}
+                />
+              </Field>
+            ))}
+            {servers.length < MAX_CUSTOM && (
+              <Button className={cn("justify-self-start", touch)} onClick={() => setServers([...servers, ""])}>
+                <Plus aria-hidden />
+                {t("internet.dns.custom.add")}
+              </Button>
+            )}
+          </section>
+        )}
+        {scope.applies ? (
+          <section className="grid min-w-0 gap-3">
+            <h3 className="text-sm font-medium">{t("internet.dns.encryption.title")}</h3>
+            <SegmentedControl
+              aria-label={t("internet.dns.encryption.title")}
+              value={protocol}
+              onValueChange={(v) => {
+                if (v === "plain" || v === "doh" || v === "dot") setProtocol(v)
+              }}
+              className="justify-self-start"
+            >
+              <SegmentedControlItem value="plain">{t("internet.dns.encryption.protocol.plain")}</SegmentedControlItem>
+              <SegmentedControlItem value="doh">{t("internet.dns.encryption.protocol.https")}</SegmentedControlItem>
+              <SegmentedControlItem value="dot">{t("internet.dns.encryption.protocol.tls")}</SegmentedControlItem>
+            </SegmentedControl>
+            {protocol !== "plain" && (
+              <SwitchLine
+                label={t("internet.dns.encryption.fallback.label")}
+                text={t("internet.dns.encryption.fallback.description")}
+                checked={fallback}
+                onChange={setFallback}
+              />
+            )}
+          </section>
+        ) : (
+          <p className="min-w-0 text-sm text-muted-foreground">{scope.note}</p>
+        )}
+      </div>
+    </Dlg>
+  )
+}
+
+function SwitchLine({
+  label,
+  text,
+  failed,
+  checked,
+  onChange,
+}: {
+  label: string
+  text: string
+  failed?: boolean
+  checked: boolean
+  onChange: (on: boolean) => void
+}) {
+  return (
+    <label className="flex min-h-14 min-w-0 items-center justify-between gap-4 py-2 text-sm">
+      <span className="grid min-w-0 gap-0.5">
+        <span className="font-medium">{label}</span>
+        <span className={cn("text-xs [overflow-wrap:anywhere]", failed ? "text-warn" : "text-muted-foreground")}>
+          {text}
+        </span>
+      </span>
+      <Switch aria-label={label} checked={checked} onCheckedChange={onChange} />
+    </label>
   )
 }
 
@@ -217,7 +329,7 @@ function AllowDialog({
             <Button type="button" onClick={onClose}>
               {t("common.action.cancel")}
             </Button>
-            <Button type="submit" variant="primary" disabled={problem !== undefined}>
+            <Button type="submit" variant="neutral" disabled={problem !== undefined}>
               {t("common.action.save")}
             </Button>
           </div>
@@ -227,49 +339,18 @@ function AllowDialog({
   )
 }
 
-function LogRows({
-  entries,
+function LogDialog({
   names,
-  onAllow,
-}: {
-  entries: readonly DNSLogEntry[]
-  names: LogNames
-  onAllow: (domain: string) => void
-}) {
-  return entries.map((q) => {
-    const d = logDetail(q, names)
-    return (
-      <SettingsRow
-        key={q.id}
-        icon={q.blocked ? blockedIcon : undefined}
-        iconTone={q.blocked ? "danger" : undefined}
-        label={<bdi className="font-mono">{q.name}</bdi>}
-        description={
-          <>
-            <bdi>{d.app}</bdi> · <span className="tabular-nums">{d.time}</span>
-          </>
-        }
-      >
-        {q.blocked ? (
-          <Button size="sm" variant="flat" onClick={() => onAllow(q.name)}>
-            {t("common.action.allow")}
-          </Button>
-        ) : null}
-      </SettingsRow>
-    )
-  })
-}
-
-function FullLog({
-  names,
+  allowed,
   error,
   onClose,
   onAllow,
 }: {
   names: LogNames
+  allowed: readonly string[]
   error: string | undefined
   onClose: () => void
-  onAllow: (d: string) => void
+  onAllow: (domain: string) => void
 }) {
   const [blocked, setBlocked] = useState(false)
   const log = useQuery(
@@ -279,216 +360,140 @@ function FullLog({
   )
   const list = log.data
   return (
-    <Sheet open onOpenChange={(o) => !o && onClose()}>
-      <SheetContent
-        {...kitProps.sheetContent}
-        title={t("internetp.dns.log.title")}
-        description={t("internetp.dns.log.description")}
-      >
-        <div className="grid min-w-0 gap-3">
-          <label className="flex items-center justify-between gap-2 text-sm">
-            {t("internetp.dns.log.blockedOnly")}
-            <Switch checked={blocked} onCheckedChange={setBlocked} aria-label={t("internetp.dns.log.blockedOnly")} />
-          </label>
-          <ErrorNote text={error} />
-          {log.error ? <Failed error={log.error} onRetry={log.reload} /> : null}
-          {!list ? (
-            log.error ? null : (
-              <Skeleton className="h-40" />
+    <Dlg title={t("internetp.dns.log.title")} description={t("internetp.dns.log.description")} onClose={onClose}>
+      <label className="flex min-h-11 items-center justify-between gap-3 text-sm">
+        {t("internetp.dns.log.blockedOnly")}
+        <Switch checked={blocked} onCheckedChange={setBlocked} aria-label={t("internetp.dns.log.blockedOnly")} />
+      </label>
+      <ErrorNote text={error} />
+      {log.error ? <Failed error={log.error} onRetry={log.reload} /> : null}
+      {!list ? (
+        log.error ? null : (
+          <Skeleton className="h-40" />
+        )
+      ) : list.length === 0 ? (
+        <Empty title={t("internetp.dns.log.empty")} />
+      ) : (
+        <Lines>
+          {list.map((q) => {
+            const d = logDetail(q, names)
+            const free = allowed.includes(q.name.toLowerCase())
+            const state = q.blocked && t(free ? "internetp.dns.log.allowed" : "internetp.dns.log.blocked")
+            return (
+              <Line
+                key={q.id}
+                title={<bdi className="font-mono">{q.name}</bdi>}
+                text={[d.app, d.time, state].filter(Boolean).join(", ")}
+                end={
+                  q.blocked && !free ? (
+                    <Button
+                      variant="ghost"
+                      className={cn("bg-hover", touch)}
+                      aria-label={t("internetp.dns.log.allow", { domain: q.name })}
+                      onClick={() => onAllow(q.name)}
+                    >
+                      {t("common.action.allow")}
+                    </Button>
+                  ) : undefined
+                }
+              />
             )
-          ) : list.length === 0 ? (
-            <Empty title={t("internetp.dns.log.empty")} />
-          ) : (
-            <SettingsGroup>
-              <LogRows entries={list} names={names} onAllow={onAllow} />
-            </SettingsGroup>
-          )}
-        </div>
-      </SheetContent>
-    </Sheet>
+          })}
+        </Lines>
+      )}
+    </Dlg>
   )
 }
 
+const BLOCKS = ["ads", "malware", "adult"] as const
+
+type Over = "allow" | "log" | "today" | "service"
+
 export function DnsView({ dns, resolvers, names, onSave, onAllow }: DnsViewProps) {
   const now = useNow(60_000)
-  const [picked, setPicked] = useState<string>()
-  const [allowOpen, setAllowOpen] = useState(false)
-  const [logOpen, setLogOpen] = useState(false)
+  const [over, setOver] = useState<Over>()
   const [error, setError] = useState<string>()
-  const recent = useQuery("net:dns-log:recent", () => netDnsLog({ blocked: true, limit: 5 }), 30_000)
-  const resolver = picked ?? dns.resolver
   const lists = listsSummary(dns.lists)
-  const list = (id: string) => dns.lists.find((l) => l.id === id)
-  const protocol = protocolScope(dns)
-  const save = (patch: Partial<DNSSettings>) => onSave((cur) => ({ ...cur, ...patch }))
-  const block = (patch: Partial<DNSSettings["blocks"]>) =>
-    onSave((cur) => ({ ...cur, blocks: { ...cur.blocks, ...patch } }))
+  const inUse = resolverInUse(dns, resolvers)
+  const open = (next: Over | undefined) => {
+    setError(undefined)
+    setOver(next)
+  }
+  const close = () => open(undefined)
   const allow = (domain: string) => {
     setError(undefined)
-    onAllow(domain)
-      .then(recent.reload)
-      .catch((e: unknown) => setError(errText(e)))
+    onAllow(domain).catch((e: unknown) => setError(errText(e)))
   }
-  const pick = (id: string) => {
-    if (id === "custom" && dns.custom.length === 0) {
-      setPicked(id)
-      return
-    }
-    setPicked(undefined)
-    save({ resolver: id })
-  }
-  const openLog = (open: boolean) => {
-    setError(undefined)
-    setLogOpen(open)
-  }
-  const fullLog = (
-    <Button size="sm" variant="ghost" onClick={() => openLog(true)}>
-      {t("internet.dns.recent.fullLog")}
-    </Button>
-  )
   return (
-    <>
-      <Stats resolver={resolverInUse(dns, resolvers)} />
-      <ErrorNote text={logOpen ? undefined : error} />
-      <section className="grid min-w-0 gap-1.5">
-        <h2 className={heading}>{t("internet.dns.resolver.title")}</h2>
-        <RadioGroup variant="card" aria-label={t("internet.dns.resolver.label")} value={resolver} onValueChange={pick}>
-          {resolvers.map((r) => (
-            <RadioGroupItem
-              key={r.id}
-              value={r.id}
-              label={resolverName(r)}
-              description={
-                <span className="font-mono" dir="ltr" title={resolverAddress(r)}>
-                  {resolverAddress(r)}
-                </span>
-              }
-              meta={<ResolverTags r={r} />}
+    <div className="grid min-w-0 gap-8">
+      <Today />
+      <section className="min-w-0">
+        <H2>{t("internet.dns.blocking.title")}</H2>
+        <Lines className="mt-1.5">
+          {BLOCKS.map((id) => {
+            const list = dns.lists.find((l) => l.id === id)
+            return (
+              <li key={id}>
+                <SwitchLine
+                  label={t(`internet.dns.blocking.${id}.label`)}
+                  text={listDescription(list, now)}
+                  failed={list?.enabled === true && Boolean(list.error)}
+                  checked={dns.blocks[id]}
+                  onChange={(on) => onSave((cur) => ({ ...cur, blocks: { ...cur.blocks, [id]: on } }))}
+                />
+              </li>
+            )
+          })}
+          <li>
+            <SwitchLine
+              label={t("internetp.dns.all.label")}
+              text={t("internetp.dns.all.description")}
+              checked={dns.all}
+              onChange={(all) => onSave((cur) => ({ ...cur, all }))}
             />
-          ))}
-        </RadioGroup>
-      </section>
-      {resolver === "custom" ? (
-        <CustomServers
-          custom={dns.custom}
-          onSave={(custom) => {
-            setPicked(undefined)
-            save({ custom, resolver: "custom" })
-          }}
-        />
-      ) : null}
-      <SettingsGroup title={t("internet.dns.encryption.title")}>
-        <SettingsRow
-          label={t("internet.dns.encryption.protocol.label")}
-          description={protocol.note ?? t("internet.dns.encryption.protocol.description")}
-        >
-          <SegmentedControl
-            aria-label={t("internet.dns.encryption.protocol.ariaLabel")}
-            value={protocol.applies ? dns.protocol : ""}
-            disabled={!protocol.applies}
-            onValueChange={(v) => {
-              if (v === "plain" || v === "doh" || v === "dot") save({ protocol: v })
-            }}
-          >
-            <SegmentedControlItem value="plain">{t("internet.dns.encryption.protocol.plain")}</SegmentedControlItem>
-            <SegmentedControlItem value="doh">{t("internet.dns.encryption.protocol.https")}</SegmentedControlItem>
-            <SegmentedControlItem value="dot">{t("internet.dns.encryption.protocol.tls")}</SegmentedControlItem>
-          </SegmentedControl>
-        </SettingsRow>
-        <SettingsRow
-          label={t("internet.dns.encryption.fallback.label")}
-          description={t("internet.dns.encryption.fallback.description")}
-        >
-          <Switch
-            aria-label={t("internet.dns.encryption.fallback.label")}
-            checked={dns.fallback}
-            disabled={!protocol.applies}
-            onCheckedChange={(fallback) => save({ fallback })}
+          </li>
+          <Line
+            title={t("internet.dns.blocking.allow.label")}
+            text={t("internet.dns.blocking.allow.description")}
+            end={<span className="text-muted-foreground">{dns.allow.length.toLocaleString(locale)}</span>}
+            onOpen={() => open("allow")}
           />
-        </SettingsRow>
-      </SettingsGroup>
-      <SettingsGroup title={t("internet.dns.blocking.title")}>
-        <SettingsRow
-          label={t("internet.dns.blocking.lists.label")}
-          description={t("internet.dns.blocking.lists.description")}
-        >
-          <span className="text-sm text-muted-foreground tabular-nums">
+          <Line title={t("internetp.dns.log.title")} text={t("internetp.dns.log.about")} onOpen={() => open("log")} />
+          <Line
+            title={t("internet.dns.stats.label")}
+            text={t("internetp.dns.today.more")}
+            onOpen={() => open("today")}
+          />
+        </Lines>
+        {lists.lists > 0 && (
+          <p className="mt-2 text-xs text-muted-foreground tabular-nums">
             {t("internet.dns.blocking.lists.summary", lists)}
-          </span>
-        </SettingsRow>
-        <SettingsRow
-          icon={shieldIcon}
-          iconTone="agent"
-          label={t("internet.dns.blocking.ads.label")}
-          description={listDescription(list("ads"), now)}
-        >
-          <Switch
-            aria-label={t("internet.dns.blocking.ads.label")}
-            checked={dns.blocks.ads}
-            onCheckedChange={(ads) => block({ ads })}
-          />
-        </SettingsRow>
-        <SettingsRow
-          icon={malwareIcon}
-          iconTone="danger"
-          label={t("internet.dns.blocking.malware.label")}
-          description={listDescription(list("malware"), now)}
-        >
-          <Switch
-            aria-label={t("internet.dns.blocking.malware.label")}
-            checked={dns.blocks.malware}
-            onCheckedChange={(malware) => block({ malware })}
-          />
-        </SettingsRow>
-        <SettingsRow
-          icon={adultIcon}
-          label={t("internet.dns.blocking.adult.label")}
-          description={listDescription(list("adult"), now)}
-        >
-          <Switch
-            aria-label={t("internet.dns.blocking.adult.label")}
-            checked={dns.blocks.adult}
-            onCheckedChange={(adult) => block({ adult })}
-          />
-        </SettingsRow>
-        <SettingsRow label={t("internetp.dns.all.label")} description={t("internetp.dns.all.description")}>
-          <Switch
-            aria-label={t("internetp.dns.all.label")}
-            checked={dns.all}
-            onCheckedChange={(all) => save({ all })}
-          />
-        </SettingsRow>
-        <SettingsRow
-          label={t("internet.dns.blocking.allow.label")}
-          description={t("internet.dns.blocking.allow.description")}
-        >
-          <span className="text-sm text-muted-foreground tabular-nums">
-            {t("internet.dns.blocking.allow.count", { count: dns.allow.length })}
-          </span>
-          <Button size="sm" onClick={() => setAllowOpen(true)}>
-            {t("common.action.edit")}
-          </Button>
-        </SettingsRow>
-      </SettingsGroup>
-      <SettingsGroup title={t("internet.dns.recent.title")} action={fullLog}>
-        {recent.data && recent.data.length > 0 ? (
-          <LogRows entries={recent.data} names={names} onAllow={allow} />
-        ) : !recent.data && !recent.error ? (
-          <Skeleton className="m-3 h-8" />
-        ) : (
-          <div className="px-3 py-2.5 text-xs text-muted-foreground">
-            {recent.error ? errText(recent.error) : t("internetp.dns.recent.empty")}
-          </div>
+          </p>
         )}
-      </SettingsGroup>
-      {allowOpen ? (
+      </section>
+      <section className="min-w-0">
+        <H2>{t("internet.dns.resolver.title")}</H2>
+        <Lines className="mt-1.5">
+          <Line title={inUse.name} text={serviceText(dns)} onOpen={() => open("service")} />
+        </Lines>
+      </section>
+      {over === "allow" && (
         <AllowDialog
           allow={dns.allow}
-          onClose={() => setAllowOpen(false)}
+          onClose={close}
           onSave={(opened, edited) => onSave((cur) => ({ ...cur, allow: editAllow(cur.allow, opened, edited) }))}
         />
-      ) : null}
-      {logOpen ? <FullLog names={names} error={error} onClose={() => openLog(false)} onAllow={allow} /> : null}
-    </>
+      )}
+      {over === "log" && <LogDialog names={names} allowed={dns.allow} error={error} onClose={close} onAllow={allow} />}
+      {over === "today" && <StatsDialog resolver={inUse} onClose={close} />}
+      {over === "service" && (
+        <ServiceDialog
+          dns={dns}
+          resolvers={resolvers}
+          onClose={close}
+          onSave={(next) => onSave((cur) => ({ ...cur, ...next }))}
+        />
+      )}
+    </div>
   )
 }

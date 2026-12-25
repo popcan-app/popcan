@@ -72,6 +72,18 @@ export function protocolScope(dns: Pick<DNSSettings, "resolver">): {
   }
 }
 
+const ways = {
+  plain: "internetp.dns.service.plain",
+  doh: "internetp.dns.service.doh",
+  dot: "internetp.dns.service.dot",
+} as const
+
+/** How the chosen name service is asked, in one line. */
+export function serviceText(dns: Pick<DNSSettings, "resolver" | "custom" | "protocol">): string {
+  if (dns.resolver === "custom") return dns.custom.join(", ")
+  return dns.resolver === "default" ? t("internet.dns.resolver.default.address") : t(ways[dns.protocol])
+}
+
 const OTHER_DOMAINS = "(other)"
 
 export interface DomainRow {
@@ -161,25 +173,6 @@ export function customRows(custom: readonly string[]): string[] {
 export function canSaveCustom(rows: readonly string[]): boolean {
   const list = customServers(rows)
   return list.length > 0 && list.every(validServer)
-}
-
-export interface ServerRow {
-  key: number
-  value: string
-  touched: boolean
-}
-
-export function serverRows(custom: readonly string[]): ServerRow[] {
-  return customRows(custom).map((value, key) => ({ key, value, touched: false }))
-}
-
-export function syncRows(rows: ServerRow[], custom: readonly string[]): ServerRow[] {
-  const own = customServers(rows.map((r) => r.value))
-  return own.join(",") === custom.join(",") ? rows : serverRows(custom)
-}
-
-export function customMissing(rows: readonly ServerRow[]): boolean {
-  return rows.some((r) => r.touched) && customServers(rows.map((r) => r.value)).length === 0
 }
 
 const label = /^[a-z0-9-]+$/

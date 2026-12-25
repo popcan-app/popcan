@@ -48,7 +48,6 @@ import {
   hookOf,
   madeBy,
   ofApp,
-  parseParams,
   periodLabel,
   profileLabel,
   scheduleOf,
@@ -61,6 +60,8 @@ import {
   type HookKind,
   type Start,
 } from "./tasks-model"
+import { TaskValues } from "./task-values"
+import { valueRows, valuesOf } from "./task-values-model"
 
 export type TaskPart = "what" | "when" | "more" | "limits"
 
@@ -247,7 +248,7 @@ function TaskFields({
   onClose: () => void
 }) {
   const [ref, setRef] = useState(shown.ref ?? "")
-  const [params, setParams] = useState(shown.params === undefined ? "" : JSON.stringify(shown.params, null, 2))
+  const [values, setValues] = useState(() => valueRows(shown.params))
   const [prompt, setPrompt] = useState(shown.prompt ?? "")
   const [profile, setProfile] = useState(String(shown.profile ?? 0))
   const [schedule, setSchedule] = useState<Schedule>(() => scheduleOf(shown))
@@ -263,23 +264,25 @@ function TaskFields({
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
   const [limits, setLimits] = useState(() => limitsDraft(shown.sendLimits))
-  const fields = JSON.stringify([ref, params, prompt, profile, schedule, start, every, hook, model, limits])
+  const fields = JSON.stringify([ref, values, prompt, profile, schedule, start, every, hook, model, limits])
   const [saved, setSaved] = useState(fields)
   const dirty = fields !== saved
   useEffect(() => onDirty(dirty), [onDirty, dirty])
   const [again, setAgain] = useState(false)
   const sendSet = limitsOf(limits)
-  const parsed = parseParams(params)
-  const ok = { what: parsed.ok, when: startOk, more: true, limits: sendSet !== undefined }[part]
+  const parsed = valuesOf(values)
+  const ok = { what: true, when: startOk, more: task.kind === "agent" || parsed.ok, limits: sendSet !== undefined }[
+    part
+  ]
   const changes = (): Partial<TaskInput> => {
-    if (part === "what")
-      return task.kind === "agent" ? { prompt } : { ref, params: parsed.ok ? parsed.value : undefined }
+    if (part === "what") return task.kind === "agent" ? { prompt } : { ref }
     if (part === "limits") return { sendLimits: sendSet }
     if (part === "more") {
       const user = Number(profile)
       return {
         profile: Number.isInteger(user) && user >= 0 && user <= 999 ? user : 0,
         model: task.kind === "agent" && model === "fast" ? "fast" : undefined,
+        ...(task.kind === "script" && parsed.ok ? { params: parsed.value } : {}),
       }
     }
     return {
@@ -355,16 +358,6 @@ function TaskFields({
                     </SelectContent>
                   </Select>
                 </Field>
-                <Field label={t("tasks.script.parameters")} error={parsed.ok ? undefined : t("tasks.edit.badParams")}>
-                  <Textarea
-                    className="font-mono"
-                    rows={4}
-                    maxLength={8000}
-                    value={params}
-                    placeholder="{}"
-                    onChange={(e) => setParams(e.target.value)}
-                  />
-                </Field>
                 <p className="text-sm text-muted-foreground">{t("tasks.script.noModel")}</p>
               </>
             )}
@@ -425,6 +418,14 @@ function TaskFields({
                     </SelectContent>
                   </Select>
                 </Field>
+                {task.kind === "script" && (
+                  <TaskValues
+                    skill={task.ref?.split("#")[0] ?? ""}
+                    rows={values}
+                    error={parsed.ok ? undefined : parsed.error}
+                    onChange={setValues}
+                  />
+                )}
               </>
             )}
             {part === "limits" && (
@@ -433,7 +434,7 @@ function TaskFields({
                 <LimitFields draft={limits} usage={usage} onChange={setLimits} />
               </>
             )}
-            {part === "what" && task.agent && (
+            {(part === "what" || (part === "more" && task.kind === "script")) && task.agent && (
               <p className="min-w-0 text-sm text-muted-foreground">
                 {t("tasks.edit.agentNote", { name: madeBy(task) ?? "" })}
               </p>

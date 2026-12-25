@@ -80,6 +80,7 @@ import {
   type RunView,
   type TaskBudget,
 } from "./tasks-model"
+import { valuesText } from "./task-values-model"
 import { money, tokens } from "./usage-model"
 
 function BudgetRow({ budget }: { budget: TaskBudget }) {
@@ -326,14 +327,6 @@ function TaskPage({ id }: { id: string }) {
                       <p dir="ltr" className="font-mono text-sm [overflow-wrap:anywhere]">
                         {task.ref}
                       </p>
-                      {task.params !== undefined && task.params !== null && (
-                        <pre
-                          dir="ltr"
-                          className="max-h-60 min-w-0 overflow-auto rounded-lg bg-hover px-3 py-2.5 font-mono text-xs whitespace-pre-wrap [overflow-wrap:anywhere]"
-                        >
-                          {JSON.stringify(task.params, null, 2)}
-                        </pre>
-                      )}
                       <p className="text-sm text-muted-foreground">{t("tasks.script.noModel")}</p>
                     </>
                   )}
@@ -377,6 +370,7 @@ function TaskPage({ id }: { id: string }) {
                           task.kind === "agent" &&
                             (task.model === "fast" ? t("tasks.agent.modelFast") : t("tasks.agent.modelAgent")),
                           `${t("tasks.edit.profile")}: ${profileLabel(task.profile, profileList)}`,
+                          task.kind === "script" && valuesText(task.params),
                         ]
                           .filter(Boolean)
                           .join(" · ")}
@@ -470,8 +464,8 @@ function TaskPage({ id }: { id: string }) {
       )}
       {task && deleting && (
         <DeleteQuestion
-          title={t("tasks.detail.deleteQuestion")}
-          text={task.name}
+          title={t("tasks.delete.title", { name: task.name })}
+          text={[t(`tasks.delete.${task.kind}`), goes && t("tasks.delete.running")].filter(Boolean).join(" ")}
           onClose={() => setDeleting(false)}
           onConfirm={() => {
             act(tasksDelete({ id: task.id }).then(() => navigate(taskPath(undefined), true)))
