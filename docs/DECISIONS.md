@@ -4161,3 +4161,13 @@ These details were decided by the agent and may be revisited.
 - **A mail is `unsure` from the moment it leaves until the server answered**, so a stop in between never reads `sent`.
 - **An answer that nothing can go on after says why**: agents may not work, or the built-in agent is off, on the request and in the message about the failed task. Nothing starts by itself once that is turned on again.
 - **An answer waits for its request to be stored.** The card is up a moment earlier, and an answer in between was lost.
+
+## 368. Popcan on a Mac that sleeps (2026-12-25, amends 168, 292, 335, 349)
+
+These details were decided by the agent and may be revisited.
+
+- **`ADDRESS` in `/etc/conf.d/popcan` names the machine in the links Popcan prints.** The Mac's virtual machine sets it to `localhost`, because its own address opens nowhere else. It changes no port and nothing Popcan listens on. An address of the panel set in the panel still comes first for later links.
+- **The virtual machine counts as ready once its setup link is written**, not when the server first answers.
+- **The first setup stores the time zone of the owner's browser.** A new machine runs in UTC, and the work of the night would fall into the day or the evening. The owner changes it in Settings → General. When it cannot be stored, the setup goes on without it.
+- **The daily cleaning looks every hour and works once a day.** At a fixed hour of the night it never ran on a Mac that sleeps then.
+- **Not verified**: a real sleep of a Mac, and the time zone in a real browser.
