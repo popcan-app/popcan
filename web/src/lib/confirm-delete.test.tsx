@@ -23,6 +23,7 @@ test("what is deleted for good is asked about first", () => {
     "agent.tsx": "state.remove(",
     "tasks.tsx": "tasksDelete({",
     "calendar.tsx": "calendarDelete({",
+    "wallet.tsx": "walletDelete({",
     "settings/agent-rules.tsx": "settingsReset({",
     "settings/repair.tsx": "a11yFixesDelete({",
   }

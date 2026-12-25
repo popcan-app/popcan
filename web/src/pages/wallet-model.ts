@@ -282,10 +282,6 @@ export function offersByCard(cards: readonly WalletItem[], offers: readonly Wall
   })
 }
 
-export function canFindOffers(it: Pick<WalletItem, "kind" | "actions"> | undefined): boolean {
-  return it?.kind === "card" && has(it, "refresh")
-}
-
 export type OfferFilter = "all" | OfferKind
 
 const offerKinds: readonly OfferKind[] = ["activate", "code", "coupon", "info"]

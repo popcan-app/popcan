@@ -7,10 +7,12 @@ import {
   Empty,
   EventDetailDialog,
   Field,
+  IconButton,
   Input,
   MonthGrid,
   PastDeck,
-  PhoneLayout,
+  SegmentedControl,
+  SegmentedControlItem,
   Textarea,
   WeekGrid,
   YearGrid,
@@ -20,14 +22,23 @@ import {
   dayOf,
   dayStart,
   daysFromCivil,
-  formatTimeOf,
   formatWeekRange,
   startOfWeek,
   type CalendarEvent,
-  type PhoneLayoutView,
   type ZoneOffset,
 } from "@popcan/ui"
-import { CalendarDays, ChevronLeft, ChevronRight, Download, Plus, RefreshCw, Upload } from "lucide-react"
+import {
+  CalendarDays as CalendarIcon,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Download,
+  Layers,
+  Plus,
+  RefreshCw,
+  Trash2,
+  Upload,
+} from "lucide-react"
 import { useState } from "react"
 import {
   calendarCreate,
@@ -43,16 +54,18 @@ import {
 import { ApiError } from "../api/request"
 import { t } from "../i18n"
 import { attempt } from "../lib/act"
-import { ConfirmDelete } from "../lib/confirm-delete"
 import { shiftAnchor, windowOf, type CalendarMode } from "../lib/calendar-window"
 import { download } from "../lib/download"
 import { pickText } from "../lib/files"
 import { formText } from "../lib/form"
 import { dateTime } from "../lib/format"
+import { DeleteQuestion } from "../lib/page-parts"
+import { useNarrow } from "../lib/use-narrow"
 import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
 import { kitProps } from "../i18n/kit.gen"
+import { CalendarDays } from "./calendar-days"
 import { PhoneCalendarList } from "./phone-calendars"
 import { dayDefaults, sourceKey, sourceRows, toDetail, toEvent } from "./calendar-model"
 
@@ -81,8 +94,20 @@ function NewEvent({
   const [error, setError] = useState<string>()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent {...kitProps.dialogContent} title={t("calendar.new.title")}>
+      <DialogContent
+        {...kitProps.dialogContent}
+        title={t("calendar.new.title")}
+        footer={
+          <>
+            <Button onClick={() => onOpenChange(false)}>{t("common.action.cancel")}</Button>
+            <Button type="submit" form="calendar-new" variant="neutral">
+              {t("common.action.save")}
+            </Button>
+          </>
+        }
+      >
         <form
+          id="calendar-new"
           className="grid gap-3"
           onSubmit={(e) => {
             e.preventDefault()
@@ -126,14 +151,6 @@ function NewEvent({
           <Field label={t("calendar.field.note")}>
             <Textarea name="note" rows={3} maxLength={4000} />
           </Field>
-          <div className="flex justify-end gap-2">
-            <Button type="button" onClick={() => onOpenChange(false)}>
-              {t("common.action.cancel")}
-            </Button>
-            <Button type="submit" variant="primary">
-              {t("common.action.save")}
-            </Button>
-          </div>
         </form>
       </DialogContent>
     </Dialog>
@@ -145,7 +162,9 @@ export default function Page() {
   const today = dayOf(now, zone)
   const [mode, setMode] = useState<CalendarMode>("week")
   const [anchor, setAnchor] = useState(today)
-  const [pane, setPane] = useState<PhoneLayoutView>("detail")
+  const narrow = useNarrow()
+  const [over, setOver] = useState<"next" | "sources">()
+  const [deleting, setDeleting] = useState<CalendarEventItem>()
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set())
   const [selected, setSelected] = useState<CalendarEventItem | null>(null)
   const [creating, setCreating] = useState<{ day: number | null } | null>(null)
@@ -193,10 +212,6 @@ export default function Page() {
       .finally(() => setOpening(false))
   }
   const d = civilFromDays(anchor)
-  const show = (day: number) => {
-    setAnchor(day)
-    setPane("detail")
-  }
   const toggle = (id: string, on: boolean) => {
     const next = new Set(hidden)
     if (on) next.delete(id)
@@ -205,91 +220,214 @@ export default function Page() {
   }
   const fail = (e: unknown) =>
     setNote(e instanceof ApiError && e.status === 503 ? t("calendar.sync.unavailable") : t("app.error"))
-  const tabs = {
-    label: t("calendar.view"),
-    value: mode,
-    onChange: (v: string) => {
-      setMode(v as CalendarMode)
-      setPane("detail")
-    },
-    items: [
-      { id: "week", label: t("calendar.mode.week") },
-      { id: "month", label: t("calendar.mode.month") },
-      { id: "year", label: t("calendar.mode.year") },
-    ],
-  }
-  const actions = [
-    {
-      id: "previous",
-      label: t("calendar.previous"),
-      icon: <ChevronLeft aria-hidden className="rtl:rotate-180" />,
-      iconOnly: true,
-      onSelect: () => show(shiftAnchor(mode, anchor, -1)),
-    },
-    { id: "today", label: t("common.time.today"), onSelect: () => show(today) },
+  const pick = (
+    <SegmentedControl
+      aria-label={t("calendar.view")}
+      value={mode}
+      onValueChange={(v) => setMode(v as CalendarMode)}
+      className={narrow ? "w-full *:flex-1" : undefined}
+    >
+      <SegmentedControlItem value="week">{t(narrow ? "calendar.mode.day" : "calendar.mode.week")}</SegmentedControlItem>
+      <SegmentedControlItem value="month">{t("calendar.mode.month")}</SegmentedControlItem>
+      <SegmentedControlItem value="year">{t("calendar.mode.year")}</SegmentedControlItem>
+    </SegmentedControl>
+  )
+  const move = (
+    <div className="flex min-w-0 items-center gap-0.5">
+      <h2 className="min-w-0 flex-1 truncate text-xl font-medium tracking-tight tabular-nums md:text-2xl">
+        {viewTitle(mode, anchor)}
+      </h2>
+      {narrow ? null : <div className="me-3">{pick}</div>}
+      <IconButton label={t("calendar.previous")} onClick={() => setAnchor(shiftAnchor(mode, anchor, -1))}>
+        <ChevronLeft aria-hidden className="rtl:-scale-x-100" />
+      </IconButton>
+      <Button variant="ghost" onClick={() => setAnchor(today)}>
+        {t("common.time.today")}
+      </Button>
+      <IconButton label={t("calendar.next.label")} onClick={() => setAnchor(shiftAnchor(mode, anchor, 1))}>
+        <ChevronRight aria-hidden className="rtl:-scale-x-100" />
+      </IconButton>
+    </div>
+  )
+  const importFile = () =>
+    void pickText(".ics,text/calendar", 4 << 20).then((text) => {
+      if (text === null) setNote(t("calendar.import.tooLarge"))
+      else
+        void calendarImport({ ics: text })
+          .then((r) => {
+            setNote(t("calendar.import.done", { added: r.added, updated: r.updated, calendar: r.calendar }))
+            reload()
+          })
+          .catch(fail)
+    })
+  const canSync = sources.data?.syncAvailable === true
+  const menu = [
     {
       id: "next",
-      label: t("calendar.next.label"),
-      icon: <ChevronRight aria-hidden className="rtl:rotate-180" />,
-      iconOnly: true,
-      onSelect: () => show(shiftAnchor(mode, anchor, 1)),
+      label: t("calendar.next.title"),
+      icon: <Clock aria-hidden />,
+      onSelect: () => setOver("next"),
     },
     {
-      id: "new",
-      label: t("calendar.new.title"),
-      icon: <Plus aria-hidden />,
-      iconOnly: true,
-      onSelect: () => setCreating({ day: null }),
+      id: "sources",
+      label: t("calendar.sources.title"),
+      icon: <Layers aria-hidden />,
+      onSelect: () => setOver("sources"),
+    },
+    {
+      id: "sync",
+      label: t("calendar.sync.button"),
+      icon: <RefreshCw aria-hidden />,
+      disabled: !canSync,
+      onSelect: () =>
+        void calendarSync()
+          .then(() => {
+            setNote(t("calendar.sync.done"))
+            reload()
+          })
+          .catch(fail),
+    },
+    {
+      id: "import",
+      label: t("calendar.import.button"),
+      icon: <Upload aria-hidden />,
+      separated: true,
+      onSelect: importFile,
+    },
+    {
+      id: "export",
+      label: t("calendar.export.button"),
+      icon: <Download aria-hidden />,
+      onSelect: () => void download("/api/v1/calendar-export", "calendar.ics").catch(fail),
     },
   ]
+  const closeAnd = (e: CalendarEvent) => {
+    setOver(undefined)
+    select(e)
+  }
   const empty = (
     <Empty
-      icon={<CalendarDays aria-hidden />}
+      icon={<CalendarIcon aria-hidden />}
       title={t("calendar.empty.title")}
       description={t("calendar.empty.description")}
     />
+  )
+  const months = (
+    <YearGrid
+      {...kitProps.yearGrid}
+      events={events}
+      year={d.year}
+      now={now}
+      timeZone={zone}
+      label={String(d.year)}
+      onMonthSelect={(month) => {
+        setAnchor(daysFromCivil(d.year, month, 1))
+        setMode("month")
+      }}
+      className={narrow ? "grid-cols-2" : undefined}
+    />
+  )
+  const notes = (
+    <>
+      {note ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          {note}
+        </p>
+      ) : null}
+      {range.data?.truncated ? <p className="text-xs text-warn">{t("calendar.truncated")}</p> : null}
+    </>
   )
   return (
     <PageShell
       section="calendar"
       title={t("calendar.page.title")}
-      tabs={tabs}
-      actions={actions}
-      status={t("calendar.status", {
-        events: shown.length,
-        calendars: (sources.data?.sources.length ?? 0) - hidden.size,
-      })}
+      actions={[
+        {
+          id: "new",
+          label: t("calendar.new.title"),
+          icon: <Plus aria-hidden />,
+          variant: "ghost",
+          onSelect: () => setCreating({ day: narrow && mode !== "year" ? anchor : null }),
+        },
+      ]}
+      menu={menu}
     >
-      <PhoneLayout
-        {...kitProps.phoneLayout}
-        view={pane}
-        onBack={() => setPane("list")}
-        listWidth="min(20rem,45%)"
-        listLabel={t("calendar.next.title")}
-        detailLabel={viewTitle(mode, anchor)}
-        backLabel={t("calendar.next.title")}
-        list={
-          <>
-            <div className="sticky top-0 z-10 flex min-h-9.5 min-w-0 items-center gap-2 border-b border-border bg-background/88 px-3 py-1.5 backdrop-blur-sm">
-              <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{t("calendar.next.title")}</h2>
-              <span className="shrink-0 text-label text-muted-foreground tabular-nums">{formatTimeOf(now, zone)}</span>
-              <Button size="sm" className="@3xl/phone-layout:hidden" onClick={() => setPane("detail")}>
-                {viewTitle(mode, anchor)}
-                <ChevronRight aria-hidden className="rtl:rotate-180" />
-              </Button>
-            </div>
-            <div className="grid min-w-0 content-start gap-2.5 px-4.5 pt-2.5 pb-4">
-              {note ? (
-                <p role="status" className="text-xs text-muted-foreground">
-                  {note}
-                </p>
-              ) : null}
+      {narrow ? (
+        <div className="grid min-w-0 content-start gap-4 px-4 pt-4 pb-14">
+          {notes}
+          {pick}
+          {move}
+          {mode === "year" ? (
+            months
+          ) : (
+            <CalendarDays
+              month={mode === "month"}
+              day={anchor}
+              today={today}
+              now={now}
+              zone={zone}
+              events={events}
+              onDay={setAnchor}
+              onOpen={select}
+            />
+          )}
+        </div>
+      ) : (
+        <div className="flex h-full min-h-0 min-w-0 flex-col gap-4 px-6 pt-5">
+          {notes}
+          {move}
+          <div
+            className={cn(
+              "grid min-h-0 min-w-0 flex-1",
+              mode === "year" && "overflow-y-auto pb-6",
+              mode === "month" && "pb-6",
+            )}
+          >
+            {mode === "week" && (
+              <WeekGrid
+                {...kitProps.weekGrid}
+                events={events}
+                anchor={dayStart(anchor, zone)}
+                now={now}
+                timeZone={zone}
+                startHour={7}
+                endHour={23}
+                scrollToHour={8}
+                label={t("calendar.mode.week")}
+                onEventSelect={select}
+                onDaySelect={(day) => setCreating({ day })}
+              />
+            )}
+            {mode === "month" && (
+              <MonthGrid
+                {...kitProps.monthGrid}
+                events={events}
+                year={d.year}
+                month={d.month}
+                now={now}
+                timeZone={zone}
+                label={viewTitle("month", anchor)}
+                onEventSelect={select}
+                onDaySelect={(day) => {
+                  setAnchor(day)
+                  setMode("week")
+                }}
+              />
+            )}
+            {mode === "year" && months}
+          </div>
+        </div>
+      )}
+      <Dialog open={over !== undefined} onOpenChange={(o) => !o && setOver(undefined)}>
+        {over === "next" ? (
+          <DialogContent {...kitProps.dialogContent} title={t("calendar.next.title")} showClose>
+            <div className="grid min-w-0 gap-2.5 pb-3">
               <PastDeck
                 {...kitProps.pastDeck}
                 events={upcoming.filter((e) => dayOf(e.start, zone) === today)}
                 now={now}
                 timeZone={zone}
-                onSelect={select}
+                onSelect={closeAnd}
               />
               <CalendarList
                 {...kitProps.calendarList}
@@ -298,128 +436,38 @@ export default function Page() {
                 timeZone={zone}
                 grouped={false}
                 maxItems={7}
-                onSelect={select}
+                onSelect={closeAnd}
                 empty={empty}
               />
-              <div className="mt-2 grid min-w-0 gap-2">
-                <CalendarSourceToggles
-                  {...kitProps.calendarSourceToggles}
-                  sources={sourceRows(sources.data?.sources ?? [], names)}
-                  hiddenIds={hidden}
-                  onToggle={toggle}
-                  empty={
-                    <Empty
-                      icon={<CalendarDays aria-hidden />}
-                      title={t("calendar.sources.emptyTitle")}
-                      description={t("calendar.sources.emptyDescription")}
-                    />
-                  }
-                />
-                <div className="flex flex-wrap gap-1.5">
-                  <Button
-                    size="sm"
-                    disabled={!sources.data?.syncAvailable}
-                    title={sources.data?.syncAvailable ? undefined : t("calendar.sync.unavailable")}
-                    onClick={() => void calendarSync().then(reload).catch(fail)}
-                  >
-                    <RefreshCw aria-hidden />
-                    {t("calendar.sync.button")}
-                  </Button>
-                  <Button
-                    size="sm"
-                    onClick={() =>
-                      void pickText(".ics,text/calendar", 4 << 20).then((text) => {
-                        if (text === null) setNote(t("calendar.import.tooLarge"))
-                        else
-                          void calendarImport({ ics: text })
-                            .then((r) => {
-                              setNote(
-                                t("calendar.import.done", { added: r.added, updated: r.updated, calendar: r.calendar }),
-                              )
-                              reload()
-                            })
-                            .catch(fail)
-                      })
-                    }
-                  >
-                    <Upload aria-hidden />
-                    {t("calendar.import.button")}
-                  </Button>
-                  <Button
-                    size="sm"
-                    onClick={() => void download("/api/v1/calendar-export", "calendar.ics").catch(fail)}
-                  >
-                    <Download aria-hidden />
-                    {t("calendar.export.button")}
-                  </Button>
-                </div>
-                {phone.data ? <PhoneCalendarList phone={phone.data} onChanged={reload} /> : null}
-              </div>
             </div>
-          </>
-        }
-        detail={
-          <div className="flex h-full min-h-0 min-w-0 flex-col">
-            <h2 className="min-w-0 truncate px-4.5 pt-3 pb-2 text-base font-semibold tracking-tight tabular-nums">
-              {viewTitle(mode, anchor)}
-            </h2>
-            {range.data?.truncated ? <p className="px-4.5 pb-1 text-xs text-warn">{t("calendar.truncated")}</p> : null}
-            <div
-              className={cn(
-                "grid min-h-0 min-w-0 flex-1",
-                mode === "month" && "px-3 pb-3",
-                mode === "year" && "overflow-y-auto px-4.5 pb-4.5",
-              )}
-            >
-              {mode === "week" && (
-                <WeekGrid
-                  {...kitProps.weekGrid}
-                  events={events}
-                  anchor={dayStart(anchor, zone)}
-                  now={now}
-                  timeZone={zone}
-                  startHour={7}
-                  endHour={23}
-                  scrollToHour={8}
-                  label={t("calendar.mode.week")}
-                  onEventSelect={select}
-                  onDaySelect={(day) => setCreating({ day })}
-                />
-              )}
-              {mode === "month" && (
-                <MonthGrid
-                  {...kitProps.monthGrid}
-                  events={events}
-                  year={d.year}
-                  month={d.month}
-                  now={now}
-                  timeZone={zone}
-                  label={viewTitle("month", anchor)}
-                  onEventSelect={select}
-                  onDaySelect={(day) => {
-                    setAnchor(day)
-                    setMode("week")
-                  }}
-                />
-              )}
-              {mode === "year" && (
-                <YearGrid
-                  {...kitProps.yearGrid}
-                  events={events}
-                  year={d.year}
-                  now={now}
-                  timeZone={zone}
-                  label={String(d.year)}
-                  onMonthSelect={(month) => {
-                    setAnchor(daysFromCivil(d.year, month, 1))
-                    setMode("month")
-                  }}
-                />
-              )}
+          </DialogContent>
+        ) : over === "sources" ? (
+          <DialogContent
+            {...kitProps.dialogContent}
+            title={t("calendar.sources.title")}
+            description={t("calendar.sources.hint")}
+            showClose
+          >
+            <div className="grid min-w-0 gap-5 pb-3">
+              <CalendarSourceToggles
+                {...kitProps.calendarSourceToggles}
+                sources={sourceRows(sources.data?.sources ?? [], names)}
+                hiddenIds={hidden}
+                onToggle={toggle}
+                className="max-md:[&_li]:min-h-11"
+                empty={
+                  <Empty
+                    icon={<CalendarIcon aria-hidden />}
+                    title={t("calendar.sources.emptyTitle")}
+                    description={t("calendar.sources.emptyDescription")}
+                  />
+                }
+              />
+              {phone.data ? <PhoneCalendarList phone={phone.data} onChanged={reload} /> : null}
             </div>
-          </div>
-        }
-      />
+          </DialogContent>
+        ) : null}
+      </Dialog>
       <EventDetailDialog
         {...kitProps.eventDetail}
         event={selected?.source === "device" ? toDetail(selected) : null}
@@ -433,8 +481,26 @@ export default function Page() {
         openDisabledReason={openError}
       />
       <Dialog open={selected !== null && selected.source !== "device"} onOpenChange={(o) => !o && setSelected(null)}>
-        <DialogContent {...kitProps.dialogContent} title={selected?.title ?? ""}>
-          {selected ? (
+        {selected ? (
+          <DialogContent
+            {...kitProps.dialogContent}
+            title={selected.title}
+            footer={
+              <>
+                <Button
+                  variant="danger-ghost"
+                  onClick={() => {
+                    setDeleting(selected)
+                    setSelected(null)
+                  }}
+                >
+                  <Trash2 aria-hidden />
+                  {selected.rrule ? t("calendar.deleteSeries") : t("common.action.delete")}
+                </Button>
+                <Button onClick={() => setSelected(null)}>{t("common.action.close")}</Button>
+              </>
+            }
+          >
             <div className="grid gap-2 text-sm">
               <p className="tabular-nums">
                 {dateTime(selected.start)} – {dateTime(selected.end)}
@@ -448,28 +514,19 @@ export default function Page() {
                   {selected.note}
                 </p>
               ) : null}
-              <div className="mt-2 flex justify-end gap-2">
-                <ConfirmDelete
-                  key={selected.eventId}
-                  label={selected.rrule ? t("calendar.deleteSeries") : undefined}
-                  question={t(selected.rrule ? "calendar.deleteSeriesQuestion" : "calendar.deleteQuestion")}
-                  onConfirm={() =>
-                    void attempt(() =>
-                      calendarDelete({ id: selected.eventId }).then(() => {
-                        setSelected(null)
-                        reload()
-                      }),
-                    )
-                  }
-                />
-                <Button size="sm" onClick={() => setSelected(null)}>
-                  {t("common.action.close")}
-                </Button>
-              </div>
             </div>
-          ) : null}
-        </DialogContent>
+          </DialogContent>
+        ) : null}
       </Dialog>
+      {deleting ? (
+        <DeleteQuestion
+          title={t(deleting.rrule ? "calendar.delete.seriesTitle" : "calendar.delete.title", { title: deleting.title })}
+          text={t(deleting.rrule ? "calendar.delete.seriesText" : "calendar.delete.text")}
+          label={deleting.rrule ? t("calendar.deleteSeries") : undefined}
+          onClose={() => setDeleting(undefined)}
+          onConfirm={() => void attempt(() => calendarDelete({ id: deleting.eventId }).then(reload))}
+        />
+      ) : null}
       <NewEvent
         key={creating?.day ?? "none"}
         open={creating !== null}

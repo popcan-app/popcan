@@ -4,7 +4,6 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { PhoneContext } from "../shell/phone"
 import { StatusProvider } from "../shell/status"
 import AgentDataPage from "./agentdata"
-import CalendarPage from "./calendar"
 import { PeopleTab } from "./contacts"
 import AppsDataPage from "./data"
 import FilesPage from "./files"
@@ -45,16 +44,8 @@ test("an address or a call that names an item opens the item", () => {
   expect(views(people("c1"))).toEqual(["detail auto"])
 })
 
-test("the calendar and the files of a folder come first, with a named way to the list beside them", () => {
-  for (const [page, back] of [
-    [<CalendarPage key="c" />, "Now and next"],
-    [<FilesPage key="f" match={match()} />, "Storage"],
-  ] as const) {
-    expect(views(page)).toEqual(["detail auto"])
-    expect(draw(page)).toContain(`aria-label="${back}"`)
-  }
-})
-
-test("the calendar's list has a way back to the grid that only one column shows", () => {
-  expect(draw(<CalendarPage />)).toMatch(/<button[^>]*class="[^"]*@3xl\/phone-layout:hidden/)
+test("the files of a folder come first, with a named way to the list beside them", () => {
+  const page = <FilesPage key="f" match={match()} />
+  expect(views(page)).toEqual(["detail auto"])
+  expect(draw(page)).toContain('aria-label="Storage"')
 })

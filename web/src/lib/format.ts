@@ -61,6 +61,13 @@ export function shortDate(unixSeconds: number): string {
   return fmt.date.format(new Date(unixSeconds * 1000))
 }
 
+const longDay = new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" })
+
+/** A day of the calendar, counted from 1 January 1970, as "Friday, 4 December". */
+export function dayName(day: number): string {
+  return longDay.format(day * 86_400_000)
+}
+
 export function dateTime(unixSeconds: number): string {
   return fmt.dateTime.format(new Date(unixSeconds * 1000))
 }

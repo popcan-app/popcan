@@ -34,6 +34,7 @@ import {
   Plus,
   Receipt,
   RefreshCw,
+  ScanBarcode,
   Smartphone,
   Star,
   Ticket,
@@ -44,6 +45,8 @@ import type { WalletActInput, WalletItem, WalletTx } from "../api/api.gen"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { shortDate } from "../lib/format"
+import { Dock } from "../lib/page-parts"
+import { useNarrow } from "../lib/use-narrow"
 import {
   activatable,
   actorKind,
@@ -86,7 +89,7 @@ export interface Ops {
 }
 
 function Pane({ children }: { children: ReactNode }) {
-  return <div className="grid max-w-240 min-w-0 content-start gap-4 p-5">{children}</div>
+  return <div className="grid max-w-240 min-w-0 content-start gap-4 p-5 max-md:w-full max-md:px-4">{children}</div>
 }
 
 function SectionHead({ title, children }: { title: string; children?: ReactNode }) {
@@ -181,6 +184,7 @@ export function CardMain({
   onActivate: (ids: string[]) => void
   ops: Ops
 }) {
+  const narrow = useNarrow()
   const [filter, setFilter] = useState<OfferFilter>("all")
   const [openId, setOpenId] = useState<string | null>(null)
   const [till, setTill] = useState(false)
@@ -203,140 +207,170 @@ export function CardMain({
   const openItem = offers.find((o) => o.id === openId)
   const d = it.data
   return (
-    <Pane>
-      <div className="mb-2 grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,25rem)_minmax(0,1fr)]">
-        <LoyaltyCardFace {...kitProps.loyaltyCardFace} card={card} bars={face.bars} modules={face.modules} />
-        <div className="grid min-w-0 content-start gap-3">
-          <div className="grid min-w-0 gap-0.5 text-sm">
-            <span className="text-muted-foreground">{t("wallet.cards.balance.label")}</span>
-            <b className="text-[1.375rem] font-semibold tracking-tight tabular-nums" dir="auto">
-              {it.balance} <small className="text-sm font-medium text-muted-foreground">{it.unit}</small>
-            </b>
-            {it.balanceValue ? (
-              <span className="text-muted-foreground tabular-nums" dir="auto">
-                {t("wallet.cards.balance.value", { value: it.balanceValue })}
-              </span>
-            ) : null}
-          </div>
-          {d.progress ? (
+    <>
+      <Pane>
+        <div className="mb-2 grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,25rem)_minmax(0,1fr)]">
+          <LoyaltyCardFace {...kitProps.loyaltyCardFace} card={card} bars={face.bars} modules={face.modules} />
+          <div className="grid min-w-0 content-start gap-3">
             <div className="grid min-w-0 gap-0.5 text-sm">
-              <span className="text-muted-foreground">
-                {d.stamps ? t("wallet.cards.reward.label") : t("wallet.cards.tier.label")}
-              </span>
-              <b className="truncate text-[1.375rem] font-semibold tracking-tight" dir="auto">
-                {d.tierNext || d.tier}
+              <span className="text-muted-foreground">{t("wallet.cards.balance.label")}</span>
+              <b className="text-[1.375rem] font-semibold tracking-tight tabular-nums" dir="auto">
+                {it.balance} <small className="text-sm font-medium text-muted-foreground">{it.unit}</small>
               </b>
-              <Meter
-                value={d.progress}
-                label={d.stamps ? t("wallet.cards.reward.progress") : t("wallet.cards.tier.progress")}
-                tone="ok"
-                className="mt-1"
-              />
+              {it.balanceValue ? (
+                <span className="text-muted-foreground tabular-nums" dir="auto">
+                  {t("wallet.cards.balance.value", { value: it.balanceValue })}
+                </span>
+              ) : null}
             </div>
-          ) : null}
-          {d.note ? (
-            <p className="flex min-w-0 items-center gap-1.5 rounded-lg bg-warn-soft px-2.5 py-2 text-xs font-medium text-warn [&_svg]:size-3.5 [&_svg]:shrink-0">
-              <Clock aria-hidden />
-              <span className="min-w-0 [overflow-wrap:anywhere]" dir="auto">
-                {d.note}
-              </span>
+            {d.progress ? (
+              <div className="grid min-w-0 gap-0.5 text-sm">
+                <span className="text-muted-foreground">
+                  {d.stamps ? t("wallet.cards.reward.label") : t("wallet.cards.tier.label")}
+                </span>
+                <b className="truncate text-[1.375rem] font-semibold tracking-tight" dir="auto">
+                  {d.tierNext || d.tier}
+                </b>
+                <Meter
+                  value={d.progress}
+                  label={d.stamps ? t("wallet.cards.reward.progress") : t("wallet.cards.tier.progress")}
+                  tone="ok"
+                  className="mt-1"
+                />
+              </div>
+            ) : null}
+            {d.note ? (
+              <p className="flex min-w-0 items-center gap-1.5 rounded-lg bg-warn-soft px-2.5 py-2 text-xs font-medium text-warn [&_svg]:size-3.5 [&_svg]:shrink-0">
+                <Clock aria-hidden />
+                <span className="min-w-0 [overflow-wrap:anywhere]" dir="auto">
+                  {d.note}
+                </span>
+              </p>
+            ) : null}
+            <p className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+              <Source it={it} />
             </p>
-          ) : null}
-          <p className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-            <Source it={it} />
-          </p>
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            {has(it, "refresh") ? (
-              <Button onClick={() => ops.act(it, "refresh")}>
-                <RefreshCw aria-hidden />
-                {t("wallet.cards.refresh")}
-              </Button>
-            ) : null}
-            {hasCode(it) ? (
-              <Button onClick={() => setTill(true)}>
-                <Eye aria-hidden />
-                {t("wallet.cards.showAtTill")}
-              </Button>
-            ) : null}
-            {canOpen(it) ? (
-              <Button onClick={() => ops.open(it.id)}>
-                <Smartphone aria-hidden />
-                {t("wallet.open.inApp")}
-              </Button>
-            ) : null}
-            <SecretCode it={it} ops={ops} label={t("wallet.secret.reveal")} />
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              {has(it, "refresh") ? (
+                <Button onClick={() => ops.act(it, "refresh")}>
+                  <RefreshCw aria-hidden />
+                  {t("wallet.cards.refresh")}
+                </Button>
+              ) : null}
+              {hasCode(it) ? (
+                <Button variant="neutral" className="max-md:hidden" onClick={() => setTill(true)}>
+                  <ScanBarcode aria-hidden />
+                  {t("wallet.cards.showAtTill")}
+                </Button>
+              ) : null}
+              {canOpen(it) ? (
+                <Button onClick={() => ops.open(it.id)}>
+                  <Smartphone aria-hidden />
+                  {t("wallet.open.inApp")}
+                </Button>
+              ) : null}
+              <SecretCode it={it} ops={ops} label={t("wallet.secret.reveal")} />
+            </div>
           </div>
         </div>
-      </div>
-      <SectionHead title={t("wallet.offers.title")}>
-        {todo.length > 0 ? (
-          <Button size="sm" variant="agent" onClick={() => onActivate(todo)}>
-            <Bot aria-hidden />
-            {t("wallet.offers.activateAll", { count: todo.length })}
-          </Button>
-        ) : null}
-      </SectionHead>
-      {list.length === 0 ? (
-        <Empty
-          icon={<Gift />}
-          title={t("wallet.offers.empty.title")}
-          description={t("wallet.offers.empty.description")}
-        />
-      ) : (
-        <>
-          <div role="group" aria-label={t("wallet.offers.filter.label")} className="flex min-w-0 flex-wrap gap-1.5">
-            {offerFilters(list).map((k) => (
-              <Chip key={k} pressed={filter === k} count={filterOffers(list, k).length} onClick={() => setFilter(k)}>
-                {k === "all" ? t("wallet.offers.filter.all") : t(`wallet.offers.filter.${k}`)}
-              </Chip>
-            ))}
-          </div>
-          {shown.length === 0 ? (
-            <Empty
-              icon={<Gift />}
-              title={t("wallet.offers.filteredEmpty.title")}
-              description={t("wallet.offers.filteredEmpty.description")}
-            />
-          ) : (
-            <div className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(13.75rem,100%),1fr))] gap-3">
-              {shown.map((o) => (
-                <OfferCard
-                  {...kitProps.offerCard}
-                  key={o.id}
-                  offer={o}
-                  onActivate={(id) => onActivate([id])}
-                  onOpen={setOpenId}
-                />
+        <SectionHead title={t("wallet.offers.title")}>
+          {todo.length > 0 ? (
+            <Button size="sm" variant="agent" onClick={() => onActivate(todo)}>
+              <Bot aria-hidden />
+              {t("wallet.offers.activateAll", { count: todo.length })}
+            </Button>
+          ) : null}
+        </SectionHead>
+        {list.length === 0 ? (
+          <Empty
+            icon={<Gift />}
+            title={t("wallet.offers.empty.title")}
+            description={t("wallet.offers.empty.description")}
+          />
+        ) : (
+          <>
+            <div role="group" aria-label={t("wallet.offers.filter.label")} className="flex min-w-0 flex-wrap gap-1.5">
+              {offerFilters(list).map((k) => (
+                <Chip key={k} pressed={filter === k} count={filterOffers(list, k).length} onClick={() => setFilter(k)}>
+                  {k === "all" ? t("wallet.offers.filter.all") : t(`wallet.offers.filter.${k}`)}
+                </Chip>
               ))}
             </div>
-          )}
-        </>
-      )}
-      <SectionHead title={t("wallet.history.title")} />
-      <DataTable
-        {...kitProps.dataTable}
-        label={t("wallet.history.label", { name: it.title })}
-        columns={historyColumns}
-        rows={tx}
-        getRowId={(r) => String(r.id)}
-        layout="table"
-        empty={<p className="text-sm text-muted-foreground">{t("wallet.history.empty")}</p>}
-      />
-      <OfferDialog
-        {...kitProps.offerDialog}
-        offer={open}
-        onClose={() => setOpenId(null)}
-        onActivate={(id) => onActivate([id])}
-        onRedeem={openItem && has(openItem, "redeem") ? () => ops.act(openItem, "redeem") : undefined}
-        onOpenInApp={openItem && canOpen(openItem) ? (id) => ops.open(id) : undefined}
-        onCopy={ops.copy}
-      />
-      <Dialog open={till} onOpenChange={setTill}>
-        <DialogContent {...kitProps.dialogContent} title={t("wallet.cards.showAtTill")}>
-          <CodeView it={it} label={t("wallet.cards.face.barcode")} />
-        </DialogContent>
-      </Dialog>
-    </Pane>
+            {shown.length === 0 ? (
+              <Empty
+                icon={<Gift />}
+                title={t("wallet.offers.filteredEmpty.title")}
+                description={t("wallet.offers.filteredEmpty.description")}
+              />
+            ) : (
+              <div className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(13.75rem,100%),1fr))] gap-3">
+                {shown.map((o) => (
+                  <OfferCard
+                    {...kitProps.offerCard}
+                    key={o.id}
+                    offer={o}
+                    onActivate={(id) => onActivate([id])}
+                    onOpen={setOpenId}
+                  />
+                ))}
+              </div>
+            )}
+          </>
+        )}
+        <SectionHead title={t("wallet.history.title")} />
+        <DataTable
+          {...kitProps.dataTable}
+          label={t("wallet.history.label", { name: it.title })}
+          columns={historyColumns}
+          rows={tx}
+          getRowId={(r) => String(r.id)}
+          layout={narrow ? "auto" : "table"}
+          empty={<p className="text-sm text-muted-foreground">{t("wallet.history.empty")}</p>}
+        />
+        <OfferDialog
+          {...kitProps.offerDialog}
+          offer={open}
+          onClose={() => setOpenId(null)}
+          onActivate={(id) => onActivate([id])}
+          onRedeem={openItem && has(openItem, "redeem") ? () => ops.act(openItem, "redeem") : undefined}
+          onOpenInApp={openItem && canOpen(openItem) ? (id) => ops.open(id) : undefined}
+          onCopy={ops.copy}
+        />
+        <Dialog open={till} onOpenChange={setTill}>
+          <DialogContent
+            {...kitProps.dialogContent}
+            data-full=""
+            data-look="milk"
+            data-scheme="light"
+            title={it.app || it.title}
+            description={[it.balance, it.unit].filter(Boolean).join(" ") || undefined}
+            footer={
+              <Button variant="neutral" onClick={() => setTill(false)}>
+                {t("common.action.done")}
+              </Button>
+            }
+            className="bg-paper text-paper-foreground max-md:inset-0 max-md:m-0 max-md:h-full max-md:max-h-none max-md:w-full max-md:max-w-none max-md:rounded-none max-md:[&_[data-slot=dialog-body]]:flex-1"
+          >
+            <div className="grid h-full min-w-0 content-center gap-6 py-6">
+              <div className="grid min-w-0 gap-3 [&_[data-slot=widget-code]_svg]:max-h-[50dvh] [&_[data-slot=widget-code]_svg]:w-full">
+                <CodeView it={it} label={t("wallet.cards.face.barcode")} />
+              </div>
+              {printedNumber(it) ? (
+                <p className="text-center text-sm text-muted-foreground">{t("wallet.till.hint")}</p>
+              ) : null}
+            </div>
+          </DialogContent>
+        </Dialog>
+      </Pane>
+      {hasCode(it) ? (
+        <Dock>
+          <Button variant="neutral" onClick={() => setTill(true)}>
+            <ScanBarcode aria-hidden />
+            {t("wallet.cards.showAtTill")}
+          </Button>
+        </Dock>
+      ) : null}
+    </>
   )
 }
 

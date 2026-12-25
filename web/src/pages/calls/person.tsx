@@ -1,6 +1,6 @@
-import { AlertDialog, AlertDialogContent, Button, cn, ContactAvatar, MoreMenu, SettingsSelect } from "@popcan/ui"
-import { ChevronRight, Mail, MessageSquare, Pencil, Phone, Smartphone, Trash } from "lucide-react"
-import { useId, useState, type ReactNode } from "react"
+import { Button, cn, ContactAvatar, MoreMenu, SettingsSelect } from "@popcan/ui"
+import { ChevronRight, Mail, MessageSquare, Phone } from "lucide-react"
+import { useId, useState, type ComponentProps, type ReactNode } from "react"
 import { conversationsList, type ContactItem, type NumbersLine } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
@@ -10,7 +10,7 @@ import { useQuery } from "../../lib/use-query"
 import { usePhone } from "../../shell/phone"
 import { phoneLabelKey, type CardDevice } from "../contacts-model"
 import { canSms, normalizePeer, shortLabel } from "../numbers/numbers-model"
-import { alertTouch, Copy, Quiet, Soft, touch, touchIcon } from "./bits"
+import { Copy, Quiet, Soft, touch, touchIcon } from "./bits"
 import { callable } from "./calls-model"
 import { digitsOf } from "./contact-of"
 import { messagePath, talkPath } from "./paths"
@@ -101,10 +101,8 @@ export function Person({
   voice,
   outgoing,
   note,
+  menu,
   onMerge,
-  onEdit,
-  onPush,
-  onDelete,
 }: {
   contact: ContactItem
   /** Another contact that looks like the same person. */
@@ -115,22 +113,19 @@ export function Person({
   outgoing: string
   /** What came of the last thing done here. */
   note?: string
+  /** Left out where the top line of the page has it. */
+  menu?: ComponentProps<typeof MoreMenu>["items"]
   onMerge: () => void
-  onEdit: () => void
-  onPush: () => void
-  onDelete: () => void
 }) {
   const { dial } = usePhone()
   const reach = useId()
   const [chosen, setChosen] = useState<string>()
-  const [asking, setAsking] = useState(false)
   const usable = lines.filter((l) => voice.includes(l.id) || canSms(l))
   const from = usable.find((l) => l.id === (chosen ?? outgoing)) ?? usable[0]
   const calls = from !== undefined && voice.includes(from.id)
   const sms = from !== undefined && canSms(from)
   const work = [contact.title, contact.org].filter(Boolean).join(" · ")
   const synced = devices.filter((d) => d.synced)
-  const missing = devices.some((d) => !d.synced)
   const kit = kitProps.contactCard.labels
   return (
     <article className="mx-auto grid w-full max-w-150 min-w-0 gap-8 px-5 pt-8 pb-12 md:px-8 md:pt-14">
@@ -146,32 +141,14 @@ export function Person({
             </p>
           )}
         </div>
-        <MoreMenu
-          size="md"
-          label={t("contacts.person.more", { name: contact.name })}
-          className={cn("self-start", touchIcon)}
-          items={[
-            { id: "edit", label: t("contacts.person.edit"), icon: <Pencil aria-hidden />, onSelect: onEdit },
-            ...(missing
-              ? [
-                  {
-                    id: "push",
-                    label: t("contacts.person.push"),
-                    icon: <Smartphone aria-hidden />,
-                    onSelect: onPush,
-                  },
-                ]
-              : []),
-            {
-              id: "delete",
-              label: t("contacts.person.delete"),
-              icon: <Trash aria-hidden />,
-              tone: "danger",
-              separated: true,
-              onSelect: () => setAsking(true),
-            },
-          ]}
-        />
+        {menu && (
+          <MoreMenu
+            size="md"
+            label={t("contacts.person.more", { name: contact.name })}
+            className={cn("self-start", touchIcon)}
+            items={menu}
+          />
+        )}
       </header>
       {note && (
         <p role="status" className="text-sm text-muted-foreground">
@@ -297,16 +274,6 @@ export function Person({
           </Row>
         )}
       </dl>
-      <AlertDialog open={asking} onOpenChange={setAsking}>
-        <AlertDialogContent
-          {...kitProps.alertDialogContent}
-          className={alertTouch}
-          title={t("contacts.deleteQuestion", { name: contact.name })}
-          description={t("contacts.person.deleteText")}
-          confirmLabel={t("common.action.delete")}
-          onConfirm={onDelete}
-        />
-      </AlertDialog>
     </article>
   )
 }

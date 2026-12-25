@@ -8,42 +8,45 @@ import {
   DialogContent,
   Empty,
   Field,
-  IconButton,
   Input,
   LoadError,
   LoyaltyCardStack,
-  NeedsYouCard,
-  SectionHeading,
+  MoreMenu,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
-  SourceList,
-  SourceListGroup,
-  SourceListItem,
   Tag,
+  type MoreMenuItem,
 } from "@popcan/ui"
 import {
+  Archive,
+  ArrowLeft,
   BadgePercent,
   Box,
+  Check,
+  Clock,
   CreditCard,
   Gift,
   IdCard,
+  Pencil,
   Percent,
   Plus,
   Receipt,
   Repeat,
-  Sparkles,
+  Table2,
   Ticket,
+  Trash2,
   TriangleExclamationPoint,
+  Undo2,
   Wallet as WalletIcon,
   type LucideIcon,
-  Table2,
 } from "lucide-react"
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import {
   walletAct,
   walletCreate,
+  walletDelete,
   walletGet,
   walletList,
   walletOpen,
@@ -62,6 +65,8 @@ import { attempt, copy } from "../lib/act"
 import { ViewTableDialog } from "../lib/view-table-dialog"
 import { formText } from "../lib/form"
 import { useLocation } from "../lib/router"
+import { DeleteQuestion, H2, Line, Lines } from "../lib/page-parts"
+import { useNarrow } from "../lib/use-narrow"
 import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { needsReauth, Reauth } from "../shell/reauth"
@@ -81,7 +86,6 @@ import {
   rowBadge,
   rowDescription,
   selectedFromQuery,
-  canFindOffers,
   listAll,
   iconSrc,
   logoSrc,
@@ -89,6 +93,7 @@ import {
   type Kind,
 } from "./wallet-model"
 import { useWalletChanges } from "./wallet-changes"
+import { EditItem } from "./wallet-edit"
 import { AllOffers } from "./wallet-offers"
 import {
   CardMain,
@@ -194,30 +199,57 @@ function errorText(e: unknown, unavailable: string): string {
   return e instanceof Error && e.message ? e.message : t("app.error")
 }
 
-function StatusRow({ it, onChanged }: { it: WalletItem; onChanged: () => void }) {
+function useItemMenu(
+  it: WalletItem | undefined,
+  then: { edit: () => void; remove: () => void; changed: (status: WalletItem["status"]) => void },
+): MoreMenuItem[] {
+  if (!it) return []
   const set = (status: WalletItem["status"]) =>
-    void attempt(() => walletStatus({ id: it.id }, { status }).then(onChanged))
-  return (
-    <div className="flex min-w-0 flex-wrap items-center gap-2 px-5 pb-5">
-      {it.status === "active" ? (
-        <>
-          <Button size="sm" onClick={() => set("done")}>
-            {t("wallet.status.done")}
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => set("later")}>
-            {t("wallet.status.later")}
-          </Button>
-        </>
-      ) : (
-        <Button size="sm" variant="ghost" onClick={() => set("active")}>
-          {t("wallet.status.reopen")}
-        </Button>
-      )}
-      <Button size="sm" variant="ghost" onClick={() => set("archived")}>
-        {t("wallet.status.archive")}
-      </Button>
-    </div>
-  )
+    void attempt(() => walletStatus({ id: it.id }, { status }).then(() => then.changed(status)))
+  return [
+    { id: "edit", label: t("common.action.edit"), icon: <Pencil aria-hidden />, onSelect: then.edit },
+    ...(it.status === "active"
+      ? [
+          {
+            id: "done",
+            label: t("wallet.status.done"),
+            icon: <Check aria-hidden />,
+            onSelect: () => set("done"),
+          },
+          {
+            id: "later",
+            label: t("wallet.status.later"),
+            icon: <Clock aria-hidden />,
+            onSelect: () => set("later"),
+          },
+        ]
+      : [
+          {
+            id: "reopen",
+            label: t(it.status === "archived" ? "wallet.archive.back" : "wallet.status.reopen"),
+            icon: <Undo2 aria-hidden />,
+            onSelect: () => set("active"),
+          },
+        ]),
+    ...(it.status === "archived"
+      ? []
+      : [
+          {
+            id: "archive",
+            label: t("wallet.status.archive"),
+            icon: <Archive aria-hidden />,
+            onSelect: () => set("archived"),
+          },
+        ]),
+    {
+      id: "delete",
+      label: t("common.action.delete"),
+      icon: <Trash2 aria-hidden />,
+      tone: "danger" as const,
+      separated: true,
+      onSelect: then.remove,
+    },
+  ]
 }
 
 function Detail({
@@ -226,8 +258,10 @@ function Detail({
   onSelect,
   onAdd,
   onChanged,
+  head,
 }: {
   id: string
+  head?: ReactNode
   promos: readonly WalletItem[]
   onSelect: (id: string) => void
   onAdd: () => void
@@ -370,6 +404,7 @@ function Detail({
   })()
   return (
     <>
+      {head}
       {error ? (
         <div className="px-5 pt-5">
           <Callout tone="danger" icon={warnIcon} title={error} />
@@ -401,7 +436,6 @@ function Detail({
           />
         </div>
       )}
-      <StatusRow it={it} onChanged={changed} />
       <AlertDialog open={confirm !== undefined} onOpenChange={(o) => !o && setConfirm(undefined)}>
         {confirm ? (
           <AlertDialogContent
@@ -452,8 +486,20 @@ function NewDialog({
   const [error, setError] = useState<string>()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent {...kitProps.dialogContent} title={t("wallet.new.title.dialog")}>
+      <DialogContent
+        {...kitProps.dialogContent}
+        title={t("wallet.new.title.dialog")}
+        footer={
+          <>
+            <Button onClick={() => onOpenChange(false)}>{t("common.action.cancel")}</Button>
+            <Button type="submit" form="wallet-new" variant="neutral">
+              {t("wallet.new.add")}
+            </Button>
+          </>
+        }
+      >
         <form
+          id="wallet-new"
           className="grid gap-3"
           onSubmit={(e) => {
             e.preventDefault()
@@ -516,9 +562,6 @@ function NewDialog({
           <Field label={t("wallet.new.balance")} error={error}>
             <Input name="balance" maxLength={40} />
           </Field>
-          <Button type="submit" variant="primary">
-            {t("wallet.new.add")}
-          </Button>
         </form>
       </DialogContent>
     </Dialog>
@@ -541,13 +584,26 @@ export function NothingYet({ kind, onAdd }: { kind: Kind; onAdd: () => void }) {
   )
 }
 
+function KindIcon({ it }: { it: WalletItem }) {
+  return it.app || it.look?.icon ? (
+    <AppIcon name={it.app || it.title} color={colorOf(it.color)} src={iconSrc(it)} size="sm" />
+  ) : (
+    <span className="grid size-6 place-items-center text-muted-foreground [&_svg]:size-4">{sectionIcon(it.kind)}</span>
+  )
+}
+
+const nameOf = (it: WalletItem) => (it.kind === "promo" ? it.number || it.title : it.title)
+
 export default function WalletPage() {
+  const narrow = useNarrow()
   const location = useLocation()
   const linked = selectedFromQuery(location)
   const now = useNow(30_000)
   const [pickedKind, setKind] = useState<Kind>()
   const [selected, setSelected] = useState<string | undefined>(linked)
   const [adding, setAdding] = useState(false)
+  const [over, setOver] = useState<{ what: "edit" | "delete"; it: WalletItem }>()
+  const [archived, setArchived] = useState<WalletItem>()
   const linkedItem = useQuery(`wallet-linked:${linked ?? ""}`, () =>
     linked ? walletGet({ id: linked }) : Promise.resolve(undefined),
   )
@@ -556,11 +612,14 @@ export default function WalletPage() {
   const list = useQuery(`wallet-list:${kind}`, () => walletList({ kind, limit: 200 }))
   const subs = useQuery("wallet-list:subscription:all", () => walletList({ kind: "subscription", limit: 200 }))
   const all = useMemo(() => list.data?.items ?? [], [list.data])
-  const items = useMemo(() => all.filter((it) => !it.paused), [all])
-  const paused = useMemo(() => all.filter((it) => it.paused), [all])
+  const kept = useMemo(() => all.filter((it) => it.status !== "archived"), [all])
+  const items = useMemo(() => kept.filter((it) => !it.paused), [kept])
+  const paused = useMemo(() => kept.filter((it) => it.paused), [kept])
+  const archive = useMemo(() => all.filter((it) => it.status === "archived"), [all])
   const needs = summary.data?.needs ?? []
-  const current =
-    selected && (all.some((i) => i.id === selected) || needs.some((n) => n.id === selected)) ? selected : items[0]?.id
+  const chosen = selected ? [...all, ...needs, linkedItem.data].find((it) => it?.id === selected) : undefined
+  const current = chosen ?? (narrow || kind === "offer" ? undefined : items[0])
+  const opened = narrow && (chosen !== undefined || kind === "offer")
   const reload = () => {
     summary.reload()
     list.reload()
@@ -587,225 +646,271 @@ export default function WalletPage() {
   const pick = (k: Kind, id?: string) => {
     setKind(k)
     setSelected(id)
-    setPageNotice(undefined)
   }
-  const [pageNotice, setPageNotice] = useState<{ tone: "ok" | "danger"; text: string }>()
-  const finder = kind === "card" ? items.find((i) => i.id === current) : undefined
-  const findOffers = () => {
-    if (!finder) return
-    setPageNotice(undefined)
-    walletAct({ id: finder.id }, { action: "refresh" }).then(
-      () => {
-        setPageNotice({ tone: "ok", text: t("wallet.action.started") })
-        reload()
-      },
-      (e: unknown) => setPageNotice({ tone: "danger", text: errorText(e, t("wallet.action.unavailable")) }),
-    )
+  const gone = () => {
+    setSelected(undefined)
+    reload()
   }
-  const canFind = canFindOffers(finder)
-  const actions = (
-    <Button
-      variant="agent"
-      disabled={!canFind}
-      title={
-        canFind
-          ? undefined
-          : items.some(canFindOffers)
-            ? t("wallet.page.findOffersNoCard")
-            : t("wallet.page.findOffersLater")
-      }
-      onClick={findOffers}
+  const menu = useItemMenu(current, {
+    edit: () => current && setOver({ what: "edit", it: current }),
+    remove: () => current && setOver({ what: "delete", it: current }),
+    changed: (status) => {
+      setArchived(status === "archived" ? current : undefined)
+      if (status === "archived") gone()
+      else reload()
+    },
+  })
+  const undo = archived ? (
+    <div
+      role="status"
+      className="flex min-h-12 min-w-0 items-center justify-between gap-3 border-b border-border text-sm"
     >
-      <Sparkles aria-hidden />
-      {t("wallet.page.findOffers")}
-    </Button>
+      <span dir="auto" className="min-w-0 [overflow-wrap:anywhere]">
+        {t("wallet.archive.done", { name: nameOf(archived) })}
+      </span>
+      <Button
+        variant="ghost"
+        onClick={() =>
+          void attempt(() =>
+            walletStatus({ id: archived.id }, { status: archived.status }).then(() => {
+              setArchived(undefined)
+              reload()
+            }),
+          )
+        }
+      >
+        {t("wallet.archive.undo")}
+      </Button>
+    </div>
+  ) : null
+  const rowOf = (it: WalletItem, text: string | undefined, end?: ReactNode) => (
+    <Line
+      key={it.id}
+      media={<KindIcon it={it} />}
+      title={nameOf(it)}
+      text={text}
+      end={end}
+      selected={!narrow && it.id === current?.id}
+      arrow={narrow}
+      onOpen={() => setSelected(it.id)}
+    />
   )
-  const status = monthly
-    ? t("wallet.page.status", { items: summary.data?.total ?? 0, needs: needs.length, amount: monthly })
-    : t("wallet.page.statusShort", { items: summary.data?.total ?? 0, needs: needs.length })
-  return (
-    <PageShell section="wallet" actions={actions} status={status}>
-      <div className="flex h-full min-h-0 min-w-0 flex-col">
-        {needs.length > 0 ? (
-          <section
-            aria-labelledby="wallet-needs"
-            className="grid min-w-0 gap-2 border-b border-border bg-background px-3.5 pt-3 pb-3.5"
-          >
-            <div className="flex min-w-0 items-center gap-2">
-              <h2 id="wallet-needs" className="text-sm font-semibold">
-                {t("wallet.needs.title")}
-              </h2>
-              <Tag tone="agent" className="tabular-nums">
-                {String(needs.length)}
-              </Tag>
-              <span className="ms-auto min-w-0 truncate text-label text-muted-foreground">
-                {t("wallet.needs.sorted")}
+  const aside = (
+    <>
+      {paused.length > 0 && (
+        <section className="min-w-0">
+          <H2>{t("wallet.paused.title")}</H2>
+          <p className="mt-1 text-xs text-muted-foreground">{t("wallet.paused.description")}</p>
+          <Lines className="mt-2">{paused.map((it) => rowOf(it, rowDescription(it) || undefined))}</Lines>
+        </section>
+      )}
+      {archive.length > 0 && (
+        <section className="min-w-0">
+          <H2>{t("wallet.archive.title")}</H2>
+          <Lines className="mt-1">{archive.map((it) => rowOf(it, rowDescription(it) || undefined))}</Lines>
+        </section>
+      )}
+    </>
+  )
+  const failed = list.error && !list.data ? <LoadError {...kitProps.loadError} onRetry={list.reload} /> : undefined
+  const waiting = needs.length > 0 && (
+    <section className="min-w-0">
+      <H2>{t("wallet.soon.title")}</H2>
+      <Lines className="mt-1">
+        {needs.map((n) => (
+          <Line
+            key={n.id}
+            title={n.title}
+            text={n.action || undefined}
+            end={
+              <span className={needTone(n, now) === "danger" ? "font-medium text-danger" : "font-medium"}>
+                {needValue(n.deadline, now)}
               </span>
-            </div>
-            <ul className="grid min-w-0 auto-cols-[minmax(10.5rem,1fr)] grid-flow-col gap-2.5 overflow-x-auto px-0.5 pt-0.5 pb-1 [scrollbar-width:none]">
-              {needs.map((n) => (
-                <li key={n.id} className="grid min-w-0">
-                  <NeedsYouCard
-                    tone={needTone(n, now)}
-                    icon={sectionIcon(n.kind)}
-                    value={needValue(n.deadline, now)}
-                    title={n.title}
-                    action={n.action || undefined}
-                    onClick={() => pick(n.kind, n.id)}
-                  />
-                </li>
-              ))}
-            </ul>
-          </section>
-        ) : null}
-        {pageNotice ? (
-          <div className="border-b border-border px-3.5 py-2.5">
-            {pageNotice.tone === "danger" ? (
-              <Callout tone="danger" icon={warnIcon} title={pageNotice.text} />
-            ) : (
-              <p role="status" className="text-sm text-muted-foreground">
-                {pageNotice.text}
-              </p>
-            )}
-          </div>
-        ) : null}
-        <div className="grid min-h-0 min-w-0 flex-1 grid-cols-1 md:grid-cols-[18.75rem_minmax(0,1fr)]">
-          <div className="grid min-h-0 min-w-0 content-start gap-4 overflow-y-auto border-border bg-background p-3 md:border-e">
-            <SourceList label={t("wallet.nav.label")}>
-              <SourceListGroup>
-                {SECTIONS.map((s) => {
-                  const Icon = s.icon
-                  const count = counts[s.id] ?? 0
-                  return (
-                    <SourceListItem
-                      key={s.id}
-                      icon={<Icon />}
-                      label={t(s.label)}
-                      selected={s.id === kind}
-                      count={count}
-                      countLabel={t("wallet.nav.countLabel", { count, section: t(s.label) })}
-                      onClick={() => pick(s.id)}
-                    />
-                  )
+            }
+            arrow={false}
+            onOpen={() => pick(n.kind, n.id)}
+          />
+        ))}
+      </Lines>
+    </section>
+  )
+  const front = (
+    <div className="grid min-w-0 content-start gap-8 px-4 pt-3 pb-14">
+      {undo}
+      {waiting}
+      <section className="grid min-w-0 gap-2">
+        <H2>{t("wallet.cards.title")}</H2>
+        {failed ??
+          (cards.length > 0 ? (
+            <LoyaltyCardStack
+              {...kitProps.loyaltyCardStack}
+              cards={cards}
+              selectedId={narrow ? undefined : current?.id}
+              onSelect={setSelected}
+              label={t("wallet.cards.title")}
+            />
+          ) : list.loading || all.length > 0 ? null : (
+            <NothingYet kind="card" onAdd={() => setAdding(true)} />
+          ))}
+      </section>
+      {aside}
+      <section className="min-w-0">
+        <H2>{t("wallet.nav.rest")}</H2>
+        <Lines className="mt-1">
+          {SECTIONS.filter((s) => s.id !== "card").map((s) => (
+            <Line
+              key={s.id}
+              title={t(s.label)}
+              end={<span className="text-muted-foreground">{counts[s.id] ?? 0}</span>}
+              onOpen={() => pick(s.id)}
+            />
+          ))}
+        </Lines>
+      </section>
+    </div>
+  )
+  const listed = (
+    <div className="grid min-w-0 content-start gap-6 px-4 pt-3 pb-14">
+      {undo}
+      <div className="grid min-w-0 gap-2">
+        {!narrow && (
+          <Button variant="quiet" className="-ms-2 justify-self-start" onClick={() => pick("card")}>
+            <ArrowLeft aria-hidden className="rtl:-scale-x-100" />
+            {t("wallet.nav.all")}
+          </Button>
+        )}
+        {(!narrow || (kind === "subscription" && monthly)) && (
+          <H2
+            end={
+              kind === "subscription" && monthly ? (
+                <span className="shrink-0 text-sm text-muted-foreground tabular-nums">
+                  {t("wallet.nav.monthly", { amount: monthly })}
+                </span>
+              ) : undefined
+            }
+          >
+            {label}
+          </H2>
+        )}
+        {kind === "offer"
+          ? null
+          : (failed ??
+            (items.length > 0 ? (
+              <Lines className="max-md:border-t-0">
+                {items.map((it) => {
+                  const badge = rowBadge(it, now)
+                  return rowOf(it, rowDescription(it) || undefined, badge && <Tag tone={badge.tone}>{badge.label}</Tag>)
                 })}
-              </SourceListGroup>
-            </SourceList>
-            {kind === "offer" ? null : list.error && !list.data ? (
-              <LoadError {...kitProps.loadError} onRetry={list.reload} />
-            ) : all.length === 0 ? (
-              list.loading ? null : (
-                <NothingYet kind={kind} onAdd={() => setAdding(true)} />
-              )
-            ) : kind === "card" ? (
-              <div className="grid min-w-0 gap-3">
-                <SectionHeading
-                  title={t("wallet.cards.title")}
-                  as="h2"
-                  variant="title"
-                  className="px-0"
-                  action={
-                    <IconButton label={t("wallet.cards.add")} size="sm" onClick={() => setAdding(true)}>
-                      <Plus aria-hidden />
-                    </IconButton>
-                  }
-                />
-                {cards.length > 0 ? (
-                  <LoyaltyCardStack
-                    {...kitProps.loyaltyCardStack}
-                    cards={cards}
-                    selectedId={current}
-                    onSelect={setSelected}
-                    label={t("wallet.cards.title")}
-                  />
-                ) : null}
-              </div>
-            ) : items.length === 0 ? null : (
-              <SourceList label={label}>
-                <SourceListGroup
-                  label={label}
-                  action={
-                    kind === "subscription" && monthly ? (
-                      <span className="text-label text-muted-foreground tabular-nums">
-                        {t("wallet.nav.monthly", { amount: monthly })}
-                      </span>
-                    ) : undefined
-                  }
-                >
-                  {items.map((it) => {
-                    const badge = rowBadge(it, now)
-                    return (
-                      <SourceListItem
-                        key={it.id}
-                        icon={
-                          it.app || it.look?.icon ? (
-                            <AppIcon name={it.app || it.title} color={colorOf(it.color)} src={iconSrc(it)} size="sm" />
-                          ) : (
-                            sectionIcon(it.kind)
-                          )
-                        }
-                        label={it.kind === "promo" ? it.number || it.title : it.title}
-                        description={rowDescription(it) || undefined}
-                        badge={badge ? <Tag tone={badge.tone}>{badge.label}</Tag> : undefined}
-                        selected={it.id === current}
-                        onClick={() => setSelected(it.id)}
-                      />
-                    )
-                  })}
-                </SourceListGroup>
-              </SourceList>
-            )}
-            {kind !== "offer" && paused.length > 0 && (
-              <SourceList label={t("wallet.paused.title")}>
-                <SourceListGroup label={t("wallet.paused.title")}>
-                  {paused.map((it) => (
-                    <SourceListItem
-                      key={it.id}
-                      icon={
-                        it.app || it.look?.icon ? (
-                          <AppIcon name={it.app || it.title} color={colorOf(it.color)} src={iconSrc(it)} size="sm" />
-                        ) : (
-                          sectionIcon(it.kind)
-                        )
-                      }
-                      label={it.kind === "promo" ? it.number || it.title : it.title}
-                      description={t("wallet.paused.description")}
-                      selected={it.id === current}
-                      onClick={() => setSelected(it.id)}
-                    />
-                  ))}
-                </SourceListGroup>
-              </SourceList>
-            )}
-          </div>
-          <div className="min-h-0 min-w-0 overflow-y-auto">
-            {kind === "offer" ? (
-              <AllOffers onChanged={reload} />
-            ) : current ? (
-              <Detail
-                key={current}
-                id={current}
-                promos={kind === "promo" ? items : []}
-                onSelect={setSelected}
-                onAdd={() => setAdding(true)}
-                onChanged={reload}
-              />
-            ) : (
-              <Empty icon={<WalletIcon />} title={t("wallet.empty.title")} description={t("wallet.detail.empty")} />
-            )}
-            <ViewsWeatherCredit kind="wallet" />
-          </div>
-        </div>
+              </Lines>
+            ) : list.loading || all.length > 0 ? null : (
+              <NothingYet kind={kind} onAdd={() => setAdding(true)} />
+            )))}
       </div>
+      {aside}
+    </div>
+  )
+  const detail = (
+    <>
+      {kind === "offer" && !chosen ? (
+        <AllOffers onChanged={reload} />
+      ) : current ? (
+        <Detail
+          key={current.id}
+          id={current.id}
+          promos={current.kind === "promo" ? items : []}
+          onSelect={setSelected}
+          onAdd={() => setAdding(true)}
+          onChanged={reload}
+          head={
+            narrow ? undefined : (
+              <div className="flex max-w-240 min-w-0 items-center gap-2 px-5 pt-5">
+                <h2 dir="auto" className="min-w-0 flex-1 truncate text-2xl font-medium tracking-tight">
+                  {nameOf(current)}
+                </h2>
+                <MoreMenu label={t("wallet.menu", { name: nameOf(current) })} size="md" items={menu} />
+              </div>
+            )
+          }
+        />
+      ) : (
+        <Empty icon={<WalletIcon />} title={t("wallet.empty.title")} description={t("wallet.detail.empty")} />
+      )}
+      <ViewsWeatherCredit kind="wallet" />
+    </>
+  )
+  const inside = chosen
+    ? {
+        id: chosen.id,
+        title: nameOf(chosen),
+        onBack: () => setSelected(undefined),
+        backLabel: kind === "card" ? t("wallet.back.all") : t("wallet.back.kind", { kind: label }),
+        menu,
+      }
+    : kind !== "card"
+      ? { id: kind, title: label, onBack: () => pick("card"), backLabel: t("wallet.back.all") }
+      : undefined
+  return (
+    <PageShell
+      section="wallet"
+      actions={[
+        {
+          id: "add",
+          label: t("wallet.new.add"),
+          icon: <Plus aria-hidden />,
+          variant: "ghost",
+          onSelect: () => setAdding(true),
+        },
+      ]}
+      inside={inside}
+    >
+      {narrow ? (
+        opened ? (
+          <div className="flex min-h-full min-w-0 flex-col bg-surface">{detail}</div>
+        ) : kind === "card" ? (
+          front
+        ) : (
+          listed
+        )
+      ) : (
+        <div className="grid h-full min-h-0 min-w-0 grid-cols-[21.25rem_minmax(0,1fr)]">
+          <section
+            aria-label={t("wallet.nav.label")}
+            className="min-h-0 min-w-0 overflow-y-auto border-e border-border [scrollbar-width:thin]"
+          >
+            {kind === "card" ? front : listed}
+          </section>
+          <div className="min-h-0 min-w-0 overflow-y-auto bg-surface">{detail}</div>
+        </div>
+      )}
       <NewDialog
         key={adding ? `open-${kind}` : "closed"}
         open={adding}
         onOpenChange={setAdding}
-        kind={kind}
+        kind={kind === "offer" ? "card" : kind}
         onCreated={(it) => {
           pick(it.kind, it.id)
           reload()
         }}
       />
+      {over?.what === "edit" && (
+        <EditItem
+          it={over.it}
+          onClose={() => setOver(undefined)}
+          onSaved={() => {
+            setOver(undefined)
+            linkedItem.reload()
+            reload()
+          }}
+        />
+      )}
+      {over?.what === "delete" && (
+        <DeleteQuestion
+          title={t("wallet.delete.title", { name: nameOf(over.it) })}
+          text={t(over.it.kind === "card" ? "wallet.delete.card" : "wallet.delete.item")}
+          onClose={() => setOver(undefined)}
+          onConfirm={() => void attempt(() => walletDelete({ id: over.it.id }).then(gone))}
+        />
+      )}
     </PageShell>
   )
 }

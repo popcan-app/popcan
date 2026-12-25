@@ -1,0 +1,182 @@
+import { afterEach, expect, mock, test } from "bun:test"
+import type { CalendarEventItem } from "../api/api.gen"
+import { click, until, type Mounted } from "../testing/dom"
+
+void mock.module("../lib/capture.worklet.ts?worker&url", () => ({ default: "" }))
+const { heading, holding, named, openPage, restore, serve, setNarrow } = await import("../testing/page")
+const { dayStart } = await import("@popcan/ui")
+const { t } = await import("../i18n")
+const { default: Contacts } = await import("./contacts")
+const { default: Calendar } = await import("./calendar")
+const { default: AgentData } = await import("./agentdata")
+const { eventsOn } = await import("./calendar-days")
+const { toEvent } = await import("./calendar-model")
+
+let app: Mounted | undefined
+
+afterEach(() => {
+  app?.unmount()
+  app = undefined
+  document.body.replaceChildren()
+  restore()
+})
+
+const back = (label: string) => document.querySelector<HTMLElement>(`header [aria-label="${label}"]`)!
+async function fromMenu(label: string) {
+  await click(
+    await until(() => document.querySelector('[data-slot="page-header-extra"] [data-slot="more-menu"]'), "More"),
+  )
+  await click(await until(() => named(label, "[role=menuitem]"), label))
+}
+
+const marta = {
+  id: "c1",
+  name: "Marta Lind",
+  phones: [{ value: "+15550142" }],
+  emails: [],
+  labels: [],
+  addresses: [],
+  favorite: false,
+}
+
+const contacts = () =>
+  serve({
+    "/contacts": { items: [marta], total: 1 },
+    "/contacts/c1": marta,
+    "/contacts-duplicates": [],
+    "DELETE /contacts/c1": {},
+    "/settings": [],
+  })
+
+test("a contact takes the place of the list, and is deleted from the menu after a question", async () => {
+  setNarrow(true)
+  const sent = contacts()
+  app = await openPage("/contacts", Contacts)
+  await click(await until(() => holding("Marta Lind"), "the contact"))
+  await until(() => heading() === "Marta Lind", "the contact in the top line")
+  expect(document.querySelector('[data-slot="phone-layout-header"]')).toBeNull()
+  await click(back(t("contacts.back")))
+  await until(() => heading() === t("shell.section.contacts"), "the list")
+  await click(await until(() => holding("Marta Lind"), "the contact"))
+  await fromMenu(t("contacts.person.delete"))
+  const question = await until(() => document.querySelector('[role="alertdialog"]'), "the question")
+  expect(question.textContent).toContain("Delete Marta Lind?")
+  expect(sent).toHaveLength(0)
+  await click(named(t("common.action.delete"), "button", question)!)
+  await until(() => sent.length === 1, "deleted")
+  expect(sent[0]?.path).toBe("/contacts/c1")
+})
+
+test("the form of a contact keeps Cancel and Save in view and saves", async () => {
+  setNarrow(true)
+  const sent = contacts()
+  app = await openPage("/contacts?person=c1", Contacts)
+  await until(() => heading() === "Marta Lind", "the contact")
+  await fromMenu(t("contacts.person.edit"))
+  const dialog = await until(() => document.querySelector('[role="dialog"]'), "the form")
+  const save = named(t("common.action.save"), '[data-slot="dialog-footer"] button', dialog)!
+  await click(save)
+  await until(() => sent.length === 1, "saved")
+  expect(sent[0]?.body).toMatchObject({ name: "Marta Lind" })
+})
+
+const noon = Math.floor(new Date().setHours(12, 0, 0, 0) / 1000)
+const event = (over: Partial<CalendarEventItem>): CalendarEventItem =>
+  ({
+    id: "e1",
+    eventId: "e1",
+    title: "Dinner",
+    start: noon,
+    end: noon + 3600,
+    allDay: false,
+    calendar: "Popcan",
+    source: "popcan",
+    tone: "primary",
+    onDevice: false,
+    ...over,
+  }) as CalendarEventItem
+
+const zone = () => 0
+const at = (day: number, hour = 0) => dayStart(day, zone) / 1000 + hour * 3600
+
+const calendar = (events: CalendarEventItem[]) =>
+  serve({
+    "/calendar": { events, truncated: false },
+    "/calendar-sources": {
+      sources: [{ id: "popcan:Popcan", name: "Popcan", source: "popcan", tone: "primary", count: 1 }],
+      syncAvailable: true,
+    },
+    "DELETE /calendar/e1": {},
+  })
+
+test("the calendar of a narrow screen is a day with its events, and one leads to its question", async () => {
+  setNarrow(true)
+  const sent = calendar([event({ rrule: "FREQ=WEEKLY" })])
+  app = await openPage("/calendar", Calendar)
+  const days = await until(() => document.querySelector(`[aria-label="${t("calendar.day.days")}"]`), "the days")
+  expect(days.querySelectorAll("button")).toHaveLength(7)
+  expect(days.querySelectorAll('[aria-pressed="true"]')).toHaveLength(1)
+  await click(await until(() => holding("Dinner", "li button"), "the event"))
+  const dialog = await until(() => document.querySelector('[role="dialog"]'), "the event")
+  await click(named(t("calendar.deleteSeries"), "button", dialog)!)
+  const question = await until(() => document.querySelector('[role="alertdialog"]'), "the question")
+  expect(question.textContent).toContain("Delete every Dinner?")
+  await click(named(t("calendar.deleteSeries"), "button", question)!)
+  await until(() => sent.length === 1, "deleted")
+  expect(sent[0]?.method).toBe("DELETE")
+})
+
+test("what stood beside the calendar is in its menu at both widths", async () => {
+  for (const narrow of [true, false]) {
+    setNarrow(narrow)
+    calendar([event({})])
+    app = await openPage("/calendar", Calendar)
+    for (const label of [t("calendar.next.title"), t("calendar.sources.title")]) {
+      await fromMenu(label)
+      const dialog = await until(() => document.querySelector('[role="dialog"]'), label)
+      expect(dialog.textContent).toContain(label)
+      await click(named(t("ui.dialogContent.closeLabel"), "button", dialog)!)
+      await until(() => !document.querySelector('[role="dialog"]'), "closed")
+    }
+    app.unmount()
+    document.body.replaceChildren()
+  }
+  app = undefined
+})
+
+test("an event of several days is on each of them, and one that ends at midnight is not on the next", () => {
+  const long = toEvent(event({ id: "long", start: at(10, 9), end: at(12, 9) }))
+  const late = toEvent(event({ id: "late", start: at(10, 20), end: at(11) }))
+  const on = (day: number) => eventsOn(day, [late, long], zone).map((e) => e.id)
+  expect([on(9), on(10), on(11), on(12), on(13)]).toEqual([[], ["long", "late"], ["long"], ["long"], []])
+})
+
+test("the rows of a table are a list on a narrow screen, and one opens with all its fields", async () => {
+  setNarrow(true)
+  const owner = { kind: "skill", id: "parcels" }
+  serve({
+    "/agentdata": [{ owner, files: [{ name: "parcels.db", size: 4096, updatedAt: 1 }] }],
+    "/tasks": [],
+    "/agentdata/skill/parcels/files/parcels.db/tables": [
+      {
+        name: "parcels",
+        rows: 1,
+        indexes: [],
+        columns: [
+          { name: "id", type: "INTEGER", pk: true, notNull: true },
+          { name: "tracking", type: "TEXT", pk: false, notNull: false },
+          { name: "shop", type: "TEXT", pk: false, notNull: false },
+          { name: "locker", type: "TEXT", pk: false, notNull: false },
+        ],
+      },
+    ],
+    "/agentdata/skill/parcels/files/parcels.db/tables/parcels/rows": { rows: [[1, "EX-2041", "Test Shop", null]] },
+  })
+  app = await openPage("/agent-data", AgentData)
+  await click(await until(() => holding("parcels.db"), "the data"))
+  await until(() => back(t("agentdata.back")), "the data in the top line")
+  await click(await until(() => holding("EX-2041", "li button"), "the row"))
+  const dialog = await until(() => document.querySelector('[role="dialog"]'), "its fields")
+  expect([...dialog.querySelectorAll("dt")].map((e) => e.textContent)).toEqual(["id", "tracking", "shop", "locker"])
+  expect(dialog.textContent).toContain(t("agentdata.row.none"))
+})

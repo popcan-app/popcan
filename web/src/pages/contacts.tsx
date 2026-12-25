@@ -3,12 +3,12 @@ import {
   AppIcon,
   Button,
   Checkbox,
+  ContactCard,
   ContactList,
   Dialog,
   DialogContent,
   Empty,
   Field,
-  IconButton,
   IconTile,
   Input,
   PhoneLayout,
@@ -23,7 +23,20 @@ import {
   type ContactSummary,
   type LevelOption,
 } from "@popcan/ui"
-import { Bot, Code, Download, Plug, Plus, RefreshCw, Search, Upload } from "lucide-react"
+import {
+  Bot,
+  Code,
+  Download,
+  Pencil,
+  Plug,
+  Plus,
+  RefreshCw,
+  Search,
+  Smartphone,
+  Trash,
+  TriangleExclamationPoint,
+  Upload,
+} from "lucide-react"
 import { useMemo, useState, type ReactNode } from "react"
 import {
   contactsApps,
@@ -57,10 +70,12 @@ import { download } from "../lib/download"
 import { pickText, splitLines } from "../lib/files"
 import { dateTime } from "../lib/format"
 import { formText } from "../lib/form"
+import { DeleteQuestion } from "../lib/page-parts"
 import { useSettings } from "../lib/settings"
+import { useNarrow } from "../lib/use-narrow"
 import { useQuery } from "../lib/use-query"
 import type { RouteProps } from "../routes"
-import { PageShell } from "../shell/page-shell"
+import { PageShell, type HeaderTabs } from "../shell/page-shell"
 import { Person } from "./calls/person"
 import { useCallLines } from "./calls/use-call-lines"
 import {
@@ -77,6 +92,8 @@ import {
   labelsSetting,
   notReady,
   parseLabels,
+  phoneLabelKey,
+  primaryPeer,
   readLevel,
   updateApp,
   visibilityInput,
@@ -88,6 +105,7 @@ import {
 } from "./contacts-model"
 
 const searchIcon = <Search aria-hidden />
+const warnIcon = <TriangleExclamationPoint aria-hidden className="size-3.5 shrink-0" />
 
 function keepLabels(lines: string[], old: readonly ContactValue[]): ContactValue[] {
   return lines.map((value) => ({ value, label: old.find((o) => o.value === value)?.label }))
@@ -134,8 +152,20 @@ function Editor({
   }
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent {...kitProps.dialogContent} title={contact ? t("contacts.edit.title") : t("contacts.new.title")}>
+      <DialogContent
+        {...kitProps.dialogContent}
+        title={contact ? t("contacts.edit.title") : t("contacts.new.title")}
+        footer={
+          <>
+            <Button onClick={() => onOpenChange(false)}>{t("common.action.cancel")}</Button>
+            <Button type="submit" form="contact-editor" variant="neutral">
+              {t("common.action.save")}
+            </Button>
+          </>
+        }
+      >
         <form
+          id="contact-editor"
           className="grid gap-3"
           onSubmit={(e) => {
             e.preventDefault()
@@ -163,17 +193,23 @@ function Editor({
           <Field label={t("contacts.field.note")}>
             <Textarea name="note" rows={3} maxLength={4000} defaultValue={contact?.note} />
           </Field>
-          <div className="flex justify-end gap-2">
-            <Button type="button" onClick={() => onOpenChange(false)}>
-              {t("common.action.cancel")}
-            </Button>
-            <Button type="submit" variant="primary">
-              {t("common.action.save")}
-            </Button>
-          </div>
         </form>
       </DialogContent>
     </Dialog>
+  )
+}
+
+function DuplicateNotice({ other, onMerge }: { other: ContactItem; onMerge: () => void }) {
+  return (
+    <div className="flex min-w-0 items-center gap-2 rounded-lg bg-warn-soft px-2.5 py-2 text-xs text-warn">
+      {warnIcon}
+      <span className="min-w-0 flex-1 truncate">
+        <bdi>{t("contacts.dup.notice", { name: other.name })}</bdi>
+      </span>
+      <Button size="sm" onClick={onMerge}>
+        {t("inbox.contacts.people.merge")}
+      </Button>
+    </div>
   )
 }
 
@@ -183,7 +219,20 @@ interface CallLines {
   outgoing: string
 }
 
-export function PeopleTab({ sync, focus, calls }: { sync?: ContactSyncStatus; focus?: string; calls: CallLines }) {
+export function PeopleTab({
+  sync,
+  focus,
+  calls,
+  tabs,
+  status,
+}: {
+  sync?: ContactSyncStatus
+  focus?: string
+  calls: CallLines
+  tabs?: HeaderTabs
+  status?: string
+}) {
+  const narrow = useNarrow()
   const phoneLabel = t("shell.section.phone")
   const [query, setQuery] = useState("")
   const [selected, setSelected] = useState<string>()
@@ -191,6 +240,7 @@ export function PeopleTab({ sync, focus, calls }: { sync?: ContactSyncStatus; fo
   const [more, setMore] = useState<{ q: string; items: ContactItem[]; next?: string }>({ q: "", items: [] })
   const [editing, setEditing] = useState<ContactItem | null | undefined>(undefined)
   const [note, setNote] = useState<string>()
+  const [deleting, setDeleting] = useState<ContactItem>()
   const list = useQuery(`contacts:${query}`, () => contactsList({ q: query, limit: 100 }))
   const dups = useQuery("contacts-duplicates", () => contactsDuplicates())
   const dupOf = useMemo(() => duplicatesOf(dups.data ?? []), [dups.data])
@@ -244,11 +294,65 @@ export function PeopleTab({ sync, focus, calls }: { sync?: ContactSyncStatus; fo
         detail.reload()
       })
       .catch(() => setNote(t("contacts.push.failed", { device: phoneLabel })))
+  const devices = person ? cardDevices(sync, person, phoneLabel) : []
+  const menu = person
+    ? [
+        {
+          id: "edit",
+          label: t("contacts.person.edit"),
+          icon: <Pencil aria-hidden />,
+          onSelect: () => setEditing(person),
+        },
+        ...(devices.some((d) => !d.synced)
+          ? [
+              {
+                id: "push",
+                label: t("contacts.person.push"),
+                icon: <Smartphone aria-hidden />,
+                onSelect: () => addToDevice(person.id),
+              },
+            ]
+          : []),
+        {
+          id: "delete",
+          label: t("contacts.person.delete"),
+          icon: <Trash aria-hidden />,
+          tone: "danger" as const,
+          separated: true,
+          onSelect: () => setDeleting(person),
+        },
+      ]
+    : []
   return (
-    <>
+    <PageShell
+      section="contacts"
+      tabs={tabs}
+      status={status}
+      actions={[
+        {
+          id: "new",
+          label: t("inbox.contacts.people.new"),
+          icon: <Plus aria-hidden />,
+          variant: "ghost",
+          onSelect: () => setEditing(null),
+        },
+      ]}
+      inside={
+        open && (person || detail.loading)
+          ? {
+              id: current ?? "",
+              title: person?.name ?? "",
+              onBack: () => setOpen(false),
+              backLabel: t("contacts.back"),
+              menu,
+            }
+          : undefined
+      }
+    >
       <PhoneLayout
         {...kitProps.phoneLayout}
         view={open ? "detail" : "list"}
+        detailHeader={!narrow}
         onBack={() => setOpen(false)}
         listWidth="19rem"
         listLabel={t("inbox.contacts.people.list.label")}
@@ -265,17 +369,15 @@ export function PeopleTab({ sync, focus, calls }: { sync?: ContactSyncStatus; fo
                 onChange={(e) => setQuery(e.target.value)}
                 className="flex-1"
               />
-              <IconButton label={t("inbox.contacts.people.new")} onClick={() => setEditing(null)}>
-                <Plus aria-hidden />
-              </IconButton>
             </div>
             <div className="min-h-0 overflow-y-auto">
               <ContactList
                 {...kitProps.contactList}
                 label={t("inbox.contacts.people.list.label")}
                 contacts={summaries}
-                selectedId={current}
+                selectedId={narrow && !open ? undefined : current}
                 onSelect={(id) => {
+                  setNote(undefined)
                   setSelected(id)
                   setOpen(true)
                 }}
@@ -298,23 +400,13 @@ export function PeopleTab({ sync, focus, calls }: { sync?: ContactSyncStatus; fo
               key={person.id}
               contact={person}
               twin={other.data && other.data.id === otherId ? other.data : undefined}
-              devices={cardDevices(sync, person, phoneLabel)}
+              devices={devices}
               lines={calls.lines}
               voice={calls.voice}
               outgoing={calls.outgoing}
               note={note}
+              menu={narrow ? undefined : menu}
               onMerge={() => other.data && merge(person, other.data)}
-              onEdit={() => setEditing(person)}
-              onPush={() => addToDevice(person.id)}
-              onDelete={() =>
-                void attempt(() =>
-                  contactsDelete({ id: person.id }).then(() => {
-                    setSelected(undefined)
-                    setOpen(false)
-                    reload()
-                  }),
-                )
-              }
             />
           ) : (
             <div className="grid h-full place-items-center">
@@ -334,7 +426,23 @@ export function PeopleTab({ sync, focus, calls }: { sync?: ContactSyncStatus; fo
           reload()
         }}
       />
-    </>
+      {deleting ? (
+        <DeleteQuestion
+          title={t("contacts.deleteQuestion", { name: deleting.name })}
+          text={t("contacts.person.deleteText")}
+          onClose={() => setDeleting(undefined)}
+          onConfirm={() =>
+            void attempt(() =>
+              contactsDelete({ id: deleting.id }).then(() => {
+                setSelected(undefined)
+                setOpen(false)
+                reload()
+              }),
+            )
+          }
+        />
+      ) : null}
+    </PageShell>
   )
 }
 
@@ -764,6 +872,7 @@ export default function Page({ match }: RouteProps) {
     lines: callLines.lines,
     voice: callLines.voice,
     outgoing: settings.get("calls.outgoingLine"),
+    toText: callLines.toText,
   }
   const count = useQuery("contacts-count", () => contactsList({ limit: 1 }))
   const syncStatus = useSyncStatus()
@@ -777,17 +886,12 @@ export default function Page({ match }: RouteProps) {
       { id: "access", label: t("inbox.contacts.tabs.access") },
     ],
   }
-  return (
-    <PageShell
-      section="contacts"
-      tabs={tabs}
-      status={count.data ? t("inbox.contacts.status", { contacts: count.data.total }) : undefined}
-    >
-      {tab === "people" ? (
-        <PeopleTab key={focus ?? "people"} sync={sync} focus={focus} calls={calls} />
-      ) : (
-        <AccessTab sync={sync} reload={syncStatus.reload} />
-      )}
+  const status = count.data ? t("inbox.contacts.status", { contacts: count.data.total }) : undefined
+  return tab === "people" ? (
+    <PeopleTab key={focus ?? "people"} sync={sync} focus={focus} calls={calls} tabs={tabs} status={status} />
+  ) : (
+    <PageShell section="contacts" tabs={tabs} status={status}>
+      <AccessTab sync={sync} reload={syncStatus.reload} />
     </PageShell>
   )
 }

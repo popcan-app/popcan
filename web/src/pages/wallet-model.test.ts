@@ -4,7 +4,6 @@ import {
   actKey,
   actionRefOf,
   activatable,
-  canFindOffers,
   canOpen,
   charges,
   chargesInYear,
@@ -259,12 +258,6 @@ describe("codes and images from the server", () => {
     expect(liveOffer({ status: "done" })).toBe(true)
     expect(liveOffer({ status: "expired" })).toBe(false)
     expect(liveOffer({ status: "archived" })).toBe(false)
-  })
-  test("find new offers needs a card with a refresh action", () => {
-    expect(canFindOffers(item({ kind: "card", actions: ["refresh"] }))).toBe(true)
-    expect(canFindOffers(item({ kind: "card", actions: [] }))).toBe(false)
-    expect(canFindOffers(item({ kind: "giftcard", actions: ["refresh"] }))).toBe(false)
-    expect(canFindOffers(undefined)).toBe(false)
   })
 })
 

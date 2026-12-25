@@ -7,6 +7,7 @@ import { attempt } from "../lib/act"
 import { kit, kitProps } from "../i18n/kit.gen"
 import { navigate } from "../lib/router"
 import { useNow } from "../lib/use-now"
+import { useNarrow } from "../lib/use-narrow"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
 import { ago, emptyReason, type Why } from "./link-model"
@@ -35,6 +36,7 @@ const labels: NewsLabels = {
 }
 
 export default function Page() {
+  const narrow = useNarrow()
   const [filter, setFilter] = useState<NewsFilter>("all")
   const q = useQuery(`link-news-${filter}`, () => linkNews({ filter, locale }), 60_000)
   const status = useQuery("link-status", () => linkStatus(), 60_000)
@@ -127,9 +129,15 @@ export default function Page() {
       tabs={off ? undefined : tabs}
       status={statusText}
       actions={actions}
+      inside={
+        opened && !off
+          ? { id: opened.id, title: t("news.title"), onBack: () => setOpened(undefined), backLabel: t("newsp.back") }
+          : undefined
+      }
     >
       <PhoneLayout
         {...kitProps.phoneLayout}
+        detailHeader={!narrow}
         view={opened && !off ? "detail" : "list"}
         onBack={() => setOpened(undefined)}
         listWidth="clamp(18rem,40%,26rem)"
@@ -163,7 +171,7 @@ export default function Page() {
           </div>
         }
         detail={
-          <div className="grid max-w-180 min-w-0 gap-4 px-6 pt-5 pb-10">
+          <div className="grid max-w-180 min-w-0 gap-4 px-6 pt-5 pb-10 max-md:px-4">
             {current && !off ? (
               <>
                 {current.image ? (

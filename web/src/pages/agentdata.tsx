@@ -3,7 +3,6 @@ import {
   DataDropTarget,
   DatabaseStack,
   DatabaseStackGrid,
-  DataGrid,
   Empty,
   FileTabs,
   Input,
@@ -47,6 +46,8 @@ import { type MessageKey, t } from "../i18n"
 import { errorText } from "../lib/act"
 import { bytes, dateTime } from "../lib/format"
 import { held, useHeld } from "../lib/held"
+import { RowGrid } from "../lib/row-grid"
+import { useNarrow } from "../lib/use-narrow"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
 import {
@@ -364,7 +365,7 @@ function SqlView({ owner, file, onChanged }: { owner: OwnerInfo; file: string; o
       )}
       {result && (
         <div className="squircle min-h-60 min-w-0 overflow-hidden rounded-xl border border-border bg-surface">
-          <DataGrid
+          <RowGrid
             {...kitProps.dataGrid}
             label={t("agentdata.result")}
             columns={resultColumns(result.names, result.rows)}
@@ -447,7 +448,7 @@ function Browser({
           />
         </div>
       ) : table ? (
-        <DataGrid
+        <RowGrid
           {...kitProps.dataGrid}
           className="min-h-0 flex-1"
           label={t("agentdata.rows", { table: table.name })}
@@ -468,6 +469,7 @@ function Browser({
 }
 
 export default function AgentDataPage() {
+  const narrow = useNarrow()
   const owners = useQuery("agentdata-owners", () => agentdataOwners(), 30_000)
   const tasks = useQuery("tasks", () => tasksList())
   const [query, setQuery] = useState("")
@@ -620,12 +622,22 @@ export default function AgentDataPage() {
         ) : undefined
       }
       inspectorLabel={t("agent.data.access.title")}
+      inside={
+        selected && owner
+          ? {
+              id: ownerKey(owner),
+              title: name,
+              onBack: () => setSelected(undefined),
+              backLabel: t("agentdata.back"),
+            }
+          : undefined
+      }
     >
       <PhoneLayout
         {...kitProps.phoneLayout}
         view={selected || (!owner && !owners.loading) ? "detail" : "list"}
         onBack={() => setSelected(undefined)}
-        detailHeader={owner !== undefined}
+        detailHeader={owner !== undefined && !narrow}
         listWidth="min(18.75rem,40%)"
         listLabel={t("agent.data.filter.label")}
         detailLabel={name || t("agentdata.empty.title")}

@@ -5,7 +5,6 @@ import {
   CopyButton,
   DatabaseStack,
   DatabaseStackGrid,
-  DataGrid,
   Empty,
   FileTabs,
   Input,
@@ -46,6 +45,8 @@ import { download } from "../lib/download"
 import { bytes } from "../lib/format"
 import { held, useHeld } from "../lib/held"
 import { useLocation } from "../lib/router"
+import { RowGrid } from "../lib/row-grid"
+import { useNarrow } from "../lib/use-narrow"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
 import { columnsOf, resultColumns, toRows } from "./agentdata-model"
@@ -258,7 +259,7 @@ function SqlView({ stack, db }: { stack: Stack; db: AppsDataDatabase }) {
       />
       {result && (
         <Panel padding="none" className="min-h-60 overflow-hidden">
-          <DataGrid
+          <RowGrid
             {...kitProps.dataGrid}
             label={t("data.result.label")}
             columns={refineColumns(resultColumns(result.names, result.rows), result.rows)}
@@ -301,6 +302,7 @@ function Workspace({
   onFile,
   fallback,
 }: WorkspaceProps) {
+  const narrow = useNarrow()
   const userParam = stack && stack.user > 0 ? { user: stack.user } : {}
   const base = stack && db ? `${stack.key}/${db.path}` : ""
   const tables = useQuery(`appsdata-tables:${base}:${online}`, () =>
@@ -348,7 +350,7 @@ function Workspace({
   else if (tables.error && !tables.data) content = <LoadError {...kitProps.loadError} onRetry={tables.reload} />
   else if (tables.loading && !tables.data)
     content = (
-      <DataGrid
+      <RowGrid
         {...kitProps.dataGrid}
         className="min-h-0 flex-1"
         label={t("data.tables.label")}
@@ -392,7 +394,7 @@ function Workspace({
             />
           </div>
         ) : table ? (
-          <DataGrid
+          <RowGrid
             {...kitProps.dataGrid}
             className="min-h-0 flex-1"
             label={t("data.grid.label", { table: table.name })}
@@ -446,12 +448,15 @@ function Workspace({
         ) : undefined
       }
       inspectorLabel={t("data.page.inspectorLabel")}
+      inside={
+        named && stack ? { id: stack.key, title: appName(stack.app), onBack, backLabel: t("appsdata.back") } : undefined
+      }
     >
       <PhoneLayout
         {...kitProps.phoneLayout}
         view={named ? "detail" : "list"}
         onBack={onBack}
-        detailHeader={stack !== undefined}
+        detailHeader={stack !== undefined && !narrow}
         listWidth="min(18.75rem,40%)"
         listLabel={t("data.filter.label")}
         detailLabel={stack ? appName(stack.app) : t("appsdata.empty.title")}
