@@ -3,6 +3,7 @@ package asks
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/popcan-app/popcan/internal/agentpolicy"
@@ -170,11 +171,11 @@ func TestWhatTheRulesComeTo(t *testing.T) {
 		}
 		return AppRule{}
 	}
-	if r := line(Pay); r.Effective != AskMe || r.Why != WhyDefault || r.Complete || len(r.Gaps) != 1 {
+	if r := line(Pay); r.Effective != AskMe || r.Why != WhyDefault || r.Complete || len(r.Gaps) != 1 || slices.Contains(r.Choices, Allow) {
 		t.Fatalf("%+v", r)
 	}
 	*e.policy = pays(*asksFirst(), 5, 50)
-	if r := line(Pay); r.Effective != Allow || r.Why != WhyLimits {
+	if r := line(Pay); r.Effective != Allow || r.Why != WhyLimits || !slices.Contains(r.Choices, Allow) {
 		t.Fatalf("%+v", r)
 	}
 	if r := line(Open); r.Effective != Allow || !r.Complete || r.Why != WhyDefault {

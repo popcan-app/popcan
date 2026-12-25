@@ -26,7 +26,7 @@ import { kitProps } from "../../i18n/kit.gen"
 import { navigate } from "../../lib/router"
 import { useQuery } from "../../lib/use-query"
 import { PermissionRows, SpecialAccessGroup } from "../app-settings"
-import { appPath, errorText, phoneTrouble, ruleText } from "../apps-model"
+import { appPath, errorText, phoneTrouble, ruleText, shownRule } from "../apps-model"
 import { AppCaptureRow } from "../internet/app-capture-row"
 import { AppTrafficRow } from "../internet/app-traffic-row"
 import { routingLink } from "../internet/route-model"
@@ -74,7 +74,7 @@ function AgentRules({ app, stamp }: { app: string; stamp: unknown }) {
                   </span>
                 ))}
                 levels={LEVELS.filter((l) => r.choices.includes(l))}
-                value={r.level || r.effective}
+                value={shownRule(r)}
                 inherited={r.level === ""}
                 onValueChange={(level) => set(r.act, level)}
                 onReset={r.level === "" ? undefined : () => set(r.act, "")}

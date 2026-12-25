@@ -164,7 +164,7 @@ type AppRule struct {
 	Level     Level    `json:"level" enum:",allow,ask,never" doc:"The owner's rule for this app; empty follows the server's settings"`
 	Effective Level    `json:"effective" enum:"allow,ask,never" doc:"What happens now, with the server's settings counted in"`
 	Why       string   `json:"why" enum:"app,default,limits" doc:"What decided: the app's rule, the owner's answers for the whole server, or the limits of payments"`
-	Choices   []Level  `json:"choices" doc:"The levels that can be set"`
+	Choices   []Level  `json:"choices" doc:"The levels worth offering; allow is missing where the server's settings are stricter, since a rule only narrows them"`
 	Complete  bool     `json:"complete" doc:"Popcan recognises every such step. False means an agent can still do it by tapping the app's own buttons, which Popcan cannot tell apart"`
 	Covers    []string `json:"covers" doc:"Where the rule holds: app-use is every launch, tap, text, screen and data read; skill-functions are functions that say they send, pay or delete; clear-data is an agent's command that deletes the app's data"`
 	Gaps      []string `json:"gaps" doc:"What the rule does not see: taps are raw taps of an agent on the app's screen"`
@@ -182,7 +182,7 @@ func (s *Service) AppRules(ctx context.Context, app string) ([]AppRule, error) {
 				return nil, ErrStorage
 			}
 		}
-		r := AppRule{Act: act, Level: l, Effective: l, Why: WhyApp, Choices: []Level{Default, Allow, AskMe, Never}, Covers: []string{"skill-functions"}, Gaps: []string{GapTaps}}
+		r := AppRule{Act: act, Level: l, Effective: l, Why: WhyApp, Choices: []Level{Default, AskMe, Never}, Covers: []string{"skill-functions"}, Gaps: []string{GapTaps}}
 		switch act {
 		case Open:
 			r.Complete, r.Covers, r.Gaps = true, []string{"app-use"}, []string{}
@@ -190,6 +190,9 @@ func (s *Service) AppRules(ctx context.Context, app string) ([]AppRule, error) {
 			r.Covers = append(r.Covers, "clear-data")
 		}
 		server := map[agentpolicy.Level]Level{agentpolicy.Go: Allow, agentpolicy.AskOwner: AskMe, agentpolicy.Refuse: Never}[p.Decide(act.question())]
+		if server == Allow {
+			r.Choices = []Level{Default, Allow, AskMe, Never}
+		}
 		if l == Default || server.strict() > l.strict() {
 			r.Effective, r.Why = server, WhyDefault
 		}

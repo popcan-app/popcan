@@ -560,11 +560,15 @@ const ACTS: Record<AppRule["act"], { label: MessageKey; description: MessageKey 
 
 export function ruleText(r: AppRule): { label: string; lines: string[] } {
   const lines = [t(ACTS[r.act].description)]
-  if (r.level === "allow" && r.effective !== "allow") lines.push(t("apps.rules.stricter"))
+  if (r.level !== "" && r.level !== r.effective) lines.push(t("apps.rules.stricter"))
   if (r.why === "limits") lines.push(t("apps.rules.limits"))
   if (!r.complete && r.effective !== "allow")
     lines.push(t(r.effective === "never" ? "apps.rules.neverGap" : "apps.rules.askGap"))
   return { label: t(ACTS[r.act].label), lines }
+}
+
+export function shownRule(r: AppRule): AppRule["effective"] {
+  return r.level !== "" && r.choices.includes(r.level) ? r.level : r.effective
 }
 
 export function rulesLine(rules: readonly AppRule[]): string {

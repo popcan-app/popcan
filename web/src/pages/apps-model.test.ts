@@ -36,6 +36,7 @@ import {
   readAll,
   rulesLine,
   ruleText,
+  shownRule,
   runSteps,
   screenState,
   senderApp,
@@ -322,8 +323,10 @@ test("only approved functions of this app's skills are offered", () => {
 test("rules say what Popcan cannot see", () => {
   expect(ruleText(rule({})).lines.join(" ")).toContain("are not recognised")
   expect(ruleText(rule({ complete: true })).lines).toHaveLength(1)
-  expect(ruleText(rule({ effective: "allow", why: "limits" })).lines).toHaveLength(2)
+  expect(ruleText(rule({ level: "", effective: "allow", why: "limits" })).lines).toHaveLength(2)
   expect(ruleText(rule({ level: "allow", effective: "ask", why: "default" })).lines).toHaveLength(3)
+  expect(shownRule(rule({ level: "allow", effective: "ask", choices: ["", "ask", "never"] }))).toBe("ask")
+  expect(shownRule(rule({ level: "ask", effective: "never" }))).toBe("ask")
   expect(rulesLine([rule({ act: "open" })])).toBe("Agents can't open this app")
   expect(rulesLine([rule({ effective: "ask" })])).toBe("Agents pay only with your yes")
   expect(rulesLine([rule({})])).toBe("Agents never pay here")
