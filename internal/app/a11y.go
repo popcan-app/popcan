@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agenttools"
@@ -20,6 +21,7 @@ import (
 const (
 	a11ySyncEvery  = 30 * time.Second
 	readingSettles = 3 * time.Second
+	readingRests   = 30 * time.Second
 )
 
 func (a *App) a11yOptions(o *devicesapi.Options) {
@@ -74,6 +76,14 @@ type a11ySync struct {
 	mu   sync.Mutex
 	on   *deviceapi.Client
 	last string
+	// mute is the phone that did not answer in time; calls of the owner do not wait for it again for readingRests.
+	mute atomic.Pointer[mutePhone]
+	wait time.Duration
+}
+
+type mutePhone struct {
+	c     *deviceapi.Client
+	until time.Time
 }
 
 // phoneAs marks the calls of anyone but the owner's own session as an agent's: a token is one, whichever door it uses.
@@ -165,7 +175,16 @@ func (y *a11ySync) settle(ctx context.Context, c *deviceapi.Client) {
 	if !c.Hello().Has(deviceapi.FeatureA11yMode) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(ctx, readingSettles)
+	if m := y.mute.Load(); m != nil && m.c == c && time.Now().Before(m.until) {
+		return
+	}
+	call := ctx
+	ctx, cancel := context.WithTimeout(ctx, cmp.Or(y.wait, readingSettles))
+	defer func() {
+		if ctx.Err() == context.DeadlineExceeded && call.Err() == nil {
+			y.mute.Store(&mutePhone{c: c, until: time.Now().Add(readingRests)})
+		}
+	}()
 	if y.mu.TryLock() {
 		defer cancel()
 		defer y.mu.Unlock()
@@ -197,5 +216,6 @@ func (y *a11ySync) tell(ctx context.Context, c *deviceapi.Client) error {
 		return err
 	}
 	y.on, y.last = c, key
+	y.mute.Store(nil)
 	return nil
 }
