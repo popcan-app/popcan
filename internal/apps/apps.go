@@ -421,6 +421,9 @@ func (l live) row(f db.AppFace, base db.AppFace) AppRow {
 	}
 	r.Unread = l.unread[f.App]
 	if f.App == base.App {
+		if f.App != f.Package {
+			r.Unread += l.unread[f.Package]
+		}
 		if u, ok := l.updates[f.Package]; ok && u.VersionCode > f.VersionCode {
 			r.Update = &u
 		}
