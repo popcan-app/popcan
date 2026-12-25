@@ -208,3 +208,26 @@ func TestMaskLongSecretIsQuick(t *testing.T) {
 		t.Fatalf("took %s", d)
 	}
 }
+
+func TestMaskKeepsAWordThatOnlyBeginsLikeASecret(t *testing.T) {
+	t.Parallel()
+	m, _ := maskOf("garden-lamp-42", "kd72jfQx01mz", "correcthorse1")
+	for in, want := range map[string]string{
+		`{"modules":["trial-garden"]}`:         `{"modules":["trial-garden"]}`,
+		"trial-garden":                         "trial-garden",
+		`{"text":"{\"name\":\"garden\"}"}`:     `{"text":"{\"name\":\"garden\"}"}`,
+		"garden…":                              Hidden + "…",
+		"the garden...":                        "the " + Hidden + "...",
+		"garden\n[truncated]":                  Hidden + "\n[truncated]",
+		"garden-":                              Hidden,
+		`["garden-la"]`:                        `["` + Hidden + `"]`,
+		`["kd72jf"]`:                           `["` + Hidden + `"]`,
+		`["correcthorse"]`:                     `["` + Hidden + `"]`,
+		"garden-lamp-42":                       Hidden,
+		"the garden is green, garden-lamp-42.": "the garden is green, " + Hidden + ".",
+	} {
+		if got := m.Text(in); got != want {
+			t.Errorf("%s: %s", in, got)
+		}
+	}
+}

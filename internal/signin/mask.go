@@ -233,7 +233,14 @@ func (m *Mask) Start(s string) string {
 	return m.Text(s)
 }
 
-// hideCut hides the start of a secret that a length limit cut off. The name of a JSON field is not cut off.
+// plainWord says that the first n bytes of a secret are letters and at most half of it. Where nothing marks a cut, that is
+// an ordinary word far more often than a cut secret, and it gives little of one away.
+func plainWord(f string, n int) bool {
+	return 2*n <= len(f) && strings.IndexFunc(f[:n], func(r rune) bool { return (r|0x20) < 'a' || (r|0x20) > 'z' }) < 0
+}
+
+// hideCut hides the start of a secret that a length limit cut off. The name of a JSON field is not cut off, and neither
+// is a plain word at the end of a text.
 func hideCut(s, f string) string {
 	if len(f) <= minCut {
 		return s
@@ -250,7 +257,9 @@ func hideCut(s, f string) string {
 		}
 		rest := s[i+n:]
 		marked := slices.ContainsFunc(cutMarks, func(mark string) bool { return strings.HasPrefix(rest, mark) })
-		if name := strings.HasPrefix(strings.TrimLeft(rest, `\`), `":`); rest == "" || marked && !name {
+		quoted := rest == "" || rest[0] == '"' || rest[0] == '\\'
+		word := quoted && plainWord(f, n)
+		if name := strings.HasPrefix(strings.TrimLeft(rest, `\`), `":`); !word && (rest == "" || marked && !name) {
 			b.WriteString(s[:i] + Hidden)
 			s = rest
 		} else {
