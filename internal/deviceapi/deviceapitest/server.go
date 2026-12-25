@@ -347,7 +347,7 @@ func (s *Server) Serve(rwc io.ReadWriteCloser) {
 	if err != nil {
 		return
 	}
-	br := bufio.NewReaderSize(rwc, 1<<20)
+	br := bufio.NewReader(rwc)
 	for {
 		line, err := br.ReadBytes('\n')
 		if err != nil {
