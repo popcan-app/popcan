@@ -2410,6 +2410,7 @@ const messages: Messages = {
   "devices.sound.failed": "The sound stream stopped.",
   "devices.sound.unsupported": "This phone can't play its sound here yet.",
   "devices.stage.createDisplay": "Open another screen",
+  "devices.stage.reduced": "Slow connection: the picture is less sharp for now.",
   "devices.stage.takeOver": "Take over",
   "devices.stage.unsupported": "This phone can't show its main screen here yet.",
   "devices.status.connecting": "Connecting",

@@ -542,6 +542,7 @@ export function ScreenPage({
       )}
       <Page>
         <ErrorLine text={error ?? soundProblem ?? prefsError} />
+        {stream.reduced ? <Callout tone="neutral" title={t("devices.stage.reduced")} /> : null}
         {view === "text" ? null : <HelperBanner />}
         {view === "text" ? null : hearing}
         {live ? (

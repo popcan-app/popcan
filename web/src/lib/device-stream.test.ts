@@ -1,11 +1,18 @@
 import { expect, test } from "bun:test"
-import { gesture, keyInput, parseNotice, pickMode, streamPath, toDevice } from "./device-stream"
+import { gesture, keyInput, markAnswer, parseNotice, pickMode, streamPath, toDevice } from "./device-stream"
 
 test("pickMode uses H.264 only with the screen feature and WebCodecs, and falls back", () => {
   expect(pickMode(true, true, false)).toBe("video")
   expect(pickMode(false, true, false)).toBe("jpeg")
   expect(pickMode(true, false, false)).toBe("jpeg")
   expect(pickMode(true, true, true)).toBe("jpeg")
+})
+
+test("a mark goes back as it came, and nothing else does", () => {
+  expect(markAnswer(parseNotice('{"type":"mark","id":7}'))).toBe('{"type":"mark","id":7}')
+  expect(markAnswer(parseNotice('{"type":"mark","id":7,"code":"x"}'))).toBe('{"type":"mark","id":7}')
+  for (const m of ['{"type":"mark"}', '{"type":"mark","id":"7"}', '{"type":"size","id":7}', "mark"])
+    expect(markAnswer(parseNotice(m))).toBeNull()
 })
 
 test("streamPath picks the endpoint for the display", () => {

@@ -85,6 +85,8 @@ interface Notice {
   width?: number
   height?: number
   code?: string
+  id?: number
+  reduced?: boolean
 }
 
 export function parseNotice(data: string): Notice | null {
@@ -97,6 +99,11 @@ export function parseNotice(data: string): Notice | null {
   }
 }
 
+/** What goes back at once, so that the server knows how late the frames before it were. */
+export function markAnswer(n: Notice | null): string | null {
+  return n?.type === "mark" && typeof n.id === "number" ? JSON.stringify({ type: "mark", id: n.id }) : null
+}
+
 export type StreamMode = "video" | "jpeg"
 
 export interface DeviceStream {
@@ -104,6 +111,8 @@ export interface DeviceStream {
   size: Size | undefined
   status: StreamStatus
   mode: StreamMode
+  /** The connection does not carry the chosen quality. */
+  reduced: boolean
   canvas: (el: HTMLCanvasElement | null) => void
   /** Answers whether there was an open stream to send it over. */
   send: (input: StreamInput) => boolean
@@ -155,6 +164,7 @@ export function useDeviceStream(
   const [frame, setFrame] = useState<string>()
   const [size, setSize] = useState<Size>()
   const [status, setStatus] = useState<StreamStatus>("connecting")
+  const [reduced, setReduced] = useState(false)
   const [fellBack, setFellBack] = useState<number>()
   const ws = useRef<WebSocket | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -167,6 +177,7 @@ export function useDeviceStream(
     setStatus("connecting")
     setFrame(undefined)
     setSize(undefined)
+    setReduced(false)
   }
   useEffect(() => {
     if (!url) return () => undefined
@@ -188,6 +199,12 @@ export function useDeviceStream(
       sock.addEventListener("message", (ev: MessageEvent<Blob | ArrayBuffer | string>) => {
         if (typeof ev.data === "string") {
           const n = parseNotice(ev.data)
+          const answer = markAnswer(n)
+          if (answer !== null) {
+            if (sock.readyState === WebSocket.OPEN) sock.send(answer)
+            return
+          }
+          if (n?.type === "quality") setReduced(n.reduced === true)
           if (n?.type === "size" && n.width && n.height) setSize({ width: n.width, height: n.height })
           if (n?.type === "video") {
             player?.close()
@@ -199,6 +216,7 @@ export function useDeviceStream(
               fatal: fallBack,
             })
             attempt = 0
+            setReduced(false)
             setStatus("live")
           }
           if (n?.type === "error" && n.code === "unsupported") {
@@ -255,6 +273,7 @@ export function useDeviceStream(
     size,
     status: url ? status : enabled ? "connecting" : "closed",
     mode,
+    reduced: status === "live" && reduced,
     canvas,
     send,
   }

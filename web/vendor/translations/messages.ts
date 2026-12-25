@@ -2425,6 +2425,7 @@ export type MessageKey =
   | "devices.sound.failed"
   | "devices.sound.unsupported"
   | "devices.stage.createDisplay"
+  | "devices.stage.reduced"
   | "devices.stage.takeOver"
   | "devices.stage.unsupported"
   | "devices.status.connecting"
