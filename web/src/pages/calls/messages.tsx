@@ -47,6 +47,7 @@ import { kitProps } from "../../i18n/kit.gen"
 import { copy, errorText } from "../../lib/act"
 import { when } from "../../lib/format"
 import { navigate } from "../../lib/router"
+import { useKeptText } from "../../lib/kept-text"
 import { useNow } from "../../lib/use-now"
 import { useQuery } from "../../lib/use-query"
 import { usePhone } from "../../shell/phone"
@@ -126,7 +127,7 @@ function ThreadView({
         seen.current = before
       })
   }, [id, shownThread])
-  const [draft, setDraft] = useState("")
+  const [draft, setDraft] = useKeptText(`talk:${id}`)
   const [sending, setSending] = useState(false)
   const [drafting, setDrafting] = useState(false)
   const [error, setError] = useState<string>()

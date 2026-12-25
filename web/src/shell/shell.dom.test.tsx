@@ -87,7 +87,7 @@ async function answer(input: RequestInfo | URL, init?: RequestInit): Promise<Res
   const path = url.pathname.replace("/api/v1/", "")
   if (path === "session")
     return json({ signedIn: true, hasOwner: true, hasPassword: true, passkeys: 1, name: "Ada", expires: 4e9 })
-  if (path === "agreements") return json({ pending: false, documents: [] })
+  if (path === "agreements") return json({ services: [], consents: [], pending: false, leftover: false })
   if (path === "shell") return down ? json({ detail: "down" }, 503) : json(status)
   if (path === "inbox") return json({ items: [asked], counts: { needs: 2, unread: 4 } })
   if (path === "inbox/n1") return json({ ...asked, status: decided ? "allowed" : "pending" })

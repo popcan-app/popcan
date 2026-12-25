@@ -2,13 +2,14 @@ import { expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
 import type { AgreementView } from "../api/api.gen"
 import { ApiError } from "../api/request"
+import en from "../../vendor/translations/locales/en"
 import { t } from "../i18n"
 import {
   arrived,
-  asked,
-  choices,
+  changedServices,
+  choiceOf,
+  CONSENTS,
   decideError,
-  isAgain,
   isStale,
   mustRead,
   nameOfService,
@@ -28,18 +29,15 @@ const view = (over: Partial<AgreementView> = {}): AgreementView => ({
 })
 const store = view({ service: "store", text: "storeV1" })
 
-test("the gate marks both on and takes a switched off one as an answer", () => {
-  const list = asked({ services: [view(), store], consents: [], pending: true, leftover: false })
-  expect(choices(list, new Set())).toEqual([
-    { service: "microg", on: true, version: 1 },
-    { service: "store", on: true, version: 1 },
-  ])
-  expect(choices(list, new Set(["microg"]))[0]).toEqual({ service: "microg", on: false })
-  expect(asked({ services: [view({ pending: false }), store], consents: [], pending: true, leftover: false })).toEqual([
-    store,
-  ])
-  expect(isAgain(list)).toBe(false)
-  expect(isAgain([view({ version: 2, acceptedVersion: 1 })])).toBe(true)
+const of = (...services: AgreementView[]) => changedServices({ services, consents: [], pending: true, leftover: false })
+
+test("only a service whose accepted text was replaced asks again", () => {
+  const changed = view({ version: 2, acceptedVersion: 1 })
+  expect(of(view(), store)).toEqual([])
+  expect(of(changed, store)).toEqual([changed])
+  expect(of({ ...changed, pending: false })).toEqual([])
+  expect(choiceOf(changed, true)).toEqual({ service: "microg", on: true, version: 2 })
+  expect(choiceOf(changed, false)).toEqual({ service: "microg", on: false })
 })
 
 test("nothing is accepted without its words", () => {
@@ -52,6 +50,7 @@ test("nothing is accepted without its words", () => {
   const named = [...go.matchAll(/{Service: .*Text: "(\w+)"/g)].map((m) => m[1] ?? "")
   expect(named.length).toBe(2)
   for (const text of named) expect(textOf({ text })).toBeDefined()
+  for (const [id, text] of Object.entries(CONSENTS)) expect(go).toMatch(new RegExp(`{ID: ${id}, .*"${text}"`, "i"))
   expect(mustRead(view({ version: 2, acceptedVersion: 1 }))).toBe(true)
   expect(mustRead(view({ acceptedVersion: 1 }))).toBe(false)
 })
@@ -61,12 +60,22 @@ const hash = (id: string) => {
   return Bun.SHA256.hash([w.does, w.sends, w.note].map((k) => t(k)).join("\n"), "hex").slice(0, 16)
 }
 
+const words = (id: string) =>
+  Object.entries(en)
+    .filter(([k]) => k.startsWith(`agreements.${id}.`) && !k.endsWith(".source"))
+    .map(([, v]) => v)
+    .join("\n")
+
 // An accepted text must stay the text the owner read. A change of meaning is a new version with a new id; only then add here.
 test("the words of a version do not change", () => {
   expect(Object.fromEntries(Object.keys(TEXTS).map((id) => [id, hash(id)]))).toEqual({
     microgV1: "b716666cdb0d6d95",
     storeV1: "e83ca06e39a0ebac",
   })
+  expect(Object.values(CONSENTS).map((id) => Bun.SHA256.hash(words(id), "hex").slice(0, 16))).toEqual([
+    "9a863dee29c1cb43",
+    "84d2ef921c0b950d",
+  ])
   for (const w of Object.values(TEXTS)) expect(t(w.note)).toContain("not affiliated with Google")
 })
 

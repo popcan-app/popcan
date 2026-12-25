@@ -1,16 +1,70 @@
-import { Button, Dialog, DialogContent, Field, Input } from "@popcan/ui"
-import { useState } from "react"
-import { passkeySignInBegin, passkeySignInFinish, signIn } from "../api/api.gen"
+import { ConfirmItsYou, Dialog, DialogContent } from "@popcan/ui"
+import { useEffect, useRef, useState } from "react"
+import { signIn } from "../api/api.gen"
+import { minutesToWait } from "../api/problem"
 import { ApiError } from "../api/request"
+import { signInWithPasskey } from "../auth/passkey"
 import { t } from "../i18n"
-import { formText } from "../lib/form"
-import { getPasskey, passkeysAvailable } from "../lib/webauthn"
 import { kitProps } from "../i18n/kit.gen"
+import { dismissed, passkeysAvailable } from "../lib/webauthn"
 
 export function needsReauth(e: unknown): boolean {
   return e instanceof ApiError && e.status === 428
 }
 
+function failed(e: unknown, way: "passkey" | "password"): string {
+  if (e instanceof ApiError && e.status === 429)
+    return t(passkeysAvailable() ? "auth.confirm.pausedPasskey" : "auth.confirm.paused", { minutes: minutesToWait(e) })
+  if (e instanceof ApiError && e.status === 401)
+    return t(way === "passkey" ? "auth.error.passkeyRefused" : "auth.error.wrongPassword")
+  return t("auth.error.generic")
+}
+
+function Ask({ onCancel, onDone }: { onCancel: () => void; onDone: () => void }) {
+  const canPasskey = passkeysAvailable()
+  const [method, setMethod] = useState<"passkey" | "password">(canPasskey ? "passkey" : "password")
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string>()
+  const root = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    root.current
+      ?.querySelector<HTMLElement>(method === "password" ? "input" : "[data-slot=confirm-its-you-passkey]")
+      ?.focus({ preventScroll: true })
+  }, [method])
+  const run = (way: "passkey" | "password", ask: () => Promise<unknown>) => {
+    setBusy(true)
+    setError(undefined)
+    ask()
+      .then(onDone)
+      .catch((e: unknown) => {
+        setError(dismissed(e) ? t("auth.error.passkeyStopped") : failed(e, way))
+      })
+      .finally(() => setBusy(false))
+  }
+  return (
+    <div ref={root}>
+      <ConfirmItsYou
+        {...kitProps.confirmItsYou}
+        usePasswordLabel={t("ui.confirmItsYou.usePasswordLabel")}
+        usePasskeyLabel={t("ui.confirmItsYou.usePasskeyLabel")}
+        className="pt-3 **:data-[slot=button]:max-md:min-h-11"
+        method={method}
+        onMethodChange={(next) => {
+          setMethod(next)
+          setError(undefined)
+        }}
+        pending={busy}
+        error={error}
+        passkeyLabel={busy ? t("auth.confirm.waiting") : kitProps.confirmItsYou.passkeyLabel}
+        onPasskey={canPasskey ? () => run("passkey", signInWithPasskey) : undefined}
+        onPasswordSubmit={(password) => run("password", () => signIn({ password }))}
+        onCancel={onCancel}
+      />
+    </div>
+  )
+}
+
+/** Asks who is there again before something that needs a recent sign-in. */
 export function Reauth({
   open,
   onOpenChange,
@@ -20,57 +74,21 @@ export function Reauth({
   onOpenChange: (open: boolean) => void
   onDone: () => void
 }) {
-  const [error, setError] = useState<string>()
-  const [busy, setBusy] = useState(false)
-  const done = () => {
-    setBusy(false)
-    onOpenChange(false)
-    onDone()
-  }
-  const fail = () => {
-    setBusy(false)
-    setError(t("app.reauth.failed"))
-  }
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         {...kitProps.dialogContent}
-        title={t("app.reauth.title")}
-        description={t("app.reauth.description")}
-        footer={
-          passkeysAvailable() ? (
-            <Button
-              disabled={busy}
-              onClick={() => {
-                setBusy(true)
-                passkeySignInBegin()
-                  .then(async (b) =>
-                    passkeySignInFinish({ ceremony: b.ceremony, response: await getPasskey(b.options) }),
-                  )
-                  .then(done, fail)
-              }}
-            >
-              {t("app.reauth.passkey")}
-            </Button>
-          ) : undefined
-        }
+        size="sm"
+        title={t("auth.confirm.title")}
+        description={t("auth.confirm.text")}
       >
-        <form
-          className="grid gap-3"
-          onSubmit={(e) => {
-            e.preventDefault()
-            const password = formText(e.currentTarget, "password")
-            setBusy(true)
-            signIn({ password }).then(done, fail)
+        <Ask
+          onCancel={() => onOpenChange(false)}
+          onDone={() => {
+            onOpenChange(false)
+            onDone()
           }}
-        >
-          <Field label={t("auth.field.password")} error={error}>
-            <Input name="password" type="password" autoComplete="current-password" required />
-          </Field>
-          <Button type="submit" variant="primary" disabled={busy}>
-            {t("app.reauth.confirm")}
-          </Button>
-        </form>
+        />
       </DialogContent>
     </Dialog>
   )

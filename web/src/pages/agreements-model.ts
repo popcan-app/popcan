@@ -6,7 +6,7 @@ import { errorText } from "../lib/act"
 type ServiceID = AgreementView["service"]
 
 const NAMES: Record<ServiceID, MessageKey> = {
-  microg: "agreements.service.microg",
+  microg: "agreements.service.google",
   store: "agreements.service.store",
 }
 
@@ -14,6 +14,7 @@ export interface AgreementText {
   does: MessageKey
   sends: MessageKey
   note: MessageKey
+  say: MessageKey
 }
 
 /** The words of every agreement by the id the server names. A changed meaning is a new id, never a new wording here. */
@@ -22,9 +23,18 @@ export const TEXTS: Readonly<Record<string, AgreementText>> = {
     does: "agreements.microgV1.does",
     sends: "agreements.microgV1.sends",
     note: "agreements.microgV1.note",
+    say: "agreements.microgV1.say",
   },
-  storeV1: { does: "agreements.storeV1.does", sends: "agreements.storeV1.sends", note: "agreements.storeV1.note" },
+  storeV1: {
+    does: "agreements.storeV1.does",
+    sends: "agreements.storeV1.sends",
+    note: "agreements.storeV1.note",
+    say: "agreements.storeV1.say",
+  },
 }
+
+/** The consents this page has the words of. A changed meaning is a new id. */
+export const CONSENTS = { apps: "appsV1", stash: "stashV1" } as const
 
 export const nameOfService = (s: ServiceID): string => t(NAMES[s])
 
@@ -33,18 +43,14 @@ export function textOf(v: Pick<AgreementView, "text">): AgreementText | undefine
   return Object.hasOwn(TEXTS, v.text) ? TEXTS[v.text] : undefined
 }
 
-export function asked(o: AgreementOverview): AgreementView[] {
-  return o.services.filter((s) => s.pending)
+/** The services whose accepted agreement was replaced: off until the owner answers. One that was never answered belongs to the setup. */
+export function changedServices(o: AgreementOverview): AgreementView[] {
+  return o.services.filter((s) => s.pending && s.acceptedVersion !== undefined)
 }
 
-export const isAgain = (list: readonly AgreementView[]): boolean => list.some((s) => s.acceptedVersion !== undefined)
-
-/** What the gate sends: everything it asked, marked on unless the owner switched it off there. */
-export function choices(list: readonly AgreementView[], off: ReadonlySet<ServiceID>): AgreementChoice[] {
-  return list.map((s) =>
-    off.has(s.service) ? { service: s.service, on: false } : { service: s.service, on: true, version: s.version },
-  )
-}
+/** What the owner's word on one service is sent as. */
+export const choiceOf = (v: Pick<AgreementView, "service" | "version">, on: boolean): AgreementChoice =>
+  on ? { service: v.service, on: true, version: v.version } : { service: v.service, on: false }
 
 /** This tab is older than the server, so it has to load again before the owner can answer. */
 export const isStale = (list: readonly AgreementView[]): boolean => list.some((s) => !textOf(s))

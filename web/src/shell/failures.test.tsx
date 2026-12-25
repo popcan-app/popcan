@@ -1,10 +1,11 @@
 import { afterEach, expect, test } from "bun:test"
 import { renderToStaticMarkup } from "react-dom/server"
 import { ApiError } from "../api/request"
+import { Unreachable } from "../auth/states"
 import { attempt, clearFailure } from "../lib/act"
 import type { Settings } from "../lib/settings"
 import { Choice, Toggle } from "../pages/settings/parts"
-import { FailureLine, PageBoundary, Unreachable } from "./failures"
+import { FailureLine, PageBoundary } from "./failures"
 
 afterEach(clearFailure)
 
@@ -21,7 +22,7 @@ test("a page that breaks leaves a way to load it again", () => {
 test("a server that does not answer at first can be asked again", () => {
   const html = renderToStaticMarkup(<Unreachable onRetry={() => undefined} />)
   expect(html).toContain("Popcan does not answer")
-  expect(html).toMatch(/<button[^>]*>.*Try again/)
+  expect(html).toMatch(/<button[^>]*>.*Try now/)
 })
 
 test("what went wrong is said in a live region that is always there", async () => {

@@ -36,6 +36,7 @@ import { announce } from "../lib/announcer"
 import { ConfirmDelete } from "../lib/confirm-delete"
 import { useDeviceStream } from "../lib/device-stream"
 import { WATCH_FPS } from "../lib/devices-model"
+import { noteText } from "../lib/kept-text"
 import { navigate } from "../lib/router"
 import { useQuery } from "../lib/use-query"
 import { chatEventsPath, useServerEvents } from "../lib/widget-events"
@@ -151,6 +152,7 @@ function useDrafts() {
   const [drafts, setDrafts] = useState(kept)
   const change = (next: (drafts: ChatDrafts) => ChatDrafts) => {
     kept = next(kept)
+    noteText("chats", Object.values(kept).join(""))
     setDrafts(kept)
   }
   return [drafts, change] as const

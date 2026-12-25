@@ -1,11 +1,9 @@
 import { Button, Callout, Empty, IconButton } from "@popcan/ui"
-import { CloudOff, RotateCw, TriangleAlert, X } from "lucide-react"
+import { RotateCw, TriangleAlert, X } from "lucide-react"
 import { Component, useEffect, type ReactNode } from "react"
 import { t } from "../i18n"
 import { clearFailure, useFailure } from "../lib/act"
 import { Reauth } from "./reauth"
-
-const RETRY_MS = 5_000
 
 function Screen({ children, inside = false }: { children: ReactNode; inside?: boolean }) {
   if (inside)
@@ -18,24 +16,6 @@ function Screen({ children, inside = false }: { children: ReactNode; inside?: bo
     <main role="alert" className="grid h-dvh place-items-center p-5">
       {children}
     </main>
-  )
-}
-
-/** Stands in for the panel while its first question to the server has no answer, and asks again by itself. */
-export function Unreachable({ onRetry }: { onRetry: () => void }) {
-  useEffect(() => {
-    const id = setInterval(onRetry, RETRY_MS)
-    return () => clearInterval(id)
-  }, [onRetry])
-  return (
-    <Screen>
-      <Empty
-        icon={<CloudOff />}
-        title={t("app.unreachable.title")}
-        description={t("app.unreachable.text")}
-        action={<Button onClick={onRetry}>{t("common.action.retry")}</Button>}
-      />
-    </Screen>
   )
 }
 

@@ -65,3 +65,30 @@ export async function press(key: string): Promise<void> {
   element.dispatchEvent(new KeyboardEvent("keyup", init))
   await settle()
 }
+
+export const byText = (selector: string, text: string | RegExp): HTMLElement | undefined =>
+  [...document.querySelectorAll<HTMLElement>(selector)].find((e) =>
+    typeof text === "string" ? e.textContent?.trim() === text : text.test(e.textContent ?? ""),
+  )
+
+export const button = (text: string | RegExp): Promise<HTMLElement> =>
+  until(() => byText("button", text), `button ${text}`)
+
+export const heading = (text: string | RegExp): Promise<HTMLElement> => until(() => byText("h1", text), `title ${text}`)
+
+/** Types into a field as a browser does, so that React hears it. */
+export async function type(selector: string, text: string): Promise<void> {
+  const field = await until(() => document.querySelector<HTMLInputElement>(selector), selector)
+  Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value")?.set?.call(field, text)
+  field.dispatchEvent(new Event("input", { bubbles: true }))
+  await settle()
+}
+
+/** The size of the window, for pages that differ by it. */
+export function resize(width: number, height = 800): void {
+  ;(window as unknown as { happyDOM: { setViewport: (v: object) => void } }).happyDOM.setViewport({ width, height })
+}
+
+export function goTo(path: string): void {
+  window.history.replaceState(null, "", path)
+}

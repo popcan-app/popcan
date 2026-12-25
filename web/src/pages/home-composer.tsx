@@ -6,6 +6,7 @@ import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { ErrorLine, errorText } from "../lib/act"
 import { useAttachments } from "../lib/attachments"
+import { noteText } from "../lib/kept-text"
 import { navigate } from "../lib/router"
 import { useQuery } from "../lib/use-query"
 import { addToDraft, chatPick, problemOf, problemPage } from "./agent-model"
@@ -102,6 +103,7 @@ export function TaskComposer({ prompt }: { prompt: string | undefined }) {
   }
   useEffect(() => {
     typed = draft
+    noteText("home", draft)
   }, [draft])
   useEffect(() => {
     if (prompt === undefined) return
