@@ -3,6 +3,10 @@ import { ApiError } from "../api/request"
 import { t } from "../i18n"
 import { permissionsOf } from "./skills-model"
 
+/** Whether visitors of a page can look for free times or book one. */
+export const books = (page: SharedPage): boolean =>
+  page.functions.some((f) => f.needs.some((n) => n === "calendar.free" || n === "calendar.book"))
+
 export type LinkKind = SharedLinkInput["kind"]
 
 /** How many days a link may be asked to work; 0 has no end. */

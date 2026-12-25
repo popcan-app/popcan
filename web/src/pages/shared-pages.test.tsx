@@ -134,3 +134,18 @@ test("the server's codes are told apart", () => {
   expect(failedAs(e, "changed")).toBe(false)
   expect(failedAs(new Error("taken"), "taken")).toBe(false)
 })
+
+const bookingCard = (p: SharedPage, noTimes: boolean) =>
+  renderToStaticMarkup(
+    <SharedPageCard page={p} address noTimes={noTimes} onShare={() => undefined} onChanged={() => undefined} />,
+  )
+
+test("a page for bookings says when its visitors see no free times", () => {
+  const booking = {
+    ...page,
+    functions: [{ name: "free", needs: ["calendar.free"], hosts: [], mutates: false, sends: false }],
+  }
+  expect(bookingCard(booking, true)).toContain("Visitors see no free times")
+  expect(bookingCard(booking, false)).not.toContain("Visitors see no free times")
+  expect(bookingCard(page, true)).not.toContain("Visitors see no free times")
+})

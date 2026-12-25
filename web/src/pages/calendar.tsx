@@ -37,6 +37,7 @@ import {
   calendarDelete,
   calendarImport,
   calendarOpen,
+  calendarPhone,
   calendarRange,
   calendarSources,
   calendarSync,
@@ -55,6 +56,7 @@ import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
 import { kitProps } from "../i18n/kit.gen"
+import { PhoneCalendarList } from "./phone-calendars"
 import { dayDefaults, sourceKey, sourceRows, toDetail, toEvent } from "./calendar-model"
 
 const zone: ZoneOffset = (ms) => -new Date(ms).getTimezoneOffset()
@@ -160,7 +162,9 @@ export default function Page() {
     calendarRange({ from: Math.floor(dayStart(today, zone) / 1000), to: nowSec + 30 * 86400 }),
   )
   const sources = useQuery("calendar-sources", () => calendarSources())
+  const phone = useQuery("calendar-phone", () => calendarPhone())
   const reload = () => {
+    phone.reload()
     range.reload()
     soon.reload()
     sources.reload()
@@ -348,6 +352,7 @@ export default function Page() {
                     {t("calendar.export.button")}
                   </Button>
                 </div>
+                {phone.data ? <PhoneCalendarList phone={phone.data} onChanged={reload} /> : null}
               </div>
             </div>
           </>

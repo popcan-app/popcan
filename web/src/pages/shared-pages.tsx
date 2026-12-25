@@ -22,6 +22,7 @@ import {
 import { TriangleExclamationPoint } from "lucide-react"
 import { useState, type FormEvent } from "react"
 import {
+  calendarPhone,
   sharedPageLinkCreate,
   sharedPageLinkDelete,
   sharedPagePreview,
@@ -38,6 +39,7 @@ import { dateTime } from "../lib/format"
 import { navigate } from "../lib/router"
 import { useQuery } from "../lib/use-query"
 import {
+  books,
   failedAs,
   linkInput,
   LIVES,
@@ -330,11 +332,13 @@ const tones = { private: "neutral", public: "warn", noLink: "neutral" } as const
 export function SharedPageCard({
   page,
   address,
+  noTimes = false,
   onShare,
   onChanged,
 }: {
   page: SharedPage
   address: boolean
+  noTimes?: boolean
   onShare: (publish: boolean) => void
   onChanged: () => void
 }) {
@@ -354,6 +358,18 @@ export function SharedPageCard({
       )}
       {page.changed && page.published && (
         <p className="text-xs text-warn">{t("pages.shared.changed", { time: dateTime(page.published) })}</p>
+      )}
+      {noTimes && books(page) && (
+        <Callout
+          tone="warn"
+          actions={
+            <Button size="sm" onClick={() => navigate("/calendar")}>
+              {t("pages.shared.toCalendar")}
+            </Button>
+          }
+        >
+          {t("pages.shared.noTimes")}
+        </Callout>
       )}
       {page.links.length > 0 && (
         <ul className="grid min-w-0 gap-2">
@@ -399,6 +415,11 @@ export function SharedPageCard({
 /** Pages for visitors. Nothing shows while the workspace has none. */
 export function SharedPagesSection() {
   const q = useQuery("shared-pages", () => sharedPages(), LOOK_MS)
+  const phone = useQuery(
+    `calendar-phone:${String(q.data?.pages.some(books) ?? false)}`,
+    () => (q.data?.pages.some(books) ? calendarPhone() : Promise.resolve(undefined)),
+    LOOK_MS,
+  )
   const [sharing, setSharing] = useState<Sharing>()
   if (!q.data || q.data.pages.length === 0) return null
   const address = !!q.data.address
@@ -424,6 +445,7 @@ export function SharedPagesSection() {
             key={p.name}
             page={p}
             address={address}
+            noTimes={!!phone.data?.gap}
             onShare={(publish) => setSharing({ page: p, publish })}
             onChanged={q.reload}
           />

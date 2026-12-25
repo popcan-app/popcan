@@ -1684,6 +1684,18 @@ export type MessageKey =
   | "calendar.open.noApp"
   | "calendar.page.subtitle"
   | "calendar.page.title"
+  | "calendar.phone.empty"
+  | "calendar.phone.gap.events"
+  | "calendar.phone.gap.off"
+  | "calendar.phone.gap.unread"
+  | "calendar.phone.hint"
+  | "calendar.phone.noTimes.calendars"
+  | "calendar.phone.noTimes.full"
+  | "calendar.phone.noTimes.title"
+  | "calendar.phone.noTimes.unread"
+  | "calendar.phone.noTimes.update"
+  | "calendar.phone.title"
+  | "calendar.phone.use"
   | "calendar.previous"
   | "calendar.sources.emptyDescription"
   | "calendar.sources.emptyTitle"
@@ -3614,6 +3626,7 @@ export type MessageKey =
   | "pages.shared.moved"
   | "pages.shared.newLink"
   | "pages.shared.noAddress"
+  | "pages.shared.noTimes"
   | "pages.shared.preview"
   | "pages.shared.previewBlocked"
   | "pages.shared.previewCalls"
@@ -3627,6 +3640,7 @@ export type MessageKey =
   | "pages.shared.stopAsk"
   | "pages.shared.subtitle"
   | "pages.shared.title"
+  | "pages.shared.toCalendar"
   | "pages.shared.toSettings"
   | "pages.shared.warning.about"
   | "pages.shared.warning.accept"
@@ -7635,6 +7649,7 @@ export interface MessageArgs {
   "calendar.open.asleep": { device: string | number }
   "calendar.open.failed": { device: string | number }
   "calendar.open.noApp": { device: string | number }
+  "calendar.phone.use": { account: string | number; name: string | number }
   "calendar.status": { calendars: number; events: number }
   "callsp.dock.agentSite": { site: string | number }
   "callsp.dock.confirm.premium": { number: string | number }
