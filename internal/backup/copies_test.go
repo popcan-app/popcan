@@ -28,6 +28,7 @@ type handset struct {
 	peers   map[string]*uint32
 	// fail is what goes wrong when a copy is put back, late what comes after a backup.
 	fail, late error
+	unmade     error
 	ordered    []string
 	size       int64
 }
@@ -45,6 +46,8 @@ func (h *handset) write(text string) {
 }
 
 func (h *handset) Size(context.Context) (int64, error) { return h.size, nil }
+
+func (h *handset) Make(context.Context) error { return h.unmade }
 
 func (h *handset) Read(_ context.Context, f func(PhoneData) error) error {
 	h.stops++

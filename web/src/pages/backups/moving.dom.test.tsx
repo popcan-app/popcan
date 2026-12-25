@@ -39,7 +39,7 @@ test("the file is made, loaded once by itself, and the next steps are said", asy
   await until(() => byText("h2", "Take Popcan to another server"), "Take Popcan to another server")
   await click(await button("Download"))
   await until(() => byText("h2", "Making the file"), "Making the file")
-  expect(b.net.sent("POST", "/backups-move")).toEqual([{}])
+  expect(b.net.sent("POST", "/backups-move")).toEqual([{ phone: false }])
   expect(clicked).toEqual([])
   b.finish()
   await until(() => byText("h2", "The file is ready"), "The file is ready")
@@ -48,6 +48,21 @@ test("the file is made, loaded once by itself, and the next steps are said", asy
   expect(document.body.textContent).toContain("podman stop popcan")
   await click(await button("Delete the file here"))
   await until(() => byText("h2", "Take Popcan to another server"), "Take Popcan to another server")
+}, 10_000)
+
+test("the phone goes along unless the owner says otherwise", async () => {
+  const b = open({ move: { state: "none", things: [], offered: ["popcan", "phone"] } })
+  app = mount(
+    <StatusProvider>
+      <MovePage />
+    </StatusProvider>,
+  )
+  await until(() => byText("h2", "Take Popcan to another server"), "Take Popcan to another server")
+  expect(document.body.textContent).toContain("Popcan backs up the phone first")
+  await click(await button("Download"))
+  await until(() => byText("h2", "Making the file"), "Making the file")
+  expect(b.net.sent("POST", "/backups-move")).toEqual([{ phone: true }])
+  b.finish()
 }, 10_000)
 
 test("a place of the old server is used only after a yes", async () => {

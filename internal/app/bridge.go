@@ -386,6 +386,7 @@ type snapshotFleet interface {
 	Get(ctx context.Context) (fleet.Device, error)
 	DataUsage(ctx context.Context) (int64, error)
 	ReadData(ctx context.Context, f func(fleet.PhoneData) error) error
+	Make(ctx context.Context) error
 	EmptySnapshot(ctx context.Context, name string, peer *uint32) (devices.Snapshot, string, error)
 	RestoreSnapshot(ctx context.Context, snap string) error
 	OrderRestore(ctx context.Context, snap string) error
@@ -442,6 +443,8 @@ func (s phoneCopies) Read(ctx context.Context, f func(backup.PhoneData) error) e
 	}
 	return s.back(ctx)
 }
+
+func (s phoneCopies) Make(ctx context.Context) error { return s.m.Make(ctx) }
 
 func (s phoneCopies) Empty(ctx context.Context, name string, peer *uint32) (ref, volume string, err error) {
 	x, volume, err := s.m.EmptySnapshot(ctx, name, peer)

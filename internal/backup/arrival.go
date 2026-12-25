@@ -1,6 +1,7 @@
 package backup
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -71,18 +72,31 @@ type BackupLeftFacts struct {
 	Contents []BackupContent `json:"contents"`
 	Needed   int64           `json:"needed"`
 	Free     int64           `json:"free,omitempty"`
+	Phone    *BackupPhone    `json:"phone,omitempty" doc:"The newest backup of the phone beside it"`
+}
+
+type BackupPhone struct {
+	Made   int64 `json:"made"`
+	Size   int64 `json:"size"`
+	Needed int64 `json:"needed" doc:"What it needs beside needed"`
+	Other  bool  `json:"other,omitempty" doc:"It is of a server with another processor and cannot run here"`
 }
 
 type leftIn struct {
 	BackupLeft
 	area     engine.Area
 	snapshot string
+	// home is the folder of the server in a place, empty for a file.
+	home   string
+	placed bool
+	other  bool
 }
 
 type arrival struct {
 	at     BackupArrival
 	left   []places.Left
 	found  []leftIn
+	phones []leftIn
 	key    string
 	stop   context.CancelFunc
 	done   chan struct{}
@@ -99,6 +113,9 @@ func (p *Popcan) arrivalAt(name ...string) string {
 func (p *Popcan) sweepMoves(ctx context.Context) error {
 	errs := []error{os.RemoveAll(p.at(dirBackups, dirMove))}
 	if _, err := p.q.GetOwner(ctx); err == nil {
+		if err := p.adoptPhone(); err != nil {
+			return errors.Join(append(errs, err)...)
+		}
 		errs = append(errs, os.RemoveAll(p.arrivalAt()))
 	}
 	return errors.Join(errs...)
@@ -295,7 +312,7 @@ func (p *Popcan) arrive(state, back string, change func(*arrival), f func(ctx co
 }
 
 func (p *Popcan) takeFile(at string, own bool) error {
-	return p.arrive("unpacking", "none", func(a *arrival) { a.at.From, a.left, a.found, a.at.Found = "file", nil, nil, nil }, func(ctx context.Context, set func(func(*arrival))) error {
+	return p.arrive("unpacking", "none", func(a *arrival) { a.at.From, a.left, a.found, a.phones, a.at.Found = "file", nil, nil, nil, nil }, func(ctx context.Context, set func(func(*arrival))) error {
 		err := p.unpackFile(ctx, at, func(done, size int64) {
 			pct := int(min(done*100/max(size, 1), 99))
 			set(func(a *arrival) { a.at.Progress = &pct })
@@ -379,16 +396,16 @@ func (p *Popcan) OpenArrival(ctx context.Context, typed string) (BackupArrival, 
 	if s := p.Arrival(ctx).State; s != "locked" && s != "found" {
 		return BackupArrival{}, ErrNotFound
 	}
-	err = p.arrive("opening", "locked", func(a *arrival) { a.found, a.at.Found = nil, nil }, func(ctx context.Context, set func(func(*arrival))) error {
+	err = p.arrive("opening", "locked", func(a *arrival) { a.found, a.phones, a.at.Found = nil, nil, nil }, func(ctx context.Context, set func(func(*arrival))) error {
 		if err := p.whenSwept(ctx); err != nil {
 			return err
 		}
-		found, err := p.openAll(ctx, engine.NewSecret(key))
+		found, phones, err := p.openAll(ctx, engine.NewSecret(key))
 		if err != nil {
 			return err
 		}
 		set(func(a *arrival) {
-			a.key, a.found, a.at.State = key, found, "found"
+			a.key, a.found, a.phones, a.at.State = key, found, phones, "found"
 			for _, x := range found {
 				a.at.Found = append(a.at.Found, x.BackupLeft)
 			}
@@ -411,59 +428,100 @@ func (p *Popcan) whenSwept(ctx context.Context) error {
 	return p.prepare(ctx)
 }
 
-func (p *Popcan) openAll(ctx context.Context, key engine.Secret) ([]leftIn, error) {
+// openAll lists the backups of Popcan the key opens, and those of the phone beside them.
+func (p *Popcan) openAll(ctx context.Context, key engine.Secret) (found, phones []leftIn, err error) {
 	p.mu.Lock()
 	left := p.arrival.left
 	p.mu.Unlock()
-	var areas []leftIn
+	type door struct {
+		area  engine.Area
+		thing string
+		home  string
+	}
+	var doors []door
 	for _, l := range left {
-		for _, thing := range l.Things {
-			if !isPopcan(thing) {
+		for _, name := range l.Things {
+			thing := thingOf(name)
+			if thing == "" {
 				continue
 			}
-			a, err := p.book.AreaLeft(ctx, l.Place, thing, key)
+			a, err := p.book.AreaLeft(ctx, l.Place, name, key)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
-			x := leftIn{area: a}
-			if len(left) > 1 {
-				x.Server = l.Place.Server
-			}
-			areas = append(areas, x)
+			doors = append(doors, door{a, thing, l.Place.Server})
 		}
 	}
 	if len(left) == 0 {
-		areas = append(areas, leftIn{area: engine.Area{Name: "popcan-arrival", Reach: engine.Reach{Folder: p.arrivalAt(dirIn, ThingPopcan)}, Key: key}})
+		for _, thing := range things {
+			if at := p.arrivalAt(dirIn, thing); thing == ThingPopcan || isFolder(at) {
+				doors = append(doors, door{engine.Area{Name: thing + "-arrival", Reach: engine.Reach{Folder: at}, Key: key}, thing, ""})
+			}
+		}
 	}
-	var out []leftIn
 	locked := false
-	for _, x := range areas {
+	for _, x := range doors {
 		snaps, err := p.eng.List(ctx, x.area)
 		p.engine(err)
 		if errors.Is(err, engine.ErrKey) {
-			locked = true
+			locked = locked || x.thing == ThingPopcan
 			continue
 		}
 		if errors.Is(err, engine.ErrNoArea) && len(left) > 0 {
 			continue
 		}
+		if err != nil && x.thing == ThingPhone && ctx.Err() == nil {
+			p.o.Log.WarnContext(ctx, "the backups of the phone there cannot be read", "err", err)
+			continue
+		}
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		for _, s := range snaps {
-			if id, ok := backupOf(s); ok {
-				out = append(out, leftIn{ID: id, Made: s.At.Unix(), Size: s.Size, Server: x.Server, area: x.area, snapshot: s.ID})
+			id, ok := backupOf(s)
+			if !ok {
+				continue
+			}
+			b := leftIn{ID: id, Made: s.At.Unix(), Size: s.Size, area: x.area, snapshot: s.ID, home: x.home, placed: len(left) > 0, other: otherArch(s.Tags)}
+			if len(left) > 1 {
+				b.Server = x.home
+			}
+			if x.thing == ThingPhone {
+				phones = append(phones, b)
+			} else {
+				found = append(found, b)
 			}
 		}
 	}
-	slices.SortStableFunc(out, func(a, b leftIn) int { return int(min(max(b.Made-a.Made, -1), 1)) })
-	switch {
-	case len(out) > 0:
-		return out[:min(len(out), mostLeft)], nil
-	case locked:
-		return nil, engine.ErrKey
+	for _, l := range [][]leftIn{found, phones} {
+		slices.SortStableFunc(l, func(a, b leftIn) int { return cmp.Compare(b.Made, a.Made) })
 	}
-	return nil, errNoneThere
+	switch {
+	case len(found) > 0:
+		return found[:min(len(found), mostLeft)], phones, nil
+	case locked:
+		return nil, nil, engine.ErrKey
+	}
+	return nil, nil, errNoneThere
+}
+
+// phoneBeside is the newest backup of the phone of the same server.
+func (p *Popcan) phoneBeside(x leftIn) (leftIn, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	i := slices.IndexFunc(p.arrival.phones, func(b leftIn) bool { return b.home == x.home })
+	if i < 0 {
+		return leftIn{}, false
+	}
+	return p.arrival.phones[i], true
+}
+
+// phoneNeeds here is for the volume it is unpacked into and for the phone itself, and for the copy of one in a place.
+func (x leftIn) phoneNeeds() int64 {
+	if !x.placed {
+		return 2 * x.Size
+	}
+	return 3 * x.Size
 }
 
 func (p *Popcan) leftBackup(id string) (leftIn, string, error) {
@@ -495,6 +553,9 @@ func (p *Popcan) ShowArrival(ctx context.Context, id string) (BackupLeftFacts, e
 	if m.Created > 0 {
 		out.Made = m.Created / 1000
 	}
+	if ph, ok := p.phoneBeside(x); ok {
+		out.Phone = &BackupPhone{Made: ph.Made, Size: ph.Size, Needed: ph.phoneNeeds(), Other: ph.other}
+	}
 	return out, nil
 }
 
@@ -512,7 +573,7 @@ func (p *Popcan) manifestOf(ctx context.Context, x leftIn) (Manifest, error) {
 
 // TakeArrival brings one here and lets it wait for the restart. The key that opened it becomes the one of this server,
 // and the places it knows are only suggested.
-func (p *Popcan) TakeArrival(ctx context.Context, id string) (BackupArrival, error) {
+func (p *Popcan) TakeArrival(ctx context.Context, id string, phone bool) (BackupArrival, error) {
 	x, key, err := p.leftBackup(id)
 	if err != nil {
 		return BackupArrival{}, err
@@ -520,7 +581,16 @@ func (p *Popcan) TakeArrival(ctx context.Context, id string) (BackupArrival, err
 	if p.Arrival(ctx).State != "found" {
 		return BackupArrival{}, ErrBusy
 	}
-	if free := p.s.freeBytes(); free > 0 && free < x.Size+spare {
+	need := x.Size + spare
+	var ph *leftIn
+	if phone {
+		got, ok := p.phoneBeside(x)
+		if !ok || got.other {
+			return BackupArrival{}, ErrNotFound
+		}
+		ph, need = &got, need+got.phoneNeeds()
+	}
+	if free := p.s.freeBytes(); free > 0 && free < need {
 		return BackupArrival{}, errNoRoom
 	}
 	if err := p.s.turn(ctx); err != nil {
@@ -538,7 +608,7 @@ func (p *Popcan) TakeArrival(ctx context.Context, id string) (BackupArrival, err
 			p.restoring = nil
 			p.mu.Unlock()
 		}()
-		if err := p.bringIn(ctx, x, key); err != nil {
+		if err := p.bringIn(ctx, x, ph, key); err != nil {
 			return errors.Join(err, os.RemoveAll(p.at(dirPart)))
 		}
 		p.noteLast(ownLast{ID: id, NeedsRestart: true, Finished: p.s.now().Unix()})
@@ -552,11 +622,14 @@ func (p *Popcan) TakeArrival(ctx context.Context, id string) (BackupArrival, err
 	return p.Arrival(ctx), nil
 }
 
-func (p *Popcan) bringIn(ctx context.Context, x leftIn, key string) error {
+func (p *Popcan) bringIn(ctx context.Context, x leftIn, ph *leftIn, key string) error {
 	if err := p.prepare(ctx); err != nil {
 		return err
 	}
 	if _, err := p.manifestOf(ctx, x); err != nil {
+		return err
+	}
+	if err := p.fetchLeftPhone(ctx, ph); err != nil {
 		return err
 	}
 	return p.unpack(ctx, x.ID, func(dir string, said func(engine.Progress)) error {
@@ -614,7 +687,7 @@ func (p *Popcan) StopArrival(ctx context.Context, keep bool) error {
 		a.stop()
 	}
 	a.number++
-	a.at, a.left, a.found, a.key, a.stop, a.done = BackupArrival{}, nil, nil, "", nil, nil
+	a.at, a.left, a.found, a.phones, a.key, a.stop, a.done = BackupArrival{}, nil, nil, nil, "", nil, nil
 	p.mu.Unlock()
 	if done != nil {
 		select {
@@ -623,7 +696,7 @@ func (p *Popcan) StopArrival(ctx context.Context, keep bool) error {
 			return ctx.Err()
 		}
 	}
-	errs := []error{p.book.Dismiss()}
+	errs := []error{p.book.Dismiss(), p.dropLeftPhone()}
 	if !keep {
 		errs = append(errs, os.RemoveAll(p.arrivalAt()))
 	}

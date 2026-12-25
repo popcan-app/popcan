@@ -59,6 +59,7 @@ function arrivals(over: Record<string, Route> = {}, start: Partial<ArrivalView> 
       contents: [],
       needed: 5_000_000,
       free: 9_000_000_000,
+      phone: { made: 1_798_200_000, size: 5_000_000_000, needed: 10_000_000_000 },
     }),
     [`POST ${base}/start`]: () => works("restoring", { state: "ready" }),
     [`POST ${base}/restart`]: () => {
@@ -119,7 +120,11 @@ test(
     await heading("Is this the one?")
     expect(document.body.textContent).toContain("Alex")
     expect(a.net.sent("POST", "/session/setup/restore/start")).toEqual([])
+    await click(document.querySelector("input[name=phone]")!)
     await click(await button("Restore"))
+    expect(a.net.sent("POST", "/session/setup/restore/start")).toEqual([
+      { token: expect.stringMatching(/^link/), id: "bk_2", phone: false },
+    ])
     await heading("Is the old server off?")
     expect(a.net.sent("POST", "/session/setup/restore/restart")).toEqual([])
     await click(await button("It is off, restart"))

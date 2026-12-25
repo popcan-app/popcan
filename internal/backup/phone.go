@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -50,6 +51,8 @@ type Phone interface {
 	Size(ctx context.Context) (int64, error)
 	// Read runs f with the phone off. It answers fleet.ErrNotRunning when f is done and the phone is not back yet.
 	Read(ctx context.Context, f func(PhoneData) error) error
+	// Make makes the phone without starting it. It answers an error while its Android is not here yet.
+	Make(ctx context.Context) error
 	// Empty makes a volume for a copy that is put back later.
 	Empty(ctx context.Context, name string, peer *uint32) (ref, volume string, err error)
 	// Restore puts a copy back. fleet.ErrHalf leaves it to the phone, which tells RestoreEnded.
@@ -97,6 +100,7 @@ type BackupStatus struct {
 	Free         int64               `json:"free,omitempty" doc:"Free bytes on the disk of the backups"`
 	PhoneNeeded  int64               `json:"phoneNeeded,omitempty" doc:"About how many free bytes the next backup of the phone needs; absent before the first"`
 	WayBack      *BackupWayBack      `json:"wayBack,omitempty" doc:"The phone from before the last update of its system"`
+	Arriving     bool                `json:"arriving,omitempty" doc:"The phone came with a move and is brought back as soon as its Android is here"`
 	Restoring    *BackupRestoreState `json:"restoring,omitempty"`
 	LastRestore  *BackupRestore      `json:"lastRestore,omitempty"`
 }
@@ -147,7 +151,7 @@ func (p *Popcan) phone() Phone {
 }
 
 func phoneTags(id, trigger, label string, d PhoneData) []string {
-	out := []string{tagFormat, tagWhy + trigger, tagID + id}
+	out := []string{tagFormat, tagWhy + trigger, tagID + id, tagArch + runtime.GOARCH}
 	if d.Peer != nil {
 		out = append(out, tagPeer+strconv.FormatUint(uint64(*d.Peer), 10))
 	}
@@ -498,7 +502,7 @@ func (p *Popcan) PhoneStatus(ctx context.Context) BackupStatus {
 	if p.ph.weekly != nil {
 		st.Weekly = p.ph.weekly(ctx)
 	}
-	st.Running = p.s.Running()
+	st.Running, st.Arriving = p.s.Running(), p.arriving() != ""
 	if x := p.phone(); x != nil {
 		st.DevicesReady = true
 		p.mu.Lock()
@@ -617,6 +621,7 @@ func (p *Popcan) bringPhone(ctx context.Context, l lastRestore, it db.BackupItem
 	// What the phone said already stands. A server that ends leaves the rest open.
 	if p.ph.order != nil && (err == nil || p.s.life.Err() == nil) {
 		p.closePhone(l, err)
+		p.arrived()
 	}
 	p.ph.progress = nil
 	return true
@@ -646,7 +651,9 @@ func (p *Popcan) fetchPhone(ctx context.Context, l *lastRestore, it db.BackupIte
 		return errNoRoom
 	}
 	// A phone whose data is not whole has nothing worth a backup.
-	if l.CopySkipped = TroubleDamaged; !l.Half {
+	if l.CopySkipped = TroubleDamaged; p.blank(l.ID, now) {
+		l.CopySkipped = ""
+	} else if !l.Half {
 		l.Copy, l.CopySkipped = p.phoneFirst(ctx, more)
 	}
 	if err := ctx.Err(); err != nil {
@@ -741,6 +748,7 @@ func (p *Popcan) RestoreEnded(_ context.Context, ref string, err error) {
 		return
 	}
 	p.closePhone(*p.ph.order, err)
+	p.arrived()
 	handed := p.ph.handed
 	if p.ph.handed = false; handed {
 		p.ph.progress = nil

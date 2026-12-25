@@ -657,6 +657,15 @@ func (m *Manager) ReadData(ctx context.Context, f func(PhoneData) error) error {
 	})
 }
 
+// Make makes the phone's container and leaves it off. The download of its Android is left to Run.
+func (m *Manager) Make(ctx context.Context) error {
+	if m.needsFetch(ctx) {
+		return devices.ErrState
+	}
+	defer m.lock(PhoneID)()
+	return m.ensureContainer(ctx)
+}
+
 // EmptySnapshot makes a copy that something else fills, and answers its volume.
 func (m *Manager) EmptySnapshot(ctx context.Context, name string, peer *uint32) (devices.Snapshot, string, error) {
 	v, ok := m.p.(devices.VolumeKeeper)

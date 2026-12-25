@@ -376,8 +376,8 @@ type Own interface {
 	DismissPlaces(ctx context.Context) error
 
 	Move(ctx context.Context) (BackupMove, error)
-	// StartMove makes a file of a backup, or of the newest when id is empty.
-	StartMove(ctx context.Context, id string) (BackupMove, error)
+	// StartMove makes a file of a backup, or of the newest when id is empty, and of the phone.
+	StartMove(ctx context.Context, id string, phone bool) (BackupMove, error)
 	DropMove(ctx context.Context) error
 	OpenMove(id string) (MoveFile, error)
 

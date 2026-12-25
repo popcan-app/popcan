@@ -117,6 +117,16 @@ func (f *Fake) Volume(name, folder string) {
 	f.volumes[name] = folder
 }
 
+// Moved says that somebody renamed the folder of an area.
+func (f *Fake) Moved(from, to string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if ar := f.areas[from]; ar != nil {
+		f.areas[to] = ar
+		delete(f.areas, from)
+	}
+}
+
 // Fail makes a call on an area answer err until err is nil; an empty name is every area.
 // ErrPartly of Backup comes with its snapshot, every other error before anything is done.
 func (f *Fake) Fail(name string, op Op, err error) {

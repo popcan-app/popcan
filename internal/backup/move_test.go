@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -23,7 +24,7 @@ func (o *ownStub) AcceptPlace(_ context.Context, id string) (BackupPlaceTest, er
 }
 func (o *ownStub) DismissPlaces(context.Context) error      { return o.did("dismiss") }
 func (o *ownStub) Move(context.Context) (BackupMove, error) { return BackupMove{}, o.did("move") }
-func (o *ownStub) StartMove(_ context.Context, id string) (BackupMove, error) {
+func (o *ownStub) StartMove(_ context.Context, id string, _ bool) (BackupMove, error) {
 	return BackupMove{}, o.did("start-move", id)
 }
 func (o *ownStub) DropMove(context.Context) error { return o.did("drop-move") }
@@ -44,9 +45,9 @@ func (r *rig) wants(state string) BackupArrival {
 	return x
 }
 
-func (r *rig) fileOf(id string) (string, []byte) {
+func (r *rig) fileOf(id string, phone ...bool) (string, []byte) {
 	r.t.Helper()
-	if _, err := r.StartMove(r.t.Context(), id); err != nil {
+	if _, err := r.StartMove(r.t.Context(), id, slices.Contains(phone, true)); err != nil {
 		r.t.Fatal(err)
 	}
 	r.svc.Wait()
@@ -136,7 +137,7 @@ func TestResticMovesWithOneFile(t *testing.T) {
 	if n.keyText() == key || n.numbered() != "fresh" {
 		t.Fatal("something was written before the yes")
 	}
-	if _, err := n.TakeArrival(t.Context(), first.ID); err != nil {
+	if _, err := n.TakeArrival(t.Context(), first.ID, false); err != nil {
 		t.Fatal(err)
 	}
 	n.wants("ready")
@@ -191,7 +192,7 @@ func besides(t *testing.T) (next *rig, first OwnBackup, key string) {
 func TestABackupNobodyWaitsForGoes(t *testing.T) {
 	t.Parallel()
 	n, first, _ := besides(t)
-	if _, err := n.TakeArrival(t.Context(), first.ID); err != nil {
+	if _, err := n.TakeArrival(t.Context(), first.ID, false); err != nil {
 		t.Fatal(err)
 	}
 	n.wants("ready")
@@ -251,7 +252,7 @@ func TestAMoveStoppedAnywhereLeavesOneWholeServer(t *testing.T) {
 	for n := 1; ; n++ {
 		next, first, key := besides(t)
 		name := next.cutAt(n, func(r *rig) {
-			_, _ = r.TakeArrival(context.Background(), first.ID)
+			_, _ = r.TakeArrival(context.Background(), first.ID, false)
 			r.svc.Wait()
 		})
 		if name == "" {
@@ -433,7 +434,7 @@ func TestABackupThatWaitedNeverReplacesANewOwner(t *testing.T) {
 			t.Error(err)
 		}
 	}
-	if _, err := n.TakeArrival(t.Context(), first.ID); err != nil {
+	if _, err := n.TakeArrival(t.Context(), first.ID, false); err != nil {
 		t.Fatal(err)
 	}
 	n.wants("found")

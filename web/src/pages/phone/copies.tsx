@@ -23,7 +23,7 @@ import { useQuery } from "../../lib/use-query"
 import { nameOf } from "../apps-model"
 import { useReloadOn } from "../apps/parts"
 import { failureOf, splitDone, whyOf } from "../backups-model"
-import { Act, alertClass, Column, Hero, momentOf, Open, Row, Rows, rowTime, Section } from "../backups/bits"
+import { Act, alertClass, Column, Hero, momentOf, Note, Open, Row, Rows, rowTime, Section } from "../backups/bits"
 import { BrokenList } from "../backups/list"
 import { readFailed, writeFailed } from "../backups/restored"
 import { PRESET } from "../backups/words"
@@ -255,6 +255,7 @@ export function CopiesPage({ device, overview, reload }: PhoneProps) {
         ) : (
           <Skeleton className="h-40 w-full rounded-xl" />
         )}
+        {st?.arriving ? <Note>{t("apps.phone.copies.arriving")}</Note> : null}
         {st?.devicesReady && plan.data ? (
           <Rows>
             <Open

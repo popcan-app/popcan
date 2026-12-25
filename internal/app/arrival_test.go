@@ -1,17 +1,21 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/backup"
+	"github.com/popcan-app/popcan/internal/backup/engine"
 	"github.com/popcan-app/popcan/internal/backup/engine/restic"
 	"github.com/popcan-app/popcan/internal/backup/enginetest"
 	"github.com/popcan-app/popcan/internal/config"
@@ -60,13 +64,22 @@ func TestABackupOfAnotherServerEndsWithTheFirstOwner(t *testing.T) {
 // TestAServerMovesOverHTTP makes a file on one server and brings it in on another, with the real program for backups.
 func TestAServerMovesOverHTTP(t *testing.T) {
 	t.Parallel()
-	engine := restic.New(enginetest.Local{Program: enginetest.Program(t, restic.Version), Cache: t.TempDir()})
+	phones := t.TempDir()
+	volumes := map[string]string{"old-data": filepath.Join(phones, "old"), "new-data": filepath.Join(phones, "new"), "volume": filepath.Join(phones, "volume")}
+	files := map[string]string{}
+	for name, dir := range volumes {
+		files[name] = filepath.Join(dir, engine.VolumeFolder, "x")
+		if err := errors.Join(os.MkdirAll(filepath.Dir(files[name]), 0o700), os.WriteFile(files[name], []byte(name), 0o600)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	program := restic.New(enginetest.Local{Program: enginetest.Program(t, restic.Version), Cache: t.TempDir(), Volumes: volumes})
 	start := func(dir string) *door {
 		t.Helper()
 		if _, err := backup.ApplyPending(dir); err != nil {
 			t.Fatal(err)
 		}
-		a, err := Build(t.Context(), config.Config{DataDir: dir, Listen: ":0"}, filepath.Join(dir, "popcan.db"), store.NopLogger(), WithBackupEngine(engine))
+		a, err := Build(t.Context(), config.Config{DataDir: dir, Listen: ":0"}, filepath.Join(dir, "popcan.db"), store.NopLogger(), WithBackupEngine(program))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -99,11 +112,14 @@ func TestAServerMovesOverHTTP(t *testing.T) {
 	cookies := from.setUp(old, head).Cookies()
 	var key struct{ Key string }
 	read(call(from, http.MethodPost, old+"/api/v1/backups-key/reveal", "{}", head, cookies...), &key)
-	call(from, http.MethodPost, old+"/api/v1/backups-move", "{}", head, cookies...)
+	from.a.Surfaces.Own.SetPhone(&movedPhone{volume: "old-data", files: files})
+	call(from, http.MethodPost, old+"/api/v1/backups", "", head, cookies...)
+	from.a.Surfaces.Backups.Wait()
+	call(from, http.MethodPost, old+"/api/v1/backups-move", `{"phone":true}`, head, cookies...)
 	from.a.Surfaces.Backups.Wait()
 	var move backup.BackupMove
 	read(call(from, http.MethodGet, old+"/api/v1/backups-move", "", head, cookies...), &move)
-	if move.State != "ready" {
+	if move.State != "ready" || !slices.Equal(move.Things, []string{"popcan", "phone"}) {
 		t.Fatalf("%+v", move)
 	}
 	file := call(from, http.MethodGet, old+"/api/v1/backups-move/"+move.ID+"/file", "", head, cookies...)
@@ -139,15 +155,31 @@ func TestAServerMovesOverHTTP(t *testing.T) {
 	}
 	var facts backup.BackupLeftFacts
 	read(call(to, http.MethodPost, path+"/show", `{"token":"`+tok+`","id":"`+move.Backup+`"}`, head), &facts)
-	if facts.Owner != "Me" || facts.Address != old {
+	if facts.Owner != "Me" || facts.Address != old || facts.Phone == nil {
 		t.Fatalf("%+v", facts)
 	}
-	step("/start", `,"id":"`+move.Backup+`"`, "ready")
+	step("/start", `,"phone":true,"id":"`+move.Backup+`"`, "ready")
 	if err := to.a.Close(); err != nil {
 		t.Fatal(err)
 	}
 
 	to = start(dir)
+	to.a.Surfaces.Own.SetPhone(&movedPhone{volume: "new-data", files: files})
+	running, end := context.WithCancel(t.Context())
+	defer end()
+	go to.a.Surfaces.Own.Run(running, 20*time.Millisecond)
+	for late := time.Now().Add(time.Minute); ; time.Sleep(20 * time.Millisecond) {
+		st := to.a.Surfaces.Own.PhoneStatus(t.Context())
+		if st.LastRestore != nil && !st.Arriving {
+			if b, err := os.ReadFile(files["new-data"]); err != nil || string(b) != "old-data" || st.LastRestore.Error != "" {
+				t.Fatalf("%+v %q %v", st.LastRestore, b, err)
+			}
+			break
+		}
+		if time.Now().After(late) {
+			t.Fatalf("the phone did not come: %+v", st)
+		}
+	}
 	for _, at := range []string{fresh, old} {
 		call(to, http.MethodPost, at+"/api/v1/session/password", `{"password":"`+hostsPassword+`"}`, map[string]string{"Origin": at})
 	}
@@ -156,4 +188,30 @@ func TestAServerMovesOverHTTP(t *testing.T) {
 	if res.StatusCode != http.StatusBadRequest {
 		t.Fatal(res.StatusCode)
 	}
+}
+
+// movedPhone is a phone whose data is one file in a folder that stands for its volume.
+type movedPhone struct {
+	backup.Phone
+	volume string
+	files  map[string]string
+}
+
+func (p *movedPhone) Size(context.Context) (int64, error) { return 8, nil }
+func (p *movedPhone) Make(context.Context) error          { return nil }
+func (p *movedPhone) Read(_ context.Context, f func(backup.PhoneData) error) error {
+	return f(backup.PhoneData{Volume: p.volume})
+}
+
+func (p *movedPhone) Empty(context.Context, string, *uint32) (ref, volume string, err error) {
+	return "volume", "volume", os.Remove(p.files["volume"])
+}
+
+func (p *movedPhone) Restore(context.Context, string) error {
+	b, err := os.ReadFile(p.files["volume"])
+	return errors.Join(err, os.WriteFile(p.files[p.volume], b, 0o600))
+}
+func (p *movedPhone) Drop(context.Context, string) error { return nil }
+func (p *movedPhone) Volumes(context.Context) ([]backup.PhoneVolume, error) {
+	return nil, nil
 }

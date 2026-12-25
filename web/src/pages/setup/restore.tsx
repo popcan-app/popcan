@@ -125,6 +125,7 @@ export function Restore({
   const [day, setDay] = useState<string>()
   const [facts, setFacts] = useState<BackupLeftFacts>()
   const [sure, setSure] = useState(false)
+  const [alone, setAlone] = useState(false)
   const [waits, setWaits] = useState(false)
   const [done, setDone] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -446,11 +447,14 @@ export function Restore({
             disabled: key.trim() === "",
             onClick: () => run(async () => setSeen(await setupRestoreKey({ token, key: key.trim() }))),
           },
-          back: () => forget(home),
+          side: from === "file" ? { label: t("setup.restore.keyAnother"), onClick: () => forget("file") } : undefined,
+          back: from === "file" ? onBack : () => forget(home),
         }
       case "found": {
         const chosen = day ?? found[0]?.id ?? ""
-        if (sure && facts)
+        if (sure && facts) {
+          const comes = facts.phone && !facts.phone.other ? facts.phone : undefined
+          const phone = comes !== undefined && !alone
           return {
             id: "sure",
             title: t("setup.restore.sureTitle"),
@@ -476,15 +480,29 @@ export function Restore({
                     ],
                   ]}
                 />
+                {comes ? (
+                  <Answer
+                    type="checkbox"
+                    name="phone"
+                    title={t("setup.restore.surePhone")}
+                    checked={phone}
+                    onChange={(on) => setAlone(!on)}
+                  >
+                    {t("setup.restore.surePhoneText", { time: momentOf(comes.made, now), needed: bytes(comes.needed) })}
+                  </Answer>
+                ) : (
+                  <Note>{t(facts.phone ? "setup.restore.surePhoneOther" : "setup.restore.surePhoneNone")}</Note>
+                )}
                 <Note>{t("setup.restore.sureNote")}</Note>
               </>
             ),
             main: {
               label: t("setup.restore.do"),
-              onClick: () => run(async () => setSeen(await setupRestoreStart({ token, id: facts.id }))),
+              onClick: () => run(async () => setSeen(await setupRestoreStart({ token, id: facts.id, phone }))),
             },
             back: () => setSure(false),
           }
+        }
         return {
           id: "day",
           title: t("setup.restore.dayTitle"),

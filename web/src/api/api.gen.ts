@@ -770,6 +770,14 @@ export type ArrivalPlace = {
   token: string
 }
 
+export type ArrivalStart = {
+  id: string
+  /** The phone too */
+  phone?: boolean
+  /** Of the setup link */
+  token: string
+}
+
 export type ArrivalStop = {
   /** A file that came stays and waits for its key again */
   keep?: boolean
@@ -961,6 +969,8 @@ export type BackupLeftFacts = {
   needed: number
   owner?: string
   parts: string[]
+  /** The newest backup of the phone beside it */
+  phone?: BackupPhone
   /** The folder of the server in the place, when there are several */
   server?: string
   size: number
@@ -986,8 +996,17 @@ export type BackupMove = {
   state: "none" | "making" | "ready" | "failed"
   /** backup: what is new is backed up first */
   step?: "backup" | "pack"
-  /** What is in the file: popcan, later also phone */
+  /** What is or will be in the file: popcan, also phone */
   things: string[]
+}
+
+export type BackupPhone = {
+  made: number
+  /** What it needs beside needed */
+  needed: number
+  /** It is of a server with another processor and cannot run here */
+  other?: boolean
+  size: number
 }
 
 export type BackupPlace = {
@@ -1140,6 +1159,8 @@ export type BackupStartOver = {
 }
 
 export type BackupStatus = {
+  /** The phone came with a move and is brought back as soon as its Android is here */
+  arriving?: boolean
   devicesReady: boolean
   /** Free bytes on the disk of the backups */
   free?: number
@@ -1209,6 +1230,8 @@ export type BackupsKeySavedRequest = {
 export type BackupsMoveStartRequest = {
   /** Absent for the newest, which is made first when it is older than an hour */
   backup?: string
+  /** The phone too. It is off while its newest backup is made, unless that is younger than an hour */
+  phone?: boolean
 }
 
 export type BackupsOwnPinRequest = {
@@ -10146,7 +10169,7 @@ export function setupRestoreShow(body: ArrivalChoice, options?: RequestOptions):
 }
 
 /** Bring a backup here; it takes its place at the next restart (setup link) */
-export function setupRestoreStart(body: ArrivalChoice, options?: RequestOptions): Promise<ArrivalView> {
+export function setupRestoreStart(body: ArrivalStart, options?: RequestOptions): Promise<ArrivalView> {
   return request<ArrivalView>("POST", `/api/v1/session/setup/restore/start`, undefined, body, options)
 }
 

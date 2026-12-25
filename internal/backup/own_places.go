@@ -221,7 +221,7 @@ func (p *Popcan) took(ctx context.Context, pl places.Place, got tried, add bool)
 	}
 	p.mark(p.looked, row.ID, false)
 	if add {
-		if err := p.usePlace(ctx, pl.ID); err != nil {
+		if err := p.usePlace(ctx, ThingPopcan, pl.ID); err != nil {
 			return BackupPlaceTest{}, err
 		}
 	}
@@ -234,15 +234,15 @@ func (p *Popcan) took(ctx context.Context, pl places.Place, got tried, add bool)
 	return BackupPlaceTest{Place: x}, err
 }
 
-func (p *Popcan) usePlace(ctx context.Context, id string) error {
+func (p *Popcan) usePlace(ctx context.Context, thing, id string) error {
 	p.plans.Lock()
 	defer p.plans.Unlock()
-	plan, err := p.Plan(ctx)
+	plan, err := p.planOf(ctx, thing)
 	if err != nil || slices.Contains(plan.Places, id) {
 		return err
 	}
 	plan.Places = append(plan.Places, id)
-	return p.putPlan(ctx, ThingPopcan, plan)
+	return p.putPlan(ctx, thing, plan)
 }
 
 func (p *Popcan) TestPlace(ctx context.Context, id string) (BackupPlaceTest, error) {

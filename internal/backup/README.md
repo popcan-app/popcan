@@ -66,7 +66,7 @@ They lie in an area of their own, `phone`, in the same places and under the same
 
 ## Moving to another server
 
-**Out** (`move.go`): `StartMove` copies one backup into an area of its own in `backups/move`, under the present key, and [export](export/README.md) shows that area as one tar. A newest backup older than an hour is made anew first. The file lies there for a day after its last reader. The phone's area joins it as another `areas/<thing>`; `offered` says what can go.
+**Out** (`move.go`): `StartMove` copies one backup into an area of its own in `backups/move`, under the present key, and [export](export/README.md) shows that area as one tar. A newest backup older than an hour is made anew first. The file lies there for a day after its last reader. With the phone its newest backup lies beside it as `areas/phone`, made anew by the same rule; `offered` says whether there is one.
 
 **In** (`arrival.go`, `arrival_api.go`), only with the setup link and only while there is no owner. One thing goes on at a time and each state of `BackupArrival` is one page of the panel:
 
@@ -74,8 +74,9 @@ They lie in an area of their own, `phone`, in the same places and under the same
 - A place is only read: `places.Browse` lists what Popcans left there.
 - The key opens every area found. It is kept in memory and becomes the key of this server right before `PENDING` is written; a key that already has areas here is kept beside it.
 - `TakeArrival` stages the backup like any restore. The restart waits for the owner's word that the old server is off. Creating an owner ends all of it (`StopArrival`), since the restore would replace that owner.
+- The phone (`arriving.go`) comes with it when it was chosen: the area with its newest backup lies in `backups/arrival` (from a place it is copied there) and `phone.json` names it. The first start after the restore makes that area one of this server and notes the order in `backups/arriving.json`. `bringArriving` restores it like any other backup of the phone as soon as the phone can be made; a stop of the server anywhere before the end of that begins it again. The first restore of the phone that ends removes the note, so that nothing comes over a phone somebody uses.
 - The places in the backup are suggested. `AcceptPlace` takes over every area the key opens there; the one with the newest backup gets the new ones.
 
-The old server must not write to the same places afterwards. The copies of the phone never leave their server.
+The old server must not write to the same places afterwards.
 
 Whoever takes over the server has the key and everything in the backups. Keep the key apart from the backups: whoever has the whole data directory has both.

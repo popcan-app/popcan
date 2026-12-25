@@ -2,12 +2,15 @@ package backup
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/backup/engine"
 	"github.com/popcan-app/popcan/internal/backup/export"
+	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
@@ -28,7 +31,7 @@ type BackupMove struct {
 	Name    string        `json:"name,omitempty" doc:"What the file is called"`
 	Bytes   int64         `json:"bytes,omitempty"`
 	Error   BackupTrouble `json:"error,omitempty"`
-	Things  []string      `json:"things" doc:"What is in the file: popcan, later also phone"`
+	Things  []string      `json:"things" doc:"What is or will be in the file: popcan, also phone"`
 	Offered []string      `json:"offered" doc:"What can go into a file now"`
 }
 
@@ -49,21 +52,43 @@ func (m *move) show() BackupMove {
 	if x.Things == nil {
 		x.Things = []string{}
 	}
-	x.Offered = []string{ThingPopcan}
 	return x
 }
 
-func (p *Popcan) Move(context.Context) (BackupMove, error) {
+func (p *Popcan) Move(ctx context.Context) (BackupMove, error) {
 	p.mu.Lock()
-	defer p.mu.Unlock()
-	return p.move.show(), nil
+	x := p.move.show()
+	p.mu.Unlock()
+	x.Offered = []string{ThingPopcan}
+	if p.hasPhone(ctx) {
+		x.Offered = append(x.Offered, ThingPhone)
+	}
+	return x, nil
 }
 
-func (p *Popcan) StartMove(ctx context.Context, id string) (BackupMove, error) {
+// hasPhone says whether there is a phone to take along: one that was on once, or a backup of one.
+func (p *Popcan) hasPhone(ctx context.Context) bool {
+	if r, err := p.q.GetDevice(ctx, fleet.PhoneID); err == nil && r.PeerUid.Valid && p.phone() != nil {
+		return true
+	}
+	rows, err := p.q.BackupItemsDone(ctx, db.BackupItemsDoneParams{Thing: ThingPhone, Limit: 1})
+	return err == nil && len(rows) > 0
+}
+
+func (p *Popcan) StartMove(ctx context.Context, id string, phone bool) (BackupMove, error) {
 	if id != "" {
-		if _, _, err := p.sourceOf(ctx, id, ""); err != nil {
+		if it, _, err := p.sourceOf(ctx, id, ""); err != nil {
 			return BackupMove{}, err
+		} else if it.Thing != ThingPopcan {
+			return BackupMove{}, ErrNotFound
 		}
+	}
+	if phone && !p.hasPhone(ctx) {
+		return BackupMove{}, ErrNotFound
+	}
+	inside := []string{ThingPopcan}
+	if phone {
+		inside = append(inside, ThingPhone)
 	}
 	if err := p.s.turn(ctx); err != nil {
 		return BackupMove{}, err
@@ -77,15 +102,15 @@ func (p *Popcan) StartMove(ctx context.Context, id string) (BackupMove, error) {
 		return BackupMove{}, err
 	}
 	p.mu.Lock()
-	p.move = move{at: BackupMove{State: "making", ID: ids.New("mv_"), Step: "backup", Backup: id}}
-	out := p.move.show()
+	p.move = move{at: BackupMove{State: "making", ID: ids.New("mv_"), Step: "backup", Backup: id, Things: inside}}
 	p.mu.Unlock()
+	out, _ := p.Move(ctx)
 	p.doing(BackupWork{Kind: "move", Backup: id})
 	p.background(func(ctx context.Context) {
 		ctx, stop := context.WithCancel(ctx)
 		defer stop()
 		p.moved(func(m *move) { m.stop = stop })
-		err := p.pack(ctx, id)
+		err := p.pack(ctx, id, inside)
 		if err == nil {
 			return
 		}
@@ -107,63 +132,97 @@ func (p *Popcan) moved(f func(*move)) {
 	f(&p.move)
 }
 
-func (p *Popcan) pack(ctx context.Context, id string) error {
-	if id == "" {
-		newest, err := p.q.BackupItemsDone(ctx, db.BackupItemsDoneParams{Thing: ThingPopcan, Limit: 1})
+// newest is a fresh backup of a thing: the last one if it is younger than an hour, else a new one.
+func (p *Popcan) newest(ctx context.Context, thing string) (string, error) {
+	rows, err := p.q.BackupItemsDone(ctx, db.BackupItemsDoneParams{Thing: thing, Limit: 1})
+	if err != nil {
+		return "", err
+	}
+	if len(rows) == 1 && (p.s.now().Sub(time.UnixMilli(rows[0].CreatedAt)) < moveFresh || thing == ThingPhone && p.phone() == nil) {
+		return rows[0].ID, nil
+	}
+	id, err := p.record(ctx, thing, triggerManual, "")
+	if err != nil {
+		return "", err
+	}
+	if thing == ThingPopcan {
+		return id, p.make(ctx, id, triggerManual, false)
+	}
+	if err = p.makePhone(ctx, id, triggerManual, ""); errors.Is(err, fleet.ErrNotRunning) {
+		err = nil
+	}
+	return id, err
+}
+
+func (p *Popcan) pack(ctx context.Context, id string, inside []string) error {
+	type part struct {
+		thing string
+		it    db.BackupItem
+		spot  db.BackupSpotsOfRow
+	}
+	var parts []part
+	need := int64(spare)
+	// The phone comes first, so that a new backup of Popcan knows of its one.
+	for _, thing := range slices.Backward(inside) {
+		from, err := id, error(nil)
+		if from == "" || thing == ThingPhone {
+			from, err = p.newest(ctx, thing)
+		}
 		if err != nil {
 			return err
 		}
-		if len(newest) == 1 && p.s.now().Sub(time.UnixMilli(newest[0].CreatedAt)) < moveFresh {
-			id = newest[0].ID
-		} else {
-			if id, err = p.record(ctx, ThingPopcan, triggerManual, ""); err != nil {
-				return err
-			}
-			if err := p.make(ctx, id, triggerManual, false); err != nil {
-				return err
-			}
+		it, spot, err := p.sourceOf(ctx, from, "")
+		if err != nil {
+			return err
 		}
+		if thing == ThingPopcan {
+			id = from
+			p.moved(func(m *move) { m.at.Backup, m.at.Made = id, it.CreatedAt/1000 })
+		}
+		parts = append(parts, part{thing, it, spot})
+		need += it.Size
 	}
-	it, spot, err := p.sourceOf(ctx, id, "")
-	if err != nil {
-		return err
-	}
-	p.doing(BackupWork{Kind: "move", Backup: id, Place: spot.Place})
-	p.moved(func(m *move) { m.at.Step, m.at.Backup, m.at.Made = "pack", id, it.CreatedAt/1000 })
-	if free := p.s.freeBytes(); free > 0 && free < it.Size+spare {
+	p.doing(BackupWork{Kind: "move", Backup: id})
+	p.moved(func(m *move) { m.at.Step = "pack" })
+	if free := p.s.freeBytes(); free > 0 && free < need {
 		return errNoRoom
-	}
-	row, err := p.q.BackupAreaGet(ctx, spot.AreaID)
-	if err != nil {
-		return err
 	}
 	keys, err := p.keys.read()
 	if err != nil {
 		return err
 	}
 	dir := p.at(dirBackups, dirMove)
-	to := engine.Area{Name: "popcan-move", Reach: engine.Reach{Folder: p.at(dirBackups, dirMove, ThingPopcan)}, Key: keys.secret()}
-	if err := os.MkdirAll(to.Reach.Folder, 0o700); err != nil {
-		return err
-	}
-	if err := p.with(ctx, &row, false, func(a engine.Area) error {
-		if err := p.eng.Init(ctx, to, &a); err != nil {
+	for _, x := range parts {
+		row, err := p.q.BackupAreaGet(ctx, x.spot.AreaID)
+		if err != nil {
 			return err
 		}
-		return p.eng.Copy(ctx, a, to, []string{spot.Snapshot})
-	}); err != nil {
-		return err
+		to := engine.Area{Name: x.thing + "-move", Reach: engine.Reach{Folder: p.at(dirBackups, dirMove, x.thing)}, Key: keys.secret()}
+		if err := p.with(ctx, &row, false, func(a engine.Area) error { return p.copyOne(ctx, a, to, x.spot.Snapshot) }); err != nil {
+			return err
+		}
 	}
-	f, err := export.Pack(dir, ThingPopcan)
+	f, err := export.Pack(dir, inside...)
 	if err != nil {
 		return err
 	}
 	now := p.s.now()
 	p.moved(func(m *move) {
 		m.file, m.used = f, now
-		m.at.State, m.at.Step, m.at.Name, m.at.Bytes, m.at.Things = "ready", "", export.NameOf(now), f.Size(), []string{ThingPopcan}
+		m.at.State, m.at.Step, m.at.Name, m.at.Bytes = "ready", "", export.NameOf(now), f.Size()
 	})
 	return nil
+}
+
+// copyOne makes an area in a folder with one backup of another area.
+func (p *Popcan) copyOne(ctx context.Context, from, to engine.Area, snapshot string) error {
+	if err := os.MkdirAll(to.Reach.Folder, 0o700); err != nil {
+		return err
+	}
+	if err := p.eng.Init(ctx, to, &from); err != nil {
+		return err
+	}
+	return p.eng.Copy(ctx, from, to, []string{snapshot})
 }
 
 // MoveFile is the file for another server while it is read. It goes on anywhere after a line that broke.

@@ -4465,6 +4465,7 @@ One file for moving, a second way in on the first page and a step of the setup f
 - **The file goes when the key changes**, since it opens only with the key it was made with.
 - **The places of the old server are suggestions** until the owner accepts them, because the old one may still write there. Accepting takes over the areas there.
 - **SFTP asks for the password on the way in.** The key pair of the old server is in its backup, which is not open yet.
-- **The phone stays behind** until its area is part of Popcan's backups. The format and the page have the place for it, and `offered` hides it until then.
+- **The phone goes along unless the owner says otherwise**, with its newest backup as a second area in the file or from the same folder of the place. The restored server restores it by itself through the ordinary way (387), once its Android is here, and leaves it off: the old one may still run. One order, one restore: when that fails for good, the owner finds the backup in the list. Rejected: unpacking it before the restart, when no phone can be made yet.
+- **A phone of another processor stays behind** (`popcan.arch` in its tags): its apps hold native code for the other one.
 - **The step of the setup shows about how much room each choice takes** for Popcan alone, from the size of the database and what earlier backups added.
 - **Not built**: a switch that stops the old Popcan from its panel (the page shows the command), and backups of another server on a server that has an owner.

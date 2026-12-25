@@ -281,7 +281,8 @@ export function backupsServer(over: Partial<BackupState> = {}) {
     },
     "GET /backups-move": () => state.move,
     "POST /backups-move": work((body) => {
-      const { backup = state.items[0]?.id } = body as { backup?: string }
+      const { backup = state.items[0]?.id, phone } = body as { backup?: string; phone?: boolean }
+      const things = phone ? ["popcan", "phone"] : ["popcan"]
       state.move = { ...state.move, state: "making", id: "mv_1", step: "pack", backup }
       begin({ kind: "move", backup }, () => {
         state.move = {
@@ -290,14 +291,14 @@ export function backupsServer(over: Partial<BackupState> = {}) {
           name: "popcan-2026-12-25.popcan",
           bytes: 420_000_000,
           backup,
-          things: ["popcan"],
-          offered: ["popcan"],
+          things,
+          offered: state.move.offered,
         }
       })
       return state.move
     }),
     "DELETE /backups-move": () => {
-      state.move = { state: "none", things: [], offered: ["popcan"] }
+      state.move = { state: "none", things: [], offered: state.move.offered }
       return undefined
     },
     "GET /backups-key": () => state.key,

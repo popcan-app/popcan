@@ -30,9 +30,12 @@ func (p *Popcan) AcceptPlace(ctx context.Context, id string) (BackupPlaceTest, e
 		return BackupPlaceTest{}, err
 	}
 	var got tried
-	var all []leftArea
+	var all, phones []leftArea
 	pl, err := p.book.Accept(ctx, id, func(ctx context.Context, pl places.Place) error {
-		if all, err = p.takeAll(ctx, pl, keys.secret()); err != nil {
+		if all, err = p.takeAll(ctx, pl, ThingPopcan, keys.secret()); err == nil {
+			phones, err = p.takeAll(ctx, pl, ThingPhone, keys.secret())
+		}
+		if err != nil {
 			return &places.Trouble{Step: places.StepOpen, Err: err}
 		}
 		if got.name = p.freeName(nil, ThingPopcan, pl.ID, len(all) == 0); len(all) > 0 {
@@ -59,17 +62,32 @@ func (p *Popcan) AcceptPlace(ctx context.Context, id string) (BackupPlaceTest, e
 			return BackupPlaceTest{}, err
 		}
 	}
+	for i, a := range phones {
+		row, err := p.enter(ctx, ThingPhone, pl, a.name, a.hint, got.KeepsAll)
+		if err == nil && i > 0 {
+			row.Old = areaOld
+			err = p.put(ctx, &row)
+		}
+		if err != nil {
+			return BackupPlaceTest{}, err
+		}
+	}
+	if len(phones) > 0 {
+		if err := p.usePlace(ctx, ThingPhone, pl.ID); err != nil {
+			return BackupPlaceTest{}, err
+		}
+	}
 	return p.took(ctx, pl, got, true)
 }
 
-func (p *Popcan) takeAll(ctx context.Context, pl places.Place, key engine.Secret) ([]leftArea, error) {
-	things, err := p.book.Things(ctx, pl)
+func (p *Popcan) takeAll(ctx context.Context, pl places.Place, thing string, key engine.Secret) ([]leftArea, error) {
+	names, err := p.book.Things(ctx, pl)
 	if err != nil {
 		return nil, err
 	}
 	var out []leftArea
-	for _, name := range things {
-		if !isPopcan(name) {
+	for _, name := range names {
+		if thingOf(name) != thing {
 			continue
 		}
 		a, err := p.book.Area(ctx, pl, name, key, "")
@@ -100,9 +118,7 @@ func (p *Popcan) takeAll(ctx context.Context, pl places.Place, key engine.Secret
 	return out, nil
 }
 
-func isPopcan(thing string) bool {
-	return thing == ThingPopcan || len(thing) == len(ThingPopcan)+5 && thing[:len(ThingPopcan)+1] == ThingPopcan+"-"
-}
+func isPopcan(name string) bool { return thingOf(name) == ThingPopcan }
 
 // DismissPlaces forgets the places of the other server with their secrets.
 func (p *Popcan) DismissPlaces(context.Context) error { return p.book.Dismiss() }

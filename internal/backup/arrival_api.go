@@ -32,7 +32,7 @@ type Arrivals interface {
 	UsePlace(ctx context.Context, in BackupPlaceInput) (BackupArrival, error)
 	OpenArrival(ctx context.Context, key string) (BackupArrival, error)
 	ShowArrival(ctx context.Context, id string) (BackupLeftFacts, error)
-	TakeArrival(ctx context.Context, id string) (BackupArrival, error)
+	TakeArrival(ctx context.Context, id string, phone bool) (BackupArrival, error)
 	ArrivalReady() bool
 	StopArrival(ctx context.Context, keep bool) error
 }
@@ -85,6 +85,11 @@ type ArrivalChoice struct {
 	ID string `json:"id" maxLength:"40"`
 }
 
+type ArrivalStart struct {
+	ArrivalChoice
+	Phone bool `json:"phone,omitempty" doc:"The phone too"`
+}
+
 type ArrivalStop struct {
 	ArrivalToken
 	Keep bool `json:"keep,omitempty" doc:"A file that came stays and waits for its key again"`
@@ -120,8 +125,8 @@ func RegisterArrival(s *api.Server, own Arrivals, o ArrivalOptions) {
 	arrivalRoute(s, o, "setup-restore-show", "/show", "What is in one of the backups found (setup link)", func(ctx context.Context, in ArrivalChoice) (*ownBody[BackupLeftFacts], error) {
 		return answer(own.ShowArrival(ctx, in.ID))
 	})
-	arrivalRoute(s, o, "setup-restore-start", "/start", "Bring a backup here; it takes its place at the next restart (setup link)", func(ctx context.Context, in ArrivalChoice) (*ownBody[ArrivalView], error) {
-		x, err := own.TakeArrival(ctx, in.ID)
+	arrivalRoute(s, o, "setup-restore-start", "/start", "Bring a backup here; it takes its place at the next restart (setup link)", func(ctx context.Context, in ArrivalStart) (*ownBody[ArrivalView], error) {
+		x, err := own.TakeArrival(ctx, in.ID, in.Phone)
 		if err == nil && o.Opened != nil {
 			o.Opened(api.RequestFrom(ctx).Page)
 		}

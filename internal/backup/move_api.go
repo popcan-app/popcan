@@ -19,17 +19,18 @@ func registerMove(s *api.Server, own Own, recent func(context.Context) error) {
 		func(ctx context.Context, in *struct {
 			Body struct {
 				Backup string `json:"backup,omitempty" maxLength:"40" doc:"Absent for the newest, which is made first when it is older than an hour"`
+				Phone  bool   `json:"phone,omitempty" doc:"The phone too. It is off while its newest backup is made, unless that is younger than an hour"`
 			}
 		},
 		) (*ownBody[BackupMove], error) {
-			return answer(own.StartMove(ctx, in.Body.Backup))
+			return answer(own.StartMove(ctx, in.Body.Backup, in.Body.Phone))
 		})
 	route(s, op("backups-move-drop", http.MethodDelete, path, "Delete the file for another server, or stop making it (owner session)", "backups.write"), api.OwnerOnly,
 		func(ctx context.Context, _ *none) (*none, error) { return &none{}, ownErr(own.DropMove(ctx)) })
 
 	dl := op("backups-move-download", http.MethodGet, path+"/{id}/file", "Download the file for another server; ranges are answered, so that a download can go on after a line broke (owner session)", "backups.read")
 	dl.Parameters = []*huma.Param{{Name: "id", In: "path", Required: true, Schema: &huma.Schema{Type: "string", MaxLength: new(40)}}}
-	dl.Responses = map[string]*huma.Response{"200": {Description: "A tar of the area", Content: map[string]*huma.MediaType{"application/octet-stream": {}}}}
+	dl.Responses = map[string]*huma.Response{"200": {Description: "A tar of the areas", Content: map[string]*huma.MediaType{"application/octet-stream": {}}}}
 	s.API.OpenAPI().AddOperation(&dl)
 	s.Mux.Handle("GET "+path+"/{id}/file", s.Raw("", func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")

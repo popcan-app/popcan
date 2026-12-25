@@ -1139,6 +1139,7 @@ export type MessageKey =
   | "apps.phone.change"
   | "apps.phone.copies.about"
   | "apps.phone.copies.again"
+  | "apps.phone.copies.arriving"
   | "apps.phone.copies.bringing"
   | "apps.phone.copies.brokenHint"
   | "apps.phone.copies.busy"
@@ -1903,6 +1904,10 @@ export type MessageKey =
   | "backups.move.stop"
   | "backups.move.text"
   | "backups.move.title"
+  | "backups.move.what"
+  | "backups.move.whatAll"
+  | "backups.move.whatPopcan"
+  | "backups.move.withPhone"
   | "backups.own.added"
   | "backups.own.beforeRestore"
   | "backups.own.byHand"
@@ -6513,6 +6518,7 @@ export type MessageKey =
   | "setup.restore.fileTitle"
   | "setup.restore.hours"
   | "setup.restore.instead"
+  | "setup.restore.keyAnother"
   | "setup.restore.keyHint"
   | "setup.restore.keyLabel"
   | "setup.restore.keyNote"
@@ -6549,6 +6555,10 @@ export type MessageKey =
   | "setup.restore.sureNeedsText"
   | "setup.restore.sureNote"
   | "setup.restore.sureOwner"
+  | "setup.restore.surePhone"
+  | "setup.restore.surePhoneNone"
+  | "setup.restore.surePhoneOther"
+  | "setup.restore.surePhoneText"
   | "setup.restore.sureText"
   | "setup.restore.sureTitle"
   | "setup.restore.sureVersion"
@@ -10189,6 +10199,7 @@ export interface MessageArgs {
   "setup.restore.minutes": { count: number }
   "setup.restore.received": { done: string | number; total: string | number }
   "setup.restore.sureNeedsText": { free: string | number; needed: string | number }
+  "setup.restore.surePhoneText": { needed: string | number; time: string | number }
   "setup.restore.sureText": { time: string | number }
   "setup.services.about": { action: string | number; name: string | number }
   "setup.stage.hi": { name: string | number }

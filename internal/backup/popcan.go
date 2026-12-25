@@ -264,6 +264,7 @@ func (p *Popcan) Forget() error {
 	p.mu.Lock()
 	p.anew, p.last, p.ph.last = true, nil, nil
 	p.mu.Unlock()
+	p.arrived()
 	p.again()
 	return errors.Join(p.clearStaging(), os.RemoveAll(p.at(waitingApps)))
 }
@@ -346,6 +347,7 @@ func (p *Popcan) tick(ctx context.Context) {
 	}
 	p.dropOldMove()
 	p.pump(ctx)
+	p.bringArriving(ctx)
 }
 
 // piece is some work the tables ask for. It can be cut anywhere and done again.

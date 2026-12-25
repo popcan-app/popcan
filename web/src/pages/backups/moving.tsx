@@ -45,12 +45,15 @@ export function MovePage() {
   const list = useQuery("backups-own-move", () => backupsOwnList({ limit: 50 }))
   const key = useQuery("backups-key", () => backupsKeyGet())
   const [from, setFrom] = useState(NEWEST)
+  const [alone, setAlone] = useState(false)
   const [keyAsk, setKeyAsk] = useState<KeyAsk>()
   const [busy, setBusy] = useState(false)
   const wanted = useRef<string>(undefined)
 
   const m = move.data
   const state = m?.state
+  const offered = m?.offered.includes("phone") ?? false
+  const phone = offered && !alone
   if (m && making !== (state === "making")) setMaking(state === "making")
   useEffect(() => {
     if (m?.state !== "ready" || m.id !== wanted.current) return
@@ -67,7 +70,7 @@ export function MovePage() {
   }
   const start = () =>
     run(async () => {
-      const { id } = await backupsMoveStart(from === NEWEST ? {} : { backup: from })
+      const { id } = await backupsMoveStart({ ...(from === NEWEST ? {} : { backup: from }), phone })
       wanted.current = id
     })
   const drop = () => run(() => backupsMoveDrop())
@@ -143,11 +146,25 @@ export function MovePage() {
             }
           >
             <p>{t(state === "failed" ? TROUBLE[m.error ?? "failed"] : "backups.move.text")}</p>
-            {m.offered.includes("phone") ? null : <p>{t("backups.move.onlyPopcan")}</p>}
+            <p>{t(phone ? "backups.move.withPhone" : "backups.move.onlyPopcan")}</p>
           </Hero>
         ) : null}
         {m ? (
           <Rows>
+            {offered && (state === "none" || state === "failed") ? (
+              <Row label={t("backups.move.what")}>
+                <SettingsSelect
+                  label={t("backups.move.what")}
+                  className={pick}
+                  options={[
+                    { value: "all", label: t("backups.move.whatAll") },
+                    { value: "popcan", label: t("backups.move.whatPopcan") },
+                  ]}
+                  value={alone ? "popcan" : "all"}
+                  onValueChange={(v) => setAlone(v === "popcan")}
+                />
+              </Row>
+            ) : null}
             {state === "none" || state === "failed" ? (
               <Row label={t("backups.move.backup")}>
                 <SettingsSelect
