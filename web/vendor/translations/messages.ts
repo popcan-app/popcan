@@ -135,16 +135,26 @@ export type MessageKey =
   | "a11y.help.title"
   | "a11y.help.warning"
   | "a11y.helper.back"
+  | "a11y.helper.close"
   | "a11y.helper.connecting"
+  | "a11y.helper.controls"
   | "a11y.helper.ended"
+  | "a11y.helper.endedText"
   | "a11y.helper.ends"
+  | "a11y.helper.endsShort"
   | "a11y.helper.gone"
+  | "a11y.helper.goneText"
+  | "a11y.helper.hidden"
   | "a11y.helper.home"
   | "a11y.helper.intro.control"
   | "a11y.helper.intro.view"
-  | "a11y.helper.privacy"
+  | "a11y.helper.less"
+  | "a11y.helper.more"
+  | "a11y.helper.notSent"
   | "a11y.helper.private"
+  | "a11y.helper.privateText"
   | "a11y.helper.screen"
+  | "a11y.helper.shown"
   | "a11y.helper.title"
   | "a11y.helper.type.label"
   | "a11y.helper.type.send"
@@ -1998,6 +2008,9 @@ export type MessageKey =
   | "calendar.delete.text"
   | "calendar.delete.title"
   | "calendar.deleteSeries"
+  | "calendar.edit.booked"
+  | "calendar.edit.series"
+  | "calendar.edit.title"
   | "calendar.empty.description"
   | "calendar.empty.title"
   | "calendar.export.button"
@@ -2401,8 +2414,10 @@ export type MessageKey =
   | "callsp.talk.note.blocked"
   | "callsp.talk.note.cancelled"
   | "callsp.talk.note.declined"
+  | "callsp.talk.note.hungUp"
   | "callsp.talk.note.now"
   | "callsp.talk.note.number"
+  | "callsp.talk.note.rangOut"
   | "callsp.talk.note.spam"
   | "callsp.talk.note.task"
   | "callsp.talk.note.taskLink"
@@ -2507,6 +2522,8 @@ export type MessageKey =
   | "callsp.wait.next.number"
   | "callsp.wait.next.unknown"
   | "callsp.wait.next.voice"
+  | "callsp.wait.number.maybeOwn"
+  | "callsp.wait.number.maybeTask"
   | "callsp.wait.number.none"
   | "callsp.wait.number.own"
   | "callsp.wait.number.task"
@@ -2536,6 +2553,7 @@ export type MessageKey =
   | "callsp.wait.view.hidden"
   | "callsp.wait.view.in"
   | "callsp.wait.view.listening"
+  | "callsp.wait.view.maybe"
   | "callsp.wait.view.none"
   | "callsp.wait.view.number"
   | "callsp.wait.view.over"
@@ -3067,6 +3085,7 @@ export type MessageKey =
   | "home.needs.key.title"
   | "home.needs.space.action"
   | "home.needs.space.detail"
+  | "home.phone.notYet"
   | "home.phone.off"
   | "home.phone.offText"
   | "home.picture.address"
@@ -3294,11 +3313,8 @@ export type MessageKey =
   | "internet.dns.blocking.ads.label"
   | "internet.dns.blocking.adult.description"
   | "internet.dns.blocking.adult.label"
-  | "internet.dns.blocking.allow.count"
   | "internet.dns.blocking.allow.description"
   | "internet.dns.blocking.allow.label"
-  | "internet.dns.blocking.lists.description"
-  | "internet.dns.blocking.lists.label"
   | "internet.dns.blocking.lists.summary"
   | "internet.dns.blocking.malware.label"
   | "internet.dns.blocking.title"
@@ -3307,19 +3323,13 @@ export type MessageKey =
   | "internet.dns.custom.hint"
   | "internet.dns.custom.primary"
   | "internet.dns.custom.secondary"
-  | "internet.dns.custom.serverLabel"
   | "internet.dns.custom.title"
   | "internet.dns.encryption.fallback.description"
   | "internet.dns.encryption.fallback.label"
-  | "internet.dns.encryption.protocol.ariaLabel"
-  | "internet.dns.encryption.protocol.description"
   | "internet.dns.encryption.protocol.https"
-  | "internet.dns.encryption.protocol.label"
   | "internet.dns.encryption.protocol.plain"
   | "internet.dns.encryption.protocol.tls"
   | "internet.dns.encryption.title"
-  | "internet.dns.recent.fullLog"
-  | "internet.dns.recent.title"
   | "internet.dns.resolver.custom.address"
   | "internet.dns.resolver.custom.name"
   | "internet.dns.resolver.default.address"
@@ -3412,6 +3422,10 @@ export type MessageKey =
   | "internetp.dns.list.failedOld"
   | "internetp.dns.list.pending"
   | "internetp.dns.list.updatedOn"
+  | "internetp.dns.log.about"
+  | "internetp.dns.log.allow"
+  | "internetp.dns.log.allowed"
+  | "internetp.dns.log.blocked"
   | "internetp.dns.log.blockedOnly"
   | "internetp.dns.log.description"
   | "internetp.dns.log.empty"
@@ -3420,7 +3434,13 @@ export type MessageKey =
   | "internetp.dns.otherDomains"
   | "internetp.dns.protocol.custom"
   | "internetp.dns.protocol.default"
-  | "internetp.dns.recent.empty"
+  | "internetp.dns.service.about"
+  | "internetp.dns.service.doh"
+  | "internetp.dns.service.dot"
+  | "internetp.dns.service.plain"
+  | "internetp.dns.today.blocked"
+  | "internetp.dns.today.meter"
+  | "internetp.dns.today.more"
   | "internetp.error.config"
   | "internetp.error.dns"
   | "internetp.error.duplicateKey"
@@ -4061,6 +4081,7 @@ export type MessageKey =
   | "numbers.listening.says.key"
   | "numbers.listening.says.off"
   | "numbers.listening.says.stopped"
+  | "numbers.listening.since"
   | "numbers.listening.title"
   | "numbers.listening.who.home.about"
   | "numbers.listening.who.home.label"
@@ -4596,12 +4617,14 @@ export type MessageKey =
   | "requests.letter.line"
   | "requests.letter.to"
   | "requests.more.time"
+  | "requests.note.failedReply"
   | "requests.note.gone"
   | "requests.note.off"
   | "requests.note.reply"
   | "requests.note.sent"
   | "requests.note.sharedPage"
   | "requests.note.starting"
+  | "requests.note.startingReply"
   | "requests.note.turnOn"
   | "requests.pay.any"
   | "requests.pay.anyNote"
@@ -4837,6 +4860,10 @@ export type MessageKey =
   | "services.list.calls"
   | "services.list.label"
   | "services.list.risk"
+  | "services.may.deletes"
+  | "services.may.pays"
+  | "services.may.sends"
+  | "services.may.signsIn"
   | "services.new"
   | "services.one.again"
   | "services.one.asks"
@@ -4974,12 +5001,12 @@ export type MessageKey =
   | "services.wait.keep"
   | "services.wait.kept"
   | "services.wait.meanwhile"
-  | "services.wait.new"
   | "services.wait.nothing"
   | "services.wait.skill"
   | "services.wait.skillOpen"
   | "services.wait.taken"
   | "services.wait.title"
+  | "services.wait.tool"
   | "services.wait.wants"
   | "settings.about.licences.label"
   | "settings.about.licences.parts"
@@ -5551,6 +5578,7 @@ export type MessageKey =
   | "settings.advanced.newApps"
   | "settings.advanced.underAgents"
   | "settings.advanced.version"
+  | "settings.agents.connected"
   | "settings.appearance.blur"
   | "settings.appearance.controlCorners"
   | "settings.appearance.damping"
@@ -5611,6 +5639,12 @@ export type MessageKey =
   | "settings.erase.title"
   | "settings.erase.tunnel"
   | "settings.erase.type"
+  | "settings.erased.again"
+  | "settings.erased.backups"
+  | "settings.erased.giveAway"
+  | "settings.erased.open"
+  | "settings.erased.text"
+  | "settings.erased.title"
   | "settings.general.behaviour.title"
   | "settings.general.changeOf"
   | "settings.general.language.label"
@@ -6086,6 +6120,8 @@ export type MessageKey =
   | "settings.system.full.title"
   | "settings.system.health"
   | "settings.system.loading"
+  | "settings.system.memory.text"
+  | "settings.system.memory.title"
   | "settings.system.night.text"
   | "settings.system.night.title"
   | "settings.system.nightFailed"
@@ -6559,6 +6595,8 @@ export type MessageKey =
   | "setup.todo.phoneOff"
   | "setup.todo.phoneSpace"
   | "setup.todo.server"
+  | "setup.todo.serverCheck"
+  | "setup.todo.serverCheckText"
   | "setup.todo.serverText"
   | "setup.todo.services"
   | "setup.todo.stash"
@@ -7329,9 +7367,12 @@ export type MessageKey =
   | "tasks.budget.taskValue"
   | "tasks.budget.today"
   | "tasks.budget.tokens"
+  | "tasks.delete.agent"
+  | "tasks.delete.running"
+  | "tasks.delete.script"
+  | "tasks.delete.title"
   | "tasks.detail.answer"
   | "tasks.detail.badFile"
-  | "tasks.detail.deleteQuestion"
   | "tasks.detail.enabled"
   | "tasks.detail.fromSkill"
   | "tasks.detail.madeBy"
@@ -7461,6 +7502,19 @@ export type MessageKey =
   | "tasks.send.openRequest"
   | "tasks.send.title"
   | "tasks.send.waiting"
+  | "tasks.values.about"
+  | "tasks.values.add"
+  | "tasks.values.hint"
+  | "tasks.values.name"
+  | "tasks.values.nameOf"
+  | "tasks.values.none"
+  | "tasks.values.remove"
+  | "tasks.values.title"
+  | "tasks.values.tooLong"
+  | "tasks.values.twice"
+  | "tasks.values.unnamed"
+  | "tasks.values.value"
+  | "tasks.values.valueOf"
   | "tasks.when.every"
   | "tasks.when.hand"
   | "tasks.when.handNote"
@@ -9797,6 +9851,7 @@ export interface MessageArgs {
   "a11y.help.inputs": { count: number }
   "a11y.help.minutes.value": { count: number }
   "a11y.helper.ends": { time: string | number }
+  "a11y.helper.endsShort": { time: string | number }
   "a11y.mirror.excluded": { app: "none" | (string & {}) }
   "a11y.mirror.password": { count: number }
   "a11y.mirror.readOnly": { agent: "none" | (string & {}) }
@@ -10327,10 +10382,8 @@ export interface MessageArgs {
   "inbox.reply.offNote": { device: string | number }
   "inbox.reply.placeholder": { app: string | number }
   "inbox.thread.label": { app: string | number }
-  "internet.dns.blocking.allow.count": { count: number }
   "internet.dns.blocking.lists.summary": { domains: number; lists: number }
   "internet.dns.blocking.updated": { time: string | number }
-  "internet.dns.custom.serverLabel": { label: string | number }
   "internet.page.status": { connected: number; resolver: string | number; rules: number }
   "internet.routing.share.item": { label: string | number; percent: number }
   "internet.routing.test.matchedRule": { number: string | number }
@@ -10347,6 +10400,8 @@ export interface MessageArgs {
   "internetp.dns.custom.more": { number: number }
   "internetp.dns.list.failedOld": { date: string | number }
   "internetp.dns.list.updatedOn": { date: string | number }
+  "internetp.dns.log.allow": { domain: string | number }
+  "internetp.dns.today.blocked": { total: number }
   "internetp.lan.description.auto": { subnets: string | number }
   "internetp.lan.subnets.invalid": { value: string | number }
   "internetp.route.hits": { count: number }
@@ -10458,6 +10513,7 @@ export interface MessageArgs {
   "numbers.listening.captions.away": { address: string | number }
   "numbers.listening.home": { address: string | number; model: string | number }
   "numbers.listening.says.key": { model: string | number }
+  "numbers.listening.since": { date: string | number }
   "numbers.month.balance": { amount: string | number }
   "numbers.month.limit": { date: string | number }
   "numbers.month.note.limit": { date: string | number }
@@ -10644,7 +10700,7 @@ export interface MessageArgs {
   "services.upkeep.self": { every: string | number }
   "services.upkeep.slow": { time: string | number; tool: string | number }
   "services.upkeep.start": { time: string | number; tool: string | number }
-  "services.wait.new": { names: string | number }
+  "services.wait.tool": { name: string | number }
   "settings.access.count": { count: number }
   "settings.access.ends": { date: string | number }
   "settings.access.endsUnused": { date: string | number }
@@ -10735,6 +10791,7 @@ export interface MessageArgs {
   "settings.address.programs.whileUsed": { date: string | number }
   "settings.advanced.build": { arch: string | number; go: string | number; os: string | number; schema: string | number }
   "settings.advanced.version": { version: string | number }
+  "settings.agents.connected": { count: number }
   "settings.appearance.sidebarWidth.value": { width: string | number }
   "settings.appearance.unit.degrees": { value: string | number }
   "settings.appearance.unit.percent": { value: string | number }
@@ -11008,6 +11065,7 @@ export interface MessageArgs {
   "support.goal.title": { month: string | number }
   "tasks.budget.taskValue": { cost: string | number; tokens: string | number }
   "tasks.budget.tokens": { max: string | number; used: string | number }
+  "tasks.delete.title": { name: string | number }
   "tasks.detail.fromSkill": { slug: string | number }
   "tasks.detail.madeBy": { name: string | number }
   "tasks.detail.next": { time: string | number }
@@ -11036,6 +11094,11 @@ export interface MessageArgs {
   "tasks.schedule.windowDays": { days: string | number; every: string | number; from: string | number; to: string | number }
   "tasks.scheduled.all": { count: string | number }
   "tasks.send.waiting": { count: number }
+  "tasks.values.about": { skill: string | number }
+  "tasks.values.nameOf": { number: string | number }
+  "tasks.values.remove": { number: string | number }
+  "tasks.values.twice": { name: string | number }
+  "tasks.values.valueOf": { number: string | number }
   "ui.a11yModeBadge.paused": { app: "none" | (string & {}) }
   "ui.accessMatrix.cellLabel": { capability: string | number; description: "none" | (string & {}); row: string | number }
   "ui.accessMatrix.moreRows": { count: string | number }
