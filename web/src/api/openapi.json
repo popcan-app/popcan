@@ -48105,10 +48105,12 @@
             }
           },
           {
+            "description": "Part of the name, the login name, the email, a site or an app",
             "explode": false,
             "in": "query",
             "name": "q",
             "schema": {
+              "description": "Part of the name, the login name, the email, a site or an app",
               "maxLength": 100,
               "type": "string"
             }

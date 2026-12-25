@@ -221,3 +221,17 @@ func TestDeletingEverythingNeedsTheOwnerNowAndLeavesPopcansOwn(t *testing.T) {
 		t.Fatalf("%q %v, %d deleted, told %d", v, err, len(left), told)
 	}
 }
+
+func TestASearchFindsTheLoginNameTheSiteAndTheApp(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	s, _, _ := newSvc(t)
+	want := addLogin(t, s, StashInput{Name: "Trains", Username: "ada", Email: "ada@post.example", Value: new("hush"), Sites: []string{"railgo.example"}, Apps: []string{"com.example.rail"}})
+	addLogin(t, s, StashInput{Name: "Other", Username: "bob", Value: new("x")})
+	for q, n := range map[string]int{"TRAIN": 1, "ada": 1, "post.ex": 1, "RailGo": 1, "example.rail": 1, "hush": 0} {
+		l, err := s.List(ctx, "", "", q, "", "", 0)
+		if err != nil || len(l.Items) != n || n == 1 && l.Items[0].ID != want.ID {
+			t.Errorf("%q: %d %v", q, len(l.Items), err)
+		}
+	}
+}

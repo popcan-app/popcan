@@ -64,7 +64,7 @@ func Register(s *api.Server, svc *Service, signIns api.SignIns, window func(cont
 		func(ctx context.Context, in *struct {
 			Kind   string `query:"kind" enum:"login,key,note,persona,card,"`
 			Holds  string `query:"holds" enum:"password,code,passkey," doc:"Only logins that have one"`
-			Q      string `query:"q" maxLength:"100"`
+			Q      string `query:"q" maxLength:"100" doc:"Part of the name, the login name, the email, a site or an app"`
 			App    string `query:"app" maxLength:"255" doc:"Only entries bound to this app target (\"com.pkg\" or \"com.pkg@<user>\")"`
 			Cursor string `query:"cursor" maxLength:"512"`
 			Limit  int    `query:"limit" minimum:"0" maximum:"200"`
