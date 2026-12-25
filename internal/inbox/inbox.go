@@ -963,10 +963,18 @@ func (s *Service) Decide(ctx context.Context, id, nonce string, d Decision) erro
 		return ErrNotPending
 	}
 	if d == AllowAlways {
-		_ = s.q.InboxGrant(ctx, db.InboxGrantParams{GrantKey: r.GrantKey, Sender: r.Sender, Title: r.Title, CreatedAt: s.now().Unix()})
+		_ = s.q.InboxGrant(ctx, db.InboxGrantParams{GrantKey: r.GrantKey, Sender: r.Sender, Title: grantTitle(r), CreatedAt: s.now().Unix()})
 	}
 	s.resolve(ctx, r, Resolution{ItemID: id, Ref: r.Ref, Kind: KindApproval, Decision: d})
 	return nil
+}
+
+// grantTitle names what a standing answer covers: every use of a tool, not the one use that was asked about.
+func grantTitle(r db.InboxItem) string {
+	if tool, ok := strings.CutPrefix(r.GrantKey, "agent:"); ok {
+		return r.Sender + " may use " + tool
+	}
+	return r.Title
 }
 
 func (s *Service) Answer(ctx context.Context, id, nonce, answer string) error {

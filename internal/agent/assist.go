@@ -91,5 +91,6 @@ func (s *Service) assistStep(ctx context.Context, t toolbox.Tool, args json.RawM
 	if what != "" {
 		return "Assist wants to activate “" + what + "”", true
 	}
-	return "Assist wants to use " + t.Name, true
+	does, _ := s.words(ctx, t, args)
+	return "Assist wants to " + does, true
 }

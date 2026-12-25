@@ -312,7 +312,7 @@ func TestExternalRiskyStepWaitsForTheOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := <-x.asks.ch
-	if !strings.HasPrefix(a.Title, "Fake agent wants to use terminal_run") || a.GrantKey != "agent:terminal_run" || a.Sender != "Fake agent" {
+	if !strings.HasPrefix(a.Title, "Fake agent wants to run a command on the phone: ") || a.GrantKey != "agent:terminal_run" || a.Sender != "Fake agent" {
 		t.Fatalf("%+v", a)
 	}
 	x.svc.Resolved(a.Ref, true)

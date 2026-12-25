@@ -14,6 +14,7 @@ import (
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/signals"
 	"github.com/popcan-app/popcan/internal/skills"
+	"github.com/popcan-app/popcan/internal/textcap"
 	"github.com/popcan-app/popcan/internal/toolbox"
 	"github.com/popcan-app/popcan/internal/traffic"
 	"github.com/popcan-app/popcan/internal/vault"
@@ -181,7 +182,7 @@ func (s skillCodes) mayOTP(ctx context.Context, c skills.CommCaller, slug string
 	if !ok {
 		return skills.ErrCommUnavailable
 	}
-	access, err := s.a.Surfaces.Stash.CodeAccess(ctx, slug)
+	access, name, err := s.a.Surfaces.Stash.CodeAccess(ctx, slug)
 	if err != nil {
 		return err
 	}
@@ -191,7 +192,7 @@ func (s skillCodes) mayOTP(ctx context.Context, c skills.CommCaller, slug string
 	caller := skillAsks(s).caller(ctx, skills.AskCaller{Skill: run.Skill, Run: run.ID, After: run.After, Draft: run.Draft})
 	caller.OnlyOwner = caller.OnlyOwner || access != vault.AccessAll
 	t, err := s.a.Surfaces.Asks.Request(ctx, caller, asks.Request{
-		Kind: asks.KindConfirm, Key: "otp " + slug, Title: "Skill " + run.Skill + " wants a one-time code of " + slug, Body: "Your answer covers this one code.", Acts: []asks.Act{asks.SignIn},
+		Kind: asks.KindConfirm, Key: "otp " + slug, Title: "Skill " + run.Skill + " wants a one-time code of " + textcap.Quote(name, 80), Body: "Your answer covers this one code.", Acts: []asks.Act{asks.SignIn},
 	})
 	if err != nil {
 		return scriptErr(toolbox.Message(err))

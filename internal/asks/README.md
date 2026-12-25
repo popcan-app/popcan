@@ -10,6 +10,10 @@ Questions, confirmations and payments for the owner (DECISIONS 139). One request
 
 `Enter` asks whether a caller may use an app at all, before it does. `AppRules` describes the rules of one app for the panel, with what each covers and what it does not see.
 
+`Follow` runs when the owner changes an answer about agents (DECISIONS 316). It closes the open requests the new answer decides, allowed or refused, and `OnClosed` hears of it. Such a request (`auto = 2`) is no yes: whatever goes on asks again and meets the same answers, so a payment counts once and a limit still holds. Questions, requests above a sending limit and what the owner does themselves stay open, and so does everything while agents are paused. A call repeated under a new answer closes its old question the same way.
+
+What a question says about a step of `agentpolicy` comes from `internal/app/stepwords.go`, about a tool in an agent's chat from `internal/agent/stepwords.go`.
+
 ## Rules per app
 
 `Deps.Rule` is the owner's rule for an act (`open`, `send`, `pay`, `delete`) in an app (DECISIONS 156). It only narrows the owner's answers for all agents. The strictest of the answers and of all apps and acts of a request counts, and a rule that cannot be read asks. From the strongest:

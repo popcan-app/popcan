@@ -3372,3 +3372,18 @@ Decided by the agent on the maintainer's approved plan; the maintainer may revis
 - **The history says why the SIP server did not take a call**: `certificate`, `encryption`, `forbidden`, `notfound` or `unreachable`. The contract with devices has no such words, so devices see `failed`, and the panel reads the reason from the history. An answer 488 or 606 counts as encryption, because every server speaks the sound formats Popcan offers.
 - **Uninstall takes the tunnel's helper, its fence and key and the speech server along**, and says that the tunnel stays at Cloudflare. It does not remove the tunnel there, which needs a token of the account that the installer does not have. A test compares the labels of all containers with what uninstall removes.
 - **Not verified**: Asterisk again after the change, a real Docker for uninstall, and the panel in a browser.
+
+## 316. Questions say what happens to what, and follow the owner's answers (2026-12-25, amends 139, 151, 303, 311)
+
+Decided by the agent on the maintainer's approved plan; the maintainer may revisit.
+
+- **A question names the thing.** "Claude wants to delete the event “Dentist”", with its time below, instead of an operation and an id. The request itself stays in the details, and the owner's yes is still bound to all of it. `TestEveryQuestionSaysWhatHappensToWhat` tries every operation and tool that can ask and fails for a new one without words.
+- **Text of others stands in quotes** that it cannot close, on one line, cut with a mark. When it came from outside, the question says so.
+- **A call about something that is not there is refused without a question**, unless deleting is allowed anyway: then the operation answers.
+- **A standing answer for a tool is listed by the tool**, not by the one use that was asked about.
+- **A changed answer settles open questions**, allowed or refused. A settled question grants nothing by itself: what goes on asks again under the new answers. Rejected: treating it as the owner's yes, which would outlive the next change of the answer and count payments twice.
+- **What stays open**: questions, requests that only the owner may allow, messages above a sending limit, and everything while agents are paused, since a pause is no answer. An SMS or mail that a program or chat left waiting is refused by "never", but not sent by a softer answer: it would leave without a look at the day's limit.
+- **A tool's failure reaches a skill's run in the tool's own words**, such as a host without a DNS record. An error that carries another one, or names an address that is not of the internet, says only its kind.
+- **A schedule keeps the mark of the chat that made it** (migration 00364). When a mail, a call or a service had a say in that chat, the chats of the schedule are marked too: their notes are untrusted, and no standing answer counts there. The mark goes when the owner or trusted work writes other content; a new name or time keeps it.
+- **The network plan after a restart of the phone** was applied again without a restart of the server already; a test holds that now. While the phone starts, a failed try is a debug line, and a warning after about a minute and a half.
+- **Not verified**: a real phone, and the questions in the panel.

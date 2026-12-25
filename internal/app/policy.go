@@ -18,6 +18,7 @@ import (
 	"github.com/popcan-app/popcan/internal/msgscan"
 	"github.com/popcan-app/popcan/internal/numbers"
 	"github.com/popcan-app/popcan/internal/skills"
+	"github.com/popcan-app/popcan/internal/textcap"
 	"github.com/popcan-app/popcan/internal/toolbox"
 )
 
@@ -66,12 +67,12 @@ func (r agentRules) Need(ctx context.Context, own bool, need string) error {
 }
 
 func (r agentRules) Step(ctx context.Context, c toolbox.Caller, tool string, args json.RawMessage) error {
-	return r.step(ctx, asker(ctx, c), tool, "use "+tool, string(args))
+	return r.step(ctx, asker(ctx, c), tool, stepCall{kind: c.Kind, owner: askerKey(c), args: args}, string(args))
 }
 
 var stepActs = map[agentpolicy.Act]asks.Act{agentpolicy.Delete: asks.Delete, agentpolicy.SignIn: asks.SignIn}
 
-func (r agentRules) step(ctx context.Context, c asks.Caller, name, does, details string) error {
+func (r agentRules) step(ctx context.Context, c asks.Caller, name string, call stepCall, details string) error {
 	act, listed := agentpolicy.OfStep(name)
 	if !listed || act == agentpolicy.Work {
 		return nil
@@ -85,8 +86,15 @@ func (r agentRules) step(ctx context.Context, c asks.Caller, name, does, details
 	if len(details) > asks.MaxDetails {
 		return agentpolicy.ErrRefused
 	}
+	text, err := r.a.stepText(ctx, name, call)
+	if err != nil {
+		if r.a.agentPolicy(ctx).Decide(act) != agentpolicy.Go {
+			return err
+		}
+		text = stepText{does: "use " + name}
+	}
 	t, err := r.a.Surfaces.Asks.Request(ctx, c, asks.Request{
-		Kind: asks.KindConfirm, Action: name + "\n" + details, Title: c.Label + " wants to " + does, Details: details, Acts: []asks.Act{stepActs[act]}, Once: true,
+		Kind: asks.KindConfirm, Action: name + "\n" + details, Title: textcap.Line(c.Label, maxNamed) + " wants to " + text.does, Body: text.body, Details: details, Acts: []asks.Act{stepActs[act]}, Once: true,
 	})
 	switch {
 	case errors.Is(err, asks.ErrFull):
@@ -113,7 +121,11 @@ func (r agentRules) token(ctx context.Context, p auth.Principal, operation, scop
 		if label == "" {
 			label = "An API token"
 		}
-		err = r.step(ctx, asks.Caller{Key: p.Kind + ":" + p.TokenID, Label: label}, operation, "use "+operation, details)
+		by := asks.Caller{Key: p.Kind + ":" + p.TokenID, Label: label}
+		var call stepCall
+		if call, err = requestCall(p.Kind, by.Key, details); err == nil {
+			err = r.step(ctx, by, operation, call, details)
+		}
 	}
 	switch {
 	case err == nil:

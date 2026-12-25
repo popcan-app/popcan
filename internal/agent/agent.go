@@ -131,6 +131,8 @@ type Deps struct {
 	External External
 	// Target names what a device step of an assist chat touches, so a risky one waits for the owner.
 	Target AssistTarget
+	// AppName is the name of an app for the owner, by its package.
+	AppName func(ctx context.Context, pkg string) string
 	// Workspace gives external agents their drafts as files; nil runs them without.
 	Workspace Workspace
 	// Limit is how many jobs run at once (capacity.Service.Limit); nil keeps MaxRunning.

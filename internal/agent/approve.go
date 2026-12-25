@@ -141,8 +141,9 @@ func (s *Service) approve(ctx context.Context, st Settings, l *live, caller tool
 	if !ok || !caller.Can(t.Scope) || !plants && !assisted && !Risky(t, caller, args) {
 		return nil
 	}
+	does, what := s.words(ctx, t, args)
 	a := Approval{
-		Sender: l.name, Title: l.name + " wants to use " + t.Name, Body: chat.Title, Details: string(args), GrantKey: "agent:" + t.Name, TTL: ApprovalTTL, Chat: chat.ID,
+		Sender: l.name, Title: l.name + " wants to " + does, Body: chat.Title, Details: string(args), GrantKey: "agent:" + t.Name, TTL: ApprovalTTL, Chat: chat.ID,
 		Tool: t.Name, Caller: caller.ID,
 	}
 	ask := st.Ask
@@ -177,6 +178,9 @@ func (s *Service) approve(ctx context.Context, st Settings, l *live, caller tool
 		if ask == AskNever {
 			ask = AskInbox
 		}
+	}
+	if what != "" {
+		a.Body = what + "\n\n" + a.Body
 	}
 	if ask == AskNever {
 		if s.d.Approvals != nil {

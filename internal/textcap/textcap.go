@@ -52,3 +52,12 @@ func Valid(s string, maxRunes int) bool {
 func bidiControl(r rune) bool {
 	return (r >= 0x202A && r <= 0x202E) || (r >= 0x2066 && r <= 0x2069)
 }
+
+// Quote puts text of somebody else into a sentence of Popcan: one line, cut at maxRunes with a mark, in quotes it cannot close.
+func Quote(s string, maxRunes int) string {
+	s = strings.NewReplacer("“", "'", "”", "'", `"`, "'").Replace(Line(s, maxRunes+1))
+	if r := []rune(s); len(r) > maxRunes {
+		s = string(r[:maxRunes]) + "…"
+	}
+	return "“" + s + "”"
+}
