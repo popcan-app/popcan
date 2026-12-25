@@ -761,8 +761,6 @@ func (s *Service) draw(ctx context.Context, v view, all []view, moved, last bool
 		return ctx.Err()
 	case errors.Is(err, scripthost.ErrUnavailable), errors.Is(err, errTaken) && !last:
 		return err
-	case errors.Is(err, skills.ErrRenaming):
-		return scripthost.ErrUnavailable
 	case errors.Is(err, skills.ErrAppMissing):
 		return nil
 	}

@@ -61,9 +61,6 @@ const (
 // ProposeVariants keeps two or three variants of a module apart from the caller's draft and draws each from the
 // fixture alone. The fixture is the one given, or the variant's own fixture.json.
 func (s *Service) ProposeVariants(ctx context.Context, c Caller, slug string, ins []VariantInput, fixture json.RawMessage) (VariantSet, error) {
-	if err := s.notRenaming(); err != nil {
-		return VariantSet{}, err
-	}
 	if !ValidSlug(slug) || len(ins) < 2 || len(ins) > MaxVariants {
 		return VariantSet{}, fmt.Errorf("%w: propose 2 to %d variants of one module", ErrInvalid, MaxVariants)
 	}
@@ -258,9 +255,6 @@ func (s *Service) Variants(c Caller, slug string) ([]StoredVariant, *StoredVaria
 func (s *Service) ChooseVariant(c Caller, actor, slug string, n int, commit string) (DraftRef, error) {
 	if !c.owner() {
 		return DraftRef{}, ErrOwnerChooses
-	}
-	if err := s.notRenaming(); err != nil {
-		return DraftRef{}, err
 	}
 	return s.repo.ChooseVariant(actor, slug, n, commit, "Owner")
 }

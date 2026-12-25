@@ -198,7 +198,7 @@ func appDataModule(a agenttools.AppData, granted []string, defProfile int) scrip
 		}
 		return pkg, profile, nil
 	}
-	return acceptDeviceID("appdata", scripthost.Module{
+	return scripthost.Module{
 		"query": {Call: func(ctx context.Context, args []any) (any, error) {
 			rawPkg, _ := str(args, 0)
 			pkg, profile, err := allowed(rawPkg)
@@ -242,7 +242,7 @@ func appDataModule(a agenttools.AppData, granted []string, defProfile int) scrip
 			out, err := a.Summary(ctx, pkg, profile)
 			return out, toolErr(err)
 		}},
-	})
+	}
 }
 
 func deviceModule(d agenttools.Devices, wc agenttools.WebContent, granted []string, defProfile int) scripthost.Module {
@@ -254,9 +254,8 @@ func deviceModule(d agenttools.Devices, wc agenttools.WebContent, granted []stri
 	act := func(f func(ctx context.Context, args []any) error) scripthost.Func {
 		return scripthost.Func{Need: "devices.control", Mutates: true, Call: func(ctx context.Context, a []any) (any, error) { return nil, toolErr(f(ctx, a)) }}
 	}
-	return acceptDeviceID("devices", scripthost.Module{
+	return scripthost.Module{
 		"status": read(func(ctx context.Context, _ []any) (any, error) { return d.Status(ctx) }),
-		"list":   read(func(ctx context.Context, _ []any) (any, error) { return listDevices(ctx, d) }),
 		"screenshot": read(func(ctx context.Context, a []any) (any, error) {
 			display := optNum(a, 0)
 			img, err := d.Screenshot(ctx, display)
@@ -360,7 +359,7 @@ func deviceModule(d agenttools.Devices, wc agenttools.WebContent, granted []stri
 			p, err := wc.Page(ctx, optNum(a, 0), agenttools.PageOptions{Format: optStr(a, 1), MaxBytes: 1 << 20})
 			return p, toolErr(err)
 		}},
-	})
+	}
 }
 
 type httpDoer interface {

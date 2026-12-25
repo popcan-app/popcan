@@ -137,7 +137,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	if err := repo.Heal(); err != nil {
 		a.Log.Warn("skills repository could not be restored to its last commit")
 	}
-	layoutSkills(ctx, a, repo)
+	nameApps(ctx, a, repo)
 	ag.Data = agentdata.New(filepath.Join(a.Config.DataDir, "agentdata"), now).WithPolicies(q)
 	a.closers = append(a.closers, ag.Data.Close)
 	ag.Storage = skillfiles.New(filepath.Join(a.Config.DataDir, "storage"), skillfiles.DefaultLimits)
@@ -245,12 +245,6 @@ func (a *App) wireAgent(ctx context.Context) error {
 	}, now)
 	a.findTypeScript(ag.Skills)
 	ag.Skills.SetDrawLane(a.Capacity.Views())
-	ag.Skills.SetRenamer(func(old, new string) error {
-		return errors.Join(ag.Data.Rename(agentdata.Owner{Kind: "skill", ID: old}, agentdata.Owner{Kind: "skill", ID: new}), ag.Storage.Rename(old, new))
-	})
-	if err := ag.Skills.HoldRenames(ctx); err != nil {
-		return err
-	}
 	a.prepareSkills(ctx, ag.Skills)
 	a.wirePublicPages(ctx, engine, packages, now)
 	skills.Register(a.API, ag.Skills)
@@ -431,9 +425,6 @@ func (a *App) wireAgent(ctx context.Context) error {
 	ag.Models.Connect(ag.Agent)
 	if a.Surfaces.Calls != nil {
 		a.Surfaces.Calls.SetListener(ag.Models)
-	}
-	if err := ag.Agent.ImportLegacy(ctx); err != nil {
-		a.Log.Warn("agent key import failed")
 	}
 	if a.Surfaces.Inbox != nil {
 		a.Surfaces.Inbox.OnResolved(agent.ApprovalAsker, inbox.CallbackFunc(func(_ context.Context, r inbox.Resolution) error {

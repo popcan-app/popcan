@@ -1059,7 +1059,6 @@ CREATE TABLE skill_applies (
   status TEXT NOT NULL,
   from_tree TEXT NOT NULL DEFAULT '',
   to_tree TEXT NOT NULL,
-  approvals TEXT NOT NULL DEFAULT '[]',
   reasons TEXT NOT NULL DEFAULT '[]',
   note TEXT NOT NULL DEFAULT '',
   created_at INTEGER NOT NULL,
@@ -1155,13 +1154,6 @@ CREATE TABLE device_packages (
   version_code INTEGER NOT NULL DEFAULT 0,
   version_name TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (device, package)
-);
-
-CREATE TABLE skill_renames (
-  old TEXT PRIMARY KEY,
-  new TEXT UNIQUE,
-  package TEXT NOT NULL,
-  state TEXT NOT NULL DEFAULT 'planned' CHECK (state IN ('planned', 'moved', 'done', 'duplicate'))
 );
 
 CREATE TABLE signin_requests (

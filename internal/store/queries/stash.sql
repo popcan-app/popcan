@@ -42,12 +42,6 @@ WHERE id = ?;
 -- name: StashAllowClients :exec
 UPDATE stash_entries SET no_clients = 0 WHERE id = ?;
 
--- name: StashOldKinds :many
-SELECT * FROM stash_entries WHERE kind IN ('password', 'otp', 'passkey') ORDER BY created_at, id;
-
--- name: StashToLogin :exec
-UPDATE stash_entries SET kind = 'login', sealed = ?, ref = ?, has_password = ?, has_code = ? WHERE id = ?;
-
 -- name: StashPasskeyAdd :exec
 INSERT INTO stash_passkeys (id, entry_id, rp_id, username, sealed, created_at, last_used) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING;
 

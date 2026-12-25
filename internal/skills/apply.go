@@ -213,9 +213,6 @@ func (s *Service) ApplyWorkspace(ctx context.Context, c Caller, label, note stri
 }
 
 func (s *Service) applyDraft(ctx context.Context, c Caller, label, slug, note string) (ApplyResult, error) {
-	if err := s.notRenaming(); err != nil {
-		return ApplyResult{}, err
-	}
 	var res ApplyResult
 	err := landing(func() (err error) {
 		res, err = s.tryApply(ctx, c, label, slug, truncate(strings.TrimSpace(note), 500))
@@ -603,7 +600,7 @@ func (s *Service) selfApply(ctx context.Context, a SkillApply, l Landing, scope 
 func (s *Service) propose(ctx context.Context, a SkillApply, l Landing, scope string, mods []landedModule) (string, error) {
 	a.name(l, scope, mods)
 	if p, err := s.q.PendingSkillProposal(ctx, db.PendingSkillProposalParams{Slug: a.Slug, Actor: a.Actor, ToTree: a.ToTree}); err == nil {
-		ch, _, err := changesIn(p)
+		ch, err := changesIn(p)
 		if err != nil {
 			return "", err
 		}
@@ -633,13 +630,9 @@ func (s *Service) insertApply(ctx context.Context, a SkillApply, ch applyChanges
 	reasons, _ := json.Marshal(a.Reasons)
 	ch.By, ch.Offline, ch.Added, ch.Kept = a.by, a.Offline, a.Added, a.Kept
 	changes, _ := json.Marshal(ch)
-	approvals := []byte("[]")
-	if a.Slug != "" && a.Kind == ApplySelf {
-		approvals, _ = json.Marshal(ch.Modules[0].Approvals)
-	}
 	if err := s.q.InsertSkillApply(ctx, db.InsertSkillApplyParams{
 		ID: a.ID, Slug: a.Slug, Actor: a.Actor, Caller: a.Caller, Kind: a.Kind, Status: a.Status, FromTree: a.FromTree, ToTree: a.ToTree,
-		Approvals: string(approvals), Reasons: string(reasons), Note: a.Note, CreatedAt: a.CreatedAt, Changes: string(changes),
+		Reasons: string(reasons), Note: a.Note, CreatedAt: a.CreatedAt, Changes: string(changes),
 	}); err != nil {
 		return ErrStorage
 	}
@@ -647,29 +640,22 @@ func (s *Service) insertApply(ctx context.Context, a SkillApply, ch applyChanges
 	return nil
 }
 
-// changesIn are the changes of a stored apply; ok is false for one from before the workspace.
-func changesIn(r db.SkillApply) (applyChanges, bool, error) {
-	if r.Changes == "" {
-		return applyChanges{}, false, nil
-	}
+func changesIn(r db.SkillApply) (applyChanges, error) {
 	var ch applyChanges
 	if json.Unmarshal([]byte(r.Changes), &ch) != nil {
-		return ch, false, ErrStorage
+		return ch, ErrStorage
 	}
-	return ch, true, nil
+	return ch, nil
 }
 
 func applyOf(r db.SkillApply) SkillApply {
 	a := SkillApply{ID: r.ID, Slug: r.Slug, Actor: r.Actor, Caller: r.Caller, Kind: r.Kind, Status: r.Status, FromTree: r.FromTree, ToTree: r.ToTree, Reasons: decodeList(r.Reasons), Note: r.Note, CreatedAt: r.CreatedAt, ResolvedAt: r.ResolvedAt, Modules: []string{}, Paths: []string{}, Added: []SkillRight{}, Kept: []SkillRight{}}
-	if ch, ok, _ := changesIn(r); ok {
-		for _, m := range ch.Modules {
-			a.Modules = append(a.Modules, m.Slug)
-		}
-		a.Paths = append(a.Paths, ch.Paths...)
-		a.Added, a.Kept = append(a.Added, ch.Added...), append(a.Kept, ch.Kept...)
-	} else if r.Slug != "" {
-		a.Modules = []string{r.Slug}
+	ch, _ := changesIn(r)
+	for _, m := range ch.Modules {
+		a.Modules = append(a.Modules, m.Slug)
 	}
+	a.Paths = append(a.Paths, ch.Paths...)
+	a.Added, a.Kept = append(a.Added, ch.Added...), append(a.Kept, ch.Kept...)
 	return a
 }
 
@@ -710,8 +696,8 @@ func (s *Service) overtake(ctx context.Context, a SkillApply, scope string) {
 		return
 	}
 	for _, r := range rows {
-		ch, ok, err := changesIn(r)
-		if r.ID == a.ID || err != nil || ok && ch.Scope != scope {
+		ch, err := changesIn(r)
+		if r.ID == a.ID || err != nil || ch.Scope != scope {
 			continue
 		}
 		if a.Kind == ApplySelf && r.ToTree == a.ToTree {
@@ -773,12 +759,9 @@ func (s *Service) Revert(ctx context.Context, id string) (Skill, error) {
 	if err != nil {
 		return Skill{}, err
 	}
-	ch, ok, err := changesIn(r)
+	ch, err := changesIn(r)
 	if err != nil {
 		return Skill{}, err
-	}
-	if !ok {
-		return s.revertOld(ctx, r)
 	}
 	var l Landing
 	var offline []string
@@ -879,67 +862,11 @@ func (s *Service) restoreApprovals(ctx context.Context, slug string, prev []db.S
 	return nil
 }
 
-// revertOld reverts a change from before the workspace, which kept only the skill's versions.
-func (s *Service) revertOld(ctx context.Context, r db.SkillApply) (Skill, error) {
-	files, err := s.repo.TreeFiles(r.FromTree)
-	if err != nil {
-		return Skill{}, err
-	}
-	fromMeta, fromFns, err := s.Check(ctx, files)
-	if err != nil {
-		return Skill{}, err
-	}
-	files, added, err := s.withBoundApp(ctx, r.Slug, files)
-	if err != nil {
-		return Skill{}, err
-	}
-	meta, fns := fromMeta, fromFns
-	if added {
-		if meta, fns, err = s.Check(ctx, files); err != nil {
-			return Skill{}, err
-		}
-	}
-	var prev []db.SkillApproval
-	if json.Unmarshal([]byte(r.Approvals), &prev) != nil {
-		return Skill{}, ErrStorage
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if sk, err := s.Get(ctx, r.Slug); err != nil || sk.TreeHash != r.ToTree {
-		return Skill{}, ErrChanged
-	}
-	stored, err := s.store(ctx, r.Slug, files, meta, fns, "Revert the change "+r.Caller+" applied", "Owner")
-	if err != nil {
-		return Skill{}, err
-	}
-	keep := prev[:0]
-	for _, a := range prev {
-		if added && a.TreeHash == r.FromTree {
-			i := slices.IndexFunc(fromFns, func(f scripthost.FnSpec) bool { return f.Name == a.Name })
-			if i < 0 || !slices.Contains(runApps(fromMeta, fromFns[i].Needs), meta.App) {
-				continue
-			}
-			a.TreeHash = stored.TreeHash
-		}
-		keep = append(keep, a)
-	}
-	if err := s.restoreApprovals(ctx, r.Slug, keep); err != nil {
-		return Skill{}, err
-	}
-	if err := s.resolve(ctx, r.ID, ApplyApplied, ApplyReverted); err != nil {
-		return Skill{}, err
-	}
-	return s.Get(ctx, r.Slug)
-}
-
 // proposed finds a proposal's draft again: it must still be, on main as it is now, what the owner was shown.
 func (s *Service) proposed(r db.SkillApply) (Landing, string, error) {
-	ch, ok, err := changesIn(r)
+	ch, err := changesIn(r)
 	if err != nil {
 		return Landing{}, "", err
-	}
-	if !ok {
-		ch.Scope = r.Slug
 	}
 	l, err := s.repo.DraftLanding(r.Actor, ch.Scope)
 	if errors.Is(err, ErrStale) {
@@ -948,13 +875,8 @@ func (s *Service) proposed(r db.SkillApply) (Landing, string, error) {
 	if err != nil {
 		return Landing{}, "", ErrChanged
 	}
-	if ok && l.Key != ch.Key {
+	if l.Key != ch.Key {
 		return Landing{}, "", ErrChanged
-	}
-	if !ok {
-		if d, _, err := s.repo.Draft(r.Actor, r.Slug); err != nil || d.Tree != r.ToTree {
-			return Landing{}, "", ErrChanged
-		}
 	}
 	return l, ch.Scope, nil
 }
@@ -965,7 +887,7 @@ func (s *Service) TakeDraft(ctx context.Context, id string) (Skill, error) {
 	if err != nil {
 		return Skill{}, err
 	}
-	ch, _, err := changesIn(r)
+	ch, err := changesIn(r)
 	if err != nil {
 		return Skill{}, err
 	}

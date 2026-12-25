@@ -84,9 +84,6 @@ func (s *Service) Footprint(ctx context.Context, slug string) (Footprint, error)
 // and through the hooks its tasks, Wallet items, widgets, assets and data. Runs and traces stay.
 // A slug with only leftovers of a skill deleted earlier is cleared the same way.
 func (s *Service) Delete(ctx context.Context, slug, author string) error {
-	if err := s.notRenaming(); err != nil {
-		return err
-	}
 	if _, err := s.Footprint(ctx, slug); err != nil {
 		return err
 	}

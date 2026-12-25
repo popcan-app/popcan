@@ -1,13 +1,10 @@
 package skills
 
 import (
-	"maps"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/popcan-app/popcan/internal/scripthost"
-	"github.com/popcan-app/popcan/internal/workspace"
 )
 
 func TestTheServerChecksSourcesAndActionsAgain(t *testing.T) {
@@ -60,133 +57,6 @@ func TestAFunctionReachesOnlyItsOwnHosts(t *testing.T) {
 	}
 	if got := workHosts(scripthost.FnSpec{Action: &scripthost.ActionSpec{}}, granted); len(got) != 0 {
 		t.Fatal(got)
-	}
-}
-
-func TestLooseWidgetsBecomeModulesInOneCommit(t *testing.T) {
-	t.Parallel()
-	r := MemoryRepo(func() time.Time { return time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC) })
-	seed := map[string]string{
-		workspace.Ignore:           workspace.IgnoreText,
-		"widgets/Weather Now.tsx":  "a",
-		"widgets/spend.tsx":        "b",
-		"widgets/notes.md":         "c",
-		"widgets/old/index.ts":     "d",
-		"widgets/kept/index.tsx":   "e",
-		"workflows/spend/index.ts": "f",
-		"shared/widgets/notes.md":  "g",
-		"widgets/x.test.tsx":       "h",
-	}
-	r.mu.Lock()
-	_, err := r.change("test", "x", "Owner", func(tr workspace.Tree) error {
-		for p, src := range seed {
-			b, err := r.putBlob(src)
-			if err != nil {
-				return err
-			}
-			tr[p] = b
-		}
-		return nil
-	})
-	r.mu.Unlock()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for range 2 {
-		if err := r.Layout(nil); err != nil {
-			t.Fatal(err)
-		}
-	}
-	tr, err := r.main()
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := map[string]string{}
-	for p, b := range tr {
-		if got[p], err = r.blob(b); err != nil {
-			t.Fatal(err)
-		}
-	}
-	want := map[string]string{
-		workspace.Ignore:                workspace.IgnoreText,
-		"widgets/weather-now/index.tsx": "a",
-		"widgets/spend-2/index.tsx":     "b",
-		"widgets/kept/index.tsx":        "e",
-		"workflows/spend/index.ts":      "f",
-		"shared/widgets/notes.md":       "g",
-		"shared/widgets/2-notes.md":     "c",
-		"shared/widgets/old/index.ts":   "d",
-		"shared/widgets/x.test.tsx":     "h",
-	}
-	if !maps.Equal(got, want) {
-		t.Fatalf("got %v", got)
-	}
-	h, err := r.History("weather-now", 10)
-	if err != nil || len(h) != 1 || h[0].Message != LooseWidgets || h[0].Author != "Popcan" {
-		t.Fatalf("%+v %v", h, err)
-	}
-	for p := range got {
-		if err := workspace.CheckPath(p); err != nil && p != workspace.Ignore {
-			t.Errorf("%s: %v", p, err)
-		}
-	}
-}
-
-func TestLooseWidgetsMoveInDraftsToo(t *testing.T) {
-	t.Parallel()
-	r := MemoryRepo(func() time.Time { return time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC) })
-	put := func(tr workspace.Tree, files map[string]string) {
-		for p, src := range files {
-			b, err := r.putBlob(src)
-			if err != nil {
-				t.Fatal(err)
-			}
-			tr[p] = b
-		}
-	}
-	r.mu.Lock()
-	if _, err := r.change("test", "x", "Owner", func(tr workspace.Tree) error {
-		put(tr, map[string]string{workspace.Ignore: workspace.IgnoreText, "widgets/foo.tsx": "a", "widgets/bar.tsx": "b"})
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	main, err := r.main()
-	if err != nil {
-		t.Fatal(err)
-	}
-	d := &draft{actor: "agent-1", notes: map[string]draftNote{"": note("Edit", "Agent", 1)}, main: main, base: maps.Clone(main), merged: maps.Clone(main)}
-	put(d.merged, map[string]string{"widgets/foo.tsx": "a2", "widgets/baz.tsx": "z"})
-	if err := r.storeDraft(d); err != nil {
-		t.Fatal(err)
-	}
-	r.mu.Unlock()
-	for range 2 {
-		if err := r.Layout(nil); err != nil {
-			t.Fatal(err)
-		}
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	got, err := r.loadDraft("agent-1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(got.conflicts) != 0 {
-		t.Fatalf("conflicts %v", got.conflicts)
-	}
-	if ch := workspace.Changed(got.base, got.merged); strings.Join(ch, ",") != "widgets/baz/index.tsx,widgets/foo/index.tsx" {
-		t.Fatalf("changed %v", ch)
-	}
-	want := map[string]string{workspace.Ignore: workspace.IgnoreText, "widgets/foo/index.tsx": "a2", "widgets/bar/index.tsx": "b", "widgets/baz/index.tsx": "z"}
-	for p, b := range got.merged {
-		src, err := r.blob(b)
-		if err != nil || want[p] != src {
-			t.Errorf("%s: %q %v", p, src, err)
-		}
-	}
-	if len(got.merged) != len(want) || got.notes[""].Message != "Edit" {
-		t.Fatalf("%v %+v", got.merged, got.notes)
 	}
 }
 

@@ -88,68 +88,6 @@ func TestACodeIsAllASkillWithTheCodeGets(t *testing.T) {
 	}
 }
 
-func TestSeparateEntriesBecomeLogins(t *testing.T) {
-	t.Parallel()
-	ctx := t.Context()
-	s, st, _ := newSvc(t)
-	res, err := s.CreatePasskey(ctx, createReq("example.com", algES256), "", you)
-	if err != nil {
-		t.Fatal(err)
-	}
-	held, err := s.passkeysAt(ctx, "")
-	if err != nil || len(held) != 1 {
-		t.Fatal(err)
-	}
-	if _, err := st.Q.StashDelete(ctx, held[0].row.EntryID); err != nil {
-		t.Fatal(err)
-	}
-	old := func(id, kind, ref string, v any) {
-		t.Helper()
-		key, _ := s.keys.Load()
-		sealed, err := seal(key, id, []byte(jsonOf(v)))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := st.Q.StashInsert(ctx, db.StashInsertParams{ID: id, Kind: kind, Name: id, Slug: id, Sealed: sealed, Ref: ref, Meta: "{}", Access: "ask", Sites: "[]", Apps: "[]", Devices: "[]", ByKind: "you", CreatedAt: 7}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	old("pw", "password", "", map[string]any{"value": "pw-secret", "fields": []StashField{{Label: "PIN", Value: "4711", Secret: true}}})
-	old("code", "otp", "", map[string]any{"value": testSeed})
-	old("coderef", "otp", "env:POPCAN_TEST_TOKEN", map[string]any{})
-	old("key", "passkey", "", map[string]any{"passkey": held[0].key})
-	old("alien", "password", "", map[string]any{"value": "x"})
-	if _, err := st.DB.ExecContext(ctx, "UPDATE stash_entries SET sealed = x'00' WHERE id = 'alien'"); err != nil {
-		t.Fatal(err)
-	}
-	for range 2 {
-		if left, err := s.Upgrade(ctx); err != nil || left != 1 {
-			t.Fatalf("%d left, %v", left, err)
-		}
-	}
-	if v, err := s.Part(ctx, "pw", PartPassword); err != nil || v != "pw-secret" {
-		t.Fatal(v, err)
-	}
-	if v, err := s.Part(ctx, "pw", PartField+"PIN"); err != nil || v != "4711" {
-		t.Fatal(v, err)
-	}
-	if v, err := s.Part(ctx, "code", PartCode); err != nil || v != "081804" {
-		t.Fatal(v, err)
-	}
-	if v, err := s.Reveal(ctx, "code", you); err != nil || v.Value != "" {
-		t.Fatalf("the seed is a password now: %v", err)
-	}
-	if e, err := s.Get(ctx, "coderef"); err != nil || e.CodeRef != "env:POPCAN_TEST_TOKEN" || e.Ref != "" || !e.Code || e.Password {
-		t.Fatalf("%+v %v", e, err)
-	}
-	if e, err := s.Get(ctx, "key"); err != nil || e.Passkeys != 1 || e.Password || e.Keys[0].CreatedAt != 7 {
-		t.Fatalf("%+v %v", e, err)
-	}
-	if _, err := s.SignPasskey(ctx, res.CredentialID, "example.com", 0, make([]byte, 32), you); err != nil {
-		t.Fatalf("the passkey does not sign any more: %v", err)
-	}
-}
-
 func TestOlderPasskeysOfAnAccountStayMarked(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
@@ -270,44 +208,6 @@ func TestALoginSavedForAnAgentIsClosedToClients(t *testing.T) {
 	}
 	if c := save(SignIn{Name: "Bank", Username: "kim", Password: "pw", Site: "bank.example", ByClient: true}); !Open(c.Access, c.NoClients, client) {
 		t.Fatalf("%+v", c)
-	}
-}
-
-func TestACopyOfAPasskeyDoesNotStopTheStart(t *testing.T) {
-	t.Parallel()
-	ctx := t.Context()
-	s, st, _ := newSvc(t)
-	res, err := s.CreatePasskey(ctx, createReq("example.com", algES256), "", you)
-	if err != nil {
-		t.Fatal(err)
-	}
-	held, err := s.passkeysAt(ctx, "")
-	if err != nil || len(held) != 1 {
-		t.Fatal(err)
-	}
-	if _, err := st.Q.StashDelete(ctx, held[0].row.EntryID); err != nil {
-		t.Fatal(err)
-	}
-	key, _ := s.keys.Load()
-	for id, at := range map[string]int64{"z-first": 1, "a-copy": 2} {
-		sealed, err := seal(key, id, []byte(jsonOf(map[string]any{"passkey": held[0].key})))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := st.Q.StashInsert(ctx, db.StashInsertParams{ID: id, Kind: "passkey", Name: id, Slug: id, Sealed: sealed, Meta: "{}", Access: "ask", Sites: "[]", Apps: "[]", Devices: "[]", ByKind: "you", CreatedAt: at}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if left, err := s.Upgrade(ctx); err != nil || left != 0 {
-		t.Fatal(left, err)
-	}
-	for id, want := range map[string]int{"z-first": 1, "a-copy": 0} {
-		if e, err := s.Get(ctx, id); err != nil || e.Kind != KindLogin || e.Passkeys != want {
-			t.Fatalf("%s: %+v %v", id, e, err)
-		}
-	}
-	if _, err := s.SignPasskey(ctx, res.CredentialID, "example.com", 0, make([]byte, 32), you); err != nil {
-		t.Fatal(err)
 	}
 }
 

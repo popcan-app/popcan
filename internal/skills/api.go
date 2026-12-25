@@ -94,8 +94,6 @@ func ErrToHTTP(err error) error {
 		return huma.Error404NotFound("not found")
 	case errors.Is(err, ErrAppMissing):
 		return AppMissingHTTP(err)
-	case errors.Is(err, ErrRenaming):
-		return huma.Error503ServiceUnavailable(ErrRenaming.Error() + "; it is retried")
 	case errors.Is(err, scripthost.ErrUnavailable):
 		return huma.Error503ServiceUnavailable(strings.TrimPrefix(err.Error(), "scripthost: "))
 	case errors.Is(err, workspace.ErrEditing):
@@ -325,9 +323,6 @@ func Register(s *api.Server, svc *Service) {
 			}
 			files, _, err := svc.FilesAt(ctx, in.Slug, in.Body.Rev)
 			if err != nil {
-				return nil, ErrToHTTP(err)
-			}
-			if files, _, err = svc.withBoundApp(ctx, in.Slug, files); err != nil {
 				return nil, ErrToHTTP(err)
 			}
 			sk, err := svc.Save(ctx, in.Slug, files, "Revert to "+in.Body.Rev, "Owner")

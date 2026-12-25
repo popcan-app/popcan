@@ -602,7 +602,7 @@ func (s *Service) history(ctx context.Context, q *db.Queries, id string, by Stas
 
 func summaryOf(r db.StashListRow) StashSummary {
 	return StashSummary{
-		ID: r.ID, Kind: kindOf(r.Kind), Name: r.Name, Slug: r.Slug, Username: r.Username, Email: r.Email, Access: Access(r.Access),
+		ID: r.ID, Kind: Kind(r.Kind), Name: r.Name, Slug: r.Slug, Username: r.Username, Email: r.Email, Access: Access(r.Access),
 		Password: r.HasPassword == 1, Code: r.HasCode == 1, Passkeys: int(r.Passkeys), IsRef: r.Ref != "",
 		By: StashActor{Kind: r.ByKind, Name: r.ByName}, UpdatedAt: r.UpdatedAt,
 	}

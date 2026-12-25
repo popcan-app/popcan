@@ -2,7 +2,6 @@ package vault
 
 import (
 	"context"
-	"encoding/json"
 
 	"github.com/popcan-app/popcan/internal/store/db"
 )
@@ -45,15 +44,6 @@ func b2i(b bool) int64 {
 	return 0
 }
 
-// kindOf reads the kind of a row that Upgrade could not open yet as well.
-func kindOf(kind string) Kind {
-	switch kind {
-	case "password", "otp", partPasskey:
-		return KindLogin
-	}
-	return Kind(kind)
-}
-
 func rowOf(r db.StashEntry) db.StashListRow {
 	return db.StashListRow{
 		ID: r.ID, Kind: r.Kind, Name: r.Name, Slug: r.Slug, Username: r.Username, Email: r.Email, Ref: r.Ref, Access: r.Access, HasPassword: r.HasPassword,
@@ -83,64 +73,6 @@ func (s *Service) Listed(ctx context.Context, id string) error {
 		return ErrNotFound
 	}
 	return nil
-}
-
-// Upgrade makes logins of the passwords, codes and passkeys that used to be entries of their own. One that cannot be
-// opened stays as it is until the next start.
-func (s *Service) Upgrade(ctx context.Context) (left int, err error) {
-	err = s.st.Tx(ctx, func(q *db.Queries) error {
-		rows, err := q.StashOldKinds(ctx)
-		if err != nil {
-			return err
-		}
-		for _, r := range rows {
-			ok, err := s.toLogin(ctx, q, r)
-			if err != nil {
-				return err
-			}
-			if !ok {
-				left++
-			}
-		}
-		return nil
-	})
-	return left, err
-}
-
-func (s *Service) toLogin(ctx context.Context, q *db.Queries, r db.StashEntry) (bool, error) {
-	key, err := s.keys.Load()
-	if err != nil {
-		return false, nil //nolint:nilerr // without its key nothing opens, now or in the next row
-	}
-	b, err := open(key, r.ID, r.Sealed)
-	if err != nil {
-		return false, nil //nolint:nilerr // a damaged row stays for the owner to see
-	}
-	var old struct {
-		secret
-		Passkey *passkeyData `json:"passkey"`
-	}
-	if json.Unmarshal(b, &old) != nil {
-		return false, nil //nolint:nilerr // what is not readable stays as it is
-	}
-	sec, ref := old.secret, r.Ref
-	switch r.Kind {
-	case "otp":
-		sec.Seed, sec.SeedRef = sec.Value, ref
-		sec.Value, ref = "", ""
-	case partPasskey:
-		sec.Value = ""
-		if old.Passkey != nil {
-			if err := s.addPasskey(ctx, q, r.ID, *old.Passkey, r.CreatedAt); err != nil {
-				return false, err
-			}
-		}
-	}
-	sealed, err := s.sealSecret(r.ID, sec)
-	if err != nil {
-		return false, err
-	}
-	return true, q.StashToLogin(ctx, db.StashToLoginParams{Sealed: sealed, Ref: ref, HasPassword: b2i(sec.hasValue(ref)), HasCode: b2i(sec.hasSeed()), ID: r.ID})
 }
 
 func (s *Service) addPasskey(ctx context.Context, q *db.Queries, entry string, p passkeyData, at int64) error {

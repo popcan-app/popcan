@@ -284,26 +284,6 @@ func (s *Store) Files(o Owner) ([]FileInfo, error) {
 	return s.files(o)
 }
 
-// Rename moves an owner's folder to another id of the same kind (a skill renamed after its
-// app). Nothing happens when the old folder is gone or the new one exists.
-func (s *Store) Rename(from, to Owner) error {
-	if !from.Valid() || !to.Valid() || from.Kind != to.Kind {
-		return ErrInvalid
-	}
-	defer s.freeze(from)()
-	src, dst := filepath.Join(s.dir, from.Kind, from.ID), filepath.Join(s.dir, to.Kind, to.ID)
-	if _, err := os.Stat(src); errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if _, err := os.Stat(dst); err == nil {
-		return nil
-	}
-	if err := os.Rename(src, dst); err != nil {
-		return ErrFailed
-	}
-	return nil
-}
-
 // DeleteOwner deletes an owner's databases and its policy.
 func (s *Store) DeleteOwner(ctx context.Context, o Owner) error {
 	if err := s.Reset(o); err != nil {

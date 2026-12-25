@@ -748,61 +748,6 @@ func (q *Queries) StashLogins(ctx context.Context) ([]StashEntry, error) {
 	return items, nil
 }
 
-const stashOldKinds = `-- name: StashOldKinds :many
-SELECT id, kind, name, slug, username, note, sealed, ref, meta, sites, apps, devices, by_kind, by_name, created_at, updated_at, version, email, access, has_password, has_code, passkeys, own, no_clients, deleted_at, joined_into, gave FROM stash_entries WHERE kind IN ('password', 'otp', 'passkey') ORDER BY created_at, id
-`
-
-func (q *Queries) StashOldKinds(ctx context.Context) ([]StashEntry, error) {
-	rows, err := q.db.QueryContext(ctx, stashOldKinds)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []StashEntry{}
-	for rows.Next() {
-		var i StashEntry
-		if err := rows.Scan(
-			&i.ID,
-			&i.Kind,
-			&i.Name,
-			&i.Slug,
-			&i.Username,
-			&i.Note,
-			&i.Sealed,
-			&i.Ref,
-			&i.Meta,
-			&i.Sites,
-			&i.Apps,
-			&i.Devices,
-			&i.ByKind,
-			&i.ByName,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.Version,
-			&i.Email,
-			&i.Access,
-			&i.HasPassword,
-			&i.HasCode,
-			&i.Passkeys,
-			&i.Own,
-			&i.NoClients,
-			&i.DeletedAt,
-			&i.JoinedInto,
-			&i.Gave,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const stashOverdue = `-- name: StashOverdue :many
 SELECT id FROM stash_entries WHERE deleted_at > 0 AND deleted_at < ?1 AND joined_into = '' LIMIT 500
 `
@@ -1259,29 +1204,6 @@ func (q *Queries) StashTidied(ctx context.Context) (int64, error) {
 	var count int64
 	err := row.Scan(&count)
 	return count, err
-}
-
-const stashToLogin = `-- name: StashToLogin :exec
-UPDATE stash_entries SET kind = 'login', sealed = ?, ref = ?, has_password = ?, has_code = ? WHERE id = ?
-`
-
-type StashToLoginParams struct {
-	Sealed      []byte
-	Ref         string
-	HasPassword int64
-	HasCode     int64
-	ID          string
-}
-
-func (q *Queries) StashToLogin(ctx context.Context, arg StashToLoginParams) error {
-	_, err := q.db.ExecContext(ctx, stashToLogin,
-		arg.Sealed,
-		arg.Ref,
-		arg.HasPassword,
-		arg.HasCode,
-		arg.ID,
-	)
-	return err
 }
 
 const stashTouch = `-- name: StashTouch :exec

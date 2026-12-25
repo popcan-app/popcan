@@ -106,13 +106,10 @@ func (s *Service) Seed(ctx context.Context) error {
 	return nil
 }
 
-// Prepare finishes the renames, adds the example skills and reads the skills that changed. It needs
+// Prepare adds the example skills and reads the skills that changed. It needs
 // scripts only for what is not stored yet. After scripthost.ErrUnavailable it can be repeated and goes
 // on where it stopped.
 func (s *Service) Prepare(ctx context.Context) error {
-	if err := s.FinishRenames(ctx); err != nil {
-		return err
-	}
 	if err := s.Seed(ctx); err != nil {
 		return err
 	}

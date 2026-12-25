@@ -55,9 +55,6 @@ func moduleFolder(p string) bool {
 
 // EditWorkspace changes files outside skills in the caller's draft; a skill's own files go through SaveDraft.
 func (s *Service) EditWorkspace(ctx context.Context, c Caller, author string, changes []FileChange, fresh bool, msg string) (WorkspaceEdit, error) {
-	if err := s.notRenaming(); err != nil {
-		return WorkspaceEdit{}, err
-	}
 	if len(changes) == 0 || len(changes) > MaxWorkspaceChanges {
 		return WorkspaceEdit{}, fmt.Errorf("%w: 1 to %d files", ErrInvalid, MaxWorkspaceChanges)
 	}

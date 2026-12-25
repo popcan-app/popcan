@@ -19,7 +19,7 @@ func (q *Queries) DeleteSkillApplies(ctx context.Context, slug string) error {
 }
 
 const getSkillApply = `-- name: GetSkillApply :one
-SELECT id, slug, actor, caller, kind, status, from_tree, to_tree, approvals, reasons, note, created_at, resolved_at, changes FROM skill_applies WHERE id = ?
+SELECT id, slug, actor, caller, kind, status, from_tree, to_tree, reasons, note, created_at, resolved_at, changes FROM skill_applies WHERE id = ?
 `
 
 func (q *Queries) GetSkillApply(ctx context.Context, id string) (SkillApply, error) {
@@ -34,7 +34,6 @@ func (q *Queries) GetSkillApply(ctx context.Context, id string) (SkillApply, err
 		&i.Status,
 		&i.FromTree,
 		&i.ToTree,
-		&i.Approvals,
 		&i.Reasons,
 		&i.Note,
 		&i.CreatedAt,
@@ -45,8 +44,8 @@ func (q *Queries) GetSkillApply(ctx context.Context, id string) (SkillApply, err
 }
 
 const insertSkillApply = `-- name: InsertSkillApply :exec
-INSERT INTO skill_applies (id, slug, actor, caller, kind, status, from_tree, to_tree, approvals, reasons, note, created_at, changes)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO skill_applies (id, slug, actor, caller, kind, status, from_tree, to_tree, reasons, note, created_at, changes)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type InsertSkillApplyParams struct {
@@ -58,7 +57,6 @@ type InsertSkillApplyParams struct {
 	Status    string
 	FromTree  string
 	ToTree    string
-	Approvals string
 	Reasons   string
 	Note      string
 	CreatedAt int64
@@ -75,7 +73,6 @@ func (q *Queries) InsertSkillApply(ctx context.Context, arg InsertSkillApplyPara
 		arg.Status,
 		arg.FromTree,
 		arg.ToTree,
-		arg.Approvals,
 		arg.Reasons,
 		arg.Note,
 		arg.CreatedAt,
@@ -85,7 +82,7 @@ func (q *Queries) InsertSkillApply(ctx context.Context, arg InsertSkillApplyPara
 }
 
 const listSkillApplies = `-- name: ListSkillApplies :many
-SELECT id, slug, actor, caller, kind, status, from_tree, to_tree, approvals, reasons, note, created_at, resolved_at, changes FROM skill_applies WHERE (CAST(?1 AS TEXT) = '' OR slug = ?1
+SELECT id, slug, actor, caller, kind, status, from_tree, to_tree, reasons, note, created_at, resolved_at, changes FROM skill_applies WHERE (CAST(?1 AS TEXT) = '' OR slug = ?1
     OR instr(changes, '"slug":"' || ?1 || '"') > 0)
 ORDER BY created_at DESC, rowid DESC LIMIT ?2
 `
@@ -113,7 +110,6 @@ func (q *Queries) ListSkillApplies(ctx context.Context, arg ListSkillAppliesPara
 			&i.Status,
 			&i.FromTree,
 			&i.ToTree,
-			&i.Approvals,
 			&i.Reasons,
 			&i.Note,
 			&i.CreatedAt,
@@ -134,7 +130,7 @@ func (q *Queries) ListSkillApplies(ctx context.Context, arg ListSkillAppliesPara
 }
 
 const pendingSkillProposal = `-- name: PendingSkillProposal :one
-SELECT id, slug, actor, caller, kind, status, from_tree, to_tree, approvals, reasons, note, created_at, resolved_at, changes FROM skill_applies WHERE slug = ? AND actor = ? AND to_tree = ? AND kind = 'proposal' AND status = 'pending' LIMIT 1
+SELECT id, slug, actor, caller, kind, status, from_tree, to_tree, reasons, note, created_at, resolved_at, changes FROM skill_applies WHERE slug = ? AND actor = ? AND to_tree = ? AND kind = 'proposal' AND status = 'pending' LIMIT 1
 `
 
 type PendingSkillProposalParams struct {
@@ -155,7 +151,6 @@ func (q *Queries) PendingSkillProposal(ctx context.Context, arg PendingSkillProp
 		&i.Status,
 		&i.FromTree,
 		&i.ToTree,
-		&i.Approvals,
 		&i.Reasons,
 		&i.Note,
 		&i.CreatedAt,
@@ -166,7 +161,7 @@ func (q *Queries) PendingSkillProposal(ctx context.Context, arg PendingSkillProp
 }
 
 const pendingSkillProposalsOf = `-- name: PendingSkillProposalsOf :many
-SELECT id, slug, actor, caller, kind, status, from_tree, to_tree, approvals, reasons, note, created_at, resolved_at, changes FROM skill_applies WHERE slug = ? AND actor = ? AND kind = 'proposal' AND status = 'pending' ORDER BY created_at, id LIMIT 100
+SELECT id, slug, actor, caller, kind, status, from_tree, to_tree, reasons, note, created_at, resolved_at, changes FROM skill_applies WHERE slug = ? AND actor = ? AND kind = 'proposal' AND status = 'pending' ORDER BY created_at, id LIMIT 100
 `
 
 type PendingSkillProposalsOfParams struct {
@@ -192,7 +187,6 @@ func (q *Queries) PendingSkillProposalsOf(ctx context.Context, arg PendingSkillP
 			&i.Status,
 			&i.FromTree,
 			&i.ToTree,
-			&i.Approvals,
 			&i.Reasons,
 			&i.Note,
 			&i.CreatedAt,

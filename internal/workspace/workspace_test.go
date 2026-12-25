@@ -218,14 +218,6 @@ func TestMergeOfModules(t *testing.T) {
 	}
 }
 
-func TestMarked(t *testing.T) {
-	for ignore, want := range map[string]bool{IgnoreText: true, "*.log\r\n.popcan/\r\n": true, "": false, "node_modules/\n": false, "# .popcan/\n": false} {
-		if Marked(ignore) != want {
-			t.Errorf("%q", ignore)
-		}
-	}
-}
-
 // FuzzMerge checks that no side's change is lost without a word: each path is as one side left it, and a path both changed apart is named.
 func FuzzMerge(f *testing.F) {
 	f.Add([]byte{0, 1, 2, 3}, []byte{1, 1, 2, 3}, []byte{0, 1, 3, 3})

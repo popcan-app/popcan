@@ -94,9 +94,6 @@ func put(files map[string]checkoutFile, virtual map[string]bool, only func(p str
 
 // Open answers every file of a new checkout.
 func (k *Checkout) Open(ctx context.Context) ([]workspace.File, error) {
-	if err := k.s.notRenaming(); err != nil {
-		return nil, err
-	}
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	want, virtual, err := k.wanted(ctx)
@@ -189,9 +186,6 @@ func (k *Checkout) hold(ctx context.Context, edits []fileEdit, refused map[strin
 // Take puts the agent's edits into the draft. What it refuses goes back to the draft's version in the files, and
 // Refused says why. Files skip names are left alone on both sides.
 func (k *Checkout) Take(ctx context.Context, got workspace.Listing, skip func(p string) bool) (workspace.Changes, error) {
-	if err := k.s.notRenaming(); err != nil {
-		return workspace.Changes{}, err
-	}
 	if skip == nil {
 		skip = func(string) bool { return false }
 	}

@@ -1239,7 +1239,6 @@ type SkillApply struct {
 	Status     string
 	FromTree   string
 	ToTree     string
-	Approvals  string
 	Reasons    string
 	Note       string
 	CreatedAt  int64
@@ -1287,13 +1286,6 @@ type SkillRemote struct {
 	LastPushedAt int64
 	LastError    string
 	UpdatedAt    int64
-}
-
-type SkillRename struct {
-	Old     string
-	New     sql.NullString
-	Package string
-	State   string
 }
 
 type SkillTest struct {

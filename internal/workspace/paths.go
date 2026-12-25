@@ -52,13 +52,8 @@ const (
 	SharedUp = "../../" + Shared + "/"
 )
 
-// IgnoreText is the .gitignore Popcan commits; Marked tells a repository laid out as a workspace by it.
+// IgnoreText is the .gitignore Popcan commits.
 const IgnoreText = "/apps/*/runs/\n/browser/*/runs/\n/workflows/*/runs/\n/tasks/*/runs/\nnode_modules/\n.popcan/\n"
-
-// Marked says whether a .gitignore is Popcan's. One an owner put in an older repository is not.
-func Marked(ignore string) bool {
-	return slices.Contains(strings.Split(strings.ReplaceAll(ignore, "\r\n", "\n"), "\n"), ".popcan/")
-}
 
 var packageName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$`)
 

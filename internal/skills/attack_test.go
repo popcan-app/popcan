@@ -13,38 +13,6 @@ import (
 	"github.com/popcan-app/popcan/internal/workspace"
 )
 
-// TestLayoutWithAnOwnersIgnore: a .gitignore the owner put in an old repository is not the mark of a workspace.
-func TestLayoutWithAnOwnersIgnore(t *testing.T) {
-	t.Parallel()
-	o, versions := before(t)
-	old := oldSkills()
-	old[""] = scripthost.Files{".gitignore": "*.log\n", "README.md": "Mine\n"}
-	skills.CommitLegacy(t, o.svc.Repo(), "Second", old)
-	o.svc = skills.New(o.svc.Repo(), o.st.Q, runnertest.New(t), skills.Deps{}, clock)
-	if err := o.svc.Sync(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	o.start(t)
-	for slug, v := range versions {
-		sk, err := o.svc.Get(t.Context(), slug)
-		if err != nil || sk.TreeHash != v || sk.Functions[0].Status != skills.StatusApproved {
-			t.Errorf("%s: %+v %v", slug, sk, err)
-		}
-	}
-	root := skills.RootTree(t, o.svc.Repo())
-	if src, ok, err := o.svc.Repo().TreeText(root, "README.md"); !ok || err != nil || src != "Mine\n" {
-		t.Error("a file of the owner is gone", src, err)
-	}
-	if src, _, _ := o.svc.Repo().TreeText(root, ".gitignore"); !strings.Contains(src, "*.log") || !strings.Contains(src, ".popcan/") {
-		t.Errorf("%q", src)
-	}
-	head := skills.HeadHash(t, o.svc.Repo())
-	o.start(t)
-	if skills.HeadHash(t, o.svc.Repo()) != head {
-		t.Error("laid out twice")
-	}
-}
-
 // TestSameSkillInTwoFolders: a draft and main both made a skill of one name, of different kinds.
 func TestSameSkillInTwoFolders(t *testing.T) {
 	t.Parallel()
@@ -278,46 +246,5 @@ func TestABrokenDraft(t *testing.T) {
 	}
 	if _, _, err := e.svc.SaveDraft(ctx, agent, "Agent", "two", notes, false, "x"); err != nil {
 		t.Fatal(err)
-	}
-}
-
-// TestChangesFromBeforeTheMove: the cards of changes made in the old layout still work after it.
-func TestChangesFromBeforeTheMove(t *testing.T) {
-	t.Parallel()
-	o, versions := before(t)
-	ctx := t.Context()
-	repo := o.svc.Repo()
-	first, err := repo.History("site", 2)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, was, err := repo.Files("site", first[1].Hash)
-	if err != nil {
-		t.Fatal(err)
-	}
-	draft := skills.LegacyVersion(t, repo, "mcp-tok-1", "site")
-	for _, q := range []string{
-		`('old_self', 'site', 'mcp-tok-9', 'Agent', 'self', 'applied', '` + was + `', '` + versions["site"] + `', '[{"Slug":"site","Name":"read","TreeHash":"` + was + `","Needs":"[\"web\"]","Hosts":"[]","ApprovedAt":1}]', 1)`,
-		`('old_card', 'site', 'mcp-tok-1', 'Agent', 'proposal', 'pending', '` + versions["site"] + `', '` + draft + `', '[]', 1)`,
-	} {
-		if _, err := o.st.DB.ExecContext(ctx, `INSERT INTO skill_applies (id, slug, actor, caller, kind, status, from_tree, to_tree, approvals, created_at) VALUES `+q); err != nil {
-			t.Fatal(err)
-		}
-	}
-	o.start(t)
-	sk, err := o.svc.Revert(ctx, "old_self")
-	if err != nil || sk.TreeHash != was || sk.Functions[0].Status != skills.StatusApproved {
-		t.Fatalf("%+v %v", sk, err)
-	}
-	if sk, err = o.svc.TakeDraft(ctx, "old_card"); !errors.Is(err, skills.ErrChanged) {
-		t.Fatalf("main went back under the draft: %+v %v", sk, err)
-	}
-	o2, _ := before(t)
-	if _, err := o2.st.DB.ExecContext(ctx, `INSERT INTO skill_applies (id, slug, actor, caller, kind, status, from_tree, to_tree, approvals, created_at) VALUES ('old_card', 'site', 'mcp-tok-1', 'Agent', 'proposal', 'pending', '`+versions["site"]+`', '`+draft+`', '[]', 1)`); err != nil {
-		t.Fatal(err)
-	}
-	o2.start(t)
-	if sk, err = o2.svc.TakeDraft(ctx, "old_card"); err != nil || sk.TreeHash != draft || sk.Functions[0].Status != skills.StatusPending {
-		t.Fatalf("%+v %v", sk, err)
 	}
 }

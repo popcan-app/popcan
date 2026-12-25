@@ -1,6 +1,6 @@
 -- name: InsertSkillApply :exec
-INSERT INTO skill_applies (id, slug, actor, caller, kind, status, from_tree, to_tree, approvals, reasons, note, created_at, changes)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO skill_applies (id, slug, actor, caller, kind, status, from_tree, to_tree, reasons, note, created_at, changes)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: GetSkillApply :one
 SELECT * FROM skill_applies WHERE id = ?;

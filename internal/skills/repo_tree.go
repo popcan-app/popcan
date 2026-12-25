@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"slices"
 	"strings"
 
@@ -220,40 +219,6 @@ func (r *Repo) putTree(t workspace.Tree, write func(encoder, plumbing.ObjectType
 	return write(&object.Tree{Entries: entries}, plumbing.TreeObject)
 }
 
-// marked says whether the .gitignore with this hash is the one Popcan lays a workspace out with.
-func (r *Repo) marked(h string) (bool, error) {
-	if ok, known := r.marks[h]; known {
-		return ok, nil
-	}
-	src, err := r.blob(workspace.Blob{Hash: h})
-	if err != nil {
-		return false, err
-	}
-	r.marks[h] = workspace.Marked(src)
-	return r.marks[h], nil
-}
-
-func (r *Repo) modulesOf(t workspace.Tree) ([]workspace.Module, error) {
-	if b, ok := t[workspace.Ignore]; ok {
-		if laid, err := r.marked(b.Hash); err != nil || laid {
-			return t.Modules(), err
-		}
-	}
-	return oldModules(t), nil
-}
-
-// oldModules are the skills of a repository from before the workspace: folders at its root.
-func oldModules(t workspace.Tree) []workspace.Module {
-	var out []workspace.Module
-	for p := range t {
-		if slug, rest, _ := strings.Cut(p, "/"); rest == workspace.Entry && ValidSlug(slug) {
-			out = append(out, workspace.Module{Name: slug, Slug: slug})
-		}
-	}
-	slices.SortFunc(out, func(a, b workspace.Module) int { return strings.Compare(a.Slug, b.Slug) })
-	return out
-}
-
 func dirOf(t workspace.Tree, slug string) (string, bool) {
 	for _, m := range t.Modules() {
 		if m.Slug == slug {
@@ -271,26 +236,11 @@ func subtree(t *object.Tree, name string) (plumbing.Hash, bool) {
 	return t.Entries[i].Hash, true
 }
 
-// laidOut says whether a root tree is a workspace's.
-func (r *Repo) laidOut(t *object.Tree) (bool, error) {
-	i := slices.IndexFunc(t.Entries, func(e object.TreeEntry) bool { return e.Name == workspace.Ignore && e.Mode.IsFile() })
-	if i < 0 {
-		return false, nil
-	}
-	return r.marked(t.Entries[i].Hash.String())
-}
-
 // folder finds the tree of a skill's folder and of shared/ in a root tree, without reading the rest.
 func (r *Repo) folder(root plumbing.Hash, slug string) (dir, shared plumbing.Hash, ok bool, err error) {
 	t, err := r.r.TreeObject(root)
 	if err != nil {
 		return dir, shared, false, ErrStorage
-	}
-	if laid, err := r.laidOut(t); err != nil {
-		return dir, shared, false, err
-	} else if !laid {
-		dir, ok = subtree(t, slug)
-		return dir, plumbing.ZeroHash, ok, nil
 	}
 	shared, _ = subtree(t, workspace.Shared)
 	for _, top := range []string{workspace.Apps, workspace.Sites, workspace.Workflows, workspace.Widgets, workspace.Services} {
@@ -385,15 +335,13 @@ func (r *Repo) version(root plumbing.Hash, slug string) (string, error) {
 	return v, nil
 }
 
-// versionOf is the version of the first of names the tree has, or "".
-func (r *Repo) versionOf(root plumbing.Hash, names []string) (string, error) {
-	for _, n := range names {
-		v, err := r.version(root, n)
-		if err == nil || !errors.Is(err, ErrNotFound) {
-			return v, err
-		}
+// versionAt is the version of a skill, or "" when the tree has none.
+func (r *Repo) versionAt(root plumbing.Hash, slug string) (string, error) {
+	v, err := r.version(root, slug)
+	if errors.Is(err, ErrNotFound) {
+		return "", nil
 	}
-	return "", nil
+	return v, err
 }
 
 // parts are the trees of a version: the skill's folder and, when it loads any, its files of shared/.
@@ -520,92 +468,4 @@ func (r *Repo) checkLimits(old, next workspace.Tree) error {
 		return err
 	}
 	return check("the workspace", old, next, MaxRepoFiles, MaxRepoBytes)
-}
-
-func (r *Repo) legacy(c *object.Commit) (bool, error) {
-	t, err := r.r.TreeObject(c.TreeHash)
-	if err != nil {
-		return false, ErrStorage
-	}
-	laid, err := r.laidOut(t)
-	return len(t.Entries) > 0 && !laid, err
-}
-
-// layout moves the folders of a repository from before the workspace into apps/, browser/ and
-// workflows/ in one commit. Folder trees stay as they are, so every version and approval does too.
-func (r *Repo) layout(c *object.Commit) error {
-	old, err := r.tree(c.TreeHash)
-	if err != nil {
-		return err
-	}
-	next := workspace.Tree{}
-	dirs := map[string]string{}
-	for _, m := range oldModules(old) {
-		files := scripthost.Files{}
-		for p, b := range old.Under(m.Slug) {
-			if !isCode(p) {
-				continue
-			}
-			if files[p], err = r.blob(b); err != nil {
-				return err
-			}
-		}
-		dirs[m.Slug] = r.guessDir(workspace.Tree{}, m.Slug, files)
-	}
-	for p, b := range old {
-		slug, rest, _ := strings.Cut(p, "/")
-		if dir, ok := dirs[slug]; ok && rest != "" {
-			p = dir + "/" + rest
-		}
-		next[p] = b
-	}
-	ignore := workspace.IgnoreText
-	if b, ok := old[workspace.Ignore]; ok {
-		theirs, err := r.blob(b)
-		if err != nil {
-			return err
-		}
-		ignore = strings.TrimRight(theirs, "\n") + "\n" + ignore
-	}
-	if next[workspace.Ignore], err = r.putBlob(ignore); err != nil {
-		return err
-	}
-	want, err := r.writeTree(next)
-	if err != nil {
-		return err
-	}
-	_, err = r.commitTree("layout", want, "Move the skills into the workspace's folders", "Popcan")
-	return err
-}
-
-// Layout brings a repository from before the workspace to its folders and its one draft per actor,
-// and what lies loose in widgets/ into widget modules, on main and in every draft.
-// apps names the app of each skill that has one. It does nothing the second time, and goes on where
-// a run cut short stopped.
-func (r *Repo) Layout(apps map[string]string) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	maps.Copy(r.apps, apps)
-	c, err := r.head()
-	if err != nil {
-		return err
-	}
-	if c != nil {
-		old, err := r.legacy(c)
-		if err != nil {
-			return err
-		}
-		if old {
-			if err := r.layout(c); err != nil {
-				return err
-			}
-		}
-		if err := r.looseWidgets(); err != nil {
-			return err
-		}
-	}
-	if err := r.importDrafts(); err != nil {
-		return err
-	}
-	return r.looseDrafts()
 }

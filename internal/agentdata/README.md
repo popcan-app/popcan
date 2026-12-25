@@ -21,7 +21,7 @@ Databases that skills, tasks and agents keep (the Agent data page). Each owner (
 
 `data.read`: `agentdata-owners`, `agentdata-tables`, `agentdata-rows`, `agentdata-query` (always `ModeRead`, so the SQL view can never change anything), `agentdata-policy`. `agentdata-export` (`data.read`) streams a copy as `application/vnd.sqlite3`. `data.write` and the owner's session: `agentdata-policy-set`, `agentdata-reset`, `agentdata-exec`, `agentdata-snapshot` and `agentdata-upload` (`PUT /api/v1/agentdata/upload?name=…`, the raw file as the body with `Content-Length`).
 
-`Files` lists an owner's databases, `Rename` moves a skill's folder when the skill takes its app's name (a no-op when the old one is gone or the new one exists), and `DeleteOwner` removes the databases and the policy for Delete integration (DECISIONS 129).
+`Files` lists an owner's databases, and `DeleteOwner` removes the databases and the policy for Delete integration (DECISIONS 129).
 
 - One writer and up to four readers (`MaxReaders`) for each open file, in WAL mode. Statements that write take turns; `Query` and the browse functions use the readers, which are opened `query_only`, so a read never waits for a write and sees the last committed state.
 - `Migrate` runs the missing migrations of a list in one transaction together with `user_version` (at most 200, 60 s). Before that the file is copied to `<file>.db.copy`; when the file is not what it was after a failure, the copy is put back through `<file>.db.restore`, which the next opening finishes after a crash; a copy that a stopped migration left is removed then. A file newer than the list is left alone.

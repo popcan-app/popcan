@@ -254,21 +254,18 @@ type Service struct {
 	onDeclared []func(context.Context)
 	onTasks    func(context.Context, Landed)
 	hooks      []DeleteHook
-	rename     func(old, new string) error
 	leases     *workspace.Leases
 	relist     func(ctx context.Context)
 	onCode     atomic.Pointer[func(slug string)]
 	weather    atomic.Pointer[func(ctx context.Context) any]
 	zone       atomic.Pointer[func(ctx context.Context) *time.Location]
-	// renaming is set while FinishRenames has not succeeded: the repo may still hold old folders.
-	renaming atomic.Bool
-	reach    atomic.Pointer[func(host string, ok bool)]
-	titles   sync.Map
-	sources  atomic.Pointer[Sources]
-	mcp      atomic.Pointer[MCP]
-	drawLane atomic.Pointer[DrawLane]
-	visitors visitors
-	programs struct {
+	reach      atomic.Pointer[func(host string, ok bool)]
+	titles     sync.Map
+	sources    atomic.Pointer[Sources]
+	mcp        atomic.Pointer[MCP]
+	drawLane   atomic.Pointer[DrawLane]
+	visitors   visitors
+	programs   struct {
 		mu    sync.Mutex
 		sync  sync.Mutex
 		kinds map[workspace.ProgramKind]ProgramKind
@@ -462,10 +459,19 @@ func (s *Service) Check(ctx context.Context, files scripthost.Files) (Meta, []sc
 	return s.describe(ctx, files)
 }
 
+func (s *Service) History(_ context.Context, slug string, limit int) ([]Commit, error) {
+	return s.repo.History(slug, limit)
+}
+
+func (s *Service) FilesAt(_ context.Context, slug, rev string) (scripthost.Files, string, error) {
+	return s.repo.Files(slug, rev)
+}
+
+func (s *Service) Diff(_ context.Context, slug, rev string) ([]FileDiff, error) {
+	return s.repo.Diff(slug, rev)
+}
+
 func (s *Service) Save(ctx context.Context, slug string, files scripthost.Files, msg, author string) (Skill, error) {
-	if err := s.notRenaming(); err != nil {
-		return Skill{}, err
-	}
 	if !ValidSlug(slug) {
 		return Skill{}, ErrInvalid
 	}
@@ -906,9 +912,6 @@ func (s *Service) Authorize(ctx context.Context, c Caller, slug, name string) (G
 }
 
 func (s *Service) authorize(ctx context.Context, c Caller, slug, name string) (Grant, error) {
-	if err := s.notRenaming(); err != nil {
-		return Grant{}, err
-	}
 	if !c.listed(slug, name) {
 		return Grant{}, ErrDenied
 	}
@@ -962,9 +965,6 @@ func (s *Service) authorize(ctx context.Context, c Caller, slug, name string) (G
 }
 
 func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.RawMessage, h Hooks) (json.RawMessage, error) {
-	if err := s.notRenaming(); err != nil {
-		return nil, err
-	}
 	slug, name, err := CallRef(c.Kind, ref)
 	if err != nil {
 		return nil, err

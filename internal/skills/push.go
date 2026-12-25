@@ -72,9 +72,6 @@ func (k *Clone) written(ctx context.Context) map[string]string {
 }
 
 func (k *Clone) sync(ctx context.Context) (cloneState, map[string]string, error) {
-	if err := k.s.notRenaming(); err != nil {
-		return cloneState{}, nil, err
-	}
 	written, r := k.written(ctx), k.s.repo
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -472,8 +469,6 @@ func (k *Clone) Take(ctx context.Context, by string, old, new plumbing.Hash, pac
 		return refusePush("a skill is being edited", strings.TrimPrefix(editing.Error(), "workspace: ")+".", "Push again when that is done, or take the skill over in the panel.")
 	case errors.Is(err, scripthost.ErrUnavailable):
 		return refusePush("the checks cannot run", "The container that checks skills is not running. Look at it in the panel and push again.")
-	case errors.Is(err, ErrRenaming):
-		return refusePush("try again later", "Popcan is moving skills to new names. Push again in a minute.")
 	case errors.Is(err, ErrInvalid):
 		return refusePush("the check found errors", strings.TrimPrefix(err.Error(), "skills: "))
 	case ctx.Err() != nil:

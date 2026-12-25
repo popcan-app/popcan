@@ -53,7 +53,6 @@ type Repo struct {
 	trees    map[plumbing.Hash]workspace.Tree
 	versions map[[2]plumbing.Hash]string
 	sizes    map[string]int64
-	marks    map[string]bool
 }
 
 type Commit struct {
@@ -91,7 +90,7 @@ func OpenRepo(dir string, now func() time.Time) (*Repo, error) {
 func newRepo(r *git.Repository, fs billy.Filesystem, now func() time.Time, dir string) *Repo {
 	return &Repo{
 		r: r, fs: fs, now: now, dir: dir, log: slog.Default(), apps: map[string]string{},
-		trees: map[plumbing.Hash]workspace.Tree{}, versions: map[[2]plumbing.Hash]string{}, sizes: map[string]int64{}, marks: map[string]bool{},
+		trees: map[plumbing.Hash]workspace.Tree{}, versions: map[[2]plumbing.Hash]string{}, sizes: map[string]int64{},
 	}
 }
 
@@ -339,8 +338,7 @@ func (r *Repo) commitTree(op string, want plumbing.Hash, msg, author string) (st
 	return "", ErrStorage
 }
 
-// main is HEAD's tree; before the first commit it has only the .gitignore. A repository from before the workspace is
-// laid out as one first.
+// main is HEAD's tree; before the first commit it has only the .gitignore.
 func (r *Repo) main() (workspace.Tree, error) {
 	c, err := r.head()
 	if err != nil {
@@ -349,16 +347,6 @@ func (r *Repo) main() (workspace.Tree, error) {
 	if c == nil {
 		b, err := r.putBlob(workspace.IgnoreText)
 		return workspace.Tree{workspace.Ignore: b}, err
-	}
-	if legacy, err := r.legacy(c); err != nil {
-		return nil, err
-	} else if legacy {
-		if err := r.layout(c); err != nil {
-			return nil, err
-		}
-		if c, err = r.head(); err != nil {
-			return nil, err
-		}
 	}
 	return r.tree(c.TreeHash)
 }
@@ -485,22 +473,6 @@ func (r *Repo) Delete(slug, author string) (string, error) {
 	})
 }
 
-// Move renames a skill's folder in one commit; files are its contents under the new name.
-func (r *Repo) Move(old, new string, files scripthost.Files, msg, author string) (string, error) {
-	if !ValidSlug(old) || !ValidSlug(new) {
-		return "", ErrInvalid
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.change("move", msg, author, func(t workspace.Tree) error {
-		if _, ok := dirOf(t, old); !ok {
-			return ErrNotFound
-		}
-		drop(t, old)
-		return r.put(t, new, files)
-	})
-}
-
 // ownFiles is CheckFiles for files a caller sends: the ones of shared/ are never among them.
 func ownFiles(files scripthost.Files) error {
 	if _, shared := splitShared(files); len(shared) > 0 {
@@ -531,7 +503,25 @@ func filesOfTree(st *object.Tree) (scripthost.Files, error) {
 // Files are the skill's own files at a revision (main when empty) and its version. The version
 // also covers the files of shared/ the skill loads; Code has those too.
 func (r *Repo) Files(slug, rev string) (scripthost.Files, string, error) {
-	return r.FilesOf([]string{slug}, rev)
+	if !ValidSlug(slug) {
+		return nil, "", ErrInvalid
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	c, err := r.commit(rev)
+	if err != nil {
+		return nil, "", err
+	}
+	v, err := r.versionAt(c.TreeHash, slug)
+	if err != nil {
+		return nil, "", err
+	}
+	if v == "" {
+		return nil, "", ErrNotFound
+	}
+	files, err := r.versionFiles(v)
+	own, _ := splitShared(files)
+	return own, v, err
 }
 
 // Code is everything a run of the skill may load: its own files and, under ../../shared/, those of
@@ -552,34 +542,6 @@ func (r *Repo) Code(slug, rev string) (scripthost.Files, string, error) {
 	}
 	files, err := r.versionFiles(v)
 	return files, v, err
-}
-
-// FilesOf is Files for a skill that had other names: names[0] is the current one, the rest are
-// earlier ones, and the first name the commit has is read.
-func (r *Repo) FilesOf(names []string, rev string) (scripthost.Files, string, error) {
-	if !validNames(names) {
-		return nil, "", ErrInvalid
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	c, err := r.commit(rev)
-	if err != nil {
-		return nil, "", err
-	}
-	v, err := r.versionOf(c.TreeHash, names)
-	if err != nil {
-		return nil, "", err
-	}
-	if v == "" {
-		return nil, "", ErrNotFound
-	}
-	files, err := r.versionFiles(v)
-	own, _ := splitShared(files)
-	return own, v, err
-}
-
-func validNames(names []string) bool {
-	return len(names) > 0 && !slices.ContainsFunc(names, func(n string) bool { return !ValidSlug(n) })
 }
 
 func (r *Repo) Slugs() ([]string, error) {
@@ -603,15 +565,28 @@ func (r *Repo) Modules() ([]workspace.Module, error) {
 	if err != nil {
 		return nil, err
 	}
-	return r.modulesOf(t)
+	return t.Modules(), nil
 }
 
 func (r *Repo) History(slug string, limit int) ([]Commit, error) {
-	return r.HistoryOf([]string{slug}, limit)
+	if !ValidSlug(slug) {
+		return nil, ErrInvalid
+	}
+	if limit <= 0 || limit > MaxHistory {
+		limit = 50
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := []Commit{}
+	err := r.walk(slug, func(c *object.Commit, _, _ string) bool {
+		out = append(out, commitView(c))
+		return len(out) < limit
+	})
+	return out, err
 }
 
-// walk calls f, newest first, with every commit that changed the version the first of names has.
-func (r *Repo) walk(names []string, f func(c *object.Commit, version, before string) bool) error {
+// walk calls f, newest first, with every commit that changed the version of the skill.
+func (r *Repo) walk(slug string, f func(c *object.Commit, version, before string) bool) error {
 	head, err := r.head()
 	if err != nil || head == nil {
 		return err
@@ -626,7 +601,7 @@ func (r *Repo) walk(names []string, f func(c *object.Commit, version, before str
 		if v, ok := known[c.Hash]; ok {
 			return v, nil
 		}
-		v, err := r.versionOf(c.TreeHash, names)
+		v, err := r.versionAt(c.TreeHash, slug)
 		known[c.Hash] = v
 		return v, err
 	}
@@ -660,32 +635,8 @@ func commitView(c *object.Commit) Commit {
 	return Commit{Hash: c.Hash.String(), Message: strings.TrimSpace(c.Message), Author: c.Author.Name, At: c.Author.When.Unix()}
 }
 
-// HistoryOf is History across a skill's names: the commits that changed what it runs.
-func (r *Repo) HistoryOf(names []string, limit int) ([]Commit, error) {
-	if !validNames(names) {
-		return nil, ErrInvalid
-	}
-	if limit <= 0 || limit > MaxHistory {
-		limit = 50
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	out := []Commit{}
-	err := r.walk(names, func(c *object.Commit, _, _ string) bool {
-		out = append(out, commitView(c))
-		return len(out) < limit
-	})
-	return out, err
-}
-
 func (r *Repo) Diff(slug, rev string) ([]FileDiff, error) {
-	return r.DiffOf([]string{slug}, rev)
-}
-
-// DiffOf is Diff across a skill's names: the version the commit has against the one its parent
-// has, so the commit that renamed or moved the skill shows only what changed in its files.
-func (r *Repo) DiffOf(names []string, rev string) ([]FileDiff, error) {
-	if !validNames(names) {
+	if !ValidSlug(slug) {
 		return nil, ErrInvalid
 	}
 	r.mu.Lock()
@@ -694,7 +645,7 @@ func (r *Repo) DiffOf(names []string, rev string) ([]FileDiff, error) {
 	if err != nil {
 		return nil, err
 	}
-	to, err := r.versionOf(c.TreeHash, names)
+	to, err := r.versionAt(c.TreeHash, slug)
 	if err != nil {
 		return nil, err
 	}
@@ -704,36 +655,11 @@ func (r *Repo) DiffOf(names []string, rev string) ([]FileDiff, error) {
 		if err != nil {
 			return nil, ErrStorage
 		}
-		if from, err = r.versionOf(p.TreeHash, names); err != nil {
+		if from, err = r.versionAt(p.TreeHash, slug); err != nil {
 			return nil, err
 		}
 	}
 	return r.diffVersions(from, to)
-}
-
-// LastWith is the newest commit that has the skill slug.
-func (r *Repo) LastWith(slug string) (string, error) {
-	if !ValidSlug(slug) {
-		return "", ErrInvalid
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	found := ""
-	err := r.walk([]string{slug}, func(c *object.Commit, now, _ string) bool {
-		if now != "" {
-			found = c.Hash.String()
-		} else if c.NumParents() > 0 {
-			found = c.ParentHashes[0].String()
-		}
-		return found == ""
-	})
-	if err != nil {
-		return "", err
-	}
-	if found == "" {
-		return "", ErrNotFound
-	}
-	return found, nil
 }
 
 // Compose adds to a skill's own files the files of shared/ they load: main's, or the actor's draft's.

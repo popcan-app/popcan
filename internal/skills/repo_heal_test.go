@@ -14,6 +14,17 @@ import (
 	"github.com/popcan-app/popcan/internal/store"
 )
 
+const ikiSrc = `import { fn } from "popcan"
+export const meta = { name: "IKI", app: "lt.iki.app", needs: ["apps:lt.iki.app"] }
+export const refresh = fn({ why: "Refresh", needs: ["apps:lt.iki.app"] }, () => 1)
+export const ping = fn({ why: "Ping" }, () => 2)
+`
+
+const webSrc = `import { fn } from "popcan"
+export const meta = { name: "Site", needs: ["web"] }
+export const read = fn({ why: "Read", needs: ["web"] }, () => 1)
+`
+
 var ikiFiles = scripthost.Files{
 	"index.ts":            ikiSrc,
 	"main.ts":             "export const x = 1\n",
@@ -61,9 +72,7 @@ func assertGone(t *testing.T, paths ...string) {
 	}
 }
 
-// renamedOnDisk follows the owner's path: a skill saved under its old name, renamed after its app
-// by FinishRenames at start, then the server restarted.
-func renamedOnDisk(t *testing.T) (string, *skills.Service) {
+func onDisk(t *testing.T) (string, *skills.Service) {
 	t.Helper()
 	ctx := t.Context()
 	dir := filepath.Join(t.TempDir(), "skills")
@@ -73,42 +82,19 @@ func renamedOnDisk(t *testing.T) (string, *skills.Service) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	repo := openRepo(t, dir)
-	if _, err := repo.Save("iki", ikiFiles, "first", "Owner"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := st.DB.ExecContext(ctx, `INSERT INTO skill_renames (old, new, package, state) VALUES ('iki', 'lt-iki-app', 'lt.iki.app', 'planned')`); err != nil {
+	if _, err := repo.Save("lt-iki-app", ikiFiles, "first", "Owner"); err != nil {
 		t.Fatal(err)
 	}
 	svc := skills.New(repo, st.Q, runnertest.New(t), skills.Deps{}, clock)
-	if err := svc.FinishRenames(ctx); err != nil {
-		t.Fatal(err)
-	}
-	assertGone(t, filepath.Join(dir, "iki"), filepath.Join(dir, "workflows"))
-	assertClean(t, dir)
-
-	svc = skills.New(openRepo(t, dir), st.Q, runnertest.New(t), skills.Deps{}, clock)
-	if err := svc.FinishRenames(ctx); err != nil {
-		t.Fatal(err)
-	}
 	if err := svc.Sync(ctx); err != nil {
 		t.Fatal(err)
 	}
 	return dir, svc
 }
 
-func TestDeleteAfterRename(t *testing.T) {
-	t.Parallel()
-	dir, svc := renamedOnDisk(t)
-	if err := svc.Delete(t.Context(), "lt-iki-app", "Owner"); err != nil {
-		t.Fatal(err)
-	}
-	assertGone(t, filepath.Join(dir, "apps", "lt.iki.app"))
-	assertClean(t, dir)
-}
-
 func TestDeleteWithIndexWrittenByAnotherUser(t *testing.T) {
 	t.Parallel()
-	dir, svc := renamedOnDisk(t)
+	dir, svc := onDisk(t)
 	index := filepath.Join(dir, ".git", "index")
 	if err := os.Chmod(index, 0o444); err != nil {
 		t.Fatal(err)
@@ -126,7 +112,7 @@ func TestDeleteWithIndexWrittenByAnotherUser(t *testing.T) {
 
 func TestDeleteFailureRestoresHead(t *testing.T) {
 	t.Parallel()
-	dir, svc := renamedOnDisk(t)
+	dir, svc := onDisk(t)
 	stuck := filepath.Join(dir, "apps", "lt.iki.app", "zz")
 	if err := os.MkdirAll(stuck, 0o700); err != nil {
 		t.Fatal(err)

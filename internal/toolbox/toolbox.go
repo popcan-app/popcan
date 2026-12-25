@@ -503,7 +503,7 @@ func Message(err error) string {
 	for _, known := range []error{
 		ErrUnknownTool, ErrDenied, ErrTrafficHidden, ErrScreenText, agentpolicy.ErrPaused, agentpolicy.ErrRefused, agentpolicy.ErrAsked, agentpolicy.ErrDenied, agenttools.ErrUnavailable, agenttools.ErrUnsupported, agenttools.ErrNotFound,
 		agenttools.ErrInvalid, agenttools.ErrDenied, agenttools.ErrTooLarge, agenttools.ErrLease, agenttools.ErrRejected, skills.ErrNotApproved, skills.ErrNotFound, skills.ErrDenied,
-		skills.ErrStale, skills.ErrChanged, skills.ErrInvalid, skills.ErrRenaming, workspace.ErrEditing, ErrResume, ErrQuestion,
+		skills.ErrStale, skills.ErrChanged, skills.ErrInvalid, workspace.ErrEditing, ErrResume, ErrQuestion,
 		signals.ErrDenied, signals.ErrInvalid, signals.ErrNoLink, signals.ErrOpened, mail.ErrForbidden, mail.ErrNotFound, mail.ErrInvalid, mail.ErrNoSMTP, mail.ErrSend, mail.ErrUnsure, calls.ErrDenied, calls.ErrNotFound, calls.ErrInvalid, calls.ErrNoVoice, calls.ErrPaused, calls.ErrFull, ErrCallWait,
 		assets.ErrInvalid, assets.ErrTooLarge, assets.ErrNotFound, assets.ErrTooMany,
 		widgets.ErrInvalid, widgets.ErrNotFound, widgets.ErrForbidden, widgets.ErrTooMany,

@@ -152,9 +152,6 @@ func (s *Service) mainCode(slug string) (scripthost.Files, string, error) {
 }
 
 func (s *Service) SaveDraft(ctx context.Context, c Caller, author, slug string, changes []FileChange, fresh bool, msg string) (saved DraftRef, problems []CodeProblem, err error) {
-	if err := s.notRenaming(); err != nil {
-		return DraftRef{}, nil, err
-	}
 	if !ValidSlug(slug) || len(changes) == 0 || len(changes) > MaxSkillFiles*2 {
 		return DraftRef{}, nil, ErrInvalid
 	}

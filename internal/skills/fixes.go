@@ -57,13 +57,7 @@ func (s *Service) FixApplied(ctx context.Context, slug, tree string) (SkillApply
 
 // treesOf are the versions of slug before and after a change, empty when it is not in it.
 func treesOf(r db.SkillApply, slug string) (from, to string) {
-	ch, ok, _ := changesIn(r)
-	if !ok {
-		if r.Slug != slug {
-			return "", ""
-		}
-		return r.FromTree, r.ToTree
-	}
+	ch, _ := changesIn(r)
 	for _, m := range ch.Modules {
 		if m.Slug == slug {
 			from, to = m.From, m.To

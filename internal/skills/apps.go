@@ -2,6 +2,7 @@ package skills
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -58,6 +59,14 @@ func (s *Service) Lease(ctx context.Context, ref string) (apps, resources []stri
 		return nil, nil, ErrNotFound
 	}
 	return runApps(sk.Meta, sk.Functions[i].Needs), slices.Clone(sk.Meta.Uses), nil
+}
+
+// awayErr keeps only the error that says nothing about the code.
+func awayErr(err error) error {
+	if errors.Is(err, scripthost.ErrUnavailable) {
+		return err
+	}
+	return nil
 }
 
 func (s *Service) lintApps(ctx context.Context, files scripthost.Files, meta *Meta, fns []scripthost.FnSpec) error {
@@ -145,7 +154,7 @@ func switchModule(sw agenttools.Switcher, a appScope) scripthost.Module {
 	open := func(ctx context.Context, pkg string) error {
 		return sw.Open(ctx, a.display, agenttools.Open{Package: pkg, Profile: a.profile})
 	}
-	return acceptDeviceID("devices", scripthost.Module{
+	return scripthost.Module{
 		"withApp": {Need: "devices.control", Mutates: true, JS: withAppJS},
 		"atomic":  {Need: "devices.control", JS: atomicJS},
 		"__enter": act(func(ctx context.Context, args []any) (any, error) {
@@ -219,5 +228,5 @@ func switchModule(sw agenttools.Switcher, a appScope) scripthost.Module {
 			}
 			return nil, toolErr(sw.Atomic(ctx, on))
 		}},
-	})
+	}
 }

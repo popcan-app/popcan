@@ -60,7 +60,7 @@ func usedOf(part string) string {
 }
 
 func wholeOf(r db.StashEntry) string {
-	switch kindOf(r.Kind) {
+	switch Kind(r.Kind) {
 	case KindLogin:
 		return PartPassword
 	case KindPersona:

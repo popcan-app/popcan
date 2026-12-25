@@ -194,9 +194,6 @@ func (s *Service) SyncFiles(ctx context.Context, by *Author) error {
 	if err != nil {
 		return ErrStorage
 	}
-	if err := s.adopt(ctx, files); err != nil {
-		return err
-	}
 	rows, err := s.q.TasksOfSource(ctx, SourceFile)
 	if err != nil {
 		return ErrStorage
@@ -228,34 +225,6 @@ func (s *Service) SyncFiles(ctx context.Context, by *Author) error {
 		}
 	}
 	return failed
-}
-
-// adopt writes files for prompts from before they had any.
-func (s *Service) adopt(ctx context.Context, files map[string]string) error {
-	rows, err := s.q.ListTasks(ctx)
-	if err != nil {
-		return ErrStorage
-	}
-	for _, r := range rows {
-		t := fromRow(r)
-		if t.Kind != KindAgent || t.Source != "" {
-			continue
-		}
-		in := t.input()
-		text, err := fileText(&in, t.maker())
-		if err != nil {
-			continue
-		}
-		slug := slugOf(in.Name, files)
-		if err := s.files.PutTaskFile(slug, "", text, ownerAuthor); err != nil {
-			return ErrStorage
-		}
-		files[slug] = text
-		if err := s.q.SetTaskSource(ctx, db.SetTaskSourceParams{Source: SourceFile + slug, SourceKey: fileKey(text), ID: t.ID}); err != nil {
-			return ErrStorage
-		}
-	}
-	return nil
 }
 
 func (s *Service) follow(ctx context.Context, slug, text string, old Task, by *Author) error {

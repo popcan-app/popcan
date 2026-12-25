@@ -2,69 +2,16 @@ package app
 
 import (
 	"context"
-	"log/slog"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/go-git/go-git/v5"
-	"github.com/go-git/go-git/v5/plumbing/object"
 
 	"github.com/popcan-app/popcan/internal/agent"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/scripthost/runner/runnertest"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/store"
-	"github.com/popcan-app/popcan/internal/store/db"
 )
-
-func TestLayoutSkills(t *testing.T) {
-	t.Parallel()
-	ctx := t.Context()
-	st, err := store.Open(ctx, ":memory:")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = st.Close() })
-	dir := filepath.Join(t.TempDir(), "skills")
-	r, err := git.PlainInit(dir, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	w, err := r.Worktree()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, slug := range []string{"com-vinted", "weather"} {
-		if err := os.MkdirAll(filepath.Join(dir, slug), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(dir, slug, "index.ts"), []byte("export const x = 1\n"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := w.Add(slug); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := w.Commit("Old", &git.CommitOptions{Author: &object.Signature{Name: "Owner", When: time.Unix(1, 0)}}); err != nil {
-		t.Fatal(err)
-	}
-	if err := st.Q.BindSkillApp(ctx, db.BindSkillAppParams{Slug: "com-vinted", Package: "com.vinted", ChangedAt: 1}); err != nil {
-		t.Fatal(err)
-	}
-	repo, err := skills.OpenRepo(dir, time.Now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	layoutSkills(ctx, &App{Store: st, Log: slog.New(slog.DiscardHandler)}, repo)
-	for _, p := range []string{"apps/com.vinted/index.ts", "workflows/weather/index.ts", ".gitignore"} {
-		if _, err := os.Stat(filepath.Join(dir, p)); err != nil {
-			t.Error(err)
-		}
-	}
-}
 
 func TestCardsNameWhatChanged(t *testing.T) {
 	t.Parallel()

@@ -12,8 +12,6 @@ A `login` holds a user name, a password, the seed of one-time codes, any number 
 
 Entries of Popcan itself (`own`, written through `internal/secrets/stash`: mailboxes, numbers, VPN exits, keys of features) are in no list, count or match, and the API knows nothing of them (`Listed`).
 
-`Upgrade` runs at each start and makes logins of the `password`, `otp` and `passkey` entries of older databases. It needs the key, so it is no migration. What it cannot open stays and is tried again at the next start.
-
 ## Joining and taking out
 
 `Join` puts one login into another. The one that is joined stays as a row out of sight (`joined_into`), with its own sealed values, history and slug, and `gave` notes what it added, without values. Its passkeys and slots move, the known certificates of apps are copied, and the stricter of the two `access` holds. Where both hold a different password, code or user name, the caller must say `keep`, and the login that is joined into keeps its own. The joined login may get another name (`name`); taking out gives the old one back unless it was changed since. Two logins that together have more than 50 passkeys, 32 sites or 32 apps are refused with `JoinError` (`too-many-passkeys`, `too-many-sites`, `too-many-apps`). `TakeOut` splits them again, removes what the part had brought as far as it is unchanged, and remembers the pair in `stash_apart`. `stash.otp:<slug>` of a joined login goes on only when that login brought the code.

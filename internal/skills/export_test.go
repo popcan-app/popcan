@@ -56,19 +56,6 @@ func HeadHash(t *testing.T, r *Repo) string {
 	return c.Hash.String()
 }
 
-// LayoutOnly is Layout stopped before the drafts.
-func LayoutOnly(t *testing.T, r *Repo, apps map[string]string) {
-	t.Helper()
-	for slug, pkg := range apps {
-		r.SetApp(slug, pkg)
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if _, err := r.main(); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // BreakDraft makes an actor's draft name a commit the repository does not have, as a power cut can.
 func BreakDraft(t *testing.T, r *Repo, actor string) {
 	t.Helper()

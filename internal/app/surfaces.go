@@ -12,7 +12,6 @@ import (
 	"github.com/popcan-app/popcan/internal/calls"
 
 	"github.com/popcan-app/popcan/internal/admin"
-	"github.com/popcan-app/popcan/internal/agent"
 	"github.com/popcan-app/popcan/internal/asks"
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/backup"
@@ -85,11 +84,6 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 
 	keyring := vault.NewKeyring(vault.KeyPath(a.Config.DataDir))
 	a.Surfaces.Stash = vault.New(a.Store, keyring, now, os.Getenv)
-	if left, err := a.Surfaces.Stash.Upgrade(ctx); err != nil {
-		return err
-	} else if left > 0 {
-		a.Log.Warn("entries of Stash could not be opened", "count", left)
-	}
 	vault.Register(a.API, a.Surfaces.Stash, a.Auth, func(ctx context.Context) time.Duration {
 		return time.Duration(a.Settings.Int(ctx, "stash.revealMinutes")) * time.Minute
 	}, now)
@@ -151,7 +145,7 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 		a.Surfaces.Backups.Run(ctx, time.Minute, backupCfg.Schedule, backupCfg.Keep)
 	})
 
-	a.Surfaces.Admin = admin.New(admin.Options{DB: a.Store.DB, Q: a.Store.Q, DataDir: a.Config.DataDir, Version: Version, Now: now, Probe: doctor.Host(a.Config.DataDir), Phone: a.phoneCheck, Secrets: append(a.Settings.SecretKeys(), agent.LegacyKeySetting), Forget: a.forgetAgents, Ended: a.Auth.Ended})
+	a.Surfaces.Admin = admin.New(admin.Options{DB: a.Store.DB, Q: a.Store.Q, DataDir: a.Config.DataDir, Version: Version, Now: now, Probe: doctor.Host(a.Config.DataDir), Phone: a.phoneCheck, Secrets: a.Settings.SecretKeys(), Forget: a.forgetAgents, Ended: a.Auth.Ended})
 	linkAssets, err := assets.Open(assets.Options{Dir: filepath.Join(a.Config.DataDir, "link-assets"), Now: now})
 	if err != nil {
 		return err

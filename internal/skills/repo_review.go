@@ -30,7 +30,7 @@ func (r *Repo) Since(slug, version string) ([]Commit, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	out := []Commit{}
-	err := r.walk([]string{slug}, func(c *object.Commit, now, _ string) bool {
+	err := r.walk(slug, func(c *object.Commit, now, _ string) bool {
 		if version != "" && now == version {
 			return false
 		}

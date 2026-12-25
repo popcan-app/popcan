@@ -18,9 +18,6 @@ import (
 const (
 	draftRefPrefix = "refs/heads/draft/"
 	draftNotes     = "\n\npopcan-draft "
-	// Drafts had a branch per skill before the workspace.
-	oldDraftPrefix = "refs/heads/drafts/"
-	oldDraftBase   = "\n\nbase "
 
 	MaxDrafts       = 600
 	MaxDraftChanges = 1024
@@ -539,8 +536,7 @@ func (r *Repo) View(actor string) (View, error) {
 		if err != nil {
 			return View{}, err
 		}
-		mods, err := r.modulesOf(t)
-		return View{Files: t, Modules: mods}, err
+		return View{Files: t, Modules: t.Modules()}, nil
 	}
 	d, err := r.loadDraft(actor)
 	if err != nil {
@@ -559,78 +555,4 @@ func (r *Repo) BlobSize(b workspace.Blob) (int64, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.size(b)
-}
-
-// importDrafts moves drafts from the branches they had per skill into one draft per actor.
-func (r *Repo) importDrafts() error {
-	it, err := r.r.Storer.IterReferences()
-	if err != nil {
-		return ErrStorage
-	}
-	defer it.Close()
-	var refs []*plumbing.Reference
-	if err := it.ForEach(func(ref *plumbing.Reference) error {
-		if strings.HasPrefix(ref.Name().String(), oldDraftPrefix) {
-			refs = append(refs, ref)
-		}
-		return nil
-	}); err != nil {
-		return ErrStorage
-	}
-	for _, ref := range refs {
-		if err := r.importDraft(ref); err != nil {
-			r.log.Error("skills: a draft could not be moved to the workspace and stays on its old branch", "branch", ref.Name().String(), "err", err)
-			continue
-		}
-		if err := r.r.Storer.RemoveReference(ref.Name()); err != nil {
-			return ErrStorage
-		}
-	}
-	return nil
-}
-
-func (r *Repo) importDraft(ref *plumbing.Reference) error {
-	actor, slug, ok := strings.Cut(strings.TrimPrefix(ref.Name().String(), oldDraftPrefix), "/")
-	if !ok || !ValidActor(actor) || !ValidSlug(slug) {
-		return ErrInvalid
-	}
-	c, err := r.r.CommitObject(ref.Hash())
-	if err != nil {
-		return ErrStorage
-	}
-	t, err := c.Tree()
-	if err != nil {
-		return ErrStorage
-	}
-	h, ok := subtree(t, slug)
-	if !ok {
-		return ErrStorage
-	}
-	st, err := r.r.TreeObject(h)
-	if err != nil {
-		return ErrStorage
-	}
-	files, err := filesOfTree(st)
-	if err != nil {
-		return err
-	}
-	msg, base, _ := strings.Cut(c.Message, oldDraftBase)
-	if !validTreeHash(base) {
-		base = ""
-	}
-	_, err = r.saveDraft(actor, slug, base, files, note(msg, c.Author.Name, c.Author.When.Unix()))
-	return err
-}
-
-// MoveDraft moves an actor's draft of old to new, keeping its files, message and base.
-func (r *Repo) MoveDraft(actor, old, new string) error {
-	d, files, err := r.Draft(actor, old)
-	if err != nil {
-		return err
-	}
-	own, _ := splitShared(files)
-	if _, err := r.SaveDraft(actor, new, d.Base, own, d.Message, d.Author); err != nil {
-		return err
-	}
-	return r.DeleteDraft(actor, old)
 }

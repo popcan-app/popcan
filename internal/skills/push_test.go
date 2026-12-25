@@ -147,11 +147,11 @@ func (c *gitClient) refused(want ...string) {
 
 func mainHead(t *testing.T, e env) string {
 	t.Helper()
-	h, err := e.svc.Repo().LastWith("alone")
-	if err != nil {
-		t.Fatal(err)
+	h, err := e.svc.Repo().History("alone", 1)
+	if err != nil || len(h) == 0 {
+		t.Fatal(h, err)
 	}
-	return h
+	return h[0].Hash
 }
 
 func TestCloneAndPush(t *testing.T) {

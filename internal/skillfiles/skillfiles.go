@@ -371,26 +371,6 @@ func (s *Store) Remove(slug, p string) (bool, error) {
 	return true, nil
 }
 
-// Rename moves the files along with a skill that got a new name.
-func (s *Store) Rename(from, to string) error {
-	if !slugRe.MatchString(from) || !slugRe.MatchString(to) {
-		return ErrPath
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	old, next := filepath.Join(s.dir, from), filepath.Join(s.dir, to)
-	if _, err := os.Lstat(old); errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if _, err := os.Lstat(next); err == nil {
-		return ErrStorage
-	}
-	if err := os.Rename(old, next); err != nil {
-		return ErrStorage
-	}
-	return nil
-}
-
 func (s *Store) Delete(slug string) error {
 	if !slugRe.MatchString(slug) {
 		return ErrPath

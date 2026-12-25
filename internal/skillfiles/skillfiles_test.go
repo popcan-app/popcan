@@ -51,16 +51,13 @@ func TestFiles(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "shop", "invoices")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("an empty folder stays")
 	}
-	if err := s.Rename("shop", "store"); err != nil {
-		t.Fatal(err)
-	}
-	if n, err := s.Size("store"); err != nil || n != 80 {
+	if n, err := s.Size("shop"); err != nil || n != 80 {
 		t.Fatalf("%d %v", n, err)
 	}
-	if err := s.Delete("store"); err != nil {
+	if err := s.Delete("shop"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Stat("store", "b"); !errors.Is(err, ErrNotFound) {
+	if _, err := s.Stat("shop", "b"); !errors.Is(err, ErrNotFound) {
 		t.Fatal(err)
 	}
 }

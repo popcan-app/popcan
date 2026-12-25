@@ -7,7 +7,6 @@ package db
 
 import (
 	"context"
-	"database/sql"
 )
 
 const bindSkillApp = `-- name: BindSkillApp :exec
@@ -155,38 +154,6 @@ func (q *Queries) ListSkillApps(ctx context.Context) ([]SkillApp, error) {
 	return items, nil
 }
 
-const listSkillRenames = `-- name: ListSkillRenames :many
-SELECT old, new, package, state FROM skill_renames ORDER BY old
-`
-
-func (q *Queries) ListSkillRenames(ctx context.Context) ([]SkillRename, error) {
-	rows, err := q.db.QueryContext(ctx, listSkillRenames)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []SkillRename{}
-	for rows.Next() {
-		var i SkillRename
-		if err := rows.Scan(
-			&i.Old,
-			&i.New,
-			&i.Package,
-			&i.State,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const pruneDevicePackages = `-- name: PruneDevicePackages :exec
 DELETE FROM device_packages WHERE device = ? AND seen_at < ?
 `
@@ -230,42 +197,6 @@ func (q *Queries) PutDevicePackage(ctx context.Context, arg PutDevicePackagePara
 	return err
 }
 
-const retreeSkillApplies = `-- name: RetreeSkillApplies :exec
-UPDATE skill_applies SET to_tree = ?1 WHERE slug = ?2 AND to_tree = ?3
-`
-
-type RetreeSkillAppliesParams struct {
-	NewTree string
-	Slug    string
-	OldTree string
-}
-
-func (q *Queries) RetreeSkillApplies(ctx context.Context, arg RetreeSkillAppliesParams) error {
-	_, err := q.db.ExecContext(ctx, retreeSkillApplies, arg.NewTree, arg.Slug, arg.OldTree)
-	return err
-}
-
-const retreeSkillApproval = `-- name: RetreeSkillApproval :exec
-UPDATE skill_approvals SET tree_hash = ?1 WHERE slug = ?2 AND name = ?3 AND tree_hash = ?4
-`
-
-type RetreeSkillApprovalParams struct {
-	NewTree string
-	Slug    string
-	Name    string
-	OldTree string
-}
-
-func (q *Queries) RetreeSkillApproval(ctx context.Context, arg RetreeSkillApprovalParams) error {
-	_, err := q.db.ExecContext(ctx, retreeSkillApproval,
-		arg.NewTree,
-		arg.Slug,
-		arg.Name,
-		arg.OldTree,
-	)
-	return err
-}
-
 const setSkillAppState = `-- name: SetSkillAppState :exec
 UPDATE skill_apps SET state = ?, signers = ?, changed_at = ? WHERE slug = ?
 `
@@ -284,20 +215,6 @@ func (q *Queries) SetSkillAppState(ctx context.Context, arg SetSkillAppStatePara
 		arg.ChangedAt,
 		arg.Slug,
 	)
-	return err
-}
-
-const setSkillRenameState = `-- name: SetSkillRenameState :exec
-UPDATE skill_renames SET state = ? WHERE old = ?
-`
-
-type SetSkillRenameStateParams struct {
-	State string
-	Old   string
-}
-
-func (q *Queries) SetSkillRenameState(ctx context.Context, arg SetSkillRenameStateParams) error {
-	_, err := q.db.ExecContext(ctx, setSkillRenameState, arg.State, arg.Old)
 	return err
 }
 
@@ -337,31 +254,4 @@ func (q *Queries) SkillAppVersion(ctx context.Context, arg SkillAppVersionParams
 	var i SkillAppVersionRow
 	err := row.Scan(&i.VersionCode, &i.VersionName)
 	return i, err
-}
-
-const skillOldNames = `-- name: SkillOldNames :many
-SELECT old FROM skill_renames WHERE new = ? ORDER BY old
-`
-
-func (q *Queries) SkillOldNames(ctx context.Context, new sql.NullString) ([]string, error) {
-	rows, err := q.db.QueryContext(ctx, skillOldNames, new)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []string{}
-	for rows.Next() {
-		var old string
-		if err := rows.Scan(&old); err != nil {
-			return nil, err
-		}
-		items = append(items, old)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }

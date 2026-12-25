@@ -188,18 +188,13 @@ func kept(f skills.Footprint) string {
 	return strings.Join(parts, ", ")
 }
 
-// layoutSkills brings a repository from before the workspace to its folders. What it cannot do now
-// the next write or start does.
-func layoutSkills(ctx context.Context, a *App, repo *skills.Repo) {
-	apps := map[string]string{}
+// nameApps tells the repository which app each skill is named after.
+func nameApps(ctx context.Context, a *App, repo *skills.Repo) {
 	rows, err := a.Store.Q.ListSkillApps(ctx)
-	if err == nil {
-		for _, r := range rows {
-			apps[r.Slug] = r.Package
-		}
-		err = repo.Layout(apps)
-	}
 	if err != nil {
-		a.Log.Error("skills: the workspace's folders are not laid out yet", "err", err)
+		a.Log.Error("skills: the apps of the skills cannot be read", "err", err)
+	}
+	for _, r := range rows {
+		repo.SetApp(r.Slug, r.Package)
 	}
 }

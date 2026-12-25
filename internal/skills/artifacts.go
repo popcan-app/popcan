@@ -467,7 +467,7 @@ func fitPNG(img image.Image) ([]byte, error) {
 }
 
 func artifactModule(r artifactRun) scripthost.Module {
-	return acceptDeviceID("artifacts", scripthost.Module{
+	return scripthost.Module{
 		"save": {Need: "artifacts", Call: func(ctx context.Context, a []any) (any, error) {
 			name, err := str(a, 0)
 			if err != nil || len(a) < 2 {
@@ -539,7 +539,7 @@ func artifactModule(r artifactRun) scripthost.Module {
 			}
 			return l, nil
 		}},
-	})
+	}
 }
 
 func (s *Service) runArtifacts(slug string, granted []string, h Hooks, alive *life) scripthost.Module {

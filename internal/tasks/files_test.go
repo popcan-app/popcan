@@ -206,25 +206,6 @@ func TestFilesKeepTheLimitsOfAgents(t *testing.T) {
 	}
 }
 
-func TestPromptsFromBeforeGetFiles(t *testing.T) {
-	e := newHookEnv(t, ":memory:", noon)
-	ctx := t.Context()
-	e.svc.SetAgent(&firedAgent{})
-	old, err := e.svc.Create(ctx, owner, tasks.Input{Name: "Überblick", Kind: "agent", Enabled: true, Prompt: "Look", Cron: "0 9 * * *"})
-	if err != nil || old.Source != "" {
-		t.Fatalf("%+v %v", old, err)
-	}
-	f := fakeFiles{}
-	e.svc.SetFiles(f)
-	if err := e.svc.SyncFiles(ctx, nil); err != nil {
-		t.Fatal(err)
-	}
-	got, _ := e.svc.Get(ctx, old.ID)
-	if !got.Enabled || got.Source != "file:berblick" || !strings.Contains(f["berblick"], "title: Überblick") {
-		t.Fatalf("%+v %v", got, f)
-	}
-}
-
 func TestAFileNobodyVouchesForRaisesNoSchedule(t *testing.T) {
 	for name, edit := range map[string][2]string{
 		"oftener":         {"0 9 * * 1", `"*/1 * * * *"`},
