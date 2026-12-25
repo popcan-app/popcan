@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test"
 import { t } from "../../i18n"
 import { testing as erasing, useErased } from "../../lib/erased"
+import { bytes } from "../../lib/format"
 import { hasOpenText, noteText } from "../../lib/kept-text"
 import { endRestart, useRestarting } from "../../lib/restart"
 import { click, until } from "../../testing/dom"
@@ -195,13 +196,23 @@ const checks = (...rest: object[]) => ({ ...system, "GET /api/v1/system/doctor":
 
 for (const narrow of [false, true])
   test(`a server short of memory says so at the top, with the checks open (${narrow ? "phone" : "desk"})`, async () => {
-    page = openPage(System, checks({ id: "memory", status: "warn", detail: "2 GiB" }), { settings, narrow })
+    page = openPage(System, checks({ id: "memory", status: "warn", detail: "2 GiB", short: true, freeMiB: 300 }), {
+      settings,
+      narrow,
+    })
     await says(t("settings.system.memory.title"))
-    await says(t("settings.system.memory.text"))
+    await says(t("settings.system.memory.text", { free: bytes(300 * (1 << 20)) }))
     expect(document.querySelector('[aria-expanded="true"]')?.textContent).toContain(t("settings.system.health"))
     await click(await there(t("a11y.alerts.open")))
     expect(location.pathname).toBe("/phone")
   })
+
+test("a small server, or memory nobody can read, is no memory that is short now", async () => {
+  page = openPage(System, checks({ id: "memory", status: "warn", detail: "cannot read" }), { settings })
+  await says("Popcan 1.12.0 is running")
+  await until(() => document.querySelector('[aria-expanded="false"]'), "the closed list")
+  expect(document.body.textContent).not.toContain(t("settings.system.memory.title"))
+})
 
 test("a warning the owner can do nothing about stays in its closed list", async () => {
   page = openPage(System, checks({ id: "dma-heap", status: "warn", detail: "no heap" }), { settings })

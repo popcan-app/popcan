@@ -416,10 +416,10 @@ test("answers of the owner's own are not replaced by leaving the step", async ()
 })
 
 for (const [provider, title, text] of [
-  ["openai", "Check your AI provider", "The first try with your key did not work."],
-  ["compatible", "Check your own server", "The first try with your server did not work."],
+  ["openai", "Check your AI provider", "The last try with your key did not work."],
+  ["compatible", "Check your own server", "The last try with your server did not work."],
 ] as const)
-  test(`Ready says that the first try of ${provider} did not work`, async () => {
+  test(`Ready says that the last try of ${provider} did not work`, async () => {
     const p = popcan(
       { "GET /agent/connections": () => [{ id: "c", kind: "model", provider, testedAt: 1, testOk: false }] },
       true,

@@ -187,6 +187,30 @@ func TestMemoryHeadroom(t *testing.T) {
 	}
 }
 
+func TestMemoryIsShortByWhatIsAvailable(t *testing.T) {
+	t.Parallel()
+	const zram = "Filename\tType\tSize\tUsed\tPriority\n/dev/zram0 partition 6039796 0 100\n"
+	for name, c := range map[string]struct {
+		meminfo, swaps string
+		status         Status
+		free           int
+	}{
+		"a small machine with its phone running": {"MemTotal: 2014252 kB\nMemAvailable: 780288 kB\n", zram, Warn, 0},
+		"a small machine":                        {"MemTotal: 2014252 kB\nMemAvailable: 307200 kB\n", zram, Warn, 300},
+		"a big machine":                          {"MemTotal: 16777216 kB\nMemAvailable: 307200 kB\n", "", Warn, 300},
+		"a big machine with disk swap":           {"MemTotal: 16777216 kB\nMemAvailable: 307200 kB\n", zram + "/swapfile file 8388608 0 -2\n", Warn, 300},
+		"a machine too small to start":           {"MemTotal: 1004000 kB\nMemAvailable: 307200 kB\n", "", Fail, 300},
+		"just enough":                            {"MemTotal: 16777216 kB\nMemAvailable: 524288 kB\n", zram + "/swapfile file 8388608 0 -2\n", OK, 0},
+		"no meminfo":                             {"", "", Warn, 0},
+		"no figure of what is available":         {"MemTotal: 2014252 kB\n", "", Warn, 0},
+		"a garbled figure":                       {"MemTotal: 2014252 kB\nMemAvailable: -5 kB\n", "", Warn, 0},
+	} {
+		if r := memory(fake{files: map[string]string{"/proc/meminfo": c.meminfo, "/proc/swaps": c.swaps}}); r.Status != c.status || r.Short != (c.free > 0) || r.FreeMiB != c.free {
+			t.Errorf("%s: %+v", name, r)
+		}
+	}
+}
+
 func FuzzMemory(f *testing.F) {
 	f.Add("MemTotal: 2014252 kB\nMemAvailable: 1572864 kB\n", "Filename\tType\tSize\tUsed\tPriority\n/dev/zram0 partition 3021376 0 100\n")
 	f.Fuzz(func(t *testing.T, meminfo, swaps string) {

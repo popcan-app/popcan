@@ -86,9 +86,11 @@ type AdminVersion struct {
 }
 
 type AdminCheck struct {
-	ID     string `json:"id"`
-	Status string `json:"status" enum:"ok,warn,fail"`
-	Detail string `json:"detail"`
+	ID      string `json:"id"`
+	Status  string `json:"status" enum:"ok,warn,fail"`
+	Detail  string `json:"detail"`
+	Short   bool   `json:"short,omitempty" doc:"Only of memory: it is short now. A machine that is small has a warning without this"`
+	FreeMiB int    `json:"freeMiB,omitempty" doc:"With short: how much memory is available"`
 }
 
 type Service struct {
@@ -263,7 +265,7 @@ func (s *Service) Doctor(ctx context.Context) []AdminCheck {
 		return out
 	}
 	for _, r := range doctor.Evaluate(s.probe) {
-		out = append(out, AdminCheck{ID: r.ID, Status: string(r.Status), Detail: r.Detail})
+		out = append(out, AdminCheck{ID: r.ID, Status: string(r.Status), Detail: r.Detail, Short: r.Short, FreeMiB: r.FreeMiB})
 	}
 	return out
 }

@@ -1207,6 +1207,11 @@ export type MessageKey =
   | "apps.phone.download.title"
   | "apps.phone.download.unpackText"
   | "apps.phone.download.unpacking"
+  | "apps.phone.download.updateFailed"
+  | "apps.phone.download.updateFailedText"
+  | "apps.phone.download.updateText"
+  | "apps.phone.download.updateTitle"
+  | "apps.phone.download.updateUnpackText"
   | "apps.phone.failed"
   | "apps.phone.failedText"
   | "apps.phone.fault.download"
@@ -1234,6 +1239,7 @@ export type MessageKey =
   | "apps.phone.image.busy"
   | "apps.phone.image.busyText"
   | "apps.phone.image.current"
+  | "apps.phone.image.goesOn"
   | "apps.phone.image.label"
   | "apps.phone.image.line"
   | "apps.phone.image.rolledBack"
@@ -10857,6 +10863,7 @@ export interface MessageArgs {
   "settings.system.dailyAt": { time: string | number }
   "settings.system.free": { size: string | number }
   "settings.system.full.text": { free: string | number; total: string | number }
+  "settings.system.memory.text": { free: string | number }
   "settings.system.night.text": { count: number }
   "settings.system.nightFailed": { count: number }
   "settings.system.ok.fine": { when: string | number }

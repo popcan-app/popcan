@@ -24,6 +24,9 @@ type Result struct {
 	ID     string `json:"id"`
 	Status Status `json:"status"`
 	Detail string `json:"detail"`
+	// Short is memory that is short now, whatever the machine has in all, and FreeMiB what is available then.
+	Short   bool `json:"short,omitempty"`
+	FreeMiB int  `json:"freeMiB,omitempty"`
 }
 
 type Probe interface {
@@ -106,9 +109,22 @@ const (
 	headroomFloorKB = 1536 * 1024
 	ramFloorKB      = 1536 * 1024
 	cleanRAMKB      = 3584 * 1024
+	// shortKB is below what a 2 GiB machine keeps while its phone runs (docs/REQUIREMENTS.md: 762 MiB and more).
+	shortKB = 512 * 1024
 )
 
 func memory(p Probe) Result {
+	r := memoryFit(p)
+	if avail := meminfoKB(p, "MemAvailable:"); avail > 0 && avail < shortKB {
+		r.Short, r.FreeMiB = true, avail/1024
+		if r.Status == OK {
+			r.Status, r.Detail = Warn, r.Detail+"; memory is short now"
+		}
+	}
+	return r
+}
+
+func memoryFit(p Probe) Result {
 	total, swapTotal, avail := meminfoKB(p, "MemTotal:"), meminfoKB(p, "SwapTotal:"), meminfoKB(p, "MemAvailable:")
 	if avail == 0 {
 		return Result{Status: Warn, Detail: "cannot read /proc/meminfo"}

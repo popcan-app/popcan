@@ -133,7 +133,11 @@ export type AdminAbout = {
 
 export type AdminCheck = {
   detail: string
+  /** With short: how much memory is available */
+  freeMiB?: number
   id: string
+  /** Only of memory: it is short now. A machine that is small has a warning without this */
+  short?: boolean
   status: "ok" | "warn" | "fail"
 }
 

@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -114,12 +115,22 @@ func TestTokensAndOwnerOnly(t *testing.T) {
 	}
 }
 
+type scarce struct{ doctor.Probe }
+
+func (scarce) ReadFile(string) ([]byte, error) {
+	return []byte("MemTotal: 8388608 kB\nMemAvailable: 307200 kB\n"), nil
+}
+
 func TestDoctor(t *testing.T) {
 	e, svc, _, _ := env(t)
 	e.Owner()
 	code, body := e.Do(http.MethodGet, "/api/v1/system/doctor", "")
 	if code != 200 || !strings.Contains(body, `"id":"binder","status":"ok"`) {
 		t.Fatalf("%d %s", code, body)
+	}
+	svc.probe = scarce{svc.probe}
+	if got := svc.Doctor(t.Context()); !slices.ContainsFunc(got, func(c AdminCheck) bool { return c.ID == "memory" && c.Short && c.FreeMiB == 300 }) {
+		t.Fatalf("%+v", got)
 	}
 	svc.probe = nil
 	if len(svc.Doctor(t.Context())) != 0 {

@@ -469,8 +469,17 @@
           "detail": {
             "type": "string"
           },
+          "freeMiB": {
+            "description": "With short: how much memory is available",
+            "format": "int64",
+            "type": "integer"
+          },
           "id": {
             "type": "string"
+          },
+          "short": {
+            "description": "Only of memory: it is short now. A machine that is small has a warning without this",
+            "type": "boolean"
           },
           "status": {
             "enum": [
