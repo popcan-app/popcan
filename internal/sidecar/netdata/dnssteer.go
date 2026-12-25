@@ -43,11 +43,7 @@ func (p *Plane) answer(ctx context.Context, kind dnsKind, msg []byte, peer, dst 
 	} else {
 		uid, ok = p.o.Owners.UDP(peer)
 	}
-	if kind == dnsRoute {
-		uid = p.owner(uid, ok, "")
-	} else if !ok {
-		uid = -1
-	}
+	uid = p.owner(uid, ok, "")
 	dc := &dnsCtx{st: st, q: q, tcp: tcp, uid: uid, start: p.now()}
 	dc.ev = traffic.DNSQuery{UID: uid, Name: q.Name, Type: q.Type, Exit: routing.ExitDirect, Time: dc.start}
 	if pk, known := st.ix.Packages(uid); known {
@@ -57,13 +53,15 @@ func (p *Plane) answer(ctx context.Context, kind dnsKind, msg []byte, peer, dst 
 	if id := p.listed(st, q.Name); id != "" {
 		dc.ev.Blocked = id
 		out = p.reply(dc, traffic.RcodeNXDomain)
-	} else if kind == dnsRoute {
-		out = p.routeDNS(ctx, dc)
-	} else {
+	} else if kind == dnsSteer && systemUID(uid) {
 		out = p.steerDNS(ctx, dc)
+	} else {
+		out = p.routeDNS(ctx, dc)
 	}
 	return out
 }
+
+func systemUID(uid int) bool { return uid >= 0 && uid%100000 < 10000 }
 
 func (p *Plane) listed(st *state, name string) string {
 	if st.allow.Match(name) {

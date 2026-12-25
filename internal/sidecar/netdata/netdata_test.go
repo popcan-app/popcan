@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"encoding/binary"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/netip"
@@ -311,17 +312,248 @@ func TestRouteDNSNeverLeaksAroundExit(t *testing.T) {
 	}
 }
 
-func TestSteeringNeverDecides(t *testing.T) {
-	w := newWorld(t, testConfig())
-	for _, uid := range []int{uidBlocked, uidBank, -1} {
-		w.as(uid, "")
-		h, addrs := parseReply(t, w.p.answer(t.Context(), dnsSteer, query(t, "bank.example", traffic.DNSTypeA), netip.AddrPort{}, netip.AddrPort{}, false))
-		if h.RCode != dnsmessage.RCodeSuccess || len(addrs) != 1 {
-			t.Fatal(uid, h.RCode)
+func (w *world) lookup(kind dnsKind, tcp bool, uid int, name string) (dnsmessage.RCode, []netip.Addr) {
+	w.t.Helper()
+	w.as(uid, "")
+	h, addrs := parseReply(w.t, w.p.answer(w.t.Context(), kind, query(w.t, name, traffic.DNSTypeA), netip.AddrPort{}, netip.AddrPort{}, tcp))
+	return h.RCode, addrs
+}
+
+func eachListener(t *testing.T, fn func(t *testing.T, kind dnsKind, tcp bool)) {
+	for kind, name := range map[dnsKind]string{dnsSteer: "dns", dnsRoute: "dns-route"} {
+		for tcp, proto := range map[bool]string{false: "udp", true: "tcp"} {
+			t.Run(name+" "+proto, func(t *testing.T) { fn(t, kind, tcp) })
 		}
 	}
-	if len(w.connects()) != 0 {
-		t.Fatal("steering used an exit")
+}
+
+func lookupConfig() netplan.Sidecar {
+	cfg := testConfig()
+	cfg.UIDs = append(cfg.UIDs, netplan.UID{UID: 1000000 + uidFree, Packages: []string{"com.example.free"}}, netplan.UID{UID: 1000000 + uidBank, Packages: []string{"com.example.bank"}})
+	cfg.Apps = append(cfg.Apps, netplan.AppExit{Package: "com.example.free@10", Exit: "wg-home"}, netplan.AppExit{Package: "com.example.bank@10", Exit: routing.ExitDirect})
+	return cfg
+}
+
+func TestLookupsFollowTheAppAtEveryListener(t *testing.T) {
+	direct, exit := []string{"udp " + resolver}, []string{"tcp " + egressAddr}
+	body := []byte("tracker.example\n")
+	for _, c := range []struct {
+		name  string
+		uid   int
+		host  string
+		rcode dnsmessage.RCode
+		exit  string
+		pkg   string
+		list  string
+		dials []string
+	}{
+		{"direct app", uidFree, "free.example", dnsmessage.RCodeSuccess, routing.ExitDirect, "com.example.free", "", direct},
+		{"domain rule", uidFree, "tracker.ads.example", dnsmessage.RCodeRefused, routing.ExitBlock, "com.example.free", "", nil},
+		{"app of an exit", uidBank, "bank.example", dnsmessage.RCodeSuccess, "wg-home", "com.example.bank", "", exit},
+		{"its sandbox", uidBank + 10000, "bank.example", dnsmessage.RCodeSuccess, "wg-home", "com.example.bank", "", exit},
+		{"blocked app", uidBlocked, "free.example", dnsmessage.RCodeRefused, routing.ExitBlock, "com.example.blocked", "", nil},
+		{"profile's own exit", 1000000 + uidFree, "free.example", dnsmessage.RCodeSuccess, "wg-home", "com.example.free", "", exit},
+		{"rule in a profile", 1000000 + uidBank, "bank.example", dnsmessage.RCodeSuccess, "wg-home", "com.example.bank", "", exit},
+		{"uid without a package", 10999, "free.example", dnsmessage.RCodeRefused, routing.ExitBlock, "", "", nil},
+		{"no owner", -1, "free.example", dnsmessage.RCodeRefused, routing.ExitBlock, "", "", nil},
+		{"listed, direct app", uidFree, "tracker.example", dnsmessage.RCodeNameError, routing.ExitDirect, "com.example.free", "ads", nil},
+		{"listed, app of an exit", uidBank, "tracker.example", dnsmessage.RCodeNameError, routing.ExitDirect, "com.example.bank", "ads", nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			eachListener(t, func(t *testing.T, kind dnsKind, tcp bool) {
+				cfg := lookupConfig()
+				ref := netplan.BlocklistRef{ID: "ads", SHA256: sha(body)}
+				cfg.DNS.Blocklists = []netplan.BlocklistRef{ref}
+				w := newWorld(t, cfg)
+				if err := w.p.PutBlocklist(ref, body); err != nil {
+					t.Fatal(err)
+				}
+				if rcode, addrs := w.lookup(kind, tcp, c.uid, c.host); rcode != c.rcode || (len(addrs) == 1) != (rcode == dnsmessage.RCodeSuccess) {
+					t.Fatal(rcode, addrs)
+				}
+				if d := w.dialed(); !slices.Equal(d, c.dials) {
+					t.Fatalf("dialled %v, want %v", d, c.dials)
+				}
+				ev := w.dnsEvents()
+				if len(ev) != 1 || ev[0].UID != c.uid || ev[0].Exit != c.exit || ev[0].Package != c.pkg || ev[0].Blocked != c.list || ev[0].Rcode != int(c.rcode) || ev[0].Name != c.host {
+					t.Fatalf("%+v", ev)
+				}
+			})
+		})
+	}
+}
+
+func TestLookupsWhileTheExitIsAway(t *testing.T) {
+	for _, c := range []struct {
+		name         string
+		kill, strict bool
+		refused      bool
+	}{
+		{"kill switch", true, false, true},
+		{"strict app", false, true, true},
+		{"kill switch off", false, false, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			eachListener(t, func(t *testing.T, kind dnsKind, tcp bool) {
+				cfg := testConfig()
+				cfg.KillSwitch = c.kill
+				cfg.Apps = append(cfg.Apps, netplan.AppExit{Package: "com.example.bank", Exit: "wg-home", Strict: c.strict})
+				w := newWorld(t, cfg)
+				w.reply = egressReply{status: http.StatusServiceUnavailable, reason: netplan.ReasonDown}
+				rcode, _ := w.lookup(kind, tcp, uidBank, "bank.example")
+				ev := w.dnsEvents()
+				if len(ev) != 1 {
+					t.Fatalf("%+v", ev)
+				}
+				if left := slices.Contains(w.dialed(), "udp "+resolver); left == c.refused || (rcode == dnsmessage.RCodeRefused) != c.refused || (ev[0].Exit == routing.ExitBlock) != c.refused {
+					t.Fatal(rcode, left, ev[0].Exit)
+				}
+			})
+		})
+	}
+}
+
+func TestALookupFollowsTheDecisionOfItsMoment(t *testing.T) {
+	eachListener(t, func(t *testing.T, kind dnsKind, tcp bool) {
+		w := newWorld(t, testConfig())
+		set := func(gen uint64, exit string) {
+			cfg := testConfig()
+			cfg.Generation, cfg.Listeners = gen, w.p.State().Listeners
+			if exit != "" {
+				cfg.Apps = append(cfg.Apps, netplan.AppExit{Package: "com.example.free", Exit: exit})
+			}
+			if _, err := w.p.Apply(cfg); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for i, step := range []struct {
+			exit  string
+			dials []string
+		}{{"", []string{"udp " + resolver}}, {"wg-home", []string{"tcp " + egressAddr}}, {routing.ExitBlock, nil}, {"", []string{"udp " + resolver}}} {
+			set(uint64(i)+2, step.exit) //nolint:gosec // a small index
+			_, _ = w.lookup(kind, tcp, uidFree, "free.example")
+			if d := w.dialed(); !slices.Equal(d, step.dials) {
+				t.Fatalf("step %d: dialled %v, want %v", i, d, step.dials)
+			}
+		}
+	})
+}
+
+func TestEveryLookupOfAConnectionIsDecided(t *testing.T) {
+	w := newWorld(t, testConfig())
+	ports := w.p.State().Listeners
+	for name, port := range map[string]int{"dns": ports.DNS, "dns-route": ports.RouteDNS} {
+		c := w.raw(port)
+		for i, step := range []struct {
+			uid   int
+			dials []string
+		}{{uidFree, []string{"udp " + resolver}}, {uidBank, []string{"tcp " + egressAddr}}, {uidBlocked, nil}} {
+			w.as(step.uid, "")
+			if _, err := c.Write(frame(query(t, "free.example", traffic.DNSTypeA))); err != nil {
+				t.Fatal(err)
+			}
+			hdr := make([]byte, 2)
+			if _, err := io.ReadFull(c, hdr); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := io.CopyN(io.Discard, c, int64(binary.BigEndian.Uint16(hdr))); err != nil {
+				t.Fatal(err)
+			}
+			if d := w.dialed(); !slices.Equal(d, step.dials) {
+				t.Fatalf("%s step %d: dialled %v, want %v", name, i, d, step.dials)
+			}
+		}
+	}
+}
+
+func TestSystemLookupsUseTheOwnersResolver(t *testing.T) {
+	for _, uid := range []int{0, 1000, 1051, 1001000} {
+		for _, tcp := range []bool{false, true} {
+			cfg := testConfig()
+			cfg.Rules.Default = "wg-home"
+			w := newWorld(t, cfg)
+			if rcode, addrs := w.lookup(dnsSteer, tcp, uid, "free.example"); rcode != dnsmessage.RCodeSuccess || len(addrs) != 1 {
+				t.Fatal(uid, rcode)
+			}
+			if d := w.dialed(); !slices.Equal(d, []string{"udp " + resolver}) {
+				t.Fatal(uid, d)
+			}
+			if rcode, _ := w.lookup(dnsRoute, tcp, uid, "free.example"); rcode != dnsmessage.RCodeRefused || len(w.dialed()) != 0 {
+				t.Fatal(uid, rcode)
+			}
+		}
+	}
+}
+
+func TestLookupsWithoutAnOwnerAndNoAppRules(t *testing.T) {
+	eachListener(t, func(t *testing.T, kind dnsKind, tcp bool) {
+		cfg := testConfig()
+		cfg.Apps, cfg.Rules.Rules = nil, nil
+		w := newWorld(t, cfg)
+		if rcode, _ := w.lookup(kind, tcp, -1, "free.example"); rcode != dnsmessage.RCodeSuccess {
+			t.Fatal(rcode)
+		}
+		cfg.Generation, cfg.Listeners, cfg.Rules.Default = 2, w.p.State().Listeners, "wg-home"
+		if _, err := w.p.Apply(cfg); err != nil {
+			t.Fatal(err)
+		}
+		_ = w.dialed()
+		if rcode, _ := w.lookup(kind, tcp, -1, "free.example"); rcode != dnsmessage.RCodeSuccess {
+			t.Fatal(rcode)
+		}
+		if d := w.dialed(); !slices.Equal(d, []string{"tcp " + egressAddr}) {
+			t.Fatal(d)
+		}
+		w.p.flushMisses()
+		if !w.has(func(e traffic.Event) bool { return e.Miss != nil && e.Miss.Kind == "owner" }) {
+			t.Fatal("owner miss not reported")
+		}
+	})
+}
+
+func TestNamesOfEveryListenerServeDomainRules(t *testing.T) {
+	eachListener(t, func(t *testing.T, kind dnsKind, tcp bool) {
+		w := newWorld(t, testConfig())
+		_, addrs := w.lookup(kind, tcp, uidFree, "free.example")
+		if len(addrs) != 1 {
+			t.Fatal(addrs)
+		}
+		if _, f := w.tcp(uidFree, netip.AddrPortFrom(addrs[0], 443).String(), []byte("\x00\x01binary\n")); f.Host != "free.example" {
+			t.Fatalf("%+v", f)
+		}
+	})
+}
+
+func TestConnectionsFollowTheAppAtEveryListener(t *testing.T) {
+	w := newWorld(t, lookupConfig())
+	const dst = "198.51.100.7:80"
+	ports := w.p.State().Listeners
+	for name, port := range map[string]int{"tcp": ports.TCP, "mitm": ports.Mitm} {
+		for _, c := range []struct {
+			uid  int
+			exit string
+		}{
+			{uidFree, routing.ExitDirect},
+			{uidBank, "wg-home"},
+			{uidBlocked, routing.ExitBlock},
+			{1000000 + uidFree, "wg-home"},
+			{10999, routing.ExitBlock},
+			{-1, routing.ExitBlock},
+		} {
+			before := len(w.flows())
+			_ = w.dialed()
+			w.as(c.uid, dst)
+			conn := w.raw(port)
+			_, _ = conn.Write([]byte("GET / HTTP/1.1\r\nHost: free.example\r\nConnection: close\r\n\r\n"))
+			_, _ = conn.Read(make([]byte, 64))
+			_ = conn.Close()
+			eventually(t, "a flow", func() bool { return len(w.flows()) > before })
+			f := w.flows()[before]
+			want := map[string][]string{routing.ExitDirect: {"tcp " + dst}, "wg-home": {"tcp " + egressAddr}}[c.exit]
+			if d := w.dialed(); f.UID != c.uid || f.Exit != c.exit || !slices.Equal(d, want) {
+				t.Fatalf("%s uid %d: %+v, dialled %v", name, c.uid, f, d)
+			}
+		}
 	}
 }
 
@@ -330,6 +562,7 @@ func TestBlocklistsAndAllow(t *testing.T) {
 	body := []byte("ads.example\ntracker.example\n")
 	cfg.DNS.Blocklists = []netplan.BlocklistRef{{ID: "ads", SHA256: sha(body)}}
 	cfg.DNS.Allow = []string{"ok.tracker.example"}
+	cfg.Rules.Rules = cfg.Rules.Rules[:1]
 	w := newWorld(t, cfg)
 	if err := w.p.PutBlocklist(netplan.BlocklistRef{ID: "ads", SHA256: strings.Repeat("0", 64)}, body); !errors.Is(err, ErrBlocklist) {
 		t.Fatal("hash mismatch accepted")

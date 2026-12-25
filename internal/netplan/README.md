@@ -7,7 +7,7 @@ No I/O, no clock: the caller passes `Input.Now` and the generation. Time zones c
 
 ```
 app socket ─ kernel (popcan-net) ─┬ direct apps (keep UDP) ───────────────────────────────── internet
-                                  │   └ their DNS (net.dns.set) → sidecar :7311 ─ block lists ─ owner's resolver
+                                  │   └ their DNS (net.dns.set) → sidecar :7311 ─ block lists ─ the same Decide(uid, name)
                                   ├ route "popcan" (no udp: other UDP rejected)
                                   │   ├ tcp → sidecar :7310 ─ guard ─ Decide ─┬ direct ──── internet
                                   │   │                                       ├ block (RST)
@@ -20,8 +20,9 @@ Ports are fixed defaults in `netplan`: 7310 tcp, 7311 steering DNS, 7312 mitm, 7
 (`127.0.0.1` and `[::1]`); the four listener ports and the sidecar's API port (7300) are in `net.isolation.set`. 7320 is
 the egress listener on the server's management-network address, not a device port.
 
-- Direct apps never reach 7310, 7312 or 7313; routed apps never reach 7311 (device DECISIONS 64). Root and the system
-  reach 7311 only with the owner's "filter system lookups too" (`all`).
+- The device sends direct apps' lookups to 7311 and routed apps' traffic to 7310, 7312 and 7313 (device DECISIONS 64),
+  but the port is no proof of who asks: the sidecar decides by uid on each of them (`netdata`, DECISIONS 375). Root and
+  the system are sent to 7311 only with the owner's "filter system lookups too" (`all`).
 - An app is routed when it may leave non-direct at all (DECISIONS 53): its own exit, the default, any rule that could
   match it, `block` and removed exits included. Routed apps lose UDP other than DNS until UDP over an exit exists.
 
@@ -57,8 +58,8 @@ Guarantees:
   that end last. Leaving one out changes only what is decrypted, never where an app may go. Rules, exits and app exits
   are not dropped this way: a plan with a bad one is refused.
 - Two DNS listeners. The route's `dns` port (7313) and the steering port (7311) always differ (`Validate` refuses equal
-  listener ports): routed apps' lookups reach the first, direct apps' lookups the second, and a UDP query carries
-  nothing else that tells the two apart.
+  listener ports): routed apps' lookups are sent to the first, direct apps' and the system's to the second. Both answer
+  an app by its uid; only the system's lookups are told apart by the port.
 - No UDP for any app that may leave non-direct. An app stays direct in the kernel only when its own exit (or the
   global default when it has none) is `direct` for every package of its uid and no enabled rule with another exit could
   match it: a rule can match unless one of its `app` conditions excludes the app; `domain`,

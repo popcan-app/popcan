@@ -20,10 +20,12 @@ appears), a failed IPv4 bind or an IPv6 port someone else holds is reported as a
 
 - **tcp** (`Listeners.TCP`, 7310): routed apps' TCP. Original destination (`SO_ORIGINAL_DST` / `IP6T_SO_ORIGINAL_DST`),
   owner uid, a sniff of at most 16 KiB for at most 256 ms (TLS SNI through `traffic.ParseClientHello`, HTTP `Host`
-  through `traffic.HTTPHost`), else the name the route listener answered to that uid for that address, then
+  through `traffic.HTTPHost`), else the name a DNS listener answered to that uid for that address, then
   `Decide`. The bytes read while sniffing are replayed to the upstream.
-- **dns** (`Listeners.DNS`, 7311): the steering listener for direct apps (and root and the system with `all`): block
-  lists, allow list, the owner's resolver. It never calls `Decide` and never uses an exit.
+- **dns** (`Listeners.DNS`, 7311): the steering listener, where the device sends direct apps' lookups (and those of root
+  and the system with `all`): block lists and allow list, then the same decision and answer as dns-route. Only a system
+  uid (app id below 10000) is not decided here: it gets the owner's resolver, since it reaches this port only by the
+  owner's switch.
 - **dns-route** (`Listeners.RouteDNS`, 7313): routed apps' lookups: block lists, then `Decide(uid, name)`: `block`
   (and `uid-unknown`) answers REFUSED; `direct` uses the owner's resolver. A lookup decided to an exit never leaves the
   device directly: with `vpnDns` and exit DNS servers it asks them, otherwise the owner's `plain` and `dot` upstreams
@@ -35,7 +37,7 @@ appears), a failed IPv4 bind or an IPv6 port someone else holds is reported as a
   TTL clamped to 30 s - 1 h).
 - **mitm** (`Listeners.Mitm`, 7312): ports 80 and 443 of apps with `mitm`, through `internal/mitm.Proxy`, one proxy per
   connection so its hooks know the connection's uid and name, which comes from the same sniff as the tcp listener (so
-  plain HTTP `Host` matches domain rules) or the route listener's cache. It decrypts only when every package of the uid has a
+  plain HTTP `Host` matches domain rules) or the name cache. It decrypts only when every package of the uid has a
   decrypt policy, or none of its own while `Mitm.Default` is `always` and it is not in `Mitm.Never`, the host is not pinned (pushed pins and two strikes in ten minutes: client TLS alerts, silent closes right after the handshake or servers that refuse our connection, DECISIONS 257; `Apply` drops a local pin once the pushed plan stops listing it, or when it is a minute old and was never pushed) and each package is
   `always` or `task` with a window whose `Until` is still ahead; otherwise it splices. The upstream follows the same
   `Decide`, guard and egress path as the tcp listener. The CA key comes only in the pushed config and lives only in
@@ -58,6 +60,12 @@ appears), a failed IPv4 bind or an IPv6 port someone else holds is reported as a
   address and port (both families, so dual-stack sockets are found); `/proc/net/{tcp,udp}{,6}` as the fallback. The
   overflow uid 65534 and failures are misses and decide as uid -1, which `Decide` blocks while any app-specific
   policy exists. Nothing is cached: a client port can be reused by another uid as soon as a connection closes.
+- **The app decides, not the port.** Which listener a lookup or a connection arrives at never changes where it goes: the
+  uid is looked up for every query (each one of a DNS-over-TCP connection too) and for every connection, on all four
+  ports, UDP and TCP alike. A lookup whose uid is unknown is refused on both DNS ports while any app-specific policy
+  exists, also one of an app installed a moment ago, until the next config names it. Two things belong to a port: the
+  system's lookups at 7311, and decryption, so a connection of an app with a decrypt policy that arrives at 7310 is
+  passed on undecrypted by the same rules.
 - **Kill switch.** Egress refusals map through `Index.AfterRefusal`: only `exit-unknown`, `exit-down` and a missing exit
   go direct, and only with the kill switch off. An unreachable egress listener, `exit-denied` (this
   device may not use the exit, as while a new config is on its way), `token`, `dial-failed`, `busy`, `bad-request` and unknown reasons block. Block is a TCP reset (linger 0), on the TCP and the MITM listener
