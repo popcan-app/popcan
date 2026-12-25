@@ -80,10 +80,23 @@ const (
 	RegFailed      RegState = "failed"
 )
 
+// RegError is why a server did not take a registration.
+type RegError string
+
+const (
+	RegAuth        RegError = "auth"
+	RegUnknownUser RegError = "unknown"
+	RegNoHost      RegError = "host"
+	RegTimeout     RegError = "timeout"
+	RegCertificate RegError = "certificate"
+	RegConnect     RegError = "connect"
+	RegRefused     RegError = "provider"
+)
+
 type Registration struct {
 	Account string
 	State   RegState
-	Error   string
+	Error   RegError
 	At      time.Time
 	Expires time.Time
 }

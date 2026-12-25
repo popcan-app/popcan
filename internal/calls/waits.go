@@ -224,7 +224,7 @@ func (s *Service) waitOf(line, peer string, contact bool) (wire.Wait, bool) {
 	s.pruneWaits()
 	var found []wire.Wait
 	for _, w := range s.waits {
-		if w.Line == line && (w.From == "" && !contact || w.From != "" && w.From == peer) {
+		if w.Line == line && (w.From == "" && !contact || w.From != "" && samePeer(w.From, peer)) {
 			found = append(found, w.Wait)
 		}
 	}
@@ -246,10 +246,14 @@ func (s *Service) came(ctx context.Context, w wire.Wait, c *liveCall, digits boo
 		}
 	}
 	s.mu.Unlock()
-	if code := strings.TrimPrefix(c.peer, "+"); digits && code != "" && w.Task != "" {
+	if code := strings.TrimPrefix(c.peer, "+"); digits && isDigits(code) && w.Task != "" {
 		s.waitCode(ctx, WaitCode{Work: w.Task, App: app, Line: w.Line, Ref: c.id, Code: code})
 	}
 	s.broadcast()
+}
+
+func isDigits(s string) bool {
+	return s != "" && strings.IndexFunc(s, func(r rune) bool { return r < '0' || r > '9' }) < 0
 }
 
 // answerWaited answers a call for its wait. Nobody speaks; devices may listen and take it.

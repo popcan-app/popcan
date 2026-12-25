@@ -17793,6 +17793,10 @@
           "error": {
             "enum": [
               "auth",
+              "unknown",
+              "host",
+              "timeout",
+              "certificate",
               "connect",
               "provider"
             ],
@@ -17821,6 +17825,9 @@
             "format": "int64",
             "type": "integer"
           },
+          "srtp": {
+            "type": "boolean"
+          },
           "state": {
             "enum": [
               "off",
@@ -17848,6 +17855,7 @@
           "host",
           "port",
           "transport",
+          "srtp",
           "username",
           "hasPassword",
           "state",
@@ -17891,6 +17899,10 @@
             "maximum": 65535,
             "minimum": 0,
             "type": "integer"
+          },
+          "srtp": {
+            "description": "Encrypt the sound; needs the transport tls, and calls without it fail",
+            "type": "boolean"
           },
           "transport": {
             "enum": [

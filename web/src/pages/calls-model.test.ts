@@ -2,14 +2,14 @@ import { describe, expect, test } from "bun:test"
 import type { CallRecord, SipTrunk } from "../api/api.gen"
 import {
   addressProblem,
-  answerFromSwitch,
-  answerOn,
   audioPath,
   callable,
   callDirection,
   callNote,
   dialLine,
   emptyTrunk,
+  extensionForm,
+  namedForm,
   newLine,
   phraseOf,
   portProblem,
@@ -21,6 +21,7 @@ import {
   trunkProblem,
   upsertItems,
   voiceLines,
+  withTransport,
 } from "./calls-model"
 
 function call(p: Partial<CallRecord>): CallRecord {
@@ -66,6 +67,7 @@ describe("call rows", () => {
     expect(callable("+1 (555) 010-0")).toBe(true)
     expect(callable("*100#")).toBe(true)
     expect(callable("anonymous")).toBe(false)
+    expect(callable("7")).toBe(true)
     expect(callable("")).toBe(false)
     expect(callable("alex@sip.example")).toBe(false)
     expect(callable("‮+15550100")).toBe(false)
@@ -99,17 +101,6 @@ describe("dialing", () => {
   })
 })
 
-describe("agent policies", () => {
-  test("the switch maps to never and unknown", () => {
-    expect(answerOn("unknown")).toBe(true)
-    expect(answerOn("all")).toBe(true)
-    expect(answerOn("never")).toBe(false)
-    expect(answerOn("")).toBe(false)
-    expect(answerFromSwitch(true)).toBe("unknown")
-    expect(answerFromSwitch(false)).toBe("never")
-  })
-})
-
 test("what happens to a call on a line", () => {
   expect(routeSummary(undefined, false)).toBe("none")
   expect(routeSummary({ voice: false, voicemail: true }, true)).toBe("noAccount")
@@ -139,6 +130,7 @@ describe("sip account form", () => {
       name: "Home SIP",
       host: "sip.example.com",
       transport: "udp",
+      srtp: false,
       username: "alex",
       password: "pw",
       port: 5060,
@@ -158,6 +150,7 @@ describe("sip account form", () => {
       host: "sip.example.com",
       port: 0,
       transport: "tls",
+      srtp: true,
       username: "alex",
       hasPassword: true,
       state: "registered",
@@ -169,6 +162,7 @@ describe("sip account form", () => {
       host: "sip.example.com",
       port: "",
       transport: "tls",
+      srtp: true,
       domain: "",
       username: "alex",
       authUser: "",
@@ -234,4 +228,44 @@ test("the phrase follows the language and whether a model listens", () => {
   expect(phraseOf(phrases, "de", "local")).toBe("de 2")
   expect(phraseOf(phrases, "xx", undefined)).toBe("en 1")
   expect(phraseOf([], "de", "any")).toBe("")
+})
+
+describe("a connection to an own SIP server", () => {
+  const trunk: SipTrunk = {
+    id: "ta_1",
+    name: "Office",
+    host: "pbx.example.com",
+    port: 5071,
+    transport: "tls",
+    srtp: true,
+    domain: "office.example.com",
+    username: "1001",
+    authUser: "a1001",
+    hasPassword: true,
+    line: "tl_1",
+    state: "registered",
+    created: 1,
+  }
+  test("the next extension needs only its name and password", () => {
+    const f = extensionForm(trunk)
+    expect(trunkProblem(namedForm(f), false)).toBe("username")
+    expect(trunkInput(namedForm({ ...f, username: " 1002 ", password: "pw" }), false)).toEqual({
+      name: "1002",
+      host: "pbx.example.com",
+      port: 5071,
+      transport: "tls",
+      srtp: true,
+      domain: "office.example.com",
+      username: "1002",
+      password: "pw",
+    })
+    expect(namedForm({ ...f, name: "Kitchen", username: "1002" }).name).toBe("Kitchen")
+  })
+  test("sound is encrypted together with TLS and never without it", () => {
+    const f = emptyTrunk("Office")
+    expect(withTransport(f, "tls").srtp).toBe(true)
+    expect(withTransport(withTransport(f, "tls"), "udp").srtp).toBe(false)
+    expect(trunkInput({ ...f, transport: "tcp", srtp: true }, false).srtp).toBe(false)
+    expect(trunkInput({ ...trunkForm(trunk), srtp: false }, true).srtp).toBe(false)
+  })
 })

@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -61,6 +62,9 @@ const (
 	errProvider    = "provider"
 	errSecret      = "secret"
 )
+
+// shortExtension is a number of the owner's own SIP server that is too short for a phone number.
+var shortExtension = regexp.MustCompile(`^[0-9]{1,2}$`)
 
 var accents = []string{"primary", "ok", "warn", "danger", "agent", "brand"}
 
@@ -994,6 +998,9 @@ func (s *Service) DeleteThread(ctx context.Context, id string) error {
 
 func (s *Service) Block(ctx context.Context, number string, on bool) error {
 	n := telephony.Normalize(number)
+	if n == "" && shortExtension.MatchString(number) {
+		n = number
+	}
 	if n == "" {
 		return ErrInvalid
 	}

@@ -173,9 +173,29 @@ func (s *Service) hangupAll() {
 	}
 }
 
-func peerOf(p voice.Party) string {
+// extension says that a line has no full number, so its account is an extension of a SIP server: numbers and names on it
+// are the server's own and stay as they are.
+func extension(line string) bool { return !strings.HasPrefix(line, "+") }
+
+func nameOf(names map[string]string, peer string) (string, bool) {
+	if n, ok := names[peer]; ok {
+		return n, true
+	}
+	n, ok := names[telephony.Normalize(peer)]
+	return n, ok
+}
+
+func samePeer(a, b string) bool {
+	n := telephony.Normalize(a)
+	return a == b || n != "" && n == telephony.Normalize(b)
+}
+
+func peerOf(p voice.Party, line string) string {
 	if p.Anonymous {
 		return ""
+	}
+	if extension(line) {
+		return p.Number
 	}
 	n := strings.TrimPrefix(telephony.Normalize(p.Number), "+")
 	if n == "" || strings.IndexFunc(n, func(r rune) bool { return r < '0' || r > '9' }) >= 0 {
@@ -242,8 +262,12 @@ func (s *Service) isBlocked(ctx context.Context, peer string) bool {
 	if peer == "" {
 		return false
 	}
-	n, err := s.st.Q.TelIsBlocked(ctx, peer)
-	return err == nil && n > 0
+	for _, p := range []string{peer, telephony.Normalize(peer)} {
+		if n, err := s.st.Q.TelIsBlocked(ctx, p); err == nil && n > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Service) recovered(what, call string) {
@@ -270,9 +294,9 @@ func (s *Service) handleOffer(ctx context.Context, o voice.Offer) {
 		return
 	}
 	from := o.From()
-	peer := peerOf(from)
+	peer := peerOf(from, line.Number)
 	id := ids.New("tc_")
-	name, contact := s.names(ctx)[peer]
+	name, contact := nameOf(s.names(ctx), peer)
 	w, waited := s.waitOf(line.ID, peer, contact)
 	switch {
 	case s.isBlocked(ctx, peer):

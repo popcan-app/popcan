@@ -3,8 +3,6 @@ import type { CallNotice, CallRecord, CallRoute, ModelRole, SipTrunk, SipTrunkIn
 export type CallDirection = "incoming" | "outgoing" | "missed" | "blocked"
 export type CallFilter = "all" | "missed" | "agent" | "blocked"
 export type CallNote = "spam" | "blocked" | "voicemail" | "recording" | "agent"
-export type AnswerPolicy = "never" | "unknown" | "all"
-export type PlacePolicy = "never" | "ask" | "contacts"
 export type Transport = SipTrunkInput["transport"] & string
 
 export const callFilters: readonly CallFilter[] = ["all", "missed", "agent", "blocked"]
@@ -39,7 +37,7 @@ export function dialLine(voice: readonly string[], ...preferred: (string | undef
 
 export function callable(peer: string): boolean {
   const n = peer.replace(/[\s().-]/g, "")
-  return n !== "" && n !== "anonymous" && /^\+?[0-9*#]{2,32}$/.test(n)
+  return n !== "" && n !== "anonymous" && /^\+?[0-9*#]{1,32}$/.test(n)
 }
 
 export type CallSide = "both" | "them" | "you"
@@ -60,14 +58,6 @@ export function phraseOf(phrases: CallNotice["phrases"], language: string, trans
   return (transcribe === "local" || transcribe === "any" ? p?.transcribed : p?.recorded) ?? ""
 }
 
-export function answerOn(v: string): boolean {
-  return v === "unknown" || v === "all"
-}
-
-export function answerFromSwitch(on: boolean): AnswerPolicy {
-  return on ? "unknown" : "never"
-}
-
 export type RouteSummary = "none" | "noAccount" | "panel" | "voicemail"
 
 export function routeSummary(
@@ -83,6 +73,7 @@ export interface TrunkForm {
   host: string
   port: string
   transport: Transport
+  srtp: boolean
   domain: string
   username: string
   authUser: string
@@ -99,6 +90,7 @@ export function emptyTrunk(name: string): TrunkForm {
     host: "",
     port: "",
     transport: "udp",
+    srtp: false,
     domain: "",
     username: "",
     authUser: "",
@@ -114,6 +106,7 @@ export function trunkForm(t: SipTrunk): TrunkForm {
     host: t.host,
     port: t.port > 0 ? String(t.port) : "",
     transport: t.transport,
+    srtp: t.srtp,
     domain: t.domain ?? "",
     username: t.username,
     authUser: t.authUser ?? "",
@@ -121,6 +114,20 @@ export function trunkForm(t: SipTrunk): TrunkForm {
     number: "",
     line: t.line ?? newLine,
   }
+}
+
+/** Another account on the server of this one: only its name and password are left to fill in. */
+export function extensionForm(t: SipTrunk): TrunkForm {
+  return { ...trunkForm(t), name: "", username: "", authUser: "", line: newLine }
+}
+
+/** The name of an account nobody named is its user name. */
+export function namedForm(f: TrunkForm): TrunkForm {
+  return f.name.trim() ? f : { ...f, name: f.username.trim() || f.host }
+}
+
+export function withTransport(f: TrunkForm, transport: Transport): TrunkForm {
+  return { ...f, transport, srtp: transport === "tls" }
 }
 
 const hostPattern = /^(\[[0-9a-fA-F:.]+\]|[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?)$/
@@ -145,6 +152,7 @@ export function trunkInput(f: TrunkForm, editing: boolean): SipTrunkInput {
     name: f.name.trim(),
     host: f.host.trim(),
     transport: f.transport,
+    srtp: f.transport === "tls" && f.srtp,
     username: f.username.trim(),
   }
   const port = f.port.trim()

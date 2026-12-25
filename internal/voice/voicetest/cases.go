@@ -36,7 +36,7 @@ func testRegisterAuthFailure(t *testing.T, e Env) {
 		t.Fatal(err)
 	}
 	r := waitState(t, e.Phone, e.Account, voice.RegFailed)
-	if r.Error != "auth" {
+	if r.Error != voice.RegAuth {
 		t.Fatalf("error %q, want auth", r.Error)
 	}
 }

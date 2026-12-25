@@ -791,7 +791,8 @@ func (s *Service) dialFrom(ctx context.Context, k *deviceConn, m wire.Dial) {
 		return
 	}
 	c := s.newCall(line.ID, n.to, "out", "connecting")
-	c.key, c.name, c.by, c.holder, c.soundings = m.Key, s.names(ctx)[n.to], "panel", k.holder(), 1
+	c.key, c.by, c.holder, c.soundings = m.Key, "panel", k.holder(), 1
+	c.name, _ = nameOf(s.names(ctx), n.to)
 	if kept, err := s.st.Q.CallDialRemember(ctx, db.CallDialRememberParams{Key: m.Key, At: now.Unix()}); err != nil || kept == 0 {
 		k.fail(m.Req, wire.CodeFailed)
 		return
@@ -801,7 +802,11 @@ func (s *Service) dialFrom(ctx context.Context, k *deviceConn, m wire.Dial) {
 		k.fail(m.Req, wire.CodeFull)
 		return
 	}
-	go s.outbound(ctx, c, voice.DialRequest{Account: tr.AccountID, To: n.to, From: line.Number})
+	from := line.Number
+	if extension(from) {
+		from = ""
+	}
+	go s.outbound(ctx, c, voice.DialRequest{Account: tr.AccountID, To: n.to, From: from})
 	s.connect(ctx, k, m.Req, c, m.SDP, doDial)
 }
 

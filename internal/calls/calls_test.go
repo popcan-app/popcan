@@ -135,11 +135,6 @@ func TestTrunkLifecycle(t *testing.T) {
 		t.Fatalf("%+v", cfg)
 	}
 
-	e.set.set(KeyEncryption, "true")
-	e.svc.Apply(ctx)
-	if c := e.phone.config(); c.Trunks[0].Transport != voice.TLS || !c.Trunks[0].Secure || c.Trunks[0].Port != 0 {
-		t.Fatalf("encryption not applied: %+v", c)
-	}
 	applied := e.phone.applied
 	e.svc.Apply(ctx)
 	if e.phone.applied != applied {

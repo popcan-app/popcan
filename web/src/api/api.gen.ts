@@ -4762,7 +4762,7 @@ export type SipTrunk = {
   authUser?: string
   created: number
   domain?: string
-  error?: "auth" | "connect" | "provider"
+  error?: "auth" | "unknown" | "host" | "timeout" | "certificate" | "connect" | "provider"
   hasPassword: boolean
   host: string
   id: string
@@ -4770,6 +4770,7 @@ export type SipTrunk = {
   name: string
   port: number
   registeredAt?: number
+  srtp: boolean
   state: "off" | "registering" | "registered" | "failed"
   transport: "udp" | "tcp" | "tls"
   username: string
@@ -4784,6 +4785,8 @@ export type SipTrunkInput = {
   number?: string
   password?: string
   port?: number
+  /** Encrypt the sound; needs the transport tls, and calls without it fail */
+  srtp?: boolean
   transport?: "udp" | "tcp" | "tls"
   username: string
 }

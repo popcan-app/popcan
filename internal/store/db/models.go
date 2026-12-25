@@ -350,6 +350,7 @@ type CallTrunk struct {
 	Username  string
 	AuthUser  string
 	CreatedAt int64
+	Srtp      int64
 }
 
 type CaptionUsage struct {

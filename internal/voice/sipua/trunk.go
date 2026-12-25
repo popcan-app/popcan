@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"crypto/tls"
+	"errors"
 	"net"
 	"net/netip"
 	"strconv"
@@ -89,7 +90,7 @@ func (t *trunk) registration() voice.Registration {
 	return t.reg
 }
 
-func (t *trunk) set(state voice.RegState, code string, expires time.Time) {
+func (t *trunk) set(state voice.RegState, code voice.RegError, expires time.Time) {
 	t.mu.Lock()
 	t.reg = voice.Registration{Account: t.acc.ID, State: state, Error: code, At: t.p.now(), Expires: expires}
 	t.registered = state == voice.RegRegistered
@@ -126,8 +127,9 @@ func (t *trunk) run() {
 func (t *trunk) attempt() (time.Duration, bool) {
 	if err := t.ensureStack(); err != nil {
 		if t.ctx.Err() == nil {
-			t.set(voice.RegFailed, "connect", time.Time{})
-			t.p.log.Info("sipua: registration failed", "account", t.acc.ID, "error", "connect")
+			code := connectError(err)
+			t.set(voice.RegFailed, code, time.Time{})
+			t.p.log.Info("sipua: registration failed", "account", t.acc.ID, "error", string(code))
 		}
 		return 0, false
 	}
@@ -141,7 +143,7 @@ func (t *trunk) attempt() (time.Duration, bool) {
 		}
 		if code != "" {
 			t.set(voice.RegFailed, code, time.Time{})
-			t.p.log.Info("sipua: registration failed", "account", t.acc.ID, "error", code)
+			t.p.log.Info("sipua: registration failed", "account", t.acc.ID, "error", string(code))
 			return 0, false
 		}
 		g := time.Duration(granted) * time.Second
@@ -149,7 +151,7 @@ func (t *trunk) attempt() (time.Duration, bool) {
 		t.p.log.Info("sipua: registered", "account", t.acc.ID, "expires", granted)
 		return max(g/2, minRefresh), true
 	}
-	t.set(voice.RegFailed, "provider", time.Time{})
+	t.set(voice.RegFailed, voice.RegRefused, time.Time{})
 	return 0, false
 }
 
@@ -165,7 +167,10 @@ func (t *trunk) ensureStack() error {
 	peer, err := netip.ParseAddr(t.acc.Host)
 	if err != nil {
 		ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip", t.acc.Host)
-		if err != nil || len(ips) == 0 {
+		if err != nil {
+			return err
+		}
+		if len(ips) == 0 {
 			return voice.ErrUnreachable
 		}
 		peer = ips[0]
@@ -259,7 +264,7 @@ func (t *trunk) aor(user string) sip.Uri {
 	return sip.Uri{Scheme: "sip", User: user, Host: t.domain()}
 }
 
-func (t *trunk) register(ctx context.Context, expires int) (int, string, bool) {
+func (t *trunk) register(ctx context.Context, expires int) (int, voice.RegError, bool) {
 	ctx, cancel := context.WithTimeout(ctx, attemptTimeout)
 	defer cancel()
 	t.mu.Lock()
@@ -290,12 +295,12 @@ func (t *trunk) register(ctx context.Context, expires int) (int, string, bool) {
 	if t.acc.Transport != voice.UDP {
 		conn, err := st.ua.TransportLayer().ClientRequestConnection(ctx, req)
 		if err != nil {
-			return 0, "connect", false
+			return 0, connectError(err), false
 		}
 		ap, err := netip.ParseAddrPort(conn.LocalAddr().String())
 		_, _ = conn.TryClose()
 		if err != nil {
-			return 0, "connect", false
+			return 0, voice.RegConnect, false
 		}
 		t.mu.Lock()
 		if t.contactPort == 0 {
@@ -309,7 +314,7 @@ func (t *trunk) register(ctx context.Context, expires int) (int, string, bool) {
 
 	res, err := st.cli.Do(ctx, req, keep)
 	if err != nil {
-		return 0, "connect", false
+		return 0, connectError(err), false
 	}
 	authed := false
 	if res.StatusCode == sip.StatusUnauthorized || res.StatusCode == sip.StatusProxyAuthRequired {
@@ -323,20 +328,13 @@ func (t *trunk) register(ctx context.Context, expires int) (int, string, bool) {
 		t.cseq = max(t.cseq, req.CSeq().SeqNo)
 		t.mu.Unlock()
 		if err != nil {
-			if ctx.Err() != nil {
-				return 0, "connect", false
-			}
-			return 0, "auth", false
+			return 0, connectError(err), false
 		}
 	}
 	switch {
 	case res.IsSuccess():
-	case res.StatusCode == sip.StatusIntervalToBrief:
-		return 0, "provider", false
-	case res.StatusCode == sip.StatusForbidden, authed && (res.StatusCode == sip.StatusUnauthorized || res.StatusCode == sip.StatusProxyAuthRequired):
-		return 0, "auth", false
 	default:
-		return 0, "provider", false
+		return 0, refusal(res.StatusCode, authed), false
 	}
 	if expires == 0 {
 		return 0, "", false
@@ -345,6 +343,35 @@ func (t *trunk) register(ctx context.Context, expires int) (int, string, bool) {
 		return 0, "", true
 	}
 	return grantedExpiry(res, t.token, expires), "", false
+}
+
+func refusal(code int, authed bool) voice.RegError {
+	switch code {
+	case sip.StatusUnauthorized, sip.StatusProxyAuthRequired, sip.StatusForbidden:
+		if authed {
+			return voice.RegAuth
+		}
+	case sip.StatusNotFound, sip.StatusGone, sip.StatusGlobalDoesNotExistAnywhere:
+		return voice.RegUnknownUser
+	case sip.StatusRequestTimeout, sip.StatusGatewayTimeout:
+		return voice.RegTimeout
+	}
+	return voice.RegRefused
+}
+
+func connectError(err error) voice.RegError {
+	var dns *net.DNSError
+	var cert *tls.CertificateVerificationError
+	var network net.Error
+	switch {
+	case errors.As(err, &cert):
+		return voice.RegCertificate
+	case errors.As(err, &dns) && dns.IsNotFound:
+		return voice.RegNoHost
+	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, sip.ErrTransactionTimeout), errors.As(err, &network) && network.Timeout():
+		return voice.RegTimeout
+	}
+	return voice.RegConnect
 }
 
 func (t *trunk) learnPublic(res *sip.Response) bool {

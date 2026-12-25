@@ -1,8 +1,11 @@
 -- name: CallTrunkInsert :exec
-INSERT INTO call_trunks (account_id, line_id, host, port, transport, domain, username, auth_user, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO call_trunks (account_id, line_id, host, port, transport, srtp, domain, username, auth_user, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: CallTrunkUpdate :execrows
-UPDATE call_trunks SET host = ?, port = ?, transport = ?, domain = ?, username = ?, auth_user = ? WHERE account_id = ?;
+UPDATE call_trunks SET host = ?, port = ?, transport = ?, srtp = ?, domain = ?, username = ?, auth_user = ? WHERE account_id = ?;
+
+-- name: CallTrunkRenameLine :exec
+UPDATE tel_lines SET number = sqlc.arg(number) WHERE account_id = sqlc.arg(account_id) AND number NOT LIKE '+%';
 
 -- name: CallTrunkGet :one
 SELECT * FROM call_trunks WHERE account_id = ?;

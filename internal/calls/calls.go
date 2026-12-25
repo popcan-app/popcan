@@ -46,9 +46,6 @@ const (
 	Provider      = "sip"
 	KeyVoicemail  = "calls.voicemail"
 	KeyRecord     = "calls.record"
-	KeyEncryption = "calls.encryption"
-	KeyAgentsAns  = "calls.agentsAnswer"
-	KeyAgentsCall = "calls.agentsCall"
 	KeyOutgoing   = "calls.outgoingLine"
 	KeySoundPort  = "calls.soundPort"
 	KeyPublic     = "calls.publicAddress"
@@ -201,6 +198,7 @@ type SipTrunkInput struct {
 	Host      string `json:"host" maxLength:"253"`
 	Port      int    `json:"port,omitempty" minimum:"0" maximum:"65535"`
 	Transport string `json:"transport,omitempty" enum:"udp,tcp,tls"`
+	SRTP      bool   `json:"srtp,omitempty" doc:"Encrypt the sound; needs the transport tls, and calls without it fail"`
 	Domain    string `json:"domain,omitempty" maxLength:"253"`
 	Username  string `json:"username" maxLength:"128"`
 	AuthUser  string `json:"authUser,omitempty" maxLength:"128"`
@@ -215,13 +213,14 @@ type SipTrunk struct {
 	Host         string `json:"host"`
 	Port         int    `json:"port"`
 	Transport    string `json:"transport" enum:"udp,tcp,tls"`
+	SRTP         bool   `json:"srtp"`
 	Domain       string `json:"domain,omitempty"`
 	Username     string `json:"username"`
 	AuthUser     string `json:"authUser,omitempty"`
 	HasPassword  bool   `json:"hasPassword"`
 	Line         string `json:"line,omitempty"`
 	State        string `json:"state" enum:"off,registering,registered,failed"`
-	Error        string `json:"error,omitempty" enum:"auth,connect,provider"`
+	Error        string `json:"error,omitempty" enum:"auth,unknown,host,timeout,certificate,connect,provider"`
 	RegisteredAt int64  `json:"registeredAt,omitempty"`
 	Created      int64  `json:"created"`
 }
@@ -235,7 +234,7 @@ func cleanTrunk(in SipTrunkInput) (SipTrunkInput, error) {
 	if in.Transport == "" {
 		in.Transport = string(voice.UDP)
 	}
-	a := voice.Account{ID: "check", Host: in.Host, Port: in.Port, Transport: voice.Transport(in.Transport), Domain: in.Domain, Username: in.Username, AuthUser: in.AuthUser, Password: in.Password}
+	a := voice.Account{ID: "check", Host: in.Host, Port: in.Port, Transport: voice.Transport(in.Transport), Domain: in.Domain, Username: in.Username, AuthUser: in.AuthUser, Password: in.Password, Secure: in.SRTP}
 	if in.Name == "" || a.Validate() != nil {
 		return in, ErrInvalid
 	}
@@ -250,14 +249,12 @@ func randomToken(n int) string {
 
 func (s *Service) toTrunk(r db.CallTrunk, a db.TelAccount, regs map[string]voice.Registration) SipTrunk {
 	t := SipTrunk{
-		ID: r.AccountID, Name: a.Name, Host: r.Host, Port: int(r.Port), Transport: r.Transport, Domain: r.Domain, Username: r.Username,
+		ID: r.AccountID, Name: a.Name, Host: r.Host, Port: int(r.Port), Transport: r.Transport, SRTP: r.Srtp == 1, Domain: r.Domain, Username: r.Username,
 		AuthUser: r.AuthUser, HasPassword: a.SecretID != "", Line: r.LineID.String, State: string(voice.RegOff), Created: r.CreatedAt,
 	}
 	if reg, ok := regs[r.AccountID]; ok {
 		t.State = string(reg.State)
-		if slices.Contains([]string{"auth", "connect", "provider"}, reg.Error) {
-			t.Error = reg.Error
-		}
+		t.Error = string(reg.Error)
 		if reg.State == voice.RegRegistered && !reg.At.IsZero() {
 			t.RegisteredAt = reg.At.Unix()
 		}
@@ -312,6 +309,10 @@ func lineNumber(in SipTrunkInput) string {
 	if n := telephony.Normalize(in.Number); strings.HasPrefix(n, "+") {
 		return n
 	}
+	return extensionName(in)
+}
+
+func extensionName(in SipTrunkInput) string {
 	host := in.Domain
 	if host == "" {
 		host = in.Host
@@ -360,7 +361,7 @@ func (s *Service) CreateTrunk(ctx context.Context, in SipTrunkInput) (SipTrunk, 
 			}
 		}
 		return q.CallTrunkInsert(ctx, db.CallTrunkInsertParams{
-			AccountID: id, LineID: sql.NullString{String: line, Valid: true}, Host: in.Host, Port: int64(in.Port), Transport: in.Transport,
+			AccountID: id, LineID: sql.NullString{String: line, Valid: true}, Host: in.Host, Port: int64(in.Port), Transport: in.Transport, Srtp: b2i(in.SRTP),
 			Domain: in.Domain, Username: in.Username, AuthUser: in.AuthUser, CreatedAt: now,
 		})
 	})
@@ -396,7 +397,10 @@ func (s *Service) UpdateTrunk(ctx context.Context, id string, in SipTrunkInput) 
 	if err := s.st.Q.TelAccountUpdate(ctx, db.TelAccountUpdateParams{Name: in.Name, Account: in.Username, SecretID: a.SecretID, PublicKey: a.PublicKey, ID: id}); err != nil {
 		return SipTrunk{}, err
 	}
-	if _, err := s.st.Q.CallTrunkUpdate(ctx, db.CallTrunkUpdateParams{Host: in.Host, Port: int64(in.Port), Transport: in.Transport, Domain: in.Domain, Username: in.Username, AuthUser: in.AuthUser, AccountID: r.AccountID}); err != nil {
+	if _, err := s.st.Q.CallTrunkUpdate(ctx, db.CallTrunkUpdateParams{Host: in.Host, Port: int64(in.Port), Transport: in.Transport, Srtp: b2i(in.SRTP), Domain: in.Domain, Username: in.Username, AuthUser: in.AuthUser, AccountID: r.AccountID}); err != nil {
+		return SipTrunk{}, err
+	}
+	if err := s.st.Q.CallTrunkRenameLine(ctx, db.CallTrunkRenameLineParams{Number: extensionName(in), AccountID: id}); err != nil {
 		return SipTrunk{}, err
 	}
 	s.Apply(ctx)
@@ -491,7 +495,6 @@ func b2i(b bool) int64 {
 
 func (s *Service) Config(ctx context.Context) (voice.Config, error) {
 	var c voice.Config
-	secure := s.on(ctx, KeyEncryption)
 	trunks, err := s.st.Q.CallTrunkList(ctx)
 	if err != nil {
 		return c, err
@@ -507,13 +510,7 @@ func (s *Service) Config(ctx context.Context) (voice.Config, error) {
 		}
 		acc := voice.Account{
 			ID: t.AccountID, Host: t.Host, Port: int(t.Port), Transport: voice.Transport(t.Transport), Domain: t.Domain,
-			Username: t.Username, AuthUser: t.AuthUser, Password: sec,
-		}
-		if secure {
-			if acc.Transport != voice.TLS {
-				acc.Port = 0
-			}
-			acc.Transport, acc.Secure = voice.TLS, true
+			Username: t.Username, AuthUser: t.AuthUser, Password: sec, Secure: t.Srtp == 1,
 		}
 		if acc.Validate() == nil {
 			c.Trunks = append(c.Trunks, acc)

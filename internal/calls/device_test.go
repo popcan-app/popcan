@@ -409,6 +409,7 @@ func TestDialRefusals(t *testing.T) {
 	t.Parallel()
 	e := setupHTTP(t)
 	tr := e.trunk(t, SipTrunkInput{})
+	own := e.trunk(t, SipTrunkInput{Name: "Office", Host: "pbx.example.com", Username: "1001", Password: "pw"})
 	d := e.device(t, deviceA)
 	for i, c := range []struct {
 		line, to string
@@ -420,6 +421,7 @@ func TestDialRefusals(t *testing.T) {
 		{"tl_none", "+1 415 555 0123", "", wire.Error{Code: wire.CodeNoVoice}},
 		{tr.Line, "62266", "", wire.Error{Code: wire.CodeConfirm, Reason: wire.ConfirmShort}},
 		{tr.Line, "+1 900 555 0100", wire.ConfirmShort, wire.Error{Code: wire.CodeConfirm, Reason: wire.ConfirmPremium}},
+		{own.Line, "112", "", wire.Error{Code: wire.CodeEmergency}},
 		{e.smsLine(t), "+1 415 555 0123", "", wire.Error{Code: wire.CodeNoVoice}},
 		{tr.Line, "*21#", "", wire.Error{Code: wire.CodeInvalid}},
 	} {

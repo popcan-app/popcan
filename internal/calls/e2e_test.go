@@ -66,9 +66,6 @@ func newE2E(t *testing.T, secure bool) *e2e {
 	})
 	t.Cleanup(func() { _ = phone.Close() })
 	e := &e2e{st: st, soft: newSoft(), set: &settingsFake{m: map[string]string{}}, prov: prov}
-	if secure {
-		e.set.set(KeyEncryption, "true")
-	}
 	e.svc = New(Options{
 		Store: st, Secrets: memory.New(), Phone: phone, Softphone: e.soft, Settings: e.set, Dir: t.TempDir(),
 		Names: func(context.Context) map[string]string { return map[string]string{callerNum: "Mira Okafor"} },
@@ -80,7 +77,7 @@ func newE2E(t *testing.T, secure bool) *e2e {
 	go e.svc.serve(ctx)
 	in := SipTrunkInput{Name: "Far SIP", Host: "127.0.0.1", Port: prov.UDPPort(), Transport: "udp", Domain: siptest.Domain, Username: siptest.User, Password: siptest.Password, Number: "+1 555 0101"}
 	if secure {
-		in.Port, in.Transport = prov.TLSPort(), "tls"
+		in.Port, in.Transport, in.SRTP = prov.TLSPort(), "tls", true
 	}
 	if e.trunk, err = e.svc.CreateTrunk(within(t), in); err != nil {
 		t.Fatal(err)

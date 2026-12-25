@@ -17,6 +17,9 @@ var emergency = strings.Fields(`
 	911 990 991 992 993 994 995 996 997 998 999
 	1122 1669 10111 10177`)
 
+// everywhere are the emergency numbers that phones know in every country.
+var everywhere = []string{"112", "911", "999"}
+
 // twoDigits are the country codes of two digits; 1 and 7 have one, every other code three.
 var twoDigits = strings.Fields(`20 27 30 31 32 33 34 36 39 40 41 43 44 45 46 47 48 49 51 52 53 54 55 56 57 58
 	60 61 62 63 64 65 66 81 82 84 86 90 91 92 93 94 95 98`)
@@ -87,12 +90,15 @@ func checkNumber(typed, line string) checkedNumber {
 		}
 		return -1
 	}, typed)
-	if isEmergency(n, 0) {
+	if isEmergency(n, 0, extension(line)) {
 		return checkedNumber{code: wire.CodeEmergency}
 	}
 	digits := len(strings.Trim(n, "+*#"))
 	if digits == 0 || strings.LastIndexByte(n, '+') > 0 || strings.ContainsRune(n, '#') {
 		return checkedNumber{code: wire.CodeInvalid}
+	}
+	if extension(line) {
+		return extensionNumber(n, digits)
 	}
 	if strings.ContainsRune(n, '*') || digits <= 6 {
 		if len(n) > maxNumberDigits+4 {
@@ -104,10 +110,21 @@ func checkNumber(typed, line string) checkedNumber {
 	if len(to) > maxNumberDigits+1 {
 		return checkedNumber{code: wire.CodeInvalid}
 	}
-	if isEmergency(to, 0) {
+	if isEmergency(to, 0, false) {
 		return checkedNumber{code: wire.CodeEmergency}
 	}
 	return ask(to, costOf(to[1:]))
+}
+
+// extensionNumber leaves a number to the dial plan of the server; what is written like a full number is still looked at.
+func extensionNumber(n string, digits int) checkedNumber {
+	if len(n) > maxNumberDigits+4 {
+		return checkedNumber{code: wire.CodeInvalid}
+	}
+	if strings.ContainsRune(n, '*') || digits <= 6 {
+		return checkedNumber{to: n}
+	}
+	return ask(n, costOf(fullNumber(n, "")[1:]))
 }
 
 func ask(to string, reason wire.ConfirmReason) checkedNumber {
@@ -119,8 +136,9 @@ func ask(to string, reason wire.ConfirmReason) checkedNumber {
 }
 
 // isEmergency looks behind everything that can stand in front of a number: codes that hide the caller, a digit for an
-// outside line and the code of a country.
-func isEmergency(n string, depth int) bool {
+// outside line and the code of a country. On the owner's own server 1002 and 802 are extensions, so there an 8 or 9
+// in front hides no number of two digits, and a 1 or 7 only the numbers known everywhere.
+func isEmergency(n string, depth int, own bool) bool {
 	bare := strings.TrimRight(n, "*#")
 	if slices.Contains(emergency, strings.TrimPrefix(bare, "+")) {
 		return true
@@ -145,8 +163,12 @@ func isEmergency(n string, depth int) bool {
 		}
 		rest = append(rest, bare[1:])
 	}
-	for _, p := range []string{"0", "9", "8", "141", "1470", "1831", "1832"} {
+	for _, p := range []string{"0", "141", "1470", "1831", "1832"} {
 		cut(p)
+	}
+	if !own || bare == "8000" || bare == "9000" || len(strings.TrimLeft(bare[1:], "0")) > 2 {
+		cut("8")
+		cut("9")
 	}
 	for _, p := range []string{"+", "00", "011"} {
 		if r, ok := strings.CutPrefix(bare, p); ok {
@@ -156,11 +178,11 @@ func isEmergency(n string, depth int) bool {
 		}
 	}
 	if len(bare) <= 8 {
-		if c := countryOf(bare, true); c == "1" || c == "7" {
+		if c := countryOf(bare, true); (c == "1" || c == "7") && (!own || slices.Contains(everywhere, bare[1:])) {
 			rest = append(rest, bare[1:])
 		}
 	}
-	return slices.ContainsFunc(rest, func(r string) bool { return isEmergency(r, depth+1) })
+	return slices.ContainsFunc(rest, func(r string) bool { return isEmergency(r, depth+1, own) })
 }
 
 func countryOf(digits string, full bool) string {

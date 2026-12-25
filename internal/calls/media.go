@@ -14,6 +14,7 @@ import (
 	"github.com/popcan-app/popcan/internal/audio"
 	"github.com/popcan-app/popcan/internal/page"
 	"github.com/popcan-app/popcan/internal/store/db"
+	"github.com/popcan-app/popcan/internal/telephony"
 	"github.com/popcan-app/popcan/internal/textcap"
 	"github.com/popcan-app/popcan/internal/voice"
 )
@@ -241,9 +242,10 @@ type ListInput struct {
 }
 
 func (s *Service) toCall(r db.TelCall, names map[string]string, blocked map[string]bool) CallRecord {
+	name, _ := nameOf(names, r.Peer)
 	c := CallRecord{
-		ID: r.ID, Line: r.LineID, Peer: r.Peer, Name: names[r.Peer], Direction: r.Direction, Status: r.Status, Duration: int(r.Duration),
-		At: r.At, Source: r.Source, HandledBy: r.HandledBy, BlockedReason: r.BlockedReason, Reason: r.Reason, Blocked: blocked[r.Peer], Notice: r.Notice,
+		ID: r.ID, Line: r.LineID, Peer: r.Peer, Name: name, Direction: r.Direction, Status: r.Status, Duration: int(r.Duration),
+		At: r.At, Source: r.Source, HandledBy: r.HandledBy, BlockedReason: r.BlockedReason, Reason: r.Reason, Blocked: blocked[r.Peer] || blocked[telephony.Normalize(r.Peer)], Notice: r.Notice,
 	}
 	if r.Media != "" {
 		m := &CallMedia{Kind: r.Media, Seconds: int(r.MediaSeconds), Peaks: []float64{}, Heard: r.Heard == 1, Sides: int(r.MediaSides), StartMissed: r.StartMissed == 1}

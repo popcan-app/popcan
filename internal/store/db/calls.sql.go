@@ -503,7 +503,7 @@ func (q *Queries) CallRouteUpsert(ctx context.Context, arg CallRouteUpsertParams
 }
 
 const callTrunkByLine = `-- name: CallTrunkByLine :one
-SELECT account_id, line_id, host, port, transport, domain, username, auth_user, created_at FROM call_trunks WHERE line_id = ?
+SELECT account_id, line_id, host, port, transport, domain, username, auth_user, created_at, srtp FROM call_trunks WHERE line_id = ?
 `
 
 func (q *Queries) CallTrunkByLine(ctx context.Context, lineID sql.NullString) (CallTrunk, error) {
@@ -519,6 +519,7 @@ func (q *Queries) CallTrunkByLine(ctx context.Context, lineID sql.NullString) (C
 		&i.Username,
 		&i.AuthUser,
 		&i.CreatedAt,
+		&i.Srtp,
 	)
 	return i, err
 }
@@ -535,7 +536,7 @@ func (q *Queries) CallTrunkCount(ctx context.Context) (int64, error) {
 }
 
 const callTrunkGet = `-- name: CallTrunkGet :one
-SELECT account_id, line_id, host, port, transport, domain, username, auth_user, created_at FROM call_trunks WHERE account_id = ?
+SELECT account_id, line_id, host, port, transport, domain, username, auth_user, created_at, srtp FROM call_trunks WHERE account_id = ?
 `
 
 func (q *Queries) CallTrunkGet(ctx context.Context, accountID string) (CallTrunk, error) {
@@ -551,12 +552,13 @@ func (q *Queries) CallTrunkGet(ctx context.Context, accountID string) (CallTrunk
 		&i.Username,
 		&i.AuthUser,
 		&i.CreatedAt,
+		&i.Srtp,
 	)
 	return i, err
 }
 
 const callTrunkInsert = `-- name: CallTrunkInsert :exec
-INSERT INTO call_trunks (account_id, line_id, host, port, transport, domain, username, auth_user, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO call_trunks (account_id, line_id, host, port, transport, srtp, domain, username, auth_user, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type CallTrunkInsertParams struct {
@@ -565,6 +567,7 @@ type CallTrunkInsertParams struct {
 	Host      string
 	Port      int64
 	Transport string
+	Srtp      int64
 	Domain    string
 	Username  string
 	AuthUser  string
@@ -578,6 +581,7 @@ func (q *Queries) CallTrunkInsert(ctx context.Context, arg CallTrunkInsertParams
 		arg.Host,
 		arg.Port,
 		arg.Transport,
+		arg.Srtp,
 		arg.Domain,
 		arg.Username,
 		arg.AuthUser,
@@ -587,7 +591,7 @@ func (q *Queries) CallTrunkInsert(ctx context.Context, arg CallTrunkInsertParams
 }
 
 const callTrunkList = `-- name: CallTrunkList :many
-SELECT account_id, line_id, host, port, transport, domain, username, auth_user, created_at FROM call_trunks ORDER BY created_at, account_id LIMIT 32
+SELECT account_id, line_id, host, port, transport, domain, username, auth_user, created_at, srtp FROM call_trunks ORDER BY created_at, account_id LIMIT 32
 `
 
 func (q *Queries) CallTrunkList(ctx context.Context) ([]CallTrunk, error) {
@@ -609,6 +613,7 @@ func (q *Queries) CallTrunkList(ctx context.Context) ([]CallTrunk, error) {
 			&i.Username,
 			&i.AuthUser,
 			&i.CreatedAt,
+			&i.Srtp,
 		); err != nil {
 			return nil, err
 		}
@@ -623,14 +628,29 @@ func (q *Queries) CallTrunkList(ctx context.Context) ([]CallTrunk, error) {
 	return items, nil
 }
 
+const callTrunkRenameLine = `-- name: CallTrunkRenameLine :exec
+UPDATE tel_lines SET number = ?1 WHERE account_id = ?2 AND number NOT LIKE '+%'
+`
+
+type CallTrunkRenameLineParams struct {
+	Number    string
+	AccountID string
+}
+
+func (q *Queries) CallTrunkRenameLine(ctx context.Context, arg CallTrunkRenameLineParams) error {
+	_, err := q.db.ExecContext(ctx, callTrunkRenameLine, arg.Number, arg.AccountID)
+	return err
+}
+
 const callTrunkUpdate = `-- name: CallTrunkUpdate :execrows
-UPDATE call_trunks SET host = ?, port = ?, transport = ?, domain = ?, username = ?, auth_user = ? WHERE account_id = ?
+UPDATE call_trunks SET host = ?, port = ?, transport = ?, srtp = ?, domain = ?, username = ?, auth_user = ? WHERE account_id = ?
 `
 
 type CallTrunkUpdateParams struct {
 	Host      string
 	Port      int64
 	Transport string
+	Srtp      int64
 	Domain    string
 	Username  string
 	AuthUser  string
@@ -642,6 +662,7 @@ func (q *Queries) CallTrunkUpdate(ctx context.Context, arg CallTrunkUpdateParams
 		arg.Host,
 		arg.Port,
 		arg.Transport,
+		arg.Srtp,
 		arg.Domain,
 		arg.Username,
 		arg.AuthUser,

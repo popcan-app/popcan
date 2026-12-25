@@ -28,6 +28,8 @@ const (
 	User     = "alex"
 	Password = "far-secret-pw"
 	Domain   = "far.example"
+	// Nobody is a user name the registrar does not know.
+	Nobody   = "nobody"
 	ID       = "far"
 	maxDials = 64
 )
@@ -243,6 +245,10 @@ func (p *Provider) check(req *sip.Request, header string) authResult {
 }
 
 func (p *Provider) onRegister(req *sip.Request, tx sip.ServerTransaction) {
+	if req.To().Address.User == Nobody {
+		reply(tx, req, 404, "Not Found")
+		return
+	}
 	switch res := p.check(req, "Authorization"); res {
 	case authMissing, authStale:
 		reply(tx, req, 401, "Unauthorized", p.challengeHeader("WWW-Authenticate", res == authStale))

@@ -67,15 +67,7 @@ import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
 import { usePhone } from "../shell/phone"
 import { CallHistory, lineTagOf, noteText, peerName, useCallLines } from "./call-history"
-import {
-  answerFromSwitch,
-  answerOn,
-  callable,
-  callNote,
-  dialLine,
-  type CallFilter,
-  type PlacePolicy,
-} from "./calls-model"
+import { callable, callNote, dialLine, type CallFilter } from "./calls-model"
 import {
   accessSetting,
   appRows,
@@ -526,7 +518,6 @@ function CallsTab({
       })
       .catch(() => setShown(c))
   }
-  const place = settings.get("calls.agentsCall")
   return (
     <div className="grid max-w-220 min-w-0 content-start gap-5 px-5.5 pt-4 pb-8">
       <div className="-mb-2.5 flex min-w-0 flex-wrap items-center gap-2.5">
@@ -561,30 +552,11 @@ function CallsTab({
       </div>
       {error ? <p className="text-sm text-danger">{error}</p> : null}
       <SettingsGroup title={t("inbox.contacts.screening.title")}>
-        <SettingsRow label={t("inbox.contacts.screening.answer.label")} description={t("callsp.agents.later")}>
-          <Switch
-            aria-label={t("inbox.contacts.screening.answer.label")}
-            checked={answerOn(settings.get("calls.agentsAnswer"))}
-            onCheckedChange={(v) => put("calls.agentsAnswer", answerFromSwitch(v))}
-          />
-        </SettingsRow>
         <SettingsRow label={t("inbox.contacts.screening.spam")} description={t("numbersp.spam.description")}>
           <Switch
             aria-label={t("inbox.contacts.screening.spam")}
             checked={settings.get("numbers.blockSpam") === "true"}
             onCheckedChange={(v) => put("numbers.blockSpam", String(v))}
-          />
-        </SettingsRow>
-        <SettingsRow label={t("inbox.contacts.screening.place.label")} description={t("callsp.agents.later")}>
-          <SettingsSelect
-            label={t("inbox.contacts.screening.place.label")}
-            value={(["never", "ask", "contacts"] as PlacePolicy[]).find((p) => p === place) ?? "never"}
-            options={[
-              { value: "never", label: t("inbox.contacts.screening.place.never") },
-              { value: "ask", label: t("inbox.contacts.screening.place.ask") },
-              { value: "contacts", label: t("inbox.contacts.screening.place.saved") },
-            ]}
-            onValueChange={(v) => put("calls.agentsCall", v)}
           />
         </SettingsRow>
       </SettingsGroup>
