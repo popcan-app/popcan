@@ -74,10 +74,8 @@ func (q *said) take(n int) []int16 {
 	return out
 }
 
-// Say reads text aloud into a live call, on the owner's side: the other side hears it as if the owner spoke.
-func (s *Service) Say(ctx context.Context, id, text string) error { return s.say(ctx, id, text, "") }
-
-// say is Say for one device, which must still have the call when its text is ready.
+// say reads text aloud into a live call, on the owner's side: the other side hears it as if the owner spoke. The
+// device must still have the call when its text is ready.
 func (s *Service) say(ctx context.Context, id, text, device string) error {
 	if text == "" || utf8.RuneCountInString(text) > MaxSay {
 		return ErrInvalid
@@ -104,28 +102,14 @@ func (s *Service) say(ctx context.Context, id, text, device string) error {
 	switch {
 	case c.isOver():
 		return ErrNotFound
-	case device != "" && c.holder.device != device:
+	case c.holder.device != device:
 		return ErrBusy
 	}
 	c.said.add(pcm)
 	return nil
 }
 
-func sayCode(err error) string {
-	switch {
-	case errors.Is(err, ErrNoSpeaker), errors.Is(err, hear.ErrUnset):
-		return "speakUnset"
-	case errors.Is(err, hear.ErrCloud):
-		return "speakCloud"
-	case errors.Is(err, ErrNotFound):
-		return "gone"
-	case errors.Is(err, ErrInvalid):
-		return "invalid"
-	}
-	return "speakFailed"
-}
-
-// caption tells every panel, and every device that has or hears the call, what was said or why nothing is written down.
+// caption tells every device that has or hears the call what was said or why nothing is written down.
 func (s *Service) caption(c *liveCall, text, code string) {
 	m := wire.Caption{Call: c.id, Text: textcap.Line(text, wire.MaxCaption), Code: wire.CaptionCode(code)}
 	if code != "" && !slices.Contains(wire.CaptionCodes(), m.Code) {
@@ -135,20 +119,11 @@ func (s *Service) caption(c *liveCall, text, code string) {
 		return
 	}
 	s.mu.Lock()
-	ps := make([]*Panel, 0, len(s.panels))
-	for p := range s.panels {
-		if c.wait == "" {
-			ps = append(ps, p)
-		}
-	}
+	defer s.mu.Unlock()
 	for key, k := range s.devices {
 		if c.holder.device == key || c.hears(key) {
 			k.send(m)
 		}
-	}
-	s.mu.Unlock()
-	for _, p := range ps {
-		p.send(PanelOut{Type: "caption", Call: c.id, Text: text, Code: code})
 	}
 }
 

@@ -1,0 +1,574 @@
+{
+  "device": [
+    {
+      "name": "hello",
+      "message": {
+        "type": "hello",
+        "v": 1,
+        "id": "kP3xVw9sQ2mZr7tB"
+      }
+    },
+    {
+      "name": "dial",
+      "message": {
+        "type": "dial",
+        "req": 1,
+        "key": "Zt6bNq0wXs2vKy9p",
+        "line": "tl_main",
+        "to": "+1 (415) 555-0123",
+        "sdp": "v=0\r\no=- 1 1 IN IP4 192.0.2.10\r\ns=-\r\nt=0 0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 0 101\r\n"
+      }
+    },
+    {
+      "name": "dial a number the owner confirmed",
+      "message": {
+        "type": "dial",
+        "req": 2,
+        "key": "Zt6bNq0wXs2vKy9p",
+        "line": "tl_main",
+        "to": "12345",
+        "sdp": "v=0\r\no=- 1 1 IN IP4 192.0.2.10\r\ns=-\r\nt=0 0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 0 101\r\n",
+        "confirmed": "short"
+      }
+    },
+    {
+      "name": "answer",
+      "message": {
+        "type": "answer",
+        "req": 2,
+        "call": "tc_4kd92n",
+        "sdp": "v=0\r\no=- 1 1 IN IP4 192.0.2.10\r\ns=-\r\nt=0 0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 0 101\r\n"
+      }
+    },
+    {
+      "name": "end one call and answer another",
+      "message": {
+        "type": "answer",
+        "req": 2,
+        "call": "tc_9pw31x",
+        "sdp": "v=0\r\no=- 1 1 IN IP4 192.0.2.10\r\ns=-\r\nt=0 0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 0 101\r\n",
+        "end": "tc_4kd92n"
+      }
+    },
+    {
+      "name": "decline",
+      "message": {
+        "type": "decline",
+        "req": 2,
+        "call": "tc_4kd92n"
+      }
+    },
+    {
+      "name": "hang up",
+      "message": {
+        "type": "hangup",
+        "req": 2,
+        "call": "tc_4kd92n"
+      }
+    },
+    {
+      "name": "listen",
+      "message": {
+        "type": "listen",
+        "req": 2,
+        "call": "tc_4kd92n",
+        "sdp": "v=0\r\no=- 1 1 IN IP4 192.0.2.10\r\ns=-\r\nt=0 0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 0 101\r\n"
+      }
+    },
+    {
+      "name": "take",
+      "message": {
+        "type": "take",
+        "req": 2,
+        "call": "tc_4kd92n",
+        "sdp": "v=0\r\no=- 1 1 IN IP4 192.0.2.10\r\ns=-\r\nt=0 0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 0 101\r\n"
+      }
+    },
+    {
+      "name": "new sound",
+      "message": {
+        "type": "media",
+        "req": 2,
+        "call": "tc_4kd92n",
+        "sdp": "v=0\r\no=- 1 1 IN IP4 192.0.2.10\r\ns=-\r\nt=0 0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 0 101\r\n"
+      }
+    },
+    {
+      "name": "hold",
+      "message": {
+        "type": "hold",
+        "req": 2,
+        "call": "tc_4kd92n",
+        "on": true
+      }
+    },
+    {
+      "name": "unmute",
+      "message": {
+        "type": "mute",
+        "req": 2,
+        "call": "tc_4kd92n",
+        "on": false
+      }
+    },
+    {
+      "name": "record",
+      "message": {
+        "type": "record",
+        "req": 2,
+        "call": "tc_4kd92n",
+        "on": true
+      }
+    },
+    {
+      "name": "keys",
+      "message": {
+        "type": "keys",
+        "req": 2,
+        "call": "tc_4kd92n",
+        "keys": "12#"
+      }
+    },
+    {
+      "name": "say",
+      "message": {
+        "type": "say",
+        "req": 2,
+        "call": "tc_4kd92n",
+        "text": "One moment, please."
+      }
+    }
+  ],
+  "server": [
+    {
+      "name": "welcome",
+      "message": {
+        "type": "welcome",
+        "v": 1,
+        "time": 1798156800000,
+        "limits": {
+          "calls": 4,
+          "perDevice": 1,
+          "message": 65536,
+          "say": 1000,
+          "soundMs": 8000,
+          "returnMs": 20000,
+          "callMs": 7200000
+        },
+        "rights": [
+          "dial",
+          "listen"
+        ]
+      }
+    },
+    {
+      "name": "nothing going on",
+      "message": {
+        "type": "state",
+        "calls": [],
+        "waits": []
+      }
+    },
+    {
+      "name": "ringing",
+      "message": {
+        "type": "state",
+        "calls": [
+          {
+            "id": "tc_4kd92n",
+            "source": {
+              "kind": "line",
+              "line": "tl_main"
+            },
+            "direction": "in",
+            "number": "+14155550123",
+            "name": "Anna Example",
+            "state": "ringing",
+            "started": 1798156800000,
+            "recording": "off",
+            "notice": "none",
+            "may": [
+              "answer",
+              "decline"
+            ]
+          }
+        ],
+        "waits": []
+      }
+    },
+    {
+      "name": "a hidden number",
+      "message": {
+        "type": "state",
+        "calls": [
+          {
+            "id": "tc_4kd92n",
+            "source": {
+              "kind": "line",
+              "line": "tl_main"
+            },
+            "direction": "in",
+            "state": "ringing",
+            "started": 1798156800000,
+            "recording": "off",
+            "notice": "none",
+            "may": [
+              "answer",
+              "decline"
+            ]
+          }
+        ],
+        "waits": []
+      }
+    },
+    {
+      "name": "being dialled",
+      "message": {
+        "type": "state",
+        "calls": [
+          {
+            "id": "tc_4kd92n",
+            "source": {
+              "kind": "line",
+              "line": "tl_main"
+            },
+            "direction": "out",
+            "number": "+14155550123",
+            "name": "Anna Example",
+            "state": "connecting",
+            "by": {
+              "kind": "device",
+              "you": true,
+              "name": "Chrome on macOS"
+            },
+            "started": 1798156800000,
+            "recording": "off",
+            "notice": "none",
+            "may": [
+              "hangup",
+              "mute"
+            ]
+          }
+        ],
+        "waits": []
+      }
+    },
+    {
+      "name": "the notice plays before the recording",
+      "message": {
+        "type": "state",
+        "calls": [
+          {
+            "id": "tc_4kd92n",
+            "source": {
+              "kind": "line",
+              "line": "tl_main"
+            },
+            "direction": "in",
+            "number": "+14155550123",
+            "name": "Anna Example",
+            "state": "active",
+            "by": {
+              "kind": "device",
+              "you": true,
+              "name": "Chrome on macOS"
+            },
+            "started": 1798156800000,
+            "recording": "waiting",
+            "notice": "playing",
+            "answered": 1798156805000,
+            "may": [
+              "hangup",
+              "media",
+              "hold",
+              "mute",
+              "record",
+              "keys",
+              "say"
+            ]
+          }
+        ],
+        "waits": []
+      }
+    },
+    {
+      "name": "held while recorded",
+      "message": {
+        "type": "state",
+        "calls": [
+          {
+            "id": "tc_4kd92n",
+            "source": {
+              "kind": "line",
+              "line": "tl_main"
+            },
+            "direction": "in",
+            "number": "+14155550123",
+            "name": "Anna Example",
+            "state": "active",
+            "by": {
+              "kind": "device",
+              "you": true,
+              "name": "Chrome on macOS"
+            },
+            "started": 1798156800000,
+            "recording": "paused",
+            "notice": "played",
+            "answered": 1798156805000,
+            "held": true,
+            "muted": true,
+            "may": [
+              "hangup",
+              "media",
+              "hold",
+              "mute",
+              "record",
+              "keys",
+              "say"
+            ]
+          }
+        ],
+        "waits": []
+      }
+    },
+    {
+      "name": "reconnecting",
+      "message": {
+        "type": "state",
+        "calls": [
+          {
+            "id": "tc_4kd92n",
+            "source": {
+              "kind": "line",
+              "line": "tl_main"
+            },
+            "direction": "in",
+            "number": "+14155550123",
+            "name": "Anna Example",
+            "state": "reconnecting",
+            "by": {
+              "kind": "device",
+              "you": true,
+              "name": "Chrome on macOS"
+            },
+            "started": 1798156800000,
+            "recording": "off",
+            "notice": "none",
+            "answered": 1798156805000,
+            "until": 1798156860000,
+            "may": [
+              "hangup",
+              "media"
+            ]
+          }
+        ],
+        "waits": []
+      }
+    },
+    {
+      "name": "ended",
+      "message": {
+        "type": "state",
+        "calls": [
+          {
+            "id": "tc_4kd92n",
+            "source": {
+              "kind": "line",
+              "line": "tl_main"
+            },
+            "direction": "in",
+            "number": "+14155550123",
+            "name": "Anna Example",
+            "state": "ended",
+            "by": {
+              "kind": "device",
+              "name": "Chrome on macOS"
+            },
+            "started": 1798156800000,
+            "recording": "off",
+            "notice": "played",
+            "answered": 1798156805000,
+            "ended": 1798156890000,
+            "reason": "remote",
+            "may": []
+          }
+        ],
+        "waits": []
+      }
+    },
+    {
+      "name": "voicemail",
+      "message": {
+        "type": "state",
+        "calls": [
+          {
+            "id": "tc_4kd92n",
+            "source": {
+              "kind": "line",
+              "line": "tl_main"
+            },
+            "direction": "in",
+            "number": "+14155550123",
+            "name": "Anna Example",
+            "state": "active",
+            "by": {
+              "kind": "voicemail"
+            },
+            "started": 1798156800000,
+            "recording": "on",
+            "notice": "played",
+            "answered": 1798156825000,
+            "may": [
+              "hangup"
+            ]
+          }
+        ],
+        "waits": []
+      }
+    },
+    {
+      "name": "an agent has a call for a code",
+      "message": {
+        "type": "state",
+        "calls": [
+          {
+            "id": "tc_4kd92n",
+            "source": {
+              "kind": "line",
+              "line": "tl_main"
+            },
+            "direction": "in",
+            "state": "active",
+            "by": {
+              "kind": "agent",
+              "name": "Sign up at example.com",
+              "task": "run_7Q2f",
+              "site": "example.com"
+            },
+            "started": 1798156800000,
+            "recording": "off",
+            "notice": "none",
+            "answered": 1798156801000,
+            "wait": "cw_81mf",
+            "may": [
+              "hangup",
+              "listen",
+              "take"
+            ]
+          }
+        ],
+        "waits": [
+          {
+            "id": "cw_81mf",
+            "line": "tl_main",
+            "mode": "voice",
+            "for": "agent",
+            "task": "run_7Q2f",
+            "site": "example.com",
+            "until": 1798157400000
+          }
+        ]
+      }
+    },
+    {
+      "name": "waits of the owner",
+      "message": {
+        "type": "state",
+        "calls": [],
+        "waits": [
+          {
+            "id": "cw_1",
+            "line": "tl_main",
+            "mode": "number",
+            "from": "+14155550199",
+            "for": "owner",
+            "until": 1798157400000
+          },
+          {
+            "id": "cw_2",
+            "line": "tl_work",
+            "mode": "unknown",
+            "for": "owner",
+            "until": 1798157400000
+          }
+        ]
+      }
+    },
+    {
+      "name": "a call inside an app",
+      "message": {
+        "type": "state",
+        "calls": [
+          {
+            "id": "ac_77",
+            "source": {
+              "kind": "app",
+              "app": "org.telegram.messenger",
+              "name": "Telegram"
+            },
+            "direction": "in",
+            "name": "Anna Example",
+            "state": "ringing",
+            "started": 1798156800000,
+            "recording": "off",
+            "notice": "none",
+            "may": [
+              "answer",
+              "decline"
+            ]
+          }
+        ],
+        "waits": []
+      }
+    },
+    {
+      "name": "sound",
+      "message": {
+        "type": "media",
+        "req": 2,
+        "call": "tc_4kd92n",
+        "sdp": "v=0\r\no=- 2 1 IN IP4 192.0.2.1\r\ns=-\r\nt=0 0\r\nm=audio 20000 UDP/TLS/RTP/SAVPF 0 101\r\n"
+      }
+    },
+    {
+      "name": "ok",
+      "message": {
+        "type": "ok",
+        "req": 2
+      }
+    },
+    {
+      "name": "taken",
+      "message": {
+        "type": "error",
+        "req": 2,
+        "code": "taken"
+      }
+    },
+    {
+      "name": "ask the owner first",
+      "message": {
+        "type": "error",
+        "req": 2,
+        "code": "confirm",
+        "reason": "premium"
+      }
+    },
+    {
+      "name": "caption",
+      "message": {
+        "type": "caption",
+        "call": "tc_4kd92n",
+        "text": "Hello, is this a good time?"
+      }
+    },
+    {
+      "name": "no captions",
+      "message": {
+        "type": "caption",
+        "call": "tc_4kd92n",
+        "code": "consent"
+      }
+    }
+  ]
+}

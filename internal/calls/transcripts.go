@@ -181,7 +181,9 @@ func (s *Service) tellWritten(ctx context.Context) {
 		return
 	}
 	for _, r := range rows {
-		s.written(ctx, Written{Call: r.CallID, Line: r.LineID, Kind: r.Media})
+		if r.Wait == "" {
+			s.written(ctx, Written{Call: r.CallID, Line: r.LineID, Kind: r.Media})
+		}
 		_ = s.st.Q.TranscriptTold(ctx, r.CallID)
 	}
 }
@@ -473,6 +475,16 @@ func (s *Service) Transcript(ctx context.Context, id string) (CallTranscript, er
 }
 
 // MayRead says whether somebody other than the owner may read calls: the rule of the call list of agents.
+// TranscriptFor is Transcript, without calls that came to a wait for anybody but the owner: what was said may be a code.
+func (s *Service) TranscriptFor(ctx context.Context, owner bool, id string) (CallTranscript, error) {
+	if !owner {
+		if r, err := s.st.Q.CallLogGet(ctx, id); err == nil && r.Wait != "" {
+			return CallTranscript{}, ErrNotFound
+		}
+	}
+	return s.Transcript(ctx, id)
+}
+
 func (s *Service) MayRead(ctx context.Context, owner bool) error {
 	if owner || s.agentsMay(ctx) {
 		return nil

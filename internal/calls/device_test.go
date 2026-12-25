@@ -204,7 +204,7 @@ func TestADeviceThatDoesNotComeBackLosesTheCall(t *testing.T) {
 	}
 }
 
-func TestAPanelTakesNothingFromADeviceThatComesBack(t *testing.T) {
+func TestADeviceComesBackToItsCall(t *testing.T) {
 	t.Parallel()
 	e, d, id, far, near := talking(t)
 	_ = d.ws.CloseNow()
@@ -247,7 +247,7 @@ func TestNewSoundThatFailsChangesNothing(t *testing.T) {
 	if isDone(near.Done()) || isDone(far.Done()) {
 		t.Fatal("the old sound ended")
 	}
-	e.only(t, "active")
+	e.only(t, wire.Active)
 }
 
 func TestMuteCountsOnTheServer(t *testing.T) {
@@ -420,6 +420,7 @@ func TestDialRefusals(t *testing.T) {
 		{"tl_none", "+1 415 555 0123", "", wire.Error{Code: wire.CodeNoVoice}},
 		{tr.Line, "62266", "", wire.Error{Code: wire.CodeConfirm, Reason: wire.ConfirmShort}},
 		{tr.Line, "+1 900 555 0100", wire.ConfirmShort, wire.Error{Code: wire.CodeConfirm, Reason: wire.ConfirmPremium}},
+		{e.smsLine(t), "+1 415 555 0123", "", wire.Error{Code: wire.CodeNoVoice}},
 		{tr.Line, "*21#", "", wire.Error{Code: wire.CodeInvalid}},
 	} {
 		c.want.Req = int64(i + 1)
@@ -525,35 +526,6 @@ func TestDeviceNames(t *testing.T) {
 
 func decoded(f []byte) []int16 { return audio.Decode(audio.PCMU, f, nil) }
 
-func TestADeviceTakesACallFromAPanel(t *testing.T) {
-	t.Parallel()
-	e := setupHTTP(t)
-	e.steady()
-	p := e.attach(t)
-	d := e.device(t, deviceA)
-	o, _ := e.ring(t)
-	id := d.seesCall(wire.Ringing).ID
-	if err := e.svc.Claim(t.Context(), p, id, "offer"); err != nil {
-		t.Fatal(err)
-	}
-	panel := <-e.soft.legs
-	far := <-o.answered
-	if c := d.seesCall(wire.Active); c.By == nil || c.By.You {
-		t.Fatalf("%+v", c)
-	}
-	d.send(wire.Take{Req: 1, Call: id, SDP: offer})
-	d.reply()
-	d.wants(wire.OK{Req: 1})
-	ended(t, "the panel's leg", panel)
-	e.svc.Detach(p)
-	if c := d.sees("its own call", func(s wire.State) bool { return len(s.Calls) == 1 && s.Calls[0].By != nil && s.Calls[0].By.You }).Calls[0]; c.State != wire.Active {
-		t.Fatalf("%+v", c)
-	}
-	if isDone(far.Done()) {
-		t.Fatal("the caller was dropped")
-	}
-}
-
 func TestSigningOutWhileAnsweringLetsTheCallRingOn(t *testing.T) {
 	t.Parallel()
 	e := setupHTTP(t)
@@ -569,7 +541,7 @@ func TestSigningOutWhileAnsweringLetsTheCallRingOn(t *testing.T) {
 		t.Fatal(err)
 	}
 	d.closes(wire.CloseSignedOut)
-	e.only(t, "ringing")
+	e.only(t, wire.Ringing)
 	unanswered(t, o)
 }
 

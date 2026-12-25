@@ -1,34 +1,27 @@
-import type { LiveCall } from "../api/api.gen"
+import {
+  CALL_VERSION,
+  closeCodes,
+  MAX_SAY,
+  readServerMessage,
+  returns,
+  type Call,
+  type CallErrorCode,
+  type ConfirmReason,
+  type OpenWait,
+  type ServerMessage,
+} from "./call-wire"
 
-export const LIVE_PATH = "/api/v1/calls/live"
+export const DEVICE_PATH = "/api/v1/calls/device"
 export const GATHER_TIMEOUT_MS = 3000
+export const CHECK_TIMEOUT_MS = 8000
+export const REPEAT_DIAL_MS = 60_000
+export const RESTORE_MS = 1000
 export const RECONNECT_MS = [1000, 2000, 5000, 10000, 30000] as const
-const MAX_SDP = 64 << 10
-const MAX_CALLS = 32
-
-export type PhoneOut =
-  | { type: "state"; calls: LiveCall[] }
-  | { type: "answer"; call: string; sdp: string }
-  | { type: "error"; call?: string; code: string }
-  | { type: "caption"; call: string; text?: string; code?: string }
-  | { type: "checked"; code: string }
-
-export type PhoneIn =
-  | { type: "dial"; line: string; to: string; sdp: string }
-  | { type: "answer"; call: string; sdp: string }
-  | { type: "decline" | "hangup"; call: string }
-  | { type: "hold"; call: string; held: boolean }
-  | { type: "dtmf"; call: string; digit: string }
-  | { type: "say"; call: string; text: string }
-  | { type: "check"; sdp: string }
+const MAX_CAPTIONS = 100
 
 export type SoundCheck = "ok" | "media" | "failed" | "offline"
-const CHECK_CALL = "check"
-export const CHECK_TIMEOUT_MS = 40_000
-
-export const MAX_SAY = 1000
-const MAX_CAPTION = 2000
-const MAX_CAPTIONS = 100
+export type PhoneProblem = CallErrorCode | "offline" | "microphone" | "speakUnset" | "speakCloud" | "speakFailed"
+export type Stopped = "replaced" | "version" | "failed"
 
 export interface CallCaption {
   id: string
@@ -37,85 +30,21 @@ export interface CallCaption {
   at: number
 }
 
-const statuses = new Set(["ringing", "connecting", "active", "held", "ended"])
-
-function str(v: unknown, max: number): v is string {
-  return typeof v === "string" && v.length <= max
+export function ringingCall(calls: readonly Call[]): Call | undefined {
+  return calls.find((c) => c.state === "ringing" && c.may.includes("answer") && c.wait === undefined)
 }
 
-function parseCall(v: unknown): LiveCall | undefined {
-  if (typeof v !== "object" || v === null) return undefined
-  const o = v as Record<string, unknown>
-  const { id, line, peer, name, direction, status, started, answered, mine, by } = o
-  if (!str(id, 64) || !str(line, 64) || !str(peer, 64) || (name !== undefined && !str(name, 200))) return undefined
-  if (direction !== "in" && direction !== "out") return undefined
-  if (typeof status !== "string" || !statuses.has(status) || typeof started !== "number") return undefined
-  if (answered !== undefined && typeof answered !== "number") return undefined
-  if (typeof mine !== "boolean" || (by !== undefined && !str(by, 16))) return undefined
-  return {
-    id,
-    line,
-    peer,
-    name,
-    direction,
-    status: status as LiveCall["status"],
-    started,
-    answered,
-    mine,
-    by,
-  }
+export function myCall(calls: readonly Call[]): Call | undefined {
+  return calls.find((c) => c.state !== "ended" && c.by?.you === true)
 }
 
-export function parsePhoneMessage(text: string): PhoneOut | undefined {
-  if (text.length > MAX_SDP * 2) return undefined
-  let v: unknown
-  try {
-    v = JSON.parse(text)
-  } catch {
-    return undefined
-  }
-  if (typeof v !== "object" || v === null) return undefined
-  const o = v as Record<string, unknown>
-  switch (o["type"]) {
-    case "state": {
-      const raw = o["calls"] ?? []
-      if (!Array.isArray(raw) || raw.length > MAX_CALLS) return undefined
-      const calls: LiveCall[] = []
-      for (const c of raw) {
-        const p = parseCall(c)
-        if (!p) return undefined
-        calls.push(p)
-      }
-      return { type: "state", calls }
-    }
-    case "answer":
-      if (!str(o["call"], 64) || !str(o["sdp"], MAX_SDP) || o["sdp"] === "") return undefined
-      return { type: "answer", call: o["call"], sdp: o["sdp"] }
-    case "caption": {
-      const { call, text: said, code } = o
-      if (!str(call, 64) || (said !== undefined && !str(said, MAX_CAPTION)) || (code !== undefined && !str(code, 32)))
-        return undefined
-      if (said === undefined && code === undefined) return undefined
-      return { type: "caption", call, text: said, code }
-    }
-    case "checked":
-      if (!str(o["code"], 32)) return undefined
-      return { type: "checked", code: o["code"] }
-    case "error": {
-      if (!str(o["code"], 32)) return undefined
-      const call = o["call"]
-      return { type: "error", code: o["code"], call: str(call, 64) ? call : undefined }
-    }
-  }
-  return undefined
+/** Calls this tab does not have: a ringing one beside its own, one a task, a wait or another device has. */
+export function otherCalls(calls: readonly Call[]): Call[] {
+  return calls.filter((c) => c.state !== "ended" && c.by?.you !== true)
 }
 
-export function ringingCall(calls: readonly LiveCall[]): LiveCall | undefined {
-  return calls.find((c) => c.direction === "in" && c.status === "ringing")
-}
-
-export function myCall(calls: readonly LiveCall[]): LiveCall | undefined {
-  return calls.find((c) => c.mine && c.status !== "ended")
+export function endedHere(calls: readonly Call[]): Call[] {
+  return calls.filter((c) => c.state === "ended" && c.by?.you === true)
 }
 
 export function reconnectDelay(attempt: number): number {
@@ -133,6 +62,11 @@ export function preferG711<T extends { mimeType: string }>(codecs: readonly T[])
   return codecs.filter((c) => rank(c) < 3).toSorted((a, b) => rank(a) - rank(b))
 }
 
+/** 32 random characters, for the id of a tab and the key of a dial. */
+export function randomId(): string {
+  return [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("")
+}
+
 export interface SocketLike {
   readyState: number
   send(data: string): void
@@ -143,7 +77,7 @@ export interface SocketLike {
 export interface SocketHandlers {
   open: () => void
   message: (data: unknown) => void
-  close: () => void
+  close: (code: number) => void
 }
 
 export interface PeerLike {
@@ -154,47 +88,93 @@ export interface PeerLike {
   readonly localDescription: { sdp: string } | null
   readonly iceGatheringState: string
   onicegatheringstatechange: (() => void) | null
+  onstate: ((state: string) => void) | null
   ontrack: ((ev: { streams: readonly MediaStream[] }) => void) | null
   close(): void
 }
 
 export interface PhoneDeps {
+  /** The random id of this tab, the same after a reload. */
+  id: string
   socket: (url: string) => SocketLike
   peer: () => PeerLike
   microphone: () => Promise<MediaStream>
   play: (stream: MediaStream | null) => void
+  /** Answers sound without a call: the server's half, or why there is none. */
+  check: (sdp: string) => Promise<{ sdp: string } | "failed" | "offline">
+  now: () => number
   setTimeout: (f: () => void, ms: number) => unknown
   clearTimeout: (t: unknown) => void
 }
 
 export interface PhoneSnapshot {
   connected: boolean
-  calls: LiveCall[]
-  muted: boolean
-  error?: string
-  pending?: "dial" | "answer"
+  stopped?: Stopped
+  calls: Call[]
+  waits: OpenWait[]
+  /** The server's clock minus this browser's. */
+  clockMs: number
+  error?: PhoneProblem
+  pending?: SoundFor
+  /** The call this tab hears without a voice in it. */
+  hearing?: string
+  /** The own call whose sound needs a press to come back. */
+  silent?: string
+  /** A number that needs the owner's yes. */
+  confirm?: { line: string; to: string; reason: ConfirmReason }
   captions: CallCaption[]
   captionProblem?: { call: string; code: string }
 }
 
+export type SoundFor = "dial" | "answer" | "take" | "listen" | "media"
+
 /** Adds a caption of a call and keeps the newest of the calls still listed. */
-export function withCaption(list: readonly CallCaption[], c: CallCaption, live: readonly LiveCall[]): CallCaption[] {
+export function withCaption(list: readonly CallCaption[], c: CallCaption, live: readonly Call[]): CallCaption[] {
   const ids = new Set(live.map((l) => l.id))
   const next = [...list.filter((x) => ids.has(x.call)), c]
   return next.length > MAX_CAPTIONS ? next.slice(next.length - MAX_CAPTIONS) : next
 }
 
+type Reply = { ok: true } | { ok: false; code: PhoneProblem | "replaced"; reason?: ConfirmReason }
+
+interface Waiting {
+  done: (r: Reply) => void
+  sound?: Sound
+}
+
+interface Sound {
+  pc: PeerLike
+  stream: MediaStream | null
+  hears: boolean
+  broken: boolean
+  call?: string
+}
+
+const none: Pick<PhoneSnapshot, "calls" | "waits" | "captions" | "captionProblem"> = {
+  calls: [],
+  waits: [],
+  captions: [],
+  captionProblem: undefined,
+}
+
 export class PhoneClient {
   private ws: SocketLike | undefined
-  private pc: PeerLike | undefined
+  private sound: Sound | undefined
+  private trying: Sound | undefined
   private mic: MediaStream | undefined
-  private snap: PhoneSnapshot = { connected: false, calls: [], muted: false, captions: [] }
+  private snap: PhoneSnapshot = { connected: false, clockMs: 0, ...none }
   private captionCount = 0
   private listeners = new Set<() => void>()
+  private waiting = new Map<number, Waiting>()
+  private online = new Set<(back: boolean) => void>()
+  private req = 0
+  private dialling = 0
   private attempt = 0
   private timer: unknown
+  private restoring: unknown
+  private leaving: { call: string; ws: SocketLike | undefined } | undefined
   private closed = false
-  private checking: { pc: PeerLike; done: (r: SoundCheck) => void } | undefined
+  private checking = false
 
   private url: string
   private deps: PhoneDeps
@@ -224,110 +204,258 @@ export class PhoneClient {
   stop() {
     this.closed = true
     this.deps.clearTimeout(this.timer)
-    this.endMedia()
-    this.checking?.done("offline")
+    this.deps.clearTimeout(this.restoring)
+    this.endSound()
     this.ws?.close()
-    this.ws = undefined
+    this.gone()
+    this.back(false)
+  }
+
+  /** Calls ring in this tab again after another one with the same id took over. */
+  comeBack() {
+    if (this.closed || this.ws) return
+    this.set({ stopped: undefined })
+    this.connect()
   }
 
   private connect() {
     const ws = this.deps.socket(this.url)
     this.ws = ws
     ws.listen({
-      open: () => {
-        this.attempt = 0
-        this.set({ connected: true, error: undefined })
-      },
+      open: () => ws.send(JSON.stringify({ type: "hello", v: CALL_VERSION, id: this.deps.id })),
       message: (data) => {
-        if (typeof data === "string") void this.receive(data)
+        if (this.ws === ws && typeof data === "string") this.receive(readServerMessage(data))
       },
-      close: () => {
+      close: (code) => {
         if (this.ws !== ws) return
-        this.ws = undefined
-        this.endMedia()
-        this.checking?.done("offline")
-        this.set({ connected: false, calls: [], pending: undefined, captions: [], captionProblem: undefined })
+        this.gone()
         if (this.closed) return
-        this.timer = this.deps.setTimeout(() => this.connect(), reconnectDelay(this.attempt++))
+        if (returns(code)) {
+          const kept = this.snap.calls.filter((c) => c.id === this.sound?.call || c.by?.you)
+          this.set({ connected: false, calls: kept, waits: [] })
+          this.timer = this.deps.setTimeout(() => this.connect(), reconnectDelay(this.attempt++))
+          return
+        }
+        const why = { [closeCodes.replaced]: "replaced", [closeCodes.version]: "version" } as const
+        this.endSound()
+        this.set({
+          connected: false,
+          ...none,
+          stopped: code === closeCodes.signedOut ? undefined : (why[code] ?? "failed"),
+        })
+        this.back(false)
       },
     })
   }
 
-  private send(m: PhoneIn): boolean {
-    if (!this.ws || this.ws.readyState !== 1) return false
-    this.ws.send(JSON.stringify(m))
-    return true
+  private gone() {
+    this.ws = undefined
+    const cut = [...this.waiting.values()]
+    this.waiting.clear()
+    for (const w of cut) w.done({ ok: false, code: "offline" })
   }
 
-  private async receive(text: string) {
-    const m = parsePhoneMessage(text)
-    if (!m) return
-    switch (m.type) {
-      case "state": {
-        this.set({ calls: m.calls })
-        if (!myCall(m.calls) && !this.snap.pending) this.endMedia()
+  private back(ok: boolean) {
+    const all = [...this.online]
+    this.online.clear()
+    for (const f of all) f(ok)
+  }
+
+  private whenBack(ms: number): Promise<boolean> {
+    if (this.snap.connected) return Promise.resolve(true)
+    if (this.closed || this.snap.stopped || ms <= 0) return Promise.resolve(false)
+    return new Promise((resolve) => {
+      const t = this.deps.setTimeout(() => {
+        this.online.delete(done)
+        resolve(false)
+      }, ms)
+      const done = (ok: boolean) => {
+        this.deps.clearTimeout(t)
+        resolve(ok)
+      }
+      this.online.add(done)
+    })
+  }
+
+  private ask(message: { type: string } & Record<string, unknown>, sound?: Sound): Promise<Reply> {
+    const ws = this.ws
+    if (!ws || ws.readyState !== 1 || !this.snap.connected) return Promise.resolve({ ok: false, code: "offline" })
+    const req = ++this.req
+    return new Promise((done) => {
+      this.waiting.set(req, { done, sound })
+      ws.send(JSON.stringify({ ...message, req }))
+    })
+  }
+
+  private tell(message: { type: string } & Record<string, unknown>) {
+    void this.ask(message).then((r) => {
+      if (!r.ok && r.code !== "gone" && r.code !== "replaced") this.set({ error: r.code })
+    })
+  }
+
+  private answered(req: number, r: Reply) {
+    const w = this.waiting.get(req)
+    this.waiting.delete(req)
+    w?.done(r)
+  }
+
+  private receive(m: ServerMessage | undefined) {
+    switch (m?.type) {
+      case "welcome":
+        this.attempt = 0
+        this.set({ connected: true, error: undefined, stopped: undefined, clockMs: m.time - this.deps.now() })
+        this.back(true)
+        return
+      case "state":
+        this.see(m.calls, m.waits)
+        return
+      case "media": {
+        const { req, call, sdp } = m
+        const sound = this.waiting.get(req)?.sound
+        if (!sound) return
+        sound.call = call
+        sound.pc
+          .setRemoteDescription({ type: "answer", sdp })
+          .catch(() => this.answered(req, { ok: false, code: "sound" }))
         return
       }
-      case "checked":
-        this.checking?.done(m.code === "ok" || m.code === "failed" ? m.code : "media")
+      case "ok":
+        this.answered(m.req, { ok: true })
         return
-      case "answer":
-        if (m.call === CHECK_CALL) {
-          await this.checking?.pc
-            .setRemoteDescription({ type: "answer", sdp: m.sdp })
-            .catch(() => this.checking?.done("media"))
-          return
-        }
-        if (!this.pc) return
-        try {
-          await this.pc.setRemoteDescription({ type: "answer", sdp: m.sdp })
-          this.set({ pending: undefined })
-        } catch {
-          this.fail("media")
-        }
+      case "error":
+        this.answered(m.req, { ok: false, code: m.code, reason: m.reason })
         return
       case "caption":
         if (m.text) {
-          const c = { id: `k${++this.captionCount}`, call: m.call, text: m.text, at: Date.now() }
+          const c = { id: `k${++this.captionCount}`, call: m.call, text: m.text, at: this.deps.now() }
           this.set({ captions: withCaption(this.snap.captions, c, this.snap.calls), captionProblem: undefined })
         } else if (m.code) this.set({ captionProblem: { call: m.call, code: m.code } })
-        return
-      case "error":
-        if (this.snap.pending) this.fail(m.code)
-        else this.set({ error: m.code })
     }
   }
 
-  private fail(code: string) {
-    this.endMedia()
-    this.set({ pending: undefined, error: code })
+  private see(calls: Call[], waits: OpenWait[]) {
+    this.set({ calls, waits })
+    const mine = myCall(calls)
+    for (const t of this.mic?.getAudioTracks() ?? []) t.enabled = !mine?.muted
+    const c = calls.find((x) => x.id === this.sound?.call)
+    if (this.sound && !(c && c.state !== "ended" && (c.by?.you || (this.sound.hears && c.by?.kind !== "device"))))
+      this.endSound()
+    if (this.snap.silent && mine?.id !== this.snap.silent) this.set({ silent: undefined })
+    if (this.leaving && this.leaving.call !== mine?.id) this.leaving = undefined
+    if (this.leaving && this.leaving.ws !== this.ws) this.leave(this.leaving.call)
+    this.restore()
   }
 
-  private endMedia() {
-    this.pc?.close()
-    this.pc = undefined
+  /** Connects the sound of the own call again after a reload, a lost connection or lost sound. */
+  private restore() {
+    const c = myCall(this.snap.calls)
+    if (!c || !this.snap.connected || this.snap.pending || this.closed) return
+    if (!c.may.includes("media") || c.id === this.leaving?.call || c.id === this.snap.silent) return
+    if (this.sound?.call === c.id && !this.sound.broken && c.state !== "reconnecting") return
+    void this.reconnect(c.id)
+  }
+
+  async reconnect(call: string): Promise<void> {
+    this.set({ silent: undefined })
+    const r = await this.connectSound("media", (sdp) => ({ type: "media", call, sdp }))
+    if (r.ok || r.code === "replaced" || r.code === "gone" || r.code === "taken") return
+    if (r.code === "microphone") {
+      this.set({ silent: call, error: "microphone" })
+      return
+    }
+    this.deps.clearTimeout(this.restoring)
+    this.restoring = this.deps.setTimeout(() => this.restore(), RESTORE_MS)
+  }
+
+  private endTrying() {
+    if (!this.trying) return
+    this.trying.pc.close()
+    this.trying = undefined
+    this.set({ pending: undefined })
+  }
+
+  private endSound() {
+    this.endTrying()
+    this.sound?.pc.close()
+    this.sound = undefined
+    this.releaseMicrophone()
+    this.deps.play(null)
+    if (this.snap.hearing) this.set({ hearing: undefined })
+  }
+
+  private releaseMicrophone() {
+    if ((this.sound && !this.sound.hears) || (this.trying && !this.trying.hears)) return
     for (const t of this.mic?.getTracks() ?? []) t.stop()
     this.mic = undefined
-    this.deps.play(null)
-    if (this.snap.muted) this.set({ muted: false })
   }
 
-  private async offer(): Promise<string | undefined> {
-    this.endMedia()
-    let mic: MediaStream
-    try {
-      mic = await this.deps.microphone()
-    } catch {
-      this.set({ pending: undefined, error: "microphone" })
-      return undefined
-    }
+  /** Sets up new sound for a request. The sound there is stays until the new one works. */
+  private async connectSound(
+    why: SoundFor,
+    message: (sdp: string) => { type: string } & Record<string, unknown>,
+  ): Promise<Reply> {
+    this.endTrying()
     const pc = this.deps.peer()
-    this.mic = mic
-    this.pc = pc
-    pc.ontrack = (ev) => this.deps.play(ev.streams[0] ?? null)
-    for (const t of mic.getAudioTracks()) pc.addTrack(t, mic)
-    const sdp = await this.gathered(pc)
-    return this.pc === pc ? sdp : undefined
+    const sound: Sound = { pc, stream: null, hears: why === "listen", broken: false }
+    this.trying = sound
+    this.set({ pending: why, error: undefined })
+    pc.ontrack = (ev) => {
+      sound.stream = ev.streams[0] ?? null
+      if (this.sound === sound) this.deps.play(sound.stream)
+    }
+    pc.onstate = (state) => {
+      if (state !== "failed") return
+      sound.broken = true
+      if (this.sound !== sound) return
+      if (sound.hears) this.endSound()
+      else this.restore()
+    }
+    const r = await this.offer(sound, message)
+    if (this.trying !== sound) {
+      pc.close()
+      return { ok: false, code: "replaced" }
+    }
+    this.trying = undefined
+    if (r.ok) {
+      this.sound?.pc.close()
+      this.sound = sound
+      this.deps.play(sound.stream)
+      this.releaseMicrophone()
+      const muted = myCall(this.snap.calls)?.muted === true
+      for (const t of this.mic?.getAudioTracks() ?? []) t.enabled = !muted
+      this.set({ pending: undefined, hearing: sound.hears ? sound.call : undefined })
+      return r
+    }
+    pc.close()
+    this.releaseMicrophone()
+    this.set({ pending: undefined })
+    return r
+  }
+
+  private async offer(
+    sound: Sound,
+    message: (sdp: string) => { type: string } & Record<string, unknown>,
+  ): Promise<Reply> {
+    if (!sound.hears) {
+      try {
+        const mic = this.mic ?? (await this.deps.microphone())
+        if (this.trying !== sound) {
+          if (mic !== this.mic) for (const t of mic.getTracks()) t.stop()
+          return { ok: false, code: "replaced" }
+        }
+        this.mic = mic
+        for (const t of mic.getAudioTracks()) sound.pc.addTrack(t, mic)
+      } catch {
+        return { ok: false, code: "microphone" }
+      }
+    }
+    try {
+      const sdp = await this.gathered(sound.pc)
+      if (!sdp || this.trying !== sound) return { ok: false, code: "sound" }
+      return await this.ask(message(sdp), sound)
+    } catch {
+      return { ok: false, code: "sound" }
+    }
   }
 
   private async gathered(pc: PeerLike): Promise<string | undefined> {
@@ -349,76 +477,136 @@ export class PhoneClient {
   /** Sets up sound with the server without a call or the microphone, and says whether it got through. */
   async check(): Promise<SoundCheck> {
     if (this.checking) return "offline"
+    this.checking = true
     const pc = this.deps.peer()
     let timer: unknown
-    const result = new Promise<SoundCheck>((resolve) => {
-      this.checking = { pc, done: resolve }
-      timer = this.deps.setTimeout(() => resolve("offline"), CHECK_TIMEOUT_MS)
-    })
     try {
       const sdp = await this.gathered(pc)
-      if (!sdp || !this.send({ type: "check", sdp })) return "offline"
+      if (!sdp) return "offline"
+      const got = await this.deps.check(sdp)
+      if (typeof got === "string") return got
+      const result = new Promise<SoundCheck>((resolve) => {
+        pc.onstate = (state) => {
+          if (state === "connected") resolve("ok")
+          if (state === "failed") resolve("media")
+        }
+        timer = this.deps.setTimeout(() => resolve("media"), CHECK_TIMEOUT_MS)
+      })
+      await pc.setRemoteDescription({ type: "answer", sdp: got.sdp })
       return await result
     } catch {
       return "offline"
     } finally {
       this.deps.clearTimeout(timer)
-      this.checking = undefined
+      this.checking = false
       pc.close()
     }
   }
 
-  async dial(line: string, to: string): Promise<boolean> {
-    if (this.snap.pending || myCall(this.snap.calls)) return false
-    this.set({ pending: "dial", error: undefined })
-    const sdp = await this.offer()
-    if (!sdp) return false
-    if (!this.send({ type: "dial", line, to, sdp })) {
-      this.fail("offline")
-      return false
-    }
-    return true
+  private failed(r: Reply): boolean {
+    if (!r.ok && r.code !== "replaced") this.set({ error: r.code })
+    return r.ok
   }
 
-  async answer(call: string): Promise<boolean> {
-    if (this.snap.pending || myCall(this.snap.calls)) return false
-    this.set({ pending: "answer", error: undefined })
-    const sdp = await this.offer()
-    if (!sdp) return false
-    if (!this.send({ type: "answer", call, sdp })) {
-      this.fail("offline")
-      return false
+  async dial(line: string, to: string, confirmed?: ConfirmReason): Promise<boolean> {
+    if (this.snap.pending) return false
+    const why = !this.snap.connected ? "offline" : myCall(this.snap.calls) || this.snap.hearing ? "busy" : undefined
+    this.set({ confirm: undefined, error: why })
+    if (why) return false
+    const mine = ++this.dialling
+    const key = randomId()
+    const until = this.deps.now() + REPEAT_DIAL_MS
+    for (;;) {
+      const r = await this.connectSound("dial", (sdp) => ({ type: "dial", key, line, to, sdp, confirmed }))
+      if (!r.ok && r.code === "confirm" && r.reason) {
+        this.set({ confirm: { line, to, reason: r.reason } })
+        return false
+      }
+      if (r.ok || r.code !== "offline") return this.failed(r)
+      this.set({ pending: "dial" })
+      const back = await this.whenBack(until - this.deps.now())
+      if (mine !== this.dialling) return false
+      if (back) continue
+      this.set({ pending: undefined })
+      return this.failed(r)
     }
-    return true
+  }
+
+  confirmDial(yes: boolean): Promise<boolean> {
+    const c = this.snap.confirm
+    this.set({ confirm: undefined })
+    return c && yes ? this.dial(c.line, c.to, c.reason) : Promise.resolve(false)
+  }
+
+  /** Answers a call; one this tab already has or hears ends for it. */
+  async answer(call: string): Promise<boolean> {
+    if (this.snap.pending) return false
+    const end = myCall(this.snap.calls)?.id ?? this.snap.hearing
+    return this.failed(await this.connectSound("answer", (sdp) => ({ type: "answer", call, sdp, end })))
+  }
+
+  async take(call: string): Promise<boolean> {
+    if (this.snap.pending) return false
+    return this.failed(await this.connectSound("take", (sdp) => ({ type: "take", call, sdp })))
+  }
+
+  async listen(call: string): Promise<boolean> {
+    if (this.snap.pending) return false
+    return this.failed(await this.connectSound("listen", (sdp) => ({ type: "listen", call, sdp })))
+  }
+
+  stopListening() {
+    if (this.snap.hearing) this.endSound()
   }
 
   decline(call: string) {
-    this.send({ type: "decline", call })
+    this.tell({ type: "decline", call })
+  }
+
+  private leave(call: string) {
+    this.leaving = { call, ws: this.ws }
+    this.tell({ type: "hangup", call })
   }
 
   hangup(call: string) {
-    this.send({ type: "hangup", call })
-    this.endMedia()
-    this.set({ pending: undefined })
+    if (myCall(this.snap.calls)?.id === call) {
+      this.dialling++
+      this.leave(call)
+      this.endSound()
+      this.set({ pending: undefined })
+    } else this.tell({ type: "hangup", call })
   }
 
-  hold(call: string, held: boolean) {
-    this.send({ type: "hold", call, held })
+  hold(call: string, on: boolean) {
+    this.tell({ type: "hold", call, on })
+  }
+
+  mute(call: string, on: boolean) {
+    for (const t of this.mic?.getAudioTracks() ?? []) t.enabled = !on
+    this.tell({ type: "mute", call, on })
+  }
+
+  record(call: string, on: boolean) {
+    this.tell({ type: "record", call, on })
   }
 
   digit(call: string, digit: string) {
-    if (/^[0-9*#A-D]$/.test(digit)) this.send({ type: "dtmf", call, digit })
+    if (/^[0-9*#A-D]$/.test(digit)) this.tell({ type: "keys", call, keys: digit })
   }
 
-  say(call: string, text: string): boolean {
-    const words = text.trim()
-    if (!words || words.length > MAX_SAY) return false
-    return this.send({ type: "say", call, text: words })
-  }
-
-  mute(muted: boolean) {
-    for (const t of this.mic?.getAudioTracks() ?? []) t.enabled = !muted
-    this.set({ muted })
+  say(call: string, words: string): boolean {
+    const text = words.trim()
+    if (!text || text.length > MAX_SAY || !this.snap.connected) return false
+    void this.ask({ type: "say", call, text }).then((r) => {
+      if (r.ok) return
+      const codes: Partial<Record<string, PhoneProblem>> = {
+        unset: "speakUnset",
+        consent: "speakCloud",
+        failed: "speakFailed",
+      }
+      this.set({ error: codes[r.code] ?? (r.code === "replaced" ? "failed" : r.code) })
+    })
+    return true
   }
 
   clearError() {

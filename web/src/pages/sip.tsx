@@ -81,6 +81,7 @@ import type { SoundCheck } from "../lib/phone"
 import { usePhone } from "../shell/phone"
 import { CallHistory } from "./call-history"
 import { CallsToText } from "./call-transcript"
+import { WaitForCall } from "./call-waits"
 import {
   addressProblem,
   answerFromSwitch,
@@ -148,7 +149,6 @@ const laterReason = () => t("callsp.agents.later")
 const emptyCalls: CallsOverview = {
   trunks: [],
   routes: [],
-  live: [],
   missed: 0,
   unheard: 0,
   toText: false,
@@ -592,6 +592,7 @@ function CallsTab({
   const on = (key: string) => settings.value(key) === "true"
   return (
     <div className="grid max-w-220 min-w-0 content-start gap-5 px-5.5 pt-4 pb-8">
+      {voice.length > 0 && <WaitForCall lines={lines.filter((l) => voice.includes(l.id))} />}
       <div className="grid min-w-0 gap-1.5">
         <div className="overflow-hidden rounded-lg border border-border bg-surface">
           <CallHistory

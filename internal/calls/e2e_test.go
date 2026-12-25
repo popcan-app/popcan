@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	wire "github.com/popcan-app/contracts/calls"
+
 	"github.com/popcan-app/popcan/internal/audio"
 	"github.com/popcan-app/popcan/internal/secrets/memory"
 	"github.com/popcan-app/popcan/internal/store"
@@ -119,8 +121,8 @@ func (e *e2e) ringing(t *testing.T) string {
 	t.Helper()
 	var id string
 	eventuallyE2E(t, "ringing call", func() bool {
-		for _, c := range e.svc.Live(nil) {
-			if c.Direction == "in" && c.Status == "ringing" {
+		for _, c := range e.svc.calls() {
+			if c.State == wire.Ringing {
 				id = c.ID
 				return true
 			}
@@ -271,16 +273,10 @@ func TestE2EPanelAnswers(t *testing.T) {
 
 func panelAnswers(t *testing.T, e *e2e) {
 	t.Helper()
-	p, err := e.svc.Attach()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer e.svc.Detach(p)
+	h := e.svc.hand(t)
 	out := e.call(t, voicetest.Call{From: callerNum, To: ourNumber})
 	id := e.ringing(t)
-	if err := e.svc.Claim(within(t), p, id, "offer"); err != nil {
-		t.Fatal(err)
-	}
+	h.answer(t, id)
 	var browser *pipeLeg
 	select {
 	case browser = <-e.soft.legs:
@@ -293,9 +289,7 @@ func panelAnswers(t *testing.T, e *e2e) {
 	}
 	carriesE2E(t, "provider to browser", far, voice.PCMA, browser, voice.PCMU)
 	carriesE2E(t, "browser to provider", browser, voice.PCMU, far, voice.PCMA)
-	if err := e.svc.Digit(p, id, '5'); err != nil {
-		t.Fatal(err)
-	}
+	h.wants(t, wire.Keys{Req: 9, Call: id, Keys: "5"})
 	digit(t, far.DTMF(), '5')
 	if err := far.Hangup(within(t)); err != nil {
 		t.Fatal(err)
@@ -311,15 +305,8 @@ func TestE2EPanelDials(t *testing.T) {
 	e := newE2E(t, false)
 	panelDials(t, e)
 
-	p, err := e.svc.Attach()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer e.svc.Detach(p)
-	id, err := e.svc.Dial(within(t), p, e.trunk.Line, "+15550100", "offer")
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := e.svc.hand(t)
+	id := h.dial(t, e.trunk.Line, "+15550100")
 	in, err := e.prov.NextDial(within(t))
 	if err != nil {
 		t.Fatal(err)
@@ -332,15 +319,8 @@ func TestE2EPanelDials(t *testing.T) {
 
 func panelDials(t *testing.T, e *e2e) {
 	t.Helper()
-	p, err := e.svc.Attach()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer e.svc.Detach(p)
-	id, err := e.svc.Dial(within(t), p, e.trunk.Line, "+1 555 0142", "offer")
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := e.svc.hand(t)
+	id := h.dial(t, e.trunk.Line, "+1 555 0142")
 	var browser *pipeLeg
 	select {
 	case browser = <-e.soft.legs:
@@ -359,14 +339,11 @@ func panelDials(t *testing.T, e *e2e) {
 		t.Fatal(err)
 	}
 	eventuallyE2E(t, "active call", func() bool {
-		ls := e.svc.Live(p)
-		return len(ls) == 1 && ls[0].Status == "active"
+		return len(e.svc.calls()) == 1 && e.svc.calls()[0].State == wire.Active
 	})
 	carriesE2E(t, "provider to browser", far, voice.PCMU, browser, voice.PCMU)
 	carriesE2E(t, "browser to provider", browser, voice.PCMU, far, voice.PCMU)
-	if err := e.svc.Hangup(p, id); err != nil {
-		t.Fatal(err)
-	}
+	h.wants(t, wire.Hangup{Req: 9, Call: id})
 	closed(t, "provider leg", far.Done())
 	if r := e.row(t, id, "completed"); r.Direction != "out" || r.Peer != callerNum {
 		t.Fatalf("%+v", r)
@@ -397,7 +374,7 @@ func TestE2EBlocked(t *testing.T) {
 			t.Errorf("%s: %+v", c.name, r)
 		}
 	}
-	if live := e.svc.Live(nil); len(live) != 0 {
+	if live := e.svc.calls(); len(live) != 0 {
 		t.Fatalf("blocked calls rang: %+v", live)
 	}
 }

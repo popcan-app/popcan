@@ -82,7 +82,10 @@ func (s *Service) untilOver(ctx context.Context, c *liveCall, far voice.Leg, don
 	defer longest.Stop()
 	look := time.NewTicker(s.idleCall / 10)
 	defer look.Stop()
-	var away <-chan time.Time
+	var away, unheard <-chan time.Time
+	if s.heldByWait(c) {
+		unheard = time.After(s.waitCall)
+	}
 	for {
 		select {
 		case <-c.hangup:
@@ -105,6 +108,10 @@ func (s *Service) untilOver(ctx context.Context, c *liveCall, far voice.Leg, don
 			away = nil
 			if s.isAway(c, true) {
 				return wire.EndLost
+			}
+		case <-unheard:
+			if s.heldByWait(c) {
+				return wire.EndLimit
 			}
 		case <-look.C:
 			last := min(c.nearAt.Load(), c.farAt.Load())
@@ -175,7 +182,7 @@ func (c *liveCall) setEar(device string, leg voice.PanelLeg) (old voice.PanelLeg
 	return old
 }
 
-// nearLost runs when the sound of the owner's side ends by itself: a device may come back, for a panel the call is over.
+// nearLost runs when the sound of the owner's side ends by itself: its device may come back.
 func (s *Service) nearLost(ctx context.Context, c *liveCall, leg voice.Leg) {
 	_ = leg.Hangup(context.WithoutCancel(ctx))
 	s.mu.Lock()
@@ -185,14 +192,9 @@ func (s *Service) nearLost(ctx context.Context, c *liveCall, leg voice.Leg) {
 		c.near = nil
 	}
 	c.legMu.Unlock()
-	device := c.holder.kind == wire.ByDevice
 	switch {
 	case !current || c.isOver():
 		s.mu.Unlock()
-		return
-	case !device:
-		s.mu.Unlock()
-		c.end()
 		return
 	case c.status != "active":
 		s.mu.Unlock()

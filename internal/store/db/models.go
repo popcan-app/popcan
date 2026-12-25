@@ -1377,6 +1377,8 @@ type TelCall struct {
 	Peaks         string
 	Heard         int64
 	Reason        string
+	Wait          string
+	WaitAnswered  int64
 }
 
 type TelLine struct {

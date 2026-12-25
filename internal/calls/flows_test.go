@@ -65,7 +65,9 @@ func timeless(s wire.State) wire.State {
 func (r *replay) before(first wire.State) {
 	r.t.Helper()
 	r.e.svc.mu.Lock()
-	r.e.svc.waits = first.Waits
+	for _, w := range first.Waits {
+		r.e.svc.waits = append(r.e.svc.waits, &openWait{Wait: w})
+	}
 	r.e.svc.mu.Unlock()
 	for _, c := range first.Calls {
 		r.e.clock.Add(1)
@@ -83,11 +85,11 @@ func (r *replay) before(first wire.State) {
 			}()
 			continue
 		}
-		seen := len(r.e.svc.Live(nil))
+		seen := len(r.e.svc.calls())
 		r.e.phone.in <- newOffer(r.e.svc.phone.Registrations()[0].Account, caller("+14155550123"), "x")
-		waitFor(r.t, "the call", func() bool { return len(r.e.svc.Live(nil)) == seen+1 })
-		for _, l := range r.e.svc.Live(nil) {
-			if l.Status == "ringing" {
+		waitFor(r.t, "the call", func() bool { return len(r.e.svc.calls()) == seen+1 })
+		for _, l := range r.e.svc.calls() {
+			if l.State == wire.Ringing {
 				r.learn(c.ID, l.ID)
 			}
 		}

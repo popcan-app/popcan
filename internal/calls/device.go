@@ -70,6 +70,14 @@ func (k *deviceConn) ok(req int64) { k.send(wire.OK{Req: req}) }
 
 func (k *deviceConn) fail(req int64, code wire.ErrorCode) { k.send(wire.Error{Req: req, Code: code}) }
 
+func (s *Service) broadcast() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, k := range s.devices {
+		k.changed()
+	}
+}
+
 func (k *deviceConn) changed() {
 	select {
 	case k.dirty <- struct{}{}:
@@ -98,6 +106,13 @@ func deviceName(agent string) string {
 	return browser + " on " + system
 }
 
+func hostOf(address string) string {
+	if host, _, err := net.SplitHostPort(address); err == nil {
+		return host
+	}
+	return strings.Trim(address, "[]")
+}
+
 func (s *Service) serveDevice(w http.ResponseWriter, r *http.Request) {
 	if !ownerRequest(r) {
 		http.Error(w, "only the owner's own session can do this", http.StatusForbidden)
@@ -115,10 +130,7 @@ func (s *Service) serveDevice(w http.ResponseWriter, r *http.Request) {
 	ws.SetReadLimit(-1)
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
-	k := &deviceConn{s: s, name: deviceName(r.UserAgent()), host: strings.Trim(r.Host, "[]"), out: make(chan []byte, deviceQueue), dirty: make(chan struct{}, 1)}
-	if host, _, err := net.SplitHostPort(r.Host); err == nil {
-		k.host = host
-	}
+	k := &deviceConn{s: s, name: deviceName(r.UserAgent()), host: hostOf(r.Host), out: make(chan []byte, deviceQueue), dirty: make(chan struct{}, 1)}
 	var once sync.Once
 	closed := make(chan struct{})
 	k.shut = func(code int) {
@@ -209,7 +221,7 @@ func readDevice(ctx context.Context, ws *websocket.Conn) ([]byte, error) {
 	return b, nil
 }
 
-// write sends answers before the state they led to, and of the states only the newest.
+// write sends of the states only the newest.
 func (k *deviceConn) write(ctx context.Context, ws *websocket.Conn) {
 	put := func(b []byte) bool {
 		wctx, cancel := context.WithTimeout(ctx, deviceWrite)
@@ -225,16 +237,9 @@ func (k *deviceConn) write(ctx context.Context, ws *websocket.Conn) {
 				return
 			}
 		case <-k.dirty:
-			state, err := wire.Encode(k.s.stateFor(k.key))
-			for more := true; more; {
-				select {
-				case b := <-k.out:
-					if !put(b) {
-						return
-					}
-				default:
-					more = false
-				}
+			state, err, ok := k.newest(put)
+			if !ok {
+				return
 			}
 			if err != nil {
 				k.s.log.Warn("call state refused")
@@ -243,6 +248,23 @@ func (k *deviceConn) write(ctx context.Context, ws *websocket.Conn) {
 			if !put(state) {
 				return
 			}
+		}
+	}
+}
+
+// newest is the state after the answers that wait. An answer that came while the state was read is sent first and the
+// state is read again, so that no state from before an answer follows it.
+func (k *deviceConn) newest(put func([]byte) bool) (state []byte, err error, ok bool) {
+	for {
+		state, err = wire.Encode(k.s.stateFor(k.key))
+		sent := false
+		for len(k.out) > 0 {
+			if sent = true; !put(<-k.out) {
+				return nil, nil, false
+			}
+		}
+		if !sent {
+			return state, err, true
 		}
 	}
 }
@@ -655,7 +677,7 @@ func (s *Service) connected(ctx context.Context, k *deviceConn, req int64, c *li
 		go s.listen(ctx, c, k.key, leg)
 		return ""
 	}
-	c.holder, c.panel, c.by, c.until = k.holder(), nil, "panel", time.Time{}
+	c.holder, c.by, c.until = k.holder(), "panel", time.Time{}
 	if c.status == string(wire.Reconnecting) {
 		c.status = "active"
 	}
@@ -773,12 +795,12 @@ func (s *Service) dialFrom(ctx context.Context, k *deviceConn, m wire.Dial) {
 		k.fail(m.Req, wire.CodeFull)
 		return
 	}
-	go s.outboundFrom(ctx, c, voice.DialRequest{Account: tr.AccountID, To: n.to, From: line.Number})
+	go s.outbound(ctx, c, voice.DialRequest{Account: tr.AccountID, To: n.to, From: line.Number})
 	s.connect(ctx, k, m.Req, c, m.SDP, doDial)
 }
 
-// outboundFrom dials for a device once its sound works. The device may change its sound while the number rings.
-func (s *Service) outboundFrom(ctx context.Context, c *liveCall, req voice.DialRequest) {
+// outbound dials for a device once its sound works. The device may change its sound while the number rings.
+func (s *Service) outbound(ctx context.Context, c *liveCall, req voice.DialRequest) {
 	defer s.remove(c)
 	defer c.hangupNear(ctx)
 	defer s.recovered("outgoing call crashed", c.id)

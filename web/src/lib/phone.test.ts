@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test"
+import type { Call } from "./call-wire"
 import {
+  endedHere,
   myCall,
-  parsePhoneMessage,
+  otherCalls,
   PhoneClient,
   preferG711,
   reconnectDelay,
@@ -12,70 +14,43 @@ import {
   type SocketLike,
 } from "./phone"
 
-const call = {
-  id: "tc_1",
-  line: "tl_1",
-  peer: "+15550142",
-  direction: "in",
-  status: "ringing",
-  started: 1,
-  mine: false,
+const T0 = 1_798_156_800_000
+
+function call(patch: Record<string, unknown> = {}) {
+  return {
+    id: "tc_1",
+    source: { kind: "line", line: "tl_1" },
+    direction: "in",
+    number: "+14155550142",
+    state: "ringing",
+    started: T0,
+    recording: "off",
+    notice: "none",
+    may: ["answer", "decline"],
+    ...patch,
+  }
 }
 
-describe("parsePhoneMessage", () => {
-  test("reads captions of a call", () => {
-    expect(parsePhoneMessage(JSON.stringify({ type: "caption", call: "tc_1", text: "hi" }))).toEqual({
-      type: "caption",
-      call: "tc_1",
-      text: "hi",
-      code: undefined,
-    })
-    expect(parsePhoneMessage(JSON.stringify({ type: "caption", call: "tc_1" }))).toBeUndefined()
-    expect(parsePhoneMessage(JSON.stringify({ type: "caption", text: "hi" }))).toBeUndefined()
+const own = (patch: Record<string, unknown> = {}) =>
+  call({
+    state: "active",
+    answered: T0,
+    by: { kind: "device", you: true, name: "Chrome on macOS" },
+    may: ["hangup", "media", "hold", "mute", "keys", "say"],
+    ...patch,
   })
-
-  test("accepts state, answer and error", () => {
-    expect(parsePhoneMessage(JSON.stringify({ type: "state", calls: [call] }))).toEqual({
-      type: "state",
-      calls: [{ ...call, name: undefined, answered: undefined, by: undefined }] as never,
-    })
-    expect(parsePhoneMessage('{"type":"state"}')).toEqual({ type: "state", calls: [] })
-    expect(parsePhoneMessage('{"type":"answer","call":"tc_1","sdp":"v=0"}')).toEqual({
-      type: "answer",
-      call: "tc_1",
-      sdp: "v=0",
-    })
-    expect(parsePhoneMessage('{"type":"error","code":"busy"}')).toEqual({
-      type: "error",
-      code: "busy",
-      call: undefined,
-    })
-  })
-
-  test("refuses hostile or malformed messages", () => {
-    const bad = [
-      "",
-      "not json",
-      "null",
-      "[]",
-      '{"type":"unknown"}',
-      '{"type":"answer","call":"tc_1","sdp":""}',
-      JSON.stringify({ type: "answer", call: "x".repeat(65), sdp: "v=0" }),
-      JSON.stringify({ type: "state", calls: [{ ...call, direction: "sideways" }] }),
-      JSON.stringify({ type: "state", calls: [{ ...call, status: "<b>" }] }),
-      JSON.stringify({ type: "state", calls: [{ ...call, name: "n".repeat(201) }] }),
-      JSON.stringify({ type: "state", calls: Array.from({ length: 33 }, () => call) }),
-      JSON.stringify({ type: "error", code: 5 }),
-    ]
-    for (const b of bad) expect(parsePhoneMessage(b)).toBeUndefined()
-  })
-})
 
 test("call pickers", () => {
-  const mine = { ...call, id: "tc_2", status: "active", mine: true } as never
-  expect(ringingCall([call as never])?.id).toBe("tc_1")
-  expect(myCall([call as never, mine])?.id).toBe("tc_2")
-  expect(myCall([call as never])).toBeUndefined()
+  const ringing = call() as unknown as Call
+  const waited = call({ id: "tc_3", wait: "cw_1" }) as unknown as Call
+  const mine = own({ id: "tc_2" }) as unknown as Call
+  const ended = own({ id: "tc_4", state: "ended" }) as unknown as Call
+  expect(ringingCall([waited, ringing])?.id).toBe("tc_1")
+  expect(ringingCall([waited])).toBeUndefined()
+  expect(myCall([ringing, ended, mine])?.id).toBe("tc_2")
+  expect(myCall([ringing, ended])).toBeUndefined()
+  expect(otherCalls([ringing, waited, mine, ended]).map((c) => c.id)).toEqual(["tc_1", "tc_3"])
+  expect(endedHere([ringing, mine, ended]).map((c) => c.id)).toEqual(["tc_4"])
 })
 
 test("reconnect backs off and caps", () => {
@@ -94,26 +69,44 @@ test("preferG711 keeps only G.711 and DTMF, PCMU first", () => {
   expect(got.map((c) => c.mimeType)).toEqual(["audio/PCMU", "audio/PCMA", "audio/telephone-event"])
 })
 
+type Message = Record<string, unknown> & { type: string; req?: number }
+
 class FakeSocket implements SocketLike {
   readyState = 0
-  sent: unknown[] = []
+  sent: Message[] = []
   h: SocketHandlers | undefined
   listen(h: SocketHandlers) {
     this.h = h
   }
   send(data: string) {
-    this.sent.push(JSON.parse(data))
+    this.sent.push(JSON.parse(data) as Message)
   }
   close() {
+    this.drop(1000)
+  }
+  drop(code: number) {
     this.readyState = 3
-    this.h?.close()
+    this.h?.close(code)
   }
   open() {
     this.readyState = 1
     this.h?.open()
+    this.push({ type: "welcome", v: 1, time: T0, limits: { returnMs: 20000, soundMs: 8000 } })
   }
   push(m: unknown) {
     this.h?.message(JSON.stringify(m))
+  }
+  state(calls: unknown[], waits: unknown[] = []) {
+    this.push({ type: "state", calls, waits })
+  }
+  last(): Message {
+    return this.sent.at(-1)!
+  }
+  ok() {
+    this.push({ type: "ok", req: this.last().req })
+  }
+  fail(code: string, reason?: string) {
+    this.push({ type: "error", req: this.last().req, code, reason })
   }
 }
 
@@ -122,10 +115,12 @@ class FakePeer implements PeerLike {
   iceGatheringState = "new"
   remote: string | undefined
   closed = false
+  tracks = 0
   onicegatheringstatechange: (() => void) | null = null
+  onstate: ((state: string) => void) | null = null
   ontrack: ((ev: { streams: readonly MediaStream[] }) => void) | null = null
   addTrack() {
-    return undefined
+    this.tracks++
   }
   async createOffer() {
     return { type: "offer", sdp: "v=0 offer" }
@@ -145,11 +140,14 @@ class FakePeer implements PeerLike {
   }
 }
 
-function setup(micFails = false) {
+function setup(o: { mic?: boolean; check?: PhoneDeps["check"] } = {}) {
   const sockets: FakeSocket[] = []
   const peers: FakePeer[] = []
-  const timers: (() => void)[] = []
+  const timers = new Map<number, { f: () => void; ms: number }>()
+  const allowed = { mic: o.mic ?? true }
+  let next = 0
   let stopped = 0
+  let now = T0
   const track = {
     enabled: true,
     stop: () => {
@@ -158,6 +156,7 @@ function setup(micFails = false) {
   }
   const stream = { getTracks: () => [track], getAudioTracks: () => [track] } as unknown as MediaStream
   const deps: PhoneDeps = {
+    id: "0123456789abcdef",
     socket: () => {
       const s = new FakeSocket()
       sockets.push(s)
@@ -168,136 +167,303 @@ function setup(micFails = false) {
       peers.push(p)
       return p
     },
-    microphone: () => (micFails ? Promise.reject(new Error("denied")) : Promise.resolve(stream)),
+    microphone: () => (allowed.mic ? Promise.resolve(stream) : Promise.reject(new Error("denied"))),
     play: () => {},
-    setTimeout: (f) => {
-      timers.push(f)
-      return timers.length
+    check: o.check ?? (() => Promise.resolve({ sdp: "v=0 answer" })),
+    now: () => now,
+    setTimeout: (f, ms) => {
+      timers.set(++next, { f, ms })
+      return next
     },
-    clearTimeout: () => {},
+    clearTimeout: (t) => void timers.delete(t as number),
   }
-  const c = new PhoneClient("ws://x/api/v1/calls/live", deps)
+  const fire = (ms: number) => {
+    for (const [id, t] of timers)
+      if (t.ms === ms) {
+        timers.delete(id)
+        t.f()
+      }
+  }
+  const c = new PhoneClient("ws://x/api/v1/calls/device", deps)
   c.start()
-  sockets[0]?.open()
-  return { c, sockets, peers, timers, track, stopped: () => stopped }
+  sockets[0]!.open()
+  return {
+    c,
+    ws: () => sockets.at(-1)!,
+    sockets,
+    peers,
+    timers,
+    fire,
+    track,
+    allowed,
+    stopped: () => stopped,
+    pass: (ms: number) => (now += ms),
+  }
 }
 
 const flush = () => new Promise((r) => setTimeout(r, 0))
 
+async function talking() {
+  const e = setup()
+  e.ws().state([call()])
+  const done = e.c.answer("tc_1")
+  await flush()
+  const req = e.ws().last().req
+  e.ws().push({ type: "media", req, call: "tc_1", sdp: "v=0 answer" })
+  e.ws().state([own()])
+  e.ws().push({ type: "ok", req })
+  expect(await done).toBe(true)
+  return e
+}
+
 describe("PhoneClient", () => {
-  test("dials with a gathered offer and applies the answer", async () => {
+  test("says hello with the tab's id", () => {
     const e = setup()
-    const ws = e.sockets[0]!
-    expect(await e.c.dial("tl_1", "+15550142")).toBe(true)
-    expect(ws.sent).toEqual([{ type: "dial", line: "tl_1", to: "+15550142", sdp: "v=0 offer" }])
-    ws.push({ type: "answer", call: "tc_9", sdp: "v=0 answer" })
+    expect(e.ws().sent).toEqual([{ type: "hello", v: 1, id: "0123456789abcdef" }])
+    expect(e.c.snapshot().connected).toBe(true)
+  })
+
+  test("dials with a gathered offer, applies the answer and ends with the call", async () => {
+    const e = setup()
+    const done = e.c.dial("tl_1", "+14155550142")
     await flush()
+    const sent = e.ws().last()
+    expect(sent).toMatchObject({ type: "dial", line: "tl_1", to: "+14155550142", sdp: "v=0 offer" })
+    expect(String(sent["key"]).length).toBe(32)
+    expect(e.c.snapshot().pending).toBe("dial")
+    e.ws().push({ type: "media", req: sent.req, call: "tc_9", sdp: "v=0 answer" })
+    e.ws().state([own({ id: "tc_9", direction: "out" })])
+    e.ws().push({ type: "ok", req: sent.req })
+    expect(await done).toBe(true)
     expect(e.peers[0]!.remote).toBe("v=0 answer")
     expect(e.c.snapshot().pending).toBeUndefined()
-    ws.push({ type: "state", calls: [{ ...call, id: "tc_9", direction: "out", status: "active", mine: true }] })
-    e.c.mute(true)
+    e.c.mute("tc_9", true)
     expect(e.track.enabled).toBe(false)
+    expect(e.ws().last()).toMatchObject({ type: "mute", call: "tc_9", on: true })
     e.c.digit("tc_9", "5")
     e.c.digit("tc_9", "x")
-    expect(ws.sent.at(-1)).toEqual({ type: "dtmf", call: "tc_9", digit: "5" })
-    expect(await e.c.dial("tl_1", "+15550100")).toBe(false)
-    ws.push({ type: "state", calls: [] })
+    expect(e.ws().last()).toMatchObject({ type: "keys", call: "tc_9", keys: "5" })
+    expect(await e.c.dial("tl_1", "+14155550100")).toBe(false)
+    expect(e.c.snapshot().error).toBe("busy")
+    e.ws().state([])
     expect(e.peers[0]!.closed).toBe(true)
     expect(e.stopped()).toBe(1)
   })
 
-  test("answers a ringing call", async () => {
+  test("a dial cut off by the connection is repeated with the same key, but not after a minute", async () => {
     const e = setup()
-    const ws = e.sockets[0]!
-    ws.push({ type: "state", calls: [call] })
-    expect(e.c.snapshot().calls).toHaveLength(1)
-    expect(await e.c.answer("tc_1")).toBe(true)
-    expect(ws.sent[0]).toEqual({ type: "answer", call: "tc_1", sdp: "v=0 offer" })
-    ws.push({ type: "error", call: "tc_1", code: "taken" })
+    const done = e.c.dial("tl_1", "+14155550142")
     await flush()
+    const key = e.ws().last()["key"]
+    e.ws().drop(1006)
+    await flush()
+    e.fire(1000)
+    e.ws().open()
+    await flush()
+    expect(e.ws().last()).toMatchObject({ type: "dial", key })
+    e.ws().drop(1006)
+    await flush()
+    e.pass(61_000)
+    e.fire(60_000)
+    expect(await done).toBe(false)
+    expect(e.c.snapshot()).toMatchObject({ error: "offline", pending: undefined })
+  })
+
+  test("a costly number is dialled only after the owner's yes", async () => {
+    const e = setup()
+    const first = e.c.dial("tl_1", "+19005550142")
+    await flush()
+    e.ws().fail("confirm", "premium")
+    expect(await first).toBe(false)
+    expect(e.c.snapshot().confirm).toEqual({ line: "tl_1", to: "+19005550142", reason: "premium" })
+    expect(await e.c.confirmDial(false)).toBe(false)
+    expect(e.ws().sent.filter((m) => m.type === "dial")).toHaveLength(1)
+    const again = e.c.dial("tl_1", "+19005550142")
+    await flush()
+    e.ws().fail("confirm", "premium")
+    await again
+    void e.c.confirmDial(true)
+    await flush()
+    expect(e.ws().last()).toMatchObject({ type: "dial", confirmed: "premium" })
+  })
+
+  test("a call another device took says so and lets the microphone go", async () => {
+    const e = setup()
+    e.ws().state([call()])
+    const done = e.c.answer("tc_1")
+    await flush()
+    e.ws().fail("taken")
+    expect(await done).toBe(false)
     expect(e.c.snapshot().error).toBe("taken")
     expect(e.peers[0]!.closed).toBe(true)
+    expect(e.stopped()).toBe(1)
+  })
+
+  test("a second call is answered by ending the first", async () => {
+    const e = await talking()
+    e.ws().state([own(), call({ id: "tc_2" })])
+    void e.c.answer("tc_2")
+    await flush()
+    expect(e.ws().last()).toMatchObject({ type: "answer", call: "tc_2", end: "tc_1" })
+    expect(e.peers[0]!.closed).toBe(false)
+    e.ws().fail("gone")
+    await flush()
+    expect(e.peers[0]!.closed).toBe(false)
+    expect(e.stopped()).toBe(0)
   })
 
   test("reports a refused microphone", async () => {
-    const e = setup(true)
-    expect(await e.c.dial("tl_1", "+15550142")).toBe(false)
+    const e = setup({ mic: false })
+    expect(await e.c.dial("tl_1", "+14155550142")).toBe(false)
     expect(e.c.snapshot().error).toBe("microphone")
-    expect(e.sockets[0]!.sent).toHaveLength(0)
+    expect(e.ws().sent).toHaveLength(1)
   })
 
-  test("reconnects after the socket closes and drops calls", () => {
+  test("listens without the microphone and stops when a device takes the call", async () => {
+    const e = setup({ mic: false })
+    const waited = call({
+      wait: "cw_1",
+      number: undefined,
+      state: "active",
+      answered: T0,
+      by: { kind: "wait" },
+      may: ["listen", "take"],
+    })
+    e.ws().state([waited])
+    const done = e.c.listen("tc_1")
+    await flush()
+    const req = e.ws().last().req
+    e.ws().push({ type: "media", req, call: "tc_1", sdp: "v=0 answer" })
+    e.ws().push({ type: "ok", req })
+    expect(await done).toBe(true)
+    expect(e.c.snapshot().hearing).toBe("tc_1")
+    expect(e.peers[0]!.tracks).toBe(0)
+    e.ws().state([{ ...waited, by: { kind: "device", name: "Phone" } }])
+    expect(e.c.snapshot().hearing).toBeUndefined()
+    expect(e.peers[0]!.closed).toBe(true)
+  })
+
+  test("the sound comes back after a lost connection", async () => {
+    const e = await talking()
+    e.ws().drop(1006)
+    expect(e.c.snapshot().calls).toHaveLength(1)
+    expect(e.peers[0]!.closed).toBe(false)
+    e.fire(1000)
+    e.ws().open()
+    e.ws().state([own({ state: "reconnecting", until: T0 + 20_000 })])
+    await flush()
+    expect(e.ws().last()).toMatchObject({ type: "media", call: "tc_1" })
+    e.ws().ok()
+    await flush()
+    expect(e.peers[0]!.closed).toBe(true)
+    expect(e.peers[1]!.closed).toBe(false)
+  })
+
+  test("after a reload the sound waits for a press when the microphone is refused", async () => {
+    const e = setup({ mic: false })
+    e.ws().state([own()])
+    await flush()
+    expect(e.c.snapshot().silent).toBe("tc_1")
+    e.allowed.mic = true
+    void e.c.reconnect("tc_1")
+    await flush()
+    expect(e.ws().last()).toMatchObject({ type: "media", call: "tc_1" })
+  })
+
+  test("hanging up is said again after the connection was cut", async () => {
+    const e = await talking()
+    e.c.hangup("tc_1")
+    expect(e.ws().last()).toMatchObject({ type: "hangup", call: "tc_1" })
+    expect(e.stopped()).toBe(1)
+    e.ws().drop(1006)
+    e.fire(1000)
+    e.ws().open()
+    e.ws().state([own({ state: "reconnecting", until: T0 + 20_000 })])
+    await flush()
+    expect(e.ws().last()).toMatchObject({ type: "hangup", call: "tc_1" })
+    expect(e.ws().sent.some((m) => m.type === "media")).toBe(false)
+  })
+
+  test("a copy of the tab stops this one until it is asked back", () => {
     const e = setup()
-    e.sockets[0]!.push({ type: "state", calls: [call] })
-    e.sockets[0]!.close()
+    e.ws().state([call()])
+    e.ws().drop(4002)
+    expect(e.c.snapshot()).toMatchObject({ connected: false, stopped: "replaced", calls: [] })
+    expect(e.timers.size).toBe(0)
+    e.c.comeBack()
+    expect(e.sockets).toHaveLength(2)
+    e.ws().drop(4001)
+    expect(e.c.snapshot().stopped).toBe("version")
+    e.c.comeBack()
+    e.ws().drop(4003)
+    expect(e.c.snapshot().stopped).toBeUndefined()
+    expect(e.timers.size).toBe(0)
+  })
+
+  test("reconnects after the socket closes and drops calls that are not its own", () => {
+    const e = setup()
+    e.ws().state([call()])
+    e.ws().drop(1006)
     expect(e.c.snapshot()).toMatchObject({ connected: false, calls: [] })
-    e.timers[0]!()
+    e.fire(1000)
     expect(e.sockets).toHaveLength(2)
     e.c.stop()
-    expect(e.timers).toHaveLength(1)
+    expect(e.timers.size).toBe(0)
   })
 
-  test("keeps the captions of live calls and says typed text", async () => {
-    const e = setup()
-    const ws = e.sockets[0]!
-    ws.push({ type: "state", calls: [{ ...call, status: "active", mine: true }] })
+  test("keeps the captions of listed calls and says typed text", async () => {
+    const e = await talking()
+    const ws = e.ws()
     ws.push({ type: "caption", call: "tc_1", text: "please hold" })
-    await flush()
     expect(e.c.snapshot().captions.map((c) => c.text)).toEqual(["please hold"])
     ws.push({ type: "caption", call: "tc_1", code: "consent" })
-    await flush()
     expect(e.c.snapshot().captionProblem).toEqual({ call: "tc_1", code: "consent" })
     expect(e.c.say("tc_1", "  I will type  ")).toBe(true)
-    expect(ws.sent.at(-1)).toEqual({ type: "say", call: "tc_1", text: "I will type" })
+    expect(ws.last()).toMatchObject({ type: "say", call: "tc_1", text: "I will type" })
+    ws.fail("consent")
+    await flush()
+    expect(e.c.snapshot().error).toBe("speakCloud")
     expect(e.c.say("tc_1", " ")).toBe(false)
     expect(e.c.say("tc_1", "x".repeat(1001))).toBe(false)
-    ws.push({ type: "state", calls: [{ ...call, id: "tc_2" }] })
+    ws.state([call({ id: "tc_2" })])
     ws.push({ type: "caption", call: "tc_2", text: "hello" })
-    await flush()
     expect(e.c.snapshot().captions.map((c) => c.call)).toEqual(["tc_2"])
   })
 
   test("checks the sound without a call or the microphone", async () => {
-    const e = setup(true)
-    const ws = e.sockets[0]!
-    for (const [code, want] of [
-      ["ok", "ok"],
-      ["media", "media"],
-      ["failed", "failed"],
-      ["surprise", "media"],
+    const e = setup({ mic: false })
+    for (const [state, want] of [
+      ["connected", "ok"],
+      ["failed", "media"],
     ] as const) {
       const result = e.c.check()
       await flush()
       expect(await e.c.check()).toBe("offline")
-      expect(ws.sent.at(-1)).toEqual({ type: "check", sdp: "v=0 offer" })
       const pc = e.peers.at(-1)!
-      ws.push({ type: "answer", call: "check", sdp: "v=0 answer" })
-      await flush()
       expect(pc.remote).toBe("v=0 answer")
-      ws.push({ type: "checked", code })
+      pc.onstate?.(state)
       expect(await result).toBe(want)
       expect(pc.closed).toBe(true)
     }
+    const slow = e.c.check()
+    await flush()
+    e.fire(8000)
+    expect(await slow).toBe("media")
     expect(e.c.snapshot().error).toBeUndefined()
   })
 
-  test("a check ends with the connection or its time", async () => {
-    const e = setup()
-    const late = e.c.check()
-    await flush()
-    e.timers[0]!()
-    expect(await late).toBe("offline")
-    const cut = e.c.check()
-    await flush()
-    e.sockets[0]!.close()
-    expect(await cut).toBe("offline")
-    expect(await e.c.check()).toBe("offline")
+  test("a refused check says why", async () => {
+    for (const why of ["failed", "offline"] as const) {
+      const e = setup({ check: () => Promise.resolve(why) })
+      expect(await e.c.check()).toBe(why)
+      expect(e.peers[0]!.closed).toBe(true)
+    }
   })
 
   test("ignores garbage from the server", () => {
     const e = setup()
-    e.sockets[0]!.h?.message("{oops")
-    e.sockets[0]!.h?.message(42)
+    e.ws().h?.message("{oops")
+    e.ws().h?.message(42)
     expect(e.c.snapshot().calls).toEqual([])
   })
 })

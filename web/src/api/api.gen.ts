@@ -913,8 +913,27 @@ export type CallTranscript = {
   updated: number
 }
 
+export type CallWait = {
+  calls: WaitCall[]
+  for: "owner" | "agent"
+  from?: string
+  id: string
+  line: string
+  mode: "number" | "voice" | "unknown"
+  site?: string
+  /** Milliseconds since 1970 */
+  until: number
+}
+
+export type CallWaitList = {
+  items: CallWait[]
+}
+
+export type CallsWaitsCodeRequest = {
+  code: string
+}
+
 export type CallsOverview = {
-  live: LiveCall[]
   missed: number
   routes: CallRoute[]
   /** Recordings are turned into text */
@@ -3166,19 +3185,6 @@ export type LinkSupportRegion = {
   region: string
 }
 
-export type LiveCall = {
-  answered?: number
-  by?: string
-  direction: "in" | "out"
-  id: string
-  line: string
-  mine: boolean
-  name?: string
-  peer: string
-  started: number
-  status: "ringing" | "connecting" | "active" | "held" | "ended"
-}
-
 export type MailAccountsFoldersUpdateRequest = {
   folders: string[]
 }
@@ -4870,6 +4876,10 @@ export type Snapshot = {
   queue: Waiter[]
 }
 
+export type SoundOffer = {
+  sdp: string
+}
+
 export type Source = {
   checkedAt: number
   createdAt: number
@@ -5782,6 +5792,22 @@ export type VoiceStatus = {
   speak: VoiceSide
 }
 
+export type WaitCall = {
+  answered: boolean
+  at: number
+  call: string
+  /** Missing when the caller hides it */
+  number?: string
+}
+
+export type WaitInput = {
+  /** The number that will call, when it is known */
+  from?: string
+  line: string
+  /** Where the code is: in the caller's number, said by a voice, or not known */
+  mode: "number" | "voice" | "unknown"
+}
+
 export type WaitView = {
   heldBy: Holder[]
   keys: string[]
@@ -6640,6 +6666,11 @@ export function callsRoutesSet(params: { id: string }, body: CallRouteInput, opt
   return request<CallRoute>("PUT", `/api/v1/calls/routes/${encodeURIComponent(String(params.id))}`, undefined, body, options)
 }
 
+/** Answer a browser's sound without a call, so that it sees whether sound gets through */
+export function callsSoundCheck(body: SoundOffer, options?: RequestOptions): Promise<SoundOffer> {
+  return request<SoundOffer>("POST", `/api/v1/calls/sound-check`, undefined, body, options)
+}
+
 /** Turn a recording into text, or do it again */
 export function callsTranscribe(params: { id: string }, options?: RequestOptions): Promise<void> {
   return request<void>("POST", `/api/v1/calls/${encodeURIComponent(String(params.id))}/transcript`, undefined, undefined, options)
@@ -6663,6 +6694,26 @@ export function callsTrunksDelete(params: { id: string }, options?: RequestOptio
 /** Change a SIP account; an empty password keeps the stored one */
 export function callsTrunksUpdate(params: { id: string }, body: SipTrunkInput, options?: RequestOptions): Promise<SipTrunk> {
   return request<SipTrunk>("PUT", `/api/v1/calls/trunks/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+}
+
+/** End a wait for a call */
+export function callsWaitsClose(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/calls/waits/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Give the code you heard to the task that waits for it */
+export function callsWaitsCode(params: { id: string }, body: CallsWaitsCodeRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/calls/waits/${encodeURIComponent(String(params.id))}/code`, undefined, body, options)
+}
+
+/** Open waits for a call with a code, and the calls that came to them */
+export function callsWaitsList(options?: RequestOptions): Promise<CallWaitList> {
+  return request<CallWaitList>("GET", `/api/v1/calls/waits`, undefined, undefined, options)
+}
+
+/** Wait 10 minutes for a call with a code on a line */
+export function callsWaitsOpen(body: WaitInput, options?: RequestOptions): Promise<CallWait> {
+  return request<CallWait>("POST", `/api/v1/calls/waits`, undefined, body, options)
 }
 
 /** What a clean-up would remove now under the retention settings */

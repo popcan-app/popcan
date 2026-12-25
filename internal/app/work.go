@@ -58,6 +58,12 @@ func (a *App) wireWork(ctx context.Context) {
 			case <-t.C:
 			}
 			a.Works.Sweep()
+			if a.Surfaces.Calls != nil {
+				live := a.Works.List()
+				a.Surfaces.Calls.EndTaskWaits(func(wk string) bool {
+					return slices.ContainsFunc(live, func(v work.View) bool { return v.ID == wk })
+				})
+			}
 			if n++; n%120 == 1 {
 				_ = a.Traces.Prune(ctx, trace.Limits{
 					Keep:     time.Duration(a.Settings.Int(ctx, "traces.keepDays")) * 24 * time.Hour,

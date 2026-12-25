@@ -63,7 +63,6 @@ const (
 	MaxIdle    = 5 * time.Minute
 	lookupWait = 2 * time.Second
 	keyOrigin  = "server.origin"
-	maxPanels  = 8
 )
 
 type Settings interface {
@@ -92,9 +91,11 @@ type Options struct {
 	Written func(ctx context.Context, w Written)
 	// AgentsMay says whether the owner lets agents and skills read calls.
 	AgentsMay func(ctx context.Context) bool
-	Dir       string
-	Now       func() time.Time
-	Log       *slog.Logger
+	// WaitCode gets the codes of waits that a task opened.
+	WaitCode func(ctx context.Context, c WaitCode)
+	Dir      string
+	Now      func() time.Time
+	Log      *slog.Logger
 }
 
 type Service struct {
@@ -119,20 +120,23 @@ type Service struct {
 
 	written   func(ctx context.Context, w Written)
 	agentsMay func(ctx context.Context) bool
+	waitCode  func(ctx context.Context, c WaitCode)
 	kick      chan struct{}
 	job       job
 
-	mu     sync.Mutex
-	live   map[string]*liveCall
-	panels map[*Panel]struct{}
+	mu   sync.Mutex
+	live map[string]*liveCall
 	// past are ended calls devices still see, waits the open waits for a code.
 	past    []*liveCall
-	waits   []wire.Wait
+	waits   []*openWait
 	devices map[string]*deviceConn
 	sounds  map[string]*sounding
+	// check is the sound check under way.
+	check *soundCheck
 
 	dialMu                           sync.Mutex
 	soundWait, returnWait, endedKeep time.Duration
+	waitRing, waitCall               time.Duration
 
 	speakMu sync.Mutex
 	speaker Speaker
@@ -161,11 +165,15 @@ func New(o Options) *Service {
 	if o.AgentsMay == nil {
 		o.AgentsMay = func(context.Context) bool { return false }
 	}
+	if o.WaitCode == nil {
+		o.WaitCode = func(context.Context, WaitCode) {}
+	}
 	return &Service{
+		waitCode: o.WaitCode, waitRing: wire.WaitRing, waitCall: wire.MaxWaitCall,
 		written: o.Written, agentsMay: o.AgentsMay, kick: make(chan struct{}, 1),
 		st: o.Store, secrets: o.Secrets, phone: o.Phone, soft: o.Softphone, settings: o.Settings, names: o.Names, notify: o.Notify,
 		lookup: lookupHost, maxCall: MaxCall, idleCall: MaxIdle,
-		dir: o.Dir, now: o.Now, log: o.Log, live: map[string]*liveCall{}, panels: map[*Panel]struct{}{}, devices: map[string]*deviceConn{}, sounds: map[string]*sounding{},
+		dir: o.Dir, now: o.Now, log: o.Log, live: map[string]*liveCall{}, devices: map[string]*deviceConn{}, sounds: map[string]*sounding{},
 		soundWait: wire.SoundWait, returnWait: wire.ReturnWait, endedKeep: wire.EndedKeep,
 	}
 }
@@ -554,8 +562,6 @@ func (s *Service) resolve(ctx context.Context, host string) []netip.Addr {
 	return at[:min(len(at), 4)]
 }
 
-func (s *Service) reach(ctx context.Context, p *Panel) []netip.Addr { return s.reachFrom(ctx, p.host) }
-
 // reachFrom is where a browser may find the sound port: the address the owner set, else where the panel is opened.
 func (s *Service) reachFrom(ctx context.Context, panel string) []netip.Addr {
 	if host := strings.TrimSpace(s.setting(ctx, KeyPublic)); host != "" {
@@ -594,7 +600,6 @@ func (s *Service) Apply(ctx context.Context) {
 type CallsOverview struct {
 	Trunks  []SipTrunk  `json:"trunks"`
 	Routes  []CallRoute `json:"routes"`
-	Live    []LiveCall  `json:"live"`
 	Missed  int         `json:"missed"`
 	Unheard int         `json:"unheard"`
 	ToText  bool        `json:"toText" doc:"Recordings are turned into text"`
@@ -609,7 +614,6 @@ func (s *Service) CallsOverview(ctx context.Context) (CallsOverview, error) {
 	if out.Routes, err = s.Routes(ctx); err != nil {
 		return out, err
 	}
-	out.Live = s.Live(nil)
 	out.ToText = s.transcribing(ctx)
 	day := s.now().Add(-24 * time.Hour).Unix()
 	if n, err := s.st.Q.CallLogMissedSince(ctx, day); err == nil {

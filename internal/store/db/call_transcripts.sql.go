@@ -381,7 +381,7 @@ func (q *Queries) TranscriptTouch(ctx context.Context, arg TranscriptTouchParams
 }
 
 const transcriptUntold = `-- name: TranscriptUntold :many
-SELECT t.call_id, c.line_id, c.media FROM call_transcripts t JOIN tel_calls c ON c.id = t.call_id
+SELECT t.call_id, c.line_id, c.media, c.wait FROM call_transcripts t JOIN tel_calls c ON c.id = t.call_id
 WHERE t.state = 'done' AND t.told = 0 ORDER BY t.asked_at LIMIT 50
 `
 
@@ -389,6 +389,7 @@ type TranscriptUntoldRow struct {
 	CallID string
 	LineID string
 	Media  string
+	Wait   string
 }
 
 func (q *Queries) TranscriptUntold(ctx context.Context) ([]TranscriptUntoldRow, error) {
@@ -400,7 +401,12 @@ func (q *Queries) TranscriptUntold(ctx context.Context) ([]TranscriptUntoldRow, 
 	items := []TranscriptUntoldRow{}
 	for rows.Next() {
 		var i TranscriptUntoldRow
-		if err := rows.Scan(&i.CallID, &i.LineID, &i.Media); err != nil {
+		if err := rows.Scan(
+			&i.CallID,
+			&i.LineID,
+			&i.Media,
+			&i.Wait,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

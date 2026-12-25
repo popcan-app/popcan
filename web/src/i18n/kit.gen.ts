@@ -1424,9 +1424,6 @@ Object.assign(kit, {
   lineSettings: {
     number: t("ui.lineSettings.number"),
     label: t("ui.lineSettings.label"),
-    forwarding: t("ui.lineSettings.forwarding"),
-    forwardingDescription: t("ui.lineSettings.forwardingDescription"),
-    forwardTo: t("ui.lineSettings.forwardTo"),
     voicemail: t("ui.lineSettings.voicemail"),
     voicemailDescription: t("ui.lineSettings.voicemailDescription"),
     sms: t("ui.lineSettings.sms"),

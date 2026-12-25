@@ -3,7 +3,6 @@ package calls
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"os"
@@ -12,8 +11,6 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
-
-	"github.com/coder/websocket"
 
 	"github.com/popcan-app/popcan/internal/api/apitest"
 	"github.com/popcan-app/popcan/internal/audio"
@@ -104,7 +101,7 @@ func (e *env) waitStatus(t *testing.T, status string) db.TelCall {
 	t.Helper()
 	var c db.TelCall
 	waitFor(t, "status "+status, func() bool {
-		rows, _ := e.st.Q.CallLogPage(context.Background(), db.CallLogPageParams{Lim: 1})
+		rows, _ := e.st.Q.CallLogPage(context.Background(), db.CallLogPageParams{Lim: 1, Waited: 1})
 		if len(rows) == 0 {
 			return false
 		}
@@ -408,200 +405,6 @@ func TestShortVoicemailIsMissed(t *testing.T) {
 	}
 }
 
-func dialWS(t *testing.T, e *env) *websocket.Conn {
-	t.Helper()
-	url := "ws" + strings.TrimPrefix(e.a.Server.URL, "http") + "/api/v1/calls/live"
-	c, _, err := websocket.Dial(t.Context(), url, &websocket.DialOptions{HTTPHeader: http.Header{"Authorization": {"Bearer " + e.a.Token}}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = c.CloseNow() })
-	return c
-}
-
-func readUntil(t *testing.T, c *websocket.Conn, f func(PanelOut) bool) PanelOut {
-	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-	defer cancel()
-	for {
-		_, b, err := c.Read(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var m PanelOut
-		if err := json.Unmarshal(b, &m); err != nil {
-			t.Fatal(err)
-		}
-		if f(m) {
-			return m
-		}
-	}
-}
-
-func send(t *testing.T, c *websocket.Conn, m PanelIn) {
-	t.Helper()
-	b, _ := json.Marshal(m)
-	if err := c.Write(t.Context(), websocket.MessageText, b); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func ringing(m PanelOut) bool {
-	return m.Type == "state" && len(m.Calls) == 1 && m.Calls[0].Status == "ringing"
-}
-
-func TestPanelAnswersAndRecords(t *testing.T) {
-	t.Parallel()
-	e := setupHTTP(t)
-	e.svc.ringFor.Store(int64(5 * time.Second))
-	e.set.set(KeyRecord, "true")
-	tr := e.trunk(t, SipTrunkInput{})
-	ws := dialWS(t, e)
-	other := dialWS(t, e)
-	readUntil(t, ws, func(m PanelOut) bool { return m.Type == "state" })
-	o := newOffer(tr.ID, caller("+15550142"), "x")
-	e.phone.in <- o
-	st := readUntil(t, ws, ringing)
-	call := st.Calls[0]
-	if call.Name != "Mira Okafor" || call.Peer != "+15550142" || call.Mine {
-		t.Fatalf("%+v", call)
-	}
-	send(t, ws, PanelIn{Type: "answer", Call: call.ID, SDP: "offer-1"})
-	ans := readUntil(t, ws, func(m PanelOut) bool { return m.Type == "answer" })
-	if ans.SDP != "answer-for-offer-1" || ans.Call != call.ID {
-		t.Fatalf("%+v", ans)
-	}
-	readUntil(t, ws, func(m PanelOut) bool {
-		return m.Type == "state" && len(m.Calls) == 1 && m.Calls[0].Mine && m.Calls[0].Status == "active"
-	})
-
-	send(t, other, PanelIn{Type: "answer", Call: call.ID, SDP: "offer-2"})
-	if m := readUntil(t, other, func(m PanelOut) bool { return m.Type == "error" }); m.Code != "gone" && m.Code != "taken" {
-		t.Fatalf("second panel took the call: %+v", m)
-	}
-	send(t, other, PanelIn{Type: "hangup", Call: call.ID})
-	if m := readUntil(t, other, func(m PanelOut) bool { return m.Type == "error" }); m.Code != "taken" {
-		t.Fatalf("another panel hung up an active call: %+v", m)
-	}
-
-	browser := <-e.soft.legs
-	far := <-o.answered
-	for i := range 60 {
-		_ = far.WriteFrame(frame(voice.PCMA, i))
-		_ = browser.WriteFrame(frame(voice.PCMU, i))
-	}
-	f, err := browser.ReadFrame(t.Context())
-	if err != nil || len(f) != voice.FrameSamples {
-		t.Fatal(err)
-	}
-	want := audio.Convert(audio.PCMA, audio.PCMU, frame(voice.PCMA, 0))
-	if string(f) != string(want) {
-		t.Fatal("far audio not converted from PCMA to PCMU")
-	}
-	if _, err := far.ReadFrame(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	send(t, ws, PanelIn{Type: "dtmf", Call: call.ID, Digit: "5"})
-	select {
-	case d := <-far.dtmf:
-		if d != '5' {
-			t.Fatal(d)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("dtmf not forwarded")
-	}
-	send(t, ws, PanelIn{Type: "dtmf", Call: call.ID, Digit: "x"})
-	if m := readUntil(t, ws, func(m PanelOut) bool { return m.Type == "error" }); m.Code != "invalid" {
-		t.Fatal(m)
-	}
-	time.Sleep(50 * time.Millisecond)
-	e.clock.Add(42)
-	_ = far.Hangup(t.Context())
-	c := e.waitStatus(t, "completed")
-	if c.Duration != 42 || c.HandledBy != "panel" {
-		t.Fatalf("%+v", c)
-	}
-	waitFor(t, "recording", func() bool {
-		r, _ := e.svc.st.Q.CallLogGet(context.Background(), c.ID)
-		return r.Media == "recording"
-	})
-	readUntil(t, ws, func(m PanelOut) bool { return m.Type == "state" && len(m.Calls) == 0 })
-}
-
-func TestPanelDialsOut(t *testing.T) {
-	t.Parallel()
-	e := setupHTTP(t)
-	tr := e.trunk(t, SipTrunkInput{})
-	farCh := make(chan *pipeLeg, 1)
-	e.phone.onDial = func(ctx context.Context, r voice.DialRequest) (voice.Leg, error) {
-		if r.To == "+15550100" {
-			return nil, voice.ErrBusy
-		}
-		ours, theirs := pair(voice.PCMU, voice.PCMU)
-		farCh <- theirs
-		return ours, nil
-	}
-	ws := dialWS(t, e)
-	send(t, ws, PanelIn{Type: "dial", Line: tr.Line, To: "+1 555 0142", SDP: "offer"})
-	ans := readUntil(t, ws, func(m PanelOut) bool { return m.Type == "answer" })
-	if ans.Call == "" {
-		t.Fatal(ans)
-	}
-	readUntil(t, ws, func(m PanelOut) bool {
-		return m.Type == "state" && len(m.Calls) == 1 && m.Calls[0].Status == "active" && m.Calls[0].Direction == "out"
-	})
-	d := e.phone.dialed()
-	if d[0].Account != tr.ID || d[0].To != "+15550142" || d[0].From != "+15550101" {
-		t.Fatalf("%+v", d)
-	}
-	far := <-farCh
-	send(t, ws, PanelIn{Type: "hold", Call: ans.Call, Held: true})
-	readUntil(t, ws, func(m PanelOut) bool { return m.Type == "state" && len(m.Calls) == 1 && m.Calls[0].Status == "held" })
-	send(t, ws, PanelIn{Type: "hangup", Call: ans.Call})
-	select {
-	case <-far.Done():
-	case <-time.After(5 * time.Second):
-		t.Fatal("far leg not hung up")
-	}
-	e.waitStatus(t, "completed")
-	e.clock.Add(1)
-
-	send(t, ws, PanelIn{Type: "dial", Line: tr.Line, To: "+15550100", SDP: "offer"})
-	e.waitStatus(t, "busy")
-
-	for _, m := range []PanelIn{
-		{Type: "dial", Line: tr.Line, To: "Bank & Co", SDP: "o"},
-		{Type: "dial", Line: tr.Line, To: "+15550142"},
-		{Type: "dial", Line: "tl_none", To: "+15550142", SDP: "o"},
-		{Type: "nonsense"},
-	} {
-		send(t, ws, m)
-		if r := readUntil(t, ws, func(m PanelOut) bool { return m.Type == "error" }); r.Code == "" {
-			t.Fatal(r)
-		}
-	}
-	if err := ws.Write(t.Context(), websocket.MessageText, []byte("{not json")); err != nil {
-		t.Fatal(err)
-	}
-	if r := readUntil(t, ws, func(m PanelOut) bool { return m.Type == "error" }); r.Code != "invalid" {
-		t.Fatal(r)
-	}
-}
-
-func TestDialFromSMSOnlyLineRefused(t *testing.T) {
-	t.Parallel()
-	e := setup(t)
-	sms := e.smsLine(t)
-	p, err := e.svc.Attach()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer e.svc.Detach(p)
-	if _, err := e.svc.Dial(t.Context(), p, sms, "+15550142", "o"); !errors.Is(err, ErrNoVoice) {
-		t.Fatal(err)
-	}
-}
-
 func TestCallerHangsUpWhileRinging(t *testing.T) {
 	t.Parallel()
 	e := setup(t)
@@ -612,7 +415,7 @@ func TestCallerHangsUpWhileRinging(t *testing.T) {
 	<-o.rang
 	o.cancel()
 	e.waitStatus(t, "missed")
-	if l := e.svc.Live(nil); len(l) != 0 {
+	if l := e.svc.calls(); len(l) != 0 {
 		t.Fatal(l)
 	}
 }
@@ -656,40 +459,6 @@ func TestAudioPathAttacks(t *testing.T) {
 	}
 	if status, _ := e.a.Do(http.MethodGet, "/api/v1/calls/tc_..%2F..%2Fx/audio", ""); status != 404 {
 		t.Fatal(status)
-	}
-}
-
-func TestPanelMessageCaps(t *testing.T) {
-	t.Parallel()
-	e := setup(t)
-	p, _ := e.svc.Attach()
-	defer e.svc.Detach(p)
-	<-p.Out()
-	for _, raw := range [][]byte{
-		[]byte(strings.Repeat("x", MaxPanelMessage+1)),
-		{0xff, 0xfe},
-		[]byte(`{"type":"hangup","call":"` + strings.Repeat("a", 100) + `"}`),
-		[]byte(`{"type":"dtmf","call":"tc_x","digit":"55"}`),
-	} {
-		e.svc.Handle(t.Context(), p, raw)
-		var m PanelOut
-		if err := json.Unmarshal(<-p.Out(), &m); err != nil || m.Type != "error" || m.Code != "invalid" {
-			t.Fatalf("%+v %v", m, err)
-		}
-	}
-	var ps []*Panel
-	for range maxPanels - 1 {
-		q, err := e.svc.Attach()
-		if err != nil {
-			t.Fatal(err)
-		}
-		ps = append(ps, q)
-	}
-	if _, err := e.svc.Attach(); !errors.Is(err, ErrFull) {
-		t.Fatal(err)
-	}
-	for _, q := range ps {
-		e.svc.Detach(q)
 	}
 }
 

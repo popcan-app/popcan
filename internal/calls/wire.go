@@ -14,9 +14,9 @@ import (
 func (s *Service) stateFor(key string) wire.State {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	out := wire.State{Calls: []wire.Call{}, Waits: slices.Clone(s.waits[:min(len(s.waits), wire.MaxWaits)])}
-	if out.Waits == nil {
-		out.Waits = []wire.Wait{}
+	out := wire.State{Calls: []wire.Call{}, Waits: []wire.Wait{}}
+	for _, w := range s.waits {
+		out.Waits = append(out.Waits, w.Wait)
 	}
 	all := slices.Clone(s.past)
 	for _, c := range s.live {
@@ -99,8 +99,6 @@ func (c *liveCall) seenHolder(key string) *wire.Holder {
 	case c.holder.kind != "":
 		h := c.holder
 		return &wire.Holder{Kind: h.kind, You: h.kind == wire.ByDevice && h.device == key, Name: h.name, Task: h.task, Site: h.site}
-	case c.panel != nil || c.by == "panel":
-		return &wire.Holder{Kind: wire.ByDevice}
 	}
 	return nil
 }

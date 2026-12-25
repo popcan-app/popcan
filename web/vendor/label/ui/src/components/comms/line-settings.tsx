@@ -1,13 +1,10 @@
 import type { ReactNode } from "react"
 import { Input } from "../input"
 import { SettingsGroup, SettingsRow, type SettingsGroupProps } from "../settings/settings-layout"
-import { SettingsSelect, type SettingsSelectOption } from "../settings/settings-select"
 import { Switch } from "../switch"
 
 export interface LineSettingsValue {
   label: string
-  forwarding: boolean
-  forwardTo: string
   voicemail: boolean
   sms: boolean
 }
@@ -15,9 +12,6 @@ export interface LineSettingsValue {
 export interface LineSettingsLabels {
   number: string
   label: string
-  forwarding: string
-  forwardingDescription: string
-  forwardTo: string
   voicemail: string
   voicemailDescription: string
   sms: string
@@ -29,9 +23,6 @@ export interface LineSettingsLabels {
 export const lineSettingsLabels: LineSettingsLabels = {
   number: "Number",
   label: "Name",
-  forwarding: "Forward calls",
-  forwardingDescription: "Ring another number or device too",
-  forwardTo: "Forward to",
   voicemail: "Voicemail",
   voicemailDescription: "Transcribed on your server",
   sms: "SMS",
@@ -44,7 +35,6 @@ export interface LineSettingsProps extends Omit<SettingsGroupProps, "children" |
   number: string
   value: LineSettingsValue
   onChange: (value: LineSettingsValue) => void
-  forwardOptions: readonly (string | SettingsSelectOption)[]
   voiceAvailable?: boolean
   smsAvailable?: boolean
   labelError?: string
@@ -58,7 +48,6 @@ function LineSettings({
   number,
   value,
   onChange,
-  forwardOptions,
   voiceAvailable = true,
   smsAvailable = true,
   labelError,
@@ -87,26 +76,6 @@ function LineSettings({
           onChange={(event) => set({ label: event.currentTarget.value })}
           className="w-52 max-w-full"
           dir="auto"
-        />
-      </SettingsRow>
-      <SettingsRow
-        label={labels.forwarding}
-        description={voiceAvailable ? labels.forwardingDescription : labels.noVoice}
-      >
-        {value.forwarding && voiceAvailable && (
-          <SettingsSelect
-            label={labels.forwardTo}
-            value={value.forwardTo}
-            options={forwardOptions}
-            disabled={disabled}
-            onValueChange={(forwardTo) => set({ forwardTo })}
-          />
-        )}
-        <Switch
-          aria-label={labels.forwarding}
-          checked={value.forwarding && voiceAvailable}
-          disabled={disabled || !voiceAvailable}
-          onCheckedChange={(forwarding) => set({ forwarding })}
         />
       </SettingsRow>
       <SettingsRow label={labels.voicemail} description={voiceAvailable ? labels.voicemailDescription : labels.noVoice}>

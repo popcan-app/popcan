@@ -231,6 +231,8 @@ type ListInput struct {
 	Peer   string
 	// Query looks in numbers, contact names and transcripts.
 	Query string
+	// Waited lists calls that came to a wait too; their numbers may be codes.
+	Waited bool
 }
 
 func (s *Service) toCall(r db.TelCall, names map[string]string, blocked map[string]bool) CallRecord {
@@ -282,7 +284,7 @@ func (s *Service) List(ctx context.Context, in ListInput) (CallPage, error) {
 	names := s.names(ctx)
 	needle := fold(strings.TrimSpace(in.Query))
 	rows, err := s.st.Q.CallLogPage(ctx, db.CallLogPageParams{
-		BeforeAt: at, BeforeID: id, Peer: in.Peer, Filter: in.Filter, Lim: int64(limit + 1),
+		BeforeAt: at, BeforeID: id, Peer: in.Peer, Filter: in.Filter, Lim: int64(limit + 1), Waited: b2i(in.Waited),
 		Needle: needle, Digits: digitsOf(needle), Peers: peersNamed(names, needle),
 	})
 	if err != nil {

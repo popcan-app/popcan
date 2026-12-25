@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	wire "github.com/popcan-app/contracts/calls"
+
 	"github.com/popcan-app/popcan/internal/audio"
 	"github.com/popcan-app/popcan/internal/speech/hear"
 	"github.com/popcan-app/popcan/internal/voice"
@@ -43,20 +45,15 @@ func TestTheOwnerReadsCaptionsAndTypesIntoACall(t *testing.T) {
 		return out, nil
 	}}
 	e.svc.SetSpeaker(sp)
-	tr := e.trunk(t, SipTrunkInput{})
-	ws := dialWS(t, e)
-	readUntil(t, ws, func(m PanelOut) bool { return m.Type == "state" })
-	o := newOffer(tr.ID, caller("+15550142"), "x")
-	e.phone.in <- o
-	call := readUntil(t, ws, ringing).Calls[0]
-	send(t, ws, PanelIn{Type: "say", Call: call.ID, Text: "too early"})
-	if m := readUntil(t, ws, func(m PanelOut) bool { return m.Type == "error" }); m.Code != "gone" {
-		t.Fatalf("said into a ringing call: %+v", m)
-	}
-	send(t, ws, PanelIn{Type: "answer", Call: call.ID, SDP: "offer-1"})
-	readUntil(t, ws, func(m PanelOut) bool {
-		return m.Type == "state" && len(m.Calls) == 1 && m.Calls[0].Status == "active"
-	})
+	d := e.device(t, deviceA)
+	o, _ := e.ring(t)
+	id := d.seesCall(wire.Ringing).ID
+	d.send(wire.Say{Req: 1, Call: id, Text: "too early"})
+	d.wants(wire.Error{Req: 1, Code: wire.CodeRefused})
+	d.send(wire.Answer{Req: 2, Call: id, SDP: offer})
+	d.reply()
+	d.wants(wire.OK{Req: 2})
+	d.seesCall(wire.Active)
 	browser := <-e.soft.legs
 	far := <-o.answered
 	quiet := audio.Silence(audio.PCMA, voice.FrameSamples)
@@ -70,13 +67,12 @@ func TestTheOwnerReadsCaptionsAndTypesIntoACall(t *testing.T) {
 			time.Sleep(2 * time.Millisecond)
 		}
 	}()
-	if m := readUntil(t, ws, func(m PanelOut) bool { return m.Type == "caption" }); m.Text != "please hold the line" || m.Call != call.ID {
-		t.Fatalf("%+v", m)
-	}
+	d.wants(wire.Caption{Call: id, Text: "please hold the line"})
 	if sp.samples.Load() == 0 {
 		t.Fatal("the call's captions were not counted")
 	}
-	send(t, ws, PanelIn{Type: "say", Call: call.ID, Text: "I cannot hear, I will type"})
+	d.send(wire.Say{Req: 3, Call: id, Text: "I cannot hear, I will type"})
+	d.wants(wire.OK{Req: 3})
 	silent := audio.Silence(audio.PCMU, voice.FrameSamples)
 	loud := false
 	deadline := time.Now().Add(5 * time.Second)
@@ -92,10 +88,8 @@ func TestTheOwnerReadsCaptionsAndTypesIntoACall(t *testing.T) {
 	if !loud {
 		t.Fatal("the typed words never reached the other side")
 	}
-	send(t, ws, PanelIn{Type: "say", Call: call.ID, Text: "fail"})
-	if m := readUntil(t, ws, func(m PanelOut) bool { return m.Type == "error" }); m.Code != "speakCloud" {
-		t.Fatalf("%+v", m)
-	}
+	d.send(wire.Say{Req: 4, Call: id, Text: "fail"})
+	d.wants(wire.Error{Req: 4, Code: wire.CodeConsent})
 	_ = far.Hangup(t.Context())
 }
 
@@ -104,13 +98,15 @@ func TestCaptionsWaitForTheConsent(t *testing.T) {
 	e := setupHTTP(t)
 	e.set.set(KeyCaptions, "true")
 	e.svc.SetListener(listenerFunc(func(context.Context) (string, error) { return "", errors.New("never asked") }))
-	ws := dialWS(t, e)
-	readUntil(t, ws, func(m PanelOut) bool { return m.Type == "state" })
-	c := &liveCall{id: "tc_1"}
+	d := e.device(t, deviceA)
+	c := &liveCall{id: "tc_1", holder: holder{kind: wire.ByDevice}}
+	e.svc.mu.Lock()
+	for key := range e.svc.devices {
+		c.holder.device = key
+	}
+	e.svc.mu.Unlock()
 	done := make(chan struct{})
 	close(done)
 	e.svc.captions(t.Context(), c, nil, done)
-	if m := readUntil(t, ws, func(m PanelOut) bool { return m.Type == "caption" }); m.Code != "consent" {
-		t.Fatalf("%+v", m)
-	}
+	d.wants(wire.Caption{Call: "tc_1", Code: wire.CaptionConsent})
 }

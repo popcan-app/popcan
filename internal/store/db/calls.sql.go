@@ -112,7 +112,7 @@ func (q *Queries) CallLogFinish(ctx context.Context, arg CallLogFinishParams) er
 }
 
 const callLogGet = `-- name: CallLogGet :one
-SELECT id, line_id, peer, direction, status, duration, remote_id, at, source, handled_by, blocked_reason, media, media_seconds, media_bytes, peaks, heard, reason FROM tel_calls WHERE id = ?
+SELECT id, line_id, peer, direction, status, duration, remote_id, at, source, handled_by, blocked_reason, media, media_seconds, media_bytes, peaks, heard, reason, wait, wait_answered FROM tel_calls WHERE id = ?
 `
 
 func (q *Queries) CallLogGet(ctx context.Context, id string) (TelCall, error) {
@@ -136,13 +136,15 @@ func (q *Queries) CallLogGet(ctx context.Context, id string) (TelCall, error) {
 		&i.Peaks,
 		&i.Heard,
 		&i.Reason,
+		&i.Wait,
+		&i.WaitAnswered,
 	)
 	return i, err
 }
 
 const callLogInsert = `-- name: CallLogInsert :exec
-INSERT INTO tel_calls (id, line_id, peer, direction, status, duration, at, source, handled_by, blocked_reason)
-VALUES (?, ?, ?, ?, ?, 0, ?, 'popcan', ?, ?)
+INSERT INTO tel_calls (id, line_id, peer, direction, status, duration, at, source, handled_by, blocked_reason, wait)
+VALUES (?, ?, ?, ?, ?, 0, ?, 'popcan', ?, ?, ?)
 `
 
 type CallLogInsertParams struct {
@@ -154,6 +156,7 @@ type CallLogInsertParams struct {
 	At            int64
 	HandledBy     string
 	BlockedReason string
+	Wait          string
 }
 
 func (q *Queries) CallLogInsert(ctx context.Context, arg CallLogInsertParams) error {
@@ -166,6 +169,7 @@ func (q *Queries) CallLogInsert(ctx context.Context, arg CallLogInsertParams) er
 		arg.At,
 		arg.HandledBy,
 		arg.BlockedReason,
+		arg.Wait,
 	)
 	return err
 }
@@ -215,7 +219,7 @@ func (q *Queries) CallLogMediaOldest(ctx context.Context) ([]CallLogMediaOldestR
 }
 
 const callLogMissedSince = `-- name: CallLogMissedSince :one
-SELECT COUNT(*) FROM tel_calls WHERE direction = 'in' AND status IN ('missed', 'voicemail') AND at >= ?
+SELECT COUNT(*) FROM tel_calls WHERE direction = 'in' AND status IN ('missed', 'voicemail') AND wait = '' AND at >= ?
 `
 
 func (q *Queries) CallLogMissedSince(ctx context.Context, at int64) (int64, error) {
@@ -226,25 +230,27 @@ func (q *Queries) CallLogMissedSince(ctx context.Context, at int64) (int64, erro
 }
 
 const callLogPage = `-- name: CallLogPage :many
-SELECT id, line_id, peer, direction, status, duration, remote_id, at, source, handled_by, blocked_reason, media, media_seconds, media_bytes, peaks, heard, reason FROM tel_calls
+SELECT id, line_id, peer, direction, status, duration, remote_id, at, source, handled_by, blocked_reason, media, media_seconds, media_bytes, peaks, heard, reason, wait, wait_answered FROM tel_calls
 WHERE (CAST(?1 AS INTEGER) = 0 OR at < ?1 OR (at = ?1 AND id < CAST(?2 AS TEXT)))
   AND (CAST(?3 AS TEXT) = '' OR peer = ?3)
-  AND (CAST(?4 AS TEXT) = ''
-    OR (?4 = 'missed' AND direction = 'in' AND status IN ('missed', 'busy', 'failed', 'voicemail'))
-    OR (?4 = 'blocked' AND blocked_reason != '')
-    OR (?4 = 'agent' AND handled_by = 'agent')
-    OR (?4 = 'voicemail' AND media = 'voicemail'))
+  AND (CAST(?4 AS INTEGER) = 1 OR wait = '')
   AND (CAST(?5 AS TEXT) = ''
-    OR (CAST(?6 AS TEXT) != '' AND instr(peer, ?6) > 0)
-    OR instr(CAST(?7 AS TEXT), char(10) || peer || char(10)) > 0
-    OR EXISTS (SELECT 1 FROM call_transcripts t WHERE t.call_id = tel_calls.id AND instr(t.folded, ?5) > 0))
-ORDER BY at DESC, id DESC LIMIT ?8
+    OR (?5 = 'missed' AND direction = 'in' AND status IN ('missed', 'busy', 'failed', 'voicemail'))
+    OR (?5 = 'blocked' AND blocked_reason != '')
+    OR (?5 = 'agent' AND handled_by = 'agent')
+    OR (?5 = 'voicemail' AND media = 'voicemail'))
+  AND (CAST(?6 AS TEXT) = ''
+    OR (CAST(?7 AS TEXT) != '' AND instr(peer, ?7) > 0)
+    OR instr(CAST(?8 AS TEXT), char(10) || peer || char(10)) > 0
+    OR EXISTS (SELECT 1 FROM call_transcripts t WHERE t.call_id = tel_calls.id AND instr(t.folded, ?6) > 0))
+ORDER BY at DESC, id DESC LIMIT ?9
 `
 
 type CallLogPageParams struct {
 	BeforeAt int64
 	BeforeID string
 	Peer     string
+	Waited   int64
 	Filter   string
 	Needle   string
 	Digits   string
@@ -257,6 +263,7 @@ func (q *Queries) CallLogPage(ctx context.Context, arg CallLogPageParams) ([]Tel
 		arg.BeforeAt,
 		arg.BeforeID,
 		arg.Peer,
+		arg.Waited,
 		arg.Filter,
 		arg.Needle,
 		arg.Digits,
@@ -288,6 +295,8 @@ func (q *Queries) CallLogPage(ctx context.Context, arg CallLogPageParams) ([]Tel
 			&i.Peaks,
 			&i.Heard,
 			&i.Reason,
+			&i.Wait,
+			&i.WaitAnswered,
 		); err != nil {
 			return nil, err
 		}
@@ -523,6 +532,25 @@ func (q *Queries) CallTrunkUpdate(ctx context.Context, arg CallTrunkUpdateParams
 		arg.AuthUser,
 		arg.AccountID,
 	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const callWaitAnswer = `-- name: CallWaitAnswer :execrows
+UPDATE tel_calls SET wait_answered = 1 WHERE tel_calls.id = ?1
+  AND (SELECT COUNT(*) FROM tel_calls o WHERE o.line_id = tel_calls.line_id AND o.wait_answered = 1 AND o.at > ?2) < CAST(?3 AS INTEGER)
+`
+
+type CallWaitAnswerParams struct {
+	ID    string
+	Since int64
+	Most  int64
+}
+
+func (q *Queries) CallWaitAnswer(ctx context.Context, arg CallWaitAnswerParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, callWaitAnswer, arg.ID, arg.Since, arg.Most)
 	if err != nil {
 		return 0, err
 	}

@@ -313,7 +313,7 @@ func (q *Queries) TelCallInsert(ctx context.Context, arg TelCallInsertParams) (i
 }
 
 const telCallList = `-- name: TelCallList :many
-SELECT id, line_id, peer, direction, status, duration, remote_id, at, source, handled_by, blocked_reason, media, media_seconds, media_bytes, peaks, heard, reason FROM tel_calls ORDER BY at DESC, id DESC LIMIT ?
+SELECT id, line_id, peer, direction, status, duration, remote_id, at, source, handled_by, blocked_reason, media, media_seconds, media_bytes, peaks, heard, reason, wait, wait_answered FROM tel_calls ORDER BY at DESC, id DESC LIMIT ?
 `
 
 func (q *Queries) TelCallList(ctx context.Context, limit int64) ([]TelCall, error) {
@@ -343,6 +343,8 @@ func (q *Queries) TelCallList(ctx context.Context, limit int64) ([]TelCall, erro
 			&i.Peaks,
 			&i.Heard,
 			&i.Reason,
+			&i.Wait,
+			&i.WaitAnswered,
 		); err != nil {
 			return nil, err
 		}

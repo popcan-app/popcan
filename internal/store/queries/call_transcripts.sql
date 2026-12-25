@@ -48,7 +48,7 @@ UPDATE call_transcripts SET state = 'failed', problem = 'off', updated_at = ? WH
 UPDATE call_transcripts SET next_at = 0 WHERE state = 'waiting' AND problem IN ('unset', 'consent', 'key', 'budget');
 
 -- name: TranscriptUntold :many
-SELECT t.call_id, c.line_id, c.media FROM call_transcripts t JOIN tel_calls c ON c.id = t.call_id
+SELECT t.call_id, c.line_id, c.media, c.wait FROM call_transcripts t JOIN tel_calls c ON c.id = t.call_id
 WHERE t.state = 'done' AND t.told = 0 ORDER BY t.asked_at LIMIT 50;
 
 -- name: TranscriptTold :exec

@@ -4,13 +4,10 @@ import (
 	"context"
 	"errors"
 	"io"
-	"net"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
-	"github.com/coder/websocket"
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/popcan-app/popcan/internal/api"
@@ -27,6 +24,12 @@ func apiErr(err error) error {
 		return huma.Error422UnprocessableEntity("check the fields")
 	case errors.Is(err, ErrFull):
 		return huma.Error422UnprocessableEntity("the limit is reached")
+	case errors.Is(err, ErrNoVoice):
+		return huma.Error409Conflict("this line has no SIP account")
+	case errors.Is(err, ErrPaused):
+		return huma.Error409Conflict("this line is paused")
+	case errors.Is(err, ErrDial):
+		return huma.Error422UnprocessableEntity("the sound could not be set up")
 	case errors.Is(err, ErrBusy):
 		return huma.Error409Conflict("the call is in progress")
 	case errors.Is(err, ErrOff):
@@ -76,7 +79,7 @@ func Register(s *api.Server, svc *Service) {
 			if err := ownerOnly(ctx); err != nil {
 				return nil, err
 			}
-			p, err := svc.List(ctx, ListInput{Cursor: in.Cursor, Limit: in.Limit, Filter: in.Filter, Peer: in.Peer, Query: in.Q})
+			p, err := svc.List(ctx, ListInput{Cursor: in.Cursor, Limit: in.Limit, Filter: in.Filter, Peer: in.Peer, Query: in.Q, Waited: true})
 			if err != nil {
 				return nil, apiErr(err)
 			}
@@ -102,7 +105,7 @@ func Register(s *api.Server, svc *Service) {
 			if err := svc.MayRead(ctx, p.Kind == "owner"); err != nil {
 				return nil, apiErr(err)
 			}
-			t, err := svc.Transcript(ctx, in.ID)
+			t, err := svc.TranscriptFor(ctx, p.Kind == "owner", in.ID)
 			if err != nil {
 				return nil, apiErr(err)
 			}
@@ -163,8 +166,59 @@ func Register(s *api.Server, svc *Service) {
 			}
 			return &struct{ Body CallRoute }{Body: r}, nil
 		})
+	api.Register(s, op("calls-sound-check", http.MethodPost, "/api/v1/calls/sound-check", "Answer a browser's sound without a call, so that it sees whether sound gets through", "numbers.write"),
+		func(ctx context.Context, in *struct{ Body SoundOffer }) (*struct{ Body SoundOffer }, error) {
+			if err := ownerOnly(ctx); err != nil {
+				return nil, err
+			}
+			ans, err := svc.CheckSound(ctx, hostOf(api.RequestFrom(ctx).Host), in.Body.SDP)
+			if err != nil {
+				return nil, apiErr(err)
+			}
+			return &struct{ Body SoundOffer }{Body: SoundOffer{SDP: ans}}, nil
+		})
+	api.Register(s, op("calls-waits-list", http.MethodGet, "/api/v1/calls/waits", "Open waits for a call with a code, and the calls that came to them", "numbers.read"),
+		func(ctx context.Context, _ *struct{}) (*struct{ Body CallWaitList }, error) {
+			if err := ownerOnly(ctx); err != nil {
+				return nil, err
+			}
+			return &struct{ Body CallWaitList }{Body: svc.Waits()}, nil
+		})
+	api.Register(s, op("calls-waits-open", http.MethodPost, "/api/v1/calls/waits", "Wait 10 minutes for a call with a code on a line", "numbers.write"),
+		func(ctx context.Context, in *struct{ Body WaitInput }) (*struct{ Body CallWait }, error) {
+			if err := ownerOnly(ctx); err != nil {
+				return nil, err
+			}
+			w, err := svc.OpenWait(ctx, in.Body, ForTask{})
+			if errors.Is(err, ErrFull) {
+				return nil, huma.Error429TooManyRequests("no more waits can be open")
+			}
+			if err != nil {
+				return nil, apiErr(err)
+			}
+			return &struct{ Body CallWait }{Body: w}, nil
+		})
+	api.Register(s, op("calls-waits-close", http.MethodDelete, "/api/v1/calls/waits/{id}", "End a wait for a call", "numbers.write"),
+		func(ctx context.Context, in *idIn) (*struct{}, error) {
+			if err := ownerOnly(ctx); err != nil {
+				return nil, err
+			}
+			return &struct{}{}, apiErr(svc.CloseWait(in.ID))
+		})
+	api.Register(s, op("calls-waits-code", http.MethodPost, "/api/v1/calls/waits/{id}/code", "Give the code you heard to the task that waits for it", "numbers.write"),
+		func(ctx context.Context, in *struct {
+			ID   string `path:"id" maxLength:"64"`
+			Body struct {
+				Code string `json:"code" minLength:"3" maxLength:"30"`
+			}
+		},
+		) (*struct{}, error) {
+			if err := ownerOnly(ctx); err != nil {
+				return nil, err
+			}
+			return &struct{}{}, apiErr(svc.GiveCode(ctx, in.ID, in.Body.Code))
+		})
 	s.Mux.Handle("GET /api/v1/calls/{id}/audio", s.Raw("numbers.read", svc.serveAudio))
-	s.Mux.Handle("GET /api/v1/calls/live", s.Raw("numbers.write", svc.serveLive))
 	s.Mux.Handle("GET /api/v1/calls/device", s.Raw("numbers.write", svc.serveDevice))
 }
 
@@ -193,55 +247,4 @@ func (s *Service) serveAudio(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
 	http.ServeContent(w, r, "", time.Time{}, io.NewSectionReader(body, 0, size))
-}
-
-func (s *Service) serveLive(w http.ResponseWriter, r *http.Request) {
-	if !ownerRequest(r) {
-		http.Error(w, "only the owner's own session can do this", http.StatusForbidden)
-		return
-	}
-	p, err := s.Attach()
-	if err != nil {
-		http.Error(w, "too many panels", http.StatusServiceUnavailable)
-		return
-	}
-	defer s.Detach(p)
-	p.host = strings.Trim(r.Host, "[]")
-	if host, _, err := net.SplitHostPort(r.Host); err == nil {
-		p.host = host
-	}
-	ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
-	if err != nil {
-		return
-	}
-	defer func() { _ = ws.CloseNow() }()
-	ws.SetReadLimit(MaxPanelMessage)
-	ctx, cancel := context.WithCancel(r.Context())
-	defer cancel()
-	go func() {
-		defer cancel()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case b := <-p.Out():
-				wctx, wcancel := context.WithTimeout(ctx, 10*time.Second)
-				err := ws.Write(wctx, websocket.MessageText, b)
-				wcancel()
-				if err != nil {
-					return
-				}
-			}
-		}
-	}()
-	for {
-		typ, b, err := ws.Read(ctx)
-		if err != nil {
-			return
-		}
-		if typ != websocket.MessageText {
-			continue
-		}
-		s.Handle(ctx, p, b)
-	}
 }

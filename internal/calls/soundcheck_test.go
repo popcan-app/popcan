@@ -2,11 +2,13 @@ package calls
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
+	"net/http"
 	"net/netip"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/voice"
 )
@@ -47,7 +49,7 @@ func TestTheBrowserLearnsWhereTheSoundPortIs(t *testing.T) {
 			e.names(map[string][]netip.Addr{"panel.example.com": addrs("2001:db8::5", "::ffff:192.0.2.5"), "voip.example.com": addrs("192.0.2.6")})
 			e.set.set(KeyPublic, c.public)
 			e.set.set(keyOrigin, c.origin)
-			if got := e.svc.reach(t.Context(), &Panel{host: c.host}); !slices.Equal(got, c.want) {
+			if got := e.svc.reachFrom(t.Context(), c.host); !slices.Equal(got, c.want) {
 				t.Fatalf("%v, want %v", got, c.want)
 			}
 		})
@@ -77,59 +79,38 @@ func TestProvidersKeepTheLastKnownAddress(t *testing.T) {
 	}
 }
 
-func TestAPanelChecksItsSound(t *testing.T) {
+func TestTheSoundIsCheckedWithoutACall(t *testing.T) {
 	t.Parallel()
-	e := setup(t)
-	e.soft.slow = true
-	p, err := e.svc.Attach()
-	if err != nil {
-		t.Fatal(err)
+	e := setupHTTP(t)
+	status, body := e.a.Do(http.MethodPost, "/api/v1/calls/sound-check", `{"sdp":"offer"}`)
+	if status != http.StatusOK || !strings.Contains(body, `"sdp":"answer-for-offer"`) {
+		t.Fatalf("%d %s", status, body)
 	}
-	defer e.svc.Detach(p)
-	p.host = "192.0.2.4"
-	<-p.Out()
-	next := func() (m PanelOut) {
-		if err := json.Unmarshal(<-p.Out(), &m); err != nil {
-			t.Fatal(err)
-		}
-		return m
+	first := <-e.soft.legs
+	if status, _ := e.a.Do(http.MethodPost, "/api/v1/calls/sound-check", `{"sdp":"offer"}`); status != http.StatusOK {
+		t.Fatal(status)
 	}
-	ask := func() { e.svc.Handle(t.Context(), p, []byte(`{"type":"check","sdp":"offer"}`)) }
-
-	ask()
-	if m := next(); m.Type != "answer" || m.Call != checkID || m.SDP != "answer-for-offer" {
-		t.Fatalf("%+v", m)
+	ended(t, "the leg of the check before", first.peer)
+	second := <-e.soft.legs
+	if isDone(second.peer.Done()) {
+		t.Fatal("the new check ended with the old one")
 	}
-	ask()
-	if m := next(); m.Type != "error" || m.Code != "taken" {
-		t.Fatalf("two checks at once: %+v", m)
-	}
-	leg := <-e.soft.legs
-	close(leg.ready)
-	if m := next(); m.Type != "checked" || m.Code != "ok" {
-		t.Fatalf("%+v", m)
-	}
-	ended(t, "the leg of the check", leg.peer)
-	if !slices.Equal(e.soft.at, addrs("192.0.2.4")) {
+	_ = second.Hangup(t.Context())
+	if !slices.Equal(e.soft.at, addrs("127.0.0.1")) {
 		t.Fatal(e.soft.at)
 	}
-
-	ask()
-	next()
-	_ = (<-e.soft.legs).Hangup(t.Context())
-	if m := next(); m.Type != "checked" || m.Code != "media" {
-		t.Fatalf("%+v", m)
+	e.svc.soundWait = 50 * time.Millisecond
+	if _, err := e.svc.CheckSound(t.Context(), "192.0.2.4", "offer"); err != nil {
+		t.Fatal(err)
 	}
+	ended(t, "a check nobody closes", (<-e.soft.legs).peer)
 	e.soft.fail = voice.ErrFailed
-	ask()
-	if m := next(); m.Type != "checked" || m.Code != "failed" {
-		t.Fatalf("%+v", m)
+	for _, b := range []string{`{"sdp":"offer"}`, `{"sdp":""}`, `{}`} {
+		if status, _ := e.a.Do(http.MethodPost, "/api/v1/calls/sound-check", b); status != http.StatusUnprocessableEntity {
+			t.Fatalf("%s: %d", b, status)
+		}
 	}
-	e.svc.Handle(t.Context(), p, []byte(`{"type":"check"}`))
-	if m := next(); m.Code != "invalid" {
-		t.Fatalf("%+v", m)
-	}
-	if len(e.svc.Live(nil)) != 0 || len(e.phone.dialed()) != 0 {
+	if len(e.svc.calls()) != 0 || len(e.phone.dialed()) != 0 {
 		t.Fatal("a check made a call")
 	}
 }

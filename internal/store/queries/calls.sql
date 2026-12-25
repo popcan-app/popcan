@@ -24,8 +24,12 @@ INSERT INTO call_routes (line_id, voicemail, updated_at) VALUES (?, ?, ?)
 ON CONFLICT (line_id) DO UPDATE SET voicemail = excluded.voicemail, updated_at = excluded.updated_at;
 
 -- name: CallLogInsert :exec
-INSERT INTO tel_calls (id, line_id, peer, direction, status, duration, at, source, handled_by, blocked_reason)
-VALUES (?, ?, ?, ?, ?, 0, ?, 'popcan', ?, ?);
+INSERT INTO tel_calls (id, line_id, peer, direction, status, duration, at, source, handled_by, blocked_reason, wait)
+VALUES (?, ?, ?, ?, ?, 0, ?, 'popcan', ?, ?, ?);
+
+-- name: CallWaitAnswer :execrows
+UPDATE tel_calls SET wait_answered = 1 WHERE tel_calls.id = sqlc.arg(id)
+  AND (SELECT COUNT(*) FROM tel_calls o WHERE o.line_id = tel_calls.line_id AND o.wait_answered = 1 AND o.at > sqlc.arg(since)) < CAST(sqlc.arg(most) AS INTEGER);
 
 -- name: CallLogFinish :exec
 UPDATE tel_calls SET status = ?, duration = ?, handled_by = ?, reason = ? WHERE id = ?;
@@ -40,6 +44,7 @@ SELECT * FROM tel_calls WHERE id = ?;
 SELECT * FROM tel_calls
 WHERE (CAST(sqlc.arg(before_at) AS INTEGER) = 0 OR at < sqlc.arg(before_at) OR (at = sqlc.arg(before_at) AND id < CAST(sqlc.arg(before_id) AS TEXT)))
   AND (CAST(sqlc.arg(peer) AS TEXT) = '' OR peer = sqlc.arg(peer))
+  AND (CAST(sqlc.arg(waited) AS INTEGER) = 1 OR wait = '')
   AND (CAST(sqlc.arg(filter) AS TEXT) = ''
     OR (sqlc.arg(filter) = 'missed' AND direction = 'in' AND status IN ('missed', 'busy', 'failed', 'voicemail'))
     OR (sqlc.arg(filter) = 'blocked' AND blocked_reason != '')
@@ -52,7 +57,7 @@ WHERE (CAST(sqlc.arg(before_at) AS INTEGER) = 0 OR at < sqlc.arg(before_at) OR (
 ORDER BY at DESC, id DESC LIMIT sqlc.arg(lim);
 
 -- name: CallLogMissedSince :one
-SELECT COUNT(*) FROM tel_calls WHERE direction = 'in' AND status IN ('missed', 'voicemail') AND at >= ?;
+SELECT COUNT(*) FROM tel_calls WHERE direction = 'in' AND status IN ('missed', 'voicemail') AND wait = '' AND at >= ?;
 
 -- name: CallLogSetHeard :execrows
 UPDATE tel_calls SET heard = 1 WHERE id = ? AND media != '';

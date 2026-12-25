@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	wire "github.com/popcan-app/contracts/calls"
+
 	"github.com/popcan-app/popcan/internal/audio"
 	"github.com/popcan-app/popcan/internal/voice"
 )
@@ -29,11 +31,8 @@ func TestACrashOnAnsweringEndsThePanelsLeg(t *testing.T) {
 	e := setup(t)
 	e.svc.ringFor.Store(int64(5 * time.Second))
 	tr := e.trunk(t, SipTrunkInput{})
-	p := e.attach(t)
 	e.phone.in <- panickingOffer{newOffer(tr.ID, caller("+15550142"), "x")}
-	if err := e.svc.Claim(t.Context(), p, e.only(t, "ringing").ID, "offer"); err != nil {
-		t.Fatal(err)
-	}
+	e.svc.hand(t).answer(t, e.only(t, wire.Ringing).ID)
 	ended(t, "the panel's leg", (<-e.soft.legs).peer)
 }
 
@@ -59,12 +58,10 @@ func TestACrashEndsAnAnsweredCall(t *testing.T) {
 			ours, theirs := pair(voice.PCMA, voice.PCMA)
 			e.phone.in <- brokenOffer{newOffer(tr.ID, caller("+15550142"), "x"), brokenLeg{ours}}
 			if voicemail == "false" {
-				if err := e.svc.Claim(t.Context(), e.attach(t), e.only(t, "ringing").ID, "offer"); err != nil {
-					t.Fatal(err)
-				}
+				e.svc.hand(t).answer(t, e.only(t, wire.Ringing).ID)
 			}
 			ended(t, "the caller's leg", theirs)
-			waitFor(t, "no live call", func() bool { return len(e.svc.Live(nil)) == 0 })
+			waitFor(t, "no live call", func() bool { return len(e.svc.calls()) == 0 })
 			waitFor(t, "the end in the history", func() bool {
 				rows, err := e.svc.List(t.Context(), ListInput{})
 				return err == nil && len(rows.Items) == 1 && rows.Items[0].Status != "ringing"
@@ -80,7 +77,7 @@ func (e *env) bridged(t *testing.T, set func(*Service)) (far, near *pipeLeg, c *
 	oursFar, far := pair(voice.PCMU, voice.PCMU)
 	oursNear, near := pair(voice.PCMU, voice.PCMU)
 	c = e.svc.newCall(tr.Line, "+15550142", "out", "active")
-	c.id, c.answered = "tc_bridge", e.svc.now()
+	c.id, c.answered, c.holder = "tc_bridge", e.svc.now(), e.svc.hand(t).k.holder()
 	e.svc.logCall(t.Context(), c.id, c.line, c.peer, "out", "ringing", "panel", "")
 	e.svc.add(c)
 	t.Cleanup(c.end)

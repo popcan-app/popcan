@@ -42,7 +42,12 @@ export function AlertsLayer() {
     looked.current = true
     if (ringing && !seen.current.has(`sip:${ringing.id}`)) {
       seen.current.add(`sip:${ringing.id}`)
-      fresh.push({ id: `sip:${ringing.id}`, kind: "call", title: ringing.name || ringing.peer, phone: false })
+      fresh.push({
+        id: `sip:${ringing.id}`,
+        kind: "call",
+        title: ringing.name || ringing.number || t("callsp.anonymous"),
+        phone: false,
+      })
     }
     if (fresh.length === 0) return
     setShown((s) => [...s, ...fresh].slice(-3))

@@ -2853,6 +2853,22 @@ Decided by the agent on the maintainer's approved plan; the maintainer may revis
 - **Fixed limits**: 4 calls at once, 2 hours a call instead of 4, 25 seconds of ringing instead of the setting `calls.ringSeconds`, which no page showed.
 - **A sign-in is looked at every second while a device is connected**, because sessions end in several places and also from the command line. Sending an event from each of them would miss the last.
 
+## 282. The panel speaks the call contract, and a line can wait for a call with a code (2026-12-25, amends 276)
+
+Decided by the agent on the maintainer's approved plan; the maintainer may revisit.
+
+- **One address for calls.** The panel uses `/api/v1/calls/device`; `/api/v1/calls/live` and its messages are gone. The buttons of a call follow its `may`, not a second set of rules in the page. The panel reads messages with a small reader of its own, and tests feed it the examples of the contract, so the two cannot drift apart unseen.
+- **A tab's id is random and lives in `sessionStorage`**, so a reload brings its call back. A duplicated tab has the same id; the first one stops ringing and says so, with a button to take it back.
+- **The sound check is a request, not a message**, because it belongs to no call and the browser sees the result by itself.
+- **A wait for a call** lasts 10 minutes and belongs to one line. A call that fits two waits belongs to none, and a contact's call only to a wait that names its number: a wrong guess would give a friend's number away as a code or answer a friend with silence.
+- **The whole number goes to the task**, not its last digits: only the site says how many it wants.
+- **An agent waits only inside a sign-in the owner answered**: a `credentials_request` of the same chat, 30 minutes at most, where the owner gave more than a code. Tokens and MCP clients cannot. Otherwise a page could talk an agent into proving that the owner's number is its own. Rejected: a question of its own for each wait, which arrives when the owner is already signing in and gets a yes out of habit.
+- **Codes from calls are a channel of `internal/signals`** (`call`) that is never routed by score: the work that waited gets it or nobody does.
+- **Awaited calls are the owner's alone** in the call history. Agents who may read everything on the lines still do not see them, nor find them by a part of the number.
+- **Waits are kept in memory.** A restart ends them; the site offers to call again.
+- **A task that ends takes its waits with it**, within half a minute; a code for a task that is over is dropped.
+- **Still open:** recordings of awaited calls follow the usual rules of recordings.
+
 ## 283. Pages for visitors are a file kind of their own (2026-12-25, amends 278)
 
 Decided by the agent; the maintainer may revisit. A page is `public/<name>/index.tsx` in the workspace. Nothing is served to visitors yet.
