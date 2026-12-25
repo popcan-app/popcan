@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"strings"
@@ -62,12 +63,12 @@ func (j *job) keepWriting(ctx context.Context, req Request) {
 		if said[0].Text == "" {
 			return nil
 		}
-		return j.s.append(ctx, j.l.chat.ID, Message{Role: "assistant", Content: j.s.hidden(said)})
+		return j.s.append(ctx, j.l.chat.ID, Message{Role: "assistant", Content: j.s.hidden(said, true)})
 	})
 }
 
-// hidden is blocks without the owner's secrets in their text.
-func (s *Service) hidden(blocks []Block) []Block {
+// hidden is blocks without the owner's secrets in their text; cut says that the answer broke off, maybe inside one.
+func (s *Service) hidden(blocks []Block, cut bool) []Block {
 	if s.d.Hide == nil {
 		return blocks
 	}
@@ -76,7 +77,11 @@ func (s *Service) hidden(blocks []Block) []Block {
 		if b.Type != BlockText {
 			continue
 		}
-		if t := s.d.Hide(b.Text, false); t != b.Text {
+		last := cut && i == len(out)-1
+		if t := s.d.Hide(b.Text, last); t != b.Text {
+			if last {
+				t = cmp.Or(strings.TrimSpace(t), "…")
+			}
 			out[i].Text, out[i].Raw = t, nil
 		}
 	}

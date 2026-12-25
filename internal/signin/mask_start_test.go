@@ -32,3 +32,21 @@ func TestStartShowsNoPartOfASecret(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestStartShowsNoPartOfASecretThatBeginsWithAnother(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	m := NewMask(func() time.Time { return now })
+	for _, v := range []string{"4711", "4711-xyz", "xy99zz"} {
+		m.Add(v, now.Add(time.Hour))
+	}
+	whole := "It says 4711-xyz"
+	for i := len("It says "); i < len(whole); i++ {
+		if got := m.Start(whole[:i]); got != "It says " {
+			t.Fatalf("%q", got)
+		}
+	}
+	if got := m.Start(whole + "."); got != "It says "+Hidden+"." {
+		t.Fatalf("%q", got)
+	}
+}

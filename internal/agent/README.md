@@ -63,7 +63,7 @@ The built-in loop asks every provider for its answer in pieces (`Request.Said`).
 
 An answer that is stopped, breaks off or meets the end of the server keeps the text that was shown as a message, without any call it had begun, and its tokens are estimated. After a crash the text is gone, and the chat holds everything up to it. A run that ends inside a tool call stores the results it has and a failed one for each other call; `answered` does the same for a history a crash left open, because models refuse a call without a result.
 
-`Deps.Hide` (`signin.Mask`) covers the owner's secrets in the agent's text, in what is stored too. While a text goes on, an end that may be the start of a secret is held back until more of it is there (DECISIONS 284).
+`Deps.Hide` (`signin.Mask`) covers the owner's secrets in the agent's text, in what is stored too. While a text goes on, an end that may be the start of a secret is held back until more of it is there (DECISIONS 284). An answer that broke off or met its token limit is stored without such an end.
 
 ## Events
 

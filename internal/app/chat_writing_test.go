@@ -19,7 +19,7 @@ func TestAValueWrittenInPiecesIsNowhere(t *testing.T) {
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	e.a.Surfaces.Secrets.Add(typedOne, time.Now().Add(time.Hour))
-	wrote, next := make(chan struct{}), make(chan struct{})
+	wrote, next, gone := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	const step = 3
 	pieces := []string{"The password is "}
 	for v := typedOne; v != ""; v = v[min(step, len(v)):] {
@@ -35,13 +35,22 @@ func TestAValueWrittenInPiecesIsNowhere(t *testing.T) {
 		for _, p := range pieces {
 			b, _ := json.Marshal(p)
 			send(`{"choices":[{"delta":{"content":` + string(b) + `}}]}`)
-			wrote <- struct{}{}
-			<-next
+			select {
+			case wrote <- struct{}{}:
+			case <-gone:
+				return
+			}
+			select {
+			case <-next:
+			case <-gone:
+				return
+			}
 		}
 		send(`{"choices":[{"delta":{},"finish_reason":"stop"}]}`)
 		send("[DONE]")
 	}))
 	defer model.Close()
+	defer close(gone)
 	for k, v := range map[string]string{"agent.enabled": "true", "agent.consent": "true"} {
 		if err := e.a.Settings.Set(ctx, k, v); err != nil {
 			t.Fatal(err)

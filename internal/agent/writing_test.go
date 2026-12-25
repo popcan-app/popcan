@@ -294,3 +294,35 @@ func TestSecretsStayHiddenWhileWriting(t *testing.T) {
 		}
 	}
 }
+
+func TestAnAnswerCutInsideASecretKeepsNoPartOfIt(t *testing.T) {
+	hide := func(s string, more bool) string {
+		if more {
+			return strings.TrimSuffix(s, "471")
+		}
+		return s
+	}
+	for _, said := range []string{"It is 471", "471"} {
+		for _, stopped := range []bool{false, true} {
+			e, w := writes(t, func(d *agent.Deps) { d.Hide = hide })
+			w.turns <- func(_ context.Context, req agent.Request) (agent.Response, error) {
+				req.Said(0, said)
+				if stopped {
+					return agent.Response{}, agent.ErrResponse
+				}
+				r := text(said)
+				r.StopReason = agent.StopMaxTokens
+				return r, nil
+			}
+			chat := started(t, e)
+			ended(t, e, chat)
+			want := "you:Hello|agent:It is"
+			if said == "471" {
+				want = "you:Hello|agent:…"
+			}
+			if got := texts(seen(t, e, chat)); got != want {
+				t.Errorf("stopped %v: %q", stopped, got)
+			}
+		}
+	}
+}

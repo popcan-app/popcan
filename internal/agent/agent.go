@@ -742,7 +742,7 @@ func (j *job) builtin(ctx context.Context, history []Message) error {
 			}
 			return nil
 		}
-		assistant := Message{Role: "assistant", Content: s.hidden(resp.Content)}
+		assistant := Message{Role: "assistant", Content: s.hidden(resp.Content, resp.StopReason == StopMaxTokens)}
 		history = append(history, assistant)
 		if err := j.l.writing.end(func() error { return s.append(bg, id, assistant) }); err != nil {
 			return err

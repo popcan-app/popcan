@@ -219,16 +219,18 @@ func (m *Mask) Start(s string) string {
 	if m == nil || s == "" {
 		return s
 	}
-	s = m.Text(s)
-	held := 0
-	for _, f := range m.live() {
-		for n := min(len(f)-1, len(s)); n > held; n-- {
-			if s[len(s)-n:] == f[:n] {
-				held = n
+	all := m.live()
+	for held := -1; held != 0; s = s[:len(s)-held] {
+		held = 0
+		for _, f := range all {
+			for n := min(len(f)-1, len(s)); n > held; n-- {
+				if strings.HasSuffix(s, f[:n]) {
+					held = n
+				}
 			}
 		}
 	}
-	return s[:len(s)-held]
+	return m.Text(s)
 }
 
 // hideCut hides the start of a secret that a length limit cut off. The name of a JSON field is not cut off.
