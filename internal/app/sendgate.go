@@ -56,7 +56,8 @@ func (g sendGate) Pass(ctx context.Context, m sendlimits.Message) (sendlimits.Pa
 	task := p.Task
 	if inRun && skills.Outside(run.Caller) {
 		// A list counts like a task and is none the owner could open.
-		task, caller.Label = "", caller.Label+g.a.forWhom(ctx, run.ID)
+		who, list := g.a.forWhom(ctx, run.ID)
+		task, caller.Label, caller.List = "", caller.Label+who, list
 	}
 	req := asks.Request{Kind: asks.KindConfirm, Action: "send " + m.Channel + "\n" + m.Key, Title: m.Title, Body: m.Body, Details: m.Details, Once: true, Task: task}
 	if kept {
@@ -69,7 +70,7 @@ func (g sendGate) Pass(ctx context.Context, m sendlimits.Message) (sendlimits.Pa
 	}
 	req.Limit, req.Apps = p.Stop, g.a.runApps(ctx, run.Skill)
 	t, err := g.a.Surfaces.Asks.Request(ctx, caller, req)
-	if errors.Is(err, asks.ErrFull) {
+	if errors.Is(err, asks.ErrFull) && caller.List == "" {
 		return p, nil
 	}
 	p.Stop = nil

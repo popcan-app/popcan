@@ -1,6 +1,6 @@
 -- name: AskInsert :exec
-INSERT INTO owner_asks (id, kind, caller, who, chat, run, step, bind, title, body, fields, amount, known, currency, recipient, status, auto, unattended, item, created_at, expires_at, closed_at, send_limit, app)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO owner_asks (id, kind, caller, who, chat, run, step, bind, title, body, fields, amount, known, currency, recipient, status, auto, unattended, item, created_at, expires_at, closed_at, send_limit, app, list)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: AskGet :one
 SELECT * FROM owner_asks WHERE id = ?;
@@ -42,7 +42,10 @@ SELECT CAST(COALESCE(SUM(amount), 0) AS INTEGER) FROM owner_asks WHERE kind = 'p
 SELECT * FROM owner_asks WHERE run = ? ORDER BY created_at DESC, id DESC LIMIT 50;
 
 -- name: AskPendingOf :one
-SELECT COUNT(*) FROM owner_asks WHERE caller = ? AND status = 'pending' AND expires_at > ?;
+SELECT COUNT(*) FROM owner_asks WHERE caller = ? AND list = '' AND status = 'pending' AND expires_at > ?;
+
+-- name: AskPendingOutside :one
+SELECT COUNT(*) AS every, CAST(COALESCE(SUM(list = sqlc.arg(list)), 0) AS INTEGER) AS own FROM owner_asks WHERE list != '' AND status = 'pending' AND expires_at > sqlc.arg(now);
 
 -- name: AskPendingAll :many
 SELECT * FROM owner_asks WHERE status = 'pending' ORDER BY created_at, id LIMIT 1000;

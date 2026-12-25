@@ -47,16 +47,19 @@ const (
 	TTL           = time.Hour
 	UnattendedTTL = 24 * time.Hour
 	// Fresh is how long an owner's yes waits for the run or chat it was given to.
-	Fresh         = time.Hour
-	freshAnswer   = 24 * time.Hour
-	keep          = 90 * 24 * time.Hour
-	day           = 24 * time.Hour
-	maxPendingOf  = 20
-	MaxTitle      = 200
-	MaxBody       = 4000
-	MaxDetails    = 8000
-	MaxTo         = 200
-	currencyUnits = askform.Milli
+	Fresh        = time.Hour
+	freshAnswer  = 24 * time.Hour
+	keep         = 90 * 24 * time.Hour
+	day          = 24 * time.Hour
+	maxPendingOf = 20
+	// Requests of callers from outside are counted apart, for one list and together, so they never use up the owner's.
+	maxPendingOfList  = 5
+	maxPendingOutside = 25
+	MaxTitle          = 200
+	MaxBody           = 4000
+	MaxDetails        = 8000
+	MaxTo             = 200
+	currencyUnits     = askform.Milli
 )
 
 // Policy is what the owner lets go ahead without asking.
@@ -80,6 +83,8 @@ type Caller struct {
 	Unattended bool
 	// OnlyOwner requests never go ahead by a standing grant or the automatic approvals.
 	OnlyOwner bool
+	// List is the list of the caller from outside the run works for.
+	List string
 }
 
 type Request struct {
@@ -282,7 +287,7 @@ func (s *Service) row(c Caller, r Request, b string, now time.Time) db.AskInsert
 	return db.AskInsertParams{
 		ID: ids.New("ask_"), Kind: r.Kind, Caller: c.Key, Who: textcap.Line(c.Label, 80), Chat: c.Chat, Run: c.Run, Step: int64(r.Step), Bind: b,
 		Title: r.Title, Body: r.Body, Fields: jsonOf(fields), Amount: r.Amount, Known: b2i(r.Known), Currency: r.Currency, Recipient: r.To,
-		Status: StatusPending, Unattended: b2i(c.Unattended), CreatedAt: now.Unix(), ExpiresAt: now.Add(ttl).Unix(), SendLimit: limit, App: app,
+		Status: StatusPending, Unattended: b2i(c.Unattended), CreatedAt: now.Unix(), ExpiresAt: now.Add(ttl).Unix(), SendLimit: limit, App: app, List: c.List,
 	}
 }
 
@@ -505,11 +510,30 @@ func (s *Service) audit(ctx context.Context, actor, action, target string) {
 	}
 }
 
+func (s *Service) room(ctx context.Context, c Caller, now time.Time) error {
+	full := false
+	if c.List != "" {
+		n, err := s.d.Q.AskPendingOutside(ctx, db.AskPendingOutsideParams{List: c.List, Now: now.Unix()})
+		if err != nil {
+			return ErrStorage
+		}
+		full = n.Own >= maxPendingOfList || n.Every >= maxPendingOutside
+	} else {
+		n, err := s.d.Q.AskPendingOf(ctx, db.AskPendingOfParams{Caller: c.Key, ExpiresAt: now.Unix()})
+		if err != nil {
+			return ErrStorage
+		}
+		full = n >= maxPendingOf
+	}
+	if full {
+		return ErrFull
+	}
+	return nil
+}
+
 func (s *Service) ask(ctx context.Context, c Caller, r Request, b string, now time.Time) (Ask, error) {
-	if n, err := s.d.Q.AskPendingOf(ctx, db.AskPendingOfParams{Caller: c.Key, ExpiresAt: now.Unix()}); err != nil {
-		return Ask{}, ErrStorage
-	} else if n >= maxPendingOf {
-		return Ask{}, ErrFull
+	if err := s.room(ctx, c, now); err != nil {
+		return Ask{}, err
 	}
 	row := s.row(c, r, b, now)
 	ttl := time.Unix(row.ExpiresAt, 0).Sub(now)

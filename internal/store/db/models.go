@@ -895,6 +895,7 @@ type OwnerAsk struct {
 	ClosedAt   int64
 	SendLimit  string
 	App        string
+	List       string
 }
 
 type PageTap struct {

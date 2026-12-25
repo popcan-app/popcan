@@ -41,13 +41,17 @@ const (
 	StatusWaiting   = "waiting"
 	StatusContinued = "continued"
 
-	MaxSteps        = 200
-	MaxLogs         = 200
-	MaxResultBytes  = 64 << 10
-	MaxParamsBytes  = 64 << 10
-	DefaultWorkers  = 4
-	DefaultQueue    = 64
-	DefaultKeep     = 2000
+	MaxSteps       = 200
+	MaxLogs        = 200
+	MaxResultBytes = 64 << 10
+	MaxParamsBytes = 64 << 10
+	DefaultWorkers = 4
+	DefaultQueue   = 64
+	DefaultKeep    = 2000
+
+	// OutsideOfList and OutsideAll are how many runs of callers from outside may run or wait, for one list and together.
+	OutsideOfList   = 8
+	OutsideAll      = 24
 	maxFailureBytes = 16 << 10
 )
 
@@ -171,9 +175,11 @@ type Config struct {
 	Units   Units
 	// UnitWait bounds how long a run that holds its leases waits for a unit; 0 waits as long as the run lives.
 	UnitWait time.Duration
-	Queue    int
-	Keep     int
-	Leases   Leases
+	// Outside is taken for its whole life by each run of a caller from outside, before anything else.
+	Outside Units
+	Queue   int
+	Keep    int
+	Leases  Leases
 	// Hide is applied to what a run answers and logs before it is kept.
 	Hide func([]byte) []byte
 	// TaskOf answers the task whose agent chat makes this call.
@@ -187,6 +193,7 @@ type live struct {
 	ctx     context.Context
 	cancel  context.CancelFunc
 	release func()
+	leave   func()
 	done    chan struct{}
 	settled []SkillRun
 }
@@ -305,7 +312,8 @@ func (s *Service) Submit(ctx context.Context, req Request) (SkillRun, error) {
 	}
 	first := l.snapshot()
 	s.mu.Lock()
-	if len(s.live) >= s.cfg.Queue+s.cfg.Workers {
+	outside := skills.Outside(req.Caller.Kind)
+	if len(s.live) >= s.cfg.Queue+s.cfg.Workers || outside && req.ResumeOf == "" && s.outsideFull(req.ForTask) {
 		s.mu.Unlock()
 		cancel()
 		return SkillRun{}, ErrQueueFull
@@ -313,18 +321,60 @@ func (s *Service) Submit(ctx context.Context, req Request) (SkillRun, error) {
 	s.live[first.ID] = l
 	s.order = append(s.order, first.ID)
 	s.persist(ctx, first)
-	if s.cfg.Leases == nil {
+	alone := s.cfg.Leases == nil && (!outside || s.cfg.Outside == nil)
+	if alone {
 		s.queue <- l
 	}
 	s.mu.Unlock()
-	if s.cfg.Leases != nil {
+	if !alone {
 		go s.admit(l)
 	}
 	return first, nil
 }
 
+// outsideFull is asked with s.mu held. A run that goes on after the owner's answer is not asked about.
+func (s *Service) outsideFull(list string) bool {
+	all, own := 0, 0
+	for _, l := range s.live {
+		if skills.Outside(l.req.Caller.Kind) {
+			all++
+			if l.req.ForTask == list {
+				own++
+			}
+		}
+	}
+	return all >= OutsideAll || own >= OutsideOfList
+}
+
+func (s *Service) enter(l *live) error {
+	if s.cfg.Outside == nil || !skills.Outside(l.req.Caller.Kind) {
+		return nil
+	}
+	ctx := l.ctx
+	if s.cfg.UnitWait > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, s.cfg.UnitWait)
+		defer cancel()
+	}
+	if err := s.cfg.Outside.Acquire(ctx); err != nil {
+		return fmt.Errorf("%w: too many calls from outside run already; call again later", ErrQueueWait)
+	}
+	l.leave = s.cfg.Outside.Release
+	return nil
+}
+
+func (s *Service) hold(l *live) (context.Context, string, func(), error) {
+	if err := s.enter(l); err != nil {
+		return nil, "", nil, err
+	}
+	if s.cfg.Leases == nil {
+		return l.ctx, "", func() {}, nil
+	}
+	return s.cfg.Leases.Hold(l.ctx, l.req, l.run.ID)
+}
+
 func (s *Service) admit(l *live) {
-	ctx, wk, release, err := s.cfg.Leases.Hold(l.ctx, l.req, l.run.ID)
+	ctx, wk, release, err := s.hold(l)
 	if err != nil {
 		l.mu.Lock()
 		if l.run.Status != StatusCancelled {
@@ -562,6 +612,9 @@ func (s *Service) execute(l *live) {
 }
 
 func (s *Service) finish(l *live) {
+	if l.leave != nil {
+		l.leave()
+	}
 	final := l.copy()
 	s.persist(context.WithoutCancel(l.ctx), final)
 	s.mu.Lock()
