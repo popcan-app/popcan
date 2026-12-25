@@ -4,6 +4,8 @@ import (
 	"context"
 	"crypto/tls"
 	"log/slog"
+	"net"
+	"net/netip"
 	"slices"
 	"strings"
 	"sync"
@@ -25,9 +27,11 @@ const (
 type Options struct {
 	Log *slog.Logger
 	// Sound is the port of all call sound; nil is a free port of its own.
-	Sound     *soundport.Holder
-	Now       func() time.Time
-	TLS       *tls.Config
+	Sound *soundport.Holder
+	Now   func() time.Time
+	TLS   *tls.Config
+	// Lookup finds the addresses of a server's name; nil asks the system.
+	Lookup    func(ctx context.Context, host string) ([]netip.Addr, error)
 	RingLimit time.Duration
 	DialLimit time.Duration
 	RetryMin  time.Duration
@@ -65,6 +69,11 @@ func New(o Options) *Phone {
 	}
 	if o.DialLimit <= 0 || o.DialLimit > maxRingLimit {
 		o.DialLimit = maxRingLimit
+	}
+	if o.Lookup == nil {
+		o.Lookup = func(ctx context.Context, host string) ([]netip.Addr, error) {
+			return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
+		}
 	}
 	if o.RetryMin <= 0 {
 		o.RetryMin = 2 * time.Second

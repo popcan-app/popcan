@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -48,6 +49,8 @@ type trunk struct {
 	contactPort int
 	cseq        uint32
 	registered  bool
+	// failed makes the next attempt look the server's address up again, silent take another one of several.
+	failed, silent bool
 }
 
 func startTrunk(p *Phone, a voice.Account) *trunk {
@@ -95,6 +98,8 @@ func (t *trunk) set(state voice.RegState, code voice.RegError, expires time.Time
 	t.mu.Lock()
 	t.reg = voice.Registration{Account: t.acc.ID, State: state, Error: code, At: t.p.now(), Expires: expires}
 	t.registered = state == voice.RegRegistered
+	t.failed = state == voice.RegFailed
+	t.silent = code == voice.RegTimeout || code == voice.RegConnect
 	t.mu.Unlock()
 }
 
@@ -158,32 +163,37 @@ func (t *trunk) attempt() (time.Duration, bool) {
 
 func (t *trunk) ensureStack() error {
 	t.mu.Lock()
-	ready := t.st != nil
+	old, failed, silent, was, bound := t.st, t.failed, t.silent, t.peer, t.laddr.IP
 	t.mu.Unlock()
-	if ready {
+	if old != nil && !failed {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(t.ctx, attemptTimeout)
 	defer cancel()
 	peer, err := netip.ParseAddr(t.acc.Host)
 	if err != nil {
-		ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip", t.acc.Host)
-		if err != nil {
+		ips, err := t.p.opts.Lookup(ctx, t.acc.Host)
+		switch {
+		case old != nil && (err != nil || len(ips) == 0):
+			peer = was
+		case err != nil:
 			return err
-		}
-		if len(ips) == 0 {
+		case len(ips) == 0:
 			return voice.ErrUnreachable
-		}
-		peer = ips[0]
-		for _, ip := range ips {
-			if ip.Unmap().Is4() {
-				peer = ip
-				break
-			}
+		default:
+			peer = pickAddr(ips, was, silent)
 		}
 	}
-	peer = peer.Unmap()
 	local := localIPFor(peer)
+	if old != nil && (bound == nil || bound.Equal(local.AsSlice()) || local.IsLoopback() && !peer.IsLoopback()) {
+		t.mu.Lock()
+		if bound == nil && peer != was {
+			t.contactHost, t.contactPort = "", 0
+		}
+		t.peer, t.dest = peer, net.JoinHostPort(peer.String(), strconv.Itoa(t.port()))
+		t.mu.Unlock()
+		return nil
+	}
 	var tlsConf *tls.Config
 	if t.acc.Transport == voice.TLS {
 		tlsConf = &tls.Config{MinVersion: tls.VersionTLS12}
@@ -234,7 +244,27 @@ func (t *trunk) ensureStack() error {
 		t.contactHost, t.contactPort = t.viaHost, t.viaPort
 	}
 	t.mu.Unlock()
+	if old != nil {
+		old.close()
+	}
 	return nil
+}
+
+// pickAddr takes IPv4 first and stays with the address in use, or goes on to the next one when nothing answers there.
+func pickAddr(ips []netip.Addr, was netip.Addr, silent bool) netip.Addr {
+	at := make([]netip.Addr, len(ips))
+	for i, ip := range ips {
+		at[i] = ip.Unmap()
+	}
+	slices.SortStableFunc(at, func(a, b netip.Addr) int { return a.BitLen() - b.BitLen() })
+	i := slices.Index(at, was)
+	switch {
+	case i < 0:
+		return at[0]
+	case silent:
+		return at[(i+1)%len(at)]
+	}
+	return was
 }
 
 func noTransaction(req *sip.Request, tx sip.ServerTransaction) {

@@ -3,6 +3,7 @@ package toolbox_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -25,7 +26,11 @@ type waitingCalls struct {
 
 func (w *waitingCalls) WaitForTask(_ context.Context, in calls.WaitInput, who calls.ForTask) (calls.CallWait, string, error) {
 	w.in, w.who = append(w.in, in), append(w.who, who)
-	return calls.CallWait{ID: "cw_1", Until: time.Now().Add(time.Minute).UnixMilli()}, "+15550100", nil
+	number := "+15550100"
+	if in.Line == "tl_office" {
+		number = ""
+	}
+	return calls.CallWait{ID: "cw_1", Until: time.Now().Add(time.Minute).UnixMilli()}, number, nil
 }
 
 func TestAWaitForACallNeedsTheOwnersSignIn(t *testing.T) {
@@ -76,6 +81,10 @@ func TestAWaitForACallNeedsTheOwnersSignIn(t *testing.T) {
 	if err != nil || got["number"] != "+15550100" || got["id"] != "cw_1" {
 		t.Fatalf("%v %v", got, err)
 	}
+	got, err = call(t, box, chat, "codes_call", `{"signIn":"`+id+`","mode":"voice","line":"tl_office"}`)
+	if _, has := got["number"]; err != nil || has || strings.Contains(got["next"].(string), "Give the site this number") {
+		t.Fatalf("a line without an outside number: %v %v", got, err)
+	}
 	if lines.who[0].Work == "" || lines.who[0].Site != "shop.example" || lines.in[0].Mode != "number" {
 		t.Fatalf("%+v %+v", lines.who, lines.in)
 	}
@@ -96,7 +105,7 @@ func TestAWaitForACallNeedsTheOwnersSignIn(t *testing.T) {
 	if _, err := call(t, box, tok, "codes_call", `{"signIn":"`+own+`","mode":"number"}`); !errors.Is(err, signals.ErrDenied) {
 		t.Errorf("a token with an answered request: %v", err)
 	}
-	if len(lines.in) != 1 {
+	if len(lines.in) != 2 {
 		t.Fatalf("%+v", lines.in)
 	}
 }
