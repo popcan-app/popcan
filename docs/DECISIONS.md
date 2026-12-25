@@ -3606,6 +3606,22 @@ Decided by the agent; the maintainer may revisit.
 - **A phone without `notificationUsers` or `appUsers`** works as before: notifications count for the main app, the page of a copy sends the owner to the main app, and a call about a copy is refused instead of reaching the main app.
 - **Not verified**: a real phone and the panel in a browser.
 
+## 332. Requests: what a row shows, declining, and what came of an answer (2026-12-25, amends 138, 139, 316)
+
+The owner approved the drawn screens; the details here follow their written recommendations or were decided by the agent and may be revisited.
+
+- **A request says what it is in fields**: effect, warning, recipient, quote, asker, task, limit, added and kept rights. The effect is a sentence of the server and the warning a code, so the panel can choose the look from the code. None of them decides anything.
+- **One tap on Home or in the bell may pay, send or delete** when the row prints the limit, the recipient and what cannot be undone; otherwise it offers only Answer. The panel decides that from the fields.
+- **"Always for this skill and this recipient" is a checkbox**, never a third button. For a changed signer or a link that looks like phishing, the refusal is the filled first button.
+- **Every kind can be declined.** A run or an agent hears that the owner does not want to answer, which is not a refusal of a step.
+- **A card closes with its change.** Taken, discarded, taken back or replaced elsewhere, its card says so and when. An answer that changes nothing is a 409 `no-effect`, and the request keeps the reason.
+- **What came of a message comes back to its request**: sent, with its conversation or mail, or failed with a reason. Messages inside a run the owner agreed to as a whole stay with the run.
+- **A typed sign-in is used once** and kept only when the owner chooses it. It waits for 30 minutes, in memory alone, so a restart loses it and the agent asks again. A card in a client still keeps what is typed there, since it says so. Rejected: a short-lived entry in Stash, which would write down what the owner chose not to keep.
+- **"Yourself on the phone"** leaves the request open for at least 30 minutes, until the owner says that they have signed in. The server does not check it; the agent looks at the screen.
+- **A change of a skill waits a week.** After that it lapses, the draft stays, and applying it again asks again.
+- **Not built**: more time for the other kinds, the card a payment uses (the server does not know it), and which of several open windows answered, only the place in the panel.
+- **Not verified**: the panel in a browser, a real provider, a real mailbox and a real phone.
+
 ## 335. popcan.app as a whole, the first setup and the sign-in (2026-12-25, amends 162, 274, 286)
 
 The owner approved the drawn screens on 2026-12-25 and decided the first two points; the other details were decided by the agent, mostly as the drawings recommended, and may be revisited.
