@@ -102,6 +102,13 @@ func TestAWaitOfAnAgentChecksNoHiddenMailbox(t *testing.T) {
 	if _, err := e.svc.WaitAs(t.Context(), MailFilter{}, 50*time.Millisecond); err != nil {
 		t.Fatal(err)
 	}
+	shown := box(t, e.env, "shown@example.com")
+	if _, err := e.svc.ShowAgents(t.Context(), SeeSome, []string{shown.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.WaitAs(t.Context(), MailFilter{Account: acc.ID}, 50*time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
 	if a, _ := e.svc.Account(t.Context(), acc.ID); len(asked) != 0 || a.SyncedAt != 0 {
 		t.Fatal("a hidden mailbox was checked for an agent")
 	}

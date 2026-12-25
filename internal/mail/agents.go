@@ -69,7 +69,7 @@ func (s *Service) WaitAs(ctx context.Context, f MailFilter, timeout time.Duratio
 		if f.Account != "" {
 			boxes = []string{f.Account}
 		}
-		if !v.agent || len(v.allowed) > 0 {
+		if !v.agent || len(v.allowed) > 0 && (f.Account == "" || v.sees(f.Account)) {
 			go s.pollWhile(wait, boxes)
 		}
 	}
