@@ -478,6 +478,10 @@ export default function SetupPage({ session, onSession }: { session: StateOutBod
       setDraft({ ...d, password: "" })
       navigate(setupPath("access"), true)
       onSession()
+      await settingsPut(
+        { key: "server.timeZone" },
+        { value: new Intl.DateTimeFormat().resolvedOptions().timeZone },
+      ).catch(() => undefined)
       if (Object.keys(d.own).length > 0) await write(lookChanges(lookOfDraft(d))).catch(() => undefined)
       if (theme !== startTheme)
         await settingsPut(

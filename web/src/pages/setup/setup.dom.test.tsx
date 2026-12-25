@@ -160,6 +160,7 @@ for (const width of [1440, 390])
       { token: "token", name: "Alex", password: "four calm green kettles" },
     ])
     expect(window.location.hash).toBe("")
+    expect(p.settings.get("server.timeZone")).toBe(new Intl.DateTimeFormat().resolvedOptions().timeZone)
     await until(() => document.querySelector("input[name=profile]"), "the answers")
     await click(await input("profile", "Screen reader"))
     await until(() => byText("p", "Reading the screen: Visible"), "visible")
