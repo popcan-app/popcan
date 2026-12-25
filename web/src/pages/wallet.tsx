@@ -525,6 +525,22 @@ function NewDialog({
   )
 }
 
+export function NothingYet({ kind, onAdd }: { kind: Kind; onAdd: () => void }) {
+  return (
+    <Empty
+      icon={<WalletIcon />}
+      title={t("wallet.empty.title")}
+      description={t("wallet.empty.description")}
+      action={
+        <Button variant="primary" onClick={onAdd}>
+          <Plus aria-hidden />
+          {t(kind === "card" ? "wallet.cards.add" : "wallet.new.add")}
+        </Button>
+      }
+    />
+  )
+}
+
 export default function WalletPage() {
   const location = useLocation()
   const linked = selectedFromQuery(location)
@@ -678,11 +694,7 @@ export default function WalletPage() {
               <LoadError {...kitProps.loadError} onRetry={list.reload} />
             ) : all.length === 0 ? (
               list.loading ? null : (
-                <Empty
-                  icon={<WalletIcon />}
-                  title={t("wallet.empty.title")}
-                  description={t("wallet.empty.description")}
-                />
+                <NothingYet kind={kind} onAdd={() => setAdding(true)} />
               )
             ) : items.length === 0 ? null : kind === "card" ? (
               <div className="grid min-w-0 gap-3">
