@@ -571,24 +571,25 @@ func (d agentDevices) Act(ctx context.Context, display int, sel agenttools.Selec
 	}
 	err := d.guarded(ctx, display, "act", true, nil, func(c *deviceapi.Client) error {
 		req := req
-		var at *deviceapi.Node
 		if sel.Class != "" && !strings.Contains(sel.Class, ".") {
-			var err error
-			if at, err = onScreen(ctx, c, display, sel); err != nil {
+			t, err := c.Tree(ctx, &display, false)
+			if err != nil {
 				return err
 			}
-			if at != nil {
-				req.Selector, req.Ref = deviceapi.Selector{Display: &display}, at.Ref
-			} else {
-				req.Class = "android.widget." + sel.Class
+			req.Class = "android.widget." + sel.Class
+			if n, before := onScreen(t, sel); n != nil {
+				req.Class, req.Index = n.Class, nil
+				if before > 0 {
+					req.Index = &before
+				}
 			}
 		}
 		if act.Kind == "scroll" && (act.Direction == "left" || act.Direction == "right") {
-			return scrollBySwipe(ctx, c, req, at, act.Direction)
+			return scrollBySwipe(ctx, c, req, act.Direction)
 		}
 		_, err := c.Act(ctx, req)
 		if act.Kind == "scroll" && deviceapi.Code(err) == "rejected" {
-			return scrollBySwipe(ctx, c, req, at, cmp.Or(act.Direction, "down"))
+			return scrollBySwipe(ctx, c, req, cmp.Or(act.Direction, "down"))
 		}
 		if deviceapi.Code(err) == "rejected" {
 			return deviceerr.Refused(err, "the element refused "+act.Kind)
@@ -601,53 +602,56 @@ func (d agentDevices) Act(ctx context.Context, display int, sel agenttools.Selec
 	return d.noteTyped(ctx, act.Text, err)
 }
 
-// onScreen finds the element of a selector whose class leaves out the package, which the phone does not take. It is nil
-// while there is none; the phone then waits for the one of android.widget.
-func onScreen(ctx context.Context, c *deviceapi.Client, display int, sel agenttools.Selector) (*deviceapi.Node, error) {
-	t, err := c.Tree(ctx, &display, false)
-	if err != nil {
-		return nil, err
-	}
-	left := sel.Index
-	var find func(ns []deviceapi.Node) *deviceapi.Node
-	find = func(ns []deviceapi.Node) *deviceapi.Node {
+// onScreen finds the element a selector describes by the rules of Selector.Match, and counts the matches of the same full
+// class before it: the phone takes only full classes, and looks for the element again itself when it acts.
+func onScreen(t deviceapi.Tree, sel agenttools.Selector) (hit *deviceapi.Node, before int) {
+	var classes []string
+	var find func(ns []deviceapi.Node) bool
+	find = func(ns []deviceapi.Node) bool {
 		for i := range ns {
 			n := &ns[i]
 			if (n.Visible == nil || *n.Visible) && sel.Match(uiNode(*n)) {
-				if left == 0 {
-					return n
+				if len(classes) == sel.Index {
+					hit = n
+					return true
 				}
-				left--
+				classes = append(classes, n.Class)
 			}
-			if hit := find(n.Children); hit != nil {
-				return hit
+			if find(n.Children) {
+				return true
 			}
 		}
-		return nil
+		return false
 	}
 	for _, w := range t.Windows {
-		if n := find(w.Nodes); n != nil {
-			return n, nil
+		if find(w.Nodes) {
+			break
 		}
 	}
-	return nil, nil
+	if hit == nil {
+		return nil, 0
+	}
+	for _, c := range classes {
+		if c == hit.Class {
+			before++
+		}
+	}
+	return hit, before
 }
 
-func scrollBySwipe(ctx context.Context, c *deviceapi.Client, req deviceapi.ActRequest, at *deviceapi.Node, direction string) error {
-	if at == nil {
-		matches, err := c.Find(ctx, req.Selector, 1)
-		if err != nil {
-			return err
-		}
-		if len(matches) == 0 {
-			return agenttools.ErrNotFound
-		}
-		at = &matches[0]
+func scrollBySwipe(ctx context.Context, c *deviceapi.Client, req deviceapi.ActRequest, direction string) error {
+	at := 0
+	if req.Index != nil {
+		at = *req.Index
 	}
-	if len(at.Bounds) != 4 {
+	matches, err := c.Find(ctx, req.Selector, at+1)
+	if err != nil {
+		return err
+	}
+	if len(matches) <= at || len(matches[at].Bounds) != 4 {
 		return agenttools.ErrNotFound
 	}
-	sw, ok := scrollSwipe(*req.Display, [4]int(at.Bounds), direction)
+	sw, ok := scrollSwipe(*req.Display, [4]int(matches[at].Bounds), direction)
 	if !ok {
 		return fmt.Errorf("%w: the element refused scroll", agenttools.ErrRejected)
 	}

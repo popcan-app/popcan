@@ -50,6 +50,8 @@ func TestAssistAsksBeforeWhatSendsPaysOrDeletes(t *testing.T) {
 		{"device_tap", `{"x":1,"y":2}`, "Chats", "com.whatsapp", false},
 		{"device_tap", `{"x":1,"y":2}`, "", "com.example.game", false},
 		{"device_act", `{"selector":{"text":"Buy now"},"action":{"kind":"click"}}`, "", "", true},
+		{"device_act", `{"selector":{"name":"Buy now"},"action":{"kind":"click"}}`, "", "", true},
+		{"device_act", `{"selector":{"role":"button","index":2},"action":{"kind":"click"}}`, "Send", "", true},
 		{"device_act", `{"selector":{"resource":"com.mail:id/delete_button"},"action":{"kind":"click"}}`, "", "", true},
 		{"device_act", `{"selector":{"text":"Send"},"action":{"kind":"setText","text":"hi"}}`, "", "", false},
 		{"device_act", `{"selector":{"text":"Message"},"action":{"kind":"click"}}`, "", "", false},

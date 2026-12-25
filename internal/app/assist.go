@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agenttools"
@@ -131,8 +132,7 @@ func (a *App) wireA11y(ctx context.Context) {
 }
 
 // assistTarget names what a tap of an assist chat lands on and its app, from the screen as it stands: the text of the
-// smallest element under the point. An act names its element by selector, so only the app is looked up. False when the
-// screen cannot be read.
+// smallest element under the point, or of the element an act's selector finds. False when the screen cannot be read.
 func (a *App) assistTarget(ctx context.Context, tool string, args json.RawMessage) (string, string, bool) {
 	var in struct {
 		Display *int `json:"display"`
@@ -140,6 +140,8 @@ func (a *App) assistTarget(ctx context.Context, tool string, args json.RawMessag
 		Y       int  `json:"y"`
 		X1      *int `json:"x1"`
 		Y1      *int `json:"y1"`
+
+		Selector agenttools.Selector `json:"selector"`
 	}
 	if json.Unmarshal(args, &in) != nil || a.Fleet == nil {
 		return "", "", false
@@ -156,13 +158,27 @@ func (a *App) assistTarget(ctx context.Context, tool string, args json.RawMessag
 	var t deviceapi.Tree
 	if a.Fleet.Do(ctx, func(c *deviceapi.Client) error {
 		var err error
-		t, err = c.Tree(ctx, &display, true)
+		t, err = c.Tree(ctx, &display, tool != "device_act")
 		return err
 	}) != nil {
 		return "", "", false
 	}
 	name, pkg := TargetIn(t, display, tool, in.X, in.Y)
+	if tool == "device_act" {
+		name = actName(t, in.Selector)
+	}
 	return name, pkg, true
+}
+
+func actName(t deviceapi.Tree, sel agenttools.Selector) string {
+	n, _ := onScreen(t, sel)
+	if n == nil {
+		return ""
+	}
+	if n.Password {
+		return n.Name
+	}
+	return strings.TrimSpace(strings.Join(slices.Compact([]string{n.Name, n.Text, n.Desc}), " "))
 }
 
 // TargetIn finds the element under a point and the app of the topmost application window of the display.

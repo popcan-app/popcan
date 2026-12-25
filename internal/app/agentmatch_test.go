@@ -21,6 +21,7 @@ func TestActionsFindWhatChecksFind(t *testing.T) {
 			{Ref: "w1:2", Class: "com.example.ui.Button", Role: "button", Text: "Save as", Name: "Save a copy", Bounds: []int{0, 100, 100, 200}, Visible: &yes, Children: []deviceapi.Node{
 				{Ref: "w1:2.0", Class: "android.widget.Button", Role: "button", Text: "Save", Bounds: []int{0, 100, 100, 200}, Visible: &yes},
 			}},
+			{Ref: "w1:3", Class: "com.example.ui.Button", Role: "button", Text: "Send", Bounds: []int{0, 300, 100, 400}, Visible: &yes},
 		}
 	})
 	var asked deviceapi.ActRequest
@@ -30,33 +31,39 @@ func TestActionsFindWhatChecksFind(t *testing.T) {
 	})
 	click := agenttools.Action{Kind: "click"}
 	for name, c := range map[string]struct {
-		sel agenttools.Selector
-		ref string
+		sel   agenttools.Selector
+		class string
+		index int
 	}{
-		"a short class":            {agenttools.Selector{Class: "Button"}, "w1:2"},
-		"the second of them":       {agenttools.Selector{Class: "Button", Index: 1}, "w1:2.0"},
-		"with the exact text":      {agenttools.Selector{Class: "Button", Text: "Save", Exact: true}, "w1:2.0"},
-		"with a name and a role":   {agenttools.Selector{Class: "Button", Name: "save a", Role: "button"}, "w1:2"},
-		"none on the screen yet":   {agenttools.Selector{Class: "Button", Text: "Delete"}, ""},
-		"a class with its package": {agenttools.Selector{Class: "android.widget.Button"}, ""},
+		"a short class":            {agenttools.Selector{Class: "Button"}, "com.example.ui.Button", 0},
+		"another full class":       {agenttools.Selector{Class: "Button", Index: 1}, "android.widget.Button", 0},
+		"the same full class":      {agenttools.Selector{Class: "Button", Index: 2}, "com.example.ui.Button", 1},
+		"with the exact text":      {agenttools.Selector{Class: "Button", Text: "Save", Exact: true}, "android.widget.Button", 0},
+		"with a name and a role":   {agenttools.Selector{Class: "Button", Name: "save a", Role: "button"}, "com.example.ui.Button", 0},
+		"none on the screen yet":   {agenttools.Selector{Class: "Button", Text: "Delete"}, "android.widget.Button", 0},
+		"a class with its package": {agenttools.Selector{Class: "android.widget.Button"}, "android.widget.Button", 0},
 	} {
-		if err := ad.Act(t.Context(), 0, c.sel, click); err != nil || asked.Ref != c.ref {
+		err := ad.Act(t.Context(), 0, c.sel, click)
+		index := 0
+		if asked.Index != nil {
+			index = *asked.Index
+		}
+		if err != nil || asked.Ref != "" || asked.Class != c.class || index != c.index || asked.Text != c.sel.Text || asked.Name != c.sel.Name || asked.Role != c.sel.Role || asked.Exact != c.sel.Exact {
 			t.Errorf("%s: asked for %+v, %v", name, asked, err)
-		}
-		if c.ref == "" && asked.Class != "android.widget.Button" {
-			t.Errorf("%s: class %q", name, asked.Class)
-		}
-		if c.ref != "" && (asked.Class != "" || asked.Text != "" || asked.Index != nil) {
-			t.Errorf("%s: a place and conditions together: %+v", name, asked)
 		}
 	}
 	if err := ad.Act(t.Context(), 0, agenttools.Selector{Text: "Save", Name: "Save", Role: "button", Exact: true}, click); err != nil || !asked.Exact || asked.Role != "button" || asked.Name != "Save" {
 		t.Fatalf("%+v %v", asked, err)
 	}
-	var swiped int
-	dev.Handle("input.swipe", func(*deviceapitest.Call) (any, error) { swiped++; return nil, nil })
-	if err := ad.Act(t.Context(), 0, agenttools.Selector{Class: "Button"}, agenttools.Action{Kind: "scroll", Direction: "left"}); err != nil || swiped != 1 {
-		t.Fatalf("scroll: %d swipes, %v", swiped, err)
+	var swipes []deviceapi.Swipe
+	dev.Handle("input.swipe", func(c *deviceapitest.Call) (any, error) {
+		var sw deviceapi.Swipe
+		err := json.Unmarshal(c.Params, &sw)
+		swipes = append(swipes, sw)
+		return nil, err
+	})
+	if err := ad.Act(t.Context(), 0, agenttools.Selector{Class: "Button", Index: 2}, agenttools.Action{Kind: "scroll", Direction: "left"}); err != nil || len(swipes) != 1 || swipes[0].Y1 != 350 {
+		t.Fatalf("scroll: %+v, %v", swipes, err)
 	}
 	dev.Handle("ui.act", func(*deviceapitest.Call) (any, error) { return nil, &deviceapi.Error{Code: "timeout"} })
 	if err := ad.Act(t.Context(), 0, agenttools.Selector{Class: "Switch"}, click); !errors.Is(err, agenttools.ErrNotFound) {

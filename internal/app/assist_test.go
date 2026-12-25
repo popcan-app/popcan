@@ -29,6 +29,25 @@ func TestAssistTargetIsTheSmallestElementUnderTheTap(t *testing.T) {
 	}
 }
 
+func TestAssistNamesWhatAnActFinds(t *testing.T) {
+	t.Parallel()
+	tree := deviceapi.Tree{Windows: []deviceapi.Window{{Nodes: []deviceapi.Node{
+		{Class: "android.widget.Button", Role: "button", Name: "Back"},
+		{Class: "android.widget.Button", Role: "button", Name: "Send", Text: "Send"},
+		{Class: "android.widget.EditText", Role: "textbox", Name: "Password", Text: "hunter22", Password: true},
+	}}}}
+	for want, sel := range map[string]agenttools.Selector{
+		"Back":     {Role: "button"},
+		"Send":     {Class: "Button", Index: 1},
+		"Password": {Role: "textbox"},
+		"":         {Name: "Delete"},
+	} {
+		if got := actName(tree, sel); got != want {
+			t.Errorf("%+v: %q, want %q", sel, got, want)
+		}
+	}
+}
+
 func TestTheReaderReadsTheVisiblePage(t *testing.T) {
 	t.Parallel()
 	if _, ok := ReaderPick(nil); ok {

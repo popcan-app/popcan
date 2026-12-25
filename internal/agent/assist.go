@@ -52,6 +52,7 @@ func AssistRisky(tool string, args json.RawMessage, name, pkg string) (string, b
 			Selector struct {
 				Text     string `json:"text"`
 				Desc     string `json:"desc"`
+				Name     string `json:"name"`
 				Resource string `json:"resource"`
 			} `json:"selector"`
 			Action struct {
@@ -65,7 +66,7 @@ func AssistRisky(tool string, args json.RawMessage, name, pkg string) (string, b
 			return "", false
 		}
 		resource := in.Selector.Resource[strings.LastIndexByte(in.Selector.Resource, '/')+1:]
-		text = strings.Join([]string{name, in.Selector.Text, in.Selector.Desc, strings.ReplaceAll(resource, "_", " ")}, " ")
+		text = strings.Join([]string{name, in.Selector.Text, in.Selector.Desc, in.Selector.Name, strings.ReplaceAll(resource, "_", " ")}, " ")
 	}
 	text = textcap.Line(text, 500)
 	if riskyWords.MatchString(text) || slices.Contains(settingsApps, pkg) && securityWords.MatchString(text) {
