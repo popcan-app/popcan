@@ -12,7 +12,7 @@ import {
 } from "@popcan/ui"
 import { findLook } from "@popcan/tokens/looks"
 import { Moon, Plus, Sun } from "lucide-react"
-import { useState } from "react"
+import { lazy, useState } from "react"
 import {
   linkAchievements,
   settingsPut,
@@ -27,13 +27,14 @@ import { attempt } from "../lib/act"
 import { otherLook, syncLook } from "../lib/look"
 import type { Prefs } from "../lib/prefs"
 import { useQuery } from "../lib/use-query"
-import { agentPath } from "../pages/home-model"
 import { NEW_SKILL_PATH } from "../pages/skills-address"
-import { SkillsTree } from "../pages/skills-tree"
 import { PINNED_KEY, pinnedSections, sectionOf, sectionsIn, type Section, type SectionId } from "./sections"
-import { recentPath } from "../pages/tasks-model"
 import { money, tokens as tokenCount } from "../pages/usage-model"
+import { agentPath, recentPath } from "../pages/addresses"
 import { recentLook } from "./tasks"
+import { Later } from "./later"
+
+const SkillsTree = lazy(() => import("../pages/skills-tree").then((m) => ({ default: m.SkillsTree })))
 
 export type Go = (path: string) => void
 
@@ -169,7 +170,9 @@ export function Develop({
             ))}
         </SourceListGroup>
       </SourceList>
-      <SkillsTree onOpen={go} />
+      <Later>
+        <SkillsTree onOpen={go} />
+      </Later>
     </div>
   )
 }

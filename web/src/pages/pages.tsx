@@ -43,10 +43,10 @@ import { iconOf } from "../lib/widget-icons"
 import { deliver, newKey, type Delivered } from "../lib/widget-taps"
 import type { RouteProps } from "../routes"
 import { PageShell } from "../shell/page-shell"
-import { chatPath } from "./agent-model"
-import { agentPath, openedPage, skillPath, type TapNotice, type WidgetTarget } from "./home-model"
+import { openedPage, skillPath, type TapNotice, type WidgetTarget } from "./home-model"
 import { PageBlocks, type PageScope } from "./page-blocks"
 import { MAX_QUESTION, livePicks, pageNotice, pagePath, took, type Picked, type Picks } from "./pages-model"
+import { agentPath, chatPath } from "./addresses"
 import { SharedPagesSection } from "./shared-pages"
 
 const SEND_MS = 20_000

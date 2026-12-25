@@ -317,8 +317,6 @@ export function parseBudget(text: string): number | undefined {
   return n <= 2 ** 30 ? n : undefined
 }
 
-export const chatPath = (id: string): string => `/agent/${encodeURIComponent(id)}`
-
 /** What is typed in each chat and not sent, by its id. */
 export type ChatDrafts = Readonly<Record<string, string>>
 

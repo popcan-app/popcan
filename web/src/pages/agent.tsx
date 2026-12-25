@@ -55,10 +55,10 @@ import {
 } from "./agent-model"
 import { FileChips, useFilePicker } from "./chat-files"
 import { ChatLog } from "./chat-log"
-import { agentPath } from "./home-model"
 import { ScreenFrame } from "./screen-frame"
 import { ProblemNote } from "./settings-agents"
 import { taskPath } from "./tasks-model"
+import { agentPath } from "./addresses"
 import { ChatVoice, useSpeakReplies } from "./voice-bar"
 
 function ChatScreen({ device, display }: { device: Device; display: number }) {

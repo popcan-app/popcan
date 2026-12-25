@@ -6,11 +6,11 @@ import { kitProps } from "../../i18n/kit.gen"
 import { clock, dayOf, shortDate } from "../../lib/format"
 import { useNow } from "../../lib/use-now"
 import { useQuery } from "../../lib/use-query"
-import { chatPath } from "../agent-model"
 import { errorText, eventText, isRight, mergeEvents } from "../apps-model"
 import type { TabProps } from "./now"
 import { ErrorLine } from "../../lib/act"
 import { Page, Title, useReloadOn } from "./parts"
+import { chatPath } from "../addresses"
 import { taskPath } from "../tasks-model"
 
 interface Older {

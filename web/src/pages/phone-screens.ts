@@ -1,8 +1,8 @@
 import type { PhoneScreenItem } from "@popcan/ui"
 import type { AppAsk, AppRow, AppUse, DeviceDisplay, Snapshot } from "../api/api.gen"
 import { t } from "../i18n"
-import { chatPath } from "./agent-model"
 import { appPath, workTitle } from "./apps-model"
+import { chatPath } from "./addresses"
 import { lookOf } from "./apps/look"
 
 export interface PhoneScreen {

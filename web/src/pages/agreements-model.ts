@@ -1,7 +1,7 @@
 import type { AgreementChoice, AgreementOverview, AgreementView } from "../api/api.gen"
 import { ApiError } from "../api/request"
 import { t, type MessageKey } from "../i18n"
-import { errorText } from "./apps-model"
+import { errorText } from "../lib/act"
 
 type ServiceID = AgreementView["service"]
 
@@ -68,7 +68,8 @@ export function stateLine(v: AgreementView): string {
 }
 
 export function decideError(e: unknown): string {
-  return e instanceof ApiError && e.status === 409 ? t("agreements.error.changed") : errorText(e)
+  if (e instanceof ApiError && e.status === 409) return t("agreements.error.changed")
+  return e instanceof ApiError && e.status === 403 ? t("apps.error.right") : errorText(e)
 }
 
 /** The account that came while the sign-in was open. */

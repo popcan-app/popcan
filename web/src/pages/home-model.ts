@@ -14,10 +14,9 @@ import { type MessageKey, t } from "../i18n"
 import { linkPath, panelPath } from "../lib/links"
 import type { TapOutcome } from "../lib/widget-taps"
 import { optionLabel } from "./automation-model"
+import { MAX_PROMPT } from "./addresses"
 import { keyToSave } from "./backups-model"
 
-export const MAX_PROMPT = 2000
-export const STORAGE_PATH = "/settings/storage"
 const GB = 1024 ** 3
 
 export const WIDGET_ICONS = [
@@ -65,11 +64,6 @@ export function refOf(ref: string | undefined): Ref | undefined {
   const fn = ref.slice(at + 1)
   if (!slugRe.test(slug) || slug === "types" || !fnRe.test(fn) || fn === "meta") return undefined
   return { slug, fn }
-}
-
-/** Home with a task filled in and the cursor behind it. The owner starts it; an address never starts anything. */
-export function agentPath(prompt: string): string {
-  return `/?prompt=${encodeURIComponent(prompt.trim().slice(0, MAX_PROMPT))}`
 }
 
 /** The prompt of an address, which anyone may have written: without marks that hide a part of it. An empty one only asks for the cursor. */

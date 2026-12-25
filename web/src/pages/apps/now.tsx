@@ -56,7 +56,6 @@ import { useQuery } from "../../lib/use-query"
 import { useAnnounceChange } from "../../shell/announcer"
 import { useShellStatus } from "../../shell/status"
 import { ChatRequest } from "../agent-approval"
-import { chatPath } from "../agent-model"
 import {
   aboutApp,
   appPath,
@@ -96,6 +95,7 @@ import { ChatVoice } from "../voice-bar"
 import { lookOf } from "./look"
 import { AppSkills } from "./skills"
 import { ErrorLine, useAct, type Act } from "../../lib/act"
+import { chatPath } from "../addresses"
 import { openOnPhone, startPhone, Title, useGoOn, useReloadOn } from "./parts"
 
 const PRESENCE_MS = 30_000

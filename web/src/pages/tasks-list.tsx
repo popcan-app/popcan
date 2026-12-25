@@ -10,18 +10,16 @@ import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
 import { useShellStatus } from "../shell/status"
-import { agentPath } from "./home-model"
 import { NewTaskDialog } from "./tasks-new"
+import { agentPath, recentPath, runPath } from "./addresses"
 import {
   approvedRefs,
   describeStart,
   recentDetail,
-  recentPath,
   readRecent,
   RECENT_PART,
   recentTitle,
   rowSchedule,
-  runPath,
   taskPath,
   taskStatus,
   type RecentList,

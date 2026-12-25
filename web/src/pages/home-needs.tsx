@@ -31,7 +31,8 @@ import { useShellStatus } from "../shell/status"
 import { AskRow, useNeedRows, type RowProps, type Settle } from "./ask-row"
 import { ShownKey } from "./backups-key"
 import { shortKey } from "./backups-model"
-import { STORAGE_PATH, needsOf, type HomeNeed, type NeedRows } from "./home-model"
+import { STORAGE_PATH } from "./addresses"
+import { needsOf, type HomeNeed, type NeedRows } from "./home-model"
 
 const stripTitle = (count: number) => t("ui.needsYouStrip.title", { count })
 

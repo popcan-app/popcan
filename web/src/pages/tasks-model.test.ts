@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 import { toCron } from "@popcan/ui"
 import type { RecentItem, RecentPage, SkillRun, Task, UsageRow } from "../api/api.gen"
+import { recentPath } from "./addresses"
 import {
   budgetOf,
   byHand,
@@ -18,7 +19,6 @@ import {
   parseParams,
   profileLabel,
   recentDetail,
-  recentPath,
   readRecent,
   recentTitle,
   rowSchedule,

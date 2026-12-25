@@ -23,7 +23,8 @@ import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
 import { skillPath } from "./home-model"
-import { browserOffset, byHand, hookLabel, runOfSkill, runPath, taskPath, took } from "./tasks-model"
+import { runPath } from "./addresses"
+import { browserOffset, byHand, hookLabel, runOfSkill, taskPath, took } from "./tasks-model"
 
 const GOES_ON = new Set(["queued", "running", "waiting"])
 

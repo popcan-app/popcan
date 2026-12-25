@@ -12,7 +12,6 @@ import {
   type UsageReport,
 } from "../api/api.gen"
 import { locale, type MessageKey, t } from "../i18n"
-import { chatPath } from "./agent-model"
 import { limitsOf, type LimitsDraft } from "./send-limits-model"
 
 const num = (s: string, lo: number, hi: number): number | undefined => {
@@ -491,15 +490,10 @@ export function taskRoute(param: string | undefined): string | undefined {
 
 const RUN_ID = /^run_[A-Za-z0-9_-]{1,40}$/
 
-export const runPath = (id: string): string => `/tasks/${encodeURIComponent(id)}`
-
 /** The run an address of the Tasks page names; anything else there is a task. */
 export function runRoute(param: string | undefined): string | undefined {
   return param && RUN_ID.test(param) ? param : undefined
 }
-
-export const recentPath = (item: Pick<RecentItem, "kind" | "id">): string =>
-  item.kind === "chat" ? chatPath(item.id) : runPath(item.id)
 
 export interface RecentList {
   items: readonly RecentItem[]

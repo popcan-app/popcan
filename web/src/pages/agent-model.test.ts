@@ -1,12 +1,12 @@
 import { expect, test } from "bun:test"
 import { toolJson } from "@popcan/ui"
 import type { ChatItem, AgentStatus, ChatToolCall, ModelConnection } from "../api/api.gen"
+import { chatPath } from "./addresses"
 import {
   chatPollMs,
   chatSaid,
   agentsToAdd,
   addToDraft,
-  chatPath,
   chatPick,
   connectionsFor,
   connStatus,

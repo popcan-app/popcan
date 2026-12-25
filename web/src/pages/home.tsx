@@ -75,10 +75,8 @@ import { FailingNote } from "./automation"
 import { failingNames } from "./automation-model"
 import { TaskComposer } from "./home-composer"
 import {
-  STORAGE_PATH,
   actionTarget,
   actionsOf,
-  agentPath,
   failingLabels,
   flatColor,
   greeting,
@@ -95,6 +93,7 @@ import {
 } from "./home-model"
 import { NeedsYou } from "./home-needs"
 import { runStatus } from "./tasks-model"
+import { STORAGE_PATH, agentPath } from "./addresses"
 import { WidgetPictureDialog } from "./widget-picture"
 
 const zone: ZoneOffset = (ms) => -new Date(ms).getTimezoneOffset()

@@ -8,10 +8,11 @@ import { ErrorLine, errorText } from "../lib/act"
 import { useAttachments } from "../lib/attachments"
 import { navigate } from "../lib/router"
 import { useQuery } from "../lib/use-query"
-import { addToDraft, chatPath, chatPick, problemOf, problemPart } from "./agent-model"
+import { addToDraft, chatPick, problemOf, problemPart } from "./agent-model"
 import { problemText } from "./agent-problem"
 import { FileChips, useFilePicker } from "./chat-files"
 import { agentPartPath } from "./settings-model"
+import { chatPath } from "./addresses"
 import { ChatVoice, useVoiceReady } from "./voice-bar"
 
 const botIcon = <Bot aria-hidden />

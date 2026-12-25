@@ -66,7 +66,7 @@ import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
 import { needsReauth, Reauth } from "../shell/reauth"
-import { chatPath, settingMap } from "./agent-model"
+import { settingMap } from "./agent-model"
 import { stepsLabel } from "./agent-policy-model"
 import { LimitFields, LimitNote } from "./send-limits"
 import { limitsDraft, limitsOf } from "./send-limits-model"
@@ -98,7 +98,6 @@ import {
   profileLabel,
   runOfChat,
   runOfSkill,
-  runPath,
   runRoute,
   scheduleOf,
   taskPath,
@@ -120,6 +119,7 @@ import {
   type TaskBudget,
 } from "./tasks-model"
 import { kitProps } from "../i18n/kit.gen"
+import { chatPath, runPath } from "./addresses"
 import type { RouteProps } from "../routes"
 
 const EVENTS = ["server-started", "device-started", "apk-installed"] as const

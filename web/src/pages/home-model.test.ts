@@ -1,13 +1,12 @@
 import { expect, test } from "bun:test"
 import type { HomeWidget, InboxItem, ServerStats, TapAnswer } from "../api/api.gen"
+import { MAX_PROMPT, agentPath } from "./addresses"
 import {
-  MAX_PROMPT,
   actionFields,
   actionTarget,
   actionsOf,
   failingLabels,
   widgetOf,
-  agentPath,
   answersAfter,
   greeting,
   needRows,
