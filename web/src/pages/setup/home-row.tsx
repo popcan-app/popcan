@@ -10,12 +10,12 @@ const AROUND = 2 * Math.PI * 14
 function Ring({ done, of }: { done: number; of: number }) {
   return (
     <svg viewBox="0 0 32 32" aria-hidden className="size-8 -rotate-90" fill="none" strokeWidth="4">
-      <circle cx="16" cy="16" r="14" className="stroke-surface-2" />
+      <circle cx="16" cy="16" r="14" className="stroke-control" />
       <circle
         cx="16"
         cy="16"
         r="14"
-        className="stroke-ok"
+        className="stroke-primary"
         strokeLinecap="round"
         strokeDasharray={`${(AROUND * done) / of} ${AROUND}`}
       />

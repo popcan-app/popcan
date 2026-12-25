@@ -1,6 +1,6 @@
 import { PopcanLogo } from "@popcan/brand"
 import { Button, cn, SplitFrame } from "@popcan/ui"
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import {
   agentConnectionCreate,
   agentConnections,
@@ -27,6 +27,7 @@ import {
 import { codeOf } from "../../api/problem"
 import { ApiError } from "../../api/request"
 import { Command, SETUP_COMMAND } from "../../auth/frame"
+import { useLinkToken } from "../../auth/link-token"
 import { MIN_PASSWORD } from "../../auth/sign-in"
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
@@ -243,8 +244,9 @@ const BACK: Partial<Record<StepId, StepId>> = {
 export default function SetupPage({ session, onSession }: { session: StateOutBody; onSession: () => void }) {
   const owner = session.signedIn
   const location = useLocation()
-  const [token] = useState(() => window.location.hash.slice(1))
-  const [link, setLink] = useState<Link>({ state: token ? "checking" : "unknown" })
+  const [link, setLink] = useState<Link>(() => ({ state: window.location.hash.length > 1 ? "checking" : "unknown" }))
+  const checkLink = useCallback(() => setLink({ state: "checking" }), [])
+  const token = useLinkToken(checkLink)
   const [draft, setDraft] = useState<Draft>()
   const [name, setName] = useState(session.name ?? "")
   const [topic, setTopic] = useState<Topic>()
@@ -257,6 +259,7 @@ export default function SetupPage({ session, onSession }: { session: StateOutBod
   const opener = useRef<HTMLElement | null>(null)
   const main = useRef<HTMLButtonElement>(null)
   const running = useRef(false)
+  const saving = useRef(Promise.resolve())
 
   const data = useQuery(`setup:data:${owner}`, () => (owner ? load() : Promise.resolve(undefined)))
   const live = useQuery(
@@ -294,7 +297,10 @@ export default function SetupPage({ session, onSession }: { session: StateOutBod
   }, [owner, token, link.state])
 
   const phone = progress?.phone
-  const view = owner ? phoneView(phone, live.data?.device, now) : "off"
+  const movedAt = phone?.download?.movedAt
+  const [moved, setMoved] = useState({ at: movedAt, seen: now })
+  if (moved.at !== movedAt) setMoved({ at: movedAt, seen: now })
+  const view = owner ? phoneView(phone, live.data?.device, now - moved.seen) : "off"
   const fit = link.state === "ok" ? link.fit : undefined
   const step: StepId = owner
     ? (stepOf(location) ?? (progress ? (openSteps(progress)[0] ?? "done") : "access"))
@@ -329,8 +335,11 @@ export default function SetupPage({ session, onSession }: { session: StateOutBod
       <DeadLink
         state={link.state}
         stage={<Stage scene="link" s={stage} />}
-        onRetry={() => setLink({ state: "checking" })}
-        onSignIn={() => navigate("/", true)}
+        onRetry={checkLink}
+        onSignIn={() => {
+          navigate("/", true)
+          onSession()
+        }}
       />
     )
 
@@ -530,17 +539,24 @@ export default function SetupPage({ session, onSession }: { session: StateOutBod
     return forward(changed)
   }
 
+  /** Choices under Display are sent one after the other, so that none is lost while another is on its way. */
+  const keep = (job: () => Promise<unknown>) => {
+    saving.current = saving.current.then(job).then(
+      () => undefined,
+      (e: unknown) => setError({ at: "foot", text: errorText(e) }),
+    )
+  }
   const setLook = (change: Partial<Look>) => {
     const own = { ...d.own, ...change }
     set({ own })
-    if (owner) run(() => write(lookChanges({ ...lookOfDraft(d), ...change })))
+    if (owner) keep(() => write(lookChanges({ ...lookOfDraft(d), ...change })))
   }
   const setScheme = (wanted: Theme) => {
     if (wanted === shownTheme()) return
     const look = otherLook()
     syncLook(look)
     setTheme(wanted)
-    if (owner) run(() => settingsPut({ key: "appearance.look" }, { value: look }))
+    if (owner) keep(() => settingsPut({ key: "appearance.look" }, { value: look }))
   }
 
   const ready = !owner || (draft !== undefined && data.data !== undefined && progress !== undefined)

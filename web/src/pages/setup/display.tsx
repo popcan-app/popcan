@@ -12,8 +12,8 @@ export function useLook(look: Look | undefined): void {
     if (large === undefined) return
     const root = document.documentElement
     applyAppearance(root, {
-      density: large ? "large" : "comfortable",
-      contrast: contrast ? "more" : "auto",
+      density: large ? "large" : root.dataset.density === "compact" ? "compact" : "comfortable",
+      contrast: contrast ? "more" : root.dataset.contrast === "normal" ? "normal" : "auto",
     })
     root.setAttribute("data-reduce-motion", still ? "on" : "system")
   }, [large, contrast, still])

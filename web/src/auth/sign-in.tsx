@@ -1,6 +1,6 @@
 import { Field, Input, cn } from "@popcan/ui"
 import { Fingerprint, LoaderCircle } from "lucide-react"
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { recover, recoverCode, recoveryCodes, setupCheck, signIn } from "../api/api.gen"
 import { codeOf, minutesToWait } from "../api/problem"
 import { ApiError } from "../api/request"
@@ -22,6 +22,7 @@ import {
   Side,
   Steps,
 } from "./frame"
+import { useLinkToken } from "./link-token"
 import { signInWithPasskey } from "./passkey"
 
 type Step = "passkey" | "waiting" | "password" | "pause" | "code" | "console" | "fresh" | "late" | "back"
@@ -413,8 +414,9 @@ export function SignIn({ passkeys, ended = false, kept = false, start, onDone }:
 
 /** The page of the link that recover-link prints on the server. */
 export function RecoverLink({ passkeys, onDone }: { passkeys: number; onDone: () => void }) {
-  const [token] = useState(() => (typeof window === "undefined" ? "" : window.location.hash.slice(1)))
   const [state, setState] = useState<"checking" | "fresh" | "dead" | "failed" | "back" | "code" | "sign-in">("checking")
+  const recheck = useCallback(() => setState("checking"), [])
+  const token = useLinkToken(recheck)
   const checking = state === "checking"
   useEffect(() => {
     if (!checking) return undefined

@@ -141,7 +141,7 @@ export function App() {
       </LazyPage>
     )
   if (restart) return <RestartPage restart={restart} onBack={back} />
-  if (!s.data) return s.error ? <Unreachable onRetry={reload} /> : <Loading />
+  if (!s.data) return s.error ? <Unreachable error={s.error} onRetry={reload} /> : <Loading />
   if (path === "/setup" && (signedIn || !s.data.hasOwner || window.location.hash.length > 1))
     return (
       <LazyPage>

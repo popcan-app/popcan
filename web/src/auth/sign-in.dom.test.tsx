@@ -1,9 +1,10 @@
 import { afterEach, expect, test } from "bun:test"
+import { useState } from "react"
 import { button, byText, click, goTo, heading, mount, settle, type, until, type Mounted } from "../testing/dom"
 import { Refusal, serve, type Route } from "../testing/server"
 
 const { RecoverLink, SignIn } = await import("./sign-in")
-const { RestartPage } = await import("./states")
+const { RestartPage, Unreachable } = await import("./states")
 const kept = await import("../lib/kept-text")
 const { restartPopcan, useRestarting, endRestart } = await import("../lib/restart")
 const { SessionEndWarning } = await import("../shell/session-end")
@@ -171,4 +172,27 @@ test("confirming asks for the password without a passkey and says when to wait",
   wait = false
   await click(await button(/^(Confirm|Continue)$/))
   await until(() => done === 1, "confirmed")
+})
+
+test("Try now says there is no answer only once there was none", async () => {
+  let fail: (() => void) | undefined
+  function Page() {
+    const [error, setError] = useState(new Error("away"))
+    fail = () => setError(new Error("away"))
+    return <Unreachable error={error} onRetry={() => undefined} />
+  }
+  app = mount(<Page />)
+  await click(await button("Try now"))
+  await button("Trying")
+  expect(byText("[role=status]", "Still no answer.")).toBeUndefined()
+  fail?.()
+  await until(() => byText("[role=status]", "Still no answer."), "still no answer")
+})
+
+test("confirming asks an owner without a passkey for the password", async () => {
+  passkeys(() => Promise.reject(new Error("never asked")))
+  start({ "GET /session": () => ({ signedIn: true, hasOwner: true, hasPassword: true, passkeys: 0 }) })
+  app = mount(<Reauth open onOpenChange={() => undefined} onDone={() => undefined} />)
+  await until(() => document.querySelector("[role=dialog] input[type=password]"), "the password")
+  expect(byText("[role=dialog] button", /passkey/i)).toBeUndefined()
 })

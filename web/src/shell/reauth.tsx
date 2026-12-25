@@ -1,6 +1,6 @@
 import { ConfirmItsYou, Dialog, DialogContent } from "@popcan/ui"
 import { useEffect, useRef, useState } from "react"
-import { signIn } from "../api/api.gen"
+import { sessionState, signIn } from "../api/api.gen"
 import { minutesToWait } from "../api/problem"
 import { ApiError } from "../api/request"
 import { signInWithPasskey } from "../auth/passkey"
@@ -12,20 +12,28 @@ export function needsReauth(e: unknown): boolean {
   return e instanceof ApiError && e.status === 428
 }
 
-function failed(e: unknown, way: "passkey" | "password"): string {
+function failed(e: unknown, way: "passkey" | "password", canPasskey: boolean): string {
   if (e instanceof ApiError && e.status === 429)
-    return t(passkeysAvailable() ? "auth.confirm.pausedPasskey" : "auth.confirm.paused", { minutes: minutesToWait(e) })
+    return t(canPasskey ? "auth.confirm.pausedPasskey" : "auth.confirm.paused", { minutes: minutesToWait(e) })
   if (e instanceof ApiError && e.status === 401)
     return t(way === "passkey" ? "auth.error.passkeyRefused" : "auth.error.wrongPassword")
   return t("auth.error.generic")
 }
 
 function Ask({ onCancel, onDone }: { onCancel: () => void; onDone: () => void }) {
-  const canPasskey = passkeysAvailable()
-  const [method, setMethod] = useState<"passkey" | "password">(canPasskey ? "passkey" : "password")
+  const [none, setNone] = useState(false)
+  const canPasskey = passkeysAvailable() && !none
+  const [chosen, setMethod] = useState<"passkey" | "password">(canPasskey ? "passkey" : "password")
+  const method = canPasskey ? chosen : "password"
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const root = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    sessionState().then(
+      (s) => setNone(s.passkeys === 0),
+      () => undefined,
+    )
+  }, [])
   useEffect(() => {
     root.current
       ?.querySelector<HTMLElement>(method === "password" ? "input" : "[data-slot=confirm-its-you-passkey]")
@@ -37,7 +45,7 @@ function Ask({ onCancel, onDone }: { onCancel: () => void; onDone: () => void })
     ask()
       .then(onDone)
       .catch((e: unknown) => {
-        setError(dismissed(e) ? t("auth.error.passkeyStopped") : failed(e, way))
+        setError(dismissed(e) ? t("auth.error.passkeyStopped") : failed(e, way, canPasskey))
       })
       .finally(() => setBusy(false))
   }

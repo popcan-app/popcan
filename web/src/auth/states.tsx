@@ -23,8 +23,8 @@ function TryNow({ busy, tried, onTry }: { busy: boolean; tried: boolean; onTry: 
 }
 
 /** Stands in for the panel while its first question to the server has no answer, and asks again by itself. */
-export function Unreachable({ busy = false, onRetry }: { busy?: boolean; onRetry: () => void }) {
-  const [tried, setTried] = useState(false)
+export function Unreachable({ error, onRetry }: { error: Error; onRetry: () => void }) {
+  const [before, setBefore] = useState<Error>()
   useEffect(() => {
     const id = setInterval(onRetry, RETRY_MS)
     return () => clearInterval(id)
@@ -40,10 +40,10 @@ export function Unreachable({ busy = false, onRetry }: { busy?: boolean; onRetry
         </ul>
       </div>
       <TryNow
-        busy={busy}
-        tried={tried}
+        busy={before === error}
+        tried={before !== undefined}
         onTry={() => {
-          setTried(true)
+          setBefore(error)
           onRetry()
         }}
       />

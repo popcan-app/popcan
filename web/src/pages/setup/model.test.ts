@@ -10,6 +10,7 @@ import {
   downloaded,
   draftOfAnswer,
   isStuck,
+  lookChanges,
   lookOf,
   missingChanges,
   nextStep,
@@ -42,16 +43,16 @@ test("after a step comes what is still open, and the phone comes after its servi
   expect(stepOf("/setup")).toBeUndefined()
 })
 
+const view = (phone: Partial<SetupPhone>, state = "starting", still = 0) =>
+  phoneView({ off: false, ready: false, ...phone }, { state: state as "starting" }, still)
+
 test("the phone is described by what stops it", () => {
-  const now = 1_000_000
-  const view = (phone: Partial<SetupPhone>, state = "starting") =>
-    phoneView({ off: false, ready: false, ...phone }, { state: state as "starting" }, now)
   const downloading = { state: "downloading", bytes: 1, since: 900, movedAt: 995 } as const
   expect(view({ off: true })).toBe("off")
   expect(view({ ready: true })).toBe("on")
   expect(view({ code: "host" })).toBe("host")
   expect(view({ code: "download", download: downloading })).toBe("getting")
-  expect(view({ download: { ...downloading, movedAt: 900 } })).toBe("slow")
+  expect(view({ download: downloading }, "starting", 21_000)).toBe("slow")
   expect(view({ download: { ...downloading, state: "failed", code: "space" } })).toBe("space")
   expect(view({ download: { ...downloading, state: "failed", code: "failed" } })).toBe("failed")
   expect(view({ code: "silent" }, "running")).toBe("waking")
@@ -81,6 +82,17 @@ test("the answers about access set the look and what the phone lists", () => {
     const back = accessOf(settings(Object.fromEntries(accessChanges(profiles, lookOf(profiles, {})))))
     expect(back).toEqual({ profiles: [...profiles], own: {} })
   }
+})
+
+test("a finer choice from Settings stays until something bigger is asked for", () => {
+  const now = settings({ "a11y.density": "compact", "a11y.contrast": "standard", "a11y.reduceMotion": "system" })
+  expect(missingChanges(lookChanges({ large: false, contrast: false, still: true }), now)).toEqual([
+    ["a11y.reduceMotion", "on"],
+  ])
+  expect(missingChanges(lookChanges({ large: true, contrast: true, still: false }), now)).toEqual([
+    ["a11y.density", "large"],
+    ["a11y.contrast", "more"],
+  ])
 })
 
 const say = (code: string) => connectionProblem(new ApiError(422, "", [], { code }), "openai")
@@ -121,16 +133,18 @@ test("an owner who comes back finds the saved answers, and a changed receiver ne
     traffic: false,
     grants: true,
     stash: false,
-    ask: true,
+    ask: undefined,
     services: { microg: true, store: false },
   })
   expect(rulesRead(d)).toBe(true)
   expect(rulesRead({ ...d, agent: { ...d.agent, provider: "gemini" } })).toBe(false)
   expect(unread(BLANK, services).length).toBe(2)
   expect(unread({ ...BLANK, read: { microg: 1 }, services: { microg: true, store: false } }, services)).toEqual([])
-  expect(unasked(p)).toBe(false)
-  expect(unasked(progress("access"))).toBe(true)
-  expect(unasked(undefined)).toBe(false)
+  const off = settings({ "agent.enabled": "false" })
+  expect(unasked(p, off)).toBe(false)
+  expect(unasked(progress("access"), off)).toBe(true)
+  expect(unasked(progress("access"), settings({ "agent.enabled": "true" }))).toBe(false)
+  expect(unasked(undefined, off)).toBe(false)
 })
 
 test("it says what stays off while steps are open", () => {

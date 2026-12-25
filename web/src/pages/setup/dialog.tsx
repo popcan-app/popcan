@@ -253,7 +253,7 @@ export function TopicDialog({ topic, onReply, ...rest }: TopicDialogProps) {
   if (topic && topic !== last) setLast(topic)
   return (
     <Dialog open={topic !== undefined} onOpenChange={(open) => !open && onReply(last, "close")}>
-      <Body key={last} topic={last} onReply={onReply} {...rest} />
+      <Body key={`${last}:${rest.receiver}`} topic={last} onReply={onReply} {...rest} />
     </Dialog>
   )
 }

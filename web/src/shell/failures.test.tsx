@@ -20,7 +20,7 @@ test("a page that breaks leaves a way to load it again", () => {
 })
 
 test("a server that does not answer at first can be asked again", () => {
-  const html = renderToStaticMarkup(<Unreachable onRetry={() => undefined} />)
+  const html = renderToStaticMarkup(<Unreachable error={new Error("away")} onRetry={() => undefined} />)
   expect(html).toContain("Popcan does not answer")
   expect(html).toMatch(/<button[^>]*>.*Try now/)
 })

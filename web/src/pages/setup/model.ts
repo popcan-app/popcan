@@ -36,8 +36,9 @@ export const openSteps = (p: SetupProgress): ServerStep[] => p.steps.filter((s) 
 export const answerOf = (p: SetupProgress | undefined): Answer | undefined =>
   p?.steps.find((s) => s.step === "agent")?.answer
 
-/** Whether the owner was never asked about an agent, so that none can work yet. */
-export const unasked = (p: SetupProgress | undefined): boolean =>
+/** Whether the owner was never asked about an agent and turned none on in Settings, so that none can work yet. */
+export const unasked = (p: SetupProgress | undefined, settings: ReadonlyMap<string, Setting>): boolean =>
+  settings.get("agent.enabled")?.value !== "true" &&
   p?.steps.some((s) => s.step === "agent" && s.doneAt === undefined) === true
 
 /** Which step follows the one the owner leaves: the phone after the services, then whatever is still open. */
@@ -65,13 +66,14 @@ export type PhoneView =
   | "host"
   | "fault"
 
-const SLOW_S = 20
+const SLOW_MS = 20_000
 
 /** What the owner is told about the phone. A download that runs counts before any reason it failed for earlier. */
 export function phoneView(
   phone: SetupPhone | undefined,
   device: Pick<Device, "state"> | undefined,
-  nowMs: number,
+  /** How long this page has seen the download stand still */
+  stillMs: number,
 ): PhoneView {
   if (!phone) return "starting"
   if (phone.ready) return "on"
@@ -79,7 +81,7 @@ export function phoneView(
   if (phone.code === "host") return "host"
   const { download } = phone
   if (download?.state === "failed") return download.code === "space" ? "space" : "failed"
-  if (download) return nowMs / 1000 - download.movedAt > SLOW_S ? "slow" : "getting"
+  if (download) return stillMs > SLOW_MS ? "slow" : "getting"
   if (phone.code === "download") return "failed"
   if (phone.code === "space") return "space"
   if (phone.code && phone.code !== "silent") return "fault"
@@ -143,9 +145,18 @@ export function accessChanges(profiles: readonly Profile[], look: Look): Changes
   ]
 }
 
+/** Choices from Settings that the setup does not offer and leaves alone while the owner asks for nothing bigger. */
+const FINER: Readonly<Record<string, readonly [plain: string, own: string]>> = {
+  "a11y.density": ["comfortable", "compact"],
+  "a11y.contrast": ["system", "standard"],
+}
+
 /** What is not set like this yet. */
 export const missingChanges = (changes: Changes, settings: ReadonlyMap<string, Setting>): Changes =>
-  changes.filter(([key, value]) => settings.get(key)?.value !== value)
+  changes.filter(([key, value]) => {
+    const now = settings.get(key)?.value
+    return now !== value && !(FINER[key]?.[0] === value && FINER[key][1] === now)
+  })
 
 export type AgentKind = "key" | "app" | "none"
 export type ProviderId = Exclude<Answer, "app" | "none">

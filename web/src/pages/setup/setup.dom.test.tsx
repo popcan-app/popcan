@@ -338,3 +338,65 @@ test("an agreement that changed again has to be read anew", async () => {
   await click(await button("Load the new text"))
   await heading("One agreement has changed")
 })
+
+test("another link opened in the same tab is checked too", async () => {
+  const p = popcan()
+  const ok = p.server
+  ok.stop()
+  const checked = serve({
+    "POST /session/setup/check": (body) =>
+      (body as { token: string }).token === "new"
+        ? { ok: true, server: { ok: true, cores: 4, memoryMiB: 0, freeMiB: 0 } }
+        : new Refusal(400, { code: "link-expired" }),
+  })
+  open({ ...p, server: checked }, "/setup#old")
+  await heading("This link has expired")
+  goTo("/setup#new")
+  window.dispatchEvent(new Event("hashchange"))
+  await heading(/Your Android phone, on your own server$/)
+})
+
+test("the ticks of the rules are given anew for another provider", async () => {
+  const p = popcan({}, true)
+  open(p, "/setup?step=agent")
+  await heading(/Let an AI agent use the phone\?$/)
+  await click(await button("Read the rules"))
+  await click(await input("own", "I am responsible for what my agents do"))
+  await click(await input("send", "Send what the agent sees to Anthropic"))
+  await click(await button("Agree"))
+  await button("Agreed. Read again")
+  await click(await until(() => byText("[role=radio]", "OpenAI"), "OpenAI"))
+  await click(await button("Read the rules"))
+  expect((await input("send", "Send what the agent sees to OpenAI")).checked).toBe(false)
+  expect((await input("own", "I am responsible for what my agents do")).checked).toBe(false)
+})
+
+test("choices under Display made quickly are all kept", async () => {
+  let free: (() => void) | undefined
+  const wait = new Promise<void>((resolve) => (free = resolve))
+  const p = popcan({}, true)
+  open(p, "/setup?step=access")
+  await until(() => document.querySelector("input[name=profile]"), "the answers")
+  const real = globalThis.fetch
+  globalThis.fetch = (async (...args: Parameters<typeof fetch>) => {
+    if (args[1]?.method === "PUT") await wait
+    return real(...args)
+  }) as typeof fetch
+  await click(await button("Display"))
+  await click(await until(() => byText("[role=radio]", "Large"), "Large"))
+  await click(await until(() => byText("[role=radio]", "More"), "More"))
+  free?.()
+  await until(() => p.settings.get("a11y.contrast") === "more", "contrast")
+  expect(p.settings.get("a11y.density")).toBe("large")
+  globalThis.fetch = real
+})
+
+test("answers of the owner's own are not replaced by leaving the step", async () => {
+  const p = popcan({}, true)
+  p.settings.set("agents.spend", "never")
+  open(p, "/setup?step=allow")
+  await until(() => byText("p", /You have answers of your own now/), "the note")
+  await click(await button("Continue"))
+  await until(() => p.done.has("allow"), "left")
+  expect(p.settings.get("agents.spend")).toBe("never")
+})

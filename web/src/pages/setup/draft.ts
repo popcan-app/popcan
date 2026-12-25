@@ -84,14 +84,13 @@ export function draftOf(p: SetupProgress, settings: Values, agreements: Agreemen
     return view?.acceptedAt === undefined && !isStepDone("services", p) ? true : view?.on === true
   }
   const preset = (["ask", "alone"] as const).find((id) => presetChanges(settings, id).length === 0)
-  const ask = preset ? preset === "ask" : isStepDone("allow", p) ? undefined : true
   return {
     ...BLANK,
     ...accessOf(settings),
     services: { microg: on("microg"), store: on("store") },
     agent: draftOfAnswer(answer),
     rulesFor: consentGiven(agreements, "apps") ? answer : undefined,
-    ask,
+    ask: preset && preset === "ask",
     traffic: settings.get("network.mitm")?.value !== "false",
     grants: settings.get("apps.grantAll")?.value !== "false",
     stash: consentGiven(agreements, "stash"),
