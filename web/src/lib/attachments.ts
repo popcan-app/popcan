@@ -30,6 +30,39 @@ export function attachmentUrl(chat: string, file: string, picture = false): stri
   return picture ? `${path}?picture=true` : path
 }
 
+/** Uploads what waits in the queue, one file after another. One that fails is named and does not hold up the others. */
+export async function uploadQueue(
+  queue: File[],
+  signal: AbortSignal,
+  to: {
+    hasRoom: () => boolean
+    onStart: (name: string) => void
+    onDone: (file: ChatFile) => void
+    onFailed: (text: string) => void
+  },
+  post: Post = fetch,
+): Promise<void> {
+  const failed: string[] = []
+  const fail = (text: string) => {
+    failed.push(text)
+    to.onFailed(failed.join(" "))
+  }
+  for (let file = queue.shift(); file; file = queue.shift()) {
+    if (!to.hasRoom()) {
+      queue.length = 0
+      fail(t("agentp.file.tooMany", { count: MAX_FILES }))
+      return
+    }
+    to.onStart(file.name)
+    try {
+      to.onDone(await uploadAttachment(file, signal, post))
+    } catch (e) {
+      if (!signal.aborted) fail(t("agentp.file.failed", { name: file.name, reason: errorText(e) }))
+    }
+    if (signal.aborted) queue.length = 0
+  }
+}
+
 const kept = new Map<string, readonly ChatFile[]>()
 
 export interface Attachments {
@@ -39,6 +72,8 @@ export interface Attachments {
   add: (files: readonly File[]) => Promise<void>
   cancel: () => void
   remove: (file: ChatFile) => void
+  /** Drops every file, for a chat that is deleted. */
+  clear: () => void
   /** Hands over the files for a message; put takes them back when it did not go. */
   take: () => ChatFile[]
   put: (files: readonly ChatFile[]) => void
@@ -49,6 +84,7 @@ export function useAttachments(chat: string, onError: (text: string | undefined)
   const [files, setFiles] = useState(() => kept.get(chat) ?? [])
   const [uploading, setUploading] = useState<string>()
   const job = useRef<AbortController>(null)
+  const waiting = useRef<File[]>([])
   useEffect(() => () => job.current?.abort(), [])
   const change = (next: readonly ChatFile[]) => {
     kept.set(chat, next)
@@ -56,35 +92,34 @@ export function useAttachments(chat: string, onError: (text: string | undefined)
   }
   const now = () => kept.get(chat) ?? []
   const add = async (picked: readonly File[]) => {
+    waiting.current.push(...picked)
     if (job.current) return
     const stop = new AbortController()
     job.current = stop
     onError(undefined)
-    for (const file of picked) {
-      if (now().length >= MAX_FILES) {
-        onError(t("agentp.file.tooMany", { count: MAX_FILES }))
-        break
-      }
-      setUploading(file.name)
-      try {
-        const done = await uploadAttachment(file, stop.signal)
-        change([...now(), done])
-      } catch (e) {
-        if (!stop.signal.aborted) onError(t("agentp.file.failed", { name: file.name, reason: errorText(e) }))
-        break
-      }
-    }
+    await uploadQueue(waiting.current, stop.signal, {
+      hasRoom: () => now().length < MAX_FILES,
+      onStart: setUploading,
+      onDone: (file) => change([...now(), file]),
+      onFailed: onError,
+    })
     job.current = null
     setUploading(undefined)
+  }
+  const remove = (file: ChatFile) => {
+    change(now().filter((f) => f.id !== file.id))
+    agentFileDelete({ id: file.id }).catch(() => undefined)
   }
   return {
     files,
     uploading,
     add,
     cancel: () => job.current?.abort(),
-    remove: (file) => {
-      change(now().filter((f) => f.id !== file.id))
-      agentFileDelete({ id: file.id }).catch(() => undefined)
+    remove,
+    clear: () => {
+      job.current?.abort()
+      now().forEach(remove)
+      kept.delete(chat)
     },
     take: () => {
       const taken = [...now()]

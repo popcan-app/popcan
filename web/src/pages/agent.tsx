@@ -191,6 +191,7 @@ function useChat(id: string, onError: (e: string | undefined) => void) {
     act(
       agentChatDelete({ id }).then(() => {
         changeDrafts((d) => withDraft(d, id, ""))
+        attachments.clear()
         if (location.pathname === at) navigate(taskPath(undefined), true)
       }),
     )

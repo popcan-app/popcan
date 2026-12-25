@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
-import { attachmentUrl, MAX_FILE_BYTES, uploadAttachment } from "./attachments"
+import type { ChatFile } from "../api/api.gen"
+import { attachmentUrl, MAX_FILE_BYTES, uploadAttachment, uploadQueue } from "./attachments"
 
 const { signal } = new AbortController()
 const full = () => Promise.resolve(Response.json({ detail: "no space" }, { status: 507 }))
@@ -31,4 +32,47 @@ test("a refusal says why, and a file that is too large is not sent", async () =>
 test("the address of a file names its chat", () => {
   expect(attachmentUrl("chat_1", "att_1")).toBe("/api/v1/agent/chats/chat_1/files/att_1")
   expect(attachmentUrl("chat_1", "a/b", true)).toBe("/api/v1/agent/chats/chat_1/files/a%2Fb?picture=true")
+})
+
+const queued = async (queue: File[], room: number, stop = new AbortController()) => {
+  const [done, started, failed]: [string[], string[], string[]] = [[], [], []]
+  const post = (url: string) => {
+    const name = new URLSearchParams(url.split("?")[1]).get("name") ?? ""
+    if (name === "stop") stop.abort()
+    if (stop.signal.aborted) return Promise.reject(new DOMException("aborted", "AbortError"))
+    if (name === "first") queue.push(new File(["x"], "later"))
+    return name.startsWith("bad") ? full() : Promise.resolve(Response.json({ id: name }))
+  }
+  await uploadQueue(
+    queue,
+    stop.signal,
+    {
+      hasRoom: () => done.length < room,
+      onStart: (name) => started.push(name),
+      onDone: (f: ChatFile) => done.push(f.id),
+      onFailed: (text) => failed.push(text),
+    },
+    post,
+  )
+  return { done, started, failed: failed.at(-1), left: queue.length }
+}
+const named = (...names: string[]) => names.map((n) => new File(["x"], n))
+
+test("a file that fails is named and the others still go up", async () => {
+  const got = await queued(named("bad1", "good", "bad2", "last"), 10)
+  expect(got.done).toEqual(["good", "last"])
+  expect(got.failed).toContain("bad1")
+  expect(got.failed).toContain("bad2")
+})
+
+test("a file picked while another goes up waits for its turn", async () => {
+  expect((await queued(named("first", "second"), 10)).done).toEqual(["first", "second", "later"])
+})
+
+test("files above the limit and those after a cancel are left out", async () => {
+  const over = await queued(named("a", "b", "c", "d"), 2)
+  expect([over.done, over.started, over.left]).toEqual([["a", "b"], ["a", "b"], 0])
+  expect(over.failed).toContain("10")
+  const cancelled = await queued(named("a", "stop", "c"), 10)
+  expect([cancelled.done, cancelled.failed, cancelled.left]).toEqual([["a"], undefined, 0])
 })
