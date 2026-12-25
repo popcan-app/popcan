@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strconv"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/asks"
@@ -107,6 +108,18 @@ func (s *Service) Set(ctx context.Context, target string, change Rules) error {
 			OpenRule: string(r[asks.Open]), SendRule: string(r[asks.Send]), PayRule: string(r[asks.Pay]), DeleteRule: string(r[asks.Delete]),
 		})
 	}
+	if err == nil && s.changed != nil {
+		s.changed(ctx)
+	}
+	return err
+}
+
+// Forget drops the rules of the copies in a removed profile, whose number the phone may use again.
+func (s *Service) Forget(ctx context.Context, user int) error {
+	if user <= 0 {
+		return nil
+	}
+	err := s.q.AppPoliciesForget(ctx, db.AppPoliciesForgetParams{Device: fleet.PhoneID, Copies: "%@" + strconv.Itoa(user)})
 	if err == nil && s.changed != nil {
 		s.changed(ctx)
 	}

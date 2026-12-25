@@ -30,15 +30,25 @@ func (a *App) ownCopy(ctx context.Context, app string, profile int) string {
 
 // forgetProfile drops what was chosen for the copies in a removed profile, whose number the phone may use again.
 func (a *App) forgetProfile(ctx context.Context, user int) {
-	if a.perms != nil {
-		if err := a.perms.Forget(ctx, user); err != nil {
-			a.Log.Warn("the choices for a removed profile are still kept", "err", err)
+	forget := func(what string, f func(context.Context, int) error) {
+		if err := f(ctx, user); err != nil {
+			a.Log.Warn("what was chosen for a removed profile is still kept", "what", what, "err", err)
 		}
 	}
+	if a.perms != nil {
+		forget("permissions", a.perms.Forget)
+	}
 	if a.Surfaces.Inbox != nil {
-		if err := a.Surfaces.Inbox.UnmuteCopies(ctx, user); err != nil {
-			a.Log.Warn("the muted apps of a removed profile are still kept", "err", err)
-		}
+		forget("mutes", a.Surfaces.Inbox.UnmuteCopies)
+	}
+	if a.Apps != nil {
+		forget("agent rules", a.Apps.Forget)
+	}
+	if a.Network != nil {
+		forget("network rules", a.Network.ForgetProfile)
+	}
+	if a.Agents.Tasks != nil {
+		forget("tasks", a.Agents.Tasks.ForgetProfile)
 	}
 }
 

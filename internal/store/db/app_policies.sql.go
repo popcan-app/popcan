@@ -9,6 +9,20 @@ import (
 	"context"
 )
 
+const appPoliciesForget = `-- name: AppPoliciesForget :exec
+DELETE FROM app_policies WHERE device = ?1 AND package LIKE CAST(?2 AS TEXT)
+`
+
+type AppPoliciesForgetParams struct {
+	Device string
+	Copies string
+}
+
+func (q *Queries) AppPoliciesForget(ctx context.Context, arg AppPoliciesForgetParams) error {
+	_, err := q.db.ExecContext(ctx, appPoliciesForget, arg.Device, arg.Copies)
+	return err
+}
+
 const appPolicyDelete = `-- name: AppPolicyDelete :exec
 DELETE FROM app_policies WHERE device = ? AND package = ?
 `

@@ -10,3 +10,6 @@ SELECT open_rule, send_rule, pay_rule, delete_rule FROM app_policies WHERE devic
 
 -- name: AppPolicyGuarded :many
 SELECT package FROM app_policies WHERE device = ? AND open_rule IN ('ask', 'never') ORDER BY package LIMIT 5000;
+
+-- name: AppPoliciesForget :exec
+DELETE FROM app_policies WHERE device = sqlc.arg(device) AND package LIKE CAST(sqlc.arg(copies) AS TEXT);
