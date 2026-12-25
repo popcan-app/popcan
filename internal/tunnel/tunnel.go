@@ -367,6 +367,11 @@ func (s *Service) Disconnect(ctx context.Context, token string, leave bool) erro
 			return err
 		}
 	}
+	if !leave {
+		if _, err := cf.records(ctx, t.Zone, t.Panel); err != nil && !errors.Is(err, errGone) {
+			return err
+		}
+	}
 	if err := s.d.Q.TunnelMade(ctx, db.TunnelMadeParams{Tunnel: t.Tunnel, PanelRecord: t.PanelRecord, PagesRecord: t.PagesRecord, KeySecret: t.KeySecret}); err != nil {
 		return err
 	}
@@ -423,7 +428,7 @@ func (s *Service) forget(ctx context.Context, t db.Tunnel) error {
 	if s.d.Settings.Get(ctx, "server.origin") == "https://"+t.Panel {
 		s.back(ctx, "server.origin", t.OldOrigin)
 	}
-	if t.OldPagesOrigin != "" && s.d.Settings.Get(ctx, "server.pagesOrigin") == "" {
+	if t.Pages != "" && t.OldPagesOrigin != "" && s.d.Settings.Get(ctx, "server.pagesOrigin") == "" {
 		s.back(ctx, "server.pagesOrigin", t.OldPagesOrigin)
 	}
 	for _, id := range []string{t.TokenSecret, t.KeySecret} {
@@ -522,9 +527,10 @@ func (s *Service) once(ctx context.Context, key string) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	stopped := make(chan struct{})
+	over := false
 	s.set(func() { s.stop, s.stopped = cancel, stopped })
 	defer func() {
-		s.set(func() { s.stop, s.stopped, s.ready = nil, nil, 0 })
+		s.set(func() { s.stop, s.stopped, s.ready, over = nil, nil, 0, true })
 		close(stopped)
 	}()
 	// Disconnect may have come between reading the key and this.
@@ -534,6 +540,9 @@ func (s *Service) once(ctx context.Context, key string) {
 	err := s.d.Runtime.Run(ctx, key, func(ctx context.Context, rw io.ReadWriteCloser) error {
 		return fence.Outside(ctx, rw, fence.Ends{Panel: s.d.Panel, Pages: s.d.Pages, Ready: func(n int) {
 			s.set(func() {
+				if over {
+					return
+				}
 				if s.ready = n; n > 0 {
 					s.problem = ""
 				}
