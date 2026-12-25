@@ -1024,7 +1024,7 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 	if Outside(c.Kind) && !st.has(riskSignsIn) {
 		mods["signin"] = closeSignIn(mods["signin"])
 	}
-	mods["http"] = httpModule(s.httpClient(workHosts(g.Function.FnSpec, g.Hosts)), s.keysOf(slug, h.Profile, h.Draft))
+	mods["http"] = httpModule(s.httpClient(workHosts(g.Function.FnSpec, g.Hosts)), s.keysOf(slug, h.Profile, h.Draft || g.Function.Status != StatusApproved))
 	mods["ask"] = st.askModule()
 	mods["hooks"] = s.hooksModule(slug, runApps(g.Skill.Meta, g.Needs), s.now())
 	mods["task"] = s.snapshotModule(slug, name, h)

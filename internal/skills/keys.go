@@ -65,7 +65,7 @@ func readKey(raw json.RawMessage) (keyAsk, error) {
 func (s *Service) keysOf(slug string, profile int, draft bool) putKey {
 	return func(ctx context.Context, k keyAsk, req *fetch.Request) (OpenedKey, error) {
 		if draft {
-			return OpenedKey{}, askErr("a draft gets no key from Stash; test it on recorded answers in fixtures/http.json, the approved version gets the key")
+			return OpenedKey{}, askErr("a draft gets no key from Stash, nor does a version nobody approved; test it on recorded answers in fixtures/http.json, the approved version gets the key")
 		}
 		sl, err := s.slotFor(ctx, slug, k.Slot)
 		if err != nil {

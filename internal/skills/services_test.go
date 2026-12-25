@@ -269,4 +269,12 @@ export const ask = tool({ description: "Ask", input: s.object({ url: s.string(),
 	if err == nil || !strings.Contains(err.Error(), "a draft gets no key") || opened != before {
 		t.Fatal(err, opened)
 	}
+	files["index.ts"] += "\n"
+	if _, err := e.svc.Save(t.Context(), "probe", files, "Next", "Owner"); err != nil {
+		t.Fatal(err)
+	}
+	_, err = e.svc.Call(t.Context(), owner, "probe#ask", json.RawMessage(`{"url":"https://library.example.com/a","key":{"slot":"library"}}`), skills.Hooks{})
+	if err == nil || !strings.Contains(err.Error(), "nor does a version nobody approved") || opened != before {
+		t.Fatal(err, opened)
+	}
 }

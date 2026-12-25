@@ -91,6 +91,10 @@ func (s *Schema) narrowedAny(next *Schema, at string, deep int) []string {
 		}
 		return []*Schema{x}
 	}
+	beside := Schema{Type: next.Type, Properties: next.Properties, Required: next.Required, AdditionalProperties: next.AdditionalProperties, Items: next.Items, Enum: next.Enum, Const: next.Const, MinLength: next.MinLength, MaxLength: next.MaxLength, Minimum: next.Minimum, Maximum: next.Maximum, MaxItems: next.MaxItems}
+	if len(next.AnyOf) > 0 && !reflect.DeepEqual(beside, Schema{}) && !reflect.DeepEqual(s, next) {
+		return []string{place(at) + " changes"}
+	}
 	to := alternatives(next)
 	for _, a := range alternatives(s) {
 		if !slices.ContainsFunc(to, func(b *Schema) bool { return len(a.narrowed(b, at, deep+1)) == 0 }) {
