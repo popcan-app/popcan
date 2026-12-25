@@ -354,7 +354,10 @@ func (f *fakeEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 201, map[string]string{"Id": b.Name})
 	case strings.HasPrefix(path, "/networks/") && strings.HasSuffix(path, "/connect"):
 		n := strings.TrimSuffix(strings.TrimPrefix(path, "/networks/"), "/connect")
-		var b struct{ Container string }
+		var b struct {
+			Container      string
+			EndpointConfig struct{ IPAMConfig struct{ IPv4Address string } }
+		}
 		_ = json.NewDecoder(r.Body).Decode(&b)
 		c := f.containers[b.Container]
 		if !f.networks[n] || c == nil {
@@ -363,13 +366,23 @@ func (f *fakeEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		f.seq++
 		c.IPs[n] = fmt.Sprintf("172.30.0.%d", f.seq)
+		if want := b.EndpointConfig.IPAMConfig.IPv4Address; want != "" {
+			for _, other := range f.containers {
+				if other != c && other.IPs[n] == want {
+					delete(c.IPs, n)
+					fail(w, 500, "the address is taken")
+					return
+				}
+			}
+			c.IPs[n] = want
+		}
 		w.WriteHeader(http.StatusOK)
 	case strings.HasPrefix(path, "/networks/"):
 		if !f.networks[strings.TrimPrefix(path, "/networks/")] {
 			fail(w, 404, "no such network")
 			return
 		}
-		writeJSON(w, 200, map[string]string{})
+		writeJSON(w, 200, map[string]any{"IPAM": map[string]any{"Config": []map[string]string{{"Subnet": "172.30.0.0/24", "Gateway": "172.30.0.1"}}}})
 	case path == "/volumes/create":
 		var b struct {
 			Name   string

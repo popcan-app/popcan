@@ -2,6 +2,7 @@ package docker
 
 import (
 	"context"
+	"encoding/binary"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -12,12 +13,39 @@ import (
 type networkInfo struct {
 	IPAM struct {
 		Config []struct {
+			Subnet  string `json:"Subnet"`
 			Gateway string `json:"Gateway"`
 		} `json:"Config"`
 	} `json:"IPAM"`
 }
 
+// keptAddr is the last address of the network that a container can have. The engine gives out the first ones first.
+func (p *Provider) keptAddr(ctx context.Context, c Config, e *engine) netip.Addr {
+	var ni networkInfo
+	if err := e.do(ctx, http.MethodGet, "/networks/"+url.PathEscape(c.Network), nil, nil, &ni); err != nil {
+		return netip.Addr{}
+	}
+	for _, cfg := range ni.IPAM.Config {
+		n, err := netip.ParsePrefix(cfg.Subnet)
+		if err != nil || !n.Addr().Is4() || n.Bits() > 29 {
+			continue
+		}
+		b := n.Masked().Addr().As4()
+		last := binary.BigEndian.Uint32(b[:]) | 1<<(32-n.Bits()) - 1
+		return netip.AddrFrom4([4]byte(binary.BigEndian.AppendUint32(nil, last-1)))
+	}
+	return netip.Addr{}
+}
+
 func (p *Provider) joinSelf(ctx context.Context, c Config, e *engine) error {
+	if c.Keeps {
+		if a := p.keptAddr(ctx, c, e); a.IsValid() {
+			body := map[string]any{"Container": c.Self, "EndpointConfig": map[string]any{"IPAMConfig": map[string]string{"IPv4Address": a.String()}}}
+			if e.do(ctx, http.MethodPost, "/networks/"+url.PathEscape(c.Network)+"/connect", nil, body, nil) == nil {
+				return nil
+			}
+		}
+	}
 	return e.do(ctx, http.MethodPost, "/networks/"+url.PathEscape(c.Network)+"/connect", nil, map[string]string{"Container": c.Self}, nil)
 }
 

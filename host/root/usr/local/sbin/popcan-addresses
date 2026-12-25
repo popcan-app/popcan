@@ -1,0 +1,9 @@
+#!/bin/sh
+# Writes down the addresses this machine has itself. The server sees none of them in its container, and keeps the
+# phone's apps from the public ones.
+set -eu
+file="${1:-/etc/conf.d/popcan}.addresses"
+now="$(ip -o addr show scope global 2>/dev/null | awk '$3 ~ /^inet6?$/ { sub("/.*", "", $4); print $4 }' | sort -u)"
+[ -e "$file" ] || : >"$file"
+# The container has this very file, so it is written and never replaced.
+[ -z "$now" ] || [ "$now" = "$(cat "$file")" ] || printf '%s\n' "$now" >"$file"

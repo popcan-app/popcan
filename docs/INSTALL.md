@@ -81,9 +81,9 @@ Apps on the phone reach the internet, and no private address: not the network th
 | ------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
 | Mac, or a virtual machine | the home network and the virtual machine                                           | nothing private                                                                                   |
 | Server at home            | the home network with the router, and the server's own services                    | nothing private                                                                                   |
-| Rented server             | the provider's private network, and the server's own services at a private address | the server's public address, as for everybody on the internet, but behind the provider's firewall |
+| Rented server             | the provider's private network, and the server's own services at every address the machine has itself, public ones too | nothing private |
 
-On a rented server let services listen on `127.0.0.1` where you can, and close the others with a firewall on the machine itself: one of the provider does not see what comes from the phone.
+A rented server that has its public address itself keeps apps from it, and with it from everything it serves there: the panel, published pages and other sites on the same server do not open on the phone. With some providers the machine has only a private address and they lead the public one to it. Popcan cannot see such an address, so it stays open like every other one on the internet; let services listen on `127.0.0.1` where you can. A new address counts within the hour, or after `popcan-server`.
 
 The public address of your home stays open like every other one: apps find there what your router forwards, and with some routers the router's own page. Give that page a password.
 

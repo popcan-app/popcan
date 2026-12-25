@@ -20,6 +20,8 @@ const (
 
 	// AddressFile holds the address and port the panel has in the home network. popcan-server writes it on the machine.
 	AddressFile = "/etc/conf.d/popcan.address"
+	// AddressesFile holds the addresses the machine has itself, one in a line. popcan-addresses writes it.
+	AddressesFile = "/etc/conf.d/popcan.addresses"
 )
 
 var ErrInvalid = errors.New("config: invalid")

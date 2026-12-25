@@ -83,3 +83,26 @@ func TestEgressAddrJoinsTheNetworkOnce(t *testing.T) {
 		t.Fatal("joins", joins)
 	}
 }
+
+func TestAHelperKeepsItsAddress(t *testing.T) {
+	f, hs := startFake(t)
+	f.networks["popcan-devices"] = true
+	join := func(name string) string {
+		f.containers[name] = &fakeContainer{ID: name, Name: name, Status: "running", IPs: map[string]string{}}
+		a, err := provider(hs.URL, func(c *Config) { c.Self, c.Keeps = name, true }).EgressAddr(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a.String()
+	}
+	if got := join("first"); got != "172.30.0.254" {
+		t.Fatal(got)
+	}
+	if got := join("beside"); got == "172.30.0.254" {
+		t.Fatal("two have one address")
+	}
+	delete(f.containers, "first")
+	if got := join("next"); got != "172.30.0.254" {
+		t.Fatal("a new helper has another address", got)
+	}
+}

@@ -35,6 +35,8 @@ Podman's OpenRC service starts the container at every boot, and the server start
 
 `popcan-server` writes the address and port the panel has in the home network to `/etc/conf.d/popcan.address` and shows that file to the container, so that `popcan setup-link` and `popcan recover-link` print a link that opens on another computer. Run it again when the machine gets another address. `ADDRESS` in the settings replaces that address: `lima.yaml` sets it to `localhost`, since the virtual machine's own address opens nowhere else.
 
+`popcan-addresses` writes the machine's own addresses to `/etc/conf.d/popcan.addresses`, for a server and for a helper: with every run of `popcan-server`, at boot and every hour. The container sees none of them, and the server keeps the phone's apps from the public ones (DECISIONS 391).
+
 ## A machine that helps another one
 
 `setup.sh --helper` makes the same machine with `ROLE=helper` in `/etc/conf.d/popcan`, and the role stays: neither kind is set up again as the other. `popcan-server` then starts `popcan helper` in the same container, with the same limits and the same socket of Podman, but without a published port, an address or a setup link. Until it joins, the container waits.

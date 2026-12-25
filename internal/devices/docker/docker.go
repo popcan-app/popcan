@@ -73,8 +73,10 @@ type Config struct {
 	Uplink       string
 	ProcDevices  string
 	Self         string
-	SidecarPort  int
-	Log          *slog.Logger
+	// Keeps gives Self the same address on Network every time, so that a phone finds it again.
+	Keeps       bool
+	SidecarPort int
+	Log         *slog.Logger
 	// CA is the device's own CA certificate (PEM), which the device trusts as a system
 	// CA through POPCAN_CA_CERTS; nil or empty leaves the trust store alone.
 	CA func(ctx context.Context, device string) []byte
