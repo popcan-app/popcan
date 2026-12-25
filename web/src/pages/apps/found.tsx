@@ -59,7 +59,10 @@ export async function installEntry(e: Pick<StoreEntry, "source" | "id" | "name">
   const state = storeState(app, undefined, Date.now())
   if (state.kind === "unavailable") return { kind: "blocked", reason: state.reason ?? t("apps.store.no.other") }
   if (state.kind === "installed") return { kind: "blocked", reason: t("apps.job.failed.already") }
-  const job = await appsStoreInstall({ source: app.source }, { id: app.id, users: updateUsers(app) })
+  const job = await appsStoreInstall(
+    { source: app.source },
+    { id: app.id, users: state.kind === "update" ? updateUsers(app) : undefined },
+  )
   return { kind: "started", job: job.id }
 }
 

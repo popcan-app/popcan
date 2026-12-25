@@ -160,6 +160,29 @@ test("Install in the list says why the phone can not have an app, and asks for n
   expect(asked.filter((a) => a.startsWith("POST"))).toHaveLength(1)
 })
 
+test("Install puts an app that only a profile has on the main phone, and an update goes to that profile", async () => {
+  const sent: unknown[] = []
+  const press = async (state: string) => {
+    const app = {
+      installable: true,
+      installed: { versionCode: 3, signers: [], users: [10] },
+      source: "fdroid",
+      id: "com.example.a9",
+      package: "com.example.a9",
+      versions: [{ code: 3, suggested: true }],
+      states: [{ code: 3, state }],
+    }
+    globalThis.fetch = ((_: unknown, init?: RequestInit) => {
+      if (init?.method === "POST") sent.push(JSON.parse(init.body as string))
+      return Promise.resolve(Response.json(init?.method === "POST" ? job() : { app }))
+    }) as typeof fetch
+    await installEntry(entry({ id: "com.example.a9", package: "com.example.a9" }))
+  }
+  await press("new")
+  await press("update")
+  expect(sent).toEqual([{ id: "com.example.a9" }, { id: "com.example.a9", users: [10] }])
+})
+
 test("a store row draws Install, the reason, Open and its facts", () => {
   const draw = (k: Partial<Known>, e: Partial<StoreEntry> = {}) =>
     renderToStaticMarkup(<Entries items={[entry(e)]} known={known(k)} start={noop} />)
@@ -225,6 +248,7 @@ test("an answer that changed one app of 300 draws one row again", () => {
     current: false,
     status: { kind: "available" },
     live: true,
+    bare: false,
     now: 1,
     onUpdate: noop,
     onOpen: noop,

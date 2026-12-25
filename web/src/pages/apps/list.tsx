@@ -96,6 +96,8 @@ export function AppsList({
   show,
   source,
   q,
+  filter,
+  onFilter,
   reload,
 }: {
   overview: AppOverview | undefined
@@ -103,6 +105,8 @@ export function AppsList({
   show: Show
   source: string
   q: string
+  filter: Filter
+  onFilter: (filter: Filter) => void
   reload: () => void
 }) {
   const now = useNow(60_000)
@@ -125,15 +129,15 @@ export function AppsList({
   }, [reload, reloadUpdates, reloadJobs])
   const { marks, start } = useMarks(changed)
   const all = useAct(changed)
-  const [filter, setFilter] = useState<Filter>("yours")
   const [text, setText] = useState(q)
   const [seen, setSeen] = useState(q)
   if (seen !== q) {
     setSeen(q)
     if (text.trim() !== q.trim()) setText(q)
   }
+  const look = (next: string) => navigate(listPath(isLink(next) ? "all" : show, source, next.trim()), true)
   const apply = useEffectEvent((next: string) => {
-    if (next.trim() !== q.trim()) navigate(listPath(show, source, next.trim()), true)
+    if (next.trim() !== q.trim()) look(next)
   })
   useEffect(() => {
     const id = setTimeout(() => apply(text), TYPING_MS)
@@ -175,7 +179,7 @@ export function AppsList({
           className="min-w-0 flex-1 basis-60"
           onSubmit={(e) => {
             e.preventDefault()
-            navigate(listPath(show, source, text.trim()), true)
+            look(text)
           }}
         >
           <Input
@@ -233,7 +237,7 @@ export function AppsList({
               items={FILTERS.map((f) => ({ value: f.value, label: t(f.label) }))}
               value={filter}
               onValueChange={(v) => {
-                if (isFilter(v)) setFilter(v)
+                if (isFilter(v)) onFilter(v)
               }}
             />
           ) : null}

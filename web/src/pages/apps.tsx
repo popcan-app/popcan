@@ -5,7 +5,7 @@ import { followLink, navigate, useLocation } from "../lib/router"
 import { useQuery } from "../lib/use-query"
 import { APPS_EVENTS_PATH, useServerEvents } from "../lib/widget-events"
 import { PageShell } from "../shell/page-shell"
-import { allRows, appPath, LIST_PATH, listPath, viewOf, type AppsView } from "./apps-model"
+import { allRows, appPath, LIST_PATH, listPath, viewOf, type AppsView, type Filter } from "./apps-model"
 import { AppsList } from "./apps/list"
 import type { Draft } from "./apps/now"
 import { StorePage } from "./apps/store"
@@ -43,6 +43,7 @@ function usePlace(place: string, view: AppsView) {
     const left = [...el.querySelectorAll<HTMLElement>("a[href]")].find((a) => a.getAttribute("href") === from)
     const target = heading ?? left ?? el
     target.focus({ preventScroll: true })
+    if (target === left) left.scrollIntoView({ block: "nearest" })
   }, [place, page])
   const onScroll = (e: UIEvent<HTMLElement>) => {
     if (view.kind === "list" && e.target === e.currentTarget) scrolled.current.set(place, e.currentTarget.scrollTop)
@@ -50,7 +51,21 @@ function usePlace(place: string, view: AppsView) {
   return { ref, onScroll }
 }
 
-function AppsPanel({ view, draft, list, before }: { view: AppsView; draft: Draft; list: string; before: string }) {
+function AppsPanel({
+  view,
+  draft,
+  list,
+  before,
+  filter,
+  onFilter,
+}: {
+  view: AppsView
+  draft: Draft
+  list: string
+  before: string
+  filter: Filter
+  onFilter: (filter: Filter) => void
+}) {
   const overview = useQuery("apps:overview", () => appsOverview(), SAFETY_MS)
   useServerEvents(APPS_EVENTS_PATH, overview.reload)
   const data = overview.data
@@ -97,6 +112,8 @@ function AppsPanel({ view, draft, list, before }: { view: AppsView; draft: Draft
           show={view.show}
           source={view.source}
           q={view.q}
+          filter={filter}
+          onFilter={onFilter}
           reload={overview.reload}
         />
       )
@@ -126,6 +143,7 @@ export default function AppsPage() {
   const app = view.kind === "app" ? view.app : ""
   const [drafts, setDrafts] = useState<Readonly<Record<string, string>>>({})
   const [list, setList] = useState(LIST_PATH)
+  const [filter, setFilter] = useState<Filter>("yours")
   const [before, setBefore] = useState(LIST_PATH)
   const here = view.kind === "list" ? searchPath(view.show, view.source, view.q) : list
   if (list !== here) setList(here)
@@ -136,6 +154,8 @@ export default function AppsPage() {
       view={view}
       list={here}
       before={before}
+      filter={filter}
+      onFilter={setFilter}
       draft={{ text: drafts[app] ?? "", onChange: (text) => setDrafts((d) => ({ ...d, [app]: text })) }}
     />
   )

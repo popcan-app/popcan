@@ -8,7 +8,7 @@ import {
   StoreRowList,
   type AppUpdateStatus,
 } from "@popcan/ui"
-import { memo, useCallback, useState } from "react"
+import { memo, useCallback, useMemo, useState } from "react"
 import {
   appsJobsCancel,
   appsUpdate,
@@ -94,6 +94,8 @@ export interface RowProps {
   current: boolean
   status: AppUpdateStatus | undefined
   live: boolean
+  /** A package without an icon: there is nothing to open */
+  bare: boolean
   now: number
   onUpdate: (row: AppRow) => void
   onOpen: (row: AppRow) => void
@@ -108,6 +110,7 @@ export function sameRow(a: RowProps, b: RowProps): boolean {
     a.row === b.row &&
     a.current === b.current &&
     a.live === b.live &&
+    a.bare === b.bare &&
     a.now === b.now &&
     a.onUpdate === b.onUpdate &&
     a.onOpen === b.onOpen &&
@@ -117,7 +120,7 @@ export function sameRow(a: RowProps, b: RowProps): boolean {
   )
 }
 
-const Row = memo(function Row({ row, news, current, status, live, now, onUpdate, onOpen, onRemove }: RowProps) {
+const Row = memo(function Row({ row, news, current, status, live, bare, now, onUpdate, onOpen, onRemove }: RowProps) {
   const next = news ?? row.update
   const job = row.job ?? news?.job
   const line = row.state === "installing" ? undefined : lineOf(row, now)
@@ -127,7 +130,7 @@ const Row = memo(function Row({ row, news, current, status, live, now, onUpdate,
       labels={{ ...kitProps.installedAppRow.labels, upToDate: idleText(row, current) }}
       actionLabels={kitProps.appUpdateAction.labels}
       {...lookOf(row, live)}
-      className="[contain-intrinsic-size:auto_4.5rem] [content-visibility:auto]"
+      className="-mx-1 px-1 [contain-intrinsic-size:auto_3.8rem] [content-visibility:auto]"
       href={appPath(row.app)}
       version={row.versionName || String(row.versionCode)}
       nextVersion={next && (next.versionName || String(next.versionCode))}
@@ -142,7 +145,12 @@ const Row = memo(function Row({ row, news, current, status, live, now, onUpdate,
       onUpdate={() => onUpdate(row)}
       onCancel={job && canCancel(job) ? () => void attempt(() => appsJobsCancel({ job: job.id })) : undefined}
       menu={[
-        { id: "open", label: t("apps.row.openOnPhone"), disabled: !live || !row.enabled, onSelect: () => onOpen(row) },
+        {
+          id: "open",
+          label: t("apps.row.openOnPhone"),
+          disabled: !live || bare || !row.enabled,
+          onSelect: () => onOpen(row),
+        },
         ...(["permissions", "history", "app"] as const).map((tab, i) => ({
           id: tab,
           label: t(`apps.tab.${tab}`),
@@ -206,6 +214,7 @@ export function InstalledRows({
     },
     [main, goOn],
   )
+  const listed = useMemo(() => new Set(all.map((r) => r.app)), [all])
   const news = new Map(updates?.items.map((u) => [u.package, u]))
   const statusOf = (row: AppRow): AppUpdateStatus | undefined => {
     const status = rowStatus(row, news.get(row.package))
@@ -226,6 +235,7 @@ export function InstalledRows({
             current={isCurrent(row, updates)}
             status={statusOf(row)}
             live={live}
+            bare={!listed.has(row.app)}
             now={now}
             onUpdate={onUpdate}
             onOpen={onOpen}
