@@ -3438,3 +3438,17 @@ Decided by the agent on the maintainer's approved plan; the maintainer may revis
 - **A phone that does not take the reading mode within 3 s is not waited for again for 30 s** by the owner's calls. It is still told every 30 s and at each change, and the first answer ends the pause. Calls of agents wait as before and fail without an answer.
 - **Refused apps after a restart of the server**: the last result is kept, so the panel says at once that some apps were refused, and the plan is applied as soon as the phone answers, which names them again. Rejected: storing the names, which would only show while the phone is off.
 - **Not verified**: a real Asterisk or Kamailio with a limit of contacts, a real mailbox and a real phone.
+
+## 320. Passkeys keep to a profile, text keeps to its display, and copies without storage (2026-12-25, amends 154, 302, 318)
+
+Decided by the agent on the maintainer's approved plan; the maintainer may revisit.
+
+- **A passkey belongs to the profiles of its login.** A login whose apps all name an Android profile belongs to those profiles; one with an app of every profile, or with sites alone, belongs to all, as for autofill. The phone gets the profiles with each passkey (`users`), and Stash checks the profile of the request again before it signs, since the phone's list may be older than a change of the login. The owner is not asked about a passkey that is not for that profile. When the apps of a login change, the phone gets the list again at once.
+- **A new passkey is not saved in a login of another profile**, and a passkey of another profile neither stops a new one nor is marked as replaced by one that is not offered where it is. A new login made for a passkey belongs to every profile: binding it to the app would also let autofill trust that app. The owner can name the app with its profile in the login.
+- **Questions about passkeys name the profile** in the words of 316.
+- **A passkey the app never got is deleted for good**, with the login made for it, when the phone answers `nothing_pending`. The answer is sent even when the request ended meanwhile, because only the phone knows whether the app got it. Any other failure keeps the passkey: the site may have it, and deleting it could lock the owner out.
+- **Text of agents and programs names its display**, for skills, tools, the live screen of a token and the text operations of the API, where the display is 0 if none is given. The owner's text never does: only text without a display reaches a terminal or a game. The rule stands in one place, `Client.Commit` and what goes with it.
+- **No text field is a refusal in words** (`agenttools.ErrNoField`), not an outage, so a skill does not try again. It names `device_key`.
+- **A profile without shared storage** is named on the Profiles page and on the page of an app's copy, with "Start again". The server stops the profile, waits until its apps are gone and starts it: started earlier the phone only calls the stop off and mounts nothing. Rejected: starting it again without being asked, which would close the owner's apps.
+- **"Revert" does not take a page offline without a word.** When the change added a page that was published since, a new card names the page and when it was published, and only that card's "Revert" goes on. It asks whatever the answer about deleting is, because the owner is the one who reverts. Other changes are taken back at once, as before.
+- **Not verified**: a real phone with the image that has these methods, and the panel in a browser.

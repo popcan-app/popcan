@@ -14,6 +14,8 @@ and `passkey.get` requests go unanswered and time out after 120 s.
   nothing. Then Stash generates an ES256 key and the attestation goes back.
 - Answers `passkey.get` by asking the owner, then having Stash sign the assertion and returning it.
 - Cancels an in-flight request on `passkey.cancel`.
+- Takes a new passkey back (`ForgetPasskey`) when the phone answers `nothing_pending`: the app went away before it got it.
+  Any other failure keeps it, since the site may know it (DECISIONS 320).
 
 - Tries every 5 seconds to listen again while it does not, so requests after a start of the phone are answered within
   the device's 120 s.
@@ -25,6 +27,9 @@ and `passkey.get` requests go unanswered and time out after 120 s.
   with `not_allowed`; a cancelled or timed-out one with `cancelled`.
 - **The question names the app** by its package, as the system app gives it. The name an app shows is its own choice, so
   it is not used; a package that is not one is said to be unnamed.
+- **A passkey keeps to its profile.** The sync names the Android users of a login that belongs to profiles only. A request
+  for a passkey of another profile is refused without a question, and Stash checks the profile once more before it signs.
+  The question names the profile (DECISIONS 320).
 - **Replay defence.** A `requestId` already in flight or lately answered is dropped, so a captured request cannot be
   replayed into a second signature. At most `maxInflight` requests run at once (MOD-13).
 - **The device decides the relying party.** The engine passes the request's `rpId` straight to Stash, which signs only a
