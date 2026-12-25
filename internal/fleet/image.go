@@ -39,15 +39,14 @@ func (m *Manager) UpdateImage(ctx context.Context, health time.Duration) (ImageU
 		return ImageUpdate{}, err
 	}
 	defer release()
-	r, err := m.row(ctx)
-	if err != nil {
+	if _, err := m.row(ctx); err != nil {
 		return ImageUpdate{}, err
 	}
 	if err := m.halt(ctx); err != nil {
 		return ImageUpdate{}, err
 	}
 	bg := context.WithoutCancel(ctx)
-	if err := m.ensureContainer(ctx, r); err != nil {
+	if err := m.ensureContainer(ctx); err != nil {
 		return ImageUpdate{}, errors.Join(err, m.powerWanted(bg))
 	}
 	snap, err := m.copyData(ctx, updateSnapshotName)

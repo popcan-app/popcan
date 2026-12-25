@@ -18,7 +18,7 @@ sudo bash install.sh   # prints the one-time setup link
 
 What a machine needs for one phone, measured: [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) (minimum 1 vCPU, 2 GiB, 10 GB on Alpine or 20 GB on Ubuntu; recommended 2 vCPU, 4 GiB, 20 GB). [docs/INSTALL.md](docs/INSTALL.md) explains what it changes, the Docker Compose equivalent, upgrades and `install.sh uninstall`.
 
-Configuration is three environment variables, `POPCAN_DATA` (default `/var/lib/popcan`; `/data` in the image) and `POPCAN_LISTEN` (default `:8080`; published pages get the port above it) and `POPCAN_APP_LINK` (`on`; `off` turns off everything that comes from popcan.app: news, achievements, hosting offers and support); everything else is set in the panel. `popcan doctor` checks the host (binder, Docker, cgroups, memory). Lost the password? `popcan recover-link` on the server prints a one-time link.
+Configuration is three environment variables, `POPCAN_DATA` (default `/var/lib/popcan`; `/data` in the image), `POPCAN_LISTEN` (default `:8080`; published pages get the port above it) and `POPCAN_APP_LINK` (`on`; `off` turns off everything that comes from popcan.app: news, achievements, hosting offers and support); everything else is set in the panel. `popcan doctor` checks the host (binder, Docker, cgroups, memory). Lost the password? `popcan recover-link` on the server prints a one-time link.
 
 For phone calls, publish the UDP port of their sound too (`-p 20000:20000/udp`; the installer does it). Set the public address in the SIP settings of the Numbers page when the panel is opened at another address than the one calls reach.
 

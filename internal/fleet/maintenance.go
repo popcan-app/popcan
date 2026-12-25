@@ -90,7 +90,7 @@ func (m *Manager) power(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := m.ensureContainer(ctx, r); err != nil {
+	if err := m.ensureContainer(ctx); err != nil {
 		return err
 	}
 	m.fresh()
@@ -267,7 +267,7 @@ func (m *Manager) finish(ctx context.Context) error {
 		return err
 	}
 	m.log.Info("finishing the phone's maintenance", "device", PhoneID, "kind", c.Kind)
-	if err := m.ensureContainer(ctx, r); err != nil {
+	if err := m.ensureContainer(ctx); err != nil {
 		return err
 	}
 	err = m.carryOn(ctx, c)

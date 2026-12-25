@@ -184,3 +184,55 @@ func TestAHostThatCannotRunAPhoneStaysTheReason(t *testing.T) {
 		t.Fatalf("%+v %v", f, err)
 	}
 }
+
+func TestTurningOffForgetsAFailedDownload(t *testing.T) {
+	t.Parallel()
+	m, p := downloadEnv(t)
+	if err := m.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	p.next <- devices.ErrDownload
+	until(t, m, "failed", func(d Device) bool { return d.Download != nil && d.Download.State == DownloadFailed })
+	if err := m.Stop(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if d, err := m.Get(t.Context()); err != nil || d.Download != nil {
+		t.Fatalf("a phone that is off still promises a try: %+v %v", d.Download, err)
+	}
+}
+
+func TestACopyDuringTheDownloadLeavesItAlone(t *testing.T) {
+	t.Parallel()
+	m, p := downloadEnv(t)
+	if err := m.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	until(t, m, "downloading", func(d Device) bool { return d.Download != nil && d.Download.Bytes == 5 })
+	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+	defer cancel()
+	if _, err := m.CreateSnapshot(ctx, "copy"); !errors.Is(err, devices.ErrState) {
+		t.Fatal(err)
+	}
+	p.next <- devices.ErrDownload
+	if d := until(t, m, "failed", func(d Device) bool { return d.Download != nil && d.Download.State == DownloadFailed }); p.tried() != 1 {
+		t.Fatalf("%+v after %d tries", d.Download, p.tried())
+	}
+}
+
+func TestWhatChangedDuringTheDownloadCounts(t *testing.T) {
+	t.Parallel()
+	m, p := downloadEnv(t)
+	if err := m.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	until(t, m, "downloading", func(d Device) bool { return d.Download != nil })
+	want := devices.Resources{CPUMillis: 2000, MemoryMiB: 3072}
+	if _, err := m.Update(t.Context(), UpdateInput{Resources: &want}); err != nil {
+		t.Fatal(err)
+	}
+	p.next <- nil
+	until(t, m, "running", func(d Device) bool { return d.State == devices.Running })
+	if d, err := p.Get(t.Context(), PhoneID); err != nil || d.Resources != want {
+		t.Fatalf("%+v %v", d.Resources, err)
+	}
+}

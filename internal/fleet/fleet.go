@@ -122,6 +122,8 @@ type Manager struct {
 	resumed    atomic.Bool
 	// unchecked is true after a failed check of the boot, which resume reads and writes under the phone's lock.
 	unchecked bool
+	// unmade is the same for a phone that could not be made.
+	unmade bool
 }
 
 func New(o Options) *Manager {
@@ -196,7 +198,7 @@ func (m *Manager) row(ctx context.Context) (db.Device, error) {
 	return m.EnsurePhone(ctx)
 }
 
-func (m *Manager) ensureContainer(ctx context.Context, r db.Device) error {
+func (m *Manager) ensureContainer(ctx context.Context) error {
 	if _, err := m.p.Get(ctx, PhoneID); err == nil {
 		return nil
 	} else if !errors.Is(err, devices.ErrNotFound) {
@@ -204,6 +206,11 @@ func (m *Manager) ensureContainer(ctx context.Context, r db.Device) error {
 	}
 	if err := m.fetch(ctx); err != nil {
 		return m.started(err)
+	}
+	// What the owner changed while the image came counts.
+	r, err := m.row(ctx)
+	if err != nil {
+		return err
 	}
 	ident := map[string]string{}
 	_ = json.Unmarshal([]byte(r.Identity), &ident)
@@ -215,7 +222,7 @@ func (m *Manager) ensureContainer(ctx context.Context, r db.Device) error {
 		Identity:     ident,
 		SidecarToken: r.SidecarToken,
 	}
-	_, err := m.p.Create(ctx, spec)
+	_, err = m.p.Create(ctx, spec)
 	return m.started(err)
 }
 
@@ -379,7 +386,7 @@ func (m *Manager) start(ctx context.Context) error {
 	if m.needsFetch(ctx) {
 		return m.later(ctx)
 	}
-	if err := m.ensureContainer(ctx, r); err != nil {
+	if err := m.ensureContainer(ctx); err != nil {
 		if errors.Is(err, devices.ErrHost) {
 			return errors.Join(err, m.later(ctx))
 		}
@@ -409,6 +416,7 @@ func (m *Manager) Stop(ctx context.Context) error {
 	if err := m.setDesired(ctx, desiredStopped); err != nil {
 		return err
 	}
+	m.setDownload(nil)
 	m.fresh()
 	if c, ok := leftover(r); ok && (c.Kind == choreUpdate || c.Kind == choreRollback) {
 		return nil
@@ -462,11 +470,10 @@ func (m *Manager) CreateSnapshot(ctx context.Context, name string) (devices.Snap
 	if name == updateSnapshotName {
 		return devices.Snapshot{}, devices.ErrInvalid
 	}
-	r, err := m.row(ctx)
-	if err != nil {
+	if _, err := m.row(ctx); err != nil {
 		return devices.Snapshot{}, err
 	}
-	if err := m.ensureContainer(ctx, r); err != nil {
+	if err := m.ensureContainer(ctx); err != nil {
 		return devices.Snapshot{}, err
 	}
 	return m.copyData(ctx, name)
@@ -738,10 +745,14 @@ func (m *Manager) takenUp(ctx context.Context) bool {
 	}
 	d, err := m.p.Get(ctx, PhoneID)
 	if errors.Is(err, devices.ErrNotFound) {
-		if err := m.ensureContainer(ctx, r); err != nil {
-			m.log.Warn("device container not created", "device", PhoneID)
+		if err := m.ensureContainer(ctx); err != nil {
+			if !m.unmade {
+				m.log.Warn("device container not created; trying again", "device", PhoneID, "error", err)
+			}
+			m.unmade = true
 			return false
 		}
+		m.unmade = false
 		d, err = m.p.Get(ctx, PhoneID)
 	}
 	if err != nil {

@@ -28,7 +28,7 @@ type PhoneDownload struct {
 	NextTry  int64  `json:"nextTry,omitempty" doc:"When Popcan tries again; device-start does so at once. The container engine keeps the parts that are complete"`
 }
 
-// fetch downloads the image of a phone that is to be made, under the phone's lock.
+// fetch downloads the image of a phone that is to be made. A copy asks for it without the phone's lock, so a second one is refused.
 func (m *Manager) fetch(ctx context.Context) error {
 	p, ok := m.p.(devices.ImageFetcher)
 	if !ok {
@@ -46,14 +46,20 @@ func (m *Manager) fetch(ctx context.Context) error {
 		m.mu.Unlock()
 		return context.Canceled
 	}
-	m.download, m.stopFetch = &PhoneDownload{State: Downloading, Since: now, MovedAt: now}, cancel
+	if m.stopFetch != nil {
+		m.mu.Unlock()
+		return devices.ErrState
+	}
+	d := PhoneDownload{State: Downloading, Since: now, MovedAt: now}
+	show := func() { shown := d; m.download = &shown }
+	show()
+	m.stopFetch = cancel
 	m.mu.Unlock()
 	err := p.FetchImage(ctx, func(f devices.Fetched) {
 		m.mu.Lock()
 		defer m.mu.Unlock()
-		if d := m.download; d != nil {
-			m.download = &PhoneDownload{State: Downloading, Since: d.Since, Bytes: f.Bytes, Total: f.Total, MovedAt: m.now().Unix()}
-		}
+		d.Bytes, d.Total, d.MovedAt = f.Bytes, f.Total, m.now().Unix()
+		show()
 	})
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -62,13 +68,13 @@ func (m *Manager) fetch(ctx context.Context) error {
 		m.download, m.fetchTries = nil, 0
 		return errors.Join(err, ctx.Err())
 	}
-	d, at := *m.download, m.now()
+	at := m.now()
 	d.State, d.Code, d.FailedAt = DownloadFailed, "failed", at.Unix()
 	d.NextTry = at.Add(min(fetchAgainMax, fetchAgain<<min(m.fetchTries, 5))).Unix()
 	if errors.Is(err, devices.ErrDiskFull) {
 		d.Code = "space"
 	}
-	m.download = &d
+	show()
 	m.fetchTries++
 	return err
 }
