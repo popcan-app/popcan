@@ -230,7 +230,7 @@ func New(st *store.Store, keys *Keyring, now func() time.Time, env Env) *Service
 	return &Service{st: st, keys: keys, now: now, env: env}
 }
 
-// OnPasskeyChange registers a callback fired when a passkey entry is removed from the owner panel, so the device's
+// OnPasskeyChange registers a callback fired when a passkey is removed or its login gets other apps, so the device's
 // offered set can be synced again. It never carries a value.
 func (s *Service) OnPasskeyChange(f func()) { s.onPasskey = f }
 
@@ -848,7 +848,15 @@ func (s *Service) Update(ctx context.Context, id string, in StashInput, by Stash
 	if err != nil {
 		return StashEntry{}, err
 	}
-	return s.Get(ctx, id)
+	return s.passkeyChanged(ctx, id)
+}
+
+func (s *Service) passkeyChanged(ctx context.Context, id string) (StashEntry, error) {
+	e, err := s.Get(ctx, id)
+	if err == nil && e.Passkeys > 0 {
+		s.notifyPasskey()
+	}
+	return e, err
 }
 
 func sameRules(meta string, r db.StashEntry) bool {

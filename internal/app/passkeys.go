@@ -11,7 +11,7 @@ func (a *App) wirePasskeys(ctx context.Context) {
 		return
 	}
 	e := passkeys.New(passkeys.Options{
-		Stash: a.Surfaces.Stash, Fleet: a.Fleet, Asks: a.Surfaces.Asks, Log: a.Log,
+		Stash: a.Surfaces.Stash, Fleet: a.Fleet, Asks: a.Surfaces.Asks, Profile: a.profileName, Log: a.Log,
 	})
 	a.Surfaces.Stash.OnPasskeyChange(e.Kick)
 	a.background(ctx, e.Run)

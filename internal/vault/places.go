@@ -18,8 +18,9 @@ type PasskeyPlace struct {
 	Fits bool
 }
 
-// PasskeyPlaces lists the logins of the site a new passkey is for, those that fit first.
-func (s *Service) PasskeyPlaces(ctx context.Context, rpID, username string) ([]PasskeyPlace, error) {
+// PasskeyPlaces lists the logins of the site a new passkey is for, those that fit first. A login of other profiles than
+// the one that asks is no place for it.
+func (s *Service) PasskeyPlaces(ctx context.Context, rpID, username string, user int) ([]PasskeyPlace, error) {
 	all, _, err := s.loginViews(ctx, s.st.Q)
 	if err != nil {
 		return nil, err
@@ -29,7 +30,7 @@ func (s *Service) PasskeyPlaces(ctx context.Context, rpID, username string) ([]P
 	out := []PasskeyPlace{}
 	for _, v := range all {
 		at := slices.ContainsFunc(v.hosts, func(h string) bool { return under(h, rpID) }) || slices.Contains(v.rps, rpID)
-		if !at && !slices.ContainsFunc(v.hosts, func(h string) bool { return msgscan.Site(h) == site }) || v.Passkeys >= maxPasskeysOf {
+		if !at && !slices.ContainsFunc(v.hosts, func(h string) bool { return msgscan.Site(h) == site }) || v.Passkeys >= maxPasskeysOf || !offeredIn(profilesOf(v.apps), user) {
 			continue
 		}
 		name := cmp.Or(v.Username, v.Email)

@@ -55,7 +55,7 @@ func TestPasskeyCreateAndSign(t *testing.T) {
 	}
 
 	hash := sha256.Sum256([]byte("client-data-one"))
-	a, err := s.SignPasskey(ctx, res.CredentialID, "example.com", hash[:], you)
+	a, err := s.SignPasskey(ctx, res.CredentialID, "example.com", 0, hash[:], you)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +67,7 @@ func TestPasskeyCreateAndSign(t *testing.T) {
 		t.Fatal("signature does not verify against the credential public key")
 	}
 
-	a2, err := s.SignPasskey(ctx, res.CredentialID, "example.com", hash[:], you)
+	a2, err := s.SignPasskey(ctx, res.CredentialID, "example.com", 0, hash[:], you)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +97,7 @@ func TestPasskeySignForeignOrigin(t *testing.T) {
 		t.Fatal(err)
 	}
 	hash := sha256.Sum256([]byte("x"))
-	if _, err := s.SignPasskey(ctx, res.CredentialID, "evil.example", hash[:], you); !errors.Is(err, ErrNotFound) {
+	if _, err := s.SignPasskey(ctx, res.CredentialID, "evil.example", 0, hash[:], you); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("signed for a foreign relying party: %v", err)
 	}
 }
@@ -109,7 +109,7 @@ func TestPasskeySignUnknownCredential(t *testing.T) {
 		t.Fatal(err)
 	}
 	hash := sha256.Sum256([]byte("x"))
-	if _, err := s.SignPasskey(ctx, "not-a-real-credential-id", "example.com", hash[:], you); !errors.Is(err, ErrNotFound) {
+	if _, err := s.SignPasskey(ctx, "not-a-real-credential-id", "example.com", 0, hash[:], you); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("signed for an unknown credential: %v", err)
 	}
 }
@@ -123,7 +123,7 @@ func TestPasskeySignAmbiguousDiscoverable(t *testing.T) {
 		t.Fatal(err)
 	}
 	hash := sha256.Sum256([]byte("discoverable"))
-	if _, err := s.SignPasskey(ctx, "", "example.com", hash[:], you); err != nil {
+	if _, err := s.SignPasskey(ctx, "", "example.com", 0, hash[:], you); err != nil {
 		t.Fatalf("a single resident credential did not sign a discoverable request: %v", err)
 	}
 	second := createReq("example.com", algES256)
@@ -131,14 +131,14 @@ func TestPasskeySignAmbiguousDiscoverable(t *testing.T) {
 	if _, err := s.CreatePasskey(ctx, second, "", you); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.SignPasskey(ctx, "", "example.com", hash[:], you); !errors.Is(err, ErrNotFound) {
+	if _, err := s.SignPasskey(ctx, "", "example.com", 0, hash[:], you); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("an ambiguous discoverable request signed one of several credentials: %v", err)
 	}
 	list, err := s.Passkeys(ctx)
 	if err != nil || len(list) != 2 {
 		t.Fatalf("list %+v err=%v", list, err)
 	}
-	if _, err := s.SignPasskey(ctx, list[0].ID, "example.com", hash[:], you); err != nil {
+	if _, err := s.SignPasskey(ctx, list[0].ID, "example.com", 0, hash[:], you); err != nil {
 		t.Fatalf("a named credential did not resolve unambiguously: %v", err)
 	}
 }

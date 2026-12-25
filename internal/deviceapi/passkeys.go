@@ -29,6 +29,8 @@ type Passkey struct {
 	UserDisplayName string `json:"userDisplayName,omitempty"`
 	UserHandle      string `json:"userHandle"`
 	LastUsed        int64  `json:"lastUsed,omitempty"`
+	// Users are the only Android users it is offered in; every one without them.
+	Users []int `json:"users,omitempty"`
 }
 
 type Passkeys struct {
@@ -76,6 +78,8 @@ type PasskeyCreate struct {
 	ExcludeCredentials     []CredentialDescriptor `json:"excludeCredentials"`
 	AuthenticatorSelection AuthenticatorSelection `json:"authenticatorSelection"`
 	Attestation            string                 `json:"attestation"`
+	// AndroidUser is the profile of the app that asks, 0 for the main user.
+	AndroidUser int `json:"androidUser"`
 }
 
 // PasskeyGet is the passkey.get event: a WebAuthn assertion the device asks the server to answer.
@@ -87,6 +91,7 @@ type PasskeyGet struct {
 	Package          string `json:"package"`
 	ClientDataHash   string `json:"clientDataHash"`
 	UserVerification string `json:"userVerification"`
+	AndroidUser      int    `json:"androidUser"`
 }
 
 type RequestRef struct {
@@ -127,7 +132,7 @@ func (c *Client) PasskeyRespond(ctx context.Context, p PasskeyResponse) error {
 // DecodePasskeyCreate reads a passkey.create event. It caps every string and list and never trusts the lengths it reads.
 func DecodePasskeyCreate(data []byte) (PasskeyCreate, error) {
 	var p PasskeyCreate
-	if len(data) > maxPasskeyEvent || json.Unmarshal(data, &p) != nil || p.RequestID == "" || len(p.RequestID) > maxPasskeyID {
+	if len(data) > maxPasskeyEvent || json.Unmarshal(data, &p) != nil || p.RequestID == "" || len(p.RequestID) > maxPasskeyID || !ValidProfileUser(p.AndroidUser) {
 		return PasskeyCreate{}, ErrProtocol
 	}
 	p.RP.ID = truncate(p.RP.ID, 255)
@@ -152,7 +157,7 @@ func DecodePasskeyCreate(data []byte) (PasskeyCreate, error) {
 // DecodePasskeyGet reads a passkey.get event with the same caps.
 func DecodePasskeyGet(data []byte) (PasskeyGet, error) {
 	var p PasskeyGet
-	if len(data) > maxPasskeyEvent || json.Unmarshal(data, &p) != nil || p.RequestID == "" || len(p.RequestID) > maxPasskeyID {
+	if len(data) > maxPasskeyEvent || json.Unmarshal(data, &p) != nil || p.RequestID == "" || len(p.RequestID) > maxPasskeyID || !ValidProfileUser(p.AndroidUser) {
 		return PasskeyGet{}, ErrProtocol
 	}
 	p.CredentialID = truncate(p.CredentialID, maxPasskeyID)

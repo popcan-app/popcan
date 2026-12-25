@@ -28,7 +28,7 @@ func addLogin(t *testing.T, s *Service, in StashInput) StashEntry {
 
 func sign(t *testing.T, s *Service, rp string) error {
 	t.Helper()
-	_, err := s.SignPasskey(t.Context(), "", rp, make([]byte, 32), you)
+	_, err := s.SignPasskey(t.Context(), "", rp, 0, make([]byte, 32), you)
 	return err
 }
 

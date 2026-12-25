@@ -18,7 +18,10 @@ import (
 	"github.com/popcan-app/popcan/internal/vault"
 )
 
-type fakeFleet struct{ c *deviceapi.Client }
+type fakeFleet struct {
+	c   *deviceapi.Client
+	srv *deviceapitest.Server
+}
 
 func (f *fakeFleet) Do(_ context.Context, fn func(*deviceapi.Client) error) error { return fn(f.c) }
 
@@ -37,12 +40,16 @@ type fakeAsks struct {
 	kind      string
 	options   []string
 	pick      string
+	hold      func()
 }
 
 func (a *fakeAsks) Request(_ context.Context, c asks.Caller, r asks.Request) (asks.Ask, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.requests++
+	if a.hold != nil {
+		a.hold()
+	}
 	a.onlyOwner = c.OnlyOwner
 	a.binds = append(a.binds, r.Action)
 	a.once, a.body, a.kind, a.options = r.Once, r.Body, r.Kind, r.Options

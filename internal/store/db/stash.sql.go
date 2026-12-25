@@ -849,8 +849,25 @@ func (q *Queries) StashPasskeyAdd(ctx context.Context, arg StashPasskeyAddParams
 	return err
 }
 
+const stashPasskeyDelete = `-- name: StashPasskeyDelete :execrows
+DELETE FROM stash_passkeys WHERE id = ? AND entry_id = ?
+`
+
+type StashPasskeyDeleteParams struct {
+	ID      string
+	EntryID string
+}
+
+func (q *Queries) StashPasskeyDelete(ctx context.Context, arg StashPasskeyDeleteParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, stashPasskeyDelete, arg.ID, arg.EntryID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const stashPasskeyList = `-- name: StashPasskeyList :many
-SELECT p.id, p.entry_id, p.rp_id, p.username, p.sealed, p.mark, p.created_at, p.last_used FROM stash_passkeys p JOIN stash_entries e ON e.id = p.entry_id
+SELECT p.id, p.entry_id, p.rp_id, p.username, p.sealed, p.mark, p.created_at, p.last_used, e.apps FROM stash_passkeys p JOIN stash_entries e ON e.id = p.entry_id
 WHERE e.deleted_at = 0 AND e.joined_into = '' AND (CAST(?1 AS TEXT) = '' OR p.rp_id = ?1) ORDER BY p.created_at DESC, p.id LIMIT ?2
 `
 
@@ -859,24 +876,30 @@ type StashPasskeyListParams struct {
 	Lim  int64
 }
 
-func (q *Queries) StashPasskeyList(ctx context.Context, arg StashPasskeyListParams) ([]StashPasskey, error) {
+type StashPasskeyListRow struct {
+	StashPasskey StashPasskey
+	Apps         string
+}
+
+func (q *Queries) StashPasskeyList(ctx context.Context, arg StashPasskeyListParams) ([]StashPasskeyListRow, error) {
 	rows, err := q.db.QueryContext(ctx, stashPasskeyList, arg.RpID, arg.Lim)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []StashPasskey{}
+	items := []StashPasskeyListRow{}
 	for rows.Next() {
-		var i StashPasskey
+		var i StashPasskeyListRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.EntryID,
-			&i.RpID,
-			&i.Username,
-			&i.Sealed,
-			&i.Mark,
-			&i.CreatedAt,
-			&i.LastUsed,
+			&i.StashPasskey.ID,
+			&i.StashPasskey.EntryID,
+			&i.StashPasskey.RpID,
+			&i.StashPasskey.Username,
+			&i.StashPasskey.Sealed,
+			&i.StashPasskey.Mark,
+			&i.StashPasskey.CreatedAt,
+			&i.StashPasskey.LastUsed,
+			&i.Apps,
 		); err != nil {
 			return nil, err
 		}

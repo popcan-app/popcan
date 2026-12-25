@@ -58,12 +58,15 @@ UPDATE stash_entries SET passkeys = (SELECT COUNT(*) FROM stash_passkeys WHERE s
 SELECT * FROM stash_passkeys WHERE entry_id = ? ORDER BY created_at, id;
 
 -- name: StashPasskeyList :many
-SELECT p.* FROM stash_passkeys p JOIN stash_entries e ON e.id = p.entry_id
+SELECT sqlc.embed(p), e.apps FROM stash_passkeys p JOIN stash_entries e ON e.id = p.entry_id
 WHERE e.deleted_at = 0 AND e.joined_into = '' AND (CAST(sqlc.arg(rp_id) AS TEXT) = '' OR p.rp_id = sqlc.arg(rp_id)) ORDER BY p.created_at DESC, p.id LIMIT sqlc.arg(lim);
 
 -- name: StashPasskeyUsed :execrows
 UPDATE stash_passkeys SET last_used = ? WHERE stash_passkeys.id = ?
   AND EXISTS (SELECT 1 FROM stash_entries e WHERE e.id = stash_passkeys.entry_id AND e.deleted_at = 0);
+
+-- name: StashPasskeyDelete :execrows
+DELETE FROM stash_passkeys WHERE id = ? AND entry_id = ?;
 
 -- name: StashPasskeyMark :exec
 UPDATE stash_passkeys SET mark = ? WHERE id = ?;

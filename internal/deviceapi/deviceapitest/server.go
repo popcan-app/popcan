@@ -84,6 +84,8 @@ type State struct {
 	APKs     map[string]deviceapi.Package
 	Services ServicesState
 	Store    StoreState
+	// Passkeys are those the phone offers.
+	Passkeys []deviceapi.Passkey
 }
 
 type PeerPipe struct {
@@ -125,6 +127,8 @@ type Server struct {
 	files       *storage
 	apps        *appData
 	book        *contactBook
+
+	passkeyAsks map[string]bool
 
 	netSteps  []NetStep
 	afterUIDs func()
@@ -732,6 +736,7 @@ func (s *Server) builtin() {
 		return map[string]any{"package": p.Package, "primary": col.Primary, "accent": col.Accent, "background": col.Background}, nil
 	}
 	s.appControl()
+	s.passkeys()
 	s.appSettings()
 	s.handlers["packages.list"] = func(c *Call) (any, error) {
 		var p struct {

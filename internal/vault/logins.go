@@ -161,19 +161,19 @@ func (s *Service) addPasskey(ctx context.Context, q *db.Queries, entry string, p
 }
 
 // saveInto readies a login of the owner's list for another passkey.
-func (s *Service) saveInto(ctx context.Context, q *db.Queries, id string, by StashActor) error {
+func (s *Service) saveInto(ctx context.Context, q *db.Queries, id string, by StashActor) (db.StashEntry, error) {
 	r, err := s.getIn(ctx, q, id)
 	if err != nil {
-		return err
+		return r, err
 	}
 	if r.Own == 1 || r.Kind != string(KindLogin) {
-		return ErrNotFound
+		return r, ErrNotFound
 	}
 	if r.Passkeys >= maxPasskeysOf {
-		return ErrFull
+		return r, ErrFull
 	}
 	if err := q.StashTouch(ctx, db.StashTouchParams{ByKind: by.Kind, ByName: by.Name, UpdatedAt: s.now().Unix(), ID: id}); err != nil {
-		return err
+		return r, err
 	}
-	return s.history(ctx, q, id, by, "value", "Passkey added")
+	return r, s.history(ctx, q, id, by, "value", "Passkey added")
 }

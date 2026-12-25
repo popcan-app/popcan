@@ -145,7 +145,7 @@ func TestSeparateEntriesBecomeLogins(t *testing.T) {
 	if e, err := s.Get(ctx, "key"); err != nil || e.Passkeys != 1 || e.Password || e.Keys[0].CreatedAt != 7 {
 		t.Fatalf("%+v %v", e, err)
 	}
-	if _, err := s.SignPasskey(ctx, res.CredentialID, "example.com", make([]byte, 32), you); err != nil {
+	if _, err := s.SignPasskey(ctx, res.CredentialID, "example.com", 0, make([]byte, 32), you); err != nil {
 		t.Fatalf("the passkey does not sign any more: %v", err)
 	}
 }
@@ -184,10 +184,10 @@ func TestOlderPasskeysOfAnAccountStayMarked(t *testing.T) {
 	if m := marks(); len(m) != 1 || m[first.CredentialID] != markOlder {
 		t.Fatalf("%v", m)
 	}
-	if _, err := s.SignPasskey(ctx, first.CredentialID, "example.com", hash, you); err != nil || marks()[first.CredentialID] != markOlder {
+	if _, err := s.SignPasskey(ctx, first.CredentialID, "example.com", 0, hash, you); err != nil || marks()[first.CredentialID] != markOlder {
 		t.Fatalf("the older one signed: %v %v", marks(), err)
 	}
-	if _, err := s.SignPasskey(ctx, second.CredentialID, "example.com", hash, you); err != nil || marks()[first.CredentialID] != markReplaced {
+	if _, err := s.SignPasskey(ctx, second.CredentialID, "example.com", 0, hash, you); err != nil || marks()[first.CredentialID] != markReplaced {
 		t.Fatalf("the newer one signed: %v %v", marks(), err)
 	}
 }
@@ -306,7 +306,7 @@ func TestACopyOfAPasskeyDoesNotStopTheStart(t *testing.T) {
 			t.Fatalf("%s: %+v %v", id, e, err)
 		}
 	}
-	if _, err := s.SignPasskey(ctx, res.CredentialID, "example.com", make([]byte, 32), you); err != nil {
+	if _, err := s.SignPasskey(ctx, res.CredentialID, "example.com", 0, make([]byte, 32), you); err != nil {
 		t.Fatal(err)
 	}
 }

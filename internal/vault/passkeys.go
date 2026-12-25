@@ -64,6 +64,10 @@ type PasskeyCreated struct {
 	AuthenticatorData []byte
 	PublicKey         []byte
 	Alg               int
+
+	entry string
+	made  bool
+	marks map[string]string
 }
 
 // PasskeyAssertion is what the device needs to finish a WebAuthn sign-in.
@@ -91,7 +95,7 @@ func (s *Service) Passkeys(ctx context.Context) ([]deviceapi.Passkey, error) {
 	for _, r := range rows {
 		out = append(out, deviceapi.Passkey{
 			ID: r.key.CredentialID, RPID: r.key.RPID, UserName: r.key.UserName,
-			UserDisplayName: r.key.UserDisplayName, UserHandle: r.key.UserHandle, LastUsed: r.row.LastUsed,
+			UserDisplayName: r.key.UserDisplayName, UserHandle: r.key.UserHandle, LastUsed: r.row.LastUsed, Users: r.users,
 		})
 	}
 	return out, nil
@@ -100,6 +104,37 @@ func (s *Service) Passkeys(ctx context.Context) ([]deviceapi.Passkey, error) {
 type storedPasskey struct {
 	row db.StashPasskey
 	key passkeyData
+	// users are the profiles the login belongs to, none for a login that belongs to all.
+	users []int
+}
+
+func (p storedPasskey) in(user int) bool { return offeredIn(p.users, user) }
+
+func offeredIn(users []int, user int) bool { return len(users) == 0 || slices.Contains(users, user) }
+
+// covers says whether a passkey for these profiles is offered wherever one for the others is.
+func covers(users, others []int) bool {
+	return len(users) == 0 || len(others) > 0 && !slices.ContainsFunc(others, func(u int) bool { return !slices.Contains(users, u) })
+}
+
+// profilesOf are the profiles a login belongs to: those of its apps when each names one. An app without a profile stands
+// for that app in every profile, as for autofill.
+func profilesOf(apps []string) []int {
+	var out []int
+	for _, a := range apps {
+		_, user, ok := deviceapi.ParseAppTarget(a)
+		if !ok {
+			continue
+		}
+		if user == 0 {
+			return nil
+		}
+		if !slices.Contains(out, user) {
+			out = append(out, user)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // passkeysAt opens the passkeys of a relying party, or of all, newest first.
@@ -113,13 +148,14 @@ func (s *Service) passkeysAt(ctx context.Context, rpID string) ([]storedPasskey,
 		return nil, err
 	}
 	out := make([]storedPasskey, 0, len(rows))
-	for _, r := range rows {
+	for _, x := range rows {
+		r := x.StashPasskey
 		b, err := open(key, r.ID, r.Sealed)
 		var p passkeyData
 		if err != nil || json.Unmarshal(b, &p) != nil || p.CredentialID != r.ID || p.RPID != r.RpID {
 			continue
 		}
-		out = append(out, storedPasskey{row: r, key: p})
+		out = append(out, storedPasskey{row: r, key: p, users: profilesOf(listOf(x.Apps))})
 	}
 	return out, nil
 }
@@ -141,7 +177,7 @@ func (s *Service) CreatePasskey(ctx context.Context, in deviceapi.PasskeyCreate,
 		return PasskeyCreated{}, ErrFull
 	}
 	for _, p := range held {
-		if slices.ContainsFunc(in.ExcludeCredentials, func(c deviceapi.CredentialDescriptor) bool { return c.ID == p.key.CredentialID }) {
+		if p.in(in.AndroidUser) && slices.ContainsFunc(in.ExcludeCredentials, func(c deviceapi.CredentialDescriptor) bool { return c.ID == p.key.CredentialID }) {
 			return PasskeyCreated{}, ErrExcluded
 		}
 	}
@@ -179,18 +215,28 @@ func (s *Service) CreatePasskey(ctx context.Context, in deviceapi.PasskeyCreate,
 	if name == "" {
 		name = in.RP.ID
 	}
+	done := PasskeyCreated{CredentialID: credID, AttestationObject: attObj, AuthenticatorData: authData, PublicKey: spki, Alg: algES256, made: into == "", marks: map[string]string{}}
 	err = s.st.Tx(ctx, func(q *db.Queries) error {
 		id := into
+		var users []int
 		if id == "" {
 			create := StashInput{Kind: KindLogin, Name: name, Username: pk.UserName, Sites: []string{in.RP.ID}}
 			if id, err = s.create(ctx, q, create, by); err != nil {
 				return err
 			}
-		} else if err := s.saveInto(ctx, q, id, by); err != nil {
-			return err
+		} else {
+			r, err := s.saveInto(ctx, q, id, by)
+			if err != nil {
+				return err
+			}
+			if users = profilesOf(listOf(r.Apps)); !offeredIn(users, in.AndroidUser) {
+				return ErrNotFound
+			}
 		}
+		done.entry = id
 		for _, p := range held {
-			if p.key.UserHandle == pk.UserHandle {
+			if p.key.UserHandle == pk.UserHandle && covers(users, p.users) {
+				done.marks[p.row.ID] = p.row.Mark
 				if err := q.StashPasskeyMark(ctx, db.StashPasskeyMarkParams{Mark: markOlder, ID: p.row.ID}); err != nil {
 					return err
 				}
@@ -201,14 +247,40 @@ func (s *Service) CreatePasskey(ctx context.Context, in deviceapi.PasskeyCreate,
 	if err != nil {
 		return PasskeyCreated{}, err
 	}
-	return PasskeyCreated{CredentialID: credID, AttestationObject: attObj, AuthenticatorData: authData, PublicKey: spki, Alg: algES256}, nil
+	return done, nil
+}
+
+// ForgetPasskey takes back a passkey the app never got, with the login made for it, as if it had not been created.
+func (s *Service) ForgetPasskey(ctx context.Context, c PasskeyCreated, by StashActor) error {
+	return s.st.Tx(ctx, func(q *db.Queries) error {
+		n, err := q.StashPasskeyDelete(ctx, db.StashPasskeyDeleteParams{ID: c.CredentialID, EntryID: c.entry})
+		if err != nil || n == 0 {
+			return err
+		}
+		for id, mark := range c.marks {
+			if err := q.StashPasskeyMark(ctx, db.StashPasskeyMarkParams{Mark: mark, ID: id}); err != nil {
+				return err
+			}
+		}
+		if err := q.StashCountPasskeys(ctx, c.entry); err != nil {
+			return err
+		}
+		r, err := q.StashGet(ctx, c.entry)
+		if err != nil {
+			return err
+		}
+		if c.made && r.HasPassword == 0 && r.HasCode == 0 && r.Passkeys == 0 {
+			return s.purge(ctx, q, r.ID)
+		}
+		return s.touch(ctx, q, r.ID, by, "Passkey removed, the app did not take it")
+	})
 }
 
 // SignPasskey answers a WebAuthn assertion. It matches the credential to the request's relying party, so a request for a
-// foreign origin or an unknown credential is refused; a discoverable request without a credential id is refused when more
+// foreign origin, an unknown credential or one of another profile is refused; a discoverable request without a credential id is refused when more
 // than one account has a credential for the relying party, rather than signed as an arbitrary one. Of several for one
 // account the newest signs. The sign counter stays zero, which WebAuthn reads as "not counted": a counter set back by a restored copy would lock the owner out.
-func (s *Service) SignPasskey(ctx context.Context, credentialID, rpID string, clientDataHash []byte, by StashActor) (PasskeyAssertion, error) {
+func (s *Service) SignPasskey(ctx context.Context, credentialID, rpID string, user int, clientDataHash []byte, by StashActor) (PasskeyAssertion, error) {
 	if rpID == "" || len(clientDataHash) == 0 {
 		return PasskeyAssertion{}, ErrInvalid
 	}
@@ -219,6 +291,7 @@ func (s *Service) SignPasskey(ctx context.Context, credentialID, rpID string, cl
 	var match *storedPasskey
 	for i, p := range held {
 		switch {
+		case !p.in(user):
 		case credentialID != "" && p.key.CredentialID != credentialID:
 		case match == nil:
 			match = &held[i]
@@ -250,7 +323,7 @@ func (s *Service) SignPasskey(ctx context.Context, credentialID, rpID string, cl
 			return ErrNotFound
 		}
 		for _, p := range held {
-			if match.row.Mark == "" && p.row.Mark == markOlder && p.key.UserHandle == match.key.UserHandle {
+			if match.row.Mark == "" && p.row.Mark == markOlder && p.key.UserHandle == match.key.UserHandle && covers(match.users, p.users) {
 				if err := q.StashPasskeyMark(ctx, db.StashPasskeyMarkParams{Mark: markReplaced, ID: p.row.ID}); err != nil {
 					return err
 				}

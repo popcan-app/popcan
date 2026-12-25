@@ -115,7 +115,7 @@ func (s *Service) Join(ctx context.Context, into, from string, keep bool, by Sta
 	if err != nil {
 		return StashEntry{}, err
 	}
-	return s.Get(ctx, into)
+	return s.passkeyChanged(ctx, into)
 }
 
 func (s *Service) join(ctx context.Context, q *db.Queries, into, from string, keep bool, by StashActor) error {
@@ -300,6 +300,7 @@ func (s *Service) TakeOut(ctx context.Context, into, part string, by StashActor)
 	if err != nil {
 		return StashEntry{}, err
 	}
+	s.notifyPasskey()
 	return s.Get(ctx, part)
 }
 

@@ -28,6 +28,7 @@ const (
 	requestWindow = 110 * time.Second
 	resyncEvery   = 5 * time.Minute
 	resubEvery    = 5 * time.Second
+	answerWait    = 10 * time.Second
 
 	maxInflight = 16
 	maxRecent   = 256
@@ -50,9 +51,10 @@ type Fleet interface {
 // Stash keeps the credential keys. It holds the private key; the engine never sees it.
 type Stash interface {
 	Passkeys(ctx context.Context) ([]deviceapi.Passkey, error)
-	PasskeyPlaces(ctx context.Context, rpID, username string) ([]vault.PasskeyPlace, error)
+	PasskeyPlaces(ctx context.Context, rpID, username string, user int) ([]vault.PasskeyPlace, error)
 	CreatePasskey(ctx context.Context, in deviceapi.PasskeyCreate, into string, by vault.StashActor) (vault.PasskeyCreated, error)
-	SignPasskey(ctx context.Context, credentialID, rpID string, clientDataHash []byte, by vault.StashActor) (vault.PasskeyAssertion, error)
+	ForgetPasskey(ctx context.Context, c vault.PasskeyCreated, by vault.StashActor) error
+	SignPasskey(ctx context.Context, credentialID, rpID string, user int, clientDataHash []byte, by vault.StashActor) (vault.PasskeyAssertion, error)
 }
 
 // Approvals is the owner's yes to a security action. The engine asks as an owner-only caller, so no standing grant,
@@ -63,26 +65,29 @@ type Approvals interface {
 }
 
 type Options struct {
-	Stash  Stash
-	Fleet  Fleet
-	Asks   Approvals
-	Log    *slog.Logger
-	Now    func() time.Time
-	Every  time.Duration
-	Resub  time.Duration
-	Window time.Duration
+	Stash Stash
+	Fleet Fleet
+	Asks  Approvals
+	// Profile names an Android profile in a question.
+	Profile func(ctx context.Context, user int) string
+	Log     *slog.Logger
+	Now     func() time.Time
+	Every   time.Duration
+	Resub   time.Duration
+	Window  time.Duration
 }
 
 type Engine struct {
-	st     Stash
-	fl     Fleet
-	asks   Approvals
-	log    *slog.Logger
-	now    func() time.Time
-	every  time.Duration
-	resub  time.Duration
-	window time.Duration
-	kick   chan struct{}
+	st      Stash
+	fl      Fleet
+	asks    Approvals
+	profile func(ctx context.Context, user int) string
+	log     *slog.Logger
+	now     func() time.Time
+	every   time.Duration
+	resub   time.Duration
+	window  time.Duration
+	kick    chan struct{}
 
 	mu       sync.Mutex
 	watched  bool
@@ -106,8 +111,11 @@ func New(o Options) *Engine {
 	if o.Window <= 0 {
 		o.Window = requestWindow
 	}
+	if o.Profile == nil {
+		o.Profile = func(_ context.Context, user int) string { return "the Android profile " + strconv.Itoa(user) }
+	}
 	return &Engine{
-		st: o.Stash, fl: o.Fleet, asks: o.Asks, log: o.Log, now: o.Now, every: o.Every, resub: o.Resub, window: o.Window,
+		st: o.Stash, fl: o.Fleet, asks: o.Asks, profile: o.Profile, log: o.Log, now: o.Now, every: o.Every, resub: o.Resub, window: o.Window,
 		kick: make(chan struct{}, 1), inflight: map[string]context.CancelFunc{},
 	}
 }
@@ -257,7 +265,7 @@ func (e *Engine) handleCreate(ctx context.Context, p deviceapi.PasskeyCreate) {
 		e.refuse(ctx, p.RequestID, createError(err))
 		return
 	}
-	e.respond(ctx, deviceapi.PasskeyResponse{
+	err = e.respond(ctx, deviceapi.PasskeyResponse{
 		RequestID:          p.RequestID,
 		CredentialID:       res.CredentialID,
 		AttestationObject:  b64(res.AttestationObject),
@@ -265,6 +273,13 @@ func (e *Engine) handleCreate(ctx context.Context, p deviceapi.PasskeyCreate) {
 		PublicKey:          b64(res.PublicKey),
 		PublicKeyAlgorithm: res.Alg,
 	})
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), answerWait)
+	defer cancel()
+	if deviceapi.Code(err) == "nothing_pending" {
+		if err := e.st.ForgetPasskey(ctx, res, actor()); err != nil {
+			e.log.Warn("a passkey no app took stays in Stash")
+		}
+	}
 	e.sync(ctx)
 }
 
@@ -274,16 +289,20 @@ func (e *Engine) handleGet(ctx context.Context, p deviceapi.PasskeyGet) {
 		e.refuse(ctx, p.RequestID, errNotAllowed)
 		return
 	}
-	if ok := e.approve(ctx, p.RequestID, "Sign in with a passkey", asker(p.Package)+" asked to sign in with a passkey for "+site(p.RPID)+"."); !ok {
+	if !e.offered(ctx, p) {
+		e.refuse(ctx, p.RequestID, errNotAllowed)
+		return
+	}
+	if ok := e.approve(ctx, p.RequestID, "Sign in with a passkey", e.asker(ctx, p.Package, p.AndroidUser)+" asked to sign in with a passkey for "+site(p.RPID)+"."); !ok {
 		e.refuse(ctx, p.RequestID, reason(ctx))
 		return
 	}
-	a, err := e.st.SignPasskey(ctx, p.CredentialID, p.RPID, hash, actor())
+	a, err := e.st.SignPasskey(ctx, p.CredentialID, p.RPID, p.AndroidUser, hash, actor())
 	if err != nil {
 		e.refuse(ctx, p.RequestID, errNotAllowed)
 		return
 	}
-	e.respond(ctx, deviceapi.PasskeyResponse{
+	_ = e.respond(ctx, deviceapi.PasskeyResponse{
 		RequestID:         p.RequestID,
 		AuthenticatorData: b64(a.AuthenticatorData),
 		Signature:         b64(a.Signature),
@@ -292,11 +311,23 @@ func (e *Engine) handleGet(ctx context.Context, p deviceapi.PasskeyGet) {
 }
 
 // asker names the app by its package: the name an app shows is its own choice and may be that of another app.
-func asker(pkg string) string {
+func (e *Engine) asker(ctx context.Context, pkg string, user int) string {
+	who := "The app " + pkg
 	if !deviceapi.ValidPackage(pkg) {
-		return "An app the phone did not name"
+		who = "An app the phone did not name"
 	}
-	return "The app " + pkg
+	if user > 0 {
+		who += " in " + e.profile(ctx, user)
+	}
+	return who
+}
+
+// offered is false for a passkey of a login that belongs to other profiles: the owner is not asked about it.
+func (e *Engine) offered(ctx context.Context, p deviceapi.PasskeyGet) bool {
+	list, err := e.st.Passkeys(ctx)
+	return err == nil && !slices.ContainsFunc(list, func(k deviceapi.Passkey) bool {
+		return k.ID == p.CredentialID && len(k.Users) > 0 && !slices.Contains(k.Users, p.AndroidUser)
+	})
 }
 
 func site(rpID string) string { return textcap.Line(rpID, 255) }
@@ -311,8 +342,8 @@ const (
 // The first answer is the suggested one: the only login that fits, or else a new one.
 func (e *Engine) place(ctx context.Context, p deviceapi.PasskeyCreate) (into string, ok bool) {
 	const title = "Register a passkey"
-	body := asker(p.Package) + " asked to create a passkey for " + site(p.RP.ID) + "."
-	places, err := e.st.PasskeyPlaces(ctx, p.RP.ID, p.User.Name)
+	body := e.asker(ctx, p.Package, p.AndroidUser) + " asked to create a passkey for " + site(p.RP.ID) + "."
+	places, err := e.st.PasskeyPlaces(ctx, p.RP.ID, p.User.Name, p.AndroidUser)
 	if err != nil {
 		return "", false
 	}
@@ -381,15 +412,19 @@ func (e *Engine) sync(ctx context.Context) {
 	}
 }
 
-func (e *Engine) respond(ctx context.Context, resp deviceapi.PasskeyResponse) {
+// respond waits for the phone's word on the answer, also when the request ended meanwhile: it says whether the app got it.
+func (e *Engine) respond(ctx context.Context, resp deviceapi.PasskeyResponse) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), answerWait)
+	defer cancel()
 	err := e.fl.Do(ctx, func(c *deviceapi.Client) error { return c.PasskeyRespond(ctx, resp) })
 	if err != nil {
 		e.log.Debug("passkey respond failed", "code", deviceapi.Code(err))
 	}
+	return err
 }
 
 func (e *Engine) refuse(ctx context.Context, requestID, code string) {
-	e.respond(ctx, deviceapi.PasskeyResponse{RequestID: requestID, Error: code})
+	_ = e.respond(ctx, deviceapi.PasskeyResponse{RequestID: requestID, Error: code})
 }
 
 func actor() vault.StashActor { return vault.StashActor{Kind: "you"} }
