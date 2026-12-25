@@ -17,7 +17,7 @@ import { t } from "../i18n"
 import { ErrorLine, useAct } from "../lib/act"
 import { useHeld } from "../lib/held"
 import { skillError } from "./skills-model"
-import { heldParams } from "./skills-store"
+import { heldFunctions, heldParams } from "./skills-store"
 import { parseParams } from "./tasks-model"
 
 const nothing = () => {}
@@ -36,7 +36,7 @@ export function RunBox({
   onStarted: (run: SkillRun) => void
 }) {
   const functions = runnable(skill)
-  const [picked, setPicked] = useState(functions[0] ?? "")
+  const picked = useHeld(heldFunctions)[skill.slug] ?? ""
   const fn = functions.includes(picked) ? picked : (functions[0] ?? "")
   const key = `${skill.slug}#${fn}`
   const params = useHeld(heldParams)[key] ?? "{}"
@@ -44,7 +44,7 @@ export function RunBox({
   const parsed = parseParams(params)
   return (
     <div className="grid min-w-0 gap-2">
-      <Select value={fn} onValueChange={setPicked}>
+      <Select value={fn} onValueChange={(name) => heldFunctions.change((all) => ({ ...all, [skill.slug]: name }))}>
         <SelectTrigger aria-label={t("skillsp.function")} />
         <SelectContent>
           {functions.map((name) => (

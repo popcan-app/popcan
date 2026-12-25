@@ -126,7 +126,7 @@ const results: Record<SkillRun["status"], RunResult> = {
 const NAMED = new Set(["task", "token", "service"])
 
 export function startedBy(r: Pick<SkillRun, "callerKind" | "caller" | "event" | "profile">): string {
-  const kind = t("skillsp.runs.startedBy", { kind: r.event ? "hook" : r.callerKind })
+  const kind = t("skillsp.runs.startedBy", { kind: r.callerKind === "task" && r.event ? "hook" : r.callerKind })
   const by = NAMED.has(r.callerKind) && r.caller ? t("skillsp.runs.named", { by: kind, name: r.caller }) : kind
   return r.profile > 0 ? t("skillsp.runs.inProfile", { by, profile: t("tasks.profile.item", { id: r.profile }) }) : by
 }
@@ -663,6 +663,17 @@ export function afterClose(tabs: readonly string[], closed: string): string | un
 /** The display the phone beside the code shows: that of the newest run at work, else the phone's own. */
 export function watchedRun(runs: readonly SkillRun[]): SkillRun | undefined {
   return runs.find((r) => r.status === "running")
+}
+
+/** The run whose output shows: the chosen one, the one just started while the list does not have it yet, else the newest. */
+export function shownRun(
+  runs: readonly SkillRun[],
+  slug: string,
+  id: string | undefined,
+  started: SkillRun | undefined,
+): SkillRun | undefined {
+  const fresh = started && started.id === id && started.skill === slug ? started : undefined
+  return runs.find((r) => r.id === id) ?? fresh ?? runs[0]
 }
 
 export function footprintLines(f: Footprint): string[] {

@@ -6,7 +6,7 @@ import { StatusProvider } from "../shell/status"
 import SkillsPage from "./skills"
 import { RunBox, RunButton } from "./skills-run"
 import { GitSide, SkillInfo, SkillNotices } from "./skills-side"
-import { heldParams } from "./skills-store"
+import { heldFunctions, heldParams } from "./skills-store"
 import { SkillsTree } from "./skills-tree"
 
 const real = globalThis.window
@@ -15,6 +15,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   heldParams.change(() => ({}))
+  heldFunctions.change(() => ({}))
   globalThis.window = real
 })
 
@@ -63,14 +64,24 @@ test("Develop shows the editor, the panel below and the side with the phone firs
   ])
 })
 
+const box = () => renderToStaticMarkup(<RunBox skill={skill} unsaved onStarted={nothing} />)
+
 test("Run is offered only for functions that run on their own, and typed parameters outlive the box", () => {
   heldParams.change(() => ({ "shop#promos": '{"limit":3}' }))
-  const box = () => renderToStaticMarkup(<RunBox skill={skill} unsaved onStarted={nothing} />)
   expect(box()).toContain("limit")
   expect(box()).toContain("saved version")
   const views = { ...skill, functions: [fn("card", { view: { kind: "widget" } as never })] }
   expect(renderToStaticMarkup(<RunButton skill={views} unsaved={false} onStarted={nothing} />)).toBe("")
   expect(renderToStaticMarkup(<RunButton skill={skill} unsaved={false} onStarted={nothing} />)).toContain("Run")
+})
+
+test("the function chosen last is chosen again when the box opens", () => {
+  heldParams.change(() => ({ "shop#news": '{"news":1}' }))
+  expect(box()).not.toContain("news")
+  heldFunctions.change(() => ({ shop: "news" }))
+  expect(box()).toContain("news")
+  heldFunctions.change(() => ({ shop: "gone" }))
+  expect(box()).not.toContain("news")
 })
 
 test("a held skill and somebody editing it are told above the code", () => {

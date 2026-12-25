@@ -50,6 +50,7 @@ import {
   openFiles,
   placeOf,
   shownSkill,
+  shownRun,
   startedBy,
   watchedRun,
   workOf,
@@ -597,6 +598,7 @@ const by = (r: Partial<SkillRun>) => startedBy({ callerKind: "owner", caller: "O
 test("a run names who started it, and the profile it ran in", () => {
   expect(by({})).toBe("You")
   expect(by({ callerKind: "agent", caller: "Built-in agent" })).toBe("Agent")
+  expect(by({ callerKind: "agent", caller: "Built-in agent", event: "message" })).toBe("Agent")
   expect(by({ callerKind: "task", caller: "Morning promos" })).toBe("Task: Morning promos")
   expect(by({ callerKind: "task", caller: "" })).toBe("Task")
   expect(by({ callerKind: "task", caller: "New mail", event: "mail" })).toBe("Event: New mail")
@@ -643,4 +645,12 @@ test("what is typed stands over the saved files", () => {
 test("the phone beside the code follows the run at work", () => {
   expect(watchedRun([run])).toBeUndefined()
   expect(watchedRun([run, { ...run, id: "run_2", status: "running", display: 7 }])?.display).toBe(7)
+})
+
+test("a run just started shows its own output before the list has it", () => {
+  const fresh = { ...run, id: "run_9", status: "queued" as const }
+  expect(shownRun([run], run.skill, "run_9", fresh)?.id).toBe("run_9")
+  expect(shownRun([run, { ...fresh, status: "done" }], run.skill, "run_9", fresh)?.status).toBe("done")
+  expect(shownRun([run], "other", "run_9", fresh)?.id).toBe(run.id)
+  expect(shownRun([run], run.skill, undefined, undefined)?.id).toBe(run.id)
 })

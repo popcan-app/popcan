@@ -12,6 +12,8 @@ const never = () => false
 export const heldEdits = held<Edits>({}, (all) => Object.keys(all).length > 0)
 export const heldMessages = held<BySkill<string>>({}, (all) => Object.values(all).some((m) => m.trim() !== ""))
 export const heldParams = held<BySkill<string>>({}, never)
+/** The function last chosen to run, by skill */
+export const heldFunctions = held<BySkill<string>>({}, never)
 export const heldTabs = held<readonly string[]>([], never)
 export const heldActive = held<BySkill<string>>({}, never)
 export const heldExpanded = held<readonly string[]>([], never)

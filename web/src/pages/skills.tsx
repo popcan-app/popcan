@@ -28,6 +28,7 @@ import {
   skillsStatus,
   type File as SkillFile,
   type SkillReview,
+  type SkillRun,
 } from "../api/api.gen"
 import { ApiError } from "../api/request"
 import { t } from "../i18n"
@@ -64,6 +65,7 @@ import {
   problemsOf,
   reviewFailed,
   reviewKey,
+  shownRun,
   runSummary,
   shownSkill,
   skillError,
@@ -178,6 +180,7 @@ export default function SkillsPage({ match }: RouteProps) {
   const [saving, setSaving] = useState<string>()
   const [reviewing, setReviewing] = useState<SkillReview>()
   const [runId, setRunId] = useState<string>()
+  const [started, setStarted] = useState<SkillRun>()
   const [tracing, setTracing] = useState<string>()
 
   const asked = `${rest ?? ""}#${useHeld(heldOpened)}`
@@ -209,7 +212,7 @@ export default function SkillsPage({ match }: RouteProps) {
   const conflict = file && conflicts.includes(splitId(file).path) ? splitId(file).path : conflicts[0]
   const shownReview = reviewing && reviewing.slug === here ? reviewing : undefined
   const allRuns = runs.data ?? []
-  const run = allRuns.find((r) => r.id === runId) ?? allRuns[0]
+  const run = shownRun(allRuns, here, runId, started)
   const sideShown = wide || part === "side"
 
   const open = (id: string) => {
@@ -310,8 +313,9 @@ export default function SkillsPage({ match }: RouteProps) {
               key={skill.slug}
               skill={skill}
               unsaved={changes.length > 0}
-              onStarted={(started) => {
-                setRunId(started.id)
+              onStarted={(next) => {
+                setStarted(next)
+                setRunId(next.id)
                 showPanel("output")
                 runs.reload()
               }}
@@ -432,9 +436,12 @@ export default function SkillsPage({ match }: RouteProps) {
         )}
       </>
     ) : (
-      <div className="grid min-h-0 flex-1 place-items-center">
-        <NoFile list={list} files={files} />
-      </div>
+      <>
+        {skill && <SkillNotices key={`notices:${skill.slug}`} skill={skill} onChange={reread} />}
+        <div className="grid min-h-0 flex-1 place-items-center">
+          <NoFile list={list} files={files} />
+        </div>
+      </>
     )
 
   const panel = (
