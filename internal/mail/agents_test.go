@@ -95,7 +95,7 @@ func TestAgentsReadMailWithoutCodesAndAddresses(t *testing.T) {
 	}
 	ids := map[string]string{}
 	for name, raw := range map[string]string{"link": linkMail, "receipt": receiptMail, "other": otherMail} {
-		if ids[name], err = e.svc.ingest(ctx, r, []byte(raw), false); err != nil {
+		if ids[name], err = e.svc.ingest(ctx, r, mailbox.Fetched{Raw: []byte(raw)}, false); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -136,7 +136,7 @@ func TestWaitForAMail(t *testing.T) {
 	acc := imapAccount(t, e.env, mailbox.Server{Host: "imap.example.com", Port: 993})
 	r, _ := e.st.Q.MailAccountGet(ctx, acc.ID)
 	put := func(raw string) {
-		if _, err := e.svc.ingest(ctx, r, []byte(raw), false); err != nil {
+		if _, err := e.svc.ingest(ctx, r, mailbox.Fetched{Raw: []byte(raw)}, false); err != nil {
 			t.Error(err)
 		}
 	}

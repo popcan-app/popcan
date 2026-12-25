@@ -249,7 +249,7 @@ func (f *Fetcher) Fetch(ctx context.Context, srv mailbox.Server, folder string, 
 			if raw == nil || len(raw) > maxSize {
 				continue
 			}
-			out = append(out, mailbox.Fetched{UID: uint32(m.UID), Raw: raw, Seen: sizes[uint32(m.UID)].seen})
+			out = append(out, mailbox.Fetched{UID: uint32(m.UID), Raw: raw, Seen: sizes[uint32(m.UID)].seen, Received: sizes[uint32(m.UID)].received})
 		}
 	}
 	slices.SortFunc(out, func(a, b mailbox.Fetched) int { return int(int64(a.UID) - int64(b.UID)) })
@@ -274,8 +274,9 @@ func selectErr(ctx context.Context, err error) error {
 }
 
 type meta struct {
-	size int64
-	seen bool
+	size     int64
+	seen     bool
+	received time.Time
 }
 
 func fetchSizes(c *imapclient.Client, uids []uint32) (map[uint32]meta, error) {
@@ -283,13 +284,13 @@ func fetchSizes(c *imapclient.Client, uids []uint32) (map[uint32]meta, error) {
 	for _, u := range uids {
 		set.AddNum(goimap.UID(u))
 	}
-	msgs, err := c.Fetch(set, &goimap.FetchOptions{UID: true, RFC822Size: true, Flags: true}).Collect()
+	msgs, err := c.Fetch(set, &goimap.FetchOptions{UID: true, RFC822Size: true, Flags: true, InternalDate: true}).Collect()
 	if err != nil {
 		return nil, mailbox.ErrProtocol
 	}
 	out := make(map[uint32]meta, len(msgs))
 	for _, m := range msgs {
-		out[uint32(m.UID)] = meta{size: m.RFC822Size, seen: slices.Contains(m.Flags, goimap.FlagSeen)}
+		out[uint32(m.UID)] = meta{size: m.RFC822Size, seen: slices.Contains(m.Flags, goimap.FlagSeen), received: m.InternalDate}
 	}
 	return out, nil
 }

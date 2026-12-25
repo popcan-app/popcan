@@ -1,6 +1,6 @@
 # mailbox/imap
 
-`mailbox.Fetcher` and `mailbox.Lister` over IMAP with `emersion/go-imap/v2` (MIT). One connection per `Fetch`: dial (implicit TLS, STARTTLS or plain), LOGIN, SELECT the folder read-only, `UID SEARCH UID n:*`, `FETCH RFC822.SIZE FLAGS`, then `BODY.PEEK[]` for messages up to 8 MiB, LOGOUT.
+`mailbox.Fetcher` and `mailbox.Lister` over IMAP with `emersion/go-imap/v2` (MIT). One connection per `Fetch`: dial (implicit TLS, STARTTLS or plain), LOGIN, SELECT the folder read-only, `UID SEARCH UID n:*`, `FETCH RFC822.SIZE FLAGS INTERNALDATE`, then `BODY.PEEK[]` for messages up to 8 MiB, LOGOUT.
 
 Configuration: `Options.TLSConfig` (tests pin a CA; default verifies the host name with TLS 1.2+) and `Options.Timeout` (dial and per-step; the whole fetch is bounded by four timeouts or the context deadline, whichever is first). The context closes the connection when it is canceled.
 

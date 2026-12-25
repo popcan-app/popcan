@@ -508,13 +508,13 @@ func searchText(parts ...string) string {
 	return strings.ToLower(textcap.Line(strings.Join(parts, " "), searchRunes))
 }
 
-func (s *Service) ingest(ctx context.Context, acc db.MailAccount, raw []byte, junk bool) (string, error) {
-	p, err := mailparse.Parse(raw)
+func (s *Service) ingest(ctx context.Context, acc db.MailAccount, m mailbox.Fetched, junk bool) (string, error) {
+	p, err := mailparse.Parse(m.Raw)
 	if err != nil {
 		return "", err
 	}
 	if p.MessageID == "" {
-		p.MessageID = syntheticID(raw)
+		p.MessageID = syntheticID(m.Raw)
 	}
 	now := s.now()
 	at := now
@@ -546,7 +546,7 @@ func (s *Service) ingest(ctx context.Context, acc db.MailAccount, raw []byte, ju
 	if s.onNew != nil {
 		s.onNew(ctx, NewMail{
 			ID: id, Account: acc.ID, From: p.From.Addr, FromName: p.From.Name, To: recipients(p),
-			Subject: p.Subject, Text: head, Code: code, Lure: lure, Links: p.Links, At: at, Junk: junk,
+			Subject: p.Subject, Text: head, Code: code, Lure: lure, Links: p.Links, At: at, Received: m.Received, Junk: junk,
 		})
 	}
 	return id, nil
@@ -566,6 +566,8 @@ type NewMail struct {
 	Lure     bool
 	Links    []mailparse.Link
 	At       time.Time
+	// Received is when the mail server took it, zero when unknown. At is what the sender wrote.
+	Received time.Time
 	// Junk says that the mail server took it for junk.
 	Junk bool
 }
@@ -692,7 +694,7 @@ func (s *Service) syncFolder(ctx context.Context, r db.MailAccount, srv mailbox.
 		}
 		var lost error
 		for _, m := range msgs {
-			id, err := s.ingest(ctx, r, m.Raw, f.Junk == 1)
+			id, err := s.ingest(ctx, r, m, f.Junk == 1)
 			if err != nil && !unreadable(err) {
 				next.LastUID, lost = m.UID-1, errNotStored
 				break

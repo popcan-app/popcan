@@ -12,7 +12,7 @@ A failed sync records a code on the mailbox (`auth`, `connect`, `server`, `secre
 
 A mailbox may have an outgoing server (`smtp`) and a display name; then agents and skills can send from its address. Passwords are kept in Stash through `secrets.Store` (sealed at rest, visible and rotatable in Stash, read as "Mail"); the database holds only their ids. Updating a mailbox with an empty password keeps the stored one. Removing a mailbox removes its mail and its Stash entries. Changing the IMAP host or user restarts the sync of both folders. At most 20 mailboxes.
 
-`OnNew` is told about every message stored, once: its id, mailbox, sender, recipient addresses (lower-cased, from Delivered-To, To and Cc), subject, the first 2000 characters of text, the code, the lure hint, the HTML links and whether it is junk.
+`OnNew` is told about every message stored, once: its id, mailbox, sender, recipient addresses (lower-cased, from Delivered-To, To and Cc), subject, the first 2000 characters of text, the code, the lure hint, the HTML links, when the sender says it was written, when the mail server took it and whether it is junk.
 
 ## Messages
 

@@ -9,6 +9,7 @@ The contract between the mail service and the protocols that reach a mail provid
 - returns messages with a UID above `cur.LastUID`, oldest first, at most `limit` of them, and the cursor to pass next time; the cursor's `LastUID` never goes down while `UIDValidity` stays the same;
 - on the first call (`cur` zero) or when the folder's UIDVALIDITY changed, returns only the newest `limit` messages and a cursor at the newest UID, so a large old mailbox is not downloaded;
 - never marks a message as read on the server (`BODY.PEEK`);
+- gives with each message when the mail server took it (`Received`, IMAP's INTERNALDATE), never the date its sender wrote;
 - skips messages larger than 8 MiB (the cursor still moves past them);
 - maps a rejected sign-in to `ErrAuth`, a dial or TLS failure to `ErrConnect` (a sender answers `ErrUnsure`, an `ErrConnect` too, when the connection broke after the whole message was handed over), a folder the server does not have or does not open to `ErrNoFolder`, anything else from the server to `ErrProtocol`; errors carry no server text (SEC-3, MOD-6);
 - honours the context's deadline and cancellation.

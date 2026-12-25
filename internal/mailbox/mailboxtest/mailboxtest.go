@@ -98,6 +98,14 @@ func RunFetcher(t *testing.T, factory func(t *testing.T) FetcherEnv) {
 			}
 		}
 	})
+	t.Run("SaysWhenTheServerTookIt", func(t *testing.T) {
+		e := factory(t)
+		e.Append(append([]byte("Date: Mon, 02 Jan 2006 15:04:05 +0000\r\n"), Message(1)...))
+		got, _, err := e.Fetcher.Fetch(ctx(t), e.Server, e.Folder, mailbox.Cursor{}, 10)
+		if err != nil || len(got) != 1 || time.Since(got[0].Received).Abs() > time.Minute {
+			t.Fatalf("got %d, err %v", len(got), err)
+		}
+	})
 	t.Run("NewUIDValidityResets", func(t *testing.T) {
 		e := factory(t)
 		e.Append(Message(1))

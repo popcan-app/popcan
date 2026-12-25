@@ -77,7 +77,7 @@ func IMAPServerFolders(t *testing.T, user, pass string) (mailbox.Server, func(fo
 	t.Cleanup(func() { <-al.ready; _ = srv.Close() })
 	s := mailbox.Server{Host: "127.0.0.1", Port: ln.Addr().(*net.TCPAddr).Port, Security: mailbox.SecurityNone, Username: user, Password: pass}
 	return s, func(folder string, raw []byte) {
-		if _, err := u.Append(folder, literal{bytes.NewReader(raw)}, &goimap.AppendOptions{Time: time.Unix(1_800_000_000, 0)}); err != nil {
+		if _, err := u.Append(folder, literal{bytes.NewReader(raw)}, &goimap.AppendOptions{Time: time.Now()}); err != nil {
 			t.Error(err)
 		}
 	}

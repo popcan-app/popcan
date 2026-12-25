@@ -7,6 +7,7 @@ import (
 	"net"
 	"strconv"
 	"strings"
+	"time"
 )
 
 var (
@@ -58,6 +59,8 @@ type Fetched struct {
 	UID  uint32
 	Raw  []byte
 	Seen bool
+	// Received is when the mail server took the message, by its own clock; zero when it does not say.
+	Received time.Time
 }
 
 type Fetcher interface {

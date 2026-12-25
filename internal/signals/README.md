@@ -32,9 +32,11 @@ A code from a phone call (`FromCall`, channel `call`) skips both steps: it goes 
 A signal is for a work only when it came after the work last typed the address or number it was sent to, else after that
 address was made for the work, else after the work began (`candidate.since`). This holds for routing, claiming and listing,
 also for the holder of a key. What a chat typed counts for its later works, so a code that came between two of them is
-found. The message that started a work and a call it waits for are never too old. A mail counts from its own date plus 2
-minutes when Popcan sees it later than that, at most 5 minutes back, and only when the date is less than 29 minutes old:
-further off, the sender's clock or time zone is wrong.
+found. The message that started a work and a call it waits for are never too old. A mail counts from the time
+the owner's mail server took it (`Mail.Received`) plus 2 minutes when Popcan sees it later than that, however long ago that
+was; what the sender wrote as its date then counts for nothing. Without that time its own date plus 2 minutes counts, at
+most 5 minutes back, and only when the date is less than 29 minutes old: further off, the sender's clock or time zone is
+wrong.
 
 ## Claims
 

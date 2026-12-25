@@ -52,8 +52,8 @@ const (
 	maxTyped    = 16
 	maxAddress  = 254
 	maxFlows    = 200
-	// A mail is often seen minutes after it came. Its own date counts then, unless it is so far off that the clock or
-	// the time zone of the sender is wrong.
+	// A mail is often seen minutes after it came. The time the owner's mail server took it counts then, however long ago.
+	// Without one the mail's own date does, unless it is so far off that the clock or the time zone of the sender is wrong.
 	sentSkew  = 2 * time.Minute
 	sentWrong = 29 * time.Minute
 	sentMost  = 5 * time.Minute
@@ -208,6 +208,8 @@ type Mail struct {
 	Anchors  []msgscan.Anchor
 	// Sent is what the mail itself says, zero when unknown.
 	Sent time.Time
+	// Received is when the owner's mail server took it, zero when unknown. It counts before Sent.
+	Received time.Time
 }
 
 type SMS struct {
@@ -229,12 +231,19 @@ type Notification struct {
 }
 
 type incoming struct {
-	p    db.SignalInsertParams
-	r    rec
-	sent time.Time
+	p        db.SignalInsertParams
+	r        rec
+	sent     time.Time
+	received time.Time
 }
 
-func arrived(sent, now time.Time) time.Time {
+func arrived(received, sent, now time.Time) time.Time {
+	if !received.IsZero() {
+		if at := received.Add(sentSkew); at.Before(now) {
+			return at
+		}
+		return now
+	}
 	if age := now.Sub(sent); !sent.IsZero() && age > sentSkew && age < sentWrong {
 		return now.Add(-min(age-sentSkew, sentMost))
 	}
@@ -258,7 +267,7 @@ func (s *Service) FromMail(ctx context.Context, m Mail) {
 	text := m.Subject + "\n" + m.Text
 	s.add(ctx, incoming{
 		p: db.SignalInsertParams{Channel: ChannelMail, Ref: m.ID, Sender: from, Recipient: to, Mailbox: m.Mailbox, Code: m.Code},
-		r: rec{channel: ChannelMail, sender: from, mailbox: m.Mailbox, addresses: addrs, hosts: hosts}, sent: m.Sent,
+		r: rec{channel: ChannelMail, sender: from, mailbox: m.Mailbox, addresses: addrs, hosts: hosts}, sent: m.Sent, received: m.Received,
 	}, text, m.Anchors, m.Lure)
 }
 
@@ -344,7 +353,7 @@ func (s *Service) add(ctx context.Context, in incoming, text string, anchors []m
 			return
 		}
 	}
-	at := arrived(in.sent, now)
+	at := arrived(in.received, in.sent, now)
 	p.ID, p.At, p.Lure = ids.New("sg_"), at.Unix(), b2i(lure)
 	p.Kind = KindLink
 	if p.Code != "" {

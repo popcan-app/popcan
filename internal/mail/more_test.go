@@ -107,7 +107,7 @@ func receive(t *testing.T, e env, a MailAccount, raw []byte) bool {
 	if err != nil {
 		t.Fatal(err)
 	}
-	id, err := e.svc.ingest(context.Background(), r, raw, false)
+	id, err := e.svc.ingest(context.Background(), r, mailbox.Fetched{Raw: raw}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
