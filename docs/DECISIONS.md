@@ -3222,3 +3222,33 @@ Decided by the agent on the maintainer's approved plan; the maintainer may revis
 - **The app page offers "Allow" only where it does something.** An app's rule only narrows the owner's answers, so where those ask or refuse, the choice is "Ask me" or "Never".
 - **Of runs of one second the oldest go first.** Which one was dropped was random, so on a busy page a visitor's run could be gone as soon as it was done.
 - **Not verified**: a real phone and the panel's new parts in a browser.
+
+## 309. The live picture stays on the panel's connection (2026-12-25)
+
+Decided by the agent on measurements; the maintainer may revisit. No code of the product changed.
+
+The question was whether the picture should go straight from the server to the browser over WebRTC. `TestThePictureOnALine` in `internal/api/devicesapi` measures both ways over the same simulated line: a real TCP stack with SACK and CUBIC for the WebSocket, Pion with resent packets for WebRTC. The picture moves all the time at 30 frames a second and 4 Mbit/s unless said otherwise, which is the worst case; a still screen sends almost nothing. The figures are milliseconds from the phone's encoder to a frame that can be decoded, half of the frames / 99% of them, as the range of two runs. "Tunnel" is the WebSocket through a relay half way, with the loss on the browser's half.
+
+| Line (there and back)         | WebSocket             | Tunnel                | WebRTC          |
+| ----------------------------- | --------------------- | --------------------- | --------------- |
+| 20 ms, clean                  | 28-29 / 36-61         | 39-40 / 51            | 28-29 / 41-51   |
+| 60 ms, clean                  | 48-49 / 64-71         |                       | 48-49 / 58-69   |
+| 60 ms, 0.1% lost              | 48 / 107-108          |                       | 48-49 / 120-124 |
+| 20 ms, 1% lost                | 36-37 / 170-196       |                       | 29-30 / 80-91   |
+| 60 ms, 1% lost                | 1874-2676 / 4283-4447 | 71-82 / 289-539       | 49-50 / 139-142 |
+| 60 ms, 1% lost, 2 Mbit/s      | 242-250 / 1273-1659   |                       | 47-49 / 125-157 |
+| 60 ms, 1% lost, 1 Mbit/s      | 46 / 126-131          |                       | 46-47 / 138-142 |
+| 60 ms, 3% lost                | 5718-6186 / 7034-7501 | 3756-4956 / 7217-7966 | 90-91 / 159-160 |
+| 60 ms, 3% lost, 1 Mbit/s      | 436-601 / 1799-1908   |                       | 46-48 / 150-155 |
+| 40 ms, line of 3 Mbit/s       | 1321-1506 / 1607-1791 |                       | nothing arrives |
+| 40 ms, 3 Mbit/s, picture of 2 | 59 / 69-92            |                       | 59-60 / 66-90   |
+
+- **On a good line there is nothing to gain.** Up to one packet lost in a thousand both ways take the same time.
+- **On a bad line WebRTC is much better, but mostly because the picture is too big for the line.** TCP slows down when packets are lost; the picture does not, so seconds of it pile up. A picture that fits is as quick over the WebSocket, up to 1% lost at 60 ms. Only at about 3% does WebRTC still win with a small picture.
+- **WebRTC needs the same missing part.** Without an estimate of the line it sends more than a narrow one carries, and there it does worse than today. (That nothing at all arrives is partly the test's: it asks for no new keyframe.) So fitting the picture to the line comes first, whichever way it goes. The bit rate is already a parameter of the stream, and this helps through tunnels and proxies too, opens nothing and tells nobody an address.
+- **Ports.** Straight sound already uses UDP port 20000 (260), which the installer opens, and ICE could tell a picture apart on it. A server at home still needs that port forwarded, or STUN and a router that lets such packets in.
+- **Addresses.** The server's own address would go to the browser, and with STUN a stranger's service would learn both addresses and when somebody looks. 260 rejected asking such a service; nothing here outweighs that.
+- **With a tunnel** the picture would leave it, since the tunnel carries TCP only (296). An owner who chose a tunnel to have no open port would get the old way almost always, or show the address the tunnel hides.
+- **Call sound is straight already** (260) and stays as it is.
+- **When to look again:** when the picture fits itself to the line and owners still report a bad one on mobile networks.
+- **Not verified**: real networks, a browser's own buffer and decoder, a server whose kernel uses BBR instead of CUBIC, a real tunnel, and STUN through real routers.

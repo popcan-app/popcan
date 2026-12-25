@@ -75,3 +75,7 @@ Android's processes run under the host's own uids, so a login on the host with u
 ## 25. "Authorize" at Cloudflare instead of a pasted token
 
 It needs an OAuth client registered in a Cloudflare account of the maintainer, a redirect address at popcan.app that hands the code to the owner's own server, and Cloudflare's scopes for tunnels, DNS records and reading zones (DECISIONS 296). Recommended: try the pasted token with a real account first; then register a public client with PKCE, so that no secret has to be kept or shipped.
+
+## 26. A picture that fits the line
+
+On a line that loses packets or is narrower than the picture, the live picture falls seconds behind (DECISIONS 309). Recommended: the panel measures how late frames arrive and asks for a smaller bit rate, and for the full one again when the line is good. The way of the picture stays the same. Separately, the server waits 15 ms after each frame to know that it has ended; if the phone marked the end, every line would be that much quicker.
