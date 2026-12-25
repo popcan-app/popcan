@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/auth"
+	_ "github.com/popcan-app/popcan/internal/auth/authtest"
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/store"
 )

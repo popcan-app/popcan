@@ -8,19 +8,19 @@ import (
 	"strings"
 
 	"golang.org/x/crypto/argon2"
+
+	"github.com/popcan-app/popcan/internal/auth/internal/cost"
 )
 
 const (
-	argonTime    = 3
-	argonMemory  = 64 * 1024
-	argonThreads = 2
-	argonKeyLen  = 32
-	minPassword  = 10
-	maxPassword  = 1024
+	argonKeyLen = 32
+	minPassword = 10
+	maxPassword = 1024
 )
 
 func HashPassword(pw string) (string, error) {
-	return hashWith(pw, argonTime, argonMemory, argonThreads)
+	c := cost.Now()
+	return hashWith(pw, c.Time, c.Memory, c.Threads)
 }
 
 func hashWith(pw string, time, memory uint32, threads uint8) (string, error) {

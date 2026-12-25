@@ -13,6 +13,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/auth"
+	_ "github.com/popcan-app/popcan/internal/auth/authtest" // passwords cost seconds under the race detector
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
@@ -63,7 +64,7 @@ type owner struct {
 	token   string
 }
 
-// setUp makes the owner once per process and at his real cost: with the race detector a password takes seconds.
+// setUp makes the owner once per process.
 var setUp = sync.OnceValues(func() (owner, error) {
 	ctx := context.Background()
 	st, err := store.Open(ctx, ":memory:")
