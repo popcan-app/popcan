@@ -616,6 +616,28 @@ func TestAFailedCreateKeepsDataThatWasThere(t *testing.T) {
 	}
 }
 
+func TestADeletionThatWasCutOffIsFinished(t *testing.T) {
+	f, hs := startFake(t)
+	ctx := t.Context()
+	p := provider(hs.URL, nil)
+	if _, err := p.Create(ctx, devices.Spec{ID: "dcut", Name: "x", Kind: devices.Phone, SidecarToken: testToken}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.CreateSnapshot(ctx, "dcut", "Mine", nil); err != nil {
+		t.Fatal(err)
+	}
+	f.locked(func() { clear(f.containers) })
+	if err := p.Delete(ctx, "dcut"); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.volumes) != 0 {
+		t.Fatal("left behind:", f.volumes)
+	}
+	if err := p.Delete(ctx, "dcut"); !errors.Is(err, devices.ErrNotFound) {
+		t.Fatal(err)
+	}
+}
+
 func TestNewContainersOnTheOldVolumeKeepTheNameOfTheData(t *testing.T) {
 	f, hs := startFake(t)
 	ctx := t.Context()

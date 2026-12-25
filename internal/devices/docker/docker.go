@@ -1006,12 +1006,15 @@ func (p *Provider) Delete(ctx context.Context, id string) error {
 	}
 	defer p.lock(id)()
 	_, e := p.config(ctx)
-	if _, err := p.inspect(ctx, e, androidName(id)); err != nil {
-		return err
-	}
 	snaps, err := p.snapshots(ctx, e, id)
 	if err != nil {
 		return err
+	}
+	if _, err := p.inspect(ctx, e, androidName(id)); err != nil {
+		// A deletion that was cut off after the containers left the volumes.
+		if !errors.Is(err, devices.ErrNotFound) || len(snaps) == 0 && !p.hasVolume(ctx, e, dataVolume(id)) && !p.hasVolume(ctx, e, runVolume(id)) {
+			return err
+		}
 	}
 	if err := p.removeContainer(ctx, e, sidecarName(id)); err != nil {
 		return err
