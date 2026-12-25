@@ -3762,6 +3762,24 @@ The owner approved the drawn screens; the details here were decided by the agent
 - **Not built**: a wait that outlives a restart of the server, and SMS codes under the filter For a task, which has calls only.
 - **Not verified**: the panel in a browser and with a screen reader, and a real call.
 
+## 341. Numbers on one page, one card for calls (2026-12-25, amends 147, 289, 295)
+
+The owner approved the drawn screens; the details here follow their written recommendations or were decided by the agent and may be revisited.
+
+- **Numbers is one page**: the numbers with what each does and what does not get through, the accounts, this month, who listens, recording, and calls in and out. On a narrow screen the last three have a page each (`/calls/numbers?part=…`). A line has an address (`/calls/numbers?line=<id>`), which the card of a call uses, and `/calls?wait=<line>` asks which call to wait for on it.
+- **A new SIP account starts with TLS and encrypted sound.** Its name may be left empty; it is then named after the number, the extension, or the server and the user.
+- **Disconnecting a provider offers to take the SIP accounts of its numbers along**, ticked at first, and only when there are any.
+- **Who listens has three answers**: only the owner, a model on the home network, a model by key. The home answer needs a speech model that is there already and turns on nothing without one. The key answer asks first, names the host, and then sets the model of the role `stt` and `calls.transcribe`. "Only you" turns captions off too. The day of the consent is not shown, because it is not kept.
+- **"I have set it" for a webhook stores nothing.** Whether it works is known only from the provider's first call to it.
+- **An own phrase is heard before it is saved.** The ready-made one plays only when it is the one a caller would hear now.
+- **One card shows calls over every page** and says one thing at a time: the question of the cost, the microphone, the own call, a call that rings, one for a code, those others have, and what an ended call left. Another call that rings stands above the own one, the rest are a line below. It replaces the dock.
+- **The card remembers ended calls itself**, since the server lists them for a moment only. An ordinary end leaves after 6 seconds, a failure and a recording stay until they are dismissed.
+- **Beside an open conversation on a narrow screen the card is small**, except while a call rings or waits for a code.
+- **A number that is being dialled can be given up** before the server has made a call of it. The call the server may still make is ended at once.
+- **Stopping a wait ends its call too**, without a question.
+- **Left out of the drawing**: silencing the ring on this device, since the panel makes no sound; starting captions again after they stopped, since the server has no such request.
+- **Not verified**: the panel in a browser and with a screen reader, a real microphone, a real provider and a real SIP server.
+
 ## 345. Settings as quiet rows (2026-12-25, amends 327, 337, 339)
 
 The owner approved the drawn screens; the details here were decided by the agent and may be revisited.
