@@ -1,6 +1,6 @@
 # mcpservices
 
-MCP services of the owner: each has an address `/mcp/<name>`, a closed list of tools, limits, and one key per program (DECISIONS 277). There is an API and no page in the panel yet.
+MCP services of the owner: each has an address `/mcp/<name>`, a closed list of tools, limits, and one key per program (DECISIONS 277). The panel shows them in Settings, Agents, Services (`web/src/pages/services`, DECISIONS 344).
 
 ## Contract
 

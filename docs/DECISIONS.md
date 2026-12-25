@@ -3820,6 +3820,12 @@ The owner approved the drawn screens; the details here were decided by the agent
 - **The part of the warning about the server's address is left out only when a connected tunnel serves the address of the pages.**
 - **Names of functions and shared values stay as they are in the code**, since the server knows no plain names for them.
 - **What a failed page says of itself does not go into the question for the agent**, because its text may come from outside.
+- **Services live in Settings, Agents, Services.** A service has the address `/settings/agents/services/<name>`. What is not a service has a `~` in its address, which no name of a service can hold: `~new`, `~build`, `~draft-<name>`, and `<name>~tools` and `<name>~ask`.
+- **A service is made in two ways**: put together from the ready tools, or written by an agent in a chat the panel starts. The first version by an agent is read by the owner in the words of the skill review and allowed as a whole. A proposal is taken over first and then reviewed, since only then its rights are known.
+- **A service from code changes only its switch and limits in the panel**; its tools and rights follow the code, so "Fix who it may write to" asks an agent there.
+- **Reading a mail names no mailbox of its own while the search has one**, so the panel does not promise a limit that differs from what holds.
+- **Not built, because the server does not know it**: visitors of a page counted, limits of a page that can be changed, conversations of a finished service, the last calls of a service, what a tool answers in plain words, and adding a skill's function to a service from the panel. A service with such a tool, made through the API, keeps it.
+- **Not verified**: the panel in a browser and with a screen reader, a real program at a service, and a real page on the internet.
 
 ## 345. Settings as quiet rows (2026-12-25, amends 327, 337, 339)
 

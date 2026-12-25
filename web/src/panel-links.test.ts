@@ -10,7 +10,7 @@ import { sectionOf, SECTIONS } from "./shell/sections"
 const web = new URL(".", import.meta.url).pathname
 const server = new URL("../../internal/", import.meta.url).pathname
 const ID = "com.example.id"
-const NOT_PAGES = ["/api/", "/media/", "/data/", "/oauth/mcp", "/setup", "/recover"]
+const NOT_PAGES = ["/api/", "/media/", "/data/", "/mcp/", "/oauth/mcp", "/setup", "/recover"]
 
 async function sources(root: string, glob: string): Promise<[string, string][]> {
   const files = [...new Bun.Glob(glob).scanSync(root)].filter((f) => !/\.test\.|_test\.go$|testkit|\.gen\./.test(f))
