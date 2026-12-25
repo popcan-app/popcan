@@ -49,7 +49,7 @@ import { AddMenu } from "./add"
 import { sourceOf, Stores } from "./found"
 import { BusyApps, InstalledRows } from "./installed"
 import { useMarks } from "./marks"
-import { PhoneNotice, Title, useReloadOn } from "./parts"
+import { JobsFailed, PhoneNotice, Title, useReloadOn } from "./parts"
 import { UpdateExtras } from "./updates"
 
 const TYPING_MS = 400
@@ -93,6 +93,7 @@ export function rowsOf(
 export function AppsList({
   overview,
   failed,
+  here,
   show,
   source,
   q,
@@ -102,6 +103,8 @@ export function AppsList({
 }: {
   overview: AppOverview | undefined
   failed: boolean
+  /** Whether the list is what is open. It stays behind the page of an app, as it was left. */
+  here: boolean
   show: Show
   source: string
   q: string
@@ -127,7 +130,7 @@ export function AppsList({
     reloadUpdates()
     reloadJobs()
   }, [reload, reloadUpdates, reloadJobs])
-  const { marks, start } = useMarks(changed)
+  const { marks, start } = useMarks(changed, `${source}:${q}`)
   const all = useAct(changed)
   const [text, setText] = useState(q)
   const [seen, setSeen] = useState(q)
@@ -137,7 +140,7 @@ export function AppsList({
   }
   const look = (next: string) => navigate(listPath(isLink(next) ? "all" : show, source, next.trim()), true)
   const apply = useEffectEvent((next: string) => {
-    if (next.trim() !== q.trim()) look(next)
+    if (here && next.trim() !== q.trim()) look(next)
   })
   useEffect(() => {
     const id = setTimeout(() => apply(text), TYPING_MS)
@@ -168,6 +171,7 @@ export function AppsList({
       start={start}
       live={live}
       main={mainHolder(overview?.apps ?? NO_ROWS)}
+      here={here}
       reload={changed}
     />
   )
@@ -218,6 +222,7 @@ export function AppsList({
         />
       </div>
       <ErrorLine text={all.error} />
+      <JobsFailed jobs={jobs} />
       {!overview && failed ? (
         <Callout tone="danger" role="alert" title={t("apps.load.title")}>
           {t("apps.load.text")}

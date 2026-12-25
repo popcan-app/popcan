@@ -40,7 +40,9 @@ function usePlace(place: string, view: AppsView) {
     if (from === page) return
     const heading = el.querySelector<HTMLElement>('[data-slot="app-header-title"] h1')
     if (heading) heading.tabIndex = -1
-    const left = [...el.querySelectorAll<HTMLElement>("a[href]")].find((a) => a.getAttribute("href") === from)
+    const left = [...el.querySelectorAll<HTMLElement>("a[href]")].find(
+      (a) => a.getAttribute("href") === from && !a.closest("[hidden]"),
+    )
     const target = heading ?? left ?? el
     target.focus({ preventScroll: true })
     if (target === left) left.scrollIntoView({ block: "nearest" })
@@ -73,6 +75,9 @@ function AppsPanel({
   const rows = useMemo(() => (data ? allRows(data) : []), [data])
   const place = placeOf(view)
   const root = usePlace(place, view)
+  const shown = view.kind === "list" ? view : viewOf(list)
+  const [listed, setListed] = useState(view.kind === "list")
+  if (view.kind === "list" && !listed) setListed(true)
   let detail
   switch (view.kind) {
     case "app":
@@ -104,20 +109,6 @@ function AppsPanel({
         />
       )
       break
-    case "list":
-      detail = (
-        <AppsList
-          overview={data}
-          failed={failed}
-          show={view.show}
-          source={view.source}
-          q={view.q}
-          filter={filter}
-          onFilter={onFilter}
-          reload={overview.reload}
-        />
-      )
-      break
   }
   return (
     <PageShell
@@ -131,6 +122,21 @@ function AppsPanel({
         onClick={followLink}
         onScroll={root.onScroll}
       >
+        {listed && shown.kind === "list" ? (
+          <div hidden={view.kind !== "list"}>
+            <AppsList
+              overview={data}
+              failed={failed}
+              here={view.kind === "list"}
+              show={shown.show}
+              source={shown.source}
+              q={shown.q}
+              filter={filter}
+              onFilter={onFilter}
+              reload={overview.reload}
+            />
+          </div>
+        ) : null}
         {detail}
       </div>
     </PageShell>

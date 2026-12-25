@@ -63,7 +63,7 @@ import {
 } from "../store-model"
 import { BeforeItStarts, chosenLevels, saveAgents, useStartChoices } from "./before"
 import { ErrorLine, useAct } from "../../lib/act"
-import { Page, StoreTrouble, Title, useReloadOn } from "./parts"
+import { JobsFailed, Page, StoreTrouble, Title, useReloadOn } from "./parts"
 import { Target, useTargets } from "./target"
 
 const READING_MS = 4_000
@@ -214,6 +214,7 @@ function StoreBody({
         openHref={openPath(app)}
       />
       <ErrorLine text={error} />
+      <JobsFailed jobs={jobs} />
       {trouble && (fresh || state.kind === "update") ? (
         <Callout tone="neutral" title={troubleText(trouble).title}>
           {t("apps.store.waitsForPhone")}

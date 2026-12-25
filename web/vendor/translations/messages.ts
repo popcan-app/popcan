@@ -1052,6 +1052,7 @@ export type MessageKey =
   | "apps.job.waits.owner"
   | "apps.job.waits.phoneOff"
   | "apps.job.waits.source"
+  | "apps.jobsFailed"
   | "apps.level.allow"
   | "apps.level.ask"
   | "apps.level.deny"

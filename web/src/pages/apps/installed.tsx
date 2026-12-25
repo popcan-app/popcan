@@ -184,6 +184,7 @@ export function InstalledRows({
   start,
   live,
   main,
+  here = true,
   reload,
 }: {
   rows: readonly AppRow[]
@@ -195,10 +196,12 @@ export function InstalledRows({
   start: (pkg: string, run: () => Promise<Mark>) => void
   live: boolean
   main: MainHolder
+  /** Whether the owner still looks at the list */
+  here?: boolean
   reload: () => void
 }) {
   const now = useNow(60_000)
-  const goOn = useGoOn()
+  const goOn = useGoOn(here)
   const [removing, setRemoving] = useState<AppRow>()
   const onUpdate = useCallback(
     (row: AppRow) =>

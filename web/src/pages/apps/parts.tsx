@@ -1,4 +1,4 @@
-import { Button, Callout } from "@popcan/ui"
+import { Button, Callout, LoadError } from "@popcan/ui"
 import { useCallback, useEffect, useRef, type ReactNode } from "react"
 import {
   devicesAppsLaunch,
@@ -10,8 +10,10 @@ import {
   type AppRow,
 } from "../../api/api.gen"
 import { t } from "../../i18n"
+import { kitProps } from "../../i18n/kit.gen"
 import { ErrorLine, useAct } from "../../lib/act"
 import { navigate } from "../../lib/router"
+import type { Query } from "../../lib/use-query"
 import { needsStart, phoneTrouble, troubleText, type MainHolder } from "../apps-model"
 import { canRetry, unavailableText, wayOut } from "../store-model"
 
@@ -36,20 +38,26 @@ export function Columns({ children }: { children: ReactNode }) {
 }
 
 /** Goes somewhere after something slow, unless the owner left the page meanwhile. */
-export function useGoOn(): (to: string, replace?: boolean) => void {
+export function useGoOn(open = true): (to: string, replace?: boolean) => void {
   const here = useRef(false)
   useEffect(() => {
-    here.current = true
+    here.current = open
     return () => {
       here.current = false
     }
-  }, [])
+  }, [open])
   return useCallback((to, replace) => {
     if (here.current) navigate(to, replace)
   }, [])
 }
 
 /** Loads again when the server said that something changed. */
+/** Says that nobody knows what is being installed now, so that no row is taken for the truth. */
+export function JobsFailed({ jobs }: { jobs: Query<unknown> }) {
+  if (!jobs.error) return null
+  return <LoadError {...kitProps.loadError} title={t("apps.jobsFailed")} onRetry={jobs.reload} />
+}
+
 export function useReloadOn(stamp: unknown, reload: () => void) {
   const seen = useRef(stamp)
   useEffect(() => {

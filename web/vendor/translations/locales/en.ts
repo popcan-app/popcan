@@ -1037,6 +1037,7 @@ const messages: Messages = {
   "apps.job.waits.owner": "Starts when you close the app",
   "apps.job.waits.phoneOff": "Starts when the phone is on",
   "apps.job.waits.source": "Waits for the store to answer",
+  "apps.jobsFailed": "What is being installed now did not load",
   "apps.level.allow": "Allowed",
   "apps.level.ask": "Ask every time",
   "apps.level.deny": "Not allowed",
