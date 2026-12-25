@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/netip"
 	"os"
@@ -175,5 +176,42 @@ func TestTheCopyOfASystemUpdateStandsAmongTheBackups(t *testing.T) {
 		if _, err := e.a.Surfaces.Backups.Pin(ctx, it.ID, true); err != nil || !e.a.keepsCopy(ctx, "s-1") || e.a.keepsCopy(ctx, "s-2") {
 			t.Fatal("the update does not know what the owner keeps:", err)
 		}
+	}
+}
+
+func TestTheNextServerTellsHowARestoreOfThePhoneEnded(t *testing.T) {
+	t.Parallel()
+	e, _ := copyEnv(t)
+	ctx := t.Context()
+	it, err := e.a.Surfaces.Backups.CreatePhone(ctx, "image")
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := func(a *App) *backup.BackupRestore {
+		return a.Surfaces.Backups.Status(ctx, "off", backup.Keep{Server: 3, Phone: 3}).LastRestore
+	}
+	if _, err := e.a.Surfaces.Backups.StartRestore(ctx, it.ID, backup.RestoreRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	e.until("the copy is back", func() bool { return last(e.a) != nil })
+	e.a.Surfaces.Backups.Wait()
+	if r := last(e.a); r.Error != "" || !e.a.Fleet.Ready() {
+		t.Fatalf("%+v", r)
+	}
+	if err := e.a.Close(); err != nil {
+		t.Fatal(err)
+	}
+	order := fmt.Sprintf(`{"id":%q,"phoneOnly":true,"open":true,"ref":"gone"}`, it.ID)
+	if err := os.WriteFile(filepath.Join(e.dir, "restore.last"), []byte(order), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	next, err := Build(ctx, config.Config{DataDir: e.dir, Listen: ":0"}, filepath.Join(e.dir, "popcan.db"), store.NopLogger(), withQuickPhone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer next.Close()
+	e.until("the next server says how it ended", func() bool { return last(next) != nil })
+	if r := last(next); r.ID != it.ID || r.Error != "failed" || r.Finished == 0 {
+		t.Fatalf("%+v", r)
 	}
 }

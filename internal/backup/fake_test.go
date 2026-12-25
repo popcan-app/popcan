@@ -16,6 +16,7 @@ type FakeDevices struct {
 	Restored [][]BackupDeviceSnapshot
 	Dropped  [][]BackupDeviceSnapshot
 	Single   []string
+	Ordered  []string
 	Err      error
 	// Late is the error of a phone that is not back after its copy.
 	Late error
@@ -44,6 +45,13 @@ func (f *FakeDevices) Restore(_ context.Context, snaps []BackupDeviceSnapshot) e
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.Restored = append(f.Restored, snaps)
+	return f.Err
+}
+
+func (f *FakeDevices) OrderRestore(_ context.Context, snap BackupDeviceSnapshot) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Ordered = append(f.Ordered, snap.Ref)
 	return f.Err
 }
 

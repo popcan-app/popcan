@@ -69,6 +69,9 @@ func (m *Manager) revive(ctx context.Context, id string, d devices.Device) {
 		if err == nil {
 			err = m.turnOn(ctx, row)
 		}
+		if err != nil && m.goingDown() {
+			return
+		}
 		if err != nil {
 			m.log.Warn("device that went down did not come up", "device", id)
 			return

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net"
+	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
@@ -19,7 +21,9 @@ const (
 	backoffMin = 500 * time.Millisecond
 	backoffMax = 30 * time.Second
 	dialWait   = 20 * time.Second
-	maxSubs    = 32
+	// connectWait is for the bare connection to an address on this host, which answers at once or not at all.
+	connectWait = 3 * time.Second
+	maxSubs     = 32
 )
 
 type conn struct {
@@ -45,6 +49,7 @@ type conn struct {
 	side     chan struct{}
 	long     chan struct{}
 	pinned   func(uid uint32)
+	reach    func(ctx context.Context) error
 	isolated bool
 	seen     bool
 }
@@ -58,6 +63,20 @@ const (
 	maxSideSockets = 6
 	maxApart       = 4
 )
+
+// reaching is an HTTP client whose bare connection may take wait at most. Each connection to a phone gets its own, so none
+// is reused that belongs to an address from before.
+func reaching(wait time.Duration, dial func(ctx context.Context, network, addr string) (net.Conn, error)) *http.Client {
+	return &http.Client{Transport: &http.Transport{
+		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			ctx, cancel := context.WithTimeout(ctx, wait)
+			defer cancel()
+			return dial(ctx, network, addr)
+		},
+		MaxIdleConns:    4,
+		IdleConnTimeout: 30 * time.Second,
+	}}
+}
 
 const EventReconnected = "fleet.reconnected"
 
@@ -320,6 +339,11 @@ func (c *conn) events() {
 			case <-time.After(wait):
 			}
 			wait = min(wait*2, backoffMax)
+			if c.reach != nil {
+				rctx, cancel := context.WithTimeout(c.ctx, dialWait)
+				_ = c.reach(rctx)
+				cancel()
+			}
 			continue
 		}
 		wait = backoffMin

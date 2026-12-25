@@ -15,6 +15,7 @@ import (
 	_ "modernc.org/sqlite"
 
 	"github.com/popcan-app/popcan/internal/agreements"
+	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/store"
 )
 
@@ -81,6 +82,14 @@ func (s *Service) StartRestore(ctx context.Context, id string, req RestoreReques
 	if err != nil {
 		return BackupRestoreState{}, err
 	}
+	open := lastRestore{ID: id, PhoneOnly: p.phoneOnly, Open: true}
+	if p.phoneOnly {
+		open.Ref = p.snaps[0].Ref
+	}
+	if err := writeLast(s.data, open, s.sync, s.rename); err != nil {
+		s.end()
+		return BackupRestoreState{}, err
+	}
 	state := BackupRestoreState{ID: id, PhoneOnly: p.phoneOnly, Step: "restore"}
 	if !p.phoneOnly {
 		state.Step = "copy"
@@ -89,7 +98,7 @@ func (s *Service) StartRestore(ctx context.Context, id string, req RestoreReques
 	}
 	live := state
 	s.mu.Lock()
-	s.progress = &live
+	s.progress, s.order = &live, &open
 	s.mu.Unlock()
 	report := func(n int64, total int64) {
 		pct := 0
@@ -109,9 +118,12 @@ func (s *Service) StartRestore(ctx context.Context, id string, req RestoreReques
 		}
 		res.Finished = s.now().Unix()
 		s.mu.Lock()
-		s.progress, s.last = nil, &res
-		s.running = false
-		s.mu.Unlock()
+		defer s.mu.Unlock()
+		s.progress, s.running = nil, false
+		// What the phone said already stands, also when it is slow to come back. A server that ends leaves the rest open.
+		if s.order != nil && (err == nil || s.life.Err() == nil) {
+			s.close(res)
+		}
 	})
 	return state, nil
 }
@@ -128,6 +140,8 @@ func restoreCode(err error) string {
 		return codeNewer
 	case errors.Is(err, ErrOlder):
 		return codeOlder
+	case errors.Is(err, fleet.ErrGivenUp):
+		return codeInterrupted
 	}
 	return "failed"
 }
@@ -264,7 +278,7 @@ func (s *Service) CancelRestore() error {
 		return ErrBusy
 	}
 	s.last = nil
-	return errors.Join(os.RemoveAll(s.staging()), os.RemoveAll(filepath.Join(s.data, waitingApps)))
+	return errors.Join(os.RemoveAll(filepath.Join(s.data, lastFile)), os.RemoveAll(s.staging()), os.RemoveAll(filepath.Join(s.data, waitingApps)))
 }
 
 func ApplyPending(dataDir string) (string, error) { return applyPending(dataDir, os.Rename) }
@@ -285,6 +299,9 @@ func applyPending(dataDir string, rename func(from, to string) error) (string, e
 	}
 	if _, err := os.Stat(filepath.Join(staging, nameDB)); err != nil {
 		if slices.Contains(held, nameDB) && errors.Is(err, os.ErrNotExist) {
+			if err := applied(dataDir, string(b)); err != nil {
+				return "", err
+			}
 			return string(b), dropStaging(staging)
 		}
 		return "", ErrArchive
@@ -324,7 +341,7 @@ func applyPending(dataDir string, rename func(from, to string) error) (string, e
 		}
 	}
 	// What was moved is on the disk before the staging, which could finish the restore, goes.
-	if err := errors.Join(syncPath(prev), syncPath(dataDir)); err != nil {
+	if err := errors.Join(syncPath(prev), syncPath(dataDir), applied(dataDir, string(b))); err != nil {
 		return "", err
 	}
 	return string(b), dropStaging(staging)

@@ -3,6 +3,8 @@ package fleet
 import (
 	"context"
 	"errors"
+	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -49,7 +51,21 @@ func (p *dyingProvider) ListSnapshots(ctx context.Context, id string) ([]devices
 
 func (p *dyingProvider) RestoreSnapshot(ctx context.Context, id, snap string) error {
 	p.die("in the restore")
-	return p.Provider.RestoreSnapshot(ctx, id, snap)
+	err := p.Provider.RestoreSnapshot(ctx, id, snap)
+	p.die("restored")
+	return err
+}
+
+func (p *dyingProvider) Start(ctx context.Context, id string) error {
+	p.die("before the start")
+	err := p.Provider.Start(ctx, id)
+	p.die("started")
+	return err
+}
+
+func (p *dyingProvider) RemoveImage(ctx context.Context, ref string) error {
+	p.die("tidying")
+	return p.Provider.RemoveImage(ctx, ref)
 }
 
 func (p *dyingProvider) UpdateImage(ctx context.Context, id, ref string) (devices.ImageChange, error) {
@@ -60,6 +76,7 @@ func (p *dyingProvider) UpdateImage(ctx context.Context, id, ref string) (device
 }
 
 func (p *dyingProvider) Stop(ctx context.Context, id string) error {
+	p.die("stopping")
 	err := p.Provider.Stop(ctx, id)
 	p.die("off")
 	return err
@@ -70,6 +87,10 @@ type killed struct {
 	st *store.Store
 	c  *testClock
 	m  *Manager
+	// told are the ends of restores, listed the sizes of the copies of updates.
+	told   []error
+	listed []int64
+	orders string
 }
 
 func dying(t *testing.T) *killed {
@@ -98,7 +119,17 @@ func dying(t *testing.T) *killed {
 }
 
 func (k *killed) server() *Manager {
-	return New(Options{Provider: k.p, Queries: k.st.Q, Now: k.c.now})
+	return New(Options{
+		Provider: k.p, Queries: k.st.Q, Now: k.c.now, Orders: k.orders,
+		Restored: func(_ context.Context, _ string, err error) {
+			k.told = append(k.told, err)
+			k.p.die("told")
+		},
+		Copied: func(_ context.Context, s devices.Snapshot) {
+			k.listed = append(k.listed, s.Size)
+			k.p.die("listed")
+		},
+	})
 }
 
 // kill ends the server at a point of its work. What its deferred calls still store is taken back.
@@ -123,11 +154,13 @@ func (k *killed) kill(t *testing.T, at string, f func() error) {
 
 func (k *killed) boot(t *testing.T) {
 	t.Helper()
+	k.m.owed.Store(k.m.ordered())
 	for range 6 {
 		k.m.resumed.Store(k.m.resume(t.Context()))
 		k.m.reviving.Wait()
 		if k.m.resumed.Load() {
 			k.m.reconcile(t.Context())
+			k.m.goOn(t.Context())
 			k.m.reviving.Wait()
 			return
 		}
@@ -161,7 +194,7 @@ func TestAServerThatEndsDuringItsOwnWorkFinishesItAndTurnsThePhoneOn(t *testing.
 		})
 	}
 	restored := func(m *Manager, snap string) error {
-		return m.Paused(context.Background(), WorkRestore, func() error { return m.RestoreSnapshot(context.Background(), snap) })
+		return m.RestoreSnapshot(context.Background(), snap)
 	}
 	for _, c := range []struct {
 		name, at  string
@@ -172,6 +205,9 @@ func TestAServerThatEndsDuringItsOwnWorkFinishesItAndTurnsThePhoneOn(t *testing.
 	}{
 		{"restart", "off", func(m *Manager, _ string) error { return m.Restart(context.Background()) }, false, fake.DefaultImageID, 1},
 		{"copy", "before the copy", copied, false, fake.DefaultImageID, 1},
+		{"copy, going down", "stopping", copied, false, fake.DefaultImageID, 1},
+		{"copy, down", "off", copied, false, fake.DefaultImageID, 1},
+		{"copy, made", "before the start", copied, false, fake.DefaultImageID, 2},
 		{"half a copy", "in the copy", copied, false, fake.DefaultImageID, 1},
 		{"restore", "in the restore", restored, false, fake.DefaultImageID, 1},
 		{"update, not begun", "before the new image", update, false, fake.DefaultImageID, 1},
@@ -224,19 +260,207 @@ func TestTheSizeOfAnUpdatesCopySurvivesTheServer(t *testing.T) {
 		}
 		k.p.PublishImage(fake.DefaultImage, "sha256:fake0002", healthy)
 		k.kill(t, "on the new image", func() error { _, err := k.m.UpdateImage(ctx, 5*time.Second); return err })
-		sizes := []int64{}
-		k.m.updated = func(ctx context.Context) {
-			list, err := k.m.Snapshots(ctx)
-			if err != nil {
-				t.Error(err)
-			}
-			for _, s := range list {
-				sizes = append(sizes, s.Size)
-			}
+		if list, err := k.m.Snapshots(ctx); err != nil || len(list) != 1 || list[0].Size != k.p.size {
+			t.Errorf("%s: before the update is finished: %+v %v", name, list, err)
 		}
 		k.boot(t)
-		if !slices.Equal(sizes, []int64{k.p.size}) {
-			t.Errorf("%s: the copy is listed with %v", name, sizes)
+		if len(k.listed) == 0 || slices.ContainsFunc(k.listed, func(n int64) bool { return n != k.p.size }) {
+			t.Errorf("%s: the copy is listed with %v", name, k.listed)
+		}
+	}
+}
+
+func TestTheSizeOfAnUpdatesCopyIsToldBeforeTheUpdateIsForgotten(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	k := dying(t)
+	k.p.size = 7 << 30
+	if err := k.m.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	k.p.PublishImage(fake.DefaultImage, newer, true)
+	k.kill(t, "listed", func() error { _, err := k.m.UpdateImage(ctx, 5*time.Second); return err })
+	k.boot(t)
+	k.want(t, devices.Running, desiredRunning, newer)
+	if !slices.Equal(k.listed, []int64{k.p.size, k.p.size}) {
+		t.Fatalf("listed with %v", k.listed)
+	}
+}
+
+func TestARestoreIsFinishedWhereverTheServerEnds(t *testing.T) {
+	t.Parallel()
+	for _, at := range []string{"stopping", "off", "in the restore", "restored", "told", "before the start", "started"} {
+		t.Run(at, func(t *testing.T) {
+			t.Parallel()
+			ctx := t.Context()
+			k := dying(t)
+			mine, err := k.m.CreateSnapshot(ctx, "Mine")
+			if err != nil {
+				t.Fatal(err)
+			}
+			uninstall(t, k.p.Provider)
+			if err := k.m.Start(ctx); err != nil {
+				t.Fatal(err)
+			}
+			k.kill(t, at, func() error { return k.m.RestoreSnapshot(ctx, mine.ID) })
+			k.boot(t)
+			k.want(t, devices.Running, desiredRunning, fake.DefaultImageID)
+			if n := len(k.p.Device(PhoneID).State().Packages); n == 0 {
+				t.Fatal("the phone runs with the data from before the restore")
+			}
+			if len(k.told) == 0 || slices.ContainsFunc(k.told, func(err error) bool { return err != nil }) {
+				t.Fatalf("told %v", k.told)
+			}
+		})
+	}
+}
+
+func TestARestoreIsOnTheDiskBeforeThePhoneStops(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	m, p, _ := clocked(t)
+	if err := errors.Join(copied(ctx, m, "Mine"), m.Start(ctx)); err != nil {
+		t.Fatal(err)
+	}
+	list, err := m.Snapshots(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	safe := ""
+	m.flush = func(ctx context.Context) error {
+		r, err := m.row(ctx)
+		safe = r.Maintenance
+		return err
+	}
+	m.p = &halting{Provider: p, stopped: func() {
+		if !strings.Contains(safe, choreRestore) {
+			t.Errorf("a power cut forgets the restore: %q", safe)
+		}
+	}}
+	if err := m.RestoreSnapshot(ctx, list[0].ID); err != nil || safe != "" {
+		t.Fatalf("%q %v", safe, err)
+	}
+}
+
+func TestARestoreWhoseServerEndsInOrderWaitsForTheNext(t *testing.T) {
+	t.Parallel()
+	k := dying(t)
+	mine, err := k.m.CreateSnapshot(t.Context(), "Mine")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := k.m.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	ctx, end := context.WithCancel(t.Context())
+	k.m.p = &cutStop{dyingProvider: k.p, end: end}
+	if err := k.m.RestoreSnapshot(ctx, mine.ID); !errors.Is(err, context.Canceled) || len(k.told) != 0 {
+		t.Fatalf("%v, told %v", err, k.told)
+	}
+	k.m = k.server()
+	k.boot(t)
+	k.want(t, devices.Running, desiredRunning, fake.DefaultImageID)
+	if !slices.Equal(k.told, []error{nil}) {
+		t.Fatal(k.told)
+	}
+}
+
+type cutStop struct {
+	*dyingProvider
+	end func()
+}
+
+func (p *cutStop) Stop(ctx context.Context, _ string) error {
+	p.end()
+	return ctx.Err()
+}
+
+func TestARestoreThatCannotBeFinishedSaysSo(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	for left, want := range map[string]error{`{"kind":"restore","snapshot":"gone"}`: devices.ErrNotFound, `{"kind":"restore","snapshot":"s","tries":3}`: ErrGivenUp} {
+		k := dying(t)
+		if err := k.m.Start(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := k.st.DB.ExecContext(ctx, "UPDATE devices SET maintenance = ?", left); err != nil {
+			t.Fatal(err)
+		}
+		k.boot(t)
+		if len(k.told) != 1 || !errors.Is(k.told[0], want) {
+			t.Fatalf("%s: told %v", left, k.told)
+		}
+	}
+}
+
+type absent struct {
+	*dyingProvider
+	away bool
+}
+
+func (p *absent) Get(ctx context.Context, id string) (devices.Device, error) {
+	if p.away {
+		return devices.Device{}, devices.ErrUnavailable
+	}
+	return p.dyingProvider.Get(ctx, id)
+}
+
+func TestAnEngineThatIsNotUpYetCostsARestoreNoTry(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	k := dying(t)
+	mine, err := k.m.CreateSnapshot(ctx, "Mine")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(k.m.Start(ctx), k.p.Provider.Stop(ctx, PhoneID), k.m.OrderRestore(ctx, mine.ID), k.m.OrderRestore(ctx, mine.ID)); err != nil {
+		t.Fatal(err)
+	}
+	p := &absent{dyingProvider: k.p, away: true}
+	k.m.p = p
+	for range 2 * choreTries {
+		k.m.takeUp(ctx)
+		k.m.reviving.Wait()
+		k.c.add(10 * time.Minute)
+	}
+	p.away = false
+	k.boot(t)
+	if !slices.Equal(k.told, []error{nil}) {
+		t.Fatalf("told %v", k.told)
+	}
+}
+
+func TestAnUpdateOfTheOwnerIsFinishedWhereverTheServerEnds(t *testing.T) {
+	t.Parallel()
+	for _, at := range []string{"stopping", "off", "before the copy", "in the copy", "before the new image", "on the new image", "before the start", "started", "tidying", "listed"} {
+		for _, healthy := range []bool{true, false} {
+			if !healthy && (at == "tidying" || at == "started") {
+				continue
+			}
+			t.Run(fmt.Sprintf("%s, healthy %v", at, healthy), func(t *testing.T) {
+				t.Parallel()
+				ctx := t.Context()
+				k := dying(t)
+				k.orders = filepath.Join(t.TempDir(), "order")
+				k.m = k.server()
+				if err := k.m.Start(ctx); err != nil {
+					t.Fatal(err)
+				}
+				k.p.PublishImage(fake.DefaultImage, newer, healthy)
+				k.kill(t, at, func() error { _, err := k.m.UpdateImage(ctx, 5*time.Second); return err })
+				k.boot(t)
+				want := newer
+				if !healthy {
+					want = fake.DefaultImageID
+				}
+				k.want(t, devices.Running, desiredRunning, want)
+				if n := k.m.ordered(); n != 0 {
+					t.Fatalf("the order stays: %d", n)
+				}
+				if list, err := k.m.Snapshots(ctx); err != nil || len(list) != 1 {
+					t.Fatalf("%+v %v", list, err)
+				}
+			})
 		}
 	}
 }

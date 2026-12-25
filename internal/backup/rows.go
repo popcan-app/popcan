@@ -165,6 +165,7 @@ func keepContainer(ctx context.Context, q *db.Queries, p db.Device, ca *db.GetDe
 // back, since the restored one is older than the backup it came from.
 func (s *Service) Recover(ctx context.Context) error {
 	s.sweep()
+	s.recall()
 	file := filepath.Join(s.data, keptRows)
 	b, err := os.ReadFile(file)
 	switch {
@@ -304,21 +305,43 @@ func (s *Service) adoptCopies(ctx context.Context) error {
 		if known[c.Ref] || known[c.Backup] {
 			continue
 		}
-		id := c.Backup
-		if !ids.Valid(id, idPrefix) {
-			id = ids.New(idPrefix)
-		}
-		at := min(c.Created.UnixMilli(), s.now().UnixMilli())
-		p := finish(Manifest{ID: id, Parts: []string{"devices"}, Contents: []BackupContent{}, Devices: []BackupDeviceSnapshot{{Device: fleet.PhoneID, Name: textcap.Line(c.Name, 100), Ref: c.Ref, Size: c.Size}}}, c.Size, at)
-		trigger, label := triggerManual, ""
-		if c.Update {
-			trigger, label = triggerUpdate, labelImage
-		}
-		errs = append(errs, s.q.BackupPut(ctx, db.BackupPutParams{
-			ID: id, Trigger: trigger, Label: label, Status: "done", CreatedAt: at, FinishedAt: at, Size: c.Size, Device: fleet.PhoneID, Parts: p.Parts, Devices: p.Devices, Contents: p.Contents,
-		}))
+		errs = append(errs, s.putCopy(ctx, c))
 	}
 	return errors.Join(errs...)
+}
+
+// AddCopy lists a copy the phone made by itself, unless it is listed.
+func (s *Service) AddCopy(ctx context.Context, c PhoneCopy) error {
+	s.adopting.Lock()
+	defer s.adopting.Unlock()
+	rows, err := s.q.BackupCopies(ctx, maxRows)
+	if err != nil {
+		return err
+	}
+	for _, r := range rows {
+		var named []BackupDeviceSnapshot
+		_ = json.Unmarshal([]byte(r.Devices), &named)
+		if slices.ContainsFunc(named, func(d BackupDeviceSnapshot) bool { return d.Ref == c.Ref }) {
+			return nil
+		}
+	}
+	return s.putCopy(ctx, c)
+}
+
+func (s *Service) putCopy(ctx context.Context, c PhoneCopy) error {
+	id := c.Backup
+	if !ids.Valid(id, idPrefix) {
+		id = ids.New(idPrefix)
+	}
+	at := min(c.Created.UnixMilli(), s.now().UnixMilli())
+	p := finish(Manifest{ID: id, Parts: []string{"devices"}, Contents: []BackupContent{}, Devices: []BackupDeviceSnapshot{{Device: fleet.PhoneID, Name: textcap.Line(c.Name, 100), Ref: c.Ref, Size: c.Size}}}, c.Size, at)
+	trigger, label := triggerManual, ""
+	if c.Update {
+		trigger, label = triggerUpdate, labelImage
+	}
+	return s.q.BackupPut(ctx, db.BackupPutParams{
+		ID: id, Trigger: trigger, Label: label, Status: "done", CreatedAt: at, FinishedAt: at, Size: c.Size, Device: fleet.PhoneID, Parts: p.Parts, Devices: p.Devices, Contents: p.Contents,
+	})
 }
 
 // AdoptCopies lists the copies of the phone anew.

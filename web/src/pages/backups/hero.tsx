@@ -18,6 +18,7 @@ const RESTORE = {
   newer: "newer",
   older: "older",
   key: "key",
+  interrupted: "interrupted",
 } as const
 const NOT_KEPT = { "no-space": "noSpace", failed: "failed", key: "key" } as const
 

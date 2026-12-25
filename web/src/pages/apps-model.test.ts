@@ -28,6 +28,7 @@ import {
   mergeEvents,
   nameOf,
   packageRow,
+  stopText,
   needsStart,
   newPermissions,
   phoneLine,
@@ -483,4 +484,10 @@ test("a notification of a copy leads to its copy and names the profile", () => {
   expect([noteApp(copy), noteName(copy)]).toEqual(["com.example.shop@10", "Shop (profile 10)"])
   expect(noteName({ package: "com.example.shop" })).toBe("com.example.shop")
   expect(senderApp("app:com.example.shop@10")).toBe("com.example.shop@10")
+})
+
+test("turning the phone off says that the download of an update goes on", () => {
+  const download = { state: "downloading" as const, bytes: 1, total: 2, since: 0, movedAt: 0 }
+  expect(stopText(undefined)).toBe(stopText(download))
+  expect(stopText({ ...download, update: true })).toContain("goes on downloading")
 })

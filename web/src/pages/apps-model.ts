@@ -583,6 +583,10 @@ export function phoneLine(p: AppPhone): string {
     : t("apps.phone.on")
 }
 
+/** What turning the phone off means; the download of an update is not ended by it. */
+export const stopText = (d: PhoneDownload | undefined): string =>
+  d?.update ? `${t("apps.phone.stop.text")} ${t("apps.phone.stop.updateText")}` : t("apps.phone.stop.text")
+
 const MAX_STEPS = 12
 
 export function runSteps(run: SkillRun): RunStep[] {

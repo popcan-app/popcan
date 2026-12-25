@@ -17,6 +17,7 @@ import {
   needsStart,
   phoneLine,
   phoneTrouble,
+  stopText,
   troubleText,
   type PhoneTrouble,
 } from "../apps-model"
@@ -25,7 +26,7 @@ import { Confirm, DownloadNote, WorkNote, type PhoneProps } from "./parts"
 const FAULT_MS = 30_000
 
 const ASKS = {
-  stop: { title: "apps.phone.stop.title", text: "apps.phone.stop.text", label: "apps.phone.stop.action" },
+  stop: { title: "apps.phone.stop.title", label: "apps.phone.stop.action" },
   restart: { title: "apps.phone.restart.title", text: "apps.phone.restart.text", label: "common.action.restart" },
 } as const
 
@@ -142,7 +143,7 @@ export function PhonePower({ device, overview, reload }: Pick<PhoneProps, "devic
       {asked ? (
         <Confirm
           title={t(ASKS[asked].title)}
-          text={t(ASKS[asked].text)}
+          text={asked === "stop" ? stopText(download) : t(ASKS.restart.text)}
           label={t(ASKS[asked].label)}
           danger={asked === "stop"}
           onConfirm={() => run(asked)}

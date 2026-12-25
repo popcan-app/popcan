@@ -871,7 +871,8 @@ export type BackupRestore = {
   /** Why there is no such backup */
   copySkipped?: "no-space" | "failed" | "key"
   devicesSkipped: boolean
-  error?: "failed" | "no-space" | "damaged" | "newer" | "older" | "key"
+  /** interrupted: Popcan ended meanwhile, and the restore did not happen or, of a copy of the phone, could not be finished in several tries */
+  error?: "failed" | "no-space" | "damaged" | "newer" | "older" | "key" | "interrupted"
   finished?: number
   id: string
   needsRestart: boolean

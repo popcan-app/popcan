@@ -48,7 +48,6 @@ type bridge struct {
 func (a *App) wireBridge(ctx context.Context) {
 	b := &bridge{a: a, now: time.Now}
 	a.Surfaces.Inbox.SetDevices(notifyActions{m: a.Fleet, hide: a.hideText, start: replyStart, keyWait: replyKeyWait, poll: replyKeyPoll})
-	a.Surfaces.Backups.SetDevices(snapshots{m: a.Fleet, ready: snapshotReadyWait, log: a.Log})
 	a.watchNotifications = b.ensure
 	a.background(ctx, a.watchOff)
 	a.background(ctx, func(ctx context.Context) {
@@ -413,6 +412,7 @@ type snapshotFleet interface {
 	Paused(ctx context.Context, kind fleet.WorkKind, f func() error) error
 	CreateSnapshot(ctx context.Context, name string) (devices.Snapshot, error)
 	RestoreSnapshot(ctx context.Context, snap string) error
+	OrderRestore(ctx context.Context, snap string) error
 	DeleteSnapshot(ctx context.Context, snap string) error
 	Snapshots(ctx context.Context) ([]devices.Snapshot, error)
 }
@@ -452,11 +452,7 @@ func (s snapshots) Copies(ctx context.Context) ([]backup.PhoneCopy, error) {
 	}
 	out := make([]backup.PhoneCopy, 0, len(list))
 	for _, x := range list {
-		c := backup.PhoneCopy{Ref: x.ID, Name: x.Name, Created: x.Created, Size: x.Size, Update: fleet.UpdateCopy(x)}
-		if id, ok := strings.CutPrefix(x.Name, snapshotOf("")); ok {
-			c.Backup = id
-		}
-		out = append(out, c)
+		out = append(out, copyOf(x))
 	}
 	return out, nil
 }
@@ -465,6 +461,11 @@ func (s snapshots) stopped(ctx context.Context, kind fleet.WorkKind, f func() er
 	if err := s.m.Paused(ctx, kind, f); err != nil {
 		return err
 	}
+	return s.back(ctx)
+}
+
+// back waits for a phone the owner wants on.
+func (s snapshots) back(ctx context.Context) error {
 	if d, err := s.m.Get(ctx); err != nil || d.Desired != "running" {
 		return err
 	}
@@ -517,9 +518,17 @@ func (s snapshots) SnapshotPhone(ctx context.Context, backupID string) (backup.B
 func (s snapshots) Restore(ctx context.Context, snaps []backup.BackupDeviceSnapshot) error {
 	var errs []error
 	for _, x := range snaps {
-		errs = append(errs, s.stopped(ctx, fleet.WorkRestore, func() error { return s.m.RestoreSnapshot(ctx, x.Ref) }))
+		err := s.m.RestoreSnapshot(ctx, x.Ref)
+		if err == nil {
+			err = s.back(ctx)
+		}
+		errs = append(errs, err)
 	}
 	return errors.Join(errs...)
+}
+
+func (s snapshots) OrderRestore(ctx context.Context, snap backup.BackupDeviceSnapshot) error {
+	return s.m.OrderRestore(ctx, snap.Ref)
 }
 
 func (s snapshots) Drop(ctx context.Context, snaps []backup.BackupDeviceSnapshot) error {
@@ -532,6 +541,35 @@ func (s snapshots) Drop(ctx context.Context, snaps []backup.BackupDeviceSnapshot
 
 func (a *App) keepsCopy(ctx context.Context, snap string) bool {
 	return a.Surfaces.Backups != nil && a.Surfaces.Backups.KeepsCopy(ctx, snap)
+}
+
+func (a *App) resumeRestore(ctx context.Context) {
+	if err := a.Surfaces.Backups.Resume(ctx); err != nil {
+		a.Log.WarnContext(ctx, "the restore of the phone that the last server began is not taken up", "err", err)
+	}
+}
+
+func (a *App) phoneRestored(ctx context.Context, snap string, err error) {
+	if a.Surfaces.Backups != nil {
+		a.Surfaces.Backups.RestoreEnded(ctx, snap, err)
+	}
+}
+
+func (a *App) phoneCopied(ctx context.Context, s devices.Snapshot) {
+	if a.Surfaces.Backups == nil {
+		return
+	}
+	if err := a.Surfaces.Backups.AddCopy(ctx, copyOf(s)); err != nil {
+		a.Log.WarnContext(ctx, "the copy of the phone's update is not listed yet", "err", err)
+	}
+}
+
+func copyOf(x devices.Snapshot) backup.PhoneCopy {
+	c := backup.PhoneCopy{Ref: x.ID, Name: x.Name, Created: x.Created, Size: x.Size, Update: fleet.UpdateCopy(x)}
+	if id, ok := strings.CutPrefix(x.Name, snapshotOf("")); ok {
+		c.Backup = id
+	}
+	return c
 }
 
 func (a *App) phoneUpdated(ctx context.Context) {

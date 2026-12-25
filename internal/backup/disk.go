@@ -119,4 +119,6 @@ func (s *Service) dropPrevious(keep time.Duration) error {
 }
 
 // Forget removes the data from before the last restore, for a reset of Popcan.
-func (s *Service) Forget() error { return os.RemoveAll(filepath.Join(s.data, dirPrevious)) }
+func (s *Service) Forget() error {
+	return errors.Join(os.RemoveAll(filepath.Join(s.data, dirPrevious)), os.RemoveAll(filepath.Join(s.data, lastFile)))
+}

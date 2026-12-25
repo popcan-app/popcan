@@ -96,7 +96,13 @@ function CopiesHero({
     case "restoreFailed":
       return (
         <Hero title={t("apps.phone.copies.restoreFailed")} status="error" actions={done}>
-          <p>{t("apps.phone.copies.restoreFailedText")}</p>
+          <p>
+            {t(
+              st.lastRestore?.error === "interrupted"
+                ? "apps.phone.copies.restoreCutText"
+                : "apps.phone.copies.restoreFailedText",
+            )}
+          </p>
         </Hero>
       )
     case "noRoom":

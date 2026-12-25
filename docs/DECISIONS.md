@@ -4125,6 +4125,21 @@ These details were decided by the agent and may be revisited.
 - **A tap, swipe or key without `wait` answers 202.** The phone knows only that a window took it, and that may be the window that is just going away. 204 means that it landed.
 - **`work` is the name of the work in every answer of the lease tools.** A lease that nobody else holds waits up to 10 seconds for its display instead of answering `queued`.
 
+## 365. Restores, copies and updates of the phone outlive the server (2026-12-25, amends 304, 354, 355, 359, 360)
+
+These details were decided by the agent and may be revisited.
+
+- **A restore is written down before anything happens.** `restore.last` beside the database holds the order and later how it ended. A copy of the phone that was ordered is put back by the next server, or it says that this did not work. A restore of the server that was cut off before it was ready did not happen and says so (`interrupted`); it is not repeated by itself, since the phone and the owner have gone on since. The file is not in the database because a restore of the server replaces that one.
+- **The phone's row keeps the work until its end was told.** A server that ends in between does the restore again from the same copy. The phone has not started by then, so nothing newer is lost.
+- **What the row says is on the disk before the phone's data changes**, and so is a finished copy. A power cut may take the last writes of the database otherwise. Copies take longer by the time the disk needs for it.
+- **An engine that does not answer costs no try.** After three real ones the work is given up as before. The phone may have a part of the copy then, and the panel asks to bring it back again.
+- **A phone that is still stopping is starting, for a minute at most.** The engine refuses a start until the stop is over. That is no fault and does not count among the starts after which Popcan gives up.
+- **The bare connection to the phone's helper gets 3 seconds instead of 20**, and the server joins the phone's network again after each one that failed. The address is on the same host, so it answers at once or not at all. The greeting keeps its 20 seconds.
+- **An update the owner started is taken up after a restart, at most three times**, also when its download was cut. Its result is in the log and on the page of the phone's software; the page that asked has lost its answer. One of the night waits for the next night.
+- **Stop during the download of an update still keeps the download**, and the question says so.
+- **The size of an update's copy is told before the update is forgotten**, so it is listed whenever the server ends.
+- **Not verified**: a real phone and a real Podman, a real power cut, how long the disk takes after a copy, and the panel in a browser.
+
 ## 366. The gate finds words nobody uses, and the kit's warning stands before a page is shared (2026-12-25, amends 334, 361)
 
 These details were decided by the agent and may be revisited.

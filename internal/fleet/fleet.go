@@ -71,6 +71,14 @@ type Options struct {
 	Keeps func(ctx context.Context, snap string) bool
 	// Updated is told after an update of the image ended and its copy may be listed.
 	Updated func(ctx context.Context)
+	// Copied is told of the copy an update made, with its size, before the end of the update is stored. It may be told twice.
+	Copied func(ctx context.Context, snap devices.Snapshot)
+	// Restored is told how a restore ended before that end is stored, so it may be told twice, but never not at all.
+	Restored func(ctx context.Context, snap string, err error)
+	// Flush brings what was stored to the disk, for work that a power cut must not make forgotten.
+	Flush func(ctx context.Context) error
+	// Orders is the file that holds an update the owner asked for until it ended; empty keeps none.
+	Orders string
 }
 
 type PoolLimits struct {
@@ -95,23 +103,33 @@ type Manager struct {
 	// read is when cache was last filled from the provider.
 	read time.Time
 
-	act       sync.Mutex
-	activity  map[string]activity
-	updating  sync.Map
-	job       sync.Mutex
-	sidecars  sync.Map
-	ops       sync.Map
-	revived   map[string]revival
-	checked   map[string]revival
-	finished  revival
-	downs     []time.Time
-	gaveUp    bool
-	up        time.Time
-	onGaveUp  func()
-	keeps     func(ctx context.Context, snap string) bool
-	updated   func(ctx context.Context)
-	updateOf  devices.Snapshot
-	startErr  error
+	act      sync.Mutex
+	activity map[string]activity
+	updating sync.Map
+	job      sync.Mutex
+	sidecars sync.Map
+	ops      sync.Map
+	revived  map[string]revival
+	checked  map[string]revival
+	finished revival
+	downs    []time.Time
+	gaveUp   bool
+	up       time.Time
+	onGaveUp func()
+	keeps    func(ctx context.Context, snap string) bool
+	updated  func(ctx context.Context)
+	copied   func(ctx context.Context, snap devices.Snapshot)
+	restored func(ctx context.Context, snap string, err error)
+	flush    func(ctx context.Context) error
+	orders   string
+	startErr error
+	// leaving is since when a start is refused because the phone still goes down.
+	leaving time.Time
+	// ending is true once the server ends; what fails then is not the end of an order.
+	ending atomic.Bool
+	// owed is the update of the owner the last server did not end, and ordering is true while one runs.
+	owed      atomic.Int32
+	ordering  atomic.Bool
 	faultWait time.Duration
 	reviving  sync.WaitGroup
 	free      func() (int64, error)
@@ -147,7 +165,9 @@ func New(o Options) *Manager {
 		o.Log = slog.New(slog.DiscardHandler)
 	}
 	if o.Dial == nil {
-		o.Dial = func(e, t string) (*sidecar.Client, error) { return sidecar.NewClient(e, t, nil) }
+		o.Dial = func(e, t string) (*sidecar.Client, error) {
+			return sidecar.NewClient(e, t, reaching(connectWait, (&net.Dialer{}).DialContext))
+		}
 	}
 	if o.Pool.Open <= 0 {
 		o.Pool.Open = 8
@@ -164,7 +184,16 @@ func New(o Options) *Manager {
 	if o.Updated == nil {
 		o.Updated = func(context.Context) {}
 	}
-	return &Manager{wake: make(chan struct{}, 1), free: o.Free, onGaveUp: o.GaveUp, keeps: o.Keeps, updated: o.Updated, p: o.Provider, q: o.Queries, now: o.Now, rnd: o.Rand, log: o.Log, dial: o.Dial, lim: o.Pool, tick: 10 * time.Second, faultWait: faultWait, renewWait: fetchAgain, conns: map[string]*conn{}, cache: map[string]devices.Device{}, activity: map[string]activity{}, revived: map[string]revival{}, checked: map[string]revival{}}
+	if o.Copied == nil {
+		o.Copied = func(context.Context, devices.Snapshot) {}
+	}
+	if o.Restored == nil {
+		o.Restored = func(context.Context, string, error) {}
+	}
+	if o.Flush == nil {
+		o.Flush = func(context.Context) error { return nil }
+	}
+	return &Manager{wake: make(chan struct{}, 1), free: o.Free, onGaveUp: o.GaveUp, keeps: o.Keeps, updated: o.Updated, copied: o.Copied, restored: o.Restored, flush: o.Flush, orders: o.Orders, p: o.Provider, q: o.Queries, now: o.Now, rnd: o.Rand, log: o.Log, dial: o.Dial, lim: o.Pool, tick: 10 * time.Second, faultWait: faultWait, renewWait: fetchAgain, conns: map[string]*conn{}, cache: map[string]devices.Device{}, activity: map[string]activity{}, revived: map[string]revival{}, checked: map[string]revival{}}
 }
 
 func (m *Manager) newToken() (string, error) {
@@ -269,6 +298,9 @@ func (m *Manager) view(r db.Device, d *devices.Device) Device {
 		out.Ready = c.isReady()
 	}
 	out.Booting = out.State == devices.Running && !out.Connected && !m.gaveUp && m.now().Sub(m.up) < bootTime
+	if m.isLeaving() && out.State == devices.Stopped && out.Desired == desiredRunning {
+		out.State = devices.Starting
+	}
 	out.GaveUp, out.Work, out.Download = m.gaveUp, m.work, m.download
 	if out.Download == nil {
 		out.Download = m.renewal
@@ -498,12 +530,11 @@ func (m *Manager) Snapshots(ctx context.Context) ([]devices.Snapshot, error) {
 	if c, ok := leftover(r); ok && c.Kind == choreCopy {
 		list = slices.DeleteFunc(list, func(s devices.Snapshot) bool { return !slices.Contains(c.Known, s.ID) })
 	}
-	m.mu.Lock()
-	last := m.updateOf
-	m.mu.Unlock()
-	for i := range list {
-		if list[i].ID == last.ID && list[i].Size == 0 {
-			list[i].Size = last.Size
+	if c, ok := leftover(r); ok {
+		for i := range list {
+			if list[i].ID == c.Snapshot && list[i].Size == 0 {
+				list[i].Size = c.Size
+			}
 		}
 	}
 	return list, err
@@ -520,14 +551,52 @@ func (m *Manager) CreateSnapshot(ctx context.Context, name string) (devices.Snap
 	if err := m.ensureContainer(ctx); err != nil {
 		return devices.Snapshot{}, err
 	}
-	return m.copyData(ctx, name)
+	return m.copyData(ctx, name, "")
 }
 
+// RestoreSnapshot puts a copy back, with the phone off for it. The order is stored before the phone stops, so a server
+// that ends at any point after that leaves it to the next one, and so does ctx when it ends before the data is touched.
 func (m *Manager) RestoreSnapshot(ctx context.Context, snap string) error {
 	if _, err := m.row(ctx); err != nil {
 		return err
 	}
-	return m.putBack(ctx, snap)
+	release, err := m.claim(WorkRestore)
+	if err != nil {
+		return err
+	}
+	defer release()
+	m.job.Lock()
+	defer m.job.Unlock()
+	c := chore{Kind: choreRestore, Snapshot: snap}
+	if err := m.note(ctx, c); err != nil {
+		return err
+	}
+	bg := context.WithoutCancel(ctx)
+	if err = m.halt(ctx); err == nil {
+		err = m.restoreData(bg, snap)
+	}
+	if err != nil && ctx.Err() != nil {
+		return errors.Join(ctx.Err(), err)
+	}
+	m.conclude(bg, c, err)
+	return errors.Join(err, m.powerWanted(bg))
+}
+
+// OrderRestore leaves a restore to Run, unless it stands there already.
+func (m *Manager) OrderRestore(ctx context.Context, snap string) error {
+	r, err := m.row(ctx)
+	if err != nil {
+		return err
+	}
+	if c, ok := leftover(r); ok && c.Kind == choreRestore && c.Snapshot == snap {
+		return nil
+	}
+	if err := m.note(ctx, chore{Kind: choreRestore, Snapshot: snap}); err != nil {
+		return err
+	}
+	m.resumed.Store(false)
+	m.wakeUp()
+	return nil
 }
 
 // DeleteSnapshot leaves the copy that unfinished work may still have to put back.
@@ -583,10 +652,8 @@ func (m *Manager) ensure(ctx context.Context, id string, d devices.Device) {
 	if ok {
 		m.drop(id)
 	}
-	if p, ok := m.p.(devices.Reacher); ok {
-		if err := p.Reach(ctx); err != nil {
-			m.log.Warn("the server could not join the phone's network", "device", id)
-		}
+	if err := m.reach(ctx); err != nil {
+		m.log.Warn("the server could not join the phone's network", "device", id)
 	}
 	r, err := m.known(ctx)
 	if err != nil {
@@ -602,6 +669,7 @@ func (m *Manager) ensure(ctx context.Context, id string, d devices.Device) {
 		cl = cl.WithPeer(*uid)
 	}
 	nc := newConn(id, d.Endpoint, cl, m.lim, m.log)
+	nc.reach = m.reach
 	nc.pinned = func(uid uint32) {
 		if err := m.q.SetDevicePeerUID(context.Background(), db.SetDevicePeerUIDParams{PeerUid: sql.NullInt64{Int64: int64(uid), Valid: true}, ID: id, DataID: r.DataID}); err != nil {
 			m.log.Warn("device peer uid not stored", "device", id)
@@ -616,6 +684,14 @@ func (m *Manager) ensure(ctx context.Context, id string, d devices.Device) {
 	m.conns[id] = nc
 	nc.start()
 	m.mu.Unlock()
+}
+
+// reach joins the network of the phone, without which a connection only runs into its time-out.
+func (m *Manager) reach(ctx context.Context) error {
+	if p, ok := m.p.(devices.Reacher); ok {
+		return p.Reach(ctx)
+	}
+	return nil
 }
 
 func (m *Manager) drop(id string) {
@@ -743,9 +819,12 @@ func (m *Manager) Run(ctx context.Context) {
 	if err != nil {
 		events = nil
 	}
+	defer context.AfterFunc(ctx, func() { m.ending.Store(true) })()
+	m.owed.Store(m.ordered())
 	m.resume(ctx)
 	m.fetchAhead(ctx)
 	m.reconcile(ctx)
+	m.goOn(ctx)
 	t := time.NewTicker(m.tick)
 	defer t.Stop()
 	defer m.closeAll()
@@ -760,16 +839,21 @@ func (m *Manager) Run(ctx context.Context) {
 				continue
 			}
 			if ev.DeviceID == PhoneID {
+				if m.goingDown() {
+					m.takeUp(ctx)
+				}
 				m.refresh(ctx, PhoneID)
 			}
 		case <-m.wake:
 			m.takeUp(ctx)
 			m.fetchAhead(ctx)
 			m.reconcile(ctx)
+			m.goOn(ctx)
 		case <-t.C:
 			m.takeUp(ctx)
 			m.fetchAhead(ctx)
 			m.reconcile(ctx)
+			m.goOn(ctx)
 		}
 	}
 }
@@ -848,6 +932,9 @@ func (m *Manager) takenUp(ctx context.Context) bool {
 	}
 	if d.State == devices.Stopped || d.State == devices.Failed {
 		if err := m.turnOn(ctx, r); err != nil {
+			if m.goingDown() {
+				return false
+			}
 			m.log.Warn("device did not resume", "device", PhoneID)
 		}
 	}
@@ -895,6 +982,7 @@ func (m *Manager) closeAll() {
 }
 
 func (m *Manager) Close() error {
+	m.ending.Store(true)
 	m.closeAll()
 	return nil
 }

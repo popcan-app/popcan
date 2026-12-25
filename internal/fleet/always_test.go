@@ -219,7 +219,7 @@ func TestThePhoneComesBackFromACopyAndARestoreAlsoWhenWhoAskedLeft(t *testing.T)
 		t.Fatalf("%+v %v", d, err)
 	}
 	for snap, want := range map[string]error{"gone": devices.ErrNotFound, list[0].ID: nil} {
-		if err := m.Paused(ctx, WorkRestore, func() error { return m.RestoreSnapshot(ctx, snap) }); !errors.Is(err, want) || state(t, m) != devices.Running {
+		if err := m.RestoreSnapshot(ctx, snap); !errors.Is(err, want) || state(t, m) != devices.Running {
 			t.Fatal(snap, err)
 		}
 	}

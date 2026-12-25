@@ -27,9 +27,25 @@ type ImageUpdate struct {
 	Snapshot   string `json:"snapshot,omitempty"`
 }
 
-// UpdateImage downloads the configured image beside the phone. Only when that is another one than the phone's, the phone
-// stops, is copied and starts on it. Who stops or starts the phone during the download is not held up.
+// UpdateImage is the owner's update. It stands in Options.Orders until it ended, so that the next server takes it up when
+// this one ends first.
 func (m *Manager) UpdateImage(ctx context.Context, health time.Duration) (ImageUpdate, error) {
+	if !m.ordering.CompareAndSwap(false, true) {
+		return ImageUpdate{}, devices.ErrState
+	}
+	defer m.ordering.Store(false)
+	m.owed.Store(0)
+	m.order(1)
+	out, err := m.updateImage(ctx, health)
+	if !m.ending.Load() {
+		m.forgetOrder()
+	}
+	return out, err
+}
+
+// updateImage downloads the configured image beside the phone. Only when that is another one than the phone's, the phone
+// stops, is copied and starts on it. Who stops or starts the phone during the download is not held up.
+func (m *Manager) updateImage(ctx context.Context, health time.Duration) (ImageUpdate, error) {
 	u, ok := m.p.(devices.ImageUpdater)
 	if !ok {
 		return ImageUpdate{}, ErrUnsupported
@@ -75,19 +91,19 @@ func (m *Manager) InstallImage(ctx context.Context, image string, health time.Du
 		return ImageUpdate{}, err
 	}
 	defer release()
-	if d, err := m.p.Get(ctx, PhoneID); err != nil || sameImage(d.ImageID, image) {
+	d, err := m.p.Get(ctx, PhoneID)
+	if err != nil || sameImage(d.ImageID, image) {
 		return ImageUpdate{From: d.ImageID, To: image}, err
 	}
 	if err := m.halt(ctx); err != nil {
 		return ImageUpdate{}, err
 	}
 	bg := context.WithoutCancel(ctx)
-	snap, err = m.copyData(ctx, updateSnapshotName)
+	snap, err = m.copyData(ctx, updateSnapshotName, d.ImageID)
 	if err != nil {
 		_ = m.powerWanted(bg)
 		return ImageUpdate{}, err
 	}
-	m.madeFor(snap)
 	m.job.Lock()
 	defer m.job.Unlock()
 	giveUp := func(err error) error {
@@ -96,14 +112,7 @@ func (m *Manager) InstallImage(ctx context.Context, image string, health time.Du
 		_ = m.powerWanted(bg)
 		return err
 	}
-	d, err := m.p.Get(ctx, PhoneID)
-	if err != nil {
-		return ImageUpdate{}, giveUp(err)
-	}
 	c := chore{Kind: choreUpdate, Snapshot: snap.ID, Size: snap.Size, Image: d.ImageID}
-	if err := m.note(ctx, c); err != nil {
-		return ImageUpdate{}, giveUp(err)
-	}
 	ch, err := u.UpdateImage(ctx, PhoneID, "")
 	if err != nil {
 		return ImageUpdate{}, giveUp(err)
@@ -120,13 +129,6 @@ func (m *Manager) InstallImage(ctx context.Context, image string, health time.Du
 
 func sameImage(a, b string) bool {
 	return strings.TrimPrefix(a, "sha256:") == strings.TrimPrefix(b, "sha256:")
-}
-
-// madeFor keeps the size of the copy an update made: the provider tells a size only when it makes a copy.
-func (m *Manager) madeFor(snap devices.Snapshot) {
-	m.mu.Lock()
-	m.updateOf = snap
-	m.mu.Unlock()
 }
 
 func (m *Manager) tidyAfterUpdate(ctx context.Context, oldImage, keep string) {

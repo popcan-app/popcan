@@ -61,6 +61,8 @@ type Devices interface {
 	// SnapshotPhone stops the phone for the copy. A copy beside an error is whole: only the phone is not back yet.
 	SnapshotPhone(ctx context.Context, backupID string) (BackupDeviceSnapshot, error)
 	Restore(ctx context.Context, snaps []BackupDeviceSnapshot) error
+	// OrderRestore leaves a restore the last server did not end to the phone, which tells RestoreEnded.
+	OrderRestore(ctx context.Context, snap BackupDeviceSnapshot) error
 	Drop(ctx context.Context, snaps []BackupDeviceSnapshot) error
 	// Taken answers the refs of the snapshots that were taken for a backup and still exist.
 	Taken(ctx context.Context, backupID string) ([]string, error)
@@ -147,7 +149,7 @@ type BackupRestore struct {
 	DevicesSkipped bool   `json:"devicesSkipped"`
 	Copy           string `json:"copy,omitempty" doc:"The backup of what was here before, made just before the restore"`
 	CopySkipped    string `json:"copySkipped,omitempty" enum:"no-space,failed,key" doc:"Why there is no such backup"`
-	Error          string `json:"error,omitempty" enum:"failed,no-space,damaged,newer,older,key"`
+	Error          string `json:"error,omitempty" enum:"failed,no-space,damaged,newer,older,key,interrupted" doc:"interrupted: Popcan ended meanwhile, and the restore did not happen or, of a copy of the phone, could not be finished in several tries"`
 	Finished       int64  `json:"finished,omitempty"`
 }
 
@@ -168,15 +170,18 @@ type Service struct {
 	keys     *keyring
 	progress *BackupRestoreState
 	last     *BackupRestore
-	bg       sync.WaitGroup
-	finished func(ctx context.Context, id string)
-	rename   func(from, to string) error
-	sync     func(path string) error
-	life     context.Context //nolint:containedctx // what runs in the background ends with the service
-	stop     context.CancelFunc
-	free     func() (int64, error)
-	weekly   func(ctx context.Context) *BackupWeeklyTry
-	adopting sync.Mutex
+	// order is the restore that did not end yet, and inherited says that the last server began it.
+	order     *lastRestore
+	inherited bool
+	bg        sync.WaitGroup
+	finished  func(ctx context.Context, id string)
+	rename    func(from, to string) error
+	sync      func(path string) error
+	life      context.Context //nolint:containedctx // what runs in the background ends with the service
+	stop      context.CancelFunc
+	free      func() (int64, error)
+	weekly    func(ctx context.Context) *BackupWeeklyTry
+	adopting  sync.Mutex
 }
 
 func New(sqldb *sql.DB, q *db.Queries, dataDir, version string, now func() time.Time) *Service {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"os"
+	"path/filepath"
 	"strconv"
 	"time"
 
@@ -62,7 +63,11 @@ func (a *App) wireDevices(ctx context.Context) error {
 	if c, ok := p.(closer); ok {
 		a.closers = append(a.closers, c.Close)
 	}
-	m := fleet.New(fleet.Options{Provider: p, Queries: a.Store.Q, Now: now, Log: a.Log, Free: a.diskFree, GaveUp: a.phoneGaveUp, Keeps: a.keepsCopy, Updated: a.phoneUpdated})
+	m := fleet.New(fleet.Options{
+		Provider: p, Queries: a.Store.Q, Now: now, Log: a.Log, Free: a.diskFree, GaveUp: a.phoneGaveUp, Keeps: a.keepsCopy, Updated: a.phoneUpdated,
+		Copied: a.phoneCopied, Restored: a.phoneRestored, Orders: filepath.Join(a.Config.DataDir, "phone.update"),
+		Flush: func(context.Context) error { return a.Store.Flush() },
+	})
 	a.closers = append(a.closers, m.Close)
 	if _, err := m.EnsurePhone(ctx); err != nil {
 		return err
@@ -135,6 +140,8 @@ func (a *App) wireDevices(ctx context.Context) error {
 			s.Phone = phoneState(d)
 		}
 	}))
+	a.Surfaces.Backups.SetDevices(snapshots{m: m, ready: snapshotReadyWait, log: a.Log})
+	a.resumeRestore(ctx)
 	a.background(ctx, m.Run)
 	return nil
 }

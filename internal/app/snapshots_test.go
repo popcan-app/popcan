@@ -66,12 +66,11 @@ func (f *snapFleet) CreateSnapshot(_ context.Context, name string) (devices.Snap
 	return devices.Snapshot{ID: "s-phone", Name: name}, f.call("snapshot")
 }
 
-func (f *snapFleet) RestoreSnapshot(context.Context, string) error {
-	if f.dev.State != devices.Stopped {
-		return devices.ErrState
-	}
-	return f.call("restore")
+func (f *snapFleet) RestoreSnapshot(ctx context.Context, _ string) error {
+	return f.Paused(ctx, fleet.WorkRestore, func() error { return f.call("restore") })
 }
+
+func (f *snapFleet) OrderRestore(context.Context, string) error { return f.call("order") }
 
 func (f *snapFleet) DeleteSnapshot(context.Context, string) error {
 	return f.call("delete")

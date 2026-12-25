@@ -18,7 +18,12 @@ const (
 	choreRollback = "rollback"
 
 	choreTries = 3
+	// leaveWait is longer than the engine gives the phone to stop.
+	leaveWait = time.Minute
 )
+
+// ErrGivenUp says that work a server left behind did not end in several tries.
+var ErrGivenUp = errors.New("fleet: the work was given up after several tries")
 
 // chore is work of Popcan's own on the phone's data or image. It stands in the phone's row while it runs, so that a
 // server that ended in the middle finishes it.
@@ -41,7 +46,17 @@ func (m *Manager) write(ctx context.Context, c chore) error {
 	if err != nil {
 		return err
 	}
-	return m.q.SetDeviceMaintenance(ctx, db.SetDeviceMaintenanceParams{Maintenance: string(b), ID: PhoneID})
+	if err := m.q.SetDeviceMaintenance(ctx, db.SetDeviceMaintenanceParams{Maintenance: string(b), ID: PhoneID}); err != nil {
+		return err
+	}
+	m.secure(ctx)
+	return nil
+}
+
+func (m *Manager) secure(ctx context.Context) {
+	if err := m.flush(ctx); err != nil {
+		m.log.Warn("the phone's maintenance may be forgotten after a power cut", "device", PhoneID)
+	}
 }
 
 // note records a chore unless the last one still waits to be finished.
@@ -59,6 +74,32 @@ func (m *Manager) note(ctx context.Context, c chore) error {
 func (m *Manager) forget(ctx context.Context) {
 	if err := m.q.SetDeviceMaintenance(ctx, db.SetDeviceMaintenanceParams{ID: PhoneID}); err != nil {
 		m.log.Warn("the end of the phone's maintenance is not stored", "device", PhoneID)
+		return
+	}
+	m.secure(ctx)
+}
+
+// conclude tells how a chore ended and forgets it after that, so that a server that ends in between tells it again.
+func (m *Manager) conclude(ctx context.Context, c chore, err error) {
+	switch c.Kind {
+	case choreRestore:
+		m.restored(ctx, c.Snapshot, err)
+	case choreUpdate, choreRollback:
+		m.tellCopy(ctx, c)
+	}
+	m.forget(ctx)
+}
+
+func (m *Manager) tellCopy(ctx context.Context, c chore) {
+	snaps, err := m.p.ListSnapshots(ctx, PhoneID)
+	if err != nil {
+		return
+	}
+	for _, s := range snaps {
+		if s.ID == c.Snapshot {
+			s.Size = max(s.Size, c.Size)
+			m.copied(ctx, s)
+		}
 	}
 }
 
@@ -120,7 +161,19 @@ func (m *Manager) turnOn(ctx context.Context, r db.Device) error {
 			m.log.Warn("the token of the phone's sidecar is not written", "device", PhoneID)
 		}
 	}
-	return m.started(m.p.Start(ctx, PhoneID))
+	err := m.started(m.p.Start(ctx, PhoneID))
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	switch {
+	case !errors.Is(err, devices.ErrState):
+		m.leaving = time.Time{}
+	case m.leaving.IsZero():
+		m.leaving = m.now()
+	}
+	if m.isLeaving() {
+		m.startErr = nil
+	}
+	return err
 }
 
 func (m *Manager) started(err error) error {
@@ -133,7 +186,21 @@ func (m *Manager) started(err error) error {
 	return err
 }
 
-func (m *Manager) copyData(ctx context.Context, name string) (devices.Snapshot, error) {
+// goingDown says that the phone cannot be started yet because its last stop is not over, which is no fault.
+func (m *Manager) goingDown() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.isLeaving()
+}
+
+// isLeaving is goingDown for a caller that holds m.mu.
+func (m *Manager) isLeaving() bool {
+	return !m.leaving.IsZero() && m.now().Sub(m.leaving) < leaveWait
+}
+
+// copyData makes a copy. For an update of the image, was is the image to go back to, and the update takes the place of
+// the copy in the phone's row at once.
+func (m *Manager) copyData(ctx context.Context, name, was string) (devices.Snapshot, error) {
 	m.job.Lock()
 	defer m.job.Unlock()
 	list, err := m.p.ListSnapshots(ctx, PhoneID)
@@ -147,23 +214,22 @@ func (m *Manager) copyData(ctx context.Context, name string) (devices.Snapshot, 
 	if err := m.note(ctx, c); err != nil {
 		return devices.Snapshot{}, err
 	}
-	defer m.forget(context.WithoutCancel(ctx))
+	bg := context.WithoutCancel(ctx)
 	r, err := m.known(ctx)
-	if err != nil {
+	var s devices.Snapshot
+	if err == nil {
+		s, err = m.p.CreateSnapshot(ctx, PhoneID, name, peerOf(r))
+	}
+	if err != nil || was == "" {
+		m.forget(bg)
+		return s, err
+	}
+	if err := m.write(bg, chore{Kind: choreUpdate, Snapshot: s.ID, Size: s.Size, Image: was}); err != nil {
+		_ = m.p.DeleteSnapshot(bg, PhoneID, s.ID)
+		m.forget(bg)
 		return devices.Snapshot{}, err
 	}
-	return m.p.CreateSnapshot(ctx, PhoneID, name, peerOf(r))
-}
-
-func (m *Manager) putBack(ctx context.Context, snap string) error {
-	ctx = context.WithoutCancel(ctx)
-	m.job.Lock()
-	defer m.job.Unlock()
-	if err := m.note(ctx, chore{Kind: choreRestore, Snapshot: snap}); err != nil {
-		return err
-	}
-	defer m.forget(ctx)
-	return m.restoreData(ctx, snap)
+	return s, nil
 }
 
 // settle keeps the new image if the phone comes up on it and goes back to the old image and data if not.
@@ -172,7 +238,7 @@ func (m *Manager) settle(ctx context.Context, u devices.ImageUpdater, c chore, h
 	if m.healthy(ctx, health) {
 		m.log.Info("device image updated", "device", PhoneID)
 		m.tidyAfterUpdate(bg, c.Image, c.Snapshot)
-		m.forget(bg)
+		m.conclude(bg, c, nil)
 		r, err := m.row(bg)
 		if err != nil || r.State == desiredRunning {
 			return err
@@ -191,7 +257,7 @@ func (m *Manager) settle(ctx context.Context, u devices.ImageUpdater, c chore, h
 		m.resumed.Store(false)
 		return err
 	}
-	m.forget(bg)
+	m.conclude(bg, c, nil)
 	if err := m.powerWanted(bg); err != nil {
 		m.log.Warn("the phone did not start after the rollback", "device", PhoneID)
 	}
@@ -224,11 +290,8 @@ func (m *Manager) finishLater(ctx context.Context, r db.Device) {
 		return
 	}
 	kind := WorkUpdate
-	switch c, ok := leftover(r); {
-	case ok && (c.Kind == choreCopy || c.Kind == choreRestore):
+	if c, ok := leftover(r); ok && (c.Kind == choreCopy || c.Kind == choreRestore) {
 		kind = WorkKind(c.Kind)
-	case ok:
-		m.madeFor(devices.Snapshot{ID: c.Snapshot, Size: c.Size})
 	}
 	release, err := m.claim(kind)
 	if err != nil {
@@ -273,8 +336,13 @@ func (m *Manager) finish(ctx context.Context) error {
 	c, ok := leftover(r)
 	if !ok || c.Tries >= choreTries {
 		m.log.Error("the phone's maintenance is given up", "device", PhoneID, "kind", c.Kind)
-		m.forget(ctx)
+		m.conclude(ctx, c, ErrGivenUp)
+		m.forgetOrder()
 		return nil
+	}
+	// An engine that does not answer yet, as after a boot of the host, is no try.
+	if _, err := m.p.Get(ctx, PhoneID); err != nil && !errors.Is(err, devices.ErrNotFound) {
+		return err
 	}
 	c.Tries++
 	if err := m.write(ctx, c); err != nil {
@@ -288,7 +356,13 @@ func (m *Manager) finish(ctx context.Context) error {
 	if err != nil && !errors.Is(err, devices.ErrNotFound) && !errors.Is(err, ErrUpdateFailed) {
 		return err
 	}
-	m.forget(ctx)
+	if c.Kind == choreRollback || errors.Is(err, ErrUpdateFailed) {
+		m.forgetOrder()
+	}
+	if r, rerr := m.row(ctx); rerr == nil && r.Maintenance == "" {
+		return nil
+	}
+	m.conclude(ctx, c, err)
 	return nil
 }
 
