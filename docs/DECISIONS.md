@@ -2853,6 +2853,21 @@ Decided by the agent on the maintainer's approved plan; the maintainer may revis
 - **Fixed limits**: 4 calls at once, 2 hours a call instead of 4, 25 seconds of ringing instead of the setting `calls.ringSeconds`, which no page showed.
 - **A sign-in is looked at every second while a device is connected**, because sessions end in several places and also from the command line. Sending an event from each of them would miss the last.
 
+## 286. Repairs that say what happened, and limits for callers from outside (2026-12-25, amends 254, 262, 274, 277)
+
+Decided by the agent, the maintainer may revisit.
+
+- **A server restore leaves the phone alone.** The phone comes back only from one of its own copies, in a step of its own, so there is no state in which half of a pair came back. Rejected: restoring both in one step, which needs a way back when the second one fails, with the server already replaced.
+- **Backups that failed or are damaged stand in a list of their own**, which offers only to delete them.
+- **A phone that is not up has a reason**: `device-fault` answers a code and the last lines its container wrote, asked from the engine only when somebody looks. The phone's page shows both, and the host checks have the line `phone`. The lines are untrusted text: cut, cleaned and never read by Popcan.
+- **The question about a passkey names the app's package**, or says that the phone did not name one. A name an app gives itself is not shown.
+- **Callers from outside have limits of their own.** Their runs take at most half of the places for runs, at least one; 8 of one list and 24 together may run or wait. Of their requests to the owner 5 of one list and 25 together wait at once. A run that goes on after an answer is not refused for these numbers, because the owner already agreed to it.
+- **A message above a sending limit that finds this list of requests full is refused** for a caller from outside. For everybody else it still goes to the Inbox as a message.
+- **The same request sent twice is one.** The panel gives a POST with the same address and body the answer of the first while that one runs, or within 500 ms of its start, unless another change was sent between them. Presses on the phone and on widgets each count. Rejected: a key for each request in the server, which every operation would have to store.
+- **Unsaved edits of skills and files stay in the memory of the tab** while the owner looks at other pages, and the browser asks before the tab closes. They are not stored: a skill may hold what should not lie in browser storage.
+- **Ending a helper's link closes the screen first and is stored second.** When it cannot be stored, the owner is told, and each look at the links tries again.
+- **A reset keeps the backups on the server and their key**, and its question says so.
+
 ## 287. Checkpoints wait for the phone, a save the phone itself refuses, and no unused code (2026-12-25, amends 267 and 281)
 
 Decided by the agent on the maintainer's approved plan; the maintainer may revisit.
