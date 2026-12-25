@@ -5,7 +5,14 @@ DROP TABLE ddns_events;
 DROP TABLE ddns_names;
 DELETE FROM settings WHERE key IN ('link.enabled', 'link.news', 'link.achievements', 'link.hosting', 'link.ddns', 'link.ddnsMode', 'link.ddnsName', 'link.ddnsListen', 'link.ddnsAddresses', 'link.ddnsAcme');
 
+CREATE TABLE setup_steps (
+    step TEXT PRIMARY KEY,
+    answer TEXT NOT NULL DEFAULT '',
+    done_at INTEGER NOT NULL
+);
+
 -- +goose Down
+DROP TABLE setup_steps;
 CREATE TABLE ddns_names (
     name TEXT PRIMARY KEY,
     dns_key TEXT NOT NULL,

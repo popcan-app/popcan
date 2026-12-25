@@ -11,6 +11,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/auth"
+	"github.com/popcan-app/popcan/internal/doctor"
 )
 
 const tag = "Session"
@@ -77,7 +78,15 @@ type ceremonyOut struct {
 	}
 }
 
-func Register(s *api.Server, a *auth.Service, at api.SetUpAt) {
+type checkedOut struct {
+	Body struct {
+		OK     bool        `json:"ok"`
+		Server *doctor.Fit `json:"server,omitempty" doc:"What the server has for a phone, only for a setup link that works; ask again to check again"`
+	}
+}
+
+// Register takes fit to say what the server has for a phone; nil leaves that out.
+func Register(s *api.Server, a *auth.Service, at api.SetUpAt, fit func(context.Context) doctor.Fit) {
 	api.Register(s, api.Public(huma.Operation{OperationID: "session-state", Method: http.MethodGet, Path: "/api/v1/session", Summary: "Sign-in state", Tags: []string{tag}}),
 		func(ctx context.Context, _ *struct{}) (*StateOut, error) {
 			st, err := a.State(ctx)
@@ -118,21 +127,16 @@ func Register(s *api.Server, a *auth.Service, at api.SetUpAt) {
 				Purpose string `json:"purpose" enum:"setup,recover"`
 			}
 		},
-		) (*struct {
-			Body struct {
-				OK bool `json:"ok"`
-			}
-		}, error,
-		) {
+		) (*checkedOut, error) {
 			if err := a.CheckSetupToken(ctx, in.Body.Purpose, in.Body.Token); err != nil {
 				return nil, api.Err(err)
 			}
-			o := &struct {
-				Body struct {
-					OK bool `json:"ok"`
-				}
-			}{}
+			o := &checkedOut{}
 			o.Body.OK = true
+			if in.Body.Purpose == auth.PurposeSetup && fit != nil {
+				f := fit(ctx)
+				o.Body.Server = &f
+			}
 			return o, nil
 		})
 

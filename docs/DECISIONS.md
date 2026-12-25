@@ -3606,6 +3606,26 @@ Decided by the agent; the maintainer may revisit.
 - **A phone without `notificationUsers` or `appUsers`** works as before: notifications count for the main app, the page of a copy sends the owner to the main app, and a call about a copy is refused instead of reaching the main app.
 - **Not verified**: a real phone and the panel in a browser.
 
+## 335. popcan.app as a whole, the first setup and the sign-in (2026-12-25, amends 162, 274, 286)
+
+The owner approved the drawn screens on 2026-12-25 and decided the first two points; the other details were decided by the agent, mostly as the drawings recommended, and may be revisited.
+
+- **popcan.app is on, all of it or nothing.** The panel has no switch. Whoever starts the server turns it off with `POPCAN_APP_LINK=off`. The request for news carries no installation number, version or count, only the fixed `User-Agent` `Popcan`; with a popcan.app ID the server also asks for the state of that ID. `link-status` says `enabled` and what popcan.app receives. The settings `link.enabled`, `link.news`, `link.achievements`, `link.hosting` and `link.ddns*` are gone, and so is the client for free names: they will come another way.
+- **App traffic and app permissions are on from the start**, and Stash cannot be turned off. The setup asks for one consent to Stash.
+- **Two consents beside the agreements**: the rules of other people's apps, and what Stash is not safe for. They have a version, a date and an entry in the audit log, and a changed text is asked again. Nothing on the server waits for them: `agent.consent` still decides whether what an agent sees goes to a provider. Rejected: settings of the kind yes or no, which know neither the text nor the date.
+- **The setup is five steps on the server** (`access`, `services`, `agent`, `allow`, `stash`), each open until the owner has left it and has accepted the texts in it. Welcome and the account are done as soon as there is an owner, and the phone is no step: it has its own state. The choices of a step stay where they belong. The display choices made before the account stay in the browser until then, and the panel stores them after it.
+- **The setup goes on without a phone.** The first start answers at once, the server downloads Android by itself, also after the page is closed, and says how many bytes have come. After a failure it tries again, 30 seconds later at first and every 10 minutes at last. Turning the phone on is the retry, and turning it off ends the download. The container engine keeps the layers that are complete; one that broke off begins again.
+- **The total of a download can grow**, since the engine names the sizes of layers one after the other. Rejected: asking the registry for the size, a second client for one number.
+- **A phone that cannot run on this server stays wanted on**, so the reason stays and the phone comes up by itself after the server is mended.
+- **Before there is an owner, only whoever holds the setup link** learns what the server has: whether a phone can run, the cores, memory and free disk. No paths, versions or advice.
+- **A key is tested when it is entered without a model.** The provider's list of models refuses a wrong key, and nothing is stored then. Claude Sonnet, the newest GPT without an addition to its name and the newest Gemini Flash are the models a connection starts with; it is then tried with one line, which costs a few tokens and shows an account without credit. An own server has to list exactly one model, or the owner names it. Rejected: names fixed in the code for OpenAI and Gemini, which grow old.
+- **An own server that is not complete is no connection.** The setup remembers the choice, and `agentReady` says that something is missing.
+- **A dead link says why only to whoever has it**: used, or expired, for 30 days. A guessed link gets neither. After too many wrong passwords the answer says how long to wait.
+- **A browser under a wrong address gets a small page of its own**, and a printed link opens at the server's address in the home network.
+- **One address for the panel**: an old one stops working when a new one is set; the server's address in the home network still opens it.
+- **Not built**: a second step after the password, by the owner's decision.
+- **Not verified**: a real download on Podman and on Docker, real keys of the three providers, and the panel in a browser.
+
 ## 338. Apps thaw with a lease, one live contact per line, codes by address (2026-12-25, amends 85, 100, 319)
 
 These details were decided by the agent and may be revisited.

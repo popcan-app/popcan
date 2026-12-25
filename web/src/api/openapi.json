@@ -608,8 +608,8 @@
             "type": "string"
           },
           "model": {
+            "description": "Without one Popcan chooses from what the provider lists and tries it",
             "maxLength": 128,
-            "minLength": 1,
             "type": "string"
           },
           "name": {
@@ -629,8 +629,7 @@
         },
         "required": [
           "name",
-          "provider",
-          "model"
+          "provider"
         ],
         "type": "object"
       },
@@ -779,9 +778,83 @@
         ],
         "type": "object"
       },
+      "AgreementConsent": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "enum": [
+              "apps",
+              "stash"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "description": "The version the owner has read",
+            "format": "int64",
+            "maximum": 1000000,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "version"
+        ],
+        "type": "object"
+      },
+      "AgreementConsentView": {
+        "additionalProperties": false,
+        "properties": {
+          "acceptedAt": {
+            "description": "When, in Unix seconds",
+            "format": "int64",
+            "type": "integer"
+          },
+          "acceptedVersion": {
+            "description": "The newest version the owner accepted",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "description": "apps: the rules of other people's apps and who answers for agents; stash: what Stash is not safe for",
+            "enum": [
+              "apps",
+              "stash"
+            ],
+            "type": "string"
+          },
+          "pending": {
+            "description": "The owner has not accepted the version in force",
+            "type": "boolean"
+          },
+          "text": {
+            "description": "Id of the text in force; the panel has its words",
+            "type": "string"
+          },
+          "version": {
+            "description": "Version of the text in force",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "text",
+          "pending"
+        ],
+        "type": "object"
+      },
       "AgreementOverview": {
         "additionalProperties": false,
         "properties": {
+          "consents": {
+            "description": "They do not count for pending; the setup asks for them",
+            "items": {
+              "$ref": "#/components/schemas/AgreementConsentView"
+            },
+            "type": "array"
+          },
           "leftover": {
             "description": "The phone's older image still runs the Google services installed there before",
             "type": "boolean"
@@ -799,6 +872,7 @@
         },
         "required": [
           "services",
+          "consents",
           "pending",
           "leftover"
         ],
@@ -884,13 +958,16 @@
               "$ref": "#/components/schemas/AgreementChoice"
             },
             "maxItems": 8,
-            "minItems": 1,
+            "type": "array"
+          },
+          "consents": {
+            "items": {
+              "$ref": "#/components/schemas/AgreementConsent"
+            },
+            "maxItems": 8,
             "type": "array"
           }
         },
-        "required": [
-          "choices"
-        ],
         "type": "object"
       },
       "Alert": {
@@ -4499,6 +4576,22 @@
         ],
         "type": "object"
       },
+      "CheckedOutBody": {
+        "additionalProperties": false,
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "server": {
+            "$ref": "#/components/schemas/Fit",
+            "description": "What the server has for a phone, only for a setup link that works; ask again to check again"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "type": "object"
+      },
       "Cleanup-runRequest": {
         "additionalProperties": false,
         "properties": {
@@ -5884,6 +5977,10 @@
               "stopped"
             ],
             "type": "string"
+          },
+          "download": {
+            "$ref": "#/components/schemas/PhoneDownload",
+            "description": "Only while the phone's Android is not here yet"
           },
           "features": {
             "items": {
@@ -9456,6 +9553,56 @@
         },
         "required": [
           "on"
+        ],
+        "type": "object"
+      },
+      "Fit": {
+        "additionalProperties": false,
+        "properties": {
+          "android": {
+            "description": "The kernel has what Android needs",
+            "type": "boolean"
+          },
+          "cores": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "disk": {
+            "description": "There is space for Android",
+            "type": "boolean"
+          },
+          "engine": {
+            "description": "The container engine answers",
+            "type": "boolean"
+          },
+          "freeMiB": {
+            "description": "Free space on the disk; 0 when it is not known",
+            "format": "int64",
+            "type": "integer"
+          },
+          "memory": {
+            "description": "Android can start with this memory",
+            "type": "boolean"
+          },
+          "memoryMiB": {
+            "description": "0 when it is not known",
+            "format": "int64",
+            "type": "integer"
+          },
+          "ok": {
+            "description": "A phone can run here",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok",
+          "android",
+          "engine",
+          "memory",
+          "disk",
+          "cores",
+          "memoryMiB",
+          "freeMiB"
         ],
         "type": "object"
       },
@@ -15156,6 +15303,62 @@
         ],
         "type": "object"
       },
+      "PhoneDownload": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "description": "What has arrived, of the parts the container engine has named so far",
+            "format": "int64",
+            "type": "integer"
+          },
+          "code": {
+            "description": "Why it failed: the disk is full, or the image did not arrive",
+            "enum": [
+              "space",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "failedAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "movedAt": {
+            "description": "When something last arrived; a slow connection shows by it",
+            "format": "int64",
+            "type": "integer"
+          },
+          "nextTry": {
+            "description": "When Popcan tries again; device-start does so at once. The container engine keeps the parts that are complete",
+            "format": "int64",
+            "type": "integer"
+          },
+          "since": {
+            "description": "When this try began, in Unix seconds",
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "downloading",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "total": {
+            "description": "The size of those parts; it can grow, and is absent until the first is known",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "state",
+          "bytes",
+          "since",
+          "movedAt"
+        ],
+        "type": "object"
+      },
       "PhoneFault": {
         "additionalProperties": false,
         "properties": {
@@ -15168,7 +15371,9 @@
               "refused",
               "memory",
               "exited",
-              "silent"
+              "silent",
+              "download",
+              "space"
             ],
             "type": "string"
           },
@@ -17148,15 +17353,76 @@
         ],
         "type": "object"
       },
-      "Setup-checkResponse": {
+      "Setup-stepRequest": {
         "additionalProperties": false,
         "properties": {
-          "ok": {
+          "answer": {
+            "description": "Only for the step agent, which needs it",
+            "enum": [
+              "anthropic",
+              "openai",
+              "gemini",
+              "compatible",
+              "app",
+              "none"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SetupPhone": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "description": "Why a phone that should be on is not up, as in device-fault; also while it still starts",
+            "type": "string"
+          },
+          "download": {
+            "$ref": "#/components/schemas/PhoneDownload",
+            "description": "As in device-get"
+          },
+          "off": {
+            "description": "Nobody has turned the phone on, or the owner turned it off",
+            "type": "boolean"
+          },
+          "ready": {
+            "description": "The phone runs and answers",
             "type": "boolean"
           }
         },
         "required": [
-          "ok"
+          "ready",
+          "off"
+        ],
+        "type": "object"
+      },
+      "SetupProgress": {
+        "additionalProperties": false,
+        "properties": {
+          "agentReady": {
+            "description": "What the step agent chose is connected, or no agent was chosen",
+            "type": "boolean"
+          },
+          "finished": {
+            "description": "No step is open. The phone does not count",
+            "type": "boolean"
+          },
+          "phone": {
+            "$ref": "#/components/schemas/SetupPhone"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/SetupStepView"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "steps",
+          "finished",
+          "agentReady",
+          "phone"
         ],
         "type": "object"
       },
@@ -17180,6 +17446,47 @@
           "token",
           "name",
           "password"
+        ],
+        "type": "object"
+      },
+      "SetupStepView": {
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "description": "Only of the step agent",
+            "enum": [
+              "anthropic",
+              "openai",
+              "gemini",
+              "compatible",
+              "app",
+              "none"
+            ],
+            "type": "string"
+          },
+          "done": {
+            "description": "False again when a text the owner accepted in this step has changed",
+            "type": "boolean"
+          },
+          "doneAt": {
+            "description": "When the owner last left the step, in Unix seconds",
+            "format": "int64",
+            "type": "integer"
+          },
+          "step": {
+            "enum": [
+              "access",
+              "services",
+              "agent",
+              "allow",
+              "stash"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "step",
+          "done"
         ],
         "type": "object"
       },
@@ -25116,6 +25423,7 @@
         ]
       },
       "post": {
+        "description": "Without a model the provider is asked what the key opens, a model is chosen from its list and tried once: testOk and testError of the answer say how that went. Nothing is stored when the provider refuses the key (422 key-refused), does not answer (502 provider-failed), is busy (429 provider-busy) or lists no model to start with (422 model-needed).",
         "operationId": "agent-connection-create",
         "requestBody": {
           "content": {
@@ -27200,7 +27508,7 @@
             "description": "Error"
           }
         },
-        "summary": "Accept or decline agreements and switch the services (owner only)",
+        "summary": "Accept or decline agreements, switch the services and accept consents, all of it or nothing (owner only)",
         "tags": [
           "Agreements"
         ]
@@ -43257,7 +43565,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Setup-checkResponse"
+                  "$ref": "#/components/schemas/CheckedOutBody"
                 }
               }
             },
@@ -43517,6 +43825,96 @@
         "summary": "Change a setting",
         "tags": [
           "Settings"
+        ]
+      }
+    },
+    "/api/v1/setup": {
+      "get": {
+        "operationId": "setup-progress",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupProgress"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Which steps of the first setup are open, and why the phone is not up (owner only)",
+        "tags": [
+          "Setup"
+        ]
+      }
+    },
+    "/api/v1/setup/steps/{step}": {
+      "put": {
+        "description": "It changes nothing else: what the step chose is stored by the operations for it. A step with a text stays open until agreements-decide has the owner's word for the version in force.",
+        "operationId": "setup-step",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "step",
+            "required": true,
+            "schema": {
+              "enum": [
+                "access",
+                "services",
+                "agent",
+                "allow",
+                "stash"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Setup-stepRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupProgress"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Note that the owner has answered a step of the setup (owner only)",
+        "tags": [
+          "Setup"
         ]
       }
     },

@@ -522,6 +522,8 @@ const FAULTS: Record<NonNullable<PhoneFault["code"]>, MessageKey> = {
   memory: "apps.phone.fault.memory",
   exited: "apps.phone.fault.exited",
   silent: "apps.phone.fault.silent",
+  download: "apps.phone.fault.download",
+  space: "apps.phone.fault.space",
 }
 
 /** Why the phone is not up, in words; nothing while the server knows no reason. */

@@ -12,7 +12,7 @@ import (
 
 func TestSession(t *testing.T) {
 	e := apitest.New(t)
-	session.Register(e.API, e.Auth, nil)
+	session.Register(e.API, e.Auth, nil, nil)
 	e.Start()
 	if c, b := e.Do(http.MethodGet, "/api/v1/session", ""); c != 200 || !strings.Contains(b, `"hasOwner":false`) {
 		t.Fatalf("state: %d %s", c, b)
@@ -40,7 +40,7 @@ func TestSession(t *testing.T) {
 
 func TestOnlyTheOwnerMarksTokens(t *testing.T) {
 	e := apitest.New(t)
-	session.Register(e.API, e.Auth, nil)
+	session.Register(e.API, e.Auth, nil, nil)
 	e.Start()
 	e.Owner()
 	_, b := e.Do(http.MethodPost, "/api/v1/tokens", `{"name":"cron","scopes":["*"],"autonomous":true}`)
@@ -72,7 +72,7 @@ func TestOnlyTheOwnerMarksTokens(t *testing.T) {
 
 func TestOnlyTheOwnerVouchesForCards(t *testing.T) {
 	e := apitest.New(t)
-	session.Register(e.API, e.Auth, nil)
+	session.Register(e.API, e.Auth, nil, nil)
 	e.Start()
 	e.Owner()
 	_, b := e.Do(http.MethodPost, "/api/v1/tokens", `{"name":"chat","scopes":["*"]}`)
@@ -99,7 +99,7 @@ func TestOnlyTheOwnerVouchesForCards(t *testing.T) {
 
 func TestOnlyTheOwnerPicksTheMode(t *testing.T) {
 	e := apitest.New(t)
-	session.Register(e.API, e.Auth, nil)
+	session.Register(e.API, e.Auth, nil, nil)
 	e.Start()
 	e.Owner()
 	own := e.Token

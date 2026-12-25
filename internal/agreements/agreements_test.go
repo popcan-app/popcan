@@ -448,7 +448,7 @@ func TestOnlyTheOwnersSessionDecides(t *testing.T) {
 	if c, _ := a.Do(http.MethodPost, path, strings.ReplaceAll(yes, `"version":1`, `"version":3`)); c != 409 {
 		t.Fatal(c)
 	}
-	if c, b := a.Do(http.MethodPost, path, yes); c != 200 || strings.Contains(b, `"pending":true`) || !strings.Contains(b, `"acceptedVersion":1`) {
+	if c, b := a.Do(http.MethodPost, path, yes); c != 200 || !strings.Contains(b, `"pending":false,"leftover"`) || !strings.Contains(b, `"acceptedVersion":1`) {
 		t.Fatal(c, b)
 	}
 }

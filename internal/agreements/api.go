@@ -25,10 +25,21 @@ type View struct {
 	App             string    `json:"app,omitempty" doc:"Version of the app in the phone's image"`
 }
 
+// ConsentView is a text the owner agrees to that switches nothing.
+type ConsentView struct {
+	ID              ConsentID `json:"id" enum:"apps,stash" doc:"apps: the rules of other people's apps and who answers for agents; stash: what Stash is not safe for"`
+	Version         int       `json:"version" doc:"Version of the text in force"`
+	Text            string    `json:"text" doc:"Id of the text in force; the panel has its words"`
+	Pending         bool      `json:"pending" doc:"The owner has not accepted the version in force"`
+	AcceptedVersion int       `json:"acceptedVersion,omitempty" doc:"The newest version the owner accepted"`
+	AcceptedAt      int64     `json:"acceptedAt,omitempty" doc:"When, in Unix seconds"`
+}
+
 type Overview struct {
-	Services []View `json:"services"`
-	Pending  bool   `json:"pending" doc:"The panel asks before anything else"`
-	Leftover bool   `json:"leftover" doc:"The phone's older image still runs the Google services installed there before"`
+	Services []View        `json:"services"`
+	Consents []ConsentView `json:"consents" doc:"They do not count for pending; the setup asks for them"`
+	Pending  bool          `json:"pending" doc:"The panel asks before anything else"`
+	Leftover bool          `json:"leftover" doc:"The phone's older image still runs the Google services installed there before"`
 }
 
 // Owner is the owner's own session. A token is not, whatever its scopes.
@@ -49,7 +60,14 @@ func (k *Keeper) overview(ctx context.Context) (Overview, error) {
 	if err != nil {
 		return Overview{}, err
 	}
-	out := Overview{Services: []View{}, Leftover: leftover}
+	agreed, err := k.s.Agreed(ctx)
+	if err != nil {
+		return Overview{}, err
+	}
+	out := Overview{Services: []View{}, Consents: []ConsentView{}, Leftover: leftover}
+	for _, a := range agreed {
+		out.Consents = append(out.Consents, ConsentView{ID: a.ID, Version: a.Version, Text: a.Text, Pending: a.Pending(), AcceptedVersion: a.AcceptedV, AcceptedAt: a.AcceptedAt})
+	}
 	for i, st := range list {
 		v := View{
 			Service: st.Service, Version: st.Version, Text: st.Text, On: st.Wanted, Pending: st.Pending(),
@@ -90,10 +108,11 @@ func Register(s *api.Server, k *Keeper) {
 			}
 			return answer(ctx)
 		})
-	api.Register(s, op("agreements-decide", http.MethodPost, "Accept or decline agreements and switch the services (owner only)"),
+	api.Register(s, op("agreements-decide", http.MethodPost, "Accept or decline agreements, switch the services and accept consents, all of it or nothing (owner only)"),
 		func(ctx context.Context, in *struct {
 			Body struct {
-				Choices []Choice `json:"choices" minItems:"1" maxItems:"8"`
+				Choices  []Choice  `json:"choices,omitempty" maxItems:"8"`
+				Consents []Consent `json:"consents,omitempty" maxItems:"8"`
 			}
 		},
 		) (*struct{ Body Overview }, error) {
@@ -101,7 +120,7 @@ func Register(s *api.Server, k *Keeper) {
 			if err != nil {
 				return nil, err
 			}
-			if err := k.s.Decide(ctx, actor, in.Body.Choices); err != nil {
+			if err := k.s.Decide(ctx, actor, in.Body.Choices, in.Body.Consents...); err != nil {
 				return nil, apiErr(err)
 			}
 			return answer(ctx)

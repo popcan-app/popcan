@@ -174,7 +174,7 @@ func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logg
 	a.API.SetLogger(log)
 	a.Auth.OnEnd(a.API.Recheck)
 	a.background(ctx, func(ctx context.Context) { a.API.Watch(ctx, sessionLook) })
-	session.Register(a.API, a.Auth, a.setUpAt)
+	session.Register(a.API, a.Auth, a.setUpAt, a.serverFit)
 	settingsapi.Register(a.API, a.Settings, a.recentOwner)
 	a.wireReach()
 	a.Shell = shell.New(cfg.DataDir, Version, func(ctx context.Context) string { return a.Settings.Get(ctx, "server.name") })

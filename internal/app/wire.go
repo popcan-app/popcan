@@ -67,6 +67,7 @@ func (a *App) wire(ctx context.Context) error {
 	if err := a.wireAgent(ctx); err != nil {
 		return err
 	}
+	a.wireSetup()
 	a.startWorkspaces(ctx)
 	a.startServices(ctx)
 	a.startHousekeeping(ctx)

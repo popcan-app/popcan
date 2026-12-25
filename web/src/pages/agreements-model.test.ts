@@ -29,13 +29,15 @@ const view = (over: Partial<AgreementView> = {}): AgreementView => ({
 const store = view({ service: "store", text: "storeV1" })
 
 test("the gate marks both on and takes a switched off one as an answer", () => {
-  const list = asked({ services: [view(), store], pending: true, leftover: false })
+  const list = asked({ services: [view(), store], consents: [], pending: true, leftover: false })
   expect(choices(list, new Set())).toEqual([
     { service: "microg", on: true, version: 1 },
     { service: "store", on: true, version: 1 },
   ])
   expect(choices(list, new Set(["microg"]))[0]).toEqual({ service: "microg", on: false })
-  expect(asked({ services: [view({ pending: false }), store], pending: true, leftover: false })).toEqual([store])
+  expect(asked({ services: [view({ pending: false }), store], consents: [], pending: true, leftover: false })).toEqual([
+    store,
+  ])
   expect(isAgain(list)).toBe(false)
   expect(isAgain([view({ version: 2, acceptedVersion: 1 })])).toBe(true)
 })
@@ -47,7 +49,7 @@ test("nothing is accepted without its words", () => {
   }
   expect(isStale([view(), store])).toBe(false)
   const go = readFileSync(new URL("../../../internal/agreements/agreements.go", import.meta.url), "utf8")
-  const named = [...go.matchAll(/Text: "(\w+)"/g)].map((m) => m[1] ?? "")
+  const named = [...go.matchAll(/{Service: .*Text: "(\w+)"/g)].map((m) => m[1] ?? "")
   expect(named.length).toBe(2)
   for (const text of named) expect(textOf({ text })).toBeDefined()
   expect(mustRead(view({ version: 2, acceptedVersion: 1 }))).toBe(true)

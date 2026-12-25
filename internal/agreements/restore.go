@@ -34,10 +34,10 @@ func SaveAnswers(ctx context.Context, database, file string) error {
 	defer func() { _ = conn.Close() }()
 	q := db.New(conn)
 	var a Answers
-	if a.Choices, err = q.AgreementChoices(ctx); err != nil || len(a.Choices) == 0 {
+	if a.Choices, err = q.AgreementChoices(ctx); err != nil {
 		return nil
 	}
-	if a.Acceptances, err = q.AgreementAcceptances(ctx); err != nil {
+	if a.Acceptances, err = q.AgreementAcceptances(ctx); err != nil || len(a.Choices)+len(a.Acceptances) == 0 {
 		return nil
 	}
 	b, err := json.Marshal(a)

@@ -14,7 +14,7 @@ import (
 func TestDeadLinksAndRefusalsHaveCodes(t *testing.T) {
 	t.Parallel()
 	e := apitest.New(t)
-	session.Register(e.API, e.Auth, nil)
+	session.Register(e.API, e.Auth, nil, nil)
 	e.Start()
 	old, err := e.Auth.NewSetupToken(t.Context(), auth.PurposeSetup, -time.Minute)
 	if err != nil {

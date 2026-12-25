@@ -1103,6 +1103,12 @@ type Setting struct {
 	UpdatedAt int64
 }
 
+type SetupStep struct {
+	Step   string
+	Answer string
+	DoneAt int64
+}
+
 type SetupToken struct {
 	TokenHash string
 	Purpose   string

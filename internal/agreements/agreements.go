@@ -34,6 +34,26 @@ var current = []Agreement{
 	{Service: Store, Version: 1, Text: "storeV1", Packages: []string{deviceapi.PackageStore}},
 }
 
+// ConsentID names a text the owner agrees to that turns nothing on: the rules of other people's apps, and what Stash is not safe for.
+type ConsentID string
+
+const (
+	Apps  ConsentID = "apps"
+	Stash ConsentID = "stash"
+)
+
+// ConsentText follows the rule of Agreement: another meaning is a new Version and a new Text.
+type ConsentText struct {
+	ID      ConsentID
+	Version int
+	Text    string
+}
+
+var consents = []ConsentText{
+	{ID: Apps, Version: 1, Text: "appsV1"},
+	{ID: Stash, Version: 1, Text: "stashV1"},
+}
+
 func Current() []Agreement { return slices.Clone(current) }
 
 var (
@@ -49,6 +69,21 @@ type Choice struct {
 	On      bool      `json:"on"`
 	Version int       `json:"version,omitempty" minimum:"0" maximum:"1000000" doc:"The version the owner has read; needed to turn a service on"`
 }
+
+type Consent struct {
+	ID      ConsentID `json:"id" enum:"apps,stash"`
+	Version int       `json:"version" minimum:"1" maximum:"1000000" doc:"The version the owner has read"`
+}
+
+// Agreed is what the owner said about one consent.
+type Agreed struct {
+	ConsentText
+	AcceptedV  int
+	AcceptedAt int64
+}
+
+// Pending: never accepted, or only another version than the one in force.
+func (a Agreed) Pending() bool { return a.AcceptedV != a.Version }
 
 // Standing is what the owner said about one service.
 type Standing struct {
@@ -70,6 +105,7 @@ type Options struct {
 	Store      *store.Store
 	Now        func() time.Time
 	Agreements []Agreement
+	Consents   []ConsentText
 }
 
 type Service struct {
@@ -84,6 +120,9 @@ func New(o Options) *Service {
 	}
 	if o.Agreements == nil {
 		o.Agreements = Current()
+	}
+	if o.Consents == nil {
+		o.Consents = slices.Clone(consents)
 	}
 	return &Service{o: o}
 }
@@ -111,21 +150,38 @@ func (s *Service) standings(ctx context.Context, q *db.Queries) ([]Standing, err
 	out := make([]Standing, 0, len(s.o.Agreements))
 	for _, a := range s.o.Agreements {
 		st := Standing{Agreement: a}
-		for _, r := range accepted {
-			if r.Service != string(a.Service) {
-				continue
-			}
-			if st.AcceptedV == 0 {
-				st.AcceptedV, st.AcceptedAt = int(r.Version), r.AcceptedAt
-			}
-			if r.Version == int64(a.Version) {
-				st.inForce, st.AcceptedV, st.AcceptedAt = true, a.Version, r.AcceptedAt
-			}
-		}
+		st.AcceptedV, st.AcceptedAt = lastAccepted(accepted, string(a.Service), a.Version)
+		st.inForce = st.AcceptedV == a.Version
 		if i := slices.IndexFunc(choices, func(c db.AgreementChoice) bool { return c.Service == string(a.Service) }); i >= 0 {
 			st.Decided, st.Wanted = true, choices[i].Wanted == 1
 		}
 		out = append(out, st)
+	}
+	return out, nil
+}
+
+// lastAccepted is the version in force when the owner accepted it, else the newest accepted one.
+func lastAccepted(rows []db.AgreementAcceptance, id string, version int) (v int, at int64) {
+	for _, r := range rows {
+		if r.Service == id && (v == 0 || r.Version == int64(version)) {
+			v, at = int(r.Version), r.AcceptedAt
+		}
+	}
+	return v, at
+}
+
+func (s *Service) Agreed(ctx context.Context) ([]Agreed, error) { return s.agreed(ctx, s.o.Store.Q) }
+
+func (s *Service) agreed(ctx context.Context, q *db.Queries) ([]Agreed, error) {
+	rows, err := q.AgreementAcceptances(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Agreed, 0, len(s.o.Consents))
+	for _, c := range s.o.Consents {
+		a := Agreed{ConsentText: c}
+		a.AcceptedV, a.AcceptedAt = lastAccepted(rows, string(c.ID), c.Version)
+		out = append(out, a)
 	}
 	return out, nil
 }
@@ -159,8 +215,8 @@ func (s *Service) Owns(pkg string) (ServiceID, bool) {
 }
 
 // Decide stores the owner's word, all of it or nothing. Only the API calls it, after it saw the owner's own session.
-func (s *Service) Decide(ctx context.Context, actor string, choices []Choice) error {
-	if len(choices) == 0 || len(choices) > len(s.o.Agreements) {
+func (s *Service) Decide(ctx context.Context, actor string, choices []Choice, accept ...Consent) error {
+	if len(choices)+len(accept) == 0 || len(choices) > len(s.o.Agreements) || len(accept) > len(s.o.Consents) {
 		return ErrInvalid
 	}
 	seen := map[ServiceID]bool{}
@@ -189,9 +245,9 @@ func (s *Service) Decide(ctx context.Context, actor string, choices []Choice) er
 				return err
 			}
 		}
-		return nil
+		return s.accept(ctx, q, actor, accept, now)
 	})
-	if err != nil {
+	if err != nil || len(choices) == 0 {
 		return err
 	}
 	s.mu.Lock()
@@ -199,6 +255,35 @@ func (s *Service) Decide(ctx context.Context, actor string, choices []Choice) er
 	s.mu.Unlock()
 	for _, f := range after {
 		f()
+	}
+	return nil
+}
+
+func (s *Service) accept(ctx context.Context, q *db.Queries, actor string, accept []Consent, now int64) error {
+	list, err := s.agreed(ctx, q)
+	if err != nil {
+		return err
+	}
+	for _, c := range accept {
+		i := slices.IndexFunc(list, func(a Agreed) bool { return a.ID == c.ID })
+		if i < 0 {
+			return ErrInvalid
+		}
+		a := &list[i]
+		if c.Version != a.Version {
+			return ErrVersion
+		}
+		if !a.Pending() {
+			continue
+		}
+		id, err := q.AddAuditID(ctx, db.AddAuditIDParams{At: now, Actor: actor, Action: "consent-accepted.v" + strconv.Itoa(a.Version), Target: string(a.ID), Detail: "200"})
+		if err != nil {
+			return err
+		}
+		if err := q.AgreementAccept(ctx, db.AgreementAcceptParams{Service: string(a.ID), Version: int64(a.Version), Text: a.Text, AcceptedAt: now, AuditID: id}); err != nil {
+			return err
+		}
+		a.AcceptedV = a.Version
 	}
 	return nil
 }

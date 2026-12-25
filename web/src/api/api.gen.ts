@@ -166,7 +166,8 @@ export type AgentConnectionCreateRequest = {
   apiKey?: string
   /** Needed for compatible; the only way to reach an address on the home network */
   baseUrl?: string
-  model: string
+  /** Without one Popcan chooses from what the provider lists and tries it */
+  model?: string
   name: string
   provider: "anthropic" | "openai" | "compatible" | "gemini"
 }
@@ -210,7 +211,30 @@ export type AgreementChoice = {
   version?: number
 }
 
+export type AgreementConsent = {
+  id: "apps" | "stash"
+  /** The version the owner has read */
+  version: number
+}
+
+export type AgreementConsentView = {
+  /** When, in Unix seconds */
+  acceptedAt?: number
+  /** The newest version the owner accepted */
+  acceptedVersion?: number
+  /** apps: the rules of other people's apps and who answers for agents; stash: what Stash is not safe for */
+  id: "apps" | "stash"
+  /** The owner has not accepted the version in force */
+  pending: boolean
+  /** Id of the text in force; the panel has its words */
+  text: string
+  /** Version of the text in force */
+  version: number
+}
+
 export type AgreementOverview = {
+  /** They do not count for pending; the setup asks for them */
+  consents: AgreementConsentView[]
   /** The phone's older image still runs the Google services installed there before */
   leftover: boolean
   /** The panel asks before anything else */
@@ -241,7 +265,8 @@ export type AgreementView = {
 }
 
 export type AgreementsDecideRequest = {
-  choices: AgreementChoice[]
+  choices?: AgreementChoice[]
+  consents?: AgreementConsent[]
 }
 
 export type Alert = {
@@ -1225,6 +1250,12 @@ export type CheckOut = {
   problems: CodeProblem[]
 }
 
+export type CheckedOutBody = {
+  ok: boolean
+  /** What the server has for a phone, only for a setup link that works; ask again to check again */
+  server?: Fit
+}
+
 export type CleanupRunRequest = {
   items: string[]
 }
@@ -1570,6 +1601,8 @@ export type Device = {
   connected: boolean
   created: string
   desired: "running" | "stopped"
+  /** Only while the phone's Android is not here yet */
+  download?: PhoneDownload
   features: string[]
   /** The phone kept stopping by itself, and Popcan no longer starts it */
   gaveUp?: boolean
@@ -2525,6 +2558,24 @@ export type Filter = {
   on: "notification" | "mail" | "sms" | "call" | "app-updated"
   /** Text the subject, title or message has, without regard to case */
   words?: string[]
+}
+
+export type Fit = {
+  /** The kernel has what Android needs */
+  android: boolean
+  cores: number
+  /** There is space for Android */
+  disk: boolean
+  /** The container engine answers */
+  engine: boolean
+  /** Free space on the disk; 0 when it is not known */
+  freeMiB: number
+  /** Android can start with this memory */
+  memory: boolean
+  /** 0 when it is not known */
+  memoryMiB: number
+  /** A phone can run here */
+  ok: boolean
 }
 
 export type FixesOutBody = {
@@ -4079,9 +4130,26 @@ export type PhoneCalendars = {
   readAt?: number
 }
 
+export type PhoneDownload = {
+  /** What has arrived, of the parts the container engine has named so far */
+  bytes: number
+  /** Why it failed: the disk is full, or the image did not arrive */
+  code?: "space" | "failed"
+  failedAt?: number
+  /** When something last arrived; a slow connection shows by it */
+  movedAt: number
+  /** When Popcan tries again; device-start does so at once. The container engine keeps the parts that are complete */
+  nextTry?: number
+  /** When this try began, in Unix seconds */
+  since: number
+  state: "downloading" | "failed"
+  /** The size of those parts; it can grow, and is absent until the first is known */
+  total?: number
+}
+
 export type PhoneFault = {
   /** Absent while the phone is up, at work or turned off by the owner */
-  code?: "host" | "shared" | "engine" | "refused" | "memory" | "exited" | "silent"
+  code?: "host" | "shared" | "engine" | "refused" | "memory" | "exited" | "silent" | "download" | "space"
   /** The exit code of the phone's container */
   exit?: number
   /** The last lines the phone's container wrote */
@@ -4627,14 +4695,45 @@ export type SetupCheckRequest = {
   token: string
 }
 
-export type SetupCheckResponse = {
-  ok: boolean
+export type SetupStepRequest = {
+  /** Only for the step agent, which needs it */
+  answer?: "anthropic" | "openai" | "gemini" | "compatible" | "app" | "none"
+}
+
+export type SetupPhone = {
+  /** Why a phone that should be on is not up, as in device-fault; also while it still starts */
+  code?: string
+  /** As in device-get */
+  download?: PhoneDownload
+  /** Nobody has turned the phone on, or the owner turned it off */
+  off: boolean
+  /** The phone runs and answers */
+  ready: boolean
+}
+
+export type SetupProgress = {
+  /** What the step agent chose is connected, or no agent was chosen */
+  agentReady: boolean
+  /** No step is open. The phone does not count */
+  finished: boolean
+  phone: SetupPhone
+  steps: SetupStepView[]
 }
 
 export type SetupRequest = {
   name: string
   password: string
   token: string
+}
+
+export type SetupStepView = {
+  /** Only of the step agent */
+  answer?: "anthropic" | "openai" | "gemini" | "compatible" | "app" | "none"
+  /** False again when a text the owner accepted in this step has changed */
+  done: boolean
+  /** When the owner last left the step, in Unix seconds */
+  doneAt?: number
+  step: "access" | "services" | "agent" | "allow" | "stash"
 }
 
 export type Shape = {
@@ -6702,7 +6801,7 @@ export function agentdataUpload(params: { name?: string } = {}, options?: Reques
   return request<FileInfo>("PUT", `/api/v1/agentdata/upload`, { "name": params.name }, undefined, options)
 }
 
-/** Accept or decline agreements and switch the services (owner only) */
+/** Accept or decline agreements, switch the services and accept consents, all of it or nothing (owner only) */
 export function agreementsDecide(body: AgreementsDecideRequest, options?: RequestOptions): Promise<AgreementOverview> {
   return request<AgreementOverview>("POST", `/api/v1/agreements`, undefined, body, options)
 }
@@ -8358,8 +8457,18 @@ export function setup(body: SetupRequest, options?: RequestOptions): Promise<Coo
 }
 
 /** Check a setup or recovery link */
-export function setupCheck(body: SetupCheckRequest, options?: RequestOptions): Promise<SetupCheckResponse> {
-  return request<SetupCheckResponse>("POST", `/api/v1/session/setup/check`, undefined, body, options)
+export function setupCheck(body: SetupCheckRequest, options?: RequestOptions): Promise<CheckedOutBody> {
+  return request<CheckedOutBody>("POST", `/api/v1/session/setup/check`, undefined, body, options)
+}
+
+/** Which steps of the first setup are open, and why the phone is not up (owner only) */
+export function setupProgress(options?: RequestOptions): Promise<SetupProgress> {
+  return request<SetupProgress>("GET", `/api/v1/setup`, undefined, undefined, options)
+}
+
+/** Note that the owner has answered a step of the setup (owner only) */
+export function setupStep(params: { step: "access" | "services" | "agent" | "allow" | "stash" }, body: SetupStepRequest, options?: RequestOptions): Promise<SetupProgress> {
+  return request<SetupProgress>("PUT", `/api/v1/setup/steps/${encodeURIComponent(String(params.step))}`, undefined, body, options)
 }
 
 /** Make another link to a published page (owner only) */
