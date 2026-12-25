@@ -98,3 +98,34 @@ func TestAPhoneThatIsUpHasNoFault(t *testing.T) {
 		t.Fatalf("%+v %v", f, err)
 	}
 }
+
+type hanging struct{ *fake.Provider }
+
+func (hanging) Fault(ctx context.Context, _ string) (devices.Fault, error) {
+	<-ctx.Done()
+	return devices.Fault{}, ctx.Err()
+}
+
+func TestAnEngineThatHangsIsTheReason(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	st, err := store.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	p := hanging{fake.New(time.Now)}
+	t.Cleanup(func() { _ = p.Close() })
+	m := New(Options{Provider: p, Queries: st.Q})
+	t.Cleanup(func() { _ = m.Close() })
+	m.faultWait = time.Millisecond
+	if _, err := m.EnsurePhone(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.setDesired(ctx, desiredRunning); err != nil {
+		t.Fatal(err)
+	}
+	if f, err := m.Fault(ctx); err != nil || f.Code != "engine" {
+		t.Fatalf("%+v %v", f, err)
+	}
+}

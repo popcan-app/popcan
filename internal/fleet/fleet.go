@@ -90,28 +90,29 @@ type Manager struct {
 	// read is when cache was last filled from the provider.
 	read time.Time
 
-	act      sync.Mutex
-	activity map[string]activity
-	updating sync.Map
-	job      sync.Mutex
-	sidecars sync.Map
-	ops      sync.Map
-	revived  map[string]revival
-	checked  map[string]revival
-	finished revival
-	downs    []time.Time
-	gaveUp   bool
-	onGaveUp func()
-	startErr error
-	reviving sync.WaitGroup
-	free     func() (int64, error)
-	work     *PhoneWork
-	lastWork *PhoneWorkEnd
-	life     context.Context //nolint:containedctx // it ends the work of the background when the manager closes
-	stopJobs context.CancelFunc
-	jobs     sync.WaitGroup
-	ensureMu sync.Mutex
-	resumed  atomic.Bool
+	act       sync.Mutex
+	activity  map[string]activity
+	updating  sync.Map
+	job       sync.Mutex
+	sidecars  sync.Map
+	ops       sync.Map
+	revived   map[string]revival
+	checked   map[string]revival
+	finished  revival
+	downs     []time.Time
+	gaveUp    bool
+	onGaveUp  func()
+	startErr  error
+	faultWait time.Duration
+	reviving  sync.WaitGroup
+	free      func() (int64, error)
+	work      *PhoneWork
+	lastWork  *PhoneWorkEnd
+	life      context.Context //nolint:containedctx // it ends the work of the background when the manager closes
+	stopJobs  context.CancelFunc
+	jobs      sync.WaitGroup
+	ensureMu  sync.Mutex
+	resumed   atomic.Bool
 	// unchecked is true after a failed check of the boot, which resume reads and writes under the phone's lock.
 	unchecked bool
 }
@@ -139,7 +140,7 @@ func New(o Options) *Manager {
 		o.Pool.EventsBuf = 64
 	}
 	life, stop := context.WithCancel(context.Background())
-	return &Manager{life: life, stopJobs: stop, free: o.Free, onGaveUp: o.GaveUp, p: o.Provider, q: o.Queries, now: o.Now, rnd: o.Rand, log: o.Log, dial: o.Dial, lim: o.Pool, tick: 10 * time.Second, conns: map[string]*conn{}, cache: map[string]devices.Device{}, activity: map[string]activity{}, revived: map[string]revival{}, checked: map[string]revival{}}
+	return &Manager{life: life, stopJobs: stop, free: o.Free, onGaveUp: o.GaveUp, p: o.Provider, q: o.Queries, now: o.Now, rnd: o.Rand, log: o.Log, dial: o.Dial, lim: o.Pool, tick: 10 * time.Second, faultWait: faultWait, conns: map[string]*conn{}, cache: map[string]devices.Device{}, activity: map[string]activity{}, revived: map[string]revival{}, checked: map[string]revival{}}
 }
 
 func (m *Manager) newToken() (string, error) {

@@ -4,9 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/devices"
 )
+
+const faultWait = 5 * time.Second
 
 // PhoneFault says why a phone the owner wants on is not up.
 type PhoneFault struct {
@@ -31,7 +34,9 @@ func (m *Manager) Fault(ctx context.Context) (PhoneFault, error) {
 	m.mu.Unlock()
 	var f devices.Fault
 	if p, ok := m.p.(devices.FaultReader); ok {
-		switch f, err = p.Fault(ctx, PhoneID); {
+		asked, cancel := context.WithTimeout(ctx, m.faultWait)
+		defer cancel()
+		switch f, err = p.Fault(asked, PhoneID); {
 		case errors.Is(err, devices.ErrNotFound) && failed == nil:
 			return out, nil
 		case errors.Is(err, devices.ErrNotFound):
