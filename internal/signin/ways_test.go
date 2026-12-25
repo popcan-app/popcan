@@ -105,3 +105,51 @@ func TestASignInIsDeclinedInTheInbox(t *testing.T) {
 		t.Fatalf("%+v", it)
 	}
 }
+
+func TestTheOwnerTypesItAfterAll(t *testing.T) {
+	for name, save := range map[string]bool{"once": false, "kept": true} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			ctx := t.Context()
+			tk := e.ask(t, agentA, "password")
+			if _, err := e.Answer(ctx, tk.ID, tk.nonce, Answer{OnPhone: true}); err != nil {
+				t.Fatal(err)
+			}
+			done, err := e.Answer(ctx, tk.ID, tk.nonce, Answer{Values: map[string]string{"password": marked}, Save: save})
+			if err != nil || done.ByOwner || (e.stash.Count(ctx) == 1) != save {
+				t.Fatalf("%+v %v", done, err)
+			}
+			if _, err := e.Fill(ctx, agentA, done.Reference, "password", nil, nil); err != nil || len(e.phone.typed) != 1 {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestSigningInOnThePhoneLetsTheAgentUseNothingElse(t *testing.T) {
+	e := newEnv(t)
+	ctx := t.Context()
+	tk := e.ask(t, agentA, "password")
+	if _, err := e.Answer(ctx, tk.ID, tk.nonce, Answer{SignedIn: true}); err != nil {
+		t.Fatal(err)
+	}
+	if e.agreed(ctx, tk, e.clock.now()) {
+		t.Error("it counts as a yes to the saved sign-in")
+	}
+	if _, err := e.Approved(ctx, agentA, tk.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("it lets the agent wait for a call: %v", err)
+	}
+}
+
+func TestAnUnusedTypedSignInLeavesTheMemory(t *testing.T) {
+	e := newEnv(t)
+	tk := e.ask(t, agentA, "password")
+	if _, err := e.Answer(t.Context(), tk.ID, tk.nonce, Answer{Values: map[string]string{"password": marked}}); err != nil {
+		t.Fatal(err)
+	}
+	e.clock.add(OnceTTL)
+	e.Sweep(t.Context())
+	if len(e.codes) != 0 {
+		t.Fatal("it is still there")
+	}
+}

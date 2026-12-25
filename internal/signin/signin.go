@@ -980,7 +980,7 @@ func (s *Service) Approved(ctx context.Context, c Caller, id string) (Ticket, er
 		return Ticket{}, err
 	}
 	typed, _ := split(t.Asked)
-	if t.Status != StatusAnswered || len(typed) == 0 || s.d.Now().Sub(time.Unix(t.closedAt, 0)) > ApprovedTTL {
+	if t.Status != StatusAnswered || t.ByOwner || len(typed) == 0 || s.d.Now().Sub(time.Unix(t.closedAt, 0)) > ApprovedTTL {
 		return Ticket{}, ErrNotFound
 	}
 	return t, nil
@@ -1002,7 +1002,7 @@ func (s *Service) Wait(ctx context.Context, c Caller, id string, limit time.Dura
 		if err != nil {
 			return Ticket{}, err
 		}
-		if t.Status == StatusPending && slices.Equal(t.Asked, []string{KindCode}) && c.Code != nil && (s.level(ctx, c) == agentpolicy.Go || s.agreed(ctx, t, s.d.Now())) {
+		if t.Status == StatusPending && !t.ByOwner && slices.Equal(t.Asked, []string{KindCode}) && c.Code != nil && (s.level(ctx, c) == agentpolicy.Go || s.agreed(ctx, t, s.d.Now())) {
 			if v := textcap.Line(c.Code(ctx, t.App, t.Site), 64); v != "" {
 				if t, err = s.close(inbox.In(ctx, inbox.InCode), t, map[string]string{KindCode: v}, "", false, StatusAnswered); err != nil && !errors.Is(err, ErrClosed) {
 					return Ticket{}, err
@@ -1075,6 +1075,7 @@ func (s *Service) Answer(ctx context.Context, id, nonce string, a Answer) (Ticke
 		t.ByOwner = true
 		return s.close(ctx, t, nil, "", false, StatusAnswered)
 	}
+	t.ByOwner = false
 	if a.Saved != "" {
 		if !slices.ContainsFunc(s.offers(ctx, t), func(b vault.BoundLogin) bool { return b.ID == a.Saved }) {
 			return Ticket{}, ErrInvalid
@@ -1157,8 +1158,8 @@ func (s *Service) close(ctx context.Context, t Ticket, values map[string]string,
 		if n != 1 {
 			return ErrClosed
 		}
-		if t.ByOwner && status == StatusAnswered {
-			if err := q.SignInOwnDone(ctx, t.ID); err != nil {
+		if status == StatusAnswered {
+			if err := q.SignInOwnDone(ctx, db.SignInOwnDoneParams{ByOwner: b2i(t.ByOwner), ID: t.ID}); err != nil {
 				return err
 			}
 		}
@@ -1287,6 +1288,9 @@ func (s *Service) Sweep(ctx context.Context) {
 		}
 	}
 	_ = s.d.Q.SignInPrune(ctx, now.Add(-MaskTTL).Unix())
+	s.mu.Lock()
+	maps.DeleteFunc(s.codes, func(_ string, h heldCode) bool { return !h.until.After(now) })
+	s.mu.Unlock()
 	s.d.Mask.mu.Lock()
 	s.d.Mask.sweep()
 	s.d.Mask.mu.Unlock()

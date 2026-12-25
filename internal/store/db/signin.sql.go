@@ -135,7 +135,7 @@ func (q *Queries) SignInAfter(ctx context.Context, arg SignInAfterParams) (Signi
 
 const signInAgreed = `-- name: SignInAgreed :one
 SELECT COUNT(*) FROM signin_requests WHERE caller = ?1 AND chat = ?2 AND app = ?3 AND site = ?4
-AND status = 'answered' AND asked != '[]' AND asked != 'null' AND closed_at > ?5
+AND status = 'answered' AND by_owner = 0 AND asked != '[]' AND asked != 'null' AND closed_at > ?5
 `
 
 type SignInAgreedParams struct {
@@ -514,11 +514,16 @@ func (q *Queries) SignInOverdue(ctx context.Context, expiresAt int64) ([]string,
 }
 
 const signInOwnDone = `-- name: SignInOwnDone :exec
-UPDATE signin_requests SET by_owner = 1 WHERE id = ?
+UPDATE signin_requests SET by_owner = ? WHERE id = ?
 `
 
-func (q *Queries) SignInOwnDone(ctx context.Context, id string) error {
-	_, err := q.db.ExecContext(ctx, signInOwnDone, id)
+type SignInOwnDoneParams struct {
+	ByOwner int64
+	ID      string
+}
+
+func (q *Queries) SignInOwnDone(ctx context.Context, arg SignInOwnDoneParams) error {
+	_, err := q.db.ExecContext(ctx, signInOwnDone, arg.ByOwner, arg.ID)
 	return err
 }
 
