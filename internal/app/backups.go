@@ -10,6 +10,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/backup"
 	"github.com/popcan-app/popcan/internal/backup/engine"
 	"github.com/popcan-app/popcan/internal/backup/engine/restic"
@@ -93,7 +94,7 @@ func (a *App) wireBackups(ctx context.Context, now func() time.Time) error {
 		eng, sweep = restic.New(runner), runner.Sweep
 	}
 	own := svc.Own(backup.Options{
-		Engine: eng, Sweep: sweep, Places: book, Version: Version, Log: a.Log, Opens: opensStash, Tell: a.tellBackup, Failed: failed, Finished: finished,
+		Engine: eng, Sweep: sweep, Places: book, Version: Version, Log: a.Log, Opens: opensStash, Tell: a.tellBackup, Failed: failed, Finished: finished, About: a.aboutServer,
 	})
 	a.Surfaces.Own = own
 	own.SetWeekly(a.weeklyTry)
@@ -110,7 +111,21 @@ func (a *App) wireBackups(ctx context.Context, now func() time.Time) error {
 	}
 	backup.Register(a.API, own, a.Auth, window)
 	backup.RegisterOwn(a.API, own, a.Auth, window, now)
+	backup.RegisterArrival(a.API, own, backup.ArrivalOptions{
+		Check: func(ctx context.Context, token string) error {
+			return a.Auth.CheckSetupToken(ctx, auth.PurposeSetup, token)
+		},
+		CanRestart: a.restartable, Restart: a.restart,
+	})
+	a.stopArrival = own.StopArrival
 	return nil
+}
+
+func (a *App) aboutServer(ctx context.Context) (owner, address string) {
+	if st, err := a.Auth.State(ctx); err == nil {
+		owner = st.Name
+	}
+	return owner, a.origin(ctx)
 }
 
 func opensStash(ctx context.Context, conn *sql.DB, keyFile string) error {

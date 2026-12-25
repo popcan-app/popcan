@@ -206,18 +206,25 @@ func (p *Popcan) copyFirst(ctx context.Context, size int64) (id string, skipped 
 
 // fetch restores beside the staging, looks at what came, and only then lets it wait for the restart.
 func (p *Popcan) fetch(ctx context.Context, row *db.BackupArea, it db.BackupItem, spot db.BackupSpotsOfRow) error {
+	p.doing(BackupWork{Kind: "restore", Backup: it.ID, Place: spot.Place})
+	return p.unpack(ctx, it.ID, func(dir string, said func(engine.Progress)) error {
+		return p.with(ctx, row, false, func(a engine.Area) error {
+			return p.eng.Restore(ctx, a, spot.Snapshot, "", engine.Target{Folder: dir}, said)
+		})
+	}, nil)
+}
+
+// unpack lets get write a backup into a folder. last runs when all is well and nothing waits yet.
+func (p *Popcan) unpack(ctx context.Context, id string, get func(dir string, said func(engine.Progress)) error, last func(dir string) error) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	said := p.restoreStep("read")
-	p.doing(BackupWork{Kind: "restore", Backup: it.ID, Place: spot.Place})
 	dir := p.at(dirPart)
 	if err := os.RemoveAll(dir); err != nil {
 		return err
 	}
-	if err := p.with(ctx, row, false, func(a engine.Area) error {
-		return p.eng.Restore(ctx, a, spot.Snapshot, "", engine.Target{Folder: dir}, said)
-	}); err != nil {
+	if err := get(dir, said); err != nil {
 		return err
 	}
 	p.step("restored")
@@ -226,7 +233,7 @@ func (p *Popcan) fetch(ctx context.Context, row *db.BackupArea, it db.BackupItem
 	switch {
 	case err != nil:
 		return err
-	case m.ID != it.ID:
+	case m.ID != id:
 		return ErrArchive
 	}
 	if err := fits(ctx, filepath.Join(dir, nameDB)); err != nil {
@@ -249,7 +256,12 @@ func (p *Popcan) fetch(ctx context.Context, row *db.BackupArea, it db.BackupItem
 		return err
 	}
 	p.step("placed")
-	if err := p.s.pending(it.ID); err != nil {
+	if last != nil {
+		if err := last(p.s.staging()); err != nil {
+			return errors.Join(err, p.clearStaging())
+		}
+	}
+	if err := p.s.pending(id); err != nil {
 		return errors.Join(err, p.clearStaging())
 	}
 	p.step("pending")

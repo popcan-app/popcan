@@ -23,6 +23,8 @@ const (
 	dirStage   = "stage"
 	dirTrial   = "trial"
 	dirPart    = "restore.part"
+	dirMove    = "move"
+	dirArrival = "arrival"
 
 	restFirst = 5 * time.Minute
 	restMost  = 6 * time.Hour
@@ -53,6 +55,8 @@ type Options struct {
 	Sweep   func(context.Context) error
 	Places  *places.Book
 	Version string
+	// About answers the name of the owner and the address of this server, for its backups.
+	About func(context.Context) (owner, address string)
 	// Opens says whether a Stash key opens what is in a database.
 	Opens    func(ctx context.Context, conn *sql.DB, keyFile string) error
 	Tell     func(context.Context, Notice)
@@ -89,6 +93,8 @@ type Popcan struct {
 	last      *ownLast
 	rests     map[string]rest
 	ph        phoneState
+	move      move
+	arrival   arrival
 }
 
 type rest struct {
@@ -210,6 +216,9 @@ func (p *Popcan) prepare(ctx context.Context) error {
 		}
 	}
 	p.step("swept")
+	if err := p.sweepMoves(ctx); err != nil {
+		return err
+	}
 	if err := errors.Join(os.RemoveAll(p.at(dirBackups, dirStage)), os.RemoveAll(p.at(dirBackups, dirTrial)), os.RemoveAll(p.at(dirPart))); err != nil {
 		return err
 	}
@@ -335,6 +344,7 @@ func (p *Popcan) tick(ctx context.Context) {
 			p.o.Log.WarnContext(ctx, "copies of the phone that nothing needs stay", "err", err)
 		}
 	}
+	p.dropOldMove()
 	p.pump(ctx)
 }
 

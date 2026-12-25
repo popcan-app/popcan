@@ -66,7 +66,7 @@ func TestAStepIsOpenUntilItIsAnsweredAndAgreed(t *testing.T) {
 	if got := e.open(t); !slices.Equal(got, Steps) {
 		t.Fatal(got)
 	}
-	for step, answer := range map[Step]string{Access: "", Services: "", Agent: "openai", Allow: "", Stash: ""} {
+	for step, answer := range map[Step]string{Access: "", Services: "", Backups: "", Agent: "openai", Allow: "", Stash: ""} {
 		if err := e.s.Leave(ctx, step, answer); err != nil {
 			t.Fatal(step, err)
 		}

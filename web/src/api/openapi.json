@@ -2671,6 +2671,234 @@
         ],
         "type": "object"
       },
+      "ArrivalChoice": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "maxLength": 40,
+            "type": "string"
+          },
+          "token": {
+            "description": "Of the setup link",
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "token"
+        ],
+        "type": "object"
+      },
+      "ArrivalFile": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 120,
+            "type": "string"
+          },
+          "size": {
+            "description": "Only to upload it",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "token": {
+            "description": "Of the setup link",
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "token"
+        ],
+        "type": "object"
+      },
+      "ArrivalHost": {
+        "additionalProperties": false,
+        "properties": {
+          "host": {
+            "maxLength": 255,
+            "type": "string"
+          },
+          "port": {
+            "format": "int64",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "token": {
+            "description": "Of the setup link",
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "required": [
+          "host",
+          "token"
+        ],
+        "type": "object"
+      },
+      "ArrivalKey": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "token": {
+            "description": "Of the setup link",
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "token"
+        ],
+        "type": "object"
+      },
+      "ArrivalPlace": {
+        "additionalProperties": false,
+        "properties": {
+          "place": {
+            "$ref": "#/components/schemas/BackupPlaceInput"
+          },
+          "token": {
+            "description": "Of the setup link",
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "required": [
+          "place",
+          "token"
+        ],
+        "type": "object"
+      },
+      "ArrivalToken": {
+        "additionalProperties": false,
+        "properties": {
+          "token": {
+            "description": "Of the setup link",
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "type": "object"
+      },
+      "ArrivalView": {
+        "additionalProperties": false,
+        "properties": {
+          "canRestart": {
+            "description": "The server can restart itself; otherwise somebody restarts it by hand",
+            "type": "boolean"
+          },
+          "chosen": {
+            "type": "string"
+          },
+          "error": {
+            "description": "Why the last step went back. other: a file of something else. cut: its end is missing. none: no backup lies there",
+            "enum": [
+              "away",
+              "slow",
+              "address",
+              "protocol",
+              "certificate",
+              "host-key",
+              "sign-in",
+              "no-sftp",
+              "refused",
+              "no-space",
+              "key",
+              "begun",
+              "taken",
+              "damaged",
+              "gone",
+              "engine",
+              "places",
+              "interrupted",
+              "too-large",
+              "older",
+              "newer",
+              "other",
+              "cut",
+              "none",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "files": {
+            "description": "Files somebody put into the folder backups by hand",
+            "items": {
+              "$ref": "#/components/schemas/BackupUpload"
+            },
+            "type": "array"
+          },
+          "found": {
+            "description": "Newest first",
+            "items": {
+              "$ref": "#/components/schemas/BackupLeft"
+            },
+            "type": "array"
+          },
+          "free": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "from": {
+            "enum": [
+              "file",
+              "place"
+            ],
+            "type": "string"
+          },
+          "progress": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "description": "none: nothing was chosen. unpacking: a file is looked at whole. looking: a place is asked. locked: the key is needed. found: choose one. ready: it takes its place at the restart",
+            "enum": [
+              "none",
+              "unpacking",
+              "looking",
+              "locked",
+              "opening",
+              "found",
+              "restoring",
+              "ready"
+            ],
+            "type": "string"
+          },
+          "step": {
+            "description": "Where a place failed",
+            "enum": [
+              "reach",
+              "make",
+              "open",
+              "write",
+              "clean"
+            ],
+            "type": "string"
+          },
+          "upload": {
+            "$ref": "#/components/schemas/BackupUpload",
+            "description": "A file that is not here whole"
+          }
+        },
+        "required": [
+          "canRestart",
+          "state",
+          "files",
+          "found"
+        ],
+        "type": "object"
+      },
       "AskField": {
         "additionalProperties": false,
         "properties": {
@@ -2940,6 +3168,9 @@
               "too-large",
               "older",
               "newer",
+              "other",
+              "cut",
+              "none",
               "failed"
             ],
             "type": "string"
@@ -2992,6 +3223,9 @@
               "too-large",
               "older",
               "newer",
+              "other",
+              "cut",
+              "none",
               "failed"
             ],
             "type": "string"
@@ -3193,6 +3427,9 @@
               "too-large",
               "older",
               "newer",
+              "other",
+              "cut",
+              "none",
               "failed"
             ],
             "type": "string"
@@ -3244,6 +3481,90 @@
         ],
         "type": "object"
       },
+      "BackupLeft": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "made": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "server": {
+            "description": "The folder of the server in the place, when there are several",
+            "type": "string"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "made",
+          "size"
+        ],
+        "type": "object"
+      },
+      "BackupLeftFacts": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "contents": {
+            "items": {
+              "$ref": "#/components/schemas/BackupContent"
+            },
+            "type": "array"
+          },
+          "free": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "made": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "needed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "parts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "server": {
+            "description": "The folder of the server in the place, when there are several",
+            "type": "string"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "parts",
+          "contents",
+          "needed",
+          "id",
+          "made",
+          "size"
+        ],
+        "type": "object"
+      },
       "BackupListResult": {
         "additionalProperties": false,
         "properties": {
@@ -3259,6 +3580,97 @@
         },
         "required": [
           "items"
+        ],
+        "type": "object"
+      },
+      "BackupMove": {
+        "additionalProperties": false,
+        "properties": {
+          "backup": {
+            "type": "string"
+          },
+          "bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "error": {
+            "enum": [
+              "away",
+              "slow",
+              "address",
+              "protocol",
+              "certificate",
+              "host-key",
+              "sign-in",
+              "no-sftp",
+              "refused",
+              "no-space",
+              "key",
+              "begun",
+              "taken",
+              "damaged",
+              "gone",
+              "engine",
+              "places",
+              "interrupted",
+              "too-large",
+              "older",
+              "newer",
+              "other",
+              "cut",
+              "none",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "made": {
+            "description": "When that backup was made",
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "description": "What the file is called",
+            "type": "string"
+          },
+          "offered": {
+            "description": "What can go into a file now",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "state": {
+            "enum": [
+              "none",
+              "making",
+              "ready",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "step": {
+            "description": "backup: what is new is backed up first",
+            "enum": [
+              "backup",
+              "pack"
+            ],
+            "type": "string"
+          },
+          "things": {
+            "description": "What is in the file: popcan, later also phone",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "state",
+          "things",
+          "offered"
         ],
         "type": "object"
       },
@@ -3316,6 +3728,9 @@
               "too-large",
               "older",
               "newer",
+              "other",
+              "cut",
+              "none",
               "failed"
             ],
             "type": "string"
@@ -3527,6 +3942,9 @@
               "too-large",
               "older",
               "newer",
+              "other",
+              "cut",
+              "none",
               "failed"
             ],
             "type": "string"
@@ -3562,11 +3980,19 @@
               "$ref": "#/components/schemas/BackupPlace"
             },
             "type": "array"
+          },
+          "suggested": {
+            "description": "Places of the server this one was restored from, which may still write there. Nothing goes there until backups-places-accept",
+            "items": {
+              "$ref": "#/components/schemas/BackupPlace"
+            },
+            "type": "array"
           }
         },
         "required": [
           "items",
-          "broken"
+          "broken",
+          "suggested"
         ],
         "type": "object"
       },
@@ -3681,6 +4107,9 @@
               "too-large",
               "older",
               "newer",
+              "other",
+              "cut",
+              "none",
               "failed"
             ],
             "type": "string"
@@ -3709,6 +4138,9 @@
               "too-large",
               "older",
               "newer",
+              "other",
+              "cut",
+              "none",
               "failed"
             ],
             "type": "string"
@@ -3808,6 +4240,9 @@
               "too-large",
               "older",
               "newer",
+              "other",
+              "cut",
+              "none",
               "failed"
             ],
             "type": "string"
@@ -3940,6 +4375,9 @@
               "too-large",
               "older",
               "newer",
+              "other",
+              "cut",
+              "none",
               "failed"
             ],
             "type": "string"
@@ -3948,6 +4386,29 @@
         "required": [
           "at",
           "backup"
+        ],
+        "type": "object"
+      },
+      "BackupUpload": {
+        "additionalProperties": false,
+        "properties": {
+          "got": {
+            "description": "How much is here; the next piece begins there",
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "size",
+          "got"
         ],
         "type": "object"
       },
@@ -4010,7 +4471,7 @@
             "type": "string"
           },
           "kind": {
-            "description": "copy: new backups go to another place. trial: a backup is restored to look at it and dropped again. clean: room of deleted backups is freed",
+            "description": "move: a file for another server is made. copy: new backups go to another place. trial: a backup is restored to look at it and dropped again. clean: room of deleted backups is freed",
             "enum": [
               "backup",
               "copy",
@@ -4021,7 +4482,8 @@
               "delete",
               "key",
               "start-over",
-              "restore"
+              "restore",
+              "move"
             ],
             "type": "string"
           },
@@ -4058,6 +4520,17 @@
         "required": [
           "id"
         ],
+        "type": "object"
+      },
+      "Backups-move-startRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "backup": {
+            "description": "Absent for the newest, which is made first when it is older than an hour",
+            "maxLength": 40,
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "Backups-own-pinRequest": {
@@ -16708,6 +17181,9 @@
               "too-large",
               "older",
               "newer",
+              "other",
+              "cut",
+              "none",
               "failed"
             ],
             "type": "string"
@@ -16810,6 +17286,9 @@
               "too-large",
               "older",
               "newer",
+              "other",
+              "cut",
+              "none",
               "failed"
             ],
             "type": "string"
@@ -16829,6 +17308,11 @@
             "format": "int64",
             "type": "integer"
           },
+          "full": {
+            "description": "The same for full",
+            "format": "int64",
+            "type": "integer"
+          },
           "keySaved": {
             "description": "The owner showed that the present key is saved, or said so",
             "type": "boolean"
@@ -16844,6 +17328,11 @@
           },
           "lastRestore": {
             "$ref": "#/components/schemas/OwnRestore"
+          },
+          "light": {
+            "description": "About how many bytes the backups of the preset light take, by what there is now",
+            "format": "int64",
+            "type": "integer"
           },
           "needed": {
             "description": "About how many free bytes the next backup needs",
@@ -16940,6 +17429,9 @@
               "too-large",
               "older",
               "newer",
+              "other",
+              "cut",
+              "none",
               "failed"
             ],
             "type": "string"
@@ -16967,6 +17459,9 @@
               "too-large",
               "older",
               "newer",
+              "other",
+              "cut",
+              "none",
               "failed"
             ],
             "type": "string"
@@ -20999,6 +21494,7 @@
             "enum": [
               "access",
               "services",
+              "backups",
               "agent",
               "allow",
               "stash"
@@ -33862,6 +34358,166 @@
         ]
       }
     },
+    "/api/v1/backups-move": {
+      "delete": {
+        "operationId": "backups-move-drop",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.write"
+            ]
+          }
+        ],
+        "summary": "Delete the file for another server, or stop making it (owner session)",
+        "tags": [
+          "Backups"
+        ]
+      },
+      "get": {
+        "operationId": "backups-move-get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupMove"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.read"
+            ]
+          }
+        ],
+        "summary": "How far the file for another server is",
+        "tags": [
+          "Backups"
+        ]
+      },
+      "post": {
+        "operationId": "backups-move-start",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Backups-move-startRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupMove"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.write"
+            ]
+          }
+        ],
+        "summary": "Make one file of a backup for another server, in the background; without the backup key nobody can open it (owner session signed in recently)",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
+    "/api/v1/backups-move/{id}/file": {
+      "get": {
+        "operationId": "backups-move-download",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {}
+            },
+            "description": "A tar of the area"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.read"
+            ]
+          }
+        ],
+        "summary": "Download the file for another server; ranges are answered, so that a download can go on after a line broke (owner session)",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
     "/api/v1/backups-own": {
       "get": {
         "operationId": "backups-own-list",
@@ -34495,6 +35151,40 @@
         ]
       }
     },
+    "/api/v1/backups-places-suggested": {
+      "delete": {
+        "operationId": "backups-places-dismiss",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.write"
+            ]
+          }
+        ],
+        "summary": "Forget the suggested places and their secrets; the backups there stay (owner session)",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
     "/api/v1/backups-places/{id}": {
       "delete": {
         "operationId": "backups-places-remove",
@@ -34595,6 +35285,58 @@
           }
         ],
         "summary": "Test a changed place and keep the change when the test passes (owner session signed in recently)",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
+    "/api/v1/backups-places/{id}/accept": {
+      "post": {
+        "operationId": "backups-places-accept",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupPlaceTest"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.write"
+            ]
+          }
+        ],
+        "summary": "Go on in a suggested place with the backups of the server this one was restored from, which can write there no more (owner session signed in recently)",
         "tags": [
           "Backups"
         ]
@@ -50897,6 +51639,553 @@
         ]
       }
     },
+    "/api/v1/session/setup/restore": {
+      "post": {
+        "operationId": "setup-restore-get",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArrivalToken"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArrivalView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              ""
+            ]
+          }
+        ],
+        "summary": "How far a backup of another server is, before there is an owner (setup link)",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
+    "/api/v1/session/setup/restore/file": {
+      "post": {
+        "operationId": "setup-restore-file",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArrivalFile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArrivalView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              ""
+            ]
+          }
+        ],
+        "summary": "Use a file somebody put into the folder backups by hand (setup link)",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
+    "/api/v1/session/setup/restore/key": {
+      "post": {
+        "operationId": "setup-restore-key",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArrivalKey"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArrivalView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              ""
+            ]
+          }
+        ],
+        "summary": "Open what was found with the backup key and list it (setup link)",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
+    "/api/v1/session/setup/restore/look": {
+      "post": {
+        "operationId": "setup-restore-look",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArrivalHost"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupHost"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              ""
+            ]
+          }
+        ],
+        "summary": "Ask an SFTP server for its host key, to compare it before the password is sent (setup link)",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
+    "/api/v1/session/setup/restore/place": {
+      "post": {
+        "operationId": "setup-restore-place",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArrivalPlace"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArrivalView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              ""
+            ]
+          }
+        ],
+        "summary": "Look for backups in a place, writing nothing there (setup link)",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
+    "/api/v1/session/setup/restore/restart": {
+      "post": {
+        "operationId": "setup-restore-restart",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArrivalToken"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              ""
+            ]
+          }
+        ],
+        "summary": "Restart into the backup that waits (setup link)",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
+    "/api/v1/session/setup/restore/show": {
+      "post": {
+        "operationId": "setup-restore-show",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArrivalChoice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupLeftFacts"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              ""
+            ]
+          }
+        ],
+        "summary": "What is in one of the backups found (setup link)",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
+    "/api/v1/session/setup/restore/start": {
+      "post": {
+        "operationId": "setup-restore-start",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArrivalChoice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArrivalView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              ""
+            ]
+          }
+        ],
+        "summary": "Bring a backup here; it takes its place at the next restart (setup link)",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
+    "/api/v1/session/setup/restore/stop": {
+      "post": {
+        "operationId": "setup-restore-stop",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArrivalToken"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              ""
+            ]
+          }
+        ],
+        "summary": "Forget all that came of another server (setup link)",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
+    "/api/v1/session/setup/restore/upload": {
+      "post": {
+        "operationId": "setup-restore-upload",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArrivalFile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArrivalView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              ""
+            ]
+          }
+        ],
+        "summary": "Begin to upload a file of another server, or go on with the same one (setup link)",
+        "tags": [
+          "Backups"
+        ]
+      },
+      "put": {
+        "operationId": "setup-restore-piece",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Popcan-Setup",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {}
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "How much is here"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              ""
+            ]
+          }
+        ],
+        "summary": "Add a piece of at most 64 MiB to the upload. 409 with the present length when it does not begin there (setup link)",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
     "/api/v1/sessions": {
       "delete": {
         "operationId": "sessions-revoke-others",
@@ -51181,6 +52470,7 @@
               "enum": [
                 "access",
                 "services",
+                "backups",
                 "agent",
                 "allow",
                 "stash"

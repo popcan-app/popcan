@@ -246,6 +246,9 @@ func (p *Popcan) stage(ctx context.Context, dir, id, trigger string, at int64) (
 	}
 	w := &stager{ctx: ctx, dir: dir, lim: p.lim}
 	m := Manifest{Format: Format, ID: id, Trigger: trigger, Created: at, Version: p.o.Version, Parts: []string{"database"}}
+	if p.o.About != nil {
+		m.Owner, m.Address = p.o.About(ctx)
+	}
 	if err := copyDB(ctx, p.s.db, filepath.Join(dir, nameDB)); err != nil {
 		return Manifest{}, err
 	}
@@ -766,6 +769,7 @@ func (p *Popcan) Delete(ctx context.Context, id string) (OwnBackup, error) {
 func (p *Popcan) Status(ctx context.Context) (OwnBackupStatus, error) {
 	st := OwnBackupStatus{Pending: p.pendingID(), AppFiles: len(p.waitingApps())}
 	st.Free, st.Needed = p.room(ctx)
+	st.Light, st.Full = p.about(ctx)
 	plan, err := p.Plan(ctx)
 	if err != nil {
 		return st, err

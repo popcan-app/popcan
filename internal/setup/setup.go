@@ -17,12 +17,13 @@ type Step string
 const (
 	Access   Step = "access"
 	Services Step = "services"
+	Backups  Step = "backups"
 	Agent    Step = "agent"
 	Allow    Step = "allow"
 	Stash    Step = "stash"
 )
 
-var Steps = []Step{Access, Services, Agent, Allow, Stash}
+var Steps = []Step{Access, Services, Backups, Agent, Allow, Stash}
 
 // NoAgent and AgentApp are answers of the step Agent; every other one is a provider of models.
 const (
@@ -35,7 +36,7 @@ var AgentAnswers = []string{"anthropic", "openai", "gemini", "compatible", Agent
 var ErrInvalid = errors.New("setup: invalid answer")
 
 type StepView struct {
-	Step   Step   `json:"step" enum:"access,services,agent,allow,stash"`
+	Step   Step   `json:"step" enum:"access,services,backups,agent,allow,stash"`
 	Done   bool   `json:"done" doc:"False again when a text the owner accepted in this step has changed"`
 	DoneAt int64  `json:"doneAt,omitempty" doc:"When the owner last left the step, in Unix seconds"`
 	Answer string `json:"answer,omitempty" enum:"anthropic,openai,gemini,compatible,app,none" doc:"Only of the step agent"`

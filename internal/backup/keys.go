@@ -222,6 +222,23 @@ func (k *keyring) change(over, stolen bool) (keyState, error) {
 	return s, k.write(s)
 }
 
+// take makes a key the owner typed the present one. The one before stays while something here may open with it.
+func (k *keyring) take(text string, needed bool) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	s, err := k.load()
+	if err == nil && s.Key == text {
+		s.Saved = true
+		return k.write(s)
+	}
+	next := keyState{Key: text, Created: k.now().Unix(), Saved: true}
+	if needed && err == nil {
+		next.Started = next.Created
+		next.Old = slices.DeleteFunc(append([]string{s.Key}, s.Old...), func(t string) bool { return t == text })
+	}
+	return k.write(next)
+}
+
 func (k *keyring) update(f func(*keyState)) error {
 	k.mu.Lock()
 	defer k.mu.Unlock()

@@ -202,6 +202,7 @@ func (m Manifest) clean() Manifest {
 		}
 	}
 	m.Parts = parts
+	m.Owner, m.Address, m.Version = textcap.Line(m.Owner, 80), textcap.Line(m.Address, 300), textcap.Line(m.Version, 80)
 	contents := []BackupContent{}
 	for _, c := range m.Contents {
 		if len(contents) == maxContents {

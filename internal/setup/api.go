@@ -32,7 +32,7 @@ func Register(s *api.Server, svc *Service) {
 		})
 	api.Register(s, huma.Operation{OperationID: "setup-step", Method: http.MethodPut, Path: "/api/v1/setup/steps/{step}", Summary: "Note that the owner has answered a step of the setup (owner only)", Description: "It changes nothing else: what the step chose is stored by the operations for it. A step with a text stays open until agreements-decide has the owner's word for the version in force.", Tags: []string{"Setup"}},
 		func(ctx context.Context, in *struct {
-			Step Step `path:"step" enum:"access,services,agent,allow,stash"`
+			Step Step `path:"step" enum:"access,services,backups,agent,allow,stash"`
 			Body struct {
 				Answer string `json:"answer,omitempty" enum:"anthropic,openai,gemini,compatible,app,none" doc:"Only for the step agent, which needs it"`
 			}

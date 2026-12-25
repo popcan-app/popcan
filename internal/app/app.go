@@ -124,6 +124,7 @@ type App struct {
 
 	backupEngine engine.Engine
 	serverSide   serverSide
+	stopArrival  func(context.Context) error
 
 	a11y *a11ySync
 

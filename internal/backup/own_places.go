@@ -20,7 +20,10 @@ func (p *Popcan) Places(ctx context.Context) (BackupPlaces, error) {
 	if err != nil {
 		return BackupPlaces{}, err
 	}
-	out := BackupPlaces{Items: []BackupPlace{}}
+	out := BackupPlaces{Items: []BackupPlace{}, Suggested: []BackupPlace{}}
+	for _, pl := range p.book.Suggested() {
+		out.Suggested = append(out.Suggested, p.showPlace(pl, plan, nil))
+	}
 	_, lerr := p.book.Export()
 	out.Broken = errors.Is(lerr, places.ErrFile)
 	for _, pl := range p.book.List() {

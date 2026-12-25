@@ -149,6 +149,13 @@ func RegisterOwn(s *api.Server, own Own, signIns api.SignIns, window func(contex
 		func(ctx context.Context, in *placeIn) (*ownBody[BackupPlaceTest], error) {
 			return answer(own.TestPlace(ctx, in.ID))
 		})
+	route(s, op("backups-places-accept", http.MethodPost, "/api/v1/backups-places/{id}/accept", "Go on in a suggested place with the backups of the server this one was restored from, which can write there no more (owner session signed in recently)", write), recent,
+		func(ctx context.Context, in *placeIn) (*ownBody[BackupPlaceTest], error) {
+			return answer(own.AcceptPlace(ctx, in.ID))
+		})
+	route(s, op("backups-places-dismiss", http.MethodDelete, "/api/v1/backups-places-suggested", "Forget the suggested places and their secrets; the backups there stay (owner session)", write), owner,
+		func(ctx context.Context, _ *none) (*none, error) { return &none{}, ownErr(own.DismissPlaces(ctx)) })
+	registerMove(s, own, recent)
 	route(s, op("backups-places-check", http.MethodPost, "/api/v1/backups-places/{id}/check", "Read a part of the backups in a place back, in the background; the result is in backups-places-list (owner session)", write), owner,
 		func(ctx context.Context, in *struct {
 			ID   string `path:"id" maxLength:"40"`

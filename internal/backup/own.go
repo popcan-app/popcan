@@ -7,6 +7,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/popcan-app/popcan/internal/backup/engine"
+	"github.com/popcan-app/popcan/internal/backup/export"
 	"github.com/popcan-app/popcan/internal/backup/places"
 )
 
@@ -43,13 +44,16 @@ const (
 	TroubleTooLarge    BackupTrouble = "too-large"
 	TroubleOlder       BackupTrouble = "older"
 	TroubleNewer       BackupTrouble = "newer"
+	TroubleOther       BackupTrouble = "other"
+	TroubleCut         BackupTrouble = "cut"
+	TroubleNone        BackupTrouble = "none"
 	TroubleFailed      BackupTrouble = "failed"
 )
 
 var troubles = []BackupTrouble{
 	TroubleAway, TroubleSlow, TroubleAddress, TroubleProtocol, TroubleCertificate, TroubleHostKey, TroubleSignIn, TroubleNoSFTP,
 	TroubleRefused, TroubleNoSpace, TroubleKey, TroubleBegun, TroubleTaken, TroubleDamaged, TroubleGone, TroubleEngine, TroublePlaces,
-	TroubleInterrupted, TroubleTooLarge, TroubleOlder, TroubleNewer, TroubleFailed,
+	TroubleInterrupted, TroubleTooLarge, TroubleOlder, TroubleNewer, TroubleOther, TroubleCut, TroubleNone, TroubleFailed,
 }
 
 func (BackupTrouble) Schema(huma.Registry) *huma.Schema {
@@ -92,6 +96,9 @@ func TroubleOf(err error) BackupTrouble {
 		{ErrOlder, TroubleOlder},
 		{ErrNewer, TroubleNewer},
 		{ErrArchive, TroubleDamaged},
+		{export.ErrOther, TroubleOther},
+		{export.ErrCut, TroubleCut},
+		{errNoneThere, TroubleNone},
 	} {
 		if errors.Is(err, k.err) {
 			return k.is
@@ -142,6 +149,8 @@ type OwnBackupStatus struct {
 	Bytes       int64         `json:"bytes" doc:"What all of them take on this server together"`
 	Free        int64         `json:"free,omitempty" doc:"Free bytes on the disk of this server"`
 	Needed      int64         `json:"needed,omitempty" doc:"About how many free bytes the next backup needs"`
+	Light       int64         `json:"light,omitempty" doc:"About how many bytes the backups of the preset light take, by what there is now"`
+	Full        int64         `json:"full,omitempty" doc:"The same for full"`
 	Places      int           `json:"places" doc:"How many places the plan uses, this server included"`
 	PlacesGood  int           `json:"placesGood" doc:"How many of them are well"`
 	OneDisk     bool          `json:"oneDisk" doc:"Every place lies on the disk the backups protect"`
@@ -154,7 +163,7 @@ type OwnBackupStatus struct {
 
 type BackupWork struct {
 	Thing    string `json:"thing,omitempty" enum:"popcan,phone" doc:"Whose backups; absent for Popcan's"`
-	Kind     string `json:"kind" enum:"backup,copy,check,trial,repair,clean,delete,key,start-over,restore" doc:"copy: new backups go to another place. trial: a backup is restored to look at it and dropped again. clean: room of deleted backups is freed"`
+	Kind     string `json:"kind" enum:"backup,copy,check,trial,repair,clean,delete,key,start-over,restore,move" doc:"move: a file for another server is made. copy: new backups go to another place. trial: a backup is restored to look at it and dropped again. clean: room of deleted backups is freed"`
 	Backup   string `json:"backup,omitempty"`
 	Place    string `json:"place,omitempty"`
 	Progress *int   `json:"progress,omitempty" doc:"Percent; absent while it is not known"`
@@ -298,6 +307,8 @@ type BackupTrial struct {
 type BackupPlaces struct {
 	Items  []BackupPlace `json:"items" doc:"This server first"`
 	Broken bool          `json:"broken" doc:"The list cannot be read; only this server is used and nothing can be changed"`
+	// Suggested are not used before the owner says so.
+	Suggested []BackupPlace `json:"suggested" doc:"Places of the server this one was restored from, which may still write there. Nothing goes there until backups-places-accept"`
 }
 
 type BackupPlaceInput struct {
@@ -360,6 +371,15 @@ type Own interface {
 	SavePlace(ctx context.Context, id string, in BackupPlaceInput) (BackupPlaceTest, error)
 	TestPlace(ctx context.Context, id string) (BackupPlaceTest, error)
 	RemovePlace(ctx context.Context, id string) error
+	// AcceptPlace goes on in a suggested place where the other server stopped, which can write there no more.
+	AcceptPlace(ctx context.Context, id string) (BackupPlaceTest, error)
+	DismissPlaces(ctx context.Context) error
+
+	Move(ctx context.Context) (BackupMove, error)
+	// StartMove makes a file of a backup, or of the newest when id is empty.
+	StartMove(ctx context.Context, id string) (BackupMove, error)
+	DropMove(ctx context.Context) error
+	OpenMove(id string) (MoveFile, error)
 
 	Key(ctx context.Context) (BackupKeyFacts, error)
 	ShowKey(ctx context.Context) (BackupKeyText, error)

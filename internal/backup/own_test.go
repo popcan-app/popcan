@@ -132,6 +132,11 @@ var ownRoutes = []struct{ method, path, body, call, who string }{
 	{http.MethodPut, "backups-key", `{"key":"x"}`, "put x", byRecent},
 	{http.MethodPost, "backups-key/change", "", "change", byRecent},
 	{http.MethodPost, "backups-start-over", "", "start-over", byRecent},
+	{http.MethodPost, "backups-places/p/accept", "", "accept p", byRecent},
+	{http.MethodDelete, "backups-places-suggested", "", "dismiss", byOwner},
+	{http.MethodGet, "backups-move", "", "move", byToken},
+	{http.MethodPost, "backups-move", `{"backup":"b"}`, "start-move b", byRecent},
+	{http.MethodDelete, "backups-move", "", "drop-move", byOwner},
 }
 
 func ownAPI(t *testing.T, own Own, si *signIns) *apitest.Env {
@@ -160,7 +165,8 @@ func TestWhoMayDoWhatWithPopcansBackups(t *testing.T) {
 			}
 		}
 	}
-	if registered != len(ownRoutes) {
+	// The download answers no JSON.
+	if registered--; registered != len(ownRoutes) {
 		t.Fatalf("%d operations and %d in this test", registered, len(ownRoutes))
 	}
 	session := e.Token

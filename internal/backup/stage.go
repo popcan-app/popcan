@@ -37,6 +37,9 @@ type Manifest struct {
 	Contents []BackupContent `json:"contents,omitempty"`
 	Apps     []BackupApp     `json:"apps,omitempty"`
 	Trigger  string          `json:"trigger,omitempty"`
+	// Owner and Address tell a person on a new server which one this was.
+	Owner   string `json:"owner,omitempty"`
+	Address string `json:"address,omitempty"`
 }
 
 type Limits struct {

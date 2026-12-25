@@ -32,8 +32,14 @@ func (a *App) pagesName(r *http.Request, name string) bool {
 	return a.doorName(ctx, name) || name != "" && (name == pagesHereName || name == api.NameOf(a.Settings.Get(ctx, "server.pagesOrigin"))) && name != api.NameOf(a.origin(ctx))
 }
 
-// setUpAt keeps the name the owner opened the setup link under as the public address, when there is none yet.
+// setUpAt keeps the name the owner opened the setup link under as the public address, when there is none yet. A backup of
+// another server that still waits would take the place of the new owner.
 func (a *App) setUpAt(ctx context.Context, r api.Request) api.Request {
+	if a.stopArrival != nil {
+		if err := a.stopArrival(context.WithoutCancel(ctx)); err != nil {
+			a.Log.Error("a backup of another server was not removed", "err", err)
+		}
+	}
 	u, err := url.Parse(r.Page)
 	if err != nil || u.Scheme != "https" && u.Scheme != "http" || a.origin(ctx) != "" {
 		return r
