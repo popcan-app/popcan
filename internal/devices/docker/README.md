@@ -47,6 +47,10 @@ An agent's container gets three eighths of the host's RAM, between 768 MiB and 2
 
 `Runners` is the `runner.Link`: `Dial` starts one container of the agents image and hands over its attached stdin and stdout. The container is non-root, with no network, no mounts, no capabilities, `no-new-privileges`, a read-only root, a 256 MiB `noexec` tmpfs at `/tmp`, a quarter of the host's RAM (between 512 MiB and 2 GiB), 1024 pids, 2 CPUs and no log. It is removed when the connection closes, by Docker when its stdin ends, and by `Sweep` at the next start. The label `app.popcan.runner` holds the `owner` given to `NewRunners`, so `Sweep` leaves the containers of another server on the same host alone, and the server's own live ones too. Errors are texts for the owner: wrong image name, a failed download, a Docker that does not answer.
 
+## The tunnel's helper
+
+`Tunnel` runs `cloudflared` behind its fence (`internal/tunnel`): a container of the sidecar's image with no network, and the helper in that container's network. Both are non-root with no capabilities, `no-new-privileges`, a read-only root, 256 MiB, 256 pids, no log and no restart policy. The tunnel's key is a file in an anonymous volume of the helper, never in its settings. `Run` lasts as long as both do and removes them, the helper first, since Podman keeps a container another one depends on; `Sweep` does the same with what an earlier run left. The label `app.popcan.tunnel` holds the owner, as with runners.
+
 ## Tests
 
 `go test` runs the conformance suite against an in-process fake Engine API (`engine_test.go`) and checks the container spec, the token handling, the sidecar replacement, the dma_heap fallback and the snapshot helper.

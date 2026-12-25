@@ -25,6 +25,7 @@ import (
 	"github.com/popcan-app/popcan/internal/memlimit"
 	"github.com/popcan-app/popcan/internal/sidecar"
 	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/tunnel/fence"
 	"github.com/popcan-app/popcan/internal/volcopy"
 )
 
@@ -35,6 +36,7 @@ Usage:
   popcan sidecar         serve a device's sockets (inside its sidecar container)
   popcan sidecar copy [-clean] SRC DST
                          copy a data volume as root (snapshots)
+  popcan sidecar fence   hand the tunnel's helper to the server (inside its container)
   popcan doctor          check the host for what devices need
   popcan setup-link      print a new one-time link to create the owner
   popcan recover-link    print a one-time link to set a new password
@@ -151,6 +153,9 @@ func runSidecar(ctx context.Context, args []string, stdout, stderr io.Writer, lo
 			return err
 		}
 		return json.NewEncoder(stdout).Encode(st)
+	}
+	if len(args) == 1 && args[0] == "fence" {
+		return fence.Inside(ctx, os.Stdin, os.Stdout)
 	}
 	cfg, err := sidecar.ParseFlags(args, stderr)
 	if err != nil {
