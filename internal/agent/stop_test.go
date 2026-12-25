@@ -20,6 +20,8 @@ func (a *answering) PendingForChat(context.Context, string) ([]inbox.InboxItem, 
 	return []inbox.InboxItem{{ID: "inb_1", Status: inbox.StatusPending}}, nil
 }
 
+func (*answering) Shown(_ context.Context, items []inbox.InboxItem) []inbox.InboxItem { return items }
+
 func TestStopMeetsTheRunAfterAnAnswer(t *testing.T) {
 	in := &answering{}
 	e := bareWith(t, false, func(d *agent.Deps) { d.Inbox = in })

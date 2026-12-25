@@ -186,6 +186,9 @@ func Register(s *api.Server, svc *Service) {
 				if !p.Can("inbox.read") {
 					v.Pending = v.Pending[:0]
 				}
+				if len(v.Pending) > 0 {
+					v.Pending = svc.d.Inbox.Shown(ctx, v.Pending)
+				}
 				svc.HideOutputs(&v, p.Can)
 			}
 			return &viewOut{Body: v}, nil

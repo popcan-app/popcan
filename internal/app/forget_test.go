@@ -6,10 +6,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/popcan-app/popcan/internal/agent"
 	"github.com/popcan-app/popcan/internal/agentpolicy"
 	"github.com/popcan-app/popcan/internal/calls"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/mail"
+	"github.com/popcan-app/popcan/internal/numbers"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/sendlimits"
 	"github.com/popcan-app/popcan/internal/skills"
@@ -269,6 +271,45 @@ func TestARequestToSendAMailShowsItsWordsOnlyToThoseWhoMayReadThem(t *testing.T)
 			c, b := e.do(token, http.MethodGet, path, "")
 			if c != http.StatusOK || strings.Contains(b, "Dinner") != shown || strings.Contains(b, "bo@example.net") != shown || strings.Contains(b, `"withheld":true`) == shown || !strings.Contains(b, "It is sent only if you allow it.") {
 				t.Error(read, path, c, b)
+			}
+		}
+	}
+}
+
+func TestARequestInAChatShowsItsWordsOnlyToThoseWhoMayReadThem(t *testing.T) {
+	t.Parallel()
+	e := newSendEnv(t)
+	ctx := t.Context()
+	e.box = newPostBox(t, e.a, sendsNowhere())
+	chat, err := e.a.Agents.Agent.Create(ctx, "Dinner plans", agent.SourceChat, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range []inbox.ApprovalRequest{
+		{Asker: numbers.Asker, Ref: "tp_1", Title: sendlimits.SMSTitle("+15550142"), Body: "zebra", Details: "From Home (+15550100)", Facts: inbox.Facts{Effect: "Sends this SMS to +15550142.", To: "+15550142"}},
+		{Asker: mail.ApprovalAsker, Ref: "mo_1", Title: "Send mail to bo@example.net", Details: "From: me@example.com\nTo: bo@example.net\nSubject: zebra\n\nzebra", Facts: inbox.Facts{To: "bo@example.net"}},
+	} {
+		r.Sender, r.Chat = "Claude", chat.ID
+		if _, err := e.a.Surfaces.Inbox.RequestApproval(ctx, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, token, err := e.a.Auth.CreateAPIToken(ctx, "Reader", []string{"inbox.read", "agent.read"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, read := range []string{agentpolicy.ReadCodes, agentpolicy.ReadAll} {
+		e.set(agentpolicy.KeyRead, read)
+		for _, who := range []string{token, e.owner} {
+			shown := read == agentpolicy.ReadAll || who == e.owner
+			c, b := e.do(who, http.MethodGet, "/api/v1/agent/chats/"+chat.ID, "")
+			if c != http.StatusOK || strings.Count(b, `"kind":"approval"`) != 2 {
+				t.Fatal(read, c, b)
+			}
+			for _, word := range []string{"zebra", "+15550142", "bo@example.net"} {
+				if strings.Contains(b, word) != shown {
+					t.Errorf("%s, a token %v: %s in %s", read, who == token, word, b)
+				}
 			}
 		}
 	}

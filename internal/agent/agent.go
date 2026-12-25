@@ -191,6 +191,8 @@ type live struct {
 
 type Pending interface {
 	PendingForChat(ctx context.Context, chat string) ([]inbox.InboxItem, error)
+	// Shown is the items as whoever asks may see them.
+	Shown(ctx context.Context, items []inbox.InboxItem) []inbox.InboxItem
 }
 
 type Service struct {

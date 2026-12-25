@@ -8,8 +8,13 @@ import (
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
-func TestARequestToSendAMailIsKnownByItsForm(t *testing.T) {
+func TestARequestToSendIsKnownByItsForm(t *testing.T) {
 	t.Parallel()
+	const (
+		sms   = "Send an SMS to +15550142"
+		line  = "From Home (+15550100)"
+		words = "Call +15550199"
+	)
 	const mail = "From: me@example.com\nTo: bo@example.net\nSubject: Dinner\n\nHello"
 	for name, c := range map[string]struct {
 		row  db.InboxItem
@@ -19,11 +24,17 @@ func TestARequestToSendAMailIsKnownByItsForm(t *testing.T) {
 		"of a skill":      {db.InboxItem{Kind: "approval", Asker: "asks", Details: mail}, true},
 		"already deleted": {db.InboxItem{Kind: "approval", Asker: "asks", Details: "From: me@example.com\nTo: bo@example.net" + forgotMail}, true},
 		"a payment":       {db.InboxItem{Kind: "approval", Asker: "asks", Details: "To: a shop"}, false},
-		"an SMS":          {db.InboxItem{Kind: "approval", Asker: "asks", Details: "From Home (+15550100)"}, false},
+		"an SMS":          {db.InboxItem{Kind: "approval", Asker: "asks", Title: sms, Details: line, Body: words}, true},
+		"of a token":      {db.InboxItem{Kind: "approval", Asker: "numbers", Title: sms, Details: line, Body: words}, true},
+		"an SMS deleted":  {db.InboxItem{Kind: "approval", Asker: "asks", Title: sms, Details: line + forgotSMS}, true},
+		"only its line":   {db.InboxItem{Kind: "approval", Asker: "asks", Details: line}, false},
 	} {
-		c.row.Source, c.row.Title, c.row.Ask = "agent", "Send mail to bo@example.net", `{"to":"bo@example.net","effect":"Sends this mail to bo@example.net."}`
+		if c.row.Title == "" {
+			c.row.Title = "Send mail to bo@example.net"
+		}
+		c.row.Source, c.row.Ask = "agent", `{"to":"bo@example.net","effect":"Sends this mail to bo@example.net."}`
 		got, listed := toItem(c.row).ForAgents(agentpolicy.Policy{Working: true, Read: agentpolicy.ReadCodes})
-		if b := jsonOf(got); !listed || strings.Contains(b, "bo@") == c.hide || got.Withheld != c.hide {
+		if b := jsonOf(got); !listed || (strings.Contains(b, "bo@") || strings.Contains(b, "+1555")) == c.hide || got.Withheld != c.hide {
 			t.Errorf("%s: %s", name, b)
 		}
 	}

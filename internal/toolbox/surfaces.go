@@ -419,7 +419,7 @@ func inboxTools(d Deps) []Tool {
 	return []Tool{
 		{
 			Name: "inbox_list", Scope: "inbox.read",
-			Description: "List what is in the owner's Inbox, newest first: requests that wait for the owner, notes from agents and skills, and app notifications. Only the owner answers them. withheld means that the owner does not let agents read its words: an app's notification with a code or a link, a message about a call, an SMS or a mail, or a request to send a mail." + untrustedNote,
+			Description: "List what is in the owner's Inbox, newest first: requests that wait for the owner, notes from agents and skills, and app notifications. Only the owner answers them. withheld means that the owner does not let agents read its words: an app's notification with a code or a link, a message about a call, an SMS or a mail, or a request to send a mail or an SMS." + untrustedNote,
 			Schema: obj(map[string]prop{
 				"filter": enum("all (default), needs: waits for the owner, app: from the phone's apps, agent: from agents and skills", "all", "needs", "app", "agent"),
 				"cursor": str("next from the page before", 128),

@@ -130,6 +130,8 @@ func (a *asker) Request(_ context.Context, r agent.Approval) (string, bool, erro
 
 func (a *asker) Withdraw(_ context.Context, item string) { a.answered(item) }
 
+func (*asker) Shown(_ context.Context, items []inbox.InboxItem) []inbox.InboxItem { return items }
+
 func (a *asker) PendingForChat(_ context.Context, chat string) ([]inbox.InboxItem, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()

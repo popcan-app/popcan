@@ -2,6 +2,7 @@ package inbox
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/sendlimits"
@@ -13,6 +14,13 @@ const (
 	mailAsker = "mail"
 	mailFrom  = "From: "
 	mailTo    = "\nTo: "
+
+	// Those of a request to send an SMS begin with its line.
+	smsAsker = "numbers"
+	smsFrom  = "From "
+
+	sendsMail = "Send a mail"
+	sendsSMS  = "Send an SMS"
 
 	forgotSMS  = "\nIts text was deleted with the conversation."
 	forgotLine = "\nIts text was deleted with the line."
@@ -56,6 +64,18 @@ func forgetSMS(ctx context.Context, q *db.Queries, number, peer, note string) er
 		return err
 	}
 	return q.AskForget(ctx, db.AskForgetParams{Title: title, Anyone: anyone})
+}
+
+func sending(r db.InboxItem) string {
+	by := func(asker string) bool { return r.Asker == asker || r.Asker == "asks" }
+	switch {
+	case Kind(r.Kind) != KindApproval:
+	case r.Asker == mailAsker, by(mailAsker) && strings.HasPrefix(r.Details, mailFrom) && strings.Contains(r.Details, mailTo):
+		return sendsMail
+	case by(smsAsker) && strings.HasPrefix(r.Title, sendlimits.SMSTitle("")) && strings.HasPrefix(r.Details, smsFrom):
+		return sendsSMS
+	}
+	return ""
 }
 
 func ownLine(number string) string { return " (" + number + ")" }
