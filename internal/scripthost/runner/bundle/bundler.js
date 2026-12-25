@@ -8877,10 +8877,14 @@ async function buildPage(req, dir) {
   built(out, dir);
   let real = realpathSync(root);
   for (let [file, input] of Object.entries(out.metafile?.inputs ?? {})) {
+    if (file.startsWith("node:"))
+      refuse(`bundle: a package imports ${file}, a module of Node, which a page does not have`);
     let path = relative(real, resolve(file));
     if (!OWN.has(path) && packageOf(path) === void 0)
       refuse(`bundle: a package takes ${JSON.stringify(posix.basename(file).slice(0, 200))}, which is not in its files`);
     let open = input.imports.find((i) => i.external);
+    if (open && BUILTIN.has(open.path.replace(/^node:/, "")))
+      refuse(`bundle: a package imports ${open.path}, a module of Node, which a page does not have`);
     if (open)
       refuse(`bundle: the page imports ${open.original ?? open.path}, which is not in its packages`);
   }
