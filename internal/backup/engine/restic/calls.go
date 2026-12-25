@@ -145,7 +145,11 @@ func (e *Engine) Backup(ctx context.Context, a engine.Area, src engine.Source, t
 		if src.Folder != "" && there(src.Folder) != nil {
 			return engine.Snapshot{}, engine.ErrSource
 		}
-		j.Args = append(j.Args, engine.Text("."))
+		from := "."
+		if src.Volume != "" {
+			from = engine.VolumeFolder
+		}
+		j.Args = append(j.Args, engine.Text(from))
 		j.Mounts = append(j.Mounts, engine.Mount{Name: engine.NameData, Folder: src.Folder, Volume: src.Volume})
 		j.Dir = engine.NameData
 	}
@@ -180,6 +184,8 @@ func (e *Engine) Backup(ctx context.Context, a engine.Area, src engine.Source, t
 		return engine.Snapshot{}, err
 	case engine.CheckIDs(s.ID) != nil:
 		return engine.Snapshot{}, engine.ErrFailed
+	case src.Volume != "" && s.Files == 0:
+		return engine.Snapshot{}, errors.Join(engine.ErrSource, e.Forget(ctx, a, []string{s.ID}))
 	}
 	return s, nil
 }
@@ -279,6 +285,10 @@ func (e *Engine) Restore(ctx context.Context, a engine.Area, snapshot, folder st
 		snapshot += ":" + below
 	}
 	j := on(a, true, "restore", "--json", "--sparse", "--verify", snapshot)
+	if to.Volume != "" {
+		// Only the kernel's own policy may set this label, and the attributes after it are lost with it.
+		j.Args = append(j.Args, engine.Text("--exclude-xattr=security.selinux"))
+	}
 	j.Args = append(j.Args, named("--target", engine.NameData))
 	j.Mounts = append(j.Mounts, engine.Mount{Name: engine.NameData, Folder: to.Folder, Volume: to.Volume, Write: true})
 	j.reads = true

@@ -354,6 +354,22 @@ func (p *Provider) CreateSnapshot(_ context.Context, id, name string, peer *uint
 	return s.meta, nil
 }
 
+func (p *Provider) DataVolume(id string) string           { return "data-" + id }
+func (p *Provider) SnapshotVolume(id, snap string) string { return "snap-" + id + "-" + snap }
+
+func (p *Provider) EmptySnapshot(_ context.Context, id, name string, peer *uint32) (devices.Snapshot, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	d, err := p.get(id)
+	if err != nil {
+		return devices.Snapshot{}, err
+	}
+	p.seq++
+	s := snapshot{meta: devices.Snapshot{ID: fmt.Sprintf("s%06d", p.seq), DeviceID: id, Name: name, Created: p.now(), Peer: peer}, data: d.data}
+	d.snaps[s.meta.ID] = s
+	return s.meta, nil
+}
+
 func (p *Provider) ListSnapshots(_ context.Context, id string) ([]devices.Snapshot, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()

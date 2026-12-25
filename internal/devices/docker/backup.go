@@ -244,6 +244,7 @@ func (b *Backups) container(ctx context.Context, cfg Config, e *engine, image st
 		at[m.Name] = backupMounts + m.Name
 		to := mount{Type: "volume", Source: m.Volume, Target: at[m.Name], ReadOnly: !m.Write}
 		if m.Volume != "" {
+			to.Target += "/" + backup.VolumeFolder
 			if !b.p.hasVolume(ctx, e, m.Volume) {
 				return cc, errMissing
 			}

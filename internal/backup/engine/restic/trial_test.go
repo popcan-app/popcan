@@ -171,8 +171,10 @@ func TestAnAreaIsOneFileAndBack(t *testing.T) {
 func TestVolumes(t *testing.T) {
 	t.Parallel()
 	l, f := trial(t)
-	src, to := random(t, 3, 100), t.TempDir()
-	l.Volumes = map[string]string{"phone": src, "new": to, "empty": t.TempDir()}
+	phone, fresh, empty := t.TempDir(), t.TempDir(), t.TempDir()
+	src, to := filepath.Join(phone, engine.VolumeFolder), filepath.Join(fresh, engine.VolumeFolder)
+	must(t, errors.Join(os.Rename(random(t, 3, 100), src), os.Mkdir(to, 0o700), os.Mkdir(filepath.Join(empty, engine.VolumeFolder), 0o700)))
+	l.Volumes = map[string]string{"phone": phone, "new": fresh, "empty": empty}
 	e, ctx, a := New(l), t.Context(), f.Area("one")
 	must(t, e.Init(ctx, a, nil))
 	_, err := e.Backup(ctx, a, engine.Source{Volume: "empty"}, nil, nil)

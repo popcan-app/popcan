@@ -26,6 +26,9 @@ const (
 // ErrGivenUp says that work a server left behind did not end in several tries.
 var ErrGivenUp = errors.New("fleet: the work was given up after several tries")
 
+// ErrHalf says that a copy was put back in part. The phone stays off and Popcan tries again, a few times by itself.
+var ErrHalf = errors.New("fleet: the phone's data is not whole")
+
 // chore is work of Popcan's own on the phone's data or image. It stands in the phone's row while it runs, so that a
 // server that ended in the middle finishes it.
 type chore struct {
@@ -35,6 +38,10 @@ type chore struct {
 	Size     int64    `json:"size,omitempty"`
 	Known    []string `json:"known,omitempty"`
 	Tries    int      `json:"tries,omitempty"`
+	// Half says that the data was touched and is not whole. The phone does not start before a copy is back.
+	Half bool `json:"half,omitempty"`
+	// Held says that nobody goes on with it but the owner, with another restore.
+	Held bool `json:"held,omitempty"`
 }
 
 func (m *Manager) idle(r db.Device) bool {
@@ -66,7 +73,7 @@ func (m *Manager) note(ctx context.Context, c chore) error {
 	if err != nil {
 		return err
 	}
-	if r.Maintenance != "" {
+	if last, _ := leftover(r); r.Maintenance != "" && (!last.Held || c.Kind != choreRestore) {
 		return devices.ErrState
 	}
 	return m.write(ctx, c)
@@ -310,7 +317,9 @@ func (m *Manager) finishLater(ctx context.Context, r db.Device) {
 		return
 	}
 	kind := WorkUpdate
-	if c, ok := leftover(r); ok && (c.Kind == choreCopy || c.Kind == choreRestore) {
+	if c, ok := leftover(r); ok && c.Held {
+		return
+	} else if ok && (c.Kind == choreCopy || c.Kind == choreRestore) {
 		kind = WorkKind(c.Kind)
 	}
 	release, err := m.claim(kind)
@@ -360,6 +369,15 @@ func (m *Manager) finish(ctx context.Context) error {
 		return err
 	}
 	c, ok := leftover(r)
+	if c.Held {
+		return nil
+	}
+	if c.Half && c.Tries >= choreTries {
+		m.log.Error("the phone's data is not whole and it stays off until a copy is back", "device", PhoneID)
+		m.restored(ctx, c.Snapshot, errors.Join(ErrHalf, ErrGivenUp))
+		c.Held = true
+		return m.write(ctx, c)
+	}
 	if !ok || c.Tries >= choreTries {
 		m.log.Error("the phone's maintenance is given up", "device", PhoneID, "kind", c.Kind)
 		m.conclude(ctx, c, ErrGivenUp)
@@ -383,6 +401,10 @@ func (m *Manager) finish(ctx context.Context) error {
 	if waits(m.told(err)) {
 		m.untry(ctx, err)
 		return err
+	}
+	if errors.Is(err, ErrHalf) {
+		c.Half = true
+		return errors.Join(err, m.write(context.WithoutCancel(ctx), c))
 	}
 	if err != nil && !errors.Is(err, devices.ErrNotFound) && !errors.Is(err, ErrUpdateFailed) {
 		return err

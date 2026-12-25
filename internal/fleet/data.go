@@ -6,6 +6,7 @@ import (
 	"errors"
 	"math"
 
+	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -65,7 +66,25 @@ func (m *Manager) restoreData(ctx context.Context, snap string) error {
 			peer = sql.NullInt64{Int64: int64(*s.Peer), Valid: true}
 		}
 	}
+	r, err := m.row(ctx)
+	if err != nil {
+		return err
+	}
+	// Stored first: a server that ends in the middle must not take the data for whole.
+	c, noted := leftover(r)
+	was := c.Half
+	if c.Half = true; noted && !was {
+		if err := m.write(ctx, c); err != nil {
+			return err
+		}
+	}
 	if err := m.p.RestoreSnapshot(ctx, PhoneID, snap); err != nil {
+		if !errors.Is(err, devices.ErrNotFound) && !errors.Is(err, devices.ErrState) && !refused(err) {
+			return errors.Join(ErrHalf, err)
+		}
+		if c.Half = was; noted && !was {
+			err = errors.Join(err, m.write(ctx, c))
+		}
 		return err
 	}
 	err = errors.Join(m.q.SetDeviceCopyPeer(ctx, db.SetDeviceCopyPeerParams{PeerUid: peer, ID: PhoneID}), relist(ctx, m.q))

@@ -597,7 +597,12 @@ func (m *Manager) RestoreSnapshot(ctx context.Context, snap string) error {
 	defer release()
 	m.job.Lock()
 	defer m.job.Unlock()
-	c := chore{Kind: choreRestore, Snapshot: snap}
+	r, err := m.row(ctx)
+	if err != nil {
+		return err
+	}
+	last, _ := leftover(r)
+	c := chore{Kind: choreRestore, Snapshot: snap, Half: last.Half}
 	if err := m.note(ctx, c); err != nil {
 		return err
 	}
@@ -605,14 +610,66 @@ func (m *Manager) RestoreSnapshot(ctx context.Context, snap string) error {
 	if err = m.halt(ctx); err == nil {
 		err = m.restoreData(bg, snap)
 	}
+	if uncertain(err) && ctx.Err() == nil {
+		return err
+	}
+	if errors.Is(err, ErrHalf) {
+		c.Half, c.Tries = true, 1
+		m.resumed.Store(false)
+		return errors.Join(err, m.write(bg, c))
+	}
 	if err != nil && ctx.Err() != nil {
 		return errors.Join(ctx.Err(), err)
 	}
-	if uncertain(err) {
-		return err
+	if err != nil && c.Half {
+		c.Held = true
+		m.restored(bg, snap, err)
+		return errors.Join(err, m.write(bg, c))
 	}
 	m.conclude(bg, c, err)
 	return errors.Join(err, m.powerWanted(bg))
+}
+
+// PhoneData is where the data of the phone lies while the phone is off, and what a copy of it has to remember.
+type PhoneData struct {
+	Volume string
+	Peer   *uint32
+	Image  string
+}
+
+// ReadData runs f with the phone off.
+func (m *Manager) ReadData(ctx context.Context, f func(PhoneData) error) error {
+	v, ok := m.p.(devices.VolumeKeeper)
+	if !ok {
+		return ErrUnsupported
+	}
+	d, err := m.p.Get(ctx, PhoneID)
+	if err != nil {
+		return err
+	}
+	return m.Paused(ctx, WorkCopy, func() error {
+		r, err := m.known(ctx)
+		if err != nil {
+			return err
+		}
+		if r.Maintenance != "" {
+			return devices.ErrState
+		}
+		return f(PhoneData{Volume: v.DataVolume(PhoneID), Peer: peerOf(r), Image: d.ImageID})
+	})
+}
+
+// EmptySnapshot makes a copy that something else fills, and answers its volume.
+func (m *Manager) EmptySnapshot(ctx context.Context, name string, peer *uint32) (devices.Snapshot, string, error) {
+	v, ok := m.p.(devices.VolumeKeeper)
+	if !ok {
+		return devices.Snapshot{}, "", ErrUnsupported
+	}
+	if err := m.ensureContainer(ctx); err != nil {
+		return devices.Snapshot{}, "", err
+	}
+	s, err := v.EmptySnapshot(ctx, PhoneID, name, peer)
+	return s, v.SnapshotVolume(PhoneID, s.ID), err
 }
 
 // OrderRestore leaves a restore to Run, unless it stands there already.

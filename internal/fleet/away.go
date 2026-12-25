@@ -53,6 +53,9 @@ func dismissed(err error) bool {
 	return errors.Is(err, wire.ErrTerm) || errors.Is(err, wire.ErrPlacement)
 }
 
+// refused says that the machine answered and did not take the order, so nothing was touched.
+func refused(err error) bool { return dismissed(err) || errors.Is(err, wire.ErrProtocol) }
+
 func waits(err error) bool { return later(err) || dismissed(err) }
 
 func goesOn(err error) bool { return later(err) || errors.Is(err, errUnsure) }

@@ -1169,6 +1169,11 @@ func copied(said io.Reader) int64 {
 	return max(st.Bytes, 0)
 }
 
+var _ devices.VolumeKeeper = (*Provider)(nil)
+
+func (p *Provider) DataVolume(id string) string           { return dataVolume(id) }
+func (p *Provider) SnapshotVolume(id, snap string) string { return snapVolume(id, snap) }
+
 func (p *Provider) CreateSnapshot(ctx context.Context, id, name string, peer *uint32) (devices.Snapshot, error) {
 	if !devices.ValidID(id) {
 		return devices.Snapshot{}, devices.ErrNotFound
@@ -1178,6 +1183,31 @@ func (p *Provider) CreateSnapshot(ctx context.Context, id, name string, peer *ui
 	if err := p.stoppedDevice(ctx, e, id); err != nil {
 		return devices.Snapshot{}, err
 	}
+	s, err := p.emptySnapshot(ctx, e, id, name, peer)
+	if err != nil {
+		return devices.Snapshot{}, err
+	}
+	vol := snapVolume(id, s.ID)
+	if s.Size, err = p.copyVolume(ctx, c, e, id, dataVolume(id), vol, false); err != nil {
+		_ = p.removeVolume(context.WithoutCancel(ctx), e, vol)
+		return devices.Snapshot{}, err
+	}
+	return s, nil
+}
+
+func (p *Provider) EmptySnapshot(ctx context.Context, id, name string, peer *uint32) (devices.Snapshot, error) {
+	if !devices.ValidID(id) {
+		return devices.Snapshot{}, devices.ErrNotFound
+	}
+	defer p.lock(id)()
+	_, e := p.config(ctx)
+	if _, err := p.inspect(ctx, e, androidName(id)); err != nil {
+		return devices.Snapshot{}, err
+	}
+	return p.emptySnapshot(ctx, e, id, name, peer)
+}
+
+func (p *Provider) emptySnapshot(ctx context.Context, e *engine, id, name string, peer *uint32) (devices.Snapshot, error) {
 	if !devices.ValidSnapshotName(name) {
 		return devices.Snapshot{}, devices.ErrInvalid
 	}
@@ -1189,19 +1219,11 @@ func (p *Provider) CreateSnapshot(ctx context.Context, id, name string, peer *ui
 		return devices.Snapshot{}, devices.ErrLimit
 	}
 	s := devices.Snapshot{ID: randomID("s"), DeviceID: id, Name: name, Created: p.now().UTC().Truncate(time.Second), Peer: peer}
-	vol := snapVolume(id, s.ID)
 	labels := map[string]string{labelDevice: id, labelRole: roleSnapshot, labelSnapshot: name, labelCreated: s.Created.Format(time.RFC3339)}
 	if peer != nil {
 		labels[labelPeer] = strconv.FormatUint(uint64(*peer), 10)
 	}
-	if err := p.createVolume(ctx, e, vol, labels); err != nil {
-		return devices.Snapshot{}, err
-	}
-	if s.Size, err = p.copyVolume(ctx, c, e, id, dataVolume(id), vol, false); err != nil {
-		_ = p.removeVolume(context.WithoutCancel(ctx), e, vol)
-		return devices.Snapshot{}, err
-	}
-	return s, nil
+	return s, p.createVolume(ctx, e, snapVolume(id, s.ID), labels)
 }
 
 func (p *Provider) ListSnapshots(ctx context.Context, id string) ([]devices.Snapshot, error) {

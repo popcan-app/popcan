@@ -66,6 +66,9 @@ type Dump struct {
 	Command []string
 }
 
+// VolumeFolder is where a volume lies below its mount, so that the owner and the rights of its top folder are kept too.
+const VolumeFolder = "data"
+
 // Target is where a restore writes: exactly one of Folder and Volume.
 type Target struct {
 	Folder string

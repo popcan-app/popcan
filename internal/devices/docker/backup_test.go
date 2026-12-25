@@ -201,6 +201,9 @@ func TestOnlyAVolumeGivesRights(t *testing.T) {
 		if cc.User != "65532:65532" || !slices.Equal(cc.HostConfig.CapAdd, c.caps) || !slices.Equal(cc.HostConfig.CapDrop, []string{"ALL"}) {
 			t.Errorf("%s: %s %v", name, cc.User, cc.HostConfig.CapAdd)
 		}
+		if at := len(cc.HostConfig.Mounts) - 1; c.mounts != nil && cc.HostConfig.Mounts[at].Target != "/mnt/data/data" {
+			t.Errorf("%s: %+v", name, cc.HostConfig.Mounts[at])
+		}
 	}
 }
 

@@ -104,6 +104,14 @@ type Provider interface {
 	Events(ctx context.Context) (<-chan Event, error)
 }
 
+// VolumeKeeper gives the volumes with a device's data to whoever reads or fills them in place of the provider.
+type VolumeKeeper interface {
+	DataVolume(id string) string
+	SnapshotVolume(id, snapshot string) string
+	// EmptySnapshot makes a snapshot with nothing in it, for data that comes from elsewhere.
+	EmptySnapshot(ctx context.Context, id, name string, peer *uint32) (Snapshot, error)
+}
+
 type ImageChange struct {
 	From    string
 	To      string

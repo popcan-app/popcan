@@ -21,7 +21,7 @@ type Local struct {
 	Program string
 	// Cache is the folder of the caches; every area gets its own below it.
 	Cache string
-	// Volumes says which folder stands for a volume.
+	// Volumes says which folder stands for a volume. Its files lie below it in engine.VolumeFolder.
 	Volumes map[string]string
 	// Kill ends each run without a warning after this time, if set.
 	Kill time.Duration
