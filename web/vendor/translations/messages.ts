@@ -2801,7 +2801,6 @@ export type MessageKey =
   | "inbox.mail.accounts.mailboxes"
   | "inbox.mail.agents.mailboxes"
   | "inbox.mail.agents.title"
-  | "inbox.mail.alias.menu.block"
   | "inbox.mail.badge.handled"
   | "inbox.mail.davmail.description"
   | "inbox.mail.davmail.logs.description"
@@ -3224,7 +3223,6 @@ export type MessageKey =
   | "mailp.accounts.empty.title"
   | "mailp.agents.mailboxes.all"
   | "mailp.agents.mailboxes.description"
-  | "mailp.alias.clear"
   | "mailp.aliases.connect.action"
   | "mailp.aliases.connect.description"
   | "mailp.aliases.connect.key.description"
@@ -3247,13 +3245,6 @@ export type MessageKey =
   | "mailp.aliases.none.label"
   | "mailp.aliases.on.description"
   | "mailp.aliases.title"
-  | "mailp.block.address"
-  | "mailp.block.description"
-  | "mailp.block.domain"
-  | "mailp.blocked.empty"
-  | "mailp.blocked.hits"
-  | "mailp.blocked.title"
-  | "mailp.blocked.unblock"
   | "mailp.code.app"
   | "mailp.code.sms"
   | "mailp.junk"
@@ -7772,10 +7763,8 @@ export interface MessageArgs {
   "mailp.account.edit.title": { name: string | number }
   "mailp.account.remove.confirm": { name: string | number }
   "mailp.account.synced": { when: string | number }
-  "mailp.alias.clear": { address: string | number }
   "mailp.aliases.disconnect.confirm": { service: string | number }
   "mailp.aliases.domain.shared": { domain: string | number }
-  "mailp.blocked.hits": { count: number }
   "mailp.code.app": { app: string | number; device: string | number }
   "mailp.code.sms": { sender: string | number }
   "mailp.link.opened": { site: string | number }
