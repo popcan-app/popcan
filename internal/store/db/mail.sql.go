@@ -65,7 +65,7 @@ func (q *Queries) MailAccountDelete(ctx context.Context, id string) (int64, erro
 }
 
 const mailAccountGet = `-- name: MailAccountGet :one
-SELECT id, name, address, accent, imap, smtp, secret_id, smtp_secret_id, display_name, enabled, error, synced_at, created_at, updated_at, junk_at, agents FROM mail_accounts WHERE id = ?
+SELECT id, name, address, accent, imap, smtp, secret_id, smtp_secret_id, display_name, enabled, error, synced_at, created_at, updated_at, junk_at, agents, former FROM mail_accounts WHERE id = ?
 `
 
 func (q *Queries) MailAccountGet(ctx context.Context, id string) (MailAccount, error) {
@@ -88,6 +88,7 @@ func (q *Queries) MailAccountGet(ctx context.Context, id string) (MailAccount, e
 		&i.UpdatedAt,
 		&i.JunkAt,
 		&i.Agents,
+		&i.Former,
 	)
 	return i, err
 }
@@ -133,7 +134,7 @@ func (q *Queries) MailAccountInsert(ctx context.Context, arg MailAccountInsertPa
 }
 
 const mailAccountList = `-- name: MailAccountList :many
-SELECT id, name, address, accent, imap, smtp, secret_id, smtp_secret_id, display_name, enabled, error, synced_at, created_at, updated_at, junk_at, agents FROM mail_accounts ORDER BY created_at, id LIMIT 100
+SELECT id, name, address, accent, imap, smtp, secret_id, smtp_secret_id, display_name, enabled, error, synced_at, created_at, updated_at, junk_at, agents, former FROM mail_accounts ORDER BY created_at, id LIMIT 100
 `
 
 func (q *Queries) MailAccountList(ctx context.Context) ([]MailAccount, error) {
@@ -162,6 +163,7 @@ func (q *Queries) MailAccountList(ctx context.Context) ([]MailAccount, error) {
 			&i.UpdatedAt,
 			&i.JunkAt,
 			&i.Agents,
+			&i.Former,
 		); err != nil {
 			return nil, err
 		}
@@ -214,6 +216,20 @@ type MailAccountSetErrorParams struct {
 
 func (q *Queries) MailAccountSetError(ctx context.Context, arg MailAccountSetErrorParams) error {
 	_, err := q.db.ExecContext(ctx, mailAccountSetError, arg.Error, arg.SyncedAt, arg.ID)
+	return err
+}
+
+const mailAccountSetFormer = `-- name: MailAccountSetFormer :exec
+UPDATE mail_accounts SET former = ? WHERE id = ?
+`
+
+type MailAccountSetFormerParams struct {
+	Former string
+	ID     string
+}
+
+func (q *Queries) MailAccountSetFormer(ctx context.Context, arg MailAccountSetFormerParams) error {
+	_, err := q.db.ExecContext(ctx, mailAccountSetFormer, arg.Former, arg.ID)
 	return err
 }
 

@@ -18,6 +18,9 @@ UPDATE mail_accounts SET error = '', junk_at = 0 WHERE id = ?;
 -- name: MailFolderReset :exec
 UPDATE mail_folders SET uid_validity = 0, last_uid = 0 WHERE account_id = ?;
 
+-- name: MailAccountSetFormer :exec
+UPDATE mail_accounts SET former = ? WHERE id = ?;
+
 -- name: MailAccountSetJunk :exec
 UPDATE mail_accounts SET junk_at = ? WHERE id = ?;
 

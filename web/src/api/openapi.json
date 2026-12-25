@@ -8206,6 +8206,7 @@
             "$ref": "#/components/schemas/DeviceTheme"
           },
           "timezone": {
+            "description": "Stays until the server's own time zone is changed",
             "maxLength": 64,
             "pattern": "^[A-Za-z0-9/_+-]+$",
             "type": "string"
@@ -12079,7 +12080,7 @@
             "type": "string"
           },
           "withheld": {
-            "description": "An app's notification with a code or a link, or a message about a call, an SMS or a mail, whose words the owner does not let this caller read",
+            "description": "An app's notification with a code or a link, a message about a call, an SMS or a mail, or a request to send a mail, whose words the owner does not let this caller read",
             "type": "boolean"
           }
         },
@@ -18413,6 +18414,10 @@
               "$ref": "#/components/schemas/ServiceJob"
             },
             "type": "array"
+          },
+          "madeUp": {
+            "description": "What a window missed, made up later while nobody used the phone",
+            "type": "boolean"
           },
           "started": {
             "format": "int64",

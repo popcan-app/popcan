@@ -138,6 +138,8 @@ type InboxItem struct {
 
 	// names says that it tells who called or was written to.
 	names bool
+	// sendsMail says that it asks to send a mail, whose recipient and words it shows.
+	sendsMail bool
 
 	Asker      InboxAsker   `json:"asker"`
 	Effect     string       `json:"effect,omitempty" doc:"What a yes does, in one sentence"`
@@ -159,7 +161,7 @@ type InboxItem struct {
 
 	PhoneOff bool `json:"deviceOff,omitempty" doc:"The owner turned the phone off; replies and actions need it on"`
 
-	Withheld bool `json:"withheld,omitempty" doc:"An app's notification with a code or a link, or a message about a call, an SMS or a mail, whose words the owner does not let this caller read"`
+	Withheld bool `json:"withheld,omitempty" doc:"An app's notification with a code or a link, a message about a call, an SMS or a mail, or a request to send a mail, whose words the owner does not let this caller read"`
 
 	CanExtend bool `json:"canExtend,omitempty" doc:"The owner may give this pending request more time"`
 
@@ -172,6 +174,12 @@ func (it InboxItem) ForAgents(p agentpolicy.Policy) (InboxItem, bool) {
 	if it.names || it.Conversation != "" {
 		if _, words := p.Notice(false); !words {
 			it.Body, it.Conversation, it.Withheld = "", "", true
+		}
+		return it, true
+	}
+	if it.sendsMail {
+		if _, words := p.Notice(false); !words {
+			it.Title, it.Details, it.To, it.Effect, it.Withheld = "Send a mail", "", "", "", true
 		}
 		return it, true
 	}
@@ -776,6 +784,7 @@ func toItem(r db.InboxItem) InboxItem {
 		it.Fields, it.Payment, it.Limit = p.Fields, p.Payment, p.Limit
 		it.Effect, it.Warning, it.To, it.Quote, it.Added, it.Kept, it.Calendar = p.Effect, p.Warning, p.To, p.Quote, p.Added, p.Kept, p.Calendar
 	}
+	it.sendsMail = it.Kind == KindApproval && (r.Asker == mailAsker || r.Asker == "asks" && strings.HasPrefix(r.Details, mailFrom) && strings.Contains(r.Details, mailTo))
 	if r.Asker == eventAsker {
 		it.names = true
 		if !strings.HasPrefix(r.Ref, mailEvent) {

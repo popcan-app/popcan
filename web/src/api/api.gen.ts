@@ -2251,6 +2251,7 @@ export type DeviceSettings = {
   reset?: ("battery" | "location")[]
   rotation?: "auto" | "0" | "1" | "2" | "3"
   theme?: DeviceTheme
+  /** Stays until the server's own time zone is changed */
   timezone?: string
   wifi?: boolean
 }
@@ -3288,7 +3289,7 @@ export type InboxItem = {
   voiceCode?: string
   /** What about it cannot be undone or needs a careful look */
   warning?: "pays" | "sends" | "deletes" | "offline" | "instructions" | "calendar-unread" | "signer-changed"
-  /** An app's notification with a code or a link, or a message about a call, an SMS or a mail, whose words the owner does not let this caller read */
+  /** An app's notification with a code or a link, a message about a call, an SMS or a mail, or a request to send a mail, whose words the owner does not let this caller read */
   withheld?: boolean
 }
 
@@ -5029,6 +5030,8 @@ export type ServicePass = {
   byOwner?: boolean
   ended?: number
   entries: ServiceJob[]
+  /** What a window missed, made up later while nobody used the phone */
+  madeUp?: boolean
   started: number
 }
 

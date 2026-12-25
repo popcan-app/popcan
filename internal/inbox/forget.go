@@ -9,6 +9,11 @@ import (
 )
 
 const (
+	// The details of a request to send a mail begin with its sender and recipients.
+	mailAsker = "mail"
+	mailFrom  = "From: "
+	mailTo    = "\nTo: "
+
 	forgotSMS  = "\nIts text was deleted with the conversation."
 	forgotLine = "\nIts text was deleted with the line."
 	forgotMail = "\nIts text was deleted with the mailbox."
@@ -32,7 +37,7 @@ func ForgetLine(ctx context.Context, q *db.Queries, number string, now time.Time
 
 // ForgetMailbox clears subject and text of the mails from address, and ends the requests that still wait to send one.
 func ForgetMailbox(ctx context.Context, q *db.Queries, address string, now time.Time) error {
-	from := "From: " + address + "\n"
+	from := mailFrom + address + "\n"
 	if err := q.InboxMailboxGone(ctx, db.InboxMailboxGoneParams{
 		AnsweredIn: InChange, Now: now.Unix(), Result: gone("The mailbox was removed, so nothing was sent.", now), Sender: from,
 	}); err != nil {

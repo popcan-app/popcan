@@ -8,6 +8,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agentpolicy"
 	"github.com/popcan-app/popcan/internal/calls"
 	"github.com/popcan-app/popcan/internal/inbox"
+	"github.com/popcan-app/popcan/internal/mail"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/sendlimits"
 	"github.com/popcan-app/popcan/internal/skills"
@@ -169,6 +170,105 @@ func TestTheNoticeAboutAFailedMailNamesNobodyToAnAgentThatMayNotReadThem(t *test
 		c, b := e.do(token, http.MethodGet, "/api/v1/inbox/"+notice.ID, "")
 		if c != http.StatusOK || strings.Contains(b, "Dinner") != shown || strings.Contains(b, "bo@example.net") != shown || strings.Contains(b, `"withheld":true`) == shown || !strings.Contains(b, "was not sent") {
 			t.Fatal(read, c, b)
+		}
+	}
+}
+
+func TestARemovedMailboxTakesTheTextSentFromItsFormerAddress(t *testing.T) {
+	t.Parallel()
+	e := newSendEnv(t)
+	ctx := t.Context()
+	e.box = newPostBox(t, e.a, sendsNowhere())
+	e.limit(sendlimits.Mail, "0")
+	send := func(word string) {
+		t.Helper()
+		if _, err := e.a.mailTools(nil).Send(ctx, builtinAgent, toolbox.Letter{To: []string{"bo@example.net"}, Subject: word, Text: word}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	move := func(id, address string) {
+		t.Helper()
+		acc, err := e.a.Surfaces.Mail.Account(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.a.Surfaces.Mail.Update(ctx, id, mail.MailAccountInput{Name: acc.Name, Address: address, IMAP: acc.IMAP, SMTP: acc.SMTP}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	send("zebra")
+	e.answer(inbox.AllowOnce)
+	send("zebra waits")
+	waits := e.waiting()[0]
+	move(e.box.id, "second@example.com")
+	move(e.box.id, "third@example.com")
+	send("giraffe")
+	last := e.waiting()[0]
+	if err := e.a.Surfaces.Inbox.Decide(ctx, last.ID, last.Nonce, inbox.Deny); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.a.Surfaces.Mail.Delete(ctx, e.box.id); err != nil {
+		t.Fatal(err)
+	}
+	if e.keeps("zebra") || e.keeps("giraffe") {
+		t.Fatal("a request keeps the text of a mail from an address the mailbox had before")
+	}
+	if it := e.card(waits.ID); it.Status != inbox.StatusExpired {
+		t.Fatalf("%+v", it)
+	}
+}
+
+func TestAnotherMailboxKeepsTheAddressItTookOver(t *testing.T) {
+	t.Parallel()
+	e := newSendEnv(t)
+	ctx := t.Context()
+	e.box = newPostBox(t, e.a, sendsNowhere())
+	e.limit(sendlimits.Mail, "0")
+	m := e.a.Surfaces.Mail
+	acc, err := m.Account(ctx, e.box.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := mail.MailAccountInput{Name: acc.Name, Address: "second@example.com", IMAP: acc.IMAP, SMTP: acc.SMTP}
+	if _, err := m.Update(ctx, acc.ID, in); err != nil {
+		t.Fatal(err)
+	}
+	in.Address, in.Password = acc.Address, "secret"
+	if _, err := m.Create(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.a.approveMail(ctx, mail.Approval{Ref: "mo_other", Sender: "Claude", Title: "Send mail to bo@example.net", Details: "From: " + acc.Address + "\nTo: bo@example.net\nSubject: zebra\n\nzebra"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Delete(ctx, acc.ID); err != nil {
+		t.Fatal(err)
+	}
+	if it := e.waiting(); len(it) != 1 || !e.keeps("zebra") {
+		t.Fatalf("%+v", it)
+	}
+}
+
+func TestARequestToSendAMailShowsItsWordsOnlyToThoseWhoMayReadThem(t *testing.T) {
+	t.Parallel()
+	e := newSendEnv(t)
+	ctx := t.Context()
+	e.box = newPostBox(t, e.a, sendsNowhere())
+	e.limit(sendlimits.Mail, "0")
+	if _, err := e.a.mailTools(nil).Send(ctx, builtinAgent, toolbox.Letter{To: []string{"bo@example.net"}, Subject: "Dinner", Text: "Hello"}); err != nil {
+		t.Fatal(err)
+	}
+	card := e.waiting()[0]
+	_, token, err := e.a.Auth.CreateAPIToken(ctx, "Reader", []string{"inbox.read"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for read, shown := range map[string]bool{agentpolicy.ReadCodes: false, agentpolicy.ReadAll: true} {
+		e.set(agentpolicy.KeyRead, read)
+		for _, path := range []string{"/api/v1/inbox/" + card.ID, "/api/v1/inbox"} {
+			c, b := e.do(token, http.MethodGet, path, "")
+			if c != http.StatusOK || strings.Contains(b, "Dinner") != shown || strings.Contains(b, "bo@example.net") != shown || strings.Contains(b, `"withheld":true`) == shown || !strings.Contains(b, "It is sent only if you allow it.") {
+				t.Error(read, path, c, b)
+			}
 		}
 	}
 }

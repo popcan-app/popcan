@@ -210,7 +210,7 @@ type Service struct {
 	now     func() time.Time
 	log     *slog.Logger
 	syncMu  sync.Mutex
-	// began is when the last sync of each mailbox began.
+	// began is when the last sync of each mailbox began, by the wall clock: the other one stands still in sleep.
 	began    sync.Map
 	pruneMu  sync.Mutex
 	wakeMu   sync.Mutex
@@ -479,6 +479,11 @@ func (s *Service) Update(ctx context.Context, id string, in MailAccountInput) (M
 	if err != nil {
 		return MailAccount{}, err
 	}
+	if former := formerAddresses(prev); prev.Address != c.address && !slices.Contains(former, prev.Address) {
+		if err := s.st.Q.MailAccountSetFormer(ctx, db.MailAccountSetFormerParams{Former: jsonOf(append(former, prev.Address)), ID: id}); err != nil {
+			return MailAccount{}, err
+		}
+	}
 	if err := s.st.Q.MailAccountUpdate(ctx, db.MailAccountUpdateParams{
 		Name: c.name, Address: c.address, Accent: c.accent, Imap: encodeServer(c.imap), Smtp: encodeServer(c.smtp),
 		SecretID: sec, SmtpSecretID: smtpSec, DisplayName: c.displayName, Enabled: b2i(c.enabled), Agents: c.agents, UpdatedAt: s.now().Unix(), ID: id,
@@ -490,6 +495,13 @@ func (s *Service) Update(ctx context.Context, id string, in MailAccountInput) (M
 		_ = s.st.Q.MailFolderReset(ctx, id)
 	}
 	return s.Account(ctx, id)
+}
+
+// formerAddresses are those a mailbox had before; requests to send from them name them still.
+func formerAddresses(r db.MailAccount) []string {
+	var out []string
+	_ = json.Unmarshal([]byte(r.Former), &out)
+	return out
 }
 
 func (s *Service) Delete(ctx context.Context, id string) error {
@@ -504,8 +516,17 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 		if _, err := q.MailAccountDelete(ctx, id); err != nil {
 			return err
 		}
-		if err := inbox.ForgetMailbox(ctx, q, prev.Address, s.now()); err != nil {
+		others, err := q.MailAccountAddresses(ctx)
+		if err != nil {
 			return err
+		}
+		for _, address := range append(formerAddresses(prev), prev.Address) {
+			if address != prev.Address && slices.ContainsFunc(others, func(o db.MailAccountAddressesRow) bool { return o.Address == address }) {
+				continue
+			}
+			if err := inbox.ForgetMailbox(ctx, q, address, s.now()); err != nil {
+				return err
+			}
 		}
 		if err := q.SignalsForget(ctx); err != nil {
 			return err
@@ -673,7 +694,7 @@ func (s *Service) syncAccount(ctx context.Context, r db.MailAccount) (int, error
 	}
 	s.syncMu.Lock()
 	defer s.syncMu.Unlock()
-	s.began.Store(r.ID, s.now())
+	s.began.Store(r.ID, s.now().Round(0))
 	asked := ctx
 	ctx, cancel := context.WithTimeout(ctx, syncTimeout)
 	defer cancel()
