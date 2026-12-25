@@ -275,7 +275,7 @@ func TestTheServerIsLockedDownAndPublished(t *testing.T) {
 			t.Errorf("no %q in\n%s", want, calls)
 		}
 	}
-	if strings.Count(calls, "pull -q") != 1 {
+	if strings.Count(calls, "pull -q") != 1 || strings.Contains(calls, "popcan-app/device") {
 		t.Errorf("the phone's image is the server's to download: %s", calls)
 	}
 	if !strings.Contains(out, "http://192.0.2.7:8080/setup#abc_-1") {
