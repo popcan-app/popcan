@@ -431,6 +431,33 @@ test("a wait starts from the header, stands on top of the list and opens large",
   await says(line.number)
 })
 
+test("a wait asked for on Numbers begins with its line and still opens large", async () => {
+  answers["GET /api/v1/numbers"] = {
+    lines: [line, { ...line, id: "l2", number: "+15550122", label: "Work" }],
+    accounts: [],
+    blocked: [],
+    paused: false,
+    unread: 0,
+    threads: 1,
+  }
+  answers["GET /api/v1/calls/overview"] = {
+    trunks: [],
+    routes: ["l1", "l2"].map((id) => ({ line: id, voice: true })),
+    missed: 0,
+    unheard: 0,
+    toText: true,
+  }
+  answers["POST /api/v1/calls/waits"] = () => {
+    const made = wait({ line: "l2" })
+    answers["GET /api/v1/calls/waits"] = { items: [made] }
+    return made
+  }
+  open("/calls?waitOn=l2")
+  await press(t("callsp.wait.start"))
+  await wasAsked('POST /api/v1/calls/waits {"line":"l2","mode":"unknown"}')
+  await until(() => location.search === "?wait=w1", "the wait")
+})
+
 test("the owner listens to a call of a task and types the code", async () => {
   const live = {
     call: "c9",

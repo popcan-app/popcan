@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
-import type { SmsThreadDetail } from "../../api/api.gen"
+import type { ModelRole, NumbersAccount, NumbersLine, SipTrunk, SmsThreadDetail } from "../../api/api.gen"
 import {
+  accountState,
   canSms,
   centsFromInput,
   centsToInput,
@@ -8,7 +9,15 @@ import {
   connectProblem,
   displayName,
   emptyConnect,
+  connectionHost,
   fieldsOf,
+  hookState,
+  lineBroken,
+  lineDoes,
+  listeningOf,
+  nextMonth,
+  sendingNow,
+  trunksFor,
   formatMoney,
   isProviderAccount,
   hookBase,
@@ -16,7 +25,7 @@ import {
   labelProblem,
   lineUsage,
   messagesFromInput,
-  monthSpend,
+  monthMoney,
   normalizePeer,
   priceUnknownNames,
   preview,
@@ -161,8 +170,11 @@ describe("usage and limits", () => {
         },
       ],
     }
-    expect(monthSpend(u, "en")).toBe("€0.05 · $7.42")
-    expect(monthSpend({ spend: [], accounts: [] }, "en")).toBeUndefined()
+    expect(monthMoney(u)).toEqual([
+      { currency: "EUR", micros: 50_000 },
+      { currency: "USD", micros: 7_420_000 },
+    ])
+    expect(monthMoney({ spend: [], accounts: [] })).toEqual([])
   })
   test("services whose price is unknown", () => {
     const accounts = [
@@ -270,4 +282,131 @@ test("a conversation is read once per message it shows, so that it can be marked
   expect(readsNow(thread(1, "a", "b"), "a")).toBe(true)
   expect(readsNow(thread(1, "late", "a"), shownMessages(thread(0, "a")))).toBe(true)
   expect(readsNow(thread(1, "a", "b"), shownMessages(thread(0, "a", "b")))).toBe(false)
+})
+
+const service: NumbersAccount = {
+  id: "ta_1",
+  provider: "twilio",
+  name: "One",
+  calls: false,
+  checkedAt: 1,
+  created: 1,
+  hasSecret: true,
+  hookPath: "/h",
+  polls: true,
+  releases: true,
+  signsUrl: true,
+}
+const sipAccount: NumbersAccount = { ...service, id: "tr_1", provider: "sip", polls: false }
+const line: NumbersLine = {
+  id: "tl_1",
+  account: "ta_1",
+  number: "+12025550143",
+  label: "Work",
+  accent: "primary",
+  caps: ["sms", "voice"],
+  created: 1,
+  enabled: true,
+  polledAt: 0,
+  provider: "twilio",
+  sms: true,
+}
+const trunk: SipTrunk = {
+  id: "tr_1",
+  name: "Calls",
+  host: "sip.example.net",
+  port: 0,
+  username: "201",
+  created: 1,
+  hasPassword: true,
+  srtp: true,
+  state: "registered",
+  transport: "tls",
+  line: "tl_1",
+}
+const route = { line: "tl_1", voice: true, voicemail: true }
+
+describe("lines and accounts", () => {
+  test("the state of an account", () => {
+    expect(accountState(service, undefined)).toEqual({ link: "on" })
+    expect(accountState({ ...service, checkedAt: 0 }, undefined)).toEqual({ link: "connecting" })
+    expect(accountState({ ...service, error: "secret" }, undefined)).toEqual({
+      link: "failed",
+      trouble: "serviceSecret",
+    })
+    expect(accountState(sipAccount, trunk).link).toBe("on")
+    expect(accountState(sipAccount, { ...trunk, state: "registering" }).link).toBe("connecting")
+    expect(accountState(sipAccount, { ...trunk, state: "failed" })).toEqual({ link: "failed", trouble: "provider" })
+    expect(accountState(sipAccount, undefined).link).toBe("off")
+  })
+  test("what a line does", () => {
+    expect(lineDoes(line, route, false)).toBe("both")
+    expect(lineDoes(line, route, true)).toBe("bothPaused")
+    expect(lineDoes({ ...line, sms: false }, route, false)).toBe("callsSmsOff")
+    expect(lineDoes({ ...line, caps: [] }, route, false)).toBe("calls")
+    expect(lineDoes(line, undefined, false)).toBe("sms")
+    expect(lineDoes({ ...line, sms: false }, undefined, false)).toBe("nothing")
+    expect(lineDoes({ ...line, enabled: false }, route, false)).toBe("off")
+  })
+  test("what does not get through", () => {
+    const accounts = [service, sipAccount]
+    const bad: SipTrunk = { ...trunk, state: "failed", error: "auth" }
+    expect(lineBroken(line, { accounts }, { routes: [route], trunks: [trunk] })).toBeUndefined()
+    expect(lineBroken(line, { accounts }, { routes: [route], trunks: [bad] })).toEqual({
+      what: "callsOnly",
+      why: "auth",
+    })
+    const refused: NumbersAccount[] = [{ ...service, error: "auth" }, sipAccount]
+    expect(lineBroken(line, { accounts: refused }, { routes: [route], trunks: [bad] })).toEqual({ what: "both" })
+    expect(lineBroken(line, { accounts: refused }, { routes: [route], trunks: [trunk] })).toEqual({
+      what: "smsOnly",
+      why: "serviceAuth",
+    })
+    expect(lineBroken({ ...line, enabled: false }, { accounts: refused }, { routes: [], trunks: [] })).toBeUndefined()
+  })
+  test("the SIP accounts of a service's numbers, and its webhook", () => {
+    expect(trunksFor("ta_1", [line], [trunk])).toEqual([trunk])
+    expect(trunksFor("ta_2", [line], [trunk])).toEqual([])
+    expect(hookState({ polls: false })).toBe("none")
+    expect(hookState({ polls: true })).toBe("late")
+    expect(hookState({ polls: false, hookAt: 5 })).toBe("set")
+  })
+})
+
+describe("who listens", () => {
+  const role: ModelRole = { role: "stt", local: true, address: "studio.home.example", usedModel: "whisper" }
+  test("a model at home that moved away stops", () => {
+    expect(listeningOf("off", role).who).toBe("off")
+    expect(listeningOf("local", role)).toEqual({
+      who: "home",
+      trouble: undefined,
+      model: "whisper",
+      host: "studio.home.example",
+    })
+    expect(listeningOf("local", { ...role, local: false }).trouble).toBe("moved")
+    expect(listeningOf("local", { role: "stt", local: false, problem: "unset" }).trouble).toBe("none")
+    expect(listeningOf("any", { ...role, local: false }).who).toBe("key")
+    expect(listeningOf("any", undefined).trouble).toBeUndefined()
+  })
+  test("where a connection sends the sound", () => {
+    expect(connectionHost({ provider: "openai" })).toBe("api.openai.com")
+    expect(connectionHost({ provider: "compatible", baseUrl: "https://speech.example:8443/v1" })).toBe(
+      "speech.example:8443",
+    )
+    expect(connectionHost({ provider: "compatible" })).toBe("")
+  })
+})
+
+const at = (s: string) => Date.parse(s) / 1000
+
+describe("the month", () => {
+  test("ends with the next one", () => {
+    expect(nextMonth(at("2026-12-01T00:00:00Z"))).toBe(at("2027-01-01T00:00:00Z"))
+    expect(nextMonth(at("2026-01-01T00:00:00Z"))).toBe(at("2026-02-01T00:00:00Z"))
+  })
+  test("SMS wait for the limit or for a price", () => {
+    expect(sendingNow(true, undefined)).toBe("limit")
+    expect(sendingNow(false, { stopAtCents: 100, accounts: [acc("a", true)] })).toBe("price")
+    expect(sendingNow(false, { stopAtCents: 0, accounts: [acc("a", true)] })).toBe("on")
+  })
 })
