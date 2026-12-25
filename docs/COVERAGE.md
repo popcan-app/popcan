@@ -423,7 +423,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: WidgetShortcuts.onRun | / | runs-start | done |
 | control: WidgetSummary.onClick | - | - | dropped |
 | panel: The task composer: which agent works, the way to the agent settings, voice, a task filled in by a link, and the start of a chat (not in the design, DECISIONS 325) | / | agent-status, agent-connections, agent-chat-create, voice-status | done |
-| panel: Files attached to a message stand as chips above Send and then under the messages of the chat, pictures as pictures (not in the design, DECISIONS 329) | /agent/:id | agent-file-upload, agent-file-delete, agent-chat-create, agent-chat-send, agent-chat-get | done |
+| panel: Files attached to a message stand as chips above Send and then inside the message they came with, pictures as pictures (not in the design, DECISIONS 329, 330) | /agent/:id | agent-file-upload, agent-file-delete, agent-chat-create, agent-chat-send, agent-chat-get | done |
 | panel: What needs the owner, answered in its row: requests of the Inbox, the phone that is off, low space and the backup key (not in the design, DECISIONS 325) | / | inbox-list, inbox-get, inbox-decide, inbox-answer, inbox-reply, device-get, device-start, device-restart, home-server, backups-status, backups-key-show, settings-put | done |
 | panel: Today and this server as widgets the panel fills itself (not in the design, DECISIONS 325) | / | home-widgets, calendar-range, home-server | done |
 | panel: A widget says which shortcut or action failed on its last run (not in the design) | / | home-widgets | done |

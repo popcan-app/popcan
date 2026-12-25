@@ -3572,9 +3572,22 @@ The owner asked for attachments that belong to the chat; the details here were d
 - **What the agent gets**: every file as a framed line with its id, name, type and size, marked as data from outside. A picture also goes to the model itself, upright and at most 1568 px a side, the newest 12 of a chat up to 10 MiB; the older ones can be read again. A model that refuses the request gets it once more without any pictures, also those that tools answered. `attachment_read` answers a picture, or text in pieces of 32 KB, and only names other types. PDF and office files are not turned into text.
 - **`attachment_to_phone`** puts a file into Download through the code of the Files upload, under a free name. It needs `devices.write`, as other steps on the phone do.
 - **Both tools exist only in the owner's chats with an agent** and take the chat from the call, never from an argument. API tokens do not get them; a token reads a chat's files over REST with `agent.read`, and lite tokens not at all. A chat of an API client takes no files.
-- **The files of a chat stand together under its messages**, since a message of the kit has no place for them.
+- **The files of a message stand inside it**, in the footer the kit gives a message (330).
 - **A message needs text**: a file alone does not start a task.
 - **Not verified**: the panel in a browser, real models and a real phone.
+
+## 330. Files inside their message, a lighter first load and quicker tests (2026-12-25, amends 329)
+
+Decided by the agent; may be revisited.
+
+- **The files of a message stand in its footer**, also in a chat that is opened again. The strip under the messages is gone.
+- **One upload that fails does not hold up the others.** It is named with its reason. Files picked while another goes up wait their turn, and the unsent files of a chat go when the chat is deleted. An empty file is refused as empty.
+- **The bell's list and the tree of skills load when they are first shown**, with a word while they load and a way to reload when the file does not come. The first file of the panel went from 558 kB to 401 kB gzip, because the list brought the widgets, the request cards and the models of whole pages with it. `web/src/shell/start-files.test.ts` lists the helpers of the pages that may still be in it, and `web/src/pages/addresses.ts` holds the addresses the shell needs.
+- **English and the kit's words stay in the first file** (about 410 and 106 kB before compression), since every text is read without waiting. Splitting them by page would need a change in translations.
+- **The database keeps up to eight idle connections** instead of the two of Go. Every new one parses the whole schema, and those opened at the same time wait for one another. More memory while many requests ran at once is the price.
+- **Tests wait less, not check less**: how often the server looks at updates, networks and stores can be set by a test, the fake shop has a smaller screen, and the two sizes of a screenshot are separate tests. The migration test compares every order of the newest branches at the version where they meet; one order also goes through all later migrations.
+- **Measured on a busy Mac**, old and new one after the other: the tests of `internal/app` took 219 s and then 162 s, with 255 s and 227 s of processor time. On an idle one they took 53 s and then 43 to 50 s.
+- **Not reached**: `make check` was not measured as a whole again, and three minutes without a cache are not shown.
 
 ## 338. Apps thaw with a lease, one live contact per line, codes by address (2026-12-25, amends 85, 100, 319)
 
