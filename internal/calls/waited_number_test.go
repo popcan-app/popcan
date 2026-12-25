@@ -63,7 +63,7 @@ func TestAWaitForAShortExtension(t *testing.T) {
 	tr := e.trunk(t, SipTrunkInput{Name: "Office", Host: "pbx.example.com", Username: "1001", Password: "pw"})
 	open := func(from string) (int, string) {
 		code, body := e.a.Do(http.MethodPost, "/api/v1/calls/waits", `{"line":"`+tr.Line+`","mode":"number","from":"`+from+`"}`)
-		return code, string(body)
+		return code, body
 	}
 	if code, body := open("101"); code != http.StatusOK {
 		t.Fatalf("%d %s", code, body)

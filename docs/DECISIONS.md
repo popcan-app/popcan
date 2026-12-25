@@ -3360,3 +3360,15 @@ Decided by the agent on the maintainer's approved plan; the maintainer may revis
 - **INSTALL.md says that the phone's container is no wall** against an Android that was broken into, and asks for a machine used only for Popcan. Rejected: only naming the measures the container has, which reads like a promise.
 - **The Updates page says what happens with Google Play**: it is asked once in each service time and again after "Check now". "About once a day" was wrong for a weekly window. The line about other sources said six hours, which 179 had ended.
 - **A published device image holds no translator of ARM code**; the build refuses it (device DECISIONS 138).
+
+## 314. Lines that lose their connection, and calls that say why they failed (2026-12-25, amends 282, 289, 295)
+
+Decided by the agent on the maintainer's approved plan; the maintainer may revisit.
+
+- **A closed connection to the SIP server counts at once.** Over TCP and TLS the line looks every second whether the connection it registered over is still there, since sipgo tells nobody when one ends. The line then shows `failed` with `connect` and registers again: at once after a connection that lasted, otherwise after 2 seconds, twice as long each time up to 5 minutes. Rejected: shorter registrations, which load every server and still leave a gap.
+- **Every registration names the port of the connection in use.** The address before it is not taken back; it goes when the server notices the closed connection or when its time is up. A server that takes only one address for an account and has not noticed yet may refuse until then.
+- **Waiting is not calling.** The number a wait names may be any extension, 101 and 112 too, or a name on the owner's own server. Dialling the emergency numbers of all countries stays refused. A number no caller can show on that line is refused with the reason.
+- **The bars of a recording cover its real length.** They are made while it runs and join in pairs, so memory stays fixed. Recordings made before keep their bars.
+- **The history says why the SIP server did not take a call**: `certificate`, `encryption`, `forbidden`, `notfound` or `unreachable`. The contract with devices has no such words, so devices see `failed`, and the panel reads the reason from the history. An answer 488 or 606 counts as encryption, because every server speaks the sound formats Popcan offers.
+- **Uninstall takes the tunnel's helper, its fence and key and the speech server along**, and says that the tunnel stays at Cloudflare. It does not remove the tunnel there, which needs a token of the account that the installer does not have. A test compares the labels of all containers with what uninstall removes.
+- **Not verified**: Asterisk again after the change, a real Docker for uninstall, and the panel in a browser.
