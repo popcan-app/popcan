@@ -110,15 +110,15 @@ func maskArgs(name string, args []any, codes map[string]string) json.RawMessage 
 		return s
 	}
 	switch name {
-	case "devices.text":
-		for i := 1; i < len(out); i++ {
+	case "devices.text", "devices.paste":
+		for i := range out {
 			if s, ok := out[i].(string); ok {
 				out[i] = hashText(stubbed(s))
 			}
 		}
 	case "devices.act":
-		for i := 2; i < len(out); i++ {
-			if m, ok := out[i].(map[string]any); ok {
+		for i := range out {
+			if m, ok := out[i].(map[string]any); ok && (i > 1 || m["kind"] != nil) {
 				if s, ok := m["text"].(string); ok {
 					m = maps.Clone(m)
 					m["text"] = hashText(stubbed(s))

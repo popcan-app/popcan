@@ -30,3 +30,29 @@ func TestTapeKeepsNoRevealSecret(t *testing.T) {
 		}
 	}
 }
+
+func TestTapeKeepsNoTypedText(t *testing.T) {
+	t.Parallel()
+	act := map[string]any{"kind": "setText", "text": "471 902"}
+	for _, tc := range []struct {
+		name string
+		args []any
+	}{
+		{"devices.text", []any{0.0, "471 902"}},
+		{"devices.text", []any{"471 902"}},
+		{"devices.text", []any{"471 902", 0.0}},
+		{"devices.text", []any{"x", 0.0, "471 902"}},
+		{"devices.paste", []any{0.0, "471 902"}},
+		{"devices.paste", []any{"471 902"}},
+		{"devices.act", []any{0.0, map[string]any{"id": "a"}, act}},
+		{"devices.act", []any{0.0, act}},
+		{"devices.act", []any{act}},
+	} {
+		if got := string(maskArgs(tc.name, tc.args, nil)); strings.Contains(got, "471 902") || !strings.Contains(got, "sha256") {
+			t.Errorf("%s: %s", tc.name, got)
+		}
+	}
+	if got := string(maskArgs("devices.act", []any{0.0, map[string]any{"text": "Name"}, act}, nil)); !strings.Contains(got, "Name") {
+		t.Errorf("the node that was looked for is not named: %s", got)
+	}
+}
