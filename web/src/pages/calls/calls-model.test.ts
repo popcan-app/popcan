@@ -10,11 +10,9 @@ import {
   dialLine,
   emptyTrunk,
   extensionForm,
-  namedForm,
   newLine,
   phraseOf,
   portProblem,
-  routeSummary,
   trunkForm,
   trunkInput,
   trunkProblem,
@@ -84,13 +82,6 @@ describe("dialing", () => {
     expect(dialLine(voice, undefined, "")).toBe("b")
     expect(dialLine([], "a")).toBeUndefined()
   })
-})
-
-test("what happens to a call on a line", () => {
-  expect(routeSummary(undefined, false)).toBe("none")
-  expect(routeSummary({ voice: false, voicemail: true }, true)).toBe("noAccount")
-  expect(routeSummary({ voice: true, voicemail: true }, true)).toBe("voicemail")
-  expect(routeSummary({ voice: true, voicemail: false }, true)).toBe("panel")
 })
 
 describe("sip account form", () => {
@@ -204,8 +195,8 @@ describe("a connection to an own SIP server", () => {
   }
   test("the next extension needs only its name and password", () => {
     const f = extensionForm(trunk)
-    expect(trunkProblem(namedForm(f), false)).toBe("username")
-    expect(trunkInput(namedForm({ ...f, username: " 1002 ", password: "pw" }), false)).toEqual({
+    expect(trunkProblem({ ...f, name: "Kitchen" }, false)).toBe("username")
+    expect(trunkInput({ ...f, name: "1002", username: " 1002 ", password: "pw" }, false)).toEqual({
       name: "1002",
       host: "pbx.example.com",
       port: 5071,
@@ -215,7 +206,6 @@ describe("a connection to an own SIP server", () => {
       username: "1002",
       password: "pw",
     })
-    expect(namedForm({ ...f, name: "Kitchen", username: "1002" }).name).toBe("Kitchen")
   })
   test("sound is encrypted together with TLS and never without it", () => {
     const f = emptyTrunk("Office")

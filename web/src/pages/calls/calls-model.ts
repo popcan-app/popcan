@@ -53,16 +53,6 @@ export function phraseOf(phrases: CallNotice["phrases"], language: string, trans
   return (transcribe === "local" || transcribe === "any" ? p?.transcribed : p?.recorded) ?? ""
 }
 
-export type RouteSummary = "none" | "noAccount" | "panel" | "voicemail"
-
-export function routeSummary(
-  route: Pick<CallRoute, "voice" | "voicemail"> | undefined,
-  hasVoiceCap: boolean,
-): RouteSummary {
-  if (!route?.voice) return hasVoiceCap ? "noAccount" : "none"
-  return route.voicemail ? "voicemail" : "panel"
-}
-
 export interface TrunkForm {
   name: string
   host: string
@@ -114,11 +104,6 @@ export function trunkForm(t: SipTrunk): TrunkForm {
 /** Another account on the server of this one: only its name and password are left to fill in. */
 export function extensionForm(t: SipTrunk): TrunkForm {
   return { ...trunkForm(t), name: "", username: "", authUser: "", line: newLine }
-}
-
-/** The name of an account nobody named is its user name. */
-export function namedForm(f: TrunkForm): TrunkForm {
-  return f.name.trim() ? f : { ...f, name: f.username.trim() || f.host }
 }
 
 export function withTransport(f: TrunkForm, transport: Transport): TrunkForm {

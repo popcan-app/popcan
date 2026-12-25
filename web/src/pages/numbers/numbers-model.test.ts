@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import type { ModelRole, NumbersAccount, NumbersLine, SipTrunk, SmsThreadDetail } from "../../api/api.gen"
+import type { ModelRole, NumbersAccount, NumbersLine, SipTrunk } from "../../api/api.gen"
 import {
   accountState,
   canSms,
@@ -7,7 +7,6 @@ import {
   centsToInput,
   connectInput,
   connectProblem,
-  displayName,
   emptyConnect,
   connectionHost,
   fieldsOf,
@@ -28,14 +27,10 @@ import {
   monthMoney,
   normalizePeer,
   priceUnknownNames,
-  preview,
   providers,
   releaseMatches,
   shortLabel,
-  validPeer,
   limitChanges,
-  shownMessages,
-  readsNow,
 } from "./numbers-model"
 
 function acc(account: string, priceUnknown: boolean) {
@@ -107,17 +102,9 @@ describe("lines and threads", () => {
     expect(shortLabel({ label: "", number: "+442038085555" })).toBe("5555")
     expect(shortLabel({ label: "A very long line label", number: "" })).toHaveLength(14)
   })
-  test("preview marks own messages", () => {
-    expect(preview({ lastDir: "out", lastText: "hi" }, (s) => `You: ${s}`)).toBe("You: hi")
-    expect(preview({ lastDir: "in", lastText: "hi" }, (s) => `You: ${s}`)).toBe("hi")
-  })
   test("peers", () => {
     expect(normalizePeer("+7 (900) 123-45-67")).toBe("+79001234567")
     expect(normalizePeer("abc")).toBe("")
-    expect(validPeer("12")).toBe(false)
-    expect(validPeer("+1".padEnd(20, "1"))).toBe(false)
-    expect(validPeer("Greenleaf")).toBe(false)
-    expect(validPeer("900")).toBe(true)
   })
   test("hook url", () => {
     expect(hookURL("https://popcan.example.com/", "/hooks/x")).toBe("https://popcan.example.com/hooks/x")
@@ -223,10 +210,7 @@ describe("release, settings and names", () => {
     expect(labelProblem("  ")).toBe("nameRequired")
     expect(labelProblem("US")).toBeUndefined()
   })
-  test("names and hook base", () => {
-    expect(displayName({ name: "Mira Okafor", peer: "+15550142" })).toBe("Mira Okafor")
-    expect(displayName({ name: " ", peer: "+15550142" })).toBe("+15550142")
-    expect(displayName({ peer: "+15550142" })).toBe("+15550142")
+  test("hook base", () => {
     expect(hookBase("https://popcan.example.com", "http://localhost:8080")).toBe("https://popcan.example.com")
     expect(hookBase("", "http://localhost:8080")).toBe("http://localhost:8080")
     expect(hookBase(undefined, "http://localhost:8080")).toBe("http://localhost:8080")
@@ -260,28 +244,6 @@ test("a limit is stored only when it is known and changed", () => {
   expect(limitChanges(stored, "", undefined)).toEqual([["numbers.stopAtCents", "0"]])
   expect(limitChanges(stored, "15.00", "100")).toEqual([])
   expect(limitChanges(stored, "x", undefined)).toBeUndefined()
-})
-
-const thread = (unread: number, ...ids: string[]) => ({
-  unread,
-  messages: ids.map((id): SmsThreadDetail["messages"][number] => ({
-    id,
-    at: 1,
-    direction: "in",
-    text: "",
-    lure: false,
-    blocked: false,
-    source: "poll",
-  })),
-})
-
-test("a conversation is read once per message it shows, so that it can be marked unread again", () => {
-  expect(readsNow(thread(1, "a"), undefined)).toBe(true)
-  expect(readsNow(thread(0, "a"), undefined)).toBe(false)
-  expect(readsNow(thread(1, "a"), "a")).toBe(false)
-  expect(readsNow(thread(1, "a", "b"), "a")).toBe(true)
-  expect(readsNow(thread(1, "late", "a"), shownMessages(thread(0, "a")))).toBe(true)
-  expect(readsNow(thread(1, "a", "b"), shownMessages(thread(0, "a", "b")))).toBe(false)
 })
 
 const service: NumbersAccount = {

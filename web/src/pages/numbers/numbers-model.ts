@@ -10,8 +10,6 @@ import type {
   NumbersOverview,
   NumbersUsage,
   SipTrunk,
-  SmsThread,
-  SmsThreadDetail,
 } from "../../api/api.gen"
 import type { MessageKey } from "../../i18n"
 
@@ -82,19 +80,10 @@ export function shortLabel(l: Pick<NumbersLine, "label" | "number">): string {
   return l.number.slice(-4)
 }
 
-export function preview(t: Pick<SmsThread, "lastDir" | "lastText">, you: (text: string) => string): string {
-  return t.lastDir === "out" ? you(t.lastText) : t.lastText
-}
-
 export function normalizePeer(s: string): string {
   const plus = s.trim().startsWith("+")
   const digits = s.replace(/\D/g, "")
   return digits ? (plus ? `+${digits}` : digits) : ""
-}
-
-export function validPeer(s: string): boolean {
-  const n = normalizePeer(s).replace("+", "")
-  return n.length >= 3 && n.length <= 15
 }
 
 export function hookURL(origin: string, path: string): string {
@@ -103,10 +92,6 @@ export function hookURL(origin: string, path: string): string {
 
 export function hookBase(hookOrigin: string | undefined, panelOrigin: string): string {
   return hookOrigin?.trim() ? hookOrigin.trim() : panelOrigin
-}
-
-export function displayName(t: Pick<SmsThread, "name" | "peer">): string {
-  return t.name?.trim() ? t.name : t.peer
 }
 
 export function formatMoney(m: NumbersMoney, locale: string): string {
@@ -215,16 +200,6 @@ export function limitChanges(
   if (c !== stored.stopAtCents) out.push(["numbers.stopAtCents", String(c)])
   if (m !== stored.stopAtMessages) out.push(["numbers.stopAtMessages", String(m)])
   return out
-}
-
-/** Which messages a conversation shows; one that comes late may stand above the newest. */
-export function shownMessages(thread: Pick<SmsThreadDetail, "messages">): string {
-  return thread.messages.map((m) => m.id).join(" ")
-}
-
-/** Whether the conversation on screen is to be marked read: it is unread and shows a message that was not there before. */
-export function readsNow(thread: Pick<SmsThreadDetail, "messages" | "unread">, before: string | undefined): boolean {
-  return thread.unread > 0 && shownMessages(thread) !== before
 }
 
 export type Link = "on" | "connecting" | "off" | "failed"

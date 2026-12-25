@@ -4,7 +4,7 @@ import { ApiError } from "../api/request"
 import { Unreachable } from "../auth/states"
 import { attempt, clearFailure } from "../lib/act"
 import type { Settings } from "../lib/settings"
-import { Choice, Toggle } from "../pages/settings/parts"
+import { Choice } from "../pages/settings/parts"
 import { FailureLine, PageBoundary } from "./failures"
 
 afterEach(clearFailure)
@@ -41,10 +41,6 @@ test("a setting that is not saved says so", async () => {
     reset: () => Promise.resolve(),
     reload: () => undefined,
   }
-  Toggle({ s, k: "x", label: "X" }).props.onCheckedChange(true)
-  await Bun.sleep(0)
-  expect(renderToStaticMarkup(<FailureLine />)).toContain("not a valid value")
-  clearFailure()
   Choice({ s, k: "x", label: "X", options: [] }).props.onValueChange("a")
   await Bun.sleep(0)
   expect(renderToStaticMarkup(<FailureLine />)).toContain("not a valid value")

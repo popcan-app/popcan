@@ -69,7 +69,7 @@ beforeEach(() => {
     "GET /api/v1/agreements": () => ({
       body: { services: [], consents: [{ id: "stash", version: 1, text: "stashV1" }] },
     }),
-    "GET /api/v1/stash": () => ({ body: list([summary({})]) }),
+    "GET /api/v1/stash": ({ kind }) => ({ body: list(kind && kind !== "login" ? [] : [summary({})]) }),
     "GET /api/v1/stash/s1": () => ({ body: entry({}) }),
     "GET /api/v1/stash-alike": () => ({ body: { pairs: [] } }),
     "GET /api/v1/stash-deleted": () => ({ body: { items: [] } }),
