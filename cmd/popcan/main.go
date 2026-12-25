@@ -18,6 +18,7 @@ import (
 	"github.com/popcan-app/popcan/internal/app"
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/backup"
+	"github.com/popcan-app/popcan/internal/backup/sftp"
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/doctor"
 	"github.com/popcan-app/popcan/internal/exits/openvpn"
@@ -38,6 +39,10 @@ Usage:
   popcan sidecar copy [-clean] SRC DST
                          copy a data volume as root (snapshots)
   popcan sidecar fence   hand the tunnel's helper to the server (inside its container)
+  popcan sidecar restic ARGS
+                         run restic on a backup area (inside its container)
+  popcan sidecar sftp FILE
+                         carry restic's SFTP over SSH (inside the same container)
   popcan doctor          check the host for what devices need
   popcan setup-link      print a new one-time link to create the owner
   popcan recover-link    print a one-time link to set a new password
@@ -166,6 +171,15 @@ func runSidecar(ctx context.Context, args []string, stdout, stderr io.Writer, lo
 	}
 	if len(args) == 1 && args[0] == "fence" {
 		return fence.Inside(ctx, os.Stdin, os.Stdout)
+	}
+	if len(args) == 2 && args[0] == "fence" && args[1] == "proxy" {
+		return fence.Proxy(ctx, os.Stdin, os.Stdout)
+	}
+	if len(args) > 1 && args[0] == "restic" {
+		return runRestic(args[1:])
+	}
+	if len(args) > 0 && args[0] == "sftp" {
+		return sftp.Helper(ctx, args[1:], os.Stdin, stdout, stderr)
 	}
 	cfg, err := sidecar.ParseFlags(args, stderr)
 	if err != nil {
