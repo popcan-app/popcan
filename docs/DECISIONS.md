@@ -3761,6 +3761,23 @@ The owner approved the drawn screens; the details here were decided by the agent
 - **Not built, because the server cannot do it**: updates of Popcan or the host and their notes, a restart of the host, erasing the phone, what was paid today, a choice of whose activity to show, signing in an agent app that is signed in already.
 - **Not verified**: the panel in a browser and with a screen reader, a real restart, real providers and tool servers.
 
+## 346. The Address and Backups screens (2026-12-25, amends 272, 273, 296, 337)
+
+The owner approved the drawn screens; the details here were decided by the agent and may be revisited.
+
+- **Address is one page with a page for each step**: `address/own`, `address/guide`, `address/cloudflare` and `address/claude`. The first page says how Popcan opens now and, after a check, the most important thing to mend with its steps. What else was found follows as a list.
+- **Saving the form checks both addresses at once.** The check goes on when the page changes. When a name moves from the pages to Popcan, the pages let go of it first. Turning off clears the address of Popcan last.
+- **Whoever is about to close the address in use is asked first** and then sees where to go on. That page is made of what was read before, since the old address may not answer any more. A new address does not close the old one, so there it is possible to stay.
+- **An answer that never came counts as done only while disconnecting through the tunnel itself.** Everywhere else it is an error.
+- **A token for Cloudflare lives only on the open page.** A reload asks for it again.
+- **Programs with a key are those whose key may use MCP**, wherever it was made. The keys made there end only when they are not used. The page asks before a key that was not copied is left behind, also when the browser goes back. `holdLeaving` in `web/src/lib/router.ts` does this for any page.
+- **Backups says one thing first**, chosen by `heroOf`: a restore on its way, then what failed, then what is missing, else when the last and the next one is. Each has its next step.
+- **The browser remembers the restore it asked for**, because the panel starts anew in the middle of it. It says that Popcan is back only if it saw the backup ready and Popcan has started again since. Another browser does not say it.
+- **Copies of the phone are made, brought back and deleted as backups** everywhere in the panel. `devices-snapshots-delete` is gone, so the list of backups and the copies always agree.
+- **Space tells Popcan's own data apart** by the storage page's numbers. A part is never larger than the data as a whole, and what is left over is "other".
+- **Left out of what was drawn**: that Cloudflare itself turned the tunnel away, because the server cannot tell it from a slow connection, and that a backup from another server is one for certain, because a key removed from this server looks the same.
+- **Not verified**: the panel in a browser and with a screen reader, a real Cloudflare account, a real restore with its restart.
+
 ## 349. Alpine with Podman is the only system, and the older installer is gone (2026-12-25, amends 174, 193, 194, 235, 239, 242, 245, 248, 250, 251, 292)
 
 Decided by the maintainer: Popcan runs on Alpine 3.25 with Podman on a machine of its own, and support for Debian, Ubuntu and plain Docker ends now. The details below were decided by the agent; the maintainer may revisit.

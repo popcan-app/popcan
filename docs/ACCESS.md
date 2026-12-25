@@ -11,10 +11,10 @@ You can leave out the second name until you want to publish pages.
 
 ## Three settings
 
-In Settings → Network and domain:
+In Settings → Address → Your own domain, which also has a guide with ready files for Caddy, nginx and a tunnel of your own:
 
-- **Public address:** the `https://` address of the panel. Popcan answers under any IP address, `localhost`, names of the local network (a name without a dot, `.local`, `.lan`, `.home`, `.internal`, `.home.arpa`) and this one, and refuses every other name with 421. After a change the earlier address goes on working until you have opened the new one and are signed in there. If you open the setup link under your own domain, that domain becomes the public address. If you set a wrong one and are locked out, open the panel by the server's IP address and correct it there. After changing it to `https://` you may have to sign in once more.
-- **Pages address:** an `https://` address with another host name. The panel is never shown under it, even if a proxy sends it to port 8080 by mistake.
+- **Address of Popcan:** the `https://` address of the panel. Popcan answers under any IP address, `localhost`, names of the local network (a name without a dot, `.local`, `.lan`, `.home`, `.internal`, `.home.arpa`) and this one, and refuses every other name with 421. After a change the earlier address goes on working until you have opened the new one and are signed in there. If you open the setup link under your own domain, that domain becomes this address. If you set a wrong one and are locked out, open the panel by the server's IP address and correct it there. After changing it to `https://` you may have to sign in once more.
+- **Address of published pages:** an `https://` address with another host name. The panel is never shown under it, even if a proxy sends it to port 8080 by mistake.
 - **Trusted proxy:** needed only for a proxy on another machine or in a container. It is one IP address, the one the proxy's requests come from; the check below names it. Popcan believes `X-Forwarded-For` and `X-Forwarded-Proto` from this address and from the server's own host, from nobody else, and only the last value of each. Without it everything works, but everybody behind the proxy counts as one visitor when wrong passwords are limited.
 
 What the proxy must do: pass the `Host` header on, let WebSocket upgrades through, and write `X-Forwarded-For` and `X-Forwarded-Proto` itself instead of handing on what a visitor sent.
@@ -70,11 +70,11 @@ Add the same block for `pages.example.com` with its certificate and `proxy_pass 
 
 ## A tunnel that Popcan makes
 
-With a domain in your own Cloudflare account, Settings → Network and domain → Cloudflare tunnel does all of it: no open port, no certificate, no proxy.
+With a domain in your own Cloudflare account, Settings → Address → Cloudflare tunnel does all of it: no open port, no certificate, no proxy.
 
-1. Connect opens Cloudflare with a form for an API token. Check that it has these rights, create it and paste it: **Cloudflare Tunnel: Edit** (account), **DNS: Edit** and **Zone: Read** (zone). You may limit it to one domain and give it an end date.
+1. After a page about what Cloudflare can read, open the form for an API token there. Check that it has these rights, create it and paste it: **Cloudflare Tunnel: Edit** (account), **DNS: Edit** and **Zone: Read** (zone). You may limit it to one domain and give it an end date.
 2. Choose the domain, a name for the panel and one for published pages. Popcan stops if a name has a DNS record already. Names have one part, because Cloudflare's free certificate covers no more.
-3. Popcan makes a tunnel and the names in your account, starts the helper and sets the public address and the pages address.
+3. Popcan makes a tunnel and the names in your account, starts the helper and sets both addresses.
 
 **Cloudflare can read everything that passes, passwords included.** Protect that account with a second factor. If you do not want this, use your own domain and TLS as described below.
 
@@ -103,7 +103,7 @@ Do not set `httpHostHeader`: it changes the host name. TLS ends at the tunnel's 
 
 ## The check
 
-Settings → Network and domain → Check opens both saved addresses from your browser and says what to mend. It finds out whether
+Settings → Address checks both saved addresses from your browser, right after you save them and whenever you ask, and says what to mend and how. It finds out whether
 
 - the request arrives at this server at all, so DNS, the certificate and the forwarding are right,
 - each name leads to its own port,
@@ -113,14 +113,14 @@ Settings → Network and domain → Check opens both saved addresses from your b
 
 The result comes from what arrived at your server, not from what the address answered. It speaks only for the network your browser is in: from home, a router may take a shorter way than visitors do, so repeat it over mobile data.
 
-## Connect claude.ai
+## Connect claude.ai and other programs
 
-Claude's servers call Popcan, so the panel's address must be reachable from the internet over `https://` on port 443. Settings → Connect claude.ai shows the server URL, makes a key and lists the steps:
+Claude's servers call Popcan, so the panel's address must be reachable from the internet over `https://` on port 443. Settings → Address → Connect other programs shows the address, makes a key and lists the steps. It does the same for any other program that speaks MCP and can send a key, and lists the programs that have one, each with a way to take it back:
 
 1. In Claude, open the connectors, choose Add, then Add custom connector, and paste the URL that ends in `/mcp`.
 2. Choose API key, paste the key and send it as `Authorization: Bearer`. If Claude does not offer that, choose No sign-in and add a request header named `authorization` with the value `Bearer <key>`.
 3. Add the connector and turn it on in a new chat with the + button.
 
-The key is an everyday one: it runs the skills you approved and gives tasks to your agent, which asks you before payments and risky steps. It ends after the token lifetime in Settings → API and MCP access, 90 days at most. Claude cannot change a saved key, so remove the connector then and add it again with a new key. What Claude reads through Popcan goes to Anthropic.
+The key is an everyday one: it runs the skills you approved and gives tasks to your agent, which asks you before payments and risky steps. It works as long as it is used. It ends after the token lifetime in Settings → API and MCP access, 90 days at most, without any use. Claude cannot change a saved key, so remove the connector then and add it again with a new key. What Claude reads through Popcan goes to Anthropic.
 
 The names of the buttons are from Claude's [documentation](https://claude.com/docs/connectors/custom/add-unlisted.md) of December 2026.

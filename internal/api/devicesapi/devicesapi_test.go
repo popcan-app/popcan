@@ -153,7 +153,6 @@ func TestDeviceLifecycle(t *testing.T) {
 	e.json(http.MethodPost, "/api/v1/device/snapshots/gone/restore", "", http.StatusNotFound, nil)
 	e.json(http.MethodPost, "/api/v1/device/stop", "", http.StatusOK, nil)
 	e.json(http.MethodPost, "/api/v1/device/restart", "", http.StatusConflict, nil)
-	e.json(http.MethodDelete, "/api/v1/device/snapshots/"+s.ID, "", http.StatusNoContent, nil)
 	e.json(http.MethodGet, "/api/v1/device/displays", "", http.StatusConflict, nil)
 }
 

@@ -82,7 +82,6 @@ var steps = map[string]Act{
 	"devices-apps-clear-data":    Delete,
 	"devices-packages-uninstall": Delete,
 	"devices-profiles-remove":    Delete,
-	"devices-snapshots-delete":   OwnerOnly,
 	"files-delete":               Delete,
 	"link-id-delete":             OwnerOnly,
 	"link-id-merge":              OwnerOnly,

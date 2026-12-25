@@ -22,7 +22,7 @@ var openOperations = []string{
 
 // ownerOperations have a scope that says what they are about, and still refuse every token.
 var ownerOperations = []string{
-	"device-stop", "devices-snapshots-restore", "devices-snapshots-delete", "devices-image-update", "upkeep-run",
+	"device-stop", "devices-snapshots-restore", "devices-image-update", "upkeep-run",
 }
 
 var pathParam = regexp.MustCompile(`\{[^}]+\}`)

@@ -111,13 +111,6 @@ func (h *Handler) registerDevices(s *api.Server) {
 			}
 			return h.started(ctx, h.m.StartRestore(ctx, in.Snapshot))
 		})
-	api.Register(s, op("devices-snapshots-delete", http.MethodDelete, "/api/v1/device/snapshots/{snapshot}", "Delete a snapshot (owner session only)", scopeWrite),
-		func(ctx context.Context, in *SnapshotPath) (*Empty, error) {
-			if err := api.OwnerOnly(ctx); err != nil {
-				return nil, err
-			}
-			return &Empty{}, Err(h.m.DeleteSnapshot(ctx, in.Snapshot))
-		})
 }
 
 func (h *Handler) started(ctx context.Context, err error) (*DeviceBody, error) {

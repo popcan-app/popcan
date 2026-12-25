@@ -25,7 +25,6 @@ func TestOnlyTheOwnerTakesThePhoneAway(t *testing.T) {
 	e.Token = tok
 	for _, path := range [][2]string{
 		{http.MethodPost, "/snapshots/" + snap.ID + "/restore"},
-		{http.MethodDelete, "/snapshots/" + snap.ID},
 		{http.MethodPost, "/image/update"},
 		{http.MethodPost, "/start"},
 	} {

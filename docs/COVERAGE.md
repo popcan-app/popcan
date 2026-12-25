@@ -129,7 +129,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | story: StoreUpdateFailed | /apps/store/:source/:id | apps-jobs, apps-store-install | done |
 | story: StoreUpdateWaits | /apps/store/:source/:id | apps-jobs, apps-jobs-cancel | done |
 | story: StoreLoading | /apps/store/:source/:id | apps-store-app | done |
-| story: PhonePage | /phone | device-get, devices-prefs-get, devices-displays-list, slots-get, net-rules-get, net-exits, backups-status, devices-snapshots-list, settings-list | done |
+| story: PhonePage | /phone | device-get, devices-prefs-get, devices-displays-list, slots-get, net-rules-get, net-exits, backups-status, settings-list | done |
 | story: PhoneOff | /phone | device-get, device-start, device-fault | done |
 | story: AndroidHomeScreen | /phone/:part | device-get, devices-displays-list, slots-get | done |
 | story: PhoneTextView | /phone/:part | settings-put, devices-notifications-list, devices-notifications-action | partial |
@@ -193,7 +193,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: LinkRow.onClick: Profiles | /phone/:part | devices-profiles-list, devices-profiles-create, devices-profiles-restart, devices-profiles-remove, devices-profiles-install | done |
 | control: LinkRow.onClick: Restart the phone | /phone | device-restart | done |
 | control: LinkRow.onClick: Rules for every app | /apps/:app/:tab | client | done |
-| control: LinkRow.onClick: Save a copy | /phone/:part | devices-snapshots-list, devices-snapshots-create, devices-snapshots-restore, devices-snapshots-delete | done |
+| control: LinkRow.onClick: Save a copy | /phone/:part | backups-status, backups-list, backups-create, backups-restore, backups-delete, backups-pin | done |
 | control: LinkRow.onClick: Second copy | /apps/:app/:tab | devices-profiles-create, devices-profiles-install | done |
 | control: LinkRow.onClick: Sign-in | /apps/:app/:tab | stash-list | done |
 | control: LinkRow.onClick: Space | /apps/:app/:tab | devices-apps-size, devices-apps-clear-cache, devices-apps-clear-data | done |
@@ -237,18 +237,18 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Browser: open an address in the display's Chromium window, reopened when it goes, and close it (not in the design) | /phone/:part | devices-browser-open, devices-browser-close | done |
 | panel: The phone: turn on, turn off, restart and what is wrong (not in the design) | /phone | device-get, device-start, device-stop, device-restart, device-fault | done |
 | panel: The phone's screens: the owner's own and one for each task, the chosen one live with every way to use it, its question answered in place, "Open task" (DECISIONS 323) | /phone | apps-overview, devices-displays-list, slots-get, slots-action, inbox-get, inbox-decide, inbox-answer | done |
-| panel: Setup of the phone: a row for each part with what holds now and a warning (DECISIONS 323) | /phone | net-rules-get, net-exits, backups-status, devices-snapshots-list, settings-list | done |
+| panel: Setup of the phone: a row for each part with what holds now and a warning (DECISIONS 323) | /phone | net-rules-get, net-exits, backups-status, settings-list | done |
 | panel: Android: software update with a saved copy, the live picture's frames a second, details; Camera and place (not in the design) | /phone/:part | devices-image-update, settings-put, devices-camera-set, devices-settings | done |
 | panel: What new apps may do: permissions without asking, the exceptions and special access, owner only (was Settings, not in the design) | /phone/:part | settings-list, settings-put, devices-prefs-update | done |
 | panel: Line on Home while the phone is off or keeps stopping (not in the design) | / | device-get, device-start, device-restart | done |
-| panel: Weekly copy of the phone and the time of the last copy (not in the design) | /backups | backups-status, backups-list | done |
+| panel: Copies of the phone: the last one, why the weekly one was not made, room, bring back, keep for good, delete (DECISIONS 346) | /phone/:part | backups-status, backups-list, backups-create, backups-restore, backups-pin, backups-delete | done |
 | panel: Android home screen: take over and give back, screens, new and closed screen, sound, keyboard, uninstall (not in the design) | /phone/:part | slots-get, slots-action, slots-presence, devices-displays-list, devices-displays-create, devices-displays-remove, devices-packages-uninstall | done |
 | panel: Notifications on the phone: open, dismiss, whether they go to Inbox (not in the design) | /phone/:part | devices-notifications-list, devices-notifications-open, devices-notifications-dismiss, devices-prefs-update | done |
 | panel: Google and Popcan Store: switches, what the phone says, accepted version and date, the agreement to read again (not in the design) | /phone/:part | agreements-get, agreements-decide | done |
 | panel: Google accounts on the phone: list, live sign-in that only the owner sees, remove with a warning (not in the design) | /phone/:part | google-accounts-list, google-accounts-sign-in, google-accounts-sign-in-end, google-accounts-remove | done |
 | panel: Agreements before the panel after the first password and after a new version, with turning off the phone and signing out (not in the design) | / | agreements-get, agreements-decide, device-get, device-stop, sign-out | done |
 | panel: The first setup: open steps, consents, the download of Android and why the phone is not up (DECISIONS 335) | / | setup-check, setup-progress, setup-step, agreements-decide, device-get, agent-connection-create | planned |
-| panel: Space: how full the phone is, what takes the server's disk (the phone, its copies, other phones, Popcan's images and data, the system), which apps take the most, and packages without an icon, each with its own page (not in the design) | /phone/:part | devices-storage, storage-breakdown, devices-apps-size, devices-packages-list, devices-packages-uninstall | done |
+| panel: Space: what is free on the server, what takes its disk with a way to each part, how full the phone is, which apps take the most, and packages without an icon (DECISIONS 346) | /phone/:part | storage-usage, storage-breakdown, backups-status, devices-storage, devices-apps-size, devices-packages-list | done |
 | panel: Sources of updates: add, remove, why one does not answer; apps that came from files (not in the design) | /apps/updates | apps-update-sources, apps-update-sources-add, apps-update-sources-delete, apps-updates-list | done |
 | panel: Installing: added repositories, pasted links, recently looked at, why a store cannot answer (not in the design) | /apps | apps-store-sources, apps-store-search | done |
 | panel: Gesture buttons beside the phone's screen and the Full resolution switch (not in the design, DECISIONS 185) | /phone/:part | client, settings-put | done |
@@ -266,7 +266,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | story: Restoring | /backups | backups-restore, backups-restore-cancel, backups-status | done |
 | story: NoBackups | /backups | backups-status, backups-list | done |
 | story: Loading | /backups | backups-status, backups-list | done |
-| control: BackupDeviceRow.onSelect | /backups | backups-list | done |
+| control: BackupDeviceRow.onSelect | /backups | backups-list | dropped |
 | control: BackupTable.onDelete | /backups | backups-delete | done |
 | control: BackupTable.onDownload | /backups | backups-download | done |
 | control: BackupTable.onPin | /backups | backups-pin | done |
@@ -275,7 +275,10 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: Switch.onCheckedChange: Automatic backups | /backups | settings-put | done |
 | control: Switch.onCheckedChange: Back up before updates | /backups | settings-put, devices-image-update, apps-update | done |
 | control: Switch.onCheckedChange: Encrypt copies | - | - | dropped |
-| panel: The backup key: show, copy, download, check, remove from the server, new key (not in the design, DECISIONS 272) | /backups | backups-key-show, backups-key-check, backups-key-hide, backups-key-create, backups-status | done |
+| panel: Where the backups stand in one sentence with its next step (DECISIONS 346) | /backups | backups-status, backups-list, backups-create, settings-put | done |
+| panel: A restore: what goes back, what stays and what is missing, its steps, the restart and what it did (DECISIONS 346) | /backups | backups-restore, backups-restore-cancel, backups-status, system-restart, system-restart-state | done |
+| panel: The backup key: show, copy, download, say it is saved, check, remove from the server, new key (DECISIONS 272, 346) | /backups | backups-key-show, backups-key-check, backups-key-hide, backups-key-create, backups-status, settings-put | done |
+| panel: When and how many, what a backup holds, moving to another server (DECISIONS 346) | /backups | settings-list, settings-put, backups-list | done |
 | panel: What skills asked to back up, with sizes or why it is missing, and restored app files that wait (not in the design, DECISIONS 150) | /backups | backups-list, backups-status | done |
 
 ## Pages/Calendar
@@ -686,9 +689,10 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Service time: the window, whether it updates the phone's system, the next window, Run now and what it did last time (not in the design, DECISIONS 179) | /settings/:tab/:part | settings-list, settings-put, upkeep-status, upkeep-run | done |
 | panel: What a token gets, everyday or developer tools, chosen when it is made or later, and what the agent may do in its chats (not in the design, DECISIONS 145) | /settings/:tab/:part | tokens-list, tokens-create, tokens-mode, tokens-chat-rights | done |
 | panel: Git over SSH to the skills: switch, port, clone command, key of the server, the owner's public keys (not in the design, DECISIONS 155) | /settings/:tab/:part | git-access, git-keys-add, git-keys-delete, settings-put | done |
-| panel: Pages address, trusted proxy and the check of the addresses (not in the design, DECISIONS 273) | /settings/:tab | settings-list, settings-put, address-check, address-check-result | done |
-| panel: Cloudflare tunnel: token, domain and names, state, disconnect (not in the design, DECISIONS 296) | /settings/:tab/:part | tunnel-get, tunnel-zones, tunnel-connect, tunnel-disconnect | done |
-| panel: Connect claude.ai: server URL, key and steps (not in the design, DECISIONS 273) | /settings/:tab/:part | settings-list, tokens-create | done |
+| panel: Address: how Popcan opens now, the way there, the check and each thing to mend with its steps, moving and turning off (DECISIONS 273, 346) | /settings/:tab | address-get, settings-put, address-check, address-check-result, tunnel-get | done |
+| panel: Your own domain and the guide for a proxy (DECISIONS 346) | /settings/:tab/:part | address-get, settings-list, settings-put | done |
+| panel: Cloudflare tunnel: what Cloudflare can read, token, domain and names, state, disconnect (DECISIONS 296, 346) | /settings/:tab/:part | tunnel-get, tunnel-zones, tunnel-connect, tunnel-disconnect | done |
+| panel: Connect other programs: claude.ai or another, address, key and steps, the programs that have a key (DECISIONS 273, 346) | /settings/:tab/:part | address-get, tokens-list, tokens-create, tokens-revoke | done |
 | panel: popcan.app ID shown (not in the design) | /settings/:tab/:part | link-status | done |
 | panel: popcan.app ID create with confirm step (not in the design) | /settings/:tab/:part | link-id-create | done |
 | panel: popcan.app ID restore from 12 words (not in the design) | /settings/:tab/:part | link-id-restore | done |
