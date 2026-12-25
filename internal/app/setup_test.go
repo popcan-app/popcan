@@ -12,6 +12,7 @@ import (
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/store/db"
 )
 
 func TestTheFirstSetupIsKeptOnTheServer(t *testing.T) {
@@ -60,7 +61,8 @@ func TestTheFirstSetupIsKeptOnTheServer(t *testing.T) {
 	if c, b := do(http.MethodPut, "setup/steps/agent", `{"answer":"openai"}`); c != 200 || !strings.Contains(b, `"agentReady":false`) {
 		t.Fatal(c, b)
 	}
-	if _, err := a.Agents.Agent.Connect(ctx, agent.NewConnection{Name: "Main", Provider: agent.ProviderOpenAI, Model: "gpt-9", APIKey: "sample-key"}); err != nil {
+	conn, err := a.Agents.Agent.Connect(ctx, agent.NewConnection{Name: "Main", Provider: agent.ProviderOpenAI, Model: "gpt-9", APIKey: "sample-key"})
+	if err != nil {
 		t.Fatal(err)
 	}
 	if c, b := do(http.MethodPost, "agreements", `{"consents":[{"id":"apps","version":1}]}`); c != 200 {
@@ -68,5 +70,13 @@ func TestTheFirstSetupIsKeptOnTheServer(t *testing.T) {
 	}
 	if c, b := do(http.MethodGet, "setup", ""); c != 200 || !strings.Contains(b, `"agentReady":true`) || !strings.Contains(b, `{"step":"agent","done":true`) || !strings.Contains(b, `"finished":false`) {
 		t.Fatal(c, b)
+	}
+	for ok, ready := range map[int64]string{0: "false", 1: "true"} {
+		if err := a.Store.Q.SetAgentConnectionTest(ctx, db.SetAgentConnectionTestParams{TestedAt: time.Now().Unix(), TestOk: ok, ID: conn.ID}); err != nil {
+			t.Fatal(err)
+		}
+		if c, b := do(http.MethodGet, "setup", ""); c != 200 || !strings.Contains(b, `"agentReady":`+ready) {
+			t.Fatal("after a try:", ok, c, b)
+		}
 	}
 }

@@ -414,3 +414,18 @@ test("answers of the owner's own are not replaced by leaving the step", async ()
   await until(() => p.done.has("allow"), "left")
   expect(p.settings.get("agents.spend")).toBe("never")
 })
+
+for (const [provider, title, text] of [
+  ["openai", "Check your AI provider", "The first try with your key did not work."],
+  ["compatible", "Check your own server", "The first try with your server did not work."],
+] as const)
+  test(`Ready says that the first try of ${provider} did not work`, async () => {
+    const p = popcan(
+      { "GET /agent/connections": () => [{ id: "c", kind: "model", provider, testedAt: 1, testOk: false }] },
+      true,
+    )
+    for (const step of NAMES) p.done.set(step, step === "agent" ? provider : undefined)
+    open(p, "/setup?step=done")
+    await until(() => document.body.textContent?.includes(text), text)
+    expect(document.body.textContent).toContain(title)
+  })

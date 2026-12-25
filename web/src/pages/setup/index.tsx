@@ -853,8 +853,12 @@ function Ready({
   const answer = answerOf(progress)
   if (!progress.agentReady) {
     if (answer === "app") first.push({ title: t("setup.todo.app"), text: t("setup.todo.appText"), to: openModels })
-    else if (connections.some((c) => c.provider === answer))
-      first.push({ title: t("setup.todo.apiCheck"), text: t("setup.todo.apiCheckText"), to: openModels })
+    else if (connections.some((c) => c.kind === "model" && c.provider === answer))
+      first.push(
+        answer === "compatible"
+          ? { title: t("setup.todo.serverCheck"), text: t("setup.todo.serverCheckText"), to: openModels }
+          : { title: t("setup.todo.apiCheck"), text: t("setup.todo.apiCheckText"), to: openModels },
+      )
     else if (answer === "compatible")
       first.push({ title: t("setup.todo.server"), text: t("setup.todo.serverText"), to: () => go("agent") })
     else if (answer !== "none")
