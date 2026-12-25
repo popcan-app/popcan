@@ -374,7 +374,7 @@ function SignInPage({ id }: { id: string }) {
   const shell = useShellStatus()
   return (
     <PageShell section="inbox" title={t("signin.title")}>
-      <ScrollArea label={t("signin.title")} className="h-full min-h-0">
+      <ScrollArea label={t("signin.title")} className="h-full min-h-0 bg-surface">
         <div className={column}>
           <SignInAsk id={id} size="page" place="inbox" onChanged={shell.reload} />
         </div>

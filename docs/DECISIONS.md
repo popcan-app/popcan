@@ -3795,6 +3795,21 @@ The owner approved the drawn screens; the details here were decided by the agent
 - **Left out of the drawing** because the server does not tell: filtering by app from the menu (an address with `?app=` still does it), the profile a passkey is offered in, and a switch that shows the text of a note at once, since every note is stored sealed. The id of an item is no longer shown; skills use its name.
 - **Not verified**: the panel in a browser and with a screen reader, and a real mail provider.
 
+## 343. One card for every question of agents and skills (2026-12-25, amends 138, 139, 325)
+
+The owner approved the drawn screens; the details here were decided by the agent and may be revisited.
+
+- **One implementation for all places.** `web/src/pages/requests/request.ts` says what kind a request is, how a row answers it and how it ended, `use-request.ts` sends the answer, and `request-card.tsx` with `sign-in-ask.tsx` draws it: under a row, beside the phone, in a chat and as a page of the Inbox. Home and the bell share one row (`ask-row.tsx`).
+- **One tap says yes only to what the row shows whole**: a payment with its amount, its recipient and the limit; an SMS or mail of at most 320 characters with its sender and recipient; a step with nothing else to say. A deletion, a booking, a change, a form, a message a limit stopped, words of strangers and an app with another signer are opened first. Rejected: one tap for a deletion as drawn, because the server has no list of what would be deleted.
+- **Nothing is chosen beforehand** in a question. A sign-in starts with the saved login when there is one, and with nothing when the app has another signer; then the refusal is the filled first button.
+- **"Always" is a choice beside the answer**, no longer a button of its own.
+- **An answer that did not arrive is read again before it is called lost.** The card then says whether the question still waits, was answered in another place, or that the answer changed nothing and why. A chat keeps what was answered in it in sight until it is hidden.
+- **What is typed for a sign-in is used for that request alone** and opens no saved login afterwards. It is kept in Stash only when that was chosen, in the panel and on the card in another program alike (`save` of `credentials_answer`).
+- **`signin.fill` and `device_fill_secret` say when the owner signed in on the phone** (`byOwner`) and type nothing, instead of failing.
+- **The gear of the Inbox opens a dialog** with the muted senders and the ways to the settings about agents and notifications.
+- **Not drawn here because the server does not say it**: which card pays, when a calendar was read last, how a booking ended, and what a widened page or service may do; only changes of skills carry their rights.
+- **Not verified**: the panel in a browser and with a screen reader, a real phone.
+
 ## 345. Settings as quiet rows (2026-12-25, amends 327, 337, 339)
 
 The owner approved the drawn screens; the details here were decided by the agent and may be revisited.

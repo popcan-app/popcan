@@ -10,7 +10,7 @@ import { navigate } from "../../lib/router"
 import { answersAfter, needRows, type Answers, type HomeNeed } from "../home-model"
 import { Mark, OutcomeLine } from "./bits"
 import { afterReply } from "./inbox-model"
-import { amountOf, answersOf, isAsk, isQuoted, kindOf, letterOf, limitLines, rowAnswer } from "./request"
+import { amountOf, answersOf, isAsk, isQuoted, kindOf, letterOf, limitLines, rowAnswer, type Outcome } from "./request"
 import { LetterView, RequestView } from "./request-card"
 import { useRequest } from "./use-request"
 
@@ -91,6 +91,9 @@ function RowFacts({ item }: { item: InboxItem }) {
   )
 }
 
+/** What a row says in full, since the short line alone would hide what went wrong. */
+const TOLD: ReadonlySet<Outcome> = new Set(["nothing", "failed"])
+
 const soft = "max-md:min-h-11 max-md:px-4 bg-selected not-disabled:not-aria-disabled:hover:bg-selected"
 
 /** One request in a list. It says yes with one tap only to what it shows whole. */
@@ -112,6 +115,7 @@ export function AskRow({
   const id = useId()
   const request = useRequest(need.item, place, onChanged)
   const { item, settled, busy, problem } = request
+  const [under, setUnder] = useState(false)
   const ask = isAsk(item)
   const how = ask ? rowAnswer(item) : item.reply && !item.stale ? "under" : "page"
   const ended = settled !== undefined
@@ -119,6 +123,10 @@ export function AskRow({
     if (ended && done === undefined) onDone(need, "answered")
   })
   const whole = () => go(`/inbox/${encodeURIComponent(item.id)}`)
+  const answeredUnder = () => {
+    setUnder(true)
+    request.reread()
+  }
   const names = answersOf(item)
   const waiting = !ended && done === undefined
   return (
@@ -137,7 +145,10 @@ export function AskRow({
               </button>
             </p>
             {settled ? (
-              <OutcomeLine settled={{ ...settled, detail: undefined }} focus={request.acted} />
+              <OutcomeLine
+                settled={TOLD.has(settled.outcome) ? settled : { ...settled, detail: undefined }}
+                focus={request.acted || under}
+              />
             ) : !waiting ? (
               <OutcomeLine settled={{ outcome: "answered", text: t("requests.done.replied") }} focus />
             ) : (
@@ -193,7 +204,7 @@ export function AskRow({
         <Collapse open={open && waiting}>
           <div id={`${id}-a`} className="min-w-0 pt-1 pb-1 ps-10 max-md:ps-0">
             {ask ? (
-              <RequestView item={item} size="inline" place={place} onChanged={request.reread} />
+              <RequestView item={item} size="inline" place={place} onChanged={answeredUnder} />
             ) : (
               <Reply item={item} onSent={() => onDone(need, "replied")} />
             )}

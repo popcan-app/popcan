@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test"
+import { MotionProvider } from "@popcan/ui/motion"
 import type { ReactNode } from "react"
 import type { InboxItem, SignInView } from "../../api/api.gen"
 import { click, mount, press, settle, until, type Mounted } from "../../testing/dom"
@@ -128,7 +129,11 @@ function Here() {
 }
 
 const show = (node: ReactNode) => {
-  app = mount(<StatusProvider>{node}</StatusProvider>)
+  app = mount(
+    <StatusProvider>
+      <MotionProvider reducedMotion="always">{node}</MotionProvider>
+    </StatusProvider>,
+  )
 }
 const openPage = (path: string) => {
   history.replaceState(null, "", path)
@@ -315,6 +320,22 @@ test("Home says yes only where the row shows it all, and the bell is the same ro
     app = undefined
     await settle()
   }
+})
+
+test("a short question is answered under its row, which then says what changed nothing", async () => {
+  items = [{ ...base, kind: "question", title: "Which train?", options: ["08:10", "09:40"] }]
+  const device = { data: undefined, error: undefined, loading: false, updated: undefined, reload: () => undefined }
+  show(<NeedsYou device={device} />)
+  await click(await find("Answer"))
+  await click(await until(() => document.querySelectorAll("[data-slot=radio-group-item]")[1], "the second train"))
+  onPost = () => {
+    settleAs({ status: "answered", result: { state: "nothing", at: 1, reason: "The train is full." } })
+    return json({ code: "no-effect", detail: "changed nothing" }, 409)
+  }
+  await click(await find("Send answer"))
+  await until(() => !button("Send answer"), "the question gone")
+  await has("The train is full.")
+  expect(posts[0]?.body).toEqual({ answer: "09:40", nonce: "n0", place: "home" })
 })
 
 test("a chat keeps the outcome of what was answered in it until it is hidden", async () => {

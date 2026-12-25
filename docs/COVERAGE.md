@@ -436,7 +436,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: WidgetSummary.onClick | - | - | dropped |
 | panel: The task composer: which agent works, the way to the agent settings, voice, a task filled in by a link, and the start of a chat (not in the design, DECISIONS 325) | / | agent-status, agent-connections, agent-chat-create, voice-status | done |
 | panel: Files attached to a message stand as chips above Send and then inside the message they came with, pictures as pictures (not in the design, DECISIONS 329, 330) | /agent/:id | agent-file-upload, agent-file-delete, agent-chat-create, agent-chat-send, agent-chat-get | done |
-| panel: What needs the owner, answered in its row: requests of the Inbox, the phone that is off, low space and the backup key (not in the design, DECISIONS 325) | / | inbox-list, inbox-get, inbox-decide, inbox-answer, inbox-reply, device-get, device-start, device-restart, home-server, backups-status, backups-key-show, settings-put | done |
+| panel: What needs the owner, answered in its row: requests of the Inbox, the phone that is off, low space and the backup key (DECISIONS 325, 343) | / | inbox-list, inbox-get, inbox-decide, inbox-answer, inbox-reply, signin-get, signin-answer, device-get, device-start, device-restart, home-server, backups-status, backups-key-show, settings-put | done |
 | panel: Today and this server as widgets the panel fills itself (not in the design, DECISIONS 325) | / | home-widgets, calendar-range, home-server | done |
 | panel: A widget says which shortcut or action failed on its last run (not in the design) | / | home-widgets | done |
 | panel: Agent and skill widgets show every block of the kit's widget schema: images, QR codes and barcodes, charts, counters, lists, rows, buttons and Wallet passes (not in the design) | / | home-widgets | done |
@@ -492,9 +492,11 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Open chat and Open skill on items from a chat or about a skill (not in the design) | /inbox/:id | client | done |
 | panel: Open task on a notice of a schedule an agent made, changed or removed (not in the design) | /inbox/:id | client | done |
 | panel: Skill change cards with the diff, Keep/Revert and Send to review/Discard (not in the design) | /inbox/:id | inbox-get, inbox-answer | done |
-| panel: Sign-ins agents ask for: the form, saved sign-ins and refusal (not in the design, DECISIONS 138) | /inbox/:id | inbox-list, signin-get, signin-answer | done |
+| panel: Sign-ins agents ask for: a saved one, typed once with a choice to save, on the phone, and refusal (DECISIONS 138, 343) | /inbox/:id | inbox-list, signin-get, signin-answer, apps-overview | done |
 | panel: A page for one sign-in, for clients that show no cards (not in the design, DECISIONS 138) | /sign-in/:signIn | signin-get, signin-answer | done |
 | panel: Questions with a form, and the amount and recipient of a payment (not in the design, DECISIONS 139) | /inbox/:id | inbox-list, inbox-answer, inbox-decide | done |
+| panel: One card for every question: more time, always, how it ended and where it was answered (DECISIONS 343) | /inbox/:id | inbox-get, inbox-decide, inbox-answer, inbox-extend | done |
+| panel: Inbox settings: muted senders, what is allowed always, the way to the settings (DECISIONS 343) | /inbox | inbox-mutes-list, inbox-unmute, inbox-grants-list | done |
 | panel: The limit that stopped an SMS or mail, with a link to where it is changed (not in the design, DECISIONS 148) | /inbox/:id | inbox-list, inbox-decide | done |
 | panel: Notifications gone from the device, "Open on the device" or "Open the app", and replies and actions that start a stopped device first (not in the design) | /inbox/:id | inbox-list, inbox-open, inbox-reply, inbox-action | done |
 | panel: More time for a pending approval or question (not in the design, DECISIONS 185) | /inbox/:id | inbox-extend | done |

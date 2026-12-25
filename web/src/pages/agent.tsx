@@ -319,7 +319,7 @@ function ChatPane({
           {...kitProps.chatComposer}
           value={state.draft}
           onValueChange={state.setDraft}
-          placeholder={t("agent.chats.placeholder")}
+          placeholder={t(view.data?.pending.length ? "requests.chat.else" : "agent.chats.placeholder")}
           context={
             <>
               <PickChip
