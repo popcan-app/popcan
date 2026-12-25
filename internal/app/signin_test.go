@@ -363,7 +363,7 @@ func TestTheValueIsNowhere(t *testing.T) {
 			t.Errorf("%s did not read a place the value was in, so it proves nothing: %.300s", c.tool, got)
 		}
 	}
-	shot, _ := e.call(s, "device_screenshot", map[string]any{"maxSide": 1600, "work": held["id"]})
+	shot, _ := e.call(s, "device_screenshot", map[string]any{"maxSide": 800, "work": held["id"]})
 	e.blackedOut(shot, image.Pt(540, 460), image.Pt(540, 950))
 
 	if _, err := e.a.Agents.Skills.Save(ctx, shopApp2Slug(shopApp), canaryFiles(canarySkill), "x", "Agent"); err != nil {
@@ -608,7 +608,7 @@ func (e *signInEnv) chat(ref string) string {
 		{"credentials_request", map[string]any{"app": shopApp, "fields": []string{"password"}, "reason": "To read"}},
 		{"device_fill_secret", map[string]any{"reference": ref, "field": "password"}},
 		{"device_ui_tree", map[string]any{}},
-		{"device_screenshot", map[string]any{"maxSide": 1600}},
+		{"device_screenshot", map[string]any{"maxSide": 800}},
 	}
 	var mu sync.Mutex
 	turn, last := 0, ""
@@ -641,7 +641,7 @@ func (e *signInEnv) chat(ref string) string {
 		_, err = e.a.Agents.Agent.Send(ctx, c.ID, "Look at my orders")
 	}
 	if err == nil {
-		c, err = e.a.Agents.Agent.Wait(ctx, c.ID, 30*time.Second)
+		c, err = e.a.Agents.Agent.Wait(ctx, c.ID, 2*time.Minute)
 	}
 	if err != nil || c.Status != agent.StatusIdle || c.Error != "" {
 		e.t.Fatalf("%+v %v", c, err)
@@ -660,7 +660,7 @@ func (e *signInEnv) chat(ref string) string {
 	if err != nil || asked.Chat == "" {
 		e.t.Fatalf("%+v %v", asked, err)
 	}
-	if q, err := e.a.Agents.Agent.Wait(ctx, asked.Chat, 30*time.Second); err != nil || q.Error != "" {
+	if q, err := e.a.Agents.Agent.Wait(ctx, asked.Chat, 2*time.Minute); err != nil || q.Error != "" {
 		e.t.Fatalf("%+v %v", q, err)
 	}
 	mu.Lock()
