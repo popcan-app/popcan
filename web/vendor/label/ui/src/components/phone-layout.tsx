@@ -84,6 +84,7 @@ function PhoneLayout({
   const showingDetail = view === "detail"
   const listRef = useRef<HTMLElement>(null)
   const detailRef = useRef<HTMLElement>(null)
+  const startRef = useRef<HTMLDivElement>(null)
   const lastView = useRef(view)
   useEffect(() => {
     if (lastView.current === view) return
@@ -91,7 +92,7 @@ function PhoneLayout({
     const shown = view === "detail" ? detailRef.current : listRef.current
     const hidden = view === "detail" ? listRef.current : detailRef.current
     if (!shown || !hidden || hidden.getClientRects().length > 0) return
-    if (shown.getBoundingClientRect().top < 0) shown.scrollIntoView({ block: "start" })
+    startRef.current?.scrollIntoView({ block: "nearest" })
     const active = shown.ownerDocument.activeElement
     if (active && active !== shown.ownerDocument.body && !hidden.contains(active)) return
     shown.focus({ preventScroll: true })
@@ -105,6 +106,7 @@ function PhoneLayout({
       style={listWidth ? ({ ...style, "--phone-layout-list": listWidth } as CSSProperties) : style}
       {...props}
     >
+      <div ref={startRef} data-slot="phone-layout-start" aria-hidden className="absolute inset-x-0 top-0 h-0" />
       <div className={cn("grid h-full min-h-0 min-w-0 grid-rows-1", gridByMode[mode])}>
         <section
           ref={listRef}
