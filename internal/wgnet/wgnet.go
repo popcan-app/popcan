@@ -10,6 +10,7 @@ import (
 	"slices"
 	"sync"
 	"syscall"
+	"time"
 
 	"golang.zx2c4.com/wireguard/tun"
 	"gvisor.dev/gvisor/pkg/buffer"
@@ -22,15 +23,25 @@ import (
 	"gvisor.dev/gvisor/pkg/tcpip/stack"
 	"gvisor.dev/gvisor/pkg/tcpip/transport/icmp"
 	"gvisor.dev/gvisor/pkg/tcpip/transport/tcp"
+	"gvisor.dev/gvisor/pkg/waiter"
 )
 
 const (
 	NIC      = 1
 	tunQueue = 1024
+	backlog  = 64
+
+	retransmit  = 3 * time.Second
+	retransmits = 40
+	keepIdle    = 30 * time.Second
+	keepEvery   = 3 * time.Second
 )
 
 var (
-	errStack  = errors.New("wgnet: the network stack refused the config")
+	errStack = errors.New("wgnet: the network stack refused the config")
+	// ErrRefused is a port nobody listens at.
+	ErrRefused = errors.New("wgnet: the connection was refused")
+
 	errListen = errors.New("wgnet: the port is taken or the address is not this end's")
 )
 
@@ -39,11 +50,12 @@ type Tun struct {
 	stack   *stack.Stack
 	notify  *channel.NotificationHandle
 	events  chan tun.Event
-	packets chan *buffer.View
+	packets chan *stack.PacketBuffer
 	done    chan struct{}
 	once    sync.Once
 	mtu     int
 	addrs   []netip.Addr
+	steady  bool
 }
 
 func New(addrs []netip.Addr, mtu int) (*Tun, error) {
@@ -54,14 +66,13 @@ func New(addrs []netip.Addr, mtu int) (*Tun, error) {
 			TransportProtocols: []stack.TransportProtocolFactory{tcp.NewProtocol, icmp.NewProtocol4, icmp.NewProtocol6},
 			HandleLocal:        true,
 		}),
-		events: make(chan tun.Event, 1), packets: make(chan *buffer.View), done: make(chan struct{}), mtu: mtu, addrs: slices.Clone(addrs),
+		events: make(chan tun.Event), packets: make(chan *stack.PacketBuffer, tunQueue), done: make(chan struct{}), mtu: mtu, addrs: slices.Clone(addrs),
 	}
 	t.notify = t.ep.AddNotify(t)
 	if err := t.configure(addrs); err != nil {
 		_ = t.Close()
 		return nil, err
 	}
-	t.events <- tun.EventUp
 	return t, nil
 }
 
@@ -88,13 +99,59 @@ func protocol(a netip.Addr) (tcpip.NetworkProtocolNumber, tcpip.Subnet) {
 	return ipv6.ProtocolNumber, header.IPv6EmptySubnet
 }
 
+// Steady is for a tunnel whose both ends are ours: a connection outlives a cut of about two minutes, is back within
+// retransmit after it, and ends when the other end forgot it. TCP hands over large pieces that are cut into packets once.
+// It comes before the first connection.
+func (t *Tun) Steady() error {
+	rto, retries := tcpip.TCPMaxRTOOption(retransmit), tcpip.TCPMaxRetriesOption(retransmits)
+	if t.stack.SetTransportProtocolOption(tcp.ProtocolNumber, &rto) != nil || t.stack.SetTransportProtocolOption(tcp.ProtocolNumber, &retries) != nil {
+		return errStack
+	}
+	t.ep.SupportedGSOKind = stack.GVisorGSOSupported
+	t.steady = true
+	return nil
+}
+
+func (t *Tun) keep(ep tcpip.Endpoint) {
+	if !t.steady {
+		return
+	}
+	idle, interval := tcpip.KeepaliveIdleOption(keepIdle), tcpip.KeepaliveIntervalOption(keepEvery)
+	_ = ep.SetSockOpt(&idle)
+	_ = ep.SetSockOpt(&interval)
+	_ = ep.SetSockOptInt(tcpip.KeepaliveCountOption, retransmits)
+	ep.SocketOptions().SetKeepAlive(true)
+}
+
 func (t *Tun) Dial(ctx context.Context, to netip.AddrPort) (net.Conn, error) {
 	proto, _ := protocol(to.Addr())
-	c, err := gonet.DialContextTCP(ctx, t.stack, tcpip.FullAddress{NIC: NIC, Addr: tcpip.AddrFromSlice(to.Addr().AsSlice()), Port: to.Port()}, proto)
-	if err != nil {
-		return nil, err
+	queue := new(waiter.Queue)
+	ep, failed := t.stack.NewEndpoint(tcp.ProtocolNumber, proto, queue)
+	if failed != nil {
+		return nil, errors.New(failed.String())
 	}
-	return c, nil
+	entry, ready := waiter.NewChannelEntry(waiter.WritableEvents)
+	queue.EventRegister(&entry)
+	defer queue.EventUnregister(&entry)
+	failed = ep.Connect(tcpip.FullAddress{NIC: NIC, Addr: tcpip.AddrFromSlice(to.Addr().AsSlice()), Port: to.Port()})
+	if _, started := failed.(*tcpip.ErrConnectStarted); started {
+		select {
+		case <-ctx.Done():
+			ep.Close()
+			return nil, ctx.Err()
+		case <-ready:
+		}
+		failed = ep.LastError()
+	}
+	if failed != nil {
+		ep.Close()
+		if _, refused := failed.(*tcpip.ErrConnectionRefused); refused {
+			return nil, ErrRefused
+		}
+		return nil, errors.New(failed.String())
+	}
+	t.keep(ep)
+	return gonet.NewTCPConn(queue, ep), nil
 }
 
 func (t *Tun) Listen(at netip.AddrPort) (net.Listener, error) {
@@ -102,11 +159,29 @@ func (t *Tun) Listen(at netip.AddrPort) (net.Listener, error) {
 		return nil, errListen
 	}
 	proto, _ := protocol(at.Addr())
-	l, err := gonet.ListenTCP(t.stack, tcpip.FullAddress{NIC: NIC, Addr: tcpip.AddrFromSlice(at.Addr().AsSlice()), Port: at.Port()}, proto)
-	if err != nil {
+	queue := new(waiter.Queue)
+	ep, failed := t.stack.NewEndpoint(tcp.ProtocolNumber, proto, queue)
+	if failed != nil {
 		return nil, errListen
 	}
-	return l, nil
+	if ep.Bind(tcpip.FullAddress{NIC: NIC, Addr: tcpip.AddrFromSlice(at.Addr().AsSlice()), Port: at.Port()}) != nil || ep.Listen(backlog) != nil {
+		ep.Close()
+		return nil, errListen
+	}
+	return gonet.NewTCPListener(t.stack, queue, listening{Endpoint: ep, tun: t}), nil
+}
+
+type listening struct {
+	tcpip.Endpoint
+	tun *Tun
+}
+
+func (l listening) Accept(from *tcpip.FullAddress) (tcpip.Endpoint, *waiter.Queue, tcpip.Error) {
+	ep, queue, failed := l.Endpoint.Accept(from)
+	if failed == nil {
+		l.tun.keep(ep)
+	}
+	return ep, queue, failed
 }
 
 // Stack is for what the stack can do and Tun does not.
@@ -117,12 +192,10 @@ func (t *Tun) WriteNotify() {
 	if pkt == nil {
 		return
 	}
-	v := pkt.ToView()
-	pkt.DecRef()
 	select {
-	case t.packets <- v:
+	case t.packets <- pkt:
 	case <-t.done:
-		v.Release()
+		pkt.DecRef()
 	}
 }
 
@@ -130,15 +203,19 @@ func (t *Tun) Read(bufs [][]byte, sizes []int, offset int) (int, error) {
 	select {
 	case <-t.done:
 		return 0, os.ErrClosed
-	case v := <-t.packets:
-		defer v.Release()
-		n, err := v.Read(bufs[0][offset:])
-		if err != nil {
-			return 0, err
-		}
-		sizes[0] = n
+	case pkt := <-t.packets:
+		sizes[0] = take(pkt, bufs[0][offset:])
 		return 1, nil
 	}
+}
+
+func take(pkt *stack.PacketBuffer, into []byte) int {
+	defer pkt.DecRef()
+	n := 0
+	for _, part := range pkt.AsSlices() {
+		n += copy(into[n:], part)
+	}
+	return n
 }
 
 func (t *Tun) Write(bufs [][]byte, offset int) (int, error) {
