@@ -58,6 +58,7 @@ type Status struct {
 	Running     bool              `json:"running"`
 	Agents      int               `json:"agents"`
 	Phone       string            `json:"phone" enum:"on,starting,off,failed" doc:"How the phone is; failed also when it runs but does not answer"`
+	PhoneAway   string            `json:"phoneAway,omitempty" enum:"line,version,replaced,moved" doc:"Only while the machine the phone is on does not do what Popcan says, as in Device.away; phone is then of no use"`
 	FreeBytes   int64             `json:"freeBytes"`
 	DiskBytes   int64             `json:"diskBytes"`
 	LowSpace    bool              `json:"lowSpace" doc:"The disk of the data directory is fuller than retention.diskPercent"`

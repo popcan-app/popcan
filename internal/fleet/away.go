@@ -30,8 +30,9 @@ const (
 
 // PhoneAway says that the machine of the phone does not do what this server says.
 type PhoneAway struct {
-	Since int64  `json:"since" doc:"In Unix seconds"`
-	Code  string `json:"code" enum:"line,version,replaced,moved" doc:"It does not answer, it needs an update of Popcan, another Popcan gives it orders, or the phone was placed somewhere else"`
+	Since   int64  `json:"since" doc:"In Unix seconds"`
+	Machine string `json:"machine,omitempty" doc:"The id of that machine; absent for the one Popcan runs on"`
+	Code    string `json:"code" enum:"line,version,replaced,moved" doc:"It does not answer, it needs an update of Popcan, another Popcan gives it orders, or the phone was placed somewhere else"`
 }
 
 // Each of the errors of another machine has a rule of its own, and none is a fault of the phone:

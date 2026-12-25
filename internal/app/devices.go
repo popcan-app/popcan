@@ -129,6 +129,9 @@ func (a *App) wireDevices(ctx context.Context) error {
 		s.Running = m.Running()
 		if d, err := m.Seen(ctx); err == nil {
 			s.Phone = phoneState(d)
+			if d.Away != nil {
+				s.PhoneAway = d.Away.Code
+			}
 		}
 	}))
 	a.Surfaces.Own.SetPhone(phoneCopies{m: m, ready: snapshotReadyWait})

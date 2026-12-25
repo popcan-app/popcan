@@ -558,6 +558,8 @@ type Device struct {
 	OffRemindedAt int64
 	DataID        string
 	Zone          string
+	Machine       string
+	Placement     int64
 }
 
 type DeviceCa struct {
@@ -750,6 +752,40 @@ type ListCall struct {
 	List  string
 	Day   int64
 	Calls int64
+}
+
+type Machine struct {
+	ID             string
+	Name           string
+	PublicKey      string
+	Address        string
+	State          string
+	ExitOn         int64
+	Facts          string
+	Networks       string
+	JoinedFrom     string
+	JoinedAt       int64
+	SeenAt         int64
+	ToldAt         int64
+	RemovedAt      int64
+	FillsFrom      int64
+	FillsStoppedAt int64
+}
+
+type MachineCode struct {
+	ID        string
+	PublicKey string
+	Address   string
+	CreatedAt int64
+	ExpiresAt int64
+	Machine   string
+	UsedAt    int64
+}
+
+type MachineSelf struct {
+	ID        int64
+	Machine   string
+	KeySecret string
 }
 
 type MailAccount struct {
@@ -1075,6 +1111,15 @@ type PhoneCalendar struct {
 	Account string
 	Gap     string
 	LeftOut int64
+}
+
+type PhoneFill struct {
+	Machine   string
+	Entry     string
+	Target    string
+	AllowedAt int64
+	AskedAt   int64
+	FilledAt  int64
 }
 
 type PhoneProfile struct {

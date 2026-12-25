@@ -4469,3 +4469,17 @@ One file for moving, a second way in on the first page and a step of the setup f
 - **A phone of another processor stays behind** (`popcan.arch` in its tags): its apps hold native code for the other one.
 - **The step of the setup shows about how much room each choice takes** for Popcan alone, from the size of the database and what earlier backups added.
 - **Not built**: a switch that stops the old Popcan from its panel (the page shows the command), and backups of another server on a server that has an owner.
+
+## 389. The shape of several machines: rows, operations and seams (2026-12-26, amends 372, 378, 379)
+
+These details were decided by the agent and may be revisited. Nothing of it runs: `machines.enabled` is off, the panel does not show it, and the operations answer 409 with the code `off`.
+
+- **The rows, the operations and the seams are written before the service**, with fakes, so that the service, the network and the panel can be built side by side.
+- **A code is kept only as the public half of its key.** The tunnel needs no more to let its machine in. Rejected: the code itself sealed in Stash, a secret nobody needs again.
+- **A removed machine keeps its row.** Its key is refused for good, and its address does not go to the next one at once.
+- **The machine Popcan runs on is empty in the rows of the phone and of apps**, and has its id everywhere else. When Popcan moves with a backup, the phone and the apps beside it come along without a change of rows.
+- **The networks a machine told last stay in the database**, also when it cannot name them any more. A phone whose machine never told any gets no plan.
+- **A phone is placed only before it is made.** There is no operation that moves one. Rejected: one operation for both, whose answer would have to say what it did not do.
+- **What a machine takes along is one list** (`machines-uses`), for the page of a machine that is away and for the question before it is removed. Each part of Popcan names its own.
+- **Tokens read names, state and room**, with `server.read`. The address a machine joined from and the words of its checks are the owner's.
+- **The panel's status says that the phone's machine is away beside the state of the phone** (`phoneAway`), as `Device.away` does. Rejected: a new value of `phone`, for the reason in 378.

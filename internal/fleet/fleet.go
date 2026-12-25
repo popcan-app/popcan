@@ -310,6 +310,7 @@ func (m *Manager) view(r db.Device, d *devices.Device) Device {
 		out.Ready = c.isReady()
 	}
 	if out.Away = away; away != nil {
+		away.Machine = r.Machine
 		out.Connected, out.Ready = false, false
 	}
 	out.Booting = out.State == devices.Running && !out.Connected && !m.gaveUp && m.justUp() && away == nil

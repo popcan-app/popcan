@@ -125,6 +125,7 @@ type App struct {
 	backupEngine engine.Engine
 	serverSide   serverSide
 	stopArrival  func(context.Context) error
+	machines     machineSide
 
 	a11y *a11ySync
 
@@ -222,6 +223,7 @@ func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logg
 	}
 	serverlog.Register(a.API, a.serverLog)
 	a.wireServerSide(ctx)
+	a.wireMachines()
 	a.wireNetApply(ctx)
 	a.startUpkeep(ctx)
 	return a, nil

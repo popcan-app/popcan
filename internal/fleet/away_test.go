@@ -13,6 +13,7 @@ import (
 	"github.com/popcan-app/popcan/internal/devices/fake"
 	"github.com/popcan-app/popcan/internal/machines/wire"
 	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/store/db"
 )
 
 // distant is a phone on another machine: questions fail with ask, orders with tell. With done the orders are carried out
@@ -195,7 +196,10 @@ func TestAServerThatStartsWhileTheMachineIsAwaySaysSoAtOnce(t *testing.T) {
 	if err := m.Start(t.Context()); err != nil {
 		t.Fatal("the owner's word waits:", err)
 	}
-	if d := seen(t, m); d.Away == nil || d.Desired != desiredRunning || d.State != devices.Stopped {
+	if _, err := m.q.PhonePlace(t.Context(), db.PhonePlaceParams{Machine: "m_1", ID: PhoneID}); err != nil {
+		t.Fatal(err)
+	}
+	if d := seen(t, m); d.Away == nil || d.Away.Machine != "m_1" || d.Desired != desiredRunning || d.State != devices.Stopped {
 		t.Fatalf("%+v", d)
 	}
 	ticks(t, m, c, 50)

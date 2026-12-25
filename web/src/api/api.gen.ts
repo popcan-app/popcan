@@ -3953,6 +3953,190 @@ export type LogPage = {
   next?: number
 }
 
+export type MachineApp = {
+  id: string
+  /** Display text */
+  title: string
+}
+
+export type MachineCheck = {
+  /** The machine's own words, untrusted display text (owner only) */
+  detail?: string
+  id: string
+  status: "ok" | "warn" | "fail"
+}
+
+export type MachineCode = {
+  /** In Unix seconds */
+  expiresAt: number
+  id: string
+  /** The machine that joined with it, unless it is gone */
+  machine?: MachineServer
+  state: "open" | "used" | "expired"
+  /** In Unix seconds */
+  usedAt?: number
+}
+
+export type MachineHello = {
+  main: string
+  protocol: number
+  udp: string[]
+}
+
+export type MachineNewCode = {
+  /** The line to type on the other machine, with the code in it. It is shown this once */
+  command: string
+  /** In Unix seconds */
+  expiresAt: number
+  id: string
+}
+
+export type MachinePhoneLogin = {
+  /** In Unix seconds */
+  askedAt: number
+  /** The id of the login in Stash */
+  entry: string
+  /** In Unix seconds; absent when it was not filled in */
+  filledAt?: number
+  /** The app or site it is for */
+  target: string
+  title: string
+}
+
+export type MachinePhoneLogins = {
+  /** What was asked for in the last hour, or in the hour before it stopped, the newest first */
+  asked: MachinePhoneLogin[]
+  /** The machine the phone is on; empty for the one Popcan runs on, where logins are not held back */
+  machine: string
+  /** Since when no login goes there, in Unix seconds */
+  stoppedAt?: number
+}
+
+export type MachinePhonePlace = {
+  /** Where the phone is, or will be made */
+  machine: string
+  /** There is a phone, so it stays where it is */
+  made: boolean
+  /** All machines, this one too */
+  places: MachinePlace[]
+}
+
+export type MachinePlace = {
+  machine: string
+  main: boolean
+  name: string
+  problems: MachineProblem[]
+}
+
+export type MachineProblem = {
+  /** line is a slow one */
+  code: "away" | "outdated" | "leaving" | "processor" | "binder" | "memory" | "disk" | "line"
+  /** It cannot be placed there */
+  hard: boolean
+  /** What is there, in bytes */
+  have?: number
+  /** What memory or disk it needs, in bytes */
+  need?: number
+}
+
+export type MachineRoom = {
+  disk: number
+  diskFree: number
+  /** In bytes; 0 while it is not known, as all of these */
+  memory: number
+  memoryFree: number
+}
+
+export type MachineServer = {
+  /** The server apps on it */
+  apps: MachineApp[]
+  /** amd64 or arm64, empty while it is not known */
+  arch: string
+  cpus: number
+  /** Apps of the phone may use the internet from here */
+  exit: boolean
+  /** The address it joined from (owner only) */
+  from?: string
+  id: string
+  /** In Unix seconds */
+  joinedAt: number
+  /** Popcan runs on this one */
+  main: boolean
+  /** The owner's word for it */
+  name: string
+  /** The phone is on it, or will be made there */
+  phone: boolean
+  room: MachineRoom
+  /** When it answered last, in Unix seconds */
+  seenAt: number
+  /** Since when it is away, in Unix seconds; absent while it is not */
+  since?: number
+  state: "works" | "away" | "outdated" | "updating" | "leaving"
+  /** What is nearly full */
+  tight: ("memory" | "disk")[]
+  /** Its version of Popcan */
+  version: string
+  /** How it is reached: it is this one, directly over UDP, through the panel's address, which is slower, or not at all */
+  way: "here" | "direct" | "panel" | "none"
+}
+
+export type MachineServerDetail = {
+  /** The server apps on it */
+  apps: MachineApp[]
+  /** amd64 or arm64, empty while it is not known */
+  arch: string
+  /** When the checks were made, in Unix seconds; 0 for never */
+  checkedAt: number
+  checks: MachineCheck[]
+  cpus: number
+  /** Apps of the phone may use the internet from here */
+  exit: boolean
+  /** The address it joined from (owner only) */
+  from?: string
+  id: string
+  /** In Unix seconds */
+  joinedAt: number
+  /** Popcan runs on this one */
+  main: boolean
+  /** The owner's word for it */
+  name: string
+  /** The phone is on it, or will be made there */
+  phone: boolean
+  /** What speaks against the phone on this machine */
+  problems: MachineProblem[]
+  room: MachineRoom
+  /** When it answered last, in Unix seconds */
+  seenAt: number
+  /** Since when it is away, in Unix seconds; absent while it is not */
+  since?: number
+  /** What the line carried when it was measured last, in bits per second; 0 for never */
+  speed: number
+  state: "works" | "away" | "outdated" | "updating" | "leaving"
+  /** What is nearly full */
+  tight: ("memory" | "disk")[]
+  /** Its version of Popcan */
+  version: string
+  /** How it is reached: it is this one, directly over UDP, through the panel's address, which is slower, or not at all */
+  way: "here" | "direct" | "panel" | "none"
+}
+
+export type MachineSwitch = {
+  on: boolean
+}
+
+export type MachineUse = {
+  /** The id of the app or the task, or the package of the phone's app */
+  id: string
+  /** While the machine is away: the phone and an app go on there and cannot be reached, exit and routed are apps of the phone without internet, and a task waits */
+  kind: "phone" | "app" | "exit" | "routed" | "task"
+  /** Display text; empty when only the id is known */
+  title?: string
+}
+
+export type MachinesRenameRequest = {
+  name: string
+}
+
 export type MailAccountsAgentsRequest = {
   /** The ids to show, with some */
   mailboxes?: string[]
@@ -5014,9 +5198,15 @@ export type PersonLogin = {
   password: string
 }
 
+export type PhonePlacePutRequest = {
+  machine: string
+}
+
 export type PhoneAway = {
   /** It does not answer, it needs an update of Popcan, another Popcan gives it orders, or the phone was placed somewhere else */
   code: "line" | "version" | "replaced" | "moved"
+  /** The id of that machine; absent for the one Popcan runs on */
+  machine?: string
   /** In Unix seconds */
   since: number
 }
@@ -6812,6 +7002,8 @@ export type Status = {
   lowSpace: boolean
   /** How the phone is; failed also when it runs but does not answer */
   phone: "on" | "starting" | "off" | "failed"
+  /** Only while the machine the phone is on does not do what Popcan says, as in Device.away; phone is then of no use */
+  phoneAway?: "line" | "version" | "replaced" | "moved"
   prefs?: Record<string, string>
   running: boolean
   serverName: string
@@ -9398,6 +9590,66 @@ export function linkSupportPay(body: LinkSupportPayRequest, options?: RequestOpt
   return request<LinkPayLink>("POST", `/api/v1/link/support/pay`, undefined, body, options)
 }
 
+/** Ask a machine how it is and measure the line to it (owner only) */
+export function machinesCheck(params: { machine: string }, options?: RequestOptions): Promise<MachineServerDetail> {
+  return request<MachineServerDetail>("POST", `/api/v1/machines/${encodeURIComponent(String(params.machine))}/check`, undefined, undefined, options)
+}
+
+/** Make a code with which one machine can join in the next 15 minutes (owner only, recent sign-in) */
+export function machinesCodeCreate(options?: RequestOptions): Promise<MachineNewCode> {
+  return request<MachineNewCode>("POST", `/api/v1/machine-codes`, undefined, undefined, options)
+}
+
+/** Let nobody join with a code any more (owner only) */
+export function machinesCodeDrop(params: { code: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/machine-codes/${encodeURIComponent(String(params.code))}`, undefined, undefined, options)
+}
+
+/** Whether a machine joined with a code (owner only) */
+export function machinesCodeGet(params: { code: string }, options?: RequestOptions): Promise<MachineCode> {
+  return request<MachineCode>("GET", `/api/v1/machine-codes/${encodeURIComponent(String(params.code))}`, undefined, undefined, options)
+}
+
+/** Let apps of the phone use the internet from a machine, or not (owner only, recent sign-in) */
+export function machinesExitPut(params: { machine: string }, body: MachineSwitch, options?: RequestOptions): Promise<MachineServer> {
+  return request<MachineServer>("PUT", `/api/v1/machines/${encodeURIComponent(String(params.machine))}/exit`, undefined, body, options)
+}
+
+/** One machine with its checks and whether the phone could run there */
+export function machinesGet(params: { machine: string }, options?: RequestOptions): Promise<MachineServerDetail> {
+  return request<MachineServerDetail>("GET", `/api/v1/machines/${encodeURIComponent(String(params.machine))}`, undefined, undefined, options)
+}
+
+/** Who this Popcan is, for a machine that joins. 404 while no code is open */
+export function machinesHello(options?: RequestOptions): Promise<MachineHello> {
+  return request<MachineHello>("GET", `/api/v1/machines/hello`, undefined, undefined, options)
+}
+
+/** The machines Popcan runs on, the one with the panel first */
+export function machinesList(options?: RequestOptions): Promise<MachineServer[]> {
+  return request<MachineServer[]>("GET", `/api/v1/machines`, undefined, undefined, options)
+}
+
+/** Remove a machine and delete what Popcan put there. 409 with the code used while the phone or an app is on it (owner only, recent sign-in) */
+export function machinesRemove(params: { machine: string; lost?: boolean }, options?: RequestOptions): Promise<MachineServer> {
+  return request<MachineServer>("DELETE", `/api/v1/machines/${encodeURIComponent(String(params.machine))}`, { "lost": params.lost }, undefined, options)
+}
+
+/** Give a machine another name (owner only) */
+export function machinesRename(params: { machine: string }, body: MachinesRenameRequest, options?: RequestOptions): Promise<MachineServer> {
+  return request<MachineServer>("PATCH", `/api/v1/machines/${encodeURIComponent(String(params.machine))}`, undefined, body, options)
+}
+
+/** Bring a machine to the version of this Popcan now (owner only) */
+export function machinesUpdate(params: { machine: string }, options?: RequestOptions): Promise<MachineServer> {
+  return request<MachineServer>("POST", `/api/v1/machines/${encodeURIComponent(String(params.machine))}/update`, undefined, undefined, options)
+}
+
+/** What stops, waits or cannot be reached while a machine is away, and what keeps it from being removed (owner only) */
+export function machinesUses(params: { machine: string }, options?: RequestOptions): Promise<MachineUse[]> {
+  return request<MachineUse[]>("GET", `/api/v1/machines/${encodeURIComponent(String(params.machine))}/uses`, undefined, undefined, options)
+}
+
 /** Choose which of the present mailboxes agents may see (owner session only) */
 export function mailAccountsAgents(body: MailAccountsAgentsRequest, options?: RequestOptions): Promise<MailAccountList> {
   return request<MailAccountList>("PUT", `/api/v1/mail/agent-mailboxes`, undefined, body, options)
@@ -9946,6 +10198,26 @@ export function peopleSignOut(params: { id: string }, options?: RequestOptions):
 /** Change a person's name and address (owner only) */
 export function peopleUpdate(params: { id: string }, body: PersonInput, options?: RequestOptions): Promise<Person> {
   return request<Person>("PATCH", `/api/v1/people/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+}
+
+/** The logins a phone on another machine asked for, and whether they are stopped (owner only) */
+export function phoneLogins(options?: RequestOptions): Promise<MachinePhoneLogins> {
+  return request<MachinePhoneLogins>("GET", `/api/v1/device/logins`, undefined, undefined, options)
+}
+
+/** Go on filling in logins on another machine after too many were asked for, or stop it (owner only, recent sign-in) */
+export function phoneLoginsPut(body: MachineSwitch, options?: RequestOptions): Promise<MachinePhoneLogins> {
+  return request<MachinePhoneLogins>("PUT", `/api/v1/device/logins`, undefined, body, options)
+}
+
+/** The machine the phone is on, or where a new one could be made (owner only) */
+export function phonePlace(options?: RequestOptions): Promise<MachinePhonePlace> {
+  return request<MachinePhonePlace>("GET", `/api/v1/device/place`, undefined, undefined, options)
+}
+
+/** Say where a new phone will be made; 409 with the code phone while there is one (owner only, recent sign-in) */
+export function phonePlacePut(body: PhonePlacePutRequest, options?: RequestOptions): Promise<MachinePhonePlace> {
+  return request<MachinePhonePlace>("PUT", `/api/v1/device/place`, undefined, body, options)
 }
 
 /** Set a new password from a recovery link */
