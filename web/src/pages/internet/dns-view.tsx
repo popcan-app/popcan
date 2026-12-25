@@ -326,10 +326,10 @@ function AllowDialog({
             />
           </Field>
           <div className="flex justify-end gap-2">
-            <Button type="button" onClick={onClose}>
+            <Button type="button" className={touch} onClick={onClose}>
               {t("common.action.cancel")}
             </Button>
-            <Button type="submit" variant="neutral" disabled={problem !== undefined}>
+            <Button type="submit" variant="neutral" className={touch} disabled={problem !== undefined}>
               {t("common.action.save")}
             </Button>
           </div>
