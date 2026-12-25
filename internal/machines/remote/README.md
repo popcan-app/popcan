@@ -14,6 +14,10 @@ Another machine as the main one sees it (MOD-1). Nothing uses it yet.
 - A context that ends does not end the work: a download goes on there, and the next one finds what has arrived.
 - `ErrTerm`, `ErrPlacement` and `ErrProtocol` arrive as they are. Whoever calls has a rule for each, as `internal/fleet` does.
 
+## The machine itself
+
+`Look`, `Upgrade` and `Leave` order what has no placement, `Speed` measures one connection from there for three seconds at most. `Leave` is no error when the machine left before.
+
 ## What a machine says is not believed
 
 Beyond the form that `wire` checks: ids and names are those that were asked for, states, kinds, sizes and image names are possible ones, lists are capped and without doubles, text for display is cleaned again, events come at most fifty a second. An answer that cannot be is `ErrUnavailable` for a question and `wire.ErrUnknown` for an order, with a line in the log that does not quote it.

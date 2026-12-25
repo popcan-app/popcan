@@ -7,6 +7,7 @@ What the machines of one Popcan say to each other: messages, codes, limits, port
 - `Decode` reads every message: at most `MaxMessage` (`MaxAnswer` for answers), no unknown field, nothing behind it, and `Check` afterwards. What comes from another machine is untrusted, also after `Check`: a device, an app or a line of a log is checked again by whoever uses it.
 - `Protocol` goes up with every change here, and with every field of a type of `devices` that crosses the line (`Spec`, `Device` and the other results): an older reader refuses a field it does not know. When the numbers differ, only `Facts`, `machine.update` and `machine.leave` are answered; everything else is `ErrProtocol`.
 - `Decode` answers `ErrProtocol` for a message it cannot read that names another version. So that those three still work then, the fields of `Order`, `Term`, `Report`, `Answer`, `Update` and `Leave` never change.
+- `Term` is a number and a proof that whoever made it holds the main key (`PrivateKey.Prove`, `Proves`). A machine that helps cannot check it and hands the newest one on in its `Facts`; the main machine believes a number only with its proof.
 - `Key` is public. `PrivateKey` and `Code` print `[secret]` however they are printed; `Open` gives the text.
 
 ## Tunnel
@@ -42,6 +43,7 @@ The packets of the tunnel go over UDP or over a WebSocket at `LinkPath` of the p
 | `GET /v1/orders/{id}?wait=` | none       | `Report`; 404 and `Refusal` `order`. At most `30s` |
 | `POST /v1/ask`              | `Question` | `Answer`                                           |
 | `GET /v1/facts`             | none       | `Facts`                                            |
+| `GET /v1/speed`             | none       | up to `SpeedBytes` that mean nothing               |
 | `GET /v1/events`            | none       | lines of `Event`, hints only                       |
 
 - An order is written down before its work begins (`Order.Kept`, without arguments) and with its `Answer` afterwards. The last `MaxOrders` are kept. The same id is never done twice; it is answered with the report it has. An order found open after a restart is `cut` with the refusal `unknown`, so `Hear` answers `ErrUnknown`: look, then order again under a new id.

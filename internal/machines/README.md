@@ -1,6 +1,6 @@
 # machines
 
-The contract of the machines one Popcan runs on (MOD-1): `Machine`, and `Setting`, the key of the switch. The machine with the panel, the database and the Stash is a `Machine` as well, in its own process. The service is still to come.
+The contract of the machines one Popcan runs on (MOD-1): `Machine`, and `Setting`, the key of the switch. The machine with the panel, the database and the Stash is a `Machine` as well, in its own process. `internal/machines/service` is the service.
 
 - Code that talks to an engine runs beside that engine. `Phone` and `Apps` of another machine are the same interfaces over orders (`wire`), and what cannot be reached is `wire.ErrAway`, which is a `devices.ErrUnavailable`. An order that was sent goes on without the line.
 - `Phone` implements every optional interface of `devices` that `internal/fleet` asks a provider for, and answers `ErrUnavailable` where the machine lacks one.
@@ -13,6 +13,7 @@ The contract of the machines one Popcan runs on (MOD-1): `Machine`, and `Setting
 
 `Service` is what the operations `machines-*`, `phone-place*` and `phone-logins*` answer with. While `machines.enabled` is off, or `Register` got no service, all of them are 409 with the code `off`.
 
+- It opens nothing while the switch is off: no key, no row, no file, no port. A phone that is placed on another machine is `wire.ErrAway` then, and is never made here instead.
 - A machine and its key are rows of `machines`. A removed one keeps its row, so its key never joins again, and its address stays taken for a while (`MachineAddressesTaken`).
 - The machine Popcan runs on has a row too, named by `machine_self` with the id of the main key in Stash. The API always names it by its id; in the rows of the phone and of apps it is the empty string, so that they need no change when Popcan itself moves.
 - A code is a row with the public half of its temporary key and its address, which is all `wire.Desk` needs. The code itself is shown once and kept nowhere. `MachineCodeUse` and `MachineAdd` go into one transaction.
@@ -20,6 +21,15 @@ The contract of the machines one Popcan runs on (MOD-1): `Machine`, and `Setting
 - `PhonePlace` places a phone that has no data yet, and raises its placement. Nothing moves a phone.
 - `phone_fills` has the logins a phone on another machine asked for. A yes lasts for that machine, login and app or site.
 - `Remove` is `ErrUsed` while a `Use` of the kind phone or app is there, unless the machine is lost.
+
+- The term is a file beside the database and in no backup: a restored copy elsewhere makes a higher one and is the main machine from then on. The old one hears of it from the machines, believes it only with a proof by the main key, tells the owner once and orders nothing more by itself.
+- `Fit` is what speaks against the phone on a machine.
+- A machine is away after 30 seconds. The owner is told once after 10 minutes, and once when it is back.
+- The machines follow the version of this one by themselves, one at a time. A server whose image was built here has no digest to name, so it updates nobody.
+
+## Logins
+
+`Open`, `May` and `Filled` are the rule `internal/autofill` asks before a login goes to a phone elsewhere. The first time the owner is asked, and the login does not go; after a yes it does, for that machine, login and app or site. A no holds for an hour. More than 5 different logins wanted within an hour stop all of them until the owner says otherwise.
 
 ## The parts around it
 

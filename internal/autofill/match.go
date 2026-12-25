@@ -1,6 +1,7 @@
 package autofill
 
 import (
+	"cmp"
 	"net/url"
 	"slices"
 	"strings"
@@ -26,6 +27,9 @@ type candidate struct {
 	rec        vault.AutofillRecord
 	bindTarget string
 	bindCert   string
+	// target is the package or the site it matched by. It is one the owner bound the login to, never just what the device
+	// said, so that there are only as many as the owner made.
+	target string
 }
 
 // parseQuery turns a decoded event into the trusted matching inputs. A webDomain is honoured only when it is an https
@@ -89,11 +93,11 @@ func match(q query, recs []vault.AutofillRecord) []candidate {
 	for _, r := range recs {
 		target, cert, ok := appMatch(q, r)
 		if ok {
-			out = append(out, candidate{rec: r, bindTarget: target, bindCert: cert})
+			out = append(out, candidate{rec: r, bindTarget: target, bindCert: cert, target: q.pkg})
 			continue
 		}
 		if r.For(q.pkg, q.user) && siteMatch(q, r) {
-			out = append(out, candidate{rec: r})
+			out = append(out, candidate{rec: r, target: cmp.Or(q.reg, q.host)})
 		}
 	}
 	return out

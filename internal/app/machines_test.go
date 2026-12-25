@@ -1,8 +1,11 @@
 package app
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -12,6 +15,9 @@ import (
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/api/apitest"
 	"github.com/popcan-app/popcan/internal/config"
+	"github.com/popcan-app/popcan/internal/machines"
+	"github.com/popcan-app/popcan/internal/machines/service"
+	"github.com/popcan-app/popcan/internal/machines/wire"
 	"github.com/popcan-app/popcan/internal/store"
 )
 
@@ -50,5 +56,69 @@ func TestEveryOperationOfMachinesIsOff(t *testing.T) {
 	}
 	if !slices.Equal(seen, want) {
 		t.Errorf("the operations are %s", strings.Join(seen, ", "))
+	}
+}
+
+func TestTheMachinesThroughTheDoor(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	a, err := Build(t.Context(), config.Config{DataDir: dir, Listen: "127.0.0.1:0"}, ":memory:", store.NopLogger())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	owner := apitest.SetUp(t, a.Store)
+	do := func(method, host, path, session string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "http://"+host+path, strings.NewReader("{}"))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set(api.CSRFHeader, "1")
+		if session != "" {
+			r.AddCookie(&http.Cookie{Name: api.SessionCookie, Value: session})
+		}
+		w := httptest.NewRecorder()
+		a.Handler().ServeHTTP(w, r)
+		return w
+	}
+	if w := do(http.MethodGet, "panel.example.com", wire.LinkPath, ""); w.Code != http.StatusNotFound {
+		t.Errorf("the tunnel is there while the switch is off: %d", w.Code)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "machine")); !errors.Is(err, os.ErrNotExist) {
+		t.Error("files of the tunnel while the switch is off")
+	}
+	ctx := t.Context()
+	if err := errors.Join(a.Settings.Set(ctx, "server.origin", "http://panel.example.com"), a.Settings.Set(ctx, machines.Setting, "true")); err != nil {
+		t.Fatal(err)
+	}
+	if w := do(http.MethodGet, "panel.example.com", wire.HelloPath, ""); w.Code != http.StatusNotFound {
+		t.Errorf("hello without a code: %d %s", w.Code, w.Body)
+	}
+	w := do(http.MethodPost, "panel.example.com", "/api/v1/machine-codes", owner)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "popcan-join http://panel.example.com PCJ1-") {
+		t.Fatal(w.Code, w.Body)
+	}
+	var h wire.Hello
+	if err := wire.Decode(do(http.MethodGet, "panel.example.com", wire.HelloPath, "").Body, wire.MaxMessage, &h); err != nil || !slices.Contains(h.UDP, "panel.example.com:20001") {
+		t.Errorf("%+v %v", h, err)
+	}
+	// It is the handler of the tunnel that answers, without a session, and not the panel's page.
+	if w := do(http.MethodGet, "panel.example.com", wire.LinkPath, ""); w.Code == http.StatusOK || w.Code == http.StatusUnauthorized || strings.Contains(w.Body.String(), "<html") {
+		t.Errorf("%d %s", w.Code, w.Body)
+	}
+	if w := do(http.MethodGet, "panel.example.com", "/api/v1/machines", owner); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"main":true`) {
+		t.Error(w.Code, w.Body)
+	}
+}
+
+func TestTheOwnersAnswerAboutALoginComesBack(t *testing.T) {
+	t.Parallel()
+	for _, l := range []service.Login{{Machine: "m_1", Entry: "e_1", Target: "example.com"}, {Machine: "m_1", Entry: "e_1", Target: "a:b"}} {
+		if got, ok := loginOf(loginAsker + l.Machine + ":" + l.Entry + ":" + l.Target); !ok || got != l {
+			t.Errorf("%+v", got)
+		}
+	}
+	for _, other := range []string{"agent:x", loginAsker + "m_1", ""} {
+		if _, ok := loginOf(other); ok {
+			t.Error(other)
+		}
 	}
 }

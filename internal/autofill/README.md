@@ -42,6 +42,15 @@ is asked here, `credentials_request` does that. An app whose certificate is not 
 fill is recorded under who used the phone, and `Options.Hide` gets every value before it goes out, so that screens,
 pictures and records of agents hide it, whoever filled it.
 
+## A phone on another machine
+
+Whoever controls the phone's machine can name one app and site after another and pick every login that is offered. So
+`Options.Machine` is asked before a login leaves: `internal/machines/service` lets one go only after the owner said yes to it
+for that app or site, asks the first time, and stops all of them when more than 5 different ones were wanted within an hour.
+Then nothing is offered either. The fill stands in the history with the machine's name. The app or site in question is the one
+the login is bound to, so a device cannot make up new ones. Names of logins and usernames in an offer are not held back. On the
+machine Popcan runs on nothing is asked and nothing is noted.
+
 ## Guarantees
 
 - **Identity is the device's.** `package`, `signers` and `webDomain` are read only from the decoded event; nothing an

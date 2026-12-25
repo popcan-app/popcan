@@ -134,7 +134,7 @@ func begin(t *testing.T, n *machinetest.Net, at netip.AddrPort, dir string, cloc
 	t.Cleanup(func() {
 		stop()
 		<-done
-		_ = p.Service.Close()
+		_ = p.Close()
 	})
 	return p
 }
@@ -460,7 +460,7 @@ func TestARestartKeepsTheTermAndTheMachines(t *testing.T) {
 	p := begin(t, n, mainAt, dir, clock)
 	p.code()
 	was := p.me()
-	if err := p.Service.Close(); err != nil {
+	if err := p.Close(); err != nil {
 		t.Fatal(err)
 	}
 	clock.Advance(time.Hour)

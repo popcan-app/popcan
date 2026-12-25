@@ -201,7 +201,7 @@ func (s *Service) down() {
 	s.raise.Lock()
 	defer s.raise.Unlock()
 	if l := s.line.Swap(nil); l != nil {
-		_, _ = l.orders.Close(), l.Main.Close()
+		_, _ = l.orders.Close(), l.Close()
 		s.lines.fire()
 	}
 }
@@ -278,8 +278,9 @@ func (s *Service) first(ctx context.Context) (self, error) {
 		return self{}, err
 	}
 	me := self{id: ids.New(wire.MachineID), key: key}
+	name := s.o.Name(ctx)
 	err = s.o.Store.Tx(ctx, func(q *db.Queries) error {
-		if err := q.MachineAdd(ctx, db.MachineAddParams{ID: me.id, Name: s.o.Name(ctx), PublicKey: key.Public().String(), Address: wire.Main.String(), Now: s.o.Now().Unix()}); err != nil {
+		if err := q.MachineAdd(ctx, db.MachineAddParams{ID: me.id, Name: name, PublicKey: key.Public().String(), Address: wire.Main.String(), Now: s.o.Now().Unix()}); err != nil {
 			return err
 		}
 		return q.MachineSelfPut(ctx, db.MachineSelfPutParams{Machine: me.id, KeySecret: secret})

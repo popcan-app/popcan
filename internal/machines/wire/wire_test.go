@@ -3,6 +3,7 @@ package wire
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/ids"
 )
 
 type fixed byte
@@ -459,4 +461,36 @@ func FuzzParseCode(f *testing.F) {
 			t.Fatal("a code is read in two ways")
 		}
 	})
+}
+
+func TestOnlyTheMainKeyProvesATerm(t *testing.T) {
+	t.Parallel()
+	key := func() PrivateKey {
+		k, err := NewPrivateKey(rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return k
+	}
+	main, id := key(), ids.New(MachineID)
+	good := main.Prove(7, id)
+	if good.Check() != nil || !main.Proves(good) {
+		t.Fatalf("%+v", good)
+	}
+	_, seal, _ := strings.Cut(good.Proof, ".")
+	for name, bad := range map[string]Term{
+		"another number":  {Number: 8, Proof: good.Proof},
+		"another machine": {Number: 7, Proof: ids.New(MachineID) + "." + seal},
+		"another key":     key().Prove(7, id),
+		"no proof":        {Number: 7},
+		"half a proof":    {Number: 7, Proof: good.Proof[:len(good.Proof)-4]},
+		"nothing":         {},
+	} {
+		if main.Proves(bad) {
+			t.Error(name)
+		}
+	}
+	if (PrivateKey{}).Proves((PrivateKey{}).Prove(7, id)) {
+		t.Error("no key proves something")
+	}
 }

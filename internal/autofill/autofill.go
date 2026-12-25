@@ -51,7 +51,7 @@ type Stash interface {
 type Machine interface {
 	// Open answers the name of the machine, which is empty for the one Popcan runs on, and whether logins go there at all.
 	Open(ctx context.Context) (name string, ok bool)
-	// May answers no the first time and asks the owner. target is the site, or the app when there is none.
+	// May answers no the first time and asks the owner. target is the package of the app or the site the login is bound to.
 	May(ctx context.Context, entry, target string) bool
 	Filled(ctx context.Context, entry, target string)
 }
@@ -86,8 +86,6 @@ type pending struct {
 	user    int
 	by      []vault.StashActor
 	want    vault.AutofillWant
-	// target is what the owner allows a login for on another machine.
-	target string
 }
 
 type Engine struct {
@@ -215,7 +213,7 @@ func (e *Engine) handleQuery(ctx context.Context, q deviceapi.AutofillQuery) {
 	}
 	cands := match(parseQuery(q.Package, q.User, q.Signers, q.WebDomain), recs)
 	by := e.who(ctx, q.Package, q.User)
-	p := &pending{expires: e.now().Add(e.ttl), entries: make(map[string]candidate, len(cands)), pkg: q.Package, user: q.User, by: by, want: wanted(q.Fields), target: targetOf(q)}
+	p := &pending{expires: e.now().Add(e.ttl), entries: make(map[string]candidate, len(cands)), pkg: q.Package, user: q.User, by: by, want: wanted(q.Fields)}
 	if _, ok := e.at.Open(ctx); !ok {
 		cands = nil
 	}
@@ -269,7 +267,7 @@ func (e *Engine) handleGet(ctx context.Context, g deviceapi.AutofillGet) {
 		return
 	}
 	name, ok := e.at.Open(ctx)
-	if !ok || !e.at.May(ctx, g.EntryID, p.target) {
+	if !ok || !e.at.May(ctx, g.EntryID, c.target) {
 		e.respond(ctx, deviceapi.AutofillResponse{RequestID: g.RequestID, Error: errNotAllowed})
 		return
 	}
@@ -287,15 +285,8 @@ func (e *Engine) handleGet(ctx context.Context, g deviceapi.AutofillGet) {
 		}
 	}
 	e.hide(sec)
-	e.at.Filled(ctx, g.EntryID, p.target)
+	e.at.Filled(ctx, g.EntryID, c.target)
 	e.respond(ctx, deviceapi.AutofillResponse{RequestID: g.RequestID, Username: sec.Username, Password: sec.Password, OTP: sec.OTP})
-}
-
-func targetOf(q deviceapi.AutofillQuery) string {
-	if q.WebDomain != "" {
-		return strings.ToLower(q.WebDomain)
-	}
-	return deviceapi.FormatAppTarget(q.Package, q.User)
 }
 
 // wanted reads from an app's fields whether its form takes a password, a one-time code or both.

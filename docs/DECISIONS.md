@@ -4483,3 +4483,18 @@ These details were decided by the agent and may be revisited. Nothing of it runs
 - **What a machine takes along is one list** (`machines-uses`), for the page of a machine that is away and for the question before it is removed. Each part of Popcan names its own.
 - **Tokens read names, state and room**, with `server.read`. The address a machine joined from and the words of its checks are the owner's.
 - **The panel's status says that the phone's machine is away beside the state of the phone** (`phoneAway`), as `Device.away` does. Rejected: a new value of `phone`, for the reason in 378.
+
+## 390. The service of several machines (2026-12-26, amends 379, 389)
+
+These details were decided by the agent and may be revisited. Nothing of it runs while `machines.enabled` is off.
+
+- **A phone placed elsewhere is never made here instead**, also while the switch is off or its machine is gone from the list. Two phones with one identity do more harm than none. A lost machine that the owner removes gives the phone up: its place is here again, without data and turned off.
+- **The term is a file outside the database and outside every backup, with a proof made from the main key.** A restored copy becomes the main one by itself, and a machine that helps cannot turn Popcan off with a large number. Rejected: a counter in the database, which a restore turns back.
+- **A replaced server stops ordering by itself and says so once.** It learns that only from a machine that still reaches it. A machine that has got new addresses from the newer one does not, so the old one then sees all of them away.
+- **A login goes to a phone elsewhere only after a yes for that login and that app or site.** What counts is the app or site the owner bound it to, not what the device says: the device could name a new one every time and flood the owner with questions. Rejected: letting the owner's own tap count, since the machine can make one up.
+- **More than 5 different logins wanted within an hour stop all**, those with a yes too. The answer is to the machine, not to the login.
+- **Names and usernames of logins in an offer are not held back** from the phone's machine. Without them nobody could choose one there.
+- **The machines are updated one at a time, by the digest of this server's own image**, and again after six hours when that failed. A server built from source names none and updates nobody.
+- **The line is measured only when the owner checks a machine**, for three seconds. A slow one is said and forbids nothing.
+- **UDP is offered at the panel's own names on port 20001**, whether or not that port is open. Where it is not, the tunnel goes through the panel's address. The port is opened with `MACHINES_PORT` on the server.
+- **Not verified**: two real servers, a proxy in front of the panel, an update of a real machine.

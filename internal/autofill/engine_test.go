@@ -353,3 +353,86 @@ func TestEngineSecretNeverLogged(t *testing.T) {
 		t.Fatalf("the secret leaked into the logs: %s", h.logs.String())
 	}
 }
+
+type farAway struct {
+	mu            sync.Mutex
+	closed        bool
+	yes           bool
+	asked, filled []string
+}
+
+func (f *farAway) Open(context.Context) (string, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return "Attic", !f.closed
+}
+
+func (f *farAway) May(_ context.Context, entry, target string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.asked = append(f.asked, entry+" "+target)
+	return f.yes
+}
+
+func (f *farAway) Filled(_ context.Context, entry, target string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.filled = append(f.filled, entry+" "+target)
+}
+
+func (f *farAway) set(closed, yes bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.closed, f.yes = closed, yes
+}
+
+func TestAPhoneOnAnotherMachineGetsALoginOnlyByItsRule(t *testing.T) {
+	st := &fakeStash{
+		recs: []vault.AutofillRecord{
+			appRec("e1", "com.example", "C1", "pw", "ada"), {ID: "e2", Label: "Site", Sites: []string{"example.com"}},
+		},
+		secrets: map[string]vault.AutofillSecret{"e1": {Password: "pw"}, "e2": {Password: "pw"}},
+	}
+	at := &farAway{}
+	h := startWith(t, st, autofill.Options{Machine: at})
+	pick := func(req, entry string) deviceapi.AutofillResponse {
+		h.srv.Emit("autofill.get", map[string]any{"requestId": req, "entryId": entry})
+		return h.waitResp(t)
+	}
+	h.query("r1", "com.example", []string{"C1"}, "")
+	h.waitOffer(t)
+	if r := pick("r1", "e1"); r.Error != "not_allowed" || r.Password != "" || len(at.filled) != 0 {
+		t.Fatalf("without a yes: %+v", r)
+	}
+	at.set(false, true)
+	// The profile and the names under one site are the device's word alone, and make no new question.
+	h.srv.Emit("autofill.query", map[string]any{"requestId": "r2", "package": "com.example", "user": 77, "signers": []string{"C1"}, "webDomain": "https://x9.example.com"})
+	h.waitOffer(t)
+	if r := pick("r2", "e1"); r.Password != "pw" {
+		t.Fatalf("%+v", r)
+	}
+	h.query("r3", "com.chromium", nil, "https://x9.example.com")
+	h.waitOffer(t)
+	if r := pick("r3", "e2"); r.Password != "pw" {
+		t.Fatalf("%+v", r)
+	}
+	if got := strings.Join(at.asked, ","); got != "e1 com.example,e1 com.example,e2 example.com" {
+		t.Error(got)
+	}
+	if got := strings.Join(at.filled, ","); got != "e1 com.example,e2 example.com" {
+		t.Error(got)
+	}
+	if st.by[0] != (vault.StashActor{Kind: "you", Name: "Attic"}) {
+		t.Errorf("%+v", st.by)
+	}
+	h.query("r4", "com.example", []string{"C1"}, "")
+	h.waitOffer(t)
+	at.set(true, true)
+	if r := pick("r4", "e1"); r.Error != "not_allowed" {
+		t.Errorf("after the stop: %+v", r)
+	}
+	h.query("r5", "com.example", []string{"C1"}, "")
+	if o := h.waitOffer(t); len(o.Entries) != 0 {
+		t.Errorf("offered after the stop: %+v", o)
+	}
+}
