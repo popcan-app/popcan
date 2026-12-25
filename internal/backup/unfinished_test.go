@@ -75,3 +75,42 @@ func TestAnUnfinishedCopyOfThePhoneGoesWithItsRow(t *testing.T) {
 		})
 	}
 }
+
+// stuck is a phone that cannot delete one of its copies.
+type stuck struct {
+	halfCopied
+	ref string
+}
+
+func (d *stuck) Drop(ctx context.Context, snaps []BackupDeviceSnapshot) error {
+	if snaps[0].Ref == d.ref {
+		return errors.New("in use")
+	}
+	return d.halfCopied.Drop(ctx, snaps)
+}
+
+func TestACopyThatCannotBeDeletedHoldsNoOtherBack(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	svc, _, _, c := setup(t)
+	phone := &stuck{ref: "first"}
+	for _, ref := range []string{"first", "second"} {
+		id, err := svc.openPhone(ctx, triggerManual, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		phone.left = append(phone.left, PhoneCopy{Ref: ref, Backup: id, Created: c.t})
+		c.t = c.t.Add(time.Minute)
+	}
+	svc.SetDevices(phone)
+	if err := svc.Recover(ctx); err != nil {
+		t.Fatal(err)
+	}
+	c.t = c.t.Add(31 * 24 * time.Hour)
+	if n, err := svc.Prune(ctx, Keep{Server: 1, Phone: 1}); n != 1 || err == nil {
+		t.Errorf("%d removed: %v", n, err)
+	}
+	if got := listed(t, svc); len(got) != 1 || len(phone.left) != 1 || phone.left[0].Ref != "first" {
+		t.Fatalf("listed %+v, left %+v", got, phone.left)
+	}
+}

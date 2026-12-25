@@ -721,13 +721,15 @@ func (s *Service) Prune(ctx context.Context, all Keep) (int, error) {
 	if err != nil {
 		return n, err
 	}
+	var kept []error
 	for _, id := range old {
 		it, err := s.Get(ctx, id)
-		if err != nil {
-			return n, err
+		if err == nil {
+			err = s.drop(ctx, it)
 		}
-		if err := s.drop(ctx, it); err != nil {
-			return n, err
+		if err != nil {
+			kept = append(kept, err)
+			continue
 		}
 		n++
 	}
@@ -745,7 +747,7 @@ func (s *Service) Prune(ctx context.Context, all Keep) (int, error) {
 		}
 		n++
 	}
-	return n, nil
+	return n, errors.Join(kept...)
 }
 
 func (s *Service) Pending() string {
