@@ -22,5 +22,5 @@ BOX
 
 sudo podman info --format 'Podman {{.Version.Version}}, {{.Host.OCIRuntime.Name}}, AppArmor {{.Host.Security.AppArmorEnabled}}'
 sudo podman build -q -t localhost/popcan-it "$work"
-sudo podman run --rm --security-opt label=disable -v /run/podman/podman.sock:/var/run/docker.sock \
+sudo podman run --rm --security-opt label=disable -v /run/podman/podman.sock:/var/run/docker.sock -v /run/podman:/run/podman \
 	-e POPCAN_IT_AGENTS=1 localhost/popcan-it /app.test -test.v -test.timeout 20m -test.run "$tests"
