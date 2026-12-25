@@ -8,4 +8,6 @@ Settings whose consumers live elsewhere: `security.sessionDays` (auth, read at s
 
 `Def.Fresh` names the values that need a recent sign-in of the owner (`settingsapi` answers 428 otherwise): `agents.spend` on `limit`, every payment limit and both sending limits of `agents.*` (`internal/agentpolicy`, DECISIONS 303), and what the host runs: `docker.socket`, `devices.image`, `devices.sidecarImage`, `agents.image` and `voice.image`.
 
+`machines.enabled` (owner only, off, a recent sign-in to turn it on) is the switch for other machines (`internal/machines`). The panel does not show it and nothing reads it yet.
+
 `server.origin`, `server.pagesOrigin` and `server.proxy` are the panel's address, the address of published pages and the one proxy beside this host that may name visitors (DECISIONS 273). The address of pages is https under a name, or http under a name that ends in `.localhost` (`OnThisComputer`), which leads every browser to its own computer. `Restrict` sets a rule that refuses a valid value because of other settings or of who asks; `internal/app` keeps the two addresses under different host names with it.

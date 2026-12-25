@@ -1,0 +1,129 @@
+// Package wire is what the machines of one Popcan say to each other: messages, codes, limits and the interfaces they meet at.
+package wire
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net"
+	"net/netip"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/popcan-app/popcan/internal/ids"
+)
+
+// Protocol changes with every change to a message here.
+const Protocol = 1
+
+const (
+	MaxMachines  = 16
+	MaxMessage   = 1 << 20
+	MaxAnswer    = 4 << 20
+	MaxAddresses = 8
+	MTU          = 1280
+)
+
+// Ports in the tunnel. Every port but these is closed.
+const (
+	PortOrders  = 7400
+	PortPhone   = 7300
+	PortApps    = 7410
+	PortPublic  = 7330
+	PortEgress  = 7320
+	PortBackups = 7420
+	PortCopies  = 7430
+)
+
+// Paths. HelloPath is at the panel's address, all others are at PortOrders in the tunnel.
+const (
+	HelloPath  = "/api/v1/machines/hello"
+	JoinPath   = "/v1/join"
+	OrdersPath = "/v1/orders"
+	AskPath    = "/v1/ask"
+	FactsPath  = "/v1/facts"
+	EventsPath = "/v1/events"
+)
+
+var (
+	// Range holds every address in the tunnel. Main is the machine with the panel, helpers begin right after it.
+	Range = netip.MustParsePrefix("10.77.0.0/16")
+	Main  = netip.MustParseAddr("10.77.0.1")
+
+	helpers = netip.MustParsePrefix("10.77.0.0/24")
+	joining = netip.MustParsePrefix("10.77.128.0/17")
+)
+
+var ErrMessage = errors.New("wire: not a message")
+
+// Net is one end of the tunnel. wgnet.Tun is one.
+type Net interface {
+	Dial(ctx context.Context, to netip.AddrPort) (net.Conn, error)
+	Listen(at netip.AddrPort) (net.Listener, error)
+}
+
+// Ids are made with ids.New and these.
+const (
+	MachineID = "m_"
+	OrderID   = "o_"
+)
+
+func ValidMachine(id string) bool { return ids.Valid(id, MachineID) }
+
+// Helper says that a is an address a machine keeps, and not that of the main machine.
+func Helper(a netip.Addr) bool {
+	return helpers.Contains(a) && a != Main && a != helpers.Addr() && a.As4()[3] != 255
+}
+
+func Joining(a netip.Addr) bool { return joining.Contains(a) }
+
+type Message interface{ Check() error }
+
+// Decode reads one message of at most limit bytes. It refuses fields it does not know and anything behind it.
+func Decode(r io.Reader, limit int64, into Message) error {
+	b, err := io.ReadAll(io.LimitReader(r, limit+1))
+	if err != nil || int64(len(b)) > limit {
+		return ErrMessage
+	}
+	if err := strict(b, into); err != nil {
+		return err
+	}
+	return into.Check()
+}
+
+func strict(b []byte, into any) error {
+	d := json.NewDecoder(strings.NewReader(string(b)))
+	d.DisallowUnknownFields()
+	if d.Decode(into) != nil {
+		return ErrMessage
+	}
+	if _, err := d.Token(); !errors.Is(err, io.EOF) {
+		return ErrMessage
+	}
+	return nil
+}
+
+func word(s string, most int) bool {
+	return len(s) <= most && utf8.ValidString(s) && !strings.ContainsFunc(s, func(r rune) bool {
+		return unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r)
+	})
+}
+
+// Term says who is the main machine: the highest number is. Proof shows that whoever made it holds the main key.
+type Term struct {
+	Number int64  `json:"number"`
+	Proof  string `json:"proof"`
+}
+
+func (t Term) Check() error {
+	if t.Number <= 0 || !word(t.Proof, 128) {
+		return ErrMessage
+	}
+	return nil
+}
+
+// NextTerm is the term of a machine that becomes the main one.
+func NextTerm(last int64, now time.Time) int64 { return max(last+1, now.Unix()) }

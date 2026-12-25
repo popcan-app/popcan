@@ -1,0 +1,11 @@
+# machinetest
+
+A main machine and its helpers in one process, for tests: real WireGuard and TCP over a network in memory. No socket, no port, no root.
+
+- `New(t)` is a `World`: `Main`, and `Helper` that has joined it. `Side.Dial` and `Side.Listen` are its end of the tunnel (`wire.Net`), `Allow` replaces the peers of a main machine, `Connect` sends a helper to one. More machines, or a second main one, come from `Net.Up`.
+- Faults: `Net.Cut` takes a machine off the network, `Net.Lose` drops a share of the packets, `Net.Delay` holds them back, `Side.Down` ends a machine, `Side.Restart` begins it again with the same key. An answer that is lost after the work was done: cut the machine in the handler, after the work.
+- `Net.Bind` is a `conn.Bind`, so another end of the tunnel can stand on the same network.
+- `NewDesk` is a `wire.Desk` in memory, with codes, joining and removal.
+- `Clock` moves only when it is told to, for code that is given a clock. WireGuard and TCP keep the real one, because their timers cannot be given another. WireGuard tries a lost handshake again after 5 s and drops keys it lost only after 15 s or more; after `Main.Restart` a helper that dials waits that long.
+- Losses are drawn from a fixed seed, but the order of packets is that of the goroutines, so a test must not count on which one is lost.
+- Every stack has a worker for each processor Go may use, and they are slow under the race detector: with 12 processors a test takes three to six times as long as with 2. A package with many of these tests sets `runtime.GOMAXPROCS(2)` in its `TestMain`.

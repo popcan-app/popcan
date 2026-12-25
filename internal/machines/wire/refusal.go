@@ -1,0 +1,80 @@
+package wire
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/popcan-app/popcan/internal/devices"
+)
+
+var (
+	// ErrAway is an ErrUnavailable: nobody knows what the machine did or does meanwhile.
+	ErrAway      = fmt.Errorf("%w: the machine is away", devices.ErrUnavailable)
+	ErrClosed    = errors.New("wire: no code is open")
+	ErrTerm      = errors.New("wire: a newer main machine gave orders")
+	ErrPlacement = errors.New("wire: this is not where it is placed any more")
+	ErrProtocol  = errors.New("wire: the machines speak different versions")
+	ErrOrder     = errors.New("wire: no such order")
+	// ErrUnknown is an order that was cut off. Its answer is lost, so look at the state and order again under a new id.
+	ErrUnknown = errors.New("wire: nobody knows how the order ended")
+	ErrFull    = errors.New("wire: too many at once")
+)
+
+// refusals go from the special to the general: some of the errors are an ErrUnavailable as well.
+var refusals = []struct {
+	code string
+	err  error
+}{
+	{"message", ErrMessage},
+	{"closed", ErrClosed},
+	{"term", ErrTerm},
+	{"placement", ErrPlacement},
+	{"protocol", ErrProtocol},
+	{"order", ErrOrder},
+	{"unknown", ErrUnknown},
+	{"full", ErrFull},
+	{"download", devices.ErrDownload},
+	{"disk-full", devices.ErrDiskFull},
+	{"host", devices.ErrHost},
+	{"not-found", devices.ErrNotFound},
+	{"exists", devices.ErrExists},
+	{"invalid", devices.ErrInvalid},
+	{"state", devices.ErrState},
+	{"limit", devices.ErrLimit},
+	{"cancelled", context.Canceled},
+	{"unavailable", devices.ErrUnavailable},
+}
+
+// Refusal is an error on its way to another machine: a code and no words.
+type Refusal struct {
+	Code string `json:"code"`
+}
+
+func (r Refusal) Check() error {
+	for _, k := range refusals {
+		if k.code == r.Code {
+			return nil
+		}
+	}
+	return ErrMessage
+}
+
+// Refuse is unavailable for an error that has no code.
+func Refuse(err error) Refusal {
+	for _, k := range refusals {
+		if errors.Is(err, k.err) {
+			return Refusal{Code: k.code}
+		}
+	}
+	return Refusal{Code: "unavailable"}
+}
+
+func (r Refusal) Err() error {
+	for _, k := range refusals {
+		if k.code == r.Code {
+			return k.err
+		}
+	}
+	return devices.ErrUnavailable
+}

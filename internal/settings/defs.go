@@ -93,6 +93,7 @@ var Builtin = []Def{
 	{Key: "screen.viewerFps", Kind: Enum, Default: "30", Options: []string{"15", "24", "30"}, Group: "devices"},
 	{Key: "screen.agentFps", Kind: Enum, Default: "10", Options: []string{"5", "10", "15"}, Group: "devices"},
 	{Key: "devices.uplinkNetwork", Kind: String, Default: "popcan-uplink", Group: "devices", Owner: true},
+	{Key: "machines.enabled", Kind: Bool, Default: "false", Group: "devices", Owner: true, Fresh: func(v string) bool { return v != "false" }},
 	{Key: "apps.grantAll", Kind: Bool, Default: "true", Group: "apps", Owner: true},
 	{Key: "apps.grantSpecial", Kind: String, Default: "exactAlarm,noHibernation,battery", Group: "apps", Check: listOf(deviceapi.PermissionSpecials), Owner: true},
 	{Key: "apps.updates", Kind: Enum, Default: "tell", Options: []string{"tell", "auto"}, Group: "apps", Owner: true},

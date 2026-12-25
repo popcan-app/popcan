@@ -1,0 +1,332 @@
+package wire
+
+import (
+	"encoding/json"
+	"net/netip"
+	"strings"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/ids"
+)
+
+const (
+	// MaxOrders is how many of the last orders a machine can answer again.
+	MaxOrders = 200
+	// MaxWait is the longest a call waits for an order to end.
+	MaxWait = 30 * time.Second
+)
+
+// Kind is one line of a closed list. Those of a Question read, all others are an Order.
+type Kind string
+
+const (
+	PhoneCreate      Kind = "phone.create"
+	PhoneStart       Kind = "phone.start"
+	PhoneStop        Kind = "phone.stop"
+	PhoneDelete      Kind = "phone.delete"
+	PhoneResources   Kind = "phone.resources"
+	PhoneFetch       Kind = "phone.fetch"
+	PhonePull        Kind = "phone.pull"
+	PhoneImage       Kind = "phone.image"
+	PhoneImageRemove Kind = "phone.image-remove"
+	PhoneSidecarPull Kind = "phone.sidecar-pull"
+	PhoneSidecar     Kind = "phone.sidecar"
+	PhoneToken       Kind = "phone.token"
+	PhoneCopy        Kind = "phone.copy"
+	PhoneCopyRemove  Kind = "phone.copy-remove"
+	PhoneRestore     Kind = "phone.restore"
+
+	MachineAddresses Kind = "machine.addresses"
+	MachineWants     Kind = "machine.wants"
+	MachineUpdate    Kind = "machine.update"
+	MachineLeave     Kind = "machine.leave"
+
+	AskPhone    Kind = "phone.get"
+	AskPhones   Kind = "phone.list"
+	AskData     Kind = "phone.data"
+	AskCopies   Kind = "phone.copies"
+	AskHasImage Kind = "phone.has-image"
+	AskStale    Kind = "phone.stale"
+	AskFault    Kind = "phone.fault"
+	AskSize     Kind = "phone.size"
+	AskDisk     Kind = "phone.disk"
+	AskEgress   Kind = "phone.egress"
+)
+
+type need int
+
+const (
+	needID need = 1 << iota
+	needSpec
+	needResources
+	needImage
+	needToken
+	needName
+	needSnapshot
+)
+
+var phoneOrders = map[Kind]need{
+	PhoneCreate: needSpec, PhoneStart: needID, PhoneStop: needID, PhoneDelete: needID, PhoneResources: needID | needResources,
+	PhoneFetch: 0, PhonePull: needID, PhoneImage: needID, PhoneImageRemove: needImage, PhoneSidecarPull: 0, PhoneSidecar: needID,
+	PhoneToken: needID | needToken, PhoneCopy: needID | needName, PhoneCopyRemove: needID | needSnapshot, PhoneRestore: needID | needSnapshot,
+}
+
+var phoneQuestions = map[Kind]need{
+	AskPhone: needID, AskPhones: 0, AskData: needID, AskCopies: needID, AskHasImage: 0, AskStale: needID, AskFault: needID,
+	AskSize: needID, AskDisk: 0, AskEgress: 0,
+}
+
+// Phone is what the orders and questions about a phone carry. What a kind has no use for is empty.
+type Phone struct {
+	Settings  PhoneSettings      `json:"settings"`
+	ID        string             `json:"id"`
+	Spec      *devices.Spec      `json:"spec"`
+	Resources *devices.Resources `json:"resources"`
+	// Image is the one PhoneImage puts the phone on, the one of the settings when it is empty.
+	Image    string  `json:"image"`
+	Token    string  `json:"token"`
+	Name     string  `json:"name"`
+	Snapshot string  `json:"snapshot"`
+	Peer     *uint32 `json:"peer"`
+	// Keep is the phone AskDisk always lists.
+	Keep string `json:"keep"`
+}
+
+// PhoneSettings are those of the main machine a provider reads by itself, so every order and question has them.
+type PhoneSettings struct {
+	Image string `json:"image"`
+	// CA is the certificate, never its key.
+	CA string `json:"ca"`
+}
+
+func (p Phone) check(n need) error {
+	has := func(want need, ok bool) bool { return n&want == 0 || ok }
+	if !word(p.Settings.Image, 512) || len(p.Settings.CA) > 16<<10 || strings.Contains(p.Settings.CA, "PRIVATE KEY") ||
+		!word(p.Image, 512) || !word(p.Token, 512) || !word(p.Snapshot, 64) || !word(p.Keep, 64) || p.Name != "" && !devices.ValidSnapshotName(p.Name) ||
+		p.ID != "" && !devices.ValidID(p.ID) ||
+		!has(needID, p.ID != "") || !has(needSpec, p.Spec != nil && p.Spec.Validate() == nil) || !has(needResources, p.Resources != nil && p.Resources.Valid()) ||
+		!has(needImage, p.Image != "") || !has(needToken, len(p.Token) >= devices.MinTokenLen) || !has(needName, p.Name != "") || !has(needSnapshot, p.Snapshot != "") {
+		return ErrMessage
+	}
+	return nil
+}
+
+// Addresses replaces where the machine looks for the main one.
+type Addresses struct {
+	UDP   []string `json:"udp"`
+	Panel string   `json:"panel"`
+}
+
+func (a Addresses) Check() error {
+	if !addresses(a.UDP) || !word(a.Panel, 512) {
+		return ErrMessage
+	}
+	return nil
+}
+
+// Wants is what the machine asks of its own root, as a whole.
+type Wants struct {
+	Apps bool `json:"apps"`
+	// Public are the machine's own addresses its apps must not reach.
+	Public []netip.Addr `json:"public"`
+}
+
+func (w Wants) Check() error {
+	if len(w.Public) > MaxAddresses {
+		return ErrMessage
+	}
+	for _, a := range w.Public {
+		if !a.IsValid() || a.Zone() != "" {
+			return ErrMessage
+		}
+	}
+	return nil
+}
+
+// Update names the image of Popcan by its digest alone. Where it comes from is not for the main machine to say.
+type Update struct {
+	Digest string `json:"digest"`
+}
+
+func (u Update) Check() error {
+	hex, ok := strings.CutPrefix(u.Digest, "sha256:")
+	if !ok || len(hex) != 64 || strings.Trim(hex, "0123456789abcdef") != "" {
+		return ErrMessage
+	}
+	return nil
+}
+
+// Leave ends the bond. With Data what lies there for the main machine goes too.
+type Leave struct {
+	Data bool `json:"data"`
+}
+
+func (Leave) Check() error { return nil }
+
+// Order is work a machine does to its end, whether or not the line holds. The same id is never done twice.
+type Order struct {
+	Protocol  int             `json:"protocol"`
+	ID        string          `json:"id"`
+	Term      Term            `json:"term"`
+	Kind      Kind            `json:"kind"`
+	Placement int64           `json:"placement"`
+	Args      json.RawMessage `json:"args"`
+}
+
+func (o Order) Check() error {
+	if o.Protocol <= 0 || !ids.Valid(o.ID, OrderID) || o.Term.Check() != nil || o.Placement < 0 {
+		return ErrMessage
+	}
+	_, phone := phoneOrders[o.Kind]
+	if phone != (o.Placement > 0) {
+		return ErrMessage
+	}
+	_, err := o.Read()
+	return err
+}
+
+// Read answers Phone, Addresses, Wants, Update or Leave, checked for the kind.
+func (o Order) Read() (any, error) {
+	if n, ok := phoneOrders[o.Kind]; ok {
+		return readPhone(o.Args, n)
+	}
+	switch o.Kind {
+	case MachineAddresses:
+		return read[Addresses](o.Args)
+	case MachineWants:
+		return read[Wants](o.Args)
+	case MachineUpdate:
+		return read[Update](o.Args)
+	case MachineLeave:
+		return read[Leave](o.Args)
+	}
+	return nil, ErrMessage
+}
+
+// Kept is the order as a machine may write it down: args hold tokens.
+func (o Order) Kept() Order {
+	o.Args = nil
+	return o
+}
+
+func readPhone(b []byte, n need) (any, error) {
+	var p Phone
+	if err := strict(b, &p); err != nil {
+		return nil, err
+	}
+	if err := p.check(n); err != nil {
+		return nil, err
+	}
+	return p, nil
+}
+
+func read[T Message](b []byte) (any, error) {
+	var v T
+	if err := strict(b, &v); err != nil {
+		return nil, err
+	}
+	if err := v.Check(); err != nil {
+		return nil, err
+	}
+	return v, nil
+}
+
+// Question reads and changes nothing, so it has no id and can be asked again.
+type Question struct {
+	Protocol int   `json:"protocol"`
+	Kind     Kind  `json:"kind"`
+	Phone    Phone `json:"phone"`
+}
+
+func (q Question) Check() error {
+	n, ok := phoneQuestions[q.Kind]
+	if q.Protocol <= 0 || !ok {
+		return ErrMessage
+	}
+	return q.Phone.check(n)
+}
+
+type State string
+
+const (
+	Running State = "running"
+	Done    State = "done"
+	// Cut is an order the machine began and did not end: it answers ErrUnknown.
+	Cut State = "cut"
+)
+
+// Report is how far an order is.
+type Report struct {
+	ID       string           `json:"id"`
+	State    State            `json:"state"`
+	Progress *devices.Fetched `json:"progress"`
+	Answer   Answer           `json:"answer"`
+}
+
+func (r Report) Check() error {
+	if !ids.Valid(r.ID, OrderID) || r.State != Running && r.State != Done && r.State != Cut {
+		return ErrMessage
+	}
+	if p := r.Progress; p != nil && (p.Bytes < 0 || p.Total < 0) {
+		return ErrMessage
+	}
+	return r.Answer.Check()
+}
+
+// Answer is a result or a refusal. An order without a result has neither.
+type Answer struct {
+	Result  json.RawMessage `json:"result"`
+	Refusal *Refusal        `json:"refusal"`
+}
+
+func (a Answer) Check() error {
+	if a.Refusal == nil {
+		return nil
+	}
+	if len(a.Result) > 0 && string(a.Result) != "null" {
+		return ErrMessage
+	}
+	return a.Refusal.Check()
+}
+
+// Say makes the answer of a call that returned v and err. v is nil for a call that returns an error alone.
+func Say(v any, err error) Answer {
+	if err != nil {
+		r := Refuse(err)
+		return Answer{Refusal: &r}
+	}
+	if v == nil {
+		return Answer{}
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		return Answer{Refusal: &Refusal{Code: "unavailable"}}
+	}
+	return Answer{Result: b}
+}
+
+// Hear is the other end of Say. What is in the result comes from another machine and has to be checked by who uses it.
+func Hear[T any](a Answer) (T, error) {
+	var v T
+	if a.Refusal != nil {
+		return v, a.Refusal.Err()
+	}
+	if err := strict(a.Result, &v); err != nil {
+		var none T
+		return none, err
+	}
+	return v, nil
+}
+
+// Event is one line of EventsPath: a hint to look, never the truth.
+type Event struct {
+	Phone *devices.Event `json:"phone"`
+}
+
+func (e Event) Check() error {
+	if e.Phone == nil || !devices.ValidID(e.Phone.DeviceID) {
+		return ErrMessage
+	}
+	return nil
+}

@@ -1,0 +1,80 @@
+# wire
+
+What the machines of one Popcan say to each other: messages, codes, limits, ports and the interfaces they meet at. Pure: no socket, file or clock. The main machine has panel and database, a helper is any other one.
+
+## Rules
+
+- `Decode` reads every message: at most `MaxMessage` (`MaxAnswer` for answers), no unknown field, nothing behind it, and `Check` afterwards. What comes from another machine is untrusted, also after `Check`: a device, an app or a line of a log is checked again by whoever uses it.
+- `Protocol` goes up with every change here. When the numbers differ, only `Facts`, `machine.update` and `machine.leave` are answered; everything else is `ErrProtocol`.
+- `Key` is public. `PrivateKey` and `Code` print `[secret]` however they are printed; `Open` gives the text.
+
+## Tunnel
+
+`Net` is one end. `Main` is `10.77.0.1`, helpers are `10.77.0.2` to `10.77.0.254` (`Helper`), at most `MaxMachines` with the main one. Whoever joins has an address from `10.77.128.0/17` (`Joining`), made from the code. WireGuard binds an address to a key, so the source address says who calls: compare it with `Desk.Peers` before the first byte.
+
+| Port | At     | What                                 | Who may call                       |
+| ---- | ------ | ------------------------------------ | ---------------------------------- |
+| 7400 | both   | orders, questions, facts; joining    | the main machine; every helper     |
+| 7300 | helper | the phone's sidecar                  | the main machine                   |
+| 7410 | helper | ports of apps                        | the main machine                   |
+| 7330 | helper | public addresses, when it is an exit | the main machine                   |
+| 7320 | main   | ways out for the phone               | the machine that has the phone     |
+| 7420 | main   | backups                              | a machine for what is placed there |
+| 7430 | main   | copies between machines              | the two machines of a running move |
+
+## Joining
+
+1. The panel makes a `Code` (`NewCode`), shows `Open` once, keeps `Hash` and the sealed `Key(main)`. It lives `CodeLives`.
+2. The helper reads `Hello` at `HelloPath` of the panel's address and stops unless `Code.Fits(hello.Main)`.
+3. Both sides know `Code.Key(main)` and `Code.Address(main)`. The helper opens the tunnel with them. The main machine has the same peer from `Desk.Peers`, with an empty `Machine`; it reaches `JoinPath` and nothing else.
+4. The helper posts `Join` with its own key and gets an `Answer` with `Joined`. It writes that down, drops the temporary key and comes back with its own.
+
+`Desk` is the main machine's side: the service implements it over the database, the end of the tunnel asks it. `Join` stores the machine and uses up the code in one transaction, answers the same key again until the code runs out, and any other `ErrClosed`.
+
+## Orders and questions
+
+| Call                        | Body       | Answer                                            |
+| --------------------------- | ---------- | ------------------------------------------------- |
+| `POST /v1/orders`           | `Order`    | 202 and `Report`; 409 and `Refusal`               |
+| `GET /v1/orders/{id}?wait=` | none       | `Report`; 404 and `Refusal` `order`. At most 30 s |
+| `POST /v1/ask`              | `Question` | `Answer`                                          |
+| `GET /v1/facts`             | none       | `Facts`                                           |
+| `GET /v1/events`            | none       | lines of `Event`, hints only                      |
+
+- An order is written down before its work begins (`Order.Kept`, without arguments) and with its `Answer` afterwards. The last `MaxOrders` are kept. The same id is never done twice; it is answered with the report it has. An order found open after a restart is `cut`, and its caller gets `ErrUnknown`: look, then order again under a new id.
+- A lower `Term` is `ErrTerm`, a lower `Placement` `ErrPlacement`. Orders for a phone or an app have a placement, those for the machine have none.
+- `Say` makes an `Answer` of what a method returned, `Hear` gives it back. An error becomes a code; one without a code is `unavailable`.
+- Every order and question about a phone carries `PhoneSettings`: the image and the certificate a provider reads from the settings by itself. Never a key.
+
+| Order                                              | Method of the provider              | Needs                | Result                               |
+| -------------------------------------------------- | ----------------------------------- | -------------------- | ------------------------------------ |
+| `phone.create`                                     | `Create`                            | `spec`               | `devices.Device`                     |
+| `phone.start`, `phone.stop`, `phone.delete`        | `Start`, `Stop`, `Delete`           | `id`                 | none                                 |
+| `phone.resources`                                  | `Update`                            | `id`, `resources`    | none                                 |
+| `phone.fetch`                                      | `FetchImage`                        |                      | none, with progress                  |
+| `phone.pull`                                       | `PullImage`                         | `id`                 | `devices.ImageChange`, with progress |
+| `phone.image`                                      | `UpdateImage`                       | `id`; `image`        | `devices.ImageChange`                |
+| `phone.image-remove`                               | `RemoveImage`                       | `image`              | none                                 |
+| `phone.sidecar-pull`                               | `PullSidecar`                       |                      | none                                 |
+| `phone.sidecar`                                    | `UpdateSidecar`                     | `id`                 | `bool`                               |
+| `phone.token`                                      | `WriteToken`                        | `id`, `token`        | none                                 |
+| `phone.copy`                                       | `CreateSnapshot`                    | `id`, `name`; `peer` | `devices.Snapshot`                   |
+| `phone.copy-remove`, `phone.restore`               | `DeleteSnapshot`, `RestoreSnapshot` | `id`, `snapshot`     | none                                 |
+| `machine.addresses`, `.wants`, `.update`, `.leave` |                                     | their own message    | none                                 |
+
+| Question          | Method of the provider | Needs  | Result               |
+| ----------------- | ---------------------- | ------ | -------------------- |
+| `phone.get`       | `Get`                  | `id`   | `devices.Device`     |
+| `phone.list`      | `List`                 |        | `[]devices.Device`   |
+| `phone.data`      | `DataID`               | `id`   | `string`             |
+| `phone.copies`    | `ListSnapshots`        | `id`   | `[]devices.Snapshot` |
+| `phone.has-image` | `HasImage`             |        | `bool`               |
+| `phone.stale`     | `Stale`                | `id`   | `bool`               |
+| `phone.fault`     | `Fault`                | `id`   | `devices.Fault`      |
+| `phone.size`      | `DataUsage`            | `id`   | `int64`              |
+| `phone.disk`      | `DiskUsage`            | `keep` | `devices.DiskUsage`  |
+| `phone.egress`    | `EgressAddr`           |        | `netip.Addr`         |
+
+`Reach` has no order: the helper does it before it connects to a sidecar. `devices.Device.Endpoint` in an answer is the helper's own view and is replaced by its address in the tunnel. The orders of apps come with the runtime of server apps.
+
+Fuzzed: `FuzzDecode`, `FuzzParseCode`.
