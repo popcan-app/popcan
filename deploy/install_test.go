@@ -446,7 +446,7 @@ func TestServerIsLockedDown(t *testing.T) {
 		}
 	}
 	const port = "\n--sysctl\nnet.ipv4.ip_unprivileged_port_start=443\n"
-	if got, _ := startedServer(t, "engine_is_podman() { true; }", "1"); !strings.Contains(got, port) || !strings.Contains(got, "\n443:443\n") {
+	if got, _ := startedServer(t, "engine_is_podman() { true; }", "1"); !strings.Contains(got, port) || !strings.Contains(got, "\n0.0.0.0:443:443\n") {
 		t.Errorf("without NET_BIND_SERVICE the server cannot listen on 443 on Podman:%s", got)
 	}
 	if got, _ := startedServer(t, "engine_is_podman() { false; }", "1"); strings.Contains(got, "--sysctl") {

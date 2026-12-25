@@ -1318,9 +1318,14 @@ drop_pinned() {
 	done >/dev/null 2>&1
 }
 
+# every_address names IPv4 on Podman: without an address it listens on IPv6 too, where the container has none, and such connections would hang.
+every_address() {
+	! engine_is_podman || printf '0.0.0.0:'
+}
+
 publish_flag() {
 	case "$LISTEN" in
-	:*) printf '%s:8080' "${LISTEN#:}" ;;
+	:*) printf '%s%s:8080' "$(every_address)" "${LISTEN#:}" ;;
 	*:*) printf '%s:8080' "$LISTEN" ;;
 	*) die "POPCAN_LISTEN must look like :8080 or 127.0.0.1:8080" ;;
 	esac
@@ -1510,6 +1515,7 @@ start_server() {
 	tls="$4"
 	call="${5:-off}"
 	pages="${6:-off}"
+	every="$(every_address)"
 	set -- -d --name "$NAME" --restart unless-stopped -p "$publish" \
 		--log-driver json-file --log-opt "max-size=$LOG_MAX_SIZE" --log-opt "max-file=$LOG_MAX_FILE" \
 		--cap-drop ALL --read-only --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m
@@ -1519,16 +1525,16 @@ start_server() {
 		set -- "$@" --security-opt no-new-privileges
 	fi
 	if [ "$tls" = 1 ]; then
-		set -- "$@" -p 443:443
+		set -- "$@" -p "${every}443:443"
 		engine_is_podman && set -- "$@" --sysctl net.ipv4.ip_unprivileged_port_start=443
 	fi
-	[ -n "$git" ] && set -- "$@" -p "$git:$git" --label "app.popcan.git-port=$git"
+	[ -n "$git" ] && set -- "$@" -p "$every$git:$git" --label "app.popcan.git-port=$git"
 	set -- "$@" --label "app.popcan.call-port=$call"
 	if [ "$call" != off ]; then
 		if udp_taken "$call"; then
 			say "UDP port $call is in use on this host, so calls in the browser get no sound; free it and run install.sh again, or name another with --call-port and in the panel"
 		else
-			set -- "$@" -p "$call:$call/udp"
+			set -- "$@" -p "$every$call:$call/udp"
 		fi
 	fi
 	set -- "$@" --label "app.popcan.pages-port=$pages"
