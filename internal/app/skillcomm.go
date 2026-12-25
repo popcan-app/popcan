@@ -130,7 +130,7 @@ func (s skillMail) Read(ctx context.Context, c skills.CommCaller, id string) (sk
 func (s skillMail) account(ctx context.Context, from string) (string, error) {
 	accounts, err := s.m.SendersAs(ctx)
 	if err != nil {
-		return "", mailErr(err)
+		return "", forVisitor(ctx, mailErr(err))
 	}
 	for _, acc := range accounts {
 		if from == "" || strings.EqualFold(acc.Address, from) {

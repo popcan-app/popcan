@@ -125,7 +125,7 @@ type Deps struct {
 	// Origin is the address of published pages, empty until the owner sets it.
 	Origin func(ctx context.Context) string
 	Now    func() time.Time
-	// Sends says whether mail and SMS of agents go out without asking the owner.
+	// Sends says whether the owner's answer lets mail and SMS out without asking.
 	Sends func(ctx context.Context) bool
 	// Bookings may be nil.
 	Bookings Bookings
