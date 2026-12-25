@@ -1,6 +1,6 @@
 # mail
 
-The Mail section: mailboxes, the text of the mail they got, aliases, and what agents may do with mail. Served under `/api/v1/mail`. Popcan reads mail and never changes it in the mailbox: nothing is marked read, moved, deleted or answered there (DECISIONS 307).
+The Mail section: mailboxes, the text of the mail they got, and what agents may do with mail. Served under `/api/v1/mail`. Popcan reads mail and never changes it in the mailbox: nothing is marked read, moved, deleted or answered there (DECISIONS 307).
 
 ## Mailboxes
 
@@ -16,15 +16,13 @@ A mailbox may have an outgoing server (`smtp`) and a display name; then agents a
 
 ## Messages
 
-Each message is parsed by `mailparse` (the untrusted-content boundary) and stored with a plain-text body (64 Ki runes), sender, recipients, subject, Message-Id and References, a one-time code (`msgscan.Code`), a phishing hint (`msgscan.Lure`) and the one link that signs in or confirms (`msgscan.BestLink`). The original, its HTML and its images are not kept. Duplicates (same Message-Id in the same mailbox; a SHA-256 of the original when there is none) are dropped, and the alias, leak and blocked counters move only for the copy that is stored (a mail dropped for a turned-off alias is counted once per Message-Id among the last 1024 drops).
+Each message is parsed by `mailparse` (the untrusted-content boundary) and stored with a plain-text body (64 Ki runes), sender, recipients, subject, Message-Id and References, a one-time code (`msgscan.Code`), a phishing hint (`msgscan.Lure`) and the one link that signs in or confirms (`msgscan.BestLink`). The original, its HTML and its images are not kept. Duplicates (same Message-Id in the same mailbox; a SHA-256 of the original when there is none) are dropped.
 
-Text is kept for 90 days (`Keep`), at most 50 000 messages, the oldest go first. The sweep also drops day counters older than 31 days and finished send requests older than 30 days. Lists are newest first with keyset cursors; search matches sender, subject and the start of the body. An agent's search looks in a copy without codes and addresses of links (`agent_search`), so guessing a code finds nothing.
+Text is kept for 90 days (`Keep`), at most 50 000 messages, the oldest go first. The sweep also drops finished send requests older than 30 days. Lists are newest first with keyset cursors; search matches sender, subject and the start of the body. An agent's search looks in a copy without codes and addresses of links (`agent_search`), so guessing a code finds nothing.
 
 `mail-messages-open-link` (owner session only) opens the stored link on the phone through `OnLink` (`linkopen.Opener.OpenFor`): `https` only and no private address. The server never fetches the link, because that could use it up. The API names only its site.
 
-## Aliases and blocked senders
-
-An alias is an address at one of the alias domains, named by `mail.aliasNaming` (`site`, `words` or `letters`; at most 1000 aliases). Mail to an alias is tagged with it, counted and lands in the alias mailbox. The first sender's registrable domain becomes the alias's site domain; mail from another site marks the message as a leak and records the sender's domain (at most 100 per alias). `mail.aliasLeaks` decides what happens then: `ask` (the panel offers to turn the alias off), `auto` (the alias is turned off at once) or `never`. Mail to a turned-off alias is dropped and counted. Mail from a blocked sender (an address or `@domain`, at most 1000) is stored as junk and counted. The owner's session manages aliases and blocked senders; an API token may only create an alias (`mail-aliases-create`, recorded with the token's name).
+Aliases are made by a service of the owner's (`internal/aliases`); their mail is mail like any other here.
 
 ## Sending
 
@@ -32,7 +30,7 @@ An alias is an address at one of the alias domains, named by `mail.aliasNaming` 
 
 ## What agents may do
 
-An API token is an agent; the owner's session is not. The `agents.*`, `mail.agentMailboxes` and `mail.aliasLeaks` settings can be changed only from the owner's session.
+An API token is an agent; the owner's session is not. The `agents.*` and `mail.agentMailboxes` settings can be changed only from the owner's session.
 
 - `agents.read` (`internal/agentpolicy`): `nothing` (lists and messages are refused, and `codes-list` and signals too), `codes` (only messages with a one-time code) or `all`. `mail.agentMailboxes` limits every read, codes and signals included, to the listed mailboxes (all when empty); a message outside them answers `404`.
 - `agents.send`: `never`, `ask` or `limit`. `Options.Gate` decides whether a message goes out now, within the owner's limits, where it counts its To and Cc recipients (DECISIONS 148 and 303). Otherwise `RequestSend` (`mail-agent-send`, the tool `mail_send`, skills) stores the draft and puts an approval in the owner's Inbox naming the agent, the sending mailbox and every recipient, with the limit that stopped it when there is one (the answer's `note` says it too); the mail is sent only if the owner allows it, and the request then reads `sent`, `denied` or `failed`. At most 50 requests wait at once; a token sees only its own requests.

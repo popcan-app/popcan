@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -115,183 +114,6 @@ func receive(t *testing.T, e env, a MailAccount, raw []byte) bool {
 	return id != ""
 }
 
-func junkOf(l MailMessageList) []string {
-	var out []string
-	for _, m := range l.Items {
-		if m.Junk {
-			out = append(out, m.Subject)
-		}
-	}
-	return out
-}
-
-var aliasRe = regexp.MustCompile(`^greenleaf\.[a-z0-9]{4}@alias\.example$`)
-
-func TestAliasesRouteLeaksAndBlocks(t *testing.T) {
-	e := newFull(t, nil, map[string]string{KeyAliasDomains: "Alias.Example, bad domain"})
-	ctx := context.Background()
-	inbox := box(t, e.env, "inbox@example.com")
-	other := box(t, e.env, "other@example.com")
-	e.cfg.set(KeyAliasMailbox, other.ID)
-	al, err := e.svc.CreateAlias(ctx, MailAliasInput{Site: "Greenleaf Market", Note: "groceries"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !aliasRe.MatchString(al.Address) || al.CreatorKind != "owner" || !al.Enabled || al.SiteDomain != "" {
-		t.Fatalf("alias %+v", al)
-	}
-	if _, err := e.svc.CreateAlias(ctx, MailAliasInput{Domain: "elsewhere.example"}); !errors.Is(err, ErrInvalid) {
-		t.Fatalf("foreign domain: %v", err)
-	}
-	if !receive(t, e.env, inbox, mailTo("a1@shop.example.com", "Shop <no-reply@shop.example.com>", al.Address, "Welcome", "hello")) {
-		t.Fatal("first alias mail not stored")
-	}
-	tagged, _ := e.svc.Messages(ctx, MailFilter{Alias: al.ID})
-	if len(tagged.Items) != 1 || tagged.Items[0].Account != other.ID || tagged.Items[0].Leak {
-		t.Fatalf("tagged %+v", tagged.Items)
-	}
-	got, _ := e.svc.Alias(ctx, al.ID)
-	if got.Mails != 1 || got.SiteDomain != "example.com" || got.Last != clock.Unix() {
-		t.Fatalf("alias after first mail %+v", got)
-	}
-	receive(t, e.env, inbox, mailTo("a2@track.example.com", "t@track.example.com", al.Address, "Order shipped", "same site"))
-	receive(t, e.env, inbox, mailTo("a3@deals.example.org", "promo@deals.example.org", "x@example.net, "+strings.ToUpper(al.Address), "You won a prize", "click"))
-	leaky, _ := e.svc.Messages(ctx, MailFilter{Alias: al.ID})
-	leakID := ""
-	for _, m := range leaky.Items {
-		if m.Leak != (m.Subject == "You won a prize") {
-			t.Fatalf("leak flag on %q", m.Subject)
-		}
-		if m.Leak {
-			leakID = m.ID
-		}
-	}
-	if len(leaky.Items) != 3 || leakID == "" {
-		t.Fatalf("leak flags %+v", leaky.Items)
-	}
-	m, _ := e.svc.Message(ctx, leakID)
-	if m.AliasInfo == nil || m.AliasInfo.Leaks != 1 || m.AliasInfo.Site != "Greenleaf Market" {
-		t.Fatalf("alias info %+v", m.AliasInfo)
-	}
-	list, _ := e.svc.Aliases(ctx)
-	if list.Total != 1 || list.Forwarded != 3 || list.Leaked != 1 || strings.Join(list.Domains, ",") != "alias.example" || list.Naming != "site" || !list.PerSignup || list.Leaks != "ask" || list.Mailbox != other.ID {
-		t.Fatalf("list %+v", list)
-	}
-	if _, err := e.svc.Block(ctx, "@Deals.Example.org"); err != nil {
-		t.Fatal(err)
-	}
-	receive(t, e.env, inbox, mailTo("a4@deals.example.org", "spam@deals.example.org", al.Address, "Again", "x"))
-	l, _ := e.svc.Messages(ctx, MailFilter{})
-	if got := junkOf(l); !slices.Equal(got, []string{"Again"}) {
-		t.Fatalf("a blocked sender is not junk: %v", got)
-	}
-	receive(t, e.env, inbox, mailTo("b1@deals.example.org", "spam@deals.example.org", "inbox@example.com", "Direct", "x"))
-	if l, _ = e.svc.Messages(ctx, MailFilter{}); len(junkOf(l)) != 2 {
-		t.Fatalf("a blocked sender to a mailbox is not junk: %v", junkOf(l))
-	}
-	if _, err := e.svc.PatchAlias(ctx, al.ID, MailAliasPatch{Enabled: new(false), Note: new("old shop")}); err != nil {
-		t.Fatal(err)
-	}
-	if receive(t, e.env, inbox, mailTo("a5@shop.example.com", "no-reply@shop.example.com", al.Address, "Dropped", "x")) {
-		t.Fatal("mail to a disabled alias stored")
-	}
-	if all, _ := e.svc.Messages(ctx, MailFilter{Q: "dropped"}); len(all.Items) != 0 {
-		t.Fatal("dropped mail listed")
-	}
-	list, _ = e.svc.Aliases(ctx)
-	if list.BlockedWeek != 3 || list.Items[0].Blocked != 2 || list.Items[0].Note != "old shop" {
-		t.Fatalf("blocked counts %+v", list)
-	}
-	senders, _ := e.svc.AliasSenders(ctx, al.ID)
-	if len(senders) != 4 {
-		t.Fatalf("senders %+v", senders)
-	}
-	bl, _ := e.svc.Blocked(ctx)
-	if len(bl) != 1 || bl[0].Sender != "@deals.example.org" || bl[0].Hits != 2 {
-		t.Fatalf("blocked %+v", bl)
-	}
-	for _, bad := range []string{"", "not an address", "@", "a@b@c", "@-bad-.example", "<a@example.com>"} {
-		if _, err := e.svc.Block(ctx, bad); !errors.Is(err, ErrInvalid) {
-			t.Errorf("block %q: %v", bad, err)
-		}
-	}
-	if err := e.svc.Unblock(ctx, "deals.example.org"); err != nil {
-		t.Fatal(err)
-	}
-	if err := e.svc.DeleteAlias(ctx, al.ID); err != nil || errors.Is(e.svc.DeleteAlias(ctx, al.ID), nil) {
-		t.Fatalf("delete %v", err)
-	}
-}
-
-func TestDuplicateDeliveryCountsOnce(t *testing.T) {
-	e := newFull(t, nil, map[string]string{KeyAliasDomains: "alias.example"})
-	ctx := context.Background()
-	inbox := box(t, e.env, "inbox@example.com")
-	al, err := e.svc.CreateAlias(ctx, MailAliasInput{Site: "Greenleaf Market"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	twice := func(raw []byte) {
-		t.Helper()
-		receive(t, e.env, inbox, raw)
-		if receive(t, e.env, inbox, raw) {
-			t.Fatal("duplicate stored")
-		}
-	}
-	twice(mailTo("d1@shop.example.com", "no-reply@shop.example.com", al.Address, "Welcome", "x"))
-	twice(mailTo("d2@deals.example.org", "promo@deals.example.org", al.Address, "Prize", "x"))
-	if _, err := e.svc.Block(ctx, "spam@example.net"); err != nil {
-		t.Fatal(err)
-	}
-	twice(mailTo("d3@example.net", "spam@example.net", "inbox@example.com", "Spam", "x"))
-	if _, err := e.svc.PatchAlias(ctx, al.ID, MailAliasPatch{Enabled: new(false)}); err != nil {
-		t.Fatal(err)
-	}
-	twice(mailTo("d4@shop.example.com", "no-reply@shop.example.com", al.Address, "Dropped", "x"))
-	got, _ := e.svc.Alias(ctx, al.ID)
-	if got.Mails != 2 || got.Blocked != 1 || got.Leaks != 1 {
-		t.Fatalf("alias counters after duplicates %+v", got)
-	}
-	var mails int64
-	if err := e.svc.st.DB.QueryRowContext(ctx, `SELECT mails FROM mail_alias_senders WHERE alias_id = ?`, al.ID).Scan(&mails); err != nil || mails != 1 {
-		t.Fatalf("leak sender hits %d %v", mails, err)
-	}
-	bl, _ := e.svc.Blocked(ctx)
-	if len(bl) != 1 || bl[0].Hits != 1 {
-		t.Fatalf("blocked hits %+v", bl)
-	}
-	if list, _ := e.svc.Aliases(ctx); list.BlockedWeek != 2 {
-		t.Fatalf("blocked this week %d", list.BlockedWeek)
-	}
-}
-
-func TestAliasAutoTurnOffAndNaming(t *testing.T) {
-	e := newFull(t, nil, map[string]string{KeyAliasDomains: "alias.example", KeyAliasLeaks: LeaksAuto, KeyAliasNaming: "letters"})
-	ctx := context.Background()
-	inbox := box(t, e.env, "inbox@example.com")
-	al, err := e.svc.CreateAlias(ctx, MailAliasInput{Site: "https://www.parcelo.co.uk/signup"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !regexp.MustCompile(`^[a-z]{12}@alias\.example$`).MatchString(al.Address) || al.SiteDomain != "parcelo.co.uk" {
-		t.Fatalf("alias %+v", al)
-	}
-	receive(t, e.env, inbox, mailTo("p1@evil.co.uk", "x@evil.co.uk", al.Address, "Leak", "x"))
-	got, _ := e.svc.Alias(ctx, al.ID)
-	if got.Enabled || got.Leaks != 1 {
-		t.Fatalf("auto turn off %+v", got)
-	}
-	e.cfg.set(KeyAliasNaming, "words")
-	w, _ := e.svc.CreateAlias(ctx, MailAliasInput{})
-	if !regexp.MustCompile(`^[a-z]+\.[a-z]+[0-9]{2}@alias\.example$`).MatchString(w.Address) {
-		t.Fatalf("words alias %q", w.Address)
-	}
-	e.cfg.set(KeyAliasDomains, "")
-	if _, err := e.svc.CreateAlias(ctx, MailAliasInput{}); !errors.Is(err, ErrNoDomain) {
-		t.Fatalf("no domain: %v", err)
-	}
-}
-
 func TestAgentReadPolicy(t *testing.T) {
 	a := apitest.New(t)
 	e := newFull(t, a.Store, map[string]string{})
@@ -334,7 +156,6 @@ func TestAgentReadPolicy(t *testing.T) {
 		method, path, body string
 		want               int
 	}{
-		"block":          {http.MethodPost, "/api/v1/mail/blocked", `{"sender":"a@example.com"}`, 403},
 		"policy setting": {http.MethodGet, "/api/v1/mail/messages?codes=false&q=dinner", "", 200},
 	}
 	for name, b := range bypass {
@@ -364,7 +185,7 @@ func TestAgentReadPolicy(t *testing.T) {
 		t.Fatal("hidden mailbox in accounts list")
 	}
 	e.cfg.set(KeyAgentRead, ReadNothing)
-	for _, p := range []string{"/api/v1/mail/messages", "/api/v1/mail/accounts", "/api/v1/mail/aliases", "/api/v1/mail/messages/" + ids["Your sign-in code"]} {
+	for _, p := range []string{"/api/v1/mail/messages", "/api/v1/mail/accounts", "/api/v1/mail/messages/" + ids["Your sign-in code"]} {
 		if c, _ := a.Do(http.MethodGet, p, ""); c != 403 && c != 404 {
 			t.Errorf("read nothing %s: %d", p, c)
 		}

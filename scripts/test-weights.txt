@@ -179,7 +179,6 @@
 1 github.com/popcan-app/popcan/internal/ical
 1 github.com/popcan-app/popcan/internal/link/assets
 1 github.com/popcan-app/popcan/internal/linkopen
-1 github.com/popcan-app/popcan/internal/mailalias
 1 github.com/popcan-app/popcan/internal/mailbox
 1 github.com/popcan-app/popcan/internal/mailbox/imap
 1 github.com/popcan-app/popcan/internal/mailbox/mailboxtest

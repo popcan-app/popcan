@@ -15,7 +15,7 @@ var tokenKeys = []string{
 	"appearance.blur", "appearance.glass", "appearance.look", "appearance.sidebarWidth",
 	"backups.keep", "backups.schedule",
 	"link.achievements", "link.enabled", "link.hosting", "link.news",
-	"mail.aliasNaming", "mail.aliasPerSignup", "mcp.enabled",
+	"mcp.enabled",
 	"network.speedTestDownload", "network.speedTestUpload", "notify.apps", "notify.failed",
 	"panel.language", "panel.openOn", "panel.shortcuts", "panel.timeFormat", "panel.weekStart",
 	"retention.artifactRuns", "retention.diskPercent", "retention.runDays",

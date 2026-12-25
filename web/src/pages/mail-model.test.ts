@@ -1,19 +1,6 @@
 import { describe, expect, test } from "bun:test"
-import type { Code, MailAccount, MailAlias } from "../api/api.gen"
-import {
-  aliasPurpose,
-  codeFor,
-  filterAliases,
-  normalizeDomains,
-  parseIdList,
-  remaining,
-  senderBlockValue,
-  toggleId,
-  emptyForm,
-  formOf,
-  formProblem,
-  inputOf,
-} from "./mail-model"
+import type { Code, MailAccount } from "../api/api.gen"
+import { codeFor, parseIdList, remaining, toggleId, emptyForm, formOf, formProblem, inputOf } from "./mail-model"
 
 const acc = (over: Partial<MailAccount>): MailAccount => ({
   id: "ma_a",
@@ -65,48 +52,6 @@ describe("account form", () => {
       security: "tls",
       username: "alex",
     })
-  })
-})
-
-const alias = (over: Partial<MailAlias>): MailAlias => ({
-  id: "mal_a",
-  address: "greenleaf.k7q2@alias.example",
-  site: "Greenleaf Market",
-  note: "",
-  creator: "",
-  creatorKind: "owner",
-  enabled: true,
-  mails: 0,
-  blocked: 0,
-  leaks: 0,
-  last: 0,
-  created: 0,
-  ...over,
-})
-
-describe("aliases", () => {
-  test("find matches address, site and note", () => {
-    const list = [alias({}), alias({ id: "b", address: "x.y@alias.example", site: "", note: "Newsletter" })]
-    expect(filterAliases(list, "GREEN").map((a) => a.id)).toEqual(["mal_a"])
-    expect(filterAliases(list, "news").map((a) => a.id)).toEqual(["b"])
-    expect(filterAliases(list, "  ")).toHaveLength(2)
-    expect(filterAliases(list, "\u202e")).toHaveLength(0)
-  })
-  test("purpose falls back to the note", () => {
-    expect(aliasPurpose({ site: "", note: "groceries" })).toBe("groceries")
-    expect(aliasPurpose({ site: "Shop", note: "x" })).toBe("Shop")
-  })
-  test("domains are cleaned like the server does", () => {
-    expect(normalizeDomains("Alias.Example, @mail.example.org;bad_domain alias.example  x")).toBe(
-      "alias.example, mail.example.org",
-    )
-    expect(normalizeDomains(Array.from({ length: 20 }, (_, i) => `d${i}.example`).join(",")).split(", ")).toHaveLength(
-      10,
-    )
-  })
-  test("block value", () => {
-    expect(senderBlockValue(" Promo@Deals.Example.org ", false)).toBe("promo@deals.example.org")
-    expect(senderBlockValue("promo@deals.example.org", true)).toBe("@deals.example.org")
   })
 })
 

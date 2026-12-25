@@ -3,13 +3,11 @@ package mail
 import (
 	"cmp"
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"io"
 	"log/slog"
 	"slices"
 	"strings"
@@ -40,7 +38,6 @@ var (
 	ErrUnavailable = errors.New("mail: mail sync is not connected")
 	ErrNoPhone     = errors.New("mail: the phone did not open the link")
 	ErrForbidden   = errors.New("mail: agents may not do this")
-	ErrNoDomain    = errors.New("mail: no alias domain is set")
 	ErrExists      = errors.New("mail: already exists")
 )
 
@@ -124,8 +121,6 @@ type MailMessageSummary struct {
 	Lure        bool        `json:"lure"`
 	Attachments int         `json:"attachments"`
 	At          int64       `json:"at"`
-	Alias       string      `json:"alias,omitempty"`
-	Leak        bool        `json:"leak"`
 }
 
 type MailMessage struct {
@@ -138,7 +133,6 @@ type MailMessage struct {
 	Body       string        `json:"body"`
 	Received   int64         `json:"received"`
 	LinkSite   string        `json:"linkSite,omitempty" doc:"The site of the link that signs in or confirms, when the mail has one"`
-	AliasInfo  *MailAliasRef `json:"aliasInfo,omitempty"`
 }
 
 type MailMessageList struct {
@@ -148,7 +142,6 @@ type MailMessageList struct {
 
 type MailFilter struct {
 	Account string
-	Alias   string
 	Codes   bool
 	Q       string
 	Cursor  string
@@ -185,33 +178,27 @@ type Options struct {
 	Approve func(ctx context.Context, a Approval) (string, error)
 	// Gate decides what agents send without asking, and counts it. Without one everything waits for the owner.
 	Gate sendlimits.Gate
-	Rand io.Reader
 	Now  func() time.Time
 	Log  *slog.Logger
 }
 
 type Service struct {
-	st        *store.Store
-	secrets   secrets.Store
-	fetcher   mailbox.Fetcher
-	sender    mailbox.Sender
-	lister    mailbox.Lister
-	cfg       Config
-	approve   func(ctx context.Context, a Approval) (string, error)
-	gate      sendlimits.Gate
-	rand      io.Reader
-	now       func() time.Time
-	log       *slog.Logger
-	syncMu    sync.Mutex
-	pruneMu   sync.Mutex
-	aliasMu   sync.Mutex
-	dropMu    sync.Mutex
-	drops     map[string]struct{}
-	dropOrder []string
-	wakeMu    sync.Mutex
-	wake      chan struct{}
-	onNew     func(ctx context.Context, m NewMail)
-	openLink  func(ctx context.Context, link string) error
+	st       *store.Store
+	secrets  secrets.Store
+	fetcher  mailbox.Fetcher
+	sender   mailbox.Sender
+	lister   mailbox.Lister
+	cfg      Config
+	approve  func(ctx context.Context, a Approval) (string, error)
+	gate     sendlimits.Gate
+	now      func() time.Time
+	log      *slog.Logger
+	syncMu   sync.Mutex
+	pruneMu  sync.Mutex
+	wakeMu   sync.Mutex
+	wake     chan struct{}
+	onNew    func(ctx context.Context, m NewMail)
+	openLink func(ctx context.Context, link string) error
 }
 
 type staticConfig map[string]string
@@ -228,12 +215,9 @@ func New(o Options) *Service {
 	if o.Config == nil {
 		o.Config = staticConfig{}
 	}
-	if o.Rand == nil {
-		o.Rand = rand.Reader
-	}
 	return &Service{
 		st: o.Store, secrets: o.Secrets, fetcher: o.Fetcher, sender: o.Sender, lister: o.Lister,
-		cfg: o.Config, approve: o.Approve, gate: cmp.Or[sendlimits.Gate](o.Gate, sendlimits.Closed{}), rand: o.Rand, now: o.Now, log: o.Log, wake: make(chan struct{}),
+		cfg: o.Config, approve: o.Approve, gate: cmp.Or[sendlimits.Gate](o.Gate, sendlimits.Closed{}), now: o.Now, log: o.Log, wake: make(chan struct{}),
 	}
 }
 
@@ -543,35 +527,25 @@ func (s *Service) ingest(ctx context.Context, acc db.MailAccount, raw []byte, ju
 	if len(p.ReplyTo) > 0 {
 		replyTo = p.ReplyTo[0].Addr
 	}
-	r := s.route(ctx, p, nil)
-	if r.drop {
-		if s.firstDrop(r.alias + "\x00" + p.MessageID) {
-			r.apply(ctx)
-		}
-		return "", nil
-	}
-	junk = junk || r.trash
-	accountID := cmp.Or(r.account, acc.ID)
 	id := ids.New(messagePrefix)
 	code, lure := msgscan.Code(scan), msgscan.Lure(scan)
 	subject, shown := hideBoth(p.Subject, head, code)
 	n, err := s.st.Q.MailMessageInsert(ctx, db.MailMessageInsertParams{
-		ID: id, AccountID: accountID, Junk: b2i(junk), MessageID: p.MessageID,
+		ID: id, AccountID: acc.ID, Junk: b2i(junk), MessageID: p.MessageID,
 		Refs: jsonOf(nonNil(p.References)), FromName: p.From.Name, FromAddr: p.From.Addr, ReplyTo: replyTo,
 		ToAddrs: jsonOf(addrList(p.To)), CcAddrs: jsonOf(addrList(p.Cc)), Subject: p.Subject,
 		Preview: textcap.Line(p.Text, previewRunes), Body: p.Text, Attachments: int64(p.Attachments),
 		Code: code, Lure: b2i(lure), Search: searchText(p.From.Name, p.From.Addr, p.Subject, head),
-		At: at.Unix(), CreatedAt: now.Unix(), AliasID: r.alias, Leak: b2i(r.leak),
+		At: at.Unix(), CreatedAt: now.Unix(),
 		AgentSearch: searchText(p.From.Name, p.From.Addr, subject, shown), Link: linkOf(p),
 	})
 	if err != nil || n == 0 {
 		return "", err
 	}
-	r.apply(ctx)
 	s.arrived()
 	if s.onNew != nil {
 		s.onNew(ctx, NewMail{
-			ID: id, Account: accountID, From: p.From.Addr, FromName: p.From.Name, To: recipients(p),
+			ID: id, Account: acc.ID, From: p.From.Addr, FromName: p.From.Name, To: recipients(p),
 			Subject: p.Subject, Text: head, Code: code, Lure: lure, Links: p.Links, At: at, Junk: junk,
 		})
 	}
@@ -802,7 +776,7 @@ func (s *Service) Messages(ctx context.Context, f MailFilter) (MailMessageList, 
 	}
 	lim := page.Limit(f.Limit)
 	rows, err := s.st.Q.MailMessageList(ctx, db.MailMessageListParams{
-		Account: f.Account, Allowed: f.view.allowedArg(), Alias: f.Alias,
+		Account: f.Account, Allowed: f.view.allowedArg(),
 		Codes: b2i(f.Codes || f.view.agent && f.view.read != ReadAll), Q: strings.ToLower(textcap.Line(f.Q, 100)), Agent: b2i(f.view.agent), Since: since,
 		BeforeAt: cur.At, BeforeID: cur.ID, Lim: int64(lim) + 1,
 	})
@@ -818,7 +792,7 @@ func (s *Service) Messages(ctx context.Context, f MailFilter) (MailMessageList, 
 		m := MailMessageSummary{
 			ID: r.ID, Account: r.AccountID, Junk: r.Junk == 1, From: MailAddress{Name: r.FromName, Address: r.FromAddr},
 			Subject: r.Subject, Preview: r.Preview, Code: r.Code, Lure: r.Lure == 1,
-			Attachments: int(r.Attachments), At: r.At, Alias: r.AliasID, Leak: r.Leak == 1,
+			Attachments: int(r.Attachments), At: r.At,
 		}
 		if f.view.agent {
 			m.hide()
@@ -853,7 +827,7 @@ func (s *Service) Message(ctx context.Context, id string) (MailMessage, error) {
 	m := MailMessage{
 		ID: r.ID, Account: r.AccountID, Junk: r.Junk == 1, From: MailAddress{Name: r.FromName, Address: r.FromAddr},
 		Subject: r.Subject, Preview: r.Preview, Code: r.Code, Lure: r.Lure == 1,
-		Attachments: int(r.Attachments), At: r.At, Alias: r.AliasID, Leak: r.Leak == 1,
+		Attachments: int(r.Attachments), At: r.At,
 		MessageID: r.MessageID, ReplyTo: r.ReplyTo, Body: r.Body, References: []string{}, To: []MailAddress{}, Cc: []MailAddress{},
 		Received: r.CreatedAt, LinkSite: siteOf(r.Link),
 	}
@@ -862,13 +836,6 @@ func (s *Service) Message(ctx context.Context, id string) (MailMessage, error) {
 	_ = json.Unmarshal([]byte(r.CcAddrs), &m.Cc)
 	if strings.HasSuffix(m.MessageID, "@popcan.invalid") && strings.HasPrefix(m.MessageID, "sha256-") {
 		m.MessageID = ""
-	}
-	if r.AliasID != "" {
-		if a, err := s.st.Q.MailAliasGet(ctx, r.AliasID); err == nil {
-			ref := aliasRef(a)
-			ref.Leaks = s.leakCount(ctx, a.ID)
-			m.AliasInfo = &ref
-		}
 	}
 	return m, nil
 }

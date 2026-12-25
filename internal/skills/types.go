@@ -474,6 +474,12 @@ const Declarations = `declare module "popcan" {
      * payment, a new device or a change of email: those the owner opens with an agent. The address is never shown.
      */
     open(id: string): { site: string; page: string }
+    /**
+     * The email address to use at a site: of the owner's saved login there, else an alias made for it before, else a new
+     * alias, which is saved as a login. Ask before the run signs up or signs in. Throws when there is none: then stop and
+     * tell the owner; never use another address of theirs.
+     */
+    address(site: string): { address: string; site: string; new: boolean }
     totp(entry: string): { code: string; issuedAt: number; period: number }
   }
   /**

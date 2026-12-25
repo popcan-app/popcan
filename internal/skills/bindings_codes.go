@@ -61,6 +61,13 @@ type TOTPCode struct {
 	Period   int    `json:"period"`
 }
 
+// SiteAddress is the email address to use at a site.
+type SiteAddress struct {
+	Address string `json:"address"`
+	Site    string `json:"site"`
+	New     bool   `json:"new"`
+}
+
 // Codes is how the codes module reaches signals and Stash; the run's work is in ctx.
 type Codes interface {
 	Expect(ctx context.Context, c CommCaller, q CodeQuery, within time.Duration) error
@@ -68,6 +75,8 @@ type Codes interface {
 	// Open opens the link of a signal this run claimed, by the rules of links; its address stays with the server.
 	Open(ctx context.Context, c CommCaller, id string) (OpenedLink, error)
 	TOTP(ctx context.Context, c CommCaller, slug string) (TOTPCode, error)
+	// Address finds or makes the address for a site by the rules of mail_address.
+	Address(ctx context.Context, c CommCaller, site string) (SiteAddress, error)
 }
 
 type codeArgs struct {
@@ -180,6 +189,20 @@ func codesModule(c Codes, slug string, granted []string) scripthost.Module {
 			}
 			return OpenedLink{Site: textcap.Line(o.Site, 253), Page: textcap.Line(o.Page, 256)}, nil
 		}},
+		"address": {Need: "codes", Call: func(ctx context.Context, a []any) (any, error) {
+			site, err := str(a, 0)
+			if err != nil || site == "" || len(site) > 253 {
+				return nil, errArgs
+			}
+			if c == nil {
+				return nil, commErr(ErrCommUnavailable)
+			}
+			got, err := c.Address(ctx, commCaller(ctx, slug), site)
+			if err != nil {
+				return nil, codeErr(err)
+			}
+			return SiteAddress{Address: textcap.Line(got.Address, 320), Site: textcap.Line(got.Site, 253), New: got.New}, nil
+		}},
 		"totp": {Call: func(ctx context.Context, a []any) (any, error) {
 			entry, err := str(a, 0)
 			if err != nil || !stashSlug.MatchString(entry) {
@@ -221,6 +244,10 @@ func (m *memCodes) Wait(_ context.Context, _ CommCaller, q CodeQuery, _ time.Dur
 
 func (m *memCodes) Open(context.Context, CommCaller, string) (OpenedLink, error) {
 	return OpenedLink{Site: "shop.example", Page: "p1"}, nil
+}
+
+func (m *memCodes) Address(_ context.Context, _ CommCaller, site string) (SiteAddress, error) {
+	return SiteAddress{Address: "alias@mail.example", Site: site, New: true}, nil
 }
 
 func (m *memCodes) TOTP(context.Context, CommCaller, string) (TOTPCode, error) {

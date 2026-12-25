@@ -34,6 +34,7 @@ Open work: [docs/PLAN.md](docs/PLAN.md). Run `make check` before considering a c
 - `internal/spokencode`: the code in the words a speech model heard in a call, and when it is sure; `scripts/speech` measures models with it, results in [docs/SPEECH.md](docs/SPEECH.md) (DECISIONS 297)
 - `internal/mcpclient`: MCP servers the owner adds for chats, reached over streamable HTTP only; their tools reach the owner's own agent chats as `ext__<server>__<tool>` through `internal/toolbox` (DECISIONS 195); the owner signs in to them with OAuth 2.1 from the panel (DECISIONS 233)
 - `internal/mcpservices`: the owner's own MCP services at `/mcp/<name>`, each with a closed list of tools, limits and a key per program; `internal/closedlist` runs the calls and is meant for every caller from outside (DECISIONS 277)
+- `internal/aliases`: addresses for sites from the alias service of the owner, SimpleLogin or addy.io (DECISIONS 308)
 - `internal/linkopen`: opens the link of a message in the phone's browser for the task that claimed it, or asks the owner (DECISIONS 270)
 - `internal/help`: Ask for help, a one-time link that shows a helper one phone's screen without an account, audited and revocable (DECISIONS 191)
 - `internal/assist`: voice requests through the `fast` role and the owner's own phrases; assist mode's risky steps are in `internal/agent/assist.go` (DECISIONS 188)

@@ -1,7 +1,6 @@
 package mail
 
 import (
-	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -36,6 +35,14 @@ type MailAgentSend struct {
 
 func toAgentSend(r db.MailOutbox) MailAgentSend {
 	return MailAgentSend{ID: r.ID, Status: r.Status, Approval: r.Approval}
+}
+
+func (s *Service) tokenName(ctx context.Context, token string) string {
+	name, err := s.st.Q.MailTokenName(ctx, token)
+	if err != nil || name == "" {
+		name = "API token"
+	}
+	return textcap.Line(name, 100)
 }
 
 func (s *Service) RequestSend(ctx context.Context, in MailSendInput) (MailAgentSend, error) {
@@ -91,10 +98,12 @@ func (s *Service) RequestSendAs(ctx context.Context, sender string, in MailSendI
 	if n, _ := s.st.Q.MailOutboxPending(ctx); n >= MaxPendingSends {
 		return MailAgentSend{}, ErrFull
 	}
-	_, token := isAgent(ctx)
+	agent, token := isAgent(ctx)
 	if sender == "" {
-		name, _ := s.creator(ctx)
-		sender = cmp.Or(name, "Owner")
+		sender = "Owner"
+		if agent {
+			sender = s.tokenName(ctx, token)
+		}
 	}
 	rcpt := make([]string, 0, len(to)+len(cc))
 	for _, a := range append(append(to[:0:0], to...), cc...) {

@@ -18,6 +18,7 @@ import (
 	"github.com/popcan-app/popcan/internal/backup"
 
 	"github.com/popcan-app/popcan/internal/agreements"
+	"github.com/popcan-app/popcan/internal/aliases"
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/api/session"
 	"github.com/popcan-app/popcan/internal/api/settingsapi"
@@ -126,7 +127,10 @@ type App struct {
 	fixes              *fixes.Service
 	reach              *reach.Service
 	tunnel             *tunnel.Service
-	published          *publish.Service
+	aliases            *aliases.Service
+	// addresses makes finding an address for a site and saving a new one a single step.
+	addresses sync.Mutex
+	published *publish.Service
 
 	// telephony are providers that take the place of the built-in ones of their kind.
 	telephony       []telephony.Provider
@@ -172,6 +176,7 @@ func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logg
 		_ = a.Close()
 		return nil, err
 	}
+	a.wireAliases()
 	if err := a.wireTunnel(ctx); err != nil {
 		_ = a.Close()
 		return nil, err

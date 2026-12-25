@@ -35,8 +35,6 @@ func apiErr(err error) error {
 		return huma.Error503ServiceUnavailable("the phone did not open the link")
 	case errors.Is(err, ErrForbidden):
 		return huma.Error403Forbidden("the owner does not let agents do this")
-	case errors.Is(err, ErrNoDomain):
-		return huma.Error409Conflict("set an alias domain first")
 	case errors.Is(err, ErrExists):
 		return huma.Error409Conflict("already exists")
 	}
@@ -131,14 +129,13 @@ func Register(s *api.Server, svc *Service) {
 	api.Register(s, op("mail-messages-list", http.MethodGet, "/api/v1/mail/messages", "List stored mail, newest first", "mail.read"),
 		func(ctx context.Context, in *struct {
 			Account string `query:"account" maxLength:"40"`
-			Alias   string `query:"alias" maxLength:"40"`
 			Codes   bool   `query:"codes"`
 			Q       string `query:"q" maxLength:"100"`
 			Cursor  string `query:"cursor" maxLength:"128"`
 			Limit   int    `query:"limit" minimum:"0" maximum:"200"`
 		},
 		) (*struct{ Body MailMessageList }, error) {
-			l, err := svc.Messages(ctx, MailFilter{Account: in.Account, Alias: in.Alias, Codes: in.Codes, Q: in.Q, Cursor: in.Cursor, Limit: in.Limit, view: svc.viewFor(ctx)})
+			l, err := svc.Messages(ctx, MailFilter{Account: in.Account, Codes: in.Codes, Q: in.Q, Cursor: in.Cursor, Limit: in.Limit, view: svc.viewFor(ctx)})
 			if err != nil {
 				return nil, apiErr(err)
 			}

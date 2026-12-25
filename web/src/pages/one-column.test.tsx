@@ -29,7 +29,7 @@ const people = (focus?: string) => (
     <PeopleTab focus={focus} calls={calls} />
   </PhoneContext>
 )
-const mail = <MailTab accounts={[]} codes={[]} onClearAlias={noop} onChanged={noop} />
+const mail = <MailTab accounts={[]} codes={[]} />
 const messages = <MessagesTab overview={overview as never} voice={[]} onChanged={noop} />
 
 const draw = (node: ReactNode) => renderToStaticMarkup(<StatusProvider>{node}</StatusProvider>)

@@ -33,6 +33,7 @@ import { errorText } from "../lib/act"
 import { when } from "../lib/format"
 import type { Settings } from "../lib/settings"
 import { useNow } from "../lib/use-now"
+import { AliasService } from "./mail-alias-service"
 import { emptyForm, formOf, formProblem, inputOf, parseIdList, toggleId, type AccountForm } from "./mail-model"
 import { accountError, kindLabel, mailIcon, warnIcon } from "./mail-shared"
 import { PolicyLink } from "./send-limits"
@@ -363,6 +364,7 @@ export function AccountsTab({
           </div>
         )}
       </section>
+      <AliasService />
       <PolicyGroups accounts={accounts} settings={settings} onError={setError} />
       {editing !== undefined && (
         <AccountEditor

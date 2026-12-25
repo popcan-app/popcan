@@ -253,6 +253,27 @@ export type Alert = {
   title?: string
 }
 
+export type AliasDomain = {
+  name: string
+  /** A domain or a subdomain of the owner's, not one everybody at the service shares */
+  own: boolean
+}
+
+export type AliasStatus = {
+  /** Where new aliases are made; empty leaves it to the account */
+  domain: string
+  service: "none" | "simplelogin" | "addy"
+}
+
+export type AliasesConnectRequest = {
+  key: string
+  service: "simplelogin" | "addy"
+}
+
+export type AliasesDomainRequest = {
+  domain: string
+}
+
 export type AlikeOutBody = {
   pairs: StashAlike[]
 }
@@ -3266,10 +3287,6 @@ export type MailAccountsSyncResponse = {
   added: number
 }
 
-export type MailBlockedCreateRequest = {
-  sender: string
-}
-
 export type MailAccount = {
   accent: "primary" | "ok" | "warn" | "danger" | "agent" | "brand"
   address: string
@@ -3315,64 +3332,8 @@ export type MailAgentSend = {
   status: "pending" | "sent" | "denied" | "failed"
 }
 
-export type MailAlias = {
-  address: string
-  blocked: number
-  created: number
-  creator: string
-  creatorKind: "owner" | "token"
-  enabled: boolean
-  id: string
-  last: number
-  leaks: number
-  mails: number
-  note: string
-  site: string
-  siteDomain?: string
-}
-
-export type MailAliasInput = {
-  domain?: string
-  note?: string
-  site?: string
-}
-
-export type MailAliasList = {
-  blockedWeek: number
-  domains: string[]
-  forwarded: number
-  items: MailAlias[]
-  leaked: number
-  leaks: "ask" | "auto" | "never"
-  mailbox: string
-  naming: "site" | "words" | "letters"
-  perSignup: boolean
-  total: number
-}
-
-export type MailAliasPatch = {
-  enabled?: boolean
-  note?: string
-}
-
-export type MailAliasRef = {
-  address: string
-  enabled: boolean
-  id: string
-  leaks: number
-  site: string
-}
-
-export type MailBlocked = {
-  created: number
-  hits: number
-  sender: string
-}
-
 export type MailMessage = {
   account: string
-  alias?: string
-  aliasInfo?: MailAliasRef
   at: number
   attachments: number
   body: string
@@ -3382,7 +3343,6 @@ export type MailMessage = {
   id: string
   /** The mail server put it into its junk folder */
   junk: boolean
-  leak: boolean
   /** The site of the link that signs in or confirms, when the mail has one */
   linkSite?: string
   lure: boolean
@@ -3402,7 +3362,6 @@ export type MailMessageList = {
 
 export type MailMessageSummary = {
   account: string
-  alias?: string
   at: number
   attachments: number
   code?: string
@@ -3410,7 +3369,6 @@ export type MailMessageSummary = {
   id: string
   /** The mail server put it into its junk folder */
   junk: boolean
-  leak: boolean
   lure: boolean
   preview: string
   subject: string
@@ -3425,11 +3383,6 @@ export type MailSendInput = {
   replyTo?: string
   subject: string
   to: string[]
-}
-
-export type MailSender = {
-  address: string
-  mails: number
 }
 
 export type MailServerConfig = {
@@ -6677,6 +6630,31 @@ export function agreementsGet(options?: RequestOptions): Promise<AgreementOvervi
   return request<AgreementOverview>("GET", `/api/v1/agreements`, undefined, undefined, options)
 }
 
+/** Use an alias service with a key of the owner's account (owner only) */
+export function aliasesConnect(body: AliasesConnectRequest, options?: RequestOptions): Promise<AliasStatus> {
+  return request<AliasStatus>("POST", `/api/v1/aliases/connect`, undefined, body, options)
+}
+
+/** Forget the key; the aliases stay at the service (owner only) */
+export function aliasesDisconnect(options?: RequestOptions): Promise<AliasStatus> {
+  return request<AliasStatus>("POST", `/api/v1/aliases/disconnect`, undefined, undefined, options)
+}
+
+/** Choose where new aliases are made; empty leaves it to the account (owner only) */
+export function aliasesDomain(body: AliasesDomainRequest, options?: RequestOptions): Promise<AliasStatus> {
+  return request<AliasStatus>("PUT", `/api/v1/aliases/domain`, undefined, body, options)
+}
+
+/** The domains the account can make aliases on, asked of the service now (owner only) */
+export function aliasesDomains(options?: RequestOptions): Promise<AliasDomain[]> {
+  return request<AliasDomain[]>("GET", `/api/v1/aliases/domains`, undefined, undefined, options)
+}
+
+/** The service that makes email aliases (owner only) */
+export function aliasesGet(options?: RequestOptions): Promise<AliasStatus> {
+  return request<AliasStatus>("GET", `/api/v1/aliases`, undefined, undefined, options)
+}
+
 /** Drop an uploaded app file */
 export function appsFilesDelete(params: { file: string }, options?: RequestOptions): Promise<void> {
   return request<void>("DELETE", `/api/v1/apps/files/${encodeURIComponent(String(params.file))}`, undefined, undefined, options)
@@ -7827,54 +7805,14 @@ export function mailAgentSendGet(params: { id: string }, options?: RequestOption
   return request<MailAgentSend>("GET", `/api/v1/mail/agent-send/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
 }
 
-/** Make a new alias named by the owner's naming setting; agents may call this for sign-ups */
-export function mailAliasesCreate(body: MailAliasInput, options?: RequestOptions): Promise<MailAlias> {
-  return request<MailAlias>("POST", `/api/v1/mail/aliases`, undefined, body, options)
-}
-
-/** Remove an alias; mail to it is no longer tagged */
-export function mailAliasesDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
-  return request<void>("DELETE", `/api/v1/mail/aliases/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
-}
-
-/** List aliases with counts and the alias settings */
-export function mailAliasesList(options?: RequestOptions): Promise<MailAliasList> {
-  return request<MailAliasList>("GET", `/api/v1/mail/aliases`, undefined, undefined, options)
-}
-
-/** The senders whose mail reached an alias, most first */
-export function mailAliasesSenders(params: { id: string }, options?: RequestOptions): Promise<MailSender[]> {
-  return request<MailSender[]>("GET", `/api/v1/mail/aliases/${encodeURIComponent(String(params.id))}/senders`, undefined, undefined, options)
-}
-
-/** Turn an alias on or off or change its note */
-export function mailAliasesUpdate(params: { id: string }, body: MailAliasPatch, options?: RequestOptions): Promise<MailAlias> {
-  return request<MailAlias>("PATCH", `/api/v1/mail/aliases/${encodeURIComponent(String(params.id))}`, undefined, body, options)
-}
-
-/** Block a sender address or a whole domain (@example.com); later mail goes to Trash */
-export function mailBlockedCreate(body: MailBlockedCreateRequest, options?: RequestOptions): Promise<MailBlocked> {
-  return request<MailBlocked>("POST", `/api/v1/mail/blocked`, undefined, body, options)
-}
-
-/** Unblock a sender */
-export function mailBlockedDelete(params: { sender: string }, options?: RequestOptions): Promise<void> {
-  return request<void>("DELETE", `/api/v1/mail/blocked/${encodeURIComponent(String(params.sender))}`, undefined, undefined, options)
-}
-
-/** List blocked senders */
-export function mailBlockedList(options?: RequestOptions): Promise<MailBlocked[]> {
-  return request<MailBlocked[]>("GET", `/api/v1/mail/blocked`, undefined, undefined, options)
-}
-
 /** Get one message as plain text */
 export function mailMessagesGet(params: { id: string }, options?: RequestOptions): Promise<MailMessage> {
   return request<MailMessage>("GET", `/api/v1/mail/messages/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
 }
 
 /** List stored mail, newest first */
-export function mailMessagesList(params: { account?: string; alias?: string; codes?: boolean; q?: string; cursor?: string; limit?: number } = {}, options?: RequestOptions): Promise<MailMessageList> {
-  return request<MailMessageList>("GET", `/api/v1/mail/messages`, { "account": params.account, "alias": params.alias, "codes": params.codes, "q": params.q, "cursor": params.cursor, "limit": params.limit }, undefined, options)
+export function mailMessagesList(params: { account?: string; codes?: boolean; q?: string; cursor?: string; limit?: number } = {}, options?: RequestOptions): Promise<MailMessageList> {
+  return request<MailMessageList>("GET", `/api/v1/mail/messages`, { "account": params.account, "codes": params.codes, "q": params.q, "cursor": params.cursor, "limit": params.limit }, undefined, options)
 }
 
 /** Open the sign-in or confirm link of a message on the phone (owner session only) */

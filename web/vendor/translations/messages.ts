@@ -2801,41 +2801,7 @@ export type MessageKey =
   | "inbox.mail.accounts.mailboxes"
   | "inbox.mail.agents.mailboxes"
   | "inbox.mail.agents.title"
-  | "inbox.mail.alias.creatorYou"
-  | "inbox.mail.alias.detail"
   | "inbox.mail.alias.menu.block"
-  | "inbox.mail.alias.menu.rename"
-  | "inbox.mail.alias.menu.showMail"
-  | "inbox.mail.alias.purpose"
-  | "inbox.mail.alias.unexpectedSenders"
-  | "inbox.mail.aliases.agents.everySignUp.description"
-  | "inbox.mail.aliases.agents.everySignUp.label"
-  | "inbox.mail.aliases.agents.forward.aria"
-  | "inbox.mail.aliases.agents.forward.label"
-  | "inbox.mail.aliases.agents.leak.aria"
-  | "inbox.mail.aliases.agents.leak.ask"
-  | "inbox.mail.aliases.agents.leak.auto"
-  | "inbox.mail.aliases.agents.leak.description"
-  | "inbox.mail.aliases.agents.leak.label"
-  | "inbox.mail.aliases.agents.leak.never"
-  | "inbox.mail.aliases.agents.naming.label"
-  | "inbox.mail.aliases.agents.naming.randomLetters"
-  | "inbox.mail.aliases.agents.naming.randomWords"
-  | "inbox.mail.aliases.agents.naming.siteRandom"
-  | "inbox.mail.aliases.agents.title"
-  | "inbox.mail.aliases.empty.description"
-  | "inbox.mail.aliases.empty.title"
-  | "inbox.mail.aliases.find.label"
-  | "inbox.mail.aliases.find.placeholder"
-  | "inbox.mail.aliases.kpi.aliases"
-  | "inbox.mail.aliases.kpi.blocked"
-  | "inbox.mail.aliases.kpi.forwarded"
-  | "inbox.mail.aliases.kpi.leaked"
-  | "inbox.mail.aliases.new"
-  | "inbox.mail.aliases.service.connected"
-  | "inbox.mail.aliases.service.description"
-  | "inbox.mail.aliases.title"
-  | "inbox.mail.badge.aliasLeaked"
   | "inbox.mail.badge.handled"
   | "inbox.mail.davmail.description"
   | "inbox.mail.davmail.logs.description"
@@ -2863,19 +2829,13 @@ export type MessageKey =
   | "inbox.mail.list.empty.description"
   | "inbox.mail.list.empty.title"
   | "inbox.mail.list.label"
-  | "inbox.mail.reader.aliasFor"
   | "inbox.mail.reader.code.detail"
-  | "inbox.mail.reader.leak.detail"
-  | "inbox.mail.reader.leak.makeNew"
-  | "inbox.mail.reader.leak.title"
-  | "inbox.mail.reader.leak.turnOff"
   | "inbox.mail.reader.shipment.detail"
   | "inbox.mail.search.label"
   | "inbox.mail.search.placeholder"
   | "inbox.mail.status"
   | "inbox.mail.subtitle"
   | "inbox.mail.tabs.accounts"
-  | "inbox.mail.tabs.aliases"
   | "inbox.mail.tabs.label"
   | "inbox.mail.tabs.mail"
   | "inbox.mail.title"
@@ -3265,30 +3225,31 @@ export type MessageKey =
   | "mailp.agents.mailboxes.all"
   | "mailp.agents.mailboxes.description"
   | "mailp.alias.clear"
-  | "mailp.alias.made"
-  | "mailp.alias.new.create"
-  | "mailp.alias.new.note"
-  | "mailp.alias.new.site.label"
-  | "mailp.alias.new.site.placeholder"
-  | "mailp.alias.new.title"
-  | "mailp.alias.noDomain"
-  | "mailp.alias.remove.confirm"
-  | "mailp.aliases.forward.auto"
-  | "mailp.aliases.manage.domains.description"
-  | "mailp.aliases.manage.domains.label"
-  | "mailp.aliases.manage.smtp.description"
-  | "mailp.aliases.manage.smtp.label"
-  | "mailp.aliases.manage.title"
+  | "mailp.aliases.connect.action"
+  | "mailp.aliases.connect.description"
+  | "mailp.aliases.connect.key.description"
+  | "mailp.aliases.connect.key.label"
+  | "mailp.aliases.connect.service"
+  | "mailp.aliases.connect.title"
+  | "mailp.aliases.disconnect.action"
+  | "mailp.aliases.disconnect.confirm"
+  | "mailp.aliases.domain.auto"
+  | "mailp.aliases.domain.description"
+  | "mailp.aliases.domain.label"
+  | "mailp.aliases.domain.shared"
+  | "mailp.aliases.error.domain"
+  | "mailp.aliases.error.key"
+  | "mailp.aliases.error.limit"
+  | "mailp.aliases.error.other"
+  | "mailp.aliases.error.refused"
+  | "mailp.aliases.error.unreachable"
   | "mailp.aliases.none.description"
-  | "mailp.aliases.none.title"
-  | "mailp.aliases.service.description"
-  | "mailp.aliases.service.name"
-  | "mailp.aliases.service.none"
-  | "mailp.aliases.service.off"
+  | "mailp.aliases.none.label"
+  | "mailp.aliases.on.description"
+  | "mailp.aliases.title"
   | "mailp.block.address"
   | "mailp.block.description"
   | "mailp.block.domain"
-  | "mailp.block.none"
   | "mailp.blocked.empty"
   | "mailp.blocked.hits"
   | "mailp.blocked.title"
@@ -3296,7 +3257,6 @@ export type MessageKey =
   | "mailp.code.app"
   | "mailp.code.sms"
   | "mailp.junk"
-  | "mailp.leak"
   | "mailp.link.open"
   | "mailp.link.opened"
   | "mailp.link.site"
@@ -7752,18 +7712,11 @@ export interface MessageArgs {
   "inbox.contacts.sync.toggle": { device: string | number }
   "inbox.mail.account.passwordRejected": { days: number }
   "inbox.mail.account.synced": { minutes: number }
-  "inbox.mail.alias.detail": { creator: string | number; made: Date | number }
-  "inbox.mail.alias.purpose": { site: string | number }
-  "inbox.mail.alias.unexpectedSenders": { count: number }
-  "inbox.mail.aliases.service.description": { domain: string | number; keyName: string | number; limit: number; used: number }
   "inbox.mail.davmail.description": { host: string | number }
   "inbox.mail.davmail.name": { version: string | number }
   "inbox.mail.davmail.signIn.description": { name: string | number }
   "inbox.mail.davmail.signIn.valid": { days: number }
-  "inbox.mail.reader.aliasFor": { name: string | number }
   "inbox.mail.reader.code.detail": { sender: string | number }
-  "inbox.mail.reader.leak.detail": { count: number }
-  "inbox.mail.reader.leak.title": { name: string | number }
   "inbox.mail.reader.shipment.detail": { when: string | number }
   "inbox.mail.status": { aliases: number; synced: number; total: number }
   "inbox.prefs.since": { date: string | number }
@@ -7820,15 +7773,14 @@ export interface MessageArgs {
   "mailp.account.remove.confirm": { name: string | number }
   "mailp.account.synced": { when: string | number }
   "mailp.alias.clear": { address: string | number }
-  "mailp.alias.made": { address: string | number }
-  "mailp.alias.remove.confirm": { address: string | number }
-  "mailp.aliases.service.description": { domains: string | number; listen: string | number; smtp: "on" | (string & {}) }
+  "mailp.aliases.disconnect.confirm": { service: string | number }
+  "mailp.aliases.domain.shared": { domain: string | number }
   "mailp.blocked.hits": { count: number }
   "mailp.code.app": { app: string | number; device: string | number }
   "mailp.code.sms": { sender: string | number }
   "mailp.link.opened": { site: string | number }
   "mailp.link.site": { site: string | number }
-  "mailp.status": { aliases: number; synced: number; total: number }
+  "mailp.status": { synced: number; total: number }
   "news.link.ddns.description": { address: string | number }
   "news.list.summary": { count: number }
   "news.status.on": { ago: string | number; count: number }

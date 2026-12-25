@@ -103,6 +103,21 @@ type AgreementChoice struct {
 	ChosenAt int64
 }
 
+type AliasService struct {
+	ID        int64
+	Service   string
+	Secret    string
+	Domain    string
+	CreatedAt int64
+}
+
+type AliasSite struct {
+	Site      string
+	Address   string
+	Service   string
+	CreatedAt int64
+}
+
 type ApiToken struct {
 	ID         string
 	Name       string
@@ -679,38 +694,6 @@ type MailAccount struct {
 	JunkAt       int64
 }
 
-type MailAlias struct {
-	ID          string
-	Address     string
-	Site        string
-	SiteDomain  string
-	Note        string
-	Creator     string
-	CreatorKind string
-	Enabled     int64
-	Mails       int64
-	Blocked     int64
-	LastAt      int64
-	CreatedAt   int64
-}
-
-type MailAliasSender struct {
-	AliasID string
-	Domain  string
-	Mails   int64
-}
-
-type MailBlocked struct {
-	Sender    string
-	Hits      int64
-	CreatedAt int64
-}
-
-type MailDrop struct {
-	Day     int64
-	Blocked int64
-}
-
 type MailFolder struct {
 	AccountID   string
 	Folder      string
@@ -739,8 +722,6 @@ type MailMessage struct {
 	Search      string
 	At          int64
 	CreatedAt   int64
-	AliasID     string
-	Leak        int64
 	AgentSearch string
 	Junk        int64
 	Link        string

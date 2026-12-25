@@ -1,4 +1,4 @@
-import type { Code, MailAccount, MailAccountInput, MailAlias, MailMessageSummary } from "../api/api.gen"
+import type { Code, MailAccount, MailAccountInput, MailMessageSummary } from "../api/api.gen"
 
 export function senderName(m: Pick<MailMessageSummary, "from">): string {
   return m.from.name || m.from.address || "?"
@@ -91,16 +91,6 @@ export function formProblem(f: AccountForm, editing: boolean): "name" | "address
   return undefined
 }
 
-export function filterAliases(list: readonly MailAlias[], query: string): MailAlias[] {
-  const q = query.trim().toLowerCase()
-  if (!q) return [...list]
-  return list.filter((a) => `${a.address} ${a.site} ${a.note}`.toLowerCase().includes(q))
-}
-
-export function aliasPurpose(a: Pick<MailAlias, "site" | "note">): string {
-  return a.site || a.note
-}
-
 export function codeFor(codes: readonly Code[], messageId: string): Code | undefined {
   return codes.find((c) => c.source === "mail" && c.ref === messageId)
 }
@@ -120,20 +110,4 @@ export function toggleId(list: readonly string[], id: string, on: boolean): stri
   const set = list.filter((x) => x !== id)
   if (on) set.push(id)
   return set.join(",")
-}
-
-export function normalizeDomains(s: string): string {
-  const seen: string[] = []
-  for (const raw of s.split(/[\s,;]+/)) {
-    const d = raw.trim().toLowerCase().replace(/^@/, "")
-    if (d && /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d) && !seen.includes(d)) seen.push(d)
-  }
-  return seen.slice(0, 10).join(", ")
-}
-
-export function senderBlockValue(address: string, wholeDomain: boolean): string {
-  const a = address.trim().toLowerCase()
-  if (!wholeDomain) return a
-  const at = a.lastIndexOf("@")
-  return at >= 0 ? `@${a.slice(at + 1)}` : a
 }

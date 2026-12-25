@@ -9,15 +9,9 @@ import (
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/codes"
-	"github.com/popcan-app/popcan/internal/mailalias"
 )
 
 const (
-	KeyAliasDomains   = "mail.aliasDomains"
-	KeyAliasNaming    = "mail.aliasNaming"
-	KeyAliasPerSignup = "mail.aliasPerSignup"
-	KeyAliasLeaks     = "mail.aliasLeaks"
-	KeyAliasMailbox   = "mail.aliasMailbox"
 	KeyAgentRead      = agentpolicy.KeyRead
 	KeyAgentSend      = agentpolicy.KeySend
 	KeyAgentMailboxes = "mail.agentMailboxes"
@@ -26,9 +20,6 @@ const (
 	ReadCodes   = agentpolicy.ReadCodes
 	ReadAll     = agentpolicy.ReadAll
 	SendNever   = agentpolicy.Never
-	LeaksAsk    = "ask"
-	LeaksAuto   = "auto"
-	LeaksNever  = "never"
 )
 
 type view struct {
@@ -107,24 +98,4 @@ func (s *Service) CodeAccess(ctx context.Context) codes.Access {
 		return codes.Access{Allowed: true}
 	}
 	return codes.Access{Agent: true, Allowed: s.AgentsMayUseCodes(ctx), Mailboxes: v.allowed}
-}
-
-func (s *Service) leakPolicy(ctx context.Context) string {
-	switch v := s.cfg.Get(ctx, KeyAliasLeaks); v {
-	case LeaksAuto, LeaksNever:
-		return v
-	}
-	return LeaksAsk
-}
-
-func (s *Service) aliasNaming(ctx context.Context) string {
-	switch v := s.cfg.Get(ctx, KeyAliasNaming); v {
-	case mailalias.NamingWords, mailalias.NamingLetters:
-		return v
-	}
-	return mailalias.NamingSite
-}
-
-func (s *Service) aliasDomains(ctx context.Context) []string {
-	return mailalias.ParseDomains(s.cfg.Get(ctx, KeyAliasDomains))
 }

@@ -39,6 +39,11 @@ func (f *fakeCodes) TOTP(_ context.Context, c CommCaller, _ string) (TOTPCode, e
 	return TOTPCode{Code: "081804", IssuedAt: 1, Period: 30}, f.err
 }
 
+func (f *fakeCodes) Address(_ context.Context, c CommCaller, site string) (SiteAddress, error) {
+	f.callers = append(f.callers, c)
+	return SiteAddress{Address: "a@alias.example", Site: site, New: true}, f.err
+}
+
 func TestCodesModule(t *testing.T) {
 	t.Parallel()
 	sig := CodeSignal{ID: "sg_1", Kind: "otp", Channel: "sms", From: "Greenleaf", Code: "482913", Excerpt: "Your code is <code 6>", Link: &CodeLink{Site: "shop.example", Kind: "confirm"}}
@@ -83,6 +88,12 @@ func TestCodesModule(t *testing.T) {
 		}},
 		{name: "open without the phone", granted: []string{"codes"}, fn: "open", args: []any{"sg_1"}, err: scripthost.ErrCapability},
 		{name: "open without an id", granted: []string{"*"}, fn: "open", err: scripthost.ErrScript},
+		{name: "address", fn: "address", args: []any{"shop.example"}, check: func(t *testing.T, out any, _ *fakeCodes) {
+			if out.(SiteAddress) != (SiteAddress{Address: "a@alias.example", Site: "shop.example", New: true}) {
+				t.Fatal(out)
+			}
+		}},
+		{name: "address without a site", fn: "address", err: scripthost.ErrScript},
 		{name: "totp granted", granted: []string{"codes", "stash.otp:greenleaf-2fa"}, fn: "totp", args: []any{"greenleaf-2fa"}, check: func(t *testing.T, out any, _ *fakeCodes) {
 			if out.(TOTPCode).Code != "081804" {
 				t.Fatal(out)
@@ -118,7 +129,7 @@ func TestCodesNeeds(t *testing.T) {
 		}
 	}
 	m := codesModule(nil, "demo", nil)
-	if m["expect"].Need != "codes" || m["wait"].Need != "codes" || m["open"].Need != "codes" || m["totp"].Need != "" || m["wait"].Mutates {
+	if m["expect"].Need != "codes" || m["wait"].Need != "codes" || m["open"].Need != "codes" || m["address"].Need != "codes" || m["totp"].Need != "" || m["wait"].Mutates {
 		t.Fatal("needs")
 	}
 	if _, err := m["wait"].Call(t.Context(), nil); !errors.Is(err, scripthost.ErrScript) {

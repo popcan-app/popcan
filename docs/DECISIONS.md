@@ -3231,13 +3231,30 @@ Mail in Popcan serves tasks that wait for a code or a link, and agents that sear
 
 - **The mailbox is never changed.** Popcan reads INBOX and Junk over IMAP every 5 minutes, and every 10 seconds while a task waits. Nothing is marked, moved or deleted there.
 - **Text only, for 90 days** from the day Popcan stored it, whatever date the sender wrote. Originals, HTML, images, receipts, folders, unread marks and copies of sent mail are gone, and so are the settings about them. Migration 00360 deletes what was stored for them.
-- **One way in.** Inbound provider webhooks, the SMTP receiver and IMAP push are removed. Mail to an alias domain arrives when a mailbox collects it. The migration deletes webhook mailboxes with their mail and their keys in Stash.
+- **One way in.** Inbound provider webhooks, the SMTP receiver and IMAP push are removed. The migration deletes webhook mailboxes with their mail and their keys in Stash.
 - **The panel does not write mail.** It has one list with search, a plain-text reader that copies the code and opens the link on the phone, and the set-up of mailboxes. Junk shows in the list with a tag.
 - **Opening the link** is an act of the owner's session. The phone opens it, the server never fetches it, and only `https` to a public address opens.
 - **`mail_send` is a tool**, so an agent no longer needs a skill to write a mail. It follows `agents.send`, the limits and the mailboxes agents may use, like `mail-agent-send` and the skills' `mail.send`.
 - **Services get the same three as ready tools**: `mail_search`, `mail_read` and `mail_send`. The owner can fix the mailbox, the search, the recipients and the subject. A mail counts towards the service's own daily limit; past it the owner is asked, for at most 5 mails of one service key at a time. API clients with plain tools do not get them.
 - **Numbers in order mails.** Without receipt detection, an agent sees `<code N>` for a number in any mail that speaks of signing in, also an order number. Hiding too much was preferred to hiding too little. With "codes and links" agents no longer see receipts.
 - **Rejected: keeping copies of sent mail.** The provider's Sent folder has them when it keeps them; the Inbox and the run show what was sent.
+
+## 308. Aliases come from the owner's alias service (2026-12-25, amends 46, 270)
+
+Decided by the agent on the maintainer's approved plan; the maintainer may revisit.
+
+- **SimpleLogin, addy.io or none**, with a key of the owner's account. Popcan's own aliases, their domains, naming styles, leak marks and the page are gone: a service does all of that better and needs no mail server here. A domain of the owner's is set up at the service and offered as a choice for new aliases.
+- **The address for a site** is that of a saved login, else an alias that is there, else a new one, which is saved as a login without a password at once. The rule is one function for agents, clients and skills (`mail_address`, `codes.address`).
+- **When the service refuses, the caller is told why and gets no address.** It never gets another address of the owner's instead.
+- **An alias is kept for its site beside Stash too**, so it is not lost when no login can be saved. It counts also while the service is away or disconnected, because an address that was given to a site goes on being the right one. One that was turned off or deleted at the service is forgotten.
+- **An alias made elsewhere is recognised by its note.** The services do not say which site an alias is for. A note, name or description that names a host of the site counts, and SimpleLogin also says where its browser extension used one. Of several the first counts, at addy.io the newest.
+- **Without a chosen domain the account decides**, so that the owner's settings there hold. The other way, always the first domain of the list, would override them.
+- **A skill's draft makes no alias**, since it cannot be taken back quietly and free accounts have few. It gets one that is there. A run for a client gets what that client would, and a client needs `mail.write` for a new one.
+- **A skill cannot wait for the owner to pick among several logins.** It is told to stop, as with links (270).
+- **The key is checked before it is kept** and takes a recent sign-in, since it can change every alias of the account. It lies with Popcan's other keys, not in the list of Stash.
+- **Only the hosted services.** Both can be run by oneself; an address of one's own waits until somebody asks.
+- **Senders are no longer blocked here.** The list belonged to the alias page, and a mailbox does it better at its own server. Migration 00361 drops it with the aliases.
+- **Not verified**: a real account at either service. The tests use stand-ins written from the public documentation.
 
 ## 309. The live picture stays on the panel's connection (2026-12-25)
 

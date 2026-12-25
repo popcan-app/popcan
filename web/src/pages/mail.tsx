@@ -1,7 +1,6 @@
 import {
   Button,
   Callout,
-  Chip,
   CodeCard,
   Empty,
   Input,
@@ -14,19 +13,16 @@ import {
   Tag,
   type MailMessageSummary as KitSummary,
 } from "@popcan/ui"
-import { AtSign, KeyRound, Smartphone, TriangleExclamationPoint, X } from "lucide-react"
+import { KeyRound, Smartphone, TriangleExclamationPoint } from "lucide-react"
 import { useMemo, useState, type ReactNode } from "react"
 import {
   codesList,
   mailAccountsList,
-  mailAliasesList,
-  mailAliasesUpdate,
   mailMessagesGet,
   mailMessagesList,
   mailMessagesOpenLink,
   type Code,
   type MailAccount,
-  type MailAlias,
   type MailMessageSummary,
 } from "../api/api.gen"
 import { t } from "../i18n"
@@ -38,22 +34,21 @@ import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
 import { AccountsTab } from "./mail-accounts"
-import { AliasesTab, NewAliasDialog } from "./mail-aliases"
 import { codeFor, remaining, senderName } from "./mail-model"
 import { mailIcon, searchIcon, warnIcon } from "./mail-shared"
 import { WalletParcelCard } from "./wallet-parcel"
 
-type Tab = "mail" | "aliases" | "accounts"
+type Tab = "mail" | "accounts"
 
 function badgeOf(m: MailMessageSummary): ReactNode {
-  if (!m.code && !m.lure && !m.leak && !m.junk) return undefined
+  if (!m.code && !m.lure && !m.junk) return undefined
   return (
     <>
       {m.junk && <Tag size="sm">{t("mailp.junk")}</Tag>}
-      {(m.lure || m.leak) && (
+      {m.lure && (
         <Tag size="sm" tone="danger">
           <TriangleExclamationPoint aria-hidden />
-          {m.lure ? t("mailp.lure.title") : t("mailp.leak")}
+          {t("mailp.lure.title")}
         </Tag>
       )}
       {m.code && (
@@ -124,64 +119,29 @@ function Reader({
   accounts,
   codes,
   now,
-  onChanged,
 }: {
   id: string
   accounts: readonly MailAccount[]
   codes: readonly Code[]
   now: number
-  onChanged: () => void
 }) {
   const q = useQuery(`mail:${id}`, () => mailMessagesGet({ id }))
-  const [newAlias, setNewAlias] = useState(false)
-  const [error, setError] = useState<string>()
   const m = q.data
   if (q.error && !m) return <LoadError {...kitProps.loadError} onRetry={q.reload} />
   if (!m)
     return <MessageView {...kitProps.messageView} subject="" from={{ address: "" }} time="" body="" state="loading" />
-  const turnOff = (alias: string) => {
-    setError(undefined)
-    mailAliasesUpdate({ id: alias }, { enabled: false })
-      .then(q.reload)
-      .catch((e: unknown) => setError(errorText(e)))
-  }
   const live = codeFor(codes, m.id)
   const source = t("inbox.mail.reader.code.detail", { sender: senderName(m) })
   const account = accounts.find((a) => a.id === m.account)
-  const alias = m.aliasInfo
   const notice = (
     <div className="grid min-w-0 gap-2.5">
       <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs">
         {account && <Tag size="sm">{account.name}</Tag>}
         {m.junk && <Tag size="sm">{t("mailp.junk")}</Tag>}
-        {alias && (
-          <Tag size="sm">
-            <bdi>{t("inbox.mail.reader.aliasFor", { name: alias.site || alias.address })}</bdi>
-          </Tag>
-        )}
       </div>
       {m.lure && (
         <Callout tone="danger" icon={warnIcon} title={t("mailp.lure.title")}>
           {t("mailp.lure.detail")}
-        </Callout>
-      )}
-      {m.leak && alias && (
-        <Callout
-          tone="danger"
-          icon={warnIcon}
-          title={t("inbox.mail.reader.leak.title", { name: alias.site || alias.address })}
-          actions={
-            <>
-              <Button size="sm" variant="danger" disabled={!alias.enabled} onClick={() => turnOff(alias.id)}>
-                {t("inbox.mail.reader.leak.turnOff")}
-              </Button>
-              <Button size="sm" onClick={() => setNewAlias(true)}>
-                {t("inbox.mail.reader.leak.makeNew")}
-              </Button>
-            </>
-          }
-        >
-          {t("inbox.mail.reader.leak.detail", { count: alias.leaks })}
         </Callout>
       )}
       {live ? (
@@ -191,54 +151,28 @@ function Reader({
       )}
       {m.linkSite && <OpenLink id={m.id} site={m.linkSite} />}
       <WalletParcelCard messageId={m.id} />
-      {error && <Callout tone="danger" icon={warnIcon} title={error} />}
     </div>
   )
   return (
-    <>
-      <MessageView
-        {...kitProps.messageView}
-        subject={m.subject}
-        from={{ name: m.from.name, address: m.from.address }}
-        to={m.to}
-        cc={m.cc}
-        time={when(m.at, now)}
-        dateTime={new Date(m.at * 1000).toISOString()}
-        body={m.body}
-        notice={notice}
-      />
-      {newAlias && (
-        <NewAliasDialog
-          open
-          onOpenChange={setNewAlias}
-          site={alias?.site ?? ""}
-          onMade={(a) => {
-            copy(a.address)
-            onChanged()
-          }}
-        />
-      )}
-    </>
+    <MessageView
+      {...kitProps.messageView}
+      subject={m.subject}
+      from={{ name: m.from.name, address: m.from.address }}
+      to={m.to}
+      cc={m.cc}
+      time={when(m.at, now)}
+      dateTime={new Date(m.at * 1000).toISOString()}
+      body={m.body}
+      notice={notice}
+    />
   )
 }
 
-export function MailTab({
-  accounts,
-  codes,
-  alias,
-  onClearAlias,
-  onChanged,
-}: {
-  accounts: readonly MailAccount[]
-  codes: readonly Code[]
-  alias?: MailAlias
-  onClearAlias: () => void
-  onChanged: () => void
-}) {
+export function MailTab({ accounts, codes }: { accounts: readonly MailAccount[]; codes: readonly Code[] }) {
   const now = useNow(60_000)
   const [q, setQ] = useState("")
   const [selected, setSelected] = useState<string>()
-  const params = { alias: alias?.id, q: q.trim() }
+  const params = { q: q.trim() }
   const list = useQuery(`mail:list:${JSON.stringify(params)}`, () => mailMessagesList(params), 60_000)
   const messages: KitSummary[] = (list.data?.items ?? []).map((m) => ({
     id: m.id,
@@ -273,13 +207,6 @@ export function MailTab({
               maxLength={100}
               onChange={(e) => setQ(e.target.value)}
             />
-            {alias && (
-              <Chip aria-label={t("mailp.alias.clear", { address: alias.address })} onClick={onClearAlias}>
-                <AtSign aria-hidden />
-                <bdi className="min-w-0 truncate">{alias.address}</bdi>
-                <X aria-hidden />
-              </Chip>
-            )}
           </div>
           <div className="min-h-0 overflow-y-auto">
             {others.length > 0 && (
@@ -306,17 +233,7 @@ export function MailTab({
       }
       detail={
         selected ? (
-          <Reader
-            key={selected}
-            id={selected}
-            accounts={accounts}
-            codes={codes}
-            now={now}
-            onChanged={() => {
-              list.reload()
-              onChanged()
-            }}
-          />
+          <Reader key={selected} id={selected} accounts={accounts} codes={codes} now={now} />
         ) : (
           <Empty
             icon={mailIcon}
@@ -331,24 +248,19 @@ export function MailTab({
 
 export default function Page() {
   const [tab, setTab] = useState<Tab>("mail")
-  const [aliasId, setAliasId] = useState<string>()
   const settings = useSettings()
   const accounts = useQuery("mail:accounts", () => mailAccountsList(), 60_000)
-  const aliases = useQuery("mail:aliases", () => mailAliasesList(), 60_000)
   const codes = useQuery("codes", () => codesList(), 15_000)
   const items = accounts.data?.items ?? []
   const synced = items.filter((a) => a.enabled && !a.error).length
-  const aliasesOn = aliases.data?.items.filter((a) => a.enabled).length ?? 0
   const reload = () => {
     accounts.reload()
-    aliases.reload()
     codes.reload()
   }
   const tabs = useMemo(
     () => (
       <SegmentedControl aria-label={t("inbox.mail.tabs.label")} value={tab} onValueChange={(v) => setTab(v as Tab)}>
         <SegmentedControlItem value="mail">{t("inbox.mail.tabs.mail")}</SegmentedControlItem>
-        <SegmentedControlItem value="aliases">{t("inbox.mail.tabs.aliases")}</SegmentedControlItem>
         <SegmentedControlItem value="accounts">{t("inbox.mail.tabs.accounts")}</SegmentedControlItem>
       </SegmentedControl>
     ),
@@ -357,33 +269,7 @@ export default function Page() {
   let body: ReactNode
   if (accounts.error && !accounts.data) body = <LoadError {...kitProps.loadError} onRetry={accounts.reload} />
   else if (!accounts.data) body = null
-  else if (tab === "mail")
-    body = (
-      <MailTab
-        key={aliasId ?? ""}
-        accounts={items}
-        codes={codes.data?.items ?? []}
-        alias={aliases.data?.items.find((a) => a.id === aliasId)}
-        onClearAlias={() => setAliasId(undefined)}
-        onChanged={reload}
-      />
-    )
-  else if (tab === "aliases")
-    body =
-      aliases.error && !aliases.data ? (
-        <LoadError {...kitProps.loadError} onRetry={aliases.reload} />
-      ) : aliases.data ? (
-        <AliasesTab
-          data={aliases.data}
-          accounts={items}
-          settings={settings}
-          onChanged={reload}
-          onShowMail={(id) => {
-            setAliasId(id)
-            setTab("mail")
-          }}
-        />
-      ) : null
+  else if (tab === "mail") body = <MailTab accounts={items} codes={codes.data?.items ?? []} />
   else body = <AccountsTab accounts={items} settings={settings} onChanged={reload} />
   return (
     <PageShell
@@ -391,7 +277,7 @@ export default function Page() {
       title={t("inbox.mail.title")}
       subtitle={t("mailp.subtitle")}
       tabs={tabs}
-      status={t("mailp.status", { synced, total: items.length, aliases: aliasesOn })}
+      status={t("mailp.status", { synced, total: items.length })}
     >
       {body}
     </PageShell>

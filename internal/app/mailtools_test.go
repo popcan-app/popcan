@@ -62,8 +62,8 @@ func TestAddressForASite(t *testing.T) {
 		return got
 	}
 
-	if got := get(builtinAgent, "new.example", ""); got.Source != toolbox.AddressNone || got.Address != "" || !strings.Contains(got.Next, "no domain for aliases") {
-		t.Fatalf("no alias domain: %+v", got)
+	if got := get(builtinAgent, "new.example", ""); got.Source != toolbox.AddressNone || got.Address != "" || !strings.Contains(got.Next, "no alias service") {
+		t.Fatalf("no alias service: %+v", got)
 	}
 	saveLogin(t, a, "one.example", "me@example.com", vault.AccessAll)
 	if got := get(builtinAgent, "https://www.one.example/login", ""); got.Source != toolbox.AddressSaved || got.Address != "me@example.com" || got.Site != "one.example" {
@@ -90,36 +90,6 @@ func TestAddressForASite(t *testing.T) {
 	}
 	if got := get(builtinAgent, "two.example", "hidden@example.com"); got.Address != "" || len(got.Choose) != 2 {
 		t.Fatalf("picked what is not offered: %+v", got)
-	}
-
-	if err := a.Settings.Set(ctx, mail.KeyAliasDomains, "box.example"); err != nil {
-		t.Fatal(err)
-	}
-	if got := get(mcpClient, "new.example", ""); got.Source != toolbox.AddressNone {
-		t.Fatalf("a client without mail.write made an alias: %+v", got)
-	}
-	made := get(builtinAgent, "new.example", "")
-	if made.Source != toolbox.AddressNew || !strings.HasSuffix(made.Address, "@box.example") || made.Next != "" {
-		t.Fatalf("new alias: %+v", made)
-	}
-	recs, err := a.Surfaces.Stash.AutofillRecords(ctx)
-	if err != nil || !slices.ContainsFunc(recs, func(r vault.AutofillRecord) bool { return r.Username == made.Address }) {
-		t.Fatalf("the alias is not a login: %+v %v", recs, err)
-	}
-	if again := get(builtinAgent, "app.new.example", ""); again.Address != made.Address {
-		t.Fatalf("second time: %+v, first %+v", again, made)
-	}
-	if _, err := a.Surfaces.Mail.CreateAlias(ctx, mail.MailAliasInput{Site: "old.example"}); err != nil {
-		t.Fatal(err)
-	}
-	if got := get(builtinAgent, "old.example", ""); got.Source != toolbox.AddressAlias {
-		t.Fatalf("an alias of the site: %+v", got)
-	}
-	if err := a.Settings.Set(ctx, mail.KeyAliasPerSignup, "false"); err != nil {
-		t.Fatal(err)
-	}
-	if got := get(builtinAgent, "other.example", ""); got.Source != toolbox.AddressNone {
-		t.Fatalf("aliases are off: %+v", got)
 	}
 }
 

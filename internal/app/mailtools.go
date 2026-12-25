@@ -6,10 +6,10 @@ import (
 	"errors"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agenttools"
+	"github.com/popcan-app/popcan/internal/aliases"
 	"github.com/popcan-app/popcan/internal/asks"
 	"github.com/popcan-app/popcan/internal/linkopen"
 	"github.com/popcan-app/popcan/internal/mail"
@@ -22,17 +22,19 @@ import (
 	"github.com/popcan-app/popcan/internal/work"
 )
 
-const maxChoices = 8
+const (
+	maxChoices = 8
+	skillKind  = "skill"
+)
 
 // mailTools gives agents the owner's mail, always through the view of an agent.
 type mailTools struct {
 	a      *App
 	opener linkopen.Opener
-	making *sync.Mutex
 }
 
 func (a *App) mailTools(web agenttools.WebContent) mailTools {
-	return mailTools{a: a, opener: a.linkOpener(web), making: &sync.Mutex{}}
+	return mailTools{a: a, opener: a.linkOpener(web)}
 }
 
 func (a *App) linkOpener(web agenttools.WebContent) linkopen.Opener {
@@ -204,13 +206,9 @@ func (t mailTools) Address(ctx context.Context, c toolbox.Caller, w *work.Work, 
 		return toolbox.SiteAddress{}, err
 	}
 	out := toolbox.SiteAddress{Site: msgscan.Site(host)}
-	t.making.Lock()
-	defer t.making.Unlock()
+	t.a.addresses.Lock()
+	defer t.a.addresses.Unlock()
 	saved, err := t.logins(ctx, c, out.Site)
-	if err != nil {
-		return out, err
-	}
-	list, err := t.a.Surfaces.Mail.Aliases(ctx)
 	if err != nil {
 		return out, err
 	}
@@ -224,57 +222,82 @@ func (t mailTools) Address(ctx context.Context, c toolbox.Caller, w *work.Work, 
 		return out, nil
 	}
 	out.Source = toolbox.AddressSaved
+	given := false
 	if out.Address == "" {
 		if saved.kept {
 			t.a.Signals.Visits(ctx, w.ID, host)
 			out.Next = "The owner has a login for this site and does not show its address to you. Sign in with credentials_request."
 			return out, nil
 		}
-		if out, err = t.alias(ctx, c, out, host, list.Items); err != nil || out.Address == "" {
+		if out, err = t.alias(ctx, c, out, host); err != nil || out.Address == "" {
 			return out, err
 		}
+		given = true
+	} else if given, err = t.a.aliases.Made(ctx, out.Site, out.Address); err != nil {
+		return out, err
 	}
 	t.a.Signals.Visits(ctx, w.ID, host)
-	if out.Source == toolbox.AddressNew || slices.ContainsFunc(list.Items, func(a mail.MailAlias) bool { return a.Address == out.Address && aliasFor(a, out.Site) }) {
+	if given {
 		t.a.Signals.Given(ctx, w.ID, out.Address)
 	}
 	return out, nil
 }
 
-func aliasFor(a mail.MailAlias, site string) bool {
-	return a.Enabled && a.SiteDomain != "" && msgscan.Site(a.SiteDomain) == site
+const ownAddress = " Tell the owner and let them choose an address. Do not use one of theirs by yourself."
+
+var noAlias = map[error]string{
+	aliases.ErrNone:        "no alias service is connected",
+	aliases.ErrKey:         "the alias service does not take the owner's key any more",
+	aliases.ErrRefused:     "the alias service refused",
+	aliases.ErrLimit:       "the alias service makes no more aliases now: the account may have reached its limit",
+	aliases.ErrDomain:      "the alias service has no longer the domain the owner chose",
+	aliases.ErrUnreachable: "the alias service does not answer",
+	aliases.ErrService:     "the alias service gave an answer Popcan does not understand",
 }
 
-func (t mailTools) alias(ctx context.Context, c toolbox.Caller, out toolbox.SiteAddress, host string, have []mail.MailAlias) (toolbox.SiteAddress, error) {
-	if i := slices.IndexFunc(have, func(a mail.MailAlias) bool { return aliasFor(a, out.Site) }); i >= 0 {
-		out.Source, out.Address = toolbox.AddressAlias, have[i].Address
-		return out, nil
-	}
+func (t mailTools) alias(ctx context.Context, c toolbox.Caller, out toolbox.SiteAddress, host string) (toolbox.SiteAddress, error) {
 	none := func(why string) (toolbox.SiteAddress, error) {
-		out.Source, out.Next = toolbox.AddressNone, why+" Tell the owner and let them choose an address. Do not use one of theirs by yourself."
+		out.Source, out.Next = toolbox.AddressNone, "No address is saved for this site, and "+why+"."+ownAddress
 		return out, nil
 	}
-	if t.a.Settings.Get(ctx, mail.KeyAliasPerSignup) == "false" || c.Kind == "token" && (c.Can == nil || !c.Can("mail.write")) {
-		return none("No address is saved for this site, and you may not make one.")
-	}
-	made, err := t.a.Surfaces.Mail.CreateAlias(asAgent(ctx, c), mail.MailAliasInput{Site: out.Site})
-	switch {
-	case errors.Is(err, mail.ErrNoDomain):
-		return none("No address is saved for this site, and no domain for aliases is set up.")
-	case errors.Is(err, mail.ErrFull), errors.Is(err, mail.ErrExists):
-		return none("No address is saved for this site, and no new alias could be made.")
-	case err != nil:
+	refused := func(err error) (toolbox.SiteAddress, error) {
+		for known, why := range noAlias {
+			if errors.Is(err, known) {
+				return none(why)
+			}
+		}
 		return out, err
 	}
-	out.Source, out.Address = toolbox.AddressNew, made.Address
-	in := vault.StashInput{Kind: vault.KindLogin, Name: out.Site, Username: made.Address, Sites: []string{host}, Access: vault.AccessAll, NoClients: !byClient(c)}
-	by := vault.StashActor{Kind: "agent", Name: cmp.Or(c.Label, c.ID)}
-	if byClient(c) {
-		by = vault.StashActor{Kind: "mcp", Name: cmp.Or(c.Client, c.ID)}
+	have, err := t.a.aliases.Find(ctx, host, out.Site)
+	if err != nil {
+		return refused(err)
 	}
-	if _, err := t.a.Surfaces.Stash.Create(ctx, in, by); err != nil {
-		t.a.Log.Warn("the login of a new alias was not saved", "alias", made.ID)
-		out.Next = "The alias is kept, but it could not be saved as a login in Stash."
+	if have != "" {
+		out.Source, out.Address = toolbox.AddressAlias, have
+		return out, nil
+	}
+	if c.Kind == "token" && (c.Can == nil || !c.Can("mail.write")) {
+		return none("you may not make one")
+	}
+	if c.Draft != "" && c.Kind == skillKind {
+		return none("a draft makes none")
+	}
+	made, err := t.a.aliases.Make(ctx, host, out.Site)
+	if err != nil {
+		return refused(err)
+	}
+	out.Source, out.Address = toolbox.AddressNew, made
+	in := vault.StashInput{Kind: vault.KindLogin, Name: out.Site, Username: made, Sites: []string{host}, Access: vault.AccessAll, NoClients: !byClient(c)}
+	by := vault.StashActor{Kind: "agent", Name: cmp.Or(c.Label, c.ID)}
+	switch {
+	case byClient(c):
+		by = vault.StashActor{Kind: "mcp", Name: cmp.Or(c.Client, c.ID)}
+	case c.Kind == skillKind:
+		by.Kind = "skill"
+	}
+	if _, err := t.a.Surfaces.Stash.Create(context.WithoutCancel(ctx), in, by); err != nil {
+		t.a.Log.Warn("the login of a new alias was not saved", "site", out.Site)
+		out.Next = "The alias is kept for this site, but it could not be saved as a login in Stash."
 	}
 	return out, nil
 }

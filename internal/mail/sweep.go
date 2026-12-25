@@ -24,6 +24,5 @@ func (s *Service) Sweep(ctx context.Context) {
 	if n, err := s.st.Q.MailMessagesBefore(ctx, now.Add(-Keep).Unix()); err == nil && n > 0 {
 		s.log.Info("mail retention removed messages", "count", n)
 	}
-	_ = s.st.Q.MailDropsPrune(ctx, s.today()-dropsKeptForDays)
 	_ = s.st.Q.MailOutboxPrune(ctx, now.Add(-keepOutboxFor).Unix())
 }

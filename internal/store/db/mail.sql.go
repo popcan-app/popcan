@@ -246,431 +246,6 @@ func (q *Queries) MailAccountUpdate(ctx context.Context, arg MailAccountUpdatePa
 	return err
 }
 
-const mailAliasBlockedHit = `-- name: MailAliasBlockedHit :exec
-UPDATE mail_aliases SET blocked = blocked + 1, last_at = ? WHERE id = ?
-`
-
-type MailAliasBlockedHitParams struct {
-	LastAt int64
-	ID     string
-}
-
-func (q *Queries) MailAliasBlockedHit(ctx context.Context, arg MailAliasBlockedHitParams) error {
-	_, err := q.db.ExecContext(ctx, mailAliasBlockedHit, arg.LastAt, arg.ID)
-	return err
-}
-
-const mailAliasByAddress = `-- name: MailAliasByAddress :one
-SELECT id, address, site, site_domain, note, creator, creator_kind, enabled, mails, blocked, last_at, created_at FROM mail_aliases WHERE address = ?
-`
-
-func (q *Queries) MailAliasByAddress(ctx context.Context, address string) (MailAlias, error) {
-	row := q.db.QueryRowContext(ctx, mailAliasByAddress, address)
-	var i MailAlias
-	err := row.Scan(
-		&i.ID,
-		&i.Address,
-		&i.Site,
-		&i.SiteDomain,
-		&i.Note,
-		&i.Creator,
-		&i.CreatorKind,
-		&i.Enabled,
-		&i.Mails,
-		&i.Blocked,
-		&i.LastAt,
-		&i.CreatedAt,
-	)
-	return i, err
-}
-
-const mailAliasCount = `-- name: MailAliasCount :one
-SELECT COUNT(*) FROM mail_aliases
-`
-
-func (q *Queries) MailAliasCount(ctx context.Context) (int64, error) {
-	row := q.db.QueryRowContext(ctx, mailAliasCount)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
-const mailAliasDelete = `-- name: MailAliasDelete :execrows
-DELETE FROM mail_aliases WHERE id = ?
-`
-
-func (q *Queries) MailAliasDelete(ctx context.Context, id string) (int64, error) {
-	result, err := q.db.ExecContext(ctx, mailAliasDelete, id)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
-}
-
-const mailAliasGet = `-- name: MailAliasGet :one
-SELECT id, address, site, site_domain, note, creator, creator_kind, enabled, mails, blocked, last_at, created_at FROM mail_aliases WHERE id = ?
-`
-
-func (q *Queries) MailAliasGet(ctx context.Context, id string) (MailAlias, error) {
-	row := q.db.QueryRowContext(ctx, mailAliasGet, id)
-	var i MailAlias
-	err := row.Scan(
-		&i.ID,
-		&i.Address,
-		&i.Site,
-		&i.SiteDomain,
-		&i.Note,
-		&i.Creator,
-		&i.CreatorKind,
-		&i.Enabled,
-		&i.Mails,
-		&i.Blocked,
-		&i.LastAt,
-		&i.CreatedAt,
-	)
-	return i, err
-}
-
-const mailAliasHit = `-- name: MailAliasHit :exec
-UPDATE mail_aliases SET mails = mails + 1, last_at = ? WHERE id = ?
-`
-
-type MailAliasHitParams struct {
-	LastAt int64
-	ID     string
-}
-
-func (q *Queries) MailAliasHit(ctx context.Context, arg MailAliasHitParams) error {
-	_, err := q.db.ExecContext(ctx, mailAliasHit, arg.LastAt, arg.ID)
-	return err
-}
-
-const mailAliasInsert = `-- name: MailAliasInsert :exec
-INSERT INTO mail_aliases (id, address, site, site_domain, note, creator, creator_kind, enabled, created_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)
-`
-
-type MailAliasInsertParams struct {
-	ID          string
-	Address     string
-	Site        string
-	SiteDomain  string
-	Note        string
-	Creator     string
-	CreatorKind string
-	CreatedAt   int64
-}
-
-func (q *Queries) MailAliasInsert(ctx context.Context, arg MailAliasInsertParams) error {
-	_, err := q.db.ExecContext(ctx, mailAliasInsert,
-		arg.ID,
-		arg.Address,
-		arg.Site,
-		arg.SiteDomain,
-		arg.Note,
-		arg.Creator,
-		arg.CreatorKind,
-		arg.CreatedAt,
-	)
-	return err
-}
-
-const mailAliasLeaks = `-- name: MailAliasLeaks :many
-SELECT alias_id, COUNT(*) AS senders FROM mail_alias_senders GROUP BY alias_id ORDER BY alias_id LIMIT 1000
-`
-
-type MailAliasLeaksRow struct {
-	AliasID string
-	Senders int64
-}
-
-func (q *Queries) MailAliasLeaks(ctx context.Context) ([]MailAliasLeaksRow, error) {
-	rows, err := q.db.QueryContext(ctx, mailAliasLeaks)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []MailAliasLeaksRow{}
-	for rows.Next() {
-		var i MailAliasLeaksRow
-		if err := rows.Scan(&i.AliasID, &i.Senders); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const mailAliasList = `-- name: MailAliasList :many
-SELECT id, address, site, site_domain, note, creator, creator_kind, enabled, mails, blocked, last_at, created_at FROM mail_aliases ORDER BY created_at DESC, id DESC LIMIT 1000
-`
-
-func (q *Queries) MailAliasList(ctx context.Context) ([]MailAlias, error) {
-	rows, err := q.db.QueryContext(ctx, mailAliasList)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []MailAlias{}
-	for rows.Next() {
-		var i MailAlias
-		if err := rows.Scan(
-			&i.ID,
-			&i.Address,
-			&i.Site,
-			&i.SiteDomain,
-			&i.Note,
-			&i.Creator,
-			&i.CreatorKind,
-			&i.Enabled,
-			&i.Mails,
-			&i.Blocked,
-			&i.LastAt,
-			&i.CreatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const mailAliasRecentSenders = `-- name: MailAliasRecentSenders :many
-SELECT from_addr, COUNT(*) AS mails FROM mail_messages WHERE alias_id = ? AND from_addr != '' GROUP BY from_addr ORDER BY mails DESC, from_addr LIMIT 20
-`
-
-type MailAliasRecentSendersRow struct {
-	FromAddr string
-	Mails    int64
-}
-
-func (q *Queries) MailAliasRecentSenders(ctx context.Context, aliasID string) ([]MailAliasRecentSendersRow, error) {
-	rows, err := q.db.QueryContext(ctx, mailAliasRecentSenders, aliasID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []MailAliasRecentSendersRow{}
-	for rows.Next() {
-		var i MailAliasRecentSendersRow
-		if err := rows.Scan(&i.FromAddr, &i.Mails); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const mailAliasSenderCount = `-- name: MailAliasSenderCount :one
-SELECT COUNT(*) FROM mail_alias_senders WHERE alias_id = ?
-`
-
-func (q *Queries) MailAliasSenderCount(ctx context.Context, aliasID string) (int64, error) {
-	row := q.db.QueryRowContext(ctx, mailAliasSenderCount, aliasID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
-const mailAliasSenderHit = `-- name: MailAliasSenderHit :exec
-INSERT INTO mail_alias_senders (alias_id, domain, mails) VALUES (?, ?, 1)
-ON CONFLICT DO UPDATE SET mails = mails + 1
-`
-
-type MailAliasSenderHitParams struct {
-	AliasID string
-	Domain  string
-}
-
-func (q *Queries) MailAliasSenderHit(ctx context.Context, arg MailAliasSenderHitParams) error {
-	_, err := q.db.ExecContext(ctx, mailAliasSenderHit, arg.AliasID, arg.Domain)
-	return err
-}
-
-const mailAliasSetEnabled = `-- name: MailAliasSetEnabled :execrows
-UPDATE mail_aliases SET enabled = ? WHERE id = ?
-`
-
-type MailAliasSetEnabledParams struct {
-	Enabled int64
-	ID      string
-}
-
-func (q *Queries) MailAliasSetEnabled(ctx context.Context, arg MailAliasSetEnabledParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, mailAliasSetEnabled, arg.Enabled, arg.ID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
-}
-
-const mailAliasSetNote = `-- name: MailAliasSetNote :execrows
-UPDATE mail_aliases SET note = ? WHERE id = ?
-`
-
-type MailAliasSetNoteParams struct {
-	Note string
-	ID   string
-}
-
-func (q *Queries) MailAliasSetNote(ctx context.Context, arg MailAliasSetNoteParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, mailAliasSetNote, arg.Note, arg.ID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
-}
-
-const mailAliasSetSiteDomain = `-- name: MailAliasSetSiteDomain :exec
-UPDATE mail_aliases SET site_domain = ? WHERE id = ? AND site_domain = ''
-`
-
-type MailAliasSetSiteDomainParams struct {
-	SiteDomain string
-	ID         string
-}
-
-func (q *Queries) MailAliasSetSiteDomain(ctx context.Context, arg MailAliasSetSiteDomainParams) error {
-	_, err := q.db.ExecContext(ctx, mailAliasSetSiteDomain, arg.SiteDomain, arg.ID)
-	return err
-}
-
-const mailBlockedCount = `-- name: MailBlockedCount :one
-SELECT COUNT(*) FROM mail_blocked
-`
-
-func (q *Queries) MailBlockedCount(ctx context.Context) (int64, error) {
-	row := q.db.QueryRowContext(ctx, mailBlockedCount)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
-const mailBlockedDelete = `-- name: MailBlockedDelete :execrows
-DELETE FROM mail_blocked WHERE sender = ?
-`
-
-func (q *Queries) MailBlockedDelete(ctx context.Context, sender string) (int64, error) {
-	result, err := q.db.ExecContext(ctx, mailBlockedDelete, sender)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
-}
-
-const mailBlockedHit = `-- name: MailBlockedHit :exec
-UPDATE mail_blocked SET hits = hits + 1 WHERE sender = ?
-`
-
-func (q *Queries) MailBlockedHit(ctx context.Context, sender string) error {
-	_, err := q.db.ExecContext(ctx, mailBlockedHit, sender)
-	return err
-}
-
-const mailBlockedInsert = `-- name: MailBlockedInsert :exec
-INSERT INTO mail_blocked (sender, created_at) VALUES (?, ?) ON CONFLICT DO NOTHING
-`
-
-type MailBlockedInsertParams struct {
-	Sender    string
-	CreatedAt int64
-}
-
-func (q *Queries) MailBlockedInsert(ctx context.Context, arg MailBlockedInsertParams) error {
-	_, err := q.db.ExecContext(ctx, mailBlockedInsert, arg.Sender, arg.CreatedAt)
-	return err
-}
-
-const mailBlockedList = `-- name: MailBlockedList :many
-SELECT sender, hits, created_at FROM mail_blocked ORDER BY created_at DESC, sender LIMIT 1000
-`
-
-func (q *Queries) MailBlockedList(ctx context.Context) ([]MailBlocked, error) {
-	rows, err := q.db.QueryContext(ctx, mailBlockedList)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []MailBlocked{}
-	for rows.Next() {
-		var i MailBlocked
-		if err := rows.Scan(&i.Sender, &i.Hits, &i.CreatedAt); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const mailBlockedMatch = `-- name: MailBlockedMatch :one
-SELECT sender FROM mail_blocked WHERE sender = ?1 OR sender = ?2 LIMIT 1
-`
-
-type MailBlockedMatchParams struct {
-	Addr   string
-	Domain string
-}
-
-func (q *Queries) MailBlockedMatch(ctx context.Context, arg MailBlockedMatchParams) (string, error) {
-	row := q.db.QueryRowContext(ctx, mailBlockedMatch, arg.Addr, arg.Domain)
-	var sender string
-	err := row.Scan(&sender)
-	return sender, err
-}
-
-const mailDropHit = `-- name: MailDropHit :exec
-INSERT INTO mail_drops (day, blocked) VALUES (?, 1) ON CONFLICT DO UPDATE SET blocked = blocked + 1
-`
-
-func (q *Queries) MailDropHit(ctx context.Context, day int64) error {
-	_, err := q.db.ExecContext(ctx, mailDropHit, day)
-	return err
-}
-
-const mailDropsPrune = `-- name: MailDropsPrune :exec
-DELETE FROM mail_drops WHERE day < ?
-`
-
-func (q *Queries) MailDropsPrune(ctx context.Context, day int64) error {
-	_, err := q.db.ExecContext(ctx, mailDropsPrune, day)
-	return err
-}
-
-const mailDropsSince = `-- name: MailDropsSince :one
-SELECT CAST(COALESCE(SUM(blocked), 0) AS INTEGER) FROM mail_drops WHERE day >= ?
-`
-
-func (q *Queries) MailDropsSince(ctx context.Context, day int64) (int64, error) {
-	row := q.db.QueryRowContext(ctx, mailDropsSince, day)
-	var column_1 int64
-	err := row.Scan(&column_1)
-	return column_1, err
-}
-
 const mailFolderCursor = `-- name: MailFolderCursor :exec
 UPDATE mail_folders SET uid_validity = ?, last_uid = ? WHERE account_id = ? AND folder = ?
 `
@@ -791,7 +366,7 @@ func (q *Queries) MailMessageCount(ctx context.Context) (int64, error) {
 }
 
 const mailMessageGet = `-- name: MailMessageGet :one
-SELECT id, account_id, junk, message_id, refs, from_name, from_addr, reply_to, to_addrs, cc_addrs, subject, preview, body, attachments, code, lure, at, created_at, alias_id, leak, link
+SELECT id, account_id, junk, message_id, refs, from_name, from_addr, reply_to, to_addrs, cc_addrs, subject, preview, body, attachments, code, lure, at, created_at, link
 FROM mail_messages WHERE id = ?
 `
 
@@ -814,8 +389,6 @@ type MailMessageGetRow struct {
 	Lure        int64
 	At          int64
 	CreatedAt   int64
-	AliasID     string
-	Leak        int64
 	Link        string
 }
 
@@ -841,16 +414,14 @@ func (q *Queries) MailMessageGet(ctx context.Context, id string) (MailMessageGet
 		&i.Lure,
 		&i.At,
 		&i.CreatedAt,
-		&i.AliasID,
-		&i.Leak,
 		&i.Link,
 	)
 	return i, err
 }
 
 const mailMessageInsert = `-- name: MailMessageInsert :execrows
-INSERT INTO mail_messages (id, account_id, junk, message_id, refs, from_name, from_addr, reply_to, to_addrs, cc_addrs, subject, preview, body, attachments, code, lure, search, at, created_at, alias_id, leak, agent_search, link)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO mail_messages (id, account_id, junk, message_id, refs, from_name, from_addr, reply_to, to_addrs, cc_addrs, subject, preview, body, attachments, code, lure, search, at, created_at, agent_search, link)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT DO NOTHING
 `
 
@@ -874,8 +445,6 @@ type MailMessageInsertParams struct {
 	Search      string
 	At          int64
 	CreatedAt   int64
-	AliasID     string
-	Leak        int64
 	AgentSearch string
 	Link        string
 }
@@ -901,8 +470,6 @@ func (q *Queries) MailMessageInsert(ctx context.Context, arg MailMessageInsertPa
 		arg.Search,
 		arg.At,
 		arg.CreatedAt,
-		arg.AliasID,
-		arg.Leak,
 		arg.AgentSearch,
 		arg.Link,
 	)
@@ -913,23 +480,21 @@ func (q *Queries) MailMessageInsert(ctx context.Context, arg MailMessageInsertPa
 }
 
 const mailMessageList = `-- name: MailMessageList :many
-SELECT id, account_id, junk, from_name, from_addr, subject, preview, code, lure, attachments, at, alias_id, leak
+SELECT id, account_id, junk, from_name, from_addr, subject, preview, code, lure, attachments, at
 FROM mail_messages
 WHERE (CAST(?1 AS TEXT) = '' OR account_id = ?1)
   AND (CAST(?2 AS TEXT) = '' OR instr(?2, ',' || account_id || ',') > 0)
-  AND (CAST(?3 AS TEXT) = '' OR alias_id = ?3)
-  AND (CAST(?4 AS INTEGER) = 0 OR code != '')
-  AND (CAST(?5 AS TEXT) = '' OR instr(CASE WHEN CAST(?6 AS INTEGER) = 1 THEN agent_search ELSE search END, ?5) > 0)
-  AND (CAST(?7 AS INTEGER) = 0 OR created_at >= ?7)
-  AND (at < ?8 OR (at = ?8 AND id < ?9))
+  AND (CAST(?3 AS INTEGER) = 0 OR code != '')
+  AND (CAST(?4 AS TEXT) = '' OR instr(CASE WHEN CAST(?5 AS INTEGER) = 1 THEN agent_search ELSE search END, ?4) > 0)
+  AND (CAST(?6 AS INTEGER) = 0 OR created_at >= ?6)
+  AND (at < ?7 OR (at = ?7 AND id < ?8))
 ORDER BY at DESC, id DESC
-LIMIT ?10
+LIMIT ?9
 `
 
 type MailMessageListParams struct {
 	Account  string
 	Allowed  string
-	Alias    string
 	Codes    int64
 	Q        string
 	Agent    int64
@@ -951,15 +516,12 @@ type MailMessageListRow struct {
 	Lure        int64
 	Attachments int64
 	At          int64
-	AliasID     string
-	Leak        int64
 }
 
 func (q *Queries) MailMessageList(ctx context.Context, arg MailMessageListParams) ([]MailMessageListRow, error) {
 	rows, err := q.db.QueryContext(ctx, mailMessageList,
 		arg.Account,
 		arg.Allowed,
-		arg.Alias,
 		arg.Codes,
 		arg.Q,
 		arg.Agent,
@@ -987,8 +549,6 @@ func (q *Queries) MailMessageList(ctx context.Context, arg MailMessageListParams
 			&i.Lure,
 			&i.Attachments,
 			&i.At,
-			&i.AliasID,
-			&i.Leak,
 		); err != nil {
 			return nil, err
 		}
