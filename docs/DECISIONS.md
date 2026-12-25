@@ -3287,3 +3287,13 @@ The question was whether the picture should go straight from the server to the b
 - **Call sound is straight already** (260) and stays as it is.
 - **When to look again:** when the picture fits itself to the line and owners still report a bad one on mobile networks.
 - **Not verified**: real networks, a browser's own buffer and decoder, a server whose kernel uses BBR instead of CUBIC, a real tunnel, and STUN through real routers.
+
+## 313. What Popcan calls itself, what the phone's container is not, and when Google is asked (2026-12-25, amends 179, 285)
+
+Decided by the agent on the maintainer's approved plan; the maintainer may revisit.
+
+- **"A virtual phone on your own server. Runs Android apps."** stands in the README, in Settings, About, in the description of both images and on the payment site. Android names what the phone runs, never what it is. Popcan is never called compatible or certified. The sidebar keeps "Your phone, your server", which has no room for more and names nobody.
+- **Names of other companies stay text.** The panel, the kit and its stories were looked through again: there is no logo and no silhouette of another company. Tiles hold a letter or a drawing of our own.
+- **INSTALL.md says that the phone's container is no wall** against an Android that was broken into, and asks for a machine used only for Popcan. Rejected: only naming the measures the container has, which reads like a promise.
+- **The Updates page says what happens with Google Play**: it is asked once in each service time and again after "Check now". "About once a day" was wrong for a weekly window. The line about other sources said six hours, which 179 had ended.
+- **A published device image holds no translator of ARM code**; the build refuses it (device DECISIONS 138).
