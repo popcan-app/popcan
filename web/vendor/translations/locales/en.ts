@@ -3660,7 +3660,7 @@ const messages: Messages = {
   "settings.accessibility.repair.title": "Fixing apps",
   "settings.accessibility.statement.intro": "Popcan aims at WCAG 2.2 AA. It has not been checked by an outside auditor nor tested by everyday users of every screen reader, so it does not claim to meet it. These limits are known:",
   "settings.accessibility.statement.limit.captions": "Captions come from a speech model and can be wrong. They cover speech, not music or other sounds, run a little behind, and only one panel can show them at a time. The app named beside a caption is the one on the screen, which is not always the one playing. Call captions cover the other side only and are not kept.",
-  "settings.accessibility.statement.limit.columns": "Agent, Agent data, Apps data, Calendar, Files, Skills and Tasks keep their columns side by side. On a narrow screen or at 400% zoom these columns are cut off or squeezed.",
+  "settings.accessibility.statement.limit.columns": "On a narrow screen or at 400% zoom the week and the month of the Calendar keep seven narrow columns, so the names of events are cut. The list beside them shows more of each name.",
   "settings.accessibility.statement.limit.gestures": "Pinch and gestures on the focused element are not available yet; gesture buttons act in the middle of the screen.",
   "settings.accessibility.statement.limit.motion": "Turning reduced motion off here does not bring back the animations your system's own setting stops.",
   "settings.accessibility.statement.limit.olderImage": "With an older phone image the text view has no announcements, toasts, focus or sensitive fields, and refuses an action when the screen changed under it.",

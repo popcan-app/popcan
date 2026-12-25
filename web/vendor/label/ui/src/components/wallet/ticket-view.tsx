@@ -90,12 +90,12 @@ function TicketView({
       <article className="mx-auto grid w-full max-w-105 min-w-0 rounded-3xl shadow-pass">
         <div
           className={cn(
-            "grid min-w-0 gap-1.5 rounded-t-3xl bg-linear-160 from-paper/10 to-stage/20 px-4.5 py-4",
+            "grid min-w-0 gap-1.5 rounded-t-3xl bg-linear-160 from-transparent to-stage/20 px-4.5 py-4",
             appFill[color],
             appInkClass(color),
           )}
         >
-          <div className="flex min-w-0 items-center gap-1.5 text-xs opacity-90 [&_svg]:size-4 [&_svg]:shrink-0">
+          <div className="flex min-w-0 items-center gap-1.5 text-xs [&_svg]:size-4 [&_svg]:shrink-0">
             {icon && (
               <span aria-hidden className="flex shrink-0">
                 {icon}
@@ -112,13 +112,13 @@ function TicketView({
           >
             {headline}
           </span>
-          <span className="text-body opacity-90 [overflow-wrap:anywhere]" dir="auto">
+          <span className="text-body [overflow-wrap:anywhere]" dir="auto">
             {subtitle ? `${title} · ${subtitle}` : title}
           </span>
           <dl className="mt-2.5 grid min-w-0 grid-cols-4 gap-2">
             {rows.map((row) => (
               <div key={row.label} className="grid min-w-0">
-                <dt className="truncate text-2xs tracking-wide uppercase opacity-75" title={row.label}>
+                <dt className="truncate text-2xs tracking-wide uppercase" title={row.label}>
                   {row.label}
                 </dt>
                 <dd className="truncate text-title font-semibold tabular-nums" title={row.value} dir="auto">

@@ -1,21 +1,21 @@
 import { channels, lightness, mix, ratio, shade } from "./widget-color"
 
 export const appPaints = {
-  green: "#2f9e44",
+  green: "#08882e",
   amber: "#f2a20c",
   blue: "#4263eb",
   yellow: "#f5d33b",
   violet: "#7048e8",
   teal: "#0b7285",
-  orange: "#e8590c",
+  orange: "#ce4100",
   slate: "#495057",
   pink: "#d6336c",
   red: "#c92a2a",
-  sky: "#1c7ed6",
+  sky: "#0474ca",
   emerald: "#087f5b",
   indigo: "#364fc7",
   purple: "#862e9c",
-  gold: "#e07000",
+  gold: "#c05200",
   charcoal: "#343a40",
   brown: "#6b3e26",
 } as const

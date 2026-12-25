@@ -98,7 +98,7 @@ function PastDeck({
                 className="min-w-0 origin-top [grid-area:1/1]"
                 style={{ transform: `translateY(${-depth * 7}px) scale(${1 - depth * 0.04})` }}
               >
-                <EventCard event={event} className={cn(depth > 0 && "shadow-none")} {...time} />
+                <EventCard event={event} className={cn("opacity-100", depth > 0 && "shadow-none")} {...time} />
               </div>
             )
           })}

@@ -133,6 +133,8 @@ const listColumns: readonly { id: FileSortColumn; label: "name" | "size" | "modi
   { id: "modified", label: "modified" },
 ]
 
+const wideOnly = "@max-md/file-list:hidden"
+
 const nameButton =
   "flex min-h-9 w-full min-w-0 items-center gap-2.5 rounded-md text-start outline-hidden focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
 
@@ -171,7 +173,7 @@ function FileList({
   const actions = onAction !== undefined
 
   return (
-    <div data-slot="file-list" className={cn("min-w-0", className)} {...props}>
+    <div data-slot="file-list" className={cn("@container/file-list min-w-0", className)} {...props}>
       <table
         aria-label={label}
         aria-busy={loading || undefined}
@@ -181,7 +183,7 @@ function FileList({
           {checkable && <col className="w-9" />}
           <col />
           <col className="w-22" />
-          <col className="w-26" />
+          <col className={cn("w-26", wideOnly)} />
           {actions && <col className="w-9" />}
         </colgroup>
         <thead>
@@ -205,7 +207,11 @@ function FileList({
                   key={column.id}
                   scope="col"
                   aria-sort={onSortChange ? ariaSort : undefined}
-                  className={cn("h-7.5 px-1", column.end ? "text-end" : "text-start")}
+                  className={cn(
+                    "h-7.5 px-1",
+                    column.end ? "text-end" : "text-start",
+                    column.id === "modified" && wideOnly,
+                  )}
                 >
                   {onSortChange ? (
                     <button
@@ -245,7 +251,7 @@ function FileList({
                   <td className="h-10 px-1">
                     <Skeleton className="ms-auto w-10" />
                   </td>
-                  <td className="h-10 px-1">
+                  <td className={cn("h-10 px-1", wideOnly)}>
                     <Skeleton className="w-14" />
                   </td>
                   {actions && <td />}
@@ -298,7 +304,9 @@ function FileList({
                     <td className="truncate px-1 text-end text-muted-foreground tabular-nums">
                       {entry.kind === "folder" ? "—" : formatSize(entry.size)}
                     </td>
-                    <td className="truncate px-1 text-muted-foreground tabular-nums">{dateOf(entry.modifiedAt)}</td>
+                    <td className={cn("truncate px-1 text-muted-foreground tabular-nums", wideOnly)}>
+                      {dateOf(entry.modifiedAt)}
+                    </td>
                     {actions && (
                       <td className="pe-1.5 text-end align-middle">
                         <FileActionsMenu

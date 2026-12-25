@@ -1,5 +1,5 @@
 import { Bot, CircleAlert, Info } from "lucide-react"
-import { useEffect, useRef, type ComponentProps, type ReactNode, type UIEvent } from "react"
+import { memo, useCallback, useEffect, useMemo, useRef, type ComponentProps, type ReactNode, type UIEvent } from "react"
 import { cn } from "../../lib/utils"
 import { Button } from "../button"
 import { capItems } from "../activity/activity-format"
@@ -164,7 +164,15 @@ interface RowProps {
   code: AgentCode
 }
 
-function MessageRow({ message, max, clippedLabel, agentLabel, youLabel, markdown, code }: RowProps) {
+const MessageRow = memo(function MessageRow({
+  message,
+  max,
+  clippedLabel,
+  agentLabel,
+  youLabel,
+  markdown,
+  code,
+}: RowProps) {
   const text = message.text ?? ""
   const time = message.time && (
     <span className="text-2xs text-muted-foreground tabular-nums" dir="auto">
@@ -232,7 +240,7 @@ function MessageRow({ message, max, clippedLabel, agentLabel, youLabel, markdown
       </div>
     </div>
   )
-}
+})
 
 function ChatThread({
   messages,
@@ -277,7 +285,24 @@ function ChatThread({
   }
 
   const showEarlier = Boolean(onLoadEarlier) && (hasEarlier || hidden > 0)
-  const code = { headingAs, codeLabel, onCopyCode, copiedCode, copyCodeLabel, copiedCodeLabel, codeMoreLines }
+  const copyCode = useRef(onCopyCode)
+  useEffect(() => {
+    copyCode.current = onCopyCode
+  })
+  const copyNow = useCallback((text: string) => copyCode.current?.(text), [])
+  const copies = onCopyCode !== undefined
+  const code = useMemo(
+    () => ({
+      headingAs,
+      codeLabel,
+      onCopyCode: copies ? copyNow : undefined,
+      copiedCode,
+      copyCodeLabel,
+      copiedCodeLabel,
+      codeMoreLines,
+    }),
+    [headingAs, codeLabel, copies, copyNow, copiedCode, copyCodeLabel, copiedCodeLabel, codeMoreLines],
+  )
 
   return (
     <div

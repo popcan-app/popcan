@@ -1,3 +1,4 @@
+import { cardPaint } from "@popcan/tokens/app-paint"
 import type { ComponentProps, CSSProperties, ReactNode } from "react"
 import { cn } from "../../lib/utils"
 import { appInk, isPaint, paintInk, type AppColor } from "../launcher/tint"
@@ -34,6 +35,14 @@ const colors: Record<AppColor, string> = {
 
 const inks = { light: "text-app-ink", dark: "text-app-ink-dark" } as const
 
+const grounds = {
+  themed:
+    "bg-[radial-gradient(120%_90%_at_0_0,color-mix(in_oklab,var(--wf),var(--color-paper)_18%),var(--wf)_55%,color-mix(in_oklab,var(--wf),var(--color-stage)_24%))] rtl:bg-[radial-gradient(120%_90%_at_100%_0,color-mix(in_oklab,var(--wf),var(--color-paper)_18%),var(--wf)_55%,color-mix(in_oklab,var(--wf),var(--color-stage)_24%))] after:bg-paper/8",
+  light:
+    "bg-[radial-gradient(120%_90%_at_0_0,var(--wf)_55%,color-mix(in_oklab,var(--wf),var(--color-stage)_24%))] rtl:bg-[radial-gradient(120%_90%_at_100%_0,var(--wf)_55%,color-mix(in_oklab,var(--wf),var(--color-stage)_24%))] after:bg-stage/8",
+  dark: "bg-[radial-gradient(120%_90%_at_0_0,color-mix(in_oklab,var(--wf),var(--color-paper)_18%),var(--wf)_55%)] rtl:bg-[radial-gradient(120%_90%_at_100%_0,color-mix(in_oklab,var(--wf),var(--color-paper)_18%),var(--wf)_55%)] after:bg-paper/8",
+} as const
+
 export type WalletTone = keyof typeof tones
 
 export interface WalletFaceProps extends Omit<ComponentProps<"div">, "children" | "color"> {
@@ -63,7 +72,7 @@ export const walletFaceLabels: WalletFaceLabels = {
 }
 
 export function paintStyle(paint: string | undefined, style?: CSSProperties): CSSProperties | undefined {
-  return isPaint(paint) ? ({ ...style, "--wf": paint } as CSSProperties) : style
+  return isPaint(paint) ? ({ ...style, "--wf": cardPaint(paint, paintInk(paint)).ground } as CSSProperties) : style
 }
 
 function firstLetter(name: string): string {
@@ -96,6 +105,7 @@ function WalletFace({
   const masked = number && !revealNumber ? maskNumber(number) : null
   const hasBody = !compact && Boolean(children)
   const painted = !color && isPaint(paint) ? paint : undefined
+  const ink = color ? appInk(color) : painted ? paintInk(painted) : undefined
   return (
     <div
       data-slot="wallet-face"
@@ -106,14 +116,15 @@ function WalletFace({
       data-compact={compact || undefined}
       className={cn(
         "squircle relative isolate flex w-full min-w-0 flex-col gap-3 overflow-hidden shadow-pass",
-        "bg-(--wf) bg-[radial-gradient(120%_90%_at_0_0,color-mix(in_oklab,var(--wf),var(--color-paper)_18%),var(--wf)_55%,color-mix(in_oklab,var(--wf),var(--color-stage)_24%))] rtl:bg-[radial-gradient(120%_90%_at_100%_0,color-mix(in_oklab,var(--wf),var(--color-paper)_18%),var(--wf)_55%,color-mix(in_oklab,var(--wf),var(--color-stage)_24%))]",
-        "after:pointer-events-none after:absolute after:-end-1/4 after:-top-1/2 after:-z-10 after:aspect-square after:w-3/4 after:rounded-full after:bg-paper/8",
+        "bg-(--wf)",
+        grounds[ink ?? "themed"],
+        "after:pointer-events-none after:absolute after:-end-1/4 after:-top-1/2 after:-z-10 after:aspect-square after:w-3/4 after:rounded-full",
         compact
           ? "min-h-24 rounded-2xl p-3.5"
           : fill
             ? "h-full min-h-0 rounded-3xl p-3.5"
             : "aspect-[1.586] max-w-100 rounded-3xl p-4",
-        color ? [colors[color], inks[appInk(color)]] : painted ? inks[paintInk(painted)] : tones[tone],
+        [color && colors[color], ink ? inks[ink] : tones[tone]],
         className,
       )}
       {...props}
@@ -130,7 +141,7 @@ function WalletFace({
             {name}
           </span>
           {subtitle && (
-            <span className="truncate text-2xs opacity-80" title={subtitle} dir="auto">
+            <span className="truncate text-2xs" title={subtitle} dir="auto">
               {subtitle}
             </span>
           )}
@@ -141,7 +152,7 @@ function WalletFace({
               {balance}
             </span>
             {unit && (
-              <span className="max-w-full truncate text-2xs opacity-80" title={unit} dir="auto">
+              <span className="max-w-full truncate text-2xs" title={unit} dir="auto">
                 {unit}
               </span>
             )}
@@ -149,7 +160,7 @@ function WalletFace({
         )}
       </div>
       {hasBody && (
-        <div data-slot="wallet-face-body" className="mt-auto min-w-0 text-xs opacity-85 [overflow-wrap:anywhere]">
+        <div data-slot="wallet-face-body" className="mt-auto min-w-0 text-xs [overflow-wrap:anywhere]">
           {children}
         </div>
       )}
