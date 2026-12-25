@@ -21,9 +21,9 @@ One-time codes and sign-in links routed to the work (`internal/work`) that waits
 | The sender's domain or the link's host shares a site (last two labels) with a host in the work's flows                                                                                                        | 0.4    |
 | The recipient (line number or mail address) is a phone number or address the work typed on a device (`Typed`)                                                                                                 | 0.4    |
 | The work waits for it (`Wait` or `Expect` matching kind, channel, app and sender, from 3 minutes before until the wait ends)                                                                                  | 0.3    |
-| It arrived within 3 minutes after the work's `POST` to an `/otp`, `/verify`, `/2fa`, `/login`, `/signin` or `/auth` path, or after it typed an address (for a mail that names recipients: the one it came to) | 0.2    |
+| It arrived within 3 minutes after the work's `POST` to an `/otp`, `/verify`, `/2fa`, `/login`, `/signin` or `/auth` path, or after it typed an address; a mail that names recipients counts only when it came to an address the work typed or was given | 0.2    |
 
-The sum is capped at 1 and rounded to two decimals. The best candidate gets the signal when it scores at least 0.4 and no other candidate has the same score; a tie goes to nobody, and below 0.4 the signal stays only in the owner's Inbox and code lists. A signal routed to nobody is routed again whenever a work waits or lists, with what works hold and wait for then; one already routed stays with its work.
+The sum is capped at 1 and rounded to two decimals. A mail that came to another address than the one the work typed within the last 3 minutes does not count for the site of its sender. The best candidate gets the signal when it scores at least 0.4 and no other candidate has the same score; a tie goes to nobody, and below 0.4 the signal stays only in the owner's Inbox and code lists. A signal routed to nobody is routed again whenever a work waits or lists, with what works hold and wait for then; one already routed stays with its work.
 
 A code from a phone call (`FromCall`, channel `call`) skips both steps: it goes to the live work that opened the wait, or nowhere. Its sender and excerpt never hold the number, which may be the code.
 

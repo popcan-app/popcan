@@ -215,7 +215,7 @@ func TestMailIsPolledWhileAWorkWaits(t *testing.T) {
 	}
 	acc := Access{Mail: true, Mailboxes: []string{"ma_2"}}
 	s, err := e.svc.Wait(ctx, "wk_a", acc, Query{Channel: ChannelMail}, 30*time.Second)
-	if err != nil || s.Code != "A7K9QX" || s.Match.Score != 0.9 {
+	if err != nil || s.Code != "A7K9QX" || s.Match.Score != 0.7 {
 		t.Fatalf("%+v %v", s, err)
 	}
 	e.mu.Lock()

@@ -187,13 +187,11 @@ func score(r rec, c candidate) (float64, []string) {
 		s += weightGiven
 		why = append(why, "sent to an address made for it")
 	}
-	if h, ok := sharedHost(r.hosts, c.flows); ok {
+	if h, ok := sharedHost(r.hosts, c.flows); ok && !elsewhere(r, c) {
 		s += weightHost
 		why = append(why, "sender ~ "+h+" in its flows")
 	}
-	if slices.ContainsFunc(r.addresses, func(a string) bool {
-		return slices.ContainsFunc(c.typed, func(t typed) bool { return sameAddress(a, t.value) })
-	}) {
+	if slices.ContainsFunc(c.typed, func(t typed) bool { return t.to(r) }) {
 		s += weightTyped
 		why = append(why, "recipient typed by it")
 	}
@@ -214,18 +212,36 @@ func signsIn(f Flow) bool {
 	return f.Method == http.MethodPost && slices.ContainsFunc(authPaths, func(p string) bool { return strings.Contains(strings.ToLower(f.Path), p) })
 }
 
+// knows says that the mail came to an address the work typed or was given before.
+func (c candidate) knows(r rec) bool {
+	return slices.ContainsFunc(c.typed, func(t typed) bool { return t.to(r) }) || meant(r.addresses, before(c.given, r.at))
+}
+
+func (t typed) to(r rec) bool {
+	return slices.ContainsFunc(r.addresses, func(a string) bool { return sameAddress(a, t.value) })
+}
+
+func (t typed) recent(at time.Time) bool { return !t.at.After(at) && at.Sub(t.at) <= recentFor }
+
+// elsewhere says that the mail came to another address than the one the work has just typed.
+func elsewhere(r rec, c candidate) bool {
+	return r.channel == ChannelMail && named(r.addresses) && !c.knows(r) &&
+		slices.ContainsFunc(c.typed, func(t typed) bool { return strings.Contains(t.value, "@") && t.recent(r.at) })
+}
+
 func soonAfter(r rec, c candidate) (string, bool) {
-	at := r.at
-	in := func(t time.Time) bool { return !t.After(at) && at.Sub(t) <= recentFor }
-	for _, f := range c.flows {
-		if signsIn(f) && in(f.At) {
-			return strconv.Itoa(int(at.Sub(f.At).Seconds())) + " s after POST " + f.Path, true
+	// Without a recipient nobody can say that the mail went to another address.
+	anyone := r.channel != ChannelMail || !named(r.addresses)
+	if anyone || c.knows(r) {
+		for _, f := range c.flows {
+			if signsIn(f) && !f.At.After(r.at) && r.at.Sub(f.At) <= recentFor {
+				return strconv.Itoa(int(r.at.Sub(f.At).Seconds())) + " s after POST " + f.Path, true
+			}
 		}
 	}
 	for _, t := range c.typed {
-		// Without a recipient nobody can say that the mail went to another address.
-		if in(t.at) && (r.channel != ChannelMail || !named(r.addresses) || slices.ContainsFunc(r.addresses, func(a string) bool { return sameAddress(a, t.value) })) {
-			return strconv.Itoa(int(at.Sub(t.at).Seconds())) + " s after it typed an address", true
+		if t.recent(r.at) && (anyone || t.to(r)) {
+			return strconv.Itoa(int(r.at.Sub(t.at).Seconds())) + " s after it typed an address", true
 		}
 	}
 	return "", false
