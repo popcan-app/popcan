@@ -4,7 +4,7 @@ set -eu
 REPO=ghcr.io/popcan-app/popcan
 IMAGE="${POPCAN_IMAGE:-}"
 DEVICE_IMAGE="ghcr.io/popcan-app/device:16"
-AGENTS_IMAGE="ghcr.io/popcan-app/agents@sha256:5ffd3c0ffa03b6d9f1a963c1d12afcff4e1ad2940b39a3fffebb2e1cb3327720"
+AGENTS_IMAGE="ghcr.io/popcan-app/agents@sha256:000ea74b85410a5675b74c4c8b69f2001391c8a7c3c7c86364182b626783a54b"
 SHELL_IMAGE="ghcr.io/popcan-app/agents@sha256:781fa53ec18e63ea54235d5c7d61b02a6c1b2d97398231f7d0559923fa2f389b"
 PINNED=localhost/popcan/pinned
 DATA="${POPCAN_DATA:-/var/lib/popcan}"
