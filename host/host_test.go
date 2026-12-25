@@ -224,6 +224,8 @@ case "$1 $2" in
 	*) false ;;
 	esac
 	;;
+"container inspect") echo "${RUNS:-false}" ;;
+"stop -t") [ "${NEVER:-}" != 1 ] ;;
 "start popcan") [ "${BROKEN:-}" != 1 ] || grep -qx 'rename popcan-before popcan' "$CALLS" ;;
 "logs popcan") printf 'time=x level=INFO msg=listening addr=:8080\n%s\n' "$LINK" ;;
 "pull -q") [ "${OFFLINE:-}" != 1 ] ;;
@@ -338,6 +340,17 @@ func TestTheOldServerComesBackWhenTheNewOneDoesNotStart(t *testing.T) {
 	calls, out, err = server(t, "", "ASIDE=1")
 	if err != nil || !strings.Contains(calls, "rename popcan-before popcan\n") || !strings.Contains(calls, "rm -f popcan-before\n") {
 		t.Errorf("after a run that was cut off: %v %s\n%s", err, out, calls)
+	}
+	calls, out, err = server(t, "", "HERE=1", "ASIDE=1")
+	if err != nil || !strings.Contains(calls, "rm -f popcan\nrename popcan-before popcan\n") {
+		t.Errorf("cut off before the new one started: %v %s\n%s", err, out, calls)
+	}
+	calls, out, err = server(t, "", "HERE=1", "ASIDE=1", "RUNS=true")
+	if err != nil || strings.Contains(calls, "rename popcan-before popcan\n") {
+		t.Errorf("cut off after the new one started: %v %s\n%s", err, out, calls)
+	}
+	if calls, out, err = server(t, "", "HERE=1", "NEVER=1"); err != nil {
+		t.Errorf("a server that never started: %v %s\n%s", err, out, calls)
 	}
 }
 

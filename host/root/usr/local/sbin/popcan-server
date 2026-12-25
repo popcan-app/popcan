@@ -49,11 +49,19 @@ set -- --replace --name popcan-new --restart unless-stopped -p "$address:$port:8
 [ -z "$GIT_PORT" ] || set -- "$@" -p "0.0.0.0:$GIT_PORT:$GIT_PORT"
 podman create "$@" "$IMAGE" >/dev/null || die "the server could not be made; nothing changed"
 
-podman container exists popcan || ! podman container exists popcan-before || podman rename popcan-before popcan
+# A run that was cut off leaves the last server that worked as popcan-before.
+if podman container exists popcan-before; then
+	if [ "$(podman container inspect -f '{{.State.Running}}' popcan 2>/dev/null)" = true ]; then
+		podman rm -f popcan-before >/dev/null
+	else
+		! podman container exists popcan || podman rm -f popcan >/dev/null
+		podman rename popcan-before popcan
+	fi
+fi
 before=""
 if podman container exists popcan; then
-	! podman container exists popcan-before || podman rm -f popcan-before >/dev/null
-	podman stop -t 30 popcan >/dev/null
+	# Podman refuses to stop a container that never started.
+	podman stop -t 30 popcan >/dev/null 2>&1 || true
 	podman rename popcan popcan-before
 	before=1
 fi

@@ -60,7 +60,7 @@ images | awk '{ print $3 }' | sort -u | while read -r image; do
 done
 
 if [ -f "$DATA/popcan.db" ]; then
-	rm -rf "$DATA"
+	rm -rf "$DATA" || say "$DATA could not be removed whole"
 elif [ -d "$DATA" ]; then
 	say "$DATA holds no popcan.db, so it stays; remove it yourself if it is Popcan's"
 fi
