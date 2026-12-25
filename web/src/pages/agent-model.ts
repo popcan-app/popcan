@@ -13,7 +13,7 @@ import type {
   Setting,
 } from "../api/api.gen"
 import type { MessageKey } from "../i18n"
-import type { TokenMode } from "./settings-model"
+import type { AgentPart, TokenMode } from "./settings-model"
 
 export type Problem = "disabled" | "consent" | "key" | "budget" | "external" | "other"
 
@@ -25,6 +25,11 @@ export function problemOf(s: AgentStatus, fallback?: ModelConnection): Problem |
   if (s.dailyBudget > 0 && s.tokensToday >= s.dailyBudget) return "budget"
   if (fallback?.kind === "external" && fallback.state !== "ready") return "external"
   return "other"
+}
+
+/** The part of Settings › Agents that takes care of a problem; the page itself holds the switches and the budget. */
+export function problemPart(p: Problem): AgentPart | undefined {
+  return p === "key" || p === "external" || p === "other" ? "connections" : undefined
 }
 
 export function connStatus(c: ModelConnection): BackendStatus {
@@ -307,24 +312,9 @@ export function parseBudget(text: string): number | undefined {
   return n <= 2 ** 30 ? n : undefined
 }
 
-const NEW_CHAT = "new"
+export const chatPath = (id: string): string => `/agent/${encodeURIComponent(id)}`
 
-export function chatRoute(param: string | undefined): string | undefined {
-  if (!param) return undefined
-  return param === NEW_CHAT ? "" : param
-}
-
-export function chatPath(id: string | undefined): string {
-  if (id === undefined) return "/agent"
-  return `/agent/${id === "" ? NEW_CHAT : encodeURIComponent(id)}`
-}
-
-/** The chat to open when the address names none, and after the open one is deleted. */
-export function firstChat(chats: readonly Pick<Chat, "id">[], without?: string): string {
-  return chats.find((c) => c.id !== without)?.id ?? ""
-}
-
-/** What is typed in each chat and not sent, by its id; a new chat's is under "". */
+/** What is typed in each chat and not sent, by its id. */
 export type ChatDrafts = Readonly<Record<string, string>>
 
 export function withDraft(drafts: ChatDrafts, chat: string, text: string): ChatDrafts {
@@ -341,12 +331,6 @@ export function addToDraft(drafts: ChatDrafts, chat: string, text: string): Chat
 export function unsent(drafts: ChatDrafts, chat: string, text: string): ChatDrafts {
   const since = drafts[chat] ?? ""
   return withDraft(drafts, chat, since.trim() ? `${text}\n${since}` : text)
-}
-
-/** What was typed for a new chat while its first message was on the way goes on in that chat. */
-export function startedDraft(drafts: ChatDrafts, chat: string): ChatDrafts {
-  const since = drafts[""] ?? ""
-  return since ? withDraft(withDraft(drafts, "", ""), chat, since) : drafts
 }
 
 export type ChatSaid = "working" | "waits" | "failed" | "replied"

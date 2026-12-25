@@ -64,9 +64,9 @@ export function refOf(ref: string | undefined): Ref | undefined {
   return { slug, fn }
 }
 
+/** Home with its composer in focus and this text in it. */
 export function agentPath(prompt: string): string {
-  const text = prompt.trim().slice(0, MAX_PROMPT)
-  return text ? `/agent/new?prompt=${encodeURIComponent(text)}` : "/agent"
+  return `/?prompt=${encodeURIComponent(prompt.trim().slice(0, MAX_PROMPT))}`
 }
 
 export function promptOf(query: URLSearchParams): string | undefined {

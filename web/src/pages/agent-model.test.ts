@@ -8,8 +8,6 @@ import {
   addToDraft,
   chatPath,
   chatPick,
-  chatRoute,
-  firstChat,
   connectionsFor,
   connStatus,
   currencyCode,
@@ -22,6 +20,7 @@ import {
   parseBudget,
   parseLimit,
   problemOf,
+  problemPart,
   PROVIDERS,
   providerKey,
   ruleCount,
@@ -30,7 +29,6 @@ import {
   toolOutput,
   withProvider,
   type Role,
-  startedDraft,
   unsent,
   withDraft,
 } from "./agent-model"
@@ -279,18 +277,14 @@ test("model names and agents to add", () => {
   expect(agentsToAdd(undefined)).toEqual([])
 })
 
-test("chat routes", () => {
-  const cases: [string | undefined, string, string | undefined][] = [
-    [undefined, "/agent", undefined],
-    ["", "/agent/new", ""],
-    ["chat_1", "/agent/chat_1", "chat_1"],
-    ["a b/c", "/agent/a%20b%2Fc", "a b/c"],
-  ]
-  for (const [id, path, back] of cases) {
-    expect(chatPath(id)).toBe(path)
-    const param = path.split("/")[2]
-    expect(chatRoute(param === undefined ? undefined : decodeURIComponent(param))).toBe(back)
-  }
+test("a chat has one address", () => {
+  expect(chatPath("chat_1")).toBe("/agent/chat_1")
+  expect(chatPath("a b/c")).toBe("/agent/a%20b%2Fc")
+})
+
+test("a problem leads to the page that takes care of it", () => {
+  for (const p of ["key", "external", "other"] as const) expect(problemPart(p)).toBe("connections")
+  for (const p of ["disabled", "consent", "budget"] as const) expect(problemPart(p)).toBeUndefined()
 })
 
 test("the hosts of an agent read as a sentence", () => {
@@ -316,24 +310,12 @@ test("a chat is read often only while no stream tells that it changed", () => {
   expect(chatPollMs(true, false, true)).toBe(15_000)
 })
 
-test("an address without a chat opens the newest, and a deleted chat is not opened again", () => {
-  expect(firstChat([{ id: "b" }, { id: "a" }])).toBe("b")
-  expect(firstChat([{ id: "b" }, { id: "a" }], "b")).toBe("a")
-  expect(firstChat([{ id: "b" }], "b")).toBe("")
-  expect(chatPath(firstChat([]))).toBe("/agent/new")
-})
-
 test("every chat keeps its own draft", () => {
-  let drafts = withDraft(withDraft({}, "a", "for a"), "", "for a new one")
+  let drafts = withDraft(withDraft({}, "a", "for a"), "b", "for b")
   drafts = addToDraft(drafts, "a", "too")
-  expect(drafts).toEqual({ a: "for a too", "": "for a new one" })
+  expect(drafts).toEqual({ a: "for a too", b: "for b" })
   expect(addToDraft({}, "b", "said")).toEqual({ b: "said" })
-  expect(withDraft(drafts, "a", "")).toEqual({ "": "for a new one" })
+  expect(withDraft(drafts, "a", "")).toEqual({ b: "for b" })
   expect(unsent({}, "a", "lost")).toEqual({ a: "lost" })
   expect(unsent({ a: "next" }, "a", "lost")).toEqual({ a: "lost\nnext" })
-})
-
-test("words typed while a new chat starts go on in that chat", () => {
-  expect(startedDraft({ "": "and more", a: "x" }, "b")).toEqual({ a: "x", b: "and more" })
-  expect(startedDraft({ a: "x" }, "b")).toEqual({ a: "x" })
 })

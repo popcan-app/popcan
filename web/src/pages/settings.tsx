@@ -42,7 +42,7 @@ import {
   Webhook,
   Smartphone,
 } from "lucide-react"
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { agentForget, systemAbout, systemDoctor, systemLicences, systemReset, tunnelGet } from "../api/api.gen"
 import { type MessageKey, t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
@@ -59,14 +59,21 @@ import type { RouteProps } from "../routes"
 import { PageShell } from "../shell/page-shell"
 import { useShellStatus } from "../shell/status"
 import { Access, Security } from "./settings-account"
-import { AgentLinks } from "./settings-agents"
+import { AgentSettings, agentPartLabel } from "./settings-agents"
 import { panelAddressOk } from "./settings-address-model"
 import { ConnectClaude } from "./settings-claude"
 import { Accessibility, Voice } from "./settings-accessibility"
 import { Integrations } from "./settings-integrations"
 import { ParallelJobs } from "./settings-parallel"
 import { Choice, Mono, Muted, Seg, TextSetting, Toggle } from "./settings-parts"
-import { supportedZones, timeZones, type SettingsTab } from "./settings-model"
+import {
+  agentPartOf,
+  agentPartPath,
+  supportedZones,
+  timeZones,
+  type AgentPart,
+  type SettingsTab,
+} from "./settings-model"
 import { Weather } from "./settings-weather"
 import { Network, Notify, PopcanLink, Privacy, Storage } from "./settings-system"
 import { Upkeep } from "./settings-upkeep"
@@ -588,7 +595,23 @@ function LicenceList() {
   )
 }
 
-function Body({ id, s, now }: { id: SettingsTab; s: Settings; now: number }) {
+/** A part of a section takes the focus when it opens; a press in the list of sections keeps it there. */
+function useHeadingFocus(section: SettingsTab | undefined, part: AgentPart | undefined) {
+  const root = useRef<HTMLDivElement>(null)
+  const before = useRef({ section, part })
+  useEffect(() => {
+    const last = before.current
+    before.current = { section, part }
+    if (last.section !== section || last.part === part) return
+    const heading = root.current?.querySelector<HTMLElement>('[data-slot="settings-layout-content"] h2')
+    if (!heading) return
+    heading.tabIndex = -1
+    heading.focus()
+  }, [section, part])
+  return root
+}
+
+function Body({ id, part, s, now }: { id: SettingsTab; part: AgentPart | undefined; s: Settings; now: number }) {
   switch (id) {
     case "general":
       return <General s={s} />
@@ -599,7 +622,7 @@ function Body({ id, s, now }: { id: SettingsTab; s: Settings; now: number }) {
     case "voice":
       return <Voice s={s} />
     case "agents":
-      return <AgentLinks />
+      return <AgentSettings key={part} part={part} />
     case "security":
       return <Security s={s} now={now} />
     case "access":
@@ -638,16 +661,25 @@ export default function Page({ match }: RouteProps) {
   const [query, setQuery] = useState("")
   const all = useMemo(() => categories(), [])
   const visible = all.filter((c) => matches(c, query))
-  const tab = match.params.tab ?? "general"
+  const asked = agentPartOf(match.params.part)
+  const tab = match.params.part === undefined ? (match.params.tab ?? "general") : "agents"
   const current = visible.find((c) => c.id === tab) ?? visible[0]
+  const part = current?.id === "agents" ? asked : undefined
+  const root = useHeadingFocus(current?.id, part)
   const links = [
     { id: "/backups", label: t("settings.links.backups"), icon: <HardDriveDownload /> },
     { id: "/phone/new-apps", label: t("apps.phone.newApps.title"), icon: <Smartphone /> },
     { id: "/stash", label: t("settings.links.vault"), icon: <KeyRound /> },
   ]
   return (
-    <PageShell section="settings" status={t("settings.page.status", { count: all.length })}>
+    <PageShell
+      section="settings"
+      status={t("settings.page.status", { count: all.length })}
+      onBack={part && (() => navigate(agentPartPath()))}
+    >
       <SettingsLayout
+        ref={root}
+        title={part && agentPartLabel(part)}
         {...kitProps.settingsLayout}
         className="h-full"
         sections={visible}
@@ -665,14 +697,14 @@ export default function Page({ match }: RouteProps) {
           />
         }
         emptyNav={t("settings.nav.empty")}
-        description={current?.intro}
+        description={part ? undefined : current?.intro}
         links={links}
         linksLabel={t("settings.links.label")}
         onLinkClick={navigate}
       >
         {s.error && !s.ready ? <LoadError {...kitProps.loadError} onRetry={s.reload} /> : null}
         {current ? (
-          <Body id={current.id} s={s} now={now} />
+          <Body id={current.id} part={part} s={s} now={now} />
         ) : (
           <p className="text-sm text-muted-foreground">{t("settings.nav.emptyBody", { query })}</p>
         )}

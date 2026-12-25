@@ -3478,3 +3478,14 @@ The owner chose the redesign on 2026-12-23; the details here were decided by the
 - **The look switch goes between the default light and the default dark look.** Any other look is chosen in Settings as before.
 - **Gone from the frame:** the status bar and the activity panel. The state of the connection is the banner, the phone has a dot, live runs are in Tasks and a run that works has "Watch" where it is shown, what comes next is on the Tasks page, free space is on Home, and the line a page had in the status bar is beside its title. One-line descriptions under titles that never changed are gone.
 - **Not verified**: the panel in a browser, on a narrow screen, right to left and with large text.
+
+## 327. Agent settings in Settings, chats and runs in one list (2026-12-25, amends 97, 195, 321)
+
+The owner chose this in the redesign of 2026-12-23; the details here were decided by the agent and may be revisited.
+
+- **Settings › Agents** holds the switches of the built-in agent, its daily budget and what keeps it from running. Each other part has an address of its own under `/settings/agents/`: `connections`, `models`, `policy`, `rules`, `servers` and `clients`. Their content is what the Agent page had. Rejected: one long page that jumps to a part, because the lists above it load later and would move it away.
+- **`/agent` without a chat is gone**, and so is the list beside a chat. A chat is at `/agent/:id`; after it is deleted the panel shows Tasks. What was typed and not sent stays with each chat until the panel is loaded again, since other chats are now opened from Tasks.
+- **A new chat starts on Home**: `/?prompt=<text>` puts the text into the composer and the cursor behind it; an empty `prompt` only moves the cursor there.
+- **`/tasks`** shows what waits for a free place, the scheduled tasks, and one list of chats and runs, newest first. A chat stands at its last change, a run at the time it was queued. `/tasks/<id>` opens a task, or a run when the id starts with `run_`. A run of a task that is a prompt is a chat and opens as one.
+- **`tasks-recent`** joins the two lists in the server (`internal/recent`), since two lists read in parts by the panel would come in the wrong order. It needs `tasks.read`, and shows a token the chats only with `agent.read` and the runs it started only with `skills.read`; whether a chat waits for the owner only with `inbox.read`. Everyday tokens are refused, as for the lists it joins.
+- **Not verified**: the panel in a browser.

@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { limitsDraft } from "./send-limits-model"
 import { NEW_TOKEN_MODE, newTokenRequest } from "./settings-model"
 import { NewTokenMode } from "./settings-tokens"
-import { NewTaskForm } from "./tasks"
+import { NewTaskForm } from "./tasks-new"
 import { newTask } from "./tasks-model"
 
 test("a new task can be made with limits of its own", () => {

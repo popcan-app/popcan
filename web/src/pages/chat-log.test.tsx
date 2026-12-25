@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { renderToStaticMarkup } from "react-dom/server"
 import type { ChatItem, ChatView } from "../api/api.gen"
 import { chatReader, mergeChat, messageKeeper, toMessage, withWriting } from "./agent-model"
-import { ChatList, ChatLog, chatImagePath, ToolImages } from "./chat-log"
+import { ChatLog, chatImagePath, ToolImages } from "./chat-log"
 
 const say = (id: string, text: string): ChatItem => ({ id, role: "agent", text, at: 1 })
 const call = (id: string, status: "running" | "ok", card = false): ChatItem => ({
@@ -35,10 +35,8 @@ test("the messages stay the same object while nothing in them changed, so they a
   expect(mergeChat(held, view("a", 11, 11, [call("11.0", "running")])).items).toBe(held.items)
   const done = view("a", 0, 12, held.items)
   expect(mergeChat(done, view("a", 12, 12, [])).items).toBe(done.items)
-  for (const part of [ChatLog, ChatList]) {
-    expect((part as unknown as { $$typeof: symbol }).$$typeof).toBe(Symbol.for("react.memo"))
-    expect((part as unknown as { compare: unknown }).compare).toBeNull()
-  }
+  expect((ChatLog as unknown as { $$typeof: symbol }).$$typeof).toBe(Symbol.for("react.memo"))
+  expect((ChatLog as unknown as { compare: unknown }).compare).toBeNull()
 })
 
 test("a whole answer and another chat replace everything", () => {

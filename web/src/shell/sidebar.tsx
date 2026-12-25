@@ -21,11 +21,12 @@ import { kit, kitProps } from "../i18n/kit.gen"
 import { attempt } from "../lib/act"
 import { otherLook, syncLook } from "../lib/look"
 import type { Prefs } from "../lib/prefs"
-import { chatPath } from "../pages/agent-model"
+import { agentPath } from "../pages/home-model"
 import { NEW_SKILL_PATH, skillFilePath } from "../pages/skills-address"
 import { PINNED_KEY, pinnedSections, sectionOf, sectionsIn, type Section, type SectionId } from "./sections"
 import type { SkillTree } from "./skill-tree"
-import { recentLook, recentPath } from "./tasks"
+import { recentPath } from "../pages/tasks-model"
+import { recentLook } from "./tasks"
 
 export type Go = (path: string) => void
 
@@ -111,7 +112,7 @@ export function Everyday({
       <TaskGroup
         {...kitProps.taskGroup}
         emptyLabel={status ? kitProps.taskGroup.emptyLabel : t("app.loading")}
-        onNew={() => go(chatPath(""))}
+        onNew={() => go(agentPath(""))}
         viewAllHref={sectionOf("tasks").path}
         viewAllSelected={location === sectionOf("tasks").path}
       >

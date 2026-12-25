@@ -20,7 +20,7 @@ test("the owner's rules are not dropped by one press", () => {
 
 test("what is deleted for good is asked about first", () => {
   const deletes = {
-    "agent.tsx": "chats.remove(",
+    "agent.tsx": "state.remove(",
     "tasks.tsx": "tasksDelete({",
     "contacts.tsx": "contactsDelete({",
     "calendar.tsx": "calendarDelete({",

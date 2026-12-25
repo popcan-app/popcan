@@ -2,135 +2,62 @@ import {
   Button,
   ChatComposer,
   Chip,
-  CopyButton,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
-  Input,
+  IconButton,
   InspectorGroup,
   KeyValueList,
   KeyValueRow,
   LoadError,
-  PhoneLayout,
-  ScrollArea,
-  SegmentedControl,
-  SegmentedControlItem,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SettingsGroup,
-  SettingsRow,
-  SettingsSelect,
-  Switch,
-  Tag,
-  TokenList,
-  type PhoneLayoutView,
 } from "@popcan/ui"
-import { Bot, ChevronDown, KeyRound, Square } from "lucide-react"
+import { Bot, ChevronDown, Plus, Square } from "lucide-react"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import {
   agentChatCancel,
-  agentChatCreate,
   agentChatDelete,
   agentChatGet,
   agentChatSend,
   agentChatUpdate,
-  agentChats,
   agentConnections,
   agentStatus,
   deviceGet,
-  settingsList,
-  settingsPut,
-  tokensCreate,
-  tokensList,
-  tokensRevoke,
-  type AgentStatus,
   type Chat,
   type Device,
   type ModelConnection,
-  type Setting,
 } from "../api/api.gen"
-import { type MessageKey, t, tIf, tOr } from "../i18n"
-import { attempt, copy, errorText } from "../lib/act"
-import { ConfirmDelete } from "../lib/confirm-delete"
+import { t } from "../i18n"
+import { kitProps } from "../i18n/kit.gen"
+import { errorText } from "../lib/act"
 import { announce } from "../lib/announcer"
+import { ConfirmDelete } from "../lib/confirm-delete"
 import { useDeviceStream } from "../lib/device-stream"
 import { WATCH_FPS } from "../lib/devices-model"
 import { navigate } from "../lib/router"
-import { useNow } from "../lib/use-now"
-import { useQuery, type Query } from "../lib/use-query"
+import { useQuery } from "../lib/use-query"
 import { chatEventsPath, useServerEvents } from "../lib/widget-events"
 import type { RouteProps } from "../routes"
 import { PageShell } from "../shell/page-shell"
-import { ChatList, ChatLog } from "./chat-log"
 import { ChatRequests } from "./agent-approval"
-import { Connections } from "./agent-connections"
-import { McpServers } from "./agent-mcp-servers"
 import {
   addToDraft,
   type ChatDrafts,
-  chatPath,
   chatPick,
   chatPollMs,
   chatReader,
   chatSaid,
   type ChatSaid,
-  chatRoute,
-  firstChat,
-  MCP_SCOPE,
-  mcpScopes,
-  mcpTokenScopes,
-  parseBudget,
-  problemOf,
-  settingMap,
-  startedDraft,
   unsent,
   withDraft,
 } from "./agent-model"
-import { AgentPolicy } from "./agent-policy"
-import { ModelRoles } from "./agent-roles"
-import { PromptRules } from "./agent-rules"
-import { promptOf } from "./home-model"
+import { ChatLog } from "./chat-log"
+import { agentPath } from "./home-model"
 import { ScreenFrame } from "./screen-frame"
-import { NEW_TOKEN_MODE } from "./settings-model"
+import { ProblemNote } from "./settings-agents"
+import { taskPath } from "./tasks-model"
 import { ChatVoice, useSpeakReplies } from "./voice-bar"
-import { modeHint, modeOf, tokenModes } from "./settings-tokens"
-import { kitProps } from "../i18n/kit.gen"
-
-type AgentTab = "chats" | "conn" | "set"
-
-function ProblemNote({
-  status,
-  connections,
-  onFix,
-}: {
-  status: AgentStatus | undefined
-  connections: readonly ModelConnection[]
-  onFix: () => void
-}) {
-  const p = status
-    ? problemOf(
-        status,
-        connections.find((c) => c.default),
-      )
-    : undefined
-  if (!p) return null
-  return (
-    <div className="mx-4.5 mt-3 flex min-w-0 flex-wrap items-center gap-2 rounded-lg bg-warn-soft px-3 py-2 text-sm">
-      <span className="min-w-0 flex-1">
-        {p === "external"
-          ? t("agentp.problem.external", { name: status?.connectionName ?? "" })
-          : t(`agentp.problem.${p}`)}
-      </span>
-      <Button size="sm" onClick={onFix}>
-        {t("agentp.problem.fix")}
-      </Button>
-    </div>
-  )
-}
 
 function ChatScreen({ device, display }: { device: Device; display: number }) {
   const live = device.state === "running" && device.connected
@@ -212,100 +139,67 @@ function ChatInspector({
   )
 }
 
-function useChats(
-  route: string | undefined,
-  prompt: string | undefined,
-  shown: boolean,
-  status: AgentStatus | undefined,
-  onError: (e: string | undefined) => void,
-) {
-  const list = useQuery("agent-chats", () => agentChats({ limit: 100 }), 5000)
-  const selected = chatRoute(route)
-  const id = selected || undefined
-  const first = list.data && firstChat(list.data)
-  useEffect(() => {
-    if (shown && selected === undefined && first !== undefined) navigate(chatPath(first), true)
-  }, [shown, selected, first])
-  const [drafts, setDrafts] = useState<ChatDrafts>({})
-  const [asked, setAsked] = useState<string>()
-  if (prompt !== asked) {
-    setAsked(prompt)
-    if (prompt) setDrafts((d) => withDraft(d, "", prompt))
+// Without the stream of its events nothing else tells that a client wrote in a chat.
+const IDLE_MS = 15_000
+
+let kept: ChatDrafts = {}
+
+/** The drafts of all chats, which outlive the page, since another chat is opened from the list of tasks. */
+function useDrafts() {
+  const [drafts, setDrafts] = useState(kept)
+  const change = (next: (drafts: ChatDrafts) => ChatDrafts) => {
+    kept = next(kept)
+    setDrafts(kept)
   }
-  useEffect(() => {
-    if (prompt) navigate(chatPath(""), true)
-  }, [prompt])
-  const running = list.data?.find((c) => c.id === id)?.status === "running"
+  return [drafts, change] as const
+}
+
+function useChat(id: string, onError: (e: string | undefined) => void) {
+  const [drafts, changeDrafts] = useDrafts()
   const [waiting, setWaiting] = useState(false)
+  const [running, setRunning] = useState(false)
   const [live, setLive] = useState(false)
   const [read] = useState(() => chatReader(agentChatGet))
-  const view = useQuery(
-    `agent-chat:${id ?? ""}`,
-    () => (id ? read(id) : Promise.resolve(undefined)),
-    chatPollMs(running, waiting, live),
-  )
-  const streaming = useServerEvents(id ? chatEventsPath(id) : undefined, view.reload)
-  const reloadList = list.reload
-  const shownStatus = view.data?.chat.status
-  useEffect(() => {
-    if (shownStatus) reloadList()
-  }, [shownStatus, reloadList])
+  const view = useQuery(`agent-chat:${id}`, () => read(id), chatPollMs(running, waiting, live) || (live ? 0 : IDLE_MS))
+  const streaming = useServerEvents(chatEventsPath(id), view.reload)
   if (streaming !== live) setLive(streaming)
+  const runs = view.data?.chat.status === "running"
+  if (runs !== running) setRunning(runs)
   const pending = (view.data?.pending.length ?? 0) > 0
   if (pending !== waiting) setWaiting(pending)
-  const reload = () => {
-    list.reload()
-    view.reload()
-  }
-  const [fresh, setFresh] = useState({ connection: "" })
-  const open = view.data && id ? view.data.chat : undefined
-  const pick = open ? { connection: open.connection ?? "" } : fresh
-  const send = (text: string) => {
-    onError(undefined)
-    const at = location.pathname
-    const p = id ? agentChatSend({ id }, { text }) : agentChatCreate({ text, ...fresh })
-    p.then((c) => {
-      if (location.pathname === at) {
-        if (!id) setDrafts((d) => startedDraft(d, c.id))
-        navigate(chatPath(c.id))
-      }
-      reload()
-    }).catch((err: unknown) => {
-      setDrafts((d) => unsent(d, id ?? "", text))
-      onError(errorText(err))
-    })
-  }
+  const chat = view.data?.chat
   const act = (p: Promise<unknown>) => {
     onError(undefined)
-    p.then(reload).catch((err: unknown) => onError(errorText(err)))
+    p.then(view.reload).catch((err: unknown) => onError(errorText(err)))
   }
-  const remove = (chat: string) => {
+  const send = (text: string) => {
+    onError(undefined)
+    agentChatSend({ id }, { text })
+      .then(view.reload)
+      .catch((err: unknown) => {
+        changeDrafts((d) => unsent(d, id, text))
+        onError(errorText(err))
+      })
+  }
+  const remove = () => {
     const at = location.pathname
     act(
-      agentChatDelete({ id: chat }).then(() => {
-        setDrafts((d) => withDraft(d, chat, ""))
-        if (location.pathname === at) navigate(chatPath(firstChat(list.data ?? [], chat)), true)
+      agentChatDelete({ id }).then(() => {
+        changeDrafts((d) => withDraft(d, id, ""))
+        if (location.pathname === at) navigate(taskPath(undefined), true)
       }),
     )
   }
-  const setPick = (next: Partial<typeof fresh>) => {
-    if (open) act(agentChatUpdate({ id: open.id }, { ...pick, ...next }))
-    else if (!id) setFresh({ ...fresh, ...next })
-  }
   return {
-    list,
     view,
-    id,
+    chat,
     send,
-    act,
     remove,
-    pick,
-    setPick,
-    draft: drafts[id ?? ""] ?? "",
-    setDraft: (text: string) => setDrafts((d) => withDraft(d, id ?? "", text)),
-    dictate: (text: string) => setDrafts((d) => addToDraft(d, id ?? "", text)),
-    ready: status?.ready ?? false,
-    placed: selected !== undefined,
+    stop: () => act(agentChatCancel({ id })),
+    pick: (connection: string) => act(agentChatUpdate({ id }, { connection })),
+    draft: drafts[id] ?? "",
+    setDraft: (text: string) => changeDrafts((d) => withDraft(d, id, text)),
+    dictate: (text: string) => changeDrafts((d) => addToDraft(d, id, text)),
   }
 }
 
@@ -358,421 +252,123 @@ function useChatSaid(id: string | undefined, said: ChatSaid | undefined, agent: 
   }, [id, said, agent])
 }
 
-function Chats({
-  chats,
+function ChatPane({
+  id,
+  state,
+  ready,
   error,
   connections,
 }: {
-  chats: ReturnType<typeof useChats>
+  id: string
+  state: ReturnType<typeof useChat>
+  ready: boolean
   error: string | undefined
   connections: readonly ModelConnection[]
 }) {
-  const { list, view, id } = chats
-  const chat = view.data?.chat
+  const { view, chat } = state
   const live = chat?.status === "running"
   const byClient = chat?.source === "client"
-  const { pick, setPick } = chats
-  const conn = chatPick(connections, pick.connection)
-  useChatSaid(
-    id,
-    view.data && chat ? chatSaid(chat.status, view.data.pending.length) : undefined,
-    conn?.name ?? t("agentp.builtIn"),
-  )
+  const conn = chatPick(connections, chat?.connection)
+  const agent = conn?.name ?? t("agentp.builtIn")
+  useChatSaid(id, view.data && chat ? chatSaid(chat.status, view.data.pending.length) : undefined, agent)
   useSpeakReplies(id, view.data?.items)
-  const [pane, setPane] = useState<PhoneLayoutView>("detail")
-  const [at, setAt] = useState(id)
-  if (at !== id) {
-    setAt(id)
-    setPane("detail")
-  }
-  const canSend = chats.ready && chats.placed && !byClient
+  const canSend = ready && chat !== undefined && !byClient
   return (
-    <PhoneLayout
-      {...kitProps.phoneLayout}
-      view={pane}
-      onBack={() => setPane("list")}
-      backLabel={t("agent.chats.title")}
-      detailTitle={chat?.title || t("agent.chats.new")}
-      listWidth="16.25rem"
-      listLabel={t("agent.chats.title")}
-      detailLabel={chat?.title || t("agent.chats.new")}
-      list={
-        <ChatList
-          chats={list.data}
-          failed={list.error !== undefined}
-          selected={id}
-          onRetry={list.reload}
-          onPick={setPane}
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      {view.error && !view.data ? (
+        <LoadError {...kitProps.loadError} onRetry={view.reload} />
+      ) : (
+        <ChatLog
+          chat={id}
+          items={view.data?.items}
+          writing={view.data?.writing}
+          running={live}
+          youLabel={chat?.client}
+          agentLabel={agent}
         />
-      }
-      detail={
-        <div className="flex h-full min-h-0 min-w-0 flex-col">
-          {id && view.error && !view.data ? (
-            <LoadError {...kitProps.loadError} onRetry={view.reload} />
-          ) : (
-            <ChatLog
-              chat={id}
-              items={view.data?.items}
-              writing={view.data?.writing}
-              running={live}
-              youLabel={chat?.client}
-              agentLabel={conn?.name ?? t("agentp.builtIn")}
-            />
-          )}
-          <div className="grid gap-1.5 px-4.5 pb-3.5">
-            {view.data && id ? <ChatRequests items={view.data.pending} onDone={view.reload} /> : null}
-            {error && (
-              <p role="alert" className="text-sm text-danger">
-                {error}
-              </p>
-            )}
-            {canSend ? (
-              <ChatVoice
-                onDraft={chats.dictate}
-                onSend={(text) => {
-                  if (!live) chats.send(text)
-                }}
-                onStop={chat && live ? () => chats.act(agentChatCancel({ id: chat.id })) : undefined}
-              />
-            ) : null}
-            <ChatComposer
-              {...kitProps.chatComposer}
-              value={chats.draft}
-              onValueChange={chats.setDraft}
-              placeholder={t("agent.chats.placeholder")}
-              context={
-                <PickChip
-                  label={t("agent.inspector.chat.agent")}
-                  icon={<Bot aria-hidden />}
-                  text={conn?.name ?? t("agentp.chat.noModel")}
-                  value={conn?.id ?? ""}
-                  options={connections.map((c) => [c.id, c.name] as const)}
-                  disabled={live || connections.length === 0}
-                  onPick={(connection) => setPick({ connection })}
-                />
-              }
-              onSend={chats.send}
-              running={live}
-              onStop={chat ? () => chats.act(agentChatCancel({ id: chat.id })) : undefined}
-              disabled={!canSend}
-              busyReason={
-                byClient
-                  ? t("agentp.chat.clientOnly", { name: chat.client ?? "" })
-                  : chats.ready
-                    ? undefined
-                    : t("agentp.chat.notReady")
-              }
-            />
-          </div>
-        </div>
-      }
-    />
-  )
-}
-
-function Copy({ value }: { value: string }) {
-  const [copied, setCopied] = useState(false)
-  return (
-    <CopyButton
-      {...kitProps.copyButton}
-      copied={copied}
-      copyLabel={t("common.action.copy")}
-      onClick={() => {
-        copy(value, () => setCopied(true))
-      }}
-    />
-  )
-}
-
-function McpClients() {
-  const [name, setName] = useState("")
-  const [scopes, setScopes] = useState<string[]>(["skills.read", "skills.run", "agent.chat", "devices.read"])
-  const [mode, setMode] = useState(NEW_TOKEN_MODE)
-  const offered = mcpScopes(mode)
-  const [token, setToken] = useState<string>()
-  const endpoint = `${location.origin}/mcp`
-  const now = useNow(60_000)
-  const tokens = useQuery("mcp-tokens", () => tokensList())
-  const caps = mcpScopes("lite").map((id) => ({ id, label: id, group: id.split(".")[0] ?? id }))
-  return (
-    <SettingsGroup title={t("agent.data.access.mcp")}>
-      <TokenList
-        {...kitProps.tokenList}
-        tokens={(tokens.data ?? [])
-          .filter((x) => !x.revoked && x.scopes.includes(MCP_SCOPE))
-          .map((x) => ({
-            id: x.id,
-            name: x.name,
-            capabilities: x.scopes.filter((c) => c !== MCP_SCOPE),
-            lastUsedAt: x.lastUsed ? x.lastUsed * 1000 : null,
-            expiresAt: null,
-          }))}
-        capabilities={caps}
-        now={now}
-        loading={tokens.loading && !tokens.data}
-        error={tokens.error ? t("app.error") : undefined}
-        onRetry={tokens.reload}
-        onRevoke={(id) => void attempt(() => tokensRevoke({ id }).then(tokens.reload))}
-        className="rounded-none border-0"
-      />
-      <SettingsRow label={t("agentp.mcp.endpoint")} description={t("agentp.mcp.endpointHint")}>
-        <span className="flex min-w-0 items-center gap-1.5">
-          <span className="truncate font-mono text-sm">{endpoint}</span>
-          <Copy value={endpoint} />
-        </span>
-      </SettingsRow>
-      <SettingsRow label={t("settings.access.mode.title")} description={modeHint(mode)}>
-        <SettingsSelect
-          label={t("settings.access.mode.title")}
-          value={mode}
-          options={tokenModes()}
-          onValueChange={(v) => setMode(modeOf(v))}
-        />
-      </SettingsRow>
-      <SettingsRow
-        label={t("agentp.mcp.scopes")}
-        description={mode === "lite" ? t("agentp.mcp.scopesHintLite") : t("agentp.mcp.scopesHint")}
-      >
-        <span className="flex min-w-0 flex-wrap justify-end gap-1.5">
-          {offered.map((s) => {
-            const on = scopes.includes(s)
-            return (
-              <button
-                key={s}
-                type="button"
-                aria-pressed={on}
-                onClick={() => setScopes(on ? scopes.filter((x) => x !== s) : [...scopes, s])}
-                className="rounded-full"
-              >
-                <Tag tone={on ? "primary" : undefined}>
-                  <span className="font-mono">{s}</span>
-                </Tag>
-              </button>
-            )
-          })}
-        </span>
-      </SettingsRow>
-      <SettingsRow label={t("agentp.mcp.newToken")}>
-        <form
-          className="flex min-w-0 items-center gap-2"
-          onSubmit={(e) => {
-            e.preventDefault()
-            void attempt(async () => {
-              const r = await tokensCreate({ name: name.trim(), mode, scopes: mcpTokenScopes(scopes, mode) })
-              setToken(r.token)
-              setName("")
-              tokens.reload()
-            })
-          }}
-        >
-          <Input
-            aria-label={t("agentp.mcp.tokenName")}
-            placeholder={t("agentp.mcp.tokenName")}
-            value={name}
-            maxLength={80}
-            required
-            onChange={(e) => setName(e.target.value)}
-          />
-          <Button type="submit" variant="primary" disabled={!name.trim() || mcpTokenScopes(scopes, mode).length < 2}>
-            <KeyRound aria-hidden />
-            {t("agentp.mcp.create")}
-          </Button>
-        </form>
-      </SettingsRow>
-      {token && (
-        <SettingsRow label={t("agentp.mcp.tokenOnce")}>
-          <span className="flex min-w-0 items-center gap-1.5">
-            <span className="min-w-0 font-mono text-sm [overflow-wrap:anywhere] select-text">{token}</span>
-            <Copy value={token} />
-          </span>
-        </SettingsRow>
       )}
-    </SettingsGroup>
-  )
-}
-
-function ConnectionsView({
-  list,
-  status,
-  onChanged,
-}: {
-  list: Query<ModelConnection[]>
-  status: AgentStatus | undefined
-  onChanged: () => void
-}) {
-  return (
-    <ScrollArea label={t("agent.connections.label")} className="h-full min-h-0">
-      <div className="grid min-w-0 gap-3.5 px-4.5 py-4">
-        <p className="max-w-[64ch] text-sm leading-normal text-muted-foreground">{t("agentp.connections.intro")}</p>
-        {list.error && !list.data ? (
-          <LoadError {...kitProps.loadError} onRetry={list.reload} />
-        ) : (
-          <Connections list={list} status={status} onChanged={onChanged} />
+      <div className="grid gap-1.5 px-4.5 pb-3.5">
+        {view.data ? <ChatRequests items={view.data.pending} onDone={view.reload} /> : null}
+        {error && (
+          <p role="alert" className="text-sm text-danger">
+            {error}
+          </p>
         )}
-        {list.data ? <ModelRoles connections={list.data} onChanged={onChanged} /> : null}
-        <McpClients />
-        <McpServers />
-      </div>
-    </ScrollArea>
-  )
-}
-
-function SettingControl({ s, onSaved }: { s: Setting; onSaved: () => void }) {
-  const [draft, setDraft] = useState(s.secret ? "" : s.value)
-  const [error, setError] = useState<string>()
-  const put = (value: string) => {
-    setError(undefined)
-    settingsPut({ key: s.key }, { value })
-      .then(onSaved)
-      .catch((err: unknown) => setError(errorText(err)))
-  }
-  const label = tOr(`agentp.setting.${s.key}`, s.key)
-  let control
-  if (s.kind === "bool") {
-    control = <Switch aria-label={label} checked={s.value === "true"} onCheckedChange={(v) => put(String(v))} />
-  } else if (s.kind === "enum") {
-    control = (
-      <Select value={s.value} onValueChange={put}>
-        <SelectTrigger aria-label={label} className="w-48" />
-        <SelectContent>
-          {(s.options ?? []).map((o) => (
-            <SelectItem key={o} value={o}>
-              {tOr(`agentp.option.${o}`, o)}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    )
-  } else {
-    const valid = s.kind !== "int" || parseBudget(draft) !== undefined
-    control = (
-      <form
-        className="flex min-w-0 items-center gap-2"
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (valid) put(draft.trim())
-        }}
-      >
-        <Input
-          aria-label={label}
-          type={s.secret ? "password" : "text"}
-          inputMode={s.kind === "int" ? "numeric" : undefined}
-          autoComplete="off"
-          placeholder={s.secret && s.isSet ? t("agentp.secretSet") : undefined}
-          value={draft}
-          maxLength={2000}
-          onChange={(e) => setDraft(e.target.value)}
-          className="w-56"
+        {canSend ? (
+          <ChatVoice
+            onDraft={state.dictate}
+            onSend={(text) => {
+              if (!live) state.send(text)
+            }}
+            onStop={live ? state.stop : undefined}
+          />
+        ) : null}
+        <ChatComposer
+          {...kitProps.chatComposer}
+          value={state.draft}
+          onValueChange={state.setDraft}
+          placeholder={t("agent.chats.placeholder")}
+          context={
+            <PickChip
+              label={t("agent.inspector.chat.agent")}
+              icon={<Bot aria-hidden />}
+              text={conn?.name ?? t("agentp.chat.noModel")}
+              value={conn?.id ?? ""}
+              options={connections.map((c) => [c.id, c.name] as const)}
+              disabled={live || !chat || connections.length === 0}
+              onPick={state.pick}
+            />
+          }
+          onSend={state.send}
+          running={live}
+          onStop={chat ? state.stop : undefined}
+          disabled={!canSend}
+          busyReason={
+            byClient
+              ? t("agentp.chat.clientOnly", { name: chat.client ?? "" })
+              : ready
+                ? undefined
+                : t("agentp.chat.notReady")
+          }
         />
-        <Button type="submit" size="sm" disabled={!valid || (!s.secret && draft === s.value) || (s.secret && !draft)}>
-          {t("common.action.save")}
-        </Button>
-      </form>
-    )
-  }
-  return (
-    <SettingsRow label={label} description={error ?? tIf(`agentp.settingHint.${s.key}`)}>
-      {control}
-    </SettingsRow>
-  )
-}
-
-const GROUPS: readonly { title: MessageKey; keys: readonly string[] }[] = [
-  {
-    title: "agentp.group.model",
-    keys: ["agent.enabled", "agent.consent"],
-  },
-  {
-    title: "agentp.group.may",
-    keys: ["agent.httpFetch", "agent.httpAllow", "agent.httpDeny", "mcp.enabled"],
-  },
-  { title: "agentp.group.packages", keys: ["npm.registry"] },
-  { title: "agent.budget.title", keys: ["agent.dailyTokenBudget"] },
-]
-
-function SettingsView({ status, onSaved }: { status: AgentStatus | undefined; onSaved: () => void }) {
-  const q = useQuery("agent-settings", () => settingsList())
-  const map = settingMap(q.data)
-  const saved = () => {
-    q.reload()
-    onSaved()
-  }
-  if (q.error && !q.data) return <LoadError {...kitProps.loadError} onRetry={q.reload} />
-  return (
-    <ScrollArea label={t("agentp.settings")} className="h-full min-h-0">
-      <div className="grid max-w-180 min-w-0 gap-5 px-4.5 py-4">
-        <PromptRules setting={map.get("agent.rules")} status={status} onSaved={saved} />
-        <AgentPolicy settings={map} status={status} onSaved={saved} />
-        {GROUPS.map((g) => (
-          <SettingsGroup key={g.title} title={t(g.title)}>
-            {g.keys.map((k) => {
-              const s = map.get(k)
-              return s ? <SettingControl key={`${k}:${s.value}`} s={s} onSaved={saved} /> : null
-            })}
-          </SettingsGroup>
-        ))}
-        <p className="text-xs text-muted-foreground">{t("agentp.consentNote")}</p>
       </div>
-    </ScrollArea>
+    </div>
   )
-}
-
-function askedTab(asked: string | null): AgentTab | undefined {
-  return asked === "settings" ? "set" : asked === "connections" ? "conn" : undefined
 }
 
 export default function AgentPage({ match }: RouteProps) {
-  const asked = match.query.get("tab")
-  const [seen, setSeen] = useState(asked)
-  const [tab, setTab] = useState<AgentTab>(askedTab(asked) ?? "chats")
-  if (asked !== seen) {
-    setSeen(asked)
-    const next = askedTab(asked)
-    if (next) setTab(next)
-  }
+  const id = match.params.id ?? ""
+  return <ChatPage key={id} id={id} />
+}
+
+function ChatPage({ id }: { id: string }) {
   const [error, setError] = useState<string>()
   const status = useQuery("agent-status", () => agentStatus(), 10_000)
-  const connections = useQuery("agent-connections", () => agentConnections(), tab === "conn" ? 5000 : 30_000)
+  const connections = useQuery("agent-connections", () => agentConnections(), 30_000)
   const device = useQuery("agent-device", () => deviceGet(), 10_000)
-  const chats = useChats(match.params.id, promptOf(match.query), tab === "chats", status.data, setError)
-  const chat = chats.view.data?.chat
-  const toolCalls = chats.view.data?.items.filter((i) => i.role === "tool").length ?? 0
+  const state = useChat(id, setError)
+  const chat = state.chat
+  const view = state.view.data
   const s = status.data
-  const problem =
-    s &&
-    problemOf(
-      s,
-      connections.data?.find((c) => c.default),
-    )
-  const toConnections = problem === "key" || problem === "external" || problem === "other"
-  const reload = () => {
-    status.reload()
-    connections.reload()
-  }
   return (
     <PageShell
-      section="agent"
-      title={t("agentp.title")}
-      tabs={
-        <SegmentedControl aria-label={t("agentp.view")} value={tab} onValueChange={(v) => setTab(v as AgentTab)}>
-          <SegmentedControlItem value="chats">{t("agent.chats.title")}</SegmentedControlItem>
-          <SegmentedControlItem value="conn">{t("agent.connections.label")}</SegmentedControlItem>
-          <SegmentedControlItem value="set">{t("agentp.settings")}</SegmentedControlItem>
-        </SegmentedControl>
-      }
+      section="tasks"
+      pageKey={`chat:${id}`}
+      title={chat ? chat.title : t("agentp.title")}
+      onBack={() => navigate(taskPath(undefined))}
       inspector={
-        tab === "chats" && chat ? (
+        chat ? (
           <ChatInspector
             chat={chat}
-            toolCalls={toolCalls}
+            toolCalls={view?.items.filter((i) => i.role === "tool").length ?? 0}
             agent={chatPick(connections.data, chat.connection)?.name ?? t("agentp.chat.noModel")}
             screen={device.data}
-            display={chats.view.data?.display ?? 0}
-            onStop={() => chats.act(agentChatCancel({ id: chat.id }))}
+            display={view?.display ?? 0}
+            onStop={state.stop}
           />
         ) : undefined
       }
-      inspectorLabel={tab === "chats" ? t("agent.inspector.chat.title") : undefined}
+      inspectorLabel={t("agent.inspector.chat.title")}
       status={
         s
           ? t("agentp.status", {
@@ -783,32 +379,18 @@ export default function AgentPage({ match }: RouteProps) {
           : undefined
       }
       actions={
-        tab === "chats" && chat ? (
-          <ConfirmDelete
-            key={chat.id}
-            icon
-            question={t("agent.chats.deleteQuestion")}
-            onConfirm={() => chats.remove(chat.id)}
-          />
-        ) : undefined
+        <>
+          {chat && <ConfirmDelete icon question={t("agent.chats.deleteQuestion")} onConfirm={() => state.remove()} />}
+          <IconButton label={t("agent.chats.new")} onClick={() => navigate(agentPath(""))}>
+            <Plus aria-hidden />
+          </IconButton>
+        </>
       }
     >
-      {tab === "chats" ? (
-        <div className="flex h-full min-h-0 flex-col">
-          <ProblemNote
-            status={s}
-            connections={connections.data ?? []}
-            onFix={() => setTab(toConnections ? "conn" : "set")}
-          />
-          <div className="min-h-0 flex-1">
-            <Chats chats={chats} error={error} connections={connections.data ?? []} />
-          </div>
-        </div>
-      ) : tab === "conn" ? (
-        <ConnectionsView list={connections} status={s} onChanged={reload} />
-      ) : (
-        <SettingsView status={s} onSaved={status.reload} />
-      )}
+      <div className="flex h-full min-h-0 flex-col">
+        <ProblemNote status={s} connections={connections.data ?? []} className="mx-4.5 mt-3" />
+        <ChatPane id={id} state={state} ready={s?.ready ?? false} error={error} connections={connections.data ?? []} />
+      </div>
     </PageShell>
   )
 }

@@ -17,6 +17,8 @@ export interface HeaderTabs {
 
 export interface PageShellProps {
   section: SectionId
+  /** Tells pages of one section apart, so that each gets the focus when it opens. */
+  pageKey?: string
   title?: ReactNode
   /** Tabs as data fold into a menu when the line is narrow; anything else stands in a row of its own when it does not fit. */
   tabs?: HeaderTabs | ReactNode
@@ -43,6 +45,7 @@ export function asActions(actions: PageShellProps["actions"]): readonly PageActi
 /** A page inside the shell: its header and inspector go to the shell's places, its content stays where it is. */
 export function PageShell({
   section,
+  pageKey = section,
   title,
   tabs,
   actions,
@@ -72,7 +75,7 @@ export function PageShell({
   const header = (
     <PageHeader
       {...kitProps.pageHeader}
-      pageKey={section}
+      pageKey={pageKey}
       title={title ?? name}
       onBack={onBack}
       status={status}

@@ -130,10 +130,6 @@ async function start(id: SectionId, go: Go) {
   if (id === "inbox") {
     await go(await until(() => one('[data-slot="inbox-button"]', place()), "the bell"))
     await go(await until(() => named(t("shell.inbox.seeAll"), "button"), "See all"))
-  } else if (id === "agent") {
-    await go(await until(() => named(t("ui.taskGroup.newLabel"), "button, a", place()), "a new task"))
-    await until(() => location.pathname === "/agent/new", "a new chat")
-    return
   } else if (placement === "develop") {
     if (go === byKey) {
       named(t("ui.modeSwitch.everydayLabel"), '[role="radio"]', place())?.focus()
@@ -265,7 +261,7 @@ test("the tasks are chats and runs with their state, and a failed read is said",
   status.tasksFailed = true
   await open("/")
   const links = [...place().querySelectorAll<HTMLElement>("a[data-state]")]
-  expect(links.map((a) => a.getAttribute("href"))).toEqual(["/agent/chat_1", "/skills/plants?run=run_1"])
+  expect(links.map((a) => a.getAttribute("href"))).toEqual(["/agent/chat_1", "/tasks/run_1"])
   expect(links[1]?.textContent).toContain(t("ui.taskLink.failedLabel"))
   expect(one('[role="alert"]', place())?.textContent).toBe(t("shell.tasks.failed"))
 })

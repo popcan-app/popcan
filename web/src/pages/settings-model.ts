@@ -186,3 +186,10 @@ export const SETTINGS_TABS = [
   "about",
 ] as const
 export type SettingsTab = (typeof SETTINGS_TABS)[number]
+
+export const AGENT_PARTS = ["connections", "models", "policy", "rules", "servers", "clients"] as const
+export type AgentPart = (typeof AGENT_PARTS)[number]
+
+export const agentPartPath = (part?: AgentPart): string => (part ? `/settings/agents/${part}` : "/settings/agents")
+
+export const agentPartOf = (param: string | undefined): AgentPart | undefined => AGENT_PARTS.find((p) => p === param)

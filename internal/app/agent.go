@@ -600,7 +600,7 @@ func (a *App) mcpSignInNotice(ctx context.Context, server string, more bool) {
 	}
 	_, _ = a.Surfaces.Inbox.Post(ctx, inbox.Message{
 		Kind: inbox.KindInfo, Source: "system", Sender: "MCP servers", SenderKey: "system:mcp-servers",
-		Title: title, Body: body + " Open Agent, Connections, MCP servers and sign in there.",
+		Title: title, Body: body + " Open Settings, Agents, MCP servers and sign in there.",
 	})
 }
 

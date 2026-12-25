@@ -4,11 +4,15 @@ import type {
   DeviceAndroidProfile,
   Filter,
   Input as TaskInput,
+  RecentItem,
+  RecentPage,
+  Skill,
   SkillRun,
   Task,
   UsageReport,
 } from "../api/api.gen"
 import { locale, type MessageKey, t } from "../i18n"
+import { chatPath } from "./agent-model"
 import { limitsOf, type LimitsDraft } from "./send-limits-model"
 
 const num = (s: string, lo: number, hi: number): number | undefined => {
@@ -462,6 +466,19 @@ export function budgetOf(
   return out
 }
 
+/** The offset of this browser, until the server says its own. */
+export const browserOffset = -new Date().getTimezoneOffset()
+
+/** A function that gets an event cannot run without one. */
+export const byHand = (task: Pick<Task, "kind" | "hook">): boolean => !(task.kind === "script" && task.hook)
+
+export function approvedRefs(skills: readonly Skill[] | undefined): string[] {
+  const out: string[] = []
+  for (const s of skills ?? [])
+    for (const f of s.functions) if (f.status === "approved" && !f.view) out.push(`${s.slug}#${f.name}`)
+  return out
+}
+
 const TASK_ID = /^[A-Za-z0-9_-]{1,40}$/
 
 export function taskPath(id: string | undefined): string {
@@ -470,6 +487,58 @@ export function taskPath(id: string | undefined): string {
 
 export function taskRoute(param: string | undefined): string | undefined {
   return param && TASK_ID.test(param) ? param : undefined
+}
+
+const RUN_ID = /^run_[A-Za-z0-9_-]{1,40}$/
+
+export const runPath = (id: string): string => `/tasks/${encodeURIComponent(id)}`
+
+/** The run an address of the Tasks page names; anything else there is a task. */
+export function runRoute(param: string | undefined): string | undefined {
+  return param && RUN_ID.test(param) ? param : undefined
+}
+
+export const recentPath = (item: Pick<RecentItem, "kind" | "id">): string =>
+  item.kind === "chat" ? chatPath(item.id) : runPath(item.id)
+
+export interface RecentList {
+  items: readonly RecentItem[]
+  /** Where the next part starts; undefined at the end */
+  next?: string
+  /** Whether more than the first part was read, so its end is no longer the end of the list */
+  grown?: boolean
+}
+
+const newestFirst = (a: RecentItem, b: RecentItem) => b.at - a.at || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)
+
+/** The list after its newest part was read again. What that part covers is taken from it, and what lies after it stays. */
+export function withNewest(list: RecentList | undefined, page: RecentPage): RecentList {
+  const last = page.items.at(-1)
+  const there = new Set(page.items.map((i) => i.id))
+  // Without a common row there may be others between the two.
+  if (!list || !last || !page.next || !list.items.some((i) => there.has(i.id)))
+    return { items: page.items, next: page.next }
+  const after = list.items.filter((i) => !there.has(i.id) && newestFirst(last, i) < 0)
+  return { items: [...page.items, ...after], next: list.grown ? list.next : page.next, grown: list.grown }
+}
+
+export function withOlder(list: RecentList, page: RecentPage): RecentList {
+  const there = new Set(list.items.map((i) => i.id))
+  const items = [...list.items, ...page.items.filter((i) => !there.has(i.id))].toSorted(newestFirst)
+  return { items, next: page.next, grown: true }
+}
+
+/** The name of a row: the task that started it, or the chat's title or the function. */
+export function recentTitle(item: RecentItem, tasks: readonly Pick<Task, "id" | "name">[]): string {
+  const task = item.taskId ? tasks.find((x) => x.id === item.taskId) : undefined
+  return task?.name || item.title
+}
+
+/** What stands under the name of a row beside its state. */
+export function recentDetail(item: RecentItem, title: string): string[] {
+  return [item.title === title ? "" : item.title, item.by ?? "", item.event ? hookLabel(item.event) : ""].filter(
+    Boolean,
+  )
 }
 
 export function madeBy(task: Pick<Task, "agent" | "agentLabel">): string | undefined {

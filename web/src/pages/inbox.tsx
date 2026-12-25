@@ -333,7 +333,7 @@ function Detail({
             </Button>
           ) : null}
           {item.chat ? (
-            <Button onClick={() => navigate(chatPath(item.chat))}>
+            <Button onClick={() => navigate(chatPath(item.chat ?? ""))}>
               <MessageSquare aria-hidden />
               {t("inbox.openChat")}
             </Button>

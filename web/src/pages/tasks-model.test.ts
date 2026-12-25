@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test"
 import { toCron } from "@popcan/ui"
-import type { SkillRun, Task, UsageRow } from "../api/api.gen"
+import type { RecentItem, SkillRun, Task, UsageRow } from "../api/api.gen"
 import {
   budgetOf,
+  byHand,
   describeHook,
   describeSchedule,
   describeStart,
@@ -16,8 +17,12 @@ import {
   madeBy,
   parseParams,
   profileLabel,
+  recentDetail,
+  recentPath,
+  recentTitle,
   rowSchedule,
   runOfSkill,
+  runRoute,
   scheduleOf,
   sourceOf,
   startOf,
@@ -26,8 +31,11 @@ import {
   statusNote,
   taskStatus,
   took,
+  withNewest,
+  withOlder,
   zoneLabel,
   editedTask,
+  type RecentList,
 } from "./tasks-model"
 
 test("fromCron recognises the shapes the editor writes", () => {
@@ -213,6 +221,68 @@ test("a task route selects only a well-formed id", () => {
   expect(taskRoute("../x")).toBeUndefined()
   expect(taskRoute("x".repeat(41))).toBeUndefined()
   expect(taskRoute(undefined)).toBeUndefined()
+})
+
+const item = (id: string, at: number, more: Partial<RecentItem> = {}): RecentItem => ({
+  kind: id.startsWith("chat") ? "chat" : "run",
+  id,
+  at,
+  title: id,
+  state: "done",
+  ...more,
+})
+const idsOf = (l: RecentList) => l.items.map((i) => i.id)
+
+test("a row of the one list opens the chat or the run, and a run's address is no task's", () => {
+  expect(recentPath(item("chat_a", 1))).toBe("/agent/chat_a")
+  expect(recentPath(item("run_a", 1))).toBe("/tasks/run_a")
+  expect(runRoute("run_a")).toBe("run_a")
+  expect(runRoute("task_a")).toBeUndefined()
+  expect(runRoute(undefined)).toBeUndefined()
+})
+
+test("the newest part read again updates, adds and removes, and what lies after it stays", () => {
+  let list = withNewest(undefined, { items: [item("run_4", 4), item("run_3", 3)], next: "3.run_3" })
+  list = withOlder(list, { items: [item("run_2", 2), item("run_1", 1)] })
+  expect([idsOf(list), list.next]).toEqual([["run_4", "run_3", "run_2", "run_1"], undefined])
+  list = withNewest(list, { items: [item("chat_a", 9), item("run_4", 4, { state: "failed" })], next: "4.run_4" })
+  expect(idsOf(list)).toEqual(["chat_a", "run_4", "run_3", "run_2", "run_1"])
+  expect(list.items[1]?.state).toBe("failed")
+  expect(list.next).toBeUndefined()
+  list = withNewest(list, { items: [item("run_4", 4), item("run_2", 2)], next: "2.run_2" })
+  expect(idsOf(list)).toEqual(["run_4", "run_2", "run_1"])
+  expect(idsOf(withNewest(list, { items: [item("run_4", 4)] }))).toEqual(["run_4"])
+})
+
+test("a newest part with no row in common starts the list again, so nothing between is left out", () => {
+  const list = withOlder({ items: [item("run_2", 2)], next: "2.run_2" }, { items: [item("run_1", 1)] })
+  const got = withNewest(list, { items: [item("run_9", 9)], next: "9.run_9" })
+  expect([idsOf(got), got.next]).toEqual([["run_9"], "9.run_9"])
+})
+
+test("a row that moved between two parts shows once", () => {
+  const list = withOlder(
+    { items: [item("chat_a", 5), item("run_4", 4)], next: "4.run_4" },
+    { items: [item("chat_a", 3), item("run_1", 1)], next: "1.run_1" },
+  )
+  expect(idsOf(list)).toEqual(["chat_a", "run_4", "run_1"])
+  expect(list.items[0]?.at).toBe(5)
+  expect(list.next).toBe("1.run_1")
+})
+
+test("a row is named after its task, and says what ran and who started it", () => {
+  const run = item("run_a", 1, { title: "shop#check", taskId: "t1", by: "You", event: "sms" })
+  expect(recentTitle(run, [{ id: "t1", name: "Check the shop" }])).toBe("Check the shop")
+  expect(recentTitle(run, [])).toBe("shop#check")
+  expect(recentDetail(run, "Check the shop")).toEqual(["shop#check", "You", "SMS"])
+  expect(recentDetail(run, "shop#check")).toEqual(["You", "SMS"])
+})
+
+test("a function that waits for an event is not run by hand", () => {
+  const hook = { on: "sms" as const }
+  expect(byHand({ kind: "script", hook })).toBe(false)
+  expect(byHand({ kind: "agent", hook })).toBe(true)
+  expect(byHand({ kind: "script" })).toBe(true)
 })
 
 test("tasks an agent made name it", () => {

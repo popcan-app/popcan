@@ -45,7 +45,6 @@ export type SectionId =
   | "vault"
   | "data"
   | "agentdata"
-  | "agent"
   | "tasks"
   | "skills"
   | "usage"
@@ -98,7 +97,6 @@ export const SECTIONS: readonly Section[] = [
   { id: "files", path: "/files", icon: Folder, placement: "yours", pinned: true },
   { id: "vault", path: "/stash", icon: KeyRound, placement: "yours", pinned: true },
   { id: "pages", path: "/pages", icon: PanelsTopLeft, placement: "yours" },
-  { id: "agent", path: "/agent", icon: Bot, placement: "tasks" },
   { id: "tasks", path: "/tasks", icon: ListChecks, placement: "tasks" },
   { id: "skills", path: "/skills", icon: Code, placement: "develop" },
   { id: "agentdata", path: "/agent-data", icon: Bot, placement: "develop" },

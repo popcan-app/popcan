@@ -453,7 +453,7 @@ function Summary() {
       value: String(status?.agents ?? 0),
       caption: t("home.summary.agents.caption"),
       accent: "agent" as const,
-      to: "/agent",
+      to: "/tasks",
     },
     {
       id: "inbox" as const,

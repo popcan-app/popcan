@@ -16,46 +16,47 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default | /agent | agent-chats, agent-chat-get, agent-status | done |
-| story: Connections | /agent | agent-connections, agent-connection-create, agent-connection-test, tokens-create, tokens-list | done |
-| story: SigningIn | /agent | agent-sign-in, agent-connections | done |
-| story: Settings | /agent | agent-status, settings-list, settings-put, settings-reset | done |
-| control: Button.onClick | /agent | agent-chat-cancel, tokens-create | done |
-| control: Button.onClick: Disconnect | /agent | agent-connection-delete | done |
-| control: Button.onClick: Make default | /agent | agent-connection-default | done |
-| control: Button.onClick: Reset | /agent | settings-reset | done |
-| control: Button.onClick: Set up | /agent | agent-connection-create | done |
-| control: Button.onClick: Sign in | /agent | agent-sign-in | done |
-| control: Button.onClick: Test | /agent | agent-connection-test | done |
-| control: ChatComposer.onSend | /agent | agent-chat-create, agent-chat-send | done |
-| control: Chip.onClick | /agent | agent-chat-update, agent-connections, device-get | done |
-| control: DeviceCode.onCancel | /agent | agent-sign-in-cancel | done |
-| control: DeviceCode.onCopy | /agent | client | done |
-| control: IconButton.onClick: New chat | /agent | client | done |
-| control: SegmentedControl.onValueChange: Agent view | /agent | client | done |
-| control: SegmentedControl.onValueChange: Ask me | /agent | settings-put | done |
-| control: SourceListItem.onClick | /agent | agent-chat-get | done |
-| control: Switch.onCheckedChange | /agent | settings-put | done |
-| control: Textarea.onChange | /agent | settings-put | done |
-| control: TokenList.onRevoke: MCP clients | /agent | tokens-list, tokens-revoke | done |
+| story: Default | /agent/:id | agent-chat-get, agent-status | done |
+| story: Connections | /settings/agents/:part | agent-connections, agent-connection-create, agent-connection-test, tokens-create, tokens-list | done |
+| story: SigningIn | /settings/agents/:part | agent-sign-in, agent-connections | done |
+| story: Settings | /settings/agents/:part | agent-status, settings-list, settings-put, settings-reset | done |
+| control: Button.onClick | /settings/agents/:part | agent-chat-cancel, tokens-create | done |
+| control: Button.onClick: Disconnect | /settings/agents/:part | agent-connection-delete | done |
+| control: Button.onClick: Make default | /settings/agents/:part | agent-connection-default | done |
+| control: Button.onClick: Reset | /settings/agents/:part | settings-reset | done |
+| control: Button.onClick: Set up | /settings/agents/:part | agent-connection-create | done |
+| control: Button.onClick: Sign in | /settings/agents/:part | agent-sign-in | done |
+| control: Button.onClick: Test | /settings/agents/:part | agent-connection-test | done |
+| control: ChatComposer.onSend | /agent/:id | agent-chat-create, agent-chat-send | done |
+| control: Chip.onClick | /agent/:id | agent-chat-update, agent-connections, device-get | done |
+| control: DeviceCode.onCancel | /settings/agents/:part | agent-sign-in-cancel | done |
+| control: DeviceCode.onCopy | /settings/agents/:part | client | done |
+| control: IconButton.onClick: New chat | /agent/:id | client | done |
+| control: SegmentedControl.onValueChange: Agent view | /settings/agents/:part | client | done |
+| control: SegmentedControl.onValueChange: Ask me | /settings/agents/:part | settings-put | done |
+| control: SourceListItem.onClick | /tasks | tasks-recent, agent-chat-get | done |
+| control: Switch.onCheckedChange | /settings/agents/:part | settings-put | done |
+| control: Textarea.onChange | /settings/agents/:part | settings-put | done |
+| control: TokenList.onRevoke: MCP clients | /settings/agents/:part | tokens-list, tokens-revoke | done |
 | panel: Approvals, questions and skill change cards of a chat under its thread (not in the design) | /agent/:id | agent-chat-get, inbox-decide, inbox-answer | done |
 | panel: Sign-ins agents ask for, answered under the chat (not in the design, DECISIONS 138) | /agent/:id | agent-chat-get, signin-get, signin-answer | done |
 | panel: Questions with a form, confirmations and payments, answered under the chat (not in the design, DECISIONS 139) | /agent/:id | agent-chat-get, inbox-get, inbox-answer, inbox-decide | done |
-| panel: Approvals: automatic, payments and their limits, block (not in the design, DECISIONS 139) | /agent | settings-list, settings-put | done |
-| panel: SMS and mail limits per day, week and month with what is used, linked from the mail and SMS settings (not in the design, DECISIONS 148) | /agent | settings-list, settings-put, send-limits | done |
+| panel: Approvals: automatic, payments and their limits, block (not in the design, DECISIONS 139) | /settings/agents/:part | settings-list, settings-put | done |
+| panel: SMS and mail limits per day, week and month with what is used, linked from the mail and SMS settings (not in the design, DECISIONS 148) | /settings/agents/:part | settings-list, settings-put, send-limits | done |
 | panel: Live, read-only screen of the phone beside the chat; a click opens the phone (not in the design) | /agent/:id | agent-chat-get, device-get | done |
 | panel: Cards of tools under their call, a widget draft with Save and a switch between web, iPhone and Android sizes (not in the design, DECISIONS 137, 140) | /agent/:id | agent-chat-get, agent-chat-card | done |
 | panel: Cards of a run with its steps, last picture and Stop, of Wallet items and of a skill's changes (not in the design, DECISIONS 144) | /agent/:id | agent-chat-get, agent-chat-card, agent-chat-card-read | done |
 | panel: Live widget and page cards in a chat, read again while open and pressed with the owner's session; tables, questions and captures link to Pages (not in the design, DECISIONS 212) | /agent/:id | agent-chat-get, widgets-render, widgets-tap, pages-get, pages-tap | done |
 | panel: Chats API clients open with agent_chat: who opened it, read-only, Stop (not in the design, DECISIONS 145) | /agent/:id | agent-chats, agent-chat-get, agent-chat-cancel | done |
-| panel: Mode and scopes of a new MCP client (not in the design, DECISIONS 145) | /agent | tokens-create, tokens-list | done |
+| panel: Mode and scopes of a new MCP client (not in the design, DECISIONS 145) | /settings/agents/:part | tokens-create, tokens-list | done |
 | panel: Tool output under each tool call of the history (not in the design) | /agent/:id | agent-chat-get | done |
 | panel: Answers of the built-in agent while they are written (not in the design, DECISIONS 284) | /agent/:id | agent-chat-get | done |
 | panel: Agent tools keep device work for the whole turn, display-pixel screenshots and crops, scroll by swipe, ordered UI tree (not in the design, DECISIONS 103) | /agent/:id | agent-chat-get | done |
-| panel: External agents: set up, sign in, version, hosts and notes, model, remove (not in the design, DECISIONS 152) | /agent | agent-externals, agent-external-add, agent-sign-in, agent-sign-in-finish, agent-sign-in-cancel, agent-connection-update, agent-connection-reinstall, agent-connection-delete | done |
-| panel: Models by role: connection, model, where the data goes, consent for skills (not in the design) | /agent | model-roles, model-role-set, model-role-clear, settings-put | done |
-| panel: MCP servers of the owner for chats: add with a token in Stash, switch, who may use it, check now, remove, and per tool use, ask before each call, changes things and allow a new or changed tool (not in the design, DECISIONS 195) | /agent | mcp-servers, mcp-server-add, mcp-server-update, mcp-server-delete, mcp-server-check, mcp-server-tool | done |
-| panel: OAuth sign-in to an MCP server: sign in at the provider and come back, sign in again when it was refused or a tool wants more rights, a client ID of the owner (not in the design, DECISIONS 233) | /agent | mcp-server-sign-in, mcp-server-sign-in-finish, mcp-server-client | done |
+| panel: External agents: set up, sign in, version, hosts and notes, model, remove (not in the design, DECISIONS 152) | /settings/agents/:part | agent-externals, agent-external-add, agent-sign-in, agent-sign-in-finish, agent-sign-in-cancel, agent-connection-update, agent-connection-reinstall, agent-connection-delete | done |
+| panel: The agent's switches, budget and what keeps it from running, with links to each part (DECISIONS 327) | /settings/:tab | agent-status, settings-list, settings-put | done |
+| panel: Models by role: connection, model, where the data goes, consent for skills (not in the design) | /settings/agents/:part | model-roles, model-role-set, model-role-clear, settings-put | done |
+| panel: MCP servers of the owner for chats: add with a token in Stash, switch, who may use it, check now, remove, and per tool use, ask before each call, changes things and allow a new or changed tool (not in the design, DECISIONS 195) | /settings/agents/:part | mcp-servers, mcp-server-add, mcp-server-update, mcp-server-delete, mcp-server-check, mcp-server-tool | done |
+| panel: OAuth sign-in to an MCP server: sign in at the provider and come back, sign in again when it was refused or a tool wants more rights, a client ID of the owner (not in the design, DECISIONS 233) | /settings/agents/:part | mcp-server-sign-in, mcp-server-sign-in-finish, mcp-server-client | done |
 
 ## Pages/Agent data
 
@@ -817,22 +818,24 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default | /tasks | tasks-list, tasks-zone, tasks-update, runs-list, agent-chats, skills-list, usage-get | done |
-| story: FailedScript | /tasks | runs-list, runs-cancel | done |
+| story: Default | /tasks | tasks-list, tasks-recent, shell-status, skills-list | done |
+| story: FailedScript | /tasks/:id | runs-list, runs-cancel | done |
 | story: NewTask | /tasks | tasks-create | done |
 | story: NoTasks | /tasks | tasks-list | done |
-| control: Button.onClick | /tasks | tasks-run, tasks-delete, tasks-update | done |
+| control: Button.onClick | /tasks/:id | tasks-run, tasks-delete, tasks-update | done |
 | control: Button.onClick: Cancel | /tasks | client | done |
 | control: Button.onClick: Create | /tasks | tasks-create | done |
 | control: Dialog.onOpenChange | /tasks | client | done |
 | control: NewTaskDialog.onOpenChange | /tasks | client | done |
-| control: RunsTable.onOpen | /tasks | runs-list, agent-chats | done |
-| control: ScheduleEditor.onValueChange | /tasks | tasks-update | done |
+| control: RunsTable.onOpen | /tasks/:id | runs-list, agent-chats | done |
+| control: ScheduleEditor.onValueChange | /tasks/:id | tasks-update | done |
 | control: SegmentedControl.onValueChange: Filter tasks | /tasks | client | done |
 | control: TaskRow.onClick | /tasks | tasks-list | done |
-| control: TextButton.onClick | /tasks | runs-list, agent-chats | done |
+| control: TextButton.onClick | /tasks/:id | runs-list, agent-chats | done |
 | panel: A task's own SMS and mail limits, set in the editor or when the task is made, and the request one of them waits for (not in the design, DECISIONS 148) | /tasks/:id | tasks-create, tasks-update, send-limits | done |
 | panel: A task opened by its address, from the Inbox (not in the design) | /tasks/:id | tasks-list | done |
+| panel: One list of agent chats and skill runs, newest first and in parts, with the queue above it (DECISIONS 327) | /tasks | tasks-recent, shell-status | done |
+| panel: A run on a page of its own: steps, log, result, what started it, watch, stop and run again (DECISIONS 327) | /tasks/:id | runs-get, runs-cancel, tasks-run, tasks-list | done |
 | panel: A run that waits for a sign-in, and that it went on as a new run (not in the design, DECISIONS 138) | /tasks/:id | runs-list, runs-cancel | done |
 | panel: Tasks an agent scheduled name it in the list and the detail (not in the design) | /tasks/:id | tasks-list | done |
 | panel: The editor of an agent's task says which changes make it yours (not in the design) | /tasks/:id | tasks-update | done |

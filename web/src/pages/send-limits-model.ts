@@ -8,7 +8,7 @@ export type Channel = (typeof CHANNELS)[number]
 export type Period = (typeof PERIODS)[number]
 
 export const MAX_SEND_LIMIT = 100_000
-export const limitsPath = "/agent?tab=settings"
+export const limitsPath = "/settings/agents/policy"
 
 /** Empty is no limit, 0 always asks. undefined is not a limit at all. */
 export function parseSendLimit(text: string): string | undefined {
