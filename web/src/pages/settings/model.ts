@@ -2,6 +2,7 @@ import type {
   AdminToken,
   CleanupItem as ApiCleanupItem,
   StoragePart,
+  StorageUsage,
   TokensCreateRequest,
   Webhook,
 } from "../../api/api.gen"
@@ -10,40 +11,21 @@ export const MCP_SCOPE = "mcp.use"
 export const MAX_HOSTS = 100
 export const TOKEN_DAYS = [7, 30, 90] as const
 
-export type Tone = "primary" | "agent" | "ok" | "warn" | "danger" | "muted"
-
-export interface Part {
-  id: string
-  bytes: number
-  tone: Tone
+export function storageParts(parts: readonly StoragePart[]): StoragePart[] {
+  return parts.filter((p) => p.bytes > 0).toSorted((a, b) => b.bytes - a.bytes)
 }
 
-const PART_TONES: Record<string, Tone> = {
-  database: "primary",
-  artifacts: "danger",
-  backups: "ok",
-  skills: "agent",
-  agentdata: "agent",
-  calls: "warn",
-  traces: "warn",
-  other: "muted",
+/** What fills the disk beside the parts Popcan counts. */
+export function restOfDisk(u: Pick<StorageUsage, "diskTotal" | "diskFree" | "parts">): number {
+  return Math.max(0, u.diskTotal - u.diskFree - u.parts.reduce((sum, p) => sum + p.bytes, 0))
 }
 
-export function storageParts(parts: readonly StoragePart[]): Part[] {
-  return parts.filter((p) => p.bytes > 0).map((p) => ({ id: p.id, bytes: p.bytes, tone: PART_TONES[p.id] ?? "muted" }))
-}
+export const diskFull = (u: Pick<StorageUsage, "diskTotal" | "diskFree" | "threshold">): boolean =>
+  usedPercent(u.diskTotal, u.diskFree) >= u.threshold
 
 export function usedPercent(total: number, free: number): number {
   if (total <= 0 || free < 0 || free > total) return 0
   return Math.round(((total - free) * 100) / total)
-}
-
-export type CleanupKind = "snapshots" | "logs" | "caches" | "artifacts" | "recordings" | "traffic" | "other"
-
-const KINDS = new Set<string>(["snapshots", "logs", "caches", "artifacts", "recordings", "traffic", "other"])
-
-export function cleanupKind(kind: string): CleanupKind {
-  return KINDS.has(kind) ? (kind as CleanupKind) : "other"
 }
 
 export function cleanable(items: readonly ApiCleanupItem[]): ApiCleanupItem[] {

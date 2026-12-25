@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { jobKey, resultKey, runError, startTimes, statusTone } from "./upkeep-model"
+import { failedFirst, jobKey, noSpace, resultKey, runError, startTimes } from "./upkeep-model"
 
 describe("service time", () => {
   test("start times are every half hour in the server's form", () => {
@@ -59,7 +59,17 @@ describe("service time", () => {
   test("unknown jobs and statuses stay plain", () => {
     expect(jobKey("toString")).toBeUndefined()
     expect(jobKey("apps")).toBe("settings.upkeep.job.apps")
-    expect(statusTone("failed")).toBe("danger")
-    expect(statusTone("weird")).toBe("neutral")
+  })
+
+  test("jobs that were not done come first", () => {
+    const jobs = [
+      { job: "apps", last: { job: "apps", status: "done" } },
+      { job: "dexopt" },
+      { job: "phoneCopy", last: { job: "phoneCopy", status: "skipped", code: "no-space" } },
+      { job: "cleanup", last: { job: "cleanup", status: "skipped", code: "off" } },
+      { job: "phoneImage", last: { job: "phoneImage", status: "failed" } },
+    ]
+    expect(failedFirst(jobs).map((j) => j.job)).toEqual(["phoneCopy", "phoneImage", "apps", "dexopt", "cleanup"])
+    expect(noSpace(jobs[2]!.last!)).toBe(true)
   })
 })

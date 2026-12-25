@@ -1,19 +1,40 @@
-import { Button, Input, LoadError, SettingsGroup, SettingsRow, Switch } from "@popcan/ui"
-import { Download, Search } from "lucide-react"
-import { useState } from "react"
+import { cn, Input } from "@popcan/ui"
+import { Search } from "lucide-react"
+import { useMemo, useState } from "react"
 import { systemLog, type LogLine } from "../../api/api.gen"
 import { t } from "../../i18n"
-import { kitProps } from "../../i18n/kit.gen"
 import { attempt } from "../../lib/act"
 import { download } from "../../lib/download"
-import { dateTime } from "../../lib/format"
+import { clock } from "../../lib/format"
+import { Loaded } from "../../lib/loaded"
 import { useDebounced } from "../../lib/use-debounced"
 import { useQuery } from "../../lib/use-query"
+import type { BodyProps } from "./body"
+import { ByDay } from "./by-day"
+import { useHead } from "./head"
+import { Act, Choose, Quiet } from "./quiet"
 
 const PAGE = 100
 
+const Line = ({ line: { at, from, level, text } }: { line: LogLine }) => (
+  <li className="grid min-w-0 grid-cols-[4rem_7rem_minmax(0,1fr)] gap-x-3 py-2.5 max-md:grid-cols-[4rem_minmax(0,1fr)]">
+    <time className="text-muted-foreground tabular-nums">{clock(at / 1000)}</time>
+    <bdi className="min-w-0 text-muted-foreground [overflow-wrap:anywhere]">{from}</bdi>
+    <span
+      className={cn(
+        "min-w-0 [overflow-wrap:anywhere] max-md:col-start-2",
+        level === "error" && "text-danger",
+        level === "warn" && "text-warn",
+      )}
+    >
+      {level !== "info" && <span className="font-medium">{t(`settings.log.level.${level}`)}: </span>}
+      <bdi dir="ltr">{text}</bdi>
+    </span>
+  </li>
+)
+
 /** What Popcan wrote down about its own work. */
-export function Log() {
+export function Log({ now }: BodyProps) {
   const [query, setQuery] = useState("")
   const search = useDebounced(setQuery, 250)
   const [problems, setProblems] = useState(false)
@@ -22,11 +43,22 @@ export function Log() {
   const first = useQuery(key, () => ask())
   const [more, setMore] = useState<{ key: string; lines: LogLine[]; next?: number }>({ key: "", lines: [] })
   const extra = more.key === key ? more : undefined
-  const lines = [...(first.data?.lines ?? []), ...(extra?.lines ?? [])]
-  const next = extra ? extra.next : first.data?.next
+  useHead(
+    useMemo(
+      () => ({
+        description: t("settings.log.intro"),
+        aside: (
+          <Act onClick={() => void attempt(() => download("/api/v1/system/log/file", "popcan-server.log"))}>
+            {t("common.action.download")}
+          </Act>
+        ),
+      }),
+      [],
+    ),
+  )
   return (
-    <>
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
+    <div className="grid min-w-0 gap-3">
+      <div className="flex min-w-0 items-center gap-2">
         <Input
           type="search"
           variant="search"
@@ -35,55 +67,50 @@ export function Log() {
           maxLength={100}
           onChange={(e) => search(e.target.value.trim())}
           start={<Search aria-hidden />}
-          className="min-w-0 flex-1 basis-60"
+          className="min-w-0 flex-1 max-md:min-h-11"
         />
-        <Button onClick={() => void attempt(() => download("/api/v1/system/log/file", "popcan-server.log"))}>
-          <Download aria-hidden />
-          {t("common.action.download")}
-        </Button>
+        <Choose
+          label={t("settings.log.show")}
+          value={problems ? "problems" : "all"}
+          onValueChange={(v) => setProblems(v === "problems")}
+          options={[
+            { value: "all", label: t("settings.log.all") },
+            { value: "problems", label: t("settings.log.problems") },
+          ]}
+          className="me-0"
+        />
       </div>
-      <SettingsGroup>
-        <SettingsRow label={t("settings.log.problems")}>
-          <Switch aria-label={t("settings.log.problems")} checked={problems} onCheckedChange={setProblems} />
-        </SettingsRow>
-      </SettingsGroup>
-      {first.error && !first.data ? <LoadError {...kitProps.loadError} onRetry={first.reload} /> : null}
-      {first.data && lines.length === 0 ? (
-        <p role="status" className="text-sm text-muted-foreground">
-          {t("settings.log.empty")}
-        </p>
-      ) : null}
-      <ol aria-label={t("settings.map.log.label")} className="grid min-w-0 divide-y divide-border">
-        {lines.map((l) => (
-          <li key={l.n} className="grid min-w-0 gap-0.5 py-2 text-sm">
-            <span className="flex min-w-0 flex-wrap gap-x-2 text-xs text-muted-foreground">
-              <span className="tabular-nums">{dateTime(l.at / 1000)}</span>
-              <bdi>{l.from}</bdi>
-              {l.level === "info" ? null : (
-                <span className={l.level === "error" ? "text-danger" : "text-warn"}>
-                  {t(`settings.log.level.${l.level}`)}
-                </span>
+      <Loaded q={first}>
+        {(page) => {
+          const lines = [...page.lines, ...(extra?.lines ?? [])]
+          const next = extra ? extra.next : page.next
+          return (
+            <>
+              {lines.length === 0 && (
+                <div role="status" className="py-4">
+                  <Quiet>{t(query || problems ? "settings.log.noMatch" : "settings.log.empty")}</Quiet>
+                </div>
               )}
-            </span>
-            <span dir="ltr" className="min-w-0 font-mono text-xs [overflow-wrap:anywhere]">
-              {l.text}
-            </span>
-          </li>
-        ))}
-      </ol>
-      {next === undefined ? null : (
-        <Button
-          className="justify-self-start"
-          onClick={() =>
-            void attempt(async () => {
-              const page = await ask(next)
-              setMore({ key, lines: [...(extra?.lines ?? []), ...page.lines], next: page.next })
-            })
-          }
-        >
-          {t("app.loadMore")}
-        </Button>
-      )}
-    </>
+              <ByDay list={lines} at={(l) => l.at / 1000} now={now}>
+                {(l) => <Line key={l.n} line={l} />}
+              </ByDay>
+              {next !== undefined && (
+                <Act
+                  className="justify-self-start"
+                  onClick={() =>
+                    void attempt(async () => {
+                      const older = await ask(next)
+                      setMore({ key, lines: [...(extra?.lines ?? []), ...older.lines], next: older.next })
+                    })
+                  }
+                >
+                  {t("settings.log.more")}
+                </Act>
+              )}
+            </>
+          )
+        }}
+      </Loaded>
+    </div>
   )
 }

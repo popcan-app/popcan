@@ -4,7 +4,8 @@ import {
   actorOf,
   chatsWithAgent,
   cleanable,
-  cleanupKind,
+  diskFull,
+  restOfDisk,
   expiryDays,
   formatHosts,
   hookProblem,
@@ -31,24 +32,30 @@ const tok = (id: string, scopes: string[], revoked?: number): AdminToken => ({
   chatRights: "token",
 })
 
-test("storage parts drop empty kinds and keep known tones", () => {
+test("storage parts drop empty kinds, the largest first", () => {
   const parts = storageParts([
     { id: "database", bytes: 10 },
     { id: "traces", bytes: 0 },
-    { id: "weird", bytes: 5 },
+    { id: "weird", bytes: 15 },
   ])
   expect(parts).toEqual([
-    { id: "database", bytes: 10, tone: "primary" },
-    { id: "weird", bytes: 5, tone: "muted" },
+    { id: "weird", bytes: 15 },
+    { id: "database", bytes: 10 },
   ])
   expect(usedPercent(1000, 150)).toBe(85)
   expect(usedPercent(0, 0)).toBe(0)
   expect(usedPercent(10, 20)).toBe(0)
 })
 
-test("cleanup kinds are a closed list", () => {
-  expect(cleanupKind("recordings")).toBe("recordings")
-  expect(cleanupKind("<img>")).toBe("other")
+test("the rest of the disk is what no part counts", () => {
+  const parts = [{ id: "database", bytes: 100 }]
+  expect(restOfDisk({ diskTotal: 1000, diskFree: 400, parts })).toBe(500)
+  expect(restOfDisk({ diskTotal: 1000, diskFree: 950, parts })).toBe(0)
+  expect(diskFull({ diskTotal: 1000, diskFree: 150, threshold: 85 })).toBe(true)
+  expect(diskFull({ diskTotal: 1000, diskFree: 160, threshold: 85 })).toBe(false)
+})
+
+test("only what has something to clean up is offered", () => {
   expect(
     cleanable([
       { id: "a", kind: "logs", count: 0, bytes: 9 },

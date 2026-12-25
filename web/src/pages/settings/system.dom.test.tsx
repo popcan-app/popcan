@@ -1,0 +1,176 @@
+import { afterEach, expect, test } from "bun:test"
+import { click } from "../../testing/dom"
+import { control, field, openPage, says, there, type } from "../../testing/settings-page"
+import { Log } from "./log"
+import { Storage } from "./storage"
+import { System } from "./system"
+import { Upkeep } from "./upkeep"
+
+let page: ReturnType<typeof openPage> | undefined
+afterEach(() => {
+  page?.close()
+  page = undefined
+})
+
+const at = (day: number, hour: number) => new Date(2026, 11, day, hour, 12).getTime() / 1000
+const GB = 1e9
+const usage = {
+  diskFree: 41 * GB,
+  diskTotal: 80 * GB,
+  threshold: 85,
+  parts: [
+    { id: "backups", bytes: 9 * GB },
+    { id: "logs", bytes: GB },
+  ],
+}
+const night = {
+  failed: 0,
+  holding: false,
+  open: false,
+  running: false,
+  nextStart: at(6, 3),
+  nextEnd: at(6, 5),
+  last: { started: at(5, 3), ended: at(5, 4), entries: [] },
+  jobs: [
+    { job: "cleanup", last: { job: "cleanup", status: "done", count: 640e6, started: at(5, 3), ended: at(5, 4) } },
+  ],
+}
+const system = {
+  "GET /api/v1/system/about": {
+    version: "1.12.0",
+    started: at(5, 9),
+    versions: [{ part: "popcan", version: "1.12.0", since: at(1, 9) }],
+  },
+  "GET /api/v1/system/doctor": [{ id: "memory", status: "ok", detail: "4 GiB" }],
+  "GET /api/v1/system/restart": { possible: true, started: at(5, 9), stopped: [] },
+  "GET /api/v1/storage": usage,
+  "GET /api/v1/upkeep": night,
+}
+const settings = { "upkeep.every": "daily", "upkeep.start": "03:00" }
+
+for (const narrow of [false, true])
+  test(`the system says what runs and since when (${narrow ? "phone" : "desk"})`, async () => {
+    page = openPage(System, system, { settings, narrow })
+    await says("Popcan 1.12.0 is running")
+    await says("All checks are fine.")
+    await says("Every day, 03:00")
+    await says("Running since today, 09:12")
+  })
+
+test("a restart is asked for, followed and tells what stopped halfway", async () => {
+  let started = at(5, 9)
+  const stopped = [{ kind: "run", id: "r1", title: "weather/today" }]
+  page = openPage(
+    System,
+    {
+      ...system,
+      "GET /api/v1/system/restart": () => ({ possible: true, started, stopped: started > at(5, 9) ? stopped : [] }),
+      "POST /api/v1/system/restart": () => {
+        started = at(5, 14)
+        return undefined
+      },
+    },
+    { settings },
+  )
+  await says("Running since")
+  await click(await there("Restart"))
+  await says("The phone goes on running.")
+  await click(await there("Restart"))
+  await says("Popcan is restarting")
+  expect(page.asked).toEqual([{ method: "POST", path: "/api/v1/system/restart", body: undefined }])
+  await says("Popcan is back")
+  await says("A task stopped halfway: weather/today")
+}, 15_000)
+
+test("a host that starts nothing again gets the command", async () => {
+  page = openPage(
+    System,
+    { ...system, "GET /api/v1/system/restart": { possible: false, started: at(5, 9), stopped: [] } },
+    { settings },
+  )
+  await says("podman restart popcan")
+  expect(control("Restart")).toBeUndefined()
+})
+
+test("a failing check is the head of the page and stands open", async () => {
+  page = openPage(
+    System,
+    { ...system, "GET /api/v1/system/doctor": [{ id: "binder", status: "fail", detail: "no binder" }] },
+    { settings },
+  )
+  await says("The server needs you: Binder")
+  await says("no binder")
+})
+
+test("a job that was not done is tried again alone", async () => {
+  const failed = { job: "phoneImage", status: "failed", started: at(5, 3), ended: at(5, 3) }
+  page = openPage(
+    Upkeep,
+    {
+      "GET /api/v1/upkeep": {
+        ...night,
+        failed: 2,
+        jobs: [
+          ...night.jobs,
+          { job: "phoneImage", last: failed },
+          { job: "phoneCopy", last: { ...failed, job: "phoneCopy", status: "skipped", code: "no-space" } },
+        ],
+      },
+    },
+    { settings, narrow: true },
+  )
+  await says("2 jobs were not done.")
+  await there("Free up space")
+  await click(await there("Try The phone's system again"))
+  expect(page.asked).toEqual([{ method: "POST", path: "/api/v1/upkeep/run", body: { job: "phoneImage" } }])
+})
+
+test("the log is asked for problems and older lines", async () => {
+  const asked: string[] = []
+  page = openPage(Log, {
+    "GET /api/v1/system/log": (_: unknown, q: URLSearchParams) => {
+      asked.push(q.toString())
+      return q.get("before")
+        ? { lines: [{ n: 1, at: at(4, 9) * 1000, from: "mail", level: "info", text: "older" }] }
+        : { lines: [{ n: 2, at: at(5, 9) * 1000, from: "phone", level: "error", text: "stopped" }], next: 2 }
+    },
+  })
+  await says("Failed: ")
+  await click(await there("Show more"))
+  await says("older")
+  await says("Yesterday")
+  expect(asked.at(-1)).toContain("before=2")
+})
+
+test("clean-up takes only what is ticked", async () => {
+  page = openPage(Storage, {
+    "GET /api/v1/storage": usage,
+    "GET /api/v1/storage/cleanup": [
+      { id: "runs", kind: "logs", count: 3, bytes: 100, days: 90 },
+      { id: "temp", kind: "other", count: 2, bytes: 200 },
+    ],
+    "POST /api/v1/storage/cleanup": { freed: 200 },
+  })
+  await says("Old run history")
+  await click(document.querySelector("[role=checkbox]")!)
+  await click([...document.querySelectorAll("button")].find((b) => b.textContent?.startsWith("Clean up"))!)
+  await says("Freed")
+  expect(page.asked).toEqual([{ method: "POST", path: "/api/v1/storage/cleanup", body: { items: ["temp"] } }])
+})
+
+test("erasing waits for the word, and for the tunnel to end", async () => {
+  page = openPage(Storage, { "GET /api/v1/storage": usage, "GET /api/v1/tunnel": { state: "off", tokenUrl: "" } })
+  await click(await there("Erase"))
+  await says("Goes for good")
+  expect(control("Erase everything")).toHaveProperty("disabled", true)
+  await type(await field("Type erase to go on"), "erase")
+  expect(control("Erase everything")).toHaveProperty("disabled", false)
+  page.close()
+  page = openPage(Storage, {
+    "GET /api/v1/storage": usage,
+    "GET /api/v1/tunnel": { state: "connected", tokenUrl: "", panel: "lab.example.net" },
+  })
+  await click(await there("Erase"))
+  await says("lab.example.net")
+  expect(control("Erase everything")).toBeUndefined()
+})

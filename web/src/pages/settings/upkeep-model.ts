@@ -59,13 +59,14 @@ export const statusLabel: Record<"done" | "nothing" | "skipped" | "failed" | "la
   late: "settings.upkeep.status.late",
 }
 
-export type Tone = "ok" | "neutral" | "warn" | "danger"
+/** The job did not do its work: failed, late, or skipped for want of space. */
+export const noSpace = (e: Pick<UpkeepEntry, "code">): boolean => e.code === "no-space"
 
-export function statusTone(status: string): Tone {
-  if (status === "done") return "ok"
-  if (status === "failed") return "danger"
-  if (status === "late") return "warn"
-  return "neutral"
+export const notDone = (e: UpkeepEntry): boolean => e.status === "failed" || e.status === "late" || noSpace(e)
+
+export function failedFirst<T extends { last?: UpkeepEntry }>(jobs: readonly T[]): T[] {
+  const bad = (j: T) => (j.last && notDone(j.last) ? 0 : 1)
+  return jobs.toSorted((a, b) => bad(a) - bad(b))
 }
 
 function pick(map: Record<string, MessageKey>, k: string): MessageKey | undefined {
