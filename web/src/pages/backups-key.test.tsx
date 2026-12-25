@@ -4,8 +4,8 @@ import { ApiError } from "../api/request"
 import { BackupKeys, hideError, HideKey, ShownKey } from "./backups-key"
 
 const now = Date.UTC(2026, 11, 5)
-const current = { id: "0123456789abcdef", created: now / 1000 - 60, current: true, onServer: true }
-const older = { id: "fedcba9876543210", created: now / 1000 - 9000, current: false, onServer: true }
+const current = { id: "0123456789abcdef", created: now / 1000 - 60, current: true, saved: false, onServer: true }
+const older = { id: "fedcba9876543210", created: now / 1000 - 9000, current: false, saved: false, onServer: true }
 const draw = (keys: (typeof current)[], broken = false) =>
   renderToStaticMarkup(<BackupKeys keys={keys} broken={broken} now={now} onChanged={() => undefined} />)
 

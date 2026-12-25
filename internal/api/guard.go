@@ -35,7 +35,7 @@ func (s *Server) Guard(g Guard, next http.Handler) http.Handler {
 			foreign(w, r, name, true)
 			return
 		}
-		if !LocalName(name) && !g.Own(r, name) && !s.knows(r) {
+		if !LocalName(name) && !g.Own(r, name) && !s.Knows(r) {
 			foreign(w, r, name, false)
 			return
 		}
@@ -47,8 +47,8 @@ func (s *Server) Guard(g Guard, next http.Handler) http.Handler {
 	})
 }
 
-// knows takes the session cookie of either scheme: a change of the public address may change how a request counts.
-func (s *Server) knows(r *http.Request) bool {
+// Knows takes the session cookie of either scheme: a change of the public address may change how a request counts.
+func (s *Server) Knows(r *http.Request) bool {
 	for _, token := range []string{bearerOf(r.Header.Get("Authorization")), sessionOf(r, true), sessionOf(r, false)} {
 		if token == "" {
 			continue
@@ -58,6 +58,16 @@ func (s *Server) knows(r *http.Request) bool {
 		}
 	}
 	return false
+}
+
+// KnowsOwner says whether a request carries the owner's own session.
+func (s *Server) KnowsOwner(r *http.Request) bool {
+	token := sessionOf(r, secure(r))
+	if token == "" {
+		return false
+	}
+	p, err := s.auth.Authenticate(r.Context(), token)
+	return err == nil && p.Kind == "owner"
 }
 
 func bearerOf(h string) string {

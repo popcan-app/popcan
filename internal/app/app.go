@@ -35,6 +35,7 @@ import (
 	"github.com/popcan-app/popcan/internal/capacity"
 	"github.com/popcan-app/popcan/internal/catalogue/play"
 	"github.com/popcan-app/popcan/internal/config"
+	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/devices/fake"
 	"github.com/popcan-app/popcan/internal/fixes"
 	"github.com/popcan-app/popcan/internal/fleet"
@@ -50,6 +51,7 @@ import (
 	"github.com/popcan-app/popcan/internal/publish"
 	"github.com/popcan-app/popcan/internal/reach"
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/serverlog"
 	"github.com/popcan-app/popcan/internal/settings"
 	"github.com/popcan-app/popcan/internal/shell"
 	"github.com/popcan-app/popcan/internal/signals"
@@ -102,6 +104,7 @@ type App struct {
 	Audit        *audit.Log
 	fakePhone    *fake.Provider
 	images       imageKeeper
+	own          devices.OwnReader
 	Notify       *notify.Router
 	Housekeeping *housekeeping.Service
 	// Upkeep is service time: the owner's window for heavy work.
@@ -148,6 +151,11 @@ type App struct {
 	scriptContainer bool
 	scriptZone      string
 	restored        bool
+	stop            context.CancelFunc
+	serverLog       *serverlog.Log
+	halfway         stopped
+	noteOnce        sync.Once
+	earlier         earlier
 	sweepScripts    func(context.Context) error
 	// skillsRead closes once every skill is read. It is nil without an engine.
 	skillsRead <-chan struct{}
@@ -168,6 +176,8 @@ func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logg
 		o(a)
 	}
 	a.closers = append(a.closers, st.Close)
+	a.halfway = a.readStopped(ctx)
+	noteVersion(ctx, st.Q, now(), partServer, Version)
 	a.Auth = auth.New(st.Q, now)
 	a.Settings = settings.New(st.Q, now, settings.Builtin)
 	a.API = api.New(a.Auth)
@@ -176,6 +186,7 @@ func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logg
 	a.background(ctx, func(ctx context.Context) { a.API.Watch(ctx, sessionLook) })
 	session.Register(a.API, a.Auth, a.setUpAt, a.serverFit)
 	settingsapi.Register(a.API, a.Settings, a.recentOwner)
+	a.wireEarlier(ctx)
 	a.wireReach()
 	a.Shell = shell.New(cfg.DataDir, Version, func(ctx context.Context) string { return a.Settings.Get(ctx, "server.name") })
 	shell.Register(a.API, a.Shell)
@@ -192,6 +203,10 @@ func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logg
 		_ = a.Close()
 		return nil, err
 	}
+	if a.serverLog != nil {
+		a.serverLog.SetHide(a.hideText)
+	}
+	serverlog.Register(a.API, a.serverLog)
 	a.wireNetApply(ctx)
 	a.startUpkeep(ctx)
 	return a, nil
@@ -215,7 +230,7 @@ func (a *App) Close() error {
 func (a *App) Handler() http.Handler {
 	ui := webui.Handler()
 	guard := api.Guard{Own: a.ownName, Pages: a.pagesName, Machine: machinePath}
-	return a.tunnel.HTTPS(api.Forwarded(a.proxies(), a.origin, a.reach.Door(reach.Panel, a.API.Guard(guard, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return a.tunnel.HTTPS(a.byAddress(a.reach.Door(reach.Panel, a.API.Guard(guard, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, assets.Path) || r.URL.Path == mcpclient.DocumentPath || r.URL.Path == "/mcp" || strings.HasPrefix(r.URL.Path, "/mcp/") {
 			a.API.Mux.ServeHTTP(w, r)
 			return
@@ -254,6 +269,7 @@ func (a *App) Serve(ctx context.Context) error {
 	go func() { errc <- srv.Serve(ln) }()
 	select {
 	case <-ctx.Done():
+		a.noteStopped()
 		sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		return srv.Shutdown(sctx)

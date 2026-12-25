@@ -10,3 +10,12 @@ UPDATE tunnel SET tunnel = ?, panel_record = ?, pages_record = ?, key_secret = ?
 
 -- name: TunnelDrop :exec
 DELETE FROM tunnel;
+
+-- name: TunnelTryGet :one
+SELECT * FROM tunnel_try WHERE id = 1;
+
+-- name: TunnelTryPut :exec
+INSERT OR REPLACE INTO tunnel_try (id, doing, code, at) VALUES (1, ?, ?, ?);
+
+-- name: TunnelTryDrop :exec
+DELETE FROM tunnel_try;

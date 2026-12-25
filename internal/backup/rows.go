@@ -28,6 +28,9 @@ const (
 	codeDamaged = "damaged"
 	codeNewer   = "newer"
 	maxRows     = 10000
+
+	downloadPrefix = "popcan-"
+	downloadSuffix = ".tar.gz.pcbk"
 )
 
 type kept struct {
@@ -211,7 +214,7 @@ func (s *Service) interrupted(ctx context.Context, q *db.Queries) error {
 func (s *Service) Adopt(ctx context.Context) error {
 	files, err := os.ReadDir(s.dir())
 	if errors.Is(err, os.ErrNotExist) {
-		return nil
+		return s.adoptCopies(ctx)
 	}
 	if err != nil {
 		return err
@@ -220,9 +223,9 @@ func (s *Service) Adopt(ctx context.Context) error {
 	if err := s.EnsureKey(ctx); err != nil {
 		return err
 	}
-	var errs []error
+	errs := []error{s.adoptCopies(ctx)}
 	for _, f := range files {
-		id, ok := strings.CutSuffix(f.Name(), ".tar.gz")
+		id, ok := s.archiveOf(f)
 		if !ok || !ids.Valid(id, idPrefix) || !f.Type().IsRegular() {
 			continue
 		}
@@ -230,6 +233,67 @@ func (s *Service) Adopt(ctx context.Context) error {
 			return err
 		}
 		errs = append(errs, s.adopt(ctx, id))
+	}
+	return errors.Join(errs...)
+}
+
+// archiveOf is the id of the backup in a file. One that still has the name it was downloaded under gets the right one,
+// unless that is taken.
+func (s *Service) archiveOf(f os.DirEntry) (string, bool) {
+	if id, ok := strings.CutSuffix(f.Name(), ".tar.gz"); ok {
+		return id, true
+	}
+	id, ok := strings.CutSuffix(strings.TrimPrefix(f.Name(), downloadPrefix), downloadSuffix)
+	if !ok || !strings.HasPrefix(f.Name(), downloadPrefix) || !ids.Valid(id, idPrefix) || !f.Type().IsRegular() {
+		return "", false
+	}
+	if _, err := os.Lstat(s.file(id)); !errors.Is(err, os.ErrNotExist) {
+		return "", false
+	}
+	return id, s.rename(filepath.Join(s.dir(), f.Name()), s.file(id)) == nil
+}
+
+// adoptCopies lists the copies of the phone that no backup names. They count as made by hand, so nothing removes them.
+func (s *Service) adoptCopies(ctx context.Context) error {
+	s.mu.Lock()
+	devs := s.devices
+	s.mu.Unlock()
+	if devs == nil {
+		return nil
+	}
+	s.adopting.Lock()
+	defer s.adopting.Unlock()
+	copies, err := devs.Copies(ctx)
+	if err != nil || len(copies) == 0 {
+		return err
+	}
+	rows, err := s.q.BackupCopies(ctx, maxRows)
+	if err != nil {
+		return err
+	}
+	known := map[string]bool{}
+	for _, r := range rows {
+		known[r.ID] = true
+		var named []BackupDeviceSnapshot
+		_ = json.Unmarshal([]byte(r.Devices), &named)
+		for _, d := range named {
+			known[d.Ref] = true
+		}
+	}
+	var errs []error
+	for _, c := range copies {
+		if known[c.Ref] || known[c.Backup] {
+			continue
+		}
+		id := c.Backup
+		if !ids.Valid(id, idPrefix) {
+			id = ids.New(idPrefix)
+		}
+		at := min(c.Created.UnixMilli(), s.now().UnixMilli())
+		p := finish(Manifest{ID: id, Parts: []string{"devices"}, Contents: []BackupContent{}, Devices: []BackupDeviceSnapshot{{Device: fleet.PhoneID, Name: textcap.Line(c.Name, 100), Ref: c.Ref}}}, 0, at)
+		errs = append(errs, s.q.BackupPut(ctx, db.BackupPutParams{
+			ID: id, Trigger: triggerManual, Status: "done", CreatedAt: at, FinishedAt: at, Device: fleet.PhoneID, Parts: p.Parts, Devices: p.Devices, Contents: p.Contents,
+		}))
 	}
 	return errors.Join(errs...)
 }
@@ -308,7 +372,7 @@ func (s *Service) row(ctx context.Context, id string, file io.Reader, size int64
 	if m.Created > 0 && m.Created <= at {
 		r.CreatedAt = m.Created
 	}
-	if m.Trigger == "schedule" {
+	if m.Trigger == triggerSchedule || m.Trigger == triggerRestore {
 		r.Trigger = m.Trigger
 	}
 	p := finish(m, r.Size, at)
@@ -348,7 +412,7 @@ func (s *source) Read(p []byte) (int, error) {
 }
 
 var (
-	manifestParts = []string{"database", "stash-key", "skills", "agent-data", "storage", "app-files", "devices"}
+	manifestParts = []string{"database", "stash-key", "skills", "pictures", "agent-data", "storage", "app-files", "devices"}
 	contentKinds  = []string{ContentDatabase, ContentStorage, ContentApp, ContentBrowser}
 	contentMisses = []string{"", MissingFile, MissingPhone, MissingApp, MissingTooLarge, MissingImage, MissingFailed}
 )

@@ -249,6 +249,15 @@ func applyDeclared(dataDir string) error {
 			}
 		}
 	}
+	pictures, err := filesUnder(root, "restore/"+dirPictures)
+	if err != nil {
+		return err
+	}
+	for _, f := range pictures {
+		if err := shift(root, f, strings.TrimPrefix(f, "restore/")); err != nil {
+			return err
+		}
+	}
 	if err := shift(root, "restore/"+dirApps, waitingApps+"/files"); err != nil {
 		return err
 	}

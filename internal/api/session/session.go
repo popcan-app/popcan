@@ -23,6 +23,8 @@ type StateOut struct {
 		Passkeys    int    `json:"passkeys"`
 		SignedIn    bool   `json:"signedIn"`
 		Name        string `json:"name,omitempty"`
+		// PasswordAt is when the password was last set, in Unix seconds, for the owner alone; absent when that is not known.
+		PasswordAt int64 `json:"passwordAt,omitempty"`
 		// Expires is when the panel's own sign-in ends, in Unix seconds; CanExtend says another hour can be had now.
 		Expires   int64 `json:"expires,omitempty"`
 		CanExtend bool  `json:"canExtend,omitempty"`
@@ -99,6 +101,7 @@ func Register(s *api.Server, a *auth.Service, at api.SetUpAt, fit func(context.C
 				o.Body.SignedIn = true
 				o.Body.Name = st.Name
 				if r := api.RequestFrom(ctx); r.Session != "" {
+					o.Body.PasswordAt = st.PasswordAt
 					if exp, can, err := a.SessionExpiry(ctx, r.Session); err == nil {
 						o.Body.Expires, o.Body.CanExtend = exp.Unix(), can
 					}
@@ -291,9 +294,30 @@ func Register(s *api.Server, a *auth.Service, at api.SetUpAt, fit func(context.C
 			return &struct{}{}, api.Err(a.FinishPasskeyRegistration(ctx, api.RequestFrom(ctx).RP(), in.Body.Ceremony, in.Body.Response))
 		})
 
+	api.Register(s, huma.Operation{OperationID: "passkey-rename", Method: http.MethodPatch, Path: "/api/v1/session/passkeys/{id}", Summary: "Rename a passkey (owner only)", Tags: []string{tag}},
+		func(ctx context.Context, in *struct {
+			ID   string `path:"id" maxLength:"1400"`
+			Body struct {
+				Name string `json:"name" minLength:"1" maxLength:"80"`
+			}
+		},
+		) (*struct{}, error) {
+			if err := api.OwnerOnly(ctx); err != nil {
+				return nil, err
+			}
+			err := a.RenamePasskey(ctx, in.ID, in.Body.Name)
+			switch {
+			case errors.Is(err, auth.ErrNoPasskey):
+				return nil, huma.Error404NotFound(err.Error())
+			case errors.Is(err, auth.ErrPasskeyName):
+				return nil, huma.Error422UnprocessableEntity(err.Error())
+			}
+			return &struct{}{}, api.Err(err)
+		})
+
 	api.Register(s, huma.Operation{OperationID: "passkey-delete", Method: http.MethodDelete, Path: "/api/v1/session/passkeys/{id}", Summary: "Remove a passkey", Tags: []string{tag}},
 		func(ctx context.Context, in *struct {
-			ID string `path:"id" maxLength:"200"`
+			ID string `path:"id" maxLength:"1400"`
 		},
 		) (*struct{}, error) {
 			if p, _ := api.PrincipalFrom(ctx); p.Kind != "owner" {
@@ -308,6 +332,7 @@ func Register(s *api.Server, a *auth.Service, at api.SetUpAt, fit func(context.C
 				Name       string   `json:"name" maxLength:"80"`
 				Scopes     []string `json:"scopes" maxItems:"64"`
 				Days       int      `json:"days,omitempty" minimum:"0" maximum:"3650" doc:"Lifetime in days; 0 or more than the owner's limit gives the limit"`
+				WhileUsed  bool     `json:"whileUsed,omitempty" doc:"The lifetime starts anew with every use; for everyday (lite) tokens with a lifetime only"`
 				Autonomous bool     `json:"autonomous,omitempty" doc:"The client runs with nobody watching: it never waits for the owner"`
 				Mode       string   `json:"mode,omitempty" enum:"lite,dev" doc:"lite (the default) offers everyday tools and the owner's agent; dev also offers everything that writes code or drives the phone, as far as the scopes go"`
 			}
@@ -320,6 +345,11 @@ func Register(s *api.Server, a *auth.Service, at api.SetUpAt, fit func(context.C
 			id, tok, exp, err := a.CreateOwnerToken(ctx, in.Body.Name, in.Body.Scopes, time.Duration(in.Body.Days)*24*time.Hour, in.Body.Mode)
 			if err != nil {
 				return nil, api.Err(err)
+			}
+			if in.Body.WhileUsed && !exp.IsZero() {
+				if err := a.KeepWhileUsed(ctx, id); err != nil {
+					return nil, errors.Join(huma.Error422UnprocessableEntity("only an everyday token can last as long as it is used"), a.RevokeAPIToken(ctx, id))
+				}
 			}
 			if in.Body.Autonomous {
 				if err := a.MarkAutonomous(ctx, id, true); err != nil {

@@ -13,7 +13,10 @@ import (
 	"time"
 )
 
-var ErrBusy = errors.New("upkeep: service time is running")
+var (
+	ErrBusy  = errors.New("upkeep: service time is running")
+	ErrNoJob = errors.New("upkeep: there is no such job")
+)
 
 const (
 	Done    = "done"
@@ -24,6 +27,7 @@ const (
 
 	CodeTimeout = "timeout"
 	CodeError   = "error"
+	CodeNoSpace = "no-space"
 
 	maxPasses  = 5
 	maxEntries = 32
@@ -73,6 +77,15 @@ type ServicePass struct {
 	Entries []ServiceJob `json:"entries"`
 }
 
+type ServiceTry struct {
+	Job  string      `json:"job"`
+	Last *ServiceJob `json:"last,omitempty"`
+}
+
+func (t ServiceTry) bad() bool {
+	return t.Last != nil && (t.Last.Status == Failed || t.Last.Status == Late || t.Last.Status == Skipped && t.Last.Code == CodeNoSpace)
+}
+
 type ServiceTime struct {
 	NextStart int64        `json:"nextStart"`
 	NextEnd   int64        `json:"nextEnd"`
@@ -81,6 +94,8 @@ type ServiceTime struct {
 	Job       string       `json:"job,omitempty" doc:"The job running now"`
 	Holding   bool         `json:"holding" doc:"Automations wait while a job restarts the phone"`
 	Last      *ServicePass `json:"last,omitempty"`
+	Jobs      []ServiceTry `json:"jobs" doc:"Every job in its order, with how it ended last, whichever pass that was in"`
+	Failed    int          `json:"failed" doc:"Jobs that did not do their work last time: failed, late, or skipped for want of space"`
 }
 
 type Options struct {
@@ -99,7 +114,7 @@ type Service struct {
 	o    Options
 	jobs []Job
 	kick chan struct{}
-	now  chan time.Duration
+	now  chan request
 
 	mu      sync.Mutex
 	running bool
@@ -108,6 +123,11 @@ type Service struct {
 	passes  []ServicePass
 
 	notReady time.Time
+}
+
+type request struct {
+	length time.Duration
+	job    string
 }
 
 type passKey struct{}
@@ -148,7 +168,7 @@ func New(o Options) *Service {
 	if o.Window == nil {
 		o.Window = func(context.Context) (Window, *time.Location) { return Default(), time.Local }
 	}
-	s := &Service{o: o, kick: make(chan struct{}, 1), now: make(chan time.Duration, 1)}
+	s := &Service{o: o, kick: make(chan struct{}, 1), now: make(chan request, 1)}
 	s.load()
 	return s
 }
@@ -168,17 +188,21 @@ func (s *Service) Changed() {
 	}
 }
 
-// RunNow starts service time at once, for as long as the window lasts.
-func (s *Service) RunNow(ctx context.Context) error {
+// RunNow starts service time at once, for as long as the window lasts, with every job or with one.
+func (s *Service) RunNow(ctx context.Context, job string) error {
 	s.mu.Lock()
 	busy := s.running
+	known := job == "" || slices.ContainsFunc(s.jobs, func(j Job) bool { return j.Name == job })
 	s.mu.Unlock()
+	if !known {
+		return ErrNoJob
+	}
 	if busy {
 		return ErrBusy
 	}
 	w, _ := s.o.Window(ctx)
 	select {
-	case s.now <- w.Length:
+	case s.now <- request{w.Length, job}:
 		return nil
 	default:
 		return ErrBusy
@@ -226,12 +250,32 @@ func (s *Service) Status(ctx context.Context) ServiceTime {
 	defer s.mu.Unlock()
 	st := ServiceTime{NextStart: start.Unix(), NextEnd: end.Unix(), Running: s.running, Job: s.job, Holding: s.holds > 0}
 	st.Open = s.running || w.Holds(now)
+	st.Jobs, st.Failed = s.tries()
 	if n := len(s.passes); n > 0 {
 		p := s.passes[n-1]
 		p.Entries = append([]ServiceJob(nil), p.Entries...)
 		st.Last = &p
 	}
 	return st
+}
+
+func (s *Service) tries() (list []ServiceTry, failed int) {
+	list = []ServiceTry{}
+	for _, j := range s.jobs {
+		t := ServiceTry{Job: j.Name}
+		for _, p := range s.passes {
+			for _, e := range p.Entries {
+				if e.Job == j.Name {
+					t.Last = &e
+				}
+			}
+		}
+		if t.bad() {
+			failed++
+		}
+		list = append(list, t)
+	}
+	return list, failed
 }
 
 // upcoming is the window still to be served: the one holding now unless a scheduled pass already ran in it.
@@ -261,7 +305,7 @@ func (s *Service) Run(ctx context.Context) {
 		start, end := s.upcoming(w, now)
 		if !start.After(now) {
 			if !s.waitReady(ctx, now) {
-				s.pass(ctx, false, end)
+				s.pass(ctx, false, end, "")
 			}
 			continue
 		}
@@ -271,8 +315,8 @@ func (s *Service) Run(ctx context.Context) {
 			return
 		case <-s.kick:
 		case <-s.o.Clock.After(wait):
-		case d := <-s.now:
-			s.pass(ctx, true, s.o.Clock.Now().Add(d))
+		case r := <-s.now:
+			s.pass(ctx, true, s.o.Clock.Now().Add(r.length), r.job)
 		}
 	}
 }
@@ -294,8 +338,8 @@ func (s *Service) waitReady(ctx context.Context, now time.Time) bool {
 	case <-ctx.Done():
 	case <-s.kick:
 	case <-s.o.Clock.After(readyPoll):
-	case d := <-s.now:
-		s.pass(ctx, true, s.o.Clock.Now().Add(d))
+	case r := <-s.now:
+		s.pass(ctx, true, s.o.Clock.Now().Add(r.length), r.job)
 	}
 	return true
 }
@@ -312,14 +356,17 @@ func trim(ps []ServicePass) []ServicePass {
 	return ps
 }
 
-func (s *Service) pass(ctx context.Context, byOwner bool, end time.Time) {
+func (s *Service) pass(ctx context.Context, byOwner bool, end time.Time, only string) {
 	s.mu.Lock()
 	if s.running {
 		s.mu.Unlock()
 		return
 	}
 	s.running = true
-	jobs := append([]Job(nil), s.jobs...)
+	jobs := slices.Clone(s.jobs)
+	if only != "" {
+		jobs = slices.DeleteFunc(jobs, func(j Job) bool { return j.Name != only })
+	}
 	p := ServicePass{Started: s.o.Clock.Now().Unix(), ByOwner: byOwner}
 	s.passes = trim(append(s.passes, p))
 	s.mu.Unlock()

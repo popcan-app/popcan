@@ -115,6 +115,9 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 	a.Shell.Add(count("wallet", "wallet.read", a.Surfaces.Wallet.NeedsCount))
 
 	a.Surfaces.Backups = backup.New(a.Store.DB, a.Store.Q, a.Config.DataDir, Version, now)
+	a.closers = append(a.closers, a.Surfaces.Backups.Close)
+	a.Surfaces.Backups.SetFree(a.diskFree)
+	a.Surfaces.Backups.SetWeekly(a.weeklyTry)
 	if err := a.Surfaces.Backups.Recover(ctx); err != nil {
 		return err
 	}
@@ -122,6 +125,9 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 		body := "Backup " + id + " failed (" + code + "). Open Backups to try again."
 		if code == backup.CodeKey {
 			body = "Popcan cannot read its backup key. Open Backups and make a new key, then back up again."
+		}
+		if code == backup.CodeNoRoom {
+			body = "There was not enough free space for a backup. Free some in Settings, then back up again."
 		}
 		_ = a.Notify.Failed(ctx, notify.Failure{Sender: "Backups", Title: "A backup failed", Body: body})
 		a.emit(ctx, webhooks.EventBackupFailed, map[string]string{"backup": id, "code": code})
@@ -131,7 +137,11 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 	})
 	backupCfg := backup.Settings{
 		Schedule: func(ctx context.Context) string { return a.Settings.Get(ctx, "backups.schedule") },
-		Keep:     func(ctx context.Context) int { return a.Settings.Int(ctx, "backups.keep") },
+		Keep: func(ctx context.Context) backup.Keep {
+			return backup.Keep{Server: a.Settings.Int(ctx, "backups.keep"), Phone: a.Settings.Int(ctx, "backups.keepPhone")}
+		},
+		SavedKey: func(ctx context.Context) string { return a.Settings.Get(ctx, "backups.savedKey") },
+		SaveKey:  func(ctx context.Context, id string) error { return a.Settings.Set(ctx, "backups.savedKey", id) },
 		Window: func(ctx context.Context) time.Duration {
 			return time.Duration(a.Settings.Int(ctx, "stash.revealMinutes")) * time.Minute
 		},
@@ -173,6 +183,7 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 	})
 	a.Surfaces.Admin.OnReset(func(ctx context.Context) error {
 		a.Settings.Forget()
+		a.earlier.forget()
 		if a.tunnel != nil {
 			a.tunnel.Forget()
 		}
@@ -189,12 +200,13 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 		if err := a.Surfaces.Link.Forget(ctx); err != nil {
 			return err
 		}
-		if err := errors.Join(keyring.Forget(), a.Surfaces.Backups.Forget()); err != nil {
+		if err := errors.Join(keyring.Forget(), a.Surfaces.Backups.Forget(), a.serverLog.Forget()); err != nil {
 			return err
 		}
 		a.Log.Info("popcan was reset; open the new setup link")
 		return a.PrintLink(ctx, os.Stdout, auth.PurposeSetup)
 	})
+	a.Surfaces.Admin.SetRestart(admin.Restart{Possible: a.restartable, Busy: a.restartBusy, Do: a.restart, Stopped: a.stoppedHalfway})
 	admin.Register(a.API, a.Surfaces.Admin, a.Auth, backupCfg.Window)
 	a.Shell.Add(shell.SourceFunc(a.recentTasks))
 	a.Shell.Add(shell.SourceFunc(func(ctx context.Context, s *shell.Status) {

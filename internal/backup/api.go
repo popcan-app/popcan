@@ -55,7 +55,10 @@ type idIn struct {
 
 type Settings struct {
 	Schedule func(context.Context) string
-	Keep     func(context.Context) int
+	Keep     func(context.Context) Keep
+	// SavedKey is the id of the key the owner has saved, SaveKey notes it.
+	SavedKey func(context.Context) string
+	SaveKey  func(ctx context.Context, id string) error
 	Window   func(context.Context) time.Duration
 }
 
@@ -68,15 +71,30 @@ func Register(s *api.Server, svc *Service, signIns api.SignIns, cfg Settings) {
 	}
 	api.Register(s, op("backups-status", http.MethodGet, "/api/v1/backups-status", "Schedule, totals, the last backup and a pending restore", "backups.read"),
 		func(ctx context.Context, _ *struct{}) (*struct{ Body BackupStatus }, error) {
-			return &struct{ Body BackupStatus }{Body: svc.Status(ctx, cfg.Schedule(ctx), cfg.Keep(ctx))}, nil
+			st := svc.Status(ctx, cfg.Schedule(ctx), cfg.Keep(ctx))
+			if cfg.SavedKey != nil {
+				saved := cfg.SavedKey(ctx)
+				for i := range st.Keys {
+					st.Keys[i].Saved = st.Keys[i].ID == saved
+				}
+			}
+			return &struct{ Body BackupStatus }{Body: st}, nil
 		})
 	api.Register(s, op("backups-list", http.MethodGet, "/api/v1/backups", "List backups, newest first", "backups.read"),
 		func(ctx context.Context, in *struct {
+			Of     string `query:"of" enum:"server,phone" doc:"Only backups of the server, or only copies of the phone"`
 			Cursor string `query:"cursor" maxLength:"128"`
 			Limit  int    `query:"limit" minimum:"0" maximum:"200"`
 		},
 		) (*struct{ Body BackupListResult }, error) {
-			r, err := svc.List(ctx, in.Cursor, in.Limit)
+			of := OfAll
+			switch in.Of {
+			case "server":
+				of = OfServer
+			case "phone":
+				of = OfPhone
+			}
+			r, err := svc.List(ctx, of, in.Cursor, in.Limit)
 			if err != nil {
 				return nil, apiErr(err)
 			}
@@ -90,13 +108,23 @@ func Register(s *api.Server, svc *Service, signIns api.SignIns, cfg Settings) {
 			}
 			return &struct{ Body BackupItem }{Body: it}, nil
 		})
-	api.Register(s, op("backups-create", http.MethodPost, "/api/v1/backups", "Back up now", "backups.write"),
-		func(ctx context.Context, _ *struct{}) (*struct{ Body BackupItem }, error) {
-			it, err := svc.Create(ctx, "manual")
+	api.Register(s, op("backups-create", http.MethodPost, "/api/v1/backups", "Start a backup of the server, or a copy of the phone, in the background; its row in the list says how it goes. The phone stops for its copy, which only the owner's session may ask for", "backups.write"),
+		func(ctx context.Context, in *struct {
+			Body *struct {
+				Phone bool `json:"phone,omitempty" doc:"Copy the phone instead of the server"`
+			}
+		},
+		) (*struct{ Body BackupItem }, error) {
+			phone := in.Body != nil && in.Body.Phone
+			if phone {
+				if err := owner(ctx); err != nil {
+					return nil, err
+				}
+			}
+			it, err := svc.Start(ctx, phone, func(ctx context.Context) { _, _ = svc.Prune(ctx, cfg.Keep(ctx)) })
 			if err != nil {
 				return nil, apiErr(err)
 			}
-			_, _ = svc.Prune(ctx, cfg.Keep(ctx))
 			return &struct{ Body BackupItem }{Body: it}, nil
 		})
 	api.Register(s, op("backups-delete", http.MethodDelete, "/api/v1/backups/{id}", "Delete a backup", "backups.write"),
@@ -119,7 +147,7 @@ func Register(s *api.Server, svc *Service, signIns api.SignIns, cfg Settings) {
 				defer f.Close()
 				hc.SetHeader("Content-Type", "application/octet-stream")
 				hc.SetHeader("Content-Length", strconv.FormatInt(size, 10))
-				hc.SetHeader("Content-Disposition", `attachment; filename="popcan-`+in.ID+`.tar.gz.pcbk"`)
+				hc.SetHeader("Content-Disposition", `attachment; filename="`+downloadPrefix+in.ID+downloadSuffix+`"`)
 				hc.SetHeader("Cache-Control", "no-store")
 				_, _ = io.Copy(hc.BodyWriter(), f)
 			}}, nil
@@ -201,6 +229,11 @@ func Register(s *api.Server, svc *Service, signIns api.SignIns, cfg Settings) {
 			c, err := svc.CheckKey(ctx, in.Body.RecoveryKey)
 			if err != nil {
 				return nil, apiErr(err)
+			}
+			if c.Current && cfg.SaveKey != nil {
+				if err := cfg.SaveKey(ctx, c.KeyID); err != nil {
+					return nil, apiErr(err)
+				}
 			}
 			return &struct{ Body BackupKeyCheck }{Body: c}, nil
 		})

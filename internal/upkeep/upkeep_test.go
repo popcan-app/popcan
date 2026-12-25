@@ -254,14 +254,14 @@ func TestRunNowAndBusy(t *testing.T) {
 	if f.svc.Open(t.Context()) {
 		t.Fatal("open at noon")
 	}
-	if err := f.svc.RunNow(t.Context()); err != nil {
+	if err := f.svc.RunNow(t.Context(), ""); err != nil {
 		t.Fatal(err)
 	}
 	f.got(t, "slow")
 	if !f.svc.Open(t.Context()) || !f.svc.Status(t.Context()).Running || f.svc.Status(t.Context()).Job != "slow" {
 		t.Fatal("service now is not open")
 	}
-	if err := f.svc.RunNow(t.Context()); !errors.Is(err, upkeep.ErrBusy) {
+	if err := f.svc.RunNow(t.Context(), ""); !errors.Is(err, upkeep.ErrBusy) {
 		t.Fatalf("second run: %v", err)
 	}
 	close(gate)
@@ -426,7 +426,7 @@ func TestOwnerPassesDoNotForgetTheServedWindow(t *testing.T) {
 	f.got(t, "apps")
 	f.clk.sleeping(t)
 	for range 6 {
-		if err := f.svc.RunNow(t.Context()); err != nil {
+		if err := f.svc.RunNow(t.Context(), ""); err != nil {
 			t.Fatal(err)
 		}
 		f.got(t, "apps")
@@ -451,7 +451,7 @@ func TestAnOwnerPassBeforeTheWindowDoesNotServeIt(t *testing.T) {
 	f.svc.Add(f.job("apps", upkeep.Outcome{}, nil, 20*time.Minute))
 	f.start(t)
 	f.clk.sleeping(t)
-	if err := f.svc.RunNow(t.Context()); err != nil {
+	if err := f.svc.RunNow(t.Context(), ""); err != nil {
 		t.Fatal(err)
 	}
 	f.clk.fire <- f.clk.Now()

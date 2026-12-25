@@ -50,6 +50,9 @@ func (m *Manager) claim(kind WorkKind) (func(), error) {
 	}, nil
 }
 
+// CopyNeeds is how much free space a copy of a phone of this size needs.
+func CopyNeeds(size int64) int64 { return size + size/10 + copySpare }
+
 // Room answers ErrNoSpace when the disk cannot hold another copy of the phone. What cannot be measured refuses nothing.
 func (m *Manager) Room(ctx context.Context) error {
 	if m.free == nil {
@@ -61,11 +64,14 @@ func (m *Manager) Room(ctx context.Context) error {
 	}
 	if free, err := m.free(); err != nil {
 		m.log.Warn("the free space for a copy of the phone is not known", "device", PhoneID)
-	} else if free < size+size/10+copySpare {
+	} else if free < CopyNeeds(size) {
 		return ErrNoSpace
 	}
 	return nil
 }
+
+// UpdateCopy says whether a copy is the one an image update keeps for its own way back.
+func UpdateCopy(s devices.Snapshot) bool { return s.Name == updateSnapshotName }
 
 // StartCopy saves a copy of the phone in the background: the phone stops for it and comes back.
 func (m *Manager) StartCopy(ctx context.Context, name string) error {

@@ -52,6 +52,8 @@ type AdminToken struct {
 	LastUsed int64    `json:"lastUsed,omitempty"`
 	Expires  int64    `json:"expires,omitempty"`
 	Revoked  int64    `json:"revoked,omitempty"`
+	// WhileUsed says that every use moves the end on.
+	WhileUsed bool `json:"whileUsed,omitempty"`
 	// Autonomous clients run with nobody watching, so they never wait for the owner.
 	Autonomous bool `json:"autonomous"`
 	// Cards is the owner's word that the client shows cards.
@@ -73,6 +75,14 @@ type AdminAbout struct {
 	DataDir   string `json:"dataDir"`
 	DBBytes   int64  `json:"dbBytes"`
 	Migration int64  `json:"migration"`
+	// Versions tells since when Popcan and the phone run what they run.
+	Versions []AdminVersion `json:"versions"`
+}
+
+type AdminVersion struct {
+	Part    string `json:"part" enum:"popcan,phone"`
+	Version string `json:"version" doc:"The version of Popcan, or the digest of the phone's image"`
+	Since   int64  `json:"since"`
 }
 
 type AdminCheck struct {
@@ -95,6 +105,7 @@ type Service struct {
 	mayReset func(context.Context) error
 	forget   func(context.Context) (Forgotten, error)
 	ended    func(context.Context)
+	restart  Restart
 }
 
 type Options struct {
@@ -213,7 +224,7 @@ func (s *Service) Tokens(ctx context.Context) ([]AdminToken, error) {
 		if len(out) == maxTokens {
 			break
 		}
-		t := AdminToken{ID: r.ID, Name: textcap.Line(r.Name, 80), Created: r.CreatedAt, LastUsed: r.LastUsedAt.Int64, Expires: r.ExpiresAt.Int64, Revoked: r.RevokedAt.Int64, Autonomous: r.Autonomous == 1, Cards: r.Cards == 1, Mode: r.Mode, ChatRights: r.ChatRights, Widget: r.Widget.String, Scopes: []string{}}
+		t := AdminToken{ID: r.ID, Name: textcap.Line(r.Name, 80), Created: r.CreatedAt, LastUsed: r.LastUsedAt.Int64, Expires: r.ExpiresAt.Int64, WhileUsed: r.IdleSeconds > 0, Revoked: r.RevokedAt.Int64, Autonomous: r.Autonomous == 1, Cards: r.Cards == 1, Mode: r.Mode, ChatRights: r.ChatRights, Widget: r.Widget.String, Scopes: []string{}}
 		_ = json.Unmarshal([]byte(r.Scopes), &t.Scopes)
 		if t.Scopes == nil {
 			t.Scopes = []string{}
@@ -232,6 +243,12 @@ func (s *Service) About(ctx context.Context) AdminAbout {
 		}
 	}
 	_ = s.db.QueryRowContext(ctx, "SELECT COALESCE(MAX(version_id), 0) FROM goose_db_version").Scan(&a.Migration)
+	a.Versions = []AdminVersion{}
+	for _, part := range []string{"popcan", "phone"} {
+		if v, err := s.q.VersionGet(ctx, part); err == nil {
+			a.Versions = append(a.Versions, AdminVersion{Part: v.Part, Version: v.Version, Since: v.Since})
+		}
+	}
 	return a
 }
 

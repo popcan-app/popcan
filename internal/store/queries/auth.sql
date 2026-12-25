@@ -2,10 +2,11 @@
 SELECT * FROM owner WHERE id = 1;
 
 -- name: CreateOwner :exec
-INSERT INTO owner (id, name, password_hash, webauthn_id, created_at) VALUES (1, ?, ?, ?, ?);
+INSERT INTO owner (id, name, password_hash, webauthn_id, created_at, password_at)
+VALUES (1, sqlc.arg(name), sqlc.arg(password_hash), sqlc.arg(webauthn_id), sqlc.arg(created_at), sqlc.arg(created_at));
 
 -- name: SetOwnerPassword :exec
-UPDATE owner SET password_hash = ? WHERE id = 1;
+UPDATE owner SET password_hash = ?, password_at = ? WHERE id = 1;
 
 -- name: ListPasskeys :many
 SELECT * FROM passkeys ORDER BY created_at, id;
@@ -15,6 +16,9 @@ INSERT INTO passkeys (id, name, credential, created_at) VALUES (?, ?, ?, ?);
 
 -- name: UpdatePasskeyCredential :exec
 UPDATE passkeys SET credential = ?, last_used_at = ? WHERE id = ?;
+
+-- name: RenamePasskey :execrows
+UPDATE passkeys SET name = ? WHERE id = ?;
 
 -- name: DeletePasskey :exec
 DELETE FROM passkeys WHERE id = ?;
@@ -55,6 +59,9 @@ DELETE FROM setup_tokens WHERE expires_at < ?;
 -- name: CreateAPIToken :exec
 INSERT INTO api_tokens (id, name, token_hash, scopes, created_at, expires_at, autonomous, mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?);
 
+-- name: KeepTokenWhileUsed :execrows
+UPDATE api_tokens SET idle_seconds = expires_at - created_at WHERE id = ? AND mode = 'lite' AND expires_at > created_at AND revoked_at IS NULL;
+
 -- name: GetAPITokenByHash :one
 SELECT * FROM api_tokens WHERE token_hash = ? AND revoked_at IS NULL;
 
@@ -68,13 +75,13 @@ SELECT * FROM api_tokens ORDER BY created_at DESC, id;
 UPDATE api_tokens SET autonomous = ? WHERE id = ? AND revoked_at IS NULL AND widget IS NULL;
 
 -- name: SetAPITokenMode :execrows
-UPDATE api_tokens SET mode = ? WHERE id = ? AND revoked_at IS NULL AND widget IS NULL;
+UPDATE api_tokens SET mode = sqlc.arg(mode), idle_seconds = CASE WHEN CAST(sqlc.arg(mode) AS TEXT) = 'lite' THEN idle_seconds ELSE 0 END WHERE id = sqlc.arg(id) AND revoked_at IS NULL AND widget IS NULL;
 
 -- name: SetAPITokenChatRights :execrows
 UPDATE api_tokens SET chat_rights = ? WHERE id = ? AND revoked_at IS NULL AND widget IS NULL;
 
 -- name: TouchAPIToken :exec
-UPDATE api_tokens SET last_used_at = ? WHERE id = ?;
+UPDATE api_tokens SET last_used_at = sqlc.arg(now), expires_at = CASE WHEN idle_seconds > 0 THEN CAST(sqlc.arg(now) AS INTEGER) + idle_seconds ELSE expires_at END WHERE id = sqlc.arg(id);
 
 -- name: RevokeAPIToken :exec
 UPDATE api_tokens SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL;

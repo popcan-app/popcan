@@ -21,6 +21,7 @@ type FakeDevices struct {
 	TakenErr error
 	Gone     bool
 	Hold     chan struct{}
+	Loose    []PhoneCopy
 }
 
 func (f *FakeDevices) SnapshotPhone(_ context.Context, backupID string) (BackupDeviceSnapshot, error) {
@@ -61,4 +62,10 @@ func (f *FakeDevices) Taken(_ context.Context, backupID string) ([]string, error
 		out = append(out, backupID+"/"+s.Device)
 	}
 	return out, nil
+}
+
+func (f *FakeDevices) Copies(context.Context) ([]PhoneCopy, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.Loose, errors.Join(f.Err, f.TakenErr)
 }

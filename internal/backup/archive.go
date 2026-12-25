@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -21,6 +22,7 @@ const (
 	nameDB       = "popcan.db"
 	nameKey      = "stash.key"
 	dirSkills    = "skills"
+	dirPictures  = "assets"
 	maxManifest  = 1 << 20
 )
 
@@ -57,11 +59,25 @@ type writer struct {
 	bytes int64
 	lim   Limits
 	at    time.Time
+	// ctx cuts off a long backup between two pieces.
+	ctx context.Context //nolint:containedctx // it stops the writing of one archive
+}
+
+type cut struct {
+	ctx context.Context //nolint:containedctx // it stops one copy
+	r   io.Reader
+}
+
+func (c cut) Read(p []byte) (int, error) {
+	if err := c.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return c.r.Read(p)
 }
 
 func newWriter(w io.Writer, lim Limits, at time.Time) *writer {
 	gz := gzip.NewWriter(w)
-	return &writer{gz: gz, tw: tar.NewWriter(gz), lim: lim, at: at}
+	return &writer{gz: gz, tw: tar.NewWriter(gz), lim: lim, at: at, ctx: context.Background()}
 }
 
 func (w *writer) count(n int64) error {
@@ -104,8 +120,40 @@ func (w *writer) addOpen(name string, f *os.File) error {
 	if err := w.tw.WriteHeader(&tar.Header{Name: name, Mode: 0o600, Size: st.Size(), ModTime: w.at, Typeflag: tar.TypeReg, Format: tar.FormatPAX}); err != nil {
 		return err
 	}
-	_, err = io.CopyN(w.tw, f, st.Size())
+	_, err = io.CopyN(w.tw, cut{w.ctx, f}, st.Size())
 	return err
+}
+
+// addPictures takes the pictures of widgets and Wallet. One that a clean-up removed meanwhile is left out.
+func (w *writer) addPictures(dir string) (bool, error) {
+	files, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	added := false
+	for _, e := range files {
+		if !validPicture(e.Name()) || !e.Type().IsRegular() {
+			continue
+		}
+		f, err := os.Open(filepath.Join(dir, e.Name()))
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return added, err
+		}
+		err = errors.Join(w.addOpen(dirPictures+"/"+e.Name(), f), f.Close())
+		if err != nil {
+			return added, err
+		}
+		added = true
+	}
+	return added, err
+}
+
+// validPicture reports whether a name is the SHA-256 that internal/assets names a picture by.
+func validPicture(name string) bool {
+	return len(name) == 64 && strings.Trim(name, "0123456789abcdef") == ""
 }
 
 func (w *writer) addTree(prefix, root string) (bool, error) {
@@ -152,6 +200,7 @@ func cleanName(name string) (string, bool) {
 	switch {
 	case c == nameManifest || c == nameDB || c == nameKey:
 	case strings.HasPrefix(c, dirSkills+"/"):
+	case c == name && strings.HasPrefix(c, dirPictures+"/") && validPicture(strings.TrimPrefix(c, dirPictures+"/")):
 	case c == name && declaredName(c):
 	default:
 		return "", false
@@ -256,12 +305,18 @@ func writeEntry(dst string, r io.Reader, size int64) error {
 		return err
 	}
 	f, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if noRoom(err) {
+		return errNoRoom
+	}
 	if err != nil {
 		return ErrArchive
 	}
 	n, err := io.CopyN(f, r, size)
 	if cerr := f.Close(); err == nil {
 		err = cerr
+	}
+	if noRoom(err) {
+		return errNoRoom
 	}
 	if err != nil || n != size {
 		return ErrArchive

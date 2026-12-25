@@ -68,7 +68,7 @@ func (a *App) startUpkeep(ctx context.Context) {
 	u.Add(upkeep.Job{Name: "cleanup", Run: a.upkeepCleanup})
 	u.Add(upkeep.Job{Name: "blocklists", Run: a.upkeepBlocklists})
 	u.Add(upkeep.Job{Name: "phoneImage", Room: imageRoom, Run: a.upkeepPhoneImage})
-	u.Add(upkeep.Job{Name: "phoneCopy", Room: copyRoom, Run: a.upkeepPhoneCopy})
+	u.Add(upkeep.Job{Name: jobPhoneCopy, Room: copyRoom, Run: a.upkeepPhoneCopy})
 	if scheduledUpkeep {
 		a.background(ctx, u.Run)
 		a.background(ctx, a.keepImagesOnceUp)

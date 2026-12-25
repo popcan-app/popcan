@@ -40,7 +40,7 @@ func checked(t *testing.T, kind, address string, trusted bool, v *visit) Result 
 		defer srv.Close()
 		reachIt(t, srv, at, v)
 	}
-	r, err := s.Result(id)
+	r, err := s.Result(t.Context(), id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,14 +147,14 @@ func TestStrangersLearnNothingFromTheCheck(t *testing.T) {
 	if code := ask(http.MethodPost, CheckPath+"?ticket="+id); code != http.StatusNotFound {
 		t.Errorf("a POST: %d", code)
 	}
-	if r, _ := s.Result(id); !slices.Equal(r.Problems, []string{Unreachable}) {
+	if r, _ := s.Result(t.Context(), id); !slices.Equal(r.Problems, []string{Unreachable}) {
 		t.Errorf("a stranger's guess counted: %v", r.Problems)
 	}
 	now = now.Add(ticketLife)
 	if code := ask(http.MethodGet, CheckPath+"?ticket="+id); code != http.StatusNotFound {
 		t.Errorf("an old ticket: %d", code)
 	}
-	if _, err := s.Result(id); err == nil {
+	if _, err := s.Result(t.Context(), id); err == nil {
 		t.Error("an old check has a result")
 	}
 }
@@ -171,7 +171,7 @@ func TestTicketsAreFew(t *testing.T) {
 	if len(s.tickets) != maxTickets {
 		t.Fatal(len(s.tickets))
 	}
-	if _, err := s.Result(first); err == nil {
+	if _, err := s.Result(t.Context(), first); err == nil {
 		t.Fatal("the oldest stayed")
 	}
 	s.address = func(context.Context, string) string { return "" }

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -39,7 +40,7 @@ func restart(t *testing.T, old *store.Store, data string, now func() time.Time) 
 
 func listed(t *testing.T, svc *Service) map[string]BackupItem {
 	t.Helper()
-	l, err := svc.List(t.Context(), "", 50)
+	l, err := svc.List(t.Context(), OfAll, "", 50)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,6 +83,7 @@ func TestTheSameBackupRestoresTwiceAndNewerOnesStay(t *testing.T) {
 			t.Fatal(err)
 		}
 		got := listed(t, svc)
+		maps.DeleteFunc(got, func(_ string, it BackupItem) bool { return it.Trigger == triggerRestore && it.Status == "done" })
 		a, _ := json.Marshal(want)
 		b, _ := json.Marshal(got)
 		if !bytes.Equal(a, b) {
@@ -306,7 +308,7 @@ func TestADamagedArchiveStaysListedAndIsReadOnce(t *testing.T) {
 		if err := svc.Adopt(ctx); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := svc.Prune(ctx, 3); err != nil {
+		if _, err := svc.Prune(ctx, Keep{3, 3}); err != nil {
 			t.Fatal(err)
 		}
 	}

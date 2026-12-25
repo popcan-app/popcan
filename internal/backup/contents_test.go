@@ -151,7 +151,7 @@ func TestDeclaredContentsComeBack(t *testing.T) {
 			}
 		}
 		put(t, filepath.Join(data, waitingApps, "files/com.example.shop/data/files/notes.db-wal"), "log")
-		if n := svc.Status(ctx, "", 1).AppFiles; n != 1 {
+		if n := svc.Status(ctx, "", Keep{1, 1}).AppFiles; n != 1 {
 			t.Fatalf("the panel says %d apps wait", n)
 		}
 		if err := os.Remove(filepath.Join(data, waitingApps, "files/com.example.shop/data/files/notes.db-wal")); err != nil {

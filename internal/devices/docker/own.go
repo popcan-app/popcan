@@ -1,0 +1,45 @@
+package docker
+
+import (
+	"context"
+	"net/netip"
+	"strconv"
+	"strings"
+
+	"github.com/popcan-app/popcan/internal/devices"
+)
+
+// Own reads how the container of this server was made.
+func (p *Provider) Own(ctx context.Context) (devices.Own, error) {
+	c, e := p.config(ctx)
+	if c.Self == "" {
+		return devices.Own{}, devices.ErrNotFound
+	}
+	ci, err := p.inspect(ctx, e, c.Self)
+	if err != nil {
+		return devices.Own{}, err
+	}
+	hc := ci.HostConfig
+	own := devices.Own{
+		Restarts:    hc.RestartPolicy.Name == "always" || hc.RestartPolicy.Name == "unless-stopped",
+		HostNetwork: hc.NetworkMode == "host", Ports: map[int][]netip.AddrPort{},
+	}
+	for name, binds := range hc.PortBindings {
+		inside, err := strconv.Atoi(strings.TrimSuffix(name, "/tcp"))
+		if err != nil {
+			continue
+		}
+		for _, b := range binds {
+			port, err := strconv.ParseUint(b.HostPort, 10, 16)
+			if err != nil {
+				continue
+			}
+			ip, err := netip.ParseAddr(b.HostIP)
+			if err != nil {
+				ip = netip.IPv4Unspecified()
+			}
+			own.Ports[inside] = append(own.Ports[inside], netip.AddrPortFrom(ip, uint16(port)))
+		}
+	}
+	return own, nil
+}

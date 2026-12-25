@@ -57,7 +57,7 @@ func (a *App) wireDevices(ctx context.Context) error {
 				CA:           a.deviceCA,
 			}
 		}, now)
-		p, a.images = dp, dp
+		p, a.images, a.own = dp, dp, dp
 	}
 	if c, ok := p.(closer); ok {
 		a.closers = append(a.closers, c.Close)

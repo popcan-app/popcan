@@ -23,6 +23,7 @@ import (
 	"github.com/popcan-app/popcan/internal/exits/openvpn"
 	"github.com/popcan-app/popcan/internal/home/host"
 	"github.com/popcan-app/popcan/internal/memlimit"
+	"github.com/popcan-app/popcan/internal/serverlog"
 	"github.com/popcan-app/popcan/internal/sidecar"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/tunnel/fence"
@@ -117,7 +118,16 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	case "recover-link":
 		return app.PrintLink(ctx, cfg, stdout, auth.PurposeRecover)
 	}
-	var opts []app.Option
+	written, err := serverlog.Open(cfg.DataDir)
+	if err != nil {
+		log.Warn("the log is not kept for the panel", "err", err)
+	} else {
+		defer written.Close()
+		log = slog.New(written.Handler(log.Handler()))
+	}
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	opts := []app.Option{app.WithStop(stop), app.WithLog(written)}
 	if id, err := backup.ApplyPending(cfg.DataDir); err != nil {
 		return err
 	} else if id != "" {

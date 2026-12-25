@@ -19,7 +19,7 @@ func machinePath(path string) bool {
 // ownName takes any name until there is an owner: the setup link's token is all that opens anything then.
 func (a *App) ownName(r *http.Request, name string) bool {
 	ctx := r.Context()
-	if name != "" && name == api.NameOf(a.origin(ctx)) {
+	if name != "" && (name == api.NameOf(a.origin(ctx)) || name == api.NameOf(a.earlier.address())) {
 		return true
 	}
 	st, err := a.Auth.State(ctx)

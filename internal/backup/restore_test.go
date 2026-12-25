@@ -24,10 +24,10 @@ func TestPinnedBackups(t *testing.T) {
 		c.t = c.t.Add(time.Minute)
 		_, _ = svc.Create(ctx, "schedule")
 	}
-	if _, err := svc.Prune(ctx, 1); err != nil {
+	if _, err := svc.Prune(ctx, Keep{1, 1}); err != nil {
 		t.Fatal(err)
 	}
-	l, _ := svc.List(ctx, "", 50)
+	l, _ := svc.List(ctx, OfAll, "", 50)
 	if len(l.Items) != 2 || l.Items[1].ID != first.ID {
 		t.Fatalf("%+v", l.Items)
 	}
@@ -87,10 +87,10 @@ func TestPhoneBackups(t *testing.T) {
 		c.t = c.t.Add(time.Minute)
 		_, _ = svc.CreatePhone(ctx, "image")
 	}
-	if _, err := svc.Prune(ctx, 2); err != nil {
+	if _, err := svc.Prune(ctx, Keep{2, 2}); err != nil {
 		t.Fatal(err)
 	}
-	l, _ := svc.List(ctx, "", 50)
+	l, _ := svc.List(ctx, OfAll, "", 50)
 	var fullCount, phoneCount int
 	for _, it := range l.Items {
 		if it.PhoneOnly {
@@ -128,12 +128,12 @@ func TestStartRestoreProgress(t *testing.T) {
 	if _, err := svc.Create(ctx, "manual"); !errors.Is(err, ErrBusy) {
 		t.Fatal("backup during a restore")
 	}
-	if s := svc.Status(ctx, "off", 3); s.Restoring == nil || s.Restoring.ID != full.ID || !s.Running {
+	if s := svc.Status(ctx, "off", Keep{3, 3}); s.Restoring == nil || s.Restoring.ID != full.ID || !s.Running {
 		t.Fatalf("%+v", s)
 	}
 	close(devs.Hold)
 	svc.Wait()
-	s := svc.Status(ctx, "off", 3)
+	s := svc.Status(ctx, "off", Keep{3, 3})
 	if s.Restoring != nil || s.LastRestore == nil || !s.LastRestore.PhoneOnly || s.LastRestore.Error != "" || s.Running {
 		t.Fatalf("%+v", s)
 	}
@@ -143,7 +143,7 @@ func TestStartRestoreProgress(t *testing.T) {
 		t.Fatal(err)
 	}
 	svc.Wait()
-	if s := svc.Status(ctx, "off", 3); s.LastRestore == nil || s.LastRestore.Error != "failed" || s.LastRestore.NeedsRestart {
+	if s := svc.Status(ctx, "off", Keep{3, 3}); s.LastRestore == nil || s.LastRestore.Error != "failed" || s.LastRestore.NeedsRestart {
 		t.Fatalf("%+v", s.LastRestore)
 	}
 }
@@ -156,7 +156,7 @@ func TestAPIPin(t *testing.T) {
 	si := &signIns{at: now}
 	Register(e.API, svc, si, Settings{
 		Schedule: func(context.Context) string { return "off" },
-		Keep:     func(context.Context) int { return 3 },
+		Keep:     func(context.Context) Keep { return Keep{3, 3} },
 		Window:   func(context.Context) time.Duration { return 10 * time.Minute },
 	})
 	e.Start()
@@ -166,6 +166,7 @@ func TestAPIPin(t *testing.T) {
 	if json.Unmarshal([]byte(body), &it) != nil || c != 200 {
 		t.Fatalf("%d %s", c, body)
 	}
+	svc.Wait()
 	if c, _ := e.Do(http.MethodPut, "/api/v1/backups/"+it.ID+"/pin", `{"pinned":true}`); c != 200 {
 		t.Fatalf("pin %d", c)
 	}

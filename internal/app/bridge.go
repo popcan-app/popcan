@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -438,6 +439,25 @@ func (s snapshots) Taken(ctx context.Context, backupID string) ([]string, error)
 		}
 	}
 	return refs, nil
+}
+
+func (s snapshots) Copies(ctx context.Context) ([]backup.PhoneCopy, error) {
+	list, err := s.m.Snapshots(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]backup.PhoneCopy, 0, len(list))
+	for _, x := range list {
+		if fleet.UpdateCopy(x) {
+			continue
+		}
+		c := backup.PhoneCopy{Ref: x.ID, Name: x.Name, Created: x.Created}
+		if id, ok := strings.CutPrefix(x.Name, snapshotOf("")); ok {
+			c.Backup = id
+		}
+		out = append(out, c)
+	}
+	return out, nil
 }
 
 func (s snapshots) stopped(ctx context.Context, kind fleet.WorkKind, f func() error) error {

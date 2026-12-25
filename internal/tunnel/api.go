@@ -20,6 +20,16 @@ var problems = map[error]int{
 }
 
 func apiErr(err error) error {
+	if taken, ok := errors.AsType[*TakenError](err); ok {
+		e := &api.CodedError{Code: ErrTaken.Error()}
+		e.Title, e.Status, e.Detail = http.StatusText(http.StatusConflict), http.StatusConflict, "the tunnel: "+ErrTaken.Error()
+		field := "body.panel"
+		if taken.Pages {
+			field = "body.pages"
+		}
+		e.Errors = []*huma.ErrorDetail{{Location: field, Message: ErrTaken.Error()}}
+		return e
+	}
 	for known, status := range problems {
 		if errors.Is(err, known) {
 			return api.Coded(status, known.Error(), "the tunnel: "+known.Error())

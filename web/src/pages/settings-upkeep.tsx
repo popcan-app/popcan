@@ -86,7 +86,7 @@ function Status() {
           onClick={() => {
             setAsked(true)
             setRefused(undefined)
-            upkeepRun()
+            upkeepRun({})
               .catch((e: unknown) => setRefused(runError(e instanceof ApiError ? e.status : undefined)))
               .finally(() => {
                 setAsked(false)

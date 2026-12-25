@@ -2,6 +2,7 @@ package reach
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/ids"
+	"github.com/popcan-app/popcan/internal/store/db"
 )
 
 // CheckPath is where the browser's check arrives, on both ports.
@@ -54,6 +56,7 @@ type ticket struct {
 	id      string
 	kind    string
 	address *url.URL
+	saved   string
 	made    time.Time
 	arrived bool
 	door    string
@@ -69,6 +72,66 @@ type Service struct {
 
 	mu      sync.Mutex
 	tickets []*ticket
+
+	q     *db.Queries
+	place func(ctx context.Context) Place
+	// before is the panel's earlier address while it still works.
+	before func() string
+}
+
+// Who can open Popcan at the server's own address.
+const (
+	ListensServer  = "server"
+	ListensNetwork = "network"
+	ListensUnknown = "unknown"
+)
+
+// Place is where the server itself listens. Host is empty when it listens on every address.
+type Place struct {
+	Listens string
+	Host    string
+	Port    int
+}
+
+type CheckBefore struct {
+	Result
+	At int64 `json:"at"`
+}
+
+// Keep stores the result of every check in q.
+func (s *Service) Keep(q *db.Queries) { s.q = q }
+
+// SetBefore tells the panel's earlier address, which works until the owner has opened the new one.
+func (s *Service) SetBefore(f func() string) { s.before = f }
+
+func (s *Service) SetPlace(f func(ctx context.Context) Place) { s.place = f }
+
+// Last is the result of the last check of the address as it is now.
+func (s *Service) Last(ctx context.Context, kind string) *CheckBefore {
+	if s.q == nil {
+		return nil
+	}
+	r, err := s.q.AddressCheckGet(ctx, kind)
+	if err != nil || r.Address != s.address(ctx, kind) {
+		return nil
+	}
+	c := CheckBefore{At: r.At}
+	c.Host, c.Proxy = r.Host, r.Proxy
+	if json.Unmarshal([]byte(r.Problems), &c.Problems) != nil || c.Problems == nil {
+		return nil
+	}
+	return &c
+}
+
+func (s *Service) note(ctx context.Context, t *ticket, r Result) error {
+	if s.q == nil {
+		return nil
+	}
+	b, err := json.Marshal(r.Problems)
+	if err != nil {
+		return err
+	}
+	return s.q.AddressCheckPut(ctx, db.AddressCheckPutParams{Kind: t.kind, Address: t.saved, At: s.now().Unix(), Problems: string(b), Host: r.Host, Proxy: r.Proxy})
 }
 
 // New takes the address of the panel or of the pages, as the owner set it.
@@ -78,11 +141,12 @@ func New(address func(ctx context.Context, kind string) string, now func() time.
 
 // Start makes a ticket and says which WebSocket the owner's browser opens with it.
 func (s *Service) Start(ctx context.Context, kind string) (id, socket string, err error) {
-	u, err := url.Parse(s.address(ctx, kind))
+	saved := s.address(ctx, kind)
+	u, err := url.Parse(saved)
 	if err != nil || u.Host == "" {
 		return "", "", ErrNotSet
 	}
-	t := &ticket{id: ids.New("chk_"), kind: kind, address: u, made: s.now()}
+	t := &ticket{id: ids.New("chk_"), kind: kind, address: u, saved: saved, made: s.now()}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.sweep()
@@ -120,13 +184,19 @@ func (s *Service) find(id string) *ticket {
 }
 
 // Result says what arrived with a ticket. Only this server's own memory counts, never what the browser was told.
-func (s *Service) Result(id string) (Result, error) {
+func (s *Service) Result(ctx context.Context, id string) (Result, error) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	t := s.find(id)
 	if t == nil {
+		s.mu.Unlock()
 		return Result{}, ErrUnknown
 	}
+	r := t.result()
+	s.mu.Unlock()
+	return r, s.note(ctx, t, r)
+}
+
+func (t *ticket) result() Result {
 	r := Result{Problems: []string{}}
 	add := func(bad bool, problem string) {
 		if bad {
@@ -137,7 +207,7 @@ func (s *Service) Result(id string) (Result, error) {
 	if !t.arrived {
 		add(true, Unreachable)
 		add(!tls, NoTLS)
-		return r, nil
+		return r
 	}
 	add(t.door != t.kind, OtherPort)
 	other := !strings.EqualFold(bare(t.host), bare(t.address.Host))
@@ -154,7 +224,7 @@ func (s *Service) Result(id string) (Result, error) {
 			r.Proxy = t.proxy.Peer.String()
 		}
 	}
-	return r, nil
+	return r
 }
 
 func bare(host string) string { return strings.TrimSuffix(strings.TrimSuffix(host, ":443"), ":80") }

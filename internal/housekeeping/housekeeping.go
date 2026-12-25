@@ -159,6 +159,9 @@ func (s *Service) Usage(ctx context.Context) (StorageUsage, error) {
 		{"agentdata", "agentdata"},
 		{"calls", DirCalls},
 		{"traces", DirTraces},
+		{"files", "storage"},
+		{"pictures", "assets"},
+		{"logs", "logs"},
 	} {
 		w := walk(s.path(d.dir), nil)
 		u.Incomplete = u.Incomplete || w.partial

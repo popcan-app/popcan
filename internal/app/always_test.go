@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/backup"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/deviceapi/deviceapitest"
 	"github.com/popcan-app/popcan/internal/devices"
@@ -28,7 +29,7 @@ func copyEnv(t *testing.T) (*signInEnv, func(want upkeep.Outcome, copies int)) {
 		if err != nil || out != want {
 			t.Fatalf("%+v %v, want %+v", out, err, want)
 		}
-		l, err := e.a.Surfaces.Backups.List(t.Context(), "", 50)
+		l, err := e.a.Surfaces.Backups.List(t.Context(), backup.OfAll, "", 50)
 		if err != nil || len(l.Items) != copies {
 			t.Fatalf("%+v %v", l.Items, err)
 		}
@@ -46,7 +47,7 @@ func TestTheWeeklyCopyStopsThePhoneAndBringsItBack(t *testing.T) {
 	if err != nil || d.State != devices.Running || d.Desired != "running" {
 		t.Fatalf("%+v %v", d, err)
 	}
-	st := e.a.Surfaces.Backups.Status(t.Context(), "off", 3)
+	st := e.a.Surfaces.Backups.Status(t.Context(), "off", backup.Keep{Server: 3, Phone: 3})
 	if st.Last == nil || st.Last.Trigger != "weekly" || st.Last.Status != "done" || st.PhoneCopy == 0 {
 		t.Fatalf("%+v", st.Last)
 	}

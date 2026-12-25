@@ -1,13 +1,19 @@
 package backup
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
+
+	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/ids"
 )
 
@@ -16,6 +22,35 @@ const (
 	// previousKeep is how long the data from before a restore stays; the Stash key lies in it unencrypted.
 	previousKeep = 7 * 24 * time.Hour
 )
+
+var errNoRoom = errors.New("backup: not enough room on the disk")
+
+func noRoom(err error) bool {
+	var full *sqlite.Error
+	return errors.Is(err, errNoRoom) || errors.Is(err, fleet.ErrNoSpace) || errors.Is(err, syscall.ENOSPC) || errors.Is(err, syscall.EDQUOT) ||
+		errors.As(err, &full) && full.Code()&0xff == sqlite3.SQLITE_FULL
+}
+
+// room is what is free and about what a backup of the server needs: a copy of the database first, then an archive as
+// large as the last one. Both are 0 when the disk does not tell.
+func (s *Service) room(ctx context.Context) (free, need int64) {
+	if s.free == nil {
+		return 0, 0
+	}
+	free, err := s.free()
+	if err != nil {
+		return 0, 0
+	}
+	st, err := os.Stat(filepath.Join(s.data, nameDB))
+	if err != nil {
+		return free, 0
+	}
+	last, err := s.q.BackupLastSize(ctx, int64(OfServer))
+	if err != nil || last == 0 {
+		last = st.Size()
+	}
+	return free, st.Size() + last
+}
 
 // syncPath waits until a file, or the names in a folder, are on the disk.
 func syncPath(path string) error {

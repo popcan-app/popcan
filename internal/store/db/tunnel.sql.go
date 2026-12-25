@@ -102,3 +102,43 @@ func (q *Queries) TunnelMade(ctx context.Context, arg TunnelMadeParams) error {
 	)
 	return err
 }
+
+const tunnelTryDrop = `-- name: TunnelTryDrop :exec
+DELETE FROM tunnel_try
+`
+
+func (q *Queries) TunnelTryDrop(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, tunnelTryDrop)
+	return err
+}
+
+const tunnelTryGet = `-- name: TunnelTryGet :one
+SELECT id, doing, code, at FROM tunnel_try WHERE id = 1
+`
+
+func (q *Queries) TunnelTryGet(ctx context.Context) (TunnelTry, error) {
+	row := q.db.QueryRowContext(ctx, tunnelTryGet)
+	var i TunnelTry
+	err := row.Scan(
+		&i.ID,
+		&i.Doing,
+		&i.Code,
+		&i.At,
+	)
+	return i, err
+}
+
+const tunnelTryPut = `-- name: TunnelTryPut :exec
+INSERT OR REPLACE INTO tunnel_try (id, doing, code, at) VALUES (1, ?, ?, ?)
+`
+
+type TunnelTryPutParams struct {
+	Doing string
+	Code  string
+	At    int64
+}
+
+func (q *Queries) TunnelTryPut(ctx context.Context, arg TunnelTryPutParams) error {
+	_, err := q.db.ExecContext(ctx, tunnelTryPut, arg.Doing, arg.Code, arg.At)
+	return err
+}

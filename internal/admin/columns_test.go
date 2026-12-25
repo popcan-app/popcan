@@ -53,6 +53,7 @@ var kept = map[string]string{
 	"network_config.key":             "a name to look a row up by",
 	"notification_seen.hash":         "a hash of content, to notice a change",
 	"notification_seen.key":          "a name to look a row up by",
+	"owner.password_at":              "when the password was set",
 	"page_taps.key":                  "a name to look a row up by",
 	"phone_calendars.key":            "a name to look a row up by",
 	"schedule_seed.seed":             "spreads the minutes of schedules",

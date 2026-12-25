@@ -360,6 +360,15 @@ type containerInfo struct {
 		PidsLimit int64 `json:"PidsLimit"`
 
 		DeviceCgroupRules []string `json:"DeviceCgroupRules"`
+
+		NetworkMode   string `json:"NetworkMode"`
+		RestartPolicy struct {
+			Name string `json:"Name"`
+		} `json:"RestartPolicy"`
+		PortBindings map[string][]struct {
+			HostIP   string `json:"HostIp"`
+			HostPort string `json:"HostPort"`
+		} `json:"PortBindings"`
 	} `json:"HostConfig"`
 	NetworkSettings struct {
 		Networks map[string]struct {

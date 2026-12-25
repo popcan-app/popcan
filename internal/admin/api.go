@@ -22,6 +22,10 @@ func apiErr(err error) error {
 		return huma.Error404NotFound("not found")
 	case errors.Is(err, ErrCurrent):
 		return huma.Error409Conflict("sign out to end the current session")
+	case errors.Is(err, ErrNoRestart):
+		return api.Coded(http.StatusConflict, "unavailable", "nothing starts Popcan again on this host; restart it where you installed it")
+	case errors.Is(err, ErrBusy):
+		return api.Coded(http.StatusConflict, "busy", "a backup or work on the phone is going on; restart when it is done")
 	case errors.Is(err, ErrConfirm):
 		return huma.Error422UnprocessableEntity("type the confirmation word")
 	}
@@ -41,6 +45,7 @@ func op(id, method, path, summary string) huma.Operation {
 
 func Register(s *api.Server, svc *Service, signIns api.SignIns, window func(context.Context) time.Duration) {
 	recent := func(ctx context.Context) error { return api.RecentOwner(ctx, signIns, window(ctx), svc.now()) }
+	registerRestart(s, svc, recent)
 	api.Register(s, op("sessions-list", http.MethodGet, "/api/v1/sessions", "Signed-in browsers, the current one first"),
 		func(ctx context.Context, _ *struct{}) (*struct{ Body []AdminSession }, error) {
 			if err := owner(ctx); err != nil {

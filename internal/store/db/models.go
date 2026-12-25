@@ -25,6 +25,20 @@ type A11yGuess struct {
 	CreatedAt int64
 }
 
+type AddressBefore struct {
+	ID     int64
+	Origin string
+}
+
+type AddressCheck struct {
+	Kind     string
+	Address  string
+	At       int64
+	Problems string
+	Host     string
+	Proxy    string
+}
+
 type AgentChat struct {
 	ID                string
 	Title             string
@@ -135,19 +149,20 @@ type AliasSite struct {
 }
 
 type ApiToken struct {
-	ID         string
-	Name       string
-	TokenHash  string
-	Scopes     string
-	CreatedAt  int64
-	LastUsedAt sql.NullInt64
-	RevokedAt  sql.NullInt64
-	ExpiresAt  sql.NullInt64
-	Autonomous int64
-	Cards      int64
-	Mode       string
-	ChatRights string
-	Widget     sql.NullString
+	ID          string
+	Name        string
+	TokenHash   string
+	Scopes      string
+	CreatedAt   int64
+	LastUsedAt  sql.NullInt64
+	RevokedAt   sql.NullInt64
+	ExpiresAt   sql.NullInt64
+	Autonomous  int64
+	Cards       int64
+	Mode        string
+	ChatRights  string
+	Widget      sql.NullString
+	IdleSeconds int64
 }
 
 type AppAccessChoice struct {
@@ -875,6 +890,7 @@ type Owner struct {
 	PasswordHash sql.NullString
 	WebauthnID   []byte
 	CreatedAt    int64
+	PasswordAt   int64
 }
 
 type OwnerAsk struct {
@@ -1588,6 +1604,13 @@ type Tunnel struct {
 	CreatedAt      int64
 }
 
+type TunnelTry struct {
+	ID    int64
+	Doing string
+	Code  string
+	At    int64
+}
+
 type Usage struct {
 	Day        string
 	Kind       string
@@ -1604,6 +1627,12 @@ type Usage struct {
 	Cost       int64
 	Saved      int64
 	PlanTokens int64
+}
+
+type Version struct {
+	Part    string
+	Version string
+	Since   int64
 }
 
 type VoicePhrase struct {

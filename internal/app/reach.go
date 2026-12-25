@@ -30,6 +30,9 @@ func (a *App) wireReach() {
 		}
 		return a.origin(ctx)
 	}, time.Now)
+	a.reach.Keep(a.Store.Q)
+	a.reach.SetBefore(a.earlier.address)
+	a.reach.SetPlace(a.place)
 	reach.Register(a.API, a.reach)
 	a.published = publish.New(publish.Deps{
 		Q: a.Store.Q, Store: a.Store, Pages: publicpage.New(publicpage.Options{Q: a.Store.Q}),

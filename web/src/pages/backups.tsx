@@ -33,7 +33,7 @@ import {
   type BackupItem,
 } from "../api/api.gen"
 import { ApiError } from "../api/request"
-import { type MessageKey, t } from "../i18n"
+import { type MessageKey, t, tOr } from "../i18n"
 import { attempt } from "../lib/act"
 import { ConfirmDelete } from "../lib/confirm-delete"
 import { download } from "../lib/download"
@@ -83,7 +83,7 @@ const partKeys: Readonly<Record<string, MessageKey>> = {
 
 function partName(p: string): string {
   const key = partKeys[p]
-  return key ? t(key) : p
+  return key ? t(key) : tOr(`backups.part.${p}`, p)
 }
 
 function Contents({ backup }: { backup: BackupItem }) {
@@ -148,7 +148,7 @@ export default function Page() {
   const backUp = async () => {
     setBusy(true)
     await attempt(async () => {
-      const b = await backupsCreate()
+      const b = await backupsCreate({})
       if (b.status === "failed") throw new Error(t("backups.failed"))
     })
     setBusy(false)
@@ -311,7 +311,9 @@ export default function Page() {
   const lastNote =
     last && last.finished && last.finished > seen && !st?.restoring
       ? last.error
-        ? t(`backups.restore.error.${last.error}`)
+        ? last.error === "no-space"
+          ? tOr("backups.restore.error.noSpace", t("backups.restore.error.failed"))
+          : t(`backups.restore.error.${last.error}`)
         : last.phoneOnly
           ? t("backups.restore.deviceDone", { device: phoneRowName })
           : last.devicesSkipped

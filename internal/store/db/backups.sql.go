@@ -18,6 +18,38 @@ func (q *Queries) BackupClear(ctx context.Context) error {
 	return err
 }
 
+const backupCopies = `-- name: BackupCopies :many
+SELECT id, devices FROM backups WHERE device != '' OR devices != '[]' LIMIT ?
+`
+
+type BackupCopiesRow struct {
+	ID      string
+	Devices string
+}
+
+func (q *Queries) BackupCopies(ctx context.Context, limit int64) ([]BackupCopiesRow, error) {
+	rows, err := q.db.QueryContext(ctx, backupCopies, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []BackupCopiesRow{}
+	for rows.Next() {
+		var i BackupCopiesRow
+		if err := rows.Scan(&i.ID, &i.Devices); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const backupDelete = `-- name: BackupDelete :exec
 DELETE FROM backups WHERE id = ?
 `
@@ -55,7 +87,7 @@ func (q *Queries) BackupDeviceKeys(ctx context.Context) ([]string, error) {
 }
 
 const backupDone = `-- name: BackupDone :many
-SELECT id, "trigger", status, created_at, finished_at, size, parts, devices, error, pinned, device, label, key_id, contents FROM backups WHERE status = 'done' AND pinned = 0 AND trigger != 'weekly' AND device = ?1 ORDER BY created_at DESC, id DESC LIMIT ?2
+SELECT id, "trigger", status, created_at, finished_at, size, parts, devices, error, pinned, device, label, key_id, contents FROM backups WHERE status = 'done' AND pinned = 0 AND trigger NOT IN ('weekly', 'before-restore') AND (device = '' OR trigger != 'manual') AND device = ?1 ORDER BY created_at DESC, id DESC LIMIT ?2
 `
 
 type BackupDoneParams struct {
@@ -292,21 +324,39 @@ func (q *Queries) BackupLastScheduled(ctx context.Context) (int64, error) {
 	return column_1, err
 }
 
+const backupLastSize = `-- name: BackupLastSize :one
+SELECT CAST(COALESCE((SELECT b.size FROM backups b WHERE b.status = 'done' AND b.size > 0 AND (b.device != '') = CAST(?1 AS INTEGER) ORDER BY b.created_at DESC, b.id DESC LIMIT 1), 0) AS INTEGER)
+`
+
+func (q *Queries) BackupLastSize(ctx context.Context, phone int64) (int64, error) {
+	row := q.db.QueryRowContext(ctx, backupLastSize, phone)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const backupList = `-- name: BackupList :many
 SELECT id, "trigger", status, created_at, finished_at, size, parts, devices, error, pinned, device, label, key_id, contents FROM backups
-WHERE created_at < ?1 OR (created_at = ?1 AND id < ?2)
+WHERE (created_at < ?1 OR (created_at = ?1 AND id < ?2))
+  AND (CAST(?3 AS INTEGER) = -1 OR CAST(?3 AS INTEGER) = (device != ''))
 ORDER BY created_at DESC, id DESC
-LIMIT ?3
+LIMIT ?4
 `
 
 type BackupListParams struct {
 	BeforeAt int64
 	BeforeID string
+	Phone    int64
 	Lim      int64
 }
 
 func (q *Queries) BackupList(ctx context.Context, arg BackupListParams) ([]Backup, error) {
-	rows, err := q.db.QueryContext(ctx, backupList, arg.BeforeAt, arg.BeforeID, arg.Lim)
+	rows, err := q.db.QueryContext(ctx, backupList,
+		arg.BeforeAt,
+		arg.BeforeID,
+		arg.Phone,
+		arg.Lim,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -442,18 +492,27 @@ func (q *Queries) BackupSetPinned(ctx context.Context, arg BackupSetPinnedParams
 }
 
 const backupTotals = `-- name: BackupTotals :one
-SELECT COUNT(*) AS n, CAST(COALESCE(SUM(size), 0) AS INTEGER) AS bytes FROM backups WHERE status = 'done'
+SELECT COUNT(*) AS n, CAST(COALESCE(SUM(size), 0) AS INTEGER) AS bytes, COUNT(CASE WHEN device != '' THEN 1 END) AS phone_n,
+  CAST(COALESCE(SUM(CASE WHEN device != '' THEN size ELSE 0 END), 0) AS INTEGER) AS phone_bytes
+FROM backups WHERE status = 'done'
 `
 
 type BackupTotalsRow struct {
-	N     int64
-	Bytes int64
+	N          int64
+	Bytes      int64
+	PhoneN     int64
+	PhoneBytes int64
 }
 
 func (q *Queries) BackupTotals(ctx context.Context) (BackupTotalsRow, error) {
 	row := q.db.QueryRowContext(ctx, backupTotals)
 	var i BackupTotalsRow
-	err := row.Scan(&i.N, &i.Bytes)
+	err := row.Scan(
+		&i.N,
+		&i.Bytes,
+		&i.PhoneN,
+		&i.PhoneBytes,
+	)
 	return i, err
 }
 

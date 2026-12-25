@@ -33,6 +33,7 @@ type BackupKey struct {
 	ID       string `json:"id"`
 	Created  int64  `json:"created"`
 	Current  bool   `json:"current" doc:"New backups are encrypted to this key"`
+	Saved    bool   `json:"saved" doc:"The owner showed that this key is saved, or said so"`
 	OnServer bool   `json:"onServer" doc:"The private half is here, so it can be shown and a restore needs no typing"`
 }
 

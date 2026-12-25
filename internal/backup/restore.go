@@ -92,8 +92,9 @@ func (s *Service) StartRestore(ctx context.Context, id string, req RestoreReques
 	if err != nil {
 		return BackupRestoreState{}, err
 	}
-	state := BackupRestoreState{ID: id, PhoneOnly: p.phoneOnly}
+	state := BackupRestoreState{ID: id, PhoneOnly: p.phoneOnly, Step: "restore"}
 	if !p.phoneOnly {
+		state.Step = "copy"
 		zero := 0
 		state.Progress = &zero
 	}
@@ -112,9 +113,8 @@ func (s *Service) StartRestore(ctx context.Context, id string, req RestoreReques
 		}
 		s.mu.Unlock()
 	}
-	ctx = context.WithoutCancel(ctx)
 	s.bg.Go(func() {
-		res, err := s.run(ctx, p, devs, report)
+		res, err := s.run(s.life, p, devs, report)
 		if err != nil {
 			res = BackupRestore{ID: id, PhoneOnly: p.phoneOnly, Error: restoreCode(err)}
 		}
@@ -131,6 +131,8 @@ func restoreCode(err error) string {
 	switch {
 	case errors.Is(err, ErrKey):
 		return CodeKey
+	case noRoom(err):
+		return CodeNoRoom
 	case errors.Is(err, ErrArchive), errors.Is(err, ErrTooLarge):
 		return codeDamaged
 	case errors.Is(err, ErrNewer):
@@ -154,15 +156,50 @@ func (s *Service) run(ctx context.Context, p plan, devs Devices, report func(n, 
 		return BackupRestore{}, ErrNotFound
 	}
 	defer f.Close()
-	var r io.Reader = f
+	var r io.Reader = cut{ctx, f}
 	if report != nil {
 		if st, err := f.Stat(); err == nil {
-			r = &counting{r: f, total: st.Size(), report: report}
+			r = &counting{r: r, total: st.Size(), report: report}
 		}
 	}
 	if r, err = newOpener(r, p.priv); err != nil {
 		return BackupRestore{}, err
 	}
+	before, skipped := s.copyFirst(ctx)
+	s.mu.Lock()
+	if s.progress != nil {
+		s.progress.Step = "restore"
+	}
+	s.mu.Unlock()
+	res, err := s.stage(ctx, p, r)
+	if err != nil {
+		if before != "" {
+			_ = s.drop(context.WithoutCancel(ctx), BackupItem{ID: before})
+		}
+		return BackupRestore{}, err
+	}
+	res.Copy, res.CopySkipped = before, skipped
+	return res, nil
+}
+
+// copyFirst backs up what is here now. A restore goes on without it and says why.
+func (s *Service) copyFirst(ctx context.Context) (id, skipped string) {
+	if free, need := s.room(ctx); need > 0 && free < need {
+		return "", CodeNoRoom
+	}
+	j, err := s.open(ctx, triggerRestore)
+	if err != nil {
+		return "", "failed"
+	}
+	if it, err := s.make(ctx, j); err == nil && it.Status == "done" {
+		return j.id, ""
+	} else if it.Error == CodeKey || it.Error == CodeNoRoom {
+		return "", it.Error
+	}
+	return "", "failed"
+}
+
+func (s *Service) stage(ctx context.Context, p plan, r io.Reader) (BackupRestore, error) {
 	if err := os.RemoveAll(s.staging()); err != nil {
 		return BackupRestore{}, err
 	}
@@ -170,6 +207,9 @@ func (s *Service) run(ctx context.Context, p plan, devs Devices, report func(n, 
 		return BackupRestore{}, err
 	}
 	m, err := Extract(r, s.staging(), s.lim)
+	if err == nil {
+		err = ctx.Err()
+	}
 	if err != nil {
 		_ = os.RemoveAll(s.staging())
 		return BackupRestore{}, err

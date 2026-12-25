@@ -77,11 +77,11 @@ func TestCreateListRestore(t *testing.T) {
 		t.Fatal(err)
 	}
 	second, _ := svc.Create(ctx, "manual")
-	l, err := svc.List(ctx, "", 1)
+	l, err := svc.List(ctx, OfAll, "", 1)
 	if err != nil || len(l.Items) != 1 || l.Items[0].ID != second.ID || l.Next == "" {
 		t.Fatalf("%+v %v", l, err)
 	}
-	l2, _ := svc.List(ctx, l.Next, 1)
+	l2, _ := svc.List(ctx, OfAll, l.Next, 1)
 	if len(l2.Items) != 1 || l2.Items[0].ID != it.ID {
 		t.Fatalf("page 2 %+v", l2)
 	}
@@ -225,19 +225,19 @@ func TestScheduleAndPrune(t *testing.T) {
 	}
 	for i, tt := range tests {
 		c.t = tt.at
-		ran, err := svc.Tick(ctx, "0 18 * * *", 2)
+		ran, err := svc.Tick(ctx, "0 18 * * *", Keep{2, 2})
 		if err != nil || ran != tt.want {
 			t.Fatalf("step %d: ran %v err %v", i, ran, err)
 		}
 	}
-	l, _ := svc.List(ctx, "", 50)
+	l, _ := svc.List(ctx, OfAll, "", 50)
 	if len(l.Items) != 2 {
 		t.Fatalf("kept %d", len(l.Items))
 	}
-	if ran, _ := svc.Tick(ctx, "not a schedule", 2); ran {
+	if ran, _ := svc.Tick(ctx, "not a schedule", Keep{2, 2}); ran {
 		t.Fatal("invalid schedule ran")
 	}
-	st := svc.Status(ctx, "0 18 * * *", 2)
+	st := svc.Status(ctx, "0 18 * * *", Keep{2, 2})
 	if !st.ScheduleValid || st.Count != 2 || st.Next != time.Date(2026, 12, 9, 18, 0, 0, 0, time.UTC).Unix() || st.Last == nil {
 		t.Fatalf("%+v", st)
 	}
@@ -334,7 +334,7 @@ func TestAPI(t *testing.T) {
 	si := &signIns{at: now}
 	Register(e.API, svc, si, Settings{
 		Schedule: func(context.Context) string { return "0 18 * * *" },
-		Keep:     func(context.Context) int { return 3 },
+		Keep:     func(context.Context) Keep { return Keep{3, 3} },
 		Window:   func(context.Context) time.Duration { return 10 * time.Minute },
 	})
 	e.Start()
@@ -345,6 +345,10 @@ func TestAPI(t *testing.T) {
 	}
 	var it BackupItem
 	_ = json.Unmarshal([]byte(body), &it)
+	if it.Status != "running" {
+		t.Fatalf("a backup is made before the answer: %s", body)
+	}
+	svc.Wait()
 	if c, b := e.Do(http.MethodGet, "/api/v1/backups-status", ""); c != 200 || !strings.Contains(b, `"count":1`) {
 		t.Fatalf("status %d %s", c, b)
 	}

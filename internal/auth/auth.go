@@ -17,6 +17,7 @@ import (
 	"github.com/go-webauthn/webauthn/webauthn"
 
 	"github.com/popcan-app/popcan/internal/store/db"
+	"github.com/popcan-app/popcan/internal/textcap"
 )
 
 var (
@@ -35,7 +36,9 @@ var (
 	ErrLinkUsed    = fmt.Errorf("%w: the link was used", ErrBadToken)
 	ErrLinkExpired = fmt.Errorf("%w: the link has expired", ErrBadToken)
 	// ErrCeremony: the passkey was asked for too long ago.
-	ErrCeremony = fmt.Errorf("%w: ask for the passkey again", ErrBadToken)
+	ErrCeremony    = fmt.Errorf("%w: ask for the passkey again", ErrBadToken)
+	ErrPasskeyName = errors.New("auth: a passkey needs a name")
+	ErrNoPasskey   = errors.New("auth: there is no such passkey")
 	// ErrSessionNotExtendable: the session is not in its last minutes, or has had its extra day.
 	ErrSessionNotExtendable = errors.New("auth: session cannot be extended now")
 )
@@ -58,6 +61,8 @@ const (
 	linkMemory   = 30 * 24 * time.Hour
 	maxCeremony  = 1024
 	maxTokenName = 80
+
+	maxPasskeyName = 80
 
 	// ModeLite tokens get no tool that writes code or reaches the phone, its traffic or app data. New tokens start with it.
 	ModeLite = "lite"
@@ -184,6 +189,8 @@ type State struct {
 	HasPassword bool
 	Passkeys    int
 	Name        string
+	// PasswordAt is when the password was set, 0 when that was before Popcan kept it.
+	PasswordAt int64
 }
 
 func (s *Service) State(ctx context.Context) (State, error) {
@@ -198,7 +205,7 @@ func (s *Service) State(ctx context.Context) (State, error) {
 	if err != nil {
 		return State{}, err
 	}
-	return State{HasOwner: true, HasPassword: o.PasswordHash.Valid && o.PasswordHash.String != "", Passkeys: len(pks), Name: o.Name}, nil
+	return State{HasOwner: true, HasPassword: o.PasswordHash.Valid && o.PasswordHash.String != "", Passkeys: len(pks), Name: o.Name, PasswordAt: o.PasswordAt}, nil
 }
 
 func (s *Service) NewSetupToken(ctx context.Context, purpose string, ttl time.Duration) (string, error) {
@@ -281,7 +288,7 @@ func (s *Service) Recover(ctx context.Context, token, password, ua string) (stri
 	if _, err := s.q.TakeSetupToken(ctx, db.TakeSetupTokenParams{TokenHash: HashToken(token), Purpose: PurposeRecover, Now: s.now().Unix()}); err != nil {
 		return "", ErrBadToken
 	}
-	if err := s.q.SetOwnerPassword(ctx, sql.NullString{String: hash, Valid: true}); err != nil {
+	if err := s.q.SetOwnerPassword(ctx, db.SetOwnerPasswordParams{PasswordHash: sql.NullString{String: hash, Valid: true}, PasswordAt: s.now().Unix()}); err != nil {
 		return "", err
 	}
 	if err := s.q.DeleteAllSessions(ctx); err != nil {
@@ -326,7 +333,7 @@ func (s *Service) ChangePassword(ctx context.Context, visitor, session, current,
 		return err
 	}
 	s.Ended(ctx)
-	return s.q.SetOwnerPassword(ctx, sql.NullString{String: hash, Valid: true})
+	return s.q.SetOwnerPassword(ctx, db.SetOwnerPasswordParams{PasswordHash: sql.NullString{String: hash, Valid: true}, PasswordAt: s.now().Unix()})
 }
 
 func (s *Service) unchanged(ctx context.Context, checked db.Owner) bool {
@@ -397,7 +404,7 @@ func (s *Service) Authenticate(ctx context.Context, token string) (Principal, er
 		if err != nil || t.Widget.Valid || s.expired(t) {
 			return Principal{}, ErrUnauthorized
 		}
-		_ = s.q.TouchAPIToken(ctx, db.TouchAPITokenParams{LastUsedAt: sql.NullInt64{Int64: s.now().Unix(), Valid: true}, ID: t.ID})
+		_ = s.q.TouchAPIToken(ctx, db.TouchAPITokenParams{Now: sql.NullInt64{Int64: s.now().Unix(), Valid: true}, ID: t.ID})
 		return tokenPrincipal(t), nil
 	}
 	return Principal{}, ErrUnauthorized
@@ -468,6 +475,15 @@ func (s *Service) createAPIToken(ctx context.Context, name string, scopes []stri
 	}
 	err = s.q.CreateAPIToken(ctx, db.CreateAPITokenParams{ID: id, Name: name, TokenHash: HashToken(token), Scopes: string(sc), CreatedAt: s.now().Unix(), ExpiresAt: exp, Mode: mode})
 	return id, token, err
+}
+
+// KeepWhileUsed makes an everyday token last as long from each use as it did from its making.
+func (s *Service) KeepWhileUsed(ctx context.Context, id string) error {
+	n, err := s.q.KeepTokenWhileUsed(ctx, id)
+	if err == nil && n == 0 {
+		err = ErrBadToken
+	}
+	return err
 }
 
 // MarkAutonomous says whether the token's client runs with nobody watching. A revoked token is not found.
@@ -652,8 +668,8 @@ func (s *Service) FinishPasskeyRegistration(ctx context.Context, rp RP, ceremony
 		return ErrPasskey
 	}
 	b, _ := json.Marshal(cred)
-	name := strings.TrimSpace(c.name)
-	if name == "" || len(name) > 80 {
+	name := textcap.Line(strings.TrimSpace(c.name), maxPasskeyName)
+	if name == "" {
 		name = "Passkey"
 	}
 	return s.q.CreatePasskey(ctx, db.CreatePasskeyParams{ID: base64.RawURLEncoding.EncodeToString(cred.ID), Name: name, Credential: string(b), CreatedAt: s.now().Unix()})
@@ -711,6 +727,18 @@ func (s *Service) FinishPasskeyLogin(ctx context.Context, rp RP, ceremonyID stri
 }
 
 func (s *Service) Passkeys(ctx context.Context) ([]db.Passkey, error) { return s.q.ListPasskeys(ctx) }
+
+// RenamePasskey gives a passkey the name the owner knows it by.
+func (s *Service) RenamePasskey(ctx context.Context, id, name string) error {
+	if name = textcap.Line(strings.TrimSpace(name), maxPasskeyName); name == "" {
+		return ErrPasskeyName
+	}
+	n, err := s.q.RenamePasskey(ctx, db.RenamePasskeyParams{Name: name, ID: id})
+	if err == nil && n == 0 {
+		err = ErrNoPasskey
+	}
+	return err
+}
 
 func (s *Service) DeletePasskey(ctx context.Context, id string) error {
 	st, err := s.State(ctx)

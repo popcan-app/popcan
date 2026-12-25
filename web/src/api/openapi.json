@@ -273,6 +273,58 @@
         ],
         "type": "object"
       },
+      "AddressAddressNow": {
+        "additionalProperties": false,
+        "properties": {
+          "before": {
+            "description": "The panel's earlier address, which goes on working until the owner has opened the new one signed in",
+            "type": "string"
+          },
+          "listens": {
+            "description": "Who can open Popcan at the server's own address: only the server itself, or its network",
+            "enum": [
+              "server",
+              "network",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "own": {
+            "description": "The server's own address, when it is known",
+            "type": "string"
+          },
+          "pages": {
+            "$ref": "#/components/schemas/AddressAddressSide"
+          },
+          "panel": {
+            "$ref": "#/components/schemas/AddressAddressSide"
+          },
+          "port": {
+            "description": "The port of the server's own address",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "listens",
+          "panel",
+          "pages"
+        ],
+        "type": "object"
+      },
+      "AddressAddressSide": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "check": {
+            "$ref": "#/components/schemas/AddressCheckBefore",
+            "description": "The last check of this address; absent when it was not checked since it was set"
+          }
+        },
+        "type": "object"
+      },
       "AddressCheck": {
         "additionalProperties": false,
         "properties": {
@@ -287,6 +339,44 @@
         "required": [
           "ticket",
           "url"
+        ],
+        "type": "object"
+      },
+      "AddressCheckBefore": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "host": {
+            "description": "The host name that arrived, when it is another one than the address has",
+            "type": "string"
+          },
+          "problems": {
+            "description": "What to mend, the most important first; empty when all is well",
+            "items": {
+              "enum": [
+                "unreachable",
+                "otherPort",
+                "otherHost",
+                "noTls",
+                "noLive",
+                "proxyUnset",
+                "proxySilent"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "proxy": {
+            "description": "The address the request came from, when a proxy there does not name its visitors to Popcan",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "problems"
         ],
         "type": "object"
       },
@@ -352,6 +442,12 @@
           },
           "version": {
             "type": "string"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/AdminVersion"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -362,7 +458,8 @@
           "started",
           "dataDir",
           "dbBytes",
-          "migration"
+          "migration",
+          "versions"
         ],
         "type": "object"
       },
@@ -426,6 +523,40 @@
         ],
         "type": "object"
       },
+      "AdminRestart": {
+        "additionalProperties": false,
+        "properties": {
+          "busy": {
+            "description": "What has to end before a restart",
+            "enum": [
+              "backup",
+              "phone"
+            ],
+            "type": "string"
+          },
+          "possible": {
+            "description": "The host starts Popcan again by itself",
+            "type": "boolean"
+          },
+          "started": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "stopped": {
+            "description": "What was at work when Popcan last ended and did not go on",
+            "items": {
+              "$ref": "#/components/schemas/AdminStopped"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "possible",
+          "started",
+          "stopped"
+        ],
+        "type": "object"
+      },
       "AdminSession": {
         "additionalProperties": false,
         "properties": {
@@ -453,6 +584,37 @@
           "expires",
           "userAgent",
           "current"
+        ],
+        "type": "object"
+      },
+      "AdminStopped": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "run",
+              "chat"
+            ],
+            "type": "string"
+          },
+          "skill": {
+            "type": "string"
+          },
+          "task": {
+            "description": "The task that started it",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "title"
         ],
         "type": "object"
       },
@@ -507,6 +669,9 @@
             },
             "type": "array"
           },
+          "whileUsed": {
+            "type": "boolean"
+          },
           "widget": {
             "type": "string"
           }
@@ -520,6 +685,32 @@
           "cards",
           "mode",
           "chatRights"
+        ],
+        "type": "object"
+      },
+      "AdminVersion": {
+        "additionalProperties": false,
+        "properties": {
+          "part": {
+            "enum": [
+              "popcan",
+              "phone"
+            ],
+            "type": "string"
+          },
+          "since": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "version": {
+            "description": "The version of Popcan, or the digest of the phone's image",
+            "type": "string"
+          }
+        },
+        "required": [
+          "part",
+          "version",
+          "since"
         ],
         "type": "object"
       },
@@ -608,8 +799,8 @@
             "type": "string"
           },
           "model": {
-            "description": "Without one Popcan chooses from what the provider lists and tries it",
             "maxLength": 128,
+            "minLength": 1,
             "type": "string"
           },
           "name": {
@@ -629,7 +820,8 @@
         },
         "required": [
           "name",
-          "provider"
+          "provider",
+          "model"
         ],
         "type": "object"
       },
@@ -778,83 +970,9 @@
         ],
         "type": "object"
       },
-      "AgreementConsent": {
-        "additionalProperties": false,
-        "properties": {
-          "id": {
-            "enum": [
-              "apps",
-              "stash"
-            ],
-            "type": "string"
-          },
-          "version": {
-            "description": "The version the owner has read",
-            "format": "int64",
-            "maximum": 1000000,
-            "minimum": 1,
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "version"
-        ],
-        "type": "object"
-      },
-      "AgreementConsentView": {
-        "additionalProperties": false,
-        "properties": {
-          "acceptedAt": {
-            "description": "When, in Unix seconds",
-            "format": "int64",
-            "type": "integer"
-          },
-          "acceptedVersion": {
-            "description": "The newest version the owner accepted",
-            "format": "int64",
-            "type": "integer"
-          },
-          "id": {
-            "description": "apps: the rules of other people's apps and who answers for agents; stash: what Stash is not safe for",
-            "enum": [
-              "apps",
-              "stash"
-            ],
-            "type": "string"
-          },
-          "pending": {
-            "description": "The owner has not accepted the version in force",
-            "type": "boolean"
-          },
-          "text": {
-            "description": "Id of the text in force; the panel has its words",
-            "type": "string"
-          },
-          "version": {
-            "description": "Version of the text in force",
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "version",
-          "text",
-          "pending"
-        ],
-        "type": "object"
-      },
       "AgreementOverview": {
         "additionalProperties": false,
         "properties": {
-          "consents": {
-            "description": "They do not count for pending; the setup asks for them",
-            "items": {
-              "$ref": "#/components/schemas/AgreementConsentView"
-            },
-            "type": "array"
-          },
           "leftover": {
             "description": "The phone's older image still runs the Google services installed there before",
             "type": "boolean"
@@ -872,7 +990,6 @@
         },
         "required": [
           "services",
-          "consents",
           "pending",
           "leftover"
         ],
@@ -958,16 +1075,13 @@
               "$ref": "#/components/schemas/AgreementChoice"
             },
             "maxItems": 8,
-            "type": "array"
-          },
-          "consents": {
-            "items": {
-              "$ref": "#/components/schemas/AgreementConsent"
-            },
-            "maxItems": 8,
+            "minItems": 1,
             "type": "array"
           }
         },
+        "required": [
+          "choices"
+        ],
         "type": "object"
       },
       "Alert": {
@@ -1028,22 +1142,6 @@
           "domain": {
             "description": "Where new aliases are made; empty leaves it to the account",
             "type": "string"
-          },
-          "problem": {
-            "description": "Why the service last refused; gone once it works again",
-            "enum": [
-              "key",
-              "refused",
-              "limit",
-              "domain",
-              "unreachable",
-              "service"
-            ],
-            "type": "string"
-          },
-          "problemAt": {
-            "format": "int64",
-            "type": "integer"
           },
           "service": {
             "enum": [
@@ -2579,26 +2677,8 @@
           "currency": {
             "type": "string"
           },
-          "dayLimit": {
-            "type": "string"
-          },
-          "limit": {
-            "description": "What agents may pay at once without asking; empty while every payment is asked for",
-            "type": "string"
-          },
-          "limitCurrency": {
-            "type": "string"
-          },
-          "spent": {
-            "description": "What agents paid in the last 24 hours, in limitCurrency",
-            "type": "string"
-          },
           "to": {
             "type": "string"
-          },
-          "unknown": {
-            "description": "The amount is not known, so no limit can hold it",
-            "type": "boolean"
           }
         },
         "type": "object"
@@ -2759,7 +2839,7 @@
             "type": "array"
           },
           "error": {
-            "description": "A short code: failed, too-large, key, interrupted, or of an archive found in the folder damaged or newer",
+            "description": "A short code: failed, no-space, too-large, key, interrupted, or of an archive found in the folder damaged or newer",
             "type": "string"
           },
           "finished": {
@@ -2811,7 +2891,8 @@
               "manual",
               "schedule",
               "before-update",
-              "weekly"
+              "weekly",
+              "before-restore"
             ],
             "type": "string"
           }
@@ -2847,12 +2928,17 @@
           "onServer": {
             "description": "The private half is here, so it can be shown and a restore needs no typing",
             "type": "boolean"
+          },
+          "saved": {
+            "description": "The owner showed that this key is saved, or said so",
+            "type": "boolean"
           }
         },
         "required": [
           "id",
           "created",
           "current",
+          "saved",
           "onServer"
         ],
         "type": "object"
@@ -2920,12 +3006,26 @@
       "BackupRestore": {
         "additionalProperties": false,
         "properties": {
+          "copy": {
+            "description": "The backup of what was here before, made just before the restore",
+            "type": "string"
+          },
+          "copySkipped": {
+            "description": "Why there is no such backup",
+            "enum": [
+              "no-space",
+              "failed",
+              "key"
+            ],
+            "type": "string"
+          },
           "devicesSkipped": {
             "type": "boolean"
           },
           "error": {
             "enum": [
               "failed",
+              "no-space",
               "damaged",
               "newer",
               "key"
@@ -2966,10 +3066,19 @@
             "description": "Percent of the archive read; absent while a phone copy runs",
             "format": "int64",
             "type": "integer"
+          },
+          "step": {
+            "description": "copy: Popcan backs up what is here now first",
+            "enum": [
+              "copy",
+              "restore"
+            ],
+            "type": "string"
           }
         },
         "required": [
-          "id"
+          "id",
+          "step"
         ],
         "type": "object"
       },
@@ -2992,6 +3101,11 @@
           "devicesReady": {
             "type": "boolean"
           },
+          "free": {
+            "description": "Free bytes on the disk of the backups",
+            "format": "int64",
+            "type": "integer"
+          },
           "keep": {
             "format": "int64",
             "type": "integer"
@@ -3013,6 +3127,11 @@
           "lastRestore": {
             "$ref": "#/components/schemas/BackupRestore"
           },
+          "needed": {
+            "description": "About how many free bytes the next backup of the server needs",
+            "format": "int64",
+            "type": "integer"
+          },
           "next": {
             "format": "int64",
             "type": "integer"
@@ -3020,8 +3139,33 @@
           "pendingRestore": {
             "type": "string"
           },
+          "phoneBytes": {
+            "description": "Their size, also counted in bytes",
+            "format": "int64",
+            "type": "integer"
+          },
           "phoneCopy": {
             "description": "When the newest whole copy of the phone was made; absent when there is none",
+            "format": "int64",
+            "type": "integer"
+          },
+          "phoneCount": {
+            "description": "Copies of the phone, also counted in count",
+            "format": "int64",
+            "type": "integer"
+          },
+          "phoneDue": {
+            "description": "From when on the next weekly copy may be made; absent when there is no weekly copy yet",
+            "format": "int64",
+            "type": "integer"
+          },
+          "phoneKeep": {
+            "description": "How many copies of the phone made before updates stay",
+            "format": "int64",
+            "type": "integer"
+          },
+          "phoneNeeded": {
+            "description": "About how many free bytes the next copy of the phone needs, by its last copy",
             "format": "int64",
             "type": "integer"
           },
@@ -3036,6 +3180,10 @@
           },
           "scheduleValid": {
             "type": "boolean"
+          },
+          "weekly": {
+            "$ref": "#/components/schemas/BackupWeeklyTry",
+            "description": "How service time ended with the weekly copy last time"
           }
         },
         "required": [
@@ -3046,9 +3194,50 @@
           "bytes",
           "running",
           "devicesReady",
+          "phoneKeep",
+          "phoneCount",
+          "phoneBytes",
           "keys",
           "keyBroken"
         ],
+        "type": "object"
+      },
+      "BackupWeeklyTry": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "code": {
+            "description": "no-space, busy, phone-off, slow-start, unsupported, timeout or error",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "done",
+              "nothing",
+              "skipped",
+              "failed",
+              "late"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "status"
+        ],
+        "type": "object"
+      },
+      "Backups-createRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "phone": {
+            "description": "Copy the phone instead of the server",
+            "type": "boolean"
+          }
+        },
         "type": "object"
       },
       "Backups-key-checkRequest": {
@@ -3445,22 +3634,6 @@
           "startMissed": {
             "description": "The other side spoke before the recording started",
             "type": "boolean"
-          },
-          "them": {
-            "description": "The peaks of the other side alone",
-            "items": {
-              "format": "double",
-              "type": "number"
-            },
-            "type": "array"
-          },
-          "you": {
-            "description": "The peaks of your side alone",
-            "items": {
-              "format": "double",
-              "type": "number"
-            },
-            "type": "array"
           }
         },
         "required": [
@@ -3475,23 +3648,6 @@
       "CallNotice": {
         "additionalProperties": false,
         "properties": {
-          "changedAt": {
-            "description": "When the owner last turned it on or off",
-            "format": "int64",
-            "type": "integer"
-          },
-          "kind": {
-            "description": "Which ready-made phrase is played now",
-            "enum": [
-              "recorded",
-              "transcribed"
-            ],
-            "type": "string"
-          },
-          "language": {
-            "description": "The language of the ready-made phrase",
-            "type": "string"
-          },
           "own": {
             "description": "The owner recorded a phrase",
             "type": "boolean"
@@ -3511,14 +3667,6 @@
             ],
             "type": "string"
           },
-          "start": {
-            "description": "Whether the recording starts after the phrase or together with it",
-            "enum": [
-              "after",
-              "once"
-            ],
-            "type": "string"
-          },
           "version": {
             "description": "The version of the text to agree to",
             "format": "int64",
@@ -3529,10 +3677,7 @@
           "scope",
           "version",
           "own",
-          "phrases",
-          "language",
-          "kind",
-          "start"
+          "phrases"
         ],
         "type": "object"
       },
@@ -3698,20 +3843,8 @@
             ],
             "type": "string"
           },
-          "task": {
-            "$ref": "#/components/schemas/CallTask",
-            "description": "The task its code was given to"
-          },
           "transcript": {
             "$ref": "#/components/schemas/TranscriptBrief"
-          },
-          "unseen": {
-            "description": "A missed call or voicemail the owner has not seen",
-            "type": "boolean"
-          },
-          "waited": {
-            "description": "It came to a wait for a code; the code may be in its number or its words",
-            "type": "boolean"
           }
         },
         "required": [
@@ -3756,22 +3889,6 @@
         },
         "required": [
           "voicemail"
-        ],
-        "type": "object"
-      },
-      "CallTask": {
-        "additionalProperties": false,
-        "properties": {
-          "chat": {
-            "description": "The id of its chat",
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "title"
         ],
         "type": "object"
       },
@@ -3846,11 +3963,6 @@
           "from": {
             "type": "string"
           },
-          "given": {
-            "description": "Milliseconds since 1970: when the task last got a code",
-            "format": "int64",
-            "type": "integer"
-          },
           "id": {
             "type": "string"
           },
@@ -3865,24 +3977,8 @@
             ],
             "type": "string"
           },
-          "opened": {
-            "description": "Milliseconds since 1970",
-            "format": "int64",
-            "type": "integer"
-          },
           "site": {
             "type": "string"
-          },
-          "state": {
-            "description": "over: the time ran out; it is listed for an hour more",
-            "enum": [
-              "open",
-              "over"
-            ],
-            "type": "string"
-          },
-          "task": {
-            "$ref": "#/components/schemas/CallTask"
           },
           "until": {
             "description": "Milliseconds since 1970",
@@ -3896,9 +3992,7 @@
           "mode",
           "for",
           "until",
-          "calls",
-          "state",
-          "opened"
+          "calls"
         ],
         "type": "object"
       },
@@ -3934,11 +4028,6 @@
       "Calls-waits-codeRequest": {
         "additionalProperties": false,
         "properties": {
-          "call": {
-            "description": "The call it was heard in; without it the last one",
-            "maxLength": 64,
-            "type": "string"
-          },
           "code": {
             "maxLength": 30,
             "minLength": 3,
@@ -3962,10 +4051,6 @@
               "$ref": "#/components/schemas/CallRoute"
             },
             "type": "array"
-          },
-          "sound": {
-            "$ref": "#/components/schemas/SoundResult",
-            "description": "The last check of the sound; missing until one was made since the server started or the sound port changed"
           },
           "toText": {
             "description": "Recordings are turned into text",
@@ -4711,22 +4796,6 @@
           "meta",
           "functions",
           "problems"
-        ],
-        "type": "object"
-      },
-      "CheckedOutBody": {
-        "additionalProperties": false,
-        "properties": {
-          "ok": {
-            "type": "boolean"
-          },
-          "server": {
-            "$ref": "#/components/schemas/Fit",
-            "description": "What the server has for a phone, only for a setup link that works; ask again to check again"
-          }
-        },
-        "required": [
-          "ok"
         ],
         "type": "object"
       },
@@ -5511,242 +5580,6 @@
         ],
         "type": "object"
       },
-      "ConversationDetail": {
-        "additionalProperties": false,
-        "properties": {
-          "blocked": {
-            "description": "The owner blocked the number",
-            "type": "boolean"
-          },
-          "calls": {
-            "description": "How many calls it has in all",
-            "format": "int64",
-            "type": "integer"
-          },
-          "events": {
-            "description": "Oldest first",
-            "items": {
-              "$ref": "#/components/schemas/ConversationEvent"
-            },
-            "type": "array"
-          },
-          "id": {
-            "description": "The SMS conversation, or the first call when there are no messages; it changes when that comes or goes, the id of any message or call in it keeps working",
-            "type": "string"
-          },
-          "line": {
-            "type": "string"
-          },
-          "lure": {
-            "description": "A message in it looks like phishing",
-            "type": "boolean"
-          },
-          "messages": {
-            "description": "How many messages it has in all",
-            "format": "int64",
-            "type": "integer"
-          },
-          "name": {
-            "type": "string"
-          },
-          "newer": {
-            "description": "For after: there is more behind this page",
-            "type": "string"
-          },
-          "older": {
-            "description": "For before: there is more in front of this page",
-            "type": "string"
-          },
-          "peer": {
-            "description": "anonymous for callers that hide their number",
-            "type": "string"
-          },
-          "thread": {
-            "description": "The SMS conversation, for a draft; missing without messages",
-            "type": "string"
-          },
-          "unread": {
-            "description": "SMS not read, missed calls and voicemail not seen",
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "messages",
-          "calls",
-          "events",
-          "id",
-          "line",
-          "peer",
-          "unread",
-          "blocked",
-          "lure"
-        ],
-        "type": "object"
-      },
-      "ConversationEvent": {
-        "additionalProperties": false,
-        "properties": {
-          "at": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "call": {
-            "$ref": "#/components/schemas/CallRecord",
-            "description": "In the list without the waveform, and without words from a call with a code"
-          },
-          "id": {
-            "type": "string"
-          },
-          "kind": {
-            "enum": [
-              "sms",
-              "call"
-            ],
-            "type": "string"
-          },
-          "sms": {
-            "$ref": "#/components/schemas/ConversationSMS"
-          }
-        },
-        "required": [
-          "id",
-          "kind",
-          "at"
-        ],
-        "type": "object"
-      },
-      "ConversationList": {
-        "additionalProperties": false,
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/ConversationRow"
-            },
-            "type": "array"
-          },
-          "next": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "items"
-        ],
-        "type": "object"
-      },
-      "ConversationRow": {
-        "additionalProperties": false,
-        "properties": {
-          "blocked": {
-            "description": "The owner blocked the number",
-            "type": "boolean"
-          },
-          "event": {
-            "$ref": "#/components/schemas/ConversationEvent",
-            "description": "The newest event, or the newest one that fits the filter and the search"
-          },
-          "id": {
-            "description": "The SMS conversation, or the first call when there are no messages; it changes when that comes or goes, the id of any message or call in it keeps working",
-            "type": "string"
-          },
-          "line": {
-            "type": "string"
-          },
-          "lure": {
-            "description": "A message in it looks like phishing",
-            "type": "boolean"
-          },
-          "name": {
-            "type": "string"
-          },
-          "peer": {
-            "description": "anonymous for callers that hide their number",
-            "type": "string"
-          },
-          "thread": {
-            "description": "The SMS conversation, for a draft; missing without messages",
-            "type": "string"
-          },
-          "unread": {
-            "description": "SMS not read, missed calls and voicemail not seen",
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "event",
-          "id",
-          "line",
-          "peer",
-          "unread",
-          "blocked",
-          "lure"
-        ],
-        "type": "object"
-      },
-      "ConversationSMS": {
-        "additionalProperties": false,
-        "properties": {
-          "blocked": {
-            "description": "Why it was put aside: the owner blocked the number, or it is likely spam",
-            "enum": [
-              "blocked",
-              "spam"
-            ],
-            "type": "string"
-          },
-          "code": {
-            "description": "Only in a conversation, never in the list",
-            "type": "string"
-          },
-          "direction": {
-            "enum": [
-              "in",
-              "out"
-            ],
-            "type": "string"
-          },
-          "hasCode": {
-            "type": "boolean"
-          },
-          "lure": {
-            "description": "It looks like phishing",
-            "type": "boolean"
-          },
-          "status": {
-            "description": "An outgoing message that did not go out whole; unsure means that nobody knows",
-            "enum": [
-              "failed",
-              "partial",
-              "unsure"
-            ],
-            "type": "string"
-          },
-          "text": {
-            "description": "In the list cut short, and empty when a filter or a search found a message with a code",
-            "type": "string"
-          }
-        },
-        "required": [
-          "direction",
-          "text",
-          "hasCode",
-          "lure"
-        ],
-        "type": "object"
-      },
-      "Conversations-updateRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "unread": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "unread"
-        ],
-        "type": "object"
-      },
       "CookieOutBody": {
         "additionalProperties": false,
         "properties": {
@@ -5793,6 +5626,145 @@
         "required": [
           "webhook",
           "key"
+        ],
+        "type": "object"
+      },
+      "DDNSAddress": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "unreachable",
+              "misconfigured",
+              "wrong-answer",
+              "lease-expired",
+              "replaced",
+              "budget",
+              "hold",
+              "takedown",
+              "mode"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "pending",
+              "published",
+              "withdrawn"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "state"
+        ],
+        "type": "object"
+      },
+      "DDNSStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "addresses": {
+            "items": {
+              "$ref": "#/components/schemas/DDNSAddress"
+            },
+            "type": "array"
+          },
+          "certError": {
+            "enum": [
+              "directory",
+              "dns",
+              "storage",
+              "unreachable",
+              "refused"
+            ],
+            "type": "string"
+          },
+          "certNotAfter": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "certTriedAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "host": {
+            "type": "string"
+          },
+          "identity": {
+            "type": "boolean"
+          },
+          "lastError": {
+            "enum": [
+              "busy",
+              "frozen",
+              "refused",
+              "replay",
+              "address",
+              "document",
+              "unreachable",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "lastErrorTime": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "listenFailed": {
+            "type": "boolean"
+          },
+          "listening": {
+            "type": "boolean"
+          },
+          "mode": {
+            "enum": [
+              "off",
+              "cert",
+              "ddns"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "on": {
+            "type": "boolean"
+          },
+          "sentAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "active",
+              "pending",
+              "held",
+              "parked"
+            ],
+            "type": "string"
+          },
+          "waiting": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "on",
+          "identity",
+          "names",
+          "mode",
+          "addresses",
+          "listening",
+          "listenFailed"
         ],
         "type": "object"
       },
@@ -6338,10 +6310,6 @@
       "Device": {
         "additionalProperties": false,
         "properties": {
-          "booting": {
-            "description": "The phone runs since a moment ago and has not answered yet, as in every start",
-            "type": "boolean"
-          },
           "connected": {
             "type": "boolean"
           },
@@ -6355,10 +6323,6 @@
               "stopped"
             ],
             "type": "string"
-          },
-          "download": {
-            "$ref": "#/components/schemas/PhoneDownload",
-            "description": "Only while the phone's Android is not here yet"
           },
           "features": {
             "items": {
@@ -9934,56 +9898,6 @@
         ],
         "type": "object"
       },
-      "Fit": {
-        "additionalProperties": false,
-        "properties": {
-          "android": {
-            "description": "The kernel has what Android needs",
-            "type": "boolean"
-          },
-          "cores": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "disk": {
-            "description": "There is space for Android",
-            "type": "boolean"
-          },
-          "engine": {
-            "description": "The container engine answers",
-            "type": "boolean"
-          },
-          "freeMiB": {
-            "description": "Free space on the disk; 0 when it is not known",
-            "format": "int64",
-            "type": "integer"
-          },
-          "memory": {
-            "description": "Android can start with this memory",
-            "type": "boolean"
-          },
-          "memoryMiB": {
-            "description": "0 when it is not known",
-            "format": "int64",
-            "type": "integer"
-          },
-          "ok": {
-            "description": "A phone can run here",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "ok",
-          "android",
-          "engine",
-          "memory",
-          "disk",
-          "cores",
-          "memoryMiB",
-          "freeMiB"
-        ],
-        "type": "object"
-      },
       "FixesOutBody": {
         "additionalProperties": false,
         "properties": {
@@ -11408,19 +11322,6 @@
           "nonce": {
             "maxLength": 64,
             "type": "string"
-          },
-          "place": {
-            "description": "Where the owner answers, for the other windows",
-            "enum": [
-              "home",
-              "bell",
-              "inbox",
-              "chat",
-              "app",
-              "task",
-              "voice"
-            ],
-            "type": "string"
           }
         },
         "required": [
@@ -11433,7 +11334,6 @@
         "additionalProperties": false,
         "properties": {
           "decision": {
-            "description": "A question and a sign-in take only deny",
             "enum": [
               "allow-once",
               "allow-always",
@@ -11443,19 +11343,6 @@
           },
           "nonce": {
             "maxLength": 64,
-            "type": "string"
-          },
-          "place": {
-            "description": "Where the owner answers, for the other windows",
-            "enum": [
-              "home",
-              "bell",
-              "inbox",
-              "chat",
-              "app",
-              "task",
-              "voice"
-            ],
             "type": "string"
           }
         },
@@ -11492,52 +11379,21 @@
         ],
         "type": "object"
       },
-      "InboxAsker": {
-        "additionalProperties": false,
-        "properties": {
-          "id": {
-            "description": "The skill, the token, the page or the package; empty for Popcan itself",
-            "type": "string"
-          },
-          "kind": {
-            "enum": [
-              "agent",
-              "skill",
-              "program",
-              "page",
-              "app",
-              "system"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "kind"
-        ],
-        "type": "object"
-      },
       "InboxCounts": {
         "additionalProperties": false,
         "properties": {
           "needs": {
-            "description": "What waits for the owner, notifications to reply to included",
             "format": "int64",
             "type": "integer"
           },
           "unread": {
             "format": "int64",
             "type": "integer"
-          },
-          "waiting": {
-            "description": "Requests that wait for the owner's answer",
-            "format": "int64",
-            "type": "integer"
           }
         },
         "required": [
           "unread",
-          "needs",
-          "waiting"
+          "needs"
         ],
         "type": "object"
       },
@@ -11575,53 +11431,13 @@
             },
             "type": "array"
           },
-          "added": {
-            "description": "The rights a change asks for that the owner has not given",
-            "items": {
-              "$ref": "#/components/schemas/InboxRight"
-            },
-            "type": "array"
-          },
           "allowText": {
             "type": "boolean"
           },
           "answer": {
             "type": "string"
           },
-          "answeredAt": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "answeredIn": {
-            "description": "Where it was answered. client: a card in a program. setting: a changed answer about agents. change: it was settled without this card. code: a code that arrived",
-            "enum": [
-              "panel",
-              "home",
-              "bell",
-              "inbox",
-              "chat",
-              "app",
-              "task",
-              "voice",
-              "client",
-              "setting",
-              "change",
-              "code"
-            ],
-            "type": "string"
-          },
-          "asker": {
-            "$ref": "#/components/schemas/InboxAsker"
-          },
           "body": {
-            "type": "string"
-          },
-          "calendar": {
-            "description": "Of a booking: whether the time was free when it was asked, or the calendars could not be read",
-            "enum": [
-              "free",
-              "unread"
-            ],
             "type": "string"
           },
           "canAlways": {
@@ -11649,10 +11465,6 @@
             "description": "The owner turned the phone off; replies and actions need it on",
             "type": "boolean"
           },
-          "effect": {
-            "description": "What a yes does, in one sentence",
-            "type": "string"
-          },
           "expiresAt": {
             "format": "int64",
             "type": "integer"
@@ -11670,13 +11482,6 @@
           },
           "id": {
             "type": "string"
-          },
-          "kept": {
-            "description": "The rights it already has",
-            "items": {
-              "$ref": "#/components/schemas/InboxRight"
-            },
-            "type": "array"
           },
           "kind": {
             "enum": [
@@ -11709,16 +11514,8 @@
             "$ref": "#/components/schemas/AskPayment",
             "description": "What an approval would pay"
           },
-          "quote": {
-            "$ref": "#/components/schemas/InboxQuote",
-            "description": "Words of a stranger: untrusted data"
-          },
           "reply": {
             "type": "boolean"
-          },
-          "result": {
-            "$ref": "#/components/schemas/InboxResult",
-            "description": "What came of the answer, once it is known"
           },
           "sender": {
             "type": "string"
@@ -11773,28 +11570,11 @@
           "title": {
             "type": "string"
           },
-          "to": {
-            "description": "Who gets the money or the message",
-            "type": "string"
-          },
           "unread": {
             "type": "boolean"
           },
           "voiceCode": {
             "description": "Two digits shown on a pending approval: saying \"confirm\" and them allows it by voice",
-            "type": "string"
-          },
-          "warning": {
-            "description": "What about it cannot be undone or needs a careful look",
-            "enum": [
-              "pays",
-              "sends",
-              "deletes",
-              "offline",
-              "instructions",
-              "calendar-unread",
-              "signer-changed"
-            ],
             "type": "string"
           },
           "withheld": {
@@ -11819,8 +11599,7 @@
           "status",
           "createdAt",
           "unread",
-          "needsYou",
-          "asker"
+          "needsYou"
         ],
         "type": "object"
       },
@@ -11884,72 +11663,6 @@
           "senderKey",
           "sender",
           "createdAt"
-        ],
-        "type": "object"
-      },
-      "InboxQuote": {
-        "additionalProperties": false,
-        "properties": {
-          "by": {
-            "type": "string"
-          },
-          "text": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "text"
-        ],
-        "type": "object"
-      },
-      "InboxResult": {
-        "additionalProperties": false,
-        "properties": {
-          "at": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "mail": {
-            "description": "The id of the send in Mail",
-            "type": "string"
-          },
-          "reason": {
-            "type": "string"
-          },
-          "state": {
-            "description": "nothing: the answer changed nothing, since what it was about was settled or changed before",
-            "enum": [
-              "done",
-              "failed",
-              "nothing"
-            ],
-            "type": "string"
-          },
-          "thread": {
-            "description": "The conversation in Calls the message is in",
-            "type": "string"
-          }
-        },
-        "required": [
-          "state",
-          "at"
-        ],
-        "type": "object"
-      },
-      "InboxRight": {
-        "additionalProperties": false,
-        "properties": {
-          "name": {
-            "description": "A need such as net or calendar.read, or host:\u003cname\u003e or app:\u003cpackage\u003e",
-            "type": "string"
-          },
-          "skill": {
-            "description": "The skill that gets it",
-            "type": "string"
-          }
-        },
-        "required": [
-          "name"
         ],
         "type": "object"
       },
@@ -12293,6 +12006,27 @@
         "required": [
           "level",
           "text"
+        ],
+        "type": "object"
+      },
+      "Link-ddns-nameRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 63,
+            "minLength": 3,
+            "type": "string"
+          },
+          "voucher": {
+            "maxLength": 512,
+            "minLength": 16,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "voucher"
         ],
         "type": "object"
       },
@@ -12875,12 +12609,14 @@
       "LinkStatus": {
         "additionalProperties": false,
         "properties": {
+          "achievements": {
+            "type": "boolean"
+          },
           "bundleVersion": {
             "format": "int64",
             "type": "integer"
           },
           "enabled": {
-            "description": "Off only when the server was started with POPCAN_APP_LINK=off",
             "type": "boolean"
           },
           "exportRequestedAt": {
@@ -12890,6 +12626,9 @@
           "fetchedAt": {
             "format": "int64",
             "type": "integer"
+          },
+          "hosting": {
+            "type": "boolean"
           },
           "id": {
             "type": "string"
@@ -12915,19 +12654,11 @@
             "format": "int64",
             "type": "integer"
           },
-          "pinned": {
+          "news": {
             "type": "boolean"
           },
-          "receives": {
-            "description": "What popcan.app gets by itself, besides the internet address it comes from: news-request, a request without anything about this server; id-request, a request signed by the popcan.app ID for its own achievements, only while there is an ID",
-            "items": {
-              "enum": [
-                "news-request",
-                "id-request"
-              ],
-              "type": "string"
-            },
-            "type": "array"
+          "pinned": {
+            "type": "boolean"
           },
           "retryAt": {
             "format": "int64",
@@ -12939,7 +12670,9 @@
         },
         "required": [
           "enabled",
-          "receives",
+          "news",
+          "achievements",
+          "hosting",
           "pinned",
           "identity",
           "bundleVersion"
@@ -13015,29 +12748,60 @@
         ],
         "type": "object"
       },
-      "Mail-accounts-agentsRequest": {
+      "LogLine": {
         "additionalProperties": false,
         "properties": {
-          "mailboxes": {
-            "description": "The ids to show, with some",
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 20,
-            "type": "array"
+          "at": {
+            "description": "Unix milliseconds",
+            "format": "int64",
+            "type": "integer"
           },
-          "see": {
-            "description": "every: all there are now; a mailbox added later stays hidden until it is answered for",
+          "from": {
+            "description": "The part of Popcan that wrote the line, or server",
+            "type": "string"
+          },
+          "level": {
             "enum": [
-              "every",
-              "none",
-              "some"
+              "info",
+              "warn",
+              "error"
             ],
+            "type": "string"
+          },
+          "n": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "text": {
             "type": "string"
           }
         },
         "required": [
-          "see"
+          "n",
+          "at",
+          "level",
+          "from",
+          "text"
+        ],
+        "type": "object"
+      },
+      "LogPage": {
+        "additionalProperties": false,
+        "properties": {
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/LogLine"
+            },
+            "type": "array"
+          },
+          "next": {
+            "description": "Pass it as before to go on; absent at the end",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "lines"
         ],
         "type": "object"
       },
@@ -13073,15 +12837,6 @@
             "type": "string"
           },
           "address": {
-            "type": "string"
-          },
-          "agents": {
-            "description": "Whether agents may see it; new: the owner has not answered yet, and it is hidden",
-            "enum": [
-              "new",
-              "yes",
-              "no"
-            ],
             "type": "string"
           },
           "canSend": {
@@ -13137,7 +12892,6 @@
           "canSend",
           "displayName",
           "enabled",
-          "agents",
           "syncedAt",
           "created"
         ],
@@ -13160,10 +12914,6 @@
           "address": {
             "maxLength": 320,
             "type": "string"
-          },
-          "agents": {
-            "description": "Whether agents may see this mailbox. A new one stays hidden from them until this is answered; a stored one keeps its answer when left out",
-            "type": "boolean"
           },
           "displayName": {
             "maxLength": 200,
@@ -13256,40 +13006,11 @@
         ],
         "type": "object"
       },
-      "MailAlias": {
-        "additionalProperties": false,
-        "properties": {
-          "address": {
-            "type": "string"
-          },
-          "service": {
-            "enum": [
-              "simplelogin",
-              "addy"
-            ],
-            "type": "string"
-          },
-          "site": {
-            "description": "The site it was made for",
-            "type": "string"
-          }
-        },
-        "required": [
-          "address",
-          "site",
-          "service"
-        ],
-        "type": "object"
-      },
       "MailMessage": {
         "additionalProperties": false,
         "properties": {
           "account": {
             "type": "string"
-          },
-          "alias": {
-            "$ref": "#/components/schemas/MailAlias",
-            "description": "The address of the owner's alias service it came to, when Popcan made it"
           },
           "at": {
             "format": "int64",
@@ -13326,12 +13047,7 @@
             "type": "string"
           },
           "lure": {
-            "description": "words: a link and words that are common in scams; strong: the mail server also took it for junk, so it may be phishing",
-            "enum": [
-              "words",
-              "strong"
-            ],
-            "type": "string"
+            "type": "boolean"
           },
           "messageId": {
             "type": "string"
@@ -13374,6 +13090,7 @@
           "from",
           "subject",
           "preview",
+          "lure",
           "attachments",
           "at"
         ],
@@ -13425,12 +13142,7 @@
             "type": "boolean"
           },
           "lure": {
-            "description": "words: a link and words that are common in scams; strong: the mail server also took it for junk, so it may be phishing",
-            "enum": [
-              "words",
-              "strong"
-            ],
-            "type": "string"
+            "type": "boolean"
           },
           "preview": {
             "type": "string"
@@ -13446,6 +13158,7 @@
           "from",
           "subject",
           "preview",
+          "lure",
           "attachments",
           "at"
         ],
@@ -14716,11 +14429,6 @@
           "hasSecret": {
             "type": "boolean"
           },
-          "hookAt": {
-            "description": "When the provider last called the webhook, to about an hour; missing until it did",
-            "format": "int64",
-            "type": "integer"
-          },
           "hookPath": {
             "type": "string"
           },
@@ -15083,7 +14791,6 @@
             "type": "integer"
           },
           "unread": {
-            "description": "SMS not read, missed calls and voicemail not seen",
             "format": "int64",
             "type": "integer"
           }
@@ -15838,6 +15545,20 @@
         ],
         "type": "object"
       },
+      "Passkey-renameRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
       "Passkey-sign-in-finishRequest": {
         "additionalProperties": false,
         "properties": {
@@ -15965,62 +15686,6 @@
         ],
         "type": "object"
       },
-      "PhoneDownload": {
-        "additionalProperties": false,
-        "properties": {
-          "bytes": {
-            "description": "What has arrived, of the parts the container engine has named so far",
-            "format": "int64",
-            "type": "integer"
-          },
-          "code": {
-            "description": "Why it failed: the disk is full, or the image did not arrive",
-            "enum": [
-              "space",
-              "failed"
-            ],
-            "type": "string"
-          },
-          "failedAt": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "movedAt": {
-            "description": "When something last arrived; a slow connection shows by it",
-            "format": "int64",
-            "type": "integer"
-          },
-          "nextTry": {
-            "description": "When Popcan tries again; device-start does so at once. The container engine keeps the parts that are complete",
-            "format": "int64",
-            "type": "integer"
-          },
-          "since": {
-            "description": "When this try began, in Unix seconds",
-            "format": "int64",
-            "type": "integer"
-          },
-          "state": {
-            "enum": [
-              "downloading",
-              "failed"
-            ],
-            "type": "string"
-          },
-          "total": {
-            "description": "The size of those parts; it can grow, and is absent until the first is known",
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "state",
-          "bytes",
-          "since",
-          "movedAt"
-        ],
-        "type": "object"
-      },
       "PhoneFault": {
         "additionalProperties": false,
         "properties": {
@@ -16033,9 +15698,7 @@
               "refused",
               "memory",
               "exited",
-              "silent",
-              "download",
-              "space"
+              "silent"
             ],
             "type": "string"
           },
@@ -16576,18 +16239,12 @@
       "Recover-codeResponse": {
         "additionalProperties": false,
         "properties": {
-          "expires": {
-            "description": "Until when recover takes the token, in Unix seconds",
-            "format": "int64",
-            "type": "integer"
-          },
           "token": {
             "type": "string"
           }
         },
         "required": [
-          "token",
-          "expires"
+          "token"
         ],
         "type": "object"
       },
@@ -17880,6 +17537,11 @@
       "ServiceTime": {
         "additionalProperties": false,
         "properties": {
+          "failed": {
+            "description": "Jobs that did not do their work last time: failed, late, or skipped for want of space",
+            "format": "int64",
+            "type": "integer"
+          },
           "holding": {
             "description": "Automations wait while a job restarts the phone",
             "type": "boolean"
@@ -17887,6 +17549,13 @@
           "job": {
             "description": "The job running now",
             "type": "string"
+          },
+          "jobs": {
+            "description": "Every job in its order, with how it ended last, whichever pass that was in",
+            "items": {
+              "$ref": "#/components/schemas/ServiceTry"
+            },
+            "type": "array"
           },
           "last": {
             "$ref": "#/components/schemas/ServicePass"
@@ -17912,7 +17581,24 @@
           "nextEnd",
           "open",
           "running",
-          "holding"
+          "holding",
+          "jobs",
+          "failed"
+        ],
+        "type": "object"
+      },
+      "ServiceTry": {
+        "additionalProperties": false,
+        "properties": {
+          "job": {
+            "type": "string"
+          },
+          "last": {
+            "$ref": "#/components/schemas/ServiceJob"
+          }
+        },
+        "required": [
+          "job"
         ],
         "type": "object"
       },
@@ -18015,76 +17701,15 @@
         ],
         "type": "object"
       },
-      "Setup-stepRequest": {
+      "Setup-checkResponse": {
         "additionalProperties": false,
         "properties": {
-          "answer": {
-            "description": "Only for the step agent, which needs it",
-            "enum": [
-              "anthropic",
-              "openai",
-              "gemini",
-              "compatible",
-              "app",
-              "none"
-            ],
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "SetupPhone": {
-        "additionalProperties": false,
-        "properties": {
-          "code": {
-            "description": "Why a phone that should be on is not up, as in device-fault; also while it still starts",
-            "type": "string"
-          },
-          "download": {
-            "$ref": "#/components/schemas/PhoneDownload",
-            "description": "As in device-get"
-          },
-          "off": {
-            "description": "Nobody has turned the phone on, or the owner turned it off",
-            "type": "boolean"
-          },
-          "ready": {
-            "description": "The phone runs and answers",
+          "ok": {
             "type": "boolean"
           }
         },
         "required": [
-          "ready",
-          "off"
-        ],
-        "type": "object"
-      },
-      "SetupProgress": {
-        "additionalProperties": false,
-        "properties": {
-          "agentReady": {
-            "description": "What the step agent chose is connected, or no agent was chosen",
-            "type": "boolean"
-          },
-          "finished": {
-            "description": "No step is open. The phone does not count",
-            "type": "boolean"
-          },
-          "phone": {
-            "$ref": "#/components/schemas/SetupPhone"
-          },
-          "steps": {
-            "items": {
-              "$ref": "#/components/schemas/SetupStepView"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "steps",
-          "finished",
-          "agentReady",
-          "phone"
+          "ok"
         ],
         "type": "object"
       },
@@ -18108,47 +17733,6 @@
           "token",
           "name",
           "password"
-        ],
-        "type": "object"
-      },
-      "SetupStepView": {
-        "additionalProperties": false,
-        "properties": {
-          "answer": {
-            "description": "Only of the step agent",
-            "enum": [
-              "anthropic",
-              "openai",
-              "gemini",
-              "compatible",
-              "app",
-              "none"
-            ],
-            "type": "string"
-          },
-          "done": {
-            "description": "False again when a text the owner accepted in this step has changed",
-            "type": "boolean"
-          },
-          "doneAt": {
-            "description": "When the owner last left the step, in Unix seconds",
-            "format": "int64",
-            "type": "integer"
-          },
-          "step": {
-            "enum": [
-              "access",
-              "services",
-              "agent",
-              "allow",
-              "stash"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "step",
-          "done"
         ],
         "type": "object"
       },
@@ -18515,10 +18099,6 @@
           "nonce": {
             "type": "string"
           },
-          "onPhone": {
-            "description": "The owner signs in on the phone themselves, or did once this is answered",
-            "type": "boolean"
-          },
           "package": {
             "type": "string"
           },
@@ -18572,39 +18152,13 @@
           "nonce": {
             "type": "string"
           },
-          "onPhone": {
-            "description": "The owner is going to sign in on the phone themselves; the request stays open for at least 30 minutes",
-            "type": "boolean"
-          },
-          "place": {
-            "description": "Where the owner answers, for the other windows",
-            "enum": [
-              "home",
-              "bell",
-              "inbox",
-              "chat",
-              "app",
-              "task",
-              "voice"
-            ],
-            "type": "string"
-          },
-          "save": {
-            "description": "Keep the typed values in Stash",
-            "type": "boolean"
-          },
           "saved": {
             "type": "string"
-          },
-          "signedIn": {
-            "description": "The owner has signed in on the phone, and the agent goes on",
-            "type": "boolean"
           },
           "values": {
             "additionalProperties": {
               "type": "string"
             },
-            "description": "What the owner typed; it is typed once and not kept unless save is set",
             "type": "object"
           }
         },
@@ -18848,13 +18402,6 @@
           "actor": {
             "type": "string"
           },
-          "added": {
-            "description": "The rights the change asks for that the owner has not given",
-            "items": {
-              "$ref": "#/components/schemas/SkillRight"
-            },
-            "type": "array"
-          },
           "caller": {
             "type": "string"
           },
@@ -18867,13 +18414,6 @@
           },
           "id": {
             "type": "string"
-          },
-          "kept": {
-            "description": "The rights its skills already have",
-            "items": {
-              "$ref": "#/components/schemas/SkillRight"
-            },
-            "type": "array"
           },
           "kind": {
             "enum": [
@@ -18937,9 +18477,7 @@
           "reasons",
           "createdAt",
           "modules",
-          "paths",
-          "added",
-          "kept"
+          "paths"
         ],
         "type": "object"
       },
@@ -19065,23 +18603,6 @@
           "missed",
           "treeHash",
           "reviewHash"
-        ],
-        "type": "object"
-      },
-      "SkillRight": {
-        "additionalProperties": false,
-        "properties": {
-          "name": {
-            "description": "A need such as net or calendar.read, or host:\u003cname\u003e or app:\u003cpackage\u003e",
-            "type": "string"
-          },
-          "skill": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "name",
-          "skill"
         ],
         "type": "object"
       },
@@ -19432,13 +18953,6 @@
           "blocked": {
             "type": "boolean"
           },
-          "blockedReason": {
-            "enum": [
-              "blocked",
-              "spam"
-            ],
-            "type": "string"
-          },
           "code": {
             "type": "string"
           },
@@ -19466,8 +18980,7 @@
           "status": {
             "enum": [
               "failed",
-              "partial",
-              "unsure"
+              "partial"
             ],
             "type": "string"
           },
@@ -19491,11 +19004,6 @@
         "properties": {
           "line": {
             "maxLength": 40,
-            "type": "string"
-          },
-          "replace": {
-            "description": "The id of a message to the same number that did not go out whole; this one takes its place, sent or not. For the owner's session only",
-            "maxLength": 64,
             "type": "string"
           },
           "text": {
@@ -19736,23 +19244,6 @@
         ],
         "type": "object"
       },
-      "SoundResult": {
-        "additionalProperties": false,
-        "properties": {
-          "at": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "works": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "at",
-          "works"
-        ],
-        "type": "object"
-      },
       "Source": {
         "additionalProperties": false,
         "properties": {
@@ -19969,19 +19460,6 @@
         ],
         "type": "object"
       },
-      "Stash-clearResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "deleted": {
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "deleted"
-        ],
-        "type": "object"
-      },
       "Stash-importRequest": {
         "additionalProperties": false,
         "properties": {
@@ -20005,11 +19483,6 @@
           "keep": {
             "description": "This login keeps its own password, code and user name where the two differ; without it such a join is refused with 409",
             "type": "boolean"
-          },
-          "name": {
-            "description": "What the joined login is called; its own name when left out",
-            "maxLength": 200,
-            "type": "string"
           }
         },
         "required": [
@@ -20087,59 +19560,18 @@
         ],
         "type": "object"
       },
-      "StashAlias": {
-        "additionalProperties": false,
-        "properties": {
-          "address": {
-            "type": "string"
-          },
-          "service": {
-            "enum": [
-              "simplelogin",
-              "addy"
-            ],
-            "type": "string"
-          },
-          "site": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "address",
-          "site",
-          "service"
-        ],
-        "type": "object"
-      },
       "StashAlike": {
         "additionalProperties": false,
         "properties": {
-          "cannot": {
-            "description": "Why the two cannot be joined as they are",
-            "enum": [
-              "too-many-passkeys",
-              "too-many-sites",
-              "too-many-apps"
-            ],
-            "type": "string"
-          },
           "differs": {
-            "description": "What both have and is not the same: the owner says which login to keep. Empty when nothing gets lost",
-            "items": {
-              "enum": [
-                "password",
-                "code",
-                "username"
-              ],
-              "type": "string"
-            },
-            "type": "array"
+            "description": "They hold different passwords, codes or user names: the owner says which to keep",
+            "type": "boolean"
           },
           "from": {
-            "$ref": "#/components/schemas/StashSide"
+            "$ref": "#/components/schemas/StashSummary"
           },
           "into": {
-            "$ref": "#/components/schemas/StashSide"
+            "$ref": "#/components/schemas/StashSummary"
           },
           "place": {
             "description": "The site or app both are for",
@@ -20157,8 +19589,14 @@
       "StashCard": {
         "additionalProperties": false,
         "properties": {
+          "askFirst": {
+            "type": "boolean"
+          },
           "billing": {
             "type": "string"
+          },
+          "boundOnly": {
+            "type": "boolean"
           },
           "brand": {
             "type": "string"
@@ -20171,13 +19609,18 @@
           },
           "last": {
             "type": "string"
+          },
+          "limit": {
+            "type": "string"
           }
         },
         "required": [
           "brand",
           "last",
           "holder",
-          "expires"
+          "expires",
+          "askFirst",
+          "boundOnly"
         ],
         "type": "object"
       },
@@ -20187,10 +19630,6 @@
           "actor": {
             "$ref": "#/components/schemas/StashActor"
           },
-          "app": {
-            "description": "The app it went to",
-            "type": "string"
-          },
           "at": {
             "format": "int64",
             "type": "integer"
@@ -20198,7 +19637,6 @@
           "change": {
             "enum": [
               "create",
-              "import",
               "value",
               "edit",
               "read",
@@ -20210,24 +19648,7 @@
             "format": "int64",
             "type": "integer"
           },
-          "site": {
-            "description": "The site it went to",
-            "type": "string"
-          },
           "summary": {
-            "type": "string"
-          },
-          "used": {
-            "description": "What of it was used, for a read",
-            "enum": [
-              "login",
-              "password",
-              "code",
-              "passkey",
-              "value",
-              "field",
-              "persona"
-            ],
             "type": "string"
           }
         },
@@ -20281,7 +19702,7 @@
             "enum": [
               "login",
               "key",
-              "note",
+              "variable",
               "persona",
               "card"
             ],
@@ -20365,7 +19786,7 @@
             "enum": [
               "login",
               "key",
-              "note",
+              "variable",
               "persona",
               "card"
             ],
@@ -20435,10 +19856,6 @@
             ],
             "type": "string"
           },
-          "alias": {
-            "$ref": "#/components/schemas/StashAlias",
-            "description": "Its email or login name is an alias Popcan made; for the owner only"
-          },
           "apps": {
             "items": {
               "type": "string"
@@ -20470,7 +19887,6 @@
             "type": "boolean"
           },
           "history": {
-            "description": "All that is kept, the newest first: the last 100",
             "items": {
               "$ref": "#/components/schemas/StashChange"
             },
@@ -20493,15 +19909,11 @@
             "enum": [
               "login",
               "key",
-              "note",
+              "variable",
               "persona",
               "card"
             ],
             "type": "string"
-          },
-          "lastUse": {
-            "$ref": "#/components/schemas/StashUse",
-            "description": "Missing while nobody has used it"
           },
           "meta": {
             "$ref": "#/components/schemas/StashMeta"
@@ -20535,21 +19947,7 @@
           "ref": {
             "type": "string"
           },
-          "services": {
-            "description": "The owner's services made of those skills; empty for a token",
-            "items": {
-              "$ref": "#/components/schemas/StashService"
-            },
-            "type": "array"
-          },
           "sites": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "skills": {
-            "description": "The skills that use it: they have a slot it fills or may use its code",
             "items": {
               "type": "string"
             },
@@ -20559,7 +19957,6 @@
             "type": "string"
           },
           "snippet": {
-            "description": "The line for skills, only for a login with one-time codes",
             "type": "string"
           },
           "updatedAt": {
@@ -20583,9 +19980,8 @@
           "sites",
           "apps",
           "history",
-          "skills",
-          "services",
           "changes",
+          "snippet",
           "createdAt",
           "hasValue",
           "id",
@@ -20707,7 +20103,7 @@
             "enum": [
               "login",
               "key",
-              "note",
+              "variable",
               "persona",
               "card"
             ],
@@ -20830,28 +20226,11 @@
       "StashPart": {
         "additionalProperties": false,
         "properties": {
-          "access": {
-            "description": "Who could use it before it was joined",
-            "enum": [
-              "me",
-              "ask",
-              "all"
-            ],
-            "type": "string"
-          },
           "id": {
             "type": "string"
           },
-          "joinedAt": {
-            "format": "int64",
-            "type": "integer"
-          },
           "name": {
             "type": "string"
-          },
-          "stricter": {
-            "description": "Fewer may use the joined login since then, because of this part",
-            "type": "boolean"
           },
           "username": {
             "type": "string"
@@ -20859,10 +20238,7 @@
         },
         "required": [
           "id",
-          "name",
-          "joinedAt",
-          "access",
-          "stricter"
+          "name"
         ],
         "type": "object"
       },
@@ -21070,116 +20446,6 @@
         ],
         "type": "object"
       },
-      "StashService": {
-        "additionalProperties": false,
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "name",
-          "title"
-        ],
-        "type": "object"
-      },
-      "StashSide": {
-        "additionalProperties": false,
-        "properties": {
-          "access": {
-            "description": "Who may use it: only the owner, others after asking the owner every time, or agents and skills too",
-            "enum": [
-              "me",
-              "ask",
-              "all"
-            ],
-            "type": "string"
-          },
-          "apps": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "by": {
-            "$ref": "#/components/schemas/StashActor"
-          },
-          "code": {
-            "description": "A login that makes one-time codes",
-            "type": "boolean"
-          },
-          "email": {
-            "type": "string"
-          },
-          "id": {
-            "type": "string"
-          },
-          "isRef": {
-            "type": "boolean"
-          },
-          "kind": {
-            "enum": [
-              "login",
-              "key",
-              "note",
-              "persona",
-              "card"
-            ],
-            "type": "string"
-          },
-          "lastUse": {
-            "$ref": "#/components/schemas/StashUse",
-            "description": "Missing while nobody has used it"
-          },
-          "name": {
-            "type": "string"
-          },
-          "passkeys": {
-            "description": "How many passkeys the login has",
-            "format": "int64",
-            "type": "integer"
-          },
-          "password": {
-            "description": "A login that has a password",
-            "type": "boolean"
-          },
-          "sites": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "slug": {
-            "type": "string"
-          },
-          "updatedAt": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "username": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "sites",
-          "apps",
-          "id",
-          "kind",
-          "name",
-          "slug",
-          "access",
-          "password",
-          "code",
-          "passkeys",
-          "isRef",
-          "by",
-          "updatedAt"
-        ],
-        "type": "object"
-      },
       "StashSlot": {
         "additionalProperties": false,
         "properties": {
@@ -21259,7 +20525,7 @@
             "enum": [
               "login",
               "key",
-              "note",
+              "variable",
               "persona",
               "card"
             ],
@@ -21311,7 +20577,7 @@
             "enum": [
               "login",
               "key",
-              "note",
+              "variable",
               "persona",
               "card"
             ],
@@ -21355,44 +20621,6 @@
         ],
         "type": "object"
       },
-      "StashUse": {
-        "additionalProperties": false,
-        "properties": {
-          "app": {
-            "description": "The app it went to, as com.pkg or com.pkg@\u003cuser\u003e",
-            "type": "string"
-          },
-          "at": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "by": {
-            "$ref": "#/components/schemas/StashActor"
-          },
-          "site": {
-            "description": "The site it went to",
-            "type": "string"
-          },
-          "used": {
-            "description": "What of it was used",
-            "enum": [
-              "login",
-              "password",
-              "code",
-              "passkey",
-              "value",
-              "field",
-              "persona"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "at",
-          "by"
-        ],
-        "type": "object"
-      },
       "StateOutBody": {
         "additionalProperties": false,
         "properties": {
@@ -21416,6 +20644,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "passwordAt": {
+            "format": "int64",
+            "type": "integer"
+          },
           "signedIn": {
             "type": "boolean"
           }
@@ -21432,8 +20664,7 @@
         "additionalProperties": false,
         "properties": {
           "activity": {
-            "$ref": "#/components/schemas/Activity",
-            "description": "A token gets the chats with agent.read, the tasks with tasks.read and the runs it started with skills.read"
+            "$ref": "#/components/schemas/Activity"
           },
           "agents": {
             "format": "int64",
@@ -21451,7 +20682,6 @@
               "format": "int64",
               "type": "integer"
             },
-            "description": "A token gets only the counts of what it may read",
             "type": "object"
           },
           "diskBytes": {
@@ -22674,6 +21904,10 @@
             },
             "maxItems": 64,
             "type": "array"
+          },
+          "whileUsed": {
+            "description": "The lifetime starts anew with every use; for everyday (lite) tokens with a lifetime only",
+            "type": "boolean"
           }
         },
         "required": [
@@ -22998,9 +22232,55 @@
         ],
         "type": "object"
       },
+      "TunnelFailedTry": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "code": {
+            "description": "The code the request answered with, or failed",
+            "type": "string"
+          },
+          "doing": {
+            "enum": [
+              "connect",
+              "disconnect"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "doing",
+          "code",
+          "at"
+        ],
+        "type": "object"
+      },
       "TunnelOverview": {
         "additionalProperties": false,
         "properties": {
+          "doing": {
+            "description": "What is going on while the state is working",
+            "enum": [
+              "connect",
+              "disconnect"
+            ],
+            "type": "string"
+          },
+          "earlierPages": {
+            "description": "The address of published pages that comes back when the tunnel goes",
+            "type": "string"
+          },
+          "earlierPanel": {
+            "description": "The address of the panel that comes back when the tunnel goes",
+            "type": "string"
+          },
+          "failed": {
+            "$ref": "#/components/schemas/TunnelFailedTry",
+            "description": "The last try, when it did not work; gone after one that did"
+          },
           "pages": {
             "description": "The host name of published pages",
             "type": "string"
@@ -23015,6 +22295,11 @@
               "helper"
             ],
             "type": "string"
+          },
+          "since": {
+            "description": "Since when Popcan is connecting",
+            "format": "int64",
+            "type": "integer"
           },
           "state": {
             "description": "unavailable: this server cannot run containers. unfinished: setting up or taking back did not end; what Popcan made is still at Cloudflare",
@@ -23081,6 +22366,17 @@
           "source",
           "version"
         ],
+        "type": "object"
+      },
+      "Upkeep-runRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "job": {
+            "description": "Only this job, by its name in upkeep-status",
+            "maxLength": 32,
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "UsageDay": {
@@ -23955,11 +23251,6 @@
           "answered": {
             "type": "boolean"
           },
-          "answersAt": {
-            "description": "Milliseconds since 1970: when Popcan answers it while it rings",
-            "format": "int64",
-            "type": "integer"
-          },
           "at": {
             "format": "int64",
             "type": "integer"
@@ -23967,63 +23258,32 @@
           "call": {
             "type": "string"
           },
-          "given": {
-            "description": "The task got a code from this call",
-            "type": "boolean"
-          },
           "number": {
             "description": "Missing when the caller hides it",
-            "type": "string"
-          },
-          "recorded": {
-            "description": "Its sound can be played by the id of the call",
-            "type": "boolean"
-          },
-          "seconds": {
-            "description": "How long an ended call lasted",
-            "format": "int64",
-            "type": "integer"
-          },
-          "state": {
-            "enum": [
-              "ringing",
-              "active",
-              "ended"
-            ],
             "type": "string"
           }
         },
         "required": [
           "call",
           "at",
-          "answered",
-          "state",
-          "seconds",
-          "recorded",
-          "given"
+          "answered"
         ],
         "type": "object"
       },
       "WaitInput": {
         "additionalProperties": false,
         "properties": {
-          "again": {
-            "description": "The id of a wait that ran out: the same one opens again, for its task too, and takes its place",
-            "maxLength": 64,
-            "type": "string"
-          },
           "from": {
             "description": "The number that will call, when it is known",
             "maxLength": 64,
             "type": "string"
           },
           "line": {
-            "description": "Needed unless again is set",
             "maxLength": 64,
             "type": "string"
           },
           "mode": {
-            "description": "Where the code is: in the caller's number, said by a voice, or not known; needed unless again is set",
+            "description": "Where the code is: in the caller's number, said by a voice, or not known",
             "enum": [
               "number",
               "voice",
@@ -24032,6 +23292,10 @@
             "type": "string"
           }
         },
+        "required": [
+          "line",
+          "mode"
+        ],
         "type": "object"
       },
       "WaitView": {
@@ -25808,6 +25072,37 @@
         ]
       }
     },
+    "/api/v1/address": {
+      "get": {
+        "operationId": "address-get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddressAddressNow"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The server's own address, the panel's and the pages' and what their last checks found (owner only)",
+        "tags": [
+          "Settings"
+        ]
+      }
+    },
     "/api/v1/address/checks": {
       "post": {
         "operationId": "address-check",
@@ -26475,7 +25770,6 @@
         ]
       },
       "post": {
-        "description": "Without a model the provider is asked what the key opens, a model is chosen from its list and tried once: testOk and testError of the answer say how that went. Nothing is stored when the provider refuses the key (422 key-refused), does not answer (502 provider-failed), is busy (429 provider-busy) or lists no model to start with (422 model-needed).",
         "operationId": "agent-connection-create",
         "requestBody": {
           "content": {
@@ -28560,7 +27854,7 @@
             "description": "Error"
           }
         },
-        "summary": "Accept or decline agreements, switch the services and accept consents, all of it or nothing (owner only)",
+        "summary": "Accept or decline agreements and switch the services (owner only)",
         "tags": [
           "Agreements"
         ]
@@ -30399,6 +29693,20 @@
         "operationId": "backups-list",
         "parameters": [
           {
+            "description": "Only backups of the server, or only copies of the phone",
+            "explode": false,
+            "in": "query",
+            "name": "of",
+            "schema": {
+              "description": "Only backups of the server, or only copies of the phone",
+              "enum": [
+                "server",
+                "phone"
+              ],
+              "type": "string"
+            }
+          },
+          {
             "explode": false,
             "in": "query",
             "name": "cursor",
@@ -30458,6 +29766,15 @@
       },
       "post": {
         "operationId": "backups-create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Backups-createRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {
@@ -30490,7 +29807,7 @@
             ]
           }
         ],
-        "summary": "Back up now",
+        "summary": "Start a backup of the server, or a copy of the phone, in the background; its row in the list says how it goes. The phone stops for its copy, which only the owner's session may ask for",
         "tags": [
           "Backups"
         ]
@@ -31970,7 +31287,7 @@
             ]
           }
         ],
-        "summary": "Set whether voicemail answers calls to a line; every line has its own switch and there is no other",
+        "summary": "Set whether voicemail answers calls to a line",
         "tags": [
           "Calls"
         ]
@@ -32280,7 +31597,7 @@
             ]
           }
         ],
-        "summary": "Open waits for a call with a code and those that ran out within the last hour, with the calls that came to them",
+        "summary": "Open waits for a call with a code, and the calls that came to them",
         "tags": [
           "Calls"
         ]
@@ -32374,7 +31691,7 @@
             ]
           }
         ],
-        "summary": "End a wait for a call and hang up the call it answered, or take one that ran out off the list",
+        "summary": "End a wait for a call",
         "tags": [
           "Calls"
         ]
@@ -32571,7 +31888,7 @@
             ]
           }
         ],
-        "summary": "Mark a voicemail or recording as heard, or a missed call as seen",
+        "summary": "Mark a voicemail or recording as heard",
         "tags": [
           "Calls"
         ]
@@ -33552,313 +32869,6 @@
         "summary": "Add a contact to the phone's address book now",
         "tags": [
           "Contacts"
-        ]
-      }
-    },
-    "/api/v1/conversations": {
-      "get": {
-        "operationId": "conversations-list",
-        "parameters": [
-          {
-            "explode": false,
-            "in": "query",
-            "name": "line",
-            "schema": {
-              "maxLength": 64,
-              "type": "string"
-            }
-          },
-          {
-            "description": "Rows show the newest event that fits; a message or call that was blocked is in no other filter",
-            "explode": false,
-            "in": "query",
-            "name": "filter",
-            "schema": {
-              "description": "Rows show the newest event that fits; a message or call that was blocked is in no other filter",
-              "enum": [
-                "all",
-                "unread",
-                "missed",
-                "voicemail",
-                "task",
-                "blocked"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "description": "Text in names, numbers, messages and transcripts",
-            "explode": false,
-            "in": "query",
-            "name": "q",
-            "schema": {
-              "description": "Text in names, numbers, messages and transcripts",
-              "maxLength": 100,
-              "type": "string"
-            }
-          },
-          {
-            "explode": false,
-            "in": "query",
-            "name": "cursor",
-            "schema": {
-              "maxLength": 100,
-              "type": "string"
-            }
-          },
-          {
-            "explode": false,
-            "in": "query",
-            "name": "limit",
-            "schema": {
-              "format": "int64",
-              "maximum": 200,
-              "minimum": 0,
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ConversationList"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": [
-              "numbers.read"
-            ]
-          }
-        ],
-        "summary": "SMS and calls together, one row for each number on each line, newest first",
-        "tags": [
-          "Calls"
-        ]
-      }
-    },
-    "/api/v1/conversations/{id}": {
-      "delete": {
-        "operationId": "conversations-delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "maxLength": 64,
-              "type": "string"
-            }
-          },
-          {
-            "description": "messages without a choice",
-            "explode": false,
-            "in": "query",
-            "name": "what",
-            "schema": {
-              "description": "messages without a choice",
-              "enum": [
-                "messages",
-                "all"
-              ],
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": [
-              "numbers.write"
-            ]
-          }
-        ],
-        "summary": "Delete the messages of a conversation, or also its calls, recordings and voicemail",
-        "tags": [
-          "Calls"
-        ]
-      },
-      "get": {
-        "operationId": "conversations-get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "maxLength": 64,
-              "type": "string"
-            }
-          },
-          {
-            "description": "The id of a message or call: the page around it",
-            "explode": false,
-            "in": "query",
-            "name": "at",
-            "schema": {
-              "description": "The id of a message or call: the page around it",
-              "maxLength": 64,
-              "type": "string"
-            }
-          },
-          {
-            "description": "older of another page",
-            "explode": false,
-            "in": "query",
-            "name": "before",
-            "schema": {
-              "description": "older of another page",
-              "maxLength": 100,
-              "type": "string"
-            }
-          },
-          {
-            "description": "newer of another page",
-            "explode": false,
-            "in": "query",
-            "name": "after",
-            "schema": {
-              "description": "newer of another page",
-              "maxLength": 100,
-              "type": "string"
-            }
-          },
-          {
-            "explode": false,
-            "in": "query",
-            "name": "limit",
-            "schema": {
-              "format": "int64",
-              "maximum": 200,
-              "minimum": 0,
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ConversationDetail"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": [
-              "numbers.read"
-            ]
-          }
-        ],
-        "summary": "The SMS and calls with one number on one line; the id of any message or call in it works too",
-        "tags": [
-          "Calls"
-        ]
-      },
-      "patch": {
-        "operationId": "conversations-update",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "maxLength": 64,
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Conversations-updateRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": [
-              "numbers.write"
-            ]
-          }
-        ],
-        "summary": "Mark the messages, missed calls and voicemail of a conversation seen, or the conversation unread",
-        "tags": [
-          "Calls"
         ]
       }
     },
@@ -39352,7 +38362,7 @@
             ]
           }
         ],
-        "summary": "Answer an agent's question; 409 no-effect when the answer changed nothing (owner session only)",
+        "summary": "Answer an agent's question (owner session only)",
         "tags": [
           "Inbox"
         ]
@@ -39407,7 +38417,7 @@
             ]
           }
         ],
-        "summary": "Allow a risky step, or decline any request; 409 no-effect when the answer changed nothing (owner session only)",
+        "summary": "Allow or deny a risky step (owner session only)",
         "tags": [
           "Inbox"
         ]
@@ -39835,6 +38845,125 @@
           }
         ],
         "summary": "An image the signed bundle references (news image, achievement preview, provider logo)",
+        "tags": [
+          "popcan.app"
+        ]
+      }
+    },
+    "/api/v1/link/ddns": {
+      "get": {
+        "operationId": "link-ddns-status",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DDNSStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "link.read"
+            ]
+          }
+        ],
+        "summary": "This server's name under cans.page, its addresses and certificate",
+        "tags": [
+          "popcan.app"
+        ]
+      }
+    },
+    "/api/v1/link/ddns/name": {
+      "post": {
+        "operationId": "link-ddns-name",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Link-ddns-nameRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "link.write"
+            ]
+          }
+        ],
+        "summary": "Ask popcan.app for a chosen name with a voucher",
+        "tags": [
+          "popcan.app"
+        ]
+      }
+    },
+    "/api/v1/link/ddns/refresh": {
+      "post": {
+        "operationId": "link-ddns-refresh",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "link.write"
+            ]
+          }
+        ],
+        "summary": "Check the name, its addresses and its certificate again now",
         "tags": [
           "popcan.app"
         ]
@@ -40532,7 +39661,7 @@
             ]
           }
         ],
-        "summary": "Add a mailbox once its incoming server took the password (422 with auth, connect, server, secret or invalid when not)",
+        "summary": "Add a mailbox",
         "tags": [
           "Mail"
         ]
@@ -40637,7 +39766,7 @@
             ]
           }
         ],
-        "summary": "Change a mailbox; empty secrets keep the stored ones, and another connection is tried first as for a new one",
+        "summary": "Change a mailbox; empty secrets keep the stored ones",
         "tags": [
           "Mail"
         ]
@@ -40690,57 +39819,6 @@
           }
         ],
         "summary": "Check a mailbox for new mail now",
-        "tags": [
-          "Mail"
-        ]
-      }
-    },
-    "/api/v1/mail/agent-mailboxes": {
-      "put": {
-        "operationId": "mail-accounts-agents",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Mail-accounts-agentsRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MailAccountList"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": [
-              "mail.write"
-            ]
-          }
-        ],
-        "summary": "Choose which of the present mailboxes agents may see (owner session only)",
         "tags": [
           "Mail"
         ]
@@ -42795,16 +41873,6 @@
               "maxLength": 40,
               "type": "string"
             }
-          },
-          {
-            "description": "Remove the SIP accounts that carry the calls of its lines too; without it they stay and have no line",
-            "explode": false,
-            "in": "query",
-            "name": "sip",
-            "schema": {
-              "description": "Remove the SIP accounts that carry the calls of its lines too; without it they stay and have no line",
-              "type": "boolean"
-            }
           }
         ],
         "responses": {
@@ -42832,7 +41900,7 @@
             ]
           }
         ],
-        "summary": "Disconnect a provider: its lines, messages, calls and Stash entry go, and with sip the SIP accounts of its lines too",
+        "summary": "Disconnect a provider: its lines, messages and Stash entry go",
         "tags": [
           "Numbers"
         ]
@@ -42988,7 +42056,7 @@
             ]
           }
         ],
-        "summary": "Block or unblock a number; SMS from it are put aside, unread and in no notice, and its calls refused",
+        "summary": "Block or unblock a number; SMS from it are dropped",
         "tags": [
           "Numbers"
         ]
@@ -44496,7 +43564,6 @@
     },
     "/api/v1/session/passkey/finish": {
       "post": {
-        "description": "A refused passkey answers 401 with the code passkey-refused, one that was asked for too long ago 400 with passkey-expired.",
         "operationId": "passkey-sign-in-finish",
         "requestBody": {
           "content": {
@@ -44661,7 +43728,7 @@
             "name": "id",
             "required": true,
             "schema": {
-              "maxLength": 200,
+              "maxLength": 1400,
               "type": "string"
             }
           }
@@ -44685,11 +43752,53 @@
         "tags": [
           "Session"
         ]
+      },
+      "patch": {
+        "operationId": "passkey-rename",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 1400,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Passkey-renameRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Rename a passkey (owner only)",
+        "tags": [
+          "Session"
+        ]
       }
     },
     "/api/v1/session/password": {
       "post": {
-        "description": "After too many wrong passwords it answers 429 with the code limited and the seconds to wait in retryAfter.",
         "operationId": "sign-in",
         "requestBody": {
           "content": {
@@ -44818,7 +43927,6 @@
     },
     "/api/v1/session/recover/code": {
       "post": {
-        "description": "A code that is mistyped or used answers 401 with the code code-refused.",
         "operationId": "recover-code",
         "requestBody": {
           "content": {
@@ -44968,7 +44076,6 @@
     },
     "/api/v1/session/setup/check": {
       "post": {
-        "description": "A dead link answers 400 with the code link-used or link-expired, when this server made it, and without a code otherwise. A setup link is used as soon as there is an owner.",
         "operationId": "setup-check",
         "requestBody": {
           "content": {
@@ -44985,7 +44092,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CheckedOutBody"
+                  "$ref": "#/components/schemas/Setup-checkResponse"
                 }
               }
             },
@@ -45245,96 +44352,6 @@
         "summary": "Change a setting",
         "tags": [
           "Settings"
-        ]
-      }
-    },
-    "/api/v1/setup": {
-      "get": {
-        "operationId": "setup-progress",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SetupProgress"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Which steps of the first setup are open, and why the phone is not up (owner only)",
-        "tags": [
-          "Setup"
-        ]
-      }
-    },
-    "/api/v1/setup/steps/{step}": {
-      "put": {
-        "description": "It changes nothing else: what the step chose is stored by the operations for it. A step with a text stays open until agreements-decide has the owner's word for the version in force.",
-        "operationId": "setup-step",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "step",
-            "required": true,
-            "schema": {
-              "enum": [
-                "access",
-                "services",
-                "agent",
-                "allow",
-                "stash"
-              ],
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Setup-stepRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SetupProgress"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Note that the owner has answered a step of the setup (owner only)",
-        "tags": [
-          "Setup"
         ]
       }
     },
@@ -45723,7 +44740,7 @@
             "description": "Error"
           }
         },
-        "summary": "Give the sign-in for one time or to keep, pick a saved one, sign in on the phone yourself, or refuse (owner session only); 409 when it is already answered or expired",
+        "summary": "Give the sign-in, pick a saved one or refuse (owner session only); 409 when it is already answered or expired",
         "tags": [
           "Stash"
         ]
@@ -48030,45 +47047,6 @@
       }
     },
     "/api/v1/stash": {
-      "delete": {
-        "operationId": "stash-clear",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Stash-clearResponse"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": [
-              "stash.write"
-            ]
-          }
-        ],
-        "summary": "Delete every entry for good, also what was recently deleted; what Popcan keeps for itself stays (owner session signed in recently)",
-        "tags": [
-          "Stash"
-        ]
-      },
       "get": {
         "operationId": "stash-list",
         "parameters": [
@@ -48080,7 +47058,7 @@
               "enum": [
                 "login",
                 "key",
-                "note",
+                "variable",
                 "persona",
                 "card",
                 ""
@@ -48105,12 +47083,10 @@
             }
           },
           {
-            "description": "Part of the name, the login name, the email, a site or an app",
             "explode": false,
             "in": "query",
             "name": "q",
             "schema": {
-              "description": "Part of the name, the login name, the email, a site or an app",
               "maxLength": 100,
               "type": "string"
             }
@@ -49490,6 +48466,107 @@
         ]
       }
     },
+    "/api/v1/system/log": {
+      "get": {
+        "operationId": "system-log",
+        "parameters": [
+          {
+            "description": "Only lines with this text",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Only lines with this text",
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only warnings and errors",
+            "explode": false,
+            "in": "query",
+            "name": "problems",
+            "schema": {
+              "description": "Only warnings and errors",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "The next of the page before",
+            "explode": false,
+            "in": "query",
+            "name": "before",
+            "schema": {
+              "description": "The next of the page before",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "format": "int64",
+              "maximum": 200,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "What Popcan wrote down about its own work, newest first (owner session only)",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/system/log/file": {
+      "get": {
+        "operationId": "system-log-file",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The whole server log as a text file (owner session only)",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
     "/api/v1/system/parallel": {
       "get": {
         "operationId": "system-parallel",
@@ -49560,6 +48637,59 @@
           }
         },
         "summary": "Erase every setting, secret and record and start over; backups and their keys stay (owner session signed in recently)",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/system/restart": {
+      "get": {
+        "operationId": "system-restart-state",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminRestart"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Whether Popcan can be restarted here, and what its last end stopped halfway (owner session only)",
+        "tags": [
+          "Admin"
+        ]
+      },
+      "post": {
+        "operationId": "system-restart",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Restart Popcan; the phone goes on (owner session signed in recently)",
         "tags": [
           "Admin"
         ]
@@ -51538,6 +50668,15 @@
     "/api/v1/upkeep/run": {
       "post": {
         "operationId": "upkeep-run",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Upkeep-runRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "204": {
             "description": "No Content"
@@ -51563,7 +50702,7 @@
             ]
           }
         ],
-        "summary": "Start service time now, for as long as the window lasts (owner session only)",
+        "summary": "Start service time now, or one job of it alone, for as long as the window lasts (owner session only)",
         "tags": [
           "Service time"
         ]

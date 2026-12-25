@@ -109,10 +109,16 @@ describe("backups model", () => {
   })
 
   test("restore progress shows only on the row it belongs to", () => {
-    expect(restoringFor({ id: "bk_full", progress: 46 }, SERVER)).toEqual({ id: "bk_full", progress: 46 })
-    expect(restoringFor({ id: "bk_full", progress: 46 }, PHONE)).toBeNull()
-    expect(restoringFor({ id: "bk_full", phoneOnly: true }, PHONE)).toEqual({ id: "bk_full", progress: null })
-    expect(restoringFor({ id: "bk_full", phoneOnly: true }, SERVER)).toBeNull()
+    expect(restoringFor({ id: "bk_full", step: "restore", progress: 46 }, SERVER)).toEqual({
+      id: "bk_full",
+      progress: 46,
+    })
+    expect(restoringFor({ id: "bk_full", step: "restore", progress: 46 }, PHONE)).toBeNull()
+    expect(restoringFor({ id: "bk_full", step: "restore", phoneOnly: true }, PHONE)).toEqual({
+      id: "bk_full",
+      progress: null,
+    })
+    expect(restoringFor({ id: "bk_full", step: "restore", phoneOnly: true }, SERVER)).toBeNull()
     expect(restoringFor(undefined, SERVER)).toBeNull()
   })
 })

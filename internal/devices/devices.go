@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/netip"
 	"time"
 )
 
@@ -156,6 +157,20 @@ type Fault struct {
 // FaultReader tells how a device ended. The lines are the device's own words: capped and cleaned, for display only.
 type FaultReader interface {
 	Fault(ctx context.Context, id string) (Fault, error)
+}
+
+// Own is what the engine knows of the container this server itself runs in.
+type Own struct {
+	// Restarts says that the engine starts the container again when the server ends.
+	Restarts bool
+	// HostNetwork says that the server listens on the host itself. Else Ports are the host's addresses of its TCP ports.
+	HostNetwork bool
+	Ports       map[int][]netip.AddrPort
+}
+
+// OwnReader answers ErrNotFound for a server that runs in no container.
+type OwnReader interface {
+	Own(ctx context.Context) (Own, error)
 }
 
 type StorageReader interface {

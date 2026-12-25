@@ -4,4 +4,6 @@ How the owner's browser reaches this server from outside (DECISIONS 273): the ha
 
 `PagesHandler` is all that port serves: the check, and the handler it is given for everything else, which is `internal/publish`. It gets no authenticator, so it cannot accept a session. `internal/app/reach.go` opens the port and keeps the two addresses apart.
 
+`Keep` stores the result of the last check of each address; `Last` gives it only while the address is the same. `SetPlace` tells where the server itself listens and `SetBefore` the panel's earlier address while it still works; `address-get` answers all of it to the owner (DECISIONS 337).
+
 A check: `Start` makes a ticket that lives a minute and names a WebSocket at `CheckPath` under the saved address. `Door` stands in front of both ports, before the check of host names, and notes what arrives with a known ticket: which port, which host name, through which proxy, and whether the browser's message came through. `Result` turns that into problems, the most important first. Requests without a known ticket go on as if there were no check. The host name in a result comes from a proxy or a visitor and is cut to printable ASCII.

@@ -25,12 +25,13 @@ SELECT * FROM backups WHERE id = ?;
 
 -- name: BackupList :many
 SELECT * FROM backups
-WHERE created_at < sqlc.arg(before_at) OR (created_at = sqlc.arg(before_at) AND id < sqlc.arg(before_id))
+WHERE (created_at < sqlc.arg(before_at) OR (created_at = sqlc.arg(before_at) AND id < sqlc.arg(before_id)))
+  AND (CAST(sqlc.arg(phone) AS INTEGER) = -1 OR CAST(sqlc.arg(phone) AS INTEGER) = (device != ''))
 ORDER BY created_at DESC, id DESC
 LIMIT sqlc.arg(lim);
 
 -- name: BackupDone :many
-SELECT * FROM backups WHERE status = 'done' AND pinned = 0 AND trigger != 'weekly' AND device = sqlc.arg(device) ORDER BY created_at DESC, id DESC LIMIT sqlc.arg(lim);
+SELECT * FROM backups WHERE status = 'done' AND pinned = 0 AND trigger NOT IN ('weekly', 'before-restore') AND (device = '' OR trigger != 'manual') AND device = sqlc.arg(device) ORDER BY created_at DESC, id DESC LIMIT sqlc.arg(lim);
 
 -- name: BackupDeviceKeys :many
 SELECT DISTINCT device FROM backups WHERE status = 'done' AND pinned = 0 ORDER BY device LIMIT 1000;
@@ -54,7 +55,15 @@ SELECT * FROM backups WHERE status = 'done' AND trigger = 'weekly' ORDER BY crea
 SELECT CAST(COALESCE(MAX(finished_at), 0) AS INTEGER) FROM backups WHERE status = 'done' AND device != '';
 
 -- name: BackupTotals :one
-SELECT COUNT(*) AS n, CAST(COALESCE(SUM(size), 0) AS INTEGER) AS bytes FROM backups WHERE status = 'done';
+SELECT COUNT(*) AS n, CAST(COALESCE(SUM(size), 0) AS INTEGER) AS bytes, COUNT(CASE WHEN device != '' THEN 1 END) AS phone_n,
+  CAST(COALESCE(SUM(CASE WHEN device != '' THEN size ELSE 0 END), 0) AS INTEGER) AS phone_bytes
+FROM backups WHERE status = 'done';
+
+-- name: BackupLastSize :one
+SELECT CAST(COALESCE((SELECT b.size FROM backups b WHERE b.status = 'done' AND b.size > 0 AND (b.device != '') = CAST(sqlc.arg(phone) AS INTEGER) ORDER BY b.created_at DESC, b.id DESC LIMIT 1), 0) AS INTEGER);
+
+-- name: BackupCopies :many
+SELECT id, devices FROM backups WHERE device != '' OR devices != '[]' LIMIT ?;
 
 -- name: BackupDelete :exec
 DELETE FROM backups WHERE id = ?;

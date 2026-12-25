@@ -1,0 +1,38 @@
+package docker
+
+import (
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/popcan-app/popcan/internal/devices"
+)
+
+func TestOwn(t *testing.T) {
+	t.Parallel()
+	hs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/version" {
+			_, _ = w.Write([]byte(`{"ApiVersion":"1.47"}`))
+			return
+		}
+		if !strings.HasSuffix(r.URL.Path, "/containers/self/json") {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write([]byte(`{"Id":"c1","HostConfig":{"NetworkMode":"bridge","RestartPolicy":{"Name":"unless-stopped"},"PortBindings":{
+			"8080/tcp":[{"HostIp":"127.0.0.1","HostPort":"9000"},{"HostIp":"","HostPort":"9001"},{"HostIp":"","HostPort":"x"}],"20000/udp":[{"HostIp":"0.0.0.0","HostPort":"20000"}]}}}`))
+	}))
+	defer hs.Close()
+	own, err := provider(hs.URL, func(c *Config) { c.Self = "self" }).Own(t.Context())
+	want := []netip.AddrPort{netip.MustParseAddrPort("127.0.0.1:9000"), netip.MustParseAddrPort("0.0.0.0:9001")}
+	if err != nil || !own.Restarts || own.HostNetwork || len(own.Ports) != 1 || !slices.Equal(own.Ports[8080], want) {
+		t.Fatalf("%+v %v", own, err)
+	}
+	if _, err := provider(hs.URL, func(c *Config) { c.Self = "" }).Own(t.Context()); !errors.Is(err, devices.ErrNotFound) {
+		t.Fatal(err)
+	}
+}

@@ -65,7 +65,31 @@ type Status struct {
 	Zone    string `json:"zone,omitempty"`
 	Panel   string `json:"panel,omitempty" doc:"The host name of the panel"`
 	Pages   string `json:"pages,omitempty" doc:"The host name of published pages"`
+	Doing   string `json:"doing,omitempty" enum:"connect,disconnect" doc:"What is going on while the state is working"`
+	Since   int64  `json:"since,omitempty" doc:"Since when Popcan is connecting"`
+
+	EarlierPanel string     `json:"earlierPanel,omitempty" doc:"The address of the panel that comes back when the tunnel goes"`
+	EarlierPages string     `json:"earlierPages,omitempty" doc:"The address of published pages that comes back when the tunnel goes"`
+	Failed       *FailedTry `json:"failed,omitempty" doc:"The last try, when it did not work; gone after one that did"`
 }
+
+const (
+	DoingConnect    = "connect"
+	DoingDisconnect = "disconnect"
+	codeOther       = "failed"
+)
+
+type FailedTry struct {
+	Doing string `json:"doing" enum:"connect,disconnect"`
+	Code  string `json:"code" doc:"The code the request answered with, or failed"`
+	At    int64  `json:"at"`
+}
+
+// TakenError names the host that has a record already.
+type TakenError struct{ Pages bool }
+
+func (e *TakenError) Error() string { return ErrTaken.Error() }
+func (e *TakenError) Unwrap() error { return ErrTaken }
 
 // Runtime runs the tunnel's helper behind its fence.
 type Runtime interface {
@@ -100,7 +124,8 @@ type Service struct {
 	kick chan struct{}
 
 	mu      sync.Mutex
-	busy    bool
+	doing   string
+	since   time.Time
 	ready   int
 	problem string
 	stop    context.CancelFunc
@@ -134,9 +159,12 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	st := Status{State: StateOff, Zone: t.ZoneName, Panel: t.Panel, Pages: t.Pages}
+	st := Status{State: StateOff, Zone: t.ZoneName, Panel: t.Panel, Pages: t.Pages, Doing: s.doing, EarlierPanel: t.OldOrigin, EarlierPages: t.OldPagesOrigin}
+	if f, err := s.d.Q.TunnelTryGet(ctx); err == nil && s.doing == "" {
+		st.Failed = &FailedTry{Doing: f.Doing, Code: f.Code, At: f.At}
+	}
 	switch {
-	case s.busy:
+	case s.doing != "":
 		st.State = StateWorking
 	case s.d.Runtime == nil:
 		st.State = StateUnavailable
@@ -146,6 +174,9 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 		st.State = StateConnected
 	case on:
 		st.State, st.Problem = StateConnecting, s.problem
+		if !s.since.IsZero() {
+			st.Since = s.since.Unix()
+		}
 	}
 	return st, nil
 }
@@ -184,15 +215,38 @@ func (c Choice) hosts(zone string) (panel, pages string, err error) {
 	return c.Panel + "." + zone, pages, nil
 }
 
-func (s *Service) begin() (func(), error) {
+func (s *Service) begin(ctx context.Context, doing string) (func(error), error) {
 	if !s.work.TryLock() {
 		return nil, ErrWorking
 	}
-	s.set(func() { s.busy = true })
-	return func() {
-		s.set(func() { s.busy = false })
+	s.set(func() { s.doing = doing })
+	return func(err error) {
+		s.keep(context.WithoutCancel(ctx), doing, err)
+		s.set(func() { s.doing = "" })
 		s.work.Unlock()
 	}, nil
+}
+
+// keep stores why a try did not work, for whoever opens the page later. The answer that there is a tunnel already, or
+// none, is no failed try.
+func (s *Service) keep(ctx context.Context, doing string, err error) {
+	switch {
+	case errors.Is(err, ErrExists), errors.Is(err, ErrNone):
+		return
+	case err == nil:
+		err = s.d.Q.TunnelTryDrop(ctx)
+	default:
+		code := codeOther
+		for known := range problems {
+			if errors.Is(err, known) {
+				code = known.Error()
+			}
+		}
+		err = s.d.Q.TunnelTryPut(ctx, db.TunnelTryPutParams{Doing: doing, Code: code, At: s.d.Now().Unix()})
+	}
+	if err != nil {
+		s.d.Log.Warn("tunnel: how the last try ended is not stored", "err", err)
+	}
 }
 
 func (s *Service) set(f func()) {
@@ -203,7 +257,7 @@ func (s *Service) set(f func()) {
 
 // Connect makes the tunnel and the records at Cloudflare and gives Popcan the two addresses. It never touches a record
 // that is there already, and takes back what it made when a step fails.
-func (s *Service) Connect(ctx context.Context, c Choice) error {
+func (s *Service) Connect(ctx context.Context, c Choice) (err error) {
 	if s.d.Runtime == nil {
 		return ErrNoHost
 	}
@@ -211,11 +265,11 @@ func (s *Service) Connect(ctx context.Context, c Choice) error {
 	if err != nil {
 		return err
 	}
-	end, err := s.begin()
+	end, err := s.begin(ctx, DoingConnect)
 	if err != nil {
 		return err
 	}
-	defer end()
+	defer func() { end(err) }()
 	if _, on, err := s.row(ctx); err != nil {
 		return err
 	} else if on {
@@ -247,7 +301,7 @@ func (s *Service) Connect(ctx context.Context, c Choice) error {
 		if there, err := cf.records(ctx, zone.ID, host); err != nil {
 			return named(err)
 		} else if len(there) > 0 {
-			return ErrTaken
+			return &TakenError{Pages: host == pages}
 		}
 	}
 	if err := s.d.Runtime.Prepare(ctx); err != nil {
@@ -341,12 +395,12 @@ func (s *Service) address(ctx context.Context, origin, pages string) error {
 
 // Disconnect stops the helper and takes away what Popcan made at Cloudflare, with the kept token or a new one. leave
 // forgets it here and leaves Cloudflare as it is.
-func (s *Service) Disconnect(ctx context.Context, token string, leave bool) error {
-	end, err := s.begin()
+func (s *Service) Disconnect(ctx context.Context, token string, leave bool) (err error) {
+	end, err := s.begin(ctx, DoingDisconnect)
 	if err != nil {
 		return err
 	}
-	defer end()
+	defer func() { end(err) }()
 	t, on, err := s.row(ctx)
 	if err != nil {
 		return err
@@ -469,6 +523,7 @@ func (s *Service) halt() {
 		stop()
 		<-stopped
 	}
+	s.set(func() { s.since = time.Time{} })
 }
 
 // Run keeps the helper up while the tunnel is set up.
@@ -531,7 +586,12 @@ func (s *Service) once(ctx context.Context, key string) {
 	defer cancel()
 	stopped := make(chan struct{})
 	over := false
-	s.set(func() { s.stop, s.stopped = cancel, stopped })
+	s.set(func() {
+		s.stop, s.stopped = cancel, stopped
+		if s.since.IsZero() {
+			s.since = s.d.Now()
+		}
+	})
 	defer func() {
 		s.set(func() { s.stop, s.stopped, s.ready, over = nil, nil, 0, true })
 		close(stopped)
@@ -547,7 +607,9 @@ func (s *Service) once(ctx context.Context, key string) {
 					return
 				}
 				if s.ready = n; n > 0 {
-					s.problem = ""
+					s.problem, s.since = "", time.Time{}
+				} else if s.since.IsZero() {
+					s.since = s.d.Now()
 				}
 			})
 		}})

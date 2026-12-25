@@ -143,13 +143,13 @@ func TestAKeyThatCannotBeReadFailsTheBackup(t *testing.T) {
 			if left, _ := filepath.Glob(filepath.Join(data, "backups", "*")); len(left) != 1 {
 				t.Fatalf("written anyway: %v", left)
 			}
-			if st := svc.Status(ctx, "off", 3); !st.KeyBroken {
+			if st := svc.Status(ctx, "off", Keep{3, 3}); !st.KeyBroken {
 				t.Fatalf("%+v", st)
 			}
 			if _, err := svc.CreateKey(); err != nil {
 				t.Fatal(err)
 			}
-			if it, err := svc.Create(ctx, "manual"); err != nil || it.Status != "done" || svc.Status(ctx, "off", 3).KeyBroken {
+			if it, err := svc.Create(ctx, "manual"); err != nil || it.Status != "done" || svc.Status(ctx, "off", Keep{3, 3}).KeyBroken {
 				t.Fatalf("a new key does not mend it: %+v %v", it, err)
 			}
 		})
@@ -174,7 +174,7 @@ func TestANewKeyKeepsTheOldOne(t *testing.T) {
 	if first.KeyID != old.KeyID || second.KeyID != made.KeyID || first.KeyID == second.KeyID {
 		t.Fatal("the backups do not say which key they use")
 	}
-	keys := svc.Status(ctx, "off", 3).Keys
+	keys := svc.Status(ctx, "off", Keep{3, 3}).Keys
 	if len(keys) != 2 || keys[0].ID != made.KeyID || !keys[0].Current || keys[1].ID != old.KeyID || keys[1].Current || !keys[1].OnServer {
 		t.Fatalf("%+v", keys)
 	}
@@ -197,7 +197,7 @@ func TestANewKeyKeepsTheOldOne(t *testing.T) {
 	if err := svc.HideKey(old.KeyID, old.RecoveryKey); err != nil {
 		t.Fatal(err)
 	}
-	if keys := svc.Status(ctx, "off", 3).Keys; len(keys) != 1 {
+	if keys := svc.Status(ctx, "off", Keep{3, 3}).Keys; len(keys) != 1 {
 		t.Fatalf("%+v", keys)
 	}
 }
@@ -248,7 +248,7 @@ func TestAHiddenKeyIsGone(t *testing.T) {
 	if err := svc.EnsureKey(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if keys := svc.Status(ctx, "off", 3).Keys; len(keys) != 1 || keys[0].ID != k.KeyID || keys[0].OnServer {
+	if keys := svc.Status(ctx, "off", Keep{3, 3}).Keys; len(keys) != 1 || keys[0].ID != k.KeyID || keys[0].OnServer {
 		t.Fatalf("%+v", keys)
 	}
 	for _, id := range []string{before.ID, after.ID} {
@@ -380,7 +380,7 @@ func TestAPIKey(t *testing.T) {
 	si := &signIns{at: now}
 	Register(e.API, svc, si, Settings{
 		Schedule: func(context.Context) string { return "off" },
-		Keep:     func(context.Context) int { return 3 },
+		Keep:     func(context.Context) Keep { return Keep{3, 3} },
 		Window:   func(context.Context) time.Duration { return 10 * time.Minute },
 	})
 	e.Start()
@@ -429,6 +429,7 @@ func TestAPIKey(t *testing.T) {
 	_, body := e.Do(http.MethodPost, "/api/v1/backups", "")
 	var it BackupItem
 	_ = json.Unmarshal([]byte(body), &it)
+	svc.Wait()
 	if it.KeyID != k.KeyID || it.KeyHere {
 		t.Fatalf("%s", body)
 	}
@@ -442,7 +443,7 @@ func TestAPIKey(t *testing.T) {
 		t.Fatalf("restore %d %s", c, b)
 	}
 	svc.Wait()
-	if c, _ := e.Do(http.MethodPost, base, ""); c != 200 || svc.Status(t.Context(), "off", 3).Keys[0].ID == k.KeyID {
+	if c, _ := e.Do(http.MethodPost, base, ""); c != 200 || svc.Status(t.Context(), "off", Keep{3, 3}).Keys[0].ID == k.KeyID {
 		t.Fatalf("a new key: %d", c)
 	}
 }

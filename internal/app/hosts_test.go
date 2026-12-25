@@ -267,14 +267,12 @@ func TestAMistypedPublicAddressCanBeCorrectedUnderTheOldName(t *testing.T) {
 	if code := d.ask(http.MethodGet, "http://panel.example/", "", nil, c).StatusCode; code != http.StatusOK {
 		t.Fatalf("the panel under the old name: %d", code)
 	}
+	page["X-Popcan"] = "1"
 	res := d.ask(http.MethodPost, "http://panel.example/api/v1/session/password", `{"password":"`+hostsPassword+`"}`, page, c)
 	if res.StatusCode != http.StatusOK || len(res.Cookies()) != 1 {
 		t.Fatalf("signing in again: %d", res.StatusCode)
 	}
 	if code := d.ask(http.MethodGet, "http://panel.example/api/v1/settings", "", nil, c, res.Cookies()[0]).StatusCode; code != http.StatusOK {
 		t.Errorf("the settings under the old name: %d", code)
-	}
-	if code := d.ask(http.MethodGet, "http://panel.example/", "", nil).StatusCode; code != http.StatusMisdirectedRequest {
-		t.Errorf("a stranger under the old name: %d", code)
 	}
 }

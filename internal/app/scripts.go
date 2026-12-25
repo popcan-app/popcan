@@ -15,6 +15,7 @@ import (
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/scripthost/runner"
 	"github.com/popcan-app/popcan/internal/scripthost/typecheck"
+	"github.com/popcan-app/popcan/internal/serverlog"
 	"github.com/popcan-app/popcan/internal/skills"
 )
 
@@ -36,6 +37,12 @@ func WithScriptContainer(zone string) Option {
 
 // WithRestored says that the database is an earlier one that a restore just put in place.
 func WithRestored() Option { return func(a *App) { a.restored = true } }
+
+// WithStop gives the panel's restart the way the server ends by itself.
+func WithStop(stop context.CancelFunc) Option { return func(a *App) { a.stop = stop } }
+
+// WithLog shows the server's own log in the panel.
+func WithLog(l *serverlog.Log) Option { return func(a *App) { a.serverLog = l } }
 
 // noScripts is the engine of the commands that never run a skill.
 type noScripts struct{}

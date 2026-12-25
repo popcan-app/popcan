@@ -21,13 +21,27 @@ const (
 	copyRoom  = 15 * time.Minute
 	usedSince = 5 * time.Minute
 
-	codeNoSpace = "no-space"
-	codeSlow    = "slow-start"
+	codeNoSpace  = "no-space"
+	jobPhoneCopy = "phoneCopy"
+
+	codeSlow = "slow-start"
 )
 
 func (a *App) diskFree() (int64, error) {
 	_, free, err := host.OS{}.Statfs(a.Config.DataDir)
 	return int64(min(free, math.MaxInt64)), err
+}
+
+func (a *App) weeklyTry(ctx context.Context) *backup.BackupWeeklyTry {
+	if a.Upkeep == nil {
+		return nil
+	}
+	for _, j := range a.Upkeep.Status(ctx).Jobs {
+		if j.Job == jobPhoneCopy && j.Last != nil {
+			return &backup.BackupWeeklyTry{At: j.Last.Ended, Status: j.Last.Status, Code: j.Last.Code}
+		}
+	}
+	return nil
 }
 
 func (a *App) phoneGaveUp() {
@@ -57,6 +71,7 @@ func (a *App) watchOff(ctx context.Context) {
 	defer t.Stop()
 	for {
 		a.remindOff(ctx)
+		a.notePhoneVersion(ctx)
 		select {
 		case <-ctx.Done():
 			return
