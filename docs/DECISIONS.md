@@ -4190,3 +4190,18 @@ The maintainer decided on restic. The details are the agent's and may be revisit
 - **Lost in a copy of a volume**: sockets, `trusted.*` and `security.selinux`. Restic says nothing about it when it is not root. Whether the phone misses the last one is seen with a real phone.
 - **The tests with the real program take more than the 5 seconds of TEST-12**, up to 20 on a busy Mac, because restic derives a key anew at every start. They run side by side. The ways through the container get their own part of the Podman job.
 - **Not verified**: a real cloud, a NAS, a second disk, a real phone's data, and a place that is slow. The test of a place took 8 to 22 seconds on a small virtual machine with the servers beside it, so it has a minute.
+
+## 370. A computer at home that sleeps (2026-12-25, amends 179, 307, 360, 367, 368)
+
+These details were decided by the agent and may be revisited.
+
+- **The phone gets the server's time zone**, on connecting and when the setting changes. It gets each value once, so a zone the owner or an agent sets on the phone on purpose stays until `server.timeZone` changes the next time, and then the server's zone wins. New or restored data of the phone gets it again. Rejected: putting it back on every connection, which would undo what somebody asked for, and a setting for who wins. A server without a zone gives none.
+- **What the night missed is made up while nobody uses the phone**: checks and updates of apps, block lists and the clean-up. A window counts as missed when the machine slept or was off through it, and also when a job found no time in it. The jobs run one at a time with 5 minutes before each, and 5 minutes after every wake, so nothing piles up. Changing the window makes no missed one.
+- **The phone's system is not updated by day.** The update is downloaded, and the Inbox asks once for each version. A yes installs it as soon as nobody uses the phone; a no leaves it to the next service time. A job of the night that wakes up after its window neither updates nor copies the phone.
+- **Left to the next window**: the weekly copy, because it turns the phone off, and the compilation of apps, because it takes long and is noticed. A machine that sleeps every night gets neither.
+- **A SIP line looks at the wall clock every second**, for its registration and its pauses after a failure, over UDP, TCP and TLS. A timer stands still while the machine sleeps, so a line showed as registered for minutes after the server had forgotten it. Mail is looked at by the wall clock for the same reason.
+- **What still counts only the time awake**, and does no harm: the pause before the tunnel's helper is started again, the ping of an OpenVPN exit, which shows a dead link as up for as long as its ping allows, the look for news of popcan.app, the end of a wait for a call, and sign-ins with a passkey that were begun before the sleep. Sessions, tokens, codes, tasks, WireGuard exits and backups compare the wall clock already.
+- **The pauses between tries to reach the phone end at 4 seconds in the first 3 minutes after it was started**, and at 30 seconds otherwise.
+- **A request to send a mail shows recipient, subject and text only to those who may read everything** (`agents.read` is `all`), as messages about mail do. Others see that an agent wants to send a mail and from which mailbox.
+- **A mailbox remembers the addresses it had**, so removing it clears the requests sent from each. An address that another mailbox has by then is left out, since its requests cannot be told apart.
+- **Not verified**: a real sleep of a machine, a real phone, a real SIP server after a sleep, and the panel in a browser.
