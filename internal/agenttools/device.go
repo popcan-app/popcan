@@ -38,6 +38,7 @@ type Profile struct {
 	Name    string `json:"name,omitempty"`
 	Running bool   `json:"running"`
 	Created bool   `json:"created"`
+	Storage *bool  `json:"storage,omitempty"`
 }
 
 type DeviceStatus struct {

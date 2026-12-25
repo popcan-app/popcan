@@ -184,7 +184,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: LinkRow.onClick: Android home screen | /apps/phone | client | done |
 | control: LinkRow.onClick: Pays only with your yes. Knows your city, not your address | /apps/:app | apps-rules | done |
 | control: LinkRow.onClick: Place | /apps/phone | devices-state, devices-settings | done |
-| control: LinkRow.onClick: Profiles | /apps/phone/:part | devices-profiles-list, devices-profiles-create, devices-profiles-remove, devices-profiles-install | done |
+| control: LinkRow.onClick: Profiles | /apps/phone/:part | devices-profiles-list, devices-profiles-create, devices-profiles-restart, devices-profiles-remove, devices-profiles-install | done |
 | control: LinkRow.onClick: Restart the phone | /apps/phone | device-restart | done |
 | control: LinkRow.onClick: Rules for every app | /apps/:app/:tab | client | done |
 | control: LinkRow.onClick: Save a copy | /apps/phone/:part | devices-snapshots-list, devices-snapshots-create, devices-snapshots-restore, devices-snapshots-delete | done |
@@ -225,7 +225,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: "Do not read this app" (not in the design, DECISIONS 298) | /apps/:app/:tab | settings-list, settings-put | done |
 | panel: Who granted each permission (Popcan, you, the device) and a note when Android refused it (not in the design, DECISIONS 112) | /apps/:app/:tab | devices-apps-permissions | done |
 | panel: Read what the app sends: the default, Always or Never, why it is not read, the sites that refuse and where it went lately (not in the design) | /apps/:app/:tab | traffic-capture, traffic-policy-put, traffic-pins, traffic-pin-forget, traffic-flows | done |
-| panel: Copies of the app in Android profiles, pause and close (not in the design) | /apps/:app/:tab | devices-profiles-list, devices-profiles-install, devices-apps-freeze, devices-apps-stop | done |
+| panel: Copies of the app in Android profiles, pause and close (not in the design) | /apps/:app/:tab | devices-profiles-list, devices-profiles-install, devices-profiles-restart, devices-apps-freeze, devices-apps-stop | done |
 | panel: Links to the app's data and internet rules (not in the design) | /apps/:app/:tab | client | done |
 | panel: Old addresses of the Phone and Apps pages lead to the new ones (not in the design) | /apps | client | done |
 | panel: Logs: newest entries of Android's log with level and package filters (not in the design) | /apps/phone/:part | devices-logs | done |

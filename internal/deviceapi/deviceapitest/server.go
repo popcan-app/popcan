@@ -58,10 +58,14 @@ type State struct {
 	Running       map[string]bool
 	Frozen        map[string]bool
 	Profiles      []deviceapi.AndroidProfile
-	Cleared       map[string]string
-	Cameras       map[string]string
-	CameraImages  int
-	FeedFrames    int
+	// StorageFails is how many starts of a profile leave it without shared storage.
+	StorageFails int
+	// Stopping is how often the apps of a profile are still there after its stop.
+	Stopping     map[int]int
+	Cleared      map[string]string
+	Cameras      map[string]string
+	CameraImages int
+	FeedFrames   int
 	// Editor is the text of the focused field, with the cursor at its end; EditorActions counts its action key.
 	Editor        string
 	EditorActions int

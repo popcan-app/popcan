@@ -1,11 +1,17 @@
 package deviceapi
 
-import "context"
+import (
+	"context"
+	"slices"
+	"time"
+)
 
 const (
 	FeatureProfiles  = "profiles"
 	FeatureAppFreeze = "appFreeze"
 )
+
+const profilePoll = 200 * time.Millisecond
 
 type Process struct {
 	Process    string   `json:"process"`
@@ -62,6 +68,7 @@ type AndroidProfile struct {
 	Name    string `json:"name"`
 	Running bool   `json:"running"`
 	Created bool   `json:"created,omitempty"`
+	Storage *bool  `json:"storage,omitempty" doc:"Whether the shared storage of a running profile is there"`
 }
 
 func (c *Client) Profiles(ctx context.Context) ([]AndroidProfile, error) {
@@ -81,6 +88,36 @@ func (c *Client) EnsureProfile(ctx context.Context, name string) (AndroidProfile
 		p["name"] = name
 	}
 	var out AndroidProfile
+	err := c.Call(ctx, "profiles.ensure", p, &out)
+	return out, err
+}
+
+// RestartProfile stops a profile and starts it again once its apps are gone: started earlier it would only go on.
+func (c *Client) RestartProfile(ctx context.Context, user int) (AndroidProfile, error) {
+	var out AndroidProfile
+	if user <= 0 || user > MaxProfileUser {
+		return out, ErrInvalid
+	}
+	p := map[string]int{"user": user}
+	if err := c.Call(ctx, "profiles.stop", p, nil); err != nil {
+		return out, err
+	}
+	for {
+		var left struct {
+			Processes []Process `json:"processes"`
+		}
+		if err := c.Call(ctx, "apps.running", p, &left); err != nil {
+			return out, err
+		}
+		if !slices.ContainsFunc(left.Processes, func(x Process) bool { return x.UID/100000 == user }) {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return out, ctx.Err()
+		case <-time.After(profilePoll):
+		}
+	}
 	err := c.Call(ctx, "profiles.ensure", p, &out)
 	return out, err
 }

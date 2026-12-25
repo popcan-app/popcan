@@ -58,6 +58,7 @@ import { lookOf } from "./look"
 import type { TabProps } from "./now"
 import { ErrorLine, useAct } from "../../lib/act"
 import { Columns, Page, PhoneNotice, Title, useGoOn, useReloadOn } from "./parts"
+import { StorageNote } from "./storage-note"
 
 const versionIcon = <ArrowUp />
 const fileIcon = <Upload />
@@ -209,6 +210,11 @@ function Copies({
     <Panel as="section" padding="lg" className="gap-3" aria-busy={busy !== undefined || undefined}>
       <Title>{t("apps.copy.title")}</Title>
       <p className="text-sm text-muted-foreground">{t("apps.copy.text")}</p>
+      {others
+        .filter((p) => has(p.user) && (row.user === 0 || p.user === row.user))
+        .map((p) => (
+          <StorageNote key={p.user} profile={p} name={label(p.user)} reload={profiles.reload} />
+        ))}
       <LinkRowList>
         {known
           .filter((user) => user !== row.user)

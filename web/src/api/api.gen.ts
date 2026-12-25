@@ -1647,6 +1647,8 @@ export type DeviceAndroidProfile = {
   created?: boolean
   name: string
   running: boolean
+  /** Whether the shared storage of a running profile is there */
+  storage?: boolean
   type: string
   user: number
 }
@@ -2101,6 +2103,8 @@ export type DevicesDisplaysCreateRequest = {
 
 export type DevicesInputDictateRequest = {
   action: "type" | "deleteWord" | "newLine" | "send"
+  /** Where a program's text goes, the main screen without it. The owner's goes to the app that has the keyboard */
+  display?: number
   /** For type: the words; a space goes before them when the text before the cursor needs one */
   text?: string
 }
@@ -2135,6 +2139,8 @@ export type DevicesInputTapRequest = {
 }
 
 export type DevicesInputTextRequest = {
+  /** Where a program's text goes, the main screen without it. The owner's goes to the app that has the keyboard */
+  display?: number
   text: string
 }
 
@@ -7423,6 +7429,11 @@ export function devicesProfilesList(options?: RequestOptions): Promise<DeviceAnd
 /** Remove an Android profile */
 export function devicesProfilesRemove(params: { user: number }, options?: RequestOptions): Promise<void> {
   return request<void>("DELETE", `/api/v1/device/profiles/${encodeURIComponent(String(params.user))}`, undefined, undefined, options)
+}
+
+/** Stop an Android profile with its apps and start it again */
+export function devicesProfilesRestart(params: { user: number }, options?: RequestOptions): Promise<DeviceAndroidProfile> {
+  return request<DeviceAndroidProfile>("POST", `/api/v1/device/profiles/${encodeURIComponent(String(params.user))}/restart`, undefined, undefined, options)
 }
 
 /** Take a screenshot of a display */

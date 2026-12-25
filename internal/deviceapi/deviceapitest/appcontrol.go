@@ -18,6 +18,14 @@ func (s *Server) installedFor(pkg string, user int) bool {
 	return slices.ContainsFunc(s.st.Packages, func(p deviceapi.Package) bool { return p.Package == pkg && slices.Contains(p.Users, user) })
 }
 
+func (s *Server) startStorage() *bool {
+	ok := s.st.StorageFails == 0
+	if !ok {
+		s.st.StorageFails--
+	}
+	return &ok
+}
+
 func (s *Server) appControl() {
 	act := func(method string, f func(pkg string)) {
 		s.handlers[method] = func(c *Call) (any, error) {
@@ -70,11 +78,19 @@ func (s *Server) appControl() {
 	s.handlers["apps.running"] = func(c *Call) (any, error) {
 		var p struct {
 			Package string `json:"package"`
+			User    *int   `json:"user"`
 		}
 		_ = decode(c, &p)
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		out := []deviceapi.Process{}
+		if p.User != nil && *p.User > 0 {
+			if s.st.Stopping[*p.User] > 0 {
+				s.st.Stopping[*p.User]--
+				out = append(out, deviceapi.Process{Process: "com.example.notes", PID: 900, UID: *p.User*100000 + 10071, Packages: []string{"com.example.notes"}})
+			}
+			return map[string]any{"processes": out}, nil
+		}
 		pid := 1000
 		for _, a := range s.st.Apps {
 			if !s.st.Running[a.Package] || (p.Package != "" && p.Package != a.Package) {
@@ -131,6 +147,19 @@ func (s *Server) appControl() {
 		if len(s.st.Profiles) == 0 {
 			s.st.Profiles = []deviceapi.AndroidProfile{{User: 0, Type: "owner", Name: "Owner", Running: true}}
 		}
+		if p.User > 0 {
+			for i, pr := range s.st.Profiles {
+				if pr.User == p.User {
+					if s.st.Stopping[p.User] == 0 && !pr.Running {
+						pr.Storage = s.startStorage()
+					}
+					pr.Running, pr.Created = true, false
+					s.st.Profiles[i] = pr
+					return pr, nil
+				}
+			}
+			return nil, notFound()
+		}
 		if p.Name != "" {
 			for _, pr := range s.st.Profiles {
 				if pr.User > 0 && pr.Name == p.Name {
@@ -145,9 +174,30 @@ func (s *Server) appControl() {
 				next = pr.User + 1
 			}
 		}
-		pr := deviceapi.AndroidProfile{User: next, Type: "clone", Name: p.Name, Running: true, Created: true}
+		pr := deviceapi.AndroidProfile{User: next, Type: "clone", Name: p.Name, Running: true, Created: true, Storage: s.startStorage()}
 		s.st.Profiles = append(s.st.Profiles, pr)
 		return pr, nil
+	}
+	s.handlers["profiles.stop"] = func(c *Call) (any, error) {
+		var p struct {
+			User int `json:"user"`
+		}
+		if err := decode(c, &p); err != nil || p.User <= 0 {
+			return nil, bad()
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		i := slices.IndexFunc(s.st.Profiles, func(pr deviceapi.AndroidProfile) bool { return pr.User == p.User })
+		if i < 0 {
+			return nil, notFound()
+		}
+		none := false
+		s.st.Profiles[i].Running, s.st.Profiles[i].Storage = false, &none
+		if s.st.Stopping == nil {
+			s.st.Stopping = map[int]int{}
+		}
+		s.st.Stopping[p.User] = 2
+		return map[string]any{"user": p.User, "stopped": true, "stoppedUsers": []int{p.User}}, nil
 	}
 	s.handlers["profiles.remove"] = func(c *Call) (any, error) {
 		var p struct {

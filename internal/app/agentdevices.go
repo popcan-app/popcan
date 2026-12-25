@@ -330,7 +330,7 @@ func (d agentDevices) Status(ctx context.Context) (agenttools.DeviceStatus, erro
 			if c.Hello().Has(deviceapi.FeatureProfiles) {
 				if ps, err := c.Profiles(ctx); err == nil {
 					for _, p := range ps {
-						st.Profiles = append(st.Profiles, agenttools.Profile{User: p.User, Type: p.Type, Name: p.Name, Running: p.Running, Created: p.Created})
+						st.Profiles = append(st.Profiles, agenttools.Profile{User: p.User, Type: p.Type, Name: p.Name, Running: p.Running, Created: p.Created, Storage: p.Storage})
 					}
 				}
 			}
@@ -352,7 +352,7 @@ func (d agentDevices) Profiles(ctx context.Context) ([]agenttools.Profile, error
 		}
 		out = make([]agenttools.Profile, 0, len(ps))
 		for _, p := range ps {
-			out = append(out, agenttools.Profile{User: p.User, Type: p.Type, Name: p.Name, Running: p.Running, Created: p.Created})
+			out = append(out, agenttools.Profile{User: p.User, Type: p.Type, Name: p.Name, Running: p.Running, Created: p.Created, Storage: p.Storage})
 		}
 		return nil
 	})
@@ -369,7 +369,7 @@ func (d agentDevices) EnsureProfile(ctx context.Context, name string) (agenttool
 		if err != nil {
 			return err
 		}
-		out = agenttools.Profile{User: p.User, Type: p.Type, Name: p.Name, Running: p.Running, Created: p.Created}
+		out = agenttools.Profile{User: p.User, Type: p.Type, Name: p.Name, Running: p.Running, Created: p.Created, Storage: p.Storage}
 		return nil
 	})
 	return out, err

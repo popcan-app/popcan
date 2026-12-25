@@ -245,8 +245,12 @@ func Err(err error) error {
 }
 
 func (h *Handler) do(ctx context.Context, f func(context.Context, *deviceapi.Client) error) error {
+	return h.within(ctx, callWait, f)
+}
+
+func (h *Handler) within(ctx context.Context, wait time.Duration, f func(context.Context, *deviceapi.Client) error) error {
 	h.m.Touch()
-	ctx, cancel := context.WithTimeout(ctx, callWait)
+	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
 	return Err(h.m.Do(ctx, func(c *deviceapi.Client) error {
 		c, err := h.asked(ctx, c)

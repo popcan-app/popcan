@@ -545,7 +545,7 @@ func deviceTools(d Deps) []Tool {
 			},
 		},
 		{
-			Name: "profiles_list", Scope: "devices.read", Description: "List Android user profiles on the phone.", Schema: obj(nil),
+			Name: "profiles_list", Scope: "devices.read", Description: "List Android user profiles on the phone. storage false on a running profile means that its apps run but cannot open or save shared files; the owner can start it again on the phone's Profiles page.", Schema: obj(nil),
 			Call: func(ctx context.Context, _ Caller, _ json.RawMessage) (Result, error) {
 				p, ok := dev.(agenttools.Profiler)
 				if !ok {
@@ -560,7 +560,7 @@ func deviceTools(d Deps) []Tool {
 		},
 		{
 			Name: "profiles_ensure", Scope: "devices.control", Mutates: true,
-			Description: "Ensure a managed Android profile exists by name (reuses an existing profile with the same name or creates one).",
+			Description: "Ensure a managed Android profile exists by name (reuses an existing profile with the same name or creates one). storage false in the answer means that its apps cannot open or save shared files.",
 			Schema:      obj(map[string]prop{"name": str("Profile name", 64)}, "name"),
 			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {

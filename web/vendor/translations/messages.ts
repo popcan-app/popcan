@@ -1197,6 +1197,10 @@ export type MessageKey =
   | "apps.phone.profiles.needsPhone"
   | "apps.phone.profiles.new"
   | "apps.phone.profiles.newText"
+  | "apps.phone.profiles.noStorage"
+  | "apps.phone.profiles.noStorageText"
+  | "apps.phone.profiles.restart"
+  | "apps.phone.profiles.restarted"
   | "apps.phone.profiles.sleeps"
   | "apps.phone.profiles.text"
   | "apps.phone.profiles.title"
@@ -7481,6 +7485,7 @@ export interface MessageArgs {
   "apps.phone.onUsed": { total: string | number; used: string | number }
   "apps.phone.profiles.apps": { count: number }
   "apps.phone.profiles.deleteTitle": { name: string | number }
+  "apps.phone.profiles.noStorage": { name: string | number }
   "apps.phone.screen.removeTitle": { name: string | number }
   "apps.phone.services.accepted": { date: string | number; version: string | number }
   "apps.phone.space.image.agents": { size: string | number }

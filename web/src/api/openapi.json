@@ -6211,6 +6211,10 @@
           "running": {
             "type": "boolean"
           },
+          "storage": {
+            "description": "Whether the shared storage of a running profile is there",
+            "type": "boolean"
+          },
           "type": {
             "type": "string"
           },
@@ -7862,6 +7866,12 @@
             ],
             "type": "string"
           },
+          "display": {
+            "description": "Where a program's text goes, the main screen without it. The owner's goes to the app that has the keyboard",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
           "text": {
             "description": "For type: the words; a space goes before them when the text before the cursor needs one",
             "maxLength": 4000,
@@ -7988,6 +7998,12 @@
       "Devices-input-textRequest": {
         "additionalProperties": false,
         "properties": {
+          "display": {
+            "description": "Where a program's text goes, the main screen without it. The owner's goes to the app that has the keyboard",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
           "text": {
             "maxLength": 65536,
             "minLength": 1,
@@ -34794,6 +34810,60 @@
           }
         ],
         "summary": "Install an existing app into an Android profile",
+        "tags": [
+          "Devices"
+        ]
+      }
+    },
+    "/api/v1/device/profiles/{user}/restart": {
+      "post": {
+        "operationId": "devices-profiles-restart",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "maximum": 999,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceAndroidProfile"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.write"
+            ]
+          }
+        ],
+        "summary": "Stop an Android profile with its apps and start it again",
         "tags": [
           "Devices"
         ]

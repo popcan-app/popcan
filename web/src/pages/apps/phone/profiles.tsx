@@ -29,6 +29,7 @@ import { kitProps } from "../../../i18n/kit.gen"
 import { useQuery } from "../../../lib/use-query"
 import { ErrorLine, useAct } from "../../../lib/act"
 import { Page, useReloadOn } from "../parts"
+import { StorageNote } from "../storage-note"
 import { Confirm, NeedsPhone, PhoneHead, type PhoneProps } from "./parts"
 
 const profileIcon = <Users />
@@ -89,42 +90,47 @@ export function ProfilesPage({ device, overview, live, reload }: PhoneProps) {
         ) : !profiles.data ? (
           <Skeleton className="h-40 w-full rounded-xl" />
         ) : (
-          <SettingsGroup>
+          <>
             {list.map((p) => (
-              <SettingsRow
-                key={p.user}
-                icon={profileIcon}
-                label={profileName(p)}
-                description={t("apps.phone.profiles.apps", { count: inside(p.user).length })}
-              >
-                {p.running ? null : <Tag size="sm">{t("apps.phone.profiles.sleeps")}</Tag>}
-                {p.user >= 1 && p.user <= 999 ? (
-                  <>
-                    <Button
-                      size="sm"
-                      loading={busy === `add:${p.user}`}
-                      disabled={busy !== undefined || missing(p.user).length === 0}
-                      onClick={() => {
-                        setPkg(missing(p.user)[0]?.package ?? "")
-                        setAsked({ kind: "add", profile: p })
-                      }}
-                    >
-                      {t("apps.phone.profiles.add")}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="danger-ghost"
-                      loading={busy === `delete:${p.user}`}
-                      disabled={busy !== undefined}
-                      onClick={() => setAsked({ kind: "delete", profile: p })}
-                    >
-                      {t("common.action.delete")}
-                    </Button>
-                  </>
-                ) : null}
-              </SettingsRow>
+              <StorageNote key={p.user} profile={p} name={profileName(p)} reload={profiles.reload} />
             ))}
-          </SettingsGroup>
+            <SettingsGroup>
+              {list.map((p) => (
+                <SettingsRow
+                  key={p.user}
+                  icon={profileIcon}
+                  label={profileName(p)}
+                  description={t("apps.phone.profiles.apps", { count: inside(p.user).length })}
+                >
+                  {p.running ? null : <Tag size="sm">{t("apps.phone.profiles.sleeps")}</Tag>}
+                  {p.user >= 1 && p.user <= 999 ? (
+                    <>
+                      <Button
+                        size="sm"
+                        loading={busy === `add:${p.user}`}
+                        disabled={busy !== undefined || missing(p.user).length === 0}
+                        onClick={() => {
+                          setPkg(missing(p.user)[0]?.package ?? "")
+                          setAsked({ kind: "add", profile: p })
+                        }}
+                      >
+                        {t("apps.phone.profiles.add")}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="danger-ghost"
+                        loading={busy === `delete:${p.user}`}
+                        disabled={busy !== undefined}
+                        onClick={() => setAsked({ kind: "delete", profile: p })}
+                      >
+                        {t("common.action.delete")}
+                      </Button>
+                    </>
+                  ) : null}
+                </SettingsRow>
+              ))}
+            </SettingsGroup>
+          </>
         )}
       </Page>
       {asked?.kind === "delete" ? (

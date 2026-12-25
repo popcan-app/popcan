@@ -3,12 +3,16 @@ package devicesapi
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 )
+
+// restartWait bounds a profile's stop, its start and its wait for the storage.
+const restartWait = 90 * time.Second
 
 type ProfileUserPath struct {
 	User int `path:"user" minimum:"1" maximum:"999"`
@@ -49,6 +53,23 @@ func (h *Handler) registerProfiles(s *api.Server) {
 				}
 				var err error
 				out, err = c.EnsureProfile(ctx, in.Body.Name)
+				return err
+			})
+			if err != nil {
+				return nil, err
+			}
+			return &struct{ Body deviceapi.AndroidProfile }{Body: out}, nil
+		})
+
+	api.Register(s, op("devices-profiles-restart", http.MethodPost, "/api/v1/device/profiles/{user}/restart", "Stop an Android profile with its apps and start it again", scopeWrite),
+		func(ctx context.Context, in *ProfileUserPath) (*struct{ Body deviceapi.AndroidProfile }, error) {
+			var out deviceapi.AndroidProfile
+			err := h.within(ctx, restartWait, func(ctx context.Context, c *deviceapi.Client) error {
+				if !c.Hello().Has(deviceapi.FeatureProfiles) {
+					return huma.Error501NotImplemented("this device cannot manage profiles")
+				}
+				var err error
+				out, err = c.RestartProfile(ctx, in.User)
 				return err
 			})
 			if err != nil {
