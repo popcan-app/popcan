@@ -25,7 +25,7 @@ Copy this list into the tracking issue or the tag message and tick it off for th
    - popcan, the rest: `make it` against Docker without `POPCAN_IT_SIDECAR_IMAGE`, with `POPCAN_IT_AGENTS_IMAGE` (the agents image) and `POPCAN_IT_DOCKER_SOCKET` set;
    - device: `IMAGE=ghcr.io/popcan-app/device:16@<digest> make it` for the device digest the release names.
 4. **Fuzzing.** Run the `CI` workflow by hand (`gh workflow run CI -f minutes=30`) and wait for the six fuzz shards; any crasher blocks the release until fixed with its input under `testdata/fuzz`.
-5. **Install on a clean machine, both architectures.** Run the `Image` workflow by hand (`gh workflow run Image`). On amd64 it boots Alpine's cloud image in a virtual machine with `host/cloud-init.yaml` (`scripts/host-vm.sh`), updates the server to the commit's image, runs `internal/e2e` and the load test and restarts the machine. The arm64 runners have no KVM, so there it runs `deploy/install.sh` on the runner. Do arm64 on Alpine once by hand on a Mac with Apple silicon:
+5. **Install on a clean machine, both architectures.** Run the `Image` workflow by hand (`gh workflow run Image`). On amd64 it boots Alpine's cloud image in a virtual machine with `host/cloud-init.yaml` (`scripts/host-vm.sh`), reaches the panel through a tunnel of SSH, updates the server to the commit's image, runs `internal/e2e` and the load test and restarts the machine. The same job runs every night. The arm64 runners have no KVM, so there it runs `deploy/install.sh` on the runner. Do arm64 on Alpine once by hand on a Mac with Apple silicon:
    ```sh
    limactl start --yes --name popcan-release host/lima.yaml
    limactl shell popcan-release sudo cat /var/log/popcan-setup.log

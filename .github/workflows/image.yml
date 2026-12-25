@@ -5,6 +5,8 @@ on:
     branches: [main]
     tags: ["v*"]
   pull_request:
+  schedule:
+    - cron: "52 1 * * *"
   workflow_dispatch:
 
 permissions: {}
@@ -19,6 +21,7 @@ env:
 jobs:
   build:
     name: build ${{ matrix.arch }}
+    if: github.event_name != 'schedule'
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
@@ -136,7 +139,7 @@ jobs:
           sudo bash deploy/install.sh uninstall --purge
           test -z "$(docker ps -aq --filter label=app.popcan.device)"
           test -z "$(docker volume ls -q --filter label=app.popcan.device)"
-          ! docker container inspect popcan >/dev/null 2>&1
+          if docker container inspect popcan >/dev/null 2>&1; then exit 1; fi
           test ! -e /var/lib/popcan
       - if: failure()
         run: |
@@ -146,7 +149,7 @@ jobs:
 
   alpine:
     name: install and e2e on Alpine amd64
-    if: github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -193,7 +196,7 @@ jobs:
           bash scripts/host-vm.sh "$VM" ssh reboot || true
           for _ in $(seq 1 60); do
             now="$(bash scripts/host-vm.sh "$VM" ssh cat /proc/sys/kernel/random/boot_id 2>/dev/null || true)"
-            [ -z "$now" ] || [ "$now" = "$boot" ] || ! curl -fsS -m 5 http://127.0.0.1:8080/api/v1/session | grep -q '"hasOwner":true' || exit 0
+            [ -z "$now" ] || [ "$now" = "$boot" ] || ! bash scripts/host-vm.sh "$VM" ssh wget -T 5 -qO- http://127.0.0.1:8080/api/v1/session | grep -q '"hasOwner":true' || exit 0
             sleep 3
           done
           exit 1
@@ -246,7 +249,8 @@ jobs:
           while IFS= read -r tag; do
             [ -n "$tag" ] && args+=(-t "$tag")
           done <<<"$TAGS"
-          docker buildx imagetools create "${args[@]}" $(printf "$IMAGE@sha256:%s " *)
+          for digest in *; do args+=("$IMAGE@sha256:$digest"); done
+          docker buildx imagetools create "${args[@]}"
           first="$(head -n1 <<<"$TAGS")"
           echo "digest=$(docker buildx imagetools inspect "$first" --format '{{json .Manifest}}' | jq -r .digest)" >> "$GITHUB_OUTPUT"
       - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
