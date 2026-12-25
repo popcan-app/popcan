@@ -157,10 +157,18 @@ func (a *App) askedNow(ctx context.Context, run, chat, caller string) string {
 		return ""
 	}
 	_, _ = a.Agents.Runs.Settle(ctx, run, runs.StatusFailed, cannotGoOn+errtext.Of(err), "")
-	return couldNot(err)
+	return a.couldNot(ctx, "run", err)
 }
 
-func couldNot(err error) string { return "The run could not go on: " + errtext.Of(err) + "." }
+func (a *App) couldNot(ctx context.Context, what string, err error) string {
+	switch {
+	case !errors.Is(err, agent.ErrDisabled):
+		return "The " + what + " could not go on: " + errtext.Of(err) + "."
+	case !a.agentPolicy(ctx).Working:
+		return "Agents may not work now, so nothing runs. Let them work in Settings and start it again."
+	}
+	return "The built-in agent is turned off, so nothing runs. Turn it on in Settings and start it again."
+}
 
 // takeBack closes what a run asked, for a reason the owner can read.
 func (a *App) takeBack(ctx context.Context, r runs.SkillRun) {

@@ -1073,7 +1073,7 @@ func TestAScheduledChatGoesOnOnce(t *testing.T) {
 	nonce, _ := e.a.Surfaces.SignIn.Private(ctx, tk)
 	chats := &fakeChats{busy: 2}
 	failed := 0
-	f := &ownerFollow{ctx: ctx, signIn: e.a.Surfaces.SignIn, agent: chats, retry: time.Millisecond, failed: func(context.Context, agent.Chat) { failed++ }}
+	f := &ownerFollow{ctx: ctx, signIn: e.a.Surfaces.SignIn, agent: chats, why: e.a.couldNot, retry: time.Millisecond, failed: func(context.Context, agent.Chat, string) { failed++ }}
 	e.a.Surfaces.SignIn = signin.New(signin.Deps{Q: e.a.Store.Q, Stash: e.a.Surfaces.Stash, Inbox: e.a.Surfaces.Inbox, Mask: e.a.Surfaces.Secrets, Now: time.Now, Log: e.a.Log})
 	f.signIn = e.a.Surfaces.SignIn
 	done, err := e.a.Surfaces.SignIn.Answer(ctx, tk.ID, nonce, signin.Answer{Values: map[string]string{"password": typedOne}, Save: true})

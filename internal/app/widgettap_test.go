@@ -64,7 +64,7 @@ func newTapApp(t *testing.T) *tapApp {
 	t.Cleanup(func() { _ = a.Agents.Runs.Close() })
 	x.save(shopSkill)
 	a.wireWidgetTaps(ctx)
-	f := &ownerFollow{ctx: context.WithoutCancel(ctx), signIn: signin.New(signin.Deps{Q: st.Q}), asks: a.Surfaces.Asks, runs: a.Agents.Runs, skills: a.Agents.Skills, caller: a.runCaller, tapped: a.Agents.Widgets.RunMoved}
+	f := &ownerFollow{ctx: context.WithoutCancel(ctx), signIn: signin.New(signin.Deps{Q: st.Q}), asks: a.Surfaces.Asks, runs: a.Agents.Runs, skills: a.Agents.Skills, caller: a.runCaller, why: a.couldNot, tapped: a.Agents.Widgets.RunMoved}
 	a.Surfaces.Asks.OnClosed(func(_ context.Context, t asks.Ask) { f.closed(f.asked(t)) })
 	a.Agents.Runs.OnFinish(func(r runs.SkillRun) {
 		if r.Status == runs.StatusWaiting {

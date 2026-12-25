@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -157,6 +158,12 @@ type waited struct {
 	nothing func(ctx context.Context, why string)
 }
 
+func (w waited) changed(ctx context.Context, why string) {
+	if w.nothing != nil {
+		w.nothing(ctx, why)
+	}
+}
+
 func (f *ownerFollow) signedIn(t signin.Ticket) waited {
 	w := waited{
 		id: t.ID, run: t.Run, chat: t.Chat, pending: t.Status == signin.StatusPending, told: t.Told(), unattended: t.Unattended,
@@ -217,7 +224,8 @@ type ownerFollow struct {
 	caller func(ctx context.Context, r runs.SkillRun) (skills.Caller, error)
 	moved  func(ctx context.Context, taskID, runID, next string)
 	tapped func(ctx context.Context, run, next string)
-	failed func(ctx context.Context, chat agent.Chat)
+	failed func(ctx context.Context, chat agent.Chat, why string)
+	why    func(ctx context.Context, what string, err error) string
 	retry  time.Duration
 }
 
@@ -267,9 +275,7 @@ func (f *ownerFollow) run(ctx context.Context, id string, restarted bool) {
 	next, err := f.goOn(ctx, r)
 	if err != nil {
 		_, _ = f.runs.Settle(ctx, id, runs.StatusFailed, cannotGoOn+errtext.Of(err), "")
-		if all[i].nothing != nil {
-			all[i].nothing(ctx, couldNot(err))
-		}
+		all[i].changed(ctx, f.why(ctx, "run", err))
 		return
 	}
 	_, _ = f.runs.Settle(ctx, id, runs.StatusContinued, "", next.ID)
@@ -307,7 +313,7 @@ func (f *ownerFollow) goOn(ctx context.Context, r runs.SkillRun) (runs.SkillRun,
 func (f *ownerFollow) chat(ctx context.Context, w waited) {
 	if w.text == "" {
 		if c, err := f.agent.Get(ctx, w.chat); err == nil && c.Status != agent.StatusRunning && w.tell(ctx) {
-			f.failed(ctx, c)
+			f.failed(ctx, c, "")
 		}
 		return
 	}
@@ -325,6 +331,10 @@ func (f *ownerFollow) chat(ctx context.Context, w waited) {
 			return
 		}
 		told = true
+		if c.Stopped() {
+			w.changed(ctx, stoppedChat)
+			return
+		}
 		sctx := ctx
 		switch {
 		case c.Source == agent.SourceClient:
@@ -336,7 +346,9 @@ func (f *ownerFollow) chat(ctx context.Context, w waited) {
 			return
 		}
 		if !errors.Is(err, agent.ErrRunning) && !errors.Is(err, agent.ErrBusy) {
-			f.failed(ctx, c)
+			why := f.why(ctx, "chat", err)
+			w.changed(ctx, why)
+			f.failed(ctx, c, why)
 			return
 		}
 		select {
@@ -345,7 +357,9 @@ func (f *ownerFollow) chat(ctx context.Context, w waited) {
 		}
 	}
 	if c, err := f.agent.Get(ctx, w.chat); told && err == nil {
-		f.failed(ctx, c)
+		why := f.why(ctx, "chat", agent.ErrBusy)
+		w.changed(ctx, why)
+		f.failed(ctx, c, why)
 	}
 }
 
@@ -369,7 +383,7 @@ func (a *App) runCaller(ctx context.Context, r runs.SkillRun) (skills.Caller, er
 	case "agent":
 		scopes := a.agentScopes(ctx)
 		if scopes == nil {
-			return skills.Caller{}, errors.New("the agent is turned off")
+			return skills.Caller{}, agent.ErrDisabled
 		}
 		return skills.Caller{Kind: r.CallerKind, ID: r.CallerID, Allow: func(need string) bool {
 			sc := skills.NeedScope(need)
@@ -399,14 +413,15 @@ func (a *App) followOwner(ctx context.Context) *ownerFollow {
 	base, stop := context.WithCancel(context.WithoutCancel(ctx))
 	f := &ownerFollow{
 		ctx: base, signIn: a.Surfaces.SignIn, asks: a.Surfaces.Asks, runs: a.Agents.Runs, skills: a.Agents.Skills, works: a.Works, agent: a.Agents.Agent,
-		caller: a.runCaller, moved: a.Agents.Tasks.Continued, tapped: a.pressMoved, retry: chatRetry,
-		failed: func(ctx context.Context, c agent.Chat) {
+		caller: a.runCaller, moved: a.Agents.Tasks.Continued, tapped: a.pressMoved, why: a.couldNot, retry: chatRetry,
+		failed: func(ctx context.Context, c agent.Chat, why string) {
+			body := strings.TrimSpace("It needed you and could not go on. " + why)
 			if c.Source == agent.SourceClient {
-				_ = a.Notify.Failed(ctx, notify.Failure{Sender: agent.CallerLabel, Title: "A chat of " + c.Client + " stopped: " + c.Title, Body: "It needed you and could not go on."})
+				_ = a.Notify.Failed(ctx, notify.Failure{Sender: agent.CallerLabel, Title: "A chat of " + c.Client + " stopped: " + c.Title, Body: body})
 				return
 			}
 			a.Agents.Tasks.Report(ctx, c.TaskID, c.ID, runs.StatusFailed)
-			_ = a.Notify.Failed(ctx, notify.Failure{Sender: "Tasks", Title: "A task failed: " + c.Title, Body: "It needed you and could not go on."})
+			_ = a.Notify.Failed(ctx, notify.Failure{Sender: "Tasks", Title: "A task failed: " + c.Title, Body: body})
 		},
 	}
 	a.Surfaces.SignIn.OnClosed(func(_ context.Context, t signin.Ticket) { f.closed(f.signedIn(t)) })
