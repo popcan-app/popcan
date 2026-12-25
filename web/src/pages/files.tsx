@@ -10,7 +10,6 @@ import {
   FileActionsMenu,
   FileBrowser,
   FilePreview,
-  IconButton,
   Input,
   LoadError,
   NewFolderDialog,
@@ -23,13 +22,31 @@ import {
   type FileAction,
   type FileBrowserView,
   type FileEntry,
+  type MoreMenuItem,
+  type PageAction,
   type StorageRoot,
   type StorageSelection,
   type TransferMode,
-  type PhoneLayoutView,
 } from "@popcan/ui"
-import { FileQuestion, Folder, FolderPlus, Power, Search, SearchX, Smartphone, Tablet, Upload } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
+import {
+  Copy,
+  Download,
+  FileQuestion,
+  Folder,
+  FolderInput,
+  FolderPlus,
+  LayoutGrid,
+  List,
+  Pencil,
+  Power,
+  Search,
+  SearchX,
+  Smartphone,
+  Tablet,
+  Trash2,
+  Upload,
+} from "lucide-react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import {
   appsFilesInstall,
   appsJobs,
@@ -50,6 +67,7 @@ import { t } from "../i18n"
 import { kit, kitProps } from "../i18n/kit.gen"
 import { held, useHeld } from "../lib/held"
 import { navigate } from "../lib/router"
+import { useNarrow } from "../lib/use-narrow"
 import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import type { RouteProps } from "../routes"
@@ -72,6 +90,7 @@ import {
   mergeFolders,
   movedDrafts,
   nameOf,
+  parentOf,
   previewKind,
   segments,
   selectionPath,
@@ -89,7 +108,14 @@ import {
 import { failText, jobText } from "./apps-model"
 
 const PHONE_ROOT = "phone"
-const inspectorActions: readonly FileAction[] = ["rename", "copy", "move", "delete"]
+const inspectorActions = ["rename", "copy", "move", "delete"] as const satisfies readonly FileAction[]
+const fileIcons: Partial<Record<FileAction, ReactNode>> = {
+  download: <Download aria-hidden />,
+  rename: <Pencil aria-hidden />,
+  copy: <Copy aria-hidden />,
+  move: <FolderInput aria-hidden />,
+  delete: <Trash2 aria-hidden />,
+}
 
 function errorText(err: unknown): string {
   if (err instanceof ApiError) {
@@ -187,6 +213,7 @@ function Inspector({
   onSaved,
   onDropped,
   onFailed,
+  narrow = false,
 }: {
   entry: FileEntry | null
   location: string
@@ -202,6 +229,8 @@ function Inspector({
   /** The edit was dropped: the file may not be the one that was read any more */
   onDropped: () => void
   onFailed: (message: string) => void
+  /** The line on top has the actions */
+  narrow?: boolean
 }) {
   const preview = usePreview(alive ? entry : null, version)
   const [saving, setSaving] = useState(false)
@@ -273,7 +302,7 @@ function Inspector({
         onDownload={alive && entry && entry.kind !== "folder" ? () => downloadFile(entry.id) : undefined}
         onCopyTo={alive && entry ? () => onAction("copy", entry.id) : undefined}
         actions={
-          alive && entry ? (
+          alive && entry && !narrow ? (
             <FileActionsMenu
               {...kitProps.fileActionsMenu}
               entryId={entry.id}
@@ -396,11 +425,15 @@ function Uploader({
   path,
   label,
   disabled,
+  open,
+  onOpenChange,
   onUploaded,
 }: {
   path: string
   label: string
   disabled: boolean
+  open: boolean
+  onOpenChange: (open: boolean) => void
   onUploaded: () => void
 }) {
   const [items, setItems] = useState<DropZoneItem[]>([])
@@ -440,12 +473,8 @@ function Uploader({
   return (
     <UploadDialog
       {...kitProps.uploadDialog}
-      trigger={
-        <Button variant="primary" disabled={disabled}>
-          <Upload aria-hidden />
-          {t("files.toolbar.upload")}
-        </Button>
-      }
+      open={open}
+      onOpenChange={onOpenChange}
       destination={t("files.upload.destination", { where: label })}
       maxSize={MAX_UPLOAD_BYTES}
       maxFiles={MAX_UPLOAD_FILES}
@@ -479,13 +508,14 @@ export default function FilesPage({ match }: RouteProps) {
   const [version, setVersion] = useState(0)
   const [view, setView] = useState<FileBrowserView>("list")
   const [query, setQuery] = useState("")
-  const [pane, setPane] = useState<PhoneLayoutView>("detail")
   const [selected, setSelected] = useState<Scoped<string | null>>({ key: "", value: null })
   const [checked, setChecked] = useState<Scoped<string[]>>({ key: "", value: [] })
   const [renaming, setRenaming] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<string[] | null>(null)
   const [transfer, setTransfer] = useState<Transfer | null>(null)
   const [folderOpen, setFolderOpen] = useState(false)
+  const [uploadOpen, setUploadOpen] = useState(false)
+  const narrow = useNarrow()
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<Scoped<string | undefined>>({ key: "", value: undefined })
   const say = (message?: string) => setNotice({ key: loc, value: message })
@@ -593,34 +623,52 @@ export default function FilesPage({ match }: RouteProps) {
       { id: "grid", label: t("files.toolbar.view.grid") },
     ],
   }
-  const actions = (
-    <>
-      <Uploader key={loc} path={path} label={location} disabled={!alive} onUploaded={reload} />
-      <NewFolderDialog
-        {...kitProps.newFolderDialog}
-        open={folderOpen}
-        onOpenChange={setFolderOpen}
-        trigger={
-          <IconButton label={t("files.toolbar.newFolder")} disabled={!alive}>
-            <FolderPlus aria-hidden />
-          </IconButton>
-        }
-        location={t("files.newFolder.location", { where: location })}
-        existingNames={names}
-        creating={busy}
-        onCreate={(name) => {
-          setBusy(true)
-          filesMkdir({ path: joinPath(path, name) })
-            .then(() => {
-              setFolderOpen(false)
-              afterChange()
-            })
-            .catch((err: unknown) => say(errorText(err)))
-            .finally(() => setBusy(false))
-        }}
-      />
-    </>
-  )
+  const actions: PageAction[] = [
+    {
+      id: "upload",
+      label: t("files.toolbar.upload"),
+      icon: <Upload aria-hidden />,
+      variant: narrow ? "ghost" : "primary",
+      disabled: !alive,
+      onSelect: () => setUploadOpen(true),
+    },
+  ]
+  if (!narrow)
+    actions.unshift({
+      id: "folder",
+      label: t("files.toolbar.newFolder"),
+      icon: <FolderPlus aria-hidden />,
+      variant: "ghost",
+      disabled: !alive,
+      onSelect: () => setFolderOpen(true),
+    })
+  const pageMenu: MoreMenuItem[] = [
+    {
+      id: "folder",
+      label: t("files.toolbar.newFolder"),
+      icon: <FolderPlus aria-hidden />,
+      disabled: !alive,
+      onSelect: () => setFolderOpen(true),
+    },
+    {
+      id: "view",
+      label: view === "grid" ? t("files.toolbar.view.asList") : t("files.toolbar.view.asGrid"),
+      icon: view === "grid" ? <List aria-hidden /> : <LayoutGrid aria-hidden />,
+      onSelect: () => setView(view === "grid" ? "list" : "grid"),
+    },
+  ]
+  const fileLabels = kitProps.fileActionsMenu.labels
+  const fileMenu = (entry: FileEntry): MoreMenuItem[] =>
+    alive
+      ? (["download", ...inspectorActions] as const).map((id) => ({
+          id,
+          label: fileLabels[id],
+          icon: fileIcons[id],
+          tone: id === "delete" ? "danger" : undefined,
+          separated: id === "delete",
+          onSelect: () => onAction(id, entry.id),
+        }))
+      : []
 
   if (phone.error && !phone.data) {
     return (
@@ -641,143 +689,201 @@ export default function FilesPage({ match }: RouteProps) {
           })
         : kit.fileBrowser.itemCount(entries.length)
 
+  const inspector = (
+    <Inspector
+      key={`${loc}\u0000${current?.id ?? ""}`}
+      entry={current}
+      location={location}
+      version={version}
+      now={now}
+      alive={alive}
+      onInstall={install}
+      onOpen={open}
+      onAction={onAction}
+      draft={current ? drafts[current.id] : undefined}
+      onDraft={(p, d) => changeDrafts((all) => withFileDraft(all, p, d))}
+      onSaved={() => afterChange()}
+      onDropped={reload}
+      onFailed={say}
+      narrow={narrow}
+    />
+  )
+  const browser = (
+    <div className="flex h-full min-h-0 min-w-0 flex-col">
+      <div className="flex min-h-9.5 min-w-0 flex-wrap items-center gap-2 border-b border-border px-3 py-1.5">
+        {!narrow && (
+          <Breadcrumbs
+            {...kitProps.breadcrumbs}
+            className="min-w-0 flex-1"
+            segments={segments(path, label)}
+            onNavigate={go}
+          />
+        )}
+        <Input
+          type="search"
+          variant="search"
+          className="w-45 max-md:w-full"
+          start={<Search aria-hidden />}
+          placeholder={t("files.toolbar.search.placeholder")}
+          aria-label={t("files.toolbar.search.label")}
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      </div>
+      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto px-2.5 py-1.5">
+        <FileBrowser
+          {...kitProps.fileBrowser}
+          label={t("files.list.label")}
+          view={view}
+          entries={entries}
+          query={query}
+          now={now}
+          loading={listing.loading && !listing.data}
+          maxItems={LIST_LIMIT}
+          selectedId={selectedId}
+          onSelect={(entry) => (narrow ? open(entry) : setSelected({ key: loc, value: entry.id }))}
+          onOpen={open}
+          checkedIds={checkedIds}
+          onCheckedIdsChange={(ids) => setChecked({ key: loc, value: ids })}
+          onAction={onAction}
+          actionLabels={kitProps.fileActionsMenu.labels}
+          empty={
+            <Empty
+              icon={<Folder />}
+              title={t("files.list.empty.title")}
+              description={t("files.list.empty.description")}
+            />
+          }
+          filteredEmpty={
+            <Empty
+              icon={<SearchX />}
+              title={t("files.list.noMatches.title")}
+              description={t("files.list.noMatches.description")}
+            />
+          }
+          asleep={
+            device && !alive ? (
+              <Empty
+                icon={<Power />}
+                title={t("files.list.asleep.title")}
+                description={
+                  listing.data?.cached ? t("files.list.asleep.description") : t("files.list.asleep.noListing")
+                }
+              />
+            ) : undefined
+          }
+          error={
+            alive && listing.error && !listing.data ? (
+              <LoadError {...kitProps.loadError} onRetry={listing.reload} />
+            ) : undefined
+          }
+        />
+      </div>
+      {alive && checkedIds.length > 0 ? (
+        <div className="min-w-0 px-2.5 py-2">
+          <BulkBar
+            {...kitProps.bulkBar}
+            count={checkedIds.length}
+            onDownload={download}
+            onCopy={() => setTransfer({ mode: "copy", ids: checkedIds })}
+            onMove={() => setTransfer({ mode: "move", ids: checkedIds })}
+            onDelete={() => setDeleting(checkedIds)}
+            onClear={() => setChecked({ key: loc, value: [] })}
+          />
+        </div>
+      ) : null}
+    </div>
+  )
+  const alone = narrow && current && current.kind !== "folder" ? current : undefined
+
   return (
     <PageShell
       section="files"
+      pageKey={narrow ? `files:${path}` : undefined}
+      title={narrow && path !== "/" ? nameOf(path) : undefined}
+      onBack={narrow && path !== "/" ? () => go(parentOf(path)) : undefined}
+      backLabel={narrow ? t("files.page.back") : undefined}
       leading={
         <span role="status" dir="auto" className="min-w-0 text-sm [overflow-wrap:anywhere] empty:hidden">
           {notice.key === loc ? notice.value : null}
         </span>
       }
-      tabs={tabs}
+      tabs={narrow ? undefined : tabs}
       actions={actions}
-      inspector={
-        <Inspector
-          key={`${loc}\u0000${current?.id ?? ""}`}
-          entry={current}
-          location={location}
-          version={version}
-          now={now}
-          alive={alive}
-          onInstall={install}
-          onOpen={open}
-          onAction={onAction}
-          draft={current ? drafts[current.id] : undefined}
-          onDraft={(p, d) => changeDrafts((all) => withFileDraft(all, p, d))}
-          onSaved={() => afterChange()}
-          onDropped={reload}
-          onFailed={say}
-        />
+      menu={narrow ? pageMenu : undefined}
+      inside={
+        alone && {
+          id: alone.id,
+          title: alone.name,
+          onBack: () => setSelected({ key: loc, value: null }),
+          backLabel: t("files.page.back"),
+          menu: fileMenu(alone),
+        }
       }
+      inspector={narrow ? undefined : inspector}
       inspectorLabel={t("files.preview.label")}
       status={status}
     >
-      <PhoneLayout
-        {...kitProps.phoneLayout}
-        view={pane}
-        onBack={() => setPane("list")}
-        listWidth="15.625rem"
-        listLabel={t("files.tree.label")}
-        detailLabel={t("files.list.label")}
-        backLabel={t("files.tree.label")}
-        list={
-          <div className="min-w-0 p-2">
-            <StorageTree
-              {...kitProps.storageTree}
-              label={t("files.tree.label")}
-              roots={[root]}
-              selected={{ rootId: PHONE_ROOT, folderId: topFolder(path) }}
-              onSelect={(s) => {
-                go(selectionPath(s))
-                setPane("detail")
-              }}
-            />
-          </div>
-        }
-        detail={
-          <div className="flex h-full min-h-0 min-w-0 flex-col">
-            <div className="flex min-h-9.5 min-w-0 flex-wrap items-center gap-2 border-b border-border px-3 py-1.5">
-              <Breadcrumbs
-                {...kitProps.breadcrumbs}
-                className="min-w-0 flex-1"
-                segments={segments(path, label)}
-                onNavigate={go}
-              />
-              <Input
-                type="search"
-                variant="search"
-                className="w-45"
-                start={<Search aria-hidden />}
-                placeholder={t("files.toolbar.search.placeholder")}
-                aria-label={t("files.toolbar.search.label")}
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
+      {alone ? (
+        <div className="h-full min-h-0 overflow-y-auto">
+          {notice.key === loc && notice.value && (
+            <p role="status" dir="auto" className="px-4 pt-3 text-sm [overflow-wrap:anywhere]">
+              {notice.value}
+            </p>
+          )}
+          {inspector}
+        </div>
+      ) : narrow ? (
+        browser
+      ) : (
+        <PhoneLayout
+          {...kitProps.phoneLayout}
+          view="detail"
+          onBack={() => {}}
+          listWidth="15.625rem"
+          listLabel={t("files.tree.label")}
+          detailLabel={t("files.list.label")}
+          backLabel={t("files.tree.label")}
+          list={
+            <div className="min-w-0 p-2">
+              <StorageTree
+                {...kitProps.storageTree}
+                label={t("files.tree.label")}
+                roots={[root]}
+                selected={{ rootId: PHONE_ROOT, folderId: topFolder(path) }}
+                onSelect={(s) => go(selectionPath(s))}
               />
             </div>
-            <div className="min-h-0 min-w-0 flex-1 overflow-y-auto px-2.5 py-1.5">
-              <FileBrowser
-                {...kitProps.fileBrowser}
-                label={t("files.list.label")}
-                view={view}
-                entries={entries}
-                query={query}
-                now={now}
-                loading={listing.loading && !listing.data}
-                maxItems={LIST_LIMIT}
-                selectedId={selectedId}
-                onSelect={(entry) => setSelected({ key: loc, value: entry.id })}
-                onOpen={open}
-                checkedIds={checkedIds}
-                onCheckedIdsChange={(ids) => setChecked({ key: loc, value: ids })}
-                onAction={onAction}
-                actionLabels={kitProps.fileActionsMenu.labels}
-                empty={
-                  <Empty
-                    icon={<Folder />}
-                    title={t("files.list.empty.title")}
-                    description={t("files.list.empty.description")}
-                  />
-                }
-                filteredEmpty={
-                  <Empty
-                    icon={<SearchX />}
-                    title={t("files.list.noMatches.title")}
-                    description={t("files.list.noMatches.description")}
-                  />
-                }
-                asleep={
-                  device && !alive ? (
-                    <Empty
-                      icon={<Power />}
-                      title={t("files.list.asleep.title")}
-                      description={
-                        listing.data?.cached ? t("files.list.asleep.description") : t("files.list.asleep.noListing")
-                      }
-                    />
-                  ) : undefined
-                }
-                error={
-                  alive && listing.error && !listing.data ? (
-                    <LoadError {...kitProps.loadError} onRetry={listing.reload} />
-                  ) : undefined
-                }
-              />
-            </div>
-            {alive && checkedIds.length > 0 ? (
-              <div className="min-w-0 px-2.5 py-2">
-                <BulkBar
-                  {...kitProps.bulkBar}
-                  count={checkedIds.length}
-                  onDownload={download}
-                  onCopy={() => setTransfer({ mode: "copy", ids: checkedIds })}
-                  onMove={() => setTransfer({ mode: "move", ids: checkedIds })}
-                  onDelete={() => setDeleting(checkedIds)}
-                  onClear={() => setChecked({ key: loc, value: [] })}
-                />
-              </div>
-            ) : null}
-          </div>
-        }
+          }
+          detail={browser}
+        />
+      )}
+      <Uploader
+        key={loc}
+        path={path}
+        label={location}
+        disabled={!alive}
+        open={uploadOpen}
+        onOpenChange={setUploadOpen}
+        onUploaded={reload}
+      />
+      <NewFolderDialog
+        {...kitProps.newFolderDialog}
+        open={folderOpen}
+        onOpenChange={setFolderOpen}
+        location={t("files.newFolder.location", { where: location })}
+        existingNames={names}
+        creating={busy}
+        onCreate={(name) => {
+          setBusy(true)
+          filesMkdir({ path: joinPath(path, name) })
+            .then(() => {
+              setFolderOpen(false)
+              afterChange()
+            })
+            .catch((err: unknown) => say(errorText(err)))
+            .finally(() => setBusy(false))
+        }}
       />
       {renamed ? (
         <RenameDialog

@@ -1,4 +1,12 @@
-import { ChatComposer, ComposerPicker, DropdownMenuItem, DropdownMenuLabel, LoadError, TextButton } from "@popcan/ui"
+import {
+  Button,
+  ChatComposer,
+  ComposerPicker,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  LoadError,
+  TextButton,
+} from "@popcan/ui"
 import { Bot } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { agentChatCreate, agentConnections, agentStatus, type AgentStatus, type ModelConnection } from "../api/api.gen"
@@ -172,6 +180,22 @@ export function TaskComposer({ prompt }: { prompt: string | undefined }) {
           </>
         }
       />
+      <div className="mt-1 flex min-w-0 flex-wrap gap-x-1">
+        {([t("home.idea.parcels"), t("home.idea.code"), t("home.idea.spent")] as const).map((idea) => (
+          <Button
+            key={idea}
+            variant="quiet"
+            className="max-md:px-2.5"
+            disabled={sending}
+            onClick={() => {
+              setDraft((d) => withPart(d, idea))
+              input.current?.focus()
+            }}
+          >
+            {idea}
+          </Button>
+        ))}
+      </div>
       {picker.field}
       <ErrorLine text={error} />
       {status.error && !status.data ? <LoadError {...kitProps.loadError} onRetry={status.reload} /> : null}

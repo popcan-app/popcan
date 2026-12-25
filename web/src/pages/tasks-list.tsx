@@ -1,4 +1,14 @@
-import { Button, Empty, LoadError, SectionHeading, SourceList, TaskLink, TaskRow, type TaskKind } from "@popcan/ui"
+import {
+  Button,
+  Empty,
+  LoadError,
+  SectionHeading,
+  SourceList,
+  TaskLink,
+  TaskRow,
+  type PageAction,
+  type TaskKind,
+} from "@popcan/ui"
 import { ListChecks, MessageSquare, Plus } from "lucide-react"
 import { useState, type ReactNode } from "react"
 import { skillsList, tasksList, type RecentItem, type Run, type Task } from "../api/api.gen"
@@ -6,6 +16,7 @@ import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { when } from "../lib/format"
 import { followLink, navigate } from "../lib/router"
+import { useNarrow } from "../lib/use-narrow"
 import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
@@ -184,6 +195,7 @@ function Recent({
 /** Everything agents and skills did, do and will do. */
 export function TasksOverview() {
   const now = useNow(15_000)
+  const narrow = useNarrow()
   const [filter, setFilter] = useState<TaskFilter>("all")
   const [newOpen, setNewOpen] = useState(false)
   const list = useQuery("tasks", () => tasksList(), 15_000)
@@ -192,6 +204,19 @@ export function TasksOverview() {
   const all = list.data ?? []
   const shown = all.filter((x) => filter === "all" || x.kind === filter)
   const queued = filter === "agent" ? [] : (activity?.queued ?? [])
+  const chat = {
+    id: "chat",
+    label: t("agent.chats.new"),
+    icon: <MessageSquare aria-hidden />,
+    onSelect: () => navigate(agentPath("")),
+  }
+  const create: PageAction = {
+    id: "new",
+    label: t("tasks.page.new"),
+    icon: <Plus aria-hidden />,
+    variant: narrow ? "ghost" : "primary",
+    onSelect: () => setNewOpen(true),
+  }
   return (
     <PageShell
       section="tasks"
@@ -206,21 +231,8 @@ export function TasksOverview() {
           { id: "agent", label: t("tasks.filter.agents") },
         ],
       }}
-      actions={[
-        {
-          id: "chat",
-          label: t("agent.chats.new"),
-          icon: <MessageSquare aria-hidden />,
-          onSelect: () => navigate(agentPath("")),
-        },
-        {
-          id: "new",
-          label: t("tasks.page.new"),
-          icon: <Plus aria-hidden />,
-          variant: "primary",
-          onSelect: () => setNewOpen(true),
-        },
-      ]}
+      actions={narrow ? [create] : [chat, create]}
+      menu={narrow ? [{ id: chat.id, label: chat.label, icon: chat.icon, onSelect: chat.onSelect }] : undefined}
       status={
         <span className="tabular-nums">
           {t("tasks.page.status", {

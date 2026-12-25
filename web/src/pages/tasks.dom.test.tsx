@@ -1,0 +1,108 @@
+import { afterEach, expect, mock, test } from "bun:test"
+import type { Task } from "../api/api.gen"
+import { click, until, type Mounted } from "../testing/dom"
+
+void mock.module("../lib/capture.worklet.ts?worker&url", () => ({ default: "" }))
+const { heading, holding, named, openPage, restore, serve, setNarrow } = await import("../testing/page")
+const { t } = await import("../i18n")
+const { default: Tasks } = await import("./tasks")
+
+let app: Mounted | undefined
+
+afterEach(() => {
+  app?.unmount()
+  app = undefined
+  document.body.replaceChildren()
+  restore()
+})
+
+const task = {
+  id: "task_1",
+  name: "Morning check",
+  kind: "agent",
+  enabled: true,
+  profile: 0,
+  prompt: "Look for parcels that arrive today.",
+  cron: "0 8 * * *",
+  updatedAt: 1,
+} as unknown as Task
+const chat = {
+  id: "chat_1",
+  title: "Morning check",
+  source: "task",
+  taskId: "task_1",
+  status: "done",
+  createdAt: 1_760_000_000,
+  updatedAt: 1_760_000_060,
+  inputTokens: 1200,
+  outputTokens: 300,
+}
+
+const tasks = (more: object = {}, last: object = {}, state = "done") =>
+  serve({
+    "/tasks": [{ ...task, ...more }],
+    "/agent/chats": [{ ...chat, ...last }],
+    "/tasks-recent": { items: [{ kind: "chat", id: "chat_1", at: 1, title: "Morning check", state }] },
+    "/settings": [],
+    "/skills": [],
+    "PUT /tasks/task_1": (sent: { body: unknown }) => sent.body,
+    "POST /tasks/task_1/run": {},
+    "DELETE /tasks/task_1": {},
+  })
+
+const dock = () => document.querySelector<HTMLElement>('[data-slot="page-dock"]')
+const more = () => document.querySelector<HTMLElement>('[data-slot="page-header-extra"] [data-slot="more-menu"]')
+
+test("on a narrow screen a task has its one button under the thumb and Delete in the menu", async () => {
+  setNarrow(true)
+  const sent = tasks()
+  app = await openPage("/tasks/task_1", Tasks)
+  await until(() => heading() === "Morning check", "the task")
+  await click(await until(() => dock() && named(t("tasks.detail.runNow"), "button", dock()!), "Run now"))
+  await until(() => sent.some((s) => s.method === "POST"), "the run")
+  await click(await until(more, "More"))
+  await click(await until(() => named(t("common.action.delete"), "[role=menuitem]"), "Delete"))
+  await until(() => document.querySelector('[role="alertdialog"]'), "the question")
+  expect(sent.some((s) => s.method === "DELETE")).toBe(false)
+  await click(named(t("common.action.delete"), "button", document.querySelector('[role="alertdialog"]')!)!)
+  await until(() => sent.some((s) => s.method === "DELETE"), "the deletion")
+})
+
+test("on a wide screen the button is in the top line and there is no dock", async () => {
+  setNarrow(false)
+  tasks()
+  app = await openPage("/tasks/task_1", Tasks)
+  await until(() => named(t("tasks.detail.runNow"), "button", document.querySelector("header")!), "Run now")
+  await click(await until(() => holding(t("tasks.when.title")), "When"))
+  await until(() => document.querySelector('[role="dialog"]'), "the time")
+  expect(document.querySelector('[role="dialog"]')?.textContent).toContain(t("tasks.when.schedule"))
+})
+
+test("a change of the text keeps the rest of the task", async () => {
+  setNarrow(true)
+  const sent = tasks()
+  app = await openPage("/tasks/task_1", Tasks)
+  await click(await until(() => named(t("common.action.edit")), "Edit"))
+  const box = await until(() => document.querySelector('[role="dialog"]'), "the text")
+  expect(box.querySelector("textarea")?.value).toBe("Look for parcels that arrive today.")
+  await click(named(t("common.action.save"), "button", box)!)
+  await until(() => sent.some((s) => s.method === "PUT"), "the save")
+  expect(sent.find((s) => s.method === "PUT")?.body).toMatchObject({
+    name: task.name,
+    prompt: task.prompt,
+    cron: "0 8 * * *",
+  })
+  await until(() => !document.querySelector('[role="dialog"]'), "the end of the question")
+})
+
+test("a task that waits leads to its chat, and one that works can be stopped", async () => {
+  setNarrow(true)
+  tasks({}, { status: "running" }, "waiting")
+  app = await openPage("/tasks/task_1", Tasks)
+  await click(await until(() => dock() && named(t("tasks.detail.answer"), "button", dock()!), "Answer"))
+  expect(location.pathname).toBe("/agent/chat_1")
+  app.unmount()
+  tasks({}, { status: "running" }, "running")
+  app = await openPage("/tasks/task_1", Tasks)
+  await until(() => dock() && named(t("common.action.stop"), "button", dock()!), "Stop")
+})

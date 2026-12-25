@@ -1,10 +1,11 @@
-import { AppHeader, AppTabs, AppUpdateLink, Button, Callout, Empty, LoadError, Skeleton } from "@popcan/ui"
+import { AppTabs, AppUpdateLink, Button, Callout, Empty, LoadError, Skeleton } from "@popcan/ui"
 import { appsJobs, devicesPackagesList, type AppOverview, type AppRow } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
 import { navigate } from "../../lib/router"
 import { useNow } from "../../lib/use-now"
 import { useQuery } from "../../lib/use-query"
+import { ItemHead } from "../../shell/item-head"
 import {
   appPath,
   failText,
@@ -41,12 +42,11 @@ function Head({
 }) {
   const look = lookOf(row, icons)
   return (
-    <AppHeader
-      {...kitProps.appHeader}
+    <ItemHead
       title={look.name}
       app={{ iconSrc: look.iconSrc, paint: look.paint }}
       state={stateOf(row)}
-      back={{ always: true, onClick: onBack }}
+      onBack={onBack}
       update={
         row.update ? (
           <AppUpdateLink
@@ -91,7 +91,7 @@ function Bare({
   if (!found)
     return (
       <>
-        <AppHeader {...kitProps.appHeader} title={app} back={{ always: true, onClick: onBack }} />
+        <ItemHead title={app} onBack={onBack} />
         <Page>
           <PhoneNotice phone={overview.phone} reload={reload} />
           {packages.data ? (
@@ -164,7 +164,7 @@ export function Workspace({
   if (!overview || !row) {
     return (
       <>
-        <AppHeader {...kitProps.appHeader} title={app} back={{ always: true, onClick: onBack }} />
+        <ItemHead title={app} onBack={onBack} />
         <Page>
           {error ? (
             <Callout tone="danger" role="alert" title={t("apps.load.title")}>

@@ -2,18 +2,20 @@ import {
   Button,
   ChatComposer,
   Chip,
+  Dialog,
+  DialogContent,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
-  IconButton,
   InspectorGroup,
   KeyValueList,
   KeyValueRow,
   LoadError,
+  type MoreMenuItem,
 } from "@popcan/ui"
-import { Bot, ChevronDown, Plus, Square } from "lucide-react"
+import { Bot, ChevronDown, Eye, Info, Plus, Square, Trash2 } from "lucide-react"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import {
   agentChatCancel,
@@ -33,11 +35,12 @@ import { kitProps } from "../i18n/kit.gen"
 import { errorText } from "../lib/act"
 import { useAttachments } from "../lib/attachments"
 import { announce } from "../lib/announcer"
-import { ConfirmDelete } from "../lib/confirm-delete"
 import { useDeviceStream } from "../lib/device-stream"
 import { WATCH_FPS } from "../lib/devices-model"
 import { noteText } from "../lib/kept-text"
+import { DeleteQuestion } from "../lib/page-parts"
 import { navigate } from "../lib/router"
+import { useNarrow } from "../lib/use-narrow"
 import { useQuery } from "../lib/use-query"
 import { chatEventsPath, useServerEvents } from "../lib/widget-events"
 import type { RouteProps } from "../routes"
@@ -297,7 +300,7 @@ function ChatPane({
           agentLabel={agent}
         />
       )}
-      <div className="grid gap-1.5 px-4.5 pb-3.5">
+      <div className="mx-auto grid w-full max-w-180 min-w-0 shrink-0 gap-1.5 px-3 pb-3 md:px-4.5 md:pb-3.5">
         {view.data ? <ChatRequests items={view.data.pending} onChanged={view.reload} /> : null}
         {error && (
           <p role="alert" className="text-sm text-danger">
@@ -367,6 +370,58 @@ function ChatPage({ id }: { id: string }) {
   const chat = state.chat
   const view = state.view.data
   const s = status.data
+  const narrow = useNarrow()
+  const [asking, setAsking] = useState(false)
+  const [details, setDetails] = useState(false)
+  const line = s
+    ? t("agentp.status", {
+        ready: s.ready ? "yes" : "no",
+        model: s.connectionName || t("agentp.chat.noModel"),
+        running: s.running,
+      })
+    : undefined
+  const about = chat ? (
+    <ChatInspector
+      chat={chat}
+      toolCalls={view?.items.filter((i) => i.role === "tool").length ?? 0}
+      agent={chatPick(connections.data, chat.connection)?.name ?? t("agentp.chat.noModel")}
+      screen={device.data}
+      display={view?.display ?? 0}
+      onStop={state.stop}
+    />
+  ) : undefined
+  const menu: MoreMenuItem[] = []
+  if (chat && device.data)
+    menu.push({
+      id: "watch",
+      label: t("agentp.screen.watch"),
+      icon: <Eye aria-hidden />,
+      onSelect: () => navigate(`/phone?display=${view?.display ?? 0}`),
+    })
+  if (chat?.status === "running")
+    menu.push({ id: "stop", label: t("common.action.stop"), icon: <Square aria-hidden />, onSelect: state.stop })
+  if (narrow && chat)
+    menu.push({
+      id: "about",
+      label: t("agent.inspector.chat.title"),
+      icon: <Info aria-hidden />,
+      onSelect: () => setDetails(true),
+    })
+  menu.push({
+    id: "new",
+    label: t("agent.chats.new"),
+    icon: <Plus aria-hidden />,
+    onSelect: () => navigate(agentPath("")),
+  })
+  if (chat)
+    menu.push({
+      id: "delete",
+      label: t("common.action.delete"),
+      icon: <Trash2 aria-hidden />,
+      tone: "danger",
+      separated: true,
+      onSelect: () => setAsking(true),
+    })
   return (
     <PageShell
       section="tasks"
@@ -375,41 +430,31 @@ function ChatPage({ id }: { id: string }) {
       title={chat ? chat.title || t("agent.chats.new") : t("agentp.title")}
       onBack={() => navigate(taskPath(undefined))}
       backLabel={t("tasks.page.back")}
-      inspector={
-        chat ? (
-          <ChatInspector
-            chat={chat}
-            toolCalls={view?.items.filter((i) => i.role === "tool").length ?? 0}
-            agent={chatPick(connections.data, chat.connection)?.name ?? t("agentp.chat.noModel")}
-            screen={device.data}
-            display={view?.display ?? 0}
-            onStop={state.stop}
-          />
-        ) : undefined
-      }
+      inspector={narrow ? undefined : about}
       inspectorLabel={t("agent.inspector.chat.title")}
-      status={
-        s
-          ? t("agentp.status", {
-              ready: s.ready ? "yes" : "no",
-              model: s.connectionName || t("agentp.chat.noModel"),
-              running: s.running,
-            })
-          : undefined
-      }
-      actions={
-        <>
-          {chat && <ConfirmDelete icon question={t("agent.chats.deleteQuestion")} onConfirm={() => state.remove()} />}
-          <IconButton label={t("agent.chats.new")} onClick={() => navigate(agentPath(""))}>
-            <Plus aria-hidden />
-          </IconButton>
-        </>
-      }
+      status={narrow ? undefined : line}
+      menu={menu}
     >
       <div className="flex h-full min-h-0 flex-col">
         <ProblemNote status={s} connections={connections.data ?? []} className="mx-4.5 mt-3" />
         <ChatPane id={id} state={state} ready={s?.ready ?? false} error={error} connections={connections.data ?? []} />
       </div>
+      {narrow && details && about && (
+        <Dialog open onOpenChange={setDetails}>
+          <DialogContent {...kitProps.dialogContent} title={t("agent.inspector.chat.title")} showClose>
+            {line && <p className="text-sm text-muted-foreground">{line}</p>}
+            {about}
+          </DialogContent>
+        </Dialog>
+      )}
+      {chat && asking && (
+        <DeleteQuestion
+          title={t("agent.chats.deleteQuestion")}
+          text={chat.title || t("agent.chats.new")}
+          onClose={() => setAsking(false)}
+          onConfirm={() => state.remove()}
+        />
+      )}
     </PageShell>
   )
 }

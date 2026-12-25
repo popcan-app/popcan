@@ -45,7 +45,6 @@ import {
 } from "../apps-model"
 import { PHONE_PATH } from "../phone-view"
 import { isLink } from "../store-model"
-import { AddMenu } from "./add"
 import { sourceOf, Stores } from "./found"
 import { BusyApps, InstalledRows } from "./installed"
 import { useMarks } from "./marks"
@@ -100,6 +99,7 @@ export function AppsList({
   filter,
   onFilter,
   reload,
+  added,
 }: {
   overview: AppOverview | undefined
   failed: boolean
@@ -111,6 +111,8 @@ export function AppsList({
   filter: Filter
   onFilter: (filter: Filter) => void
   reload: () => void
+  /** Goes up when a source of apps was added */
+  added: number
 }) {
   const now = useNow(60_000)
   const rows = useRows(overview)
@@ -130,6 +132,12 @@ export function AppsList({
     reloadUpdates()
     reloadJobs()
   }, [reload, reloadUpdates, reloadJobs])
+  const reloadSources = sources.reload
+  const found = useCallback(() => {
+    reloadSources()
+    changed()
+  }, [reloadSources, changed])
+  useReloadOn(added, found)
   const { marks, start } = useMarks(changed, `${source}:${q}`)
   const all = useAct(changed)
   const [text, setText] = useState(q)
@@ -216,12 +224,6 @@ export function AppsList({
             {t("apps.updates.all")}
           </Button>
         ) : null}
-        <AddMenu
-          onSourceAdded={() => {
-            sources.reload()
-            changed()
-          }}
-        />
       </div>
       <ErrorLine text={all.error} />
       <JobsFailed jobs={jobs} />

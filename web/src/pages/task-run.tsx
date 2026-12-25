@@ -1,4 +1,5 @@
 import {
+  Button,
   Empty,
   KeyValueList,
   KeyValueRow,
@@ -18,7 +19,9 @@ import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { errorText } from "../lib/act"
 import { when } from "../lib/format"
+import { Dock } from "../lib/page-parts"
 import { navigate } from "../lib/router"
+import { useNarrow } from "../lib/use-narrow"
 import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
@@ -119,6 +122,7 @@ export function RunDetails({
 export function RunPage({ id }: { id: string }) {
   const [error, setError] = useState<string>()
   const [over, setOver] = useState(false)
+  const narrow = useNarrow()
   const now = useNow(over ? 60_000 : 1000)
   const q = useQuery(`run:${id}`, () => runsGet({ id }), over ? 0 : 2000)
   const tasks = useQuery("tasks", () => tasksList(), 15_000)
@@ -148,22 +152,25 @@ export function RunPage({ id }: { id: string }) {
       variant: "danger-ghost",
       onSelect: () => act(runsCancel({ id }), q.reload),
     })
-  if (ended && task && byHand(task))
-    actions.push({
-      id: "again",
-      label: t("tasks.run.runAgain"),
-      icon: <RefreshCw aria-hidden />,
-      onSelect: () => act(tasksRun({ id: task.id }), () => navigate(taskPath(task.id))),
-    })
+  const again =
+    ended && task && byHand(task) ? (
+      <Button
+        variant={narrow ? "neutral" : "secondary"}
+        onClick={() => act(tasksRun({ id: task.id }), () => navigate(taskPath(task.id)))}
+      >
+        <RefreshCw aria-hidden />
+        {t("tasks.run.runAgain")}
+      </Button>
+    ) : undefined
   return (
     <PageShell
       section="tasks"
       pageKey={`run:${id}`}
       unnamed={!run || (run.taskId !== undefined && !tasks.data && !tasks.error)}
       title={run ? (task?.name ?? run.ref) : t("tasks.page.inspectorLabel")}
-      onBack={() => navigate(taskPath(undefined))}
-      backLabel={t("tasks.page.back")}
-      actions={actions}
+      onBack={() => navigate(taskPath(task?.id))}
+      backLabel={task ? t("tasks.run.back") : t("tasks.page.back")}
+      actions={again && !narrow ? again : actions}
     >
       <div className="h-full min-h-0 overflow-y-auto">
         <div className="mx-auto grid w-full max-w-225 min-w-0 gap-4.5 px-4 py-5">
@@ -192,6 +199,7 @@ export function RunPage({ id }: { id: string }) {
             <p className="text-sm text-muted-foreground">{t("app.loading")}</p>
           )}
         </div>
+        {again && <Dock>{again}</Dock>}
       </div>
     </PageShell>
   )

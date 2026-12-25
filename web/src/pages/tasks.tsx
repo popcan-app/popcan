@@ -1,41 +1,21 @@
 import {
   Button,
-  DataTable,
   Empty,
-  Field,
-  Input,
-  InspectorGroup,
   KeyValueList,
   KeyValueRow,
   LoadError,
   Meter,
   RunStrip,
-  RunTimeline,
-  ScheduleEditor,
-  SegmentedControl,
-  SegmentedControlItem,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
   Switch,
   Tag,
-  TaskDetail,
+  TaskKindTag,
   TaskStatusPill,
-  TextButton,
-  Textarea,
+  cn,
   formatRunDuration,
-  formatTimeInput,
-  toCron,
-  parseTimeInput,
-  validateSchedule,
-  type DataTableColumn,
-  type Schedule,
-  type ScheduleEvent,
-  type TaskKind,
+  type MoreMenuItem,
 } from "@popcan/ui"
-import { Bot, ListChecks, Play, RefreshCw, Smartphone, Square } from "lucide-react"
-import { useEffect, useState, type ComponentProps, type ReactNode } from "react"
+import { Bot, ListChecks, Play, Smartphone, Square, Trash2 } from "lucide-react"
+import { useState } from "react"
 import {
   agentChatCancel,
   agentChats,
@@ -49,112 +29,58 @@ import {
   tasksEnable,
   tasksList,
   tasksRun,
-  tasksUpdate,
   tasksZone,
   usageGet,
   type DeviceAndroidProfile,
   type Filter as HookFilter,
-  type Input as TaskInput,
   type SendUsage,
   type Task,
 } from "../api/api.gen"
-import { t, type MessageKey } from "../i18n"
-import { ConfirmDelete } from "../lib/confirm-delete"
+import { t } from "../i18n"
+import { kitProps } from "../i18n/kit.gen"
+import { errorText as errText } from "../lib/act"
 import { when } from "../lib/format"
+import { DeleteQuestion, Dock, H2, Line, Lines } from "../lib/page-parts"
 import { navigate } from "../lib/router"
+import { useNarrow } from "../lib/use-narrow"
 import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
+import type { RouteProps } from "../routes"
 import { PageShell } from "../shell/page-shell"
-import { needsReauth, Reauth } from "../shell/reauth"
+import { chatPath, runPath } from "./addresses"
 import { settingMap } from "./agent-model"
+import { skillPath } from "./home-model"
 import { stepsLabel } from "./settings/agent-policy-model"
-import { LimitFields, LimitNote } from "./settings/send-limits"
-import { limitsDraft, limitsOf } from "./settings/send-limits-model"
+import { LimitNote } from "./settings/send-limits"
+import { partTitle, TaskEditor, type TaskPart } from "./task-edit"
 import { RunPage } from "./task-run"
 import { TasksOverview } from "./tasks-list"
-import { money, tokens } from "./usage-model"
 import {
-  anchored,
   approvedRefs,
   browserOffset,
   budgetOf,
   byHand,
-  describeEvery,
   describeHook,
-  describeSchedule,
-  HOOK_KINDS,
-  eventLabel,
-  everyDraft,
-  editedTask,
-  everyOf,
-  everyPeriods,
-  hookDraft,
+  describeStart,
   hookLabel,
-  hookOf,
   madeBy,
-  ofApp,
-  parseParams,
-  periodLabel,
   profileLabel,
+  readRecent,
+  RECENT_PART,
   runOfChat,
   runOfSkill,
   runRoute,
-  scheduleOf,
+  sourceOf,
+  statusNote,
   taskPath,
   taskRoute,
-  sourceOf,
-  startOf,
-  statusNote,
   taskStatus,
   took,
-  weekdayLabel,
   zoneLabel,
-  type EveryAnchor,
-  type EveryDraft,
-  type EveryPeriod,
-  type HookDraft,
-  type HookKind,
   type RunView,
-  type Start,
   type TaskBudget,
 } from "./tasks-model"
-import { kitProps } from "../i18n/kit.gen"
-import { chatPath, runPath } from "./addresses"
-import type { RouteProps } from "../routes"
-
-const EVENTS = ["server-started", "device-started", "apk-installed"] as const
-function scheduleEvents(): ScheduleEvent[] {
-  return EVENTS.map((id) => ({ id, label: eventLabel(id) }))
-}
-
-const errText = (err: unknown) => (err instanceof Error && err.message ? err.message : t("app.error"))
-
-function inputOf(task: Task): TaskInput {
-  return {
-    name: task.name,
-    kind: task.kind,
-    enabled: task.enabled,
-    cron: task.cron,
-    every: task.every,
-    event: task.event,
-    hook: task.hook,
-    model: task.model === "fast" ? "fast" : undefined,
-    ref: task.ref,
-    params: task.params,
-    prompt: task.prompt,
-    profile: task.profile,
-    display: task.display,
-  }
-}
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="grid min-w-0 content-start gap-1.5 pt-0.5">
-      <h3 className="truncate text-2xs font-semibold text-muted-foreground">{title}</h3>
-      {children}
-    </section>
-  )
-}
+import { money, tokens } from "./usage-model"
 
 function BudgetRow({ budget }: { budget: TaskBudget }) {
   const text = t("tasks.budget.tokens", { used: tokens(budget.tokensToday), max: tokens(budget.dailyBudget) })
@@ -175,123 +101,6 @@ function BudgetRow({ budget }: { budget: TaskBudget }) {
   )
 }
 
-function HookEditor({ value, onChange }: { value: HookDraft; onChange: (d: HookDraft) => void }) {
-  const set = (part: Partial<HookDraft>) => onChange({ ...value, ...part })
-  return (
-    <div className="grid min-w-0 gap-2">
-      <Field label={t("tasks.hook.kind.label")}>
-        <Select value={value.on} onValueChange={(on) => set({ on: on as HookKind })}>
-          <SelectTrigger />
-          <SelectContent>
-            {HOOK_KINDS.map((k) => (
-              <SelectItem key={k} value={k}>
-                {hookLabel(k)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </Field>
-      {ofApp(value.on) && (
-        <Field label={t("tasks.hook.app.label")} description={t("tasks.hook.app.hint")}>
-          <Input
-            className="font-mono"
-            value={value.app}
-            maxLength={255}
-            onChange={(e) => set({ app: e.target.value })}
-          />
-        </Field>
-      )}
-      {value.on !== "app-updated" && (
-        <>
-          <Field
-            label={t("tasks.hook.from.label")}
-            description={value.on === "mail" ? t("tasks.hook.from.mailHint") : t("tasks.hook.from.hint")}
-          >
-            <Input value={value.from} maxLength={2000} dir="auto" onChange={(e) => set({ from: e.target.value })} />
-          </Field>
-          <Field label={t("tasks.hook.words.label")} description={t("tasks.hook.words.hint")}>
-            <Input value={value.words} maxLength={600} dir="auto" onChange={(e) => set({ words: e.target.value })} />
-          </Field>
-        </>
-      )}
-      <p className="text-sm text-muted-foreground">
-        {hookOf(value) || ofApp(value.on) ? t("tasks.hook.note") : t("tasks.hook.narrow")}
-      </p>
-      {value.on === "mail" && <p className="text-sm text-muted-foreground">{t("tasks.hook.mailNote")}</p>}
-    </div>
-  )
-}
-
-function EveryEditor({
-  value,
-  kind,
-  onChange,
-}: {
-  value: EveryDraft
-  kind: Task["kind"]
-  onChange: (d: EveryDraft) => void
-}) {
-  const set = (part: Partial<EveryDraft>) => onChange({ ...value, ...part })
-  return (
-    <div className="grid min-w-0 gap-2">
-      <Field label={t("tasks.every.periodLabel")}>
-        <Select value={value.period} onValueChange={(p) => set({ period: p as EveryPeriod })}>
-          <SelectTrigger />
-          <SelectContent>
-            {everyPeriods(kind).map((p) => (
-              <SelectItem key={p} value={p}>
-                {periodLabel(p)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </Field>
-      {anchored(value.period) && (
-        <Field label={t("tasks.every.anchorLabel")}>
-          <Select value={value.anchor} onValueChange={(a) => set({ anchor: a as EveryAnchor })}>
-            <SelectTrigger />
-            <SelectContent>
-              <SelectItem value="spread">{t("tasks.every.anchor.spread")}</SelectItem>
-              <SelectItem value="around">{t("tasks.every.anchor.around")}</SelectItem>
-              <SelectItem value="window">{t("tasks.every.anchor.window")}</SelectItem>
-            </SelectContent>
-          </Select>
-        </Field>
-      )}
-      {anchored(value.period) && value.anchor === "around" && (
-        <div className="grid min-w-0 grid-cols-2 gap-2">
-          {value.period === "weekly" && (
-            <Field label={t("tasks.every.day")}>
-              <Select value={String(value.day)} onValueChange={(d) => set({ day: Number(d) })}>
-                <SelectTrigger />
-                <SelectContent>
-                  {[1, 2, 3, 4, 5, 6, 0].map((d) => (
-                    <SelectItem key={d} value={String(d)}>
-                      {weekdayLabel(d)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-          )}
-          <Field label={t("tasks.every.time")}>
-            <Input
-              type="time"
-              value={formatTimeInput(value.at)}
-              onChange={(e) => {
-                const at = parseTimeInput(e.target.value)
-                if (Number.isFinite(at)) set({ at })
-              }}
-            />
-          </Field>
-        </div>
-      )}
-      <p className="text-sm text-muted-foreground">{describeEvery(value)}</p>
-      <p className="text-sm text-muted-foreground">{t("tasks.every.note")}</p>
-    </div>
-  )
-}
-
 function SkillHook({ task, slug, hook }: { task: Task; slug: string; hook?: HookFilter }) {
   return (
     <div className="grid min-w-0 gap-3">
@@ -304,357 +113,31 @@ function SkillHook({ task, slug, hook }: { task: Task; slug: string; hook?: Hook
   )
 }
 
-type TaskEditorProps = Omit<ComponentProps<typeof TaskFields>, "onDirty" | "shown">
+const GOES_ON = new Set<string>(["queued", "running", "waiting"])
 
-function TaskEditor(props: TaskEditorProps) {
-  const [shown, setShown] = useState(props.task)
-  const [dirty, setDirty] = useState(false)
-  const next = editedTask(shown, props.task, dirty)
-  if (next !== shown) setShown(next)
-  return <TaskFields key={shown.updatedAt} {...props} shown={shown} onDirty={setDirty} />
-}
-
-function TaskFields({
-  task,
-  shown,
-  refs,
-  profiles,
-  now,
-  zone,
-  budget,
-  risky,
-  usage,
-  onSaved,
-  onDirty,
-}: {
-  task: Task
-  shown: Task
-  refs: string[]
-  profiles: readonly DeviceAndroidProfile[]
-  now: number
-  zone: { offsetMinutes: number; label?: string }
-  budget?: TaskBudget
-  risky?: MessageKey
-  usage: SendUsage | undefined
-  onSaved: (t: Task) => void
-  onDirty: (dirty: boolean) => void
-}) {
-  const [ref, setRef] = useState(shown.ref ?? "")
-  const [params, setParams] = useState(shown.params === undefined ? "" : JSON.stringify(shown.params, null, 2))
-  const [prompt, setPrompt] = useState(shown.prompt ?? "")
-  const [profile, setProfile] = useState(String(shown.profile ?? 0))
-  const [schedule, setSchedule] = useState<Schedule>(() => scheduleOf(shown))
-  const events = scheduleEvents()
-  const [start, setStart] = useState<Start>(() => startOf(shown))
-  const [every, setEvery] = useState<EveryDraft>(() => everyDraft(shown.every))
-  const [hook, setHook] = useState(() => hookDraft(shown.hook))
-  const [model, setModel] = useState(shown.model === "fast" ? "fast" : "agent")
-  const startOk =
-    start === "schedule"
-      ? validateSchedule(schedule, EVENTS).length === 0
-      : start === "every" || start === "hand" || hookOf(hook) !== undefined
-  const file = sourceOf(task)
-  const [error, setError] = useState<string>()
-  const [busy, setBusy] = useState(false)
-  const [limits, setLimits] = useState(() => limitsDraft(shown.sendLimits))
-  const fields = JSON.stringify([ref, params, prompt, profile, schedule, start, every, hook, model, limits])
-  const [saved, setSaved] = useState(fields)
-  const dirty = fields !== saved
-  useEffect(() => onDirty(dirty), [onDirty, dirty])
-  const [again, setAgain] = useState(false)
-  const sendSet = limitsOf(limits)
-  const parsed = parseParams(params)
-  const save = () => {
-    if (!parsed.ok) {
-      setError(t("tasks.edit.badParams"))
-      return
-    }
-    if (!sendSet) return
-    const profileNum = Number(profile)
-    const body: TaskInput = {
-      ...inputOf(task),
-      ref: task.kind === "script" ? ref : undefined,
-      params: task.kind === "script" ? parsed.value : undefined,
-      prompt: task.kind === "agent" ? prompt : undefined,
-      profile: Number.isInteger(profileNum) && profileNum >= 0 && profileNum <= 999 ? profileNum : 0,
-      cron: start !== "schedule" || schedule.kind === "event" ? undefined : toCron(schedule),
-      every:
-        start === "every"
-          ? everyOf(task.kind === "agent" && every.period === "10m" ? { ...every, period: "15m" } : every)
-          : undefined,
-      event: start === "schedule" && schedule.kind === "event" ? schedule.event : undefined,
-      hook: start === "hook" ? hookOf(hook) : undefined,
-      model: task.kind === "agent" && model === "fast" ? "fast" : undefined,
-      sendLimits: sendSet,
-    }
-    setBusy(true)
-    setError(undefined)
-    tasksUpdate({ id: task.id }, body)
-      .then((next) => {
-        setSaved(fields)
-        onSaved(next)
-      })
-      .catch((err: unknown) => (needsReauth(err) ? setAgain(true) : setError(errText(err))))
-      .finally(() => setBusy(false))
-  }
-  const refOptions = ref && !refs.includes(ref) ? [ref, ...refs] : refs
-  const profileOptions = [
-    { value: "0", label: t("tasks.profile.main") },
-    ...profiles
-      .filter((p) => p.user > 0)
-      .map((p) => ({ value: String(p.user), label: profileLabel(p.user, profiles) })),
-  ]
-  if (task.profile > 0 && !profileOptions.some((o) => o.value === String(task.profile))) {
-    profileOptions.push({ value: String(task.profile), label: profileLabel(task.profile, profiles) })
-  }
+function RunLine({ run, kind, now, onOpen }: { run: RunView; kind: Task["kind"]; now: number; onOpen: () => void }) {
+  const spent = (run.input ?? 0) + (run.output ?? 0)
   return (
-    <div className="grid min-w-0 gap-3">
-      <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(16.25rem,100%),1fr))] gap-x-4.5 gap-y-3">
-        <Section title={task.kind === "agent" ? t("tasks.agent.title") : t("tasks.script.title")}>
-          {task.kind === "agent" ? (
-            <>
-              <Textarea
-                aria-label={t("tasks.agent.instructions")}
-                dir="auto"
-                rows={5}
-                maxLength={4000}
-                value={prompt}
-                onChange={(e) => setPrompt(e.target.value)}
-              />
-              <Field label={t("tasks.agent.model")}>
-                <Select value={model} onValueChange={setModel}>
-                  <SelectTrigger />
-                  <SelectContent>
-                    <SelectItem value="agent">{t("tasks.agent.modelAgent")}</SelectItem>
-                    <SelectItem value="fast">{t("tasks.agent.modelFast")}</SelectItem>
-                  </SelectContent>
-                </Select>
-              </Field>
-              <KeyValueList className="mt-0.5">
-                <KeyValueRow label={t("tasks.agent.agent")} value={t("tasks.agent.builtIn")} />
-                {risky !== undefined && <KeyValueRow label={t("tasks.agent.risky")} value={t(risky)} />}
-                {budget && (
-                  <KeyValueRow
-                    label={t("tasks.budget.task")}
-                    value={t("tasks.budget.taskValue", {
-                      cost: money(budget.taskCost),
-                      tokens: tokens(budget.taskTokens),
-                    })}
-                  />
-                )}
-                {budget && budget.dailyBudget > 0 && <BudgetRow budget={budget} />}
-              </KeyValueList>
-            </>
-          ) : (
-            <>
-              <Field label={t("tasks.script.skill")}>
-                <Select value={ref} onValueChange={setRef}>
-                  <SelectTrigger />
-                  <SelectContent>
-                    {refOptions.map((r) => (
-                      <SelectItem key={r} value={r}>
-                        <span className="font-mono">{r}</span>
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </Field>
-              <Field label={t("tasks.script.parameters")} error={parsed.ok ? undefined : t("tasks.edit.badParams")}>
-                <Textarea
-                  className="font-mono"
-                  rows={4}
-                  maxLength={8000}
-                  value={params}
-                  placeholder="{}"
-                  onChange={(e) => setParams(e.target.value)}
-                />
-              </Field>
-              <p className="text-sm text-muted-foreground">{t("tasks.script.noModel")}</p>
-            </>
-          )}
-          <Field label={t("tasks.edit.profile")} description={t("tasks.edit.profileHint")}>
-            <Select value={profile} onValueChange={setProfile}>
-              <SelectTrigger />
-              <SelectContent>
-                {profileOptions.map((o) => (
-                  <SelectItem key={o.value} value={o.value}>
-                    {o.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
-        </Section>
-        <Section title={t("tasks.when.title")}>
-          <SegmentedControl aria-label={t("tasks.when.mode")} value={start} onValueChange={(v) => setStart(v as Start)}>
-            <SegmentedControlItem value="schedule">{t("tasks.when.schedule")}</SegmentedControlItem>
-            <SegmentedControlItem value="every">{t("tasks.when.every")}</SegmentedControlItem>
-            <SegmentedControlItem value="hook">{t("tasks.when.hook")}</SegmentedControlItem>
-            {task.kind === "agent" && <SegmentedControlItem value="hand">{t("tasks.when.hand")}</SegmentedControlItem>}
-          </SegmentedControl>
-          {start === "schedule" && (
-            <ScheduleEditor
-              {...kitProps.scheduleEditor}
-              value={schedule}
-              onValueChange={setSchedule}
-              events={events}
-              now={now}
-              offsetMinutes={zone.offsetMinutes}
-              timeZoneLabel={zone.label}
-              previewCount={4}
-              summary={describeSchedule(schedule)}
-            />
-          )}
-          {start === "every" && <EveryEditor value={every} kind={task.kind} onChange={setEvery} />}
-          {start === "hook" && <HookEditor value={hook} onChange={setHook} />}
-          {start === "hand" && <p className="text-sm text-muted-foreground">{t("tasks.when.handNote")}</p>}
-        </Section>
-      </div>
-      <Section title={t("tasks.send.title")}>
-        <p className="text-sm text-muted-foreground">{t("tasks.send.description")}</p>
-        <LimitFields draft={limits} usage={usage} onChange={setLimits} />
-      </Section>
-      {task.agent && (
-        <p className="min-w-0 text-sm text-muted-foreground">
-          {t("tasks.edit.agentNote", { name: madeBy(task) ?? "" })}
-        </p>
-      )}
-      {file?.kind === "file" && (
-        <p className="min-w-0 text-sm text-muted-foreground">
-          {t("tasks.edit.fileNote", { path: `tasks/${file.slug}/TASK.md` })}
-        </p>
-      )}
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <Button variant="primary" disabled={busy || !parsed.ok || !startOk || !sendSet} onClick={save}>
-          {t("common.action.save")}
-        </Button>
-        {error && (
-          <p role="alert" className="min-w-0 text-sm text-danger">
-            {error}
-          </p>
-        )}
-      </div>
-      <Reauth open={again} onOpenChange={setAgain} onDone={save} />
-    </div>
-  )
-}
-
-function runColumns(kind: TaskKind, now: number) {
-  const cols: DataTableColumn<RunView>[] = [
-    {
-      id: "run",
-      header: t("tasks.runs.column.run"),
-      mono: true,
-      cell: (run) => (
-        <TextButton
-          tone="inherit"
-          truncate
-          aria-label={t("tasks.runs.open", { id: run.id })}
-          onClick={() => navigate(kind === "agent" ? chatPath(run.id) : runPath(run.id))}
-        >
-          {run.id}
-        </TextButton>
-      ),
-    },
-    {
-      id: "started",
-      header: t("tasks.runs.column.started"),
-      cell: (run) => <span className="tabular-nums">{when(run.startedAt, now)}</span>,
-    },
-    {
-      id: "took",
-      header: t("tasks.runs.column.took"),
-      align: "end",
-      cell: (run) => <span className="tabular-nums">{formatRunDuration(took(run, now))}</span>,
-    },
-  ]
-  if (kind === "agent") {
-    cols.push({
-      id: "tokens",
-      header: t("tasks.run.tokens.title"),
-      align: "end",
-      cell: (run) => <span className="tabular-nums">{((run.input ?? 0) + (run.output ?? 0)).toLocaleString()}</span>,
-    })
-  }
-  cols.push({
-    id: "result",
-    header: t("tasks.runs.column.result"),
-    cell: (run) => <TaskStatusPill {...kitProps.taskStatusPill} status={run.status} />,
-  })
-  return cols
-}
-
-const RunsTable = DataTable<RunView>
-
-function RunInspector({
-  run,
-  kind,
-  offsetMinutes,
-  onStop,
-  onAgain,
-}: {
-  run: RunView
-  kind: TaskKind
-  offsetMinutes: number
-  onStop: () => void
-  onAgain?: () => void
-}) {
-  return (
-    <div className="grid min-w-0 content-start">
-      <div className="sticky top-0 z-10 flex min-h-9.5 min-w-0 items-center gap-2 border-b border-border bg-background/88 px-3 py-1.5 backdrop-blur-sm">
-        <h2 className="min-w-0 flex-1 truncate text-xs font-semibold">{t("tasks.run.title", { id: run.id })}</h2>
-        <TaskStatusPill {...kitProps.taskStatusPill} status={run.status} />
-      </div>
-      {run.event && (
-        <InspectorGroup>
-          <KeyValueList>
-            <KeyValueRow label={t("tasks.run.startedBy")} value={hookLabel(run.event)} />
-          </KeyValueList>
-        </InspectorGroup>
-      )}
-      {run.steps.length > 0 && (
-        <InspectorGroup>
-          <RunTimeline {...kitProps.runTimeline} steps={run.steps} offsetMinutes={offsetMinutes} />
-        </InspectorGroup>
-      )}
-      {run.error && (
-        <InspectorGroup>
-          <p role="status" className="text-sm text-danger" dir="auto">
-            {run.error}
-          </p>
-        </InspectorGroup>
-      )}
-      {run.continuedAs && (
-        <InspectorGroup>
-          <p className="text-sm text-muted-foreground">{t("tasks.run.continued")}</p>
-        </InspectorGroup>
-      )}
-      {kind === "agent" && (
-        <InspectorGroup title={t("tasks.run.tokens.title")}>
-          <KeyValueList>
-            <KeyValueRow label={t("tasks.run.tokens.input")} value={(run.input ?? 0).toLocaleString()} />
-            <KeyValueRow label={t("tasks.run.tokens.output")} value={(run.output ?? 0).toLocaleString()} />
-          </KeyValueList>
-        </InspectorGroup>
-      )}
-      <InspectorGroup>
-        <div className="flex min-w-0 flex-wrap gap-2">
-          {run.status === "running" || run.status === "queued" || run.status === "waiting" ? (
-            <Button variant="danger-ghost" onClick={onStop}>
-              <Square aria-hidden />
-              <span className="truncate">{t("common.action.stop")}</span>
-            </Button>
-          ) : (
-            onAgain && (
-              <Button onClick={onAgain}>
-                <RefreshCw aria-hidden />
-                <span className="truncate">{t("tasks.run.runAgain")}</span>
-              </Button>
-            )
-          )}
-        </div>
-      </InspectorGroup>
-    </div>
+    <Line
+      title={when(run.startedAt, now)}
+      text={
+        <span className={cn(run.status === "failed" && "text-danger")}>
+          {[
+            run.error || kitProps.taskStatusPill.statusLabels[run.status],
+            formatRunDuration(took(run, now)),
+            run.event && hookLabel(run.event),
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </span>
+      }
+      end={
+        kind === "agent" && spent > 0 ? (
+          <span className="text-muted-foreground">{t("tasks.runs.tokens", { count: tokens(spent) })}</span>
+        ) : undefined
+      }
+      onOpen={onOpen}
+    />
   )
 }
 
@@ -676,7 +159,9 @@ function TaskWaiting({ waiting }: { waiting: SendUsage["waiting"] }) {
 
 function TaskPage({ id }: { id: string }) {
   const now = useNow(15_000)
-  const [runId, setRunId] = useState<string>()
+  const narrow = useNarrow()
+  const [part, setPart] = useState<TaskPart>()
+  const [deleting, setDeleting] = useState(false)
   const [actionError, setActionError] = useState<string>()
   const list = useQuery("tasks", () => tasksList(), 15_000)
   const skills = useQuery("skills", () => skillsList())
@@ -713,7 +198,7 @@ function TaskPage({ id }: { id: string }) {
     10_000,
   )
   const runList = runs.data ?? []
-  const run = runList.find((r) => r.id === runId) ?? runList[0]
+  const last = runList[0]
 
   const act = (p: Promise<unknown>) => {
     setActionError(undefined)
@@ -727,16 +212,53 @@ function TaskPage({ id }: { id: string }) {
   const note = task && statusNote(task.lastStatus)
   const resting = task?.restUntil !== undefined && task.restUntil * 1000 > now ? task.restUntil : undefined
 
-  const inspector =
-    task && run ? (
-      <RunInspector
-        run={run}
-        kind={task.kind}
-        offsetMinutes={zone.offsetMinutes}
-        onStop={() => act(task.kind === "script" ? runsCancel({ id: run.id }) : agentChatCancel({ id: run.id }))}
-        onAgain={byHand(task) ? () => act(tasksRun({ id: task.id })) : undefined}
-      />
-    ) : undefined
+  const stop = (run: RunView) =>
+    act(task?.kind === "script" ? runsCancel({ id: run.id }) : agentChatCancel({ id: run.id }))
+  const openRun = (run: RunView) => navigate(task?.kind === "agent" ? chatPath(run.id) : runPath(run.id))
+  const goes = last && GOES_ON.has(last.status) ? last : undefined
+  const chats = task?.kind === "agent" && goes !== undefined
+  const recent = useQuery(
+    `task-waits:${chats}`,
+    () => (chats ? readRecent("chat", RECENT_PART) : Promise.resolve(undefined)),
+    chats ? 5000 : 0,
+  )
+  const asks = chats && recent.data?.items.some((i) => i.id === goes.id && i.state === "waiting") === true
+  const main = asks ? (
+    <Button variant="neutral" onClick={() => openRun(goes)}>
+      {t("tasks.detail.answer")}
+    </Button>
+  ) : goes ? (
+    <Button onClick={() => stop(goes)}>
+      <Square aria-hidden />
+      {t("common.action.stop")}
+    </Button>
+  ) : task && byHand(task) ? (
+    <Button variant="neutral" onClick={() => act(tasksRun({ id: task.id }))}>
+      <Play aria-hidden />
+      {last?.status === "failed" ? t("tasks.run.runAgain") : t("tasks.detail.runNow")}
+    </Button>
+  ) : undefined
+  const menu: MoreMenuItem[] = []
+  if (asks)
+    menu.push({
+      id: "stop",
+      label: t("common.action.stop"),
+      icon: <Square aria-hidden />,
+      onSelect: () => stop(goes),
+    })
+  if (task && !fromSkill)
+    menu.push({
+      id: "delete",
+      label: t("common.action.delete"),
+      icon: <Trash2 aria-hidden />,
+      tone: "danger",
+      separated: menu.length > 0,
+      onSelect: () => setDeleting(true),
+    })
+  const skill = task?.kind === "script" ? skillPath((task.ref ?? "").split("#")[0] ?? "") : undefined
+  const file = task && sourceOf(task)
+  const budget = task?.kind === "agent" ? budgetOf(usage.data, task.id) : undefined
+  const risky = task?.kind === "agent" && settings.data ? stepsLabel(settingMap(settings.data)) : undefined
 
   return (
     <PageShell
@@ -746,102 +268,149 @@ function TaskPage({ id }: { id: string }) {
       title={task?.name ?? t("tasks.page.title")}
       onBack={() => navigate(taskPath(undefined))}
       backLabel={t("tasks.page.back")}
-      inspector={inspector}
-      inspectorLabel={t("tasks.page.inspectorLabel")}
+      actions={narrow ? undefined : main}
+      menu={menu}
     >
       <div className="h-full min-h-0 overflow-y-auto">
-        <div className="min-w-0 px-4.5 py-4">
+        <div className="mx-auto grid w-full max-w-160 min-w-0 content-start gap-8 px-4 pt-5 pb-14 md:px-8 md:pt-9">
           {task ? (
-            <TaskDetail
-              name={task.name}
-              kind={task.kind}
-              status={taskStatus(task.lastStatus)}
-              tags={
-                task.profile > 0 || task.agent || note || resting || fromSkill ? (
-                  <>
-                    {note ? <Tag>{note}</Tag> : null}
-                    {resting ? <Tag>{t("tasks.detail.resting", { time: when(resting, now) })}</Tag> : null}
-                    {fromSkill ? (
-                      <Tag>
-                        <span className="min-w-0 truncate">{t("tasks.detail.fromSkill", { slug: fromSkill })}</span>
-                      </Tag>
-                    ) : null}
-                    {task.agent ? (
-                      <Tag>
-                        <Bot aria-hidden />
-                        <span className="min-w-0 truncate">
-                          {t("tasks.detail.madeBy", { name: madeBy(task) ?? "" })}
-                        </span>
-                      </Tag>
-                    ) : null}
-                    {task.profile > 0 ? (
-                      <Tag>
-                        <Smartphone aria-hidden />
-                        <span className="min-w-0 truncate">{profileLabel(task.profile, profileList)}</span>
-                      </Tag>
-                    ) : null}
-                  </>
-                ) : undefined
-              }
-              actions={
-                <>
-                  <Switch
-                    aria-label={t("tasks.detail.enabled")}
-                    checked={task.enabled}
-                    onCheckedChange={(on) => act(tasksEnable({ id: task.id }, { enabled: on }))}
-                  />
-                  {byHand(task) && (
-                    <Button
-                      variant={task.kind === "agent" ? "agent" : "primary"}
-                      onClick={() => act(tasksRun({ id: task.id }))}
-                    >
-                      <Play aria-hidden />
-                      <span className="truncate">{t("tasks.detail.runNow")}</span>
-                    </Button>
-                  )}
-                  {!fromSkill && (
-                    <ConfirmDelete
-                      key={task.id}
-                      question={t("tasks.detail.deleteQuestion")}
-                      onConfirm={() => {
-                        act(tasksDelete({ id: task.id }).then(() => navigate(taskPath(undefined), true)))
-                      }}
-                    />
-                  )}
-                </>
-              }
-            >
+            <>
+              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                <TaskKindTag kind={task.kind} />
+                {taskStatus(task.lastStatus) && (
+                  <TaskStatusPill {...kitProps.taskStatusPill} status={taskStatus(task.lastStatus)!} />
+                )}
+                {note ? <Tag>{note}</Tag> : null}
+                {resting ? <Tag>{t("tasks.detail.resting", { time: when(resting, now) })}</Tag> : null}
+                {fromSkill ? (
+                  <Tag>
+                    <span className="min-w-0 truncate">{t("tasks.detail.fromSkill", { slug: fromSkill })}</span>
+                  </Tag>
+                ) : null}
+                {task.agent ? (
+                  <Tag>
+                    <Bot aria-hidden />
+                    <span className="min-w-0 truncate">{t("tasks.detail.madeBy", { name: madeBy(task) ?? "" })}</span>
+                  </Tag>
+                ) : null}
+                {task.profile > 0 ? (
+                  <Tag>
+                    <Smartphone aria-hidden />
+                    <span className="min-w-0 truncate">{profileLabel(task.profile, profileList)}</span>
+                  </Tag>
+                ) : null}
+              </div>
               {actionError && (
                 <p role="alert" className="text-sm text-danger">
                   {actionError}
                 </p>
               )}
               <TaskWaiting waiting={send.data?.waiting ?? []} />
-              {fromSkill ? (
-                <SkillHook task={task} slug={fromSkill} hook={task.hook} />
-              ) : (
-                <TaskEditor
-                  key={task.id}
-                  task={task}
-                  refs={refs}
-                  profiles={profileList}
-                  now={now}
-                  zone={zone}
-                  budget={task.kind === "agent" ? budgetOf(usage.data, task.id) : undefined}
-                  risky={settings.data && stepsLabel(settingMap(settings.data))}
-                  usage={send.data}
-                  onSaved={() => {
-                    list.reload()
-                    send.reload()
-                  }}
-                />
+              {!fromSkill && (
+                <section className="grid min-w-0 gap-2">
+                  <H2
+                    end={
+                      <Button variant="ghost" onClick={() => setPart("what")}>
+                        {t("common.action.edit")}
+                      </Button>
+                    }
+                  >
+                    {partTitle("what", task.kind)}
+                  </H2>
+                  {task.kind === "agent" ? (
+                    <p dir="auto" className="text-base text-pretty whitespace-pre-wrap [overflow-wrap:anywhere]">
+                      {task.prompt}
+                    </p>
+                  ) : (
+                    <>
+                      <p dir="ltr" className="font-mono text-sm [overflow-wrap:anywhere]">
+                        {task.ref}
+                      </p>
+                      {task.params !== undefined && task.params !== null && (
+                        <pre
+                          dir="ltr"
+                          className="max-h-60 min-w-0 overflow-auto rounded-lg bg-hover px-3 py-2.5 font-mono text-xs whitespace-pre-wrap [overflow-wrap:anywhere]"
+                        >
+                          {JSON.stringify(task.params, null, 2)}
+                        </pre>
+                      )}
+                      <p className="text-sm text-muted-foreground">{t("tasks.script.noModel")}</p>
+                    </>
+                  )}
+                </section>
               )}
-              <section className="mt-3 grid min-w-0 gap-2">
-                <div className="flex min-w-0 flex-wrap items-center gap-2">
-                  <h3 className="min-w-0 flex-1 truncate text-2xs font-semibold text-muted-foreground">
-                    {t("tasks.runs.title")}
-                  </h3>
-                  {runList.length > 0 && (
+              {fromSkill && <SkillHook task={task} slug={fromSkill} hook={task.hook} />}
+              <section className="min-w-0">
+                <H2>{t("tasks.detail.settings")}</H2>
+                <Lines className="mt-1">
+                  <li>
+                    <label className="flex min-h-14 items-center justify-between gap-3 text-sm font-medium">
+                      {t("tasks.detail.enabled")}
+                      <Switch
+                        aria-label={t("tasks.detail.enabled")}
+                        checked={task.enabled}
+                        onCheckedChange={(on) => act(tasksEnable({ id: task.id }, { enabled: on }))}
+                      />
+                    </label>
+                  </li>
+                  {!fromSkill && (
+                    <Line
+                      title={t("tasks.when.title")}
+                      text={task.nextAt ? t("tasks.detail.next", { time: when(task.nextAt, now) }) : undefined}
+                      end={<span className="text-muted-foreground">{describeStart(task)}</span>}
+                      onOpen={() => setPart("when")}
+                    />
+                  )}
+                  {skill && (
+                    <Line
+                      title={t("tasks.script.skill")}
+                      end={<span className="text-muted-foreground">{task.ref?.split("#")[0]}</span>}
+                      onOpen={() => navigate(skill)}
+                    />
+                  )}
+                  {!fromSkill && (
+                    <>
+                      <Line title={t("tasks.send.title")} onOpen={() => setPart("limits")} />
+                      <Line
+                        title={t("tasks.detail.more")}
+                        text={[
+                          task.kind === "agent" &&
+                            (task.model === "fast" ? t("tasks.agent.modelFast") : t("tasks.agent.modelAgent")),
+                          `${t("tasks.edit.profile")}: ${profileLabel(task.profile, profileList)}`,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                        onOpen={() => setPart("more")}
+                      />
+                    </>
+                  )}
+                </Lines>
+                {task.kind === "agent" && (
+                  <KeyValueList className="mt-4">
+                    <KeyValueRow label={t("tasks.agent.agent")} value={t("tasks.agent.builtIn")} />
+                    {risky !== undefined && <KeyValueRow label={t("tasks.agent.risky")} value={t(risky)} />}
+                    {budget && (
+                      <KeyValueRow
+                        label={t("tasks.budget.task")}
+                        value={t("tasks.budget.taskValue", {
+                          cost: money(budget.taskCost),
+                          tokens: tokens(budget.taskTokens),
+                        })}
+                      />
+                    )}
+                    {budget && budget.dailyBudget > 0 && <BudgetRow budget={budget} />}
+                  </KeyValueList>
+                )}
+                {file?.kind === "file" && (
+                  <p className="mt-3 min-w-0 text-sm text-muted-foreground [overflow-wrap:anywhere]">
+                    {t("tasks.edit.fileNote", { path: `tasks/${file.slug}/TASK.md` })}
+                  </p>
+                )}
+              </section>
+              <section className="grid min-w-0 gap-3">
+                <H2>{t("tasks.runs.title")}</H2>
+                {runList.length > 0 ? (
+                  <>
                     <RunStrip
                       {...kitProps.runStrip}
                       label={t("tasks.runs.last", { count: runList.length })}
@@ -850,24 +419,24 @@ function TaskPage({ id }: { id: string }) {
                         status: r.status,
                         label: t("tasks.runs.item", { number: i + 1 }),
                       }))}
-                      selectedId={run?.id}
-                      onSelect={setRunId}
+                      onSelect={(run) => {
+                        const found = runList.find((r) => r.id === run)
+                        if (found) openRun(found)
+                      }}
                     />
-                  )}
-                </div>
-                <div className="min-w-0 overflow-hidden rounded-xl border border-border bg-surface">
-                  <RunsTable
-                    label={t("tasks.runs.title")}
-                    columns={runColumns(task.kind, now)}
-                    rows={runList}
-                    getRowId={(r) => r.id}
-                    selectedIds={run ? [run.id] : []}
-                    loading={runs.loading && !runs.data}
-                    empty={runs.error ? t("app.error") : t("tasks.runs.none")}
-                  />
-                </div>
+                    <Lines>
+                      {runList.map((run) => (
+                        <RunLine key={run.id} run={run} kind={task.kind} now={now} onOpen={() => openRun(run)} />
+                      ))}
+                    </Lines>
+                  </>
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    {runs.error ? t("app.error") : runs.data ? t("tasks.runs.none") : t("app.loading")}
+                  </p>
+                )}
               </section>
-            </TaskDetail>
+            </>
           ) : list.data ? (
             <Empty
               icon={<ListChecks aria-hidden />}
@@ -880,7 +449,35 @@ function TaskPage({ id }: { id: string }) {
             <p className="text-sm text-muted-foreground">{t("app.loading")}</p>
           )}
         </div>
+        {main && <Dock>{main}</Dock>}
       </div>
+      {task && part && (
+        <TaskEditor
+          key={`${task.id}:${part}`}
+          part={part}
+          task={task}
+          refs={refs}
+          profiles={profileList}
+          now={now}
+          zone={zone}
+          usage={send.data}
+          onClose={() => setPart(undefined)}
+          onSaved={() => {
+            list.reload()
+            send.reload()
+          }}
+        />
+      )}
+      {task && deleting && (
+        <DeleteQuestion
+          title={t("tasks.detail.deleteQuestion")}
+          text={task.name}
+          onClose={() => setDeleting(false)}
+          onConfirm={() => {
+            act(tasksDelete({ id: task.id }).then(() => navigate(taskPath(undefined), true)))
+          }}
+        />
+      )}
     </PageShell>
   )
 }

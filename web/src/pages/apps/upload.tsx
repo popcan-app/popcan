@@ -1,7 +1,6 @@
-import { AppHeader } from "@popcan/ui"
 import type { AppOverview } from "../../api/api.gen"
 import { t } from "../../i18n"
-import { kitProps } from "../../i18n/kit.gen"
+import { ItemHead } from "../../shell/item-head"
 import { appPath, phoneTrouble } from "../apps-model"
 import { AppFileInstall } from "./file"
 import { Page, PhoneNotice, useGoOn } from "./parts"
@@ -19,7 +18,7 @@ export function UploadPage({
   const live = overview && phoneTrouble(overview.phone) === undefined
   return (
     <>
-      <AppHeader {...kitProps.appHeader} title={t("apps.add.file")} back={{ always: true, onClick: onBack }} />
+      <ItemHead title={t("apps.add.file")} onBack={onBack} />
       <Page>
         {overview ? (
           <PhoneNotice phone={overview.phone} text={t("apps.install.fileNeedsPhone")} reload={reload} />

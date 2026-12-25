@@ -1,4 +1,4 @@
-import { Callout, LoadError, PhoneScreens, ScreenList, Skeleton } from "@popcan/ui"
+import { Callout, Dialog, DialogContent, LoadError, PhoneScreens, ScreenList, Skeleton } from "@popcan/ui"
 import { useState, type ReactNode } from "react"
 import {
   deviceGet,
@@ -9,7 +9,9 @@ import {
 } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
+import { Line, Lines } from "../../lib/page-parts"
 import { navigate } from "../../lib/router"
+import { useNarrow } from "../../lib/use-narrow"
 import { useQuery } from "../../lib/use-query"
 import { useAnnounceNew } from "../../shell/announcer"
 import { LowSpace } from "../../shell/low-space"
@@ -49,6 +51,8 @@ type MainProps = PhoneProps & { display: number | undefined }
 function Screens({ display: asked, ...props }: MainProps) {
   const { overview, live, reload } = props
   const on = useDisplays(overview, live)
+  const narrow = useNarrow()
+  const [choosing, setChoosing] = useState(false)
   const { data, error, reload: again } = on.displays
   const screens = phoneScreens(overview.apps, data ?? [], on.slots.data, live)
   // An answer from before a screen was asked for says nothing about it: the screen may be new.
@@ -60,39 +64,78 @@ function Screens({ display: asked, ...props }: MainProps) {
   const asks = shown?.asks ?? []
   const kept = useAsks(String(display), asks)
   useAnnounceNew(String(display), asks, askText)
+  const list = (
+    <ScreenList
+      {...kitProps.screenList}
+      screens={screens.map((s) => s.item)}
+      value={String(display)}
+      onValueChange={(id) => {
+        setChoosing(false)
+        navigate(phonePath("main", Number(id) || undefined), true)
+      }}
+    />
+  )
+  const preview = (
+    <PhoneScreen
+      {...props}
+      on={on}
+      display={display}
+      known={data !== undefined || error !== undefined || shown !== undefined}
+      part={{
+        title: shown?.item.title ?? t("devices.display.popcan", { id: display }),
+        href: shown?.href,
+        request:
+          kept.shown.length > 0 ? (
+            <div className="grid min-w-0 gap-3">
+              <Asks asks={kept} stamp={overview} reload={reload} />
+            </div>
+          ) : undefined,
+      }}
+    />
+  )
+  const missing = live && gone ? <Callout tone="neutral" role="status" title={t("apps.phone.screens.gone")} /> : null
+  const failed = error && !data ? <LoadError {...kitProps.loadError} onRetry={again} /> : null
+  if (narrow) {
+    const other = screens.some((s) => s.display !== display && s.asks.length > 0)
+    return (
+      <div className="grid min-w-0 gap-6">
+        <div className="grid min-w-0 gap-2">
+          {screens.length > 1 && (
+            <Lines>
+              <Line
+                title={t("apps.phone.screens.title")}
+                text={other ? t("apps.phone.screens.other") : undefined}
+                end={screens.length.toLocaleString()}
+                onOpen={() => setChoosing(true)}
+              />
+            </Lines>
+          )}
+          {missing}
+          {failed}
+          {preview}
+        </div>
+        <PhoneSetup {...props} />
+        {choosing && (
+          <Dialog open onOpenChange={setChoosing}>
+            <DialogContent {...kitProps.dialogContent} title={t("apps.phone.screens.title")} showClose>
+              {list}
+            </DialogContent>
+          </Dialog>
+        )}
+      </div>
+    )
+  }
   return (
     <PhoneScreens
       list={
         <section className="grid min-w-0 gap-1.5">
           <h2 className="min-w-0 text-title font-medium [overflow-wrap:anywhere]">{t("apps.phone.screens.title")}</h2>
-          {live && gone ? <Callout tone="neutral" role="status" title={t("apps.phone.screens.gone")} /> : null}
-          <ScreenList
-            {...kitProps.screenList}
-            screens={screens.map((s) => s.item)}
-            value={String(display)}
-            onValueChange={(id) => navigate(phonePath("main", Number(id) || undefined), true)}
-          />
-          {error && !data ? <LoadError {...kitProps.loadError} onRetry={again} /> : null}
+          {missing}
+          {list}
+          {failed}
         </section>
       }
-      preview={
-        <PhoneScreen
-          {...props}
-          on={on}
-          display={display}
-          known={data !== undefined || error !== undefined || shown !== undefined}
-          part={{
-            title: shown?.item.title ?? t("devices.display.popcan", { id: display }),
-            href: shown?.href,
-            request:
-              kept.shown.length > 0 ? (
-                <div className="grid min-w-0 gap-3">
-                  <Asks asks={kept} stamp={overview} reload={reload} />
-                </div>
-              ) : undefined,
-          }}
-        />
-      }
+      preview={preview}
     >
       <PhoneSetup {...props} />
     </PhoneScreens>

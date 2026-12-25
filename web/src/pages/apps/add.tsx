@@ -69,7 +69,7 @@ export function AddMenu({ onSourceAdded }: { onSourceAdded: () => void }) {
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="neutral">
+          <Button variant="ghost">
             <Plus aria-hidden />
             {t("apps.add.title")}
           </Button>

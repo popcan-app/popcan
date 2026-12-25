@@ -71,7 +71,7 @@ export const ChatLog = memo(function ChatLog({
   return (
     <ChatThread
       {...kitProps.chatThread}
-      className="min-h-0 flex-1"
+      className="min-h-0 flex-1 max-md:[&_[data-role=tool]]:ps-0 max-md:[&_[data-slot=chat-message]_.text-sm]:text-base [&>div]:mx-auto [&>div]:w-full [&>div]:max-w-180"
       messages={messages}
       maxMessages={shown}
       onLoadEarlier={() => setShown((n) => n + PART)}

@@ -1,4 +1,4 @@
-import { AppHeader, Button, Callout, Dialog, DialogContent, Skeleton } from "@popcan/ui"
+import { Button, Callout, Dialog, DialogContent, Skeleton } from "@popcan/ui"
 import { type ReactNode } from "react"
 import type { AppOverview, Device, DevicePrefs, DevicePrefsPatch } from "../../api/api.gen"
 import { t } from "../../i18n"
@@ -7,6 +7,7 @@ import { navigate } from "../../lib/router"
 import { phoneTrouble } from "../apps-model"
 import { phonePath } from "../phone-view"
 import { ErrorLine } from "../../lib/act"
+import { ItemHead } from "../../shell/item-head"
 import { PhoneNotice } from "../apps/parts"
 
 export interface PhoneProps {
@@ -34,13 +35,12 @@ export function PhoneHead({
   above?: { label: string; href: string }
 }) {
   return (
-    <AppHeader
-      {...kitProps.appHeader}
+    <ItemHead
       title={title}
       subtitle={subtitle}
       actions={actions}
-      back={{ always: true, onClick: () => navigate(above?.href ?? phonePath()) }}
-      labels={{ ...kitProps.appHeader.labels, back: above?.label ?? t("apps.phone.toPhone") }}
+      onBack={() => navigate(above?.href ?? phonePath())}
+      backLabel={above?.label ?? t("apps.phone.toPhone")}
     />
   )
 }

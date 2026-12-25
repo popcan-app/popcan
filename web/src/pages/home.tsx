@@ -625,7 +625,7 @@ export default function HomePage({ match }: RouteProps) {
 
   return (
     <PageShell section="home">
-      <div className="mx-auto grid w-full max-w-225 min-w-0 gap-5 px-4 pt-5 pb-10 md:px-5 md:pt-10">
+      <div className="mx-auto grid w-full max-w-225 min-w-0 gap-7 px-4 pt-6 pb-14 md:px-6 md:pt-10">
         <div className="grid min-w-0 gap-4">
           <p className="text-2xl font-medium tracking-tight [overflow-wrap:anywhere] md:text-3xl" dir="auto">
             {greeting(now, settingMap(settings.data).get("server.ownerName")?.value)}
@@ -639,7 +639,7 @@ export default function HomePage({ match }: RouteProps) {
         <NeedsYou device={device} setup={setup} />
         <section aria-labelledby="home-widgets" className="grid min-w-0 gap-2">
           <div className="flex min-h-7 min-w-0 flex-wrap items-center justify-between gap-2">
-            <h2 id="home-widgets" className="text-sm font-medium">
+            <h2 id="home-widgets" className="text-title font-medium tracking-tight">
               {t("overview.widgets.title")}
             </h2>
             <span className="-me-2 flex min-w-0 flex-wrap items-center gap-1">

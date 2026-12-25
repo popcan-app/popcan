@@ -32,6 +32,7 @@ export interface Inside {
   onBack: () => void
   backLabel?: string
   menu?: readonly MoreMenuItem[]
+  leading?: ReactNode
 }
 
 export interface PageShellProps {

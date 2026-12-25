@@ -4,8 +4,10 @@ import { t } from "../i18n"
 import { followLink, navigate, useLocation } from "../lib/router"
 import { useQuery } from "../lib/use-query"
 import { APPS_EVENTS_PATH, useServerEvents } from "../lib/widget-events"
+import { ItemPlaceProvider, useItemPlace } from "../shell/item-head"
 import { PageShell } from "../shell/page-shell"
 import { allRows, appPath, LIST_PATH, listPath, viewOf, type AppsView, type Filter } from "./apps-model"
+import { AddMenu } from "./apps/add"
 import { AppsList } from "./apps/list"
 import type { Draft } from "./apps/now"
 import { StorePage } from "./apps/store"
@@ -75,6 +77,8 @@ function AppsPanel({
   const rows = useMemo(() => (data ? allRows(data) : []), [data])
   const place = placeOf(view)
   const root = usePlace(place, view)
+  const item = useItemPlace()
+  const [added, setAdded] = useState(0)
   const shown = view.kind === "list" ? view : viewOf(list)
   const [listed, setListed] = useState(view.kind === "list")
   if (view.kind === "list" && !listed) setListed(true)
@@ -113,6 +117,8 @@ function AppsPanel({
   return (
     <PageShell
       section="apps"
+      inside={item.inside}
+      actions={view.kind === "list" ? <AddMenu onSourceAdded={() => setAdded((n) => n + 1)} /> : undefined}
       status={data ? t("apps.page.status", { apps: data.apps.length, updates: data.updates }) : undefined}
     >
       <div
@@ -134,10 +140,11 @@ function AppsPanel({
               filter={filter}
               onFilter={onFilter}
               reload={overview.reload}
+              added={added}
             />
           </div>
         ) : null}
-        {detail}
+        <ItemPlaceProvider value={item.place}>{detail}</ItemPlaceProvider>
       </div>
     </PageShell>
   )

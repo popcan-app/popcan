@@ -1,12 +1,15 @@
-import { Button, Callout, StatusDot, type Status } from "@popcan/ui"
+import { Button, Callout, MoreMenu, StatusDot, type Status } from "@popcan/ui"
 import { Power, RotateCw } from "lucide-react"
 import { useState } from "react"
+import { createPortal } from "react-dom"
 import { deviceFault, deviceRestart, deviceStart, deviceStop } from "../../api/api.gen"
 import { t } from "../../i18n"
+import { kitProps } from "../../i18n/kit.gen"
 import { ErrorLine, useAct } from "../../lib/act"
 import { when } from "../../lib/format"
 import { useNow } from "../../lib/use-now"
 import { useQuery } from "../../lib/use-query"
+import { useLineEnd } from "../../shell/item-head"
 import { faultText, hasFault, needsStart, phoneLine, phoneTrouble, troubleText, type PhoneTrouble } from "../apps-model"
 import { Confirm, WorkNote, type PhoneProps } from "./parts"
 
@@ -31,6 +34,7 @@ const DOTS: Record<PhoneTrouble, Status> = {
 /** Whether the phone is on, what is wrong with it, and the ways to change that. */
 export function PhonePower({ device, overview, reload }: Pick<PhoneProps, "device" | "overview" | "reload">) {
   const now = useNow(60_000)
+  const end = useLineEnd()
   const [asked, setAsked] = useState<Ask>()
   const { busy, error, act } = useAct(reload)
   const trouble = phoneTrouble(overview.phone)
@@ -50,40 +54,44 @@ export function PhonePower({ device, overview, reload }: Pick<PhoneProps, "devic
   }
   return (
     <div className="grid min-w-0 gap-3">
-      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-        <p className="flex min-w-0 flex-1 basis-52 items-center gap-2 text-sm text-muted-foreground">
-          <StatusDot status={trouble ? DOTS[trouble] : "ok"} label={null} />
-          <span className="min-w-0 [overflow-wrap:anywhere]">
-            {trouble === "off" && device.offSince
-              ? t("apps.phone.offSince", { time: when(device.offSince, now) })
-              : phoneLine(overview.phone)}
-          </span>
-        </p>
-        <span className="flex flex-wrap gap-1.5">
-          {on ? (
-            <>
-              <Button
-                variant="ghost"
-                className="bg-hover"
-                loading={busy === "restart"}
-                disabled={working}
-                onClick={() => setAsked("restart")}
-              >
-                <RotateCw aria-hidden />
-                {t("common.action.restart")}
-              </Button>
-              <Button
-                variant="ghost"
-                className="bg-hover"
-                loading={busy === "stop"}
-                disabled={working}
-                onClick={() => setAsked("stop")}
-              >
-                <Power aria-hidden />
-                {t("apps.phone.stop.action")}
-              </Button>
-            </>
-          ) : needsStart(trouble) ? (
+      {end
+        ? createPortal(
+            on ? (
+              <MoreMenu
+                label={kitProps.pageHeader.moreLabel}
+                size="md"
+                items={[
+                  {
+                    id: "restart",
+                    label: t("common.action.restart"),
+                    icon: <RotateCw aria-hidden />,
+                    disabled: working,
+                    onSelect: () => setAsked("restart"),
+                  },
+                  {
+                    id: "stop",
+                    label: t("apps.phone.stop.action"),
+                    icon: <Power aria-hidden />,
+                    disabled: working,
+                    onSelect: () => setAsked("stop"),
+                  },
+                ]}
+              />
+            ) : null,
+            end,
+          )
+        : null}
+      {trouble || !on ? (
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+          <p className="flex min-w-0 flex-1 basis-52 items-center gap-2 text-sm text-muted-foreground">
+            <StatusDot status={trouble ? DOTS[trouble] : "ok"} label={null} />
+            <span className="min-w-0 [overflow-wrap:anywhere]">
+              {trouble === "off" && device.offSince
+                ? t("apps.phone.offSince", { time: when(device.offSince, now) })
+                : phoneLine(overview.phone)}
+            </span>
+          </p>
+          {!on && needsStart(trouble) ? (
             <Button
               variant="neutral"
               loading={busy === "start"}
@@ -94,8 +102,8 @@ export function PhonePower({ device, overview, reload }: Pick<PhoneProps, "devic
               {t(failed ? "common.action.retry" : "apps.phone.turnOn")}
             </Button>
           ) : null}
-        </span>
-      </div>
+        </div>
+      ) : null}
       {trouble && !device.work ? (
         <Callout
           tone={failed ? "danger" : "neutral"}

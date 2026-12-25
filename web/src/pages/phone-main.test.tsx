@@ -58,14 +58,11 @@ const button = (html: string, text: string) => new RegExp(`<button(?:(?!</button
 
 test("a phone that is on lists its screens and shows the owner's own one", () => {
   const html = draw(<Main {...props()} display={undefined} />)
-  expect(html).toContain("On, 50 B of 100 B used")
   for (const text of ["Screens", "Your screen", "Order the basket", "Needs you", "Setup", "Large view, apps and web"])
     expect(html).toContain(text)
   expect(html).toContain('aria-label="Your screen, phone screen"')
   expect(html).not.toContain("Open task")
   expect(html).not.toContain('data-slot="screen-preview-request"><')
-  expect(button(html, "Restart")).not.toContain('disabled=""')
-  expect(button(html, "Turn off")).not.toContain('disabled=""')
 })
 
 test("the address chooses the screen of a task, with its question and the way to the task", () => {
@@ -100,13 +97,12 @@ test("a phone that is off offers to turn it on, says since when, and keeps the s
   expect(html).toContain('data-slot="setup-list"')
 })
 
-test("a phone that starts shows it on its screen and can still be turned off", () => {
+test("a phone that starts shows it on its screen", () => {
   const html = draw(
     <Main {...props({ state: "starting", connected: false }, { state: "starting" })} display={undefined} />,
   )
   expect(html).toContain("The phone is starting")
   expect(html).toContain('data-slot="screen-preview"')
-  expect(button(html, "Turn off")).toBeDefined()
   expect(button(html, "Turn on")).toBeUndefined()
 })
 
@@ -119,12 +115,10 @@ test("a phone that keeps stopping says so as an alert and can be tried again", (
   expect(button(html, "Try again")).toBeDefined()
 })
 
-test("nothing can be pressed while a copy is saved", () => {
+test("a phone that is off for a copy says so", () => {
   const work = { kind: "copy", since: 1 } as unknown as Device["work"]
   const html = draw(<Main {...props({ work })} display={undefined} />)
   expect(html).toContain("The phone is off while this runs")
-  expect(button(html, "Restart")).toContain('disabled=""')
-  expect(button(html, "Turn off")).toContain('disabled=""')
 })
 
 test("the software, the live picture, the details, the camera and the place have pages of their own", () => {

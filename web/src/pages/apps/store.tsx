@@ -1,5 +1,4 @@
 import {
-  AppHeader,
   Button,
   Callout,
   Empty,
@@ -41,6 +40,7 @@ import { pollWhileShown } from "../../lib/page-visible"
 import { navigate } from "../../lib/router"
 import { useNow } from "../../lib/use-now"
 import { useQuery } from "../../lib/use-query"
+import { ItemHead } from "../../shell/item-head"
 import { askedGroups, canCancel, errorText, isGone, LIST_PATH, phoneTrouble, troubleText } from "../apps-model"
 import {
   dataRows,
@@ -388,12 +388,7 @@ export function StorePage({
   }
   return (
     <>
-      <AppHeader
-        {...kitProps.appHeader}
-        title={name}
-        back={{ always: true, onClick: onBack }}
-        labels={{ ...kitProps.appHeader.labels, back: backLabel }}
-      />
+      <ItemHead title={name} onBack={onBack} backLabel={backLabel} />
       <div className="min-w-0" onErrorCapture={onLost}>
         <Page>{body}</Page>
       </div>
