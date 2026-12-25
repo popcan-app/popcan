@@ -1,9 +1,28 @@
-import { Button, DiffView, InspectorGroup, LoadError, RunTimeline, Sheet, SheetContent, Tag } from "@popcan/ui"
+import {
+  Button,
+  DataTable,
+  DiffView,
+  InspectorGroup,
+  LoadError,
+  RunTimeline,
+  Sheet,
+  SheetContent,
+  Tag,
+  type DataTableColumn,
+} from "@popcan/ui"
 import { TriangleAlert, Wrench } from "lucide-react"
 import { useState } from "react"
-import { repairsList, runsRepair, tracesGet, type SkillRun, type TraceRecord } from "../api/api.gen"
+import {
+  repairsList,
+  repairsReport,
+  runsRepair,
+  tracesGet,
+  type SkillRun,
+  type SkillWeek,
+  type TraceRecord,
+} from "../api/api.gen"
 import { keepDiffMode, readDiffMode } from "../cards/diff-mode"
-import { t } from "../i18n"
+import { t, type MessageKey } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { useQuery } from "../lib/use-query"
 import { healthOf, patchLines, traceSteps } from "./automation-model"
@@ -82,9 +101,72 @@ export function RepairButton({ run, onStarted }: { run: SkillRun; onStarted: () 
   )
 }
 
+type Count = Exclude<keyof SkillWeek, "week" | "skill">
+
+const counts: readonly [Count, MessageKey][] = [
+  ["runs", "skillsp.report.column.runs"],
+  ["breaks", "skillsp.report.column.breaks"],
+  ["inFront", "skillsp.report.column.inFront"],
+  ["repairs", "skillsp.report.column.repairs"],
+  ["held", "skillsp.report.column.held"],
+  ["cameBack", "skillsp.report.column.cameBack"],
+  ["tokensPerRepair", "skillsp.report.column.tokens"],
+]
+
+const reportColumns = (): DataTableColumn<SkillWeek>[] => [
+  {
+    id: "week",
+    header: t("skillsp.report.column.week"),
+    cell: (row) => <span className="tabular-nums whitespace-nowrap">{row.week}</span>,
+  },
+  { id: "skill", header: t("skillsp.report.column.skill"), mono: true, cell: (row) => row.skill },
+  ...counts.map(([id, header]): DataTableColumn<SkillWeek> => ({
+    id,
+    header: t(header),
+    align: "end",
+    cell: (row) => <span className="tabular-nums">{row[id].toLocaleString()}</span>,
+  })),
+]
+
+export function ReportTable({ rows, loading }: { rows: readonly SkillWeek[]; loading?: boolean }) {
+  return (
+    <DataTable<SkillWeek>
+      {...kitProps.dataTable}
+      label={t("skillsp.report.title")}
+      columns={reportColumns()}
+      rows={rows}
+      getRowId={(row) => `${row.week}/${row.skill}`}
+      density="compact"
+      layout="table"
+      loading={loading}
+      empty={t("skillsp.report.empty")}
+    />
+  )
+}
+
+function ReportSheet({ onClose }: { onClose: () => void }) {
+  const q = useQuery("repairs-report", () => repairsReport())
+  return (
+    <Sheet open onOpenChange={(o) => !o && onClose()}>
+      <SheetContent
+        {...kitProps.sheetContent}
+        title={t("skillsp.report.title")}
+        description={t("skillsp.report.description")}
+      >
+        {q.error && !q.data ? (
+          <LoadError {...kitProps.loadError} title={t("skillsp.report.failed")} onRetry={q.reload} />
+        ) : (
+          <ReportTable rows={q.data ?? []} loading={q.loading && !q.data} />
+        )}
+      </SheetContent>
+    </Sheet>
+  )
+}
+
 export function SkillHealth({ slug, runs }: { slug: string; runs: readonly SkillRun[] }) {
   const repairs = useQuery(`skill-repairs:${slug}`, () => repairsList({ skill: slug }), 10_000)
   const h = healthOf(runs, repairs.data ?? [])
+  const [report, setReport] = useState(false)
   return (
     <InspectorGroup title={t("skillsp.repair.title")}>
       <div className="grid min-w-0 gap-1.5 text-sm">
@@ -103,6 +185,10 @@ export function SkillHealth({ slug, runs }: { slug: string; runs: readonly Skill
             <span className="min-w-0 truncate font-mono text-2xs text-muted-foreground">{h.repair.ref}</span>
           </p>
         )}
+        <Button size="sm" variant="ghost" className="justify-self-start" onClick={() => setReport(true)}>
+          {t("skillsp.report.open")}
+        </Button>
+        {report && <ReportSheet onClose={() => setReport(false)} />}
       </div>
     </InspectorGroup>
   )
