@@ -423,14 +423,16 @@ func TestAMailHookKeepsToWhatSkillsMayRead(t *testing.T) {
 	if err := e.a.Settings.Set(ctx, mail.KeyAgentRead, mail.ReadAll); err != nil {
 		t.Fatal(err)
 	}
+	release := e.a.Upkeep.Hold()
 	e.letter("p2", "Ann <ann@example.org>", "Dinner", "Dinner at eight?")
-	if got := e.taken(task.ID); len(got) != 1 {
+	if got := e.taken(task.ID); len(got) != 1 || got[0] != "queued" {
 		t.Fatalf("%v", got)
 	}
 	if err := e.a.Settings.Set(ctx, mail.KeyAgentRead, mail.ReadNothing); err != nil {
 		t.Fatal(err)
 	}
-	e.until("the event is let go", func() bool { got := e.taken(task.ID); return got[0] != "queued" })
+	release()
+	e.a.Agents.Tasks.Pump(ctx)
 	if got := e.taken(task.ID); got[0] != "dropped" {
 		t.Fatalf("the owner closed the mailbox and the letter went out: %v", got)
 	}

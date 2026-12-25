@@ -37,6 +37,19 @@ func (b bench) idle(t *testing.T) {
 	}
 }
 
+// refused waits until the host noted that a sign-in failed, which is a moment after its container ended.
+func (b bench) refused(t *testing.T) {
+	t.Helper()
+	b.idle(t)
+	var st host.Status
+	for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+		if st = b.h.Status(t.Context(), fake.ID); st.SignInFailed && st.State == host.StateSignIn {
+			return
+		}
+	}
+	t.Fatal(st)
+}
+
 func TestSignIn(t *testing.T) {
 	var log safeBuffer
 	b := signedOut(t, func(o *host.Options) {
@@ -160,10 +173,7 @@ func TestSignInWithACodeForThePage(t *testing.T) {
 		t.Fatal("it took a code it did not ask for:", err)
 	}
 	approve <- false
-	b.idle(t)
-	if st := b.h.Status(ctx, fake.ID); !st.SignInFailed || st.State != host.StateSignIn {
-		t.Fatal(st)
-	}
+	b.refused(t)
 	if _, err := b.h.StartSignIn(ctx, fake.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -282,10 +292,7 @@ func TestAFailedSignInIsForgotten(t *testing.T) {
 			t.Fatal(err)
 		}
 		approve <- false
-		b.idle(t)
-		if st := b.h.Status(ctx, fake.ID); !st.SignInFailed {
-			t.Fatal(st)
-		}
+		b.refused(t)
 	}
 	t.Run("when the agent is set up again", func(t *testing.T) {
 		b, approve := device(t)
