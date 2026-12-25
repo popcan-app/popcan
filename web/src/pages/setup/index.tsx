@@ -230,6 +230,8 @@ function DeadLink({
 }
 
 const CAN_WAIT: ReadonlySet<StepId> = new Set(["access", "services", "agent", "allow"])
+/** Steps with fields, where Enter goes on. */
+const TYPED: ReadonlySet<StepId> = new Set(["you", "agent"])
 const BACK: Partial<Record<StepId, StepId>> = {
   services: "access",
   agent: "services",
@@ -253,6 +255,7 @@ export default function SetupPage({ session, onSession }: { session: StateOutBod
   const [theme, setTheme] = useState<Theme>(shownTheme)
   const [startTheme] = useState(theme)
   const opener = useRef<HTMLElement | null>(null)
+  const main = useRef<HTMLButtonElement>(null)
   const running = useRef(false)
 
   const data = useQuery(`setup:data:${owner}`, () => (owner ? load() : Promise.resolve(undefined)))
@@ -373,7 +376,13 @@ export default function SetupPage({ session, onSession }: { session: StateOutBod
       await leave("access")
     },
     async services(answers) {
-      await agreementsDecide({ choices: services.map((v) => choiceOf(v, answers.services[v.service])) })
+      try {
+        await agreementsDecide({ choices: services.map((v) => choiceOf(v, answers.services[v.service])) })
+      } catch (e) {
+        if (!(e instanceof ApiError) || e.status !== 409) throw e
+        data.reload()
+        throw new Error(t("agreements.error.changed"), { cause: e })
+      }
       data.reload()
       if (phone?.off !== false || isStuck(view)) await startPhone()
       await leave("services")
@@ -436,6 +445,7 @@ export default function SetupPage({ session, onSession }: { session: StateOutBod
   }
   const forward = (answers: Draft) => {
     const job = finish[step]
+    opener.current = null
     if (job) run(() => job(answers))
   }
 
@@ -490,7 +500,7 @@ export default function SetupPage({ session, onSession }: { session: StateOutBod
     if (step === "services" && isStale(services)) return window.location.reload()
     const texts = waiting(d)
     if (texts.length === 0) return forward(d)
-    opener.current = null
+    opener.current = main.current
     setChain(texts.length > 1 ? t("agreements.changed.part", { at: 1, of: texts.length }) : "")
     return setTopic(texts[0])
   }
@@ -660,7 +670,7 @@ export default function SetupPage({ session, onSession }: { session: StateOutBod
           </>
         }
         description={text || undefined}
-        brand={back ? undefined : <PopcanLogo size={24} decorative />}
+        brand={<PopcanLogo size={24} decorative />}
         onBack={back ? () => go(back) : undefined}
         progress={<Progress step={step} progress={progress} />}
         end={
@@ -679,7 +689,14 @@ export default function SetupPage({ session, onSession }: { session: StateOutBod
             <p role="alert" className="basis-full text-base text-danger empty:hidden [overflow-wrap:anywhere]">
               {error?.at === "foot" ? error.text : null}
             </p>
-            <Button variant="neutral" loading={busy} disabled={!ready} className={MAIN} onClick={next}>
+            <Button
+              ref={main}
+              variant="neutral"
+              loading={busy}
+              disabled={!ready}
+              className={MAIN}
+              {...(TYPED.has(step) ? { type: "submit", form: "setup-form" } : { onClick: next })}
+            >
               {label()}
             </Button>
             {step === "welcome" && fit?.ok === false ? (
@@ -705,12 +722,24 @@ export default function SetupPage({ session, onSession }: { session: StateOutBod
           </>
         }
       >
-        {ready ? (
-          body()
-        ) : (
+        {!ready ? (
           <p role="status" className="text-base text-muted-foreground">
             {data.error ? errorText(data.error) : t("app.loading")}
           </p>
+        ) : TYPED.has(step) ? (
+          <form
+            id="setup-form"
+            noValidate
+            className="grid min-w-0 gap-7 max-lg:gap-5"
+            onSubmit={(e) => {
+              e.preventDefault()
+              next()
+            }}
+          >
+            {body()}
+          </form>
+        ) : (
+          body()
         )}
         {!ready && data.error ? (
           <Button className="justify-self-start" onClick={data.reload}>

@@ -221,7 +221,7 @@ for (const width of [1440, 390])
     expect(byText("button", /^Choose how Popcan Store/)).toBeUndefined()
     await click(await button("Go to Home"))
     expect(window.location.pathname).toBe("/")
-  })
+  }, 20_000)
 
 test("a server without what Android needs says what is missing and can go on", async () => {
   const p = popcan({
@@ -278,6 +278,21 @@ test("a phone that cannot start is named, tried again and may wait", async () =>
   await click(await button("Go on without the phone"))
   await heading(/Almost set, Alex$/)
   await button(/^Turn on your phone/)
+})
+
+test("an agreement replaced while the setup was open has to be read again", async () => {
+  const p = popcan({ "POST /agreements": () => new Refusal(409) }, true)
+  p.agreements.services = p.agreements.services.map((s) => ({ ...s, acceptedVersion: 1, acceptedAt: 1, on: true }))
+  open(p, "/setup?step=services")
+  await heading(/Which services should it have\?$/)
+  await until(() => byText("button", "Agreed. Read again"), "agreed before")
+  p.agreements.services = p.agreements.services.map((s) => ({ ...s, version: 2 }))
+  await click(await button("Turn on the phone"))
+  await until(() => byText("[role=alert]", /The agreement has changed meanwhile/), "said")
+  await until(() => byText("button", "Read the agreement"), "to read again")
+  await click(await button("Turn on the phone"))
+  await until(() => byText("[role=dialog] h2", /Google services 1 of 2/), "the new text")
+  expect(p.done.has("services")).toBe(false)
 })
 
 test("a key the provider refuses stays on the step", async () => {

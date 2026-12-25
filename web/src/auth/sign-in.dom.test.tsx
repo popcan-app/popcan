@@ -114,7 +114,7 @@ test("an open text is held when the sign-in ends and comes back", async () => {
   }
   app = mount(<Field />)
   await type("[name=talk]", "half a message")
-  expect(kept.hasOpenText()).toBe(true)
+  await until(kept.hasOpenText, "the text is noted")
   kept.holdOpenText()
   app.unmount()
   app = mount(<SignIn passkeys={0} ended kept={kept.hasKeptText()} onDone={() => undefined} />)
@@ -123,7 +123,7 @@ test("an open text is held when the sign-in ends and comes back", async () => {
   app.unmount()
   app = mount(<Field />)
   await until(() => document.querySelector<HTMLInputElement>("[name=talk]")?.value === "half a message", "the text")
-  expect(kept.hasKeptText()).toBe(false)
+  await until(() => !kept.hasKeptText(), "the text is given back once")
 })
 
 test("a sign-in that cannot get longer offers to sign in again", async () => {
