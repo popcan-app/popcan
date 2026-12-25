@@ -24,9 +24,9 @@ type door struct {
 	h http.Handler
 }
 
-func openDoor(t *testing.T) *door {
+func openDoor(t *testing.T, opts ...Option) *door {
 	t.Helper()
-	a, err := Build(t.Context(), config.Config{DataDir: t.TempDir(), Listen: ":0"}, ":memory:", store.NopLogger())
+	a, err := Build(t.Context(), config.Config{DataDir: t.TempDir(), Listen: ":0"}, ":memory:", store.NopLogger(), opts...)
 	if err != nil {
 		t.Fatal(err)
 	}

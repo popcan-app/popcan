@@ -16,9 +16,9 @@ func (a *App) serverAppsOn(ctx context.Context) bool {
 	return a.Settings.Get(ctx, serverapps.Setting) == "true"
 }
 
-// newDoor is the port for the pages of server apps (serverSide.door); serveApps opens it while the part is on.
+// newDoor is the port for the pages of server apps (serverSide.door); serveServerSide opens it while the part is on.
 func (a *App) newDoor(dialer appdoor.Dialer) *appdoor.Door {
-	here, panelHere := &pagesHere{file: a.here.file}, &pagesHere{file: a.here.file}
+	here, panelHere := &pagesHere{}, &pagesHere{}
 	panel := func(ctx context.Context) string {
 		if set := a.origin(ctx); set != "" {
 			return set
@@ -56,49 +56,6 @@ func (a *App) doorName(ctx context.Context, name string) bool {
 // AppsHandler serves the port for server apps, which knows none of the panel's routes and not its session.
 func (a *App) AppsHandler() http.Handler {
 	return api.Forwarded(a.proxies(), func(context.Context) string { return "" }, a.theDoor())
-}
-
-// serveApps keeps the port open while server apps are on.
-func (a *App) serveApps(ctx context.Context) {
-	if a.theDoor() == nil {
-		return
-	}
-	turned := make(chan struct{}, 1)
-	a.Settings.Subscribe(func(key, _ string) {
-		if key == serverapps.Setting {
-			select {
-			case turned <- struct{}{}:
-			default:
-			}
-		}
-	})
-	var stop context.CancelFunc
-	var ended chan struct{}
-	for {
-		switch on := a.serverAppsOn(ctx); {
-		case on && stop == nil:
-			var open context.Context
-			open, stop = context.WithCancel(ctx) //nolint:gosec // called below, when the part is turned off or the server ends
-			ended = make(chan struct{})
-			go func() {
-				defer close(ended)
-				a.openAppsPort(open)
-			}()
-		case !on && stop != nil:
-			stop()
-			<-ended
-			stop = nil
-		}
-		select {
-		case <-ctx.Done():
-			if stop != nil {
-				stop()
-				<-ended
-			}
-			return
-		case <-turned:
-		}
-	}
 }
 
 func (a *App) openAppsPort(ctx context.Context) {

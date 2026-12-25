@@ -47,6 +47,75 @@ func (q *Queries) ServerAppDelete(ctx context.Context, id string) (int64, error)
 	return result.RowsAffected()
 }
 
+const serverAppFilesDelete = `-- name: ServerAppFilesDelete :exec
+DELETE FROM server_app_files WHERE app = ?
+`
+
+func (q *Queries) ServerAppFilesDelete(ctx context.Context, app string) error {
+	_, err := q.db.ExecContext(ctx, serverAppFilesDelete, app)
+	return err
+}
+
+const serverAppFilesGet = `-- name: ServerAppFilesGet :one
+SELECT files FROM server_app_files WHERE app = ? AND tree = ?
+`
+
+type ServerAppFilesGetParams struct {
+	App  string
+	Tree string
+}
+
+func (q *Queries) ServerAppFilesGet(ctx context.Context, arg ServerAppFilesGetParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, serverAppFilesGet, arg.App, arg.Tree)
+	var files string
+	err := row.Scan(&files)
+	return files, err
+}
+
+const serverAppFilesNewest = `-- name: ServerAppFilesNewest :one
+SELECT files FROM server_app_files WHERE app = ? ORDER BY id DESC LIMIT 1
+`
+
+func (q *Queries) ServerAppFilesNewest(ctx context.Context, app string) (string, error) {
+	row := q.db.QueryRowContext(ctx, serverAppFilesNewest, app)
+	var files string
+	err := row.Scan(&files)
+	return files, err
+}
+
+const serverAppFilesPrune = `-- name: ServerAppFilesPrune :execrows
+DELETE FROM server_app_files WHERE server_app_files.app = ?1 AND server_app_files.tree != ?2
+AND server_app_files.tree NOT IN (SELECT p.tree FROM server_app_plans p WHERE p.app = server_app_files.app)
+`
+
+type ServerAppFilesPruneParams struct {
+	App    string
+	Newest string
+}
+
+func (q *Queries) ServerAppFilesPrune(ctx context.Context, arg ServerAppFilesPruneParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, serverAppFilesPrune, arg.App, arg.Newest)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const serverAppFilesPut = `-- name: ServerAppFilesPut :exec
+INSERT OR REPLACE INTO server_app_files (app, tree, files) VALUES (?, ?, ?)
+`
+
+type ServerAppFilesPutParams struct {
+	App   string
+	Tree  string
+	Files string
+}
+
+func (q *Queries) ServerAppFilesPut(ctx context.Context, arg ServerAppFilesPutParams) error {
+	_, err := q.db.ExecContext(ctx, serverAppFilesPut, arg.App, arg.Tree, arg.Files)
+	return err
+}
+
 const serverAppGet = `-- name: ServerAppGet :one
 SELECT id, title, machine, placement, "plan", wanted, state, code, since, created_at FROM server_apps WHERE id = ?
 `

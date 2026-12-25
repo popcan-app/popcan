@@ -1,14 +1,27 @@
 package app
 
 import (
+	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/config"
 	appdoor "github.com/popcan-app/popcan/internal/door"
+	"github.com/popcan-app/popcan/internal/door/doortest"
 	"github.com/popcan-app/popcan/internal/inbox"
+	"github.com/popcan-app/popcan/internal/people"
+	"github.com/popcan-app/popcan/internal/people/peopletest"
 	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/serverapps/runtest"
 	"github.com/popcan-app/popcan/internal/serverapps/serverappstest"
@@ -22,68 +35,228 @@ services:
     environment: {KEY: $KEY}
 x-popcan:
   version: 1
-  web: {service: web, port: 80}
+  web: {service: web, port: 80, open: [/feed/]}
   secrets: {KEY: {make: password}}
 `
 
-func TestServerAppsWithTheRealStash(t *testing.T) {
+// TestAServerAppFromItsFileToAVisitor goes the whole way through the server's own ports. Only the engine, the registry
+// and the pipe are made up.
+func TestAServerAppFromItsFileToAVisitor(t *testing.T) {
 	t.Parallel()
-	a, err := Build(t.Context(), config.Config{DataDir: t.TempDir(), Listen: ":0"}, ":memory:", store.NopLogger())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer a.Close()
-	if err := a.Settings.Set(t.Context(), serverapps.Setting, "true"); err != nil {
-		t.Fatal(err)
-	}
+	page := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, "the app\n")
+		if r.URL.Path == "/live" {
+			_ = http.NewResponseController(w).Flush()
+			<-r.Context().Done()
+		}
+	}))
+	defer page.Close()
 	fake := runtest.NewFake(time.Now)
-	m := a.startServerApps(t.Context(), serverAppGround{
-		runtimes: serverappstest.Runtimes{"": fake}, digests: &serverappstest.Digests{}, files: &serverappstest.Files{},
-		address: func(context.Context, string) string { return "https://notes.example.org" },
+	d := openDoor(t, func(a *App) {
+		a.serverSide.ground = &serverAppGround{
+			runtimes: serverappstest.Runtimes{"": fake}, digests: &serverappstest.Digests{}, files: serverapps.StoredFiles{Store: a.Store},
+			dialer: doortest.Dialer{"notes/web:80": strings.TrimPrefix(page.URL, "http://")},
+		}
 	})
-	owner := serverapps.By{Key: "owner", Owner: true}
-	ended := func(j serverapps.ServerJob) {
+	d.at(t, withAppsPort(ports("0.0.0.0:8080", "0.0.0.0:8081"), "0.0.0.0:8085"), "localhost:8080")
+	const panel, at = "http://localhost:8080", "http://notes.apps.localhost:8085"
+	call := func(method, path, body string, who *http.Cookie, want int, into any) *http.Response {
 		t.Helper()
-		for end := time.Now().Add(20 * time.Second); j.Status == serverapps.JobRunning && time.Now().Before(end); time.Sleep(time.Millisecond) {
-			if j, err = m.Job(t.Context(), j.ID); err != nil {
+		var cookies []*http.Cookie
+		if who != nil {
+			cookies = append(cookies, who)
+		}
+		res := d.ask(method, panel+"/api/v1"+path, body, map[string]string{api.CSRFHeader: "1", "Content-Type": "application/json"}, cookies...)
+		b, _ := io.ReadAll(res.Body)
+		if res.StatusCode != want {
+			t.Fatalf("%s %s: %d, want %d: %s", method, path, res.StatusCode, want, b)
+		}
+		if into != nil {
+			if err := json.Unmarshal(b, into); err != nil {
 				t.Fatal(err)
 			}
+		}
+		return res
+	}
+	ended := func(j *serverapps.ServerJob, owner *http.Cookie) {
+		t.Helper()
+		for end := time.Now().Add(30 * time.Second); j.Status == serverapps.JobRunning && time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+			call(http.MethodGet, "/server-jobs/"+j.ID, "", owner, http.StatusOK, j)
 		}
 		if j.Status != serverapps.JobDone {
 			t.Fatalf("%+v", j)
 		}
 	}
-	c, err := m.PutDraft(t.Context(), "notes", serverapps.ServerAppFiles{Compose: notesFile}, owner)
-	if err != nil || c.Plan == nil {
-		t.Fatalf("%+v %v", c, err)
-	}
-	pages := serverAppPages{m}
-	if _, err := pages.Page(t.Context(), "notes"); !errors.Is(err, appdoor.ErrNoApp) {
-		t.Fatalf("a draft has a page: %v", err)
-	}
-	done, err := m.Apply(t.Context(), "notes", serverapps.ServerAppApply{Plan: c.Plan.Hash}, owner)
+	file, err := json.Marshal(serverapps.ServerAppFiles{Compose: notesFile})
 	if err != nil {
 		t.Fatal(err)
 	}
-	ended(*done.Job)
-	key, err := m.ShowSecret(t.Context(), "notes", "KEY")
-	if err != nil || len(key) < 20 {
-		t.Fatalf("no password: %v", err)
+	owner := d.setUp(panel, nil).Cookies()[0]
+	call(http.MethodPut, "/server-apps/notes/draft", string(file), owner, http.StatusConflict, nil)
+	d.turn(t, "true")
+
+	var c serverapps.ServerAppCheck
+	call(http.MethodPut, "/server-apps/notes/draft", string(file), owner, http.StatusOK, &c)
+	if c.Plan == nil || !c.Plan.NeedsMe || len(c.Plan.Wishes) != 1 {
+		t.Fatalf("%+v", c)
 	}
-	if p, err := pages.Page(t.Context(), "notes"); err != nil || p.State != appdoor.Open || p.Web.Port != 80 {
-		t.Fatalf("%+v %v", p, err)
+	call(http.MethodPost, "/server-apps/notes/apply", `{"plan":"`+c.Plan.Hash+`"}`, owner, http.StatusConflict, nil)
+	var done serverapps.ServerAppApplied
+	call(http.MethodPost, "/server-apps/notes/apply", `{"plan":"`+c.Plan.Hash+`","yes":true}`, owner, http.StatusOK, &done)
+	ended(done.Job, owner)
+	var is serverapps.ServerAppDetail
+	call(http.MethodGet, "/server-apps/notes", "", owner, http.StatusOK, &is)
+	if is.State != serverapps.Running || is.Address != at || is.Files.Compose != notesFile {
+		t.Fatalf("%+v", is)
 	}
-	if my, err := pages.ForPeople(t.Context(), []string{"notes", "gone"}); err != nil || len(my) != 1 || !my[0].Works {
-		t.Fatalf("%+v %v", my, err)
+
+	var inv people.PersonInvitation
+	call(http.MethodPost, "/people", `{"name":"Mara","apps":["notes"]}`, owner, http.StatusOK, &inv)
+	var ceremony people.PersonCeremony
+	call(http.MethodPost, "/me/invitation/begin", `{"token":"`+inv.Token+`"}`, nil, http.StatusOK, &ceremony)
+	key := peopletest.NewKey(t)
+	made := key.Make(t, auth.RP{ID: "localhost", Origin: panel}, ceremony.Options)
+	mara := call(http.MethodPost, "/me/invitation/finish", `{"ceremony":"`+ceremony.Ceremony+`","response":`+string(made)+`}`, nil, http.StatusOK, nil).Cookies()[0]
+	call(http.MethodPut, "/people/"+inv.Person.ID+"/logins/notes", `{"login":"mara","password":"hers"}`, owner, http.StatusNoContent, nil)
+	hers := func() []people.MyApp {
+		t.Helper()
+		var out []people.MyApp
+		call(http.MethodGet, "/me/apps", "", mara, http.StatusOK, &out)
+		return out
 	}
-	j, err := m.Remove(t.Context(), "notes", true, owner)
-	if err != nil {
-		t.Fatal(err)
+	if my := hers(); len(my) != 1 || !my[0].Works || !my[0].Login || my[0].Address != at {
+		t.Fatalf("%+v", my)
 	}
-	ended(j)
-	if n := a.Surfaces.Stash.Count(t.Context()); n != 0 {
+
+	port := httptest.NewServer(d.a.AppsHandler())
+	defer port.Close()
+	visit := func(path string, cookies ...*http.Cookie) *http.Response {
+		t.Helper()
+		r, err := http.NewRequestWithContext(t.Context(), http.MethodGet, port.URL+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Host = "notes.apps.localhost:8085"
+		r.Header.Set("Sec-Fetch-Mode", "navigate")
+		for _, c := range cookies {
+			r.AddCookie(c)
+		}
+		res, err := http.DefaultTransport.RoundTrip(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = res.Body.Close() })
+		return res
+	}
+	enter := func(who *http.Cookie, want int) *http.Cookie {
+		t.Helper()
+		res := visit("/live")
+		nonce := res.Cookies()[0]
+		hash, ok := strings.CutPrefix(res.Header.Get("Location"), panel+"/open/notes?n=")
+		if !ok {
+			t.Fatal(res.StatusCode, res.Header)
+		}
+		var to struct{ URL string }
+		call(http.MethodPost, "/door/notes/enter", `{"nonce":"`+hash+`"}`, who, want, &to)
+		if want != http.StatusOK {
+			return nil
+		}
+		res = visit(strings.TrimPrefix(to.URL, at), nonce)
+		for _, c := range res.Cookies() {
+			if c.Name == "popcan_door" {
+				return c
+			}
+		}
+		t.Fatal(res.StatusCode, res.Header)
+		return nil
+	}
+	pass, owners := enter(mara, http.StatusOK), enter(owner, http.StatusOK)
+	live, his := visit("/live", pass), visit("/live", owners)
+	open := bufio.NewReader(live.Body)
+	if line, err := open.ReadString('\n'); line != "the app\n" {
+		t.Fatal(live.StatusCode, line, err)
+	}
+	still := bufio.NewReader(his.Body)
+	if line, err := still.ReadString('\n'); line != "the app\n" {
+		t.Fatal(his.StatusCode, line, err)
+	}
+
+	before := time.Now()
+	call(http.MethodPut, "/people/"+inv.Person.ID+"/apps", `{"apps":[]}`, owner, http.StatusOK, nil)
+	if _, err := open.ReadByte(); err == nil || time.Since(before) > 20*time.Second {
+		t.Fatal("what was open went on after the right was taken away", err)
+	}
+	if res := visit("/", pass); res.StatusCode != http.StatusForbidden {
+		t.Fatal("the app opens without the right", res.StatusCode)
+	}
+	enter(mara, http.StatusForbidden)
+	if my := hers(); len(my) != 0 {
+		t.Fatalf("%+v", my)
+	}
+	if res := visit("/", owners); res.StatusCode != http.StatusOK {
+		t.Fatal("the owner lost the app too", res.StatusCode)
+	}
+
+	var gone serverapps.ServerJob
+	call(http.MethodDelete, "/server-apps/notes?data=true", "", owner, http.StatusOK, &gone)
+	ended(&gone, owner)
+	call(http.MethodGet, "/server-apps/notes", "", owner, http.StatusNotFound, nil)
+	if res := visit("/", owners); res.StatusCode != http.StatusMisdirectedRequest {
+		t.Fatal("a removed app has a name", res.StatusCode)
+	}
+	if _, err := (serverapps.StoredFiles{Store: d.a.Store}).Get(t.Context(), "notes", ""); err == nil {
+		t.Fatal("the files of a removed app are still here")
+	}
+	if n := d.a.Surfaces.Stash.Count(t.Context()); n != 0 {
 		t.Fatalf("%d entries are left in Stash", n)
 	}
+}
+
+func TestTheEngineIsAskedForOnlyWhileServerAppsAreOn(t *testing.T) {
+	t.Parallel()
+	d := openDoor(t)
+	wish := func() string {
+		b, _ := os.ReadFile(filepath.Join(wishesDir(d.a.Config), "apps"))
+		return string(b)
+	}
+	until := func(want string) {
+		t.Helper()
+		for end := time.Now().Add(10 * time.Second); wish() != want; time.Sleep(5 * time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatalf("root is told %q, want %q", wish(), want)
+			}
+		}
+	}
+	e := d.a.serverSide.engine
+	serve := func() (stop func()) {
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan struct{})
+		go func() { defer close(done); e.run(ctx) }()
+		return func() { cancel(); <-done }
+	}
+	stop := serve()
+	stop()
+	if files, _ := os.ReadDir(d.a.Config.DataDir); wish() != "" || e.runtime() != nil {
+		t.Fatal("something is there while the part is off", files)
+	}
+	if _, err := e.Dial(t.Context(), "notes", "web", 80); !errors.Is(err, appdoor.ErrAway) {
+		t.Fatal(err)
+	}
+	stop = serve()
+	d.turn(t, "true")
+	until("on\n")
+	d.turn(t, "false")
+	until("off\n")
+	d.turn(t, "true")
+	until("on\n")
+	stop()
+	if wish() != "on\n" {
+		t.Fatal("the apps stop with the server")
+	}
+	d.turn(t, "false")
+	stop = serve()
+	until("off\n")
+	stop()
 }
 
 func TestTheOwnerHearsAboutServerApps(t *testing.T) {

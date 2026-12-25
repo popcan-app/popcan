@@ -1,13 +1,13 @@
 # serverapps
 
-The apps that run on the owner's server beside the phone (MOD-1): what the API answers (`Service`), what the service stands on, the operations `server-apps-*` and `server-jobs-*`, and `Manager`, the service. The server does not build a `Manager` yet, because nothing gives it a runtime, digests and files. Everything is behind `serverapps.enabled`, which is off; the operations then answer 409 with the code `off`, and so they do while `Register` got no service.
+The apps that run on the owner's server beside the phone (MOD-1): what the API answers (`Service`), what the service stands on, the operations `server-apps-*` and `server-jobs-*`, and `Manager`, the service. `internal/app/serverside.go` builds it. Everything is behind `serverapps.enabled`, which is off; the operations then answer 409 with the code `off`, and so they do while `Register` got no service.
 
 ## What the service stands on
 
 - `Runtimes`: the `run.Runtime` of a machine, `ErrUnavailable` when it is away. Empty is the machine of the server.
 - `secrets.Store`: the Stash. `server_app_secrets` has the ids of the entries and never a value.
-- `Digests`: what a tag means now. A plan is kept with digests, so its hash, which the owner says yes to, names the very images.
-- `Files`: the files of an app with their history.
+- `Digests`: what a tag means now. `Registry` asks the registry, on the internet alone and as nobody. A plan is kept with digests, so its hash, which the owner says yes to, names the very images.
+- `Files`: the files of an app. `StoredFiles` keeps the newest and those of each plan in `server_app_files`.
 - The tables `server_apps`, `server_app_plans`, `server_app_secrets`, `server_app_names`, `server_jobs`.
 
 `serverappstest` has fakes of the first, third and fourth, `runtest.NewFake` is a runtime, `internal/secrets/memory` a Stash.

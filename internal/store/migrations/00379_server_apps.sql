@@ -30,6 +30,14 @@ CREATE TABLE server_app_plans (
   PRIMARY KEY (app, hash)
 );
 
+CREATE TABLE server_app_files (
+  id INTEGER PRIMARY KEY,
+  app TEXT NOT NULL,
+  tree TEXT NOT NULL,
+  files TEXT NOT NULL,
+  UNIQUE (app, tree)
+);
+
 CREATE TABLE server_app_secrets (
   app TEXT NOT NULL REFERENCES server_apps (id),
   name TEXT NOT NULL,

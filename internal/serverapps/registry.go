@@ -1,0 +1,169 @@
+package serverapps
+
+import (
+	"context"
+	"crypto/tls"
+	"encoding/json"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/dialguard"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
+)
+
+const (
+	registryTime = 30 * time.Second
+	maxToken     = 64 << 10
+	manifests    = "application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, " +
+		"application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json"
+)
+
+var (
+	errRegistryAddress = errors.New("serverapps: a registry is on the internet")
+
+	digestForm = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+	challenge  = regexp.MustCompile(`([a-z_]+)="([^"]*)"`)
+)
+
+// Registry asks the registry of an image what its tag means now. It signs in as nobody.
+type Registry struct{ client *http.Client }
+
+var _ Digests = (*Registry)(nil)
+
+// NewRegistry reaches the internet alone: agents name the images.
+func NewRegistry() *Registry {
+	d := &net.Dialer{Timeout: 10 * time.Second, Control: dialguard.Public.Control(errRegistryAddress)}
+	return NewRegistryOver(&http.Transport{
+		DialContext: d.DialContext, TLSHandshakeTimeout: 10 * time.Second, IdleConnTimeout: time.Minute,
+		TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12}, MaxResponseHeaderBytes: 64 << 10, ForceAttemptHTTP2: true,
+	})
+}
+
+func NewRegistryOver(rt http.RoundTripper) *Registry {
+	return &Registry{&http.Client{Timeout: registryTime, Transport: rt, CheckRedirect: func(r *http.Request, via []*http.Request) error {
+		if r.URL.Scheme != "https" || len(via) > 5 {
+			return errRegistryAddress
+		}
+		return nil
+	}}}
+}
+
+func (g *Registry) Digest(ctx context.Context, i spec.Image) (string, error) {
+	if i.Digest != "" {
+		return i.Digest, nil
+	}
+	host, path, ok := strings.Cut(i.Source, "/")
+	if !ok {
+		return "", ErrNotFound
+	}
+	if host == "docker.io" {
+		host = "registry-1.docker.io"
+	}
+	at := (&url.URL{Scheme: "https", Host: host, Path: "/v2/" + path + "/manifests/" + i.Tag}).String()
+	res, err := g.ask(ctx, http.MethodHead, at, "")
+	if err == nil && res.code == http.StatusUnauthorized {
+		var token string
+		if token, err = g.token(ctx, res.head.Get("WWW-Authenticate"), path); err == nil {
+			res, err = g.ask(ctx, http.MethodHead, at, token)
+		}
+	}
+	if err != nil {
+		return "", err
+	}
+	switch res.code {
+	case http.StatusOK:
+	case http.StatusNotFound, http.StatusUnauthorized, http.StatusForbidden:
+		return "", ErrNotFound
+	default:
+		return "", ErrUnavailable
+	}
+	digest := res.head.Get("Docker-Content-Digest")
+	if !digestForm.MatchString(digest) {
+		return "", ErrUnavailable
+	}
+	return digest, nil
+}
+
+type registryAnswer struct {
+	code int
+	head http.Header
+	body []byte
+}
+
+func (g *Registry) ask(ctx context.Context, method, at, token string) (registryAnswer, error) {
+	req, err := http.NewRequestWithContext(ctx, method, at, nil)
+	if err != nil {
+		return registryAnswer{}, ErrNotFound
+	}
+	if method == http.MethodHead {
+		req.Header.Set("Accept", manifests)
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	res, err := g.client.Do(req)
+	if err != nil {
+		if ctx.Err() != nil {
+			return registryAnswer{}, ctx.Err()
+		}
+		return registryAnswer{}, ErrUnavailable
+	}
+	defer func() { _ = res.Body.Close() }()
+	b, err := io.ReadAll(io.LimitReader(res.Body, maxToken))
+	if err != nil {
+		return registryAnswer{}, ErrUnavailable
+	}
+	return registryAnswer{res.StatusCode, res.Header, b}, nil
+}
+
+func (g *Registry) token(ctx context.Context, said, path string) (string, error) {
+	kind, rest, _ := strings.Cut(said, " ")
+	if !strings.EqualFold(kind, "Bearer") {
+		return "", ErrNotFound
+	}
+	p := map[string]string{}
+	for _, m := range challenge.FindAllStringSubmatch(rest, 10) {
+		p[m[1]] = m[2]
+	}
+	at, err := url.Parse(p["realm"])
+	if err != nil || at.Scheme != "https" || at.Host == "" || at.User != nil {
+		return "", ErrUnavailable
+	}
+	q := at.Query()
+	q.Set("scope", "repository:"+path+":pull")
+	if p["service"] != "" {
+		q.Set("service", p["service"])
+	}
+	at.RawQuery = q.Encode()
+	res, err := g.ask(ctx, http.MethodGet, at.String(), "")
+	if err != nil {
+		return "", err
+	}
+	switch res.code {
+	case http.StatusOK:
+	case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound:
+		return "", ErrNotFound
+	default:
+		return "", ErrUnavailable
+	}
+	var got struct {
+		Token  string `json:"token"`
+		Access string `json:"access_token"` //nolint:gosec // a name in the answer of a registry
+	}
+	if json.Unmarshal(res.body, &got) != nil {
+		return "", ErrUnavailable
+	}
+	if got.Token == "" {
+		got.Token = got.Access
+	}
+	if got.Token == "" {
+		return "", ErrUnavailable
+	}
+	return got.Token, nil
+}

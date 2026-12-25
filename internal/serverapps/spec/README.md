@@ -1,6 +1,6 @@
 # spec
 
-What a server app is after its file was read. Later parts see this and never the file. Nothing uses it yet.
+What a server app is after its file was read. Later parts see this and never the file.
 
 - `Plan` holds every value that is needed to run the app, with the defaults written out: services, the order to start them, folders with their owner, configs, secrets as references, the way to the internet, the page, the first login and the copies.
 - `Encode` writes equal plans as equal bytes, `Hash` is the SHA-256 of them. A plan holds no line numbers, so a comment in the file changes nothing. It holds what the file says in clear text, and `stash:<app>/<name>` where a value lies in the Stash.

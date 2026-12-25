@@ -173,7 +173,7 @@ func TestThePortOfAppsIsOpenWhileThePartIsOn(t *testing.T) {
 	}
 	ctx, stop := context.WithCancel(t.Context())
 	done := make(chan struct{})
-	go func() { defer close(done); d.a.serveApps(ctx) }()
+	go func() { defer close(done); d.a.whileServerApps(ctx, d.a.openAppsPort) }()
 	time.Sleep(20 * time.Millisecond)
 	if answers() {
 		t.Fatal("the port is open while the part is off")

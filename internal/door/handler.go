@@ -52,14 +52,36 @@ type Door struct {
 
 	mu   sync.Mutex
 	busy map[string]int
+	// again is closed when what lets connections in may have changed.
+	again chan struct{}
 }
 
 var _ Service = (*Door)(nil)
 
 func New(o Options) *Door {
-	d := &Door{o: o, recheck: recheck, idle: idle, most: MaxPerApp, busy: map[string]int{}}
+	d := &Door{o: o, recheck: recheck, idle: idle, most: MaxPerApp, busy: map[string]int{}, again: make(chan struct{})}
 	d.proxy = d.newProxy()
 	return d
+}
+
+// Works says whether somebody with the right to an app gets to its page now.
+func (d *Door) Works(ctx context.Context, app string) bool {
+	p, err := d.o.Apps.Page(ctx, app)
+	return err == nil && p.State == Open
+}
+
+// Recheck asks at once whether what is open may go on, not only at the next turn.
+func (d *Door) Recheck() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	close(d.again)
+	d.again = make(chan struct{})
+}
+
+func (d *Door) nextRecheck() <-chan struct{} {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.again
 }
 
 // Named says whether a host name is one of an app.
@@ -281,6 +303,7 @@ func (d *Door) still(ctx context.Context, g gate) bool {
 func (d *Door) pass(w http.ResponseWriter, r *http.Request, g gate) {
 	ctx, cut := context.WithCancel(r.Context())
 	defer cut()
+	again := d.nextRecheck()
 	go func() {
 		t := time.NewTicker(d.recheck)
 		defer t.Stop()
@@ -288,11 +311,13 @@ func (d *Door) pass(w http.ResponseWriter, r *http.Request, g gate) {
 			select {
 			case <-ctx.Done():
 				return
+			case <-again:
+				again = d.nextRecheck()
 			case <-t.C:
-				if !d.still(ctx, g) {
-					cut()
-					return
-				}
+			}
+			if !d.still(ctx, g) {
+				cut()
+				return
 			}
 		}
 	}()

@@ -757,6 +757,18 @@ func (r *Runtime) logs(ctx context.Context, container string, v spec.Service, q 
 	return out, nil
 }
 
+// Here says whether the engine may be used now.
+func (r *Runtime) Here() bool { return r.ready() == nil }
+
+// Room is the memory all apps together may take and the free disk, zeros when the engine is away.
+func (r *Runtime) Room(ctx context.Context) (memory, disk int64) {
+	memory, _ = r.memory()
+	if memory > 0 {
+		disk, _, _ = r.disk(ctx)
+	}
+	return memory, disk
+}
+
 // Dump is not here yet: it comes with the copies of apps.
 func (r *Runtime) Dump(ctx context.Context, name string, placement int64, d spec.Database) error {
 	if _, err := r.find(name, placement); err != nil {

@@ -1,6 +1,6 @@
 # compose
 
-A strict reader of compose files for server apps: `Read(files, vars)` answers a `spec.Plan` and what became of the lines that are not simply used. It is pure. Nothing uses it yet.
+A strict reader of compose files for server apps: `Read(files, vars)` answers a `spec.Plan` and what became of the lines that are not simply used. It is pure.
 
 - **Every line is used, dropped with a reason or refused.** A line nobody has decided about is refused as `unknown-line`, so a new feature of compose lets nothing in by itself.
 - One refused line, and the plan is empty. So it is while `spec.Unanswered` names a variable without a value.

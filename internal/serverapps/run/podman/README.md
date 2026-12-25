@@ -1,6 +1,6 @@
 # podman
 
-`run.Runtime` over an engine of its own: a rootless Podman that runs as the user `popcan-apps`, beside the one of the phone. `host/` sets it up; `DefaultRun` and the constants beside it are the places it uses. Behind `serverapps.enabled`: nothing makes a `Runtime` yet.
+`run.Runtime` over an engine of its own: a rootless Podman that runs as the user `popcan-apps`, beside the one of the phone. `host/` sets it up; `DefaultRun` and the constants beside it are the places it uses. Behind `serverapps.enabled`: `internal/app/appsengine.go` makes the `Runtime` when that is on for the first time.
 
 - `New(Config)` asks nothing. `Run(ctx)` has to run as long as the server does: it does what this engine does not. `Said` hears of a reached limit, an app that was given up and a disk that gets full.
 - **The number in `/run/popcan-host/apps`** is what all apps together may take. Root's script writes it when the engine starts and removes it before the engine stops. Without it every call is `ErrUnavailable`, so a stop of the engine is not taken for crashes.

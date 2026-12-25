@@ -39,7 +39,7 @@ func (a *App) addressHere(ctx context.Context, h *pagesHere, name string, listen
 	if h.known || time.Now().Before(h.until) {
 		return h.at
 	}
-	h.at, h.known = a.findHere(context.WithoutCancel(ctx), h.file, name, listen)
+	h.at, h.known = a.findHere(context.WithoutCancel(ctx), a.here.file, name, listen)
 	h.until = time.Now().Add(hereAgain)
 	return h.at
 }

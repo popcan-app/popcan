@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"errors"
-	"slices"
 	"time"
 
 	appdoor "github.com/popcan-app/popcan/internal/door"
@@ -14,20 +13,24 @@ import (
 	"github.com/popcan-app/popcan/internal/textcap"
 )
 
-// serverAppGround is what server apps stand on and the server has only with an engine for them. room and address may be nil.
+// serverAppGround is what server apps stand on. room may be nil.
 type serverAppGround struct {
 	runtimes serverapps.Runtimes
 	digests  serverapps.Digests
 	files    serverapps.Files
 	room     func(ctx context.Context, machine string) serverapps.ServerAppRoom
-	address  func(ctx context.Context, app string) string
+	dialer   appdoor.Dialer
 }
 
 func (a *App) startServerApps(ctx context.Context, g serverAppGround) *serverapps.Manager {
 	m := serverapps.New(serverapps.Options{
-		Store: a.Store, Runtimes: g.runtimes, Digests: g.digests, Files: g.files, Room: g.room, Address: g.address,
+		Store: a.Store, Runtimes: g.runtimes, Digests: g.digests, Files: g.files, Room: g.room,
+		Address: func(ctx context.Context, app string) string {
+			at, _ := a.theDoor().AddressOf(ctx, app)
+			return at
+		},
 		Secrets: stash.New(a.Surfaces.Stash), Shown: stash.NewShown(a.Surfaces.Stash),
-		On:   func(ctx context.Context) bool { return a.Settings.Get(ctx, serverapps.Setting) == "true" },
+		On:   a.serverAppsOn,
 		Zone: func(ctx context.Context) string { return a.Settings.Get(ctx, "server.timeZone") },
 		Hide: a.hideText, Tell: a.tellServerApp, Now: time.Now, Log: a.Log,
 	})
@@ -94,47 +97,10 @@ func serverAppNotice(n serverapps.Notice) (title, body string) {
 	return "", ""
 }
 
-// serverAppPages is what the door and the people have to know of the apps.
-type serverAppPages struct{ apps *serverapps.Manager }
-
-var (
-	_ appdoor.Apps = serverAppPages{}
-	_ people.Apps  = serverAppPages{}
-)
-
-func (s serverAppPages) Page(ctx context.Context, app string) (appdoor.Page, error) {
-	p, err := s.apps.Page(ctx, app)
-	if errors.Is(err, serverapps.ErrNotFound) || err == nil && p.Web == nil {
-		return appdoor.Page{}, appdoor.ErrNoApp
-	}
-	if err != nil {
-		return appdoor.Page{}, err
-	}
-	return appdoor.Page{App: p.App.ID, Title: p.App.Title, Web: *p.Web, State: pageState(p)}, nil
-}
-
-func pageState(p serverapps.PageOf) appdoor.State {
-	if p.Away {
-		return appdoor.Away
-	}
-	if j := p.App.Job; j != nil && j.Status == serverapps.JobRunning {
-		at := func(steps ...serverapps.Step) bool { return slices.Contains(steps, j.Step) }
-		switch {
-		case j.Kind == serverapps.Change && at(serverapps.StepStop, serverapps.StepStart, serverapps.StepSwitch):
-			return appdoor.Updating
-		case j.Kind == serverapps.Start, j.Kind == serverapps.Restart, j.Kind == serverapps.Install && !at(serverapps.StepSweep):
-			return appdoor.Starting
-		case j.Kind == serverapps.Stop, j.Kind == serverapps.Remove:
-			return appdoor.Stopped
-		}
-	}
-	switch p.App.State {
-	case serverapps.Running:
-		return appdoor.Open
-	case serverapps.Failing:
-		return appdoor.Failing
-	}
-	return appdoor.Stopped
+// serverAppPages is what the people have to know of the apps.
+type serverAppPages struct {
+	apps *serverapps.Manager
+	door *appdoor.Door
 }
 
 func (s serverAppPages) ForPeople(ctx context.Context, ids []string) ([]people.MyApp, error) {
@@ -149,7 +115,7 @@ func (s serverAppPages) ForPeople(ctx context.Context, ids []string) ([]people.M
 		}
 		out = append(out, people.MyApp{
 			ID: p.App.ID, Title: p.App.Title, Icon: p.App.Icon, Address: p.App.Address,
-			Works: p.App.Address != "" && pageState(p) == appdoor.Open,
+			Works: p.App.Address != "" && !p.Away && s.door.Works(ctx, id),
 		})
 	}
 	return out, nil

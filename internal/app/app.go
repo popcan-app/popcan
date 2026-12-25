@@ -191,6 +191,9 @@ func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logg
 	a.API.SetLogger(log)
 	a.Auth.OnEnd(func(ctx context.Context) {
 		a.API.Recheck(ctx)
+		if d := a.theDoor(); d != nil {
+			d.Recheck()
+		}
 		a.endAsks(context.WithoutCancel(ctx))
 	})
 	a.background(ctx, func(ctx context.Context) { a.API.Watch(ctx, sessionLook) })
@@ -217,7 +220,7 @@ func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logg
 		a.serverLog.SetHide(a.hideText)
 	}
 	serverlog.Register(a.API, a.serverLog)
-	a.wireServerSide()
+	a.wireServerSide(ctx)
 	a.wireNetApply(ctx)
 	a.startUpkeep(ctx)
 	return a, nil
@@ -273,6 +276,7 @@ func (a *App) Serve(ctx context.Context) error {
 	srv.RegisterOnShutdown(a.Agents.CloseStreams)
 	srv.RegisterOnShutdown(a.Agents.Agent.CloseStreams)
 	srv.RegisterOnShutdown(a.Workspaces.CloseStreams)
+	srv.RegisterOnShutdown(a.serverSide.closeStreams)
 	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", a.Config.Listen)
 	if err != nil {
 		return err
@@ -284,6 +288,7 @@ func (a *App) Serve(ctx context.Context) error {
 	a.background(ctx, func(ctx context.Context) { a.Surfaces.Own.Run(ctx, time.Minute) })
 	a.background(ctx, a.tidyStash)
 	a.background(ctx, a.servePages)
+	a.serveServerSide(ctx)
 	a.background(ctx, a.tunnel.Run)
 	a.background(ctx, func(ctx context.Context) { a.Surfaces.Link.Run(ctx, 6*time.Hour) })
 	errc := make(chan error, 1)

@@ -50,7 +50,7 @@ func (h *Helper) do(ctx context.Context, e *entry, args any) (v any, err error) 
 	case wire.Addresses:
 		return nil, h.look(a)
 	case wire.Wants:
-		return nil, h.want(a)
+		return nil, Wish(h.o.Wishes, a)
 	case wire.Update:
 		return nil, files(h.o.Wishes).put(wishImage, []byte(a.Digest+"\n"))
 	case wire.Leave:
@@ -204,7 +204,8 @@ func (h *Helper) look(a wire.Addresses) error {
 	return h.tunnel.Look(a)
 }
 
-func (h *Helper) want(w wire.Wants) error {
+// Wish writes what root shall do for server apps into dir. The server writes it for its own machine.
+func Wish(dir string, w wire.Wants) error {
 	apps := "off\n"
 	if w.Apps {
 		apps = "on\n"
@@ -213,7 +214,7 @@ func (h *Helper) want(w wire.Wants) error {
 	for _, a := range w.Public {
 		addresses.WriteString(a.Unmap().String() + "\n")
 	}
-	f := files(h.o.Wishes)
+	f := files(dir)
 	if err := f.put(wishAddresses, []byte(addresses.String())); err != nil {
 		return err
 	}
