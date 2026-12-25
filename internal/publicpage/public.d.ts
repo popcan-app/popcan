@@ -69,7 +69,7 @@ declare module "popcan/public" {
     noticeHours?: number
     aheadDays?: number
     perDay?: number
-    /** The owner confirms each booking in the Inbox. true by default. */
+    /** The owner confirms each booking in the Inbox. true by default. false counts only in options written in a const at the top of the page. */
     confirm?: boolean
     /** All-day events, such as birthdays, leave the day open. By default they close it. */
     allDayFree?: boolean

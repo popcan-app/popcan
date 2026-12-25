@@ -350,7 +350,7 @@ func (q *Queries) PublishedScript(ctx context.Context, arg PublishedScriptParams
 }
 
 const publishedServer = `-- name: PublishedServer :one
-SELECT version, server, functions, hosts FROM published_pages WHERE name = ?
+SELECT version, server, functions, hosts, bookings FROM published_pages WHERE name = ?
 `
 
 type PublishedServerRow struct {
@@ -358,6 +358,7 @@ type PublishedServerRow struct {
 	Server    string
 	Functions string
 	Hosts     string
+	Bookings  string
 }
 
 func (q *Queries) PublishedServer(ctx context.Context, name string) (PublishedServerRow, error) {
@@ -368,6 +369,7 @@ func (q *Queries) PublishedServer(ctx context.Context, name string) (PublishedSe
 		&i.Server,
 		&i.Functions,
 		&i.Hosts,
+		&i.Bookings,
 	)
 	return i, err
 }

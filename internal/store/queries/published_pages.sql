@@ -35,7 +35,7 @@ SELECT published_at FROM published_pages WHERE name = ?;
 SELECT script FROM published_pages WHERE name = ? AND version = ?;
 
 -- name: PublishedServer :one
-SELECT version, server, functions, hosts FROM published_pages WHERE name = ?;
+SELECT version, server, functions, hosts, bookings FROM published_pages WHERE name = ?;
 
 -- name: ListPageLinks :many
 SELECT * FROM page_links ORDER BY created_at, id;

@@ -68,7 +68,7 @@ func (s *Service) Program(ctx context.Context, page string) (skills.Program, err
 	if err != nil {
 		return skills.Program{}, ErrStorage
 	}
-	p, err := program(r.Functions, r.Hosts)
+	p, err := program(r.Functions, r.Hosts, r.Bookings)
 	p.Version, p.Source = r.Version, r.Server
 	return p, err
 }
@@ -162,9 +162,9 @@ func answer(w http.ResponseWriter, status int, body json.RawMessage) {
 	_, _ = w.Write(body)
 }
 
-func program(functions, hosts string) (skills.Program, error) {
+func program(functions, hosts, booked string) (skills.Program, error) {
 	var p skills.Program
-	if errors.Join(json.Unmarshal([]byte(functions), &p.Functions), json.Unmarshal([]byte(hosts), &p.Hosts)) != nil {
+	if errors.Join(json.Unmarshal([]byte(functions), &p.Functions), json.Unmarshal([]byte(hosts), &p.Hosts), json.Unmarshal([]byte(booked), &p.Bookings)) != nil {
 		return skills.Program{}, ErrStorage
 	}
 	return p, nil

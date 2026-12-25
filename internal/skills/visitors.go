@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/agentdata"
 	"github.com/popcan-app/popcan/internal/ai"
+	"github.com/popcan-app/popcan/internal/bookings"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/workspace"
 )
@@ -42,6 +44,31 @@ type Program struct {
 	Source    string
 	Functions []scripthost.FnSpec
 	Hosts     []string
+	// Bookings are the options of bookings() in the published version, by the names of their consts.
+	Bookings map[string]json.RawMessage
+}
+
+// stands says whether a booking with these options may go into the calendar without the owner's yes.
+func (p Program) stands(o bookings.Options) bool {
+	for _, raw := range p.Bookings {
+		if seen, err := bookings.ParseOptions(raw); err == nil && reflect.DeepEqual(seen, o) {
+			return true
+		}
+	}
+	return false
+}
+
+// pageCalendar asks the owner about each booking whose options the published version does not name, whatever the code of the page says.
+type pageCalendar struct {
+	Calendar
+	p Program
+}
+
+func (c pageCalendar) Book(ctx context.Context, owner string, o bookings.Options, in bookings.Input) (bookings.Result, error) {
+	if !c.p.stands(o) {
+		o.Confirm = nil
+	}
+	return c.Calendar.Book(ctx, owner, o, in)
 }
 
 // Rights are what each function of the page may do.
@@ -175,7 +202,11 @@ func (s *Service) callVisitor(ctx context.Context, c Caller, slug, name string, 
 		"notify": notifyModule(s.visitorNotify(page), owner.String()),
 		"ai":     s.visitorAI(page, slug).module(),
 	}
-	calendar := calendarModule(s.deps.Calendar, owner.String())
+	cal := s.deps.Calendar
+	if cal != nil {
+		cal = pageCalendar{Calendar: cal, p: p}
+	}
+	calendar := calendarModule(cal, owner.String())
 	mods["calendar"] = scripthost.Module{"free": calendar["free"], "book": calendar["book"]}
 	if s.deps.Data != nil {
 		maps.Copy(mods, dataModules(s.deps.Data, owner, g.Needs))

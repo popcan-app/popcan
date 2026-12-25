@@ -28,22 +28,15 @@ type Desk interface {
 }
 
 // allowed is what the owner accepted for a page, or what a version of it wants.
-type allowed struct {
-	skills.Program
-	bookings map[string]json.RawMessage
-}
+type allowed struct{ skills.Program }
 
 func allowedOf(functions, hosts, booked string) (allowed, error) {
-	p, err := program(functions, hosts)
-	a := allowed{Program: p}
-	if err != nil || json.Unmarshal([]byte(booked), &a.bookings) != nil {
-		return allowed{}, ErrStorage
-	}
-	return a, nil
+	p, err := program(functions, hosts, booked)
+	return allowed{p}, err
 }
 
 func wants(p publicpage.Page) allowed {
-	return allowed{Functions: p.Functions, Hosts: p.Hosts, bookings: p.Bookings}
+	return allowed{skills.Program{Functions: p.Functions, Hosts: p.Hosts, Bookings: p.Bookings}}
 }
 
 // newFunctions are those of now that were not accepted, or may do more than the accepted one of the same name.
@@ -65,8 +58,8 @@ func unasked(raw json.RawMessage) bool {
 
 func (a allowed) unasked() []string {
 	out := []string{}
-	for _, name := range slices.Sorted(maps.Keys(a.bookings)) {
-		if unasked(a.bookings[name]) {
+	for _, name := range slices.Sorted(maps.Keys(a.Bookings)) {
+		if unasked(a.Bookings[name]) {
 			out = append(out, name)
 		}
 	}

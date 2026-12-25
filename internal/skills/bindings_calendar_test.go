@@ -2,6 +2,8 @@ package skills_test
 
 import (
 	"context"
+	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -67,6 +69,49 @@ export const read = fn({ needs: ["calendar.free", "calendar.book"] }, () => cale
 	}
 	if why := skills.NotForVisitors(scripthost.FnSpec{Name: "x", Needs: []string{"calendar.read"}}); !strings.Contains(why, "calendar.read") {
 		t.Error(why)
+	}
+}
+
+// ledger notes which bookings asked for no yes of the owner.
+type ledger struct {
+	diary
+	unasked []string
+}
+
+func (l *ledger) Book(ctx context.Context, owner string, o bookings.Options, in bookings.Input) (bookings.Result, error) {
+	if o.Confirm != nil && !*o.Confirm {
+		l.unasked = append(l.unasked, in.Name)
+	}
+	return l.diary.Book(ctx, owner, o, in)
+}
+
+func TestAPageBooksWithoutAYesOnlyAsTheOwnerSaw(t *testing.T) {
+	t.Parallel()
+	st, err := store.Open(t.Context(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	engine, l := runnertest.New(t), &ledger{}
+	book := func(minutes, name string) string {
+		return `fn({ needs: ["calendar.book"], mutates: true }, () => calendar.book({ zone: "UTC", days: ["mon"], from: "09:00", to: "12:00", minutes: ` + minutes + `, confirm: false }, { start: 60, name: "` + name + `" }))` + "\n"
+	}
+	p := skills.Program{
+		Version: "v1", Source: "import { fn, calendar } from \"popcan\"\nexport const seen = " + book("30", "seen") + "export const other = " + book("60", "other"),
+		Bookings: map[string]json.RawMessage{"talk": json.RawMessage(`{"minutes":30,"zone":"UTC","days":["mon"],"from":"09:00","to":"12:00","confirm":false}`)},
+	}
+	for _, name := range []string{"seen", "other"} {
+		p.Functions = append(p.Functions, scripthost.FnSpec{Name: name, Needs: []string{"calendar.book"}, Mutates: true})
+	}
+	svc := skills.New(skills.MemoryRepo(clock), st.Q, ownEngine{engine, t}, skills.Deps{Calendar: l}, clock)
+	svc.SetVisitors(skills.Visitors{Engine: engine, Program: func(context.Context, string) (skills.Program, error) { return p, nil }})
+	for _, name := range []string{"seen", "other"} {
+		if _, err := svc.Call(t.Context(), visitorOf(&p, "call"), "public/call#"+name, nil, skills.Hooks{}); err != nil {
+			t.Fatal(name, err)
+		}
+	}
+	if len(l.owners) != 2 || !slices.Equal(l.unasked, []string{"seen"}) {
+		t.Fatalf("%v booked, %v without a yes", l.owners, l.unasked)
 	}
 }
 
