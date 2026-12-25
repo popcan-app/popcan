@@ -68,5 +68,8 @@ func (m *Manager) restoreData(ctx context.Context, snap string) error {
 	if err := m.p.RestoreSnapshot(ctx, PhoneID, snap); err != nil {
 		return err
 	}
-	return errors.Join(m.q.SetDeviceCopyPeer(ctx, db.SetDeviceCopyPeerParams{PeerUid: peer, ID: PhoneID}), relist(ctx, m.q))
+	err = errors.Join(m.q.SetDeviceCopyPeer(ctx, db.SetDeviceCopyPeerParams{PeerUid: peer, ID: PhoneID}), relist(ctx, m.q))
+	// A look at the phone that began before the restore may have left a connection with the old uid.
+	m.drop(PhoneID)
+	return err
 }

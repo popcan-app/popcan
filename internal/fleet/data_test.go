@@ -167,6 +167,92 @@ func TestACopyBringsTheNumberOfItsData(t *testing.T) {
 	}
 }
 
+// late gives the manager a connection of a look at the phone that began before the restore.
+type late struct {
+	*fake.Provider
+	look func()
+}
+
+func (p *late) RestoreSnapshot(ctx context.Context, id, snap string) error {
+	p.look()
+	return p.Provider.RestoreSnapshot(ctx, id, snap)
+}
+
+func TestARestoreLeavesNoConnectionWithTheOldNumber(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	e := newEnv(t)
+	e.helperGets(10028)
+	e.comesUp(t, 10028)
+	d, err := e.p.Get(ctx, PhoneID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.m.Stop(ctx); err != nil {
+		t.Fatal(err)
+	}
+	s, err := e.m.CreateSnapshot(ctx, "Mine")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.m.p = &late{Provider: e.p, look: func() { e.m.ensure(ctx, PhoneID, d) }}
+	if err := e.m.RestoreSnapshot(ctx, s.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.m.mu.Lock()
+	defer e.m.mu.Unlock()
+	if len(e.m.conns) != 0 {
+		t.Fatal("a connection from before the restore is still there")
+	}
+}
+
+func TestARestoreFinishedByTheNextServerBringsTheNumber(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	e := newEnv(t)
+	e.helperGets(10028)
+	e.comesUp(t, 10028)
+	if err := e.m.Stop(ctx); err != nil {
+		t.Fatal(err)
+	}
+	s, err := e.m.CreateSnapshot(ctx, "Mine")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.p.Lose(PhoneID, true)
+	e.helperGets(10030)
+	e.comesUp(t, 10030)
+	if err := errors.Join(e.m.Stop(ctx), e.m.write(ctx, chore{Kind: choreRestore, Snapshot: s.ID}), e.p.RestoreSnapshot(ctx, PhoneID, s.ID)); err != nil {
+		t.Fatal(err)
+	}
+	next := New(Options{Provider: e.p, Queries: e.st.Q})
+	t.Cleanup(func() { _ = next.Close() })
+	if err := next.finish(ctx); err != nil || e.pin(t) != 10028 {
+		t.Fatalf("pinned %d: %v", e.pin(t), err)
+	}
+}
+
+type nameless struct{ *fake.Provider }
+
+func (nameless) DataID(context.Context, string) (string, error) { return "", devices.ErrUnavailable }
+
+func TestWithoutTheNameOfTheDataThePinStays(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	e := newEnv(t)
+	e.helperGets(10028)
+	e.comesUp(t, 10028)
+	dialed := false
+	m := New(Options{Provider: nameless{e.p}, Queries: e.st.Q, Dial: func(endpoint, token string) (*sidecar.Client, error) {
+		dialed = true
+		return sidecar.NewClient(endpoint, token, nil)
+	}})
+	t.Cleanup(func() { _ = m.Close() })
+	if err := m.Do(ctx, func(*deviceapi.Client) error { return nil }); !errors.Is(err, ErrNotRunning) || dialed || e.pin(t) != 10028 {
+		t.Fatalf("%v, dialed %v, pinned %d", err, dialed, e.pin(t))
+	}
+}
+
 func TestListsOfOtherDataAreForgotten(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
