@@ -8568,7 +8568,7 @@ export function systemParallel(options?: RequestOptions): Promise<ParallelJobs> 
   return request<ParallelJobs>("GET", `/api/v1/system/parallel`, undefined, undefined, options)
 }
 
-/** Erase every setting, secret and record and start over (owner session signed in recently) */
+/** Erase every setting, secret and record and start over; backups and their keys stay (owner session signed in recently) */
 export function systemReset(body: SystemResetRequest, options?: RequestOptions): Promise<void> {
   return request<void>("POST", `/api/v1/system/reset`, undefined, body, options)
 }

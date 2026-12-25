@@ -134,7 +134,7 @@ func Register(s *api.Server, svc *Service, signIns api.SignIns, window func(cont
 				_, _ = io.CopyN(hc.BodyWriter(), f, size)
 			}}, nil
 		})
-	api.Register(s, op("system-reset", http.MethodPost, "/api/v1/system/reset", "Erase every setting, secret and record and start over (owner session signed in recently)"),
+	api.Register(s, op("system-reset", http.MethodPost, "/api/v1/system/reset", "Erase every setting, secret and record and start over; backups and their keys stay (owner session signed in recently)"),
 		func(ctx context.Context, in *struct {
 			Body struct {
 				Confirm string `json:"confirm" maxLength:"16"`

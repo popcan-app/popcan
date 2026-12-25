@@ -47061,7 +47061,7 @@
             "description": "Error"
           }
         },
-        "summary": "Erase every setting, secret and record and start over (owner session signed in recently)",
+        "summary": "Erase every setting, secret and record and start over; backups and their keys stay (owner session signed in recently)",
         "tags": [
           "Admin"
         ]
