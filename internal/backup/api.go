@@ -41,6 +41,8 @@ func apiErr(err error) error {
 		return huma.Error422UnprocessableEntity("the backup archive is damaged")
 	case errors.Is(err, ErrNewer):
 		return huma.Error422UnprocessableEntity("the backup was made by a newer Popcan")
+	case errors.Is(err, ErrOlder):
+		return huma.Error422UnprocessableEntity("the backup was made by an older Popcan")
 	}
 	return api.Err(err)
 }

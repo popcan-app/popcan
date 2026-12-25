@@ -9,7 +9,6 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"testing/iotest"
@@ -198,8 +197,8 @@ func TestAnArchiveIsNotBelieved(t *testing.T) {
 	if g.Status != "done" || g.Trigger != "manual" || g.Created > c.t.Unix() || strings.Join(g.Parts, ",") != "database" {
 		t.Fatalf("%+v", g)
 	}
-	if len(g.Devices) != 1 || g.Devices[0].Ref != liar+"/phone" || g.Devices[0].Name != "ab" || g.Devices[0].Size != 0 {
-		t.Fatalf("%+v", g.Devices)
+	if _, err := svc.Restore(ctx, liar, RestoreRequest{PhoneOnly: true}); len(g.Devices) != 0 || !errors.Is(err, ErrNotFound) {
+		t.Fatalf("%+v %v", g.Devices, err)
 	}
 	if len(g.Contents) != 1 || g.Contents[0].Owner != "skill:x" || len(g.Contents[0].Path) > 1100 || g.Contents[0].Files != 0 || g.Contents[0].Bytes != 0 {
 		t.Fatalf("%+v", g.Contents)
@@ -246,45 +245,6 @@ func dropArchive(t *testing.T, svc *Service, name string, m Manifest) {
 	}
 	if err := os.WriteFile(filepath.Join(svc.dir(), name+".tar.gz"), seal(t, pub, raw), 0o600); err != nil {
 		t.Fatal(err)
-	}
-}
-
-func TestTheServerComesBackWithoutThePhone(t *testing.T) {
-	t.Parallel()
-	id := ids.New(idPrefix)
-	own, foreign := BackupDeviceSnapshot{Device: fleet.PhoneID, Ref: id + "/phone"}, BackupDeviceSnapshot{Device: fleet.PhoneID, Ref: "owners-own-snapshot"}
-	for name, tc := range map[string]struct {
-		named []BackupDeviceSnapshot
-		phone []BackupDeviceSnapshot
-		err   error
-	}{
-		"own":     {[]BackupDeviceSnapshot{foreign, own}, []BackupDeviceSnapshot{own}, nil},
-		"foreign": {[]BackupDeviceSnapshot{foreign}, nil, ErrNotFound},
-		"none":    {nil, nil, ErrNotFound},
-	} {
-		t.Run(name, func(t *testing.T) {
-			svc, _, _, c := setup(t)
-			c.t = time.Now().Add(time.Hour)
-			dropArchive(t, svc, id, Manifest{Format: 2, ID: id, Devices: tc.named})
-			devs := &FakeDevices{Snaps: []BackupDeviceSnapshot{{Device: fleet.PhoneID}}}
-			svc.SetDevices(devs)
-			if err := svc.Adopt(t.Context()); err != nil {
-				t.Fatal(err)
-			}
-			r, err := svc.Restore(t.Context(), id, RestoreRequest{})
-			if err != nil || !r.NeedsRestart || r.DevicesSkipped != (len(tc.named) > 0) || len(devs.Restored) != 0 {
-				t.Fatalf("%+v %v %+v", r, err, devs.Restored)
-			}
-			if err := svc.CancelRestore(); err != nil || len(devs.Restored) != 0 {
-				t.Fatalf("%v %+v", err, devs.Restored)
-			}
-			if _, err := svc.Restore(t.Context(), id, RestoreRequest{PhoneOnly: true}); !errors.Is(err, tc.err) {
-				t.Fatal(err)
-			}
-			if got := slices.Concat(devs.Restored...); !slices.Equal(got, tc.phone) {
-				t.Fatalf("restored %+v", got)
-			}
-		})
 	}
 }
 
@@ -368,19 +328,38 @@ func TestAPhoneThatCouldNotBeAskedIsAskedAgain(t *testing.T) {
 	svc, _, _, c := setup(t)
 	ctx := t.Context()
 	c.t = time.Now().Add(time.Hour)
-	id := ids.New(idPrefix)
-	dropArchive(t, svc, id, Manifest{Format: 2, ID: id, Devices: []BackupDeviceSnapshot{{Device: fleet.PhoneID, Ref: id + "/phone"}}})
-	devs := &FakeDevices{Snaps: []BackupDeviceSnapshot{{Device: fleet.PhoneID}}, TakenErr: errors.New("the engine does not answer")}
+	id, by := ids.New(idPrefix), ids.New(idPrefix)
+	dropArchive(t, svc, id, Manifest{Format: Format, ID: id})
+	devs := &FakeDevices{CopiesErr: errors.New("the engine does not answer"), Loose: []PhoneCopy{{Ref: "s1", Backup: by, Created: c.t}}}
 	svc.SetDevices(devs)
-	if err := svc.Adopt(ctx); !errors.Is(err, devs.TakenErr) || len(listed(t, svc)) != 0 {
+	if err := svc.Adopt(ctx); !errors.Is(err, devs.CopiesErr) || len(listed(t, svc)) != 1 {
 		t.Fatal(err, listed(t, svc))
 	}
-	devs.TakenErr = nil
+	devs.CopiesErr = nil
 	if err := svc.Adopt(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if got := listed(t, svc)[id]; got.Status != "done" || len(got.Devices) != 1 {
+	if got := listed(t, svc)[by]; got.Status != "done" || !got.PhoneOnly || len(got.Devices) != 1 {
 		t.Fatalf("%+v", got)
+	}
+}
+
+func TestABackupOfAnOlderPopcanIsNotStaged(t *testing.T) {
+	t.Parallel()
+	svc, st, _, _ := setup(t)
+	ctx := t.Context()
+	if _, err := st.DB.ExecContext(ctx, "UPDATE goose_db_version SET version_id = 1 WHERE version_id > 0"); err != nil {
+		t.Fatal(err)
+	}
+	it, err := svc.Create(ctx, "manual")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Restore(ctx, it.ID, RestoreRequest{}); !errors.Is(err, ErrOlder) || restoreCode(err) != codeOlder {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(svc.staging()); !errors.Is(err, os.ErrNotExist) || svc.Pending() != "" {
+		t.Fatal("the restore is staged", err)
 	}
 }
 
@@ -393,8 +372,8 @@ func FuzzReadManifest(f *testing.F) {
 		if err != nil {
 			return
 		}
-		c := m.clean([]string{"s"})
-		if len(c.Parts) > len(manifestParts) || len(c.Contents) > maxContents || len(c.Devices) > 1 {
+		c := m.clean()
+		if len(c.Parts) > len(manifestParts) || len(c.Contents) > maxContents || len(c.Devices) > 0 {
 			t.Fatal("over its limits")
 		}
 	})

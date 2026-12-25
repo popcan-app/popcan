@@ -32,8 +32,8 @@ type Manifest struct {
 	Created int64    `json:"created"`
 	Version string   `json:"version"`
 	Parts   []string `json:"parts"`
-	// Devices are named only by archives of an older Popcan, which copied a stopped phone too.
-	Devices  []BackupDeviceSnapshot `json:"devices,omitempty"`
+	// Devices stand in the row of a copy of the phone, never in an archive.
+	Devices  []BackupDeviceSnapshot `json:"-"`
 	Contents []BackupContent        `json:"contents,omitempty"`
 	Apps     []BackupApp            `json:"apps,omitempty"`
 	Trigger  string                 `json:"trigger,omitempty"`
@@ -50,6 +50,7 @@ var (
 	ErrArchive  = errors.New("backup: the archive is damaged or not a Popcan backup")
 	ErrTooLarge = errors.New("backup: the archive is over its limits")
 	ErrNewer    = errors.New("backup: the archive was made by a newer Popcan")
+	ErrOlder    = errors.New("backup: the archive was made by an older Popcan, which this one cannot read")
 )
 
 type writer struct {

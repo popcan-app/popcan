@@ -338,7 +338,7 @@ func TestABackupMovesToANewServerWithoutItsPhone(t *testing.T) {
 	to, st, data, _ := setup(t)
 	c.t = time.Now().Add(time.Hour)
 	to.now = c.now
-	here := &FakeDevices{Gone: true}
+	here := &FakeDevices{}
 	to.SetDevices(here)
 	b, _ := os.ReadFile(from.file(it.ID))
 	put(t, to.file(it.ID), string(b))

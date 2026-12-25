@@ -142,7 +142,7 @@ type BackupRestore struct {
 	DevicesSkipped bool   `json:"devicesSkipped"`
 	Copy           string `json:"copy,omitempty" doc:"The backup of what was here before, made just before the restore"`
 	CopySkipped    string `json:"copySkipped,omitempty" enum:"no-space,failed,key" doc:"Why there is no such backup"`
-	Error          string `json:"error,omitempty" enum:"failed,no-space,damaged,newer,key"`
+	Error          string `json:"error,omitempty" enum:"failed,no-space,damaged,newer,older,key"`
 	Finished       int64  `json:"finished,omitempty"`
 }
 

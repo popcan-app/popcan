@@ -15,7 +15,7 @@ import (
 	_ "modernc.org/sqlite"
 
 	"github.com/popcan-app/popcan/internal/agreements"
-	"github.com/popcan-app/popcan/internal/fleet"
+	"github.com/popcan-app/popcan/internal/store"
 )
 
 const (
@@ -49,18 +49,7 @@ func (s *Service) plan(ctx context.Context, id string, req RestoreRequest) (plan
 	}
 	p := plan{it: it, phoneOnly: req.PhoneOnly || it.PhoneOnly}
 	if p.phoneOnly {
-		if it.PhoneOnly {
-			p.snaps = slices.Clone(it.Devices)
-		} else {
-			for _, sn := range it.Devices {
-				if sn.Device == fleet.PhoneID {
-					p.snaps = append(p.snaps, sn)
-				}
-			}
-			if len(p.snaps) == 0 && len(it.Devices) == 1 {
-				p.snaps = slices.Clone(it.Devices)
-			}
-		}
+		p.snaps = slices.Clone(it.Devices)
 		if len(p.snaps) == 0 {
 			return plan{}, ErrNotFound
 		}
@@ -137,6 +126,8 @@ func restoreCode(err error) string {
 		return codeDamaged
 	case errors.Is(err, ErrNewer):
 		return codeNewer
+	case errors.Is(err, ErrOlder):
+		return codeOlder
 	}
 	return "failed"
 }
@@ -219,6 +210,10 @@ func (s *Service) stage(ctx context.Context, p plan, r io.Reader) (BackupRestore
 		_ = os.RemoveAll(s.staging())
 		return BackupRestore{}, ErrArchive
 	}
+	if tooOld(ctx, filepath.Join(s.staging(), nameDB)) {
+		_ = os.RemoveAll(s.staging())
+		return BackupRestore{}, ErrOlder
+	}
 	if apps := cleanApps(m.Apps); len(apps) > 0 {
 		b, _ := json.Marshal(apps)
 		if err := os.WriteFile(filepath.Join(s.staging(), appsFile), b, 0o600); err != nil {
@@ -227,12 +222,25 @@ func (s *Service) stage(ctx context.Context, p plan, r io.Reader) (BackupRestore
 		}
 	}
 	// The phone never goes back with the server: the server changes at the next start or not at all, the phone at once.
-	res := BackupRestore{ID: p.it.ID, NeedsRestart: true, DevicesSkipped: !p.it.KeyHere || len(m.Devices) > 0}
+	res := BackupRestore{ID: p.it.ID, NeedsRestart: true, DevicesSkipped: !p.it.KeyHere}
 	if err := errors.Join(syncTree(s.staging(), s.sync), s.pending(p.it.ID)); err != nil {
 		_ = os.RemoveAll(s.staging())
 		return BackupRestore{}, err
 	}
 	return res, nil
+}
+
+func readOnly(dbFile string) (*sql.DB, error) {
+	return sql.Open("sqlite", "file:"+(&url.URL{Path: dbFile}).EscapedPath()+"?mode=ro&immutable=1")
+}
+
+func tooOld(ctx context.Context, dbFile string) bool {
+	conn, err := readOnly(dbFile)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = conn.Close() }()
+	return errors.Is(store.Readable(ctx, conn), store.ErrOlder)
 }
 
 type counting struct {
@@ -383,10 +391,9 @@ func moveAudio(dbFile, from, to string) error {
 	return nil
 }
 
-// callsWithAudio knows none in a database from before calls had audio.
 func callsWithAudio(dbFile string) map[string]bool {
 	out := map[string]bool{}
-	conn, err := sql.Open("sqlite", "file:"+(&url.URL{Path: dbFile}).EscapedPath()+"?mode=ro&immutable=1")
+	conn, err := readOnly(dbFile)
 	if err != nil {
 		return out
 	}

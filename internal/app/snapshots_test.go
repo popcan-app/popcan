@@ -81,19 +81,6 @@ func (f *snapFleet) Snapshots(context.Context) ([]devices.Snapshot, error) {
 	return f.list, f.call("list")
 }
 
-func TestOnlySnapshotsOfABackupCountAsItsOwn(t *testing.T) {
-	t.Parallel()
-	f := &snapFleet{list: []devices.Snapshot{{ID: "s-1", Name: "backup-bk_1"}, {ID: "s-2", Name: "backup-bk_12"}, {ID: "s-3", Name: "Before the trip"}}}
-	refs, err := snapshots{m: f}.Taken(t.Context(), "bk_1")
-	if err != nil || !slices.Equal(refs, []string{"s-1"}) {
-		t.Fatal(refs, err)
-	}
-	f.fail = "list"
-	if refs, err := (snapshots{m: f}).Taken(t.Context(), "bk_1"); err == nil || refs != nil {
-		t.Fatal(refs, err)
-	}
-}
-
 func TestArchivesOfBackupsAreLookedAtAgainAfterAnError(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ fails, calls int }{{0, 1}, {1, 2}, {9, 3}} {

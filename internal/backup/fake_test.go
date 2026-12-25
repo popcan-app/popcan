@@ -17,11 +17,10 @@ type FakeDevices struct {
 	Err      error
 	// Late is the error of a phone that is not back after its copy.
 	Late error
-	// TakenErr is a phone that cannot be asked, Gone one whose snapshots were deleted.
-	TakenErr error
-	Gone     bool
-	Hold     chan struct{}
-	Loose    []PhoneCopy
+	// CopiesErr is a phone that cannot be asked.
+	CopiesErr error
+	Hold      chan struct{}
+	Loose     []PhoneCopy
 }
 
 func (f *FakeDevices) SnapshotPhone(_ context.Context, backupID string) (BackupDeviceSnapshot, error) {
@@ -51,21 +50,10 @@ func (f *FakeDevices) Drop(_ context.Context, snaps []BackupDeviceSnapshot) erro
 	return nil
 }
 
-func (f *FakeDevices) Taken(_ context.Context, backupID string) ([]string, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if err := errors.Join(f.Err, f.TakenErr); err != nil || f.Gone {
-		return nil, err
-	}
-	out := make([]string, 0, len(f.Snaps))
-	for _, s := range f.Snaps {
-		out = append(out, backupID+"/"+s.Device)
-	}
-	return out, nil
-}
+func (f *FakeDevices) Taken(context.Context, string) ([]string, error) { return nil, f.Err }
 
 func (f *FakeDevices) Copies(context.Context) ([]PhoneCopy, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.Loose, errors.Join(f.Err, f.TakenErr)
+	return f.Loose, errors.Join(f.Err, f.CopiesErr)
 }

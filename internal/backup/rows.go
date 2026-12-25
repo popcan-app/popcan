@@ -27,6 +27,7 @@ const (
 	keptRows    = "restore.backups"
 	codeDamaged = "damaged"
 	codeNewer   = "newer"
+	codeOlder   = "older"
 	maxRows     = 10000
 
 	downloadPrefix = "popcan-"
@@ -361,14 +362,7 @@ func (s *Service) row(ctx context.Context, id string, file io.Reader, size int64
 		r.Status, r.FinishedAt = "failed", changed.UnixMilli()
 		return r, nil
 	}
-	s.mu.Lock()
-	devs := s.devices
-	s.mu.Unlock()
-	refs, err := taken(ctx, devs, m)
-	if err != nil {
-		return db.Backup{}, err
-	}
-	m = m.clean(refs)
+	m = m.clean()
 	if m.Created > 0 && m.Created <= at {
 		r.CreatedAt = m.Created
 	}
@@ -412,43 +406,13 @@ func (s *source) Read(p []byte) (int, error) {
 }
 
 var (
-	manifestParts = []string{"database", "stash-key", "skills", "pictures", "agent-data", "storage", "app-files", "devices"}
+	manifestParts = []string{"database", "stash-key", "skills", "pictures", "agent-data", "storage", "app-files"}
 	contentKinds  = []string{ContentDatabase, ContentStorage, ContentApp, ContentBrowser}
 	contentMisses = []string{"", MissingFile, MissingPhone, MissingApp, MissingTooLarge, MissingImage, MissingFailed}
 )
 
-// taken are the snapshots the phone has for a backup. An archive may name any other, which restoring it would put in
-// place of the phone and removing it would delete.
-func taken(ctx context.Context, devs Devices, m Manifest) ([]string, error) {
-	if devs == nil || len(m.Devices) == 0 {
-		return nil, nil
-	}
-	return devs.Taken(ctx, m.ID)
-}
-
-// ownSnapshot is the one snapshot among the named that is the phone's own. Manifests from before there was one phone
-// name it otherwise, and may name several, of which none can be chosen.
-func ownSnapshot(named []BackupDeviceSnapshot, refs []string) []BackupDeviceSnapshot {
-	var own []BackupDeviceSnapshot
-	for _, d := range named {
-		if !slices.Contains(refs, d.Ref) {
-			continue
-		}
-		d = BackupDeviceSnapshot{Device: d.Device, Name: textcap.Line(d.Name, 100), Ref: d.Ref, Size: max(d.Size, 0)}
-		if d.Device == fleet.PhoneID {
-			return []BackupDeviceSnapshot{d}
-		}
-		own = append(own, d)
-	}
-	if len(own) != 1 {
-		return []BackupDeviceSnapshot{}
-	}
-	own[0].Device = fleet.PhoneID
-	return own
-}
-
 // clean leaves of a manifest what may stand in a row and be shown.
-func (m Manifest) clean(refs []string) Manifest {
+func (m Manifest) clean() Manifest {
 	parts := []string{}
 	for _, p := range manifestParts {
 		if slices.Contains(m.Parts, p) {
@@ -456,7 +420,7 @@ func (m Manifest) clean(refs []string) Manifest {
 		}
 	}
 	m.Parts = parts
-	m.Devices = ownSnapshot(m.Devices, refs)
+	m.Devices = []BackupDeviceSnapshot{}
 	contents := []BackupContent{}
 	for _, c := range m.Contents {
 		if len(contents) == maxContents {
