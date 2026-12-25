@@ -73,6 +73,7 @@ const asked = {
 }
 
 let decided = ""
+let tasksReady: Promise<void> | undefined
 let status: Status
 let down: boolean
 let saved: Record<string, string>
@@ -97,6 +98,11 @@ async function answer(input: RequestInfo | URL, init?: RequestInit): Promise<Res
   if (path === "runs") return json([ranOf("run_9", "Watered")])
   if (path === "runs/run_1") return json(ranOf("run_1", "The can was empty"))
   if (path === "runs/run_5") return json({ ...ranOf("run_5", "Wet"), ref: "plants#soak" })
+  if (path === "runs/run_6") return json({ ...ranOf("run_6", "Wet"), ref: "plants#soak", taskId: "t1" })
+  if (path === "tasks") {
+    await tasksReady
+    return json([{ id: "t1", name: "Water the plants", kind: "script", enabled: true }])
+  }
   if (path === "skills") return json([plants])
   if (path === "skills/plants/files") return json({ files: [{ path: "index.ts", content: "" }], treeHash: "t" })
   if (path.startsWith("settings/") && init?.method === "PUT" && typeof init.body === "string") {
@@ -179,6 +185,7 @@ beforeEach(() => {
   down = false
   saved = {}
   decided = ""
+  tasksReady = undefined
 })
 
 afterEach(() => {
@@ -352,6 +359,22 @@ test("a run is opened under a word for it, and its name is said when it is read"
   stop()
   expect(said).toEqual(["plants#soak"])
   expect(document.activeElement?.tagName).toBe("H1")
+})
+
+test("the run of a task is called by the task, also when the tasks come after the run", async () => {
+  await open("/files")
+  await arrived("files")
+  const said: string[] = []
+  const stop = announcer.subscribe((s) => said.push(s.text))
+  const tasks = Promise.withResolvers<void>()
+  tasksReady = tasks.promise
+  navigate("/tasks/run_6")
+  await until(() => title() === "plants#soak", "the run")
+  tasks.resolve()
+  await until(() => title() === "Water the plants", "the task")
+  await until(() => said.length > 0, "the name said")
+  stop()
+  expect(said).toEqual(["Water the plants"])
 })
 
 test("low space is among what waits and leads to the storage", async () => {
