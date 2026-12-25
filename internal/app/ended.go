@@ -126,8 +126,10 @@ func (a *App) asked(ctx context.Context, run, chat, caller string) string {
 		return ""
 	}
 	switch {
-	case strings.HasPrefix(run, draftRun):
+	case strings.HasPrefix(run, draftRun) && chat == "":
 		return ""
+	case strings.HasPrefix(run, draftRun):
+		return a.chatAsked(ctx, chat)
 	case run != "":
 		return a.runAsked(ctx, run)
 	case chat != "":

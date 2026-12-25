@@ -260,3 +260,24 @@ func TestAStepNobodyWaitsForSaysSo(t *testing.T) {
 	}
 	e.late(it, "no longer waits")
 }
+
+func TestADraftOfADeletedChatTakesItsQuestionBack(t *testing.T) {
+	t.Parallel()
+	e := newSignInEnv(t)
+	ctx := t.Context()
+	chat, _ := e.waitingChat("")
+	a, err := e.a.Surfaces.Asks.Request(ctx, asks.Caller{Key: "skill:shop", Label: "Skill shop", Run: draftRun + "shop", After: draftRun + "shop", Chat: chat}, asks.Request{Kind: asks.KindQuestion, Title: "Which colour?", Options: []string{"Red", "Blue"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.a.endAsks(ctx)
+	if got, _ := e.a.Surfaces.Inbox.Get(ctx, a.Item); got.Status != inbox.StatusPending {
+		t.Fatalf("%s %+v", got.Status, got.Result)
+	}
+	if err := e.a.Agents.Agent.Delete(ctx, chat); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := e.a.Surfaces.Inbox.Get(ctx, a.Item); got.Status != inbox.StatusExpired || got.Result == nil || !strings.Contains(got.Result.Reason, "was deleted") {
+		t.Fatalf("%s %+v", got.Status, got.Result)
+	}
+}
