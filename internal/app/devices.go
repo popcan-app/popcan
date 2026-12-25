@@ -69,6 +69,11 @@ func (a *App) wireDevices(ctx context.Context) error {
 	}
 	a.Fleet = m
 	a.Apps = apppolicy.New(a.Store.Q, now)
+	a.Apps.OnChange(func(ctx context.Context) {
+		if a.Surfaces.Asks != nil {
+			a.Surfaces.Asks.Follow(context.WithoutCancel(ctx))
+		}
+	})
 	listed := installedPackages(m)
 	updates := appupdates.New(a.Store.Q, nil, now, func(ctx context.Context) ([]deviceapi.Package, error) {
 		out, err := listed(ctx)

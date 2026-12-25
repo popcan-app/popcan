@@ -119,8 +119,8 @@ func TestAButtonOfAPageFollowsTheRulesOfTheApp(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.rule(asks.Pay, asks.Never)
-	if err := e.a.Surfaces.Inbox.Decide(t.Context(), it.ID, it.Nonce, inbox.AllowOnce); err != nil {
-		t.Fatal(err)
+	if err := e.a.Surfaces.Inbox.Decide(t.Context(), it.ID, it.Nonce, inbox.AllowOnce); !errors.Is(err, inbox.ErrNotPending) {
+		t.Fatal("the question is still open although the rule says never by now", err)
 	}
 	time.Sleep(300 * time.Millisecond)
 	if e.taps() != 0 {

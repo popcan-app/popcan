@@ -17,11 +17,15 @@ var ErrInvalid = errors.New("apppolicy: invalid request")
 type Rules map[asks.Act]asks.Level
 
 type Service struct {
-	q   *db.Queries
-	now func() time.Time
+	q       *db.Queries
+	now     func() time.Time
+	changed func(ctx context.Context)
 }
 
 func New(q *db.Queries, now func() time.Time) *Service { return &Service{q: q, now: now} }
+
+// OnChange hears of every changed rule once it is stored. It is set before the first change.
+func (s *Service) OnChange(f func(ctx context.Context)) { s.changed = f }
 
 func (s *Service) own(ctx context.Context, target string) (Rules, error) {
 	r, err := s.q.AppPolicyGet(ctx, db.AppPolicyGetParams{Device: fleet.PhoneID, Package: target})
@@ -96,12 +100,17 @@ func (s *Service) Set(ctx context.Context, target string, change Rules) error {
 		empty = empty && r[act] == asks.Default
 	}
 	if empty {
-		return s.q.AppPolicyDelete(ctx, db.AppPolicyDeleteParams{Device: fleet.PhoneID, Package: canon})
+		err = s.q.AppPolicyDelete(ctx, db.AppPolicyDeleteParams{Device: fleet.PhoneID, Package: canon})
+	} else {
+		err = s.q.AppPolicyPut(ctx, db.AppPolicyPutParams{
+			Device: fleet.PhoneID, Package: canon, UpdatedAt: s.now().Unix(),
+			OpenRule: string(r[asks.Open]), SendRule: string(r[asks.Send]), PayRule: string(r[asks.Pay]), DeleteRule: string(r[asks.Delete]),
+		})
 	}
-	return s.q.AppPolicyPut(ctx, db.AppPolicyPutParams{
-		Device: fleet.PhoneID, Package: canon, UpdatedAt: s.now().Unix(),
-		OpenRule: string(r[asks.Open]), SendRule: string(r[asks.Send]), PayRule: string(r[asks.Pay]), DeleteRule: string(r[asks.Delete]),
-	})
+	if err == nil && s.changed != nil {
+		s.changed(ctx)
+	}
+	return err
 }
 
 func (s *Service) AgentsAllowed(ctx context.Context, target string) (bool, error) {
