@@ -160,10 +160,14 @@ func (s *Service) hold(key string) func() {
 // Get gives the bundle of pins: from the cache, else made again from its lock, else resolved, vetted, fetched and
 // bundled for the first time. Only one bundle is made at a time.
 func (s *Service) Get(ctx context.Context, pins Pins) (Bundle, error) {
+	return s.get(ctx, pins.Key(), pins, s.bundle)
+}
+
+// get gives what pack makes of the packages of pins, kept under key.
+func (s *Service) get(ctx context.Context, key string, pins Pins, pack packer) (Bundle, error) {
 	if len(pins) == 0 {
 		return Bundle{}, fmt.Errorf("%w: no packages", ErrRefused)
 	}
-	key := pins.Key()
 	defer s.hold(key)()
 	lock, row, found, err := s.kept(ctx, key)
 	if err != nil {
@@ -173,7 +177,7 @@ func (s *Service) Get(ctx context.Context, pins Pins) (Bundle, error) {
 		if b, ok := s.cached(ctx, key, lock, row); ok {
 			return b, nil
 		}
-		return s.make(ctx, key, lock, row.CreatedAt)
+		return s.make(ctx, key, lock, row.CreatedAt, pack)
 	}
 	if err := s.wait(ctx); err != nil {
 		return Bundle{}, err
@@ -183,7 +187,7 @@ func (s *Service) Get(ctx context.Context, pins Pins) (Bundle, error) {
 	if err != nil {
 		return Bundle{}, err
 	}
-	return s.make(ctx, key, lock, s.o.Now().UnixMilli())
+	return s.make(ctx, key, lock, s.o.Now().UnixMilli(), pack)
 }
 
 // Cached gives the bundle of pins only when it is made and kept: it never reaches the registry or the bundler and
@@ -268,25 +272,36 @@ func (s *Service) lock(ctx context.Context, pins Pins) (Lock, error) {
 	return lock, nil
 }
 
-// make downloads the packages of a lock, checks every file and has them bundled, then keeps the bundle.
-func (s *Service) make(ctx context.Context, key string, lock Lock, created int64) (Bundle, error) {
+// packer makes the one file that is kept of a lock's packages.
+type packer func(ctx context.Context, lock Lock) (string, error)
+
+func (s *Service) bundle(ctx context.Context, lock Lock) (string, error) {
 	if s.o.Bundler == nil {
-		return Bundle{}, fmt.Errorf("%w: nothing here can bundle packages", ErrRefused)
+		return "", fmt.Errorf("%w: nothing here can bundle packages", ErrRefused)
 	}
+	files := map[string][]byte{}
+	if err := s.fetch(ctx, lock, func(name string, u Unpacked) error {
+		forBundle(name, u, files)
+		return nil
+	}); err != nil {
+		return "", err
+	}
+	code, err := s.o.Bundler.Bundle(ctx, lock.Imports, files)
+	if err == nil && len(code) > MaxBundle {
+		return "", fmt.Errorf("%w: the bundle is larger than 4 MiB", ErrTooLarge)
+	}
+	return code, err
+}
+
+// make downloads the packages of a lock, checks every file, and packs and keeps them.
+func (s *Service) make(ctx context.Context, key string, lock Lock, created int64, pack packer) (Bundle, error) {
 	if err := s.wait(ctx); err != nil {
 		return Bundle{}, err
 	}
 	defer func() { <-s.build }()
-	files, err := s.fetch(ctx, lock)
+	code, err := pack(ctx, lock)
 	if err != nil {
 		return Bundle{}, err
-	}
-	code, err := s.o.Bundler.Bundle(ctx, lock.Imports, files)
-	if err != nil {
-		return Bundle{}, err
-	}
-	if len(code) > MaxBundle {
-		return Bundle{}, fmt.Errorf("%w: the bundle is larger than 4 MiB", ErrTooLarge)
 	}
 	sum := sha256.Sum256([]byte(code))
 	hash := hex.EncodeToString(sum[:])
@@ -303,28 +318,29 @@ func (s *Service) make(ctx context.Context, key string, lock Lock, created int64
 	return Bundle{Lock: lock, Code: code, SHA256: hash}, nil
 }
 
-func (s *Service) fetch(ctx context.Context, lock Lock) (map[string][]byte, error) {
+func (s *Service) fetch(ctx context.Context, lock Lock, each func(name string, u Unpacked) error) error {
 	ctx, cancel := context.WithTimeout(ctx, MaxPrepare)
 	defer cancel()
 	reg, err := newRegistry(s.registry(ctx), s.o.Client)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	files := map[string][]byte{}
 	var size int64
 	for _, e := range lock.Packages {
 		tgz, err := reg.tarball(ctx, e)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		u, err := Unpack(tgz, MaxTree-size)
 		if err != nil {
-			return nil, fmt.Errorf("%w (%s@%s)", err, e.Name, e.Version)
+			return fmt.Errorf("%w (%s@%s)", err, e.Name, e.Version)
 		}
 		size += u.Size
-		forBundle(e.Name, u, files)
+		if err := each(e.Name, u); err != nil {
+			return err
+		}
 	}
-	return files, nil
+	return nil
 }
 
 func (s *Service) path(hash string) string { return filepath.Join(s.o.Dir, hash+".js") }
@@ -412,7 +428,7 @@ func (m *memory) get(hash string) (string, bool) {
 func (m *memory) put(hash, code string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if _, ok := m.code[hash]; ok || len(code) > m.most {
+	if _, ok := m.code[hash]; ok || len(code) > min(m.most, MaxBundle) {
 		return
 	}
 	m.code[hash], m.size = code, m.size+len(code)
