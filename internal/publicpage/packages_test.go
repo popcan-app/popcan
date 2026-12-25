@@ -118,7 +118,7 @@ func TestAgentsReadAGuideWhoseExamplesAreThereAndBuild(t *testing.T) {
 			t.Errorf("the guide does not name %s", path)
 		}
 	}
-	if n != 4 {
+	if n != 5 {
 		t.Errorf("%d examples", n)
 	}
 }

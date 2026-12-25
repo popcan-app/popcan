@@ -14,15 +14,16 @@ A page is one file, `public/<name>/index.tsx`. Popcan cuts it in two: what the c
 
 Name it in `needs`, or the call fails.
 
-| Need        | What you import or use                                         | Limits                            |
-| ----------- | -------------------------------------------------------------- | --------------------------------- |
-| `db`        | `defineDatabase`                                               |                                   |
-| `kv`        | `kv.get`, `set`, `delete`, `list`                              |                                   |
-| `net`       | `fetch(url)`, only to `meta.hosts`                             |                                   |
-| `ai`        | `ai.text`, `extract`, `vision`, `transcribe`, `speak`, `embed` | 200,000 tokens a day for the page |
-| `mail.send` | `mail.send({ to, subject, text })`                             | 20 recipients in 24 hours         |
-| `sms.send`  | `sms.send({ to, text })`                                       | 20 messages in 24 hours           |
-| `notify`    | `notify.send(title, body)`, a notice for the owner             | 20 a day, later ones are dropped  |
+| Need                             | What you import or use                                         | Limits                            |
+| -------------------------------- | -------------------------------------------------------------- | --------------------------------- |
+| `db`                             | `defineDatabase`                                               |                                   |
+| `kv`                             | `kv.get`, `set`, `delete`, `list`                              |                                   |
+| `net`                            | `fetch(url)`, only to `meta.hosts`                             |                                   |
+| `ai`                             | `ai.text`, `extract`, `vision`, `transcribe`, `speak`, `embed` | 200,000 tokens a day for the page |
+| `mail.send`                      | `mail.send({ to, subject, text })`                             | 20 recipients in 24 hours         |
+| `sms.send`                       | `sms.send({ to, text })`                                       | 20 messages in 24 hours           |
+| `calendar.free`, `calendar.book` | `bookings(options)`, times in the owner's calendar             | 40 bookings in 24 hours           |
+| `notify`                         | `notify.send(title, body)`, a notice for the owner             | 20 a day, later ones are dropped  |
 
 There is nothing else: no phone, no Stash, no codes, no reading of mail or SMS, no other skills. A call ends after 20 seconds. Set `mutates: true` on a function that changes the database or `kv`: the owner is told, and without it the write fails. One that sends counts as such by itself.
 
@@ -72,4 +73,4 @@ Everything the component uses, also a const only named in it. The check names in
 
 ## Examples
 
-In `.popcan/examples/public/`: `poll` (database), `contact` (mail, a notice and every `code`), `questions` (a model and `kv`), `countdown` (a package).
+In `.popcan/examples/public/`: `poll` (database), `contact` (mail, a notice and every `code`), `questions` (a model and `kv`), `countdown` (a package), `booking` (times in the owner's calendar).
