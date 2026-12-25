@@ -38,38 +38,3 @@ export function publicIdGroups(id: string, size = 4): string[] {
   for (let index = 0; index < clean.length; index += step) groups.push(clean.slice(index, index + step))
   return groups
 }
-
-export type VariableProblem = "empty" | "invalid" | "duplicate"
-
-export interface VariableEntry {
-  id: string
-  name: string
-  value: string
-  secret?: boolean
-}
-
-export const maxVariableName = 64
-
-export function variableNameProblem(name: string): VariableProblem | null {
-  if (name.length === 0) return "empty"
-  if (name.length > maxVariableName) return "invalid"
-  for (let index = 0; index < name.length; index += 1) {
-    const char = name[index] ?? ""
-    const letter = (char >= "A" && char <= "Z") || char === "_"
-    const digit = char >= "0" && char <= "9"
-    if (!letter && !(digit && index > 0)) return "invalid"
-  }
-  return null
-}
-
-export function variableProblems(entries: readonly VariableEntry[]): Map<string, VariableProblem> {
-  const counts = new Map<string, number>()
-  for (const entry of entries) counts.set(entry.name, (counts.get(entry.name) ?? 0) + 1)
-  const problems = new Map<string, VariableProblem>()
-  for (const entry of entries) {
-    const problem = variableNameProblem(entry.name)
-    if (problem) problems.set(entry.id, problem)
-    else if ((counts.get(entry.name) ?? 0) > 1) problems.set(entry.id, "duplicate")
-  }
-  return problems
-}

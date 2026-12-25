@@ -4,7 +4,7 @@ import { useId, useState, type ComponentProps, type FormEvent, type ReactNode } 
 import { useControllable } from "../../lib/use-controllable"
 import { cn } from "../../lib/utils"
 import { Button } from "../button"
-import { capLeading } from "../activity/activity-format"
+import { capLeading } from "../../lib/caps"
 import { displayText, uniqueBy } from "./inbox-format"
 
 export interface PromptOption {

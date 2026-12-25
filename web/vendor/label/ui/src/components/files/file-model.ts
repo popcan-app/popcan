@@ -25,8 +25,6 @@ export interface FileEntry {
 
 export type FileSortColumn = "name" | "size" | "modified"
 
-export const fileSortColumns: readonly FileSortColumn[] = ["name", "size", "modified"]
-
 const maxExtension = 12
 
 const extensionTable: Record<string, FileKind> = {

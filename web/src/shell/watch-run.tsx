@@ -11,7 +11,7 @@ export function WatchRun({ id }: { id: string }) {
   return (
     <Button size="sm" onClick={() => navigate(`/phone?display=${run.display}`)}>
       <MonitorPlay aria-hidden />
-      <span className="truncate">{t("ui.liveRunCard.watchLabel")}</span>
+      <span className="truncate">{t("shell.run.watch")}</span>
     </Button>
   )
 }

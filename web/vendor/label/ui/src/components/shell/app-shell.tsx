@@ -14,7 +14,7 @@ import { scrim } from "../../lib/overlay"
 import { clampSize } from "../../lib/resize"
 import { useControllable } from "../../lib/use-controllable"
 import { cn } from "../../lib/utils"
-import { panelWidth, type PanelSize } from "../app-window"
+import { panelWidth, type PanelSize } from "./panel-size"
 import { Splitter } from "../splitter"
 import {
   ShellMenuContext,

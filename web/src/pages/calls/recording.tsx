@@ -56,7 +56,7 @@ export function Recording({ label, media, player }: { label: string; media: Call
       <div className="flex min-w-0 items-center gap-3">
         <IconButton
           variant="ghost"
-          label={player.playing ? kitProps.voicemailPlayer.pauseLabel : kitProps.voicemailPlayer.playLabel}
+          label={t(player.playing ? "callsp.record.pause" : "callsp.record.play")}
           loading={player.loading}
           onClick={player.toggle}
           className="corner-round size-9 rounded-full bg-selected max-md:size-11"

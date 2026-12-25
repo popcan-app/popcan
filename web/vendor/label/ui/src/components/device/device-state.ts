@@ -1,5 +1,3 @@
-import type { Status } from "../status-dot"
-
 export type DeviceState = "asleep" | "waking" | "online" | "sleeping" | "failed"
 
 export type DeviceKind = "phone" | "tablet"
@@ -12,22 +10,6 @@ export const deviceStateLabels: Record<DeviceState, string> = {
   online: "Online",
   sleeping: "Going to sleep",
   failed: "Failed",
-}
-
-const dots: Record<DeviceState, Status> = {
-  asleep: "off",
-  waking: "ok",
-  online: "ok",
-  sleeping: "off",
-  failed: "error",
-}
-
-export function deviceStateDot(state: DeviceState): Status {
-  return dots[state]
-}
-
-export function isTransition(state: DeviceState): boolean {
-  return state === "waking" || state === "sleeping"
 }
 
 const portraitRatio: Record<DeviceKind, number> = { phone: 9 / 19.5, tablet: 3 / 4 }

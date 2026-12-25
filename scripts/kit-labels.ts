@@ -166,7 +166,6 @@ const sources = [...new Bun.Glob("web/vendor/label/ui/src/**/*.tsx").scanSync(".
   .map((f) => ({ f, s: readFileSync(f, "utf8") }))
 
 const manualProps: Record<string, Record<string, string>> = {
-  backupTableLabels: { labels: "kit.backupTable" },
   kindPickerLabels: { labels: "kit.kindPicker.labels" },
   kpiTileLabels: { directionLabels: "kit.kpiTile.directionLabels" },
   stageControlsLabels: { label: "kit.stageControls.label", labels: "kit.stageControls" },
@@ -236,12 +235,13 @@ ${propsOf(own)}
 const isShared = (k: string) => shared.includes(k.slice(0, -6))
 const sharedSets = setsOf((k) => !own(k) && isShared(k))
 const restSets = setsOf((k) => !own(k) && !isShared(k))
+const prim = `${sharedSets}\n${restSets}`.includes("prim(")
+  ? '\nconst prim = (x: unknown) => (typeof x === "string" || typeof x === "number" ? x : String(x ?? ""))\n'
+  : ""
 const text = `${head(`${sharedSets}\n${restSets}`)}import { formatBytes, formatSize } from "@popcan/ui"
 import { t } from "./index"
 import { widgetKit, widgetProps } from "./kit-widgets.gen"
-
-const prim = (x: unknown) => (typeof x === "string" || typeof x === "number" ? x : String(x ?? ""))
-
+${prim}
 const kit = {} as {
 ${entries.map(([k]) => `  ${prop(k.slice(0, -6))}: typeof K.${k}`).join("\n")}
 }

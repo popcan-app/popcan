@@ -58,7 +58,6 @@ export {
   extensionBadge,
   fileExtension,
   fileKindOf,
-  fileSortColumns,
   filterFiles,
   formatModified,
   formatSize,

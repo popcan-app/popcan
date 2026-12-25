@@ -15,7 +15,7 @@ vendor)
   commit="$(git -C "$src" rev-parse "$ref")"
   tmp="$(mktemp -d)"
   trap 'rm -rf "$tmp"' EXIT
-  git -C "$src" archive "$commit" "${packages[@]/#/packages/}" apps/storybook/src/pages | tar -x -C "$tmp"
+  git -C "$src" archive "$commit" "${packages[@]/#/packages/}" | tar -x -C "$tmp"
   rm -rf "$dest"
   mkdir -p "$dest"
   for p in "${packages[@]}"; do
@@ -31,7 +31,6 @@ vendor)
       await Bun.write(f, JSON.stringify(j, null, 2) + "\n")
     ' "$dest/$p/package.json"
   done
-  bun scripts/pages-manifest.ts "$tmp/apps/storybook/src/pages" "$dest/pages.json"
   printf 'commit %s\ntree %s\n' "$commit" "$(tree_hash)" > "$dest/LABEL_VERSION"
   echo "vendored label $commit"
   ;;

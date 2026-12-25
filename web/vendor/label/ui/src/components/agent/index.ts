@@ -9,14 +9,6 @@ export {
   type ToolJsonLimits,
 } from "./agent-format"
 export {
-  AgentStatusStrip,
-  agentStatusStripLabels,
-  type AgentStatusStripLabels,
-  type AgentStatusItem,
-  type AgentStatusStripProps,
-  type AgentUsage,
-} from "./agent-status-strip"
-export {
   BackendCard,
   backendCardLabels,
   type BackendCardLabels,
@@ -48,30 +40,6 @@ export {
   type ChatThreadProps,
 } from "./chat-thread"
 export { DeviceCode, deviceCodeLabels, type DeviceCodeLabels, type DeviceCodeProps } from "./device-code"
-export {
-  NotesList,
-  notesListLabels,
-  orderNotes,
-  type NotesListLabels,
-  type AgentNote,
-  type NotesListProps,
-} from "./notes-list"
-export {
-  ObservationList,
-  observationListLabels,
-  type ObservationListLabels,
-  type Observation,
-  type ObservationListProps,
-  type ObservationTone,
-} from "./observation-list"
-export {
-  TaskTimeline,
-  taskTimelineLabels,
-  type TaskTimelineLabels,
-  type TaskStep,
-  type TaskStepStatus,
-  type TaskTimelineProps,
-} from "./task-timeline"
 export {
   ToolCall,
   toolCallLabels,

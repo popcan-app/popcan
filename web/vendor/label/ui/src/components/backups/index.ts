@@ -1,10 +1,4 @@
 export {
-  BackupDeviceRow,
-  backupDeviceRowLabels,
-  type BackupDeviceRowLabels,
-  type BackupDeviceRowProps,
-} from "./backup-device-row"
-export {
   BackupLegend,
   backupLegendLabels,
   BackupStrip,
@@ -15,16 +9,7 @@ export {
   type BackupLegendProps,
   type BackupStripProps,
 } from "./backup-strip"
-export {
-  BackupTable,
-  backupTableLabels,
-  type BackupEntry,
-  type BackupKind,
-  type BackupRestoreState,
-  type BackupTableLabels,
-  type BackupTableProps,
-} from "./backup-table"
-export { clampPercent, deltaDirection, formatBackupTime, type BackupTimeOptions, type DeltaDirection } from "./format"
+export { type DeltaDirection } from "./format"
 export {
   KpiTile,
   kpiTileLabels,

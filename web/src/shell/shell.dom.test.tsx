@@ -418,7 +418,7 @@ test("a run that works leads to its screen", async () => {
       <WatchRun id="run_2" />
     </StatusProvider>,
   )
-  const label = t("ui.liveRunCard.watchLabel")
+  const label = t("shell.run.watch")
   await click(await until(() => named(label, "button"), "Watch"))
   expect([...document.querySelectorAll("button")].filter((b) => b.textContent === label)).toHaveLength(1)
   await until(() => location.pathname.startsWith("/phone"), "the phone")

@@ -5,8 +5,8 @@ test("strings come from the vendored translations", () => {
   expect(keys().length).toBeGreaterThan(100)
   expect(has("shell.section.phone")).toBe(true)
   expect(t("shell.section.phone")).toBe("Phone")
-  expect(t("shell.count.backups", { count: 1 })).toBe("1 backup")
-  expect(t("shell.count.backups", { count: 3 })).toBe("3 backups")
+  expect(t("shell.count.wallet", { count: 1 })).toBe("1 needs action")
+  expect(t("shell.count.wallet", { count: 3 })).toBe("3 need action")
 })
 
 test("a missing key renders the key, never throws", () => {

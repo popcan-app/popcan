@@ -54,13 +54,7 @@ export function labelFor(id: StageControlId, labels: Partial<Record<StageControl
 
 export type KeyboardMode = "device" | "passthrough"
 
-export const keyboardModes: readonly KeyboardMode[] = ["device", "passthrough"]
-
 export const keyboardModeLabels: Record<KeyboardMode, string> = {
   device: "On-screen keyboard",
   passthrough: stageControlsLabels.keyboard,
-}
-
-export function isKeyboardMode(value: string): value is KeyboardMode {
-  return keyboardModes.some((mode) => mode === value)
 }

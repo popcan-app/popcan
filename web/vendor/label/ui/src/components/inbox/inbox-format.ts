@@ -79,19 +79,6 @@ export function displayText(input: string, max = 4000): DisplayText {
   return { text: out, truncated }
 }
 
-export function needsClamp(text: string, chars: number, lines = 3): boolean {
-  const limit = Number.isFinite(chars) && chars >= 1 ? Math.floor(chars) : 180
-  if (text.length > limit) return true
-  let breaks = 0
-  for (let index = 0; index < text.length; index += 1) {
-    if (text.charCodeAt(index) === 0x0a) {
-      breaks += 1
-      if (breaks >= lines) return true
-    }
-  }
-  return false
-}
-
 export function uniqueBy<T>(items: readonly T[], key: (item: T) => string): T[] {
   const seen = new Set<string>()
   const out: T[] = []
@@ -102,36 +89,4 @@ export function uniqueBy<T>(items: readonly T[], key: (item: T) => string): T[] 
     out.push(item)
   }
   return out
-}
-
-export interface ClockOptions {
-  timeZone?: string
-  locale?: string
-}
-
-const formatters = new Map<string, Intl.DateTimeFormat>()
-
-function clockFormatter(locale: string, timeZone: string): Intl.DateTimeFormat | null {
-  const key = `${locale}|${timeZone}`
-  const cached = formatters.get(key)
-  if (cached) return cached
-  try {
-    const made = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone })
-    if (formatters.size >= 16) formatters.clear()
-    formatters.set(key, made)
-    return made
-  } catch {
-    return null
-  }
-}
-
-export function formatClock(at: number, { timeZone = "UTC", locale = "en-GB" }: ClockOptions = {}): string {
-  if (!Number.isFinite(at)) return ""
-  const formatter = clockFormatter(locale, timeZone) ?? clockFormatter("en-GB", "UTC")
-  if (!formatter) return ""
-  try {
-    return formatter.format(at)
-  } catch {
-    return ""
-  }
 }

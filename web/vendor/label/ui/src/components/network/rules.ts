@@ -152,28 +152,3 @@ export function checkIpAddress(input: string): RuleCheck {
   if (checkIpv4(value) || checkIpv6(value)) return { ok: true, value }
   return { ok: false, code: "address" }
 }
-
-export function checkNewRule(
-  check: RuleCheck,
-  existing: readonly string[],
-  limit = Number.POSITIVE_INFINITY,
-): RuleCheck {
-  if (!check.ok) return check
-  if (existing.length >= limit) return { ok: false, code: "limit" }
-  if (existing.some((entry) => lowerAscii(entry) === check.value)) return { ok: false, code: "duplicate" }
-  return check
-}
-
-export const defaultRuleErrorText: Record<RuleErrorCode, string> = {
-  empty: "Enter a domain",
-  tooLong: "This is too long",
-  scheme: "Leave out http:// or https://",
-  path: "Enter only the domain, without a path",
-  port: "Leave out the port",
-  characters: "Use letters, digits, hyphens and dots",
-  label: "Enter a full domain like example.com",
-  wildcard: "A wildcard goes only at the start, as in *.example.com",
-  address: "Enter an IPv4 or IPv6 address",
-  duplicate: "This is already on the list",
-  limit: "The list is full",
-}

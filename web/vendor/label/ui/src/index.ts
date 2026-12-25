@@ -123,7 +123,6 @@ export {
 } from "./components/popover"
 export { ConsentBlock, ConsentCheck, type ConsentBlockProps, type ConsentCheckProps } from "./components/consent-block"
 export { Tooltip, type TooltipProps } from "./components/tooltip"
-export { AppWindow, type AppWindowProps } from "./components/app-window"
 export { CommandPalette, type CommandPaletteProps, type PaletteCommand } from "./components/command-palette"
 export {
   InspectorBox,
@@ -158,14 +157,6 @@ export {
   type SourceListProps,
 } from "./components/source-list"
 export { Splitter, type SplitterProps } from "./components/splitter"
-export {
-  StatusBar,
-  StatusBarItem,
-  StatusBarSpacer,
-  type StatusBarItemProps,
-  type StatusBarProps,
-} from "./components/status-bar"
-export { SearchTrigger, Toolbar, type SearchTriggerProps, type ToolbarProps } from "./components/toolbar"
 export { filterCommands, score, type Command, type CommandGroup } from "./lib/match"
 export {
   Select,
@@ -235,19 +226,6 @@ export {
 } from "./components/needs-you"
 export { MoreMenu, type MoreMenuItem, type MoreMenuProps } from "./components/more-menu"
 export {
-  cleanupTotal,
-  CleanupNotice,
-  defaultMaxCleanupItems,
-  StorageCleanup,
-  storageCleanupLabels,
-  type CleanupItem,
-  type CleanupKind,
-  type CleanupNoticeProps,
-  type CleanupStatus,
-  type StorageCleanupLabels,
-  type StorageCleanupProps,
-} from "./components/storage-cleanup"
-export {
   defaultMinSegmentPercent,
   StorageBar,
   storageBarLabels,
@@ -293,7 +271,6 @@ export {
   type PhoneLayoutView,
 } from "./components/phone-layout"
 export * from "./components/data-display"
-export * from "./components/activity"
 export * from "./components/device"
 export * from "./components/launcher"
 export * from "./components/apps"
@@ -307,7 +284,6 @@ export * from "./components/agent"
 export * from "./components/backups"
 export * from "./components/inbox"
 export * from "./components/engagement"
-export * from "./components/home"
 export * from "./components/widgets"
 export * from "./components/settings"
 export * from "./components/auth"
@@ -319,7 +295,6 @@ export * from "./components/a11y"
 export * from "./components/pages"
 export * from "./components/shell"
 export { alertDialogContentLabels, type AlertDialogContentLabels } from "./components/alert-dialog"
-export { appWindowLabels, type AppWindowLabels } from "./components/app-window"
 export { appearancePanelLabels, type AppearancePanelLabels } from "./components/appearance-panel"
 export { asyncViewLabels, type AsyncViewLabels } from "./components/async-view"
 export { commandPaletteLabels, type CommandPaletteLabels } from "./components/command-palette"
@@ -328,7 +303,4 @@ export { inlineConfirmLabels, type InlineConfirmLabels } from "./components/inli
 export { loadErrorLabels, type LoadErrorLabels } from "./components/load-error"
 export { phoneLayoutLabels, type PhoneLayoutLabels } from "./components/phone-layout"
 export { sheetContentLabels, type SheetContentLabels } from "./components/sheet"
-export { cleanupNoticeLabels, type CleanupNoticeLabels } from "./components/storage-cleanup"
 export { toastLabels, toastProviderLabels, type ToastLabels, type ToastProviderLabels } from "./components/toast"
-export { statusBarLabels, type StatusBarLabels } from "./components/status-bar"
-export { searchTriggerLabels, type SearchTriggerLabels } from "./components/toolbar"

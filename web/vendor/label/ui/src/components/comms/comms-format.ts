@@ -152,12 +152,6 @@ export function groupContacts<T extends GroupableContact>(contacts: readonly T[]
   return groups
 }
 
-export interface Recipients {
-  valid: string[]
-  invalid: string[]
-  overflow: boolean
-}
-
 export function isAddress(value: string): boolean {
   if (value.length < 3 || value.length > 254) return false
   const at = value.indexOf("@")
@@ -173,34 +167,6 @@ export function isAddress(value: string): boolean {
   return dot > 0 && !domain.endsWith(".") && !domain.includes("..")
 }
 
-export function parseRecipients(input: string, max = 50): Recipients {
-  const limit = limitOf(max, 50)
-  const valid: string[] = []
-  const invalid: string[] = []
-  let overflow = false
-  let current = ""
-  const flush = () => {
-    const item = current.trim()
-    current = ""
-    if (!item) return
-    if (valid.length + invalid.length >= limit) {
-      overflow = true
-      return
-    }
-    if (isAddress(item)) valid.push(item)
-    else invalid.push(item.slice(0, 254))
-  }
-  const scan = Math.min(input.length, limit * 256)
-  for (let index = 0; index < scan; index += 1) {
-    const char = input.charAt(index)
-    if (char === "," || char === ";" || char === "\n") flush()
-    else current += char
-  }
-  flush()
-  if (input.length > scan) overflow = true
-  return { valid, invalid, overflow }
-}
-
 const dialChars = "0123456789*#+"
 
 export function sanitizeDial(input: string, max = 32): string {
@@ -211,24 +177,6 @@ export function sanitizeDial(input: string, max = 32): string {
     if (dialChars.includes(char)) out += char
   }
   return out
-}
-
-export function waveformBars(peaks: readonly number[], count = 48): number[] {
-  const bars = Math.min(96, limitOf(count, 48))
-  const source = peaks.length > 10_000 ? peaks.slice(0, 10_000) : peaks
-  const floor = 0.12
-  if (source.length === 0) return Array.from({ length: bars }, () => floor)
-  const clean = source.map((peak) => (Number.isFinite(peak) && peak > 0 ? peak : 0))
-  const sampled = Array.from({ length: bars }, (_, bar) => {
-    const start = Math.floor((bar * clean.length) / bars)
-    const end = Math.max(start + 1, Math.floor(((bar + 1) * clean.length) / bars))
-    let top = 0
-    for (let index = start; index < end && index < clean.length; index += 1) top = Math.max(top, clean[index] ?? 0)
-    return top
-  })
-  const highest = Math.max(...sampled)
-  if (highest <= 0) return sampled.map(() => floor)
-  return sampled.map((value) => floor + (1 - floor) * (value / highest))
 }
 
 export function nextIndex(key: string, index: number, count: number): number | null {

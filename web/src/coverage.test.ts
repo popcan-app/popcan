@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test"
-import pages from "../vendor/label/pages.json"
 import spec from "./api/openapi.json"
-import { expectedItems, parseCoverage, renderCoverage, STATUSES } from "./coverage"
+import { parseCoverage, STATUSES } from "./coverage"
 import { ROUTES } from "./routes"
 
 const md = await Bun.file(new URL("../../docs/COVERAGE.md", import.meta.url)).text()
@@ -11,10 +10,11 @@ for (const methods of Object.values(spec.paths as Record<string, Record<string, 
   for (const op of Object.values(methods)) if (op.operationId) ops.add(op.operationId)
 }
 
-test("every Pages story and control has a row in docs/COVERAGE.md", () => {
-  const have = new Set(rows.map((r) => `${r.page} › ${r.item}`))
-  const missing = expectedItems(pages).filter((e) => !have.has(`${e.page} › ${e.item}`))
-  expect(missing.map((m) => `${m.page} › ${m.item}`)).toEqual([])
+test("every row says where it comes from and stands once", () => {
+  const names = rows.map((r) => `${r.page} › ${r.item}`)
+  expect(rows.length).toBeGreaterThan(200)
+  expect(names.filter((_, i) => !/^(panel|design): ./.test(rows[i]?.item ?? ""))).toEqual([])
+  expect(names.filter((name, i) => names.indexOf(name) !== i)).toEqual([])
 })
 
 test("every row has a known status", () => {
@@ -36,24 +36,4 @@ test("done and partial rows name a real route and real API operations", () => {
     }
   }
   expect(bad).toEqual([])
-})
-
-test("rendering keeps panel-only rows and drops stale ones", () => {
-  const page = { file: "x.stories.tsx", title: "Pages/X", stories: ["Default"], controls: [] }
-  const out = renderCoverage(
-    [page],
-    [
-      { page: "Pages/X", item: "story: Default", route: "/x", api: "client", status: "done" },
-      { page: "Pages/X", item: "panel: Extra", route: "/x", api: "op", status: "done" },
-      { page: "Pages/X", item: "story: Gone", route: "/x", api: "op", status: "done" },
-    ],
-    "# H",
-  )
-  expect(out).toContain("| panel: Extra | /x | op | done |")
-  expect(out).not.toContain("Gone")
-})
-
-test("docs/COVERAGE.md is what the renderer writes", () => {
-  const header = md.slice(0, md.indexOf("\n## "))
-  expect(renderCoverage(pages, rows, header)).toBe(md)
 })

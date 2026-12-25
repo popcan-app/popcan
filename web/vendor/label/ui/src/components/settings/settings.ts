@@ -1,78 +1,5 @@
 import { selectionOf, toggleAll } from "../data-display/table"
 
-export type SecretRefKind = "env" | "file"
-
-export type SecretRefError =
-  | "empty"
-  | "too-long"
-  | "control"
-  | "no-scheme"
-  | "unknown-scheme"
-  | "env-name"
-  | "file-path"
-  | "file-traversal"
-
-export type SecretRef = { ok: true; kind: SecretRefKind; target: string } | { ok: false; error: SecretRefError }
-
-export const secretRefLimits = { maxLength: 1024, envNameMaxLength: 128 } as const
-
-function isControl(code: number): boolean {
-  return (
-    code < 0x20 ||
-    (code >= 0x7f && code <= 0x9f) ||
-    code === 0x061c ||
-    (code >= 0x200b && code <= 0x200f) ||
-    (code >= 0x202a && code <= 0x202e) ||
-    (code >= 0x2060 && code <= 0x2069) ||
-    code === 0xfeff
-  )
-}
-
-function hasControl(text: string): boolean {
-  for (let index = 0; index < text.length; index += 1) {
-    if (isControl(text.charCodeAt(index))) return true
-  }
-  return false
-}
-
-function isEnvName(name: string): boolean {
-  if (name.length === 0 || name.length > secretRefLimits.envNameMaxLength) return false
-  for (let index = 0; index < name.length; index += 1) {
-    const code = name.charCodeAt(index)
-    const letter = (code >= 0x41 && code <= 0x5a) || (code >= 0x61 && code <= 0x7a) || code === 0x5f
-    const digit = code >= 0x30 && code <= 0x39
-    if (!letter && !(digit && index > 0)) return false
-  }
-  return true
-}
-
-function checkFilePath(path: string): SecretRefError | null {
-  if (!path.startsWith("/") || path.length < 2 || path.endsWith("/")) return "file-path"
-  const parts = path.split("/")
-  if (parts.some((part) => part === "..")) return "file-traversal"
-  return null
-}
-
-export function parseSecretRef(input: string): SecretRef {
-  if (input.length > secretRefLimits.maxLength * 2) return { ok: false, error: "too-long" }
-  const value = input.trim()
-  if (value.length === 0) return { ok: false, error: "empty" }
-  if (value.length > secretRefLimits.maxLength) return { ok: false, error: "too-long" }
-  if (hasControl(value)) return { ok: false, error: "control" }
-  const colon = value.indexOf(":")
-  if (colon <= 0) return { ok: false, error: "no-scheme" }
-  const scheme = value.slice(0, colon)
-  const target = value.slice(colon + 1)
-  if (scheme === "env") {
-    return isEnvName(target) ? { ok: true, kind: "env", target } : { ok: false, error: "env-name" }
-  }
-  if (scheme === "file") {
-    const error = checkFilePath(target)
-    return error ? { ok: false, error } : { ok: true, kind: "file", target }
-  }
-  return { ok: false, error: "unknown-scheme" }
-}
-
 export interface CapabilityDef {
   id: string
   label: string
@@ -151,8 +78,6 @@ export function toggleId(selected: readonly string[], id: string, on: boolean): 
   return on ? [...without, id] : without
 }
 
-export type DeviceScope = { mode: "all" } | { mode: "some"; ids: readonly string[] }
-
 export interface RelativeText {
   never: string
   justNow: string
@@ -177,16 +102,6 @@ export function formatAgo(then: number | null | undefined, now: number, text: Re
   if (elapsed < hour) return text.minutesAgo(Math.floor(elapsed / minute))
   if (elapsed < day) return text.hoursAgo(Math.floor(elapsed / hour))
   return text.daysAgo(Math.floor(elapsed / day))
-}
-
-export function formatExpiry(expiresAt: number | null | undefined, now: number, text: RelativeText): string {
-  if (expiresAt === null || expiresAt === undefined || !Number.isFinite(expiresAt)) return text.noExpiry
-  if (!Number.isFinite(now)) return text.expired
-  const left = expiresAt - now
-  if (left <= 0) return text.expired
-  if (left < hour) return text.expiresInMinutes(Math.max(1, Math.ceil(left / minute)))
-  if (left < day) return text.expiresInHours(Math.ceil(left / hour))
-  return text.expiresInDays(Math.ceil(left / day))
 }
 
 export function isExpired(expiresAt: number | null | undefined, now: number): boolean {
@@ -291,31 +206,6 @@ export function checkPassword(
 
 export function hasProblems(problems: object): boolean {
   return Object.values(problems).some((problem) => problem !== undefined)
-}
-
-export interface NewTokenValues {
-  name: string
-  capabilities: readonly string[]
-  scope: DeviceScope
-  expiry: string
-}
-
-export type NewTokenProblem = "required" | "long" | "none"
-
-export interface NewTokenProblems {
-  name?: NewTokenProblem
-  capabilities?: NewTokenProblem
-  scope?: NewTokenProblem
-}
-
-export function checkNewToken(values: NewTokenValues, nameMaxLength = 64): NewTokenProblems {
-  const problems: NewTokenProblems = {}
-  const name = values.name.trim()
-  if (name.length === 0) problems.name = "required"
-  else if (name.length > nameMaxLength) problems.name = "long"
-  if (values.capabilities.length === 0) problems.capabilities = "none"
-  if (values.scope.mode === "some" && values.scope.ids.length === 0) problems.scope = "none"
-  return problems
 }
 
 export interface DayFormat {

@@ -82,7 +82,7 @@ function Row({ item, now, selected, onOpen }: { item: InboxItem; now: number; se
             </span>
             {item.unread && (
               <span className="size-1.75 shrink-0 self-center rounded-full bg-primary">
-                <span className="sr-only">{kitProps.notificationRow.unreadLabel}</span>
+                <span className="sr-only">{t("requests.inbox.unread")}</span>
               </span>
             )}
             <span className="shrink-0 tabular-nums">{when(item.createdAt, now)}</span>

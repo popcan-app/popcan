@@ -16,5 +16,5 @@ test("the rules for narrow screens name only parts the kit has", async () => {
 })
 
 test("a field on a narrow screen has text the browser does not zoom into", () => {
-  expect(css).toMatch(/textarea:not\(\[data-slot="code-view"\] \*\) \{\s*font-size: 1rem;/)
+  expect(css).toMatch(/\n  textarea \{\s*font-size: 1rem;/)
 })

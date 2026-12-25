@@ -30,7 +30,6 @@ export {
   type BreakdownSlice,
   type MoneyFormat,
 } from "./engagement-format"
-export { GoalMeter, goalMeterLabels, type GoalMeterLabels, type GoalMeterProps } from "./goal-meter"
 export { LevelCard, levelCardLabels, type LevelCardLabels, type LevelCardProps } from "./level-card"
 export { LevelRing, type LevelRingProps } from "./level-ring"
 export {

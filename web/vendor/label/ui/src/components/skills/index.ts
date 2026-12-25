@@ -22,16 +22,7 @@ export {
   type OutputLogProps,
   type ProblemListProps,
 } from "./bottom-panel"
-export {
-  countLines,
-  lineAtOffset,
-  lineMarks,
-  problemCounts,
-  sortProblems,
-  type CodeProblem,
-  type LineMark,
-  type ProblemSeverity,
-} from "./code-model"
+export { countLines, sortProblems, type CodeProblem, type ProblemSeverity } from "./code-model"
 export { CodeEditor, codeEditorLabels, type CodeEditorLabels, type CodeEditorProps } from "./code-editor"
 export {
   clampDiagnostics,
@@ -42,7 +33,6 @@ export {
   type CursorPosition,
   type TextChange,
 } from "./code-editor-model"
-export { CodeView, codeViewLabels, type CodeViewLabels, type CodeViewProps } from "./code-view"
 export {
   CommitList,
   commitListLabels,
@@ -98,15 +88,5 @@ export {
   type RunResultPillProps,
   type RunSummary,
 } from "./run-list"
-export {
-  SkillDetail,
-  skillDetailLabels,
-  type SkillCapability,
-  type SkillDetailLabels,
-  type SkillDetailProps,
-  type SkillOutputPreview,
-  type SkillParam,
-} from "./skill-detail"
-export { SkillList, skillListLabels, type SkillListLabels, type SkillListProps, type SkillSummary } from "./skill-list"
 export { SkillReview, skillReviewLabels, type SkillReviewLabels, type SkillReviewProps } from "./skill-review"
 export { gitStatusLetters, shortCommitHash, type GitFileStatus, type SyncLabels } from "./skills-format"

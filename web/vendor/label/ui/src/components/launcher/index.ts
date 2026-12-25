@@ -1,24 +1,13 @@
 export { AppIcon, type AppIconProps, type AppIconSize } from "./app-icon"
 export { nextTile, type GridKey, type TileRect } from "./grid-nav"
-export {
-  LauncherEditor,
-  launcherEditorLabels,
-  type LauncherEditorLabels,
-  type LauncherEditorProps,
-} from "./launcher-editor"
 export { LauncherGrid, launcherGridLabels, type LauncherGridProps, type LauncherGridVariant } from "./launcher-grid"
 export {
-  canMove,
-  capSections,
   findApp,
-  moveApp,
   positionOf,
-  setAppHidden,
   visibleSections,
   type LauncherActivityTone,
   type LauncherApp,
   type LauncherSection,
-  type MoveDirection,
 } from "./launcher-order"
 export {
   appColor,
@@ -27,7 +16,6 @@ export {
   appInk,
   isPaint,
   paintInk,
-  appTone,
   appTones,
   hashName,
   type AppColor,

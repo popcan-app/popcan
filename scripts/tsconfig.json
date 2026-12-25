@@ -5,6 +5,6 @@
     "tsBuildInfoFile": "../node_modules/.cache/tsc/scripts.tsbuildinfo",
     "outDir": "../node_modules/.cache/tsc/scripts"
   },
-  "include": ["*.ts", "../web/vendor/label/pages.json"],
+  "include": ["*.ts"],
   "references": [{ "path": "../web" }]
 }

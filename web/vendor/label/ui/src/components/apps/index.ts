@@ -17,7 +17,6 @@ export {
 } from "./app-state"
 export * from "./app-state-badge"
 export * from "./app-task"
-export * from "./app-tile"
 export * from "./app-update"
 export * from "./link-row"
 export * from "./live-screen"

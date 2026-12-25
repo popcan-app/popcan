@@ -3,7 +3,6 @@ import { ChevronRight, Mail, MessageSquare, Phone } from "lucide-react"
 import { useId, useState, type ComponentProps, type ReactNode } from "react"
 import { conversationsList, type ContactItem, type NumbersLine } from "../../api/api.gen"
 import { t } from "../../i18n"
-import { kitProps } from "../../i18n/kit.gen"
 import { navigate } from "../../lib/router"
 import { useNow } from "../../lib/use-now"
 import { useQuery } from "../../lib/use-query"
@@ -126,7 +125,6 @@ export function Person({
   const sms = from !== undefined && canSms(from)
   const work = [contact.title, contact.org].filter(Boolean).join(" · ")
   const synced = devices.filter((d) => d.synced)
-  const kit = kitProps.contactCard.labels
   return (
     <article className="mx-auto grid w-full max-w-150 min-w-0 gap-8 px-5 pt-8 pb-12 md:px-8 md:pt-14">
       <header className="flex min-w-0 items-center gap-5">
@@ -268,9 +266,9 @@ export function Person({
           </Row>
         )}
         {synced.length > 0 && (
-          <Row name={kit.devices}>
+          <Row name={t("contacts.person.devices")}>
             {synced.map((d) => d.name).join(", ")}
-            <Quiet>{kit.devicesNote}</Quiet>
+            <Quiet>{t("contacts.person.devicesNote")}</Quiet>
           </Row>
         )}
       </dl>

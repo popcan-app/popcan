@@ -27,10 +27,6 @@ export function hashName(name: string): number {
   return hash >>> 0
 }
 
-export function appTone(name: string): AppTone {
-  return appTones[hashName(name.trim().toLowerCase()) % appTones.length] ?? "neutral"
-}
-
 export const appColors = [
   "green",
   "amber",

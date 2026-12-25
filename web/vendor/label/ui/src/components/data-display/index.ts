@@ -48,7 +48,6 @@ export {
   type RejectReason,
   type Rejection,
 } from "./files"
-export { isSensitiveHeader, sensitiveHeaders, sortHeaders, type HeaderEntry } from "./headers"
 export {
   highlightCode,
   highlightLanguages,
@@ -59,7 +58,6 @@ export {
   type HighlightTone,
   type HighlightToken,
 } from "./highlight"
-export { HeadersViewer, headersViewerLabels, type HeadersViewerLabels, type HeadersViewerProps } from "./headers-viewer"
 export {
   isBranch,
   pathsToDepth,
