@@ -1,6 +1,7 @@
 package skills
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -96,6 +97,45 @@ func serviceProblems(own scripthost.Files, meta Meta) []scripthost.Problem {
 		}
 	}
 	return []scripthost.Problem{{File: workspace.Entry, Line: 1, Column: 1, Severity: scripthost.SeverityError, Message: "A service needs a test: add test.ts that calls its tools against recorded answers in fixtures/http.json (skills_guide)"}}
+}
+
+// ServiceDraft is a service that is not on main yet: agents write it, or it was proposed and waits for the owner.
+type ServiceDraft struct {
+	DraftRef
+	// Proposal is the pending proposal with this draft (skills-apply-take), empty while it is written.
+	Proposal string
+}
+
+// ServiceDrafts lists the new services in drafts, the last touched first, one for each name.
+func (s *Service) ServiceDrafts(ctx context.Context) ([]ServiceDraft, error) {
+	all, err := s.repo.Drafts("")
+	if err != nil {
+		return nil, err
+	}
+	slices.SortFunc(all, func(a, b DraftRef) int { return cmp.Or(cmp.Compare(b.At, a.At), cmp.Compare(a.Slug, b.Slug)) })
+	out := []ServiceDraft{}
+	for _, d := range all {
+		if d.Base != "" || slices.ContainsFunc(out, func(o ServiceDraft) bool { return o.Slug == d.Slug }) {
+			continue
+		}
+		_, files, err := s.repo.Draft(d.Actor, d.Slug)
+		if err != nil || !isService(files) {
+			continue
+		}
+		if _, tree, err := s.mainCode(d.Slug); err != nil || tree != "" {
+			continue
+		}
+		draft := ServiceDraft{DraftRef: d}
+		applies, err := s.Applies(ctx, d.Slug, 0)
+		if err != nil {
+			return nil, err
+		}
+		if i := slices.IndexFunc(applies, func(a SkillApply) bool { return a.Kind == "proposal" && a.Status == "pending" && a.Actor == d.Actor }); i >= 0 {
+			draft.Proposal = applies[i].ID
+		}
+		out = append(out, draft)
+	}
+	return out, nil
 }
 
 // toolBreaks says what a program that calls the approved tool old would find broken in next.

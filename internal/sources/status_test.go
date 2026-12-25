@@ -294,3 +294,26 @@ func TestTheOtherBrokenSourcesRunAgainAfterARepair(t *testing.T) {
 		t.Fatalf("an outage lost its back-off: %+v", st)
 	}
 }
+
+func TestTheScheduleOfAServiceThatIsOffWaits(t *testing.T) {
+	e := newEnv(t)
+	ctx := t.Context()
+	saveAndApprove(t, e, "weather-now", scripthost.Files{"index.tsx": weather})
+	e.off.Store(true)
+	if n := e.src.Tick(ctx); n != 0 {
+		t.Fatalf("%d started", n)
+	}
+	if _, err := e.src.Run(ctx, "weather-now", "forecast"); !errors.Is(err, sources.ErrNotReady) {
+		t.Fatal(err)
+	}
+	if st := e.status(t); !st.Off || st.CanRun || st.NextAt != 0 {
+		t.Fatalf("%+v", st)
+	}
+	e.off.Store(false)
+	if n := e.src.Tick(ctx); n != 1 {
+		t.Fatalf("%d started after it was on again", n)
+	}
+	if st := e.status(t); st.Off || st.TriedAt != e.clock.now().Unix() {
+		t.Fatalf("%+v", st)
+	}
+}

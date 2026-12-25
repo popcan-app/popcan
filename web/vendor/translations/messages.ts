@@ -3433,6 +3433,7 @@ export type MessageKey =
   | "pages.shared.warning.sends"
   | "pages.shared.warning.server"
   | "pages.shared.warning.title"
+  | "pages.shared.warning.unasked"
   | "pages.shared.warning.version"
   | "pages.status"
   | "pages.subtitle"
@@ -7782,6 +7783,7 @@ export interface MessageArgs {
   "pages.shared.warning.functions": { count: number }
   "pages.shared.warning.may": { count: number }
   "pages.shared.warning.sends": { name: string | number }
+  "pages.shared.warning.unasked": { name: string | number }
   "pages.status": { count: number }
   "settings.access.autonomous.switchLabel": { name: string | number }
   "settings.access.cards.switchLabel": { name: string | number }

@@ -140,7 +140,7 @@ func TestABookingThatStillAsksIsNothingNew(t *testing.T) {
 	e.version("v3", reads, `[]`, booksNow)
 	e.follow()
 	e.shows(link, "v2")
-	if p := e.only(); !slices.Equal(p.NewUnasked, []string{"talk"}) {
+	if p := e.only(); !slices.Equal(p.NewUnasked, []string{"talk"}) || !slices.Equal(p.Unasked, []string{"talk"}) {
 		t.Fatalf("%+v", p)
 	}
 }

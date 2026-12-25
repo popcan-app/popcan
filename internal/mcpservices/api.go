@@ -22,7 +22,11 @@ func errHTTP(err error) error {
 		return huma.Error404NotFound(err.Error())
 	case errors.Is(err, ErrInvalid), errors.Is(err, skills.ErrInvalid), errors.Is(err, skills.ErrNotFound), errors.Is(err, skills.ErrDenied):
 		return huma.Error422UnprocessableEntity(err.Error())
-	case errors.Is(err, ErrTaken), errors.Is(err, ErrTooMany), errors.Is(err, ErrFile), errors.Is(err, skills.ErrNotApproved):
+	case errors.Is(err, ErrTaken):
+		return api.Coded(http.StatusConflict, "taken", err.Error())
+	case errors.Is(err, ErrTooMany):
+		return api.Coded(http.StatusConflict, "full", err.Error())
+	case errors.Is(err, ErrFile), errors.Is(err, skills.ErrNotApproved):
 		return huma.Error409Conflict(err.Error())
 	}
 	return api.Fail(err, "MCP services failed")
@@ -58,6 +62,17 @@ func Register(s *api.Server, svc *Service) {
 			}
 			return &struct{ Body []McpReadyTool }{Body: svc.Ready()}, nil
 		})
+	api.Register(s, op("mcp-service-drafts", http.MethodGet, "/drafts", "New services from code that have no address yet: those agents write, and those that wait for the owner"),
+		func(ctx context.Context, _ *struct{}) (*struct{ Body []McpServiceDraft }, error) {
+			if err := api.OwnerOnly(ctx); err != nil {
+				return nil, err
+			}
+			l, err := svc.Drafts(ctx)
+			if err != nil {
+				return nil, errHTTP(err)
+			}
+			return &struct{ Body []McpServiceDraft }{Body: l}, nil
+		})
 	api.Register(s, op("mcp-service-create", http.MethodPost, "", "Make an MCP service; a tool's rights are what the owner accepts for it"),
 		func(ctx context.Context, in *struct {
 			Body struct {
@@ -90,7 +105,7 @@ func Register(s *api.Server, svc *Service) {
 			}
 			return &serviceOut{Body: v}, nil
 		})
-	api.Register(s, op("mcp-service-delete", http.MethodDelete, "/{name}", "Remove an MCP service and its keys"),
+	api.Register(s, op("mcp-service-delete", http.MethodDelete, "/{name}", "Remove an MCP service and its keys. One made from code goes with its skill: code, tasks, widgets and data (skills-delete)"),
 		func(ctx context.Context, in *struct {
 			Name string `path:"name" maxLength:"64"`
 		},

@@ -192,6 +192,7 @@ type env struct {
 	limit   *atomic.Int32
 	offline *atomic.Bool
 	repairs *atomic.Bool
+	off     *atomic.Bool
 	body    *atomic.Pointer[string]
 	// down is the one host that answers 503.
 	down *atomic.Pointer[string]
@@ -239,7 +240,9 @@ func newEnv(t *testing.T) env {
 	r := &directRuns{svc: svc}
 	limit := &atomic.Int32{}
 	limit.Store(4)
+	off := &atomic.Bool{}
 	src := sources.New(sources.Deps{
+		Off:       func(context.Context) (map[string]bool, error) { return map[string]bool{"weather-now": off.Load()}, nil },
 		Limit:     func() int { return int(limit.Load()) },
 		Offline:   offline.Load,
 		Repairing: func(_ context.Context, ref string) bool { return repairs.Load() && ref == "weather-now#forecast" },
@@ -250,7 +253,7 @@ func newEnv(t *testing.T) env {
 	})
 	r.src = src
 	svc.SetSources(src)
-	return env{spy: sp, svc: svc, src: src, runs: r, clock: c, data: data, fetched: &fetched, fail: &fail, touched: &touched, limit: limit, offline: offline, repairs: repairs, body: body, down: down}
+	return env{spy: sp, svc: svc, src: src, runs: r, clock: c, data: data, fetched: &fetched, fail: &fail, touched: &touched, limit: limit, offline: offline, repairs: repairs, off: off, body: body, down: down}
 }
 
 func saveAndApprove(t *testing.T, e env, slug string, files scripthost.Files) skills.Skill {

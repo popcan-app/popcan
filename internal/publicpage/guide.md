@@ -1,6 +1,6 @@
 # Pages for visitors
 
-A page is one file, `public/<name>/index.tsx`. Popcan cuts it in two: what the component uses goes to every visitor, what `server()` uses stays on the server. The types are in `.popcan/public.d.ts`. Save the file with `workspace_edit`; the owner looks at the preview and publishes it, each version anew. You cannot publish it. Deleting or renaming the file of a published page takes it offline and ends its links for good, so that goes by the owner's answer about deleting.
+A page is one file, `public/<name>/index.tsx`. Popcan cuts it in two: what the component uses goes to every visitor, what `server()` uses stays on the server. The types are in `.popcan/public.d.ts`. Save the file with `workspace_edit`; the owner looks at the preview and publishes it. You cannot publish it. Once it is published, visitors get your later changes by themselves as soon as they are on main and build. A version that may do more waits for the owner: a new function, right or site, a function that now changes data, or a booking with `confirm: false`. The owner can also choose to see each update first, so never tell them that a change is online without looking. Deleting or renaming the file of a published page takes it offline and ends its links for good, so that goes by the owner's answer about deleting.
 
 ## The file
 

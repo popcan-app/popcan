@@ -43,7 +43,7 @@ func allowedOf(functions, hosts, booked string) (allowed, error) {
 }
 
 func wants(p publicpage.Page) allowed {
-	return allowed{Program: skills.Program{Functions: p.Functions, Hosts: p.Hosts}, bookings: p.Bookings}
+	return allowed{Functions: p.Functions, Hosts: p.Hosts, bookings: p.Bookings}
 }
 
 // newFunctions are those of now that were not accepted, or may do more than the accepted one of the same name.
@@ -63,16 +63,20 @@ func unasked(raw json.RawMessage) bool {
 	return err != nil || o.Confirm != nil && !*o.Confirm
 }
 
-// newUnasked are the bookings of now that stand without the owner's yes and did not before.
-func (had allowed) newUnasked(now allowed) []string {
+func (a allowed) unasked() []string {
 	out := []string{}
-	for _, name := range slices.Sorted(maps.Keys(now.bookings)) {
-		old, ok := had.bookings[name]
-		if unasked(now.bookings[name]) && (!ok || !unasked(old)) {
+	for _, name := range slices.Sorted(maps.Keys(a.bookings)) {
+		if unasked(a.bookings[name]) {
 			out = append(out, name)
 		}
 	}
 	return out
+}
+
+// newUnasked are the bookings of now that stand without the owner's yes and did not before.
+func (had allowed) newUnasked(now allowed) []string {
+	was := had.unasked()
+	return slices.DeleteFunc(now.unasked(), func(name string) bool { return slices.Contains(was, name) })
 }
 
 func (had allowed) covers(now allowed) bool {

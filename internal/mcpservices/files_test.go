@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -11,12 +12,31 @@ import (
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/skills"
+	"github.com/popcan-app/popcan/internal/sources"
 )
 
 type shelf struct {
 	list []skills.Skill
 	asks []runs.Request
 	end  runs.SkillRun
+	// drafts, plans and gone are what the skills and the sources answer, and the skills that were deleted.
+	drafts []skills.ServiceDraft
+	plans  map[string][]sources.SourceStatus
+	gone   []string
+}
+
+func (s *shelf) ServiceDrafts(context.Context) ([]skills.ServiceDraft, error) { return s.drafts, nil }
+
+func (s *shelf) Delete(_ context.Context, slug, _ string) error {
+	s.gone = append(s.gone, slug)
+	s.list = slices.DeleteFunc(s.list, func(sk skills.Skill) bool { return sk.Slug == slug })
+	return nil
+}
+
+type plans struct{ s *shelf }
+
+func (p plans) List(_ context.Context, slug string) ([]sources.SourceStatus, error) {
+	return p.s.plans[slug], nil
 }
 
 func (s *shelf) List(context.Context) ([]skills.Skill, error) { return s.list, nil }
@@ -43,7 +63,7 @@ func openFiles(t *testing.T, sk ...skills.Skill) (*Service, *world, *shelf) {
 	t.Helper()
 	s, w := open(t)
 	sh := &shelf{list: sk, end: runs.SkillRun{Status: runs.StatusDone}}
-	s.d.Files, s.d.Runs = sh, sh
+	s.d.Files, s.d.Runs, s.d.Schedules = sh, sh, plans{sh}
 	w.grants["city#search"], w.grants["city#loans"] = grant("net"), grant()
 	return s, w, sh
 }
@@ -118,9 +138,6 @@ func TestAServiceFromCodeChangesInItsCode(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := s.Update(ctx, "city", library(search("kv"))); !errors.Is(err, ErrFile) {
-		t.Fatal(err)
-	}
-	if err := s.Delete(ctx, "city"); !errors.Is(err, ErrFile) {
 		t.Fatal(err)
 	}
 	v, err := s.Update(ctx, "city", McpServiceInput{Title: "x", Enabled: new(false), Limits: &McpServiceLimits{PerMinute: 1, PerDay: 2}})

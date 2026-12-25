@@ -24,6 +24,11 @@ const page: SharedPage = {
   newNeeds: [],
   newHosts: [],
   newMutates: [],
+  ask: false,
+  newFunctions: [],
+  unasked: [],
+  newUnasked: [],
+  secretFields: false,
   previewed: true,
   changed: false,
   cannotSend: false,
@@ -80,6 +85,12 @@ test("new rights stand apart from those the owner accepted", () => {
     [],
     ["need:db", "need:mail.send", "changes:vote"],
   ])
+})
+
+test("bookings that nobody confirms are named, new ones apart", () => {
+  expect(labels({ ...page, unasked: ["talk"] })).toEqual([["unasked:talk"], [], []])
+  const both = { ...page, published: 5, unasked: ["talk", "visit"], newUnasked: ["visit"] }
+  expect(labels(both)).toEqual([["unasked:visit"], [], ["unasked:talk"]])
 })
 
 test("a function that only sends is told apart from one that changes data", () => {

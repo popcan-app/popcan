@@ -151,6 +151,9 @@ func TestMailSearchAndWait(t *testing.T) {
 	if got, err := call(t, box, owner, "mail_read", `{"id":"m1"}`); err != nil || got["id"] != "m1" {
 		t.Fatalf("%v %v", got, err)
 	}
+	if got, err := call(t, box, owner, "mail_read", `{"id":"m1","mailbox":"another"}`); !errors.Is(err, mail.ErrNotFound) {
+		t.Fatalf("a mail of another mailbox was read: %v %v", got, err)
+	}
 }
 
 func TestMailAsAReadyTool(t *testing.T) {

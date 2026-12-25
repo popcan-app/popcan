@@ -83,7 +83,13 @@ func TestAServiceFromCodeAnswersPrograms(t *testing.T) {
 	if res, _ := e.call(s, "count", map[string]any{}); !res.IsError || !strings.Contains(said(res), "owner") {
 		t.Fatal("a version nobody approved answers:", said(res))
 	}
-	if status, _ := e.send(e.owner, http.MethodDelete, "/api/v1/mcp-services/notes", ""); status != http.StatusConflict {
+	if status, _ := e.send(e.owner, http.MethodDelete, "/api/v1/mcp-services/notes", ""); status != http.StatusNoContent {
+		t.Fatalf("%d", status)
+	}
+	if _, err := e.a.Agents.Skills.Get(t.Context(), "notes"); !errors.Is(err, skills.ErrNotFound) {
+		t.Fatal("the code outlives its service", err)
+	}
+	if status, _ := e.send(e.owner, http.MethodDelete, "/api/v1/mcp-services/notes", ""); status != http.StatusNotFound {
 		t.Fatalf("%d", status)
 	}
 }

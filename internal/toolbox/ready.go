@@ -16,7 +16,7 @@ var readyTools = map[string]struct{ fixes, hides []string }{
 	"calendar_list": {fixes: []string{"calendar"}},
 	"calendar_save": {fixes: []string{"calendar"}},
 	"contacts_list": {fixes: []string{"favorites", "query"}, hides: []string{"id"}},
-	"mail_read":     {},
+	"mail_read":     {fixes: []string{"mailbox"}},
 	"mail_search":   {fixes: []string{"mailbox", "query"}},
 	"mail_send":     {fixes: []string{"mailbox", "subject", "to"}, hides: []string{"cc", "reply"}},
 	"wallet_list":   {fixes: []string{"kind"}, hides: []string{"parent"}},

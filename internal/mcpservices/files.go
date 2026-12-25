@@ -12,7 +12,9 @@ import (
 	"github.com/popcan-app/popcan/internal/closedlist"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/runs"
+	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/skills"
+	"github.com/popcan-app/popcan/internal/sources"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/textcap"
 	"github.com/popcan-app/popcan/internal/toolbox"
@@ -33,7 +35,37 @@ const (
 // Files are the skills on main; those with a service in their meta are services.
 type Files interface {
 	List(ctx context.Context) ([]skills.Skill, error)
+	ServiceDrafts(ctx context.Context) ([]skills.ServiceDraft, error)
+	Delete(ctx context.Context, slug, author string) error
 }
+
+// Schedules are the scheduled functions of a skill (sources.Service).
+type Schedules interface {
+	List(ctx context.Context, slug string) ([]sources.SourceStatus, error)
+}
+
+type McpServiceSchedule struct {
+	Name        string   `json:"name"`
+	Description string   `json:"description,omitempty" doc:"What the code says about it"`
+	Every       string   `json:"every" doc:"Such as 30m, hourly or daily around 07:00"`
+	Hosts       []string `json:"hosts" doc:"The sites it may reach"`
+	Last        int64    `json:"last,omitempty" doc:"When it last ran; missing before the first time"`
+	Done        int64    `json:"done,omitempty" doc:"When it last ran to its end without a failure"`
+	Next        int64    `json:"next,omitempty" doc:"When it runs next; missing while it does not, as while the service is off"`
+	State       string   `json:"state" enum:"waiting,fresh,stale,offline,broken,repairing" doc:"waiting: it never ran; stale: its last time failed or was missed; offline: the site does not answer and it is tried again; broken: its code needs a repair"`
+	Reason      string   `json:"reason,omitempty" enum:"unreachable,owner,not-started,too-large,timeout,unexpected,code" doc:"Why the last time failed"`
+	Running     bool     `json:"running"`
+}
+
+// The classes of a daily check that did not work.
+const (
+	CheckAnswer = "answer"
+	CheckAway   = "away"
+	CheckSlow   = "slow"
+	CheckOwner  = "owner"
+	CheckStart  = "start"
+	CheckBroken = "broken"
+)
 
 type Runs interface {
 	Submit(ctx context.Context, req runs.Request) (runs.SkillRun, error)
@@ -41,12 +73,15 @@ type Runs interface {
 }
 
 type McpServiceCheck struct {
-	Tool  string `json:"tool"`
-	At    int64  `json:"at,omitempty" doc:"When Popcan last called it"`
-	OK    bool   `json:"ok"`
-	Error string `json:"error,omitempty"`
-	Run   string `json:"run,omitempty"`
-	Next  int64  `json:"next" doc:"When it is called again at the earliest"`
+	Tool      string `json:"tool"`
+	At        int64  `json:"at,omitempty" doc:"When Popcan last called it"`
+	OK        bool   `json:"ok"`
+	Error     string `json:"error,omitempty"`
+	Class     string `json:"class,omitempty" enum:"answer,away,slow,owner,start,broken" doc:"Why it did not work. answer: what came no longer fits what the tool promises; away: the site does not answer, it is asked again in an hour; slow: it did not end in time; owner: it waits for the owner's answer in the Inbox; start: it could not start; broken: the code failed"`
+	Host      string `json:"host,omitempty" doc:"The site that did not answer"`
+	Repairing bool   `json:"repairing" doc:"An agent repairs it now"`
+	Run       string `json:"run,omitempty"`
+	Next      int64  `json:"next" doc:"When it is called again at the earliest"`
 }
 
 func waits(sk skills.Skill) bool {
@@ -185,13 +220,120 @@ func (s *Service) approved(ctx context.Context, sk skills.Skill, old []closedlis
 	return out
 }
 
-func (s *Service) checkView(r db.McpService, sk skills.Skill) *McpServiceCheck {
+// Off are the modules of the services the owner switched off. Their schedules wait with them.
+func (s *Service) Off(ctx context.Context) (map[string]bool, error) {
+	rows, err := s.d.Q.ListMCPServices(ctx)
+	if err != nil {
+		return nil, ErrStorage
+	}
+	out := map[string]bool{}
+	for _, r := range rows {
+		if r.Module != "" && r.Enabled != 1 {
+			out[r.Module] = true
+		}
+	}
+	return out, nil
+}
+
+func (s *Service) schedules(ctx context.Context, sk skills.Skill) ([]McpServiceSchedule, error) {
+	out := []McpServiceSchedule{}
+	if s.d.Schedules == nil {
+		return out, nil
+	}
+	all, err := s.d.Schedules.List(ctx, sk.Slug)
+	if err != nil {
+		return nil, ErrStorage
+	}
+	for _, x := range all {
+		v := McpServiceSchedule{Name: x.Source, Every: x.Every, Hosts: []string{}, Last: x.TriedAt, Done: x.UpdatedAt, Next: x.NextAt, State: x.State, Reason: x.Reason, Running: x.Running}
+		if i := slices.IndexFunc(sk.Functions, func(f skills.Function) bool { return f.Name == x.Source }); i >= 0 {
+			v.Description = textcap.Line(sk.Functions[i].Why, 600)
+			v.Hosts = append(v.Hosts, sk.Functions[i].Source.Hosts...)
+		}
+		out = append(out, v)
+	}
+	return out, nil
+}
+
+const (
+	DraftWriting  = "writing"
+	DraftProposed = "proposed"
+	DraftReview   = "review"
+	DraftFull     = "full"
+	DraftTaken    = "taken"
+)
+
+type McpServiceDraft struct {
+	Name        string `json:"name" doc:"The end of the address it gets"`
+	Title       string `json:"title,omitempty" doc:"Missing while its code was not read"`
+	Description string `json:"description,omitempty"`
+	State       string `json:"state" enum:"writing,proposed,review,full,taken" doc:"writing: an agent works on it; proposed: its first version waits to be taken (skills-apply-take with proposal); review: its functions wait for approval (skills-approve); full: there are 50 services, so it gets no address until one is removed; taken: another service has this name"`
+	Proposal    string `json:"proposal,omitempty"`
+	Chat        string `json:"chat,omitempty" doc:"The agent chat it is written in"`
+	Updated     int64  `json:"updated"`
+}
+
+// Drafts lists the services that have no address yet, those that wait for the owner first.
+func (s *Service) Drafts(ctx context.Context) ([]McpServiceDraft, error) {
+	out := []McpServiceDraft{}
+	if s.d.Files == nil {
+		return out, nil
+	}
+	all, err := s.d.Files.List(ctx)
+	if err != nil {
+		return nil, ErrStorage
+	}
+	rows, err := s.d.Q.ListMCPServices(ctx)
+	if err != nil {
+		return nil, ErrStorage
+	}
+	for _, sk := range all {
+		if sk.Meta.Service == nil || slices.ContainsFunc(rows, func(r db.McpService) bool { return r.Module == sk.Slug }) {
+			continue
+		}
+		d := McpServiceDraft{Name: sk.Slug, Title: textcap.Line(sk.Meta.Name, maxTitle), Description: textcap.Line(sk.Meta.Description, maxText), State: DraftReview, Updated: sk.UpdatedAt}
+		switch {
+		case slices.ContainsFunc(rows, func(r db.McpService) bool { return r.Name == sk.Slug }):
+			d.State = DraftTaken
+		case len(rows) >= MaxServices:
+			d.State = DraftFull
+		}
+		out = append(out, d)
+	}
+	written, err := s.d.Files.ServiceDrafts(ctx)
+	if err != nil {
+		return nil, ErrStorage
+	}
+	for _, w := range written {
+		d := McpServiceDraft{Name: w.Slug, State: DraftWriting, Proposal: w.Proposal, Updated: w.At}
+		if w.Proposal != "" {
+			d.State = DraftProposed
+		}
+		if s.d.ChatOf != nil {
+			d.Chat = s.d.ChatOf(ctx, w.Actor)
+		}
+		out = append(out, d)
+	}
+	slices.SortStableFunc(out, func(a, b McpServiceDraft) int {
+		if x, y := a.State == DraftWriting, b.State == DraftWriting; x != y {
+			if x {
+				return 1
+			}
+			return -1
+		}
+		return 0
+	})
+	return out, nil
+}
+
+func (s *Service) checkView(ctx context.Context, r db.McpService, sk skills.Skill) *McpServiceCheck {
 	if sk.Meta.Service == nil || sk.Meta.Service.Check == nil {
 		return nil
 	}
+	class, host, _ := strings.Cut(r.CheckClass, " ")
 	return &McpServiceCheck{
-		Tool: sk.Meta.Service.Check.Tool, At: r.CheckedAt, OK: r.CheckedAt > 0 && r.CheckError == "", Error: r.CheckError, Run: r.CheckRun,
-		Next: max(r.CheckNext, r.CreatedAt),
+		Tool: sk.Meta.Service.Check.Tool, At: r.CheckedAt, OK: r.CheckedAt > 0 && r.CheckError == "", Error: r.CheckError, Run: r.CheckRun, Class: class, Host: host,
+		Repairing: s.d.Repairing != nil && s.d.Repairing(ctx, r.Module+"#"+sk.Meta.Service.Check.Tool), Next: max(r.CheckNext, r.CreatedAt),
 	}
 }
 
@@ -245,25 +387,42 @@ func (s *Service) check(ctx context.Context, r db.McpService, c skills.ServiceCh
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	at, every, problem := s.d.Now(), CheckEvery, ""
-	switch {
-	case err != nil:
-		every, problem = checkAgain, "the check could not start"
-	case run.Status == runs.StatusDone:
-	case run.Status == runs.StatusQueued || run.Status == runs.StatusRunning:
-		problem = "the check did not end in time"
-	case run.Status == runs.StatusWaiting:
-		problem = "the check waits for the owner"
-	default:
-		problem = textcap.Line(failure(run.Failure, run.Error, false), maxProblem)
-		if run.Failure != nil && run.Failure.Class == skills.ClassTransient {
-			every = checkAgain
-		}
+	at, every := s.d.Now(), CheckEvery
+	class, problem := outcome(run, err)
+	if kind, _, _ := strings.Cut(class, " "); kind == CheckAway || kind == CheckStart {
+		every = checkAgain
 	}
-	if s.d.Q.PutMCPServiceCheck(ctx, db.PutMCPServiceCheckParams{CheckedAt: at.Unix(), CheckRun: run.ID, CheckError: problem, CheckNext: at.Add(every).Unix(), ID: r.ID}) != nil {
+	if s.d.Q.PutMCPServiceCheck(ctx, db.PutMCPServiceCheckParams{CheckedAt: at.Unix(), CheckRun: run.ID, CheckError: problem, CheckClass: class, CheckNext: at.Add(every).Unix(), ID: r.ID}) != nil {
 		return ErrStorage
 	}
 	return nil
+}
+
+// outcome is the class of a check that did not work, with the site after a space where one did not answer, and words for it.
+func outcome(run runs.SkillRun, err error) (class, problem string) {
+	switch {
+	case err != nil:
+		return CheckStart, "the check could not start"
+	case run.Status == runs.StatusDone:
+		return "", ""
+	case run.Status == runs.StatusTimedOut:
+		return CheckStart, "the check got no place to run"
+	case run.Status == runs.StatusQueued || run.Status == runs.StatusRunning:
+		return CheckSlow, "the check did not end in time"
+	case run.Status == runs.StatusWaiting:
+		return CheckOwner, "the check waits for the owner"
+	}
+	problem, class = textcap.Line(failure(run.Failure, run.Error, false), maxProblem), CheckBroken
+	switch f := run.Failure; {
+	case f == nil:
+	case f.Class == skills.ClassTransient:
+		class = strings.TrimSpace(CheckAway + " " + textcap.Line(f.Host, 255))
+	case f.Class == skills.ClassLocal:
+		class = CheckOwner
+	case f.Kind == scripthost.FailReturn:
+		class = CheckAnswer
+	}
+	return class, problem
 }
 
 func folder(r db.McpService) string {

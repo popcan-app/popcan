@@ -27,6 +27,12 @@ func (a *App) wireSources(ctx context.Context) {
 		},
 		Held: a.agentsHeld(bg), Retry: repair.RetryDelay, Limit: a.Capacity.Limit,
 		Offline: ag.Repairs.Offline().Offline, Repairing: ag.Repairs.Repairing,
+		Off: func(ctx context.Context) (map[string]bool, error) {
+			if ag.Services == nil {
+				return nil, nil
+			}
+			return ag.Services.Off(ctx)
+		},
 		Changed: func(slug string) {
 			if ag.Views != nil {
 				ag.Views.Touch(slug)

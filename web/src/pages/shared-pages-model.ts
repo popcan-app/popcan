@@ -58,6 +58,9 @@ const changeItems = (page: SharedPage, names: readonly string[]) =>
       : { id: `changes:${name}`, label: t("pages.shared.warning.changes", { name }) },
   )
 
+const unaskedItems = (names: readonly string[]) =>
+  names.map((name) => ({ id: `unasked:${name}`, label: t("pages.shared.warning.unasked", { name }) }))
+
 /** What strangers can make the server do through a page: first what they could not do before, then the rest. */
 export function pageRights(page: SharedPage) {
   const split = (all: readonly string[], fresh: readonly string[]) => {
@@ -79,10 +82,11 @@ export function pageRights(page: SharedPage) {
     page.functions.filter((f) => f.mutates).map((f) => f.name),
     page.newMutates,
   )
+  const unasked = split(page.unasked, page.newUnasked)
   return {
-    added: [...rights.added, ...changeItems(page, changes.added)],
+    added: [...rights.added, ...changeItems(page, changes.added), ...unaskedItems(unasked.added)],
     removed: rights.removed,
-    unchanged: [...rights.unchanged, ...changeItems(page, changes.unchanged)],
+    unchanged: [...rights.unchanged, ...changeItems(page, changes.unchanged), ...unaskedItems(unasked.unchanged)],
   }
 }
 

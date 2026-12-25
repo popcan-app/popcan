@@ -59,6 +59,9 @@ const (
 	DefaultPerDay    = 2000
 	DefaultSends     = 20
 
+	// KeyWarning is how long before its end the owner hears of a key that is not used.
+	KeyWarning = 3 * 24 * time.Hour
+
 	maxTitle  = 80
 	maxText   = 500
 	maxFixed  = 8 << 10
@@ -114,6 +117,9 @@ type McpServiceTool struct {
 	Rights      skills.FunctionRights      `json:"rights"`
 	State       string                     `json:"state" enum:"ready,waiting" doc:"waiting: the function is not approved now, may do more than was accepted here, or no longer takes what is fixed"`
 	New         []string                   `json:"new" doc:"What the function may do now and was not accepted here"`
+	Reads       []string                   `json:"reads" enum:"mail,sms,calls,events,wallet,site,apps,mcp" doc:"Where it reads text that others wrote"`
+	Sends       []string                   `json:"sends" enum:"mail,sms" doc:"What it sends to a receiver the program chooses"`
+	SendsTo     []string                   `json:"sendsTo,omitempty" doc:"The only receivers of its mail, when the owner fixed them"`
 }
 
 type McpServiceKey struct {
@@ -125,19 +131,20 @@ type McpServiceKey struct {
 }
 
 type McpService struct {
-	Name          string           `json:"name"`
-	Path          string           `json:"path" doc:"Its address on this server"`
-	Title         string           `json:"title"`
-	Description   string           `json:"description,omitempty"`
-	Enabled       bool             `json:"enabled"`
-	Tools         []McpServiceTool `json:"tools"`
-	Limits        McpServiceLimits `json:"limits"`
-	Keys          []McpServiceKey  `json:"keys"`
-	CallsToday    int              `json:"callsToday"`
-	ReadsAndSends bool             `json:"readsAndSends" doc:"It reads text of others and can send: that text may contain orders for the program that calls it"`
-	Updated       int64            `json:"updated"`
-	File          string           `json:"file,omitempty" doc:"Its folder in the workspace when it is made from code there: title, description and tools follow the approved code, and it goes when the folder goes"`
-	Check         *McpServiceCheck `json:"check,omitempty" doc:"The harmless call Popcan makes once a day, when the code names one"`
+	Name          string               `json:"name"`
+	Path          string               `json:"path" doc:"Its address on this server"`
+	Title         string               `json:"title"`
+	Description   string               `json:"description,omitempty"`
+	Enabled       bool                 `json:"enabled"`
+	Tools         []McpServiceTool     `json:"tools"`
+	Limits        McpServiceLimits     `json:"limits"`
+	Keys          []McpServiceKey      `json:"keys"`
+	CallsToday    int                  `json:"callsToday"`
+	ReadsAndSends bool                 `json:"readsAndSends" doc:"It reads text of others and can send: that text may contain orders for the program that calls it"`
+	Updated       int64                `json:"updated"`
+	File          string               `json:"file,omitempty" doc:"Its folder in the workspace when it is made from code there: title, description and tools follow the approved code, and it goes when the folder goes"`
+	Schedules     []McpServiceSchedule `json:"schedules" doc:"What the service does by itself, from its code"`
+	Check         *McpServiceCheck     `json:"check,omitempty" doc:"The harmless call Popcan makes once a day, when the code names one"`
 }
 
 type McpReadyTool struct {
@@ -171,6 +178,14 @@ type Deps struct {
 	// Files makes services from the code in services/, and Runs calls their daily checks.
 	Files Files
 	Runs  Runs
+	// Schedules may be nil, and so may the functions below it.
+	Schedules Schedules
+	// Repairing says that an agent repairs the function ref now.
+	Repairing func(ctx context.Context, ref string) bool
+	// ChatOf is the agent chat whose drafts an actor holds, empty when it is none.
+	ChatOf func(ctx context.Context, actor string) string
+	// Ending tells the owner that the key of a program ends soon.
+	Ending func(ctx context.Context, service, program string, at time.Time) error
 	// MaxIdle is how long a key lives without being used, 0 for as long as it is not removed.
 	MaxIdle func(ctx context.Context) time.Duration
 	Now     func() time.Time
@@ -206,8 +221,9 @@ func (s *Service) List(ctx context.Context) ([]McpService, error) {
 		return nil, ErrStorage
 	}
 	out := make([]McpService, 0, len(rows))
+	all := s.modules(ctx, rows...)
 	for _, r := range rows {
-		v, err := s.view(ctx, r)
+		v, err := s.view(ctx, r, all)
 		if err != nil {
 			return nil, err
 		}
@@ -221,24 +237,38 @@ func (s *Service) Get(ctx context.Context, name string) (McpService, error) {
 	if err != nil {
 		return McpService{}, err
 	}
-	return s.view(ctx, r)
+	return s.view(ctx, r, s.modules(ctx, r))
 }
 
-func (s *Service) view(ctx context.Context, r db.McpService) (McpService, error) {
+// modules are the skills when one of the services is made from code. Without them such a service shows what is stored of it.
+func (s *Service) modules(ctx context.Context, rows ...db.McpService) []skills.Skill {
+	if s.d.Files == nil || !slices.ContainsFunc(rows, func(r db.McpService) bool { return r.Module != "" }) {
+		return nil
+	}
+	all, err := s.d.Files.List(ctx)
+	if err != nil {
+		return nil
+	}
+	return all
+}
+
+func (s *Service) view(ctx context.Context, r db.McpService, all []skills.Skill) (McpService, error) {
 	tools := toolsOf(r)
 	v := McpService{
 		Name: r.Name, Path: "/mcp/" + r.Name, Title: r.Title, Description: r.Description, Enabled: r.Enabled == 1, Tools: make([]McpServiceTool, 0, len(tools)), Keys: []McpServiceKey{},
 		Limits: McpServiceLimits{PerMinute: int(r.PerMinute), PerDay: int(r.PerDay), SendsPerDay: int(r.SendsPerDay)}, ReadsAndSends: readsAndSends(tools), Updated: r.UpdatedAt, File: folder(r),
 	}
-	if r.Module != "" && s.d.Files != nil {
-		if all, err := s.d.Files.List(ctx); err == nil {
-			if i := slices.IndexFunc(all, func(sk skills.Skill) bool { return sk.Slug == r.Module }); i >= 0 {
-				v.Check = s.checkView(r, all[i])
-			}
+	v.Schedules = []McpServiceSchedule{}
+	if i := slices.IndexFunc(all, func(sk skills.Skill) bool { return r.Module != "" && sk.Slug == r.Module }); i >= 0 {
+		v.Check = s.checkView(ctx, r, all[i])
+		var err error
+		if v.Schedules, err = s.schedules(ctx, all[i]); err != nil {
+			return v, err
 		}
 	}
 	for _, t := range tools {
-		w := McpServiceTool{Name: t.Name, Description: t.Description, Function: t.Function, Ready: t.Ready, Fixed: t.Fixed, Input: t.Input, Mutates: t.Mutates, Rights: t.Rights, State: StateReady, New: []string{}}
+		w := McpServiceTool{Name: t.Name, Description: t.Description, Function: t.Function, Ready: t.Ready, Fixed: t.Fixed, Input: t.Input, Mutates: t.Mutates, Rights: t.Rights, State: StateReady, New: []string{}, Reads: readsOf(t), Sends: []string{}}
+		w.Sends, w.SendsTo = sendsOf(t)
 		if t.Function != "" {
 			g, err := s.d.Functions.Offer(ctx, t.Function)
 			if err == nil {
@@ -267,19 +297,55 @@ func (s *Service) view(ctx context.Context, r db.McpService) (McpService, error)
 	return v, nil
 }
 
-func readsAndSends(tools []closedlist.Tool) bool {
-	reads, sends := false, false
-	for _, t := range tools {
-		reads = reads || slices.Contains([]string{"calendar_list", "mail_read", "mail_search", "wallet_list"}, t.Ready)
-		sends = sends || t.Ready == "mail_send"
-		for _, n := range t.Rights.Needs {
-			kind, _, _ := strings.Cut(n, ":")
-			reads = reads || slices.Contains([]string{"mail", "sms", "calls", "web", "net", "devices", "traffic", "apps", "appdata", "mcp"}, kind)
-			sends = sends || n == "mail.send" || n == "sms.send"
-		}
-		sends = sends || slices.Contains(t.Rights.Risk, "sends")
+var readySources = map[string]string{"calendar_list": "events", "mail_read": "mail", "mail_search": "mail", "wallet_list": "wallet"}
+
+var needSources = map[string]string{"mail": "mail", "sms": "sms", "calls": "calls", "web": "site", "net": "site", "traffic": "site", "devices": "apps", "apps": "apps", "appdata": "apps", "mcp": "mcp"}
+
+// readsOf names where a tool gets text that others wrote.
+func readsOf(t closedlist.Tool) []string {
+	out := []string{}
+	if from := readySources[t.Ready]; from != "" {
+		out = append(out, from)
 	}
-	return reads && sends
+	for _, n := range t.Rights.Needs {
+		kind, _, _ := strings.Cut(n, ":")
+		switch n {
+		case "mail.send", "sms.send":
+			continue
+		case "calendar.read":
+			out = append(out, "events")
+		}
+		area, _, _ := strings.Cut(kind, ".")
+		if from := needSources[area]; from != "" {
+			out = append(out, from)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// sendsOf is what a tool sends to whom the program likes, or to whom alone when the owner fixed the receivers.
+func sendsOf(t closedlist.Tool) (kinds, to []string) {
+	kinds = []string{}
+	if t.Ready == "mail_send" {
+		if json.Unmarshal(t.Fixed["to"], &to) == nil && len(to) > 0 {
+			return kinds, to
+		}
+		return []string{"mail"}, nil
+	}
+	for _, n := range t.Rights.Needs {
+		if kind, ok := strings.CutSuffix(n, ".send"); ok && (kind == "mail" || kind == "sms") {
+			kinds = append(kinds, kind)
+		}
+	}
+	return kinds, nil
+}
+
+func readsAndSends(tools []closedlist.Tool) bool {
+	return slices.ContainsFunc(tools, func(t closedlist.Tool) bool { return len(readsOf(t)) > 0 }) && slices.ContainsFunc(tools, func(t closedlist.Tool) bool {
+		kinds, _ := sendsOf(t)
+		return len(kinds) > 0 || slices.Contains(t.Rights.Risk, "sends")
+	})
 }
 
 // Ready are Popcan's own tools that a service can have without code.
@@ -400,11 +466,44 @@ func (s *Service) build(ctx context.Context, in McpServiceInput, r *db.McpServic
 	if err := s.settings(in, r); err != nil {
 		return err
 	}
+	if err := s.keepToMailbox(tools); err != nil {
+		return err
+	}
 	b, err := json.Marshal(tools)
 	if err != nil {
 		return ErrInvalid
 	}
 	r.Title, r.Description, r.Tools, r.UpdatedAt = in.Title, in.Description, string(b), s.d.Now().Unix()
+	return nil
+}
+
+// keepToMailbox makes the one mailbox that the owner fixed for searching hold for reading as well.
+func (s *Service) keepToMailbox(tools []closedlist.Tool) error {
+	var box json.RawMessage
+	for _, t := range tools {
+		if t.Ready != "mail_search" {
+			continue
+		}
+		at := t.Fixed["mailbox"]
+		if len(at) == 0 || len(box) > 0 && string(at) != string(box) {
+			return nil
+		}
+		box = at
+	}
+	if len(box) == 0 {
+		return nil
+	}
+	for i, t := range tools {
+		if t.Ready != "mail_read" || len(t.Fixed["mailbox"]) > 0 {
+			continue
+		}
+		fixed := map[string]json.RawMessage{"mailbox": box}
+		input, err := s.d.Box.ReadyInput(t.Ready, fixed)
+		if err != nil {
+			return fmt.Errorf("%w: tool %s cannot be kept to the mailbox", ErrInvalid, t.Name)
+		}
+		tools[i].Fixed, tools[i].Input = fixed, input
+	}
 	return nil
 }
 
@@ -459,7 +558,7 @@ func (s *Service) Create(ctx context.Context, name string, in McpServiceInput) (
 	if err := s.d.Q.InsertMCPService(ctx, db.InsertMCPServiceParams(r)); err != nil {
 		return McpService{}, ErrStorage
 	}
-	return s.view(ctx, r)
+	return s.view(ctx, r, s.modules(ctx, r))
 }
 
 // Update replaces a service. A tool whose function may do more than was accepted needs the owner's rights anew.
@@ -484,7 +583,7 @@ func (s *Service) Update(ctx context.Context, name string, in McpServiceInput) (
 	if err := s.save(ctx, r); err != nil {
 		return McpService{}, err
 	}
-	return s.view(ctx, r)
+	return s.view(ctx, r, s.modules(ctx, r))
 }
 
 func (s *Service) save(ctx context.Context, r db.McpService) error {
@@ -500,16 +599,22 @@ func (s *Service) save(ctx context.Context, r db.McpService) error {
 	return nil
 }
 
+// Delete removes a service and its keys. One made from code goes with its skill and everything the skill keeps.
 func (s *Service) Delete(ctx context.Context, name string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	r, err := s.row(ctx, name)
 	if err != nil {
 		return err
 	}
 	if r.Module != "" {
-		return fmt.Errorf("%w; delete the skill %s, or switch the service off", ErrFile, r.Module)
+		if s.d.Files == nil {
+			return ErrFile
+		}
+		if err := s.d.Files.Delete(ctx, r.Module, "Owner"); err != nil && !errors.Is(err, skills.ErrNotFound) {
+			return err
+		}
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return s.drop(ctx, r)
 }
 
@@ -616,4 +721,25 @@ func (s *Service) CallerOf(ctx context.Context, keyID string) (closedlist.Caller
 		return closedlist.Caller{}, ErrUnauthorized
 	}
 	return s.caller(row.McpServiceKey, row.McpService)
+}
+
+// WarnDue tells the owner about keys that end within KeyWarning because no program uses them, once for each time they lapse.
+func (s *Service) WarnDue(ctx context.Context) error {
+	if s.d.Ending == nil {
+		return nil
+	}
+	now := s.d.Now()
+	keys, err := s.d.Q.MCPServiceKeysEnding(ctx, db.MCPServiceKeysEndingParams{Now: now.Unix(), Until: now.Add(KeyWarning).Unix()})
+	if err != nil {
+		return ErrStorage
+	}
+	for _, k := range keys {
+		if err := s.d.Ending(ctx, k.McpService.Title, k.McpServiceKey.Name, time.Unix(k.McpServiceKey.ExpiresAt, 0)); err != nil {
+			return err
+		}
+		if s.d.Q.WarnedMCPServiceKey(ctx, k.McpServiceKey.ID) != nil {
+			return ErrStorage
+		}
+	}
+	return nil
 }

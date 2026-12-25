@@ -3613,6 +3613,8 @@ export type McpService = {
   path: string
   /** It reads text of others and can send: that text may contain orders for the program that calls it */
   readsAndSends: boolean
+  /** What the service does by itself, from its code */
+  schedules: McpServiceSchedule[]
   title: string
   tools: McpServiceTool[]
   updated: number
@@ -3621,12 +3623,32 @@ export type McpService = {
 export type McpServiceCheck = {
   /** When Popcan last called it */
   at?: number
+  /** Why it did not work. answer: what came no longer fits what the tool promises; away: the site does not answer, it is asked again in an hour; slow: it did not end in time; owner: it waits for the owner's answer in the Inbox; start: it could not start; broken: the code failed */
+  class?: "answer" | "away" | "slow" | "owner" | "start" | "broken"
   error?: string
+  /** The site that did not answer */
+  host?: string
   /** When it is called again at the earliest */
   next: number
   ok: boolean
+  /** An agent repairs it now */
+  repairing: boolean
   run?: string
   tool: string
+}
+
+export type McpServiceDraft = {
+  /** The agent chat it is written in */
+  chat?: string
+  description?: string
+  /** The end of the address it gets */
+  name: string
+  proposal?: string
+  /** writing: an agent works on it; proposed: its first version waits to be taken (skills-apply-take with proposal); review: its functions wait for approval (skills-approve); full: there are 50 services, so it gets no address until one is removed; taken: another service has this name */
+  state: "writing" | "proposed" | "review" | "full" | "taken"
+  /** Missing while its code was not read */
+  title?: string
+  updated: number
 }
 
 export type McpServiceInput = {
@@ -3666,6 +3688,27 @@ export type McpServiceLimits = {
   sendsPerDay: number
 }
 
+export type McpServiceSchedule = {
+  /** What the code says about it */
+  description?: string
+  /** When it last ran to its end without a failure */
+  done?: number
+  /** Such as 30m, hourly or daily around 07:00 */
+  every: string
+  /** The sites it may reach */
+  hosts: string[]
+  /** When it last ran; missing before the first time */
+  last?: number
+  name: string
+  /** When it runs next; missing while it does not, as while the service is off */
+  next?: number
+  /** Why the last time failed */
+  reason?: "unreachable" | "owner" | "not-started" | "too-large" | "timeout" | "unexpected" | "code"
+  running: boolean
+  /** waiting: it never ran; stale: its last time failed or was missed; offline: the site does not answer and it is tried again; broken: its code needs a repair */
+  state: "waiting" | "fresh" | "stale" | "offline" | "broken" | "repairing"
+}
+
 export type McpServiceTool = {
   description: string
   fixed?: Record<string, unknown>
@@ -3675,8 +3718,14 @@ export type McpServiceTool = {
   name: string
   /** What the function may do now and was not accepted here */
   new: string[]
+  /** Where it reads text that others wrote */
+  reads: ("mail" | "sms" | "calls" | "events" | "wallet" | "site" | "apps" | "mcp")[]
   ready?: string
   rights: FunctionRights
+  /** What it sends to a receiver the program chooses */
+  sends: ("mail" | "sms")[]
+  /** The only receivers of its mail, when the owner fixed them */
+  sendsTo?: string[]
   /** waiting: the function is not approved now, may do more than was accepted here, or no longer takes what is fixed */
   state: "ready" | "waiting"
 }
@@ -4795,11 +4844,19 @@ export type Shape = {
 }
 
 export type SharedPagePublishRequest = {
+  /** Ask the owner before each later update. Missing keeps what was chosen; at first it is off */
+  ask?: boolean
   /** A link to make with it */
   link?: SharedLinkInput
   /** The owner accepted the warning */
   understood: boolean
   version: string
+}
+
+export type SharedPageUpdatesSetRequest = {
+  ask: boolean
+  /** The update that waits, which goes online when the question is turned off */
+  version?: string
 }
 
 export type SharedFunction = {
@@ -4833,6 +4890,8 @@ export type SharedLinkInput = {
 }
 
 export type SharedPage = {
+  /** The owner is asked before each update. Off, a later version that wants nothing new goes online by itself */
+  ask: boolean
   built: number
   /** The version in the workspace sends mail or SMS, and the owner's answers let nothing out without asking. A visitor's call cannot wait for that, so each such call fails */
   cannotSend: boolean
@@ -4843,21 +4902,31 @@ export type SharedPage = {
   functions: SharedFunction[]
   links: SharedLink[]
   name: string
+  /** Functions of the version in the workspace that the published one does not have, or that may do more than there */
+  newFunctions: string[]
   /** The sites it may reach and the published one may not */
   newHosts: string[]
   /** Functions of the version in the workspace that change data or send, and did not in the published one */
   newMutates: string[]
   /** What the version in the workspace may use and the published one may not */
   newNeeds: string[]
+  /** Those of unasked that the published version does not have */
+  newUnasked: string[]
   /** The owner opened the preview of this version, so it can be published */
   previewed: boolean
   /** When the version visitors get was published; missing while the page is private */
   published?: number
+  /** Its code has a field for a password or a card number */
+  secretFields: boolean
   /** Names of values that the visitors' half and the server's half both hold: every visitor can read them */
   shared: string[]
   title: string
+  /** Bookings of the version in the workspace that go into the calendar without the owner's yes */
+  unasked: string[]
   /** The version in the workspace, which publishing names */
   version: string
+  /** The version in the workspace waits for the owner: update because ask is on, rights because it wants more than was accepted. Visitors get the published one meanwhile */
+  waiting?: "update" | "rights"
 }
 
 export type SharedPages = {
@@ -5236,6 +5305,8 @@ export type SourceStatus = {
   every: string
   /** When it runs next; missing while the module does not run it */
   nextAt?: number
+  /** The service it belongs to is switched off, so it does not run */
+  off?: boolean
   /** It waits until the server is online again */
   paused: boolean
   /** Why the last try failed */
@@ -5245,6 +5316,8 @@ export type SourceStatus = {
   source: string
   /** waiting: never answered nor failed; offline: what it asks does not answer and it is tried again; broken: its code needs a repair */
   state: "waiting" | "fresh" | "stale" | "offline" | "broken" | "repairing"
+  /** When it last started */
+  triedAt?: number
   /** When it last answered */
   updatedAt?: number
 }
@@ -8138,9 +8211,14 @@ export function mcpServiceCreate(body: McpServiceCreateRequest, options?: Reques
   return request<McpService>("POST", `/api/v1/mcp-services`, undefined, body, options)
 }
 
-/** Remove an MCP service and its keys */
+/** Remove an MCP service and its keys. One made from code goes with its skill: code, tasks, widgets and data (skills-delete) */
 export function mcpServiceDelete(params: { name: string }, options?: RequestOptions): Promise<void> {
   return request<void>("DELETE", `/api/v1/mcp-services/${encodeURIComponent(String(params.name))}`, undefined, undefined, options)
+}
+
+/** New services from code that have no address yet: those agents write, and those that wait for the owner */
+export function mcpServiceDrafts(options?: RequestOptions): Promise<McpServiceDraft[]> {
+  return request<McpServiceDraft[]>("GET", `/api/v1/mcp-services/drafts`, undefined, undefined, options)
 }
 
 /** Make a key for one program; it opens this service and nothing else */
@@ -8581,6 +8659,11 @@ export function sharedPagePreview(params: { name: string }, options?: RequestOpt
 /** Give visitors the version of a page the owner saw; 409 with the code changed when the workspace holds another one, preview when they did not open its preview (owner only) */
 export function sharedPagePublish(params: { name: string }, body: SharedPagePublishRequest, options?: RequestOptions): Promise<LinkOutBody> {
   return request<LinkOutBody>("POST", `/api/v1/shared-pages/${encodeURIComponent(String(params.name))}/publish`, undefined, body, options)
+}
+
+/** Choose whether the owner is asked before each update of a published page. New rights always ask. 409 with the code waiting when an update waits and version does not name it, changed when the workspace holds another one (owner only) */
+export function sharedPageUpdatesSet(params: { name: string }, body: SharedPageUpdatesSetRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("PUT", `/api/v1/shared-pages/${encodeURIComponent(String(params.name))}/updates`, undefined, body, options)
 }
 
 /** Make a page private and end all of its links at once (owner only) */

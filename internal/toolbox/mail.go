@@ -27,6 +27,7 @@ const (
 // MailHit is a mail as an agent sees it: codes and addresses of links are taken out.
 type MailHit struct {
 	ID      string `json:"id"`
+	Mailbox string `json:"mailbox,omitempty"`
 	At      int64  `json:"at"`
 	From    string `json:"from"`
 	Subject string `json:"subject"`
@@ -131,10 +132,11 @@ func mailTools(d Deps) []Tool {
 		{
 			Name: "mail_read", Scope: mailScope,
 			Description: "Read one mail as plain text. Codes show as <code N> and links only by their site." + mailUntrusted,
-			Schema:      obj(map[string]prop{"id": str("id from mail_search or mail_wait", 64)}, "id"),
+			Schema:      obj(map[string]prop{"id": str("id from mail_search or mail_wait", 64), "mailbox": str("Only when the mail is in this mailbox, by its id", 64)}, "id"),
 			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {
-					ID string `json:"id"`
+					ID      string `json:"id"`
+					Mailbox string `json:"mailbox"`
 				}](args)
 				if err != nil {
 					return Result{}, err
@@ -142,6 +144,9 @@ func mailTools(d Deps) []Tool {
 				m, err := d.Mail.Read(ctx, c, in.ID)
 				if err != nil {
 					return Result{}, err
+				}
+				if in.Mailbox != "" && m.Mailbox != in.Mailbox {
+					return Result{}, mail.ErrNotFound
 				}
 				return jsonText(m)
 			},

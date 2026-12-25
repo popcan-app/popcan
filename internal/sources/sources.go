@@ -76,6 +76,8 @@ type Deps struct {
 	Offline func() bool
 	// Repairing says that an agent repairs the source ref now (repair.Service.Repairing).
 	Repairing func(ctx context.Context, ref string) bool
+	// Off are the modules whose service the owner switched off: their sources wait until it is on again.
+	Off func(ctx context.Context) (map[string]bool, error)
 }
 
 type Service struct {
@@ -116,6 +118,9 @@ func New(d Deps) *Service {
 	}
 	if d.Repairing == nil {
 		d.Repairing = func(context.Context, string) bool { return false }
+	}
+	if d.Off == nil {
+		d.Off = func(context.Context) (map[string]bool, error) { return nil, nil }
 	}
 	return &Service{d: d, kept: map[string]bool{}, specs: map[string]scripthost.SourceSpec{}}
 }
@@ -186,6 +191,10 @@ func (s *Service) Tick(ctx context.Context) int {
 	if err != nil {
 		return 0
 	}
+	off, err := s.d.Off(ctx)
+	if err != nil {
+		return 0
+	}
 	kept := map[string]db.ModuleSource{}
 	for _, r := range rows {
 		kept[Ref(r.Skill, r.Source)] = r
@@ -213,7 +222,7 @@ func (s *Service) Tick(ctx context.Context) int {
 					turned[sk.Slug] = true
 				}
 			}
-			if !ready(sk, f) {
+			if !ready(sk, f) || off[sk.Slug] {
 				continue
 			}
 			with, ok := ranWith[sk.Slug]

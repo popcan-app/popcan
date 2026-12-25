@@ -65,11 +65,13 @@ type SourceStatus struct {
 	State     string `json:"state" enum:"waiting,fresh,stale,offline,broken,repairing" doc:"waiting: never answered nor failed; offline: what it asks does not answer and it is tried again; broken: its code needs a repair"`
 	Reason    string `json:"reason,omitempty" enum:"unreachable,owner,not-started,too-large,timeout,unexpected,code" doc:"Why the last try failed"`
 	UpdatedAt int64  `json:"updatedAt,omitempty" doc:"When it last answered"`
+	TriedAt   int64  `json:"triedAt,omitempty" doc:"When it last started"`
 	NextAt    int64  `json:"nextAt,omitempty" doc:"When it runs next; missing while the module does not run it"`
 	Attempts  int64  `json:"attempts" doc:"Failed tries in a row"`
 	Running   bool   `json:"running" doc:"A run of it waits or runs now"`
 	CanRun    bool   `json:"canRun" doc:"The module is active, the source approved and nobody edits it"`
 	Paused    bool   `json:"paused" doc:"It waits until the server is online again"`
+	Off       bool   `json:"off,omitempty" doc:"The service it belongs to is switched off, so it does not run"`
 }
 
 func ready(sk skills.Skill, f skills.Function) bool {
@@ -94,6 +96,11 @@ func (s *Service) List(ctx context.Context, slug string) ([]SourceStatus, error)
 	if err != nil {
 		return nil, err
 	}
+	switched, err := s.d.Off(ctx)
+	if err != nil {
+		return nil, err
+	}
+	off := switched[slug]
 	out := []SourceStatus{}
 	for _, f := range sk.Functions {
 		if f.Source == nil {
@@ -105,8 +112,8 @@ func (s *Service) List(ctx context.Context, slug string) ([]SourceStatus, error)
 		}
 		ref := Ref(slug, f.Name)
 		st := SourceStatus{
-			Source: f.Name, Every: skills.EverySpec(*f.Source), UpdatedAt: r.UpdatedAt, Attempts: r.Attempts,
-			Running: s.busy(ref), CanRun: ready(sk, f), Paused: needsNet(f) && s.d.Offline(),
+			Source: f.Name, Every: skills.EverySpec(*f.Source), UpdatedAt: r.UpdatedAt, TriedAt: r.TriedAt, Attempts: r.Attempts, Off: off,
+			Running: s.busy(ref), CanRun: ready(sk, f) && !off, Paused: needsNet(f) && s.d.Offline(),
 		}
 		if r.Error != "" {
 			st.Reason = cmp.Or(r.Reason, reasonOf(nil, r.Class))
@@ -154,8 +161,12 @@ func (s *Service) Run(ctx context.Context, slug, name string) (string, error) {
 		return "", ErrNotFound
 	}
 	f := sk.Functions[i]
+	off, err := s.d.Off(ctx)
+	if err != nil {
+		return "", err
+	}
 	switch {
-	case !ready(sk, f):
+	case !ready(sk, f) || off[slug]:
 		return "", ErrNotReady
 	case s.busy(Ref(slug, name)):
 		return "", ErrRunning

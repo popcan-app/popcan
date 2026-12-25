@@ -13525,6 +13525,13 @@
             "description": "It reads text of others and can send: that text may contain orders for the program that calls it",
             "type": "boolean"
           },
+          "schedules": {
+            "description": "What the service does by itself, from its code",
+            "items": {
+              "$ref": "#/components/schemas/McpServiceSchedule"
+            },
+            "type": "array"
+          },
           "title": {
             "type": "string"
           },
@@ -13549,7 +13556,8 @@
           "keys",
           "callsToday",
           "readsAndSends",
-          "updated"
+          "updated",
+          "schedules"
         ],
         "type": "object"
       },
@@ -13561,7 +13569,23 @@
             "format": "int64",
             "type": "integer"
           },
+          "class": {
+            "description": "Why it did not work. answer: what came no longer fits what the tool promises; away: the site does not answer, it is asked again in an hour; slow: it did not end in time; owner: it waits for the owner's answer in the Inbox; start: it could not start; broken: the code failed",
+            "enum": [
+              "answer",
+              "away",
+              "slow",
+              "owner",
+              "start",
+              "broken"
+            ],
+            "type": "string"
+          },
           "error": {
+            "type": "string"
+          },
+          "host": {
+            "description": "The site that did not answer",
             "type": "string"
           },
           "next": {
@@ -13570,6 +13594,10 @@
             "type": "integer"
           },
           "ok": {
+            "type": "boolean"
+          },
+          "repairing": {
+            "description": "An agent repairs it now",
             "type": "boolean"
           },
           "run": {
@@ -13582,7 +13610,52 @@
         "required": [
           "tool",
           "ok",
+          "repairing",
           "next"
+        ],
+        "type": "object"
+      },
+      "McpServiceDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "chat": {
+            "description": "The agent chat it is written in",
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "name": {
+            "description": "The end of the address it gets",
+            "type": "string"
+          },
+          "proposal": {
+            "type": "string"
+          },
+          "state": {
+            "description": "writing: an agent works on it; proposed: its first version waits to be taken (skills-apply-take with proposal); review: its functions wait for approval (skills-approve); full: there are 50 services, so it gets no address until one is removed; taken: another service has this name",
+            "enum": [
+              "writing",
+              "proposed",
+              "review",
+              "full",
+              "taken"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "description": "Missing while its code was not read",
+            "type": "string"
+          },
+          "updated": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "state",
+          "updated"
         ],
         "type": "object"
       },
@@ -13715,6 +13788,80 @@
         ],
         "type": "object"
       },
+      "McpServiceSchedule": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "description": "What the code says about it",
+            "type": "string"
+          },
+          "done": {
+            "description": "When it last ran to its end without a failure",
+            "format": "int64",
+            "type": "integer"
+          },
+          "every": {
+            "description": "Such as 30m, hourly or daily around 07:00",
+            "type": "string"
+          },
+          "hosts": {
+            "description": "The sites it may reach",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "last": {
+            "description": "When it last ran; missing before the first time",
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "next": {
+            "description": "When it runs next; missing while it does not, as while the service is off",
+            "format": "int64",
+            "type": "integer"
+          },
+          "reason": {
+            "description": "Why the last time failed",
+            "enum": [
+              "unreachable",
+              "owner",
+              "not-started",
+              "too-large",
+              "timeout",
+              "unexpected",
+              "code"
+            ],
+            "type": "string"
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "state": {
+            "description": "waiting: it never ran; stale: its last time failed or was missed; offline: the site does not answer and it is tried again; broken: its code needs a repair",
+            "enum": [
+              "waiting",
+              "fresh",
+              "stale",
+              "offline",
+              "broken",
+              "repairing"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "every",
+          "hosts",
+          "state",
+          "running"
+        ],
+        "type": "object"
+      },
       "McpServiceTool": {
         "additionalProperties": false,
         "properties": {
@@ -13742,11 +13889,46 @@
             },
             "type": "array"
           },
+          "reads": {
+            "description": "Where it reads text that others wrote",
+            "items": {
+              "enum": [
+                "mail",
+                "sms",
+                "calls",
+                "events",
+                "wallet",
+                "site",
+                "apps",
+                "mcp"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
           "ready": {
             "type": "string"
           },
           "rights": {
             "$ref": "#/components/schemas/FunctionRights"
+          },
+          "sends": {
+            "description": "What it sends to a receiver the program chooses",
+            "items": {
+              "enum": [
+                "mail",
+                "sms"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "sendsTo": {
+            "description": "The only receivers of its mail, when the owner fixed them",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "state": {
             "description": "waiting: the function is not approved now, may do more than was accepted here, or no longer takes what is fixed",
@@ -13764,7 +13946,9 @@
           "mutates",
           "rights",
           "state",
-          "new"
+          "new",
+          "reads",
+          "sends"
         ],
         "type": "object"
       },
@@ -17762,6 +17946,10 @@
       "Shared-page-publishRequest": {
         "additionalProperties": false,
         "properties": {
+          "ask": {
+            "description": "Ask the owner before each later update. Missing keeps what was chosen; at first it is off",
+            "type": "boolean"
+          },
           "link": {
             "$ref": "#/components/schemas/SharedLinkInput",
             "description": "A link to make with it"
@@ -17778,6 +17966,23 @@
         "required": [
           "version",
           "understood"
+        ],
+        "type": "object"
+      },
+      "Shared-page-updates-setRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "ask": {
+            "type": "boolean"
+          },
+          "version": {
+            "description": "The update that waits, which goes online when the question is turned off",
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "ask"
         ],
         "type": "object"
       },
@@ -17887,6 +18092,10 @@
       "SharedPage": {
         "additionalProperties": false,
         "properties": {
+          "ask": {
+            "description": "The owner is asked before each update. Off, a later version that wants nothing new goes online by itself",
+            "type": "boolean"
+          },
           "built": {
             "format": "int64",
             "type": "integer"
@@ -17918,6 +18127,13 @@
           "name": {
             "type": "string"
           },
+          "newFunctions": {
+            "description": "Functions of the version in the workspace that the published one does not have, or that may do more than there",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "newHosts": {
             "description": "The sites it may reach and the published one may not",
             "items": {
@@ -17939,6 +18155,13 @@
             },
             "type": "array"
           },
+          "newUnasked": {
+            "description": "Those of unasked that the published version does not have",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "previewed": {
             "description": "The owner opened the preview of this version, so it can be published",
             "type": "boolean"
@@ -17947,6 +18170,10 @@
             "description": "When the version visitors get was published; missing while the page is private",
             "format": "int64",
             "type": "integer"
+          },
+          "secretFields": {
+            "description": "Its code has a field for a password or a card number",
+            "type": "boolean"
           },
           "shared": {
             "description": "Names of values that the visitors' half and the server's half both hold: every visitor can read them",
@@ -17958,8 +18185,23 @@
           "title": {
             "type": "string"
           },
+          "unasked": {
+            "description": "Bookings of the version in the workspace that go into the calendar without the owner's yes",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "version": {
             "description": "The version in the workspace, which publishing names",
+            "type": "string"
+          },
+          "waiting": {
+            "description": "The version in the workspace waits for the owner: update because ask is on, rights because it wants more than was accepted. Visitors get the published one meanwhile",
+            "enum": [
+              "update",
+              "rights"
+            ],
             "type": "string"
           }
         },
@@ -17976,6 +18218,11 @@
           "previewed",
           "changed",
           "cannotSend",
+          "ask",
+          "newFunctions",
+          "unasked",
+          "newUnasked",
+          "secretFields",
           "links"
         ],
         "type": "object"
@@ -19356,6 +19603,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "off": {
+            "description": "The service it belongs to is switched off, so it does not run",
+            "type": "boolean"
+          },
           "paused": {
             "description": "It waits until the server is online again",
             "type": "boolean"
@@ -19391,6 +19642,11 @@
               "repairing"
             ],
             "type": "string"
+          },
+          "triedAt": {
+            "description": "When it last started",
+            "format": "int64",
+            "type": "integer"
           },
           "updatedAt": {
             "description": "When it last answered",
@@ -40186,6 +40442,40 @@
         ]
       }
     },
+    "/api/v1/mcp-services/drafts": {
+      "get": {
+        "operationId": "mcp-service-drafts",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/McpServiceDraft"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "New services from code that have no address yet: those agents write, and those that wait for the owner",
+        "tags": [
+          "MCP services"
+        ]
+      }
+    },
     "/api/v1/mcp-services/ready-tools": {
       "get": {
         "operationId": "mcp-service-ready",
@@ -40249,7 +40539,7 @@
             "description": "Error"
           }
         },
-        "summary": "Remove an MCP service and its keys",
+        "summary": "Remove an MCP service and its keys. One made from code goes with its skill: code, tasks, widgets and data (skills-delete)",
         "tags": [
           "MCP services"
         ]
@@ -44606,6 +44896,51 @@
           }
         },
         "summary": "Give visitors the version of a page the owner saw; 409 with the code changed when the workspace holds another one, preview when they did not open its preview (owner only)",
+        "tags": [
+          "Pages"
+        ]
+      }
+    },
+    "/api/v1/shared-pages/{name}/updates": {
+      "put": {
+        "operationId": "shared-page-updates-set",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Shared-page-updates-setRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Choose whether the owner is asked before each update of a published page. New rights always ask. 409 with the code waiting when an update waits and version does not name it, changed when the workspace holds another one (owner only)",
         "tags": [
           "Pages"
         ]

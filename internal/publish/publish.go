@@ -95,7 +95,8 @@ type SharedPage struct {
 	Ask          bool             `json:"ask" doc:"The owner is asked before each update. Off, a later version that wants nothing new goes online by itself"`
 	Waiting      string           `json:"waiting,omitempty" enum:"update,rights" doc:"The version in the workspace waits for the owner: update because ask is on, rights because it wants more than was accepted. Visitors get the published one meanwhile"`
 	NewFunctions []string         `json:"newFunctions" doc:"Functions of the version in the workspace that the published one does not have, or that may do more than there"`
-	NewUnasked   []string         `json:"newUnasked" doc:"Bookings that would now go into the calendar without the owner's yes"`
+	Unasked      []string         `json:"unasked" doc:"Bookings of the version in the workspace that go into the calendar without the owner's yes"`
+	NewUnasked   []string         `json:"newUnasked" doc:"Those of unasked that the published version does not have"`
 	SecretFields bool             `json:"secretFields" doc:"Its code has a field for a password or a card number"`
 	Links        []SharedLink     `json:"links"`
 }
@@ -203,6 +204,7 @@ func (s *Service) List(ctx context.Context) (SharedPages, error) {
 		if errors.Join(nerr, perr, json.Unmarshal([]byte(r.Shared), &p.Shared)) != nil {
 			return out, ErrStorage
 		}
+		p.Unasked = now.unasked()
 		for _, f := range now.Functions {
 			may := skills.PageRights(f, now.Hosts)
 			p.Functions = append(p.Functions, SharedFunction{Name: f.Name, Needs: may.Needs, Hosts: may.Hosts, Mutates: may.Mutates, Sends: onlySends(f)})

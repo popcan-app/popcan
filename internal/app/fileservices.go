@@ -47,6 +47,9 @@ func (a *App) keepServices(ctx context.Context) {
 			if err := a.Agents.Services.CheckDue(ctx); err != nil && ctx.Err() == nil {
 				a.Log.Warn("the daily check of services failed", "err", err)
 			}
+			if err := a.Agents.Services.WarnDue(ctx); err != nil && ctx.Err() == nil {
+				a.Log.Warn("keys of services that end soon could not be named", "err", err)
+			}
 		}
 	}
 }

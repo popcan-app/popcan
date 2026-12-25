@@ -2,11 +2,16 @@ package app
 
 import (
 	"context"
+	"strings"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/agent"
 	"github.com/popcan-app/popcan/internal/closedlist"
+	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/mcp"
 	"github.com/popcan-app/popcan/internal/mcpservices"
+	"github.com/popcan-app/popcan/internal/skills"
+	"github.com/popcan-app/popcan/internal/sources"
 )
 
 func (a *App) wireMCPServices(ctx context.Context, now func() time.Time) {
@@ -14,7 +19,8 @@ func (a *App) wireMCPServices(ctx context.Context, now func() time.Time) {
 	lists := closedlist.New(closedlist.Deps{Functions: ag.Skills, Runs: ag.Runs, Ready: ag.Box, Days: closedlist.Counted{Q: a.Store.Q}, Now: now})
 	ag.Services = mcpservices.New(mcpservices.Deps{
 		Q: a.Store.Q, Functions: ag.Skills, Box: ag.Box, Lists: lists, Limits: a.Surfaces.SendLimits, MaxIdle: a.Auth.TokenMaxAge, Now: now,
-		Files: ag.Skills, Runs: ag.Runs,
+		Files: ag.Skills, Runs: ag.Runs, Schedules: serviceSchedules{a}, ChatOf: a.draftChat, Ending: a.keyEnds,
+		Repairing: func(ctx context.Context, ref string) bool { return ag.Repairs != nil && ag.Repairs.Repairing(ctx, ref) },
 	})
 	ag.Skills.OnDeclared(a.syncServices)
 	a.background(ctx, a.keepServices)
@@ -31,4 +37,35 @@ func (a *App) wireMCPServices(ctx context.Context, now func() time.Time) {
 		},
 		OnCall: func(ctx context.Context, id, label string) { _ = ag.Usage.RecordClient(ctx, id, label) },
 	}))
+}
+
+// serviceSchedules reaches the sources, which are wired after the services.
+type serviceSchedules struct{ a *App }
+
+func (x serviceSchedules) List(ctx context.Context, slug string) ([]sources.SourceStatus, error) {
+	if x.a.Agents.Sources == nil {
+		return nil, nil
+	}
+	return x.a.Agents.Sources.List(ctx, slug)
+}
+
+// draftChat finds the chat of the built-in agent whose drafts an actor holds. An actor is written with dashes only.
+func (a *App) draftChat(ctx context.Context, actor string) string {
+	id, ok := strings.CutPrefix(actor, skills.ActorOf(skills.Caller{Kind: "agent", ID: agent.CallerID})+"-chat-")
+	if !ok {
+		return ""
+	}
+	c, err := a.Store.Q.GetAgentChat(ctx, "chat_"+id)
+	if err != nil {
+		return ""
+	}
+	return c.ID
+}
+
+func (a *App) keyEnds(ctx context.Context, service, program string, at time.Time) error {
+	_, err := a.Surfaces.Inbox.Post(ctx, inbox.Message{
+		Kind: inbox.KindInfo, Source: "system", Sender: "Your services", SenderKey: "mcp-services", Title: "The key of " + program + " for " + service + " ends soon",
+		Body: "The program has not used it for a while. Without a call before " + at.In(a.Settings.Location(ctx)).Format("2 January, 15:04") + " it stops working, and the program needs a new key.",
+	})
+	return err
 }
