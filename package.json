@@ -14,10 +14,12 @@
     "fmt:check": "oxfmt --check",
     "lint": "oxlint --type-aware --deny-warnings",
     "typecheck": "tsc -b",
-    "test": "bun test"
+    "test": "bun test --path-ignore-patterns '**/*.dom.test.tsx' && bun test --parallel .dom.test"
   },
   "devDependencies": {
+    "@happy-dom/global-registrator": "21.0.4",
     "@types/bun": "1.4.5",
+    "happy-dom": "21.0.4",
     "oxfmt": "0.73.0",
     "oxlint": "1.96.0",
     "oxlint-tsgolint": "7.0.2009",

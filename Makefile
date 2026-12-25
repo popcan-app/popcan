@@ -138,7 +138,7 @@ typecheck: node_modules
 	$(BUN) run typecheck
 
 ts-test: node_modules
-	$(BUN) test
+	$(BUN) run test
 
 vendor-check:
 	bash scripts/label.sh check

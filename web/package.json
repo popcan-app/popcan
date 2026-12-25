@@ -9,6 +9,7 @@
     "build": "vite build && bun cards.build.ts && bun compress.build.ts"
   },
   "dependencies": {
+    "@popcan/brand": "workspace:*",
     "@popcan/can": "workspace:*",
     "@popcan/tokens": "workspace:*",
     "@popcan/ui": "workspace:*",

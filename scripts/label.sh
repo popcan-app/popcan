@@ -2,7 +2,7 @@
 set -euo pipefail
 
 dest="web/vendor/label"
-packages=(tokens ui can)
+packages=(tokens ui can brand)
 
 tree_hash() {
   (cd "$dest" && find . -type f ! -name LABEL_VERSION -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256) | shasum -a 256 | cut -d' ' -f1
