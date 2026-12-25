@@ -515,7 +515,7 @@ func FuzzPNG(f *testing.F) {
 		if len(w) > 16<<10 {
 			return
 		}
-		r := patient(photos)
+		r := New(photos)
 		data, err := r.PNG(t.Context(), Request{Widget: w, Platform: "android", Size: "m", Theme: "dark", Scale: 1, Now: at})
 		if err == nil {
 			decode(t, data)

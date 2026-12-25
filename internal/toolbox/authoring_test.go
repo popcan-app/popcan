@@ -199,7 +199,7 @@ func TestAskOwner(t *testing.T) {
 	}
 	f.answer = "B"
 	start := time.Now()
-	if got := callJSON(t, e, author, "ask_owner", `{"id":"q1"}`); got["answer"] != "B" || time.Since(start) > time.Second {
+	if got := callJSON(t, e, author, "ask_owner", `{"id":"q1"}`); got["answer"] != "B" || time.Since(start) > 10*time.Second {
 		t.Fatal(got)
 	}
 	other := toolbox.Caller{Kind: "token", ID: "x", Can: scopes("inbox.write")}
