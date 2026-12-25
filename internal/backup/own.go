@@ -225,9 +225,13 @@ type BackupKeyPlace struct {
 }
 
 type BackupKeyText struct {
-	ID  string `json:"id"`
-	Key string `json:"key"`
-	Old string `json:"old,omitempty" doc:"The key before, while a place still opens with it"`
+	ID  string   `json:"id"`
+	Key string   `json:"key"`
+	Old []string `json:"old" doc:"Earlier keys that still open backups, the last one first"`
+}
+
+type BackupStartOver struct {
+	Stolen bool `json:"stolen,omitempty" doc:"Somebody else has the key: earlier backups go everywhere as soon as there is one new backup, else in each place once that has a new one"`
 }
 
 type BackupKeyTyped struct {
@@ -353,6 +357,6 @@ type Own interface {
 	// PutKey puts the saved key back where the one on this server is broken; ErrKey when it does not open the backups.
 	PutKey(ctx context.Context, typed string) (BackupKeyFacts, error)
 	ChangeKey(ctx context.Context) (BackupKeyFacts, error)
-	// StartOver makes a new key and new areas, backs up into them and then deletes the old ones where a place allows it.
-	StartOver(ctx context.Context) (BackupKeyFacts, error)
+	// StartOver makes a new key and new areas, backs up into them and then deletes the old ones, each once its place has a new backup; at once when the key was stolen.
+	StartOver(ctx context.Context, stolen bool) (BackupKeyFacts, error)
 }

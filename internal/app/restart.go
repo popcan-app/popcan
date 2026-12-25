@@ -123,7 +123,7 @@ func (a *App) restartable(ctx context.Context) bool {
 }
 
 func (a *App) restartBusy(ctx context.Context) string {
-	if a.Surfaces.Backups != nil && a.Surfaces.Backups.Running() {
+	if a.Surfaces.Own != nil && a.Surfaces.Own.MustEnd() {
 		return admin.BusyBackup
 	}
 	if a.Fleet != nil {

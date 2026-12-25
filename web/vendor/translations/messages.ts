@@ -1895,6 +1895,8 @@ export type MessageKey =
   | "backups.own.over.do"
   | "backups.own.over.hint"
   | "backups.own.over.kept"
+  | "backups.own.over.stolen"
+  | "backups.own.over.stolenHint"
   | "backups.own.over.text"
   | "backups.own.over.title"
   | "backups.own.schedule"

@@ -3214,13 +3214,17 @@
             "type": "string"
           },
           "old": {
-            "description": "The key before, while a place still opens with it",
-            "type": "string"
+            "description": "Earlier keys that still open backups, the last one first",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [
           "id",
-          "key"
+          "key",
+          "old"
         ],
         "type": "object"
       },
@@ -3776,6 +3780,16 @@
           "place",
           "state"
         ],
+        "type": "object"
+      },
+      "BackupStartOver": {
+        "additionalProperties": false,
+        "properties": {
+          "stolen": {
+            "description": "Somebody else has the key: earlier backups go everywhere as soon as there is one new backup, else in each place once that has a new one",
+            "type": "boolean"
+          }
+        },
         "type": "object"
       },
       "BackupStatus": {
@@ -34689,6 +34703,15 @@
     "/api/v1/backups-start-over": {
       "post": {
         "operationId": "backups-start-over",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupStartOver"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {

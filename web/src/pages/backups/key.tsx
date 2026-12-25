@@ -1,3 +1,4 @@
+import { Checkbox, Field } from "@popcan/ui"
 import { Check, Copy, Download } from "lucide-react"
 import { useState } from "react"
 import {
@@ -66,11 +67,13 @@ export function ShownKey({ shown }: { shown: BackupKeyText }) {
           {did ? t(`backups.key.show.${did}`) : ""}
         </span>
       </div>
-      {shown.old ? (
+      {shown.old.length > 0 ? (
         <section className="grid gap-2.5">
           <h3 className="text-sm font-medium">{t("backups.own.key.before")}</h3>
           <Note>{t("backups.own.key.old")}</Note>
-          <KeyText text={shown.old} />
+          {shown.old.map((old) => (
+            <KeyText key={old} text={old} />
+          ))}
         </section>
       ) : null}
       <Note>{t("backups.own.byHand")}</Note>
@@ -197,10 +200,11 @@ function NewKey({
   onClose: () => void
 }) {
   const [busy, setBusy] = useState(false)
+  const [stolen, setStolen] = useState(false)
   const make = () => {
     setBusy(true)
     void ask(async () => {
-      await (over ? backupsStartOver() : backupsKeyChange())
+      await (over ? backupsStartOver({ stolen }) : backupsKeyChange())
       onChanged()
       onClose()
       showKey(onAsk)
@@ -224,6 +228,11 @@ function NewKey({
         <p className="text-sm text-muted-foreground">
           {t(over ? "backups.own.over.kept" : "backups.own.key.changeWarning")}
         </p>
+        {over ? (
+          <Field layout="choice" label={t("backups.own.over.stolen")} description={t("backups.own.over.stolenHint")}>
+            <Checkbox checked={stolen} onCheckedChange={(on) => setStolen(on === true)} />
+          </Field>
+        ) : null}
       </div>
     </Dlg>
   )

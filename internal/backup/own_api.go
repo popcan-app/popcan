@@ -201,8 +201,14 @@ func RegisterOwn(s *api.Server, own Own, signIns api.SignIns, window func(contex
 			return answer(own.ChangeKey(ctx))
 		})
 	route(s, op("backups-start-over", http.MethodPost, "/api/v1/backups-start-over", "Make a new key and new backups and delete all earlier ones, in the background (owner session signed in recently)", write), recent,
-		func(ctx context.Context, _ *none) (*ownBody[BackupKeyFacts], error) {
-			return answer(own.StartOver(ctx))
+		func(ctx context.Context, in *struct {
+			Body *BackupStartOver
+		},
+		) (*ownBody[BackupKeyFacts], error) {
+			if in.Body == nil {
+				in.Body = &BackupStartOver{}
+			}
+			return answer(own.StartOver(ctx, in.Body.Stolen))
 		})
 }
 

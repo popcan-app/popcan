@@ -108,6 +108,8 @@ type keyState struct {
 	Started int64    `json:"started,omitempty"`
 	// Over says that starting over is not done: until then there may be areas that have to be left.
 	Over bool `json:"over,omitempty"`
+	// Stolen says that the earlier backups go everywhere as soon as there is one new backup.
+	Stolen bool `json:"stolen,omitempty"`
 }
 
 func (k keyState) id() string { return keyID(k.Key) }
@@ -200,7 +202,7 @@ func (k *keyring) first() error {
 }
 
 // change makes a new key the present one. The one before stays until no area opens with it.
-func (k *keyring) change(over bool) (keyState, error) {
+func (k *keyring) change(over, stolen bool) (keyState, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	s, err := k.load()
@@ -216,7 +218,7 @@ func (k *keyring) change(over bool) (keyState, error) {
 		old = append([]string{s.Key}, old...)
 	}
 	now := k.now().Unix()
-	s = keyState{Key: text, Created: now, Old: old, Started: now, Over: over || s.Over}
+	s = keyState{Key: text, Created: now, Old: old, Started: now, Over: over || s.Over, Stolen: stolen || s.Over && s.Stolen}
 	return s, k.write(s)
 }
 

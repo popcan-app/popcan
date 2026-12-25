@@ -109,7 +109,7 @@ var stopCases = []stopCase{
 		}
 	}},
 	{"starting over", 8, func(t *testing.T, r *rig, _ OwnBackup) {
-		_, _ = r.StartOver(t.Context())
+		_, _ = r.StartOver(t.Context(), false)
 		r.pumped()
 		r.pumped()
 	}, func(t *testing.T, r *rig, first OwnBackup, old keyState) {
@@ -204,6 +204,7 @@ func (c stopCase) goesOn(t *testing.T, r *rig, first OwnBackup, old keyState) {
 			t.Errorf("the backup from before: %+v %v", res, err)
 		}
 	}
+	r.pumped()
 	snaps, err := r.fake.List(t.Context(), r.area(places.Here))
 	if err != nil {
 		t.Error(err)

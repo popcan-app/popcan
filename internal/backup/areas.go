@@ -18,9 +18,11 @@ import (
 )
 
 const (
-	// areaOld is only read from, areaLeft is given up and goes as soon as its place lets it.
-	areaOld  = 1
-	areaLeft = 2
+	// areaOld is only read from. areaLeft is given up and goes as soon as its place lets it, areaParted once a new backup
+	// lies in its place.
+	areaOld    = 1
+	areaLeft   = 2
+	areaParted = 3
 
 	spotWaiting = "waiting"
 	spotDone    = "done"
@@ -96,10 +98,10 @@ func (p *Popcan) open(ctx context.Context, row *db.BackupArea, write bool, f fun
 			err = f(a)
 			switch {
 			case errors.Is(err, engine.ErrInterrupted):
-				delete(p.unlocked, row.ID)
+				p.mark(p.unlocked, row.ID, false)
 				return err
 			case errors.Is(err, engine.ErrLocked) && ctx.Err() == nil:
-				delete(p.unlocked, row.ID)
+				p.mark(p.unlocked, row.ID, false)
 				continue
 			case !errors.Is(err, engine.ErrKey):
 				return err
@@ -123,20 +125,20 @@ func (p *Popcan) admit(ctx context.Context, row *db.BackupArea, a engine.Area, w
 			p.tell(ctx, Notice{Place: row.Place, Mended: true})
 		}
 	}
-	if !write && p.unlocked[row.ID] {
+	if !write && p.marked(p.unlocked, row.ID) {
 		return nil
 	}
 	err := p.book.Hold(ctx, p.eng, a)
 	if errors.Is(err, places.ErrTaken) && !write {
 		return nil
 	}
-	if err != nil || p.unlocked[row.ID] {
+	if err != nil || p.marked(p.unlocked, row.ID) {
 		return err
 	}
 	if err := p.eng.Unlock(ctx, a); err != nil {
 		return err
 	}
-	p.unlocked[row.ID] = true
+	p.mark(p.unlocked, row.ID, true)
 	return nil
 }
 
@@ -177,10 +179,17 @@ func passing(t BackupTrouble) bool {
 	return slices.Contains([]BackupTrouble{TroubleInterrupted, TroubleEngine, TroubleFailed, TroubleTooLarge, TroubleOlder, TroubleNewer, TroublePlaces}, t)
 }
 
+// fitted says that a place had room for new data. Nothing less shows that it is not full any more.
+func fitted(row *db.BackupArea) {
+	if row.Error == string(TroubleNoSpace) {
+		row.Error, row.Since = "", 0
+	}
+}
+
 func (p *Popcan) note(ctx context.Context, row *db.BackupArea, err error) error {
 	if err == nil || errors.Is(err, engine.ErrPartly) {
 		row.LastOk = p.s.now().UnixMilli()
-		if row.Error != string(TroubleDamaged) {
+		if row.Error != string(TroubleDamaged) && row.Error != string(TroubleNoSpace) {
 			row.Error, row.Since = "", 0
 		}
 		return errors.Join(err, p.put(ctx, row))
@@ -347,7 +356,7 @@ func (p *Popcan) find(ctx context.Context) error {
 		}
 		all = append(all, row)
 	}
-	p.found = true
+	p.setFound(true)
 	return p.forgetPlaces(ctx)
 }
 
@@ -366,7 +375,7 @@ func (p *Popcan) look(ctx context.Context, row *db.BackupArea) error {
 	if err != nil {
 		return err
 	}
-	p.looked[row.ID] = true
+	p.mark(p.looked, row.ID, true)
 	if row.Old != 0 {
 		return nil
 	}
@@ -507,10 +516,13 @@ func (p *Popcan) leave(ctx context.Context, row *db.BackupArea) error {
 	if err != nil {
 		return p.note(ctx, row, err)
 	}
+	stays := false
 	switch _, known := keys.text(opensWith(row)); {
+	case a.Reach.Folder == "" && !known:
+		stays = true
 	case a.Reach.Folder != "":
 		err = os.RemoveAll(a.Reach.Folder)
-	case known:
+	default:
 		err = p.with(ctx, row, true, func(a engine.Area) error {
 			snaps, err := p.eng.List(ctx, a)
 			if err != nil {
@@ -521,17 +533,24 @@ func (p *Popcan) leave(ctx context.Context, row *db.BackupArea) error {
 				all = append(all, x.ID)
 			}
 			if len(all) > 0 {
-				if err := p.eng.Forget(ctx, a, all); err != nil {
-					return err
-				}
+				err = p.eng.Forget(ctx, a, all)
 			}
-			return p.eng.Prune(ctx, a)
+			if err == nil {
+				err = p.eng.Prune(ctx, a)
+			}
+			if stays = errors.Is(err, engine.ErrRefused); stays {
+				return nil
+			}
+			return err
 		})
 	}
 	if err != nil {
 		return err
 	}
 	p.step("left")
+	if stays {
+		p.tell(ctx, Notice{Place: row.Place, Kept: true})
+	}
 	if err := p.drop(ctx, row); err != nil {
 		return err
 	}

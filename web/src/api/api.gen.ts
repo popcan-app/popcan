@@ -876,8 +876,8 @@ export type BackupKeyPlace = {
 export type BackupKeyText = {
   id: string
   key: string
-  /** The key before, while a place still opens with it */
-  old?: string
+  /** Earlier keys that still open backups, the last one first */
+  old: string[]
 }
 
 export type BackupKeyTyped = {
@@ -1025,6 +1025,11 @@ export type BackupSpot = {
   place: string
   /** waiting: it is copied there later. damaged: a check found that it would not come back whole. kept: the place lets nothing be deleted */
   state: "waiting" | "done" | "failed" | "damaged" | "kept"
+}
+
+export type BackupStartOver = {
+  /** Somebody else has the key: earlier backups go everywhere as soon as there is one new backup, else in each place once that has a new one */
+  stolen?: boolean
 }
 
 export type BackupStatus = {
@@ -8288,8 +8293,8 @@ export function backupsRestore(params: { id: string }, body: RestoreRequest, opt
 }
 
 /** Make a new key and new backups and delete all earlier ones, in the background (owner session signed in recently) */
-export function backupsStartOver(options?: RequestOptions): Promise<BackupKeyFacts> {
-  return request<BackupKeyFacts>("POST", `/api/v1/backups-start-over`, undefined, undefined, options)
+export function backupsStartOver(body: BackupStartOver, options?: RequestOptions): Promise<BackupKeyFacts> {
+  return request<BackupKeyFacts>("POST", `/api/v1/backups-start-over`, undefined, body, options)
 }
 
 /** The copies of the phone together, the next weekly one, and the last one put back */

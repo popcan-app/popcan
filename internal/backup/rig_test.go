@@ -3,6 +3,7 @@ package backup
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -74,7 +75,7 @@ func (r *rig) wire() {
 	if r.real != nil {
 		eng = r.real
 	}
-	r.Popcan = r.svc.Own(Options{Engine: eng, Places: book, Version: "test", Tell: func(_ context.Context, n Notice) {
+	r.Popcan = r.svc.Own(Options{Log: slog.New(slog.NewTextHandler(r.t.Output(), nil)), Engine: eng, Places: book, Version: "test", Tell: func(_ context.Context, n Notice) {
 		r.told.mu.Lock()
 		defer r.told.mu.Unlock()
 		r.told.list = append(r.told.list, n)

@@ -266,7 +266,7 @@ export function backupsServer(over: Partial<BackupState> = {}) {
     "POST /backups-key/reveal": () => ({
       id: state.key.id,
       key: state.keyText,
-      ...(state.oldKey ? { old: state.oldKey } : {}),
+      old: state.oldKey ? [state.oldKey] : [],
     }),
     "POST /backups-key/compare": (body) => {
       const { key } = body as { key: string }

@@ -34,6 +34,7 @@ func (p *Popcan) check(ctx context.Context, row *db.BackupArea, part, of int) er
 	}
 	if known && of == 1 {
 		row.Error, row.Since = "", 0
+		p.tell(ctx, Notice{Place: row.Place, Whole: true})
 	}
 	return p.put(ctx, row)
 }
@@ -110,11 +111,24 @@ func (p *Popcan) mend(ctx context.Context, row *db.BackupArea, rep engine.Report
 	p.step("marked")
 	if len(rep.Packs) == 0 && !rep.Index {
 		row.Error, row.Since = "", 0
+		if len(rep.Snapshots) == 0 {
+			p.tell(ctx, Notice{Place: row.Place, Whole: true})
+		}
 		return p.put(ctx, row)
 	}
 	row.Old = areaOld
 	if err := p.put(ctx, row); err != nil {
 		return err
+	}
+	if straight, err := p.straight(ctx, row.Place); err != nil || straight {
+		if err != nil {
+			return err
+		}
+		id, err := p.record(ctx, triggerManual)
+		if err != nil {
+			return err
+		}
+		return p.make(ctx, id, triggerManual, false)
 	}
 	if newest, err := p.q.BackupItemsDone(ctx, db.BackupItemsDoneParams{Thing: ThingPopcan, Limit: 1}); err == nil && len(newest) == 1 && row.Place != places.Here {
 		return p.await(ctx, row.Place, newest[0].ID)
@@ -122,15 +136,21 @@ func (p *Popcan) mend(ctx context.Context, row *db.BackupArea, rep engine.Report
 	return nil
 }
 
+// straight says that backups are made in a place, not copied there.
+func (p *Popcan) straight(ctx context.Context, place string) (bool, error) {
+	plan, err := p.Plan(ctx)
+	return err == nil && slices.Contains(plan.Places, place) && (place == places.Here || !slices.Contains(plan.Places, places.Here)), err
+}
+
 func (p *Popcan) refill(ctx context.Context, row *db.BackupArea, broken []string) error {
 	if row.Old != 0 {
 		return nil
 	}
-	plan, err := p.Plan(ctx)
+	straight, err := p.straight(ctx, row.Place)
 	if err != nil {
 		return err
 	}
-	if slices.Contains(plan.Places, row.Place) && (row.Place == places.Here || !slices.Contains(plan.Places, places.Here)) {
+	if straight {
 		id, err := p.record(ctx, triggerManual)
 		if err != nil {
 			return err

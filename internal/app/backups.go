@@ -135,6 +135,10 @@ func backupWords(n backup.Notice) (title, body string) {
 	switch {
 	case n.Mended:
 		return "A backup key was put back", "Somebody or something removed or damaged a key of the backups " + where + ". Popcan put it back. If it was not you, open Backups and start over."
+	case n.Whole:
+		return "Damaged backups are repaired", "The damaged data in the backups " + where + " was repaired. All of them are whole again."
+	case n.Kept:
+		return "Earlier backups stay", "The earlier backups " + where + " cannot be deleted by Popcan. They stay there, and Popcan does not use them any more. Delete them yourself if you do not want them."
 	case n.Why == backup.TroubleKey && n.Place == "":
 		return "The backup key is missing", "Popcan cannot read its backup key, so no backup is made. Open Backups and put the saved key back, or start over."
 	case n.Backup != "" && n.Why == backup.TroubleNoSpace:

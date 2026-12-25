@@ -209,7 +209,7 @@ func (p *Popcan) took(ctx context.Context, pl places.Place, got tried, add bool)
 			return BackupPlaceTest{}, err
 		}
 	}
-	delete(p.looked, row.ID)
+	p.mark(p.looked, row.ID, false)
 	if add {
 		if err := p.usePlace(ctx, pl.ID); err != nil {
 			return BackupPlaceTest{}, err

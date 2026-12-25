@@ -22,6 +22,9 @@ import (
 // spare is the least room that stays free when a backup is made.
 const spare = 64 << 20
 
+// beforeKeep is how many backups made before a restore stay.
+const beforeKeep = 2
+
 // able says why no backup can be made now.
 func (p *Popcan) able(ctx context.Context) error {
 	if _, err := p.keys.read(); err != nil {
@@ -144,11 +147,26 @@ func (p *Popcan) room(ctx context.Context) (free, need int64) {
 	grows := st.Size() / 3
 	if last, err := p.q.BackupItemsDone(ctx, db.BackupItemsDoneParams{Thing: ThingPopcan, Limit: 1}); err == nil && len(last) == 1 {
 		grows = last[0].Added
-		if files := last[0].Size - st.Size(); files > 0 {
+		if files := last[0].Size - st.Size() - picturesSize(p.at(dirPictures)); files > 0 {
 			grows += files
 		}
 	}
 	return free, st.Size() + grows + spare
+}
+
+// picturesSize is what the stage links instead of copying.
+func picturesSize(dir string) int64 {
+	files, err := os.ReadDir(dir)
+	if err != nil {
+		return 0
+	}
+	n := int64(0)
+	for _, e := range files {
+		if st, err := e.Info(); err == nil && st.Mode().IsRegular() && validPicture(e.Name()) {
+			n += st.Size()
+		}
+	}
+	return n
 }
 
 func (p *Popcan) save(ctx context.Context, id, trigger string, anew bool, said func(engine.Progress)) error {
@@ -280,6 +298,7 @@ func (p *Popcan) saveIn(ctx context.Context, row *db.BackupArea, stage string, m
 		var err error
 		got, err = p.eng.Backup(ctx, a, engine.Source{Folder: stage, Anew: anew}, tags, said)
 		if err == nil || errors.Is(err, engine.ErrPartly) {
+			fitted(row)
 			p.measure(row, a)
 		}
 		return err
@@ -399,11 +418,14 @@ func (p *Popcan) bring(ctx context.Context, row *db.BackupArea) error {
 		}
 		if err := p.with(ctx, row, true, func(a engine.Area) error {
 			err := p.eng.Copy(ctx, at, a, snaps)
+			if err == nil {
+				fitted(row)
+			}
 			p.measure(row, a)
 			return err
 		}); err != nil {
 			if errors.Is(err, engine.ErrDamaged) || errors.Is(err, engine.ErrNotFound) {
-				delete(p.looked, src.ID)
+				p.mark(p.looked, src.ID, false)
 				return errors.Join(err, p.check(ctx, &src, 0, 0))
 			}
 			return err
@@ -427,12 +449,24 @@ func (p *Popcan) keep(ctx context.Context) error {
 	if _, err := p.q.BackupItemsForget(ctx, p.s.now().Add(-failedKeep).UnixMilli()); err != nil {
 		return err
 	}
-	if plan.Preset == presetOff {
-		return nil
-	}
 	rows, err := p.q.BackupItemsDone(ctx, db.BackupItemsDoneParams{Thing: ThingPopcan, Limit: maxRows})
 	if err != nil || len(rows) == 0 {
 		return err
+	}
+	before := 0
+	for _, r := range rows {
+		if r.Trigger != triggerRestore || r.Pinned != 0 {
+			continue
+		}
+		if before++; before <= beforeKeep {
+			continue
+		}
+		if _, err := p.q.BackupItemGo(ctx, r.ID); err != nil {
+			return err
+		}
+	}
+	if plan.Preset == presetOff {
+		return nil
 	}
 	names := make([]string, 0, len(rows))
 	for _, r := range rows {
@@ -454,7 +488,7 @@ func (p *Popcan) keep(ctx context.Context) error {
 	var times []time.Time
 	for _, r := range rows {
 		at := time.UnixMilli(r.CreatedAt)
-		if r.Pinned != 0 || r.Trigger == triggerRestore || at.After(now) || !whole[r.ID] || !free[r.ID] {
+		if r.Pinned != 0 || r.Trigger == triggerRestore || r.Trigger == triggerManual && now.Before(endOfNextDay(at.In(now.Location()))) || at.After(now) || !whole[r.ID] || !free[r.ID] {
 			continue
 		}
 		counted, times = append(counted, r.ID), append(times, at.In(now.Location()))
@@ -468,6 +502,11 @@ func (p *Popcan) keep(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+func endOfNextDay(t time.Time) time.Time {
+	y, m, d := t.Date()
+	return time.Date(y, m, d+2, 0, 0, 0, 0, t.Location())
 }
 
 // delete takes what goes out of an area and frees its room.
@@ -549,6 +588,16 @@ func (p *Popcan) prune(ctx context.Context, row *db.BackupArea) error {
 		return err
 	}
 	row.PrunedAt = p.s.now().UnixMilli()
+	waiting, err := p.q.BackupSpotsWaiting(ctx, row.ID)
+	if err != nil {
+		return err
+	}
+	if len(waiting) == 0 {
+		fitted(row)
+	}
+	p.mu.Lock()
+	delete(p.rests, "copy "+row.ID)
+	p.mu.Unlock()
 	return p.put(ctx, row)
 }
 
@@ -739,6 +788,13 @@ func (p *Popcan) Status(ctx context.Context) (OwnBackupStatus, error) {
 		}
 		bad[a.Place] = bad[a.Place] || a.Old == 0 && a.Error != ""
 	}
+	key, err := p.keys.read()
+	if _, derr := os.Stat(p.at(dirBackups, dirAreas)); err != nil && errors.Is(derr, os.ErrNotExist) {
+		st.Count, st.LastGood, st.Bytes, st.Last, has = 0, 0, 0, nil, map[string]bool{}
+		for _, id := range plan.Places {
+			bad[id] = true
+		}
+	}
 	st.OneDisk = true
 	for _, id := range plan.Places {
 		st.Places++
@@ -749,7 +805,6 @@ func (p *Popcan) Status(ctx context.Context) (OwnBackupStatus, error) {
 			st.OneDisk = false
 		}
 	}
-	key, err := p.keys.read()
 	st.KeySaved = err == nil && key.Saved
 	p.mu.Lock()
 	defer p.mu.Unlock()

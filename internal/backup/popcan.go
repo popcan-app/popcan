@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
@@ -40,6 +41,10 @@ type Notice struct {
 	Why    BackupTrouble
 	// Mended says that a key file somebody took from the place is back.
 	Mended bool
+	// Whole says that damage told before is repaired.
+	Whole bool
+	// Kept says that the place did not let earlier backups go, so they stay there for good.
+	Kept bool
 }
 
 type Options struct {
@@ -71,12 +76,11 @@ type Popcan struct {
 	source Source
 	step   func(string)
 
-	// Only who has the turn touches these.
+	mu       sync.Mutex
 	unlocked map[string]bool
 	looked   map[string]bool
 	found    bool
 
-	mu        sync.Mutex
 	anew      bool
 	ready     bool
 	cannot    bool
@@ -169,6 +173,17 @@ func (p *Popcan) background(f func(context.Context)) {
 	})
 }
 
+// MustEnd says that work goes on which a stop of the server would waste or leave half done. A copy to a place and a look
+// at what lies there only begin again.
+func (p *Popcan) MustEnd() bool {
+	p.s.mu.Lock()
+	running := p.s.running && !p.s.short
+	p.s.mu.Unlock()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return running && (p.work == nil || !slices.Contains([]string{"copy", "check", "trial"}, p.work.Kind))
+}
+
 func (p *Popcan) end() {
 	p.mu.Lock()
 	p.work = nil
@@ -211,6 +226,26 @@ func (p *Popcan) known() bool {
 		clear(p.looked)
 	}
 	return p.found
+}
+
+func (p *Popcan) setFound(v bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.found = v
+}
+
+func (p *Popcan) mark(set map[string]bool, id string, v bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if set[id] = v; !v {
+		delete(set, id)
+	}
+}
+
+func (p *Popcan) marked(set map[string]bool, id string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return set[id]
 }
 
 // Forget drops what is known of the backups when Popcan is reset, also a restore that waits. The backups and their key stay.
@@ -396,16 +431,20 @@ func (p *Popcan) pieces(ctx context.Context) ([]piece, error) {
 			}
 			continue
 		}
-		if a.OpensWith != key.id() && !key.Over {
+		if a.Old == areaParted && !key.Over && p.renewed(areas, a, key.Stolen) {
+			add("part "+a.ID, p.part)
+		}
+		if a.OpensWith != key.id() && !key.Over && a.Old != areaParted {
 			add("key "+a.ID, at(p.rekey))
 		}
-		if !p.looked[a.ID] {
+		if !p.marked(p.looked, a.ID) {
 			add("look "+a.ID, at(p.look))
 		}
 		if a.Error == string(TroubleDamaged) && a.Old == 0 {
 			add("mend "+a.ID, at(p.mendAll))
 		}
-		if a.Waiting > 0 && a.Old == 0 {
+		full := a.Error == string(TroubleNoSpace)
+		if a.Waiting > 0 && a.Old == 0 && !full {
 			add("copy "+a.ID, at(p.copyTo))
 		}
 		going, err := p.q.BackupItemsGoing(ctx, a.ID)
@@ -416,6 +455,24 @@ func (p *Popcan) pieces(ctx context.Context) ([]piece, error) {
 			add("delete "+a.ID, at(p.delete))
 		} else if a.PrunedAt == 0 {
 			add("clean "+a.ID, at(p.prune))
+		}
+		if a.Waiting > 0 && a.Old == 0 && full {
+			add("copy "+a.ID, at(p.copyTo))
+		}
+	}
+	plan, err := p.Plan(ctx)
+	if err != nil {
+		return nil, err
+	}
+	good := slices.ContainsFunc(areas, func(a db.BackupAreasRow) bool { return a.Old == 0 && a.Good > 0 })
+	for _, place := range plan.Places {
+		if good && !key.Over && !slices.ContainsFunc(areas, func(a db.BackupAreasRow) bool { return a.Place == place && a.Old == 0 }) {
+			add("begin "+place, func(ctx context.Context) error {
+				if _, err := p.areaIn(ctx, place); err != nil {
+					return err
+				}
+				return p.bringNewest(ctx, place)
+			})
 		}
 	}
 	return out, nil

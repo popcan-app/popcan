@@ -96,7 +96,7 @@ func (o *ownStub) ChangeKey(context.Context) (BackupKeyFacts, error) {
 	return BackupKeyFacts{}, o.did("change")
 }
 
-func (o *ownStub) StartOver(context.Context) (BackupKeyFacts, error) {
+func (o *ownStub) StartOver(context.Context, bool) (BackupKeyFacts, error) {
 	return BackupKeyFacts{}, o.did("start-over")
 }
 

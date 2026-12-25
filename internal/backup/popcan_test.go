@@ -392,7 +392,7 @@ func TestDamageHereIsHealedFromTheFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.svc.Wait()
-	if n := r.told.take(); len(n) != 1 || n[0].Why != TroubleDamaged || n[0].Place != places.Here {
+	if n := r.told.take(); len(n) != 2 || n[0].Why != TroubleDamaged || n[0].Place != places.Here || !n[1].Whole || n[1].Place != places.Here {
 		t.Fatalf("%+v", n)
 	}
 	x, err := r.placeNow(t.Context(), places.Here)
@@ -533,7 +533,7 @@ func TestTheKeyChangesInEveryPlace(t *testing.T) {
 	if _, err := r.ChangeKey(t.Context()); !errors.Is(err, ErrBusy) {
 		t.Fatal(err)
 	}
-	if text, err := r.ShowKey(t.Context()); err != nil || text.Old != before.Key {
+	if text, err := r.ShowKey(t.Context()); err != nil || !slices.Equal(text.Old, []string{before.Key}) {
 		t.Fatal(text, err)
 	}
 	if err := os.Rename(away, marker); err != nil {
@@ -543,7 +543,7 @@ func TestTheKeyChangesInEveryPlace(t *testing.T) {
 	if facts, _ = r.Key(t.Context()); facts.Change != nil {
 		t.Fatalf("%+v", facts.Change)
 	}
-	if text, _ := r.ShowKey(t.Context()); text.Old != "" {
+	if text, _ := r.ShowKey(t.Context()); len(text.Old) != 0 {
 		t.Fatal("the old key stays")
 	}
 	for _, place := range []string{places.Here, disk} {
@@ -572,7 +572,7 @@ func TestStartingOverLeavesNothingOfTheOldKey(t *testing.T) {
 	r.pumped()
 	before := r.keyNow()
 	areas := []engine.Area{r.area(places.Here), r.area(disk)}
-	if _, err := r.StartOver(t.Context()); err != nil {
+	if _, err := r.StartOver(t.Context(), false); err != nil {
 		t.Fatal(err)
 	}
 	r.pumped()
@@ -756,7 +756,7 @@ func TestOneWorkAtATime(t *testing.T) {
 		"check":   r.Check(t.Context(), places.Here, false),
 		"trial":   r.Trial(t.Context(), places.Here),
 		"change":  func() error { _, err := r.ChangeKey(t.Context()); return err }(),
-		"over":    func() error { _, err := r.StartOver(t.Context()); return err }(),
+		"over":    func() error { _, err := r.StartOver(t.Context(), false); return err }(),
 		"test":    func() error { _, err := r.TestPlace(t.Context(), places.Here); return err }(),
 		"delete":  func() error { _, err := r.Delete(t.Context(), st.Last.ID); return err }(),
 	} {
@@ -919,7 +919,7 @@ func TestNoKeyIsForgottenBeforeTheAreasAreKnown(t *testing.T) {
 	t.Parallel()
 	for name, change := range map[string]func(*rig) error{
 		"change": func(r *rig) error { _, err := r.ChangeKey(t.Context()); return err },
-		"over":   func(r *rig) error { _, err := r.StartOver(t.Context()); return err },
+		"over":   func(r *rig) error { _, err := r.StartOver(t.Context(), false); return err },
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := rigged(t)

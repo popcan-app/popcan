@@ -286,8 +286,14 @@ func (p *Popcan) CancelRestore(ctx context.Context) error {
 	defer p.kick()
 	defer p.end()
 	p.mu.Lock()
+	last := p.last
 	p.last = nil
 	p.mu.Unlock()
+	if last != nil && last.NeedsRestart && last.Copy != "" {
+		if _, err := p.q.BackupItemGo(ctx, last.Copy); err != nil {
+			return err
+		}
+	}
 	return errors.Join(p.clearStaging(), os.RemoveAll(p.at(ownLastFile)), os.RemoveAll(p.at(waitingApps)))
 }
 

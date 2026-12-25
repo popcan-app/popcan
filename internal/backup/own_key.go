@@ -1,6 +1,7 @@
 package backup
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -108,8 +109,8 @@ func (p *Popcan) startOver(ctx context.Context) error {
 	}
 	good := false
 	for _, a := range all {
-		if a.Old == 0 && opensWith(&a) != keys.id() {
-			a.Old = areaOld
+		if a.Old == areaOld || a.Old == 0 && opensWith(&a) != keys.id() {
+			a.Old = areaParted
 			if err := p.put(ctx, &a); err != nil {
 				return err
 			}
@@ -133,30 +134,60 @@ func (p *Popcan) startOver(ctx context.Context) error {
 		}
 	}
 	p.step("begun anew")
+	if err := p.part(ctx); err != nil {
+		return err
+	}
+	if err := p.keys.update(func(k *keyState) { k.Over = false }); err != nil {
+		return err
+	}
+	return p.settle(ctx)
+}
+
+// renewed says that nothing in its place needs an area any more that starting over set aside.
+func (p *Popcan) renewed(all []db.BackupAreasRow, old db.BackupAreasRow, stolen bool) bool {
+	here := func(a db.BackupAreasRow) bool { return a.Place == old.Place && a.Old == 0 }
+	if i := slices.IndexFunc(all, here); i >= 0 && all[i].Good > 0 {
+		return true
+	}
+	good := slices.ContainsFunc(all, func(a db.BackupAreasRow) bool { return a.Old == 0 && a.Good > 0 })
+	if !good || stolen {
+		return good
+	}
+	plan, err := p.Plan(context.Background())
+	return err == nil && !slices.Contains(plan.Places, old.Place)
+}
+
+// part gives up each area set aside whose place has a new backup.
+func (p *Popcan) part(ctx context.Context) error {
+	keys, err := p.keys.read()
+	if err != nil {
+		return err
+	}
+	all, err := p.q.BackupAreas(ctx, ThingPopcan)
+	if err != nil {
+		return err
+	}
 	if err := p.tx(ctx, func(q *db.Queries) error {
-		areas, err := q.BackupAreasAll(ctx, ThingPopcan)
-		if err != nil {
-			return err
-		}
-		for _, a := range areas {
-			if a.Old == 0 {
+		for _, a := range all {
+			if a.Old != areaParted || !p.renewed(all, a, keys.Stolen) {
 				continue
 			}
-			a.Old = areaLeft
-			if err := q.BackupAreaPut(ctx, db.BackupAreaPutParams(a)); err != nil {
+			row, err := q.BackupAreaGet(ctx, a.ID)
+			if err != nil {
+				return err
+			}
+			row.Old = areaLeft
+			if err := q.BackupAreaPut(ctx, db.BackupAreaPutParams(row)); err != nil {
 				return err
 			}
 		}
-		_, err = q.BackupItemsLeft(ctx, ThingPopcan)
+		_, err := q.BackupItemsLeft(ctx, ThingPopcan)
 		return err
 	}); err != nil {
 		return err
 	}
 	p.step("given up")
-	if err := p.keys.update(func(k *keyState) { k.Over = false }); err != nil {
-		return err
-	}
-	return p.settle(ctx)
+	return nil
 }
 
 func (p *Popcan) Key(ctx context.Context) (BackupKeyFacts, error) {
@@ -177,21 +208,38 @@ func (p *Popcan) Key(ctx context.Context) (BackupKeyFacts, error) {
 	}
 	out.Change = &BackupKeyChange{Started: k.Started, Places: []BackupKeyPlace{}}
 	for _, a := range all {
-		if a.Old == 0 {
-			out.Change.Places = append(out.Change.Places, BackupKeyPlace{Place: a.Place, Done: a.OpensWith == k.id(), Error: BackupTrouble(a.Error)})
+		if a.Old == 0 || a.Old == areaParted {
+			at := BackupKeyPlace{Place: a.Place, Done: a.OpensWith == k.id(), Error: BackupTrouble(a.Error)}
+			i := slices.IndexFunc(out.Change.Places, func(o BackupKeyPlace) bool { return o.Place == a.Place })
+			if i < 0 {
+				out.Change.Places = append(out.Change.Places, at)
+				continue
+			}
+			was := &out.Change.Places[i]
+			was.Done, was.Error = was.Done && at.Done, cmp.Or(was.Error, at.Error)
 		}
 	}
 	return out, nil
 }
 
-func (p *Popcan) ShowKey(context.Context) (BackupKeyText, error) {
+// ShowKey answers the key and every earlier one that still opens backups somebody may need.
+func (p *Popcan) ShowKey(ctx context.Context) (BackupKeyText, error) {
 	k, err := p.keys.read()
 	if err != nil {
 		return BackupKeyText{}, err
 	}
-	out := BackupKeyText{ID: k.id(), Key: k.Key}
-	if len(k.Old) > 0 {
-		out.Old = k.Old[0]
+	out := BackupKeyText{ID: k.id(), Key: k.Key, Old: []string{}}
+	all, err := p.areas(ctx)
+	if err != nil {
+		return BackupKeyText{}, err
+	}
+	known := p.known()
+	for _, old := range k.Old {
+		if !known || slices.ContainsFunc(all, func(a db.BackupArea) bool {
+			return a.Old != areaLeft && slices.Contains(strings.Split(a.OpensWith, "+"), keyID(old))
+		}) {
+			out.Old = append(out.Old, old)
+		}
 	}
 	return out, nil
 }
@@ -249,7 +297,7 @@ func (p *Popcan) PutKey(ctx context.Context, typed string) (BackupKeyFacts, erro
 	if err := p.keys.write(keyState{Key: text, Created: now, Saved: true}); err != nil {
 		return BackupKeyFacts{}, err
 	}
-	p.found = false
+	p.setFound(false)
 	return p.Key(ctx)
 }
 
@@ -309,7 +357,7 @@ func (p *Popcan) ChangeKey(ctx context.Context) (BackupKeyFacts, error) {
 	if k.Over || slices.ContainsFunc(all, func(a db.BackupArea) bool { return a.Old != areaLeft && opensWith(&a) != k.id() }) {
 		return BackupKeyFacts{}, ErrBusy
 	}
-	if _, err := p.keys.change(false); err != nil {
+	if _, err := p.keys.change(false, false); err != nil {
 		return BackupKeyFacts{}, err
 	}
 	p.step("key made")
@@ -319,7 +367,7 @@ func (p *Popcan) ChangeKey(ctx context.Context) (BackupKeyFacts, error) {
 	return p.Key(ctx)
 }
 
-func (p *Popcan) StartOver(ctx context.Context) (BackupKeyFacts, error) {
+func (p *Popcan) StartOver(ctx context.Context, stolen bool) (BackupKeyFacts, error) {
 	if _, err := p.s.turn(ctx); err != nil {
 		return BackupKeyFacts{}, err
 	}
@@ -328,7 +376,7 @@ func (p *Popcan) StartOver(ctx context.Context) (BackupKeyFacts, error) {
 	if k, err := p.keys.read(); err == nil && k.Over {
 		return BackupKeyFacts{}, ErrBusy
 	}
-	if _, err := p.keys.change(true); err != nil {
+	if _, err := p.keys.change(true, stolen); err != nil {
 		return BackupKeyFacts{}, err
 	}
 	p.step("key made")
