@@ -34,7 +34,21 @@ func (a *App) wireComms(ctx context.Context) {
 	a.Surfaces.Mail.OnNew(a.signalMail)
 	mail.Register(a.API, a.Surfaces.Mail)
 	a.Surfaces.Inbox.OnResolved(mail.ApprovalAsker, inbox.CallbackFunc(func(ctx context.Context, r inbox.Resolution) error {
-		return a.Surfaces.Mail.Resolved(ctx, r.Ref, r.Decision == inbox.AllowOnce || r.Decision == inbox.AllowAlways)
+		yes := r.Decision == inbox.AllowOnce || r.Decision == inbox.AllowAlways
+		before, err := a.Surfaces.Mail.AgentSend(ctx, r.Ref)
+		if yes && (err != nil || before.Status != mail.OutboxPending) {
+			return &inbox.NothingError{Why: "The mail no longer waits, so nothing was sent."}
+		}
+		err = a.Surfaces.Mail.Resolved(ctx, r.Ref, yes)
+		if !yes {
+			return err
+		}
+		res := inbox.InboxResult{State: inbox.ResultDone, Mail: r.Ref}
+		if err != nil {
+			res.State, res.Reason = inbox.ResultFailed, mail.FailReason(err)
+		}
+		a.Surfaces.Inbox.Report(ctx, r.ItemID, res)
+		return nil
 	}))
 	a.background(ctx, func(ctx context.Context) { a.Surfaces.Mail.Run(ctx, time.Minute) })
 
@@ -68,6 +82,7 @@ func (a *App) approveMail(ctx context.Context, r mail.Approval) (string, error) 
 	t, err := sendApprovals{a.Surfaces.Inbox}.RequestApproval(ctx, inbox.ApprovalRequest{
 		Asker: mail.ApprovalAsker, Ref: r.Ref, Sender: r.Sender, SenderKey: "mail:" + r.Sender,
 		Title: r.Title, Body: r.Body, Details: r.Details, TTL: mailApprovalTTL, Limit: r.Limit, TaskID: r.Task, GrantKey: r.Grant,
+		Facts: inbox.Facts{Effect: r.Effect, Warning: inbox.WarnSends, To: r.To},
 	})
 	return t.ID, err
 }

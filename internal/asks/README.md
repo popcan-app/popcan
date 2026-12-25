@@ -14,6 +14,8 @@ Questions, confirmations and payments for the owner (DECISIONS 139). One request
 
 What a question says about a step of `agentpolicy` comes from `internal/app/stepwords.go`, about a tool in an agent's chat from `internal/agent/stepwords.go`.
 
+A question can be declined, in the Inbox and on a card. An answer to a request that is already settled another way answers `ErrClosed`.
+
 ## Rules per app
 
 `Deps.Rule` is the owner's rule for an act (`open`, `send`, `pay`, `delete`) in an app (DECISIONS 156). It only narrows the owner's answers for all agents. The strictest of the answers and of all apps and acts of a request counts, and a rule that cannot be read asks. From the strongest:

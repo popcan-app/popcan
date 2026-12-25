@@ -39,6 +39,8 @@ type applyChanges struct {
 	Paths   []string      `json:"paths"`
 	By      Maker         `json:"by,omitzero"`
 	Offline []string      `json:"offline,omitempty"`
+	Added   []SkillRight  `json:"added,omitempty"`
+	Kept    []SkillRight  `json:"kept,omitempty"`
 	// Undone are the published pages the owner was told go offline when they take the change back.
 	Undone []string `json:"undone,omitempty"`
 }
@@ -297,6 +299,9 @@ func (s *Service) tryApply(ctx context.Context, c Caller, label, slug, note stri
 	a := SkillApply{
 		ID: ids.New("sap_"), Actor: actor, Caller: truncate(label, 80), Kind: ApplySelf, Status: ApplyApplied,
 		Reasons: []string{}, Note: note, CreatedAt: s.now().Unix(), Modules: res.Modules, Paths: l.Paths, Offline: offline, by: makerOf(c, label),
+	}
+	if a.Added, a.Kept, err = s.rights(ctx, mods); err != nil {
+		return ApplyResult{}, err
 	}
 	covered := !slices.ContainsFunc(mods, func(m landedModule) bool { return !c.covers(m.meta, m.fns) })
 	if len(reasons) > 0 && (forced || s.reviewDrafts(ctx) || !covered) {
@@ -587,6 +592,7 @@ func (s *Service) selfApply(ctx context.Context, a SkillApply, l Landing, scope 
 		return "", err
 	}
 	_ = s.repo.LandedDraft(a.Actor, scope, l.Paths)
+	s.overtake(ctx, a, scope)
 	s.landed(ctx, a.by, a.by.Kind == "owner", l.Paths)
 	if s.notices != nil {
 		s.notices.SelfApplied(context.WithoutCancel(ctx), a, s.diffOf(a, l))
@@ -608,7 +614,7 @@ func (s *Service) propose(ctx context.Context, a SkillApply, l Landing, scope st
 		if a.Published, err = s.lastPublished(ctx, since); err != nil {
 			return "", err
 		}
-		if err := s.resolve(ctx, p.ID, ApplyPending, ApplyDiscarded); err != nil {
+		if err := s.mark(ctx, p.ID, ApplyPending, ApplyDiscarded); err != nil {
 			return "", err
 		}
 		a.Replaces = p.ID
@@ -616,6 +622,7 @@ func (s *Service) propose(ctx context.Context, a SkillApply, l Landing, scope st
 	if err := s.insertApply(ctx, a, s.changesOf(l, scope, mods)); err != nil {
 		return "", err
 	}
+	s.overtake(ctx, a, scope)
 	if s.notices != nil {
 		s.notices.Proposed(context.WithoutCancel(ctx), a, s.diffOf(a, l))
 	}
@@ -624,7 +631,7 @@ func (s *Service) propose(ctx context.Context, a SkillApply, l Landing, scope st
 
 func (s *Service) insertApply(ctx context.Context, a SkillApply, ch applyChanges) error {
 	reasons, _ := json.Marshal(a.Reasons)
-	ch.By, ch.Offline = a.by, a.Offline
+	ch.By, ch.Offline, ch.Added, ch.Kept = a.by, a.Offline, a.Added, a.Kept
 	changes, _ := json.Marshal(ch)
 	approvals := []byte("[]")
 	if a.Slug != "" && a.Kind == ApplySelf {
@@ -653,12 +660,13 @@ func changesIn(r db.SkillApply) (applyChanges, bool, error) {
 }
 
 func applyOf(r db.SkillApply) SkillApply {
-	a := SkillApply{ID: r.ID, Slug: r.Slug, Actor: r.Actor, Caller: r.Caller, Kind: r.Kind, Status: r.Status, FromTree: r.FromTree, ToTree: r.ToTree, Reasons: decodeList(r.Reasons), Note: r.Note, CreatedAt: r.CreatedAt, ResolvedAt: r.ResolvedAt, Modules: []string{}, Paths: []string{}}
+	a := SkillApply{ID: r.ID, Slug: r.Slug, Actor: r.Actor, Caller: r.Caller, Kind: r.Kind, Status: r.Status, FromTree: r.FromTree, ToTree: r.ToTree, Reasons: decodeList(r.Reasons), Note: r.Note, CreatedAt: r.CreatedAt, ResolvedAt: r.ResolvedAt, Modules: []string{}, Paths: []string{}, Added: []SkillRight{}, Kept: []SkillRight{}}
 	if ch, ok, _ := changesIn(r); ok {
 		for _, m := range ch.Modules {
 			a.Modules = append(a.Modules, m.Slug)
 		}
 		a.Paths = append(a.Paths, ch.Paths...)
+		a.Added, a.Kept = append(a.Added, ch.Added...), append(a.Kept, ch.Kept...)
 	} else if r.Slug != "" {
 		a.Modules = []string{r.Slug}
 	}
@@ -694,7 +702,47 @@ func (s *Service) apply(ctx context.Context, id, kind, status string) (db.SkillA
 	return r, nil
 }
 
+// overtake closes the older proposals of the same draft: their code landed with this change, or is no longer in the draft.
+func (s *Service) overtake(ctx context.Context, a SkillApply, scope string) {
+	ctx = context.WithoutCancel(ctx)
+	rows, err := s.q.PendingSkillProposalsOf(ctx, db.PendingSkillProposalsOfParams{Slug: a.Slug, Actor: a.Actor})
+	if err != nil {
+		return
+	}
+	for _, r := range rows {
+		ch, ok, err := changesIn(r)
+		if r.ID == a.ID || err != nil || ok && ch.Scope != scope {
+			continue
+		}
+		if a.Kind == ApplySelf && r.ToTree == a.ToTree {
+			_ = s.resolve(ctx, r.ID, ApplyPending, ApplyTaken)
+		} else if s.mark(ctx, r.ID, ApplyPending, ApplyDiscarded) == nil && s.notices != nil {
+			s.notices.Settled(ctx, r.ID, "")
+		}
+	}
+}
+
+// Lapse gives up a proposal nobody answered in time. The agent's draft stays, so applying it again asks again.
+func (s *Service) Lapse(ctx context.Context, id string) error {
+	r, err := s.apply(ctx, id, ApplyProposal, ApplyPending)
+	if err != nil {
+		return err
+	}
+	return s.mark(ctx, r.ID, ApplyPending, ApplyDiscarded)
+}
+
+// resolve settles a change and takes the owner's card about it with it.
 func (s *Service) resolve(ctx context.Context, id, was, status string) error {
+	if err := s.mark(ctx, id, was, status); err != nil {
+		return err
+	}
+	if s.notices != nil {
+		s.notices.Settled(context.WithoutCancel(ctx), id, status)
+	}
+	return nil
+}
+
+func (s *Service) mark(ctx context.Context, id, was, status string) error {
 	n, err := s.q.ResolveSkillApply(ctx, db.ResolveSkillApplyParams{Status: status, ResolvedAt: s.now().Unix(), ID: id, Was: was})
 	if err != nil {
 		return ErrStorage
@@ -962,7 +1010,7 @@ func (s *Service) askAgain(ctx context.Context, r db.SkillApply, ch applyChanges
 	if err != nil {
 		return err
 	}
-	if err := s.resolve(ctx, r.ID, ApplyPending, ApplyDiscarded); err != nil {
+	if err := s.mark(ctx, r.ID, ApplyPending, ApplyDiscarded); err != nil {
 		return err
 	}
 	a := applyOf(r)

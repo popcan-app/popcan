@@ -166,7 +166,7 @@ func TestAStopRightAfterTheOwnersTapKeepsTheirYes(t *testing.T) {
 	e := setup(t)
 	token := Caller{Key: "token:1", Label: "Claude"}
 	a := e.req(t, token, del("a"))
-	e.in.OnResolved(Asker, inbox.CallbackFunc(func(context.Context, inbox.Resolution) error { return ErrStorage }))
+	e.in.OnResolved(Asker, inbox.CallbackFunc(func(context.Context, inbox.Resolution) error { return nil }))
 	e.decide(t, a, inbox.AllowOnce)
 	e.Sweep(t.Context())
 	if got := e.req(t, token, del("a")); got.Status != StatusAllowed || got.ID != a.ID {

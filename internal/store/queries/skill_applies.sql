@@ -24,3 +24,6 @@ DELETE FROM skill_applies WHERE slug = ?;
 
 -- name: PruneSkillApplies :exec
 DELETE FROM skill_applies WHERE id IN (SELECT id FROM skill_applies ORDER BY created_at DESC, rowid DESC LIMIT -1 OFFSET sqlc.arg(keep));
+
+-- name: PendingSkillProposalsOf :many
+SELECT * FROM skill_applies WHERE slug = ? AND actor = ? AND kind = 'proposal' AND status = 'pending' ORDER BY created_at, id LIMIT 100;

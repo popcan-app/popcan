@@ -63,9 +63,9 @@ func TestRevertAsksAboutAPagePublishedSince(t *testing.T) {
 			open := func() bool {
 				return (&door{t: t, a: e.a, h: e.a.PagesHandler()}).ask(http.MethodGet, "https://pages.example/textme/", "", nil).StatusCode == http.StatusOK
 			}
-			revert := func(it inbox.InboxItem) {
+			revert := func(it inbox.InboxItem, want error) {
 				t.Helper()
-				if err := e.a.Surfaces.Inbox.Answer(ctx, it.ID, it.Nonce, answerRevert); err != nil {
+				if err := e.a.Surfaces.Inbox.Answer(ctx, it.ID, it.Nonce, answerRevert); !errors.Is(err, want) {
 					t.Fatal(err)
 				}
 			}
@@ -86,7 +86,7 @@ func TestRevertAsksAboutAPagePublishedSince(t *testing.T) {
 					}
 				}
 				sk.SetNotices(skillNotices{in: e.a.Surfaces.Inbox, audit: e.a.Audit, loc: e.a.Settings.Location})
-				revert(old)
+				revert(old, inbox.ErrNoEffect)
 				if !open() {
 					t.Fatal("the page went offline without a word about it")
 				}
@@ -94,7 +94,7 @@ func TestRevertAsksAboutAPagePublishedSince(t *testing.T) {
 					t.Fatalf("%+v", old)
 				}
 			}
-			revert(old)
+			revert(old, nil)
 			if open() || there() {
 				t.Fatal("the change was not taken back")
 			}

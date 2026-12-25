@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 
 	"github.com/popcan-app/popcan/internal/agentpolicy"
+	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -75,7 +76,7 @@ func (s *Service) Follow(ctx context.Context) {
 // same moment wins or loses as a whole.
 func (s *Service) close(ctx context.Context, r db.OwnerAsk, status string, told bool) bool {
 	ctx = context.WithoutCancel(ctx)
-	if s.d.Inbox.Close(ctx, r.Item, status) != nil {
+	if s.d.Inbox.Close(inbox.In(ctx, inbox.InSetting), r.Item, status) != nil {
 		return false
 	}
 	n, err := s.d.Q.AskFollow(ctx, db.AskFollowParams{Status: status, Told: b2i(told), Now: s.d.Now().Unix(), ID: r.ID})

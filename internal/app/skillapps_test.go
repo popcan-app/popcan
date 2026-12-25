@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -26,8 +27,8 @@ func TestStaleHeldCardDeletesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	answer := inbox.Resolution{Ref: "com-shop-example", Kind: inbox.KindQuestion, Decision: inbox.Answered, Answer: answerDelete}
-	if err := resolveHeldCard(ctx, sk, answer); err != nil {
-		t.Fatal(err)
+	if why, ok := errors.AsType[*inbox.NothingError](resolveHeldCard(ctx, sk, answer)); !ok {
+		t.Fatal(why)
 	}
 	if _, err := sk.Get(ctx, "com-shop-example"); err != nil {
 		t.Fatalf("a stale card deleted an active integration: %v", err)

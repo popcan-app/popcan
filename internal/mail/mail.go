@@ -166,6 +166,9 @@ type Approval struct {
 	Task  string
 	// Grant is what an "always" of the owner covers, when they may give one.
 	Grant string
+	// Effect and To are what a yes does and who gets the message.
+	Effect string
+	To     string
 }
 
 type Options struct {

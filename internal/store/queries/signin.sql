@@ -54,7 +54,7 @@ WHERE kind = 'login' AND own = 0 AND deleted_at = 0 AND joined_into = ''
 ORDER BY updated_at DESC, id LIMIT 50;
 
 -- name: InboxClose :execrows
-UPDATE inbox_items SET status = sqlc.arg(status), answered_at = sqlc.arg(now), read_at = CASE WHEN read_at = 0 THEN sqlc.arg(now) ELSE read_at END
+UPDATE inbox_items SET status = sqlc.arg(status), answer = sqlc.arg(answer), answered_in = sqlc.arg(answered_in), answered_at = sqlc.arg(now), read_at = CASE WHEN read_at = 0 THEN sqlc.arg(now) ELSE read_at END
 WHERE id = sqlc.arg(id) AND status = 'pending';
 
 -- name: RunContinued :execrows
@@ -66,3 +66,9 @@ UPDATE signin_requests SET sources = ?, reference = ? WHERE id = ?;
 -- name: SignInAgreed :one
 SELECT COUNT(*) FROM signin_requests WHERE caller = sqlc.arg(caller) AND chat = sqlc.arg(chat) AND app = sqlc.arg(app) AND site = sqlc.arg(site)
 AND status = 'answered' AND asked != '[]' AND asked != 'null' AND closed_at > sqlc.arg(since);
+
+-- name: SignInByOwner :execrows
+UPDATE signin_requests SET by_owner = 1, expires_at = MAX(expires_at, sqlc.arg(until)) WHERE id = sqlc.arg(id) AND status = 'pending' AND expires_at > sqlc.arg(now);
+
+-- name: SignInOwnDone :exec
+UPDATE signin_requests SET by_owner = 1 WHERE id = ?;

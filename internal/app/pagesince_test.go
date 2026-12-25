@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"net/http"
 	"slices"
 	"strings"
@@ -80,7 +81,7 @@ func TestAnOldCardAsksAgainAboutAPagePublishedSince(t *testing.T) {
 				if res, err := sk.ApplyWorkspace(ctx, agentCaller, "Helper", ""); err != nil || !res.Review {
 					t.Fatalf("%+v %v", res, err)
 				}
-			} else if err := e.a.Surfaces.Inbox.Answer(ctx, old[0].ID, old[0].Nonce, answerAccept); err != nil {
+			} else if err := e.a.Surfaces.Inbox.Answer(ctx, old[0].ID, old[0].Nonce, answerAccept); !errors.Is(err, inbox.ErrNoEffect) {
 				t.Fatal(err)
 			}
 			if !shown() {
@@ -162,7 +163,7 @@ func TestANewCardNamesEveryPageItTakesOfflineOnce(t *testing.T) {
 	}
 	publishPage("two")
 	old := open()
-	if err := e.a.Surfaces.Inbox.Answer(ctx, old.ID, old.Nonce, answerAccept); err != nil {
+	if err := e.a.Surfaces.Inbox.Answer(ctx, old.ID, old.Nonce, answerAccept); !errors.Is(err, inbox.ErrNoEffect) {
 		t.Fatal(err)
 	}
 	if now := open(); now.ID == old.ID || strings.Count(now.Body, "“one”") != 1 || strings.Count(now.Body, "“two”") != 1 {

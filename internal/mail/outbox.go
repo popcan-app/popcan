@@ -125,6 +125,7 @@ func (s *Service) RequestSendAs(ctx context.Context, sender string, in MailSendI
 	if err != nil {
 		return MailAgentSend{}, err
 	}
+	req.Effect, req.To = msg.Effect(), strings.Join(rcpt, ", ")
 	req.Limit, req.Task, req.Grant = pass.Stop, pass.Task, pass.Grant
 	alone := !pass.Waits()
 	if err := s.st.Q.MailOutboxInsert(ctx, db.MailOutboxInsertParams{ID: id, AccountID: in.Account, Draft: jsonOf(draft), TokenID: token, CreatedAt: now, UpdatedAt: now}); err != nil {
@@ -135,6 +136,10 @@ func (s *Service) RequestSendAs(ctx context.Context, sender string, in MailSendI
 	}
 	if alone {
 		left, err := s.sendOut(ctx, id)
+		msg.Mail = id
+		if err != nil {
+			msg.Failure = FailReason(err)
+		}
 		s.gate.Done(context.WithoutCancel(ctx), msg, pass, left)
 		if err != nil {
 			return MailAgentSend{}, err
@@ -187,6 +192,14 @@ func (s *Service) Resolved(ctx context.Context, id string, allowed bool) error {
 	}
 	_, err := s.sendOut(ctx, id)
 	return err
+}
+
+// FailReason says why a mail the owner allowed did not leave, for them to read.
+func FailReason(err error) string {
+	if errors.Is(err, ErrUnsure) {
+		return "The mail server did not confirm it, so it may have been sent."
+	}
+	return "The mail server did not take the message."
 }
 
 // sendOut sends a waiting message once. left is false when it certainly never went out.

@@ -282,6 +282,12 @@ type AskPayment struct {
 	Amount   string `json:"amount,omitempty" doc:"Decimal amount; empty when it is not known"`
 	Currency string `json:"currency,omitempty"`
 	To       string `json:"to,omitempty"`
+	Unknown  bool   `json:"unknown,omitempty" doc:"The amount is not known, so no limit can hold it"`
+
+	Limit         string `json:"limit,omitempty" doc:"What agents may pay at once without asking; empty while every payment is asked for"`
+	DayLimit      string `json:"dayLimit,omitempty"`
+	Spent         string `json:"spent,omitempty" doc:"What agents paid in the last 24 hours, in limitCurrency"`
+	LimitCurrency string `json:"limitCurrency,omitempty"`
 }
 
 // Milli is how many parts of one unit an amount is kept in.

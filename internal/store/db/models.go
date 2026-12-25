@@ -635,6 +635,8 @@ type InboxItem struct {
 	TaskID     string
 	StaleAt    int64
 	Ask        string
+	AnsweredIn string
+	Result     string
 }
 
 type InboxMute struct {
@@ -1182,6 +1184,7 @@ type SigninRequest struct {
 	ExpiresAt  int64
 	ClosedAt   int64
 	Slot       string
+	ByOwner    int64
 }
 
 type Skill struct {

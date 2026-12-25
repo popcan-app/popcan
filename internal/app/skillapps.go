@@ -129,7 +129,7 @@ func resolveHeldCard(ctx context.Context, sk *skills.Service, r inbox.Resolution
 		return err
 	case answerDelete:
 		if !sk.PausedRef(ctx, r.Ref+"#") {
-			return nil
+			return &inbox.NothingError{Why: "The skill works again, so it was not deleted."}
 		}
 		return sk.Delete(ctx, r.Ref, "Owner")
 	}

@@ -205,7 +205,7 @@ func TestSendPolicyAskGoesThroughInbox(t *testing.T) {
 	if err := e.inbox.Decide(ctx, r.Approval, it.Nonce, inbox.AllowOnce); err == nil {
 		t.Fatal("decided twice")
 	}
-	if err := e.svc.Resolved(ctx, inbox.Resolution{ItemID: r.Approval, Ref: ref, Decision: inbox.AllowOnce}); err != nil || e.sentCount() != 1 {
+	if _, ok := errors.AsType[*inbox.NothingError](e.svc.Resolved(ctx, inbox.Resolution{ItemID: r.Approval, Ref: ref, Decision: inbox.AllowOnce})); !ok || e.sentCount() != 1 {
 		t.Fatal("a replayed resolution sent again")
 	}
 	it2, _ := e.inbox.Get(ctx, r2.Approval)

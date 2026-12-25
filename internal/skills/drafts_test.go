@@ -35,6 +35,8 @@ func (n *notices) SelfApplied(_ context.Context, a skills.SkillApply, _ []skills
 
 func (n *notices) Refused(context.Context, skills.SkillApply) {}
 
+func (n *notices) Settled(context.Context, string, string) {}
+
 func (n *notices) RevertAsks(context.Context, skills.SkillApply, []skills.FileDiff) error { return nil }
 
 func (n *notices) Proposed(_ context.Context, a skills.SkillApply, _ []skills.FileDiff) {

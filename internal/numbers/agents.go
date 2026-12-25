@@ -107,6 +107,7 @@ func (s *Service) askToSend(ctx context.Context, v Viewer, l db.TelLine, to, tex
 	t, err := s.approvals.RequestApproval(ctx, inbox.ApprovalRequest{
 		Asker: Asker, Ref: id, Sender: m.Sender, SenderKey: "numbers:token:" + token,
 		Title: m.Title, Body: m.Body, Details: m.Details, TTL: pendingTTL, Limit: pass.Stop, TaskID: pass.Task, GrantKey: pass.Grant,
+		Facts: inbox.Facts{Effect: m.Effect(), Warning: inbox.WarnSends, To: to},
 	})
 	if err != nil || t.ID == "" {
 		_ = s.st.Q.TelPendingDelete(ctx, id)
@@ -141,6 +142,9 @@ func (s *Service) queuePending(ctx context.Context, p db.TelPendingInsertParams)
 func (s *Service) Resolved(ctx context.Context, r inbox.Resolution) error {
 	p, err := s.st.Q.TelPendingTake(ctx, r.Ref)
 	if errors.Is(err, sql.ErrNoRows) {
+		if r.Decision == inbox.AllowOnce || r.Decision == inbox.AllowAlways {
+			return &inbox.NothingError{Why: "The message no longer waits, so nothing was sent."}
+		}
 		return nil
 	}
 	if err != nil {
@@ -151,17 +155,27 @@ func (s *Service) Resolved(ctx context.Context, r inbox.Resolution) error {
 		return nil
 	}
 	l, to, text, err := s.sendable(ctx, p.LineID, p.Peer, p.Text)
+	var t db.TelThread
 	if err == nil {
-		_, _, err = s.sendNow(ctx, l, to, text)
+		t, _, err = s.sendNow(ctx, l, to, text)
 	}
 	if err != nil {
 		s.log.Warn("approved sms not sent", "approval", r.ItemID, "error", errName(err))
-		s.approvedFailed(ctx, p, err)
+		thread := s.approvedFailed(ctx, p, err)
+		s.report(ctx, r.ItemID, inbox.InboxResult{State: inbox.ResultFailed, Reason: failReason(err) + ".", Thread: thread})
+		return nil
 	}
+	s.report(ctx, r.ItemID, inbox.InboxResult{State: inbox.ResultDone, Thread: t.ID})
 	return nil
 }
 
-func (s *Service) approvedFailed(ctx context.Context, p db.TelPending, cause error) {
+func (s *Service) report(ctx context.Context, item string, res inbox.InboxResult) {
+	if s.approvals != nil {
+		s.approvals.Report(ctx, item, res)
+	}
+}
+
+func (s *Service) approvedFailed(ctx context.Context, p db.TelPending, cause error) (conversation string) {
 	l, err := s.st.Q.TelLineGet(ctx, p.LineID)
 	thread := ""
 	if err == nil {
@@ -176,7 +190,7 @@ func (s *Service) approvedFailed(ctx context.Context, p db.TelPending, cause err
 		}
 	}
 	if s.approvals == nil {
-		return
+		return thread
 	}
 	body := "Line " + p.LineID
 	if thread != "" {
@@ -188,6 +202,7 @@ func (s *Service) approvedFailed(ctx context.Context, p db.TelPending, cause err
 	}); err != nil {
 		s.log.Warn("numbers inbox message failed", "line", p.LineID)
 	}
+	return thread
 }
 
 func failReason(err error) string {

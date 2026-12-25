@@ -69,20 +69,22 @@ func applyEdits(path, src string, edits []Edit) (string, error) {
 }
 
 type SkillApply struct {
-	ID         string   `json:"id"`
-	Slug       string   `json:"slug"`
-	Actor      string   `json:"actor"`
-	Caller     string   `json:"caller"`
-	Kind       string   `json:"kind" enum:"self,proposal"`
-	Status     string   `json:"status" enum:"applied,reverted,pending,taken,discarded"`
-	FromTree   string   `json:"fromTree,omitempty"`
-	ToTree     string   `json:"toTree"`
-	Reasons    []string `json:"reasons"`
-	Note       string   `json:"note,omitempty"`
-	CreatedAt  int64    `json:"createdAt"`
-	ResolvedAt int64    `json:"resolvedAt,omitempty"`
-	Modules    []string `json:"modules" doc:"The skills whose code changes, through shared/ too"`
-	Paths      []string `json:"paths" doc:"Every file that changes, from the root of the workspace; empty in changes older than it"`
+	ID         string       `json:"id"`
+	Slug       string       `json:"slug"`
+	Actor      string       `json:"actor"`
+	Caller     string       `json:"caller"`
+	Kind       string       `json:"kind" enum:"self,proposal"`
+	Status     string       `json:"status" enum:"applied,reverted,pending,taken,discarded"`
+	FromTree   string       `json:"fromTree,omitempty"`
+	ToTree     string       `json:"toTree"`
+	Reasons    []string     `json:"reasons"`
+	Note       string       `json:"note,omitempty"`
+	CreatedAt  int64        `json:"createdAt"`
+	ResolvedAt int64        `json:"resolvedAt,omitempty"`
+	Modules    []string     `json:"modules" doc:"The skills whose code changes, through shared/ too"`
+	Paths      []string     `json:"paths" doc:"Every file that changes, from the root of the workspace; empty in changes older than it"`
+	Added      []SkillRight `json:"added" doc:"The rights the change asks for that the owner has not given"`
+	Kept       []SkillRight `json:"kept" doc:"The rights its skills already have"`
 
 	// Offline are the published pages the change withdraws, for the owner's card.
 	Offline []string `json:"-"`
@@ -118,6 +120,9 @@ type Notices interface {
 	// RevertAsks says that a change the owner takes back did not go yet, because pages it added were published since. After
 	// an error the owner was not told, so the next try asks again.
 	RevertAsks(ctx context.Context, a SkillApply, diff []FileDiff) error
+	// Settled says that the owner's card about a change is out of date: the change now has this status, or an empty one
+	// when a newer change took its place.
+	Settled(ctx context.Context, id, status string)
 }
 
 func (s *Service) SetNotices(n Notices) { s.notices = n }

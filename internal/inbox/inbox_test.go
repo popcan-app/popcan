@@ -140,7 +140,10 @@ func TestQuestion(t *testing.T) {
 	if status, answer, _ := s.Question(ctx, id, "mcp", "q1"); status != StatusAnswered || answer != "BREAD20" {
 		t.Fatal(status, answer)
 	}
-	if err := s.Decide(ctx, id, it.Nonce, Deny); !errors.Is(err, ErrInvalid) {
+	if err := s.Decide(ctx, id, it.Nonce, Deny); !errors.Is(err, ErrNotPending) {
+		t.Fatal("an answered question was declined")
+	}
+	if err := s.Decide(ctx, id, it.Nonce, AllowOnce); !errors.Is(err, ErrInvalid) {
 		t.Fatal("a question decided as an approval")
 	}
 	for _, tc := range []struct {

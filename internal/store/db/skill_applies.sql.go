@@ -165,6 +165,53 @@ func (q *Queries) PendingSkillProposal(ctx context.Context, arg PendingSkillProp
 	return i, err
 }
 
+const pendingSkillProposalsOf = `-- name: PendingSkillProposalsOf :many
+SELECT id, slug, actor, caller, kind, status, from_tree, to_tree, approvals, reasons, note, created_at, resolved_at, changes FROM skill_applies WHERE slug = ? AND actor = ? AND kind = 'proposal' AND status = 'pending' ORDER BY created_at, id LIMIT 100
+`
+
+type PendingSkillProposalsOfParams struct {
+	Slug  string
+	Actor string
+}
+
+func (q *Queries) PendingSkillProposalsOf(ctx context.Context, arg PendingSkillProposalsOfParams) ([]SkillApply, error) {
+	rows, err := q.db.QueryContext(ctx, pendingSkillProposalsOf, arg.Slug, arg.Actor)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SkillApply{}
+	for rows.Next() {
+		var i SkillApply
+		if err := rows.Scan(
+			&i.ID,
+			&i.Slug,
+			&i.Actor,
+			&i.Caller,
+			&i.Kind,
+			&i.Status,
+			&i.FromTree,
+			&i.ToTree,
+			&i.Approvals,
+			&i.Reasons,
+			&i.Note,
+			&i.CreatedAt,
+			&i.ResolvedAt,
+			&i.Changes,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const pruneSkillApplies = `-- name: PruneSkillApplies :exec
 DELETE FROM skill_applies WHERE id IN (SELECT id FROM skill_applies ORDER BY created_at DESC, rowid DESC LIMIT -1 OFFSET ?1)
 `

@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"math"
 	"slices"
+	"strconv"
 	"sync"
 	"time"
 
@@ -115,6 +116,9 @@ type Request struct {
 	Acts []Act
 	// Key, when set, is all the owner's yes is bound to.
 	Key string
+	// Effect is what a yes does and Quote what a stranger said about it, for the owner's eyes. Neither is part of the yes.
+	Effect string
+	Quote  *inbox.InboxQuote
 	// Rechecked says that whoever asks looks at the owner's answers again before anything happens. A new answer may then
 	// close the request although nothing but the owner's yes lets it go now.
 	Rechecked bool
@@ -543,23 +547,57 @@ func (s *Service) room(ctx context.Context, c Caller, now time.Time) error {
 	return nil
 }
 
+func factsOf(r Request) inbox.Facts {
+	f := inbox.Facts{Effect: r.Effect, To: r.To, Quote: r.Quote}
+	switch {
+	case r.Kind == KindQuestion:
+	case r.Kind == KindPay:
+		f.Warning = inbox.WarnPays
+	case slices.Contains(r.Acts, Delete):
+		f.Warning = inbox.WarnDeletes
+	case slices.Contains(r.Acts, Pay):
+		f.Warning = inbox.WarnPays
+	case slices.Contains(r.Acts, Send):
+		f.Warning = inbox.WarnSends
+	}
+	return f
+}
+
+// limits adds what agents may pay without the owner, while they may.
+func (s *Service) limits(ctx context.Context, p *askform.AskPayment) *askform.AskPayment {
+	if p == nil {
+		return nil
+	}
+	p.Unknown = p.Amount == ""
+	pol := s.d.Policy(ctx)
+	if !pol.PaysAlone() {
+		return p
+	}
+	p.Limit, p.DayLimit, p.LimitCurrency = strconv.FormatInt(pol.PayLimit, 10), strconv.FormatInt(pol.PayDayLimit, 10), pol.PayCurrency
+	if spent, err := s.d.Q.AskPaidSince(ctx, db.AskPaidSinceParams{Currency: pol.PayCurrency, ClosedAt: s.d.Now().Add(-day).Unix()}); err == nil {
+		p.Spent = askform.FormatAmount(spent)
+	}
+	return p
+}
+
 func (s *Service) ask(ctx context.Context, c Caller, r Request, b string, now time.Time) (Ask, error) {
 	if err := s.room(ctx, c, now); err != nil {
 		return Ask{}, err
 	}
 	row := s.row(c, r, b, now)
 	ttl := time.Unix(row.ExpiresAt, 0).Sub(now)
+	facts := factsOf(r)
 	var err error
 	if r.Kind == KindQuestion {
 		row.Item, err = s.d.Inbox.Ask(ctx, inbox.QuestionRequest{
 			Asker: Asker, Ref: row.ID, Sender: row.Who, SenderKey: "agent:" + c.Key, Title: r.Title, Body: r.Body, Details: r.Details,
-			Options: r.Options, AllowText: len(r.Options) == 0 && len(r.Fields) == 0, Fields: r.Fields, TTL: ttl, Chat: c.Chat,
+			Options: r.Options, AllowText: len(r.Options) == 0 && len(r.Fields) == 0, Fields: r.Fields, TTL: ttl, Chat: c.Chat, TaskID: r.Task, Facts: facts,
 		})
 	} else {
 		var t inbox.Ticket
 		t, err = s.d.Inbox.RequestApproval(ctx, inbox.ApprovalRequest{
-			Asker: Asker, Ref: row.ID, Sender: row.Who, SenderKey: "agent:" + c.Key, Title: r.Title, Body: r.Body, Details: r.Details, TTL: ttl, Chat: c.Chat, GrantKey: r.Grant, Limit: r.Limit, TaskID: r.Task,
-			Payment: askOf(db.OwnerAsk{Kind: r.Kind, Known: row.Known, Amount: row.Amount, Currency: row.Currency, Recipient: row.Recipient}).Payment,
+			Asker: Asker, Ref: row.ID, Sender: row.Who, SenderKey: "agent:" + c.Key, Title: r.Title, Body: r.Body, Details: r.Details, TTL: ttl, Chat: c.Chat, GrantKey: r.Grant, Limit: r.Limit, TaskID: r.Task, Facts: facts,
+			Payment: s.limits(ctx, askOf(db.OwnerAsk{Kind: r.Kind, Known: row.Known, Amount: row.Amount, Currency: row.Currency, Recipient: row.Recipient}).Payment),
 		})
 		row.Item = t.ID
 	}
@@ -684,7 +722,12 @@ func (s *Service) Resolved(ctx context.Context, r inbox.Resolution) error {
 	case inbox.Deny:
 		status = StatusDenied
 	}
-	return s.settle(context.WithoutCancel(ctx), r.Ref, status, r.Answer)
+	err := s.settle(context.WithoutCancel(ctx), r.Ref, status, r.Answer)
+	if errors.Is(err, ErrStorage) {
+		s.d.Log.Warn("an answer of the owner waits for the next sweep", "ask", r.Ref)
+		return nil
+	}
+	return err
 }
 
 // Extend lets a pending request wait for the owner until then; the Inbox decides how long.
@@ -719,6 +762,9 @@ func (s *Service) settle(ctx context.Context, id, status, answer string) error {
 		return ErrStorage
 	}
 	if n != 1 {
+		if now, err := s.get(ctx, id); err != nil || now.Status != status {
+			return ErrClosed
+		}
 		return nil
 	}
 	a.Status, a.Answer = status, answer

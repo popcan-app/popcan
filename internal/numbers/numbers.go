@@ -194,6 +194,7 @@ type Settings interface {
 type Approvals interface {
 	RequestApproval(ctx context.Context, r inbox.ApprovalRequest) (inbox.Ticket, error)
 	Post(ctx context.Context, m inbox.Message) (string, error)
+	Report(ctx context.Context, id string, res inbox.InboxResult)
 }
 
 type Drafter interface {
@@ -1106,6 +1107,10 @@ func (s *Service) Send(ctx context.Context, v Viewer, in SmsSendInput) (SmsSendR
 	}
 	t, left, err := s.sendNow(ctx, l, to, text)
 	if !v.Owner {
+		msg.Thread = t.ID
+		if err != nil {
+			msg.Failure = failReason(err) + "."
+		}
 		s.gate.Done(ctx, msg, pass, left)
 	}
 	if err != nil {

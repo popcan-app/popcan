@@ -13,6 +13,7 @@ import (
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/asks"
 	"github.com/popcan-app/popcan/internal/chatref"
+	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/sendlimits"
 	"github.com/popcan-app/popcan/internal/skills"
@@ -58,6 +59,11 @@ func (a *App) chatTask(ctx context.Context) (string, error) {
 	return c.TaskID, nil
 }
 
+func (a *App) taskOfChat(ctx context.Context) string {
+	id, _ := a.chatTask(ctx)
+	return id
+}
+
 // sendGate lets SMS and mail go as the owner's answers and limits say. When they have to be asked, a skill run ends here and goes on after the answer,
 // when its step can be made again; any other message is kept by its own package and waits in the Inbox.
 type sendGate struct{ a *App }
@@ -88,9 +94,10 @@ func (g sendGate) Pass(ctx context.Context, m sendlimits.Message) (sendlimits.Pa
 		apps = g.a.runApps(ctx, run.Skill)
 	}
 	alone, always := g.a.sendsAlone(ctx, run.ID, apps)
-	req := asks.Request{Kind: asks.KindConfirm, Acts: []asks.Act{asks.Send}, Apps: apps, To: strings.Join(m.To, ", "), Action: "send " + m.Channel + "\n" + m.Key, Title: m.Title, Body: m.Body, Details: m.Details, Once: true, Task: task, Rechecked: !g.a.steered(ctx, run.ID) && !chatref.Assist(ctx)}
+	req := asks.Request{Kind: asks.KindConfirm, Acts: []asks.Act{asks.Send}, Apps: apps, To: strings.Join(m.To, ", "), Action: "send " + m.Channel + "\n" + m.Key, Title: m.Title, Effect: m.Effect(), Body: m.Body, Details: m.Details, Once: true, Task: task, Rechecked: !g.a.steered(ctx, run.ID) && !chatref.Assist(ctx)}
 	if kept {
 		if t, ok := g.a.Surfaces.Asks.Answered(ctx, caller, req); ok {
+			p.Item = t.Item
 			return p, sendAnswer(t)
 		}
 	}
@@ -161,6 +168,16 @@ func sendAnswer(t asks.Ask) error {
 // Done gives the place of a message back that never left, and keeps a record of one nobody was asked about. What a
 // skill run sends is on record with the run.
 func (g sendGate) Done(ctx context.Context, m sendlimits.Message, p sendlimits.Pass, left bool) {
+	if p.Item != "" {
+		res := inbox.InboxResult{State: inbox.ResultDone, Thread: m.Thread, Mail: m.Mail}
+		if !left {
+			res.State = inbox.ResultFailed
+		}
+		if m.Failure != "" {
+			res.State, res.Reason = inbox.ResultFailed, m.Failure
+		}
+		g.a.Surfaces.Inbox.Report(ctx, p.Item, res)
+	}
 	if p.Place == "" {
 		return
 	}

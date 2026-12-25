@@ -13,6 +13,7 @@ import (
 	"github.com/popcan-app/popcan/internal/asks"
 	"github.com/popcan-app/popcan/internal/chatref"
 	"github.com/popcan-app/popcan/internal/inbox"
+	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/toolbox"
 	"github.com/popcan-app/popcan/internal/work"
@@ -21,6 +22,8 @@ import (
 const (
 	noAnswer      = "the owner did not answer in time"
 	refusedAnswer = "the owner did not allow it"
+	// declinedAnswer ends a run whose question the owner declined.
+	declinedAnswer = "the owner does not want to answer"
 )
 
 func (a *App) appRule(ctx context.Context, app string, act asks.Act) (asks.Level, error) {
@@ -92,7 +95,8 @@ func (s skillAsks) Request(ctx context.Context, c skills.AskCaller, r skills.Ask
 		caller.Label += who
 		caller.OnlyOwner = caller.OnlyOwner || r.Kind != skills.AskConfirm || len(r.Risk) != 1 || r.Risk[0] != "sends"
 	}
-	req := asks.Request{Kind: r.Kind, Action: r.Action, Step: r.Step, Title: r.Title, Body: r.Text, Details: r.Details, Fields: r.Fields, To: r.Payment.To, Apps: r.Apps, Acts: asks.ActsOf(r.Risk)}
+	run, _ := runs.From(ctx)
+	req := asks.Request{Task: run.Task, Kind: r.Kind, Action: r.Action, Step: r.Step, Title: r.Title, Body: r.Text, Details: r.Details, Fields: r.Fields, To: r.Payment.To, Apps: r.Apps, Acts: asks.ActsOf(r.Risk)}
 	if r.Payment.Amount != "" {
 		n, ok := askform.Amount(r.Payment.Amount)
 		if !ok {
@@ -156,6 +160,14 @@ type ownerAsk struct {
 	asks *asks.Service
 	// held is the app the caller works in, so that the Apps section shows where a request came from.
 	held func(ctx context.Context) []string
+	task func(ctx context.Context) string
+}
+
+func ofTask(ctx context.Context, task func(context.Context) string) string {
+	if task == nil {
+		return ""
+	}
+	return task(ctx)
 }
 
 func where(ctx context.Context, held func(context.Context) []string) []string {
@@ -173,7 +185,7 @@ func asker(ctx context.Context, c toolbox.Caller) asks.Caller {
 }
 
 func (o ownerAsk) Ask(ctx context.Context, c toolbox.Caller, q toolbox.Question) (asks.Ask, error) {
-	return o.asks.Request(ctx, asker(ctx, c), asks.Request{Kind: asks.KindQuestion, Title: q.Title, Body: q.Text, Options: q.Options, Fields: q.Fields, Apps: where(ctx, o.held)})
+	return o.asks.Request(ctx, asker(ctx, c), asks.Request{Task: ofTask(ctx, o.task), Kind: asks.KindQuestion, Title: q.Title, Body: q.Text, Options: q.Options, Fields: q.Fields, Apps: where(ctx, o.held)})
 }
 
 func (o ownerAsk) Answer(ctx context.Context, c toolbox.Caller, id string, wait time.Duration) (asks.Ask, error) {
@@ -204,6 +216,7 @@ type agentApprovals struct {
 	asks  *asks.Service
 	works *work.Service
 	held  func(ctx context.Context) []string
+	task  func(ctx context.Context) string
 }
 
 func (x agentApprovals) Request(ctx context.Context, r agent.Approval) (string, bool, error) {
@@ -213,7 +226,7 @@ func (x agentApprovals) Request(ctx context.Context, r agent.Approval) (string, 
 	}
 	t, err := x.in.RequestApproval(ctx, inbox.ApprovalRequest{
 		Asker: agent.ApprovalAsker, Ref: r.Ref, Sender: sender, SenderKey: "agent:" + cmp.Or(r.Caller, agent.CallerID),
-		Title: r.Title, Body: r.Body, Details: r.Details, GrantKey: r.GrantKey, TTL: r.TTL, Chat: r.Chat,
+		Title: r.Title, Body: r.Body, Details: r.Details, GrantKey: r.GrantKey, TTL: r.TTL, Chat: r.Chat, TaskID: ofTask(ctx, x.task),
 	})
 	return t.ID, t.Decision == inbox.AllowAlways, err
 }
@@ -229,7 +242,7 @@ func (x agentApprovals) Passed(ctx context.Context, r agent.Approval) {
 }
 
 func (x agentApprovals) Later(ctx context.Context, r agent.Approval) (agent.StepAnswer, error) {
-	t, err := x.asks.Request(ctx, x.caller(r), asks.Request{Kind: asks.KindConfirm, Action: r.Tool + " " + r.Details, Title: r.Title, Body: r.Body, Details: r.Details, Grant: r.GrantKey, Apps: where(ctx, x.held)})
+	t, err := x.asks.Request(ctx, x.caller(r), asks.Request{Task: ofTask(ctx, x.task), Kind: asks.KindConfirm, Action: r.Tool + " " + r.Details, Title: r.Title, Body: r.Body, Details: r.Details, Grant: r.GrantKey, Apps: where(ctx, x.held)})
 	if err != nil {
 		return agent.StepDenied, err
 	}

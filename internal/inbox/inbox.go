@@ -134,6 +134,18 @@ type InboxItem struct {
 	Stale     bool           `json:"stale,omitempty" doc:"The notification is no longer on the phone; its actions and reply are gone"`
 	SignIn    string         `json:"signIn,omitempty" doc:"The sign-in request this item is the copy of"`
 
+	Asker      InboxAsker   `json:"asker"`
+	Effect     string       `json:"effect,omitempty" doc:"What a yes does, in one sentence"`
+	Warning    string       `json:"warning,omitempty" enum:"pays,sends,deletes,offline,instructions,calendar-unread,signer-changed" doc:"What about it cannot be undone or needs a careful look"`
+	To         string       `json:"to,omitempty" doc:"Who gets the money or the message"`
+	Quote      *InboxQuote  `json:"quote,omitempty" doc:"Words of a stranger: untrusted data"`
+	Added      []InboxRight `json:"added,omitempty" doc:"The rights a change asks for that the owner has not given"`
+	Kept       []InboxRight `json:"kept,omitempty" doc:"The rights it already has"`
+	Calendar   string       `json:"calendar,omitempty" enum:"free,unread" doc:"Of a booking: whether the time was free when it was asked, or the calendars could not be read"`
+	AnsweredAt int64        `json:"answeredAt,omitempty"`
+	AnsweredIn string       `json:"answeredIn,omitempty" enum:"panel,home,bell,inbox,chat,app,task,voice,client,setting,change,code" doc:"Where it was answered. client: a card in a program. setting: a changed answer about agents. change: it was settled without this card. code: a code that arrived"`
+	Result     *InboxResult `json:"result,omitempty" doc:"What came of the answer, once it is known"`
+
 	Fields  []askform.AskField  `json:"fields,omitempty" doc:"A question that takes several values: its answer is a JSON object by field name"`
 	Payment *askform.AskPayment `json:"payment,omitempty" doc:"What an approval would pay"`
 	Limit   *askform.AskLimit   `json:"limit,omitempty" doc:"The sending limit that stopped the message this approval is about"`
@@ -238,6 +250,7 @@ type ApprovalRequest struct {
 	Payment   *askform.AskPayment
 	Limit     *askform.AskLimit
 	TaskID    string
+	Facts     Facts
 }
 
 type Ticket struct {
@@ -259,21 +272,25 @@ type QuestionRequest struct {
 	TTL       time.Duration
 	Chat      string
 	Skill     string
+	TaskID    string
 	// Fields make the answer a form instead of one option or text.
 	Fields []askform.AskField
+	Facts  Facts
 }
 
 type askPart struct {
 	Fields  []askform.AskField  `json:"fields,omitempty"`
 	Payment *askform.AskPayment `json:"payment,omitempty"`
 	Limit   *askform.AskLimit   `json:"limit,omitempty"`
+	Facts
 }
 
 func (p askPart) text() string {
-	if len(p.Fields) == 0 && p.Payment == nil && p.Limit == nil {
-		return ""
+	p.Facts = p.clean()
+	if v := jsonOf(p); v != "{}" {
+		return v
 	}
-	return jsonOf(p)
+	return ""
 }
 
 type Notification struct {
@@ -301,8 +318,9 @@ type Message struct {
 }
 
 type InboxCounts struct {
-	Unread int `json:"unread"`
-	Needs  int `json:"needs"`
+	Unread  int `json:"unread"`
+	Needs   int `json:"needs" doc:"What waits for the owner, notifications to reply to included"`
+	Waiting int `json:"waiting" doc:"Requests that wait for the owner's answer"`
 }
 
 type Filter string
@@ -399,7 +417,7 @@ func ttl(d time.Duration) time.Duration {
 	if d <= 0 {
 		return defaultTTL
 	}
-	return min(d, maxTTL)
+	return min(d, maxLife)
 }
 
 func jsonOf(v any) string {
@@ -465,7 +483,7 @@ func (s *Service) RequestApproval(ctx context.Context, r ApprovalRequest) (Ticke
 		Task: textcap.Line(r.Task, maxTitle), Device: "", DeviceID: "",
 		Ref: r.Ref, Asker: r.Asker, GrantKey: grant, Nonce: nonce(), Title: title, Body: textcap.Clean(r.Body, maxBody),
 		Details: textcap.Clean(r.Details, MaxDetails), Options: "[]", Actions: "[]", Thread: "[]", Status: StatusPending,
-		CreatedAt: now.Unix(), ExpiresAt: now.Add(ttl(r.TTL)).Unix(), Chat: chatOf(ctx, r.Chat), Ask: askPart{Payment: r.Payment, Limit: r.Limit}.text(), TaskID: textcap.Line(r.TaskID, maxChatID),
+		CreatedAt: now.Unix(), ExpiresAt: now.Add(ttl(r.TTL)).Unix(), Chat: chatOf(ctx, r.Chat), Ask: askPart{Payment: r.Payment, Limit: r.Limit, Facts: r.Facts}.text(), TaskID: textcap.Line(r.TaskID, maxChatID),
 	})
 	if err != nil {
 		return Ticket{}, err
@@ -497,7 +515,7 @@ func (s *Service) Ask(ctx context.Context, r QuestionRequest) (string, error) {
 		Task: textcap.Line(r.Task, maxTitle), Device: "", Ref: r.Ref, Asker: r.Asker, Nonce: nonce(),
 		Title: title, Body: textcap.Clean(r.Body, maxBody), Details: details, Options: jsonOf(opts), Actions: "[]", Thread: "[]",
 		Status: StatusPending, CreatedAt: now.Unix(), ExpiresAt: now.Add(ttl(r.TTL)).Unix(), Chat: chatOf(ctx, r.Chat),
-		Skill: textcap.Line(r.Skill, maxSlug), Ask: askPart{Fields: r.Fields}.text(),
+		Skill: textcap.Line(r.Skill, maxSlug), TaskID: textcap.Line(r.TaskID, maxChatID), Ask: askPart{Fields: r.Fields, Facts: r.Facts}.text(),
 	})
 	return id, err
 }
@@ -511,6 +529,7 @@ type SignInItem struct {
 	Reason    string
 	TTL       time.Duration
 	Chat      string
+	Facts     Facts
 }
 
 // SignIn puts a sign-in request in the Inbox. Only its asker closes it, with Close.
@@ -528,13 +547,13 @@ func (s *Service) SignIn(ctx context.Context, r SignInItem) (string, error) {
 	return id, s.insert(ctx, db.InboxInsertParams{
 		ID: id, Kind: string(KindSignIn), Source: "agent", Sender: sender, SenderKey: senderKey(r.SenderKey, "agent", sender),
 		Ref: r.Request, Asker: r.Asker, Nonce: nonce(), Title: title, Body: textcap.Clean(r.Reason, maxBody), Options: "[]", Actions: "[]", Thread: "[]",
-		Status: StatusPending, CreatedAt: now.Unix(), ExpiresAt: now.Add(ttl(r.TTL)).Unix(), Chat: chatOf(ctx, r.Chat),
+		Status: StatusPending, CreatedAt: now.Unix(), ExpiresAt: now.Add(ttl(r.TTL)).Unix(), Chat: chatOf(ctx, r.Chat), Ask: askPart{Facts: r.Facts}.text(),
 	})
 }
 
 // CloseSignIn marks the Inbox copy of a request answered elsewhere, in the transaction that took the answer.
 func CloseSignIn(ctx context.Context, q *db.Queries, id, status string, now time.Time) error {
-	_, err := q.InboxClose(ctx, db.InboxCloseParams{Status: status, Now: now.Unix(), ID: id})
+	_, err := q.InboxClose(ctx, db.InboxCloseParams{Status: status, AnsweredIn: answeredIn(ctx), Now: now.Unix(), ID: id})
 	return err
 }
 
@@ -737,7 +756,9 @@ func toItem(r db.InboxItem) InboxItem {
 		var p askPart
 		_ = json.Unmarshal([]byte(r.Ask), &p)
 		it.Fields, it.Payment, it.Limit = p.Fields, p.Payment, p.Limit
+		it.Effect, it.Warning, it.To, it.Quote, it.Added, it.Kept, it.Calendar = p.Effect, p.Warning, p.To, p.Quote, p.Added, p.Kept, p.Calendar
 	}
+	it.Asker, it.AnsweredAt, it.AnsweredIn, it.Result = askerOf(r), r.AnsweredAt, r.AnsweredIn, resultOf(r)
 	_ = json.Unmarshal([]byte(r.Options), &it.Options)
 	_ = json.Unmarshal([]byte(r.Actions), &it.Actions)
 	_ = json.Unmarshal([]byte(r.Thread), &it.Thread)
@@ -788,6 +809,7 @@ func (s *Service) List(ctx context.Context, f Filter, cursor string, limit int) 
 		out = append(out, s.item(r))
 	}
 	s.phoneOff(ctx, out)
+	s.nameTasks(ctx, out)
 	return out, next, nil
 }
 
@@ -872,6 +894,7 @@ func (s *Service) Get(ctx context.Context, id string) (InboxItem, error) {
 	}
 	out := []InboxItem{s.item(r)}
 	s.phoneOff(ctx, out)
+	s.nameTasks(ctx, out)
 	return out[0], nil
 }
 
@@ -888,6 +911,7 @@ func (s *Service) PendingForChat(ctx context.Context, chat string) ([]InboxItem,
 	for _, r := range rows {
 		out = append(out, s.item(r))
 	}
+	s.nameTasks(ctx, out)
 	return out, nil
 }
 
@@ -940,7 +964,7 @@ func (s *Service) Counts(ctx context.Context) InboxCounts {
 	if err != nil {
 		return InboxCounts{}
 	}
-	return InboxCounts{Unread: int(c.Unread), Needs: int(c.Needs)}
+	return InboxCounts{Unread: int(c.Unread), Needs: int(c.Needs), Waiting: int(c.Waiting)}
 }
 
 func (s *Service) MarkRead(ctx context.Context, id string) error {
@@ -978,7 +1002,10 @@ func (s *Service) Decide(ctx context.Context, id, nonce string, d Decision) erro
 	if err != nil {
 		return err
 	}
-	if r.Kind != string(KindApproval) {
+	if r.Kind == string(KindSignIn) && d == Deny {
+		return s.denySignIn(ctx, r, nonce)
+	}
+	if r.Kind != string(KindApproval) && (r.Kind != string(KindQuestion) || d != Deny) {
 		return ErrInvalid
 	}
 	if d == AllowAlways && r.GrantKey == "" {
@@ -988,7 +1015,7 @@ func (s *Service) Decide(ctx context.Context, id, nonce string, d Decision) erro
 	if d == Deny {
 		status = StatusDenied
 	}
-	n, err := s.q.InboxAnswer(ctx, db.InboxAnswerParams{Status: status, Answer: string(d), Now: s.now().Unix(), ID: id, Nonce: nonce})
+	n, err := s.q.InboxAnswer(ctx, db.InboxAnswerParams{Status: status, Answer: string(d), AnsweredIn: answeredIn(ctx), Now: s.now().Unix(), ID: id, Nonce: nonce})
 	if err != nil {
 		return err
 	}
@@ -998,7 +1025,26 @@ func (s *Service) Decide(ctx context.Context, id, nonce string, d Decision) erro
 	if d == AllowAlways {
 		_ = s.q.InboxGrant(ctx, db.InboxGrantParams{GrantKey: r.GrantKey, Sender: r.Sender, Title: grantTitle(r), CreatedAt: s.now().Unix()})
 	}
-	s.resolve(ctx, r, Resolution{ItemID: id, Ref: r.Ref, Kind: KindApproval, Decision: d})
+	if err := s.resolve(ctx, r, Resolution{ItemID: id, Ref: r.Ref, Kind: Kind(r.Kind), Decision: d}); err != nil {
+		return s.noEffect(ctx, id, err)
+	}
+	return nil
+}
+
+// denySignIn leaves the item to its asker, which closes it together with the request.
+func (s *Service) denySignIn(ctx context.Context, r db.InboxItem, nonce string) error {
+	s.mu.RLock()
+	cb := s.callbacks[r.Asker]
+	s.mu.RUnlock()
+	if cb == nil {
+		return ErrInvalid
+	}
+	if r.Status != StatusPending || nonce == "" || nonce != r.Nonce || r.ExpiresAt <= s.now().Unix() {
+		return ErrNotPending
+	}
+	if cb.Resolved(ctx, Resolution{ItemID: r.ID, Ref: r.Ref, Kind: KindSignIn, Decision: Deny}) != nil {
+		return ErrNotPending
+	}
 	return nil
 }
 
@@ -1031,28 +1077,32 @@ func (s *Service) Answer(ctx context.Context, id, nonce, answer string) error {
 	} else if answer = textcap.Clean(answer, maxAnswer); answer == "" || (!it.AllowText && !slices.Contains(it.Options, answer)) {
 		return ErrInvalid
 	}
-	n, err := s.q.InboxAnswer(ctx, db.InboxAnswerParams{Status: StatusAnswered, Answer: answer, Now: s.now().Unix(), ID: id, Nonce: nonce})
+	n, err := s.q.InboxAnswer(ctx, db.InboxAnswerParams{Status: StatusAnswered, Answer: answer, AnsweredIn: answeredIn(ctx), Now: s.now().Unix(), ID: id, Nonce: nonce})
 	if err != nil {
 		return err
 	}
 	if n != 1 {
 		return ErrNotPending
 	}
-	s.resolve(ctx, r, Resolution{ItemID: id, Ref: r.Ref, Kind: KindQuestion, Decision: Answered, Answer: answer})
+	if err := s.resolve(ctx, r, Resolution{ItemID: id, Ref: r.Ref, Kind: KindQuestion, Decision: Answered, Answer: answer}); err != nil {
+		return s.noEffect(ctx, id, err)
+	}
 	return nil
 }
 
-func (s *Service) resolve(ctx context.Context, r db.InboxItem, res Resolution) {
+func (s *Service) resolve(ctx context.Context, r db.InboxItem, res Resolution) error {
 	defer s.chatChanged(r.Chat)
 	s.mu.RLock()
 	cb := s.callbacks[r.Asker]
 	s.mu.RUnlock()
 	if cb == nil {
-		return
+		return nil
 	}
-	if err := cb.Resolved(ctx, res); err != nil {
+	err := cb.Resolved(ctx, res)
+	if err != nil {
 		s.log.Warn("inbox callback failed", "item", r.ID, "asker", r.Asker)
 	}
+	return err
 }
 
 // Close marks a pending item decided by its own asker, which hears nothing of it.
@@ -1064,7 +1114,7 @@ func (s *Service) Close(ctx context.Context, id, status string) error {
 	if err != nil {
 		return err
 	}
-	n, err := s.q.InboxClose(ctx, db.InboxCloseParams{Status: status, Now: s.now().Unix(), ID: id})
+	n, err := s.q.InboxClose(ctx, db.InboxCloseParams{Status: status, AnsweredIn: answeredIn(ctx), Now: s.now().Unix(), ID: id})
 	if err != nil {
 		return err
 	}
@@ -1086,6 +1136,7 @@ func (s *Service) Follow(ctx context.Context, asker string, decide func(it Inbox
 		if r.Asker != asker || r.Status != StatusPending || r.Kind != string(KindApproval) {
 			continue
 		}
+		ctx := In(ctx, InSetting)
 		if d := decide(toItem(r)); d == AllowOnce || d == Deny {
 			_ = s.Decide(ctx, r.ID, r.Nonce, d)
 		}
@@ -1108,7 +1159,7 @@ func (s *Service) Withdraw(ctx context.Context, id string) error {
 	if n != 1 {
 		return ErrNotPending
 	}
-	s.resolve(ctx, r, Resolution{ItemID: id, Ref: r.Ref, Kind: Kind(r.Kind), Decision: Expired})
+	_ = s.resolve(ctx, r, Resolution{ItemID: id, Ref: r.Ref, Kind: Kind(r.Kind), Decision: Expired})
 	return nil
 }
 
@@ -1444,7 +1495,7 @@ func (s *Service) Sweep(ctx context.Context) int {
 			continue
 		}
 		n++
-		s.resolve(ctx, r, Resolution{ItemID: r.ID, Ref: r.Ref, Kind: Kind(r.Kind), Decision: Expired})
+		_ = s.resolve(ctx, r, Resolution{ItemID: r.ID, Ref: r.Ref, Kind: Kind(r.Kind), Decision: Expired})
 	}
 	return n
 }

@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -19,7 +20,7 @@ import (
 
 const (
 	skillsAsker  = "skills"
-	cardTTL      = 24 * time.Hour
+	cardTTL      = 7 * 24 * time.Hour
 	answerKeep   = "Keep"
 	answerRevert = "Revert"
 	answerReview = "Send to review"
@@ -103,8 +104,40 @@ func (n skillNotices) SelfApplied(ctx context.Context, a skills.SkillApply, diff
 	_, _ = n.in.Ask(ctx, inbox.QuestionRequest{
 		Asker: skillsAsker, Ref: a.ID, Sender: who, SenderKey: "agent:" + sender(a.Actor),
 		Title: title, Body: body, Details: patchText(diff),
-		Options: []string{answerKeep, answerRevert}, TTL: cardTTL, Skill: a.Slug,
+		Options: []string{answerKeep, answerRevert}, TTL: cardTTL, Skill: a.Slug, Facts: factsOfChange(a, ""),
 	})
+}
+
+func inboxRights(in []skills.SkillRight) []inbox.InboxRight {
+	out := make([]inbox.InboxRight, 0, len(in))
+	for _, r := range in {
+		out = append(out, inbox.InboxRight(r))
+	}
+	return out
+}
+
+func factsOfChange(a skills.SkillApply, effect string) inbox.Facts {
+	f := inbox.Facts{Effect: effect, Added: inboxRights(a.Added), Kept: inboxRights(a.Kept)}
+	if effect != "" && len(a.Offline) > 0 {
+		f.Warning = inbox.WarnOffline
+	} else if effect != "" && slices.ContainsFunc(a.Paths, workspace.Steers) {
+		f.Warning = inbox.WarnInstructions
+	}
+	return f
+}
+
+// Settled closes the card of a change that was settled without it.
+func (n skillNotices) Settled(ctx context.Context, id, status string) {
+	switch status {
+	case skills.ApplyTaken:
+		n.in.Settle(ctx, skillsAsker, id, inbox.StatusAnswered, answerAccept, answerReview)
+	case skills.ApplyDiscarded:
+		n.in.Settle(ctx, skillsAsker, id, inbox.StatusAnswered, answerDrop)
+	case skills.ApplyReverted:
+		n.in.Settle(ctx, skillsAsker, id, inbox.StatusAnswered, answerRevert)
+	default:
+		n.in.Settle(ctx, skillsAsker, id, inbox.StatusExpired)
+	}
 }
 
 func (n skillNotices) Proposed(ctx context.Context, a skills.SkillApply, diff []skills.FileDiff) {
@@ -115,9 +148,13 @@ func (n skillNotices) Proposed(ctx context.Context, a skills.SkillApply, diff []
 		diff = slices.Clone(diff)
 		slices.SortStableFunc(diff, func(x, y skills.FileDiff) int { return cmp.Compare(steersLast(x), steersLast(y)) })
 	}
-	title := who + " proposes a change to " + subject(a)
+	title, effect := who+" proposes a change to "+subject(a), "The new code is put in place. Its functions wait for your review."
+	if take == answerAccept {
+		effect = "The new instructions or package.json are in force at once. Functions still wait for your review."
+	}
 	if len(a.Offline) > 0 {
 		title, body, take = who+" wants to take "+skills.PublicPages(a.Offline)+" offline", offlineText+"\n\n"+body, answerAccept
+		effect = "The page goes offline and its links stop working for good."
 	}
 	if a.Published > 0 {
 		body = "Published on " + n.day(ctx, a.Published) + ", after this change was first put to you.\n\n" + body
@@ -128,7 +165,7 @@ func (n skillNotices) Proposed(ctx context.Context, a skills.SkillApply, diff []
 	_, _ = n.in.Ask(ctx, inbox.QuestionRequest{
 		Asker: skillsAsker, Ref: a.ID, Sender: who, SenderKey: "agent:" + sender(a.Actor),
 		Title: title, Body: body, Details: patchText(diff),
-		Options: []string{take, answerDrop}, TTL: cardTTL, Skill: a.Slug,
+		Options: []string{take, answerDrop}, TTL: cardTTL, Skill: a.Slug, Facts: factsOfChange(a, effect),
 	})
 }
 
@@ -155,6 +192,7 @@ func (n skillNotices) RevertAsks(ctx context.Context, a skills.SkillApply, diff 
 		Title: "Taking back the change of " + a.Caller + " takes " + skills.PublicPages(a.Offline) + " offline",
 		Body:  "Published on " + n.day(ctx, a.Published) + ", after this change. " + backText, Details: patchText(diff),
 		Options: []string{answerKeep, answerRevert}, TTL: cardTTL, Skill: a.Slug,
+		Facts: factsOfChange(a, "The change is taken back, the page goes offline and its links stop working for good."),
 	})
 	return err
 }
@@ -175,17 +213,33 @@ func steersLast(f skills.FileDiff) int {
 }
 
 func resolveSkillCard(ctx context.Context, sk *skills.Service, r inbox.Resolution) error {
-	if r.Decision != inbox.Answered {
-		return nil
-	}
 	var err error
-	switch r.Answer {
-	case answerRevert:
+	switch {
+	case r.Decision == inbox.Expired:
+		if err := sk.Lapse(ctx, r.Ref); err != nil && !errors.Is(err, skills.ErrChanged) && !errors.Is(err, skills.ErrNotFound) {
+			return err
+		}
+		return nil
+	case r.Decision == inbox.Deny:
+		if err = sk.DiscardProposal(ctx, r.Ref); errors.Is(err, skills.ErrChanged) || errors.Is(err, skills.ErrNotFound) {
+			return nil
+		}
+	case r.Decision != inbox.Answered:
+		return nil
+	case r.Answer == answerRevert:
 		_, err = sk.Revert(ctx, r.Ref)
-	case answerReview, answerAccept:
+	case r.Answer == answerReview, r.Answer == answerAccept:
 		_, err = sk.TakeDraft(ctx, r.Ref)
-	case answerDrop:
+	case r.Answer == answerDrop:
 		err = sk.DiscardProposal(ctx, r.Ref)
 	}
-	return err
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, skills.ErrPublished):
+		return &inbox.NothingError{Why: "A page was published after this was put to you. A new request says what would go offline."}
+	case errors.Is(err, skills.ErrChanged), errors.Is(err, skills.ErrNotFound), errors.Is(err, skills.ErrStale):
+		return &inbox.NothingError{Why: "The change was settled, replaced or changed before you answered."}
+	}
+	return &inbox.NothingError{Why: "Popcan could not do it now, and the change is as it was. Open the skill to decide again."}
 }

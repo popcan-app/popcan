@@ -27,7 +27,7 @@ UPDATE inbox_items SET read_at = ? WHERE read_at = 0 AND done_at = 0;
 UPDATE inbox_items SET done_at = ?, read_at = CASE WHEN read_at = 0 THEN ? ELSE read_at END WHERE id = ? AND done_at = 0;
 
 -- name: InboxAnswer :execrows
-UPDATE inbox_items SET status = sqlc.arg(status), answer = sqlc.arg(answer), answered_at = sqlc.arg(now), read_at = CASE WHEN read_at = 0 THEN sqlc.arg(now) ELSE read_at END
+UPDATE inbox_items SET status = sqlc.arg(status), answer = sqlc.arg(answer), answered_in = sqlc.arg(answered_in), answered_at = sqlc.arg(now), read_at = CASE WHEN read_at = 0 THEN sqlc.arg(now) ELSE read_at END
 WHERE id = sqlc.arg(id) AND status = 'pending' AND nonce = sqlc.arg(nonce) AND (expires_at = 0 OR expires_at > sqlc.arg(now));
 
 -- name: InboxAppendThread :exec
@@ -42,7 +42,8 @@ UPDATE inbox_items SET status = 'expired', answered_at = ? WHERE id = ? AND stat
 -- name: InboxCounts :one
 SELECT
   (SELECT COUNT(*) FROM inbox_items WHERE read_at = 0 AND done_at = 0) AS unread,
-  (SELECT COUNT(*) FROM inbox_items WHERE done_at = 0 AND (status = 'pending' OR (reply = 1 AND answered_at = 0))) AS needs;
+  (SELECT COUNT(*) FROM inbox_items WHERE done_at = 0 AND (status = 'pending' OR (reply = 1 AND answered_at = 0))) AS needs,
+  (SELECT COUNT(*) FROM inbox_items WHERE done_at = 0 AND status = 'pending') AS waiting;
 
 -- name: InboxCount :one
 SELECT COUNT(*) FROM inbox_items;
@@ -178,3 +179,9 @@ SELECT DISTINCT chat, task_id FROM inbox_items WHERE status = 'pending' AND done
 
 -- name: InboxUnmuteCopies :exec
 DELETE FROM inbox_mutes WHERE sender_key LIKE CAST(sqlc.arg(copies) AS TEXT);
+
+-- name: InboxResult :execrows
+UPDATE inbox_items SET result = sqlc.arg(result) WHERE id = sqlc.arg(id) AND status <> 'pending';
+
+-- name: InboxPendingRef :many
+SELECT * FROM inbox_items WHERE asker = ? AND ref = ? AND status = 'pending' LIMIT 20;

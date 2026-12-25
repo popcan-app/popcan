@@ -1,6 +1,7 @@
 package inbox
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
@@ -30,6 +31,8 @@ func apiErr(err error) error {
 		return huma.Error404NotFound("not found")
 	case errors.Is(err, ErrNotPending):
 		return huma.Error409Conflict("this item is not waiting for an answer")
+	case errors.Is(err, ErrNoEffect):
+		return api.Coded(http.StatusConflict, "no-effect", "your answer was taken but changed nothing; the request says why")
 	case errors.Is(err, ErrInvalid):
 		return huma.Error422UnprocessableEntity("invalid request")
 	case errors.Is(err, ErrFull):
@@ -46,6 +49,10 @@ func apiErr(err error) error {
 		return huma.Error409Conflict("this request cannot wait any longer")
 	}
 	return api.Err(err)
+}
+
+func answering(ctx context.Context, place string) context.Context {
+	return In(ctx, cmp.Or(place, InPanel))
 }
 
 func ownerOnly(ctx context.Context) error {
@@ -106,33 +113,35 @@ func Register(s *api.Server, svc *Service) {
 		func(ctx context.Context, in *idIn) (*struct{}, error) {
 			return &struct{}{}, apiErr(svc.MarkDone(ctx, in.ID))
 		})
-	api.Register(s, op("inbox-decide", http.MethodPost, "/api/v1/inbox/{id}/decision", "Allow or deny a risky step (owner session only)", "inbox.write"),
+	api.Register(s, op("inbox-decide", http.MethodPost, "/api/v1/inbox/{id}/decision", "Allow a risky step, or decline any request; 409 no-effect when the answer changed nothing (owner session only)", "inbox.write"),
 		func(ctx context.Context, in *struct {
 			ID   string `path:"id" maxLength:"40"`
 			Body struct {
-				Decision string `json:"decision" enum:"allow-once,allow-always,deny"`
+				Decision string `json:"decision" enum:"allow-once,allow-always,deny" doc:"A question and a sign-in take only deny"`
 				Nonce    string `json:"nonce" maxLength:"64"`
+				Place    string `json:"place,omitempty" enum:"home,bell,inbox,chat,app,task,voice" doc:"Where the owner answers, for the other windows"`
 			}
 		},
 		) (*struct{}, error) {
 			if err := ownerOnly(ctx); err != nil {
 				return nil, err
 			}
-			return &struct{}{}, apiErr(svc.Decide(ctx, in.ID, in.Body.Nonce, Decision(in.Body.Decision)))
+			return &struct{}{}, apiErr(svc.Decide(answering(ctx, in.Body.Place), in.ID, in.Body.Nonce, Decision(in.Body.Decision)))
 		})
-	api.Register(s, op("inbox-answer", http.MethodPost, "/api/v1/inbox/{id}/answer", "Answer an agent's question (owner session only)", "inbox.write"),
+	api.Register(s, op("inbox-answer", http.MethodPost, "/api/v1/inbox/{id}/answer", "Answer an agent's question; 409 no-effect when the answer changed nothing (owner session only)", "inbox.write"),
 		func(ctx context.Context, in *struct {
 			ID   string `path:"id" maxLength:"40"`
 			Body struct {
 				Answer string `json:"answer" maxLength:"16384"`
 				Nonce  string `json:"nonce" maxLength:"64"`
+				Place  string `json:"place,omitempty" enum:"home,bell,inbox,chat,app,task,voice" doc:"Where the owner answers, for the other windows"`
 			}
 		},
 		) (*struct{}, error) {
 			if err := ownerOnly(ctx); err != nil {
 				return nil, err
 			}
-			return &struct{}{}, apiErr(svc.Answer(ctx, in.ID, in.Body.Nonce, in.Body.Answer))
+			return &struct{}{}, apiErr(svc.Answer(answering(ctx, in.Body.Place), in.ID, in.Body.Nonce, in.Body.Answer))
 		})
 	api.Register(s, op("inbox-extend", http.MethodPost, "/api/v1/inbox/{id}/extend", "Give a pending approval or question more time (owner session only)", "inbox.write"),
 		func(ctx context.Context, in *idIn) (*struct {

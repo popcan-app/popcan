@@ -61,7 +61,14 @@ func (d bookingDesk) Ask(ctx context.Context, r bookings.Request) (string, error
 	if r.Unread {
 		title = "The phone's calendars cannot be read, so this time may be taken. Book it anyway? " + r.When
 	}
-	t, err := d.in.RequestApproval(ctx, inbox.ApprovalRequest{Asker: bookings.Asker, Ref: r.ID, Sender: sender, SenderKey: r.Owner, Title: title, Body: body, TTL: r.TTL})
+	facts := inbox.Facts{Effect: "Puts the booking in your calendar and confirms it to the visitor.", Calendar: "free"}
+	if r.Unread {
+		facts.Calendar, facts.Warning = "unread", inbox.WarnUnread
+	}
+	if note := strings.TrimSpace(r.Note); note != "" {
+		facts.Quote = &inbox.InboxQuote{By: r.Name, Text: note}
+	}
+	t, err := d.in.RequestApproval(ctx, inbox.ApprovalRequest{Asker: bookings.Asker, Ref: r.ID, Sender: sender, SenderKey: r.Owner, Title: title, Body: body, TTL: r.TTL, Facts: facts})
 	return t.ID, err
 }
 

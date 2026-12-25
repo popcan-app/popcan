@@ -74,10 +74,7 @@ func (s *Service) Answer(ctx context.Context, holder, id, given string, r Reply)
 		return Ask{}, ErrClosed
 	}
 	if a.Kind == KindQuestion {
-		if r.Deny {
-			return Ask{}, ErrInvalid
-		}
-		if len(a.Fields) > 0 {
+		if !r.Deny && len(a.Fields) > 0 {
 			if _, err := askform.Decode(a.Fields, []byte(r.Answer)); err != nil {
 				return Ask{}, err
 			}
@@ -92,19 +89,20 @@ func (s *Service) Answer(ctx context.Context, holder, id, given string, r Reply)
 	if err != nil || it.Status != inbox.StatusPending {
 		return Ask{}, ErrClosed
 	}
+	ctx = inbox.In(ctx, inbox.InClient)
 	action := "ask-answer"
 	switch {
-	case a.Kind == KindQuestion:
-		err = s.d.Inbox.Answer(ctx, a.Item, it.Nonce, r.Answer)
 	case r.Deny:
 		action, err = "ask-deny", s.d.Inbox.Decide(ctx, a.Item, it.Nonce, inbox.Deny)
+	case a.Kind == KindQuestion:
+		err = s.d.Inbox.Answer(ctx, a.Item, it.Nonce, r.Answer)
 	default:
 		action, err = "ask-allow", s.d.Inbox.Decide(ctx, a.Item, it.Nonce, inbox.AllowOnce)
 	}
 	switch {
 	case errors.Is(err, inbox.ErrInvalid):
 		return Ask{}, ErrInvalid
-	case errors.Is(err, inbox.ErrNotPending), errors.Is(err, inbox.ErrNotFound):
+	case errors.Is(err, inbox.ErrNotPending), errors.Is(err, inbox.ErrNotFound), errors.Is(err, inbox.ErrNoEffect):
 		return Ask{}, ErrClosed
 	case err != nil:
 		return Ask{}, ErrStorage

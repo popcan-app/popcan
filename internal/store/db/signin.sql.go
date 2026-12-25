@@ -10,18 +10,26 @@ import (
 )
 
 const inboxClose = `-- name: InboxClose :execrows
-UPDATE inbox_items SET status = ?1, answered_at = ?2, read_at = CASE WHEN read_at = 0 THEN ?2 ELSE read_at END
-WHERE id = ?3 AND status = 'pending'
+UPDATE inbox_items SET status = ?1, answer = ?2, answered_in = ?3, answered_at = ?4, read_at = CASE WHEN read_at = 0 THEN ?4 ELSE read_at END
+WHERE id = ?5 AND status = 'pending'
 `
 
 type InboxCloseParams struct {
-	Status string
-	Now    int64
-	ID     string
+	Status     string
+	Answer     string
+	AnsweredIn string
+	Now        int64
+	ID         string
 }
 
 func (q *Queries) InboxClose(ctx context.Context, arg InboxCloseParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, inboxClose, arg.Status, arg.Now, arg.ID)
+	result, err := q.db.ExecContext(ctx, inboxClose,
+		arg.Status,
+		arg.Answer,
+		arg.AnsweredIn,
+		arg.Now,
+		arg.ID,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -67,7 +75,7 @@ func (q *Queries) SignInAdopt(ctx context.Context, arg SignInAdoptParams) error 
 }
 
 const signInAfter = `-- name: SignInAfter :one
-SELECT id, caller, who, chat, run, app, site, label, signers, reason, fields, asked, sources, reference, reader, unattended, changed, status, public_key, sealed_key, nonce, item, told, created_at, expires_at, closed_at, slot FROM signin_requests WHERE caller = ?1 AND run = ?2 AND app = ?3 AND site = ?4 AND fields = ?5 AND slot = ?6
+SELECT id, caller, who, chat, run, app, site, label, signers, reason, fields, asked, sources, reference, reader, unattended, changed, status, public_key, sealed_key, nonce, item, told, created_at, expires_at, closed_at, slot, by_owner FROM signin_requests WHERE caller = ?1 AND run = ?2 AND app = ?3 AND site = ?4 AND fields = ?5 AND slot = ?6
 AND status IN ('answered', 'denied') AND closed_at > ?7 ORDER BY closed_at DESC, id DESC LIMIT 1
 `
 
@@ -120,6 +128,7 @@ func (q *Queries) SignInAfter(ctx context.Context, arg SignInAfterParams) (Signi
 		&i.ExpiresAt,
 		&i.ClosedAt,
 		&i.Slot,
+		&i.ByOwner,
 	)
 	return i, err
 }
@@ -151,7 +160,7 @@ func (q *Queries) SignInAgreed(ctx context.Context, arg SignInAgreedParams) (int
 }
 
 const signInAnswered = `-- name: SignInAnswered :many
-SELECT id, caller, who, chat, run, app, site, label, signers, reason, fields, asked, sources, reference, reader, unattended, changed, status, public_key, sealed_key, nonce, item, told, created_at, expires_at, closed_at, slot FROM signin_requests WHERE status = 'answered' AND closed_at > ? ORDER BY closed_at DESC LIMIT 2000
+SELECT id, caller, who, chat, run, app, site, label, signers, reason, fields, asked, sources, reference, reader, unattended, changed, status, public_key, sealed_key, nonce, item, told, created_at, expires_at, closed_at, slot, by_owner FROM signin_requests WHERE status = 'answered' AND closed_at > ? ORDER BY closed_at DESC LIMIT 2000
 `
 
 func (q *Queries) SignInAnswered(ctx context.Context, closedAt int64) ([]SigninRequest, error) {
@@ -191,6 +200,7 @@ func (q *Queries) SignInAnswered(ctx context.Context, closedAt int64) ([]SigninR
 			&i.ExpiresAt,
 			&i.ClosedAt,
 			&i.Slot,
+			&i.ByOwner,
 		); err != nil {
 			return nil, err
 		}
@@ -203,6 +213,24 @@ func (q *Queries) SignInAnswered(ctx context.Context, closedAt int64) ([]SigninR
 		return nil, err
 	}
 	return items, nil
+}
+
+const signInByOwner = `-- name: SignInByOwner :execrows
+UPDATE signin_requests SET by_owner = 1, expires_at = MAX(expires_at, ?1) WHERE id = ?2 AND status = 'pending' AND expires_at > ?3
+`
+
+type SignInByOwnerParams struct {
+	Until interface{}
+	ID    string
+	Now   int64
+}
+
+func (q *Queries) SignInByOwner(ctx context.Context, arg SignInByOwnerParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, signInByOwner, arg.Until, arg.ID, arg.Now)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const signInClose = `-- name: SignInClose :execrows
@@ -235,7 +263,7 @@ func (q *Queries) SignInClose(ctx context.Context, arg SignInCloseParams) (int64
 }
 
 const signInGet = `-- name: SignInGet :one
-SELECT id, caller, who, chat, run, app, site, label, signers, reason, fields, asked, sources, reference, reader, unattended, changed, status, public_key, sealed_key, nonce, item, told, created_at, expires_at, closed_at, slot FROM signin_requests WHERE id = ?
+SELECT id, caller, who, chat, run, app, site, label, signers, reason, fields, asked, sources, reference, reader, unattended, changed, status, public_key, sealed_key, nonce, item, told, created_at, expires_at, closed_at, slot, by_owner FROM signin_requests WHERE id = ?
 `
 
 func (q *Queries) SignInGet(ctx context.Context, id string) (SigninRequest, error) {
@@ -269,12 +297,13 @@ func (q *Queries) SignInGet(ctx context.Context, id string) (SigninRequest, erro
 		&i.ExpiresAt,
 		&i.ClosedAt,
 		&i.Slot,
+		&i.ByOwner,
 	)
 	return i, err
 }
 
 const signInGrants = `-- name: SignInGrants :many
-SELECT id, caller, who, chat, run, app, site, label, signers, reason, fields, asked, sources, reference, reader, unattended, changed, status, public_key, sealed_key, nonce, item, told, created_at, expires_at, closed_at, slot FROM signin_requests WHERE caller = ? AND reference = ? AND status = 'answered' AND closed_at > ? ORDER BY closed_at DESC, created_at DESC, id DESC LIMIT 20
+SELECT id, caller, who, chat, run, app, site, label, signers, reason, fields, asked, sources, reference, reader, unattended, changed, status, public_key, sealed_key, nonce, item, told, created_at, expires_at, closed_at, slot, by_owner FROM signin_requests WHERE caller = ? AND reference = ? AND status = 'answered' AND closed_at > ? ORDER BY closed_at DESC, created_at DESC, id DESC LIMIT 20
 `
 
 type SignInGrantsParams struct {
@@ -320,6 +349,7 @@ func (q *Queries) SignInGrants(ctx context.Context, arg SignInGrantsParams) ([]S
 			&i.ExpiresAt,
 			&i.ClosedAt,
 			&i.Slot,
+			&i.ByOwner,
 		); err != nil {
 			return nil, err
 		}
@@ -401,7 +431,7 @@ func (q *Queries) SignInInsert(ctx context.Context, arg SignInInsertParams) erro
 }
 
 const signInOfRun = `-- name: SignInOfRun :many
-SELECT id, caller, who, chat, run, app, site, label, signers, reason, fields, asked, sources, reference, reader, unattended, changed, status, public_key, sealed_key, nonce, item, told, created_at, expires_at, closed_at, slot FROM signin_requests WHERE run = ? ORDER BY created_at DESC, id DESC LIMIT 20
+SELECT id, caller, who, chat, run, app, site, label, signers, reason, fields, asked, sources, reference, reader, unattended, changed, status, public_key, sealed_key, nonce, item, told, created_at, expires_at, closed_at, slot, by_owner FROM signin_requests WHERE run = ? ORDER BY created_at DESC, id DESC LIMIT 20
 `
 
 func (q *Queries) SignInOfRun(ctx context.Context, run string) ([]SigninRequest, error) {
@@ -441,6 +471,7 @@ func (q *Queries) SignInOfRun(ctx context.Context, run string) ([]SigninRequest,
 			&i.ExpiresAt,
 			&i.ClosedAt,
 			&i.Slot,
+			&i.ByOwner,
 		); err != nil {
 			return nil, err
 		}
@@ -482,8 +513,17 @@ func (q *Queries) SignInOverdue(ctx context.Context, expiresAt int64) ([]string,
 	return items, nil
 }
 
+const signInOwnDone = `-- name: SignInOwnDone :exec
+UPDATE signin_requests SET by_owner = 1 WHERE id = ?
+`
+
+func (q *Queries) SignInOwnDone(ctx context.Context, id string) error {
+	_, err := q.db.ExecContext(ctx, signInOwnDone, id)
+	return err
+}
+
 const signInPending = `-- name: SignInPending :many
-SELECT id, caller, who, chat, run, app, site, label, signers, reason, fields, asked, sources, reference, reader, unattended, changed, status, public_key, sealed_key, nonce, item, told, created_at, expires_at, closed_at, slot FROM signin_requests WHERE caller = ? AND status = 'pending' AND expires_at > ? ORDER BY created_at DESC, id DESC LIMIT 50
+SELECT id, caller, who, chat, run, app, site, label, signers, reason, fields, asked, sources, reference, reader, unattended, changed, status, public_key, sealed_key, nonce, item, told, created_at, expires_at, closed_at, slot, by_owner FROM signin_requests WHERE caller = ? AND status = 'pending' AND expires_at > ? ORDER BY created_at DESC, id DESC LIMIT 50
 `
 
 type SignInPendingParams struct {
@@ -528,6 +568,7 @@ func (q *Queries) SignInPending(ctx context.Context, arg SignInPendingParams) ([
 			&i.ExpiresAt,
 			&i.ClosedAt,
 			&i.Slot,
+			&i.ByOwner,
 		); err != nil {
 			return nil, err
 		}
