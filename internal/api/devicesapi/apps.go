@@ -143,14 +143,18 @@ func (h *Handler) registerApps(s *api.Server) {
 
 	for _, a := range []struct {
 		id, path, summary string
-		f                 func(*deviceapi.Client, context.Context, string) error
+		f                 func(*deviceapi.Client, context.Context, string, int) error
 	}{
 		{"devices-apps-clear-data", "clear-data", "Delete an app's data", (*deviceapi.Client).ClearAppData},
 		{"devices-apps-clear-cache", "clear-cache", "Delete an app's cache", (*deviceapi.Client).ClearAppCache},
 	} {
 		api.Register(s, op(a.id, http.MethodPost, "/api/v1/device/apps/{package}/"+a.path, a.summary, scopeWrite),
-			func(ctx context.Context, in *PackagePath) (*Empty, error) {
-				return &Empty{}, h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error { return a.f(c, ctx, in.Package) })
+			func(ctx context.Context, in *struct {
+				PackagePath
+				User int `query:"user" minimum:"0" maximum:"999"`
+			},
+			) (*Empty, error) {
+				return &Empty{}, h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error { return a.f(c, ctx, in.Package, in.User) })
 			})
 	}
 

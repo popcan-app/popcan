@@ -10,6 +10,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/agent"
 	"github.com/popcan-app/popcan/internal/agenttools"
+	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/digest"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/signin"
@@ -313,7 +314,7 @@ func (l leasedLogs) Read(ctx context.Context, q agenttools.LogQuery) (agenttools
 		if !agenttools.ValidPackage(q.Package) {
 			return agenttools.LogResult{}, agenttools.ErrInvalid
 		}
-		apps = []string{q.Package}
+		apps = []string{deviceapi.FormatAppTarget(q.Package, q.Profile)}
 	}
 	if err := l.dev.lease(ctx, l.dev.anyDisplay(ctx), "logs", apps, nil); err != nil {
 		return agenttools.LogResult{}, err

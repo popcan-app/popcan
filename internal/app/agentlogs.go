@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"slices"
 
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/agenttools/deviceerr"
@@ -14,7 +15,7 @@ const maxAgentLogs = 1000
 type agentLogs struct{ m deviceDoer }
 
 func (l agentLogs) Read(ctx context.Context, q agenttools.LogQuery) (agenttools.LogResult, error) {
-	if q.Package != "" && !agenttools.ValidPackage(q.Package) {
+	if q.Package != "" && !agenttools.ValidPackage(q.Package) || !deviceapi.ValidProfileUser(q.Profile) {
 		return agenttools.LogResult{}, agenttools.ErrInvalid
 	}
 	dq := deviceapi.LogQuery{Package: q.Package, Level: q.Level, Tags: q.Tags, Since: q.Since, Max: q.Max}
@@ -28,6 +29,13 @@ func (l agentLogs) Read(ctx context.Context, q agenttools.LogQuery) (agenttools.
 	err := deviceerr.Map(l.m.Do(ctx, func(c *deviceapi.Client) error {
 		if !c.Hello().Has(deviceapi.FeatureLogs) {
 			return agenttools.ErrUnsupported
+		}
+		if q.Profile > 0 && q.Package != "" {
+			uid, err := copyUID(ctx, c, q.Package, q.Profile)
+			if err != nil {
+				return err
+			}
+			dq.Package, dq.UID = "", &uid
 		}
 		res, err := c.LogsRead(ctx, dq)
 		if err != nil {
@@ -43,4 +51,17 @@ func (l agentLogs) Read(ctx context.Context, q agenttools.LogQuery) (agenttools.
 		return agenttools.LogResult{}, err
 	}
 	return out, nil
+}
+
+func copyUID(ctx context.Context, c *deviceapi.Client, pkg string, user int) (int, error) {
+	uids, err := c.NetUIDs(ctx)
+	if err != nil {
+		return 0, err
+	}
+	for _, u := range uids {
+		if u.UID/100000 == user && slices.Contains(u.Packages, pkg) {
+			return u.UID, nil
+		}
+	}
+	return 0, agenttools.ErrNotFound
 }

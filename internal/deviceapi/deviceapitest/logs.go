@@ -28,13 +28,15 @@ func (s *Server) logHandlers() {
 		uid := -1
 		if q.Package != "" {
 			for _, u := range s.st.NetUIDs {
-				if slices.Contains(u.Packages, q.Package) {
+				if u.UID < perUser && slices.Contains(u.Packages, q.Package) {
 					uid = u.UID
 				}
 			}
 			if uid < 0 {
 				return nil, notFound()
 			}
+		} else if q.UID != nil {
+			uid = *q.UID
 		}
 		buffers := q.Buffers
 		if len(buffers) == 0 {

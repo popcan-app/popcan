@@ -27,6 +27,10 @@ func (c *Client) StopApp(ctx context.Context, pkg string) error {
 }
 
 func (c *Client) StopAppUser(ctx context.Context, pkg string, user int) error {
+	return c.userCall(ctx, "apps.stop", pkg, user)
+}
+
+func (c *Client) userCall(ctx context.Context, method, pkg string, user int) error {
 	if !ValidPackage(pkg) || !ValidProfileUser(user) {
 		return ErrInvalid
 	}
@@ -34,7 +38,7 @@ func (c *Client) StopAppUser(ctx context.Context, pkg string, user int) error {
 	if user > 0 {
 		p["user"] = user
 	}
-	return c.Call(ctx, "apps.stop", p, nil)
+	return c.Call(ctx, method, p, nil)
 }
 
 func (c *Client) FreezeApp(ctx context.Context, pkg string, user int, frozen bool) ([]int, error) {
@@ -95,12 +99,12 @@ func (c *Client) InstallProfileApp(ctx context.Context, pkg string, user int) er
 	return c.Call(ctx, "profiles.install", map[string]any{"package": pkg, "user": user}, nil)
 }
 
-func (c *Client) ClearAppData(ctx context.Context, pkg string) error {
-	return c.appCall(ctx, "apps.clearData", pkg)
+func (c *Client) ClearAppData(ctx context.Context, pkg string, user int) error {
+	return c.userCall(ctx, "apps.clearData", pkg, user)
 }
 
-func (c *Client) ClearAppCache(ctx context.Context, pkg string) error {
-	return c.appCall(ctx, "apps.clearCache", pkg)
+func (c *Client) ClearAppCache(ctx context.Context, pkg string, user int) error {
+	return c.userCall(ctx, "apps.clearCache", pkg, user)
 }
 
 func (c *Client) Running(ctx context.Context, pkg string) ([]Process, error) {

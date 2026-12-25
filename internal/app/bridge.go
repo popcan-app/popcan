@@ -376,7 +376,11 @@ func (n notifyActions) Open(ctx context.Context, ref, pkg string) error {
 				return nil
 			}
 		}
-		_, err := c.Launch(ctx, deviceapi.LaunchRequest{Package: pkg, NewTask: true})
+		app, user, ok := deviceapi.ParseAppTarget(pkg)
+		if !ok {
+			return deviceapi.ErrInvalid
+		}
+		_, err := c.Launch(ctx, deviceapi.LaunchRequest{Package: app, User: user, NewTask: true})
 		return err
 	})
 }

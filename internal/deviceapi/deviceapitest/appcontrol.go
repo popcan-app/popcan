@@ -11,21 +11,29 @@ func (s *Server) installed(pkg string) bool {
 		slices.ContainsFunc(s.st.Apps, func(a deviceapi.App) bool { return a.Package == pkg })
 }
 
+func (s *Server) installedFor(pkg string, user int) bool {
+	if user == 0 {
+		return s.installed(pkg)
+	}
+	return slices.ContainsFunc(s.st.Packages, func(p deviceapi.Package) bool { return p.Package == pkg && slices.Contains(p.Users, user) })
+}
+
 func (s *Server) appControl() {
 	act := func(method string, f func(pkg string)) {
 		s.handlers[method] = func(c *Call) (any, error) {
 			var p struct {
 				Package string `json:"package"`
+				User    int    `json:"user"`
 			}
-			if err := decode(c, &p); err != nil || p.Package == "" {
+			if err := decode(c, &p); err != nil || p.Package == "" || !deviceapi.ValidProfileUser(p.User) {
 				return nil, bad()
 			}
 			s.mu.Lock()
 			defer s.mu.Unlock()
-			if !s.installed(p.Package) {
+			if !s.installedFor(p.Package, p.User) {
 				return nil, notFound()
 			}
-			f(p.Package)
+			f(deviceapi.FormatAppTarget(p.Package, p.User))
 			return map[string]string{"package": p.Package}, nil
 		}
 	}

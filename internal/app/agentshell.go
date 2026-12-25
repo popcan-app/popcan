@@ -77,7 +77,8 @@ func (d agentDevices) Shell(ctx context.Context, cmd agenttools.Command) (agentt
 	err := d.do(ctx, func(c *deviceapi.Client) error {
 		switch cmd.ID {
 		case "pm.list":
-			pkgs, err := c.Packages(ctx, arg(0) == "third-party")
+			profile, _ := strconv.Atoi(arg(1))
+			pkgs, err := packagesOf(ctx, c, profile, arg(0) == "third-party")
 			if err != nil {
 				return err
 			}
@@ -102,7 +103,7 @@ func (d agentDevices) Shell(ctx context.Context, cmd agenttools.Command) (agentt
 		case "am.force-stop":
 			return c.StopAppUser(ctx, arg(0), user)
 		case "pm.clear":
-			if err := c.ClearAppData(ctx, arg(0)); err != nil {
+			if err := c.ClearAppData(ctx, arg(0), user); err != nil {
 				return err
 			}
 			b.WriteString("Success")
@@ -172,4 +173,15 @@ func (d agentDevices) dataAllowed(ctx context.Context) bool {
 
 func unsupportedShell(id string) error {
 	return fmt.Errorf("%w: %s is not available on the phone; terminal_catalog lists the commands that are", agenttools.ErrUnsupported, id)
+}
+
+func packagesOf(ctx context.Context, c *deviceapi.Client, user int, thirdParty bool) ([]deviceapi.Package, error) {
+	if user == 0 {
+		return c.Packages(ctx, thirdParty)
+	}
+	if !c.Hello().Has(deviceapi.FeaturePackageUsers) {
+		return nil, unsupportedShell("pm.list")
+	}
+	all, err := c.AllPackages(ctx, thirdParty)
+	return slices.DeleteFunc(all, func(p deviceapi.Package) bool { return !p.In(user) }), err
 }

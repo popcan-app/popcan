@@ -572,7 +572,7 @@ func (s *Server) builtin() {
 			return nil, notFound()
 		}
 		comp := p.Package + "/" + s.st.Apps[i].Activity
-		s.st.Tasks = append([]deviceapi.Task{{TaskID: len(s.st.Tasks) + 1, Display: p.Display, Package: p.Package, Component: comp, Top: comp}}, s.st.Tasks...)
+		s.st.Tasks = append([]deviceapi.Task{{TaskID: len(s.st.Tasks) + 1, Display: p.Display, Package: p.Package, User: p.User, Component: comp, Top: comp}}, s.st.Tasks...)
 		return map[string]string{"component": p.Package + "/" + s.st.Apps[i].Activity}, nil
 	}
 	s.handlers["clipboard.set"] = func(c *Call) (any, error) {
