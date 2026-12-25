@@ -59,7 +59,7 @@ type engine struct {
 
 func newEngine(socket string) *engine {
 	if strings.HasPrefix(socket, "http://") {
-		return &engine{hc: &http.Client{}, root: strings.TrimRight(socket, "/")}
+		return &engine{hc: &http.Client{Transport: &http.Transport{MaxIdleConns: 8, IdleConnTimeout: 30 * time.Second}}, root: strings.TrimRight(socket, "/")}
 	}
 	path := strings.TrimPrefix(socket, "unix://")
 	tr := &http.Transport{
