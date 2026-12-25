@@ -137,6 +137,27 @@ func TestTheOwnersDomain(t *testing.T) {
 	})
 }
 
+func TestSitesOfOneNameGetTheirOwnAliases(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	ctx := t.Context()
+	r.cloud.Plain()
+	if err := r.Connect(ctx, SimpleLogin, keys[SimpleLogin]); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.SetDomain(ctx, "own.example"); err != nil {
+		t.Fatal(err)
+	}
+	var made []string
+	for _, site := range []string{"shop.example", "shop.example.org", "shop.example"} {
+		at, err := r.Make(ctx, site, site)
+		if err != nil || !strings.HasPrefix(at, "shop-") && !strings.HasPrefix(at, "example-") || slices.Contains(made, at) {
+			t.Fatalf("%s: %q %v", site, at, err)
+		}
+		made = append(made, at)
+	}
+}
+
 func TestARefusalIsSaidInPopcansWords(t *testing.T) {
 	t.Parallel()
 	each(t, func(t *testing.T, r rig, _ string) {

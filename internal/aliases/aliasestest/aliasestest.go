@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -31,6 +32,7 @@ type Cloud struct {
 	aliases []Alias
 	calls   []string
 	full    bool
+	plain   bool
 	status  int
 	front   *httptest.Server
 }
@@ -61,6 +63,9 @@ func (c *Cloud) Add(a ...Alias) { c.locked(func() { c.aliases = append(c.aliases
 
 // Fill says whether the account has reached its limit.
 func (c *Cloud) Fill(full bool) { c.locked(func() { c.full = full }) }
+
+// Plain leaves the owner's domain without random endings, as SimpleLogin does unless they are turned on.
+func (c *Cloud) Plain() { c.locked(func() { c.plain = true }) }
 
 // Break makes every answer this status; 0 ends it.
 func (c *Cloud) Break(status int) { c.locked(func() { c.status = status }) }
@@ -128,6 +133,10 @@ func (c *Cloud) simpleLogin(w http.ResponseWriter, r *http.Request) {
 			say(w, http.StatusBadRequest, map[string]string{"error": "You have reached the limitation of a free account"})
 			return
 		}
+		if slices.ContainsFunc(c.aliases, func(a Alias) bool { return a.Address == address }) {
+			say(w, http.StatusConflict, map[string]string{"error": "alias " + address + " already exists"})
+			return
+		}
 		c.aliases = append(c.aliases, Alias{Address: address, Note: note, Used: host})
 		say(w, http.StatusCreated, map[string]any{"id": len(c.aliases), "email": address, "note": note, "name": nil, "enabled": true})
 	}
@@ -150,11 +159,15 @@ func (c *Cloud) simpleLogin(w http.ResponseWriter, r *http.Request) {
 		from := min(page*20, len(fits))
 		say(w, http.StatusOK, map[string]any{"aliases": fits[from:min(from+20, len(fits))]})
 	case "GET /api/v5/alias/options":
-		out := map[string]any{"can_create": !c.full, "prefix_suggestion": "x", "suffixes": []map[string]any{
+		suffixes := []map[string]any{
 			{"suffix": ".cat@sl.example", "signed_suffix": ".cat@sl.example.signed", "is_custom": false, "is_premium": false},
 			{"suffix": "@own.example", "signed_suffix": "@own.example.signed", "is_custom": true, "is_premium": false},
 			{"suffix": ".dog@own.example", "signed_suffix": ".dog@own.example.signed", "is_custom": true, "is_premium": false},
-		}}
+		}
+		if c.plain {
+			suffixes = suffixes[:2]
+		}
+		out := map[string]any{"can_create": !c.full, "prefix_suggestion": "x", "suffixes": suffixes}
 		for _, a := range c.aliases {
 			if a.Used != "" && a.Used == host {
 				out["recommendation"] = map[string]string{"alias": a.Address, "hostname": host}

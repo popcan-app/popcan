@@ -2,6 +2,7 @@ package aliases
 
 import (
 	"context"
+	"crypto/rand"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -118,10 +119,13 @@ func (s simpleLogin) create(ctx context.Context, host, site, domain string) (str
 		}
 		return made(got.Email)
 	}
-	signed := ""
+	signed, name := "", label(site)
 	for _, x := range o.Suffixes {
 		if before, ok := strings.CutSuffix(strings.ToLower(x.Suffix), "@"+domain); ok && (signed == "" || before != "") {
-			signed = x.Signed
+			signed, name = x.Signed, label(site)
+			if before == "" {
+				name += "-" + strings.ToLower(rand.Text()[:5])
+			}
 		}
 	}
 	if signed == "" {
@@ -137,7 +141,7 @@ func (s simpleLogin) create(ctx context.Context, host, site, domain string) (str
 	if err := s.do(ctx, http.MethodGet, "/api/v2/mailboxes", nil, nil, &boxes); err != nil {
 		return "", err
 	}
-	in := map[string]any{"alias_prefix": label(site), "signed_suffix": signed, "note": noteStart + site}
+	in := map[string]any{"alias_prefix": name, "signed_suffix": signed, "note": noteStart + site}
 	for _, b := range boxes.Mailboxes {
 		if b.Default && b.Verified {
 			in["mailbox_ids"] = []int64{b.ID}
