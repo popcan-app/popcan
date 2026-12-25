@@ -336,7 +336,7 @@ function Screen({ row, phone, main, reload }: Omit<TabProps, "stamp" | "copies">
   )
 }
 
-function Ask({ ask, stamp, reload }: { ask: AppAsk; stamp: unknown; reload: () => void }) {
+export function Ask({ ask, stamp, reload }: { ask: AppAsk; stamp: unknown; reload: () => void }) {
   const item = useQuery(`apps:ask:${ask.item ?? ""}`, () =>
     ask.item ? inboxGet({ id: ask.item }) : Promise.resolve(undefined),
   )

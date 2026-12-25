@@ -1,12 +1,19 @@
-import { CameraInputCard, type CameraInputStatus } from "@popcan/ui"
+import { CameraInputCard, LinkRow, LinkRowList, type CameraInputStatus } from "@popcan/ui"
+import { MapPin } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
-import { devicesCameraSet, type DevicePrefs } from "../../api/api.gen"
+import { devicesCameraSet, devicesState, type DevicePrefs } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
 import { startCameraFeed } from "../../lib/camera-feed"
 import { CAMERA_TYPES, cameraFileProblem } from "../../lib/devices-model"
+import { ErrorLine } from "../../lib/act"
+import { useQuery } from "../../lib/use-query"
 import { errorText } from "../apps-model"
-import type { PhoneProps } from "./parts"
+import { Page } from "../apps/parts"
+import { PhoneHead, type PhoneProps } from "./parts"
+import { PlaceDialog } from "./place"
+
+const placeIcon = <MapPin />
 
 async function readBase64(file: File): Promise<string> {
   const buf = new Uint8Array(await file.arrayBuffer())
@@ -19,7 +26,7 @@ function isCamera(v: string): v is DevicePrefs["camera"] {
   return v === "back" || v === "front" || v === "both"
 }
 
-export function CameraInput({ live, prefs, setPrefs }: Pick<PhoneProps, "live" | "prefs" | "setPrefs">) {
+function CameraInput({ live, prefs, setPrefs }: Pick<PhoneProps, "live" | "prefs" | "setPrefs">) {
   const [status, setStatus] = useState<CameraInputStatus>("idle")
   const [reason, setReason] = useState<string>()
   const [file, setFile] = useState<File>()
@@ -129,6 +136,39 @@ export function CameraInput({ live, prefs, setPrefs }: Pick<PhoneProps, "live" |
           setReason(undefined)
         }}
       />
+    </>
+  )
+}
+
+export function CameraPage({ live, prefs, prefsError, setPrefs }: PhoneProps) {
+  const [placing, setPlacing] = useState(false)
+  const state = useQuery(`device-state:${live}`, () => (live ? devicesState() : Promise.resolve(undefined)))
+  const place = state.data?.location
+  const line = !live
+    ? t("apps.phone.place.needsPhone")
+    : place
+      ? `${place.latitude.toFixed(4)}, ${place.longitude.toFixed(4)}`
+      : state.data
+        ? t("apps.phone.place.none")
+        : undefined
+  return (
+    <>
+      <PhoneHead title={t("apps.phone.camera.title")} />
+      <Page>
+        <ErrorLine text={prefsError ?? (state.error && !state.data ? errorText(state.error) : undefined)} />
+        <CameraInput live={live} prefs={prefs} setPrefs={setPrefs} />
+        <LinkRowList>
+          <LinkRow
+            icon={placeIcon}
+            label={t("apps.phone.place.title")}
+            description={line}
+            action={t("apps.phone.change")}
+            disabled={!live}
+            onClick={() => setPlacing(true)}
+          />
+        </LinkRowList>
+      </Page>
+      {placing ? <PlaceDialog current={place} onSaved={state.reload} onClose={() => setPlacing(false)} /> : null}
     </>
   )
 }

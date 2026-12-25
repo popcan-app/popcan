@@ -1,4 +1,4 @@
-import { AppHeader, Button, Dialog, DialogContent, Skeleton } from "@popcan/ui"
+import { AppHeader, Button, Callout, Dialog, DialogContent, Skeleton } from "@popcan/ui"
 import { type ReactNode } from "react"
 import type { AppOverview, Device, DevicePrefs, DevicePrefsPatch } from "../../api/api.gen"
 import { t } from "../../i18n"
@@ -32,6 +32,15 @@ export function PhoneHead({ title, subtitle, actions }: { title: string; subtitl
       labels={{ ...kitProps.appHeader.labels, back: t("apps.phone.toPhone") }}
     />
   )
+}
+
+/** A copy is saved or brought back, and the phone is off for it. */
+export function WorkNote({ device }: Pick<PhoneProps, "device">) {
+  return device.work ? (
+    <Callout tone="neutral" role="status" title={t("apps.phone.copies.busy")}>
+      {t("apps.phone.copies.busyText")}
+    </Callout>
+  ) : null
 }
 
 export function NeedsPhone({ overview, text, reload }: Pick<PhoneProps, "overview" | "reload"> & { text: string }) {

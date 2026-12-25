@@ -124,7 +124,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | story: StoreUpdateFailed | /apps/store/:source/:id | apps-jobs, apps-store-install | done |
 | story: StoreUpdateWaits | /apps/store/:source/:id | apps-jobs, apps-jobs-cancel | done |
 | story: StoreLoading | /apps/store/:source/:id | apps-store-app | done |
-| story: PhonePage | /phone | device-get, devices-prefs-get, devices-state, devices-snapshots-list | done |
+| story: PhonePage | /phone | device-get, devices-prefs-get, devices-displays-list, slots-get, net-rules-get, net-exits, backups-status, devices-snapshots-list, settings-list | done |
 | story: PhoneOff | /phone | device-get, device-start, device-fault | done |
 | story: AndroidHomeScreen | /phone/:part | device-get, devices-displays-list, slots-get | done |
 | story: PhoneTextView | /phone/:part | settings-put, devices-notifications-list, devices-notifications-action | partial |
@@ -166,10 +166,10 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: Button.onClick: Try again | /apps | apps-overview | done |
 | control: Button.onClick: Turn off | /apps/:app/:tab | devices-apps-enabled-set | done |
 | control: Button.onClick: Update all | /apps/updates | apps-update-all | done |
-| control: CameraInputCard.onChooseFile | /phone | client | done |
-| control: CameraInputCard.onModeChange | /phone | devices-prefs-update | done |
-| control: CameraInputCard.onStart | /phone | devices-camera-set | done |
-| control: CameraInputCard.onStop | /phone | devices-camera-set | done |
+| control: CameraInputCard.onChooseFile | /phone/:part | client | done |
+| control: CameraInputCard.onModeChange | /phone/:part | devices-prefs-update | done |
+| control: CameraInputCard.onStart | /phone/:part | devices-camera-set | done |
+| control: CameraInputCard.onStop | /phone/:part | devices-camera-set | done |
 | control: ChipGroup.onValueChange: Show | /apps | apps-overview | done |
 | control: DeviceA.onAct |  |  | planned |
 | control: DeviceA.onFixLabel |  |  | planned |
@@ -181,10 +181,10 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: LauncherGrid.onOpen: Apps on the phone | /phone/:part | devices-apps-launch | done |
 | control: LauncherGrid.onStop: Apps on the phone | /phone/:part | devices-apps-stop | done |
 | control: LinkRow.onClick | /apps/:app/:tab | client | done |
-| control: LinkRow.onClick: Android 16 | /phone | devices-image-update | done |
+| control: LinkRow.onClick: Android 16 | /phone/:part | devices-image-update | done |
 | control: LinkRow.onClick: Android home screen | /phone | client | done |
 | control: LinkRow.onClick: Pays only with your yes. Knows your city, not your address | /apps/:app | apps-rules | done |
-| control: LinkRow.onClick: Place | /phone | devices-state, devices-settings | done |
+| control: LinkRow.onClick: Place | /phone/:part | devices-state, devices-settings | done |
 | control: LinkRow.onClick: Profiles | /phone/:part | devices-profiles-list, devices-profiles-create, devices-profiles-restart, devices-profiles-remove, devices-profiles-install | done |
 | control: LinkRow.onClick: Restart the phone | /phone | device-restart | done |
 | control: LinkRow.onClick: Rules for every app | /apps/:app/:tab | client | done |
@@ -231,7 +231,10 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Old addresses of the Phone and Apps pages lead to the new ones (not in the design) | /apps | client | done |
 | panel: Logs: newest entries of Android's log with level and package filters (not in the design) | /phone/:part | devices-logs | done |
 | panel: Browser: open an address in the display's Chromium window, reopened when it goes, and close it (not in the design) | /phone/:part | devices-browser-open, devices-browser-close | done |
-| panel: The phone: start, turn off, what is wrong, software update with a saved copy, camera picture, place and details (not in the design) | /phone | device-get, device-start, device-stop, devices-image-update, devices-camera-set, devices-settings | done |
+| panel: The phone: turn on, turn off, restart and what is wrong (not in the design) | /phone | device-get, device-start, device-stop, device-restart, device-fault | done |
+| panel: The phone's screens: the owner's own and one for each task, the chosen one live with every way to use it, its question answered in place, "Open task" (DECISIONS 323) | /phone | apps-overview, devices-displays-list, slots-get, slots-action, inbox-get, inbox-decide, inbox-answer | done |
+| panel: Setup of the phone: a row for each part with what holds now and a warning (DECISIONS 323) | /phone | net-rules-get, net-exits, backups-status, devices-snapshots-list, settings-list | done |
+| panel: Android: software update with a saved copy, the live picture's frames a second, details; Camera and place (not in the design) | /phone/:part | devices-image-update, settings-put, devices-camera-set, devices-settings | done |
 | panel: What new apps may do: permissions without asking, the exceptions and special access, owner only (was Settings, not in the design) | /phone/:part | settings-list, settings-put, devices-prefs-update | done |
 | panel: Line on Home while the phone is off or keeps stopping (not in the design) | / | device-get, device-start, device-restart | done |
 | panel: Weekly copy of the phone and the time of the last copy (not in the design) | /backups | backups-status, backups-list | done |

@@ -34,7 +34,7 @@ function wrong(link: string): string | undefined {
   )
     return "no such part of the agent settings"
   const view = phoneViewOf(path)
-  if (route.section === "phone" && found["part"] && found["part"] !== ID && view.kind === "part")
+  if (route.section === "phone" && found["part"] && found["part"] !== ID)
     if (view.part !== found["part"]) return "no such page of the phone"
   if (new URLSearchParams(search).has("display") && route.section !== "phone") return "a display is on the phone"
   return undefined

@@ -1,338 +1,116 @@
-import { AppHeader, Button, Callout, KeyValueGrid, LinkRow, LinkRowList, LoadError, Panel, Skeleton } from "@popcan/ui"
-import {
-  Bell,
-  Download,
-  Eye,
-  HardDrive,
-  KeyRound,
-  MapPin,
-  Power,
-  Puzzle,
-  RotateCw,
-  Save,
-  ScrollText,
-  Smartphone,
-  Users,
-} from "lucide-react"
+import { Callout, LoadError, PhoneScreens, ScreenList, Skeleton } from "@popcan/ui"
 import { useState } from "react"
 import {
-  deviceFault,
   deviceGet,
-  deviceRestart,
-  devicesImageUpdate,
   devicesPrefsGet,
   devicesPrefsUpdate,
-  devicesSnapshotsList,
-  devicesState,
-  deviceStart,
-  deviceStop,
   type AppOverview,
   type DevicePrefsPatch,
 } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
-import { bytes, dateTime } from "../../lib/format"
 import { navigate } from "../../lib/router"
 import { useQuery } from "../../lib/use-query"
+import { useAnnounceChange } from "../../shell/announcer"
 import { LowSpace } from "../../shell/inbox-bell"
 import { useShellStatus } from "../../shell/status"
-import { errorText, faultText, hasFault, needsStart, phoneLine, phoneTrouble, troubleText } from "../apps-model"
+import { askText, errorText } from "../apps-model"
+import { Ask } from "../apps/now"
+import { Page, Title, useReloadOn } from "../apps/parts"
+import { chosenScreen, phoneScreens } from "../phone-screens"
 import { phonePath, type PhonePart } from "../phone-view"
-import { ErrorLine, useAct } from "../../lib/act"
-import { Columns, Page, Title, useReloadOn } from "../apps/parts"
-import { CameraInput } from "./camera"
-import { CopiesPage, copyTime } from "./copies"
+import { AndroidPage } from "./android"
+import { CameraPage } from "./camera"
+import { CopiesPage } from "./copies"
 import { LogsPage } from "./logs"
 import { NewAppsPage } from "./new-apps"
 import { NotificationsPage } from "./notifications"
-import { Confirm, type PhoneProps } from "./parts"
-import { PlaceDialog } from "./place"
+import type { PhoneProps } from "./parts"
+import { PhonePower } from "./power"
 import { ProfilesPage } from "./profiles"
-import { ScreenPage } from "./screen"
+import { PhoneScreen, ScreenPage, useDisplays } from "./screen"
 import { ServicesPage } from "./services"
-import { LiveScreenPanel } from "./live"
+import { PhoneSetup } from "./setup"
 import { SpacePage } from "./space"
 
 const SAFETY_MS = 30_000
 const WORK_MS = 3_000
 
-const powerIcon = <Power />
-const restartIcon = <RotateCw />
-const saveIcon = <Save />
-const updateIcon = <Download />
-const spaceIcon = <HardDrive />
-const placeIcon = <MapPin />
-const profilesIcon = <Users />
-const rightsIcon = <KeyRound />
-const readIcon = <Eye />
-const phoneIcon = <Smartphone />
-const bellIcon = <Bell />
-const servicesIcon = <Puzzle />
-const logsIcon = <ScrollText />
+type MainProps = PhoneProps & { display: number | undefined }
 
-const ASKS = {
-  stop: { title: "apps.phone.stop.title", text: "apps.phone.stop.text", label: "common.action.stop" },
-  restart: { title: "apps.phone.restart.title", text: "apps.phone.restart.text", label: "common.action.restart" },
-  update: { title: "apps.phone.image.title", text: "apps.phone.image.text", label: "apps.phone.image.update" },
-} as const
-
-type Ask = keyof typeof ASKS
-
-function Main({ device, overview, live, prefs, prefsError, setPrefs, reload }: PhoneProps) {
-  const server = useShellStatus().data
-  const [asked, setAsked] = useState<Ask>()
-  const [placing, setPlacing] = useState(false)
-  const [note, setNote] = useState<string>()
-  const { busy, error, act } = useAct(reload)
-  const copies = useQuery("device-snapshots", () => devicesSnapshotsList())
-  useReloadOn(`${busy ?? ""}:${device.work?.kind ?? ""}`, copies.reload)
-  const state = useQuery(`device-state:${live}`, () => (live ? devicesState() : Promise.resolve(undefined)))
-  const trouble = phoneTrouble(overview.phone)
-  const down = hasFault(trouble)
-  const fault = useQuery(
-    `device-fault:${trouble ?? ""}`,
-    () => (down ? deviceFault() : Promise.resolve(undefined)),
-    down ? SAFETY_MS : 0,
-  ).data
-  const why = faultText(fault)
-  const on = device.state === "running" || device.state === "starting"
-  const last = copies.data?.toSorted((a, b) => Date.parse(b.created) - Date.parse(a.created))[0]
-  const place = state.data?.location
-  const { cpuMillis, memoryMiB } = device.resources
-  const working = busy !== undefined || device.work !== undefined
-  const start = () => act("start", () => (device.state === "failed" ? deviceRestart() : deviceStart()))
-  const run = (ask: Ask) => {
-    setAsked(undefined)
-    setNote(undefined)
-    if (ask === "stop") act(ask, () => deviceStop())
-    else if (ask === "restart") act(ask, () => deviceRestart())
-    else
-      act(ask, async () => {
-        const u = await devicesImageUpdate()
-        setNote(
-          u.rolledBack
-            ? t("apps.phone.image.rolledBack")
-            : t(u.changed ? "apps.phone.image.updated" : "apps.phone.image.current"),
-        )
-      })
-  }
-  const used =
-    overview.phone.usedBytes !== undefined && overview.phone.allBytes
-      ? t("apps.phone.space.used", {
-          used: bytes(overview.phone.usedBytes),
-          total: bytes(overview.phone.allBytes),
-        })
-      : undefined
+function Screens({ display: asked, ...props }: MainProps) {
+  const { overview, live, reload } = props
+  const on = useDisplays(overview, live)
+  const { data, error, reload: again } = on.displays
+  const screens = phoneScreens(overview.apps, data ?? [], on.slots.data, live)
+  // An answer from before a screen was asked for says nothing about it: the screen may be new.
+  const [before, setBefore] = useState<{ asked: number | undefined; data: typeof data }>({ asked, data: undefined })
+  if (before.asked !== asked) setBefore({ asked, data })
+  useReloadOn(asked, again)
+  const { display, gone } = chosenScreen(screens, asked, data !== undefined && data !== before.data)
+  const shown = screens.find((s) => s.display === display)
+  const asks = shown?.asks ?? []
+  useAnnounceChange(asks.map((a) => a.id).join(), asks.length > 0 ? askText(asks[0]) : undefined)
   return (
-    <>
-      <AppHeader {...kitProps.appHeader} title={t("apps.phone.title")} subtitle={phoneLine(overview.phone)} />
-      <Page>
-        <LowSpace status={server} go={navigate} />
-        {trouble && busy !== "update" && !device.work ? (
-          <Callout
-            tone={trouble === "failed" ? "danger" : "neutral"}
-            role={trouble === "failed" ? "alert" : "status"}
-            title={device.gaveUp ? t("apps.phone.gaveUp") : troubleText(trouble).title}
-          >
-            {device.gaveUp ? t("apps.phone.gaveUpText") : troubleText(trouble).text}{" "}
-            {needsStart(trouble) ? (
-              <Button size="sm" variant="primary" loading={busy === "start"} disabled={working} onClick={start}>
-                {t("apps.phone.start")}
-              </Button>
-            ) : null}
-            {why ? <p className="mt-2 [overflow-wrap:anywhere]">{why}</p> : null}
-            {why && fault && fault.lines.length > 0 ? (
-              <details className="mt-1.5">
-                <summary className="cursor-pointer">{t("apps.phone.fault.lines")}</summary>
-                <pre dir="ltr" className="mt-1.5 max-h-60 overflow-auto font-mono text-xs whitespace-pre-wrap">
-                  {fault.lines.join("\n")}
-                </pre>
-              </details>
-            ) : null}
-          </Callout>
-        ) : null}
-        {busy === "update" ? (
-          <Callout tone="neutral" role="status" title={t("apps.phone.image.busy")}>
-            {t("apps.phone.image.busyText")}
-          </Callout>
-        ) : null}
-        {note ? <Callout tone="neutral" role="status" title={note} /> : null}
-        {device.work && busy !== "update" ? (
-          <Callout tone="neutral" role="status" title={t("apps.phone.copies.busy")}>
-            {t("apps.phone.copies.busyText")}
-          </Callout>
-        ) : null}
-        <ErrorLine text={error ?? prefsError} />
-        <Columns>
-          <section className="grid min-w-0 gap-2">
-            <Title>{t("apps.phone.all")}</Title>
-            <LinkRowList>
-              <LinkRow
-                icon={restartIcon}
-                label={t("apps.phone.restart.label")}
-                description={t("apps.phone.restart.line")}
-                action={t("common.action.restart")}
-                disabled={working || !on}
-                onClick={() => setAsked("restart")}
-              />
-              {on ? (
-                <LinkRow
-                  icon={powerIcon}
-                  label={t("apps.phone.stop.label")}
-                  description={t("apps.phone.stop.line")}
-                  action={t("common.action.stop")}
-                  disabled={working}
-                  onClick={() => setAsked("stop")}
-                />
-              ) : null}
-              <LinkRow
-                icon={saveIcon}
-                label={t("apps.phone.copies.title")}
-                description={
-                  last ? t("apps.phone.copies.last", { time: copyTime(last) }) : t("apps.phone.copies.empty")
-                }
-                action={t("common.action.open")}
-                href={phonePath("copies")}
-              />
-              <LinkRow
-                icon={updateIcon}
-                label={t("apps.phone.image.label")}
-                description={t("apps.phone.image.line")}
-                action={t("apps.phone.image.update")}
-                disabled={working}
-                onClick={() => setAsked("update")}
-              />
-              <LinkRow
-                icon={spaceIcon}
-                label={t("apps.phone.space.title")}
-                description={used}
-                action={t("common.action.open")}
-                href={phonePath("space")}
-              />
-            </LinkRowList>
-          </section>
-          <section className="grid min-w-0 gap-2">
-            <Title>{t("apps.phone.see")}</Title>
-            <CameraInput live={live} prefs={prefs} setPrefs={setPrefs} />
-            <LinkRowList>
-              <LinkRow
-                icon={placeIcon}
-                label={t("apps.phone.place.title")}
-                description={
-                  !live
-                    ? t("apps.phone.place.needsPhone")
-                    : place
-                      ? `${place.latitude.toFixed(4)}, ${place.longitude.toFixed(4)}`
-                      : state.data
-                        ? t("apps.phone.place.none")
-                        : undefined
-                }
-                action={t("apps.phone.change")}
-                disabled={!live}
-                onClick={() => setPlacing(true)}
-              />
-              <LinkRow
-                icon={profilesIcon}
-                label={t("apps.phone.profiles.title")}
-                description={t("apps.phone.profiles.line")}
-                action={t("common.action.open")}
-                href={phonePath("profiles")}
-              />
-              <LinkRow
-                icon={rightsIcon}
-                label={t("apps.phone.newApps.title")}
-                description={t("apps.phone.newApps.line")}
-                action={t("common.action.open")}
-                href={phonePath("new-apps")}
-              />
-              <LinkRow
-                icon={readIcon}
-                label={t("apps.phone.reading.title")}
-                description={t("apps.phone.reading.text")}
-                action={t("common.action.open")}
-                href="/settings/accessibility"
-              />
-            </LinkRowList>
-          </section>
-          <LiveScreenPanel />
-          <section className="grid min-w-0 gap-2">
-            <Title>{t("apps.phone.rest")}</Title>
-            <LinkRowList>
-              <LinkRow
-                icon={phoneIcon}
-                label={t("apps.phone.screen.title")}
-                description={t("apps.phone.screen.line")}
-                action={t("common.action.open")}
-                href={phonePath("screen")}
-              />
-              <LinkRow
-                icon={bellIcon}
-                label={t("apps.phone.notes.title")}
-                description={t("apps.phone.notes.line")}
-                action={t("common.action.open")}
-                href={phonePath("notifications")}
-              />
-              <LinkRow
-                icon={servicesIcon}
-                label={t("apps.phone.services.title")}
-                description={t("apps.phone.services.line")}
-                action={t("common.action.open")}
-                href={phonePath("services")}
-              />
-              <LinkRow
-                icon={logsIcon}
-                label={t("devices.logs.title")}
-                description={t("apps.phone.logs.line")}
-                action={t("common.action.open")}
-                href={phonePath("logs")}
-              />
-            </LinkRowList>
-          </section>
-          <Panel as="section" padding="lg" className="gap-3">
-            <Title>{t("apps.phone.details")}</Title>
-            <KeyValueGrid
-              layout="rows"
-              items={[
-                { id: "name", label: t("devices.new.name"), value: device.name },
-                { id: "image", label: t("devices.details.image"), value: device.image },
-                { id: "id", label: t("devices.details.id"), value: device.id },
-                {
-                  id: "limits",
-                  label: t("devices.details.resources"),
-                  value:
-                    cpuMillis || memoryMiB
-                      ? t("devices.details.resourcesValue", {
-                          cpu: cpuMillis ? cpuMillis / 1000 : "∞",
-                          memory: memoryMiB ? bytes(memoryMiB * (1 << 20)) : "∞",
-                        })
-                      : t("devices.details.unlimited"),
-                },
-                {
-                  id: "created",
-                  label: t("devices.details.created"),
-                  value: dateTime(Date.parse(device.created) / 1000),
-                },
-              ]}
-            />
-          </Panel>
-        </Columns>
-      </Page>
-      {asked ? (
-        <Confirm
-          title={t(ASKS[asked].title)}
-          text={t(ASKS[asked].text)}
-          label={t(ASKS[asked].label)}
-          danger={asked === "stop"}
-          onConfirm={() => run(asked)}
-          onClose={() => setAsked(undefined)}
+    <PhoneScreens
+      list={
+        <section className="grid min-w-0 gap-1.5">
+          <Title>{t("apps.phone.screens.title")}</Title>
+          {live && gone ? <Callout tone="neutral" role="status" title={t("apps.phone.screens.gone")} /> : null}
+          <ScreenList
+            {...kitProps.screenList}
+            screens={screens.map((s) => s.item)}
+            value={String(display)}
+            onValueChange={(id) => navigate(phonePath("main", Number(id) || undefined), true)}
+          />
+          {error && !data ? <LoadError {...kitProps.loadError} onRetry={again} /> : null}
+        </section>
+      }
+      preview={
+        <PhoneScreen
+          {...props}
+          on={on}
+          display={display}
+          known={data !== undefined || error !== undefined || shown !== undefined}
+          part={{
+            title: shown?.item.title ?? t("devices.display.popcan", { id: display }),
+            href: shown?.href,
+            request:
+              asks.length > 0 ? (
+                <div className="grid min-w-0 gap-3">
+                  {asks.map((ask) => (
+                    <Ask key={ask.id} ask={ask} stamp={overview} reload={reload} />
+                  ))}
+                </div>
+              ) : undefined,
+          }}
         />
-      ) : null}
-      {placing ? <PlaceDialog current={place} onSaved={state.reload} onClose={() => setPlacing(false)} /> : null}
-    </>
+      }
+    >
+      <PhoneSetup {...props} />
+    </PhoneScreens>
+  )
+}
+
+export function Main({ display, ...props }: MainProps) {
+  const { state } = props.device
+  const server = useShellStatus().data
+  return (
+    <Page>
+      <LowSpace status={server} go={navigate} />
+      <PhonePower {...props} />
+      {state === "running" || state === "starting" ? (
+        <Screens {...props} display={display} />
+      ) : (
+        <PhoneSetup {...props} />
+      )}
+    </Page>
   )
 }
 
 const PAGES = {
+  android: AndroidPage,
+  camera: CameraPage,
   copies: CopiesPage,
   space: SpacePage,
   profiles: ProfilesPage,
@@ -376,16 +154,13 @@ export function PhonePages({
   if (!device.data || !overview) {
     const failed = (device.error && !device.data) || (lost && !overview)
     return (
-      <>
-        <AppHeader {...kitProps.appHeader} title={t("apps.phone.title")} />
-        <Page>
-          {failed ? (
-            <LoadError {...kitProps.loadError} onRetry={again} />
-          ) : (
-            <Skeleton className="h-96 w-full rounded-xl" />
-          )}
-        </Page>
-      </>
+      <Page>
+        {failed ? (
+          <LoadError {...kitProps.loadError} onRetry={again} />
+        ) : (
+          <Skeleton className="h-96 w-full rounded-xl" />
+        )}
+      </Page>
     )
   }
   const props: PhoneProps = {
@@ -397,7 +172,7 @@ export function PhonePages({
     setPrefs,
     reload: again,
   }
-  if (part === "main") return <Main {...props} />
+  if (part === "main") return <Main {...props} display={display} />
   if (part === "screen") return <ScreenPage {...props} display={display} />
   const Part = PAGES[part]
   return <Part {...props} />

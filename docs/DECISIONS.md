@@ -3504,3 +3504,17 @@ The owner chose the redesign on 2026-12-23; the details here were decided by the
 - **Cards are flat, in the one colour of their accent**, so the choice of a tone left the widget menu. Stored tones stay in the layout.
 - **Low space** is the rule Home had: 75 % of the disk.
 - **Not verified**: the panel in a browser, and an upload to a real phone.
+
+## 323. The Phone page shows the phone's screens, and its setup is a list of rows (2026-12-25, amends 161, 321)
+
+The owner chose the arrangement on 2026-12-23; the details here were decided by the agent and may be revisited.
+
+- **One row for each screen of the phone**: the owner's own first, then one for each task of an agent, a skill or a program, and any other screen that is open. A screen that an agent uses beside the owner is not listed twice: the main screen keeps the name "Your screen" and says who works there. A task that has no screen yet, or none any more, is under Tasks and not here.
+- **`/phone?display=<n>` chooses a screen on this page.** It led to the app's page or the large view before. While the phone has not answered, the asked screen counts, so that no tap meant for it lands on another one; a screen that is gone is named and the owner's own is shown.
+- **The chosen screen is the same component as the large view** (`PhoneScreen` in `web/src/pages/phone/screen.tsx`), so touch, keys, voice, sound, microphone, captions, the text view and taking over work in both. The large view keeps what needs room: the apps to start or remove, and a web page to open.
+- **A question is the card of Inbox**, with its details and choices, not the kit's short request row, which would hide what an approval pays for. The card's clock would be read aloud every second in the kit's live region, so the card is taken out of it and a new question is announced once.
+- **"Open task"** opens the chat, else the scheduled task, else the page of the app, which shows the steps of a run and stops it.
+- **Setup**: Internet, Backups, Permissions and Android stand first, the rest is behind "N more", and a row with a warning always shows. An answer that did not come is a warning, never an empty row. Internet and Backups keep their addresses and have a way back to the phone.
+- **Two pages are new**, `/phone/android` (software update, frames a second, details) and `/phone/camera` (camera and place), for what stood on the main page.
+- **The Backups row does not say "Save your backup key"**: the server does not know whether the owner saved it. It warns when the key cannot be read, the last backup failed, none exists or the schedule is off.
+- **Not verified**: the panel in a browser and at 390 px, and a real phone.

@@ -1,0 +1,210 @@
+import { expect, mock, test } from "bun:test"
+import { renderToStaticMarkup } from "react-dom/server"
+import type { AppPhone, AppRow, BackupStatus, Device, ExitView, RulesView } from "../api/api.gen"
+import { StatusProvider } from "../shell/status"
+import { PHONE_PAGES, phonePath, type PhonePart } from "./phone-view"
+
+void mock.module("../lib/capture.worklet.ts?worker&url", () => ({ default: "" }))
+const { Main } = await import("./phone/index")
+const { AndroidPage } = await import("./phone/android")
+const { CameraPage } = await import("./phone/camera")
+const { setupItems } = await import("./phone/setup")
+
+const device: Device = {
+  connected: true,
+  created: "2026-12-01T10:00:00Z",
+  desired: "running",
+  features: ["screen", "audioOut", "microphone"],
+  id: "phone",
+  identity: {},
+  image: "ghcr.io/popcan-app/device:16",
+  kind: "phone",
+  name: "Phone",
+  ready: true,
+  resources: {} as Device["resources"],
+  state: "running",
+}
+const phone: AppPhone = { state: "running", connected: true, off: false, usedBytes: 50, allBytes: 100 }
+const shop: AppRow = {
+  app: "com.example.shop",
+  package: "com.example.shop",
+  label: "Shop",
+  user: 0,
+  asks: [{ at: 1, id: "ask_1", item: "inb_1", kind: "ask", title: "Pay?" }],
+  enabled: true,
+  state: "ask",
+  system: false,
+  unread: 0,
+  versionCode: 1,
+  use: { display: 2, kind: "agent", chat: "c1", title: "Order the basket" },
+}
+const noop = () => undefined
+
+function props(d: Partial<Device> = {}, p: Partial<AppPhone> = {}) {
+  const dev = { ...device, ...d }
+  return {
+    device: dev,
+    overview: { apps: [shop], asks: 1, at: 0, auto: true, incoming: [], phone: { ...phone, ...p }, updates: 0 },
+    live: dev.state === "running" && dev.connected,
+    prefs: undefined,
+    prefsError: undefined,
+    setPrefs: noop,
+    reload: noop,
+  }
+}
+
+const draw = (node: React.ReactNode) => renderToStaticMarkup(<StatusProvider>{node}</StatusProvider>)
+const button = (html: string, text: string) => new RegExp(`<button(?:(?!</button>).)*${text}</button>`).exec(html)?.[0]
+
+test("a phone that is on lists its screens and shows the owner's own one", () => {
+  const html = draw(<Main {...props()} display={undefined} />)
+  expect(html).toContain("On, 50 B of 100 B used")
+  for (const text of ["Screens", "Your screen", "Order the basket", "Needs you", "Setup", "Large view, apps and web"])
+    expect(html).toContain(text)
+  expect(html).toContain('aria-label="Your screen, phone screen"')
+  expect(html).not.toContain("Open task")
+  expect(html).not.toContain('data-slot="screen-preview-request"><')
+  expect(button(html, "Restart")).not.toContain('disabled=""')
+  expect(button(html, "Turn off")).not.toContain('disabled=""')
+})
+
+test("the address chooses the screen of a task, with its question and the way to the task", () => {
+  const html = draw(<Main {...props()} display={2} />)
+  expect(html).toContain('aria-label="Order the basket, phone screen"')
+  expect(html).toMatch(/<a [^>]*href="\/agent\/c1"[^>]*>Open task<\/a>/)
+  expect(html).toMatch(/data-slot="screen-preview-request" aria-live="polite"[^>]*><div aria-live="off">/)
+  expect(html).toContain('href="/phone/screen?display=2"')
+})
+
+test("the shown screen keeps every way to use it", () => {
+  const html = draw(<Main {...props()} display={undefined} />)
+  for (const label of ["Back", "Home", "Recents", "Sound", "More"]) expect(html).toContain(`aria-label="${label}"`)
+  expect(html).toContain('data-slot="stage-badge"')
+})
+
+test("a phone that is off offers to turn it on, says since when, and keeps the setup", () => {
+  const html = draw(
+    <Main
+      {...props(
+        { state: "stopped", connected: false, offSince: 1_700_000_000 },
+        { state: "stopped", off: true, connected: false },
+      )}
+      display={2}
+    />,
+  )
+  expect(html).toContain("Off since")
+  expect(html).toContain("It stays off until you start it.")
+  expect(button(html, "Turn on")).toBeDefined()
+  expect(button(html, "Restart")).toBeUndefined()
+  expect(html).not.toContain('data-slot="screen-preview"')
+  expect(html).toContain('data-slot="setup-list"')
+})
+
+test("a phone that starts shows it on its screen and can still be turned off", () => {
+  const html = draw(
+    <Main {...props({ state: "starting", connected: false }, { state: "starting" })} display={undefined} />,
+  )
+  expect(html).toContain("The phone is starting")
+  expect(html).toContain('data-slot="screen-preview"')
+  expect(button(html, "Turn off")).toBeDefined()
+  expect(button(html, "Turn on")).toBeUndefined()
+})
+
+test("a phone that keeps stopping says so as an alert and can be tried again", () => {
+  const html = draw(
+    <Main {...props({ state: "failed", connected: false, gaveUp: true }, { state: "failed" })} display={undefined} />,
+  )
+  expect(html).toContain('role="alert"')
+  expect(html).toContain("The phone keeps turning off by itself")
+  expect(button(html, "Try again")).toBeDefined()
+})
+
+test("nothing can be pressed while a copy is saved", () => {
+  const work = { kind: "copy", since: 1 } as unknown as Device["work"]
+  const html = draw(<Main {...props({ work })} display={undefined} />)
+  expect(html).toContain("The phone is off while this runs")
+  expect(button(html, "Restart")).toContain('disabled=""')
+  expect(button(html, "Turn off")).toContain('disabled=""')
+})
+
+test("the software, the live picture, the details, the camera and the place have pages of their own", () => {
+  const android = draw(<AndroidPage {...props()} />)
+  for (const text of ["The phone&#x27;s software", "The live screen", "Details", "ghcr.io/popcan-app/device:16"])
+    expect(android).toContain(text)
+  const camera = draw(<CameraPage {...props()} />)
+  expect(camera).toContain('data-slot="camera-input-card"')
+  expect(camera).toContain("Place")
+})
+
+const rules: RulesView = { default: "direct", hits: {}, problems: {}, rules: [], version: 1 }
+const exit = { id: "x", name: "Home VPN", enabled: true, state: "up" } as ExitView
+const backups = {
+  keyBroken: false,
+  scheduleValid: true,
+  last: { status: "done", created: 1_700_000_000 },
+} as unknown as BackupStatus
+const settings = (values: Record<string, string>) => ({
+  ready: true,
+  error: undefined,
+  get: (k: string) => values[k] ?? "",
+})
+const ok = <T,>(data: T) => ({ data, error: undefined })
+const broken = { data: undefined, error: new Error("no") }
+const data = {
+  phone,
+  prefs: undefined,
+  settings: settings({ "apps.grantAll": "true", "a11y.reading": "hidden" }),
+  rules: ok(rules),
+  exits: ok([exit]),
+  backups: ok(backups),
+  copies: ok([]),
+}
+const item = (d: Parameters<typeof setupItems>[0], id: string) =>
+  setupItems(d, 1_700_000_100_000).find((i) => i.id === id)
+
+test("every part of the phone is reachable from its page", () => {
+  const links = new Set(setupItems(data, 0).map((i) => i.href))
+  const parts: readonly PhonePart[] = PHONE_PAGES
+  for (const part of parts) expect([part, links.has(phonePath(part))]).toEqual([part, true])
+  for (const page of ["/internet", "/backups", "/settings/accessibility"]) expect(links.has(page)).toBe(true)
+  expect(
+    setupItems(data, 0)
+      .slice(0, 4)
+      .map((i) => i.id),
+  ).toEqual(["internet", "backups", "permissions", "android"])
+})
+
+test("the rows say what holds now", () => {
+  expect(item(data, "internet")).toMatchObject({ value: "Direct", warning: undefined })
+  expect(item({ ...data, rules: ok({ ...rules, default: "x" }) }, "internet")?.value).toBe("Home VPN")
+  expect(item(data, "backups")).toMatchObject({ warning: undefined })
+  expect(item(data, "backups")?.value).toBeTruthy()
+  expect(item(data, "permissions")?.value).toBe("Given without asking")
+  const own = { ...data, prefs: { grantPermissions: "off" } as never }
+  expect(item(own, "permissions")?.value).toBe("New apps ask you")
+  expect(item(data, "android")?.value).toBe("50 B free")
+  expect(item(data, "reading")?.value).toBe("Hidden")
+})
+
+test("a row warns when something is wrong, and when its answer did not come", () => {
+  const down = { ...exit, state: "down", error: "handshake" } as ExitView
+  expect(item({ ...data, exits: ok([down]) }, "internet")?.warning).toBe("1 VPN connection does not work")
+  const backup = (more: object) => item({ ...data, backups: ok({ ...backups, ...more }) }, "backups")
+  expect(backup({ keyBroken: true })?.warning).toContain("key")
+  expect(backup({ last: { status: "failed", created: 1 } })).toMatchObject({
+    value: undefined,
+    warning: "The last backup failed",
+  })
+  expect(backup({ scheduleValid: false })?.warning).toBe("Automatic backups are off")
+  expect(backup({ last: undefined })?.warning).toBe("There is no backup yet")
+  expect(item({ ...data, phone: { ...phone, usedBytes: 96 } }, "space")?.warning).toContain("almost full")
+  const none = {
+    ...data,
+    rules: broken,
+    backups: broken,
+    copies: broken,
+    settings: { ready: false, error: new Error("no"), get: () => "" },
+  }
+  for (const id of ["internet", "backups", "permissions", "copies"])
+    expect([id, item(none, id)?.warning]).toEqual([id, "This did not load. Open it to try again."])
+})

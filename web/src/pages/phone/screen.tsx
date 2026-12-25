@@ -9,6 +9,7 @@ import {
   IconButton,
   LauncherGrid,
   Panel,
+  ScreenPreview,
   SegmentedControl,
   SegmentedControlItem,
   StageBadge,
@@ -42,7 +43,7 @@ import {
   slotsAction,
   slotsGet,
   slotsPresence,
-  type DeviceDisplay,
+  type AppOverview,
 } from "../../api/api.gen"
 import { t, type MessageKey } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
@@ -61,6 +62,7 @@ import { useQuery } from "../../lib/use-query"
 import { useAnnounceChange } from "../../shell/announcer"
 import { useShellStatus } from "../../shell/status"
 import { iconUrl, nameOf, removeQuestion } from "../apps-model"
+import { displayName } from "../phone-screens"
 import { phonePath } from "../phone-view"
 import { DeviceScreen } from "../device-screen"
 import {
@@ -89,9 +91,26 @@ import { Confirm, PhoneHead, type PhoneProps } from "./parts"
 const PRESENCE_MS = 30_000
 const SAFETY_MS = 15_000
 
-function displayName(d: DeviceDisplay): string {
-  if (d.id === 0) return t("devices.display.main")
-  return d.name || t("devices.display.popcan", { id: d.id })
+/** The screens of the phone and who holds them. Undefined screens are not known yet. */
+export function useDisplays(overview: AppOverview, live: boolean) {
+  const displays = useQuery(`device-displays:${live}`, () => (live ? devicesDisplaysList() : Promise.resolve([])))
+  useReloadOn(overview, displays.reload)
+  const slots = useQuery(
+    `device-slots:${live}`,
+    () => (live ? slotsGet() : Promise.resolve(undefined)),
+    live ? SAFETY_MS : 0,
+  )
+  useReloadOn(overview, slots.reload)
+  return { displays, slots }
+}
+
+export type Displays = ReturnType<typeof useDisplays>
+
+/** The screen as a part of the phone's page, which already lists the screens and says what works on them. */
+export interface ScreenPart {
+  title: string
+  href?: string
+  request?: ReactNode
 }
 
 function useSound(onProblem: (text: string | undefined) => void) {
@@ -143,7 +162,7 @@ function useMicrophone(suppress: boolean, onProblem: (text: string | undefined) 
   return { on, set }
 }
 
-export function ScreenPage({
+export function PhoneScreen({
   device,
   overview,
   live,
@@ -151,20 +170,19 @@ export function ScreenPage({
   setPrefs,
   prefsError,
   reload,
-  display: asked,
-}: PhoneProps & { display: number | undefined }) {
-  const displays = useQuery(`device-displays:${live}`, () => (live ? devicesDisplaysList() : Promise.resolve([])))
-  useReloadOn(overview, displays.reload)
+  on: { displays, slots },
+  display,
+  known,
+  part,
+}: PhoneProps & {
+  on: Displays
+  display: number
+  /** Whether the screen is known to be there, so that it can be shown */
+  known: boolean
+  part?: ScreenPart
+}) {
   const list = displays.data ?? []
-  // The asked screen counts until the phone says it is not there, so that no tap meant for it lands on another one.
-  const display = asked !== undefined && (!displays.data || list.some((d) => d.id === asked)) ? asked : 0
-  const known = displays.data !== undefined || displays.error !== undefined || asked === undefined || asked === 0
-  const slots = useQuery(
-    `device-slots:${live}`,
-    () => (live ? slotsGet() : Promise.resolve(undefined)),
-    live ? SAFETY_MS : 0,
-  )
-  useReloadOn(overview, slots.reload)
+  const at = (d?: number) => phonePath(part ? "main" : "screen", d)
   const driver = driverOf(slots.data, display)
   const yours = driver.driver === "you"
   const { busy, error, act } = useAct(() => {
@@ -223,8 +241,7 @@ export function ScreenPage({
   const screenshot = () => {
     window.open(`/api/v1/device/displays/${display}/screenshot`, "_blank", "noopener,noreferrer")
   }
-  const newDisplay = () =>
-    act("display", () => devicesDisplaysCreate({}).then((d) => goOn(phonePath("screen", d.id), true)))
+  const newDisplay = () => act("display", () => devicesDisplaysCreate({}).then((d) => goOn(at(d.id), true)))
   const current = list.find((d) => d.id === display)
   const sections = useMemo(
     () => [
@@ -296,7 +313,7 @@ export function ScreenPage({
         ? t("a11y.driver.agent", { agent: driver.agent })
         : t("a11y.driver.someone"),
   )
-  const label = t("apps.phone.screen.title")
+  const label = part?.title ?? t("apps.phone.screen.title")
   const canAct = yours && !mirror.readOnly
   const phoneVoice = usePhoneVoice({
     mirror,
@@ -337,8 +354,8 @@ export function ScreenPage({
     ) : null
   let stage: ReactNode
   if (view === "text") {
-    stage = (
-      <Page>
+    const text = (
+      <>
         <ScreenViewBar
           view={view}
           onView={setView}
@@ -379,199 +396,248 @@ export function ScreenPage({
           />
         ) : null}
         <ShortcutList prefs={panel} />
-      </Page>
+      </>
+    )
+    stage = part ? <div className="grid min-w-0 gap-4">{text}</div> : <Page>{text}</Page>
+  }
+  const menu = (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <IconButton label={t("common.action.more")}>
+          <Ellipsis aria-hidden />
+        </IconButton>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem disabled={!live} onSelect={rotate}>
+          <RotateCw aria-hidden />
+          {t("devices.menu.rotate")}
+        </DropdownMenuItem>
+        <DropdownMenuItem disabled={!live} onSelect={screenshot}>
+          <Camera aria-hidden />
+          {t("devices.menu.screenshot")}
+        </DropdownMenuItem>
+        <DropdownMenuItem disabled={!live} onSelect={newDisplay}>
+          <Monitor aria-hidden />
+          {t("apps.phone.screen.new")}
+        </DropdownMenuItem>
+        {features.includes("microphone") ? (
+          <DropdownMenuItem
+            disabled={!live || !yours || !microphoneAvailable()}
+            onSelect={() => microphone.set(!microphone.on)}
+          >
+            {microphone.on ? <MicOff aria-hidden /> : <Mic aria-hidden />}
+            {microphone.on ? t("devices.microphone.off") : t("devices.microphone.on")}
+          </DropdownMenuItem>
+        ) : null}
+        {features.includes("audioOut") ? (
+          <DropdownMenuItem disabled={!live} onSelect={() => setCaptions(!captions)}>
+            {captions ? <CaptionsOff aria-hidden /> : <Captions aria-hidden />}
+            {captions ? t("devices.menu.captions.off") : t("devices.menu.captions.on")}
+          </DropdownMenuItem>
+        ) : null}
+        {features.includes("microphone") ? (
+          <DropdownMenuItem disabled={!live || !yours} onSelect={() => setSaying(true)}>
+            <Keyboard aria-hidden />
+            {t("devices.menu.say")}
+          </DropdownMenuItem>
+        ) : null}
+        <DropdownMenuItem disabled={!live} onSelect={() => setHelping(true)}>
+          <HandHelping aria-hidden />
+          {t("devices.menu.help")}
+        </DropdownMenuItem>
+        {current?.popcan && display !== 0 ? (
+          <DropdownMenuItem
+            disabled={!live || !yours}
+            onSelect={() =>
+              act("display", async () => {
+                await devicesDisplaysRemove({ display })
+                goOn(at(), true)
+              })
+            }
+          >
+            <Trash2 aria-hidden />
+            {t("apps.phone.screen.close")}
+          </DropdownMenuItem>
+        ) : null}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+  const viewBar =
+    a11yOn && view !== "text" ? (
+      <ScreenViewBar
+        view={view}
+        onView={setView}
+        paused={mirror.paused}
+        app={mirror.pausedApp}
+        readingOff={mirror.readingOff}
+      />
+    ) : null
+  const frame = {
+    aspectRatio: stream.size ? stream.size.width / stream.size.height : undefined,
+    overlay:
+      overlay ??
+      phoneVoice.overlay ??
+      (view === "both" && mirror.status === "live" ? (
+        <PhoneMirror mirror={mirror} layout="overlay" size={stream.size} canAct={canAct} />
+      ) : undefined),
+    badge: live ? (
+      <StageBadge
+        {...kitProps.stageBadge}
+        driver={driver.driver}
+        agent={driver.agent}
+        action={
+          yours ? (
+            canGiveBack(slots.data, display) ? (
+              <Button
+                size="sm"
+                variant="flat"
+                disabled={busy !== undefined}
+                onClick={() => act("slot", () => slotsAction({ display, action: "release" }))}
+              >
+                {t("apps.phone.screen.giveBack")}
+              </Button>
+            ) : undefined
+          ) : (
+            <Button
+              size="sm"
+              variant="flat"
+              disabled={busy !== undefined}
+              onClick={() => act("slot", () => slotsAction({ display, action: "takeover" }))}
+            >
+              {t("devices.stage.takeOver")}
+            </Button>
+          )
+        }
+      />
+    ) : undefined,
+    controls: (
+      <StageControls
+        {...kitProps.stageControls}
+        onBack={() => press(KEY_BACK)}
+        onHome={() => press(KEY_HOME)}
+        onRecents={() => press(KEY_RECENTS)}
+        onPower={() => press(KEY_POWER)}
+        onRotate={rotate}
+        onScreenshot={screenshot}
+        sound={sound.on}
+        onSoundChange={sound.set}
+        disabledReasons={{
+          sound: !features.includes("audioOut")
+            ? t("devices.sound.unsupported")
+            : audioAvailable()
+              ? undefined
+              : t("devices.sound.browser"),
+        }}
+        keyboardMode={prefs?.keyboardMode ?? "device"}
+        onKeyboardModeChange={(keyboardMode) => setPrefs({ keyboardMode })}
+        disabledReason={live ? undefined : t("apps.phone.notReady")}
+      />
+    ),
+  }
+  const picture = live ? (
+    <DeviceScreen
+      stream={stream}
+      label={t("apps.screen.touch", { name: label })}
+      keys={forwardsKeys(prefs?.keyboardMode)}
+      onInput={present}
+    />
+  ) : null
+  const beside = (
+    <>
+      <ErrorLine text={error ?? soundProblem ?? prefsError} />
+      {stream.reduced ? <Callout tone="neutral" title={t("devices.stage.reduced")} /> : null}
+      {view === "text" ? null : <HelperBanner />}
+      {view === "text" ? null : hearing}
+      {live ? (
+        <>
+          {voiceBar}
+          {view === "text" ? null : assistPanel}
+          <ScreenGestures
+            ready={yours && (view === "text" ? canAct && mirror.status === "live" : stream.status === "live")}
+            onGesture={move}
+          />
+          {!part && list.length > 1 ? (
+            <SegmentedControl
+              aria-label={t("devices.display.label")}
+              value={String(display)}
+              onValueChange={(v) => navigate(phonePath("screen", Number(v)), true)}
+            >
+              {list.map((d) => (
+                <SegmentedControlItem key={d.id} value={String(d.id)}>
+                  {displayName(d)}
+                </SegmentedControlItem>
+              ))}
+            </SegmentedControl>
+          ) : null}
+          {yours ? null : (
+            <Callout tone="neutral" title={t("apps.phone.screen.agent")}>
+              {t("apps.phone.screen.agentText")}
+            </Callout>
+          )}
+        </>
+      ) : null}
+      {helping ? <HelpDialog display={display} onClose={() => setHelping(false)} /> : null}
+    </>
+  )
+  if (part) {
+    return (
+      <div className="grid min-w-0 content-start gap-3">
+        {viewBar}
+        {stage ? (
+          <>
+            <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+              <h2 className="min-w-0 flex-1 basis-32 truncate text-sm font-medium" dir="auto">
+                {label}
+              </h2>
+              {part.href ? (
+                <Button asChild variant="ghost" className="bg-hover">
+                  <a href={part.href}>{kitProps.screenPreview.labels.openTask}</a>
+                </Button>
+              ) : null}
+            </div>
+            {part.request}
+            {stage}
+          </>
+        ) : (
+          <ScreenPreview
+            {...kitProps.screenPreview}
+            {...frame}
+            key={display}
+            headingAs="h2"
+            title={label}
+            outline={live && !yours ? "agent" : "none"}
+            taskHref={part.href}
+            request={part.request ? <div aria-live="off">{part.request}</div> : undefined}
+            className="[&_[data-slot=device-stage]]:h-[clamp(30rem,75dvh,42rem)]"
+          >
+            {picture}
+          </ScreenPreview>
+        )}
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+          <Button asChild variant="ghost" className="bg-hover">
+            <a href={phonePath("screen", display)}>{t("apps.phone.screens.large")}</a>
+          </Button>
+          {menu}
+        </div>
+        {beside}
+      </div>
     )
   }
   return (
     <>
-      <PhoneHead
-        title={label}
-        actions={
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <IconButton label={t("common.action.more")}>
-                <Ellipsis aria-hidden />
-              </IconButton>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem disabled={!live} onSelect={rotate}>
-                <RotateCw aria-hidden />
-                {t("devices.menu.rotate")}
-              </DropdownMenuItem>
-              <DropdownMenuItem disabled={!live} onSelect={screenshot}>
-                <Camera aria-hidden />
-                {t("devices.menu.screenshot")}
-              </DropdownMenuItem>
-              <DropdownMenuItem disabled={!live} onSelect={newDisplay}>
-                <Monitor aria-hidden />
-                {t("apps.phone.screen.new")}
-              </DropdownMenuItem>
-              {features.includes("microphone") ? (
-                <DropdownMenuItem
-                  disabled={!live || !yours || !microphoneAvailable()}
-                  onSelect={() => microphone.set(!microphone.on)}
-                >
-                  {microphone.on ? <MicOff aria-hidden /> : <Mic aria-hidden />}
-                  {microphone.on ? t("devices.microphone.off") : t("devices.microphone.on")}
-                </DropdownMenuItem>
-              ) : null}
-              {features.includes("audioOut") ? (
-                <DropdownMenuItem disabled={!live} onSelect={() => setCaptions(!captions)}>
-                  {captions ? <CaptionsOff aria-hidden /> : <Captions aria-hidden />}
-                  {captions ? t("devices.menu.captions.off") : t("devices.menu.captions.on")}
-                </DropdownMenuItem>
-              ) : null}
-              {features.includes("microphone") ? (
-                <DropdownMenuItem disabled={!live || !yours} onSelect={() => setSaying(true)}>
-                  <Keyboard aria-hidden />
-                  {t("devices.menu.say")}
-                </DropdownMenuItem>
-              ) : null}
-              <DropdownMenuItem disabled={!live} onSelect={() => setHelping(true)}>
-                <HandHelping aria-hidden />
-                {t("devices.menu.help")}
-              </DropdownMenuItem>
-              {current?.popcan && display !== 0 ? (
-                <DropdownMenuItem
-                  disabled={!live || !yours}
-                  onSelect={() =>
-                    act("display", async () => {
-                      await devicesDisplaysRemove({ display })
-                      goOn(phonePath("screen"), true)
-                    })
-                  }
-                >
-                  <Trash2 aria-hidden />
-                  {t("apps.phone.screen.close")}
-                </DropdownMenuItem>
-              ) : null}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        }
-      />
-      {a11yOn && view !== "text" ? (
-        <div className="px-4 pb-3">
-          <ScreenViewBar
-            view={view}
-            onView={setView}
-            paused={mirror.paused}
-            app={mirror.pausedApp}
-            readingOff={mirror.readingOff}
-          />
-        </div>
-      ) : null}
+      <PhoneHead title={label} actions={menu} />
+      {viewBar ? <div className="px-4 pb-3">{viewBar}</div> : null}
       {stage ?? (
         <div className="h-[calc(100%-3.75rem)] min-h-120 min-w-0">
-          <DeviceStage
-            key={display}
-            label={label}
-            kind={device.kind}
-            aspectRatio={stream.size ? stream.size.width / stream.size.height : undefined}
-            overlay={
-              overlay ??
-              phoneVoice.overlay ??
-              (view === "both" && mirror.status === "live" ? (
-                <PhoneMirror mirror={mirror} layout="overlay" size={stream.size} canAct={canAct} />
-              ) : undefined)
-            }
-            badge={
-              live ? (
-                <StageBadge
-                  {...kitProps.stageBadge}
-                  driver={driver.driver}
-                  agent={driver.agent}
-                  action={
-                    yours ? (
-                      canGiveBack(slots.data, display) ? (
-                        <Button
-                          size="sm"
-                          variant="flat"
-                          disabled={busy !== undefined}
-                          onClick={() => act("slot", () => slotsAction({ display, action: "release" }))}
-                        >
-                          {t("apps.phone.screen.giveBack")}
-                        </Button>
-                      ) : undefined
-                    ) : (
-                      <Button
-                        size="sm"
-                        variant="flat"
-                        disabled={busy !== undefined}
-                        onClick={() => act("slot", () => slotsAction({ display, action: "takeover" }))}
-                      >
-                        {t("devices.stage.takeOver")}
-                      </Button>
-                    )
-                  }
-                />
-              ) : undefined
-            }
-            controls={
-              <StageControls
-                {...kitProps.stageControls}
-                onBack={() => press(KEY_BACK)}
-                onHome={() => press(KEY_HOME)}
-                onRecents={() => press(KEY_RECENTS)}
-                onPower={() => press(KEY_POWER)}
-                onRotate={rotate}
-                onScreenshot={screenshot}
-                sound={sound.on}
-                onSoundChange={sound.set}
-                disabledReasons={{
-                  sound: !features.includes("audioOut")
-                    ? t("devices.sound.unsupported")
-                    : audioAvailable()
-                      ? undefined
-                      : t("devices.sound.browser"),
-                }}
-                keyboardMode={prefs?.keyboardMode ?? "device"}
-                onKeyboardModeChange={(keyboardMode) => setPrefs({ keyboardMode })}
-                disabledReason={live ? undefined : t("apps.phone.notReady")}
-              />
-            }
-          >
-            {live ? (
-              <DeviceScreen
-                stream={stream}
-                label={t("apps.screen.touch", { name: label })}
-                keys={forwardsKeys(prefs?.keyboardMode)}
-                onInput={present}
-              />
-            ) : null}
+          <DeviceStage {...frame} key={display} label={label} kind={device.kind}>
+            {picture}
           </DeviceStage>
         </div>
       )}
       <Page>
-        <ErrorLine text={error ?? soundProblem ?? prefsError} />
-        {stream.reduced ? <Callout tone="neutral" title={t("devices.stage.reduced")} /> : null}
-        {view === "text" ? null : <HelperBanner />}
-        {view === "text" ? null : hearing}
+        {beside}
         {live ? (
           <>
-            {voiceBar}
-            {view === "text" ? null : assistPanel}
-            <ScreenGestures
-              ready={yours && (view === "text" ? canAct && mirror.status === "live" : stream.status === "live")}
-              onGesture={move}
-            />
-            {list.length > 1 ? (
-              <SegmentedControl
-                aria-label={t("devices.display.label")}
-                value={String(display)}
-                onValueChange={(v) => navigate(phonePath("screen", Number(v)), true)}
-              >
-                {list.map((d) => (
-                  <SegmentedControlItem key={d.id} value={String(d.id)}>
-                    {displayName(d)}
-                  </SegmentedControlItem>
-                ))}
-              </SegmentedControl>
-            ) : null}
-            {yours ? null : (
-              <Callout tone="neutral" title={t("apps.phone.screen.agent")}>
-                {t("apps.phone.screen.agentText")}
-              </Callout>
-            )}
             <section className="grid min-w-0 gap-3">
               <Title>{t("apps.phone.screen.apps")}</Title>
               <LauncherGrid
@@ -591,7 +657,6 @@ export function ScreenPage({
           </>
         ) : null}
       </Page>
-      {helping ? <HelpDialog display={display} onClose={() => setHelping(false)} /> : null}
       {removing ? (
         <Confirm
           danger
@@ -607,5 +672,15 @@ export function ScreenPage({
         />
       ) : null}
     </>
+  )
+}
+
+export function ScreenPage({ display: asked, ...props }: PhoneProps & { display: number | undefined }) {
+  const on = useDisplays(props.overview, props.live)
+  const { data, error } = on.displays
+  // The asked screen counts until the phone says it is not there, so that no tap meant for it lands on another one.
+  const display = asked !== undefined && (!data || data.some((d) => d.id === asked)) ? asked : 0
+  return (
+    <PhoneScreen {...props} on={on} display={display} known={data !== undefined || error !== undefined || !asked} />
   )
 }

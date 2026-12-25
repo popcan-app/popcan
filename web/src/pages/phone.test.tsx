@@ -13,6 +13,6 @@ const html = renderToStaticMarkup(
 
 test("the phone has a page of its own with its name as a heading", () => {
   expect(html).toMatch(/<h1[^>]*>Phone<\/h1>/)
-  expect(html).toMatch(/<h1[^>]*>The phone<\/h1>/)
+  expect(html.match(/<h1/g)?.length).toBe(1)
   expect(html).not.toContain('data-slot="phone-layout-list"')
 })

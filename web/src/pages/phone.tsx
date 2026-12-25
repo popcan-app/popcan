@@ -1,19 +1,30 @@
-import { AppListSkeleton } from "@popcan/ui"
-import { useEffect } from "react"
+import { useEffect, useRef } from "react"
 import { appsOverview } from "../api/api.gen"
 import { t } from "../i18n"
-import { followLink, navigate, useLocation } from "../lib/router"
+import { followLink, useLocation } from "../lib/router"
 import { useQuery } from "../lib/use-query"
 import { APPS_EVENTS_PATH, useServerEvents } from "../lib/widget-events"
 import { PageShell } from "../shell/page-shell"
 import { phoneLine } from "./apps-model"
 import { PhonePages } from "./phone/index"
-import { displayPath, phoneViewOf } from "./phone-view"
+import { phoneViewOf, type PhonePart } from "./phone-view"
 
 const SAFETY_MS = 60_000
 
-function toTop(el: HTMLElement | null) {
-  el?.parentElement?.scrollTo(0, 0)
+/** Puts the reader at the start of a part when the owner goes from one part of the phone to another. */
+function usePartStart(part: PhonePart) {
+  const region = useRef<HTMLDivElement>(null)
+  const shown = useRef(part)
+  useEffect(() => {
+    const el = region.current
+    if (!el || shown.current === part) return
+    shown.current = part
+    el.scrollTo(0, 0)
+    const start = el.querySelector<HTMLElement>("h1") ?? el
+    start.tabIndex = -1
+    start.focus({ preventScroll: true })
+  }, [part])
+  return region
 }
 
 export default function PhonePage() {
@@ -21,26 +32,23 @@ export default function PhonePage() {
   const overview = useQuery("apps:overview", () => appsOverview(), SAFETY_MS)
   useServerEvents(APPS_EVENTS_PATH, overview.reload)
   const data = overview.data
-  const failed = overview.error !== undefined
-  const target =
-    view.kind === "display" && (data || failed) ? displayPath(data ?? { apps: [] }, view.display) : undefined
-  useEffect(() => {
-    if (target) navigate(target, true)
-  }, [target])
+  const region = usePartStart(view.part)
   return (
     <PageShell section="phone" status={data ? phoneLine(data.phone) : undefined}>
       <div
+        ref={region}
         aria-label={t("apps.phone.title")}
         role="region"
-        className="@container/phone-layout size-full min-h-0 min-w-0 overflow-auto bg-surface [scrollbar-width:thin]"
+        className="@container/phone-layout size-full min-h-0 min-w-0 overflow-auto bg-surface outline-hidden [scrollbar-width:thin]"
         onClick={followLink}
       >
-        <div key={view.kind === "part" ? view.part : view.kind} ref={toTop} />
-        {view.kind === "part" ? (
-          <PhonePages part={view.part} display={view.display} overview={data} error={failed} reload={overview.reload} />
-        ) : (
-          <AppListSkeleton rows={4} className="p-5" />
-        )}
+        <PhonePages
+          part={view.part}
+          display={view.display}
+          overview={data}
+          error={overview.error !== undefined}
+          reload={overview.reload}
+        />
       </div>
     </PageShell>
   )

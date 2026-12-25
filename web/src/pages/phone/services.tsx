@@ -117,7 +117,7 @@ export function ServicesPage({ overview, live, device, reload }: PhoneProps) {
             role="status"
             title={t("apps.phone.services.oldImage")}
             actions={
-              <Button size="sm" onClick={() => navigate(phonePath())}>
+              <Button size="sm" onClick={() => navigate(phonePath("android"))}>
                 {t("apps.phone.services.toUpdate")}
               </Button>
             }
