@@ -95,6 +95,20 @@ test("a change of the text keeps the rest of the task", async () => {
   await until(() => !document.querySelector('[role="dialog"]'), "the end of the question")
 })
 
+test("a dialog sends only its part and leaves the rest as the server has it", async () => {
+  setNarrow(true)
+  const kept = { every: "monthly", cron: undefined, params: undefined, sendLimits: { sms: 1 } }
+  const sent = tasks(kept)
+  app = await openPage("/tasks/task_1", Tasks)
+  await click(await until(() => named(t("common.action.edit")), "Edit"))
+  const box = await until(() => document.querySelector('[role="dialog"]'), "the text")
+  await click(named(t("common.action.save"), "button", box)!)
+  await until(() => sent.some((s) => s.method === "PUT"), "the save")
+  const body = sent.find((s) => s.method === "PUT")?.body
+  expect(body).toMatchObject({ prompt: task.prompt, every: "monthly" })
+  expect(body).not.toHaveProperty("sendLimits")
+})
+
 test("a task that waits leads to its chat, and one that works can be stopped", async () => {
   setNarrow(true)
   tasks({}, { status: "running" }, "waiting")

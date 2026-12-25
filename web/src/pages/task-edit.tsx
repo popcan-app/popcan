@@ -270,19 +270,19 @@ function TaskFields({
   const [again, setAgain] = useState(false)
   const sendSet = limitsOf(limits)
   const parsed = parseParams(params)
-  const save = () => {
-    if (!parsed.ok) {
-      setError(t("tasks.edit.badParams"))
-      return
+  const ok = { what: parsed.ok, when: startOk, more: true, limits: sendSet !== undefined }[part]
+  const changes = (): Partial<TaskInput> => {
+    if (part === "what")
+      return task.kind === "agent" ? { prompt } : { ref, params: parsed.ok ? parsed.value : undefined }
+    if (part === "limits") return { sendLimits: sendSet }
+    if (part === "more") {
+      const user = Number(profile)
+      return {
+        profile: Number.isInteger(user) && user >= 0 && user <= 999 ? user : 0,
+        model: task.kind === "agent" && model === "fast" ? "fast" : undefined,
+      }
     }
-    if (!sendSet) return
-    const profileNum = Number(profile)
-    const body: TaskInput = {
-      ...inputOf(task),
-      ref: task.kind === "script" ? ref : undefined,
-      params: task.kind === "script" ? parsed.value : undefined,
-      prompt: task.kind === "agent" ? prompt : undefined,
-      profile: Number.isInteger(profileNum) && profileNum >= 0 && profileNum <= 999 ? profileNum : 0,
+    return {
       cron: start !== "schedule" || schedule.kind === "event" ? undefined : toCron(schedule),
       every:
         start === "every"
@@ -290,12 +290,13 @@ function TaskFields({
           : undefined,
       event: start === "schedule" && schedule.kind === "event" ? schedule.event : undefined,
       hook: start === "hook" ? hookOf(hook) : undefined,
-      model: task.kind === "agent" && model === "fast" ? "fast" : undefined,
-      sendLimits: sendSet,
     }
+  }
+  const save = () => {
+    if (!ok) return
     setBusy(true)
     setError(undefined)
-    tasksUpdate({ id: task.id }, body)
+    tasksUpdate({ id: task.id }, { ...inputOf(task), ...changes() })
       .then((next) => {
         setSaved(fields)
         onSaved(next)
@@ -323,7 +324,7 @@ function TaskFields({
           footer={
             <>
               <Button onClick={onClose}>{t("common.action.cancel")}</Button>
-              <Button variant="neutral" loading={busy} disabled={!parsed.ok || !startOk || !sendSet} onClick={save}>
+              <Button variant="neutral" loading={busy} disabled={!ok} onClick={save}>
                 {t("common.action.save")}
               </Button>
             </>
