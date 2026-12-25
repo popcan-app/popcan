@@ -335,35 +335,13 @@ export type MessageKey =
   | "achievements.refreshFailed"
   | "agent.backend.disconnect"
   | "agent.backend.makeDefault"
-  | "agent.backend.noteLocal"
-  | "agent.backend.noteSignIn"
   | "agent.backend.setUp"
-  | "agent.backend.signIn"
   | "agent.backend.test"
-  | "agent.backend.usage"
-  | "agent.backend.usageValue"
-  | "agent.backend.via.apiKey"
-  | "agent.backend.via.local"
-  | "agent.backend.via.subscription"
-  | "agent.budget.pauseTasks"
-  | "agent.budget.perDay"
-  | "agent.budget.perMonth"
   | "agent.budget.title"
-  | "agent.budget.whenReached"
-  | "agent.chats.cost"
   | "agent.chats.deleteQuestion"
   | "agent.chats.new"
   | "agent.chats.placeholder"
-  | "agent.chats.running"
-  | "agent.chats.title"
-  | "agent.connections.intro"
   | "agent.connections.label"
-  | "agent.container.image"
-  | "agent.container.internalOnly"
-  | "agent.container.network"
-  | "agent.container.running"
-  | "agent.container.status"
-  | "agent.container.title"
   | "agent.data.access.mcp"
   | "agent.data.access.mcpValue"
   | "agent.data.access.ownerSchema"
@@ -385,54 +363,22 @@ export type MessageKey =
   | "agent.data.import.dropDescription"
   | "agent.data.import.dropRejected"
   | "agent.data.import.dropTitle"
-  | "agent.data.limits.cap"
   | "agent.data.limits.meter"
-  | "agent.data.limits.meterValue"
   | "agent.data.limits.title"
-  | "agent.data.limits.used"
-  | "agent.data.owner.aiTask"
   | "agent.data.owner.memory"
   | "agent.data.owner.scriptTask"
   | "agent.data.owner.skill"
   | "agent.data.sql.note"
   | "agent.data.status"
   | "agent.inspector.chat.agent"
-  | "agent.inspector.chat.cost"
-  | "agent.inspector.chat.label"
   | "agent.inspector.chat.title"
-  | "agent.inspector.chat.toolCalls"
-  | "agent.inspector.control"
-  | "agent.inspector.saveAs"
-  | "agent.inspector.skill"
-  | "agent.inspector.takeOver"
-  | "agent.inspector.task"
-  | "agent.inspector.touched"
-  | "agent.page.status"
-  | "agent.page.subtitle"
-  | "agent.page.title"
-  | "agent.permissions.anyApp"
-  | "agent.permissions.installApps"
-  | "agent.permissions.readVault"
-  | "agent.permissions.readVaultValue"
-  | "agent.permissions.spendMoney"
-  | "agent.permissions.spendMoneyValue"
-  | "agent.permissions.title"
-  | "agent.permissions.writeSkills"
   | "agent.rules.popcan.subtitle"
   | "agent.rules.popcan.title"
   | "agent.rules.title"
   | "agent.rules.yours.count"
-  | "agent.rules.yours.hint"
   | "agent.rules.yours.resetQuestion"
   | "agent.rules.yours.subtitle"
   | "agent.rules.yours.title"
-  | "agent.settings.label"
-  | "agent.tabs.chats"
-  | "agent.tabs.connections"
-  | "agent.tabs.label"
-  | "agent.tabs.settings"
-  | "agent.tokens.new"
-  | "agent.tokens.title"
   | "agentdata.approve.done"
   | "agentdata.approve.run"
   | "agentdata.approve.text"
@@ -718,14 +664,11 @@ export type MessageKey =
   | "agentp.settingHint.agent.httpFetch"
   | "agentp.settingHint.mcp.enabled"
   | "agentp.settingHint.npm.registry"
-  | "agentp.settings"
   | "agentp.status"
-  | "agentp.subtitle"
   | "agentp.title"
   | "agentp.tokensToday"
   | "agentp.tool.cut"
   | "agentp.tool.image"
-  | "agentp.view"
   | "agreements.again.text"
   | "agreements.again.title"
   | "agreements.dialog.accept"
@@ -879,11 +822,6 @@ export type MessageKey =
   | "apps.before.me"
   | "apps.before.profileText"
   | "apps.before.title"
-  | "apps.board.busy"
-  | "apps.board.first"
-  | "apps.board.link"
-  | "apps.board.quiet"
-  | "apps.board.ready"
   | "apps.contacts.chosen"
   | "apps.contacts.edit"
   | "apps.contacts.empty"
@@ -904,14 +842,12 @@ export type MessageKey =
   | "apps.copy.spaceText"
   | "apps.copy.text"
   | "apps.copy.title"
-  | "apps.detail.label"
   | "apps.device.label"
   | "apps.empty.noMatch"
   | "apps.empty.noMatchText"
   | "apps.empty.noUpdates"
   | "apps.empty.text"
   | "apps.empty.title"
-  | "apps.error.other"
   | "apps.error.right"
   | "apps.event.cacheCleared"
   | "apps.event.copied"
@@ -995,7 +931,6 @@ export type MessageKey =
   | "apps.history.title"
   | "apps.install.device"
   | "apps.install.done"
-  | "apps.install.failed"
   | "apps.install.fileNeedsPhone"
   | "apps.install.found"
   | "apps.install.more"
@@ -1005,7 +940,6 @@ export type MessageKey =
   | "apps.install.nothing"
   | "apps.install.nothingText"
   | "apps.install.recent"
-  | "apps.install.title"
   | "apps.install.typeName"
   | "apps.install.uploading"
   | "apps.install.where"
@@ -1064,14 +998,11 @@ export type MessageKey =
   | "apps.line.lastYou"
   | "apps.line.next"
   | "apps.line.signIn"
-  | "apps.list.yours"
   | "apps.load.text"
   | "apps.load.title"
   | "apps.off.text"
   | "apps.off.title"
-  | "apps.page.install"
   | "apps.page.status"
-  | "apps.page.title"
   | "apps.permission.activity"
   | "apps.permission.calendar"
   | "apps.permission.camera"
@@ -1427,7 +1358,6 @@ export type MessageKey =
   | "apps.storage.clearText"
   | "apps.storage.clearTitle"
   | "apps.storage.data"
-  | "apps.storage.databasesNote"
   | "apps.storage.empty"
   | "apps.storage.noData"
   | "apps.storage.title"
@@ -1536,25 +1466,15 @@ export type MessageKey =
   | "apps.work.wallet"
   | "apps.work.widget"
   | "apps.yours.title"
-  | "appsdata.asleepNoCopy"
   | "appsdata.asleepNote"
-  | "appsdata.copied"
   | "appsdata.download"
   | "appsdata.empty.description"
   | "appsdata.empty.title"
   | "appsdata.journal.rollback"
   | "appsdata.journal.wal"
   | "appsdata.liveError"
-  | "appsdata.never"
-  | "appsdata.noColumn"
-  | "appsdata.noCopy.asleep"
-  | "appsdata.noCopy.description"
-  | "appsdata.noCopy.title"
   | "appsdata.noRows"
   | "appsdata.noTables"
-  | "appsdata.refreshAsleep"
-  | "appsdata.refreshing"
-  | "appsdata.skipped"
   | "auth.error.badLink"
   | "auth.error.generic"
   | "auth.error.rateLimited"
@@ -2316,25 +2236,16 @@ export type MessageKey =
   | "data.column.primaryKey"
   | "data.column.resize"
   | "data.columns.title"
-  | "data.file.copied"
   | "data.file.journal"
-  | "data.file.refresh"
   | "data.file.size"
   | "data.file.title"
-  | "data.file.userVersion"
   | "data.files.label"
   | "data.filter.label"
   | "data.grid.label"
   | "data.group.asleep"
-  | "data.group.asleepNote"
   | "data.group.files"
   | "data.group.noMatches"
   | "data.group.online"
-  | "data.import.choose"
-  | "data.import.dropActive"
-  | "data.import.dropHere"
-  | "data.import.limits"
-  | "data.import.summary"
   | "data.indexes.none"
   | "data.indexes.title"
   | "data.page.inspectorLabel"
@@ -2645,14 +2556,7 @@ export type MessageKey =
   | "home.status.off"
   | "home.status.ok"
   | "home.status.warn"
-  | "home.summary.agents.caption"
-  | "home.summary.agents.title"
-  | "home.summary.devices.title"
-  | "home.summary.disk.caption"
   | "home.summary.disk.title"
-  | "home.summary.inbox.caption"
-  | "home.summary.inbox.title"
-  | "home.summary.label"
   | "home.tap.confirm"
   | "home.tap.goesTo"
   | "home.tap.lost"
@@ -2673,10 +2577,8 @@ export type MessageKey =
   | "home.task.settings"
   | "home.task.start"
   | "home.today.none"
-  | "home.widget.earlier"
   | "home.widget.empty"
   | "home.widget.failing"
-  | "home.widget.later"
   | "home.widget.more"
   | "home.widget.noData"
   | "home.widget.offline"
@@ -3492,51 +3394,25 @@ export type MessageKey =
   | "numbersp.usage.monthSpend"
   | "numbersp.usage.sent"
   | "numbersp.usage.title"
-  | "overview.aside.label"
-  | "overview.needs.count"
   | "overview.needs.openInbox"
   | "overview.needs.title"
   | "overview.server.agents"
-  | "overview.server.cleanUpTitle"
   | "overview.server.cpu"
   | "overview.server.devices"
   | "overview.server.disk"
   | "overview.server.diskFull"
   | "overview.server.memory"
-  | "overview.server.network"
-  | "overview.server.online"
   | "overview.server.size"
   | "overview.server.speed"
   | "overview.server.temperature"
   | "overview.server.uptime"
   | "overview.server.uptimeDays"
-  | "overview.servers.title"
-  | "overview.status"
-  | "overview.subtitle"
-  | "overview.summary.agents.caption"
-  | "overview.summary.agents.chart"
-  | "overview.summary.agents.title"
-  | "overview.summary.backups.title"
-  | "overview.summary.devices.title"
-  | "overview.summary.inbox.caption"
-  | "overview.summary.inbox.title"
-  | "overview.summary.label"
-  | "overview.summary.tasks.caption"
-  | "overview.summary.tasks.chart"
-  | "overview.summary.tasks.title"
-  | "overview.title"
   | "overview.today.calendar"
-  | "overview.today.title"
   | "overview.widget.label"
-  | "overview.widget.menu.look"
-  | "overview.widget.menu.size"
-  | "overview.widget.remove"
-  | "overview.widget.tone.plain"
   | "overview.widgets.arrange"
   | "overview.widgets.askAgent"
   | "overview.widgets.empty.description"
   | "overview.widgets.empty.title"
-  | "overview.widgets.madeBy"
   | "overview.widgets.title"
   | "pages.again"
   | "pages.ask.button"
@@ -4468,6 +4344,8 @@ export type MessageKey =
   | "settings.weather.save"
   | "settings.weather.title"
   | "settings.weather.turnOff"
+  | "shell.account.earned"
+  | "shell.account.spentToday"
   | "shell.connection.since"
   | "shell.count.backups"
   | "shell.count.calendar"
@@ -4530,41 +4408,6 @@ export type MessageKey =
   | "signin.saved.title"
   | "signin.subtitle"
   | "signin.title"
-  | "skills.about.entry"
-  | "skills.about.lastRun"
-  | "skills.about.name"
-  | "skills.about.title"
-  | "skills.artifacts.intro"
-  | "skills.artifacts.label"
-  | "skills.bottom.label"
-  | "skills.bottom.noProblems"
-  | "skills.bottom.output"
-  | "skills.bottom.problems"
-  | "skills.bottom.runs"
-  | "skills.bottom.typeCheck"
-  | "skills.capability.artifacts"
-  | "skills.capability.launch"
-  | "skills.capability.notify"
-  | "skills.capability.notifyDescription"
-  | "skills.capability.tap"
-  | "skills.description.title"
-  | "skills.editor.label"
-  | "skills.editor.source"
-  | "skills.files.label"
-  | "skills.files.newFolder"
-  | "skills.files.newSkill"
-  | "skills.files.title"
-  | "skills.git.history"
-  | "skills.inspector.label"
-  | "skills.inspector.tab.artifacts"
-  | "skills.inspector.tab.git"
-  | "skills.inspector.tab.skill"
-  | "skills.page.inspectorLabel"
-  | "skills.page.status"
-  | "skills.page.subtitle"
-  | "skills.page.title"
-  | "skills.usedBy.title"
-  | "skills.vault.title"
   | "skillsp.app"
   | "skillsp.artifacts.about"
   | "skillsp.artifacts.delete.description"
@@ -5061,8 +4904,6 @@ export type MessageKey =
   | "tasks.agent.agent"
   | "tasks.agent.builtIn"
   | "tasks.agent.instructions"
-  | "tasks.agent.mayUse"
-  | "tasks.agent.mayUseValue"
   | "tasks.agent.model"
   | "tasks.agent.modelAgent"
   | "tasks.agent.modelFast"
@@ -5072,11 +4913,8 @@ export type MessageKey =
   | "tasks.budget.taskValue"
   | "tasks.budget.today"
   | "tasks.budget.tokens"
-  | "tasks.budget.value"
   | "tasks.detail.badFile"
   | "tasks.detail.deleteQuestion"
-  | "tasks.detail.empty.description"
-  | "tasks.detail.empty.title"
   | "tasks.detail.enabled"
   | "tasks.detail.fromSkill"
   | "tasks.detail.madeBy"
@@ -5141,7 +4979,6 @@ export type MessageKey =
   | "tasks.hook.words.label"
   | "tasks.list.empty.description"
   | "tasks.list.empty.title"
-  | "tasks.list.label"
   | "tasks.list.scheduleBy"
   | "tasks.madeBy.agent"
   | "tasks.new.create"
@@ -5156,7 +4993,6 @@ export type MessageKey =
   | "tasks.page.inspectorLabel"
   | "tasks.page.new"
   | "tasks.page.status"
-  | "tasks.page.subtitle"
   | "tasks.page.title"
   | "tasks.profile.item"
   | "tasks.profile.main"
@@ -5167,7 +5003,6 @@ export type MessageKey =
   | "tasks.recent.moreFailed"
   | "tasks.recent.title"
   | "tasks.run.continued"
-  | "tasks.run.failed.title"
   | "tasks.run.function"
   | "tasks.run.log"
   | "tasks.run.missing.description"
@@ -5182,9 +5017,7 @@ export type MessageKey =
   | "tasks.run.tokens.input"
   | "tasks.run.tokens.output"
   | "tasks.run.tokens.title"
-  | "tasks.run.tokens.toolCalls"
   | "tasks.run.watch"
-  | "tasks.runs.column.cost"
   | "tasks.runs.column.result"
   | "tasks.runs.column.run"
   | "tasks.runs.column.started"
@@ -5204,12 +5037,8 @@ export type MessageKey =
   | "tasks.scheduled.all"
   | "tasks.scheduled.title"
   | "tasks.script.noModel"
-  | "tasks.script.onFailure"
-  | "tasks.script.onFailureValue"
   | "tasks.script.parameters"
   | "tasks.script.skill"
-  | "tasks.script.timeout"
-  | "tasks.script.timeoutValue"
   | "tasks.script.title"
   | "tasks.send.description"
   | "tasks.send.openRequest"
@@ -7529,16 +7358,8 @@ export interface MessageArgs {
   "a11y.voice.phrase.recorded": { said: string | number }
   "achievements.level.text": { earned: string | number; points: number; total: string | number }
   "achievements.page.subtitle": { max: string | number; points: string | number }
-  "agent.backend.usageValue": { max: string | number; used: string | number }
-  "agent.backend.via.local": { host: string | number }
-  "agent.chats.cost": { cost: string | number }
   "agent.data.import.dropRejected": { name: string | number }
-  "agent.data.limits.cap": { size: string | number }
-  "agent.data.limits.meterValue": { max: string | number; used: string | number }
-  "agent.data.limits.used": { files: number; size: string | number }
-  "agent.data.owner.aiTask": { agent: string | number }
   "agent.data.status": { count: number; databases: number }
-  "agent.page.status": { backend: string | number }
   "agent.rules.yours.count": { count: number }
   "agentdata.approve.done": { count: number }
   "agentdata.cap": { size: string | number }
@@ -7623,8 +7444,6 @@ export interface MessageArgs {
   "apps.about.fromSource": { day: string | number; source: string | number }
   "apps.about.since": { day: string | number }
   "apps.about.version": { version: string | number }
-  "apps.board.busy": { agents: number; asks: number }
-  "apps.board.quiet": { count: number }
   "apps.contacts.chosen": { count: number }
   "apps.contacts.picked": { count: number }
   "apps.copy.name": { id: string | number; name: string | number }
@@ -7636,7 +7455,6 @@ export interface MessageArgs {
   "apps.file.text": { name: string | number }
   "apps.gets.title": { name: string | number }
   "apps.install.done": { package: string | number }
-  "apps.install.failed": { code: string | number }
   "apps.install.nothing": { source: string | number }
   "apps.install.typeName": { store: string | number }
   "apps.install.uploading": { name: string | number }
@@ -7721,7 +7539,6 @@ export interface MessageArgs {
   "apps.updates.playChecked": { time: string | number }
   "apps.work.after": { work: string | number }
   "apps.work.position": { position: string | number }
-  "appsdata.skipped": { count: number }
   "auth.session.ending": { time: string | number }
   "backups.contents.declared": { time: string | number }
   "backups.contents.phoneLast": { time: string | number }
@@ -7838,8 +7655,6 @@ export interface MessageArgs {
   "data.columns.title": { table: string | number }
   "data.grid.label": { table: string | number }
   "data.group.files": { count: number }
-  "data.import.limits": { size: string | number }
-  "data.import.summary": { done: string | number; total: string | number }
   "data.page.status": { count: number; databases: number }
   "data.profile.item": { id: string | number }
   "ddns.address.reason.misconfigured": { path: string | number }
@@ -7898,9 +7713,7 @@ export interface MessageArgs {
   "home.tap.refused.nothingToUndo": { name: string | number }
   "home.tap.refused.paused": { name: string | number }
   "home.tap.stale": { name: string | number }
-  "home.widget.earlier": { title: string | number }
   "home.widget.failing": { names: string | number }
-  "home.widget.later": { title: string | number }
   "home.widget.more": { count: string | number }
   "home.widget.offline": { time: string | number }
   "home.widget.stale": { reason: string | number }
@@ -8016,19 +7829,13 @@ export interface MessageArgs {
   "numbersp.status": { conversations: number; lines: number; unread: number }
   "numbersp.statusSpend": { conversations: number; lines: number; spend: string | number }
   "numbersp.usage.title": { label: string | number }
-  "overview.needs.count": { count: number }
-  "overview.server.cleanUpTitle": { name: string | number }
   "overview.server.diskFull": { percent: number }
   "overview.server.size": { value: number }
   "overview.server.speed": { value: number }
   "overview.server.temperature": { value: number }
   "overview.server.uptime": { duration: string | number }
   "overview.server.uptimeDays": { days: number }
-  "overview.status": { widgets: number }
-  "overview.subtitle": { date: Date | number; time: Date | number }
-  "overview.summary.tasks.caption": { count: number }
   "overview.widget.label": { maker: string | number; title: string | number }
-  "overview.widget.remove": { title: string | number }
   "pages.ask.withRows": { count: number }
   "pages.card.drawn": { skill: string | number; time: string | number }
   "pages.card.failing": { skill: string | number }
@@ -8141,6 +7948,8 @@ export interface MessageArgs {
   "settings.voice.leaves.text": { host: string | number }
   "settings.voice.phrases.entry": { means: string | number; said: string | number }
   "settings.voice.side.uses": { connection: string | number; model: string | number }
+  "shell.account.earned": { earned: number; total: number }
+  "shell.account.spentToday": { amount: string | number }
   "shell.connection.since": { time: string | number }
   "shell.count.backups": { count: number }
   "shell.count.calendar": { count: number }
@@ -8154,9 +7963,6 @@ export interface MessageArgs {
   "shell.inbox.more": { count: number }
   "shell.look.switch": { look: string | number }
   "shell.lowSpace.text": { free: string | number; total: string | number }
-  "skills.bottom.typeCheck": { time: string | number }
-  "skills.editor.source": { file: string | number }
-  "skills.page.status": { branch: string | number; count: number; version: string | number }
   "skillsp.artifacts.delete.title": { name: string | number }
   "skillsp.commit": { hash: string | number }
   "skillsp.conflict.title": { file: string | number }
@@ -8240,10 +8046,8 @@ export interface MessageArgs {
   "support.cta.support": { amount: string | number; frequency: "month" | (string & {}) }
   "support.goal.meta": { days: number; supporters: number }
   "support.goal.title": { month: string | number }
-  "tasks.agent.mayUseValue": { count: number }
   "tasks.budget.taskValue": { cost: string | number; tokens: string | number }
   "tasks.budget.tokens": { max: string | number; used: string | number }
-  "tasks.budget.value": { max: string | number; used: string | number }
   "tasks.detail.fromSkill": { slug: string | number }
   "tasks.detail.madeBy": { name: string | number }
   "tasks.detail.resting": { time: string | number }
@@ -8260,7 +8064,6 @@ export interface MessageArgs {
   "tasks.list.scheduleBy": { name: string | number; schedule: string | number }
   "tasks.page.status": { active: string | number; running: string | number }
   "tasks.profile.item": { id: string | number }
-  "tasks.run.failed.title": { step: string | number }
   "tasks.run.title": { id: string | number }
   "tasks.runs.item": { number: string | number }
   "tasks.runs.last": { count: number }
@@ -8272,7 +8075,6 @@ export interface MessageArgs {
   "tasks.schedule.window": { every: string | number; from: string | number; to: string | number }
   "tasks.schedule.windowDays": { days: string | number; every: string | number; from: string | number; to: string | number }
   "tasks.scheduled.all": { count: string | number }
-  "tasks.script.timeoutValue": { minutes: string | number }
   "tasks.send.waiting": { count: number }
   "ui.a11yModeBadge.paused": { app: "none" | (string & {}) }
   "ui.accessMatrix.cellLabel": { capability: string | number; description: "none" | (string & {}); row: string | number }
@@ -8662,7 +8464,6 @@ export interface MessageArgs {
 }
 
 export interface MessageTags {
-  "apps.storage.databasesNote": "link"
 }
 
 export type ArgsOf<K extends MessageKey> = K extends keyof MessageArgs ? MessageArgs[K] : Record<string, never>

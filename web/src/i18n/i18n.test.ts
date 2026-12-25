@@ -26,7 +26,3 @@ test("every literal key the panel asks for exists", async () => {
   expect(files).toBeGreaterThan(20)
   expect(missing).toEqual([])
 })
-
-test("tags stay text for the caller to split", () => {
-  expect(t("apps.storage.databasesNote")).toContain("<link>Apps data</link>")
-})

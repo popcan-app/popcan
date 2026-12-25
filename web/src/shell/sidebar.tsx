@@ -13,17 +13,26 @@ import {
 import { findLook } from "@popcan/tokens/looks"
 import { Moon, Plus, Sun } from "lucide-react"
 import { useState } from "react"
-import { settingsPut, type Status } from "../api/api.gen"
-import { t } from "../i18n"
+import {
+  linkAchievements,
+  settingsPut,
+  usageGet,
+  type LinkAchievements,
+  type Status,
+  type UsageReport,
+} from "../api/api.gen"
+import { locale, t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { attempt } from "../lib/act"
 import { otherLook, syncLook } from "../lib/look"
 import type { Prefs } from "../lib/prefs"
+import { useQuery } from "../lib/use-query"
 import { agentPath } from "../pages/home-model"
 import { NEW_SKILL_PATH } from "../pages/skills-address"
 import { SkillsTree } from "../pages/skills-tree"
 import { PINNED_KEY, pinnedSections, sectionOf, sectionsIn, type Section, type SectionId } from "./sections"
 import { recentPath } from "../pages/tasks-model"
+import { money, tokens as tokenCount } from "../pages/usage-model"
 import { recentLook } from "./tasks"
 
 export type Go = (path: string) => void
@@ -165,6 +174,21 @@ export function Develop({
   )
 }
 
+const NOTES_MS = 5 * 60_000
+
+/** What today has cost, or its tokens when nothing had a price; nothing on a day without either. */
+export function spentNote(report: Pick<UsageReport, "today" | "daily" | "tokensToday"> | undefined) {
+  if (!report) return undefined
+  const cost = report.daily.reduce((sum, d) => sum + (d.day === report.today ? d.cost : 0), 0)
+  if (cost > 0) return t("shell.account.spentToday", { amount: money(cost) })
+  return report.tokensToday > 0 ? t("usage.tokens.todayCaption", { tokens: tokenCount(report.tokensToday) }) : undefined
+}
+
+export function earnedNote(list: Pick<LinkAchievements, "off" | "unlocked" | "items"> | undefined) {
+  if (!list || list.off || list.items.length === 0) return undefined
+  return t("shell.account.earned", { earned: list.unlocked, total: list.items.length })
+}
+
 export function Account({
   status,
   owner,
@@ -176,6 +200,12 @@ export function Account({
   reload: () => void
   go: Go
 }) {
+  const usage = useQuery("shell-usage", () => usageGet({ days: 1 }), NOTES_MS)
+  const achievements = useQuery("shell-achievements", () => linkAchievements({ locale }), NOTES_MS)
+  const notes: Partial<Record<SectionId, string>> = {
+    usage: spentNote(usage.data),
+    achievements: earnedNote(achievements.data),
+  }
   const server = status?.serverName || status?.host
   const next = otherLook()
   const name = findLook(next)?.name ?? next
@@ -196,7 +226,7 @@ export function Account({
           id: s.id,
           label: t(`shell.section.${s.id}`),
           icon: <Icon aria-hidden />,
-          note: s.countKey && count > 0 ? t(s.countKey, { count }) : undefined,
+          note: s.countKey && count > 0 ? t(s.countKey, { count }) : notes[s.id],
           separated: s.id === "news",
           onSelect: () => go(s.path),
         }
