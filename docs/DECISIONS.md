@@ -3548,6 +3548,20 @@ The owner chose this in the redesign of 2026-12-23; the details here were decide
 - **`tasks-recent`** joins the two lists in the server (`internal/recent`), since two lists read in parts by the panel would come in the wrong order. It needs `tasks.read`, and shows a token the chats only with `agent.read` and the runs it started only with `skills.read`; whether a chat waits for the owner only with `inbox.read`. Everyday tokens are refused, as for the lists it joins.
 - **Not verified**: the panel in a browser.
 
+## 328. What the review of the new panel left open (2026-12-25, amends 323 to 327)
+
+These details were decided by the agent and may be revisited.
+
+- **A program that stores or resets the layout of Home** leaves the widgets of kind `panel` where they are, since its list never shows them.
+- **A voice command and a question belong to the screen they were asked on.** Choosing another screen ends the running command, and a late answer is dropped. Conversation mode starts again on the new screen. Below the `lg` width the picture takes at most 60 % of the height, so that the page can be scrolled beside it.
+- **Tasks reads every row it shows again**, in parts, instead of only the newest ones. Rejected: joining new rows to old ones in the panel, which kept the state of the older rows.
+- **The list of apps stays mounted, hidden, while an app is open**, so its place, search and reasons need no store of their own. The reason an app cannot be installed goes with another search.
+- **The bell answers in place** with the rows of Home (`ask-row.tsx`).
+- **The account menu** shows what today has cost and how many achievements are earned, read every five minutes. A note that did not load is left out.
+- **The arrangement of Develop is kept on the server** like the width of the sidebar, in `develop.*`. The side opens on Changes until the owner chooses Phone.
+- **`make check`**: the DOM tests are a small part of its time. The Go tests, above all `internal/app` and `internal/store`, and the linters take most of it. The licence check no longer compresses the panel, and the cards are built side by side.
+- **Not verified**: the panel in a browser, at 390 px, and a real phone.
+
 ## 329. Files attached to a chat (2026-12-25, amends 321)
 
 The owner asked for attachments that belong to the chat; the details here were decided by the agent and may be revisited.
@@ -3558,5 +3572,6 @@ The owner asked for attachments that belong to the chat; the details here were d
 - **What the agent gets**: every file as a framed line with its id, name, type and size, marked as data from outside. A picture also goes to the model itself, upright and at most 1568 px a side, the newest 12 of a chat up to 10 MiB; the older ones can be read again. A model that refuses the request gets it once more without any pictures, also those that tools answered. `attachment_read` answers a picture, or text in pieces of 32 KB, and only names other types. PDF and office files are not turned into text.
 - **`attachment_to_phone`** puts a file into Download through the code of the Files upload, under a free name. It needs `devices.write`, as other steps on the phone do.
 - **Both tools exist only in the owner's chats with an agent** and take the chat from the call, never from an argument. API tokens do not get them; a token reads a chat's files over REST with `agent.read`, and lite tokens not at all. A chat of an API client takes no files.
+- **The files of a chat stand together under its messages**, since a message of the kit has no place for them.
 - **A message needs text**: a file alone does not start a task.
 - **Not verified**: the panel in a browser, real models and a real phone.
