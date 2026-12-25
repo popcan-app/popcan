@@ -67,6 +67,15 @@ test("a contact takes the place of the list, and is deleted from the menu after 
   expect(sent[0]?.path).toBe("/contacts/c1")
 })
 
+test("a contact that is gone still has a way back to the list", async () => {
+  setNarrow(true)
+  contacts()
+  app = await openPage("/contacts?person=gone", Contacts)
+  await until(() => heading() === t("contacts.detail.label"), "the contact")
+  await click(back(t("contacts.back")))
+  await until(() => heading() === t("shell.section.contacts"), "the list")
+})
+
 test("the form of a contact keeps Cancel and Save in view and saves", async () => {
   setNarrow(true)
   const sent = contacts()
@@ -186,4 +195,36 @@ test("the rows of a table are a list on a narrow screen, and one opens with all 
   expect(sent).toEqual([])
   await click(named(t("agentdata.resetConfirm"), "button", question)!)
   await until(() => sent.length > 0, "the deletion")
+})
+
+const store = (id: string) => ({ owner: { kind: "skill", id }, files: [{ name: `${id}.db`, size: 1, updatedAt: 1 }] })
+
+test("the question about the data of one owner stays about it when the list changes", async () => {
+  setNarrow(false)
+  let owners = [store("parcels")]
+  const sent = serve({
+    "/agentdata": () => owners,
+    "/tasks": [],
+    "POST /agentdata/skill/parcels/files/parcels.db/snapshot": { name: "copy.db" },
+  })
+  const answer = globalThis.fetch
+  let release = () => {}
+  const held = new Promise<void>((done) => (release = done))
+  globalThis.fetch = (async (...asked: Parameters<typeof fetch>) => {
+    if (asked[1]?.method === "POST") await held
+    return answer(...asked)
+  }) as typeof fetch
+  app = await openPage("/agent-data", AgentData)
+  await until(() => holding("parcels.db"), "the data")
+  await fromMenu(t("agent.data.actions.snapshot"))
+  await fromMenu(t("agent.data.actions.reset"))
+  const question = await until(() => document.querySelector('[role="alertdialog"]'), "the question")
+  owners = [store("receipts"), store("parcels")]
+  release()
+  await until(() => holding("receipts.db"), "the new list")
+  expect(question.textContent).toContain("parcels")
+  globalThis.fetch = answer
+  await click(named(t("agentdata.resetConfirm"), "button", question)!)
+  await until(() => sent.some((s) => /reset|DELETE/.test(`${s.method} ${s.path}`)), "the deletion")
+  expect(JSON.stringify(sent.at(-1))).toContain("parcels")
 })

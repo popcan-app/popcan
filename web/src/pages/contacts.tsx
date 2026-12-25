@@ -338,10 +338,10 @@ export function PeopleTab({
         },
       ]}
       inside={
-        open && (person || detail.loading)
+        open
           ? {
               id: current ?? "",
-              title: person?.name ?? "",
+              title: person?.name ?? t("contacts.detail.label"),
               onBack: () => setOpen(false),
               backLabel: t("contacts.back"),
               menu,

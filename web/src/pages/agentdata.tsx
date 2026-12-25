@@ -405,7 +405,7 @@ export default function AgentDataPage() {
   const [uploads, setUploads] = useState<DropZoneItem[]>([])
   const [importOpen, setImportOpen] = useState(false)
   const [dropError, setDropError] = useState<string>()
-  const [emptying, setEmptying] = useState(false)
+  const [emptying, setEmptying] = useState<{ owner: OwnerInfo; name: string }>()
   const [said, setSaid] = useState<string>()
   const { busy, error, act } = useAct(owners.reload)
   const running = useRef(new Map<string, () => void>())
@@ -507,7 +507,7 @@ export default function AgentDataPage() {
             icon: <Trash2 aria-hidden />,
             tone: "danger",
             separated: true,
-            onSelect: () => setEmptying(true),
+            onSelect: () => setEmptying({ owner, name }),
           },
         ]
       : []
@@ -583,15 +583,15 @@ export default function AgentDataPage() {
           : undefined
       }
     >
-      {owner && emptying && (
+      {emptying && (
         <DeleteQuestion
           title={t("agentdata.resetQuestion")}
-          text={t("agentdata.resetText", { name })}
+          text={t("agentdata.resetText", { name: emptying.name })}
           label={t("agentdata.resetConfirm")}
-          onClose={() => setEmptying(false)}
+          onClose={() => setEmptying(undefined)}
           onConfirm={() => {
             setSaid(undefined)
-            act("reset", () => agentdataReset(owner.owner).then(() => setSelected(undefined)))
+            act("reset", () => agentdataReset(emptying.owner.owner).then(() => setSelected(undefined)))
           }}
         />
       )}
