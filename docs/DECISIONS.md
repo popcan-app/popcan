@@ -4282,7 +4282,7 @@ The maintainer decided on one common key and that the server may read its backup
 - **Two ports stay**, for the system's lookups and because the device needs a port for each.
 - **Names answered on either port fill the cache** that gives a connection without a name its domain, so that domain rules hold whichever way the lookup came.
 
-## 381. Every private network is the server's LAN, and the Mac's machine is apart from the Mac (2026-12-26, amends 74, 292)
+## 384. Every private network is the server's LAN, and the Mac's machine is apart from the Mac (2026-12-26, amends 74, 292)
 
 These details were decided by the agent and may be revisited.
 
@@ -4291,7 +4291,7 @@ These details were decided by the agent and may be revisited.
 - **The switch is the one of 74**, for all apps: `off`, or `custom` with narrower ranges. There is none for a single app: the phone's guard knows only one list for all of them.
 - **It counts behind a VPN too**, as in 74. A company's network behind a VPN needs `custom` with the home network and the machine's own addresses, Podman's `10.88.0.0/16` among them.
 - **`fc00::/7` and what is in it are accepted**; other IPv6 prefixes stay at /16 or narrower. The device refuses one wider than /16, so `fc00::/7` goes only into the sidecar's guard, for routed apps. For direct ones the phone's networks have no IPv6: Popcan creates them without it. Whoever gives them IPv6 has to teach the device this prefix first.
-- **A public address of the server is not in the list.** Services there answer everybody on the internet; INSTALL.md says that a provider's firewall does not see what comes from the phone.
-- **The virtual machine on a Mac does not reach the Mac's `127.0.0.1`** (`networkOpts.hostLoopback: false`). That needs Lima 2.3 and `vmType: vz`, which are named in the file. A proxy on the Mac's `127.0.0.1` is lost with it.
+- **A public address of the server or of the home is not in the list.** Services there answer everybody on the internet; INSTALL.md says that a provider's firewall does not see what comes from the phone.
+- **The virtual machine on a Mac does not reach the Mac's `127.0.0.1`** (`networkOpts.hostLoopback: false`). That needs Lima 2.3 and `vmType: vz`, which are named in the file. A proxy on the Mac's `127.0.0.1` is lost with it, and Lima still hands it on, so the first start does not end; INSTALL.md has the start without it. A default in the file would also drop a proxy in the network that works.
 - **Podman's socket stays in the virtual machine.** Nothing of Popcan on the Mac needs it. INSTALL.md has the two commands for whoever develops.
 - **Tried** in a Lima VM on arm64 with 4 GB and the phone, by connections under an app's user id and by the phone's browser, direct and through a WireGuard server: the virtual machine, Podman's gateway, the Mac at its address in the home network and the router refuse, the internet answers, and `off` and `custom` open what they say. A program on the Mac's `127.0.0.1` refuses the virtual machine, and the forwarded socket answers. **Not verified**: a server at home, a rented one, and a proxy on the Mac.

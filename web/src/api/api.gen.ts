@@ -3531,9 +3531,9 @@ export type JobsInUse = {
 export type LAN = {
   /** The subnets sent to devices with net.isolation.set and added to the sidecars' guard */
   applied: string[]
-  /** Popcan runs in a container, so the host's own networks are not visible to detection */
+  /** Popcan runs in a container, so the host's own networks are not visible and auto means every private range */
   container: boolean
-  /** Private subnets of the server's own interfaces, container bridges and the devices' network left out */
+  /** What auto keeps apps from: every private range when Popcan runs in a container, else the private subnets of the server's own interfaces without container bridges and the devices' network */
   detected: string[]
   mode: "auto" | "off" | "custom"
 }

@@ -64,7 +64,11 @@ Apps on the phone reach the internet, and no private address: not the network th
 
 On a rented server let services listen on `127.0.0.1` where you can, and close the others with a firewall on the machine itself: one of the provider does not see what comes from the phone.
 
-To open private networks, choose Internet → VPN → Server's local network in the panel: "Off" opens them all, "Custom" closes only the ranges you enter. It counts for all apps; there is no choice for a single one. It also counts for apps that go through a VPN, so for a company's network behind a VPN, choose "Custom" and enter what should stay closed: your home network, `10.88.0.0/16`, at which apps would find the machine itself, and on a Mac `192.168.5.0/24`, the virtual machine. The networks between the phone and its helper container stay closed whatever you choose.
+The public address of your home stays open like every other one: apps find there what your router forwards, and with some routers the router's own page. Give that page a password.
+
+**An app that needs something at home** (a smart home hub, a media server, a printer, your own service at a private address) says that it finds no connection, and so does the phone's browser. Give such a service an address on the internet, or open its network: in the panel under Internet → VPN → Server's local network, choose "Custom". The field then holds all the ranges above, unless you entered others before; take out the one your home network is in, mostly `192.168.0.0/16`. All apps then reach everything in it, the router and a server at home among them. "Off" opens all private networks.
+
+The setting counts for all apps; there is no choice for a single one. It also counts for apps that go through a VPN, so for a company's network behind a VPN, choose "Custom" and enter what should stay closed: your home network, `10.88.0.0/16`, at which apps would find the machine itself, and on a Mac `192.168.5.0/24`, the virtual machine. The networks between the phone and its helper container stay closed whatever you choose.
 
 ## On a Mac
 
@@ -81,7 +85,12 @@ Only this Mac reaches the panel: the ports 8080, 8081 and 20000 (UDP) are forwar
 
 The virtual machine does not reach programs that listen only on the Mac itself (`127.0.0.1`):
 
-- **A proxy, VPN or filter program that listens on the Mac's `127.0.0.1` does not work for Popcan**, even when macOS is set to use it. Give the virtual machine a proxy at an address of your network instead, or let the program take the Mac's whole traffic.
+- **A proxy, VPN or filter program that listens on the Mac's `127.0.0.1` does not work for Popcan**, even when macOS is set to use it. Give the virtual machine a proxy at an address of your network instead, or let the program take the Mac's whole traffic. Lima hands the Mac's proxy on to the virtual machine, so with such a program the first start warns that the proxy "points at the host's loopback" and does not reach `READY`. When the Mac also reaches the internet without the proxy, run `limactl delete --force popcan` and start again without it:
+
+  ```sh
+  limactl start --yes --name=popcan --set '.propagateProxyEnv=false | .env={"http_proxy":"","https_proxy":""}' https://raw.githubusercontent.com/popcan-app/popcan/main/host/lima.yaml
+  ```
+
 - **A program that listens on all addresses of the Mac** is reached at the Mac's address in the home network, as from any other computer there. Popcan keeps the phone's apps away from [that network](#what-the-phones-apps-reach), but not the virtual machine itself: give such a program a password, or let it listen on `127.0.0.1`.
 
 Working with the virtual machine:

@@ -710,9 +710,9 @@ func (a *Applier) Health() []exits.Health {
 
 type LAN struct {
 	Mode      string   `json:"mode" enum:"auto,off,custom"`
-	Detected  []string `json:"detected" doc:"Private subnets of the server's own interfaces, container bridges and the devices' network left out"`
+	Detected  []string `json:"detected" doc:"What auto keeps apps from: every private range when Popcan runs in a container, else the private subnets of the server's own interfaces without container bridges and the devices' network"`
 	Applied   []string `json:"applied" doc:"The subnets sent to devices with net.isolation.set and added to the sidecars' guard"`
-	Container bool     `json:"container" doc:"Popcan runs in a container, so the host's own networks are not visible to detection"`
+	Container bool     `json:"container" doc:"Popcan runs in a container, so the host's own networks are not visible and auto means every private range"`
 }
 
 func (a *Applier) LAN(ctx context.Context) (LAN, error) {

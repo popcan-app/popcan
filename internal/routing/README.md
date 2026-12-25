@@ -23,7 +23,7 @@ stays and is reported, so the owner can repair it.
 `Safety.LAN` says which of the server's own networks apps may not reach (DECISIONS 74): `auto` (also when left out) uses
 `DetectLAN`, `off` none, `custom` the owner's `LANSubnets`. `CheckLAN` refuses an unknown mode, `custom` without subnets,
 more than `MaxLAN` (16) and any prefix wider than /8, or /16 for IPv6 outside `fc00::/7`, and loopback, unspecified,
-multicast, zoned or IPv4-mapped ones. `PrivateLAN` is every private range, what `auto` means in a container (DECISIONS 381). `DetectLAN` takes the private (RFC 1918, ULA) and shared (100.64.0.0/10) prefixes of
+multicast, zoned or IPv4-mapped ones. `PrivateLAN` is every private range, what `auto` means in a container (DECISIONS 384). `DetectLAN` takes the private (RFC 1918, ULA) and shared (100.64.0.0/10) prefixes of
 interfaces that are up, skipping loopback, container runtime bridges by name (`docker*`, `br-*`, `veth*`, `cni*`,
 `flannel*`, `cali*`, `cilium*`, `vxlan*`, `podman*`) and every prefix overlapping the excluded ones (the server's own
 management network); `LANPrefixes` resolves the mode to a masked, sorted, deduplicated list of at most 16.

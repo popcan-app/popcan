@@ -158,7 +158,7 @@ change only loosens an app, so routed apps that worked can be cut until the next
 ## LAN
 
 `Applier.LAN` answers `net-lan`: the mode, the detected subnets, the applied ones and `Options.Container`. The detected
-list (every private range when Popcan runs in a container, DECISIONS 381) comes from `Options.LAN` on every apply, so a change of the owner's setting applies at once and a change of the
+list (every private range when Popcan runs in a container, DECISIONS 384) comes from `Options.LAN` on every apply, so a change of the owner's setting applies at once and a change of the
 host's interfaces at the next apply; `internal/app` also compares the detected list every minute and applies to every
 device when it changed. Devices without `isolationSubnets` still get the LAN in the sidecar guard, which covers routed
 apps only.

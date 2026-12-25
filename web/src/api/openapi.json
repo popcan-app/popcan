@@ -13031,11 +13031,11 @@
             "type": "array"
           },
           "container": {
-            "description": "Popcan runs in a container, so the host's own networks are not visible to detection",
+            "description": "Popcan runs in a container, so the host's own networks are not visible and auto means every private range",
             "type": "boolean"
           },
           "detected": {
-            "description": "Private subnets of the server's own interfaces, container bridges and the devices' network left out",
+            "description": "What auto keeps apps from: every private range when Popcan runs in a container, else the private subnets of the server's own interfaces without container bridges and the devices' network",
             "items": {
               "type": "string"
             },
