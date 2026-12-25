@@ -14,6 +14,9 @@ const (
 
 	DefaultData   = "/var/lib/popcan"
 	DefaultListen = ":8080"
+
+	// AddressFile holds the address and port the panel has in the home network. popcan-server writes it on the machine.
+	AddressFile = "/etc/conf.d/popcan.address"
 )
 
 var ErrInvalid = errors.New("config: invalid")

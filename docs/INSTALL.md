@@ -160,7 +160,7 @@ Keep the port on your home network or behind a VPN such as WireGuard. Do not for
 ## Day to day
 
 - `docker exec popcan popcan doctor` checks the host again.
-- `docker exec popcan popcan recover-link` prints a one-time link to set a new password.
+- `podman exec popcan popcan recover-link` (with Docker, `docker exec`) prints a one-time link to set a new password.
 - `docker logs popcan` shows the server log; it never contains screen content or secrets.
 - Backups are made in the panel (Backups) into `backups` in the data directory, always encrypted. Save the backup key from that page outside the server. To move to another server, put a downloaded `popcan-<id>.tar.gz.pcbk` into its `backups` folder as `<id>.tar.gz`, restart Popcan and restore it with the saved key; the phone does not move with it.
 

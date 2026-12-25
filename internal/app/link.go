@@ -5,6 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
+	"net/netip"
+	"os"
 	"strings"
 	"time"
 
@@ -21,14 +24,14 @@ func PrintLink(ctx context.Context, cfg config.Config, out io.Writer, purpose st
 		return err
 	}
 	defer func() { _ = st.Close() }()
-	return printLink(ctx, auth.New(st.Q, time.Now), settings.New(st.Q, time.Now, settings.Builtin), cfg.Listen, out, purpose)
+	return printLink(ctx, auth.New(st.Q, time.Now), settings.New(st.Q, time.Now, settings.Builtin), cfg, out, purpose)
 }
 
 func (a *App) PrintLink(ctx context.Context, out io.Writer, purpose string) error {
-	return printLink(ctx, a.Auth, a.Settings, a.Config.Listen, out, purpose)
+	return printLink(ctx, a.Auth, a.Settings, a.Config, out, purpose)
 }
 
-func printLink(ctx context.Context, au *auth.Service, set *settings.Store, listen string, out io.Writer, purpose string) error {
+func printLink(ctx context.Context, au *auth.Service, set *settings.Store, cfg config.Config, out io.Writer, purpose string) error {
 	st, err := au.State(ctx)
 	if err != nil {
 		return err
@@ -45,12 +48,53 @@ func printLink(ctx context.Context, au *auth.Service, set *settings.Store, liste
 	}
 	base := set.Get(ctx, "server.origin")
 	if base == "" {
-		host := listen
-		if strings.HasPrefix(host, ":") {
-			host = "localhost" + host
-		}
-		base = "http://" + host
+		base = localAddress(cfg.Listen, config.AddressFile, inContainer(os.Stat), routedIP)
 	}
 	_, err = fmt.Fprintf(out, "Open this link within 24 hours to %s:\n  %s/%s#%s\n", map[string]string{auth.PurposeSetup: "create the owner", auth.PurposeRecover: "set a new password"}[purpose], strings.TrimRight(base, "/"), purpose, tok)
 	return err
+}
+
+// localAddress is where the panel opens in the home network. In a container only the machine around it knows that.
+func localAddress(listen, file string, contained bool, routed func() netip.Addr) string {
+	if u, ok := writtenAddress(file); ok {
+		return u
+	}
+	host, port, err := net.SplitHostPort(listen)
+	if err != nil {
+		return "http://" + listen
+	}
+	if ip, err := netip.ParseAddr(host); host == "" || err == nil && ip.IsUnspecified() {
+		host = "localhost"
+		if ip := routed(); !contained && ip.IsValid() {
+			host = ip.String()
+		}
+	}
+	return "http://" + net.JoinHostPort(host, port)
+}
+
+func writtenAddress(path string) (string, bool) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", false
+	}
+	defer func() { _ = f.Close() }()
+	b, err := io.ReadAll(io.LimitReader(f, 256))
+	if err != nil {
+		return "", false
+	}
+	at, err := netip.ParseAddrPort(strings.TrimSpace(string(b)))
+	if err != nil {
+		return "", false
+	}
+	return "http://" + at.String(), true
+}
+
+// routedIP is the address of this machine that its default route uses. It sends nothing.
+func routedIP() netip.Addr {
+	c, err := net.DialUDP("udp4", nil, &net.UDPAddr{IP: net.IPv4(192, 0, 2, 1), Port: 9})
+	if err != nil {
+		return netip.Addr{}
+	}
+	defer func() { _ = c.Close() }()
+	return c.LocalAddr().(*net.UDPAddr).AddrPort().Addr()
 }

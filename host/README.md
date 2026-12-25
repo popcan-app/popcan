@@ -27,6 +27,8 @@ The setup link in that output is a secret until the owner exists. `popcan-server
 
 Podman's OpenRC service starts the container at every boot, and the server starts the phone. The container mounts `/run/podman` and not the socket, for the reason in [deploy/README.md](../deploy/README.md#popcan-comes-back-after-a-reboot-on-alpine-with-podman).
 
+`popcan-server` writes the address and port the panel has in the home network to `/etc/conf.d/popcan.address` and shows that file to the container, so that `popcan setup-link` and `popcan recover-link` print a link that opens on another computer. Run it again when the machine gets another address.
+
 The container also sees `/etc/conf.d/popcan`, read-only: by it the doctor knows this machine and names `setup.sh` and not `install.sh`.
 
 ## Reaching the panel

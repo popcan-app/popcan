@@ -274,6 +274,13 @@ func TestTheServerIsLockedDownAndPublished(t *testing.T) {
 	if strings.Contains(calls, "rm -f") || strings.Contains(calls, ":443") {
 		t.Error(calls)
 	}
+	mounted := regexp.MustCompile(`-v (\S+/conf\.address):/etc/conf\.d/popcan\.address:ro `).FindStringSubmatch(calls)
+	if mounted == nil {
+		t.Fatalf("the server does not know its address: %s", calls)
+	}
+	if got := read(t, mounted[1]); got != "192.0.2.7:8080\n" {
+		t.Errorf("address %q", got)
+	}
 }
 
 func TestTheSettingsOfTheServer(t *testing.T) {
