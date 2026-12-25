@@ -215,7 +215,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		Registry: func(ctx context.Context) string { return a.Settings.Get(ctx, npmget.Registry) },
 	})
 	ag.Skills = skills.New(repo, q, engine, skills.Deps{
-		Traffic: ring, Replay: replay, Devices: ag.Devices, WebContent: ag.WebContent, AppData: ag.SkillAppData, Data: ag.Data, Widgets: ag.Widgets, Assets: ag.Assets, Wallet: a.Surfaces.Wallet, Notify: post, Mail: a.skillMail(), SMS: a.skillSMS(), Calls: a.skillCalls(), Codes: a.skillCodes(), Arrivals: a.arrivals(), Readable: a.readable,
+		Traffic: ring, Replay: replay, Devices: ag.Devices, WebContent: ag.WebContent, AppData: ag.SkillAppData, Data: ag.Data, Widgets: ag.Widgets, Assets: ag.Assets, Wallet: a.Surfaces.Wallet, Calendar: a.Surfaces.Bookings, Notify: post, Mail: a.skillMail(), SMS: a.skillSMS(), Calls: a.skillCalls(), Codes: a.skillCodes(), Arrivals: a.arrivals(), Readable: a.readable,
 		HTTPPolicy:   func(context.Context) fetch.Policy { return fetch.Policy{HTTPSOnly: true} },
 		AI:           ag.Models,
 		Traces:       a.Traces,

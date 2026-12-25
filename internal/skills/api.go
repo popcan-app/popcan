@@ -33,6 +33,10 @@ func NeedScope(need string) string {
 		return "wallet.read"
 	case need == "wallet":
 		return "wallet.write"
+	case need == "calendar.read" || need == "calendar.free":
+		return "calendar.read"
+	case need == "calendar.book":
+		return "calendar.write"
 	case need == "notify":
 		return "inbox.write"
 	case need == "ai":

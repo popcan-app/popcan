@@ -60,13 +60,23 @@ declare module "popcan/public" {
     noticeHours?: number
     aheadDays?: number
     perDay?: number
-    /** Whether the owner confirms each booking. */
+    /** The owner confirms each booking in the Inbox. true by default. */
     confirm?: boolean
+    /** All-day events, such as birthdays, leave the day open. By default they close it. */
+    allDayFree?: boolean
   }
+  /** Free times in the owner's calendar and bookings there. No title or guest of an event ever reaches the page. */
   export function bookings(options: BookingOptions): {
-    /** The starts that are free, in seconds since 1970. */
+    /** Needs calendar.free. The starts that are free, in seconds since 1970. */
     free(): number[]
-    book(input: { start: number; name: string }): { status: "booked" | "requested" | "taken" }
+    /**
+     * Needs calendar.book and mutates. Claims the time in one step. link opens the page "Your booking" with the time, a calendar
+     * file and "Cancel": the output of the function has it as link: s.optional(s.string()), and the page shows it to the visitor.
+     */
+    book(input: { start: number; name: string; note?: string }): {
+      status: "booked" | "requested" | "taken"
+      link?: string
+    }
   }
 
   export const defineDatabase: typeof import("popcan").defineDatabase

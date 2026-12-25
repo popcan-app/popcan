@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/popcan-app/popcan/internal/agenttools"
+	"github.com/popcan-app/popcan/internal/bookings"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/wallet"
 	"github.com/popcan-app/popcan/internal/widgetdef"
@@ -21,6 +22,9 @@ func (s *Service) dryWrites(mods map[string]scripthost.Module, slug string) {
 	if m, ok := mods["widgets"]; ok {
 		dryWidgets(m)
 	}
+	if m, ok := mods["calendar"]; ok {
+		dryCalendar(m)
+	}
 }
 
 func swapCall(m scripthost.Module, name string, call func(ctx context.Context, a []any) (any, error)) {
@@ -28,6 +32,21 @@ func swapCall(m scripthost.Module, name string, call func(ctx context.Context, a
 		f.Call = call
 		m[name] = f
 	}
+}
+
+// dryCalendar answers as if the time were claimed.
+func dryCalendar(m scripthost.Module) {
+	swapCall(m, "book", func(_ context.Context, a []any) (any, error) {
+		o, _, err := bookingInput(a)
+		if err != nil {
+			return nil, err
+		}
+		status := bookings.Requested
+		if o.Confirm != nil && !*o.Confirm {
+			status = bookings.Booked
+		}
+		return bookings.Result{Status: status}, nil
+	})
 }
 
 const dryIDPrefix = "wal_dry_"

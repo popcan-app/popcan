@@ -468,6 +468,9 @@ export const needKeys: Readonly<Record<string, MessageKey>> = {
   traffic: "skillsp.need.traffic",
   "wallet.read": "skillsp.need.walletRead",
   wallet: "skillsp.need.wallet",
+  "calendar.read": "skillsp.need.calendarRead",
+  "calendar.free": "skillsp.need.calendarFree",
+  "calendar.book": "skillsp.need.calendarBook",
 }
 
 function needItem(need: string): PermissionItem {

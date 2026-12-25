@@ -105,7 +105,7 @@ func TestAVisitorsRunHasOnlyWhatItsPageMayHave(t *testing.T) {
 			t.Errorf("%s: %.40s %v", fn, out, err)
 		}
 	}
-	if want := []string{"ai", "http", "image", "mail", "notify", "sms"}; !slices.Equal(engine.modules, want) {
+	if want := []string{"ai", "calendar", "http", "image", "mail", "notify", "sms"}; !slices.Equal(engine.modules, want) {
 		t.Errorf("%v", engine.modules)
 	}
 	for _, ref := range []string{"public/other#slow", "public/poll#nope", "public/../poll#slow", "public/#slow", "poll#slow", "public/poll"} {

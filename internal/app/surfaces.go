@@ -16,6 +16,7 @@ import (
 	"github.com/popcan-app/popcan/internal/asks"
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/backup"
+	"github.com/popcan-app/popcan/internal/bookings"
 	"github.com/popcan-app/popcan/internal/calendar"
 	"github.com/popcan-app/popcan/internal/codes"
 	"github.com/popcan-app/popcan/internal/contacts"
@@ -50,6 +51,7 @@ type Surfaces struct {
 	Admin      *admin.Service
 	Contacts   *contacts.Service
 	Calendar   *calendar.Service
+	Bookings   *bookings.Service
 	Link       *link.Service
 	Home       *home.Service
 	Mail       *mail.Service
@@ -224,6 +226,7 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 	contacts.Register(a.API, a.Surfaces.Contacts)
 	a.Surfaces.Calendar = calendar.New(a.Store, now, time.LoadLocation)
 	calendar.Register(a.API, a.Surfaces.Calendar)
+	a.wireBookings(now)
 	a.wireComms(ctx)
 	return nil
 }

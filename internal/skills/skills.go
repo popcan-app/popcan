@@ -51,7 +51,7 @@ const (
 	StatusPending  = "pending"
 )
 
-var Needs = []string{"devices", "devices.control", "devices.shell", "web", "net", "image", "db", "kv", "artifacts", "widgets", "notify", "storage", "keyboard", "camera", "mail", "mail.send", "sms", "sms.send", "calls", "notifications", "codes", "traffic", "wallet.read", "wallet", "ai"}
+var Needs = []string{"devices", "devices.control", "devices.shell", "web", "net", "image", "db", "kv", "artifacts", "widgets", "notify", "storage", "keyboard", "camera", "mail", "mail.send", "sms", "sms.send", "calls", "notifications", "codes", "traffic", "wallet.read", "wallet", "calendar.read", "calendar.free", "calendar.book", "ai"}
 
 var stashSlug = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 
@@ -171,6 +171,8 @@ type Deps struct {
 	Widgets *widgets.Service
 	Assets  *assets.Service
 	Wallet  *wallet.Service
+	// Calendar answers what is on the owner's calendar, what is free, and claims times.
+	Calendar Calendar
 	// AI makes the calls of the ai module; the keys stay behind it.
 	AI     ai.Service
 	Notify func(ctx context.Context, owner, title, body string) error
@@ -400,7 +402,8 @@ func needHint(n string, mods map[string]scripthost.Module) string {
 	}
 	var other []string
 	for _, m := range slices.Sorted(maps.Keys(needs)) {
-		if ns := needs[m]; m != "hooks" && !slices.Contains(ns, `"`+m+`"`) {
+		named := func(n string) bool { return n == `"`+m+`"` || strings.HasPrefix(n, `"`+m+`.`) }
+		if ns := needs[m]; m != "hooks" && !slices.ContainsFunc(ns, named) {
 			other = append(other, fmt.Sprintf("%s.* needs %s", m, strings.Join(ns, " or ")))
 		}
 	}

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -15,6 +16,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/popcan-app/popcan/internal/bookings"
 	"github.com/popcan-app/popcan/internal/npmget"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/scripthost/runner"
@@ -27,7 +29,7 @@ const (
 	React = "19.3.1"
 
 	// recipe is part of a page's version: raise it to have every kept page built again.
-	recipe = "2"
+	recipe = "3"
 
 	maxTitle       = 120
 	maxDescription = 300
@@ -116,7 +118,7 @@ func version(source string) string {
 
 // Files are what agents read to write a page, by their paths in .popcan/.
 func (s *Service) Files() map[string]string {
-	return map[string]string{"public.d.ts": Declarations, "examples/public/poll/index.tsx": Poll}
+	return map[string]string{"public.d.ts": Declarations, "examples/public/poll/index.tsx": Poll, "examples/public/booking/index.tsx": Booking}
 }
 
 func (s *Service) Check(ctx context.Context, name, source string) (skills.ProgramReport, []scripthost.Problem, error) {
@@ -269,6 +271,7 @@ func (s *Service) make(ctx context.Context, source string) (b built, whole bool,
 	}
 	b.page.Functions, b.page.Hosts = fns, meta.Hosts
 	b.problems = append(b.problems, serverProblems(fns, err)...)
+	b.problems = append(b.problems, bookingProblems(halves.Bookings, fns)...)
 	whole = !lost(err)
 	if s.o.Types != nil {
 		types, err := s.o.Types.CheckPage(ctx, source, Declarations)
@@ -292,6 +295,27 @@ func serverProblems(fns []scripthost.FnSpec, err error) []scripthost.Problem {
 	for _, f := range fns {
 		if why := skills.NotForVisitors(f); why != "" {
 			out = append(out, problem(scripthost.SeverityError, f.Name+" "+why))
+		}
+	}
+	return out
+}
+
+// bookingProblems checks what the owner's calendar would refuse at a visitor's first call, and that whoever books can cancel.
+func bookingProblems(options map[string]json.RawMessage, fns []scripthost.FnSpec) (out []scripthost.Problem) {
+	for _, name := range slices.Sorted(maps.Keys(options)) {
+		if _, err := bookings.ParseOptions(options[name]); err != nil {
+			out = append(out, problem(scripthost.SeverityError, name+": "+err.Error()))
+		}
+	}
+	for _, f := range fns {
+		if !slices.Contains(f.Needs, "calendar.book") {
+			continue
+		}
+		var returns struct {
+			Properties map[string]json.RawMessage `json:"properties"`
+		}
+		if json.Unmarshal(f.Returns, &returns) != nil || returns.Properties["link"] == nil {
+			out = append(out, problem(scripthost.SeverityError, f.Name+" books a time, so its output needs link: s.optional(s.string()) and the page shows it: it is the visitor's only way to cancel"))
 		}
 	}
 	return out

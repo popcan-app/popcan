@@ -14,7 +14,7 @@ const (
 	SeverityWarning = "warning"
 
 	MaxProblems       = 100
-	MaxProblemMessage = 500
+	MaxProblemMessage = 600
 )
 
 type Problem struct {

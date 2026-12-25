@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/bookings"
 	"github.com/popcan-app/popcan/internal/publicpage"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/webui"
@@ -19,7 +20,7 @@ import (
 const policy = "base-uri 'none'; object-src 'none'; frame-ancestors 'none'"
 
 // Handler answers visitors. It reads no cookie and no header with a key, and a body only for a call of a server function
-// (call). Everything it does not serve is the same 404, whether it never was there, ended or was withdrawn.
+// (call) or to cancel a booking. Everything it does not serve is the same 404, whether it never was there, ended or was withdrawn.
 func (s *Service) Handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !s.serve(w, r) {
@@ -39,6 +40,10 @@ func (s *Service) serve(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 	root, rest, slash := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
+	if root == bookings.Root {
+		key, file, whole := strings.Cut(rest, "/")
+		return whole && s.d.Bookings != nil && s.d.Bookings.Serve(w, r, key, file)
+	}
 	at, draft := root, root == previewRoot
 	if draft || root == secretRoot {
 		at, rest, slash = strings.Cut(rest, "/")

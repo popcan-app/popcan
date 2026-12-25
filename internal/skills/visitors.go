@@ -31,9 +31,9 @@ const (
 	VisitorNotices = 20
 )
 
-// visitorNeeds are the needs a page for visitors may have. None of them reads what is the owner's: letters, texts, the phone
-// or the databases of skills.
-var visitorNeeds = []string{"ai", "db", "image", "kv", "mail.send", "net", "notify", "sms.send"}
+// visitorNeeds are the needs a page for visitors may have. None of them reads what is the owner's: letters, texts, the phone, what
+// is in the calendar or the databases of skills.
+var visitorNeeds = []string{"ai", "calendar.book", "calendar.free", "db", "image", "kv", "mail.send", "net", "notify", "sms.send"}
 
 // Program is the server half of a page as the owner published it.
 type Program struct {
@@ -174,6 +174,8 @@ func (s *Service) callVisitor(ctx context.Context, c Caller, slug, name string, 
 		"notify": notifyModule(s.visitorNotify(page), owner.String()),
 		"ai":     s.visitorAI(page, slug).module(),
 	}
+	calendar := calendarModule(s.deps.Calendar, owner.String())
+	mods["calendar"] = scripthost.Module{"free": calendar["free"], "book": calendar["book"]}
 	if s.deps.Data != nil {
 		maps.Copy(mods, dataModules(s.deps.Data, owner, g.Needs))
 		data, sd := dbModule(s.deps.Data, owner, g.Needs)

@@ -13,6 +13,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"regexp"
 	"slices"
 	"sync"
@@ -109,6 +110,11 @@ type Store interface {
 	Tx(ctx context.Context, fn func(q *db.Queries) error) error
 }
 
+// Bookings serves the pages of single bookings (bookings.Service).
+type Bookings interface {
+	Serve(w http.ResponseWriter, r *http.Request, key, rest string) bool
+}
+
 type Deps struct {
 	Q     *db.Queries
 	Store Store
@@ -116,6 +122,8 @@ type Deps struct {
 	// Origin is the address of published pages, empty until the owner sets it.
 	Origin func(ctx context.Context) string
 	Now    func() time.Time
+	// Bookings may be nil.
+	Bookings Bookings
 }
 
 type preview struct {

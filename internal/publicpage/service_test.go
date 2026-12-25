@@ -209,7 +209,7 @@ func TestAPageThatFailsItsCheckDoesNotLand(t *testing.T) {
 	for name, c := range map[string]struct{ src, at, says string }{
 		"the component reads the database": {change("{day}: ", "{db.tables.votes.count({})}{day}: "), "{db.tables", "stays on the server"},
 		"a wrong call":                     {change("vote({ day })", "vote({ day: 1 })"), "vote({ day: 1 })", "TS2322"},
-		"an unknown need":                  {change(`needs: ["db"]`, `needs: ["calendar.free"]`), "", "calendar.free"},
+		"an unknown need":                  {change(`needs: ["db"]`, `needs: ["calendar.events"]`), "", "calendar.events"},
 		"a need no stranger has":           {change(`needs: ["db"]`, `needs: ["codes"]`), "", "no page for visitors may have"},
 		"a title too long":                 {change("Which day?", strings.Repeat("x", 121)), "", "meta.title"},
 		"a package":                        {"import x from \"lodash\"\n" + publicpage.Poll, "import x", "may import react"},

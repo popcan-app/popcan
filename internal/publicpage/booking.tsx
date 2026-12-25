@@ -23,7 +23,7 @@ export const freeTimes = server({ input: s.object({}), output: s.array(s.integer
 export const book = server(
   {
     input: s.object({ start: s.integer(), name: s.string({ minLength: 1, maxLength: 80 }) }),
-    output: s.object({ status: s.enum(["booked", "requested", "taken"]) }),
+    output: s.object({ status: s.enum(["booked", "requested", "taken"]), link: s.optional(s.string()) }),
     needs: ["calendar.book"],
     mutates: true,
   },
@@ -34,13 +34,16 @@ export default function Book() {
   const [times, setTimes] = useState<number[]>([])
   const [start, setStart] = useState<number>()
   const [status, setStatus] = useState("")
+  const [link, setLink] = useState<string>()
   useEffect(() => void freeTimes({}).then(setTimes), [])
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (start === undefined) return
     const name = new FormData(e.currentTarget).get("name") as string
-    setStatus((await book({ start, name })).status)
+    const result = await book({ start, name })
+    setStatus(result.status)
+    setLink(result.link)
   }
 
   return (
@@ -56,6 +59,7 @@ export default function Book() {
       </label>
       <button disabled={start === undefined}>Book</button>
       <p role="status">{status}</p>
+      {link !== undefined && <a href={link}>Your booking</a>}
     </form>
   )
 }

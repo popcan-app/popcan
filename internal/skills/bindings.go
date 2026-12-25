@@ -654,6 +654,7 @@ func (s *Service) modules(slug string, granted, hosts []string, defProfile int) 
 	}
 	m["assets"] = assetsModule(s.deps.Assets, owner, imageFetcher(granted, s.httpClient(hosts)))
 	m["wallet"] = walletModule(s.deps.Wallet, slug)
+	m["calendar"] = calendarModule(s.deps.Calendar, owner)
 	m["ai"] = aiModule(s.deps.AI, s.deps.Assets, slug, owner)
 	maps.Copy(m, declareModules())
 	m["hooks"] = s.hooksModule(slug, nil, time.Time{})
@@ -742,16 +743,17 @@ func testModules(files scripthost.Files) map[string]scripthost.Module {
 	kv := map[string]json.RawMessage{}
 	ws := map[string]any{}
 	return map[string]scripthost.Module{
-		"devices": testDeviceModule(devs),
-		"appdata": appDataModule(nil, []string{"*"}, 0),
-		"traffic": testTrafficModule(files),
-		"http":    httpModule(fx, testKeys),
-		"image":   imageModule(),
-		"assets":  testAssetsModule(),
-		"wallet":  testWalletModule(),
-		"ai":      testAIModule(files),
-		"notify":  {"send": {Call: func(context.Context, []any) (any, error) { return nil, nil }}},
-		"mcp":     testMCPModule(files),
+		"devices":  testDeviceModule(devs),
+		"appdata":  appDataModule(nil, []string{"*"}, 0),
+		"traffic":  testTrafficModule(files),
+		"http":     httpModule(fx, testKeys),
+		"image":    imageModule(),
+		"assets":   testAssetsModule(),
+		"wallet":   testWalletModule(),
+		"ai":       testAIModule(files),
+		"calendar": testCalendarModule(files),
+		"notify":   {"send": {Call: func(context.Context, []any) (any, error) { return nil, nil }}},
+		"mcp":      testMCPModule(files),
 		"kv": {
 			"get": {Call: func(_ context.Context, a []any) (any, error) {
 				k, _ := str(a, 0)

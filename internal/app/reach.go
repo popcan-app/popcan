@@ -33,6 +33,7 @@ func (a *App) wireReach() {
 	a.published = publish.New(publish.Deps{
 		Q: a.Store.Q, Store: a.Store, Pages: publicpage.New(publicpage.Options{Q: a.Store.Q}),
 		Origin: func(ctx context.Context) string { return strings.TrimSuffix(a.pagesOrigin(ctx), "/") }, Now: time.Now,
+		Bookings: bookingPages{a},
 	})
 	publish.Register(a.API, a.published)
 	a.Settings.Restrict(a.apart)
