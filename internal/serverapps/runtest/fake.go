@@ -1,0 +1,311 @@
+// Package runtest has the suite every run.Runtime passes, and a runtime without an engine.
+package runtest
+
+import (
+	"context"
+	"maps"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/serverapps/run"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
+)
+
+// Fake runs apps in its own memory. Its clock is the caller's.
+type Fake struct {
+	now func() time.Time
+
+	mu     sync.Mutex
+	images map[string]bool
+	last   map[string]int64
+	apps   map[string]*fakeApp
+	data   map[string]bool
+	away   bool
+}
+
+type fakeApp struct {
+	placement int64
+	next      spec.Plan
+	runs      *spec.Plan
+	state     run.State
+	since     time.Time
+	until     time.Time
+	broken    map[string]bool
+}
+
+var _ run.Runtime = (*Fake)(nil)
+
+func NewFake(now func() time.Time) *Fake {
+	return &Fake{now: now, images: map[string]bool{}, last: map[string]int64{}, apps: map[string]*fakeApp{}, data: map[string]bool{}}
+}
+
+// Away makes every call answer ErrUnavailable. Apps go on.
+func (f *Fake) Away(away bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.away = away
+}
+
+// Break makes a service fail its health check, or heals it.
+func (f *Fake) Break(app, service string, broken bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if a := f.apps[app]; a != nil {
+		a.broken[service] = broken
+	}
+}
+
+// Data says whether folders of the app are here.
+func (f *Fake) Data(app string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.data[app]
+}
+
+func (f *Fake) enter(ctx context.Context) (func(), error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	f.mu.Lock()
+	if f.away {
+		f.mu.Unlock()
+		return nil, run.ErrUnavailable
+	}
+	for _, a := range f.apps {
+		if a.state == run.Healthy && !a.until.IsZero() && !f.now().Before(a.until) {
+			a.state, a.since, a.until = run.Stopped, a.until, time.Time{}
+		}
+	}
+	return f.mu.Unlock, nil
+}
+
+func (f *Fake) find(app string, placement int64) (*fakeApp, error) {
+	if placement < f.last[app] {
+		return nil, run.ErrPlacement
+	}
+	a := f.apps[app]
+	if a == nil || a.placement != placement {
+		return nil, run.ErrNotFound
+	}
+	return a, nil
+}
+
+func (f *Fake) Pull(ctx context.Context, images []spec.Image, said func(devices.Fetched)) error {
+	leave, err := f.enter(ctx)
+	if err != nil {
+		return err
+	}
+	defer leave()
+	for _, i := range images {
+		if i.Digest == "" {
+			return run.ErrInvalid
+		}
+	}
+	for i, img := range images {
+		f.images[img.String()] = true
+		if said != nil {
+			said(devices.Fetched{Bytes: int64(i + 1), Total: int64(len(images))})
+		}
+	}
+	return nil
+}
+
+func (f *Fake) Prepare(ctx context.Context, s run.Slot) error {
+	if err := s.Check(); err != nil {
+		return err
+	}
+	leave, err := f.enter(ctx)
+	if err != nil {
+		return err
+	}
+	defer leave()
+	app := s.Plan.App
+	if s.Placement < f.last[app] {
+		return run.ErrPlacement
+	}
+	for _, x := range s.Plan.Services {
+		if !f.images[x.Image.String()] {
+			return run.ErrMissing
+		}
+	}
+	a := f.apps[app]
+	if a == nil {
+		a = &fakeApp{state: run.Prepared, since: f.now(), broken: map[string]bool{}}
+		f.apps[app] = a
+	}
+	a.placement, a.next = s.Placement, s.Plan
+	f.last[app], f.data[app] = s.Placement, true
+	return nil
+}
+
+func (f *Fake) Start(ctx context.Context, app string, placement int64, trial time.Duration) error {
+	leave, err := f.enter(ctx)
+	if err != nil {
+		return err
+	}
+	defer leave()
+	if trial < 0 || trial > run.MaxTrial {
+		return run.ErrInvalid
+	}
+	a, err := f.find(app, placement)
+	if err != nil {
+		return err
+	}
+	if a.state == run.Healthy {
+		if hash(*a.runs) != hash(a.next) {
+			return run.ErrState
+		}
+	} else {
+		plan := a.next
+		a.runs, a.state, a.since = &plan, run.Healthy, f.now()
+	}
+	a.until = time.Time{}
+	if trial > 0 {
+		a.until = f.now().Add(trial)
+	}
+	return nil
+}
+
+func (f *Fake) Confirm(ctx context.Context, app string, placement int64) error {
+	leave, err := f.enter(ctx)
+	if err != nil {
+		return err
+	}
+	defer leave()
+	a, err := f.find(app, placement)
+	if err != nil {
+		return err
+	}
+	if a.state != run.Healthy {
+		return run.ErrState
+	}
+	a.until = time.Time{}
+	return nil
+}
+
+func (f *Fake) Stop(ctx context.Context, app string, placement int64) error {
+	leave, err := f.enter(ctx)
+	if err != nil {
+		return err
+	}
+	defer leave()
+	a, err := f.find(app, placement)
+	if err != nil {
+		return err
+	}
+	if a.state == run.Healthy {
+		a.state, a.since, a.until = run.Stopped, f.now(), time.Time{}
+	}
+	return nil
+}
+
+func (f *Fake) Remove(ctx context.Context, app string, placement int64, data bool) error {
+	leave, err := f.enter(ctx)
+	if err != nil {
+		return err
+	}
+	defer leave()
+	if placement < f.last[app] {
+		return run.ErrPlacement
+	}
+	a := f.apps[app]
+	if a != nil && a.placement != placement || a == nil && placement != f.last[app] {
+		return run.ErrNotFound
+	}
+	if data {
+		if a != nil && a.state == run.Healthy {
+			return run.ErrState
+		}
+		delete(f.data, app)
+	}
+	delete(f.apps, app)
+	return nil
+}
+
+func (f *Fake) State(ctx context.Context) ([]run.AppState, error) {
+	leave, err := f.enter(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer leave()
+	out := []run.AppState{}
+	for _, name := range slices.Sorted(maps.Keys(f.apps)) {
+		a := f.apps[name]
+		plan := a.next
+		if a.runs != nil {
+			plan = *a.runs
+		}
+		s := run.AppState{App: name, Placement: a.placement, Plan: hash(plan), State: a.state, Trial: !a.until.IsZero(), Services: []run.ServiceState{}}
+		if next := hash(a.next); next != s.Plan {
+			s.Next = next
+		}
+		for _, x := range plan.Services {
+			st := a.state
+			if st == run.Healthy && a.broken[x.Name] {
+				st, s.State = run.Failing, run.Failing
+			}
+			s.Services = append(s.Services, run.ServiceState{Service: x.Name, State: st, Since: a.since})
+		}
+		out = append(out, s)
+	}
+	return out, nil
+}
+
+func (f *Fake) service(app, name string) error {
+	a := f.apps[app]
+	if a == nil {
+		return run.ErrNotFound
+	}
+	if _, ok := a.next.Service(name); !ok && name != "" {
+		return run.ErrNotFound
+	}
+	return nil
+}
+
+func (f *Fake) Logs(ctx context.Context, app, service string, since time.Time, most int) ([]run.Line, error) {
+	leave, err := f.enter(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer leave()
+	if err := f.service(app, service); err != nil {
+		return nil, err
+	}
+	out := []run.Line{}
+	a := f.apps[app]
+	if a.runs == nil || a.since.Before(since) {
+		return out, nil
+	}
+	for _, x := range a.runs.Services {
+		if service == "" || service == x.Name {
+			out = append(out, run.Line{Service: x.Name, At: a.since, Text: "started"})
+		}
+	}
+	return out[max(0, len(out)-max(0, min(most, run.MaxLines))):], nil
+}
+
+func (f *Fake) Dump(ctx context.Context, app string, placement int64, d spec.Database) error {
+	leave, err := f.enter(ctx)
+	if err != nil {
+		return err
+	}
+	defer leave()
+	a, err := f.find(app, placement)
+	if err != nil {
+		return err
+	}
+	if err := f.service(app, d.Service); err != nil || d.Service == "" {
+		return run.ErrNotFound
+	}
+	if a.state != run.Healthy {
+		return run.ErrState
+	}
+	return nil
+}
+
+func hash(p spec.Plan) string {
+	h, _ := spec.Hash(p)
+	return h
+}

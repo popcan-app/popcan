@@ -1,0 +1,117 @@
+// Package run is the contract of what runs server apps on one machine.
+package run
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
+)
+
+const (
+	MaxLines = 2000
+	// MaxTrial is the longest an app runs without a Confirm.
+	MaxTrial = time.Hour
+)
+
+var (
+	ErrUnavailable = errors.New("run: the apps' engine is not available")
+	ErrInvalid     = errors.New("run: not a slot")
+	ErrNotFound    = errors.New("run: no such app or service")
+	ErrState       = errors.New("run: not allowed in this state")
+	// ErrPlacement is a call for a placement that is not the newest one here.
+	ErrPlacement = errors.New("run: the app is placed elsewhere or anew")
+	// ErrMissing is a Prepare without the images, which only Pull brings.
+	ErrMissing = errors.New("run: an image is not here")
+	ErrMemory  = errors.New("run: not enough memory for all apps together")
+	ErrDisk    = errors.New("run: not enough room on the disk")
+)
+
+// Slot is one app on one machine. Placement grows with every move of the app.
+type Slot struct {
+	Plan      spec.Plan `json:"plan"`
+	Placement int64     `json:"placement"`
+	// Secrets are the values behind the references in the plan. They are in no log, state or error.
+	Secrets map[string]string `json:"secrets"`
+}
+
+// Check says whether the slot has what its plan names. A runtime checks more before it runs anything.
+func (s Slot) Check() error {
+	if s.Plan.App == "" || s.Placement <= 0 || len(s.Plan.Services) == 0 || len(s.Secrets) != len(s.Plan.Secrets) {
+		return ErrInvalid
+	}
+	for _, x := range s.Plan.Secrets {
+		if s.Secrets[x.Ref] == "" {
+			return ErrInvalid
+		}
+	}
+	for _, x := range s.Plan.Services {
+		if x.Image.Digest == "" {
+			return ErrInvalid
+		}
+	}
+	return nil
+}
+
+type State string
+
+const (
+	Prepared State = "prepared"
+	Starting State = "starting"
+	Healthy  State = "healthy"
+	// Failing runs without being healthy, or stopped after it ended too often.
+	Failing State = "failing"
+	Stopped State = "stopped"
+)
+
+type AppState struct {
+	App       string `json:"app"`
+	Placement int64  `json:"placement"`
+	// Plan is the spec.Hash of what was started last, or prepared when nothing was. Next is what the next Start runs,
+	// when that is another plan.
+	Plan  string `json:"plan"`
+	Next  string `json:"next"`
+	State State  `json:"state"`
+	// Trial says that the app stops by itself unless Confirm comes.
+	Trial    bool           `json:"trial"`
+	Services []ServiceState `json:"services"`
+}
+
+type ServiceState struct {
+	Service string    `json:"service"`
+	State   State     `json:"state"`
+	Exit    int       `json:"exit"`
+	Memory  bool      `json:"memory"`
+	Since   time.Time `json:"since"`
+}
+
+// Line is one line of a log: the app's own words, cut and cleaned.
+type Line struct {
+	Service string    `json:"service"`
+	At      time.Time `json:"at"`
+	Error   bool      `json:"error"`
+	Text    string    `json:"text"`
+}
+
+// Runtime runs the apps of one machine. Every call can be repeated and ends in the same state. A placement lower than
+// the newest one that was ever here is ErrPlacement in every call that has one, also after Remove.
+type Runtime interface {
+	Pull(ctx context.Context, images []spec.Image, said func(devices.Fetched)) error
+	// Prepare makes folders, owners, networks and containers. Nothing runs. What runs of an older plan goes on.
+	Prepare(ctx context.Context, s Slot) error
+	// Start runs what was prepared and answers when every service runs, not when it is healthy. With trial > 0 it is
+	// stopped again after that time unless Confirm came.
+	Start(ctx context.Context, app string, placement int64, trial time.Duration) error
+	Confirm(ctx context.Context, app string, placement int64) error
+	Stop(ctx context.Context, app string, placement int64) error
+	// Remove leaves the folders unless data is set. With data it refuses an app that runs.
+	Remove(ctx context.Context, app string, placement int64, data bool) error
+	// State answers everything that is found, known or not, in the order of the names.
+	State(ctx context.Context) ([]AppState, error)
+	// Logs answers the last most lines, the oldest first. An empty service is all of them.
+	Logs(ctx context.Context, app, service string, since time.Time, most int) ([]Line, error)
+	// Dump writes the database of a service beside the app's folders, for a copy. The command is fixed for each kind.
+	Dump(ctx context.Context, app string, placement int64, d spec.Database) error
+}
