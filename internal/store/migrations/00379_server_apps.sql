@@ -58,7 +58,8 @@ CREATE TABLE people (
   name TEXT NOT NULL,
   email TEXT NOT NULL DEFAULT '',
   webauthn_id BLOB NOT NULL UNIQUE,
-  created_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL,
+  seen_at INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE people_passkeys (
@@ -100,6 +101,7 @@ CREATE TABLE people_sessions (
   person TEXT NOT NULL REFERENCES people (id) ON DELETE CASCADE,
   created_at INTEGER NOT NULL,
   expires_at INTEGER NOT NULL,
+  used_at INTEGER NOT NULL,
   user_agent TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX people_sessions_person ON people_sessions (person);

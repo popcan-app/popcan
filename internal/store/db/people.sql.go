@@ -103,7 +103,7 @@ func (q *Queries) PersonAppsClear(ctx context.Context, person string) error {
 }
 
 const personByHandle = `-- name: PersonByHandle :one
-SELECT id, name, email, webauthn_id, created_at FROM people WHERE webauthn_id = ?
+SELECT id, name, email, webauthn_id, created_at, seen_at FROM people WHERE webauthn_id = ?
 `
 
 func (q *Queries) PersonByHandle(ctx context.Context, webauthnID []byte) (Person, error) {
@@ -115,6 +115,7 @@ func (q *Queries) PersonByHandle(ctx context.Context, webauthnID []byte) (Person
 		&i.Email,
 		&i.WebauthnID,
 		&i.CreatedAt,
+		&i.SeenAt,
 	)
 	return i, err
 }
@@ -155,7 +156,7 @@ func (q *Queries) PersonDelete(ctx context.Context, id string) (int64, error) {
 }
 
 const personGet = `-- name: PersonGet :one
-SELECT id, name, email, webauthn_id, created_at FROM people WHERE id = ?
+SELECT id, name, email, webauthn_id, created_at, seen_at FROM people WHERE id = ?
 `
 
 func (q *Queries) PersonGet(ctx context.Context, id string) (Person, error) {
@@ -167,8 +168,18 @@ func (q *Queries) PersonGet(ctx context.Context, id string) (Person, error) {
 		&i.Email,
 		&i.WebauthnID,
 		&i.CreatedAt,
+		&i.SeenAt,
 	)
 	return i, err
+}
+
+const personInviteDelete = `-- name: PersonInviteDelete :exec
+DELETE FROM people_invites WHERE person = ?
+`
+
+func (q *Queries) PersonInviteDelete(ctx context.Context, person string) error {
+	_, err := q.db.ExecContext(ctx, personInviteDelete, person)
+	return err
 }
 
 const personInviteGet = `-- name: PersonInviteGet :one
@@ -252,7 +263,7 @@ func (q *Queries) PersonInvites(ctx context.Context, expiresAt int64) ([]PeopleI
 }
 
 const personList = `-- name: PersonList :many
-SELECT id, name, email, webauthn_id, created_at FROM people ORDER BY name COLLATE NOCASE, id
+SELECT id, name, email, webauthn_id, created_at, seen_at FROM people ORDER BY name COLLATE NOCASE, id
 `
 
 func (q *Queries) PersonList(ctx context.Context) ([]Person, error) {
@@ -270,6 +281,7 @@ func (q *Queries) PersonList(ctx context.Context) ([]Person, error) {
 			&i.Email,
 			&i.WebauthnID,
 			&i.CreatedAt,
+			&i.SeenAt,
 		); err != nil {
 			return nil, err
 		}
@@ -557,13 +569,13 @@ func (q *Queries) PersonPasskeys(ctx context.Context, person string) ([]PeoplePa
 }
 
 const personPasskeysAll = `-- name: PersonPasskeysAll :many
-SELECT person, COUNT(*) AS passkeys, CAST(MAX(last_used_at) AS INTEGER) AS last_used_at FROM people_passkeys GROUP BY person ORDER BY person
+SELECT person, COUNT(*) AS passkeys, CAST(MIN(created_at) AS INTEGER) AS since FROM people_passkeys GROUP BY person ORDER BY person
 `
 
 type PersonPasskeysAllRow struct {
-	Person     string
-	Passkeys   int64
-	LastUsedAt int64
+	Person   string
+	Passkeys int64
+	Since    int64
 }
 
 func (q *Queries) PersonPasskeysAll(ctx context.Context) ([]PersonPasskeysAllRow, error) {
@@ -575,7 +587,7 @@ func (q *Queries) PersonPasskeysAll(ctx context.Context) ([]PersonPasskeysAllRow
 	items := []PersonPasskeysAllRow{}
 	for rows.Next() {
 		var i PersonPasskeysAllRow
-		if err := rows.Scan(&i.Person, &i.Passkeys, &i.LastUsedAt); err != nil {
+		if err := rows.Scan(&i.Person, &i.Passkeys, &i.Since); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -589,14 +601,41 @@ func (q *Queries) PersonPasskeysAll(ctx context.Context) ([]PersonPasskeysAllRow
 	return items, nil
 }
 
+const personPasskeysDelete = `-- name: PersonPasskeysDelete :execrows
+DELETE FROM people_passkeys WHERE person = ?
+`
+
+func (q *Queries) PersonPasskeysDelete(ctx context.Context, person string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, personPasskeysDelete, person)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const personSeen = `-- name: PersonSeen :exec
+UPDATE people SET seen_at = ?1 WHERE id = ?2 AND seen_at < ?1
+`
+
+type PersonSeenParams struct {
+	Now int64
+	ID  string
+}
+
+func (q *Queries) PersonSeen(ctx context.Context, arg PersonSeenParams) error {
+	_, err := q.db.ExecContext(ctx, personSeen, arg.Now, arg.ID)
+	return err
+}
+
 const personSessionCreate = `-- name: PersonSessionCreate :exec
-INSERT INTO people_sessions (token_hash, person, created_at, expires_at, user_agent) VALUES (?, ?, ?, ?, ?)
+INSERT INTO people_sessions (token_hash, person, created_at, expires_at, used_at, user_agent)
+VALUES (?1, ?2, ?3, ?4, ?3, ?5)
 `
 
 type PersonSessionCreateParams struct {
 	TokenHash string
 	Person    string
-	CreatedAt int64
+	Now       int64
 	ExpiresAt int64
 	UserAgent string
 }
@@ -605,7 +644,7 @@ func (q *Queries) PersonSessionCreate(ctx context.Context, arg PersonSessionCrea
 	_, err := q.db.ExecContext(ctx, personSessionCreate,
 		arg.TokenHash,
 		arg.Person,
-		arg.CreatedAt,
+		arg.Now,
 		arg.ExpiresAt,
 		arg.UserAgent,
 	)
@@ -625,7 +664,7 @@ func (q *Queries) PersonSessionDelete(ctx context.Context, tokenHash string) (in
 }
 
 const personSessionGet = `-- name: PersonSessionGet :one
-SELECT token_hash, person, created_at, expires_at, user_agent FROM people_sessions WHERE token_hash = ?1 AND expires_at > ?2
+SELECT token_hash, person, created_at, expires_at, used_at, user_agent FROM people_sessions WHERE token_hash = ?1 AND expires_at > ?2
 `
 
 type PersonSessionGetParams struct {
@@ -641,9 +680,63 @@ func (q *Queries) PersonSessionGet(ctx context.Context, arg PersonSessionGetPara
 		&i.Person,
 		&i.CreatedAt,
 		&i.ExpiresAt,
+		&i.UsedAt,
 		&i.UserAgent,
 	)
 	return i, err
+}
+
+const personSessionUsed = `-- name: PersonSessionUsed :exec
+UPDATE people_sessions SET used_at = ?1 WHERE token_hash = ?2 AND used_at < ?1
+`
+
+type PersonSessionUsedParams struct {
+	Now       int64
+	TokenHash string
+}
+
+func (q *Queries) PersonSessionUsed(ctx context.Context, arg PersonSessionUsedParams) error {
+	_, err := q.db.ExecContext(ctx, personSessionUsed, arg.Now, arg.TokenHash)
+	return err
+}
+
+const personSessions = `-- name: PersonSessions :many
+SELECT token_hash, person, created_at, expires_at, used_at, user_agent FROM people_sessions WHERE person = ?1 AND expires_at > ?2 ORDER BY used_at DESC, created_at DESC, token_hash
+`
+
+type PersonSessionsParams struct {
+	Person string
+	Now    int64
+}
+
+func (q *Queries) PersonSessions(ctx context.Context, arg PersonSessionsParams) ([]PeopleSession, error) {
+	rows, err := q.db.QueryContext(ctx, personSessions, arg.Person, arg.Now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PeopleSession{}
+	for rows.Next() {
+		var i PeopleSession
+		if err := rows.Scan(
+			&i.TokenHash,
+			&i.Person,
+			&i.CreatedAt,
+			&i.ExpiresAt,
+			&i.UsedAt,
+			&i.UserAgent,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const personSessionsDelete = `-- name: PersonSessionsDelete :execrows
@@ -652,6 +745,23 @@ DELETE FROM people_sessions WHERE person = ?
 
 func (q *Queries) PersonSessionsDelete(ctx context.Context, person string) (int64, error) {
 	result, err := q.db.ExecContext(ctx, personSessionsDelete, person)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const personSessionsDeleteOthers = `-- name: PersonSessionsDeleteOthers :execrows
+DELETE FROM people_sessions WHERE person = ?1 AND token_hash != ?2
+`
+
+type PersonSessionsDeleteOthersParams struct {
+	Person    string
+	TokenHash string
+}
+
+func (q *Queries) PersonSessionsDeleteOthers(ctx context.Context, arg PersonSessionsDeleteOthersParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, personSessionsDeleteOthers, arg.Person, arg.TokenHash)
 	if err != nil {
 		return 0, err
 	}

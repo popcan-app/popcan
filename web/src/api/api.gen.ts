@@ -3535,7 +3535,13 @@ export type InstalledVersion = {
   versionName?: string
 }
 
-export type InvitedName = {
+export type Invited = {
+  /** They were here before and make a new passkey */
+  again: boolean
+  /** The titles of the apps they may open */
+  apps: string[]
+  /** The name of the owner, who invites */
+  host: string
   name: string
 }
 
@@ -4148,6 +4154,8 @@ export type Me = {
   email: string
   /** When the sign-in ends */
   expires: number
+  /** The name of the owner, who shares the apps */
+  host: string
   name: string
   person: string
 }
@@ -4249,6 +4257,14 @@ export type MyPasskey = {
   id: string
   lastUsed: number
   name: string
+}
+
+export type MySession = {
+  created: number
+  /** The browser that asks */
+  here: boolean
+  lastUsed: number
+  userAgent: string
 }
 
 export type NamedLease = {
@@ -4795,12 +4811,15 @@ export type Person = {
   email: string
   id: string
   invited: number
+  /** To the minute, 0 before they came */
   lastSeen: number
   /** The apps the owner gave them a sign-in of the app for */
   logins: string[]
   name: string
   /** Without one the person has not come yet */
   passkeys: number
+  /** When the oldest of their passkeys was made, 0 without one */
+  since: number
 }
 
 export type PersonCeremony = {
@@ -9336,9 +9355,9 @@ export function meInviteBegin(body: PersonInviteToken, options?: RequestOptions)
   return request<PersonCeremony>("POST", `/api/v1/me/invitation/begin`, undefined, body, options)
 }
 
-/** Whether an invitation works and for whom */
-export function meInviteCheck(body: PersonInviteToken, options?: RequestOptions): Promise<InvitedName> {
-  return request<InvitedName>("POST", `/api/v1/me/invitation/check`, undefined, body, options)
+/** Whether an invitation works, for whom and for which apps */
+export function meInviteCheck(body: PersonInviteToken, options?: RequestOptions): Promise<Invited> {
+  return request<Invited>("POST", `/api/v1/me/invitation/check`, undefined, body, options)
 }
 
 /** Keep the passkey, use the invitation up and sign in */
@@ -9356,7 +9375,7 @@ export function mePasskeysBegin(body: MePasskeysBeginRequest, options?: RequestO
   return request<PersonCeremony>("POST", `/api/v1/me/passkeys/begin`, undefined, body, options)
 }
 
-/** Remove a passkey, never the last one (members only) */
+/** Remove a passkey, never the last one, and sign out every other browser (members only) */
 export function mePasskeysDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
   return request<void>("DELETE", `/api/v1/me/passkeys/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
 }
@@ -9374,6 +9393,16 @@ export function mePasskeysList(options?: RequestOptions): Promise<MyPasskey[]> {
 /** Rename a passkey (members only) */
 export function mePasskeysRename(params: { id: string }, body: MePasskeysRenameRequest, options?: RequestOptions): Promise<void> {
   return request<void>("PATCH", `/api/v1/me/passkeys/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+}
+
+/** Sign this person out everywhere but here (members only) */
+export function meSessionsEnd(options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/me/sessions`, undefined, undefined, options)
+}
+
+/** The browsers this person is signed in with (members only) */
+export function meSessionsList(options?: RequestOptions): Promise<MySession[]> {
+  return request<MySession[]>("GET", `/api/v1/me/sessions`, undefined, undefined, options)
 }
 
 /** Start the sign-in of an invited person */
@@ -9686,7 +9715,7 @@ export function peopleInvite(body: PeopleInviteRequest, options?: RequestOptions
   return request<PersonInvitation>("POST", `/api/v1/people`, undefined, body, options)
 }
 
-/** Make a new invitation; the one before ends, passkeys stay (owner only, recent sign-in) */
+/** Make a new invitation for a lost link or passkey; the link before it, every passkey and every sign-in of the person end (owner only, recent sign-in) */
 export function peopleInviteAgain(params: { id: string }, options?: RequestOptions): Promise<PersonInvitation> {
   return request<PersonInvitation>("POST", `/api/v1/people/${encodeURIComponent(String(params.id))}/invitation`, undefined, undefined, options)
 }

@@ -13037,15 +13037,33 @@
         ],
         "type": "object"
       },
-      "InvitedName": {
+      "Invited": {
         "additionalProperties": false,
         "properties": {
+          "again": {
+            "description": "They were here before and make a new passkey",
+            "type": "boolean"
+          },
+          "apps": {
+            "description": "The titles of the apps they may open",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "host": {
+            "description": "The name of the owner, who invites",
+            "type": "string"
+          },
           "name": {
             "type": "string"
           }
         },
         "required": [
-          "name"
+          "name",
+          "host",
+          "apps",
+          "again"
         ],
         "type": "object"
       },
@@ -15324,6 +15342,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "host": {
+            "description": "The name of the owner, who shares the apps",
+            "type": "string"
+          },
           "name": {
             "type": "string"
           },
@@ -15335,6 +15357,7 @@
           "person",
           "name",
           "email",
+          "host",
           "expires"
         ],
         "type": "object"
@@ -15661,6 +15684,33 @@
           "name",
           "created",
           "lastUsed"
+        ],
+        "type": "object"
+      },
+      "MySession": {
+        "additionalProperties": false,
+        "properties": {
+          "created": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "here": {
+            "description": "The browser that asks",
+            "type": "boolean"
+          },
+          "lastUsed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "userAgent": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "userAgent",
+          "created",
+          "lastUsed",
+          "here"
         ],
         "type": "object"
       },
@@ -17685,6 +17735,7 @@
             "type": "integer"
           },
           "lastSeen": {
+            "description": "To the minute, 0 before they came",
             "format": "int64",
             "type": "integer"
           },
@@ -17702,6 +17753,11 @@
             "description": "Without one the person has not come yet",
             "format": "int64",
             "type": "integer"
+          },
+          "since": {
+            "description": "When the oldest of their passkeys was made, 0 without one",
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
@@ -17711,6 +17767,7 @@
           "created",
           "invited",
           "passkeys",
+          "since",
           "lastSeen",
           "apps",
           "logins"
@@ -45402,7 +45459,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/InvitedName"
+                  "$ref": "#/components/schemas/Invited"
                 }
               }
             },
@@ -45419,7 +45476,7 @@
             "description": "Error"
           }
         },
-        "summary": "Whether an invitation works and for whom",
+        "summary": "Whether an invitation works, for whom and for which apps",
         "tags": [
           "People"
         ]
@@ -45643,7 +45700,7 @@
             "member": []
           }
         ],
-        "summary": "Remove a passkey, never the last one (members only)",
+        "summary": "Remove a passkey, never the last one, and sign out every other browser (members only)",
         "tags": [
           "People"
         ]
@@ -45695,6 +45752,78 @@
           }
         ],
         "summary": "Rename a passkey (members only)",
+        "tags": [
+          "People"
+        ]
+      }
+    },
+    "/api/v1/me/sessions": {
+      "delete": {
+        "operationId": "me-sessions-end",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "member": []
+          }
+        ],
+        "summary": "Sign this person out everywhere but here (members only)",
+        "tags": [
+          "People"
+        ]
+      },
+      "get": {
+        "operationId": "me-sessions-list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MySession"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "member": []
+          }
+        ],
+        "summary": "The browsers this person is signed in with (members only)",
         "tags": [
           "People"
         ]
@@ -48663,7 +48792,7 @@
             "description": "Error"
           }
         },
-        "summary": "Make a new invitation; the one before ends, passkeys stay (owner only, recent sign-in)",
+        "summary": "Make a new invitation for a lost link or passkey; the link before it, every passkey and every sign-in of the person end (owner only, recent sign-in)",
         "tags": [
           "People"
         ]

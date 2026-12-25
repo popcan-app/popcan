@@ -59,7 +59,9 @@ func (f *fakeService) RenamePasskey(_ context.Context, person, id, name string) 
 	return nil
 }
 
-func (f *fakeService) DeletePasskey(context.Context, string, string) error { return people.ErrLast }
+func (f *fakeService) DeletePasskey(context.Context, string, string, string) error {
+	return people.ErrLast
+}
 
 func (f *fakeService) SignOutMe(_ context.Context, token string) error {
 	f.out = token

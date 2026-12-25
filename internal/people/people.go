@@ -1,4 +1,4 @@
-// Package people is the contract of the people the owner lets into apps of the server.
+// Package people is the people the owner lets into apps of the server.
 package people
 
 import (
@@ -29,7 +29,8 @@ type Person struct {
 	// Invited is until when an unused invitation works, 0 without one.
 	Invited  int64    `json:"invited"`
 	Passkeys int      `json:"passkeys" doc:"Without one the person has not come yet"`
-	LastSeen int64    `json:"lastSeen"`
+	Since    int64    `json:"since" doc:"When the oldest of their passkeys was made, 0 without one"`
+	LastSeen int64    `json:"lastSeen" doc:"To the minute, 0 before they came"`
 	Apps     []string `json:"apps" doc:"The apps they may open"`
 	Logins   []string `json:"logins" doc:"The apps the owner gave them a sign-in of the app for"`
 }
@@ -54,6 +55,7 @@ type Me struct {
 	Person  string `json:"person"`
 	Name    string `json:"name"`
 	Email   string `json:"email"`
+	Host    string `json:"host" doc:"The name of the owner, who shares the apps"`
 	Expires int64  `json:"expires" doc:"When the sign-in ends"`
 }
 
@@ -71,6 +73,21 @@ type MyPasskey struct {
 	Name     string `json:"name"`
 	Created  int64  `json:"created"`
 	LastUsed int64  `json:"lastUsed"`
+}
+
+type MySession struct {
+	UserAgent string `json:"userAgent"`
+	Created   int64  `json:"created"`
+	LastUsed  int64  `json:"lastUsed"`
+	Here      bool   `json:"here" doc:"The browser that asks"`
+}
+
+// Invited is what an invitation says before it is used.
+type Invited struct {
+	Name  string   `json:"name"`
+	Host  string   `json:"host" doc:"The name of the owner, who invites"`
+	Apps  []string `json:"apps" doc:"The titles of the apps they may open"`
+	Again bool     `json:"again" doc:"They were here before and make a new passkey"`
 }
 
 type PersonCeremony struct {
@@ -99,7 +116,7 @@ type Service interface {
 	List(ctx context.Context) ([]Person, error)
 	// Invite makes a person with their first invitation.
 	Invite(ctx context.Context, in PersonInput, apps []string) (PersonInvitation, error)
-	// InviteAgain ends the invitation before it.
+	// InviteAgain is for a lost link or passkey: the link before it, every passkey and every session end.
 	InviteAgain(ctx context.Context, id string) (PersonInvitation, error)
 	Update(ctx context.Context, id string, in PersonInput) (Person, error)
 	SetApps(ctx context.Context, id string, apps []string) (Person, error)
@@ -109,8 +126,7 @@ type Service interface {
 	SignOut(ctx context.Context, id string) error
 	Remove(ctx context.Context, id string) error
 
-	// CheckInvite answers the name of who is invited.
-	CheckInvite(ctx context.Context, v Visitor, token string) (string, error)
+	CheckInvite(ctx context.Context, v Visitor, token string) (Invited, error)
 	BeginInvite(ctx context.Context, v Visitor, token string) (PersonCeremony, error)
 	// FinishInvite uses the invitation up and signs in.
 	FinishInvite(ctx context.Context, v Visitor, ceremony string, response json.RawMessage) (Signed, error)
@@ -124,7 +140,10 @@ type Service interface {
 	BeginPasskey(ctx context.Context, person string, v Visitor, name string) (PersonCeremony, error)
 	FinishPasskey(ctx context.Context, person string, v Visitor, ceremony string, response json.RawMessage) error
 	RenamePasskey(ctx context.Context, person, id, name string) error
-	DeletePasskey(ctx context.Context, person, id string) error
+	// DeletePasskey ends every session of the person but the one that asks: nobody knows which one the passkey made.
+	DeletePasskey(ctx context.Context, person, token, id string) error
+	Sessions(ctx context.Context, person, token string) ([]MySession, error)
+	SignOutOthers(ctx context.Context, person, token string) error
 	SignOutMe(ctx context.Context, token string) error
 }
 

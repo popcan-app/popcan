@@ -4348,6 +4348,11 @@ These details were decided by the agent and may be revisited. Nothing of it runs
 - **The number of a placement never comes again for a name**, also after the app and its data are gone. A late order for the old app would otherwise reach the new one.
 - **Installing, changing, starting, stopping and restarting ask the owner** when an agent wants it, by the answers for all agents. Removing an app is the owner's alone.
 - **Sharing folders and connecting apps have no operations and no tables yet**, nor have moves and copies.
+- **A new link for a person ends their passkeys and sessions**, not only the link before it: the owner makes one because a phone was lost, and whoever has it would stay in. Their apps and the sign-ins of the apps stay.
+- **A member who removes a passkey is signed out everywhere else.** Nobody knows which session a passkey made, and the lost device must not stay in.
+- **A member's passkey always asks who holds it** (user verification required) and names its person itself, since there is no password beside it and the sign-in tells a stranger nothing of who has passkeys. A security key without a PIN does not do.
+- **Closing an app hides the sign-in the owner kept for it**, which comes back with the app. The entry in Stash is Popcan's own and is not in the owner's list.
+- **Adding a passkey needs no fresh sign-in of a member.** Rejected for now: asking again, as the owner is asked.
 - **Not verified**: a passkey of a member in a browser.
 
 ## 384. Every private network is the server's LAN, and the Mac's machine is apart from the Mac (2026-12-26, amends 74, 292)

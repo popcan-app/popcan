@@ -1,17 +1,22 @@
 # people
 
-The contract of the people the owner lets into apps of the server (MOD-1): `Service`, what it asks of the apps (`Apps`), and the operations `people-*` for the owner and `me-*` for these people, who are called members. The service itself is still to come. Everything is behind `serverapps.enabled`, as in `internal/serverapps`.
+The people the owner lets into apps of the server (MOD-1): `Service`, its one implementation `People`, what it asks of the apps (`Apps`), and the operations `people-*` for the owner and `me-*` for these people, who are called members. Everything is behind `serverapps.enabled`, as in `internal/serverapps`.
 
 - A member is no user of Popcan: they get a list of apps, their passkeys and nothing else. They have no password.
 - Their session is a `pcm_` token in the cookie `popcan_member` and a row of `people_sessions`. `auth.Authenticate` knows neither. Only operations marked with `api.Members` ask `Service.Member`, and `TestAMemberReachesOnlyWhatIsListed` in `internal/app` compares them with a list written by hand.
 - When a browser has both cookies, the owner's counts. `me-*` answers the owner 403 with the code `owner`.
 - They sign in with ceremonies of their own (`me-sign-in-*`), not through the owner's.
 
-What the service must do:
+What it guarantees:
 
-- Tokens of sessions and invitations are stored as hashes (`auth.HashToken`). An invitation works once and until it ends; a new one ends the one before.
-- An unknown, used or ended invitation is `auth.ErrBadToken`, `auth.ErrLinkUsed` or `auth.ErrLinkExpired`, a refused passkey `auth.ErrPasskeyRefused`, an old ceremony `auth.ErrCeremony`. `api.Err` gives them their codes.
-- Ceremonies are counted and limited for each visitor, as in `internal/auth`.
-- `SetApps`, `SignOut` and `Remove` hold at once, also for connections that are open. `Remove` and `DeleteLogin` delete the password in Stash before the row, which the database insists on.
-- The last passkey of a member is not deleted by themselves (`ErrLast`).
-- `Login` answers only the login of the person who asks.
+- Tokens of sessions and invitations are stored as hashes. An invitation works once, for seven days. `InviteAgain` is for a lost link or a lost passkey: the link before it, every passkey and every session of the person end, their apps and logins stay.
+- An unknown, used or ended invitation is `auth.ErrBadToken`, `auth.ErrLinkUsed` or `auth.ErrLinkExpired`, a passkey that was not accepted at the sign-in `auth.ErrPasskeyRefused`, one that was not made `auth.ErrPasskey`, an old ceremony `auth.ErrCeremony`.
+- A ceremony serves the one thing and the one person it was begun for, once. Members' ceremonies are counted apart from the owner's.
+- A passkey must ask who holds it and name its person. The sign-in names nobody's passkeys.
+- `SetApps`, `SignOut`, `InviteAgain`, `Remove`, `DeletePasskey`, `SignOutOthers` and `SignOutMe` hold for the next request. Then `Deps.Ended` is told, which has to look at every connection that is still open; door sessions are gone with the session already. One lock keeps a passkey or a session that was on its way from landing afterwards.
+- `Remove` closes everything first and then deletes the passwords in Stash, so a Stash that fails leaves somebody who cannot come in and whom the owner can remove again.
+- The last passkey of a member is not deleted by themselves (`ErrLast`). Removing another one signs out every other browser.
+- `Login` answers the login of the person who asks, for an app that is open to them now. Every look is in the history of the entry.
+- `LastSeen` is exact to a minute. Nothing here knows which app somebody opened.
+
+`peopletest` has a passkey in software and a fake of `Apps`.

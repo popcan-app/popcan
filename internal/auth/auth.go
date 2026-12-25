@@ -52,6 +52,7 @@ const (
 	SetupPrefix   = "pcu_"
 	// MemberPrefix starts the session of a person the owner invited. Authenticate knows no such prefix.
 	MemberPrefix = "pcm_"
+	InvitePrefix = "pci_"
 
 	// KindMember is a Principal with a Person. Only api.Members lets one in.
 	KindMember = "member"
@@ -61,10 +62,8 @@ const (
 	ExtendWindow = 15 * time.Minute
 	extendStep   = time.Hour
 	extendCap    = 24 * time.Hour
-	ceremonyTTL  = 5 * time.Minute
 	// linkMemory is how long a used or expired link can still be told from an unknown one.
 	linkMemory   = 30 * 24 * time.Hour
-	maxCeremony  = 1024
 	maxTokenName = 80
 
 	maxPasskeyName = 80
@@ -147,21 +146,13 @@ type Service struct {
 	// changing keeps a sign-in or a change that checked an old password from landing after a new one was set.
 	changing sync.Mutex
 
-	mu       sync.Mutex
-	ceremony map[string]ceremony
+	ceremonies Ceremonies
 
 	ended func(ctx context.Context)
 }
 
-type ceremony struct {
-	data    webauthn.SessionData
-	expires time.Time
-	name    string
-	visitor string
-}
-
 func New(q *db.Queries, now func() time.Time) *Service {
-	return &Service{q: q, now: now, ceremony: map[string]ceremony{}, hashing: make(chan struct{}, maxHashing), hash: HashPassword, check: CheckPassword}
+	return &Service{q: q, now: now, ceremonies: Ceremonies{Now: now}, hashing: make(chan struct{}, maxHashing), hash: HashPassword, check: CheckPassword}
 }
 
 func (s *Service) SetPolicy(p Policy) { s.policy = p }
@@ -580,55 +571,9 @@ func (s *Service) loadOwner(ctx context.Context) (owner, []db.Passkey, error) {
 	return u, pks, nil
 }
 
-func wa(rp RP) (*webauthn.WebAuthn, error) {
+// WebAuthn is the relying party of whoever signs in here, the owner and members alike.
+func WebAuthn(rp RP) (*webauthn.WebAuthn, error) {
 	return webauthn.New(&webauthn.Config{RPID: rp.ID, RPDisplayName: "Popcan", RPOrigins: []string{rp.Origin}})
-}
-
-func (s *Service) putCeremony(data webauthn.SessionData, name, visitor string) (string, error) {
-	id, err := NewToken("")
-	if err != nil {
-		return "", err
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	now := s.now()
-	for k, c := range s.ceremony {
-		if c.expires.Before(now) {
-			delete(s.ceremony, k)
-		}
-	}
-	if len(s.ceremony) >= maxCeremony {
-		s.dropCeremony()
-	}
-	s.ceremony[id] = ceremony{data: data, expires: now.Add(ceremonyTTL), name: name, visitor: visitor}
-	return id, nil
-}
-
-// dropCeremony makes room by ending the oldest ceremony of whoever has the most open.
-func (s *Service) dropCeremony() {
-	open := map[string]int{}
-	for _, c := range s.ceremony {
-		open[c.visitor]++
-	}
-	oldest := ""
-	for id, c := range s.ceremony {
-		o, found := s.ceremony[oldest]
-		if n, most := open[c.visitor], open[o.visitor]; !found || n > most || n == most && c.expires.Before(o.expires) {
-			oldest = id
-		}
-	}
-	delete(s.ceremony, oldest)
-}
-
-func (s *Service) takeCeremony(id string) (ceremony, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	c, ok := s.ceremony[id]
-	delete(s.ceremony, id)
-	if !ok || c.expires.Before(s.now()) {
-		return ceremony{}, false
-	}
-	return c, true
 }
 
 func (s *Service) BeginPasskeyRegistration(ctx context.Context, rp RP, name string) (json.RawMessage, string, error) {
@@ -636,7 +581,7 @@ func (s *Service) BeginPasskeyRegistration(ctx context.Context, rp RP, name stri
 	if err != nil {
 		return nil, "", err
 	}
-	w, err := wa(rp)
+	w, err := WebAuthn(rp)
 	if err != nil {
 		return nil, "", ErrPasskey
 	}
@@ -648,7 +593,7 @@ func (s *Service) BeginPasskeyRegistration(ctx context.Context, rp RP, name stri
 	if err != nil {
 		return nil, "", ErrPasskey
 	}
-	id, err := s.putCeremony(*data, name, "owner")
+	id, err := s.ceremonies.Put(Ceremony{Data: *data, Name: name, Visitor: "owner"})
 	if err != nil {
 		return nil, "", err
 	}
@@ -657,11 +602,11 @@ func (s *Service) BeginPasskeyRegistration(ctx context.Context, rp RP, name stri
 }
 
 func (s *Service) FinishPasskeyRegistration(ctx context.Context, rp RP, ceremonyID string, response []byte) error {
-	c, ok := s.takeCeremony(ceremonyID)
+	c, ok := s.ceremonies.Take(ceremonyID)
 	if !ok {
 		return ErrBadToken
 	}
-	w, err := wa(rp)
+	w, err := WebAuthn(rp)
 	if err != nil {
 		return ErrPasskey
 	}
@@ -673,12 +618,12 @@ func (s *Service) FinishPasskeyRegistration(ctx context.Context, rp RP, ceremony
 	if err != nil {
 		return ErrPasskey
 	}
-	cred, err := w.CreateCredential(u, c.data, parsed)
+	cred, err := w.CreateCredential(u, c.Data, parsed)
 	if err != nil {
 		return ErrPasskey
 	}
 	b, _ := json.Marshal(cred)
-	name := textcap.Line(strings.TrimSpace(c.name), maxPasskeyName)
+	name := textcap.Line(strings.TrimSpace(c.Name), maxPasskeyName)
 	if name == "" {
 		name = "Passkey"
 	}
@@ -694,7 +639,7 @@ func (s *Service) BeginPasskeyLogin(ctx context.Context, rp RP, visitor string) 
 	if len(u.creds) == 0 {
 		return nil, "", ErrBadCredentials
 	}
-	w, err := wa(rp)
+	w, err := WebAuthn(rp)
 	if err != nil {
 		return nil, "", ErrPasskey
 	}
@@ -702,7 +647,7 @@ func (s *Service) BeginPasskeyLogin(ctx context.Context, rp RP, visitor string) 
 	if err != nil {
 		return nil, "", ErrPasskey
 	}
-	id, err := s.putCeremony(*data, "", visitor)
+	id, err := s.ceremonies.Put(Ceremony{Data: *data, Visitor: visitor})
 	if err != nil {
 		return nil, "", err
 	}
@@ -711,11 +656,11 @@ func (s *Service) BeginPasskeyLogin(ctx context.Context, rp RP, visitor string) 
 }
 
 func (s *Service) FinishPasskeyLogin(ctx context.Context, rp RP, ceremonyID string, response []byte, ua string) (string, error) {
-	c, ok := s.takeCeremony(ceremonyID)
+	c, ok := s.ceremonies.Take(ceremonyID)
 	if !ok {
 		return "", ErrCeremony
 	}
-	w, err := wa(rp)
+	w, err := WebAuthn(rp)
 	if err != nil {
 		return "", ErrPasskey
 	}
@@ -727,7 +672,7 @@ func (s *Service) FinishPasskeyLogin(ctx context.Context, rp RP, ceremonyID stri
 	if err != nil {
 		return "", ErrPasskeyRefused
 	}
-	cred, err := w.ValidateLogin(u, c.data, parsed)
+	cred, err := w.ValidateLogin(u, c.Data, parsed)
 	if err != nil {
 		return "", ErrPasskeyRefused
 	}

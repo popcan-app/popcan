@@ -58,7 +58,7 @@ func TestAPersonReachesOnlyTheirOwnPasskeys(t *testing.T) {
 	if n(q.PersonPasskeyUsed(ctx, db.PersonPasskeyUsedParams{Credential: "{}", LastUsedAt: 7, ID: "k", Person: "anna"})) != 1 {
 		t.Fatal("not used")
 	}
-	if all := must[[]db.PersonPasskeysAllRow](t)(q.PersonPasskeysAll(ctx)); len(all) != 1 || all[0] != (db.PersonPasskeysAllRow{Person: "anna", Passkeys: 1, LastUsedAt: 7}) {
+	if all := must[[]db.PersonPasskeysAllRow](t)(q.PersonPasskeysAll(ctx)); len(all) != 1 || all[0] != (db.PersonPasskeysAllRow{Person: "anna", Passkeys: 1, Since: 1}) {
 		t.Fatalf("%+v", all)
 	}
 	if p := must[db.Person](t)(q.PersonByHandle(ctx, []byte("ben"))); p.ID != "ben" {
@@ -73,7 +73,7 @@ func TestTheDoorIsOpenOnlyAsLongAsTheSignInAndTheRight(t *testing.T) {
 	serverApp(t, q, "photos")
 	person(t, q, "anna")
 	did(t, q.CreateSession(ctx, db.CreateSessionParams{TokenHash: "so", CreatedAt: 1, ExpiresAt: 100}))
-	did(t, q.PersonSessionCreate(ctx, db.PersonSessionCreateParams{TokenHash: "sm", Person: "anna", CreatedAt: 1, ExpiresAt: 100}))
+	did(t, q.PersonSessionCreate(ctx, db.PersonSessionCreateParams{TokenHash: "sm", Person: "anna", Now: 1, ExpiresAt: 100}))
 	did(t, q.PersonAppPut(ctx, db.PersonAppPutParams{Person: "anna", App: "notes"}))
 	did(t, q.PersonAppPut(ctx, db.PersonAppPutParams{Person: "anna", App: "notes"}))
 	member := func(session, app string, now int64) bool {
@@ -115,7 +115,7 @@ func TestWhatGoesWithAPersonAndAnApp(t *testing.T) {
 	serverApp(t, q, "notes")
 	person(t, q, "anna")
 	did(t, q.PersonAppPut(ctx, db.PersonAppPutParams{Person: "anna", App: "notes"}))
-	did(t, q.PersonSessionCreate(ctx, db.PersonSessionCreateParams{TokenHash: "sm", Person: "anna", CreatedAt: 1, ExpiresAt: 100}))
+	did(t, q.PersonSessionCreate(ctx, db.PersonSessionCreateParams{TokenHash: "sm", Person: "anna", Now: 1, ExpiresAt: 100}))
 	if apps := must[[]db.ServerApp](t)(q.PersonApps(ctx, "anna")); len(apps) != 1 || apps[0].ID != "notes" {
 		t.Fatalf("%+v", apps)
 	}

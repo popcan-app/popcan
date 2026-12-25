@@ -11,6 +11,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/auth"
+	"github.com/popcan-app/popcan/internal/secrets"
 )
 
 func errHTTP(err error) error {
@@ -25,6 +26,9 @@ func errHTTP(err error) error {
 		return api.Coded(http.StatusConflict, "limit", "there are too many")
 	case errors.Is(err, ErrLast):
 		return api.Coded(http.StatusConflict, "last", "this is the only passkey; without it there is no way back in")
+	}
+	if errors.Is(err, secrets.ErrUnavailable) {
+		return huma.Error503ServiceUnavailable("Stash does not answer")
 	}
 	return api.Err(err)
 }
@@ -132,7 +136,7 @@ func owners(s *api.Server, svc Service, op maker, recent func(context.Context) e
 			}
 			return answer(svc.Invite(ctx, in.Body.PersonInput, in.Body.Apps))
 		})
-	api.Register(s, op("people-invite-again", http.MethodPost, "/people/{id}/invitation", "Make a new invitation; the one before ends, passkeys stay (owner only, recent sign-in)"),
+	api.Register(s, op("people-invite-again", http.MethodPost, "/people/{id}/invitation", "Make a new invitation for a lost link or passkey; the link before it, every passkey and every sign-in of the person end (owner only, recent sign-in)"),
 		func(ctx context.Context, in *PersonPath) (*body[PersonInvitation], error) {
 			if err := recent(ctx); err != nil {
 				return nil, err
@@ -184,10 +188,9 @@ func visitors(s *api.Server, svc Service, op maker) {
 	open := func(id, path, summary string) huma.Operation {
 		return api.Public(op(id, http.MethodPost, path, summary))
 	}
-	api.Register(s, open("me-invite-check", "/me/invitation/check", "Whether an invitation works and for whom"),
-		func(ctx context.Context, in *tokenIn) (*body[InvitedName], error) {
-			name, err := svc.CheckInvite(ctx, visitorOf(ctx), in.Body.Token)
-			return answer(InvitedName{Name: name}, err)
+	api.Register(s, open("me-invite-check", "/me/invitation/check", "Whether an invitation works, for whom and for which apps"),
+		func(ctx context.Context, in *tokenIn) (*body[Invited], error) {
+			return answer(svc.CheckInvite(ctx, visitorOf(ctx), in.Body.Token))
 		})
 	api.Register(s, open("me-invite-begin", "/me/invitation/begin", "Start making the first passkey of an invited person"),
 		func(ctx context.Context, in *tokenIn) (*body[PersonCeremony], error) {
@@ -283,13 +286,29 @@ func members(s *api.Server, svc Service, op maker) {
 			}
 			return done(svc.RenamePasskey(ctx, who, in.ID, in.Body.Name))
 		})
-	api.Register(s, mine("me-passkeys-delete", http.MethodDelete, "/passkeys/{id}", "Remove a passkey, never the last one (members only)"),
+	api.Register(s, mine("me-passkeys-delete", http.MethodDelete, "/passkeys/{id}", "Remove a passkey, never the last one, and sign out every other browser (members only)"),
 		func(ctx context.Context, in *PasskeyPath) (*none, error) {
-			who, _, err := memberOf(ctx)
+			who, token, err := memberOf(ctx)
 			if err != nil {
 				return nil, err
 			}
-			return done(svc.DeletePasskey(ctx, who, in.ID))
+			return done(svc.DeletePasskey(ctx, who, token, in.ID))
+		})
+	api.Register(s, mine("me-sessions-list", http.MethodGet, "/sessions", "The browsers this person is signed in with (members only)"),
+		func(ctx context.Context, _ *none) (*body[[]MySession], error) {
+			who, token, err := memberOf(ctx)
+			if err != nil {
+				return nil, err
+			}
+			return answer(svc.Sessions(ctx, who, token))
+		})
+	api.Register(s, mine("me-sessions-end", http.MethodDelete, "/sessions", "Sign this person out everywhere but here (members only)"),
+		func(ctx context.Context, _ *none) (*none, error) {
+			who, token, err := memberOf(ctx)
+			if err != nil {
+				return nil, err
+			}
+			return done(svc.SignOutOthers(ctx, who, token))
 		})
 	api.Register(s, mine("me-sign-out", http.MethodDelete, "", "Sign this person out here (members only)"),
 		func(ctx context.Context, _ *none) (*signedOut, error) {
@@ -304,8 +323,4 @@ func members(s *api.Server, svc Service, op maker) {
 			out.Body.OK = true
 			return out, nil
 		})
-}
-
-type InvitedName struct {
-	Name string `json:"name"`
 }

@@ -215,8 +215,8 @@ func TestAFloodOfPasskeySignInsKeepsTheOwnersOwn(t *testing.T) {
 			t.Fatal("no ceremony")
 		}
 	}
-	if len(s.ceremony) > maxCeremony {
-		t.Fatalf("%d ceremonies", len(s.ceremony))
+	if len(s.ceremonies.open) > maxCeremony {
+		t.Fatalf("%d ceremonies", len(s.ceremonies.open))
 	}
 	if _, err := s.FinishPasskeyLogin(ctx, panel, id, key.sign(t, opts), ""); err != nil {
 		t.Fatalf("the owner's sign-in was pushed out: %v", err)

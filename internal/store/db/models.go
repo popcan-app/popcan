@@ -1068,6 +1068,7 @@ type PeopleSession struct {
 	Person    string
 	CreatedAt int64
 	ExpiresAt int64
+	UsedAt    int64
 	UserAgent string
 }
 
@@ -1077,6 +1078,7 @@ type Person struct {
 	Email      string
 	WebauthnID []byte
 	CreatedAt  int64
+	SeenAt     int64
 }
 
 type PhoneCalendar struct {
