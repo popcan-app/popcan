@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/netip"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -487,11 +488,12 @@ func (t *trunk) dial(ctx context.Context, r voice.DialRequest) (*leg, error) {
 	if user == "" {
 		user = t.acc.Username
 	}
+	to := t.aor(strings.ReplaceAll(r.To, "#", "%23"))
 	l, _, err := t.p.invite(ctx, target{
 		route:  rt,
-		ruri:   t.aor(r.To),
+		ruri:   to,
 		from:   t.aor(from),
-		to:     t.aor(r.To),
+		to:     to,
 		auth:   &sipgo.DigestAuth{Username: user, Password: t.acc.Password},
 		secure: t.acc.Secure,
 		peer:   peer,

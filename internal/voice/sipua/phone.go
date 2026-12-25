@@ -140,7 +140,7 @@ func (p *Phone) Registrations() []voice.Registration {
 }
 
 func (p *Phone) Dial(ctx context.Context, r voice.DialRequest) (voice.Leg, error) {
-	if !voice.ValidToken(r.To, maxNumber) || (r.From != "" && !voice.ValidToken(r.From, maxNumber)) {
+	if !voice.ValidToken(strings.ReplaceAll(r.To, "#", "*"), maxNumber) || (r.From != "" && !voice.ValidToken(r.From, maxNumber)) {
 		return nil, voice.ErrInvalid
 	}
 	p.mu.Lock()

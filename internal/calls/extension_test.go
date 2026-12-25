@@ -53,7 +53,12 @@ func TestAnExtensionDialsWhatWasTyped(t *testing.T) {
 		{"*31#112", "", wire.CodeEmergency, ""},
 		{"+49 112", "", wire.CodeEmergency, ""},
 		{"0044 999", "", wire.CodeEmergency, ""},
-		{"*21#", "", wire.CodeInvalid, ""},
+		{"*21#", "*21#", "", ""},
+		{"#31#1002", "#31#1002", "", ""},
+		{"*21*1002#", "*21*1002#", "", ""},
+		{"*21*00499001234567#", "*21*00499001234567#", wire.CodeConfirm, wire.ConfirmPremium},
+		{"*21*112#", "", wire.CodeEmergency, ""},
+		{"#", "", wire.CodeInvalid, ""},
 		{"alice", "", wire.CodeInvalid, ""},
 		{"12345678901234567890", "", wire.CodeInvalid, ""},
 	} {

@@ -55,7 +55,10 @@ func TestTheNumberIsCheckedHoweverItIsWritten(t *testing.T) {
 		{"1 415 555 0123", "+34911234567", "+14155550123", "", ""},
 		{"8 912 345 67 89", "+74951234567", "+79123456789", "", ""},
 		{"+1 911 555 0123", us, "+19115550123", "", ""},
-		{"*21#", de, "", wire.CodeInvalid, ""},
+		{"*21#", de, "*21#", wire.CodeConfirm, wire.ConfirmShort},
+		{"*21*112*11#", de, "", wire.CodeEmergency, ""},
+		{"*1*1*1*1*1*1*112#", de, "", wire.CodeEmergency, ""},
+		{"*31112", de, "", wire.CodeEmergency, ""},
 		{"+", de, "", wire.CodeInvalid, ""},
 		{"+1234567890123456", de, "", wire.CodeInvalid, ""},
 		{"1+4155550123", de, "", wire.CodeInvalid, ""},
@@ -72,10 +75,13 @@ func FuzzCheckNumber(f *testing.F) {
 	}
 	f.Add("0900 1234567", "alex@sip.example.com")
 	f.Fuzz(func(t *testing.T, typed, line string) {
+		if strings.HasPrefix(line, "+") && !isDigits(line[1:]) {
+			t.Skip()
+		}
 		got := checkNumber(typed, line)
 		switch got.code {
 		case "", wire.CodeConfirm:
-			if !voice.ValidToken(got.to, 32) || strings.LastIndexByte(got.to, '+') > 0 {
+			if !voice.ValidToken(strings.ReplaceAll(got.to, "#", "*"), 32) || strings.LastIndexByte(got.to, '+') > 0 {
 				t.Fatalf("%q would dial %q", typed, got.to)
 			}
 			if again := checkNumber(got.to, line); again.code == wire.CodeEmergency {

@@ -94,13 +94,13 @@ func checkNumber(typed, line string) checkedNumber {
 		return checkedNumber{code: wire.CodeEmergency}
 	}
 	digits := len(strings.Trim(n, "+*#"))
-	if digits == 0 || strings.LastIndexByte(n, '+') > 0 || strings.ContainsRune(n, '#') {
+	if digits == 0 || strings.LastIndexByte(n, '+') > 0 {
 		return checkedNumber{code: wire.CodeInvalid}
 	}
 	if extension(line) {
 		return extensionNumber(n, digits)
 	}
-	if strings.ContainsRune(n, '*') || digits <= 6 {
+	if strings.ContainsAny(n, "*#") || digits <= 6 {
 		if len(n) > maxNumberDigits+4 {
 			return checkedNumber{code: wire.CodeInvalid}
 		}
@@ -121,16 +121,28 @@ func extensionNumber(n string, digits int) checkedNumber {
 	if len(n) > maxNumberDigits+4 {
 		return checkedNumber{code: wire.CodeInvalid}
 	}
-	if strings.ContainsRune(n, '*') || digits <= 6 || digits < 10 && n[0] != '+' && n[0] != '0' {
+	if digits <= 6 {
 		return checkedNumber{to: n}
 	}
-	full := strings.TrimPrefix(n, "+")
-	for _, p := range []string{"00", "011"} {
-		if r, ok := strings.CutPrefix(n, p); ok {
-			full = r
+	for _, part := range codeParts(n) {
+		if len(part) < 10 && part[0] != '+' && part[0] != '0' {
+			continue
+		}
+		full := strings.TrimPrefix(part, "+")
+		for _, p := range []string{"00", "011"} {
+			if r, ok := strings.CutPrefix(part, p); ok {
+				full = r
+			}
+		}
+		if reason := costOf(full); reason != "" {
+			return ask(n, reason)
 		}
 	}
-	return ask(n, costOf(full))
+	return checkedNumber{to: n}
+}
+
+func codeParts(n string) []string {
+	return strings.FieldsFunc(n, func(r rune) bool { return r == '*' || r == '#' })
 }
 
 func ask(to string, reason wire.ConfirmReason) checkedNumber {
@@ -158,16 +170,15 @@ func isEmergency(n string, depth int, own bool) bool {
 			rest = append(rest, r)
 		}
 	}
-	if bare[0] == '*' || bare[0] == '#' {
-		for i := 1; i < len(bare) && i <= 5; i++ {
-			if bare[i] == '+' || i > 2 {
-				rest = append(rest, bare[i:])
-			}
-			if bare[i] == '*' || bare[i] == '#' {
-				rest = append(rest, bare[i+1:])
+	if parts := codeParts(bare); strings.ContainsAny(bare, "*#") {
+		rest = parts
+		if first := parts[0]; bare[0] == '*' || bare[0] == '#' {
+			for i := 1; i < len(first) && i <= 4; i++ {
+				if first[i] == '+' || i > 1 {
+					rest = append(rest, first[i:])
+				}
 			}
 		}
-		rest = append(rest, bare[1:])
 	}
 	for _, p := range []string{"0", "141", "1470", "1831", "1832"} {
 		cut(p)

@@ -423,7 +423,7 @@ func TestDialRefusals(t *testing.T) {
 		{tr.Line, "+1 900 555 0100", wire.ConfirmShort, wire.Error{Code: wire.CodeConfirm, Reason: wire.ConfirmPremium}},
 		{own.Line, "112", "", wire.Error{Code: wire.CodeEmergency}},
 		{e.smsLine(t), "+1 415 555 0123", "", wire.Error{Code: wire.CodeNoVoice}},
-		{tr.Line, "*21#", "", wire.Error{Code: wire.CodeInvalid}},
+		{tr.Line, "*21#", "", wire.Error{Code: wire.CodeConfirm, Reason: wire.ConfirmShort}},
 	} {
 		c.want.Req = int64(i + 1)
 		d.send(wire.Dial{Req: c.want.Req, Key: "Zt6bNq0wXs2vKy9p", Line: c.line, To: c.to, SDP: offer, Confirmed: c.sure})
