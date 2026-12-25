@@ -3541,6 +3541,54 @@ export type MessageKey =
   | "pages.pressed.lost"
   | "pages.pressed.started"
   | "pages.pressed.waiting"
+  | "pages.shared.changed"
+  | "pages.shared.done.close"
+  | "pages.shared.done.link"
+  | "pages.shared.done.title"
+  | "pages.shared.form.create"
+  | "pages.shared.form.days"
+  | "pages.shared.form.forever"
+  | "pages.shared.form.kind"
+  | "pages.shared.form.life"
+  | "pages.shared.form.path"
+  | "pages.shared.form.pathHint"
+  | "pages.shared.form.pathTaken"
+  | "pages.shared.link.copy"
+  | "pages.shared.link.end"
+  | "pages.shared.link.endAsk"
+  | "pages.shared.link.ended"
+  | "pages.shared.link.endless"
+  | "pages.shared.link.ends"
+  | "pages.shared.link.once"
+  | "pages.shared.link.readable"
+  | "pages.shared.link.readableHint"
+  | "pages.shared.link.secret"
+  | "pages.shared.link.secretHint"
+  | "pages.shared.moved"
+  | "pages.shared.newLink"
+  | "pages.shared.noAddress"
+  | "pages.shared.preview"
+  | "pages.shared.previewBlocked"
+  | "pages.shared.publish"
+  | "pages.shared.publishAgain"
+  | "pages.shared.state.noLink"
+  | "pages.shared.state.private"
+  | "pages.shared.state.public"
+  | "pages.shared.stop"
+  | "pages.shared.stopAsk"
+  | "pages.shared.subtitle"
+  | "pages.shared.title"
+  | "pages.shared.toSettings"
+  | "pages.shared.warning.about"
+  | "pages.shared.warning.accept"
+  | "pages.shared.warning.again"
+  | "pages.shared.warning.both"
+  | "pages.shared.warning.code"
+  | "pages.shared.warning.functions"
+  | "pages.shared.warning.risk"
+  | "pages.shared.warning.server"
+  | "pages.shared.warning.title"
+  | "pages.shared.warning.version"
   | "pages.status"
   | "pages.subtitle"
   | "pages.table.label"
@@ -7754,6 +7802,14 @@ export interface MessageArgs {
   "pages.press.stale": { name: string | number }
   "pages.pressed.done": { time: string | number }
   "pages.pressed.failed": { time: string | number }
+  "pages.shared.changed": { time: string | number }
+  "pages.shared.form.days": { count: number }
+  "pages.shared.link.ends": { time: string | number }
+  "pages.shared.stopAsk": { title: string | number }
+  "pages.shared.warning.about": { title: string | number }
+  "pages.shared.warning.again": { title: string | number }
+  "pages.shared.warning.both": { count: number }
+  "pages.shared.warning.functions": { count: number }
   "pages.status": { count: number }
   "settings.access.autonomous.switchLabel": { name: string | number }
   "settings.access.cards.switchLabel": { name: string | number }

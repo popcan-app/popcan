@@ -48,6 +48,7 @@ import { chatPath } from "./agent-model"
 import { agentPath, openedPage, skillPath, type TapNotice, type WidgetTarget } from "./home-model"
 import { PageBlocks, type PageScope } from "./page-blocks"
 import { MAX_QUESTION, livePicks, pageNotice, pagePath, took, type Picked, type Picks } from "./pages-model"
+import { SharedPagesSection } from "./shared-pages"
 
 const SEND_MS = 20_000
 const CAPTURE_MS = 60_000
@@ -123,6 +124,7 @@ function PageList() {
           </ul>
         )}
       </div>
+      <SharedPagesSection />
     </PageShell>
   )
 }
