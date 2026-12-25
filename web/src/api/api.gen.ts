@@ -827,6 +827,8 @@ export type BackupItem = {
   size: number
   status: "running" | "done" | "failed" | "deleting"
   trigger: "manual" | "before-update" | "weekly" | "before-restore"
+  /** Files that could not be read and are missing in it */
+  unread?: number
 }
 
 export type BackupKeep = {
@@ -991,9 +993,11 @@ export type BackupRestore = {
   copy?: string
   /** Why there is no such backup */
   copySkipped?: "away" | "slow" | "address" | "protocol" | "certificate" | "host-key" | "sign-in" | "no-sftp" | "refused" | "no-space" | "key" | "begun" | "taken" | "damaged" | "gone" | "engine" | "places" | "interrupted" | "too-large" | "older" | "newer" | "failed"
-  /** interrupted: Popcan ended meanwhile, or the phone's data is not whole and it stays off until a backup is back */
+  /** interrupted: Popcan ended meanwhile or gave up after several tries */
   error?: "away" | "slow" | "address" | "protocol" | "certificate" | "host-key" | "sign-in" | "no-sftp" | "refused" | "no-space" | "key" | "begun" | "taken" | "damaged" | "gone" | "engine" | "places" | "interrupted" | "too-large" | "older" | "newer" | "failed"
   finished?: number
+  /** The phone's data is not whole, so it stays off until a backup is back */
+  half?: boolean
   id: string
 }
 

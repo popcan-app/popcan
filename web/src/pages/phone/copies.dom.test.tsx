@@ -210,3 +210,22 @@ test("room for a backup but not for a copy of the phone says only that", async (
   open(<SpacePage {...props} />)
   await shows(t("apps.phone.space.lowCopyOnly", { total: "100 B", needed: "50 B" }))
 })
+
+test("a phone that is not whole says that it stays off, also after the page was read", async () => {
+  st = { ...st, lastRestore: { id: "ph_1", finished: 9, error: "failed", half: true } }
+  localStorage.clear()
+  open(<CopiesPage {...props} />)
+  await shows(t("apps.phone.copies.restoreCutText"))
+  expect(document.body.textContent).not.toContain(t("apps.phone.copies.restoreFailedText"))
+})
+
+test("a copy says what is missing in it, and one that is damaged is not brought back", async () => {
+  phone = [item({ id: "ph_1", unread: 2, places: [{ place: "here", state: "damaged" }] })]
+  open(<CopiesPage {...props} />)
+  await shows(t("backups.own.unread", { count: 2 }))
+  await shows(t("backups.spot.damaged"))
+  const back = [...document.querySelectorAll<HTMLButtonElement>("button")].find((b) =>
+    named(b).startsWith(t("apps.phone.copies.restoreOf", { when: "" }).trim()),
+  )
+  expect(back?.disabled).toBe(true)
+})

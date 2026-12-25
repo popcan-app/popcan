@@ -3039,6 +3039,11 @@
               "before-restore"
             ],
             "type": "string"
+          },
+          "unread": {
+            "description": "Files that could not be read and are missing in it",
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
@@ -3681,7 +3686,7 @@
             "type": "string"
           },
           "error": {
-            "description": "interrupted: Popcan ended meanwhile, or the phone's data is not whole and it stays off until a backup is back",
+            "description": "interrupted: Popcan ended meanwhile or gave up after several tries",
             "enum": [
               "away",
               "slow",
@@ -3711,6 +3716,10 @@
           "finished": {
             "format": "int64",
             "type": "integer"
+          },
+          "half": {
+            "description": "The phone's data is not whole, so it stays off until a backup is back",
+            "type": "boolean"
           },
           "id": {
             "type": "string"

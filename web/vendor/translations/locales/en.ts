@@ -1132,7 +1132,7 @@ const messages: Messages = {
   "apps.phone.copies.deleteText": "The copy made {time} is gone for good. The phone itself does not change.",
   "apps.phone.copies.deleteTitle": "Delete this copy?",
   "apps.phone.copies.done": "The phone is back to that copy",
-  "apps.phone.copies.doneNoCopy": "There was no room for a copy of the phone as it was before.",
+  "apps.phone.copies.doneNoCopy": "There is no copy of the phone as it was before: there was no room for it, or it could not be made.",
   "apps.phone.copies.doneText": "It is starting now. Some apps may ask you to sign in again.",
   "apps.phone.copies.due": "The next one is due from {date}.",
   "apps.phone.copies.empty": "No copies yet",

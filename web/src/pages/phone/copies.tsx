@@ -47,6 +47,8 @@ function whyText(b: BackupItem, apps: readonly AppRow[]): string {
   return t("apps.phone.copies.why.app", { app: row ? nameOf(row) : why.app })
 }
 
+const isWhole = (b: BackupItem) => b.places.some((p) => p.state === "done" || p.state === "kept")
+
 function skippedText(code: string | undefined): string {
   const known = code !== undefined && Object.hasOwn(SKIPPED, code) ? SKIPPED[code as keyof typeof SKIPPED] : "other"
   return t(`apps.phone.copies.skipped.${known}`)
@@ -100,14 +102,12 @@ function CopiesHero({
       )
     case "restoreFailed":
       return (
-        <Hero title={t("apps.phone.copies.restoreFailed")} status="error" actions={done}>
-          <p>
-            {t(
-              st.lastRestore?.error === "interrupted"
-                ? "apps.phone.copies.restoreCutText"
-                : "apps.phone.copies.restoreFailedText",
-            )}
-          </p>
+        <Hero
+          title={t("apps.phone.copies.restoreFailed")}
+          status="error"
+          actions={st.lastRestore?.half ? undefined : done}
+        >
+          <p>{t(st.lastRestore?.half ? "apps.phone.copies.restoreCutText" : "apps.phone.copies.restoreFailedText")}</p>
         </Hero>
       )
     case "noRoom":
@@ -290,12 +290,20 @@ export function CopiesPage({ device, overview, reload }: PhoneProps) {
                   <Row
                     key={b.id}
                     label={when}
-                    hint={[whyText(b, overview.apps), b.size > 0 && bytes(b.size), b.pinned && t("backups.list.kept")]
-                      .filter(Boolean)
-                      .join(" · ")}
+                    hint={
+                      <>
+                        {[whyText(b, overview.apps), b.size > 0 && bytes(b.size), b.pinned && t("backups.list.kept")]
+                          .filter(Boolean)
+                          .join(" · ")}
+                        {isWhole(b) ? null : <span className="block text-warn">{t("backups.spot.damaged")}</span>}
+                        {b.unread ? (
+                          <span className="block text-warn">{t("backups.own.unread", { count: b.unread })}</span>
+                        ) : null}
+                      </>
+                    }
                   >
                     <Act
-                      disabled={working}
+                      disabled={working || !isWhole(b)}
                       aria-label={t("apps.phone.copies.restoreOf", { when })}
                       onClick={() => setAsked({ kind: "restore", of: b })}
                     >

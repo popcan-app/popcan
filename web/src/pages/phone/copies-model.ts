@@ -28,6 +28,7 @@ export function copiesState({
   if (work === "restore" || st.restoring) return "bringing"
   if (work === "copy" || items.some((b) => b.status === "running")) return "copying"
   const back = st.lastRestore
+  if (back?.half) return "restoreFailed"
   if (back && (back.finished ?? 0) > since) return back.error ? "restoreFailed" : "back"
   const last = items.toSorted((a, b) => b.created - a.created)[0]
   if (last?.status === "failed") return last.error === "no-space" ? "noRoom" : "failed"
