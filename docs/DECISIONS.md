@@ -4248,3 +4248,20 @@ These details were decided by the agent and may be revisited. Nothing uses the r
 - **132 of the 183 files are accepted**, 3 of them after an answer. The others want the network, a device, a right or a folder of the machine, or a graphics card.
 - **Services under `profiles` all run**, because the line is dropped. docker compose leaves them out unless they are asked for.
 - **A request to send an SMS keeps to 370 too**: recipient and text only for those who may read everything, others see that an SMS waits. The requests in a chat follow the same rule as the Inbox.
+
+## 374. Popcan's own backup: its operations, tables and one key (2026-12-25, amends 61, 272, 274, 337, 346, 369)
+
+The maintainer decided on one common key and that the server may read its backups. The details are the agent's and may be revisited. This is the shape the service and the panel are built from; until the service is there its operations answer 503.
+
+- **Popcan's own backups have operations of their own**, `backups-own-*`, with `backups-plan-*`, `backups-places-*` and `backups-key-*`. Copies of the phone keep `backups-list`, `backups-create`, `backups-restore`, `backups-pin`, `backups-delete` and `backups-status`, and the table `backups`. Rejected: one list for both now, because a copy of the phone is a volume without places, key or checks until it moves over too.
+- **Against 61 and 272:** archives in Popcan's own format and `popcan decrypt-backup` go. There is one key, the text that opens every place, also with plain restic. It cannot be taken off the server, so there is no operation for that, and none for a second key beside it. That a missing key is never replaced silently stays: the owner puts the saved one back (`backups-key-put`) or starts over.
+- **Changing the key does not close what somebody already copied.** Starting over does as much as can be done: a new key, a new backup, then all earlier ones are deleted. A place that is away or keeps everything still needs the old key, which is shown until then.
+- **Against 274:** only Popcan's own backup leaves the disk for now. The weekly copy of the phone is as it was.
+- **Against 337:** a single backup is no longer one file, so `backups-download` goes; moving to another server comes with a file of its own later. Deleting asks for a recent sign-in, because it reaches every place, and goes on in the background: a place that is away deletes when it is back. Which key is saved stands beside the key and no longer in a setting.
+- **Against 346:** a backup of another server and a newer or older key are no states of the first sentence any more. New ones are a place that is away, damage, and a cause that stops all backups (`blocked`).
+- **One list of troubles** (`BackupTrouble`) for backups, places, restores and the key, so that each has one text. An error of the engine or of a place is brought to it in one function.
+- **A test of a place that failed is an answer and no error**: the step and the trouble. A field that cannot be used is 422 with its name.
+- **What a token sees**: that there are places and how many are well, and their ids, never a name, an address or how the key stands. It may start a backup, nothing else.
+- **A preset is part of the plan**: `light` (7 days), `full` (7 days, 4 weeks, 6 months), `off` and `own`. The time and the places stay when the preset changes. There is no setting beside it.
+- **The tables are a copy of what lies in the places** and are read again from there, except pins, failed backups and the plan. A place can have several areas, of which one takes new backups, because starting over and damage begin a new one beside the old.
+- **Not verified**: the panel in a browser, and everything that needs the service.

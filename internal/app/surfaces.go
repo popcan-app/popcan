@@ -141,6 +141,7 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 		},
 	}
 	backup.Register(a.API, a.Surfaces.Backups, a.Auth, backupCfg)
+	backup.RegisterOwn(a.API, nil, a.Auth, backupCfg.Window, now)
 	a.background(ctx, func(ctx context.Context) {
 		a.Surfaces.Backups.Run(ctx, time.Minute, backupCfg.Schedule, backupCfg.Keep)
 	})

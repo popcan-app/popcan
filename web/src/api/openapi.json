@@ -2938,6 +2938,49 @@
         ],
         "type": "object"
       },
+      "BackupHost": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "enum": [
+              "away",
+              "slow",
+              "address",
+              "protocol",
+              "certificate",
+              "host-key",
+              "sign-in",
+              "no-sftp",
+              "refused",
+              "no-space",
+              "key",
+              "begun",
+              "taken",
+              "damaged",
+              "gone",
+              "engine",
+              "places",
+              "interrupted",
+              "too-large",
+              "older",
+              "newer",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "fingerprint": {
+            "type": "string"
+          },
+          "hostKey": {
+            "type": "string"
+          },
+          "publicKey": {
+            "description": "The line for the server when Popcan signs in with its own key",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "BackupItem": {
         "additionalProperties": false,
         "properties": {
@@ -3031,6 +3074,42 @@
         ],
         "type": "object"
       },
+      "BackupKeep": {
+        "additionalProperties": false,
+        "properties": {
+          "daily": {
+            "format": "int64",
+            "maximum": 365,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "last": {
+            "format": "int64",
+            "maximum": 365,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "monthly": {
+            "format": "int64",
+            "maximum": 120,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "weekly": {
+            "format": "int64",
+            "maximum": 260,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "last",
+          "daily",
+          "weekly",
+          "monthly"
+        ],
+        "type": "object"
+      },
       "BackupKey": {
         "additionalProperties": false,
         "properties": {
@@ -3063,6 +3142,45 @@
         ],
         "type": "object"
       },
+      "BackupKeyAnswer": {
+        "additionalProperties": false,
+        "properties": {
+          "result": {
+            "description": "incomplete: a part is missing or changed. old: the key before, which a place still needs. none: whole, and of no use here",
+            "enum": [
+              "incomplete",
+              "current",
+              "old",
+              "none"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "type": "object"
+      },
+      "BackupKeyChange": {
+        "additionalProperties": false,
+        "properties": {
+          "places": {
+            "items": {
+              "$ref": "#/components/schemas/BackupKeyPlace"
+            },
+            "type": "array"
+          },
+          "started": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "started",
+          "places"
+        ],
+        "type": "object"
+      },
       "BackupKeyCheck": {
         "additionalProperties": false,
         "properties": {
@@ -3089,6 +3207,80 @@
         ],
         "type": "object"
       },
+      "BackupKeyFacts": {
+        "additionalProperties": false,
+        "properties": {
+          "broken": {
+            "description": "The key is gone or cannot be read. No backup is made until the saved one is put back or the owner starts over",
+            "type": "boolean"
+          },
+          "change": {
+            "$ref": "#/components/schemas/BackupKeyChange",
+            "description": "A change that is not finished; until then both keys are needed"
+          },
+          "created": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "description": "Tells one key from another and opens nothing; absent when there is none that can be read",
+            "type": "string"
+          },
+          "saved": {
+            "description": "The owner showed that this key is saved, or said so",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "saved",
+          "broken"
+        ],
+        "type": "object"
+      },
+      "BackupKeyPlace": {
+        "additionalProperties": false,
+        "properties": {
+          "done": {
+            "description": "The backups there open with the new key alone",
+            "type": "boolean"
+          },
+          "error": {
+            "enum": [
+              "away",
+              "slow",
+              "address",
+              "protocol",
+              "certificate",
+              "host-key",
+              "sign-in",
+              "no-sftp",
+              "refused",
+              "no-space",
+              "key",
+              "begun",
+              "taken",
+              "damaged",
+              "gone",
+              "engine",
+              "places",
+              "interrupted",
+              "too-large",
+              "older",
+              "newer",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "place": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "place",
+          "done"
+        ],
+        "type": "object"
+      },
       "BackupKeyShown": {
         "additionalProperties": false,
         "properties": {
@@ -3102,6 +3294,39 @@
         "required": [
           "keyId",
           "recoveryKey"
+        ],
+        "type": "object"
+      },
+      "BackupKeyText": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "old": {
+            "description": "The key before, while a place still opens with it",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "key"
+        ],
+        "type": "object"
+      },
+      "BackupKeyTyped": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "maxLength": 256,
+            "type": "string"
+          }
+        },
+        "required": [
+          "key"
         ],
         "type": "object"
       },
@@ -3120,6 +3345,394 @@
         },
         "required": [
           "items"
+        ],
+        "type": "object"
+      },
+      "BackupPlace": {
+        "additionalProperties": false,
+        "properties": {
+          "accessKey": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "bucket": {
+            "type": "string"
+          },
+          "byKey": {
+            "description": "Signs in with the key pair Popcan made, else with a password",
+            "type": "boolean"
+          },
+          "bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "checked": {
+            "description": "When a part was last read back",
+            "format": "int64",
+            "type": "integer"
+          },
+          "count": {
+            "description": "Whole backups there",
+            "format": "int64",
+            "type": "integer"
+          },
+          "error": {
+            "description": "What is wrong there now; absent when it is well",
+            "enum": [
+              "away",
+              "slow",
+              "address",
+              "protocol",
+              "certificate",
+              "host-key",
+              "sign-in",
+              "no-sftp",
+              "refused",
+              "no-space",
+              "key",
+              "begun",
+              "taken",
+              "damaged",
+              "gone",
+              "engine",
+              "places",
+              "interrupted",
+              "too-large",
+              "older",
+              "newer",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "fingerprint": {
+            "description": "Of the host key the owner accepted",
+            "type": "string"
+          },
+          "folder": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "hostKey": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "keepsAll": {
+            "description": "It lets nothing be deleted, so old backups stay there",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "here",
+              "disk",
+              "sftp",
+              "s3"
+            ],
+            "type": "string"
+          },
+          "lastOk": {
+            "description": "When it last took a backup or passed the test",
+            "format": "int64",
+            "type": "integer"
+          },
+          "lost": {
+            "description": "Backups there that would not come back whole, also after a repair",
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "description": "Absent for this server",
+            "type": "string"
+          },
+          "part": {
+            "description": "Which part that was",
+            "format": "int64",
+            "type": "integer"
+          },
+          "parts": {
+            "description": "Of how many",
+            "format": "int64",
+            "type": "integer"
+          },
+          "port": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "publicKey": {
+            "description": "The line for the SFTP server",
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "sameDisk": {
+            "description": "It is lost together with the disk of this server",
+            "type": "boolean"
+          },
+          "since": {
+            "description": "Since when",
+            "format": "int64",
+            "type": "integer"
+          },
+          "trial": {
+            "$ref": "#/components/schemas/BackupTrial"
+          },
+          "used": {
+            "description": "The plan sends new backups there",
+            "type": "boolean"
+          },
+          "user": {
+            "type": "string"
+          },
+          "waiting": {
+            "description": "Backups that still have to be copied there",
+            "format": "int64",
+            "type": "integer"
+          },
+          "whole": {
+            "description": "When all parts had been read",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "used",
+          "sameDisk",
+          "keepsAll",
+          "count",
+          "waiting",
+          "lost",
+          "bytes"
+        ],
+        "type": "object"
+      },
+      "BackupPlaceInput": {
+        "additionalProperties": false,
+        "properties": {
+          "accessKey": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "address": {
+            "maxLength": 300,
+            "type": "string"
+          },
+          "bucket": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "byKey": {
+            "type": "boolean"
+          },
+          "folder": {
+            "maxLength": 800,
+            "type": "string"
+          },
+          "host": {
+            "maxLength": 255,
+            "type": "string"
+          },
+          "hostKey": {
+            "description": "The line of backups-places-look the owner accepted",
+            "maxLength": 16384,
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "disk",
+              "sftp",
+              "s3"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 240,
+            "type": "string"
+          },
+          "password": {
+            "description": "Empty keeps the old one while the address and the user stay",
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "port": {
+            "format": "int64",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "region": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "secret": {
+            "description": "Empty keeps the old one while the address and the access key stay",
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "user": {
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "name"
+        ],
+        "type": "object"
+      },
+      "BackupPlaceTest": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "enum": [
+              "away",
+              "slow",
+              "address",
+              "protocol",
+              "certificate",
+              "host-key",
+              "sign-in",
+              "no-sftp",
+              "refused",
+              "no-space",
+              "key",
+              "begun",
+              "taken",
+              "damaged",
+              "gone",
+              "engine",
+              "places",
+              "interrupted",
+              "too-large",
+              "older",
+              "newer",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "place": {
+            "$ref": "#/components/schemas/BackupPlace",
+            "description": "The place as it is kept now; absent when the test failed and nothing was kept or changed"
+          },
+          "step": {
+            "description": "Where the test failed",
+            "enum": [
+              "reach",
+              "make",
+              "open",
+              "write",
+              "clean"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "BackupPlaces": {
+        "additionalProperties": false,
+        "properties": {
+          "broken": {
+            "description": "The list cannot be read; only this server is used and nothing can be changed",
+            "type": "boolean"
+          },
+          "items": {
+            "description": "This server first",
+            "items": {
+              "$ref": "#/components/schemas/BackupPlace"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "broken"
+        ],
+        "type": "object"
+      },
+      "BackupPlan": {
+        "additionalProperties": false,
+        "properties": {
+          "full": {
+            "$ref": "#/components/schemas/BackupRules"
+          },
+          "light": {
+            "$ref": "#/components/schemas/BackupRules"
+          },
+          "places": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "preset": {
+            "enum": [
+              "light",
+              "full",
+              "off",
+              "own"
+            ],
+            "type": "string"
+          },
+          "rules": {
+            "$ref": "#/components/schemas/BackupRules",
+            "description": "What applies now"
+          },
+          "schedule": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "preset",
+          "schedule",
+          "places",
+          "rules",
+          "light",
+          "full"
+        ],
+        "type": "object"
+      },
+      "BackupPlanChange": {
+        "additionalProperties": false,
+        "properties": {
+          "places": {
+            "description": "Ids of the places new backups go to",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 21,
+            "minItems": 1,
+            "type": "array"
+          },
+          "preset": {
+            "enum": [
+              "light",
+              "full",
+              "off",
+              "own"
+            ],
+            "type": "string"
+          },
+          "rules": {
+            "$ref": "#/components/schemas/BackupRules",
+            "description": "Only with the preset own"
+          },
+          "schedule": {
+            "description": "A cron expression in the server's time zone; it stays while the preset is off",
+            "maxLength": 100,
+            "type": "string"
+          }
+        },
+        "required": [
+          "preset",
+          "schedule",
+          "places"
         ],
         "type": "object"
       },
@@ -3202,6 +3815,98 @@
         "required": [
           "id",
           "step"
+        ],
+        "type": "object"
+      },
+      "BackupRules": {
+        "additionalProperties": false,
+        "properties": {
+          "checkEvery": {
+            "description": "How often a part of the backups is read back; absent for never",
+            "enum": [
+              "week",
+              "month"
+            ],
+            "type": "string"
+          },
+          "checkParts": {
+            "description": "After how many checks everything was read",
+            "format": "int64",
+            "maximum": 256,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "keep": {
+            "$ref": "#/components/schemas/BackupKeep",
+            "description": "The newest ones, and the newest of so many days, weeks and months; a backup that any of them keeps stays"
+          },
+          "trialEvery": {
+            "description": "How often the newest backup is restored to look at it; absent for never",
+            "enum": [
+              "week",
+              "month"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "keep"
+        ],
+        "type": "object"
+      },
+      "BackupSpot": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "error": {
+            "enum": [
+              "away",
+              "slow",
+              "address",
+              "protocol",
+              "certificate",
+              "host-key",
+              "sign-in",
+              "no-sftp",
+              "refused",
+              "no-space",
+              "key",
+              "begun",
+              "taken",
+              "damaged",
+              "gone",
+              "engine",
+              "places",
+              "interrupted",
+              "too-large",
+              "older",
+              "newer",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "place": {
+            "description": "The id of a place; here is this server",
+            "type": "string"
+          },
+          "state": {
+            "description": "waiting: it is copied there later. damaged: a check found that it would not come back whole. kept: the place lets nothing be deleted",
+            "enum": [
+              "waiting",
+              "done",
+              "failed",
+              "damaged",
+              "kept"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "place",
+          "state"
         ],
         "type": "object"
       },
@@ -3325,6 +4030,50 @@
         ],
         "type": "object"
       },
+      "BackupTrial": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "backup": {
+            "type": "string"
+          },
+          "error": {
+            "enum": [
+              "away",
+              "slow",
+              "address",
+              "protocol",
+              "certificate",
+              "host-key",
+              "sign-in",
+              "no-sftp",
+              "refused",
+              "no-space",
+              "key",
+              "begun",
+              "taken",
+              "damaged",
+              "gone",
+              "engine",
+              "places",
+              "interrupted",
+              "too-large",
+              "older",
+              "newer",
+              "failed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "backup"
+        ],
+        "type": "object"
+      },
       "BackupWeeklyTry": {
         "additionalProperties": false,
         "properties": {
@@ -3350,6 +4099,42 @@
         "required": [
           "at",
           "status"
+        ],
+        "type": "object"
+      },
+      "BackupWork": {
+        "additionalProperties": false,
+        "properties": {
+          "backup": {
+            "type": "string"
+          },
+          "kind": {
+            "description": "copy: new backups go to another place. trial: a backup is restored to look at it and dropped again. clean: room of deleted backups is freed",
+            "enum": [
+              "backup",
+              "copy",
+              "check",
+              "trial",
+              "repair",
+              "clean",
+              "delete",
+              "key",
+              "start-over",
+              "restore"
+            ],
+            "type": "string"
+          },
+          "place": {
+            "type": "string"
+          },
+          "progress": {
+            "description": "Percent; absent while it is not known",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind"
         ],
         "type": "object"
       },
@@ -3389,6 +4174,42 @@
         ],
         "type": "object"
       },
+      "Backups-key-savedRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "maxLength": 40,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "Backups-own-pinRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "pinned": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "pinned"
+        ],
+        "type": "object"
+      },
+      "Backups-own-restoreRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "place": {
+            "description": "Where to take it from; absent for the nearest place that has it whole",
+            "maxLength": 40,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "Backups-pinRequest": {
         "additionalProperties": false,
         "properties": {
@@ -3398,6 +4219,35 @@
         },
         "required": [
           "pinned"
+        ],
+        "type": "object"
+      },
+      "Backups-places-checkRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "all": {
+            "description": "Everything there instead of the next part",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "Backups-places-lookRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "host": {
+            "maxLength": 255,
+            "type": "string"
+          },
+          "port": {
+            "format": "int64",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "host"
         ],
         "type": "object"
       },
@@ -15717,6 +16567,358 @@
           "stopAtCents",
           "stopAtMessages",
           "paused"
+        ],
+        "type": "object"
+      },
+      "OwnBackup": {
+        "additionalProperties": false,
+        "properties": {
+          "added": {
+            "description": "Bytes the backups grew by",
+            "format": "int64",
+            "type": "integer"
+          },
+          "contents": {
+            "description": "What the skills declared for backups, with sizes, and what could not be taken",
+            "items": {
+              "$ref": "#/components/schemas/BackupContent"
+            },
+            "type": "array"
+          },
+          "created": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "error": {
+            "enum": [
+              "away",
+              "slow",
+              "address",
+              "protocol",
+              "certificate",
+              "host-key",
+              "sign-in",
+              "no-sftp",
+              "refused",
+              "no-space",
+              "key",
+              "begun",
+              "taken",
+              "damaged",
+              "gone",
+              "engine",
+              "places",
+              "interrupted",
+              "too-large",
+              "older",
+              "newer",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "finished": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "parts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "places": {
+            "description": "Where it lies or should lie, this server first",
+            "items": {
+              "$ref": "#/components/schemas/BackupSpot"
+            },
+            "type": "array"
+          },
+          "size": {
+            "description": "Bytes of what was backed up",
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "description": "done: at least one place has it. deleting: it goes from each place as soon as that answers",
+            "enum": [
+              "running",
+              "done",
+              "failed",
+              "deleting"
+            ],
+            "type": "string"
+          },
+          "trigger": {
+            "enum": [
+              "manual",
+              "schedule",
+              "before-restore"
+            ],
+            "type": "string"
+          },
+          "unread": {
+            "description": "Files that could not be read and are missing in it",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "trigger",
+          "status",
+          "created",
+          "size",
+          "added",
+          "parts",
+          "contents",
+          "pinned",
+          "places"
+        ],
+        "type": "object"
+      },
+      "OwnBackupStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "appFiles": {
+            "description": "Apps whose restored files wait for the phone",
+            "format": "int64",
+            "type": "integer"
+          },
+          "blocked": {
+            "description": "Why no backup can be made now: key, engine or places",
+            "enum": [
+              "away",
+              "slow",
+              "address",
+              "protocol",
+              "certificate",
+              "host-key",
+              "sign-in",
+              "no-sftp",
+              "refused",
+              "no-space",
+              "key",
+              "begun",
+              "taken",
+              "damaged",
+              "gone",
+              "engine",
+              "places",
+              "interrupted",
+              "too-large",
+              "older",
+              "newer",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "bytes": {
+            "description": "What all of them take on this server together",
+            "format": "int64",
+            "type": "integer"
+          },
+          "count": {
+            "description": "Finished backups",
+            "format": "int64",
+            "type": "integer"
+          },
+          "free": {
+            "description": "Free bytes on the disk of this server",
+            "format": "int64",
+            "type": "integer"
+          },
+          "keySaved": {
+            "description": "The owner showed that the present key is saved, or said so",
+            "type": "boolean"
+          },
+          "last": {
+            "$ref": "#/components/schemas/OwnBackup",
+            "description": "The newest backup, also one that failed or runs"
+          },
+          "lastGood": {
+            "description": "When the newest finished backup was made",
+            "format": "int64",
+            "type": "integer"
+          },
+          "lastRestore": {
+            "$ref": "#/components/schemas/OwnRestore"
+          },
+          "needed": {
+            "description": "About how many free bytes the next backup needs",
+            "format": "int64",
+            "type": "integer"
+          },
+          "next": {
+            "description": "When the next planned backup is made; absent when none is planned",
+            "format": "int64",
+            "type": "integer"
+          },
+          "oneDisk": {
+            "description": "Every place lies on the disk the backups protect",
+            "type": "boolean"
+          },
+          "pendingRestore": {
+            "description": "The backup that takes its place at the next start",
+            "type": "string"
+          },
+          "places": {
+            "description": "How many places the plan uses, this server included",
+            "format": "int64",
+            "type": "integer"
+          },
+          "placesGood": {
+            "description": "How many of them are well",
+            "format": "int64",
+            "type": "integer"
+          },
+          "restoring": {
+            "$ref": "#/components/schemas/OwnRestoring"
+          },
+          "work": {
+            "$ref": "#/components/schemas/BackupWork",
+            "description": "The one piece of work going on"
+          }
+        },
+        "required": [
+          "count",
+          "bytes",
+          "places",
+          "placesGood",
+          "oneDisk",
+          "keySaved"
+        ],
+        "type": "object"
+      },
+      "OwnBackups": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OwnBackup"
+            },
+            "type": "array"
+          },
+          "next": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "OwnRestore": {
+        "additionalProperties": false,
+        "properties": {
+          "copy": {
+            "description": "The backup of what was here before",
+            "type": "string"
+          },
+          "copySkipped": {
+            "description": "Why there is no such backup",
+            "enum": [
+              "away",
+              "slow",
+              "address",
+              "protocol",
+              "certificate",
+              "host-key",
+              "sign-in",
+              "no-sftp",
+              "refused",
+              "no-space",
+              "key",
+              "begun",
+              "taken",
+              "damaged",
+              "gone",
+              "engine",
+              "places",
+              "interrupted",
+              "too-large",
+              "older",
+              "newer",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "error": {
+            "enum": [
+              "away",
+              "slow",
+              "address",
+              "protocol",
+              "certificate",
+              "host-key",
+              "sign-in",
+              "no-sftp",
+              "refused",
+              "no-space",
+              "key",
+              "begun",
+              "taken",
+              "damaged",
+              "gone",
+              "engine",
+              "places",
+              "interrupted",
+              "too-large",
+              "older",
+              "newer",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "finished": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "needsRestart": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "needsRestart"
+        ],
+        "type": "object"
+      },
+      "OwnRestoring": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "place": {
+            "type": "string"
+          },
+          "progress": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "step": {
+            "description": "copy: what is here now is backed up first. read: the backup is brought here. check: it is looked at before anything is replaced",
+            "enum": [
+              "copy",
+              "read",
+              "check"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "place",
+          "step"
         ],
         "type": "object"
       },
@@ -31321,6 +32523,45 @@
       }
     },
     "/api/v1/backups-key": {
+      "get": {
+        "operationId": "backups-key-get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupKeyFacts"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.read"
+            ]
+          }
+        ],
+        "summary": "How the key of the backups stands, never the key itself (owner session)",
+        "tags": [
+          "Backups"
+        ]
+      },
       "post": {
         "operationId": "backups-key-create",
         "responses": {
@@ -31363,6 +32604,55 @@
           }
         ],
         "summary": "Make a new backup key for new backups; older keys stay (owner session signed in recently)",
+        "tags": [
+          "Backups"
+        ]
+      },
+      "put": {
+        "operationId": "backups-key-put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupKeyTyped"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupKeyFacts"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.write"
+            ]
+          }
+        ],
+        "summary": "Put the saved key back when the one on this server is gone or broken (owner session signed in recently)",
         "tags": [
           "Backups"
         ]
@@ -31414,6 +32704,190 @@
           }
         ],
         "summary": "Say whether a saved backup key is complete and which backups it opens (owner session signed in recently)",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
+    "/api/v1/backups-key/change": {
+      "post": {
+        "operationId": "backups-key-change",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupKeyFacts"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.write"
+            ]
+          }
+        ],
+        "summary": "Make a new key and take the old one from every place, in the background; a copy of the backups made before still opens with the old one (owner session signed in recently)",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
+    "/api/v1/backups-key/compare": {
+      "post": {
+        "operationId": "backups-key-compare",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupKeyTyped"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupKeyAnswer"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.write"
+            ]
+          }
+        ],
+        "summary": "Say whether a saved key is whole and the present one, which then counts as saved (owner session signed in recently)",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
+    "/api/v1/backups-key/reveal": {
+      "post": {
+        "operationId": "backups-key-reveal",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupKeyText"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.write"
+            ]
+          }
+        ],
+        "summary": "Show the key of the backups (owner session signed in recently)",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
+    "/api/v1/backups-key/saved": {
+      "post": {
+        "operationId": "backups-key-saved",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Backups-key-savedRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.write"
+            ]
+          }
+        ],
+        "summary": "The owner says that the key with this id is saved (owner session)",
         "tags": [
           "Backups"
         ]
@@ -31533,6 +33007,895 @@
         ]
       }
     },
+    "/api/v1/backups-own": {
+      "get": {
+        "operationId": "backups-own-list",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "maxLength": 128,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "format": "int64",
+              "maximum": 200,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnBackups"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.read"
+            ]
+          }
+        ],
+        "summary": "List Popcan's own backups, newest first",
+        "tags": [
+          "Backups"
+        ]
+      },
+      "post": {
+        "operationId": "backups-own-create",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnBackup"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.write"
+            ]
+          }
+        ],
+        "summary": "Start a backup of Popcan in the background",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
+    "/api/v1/backups-own/items/{id}": {
+      "delete": {
+        "operationId": "backups-own-delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnBackup"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.write"
+            ]
+          }
+        ],
+        "summary": "Delete a backup in every place, in the background (owner session signed in recently)",
+        "tags": [
+          "Backups"
+        ]
+      },
+      "get": {
+        "operationId": "backups-own-get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnBackup"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.read"
+            ]
+          }
+        ],
+        "summary": "Get one of Popcan's own backups",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
+    "/api/v1/backups-own/items/{id}/pin": {
+      "put": {
+        "operationId": "backups-own-pin",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Backups-own-pinRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnBackup"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.write"
+            ]
+          }
+        ],
+        "summary": "Keep a backup for good, or no longer (owner session)",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
+    "/api/v1/backups-own/items/{id}/restore": {
+      "post": {
+        "operationId": "backups-own-restore",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Backups-own-restoreRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnRestoring"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.write"
+            ]
+          }
+        ],
+        "summary": "Prepare a restore of Popcan in the background; it takes effect when Popcan restarts (owner session signed in recently)",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
+    "/api/v1/backups-own/restore": {
+      "delete": {
+        "operationId": "backups-own-restore-cancel",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.write"
+            ]
+          }
+        ],
+        "summary": "Drop a restore that waits for the restart (owner session)",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
+    "/api/v1/backups-own/status": {
+      "get": {
+        "operationId": "backups-own-status",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnBackupStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.read"
+            ]
+          }
+        ],
+        "summary": "How Popcan's own backups stand, the work going on, the last restore",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
+    "/api/v1/backups-places": {
+      "get": {
+        "operationId": "backups-places-list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupPlaces"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.read"
+            ]
+          }
+        ],
+        "summary": "The places backups go to, never with a secret (owner session)",
+        "tags": [
+          "Backups"
+        ]
+      },
+      "post": {
+        "operationId": "backups-places-add",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupPlaceInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupPlaceTest"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.write"
+            ]
+          }
+        ],
+        "summary": "Test a place, which takes up to a minute, and add it to the list and the plan when the test passes (owner session signed in recently)",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
+    "/api/v1/backups-places-look": {
+      "post": {
+        "operationId": "backups-places-look",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Backups-places-lookRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupHost"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.write"
+            ]
+          }
+        ],
+        "summary": "Ask an SFTP server for its host key, to compare it before the place is added, and answer Popcan's own public key (owner session signed in recently)",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
+    "/api/v1/backups-places/{id}": {
+      "delete": {
+        "operationId": "backups-places-remove",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.write"
+            ]
+          }
+        ],
+        "summary": "Forget a place and its secrets; the backups there stay (owner session signed in recently)",
+        "tags": [
+          "Backups"
+        ]
+      },
+      "put": {
+        "operationId": "backups-places-change",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupPlaceInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupPlaceTest"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.write"
+            ]
+          }
+        ],
+        "summary": "Test a changed place and keep the change when the test passes (owner session signed in recently)",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
+    "/api/v1/backups-places/{id}/check": {
+      "post": {
+        "operationId": "backups-places-check",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Backups-places-checkRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.write"
+            ]
+          }
+        ],
+        "summary": "Read a part of the backups in a place back, in the background; the result is in backups-places-list (owner session)",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
+    "/api/v1/backups-places/{id}/test": {
+      "post": {
+        "operationId": "backups-places-test",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupPlaceTest"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.write"
+            ]
+          }
+        ],
+        "summary": "Test a place in the list (owner session signed in recently)",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
+    "/api/v1/backups-places/{id}/try": {
+      "post": {
+        "operationId": "backups-places-try",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.write"
+            ]
+          }
+        ],
+        "summary": "Restore the newest backup of a place to look at it and drop it again, in the background; the result is in backups-places-list (owner session)",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
+    "/api/v1/backups-plan": {
+      "get": {
+        "operationId": "backups-plan-get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupPlan"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.read"
+            ]
+          }
+        ],
+        "summary": "When Popcan is backed up, where to, what is kept and how it is checked",
+        "tags": [
+          "Backups"
+        ]
+      },
+      "put": {
+        "operationId": "backups-plan-put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupPlanChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupPlan"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.write"
+            ]
+          }
+        ],
+        "summary": "Change the plan (owner session)",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
     "/api/v1/backups-restore": {
       "delete": {
         "operationId": "backups-restore-cancel",
@@ -31562,6 +33925,47 @@
           }
         ],
         "summary": "Cancel a staged restore",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
+    "/api/v1/backups-start-over": {
+      "post": {
+        "operationId": "backups-start-over",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupKeyFacts"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.write"
+            ]
+          }
+        ],
+        "summary": "Make a new key and new backups and delete all earlier ones, in the background (owner session signed in recently)",
         "tags": [
           "Backups"
         ]

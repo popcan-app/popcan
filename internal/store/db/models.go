@@ -311,6 +311,67 @@ type Backup struct {
 	Contents   string
 }
 
+type BackupArea struct {
+	ID         string
+	Thing      string
+	Place      string
+	Name       string
+	Old        int64
+	Hint       string
+	OpensWith  string
+	KeepsAll   int64
+	Bytes      int64
+	Error      string
+	Since      int64
+	LastOk     int64
+	Part       int64
+	PartsOf    int64
+	CheckedAt  int64
+	WholeAt    int64
+	TriedAt    int64
+	TriedID    string
+	TriedError string
+}
+
+type BackupItem struct {
+	ID         string
+	Thing      string
+	Trigger    string
+	Status     string
+	CreatedAt  int64
+	FinishedAt int64
+	Size       int64
+	Added      int64
+	Unread     int64
+	Parts      string
+	Contents   string
+	Error      string
+	Pinned     int64
+}
+
+type BackupPlan struct {
+	Thing       string
+	Preset      string
+	Cron        string
+	KeepLast    int64
+	KeepDaily   int64
+	KeepWeekly  int64
+	KeepMonthly int64
+	CheckEvery  string
+	CheckParts  int64
+	TrialEvery  string
+	Places      string
+}
+
+type BackupSpot struct {
+	BackupID string
+	AreaID   string
+	Snapshot string
+	State    string
+	Error    string
+	At       int64
+}
+
 type Blocklist struct {
 	ID        string
 	Sha256    string

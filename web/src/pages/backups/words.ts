@@ -1,0 +1,111 @@
+import type {
+  BackupKeyAnswer,
+  BackupPlace,
+  BackupPlaceTest,
+  BackupPlan,
+  BackupSpot,
+  BackupWork,
+  OwnBackup,
+  OwnBackupStatus,
+  OwnRestoring,
+} from "../../api/api.gen"
+import type { MessageKey } from "../../i18n"
+
+export type Trouble = NonNullable<OwnBackup["error"]>
+export type Step = NonNullable<BackupPlaceTest["step"]>
+
+export const TROUBLE: Record<Trouble, MessageKey> = {
+  away: "backups.trouble.away",
+  slow: "backups.trouble.slow",
+  address: "backups.trouble.address",
+  protocol: "backups.trouble.protocol",
+  certificate: "backups.trouble.certificate",
+  "host-key": "backups.trouble.hostKey",
+  "sign-in": "backups.trouble.signIn",
+  "no-sftp": "backups.trouble.noSftp",
+  refused: "backups.trouble.refused",
+  "no-space": "backups.trouble.noSpace",
+  key: "backups.trouble.key",
+  begun: "backups.trouble.begun",
+  taken: "backups.trouble.taken",
+  damaged: "backups.trouble.damaged",
+  gone: "backups.trouble.gone",
+  engine: "backups.trouble.engine",
+  places: "backups.trouble.places",
+  interrupted: "backups.trouble.interrupted",
+  "too-large": "backups.trouble.tooLarge",
+  older: "backups.trouble.older",
+  newer: "backups.trouble.newer",
+  failed: "backups.trouble.failed",
+}
+
+/** Why no backup can be made at all, with what to do. */
+export function blockedText(why: NonNullable<OwnBackupStatus["blocked"]>): MessageKey {
+  if (why === "key") return "backups.blocked.key"
+  if (why === "engine") return "backups.blocked.engine"
+  if (why === "places") return "backups.blocked.places"
+  return TROUBLE[why]
+}
+
+/** Those of copy, check, trial, repair and clean take the name of the place. */
+export const WORK: Record<BackupWork["kind"], MessageKey> = {
+  backup: "backups.work.backup",
+  copy: "backups.work.copy",
+  check: "backups.work.check",
+  trial: "backups.work.trial",
+  repair: "backups.work.repair",
+  clean: "backups.work.clean",
+  delete: "backups.work.delete",
+  key: "backups.work.key",
+  "start-over": "backups.work.startOver",
+  restore: "backups.work.restore",
+}
+
+export const SPOT: Record<BackupSpot["state"], MessageKey> = {
+  waiting: "backups.spot.waiting",
+  done: "backups.spot.done",
+  failed: "backups.spot.failed",
+  damaged: "backups.spot.damaged",
+  kept: "backups.spot.kept",
+}
+
+export const TRIGGER: Record<OwnBackup["trigger"], MessageKey> = {
+  manual: "backups.own.manual",
+  schedule: "backups.own.schedule",
+  "before-restore": "backups.own.beforeRestore",
+}
+
+export const RESTORING: Record<OwnRestoring["step"], MessageKey> = {
+  copy: "backups.restoring.copy",
+  read: "backups.restoring.read",
+  check: "backups.restoring.check",
+}
+
+export const TEST_STEP: Record<Step, MessageKey> = {
+  reach: "backups.places.step.reach",
+  make: "backups.places.step.make",
+  open: "backups.places.step.open",
+  write: "backups.places.step.write",
+  clean: "backups.places.step.clean",
+}
+
+export const PLACE_KIND: Record<BackupPlace["kind"], MessageKey> = {
+  here: "backups.places.here",
+  disk: "backups.places.disk",
+  sftp: "backups.places.sftp",
+  s3: "backups.places.s3",
+}
+
+export const PRESET: Record<BackupPlan["preset"], { name: MessageKey; text: MessageKey }> = {
+  light: { name: "backups.preset.light", text: "backups.preset.lightText" },
+  full: { name: "backups.preset.full", text: "backups.preset.fullText" },
+  off: { name: "backups.preset.off", text: "backups.preset.offText" },
+  own: { name: "backups.preset.own", text: "backups.preset.ownText" },
+}
+
+export const KEY_ANSWER: Record<BackupKeyAnswer["result"], MessageKey> = {
+  incomplete: "backups.own.key.incomplete",
+  current: "backups.own.key.current",
+  old: "backups.own.key.old",
+  none: "backups.own.key.none",
+}

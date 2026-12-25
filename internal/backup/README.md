@@ -1,5 +1,12 @@
 # backup
 
+`own.go` and `own_api.go` are the shape of Popcan's own backups on [engine](engine/README.md) and [places](places/README.md) (DECISIONS 372): the interface `Own`, its types and its operations with their rights. Nothing implements it yet, so they answer 503. Everything below is what runs today.
+
+- Reading and `backups-own-create` need `backups.read` and `backups.write`. Everything about places and the key, the plan and pins is the owner's session alone; what deletes, restores, reaches a place or shows the key needs a recent sign-in (`TestWhoMayDoWhatWithPopcansBackups`).
+- Long work goes on in the background, one piece at a time; the rest answers 409 `busy`. Other refusals of the present state are 409 with a code: `not-done`, `pinned`, `duplicate`, `limit` or a `BackupTrouble`.
+- The tables `backup_items`, `backup_spots`, `backup_areas` and `backup_plans` are for it. A finished item and its first spot are written in one transaction, since `BackupItemsLost` drops finished ones that lie nowhere. `BackupItemPut` leaves a pin as it is.
+
+
 Backups of the Popcan server and its phone.
 
 A server backup is an encrypted gzip tar in `$POPCAN_DATA/backups/<id>.tar.gz` (mode 0600) holding

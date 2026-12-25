@@ -811,6 +811,14 @@ export type BackupDeviceSnapshot = {
   size?: number
 }
 
+export type BackupHost = {
+  error?: "away" | "slow" | "address" | "protocol" | "certificate" | "host-key" | "sign-in" | "no-sftp" | "refused" | "no-space" | "key" | "begun" | "taken" | "damaged" | "gone" | "engine" | "places" | "interrupted" | "too-large" | "older" | "newer" | "failed"
+  fingerprint?: string
+  hostKey?: string
+  /** The line for the server when Popcan signs in with its own key */
+  publicKey?: string
+}
+
 export type BackupItem = {
   /** What the skills declared for backups, with sizes, and what could not be taken */
   contents: BackupContent[]
@@ -835,6 +843,13 @@ export type BackupItem = {
   trigger: "manual" | "schedule" | "before-update" | "weekly" | "before-restore"
 }
 
+export type BackupKeep = {
+  daily: number
+  last: number
+  monthly: number
+  weekly: number
+}
+
 export type BackupKey = {
   created: number
   /** New backups are encrypted to this key */
@@ -846,6 +861,16 @@ export type BackupKey = {
   saved: boolean
 }
 
+export type BackupKeyAnswer = {
+  /** incomplete: a part is missing or changed. old: the key before, which a place still needs. none: whole, and of no use here */
+  result: "incomplete" | "current" | "old" | "none"
+}
+
+export type BackupKeyChange = {
+  places: BackupKeyPlace[]
+  started: number
+}
+
 export type BackupKeyCheck = {
   /** Listed backups this key opens */
   backups: number
@@ -855,14 +880,149 @@ export type BackupKeyCheck = {
   valid: boolean
 }
 
+export type BackupKeyFacts = {
+  /** The key is gone or cannot be read. No backup is made until the saved one is put back or the owner starts over */
+  broken: boolean
+  /** A change that is not finished; until then both keys are needed */
+  change?: BackupKeyChange
+  created?: number
+  /** Tells one key from another and opens nothing; absent when there is none that can be read */
+  id?: string
+  /** The owner showed that this key is saved, or said so */
+  saved: boolean
+}
+
+export type BackupKeyPlace = {
+  /** The backups there open with the new key alone */
+  done: boolean
+  error?: "away" | "slow" | "address" | "protocol" | "certificate" | "host-key" | "sign-in" | "no-sftp" | "refused" | "no-space" | "key" | "begun" | "taken" | "damaged" | "gone" | "engine" | "places" | "interrupted" | "too-large" | "older" | "newer" | "failed"
+  place: string
+}
+
 export type BackupKeyShown = {
   keyId: string
   recoveryKey: string
 }
 
+export type BackupKeyText = {
+  id: string
+  key: string
+  /** The key before, while a place still opens with it */
+  old?: string
+}
+
+export type BackupKeyTyped = {
+  key: string
+}
+
 export type BackupListResult = {
   items: BackupItem[]
   next?: string
+}
+
+export type BackupPlace = {
+  accessKey?: string
+  address?: string
+  bucket?: string
+  /** Signs in with the key pair Popcan made, else with a password */
+  byKey?: boolean
+  bytes: number
+  /** When a part was last read back */
+  checked?: number
+  /** Whole backups there */
+  count: number
+  /** What is wrong there now; absent when it is well */
+  error?: "away" | "slow" | "address" | "protocol" | "certificate" | "host-key" | "sign-in" | "no-sftp" | "refused" | "no-space" | "key" | "begun" | "taken" | "damaged" | "gone" | "engine" | "places" | "interrupted" | "too-large" | "older" | "newer" | "failed"
+  /** Of the host key the owner accepted */
+  fingerprint?: string
+  folder?: string
+  host?: string
+  hostKey?: string
+  id: string
+  /** It lets nothing be deleted, so old backups stay there */
+  keepsAll: boolean
+  kind: "here" | "disk" | "sftp" | "s3"
+  /** When it last took a backup or passed the test */
+  lastOk?: number
+  /** Backups there that would not come back whole, also after a repair */
+  lost: number
+  /** Absent for this server */
+  name?: string
+  /** Which part that was */
+  part?: number
+  /** Of how many */
+  parts?: number
+  port?: number
+  /** The line for the SFTP server */
+  publicKey?: string
+  region?: string
+  /** It is lost together with the disk of this server */
+  sameDisk: boolean
+  /** Since when */
+  since?: number
+  trial?: BackupTrial
+  /** The plan sends new backups there */
+  used: boolean
+  user?: string
+  /** Backups that still have to be copied there */
+  waiting: number
+  /** When all parts had been read */
+  whole?: number
+}
+
+export type BackupPlaceInput = {
+  accessKey?: string
+  address?: string
+  bucket?: string
+  byKey?: boolean
+  folder?: string
+  host?: string
+  /** The line of backups-places-look the owner accepted */
+  hostKey?: string
+  kind: "disk" | "sftp" | "s3"
+  name: string
+  /** Empty keeps the old one while the address and the user stay */
+  password?: string
+  port?: number
+  region?: string
+  /** Empty keeps the old one while the address and the access key stay */
+  secret?: string
+  user?: string
+}
+
+export type BackupPlaceTest = {
+  error?: "away" | "slow" | "address" | "protocol" | "certificate" | "host-key" | "sign-in" | "no-sftp" | "refused" | "no-space" | "key" | "begun" | "taken" | "damaged" | "gone" | "engine" | "places" | "interrupted" | "too-large" | "older" | "newer" | "failed"
+  /** The place as it is kept now; absent when the test failed and nothing was kept or changed */
+  place?: BackupPlace
+  /** Where the test failed */
+  step?: "reach" | "make" | "open" | "write" | "clean"
+}
+
+export type BackupPlaces = {
+  /** The list cannot be read; only this server is used and nothing can be changed */
+  broken: boolean
+  /** This server first */
+  items: BackupPlace[]
+}
+
+export type BackupPlan = {
+  full: BackupRules
+  light: BackupRules
+  places: string[]
+  preset: "light" | "full" | "off" | "own"
+  /** What applies now */
+  rules: BackupRules
+  schedule: string
+}
+
+export type BackupPlanChange = {
+  /** Ids of the places new backups go to */
+  places: string[]
+  preset: "light" | "full" | "off" | "own"
+  /** Only with the preset own */
+  rules?: BackupRules
+  /** A cron expression in the server's time zone; it stays while the preset is off */
+  schedule: string
 }
 
 export type BackupRestore = {
@@ -886,6 +1046,26 @@ export type BackupRestoreState = {
   progress?: number
   /** copy: Popcan backs up what is here now first */
   step: "copy" | "restore"
+}
+
+export type BackupRules = {
+  /** How often a part of the backups is read back; absent for never */
+  checkEvery?: "week" | "month"
+  /** After how many checks everything was read */
+  checkParts?: number
+  /** The newest ones, and the newest of so many days, weeks and months; a backup that any of them keeps stays */
+  keep: BackupKeep
+  /** How often the newest backup is restored to look at it; absent for never */
+  trialEvery?: "week" | "month"
+}
+
+export type BackupSpot = {
+  at?: number
+  error?: "away" | "slow" | "address" | "protocol" | "certificate" | "host-key" | "sign-in" | "no-sftp" | "refused" | "no-space" | "key" | "begun" | "taken" | "damaged" | "gone" | "engine" | "places" | "interrupted" | "too-large" | "older" | "newer" | "failed"
+  /** The id of a place; here is this server */
+  place: string
+  /** waiting: it is copied there later. damaged: a check found that it would not come back whole. kept: the place lets nothing be deleted */
+  state: "waiting" | "done" | "failed" | "damaged" | "kept"
 }
 
 export type BackupStatus = {
@@ -927,11 +1107,26 @@ export type BackupStatus = {
   weekly?: BackupWeeklyTry
 }
 
+export type BackupTrial = {
+  at: number
+  backup: string
+  error?: "away" | "slow" | "address" | "protocol" | "certificate" | "host-key" | "sign-in" | "no-sftp" | "refused" | "no-space" | "key" | "begun" | "taken" | "damaged" | "gone" | "engine" | "places" | "interrupted" | "too-large" | "older" | "newer" | "failed"
+}
+
 export type BackupWeeklyTry = {
   at: number
   /** no-space, busy, phone-off, slow-start, unsupported, timeout or error */
   code?: string
   status: "done" | "nothing" | "skipped" | "failed" | "late"
+}
+
+export type BackupWork = {
+  backup?: string
+  /** copy: new backups go to another place. trial: a backup is restored to look at it and dropped again. clean: room of deleted backups is freed */
+  kind: "backup" | "copy" | "check" | "trial" | "repair" | "clean" | "delete" | "key" | "start-over" | "restore"
+  place?: string
+  /** Percent; absent while it is not known */
+  progress?: number
 }
 
 export type BackupsCreateRequest = {
@@ -947,8 +1142,31 @@ export type BackupsKeyHideRequest = {
   recoveryKey: string
 }
 
+export type BackupsKeySavedRequest = {
+  id: string
+}
+
+export type BackupsOwnPinRequest = {
+  pinned: boolean
+}
+
+export type BackupsOwnRestoreRequest = {
+  /** Where to take it from; absent for the nearest place that has it whole */
+  place?: string
+}
+
 export type BackupsPinRequest = {
   pinned: boolean
+}
+
+export type BackupsPlacesCheckRequest = {
+  /** Everything there instead of the next part */
+  all?: boolean
+}
+
+export type BackupsPlacesLookRequest = {
+  host: string
+  port?: number
 }
 
 export type Blocklist = {
@@ -4261,6 +4479,87 @@ export type NumbersUsage = {
   spend: NumbersMoney[]
   stopAtCents: number
   stopAtMessages: number
+}
+
+export type OwnBackup = {
+  /** Bytes the backups grew by */
+  added: number
+  /** What the skills declared for backups, with sizes, and what could not be taken */
+  contents: BackupContent[]
+  created: number
+  error?: "away" | "slow" | "address" | "protocol" | "certificate" | "host-key" | "sign-in" | "no-sftp" | "refused" | "no-space" | "key" | "begun" | "taken" | "damaged" | "gone" | "engine" | "places" | "interrupted" | "too-large" | "older" | "newer" | "failed"
+  finished?: number
+  id: string
+  parts: string[]
+  pinned: boolean
+  /** Where it lies or should lie, this server first */
+  places: BackupSpot[]
+  /** Bytes of what was backed up */
+  size: number
+  /** done: at least one place has it. deleting: it goes from each place as soon as that answers */
+  status: "running" | "done" | "failed" | "deleting"
+  trigger: "manual" | "schedule" | "before-restore"
+  /** Files that could not be read and are missing in it */
+  unread?: number
+}
+
+export type OwnBackupStatus = {
+  /** Apps whose restored files wait for the phone */
+  appFiles?: number
+  /** Why no backup can be made now: key, engine or places */
+  blocked?: "away" | "slow" | "address" | "protocol" | "certificate" | "host-key" | "sign-in" | "no-sftp" | "refused" | "no-space" | "key" | "begun" | "taken" | "damaged" | "gone" | "engine" | "places" | "interrupted" | "too-large" | "older" | "newer" | "failed"
+  /** What all of them take on this server together */
+  bytes: number
+  /** Finished backups */
+  count: number
+  /** Free bytes on the disk of this server */
+  free?: number
+  /** The owner showed that the present key is saved, or said so */
+  keySaved: boolean
+  /** The newest backup, also one that failed or runs */
+  last?: OwnBackup
+  /** When the newest finished backup was made */
+  lastGood?: number
+  lastRestore?: OwnRestore
+  /** About how many free bytes the next backup needs */
+  needed?: number
+  /** When the next planned backup is made; absent when none is planned */
+  next?: number
+  /** Every place lies on the disk the backups protect */
+  oneDisk: boolean
+  /** The backup that takes its place at the next start */
+  pendingRestore?: string
+  /** How many places the plan uses, this server included */
+  places: number
+  /** How many of them are well */
+  placesGood: number
+  restoring?: OwnRestoring
+  /** The one piece of work going on */
+  work?: BackupWork
+}
+
+export type OwnBackups = {
+  items: OwnBackup[]
+  next?: string
+}
+
+export type OwnRestore = {
+  /** The backup of what was here before */
+  copy?: string
+  /** Why there is no such backup */
+  copySkipped?: "away" | "slow" | "address" | "protocol" | "certificate" | "host-key" | "sign-in" | "no-sftp" | "refused" | "no-space" | "key" | "begun" | "taken" | "damaged" | "gone" | "engine" | "places" | "interrupted" | "too-large" | "older" | "newer" | "failed"
+  error?: "away" | "slow" | "address" | "protocol" | "certificate" | "host-key" | "sign-in" | "no-sftp" | "refused" | "no-space" | "key" | "begun" | "taken" | "damaged" | "gone" | "engine" | "places" | "interrupted" | "too-large" | "older" | "newer" | "failed"
+  finished?: number
+  id: string
+  needsRestart: boolean
+}
+
+export type OwnRestoring = {
+  id: string
+  place: string
+  progress?: number
+  /** copy: what is here now is backed up first. read: the backup is brought here. check: it is looked at before anything is replaced */
+  step: "copy" | "read" | "check"
 }
 
 export type Owner = {
@@ -7578,9 +7877,19 @@ export function backupsGet(params: { id: string }, options?: RequestOptions): Pr
   return request<BackupItem>("GET", `/api/v1/backups/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
 }
 
+/** Make a new key and take the old one from every place, in the background; a copy of the backups made before still opens with the old one (owner session signed in recently) */
+export function backupsKeyChange(options?: RequestOptions): Promise<BackupKeyFacts> {
+  return request<BackupKeyFacts>("POST", `/api/v1/backups-key/change`, undefined, undefined, options)
+}
+
 /** Say whether a saved backup key is complete and which backups it opens (owner session signed in recently) */
 export function backupsKeyCheck(body: BackupsKeyCheckRequest, options?: RequestOptions): Promise<BackupKeyCheck> {
   return request<BackupKeyCheck>("POST", `/api/v1/backups-key-check`, undefined, body, options)
+}
+
+/** Say whether a saved key is whole and the present one, which then counts as saved (owner session signed in recently) */
+export function backupsKeyCompare(body: BackupKeyTyped, options?: RequestOptions): Promise<BackupKeyAnswer> {
+  return request<BackupKeyAnswer>("POST", `/api/v1/backups-key/compare`, undefined, body, options)
 }
 
 /** Make a new backup key for new backups; older keys stay (owner session signed in recently) */
@@ -7588,9 +7897,29 @@ export function backupsKeyCreate(options?: RequestOptions): Promise<BackupKeySho
   return request<BackupKeyShown>("POST", `/api/v1/backups-key`, undefined, undefined, options)
 }
 
+/** How the key of the backups stands, never the key itself (owner session) */
+export function backupsKeyGet(options?: RequestOptions): Promise<BackupKeyFacts> {
+  return request<BackupKeyFacts>("GET", `/api/v1/backups-key`, undefined, undefined, options)
+}
+
 /** Remove a backup key from this server for good, after the owner entered the whole saved key; new backups stay encrypted (owner session signed in recently) */
 export function backupsKeyHide(params: { key: string }, body: BackupsKeyHideRequest, options?: RequestOptions): Promise<void> {
   return request<void>("POST", `/api/v1/backups-key/${encodeURIComponent(String(params.key))}/hide`, undefined, body, options)
+}
+
+/** Put the saved key back when the one on this server is gone or broken (owner session signed in recently) */
+export function backupsKeyPut(body: BackupKeyTyped, options?: RequestOptions): Promise<BackupKeyFacts> {
+  return request<BackupKeyFacts>("PUT", `/api/v1/backups-key`, undefined, body, options)
+}
+
+/** Show the key of the backups (owner session signed in recently) */
+export function backupsKeyReveal(options?: RequestOptions): Promise<BackupKeyText> {
+  return request<BackupKeyText>("POST", `/api/v1/backups-key/reveal`, undefined, undefined, options)
+}
+
+/** The owner says that the key with this id is saved (owner session) */
+export function backupsKeySaved(body: BackupsKeySavedRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/backups-key/saved`, undefined, body, options)
 }
 
 /** Show a backup key that is on this server (owner session signed in recently) */
@@ -7603,9 +7932,99 @@ export function backupsList(params: { of?: "server" | "phone"; cursor?: string; 
   return request<BackupListResult>("GET", `/api/v1/backups`, { "of": params.of, "cursor": params.cursor, "limit": params.limit }, undefined, options)
 }
 
+/** Start a backup of Popcan in the background */
+export function backupsOwnCreate(options?: RequestOptions): Promise<OwnBackup> {
+  return request<OwnBackup>("POST", `/api/v1/backups-own`, undefined, undefined, options)
+}
+
+/** Delete a backup in every place, in the background (owner session signed in recently) */
+export function backupsOwnDelete(params: { id: string }, options?: RequestOptions): Promise<OwnBackup> {
+  return request<OwnBackup>("DELETE", `/api/v1/backups-own/items/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Get one of Popcan's own backups */
+export function backupsOwnGet(params: { id: string }, options?: RequestOptions): Promise<OwnBackup> {
+  return request<OwnBackup>("GET", `/api/v1/backups-own/items/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** List Popcan's own backups, newest first */
+export function backupsOwnList(params: { cursor?: string; limit?: number } = {}, options?: RequestOptions): Promise<OwnBackups> {
+  return request<OwnBackups>("GET", `/api/v1/backups-own`, { "cursor": params.cursor, "limit": params.limit }, undefined, options)
+}
+
+/** Keep a backup for good, or no longer (owner session) */
+export function backupsOwnPin(params: { id: string }, body: BackupsOwnPinRequest, options?: RequestOptions): Promise<OwnBackup> {
+  return request<OwnBackup>("PUT", `/api/v1/backups-own/items/${encodeURIComponent(String(params.id))}/pin`, undefined, body, options)
+}
+
+/** Prepare a restore of Popcan in the background; it takes effect when Popcan restarts (owner session signed in recently) */
+export function backupsOwnRestore(params: { id: string }, body: BackupsOwnRestoreRequest, options?: RequestOptions): Promise<OwnRestoring> {
+  return request<OwnRestoring>("POST", `/api/v1/backups-own/items/${encodeURIComponent(String(params.id))}/restore`, undefined, body, options)
+}
+
+/** Drop a restore that waits for the restart (owner session) */
+export function backupsOwnRestoreCancel(options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/backups-own/restore`, undefined, undefined, options)
+}
+
+/** How Popcan's own backups stand, the work going on, the last restore */
+export function backupsOwnStatus(options?: RequestOptions): Promise<OwnBackupStatus> {
+  return request<OwnBackupStatus>("GET", `/api/v1/backups-own/status`, undefined, undefined, options)
+}
+
 /** Pin or unpin a backup; pinned backups are never pruned or deleted */
 export function backupsPin(params: { id: string }, body: BackupsPinRequest, options?: RequestOptions): Promise<BackupItem> {
   return request<BackupItem>("PUT", `/api/v1/backups/${encodeURIComponent(String(params.id))}/pin`, undefined, body, options)
+}
+
+/** Test a place, which takes up to a minute, and add it to the list and the plan when the test passes (owner session signed in recently) */
+export function backupsPlacesAdd(body: BackupPlaceInput, options?: RequestOptions): Promise<BackupPlaceTest> {
+  return request<BackupPlaceTest>("POST", `/api/v1/backups-places`, undefined, body, options)
+}
+
+/** Test a changed place and keep the change when the test passes (owner session signed in recently) */
+export function backupsPlacesChange(params: { id: string }, body: BackupPlaceInput, options?: RequestOptions): Promise<BackupPlaceTest> {
+  return request<BackupPlaceTest>("PUT", `/api/v1/backups-places/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+}
+
+/** Read a part of the backups in a place back, in the background; the result is in backups-places-list (owner session) */
+export function backupsPlacesCheck(params: { id: string }, body: BackupsPlacesCheckRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/backups-places/${encodeURIComponent(String(params.id))}/check`, undefined, body, options)
+}
+
+/** The places backups go to, never with a secret (owner session) */
+export function backupsPlacesList(options?: RequestOptions): Promise<BackupPlaces> {
+  return request<BackupPlaces>("GET", `/api/v1/backups-places`, undefined, undefined, options)
+}
+
+/** Ask an SFTP server for its host key, to compare it before the place is added, and answer Popcan's own public key (owner session signed in recently) */
+export function backupsPlacesLook(body: BackupsPlacesLookRequest, options?: RequestOptions): Promise<BackupHost> {
+  return request<BackupHost>("POST", `/api/v1/backups-places-look`, undefined, body, options)
+}
+
+/** Forget a place and its secrets; the backups there stay (owner session signed in recently) */
+export function backupsPlacesRemove(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/backups-places/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Test a place in the list (owner session signed in recently) */
+export function backupsPlacesTest(params: { id: string }, options?: RequestOptions): Promise<BackupPlaceTest> {
+  return request<BackupPlaceTest>("POST", `/api/v1/backups-places/${encodeURIComponent(String(params.id))}/test`, undefined, undefined, options)
+}
+
+/** Restore the newest backup of a place to look at it and drop it again, in the background; the result is in backups-places-list (owner session) */
+export function backupsPlacesTry(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/backups-places/${encodeURIComponent(String(params.id))}/try`, undefined, undefined, options)
+}
+
+/** When Popcan is backed up, where to, what is kept and how it is checked */
+export function backupsPlanGet(options?: RequestOptions): Promise<BackupPlan> {
+  return request<BackupPlan>("GET", `/api/v1/backups-plan`, undefined, undefined, options)
+}
+
+/** Change the plan (owner session) */
+export function backupsPlanPut(body: BackupPlanChange, options?: RequestOptions): Promise<BackupPlan> {
+  return request<BackupPlan>("PUT", `/api/v1/backups-plan`, undefined, body, options)
 }
 
 /** Start a restore in the background: the phone snapshot, or the whole server, staged until Popcan restarts (owner session signed in recently); progress and the result are in backups-status */
@@ -7616,6 +8035,11 @@ export function backupsRestore(params: { id: string }, body: RestoreRequest, opt
 /** Cancel a staged restore */
 export function backupsRestoreCancel(options?: RequestOptions): Promise<void> {
   return request<void>("DELETE", `/api/v1/backups-restore`, undefined, undefined, options)
+}
+
+/** Make a new key and new backups and delete all earlier ones, in the background (owner session signed in recently) */
+export function backupsStartOver(options?: RequestOptions): Promise<BackupKeyFacts> {
+  return request<BackupKeyFacts>("POST", `/api/v1/backups-start-over`, undefined, undefined, options)
 }
 
 /** Schedule, totals, the last backup and a pending restore */

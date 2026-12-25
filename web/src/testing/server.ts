@@ -15,7 +15,13 @@ export class Refusal {
   }
 }
 
-/** Answers the panel's questions by "METHOD /path", whose last part may be a star; what no route names is refused with 404. */
+const fits = (pattern: string, asked: string) => {
+  const parts = asked.split("/")
+  const want = pattern.split("/")
+  return want.length === parts.length && want.every((w, i) => w === "*" || w === parts[i])
+}
+
+/** Answers the panel's questions by "METHOD /path", where a star stands for any one part; what no route names is refused with 404. */
 export function serve(routes: Record<string, Route>) {
   const real = globalThis.fetch
   const asked: Asked[] = []
@@ -28,7 +34,8 @@ export function serve(routes: Record<string, Route>) {
       body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined,
     }
     asked.push(one)
-    const route = routes[`${method} ${one.path}`] ?? routes[`${method} ${one.path.replace(/[^/]+$/, "*")}`]
+    const route =
+      routes[`${method} ${one.path}`] ?? Object.entries(routes).find(([p]) => fits(p, `${method} ${one.path}`))?.[1]
     const answer = route ? await route(one.body, one) : new Refusal(404)
     const [status, body] = answer instanceof Refusal ? [answer.status, answer.body] : [200, answer]
     return new Response(body === undefined ? null : JSON.stringify(body), {

@@ -1730,6 +1730,10 @@ export type MessageKey =
   | "auth.waiting.status"
   | "auth.waiting.text"
   | "auth.waiting.title"
+  | "backups.blocked.engine"
+  | "backups.blocked.key"
+  | "backups.blocked.places"
+  | "backups.blocked.title"
   | "backups.broken.damaged"
   | "backups.broken.deleteOf"
   | "backups.broken.failed"
@@ -1741,6 +1745,19 @@ export type MessageKey =
   | "backups.broken.text"
   | "backups.broken.title"
   | "backups.broken.tooLarge"
+  | "backups.check.all"
+  | "backups.check.download"
+  | "backups.check.good"
+  | "backups.check.never"
+  | "backups.check.next"
+  | "backups.check.part"
+  | "backups.check.title"
+  | "backups.check.trialBad"
+  | "backups.check.trialGood"
+  | "backups.check.trialNever"
+  | "backups.check.try"
+  | "backups.check.tryHint"
+  | "backups.check.whole"
   | "backups.command"
   | "backups.contents.asked"
   | "backups.contents.askedNote"
@@ -1926,6 +1943,37 @@ export type MessageKey =
   | "backups.move.restoreText"
   | "backups.move.show"
   | "backups.move.title"
+  | "backups.own.added"
+  | "backups.own.beforeRestore"
+  | "backups.own.byHand"
+  | "backups.own.byHandText"
+  | "backups.own.deleteText"
+  | "backups.own.deleting"
+  | "backups.own.deletingHint"
+  | "backups.own.key.away"
+  | "backups.own.key.before"
+  | "backups.own.key.change"
+  | "backups.own.key.changeText"
+  | "backups.own.key.changeTitle"
+  | "backups.own.key.changeWarning"
+  | "backups.own.key.changed"
+  | "backups.own.key.changing"
+  | "backups.own.key.current"
+  | "backups.own.key.incomplete"
+  | "backups.own.key.none"
+  | "backups.own.key.old"
+  | "backups.own.key.putBack"
+  | "backups.own.key.putBackText"
+  | "backups.own.key.putBackWrong"
+  | "backups.own.key.text"
+  | "backups.own.manual"
+  | "backups.own.over.confirm"
+  | "backups.own.over.do"
+  | "backups.own.over.kept"
+  | "backups.own.over.text"
+  | "backups.own.over.title"
+  | "backups.own.schedule"
+  | "backups.own.unread"
   | "backups.page.backUpNow"
   | "backups.phone.copies"
   | "backups.phone.failed"
@@ -1938,6 +1986,72 @@ export type MessageKey =
   | "backups.phone.space"
   | "backups.phone.spaceHint"
   | "backups.phone.title"
+  | "backups.places.accept"
+  | "backups.places.accessKey"
+  | "backups.places.add"
+  | "backups.places.address"
+  | "backups.places.addressHttp"
+  | "backups.places.away"
+  | "backups.places.awayOnly"
+  | "backups.places.broken"
+  | "backups.places.bucket"
+  | "backups.places.bucketHint"
+  | "backups.places.byKey"
+  | "backups.places.byPassword"
+  | "backups.places.change"
+  | "backups.places.count"
+  | "backups.places.disk"
+  | "backups.places.duplicate"
+  | "backups.places.failed"
+  | "backups.places.failedChange"
+  | "backups.places.failedTest"
+  | "backups.places.folder"
+  | "backups.places.folderDisk"
+  | "backups.places.folderDiskHint"
+  | "backups.places.folderHint"
+  | "backups.places.here"
+  | "backups.places.host"
+  | "backups.places.hostKey"
+  | "backups.places.hostKeyText"
+  | "backups.places.keepsAll"
+  | "backups.places.kind"
+  | "backups.places.lastOk"
+  | "backups.places.limit"
+  | "backups.places.look"
+  | "backups.places.lost"
+  | "backups.places.mended"
+  | "backups.places.moreOf"
+  | "backups.places.name"
+  | "backups.places.oneDisk"
+  | "backups.places.passed"
+  | "backups.places.password"
+  | "backups.places.port"
+  | "backups.places.publicKey"
+  | "backups.places.publicKeyHint"
+  | "backups.places.region"
+  | "backups.places.remove"
+  | "backups.places.removeText"
+  | "backups.places.removeTitle"
+  | "backups.places.s3"
+  | "backups.places.sameDisk"
+  | "backups.places.secret"
+  | "backups.places.secretKept"
+  | "backups.places.sftp"
+  | "backups.places.signIn"
+  | "backups.places.step.clean"
+  | "backups.places.step.make"
+  | "backups.places.step.open"
+  | "backups.places.step.reach"
+  | "backups.places.step.write"
+  | "backups.places.test"
+  | "backups.places.testing"
+  | "backups.places.title"
+  | "backups.places.unused"
+  | "backups.places.used"
+  | "backups.places.user"
+  | "backups.places.waiting"
+  | "backups.places.well"
+  | "backups.places.wrong"
   | "backups.plan.at"
   | "backups.plan.atHint"
   | "backups.plan.atLabel"
@@ -1955,6 +2069,30 @@ export type MessageKey =
   | "backups.plan.on"
   | "backups.plan.own"
   | "backups.plan.title"
+  | "backups.preset.check"
+  | "backups.preset.checkHint"
+  | "backups.preset.days"
+  | "backups.preset.full"
+  | "backups.preset.fullText"
+  | "backups.preset.keep"
+  | "backups.preset.keepHint"
+  | "backups.preset.last"
+  | "backups.preset.light"
+  | "backups.preset.lightText"
+  | "backups.preset.month"
+  | "backups.preset.months"
+  | "backups.preset.never"
+  | "backups.preset.nothing"
+  | "backups.preset.off"
+  | "backups.preset.offText"
+  | "backups.preset.own"
+  | "backups.preset.ownText"
+  | "backups.preset.places"
+  | "backups.preset.placesNone"
+  | "backups.preset.title"
+  | "backups.preset.trial"
+  | "backups.preset.week"
+  | "backups.preset.weeks"
   | "backups.restart.do"
   | "backups.restart.text"
   | "backups.restart.title"
@@ -1985,15 +2123,60 @@ export type MessageKey =
   | "backups.restore.textForeign"
   | "backups.restore.title"
   | "backups.restore.wait"
+  | "backups.restoring.check"
+  | "backups.restoring.copy"
+  | "backups.restoring.from"
+  | "backups.restoring.fromNearest"
+  | "backups.restoring.read"
+  | "backups.restoring.unchanged"
   | "backups.row.date"
   | "backups.row.today"
   | "backups.row.yesterday"
+  | "backups.spot.damaged"
+  | "backups.spot.done"
+  | "backups.spot.failed"
+  | "backups.spot.in"
+  | "backups.spot.kept"
+  | "backups.spot.waiting"
   | "backups.status.running"
   | "backups.strip.label"
   | "backups.strip.today"
+  | "backups.trouble.address"
+  | "backups.trouble.away"
+  | "backups.trouble.begun"
+  | "backups.trouble.certificate"
+  | "backups.trouble.damaged"
+  | "backups.trouble.engine"
+  | "backups.trouble.failed"
+  | "backups.trouble.gone"
+  | "backups.trouble.hostKey"
+  | "backups.trouble.interrupted"
+  | "backups.trouble.key"
+  | "backups.trouble.newer"
+  | "backups.trouble.noSftp"
+  | "backups.trouble.noSpace"
+  | "backups.trouble.older"
+  | "backups.trouble.places"
+  | "backups.trouble.protocol"
+  | "backups.trouble.refused"
+  | "backups.trouble.signIn"
+  | "backups.trouble.slow"
+  | "backups.trouble.taken"
+  | "backups.trouble.tooLarge"
   | "backups.when.date"
   | "backups.when.today"
   | "backups.when.yesterday"
+  | "backups.work.backup"
+  | "backups.work.busy"
+  | "backups.work.check"
+  | "backups.work.clean"
+  | "backups.work.copy"
+  | "backups.work.delete"
+  | "backups.work.key"
+  | "backups.work.repair"
+  | "backups.work.restore"
+  | "backups.work.startOver"
+  | "backups.work.trial"
   | "calendar.day.allDay"
   | "calendar.day.days"
   | "calendar.day.empty"
@@ -9162,6 +9345,11 @@ export interface MessageArgs {
   "auth.session.ending": { time: string | number }
   "auth.session.longer": { time: string | number }
   "backups.broken.deleteOf": { when: string | number }
+  "backups.check.download": { place: string | number; size: string | number }
+  "backups.check.part": { part: string | number; parts: string | number; time: string | number }
+  "backups.check.trialBad": { time: string | number }
+  "backups.check.trialGood": { time: string | number }
+  "backups.check.whole": { time: string | number }
   "backups.contents.askedNote": { time: string | number }
   "backups.contents.left": { why: string | number }
   "backups.contents.of": { time: string | number }
@@ -9197,8 +9385,21 @@ export interface MessageArgs {
   "backups.list.moreOf": { when: string | number }
   "backups.list.older": { count: number }
   "backups.list.restoreOf": { when: string | number }
+  "backups.own.added": { size: string | number }
+  "backups.own.key.away": { place: string | number }
+  "backups.own.unread": { count: number }
   "backups.phone.free": { size: string | number }
   "backups.phone.last": { time: string | number }
+  "backups.places.away": { place: string | number; time: string | number }
+  "backups.places.awayOnly": { place: string | number; time: string | number }
+  "backups.places.count": { count: number; size: string | number }
+  "backups.places.folderDisk": { path: string | number }
+  "backups.places.lastOk": { time: string | number }
+  "backups.places.lost": { count: number }
+  "backups.places.mended": { place: string | number }
+  "backups.places.moreOf": { place: string | number }
+  "backups.places.removeTitle": { place: string | number }
+  "backups.places.waiting": { count: number }
   "backups.plan.off": { keep: string | number }
   "backups.plan.on": { keep: string | number; time: string | number }
   "backups.plan.own": { keep: string | number }
@@ -9206,12 +9407,19 @@ export interface MessageArgs {
   "backups.restore.missing": { count: number }
   "backups.restore.textForeign": { time: string | number }
   "backups.restore.title": { time: string | number }
+  "backups.restoring.read": { place: string | number }
   "backups.row.date": { date: string | number; time: string | number }
   "backups.row.today": { time: string | number }
   "backups.row.yesterday": { time: string | number }
+  "backups.spot.in": { count: number }
   "backups.when.date": { date: string | number; time: string | number }
   "backups.when.today": { time: string | number }
   "backups.when.yesterday": { time: string | number }
+  "backups.work.check": { place: string | number }
+  "backups.work.clean": { place: string | number }
+  "backups.work.copy": { place: string | number }
+  "backups.work.repair": { place: string | number }
+  "backups.work.trial": { place: string | number }
   "calendar.day.label": { count: number; day: string | number }
   "calendar.day.now": { time: string | number }
   "calendar.day.today": { day: string | number }

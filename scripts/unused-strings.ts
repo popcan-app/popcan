@@ -6,6 +6,14 @@ type Reasons = Readonly<Record<string, string>>
 
 /** Keys no code of the panel names, each with its reason. A `*` at the end stands for all keys that begin so. */
 export const KEPT: Reasons = {
+  "backups.blocked.title": "words of the pages for Popcan's own backups, go from here as those use them",
+  "backups.check.*": "words of the pages for Popcan's own backups, go from here as those use them",
+  "backups.own.*": "words of the pages for Popcan's own backups, go from here as those use them",
+  "backups.places.*": "words of the pages for Popcan's own backups, go from here as those use them",
+  "backups.preset.*": "words of the pages for Popcan's own backups, go from here as those use them",
+  "backups.restoring.*": "words of the pages for Popcan's own backups, go from here as those use them",
+  "backups.spot.in": "words of the pages for Popcan's own backups, go from here as those use them",
+  "backups.work.busy": "words of the pages for Popcan's own backups, go from here as those use them",
   "common.action.manage": "part of the resources the device app vendors, goes with its next update",
   "common.action.search": "part of the resources the device app vendors, goes with its next update",
   "device.*": "words of the device app",
