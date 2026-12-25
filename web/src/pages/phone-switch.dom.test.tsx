@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { click, mount, settle, until, type Mounted } from "../testing/dom"
 
 void mock.module("../lib/capture.worklet.ts?worker&url", () => ({ default: "" }))
@@ -91,14 +91,18 @@ test("a second question on the same screen is said, and an answered one is not s
   let set = (next: { place: string; asks: (typeof pay)[] }): void => {
     throw new Error(`not drawn: ${next.place}`)
   }
+  let shown: object | undefined
   function Asks() {
     const [now, setNow] = useState({ place: "1", asks: [pay] })
     set = setNow
     useAnnounceNew(now.place, now.asks, titleOf)
+    useEffect(() => {
+      shown = now
+    }, [now])
     return null
   }
   app = mount(<Asks />)
-  await settle()
+  await until(() => shown, "the first question")
   for (const next of [
     { place: "1", asks: [pay, send] },
     { place: "1", asks: [send] },
@@ -106,7 +110,7 @@ test("a second question on the same screen is said, and an answered one is not s
     { place: "1", asks: [pay] },
   ]) {
     set(next)
-    await settle()
+    await until(() => shown === next, "the next questions")
   }
   stop()
   expect(said).toEqual(["Send?", "Pay?"])
