@@ -1,6 +1,6 @@
 # Install
 
-Popcan runs on a server or virtual machine of its own with Alpine 3.25: one container for the server, beside it the phone. On a Mac the same machine runs in Lima. Other systems are not supported ([ELSEWHERE.md](ELSEWHERE.md)).
+Popcan runs on a server or virtual machine of its own with Alpine 3.25: one container for the server, beside it the phone. On a Mac the same machine runs in Lima ([below](#on-a-mac)). Other systems are not supported ([ELSEWHERE.md](ELSEWHERE.md)).
 
 ## What the phone's container protects
 
@@ -36,6 +36,7 @@ The address of the panel, the ports, the data directory and the image are in `/e
 | Setting in `/etc/conf.d/popcan` | At first          | Meaning                                                                       |
 | ------------------------------- | ----------------- | ----------------------------------------------------------------------------- |
 | `LISTEN`                        | `:8080`           | address and port of the panel; `127.0.0.1:8080` opens it to this machine only |
+| `ADDRESS`                       |                   | name or address in the links Popcan prints; empty is the machine's own        |
 | `PAGES_PORT`                    | `8081`            | port of published pages, on the same address; empty closes it                 |
 | `CALL_PORT`                     | `20000`           | UDP port for the sound of calls, on every address; empty closes it            |
 | `GIT_PORT`                      |                   | port for [git over SSH](#git-access-to-your-skills)                           |
@@ -49,16 +50,25 @@ The port for published pages never accepts a session and answers 404 to everythi
 
 Popcan asks popcan.app for news, and for achievements while the server has a popcan.app ID. The request carries nothing about the server: no number of the installation, no version and no count. `APP_LINK=off` turns all of it off, also after updates; the panel has no switch for it.
 
-**On a Mac with Apple silicon** the same machine runs in [Lima](https://lima-vm.io) 2 or newer:
+**Moving here from another server:** make a backup there and save its key ([Day to day](#day-to-day)). Here, create an owner, put the file `popcan-<id>.tar.gz.pcbk` into `/var/lib/popcan/backups` (make the folder if there is none yet), run `popcan-server`, and restore it in the panel with the saved key. Then run `podman restart popcan` and sign in with the password of the old server: the backup brings its owner, and the password you made here no longer works. The phone does not move with it.
+
+## On a Mac
+
+A Mac with Apple silicon runs the same machine in [Lima](https://lima-vm.io) 2 or newer. `brew install lima` installs it with [Homebrew](https://brew.sh); no other tool is needed. The virtual machine takes up to 6 GiB of memory and 4 cores. Its disk grows with what is in it, from about 3 GB up to 60 GB.
 
 ```sh
 limactl start --yes --name=popcan https://raw.githubusercontent.com/popcan-app/popcan/main/host/lima.yaml
 limactl shell popcan sudo cat /var/log/popcan-setup.log
 ```
 
-Open the link with `localhost` in place of the address in it. The ports 8080, 8081 and 20000 (UDP) are forwarded to the Mac, and Podman's socket to `~/.lima/popcan/sock/docker.sock`. The virtual machine sees no folder of the Mac.
+The first command downloads Alpine's image, about 820 MB, sets the machine up and restarts it once. Lines about a connection that was closed or refused belong to that restart. It ends with `READY`. The second one prints the setup link, which opens on this Mac. The phone's Android, about 800 MB more, is downloaded from then on.
 
-**Moving here from another server:** make a backup there and save its key ([Day to day](#day-to-day)). Here, create an owner, put the file `popcan-<id>.tar.gz.pcbk` into `/var/lib/popcan/backups` (make the folder if there is none yet), run `popcan-server`, and restore it in the panel with the saved key. Then run `podman restart popcan` and sign in with the password of the old server: the backup brings its owner, and the password you made here no longer works. The phone does not move with it.
+Only this Mac reaches the panel: the ports 8080, 8081 and 20000 (UDP) are forwarded to its `localhost`, and Podman's socket to `~/.lima/popcan/sock/docker.sock`. The virtual machine sees no folder of the Mac.
+
+- **Commands as root:** put `limactl shell popcan sudo` before every command of this page, for example `limactl shell popcan sudo popcan-server` to update Popcan.
+- **Stop and start:** `limactl stop popcan` and `limactl start popcan`. After a restart of the Mac it stays off until you start it; `limactl autostart enable popcan` starts it whenever you sign in to the Mac.
+- **Sleep:** while the Mac sleeps, Popcan and its phone stand still. No calls, codes or messages arrive, and tasks run after the Mac wakes. The work of the night (updates of the phone and of apps) is left out when the Mac sleeps through the whole service time, so choose hours when it is awake.
+- **Uninstall:** `limactl delete --force popcan` removes the virtual machine with everything in it.
 
 ## Update
 
