@@ -274,6 +274,7 @@ test("a row is named after its task, and says what ran and who started it", () =
   const run = item("run_a", 1, { title: "shop#check", taskId: "t1", by: "You", event: "sms" })
   expect(recentTitle(run, [{ id: "t1", name: "Check the shop" }])).toBe("Check the shop")
   expect(recentTitle(run, [])).toBe("shop#check")
+  expect(recentTitle({ ...run, kind: "chat", title: "" }, [])).toBe("New chat")
   expect(recentDetail(run, "Check the shop")).toEqual(["shop#check", "You", "SMS"])
   expect(recentDetail(run, "shop#check")).toEqual(["You", "SMS"])
 })

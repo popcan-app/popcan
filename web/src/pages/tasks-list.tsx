@@ -171,7 +171,7 @@ function Recent({
   const items = list.items.filter((i) => !above.has(i.id))
   return (
     <>
-      {list.items.length === 0 ? (
+      {items.length === 0 ? (
         <Empty
           icon={<MessageSquare aria-hidden />}
           title={t("tasks.recent.empty.title")}

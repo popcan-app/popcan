@@ -531,7 +531,7 @@ export function withOlder(list: RecentList, page: RecentPage): RecentList {
 /** The name of a row: the task that started it, or the chat's title or the function. */
 export function recentTitle(item: RecentItem, tasks: readonly Pick<Task, "id" | "name">[]): string {
   const task = item.taskId ? tasks.find((x) => x.id === item.taskId) : undefined
-  return task?.name || item.title
+  return task?.name || item.title || t("agent.chats.new")
 }
 
 /** What stands under the name of a row beside its state. */
