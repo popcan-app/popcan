@@ -299,6 +299,26 @@ func TestTheServerIsLockedDownAndPublished(t *testing.T) {
 	}
 }
 
+func TestAVirtualMachineOnAMacNamesItLocalhost(t *testing.T) {
+	t.Parallel()
+	lima := read(t, "lima.yaml")
+	before, after, ok := strings.Cut(lima, "      sed -i 's/^ADDRESS=.*/ADDRESS=localhost/' /root/popcan/host/popcan.conf\n")
+	if !ok || !strings.Contains(before, "tar -xzf") || !strings.HasPrefix(after, "      sh /root/popcan/host/setup.sh\n") {
+		t.Fatalf("lima.yaml does not name the Mac before setup.sh:\n%s", lima)
+	}
+	calls, out, err := server(t, "ADDRESS=localhost\n")
+	if err != nil || !strings.Contains(calls, "-p 0.0.0.0:8080:8080") {
+		t.Fatalf("%v %s\n%s", err, out, calls)
+	}
+	if !strings.Contains(out, "http://localhost:8080/setup#abc_-1") || strings.Contains(out, "ssh -L") {
+		t.Errorf("the link does not open on the Mac: %s", out)
+	}
+	mounted := regexp.MustCompile(`-v (\S+/conf\.address):`).FindStringSubmatch(calls)
+	if mounted == nil || read(t, mounted[1]) != "localhost:8080\n" {
+		t.Errorf("later links do not open on the Mac: %s", calls)
+	}
+}
+
 func TestTheSettingsOfTheServer(t *testing.T) {
 	t.Parallel()
 	calls, out, err := server(t, "LISTEN=127.0.0.1:9000\nPAGES_PORT=9001\nCALL_PORT=\nGIT_PORT=2222\nAPP_LINK=off\nIMAGE=localhost/popcan:rc\n", "HERE=1", "LINK=")

@@ -32,6 +32,7 @@ provision:
       wget -qO /root/popcan.tar.gz "$PARAM_source"
       tar -xzf /root/popcan.tar.gz -C /root/popcan --strip-components=1
       rm /root/popcan.tar.gz
+      sed -i 's/^ADDRESS=.*/ADDRESS=localhost/' /root/popcan/host/popcan.conf
       sh /root/popcan/host/setup.sh
 
 probes:
@@ -40,3 +41,7 @@ probes:
       #!/bin/sh
       wget -T 5 -qO /dev/null http://127.0.0.1:8080/api/v1/session
     hint: "See /var/log/cloud-init-output.log and /var/log/popcan-setup.log in the VM."
+
+message: |
+  Popcan runs. The link that creates its owner is the last line of:
+    limactl shell {{.Name}} sudo cat /var/log/popcan-setup.log

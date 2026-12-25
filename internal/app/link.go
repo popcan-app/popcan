@@ -82,11 +82,11 @@ func writtenAddress(path string) (string, bool) {
 	if err != nil {
 		return "", false
 	}
-	at, err := netip.ParseAddrPort(strings.TrimSpace(string(b)))
-	if err != nil {
+	at := strings.TrimSpace(string(b))
+	if _, err := netip.ParseAddrPort(strings.Replace(at, "localhost:", "127.0.0.1:", 1)); err != nil {
 		return "", false
 	}
-	return "http://" + at.String(), true
+	return "http://" + at, true
 }
 
 // routedIP is the address of this machine that its default route uses. It sends nothing.

@@ -31,7 +31,7 @@ The container has no capability, `no-new-privileges` and a read-only root. It ca
 
 Podman's OpenRC service starts the container at every boot, and the server starts the phone. The container mounts `/run/podman` and not the socket, for the reason below.
 
-`popcan-server` writes the address and port the panel has in the home network to `/etc/conf.d/popcan.address` and shows that file to the container, so that `popcan setup-link` and `popcan recover-link` print a link that opens on another computer. Run it again when the machine gets another address.
+`popcan-server` writes the address and port the panel has in the home network to `/etc/conf.d/popcan.address` and shows that file to the container, so that `popcan setup-link` and `popcan recover-link` print a link that opens on another computer. Run it again when the machine gets another address. `ADDRESS` in the settings replaces that address: `lima.yaml` sets it to `localhost`, since the virtual machine's own address opens nowhere else.
 
 ## Podman's socket
 

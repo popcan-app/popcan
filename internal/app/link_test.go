@@ -22,14 +22,16 @@ func TestPrintedLinksUseTheAddressOfTheServer(t *testing.T) {
 		routed       func() netip.Addr
 		want         string
 	}{
-		"written by the machine":  {":8080", "192.0.2.9:9000\n", true, routed, "http://192.0.2.9:9000"},
-		"on the machine itself":   {":8080", "", false, routed, "http://192.0.2.7:8080"},
-		"every address":           {"0.0.0.0:8080", "", false, routed, "http://192.0.2.7:8080"},
-		"no network":              {":8080", "", false, none, "http://localhost:8080"},
-		"an address of its own":   {"127.0.0.1:9000", "", false, routed, "http://127.0.0.1:9000"},
-		"a container knows less":  {":8080", "", true, routed, "http://localhost:8080"},
-		"a file with other words": {":8080", "https://evil.example/", true, routed, "http://localhost:8080"},
-		"a long file":             {":8080", strings.Repeat("9", 4096), true, routed, "http://localhost:8080"},
+		"written by the machine":    {":8080", "192.0.2.9:9000\n", true, routed, "http://192.0.2.9:9000"},
+		"a name on the owner's Mac": {":8080", "localhost:8080\n", true, routed, "http://localhost:8080"},
+		"a name without a port":     {":8080", "localhost:/x", true, routed, "http://localhost:8080"},
+		"on the machine itself":     {":8080", "", false, routed, "http://192.0.2.7:8080"},
+		"every address":             {"0.0.0.0:8080", "", false, routed, "http://192.0.2.7:8080"},
+		"no network":                {":8080", "", false, none, "http://localhost:8080"},
+		"an address of its own":     {"127.0.0.1:9000", "", false, routed, "http://127.0.0.1:9000"},
+		"a container knows less":    {":8080", "", true, routed, "http://localhost:8080"},
+		"a file with other words":   {":8080", "https://evil.example/", true, routed, "http://localhost:8080"},
+		"a long file":               {":8080", strings.Repeat("9", 4096), true, routed, "http://localhost:8080"},
 	} {
 		file := filepath.Join(t.TempDir(), "address")
 		if tt.file != "" {

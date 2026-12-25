@@ -33,7 +33,7 @@ esac
 mkdir -p "$DATA"
 chmod 0700 "$DATA"
 
-reach="$address"
+reach="${ADDRESS:-$address}"
 [ "$reach" != 0.0.0.0 ] || reach="$(ip -4 route get 192.0.2.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')"
 reach="${reach:-127.0.0.1}"
 printf '%s:%s\n' "$reach" "$port" >"$conf.address"
