@@ -844,7 +844,7 @@ func (s *Service) RunTask(ctx context.Context, t tasks.Task, owner bool) (string
 	if err := s.Check(ctx, conn); err != nil {
 		return "", err
 	}
-	event := ""
+	event := t.Outside
 	if t.Fired != nil {
 		event = t.Fired.Kind
 	}

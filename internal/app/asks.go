@@ -130,7 +130,14 @@ func (a *App) steered(ctx context.Context, run string) bool {
 		return false
 	}
 	r, err := a.Agents.Runs.Get(ctx, run)
-	return err != nil || agent.ForClient(r.CallerKind, r.CallerID) || r.CallerKind == "agent" && r.Event != ""
+	if err != nil || agent.ForClient(r.CallerKind, r.CallerID) || r.CallerKind == "agent" && r.Event != "" {
+		return true
+	}
+	if r.TaskID == "" || a.Agents.Tasks == nil {
+		return false
+	}
+	from, err := a.Agents.Tasks.Outside(ctx, r.TaskID)
+	return err != nil || from != ""
 }
 
 // forWhom names the caller from outside that a run works for and the caller's list, or nothing.

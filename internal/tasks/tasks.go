@@ -125,6 +125,8 @@ type Task struct {
 	CreatedAt  int64           `json:"createdAt"`
 	UpdatedAt  int64           `json:"updatedAt"`
 
+	// Outside is the kind of event or caller from outside that had a say in the chat which wrote the task.
+	Outside string `json:"-"`
 	// Fired is the event that starts this run.
 	Fired  *hooks.Event `json:"-"`
 	key    string
@@ -430,13 +432,14 @@ type Maker struct {
 	Key        string
 	Label      string
 	Connection string
+	Outside    string
 }
 
 func (m Maker) saver() saver {
-	return saver{agent: m.Key, label: textcap.Line(m.Label, 120), connection: textcap.Line(m.Connection, 64)}
+	return saver{agent: m.Key, label: textcap.Line(m.Label, 120), connection: textcap.Line(m.Connection, 64), outside: textcap.Line(m.Outside, 40)}
 }
 
-type saver struct{ token, agent, label, connection string }
+type saver struct{ token, agent, label, connection, outside string }
 
 func (s *Service) Create(ctx context.Context, by auth.Principal, in Input) (Task, error) {
 	token, err := tokenOf(by)
@@ -508,7 +511,7 @@ func (s *Service) insert(ctx context.Context, by saver, in Input, source, key st
 		Params: string(in.Params), Prompt: in.Prompt, Profile: int64(in.Profile), Display: int64(in.Display),
 		NextAt: s.nextAt(in.Enabled, in.Cron, in.Every, id, now), CreatedAt: now.Unix(), UpdatedAt: now.Unix(), TokenID: by.token,
 		Agent: by.agent, AgentLabel: by.label, AgentConnection: by.connection, Hook: hookText(in.Hook), Model: in.Model, Source: source, SourceKey: key,
-		Every: in.Every,
+		Every: in.Every, Outside: by.outside,
 	})
 	if err != nil {
 		if limits != nil {
@@ -562,6 +565,9 @@ func (s *Service) update(ctx context.Context, by saver, id string, in Input) (Ta
 	if by == (saver{}) && old.Agent != "" && sameRun(old, in) {
 		by = old.maker()
 	}
+	if by.outside == "" && sameRun(old, in) {
+		by.outside = old.Outside
+	}
 	source, key := "", ""
 	if s.files != nil {
 		if in.Kind == KindAgent {
@@ -590,7 +596,7 @@ func (s *Service) replace(ctx context.Context, by saver, old Task, in Input, sou
 		ID: id, Name: in.Name, Kind: in.Kind, Enabled: b2i(in.Enabled), Cron: in.Cron, Event: in.Event, Ref: in.Ref,
 		Params: string(in.Params), Prompt: in.Prompt, Profile: int64(in.Profile), Display: int64(in.Display),
 		NextAt: s.nextAt(in.Enabled, in.Cron, in.Every, id, now), UpdatedAt: now.Unix(), TokenID: by.token, Agent: by.agent, AgentLabel: by.label,
-		AgentConnection: by.connection, Hook: hookText(in.Hook), Model: in.Model, Every: in.Every,
+		AgentConnection: by.connection, Hook: hookText(in.Hook), Model: in.Model, Every: in.Every, Outside: by.outside,
 	})
 	if err != nil {
 		return Task{}, ErrStorage
@@ -1006,7 +1012,7 @@ func fromRow(r db.Task) Task {
 		ID: r.ID, Name: r.Name, Kind: r.Kind, Enabled: r.Enabled != 0, Cron: r.Cron, Every: r.Every, Event: r.Event, Ref: r.Ref, Prompt: r.Prompt,
 		Profile: int(r.Profile), Display: int(r.Display), NextAt: r.NextAt, LastAt: r.LastAt, LastStatus: r.LastStatus, LastRunID: r.LastRunID, TokenID: r.TokenID,
 		Agent: r.Agent, AgentLabel: r.AgentLabel, Connection: r.AgentConnection,
-		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Model: r.Model, Source: r.Source, RestUntil: r.RestUntil, key: r.SourceKey,
+		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Model: r.Model, Source: r.Source, RestUntil: r.RestUntil, key: r.SourceKey, Outside: r.Outside,
 	}
 	if r.Params != "" {
 		t.Params = json.RawMessage(r.Params)
@@ -1112,4 +1118,10 @@ func (s *Service) RetryAt(ctx context.Context, id string, at time.Time) bool {
 		}
 	}
 	return true
+}
+
+// Outside is who from outside had a say in what a task runs, or nothing.
+func (s *Service) Outside(ctx context.Context, id string) (string, error) {
+	t, err := s.Get(ctx, id)
+	return t.Outside, err
 }

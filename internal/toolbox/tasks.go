@@ -52,7 +52,7 @@ func (a taskArgs) input() (tasks.Input, error) {
 func taskMaker(ctx context.Context, c Caller) tasks.Maker {
 	m := tasks.Maker{Key: c.widgetOwner(), Label: c.Label}
 	if r, ok := chatref.From(ctx); ok {
-		m.Label, m.Connection = cmp.Or(r.Agent, c.Label), r.Connection
+		m.Label, m.Connection, m.Outside = cmp.Or(r.Agent, c.Label), r.Connection, r.Outside
 	}
 	return m
 }

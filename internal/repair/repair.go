@@ -92,6 +92,8 @@ type Works interface {
 type Tasks interface {
 	Repairing(ctx context.Context, taskID, runID string)
 	Repaired(ctx context.Context, taskID, runID, resumed, status string)
+	// Outside is who from outside had a say in what the task runs, or nothing.
+	Outside(ctx context.Context, taskID string) (string, error)
 }
 
 type Asks interface {
@@ -504,7 +506,7 @@ func (s *Service) start(ctx context.Context, r runs.SkillRun, release func(), pr
 	if release != nil && r.Work != "" {
 		w, _ = s.d.Works.Get(r.Work, r.CallerKind+":"+r.CallerID)
 	}
-	chat, err := s.d.Agent.CreateOn(ctx, "Repair "+r.Ref, agent.SourceRepair, r.TaskID, outside(r))
+	chat, err := s.d.Agent.CreateOn(ctx, "Repair "+r.Ref, agent.SourceRepair, r.TaskID, s.outside(ctx, r))
 	if err != nil {
 		s.free(r.Skill, "")
 		s.close(ctx, Repair{ID: rep.ID, Run: r.ID, Status: StatusUnfixed}, "", r)
@@ -530,6 +532,14 @@ func (s *Service) start(ctx context.Context, r runs.SkillRun, release func(), pr
 	}
 	s.wg.Go(func() { s.run(ctx, r, rep, w, release) })
 	return rep, nil
+}
+
+func (s *Service) outside(ctx context.Context, r runs.SkillRun) string {
+	from := outside(r)
+	if from == "" && r.TaskID != "" && s.d.Tasks != nil {
+		from, _ = s.d.Tasks.Outside(ctx, r.TaskID)
+	}
+	return from
 }
 
 // outside is the kind of event, or of caller from outside, whose words are in the run.

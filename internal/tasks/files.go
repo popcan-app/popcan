@@ -56,7 +56,7 @@ func fileKey(text string) string {
 }
 
 func (t Task) maker() saver {
-	return saver{token: t.TokenID, agent: t.Agent, label: t.AgentLabel, connection: t.Connection}
+	return saver{token: t.TokenID, agent: t.Agent, label: t.AgentLabel, connection: t.Connection, outside: t.Outside}
 }
 
 func (t Task) input() Input {
