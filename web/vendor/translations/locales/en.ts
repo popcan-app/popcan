@@ -5998,6 +5998,7 @@ const messages: Messages = {
   "settings.upkeep.result.busy": "The phone was in use, so it was not restarted",
   "settings.upkeep.result.cleanup": "Freed {size}",
   "settings.upkeep.result.dexopt": "Apps prepared",
+  "settings.upkeep.result.downloaded": "Downloaded, not installed yet",
   "settings.upkeep.result.error": "Failed",
   "settings.upkeep.result.late": "No time was left",
   "settings.upkeep.result.noSpace": "Not enough free space on the server",

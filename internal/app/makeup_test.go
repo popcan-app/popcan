@@ -1,9 +1,12 @@
 package app
 
 import (
+	"context"
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/deviceapi/deviceapitest"
 	"github.com/popcan-app/popcan/internal/devices/fake"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/upkeep"
@@ -35,11 +38,13 @@ func TestAMissedUpdateOfThePhoneIsAskedForOnce(t *testing.T) {
 	ctx := t.Context()
 	ask := func() {
 		t.Helper()
-		if out, err := e.a.askPhoneImage(ctx); err != nil || out.Status == upkeep.Failed {
+		if out, err := e.a.askPhoneImage(ctx); err != nil || out.Status != upkeep.Skipped || out.Code != codeDownloaded {
 			t.Fatalf("%+v %v", out, err)
 		}
 	}
-	ask()
+	if out, err := e.a.askPhoneImage(ctx); err != nil || out.Status != upkeep.Nothing {
+		t.Fatalf("%+v %v", out, err)
+	}
 	if n := len(e.imageCards()); n != 0 {
 		t.Fatalf("%d questions without an update", n)
 	}
@@ -94,6 +99,33 @@ func TestAnUpdateWhoseWindowPassedInSleepIsNotInstalledByDay(t *testing.T) {
 	defer stop()
 	ctx := upkeep.Beyond(past)
 	if out, err := e.a.upkeepPhoneImage(ctx); err != nil || out.Status != upkeep.Late || e.image() == "sha256:fake0042" {
+		t.Fatalf("%+v %v %s", out, err, e.image())
+	}
+}
+
+func TestAJobThatWaitsStopsWhenItsWindowPassedInSleep(t *testing.T) {
+	t.Parallel()
+	a := &App{upkeepPoll: time.Millisecond}
+	past, stop := upkeep.JobContext(t.Context(), -time.Hour, false)
+	defer stop()
+	ctx, cancel := context.WithTimeout(upkeep.Beyond(past), time.Minute)
+	defer cancel()
+	if a.until(ctx, func() bool { return false }) || ctx.Err() != nil {
+		t.Fatal("it goes on by day")
+	}
+}
+
+func TestAnUpdateWaitsForTheEndOfACall(t *testing.T) {
+	t.Parallel()
+	e := newSignInEnv(t, withUpkeepPoll(time.Millisecond))
+	e.until("the phone is ready", e.a.Fleet.Ready)
+	e.a.fakePhone.PublishImage(fake.DefaultImage, "sha256:fake0042", true)
+	e.a.fakePhone.Device("phone").Update(func(s *deviceapitest.State) {
+		s.Notifications = append(s.Notifications, deviceapi.Notification{Key: "call", Package: "com.example.chat", Category: "call", Ongoing: true})
+	})
+	ctx, stop := upkeep.JobContext(t.Context(), 200*time.Millisecond, true)
+	defer stop()
+	if out, err := e.a.upkeepPhoneImage(ctx); err != nil || out.Code != codeBusy || e.image() == "sha256:fake0042" {
 		t.Fatalf("%+v %v %s", out, err, e.image())
 	}
 }

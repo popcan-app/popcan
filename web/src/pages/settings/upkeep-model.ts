@@ -47,6 +47,7 @@ const codeLabel: Record<string, MessageKey> = {
   unsupported: "settings.upkeep.result.unsupported",
   "phone-off": "settings.upkeep.result.phoneOff",
   busy: "settings.upkeep.result.busy",
+  downloaded: "settings.upkeep.result.downloaded",
   "no-space": "settings.upkeep.result.noSpace",
   "slow-start": "settings.upkeep.result.slowStart",
 }

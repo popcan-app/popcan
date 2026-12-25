@@ -6013,6 +6013,7 @@ export type MessageKey =
   | "settings.upkeep.result.busy"
   | "settings.upkeep.result.cleanup"
   | "settings.upkeep.result.dexopt"
+  | "settings.upkeep.result.downloaded"
   | "settings.upkeep.result.error"
   | "settings.upkeep.result.late"
   | "settings.upkeep.result.noSpace"

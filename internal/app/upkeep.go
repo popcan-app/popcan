@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"path/filepath"
@@ -29,6 +30,7 @@ const (
 	codeNoSupport  = "unsupported"
 	codeRolledBack = "rolled-back"
 	codeBusy       = "busy"
+	codeDownloaded = "downloaded"
 )
 
 var scheduledUpkeep = true
@@ -101,7 +103,7 @@ func (a *App) upkeepApps(ctx context.Context) (upkeep.Outcome, error) {
 	n := len(allUpdates{a.appUpdates, a.PlayUpdates}.Updates())
 	a.Installs.Plan(ctx)
 	if !a.until(ctx, func() bool { return !a.Installs.Pending(ctx) }) {
-		return upkeep.Outcome{Count: int64(n)}, ctx.Err()
+		return upkeep.Outcome{Count: int64(n)}, cmp.Or(ctx.Err(), context.DeadlineExceeded)
 	}
 	if err := errors.Join(errRepos, errPlay); err != nil {
 		return upkeep.Outcome{Count: int64(n)}, err
@@ -112,9 +114,12 @@ func (a *App) upkeepApps(ctx context.Context) (upkeep.Outcome, error) {
 	return upkeep.Outcome{Count: int64(n)}, nil
 }
 
-// until asks done every upkeepPoll and says whether it became true before ctx ended.
+// until asks done every upkeepPoll and says whether it became true before the time of the job was over.
 func (a *App) until(ctx context.Context, done func() bool) bool {
 	for !done() {
+		if upkeep.Over(ctx) {
+			return false
+		}
 		select {
 		case <-ctx.Done():
 			return false
@@ -205,7 +210,7 @@ func (a *App) awaitDexopt(ctx, wait context.Context) (upkeep.Outcome, error) {
 		return upkeep.Outcome{Status: upkeep.Skipped, Code: codePhoneOff}, nil
 	case !ended:
 		a.cancelDexopt(ctx)
-		return upkeep.Outcome{}, wait.Err()
+		return upkeep.Outcome{}, cmp.Or(wait.Err(), context.DeadlineExceeded)
 	case err != nil:
 		a.cancelDexopt(ctx)
 		return upkeep.Outcome{}, err
@@ -308,7 +313,7 @@ func (a *App) upkeepPhoneImage(ctx context.Context) (upkeep.Outcome, error) {
 		return out, err
 	}
 	defer a.holdForPhone()()
-	if !a.until(ctx, func() bool { return !a.phoneInUse() }) {
+	if !a.until(ctx, func() bool { return !a.phoneInUse() && (!a.Fleet.Ready() || !a.phoneCalling(ctx)) }) {
 		return upkeep.Outcome{Status: upkeep.Skipped, Code: codeBusy}, nil
 	}
 	if upkeep.Over(ctx) {

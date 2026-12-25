@@ -34,6 +34,9 @@ describe("service time", () => {
     )
     expect(resultKey({ job: "apps", status: "failed", code: "nosuch" })?.key).toBe("settings.upkeep.result.error")
     expect(resultKey({ job: "phoneImage", status: "skipped", code: "busy" })?.key).toBe("settings.upkeep.result.busy")
+    expect(resultKey({ job: "phoneImage", status: "skipped", code: "downloaded" })?.key).toBe(
+      "settings.upkeep.result.downloaded",
+    )
   })
 
   test("the weekly copy of the phone has its own words", () => {
