@@ -4282,6 +4282,17 @@ The maintainer decided on one common key and that the server may read its backup
 - **Two ports stay**, for the system's lookups and because the device needs a port for each.
 - **Names answered on either port fill the cache** that gives a connection without a name its domain, so that domain rules hold whichever way the lookup came.
 
+## 376. What a stop of the server leaves, and services nobody asked for (2026-12-25, amends 365, 367, 373)
+
+These details were decided by the agent and may be revisited.
+
+- **A restart waits 3 seconds at most for open requests**, not 10. They go on for one second, then they are told to end, and after two more they are cut off. An update of the phone that the owner started does not end by itself and goes on after the restart as before (365). Rejected: ending every request at once, which cuts off answers that need a moment only.
+- **The next server says what became of a message the owner allowed** when the last one stopped before it could. A mail that was on its way and an SMS may have been sent; a mail that had not left is not sent any more, because the owner allowed it at another time. The request gets that result and the owner the same message as when a send fails. It covers messages of skill runs too, whose failure otherwise stands with the run alone.
+- **An SMS cannot be told apart that way**: also one whose sending had not begun may have been sent, by our words.
+- **A deleted chat takes its title from the usage table.** The counts stay and the page says "Deleted chat". A chat of a task leaves the name of the task, which is still there.
+- **A copy of the phone keeps the holes of sparse files**, and its size is what was copied.
+- **Services under `profiles` are left out**, as docker compose does, with a line that names each. What else such a service says is not looked at, because nothing of it runs: a right it asks for does not refuse the app. An app that needs one of them is refused, as docker compose refuses it. There is no way to ask for one yet but an override that takes the line away.
+
 ## 384. Every private network is the server's LAN, and the Mac's machine is apart from the Mac (2026-12-26, amends 74, 292)
 
 These details were decided by the agent and may be revisited.
