@@ -45,14 +45,18 @@ func (s *Service) rights(ctx context.Context, mods []landedModule) (added, kept 
 			if err != nil && !errors.Is(err, ErrNotFound) {
 				return nil, nil, err
 			}
-			has, hosts := slices.Clone(sk.Meta.Needs), []string{}
+			has, hosts, apps := []string{}, []string{}, []string{}
+			// Without a function approved as it is now, the owner has not looked at what the skill declares today.
+			if slices.ContainsFunc(sk.Functions, func(f Function) bool { return f.Status == StatusApproved }) {
+				has, apps = append(has, sk.Meta.Needs...), appsOf(sk.Meta)
+			}
 			for _, f := range sk.Functions {
 				has = append(has, f.ApprovedNeeds...)
 			}
 			for _, a := range m.approvals {
 				hosts = append(hosts, decodeList(a.Hosts)...)
 			}
-			given = rightsOf(has, hosts, appsOf(sk.Meta))
+			given = rightsOf(has, hosts, apps)
 		}
 		for _, r := range rightsOf(needs, m.meta.Hosts, appsOf(m.meta)) {
 			if slices.Contains(given, r) {

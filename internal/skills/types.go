@@ -497,7 +497,7 @@ const Declarations = `declare module "popcan" {
    */
   export const signin: {
     /**
-     * With slot, a key stash.ts declares, the values come from that place in Stash and what the owner types is saved there;
+     * With slot, a key stash.ts declares, the values come from that place in Stash and what the owner types is saved there when they choose to keep it;
      * fields may be left out. A card is asked about on every use, so do it in a function with risk ["pays"].
      */
     request(ask: { app?: string; site?: string; slot?: string; fields?: string[]; reason: string; again?: boolean }): { reference: string; fields: string[]; byOwner: boolean }

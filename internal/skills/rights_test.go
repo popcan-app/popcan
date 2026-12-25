@@ -1,6 +1,7 @@
 package skills_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -37,5 +38,28 @@ func TestAChangeListsTheRightsItAdds(t *testing.T) {
 	l, err := e.svc.Applies(t.Context(), "", 5)
 	if err != nil || len(l) == 0 || names(l[0].Added) != names(a.Added) {
 		t.Fatalf("%+v %v", l, err)
+	}
+}
+
+func TestRightsTheOwnerHasNotReviewedStayAdded(t *testing.T) {
+	t.Parallel()
+	e, n := shop(t)
+	stranger := skills.Caller{Kind: "token", ID: "tok_1", Allow: func(string) bool { return false }}
+	propose := func(from, to string) skills.SkillApply {
+		t.Helper()
+		edit(t, e, stranger, from, to)
+		res, err := e.svc.ApplyDraft(t.Context(), stranger, "Helper", "shop", "")
+		if err != nil || !res.Review {
+			t.Fatalf("%+v %v", res, err)
+		}
+		return n.proposed[len(n.proposed)-1]
+	}
+	first := propose(`needs: ["net", "devices"]`, `needs: ["net", "devices", "calendar.read"]`)
+	if _, err := e.svc.TakeDraft(t.Context(), first.ID); err != nil {
+		t.Fatal(err)
+	}
+	second := propose(`needs: ["net", "devices", "calendar.read"]`, `needs: ["net", "devices", "calendar.read", "db"]`)
+	if !slices.Contains(second.Added, skills.SkillRight{Name: "calendar.read", Skill: "shop"}) || slices.ContainsFunc(second.Kept, func(r skills.SkillRight) bool { return r.Name == "calendar.read" }) {
+		t.Fatalf("added %+v, kept %+v", second.Added, second.Kept)
 	}
 }
