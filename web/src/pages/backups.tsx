@@ -35,6 +35,7 @@ import {
 import { ApiError } from "../api/request"
 import { type MessageKey, t } from "../i18n"
 import { attempt } from "../lib/act"
+import { ConfirmDelete } from "../lib/confirm-delete"
 import { download } from "../lib/download"
 import { bytes, clock, when } from "../lib/format"
 import { dailyAt, dailySpec, useSettings } from "../lib/settings"
@@ -58,6 +59,7 @@ import {
   rowsOf,
   shortKey,
   sizeOf,
+  splitDone,
   type LabelText,
 } from "./backups-model"
 
@@ -104,10 +106,10 @@ function Contents({ backup }: { backup: BackupItem }) {
 function entry(b: BackupItem, row: string): BackupEntry {
   return {
     id: b.id,
-    device: b.status === "failed" ? t(`backups.row.${failureOf(b)}`) : labelText(labelOf(b, row)),
+    device: labelText(labelOf(b, row)),
     name: [
       ...b.parts.map(partName),
-      ...(row === SERVER && b.keyId && b.status === "done"
+      ...(row === SERVER && b.keyId
         ? [t(b.keyHere ? "backups.key.usedHere" : "backups.key.usedSaved", { key: shortKey(b.keyId) })]
         : []),
     ].join(" · "),
@@ -134,7 +136,7 @@ export default function Page() {
   const rows = rowsOf(items, t("backups.row.server"), t("backups.devices.title"))
   const row = rows.find((r) => r.key === selected) ?? rows[0]
   const rowKey = row?.key ?? SERVER
-  const shown = (row?.items ?? []).filter((b) => b.status !== "running")
+  const { done: shown, broken } = splitDone(row?.items ?? [])
   const last = st?.lastRestore
   const declared = newestContents(items)
   if (watch !== null && last && last.id === watch.id && (last.finished ?? 0) !== watch.before) setWatch(null)
@@ -419,7 +421,7 @@ export default function Page() {
               }}
               restoring={restoringFor(st?.restoring, rowKey)}
               onRestore={(e) => {
-                const b = shown.find((x) => x.id === e.id && x.status === "done")
+                const b = shown.find((x) => x.id === e.id)
                 if (!b) return
                 if (rowKey === SERVER) {
                   setRecovery("")
@@ -447,6 +449,26 @@ export default function Page() {
               }
             />
           </div>
+          {broken.length > 0 ? (
+            <section className="grid min-w-0 gap-1.5" aria-label={t("backups.broken.title")}>
+              <h3 className="text-2xs font-semibold text-muted-foreground">{t("backups.broken.title")}</h3>
+              <ul className="grid min-w-0 gap-1.5">
+                {broken.map((b) => (
+                  <li
+                    key={b.id}
+                    className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg bg-surface px-3.5 py-2.5 text-sm inset-ring inset-ring-border"
+                  >
+                    <span className="min-w-0 flex-1">{t(`backups.row.${failureOf(b)}`)}</span>
+                    <span className="text-xs text-muted-foreground tabular-nums">{when(b.created, now)}</span>
+                    <ConfirmDelete
+                      question={t("backups.broken.delete")}
+                      onConfirm={() => void attempt(() => backupsDelete({ id: b.id }).then(reload))}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
         </section>
       </div>
       <Dialog open={confirm !== null} onOpenChange={(o) => !o && setConfirm(null)}>

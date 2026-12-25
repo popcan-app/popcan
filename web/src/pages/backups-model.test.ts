@@ -17,6 +17,7 @@ import {
   restoringFor,
   rowsOf,
   sizeOf,
+  splitDone,
 } from "./backups-model"
 
 const at = Date.UTC(2026, 11, 4, 12) / 1000
@@ -134,4 +135,16 @@ test("a checked key says what it opens", () => {
   expect(checkedKey(key)).toBe("none")
   expect(checkedKey({ ...key, backups: 2 })).toBe("older")
   expect(checkedKey({ ...key, current: true })).toBe("current")
+})
+
+test("a failed or damaged backup is never among those to bring back", () => {
+  const all = [
+    b({ id: "bk_ok" }),
+    b({ id: "bk_failed", status: "failed" }),
+    b({ id: "bk_damaged", status: "failed", error: "damaged" }),
+    b({ id: "bk_now", status: "running" }),
+  ]
+  const { done, broken } = splitDone(all)
+  expect(done.map((x) => x.id)).toEqual(["bk_ok"])
+  expect(broken.map((x) => x.id)).toEqual(["bk_failed", "bk_damaged"])
 })

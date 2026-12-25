@@ -46,6 +46,14 @@ export function failureOf(b: BackupItem): "failed" | "damaged" | "newer" | "key"
   return b.error === "damaged" || b.error === "newer" || b.error === "key" ? b.error : "failed"
 }
 
+/** Only a finished backup has something to bring back; the others are told apart so that none offers it. */
+export function splitDone(items: readonly BackupItem[]): { done: BackupItem[]; broken: BackupItem[] } {
+  return {
+    done: items.filter((b) => b.status === "done"),
+    broken: items.filter((b) => b.status === "failed"),
+  }
+}
+
 export function shortKey(id: string): string {
   return id.slice(0, 8)
 }
