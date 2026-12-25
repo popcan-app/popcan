@@ -260,6 +260,10 @@ func Encode(cal Calendar, zones Zones) []byte {
 	if cal.Name != "" {
 		b.WriteString(contentline.Fold("X-WR-CALNAME:" + contentline.Escape(cal.Name)))
 	}
+	if len(cal.Events) == 0 {
+		// RFC 5545 allows no calendar without a component.
+		writeZone(&b, time.UTC, time.Unix(0, 0), time.Unix(0, 0))
+	}
 	writeZones(&b, cal.Events, zones)
 	for _, e := range cal.Events {
 		if e.Changed.IsZero() {
