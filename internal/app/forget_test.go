@@ -10,6 +10,7 @@ import (
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/sendlimits"
+	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/telephony"
 	"github.com/popcan-app/popcan/internal/toolbox"
 )
@@ -168,6 +169,27 @@ func TestTheNoticeAboutAFailedMailNamesNobodyToAnAgentThatMayNotReadThem(t *test
 		c, b := e.do(token, http.MethodGet, "/api/v1/inbox/"+notice.ID, "")
 		if c != http.StatusOK || strings.Contains(b, "Dinner") != shown || strings.Contains(b, "bo@example.net") != shown || strings.Contains(b, `"withheld":true`) == shown || !strings.Contains(b, "was not sent") {
 			t.Fatal(read, c, b)
+		}
+	}
+}
+
+func TestForgetAgentsDeletesSkillArtifacts(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	a := buildWithSkills(t)
+	arts := skills.SQLArtifacts(a.Store.Q)
+	for _, slug := range []string{"com-greenleaf-example", "weather"} {
+		if _, err := arts.Put(ctx, slug, skills.SkillArtifact{ID: "state", Kind: skills.ArtifactText}, []byte("private")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f, err := a.forgetAgents(ctx)
+	if err != nil || f.Artifacts != 2 {
+		t.Errorf("%+v %v", f, err)
+	}
+	for _, slug := range []string{"com-greenleaf-example", "weather"} {
+		if l, err := a.Agents.Skills.ListArtifacts(ctx, slug); err != nil || len(l) != 0 {
+			t.Errorf("%s kept %d artifacts: %v", slug, len(l), err)
 		}
 	}
 }
