@@ -15,6 +15,7 @@ import (
 	"github.com/popcan-app/popcan/internal/asks"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/fleet"
+	"github.com/popcan-app/popcan/internal/textcap"
 	"github.com/popcan-app/popcan/internal/vault"
 )
 
@@ -244,7 +245,7 @@ func (e *Engine) cancel(requestID string) {
 }
 
 func (e *Engine) handleCreate(ctx context.Context, p deviceapi.PasskeyCreate) {
-	if ok := e.approve(ctx, p.RequestID, "Register a passkey", "An app asked to create a passkey for "+p.RP.ID+"."); !ok {
+	if ok := e.approve(ctx, p.RequestID, "Register a passkey", asker(p.Package)+" asked to create a passkey for "+site(p.RP.ID)+"."); !ok {
 		e.refuse(ctx, p.RequestID, reason(ctx))
 		return
 	}
@@ -270,7 +271,7 @@ func (e *Engine) handleGet(ctx context.Context, p deviceapi.PasskeyGet) {
 		e.refuse(ctx, p.RequestID, errNotAllowed)
 		return
 	}
-	if ok := e.approve(ctx, p.RequestID, "Sign in with a passkey", "An app asked to sign in with a passkey for "+p.RPID+"."); !ok {
+	if ok := e.approve(ctx, p.RequestID, "Sign in with a passkey", asker(p.Package)+" asked to sign in with a passkey for "+site(p.RPID)+"."); !ok {
 		e.refuse(ctx, p.RequestID, reason(ctx))
 		return
 	}
@@ -286,6 +287,16 @@ func (e *Engine) handleGet(ctx context.Context, p deviceapi.PasskeyGet) {
 		UserHandle:        a.UserHandle,
 	})
 }
+
+// asker names the app by its package: the name an app shows is its own choice and may be that of another app.
+func asker(pkg string) string {
+	if !deviceapi.ValidPackage(pkg) {
+		return "An app the phone did not name"
+	}
+	return "The app " + pkg
+}
+
+func site(rpID string) string { return textcap.Line(rpID, 255) }
 
 // approve asks the owner and waits for the answer. The caller is owner-only, so the request always waits for the owner:
 // an automatic approval, a standing grant, or a client chat never signs on their behalf.

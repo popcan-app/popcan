@@ -21,6 +21,8 @@ and `passkey.get` requests go unanswered and time out after 120 s.
 - **Owner approval, always.** Every create and sign-in is an owner-only `asks` confirmation (`Caller.OnlyOwner`), so no
   automatic approval, standing grant or client chat ever answers for the owner. A request that is not allowed is refused
   with `not_allowed`; a cancelled or timed-out one with `cancelled`.
+- **The question names the app** by its package, as the system app gives it. The name an app shows is its own choice, so
+  it is not used; a package that is not one is said to be unnamed.
 - **Replay defence.** A `requestId` already in flight or lately answered is dropped, so a captured request cannot be
   replayed into a second signature. At most `maxInflight` requests run at once (MOD-13).
 - **The device decides the relying party.** The engine passes the request's `rpId` straight to Stash, which signs only a

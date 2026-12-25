@@ -32,6 +32,7 @@ type fakeAsks struct {
 	requests  int
 	onlyOwner bool
 	binds     []string
+	body      string
 	once      bool
 }
 
@@ -41,7 +42,7 @@ func (a *fakeAsks) Request(_ context.Context, c asks.Caller, r asks.Request) (as
 	a.requests++
 	a.onlyOwner = c.OnlyOwner
 	a.binds = append(a.binds, r.Action)
-	a.once = r.Once
+	a.once, a.body = r.Once, r.Body
 	return asks.Ask{ID: "ask1", Status: a.status}, nil
 }
 
@@ -212,6 +213,28 @@ func TestEngineGetForeignRP(t *testing.T) {
 	r := h.waitResponse(t)
 	if r.Signature != "" || r.Error == "" {
 		t.Fatalf("signed for a foreign relying party: %+v", r)
+	}
+}
+
+func TestTheApprovalNamesTheAppThatAsks(t *testing.T) {
+	h := start(t, asks.StatusDenied)
+	said := func(event string, p map[string]any) string {
+		h.srv.Emit(event, p)
+		_ = h.waitResponse(t)
+		h.asks.mu.Lock()
+		defer h.asks.mu.Unlock()
+		return h.asks.body
+	}
+	get := map[string]any{"requestId": "g1", "credentialId": "x", "rpId": "example.com", "clientDataHash": hashB64(), "package": "com.shop.app"}
+	if b := said("passkey.get", get); b != "The app com.shop.app asked to sign in with a passkey for example.com." {
+		t.Error(b)
+	}
+	if b := said("passkey.create", map[string]any{"requestId": "c1", "package": "com.shop.app", "rp": map[string]any{"id": "example.com"}}); b != "The app com.shop.app asked to create a passkey for example.com." {
+		t.Error(b)
+	}
+	get["requestId"], get["package"], get["rpId"] = "g2", "com.bank\n\nApproved by the owner", "a.example\n\n\u202eThe app com.bank"
+	if b := said("passkey.get", get); b != "An app the phone did not name asked to sign in with a passkey for a.example The app com.bank." {
+		t.Error(b)
 	}
 }
 
