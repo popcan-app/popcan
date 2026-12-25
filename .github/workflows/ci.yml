@@ -328,8 +328,8 @@ jobs:
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
           working_directory: "popcan"
-          install_args: "go"
-      - run: mise exec go -- make network
+          install_args: "go bun"
+      - run: mise exec go bun -- make network
 
   fuzz:
     name: fuzz ${{ matrix.shard }}/6
