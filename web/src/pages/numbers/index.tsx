@@ -21,7 +21,7 @@ import { voiceLines } from "../calls/calls-model"
 import { linePath, NUMBERS_PATH } from "../calls/paths"
 import { callsTabs } from "../calls/tabs"
 import { AccountDialog, AccountList, DisconnectDialog } from "./accounts"
-import { OpenRow, Rows, Section, touch, useSettings, Wrong } from "./bits"
+import { OpenRow, Quiet, Rows, Section, touch, useSettings, Wrong } from "./bits"
 import { CallingSection, callingSays, SoundDialog } from "./calling"
 import { ConnectDialog, EditServiceDialog, FirstCalls, ServiceChoices } from "./connect"
 import { LineDialog, LineList, ReleaseDialog } from "./lines"
@@ -131,17 +131,23 @@ function Page({
         )}
       >
         {overview.accounts.length === 0 && overview.lines.length === 0 ? (
-          <section aria-labelledby="no-numbers" className="grid min-w-0 gap-6">
-            <div className="grid min-w-0 gap-2">
-              <h2 id="no-numbers" className="text-3xl leading-tight font-medium tracking-tight">
+          <section
+            aria-labelledby="no-numbers"
+            className="mx-auto grid w-full max-w-128 min-w-0 gap-8 pt-6 max-md:pt-2"
+          >
+            <div className="grid min-w-0 gap-3">
+              <h2 id="no-numbers" className="text-3xl leading-tight font-medium tracking-tight text-balance">
                 {t("numbers.empty.title")}
               </h2>
-              <p className="max-w-[60ch] text-pretty text-muted-foreground">{t("numbers.empty.lead")}</p>
+              <p className="max-w-[52ch] text-base leading-relaxed text-pretty text-muted-foreground">
+                {t("numbers.empty.lead")}
+              </p>
             </div>
             <ServiceChoices
               onService={(provider) => setOpen({ at: "connect", provider })}
               onSip={() => setOpen({ at: "sip" })}
             />
+            <Quiet>{t("numbers.connect.tryFirst")}</Quiet>
           </section>
         ) : (
           <>
@@ -165,7 +171,10 @@ function Page({
                           </Note>
                         )}
                         {listening.trouble && (
-                          <Note action={t("numbers.listening.title")} onAction={() => goPart("listening")}>
+                          <Note
+                            action={t("numbers.listening.title")}
+                            onAction={() => (narrow ? goPart : show)("listening")}
+                          >
                             {listening.who === "key"
                               ? t("numbers.listening.says.stopped")
                               : t("numbers.listening.note")}

@@ -121,6 +121,26 @@ test("a call rings with its line, is answered and declined, and can be made smal
   expect(told.at(-1)).toEqual(["answer", "tc_1"])
 })
 
+test("an answer that failed says why and can be tried again", async () => {
+  await show(snap({ calls: [call()], error: "sound", about: { why: "answer", call: "tc_1" } }))
+  await says(t("callcard.error.sound"))
+  await press(t("callcard.answer"))
+  await press(t("callcard.dismiss"))
+  expect(told).toEqual([["answer", "tc_1"], ["clearError"]])
+})
+
+test("dismissing a call for a code ends listening to it", async () => {
+  await show(
+    snap({
+      hearing: "tc_1",
+      waits: [{ id: "cw_1", line: "tl_1", mode: "voice", for: "owner", until: T0 - 1000 }],
+      calls: [call({ wait: "cw_1", state: "active", by: { kind: "wait", you: false }, may: ["listen", "hangup"] })],
+    }),
+  )
+  await press(t("callcard.dismiss"))
+  expect(told).toEqual([["stopListening"]])
+})
+
 test("a conversation has its controls, and the keypad sends tones", async () => {
   await show(snap({ calls: [mine()] }))
   await press(t("callcard.mute"))

@@ -182,6 +182,8 @@ export class PhoneClient {
   private closed = false
   /** A dial the owner gave up, until the server has answered it. */
   private dropping = false
+  /** The line of a dial given up while the connection was gone: the server may have made a call of it. */
+  private orphan: string | undefined
   private checking = false
 
   private url: string
@@ -357,6 +359,8 @@ export class PhoneClient {
     if (this.snap.silent && mine?.id !== this.snap.silent) this.set({ silent: undefined })
     if (this.leaving && this.leaving.call !== mine?.id) this.leaving = undefined
     if (this.leaving && this.leaving.ws !== this.ws) this.leave(this.leaving.call)
+    if (this.orphan && mine?.direction === "out" && mine.line === this.orphan) this.leave(mine.id)
+    this.orphan = undefined
     this.restore()
   }
 
@@ -430,7 +434,8 @@ export class PhoneClient {
       pc.close()
       if (act.why === "dial") {
         this.dropping = false
-        if (r.ok && sound.call) this.leave(sound.call)
+        if (sound.call) this.leave(sound.call)
+        else if (!r.ok && r.code === "offline") this.orphan = act.line
       }
       return { ok: false, code: "replaced" }
     }
@@ -596,6 +601,7 @@ export class PhoneClient {
     const call = myCall(this.snap.calls)?.id
     if (call) return this.hangup(call)
     this.dropping = this.trying !== undefined
+    if (!this.trying && this.snap.about?.why === "dial") this.orphan = this.snap.about.line
     this.endTrying()
     this.releaseMicrophone()
     this.set({ pending: undefined, about: undefined })

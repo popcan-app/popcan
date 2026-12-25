@@ -135,11 +135,14 @@ export function CodeCall({
   const title = t("callcard.code.title")
   const can = (a: Call["may"][number]) => call.may.includes(a)
   const busy = snapshot.pending !== undefined
+  const close = () => {
+    if (listening) client.stopListening()
+    onClose()
+  }
   const stop = () => {
     if (live && can("hangup")) client.hangup(call.id)
-    if (listening) client.stopListening()
     if (wait) void attempt(() => callsWaitsClose({ id: wait.id }))
-    onClose()
+    close()
   }
   const sound = listening && <CallSound />
   if (small && live && open)
@@ -191,7 +194,7 @@ export function CodeCall({
             )
           ) : undefined
         }
-        end={live && open ? <Smaller onClick={() => onSmall(true)} /> : <Dismiss onClick={onClose} />}
+        end={live && open ? <Smaller onClick={() => onSmall(true)} /> : <Dismiss onClick={close} />}
       />
       {listening && <Captions call={call} snapshot={snapshot} />}
       {wait && !own && !over && !given && <GiveCode wait={wait} call={call.id} given={given} onGiven={onGiven} />}

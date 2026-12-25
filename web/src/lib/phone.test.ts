@@ -133,6 +133,7 @@ class FakePeer implements PeerLike {
     })
   }
   async setRemoteDescription(d: { sdp: string }) {
+    if (this.closed) throw new Error("closed")
     this.remote = d.sdp
   }
   close() {
@@ -310,12 +311,32 @@ describe("PhoneClient", () => {
     expect(e.c.snapshot()).toMatchObject({ pending: undefined, about: undefined })
     expect(e.stopped()).toBe(1)
     e.ws().push({ type: "media", req, call: "tc_9", sdp: "v=0 answer" })
+    await flush()
     e.ws().state([own({ id: "tc_9", direction: "out", may: ["hangup", "media"] })])
     e.ws().push({ type: "ok", req })
     expect(await done).toBe(false)
     await flush()
     expect(e.ws().sent.filter((m) => m.type === "media")).toHaveLength(0)
     expect(e.ws().last()).toMatchObject({ type: "hangup", call: "tc_9" })
+  })
+
+  test("a number given up while the connection is gone is ended when it is back", async () => {
+    for (const early of [true, false]) {
+      const e = setup()
+      const done = e.c.dial("tl_1", "+14155550142")
+      await flush()
+      if (early) e.c.cancelDial()
+      e.ws().drop(1006)
+      await flush()
+      if (!early) e.c.cancelDial()
+      e.fire(1000)
+      e.ws().open()
+      e.ws().state([own({ id: "tc_9", direction: "out", state: "connecting", answered: undefined })])
+      expect(await done).toBe(false)
+      await flush()
+      expect(e.ws().sent.filter((m) => m.type === "media" || m.type === "dial")).toHaveLength(0)
+      expect(e.ws().last()).toMatchObject({ type: "hangup", call: "tc_9" })
+    }
   })
 
   test("a second call is answered by ending the first", async () => {

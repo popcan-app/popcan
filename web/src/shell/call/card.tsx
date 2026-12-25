@@ -15,7 +15,7 @@ import { linePath, talkPath } from "../../pages/calls/paths"
 import { settingsPath } from "../../pages/settings/map"
 import { Captions } from "./captions"
 import { CodeCall } from "./code"
-import { lasted, LiveCall, QuietCall, solid } from "./live"
+import { lasted, LiveCall, QuietCall, Refused, solid } from "./live"
 import {
   canCallAgain,
   choose,
@@ -390,7 +390,9 @@ function Ringing({ client, snapshot, call, line, small, onSmall }: CallProps) {
   const answer = () => void client.answer(call.id)
   const decline = call.may.includes("decline") ? () => client.decline(call.id) : undefined
   const face = <Face call={call} ring={busy ? "working" : "calling"} />
-  if (small)
+  const about = snapshot.about
+  const refused = about && about.why !== "dial" && about.call === call.id ? snapshot.error : undefined
+  if (small && !refused)
     return (
       <Head
         face={face}
@@ -422,8 +424,9 @@ function Ringing({ client, snapshot, call, line, small, onSmall }: CallProps) {
           </span>
         }
         detail={call.name ? call.number : call.number ? t("callcard.notInContacts") : t("callcard.hidesNumber")}
-        end={<Smaller onClick={() => onSmall(true)} />}
+        end={refused ? undefined : <Smaller onClick={() => onSmall(true)} />}
       />
+      <Refused client={client} code={refused} />
       <CallActions>
         {decline && <CallAction onClick={decline}>{t("callcard.decline")}</CallAction>}
         <CallAction variant="neutral" loading={snapshot.pending === "answer"} disabled={busy} onClick={answer}>

@@ -75,6 +75,26 @@ test("a call that rings during another stands above it", () => {
   expect(s.rest).toEqual([])
 })
 
+test("a call that rings comes before a question or an error about another number", () => {
+  const about = { why: "dial" as const, line: "tl_1", to: "+15550199" }
+  const before: Partial<PhoneSnapshot>[] = [
+    { error: "invalid", about },
+    { error: "microphone", about },
+    { confirm: { line: "tl_1", to: "+19005550142", reason: "premium" } },
+  ]
+  for (const s of before) {
+    expect(choose(snap(s), noMemory, at).main?.kind).not.toBe("call")
+    expect(choose(snap({ ...s, calls: [call()] }), noMemory, at).main).toMatchObject({ call: { id: "tc_1" } })
+  }
+})
+
+test("a call that is heard stays on the card although it was dismissed", () => {
+  const task = call({ state: "active", by: { kind: "agent", you: false }, may: ["listen"] })
+  const gone = forget(noMemory, "tc_1")
+  expect(choose(snap({ calls: [task] }), gone, at).main).toBeUndefined()
+  expect(choose(snap({ calls: [task], hearing: "tc_1" }), gone, at).main).toMatchObject({ call: { id: "tc_1" } })
+})
+
 test("the own call comes before one of a task, and the task's call can be shown", () => {
   const task = call({ id: "tc_3", state: "active", by: { kind: "agent", you: false }, may: ["listen", "take"] })
   const s = snap({ calls: [mine(), task] })

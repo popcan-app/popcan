@@ -85,18 +85,10 @@ export function LiveCall({
       />
     )
   const toggle = (next: Panel) => setPanel((p) => (p === next ? undefined : next))
-  const refused = snapshot.error && !speechProblem(snapshot.error) ? snapshot.error : undefined
   return (
     <>
       <Head face={<Face call={call} />} name={title} status={status} end={<Smaller onClick={() => onSmall(true)} />} />
-      {refused && (
-        <div className="flex min-w-0 items-center gap-2 ps-1">
-          <p role="alert" className="min-w-0 flex-1 text-sm text-pretty text-danger">
-            {t(problemText(refused))}
-          </p>
-          <Dismiss onClick={() => client.clearError()} />
-        </div>
-      )}
+      <Refused client={client} code={snapshot.error} />
       <RecordingNote client={client} call={call} rec={rec} />
       {shows && <Captions call={call} snapshot={snapshot} />}
       {panel === "keys" && <Keys held={call.held} onDigit={(d) => client.digit(call.id, d)} disabled={!can("keys")} />}
@@ -152,6 +144,18 @@ export function LiveCall({
         </CallAction>
       </CallActions>
     </>
+  )
+}
+
+export function Refused({ client, code }: { client: PhoneClient; code: PhoneSnapshot["error"] }) {
+  if (!code || speechProblem(code)) return null
+  return (
+    <div className="flex min-w-0 items-center gap-2 ps-1">
+      <p role="alert" className="min-w-0 flex-1 text-sm text-pretty text-danger">
+        {t(problemText(code))}
+      </p>
+      <Dismiss onClick={() => client.clearError()} />
+    </div>
   )
 }
 

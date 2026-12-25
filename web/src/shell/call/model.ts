@@ -93,25 +93,27 @@ export function stillShown(e: EndedCall, waits: readonly OpenWait[], now: number
 export function choose(s: PhoneSnapshot, memory: Memory, { focus, asked, now }: Choices): Shown {
   const mine = myCall(s.calls)
   const ringing = ringingCall(s.calls.filter((c) => !memory.gone.includes(c.id)))
-  const others = otherCalls(s.calls).filter((c) => !memory.gone.includes(c.id))
+  const others = otherCalls(s.calls).filter((c) => !memory.gone.includes(c.id) || c.id === s.hearing)
   const focused = others.find((c) => c.id === focus)
+  const busy = mine !== undefined || s.hearing !== undefined
+  const calls = ringing !== undefined && !busy
   const main = pick()
   const shown = main?.kind === "call" ? main.call.id : undefined
-  const busy = mine !== undefined || s.hearing !== undefined
   const second = ringing && ringing.id !== shown && busy ? ringing : undefined
   const inMain = main?.kind === "microphone" && main.act.why !== "dial" ? main.act.call : shown
   const rest = [...(mine ? [mine] : []), ...others].filter((c) => c.id !== inMain && c.id !== second?.id)
   return { main, second, rest }
 
   function pick(): Main | undefined {
-    if (s.confirm) return { kind: "confirm" }
+    if (s.confirm && !calls) return { kind: "confirm" }
     const act = s.asking ?? (s.error === "microphone" ? s.about : undefined)
-    if (act && act.why !== "media" && (s.asking === undefined || asked))
+    const waits = calls && s.asking === undefined && act?.why === "dial"
+    if (act && act.why !== "media" && !waits && (s.asking === undefined || asked))
       return { kind: "microphone", act, asks: s.asking !== undefined }
     if (focused) return { kind: "call", call: focused }
     if (mine) return { kind: "call", call: mine }
     if (s.pending === "dial" && s.about?.why === "dial") return { kind: "dialling", line: s.about.line, to: s.about.to }
-    if (s.error && s.error !== "microphone" && !speech.has(s.error)) return { kind: "error", code: s.error }
+    if (s.error && s.error !== "microphone" && !speech.has(s.error) && !calls) return { kind: "error", code: s.error }
     const heard = others.find((c) => c.id === s.hearing)
     const next = heard ?? ringing ?? others.find((c) => c.wait) ?? others[0]
     if (next) return { kind: "call", call: next }
