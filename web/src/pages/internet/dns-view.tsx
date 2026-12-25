@@ -231,7 +231,7 @@ function ServiceDialog({
               onValueChange={(v) => {
                 if (v === "plain" || v === "doh" || v === "dot") setProtocol(v)
               }}
-              className="justify-self-start"
+              className="justify-self-start max-md:[&_button]:min-h-11"
             >
               <SegmentedControlItem value="plain">{t("internet.dns.encryption.protocol.plain")}</SegmentedControlItem>
               <SegmentedControlItem value="doh">{t("internet.dns.encryption.protocol.https")}</SegmentedControlItem>
