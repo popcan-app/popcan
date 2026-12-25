@@ -375,3 +375,26 @@ func waitEvent(t *testing.T, c *deviceapi.Client, name string) deviceapi.Event {
 		}
 	}
 }
+
+func TestACallThatIsTooLateLeavesTheConnectionOpen(t *testing.T) {
+	conn := scripted(t, func(r *bufio.Reader, w io.Writer) {
+		_, _ = io.WriteString(w, hello)
+		line, _ := r.ReadString('\n')
+		if strings.Contains(line, `"id":2`) {
+			_, _ = io.WriteString(w, `{"id":2,"ok":true,"result":{}}`+"\n")
+		}
+	})
+	c, err := deviceapi.New(t.Context(), conn, deviceapi.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	late, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
+	defer cancel()
+	if err := c.Call(late, "ui.tree", nil, nil); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatal(err)
+	}
+	if err := c.Call(t.Context(), "ui.tree", nil, nil); err != nil {
+		t.Fatal("the next call pays for the late one:", err)
+	}
+}

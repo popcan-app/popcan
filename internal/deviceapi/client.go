@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"os"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -266,14 +267,17 @@ func (c *link) forget(id uint64) {
 func (c *link) write(ctx context.Context, line []byte) error {
 	c.wmu.Lock()
 	defer c.wmu.Unlock()
+	dl, has := ctx.Deadline()
 	if d, ok := c.rwc.(deadliner); ok {
-		dl, has := ctx.Deadline()
 		if !has {
 			dl = time.Now().Add(30 * time.Second)
 		}
 		_ = d.SetWriteDeadline(dl)
 	}
-	if _, err := c.rwc.Write(line); err != nil {
+	if n, err := c.rwc.Write(line); err != nil {
+		if n == 0 && has && errors.Is(err, os.ErrDeadlineExceeded) {
+			return context.DeadlineExceeded
+		}
 		c.fail(ErrClosed)
 		return ErrClosed
 	}
