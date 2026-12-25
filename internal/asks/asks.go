@@ -329,11 +329,6 @@ func (s *Service) Request(ctx context.Context, c Caller, r Request) (Ask, error)
 	if a, ok := s.before(ctx, c, r, b, now); ok {
 		return a, nil
 	}
-	if r.Once && slices.Contains(r.Acts, Delete) {
-		if old, err := s.d.Q.AskDeniedSince(ctx, db.AskDeniedSinceParams{Caller: c.Key, Bind: b, Since: now.Add(-NoHolds).Unix()}); err == nil {
-			return askOf(old), nil
-		}
-	}
 	if old, err := s.d.Q.AskSame(ctx, db.AskSameParams{Caller: c.Key, Run: c.Run, Chat: c.Chat, Bind: b, Now: now.Unix()}); err == nil {
 		return askOf(old), nil
 	}
@@ -347,6 +342,11 @@ func (s *Service) Request(ctx context.Context, c Caller, r Request) (Ask, error)
 		}
 		if ok {
 			return s.auto(ctx, c, r, b, now)
+		}
+	}
+	if (r.Once || c.Run == "") && slices.Contains(r.Acts, Delete) {
+		if old, err := s.d.Q.AskDeniedSince(ctx, db.AskDeniedSinceParams{Caller: c.Key, Bind: b, Since: now.Add(-NoHolds).Unix()}); err == nil {
+			return askOf(old), nil
 		}
 	}
 	return s.ask(ctx, c, r, b, now)

@@ -3201,7 +3201,7 @@ Decided by the agent on the maintainer's approved plan; the maintainer may revis
 - **Stash shows what was deleted** in the last 30 days, with "Restore".
 - **A page for visitors gets the analysis of a skill** when it is checked, so a function that forgot a need, a site or `mutates` is a problem of the draft, at its line, and not of a visitor's call. Handles of `defineDatabase` and `bookings` are followed by their name in the file; a handle passed on under another name is caught only by the call.
 - **The dialog tells sending from changing.** A function counts as one that only sends when it needs `mail.send` or `sms.send` and none of `db`, `kv` and `calendar.book`. One that starts to change data as well is named as new.
-- **A no to a delete holds for 15 minutes** for exactly the same call of the same caller, in any chat or run, without a new question. An hour, like a yes, was rejected: the owner may change their mind and has no other way to let the call through.
+- **A no to a delete holds for 15 minutes** for exactly the same call of the same caller, in any chat or run, without a new question. A changed answer about deleting counts at once. A function of a skill that deletes asks again in its next run. An hour, like a yes, was rejected: the owner may change their mind and has no other way to let the call through.
 - **The app page offers "Allow" only where it does something.** An app's rule only narrows the owner's answers, so where those ask or refuse, the choice is "Ask me" or "Never".
 - **Of runs of one second the oldest go first.** Which one was dropped was random, so on a busy page a visitor's run could be gone as soon as it was done.
 - **Not verified**: a real phone and the panel's new parts in a browser.

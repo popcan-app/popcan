@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/agentpolicy"
 	"github.com/popcan-app/popcan/internal/inbox"
 )
 
@@ -42,5 +43,35 @@ func TestANoToADeleteHoldsForTheSameCall(t *testing.T) {
 	e.decide(t, again, inbox.AllowOnce)
 	if got := e.req(t, token, del("a.txt")); got.Status != StatusAllowed {
 		t.Fatalf("a yes after an old no: %+v", got)
+	}
+}
+
+func TestANoToDeletingTheDataOfAnAppHolds(t *testing.T) {
+	t.Parallel()
+	e := setup(t)
+	token := Caller{Key: "token:t1", Label: "Claude"}
+	clear := func() Ask {
+		t.Helper()
+		a, err := e.Enter(t.Context(), token, "com.shop.example", "Shop", Delete)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a
+	}
+	e.decide(t, clear(), inbox.Deny)
+	if got := clear(); got.Status != StatusDenied {
+		t.Fatalf("asked again after a no: %+v", got)
+	}
+}
+
+func TestANewAnswerOfTheOwnerBeatsAnOlderNo(t *testing.T) {
+	t.Parallel()
+	e := setup(t)
+	token := Caller{Key: "token:t1", Label: "Claude"}
+	del := Request{Kind: KindConfirm, Action: "files_delete\na.txt", Title: "Delete a.txt", Acts: []Act{Delete}, Once: true}
+	e.decide(t, e.req(t, token, del), inbox.Deny)
+	e.policy.Delete = agentpolicy.Yes
+	if got := e.req(t, token, del); got.Status != StatusAllowed {
+		t.Fatalf("%+v", got)
 	}
 }
