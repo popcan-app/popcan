@@ -3322,6 +3322,20 @@ Decided by the agent after 309 and its question; the maintainer may revisit.
 - **Between the two runs** one rule was added that this test does not reach: on a screen that needs little, the rate comes back too, five times slower.
 - **Not verified**: a real phone, its encoder following a new rate, real networks, a real tunnel, and the hint in a browser.
 
+## 311. Agents know an app's version, earlier repairs and where a note came from (2026-12-25, amends 88, 101, 202)
+
+Decided by the agent on the maintainer's approved plan; the maintainer may revisit.
+
+- **A run keeps the version of its app** (migration 00362). When a repair starts and the last good run had another version, it is told so, together with one short line for each of the last three repairs of the function. These lines have their own 500 bytes, so a long failure does not push them out.
+- **The version is a hint, not a branch.** There is no separate code for each version of an app.
+- **One rule finds an element.** Actions, checkpoints and the fakes of tests use `agenttools.Selector.Match`. Checkpoints learned `role` and `name`, actions `class` without its package, `role`, `name` and `exact`. One difference stays: a checkpoint also sees elements that are not visible.
+- **Notes say who wrote them.** What a chat, task or repair writes is marked untrusted when a mail, an SMS, a call, a notification, a visitor or a service started it. Such work cannot replace or delete a trusted note. Refusing all notes there was rejected: a task that sorts mail needs to remember what it saw.
+- **An untrusted note becomes trusted only when trusted work writes it again.** There is no button for it.
+- **The report counts, it does not collect.** Runs, breaks, repairs that held or came back and tokens for each skill and week come from rows that exist. It reaches back as far as they are kept: the newest 2000 runs, 30 days of repairs and the chats that are left. The owner sees it on the Skills page, the built-in agent in the owner's chats asks `runs_report`. Clients do not get it, as it covers everybody's runs.
+- **Windows in front of the app are counted from failure records**, by the package seen on the screen. A dialog of the app itself is not recognised. Nothing is dismissed by rules; the count is to show first whether that is worth it.
+- **Not built**: a map of an app's screens, a screenshot of every step, selectors that repair themselves quietly, a second format for playbooks, a planning agent and a vector store.
+- **Not verified**: a real phone. The tests use the fake phone and recorded trees.
+
 ## 312. Bookings follow the phone's calendar more closely, and four small gaps (2026-12-25, amends 301, 305, 306)
 
 Decided by the agent on the maintainer's approved plan; the maintainer may revisit.

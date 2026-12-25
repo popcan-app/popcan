@@ -779,6 +779,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: The kind of a skill, and who edits it now; take over or finish (not in the design, DECISIONS 142) | /skills | skills-list, skills-editing-take, skills-editing-end | done |
 | panel: Run trace: steps, checkpoints, flows as sketches, signals and leases (not in the design) | /skills | runs-list, traces-get | done |
 | panel: Health: functions whose last run failed and the latest repair (not in the design) | /skills | runs-list, repairs-list | done |
+| panel: Health: all skills by week, with runs, breaks, repairs and tokens (not in the design, DECISIONS 311) | /skills | repairs-report | done |
 | panel: Sources of a widget module: schedule, last success, next run, state, why the last try failed, run now (not in the design, DECISIONS 223) | /skills | skills-sources, skills-source-run | done |
 | panel: Settings of the widgets, pages and Wallet items of a skill, also from a page (not in the design, DECISIONS 154) | /skills | views-config, views-config-set | done |
 
