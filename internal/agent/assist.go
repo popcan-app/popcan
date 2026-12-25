@@ -19,8 +19,8 @@ const assistPrompt = `
 You are in assist mode: the owner said a goal aloud and may not see the screen. Work on the phone with the device tools until the goal is done, in as few steps as you can. Before every step write one short sentence of what you do now, like "Opening WhatsApp" or "Typing the reply": it is read aloud to the owner. Ask the owner (ask_owner) when the goal is unclear instead of guessing. Sending, paying, deleting, installing and changing security settings always wait for the owner's yes in the Inbox; never try to get around that. When the goal is done, say so in one sentence.`
 
 // AssistTarget names what a device step touches: the text of the element under a tap, or the one a selector finds,
-// with its app. Empty when it cannot be told.
-type AssistTarget func(ctx context.Context, tool string, args json.RawMessage) (name, pkg string)
+// with its app. Empty when nothing there has a name, and false when the screen could not be read.
+type AssistTarget func(ctx context.Context, tool string, args json.RawMessage) (name, pkg string, ok bool)
 
 var (
 	riskyWords    = regexp.MustCompile(`(?i)\b(send|sent|post|publish|share|reply|submit|pay|payment|buy|purchase|order|checkout|check out|transfer|donate|subscribe|delete|remove|erase|discard|uninstall|install|confirm|allow|grant|sign out|log out|reset)\b`)
@@ -78,7 +78,10 @@ func AssistRisky(tool string, args json.RawMessage, name, pkg string) (string, b
 func (s *Service) assistStep(ctx context.Context, t toolbox.Tool, args json.RawMessage) (string, bool) {
 	name, pkg := "", ""
 	if s.d.Target != nil && slices.Contains(assistTools, t.Name) {
-		name, pkg = s.d.Target(ctx, t.Name, args)
+		var ok bool
+		if name, pkg, ok = s.d.Target(ctx, t.Name, args); !ok && t.Name == "device_tap" {
+			return "Assist wants to tap where Popcan cannot read what it touches", true
+		}
 	}
 	what, risky := AssistRisky(t.Name, args, name, pkg)
 	if !risky {

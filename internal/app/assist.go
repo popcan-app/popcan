@@ -131,8 +131,9 @@ func (a *App) wireA11y(ctx context.Context) {
 }
 
 // assistTarget names what a tap of an assist chat lands on and its app, from the screen as it stands: the text of the
-// smallest element under the point. An act names its element by selector, so only the app is looked up.
-func (a *App) assistTarget(ctx context.Context, tool string, args json.RawMessage) (string, string) {
+// smallest element under the point. An act names its element by selector, so only the app is looked up. False when the
+// screen cannot be read.
+func (a *App) assistTarget(ctx context.Context, tool string, args json.RawMessage) (string, string, bool) {
 	var in struct {
 		Display *int `json:"display"`
 		X       int  `json:"x"`
@@ -141,7 +142,7 @@ func (a *App) assistTarget(ctx context.Context, tool string, args json.RawMessag
 		Y1      *int `json:"y1"`
 	}
 	if json.Unmarshal(args, &in) != nil || a.Fleet == nil {
-		return "", ""
+		return "", "", false
 	}
 	if in.X1 != nil && in.Y1 != nil {
 		in.X, in.Y = *in.X1, *in.Y1
@@ -158,9 +159,10 @@ func (a *App) assistTarget(ctx context.Context, tool string, args json.RawMessag
 		t, err = c.Tree(ctx, &display, true)
 		return err
 	}) != nil {
-		return "", ""
+		return "", "", false
 	}
-	return TargetIn(t, display, tool, in.X, in.Y)
+	name, pkg := TargetIn(t, display, tool, in.X, in.Y)
+	return name, pkg, true
 }
 
 // TargetIn finds the element under a point and the app of the topmost application window of the display.

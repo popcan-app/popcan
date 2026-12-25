@@ -70,7 +70,9 @@ func TestAssistAsksBeforeWhatSendsPaysOrDeletes(t *testing.T) {
 
 func TestAssistStepsWaitForTheOwnerWhateverIsAutomatic(t *testing.T) {
 	e := bareWith(t, false, func(d *agent.Deps) {
-		d.Target = func(context.Context, string, json.RawMessage) (string, string) { return "Send", "com.whatsapp" }
+		d.Target = func(context.Context, string, json.RawMessage) (string, string, bool) {
+			return "Send", "com.whatsapp", true
+		}
 	})
 	if _, err := e.svc.Connect(t.Context(), agent.NewConnection{Name: "Main", Provider: agent.ProviderAnthropic, Model: "claude-sonnet-5-5", APIKey: "k"}); err != nil {
 		t.Fatal(err)
