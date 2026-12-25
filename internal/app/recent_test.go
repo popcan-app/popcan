@@ -66,13 +66,13 @@ func TestTheListOfTasksKeepsWhatStillGoesOn(t *testing.T) {
 func TestThePhoneAndTheDiskInAWord(t *testing.T) {
 	t.Parallel()
 	for want, d := range map[string]fleet.Device{
-		"on": {State: devices.Running, Connected: true}, "failed": {State: devices.Running}, "starting": {State: devices.Starting}, "off": {State: devices.Stopped},
+		"on": {State: devices.Running, Connected: true}, "failed": {State: devices.Running}, "starting": {State: devices.Running, Booting: true}, "off": {State: devices.Stopped},
 	} {
 		if got := phoneState(d); got != want {
 			t.Errorf("%s, want %s", got, want)
 		}
 	}
-	if phoneState(fleet.Device{State: devices.Failed}) != "failed" {
+	if phoneState(fleet.Device{State: devices.Starting}) != "starting" || phoneState(fleet.Device{State: devices.Failed}) != "failed" {
 		t.Error("a phone that did not start")
 	}
 	if lowSpace(0, 0, 85) || lowSpace(100, 16, 85) || !lowSpace(100, 15, 85) {

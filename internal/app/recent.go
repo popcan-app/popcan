@@ -25,6 +25,9 @@ func phoneState(d fleet.Device) string {
 		if d.Connected {
 			return "on"
 		}
+		if d.Booting {
+			return "starting"
+		}
 		return "failed"
 	case devices.Starting:
 		return "starting"

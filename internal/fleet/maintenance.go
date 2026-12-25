@@ -125,6 +125,9 @@ func (m *Manager) turnOn(ctx context.Context, r db.Device) error {
 func (m *Manager) started(err error) error {
 	m.mu.Lock()
 	m.startErr = err
+	if err == nil {
+		m.up = m.now()
+	}
 	m.mu.Unlock()
 	return err
 }

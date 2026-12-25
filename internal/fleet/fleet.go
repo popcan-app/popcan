@@ -47,6 +47,7 @@ type Device struct {
 	Created   time.Time         `json:"created"`
 	Connected bool              `json:"connected"`
 	Ready     bool              `json:"ready"`
+	Booting   bool              `json:"booting,omitempty" doc:"The phone runs since a moment ago and has not answered yet, as in every start"`
 	Features  []string          `json:"features"`
 	OffSince  int64             `json:"offSince,omitempty" doc:"Unix time the owner turned the phone off; absent while it is wanted on"`
 	GaveUp    bool              `json:"gaveUp,omitempty" doc:"The phone kept stopping by itself, and Popcan no longer starts it"`
@@ -102,6 +103,7 @@ type Manager struct {
 	finished  revival
 	downs     []time.Time
 	gaveUp    bool
+	up        time.Time
 	onGaveUp  func()
 	startErr  error
 	faultWait time.Duration
@@ -251,6 +253,7 @@ func (m *Manager) view(r db.Device, d *devices.Device) Device {
 		out.Connected, out.Features = c.status()
 		out.Ready = c.isReady()
 	}
+	out.Booting = out.State == devices.Running && !out.Connected && !m.gaveUp && m.now().Sub(m.up) < bootTime
 	out.GaveUp, out.Work, out.LastWork, out.Download = m.gaveUp, m.work, m.lastWork, m.download
 	m.mu.Unlock()
 	return out
@@ -498,6 +501,7 @@ func (m *Manager) refresh(ctx context.Context, id string) {
 	m.mu.Lock()
 	switch {
 	case err == nil:
+		m.rose(d)
 		m.cache[id], m.read = d, m.now()
 	case errors.Is(err, devices.ErrNotFound):
 		delete(m.cache, id)
@@ -506,6 +510,16 @@ func (m *Manager) refresh(ctx context.Context, id string) {
 	m.mu.Unlock()
 	if err == nil {
 		m.ensure(ctx, id, d)
+	}
+}
+
+// bootTime is how long a phone that was started may take to answer before it counts as failed.
+const bootTime = 3 * time.Minute
+
+// rose notes when the phone began to run. The caller holds m.mu.
+func (m *Manager) rose(d devices.Device) {
+	if d.State == devices.Running && m.cache[PhoneID].State != devices.Running {
+		m.up = m.now()
 	}
 }
 
@@ -807,6 +821,7 @@ func (m *Manager) reconcile(ctx context.Context) {
 		return
 	}
 	m.mu.Lock()
+	m.rose(d)
 	m.cache, m.read = map[string]devices.Device{PhoneID: d}, m.now()
 	m.mu.Unlock()
 	m.ensure(ctx, PhoneID, d)
