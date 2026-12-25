@@ -7,14 +7,14 @@ You bring a name and TLS: a reverse proxy, or a tunnel. Popcan has two ports, an
 | 8080 | the panel, the API and `/mcp`                                                                                                | `panel.example.com` |
 | 8081 | published pages only, never a session; it answers 404 to everything but the links you made, and only under the pages address | `pages.example.com` |
 
-You can leave out the second name until you want to publish pages.
+You can leave out the second name until you want to publish pages. On a machine whose panel opens at `localhost`, such as a Mac or a server you reach through an SSH tunnel, pages then have the address `http://pages.localhost:8081` by themselves. Its links open on that computer only, also in Safari from macOS 26 on. An older Safari does not find names under `.localhost`; use another browser there.
 
 ## Three settings
 
 In Settings → Address → Your own domain, which also has a guide with ready files for Caddy, nginx and a tunnel of your own:
 
 - **Address of Popcan:** the `https://` address of the panel. Popcan answers under any IP address, `localhost`, names of the local network (a name without a dot, `.local`, `.lan`, `.home`, `.internal`, `.home.arpa`) and this one, and refuses every other name with 421. After a change the earlier address goes on working until you have opened the new one and are signed in there. If you open the setup link under your own domain, that domain becomes this address. If you set a wrong one and are locked out, open the panel by the server's IP address and correct it there. After changing it to `https://` you may have to sign in once more.
-- **Address of published pages:** an `https://` address with another host name. The panel is never shown under it, even if a proxy sends it to port 8080 by mistake.
+- **Address of published pages:** an `https://` address with another host name, or `http://` with a name that ends in `.localhost` for this computer alone. The panel is never shown under it, even if a proxy sends it to port 8080 by mistake.
 - **Trusted proxy:** needed only for a proxy on another machine or in a container. It is one IP address, the one the proxy's requests come from; the check below names it. Popcan believes `X-Forwarded-For` and `X-Forwarded-Proto` from this address and from the server's own host, from nobody else, and only the last value of each. Without it everything works, but everybody behind the proxy counts as one visitor when wrong passwords are limited.
 
 What the proxy must do: pass the `Host` header on, let WebSocket upgrades through, and write `X-Forwarded-For` and `X-Forwarded-Proto` itself instead of handing on what a visitor sent.

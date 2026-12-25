@@ -105,7 +105,7 @@ type SharedPage struct {
 }
 
 type SharedPages struct {
-	Address string       `json:"address,omitempty" doc:"Where published pages are; missing until the owner sets it"`
+	Address string       `json:"address,omitempty" doc:"Where published pages are; missing while they have no address. A name under .localhost opens on the owner's computer only"`
 	Pages   []SharedPage `json:"pages"`
 }
 
@@ -132,7 +132,7 @@ type Deps struct {
 	Q     *db.Queries
 	Store Store
 	Pages Pages
-	// Origin is the address of published pages, empty until the owner sets it.
+	// Origin is the address of published pages, empty while there is none.
 	Origin func(ctx context.Context) string
 	Now    func() time.Time
 	// Sends says whether the owner's answer lets mail and SMS out without asking.

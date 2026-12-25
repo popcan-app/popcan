@@ -98,20 +98,21 @@ func TestACheckNamesWhatToMend(t *testing.T) {
 		want          []string
 		host          string
 	}{
-		"all well":              {kind: Panel, address: panel, trusted: true, visit: &visit{port: Panel, host: "panel.example", header: named}},
-		"pages all well":        {kind: Pages, address: pages, trusted: true, visit: &visit{port: Pages, host: "Pages.example:8443", header: named}},
-		"nothing arrives":       {kind: Panel, address: panel, want: []string{Unreachable}},
-		"nothing without TLS":   {kind: Panel, address: "http://panel.example", want: []string{Unreachable, NoTLS}},
-		"pages show the panel":  {kind: Pages, address: pages, trusted: true, visit: &visit{port: Panel, host: "pages.example:8443", header: named}, want: []string{OtherPort}},
-		"the panel shows pages": {kind: Panel, address: panel, trusted: true, visit: &visit{port: Pages, host: "panel.example", header: named}, want: []string{OtherPort}},
-		"the host is changed":   {kind: Panel, address: panel, trusted: true, visit: &visit{port: Panel, host: "127.0.0.1:8080", header: named}, want: []string{OtherHost}, host: "127.0.0.1:8080"},
-		"no live connection":    {kind: Panel, address: panel, trusted: true, visit: &visit{port: Panel, host: "panel.example", header: named, plain: true}, want: []string{NoLive}},
-		"nothing said":          {kind: Panel, address: panel, trusted: true, visit: &visit{port: Panel, host: "panel.example", header: named, silent: true}, want: []string{NoLive}},
-		"an unknown proxy":      {kind: Panel, address: panel, visit: &visit{port: Panel, host: "panel.example", header: named}, want: []string{ProxyUnset}},
-		"a silent proxy":        {kind: Panel, address: panel, visit: &visit{port: Panel, host: "panel.example"}, want: []string{ProxySilent}},
-		"a trusted silent one":  {kind: Panel, address: panel, trusted: true, visit: &visit{port: Panel, host: "panel.example", header: map[string]string{"X-Forwarded-Proto": "https"}}, want: []string{ProxySilent}},
-		"a visitor unknown":     {kind: Panel, address: panel, trusted: true, visit: &visit{port: Panel, host: "panel.example", header: map[string]string{"X-Forwarded-For": "unknown"}}, want: []string{ProxySilent}},
-		"no TLS":                {kind: Panel, address: "http://panel.example:8080", visit: &visit{port: Panel, host: "panel.example:8080"}, want: []string{NoTLS}},
+		"all well":               {kind: Panel, address: panel, trusted: true, visit: &visit{port: Panel, host: "panel.example", header: named}},
+		"pages all well":         {kind: Pages, address: pages, trusted: true, visit: &visit{port: Pages, host: "Pages.example:8443", header: named}},
+		"nothing arrives":        {kind: Panel, address: panel, want: []string{Unreachable}},
+		"nothing without TLS":    {kind: Panel, address: "http://panel.example", want: []string{Unreachable, NoTLS}},
+		"pages show the panel":   {kind: Pages, address: pages, trusted: true, visit: &visit{port: Panel, host: "pages.example:8443", header: named}, want: []string{OtherPort}},
+		"the panel shows pages":  {kind: Panel, address: panel, trusted: true, visit: &visit{port: Pages, host: "panel.example", header: named}, want: []string{OtherPort}},
+		"the host is changed":    {kind: Panel, address: panel, trusted: true, visit: &visit{port: Panel, host: "127.0.0.1:8080", header: named}, want: []string{OtherHost}, host: "127.0.0.1:8080"},
+		"no live connection":     {kind: Panel, address: panel, trusted: true, visit: &visit{port: Panel, host: "panel.example", header: named, plain: true}, want: []string{NoLive}},
+		"nothing said":           {kind: Panel, address: panel, trusted: true, visit: &visit{port: Panel, host: "panel.example", header: named, silent: true}, want: []string{NoLive}},
+		"an unknown proxy":       {kind: Panel, address: panel, visit: &visit{port: Panel, host: "panel.example", header: named}, want: []string{ProxyUnset}},
+		"a silent proxy":         {kind: Panel, address: panel, visit: &visit{port: Panel, host: "panel.example"}, want: []string{ProxySilent}},
+		"a trusted silent one":   {kind: Panel, address: panel, trusted: true, visit: &visit{port: Panel, host: "panel.example", header: map[string]string{"X-Forwarded-Proto": "https"}}, want: []string{ProxySilent}},
+		"a visitor unknown":      {kind: Panel, address: panel, trusted: true, visit: &visit{port: Panel, host: "panel.example", header: map[string]string{"X-Forwarded-For": "unknown"}}, want: []string{ProxySilent}},
+		"pages of this computer": {kind: Pages, address: "http://pages.localhost:8081", visit: &visit{port: Pages, host: "pages.localhost:8081"}, want: []string{}},
+		"no TLS":                 {kind: Panel, address: "http://panel.example:8080", visit: &visit{port: Panel, host: "panel.example:8080"}, want: []string{NoTLS}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

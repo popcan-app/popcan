@@ -154,8 +154,10 @@ func (a *App) notePhoneVersion(ctx context.Context) {
 }
 
 // place tells where the server listens as the host sees it.
-func (a *App) place(ctx context.Context) reach.Place {
-	host, port, err := net.SplitHostPort(a.Config.Listen)
+func (a *App) place(ctx context.Context) reach.Place { return a.placeOf(ctx, a.Config.Listen) }
+
+func (a *App) placeOf(ctx context.Context, listen string) reach.Place {
+	host, port, err := net.SplitHostPort(listen)
 	n, perr := strconv.Atoi(port)
 	if err != nil || perr != nil {
 		return reach.Place{Listens: reach.ListensUnknown}

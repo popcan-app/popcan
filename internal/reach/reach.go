@@ -14,6 +14,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/ids"
+	"github.com/popcan-app/popcan/internal/settings"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -204,9 +205,10 @@ func (t *ticket) result() Result {
 		}
 	}
 	tls := t.address.Scheme == "https"
+	plain := !tls && !settings.OnThisComputer(t.address.Hostname())
 	if !t.arrived {
 		add(true, Unreachable)
-		add(!tls, NoTLS)
+		add(plain, NoTLS)
 		return r
 	}
 	add(t.door != t.kind, OtherPort)
@@ -215,7 +217,7 @@ func (t *ticket) result() Result {
 	if other {
 		r.Host = t.host
 	}
-	add(!tls, NoTLS)
+	add(plain, NoTLS)
 	add(!t.live, NoLive)
 	if tls && !t.direct && (!t.proxy.Trusted || !t.proxy.Named) {
 		add(t.proxy.Named, ProxyUnset)

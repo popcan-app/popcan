@@ -27,6 +27,12 @@ func panelAddress(v string) error {
 	return err
 }
 
+// OnThisComputer says whether a name leads every browser to the computer it runs on (RFC 6761).
+func OnThisComputer(name string) bool {
+	sub, ok := strings.CutSuffix(strings.ToLower(name), ".localhost")
+	return ok && sub != ""
+}
+
 // pagesAddress takes a name only: a browser gives one IP address the same cookies on every port.
 func pagesAddress(v string) error {
 	if v == "" {
@@ -36,7 +42,7 @@ func pagesAddress(v string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := netip.ParseAddr(u.Hostname()); err == nil || u.Scheme != "https" {
+	if _, err := netip.ParseAddr(u.Hostname()); err == nil || u.Scheme != "https" && !OnThisComputer(u.Hostname()) {
 		return ErrInvalid
 	}
 	return nil

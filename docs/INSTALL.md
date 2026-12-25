@@ -63,7 +63,7 @@ limactl shell popcan sudo cat /var/log/popcan-setup.log
 
 The first command downloads Alpine's image, about 220 MB, sets the machine up and restarts it once. Lines about a connection that was closed or refused belong to that restart. It ends with `READY`. The second one prints the setup link, which opens on this Mac. The phone's Android, about 800 MB more, is downloaded from then on.
 
-Only this Mac reaches the panel: the ports 8080, 8081 and 20000 (UDP) are forwarded to its `localhost`, and Podman's socket to `~/.lima/popcan/sock/docker.sock`. The virtual machine sees no folder of the Mac.
+Only this Mac reaches the panel: the ports 8080, 8081 and 20000 (UDP) are forwarded to its `localhost`, and Podman's socket to `~/.lima/popcan/sock/docker.sock`. Pages you publish open at `http://pages.localhost:8081`, on this Mac only, until you set [an address](ACCESS.md) for them. The virtual machine sees no folder of the Mac.
 
 - **Commands as root:** `limactl shell popcan sudo -i` opens a root shell in the virtual machine, where every command of this page works as written; `exit` leaves it. A single command also runs from the Mac: `limactl shell popcan sudo popcan-server` updates Popcan.
 - **Stop and start:** `limactl stop popcan` and `limactl start popcan`. After a restart of the Mac it stays off until you start it; `limactl autostart enable popcan` starts it whenever you sign in to the Mac.

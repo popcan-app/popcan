@@ -8,7 +8,7 @@ import { kitProps } from "../../i18n/kit.gen"
 import { ErrorLine, errorText } from "../../lib/act"
 import { dayTime } from "../../lib/day-time"
 import { navigate } from "../../lib/router"
-import { Act, Agree, Big, Column, Feet, Main, tap, useCopyOnce } from "./bits"
+import { Act, Agree, Big, Column, Feet, Main, OnlyHere, tap, useCopyOnce } from "./bits"
 import { LinkForm } from "./link-form"
 import type { Preview } from "./preview"
 import {
@@ -36,6 +36,7 @@ function LookBox({ page, host, preview }: { page: SharedPage; host: string; prev
   const seen = page.previewed || preview.state === "opened"
   return (
     <div className="grid min-w-0 gap-3">
+      <OnlyHere host={host} />
       <div className="overflow-hidden rounded-3xl bg-surface-2">
         <p
           className="flex min-h-10 min-w-0 items-center justify-center border-b border-border px-4 text-xs text-muted-foreground"
@@ -197,6 +198,7 @@ function Done({
       <Big title={t("pages.shared.done.title", { title })}>
         {t(secret ? "pages.shared.done.secret" : "pages.shared.done.readable")}
       </Big>
+      <OnlyHere host={shownUrl(url)} />
       <div className="grid min-w-0 gap-5 rounded-3xl bg-surface-2 p-6 max-md:p-5">
         <p className="font-mono text-base leading-relaxed [overflow-wrap:anywhere] select-all" dir="ltr">
           {url}

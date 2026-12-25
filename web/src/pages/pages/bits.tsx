@@ -4,6 +4,9 @@ import type { SharedPage } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
 import { attempt, copyText } from "../../lib/act"
+import { navigate } from "../../lib/router"
+import { onThisComputer } from "../address/address-model"
+import { settingsPath } from "../settings/map"
 import { shareState } from "./shared-model"
 
 export const tap = "max-md:min-h-11!"
@@ -90,6 +93,19 @@ export function Note({
       </div>
       {end}
     </div>
+  )
+}
+
+/** Says that nobody else can open the pages, when their host is a name of this computer. */
+export function OnlyHere({ host }: { host: string }) {
+  if (!onThisComputer(`http://${host}`)) return null
+  return (
+    <Note
+      title={t("pages.shared.here.title")}
+      end={<Act onClick={() => navigate(settingsPath("address"))}>{t("pages.shared.here.open")}</Act>}
+    >
+      {t("pages.shared.here.about")}
+    </Note>
   )
 }
 

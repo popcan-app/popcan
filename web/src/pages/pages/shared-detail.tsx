@@ -15,7 +15,7 @@ import { attempt, ErrorLine, errorText } from "../../lib/act"
 import { ConfirmDialog } from "../../lib/confirm-dialog"
 import { dayTime } from "../../lib/day-time"
 import { navigate } from "../../lib/router"
-import { Act, Big, Column, Copy, Main, Note, Part, StateWords, tap } from "./bits"
+import { Act, Big, Column, Copy, Main, Note, OnlyHere, Part, StateWords, tap } from "./bits"
 import { LinkForm } from "./link-form"
 import {
   acceptedOf,
@@ -259,6 +259,7 @@ export function SharedDetail({ page, host, taken, noTimes, now, making = false, 
         </Note>
       )}
 
+      {shared && <OnlyHere host={host} />}
       {shared && (
         <Part
           title={t("pages.shared.section.links")}

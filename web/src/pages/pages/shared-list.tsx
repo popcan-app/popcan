@@ -7,7 +7,7 @@ import { navigate } from "../../lib/router"
 import type { Query } from "../../lib/use-query"
 import { agentPath } from "../addresses"
 import { settingsPath } from "../settings/map"
-import { Act, Big, Column, Main, Part, StateWords } from "./bits"
+import { Act, Big, Column, Main, OnlyHere, Part, StateWords } from "./bits"
 import { linkWords, liveLinks, namesOf, sharedPath, shareState, shownUrl, waitingOf, wantedOf } from "./shared-model"
 
 export const askToShare = () => navigate(agentPath(`${t("pages.ask.visitors")} `))
@@ -139,6 +139,7 @@ export function SharedList({ q, now }: { q: Query<SharedPages>; now: number }) {
       ) : (
         <NeedAddress />
       )}
+      <OnlyHere host={shownUrl(q.data.address ?? "")} />
       {online.length > 0 && <Part title={t("pages.shared.online")}>{rows(online)}</Part>}
       {rest.length > 0 && <Part title={t("pages.shared.offline")}>{rows(rest)}</Part>}
     </Column>

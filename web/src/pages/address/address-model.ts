@@ -14,10 +14,13 @@ function address(value: string): URL | undefined {
 
 export const isIP = (host: string): boolean => host.startsWith("[") || /^[\d.]+$/.test(host)
 
+/** Whether an address leads every browser to the computer it runs on (RFC 6761). */
+export const onThisComputer = (value: string): boolean => /[^.]\.localhost$/i.test(nameOf(value) ?? "")
+
 export function pagesAddressOk(value: string, panel: string, here: string): boolean {
   if (!value) return true
   const u = address(value)
-  if (!u || u.protocol !== "https:" || isIP(u.hostname)) return false
+  if (!u || isIP(u.hostname) || (u.protocol !== "https:" && !onThisComputer(value))) return false
   return u.hostname !== address(panel)?.hostname && u.hostname !== here
 }
 

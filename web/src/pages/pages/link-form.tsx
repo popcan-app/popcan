@@ -1,6 +1,7 @@
 import { Field, Input, RadioGroup, RadioGroupItem, SegmentedControl, SegmentedControlItem } from "@popcan/ui"
 import { t } from "../../i18n"
 import { shortDate } from "../../lib/format"
+import { OnlyHere } from "./bits"
 import { goodPath, LIVES, withKind, type LinkDraft } from "./shared-model"
 
 export function LinkForm({
@@ -23,6 +24,7 @@ export function LinkForm({
       : t("pages.shared.form.pathBad")
   return (
     <div className="grid min-w-0 gap-7">
+      <OnlyHere host={host} />
       <RadioGroup
         variant="row"
         aria-label={t("pages.shared.form.who")}

@@ -44,9 +44,12 @@ test("the server's own address is told by who can open it", () => {
 const ok = (v: string) => pagesAddressOk(v, "https://panel.example", "popcan.lan")
 
 test("the pages' address is https under a name nobody uses for the panel", () => {
-  for (const v of ["", "https://pages.example", "https://pages.example:8443"]) expect([v, ok(v)]).toEqual([v, true])
+  for (const v of ["", "https://pages.example", "https://pages.example:8443", "http://pages.localhost:8081"])
+    expect([v, ok(v)]).toEqual([v, true])
   for (const v of [
     "http://pages.example",
+    "http://localhost:8081",
+    "http://pages.localhost.example",
     "https://PANEL.example:8443",
     "https://popcan.lan",
     "https://192.0.2.10",

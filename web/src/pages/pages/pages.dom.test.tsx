@@ -214,6 +214,22 @@ test("without an address for pages nothing can be shared", async () => {
   await says(t("pages.shared.address.title"))
 })
 
+test("where a link is shared the panel says that it opens on this computer only", async () => {
+  address = "http://pages.localhost:8081"
+  pages = [{ ...live, waiting: undefined }]
+  open("/shared-pages")
+  await says(t("pages.shared.here.about"))
+  await click(await button("Which day?"))
+  await until(() => location.pathname === "/shared-pages/poll", "the page")
+  await says(t("pages.shared.here.title"))
+  await click(await button(t("pages.shared.newLink")))
+  await says(t("pages.shared.form.secret"))
+  expect(document.querySelector("[role=dialog]")?.textContent).toContain(t("pages.shared.here.title"))
+  await click(await button(t("common.action.cancel")))
+  await click(await button(t("pages.shared.here.open")))
+  await until(() => location.pathname === "/settings/address", "the settings of the address")
+})
+
 test("new rights are looked at and accepted before they go online", async () => {
   pages = [
     { ...live, waiting: "rights", newNeeds: ["mail.send"], functions: [{ ...vote, needs: ["db", "mail.send"] }] },

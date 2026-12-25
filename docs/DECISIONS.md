@@ -4205,3 +4205,17 @@ These details were decided by the agent and may be revisited.
 - **A request to send a mail shows recipient, subject and text only to those who may read everything** (`agents.read` is `all`), as messages about mail do. Others see that an agent wants to send a mail and from which mailbox.
 - **A mailbox remembers the addresses it had**, so removing it clears the requests sent from each. An address that another mailbox has by then is left out, since its requests cannot be told apart.
 - **Not verified**: a real sleep of a machine, a real phone, a real SIP server after a sleep, and the panel in a browser.
+
+## 371. Pages without a domain, and a small image for virtual machines (2026-12-25, amends 273, 292, 368)
+
+These details were decided by the agent and may be revisited.
+
+- **Pages open at `http://pages.localhost:<port>` where the panel opens at `localhost`** and the owner set no address for them: the server listens on the machine itself only, or `ADDRESS` is `localhost`, and the panel has no address of its own but `localhost`. The port is the one the engine published. Whoever has the panel under a domain or in the home network gets no such address, because their links would open nothing.
+- **The name keeps pages apart from the panel.** The session cookie names no domain, so a browser sends it to `localhost` alone and not to `pages.localhost`; browsers share cookies between ports, not between names. The port for pages knows no session, the panel is not shown under `pages.localhost`, a change of the panel asked for by a page is refused by its origin, and a passkey of the panel counts for the panel's origin alone. Scripts of service workers are refused as before.
+- **The panel says where a link is shared that it opens on this computer only.**
+- **Safari finds names under `.localhost` from macOS 26 on**, where the system resolves them; before, it does not, and the panel says so. Rejected: `127.0.0.1` for pages beside a panel at `localhost`, which works in every browser. The panel answers at `127.0.0.1` too, and the link printed for an SSH tunnel names it, so there page and panel would share cookies.
+- **By hand the owner may set `http://` with a name that ends in `.localhost`** and nothing else without TLS.
+- **Virtual machines start from Alpine's `cloudinit` image**: 218 instead of 822 MB on arm64, 172 instead of 763 on amd64. Its kernel `linux-virt` has no binder, so `setup.sh` replaces it by `linux-lts` (128 and 142 MB), as it did before for whoever took that image. The difference is firmware and drivers' files for real hardware; a machine that came with `linux-virt` gets `linux-firmware-none`.
+- **Device trees go in such a machine.** They take 83 MB of its `/boot` of 212 MB on arm64, and an update of the kernel failed for want of space. `setup.sh` removes them before and after it installs. After an `apk upgrade` by hand that brought a new kernel they are back, until `setup.sh` runs again.
+- **Rejected: an image of our own.** It would save the 128 MB of the second kernel and the restart, and needs a build for both processors, a place to publish it, and a new one for each fix in Alpine.
+- **Verified** in a Lima VM on arm64 with 4 GB: 84 s from nothing to a server that answers, the phone ready, the kernel installed again twice, and a restart without the device trees that brought the server and the containers of the phone back. **Not verified**: the amd64 image, which the nightly run boots, and the pages in a browser.

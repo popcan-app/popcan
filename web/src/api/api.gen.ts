@@ -5226,7 +5226,7 @@ export type SharedPage = {
 }
 
 export type SharedPages = {
-  /** Where published pages are; missing until the owner sets it */
+  /** Where published pages are; missing while they have no address. A name under .localhost opens on the owner's computer only */
   address?: string
   pages: SharedPage[]
 }

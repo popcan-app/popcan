@@ -11,6 +11,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/agentpolicy"
 	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/publicpage"
 	"github.com/popcan-app/popcan/internal/publish"
 	"github.com/popcan-app/popcan/internal/reach"
@@ -20,16 +21,20 @@ import (
 const pagesHeaderBytes = 32 << 10
 
 func (a *App) pagesOrigin(ctx context.Context) string {
-	return a.Settings.Get(ctx, "server.pagesOrigin")
+	if set := a.Settings.Get(ctx, "server.pagesOrigin"); set != "" {
+		return set
+	}
+	return a.pagesHere(ctx)
 }
 
 func (a *App) wireReach() {
 	a.reach = reach.New(func(ctx context.Context, kind string) string {
 		if kind == reach.Pages {
-			return a.pagesOrigin(ctx)
+			return a.Settings.Get(ctx, "server.pagesOrigin")
 		}
 		return a.origin(ctx)
 	}, time.Now)
+	a.here.file = config.AddressFile
 	a.reach.Keep(a.Store.Q)
 	a.reach.SetBefore(a.earlier.address)
 	a.reach.SetPlace(a.place)

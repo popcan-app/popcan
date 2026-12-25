@@ -158,6 +158,7 @@ type App struct {
 	halfway         stopped
 	noteOnce        sync.Once
 	earlier         earlier
+	here            pagesHere
 	sweepScripts    func(context.Context) error
 	// skillsRead closes once every skill is read. It is nil without an engine.
 	skillsRead <-chan struct{}
