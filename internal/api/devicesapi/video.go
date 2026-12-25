@@ -86,9 +86,20 @@ type videoNotice struct {
 	Codec  string `json:"codec"`
 }
 
+type videoMark struct {
+	Type string `json:"type"`
+	ID   int64  `json:"id"`
+}
+
+type videoQuality struct {
+	Type    string `json:"type"`
+	Reduced bool   `json:"reduced"`
+}
+
 type outMsg struct {
 	text  any
 	frame []byte
+	mark  int64
 }
 
 func (h *Handler) video(w http.ResponseWriter, r *http.Request) {
@@ -150,7 +161,8 @@ func (h *Handler) runVideo(ctx context.Context, cancel context.CancelFunc, ws *w
 		}
 		return "failed"
 	}
-	scr, err := deviceapi.OpenScreen(octx, conn, deviceapi.ScreenRequest{Display: display, MaxSize: p.MaxSize, BitRate: p.BitRate, MaxFPS: p.MaxFPS, IFrameInterval: iFrameInterval}, deviceapi.ScreenOptions{})
+	frames := c.Hello().Has("screenFrames")
+	scr, err := deviceapi.OpenScreen(octx, conn, deviceapi.ScreenRequest{Framed: frames, Display: display, MaxSize: p.MaxSize, BitRate: p.BitRate, MaxFPS: p.MaxFPS, IFrameInterval: iFrameInterval}, deviceapi.ScreenOptions{})
 	if err != nil {
 		_ = conn.Close()
 		switch code := deviceapi.Code(err); code {
@@ -172,9 +184,15 @@ func (h *Handler) runVideo(ctx context.Context, cancel context.CancelFunc, ws *w
 		return ""
 	}
 	v := &videoPump{scr: scr, c: c, display: display, width: width, height: height, out: make(chan outMsg, videoQueue), start: time.Now(), waitKey: true}
+	if frames && scr.Header().Framed {
+		v.pace, v.rate = newPace(p.BitRate), p.BitRate
+		if writeJSON(ctx, ws, videoMark{Type: "mark", ID: v.pace.first(0)}) != nil {
+			return ""
+		}
+	}
 	go func() {
 		defer cancel()
-		h.readInput(ctx, ws, c, display, v.keyframe, nil)
+		h.readInput(ctx, ws, c, display, v, nil)
 	}()
 	go v.run(ctx)
 	for m := range v.out {
@@ -184,6 +202,9 @@ func (h *Handler) runVideo(ctx context.Context, cancel context.CancelFunc, ws *w
 			err = ws.Write(wctx, websocket.MessageBinary, m.frame)
 			wcancel()
 			v.queued.Add(-int64(len(m.frame)))
+			if err == nil && m.mark != 0 {
+				err = writeJSON(ctx, ws, videoMark{Type: "mark", ID: m.mark})
+			}
 		} else {
 			err = writeJSON(ctx, ws, m.text)
 		}
@@ -228,6 +249,37 @@ type videoPump struct {
 	mu      sync.Mutex
 	lastKey time.Time
 	askKey  *time.Timer
+	pace    *pace
+	rate    int
+	reduced bool
+}
+
+func (v *videoPump) told(m InputMessage) {
+	switch {
+	case m.Type == "keyframe":
+		v.keyframe()
+	case v.pace != nil && v.pace.answered(time.Since(v.start), m.ID):
+		v.keyframe()
+	}
+}
+
+// fit asks the phone for what the line carries, and says whether a frame may go out now.
+func (v *videoPump) fit() bool {
+	if v.pace == nil {
+		return true
+	}
+	now := time.Since(v.start)
+	if r := v.pace.decide(now); r != v.rate && v.scr.SetBitRate(r) == nil {
+		v.rate = r
+	}
+	if less := v.rate < v.pace.top/2 || v.reduced && v.rate < v.pace.top; less != v.reduced {
+		select {
+		case v.out <- outMsg{text: videoQuality{Type: "quality", Reduced: less}}:
+			v.reduced = less
+		default:
+		}
+	}
+	return !v.pace.full(now)
 }
 
 func (v *videoPump) keyframe() {
@@ -283,6 +335,10 @@ func (v *videoPump) run(ctx context.Context) {
 		if u.Gap {
 			v.waitKey = true
 		}
+		if !v.fit() {
+			v.waitKey = true
+			continue
+		}
 		if v.waitKey && !u.Keyframe {
 			v.keyframe()
 			continue
@@ -294,6 +350,9 @@ func (v *videoPump) run(ctx context.Context) {
 		size := int64(FrameHeaderSize + len(data))
 		if len(v.out) == cap(v.out) || v.queued.Load()+size > videoQueueBytes {
 			v.waitKey = true
+			if v.pace != nil {
+				v.pace.dropped()
+			}
 			v.keyframe()
 			continue
 		}
@@ -302,7 +361,12 @@ func (v *videoPump) run(ctx context.Context) {
 			v.keyframeSent()
 		}
 		v.queued.Add(size)
-		v.out <- outMsg{frame: EncodeFrame(u.Keyframe, time.Since(v.start), data)}
+		at := time.Since(v.start)
+		m := outMsg{frame: EncodeFrame(u.Keyframe, at, data)}
+		if v.pace != nil {
+			m.mark = v.pace.frame(at, len(m.frame))
+		}
+		v.out <- m
 	}
 }
 

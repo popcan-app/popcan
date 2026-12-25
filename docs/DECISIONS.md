@@ -3288,6 +3288,40 @@ The question was whether the picture should go straight from the server to the b
 - **When to look again:** when the picture fits itself to the line and owners still report a bad one on mobile networks.
 - **Not verified**: real networks, a browser's own buffer and decoder, a server whose kernel uses BBR instead of CUBIC, a real tunnel, and STUN through real routers.
 
+## 310. The picture fits itself to the line (2026-12-25)
+
+Decided by the agent after 309 and its question; the maintainer may revisit.
+
+- **The server measures and decides, the viewer only answers.** After a frame, at most ten times a second, the server sends a mark, and the viewer sends it back at once. The time there and back, less the shortest of the last 15 to 30 seconds, is how late the frames are. So one piece of code (`internal/api/devicesapi/pace.go`) decides for every viewer, is tested without a browser, and sees what waits in buffers of the kernel, a proxy or a tunnel. WebSocket pings would need no answer from the panel, but a proxy may answer them itself.
+- **Down at once, up with care.** Two late marks in a row, a missing one or dropped frames lower the bit rate to 60% of what the line just carried, so that what has piled up drains. Then it goes back quickly to 85% of that and stays. It tries more after 10 seconds and doubles this wait with every failure, up to 2 minutes, so a narrow line is not tested all the time. The chosen quality is the upper limit, 300 kbit/s the lower one. When frames are more than 600 ms late the server sends none until those on their way have arrived.
+- **A keyframe is no lateness.** It is many times larger than the frames around it, so the time a line of exactly the chosen rate would need for it is taken off, up to 250 ms.
+- **The phone marks the end of a frame** (`screenFrames`, device DECISIONS 135), and the server no longer waits 15 ms for the next one. The bit rate changes on the running stream. A phone without the feature is read the old way and keeps its bit rate: changing it would need a new stream each time.
+- **The panel has no new setting.** Its phone screen says in one line that the connection is slow, from the moment the bit rate falls below half of the chosen one until it is back in full.
+
+`TestThePictureOnALine` before (309) and after, over the WebSocket, half of the frames / 99% of them in milliseconds, as the range of two runs; 4 Mbit/s unless said otherwise:
+
+| Line (there and back)         | Before                | After           |
+| ----------------------------- | --------------------- | --------------- |
+| 20 ms, clean                  | 28-29 / 36-61         | 13 / 18-25      |
+| 60 ms, clean                  | 48-49 / 64-71         | 33 / 41-44      |
+| 60 ms, 0.1% lost              | 48 / 107-108          | 33 / 93-109     |
+| 20 ms, 1% lost                | 36-37 / 170-196       | 18-23 / 193-234 |
+| 60 ms, 1% lost                | 1874-2676 / 4283-4447 | 31 / 144-280    |
+| 60 ms, 1% lost, 2 Mbit/s      | 242-250 / 1273-1659   | 31 / 288-413    |
+| 60 ms, 1% lost, 1 Mbit/s      | 46 / 126-131          | 31 / 106-108    |
+| 60 ms, 3% lost                | 5718-6186 / 7034-7501 | 31 / 667-1026   |
+| 60 ms, 3% lost, 1 Mbit/s      | 436-601 / 1799-1908   | 31 / 333-543    |
+| 40 ms, line of 3 Mbit/s       | 1321-1506 / 1607-1791 | 48 / 202-221    |
+| 40 ms, 3 Mbit/s, picture of 2 | 59 / 69-92            | 43 / 50-53      |
+| Tunnel, 20 ms, clean          | 39-40 / 51            | 24 / 29-32      |
+| Tunnel, 60 ms, 1% lost        | 71-82 / 289-539       | 44-48 / 170-201 |
+| Tunnel, 60 ms, 3% lost        | 3756-4956 / 7217-7966 | 41-43 / 265-469 |
+
+- **What it costs.** At 60 ms the picture ended near 1.5 Mbit/s with 1% lost and at 300 to 450 kbit/s with 3%, where at most 47 of 540 frames were left out. On the line of 3 Mbit/s it goes down to 1.7 and up again.
+- **309 holds:** the way of the picture stays the panel's connection. Only from about 3% lost is WebRTC still better, for the slowest frames and for sharpness.
+- **Between the two runs** one rule was added that this test does not reach: on a screen that needs little, the rate comes back too, five times slower.
+- **Not verified**: a real phone, its encoder following a new rate, real networks, a real tunnel, and the hint in a browser.
+
 ## 312. Bookings follow the phone's calendar more closely, and four small gaps (2026-12-25, amends 301, 305, 306)
 
 Decided by the agent on the maintainer's approved plan; the maintainer may revisit.

@@ -72,6 +72,7 @@ type InputMessage struct {
 	Meta  int                    `json:"meta"`
 	Text  string                 `json:"text"`
 	Touch []deviceapi.TouchEvent `json:"touch"`
+	ID    int64                  `json:"id"`
 }
 
 func DecodeInput(b []byte) (InputMessage, error) {
@@ -105,6 +106,10 @@ func DecodeInput(b []byte) (InputMessage, error) {
 			return InputMessage{}, devices.ErrInvalid
 		}
 	case "keyframe":
+	case "mark":
+		if m.ID < 1 {
+			return InputMessage{}, devices.ErrInvalid
+		}
 	case "touch":
 		if len(m.Touch) == 0 || len(m.Touch) > 64 {
 			return InputMessage{}, devices.ErrInvalid
@@ -251,7 +256,7 @@ func (h *Handler) frames(ctx context.Context, ws *websocket.Conn, c *deviceapi.C
 	}
 }
 
-func (h *Handler) readInput(ctx context.Context, ws *websocket.Conn, c *deviceapi.Client, display int, keyframe, acted func()) {
+func (h *Handler) readInput(ctx context.Context, ws *websocket.Conn, c *deviceapi.Client, display int, v *videoPump, acted func()) {
 	for {
 		typ, b, err := ws.Read(ctx)
 		if err != nil {
@@ -265,9 +270,9 @@ func (h *Handler) readInput(ctx context.Context, ws *websocket.Conn, c *deviceap
 			_ = writeJSON(ctx, ws, streamNotice{Type: "error", Code: "bad_input"})
 			continue
 		}
-		if m.Type == "keyframe" {
-			if keyframe != nil {
-				keyframe()
+		if m.Type == "keyframe" || m.Type == "mark" {
+			if v != nil {
+				v.told(m)
 			}
 			continue
 		}

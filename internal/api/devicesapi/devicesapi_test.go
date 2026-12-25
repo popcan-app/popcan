@@ -500,7 +500,7 @@ func TestParseStreamParams(t *testing.T) {
 }
 
 func FuzzDecodeInput(f *testing.F) {
-	for _, s := range []string{`{"type":"tap","x":1,"y":2}`, `{"type":"touch","touch":[{"type":"down","pointers":[{"id":0,"x":1,"y":1}]}]}`, "{\"type\":\"text\",\"text\":\"\u202e\"}", `{}`, `[`} {
+	for _, s := range []string{`{"type":"tap","x":1,"y":2}`, `{"type":"touch","touch":[{"type":"down","pointers":[{"id":0,"x":1,"y":1}]}]}`, "{\"type\":\"text\",\"text\":\"\u202e\"}", `{"type":"mark","id":7}`, `{}`, `[`} {
 		f.Add([]byte(s))
 	}
 	f.Fuzz(func(t *testing.T, b []byte) {

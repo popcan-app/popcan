@@ -5,12 +5,14 @@ package devicesapi
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"math/rand/v2"
 	"net"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -142,7 +144,9 @@ func (l line) connect(ctx context.Context, a, b *lineEnd) {
 }
 
 type movie struct {
-	rate   int
+	rate   atomic.Int64
+	least  atomic.Int64
+	framed bool
 	sent   [lineFrames]atomic.Int64
 	got    [lineFrames]atomic.Int64
 	asked  atomic.Int64
@@ -156,7 +160,7 @@ func (m *movie) stamp(at *[lineFrames]atomic.Int64, i int) {
 }
 
 func (m *movie) unit(key bool, i int) []byte {
-	size := m.rate / 8 / lineFPS
+	size := int(m.rate.Load()) / 8 / lineFPS
 	first := []byte{0x41, 0x9a}
 	if key {
 		size, first = 4*size, []byte{0x65, 0x88}
@@ -181,7 +185,11 @@ func frameNumber(b []byte) int {
 }
 
 func (m *movie) play(ctx context.Context, c net.Conn, requests <-chan string) {
-	_, _ = c.Write([]byte(videoHeader))
+	if m.framed {
+		_, _ = c.Write([]byte(framedVideo))
+	} else {
+		_, _ = c.Write([]byte(videoHeader))
+	}
 	key := true
 	t := time.NewTicker(time.Second / lineFPS)
 	defer t.Stop()
@@ -192,10 +200,15 @@ func (m *movie) play(ctx context.Context, c net.Conn, requests <-chan string) {
 				key = true
 				m.asked.Add(1)
 			}
+			m.follow(r)
 		default:
 		}
 		m.stamp(&m.sent, i)
-		_, _ = c.Write(m.unit(key, i))
+		u := m.unit(key, i)
+		if m.framed {
+			u = videoPiece(u)
+		}
+		_, _ = c.Write(u)
 		key = false
 		select {
 		case <-t.C:
@@ -204,6 +217,18 @@ func (m *movie) play(ctx context.Context, c net.Conn, requests <-chan string) {
 		}
 	}
 	<-ctx.Done()
+}
+
+func (m *movie) follow(request string) {
+	var r struct {
+		BitRate int64 `json:"bitRate"`
+	}
+	if json.Unmarshal([]byte(request), &r) == nil && r.BitRate > 0 {
+		m.rate.Store(r.BitRate)
+		if l := m.least.Load(); l == 0 || r.BitRate < l {
+			m.least.Store(r.BitRate)
+		}
+	}
 }
 
 func (m *movie) report() string {
@@ -243,12 +268,23 @@ func (m *movie) steady() bool {
 	return slow <= (lineFrames-lineWarmup)/20
 }
 
+func (m *movie) fits() bool {
+	slow := 0
+	for i := lineWarmup; i < lineFrames; i++ {
+		if got := m.got[i].Load(); got == 0 || time.Duration(got-m.sent[i].Load()) > 250*time.Millisecond {
+			slow++
+		}
+	}
+	return slow <= (lineFrames-lineWarmup)/2
+}
+
 func (m *movie) overSocket(t *testing.T, lines ...line) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), time.Duration(lineFrames)*time.Second/lineFPS+3*time.Second)
 	defer cancel()
 	e := newEnv(t)
-	e.p.SetInitial(withScreen)
+	m.framed = true
+	e.p.SetInitial(withFrames)
 	id := e.running()
 	requests := make(chan string, 64)
 	e.p.Device(id).HandleSocket("screen", screenDevice(requests, func(c net.Conn) {
@@ -296,7 +332,7 @@ func (m *movie) overSocket(t *testing.T, lines ...line) {
 		}
 	}
 	client := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) { return dial(ctx) }}}
-	ws, _, err := websocket.Dial(ctx, e.Server.URL+"/api/v1/device/displays/0/video", &websocket.DialOptions{HTTPClient: client, HTTPHeader: http.Header{"Authorization": {"Bearer " + e.Token}}})
+	ws, _, err := websocket.Dial(ctx, e.Server.URL+"/api/v1/device/displays/0/video?bitRate="+strconv.FormatInt(m.rate.Load(), 10), &websocket.DialOptions{HTTPClient: client, HTTPHeader: http.Header{"Authorization": {"Bearer " + e.Token}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -308,6 +344,9 @@ func (m *movie) overSocket(t *testing.T, lines ...line) {
 			return
 		}
 		if typ != websocket.MessageBinary {
+			if bytes.HasPrefix(b, []byte(`{"type":"mark"`)) {
+				_ = ws.Write(ctx, websocket.MessageText, b)
+			}
 			continue
 		}
 		at := bytes.Index(b[FrameHeaderSize:], []byte{0, 0, 0, 1, 0x41, 0x9a})
@@ -513,11 +552,15 @@ func TestThePictureOnALine(t *testing.T) {
 		run := func(way string, play func(*testing.T, *movie)) {
 			t.Run(strings.ReplaceAll(c.name, "/", " per ")+"/"+way, func(t *testing.T) {
 				t.Parallel()
-				m := &movie{rate: c.rate, origin: time.Now()}
+				m := &movie{origin: time.Now()}
+				m.rate.Store(int64(c.rate))
 				play(t, m)
-				t.Logf("%-38s %-9s %s  keyframes asked %d", c.name, way, m.report(), m.asked.Load())
+				t.Logf("%-38s %-9s %s  keyframes asked %d  bit rate at the end %d, least %d", c.name, way, m.report(), m.asked.Load(), m.rate.Load(), m.least.Load())
 				if c.line.loss == 0 && c.line.bits > 2*c.rate && !m.steady() {
 					t.Error("a clean line must carry every frame within 100 ms, but for one in twenty")
+				}
+				if way != "direct" && !m.fits() {
+					t.Error("the picture must fit the line, so that half of the frames come within 250 ms")
 				}
 			})
 		}
