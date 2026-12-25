@@ -24,7 +24,7 @@ import {
   Steps,
 } from "./frame"
 import { useLinkToken } from "./link-token"
-import { cancelledIsUndone, passkeyUnlessCancelled } from "./passkey"
+import { cancelledIsUndone, LEFT, passkeyUnlessCancelled } from "./passkey"
 
 type Step = "passkey" | "waiting" | "password" | "pause" | "code" | "console" | "fresh" | "late" | "back"
 
@@ -180,7 +180,7 @@ export function SignIn({ passkeys, ended = false, kept = false, start, onDone }:
   const asked = useRef(0)
   const waiting = useRef<AbortController>(undefined)
 
-  useEffect(() => () => waiting.current?.abort(), [])
+  useEffect(() => () => waiting.current?.abort(LEFT), [])
   useEffect(() => {
     const look = () => {
       if (ended && !document.hidden) onDone()

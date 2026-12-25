@@ -134,6 +134,7 @@ export function TaskComposer({ prompt }: { prompt: string | undefined }) {
       .then((c) => {
         if (!spoken) {
           typed = ""
+          noteText("home", "")
           setDraft("")
         }
         if (location.pathname === at) navigate(chatPath(c.id))

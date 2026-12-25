@@ -23,10 +23,13 @@ export async function signInWithPasskey(signal?: AbortSignal): Promise<void> {
 
 let undoing: Promise<unknown> = Promise.resolve()
 
+/** Why a sign-in stops when its page went away: the question is closed, but what the server already took stays. */
+export const LEFT = new DOMException("The page of the sign-in went away", "AbortError")
+
 /** Signs in with a passkey unless it is cancelled. A cancel that comes too late for the server signs out again. */
 export function passkeyUnlessCancelled(signal: AbortSignal): Promise<void> {
   const run = signInWithPasskey(signal).then(async () => {
-    if (!signal.aborted) return
+    if (!signal.aborted || signal.reason === LEFT) return
     await signOut()
     signal.throwIfAborted()
   })

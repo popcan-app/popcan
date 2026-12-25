@@ -120,6 +120,25 @@ test("a cancel that comes too late signs out before another sign-in", async () =
   expect(order).toEqual(["DELETE", "POST"])
 })
 
+test("a sign-in the server took while its page went away stays", async () => {
+  let finish: (() => void) | undefined
+  let done = 0
+  passkeys(() => Promise.resolve(answer))
+  const s = start({
+    "POST /session/passkey/begin": begun,
+    "POST /session/passkey/finish": () => new Promise((resolve) => (finish = () => resolve({}))),
+    "DELETE /session": () => ({}),
+  })
+  app = mount(<SignIn passkeys={1} onDone={() => done++} />)
+  await click(await button("Sign in with a passkey"))
+  await until(() => finish, "the server is asked")
+  app.unmount()
+  app = undefined
+  finish?.()
+  await until(() => done === 1, "signed in")
+  expect(s.sent("DELETE", "/session")).toEqual([])
+})
+
 test("a confirmation that was closed is not sent", async () => {
   let give: ((v: unknown) => void) | undefined
   let done = 0
