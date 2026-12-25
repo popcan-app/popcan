@@ -2,7 +2,6 @@ package vault
 
 import (
 	"context"
-	"database/sql"
 	"slices"
 	"strconv"
 
@@ -11,8 +10,8 @@ import (
 )
 
 // ForgetProfile takes a removed profile, whose number the phone may use again, out of the logins, with its slots. The
-// logins stay. One with a passkey that was for this profile alone becomes one for the main profile alone: a passkey of a
-// login without an app is offered in every profile.
+// logins stay. One with a site or a passkey that was for this profile alone becomes one for the main profile alone: without
+// an app it would be offered in every profile.
 func (s *Service) ForgetProfile(ctx context.Context, user int) error {
 	if user <= 0 {
 		return nil
@@ -36,10 +35,10 @@ func (s *Service) ForgetProfile(ctx context.Context, user int) error {
 				continue
 			}
 			if len(left) == 0 {
-				if err := q.StashSlotsEmpty(ctx, db.StashSlotsEmptyParams{UpdatedAt: s.now().Unix(), EntryID: sql.NullString{String: r.ID, Valid: true}}); err != nil {
+				if err := q.StashEmptySlots(ctx, db.StashEmptySlotsParams{At: s.now().Unix(), ID: r.ID}); err != nil {
 					return err
 				}
-				if r.Passkeys > 0 {
+				if r.Passkeys > 0 || len(listOf(r.Sites)) > 0 {
 					for _, pkg := range gone {
 						left = append(left, deviceapi.FormatAppTarget(pkg, 0)+mainOnly)
 					}

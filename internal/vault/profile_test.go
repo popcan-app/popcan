@@ -20,6 +20,10 @@ func TestARemovedProfileLeavesTheLogins(t *testing.T) {
 	}
 	alone, both, other := make("alone", "com.example.shop@10"), make("both", "com.example.shop", "com.example.shop@10"), make("other", "com.example.shop@110")
 	binned, keyed := make("binned", "com.example.shop@10"), make("keyed", "com.example.keys@10")
+	sited, err := s.Create(ctx, StashInput{Kind: KindLogin, Name: "sited", Username: "sited", Value: new("x1"), Access: AccessAll, Apps: []string{"com.example.site@10"}, Sites: []string{"site.example"}}, you)
+	if err != nil {
+		t.Fatal(err)
+	}
 	req := createReq("keys.example", algES256)
 	req.AndroidUser = 10
 	if _, err := s.CreatePasskey(ctx, req, keyed.ID, you); err != nil {
@@ -48,7 +52,7 @@ func TestARemovedProfileLeavesTheLogins(t *testing.T) {
 	if err := s.ForgetProfile(ctx, 10); err != nil {
 		t.Fatal(err)
 	}
-	for id, want := range map[string]string{alone.ID: `[]`, both.ID: `["com.example.shop"]`, other.ID: `["com.example.shop@110"]`, binned.ID: `[]`, keyed.ID: `["com.example.keys@0"]`} {
+	for id, want := range map[string]string{alone.ID: `[]`, both.ID: `["com.example.shop"]`, other.ID: `["com.example.shop@110"]`, binned.ID: `[]`, keyed.ID: `["com.example.keys@0"]`, sited.ID: `["com.example.site@0"]`} {
 		if r, err := s.any(ctx, s.st.Q, id); err != nil || r.Apps != want {
 			t.Errorf("%s: %s %v, want %s", r.Name, r.Apps, err, want)
 		}

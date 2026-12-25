@@ -7,7 +7,6 @@ package db
 
 import (
 	"context"
-	"database/sql"
 )
 
 const stashAddCert = `-- name: StashAddCert :execrows
@@ -759,12 +758,13 @@ func (q *Queries) StashLogins(ctx context.Context) ([]StashEntry, error) {
 }
 
 const stashOfApps = `-- name: StashOfApps :many
-SELECT id, apps, passkeys FROM stash_entries WHERE EXISTS (SELECT 1 FROM json_each(stash_entries.apps) WHERE json_each.value LIKE CAST(?1 AS TEXT))
+SELECT id, apps, sites, passkeys FROM stash_entries WHERE EXISTS (SELECT 1 FROM json_each(stash_entries.apps) WHERE json_each.value LIKE CAST(?1 AS TEXT))
 `
 
 type StashOfAppsRow struct {
 	ID       string
 	Apps     string
+	Sites    string
 	Passkeys int64
 }
 
@@ -777,7 +777,12 @@ func (q *Queries) StashOfApps(ctx context.Context, copies string) ([]StashOfApps
 	items := []StashOfAppsRow{}
 	for rows.Next() {
 		var i StashOfAppsRow
-		if err := rows.Scan(&i.ID, &i.Apps, &i.Passkeys); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Apps,
+			&i.Sites,
+			&i.Passkeys,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1218,20 +1223,6 @@ type StashSetTidiedParams struct {
 
 func (q *Queries) StashSetTidied(ctx context.Context, arg StashSetTidiedParams) error {
 	_, err := q.db.ExecContext(ctx, stashSetTidied, arg.At, arg.Joined)
-	return err
-}
-
-const stashSlotsEmpty = `-- name: StashSlotsEmpty :exec
-UPDATE stash_slots SET entry_id = NULL, updated_at = ? WHERE entry_id = ?
-`
-
-type StashSlotsEmptyParams struct {
-	UpdatedAt int64
-	EntryID   sql.NullString
-}
-
-func (q *Queries) StashSlotsEmpty(ctx context.Context, arg StashSlotsEmptyParams) error {
-	_, err := q.db.ExecContext(ctx, stashSlotsEmpty, arg.UpdatedAt, arg.EntryID)
 	return err
 }
 
