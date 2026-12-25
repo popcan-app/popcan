@@ -11,6 +11,7 @@ import (
 	"github.com/popcan-app/popcan/internal/backup"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/deviceapi/deviceapitest"
+	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/devices/fake"
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/upkeep"
@@ -227,6 +228,31 @@ func TestTheEndOfTheWindowDoesNotRollBackAGoodUpdate(t *testing.T) {
 	}
 	if d, _ := e.a.Fleet.Get(t.Context()); d.ImageID != "sha256:fake0042" {
 		t.Fatalf("image %s", d.ImageID)
+	}
+}
+
+func TestTheEndOfTheWindowDuringTheDownloadLeavesThePhoneAlone(t *testing.T) {
+	t.Parallel()
+	e := newSignInEnv(t)
+	ctx, cancel := upkeep.JobContext(t.Context(), 200*time.Millisecond, false)
+	defer cancel()
+	e.a.fakePhone.PublishImage(fake.DefaultImage, "sha256:fake0042", true)
+	e.a.fakePhone.OnPullImage(func(ctx context.Context, said func(devices.Fetched)) error {
+		said(devices.Fetched{Bytes: 5, Total: 20})
+		if d, err := e.a.Fleet.Get(ctx); err != nil || d.State != devices.Running || d.Download == nil || !d.Download.Update || e.a.Upkeep.Holding() {
+			t.Errorf("%+v %v", d, err)
+		}
+		if out, err := e.a.upkeepPhoneImage(ctx); err != nil || out.Code != codeBusy {
+			t.Errorf("a second one beside it: %+v %v", out, err)
+		}
+		<-ctx.Done()
+		return devices.ErrDownload
+	})
+	if out, err := e.a.upkeepPhoneImage(ctx); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("%+v %v", out, err)
+	}
+	if d, _ := e.a.Fleet.Get(t.Context()); d.State != devices.Running || d.ImageID == "sha256:fake0042" || d.Download != nil {
+		t.Fatalf("%+v", d)
 	}
 }
 

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/upkeep"
 )
@@ -272,8 +273,8 @@ func (a *App) upkeepBlocklists(ctx context.Context) (upkeep.Outcome, error) {
 	return upkeep.Outcome{Count: int64(n)}, nil
 }
 
-// upkeepPhoneImage restarts the phone only when a newer image is there and nobody uses the phone, and holds automations
-// and installs meanwhile. Once the restart begins, the end of the window no longer cuts it off.
+// upkeepPhoneImage downloads the image while the phone goes on, which the end of the window ends. It restarts the phone
+// only when a newer image is there and nobody uses the phone, and holds automations and installs for that. Once the restart begins, the end of the window no longer cuts it off.
 func (a *App) upkeepPhoneImage(ctx context.Context) (upkeep.Outcome, error) {
 	if !a.Settings.Bool(ctx, "upkeep.phoneImage") {
 		return upkeep.Outcome{Status: upkeep.Skipped, Code: codeOff}, nil
@@ -284,6 +285,9 @@ func (a *App) upkeepPhoneImage(ctx context.Context) (upkeep.Outcome, error) {
 	pending, err := a.Fleet.ImagePending(ctx)
 	if errors.Is(err, fleet.ErrUnsupported) {
 		return upkeep.Outcome{Status: upkeep.Skipped, Code: codeNoSupport}, nil
+	}
+	if errors.Is(err, devices.ErrState) {
+		return upkeep.Outcome{Status: upkeep.Skipped, Code: codeBusy}, nil
 	}
 	if err != nil {
 		return upkeep.Outcome{}, err
@@ -299,6 +303,9 @@ func (a *App) upkeepPhoneImage(ctx context.Context) (upkeep.Outcome, error) {
 	if _, err := a.Fleet.UpdateImage(restart, 0); err != nil {
 		if errors.Is(err, fleet.ErrNoSpace) {
 			return upkeep.Outcome{Status: upkeep.Skipped, Code: codeNoSpace}, nil
+		}
+		if errors.Is(err, devices.ErrState) {
+			return upkeep.Outcome{Status: upkeep.Skipped, Code: codeBusy}, nil
 		}
 		if errors.Is(err, fleet.ErrUpdateFailed) {
 			return upkeep.Outcome{Code: codeRolledBack}, err

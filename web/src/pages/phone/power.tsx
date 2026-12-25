@@ -6,7 +6,7 @@ import { deviceFault, deviceRestart, deviceStart, deviceStop } from "../../api/a
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
 import { ErrorLine, useAct } from "../../lib/act"
-import { bytes, when } from "../../lib/format"
+import { when } from "../../lib/format"
 import { useNow } from "../../lib/use-now"
 import { useQuery } from "../../lib/use-query"
 import { useLineEnd } from "../../shell/item-head"
@@ -20,7 +20,7 @@ import {
   troubleText,
   type PhoneTrouble,
 } from "../apps-model"
-import { Confirm, WorkNote, type PhoneProps } from "./parts"
+import { Confirm, DownloadNote, WorkNote, type PhoneProps } from "./parts"
 
 const FAULT_MS = 30_000
 
@@ -49,7 +49,7 @@ export function PhonePower({ device, overview, reload }: Pick<PhoneProps, "devic
   const trouble = phoneTrouble(overview.phone)
   const { download } = device
   const comes = downloadText(download, device.desired === "stopped")
-  const waits = comes !== undefined && device.desired === "running"
+  const waits = comes !== undefined && !download?.update && device.desired === "running"
   const down = hasFault(trouble) && !waits
   const fault = useQuery(
     `device-fault:${trouble ?? ""}`,
@@ -118,18 +118,7 @@ export function PhonePower({ device, overview, reload }: Pick<PhoneProps, "devic
           ) : null}
         </div>
       ) : null}
-      {comes ? (
-        <Callout tone={comes.failed ? "warn" : "neutral"} title={comes.title}>
-          {comes.text}
-          {download && !comes.failed ? (
-            <p className="mt-1 tabular-nums">
-              {download.total
-                ? t("setup.power.size", { done: bytes(download.bytes), total: bytes(download.total) })
-                : t("setup.power.sizeUnknown", { done: bytes(download.bytes) })}
-            </p>
-          ) : null}
-        </Callout>
-      ) : null}
+      <DownloadNote device={device} />
       {trouble && !device.work && !waits ? (
         <Callout
           tone={failed ? "danger" : "neutral"}

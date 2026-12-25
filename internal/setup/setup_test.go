@@ -120,6 +120,10 @@ func TestTheProgressSaysWhatIsMissing(t *testing.T) {
 	if p := look(); !p.AgentReady || p.Phone.Off || p.Phone.Code != "download" || p.Phone.Download == nil {
 		t.Fatalf("%+v", p)
 	}
+	e.phone.d = fleet.Device{Download: &fleet.PhoneDownload{State: fleet.Downloading, Update: true}}
+	if p := look(); p.Phone.Download != nil {
+		t.Fatalf("an update is taken for the first download: %+v", p)
+	}
 	e.phone.d = fleet.Device{Desired: "running", Ready: true}
 	if p := look(); !p.Phone.Ready || p.Phone.Code != "" {
 		t.Fatalf("%+v", p)

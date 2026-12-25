@@ -6668,7 +6668,7 @@
           },
           "download": {
             "$ref": "#/components/schemas/PhoneDownload",
-            "description": "Only while the phone's Android is not here yet"
+            "description": "Only while the phone's Android is not here yet, or while a newer one is downloaded for an update"
           },
           "features": {
             "items": {
@@ -16553,7 +16553,7 @@
             "type": "integer"
           },
           "nextTry": {
-            "description": "When Popcan tries again; device-start does so at once. It begins at zero, unless the engine had unpacked the first parts already",
+            "description": "When Popcan tries again; device-start does so at once for a phone that is not here yet. It begins at zero, unless the engine had unpacked the first parts already",
             "format": "int64",
             "type": "integer"
           },
@@ -16576,6 +16576,10 @@
           },
           "unpacking": {
             "description": "Everything has arrived and is being unpacked; the numbers stand still for up to a minute or so, which is no slow connection",
+            "type": "boolean"
+          },
+          "update": {
+            "description": "A newer Android for a phone that is here. The phone goes on as it is until everything has arrived",
             "type": "boolean"
           }
         },
@@ -18612,7 +18616,7 @@
           },
           "download": {
             "$ref": "#/components/schemas/PhoneDownload",
-            "description": "As in device-get"
+            "description": "As in device-get, but only the first one, never that of an update"
           },
           "off": {
             "description": "Nobody has turned the phone on, or the owner turned it off",
@@ -36759,7 +36763,7 @@
             ]
           }
         ],
-        "summary": "Snapshot the phone, pull the configured image, recreate it on the same data and roll back if it does not come up (owner session only)",
+        "summary": "Download the configured image while the phone goes on, then copy the phone, put it on that image and go back if it does not come up (owner session only)",
         "tags": [
           "Devices"
         ]

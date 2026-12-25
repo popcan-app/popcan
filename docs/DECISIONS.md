@@ -4059,3 +4059,20 @@ These details were decided by the agent and may be revisited.
 - **Events of Popcan are edited with the form that makes them.** A series is changed as a whole, from its first day. Times that were not touched keep their seconds. Events of the phone stay read-only.
 - **The bundled cards have no dragging, and those where nothing slides no layout motion.** The page card went from 1014 to 963 kB, the widget preview from 1017 to 1002, of 1024. The build fails when a card without layout motion gets a part that slides. Rejected: taking out the pictograms of Android widgets, because the preview shows them.
 - **Not verified**: a real phone and a real update, a real SIP line, the panel in a browser and with a screen reader, and the cards in a client.
+
+## 360. The phone runs while its update is downloaded, and memory that is short now (2026-12-25, amends 174, 179, 355, 357, 359)
+
+These details were decided by the agent and may be revisited.
+
+- **An update of the phone's system downloads first and stops the phone after that.** Before, it stopped the phone and then pulled. The provider now downloads only in `PullImage`; `UpdateImage` of a stopped phone takes what is here and never waits for a network. When the image is the one the phone has, nothing stops and no copy is made.
+- **`Device.download` shows it as it shows the first download**, with `update` set, on the Phone page, on the page of the phone's software and in System. The setup leaves it out, since the phone is there.
+- **A download that fails is asked for again after 30 seconds, one and two minutes, then the update fails.** The first download goes on for ever because there is no phone without it; here somebody waits for an answer, or the night has other jobs. A full disk ends it at once: another try would only download it all again. Whatever ends the download, the phone, its data and its image are as before.
+- **The owner's Stop and Start count at once and do not end the download.** The phone is updated then, and stays off or on as the owner left it. A phone that is off is turned on for a moment to check the new image, as before. Restarts and copies are not held up either. Rejected: Stop ends it, as with the first download; turning the phone off says nothing about its software.
+- **At night the window ends the download** and the phone is not touched. Automations are held only for the restart. When the owner's own update is under way, the job is skipped as busy.
+- **An update by the owner may take three hours instead of 15 minutes**, because the download counts too. The page says that the update goes on when only its answer was lost, for example behind a proxy that waits a minute. It is not taken up again after a restart of Popcan during the download.
+- **Memory is short when less than 512 MiB is available**, whatever the machine has in all. A 2 GiB machine kept 762 MiB and more with its phone running (REQUIREMENTS.md). Only this stands at the top of System, with how much is free, and goes when it is over; the server is asked every minute. A small machine, and memory that cannot be read, stay warnings in the list.
+- **The setup says that the last try with a key or an own server did not work**, since only the last one is known.
+- **`device-restart` of a phone that is off says so**, also during a download ahead of its first start.
+- **The size of an update's copy is stored with the unfinished update**, so the next server lists it. A server that ends in the moment between the end of the update and the listing still loses it.
+- **`Device.lastWork` is gone**, with the background copies of `internal/fleet` that nothing but tests used. The backups make and restore all copies.
+- **Not verified**: a real update on a real phone, the progress of a real Podman during an update, the threshold on a real machine and the panel in a browser.

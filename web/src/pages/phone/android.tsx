@@ -1,48 +1,68 @@
 import { Callout, KeyValueGrid, LinkRow, LinkRowList, Panel } from "@popcan/ui"
 import { Download, HardDrive } from "lucide-react"
 import { useState } from "react"
-import { devicesImageUpdate } from "../../api/api.gen"
-import { t } from "../../i18n"
+import { deviceGet, devicesImageUpdate, type Device } from "../../api/api.gen"
+import { type MessageKey, t } from "../../i18n"
 import { ErrorLine, useAct } from "../../lib/act"
 import { bytes, dateTime } from "../../lib/format"
+import { useQuery } from "../../lib/use-query"
 import { Columns, Page, Title } from "../apps/parts"
 import { phoneLine } from "../apps-model"
 import { phonePath } from "../phone-view"
 import { LiveScreenPanel } from "./live"
-import { Confirm, PhoneHead, WorkNote, type PhoneProps } from "./parts"
+import { Confirm, DownloadNote, PhoneHead, WorkNote, type PhoneProps } from "./parts"
 
 const updateIcon = <Download />
 const spaceIcon = <HardDrive />
 
-export function AndroidPage({ device, overview, reload }: PhoneProps) {
+const LOOK_MS = 3_000
+
+const updates = (d: Device | undefined) => d?.download?.update === true || d?.work?.kind === "update"
+
+/** Starts the update. One that goes on although its answer was lost, as behind a proxy that waits a minute, has not failed. */
+async function update(): Promise<MessageKey> {
+  try {
+    const u = await devicesImageUpdate()
+    if (u.rolledBack) return "apps.phone.image.rolledBack"
+    return u.changed ? "apps.phone.image.updated" : "apps.phone.image.current"
+  } catch (e) {
+    if (updates(await deviceGet().catch(() => undefined))) return "apps.phone.image.goesOn"
+    throw e
+  }
+}
+
+export function AndroidPage({ device: given, overview, reload }: PhoneProps) {
   const [asked, setAsked] = useState(false)
-  const [note, setNote] = useState<string>()
+  const [note, setNote] = useState<MessageKey>()
   const { busy, error, act } = useAct(reload)
+  const asking = busy === "update"
+  const seen = useQuery(
+    `device:${asking}`,
+    () => (asking ? deviceGet() : Promise.resolve(undefined)),
+    asking ? LOOK_MS : 0,
+  ).data
+  const device = seen ?? given
   const { cpuMillis, memoryMiB } = device.resources
-  const update = () => {
+  const start = () => {
     setAsked(false)
     setNote(undefined)
-    act("update", async () => {
-      const u = await devicesImageUpdate()
-      setNote(
-        u.rolledBack
-          ? t("apps.phone.image.rolledBack")
-          : t(u.changed ? "apps.phone.image.updated" : "apps.phone.image.current"),
-      )
-    })
+    act("update", async () => setNote(await update()))
   }
+  const goesOn = device.download !== undefined || device.work !== undefined
   return (
     <>
       <PhoneHead title={t("apps.phone.android.title")} subtitle={phoneLine(overview.phone)} />
       <Page>
-        {busy === "update" ? (
+        <DownloadNote device={device} />
+        <WorkNote device={device} />
+        {asking && !goesOn ? (
           <Callout tone="neutral" role="status" title={t("apps.phone.image.busy")}>
             {t("apps.phone.image.busyText")}
           </Callout>
-        ) : (
-          <WorkNote device={device} />
-        )}
-        {note ? <Callout tone="neutral" role="status" title={note} /> : null}
+        ) : null}
+        {note && (note !== "apps.phone.image.goesOn" || updates(device)) ? (
+          <Callout tone="neutral" role="status" title={t(note)} />
+        ) : null}
         <ErrorLine text={error} />
         <LinkRowList>
           <LinkRow
@@ -50,7 +70,7 @@ export function AndroidPage({ device, overview, reload }: PhoneProps) {
             label={t("apps.phone.image.label")}
             description={t("apps.phone.image.line")}
             action={t("apps.phone.image.update")}
-            disabled={busy !== undefined || device.work !== undefined}
+            disabled={busy !== undefined || goesOn}
             onClick={() => setAsked(true)}
           />
           <LinkRow
@@ -96,7 +116,7 @@ export function AndroidPage({ device, overview, reload }: PhoneProps) {
           title={t("apps.phone.image.title")}
           text={t("apps.phone.image.text")}
           label={t("apps.phone.image.update")}
-          onConfirm={update}
+          onConfirm={start}
           onClose={() => setAsked(false)}
         />
       ) : null}

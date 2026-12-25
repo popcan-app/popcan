@@ -45,7 +45,7 @@ type Phone struct {
 	Ready    bool                 `json:"ready" doc:"The phone runs and answers"`
 	Off      bool                 `json:"off" doc:"Nobody has turned the phone on, or the owner turned it off"`
 	Code     string               `json:"code,omitempty" doc:"Why a phone that should be on is not up, as in device-fault; also while it still starts"`
-	Download *fleet.PhoneDownload `json:"download,omitempty" doc:"As in device-get"`
+	Download *fleet.PhoneDownload `json:"download,omitempty" doc:"As in device-get, but only the first one, never that of an update"`
 }
 
 type Progress struct {
@@ -159,6 +159,9 @@ func (s *Service) phone(ctx context.Context) Phone {
 		return Phone{Code: "engine"}
 	}
 	p := Phone{Ready: d.Ready, Off: d.Desired != "running", Download: d.Download}
+	if p.Download != nil && p.Download.Update {
+		p.Download = nil
+	}
 	if p.Ready || p.Off {
 		return p
 	}

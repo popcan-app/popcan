@@ -108,9 +108,10 @@ type ImageChange struct {
 }
 
 type ImageUpdater interface {
+	// UpdateImage puts a stopped device on an image that is here, the configured one when ref is empty. It downloads nothing.
 	UpdateImage(ctx context.Context, id, ref string) (ImageChange, error)
-	// PullImage fetches the configured image and says whether it differs from the device's, touching no container.
-	PullImage(ctx context.Context, id string) (ImageChange, error)
+	// PullImage downloads the configured image and says whether it differs from the device's, touching no container.
+	PullImage(ctx context.Context, id string, said func(Fetched)) (ImageChange, error)
 }
 
 // Fetched is how far a download is. Total is the size of the parts the engine has named so far, so it can grow.

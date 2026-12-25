@@ -305,11 +305,11 @@ func RunWith(t *testing.T, factory func(t *testing.T) devices.Provider, o Option
 			if d.ImageID == "" {
 				t.Fatal("no image id")
 			}
-			ch, err := u.PullImage(c, s.ID)
+			ch, err := u.PullImage(c, s.ID, func(devices.Fetched) {})
 			if err != nil || ch.Changed || ch.From != d.ImageID || ch.To != d.ImageID {
 				t.Fatalf("pull of the same image: %+v %v", ch, err)
 			}
-			if _, err := u.PullImage(c, o.Prefix+"nosuch"); !errors.Is(err, devices.ErrNotFound) {
+			if _, err := u.PullImage(c, o.Prefix+"nosuch", nil); !errors.Is(err, devices.ErrNotFound) {
 				t.Fatalf("pull for an unknown device: %v", err)
 			}
 			ch, err = u.UpdateImage(c, s.ID, "")

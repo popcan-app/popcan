@@ -26,10 +26,29 @@ type ImageUpdate struct {
 	Snapshot   string `json:"snapshot,omitempty"`
 }
 
+// UpdateImage downloads the configured image beside the phone. Only when that is another one than the phone's, the phone
+// stops, is copied and starts on it. Who stops or starts the phone during the download is not held up.
 func (m *Manager) UpdateImage(ctx context.Context, health time.Duration) (ImageUpdate, error) {
 	u, ok := m.p.(devices.ImageUpdater)
 	if !ok {
 		return ImageUpdate{}, ErrUnsupported
+	}
+	if err := m.Room(ctx); err != nil {
+		return ImageUpdate{}, err
+	}
+	r, err := m.row(ctx)
+	if err != nil {
+		return ImageUpdate{}, err
+	}
+	if !m.idle(r) || m.downloading() {
+		return ImageUpdate{}, devices.ErrState
+	}
+	if err := m.makePhone(ctx); err != nil {
+		return ImageUpdate{}, err
+	}
+	ch, err := m.renew(ctx, u)
+	if err != nil || !ch.Changed {
+		return ImageUpdate{From: ch.From, To: ch.To}, err
 	}
 	if err := m.Room(ctx); err != nil {
 		return ImageUpdate{}, err
@@ -45,16 +64,10 @@ func (m *Manager) UpdateImage(ctx context.Context, health time.Duration) (ImageU
 		return ImageUpdate{}, err
 	}
 	defer release()
-	if _, err := m.row(ctx); err != nil {
-		return ImageUpdate{}, err
-	}
 	if err := m.halt(ctx); err != nil {
 		return ImageUpdate{}, err
 	}
 	bg := context.WithoutCancel(ctx)
-	if err := m.ensureContainer(ctx); err != nil {
-		return ImageUpdate{}, errors.Join(err, m.powerWanted(bg))
-	}
 	snap, err = m.copyData(ctx, updateSnapshotName)
 	if err != nil {
 		_ = m.powerWanted(bg)
@@ -77,7 +90,7 @@ func (m *Manager) UpdateImage(ctx context.Context, health time.Duration) (ImageU
 	if err := m.note(ctx, c); err != nil {
 		return ImageUpdate{}, giveUp(err)
 	}
-	ch, err := u.UpdateImage(ctx, PhoneID, "")
+	ch, err = u.UpdateImage(ctx, PhoneID, "")
 	if err != nil {
 		return ImageUpdate{}, giveUp(err)
 	}
@@ -122,7 +135,12 @@ func errorKind(err error) string {
 	return "unavailable"
 }
 
-// ImagePending fetches the configured image and says whether UpdateImage would change the phone. It stops nothing.
+func (m *Manager) makePhone(ctx context.Context) error {
+	defer m.lock(PhoneID)()
+	return m.ensureContainer(ctx)
+}
+
+// ImagePending downloads the configured image and says whether UpdateImage would change the phone. It stops nothing.
 func (m *Manager) ImagePending(ctx context.Context) (bool, error) {
 	u, ok := m.p.(devices.ImageUpdater)
 	if !ok {
@@ -131,7 +149,7 @@ func (m *Manager) ImagePending(ctx context.Context) (bool, error) {
 	if _, err := m.row(ctx); err != nil {
 		return false, err
 	}
-	ch, err := u.PullImage(ctx, PhoneID)
+	ch, err := m.renew(ctx, u)
 	if errors.Is(err, devices.ErrNotFound) {
 		return false, nil
 	}

@@ -480,11 +480,6 @@ func (p *Provider) UpdateImage(ctx context.Context, id, ref string) (devices.Ima
 	if !validImageRef(ref) {
 		return devices.ImageChange{}, devices.ErrInvalid
 	}
-	if !strings.HasPrefix(ref, "sha256:") {
-		if err := p.pull(ctx, e, ref, nil); err != nil {
-			return devices.ImageChange{}, err
-		}
-	}
 	to, err := p.imageID(ctx, e, ref)
 	if err != nil {
 		return devices.ImageChange{}, err
@@ -554,7 +549,7 @@ func deleteImage(ctx context.Context, e *engine, ref string) error {
 	return mapErr(err)
 }
 
-func (p *Provider) PullImage(ctx context.Context, id string) (devices.ImageChange, error) {
+func (p *Provider) PullImage(ctx context.Context, id string, said func(devices.Fetched)) (devices.ImageChange, error) {
 	if !devices.ValidID(id) {
 		return devices.ImageChange{}, devices.ErrNotFound
 	}
@@ -567,7 +562,7 @@ func (p *Provider) PullImage(ctx context.Context, id string) (devices.ImageChang
 		return devices.ImageChange{}, devices.ErrInvalid
 	}
 	if !strings.HasPrefix(c.Image, "sha256:") {
-		if err := p.pull(ctx, e, c.Image, nil); err != nil {
+		if err := p.pull(ctx, e, c.Image, said); err != nil {
 			return devices.ImageChange{}, err
 		}
 	}

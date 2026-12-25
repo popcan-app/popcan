@@ -532,12 +532,23 @@ export function faultText(f: PhoneFault | undefined): string | undefined {
   return t(FAULTS[f.code], { reason: f.reason ?? "", code: f.exit ?? 0 })
 }
 
-/** What the owner is told while the phone's Android is not here yet. A failed one that the phone waits for is its fault instead. */
+/** What the owner is told while the phone's Android is not here yet, or a newer one comes beside the phone. A failed one that the phone waits for is its fault instead. */
 export function downloadText(
   d: PhoneDownload | undefined,
   off: boolean,
 ): { title: string; text: string; failed: boolean } | undefined {
   if (!d) return undefined
+  if (d.update) {
+    if (d.state === "failed")
+      return {
+        title: t("apps.phone.download.updateFailed"),
+        text: t("apps.phone.download.updateFailedText"),
+        failed: true,
+      }
+    return d.unpacking
+      ? { title: t("apps.phone.download.unpacking"), text: t("apps.phone.download.updateUnpackText"), failed: false }
+      : { title: t("apps.phone.download.updateTitle"), text: t("apps.phone.download.updateText"), failed: false }
+  }
   if (d.state === "failed")
     return off
       ? {

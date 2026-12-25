@@ -49,6 +49,7 @@ type Provider struct {
 	imgUse  []devices.ImageDisk
 	ca      func(ctx context.Context, device string) []byte
 	onSwap  func()
+	onPull  func(context.Context, func(devices.Fetched)) error
 }
 
 const (
@@ -422,7 +423,22 @@ func (p *Provider) RemovedImages() []string {
 	return slices.Clone(p.removed)
 }
 
-func (p *Provider) PullImage(_ context.Context, id string) (devices.ImageChange, error) {
+// OnPullImage calls f for the download of each PullImage; an error of it is the answer.
+func (p *Provider) OnPullImage(f func(ctx context.Context, said func(devices.Fetched)) error) {
+	p.mu.Lock()
+	p.onPull = f
+	p.mu.Unlock()
+}
+
+func (p *Provider) PullImage(ctx context.Context, id string, said func(devices.Fetched)) (devices.ImageChange, error) {
+	p.mu.Lock()
+	f := p.onPull
+	p.mu.Unlock()
+	if f != nil {
+		if err := f(ctx, said); err != nil {
+			return devices.ImageChange{}, err
+		}
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	d, err := p.get(id)

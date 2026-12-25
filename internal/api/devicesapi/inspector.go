@@ -22,7 +22,7 @@ const (
 	maxCameraUpload = 8 << 20
 	maxFeedFrame    = 2 << 20
 	minFeedGap      = 30 * time.Millisecond
-	updateWait      = 15 * time.Minute
+	updateWait      = 3 * time.Hour
 )
 
 type Prefs struct {
@@ -176,7 +176,7 @@ func (h *Handler) registerInspector(s *api.Server) {
 			return &struct{ Body Storage }{Body: Storage{Source: "none"}}, nil
 		})
 
-	api.Register(s, op("devices-image-update", http.MethodPost, "/api/v1/device/image/update", "Snapshot the phone, pull the configured image, recreate it on the same data and roll back if it does not come up (owner session only)", scopeWrite),
+	api.Register(s, op("devices-image-update", http.MethodPost, "/api/v1/device/image/update", "Download the configured image while the phone goes on, then copy the phone, put it on that image and go back if it does not come up (owner session only)", scopeWrite),
 		func(ctx context.Context, _ *Empty) (*struct{ Body fleet.ImageUpdate }, error) {
 			if err := api.OwnerOnly(ctx); err != nil {
 				return nil, err

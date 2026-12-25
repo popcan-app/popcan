@@ -242,7 +242,8 @@ export function PhonePages({
 }) {
   const [works, setWorks] = useState(false)
   const device = useQuery("device", () => deviceGet(), works ? WORK_MS : SAFETY_MS)
-  const atWork = device.data?.work !== undefined || device.data?.download?.state === "downloading"
+  const { work, download } = device.data ?? {}
+  const atWork = work !== undefined || download?.state === "downloading" || download?.update === true
   if (atWork !== works) setWorks(atWork)
   useReloadOn(overview, device.reload)
   const prefs = useQuery("device-prefs:apps", () => devicesPrefsGet(), SAFETY_MS)

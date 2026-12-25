@@ -3,8 +3,9 @@ import { type ReactNode } from "react"
 import type { AppOverview, Device, DevicePrefs, DevicePrefsPatch } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
+import { bytes } from "../../lib/format"
 import { navigate } from "../../lib/router"
-import { phoneTrouble } from "../apps-model"
+import { downloadText, phoneTrouble } from "../apps-model"
 import { phonePath } from "../phone-view"
 import { ErrorLine } from "../../lib/act"
 import { ItemHead } from "../../shell/item-head"
@@ -42,6 +43,24 @@ export function PhoneHead({
       onBack={() => navigate(above?.href ?? phonePath())}
       backLabel={above?.label ?? t("apps.phone.toPhone")}
     />
+  )
+}
+
+export function DownloadNote({ device }: Pick<PhoneProps, "device">) {
+  const { download } = device
+  const comes = downloadText(download, device.desired === "stopped")
+  if (!download || !comes) return null
+  return (
+    <Callout tone={comes.failed ? "warn" : "neutral"} title={comes.title}>
+      {comes.text}
+      {comes.failed ? null : (
+        <p className="mt-1 tabular-nums">
+          {download.total
+            ? t("setup.power.size", { done: bytes(download.bytes), total: bytes(download.total) })
+            : t("setup.power.sizeUnknown", { done: bytes(download.bytes) })}
+        </p>
+      )}
+    </Callout>
   )
 }
 

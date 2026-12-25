@@ -52,7 +52,7 @@ type Device struct {
 	OffSince  int64             `json:"offSince,omitempty" doc:"Unix time the owner turned the phone off; absent while it is wanted on"`
 	GaveUp    bool              `json:"gaveUp,omitempty" doc:"The phone kept stopping by itself, and Popcan no longer starts it"`
 	Work      *PhoneWork        `json:"work,omitempty" doc:"What Popcan does with the phone now; it goes on without the page"`
-	Download  *PhoneDownload    `json:"download,omitempty" doc:"Only while the phone's Android is not here yet"`
+	Download  *PhoneDownload    `json:"download,omitempty" doc:"Only while the phone's Android is not here yet, or while a newer one is downloaded for an update"`
 }
 
 type Options struct {
@@ -118,8 +118,12 @@ type Manager struct {
 	work      *PhoneWork
 	download  *PhoneDownload
 	// stopping counts the calls of Stop that wait for the phone's lock; no download starts meanwhile.
-	stopping   int
-	stopFetch  context.CancelFunc
+	stopping  int
+	stopFetch context.CancelFunc
+	// renewal is the download of an update, which the phone does not wait for.
+	renewal    *PhoneDownload
+	renewing   bool
+	renewWait  time.Duration
 	fetchTries int
 	// fetchedAhead is true once there is nothing to download before the owner asks for the phone.
 	fetchedAhead atomic.Bool
@@ -160,7 +164,7 @@ func New(o Options) *Manager {
 	if o.Updated == nil {
 		o.Updated = func(context.Context) {}
 	}
-	return &Manager{wake: make(chan struct{}, 1), free: o.Free, onGaveUp: o.GaveUp, keeps: o.Keeps, updated: o.Updated, p: o.Provider, q: o.Queries, now: o.Now, rnd: o.Rand, log: o.Log, dial: o.Dial, lim: o.Pool, tick: 10 * time.Second, faultWait: faultWait, conns: map[string]*conn{}, cache: map[string]devices.Device{}, activity: map[string]activity{}, revived: map[string]revival{}, checked: map[string]revival{}}
+	return &Manager{wake: make(chan struct{}, 1), free: o.Free, onGaveUp: o.GaveUp, keeps: o.Keeps, updated: o.Updated, p: o.Provider, q: o.Queries, now: o.Now, rnd: o.Rand, log: o.Log, dial: o.Dial, lim: o.Pool, tick: 10 * time.Second, faultWait: faultWait, renewWait: fetchAgain, conns: map[string]*conn{}, cache: map[string]devices.Device{}, activity: map[string]activity{}, revived: map[string]revival{}, checked: map[string]revival{}}
 }
 
 func (m *Manager) newToken() (string, error) {
@@ -266,6 +270,9 @@ func (m *Manager) view(r db.Device, d *devices.Device) Device {
 	}
 	out.Booting = out.State == devices.Running && !out.Connected && !m.gaveUp && m.now().Sub(m.up) < bootTime
 	out.GaveUp, out.Work, out.Download = m.gaveUp, m.work, m.download
+	if out.Download == nil {
+		out.Download = m.renewal
+	}
 	m.mu.Unlock()
 	return out
 }

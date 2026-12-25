@@ -130,6 +130,43 @@ test("Android on its way is told apart from a phone that starts, also while the 
   expect(off({ ...download, state: "failed", code: "failed" })).toContain("Popcan tries again by itself")
 })
 
+test("a newer Android comes beside a phone that runs, starts or is off", () => {
+  const download = {
+    state: "downloading",
+    update: true,
+    bytes: 5 << 20,
+    total: 20 << 20,
+    since: 1,
+    movedAt: 1,
+  } as const
+  for (const page of [
+    (d: Device["download"]) => draw(<Main {...props({ download: d })} display={0} />),
+    (d: Device["download"]) => draw(<AndroidPage {...props({ download: d })} />),
+  ]) {
+    expect(page(download)).toContain("Downloading a new Android")
+    expect(page(download)).toMatch(/5(\.0)? MB of 20 MB/)
+    expect(page({ ...download, unpacking: true })).toContain("Unpacking Android")
+    expect(page({ ...download, state: "failed", code: "failed" })).toContain("The new Android has not arrived yet")
+  }
+  expect(draw(<AndroidPage {...props({ download })} />)).toMatch(/<button[^>]* disabled=""(?:(?!<\/button>).)*Update/)
+  const failed = draw(
+    <Main {...props({ state: "failed", connected: false, gaveUp: true, download }, { state: "failed" })} display={0} />,
+  )
+  expect(failed).toContain('role="alert"')
+  expect(button(failed, "Try again")).toBeDefined()
+  const off = draw(
+    <Main
+      {...props(
+        { state: "stopped", desired: "stopped", connected: false, download },
+        { state: "stopped", off: true, connected: false },
+      )}
+      display={0}
+    />,
+  )
+  expect(button(off, "Turn on")).toBeDefined()
+  expect(off).not.toContain("ahead of the first start")
+})
+
 test("a phone that keeps stopping says so as an alert and can be tried again", () => {
   const html = draw(
     <Main {...props({ state: "failed", connected: false, gaveUp: true }, { state: "failed" })} display={undefined} />,

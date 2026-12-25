@@ -500,7 +500,7 @@ func TestImageUpdateAndUsage(t *testing.T) {
 	f.mu.Lock()
 	f.published["ghcr.io/popcan-app/device:16"] = "sha256:new"
 	f.mu.Unlock()
-	if ch, err := p.PullImage(ctx, "dimg"); err != nil || !ch.Changed || ch.From != old || ch.To != "sha256:new" {
+	if ch, err := p.PullImage(ctx, "dimg", nil); err != nil || !ch.Changed || ch.From != old || ch.To != "sha256:new" {
 		t.Fatalf("pull: %+v %v", ch, err)
 	}
 	if got, _ := p.Get(ctx, "dimg"); got.ImageID != old {
@@ -513,14 +513,22 @@ func TestImageUpdateAndUsage(t *testing.T) {
 		changed bool
 		wantErr error
 	}{
-		{"pulls and recreates", "", "sha256:new", true, nil},
+		{"recreates on the image that is here", "", "sha256:new", true, nil},
 		{"same image again", "", "sha256:new", false, nil},
 		{"rolls back by id", old, old, true, nil},
 		{"hostile ref", "../../containers/x", "", false, devices.ErrInvalid},
 		{"missing image", "example.test/missing:1", "", false, devices.ErrUnavailable},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			f.mu.Lock()
+			f.requests = nil
+			f.mu.Unlock()
 			ch, err := p.UpdateImage(ctx, "dimg", tc.ref)
+			f.mu.Lock()
+			if slices.Contains(f.requests, "POST /images/create") {
+				t.Error("a stopped phone waits for a download")
+			}
+			f.mu.Unlock()
 			if tc.wantErr != nil {
 				if !errors.Is(err, tc.wantErr) {
 					t.Fatalf("err %v", err)

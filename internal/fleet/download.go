@@ -16,10 +16,11 @@ const (
 	DownloadFailed = "failed"
 )
 
-// PhoneDownload is the first download of the phone's Android. It begins with the server, before anybody asks for the
-// phone, and goes on without the page and after a failure by itself.
+// PhoneDownload is a download of the phone's Android. The first one begins with the server, before anybody asks for the
+// phone, and goes on without the page and after a failure by itself. The one of an update goes on beside the phone.
 type PhoneDownload struct {
 	State     string `json:"state" enum:"downloading,failed"`
+	Update    bool   `json:"update,omitempty" doc:"A newer Android for a phone that is here. The phone goes on as it is until everything has arrived"`
 	Bytes     int64  `json:"bytes" doc:"What has arrived, of the parts the container engine has named so far"`
 	Total     int64  `json:"total,omitempty" doc:"The size of those parts; it can grow, and is absent until the first is known"`
 	Unpacking bool   `json:"unpacking,omitempty" doc:"Everything has arrived and is being unpacked; the numbers stand still for up to a minute or so, which is no slow connection"`
@@ -27,7 +28,7 @@ type PhoneDownload struct {
 	MovedAt   int64  `json:"movedAt" doc:"When something last arrived; a slow connection shows by it"`
 	Code      string `json:"code,omitempty" enum:"space,failed" doc:"Why it failed: the disk is full, or the image did not arrive"`
 	FailedAt  int64  `json:"failedAt,omitempty"`
-	NextTry   int64  `json:"nextTry,omitempty" doc:"When Popcan tries again; device-start does so at once. It begins at zero, unless the engine had unpacked the first parts already"`
+	NextTry   int64  `json:"nextTry,omitempty" doc:"When Popcan tries again; device-start does so at once for a phone that is not here yet. It begins at zero, unless the engine had unpacked the first parts already"`
 }
 
 // fetch downloads the image of a phone that is to be made. A copy asks for it without the phone's lock, so a second one is refused.
@@ -87,12 +88,7 @@ func (m *Manager) runFetch(ctx context.Context, p devices.ImageFetcher, d PhoneD
 		m.download, m.fetchTries = nil, 0
 		return errors.Join(err, ended)
 	}
-	at := m.now()
-	d.State, d.Code, d.FailedAt, d.Unpacking = DownloadFailed, "failed", at.Unix(), false
-	d.NextTry = at.Add(min(fetchAgainMax, fetchAgain<<min(m.fetchTries, 5))).Unix()
-	if errors.Is(err, devices.ErrDiskFull) {
-		d.Code = "space"
-	}
+	d.failed(err, m.now(), again(fetchAgain, m.fetchTries))
 	show()
 	m.fetchTries++
 	return err

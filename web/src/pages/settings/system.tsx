@@ -3,6 +3,7 @@ import { ChevronDown } from "lucide-react"
 import { useId, useState, type ReactNode } from "react"
 import {
   backupsStatus,
+  deviceGet,
   storageUsage,
   systemAbout,
   systemDoctor,
@@ -19,6 +20,7 @@ import { restartPopcan } from "../../lib/restart"
 import { navigate } from "../../lib/router"
 import { useQuery } from "../../lib/use-query"
 import { chatPath, runPath } from "../addresses"
+import { downloadText } from "../apps-model"
 import { phonePath } from "../phone-view"
 import type { BodyProps } from "./body"
 import { settingsPath } from "./map"
@@ -154,6 +156,7 @@ export function System({ s, now }: BodyProps) {
   const about = useQuery("settings-about", () => systemAbout()).data
   const checks = useQuery("settings-doctor", () => systemDoctor(), 60_000).data
   const usage = useQuery("settings-storage", () => storageUsage()).data
+  const download = useQuery("device", () => deviceGet(), 30_000).data?.download
   const night = useQuery("settings-upkeep", () => upkeepStatus(), 60_000).data
   const backups = useQuery("backups-status", () => backupsStatus()).data
   const { data: state, reload } = useQuery("system-restart", () => systemRestartState(), 30_000)
@@ -223,7 +226,10 @@ export function System({ s, now }: BodyProps) {
         />
         <OpenRow
           label={t("settings.system.phone")}
-          hint={phone && t("settings.system.versionSince", { when: saidWhen(phone.since, now) })}
+          hint={
+            (download?.update && downloadText(download, false)?.title) ||
+            (phone && t("settings.system.versionSince", { when: saidWhen(phone.since, now) }))
+          }
           href="/phone/android"
         />
         <PageRow

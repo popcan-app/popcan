@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"sync"
@@ -11,9 +12,11 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/deviceapi/deviceapitest"
+	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/devices/fake"
 	"github.com/popcan-app/popcan/internal/fleet"
 )
@@ -198,6 +201,14 @@ func TestImageUpdate(t *testing.T) {
 	if !u.Changed || u.To != "sha256:fake0002" || u.Snapshot == "" {
 		t.Fatalf("update %+v", u)
 	}
+	for want, err := range map[int]error{http.StatusInsufficientStorage: devices.ErrDiskFull, http.StatusConflict: devices.ErrState} {
+		e.p.OnPullImage(func(context.Context, func(devices.Fetched)) error { return err })
+		e.json(http.MethodPost, path, "", want, nil)
+	}
+	if err, ok := errors.AsType[huma.StatusError](Err(devices.ErrDownload)); !ok || err.GetStatus() != http.StatusServiceUnavailable || err.Error() != "the image did not arrive" {
+		t.Fatal(err)
+	}
+	e.p.OnPullImage(nil)
 	e.p.PublishImage(fake.DefaultImage, "sha256:fake0003", false)
 	e.json(http.MethodPost, path, "", http.StatusBadGateway, nil)
 	var d fleet.Device

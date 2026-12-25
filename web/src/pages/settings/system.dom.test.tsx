@@ -192,6 +192,12 @@ test("erasing waits for the word, and for the tunnel to end", async () => {
   expect(control("Erase everything")).toBeUndefined()
 })
 
+test("a new Android on its way stands at the phone's software", async () => {
+  const download = { state: "downloading", update: true, bytes: 5, since: 1, movedAt: 1 }
+  page = openPage(System, { ...system, "GET /api/v1/device": { state: "running", download } }, { settings })
+  await says(t("apps.phone.download.updateTitle"))
+})
+
 const checks = (...rest: object[]) => ({ ...system, "GET /api/v1/system/doctor": rest })
 
 for (const narrow of [false, true])

@@ -1825,7 +1825,7 @@ export type Device = {
   connected: boolean
   created: string
   desired: "running" | "stopped"
-  /** Only while the phone's Android is not here yet */
+  /** Only while the phone's Android is not here yet, or while a newer one is downloaded for an update */
   download?: PhoneDownload
   features: string[]
   /** The phone kept stopping by itself, and Popcan no longer starts it */
@@ -4513,7 +4513,7 @@ export type PhoneDownload = {
   failedAt?: number
   /** When something last arrived; a slow connection shows by it */
   movedAt: number
-  /** When Popcan tries again; device-start does so at once. It begins at zero, unless the engine had unpacked the first parts already */
+  /** When Popcan tries again; device-start does so at once for a phone that is not here yet. It begins at zero, unless the engine had unpacked the first parts already */
   nextTry?: number
   /** When this try began, in Unix seconds */
   since: number
@@ -4522,6 +4522,8 @@ export type PhoneDownload = {
   total?: number
   /** Everything has arrived and is being unpacked; the numbers stand still for up to a minute or so, which is no slow connection */
   unpacking?: boolean
+  /** A newer Android for a phone that is here. The phone goes on as it is until everything has arrived */
+  update?: boolean
 }
 
 export type PhoneFault = {
@@ -5085,7 +5087,7 @@ export type SetupStepRequest = {
 export type SetupPhone = {
   /** Why a phone that should be on is not up, as in device-fault; also while it still starts */
   code?: string
-  /** As in device-get */
+  /** As in device-get, but only the first one, never that of an update */
   download?: PhoneDownload
   /** Nobody has turned the phone on, or the owner turned it off */
   off: boolean
@@ -8057,7 +8059,7 @@ export function devicesDisplaysRemove(params: { display: number }, options?: Req
   return request<void>("DELETE", `/api/v1/device/displays/${encodeURIComponent(String(params.display))}`, undefined, undefined, options)
 }
 
-/** Snapshot the phone, pull the configured image, recreate it on the same data and roll back if it does not come up (owner session only) */
+/** Download the configured image while the phone goes on, then copy the phone, put it on that image and go back if it does not come up (owner session only) */
 export function devicesImageUpdate(options?: RequestOptions): Promise<ImageUpdate> {
   return request<ImageUpdate>("POST", `/api/v1/device/image/update`, undefined, undefined, options)
 }
