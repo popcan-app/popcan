@@ -3,6 +3,7 @@ package fleet
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/devices"
@@ -50,6 +51,16 @@ func (m *Manager) UpdateImage(ctx context.Context, health time.Duration) (ImageU
 	if err != nil || !ch.Changed {
 		return ImageUpdate{From: ch.From, To: ch.To}, err
 	}
+	return m.InstallImage(ctx, ch.To, health)
+}
+
+// InstallImage puts the phone on the image that ImagePending or UpdateImage downloaded, and asks no network. A phone
+// that runs on it already is left alone.
+func (m *Manager) InstallImage(ctx context.Context, image string, health time.Duration) (ImageUpdate, error) {
+	u, ok := m.p.(devices.ImageUpdater)
+	if !ok {
+		return ImageUpdate{}, ErrUnsupported
+	}
 	if err := m.Room(ctx); err != nil {
 		return ImageUpdate{}, err
 	}
@@ -64,6 +75,9 @@ func (m *Manager) UpdateImage(ctx context.Context, health time.Duration) (ImageU
 		return ImageUpdate{}, err
 	}
 	defer release()
+	if d, err := m.p.Get(ctx, PhoneID); err != nil || sameImage(d.ImageID, image) {
+		return ImageUpdate{From: d.ImageID, To: image}, err
+	}
 	if err := m.halt(ctx); err != nil {
 		return ImageUpdate{}, err
 	}
@@ -90,7 +104,7 @@ func (m *Manager) UpdateImage(ctx context.Context, health time.Duration) (ImageU
 	if err := m.note(ctx, c); err != nil {
 		return ImageUpdate{}, giveUp(err)
 	}
-	ch, err = u.UpdateImage(ctx, PhoneID, "")
+	ch, err := u.UpdateImage(ctx, PhoneID, "")
 	if err != nil {
 		return ImageUpdate{}, giveUp(err)
 	}
@@ -102,6 +116,10 @@ func (m *Manager) UpdateImage(ctx context.Context, health time.Duration) (ImageU
 	err = m.settle(ctx, u, c, health)
 	out.RolledBack = errors.Is(err, ErrUpdateFailed)
 	return out, err
+}
+
+func sameImage(a, b string) bool {
+	return strings.TrimPrefix(a, "sha256:") == strings.TrimPrefix(b, "sha256:")
 }
 
 // madeFor keeps the size of the copy an update made: the provider tells a size only when it makes a copy.
@@ -140,20 +158,20 @@ func (m *Manager) makePhone(ctx context.Context) error {
 	return m.ensureContainer(ctx)
 }
 
-// ImagePending downloads the configured image and says whether UpdateImage would change the phone. It stops nothing.
-func (m *Manager) ImagePending(ctx context.Context) (bool, error) {
+// ImagePending downloads the configured image and says whether it is another one than the phone's, for InstallImage. It stops nothing.
+func (m *Manager) ImagePending(ctx context.Context) (devices.ImageChange, error) {
 	u, ok := m.p.(devices.ImageUpdater)
 	if !ok {
-		return false, ErrUnsupported
+		return devices.ImageChange{}, ErrUnsupported
 	}
 	if _, err := m.row(ctx); err != nil {
-		return false, err
+		return devices.ImageChange{}, err
 	}
 	ch, err := m.renew(ctx, u)
 	if errors.Is(err, devices.ErrNotFound) {
-		return false, nil
+		return devices.ImageChange{}, nil
 	}
-	return ch.Changed, err
+	return ch, err
 }
 
 func (m *Manager) healthy(ctx context.Context, wait time.Duration) bool {

@@ -122,6 +122,27 @@ func TestAnImageThatIsHereAlreadyStopsNothingAndShowsNoDownload(t *testing.T) {
 	untouched(t, m)
 }
 
+func TestAnImageThePhoneAlreadyRunsOnIsNotInstalledAgain(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	m, p, next := renewEnv(t)
+	go func() { next <- nil }()
+	ch, err := m.ImagePending(ctx)
+	if err != nil || !ch.Changed || ch.To != newer {
+		t.Fatalf("%+v %v", ch, err)
+	}
+	if u, err := m.InstallImage(ctx, ch.To, 5*time.Second); err != nil || !u.Changed || u.To != newer {
+		t.Fatalf("%+v %v", u, err)
+	}
+	m.p = &halting{Provider: p, stopped: func() { t.Error("the phone was stopped for nothing") }}
+	if u, err := m.InstallImage(ctx, ch.To, time.Second); err != nil || u.Changed || u.To != newer {
+		t.Fatalf("%+v %v", u, err)
+	}
+	if list, err := m.Snapshots(ctx); err != nil || len(list) != 1 {
+		t.Fatal(list, err)
+	}
+}
+
 func TestAnUpdateWhoseDownloadFailsTriesAgainAndLeavesThePhoneAlone(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()

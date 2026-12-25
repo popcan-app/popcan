@@ -274,7 +274,8 @@ func (a *App) upkeepBlocklists(ctx context.Context) (upkeep.Outcome, error) {
 }
 
 // upkeepPhoneImage downloads the image while the phone goes on, which the end of the window ends. It restarts the phone
-// only when a newer image is there and nobody uses the phone, and holds automations and installs for that. Once the restart begins, the end of the window no longer cuts it off.
+// only when a newer image is there and nobody uses the phone, and holds automations and installs for that. Once the
+// restart begins, the end of the window no longer cuts it off, and nothing is downloaded then.
 func (a *App) upkeepPhoneImage(ctx context.Context) (upkeep.Outcome, error) {
 	if !a.Settings.Bool(ctx, "upkeep.phoneImage") {
 		return upkeep.Outcome{Status: upkeep.Skipped, Code: codeOff}, nil
@@ -282,7 +283,7 @@ func (a *App) upkeepPhoneImage(ctx context.Context) (upkeep.Outcome, error) {
 	if a.Fleet == nil {
 		return upkeep.Outcome{Status: upkeep.Skipped, Code: codeNoSupport}, nil
 	}
-	pending, err := a.Fleet.ImagePending(ctx)
+	image, err := a.Fleet.ImagePending(ctx)
 	if errors.Is(err, fleet.ErrUnsupported) {
 		return upkeep.Outcome{Status: upkeep.Skipped, Code: codeNoSupport}, nil
 	}
@@ -292,7 +293,7 @@ func (a *App) upkeepPhoneImage(ctx context.Context) (upkeep.Outcome, error) {
 	if err != nil {
 		return upkeep.Outcome{}, err
 	}
-	if !pending {
+	if !image.Changed {
 		return upkeep.Outcome{Status: upkeep.Nothing}, nil
 	}
 	defer a.holdForPhone()()
@@ -300,7 +301,7 @@ func (a *App) upkeepPhoneImage(ctx context.Context) (upkeep.Outcome, error) {
 		return upkeep.Outcome{Status: upkeep.Skipped, Code: codeBusy}, nil
 	}
 	restart := upkeep.Beyond(ctx)
-	if _, err := a.Fleet.UpdateImage(restart, 0); err != nil {
+	if _, err := a.Fleet.InstallImage(restart, image.To, 0); err != nil {
 		if errors.Is(err, fleet.ErrNoSpace) {
 			return upkeep.Outcome{Status: upkeep.Skipped, Code: codeNoSpace}, nil
 		}

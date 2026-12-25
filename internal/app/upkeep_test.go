@@ -234,7 +234,7 @@ func TestTheEndOfTheWindowDoesNotRollBackAGoodUpdate(t *testing.T) {
 func TestTheEndOfTheWindowDuringTheDownloadLeavesThePhoneAlone(t *testing.T) {
 	t.Parallel()
 	e := newSignInEnv(t)
-	ctx, cancel := upkeep.JobContext(t.Context(), 200*time.Millisecond, false)
+	ctx, cancel := upkeep.JobContext(t.Context(), time.Hour, false)
 	defer cancel()
 	e.a.fakePhone.PublishImage(fake.DefaultImage, "sha256:fake0042", true)
 	e.a.fakePhone.OnPullImage(func(ctx context.Context, said func(devices.Fetched)) error {
@@ -245,14 +245,34 @@ func TestTheEndOfTheWindowDuringTheDownloadLeavesThePhoneAlone(t *testing.T) {
 		if out, err := e.a.upkeepPhoneImage(ctx); err != nil || out.Code != codeBusy {
 			t.Errorf("a second one beside it: %+v %v", out, err)
 		}
+		cancel()
 		<-ctx.Done()
 		return devices.ErrDownload
 	})
-	if out, err := e.a.upkeepPhoneImage(ctx); !errors.Is(err, context.DeadlineExceeded) {
+	if out, err := e.a.upkeepPhoneImage(ctx); !errors.Is(err, context.Canceled) {
 		t.Fatalf("%+v %v", out, err)
 	}
 	if d, _ := e.a.Fleet.Get(t.Context()); d.State != devices.Running || d.ImageID == "sha256:fake0042" || d.Download != nil {
 		t.Fatalf("%+v", d)
+	}
+}
+
+func TestTheNightInstallsWhatItDownloadedWithoutAskingAgain(t *testing.T) {
+	t.Parallel()
+	e := newSignInEnv(t, withUpkeepPoll(time.Millisecond))
+	e.a.fakePhone.PublishImage(fake.DefaultImage, "sha256:fake0042", true)
+	downloads := 0
+	e.a.fakePhone.OnPullImage(func(context.Context, func(devices.Fetched)) error {
+		if downloads++; downloads > 1 {
+			return devices.ErrDiskFull
+		}
+		return nil
+	})
+	if out, err := e.a.upkeepPhoneImage(t.Context()); err != nil || out.Status != "" || downloads != 1 {
+		t.Fatalf("%+v %v, %d downloads", out, err, downloads)
+	}
+	if d, _ := e.a.Fleet.Get(t.Context()); d.ImageID != "sha256:fake0042" {
+		t.Fatalf("image %s", d.ImageID)
 	}
 }
 

@@ -21,7 +21,7 @@ HTTP operations for the single phone, under `/api/v1/device`. Reads need the sco
 - Notifications: list, open, action, dismiss, clear all. One of a copy is named with its `user`; clear all clears every user.
 - Browser windows (`POST` and `DELETE displays/{display}/browser`, `devices.write`, need `Options.Browsers`, else 501): open `{url, newWindow}` in the display's Chromium window, or close it. Only `http` and `https` URLs up to 2048 bytes (422 otherwise). The answer says whether the window is `watched`: `internal/browsers` reopens a watched window at the same URL when it goes by itself.
 - Logs (`GET logs`, device feature `logs`; without it 501): the newest entries of the Android log, filtered by `package`, `level` (the lowest kept), `tags` (repeated, at most 32), `buffers` (repeated; main, system and crash when empty), `since` (ms) and `max` (1–2000, default 500; `truncated` when more matched). A filter `deviceapi.LogQuery.Validate` refuses is 422, an unknown package 404. Entries are capped in `deviceapi` (tag 128 bytes, message 4 KiB, unknown levels `?`) and are untrusted display text.
-- Updates: `POST image/update` (snapshot, pull, recreate, roll back). The copy it makes is listed under Backups (DECISIONS 359). Apps are updated by `internal/appinstall`.
+- Updates: `POST image/update` (download beside the phone, then snapshot, recreate, roll back; up to three hours). The copy it makes is listed under Backups (DECISIONS 359). Apps are updated by `internal/appinstall`.
 
 ## Display stream
 

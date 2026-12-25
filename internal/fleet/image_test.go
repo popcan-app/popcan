@@ -130,12 +130,12 @@ func TestImagePending(t *testing.T) {
 	if err := m.Start(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if pending, err := m.ImagePending(ctx); err != nil || pending {
-		t.Fatal(pending, err)
+	if ch, err := m.ImagePending(ctx); err != nil || ch.Changed {
+		t.Fatal(ch, err)
 	}
 	p.PublishImage(fake.DefaultImage, "sha256:fake0009", true)
-	if pending, err := m.ImagePending(ctx); err != nil || !pending {
-		t.Fatal(pending, err)
+	if ch, err := m.ImagePending(ctx); err != nil || !ch.Changed {
+		t.Fatal(ch, err)
 	}
 	got, _ := m.Get(ctx)
 	if got.State != devices.Running || got.ImageID != fake.DefaultImageID {
