@@ -10,7 +10,7 @@ const web = fileURLToPath(new URL("./", import.meta.url))
 const out = join(web, "../internal/cards/static")
 const licences = join(web, "../internal/webui/static/.vite/licenses.md")
 
-const CARDS: { name: string; title: string; plain?: boolean }[] = [
+const CARDS: { name: string; title: string; plain?: boolean; folds?: false }[] = [
   { name: "ask", title: "Question" },
   { name: "code", title: "Code" },
   { name: "diff", title: "Changes" },
@@ -19,7 +19,7 @@ const CARDS: { name: string; title: string; plain?: boolean }[] = [
   { name: "sign-in", title: "Sign in" },
   { name: "skill-diff", title: "Skill changes" },
   { name: "wallet", title: "Wallet" },
-  { name: "widget-preview", title: "Widget preview" },
+  { name: "widget-preview", title: "Widget preview", folds: false },
   { name: "widget", title: "Widget" },
   { name: "page", title: "Page", plain: true },
   { name: "variants", title: "Variants" },
@@ -46,14 +46,30 @@ const plainParts: Record<string, string> = {
   ].join("\n"),
   "/components/data-display/code-block.tsx": `export { CodeBlock, codeBlockLabels } from ${JSON.stringify(join(web, "src/cards/plain-code.tsx"))}`,
 }
-const plainCode: Plugin = {
-  name: "popcan-card-plain-code",
+const swap = (name: string, parts: Record<string, string>): Plugin => ({
+  name,
   enforce: "pre",
   transform: (_, id) => {
-    const part = Object.keys(plainParts).find((end) => id.endsWith(end))
-    return part ? { code: plainParts[part] ?? "", map: null } : null
+    const part = Object.keys(parts).find((end) => id.endsWith(end))
+    return part ? { code: parts[part] ?? "", map: null } : null
   },
-}
+})
+const plainCode = swap("popcan-card-plain-code", plainParts)
+
+// A card whose segmented controls all have `fold="never"` does without the list they fold into.
+const noList = swap("popcan-card-no-list", {
+  "/ui/src/components/select.tsx": [
+    "Select",
+    "SelectContent",
+    "SelectItem",
+    "SelectTrigger",
+    "SelectGroup",
+    "SelectLabel",
+    "SelectSeparator",
+  ]
+    .map((name) => `export const ${name} = () => null`)
+    .join("\n"),
+})
 
 const known = new Set(
   [...(await Bun.file(licences).text()).matchAll(/^## (\S+) - (\S+) \(/gm)].map((m) => `${m[1]} ${m[2]}`),
@@ -69,7 +85,13 @@ async function make(card: (typeof CARDS)[number]) {
     configFile: false,
     logLevel: "warn",
     publicDir: false,
-    plugins: [ownMessages, ...(card.plain ? [plainCode] : []), react(), tailwindcss()],
+    plugins: [
+      ownMessages,
+      ...(card.plain ? [plainCode] : []),
+      ...(card.folds === false ? [noList] : []),
+      react(),
+      tailwindcss(),
+    ],
     build: {
       write: false,
       cssCodeSplit: false,

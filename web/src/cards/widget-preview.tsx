@@ -73,6 +73,7 @@ function Preview({ data, scheme, call, note }: PreviewProps) {
     >
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <SegmentedControl
+          fold="never"
           aria-label={t("ui.widgetLookMenu.sizeLabel")}
           value={size}
           onValueChange={(v) => setSize(SIZES.find((s) => s === v) ?? size)}
@@ -84,6 +85,7 @@ function Preview({ data, scheme, call, note }: PreviewProps) {
           ))}
         </SegmentedControl>
         <SegmentedControl
+          fold="never"
           aria-label={t("cards.widget.theme")}
           value={picked ?? scheme}
           onValueChange={(v) => setPicked(SCHEMES.find((s) => s === v))}
@@ -93,6 +95,7 @@ function Preview({ data, scheme, call, note }: PreviewProps) {
         </SegmentedControl>
         {hasFace && (
           <SegmentedControl
+            fold="never"
             aria-label={t("cards.widget.platform")}
             value={platform}
             onValueChange={(v) => setPlatform(PLATFORMS.find((p) => p === v) ?? platform)}
