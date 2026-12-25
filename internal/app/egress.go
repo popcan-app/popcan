@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"net/netip"
-	"os"
 	"path/filepath"
 	"time"
 
@@ -161,18 +160,7 @@ func (a *App) egressAddrSource(ctx context.Context) (bind, advertise egress.Addr
 	if a.Settings.Get(ctx, "devices.provider") == "fake" {
 		return fake.New(time.Now), fixedAddr(fakeEgressAddr)
 	}
-	self := ""
-	if inContainer(os.Stat) {
-		self, _ = os.Hostname()
-	}
-	src := docker.New(func(ctx context.Context) docker.Config {
-		return docker.Config{
-			Socket:  a.Settings.Get(ctx, "docker.socket"),
-			Network: a.Settings.Get(ctx, "devices.network"),
-			Uplink:  a.Settings.Get(ctx, "devices.uplinkNetwork"),
-			Self:    self,
-			Log:     a.Log,
-		}
-	}, time.Now)
+	engine := a.engineConfig()
+	src := docker.New(func(ctx context.Context) docker.Config { return a.phoneNetworks(ctx, engine(ctx)) }, time.Now)
 	return src, src
 }

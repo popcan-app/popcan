@@ -4,7 +4,6 @@ import (
 	"context"
 	"net"
 	"net/netip"
-	"os"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/devices/docker"
@@ -19,12 +18,11 @@ func (a *App) wireTunnel(ctx context.Context) error {
 	}
 	var rt tunnel.Runtime
 	if a.Settings.Get(ctx, "devices.provider") != "fake" {
-		self := ""
-		if inContainer(os.Stat) {
-			self, _ = os.Hostname()
-		}
+		engine := a.engineConfig()
 		rt = docker.NewTunnel(owner, tunnel.Image, func(ctx context.Context) docker.Config {
-			return docker.Config{Socket: a.Settings.Get(ctx, "docker.socket"), SidecarImage: a.Settings.Get(ctx, "devices.sidecarImage"), Self: self, Log: a.Log}
+			c := engine(ctx)
+			c.SidecarImage = a.Settings.Get(ctx, "devices.sidecarImage")
+			return c
 		})
 	}
 	pages, err := a.Config.PagesListen()

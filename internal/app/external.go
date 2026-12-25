@@ -4,7 +4,6 @@ import (
 	"context"
 	"net"
 	"net/netip"
-	"os"
 	"slices"
 
 	"github.com/popcan-app/popcan/internal/agentcli"
@@ -32,17 +31,11 @@ func (a *App) externalAgents() (*host.Host, error) {
 	gw := gateway.New(gateway.Options{Allow: publicOnly(net.InterfaceAddrs, a.customLAN), Log: a.Log, Version: Version})
 	var rt agentcli.Runtime
 	if a.Settings.Get(context.Background(), "devices.provider") != "fake" {
-		self := ""
-		if inContainer(os.Stat) {
-			self, _ = os.Hostname()
-		}
 		owner, err := a.engineOwner(context.Background())
 		if err != nil {
 			return nil, err
 		}
-		rt = docker.NewAgents(owner, func(ctx context.Context) docker.Config {
-			return docker.Config{Socket: a.Settings.Get(ctx, "docker.socket"), Self: self, Log: a.Log}
-		})
+		rt = docker.NewAgents(owner, a.engineConfig())
 	}
 	packages := func(ctx context.Context) string { return a.Settings.Get(ctx, npmget.Registry) }
 	return host.New(host.Options{Registry: externalRegistry(), Runtime: rt, Gateway: gw, Log: a.Log, Packages: packages, ShellImage: settings.ShellImage}), nil

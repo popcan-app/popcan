@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"os"
 
 	"github.com/popcan-app/popcan/internal/devices/docker"
 	"github.com/popcan-app/popcan/internal/speech"
@@ -34,13 +33,7 @@ func (a *App) wireVoice(ctx context.Context) {
 	}
 	var rt speech.Runtime
 	if a.Settings.Get(ctx, "devices.provider") != "fake" {
-		self := ""
-		if inContainer(os.Stat) {
-			self, _ = os.Hostname()
-		}
-		rt = voiceRuntime{docker.NewVoice(func(ctx context.Context) docker.Config {
-			return docker.Config{Socket: a.Settings.Get(ctx, "docker.socket"), Self: self, Log: a.Log}
-		})}
+		rt = voiceRuntime{docker.NewVoice(a.engineConfig())}
 	}
 	in := v.Installer(speech.InstallerDeps{Runtime: rt, Connections: ag.Agent, Log: a.Log})
 	speech.Register(a.API, v)

@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"io"
-	"os"
 	"path/filepath"
 	"strconv"
 	"time"
@@ -42,21 +41,13 @@ func (a *App) wireDevices(ctx context.Context) error {
 		fp.SetCA(a.deviceCA)
 		p, a.fakePhone = fp, fp
 	default:
-		self := ""
-		if inContainer(os.Stat) {
-			self, _ = os.Hostname()
-		}
+		engine := a.engineConfig()
 		dp := docker.New(func(ctx context.Context) docker.Config {
-			return docker.Config{
-				Socket:       a.Settings.Get(ctx, "docker.socket"),
-				Image:        a.Settings.Get(ctx, "devices.image"),
-				SidecarImage: a.Settings.Get(ctx, "devices.sidecarImage"),
-				Network:      a.Settings.Get(ctx, "devices.network"),
-				Uplink:       a.Settings.Get(ctx, "devices.uplinkNetwork"),
-				Self:         self,
-				Log:          a.Log,
-				CA:           a.deviceCA,
-			}
+			c := a.phoneNetworks(ctx, engine(ctx))
+			c.Image = a.Settings.Get(ctx, "devices.image")
+			c.SidecarImage = a.Settings.Get(ctx, "devices.sidecarImage")
+			c.CA = a.deviceCA
+			return c
 		}, now)
 		p, a.images, a.own = dp, dp, dp
 	}
