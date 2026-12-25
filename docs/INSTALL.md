@@ -52,9 +52,23 @@ Popcan asks popcan.app for news, and for achievements while the server has a pop
 
 **Moving here from another server:** make a backup there, then stop Popcan on both (`podman stop popcan`). Before the first owner is made here, copy the folders `backups` and `backup-keys` of its `/var/lib/popcan` into `/var/lib/popcan` here, with `cp -a` or `rsync -a --numeric-ids`, in place of what is there. Run `popcan-server`, create an owner and restore the backup in the panel. Then run `podman restart popcan` and sign in with the password of the old server: the backup brings its owner, and the password you made here no longer works. The phone does not move with it. Leave the old server off, since both would write to the same places.
 
+## What the phone's apps reach
+
+Apps on the phone reach the internet, and no private address: not the network the machine is in, not the machine at its own private address and not Popcan's other containers. Popcan runs in a container and cannot see which networks are around the machine, so it closes all the ranges that are kept for private networks: `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10` (Tailscale among others) and `fc00::/7`. It is so from the first start, and nothing has to be set.
+
+| Where Popcan runs         | What is closed for apps                                                            | What stays open                                                                                   |
+| ------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Mac, or a virtual machine | the home network and the virtual machine                                           | nothing private                                                                                   |
+| Server at home            | the home network with the router, and the server's own services                    | nothing private                                                                                   |
+| Rented server             | the provider's private network, and the server's own services at a private address | the server's public address, as for everybody on the internet, but behind the provider's firewall |
+
+On a rented server let services listen on `127.0.0.1` where you can, and close the others with a firewall on the machine itself: one of the provider does not see what comes from the phone.
+
+To open private networks, choose Internet → VPN → Server's local network in the panel: "Off" opens them all, "Custom" closes only the ranges you enter. It counts for all apps; there is no choice for a single one. It also counts for apps that go through a VPN, so for a company's network behind a VPN, choose "Custom" and enter what should stay closed: your home network, `10.88.0.0/16`, at which apps would find the machine itself, and on a Mac `192.168.5.0/24`, the virtual machine. The networks between the phone and its helper container stay closed whatever you choose.
+
 ## On a Mac
 
-A Mac with Apple silicon runs the same machine in [Lima](https://lima-vm.io) 2 or newer. `brew install lima` installs it with [Homebrew](https://brew.sh); no other tool is needed. The virtual machine takes up to 6 GiB of memory and 4 cores. Its disk grows with what is in it, from about 3 GB up to 60 GB.
+A Mac with Apple silicon runs the same machine in [Lima](https://lima-vm.io) 2.3 or newer. `brew install lima` installs it with [Homebrew](https://brew.sh); no other tool is needed. The virtual machine takes up to 6 GiB of memory and 4 cores. Its disk grows with what is in it, from about 3 GB up to 60 GB.
 
 ```sh
 limactl start --yes --name=popcan https://raw.githubusercontent.com/popcan-app/popcan/main/host/lima.yaml
@@ -63,7 +77,14 @@ limactl shell popcan sudo cat /var/log/popcan-setup.log
 
 The first command downloads Alpine's image, about 220 MB, sets the machine up and restarts it once. Lines about a connection that was closed or refused belong to that restart. It ends with `READY`. The second one prints the setup link, which opens on this Mac. The phone's Android, about 800 MB more, is downloaded from then on.
 
-Only this Mac reaches the panel: the ports 8080, 8081 and 20000 (UDP) are forwarded to its `localhost`, and Podman's socket to `~/.lima/popcan/sock/docker.sock`. Pages you publish open at `http://pages.localhost:8081`, on this Mac only, until you set [an address](ACCESS.md) for them. The virtual machine sees no folder of the Mac.
+Only this Mac reaches the panel: the ports 8080, 8081 and 20000 (UDP) are forwarded to its `localhost`. Pages you publish open at `http://pages.localhost:8081`, on this Mac only, until you set [an address](ACCESS.md) for them. The virtual machine sees no folder of the Mac.
+
+The virtual machine does not reach programs that listen only on the Mac itself (`127.0.0.1`):
+
+- **A proxy, VPN or filter program that listens on the Mac's `127.0.0.1` does not work for Popcan**, even when macOS is set to use it. Give the virtual machine a proxy at an address of your network instead, or let the program take the Mac's whole traffic.
+- **A program that listens on all addresses of the Mac** is reached at the Mac's address in the home network, as from any other computer there. Popcan keeps the phone's apps away from [that network](#what-the-phones-apps-reach), but not the virtual machine itself: give such a program a password, or let it listen on `127.0.0.1`.
+
+Working with the virtual machine:
 
 - **Commands as root:** `limactl shell popcan sudo -i` opens a root shell in the virtual machine, where every command of this page works as written; `exit` leaves it. A single command also runs from the Mac: `limactl shell popcan sudo popcan-server` updates Popcan.
 - **Stop and start:** `limactl stop popcan` and `limactl start popcan`. After a restart of the Mac it stays off until you start it; `limactl autostart enable popcan` starts it whenever you sign in to the Mac.
@@ -77,6 +98,13 @@ Only this Mac reaches the panel: the ports 8080, 8081 and 20000 (UDP) are forwar
   ```
 
   On the old server `tar -C /var/lib/popcan -cf popcan-backups.tar backups backup-keys` makes it. It holds the backups and their key, so delete it afterwards.
+
+- **Podman from the Mac**, for development only: whoever holds Podman's socket is root in the virtual machine. The first line lets your user open it, the second one forwards it to `~/.lima/popcan/podman.sock` while it runs.
+
+  ```sh
+  limactl shell popcan sudo sh -c 'addgroup "$SUDO_USER" docker'
+  ssh -F ~/.lima/popcan/ssh.config -o ControlPath=none -N -L ~/.lima/popcan/podman.sock:/run/podman/podman.sock lima-popcan
+  ```
 
 - **Uninstall:** `limactl delete --force popcan` removes the virtual machine with everything in it.
 

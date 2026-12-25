@@ -1,4 +1,5 @@
-minimumLimaVersion: 2.0.0
+minimumLimaVersion: 2.3.0
+vmType: vz
 
 cpus: 4
 memory: "6GiB"
@@ -8,6 +9,9 @@ images:
   - location: "https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/cloud/alpine-3.25.1-aarch64-cloudinit-r0.qcow2"
     arch: "aarch64"
     digest: "sha512:159a1f9902105e22e678798c7a5ab841c20373db275d5465ad7d9cef5b051673ade25f374c1a1c63ce7d75dd1f9e09b4b58158df9ad6a2a2582daa50ec48c8f1"
+
+networkOpts:
+  hostLoopback: false
 
 containerd: { system: false, user: false }
 mounts: []
@@ -19,7 +23,6 @@ portForwards:
   - { guestPort: 8080, hostPort: 8080 }
   - { guestPort: 8081, hostPort: 8081 }
   - { guestPort: 20000, hostPort: 20000, proto: udp }
-  - { guestSocket: "/run/podman/podman.sock", hostSocket: "{{.Dir}}/sock/docker.sock" }
   - { guestIP: "0.0.0.0", guestIPMustBeZero: false, proto: any, ignore: true }
 
 provision:

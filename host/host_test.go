@@ -513,6 +513,21 @@ func TestTheMachineFiles(t *testing.T) {
 	}
 }
 
+func TestTheVirtualMachineOnAMacIsApartFromTheMac(t *testing.T) {
+	t.Parallel()
+	lima := read(t, "lima.yaml")
+	for _, want := range []string{"minimumLimaVersion: 2.3.0\n", "\nvmType: vz\n", "\nnetworkOpts:\n  hostLoopback: false\n", "\nmounts: []\n"} {
+		if !strings.Contains(lima, want) {
+			t.Errorf("lima.yaml has no %q", want)
+		}
+	}
+	for _, never := range []string{"guestSocket", "podman.sock", "hostLoopback: true"} {
+		if strings.Contains(lima, never) {
+			t.Errorf("lima.yaml has %q", never)
+		}
+	}
+}
+
 func TestACloudMachineIsOpenToItselfOnly(t *testing.T) {
 	t.Parallel()
 	cloud := read(t, "cloud-init.yaml")
