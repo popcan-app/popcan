@@ -353,6 +353,7 @@ func (c *Client) Notifications(ctx context.Context) ([]Notification, error) {
 }
 
 func (c *Client) OpenNotification(ctx context.Context, key string) error {
+	c.thawPoster(ctx, key)
 	return c.Call(ctx, "notifications.open", map[string]string{"key": key}, nil)
 }
 
@@ -361,7 +362,18 @@ func (c *Client) NotificationAction(ctx context.Context, key string, index int, 
 	if len(inputs) > 0 {
 		p["inputs"] = inputs
 	}
+	c.thawPoster(ctx, key)
 	return c.Call(ctx, "notifications.action", p, nil)
+}
+
+// thawPoster lets the app of a notification run again, since a frozen one would not act on it. Android's key of a
+// notification starts with the user and the package.
+func (c *Client) thawPoster(ctx context.Context, key string) {
+	if p := strings.SplitN(key, "|", 3); len(p) == 3 {
+		if user, err := strconv.Atoi(p[0]); err == nil && user >= 0 {
+			c.thaw(ctx, p[1], user)
+		}
+	}
 }
 
 func (c *Client) DismissNotification(ctx context.Context, key string, all bool) error {
