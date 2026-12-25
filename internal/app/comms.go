@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/codes"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/mail"
@@ -79,8 +80,12 @@ func (a *App) approveMail(ctx context.Context, r mail.Approval) (string, error) 
 	if _, ok := outsideCaller(ctx); ok {
 		r.Task = ""
 	}
+	key := "mail:" + r.Sender
+	if p, ok := api.PrincipalFrom(ctx); ok && p.TokenID != "" {
+		key = "mail:token:" + p.TokenID
+	}
 	t, err := sendApprovals{a.Surfaces.Inbox}.RequestApproval(ctx, inbox.ApprovalRequest{
-		Asker: mail.ApprovalAsker, Ref: r.Ref, Sender: r.Sender, SenderKey: "mail:" + r.Sender,
+		Asker: mail.ApprovalAsker, Ref: r.Ref, Sender: r.Sender, SenderKey: key,
 		Title: r.Title, Body: r.Body, Details: r.Details, TTL: mailApprovalTTL, Limit: r.Limit, TaskID: r.Task, GrantKey: r.Grant,
 		Facts: inbox.Facts{Effect: r.Effect, Warning: inbox.WarnSends, To: r.To},
 	})

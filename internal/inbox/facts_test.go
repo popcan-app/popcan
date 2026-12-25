@@ -162,7 +162,14 @@ func TestAnAskerIsNamedByItsKey(t *testing.T) {
 	for key, want := range map[string]InboxAsker{
 		"agent:skill:shop":    {Kind: "skill", ID: "shop"},
 		"agent:token:tok_1":   {Kind: "program", ID: "tok_1"},
-		"agent:token-tok_1":   {Kind: "program", ID: "tok_1"},
+		"agent:token-tok-1":   {Kind: "program", ID: "tok_1"},
+		"agent:agent:builtin": {Kind: "agent", ID: "builtin"},
+		"mail:token:tok_1":    {Kind: "program", ID: "tok_1"},
+		"mail:Assistant":      {Kind: "agent"},
+		"numbers:token:tok_1": {Kind: "program", ID: "tok_1"},
+		"numbers:token:":      {Kind: "agent"},
+		"numbers:failed":      {Kind: "system"},
+		"skills:shop":         {Kind: "system"},
 		"app:com.example.app": {Kind: "app", ID: "com.example.app"},
 		"":                    {Kind: "system"},
 	} {

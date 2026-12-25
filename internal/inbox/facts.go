@@ -144,14 +144,25 @@ func askerOf(r db.InboxItem) InboxAsker {
 	if page, ok := strings.CutPrefix(key, agentdata.KindPage+":"); ok {
 		return InboxAsker{Kind: "page", ID: page}
 	}
-	key = strings.TrimPrefix(strings.TrimPrefix(key, "agent:"), "numbers:")
+	from, rest, _ := strings.Cut(key, ":")
+	asks := from == "agent" || from == "mail" || from == "numbers" && strings.HasPrefix(rest, "token:")
+	if asks {
+		key = rest
+	}
 	for _, k := range []struct{ prefix, kind string }{{"skill:", "skill"}, {"token:", "program"}, {"token-", "program"}, {"agent:", "agent"}, {"agent-", "agent"}} {
-		if id, ok := strings.CutPrefix(key, k.prefix); ok {
+		if id, ok := strings.CutPrefix(key, k.prefix); ok && id != "" {
+			if k.prefix == "token-" {
+				id = strings.Replace(id, "tok-", "tok_", 1)
+			}
 			return InboxAsker{Kind: k.kind, ID: id}
 		}
 	}
-	if r.Source == "agent" && strings.HasPrefix(r.SenderKey, "agent:") {
+	switch {
+	case r.Source != "agent" || !asks:
+	case from == "agent":
 		return InboxAsker{Kind: "agent", ID: key}
+	default:
+		return InboxAsker{Kind: "agent"}
 	}
 	return InboxAsker{Kind: "system"}
 }

@@ -76,7 +76,7 @@ func TestTheResultOfAMailComesBackToItsRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	it := e.answer(inbox.AllowOnce)
-	if got := e.result(it.ID); it.To != "bo@example.net" || got.State != inbox.ResultDone || got.Mail != s.ID {
+	if got := e.result(it.ID); it.To != "bo@example.net" || it.Asker.Kind != "agent" || got.State != inbox.ResultDone || got.Mail != s.ID {
 		t.Fatalf("%+v %+v", it, got)
 	}
 }
