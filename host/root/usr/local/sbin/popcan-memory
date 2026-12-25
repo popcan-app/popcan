@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+proc="${1:-/proc}"
+sys="${2:-/sys}"
+grep -q '^/dev/zram' "$proc/swaps" && exit 0
+kb="$(awk '/^MemTotal:/ { print $2 }' "$proc/meminfo")"
+modprobe zram num_devices=1
+[ ! -w "$sys/module/zswap/parameters/enabled" ] || echo N >"$sys/module/zswap/parameters/enabled"
+echo zstd >"$sys/block/zram0/comp_algorithm" || true
+echo $((kb * 1024 * 150 / 100)) >"$sys/block/zram0/disksize"
+mkswap /dev/zram0 >/dev/null
+swapon -p 100 /dev/zram0
+sysctl -qw vm.page-cluster=0 vm.swappiness=180

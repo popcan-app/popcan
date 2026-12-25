@@ -2,6 +2,13 @@
 
 A virtual phone on your own server. Runs Android apps. Popcan runs one phone, built on Android 16, as a container on your Docker host, shows it in a web panel and lets AI agents use it through MCP, skills and scripts.
 
+On a machine of its own with a fresh Alpine 3.25, as root, or with [host/cloud-init.yaml](host/cloud-init.yaml) as its user data:
+
+```sh
+wget -qO- https://github.com/popcan-app/popcan/archive/refs/heads/main.tar.gz | tar -xz popcan-main/host
+sh popcan-main/host/setup.sh   # restarts once, then the setup link is in /var/log/popcan-setup.log
+```
+
 On a Debian or Ubuntu server:
 
 ```bash

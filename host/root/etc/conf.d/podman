@@ -1,0 +1,3 @@
+podman_opts="--time 0"
+podman_uri="unix:///run/podman/podman.sock"
+podman_user="root"

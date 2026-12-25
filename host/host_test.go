@@ -1,0 +1,325 @@
+package host
+
+import (
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func read(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func write(t *testing.T, path, content string, mode fs.FileMode) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), mode); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func programs(t *testing.T, stubs map[string]string) []string {
+	t.Helper()
+	dir := t.TempDir()
+	for name, body := range stubs {
+		write(t, filepath.Join(dir, name), "#!/bin/sh\n"+body+"\n", 0o755)
+	}
+	return append(os.Environ(), "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+func setup(t *testing.T, call string, args ...string) (string, error) {
+	t.Helper()
+	lib, ok := strings.CutSuffix(read(t, "setup.sh"), "\nmain \"$@\"\n")
+	if !ok {
+		t.Fatal("setup.sh does not end with its call of main")
+	}
+	p := filepath.Join(t.TempDir(), "setup.sh")
+	write(t, p, lib+"\n"+call+" \"$@\"\n", 0o644)
+	cmd := exec.Command("sh", append([]string{p}, args...)...)
+	cmd.Env = programs(t, map[string]string{"grub-mkconfig": "", "update-extlinux": ""})
+	out, err := cmd.CombinedOutput()
+	return string(out), err
+}
+
+func TestEveryScriptParses(t *testing.T) {
+	t.Parallel()
+	scripts := []string{"setup.sh", "first.start"}
+	err := filepath.WalkDir("root", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		st, err := d.Info()
+		if err != nil {
+			return err
+		}
+		script := strings.HasPrefix(read(t, p), "#!")
+		if script != (st.Mode()&0o111 != 0) {
+			t.Errorf("%s has mode %v", p, st.Mode())
+		}
+		if script {
+			scripts = append(scripts, p)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range scripts {
+		if out, err := exec.Command("sh", "-n", p).CombinedOutput(); err != nil {
+			t.Errorf("%s: %s", p, out)
+		}
+	}
+}
+
+func TestOnlyAlpine325(t *testing.T) {
+	t.Parallel()
+	for release, want := range map[string]bool{
+		"ID=alpine\nVERSION_ID=3.25.1\n":    true,
+		"ID=alpine\nVERSION_ID=3.24.4\n":    false,
+		"ID=alpine\nVERSION_ID=3.250.0\n":   false,
+		"ID=debian\nVERSION_ID=\"13\"\n":    false,
+		"ID=ubuntu\nVERSION_ID=\"24.04\"\n": false,
+	} {
+		p := filepath.Join(t.TempDir(), "os-release")
+		write(t, p, release, 0o644)
+		if out, err := setup(t, "check_system", p); (err == nil) != want {
+			t.Errorf("%q: %v %s", release, err, out)
+		}
+	}
+}
+
+func TestOnlyAFreshMachine(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		files []string
+		want  bool
+	}{
+		"fresh":             {nil, true},
+		"set up before":     {[]string{"etc/conf.d/popcan", "usr/local/sbin/popcan-memory", "var/lib/popcan/popcan.db"}, true},
+		"Docker":            {[]string{"etc/init.d/docker"}, false},
+		"another installer": {[]string{"usr/local/sbin/popcan-memory"}, false},
+		"data of a server":  {[]string{"var/lib/popcan/popcan.db"}, false},
+	} {
+		dir := t.TempDir()
+		for _, f := range c.files {
+			write(t, filepath.Join(dir, f), "", 0o644)
+		}
+		if out, err := setup(t, "check_fresh", dir); (err == nil) != c.want {
+			t.Errorf("%s: %v %s", name, err, out)
+		}
+	}
+}
+
+func TestBootOptions(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct{ file, before, after string }{
+		"limine": {
+			"boot/limine/limine.conf",
+			"timeout: 10\n/Alpine\n    path: boot():/vmlinuz-virt\n    cmdline: root=LABEL=/ quiet\n    module_path: boot():/initramfs-virt\n",
+			"timeout: 1\n/Alpine\n    path: boot():/vmlinuz-lts\n    cmdline: root=LABEL=/ quiet psi=1\n    module_path: boot():/initramfs-lts\n",
+		},
+		"limine without a timeout": {"boot/limine/limine.conf", "/Alpine\n  cmdline: quiet\n", "timeout: 1\n/Alpine\n  cmdline: quiet psi=1\n"},
+		"grub": {
+			"etc/default/grub",
+			"GRUB_TIMEOUT=5\nGRUB_CMDLINE_LINUX_DEFAULT=\"quiet\"\n",
+			"GRUB_TIMEOUT=1\nGRUB_CMDLINE_LINUX_DEFAULT=\"psi=1 quiet\"\n",
+		},
+		"extlinux": {
+			"etc/update-extlinux.conf",
+			"default_kernel_opts=\"quiet\"\ndefault=virt\ntimeout=3\n",
+			"default_kernel_opts=\"psi=1 quiet\"\ndefault=lts\ntimeout=1\n",
+		},
+	} {
+		dir := t.TempDir()
+		p := filepath.Join(dir, c.file)
+		write(t, p, c.before, 0o644)
+		for range 2 {
+			if out, err := setup(t, "boot_options", dir); err != nil {
+				t.Fatalf("%s: %v %s", name, err, out)
+			}
+			if got := read(t, p); got != c.after {
+				t.Errorf("%s: %q", name, got)
+			}
+		}
+	}
+}
+
+func TestTheKernelIsReady(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		devices  string
+		pressure bool
+		want     bool
+	}{
+		"C":            {"511 binder\n", true, true},
+		"Rust":         {"498 rust_binder\n", true, true},
+		"no PSI":       {"511 binder\n", false, false},
+		"no binder":    {" 10 misc\n", true, false},
+		"another name": {"511 anbox-binder\n", true, false},
+	} {
+		dir := t.TempDir()
+		write(t, filepath.Join(dir, "devices"), "Character devices:\n"+c.devices, 0o644)
+		if c.pressure {
+			write(t, filepath.Join(dir, "pressure/memory"), "", 0o644)
+		}
+		if _, err := setup(t, "kernel_ready", dir); (err == nil) != c.want {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+const podman = `echo "$*" >>"$CALLS"
+case "$1 $2" in
+"container exists") [ "${HERE:-}" = 1 ] ;;
+"logs popcan") printf 'time=x level=INFO msg=listening addr=:8080\n%s\n' "$LINK" ;;
+"pull -q") [ "${OFFLINE:-}" != 1 ] ;;
+"image exists") [ "${KEPT:-}" = 1 ] ;;
+"create "*)
+	case "$*" in *"-p :"*) exit 125 ;; esac
+	[ "${REFUSED:-}" != 1 ]
+	;;
+esac`
+
+func server(t *testing.T, conf string, env ...string) (calls, out string, err error) {
+	t.Helper()
+	dir := t.TempDir()
+	settings := read(t, "popcan.conf") + "DATA=" + filepath.Join(dir, "data") + "\n" + conf
+	write(t, filepath.Join(dir, "conf"), settings, 0o644)
+	log := filepath.Join(dir, "calls")
+	cmd := exec.Command("sh", "root/usr/local/sbin/popcan-server", filepath.Join(dir, "conf"))
+	cmd.Env = append(programs(t, map[string]string{
+		"podman": podman,
+		"getent": "echo docker:x:101:",
+		"chown":  "",
+		"ip":     "echo '192.0.2.1 via 192.0.2.254 dev eth0 src 192.0.2.7 uid 0'",
+	}), append([]string{"CALLS=" + log, "KEPT=1", "LINK=http://127.0.0.1:8080/setup#abc_-1"}, env...)...)
+	b, err := cmd.CombinedOutput()
+	return read(t, log), string(b), err
+}
+
+func TestTheServerIsLockedDownAndPublished(t *testing.T) {
+	t.Parallel()
+	calls, out, err := server(t, "")
+	if err != nil {
+		t.Fatal(out)
+	}
+	for _, want := range []string{
+		"pull -q ghcr.io/popcan-app/popcan:main\n",
+		"--cap-drop ALL --security-opt no-new-privileges --read-only",
+		"-p 0.0.0.0:8080:8080", "-p 0.0.0.0:8081:8081", "-p 0.0.0.0:20000:20000/udp",
+		"--group-add 101", "-v /run/podman:/run/podman",
+		"--log-opt max-size=512k",
+		"rename popcan-new popcan\nstart popcan\n",
+	} {
+		if !strings.Contains(calls, want) {
+			t.Errorf("no %q in\n%s", want, calls)
+		}
+	}
+	if !strings.Contains(out, "http://192.0.2.7:8080/setup#abc_-1") {
+		t.Errorf("no link: %s", out)
+	}
+	if strings.Contains(calls, "rm -f") || strings.Contains(calls, ":443") {
+		t.Error(calls)
+	}
+}
+
+func TestTheSettingsOfTheServer(t *testing.T) {
+	t.Parallel()
+	calls, out, err := server(t, "LISTEN=127.0.0.1:9000\nPAGES_PORT=9001\nCALL_PORT=\nGIT_PORT=2222\nTLS_PORT=443\nIMAGE=localhost/popcan:rc\n", "HERE=1", "LINK=")
+	if err != nil {
+		t.Fatal(out)
+	}
+	for _, want := range []string{"-p 127.0.0.1:9000:8080", "-p 127.0.0.1:9001:8081", "-p 0.0.0.0:2222:2222", "-p 0.0.0.0:443:443 --sysctl net.ipv4.ip_unprivileged_port_start=443", "localhost/popcan:rc\n", "rm -f -t 30 popcan\n"} {
+		if !strings.Contains(calls, want) {
+			t.Errorf("no %q in\n%s", want, calls)
+		}
+	}
+	if strings.Contains(calls, "/udp") || strings.Contains(calls, "pull") {
+		t.Error(calls)
+	}
+	if !strings.Contains(out, "sign in") {
+		t.Error(out)
+	}
+}
+
+func TestTheOldServerStaysUntilTheNewOneIsMade(t *testing.T) {
+	t.Parallel()
+	for name, env := range map[string][]string{"no image": {"OFFLINE=1", "KEPT="}, "a bad setting": {"REFUSED=1"}} {
+		calls, out, err := server(t, "", append(env, "HERE=1")...)
+		if err == nil || strings.Contains(calls, "rm -f") {
+			t.Errorf("%s: %v %s\n%s", name, err, out, calls)
+		}
+	}
+	if _, out, err := server(t, "", "OFFLINE=1"); err != nil {
+		t.Errorf("a machine without a network cannot start the image it has: %s", out)
+	}
+}
+
+func TestMemory(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "swaps"), "Filename Type Size Used Priority\n", 0o644)
+	write(t, filepath.Join(dir, "meminfo"), "MemTotal:        2000 kB\n", 0o644)
+	write(t, filepath.Join(dir, "block/zram0/disksize"), "0\n", 0o644)
+	write(t, filepath.Join(dir, "module/zswap/parameters/enabled"), "Y\n", 0o644)
+	memory := func() string {
+		log := filepath.Join(t.TempDir(), "calls")
+		write(t, log, "", 0o644)
+		stub := `echo "$(basename "$0") $*" >>"$CALLS"`
+		cmd := exec.Command("sh", "root/usr/local/sbin/popcan-memory", dir, dir)
+		cmd.Env = append(programs(t, map[string]string{"modprobe": stub, "mkswap": stub, "swapon": stub, "sysctl": stub}), "CALLS="+log)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%v %s", err, out)
+		}
+		return read(t, log)
+	}
+	if calls := memory(); !strings.Contains(calls, "swapon -p 100 /dev/zram0\nsysctl -qw vm.page-cluster=0 vm.swappiness=180\n") {
+		t.Error(calls)
+	}
+	if got := read(t, filepath.Join(dir, "block/zram0/disksize")); got != "3072000\n" {
+		t.Errorf("zram of %s", got)
+	}
+	if got := read(t, filepath.Join(dir, "module/zswap/parameters/enabled")); got != "N\n" {
+		t.Errorf("zswap %s", got)
+	}
+	write(t, filepath.Join(dir, "swaps"), "/dev/zram0 partition 3000 0 100\n", 0o644)
+	if calls := memory(); calls != "" {
+		t.Errorf("made zram twice: %s", calls)
+	}
+}
+
+func TestTheMachineFiles(t *testing.T) {
+	t.Parallel()
+	cloud, lima, conf := read(t, "cloud-init.yaml"), read(t, "lima.yaml"), read(t, "popcan.conf")
+	if !strings.HasPrefix(cloud, "#cloud-config\nruncmd:\n") {
+		t.Error("cloud-init reads no file without its first line")
+	}
+	for _, y := range []string{cloud, lima} {
+		if !strings.Contains(y, "/host/setup.sh\n") {
+			t.Errorf("does not run setup.sh:\n%s", y)
+		}
+	}
+	for _, want := range []string{
+		"\nmounts: []\n", "/v3.25/", "cloudinit-metal", "sha512:",
+		"{ guestPort: 8080, hostPort: 8080 }", "{ guestPort: 8081, hostPort: 8081 }", "{ guestPort: 20000, hostPort: 20000, proto: udp }",
+	} {
+		if !strings.Contains(lima, want) {
+			t.Errorf("lima.yaml has no %q", want)
+		}
+	}
+	for _, want := range []string{"LISTEN=:8080\n", "PAGES_PORT=8081\n", "CALL_PORT=20000\n"} {
+		if !strings.Contains(conf, want) {
+			t.Errorf("popcan.conf has no %q", want)
+		}
+	}
+}

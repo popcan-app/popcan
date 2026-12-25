@@ -39,8 +39,9 @@ Open work: [docs/PLAN.md](docs/PLAN.md). Run `make check` before considering a c
 - `internal/dialguard`: the named policies for the addresses the server's own outgoing connections may open; a new client that takes an address from anyone picks one (DECISIONS 280)
 - `internal/*`: one package per job; each has a `README.md`
 - `web/`: the panel (React 19, Vite, Tailwind 4); `web/vendor/label` and `web/vendor/translations` are vendored by `scripts/label.sh` and `scripts/translations.sh`; `web/src/api/api.gen.ts` and `openapi.json` are generated
+- `host/`: the machine Popcan runs on, Alpine 3.25 only: setup, cloud-init, the Mac's Lima file (DECISIONS 292); `deploy/install.sh` serves the older systems until they go and gets nothing new
 - `images/popcan`: the Dockerfile of the server and sidecar image
-- `scripts/`: `check-fast.sh`, `fuzz.sh` and `siblings-refs.sh` are written by `formula sync`; `fuzz-shard.sh` runs the nightly fuzzing in six shards, each within a fixed total time; `test-shards.ts` splits the Go tests by the seconds in `test-weights.txt`; `race-proof.sh` proves that the race detector finds races with the flags of `make test`
+- `scripts/`: `host-vm.sh` boots `host/` in QEMU before a release; `check-fast.sh`, `fuzz.sh` and `siblings-refs.sh` are written by `formula sync`; `fuzz-shard.sh` runs the nightly fuzzing in six shards, each within a fixed total time; `test-shards.ts` splits the Go tests by the seconds in `test-weights.txt`; `race-proof.sh` proves that the race detector finds races with the flags of `make test`
 - `docs/`: repository documents
 
 Go module `github.com/popcan-app/popcan`; images `ghcr.io/popcan-app/popcan`.

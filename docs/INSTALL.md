@@ -1,12 +1,43 @@
 # Install
 
-Popcan runs as one container next to the phone it starts on the same Docker host. These steps are tested end to end on a clean Alpine Linux 3.24 (`linux-lts`) VM and Ubuntu 24.04 VM (see [RELEASE.md](RELEASE.md)): install, open the panel, start the phone on `ghcr.io/popcan-app/device:16`, see its screen, uninstall.
+Popcan runs as one container next to the phone it starts on the same host. The way that stays is a machine of its own with Alpine 3.25; the installer for other systems below still works.
+
+## A machine of its own: Alpine 3.25
+
+Take a fresh server or virtual machine with Alpine 3.25 and nothing else on it, best from Alpine's cloud image named `cloudinit-metal`. It needs 2 GiB of memory (4 recommended) and 20 GB of disk.
+
+- **With cloud-init:** give [host/cloud-init.yaml](../host/cloud-init.yaml) as user data when you create the machine. That is all.
+- **By hand**, as root:
+
+  ```sh
+  wget -qO- https://github.com/popcan-app/popcan/archive/refs/heads/main.tar.gz | tar -xz popcan-main/host
+  sh popcan-main/host/setup.sh
+  ```
+
+One run sets everything up. The machine restarts once by itself, because Android needs an option of the kernel that is off in Alpine. About two minutes later, on a fast connection, the server's setup link is on the machine's console and in `/var/log/popcan-setup.log`, which only root can read. Open it within 24 hours; `podman exec popcan popcan setup-link` prints a new one.
+
+The address of the panel, the ports, the data directory and the image are in `/etc/conf.d/popcan`. On a server with a public address, set `LISTEN=127.0.0.1:8080` and go through an SSH tunnel until you have [another way in](ACCESS.md). After a change, and for every update, run `popcan-server`; the data stays. `setup.sh` from a newer copy brings the system's part up to date. What each file does is in [host/README.md](../host/README.md).
+
+**On a Mac with Apple silicon** the same machine runs in [Lima](https://lima-vm.io) 2 or newer:
+
+```sh
+limactl start --yes --name=popcan https://raw.githubusercontent.com/popcan-app/popcan/main/host/lima.yaml
+limactl shell popcan sudo cat /var/log/popcan-setup.log
+```
+
+Open the link with `localhost` in place of the address in it. The ports 8080, 8081 and 20000 (UDP) are forwarded to the Mac, and Podman's socket to `~/.lima/popcan/sock/docker.sock`. The virtual machine sees no folder of the Mac.
+
+**Moving here from another server:** make a backup there and save its key ([Day to day](#day-to-day)). Here, create an owner, put the file `popcan-<id>.tar.gz.pcbk` into `/var/lib/popcan/backups` as `<id>.tar.gz` (make the folder if there is none yet), run `popcan-server`, and restore it in the panel with the saved key. Then run `podman restart popcan`. The phone does not move with it.
+
+## Other systems
+
+These steps are tested end to end on a clean Alpine Linux 3.24 (`linux-lts`) VM and Ubuntu 24.04 VM (see [RELEASE.md](RELEASE.md)): install, open the panel, start the phone on `ghcr.io/popcan-app/device:16`, see its screen, uninstall.
 
 ## What the host needs
 
 - Linux on amd64 or arm64 with Docker 24+ or Podman 5+ (on Alpine Linux, the installer sets up lightweight Podman with a Docker-compatible socket at `/var/run/docker.sock` by default; on Debian and Ubuntu, it installs `docker.io` unless `POPCAN_ENGINE=podman` is set).
 - binder in the kernel: built-in `CONFIG_ANDROID_BINDER_IPC=y` / `CONFIG_ANDROID_BINDERFS=y` (present in Alpine's `linux-lts`, which the installer switches to if running `linux-virt`) or the `binder_linux` module (on Ubuntu from `linux-modules-extra-$(uname -r)`, which the installer adds; on Debian 13 in the standard kernel, but not in the cloud kernel, see [Debian 13](#debian-13)). Without binder Android cannot start; `popcan doctor` says so.
-- cgroup v2 unified hierarchy (`rc_cgroup_mode="unified"` on Alpine OpenRC), PSI (`/proc/pressure`; `psi=1` on Alpine `linux-lts`, enabled automatically by `install.sh` and `deploy/lima.yaml`), and `nft_tproxy` for UDP routes.
+- cgroup v2 unified hierarchy (`rc_cgroup_mode="unified"` on Alpine OpenRC), PSI (`/proc/pressure`; `psi=1` on Alpine `linux-lts`, enabled automatically by `install.sh`), and `nft_tproxy` for UDP routes.
 - At least 2 GiB of RAM for one phone, 4 GiB recommended; at least 10 GB of disk on Alpine and 20 GB on Ubuntu, 20 GB recommended. Extra active displays need more memory, not measured yet. The measurements behind these numbers are in [REQUIREMENTS.md](REQUIREMENTS.md).
 
 Nothing else on the host changes: the phone runs unprivileged with only the capabilities Android needs.
@@ -100,7 +131,7 @@ services:
 
 First run `sudo sh install.sh modules` with the installer from above: it loads the kernel modules now and at every boot, makes the phone's binder devices where the kernel has no binderfs (Debian), creates `/var/lib/popcan` for the server's user and, while no server runs, gives it files there that another user owns; it installs no engine and starts nothing. Without systemd, on a kernel without binderfs, run `/usr/local/sbin/popcan-binder` at every boot before the engine starts. Then `DOCKER_GID=$(stat -c %g /var/run/docker.sock) docker compose up -d` and `docker compose logs popcan` for the setup link.
 
-On Alpine with Podman set up by the installer or by `deploy/lima.yaml`, mount `/run/podman:/run/podman` instead of `/var/run/docker.sock:/var/run/docker.sock` and take the group from `/run/podman/podman.sock`. The symlink lives in `/run` and is recreated only after Podman has started the containers at boot, so a server that mounts it does not come back after a reboot ([deploy/README.md](../deploy/README.md)).
+On Alpine with Podman set up by the installer or by `host/setup.sh`, mount `/run/podman:/run/podman` instead of `/var/run/docker.sock:/var/run/docker.sock` and take the group from `/run/podman/podman.sock`. The symlink lives in `/run` and is recreated only after Podman has started the containers at boot, so a server that mounts it does not come back after a reboot ([deploy/README.md](../deploy/README.md)).
 
 The image `latest` exists from the first release on; until then write `ghcr.io/popcan-app/popcan:main`.
 
@@ -117,17 +148,6 @@ You can clone the skills to your computer, edit them in your own editor and push
 Only your keys get in, and they can do nothing but clone, fetch and push this one repository. A push passes the same checks and tests as any other change; what asks for new rights waits for you in the panel. `AGENTS.md`, `tsconfig.json` and `.popcan/` in the clone are written by Popcan, so that your editor knows the types; leave them as they are.
 
 Keep the port on your home network or behind a VPN such as WireGuard. Do not forward it on your router: to use it from elsewhere, go through the VPN. If your SSH agent holds many keys, name one for this host with `IdentitiesOnly yes` and `IdentityFile` in `~/.ssh/config`, since the server ends a connection after six wrong keys. If you change the port in the panel, publish the new one too.
-
-## macOS and lightweight Linux VMs (Lima on Alpine)
-
-On macOS, `deploy/lima.yaml` boots a lightweight Alpine Linux 3.24 (`linux-lts`) Lima VM with built-in `binderfs`, `psi=1`, unified cgroup v2, `zram`, `nf_tables`/`nft_tproxy` and rootful Podman (Docker API on `/var/run/docker.sock`). It mounts nothing from the Mac, carries no firmware, documentation or package caches, keeps its logs as small as `install.sh` does and trims its disk daily ([deploy/README.md](../deploy/README.md)); copy files in with `limactl copy`:
-
-```bash
-limactl start --yes --name=popcan deploy/lima.yaml
-docker context create lima-popcan --docker "host=unix://$HOME/.lima/popcan/sock/docker.sock"
-```
-
-Start the server in the VM with the Compose file above and its `/run/podman:/run/podman` mount, so it comes back after the VM restarts.
 
 ## Day to day
 

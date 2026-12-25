@@ -1,0 +1,63 @@
+#!/bin/sh
+set -eu
+# shellcheck disable=SC1090
+. "${1:-/etc/conf.d/popcan}"
+say() { printf 'popcan: %s\n' "$*"; }
+die() { say "$*" >&2; exit 1; }
+
+case "$LISTEN" in
+*:[0-9]*) ;;
+*) die "LISTEN must look like :8080 or 127.0.0.1:8080" ;;
+esac
+address="${LISTEN%:*}"
+# Without an address Podman also listens on IPv6, where the container has none, and such connections would hang.
+address="${address:-0.0.0.0}"
+port="${LISTEN##*:}"
+
+case "$IMAGE" in
+localhost/*) ;;
+*)
+	say "pulling $IMAGE"
+	podman pull -q "$IMAGE" >/dev/null || podman image exists "$IMAGE" || die "cannot pull $IMAGE"
+	;;
+esac
+
+mkdir -p "$DATA"
+chmod 0700 "$DATA"
+
+set -- --replace --name popcan-new --restart unless-stopped -p "$address:$port:8080" \
+	--log-driver k8s-file --log-opt max-size=512k \
+	--cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m \
+	--group-add "$(getent group docker | cut -d: -f3)" \
+	-v /run/podman:/run/podman -v "$DATA:/data"
+[ -z "$PAGES_PORT" ] || set -- "$@" -p "$address:$PAGES_PORT:8081"
+[ -z "$CALL_PORT" ] || set -- "$@" -p "0.0.0.0:$CALL_PORT:$CALL_PORT/udp"
+[ -z "$GIT_PORT" ] || set -- "$@" -p "0.0.0.0:$GIT_PORT:$GIT_PORT"
+[ -z "$TLS_PORT" ] || set -- "$@" -p "0.0.0.0:$TLS_PORT:443" --sysctl net.ipv4.ip_unprivileged_port_start=443
+podman create "$@" "$IMAGE" >/dev/null || die "the server could not be made; nothing changed"
+
+! podman container exists popcan || podman rm -f -t 30 popcan >/dev/null
+podman rename popcan-new popcan
+find "$DATA" -xdev ! -user 65532 -exec chown -h 65532:65532 {} +
+podman start popcan >/dev/null || die "the server did not start; mend /etc/conf.d/popcan and run popcan-server again"
+
+i=0
+until podman logs popcan 2>&1 | grep -q 'msg=listening '; do
+	i=$((i + 1))
+	[ "$i" -lt 60 ] || die "the server does not answer; see: podman logs popcan"
+	sleep 1
+done
+podman exec popcan popcan doctor || true
+podman image exists ghcr.io/popcan-app/device:16 ||
+	(trap '' HUP; exec podman pull -q ghcr.io/popcan-app/device:16 >/dev/null 2>&1) &
+
+link="$(podman logs popcan 2>&1 | sed -n 's|.*\(/setup#[A-Za-z0-9_-]*\).*|\1|p' | tail -n 1)"
+if [ -z "$link" ]; then
+	say "the server runs; sign in, or run: podman exec popcan popcan recover-link"
+	exit 0
+fi
+case "$address" in
+0.0.0.0) address="$(ip -4 route get 192.0.2.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')" ;;
+esac
+say "open this link within 24 hours to create the owner:"
+say "http://${address:-127.0.0.1}:$port$link"

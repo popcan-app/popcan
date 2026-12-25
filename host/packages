@@ -1,0 +1,11 @@
+linux-lts
+podman
+podman-openrc
+crun
+catatonit
+netavark
+aardvark-dns
+iproute2
+nftables
+e2fsprogs-extra
+util-linux-misc

@@ -1,0 +1,8 @@
+#cloud-config
+runcmd:
+  - |
+    set -e
+    wget -qO /root/popcan.tar.gz https://github.com/popcan-app/popcan/archive/refs/heads/main.tar.gz
+    tar -xzf /root/popcan.tar.gz -C /root popcan-main/host
+    rm /root/popcan.tar.gz
+    sh /root/popcan-main/host/setup.sh

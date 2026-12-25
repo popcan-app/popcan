@@ -1,0 +1,30 @@
+#!/bin/sh
+logs="${1:-/var/log}"
+budget="${2:-2048}"
+command -v journalctl >/dev/null 2>&1 && journalctl --vacuum-size=3M --vacuum-time=3d >/dev/null 2>&1
+find "$logs" -xdev -type f ! -path "$logs/journal/*" ! -path "$logs/popcan/*" \( -name '*.[0-9]' -o -name '*.[0-9].log' -o -name '*.gz' -o -name '*.xz' -o -name '*.old' \) -delete 2>/dev/null
+find "$logs" -xdev -type f ! -path "$logs/journal/*" ! -path "$logs/popcan/*" ! -name lastlog ! -name faillog -mtime +2 -size +0 2>/dev/null | while IFS= read -r f; do
+	: >"$f"
+done
+list="$(mktemp)" || exit 0
+find "$logs" -xdev -type f ! -path "$logs/journal/*" ! -name lastlog ! -name faillog -exec du -k {} + 2>/dev/null | sort -rn >"$list"
+total="$(awk '{ s += $1 } END { print s + 0 }' "$list")"
+for keep in 64 0; do
+	[ "$total" -le "$budget" ] && break
+	while IFS='	' read -r kb f; do
+		[ "$total" -le "$budget" ] && break
+		case "$f" in "$logs"/popcan/*) continue ;; esac
+		[ -f "$f" ] || continue
+		now="$(du -k "$f" | cut -f1)"
+		[ "$now" -gt "$keep" ] || continue
+		case "$keep:$f" in
+		64:*.log | 64:*/messages | 64:*/syslog | 64:*/kern* | 64:*/auth* | 64:*/daemon* | 64:*/debug* | 64:*/user* | 64:*/mail* | 64:*/cron*)
+			tail -c 65536 "$f" >"$f.trim" && cat "$f.trim" >"$f"
+			rm -f "$f.trim"
+			;;
+		*) : >"$f" ;;
+		esac
+		total=$((total - now + $(du -k "$f" | cut -f1)))
+	done <"$list"
+done
+rm -f "$list"

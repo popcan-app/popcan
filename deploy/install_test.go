@@ -762,14 +762,6 @@ func TestPodmanSockService(t *testing.T) {
 			t.Errorf("podman-sock lacks %q", want)
 		}
 	}
-	lima := read(t, heredoc(t, limaScript(t), "cat >/etc/init.d/podman-sock <<'INIT'", "INIT"))
-	if want := strings.ReplaceAll(got, "\t", "  "); lima != want {
-		t.Fatalf("the Lima VM's podman-sock differs from the installer's:\n%s", lima)
-	}
-	lima = read(t, heredoc(t, limaScript(t), "cat >/usr/local/sbin/popcan-podman-sock <<'SOCK'", "SOCK"))
-	if want := strings.ReplaceAll(podmanSockWatch(t), "\t", "  "); lima != want {
-		t.Fatalf("the Lima VM's popcan-podman-sock differs from the installer's:\n%s", lima)
-	}
 }
 
 func podmanSockWatch(t *testing.T) string {
@@ -1329,10 +1321,8 @@ func TestPodmanRunsRuncUnderAppArmor(t *testing.T) {
 
 func TestPodmanPackages(t *testing.T) {
 	t.Parallel()
-	for _, block := range []string{read(t, "install.sh"), limaScript(t)} {
-		if !regexp.MustCompile(`apk add [^\n]*\bpodman\b[^\n]*\bcatatonit\b`).MatchString(block) {
-			t.Error("Podman on Alpine comes without its init")
-		}
+	if !regexp.MustCompile(`apk add [^\n]*\bpodman\b[^\n]*\bcatatonit\b`).MatchString(read(t, "install.sh")) {
+		t.Error("Podman on Alpine comes without its init")
 	}
 	if !regexp.MustCompile(`apk add [^\n]*\bpodman\b[^\n]* "\$\(podman_runtime\)"`).MatchString(read(t, "install.sh")) {
 		t.Error("Podman on Alpine may come without the runtime it is set to")
@@ -1618,101 +1608,6 @@ func TestCleanJob(t *testing.T) {
 	checkClean(t, script)
 }
 
-func limaScript(t *testing.T) string {
-	t.Helper()
-	y := read(t, "lima.yaml")
-	_, rest, ok := strings.Cut(y, "\nprovision:\n  - mode: system\n    script: |\n")
-	if !ok {
-		t.Fatal("no system provision script")
-	}
-	var b strings.Builder
-	for line := range strings.Lines(rest) {
-		if strings.TrimSpace(line) != "" && !strings.HasPrefix(line, "      ") {
-			break
-		}
-		b.WriteString(strings.TrimPrefix(line, "      "))
-	}
-	return b.String()
-}
-
-func heredoc(t *testing.T, script, open, end string) string {
-	t.Helper()
-	_, body, ok := strings.Cut(script, open+"\n")
-	if !ok {
-		t.Fatalf("no %q", open)
-	}
-	body, _, ok = strings.Cut(body, "\n"+end+"\n")
-	if !ok {
-		t.Fatalf("%q is not closed", open)
-	}
-	p := filepath.Join(t.TempDir(), "script")
-	if err := os.WriteFile(p, []byte(body+"\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	return p
-}
-
-func TestLimaVM(t *testing.T) {
-	t.Parallel()
-	y := read(t, "lima.yaml")
-	if !strings.Contains(y, "\nmounts: []\n") {
-		t.Error("the VM mounts something from the host")
-	}
-	for _, probe := range []string{`description: "podman api running"`, `description: "binderfs, psi, zram and cgroup v2 ready"`} {
-		if !strings.Contains(y, probe) {
-			t.Errorf("probe %q gone", probe)
-		}
-	}
-	script := limaScript(t)
-	f := filepath.Join(t.TempDir(), "provision.sh")
-	if err := os.WriteFile(f, []byte(script), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if out, err := exec.Command(shell(t), "-n", f).CombinedOutput(); err != nil {
-		t.Fatalf("provision script: %v %s", err, out)
-	}
-	for _, want := range []string{
-		"linux-firmware-none",
-		"log_size_max = 1048576\n",
-		"events_logfile_max_size = \"1m\"\n",
-		`SYSLOGD_OPTS="-t -s 200 -b 1"`,
-		"nft_tproxy",
-		"mount -t binder binder /dev/binderfs",
-		"psi=1",
-		`rc_cgroup_mode="unified"`,
-		"rm -rf /usr/share/man/*",
-	} {
-		if !strings.Contains(script, want) {
-			t.Errorf("provision lacks %q", want)
-		}
-	}
-	for _, unwanted := range []string{" git ", " curl "} {
-		_, after, _ := strings.Cut(script, "apk add --no-cache linux-lts")
-		line, _, _ := strings.Cut(after, "\n")
-		if strings.Contains(line+" ", unwanted) {
-			t.Errorf("provision installs%s", unwanted)
-		}
-	}
-	_, kernel, _ := strings.Cut(script, "if ! command -v podman")
-	_, afterKernel, ok := strings.Cut(kernel, "\nfi\n")
-	if !ok {
-		t.Fatal("no first-install block")
-	}
-	for _, want := range []string{"apk add --no-cache linux-firmware-none", "apk del --no-cache git curl", "/etc/popcan-slim"} {
-		if !strings.Contains(afterKernel, want) {
-			t.Errorf("a VM provisioned before keeps what %q removes", want)
-		}
-	}
-	golden(t, "podman-engine.conf", read(t, heredoc(t, script, "cat >/etc/containers/containers.conf.d/popcan-engine.conf <<'ENGINE'", "ENGINE")))
-	golden(t, "podman-logs.conf", read(t, heredoc(t, script, "cat >/etc/containers/containers.conf.d/popcan-logs.conf <<'PODLOGS'", "PODLOGS")))
-	checkLogs(t, heredoc(t, script, "cat >/etc/periodic/hourly/popcan-logs <<'LOGS'", "LOGS"))
-	clean := heredoc(t, script, "cat >/etc/periodic/daily/popcan-clean <<'CLEAN'", "CLEAN")
-	if !strings.Contains(read(t, clean), "fstrim /") {
-		t.Fatal("cleanup job without fstrim")
-	}
-	checkClean(t, clean)
-}
-
 func memoryScript(t *testing.T) string {
 	t.Helper()
 	p := filepath.Join(t.TempDir(), "popcan-memory")
@@ -1720,14 +1615,6 @@ func memoryScript(t *testing.T) string {
 		t.Fatal(out)
 	}
 	return read(t, p)
-}
-
-func TestLimaRunsTheInstallersMemoryScript(t *testing.T) {
-	t.Parallel()
-	lima := read(t, heredoc(t, limaScript(t), "cat >/usr/local/sbin/popcan-memory <<'MEM'", "MEM"))
-	if want := strings.ReplaceAll(memoryScript(t), "\t", "  "); lima != want {
-		t.Fatalf("the Lima VM's popcan-memory differs from the installer's:\n%s", lima)
-	}
 }
 
 func TestMemoryTuning(t *testing.T) {
