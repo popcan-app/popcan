@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
@@ -244,5 +245,45 @@ func TestConnectionsStayOpen(t *testing.T) {
 	}
 	if n := s.DB.Stats().Idle; n != len(held) {
 		t.Fatalf("%d of %d connections stayed open", n, len(held))
+	}
+}
+
+func TestDeletedTextLeavesTheFile(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	p := filepath.Join(t.TempDir(), "popcan.db")
+	s, err := Open(ctx, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := s.DB.ExecContext(ctx, q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const words = "dinner at the lighthouse"
+	exec(`INSERT INTO tel_accounts (id, provider, name, account, hook_id, created_at) VALUES ('ta_1', 'twilio', 'A', 'a', 'h', 1)`)
+	exec(`INSERT INTO tel_lines (id, account_id, number, label, accent, caps, created_at) VALUES ('tl_1', 'ta_1', '+15550100', 'A', 'ok', '[]', 1)`)
+	exec(`INSERT INTO tel_threads (id, line_id, peer, last_text, last_dir, last_at) VALUES ('tt_1', 'tl_1', '+15550142', '', 'in', 1)`)
+	for i := range 200 {
+		exec(`INSERT INTO tel_messages (id, thread_id, direction, text, source, at, created_at) VALUES (?, 'tt_1', 'in', ?, 'poll', 1, 1)`, i, words+strings.Repeat(".", 40*(i%100)))
+	}
+	found := func() bool {
+		t.Helper()
+		exec(`PRAGMA wal_checkpoint(TRUNCATE)`)
+		b, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return bytes.Contains(b, []byte(words))
+	}
+	if !found() {
+		t.Fatal("the text is not where the test looks for it")
+	}
+	exec(`DELETE FROM tel_threads WHERE id = 'tt_1'`)
+	if found() {
+		t.Fatal("the text of deleted messages can be read in the file")
 	}
 }
