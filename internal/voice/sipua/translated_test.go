@@ -90,7 +90,7 @@ func TestAServerIsToldTheAddressItSees(t *testing.T) {
 func TestARefreshKeepsTheLearnedAddress(t *testing.T) {
 	t.Parallel()
 	f := siptest.New(t, siptest.Options{Keeps: true})
-	f.Grant(2)
+	f.Grant(4)
 	c := f.SecureConfig()
 	c.Trunks[0].Port = translate(t, f.TLSPort())
 	p := newPhone(t, Options{}, f)
