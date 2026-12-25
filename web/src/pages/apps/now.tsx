@@ -114,11 +114,13 @@ export interface TabProps {
   main: MainHolder
   /** A package without an icon: there is nothing to open */
   bare?: boolean
+  /** In how many profiles the app is, the main one included */
+  copies: number
   stamp: unknown
   reload: () => void
 }
 
-function Screen({ row, phone, main, reload }: Omit<TabProps, "stamp">) {
+function Screen({ row, phone, main, reload }: Omit<TabProps, "stamp" | "copies">) {
   const { busy, error, act } = useAct(reload)
   const trouble = phoneTrouble(phone)
   const live = trouble === undefined

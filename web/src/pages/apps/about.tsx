@@ -281,7 +281,7 @@ function StopOrRemove({
   bare,
   features,
   reload,
-}: TabProps & { live: boolean; copies: number; features: readonly string[] }) {
+}: TabProps & { live: boolean; features: readonly string[] }) {
   const { busy, error, act } = useAct(reload)
   const goOn = useGoOn()
   const laterId = useId()
@@ -407,6 +407,7 @@ export function AboutTab(props: TabProps) {
   const live = phoneTrouble(phone) === undefined
   const features = device.data?.features ?? []
   const d = detail.data
+  const copies = d?.copies.length ?? props.copies
   const name = lookOf(row, false).name
   const fromFile = d?.origin?.kind === "file"
   const main = row.user === 0
@@ -471,12 +472,12 @@ export function AboutTab(props: TabProps) {
           <Space
             key={row.app}
             row={row}
-            copies={d?.copies.length ?? 0}
+            copies={copies}
             sizes={main && features.includes("appSizes")}
             onChanged={detail.reload}
           />
         ) : null}
-        <StopOrRemove {...props} copies={d?.copies.length ?? 0} live={live} features={features} />
+        <StopOrRemove {...props} copies={copies} live={live} features={features} />
         {d && features.includes("profiles") && !row.system ? (
           <Copies row={row} copies={d.copies} supported={live} reload={detail.reload} />
         ) : null}

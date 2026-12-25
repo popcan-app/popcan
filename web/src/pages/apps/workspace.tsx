@@ -88,6 +88,7 @@ function Bare({ app, tab, reload, overview }: { app: string; tab: Tab; reload: (
     phone: overview.phone,
     main: mainHolder(overview.apps),
     bare: true,
+    copies: 0,
     stamp: packages.data,
     reload: again,
   }
@@ -156,7 +157,14 @@ export function Workspace({
   }
   const here = overview.apps.some((a) => a.app === row.app)
   const shown = here ? tab : "now"
-  const props = { row, phone: overview.phone, main: mainHolder(overview.apps), stamp: overview, reload }
+  const props = {
+    row,
+    phone: overview.phone,
+    main: mainHolder(overview.apps),
+    copies: overview.apps.filter((a) => a.package === row.package).length,
+    stamp: overview,
+    reload,
+  }
   return (
     <>
       <Head row={row} tab={shown} icons={here && phoneTrouble(overview.phone) === undefined} />
