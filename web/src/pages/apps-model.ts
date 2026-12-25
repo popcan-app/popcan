@@ -114,6 +114,26 @@ export function nameOf(a: { label: string; package: string; user: number }): str
   return a.user > 0 ? t("apps.copy.name", { name, id: a.user }) : name
 }
 
+/** What is asked before the data of an app goes: whose data it is, and that the others keep theirs. */
+export function clearQuestion(
+  row: { label: string; package: string; user: number },
+  profile: string | undefined,
+  copies: number,
+): { title: string; lines: string[] } {
+  const title =
+    row.user > 0 && profile
+      ? t("apps.storage.clearCopyTitle", { name: row.label || row.package, profile })
+      : t("apps.storage.clearTitle", { name: nameOf(row) })
+  const lines = [t("apps.storage.clearText")]
+  if (copies > 1) lines.push(t("apps.storage.clearOthers"))
+  return { title, lines }
+}
+
+/** Removing the main app removes it from every profile. */
+export function removeQuestion(copies: number): string {
+  return t(copies > 1 ? "apps.stop.removeAllQuestion" : "apps.stop.removeQuestion")
+}
+
 const STATES: Record<AppRow["state"], AppState> = {
   ask: "needs-you",
   you: "you",

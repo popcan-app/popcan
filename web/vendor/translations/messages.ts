@@ -1350,6 +1350,7 @@ export type MessageKey =
   | "apps.stop.freeze"
   | "apps.stop.freezeText"
   | "apps.stop.keep"
+  | "apps.stop.removeAllQuestion"
   | "apps.stop.removeCopy"
   | "apps.stop.removeCopyQuestion"
   | "apps.stop.removeQuestion"
@@ -1365,7 +1366,9 @@ export type MessageKey =
   | "apps.storage.cache"
   | "apps.storage.cacheEmpty"
   | "apps.storage.clearCache"
+  | "apps.storage.clearCopyTitle"
   | "apps.storage.clearData"
+  | "apps.storage.clearOthers"
   | "apps.storage.clearText"
   | "apps.storage.clearTitle"
   | "apps.storage.data"
@@ -7507,6 +7510,7 @@ export interface MessageArgs {
   "apps.started.task": { time: "none" | (string & {}) }
   "apps.started.wallet": { time: "none" | (string & {}) }
   "apps.started.widget": { time: "none" | (string & {}) }
+  "apps.storage.clearCopyTitle": { name: string | number; profile: string | number }
   "apps.storage.clearTitle": { name: string | number }
   "apps.storage.total": { size: string | number }
   "apps.store.android": { version: string | number }

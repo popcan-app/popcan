@@ -12,6 +12,7 @@ import {
   boardLine,
   canCancel,
   chatSteps,
+  clearQuestion,
   displayPath,
   errorText,
   eventText,
@@ -34,6 +35,7 @@ import {
   phonePath,
   phoneTrouble,
   readAll,
+  removeQuestion,
   rulesLine,
   ruleText,
   shownRule,
@@ -474,4 +476,17 @@ test("what Google and the store answer has words of its own", () => {
     "main-only",
   ])
     expect(failText(code)).not.toContain(code)
+})
+
+test("a question before clearing or removing says which copies it is about", () => {
+  const main = { label: "Shop", package: "com.example.shop", user: 0 }
+  const copy = { ...main, user: 10 }
+  expect(clearQuestion(copy, "Work", 2).title).toBe("Clear the data of Shop in the profile Work?")
+  expect(clearQuestion(copy, undefined, 2).title).toBe("Clear the data of Shop (profile 10)?")
+  expect(clearQuestion(copy, "Work", 2).lines).toHaveLength(2)
+  expect(clearQuestion(main, undefined, 2)).toMatchObject({ title: "Clear the data of Shop?" })
+  expect(clearQuestion(main, undefined, 2).lines).toHaveLength(2)
+  expect(clearQuestion(main, undefined, 1).lines).toHaveLength(1)
+  expect(removeQuestion(1)).not.toContain("copies")
+  expect(removeQuestion(2)).toContain("copies")
 })

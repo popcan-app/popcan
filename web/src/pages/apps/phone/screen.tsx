@@ -60,7 +60,7 @@ import { useA11yMirror } from "../../../lib/use-a11y-mirror"
 import { useQuery } from "../../../lib/use-query"
 import { useAnnounceChange } from "../../../shell/announcer"
 import { useShellStatus } from "../../../shell/status"
-import { iconUrl, nameOf, phonePath } from "../../apps-model"
+import { iconUrl, nameOf, phonePath, removeQuestion } from "../../apps-model"
 import { DeviceScreen } from "../../device-screen"
 import {
   MirrorNotes,
@@ -595,7 +595,7 @@ export function ScreenPage({
         <Confirm
           danger
           title={t("apps.phone.screen.removeTitle", { name: removing.name })}
-          text={t("apps.stop.removeQuestion")}
+          text={removeQuestion(overview.apps.filter((a) => a.package === removing.id).length)}
           label={t("common.action.remove")}
           onConfirm={() => {
             const pkg = removing.id

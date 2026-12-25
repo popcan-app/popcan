@@ -12,7 +12,7 @@ import {
   Panel,
   Skeleton,
 } from "@popcan/ui"
-import { ArrowUp, Copy, Database, HardDrive, Upload } from "lucide-react"
+import { ArrowUp, Copy, Database, Upload } from "lucide-react"
 import { useId, useState } from "react"
 import {
   appsGet,
@@ -40,7 +40,17 @@ import { bytes, shortDate } from "../../lib/format"
 import { useNow } from "../../lib/use-now"
 import { useQuery } from "../../lib/use-query"
 import { AppSizeBreakdown } from "../app-settings"
-import { appPath, canCancel, failText, lastFailure, LIST_PATH, phoneTrouble, updateStatus } from "../apps-model"
+import {
+  appPath,
+  canCancel,
+  clearQuestion,
+  failText,
+  lastFailure,
+  LIST_PATH,
+  phoneTrouble,
+  removeQuestion,
+  updateStatus,
+} from "../apps-model"
 import { appsDataHref } from "../data-model"
 import { storePath } from "../store-model"
 import { AppFileInstall } from "./file"
@@ -53,7 +63,6 @@ const versionIcon = <ArrowUp />
 const fileIcon = <Upload />
 const copyIcon = <Copy />
 const dataIcon = <Database />
-const spaceIcon = <HardDrive />
 
 function sourceText(d: AppDetail): string {
   const day = shortDate(d.origin?.at ?? Math.floor((d.updatedAt || d.installedAt) / 1000))
@@ -93,15 +102,27 @@ function Update({ row, stamp, reload }: TabProps) {
   )
 }
 
-function Space({ row, sizes, onChanged }: { row: TabProps["row"]; sizes: boolean; onChanged: () => void }) {
+function Space({
+  row,
+  copies,
+  sizes,
+  onChanged,
+}: {
+  row: TabProps["row"]
+  copies: number
+  sizes: boolean
+  onChanged: () => void
+}) {
+  const copy = row.user > 0
+  const profiles = useQuery(`apps:profiles:${copy}`, () => (copy ? devicesProfilesList() : Promise.resolve([])))
   const [version, setVersion] = useState(0)
   const [asking, setAsking] = useState(false)
   const { busy, error, act } = useAct(() => {
     setVersion((v) => v + 1)
     onChanged()
   })
-  const clearCache = () => act("cache", () => devicesAppsClearCache({ package: row.package }))
-  const name = lookOf(row, false).name
+  const clearCache = () => act("cache", () => devicesAppsClearCache({ package: row.package, user: row.user }))
+  const question = clearQuestion(row, profiles.data?.find((p) => p.user === row.user)?.name, copies)
   return (
     <Panel as="section" padding="lg" className="gap-3">
       <Title>{t("apps.storage.title")}</Title>
@@ -122,12 +143,13 @@ function Space({ row, sizes, onChanged }: { row: TabProps["row"]; sizes: boolean
           </Button>
         </div>
       )}
+      {copy ? <p className="text-xs text-muted-foreground">{t("apps.copy.spaceText")}</p> : null}
       <ErrorLine text={error} />
       <Dialog open={asking} onOpenChange={setAsking}>
         <DialogContent
           {...kitProps.dialogContent}
-          title={t("apps.storage.clearTitle", { name })}
-          description={t("apps.storage.clearText")}
+          title={question.title}
+          description={question.lines.join(" ")}
           footer={
             <>
               <Button onClick={() => setAsking(false)}>{t("common.action.cancel")}</Button>
@@ -135,7 +157,7 @@ function Space({ row, sizes, onChanged }: { row: TabProps["row"]; sizes: boolean
                 variant="danger"
                 onClick={() => {
                   setAsking(false)
-                  act("data", () => devicesAppsClearData({ package: row.package }))
+                  act("data", () => devicesAppsClearData({ package: row.package, user: row.user }))
                 }}
               >
                 {t("apps.storage.clearData")}
@@ -254,11 +276,12 @@ function Copies({
 function StopOrRemove({
   row,
   live,
+  copies,
   main: holder,
   bare,
   features,
   reload,
-}: TabProps & { live: boolean; features: readonly string[] }) {
+}: TabProps & { live: boolean; copies: number; features: readonly string[] }) {
   const { busy, error, act } = useAct(reload)
   const goOn = useGoOn()
   const laterId = useId()
@@ -323,7 +346,7 @@ function StopOrRemove({
           <InlineConfirm
             {...kitProps.inlineConfirm}
             label={t("common.action.remove")}
-            question={t("apps.stop.removeQuestion")}
+            question={removeQuestion(copies)}
             confirmLabel={t("common.action.remove")}
             cancelLabel={t("apps.stop.keep")}
             confirming={busy === "remove"}
@@ -443,20 +466,17 @@ export function AboutTab(props: TabProps) {
             action={t("common.action.open")}
             href={appsDataHref(row.package, row.user)}
           />
-          {main ? null : (
-            <LinkRow
-              icon={spaceIcon}
-              label={t("apps.storage.title")}
-              description={t("apps.copy.spaceText")}
-              action={t("common.action.open")}
-              href={appPath(row.package, "app")}
-            />
-          )}
         </LinkRowList>
-        {main && live && device.data ? (
-          <Space key={row.app} row={row} sizes={features.includes("appSizes")} onChanged={detail.reload} />
+        {live && device.data && (main || !row.system) ? (
+          <Space
+            key={row.app}
+            row={row}
+            copies={d?.copies.length ?? 0}
+            sizes={main && features.includes("appSizes")}
+            onChanged={detail.reload}
+          />
         ) : null}
-        <StopOrRemove {...props} live={live} features={features} />
+        <StopOrRemove {...props} copies={d?.copies.length ?? 0} live={live} features={features} />
         {d && features.includes("profiles") && !row.system ? (
           <Copies row={row} copies={d.copies} supported={live} reload={detail.reload} />
         ) : null}
