@@ -4232,3 +4232,19 @@ These details were decided by the agent and may be revisited. Nothing of it runs
 - **A code to join has 80 random bits and 80 bits of the hash of the main machine's key.** The machine knows by it that the right one answers, and both sides make the same temporary WireGuard key and address from it. No handshake of our own.
 - **Tests run the real WireGuard over a network in memory.** Its timers and those of TCP keep the real clock: a try with Go's `testing/synctest` hung, and the network stack parks its goroutines past the calls `synctest` knows. Only what our own code asks for the time gets the clock of the test.
 - **Not verified**: anything between two real machines.
+
+## 373. How compose files of server apps are read (2026-12-25, amends 370)
+
+These details were decided by the agent and may be revisited. Nothing uses the reader yet.
+
+- **The reader is our own.** compose's own library takes every feature compose has, for somebody who may do everything on the machine, and each new one with it. Here every line is used, dropped with a reason, asked about or refused, and one that nobody has decided about is refused. A new feature of compose therefore lets nothing in by itself. The price is that we follow compose by hand; the nightly test compares both over a catalogue of 183 real files.
+- **The YAML library is `go.yaml.in/yaml/v3`** (MIT and Apache-2.0), kept by the YAML organisation. It gives the nodes with their lines, and leaves aliases as they are, so that the reader counts them before it follows them. Rejected: decoding into Go types, which loses the place of a line and what stands beside the known fields.
+- **Refused** is what gives an app a part of the machine or of another app: its network, devices, rights of the kernel, the engine's socket, folders outside `/DATA`. One refused line, and there is no plan.
+- **Dropped** is what the app does without or Popcan does itself: published ports, networks, labels, restart rules of a proxy, and now a name for the machine (`host-gateway`). The app starts and does not reach the machine by that name. Rejected: refusing it, which kept three apps of the catalogue out for a name alone. An app that needs something of the machine under that name does not find it.
+- **Asked** is what only the owner can say:
+  - A shared folder. All of `/DATA` is a question of its own kind, because "the folder" would hide that it is every one.
+  - The value of a variable that has neither a value nor a default. There is no plan until it is given. Rejected: an empty text as docker compose takes it, which starts apps with an empty password. What the value could still mend is not refused before it is known, everything else is refused at once.
+- **An answer is plain text in the plan**, goes through every rule and is never looked up again. A password belongs under `x-popcan.secrets`, which an answer cannot replace.
+- **132 of the 183 files are accepted**, 3 of them after an answer. The others want the network, a device, a right or a folder of the machine, or a graphics card.
+- **Services under `profiles` all run**, because the line is dropped. docker compose leaves them out unless they are asked for.
+- **A request to send an SMS keeps to 370 too**: recipient and text only for those who may read everything, others see that an SMS waits. The requests in a chat follow the same rule as the Inbox.
