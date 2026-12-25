@@ -115,7 +115,7 @@ func TestKindsRefsAndOTP(t *testing.T) {
 		code string
 		err  error
 	}{{got["otp seed"].Slug, "081804", nil}, {e.Slug, "", ErrInvalid}, {"missing", "", ErrNotFound}} {
-		o, err := s.OTPBySlug(ctx, c.slug, StashActor{Kind: "skill", Name: "demo"})
+		o, err := s.OTPBySlug(ctx, c.slug, 0, StashActor{Kind: "skill", Name: "demo"})
 		if o.Code != c.code || !errors.Is(err, c.err) {
 			t.Fatalf("otp by slug %s: %+v %v", c.slug, o, err)
 		}

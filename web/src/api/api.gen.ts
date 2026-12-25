@@ -5751,6 +5751,8 @@ export type StashDeleted = {
   /** A login that has a password */
   password: boolean
   slug: string
+  /** It lost its last app or profile: nothing uses it until the owner chooses an app for it again */
+  unplaced?: boolean
   updatedAt: number
   username?: string
 }
@@ -5821,6 +5823,8 @@ export type StashEntry = {
   slug: string
   /** The line for skills, only for a login with one-time codes */
   snippet?: string
+  /** It lost its last app or profile: nothing uses it until the owner chooses an app for it again */
+  unplaced?: boolean
   updatedAt: number
   username?: string
   /** Goes up with every change; a change names the version it was made to */
@@ -5977,6 +5981,8 @@ export type StashSide = {
   password: boolean
   sites: string[]
   slug: string
+  /** It lost its last app or profile: nothing uses it until the owner chooses an app for it again */
+  unplaced?: boolean
   updatedAt: number
   username?: string
 }
@@ -6020,6 +6026,8 @@ export type StashSummary = {
   /** A login that has a password */
   password: boolean
   slug: string
+  /** It lost its last app or profile: nothing uses it until the owner chooses an app for it again */
+  unplaced?: boolean
   updatedAt: number
   username?: string
 }

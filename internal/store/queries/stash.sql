@@ -1,6 +1,6 @@
 -- name: StashInsert :exec
-INSERT INTO stash_entries (id, kind, name, slug, username, email, note, sealed, ref, meta, access, sites, apps, devices, has_password, has_code, own, no_clients, by_kind, by_name, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO stash_entries (id, kind, name, slug, username, email, note, sealed, ref, meta, access, sites, apps, devices, has_password, has_code, own, no_clients, unplaced, by_kind, by_name, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: StashGet :one
 SELECT * FROM stash_entries WHERE id = ?;
@@ -9,7 +9,7 @@ SELECT * FROM stash_entries WHERE id = ?;
 SELECT * FROM stash_entries WHERE slug = ?;
 
 -- name: StashList :many
-SELECT id, kind, name, slug, username, email, ref, access, has_password, has_code, by_kind, by_name, created_at, updated_at, passkeys
+SELECT id, kind, name, slug, username, email, ref, access, has_password, has_code, by_kind, by_name, created_at, updated_at, passkeys, unplaced
 FROM stash_entries
 WHERE own = 0 AND deleted_at = 0 AND joined_into = ''
   AND (CAST(sqlc.arg(holds) AS TEXT) = '' OR sqlc.arg(holds) = 'password' AND has_password = 1 OR sqlc.arg(holds) = 'code' AND has_code = 1
@@ -36,7 +36,7 @@ SELECT COUNT(*) FROM stash_entries WHERE own = 0 AND deleted_at = 0 AND joined_i
 SELECT COUNT(*) FROM stash_entries;
 
 -- name: StashUpdate :exec
-UPDATE stash_entries SET name = ?, slug = ?, username = ?, email = ?, note = ?, sealed = ?, ref = ?, meta = ?, access = ?, sites = ?, apps = ?, devices = ?, has_password = ?, has_code = ?, by_kind = ?, by_name = ?, updated_at = ?, version = version + 1
+UPDATE stash_entries SET name = ?, slug = ?, username = ?, email = ?, note = ?, sealed = ?, ref = ?, meta = ?, access = ?, sites = ?, apps = ?, unplaced = ?, devices = ?, has_password = ?, has_code = ?, by_kind = ?, by_name = ?, updated_at = ?, version = version + 1
 WHERE id = ?;
 
 -- name: StashAllowClients :exec
@@ -52,7 +52,7 @@ UPDATE stash_entries SET passkeys = (SELECT COUNT(*) FROM stash_passkeys WHERE s
 SELECT * FROM stash_passkeys WHERE entry_id = ? ORDER BY created_at, id;
 
 -- name: StashPasskeyList :many
-SELECT sqlc.embed(p), e.apps FROM stash_passkeys p JOIN stash_entries e ON e.id = p.entry_id
+SELECT sqlc.embed(p), e.apps, e.unplaced FROM stash_passkeys p JOIN stash_entries e ON e.id = p.entry_id
 WHERE e.deleted_at = 0 AND e.joined_into = '' AND (CAST(sqlc.arg(rp_id) AS TEXT) = '' OR p.rp_id = sqlc.arg(rp_id)) ORDER BY p.created_at DESC, p.id LIMIT sqlc.arg(lim);
 
 -- name: StashPasskeyUsed :execrows
@@ -97,7 +97,7 @@ WHERE entry_id = ? AND actor_kind = ? AND actor = ? AND change = 'read' AND at >
 DELETE FROM stash_history WHERE stash_history.entry_id = ? AND stash_history.id < ?;
 
 -- name: StashDeleted :many
-SELECT id, kind, name, slug, username, email, ref, access, has_password, has_code, by_kind, by_name, created_at, updated_at, passkeys, deleted_at
+SELECT id, kind, name, slug, username, email, ref, access, has_password, has_code, by_kind, by_name, created_at, updated_at, passkeys, unplaced, deleted_at
 FROM stash_entries WHERE own = 0 AND deleted_at > 0 AND joined_into = '' ORDER BY deleted_at DESC, id LIMIT ?;
 
 -- name: StashSetDeleted :execrows
@@ -165,10 +165,10 @@ INSERT INTO signin_pins (entry_id, package, signers) VALUES (?, ?, ?) ON CONFLIC
 DELETE FROM signin_pins WHERE entry_id = ? AND package = ?;
 
 -- name: StashOfApps :many
-SELECT id, apps, sites, passkeys FROM stash_entries WHERE EXISTS (SELECT 1 FROM json_each(stash_entries.apps) WHERE json_each.value LIKE CAST(sqlc.arg(copies) AS TEXT));
+SELECT id, apps, passkeys FROM stash_entries WHERE EXISTS (SELECT 1 FROM json_each(stash_entries.apps) WHERE json_each.value LIKE CAST(sqlc.arg(copies) AS TEXT));
 
 -- name: StashSetApps :exec
-UPDATE stash_entries SET apps = ?, updated_at = ?, version = version + 1 WHERE id = ?;
+UPDATE stash_entries SET apps = ?, unplaced = ?, updated_at = ?, version = version + 1 WHERE id = ?;
 
 -- name: StashCertsForget :exec
 DELETE FROM stash_app_certs WHERE target LIKE CAST(sqlc.arg(copies) AS TEXT);

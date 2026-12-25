@@ -1339,6 +1339,7 @@ type StashEntry struct {
 	DeletedAt   int64
 	JoinedInto  string
 	Gave        string
+	Unplaced    int64
 }
 
 type StashHistory struct {

@@ -8,7 +8,7 @@ Sign-ins agents ask for and never see (DECISIONS 138): the request, the owner's 
 2. `Answer` takes the first answer from anywhere and closes every copy in one transaction with the Stash write. What the owner types in the panel is good for one time (`once:<request>`) unless they choose to keep it (`Save`), on a card in a client too. `OnPhone` leaves the request open for at least 30 minutes while the owner signs in on the phone, and `SignedIn` ends it (`phone:<request>`, nothing to type, and `Fill` answers `ErrByOwner`, which tools and skills hear as `byOwner`). `api.go` is the panel's way (the owner's session only); `credentials_answer` is the card's.
 3. `Fill` types one field through the phone (`internal/app/signinphone.go`).
 
-`Key` (`key.go`) opens the one field of a secret slot for a header of a request the server makes (DECISIONS 291). `me` is refused; `KeyAccess` says when the owner is to be asked first, which the caller does (DECISIONS 306). It masks the value from then on.
+`Key` (`key.go`) opens the one field of a secret slot for a header of a request the server makes (DECISIONS 291). `me` is refused, and so is an entry that is not for the Android profile the run works in, also in a slot all profiles share (DECISIONS 356); `KeyAccess` says when the owner is to be asked first, which the caller does (DECISIONS 306). It masks the value from then on.
 
 A caller with nobody watching gives a code up to half a minute to arrive before the owner is asked, when the code is all that is missing.
 

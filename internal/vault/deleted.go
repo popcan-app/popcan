@@ -81,7 +81,7 @@ func (s *Service) Deleted(ctx context.Context) ([]StashDeleted, error) {
 		out = append(out, StashDeleted{
 			StashSummary: summaryOf(db.StashListRow{
 				ID: r.ID, Kind: r.Kind, Name: r.Name, Slug: r.Slug, Username: r.Username, Email: r.Email, Ref: r.Ref, Access: r.Access, HasPassword: r.HasPassword,
-				HasCode: r.HasCode, Passkeys: r.Passkeys, ByKind: r.ByKind, ByName: r.ByName, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+				HasCode: r.HasCode, Passkeys: r.Passkeys, ByKind: r.ByKind, ByName: r.ByName, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Unplaced: r.Unplaced,
 			}),
 			DeletedAt: r.DeletedAt, GoneAt: r.DeletedAt + int64(KeepDeleted/time.Second),
 		})
@@ -192,7 +192,7 @@ func (s *Service) RemovePasskey(ctx context.Context, id, passkey string, by Stas
 		}
 		if err := q.StashInsert(ctx, db.StashInsertParams{
 			ID: out, Kind: string(KindLogin), Name: textcap.Line(r.Name, 200), Slug: slug, Username: k.Username, Sealed: sealed, Meta: "{}", Access: r.Access, NoClients: r.NoClients,
-			Sites: jsonOf([]string{k.RpID}), Apps: "[]", Devices: "[]", ByKind: by.Kind, ByName: by.Name, CreatedAt: k.CreatedAt, UpdatedAt: now,
+			Sites: jsonOf([]string{k.RpID}), Apps: r.Apps, Unplaced: r.Unplaced, Devices: "[]", ByKind: by.Kind, ByName: by.Name, CreatedAt: k.CreatedAt, UpdatedAt: now,
 		}); err != nil {
 			return err
 		}

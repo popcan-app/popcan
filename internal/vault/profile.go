@@ -5,13 +5,11 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
 // ForgetProfile takes a removed profile, whose number the phone may use again, out of the logins, with its slots. The
-// logins stay. One with a site or a passkey that was for this profile alone becomes one for the main profile alone: without
-// an app it would be offered in every profile.
+// logins stay. One that was for this profile alone is used nowhere until the owner chooses an app for it.
 func (s *Service) ForgetProfile(ctx context.Context, user int) error {
 	if user <= 0 {
 		return nil
@@ -23,29 +21,21 @@ func (s *Service) ForgetProfile(ctx context.Context, user int) error {
 			return err
 		}
 		for _, r := range rows {
-			var gone []string
-			left := slices.DeleteFunc(listOf(r.Apps), func(a string) bool {
-				pkg, u, _, ok := loginApp(a)
-				if ok && u == user {
-					gone = append(gone, pkg)
-				}
+			had := listOf(r.Apps)
+			left := slices.DeleteFunc(slices.Clone(had), func(a string) bool {
+				_, u, _, ok := loginApp(a)
 				return ok && u == user
 			})
-			if len(gone) == 0 {
+			if len(left) == len(had) {
 				continue
 			}
 			if len(left) == 0 {
 				if err := q.StashEmptySlots(ctx, db.StashEmptySlotsParams{At: s.now().Unix(), ID: r.ID}); err != nil {
 					return err
 				}
-				if r.Passkeys > 0 || len(listOf(r.Sites)) > 0 {
-					for _, pkg := range gone {
-						left = append(left, deviceapi.FormatAppTarget(pkg, 0)+mainOnly)
-					}
-				}
 			}
 			keyed = keyed || r.Passkeys > 0
-			if err := q.StashSetApps(ctx, db.StashSetAppsParams{Apps: jsonOf(left), UpdatedAt: s.now().Unix(), ID: r.ID}); err != nil {
+			if err := q.StashSetApps(ctx, db.StashSetAppsParams{Apps: jsonOf(left), Unplaced: b2i(len(left) == 0), UpdatedAt: s.now().Unix(), ID: r.ID}); err != nil {
 				return err
 			}
 			if err := s.history(ctx, q, r.ID, StashActor{Kind: byOwner}, "edit", "An app went with its Android profile"); err != nil {

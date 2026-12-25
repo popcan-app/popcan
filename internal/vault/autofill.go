@@ -35,6 +35,8 @@ type AutofillRecord struct {
 	Apps      []AutofillAppBinding
 	Access    Access
 	NoClients bool
+	// Unplaced is a login that lost its last app: it is used nowhere until the owner chooses one.
+	Unplaced bool
 }
 
 // For says whether the login may be used in this app of an Android profile, 0 for the main one.
@@ -43,7 +45,7 @@ func (r AutofillRecord) For(pkg string, profile int) bool {
 	for _, a := range r.Apps {
 		apps = append(apps, a.Target)
 	}
-	return usableIn(apps, pkg, profile)
+	return bound{apps, r.Unplaced}.usable(pkg, profile)
 }
 
 // AutofillWant is what the form has fields for. When it names neither, everything the login has is given.
@@ -80,7 +82,7 @@ func (s *Service) AutofillRecords(ctx context.Context) ([]AutofillRecord, error)
 	}
 	out := make([]AutofillRecord, 0, len(rows))
 	for _, r := range rows {
-		rec := AutofillRecord{ID: r.ID, Label: r.Name, Username: cmp.Or(r.Username, r.Email), Access: Access(r.Access), NoClients: r.NoClients == 1, Sites: []string{}, Apps: []AutofillAppBinding{}}
+		rec := AutofillRecord{ID: r.ID, Label: r.Name, Username: cmp.Or(r.Username, r.Email), Access: Access(r.Access), NoClients: r.NoClients == 1, Unplaced: r.Unplaced == 1, Sites: []string{}, Apps: []AutofillAppBinding{}}
 		var sites []string
 		_ = json.Unmarshal([]byte(r.Sites), &sites)
 		rec.Sites = sites
@@ -110,7 +112,7 @@ func Open(a Access, noClients bool, by []StashActor) bool {
 }
 
 // AutofillReveal resolves the value of the picked entry for everyone who uses the phone right now, when the entry is open
-// to all of them, and records the fill in its history. The caller never sees the sealed data; only the value to fill is
+// to all of them and may be used at that place, and records the fill in its history. The caller never sees the sealed data; only the value to fill is
 // returned.
 func (s *Service) AutofillReveal(ctx context.Context, entryID string, want AutofillWant, at Place, by []StashActor) (AutofillSecret, error) {
 	r, err := s.get(ctx, entryID)
@@ -120,7 +122,7 @@ func (s *Service) AutofillReveal(ctx context.Context, entryID string, want Autof
 	if r.Kind != string(KindLogin) || r.Own == 1 {
 		return AutofillSecret{}, ErrInvalid
 	}
-	if !Open(Access(r.Access), r.NoClients == 1, by) {
+	if !Open(Access(r.Access), r.NoClients == 1, by) || !boundTo(r).usableAt(at.App) {
 		return AutofillSecret{}, ErrClosed
 	}
 	out := AutofillSecret{Username: cmp.Or(r.Username, r.Email)}

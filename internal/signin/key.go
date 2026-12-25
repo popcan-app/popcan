@@ -11,14 +11,14 @@ import (
 // ErrNoKey says that a slot is empty or closed to who asks.
 var ErrNoKey = errors.New("signin: the slot is empty or closed")
 
-// KeyAccess is what fills a slot and what stands in the way of a skill that uses it: the stricter of the entry's own choice
+// KeyAccess is what fills a slot for a run in an Android profile, and what stands in the way of a skill that uses it: the stricter of the entry's own choice
 // and the owner's answer about signing in.
-func (s *Service) KeyAccess(ctx context.Context, sl Slot) (vault.BoundLogin, agentpolicy.Level, error) {
+func (s *Service) KeyAccess(ctx context.Context, sl Slot, profile int) (vault.BoundLogin, agentpolicy.Level, error) {
 	b, ok, err := s.d.Stash.SlotEntry(ctx, sl.Key, sl.Profile)
 	switch {
 	case err != nil:
 		return b, agentpolicy.Refuse, ErrStorage
-	case !ok || sl.Profile != 0 && !b.In(sl.Profile):
+	case !ok || !b.In(profile):
 		return b, agentpolicy.Refuse, ErrNoKey
 	}
 	return b, agentpolicy.Strictest(s.level(ctx, Caller{Reader: "skills"}), levelOf(b)), nil
@@ -36,13 +36,13 @@ func levelOf(b vault.BoundLogin) agentpolicy.Level {
 
 // Key opens the one field of a slot for the server to put into a request of a skill. The caller never hands it on; it is
 // masked from then on. KeyAccess says first whether the owner has to be asked.
-func (s *Service) Key(ctx context.Context, sl Slot, field string) (string, error) {
+func (s *Service) Key(ctx context.Context, sl Slot, profile int, field string) (string, error) {
 	b, ok, err := s.d.Stash.SlotEntry(ctx, sl.Key, sl.Profile)
 	if err != nil {
 		return "", ErrStorage
 	}
 	fields := []string{field}
-	if !ok || sl.Profile != 0 && !b.In(sl.Profile) || b.Access == vault.AccessMe || !b.Covers(fields) {
+	if !ok || !b.In(profile) || b.Access == vault.AccessMe || !b.Covers(fields) {
 		return "", ErrNoKey
 	}
 	src := sourcesOf(b.ID, fields)[field]

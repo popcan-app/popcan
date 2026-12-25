@@ -225,7 +225,7 @@ func TestReferencesNeverReachTheDataFolder(t *testing.T) {
 		if _, err := s.OTP(ctx, e.ID); !errors.Is(err, ErrUnresolved) {
 			t.Errorf("code of %s: %v", p, err)
 		}
-		if _, err := s.OTPBySlug(ctx, e.Slug, you); !errors.Is(err, ErrUnresolved) {
+		if _, err := s.OTPBySlug(ctx, e.Slug, 0, you); !errors.Is(err, ErrUnresolved) {
 			t.Errorf("resolved %s: %v", p, err)
 		}
 		if _, err := s.AutofillReveal(ctx, e.ID, AutofillWant{}, Place{}, []StashActor{you}); err == nil {

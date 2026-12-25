@@ -21003,6 +21003,10 @@
           "slug": {
             "type": "string"
           },
+          "unplaced": {
+            "description": "It lost its last app or profile: nothing uses it until the owner chooses an app for it again",
+            "type": "boolean"
+          },
           "updatedAt": {
             "format": "int64",
             "type": "integer"
@@ -21263,6 +21267,10 @@
           "snippet": {
             "description": "The line for skills, only for a login with one-time codes",
             "type": "string"
+          },
+          "unplaced": {
+            "description": "It lost its last app or profile: nothing uses it until the owner chooses an app for it again",
+            "type": "boolean"
           },
           "updatedAt": {
             "format": "int64",
@@ -21858,6 +21866,10 @@
           "slug": {
             "type": "string"
           },
+          "unplaced": {
+            "description": "It lost its last app or profile: nothing uses it until the owner chooses an app for it again",
+            "type": "boolean"
+          },
           "updatedAt": {
             "format": "int64",
             "type": "integer"
@@ -22034,6 +22046,10 @@
           },
           "slug": {
             "type": "string"
+          },
+          "unplaced": {
+            "description": "It lost its last app or profile: nothing uses it until the owner chooses an app for it again",
+            "type": "boolean"
           },
           "updatedAt": {
             "format": "int64",

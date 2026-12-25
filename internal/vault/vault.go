@@ -109,6 +109,7 @@ type StashSummary struct {
 	Code      bool       `json:"code" doc:"A login that makes one-time codes"`
 	Passkeys  int        `json:"passkeys" doc:"How many passkeys the login has"`
 	IsRef     bool       `json:"isRef"`
+	Unplaced  bool       `json:"unplaced,omitempty" doc:"It lost its last app or profile: nothing uses it until the owner chooses an app for it again"`
 	By        StashActor `json:"by"`
 	UpdatedAt int64      `json:"updatedAt"`
 }
@@ -216,12 +217,6 @@ func (in StashInput) setSeed(sec *secret, by StashActor) error {
 		sec.Seed = *in.Seed
 	}
 	return nil
-}
-
-// InProfile says whether the login with this slug may be used in an Android profile.
-func (s *Service) InProfile(ctx context.Context, slug string, profile int) (bool, error) {
-	r, err := s.codeAt(ctx, slug)
-	return err == nil && offeredIn(profilesOf(listOf(r.Apps)), profile), err
 }
 
 const byOwner, byClient = "you", "mcp"
@@ -612,7 +607,7 @@ func (s *Service) history(ctx context.Context, q *db.Queries, id string, by Stas
 func summaryOf(r db.StashListRow) StashSummary {
 	return StashSummary{
 		ID: r.ID, Kind: Kind(r.Kind), Name: r.Name, Slug: r.Slug, Username: r.Username, Email: r.Email, Access: Access(r.Access),
-		Password: r.HasPassword == 1, Code: r.HasCode == 1, Passkeys: int(r.Passkeys), IsRef: r.Ref != "",
+		Password: r.HasPassword == 1, Code: r.HasCode == 1, Passkeys: int(r.Passkeys), IsRef: r.Ref != "", Unplaced: r.Unplaced == 1,
 		By: StashActor{Kind: r.ByKind, Name: r.ByName}, UpdatedAt: r.UpdatedAt,
 	}
 }
@@ -850,8 +845,12 @@ func (s *Service) Update(ctx context.Context, id string, in StashInput, by Stash
 		if err != nil {
 			return err
 		}
-		sites, bound := jsonOf(cleanList(in.Sites, maxBindings)), jsonOf(apps)
+		places := cleanList(in.Sites, maxBindings)
+		sites, bound, unplaced := jsonOf(places), jsonOf(apps), b2i(boundTo(r).unplacedBy(apps, places))
 		if by.Kind != byOwner && !by.made(r) && (slug != r.Slug || ref != r.Ref || sec.SeedRef != oldSeedRef || string(access) != r.Access || sites != r.Sites || bound != r.Apps || !sameRules(meta, r)) {
+			return ErrOwner
+		}
+		if by.Kind != byOwner && unplaced < r.Unplaced {
 			return ErrOwner
 		}
 		madeBy := StashActor{Kind: r.ByKind, Name: r.ByName}
@@ -865,7 +864,7 @@ func (s *Service) Update(ctx context.Context, id string, in StashInput, by Stash
 		}
 		if err := q.StashUpdate(ctx, db.StashUpdateParams{
 			Name: name, Slug: slug, Username: textcap.Line(in.Username, 300), Email: textcap.Line(in.Email, 300), Note: textcap.Clean(in.Note, 2000), Sealed: sealed, Ref: ref,
-			Meta: meta, Access: string(access), HasPassword: b2i(r.Kind == string(KindLogin) && sec.hasValue(ref)), HasCode: b2i(sec.hasSeed()), Sites: sites, Apps: bound,
+			Meta: meta, Access: string(access), HasPassword: b2i(r.Kind == string(KindLogin) && sec.hasValue(ref)), HasCode: b2i(sec.hasSeed()), Sites: sites, Apps: bound, Unplaced: unplaced,
 			Devices: "[]", ByKind: madeBy.Kind, ByName: madeBy.Name, UpdatedAt: s.now().Unix(), ID: id,
 		}); err != nil {
 			return err
@@ -981,16 +980,25 @@ func (s *Service) codeOf(r db.StashEntry) (StashOTP, error) {
 	return StashOTP{Code: code, IssuedAt: issued.Unix(), Period: totp.Period}, nil
 }
 
-// OTPBySlug is the current code of a login for a skill that may use only its code. Nothing else of the login leaves, and
-// the read is recorded in its history.
-// CodeAccess is who may use the code a slug stands for, and the name of its login.
-func (s *Service) CodeAccess(ctx context.Context, slug string) (access Access, name string, err error) {
+// codeIn is the login whose code a slug stands for, when it may be used in an Android profile.
+func (s *Service) codeIn(ctx context.Context, slug string, profile int) (db.StashEntry, error) {
 	r, err := s.codeAt(ctx, slug)
+	if err == nil && !boundTo(r).in(profile) {
+		return db.StashEntry{}, ErrClosed
+	}
+	return r, err
+}
+
+// CodeAccess is who may use the code a slug stands for in an Android profile, and the name of its login.
+func (s *Service) CodeAccess(ctx context.Context, slug string, profile int) (access Access, name string, err error) {
+	r, err := s.codeIn(ctx, slug, profile)
 	return Access(r.Access), r.Name, err
 }
 
-func (s *Service) OTPBySlug(ctx context.Context, slug string, by StashActor) (StashOTP, error) {
-	r, err := s.codeAt(ctx, slug)
+// OTPBySlug is the current code of a login for a skill that works in an Android profile and may use only its code. Nothing
+// else of the login leaves, and the read is recorded in its history.
+func (s *Service) OTPBySlug(ctx context.Context, slug string, profile int, by StashActor) (StashOTP, error) {
+	r, err := s.codeIn(ctx, slug, profile)
 	if err != nil {
 		return StashOTP{}, err
 	}
@@ -1153,7 +1161,7 @@ func (s *Service) Duplicate(ctx context.Context, id string, by StashActor) (Stas
 		now := s.now().Unix()
 		if err := q.StashInsert(ctx, db.StashInsertParams{
 			ID: newID, Kind: r.Kind, Name: textcap.Line(r.Name+" copy", 200), Slug: slug, Username: r.Username, Email: r.Email, Note: r.Note,
-			Sealed: sealed, Ref: r.Ref, Meta: r.Meta, Access: r.Access, NoClients: r.NoClients, HasPassword: r.HasPassword, HasCode: r.HasCode, Sites: r.Sites, Apps: r.Apps, Devices: "[]",
+			Sealed: sealed, Ref: r.Ref, Meta: r.Meta, Access: r.Access, NoClients: r.NoClients, HasPassword: r.HasPassword, HasCode: r.HasCode, Sites: r.Sites, Apps: r.Apps, Unplaced: r.Unplaced, Devices: "[]",
 			ByKind: by.Kind, ByName: by.Name, CreatedAt: now, UpdatedAt: now,
 		}); err != nil {
 			return err

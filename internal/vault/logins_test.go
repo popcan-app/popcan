@@ -66,7 +66,7 @@ func TestACodeIsAllASkillWithTheCodeGets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	o, err := s.OTPBySlug(ctx, e.Slug, skill)
+	o, err := s.OTPBySlug(ctx, e.Slug, 0, skill)
 	if err != nil || o.Code != "081804" {
 		t.Fatalf("%+v %v", o, err)
 	}
@@ -76,14 +76,14 @@ func TestACodeIsAllASkillWithTheCodeGets(t *testing.T) {
 	if _, err := s.Update(ctx, e.ID, StashInput{Name: "Shop", Access: AccessMe}, you); err != nil {
 		t.Fatal(err)
 	}
-	if o, err := s.OTPBySlug(ctx, e.Slug, skill); !errors.Is(err, ErrClosed) || o.Code != "" {
+	if o, err := s.OTPBySlug(ctx, e.Slug, 0, skill); !errors.Is(err, ErrClosed) || o.Code != "" {
 		t.Fatalf("a login for the owner alone: %v", err)
 	}
 	plain, err := s.Create(ctx, StashInput{Kind: KindLogin, Name: "Plain", Value: new("pw-secret")}, you)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if o, err := s.OTPBySlug(ctx, plain.Slug, skill); !errors.Is(err, ErrInvalid) || o.Code != "" {
+	if o, err := s.OTPBySlug(ctx, plain.Slug, 0, skill); !errors.Is(err, ErrInvalid) || o.Code != "" {
 		t.Fatalf("a login without a code: %v", err)
 	}
 }
@@ -163,7 +163,7 @@ func TestEntriesOfPopcanStayOut(t *testing.T) {
 	if r, err := svc.AutofillRecords(t.Context()); err != nil || len(r) != 0 {
 		t.Fatalf("offered to autofill: %+v %v", r, err)
 	}
-	if _, err := svc.OTPBySlug(t.Context(), own.Slug, StashActor{Kind: "skill"}); !errors.Is(err, ErrNotFound) {
+	if _, err := svc.OTPBySlug(t.Context(), own.Slug, 0, StashActor{Kind: "skill"}); !errors.Is(err, ErrNotFound) {
 		t.Fatal(err)
 	}
 	if v, err := svc.ReadFor(t.Context(), own.ID, "mail"); err != nil || v != "pw-secret" {

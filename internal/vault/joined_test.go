@@ -79,7 +79,7 @@ func TestJoinAndTakeOut(t *testing.T) {
 			t.Errorf("%s of a joined login: %v", name, err)
 		}
 	}
-	if c, err := s.OTPBySlug(ctx, "shop-code", skill); err != nil || c.Code != "081804" {
+	if c, err := s.OTPBySlug(ctx, "shop-code", 0, skill); err != nil || c.Code != "081804" {
 		t.Fatalf("the skill that may use the code: %+v %v", c, err)
 	}
 	if err := sign(t, s, "shop.example"); err != nil {
@@ -135,7 +135,7 @@ func TestDifferentPasswordsAreTheOwnersChoice(t *testing.T) {
 	if v, _ := s.PartToHide(ctx, b.ID, PartPassword); v != "second-secret" {
 		t.Fatal("a value typed lately is not known any more")
 	}
-	if _, err := s.OTPBySlug(ctx, "b", skill); err == nil {
+	if _, err := s.OTPBySlug(ctx, "b", 0, skill); err == nil {
 		t.Fatal("a slug that never had a code got one by a join")
 	}
 	if _, err := s.TakeOut(ctx, a.ID, b.ID, you); err != nil {
@@ -246,7 +246,7 @@ func TestRecentlyDeleted(t *testing.T) {
 	}
 	for name, err := range map[string]error{
 		"sign":  sign(t, s, "shop.example"),
-		"code":  func() error { _, err := s.OTPBySlug(ctx, "shop", skill); return err }(),
+		"code":  func() error { _, err := s.OTPBySlug(ctx, "shop", 0, skill); return err }(),
 		"value": func() error { _, err := s.Resolve(ctx, "shop", skill); return err }(),
 		"part":  func() error { _, err := s.Part(ctx, e.ID, PartPassword); return err }(),
 		"fill": func() error {

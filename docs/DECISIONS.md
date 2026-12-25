@@ -3971,3 +3971,16 @@ These details were decided by the agent and may be revisited.
 - **The sentence the owner agrees to about Stash is the same text** in the setup and in Stash.
 - **A notice about a waiting version of a shared page** has a button that opens the version.
 - **Not verified**: the panel in a browser, on a phone and with a screen reader.
+
+## 356. A login serves only its own profiles, and none once it lost them (2026-12-25, amends 150, 320, 352)
+
+These details were decided by the agent and may be revisited.
+
+- **The main profile is a profile like any other.** A login bound to other profiles alone gives a run in the main profile no one-time code, and no key from a slot, also from a slot all profiles share. The profile is that of the run, and it is checked again after the owner was asked. Autofill checks the place again when it fills.
+- **A login that lost its last app waits for the owner.** When its profile is removed, or an edit takes off the last app, no skill, agent, autofill, sign-in, slot or passkey uses it in any profile until the owner chooses an app for it again, with or without a profile. It is `unplaced` in `stash-list` and `stash-get`. The owner sees, copies and reveals everything as before. This takes the place of binding it to the main profile (352), because the owner never chose that profile. Rejected: holding back the codes alone, because the password and the passkeys of the same login would still go to a profile it was not for.
+- **An edit makes a login wait only when nothing says where it belongs**: it was for certain profiles alone, or no site is left either. A login for an app in every profile that keeps its site goes on everywhere. A login saved without any app is for every profile, as before.
+- **Only the owner gives such a login a place again**, also when a client made it.
+- **What comes out of a login keeps to its profiles.** A copy waits like its original, and a passkey taken off a login and brought back has the apps of that login. Logins of different profiles are not joined by themselves; the owner may join them. A login taken apart waits unless it still has an app or was for every profile before it was joined.
+- **The address of a login of another profile is not shown to agents and skills by `mail_address`**, since codes are mailed to it. They are told that there is a login, as for one the owner keeps.
+- **The CSV export does not say that a login waits**, so an import of it is a login for every profile that asks the owner every time.
+- **Not verified**: a real phone.

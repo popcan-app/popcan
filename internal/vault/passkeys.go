@@ -85,7 +85,7 @@ var ctap2 = sync.OnceValue(func() cbor.EncMode {
 	return em
 })
 
-// Passkeys lists the credentials the server holds, as metadata for passkeys.sync; it carries no private key.
+// Passkeys lists the credentials that may be used somewhere, as metadata for passkeys.sync; it carries no private key.
 func (s *Service) Passkeys(ctx context.Context) ([]deviceapi.Passkey, error) {
 	rows, err := s.passkeysAt(ctx, "")
 	if err != nil {
@@ -93,6 +93,9 @@ func (s *Service) Passkeys(ctx context.Context) ([]deviceapi.Passkey, error) {
 	}
 	out := make([]deviceapi.Passkey, 0, len(rows))
 	for _, r := range rows {
+		if slices.Contains(r.users, noProfile) {
+			continue
+		}
 		out = append(out, deviceapi.Passkey{
 			ID: r.key.CredentialID, RPID: r.key.RPID, UserName: r.key.UserName,
 			UserDisplayName: r.key.UserDisplayName, UserHandle: r.key.UserHandle, LastUsed: r.row.LastUsed, Users: r.users,
@@ -104,13 +107,15 @@ func (s *Service) Passkeys(ctx context.Context) ([]deviceapi.Passkey, error) {
 type storedPasskey struct {
 	row db.StashPasskey
 	key passkeyData
-	// users are the profiles the login belongs to, none for a login that belongs to all.
+	// users are the profiles the login belongs to, none for a login that belongs to all and noProfile for one without any.
 	users []int
 }
 
 func (p storedPasskey) in(user int) bool { return offeredIn(p.users, user) }
 
-func offeredIn(users []int, user int) bool { return len(users) == 0 || slices.Contains(users, user) }
+func offeredIn(users []int, user int) bool {
+	return len(users) == 0 || user != noProfile && slices.Contains(users, user)
+}
 
 // covers says whether a passkey for these profiles is offered wherever one for the others is.
 func covers(users, others []int) bool {
@@ -155,7 +160,7 @@ func (s *Service) passkeysAt(ctx context.Context, rpID string) ([]storedPasskey,
 		if err != nil || json.Unmarshal(b, &p) != nil || p.CredentialID != r.ID || p.RPID != r.RpID {
 			continue
 		}
-		out = append(out, storedPasskey{row: r, key: p, users: profilesOf(listOf(x.Apps))})
+		out = append(out, storedPasskey{row: r, key: p, users: bound{listOf(x.Apps), x.Unplaced == 1}.profiles()})
 	}
 	return out, nil
 }
@@ -229,7 +234,7 @@ func (s *Service) CreatePasskey(ctx context.Context, in deviceapi.PasskeyCreate,
 			if err != nil {
 				return err
 			}
-			if users = profilesOf(listOf(r.Apps)); !offeredIn(users, in.AndroidUser) {
+			if users = boundTo(r).profiles(); !offeredIn(users, in.AndroidUser) {
 				return ErrNotFound
 			}
 		}

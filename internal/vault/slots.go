@@ -292,7 +292,7 @@ func (s *Service) LinkSlot(ctx context.Context, key string, profile int, entry s
 			return ErrInvalid
 		case e.Access == string(AccessMe):
 			return ErrClosed
-		case profile != 0 && !(BoundLogin{apps: listOf(e.Apps)}).In(profile):
+		case e.Unplaced == 1 || profile != 0 && !boundTo(e).in(profile):
 			return ErrInvalid
 		}
 	}

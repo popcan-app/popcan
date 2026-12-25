@@ -1,7 +1,6 @@
 package vault
 
 import (
-	"slices"
 	"testing"
 
 	"github.com/popcan-app/popcan/internal/declare"
@@ -52,7 +51,7 @@ func TestARemovedProfileLeavesTheLogins(t *testing.T) {
 	if err := s.ForgetProfile(ctx, 10); err != nil {
 		t.Fatal(err)
 	}
-	for id, want := range map[string]string{alone.ID: `[]`, both.ID: `["com.example.shop"]`, other.ID: `["com.example.shop@110"]`, binned.ID: `[]`, keyed.ID: `["com.example.keys@0"]`, sited.ID: `["com.example.site@0"]`} {
+	for id, want := range map[string]string{alone.ID: `[]`, both.ID: `["com.example.shop"]`, other.ID: `["com.example.shop@110"]`, binned.ID: `[]`, keyed.ID: `[]`, sited.ID: `[]`} {
 		if r, err := s.any(ctx, s.st.Q, id); err != nil || r.Apps != want {
 			t.Errorf("%s: %s %v, want %s", r.Name, r.Apps, err, want)
 		}
@@ -63,7 +62,7 @@ func TestARemovedProfileLeavesTheLogins(t *testing.T) {
 	if b, err := s.Bound(ctx, "com.example.shop@10", ""); err != nil || len(b) != 0 {
 		t.Errorf("the new profile gets %+v %v", b, err)
 	}
-	if keys, err := s.Passkeys(ctx); err != nil || len(keys) != 1 || !slices.Equal(keys[0].Users, []int{0}) || synced != 1 {
+	if keys, err := s.Passkeys(ctx); err != nil || len(keys) != 0 || synced != 1 {
 		t.Errorf("%+v %v, synced %d", keys, err, synced)
 	}
 	if slots, err := s.Slots(ctx); err != nil || len(slots) != 1 || slots[0].Profile != 0 || slots[0].Entry != nil {

@@ -25,7 +25,7 @@ type OpenedKey struct {
 	Hide  func(string) string
 }
 
-// Keys opens the value of an approved slot. The script never gets it.
+// Keys opens the value of an approved slot for a run in an Android profile. The script never gets it.
 type Keys func(ctx context.Context, slug string, slot declare.DeclaredSlot, profile int) (OpenedKey, error)
 
 type keyAsk struct {
@@ -83,9 +83,6 @@ func (s *Service) keysOf(slug string, profile int, draft bool) putKey {
 		}
 		if s.deps.Keys == nil {
 			return OpenedKey{}, askErr("keys from Stash are not available here")
-		}
-		if !sl.PerProfile {
-			profile = 0
 		}
 		// The owner's answer covers the run, so a run opens a key once.
 		mu.Lock()

@@ -24,8 +24,8 @@ func TestASlotOfAProfileTakesNoLoginOfAnother(t *testing.T) {
 		if _, ok, err := s.SlotEntry(ctx, "shop", profile); err != nil || ok != want {
 			t.Errorf("profile %d: filled %v %v", profile, ok, err)
 		}
-		if in, err := s.InProfile(ctx, main.Slug, profile); err != nil || in != want {
-			t.Errorf("profile %d: codes %v %v", profile, in, err)
+		if o, err := s.OTPBySlug(ctx, main.Slug, profile, StashActor{Kind: "skill"}); (o.Code != "") != want || !want && !errors.Is(err, ErrClosed) {
+			t.Errorf("profile %d: %v", profile, err)
 		}
 	}
 	if err := s.LinkSlot(ctx, "shop", 10, main.ID); !errors.Is(err, ErrInvalid) {

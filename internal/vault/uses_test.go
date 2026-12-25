@@ -37,7 +37,7 @@ func TestTheHistorySaysWhatWasUsedAndWhere(t *testing.T) {
 		used string
 		at   Place
 	}{
-		{func() error { _, err := s.OTPBySlug(ctx, "railgo", skill); return err }, PartCode, Place{}},
+		{func() error { _, err := s.OTPBySlug(ctx, "railgo", 0, skill); return err }, PartCode, Place{}},
 		{func() error { _, err := s.Resolve(ctx, "railgo", skill); return err }, PartPassword, Place{}},
 		{func() error { s.Typed(ctx, e.ID, PartLogin, rail, skill); return nil }, PartLogin, rail},
 		{func() error { s.Typed(ctx, e.ID, "card number", Place{Site: "rail.example"}, skill); return nil }, "field", Place{Site: "rail.example"}},

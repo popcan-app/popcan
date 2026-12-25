@@ -113,7 +113,7 @@ func (q *Queries) StashApart(ctx context.Context) ([]StashApart, error) {
 }
 
 const stashBySlug = `-- name: StashBySlug :one
-SELECT id, kind, name, slug, username, note, sealed, ref, meta, sites, apps, devices, by_kind, by_name, created_at, updated_at, version, email, access, has_password, has_code, passkeys, own, no_clients, deleted_at, joined_into, gave FROM stash_entries WHERE slug = ?
+SELECT id, kind, name, slug, username, note, sealed, ref, meta, sites, apps, devices, by_kind, by_name, created_at, updated_at, version, email, access, has_password, has_code, passkeys, own, no_clients, deleted_at, joined_into, gave, unplaced FROM stash_entries WHERE slug = ?
 `
 
 func (q *Queries) StashBySlug(ctx context.Context, slug string) (StashEntry, error) {
@@ -147,6 +147,7 @@ func (q *Queries) StashBySlug(ctx context.Context, slug string) (StashEntry, err
 		&i.DeletedAt,
 		&i.JoinedInto,
 		&i.Gave,
+		&i.Unplaced,
 	)
 	return i, err
 }
@@ -264,7 +265,7 @@ func (q *Queries) StashDelete(ctx context.Context, id string) (int64, error) {
 }
 
 const stashDeleted = `-- name: StashDeleted :many
-SELECT id, kind, name, slug, username, email, ref, access, has_password, has_code, by_kind, by_name, created_at, updated_at, passkeys, deleted_at
+SELECT id, kind, name, slug, username, email, ref, access, has_password, has_code, by_kind, by_name, created_at, updated_at, passkeys, unplaced, deleted_at
 FROM stash_entries WHERE own = 0 AND deleted_at > 0 AND joined_into = '' ORDER BY deleted_at DESC, id LIMIT ?
 `
 
@@ -284,6 +285,7 @@ type StashDeletedRow struct {
 	CreatedAt   int64
 	UpdatedAt   int64
 	Passkeys    int64
+	Unplaced    int64
 	DeletedAt   int64
 }
 
@@ -312,6 +314,7 @@ func (q *Queries) StashDeleted(ctx context.Context, limit int64) ([]StashDeleted
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Passkeys,
+			&i.Unplaced,
 			&i.DeletedAt,
 		); err != nil {
 			return nil, err
@@ -379,7 +382,7 @@ func (q *Queries) StashEmptySlots(ctx context.Context, arg StashEmptySlotsParams
 }
 
 const stashGet = `-- name: StashGet :one
-SELECT id, kind, name, slug, username, note, sealed, ref, meta, sites, apps, devices, by_kind, by_name, created_at, updated_at, version, email, access, has_password, has_code, passkeys, own, no_clients, deleted_at, joined_into, gave FROM stash_entries WHERE id = ?
+SELECT id, kind, name, slug, username, note, sealed, ref, meta, sites, apps, devices, by_kind, by_name, created_at, updated_at, version, email, access, has_password, has_code, passkeys, own, no_clients, deleted_at, joined_into, gave, unplaced FROM stash_entries WHERE id = ?
 `
 
 func (q *Queries) StashGet(ctx context.Context, id string) (StashEntry, error) {
@@ -413,6 +416,7 @@ func (q *Queries) StashGet(ctx context.Context, id string) (StashEntry, error) {
 		&i.DeletedAt,
 		&i.JoinedInto,
 		&i.Gave,
+		&i.Unplaced,
 	)
 	return i, err
 }
@@ -491,8 +495,8 @@ func (q *Queries) StashHistoryCount(ctx context.Context, entryID string) (int64,
 }
 
 const stashInsert = `-- name: StashInsert :exec
-INSERT INTO stash_entries (id, kind, name, slug, username, email, note, sealed, ref, meta, access, sites, apps, devices, has_password, has_code, own, no_clients, by_kind, by_name, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO stash_entries (id, kind, name, slug, username, email, note, sealed, ref, meta, access, sites, apps, devices, has_password, has_code, own, no_clients, unplaced, by_kind, by_name, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type StashInsertParams struct {
@@ -514,6 +518,7 @@ type StashInsertParams struct {
 	HasCode     int64
 	Own         int64
 	NoClients   int64
+	Unplaced    int64
 	ByKind      string
 	ByName      string
 	CreatedAt   int64
@@ -540,6 +545,7 @@ func (q *Queries) StashInsert(ctx context.Context, arg StashInsertParams) error 
 		arg.HasCode,
 		arg.Own,
 		arg.NoClients,
+		arg.Unplaced,
 		arg.ByKind,
 		arg.ByName,
 		arg.CreatedAt,
@@ -603,7 +609,7 @@ func (q *Queries) StashLastUse(ctx context.Context, entryID string) (StashHistor
 }
 
 const stashList = `-- name: StashList :many
-SELECT id, kind, name, slug, username, email, ref, access, has_password, has_code, by_kind, by_name, created_at, updated_at, passkeys
+SELECT id, kind, name, slug, username, email, ref, access, has_password, has_code, by_kind, by_name, created_at, updated_at, passkeys, unplaced
 FROM stash_entries
 WHERE own = 0 AND deleted_at = 0 AND joined_into = ''
   AND (CAST(?1 AS TEXT) = '' OR ?1 = 'password' AND has_password = 1 OR ?1 = 'code' AND has_code = 1
@@ -642,6 +648,7 @@ type StashListRow struct {
 	CreatedAt   int64
 	UpdatedAt   int64
 	Passkeys    int64
+	Unplaced    int64
 }
 
 func (q *Queries) StashList(ctx context.Context, arg StashListParams) ([]StashListRow, error) {
@@ -677,6 +684,7 @@ func (q *Queries) StashList(ctx context.Context, arg StashListParams) ([]StashLi
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Passkeys,
+			&i.Unplaced,
 		); err != nil {
 			return nil, err
 		}
@@ -703,7 +711,7 @@ func (q *Queries) StashListed(ctx context.Context) (int64, error) {
 }
 
 const stashLogins = `-- name: StashLogins :many
-SELECT id, kind, name, slug, username, note, sealed, ref, meta, sites, apps, devices, by_kind, by_name, created_at, updated_at, version, email, access, has_password, has_code, passkeys, own, no_clients, deleted_at, joined_into, gave FROM stash_entries WHERE kind = 'login' AND own = 0 AND deleted_at = 0 AND joined_into = '' ORDER BY id
+SELECT id, kind, name, slug, username, note, sealed, ref, meta, sites, apps, devices, by_kind, by_name, created_at, updated_at, version, email, access, has_password, has_code, passkeys, own, no_clients, deleted_at, joined_into, gave, unplaced FROM stash_entries WHERE kind = 'login' AND own = 0 AND deleted_at = 0 AND joined_into = '' ORDER BY id
 `
 
 func (q *Queries) StashLogins(ctx context.Context) ([]StashEntry, error) {
@@ -743,6 +751,7 @@ func (q *Queries) StashLogins(ctx context.Context) ([]StashEntry, error) {
 			&i.DeletedAt,
 			&i.JoinedInto,
 			&i.Gave,
+			&i.Unplaced,
 		); err != nil {
 			return nil, err
 		}
@@ -758,13 +767,12 @@ func (q *Queries) StashLogins(ctx context.Context) ([]StashEntry, error) {
 }
 
 const stashOfApps = `-- name: StashOfApps :many
-SELECT id, apps, sites, passkeys FROM stash_entries WHERE EXISTS (SELECT 1 FROM json_each(stash_entries.apps) WHERE json_each.value LIKE CAST(?1 AS TEXT))
+SELECT id, apps, passkeys FROM stash_entries WHERE EXISTS (SELECT 1 FROM json_each(stash_entries.apps) WHERE json_each.value LIKE CAST(?1 AS TEXT))
 `
 
 type StashOfAppsRow struct {
 	ID       string
 	Apps     string
-	Sites    string
 	Passkeys int64
 }
 
@@ -777,12 +785,7 @@ func (q *Queries) StashOfApps(ctx context.Context, copies string) ([]StashOfApps
 	items := []StashOfAppsRow{}
 	for rows.Next() {
 		var i StashOfAppsRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.Apps,
-			&i.Sites,
-			&i.Passkeys,
-		); err != nil {
+		if err := rows.Scan(&i.ID, &i.Apps, &i.Passkeys); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -932,7 +935,7 @@ func (q *Queries) StashPasskeyDelete(ctx context.Context, arg StashPasskeyDelete
 }
 
 const stashPasskeyList = `-- name: StashPasskeyList :many
-SELECT p.id, p.entry_id, p.rp_id, p.username, p.sealed, p.mark, p.created_at, p.last_used, e.apps FROM stash_passkeys p JOIN stash_entries e ON e.id = p.entry_id
+SELECT p.id, p.entry_id, p.rp_id, p.username, p.sealed, p.mark, p.created_at, p.last_used, e.apps, e.unplaced FROM stash_passkeys p JOIN stash_entries e ON e.id = p.entry_id
 WHERE e.deleted_at = 0 AND e.joined_into = '' AND (CAST(?1 AS TEXT) = '' OR p.rp_id = ?1) ORDER BY p.created_at DESC, p.id LIMIT ?2
 `
 
@@ -944,6 +947,7 @@ type StashPasskeyListParams struct {
 type StashPasskeyListRow struct {
 	StashPasskey StashPasskey
 	Apps         string
+	Unplaced     int64
 }
 
 func (q *Queries) StashPasskeyList(ctx context.Context, arg StashPasskeyListParams) ([]StashPasskeyListRow, error) {
@@ -965,6 +969,7 @@ func (q *Queries) StashPasskeyList(ctx context.Context, arg StashPasskeyListPara
 			&i.StashPasskey.CreatedAt,
 			&i.StashPasskey.LastUsed,
 			&i.Apps,
+			&i.Unplaced,
 		); err != nil {
 			return nil, err
 		}
@@ -1166,17 +1171,23 @@ func (q *Queries) StashSetApart(ctx context.Context, arg StashSetApartParams) er
 }
 
 const stashSetApps = `-- name: StashSetApps :exec
-UPDATE stash_entries SET apps = ?, updated_at = ?, version = version + 1 WHERE id = ?
+UPDATE stash_entries SET apps = ?, unplaced = ?, updated_at = ?, version = version + 1 WHERE id = ?
 `
 
 type StashSetAppsParams struct {
 	Apps      string
+	Unplaced  int64
 	UpdatedAt int64
 	ID        string
 }
 
 func (q *Queries) StashSetApps(ctx context.Context, arg StashSetAppsParams) error {
-	_, err := q.db.ExecContext(ctx, stashSetApps, arg.Apps, arg.UpdatedAt, arg.ID)
+	_, err := q.db.ExecContext(ctx, stashSetApps,
+		arg.Apps,
+		arg.Unplaced,
+		arg.UpdatedAt,
+		arg.ID,
+	)
 	return err
 }
 
@@ -1314,7 +1325,7 @@ func (q *Queries) StashUnsetApart(ctx context.Context, arg StashUnsetApartParams
 }
 
 const stashUpdate = `-- name: StashUpdate :exec
-UPDATE stash_entries SET name = ?, slug = ?, username = ?, email = ?, note = ?, sealed = ?, ref = ?, meta = ?, access = ?, sites = ?, apps = ?, devices = ?, has_password = ?, has_code = ?, by_kind = ?, by_name = ?, updated_at = ?, version = version + 1
+UPDATE stash_entries SET name = ?, slug = ?, username = ?, email = ?, note = ?, sealed = ?, ref = ?, meta = ?, access = ?, sites = ?, apps = ?, unplaced = ?, devices = ?, has_password = ?, has_code = ?, by_kind = ?, by_name = ?, updated_at = ?, version = version + 1
 WHERE id = ?
 `
 
@@ -1330,6 +1341,7 @@ type StashUpdateParams struct {
 	Access      string
 	Sites       string
 	Apps        string
+	Unplaced    int64
 	Devices     string
 	HasPassword int64
 	HasCode     int64
@@ -1352,6 +1364,7 @@ func (q *Queries) StashUpdate(ctx context.Context, arg StashUpdateParams) error 
 		arg.Access,
 		arg.Sites,
 		arg.Apps,
+		arg.Unplaced,
 		arg.Devices,
 		arg.HasPassword,
 		arg.HasCode,

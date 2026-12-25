@@ -55,12 +55,16 @@ func (a *App) keepServices(ctx context.Context) {
 }
 
 func (a *App) skillKey(ctx context.Context, slug string, sl declare.DeclaredSlot, profile int) (skills.OpenedKey, error) {
-	made, err := a.Surfaces.Stash.EnsureSlot(ctx, sl, profile, slug)
+	at := profile
+	if !sl.PerProfile {
+		at = 0
+	}
+	made, err := a.Surfaces.Stash.EnsureSlot(ctx, sl, at, slug)
 	if err != nil {
 		return skills.OpenedKey{}, scriptErr("Stash did not answer for the slot " + sl.Key)
 	}
-	at := signin.Slot{Key: made.Key, Profile: made.Profile}
-	entry, level, err := a.Surfaces.SignIn.KeyAccess(ctx, at)
+	from := signin.Slot{Key: made.Key, Profile: made.Profile}
+	entry, level, err := a.Surfaces.SignIn.KeyAccess(ctx, from, profile)
 	switch {
 	case errors.Is(err, signin.ErrNoKey):
 		return skills.OpenedKey{}, skills.ErrNoKeyValue
@@ -73,7 +77,7 @@ func (a *App) skillKey(ctx context.Context, slug string, sl declare.DeclaredSlot
 			return skills.OpenedKey{}, err
 		}
 	}
-	v, err := a.Surfaces.SignIn.Key(ctx, at, sl.Fields[0])
+	v, err := a.Surfaces.SignIn.Key(ctx, from, profile, sl.Fields[0])
 	switch {
 	case errors.Is(err, signin.ErrNoKey):
 		return skills.OpenedKey{}, skills.ErrNoKeyValue

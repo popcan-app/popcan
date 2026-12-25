@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/popcan-app/popcan/internal/declare"
-	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/textcap"
 )
@@ -25,34 +24,14 @@ type BoundLogin struct {
 	Fields      []string
 	Access      Access
 	NoClients   bool
-	apps        []string
+	bound       bound
 }
 
 // In says whether the login may be used in an Android profile, 0 for the main one.
-func (b BoundLogin) In(profile int) bool { return offeredIn(profilesOf(b.apps), profile) }
+func (b BoundLogin) In(profile int) bool { return b.bound.in(profile) }
 
 // For says whether the login may be used in this app, or without one in the browser of the main profile.
-func (b BoundLogin) For(app string) bool {
-	if app == "" {
-		return b.In(0)
-	}
-	pkg, user, ok := deviceapi.ParseAppTarget(app)
-	return ok && usableIn(b.apps, pkg, user)
-}
-
-// usableIn goes by the bindings to the app itself, and by all of them when there is none.
-func usableIn(apps []string, pkg string, user int) bool {
-	var there []string
-	for _, a := range apps {
-		if p, _, _, ok := loginApp(a); ok && p == pkg {
-			there = append(there, a)
-		}
-	}
-	if len(there) == 0 {
-		there = apps
-	}
-	return offeredIn(profilesOf(there), user)
-}
+func (b BoundLogin) For(app string) bool { return b.bound.usableAt(app) }
 
 const (
 	PartLogin    = "login"
@@ -107,7 +86,7 @@ func (s *Service) boundOf(r db.StashEntry) (BoundLogin, error) {
 	}
 	b := BoundLogin{
 		ID: r.ID, Kind: Kind(r.Kind), Name: r.Name, Slug: r.Slug, Username: cmp.Or(r.Username, r.Email), Email: r.Email, HasPassword: sec.hasValue(r.Ref), HasCode: sec.hasSeed(),
-		Access: Access(r.Access), NoClients: r.NoClients == 1, apps: listOf(r.Apps),
+		Access: Access(r.Access), NoClients: r.NoClients == 1, bound: boundTo(r),
 	}
 	if b.Kind == KindCard {
 		for _, f := range declare.CardFields {
@@ -224,7 +203,7 @@ func (s *Service) saveSignIn(ctx context.Context, q *db.Queries, in SignIn, by S
 			return "", "", err
 		}
 		for _, r := range rows {
-			if r.Kind == string(KindLogin) && r.Ref == "" && strings.EqualFold(r.Username, username) && s.takes(r, in) && (BoundLogin{apps: listOf(r.Apps)}).For(in.App) {
+			if r.Kind == string(KindLogin) && r.Ref == "" && strings.EqualFold(r.Username, username) && s.takes(r, in) && boundTo(r).usableAt(in.App) {
 				return r.ID, r.Slug, s.updateSignIn(ctx, q, r, in, by)
 			}
 		}
@@ -288,7 +267,7 @@ func (s *Service) updateSignIn(ctx context.Context, q *db.Queries, r db.StashEnt
 		return err
 	}
 	if err := q.StashUpdate(ctx, db.StashUpdateParams{
-		Name: r.Name, Slug: r.Slug, Username: r.Username, Email: r.Email, Note: r.Note, Sealed: sealed, Ref: r.Ref, Meta: r.Meta, Access: r.Access, Sites: r.Sites, Apps: r.Apps,
+		Name: r.Name, Slug: r.Slug, Username: r.Username, Email: r.Email, Note: r.Note, Sealed: sealed, Ref: r.Ref, Meta: r.Meta, Access: r.Access, Sites: r.Sites, Apps: r.Apps, Unplaced: r.Unplaced,
 		HasPassword: b2i(sec.hasValue(r.Ref)), HasCode: r.HasCode, Devices: r.Devices, ByKind: by.Kind, ByName: by.Name, UpdatedAt: s.now().Unix(), ID: r.ID,
 	}); err != nil {
 		return err

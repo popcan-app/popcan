@@ -32,6 +32,8 @@ const (
 type mailTools struct {
 	a      *App
 	opener linkopen.Opener
+	// profile is the Android profile a skill works in, 0 for everybody else.
+	profile int
 }
 
 func (a *App) mailTools(web agenttools.WebContent) mailTools {
@@ -189,7 +191,7 @@ func (t mailTools) logins(ctx context.Context, c toolbox.Caller, site string) (s
 			continue
 		}
 		at := strings.ToLower(strings.TrimSpace(r.Username))
-		if (r.Access != vault.AccessAll || r.NoClients && byClient(c)) && c.Kind != "owner" || strings.Count(at, "@") != 1 {
+		if (r.Access != vault.AccessAll || r.NoClients && byClient(c) || !r.For("", t.profile)) && c.Kind != "owner" || strings.Count(at, "@") != 1 {
 			out.kept = true
 			continue
 		}

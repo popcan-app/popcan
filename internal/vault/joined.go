@@ -104,6 +104,8 @@ type gave struct {
 	Certs    []string  `json:"certs,omitempty"`
 	Pins     []string  `json:"pins,omitempty"`
 	Slots    []slotRow `json:"slots,omitempty"`
+	// Everywhere says that the login had no app before, and was for every profile.
+	Everywhere bool `json:"everywhere,omitempty"`
 }
 
 func listOf(raw string) []string {
@@ -214,11 +216,13 @@ func (s *Service) join(ctx context.Context, q *db.Queries, into, from string, ke
 		}
 	}
 	sites, apps := listOf(r.Sites), listOf(r.Apps)
+	g.Everywhere = len(apps) == 0 && r.Unplaced == 0
 	sites, g.Sites = added(sites, listOf(p.Sites))
 	apps, g.Apps = added(apps, listOf(p.Apps))
 	slices.Sort(sites)
 	slices.Sort(apps)
 	r.Sites, r.Apps = jsonOf(sites), jsonOf(apps)
+	r.Unplaced = b2i(len(apps) == 0 && r.Unplaced+p.Unplaced > 0)
 	was := r.Access
 	r.Access = stricter(r.Access, p.Access)
 	g.Stricter = r.Access != was
@@ -243,7 +247,7 @@ func (s *Service) store(ctx context.Context, q *db.Queries, r db.StashEntry, sec
 		return err
 	}
 	if err := q.StashUpdate(ctx, db.StashUpdateParams{
-		Name: r.Name, Slug: r.Slug, Username: r.Username, Email: r.Email, Note: r.Note, Sealed: sealed, Ref: r.Ref, Meta: r.Meta, Access: r.Access, Sites: r.Sites, Apps: r.Apps,
+		Name: r.Name, Slug: r.Slug, Username: r.Username, Email: r.Email, Note: r.Note, Sealed: sealed, Ref: r.Ref, Meta: r.Meta, Access: r.Access, Sites: r.Sites, Apps: r.Apps, Unplaced: r.Unplaced,
 		HasPassword: b2i(sec.hasValue(r.Ref)), HasCode: b2i(sec.hasSeed()), Devices: r.Devices, ByKind: by.Kind, ByName: by.Name, UpdatedAt: s.now().Unix(), ID: r.ID,
 	}); err != nil {
 		return err
@@ -349,7 +353,8 @@ func (s *Service) TakeOut(ctx context.Context, into, part string, by StashActor)
 			r.Note = strings.TrimSpace(strings.Replace(r.Note, p.Note, "", 1))
 		}
 		sec.Fields = slices.DeleteFunc(sec.Fields, func(f StashField) bool { return slices.Contains(g.Fields, f.Label) && slices.Contains(had.Fields, f) })
-		r.Sites, r.Apps = jsonOf(without(listOf(r.Sites), g.Sites)), jsonOf(without(listOf(r.Apps), g.Apps))
+		was, sites, apps := boundTo(r), without(listOf(r.Sites), g.Sites), without(listOf(r.Apps), g.Apps)
+		r.Sites, r.Apps, r.Unplaced = jsonOf(sites), jsonOf(apps), b2i(was.unplacedBy(apps, sites) && (was.unplaced || !g.Everywhere))
 		if err := s.store(ctx, q, r, sec, by, "Taken apart from "+p.Name); err != nil {
 			return err
 		}
@@ -499,7 +504,7 @@ func under(host, rp string) bool {
 }
 
 func sureFor(base, part loginView) bool {
-	if base.HasPassword != 1 || part.HasPassword == 1 || part.HasCode != 1 && part.Passkeys == 0 || base.Access != part.Access || base.NoClients != part.NoClients ||
+	if base.HasPassword != 1 || part.HasPassword == 1 || part.HasCode != 1 && part.Passkeys == 0 || base.Access != part.Access || base.NoClients != part.NoClients || !slices.Equal(boundTo(base.StashEntry).profiles(), boundTo(part.StashEntry).profiles()) ||
 		part.Username == "" || !strings.EqualFold(base.Username, part.Username) || base.ByKind == byClient || part.ByKind == byClient {
 		return false
 	}

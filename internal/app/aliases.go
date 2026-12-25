@@ -40,7 +40,7 @@ func (s skillCodes) addressCaller(ctx context.Context) (toolbox.Caller, error) {
 	return c, nil
 }
 
-func (s skillCodes) Address(ctx context.Context, _ skills.CommCaller, site string) (skills.SiteAddress, error) {
+func (s skillCodes) Address(ctx context.Context, by skills.CommCaller, site string) (skills.SiteAddress, error) {
 	w, ok := work.From(ctx)
 	if !ok || s.a.Surfaces.Stash == nil {
 		return skills.SiteAddress{}, skills.ErrCommUnavailable
@@ -49,7 +49,7 @@ func (s skillCodes) Address(ctx context.Context, _ skills.CommCaller, site strin
 	if err != nil {
 		return skills.SiteAddress{}, err
 	}
-	got, err := mailTools{a: s.a}.Address(ctx, c, w, site, "")
+	got, err := mailTools{a: s.a, profile: by.Profile}.Address(ctx, c, w, site, "")
 	switch {
 	case err != nil:
 		return skills.SiteAddress{}, scriptErr(toolbox.Message(err))

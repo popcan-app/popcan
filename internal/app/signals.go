@@ -188,14 +188,7 @@ func (s skillCodes) mayOTP(ctx context.Context, c skills.CommCaller, slug string
 	if !ok {
 		return skills.ErrCommUnavailable
 	}
-	if c.Profile != 0 {
-		if in, err := s.a.Surfaces.Stash.InProfile(ctx, slug, c.Profile); err != nil {
-			return err
-		} else if !in {
-			return vault.ErrClosed
-		}
-	}
-	access, name, err := s.a.Surfaces.Stash.CodeAccess(ctx, slug)
+	access, name, err := s.a.Surfaces.Stash.CodeAccess(ctx, slug, c.Profile)
 	if err != nil {
 		return err
 	}
@@ -221,7 +214,7 @@ func (s skillCodes) TOTP(ctx context.Context, c skills.CommCaller, slug string) 
 	err := s.mayOTP(ctx, c, slug)
 	var o vault.StashOTP
 	if err == nil {
-		o, err = s.a.Surfaces.Stash.OTPBySlug(ctx, slug, vault.StashActor{Kind: "skill", Name: c.ID})
+		o, err = s.a.Surfaces.Stash.OTPBySlug(ctx, slug, c.Profile, vault.StashActor{Kind: "skill", Name: c.ID})
 	}
 	switch {
 	case errors.Is(err, vault.ErrNotFound):

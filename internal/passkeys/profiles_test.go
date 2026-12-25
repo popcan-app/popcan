@@ -182,7 +182,12 @@ func TestAPasskeyOfOneProfileStaysInIt(t *testing.T) {
 	if _, err := p.stash.Update(t.Context(), work, in, vault.StashActor{Kind: "you"}); err != nil {
 		t.Fatal(err)
 	}
-	p.until(t, "a login without a profile is offered everywhere", func() bool { return slices.Equal(offered(0), both) })
+	p.until(t, "a login that lost its last app is offered nowhere", func() bool { return !slices.Contains(offered(0), inWork) && !slices.Contains(offered(10), inWork) })
+	in.Apps = []string{"com.shop.app"}
+	if _, err := p.stash.Update(t.Context(), work, in, vault.StashActor{Kind: "you"}); err != nil {
+		t.Fatal(err)
+	}
+	p.until(t, "a login for an app in every profile is offered everywhere", func() bool { return slices.Equal(offered(0), both) })
 }
 
 func TestANewPasskeyIsNotSavedInALoginOfAnotherProfile(t *testing.T) {

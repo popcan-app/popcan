@@ -47,7 +47,7 @@ func b2i(b bool) int64 {
 func rowOf(r db.StashEntry) db.StashListRow {
 	return db.StashListRow{
 		ID: r.ID, Kind: r.Kind, Name: r.Name, Slug: r.Slug, Username: r.Username, Email: r.Email, Ref: r.Ref, Access: r.Access, HasPassword: r.HasPassword,
-		HasCode: r.HasCode, Passkeys: r.Passkeys, ByKind: r.ByKind, ByName: r.ByName, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+		HasCode: r.HasCode, Passkeys: r.Passkeys, ByKind: r.ByKind, ByName: r.ByName, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Unplaced: r.Unplaced,
 	}
 }
 

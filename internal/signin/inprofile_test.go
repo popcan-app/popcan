@@ -102,3 +102,41 @@ func TestWhatWasGivenForARemovedProfileEnds(t *testing.T) {
 		t.Errorf("the main app: %v", err)
 	}
 }
+
+func TestALoginThatLostItsProfileIsGivenToNobody(t *testing.T) {
+	e := newEnv(t)
+	ctx := t.Context()
+	in := vault.StashInput{Kind: vault.KindLogin, Name: "Mine", Username: "kim", Value: new(marked), Seed: new("JBSWY3DPEHPK3PXP"), Apps: []string{shop + "@10"}, Sites: []string{"shop.example"}, Access: vault.AccessAll}
+	made, err := e.stash.Create(ctx, in, vault.StashActor{Kind: "you"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	given, err := e.Request(ctx, agentA, Request{App: shop + "@10", Fields: []string{"password"}, Reason: "To read"})
+	if err != nil || given.Status != StatusAnswered {
+		t.Fatalf("%+v %v", given, err)
+	}
+	if err := e.stash.ForgetProfile(ctx, 10); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Fill(ctx, agentA, given.Reference, "password", nil, nil); !errors.Is(err, ErrReference) || len(e.phone.typed) != 0 {
+		t.Errorf("typed %d values: %v", len(e.phone.typed), err)
+	}
+	for _, r := range []Request{{Site: "shop.example"}, {App: shop}, {App: shop + "@10"}} {
+		for _, field := range []string{"password", "code"} {
+			r.Fields, r.Reason = []string{field}, "To read"
+			tk, err := e.Request(ctx, agentA, r)
+			if err != nil || tk.Status != StatusPending {
+				t.Fatalf("%s%s %s: %s %v", r.App, r.Site, field, tk.Status, err)
+			}
+			if _, saved := e.Private(ctx, tk); len(saved) != 0 {
+				t.Errorf("%s%s %s: offered", r.App, r.Site, field)
+			}
+			if _, err := e.Answer(ctx, tk.ID, tk.nonce, Answer{Saved: made.ID}); !errors.Is(err, ErrInvalid) {
+				t.Errorf("%s%s %s: picked %v", r.App, r.Site, field, err)
+			}
+			if _, err := e.Answer(ctx, tk.ID, tk.nonce, Answer{Deny: true}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}

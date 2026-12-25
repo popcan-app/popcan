@@ -30,7 +30,7 @@ func (s *Service) PasskeyPlaces(ctx context.Context, rpID, username string, user
 	out := []PasskeyPlace{}
 	for _, v := range all {
 		at := slices.ContainsFunc(v.hosts, func(h string) bool { return under(h, rpID) }) || slices.Contains(v.rps, rpID)
-		if !at && !slices.ContainsFunc(v.hosts, func(h string) bool { return msgscan.Site(h) == site }) || v.Passkeys >= maxPasskeysOf || !offeredIn(profilesOf(v.apps), user) {
+		if !at && !slices.ContainsFunc(v.hosts, func(h string) bool { return msgscan.Site(h) == site }) || v.Passkeys >= maxPasskeysOf || !boundTo(v.StashEntry).in(user) {
 			continue
 		}
 		name := cmp.Or(v.Username, v.Email)
