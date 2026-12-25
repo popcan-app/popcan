@@ -64,6 +64,7 @@ type SharedFunction struct {
 	Needs   []string `json:"needs"`
 	Hosts   []string `json:"hosts" doc:"The sites it may reach"`
 	Mutates bool     `json:"mutates"`
+	Sends   bool     `json:"sends" doc:"It counts as mutates only because it sends messages: it may not write anything the page keeps"`
 }
 
 type SharedLink struct {
@@ -86,7 +87,7 @@ type SharedPage struct {
 	Published   int64            `json:"published,omitempty" doc:"When the version visitors get was published; missing while the page is private"`
 	NewNeeds    []string         `json:"newNeeds" doc:"What the version in the workspace may use and the published one may not"`
 	NewHosts    []string         `json:"newHosts" doc:"The sites it may reach and the published one may not"`
-	NewMutates  []string         `json:"newMutates" doc:"Functions of the version in the workspace that change data and did not in the published one"`
+	NewMutates  []string         `json:"newMutates" doc:"Functions of the version in the workspace that change data or send, and did not in the published one"`
 	Previewed   bool             `json:"previewed" doc:"The owner opened the preview of this version, so it can be published"`
 	Changed     bool             `json:"changed" doc:"The workspace holds another version than visitors get"`
 	Links       []SharedLink     `json:"links"`
@@ -189,7 +190,7 @@ func (s *Service) List(ctx context.Context) (SharedPages, error) {
 		}
 		for _, f := range now.Functions {
 			may := skills.PageRights(f, now.Hosts)
-			p.Functions = append(p.Functions, SharedFunction{Name: f.Name, Needs: may.Needs, Hosts: may.Hosts, Mutates: may.Mutates})
+			p.Functions = append(p.Functions, SharedFunction{Name: f.Name, Needs: may.Needs, Hosts: may.Hosts, Mutates: may.Mutates, Sends: onlySends(f)})
 		}
 		if p.Changed {
 			p.NewNeeds, p.NewHosts = more(allRights(public.Functions, public.Hosts), allRights(now.Functions, now.Hosts))

@@ -92,3 +92,7 @@ func FuzzHeading(f *testing.F) {
 		}
 	})
 }
+
+func (f *fake) AnalyzePage(context.Context, string, skills.Meta, []scripthost.FnSpec) ([]scripthost.Problem, error) {
+	return nil, nil
+}

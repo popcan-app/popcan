@@ -41,8 +41,12 @@ export function shareState(page: SharedPage): ShareState {
   return page.links.some((l: SharedLink) => !l.ended) ? "public" : "noLink"
 }
 
-const changeItems = (names: readonly string[]) =>
-  names.map((name) => ({ id: `changes:${name}`, label: t("pages.shared.warning.changes", { name }) }))
+const changeItems = (page: SharedPage, names: readonly string[]) =>
+  names.map((name) =>
+    page.functions.some((f) => f.name === name && f.sends)
+      ? { id: `sends:${name}`, label: t("pages.shared.warning.sends", { name }) }
+      : { id: `changes:${name}`, label: t("pages.shared.warning.changes", { name }) },
+  )
 
 /** What strangers can make the server do through a page: first what they could not do before, then the rest. */
 export function pageRights(page: SharedPage) {
@@ -66,9 +70,9 @@ export function pageRights(page: SharedPage) {
     page.newMutates,
   )
   return {
-    added: [...rights.added, ...changeItems(changes.added)],
+    added: [...rights.added, ...changeItems(page, changes.added)],
     removed: rights.removed,
-    unchanged: [...rights.unchanged, ...changeItems(changes.unchanged)],
+    unchanged: [...rights.unchanged, ...changeItems(page, changes.unchanged)],
   }
 }
 

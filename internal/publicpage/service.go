@@ -49,6 +49,7 @@ type Packages interface {
 // Describer reads the functions of a server half as it reads those of a skill (skills.Service).
 type Describer interface {
 	Check(ctx context.Context, files scripthost.Files) (skills.Meta, []scripthost.FnSpec, error)
+	AnalyzePage(ctx context.Context, source string, meta skills.Meta, fns []scripthost.FnSpec) ([]scripthost.Problem, error)
 }
 
 // Types checks the types of a page (typecheck.Checker).
@@ -287,6 +288,13 @@ func (s *Service) make(ctx context.Context, source string) (b built, whole bool,
 	b.problems = append(b.problems, serverProblems(fns, err)...)
 	b.problems = append(b.problems, bookingProblems(halves.Bookings, fns)...)
 	whole = !lost(err)
+	if err == nil {
+		found, err := s.o.Skills.AnalyzePage(ctx, halves.Server, meta, fns)
+		if err != nil {
+			return built{}, false, unavailable(err)
+		}
+		b.problems = append(b.problems, ofPage(found)...)
+	}
 	if s.o.Types != nil {
 		types, err := s.o.Types.CheckPage(ctx, source, Declarations+untyped(halves.Packages))
 		if err != nil {
@@ -296,6 +304,14 @@ func (s *Service) make(ctx context.Context, source string) (b built, whole bool,
 		b.problems = append(b.problems, types...)
 	}
 	return b, whole, nil
+}
+
+// ofPage shows what was found in the server half, which keeps the lines of the page, in the page.
+func ofPage(found []scripthost.Problem) []scripthost.Problem {
+	for i := range found {
+		found[i].File, found[i].Column = "", 1
+	}
+	return found
 }
 
 func serverProblems(fns []scripthost.FnSpec, err error) []scripthost.Problem {

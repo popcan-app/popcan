@@ -36,7 +36,7 @@ test("the warning names what both halves hold and what strangers can do", () => 
       page={{
         ...page,
         shared: ["days", "owner"],
-        functions: [{ name: "vote", needs: ["db", "net"], hosts: ["api.example.com"], mutates: true }],
+        functions: [{ name: "vote", needs: ["db", "net"], hosts: ["api.example.com"], mutates: true, sends: false }],
         newNeeds: ["net"],
         newHosts: ["api.example.com"],
         newMutates: ["vote"],
@@ -56,20 +56,28 @@ test("the warning names what both halves hold and what strangers can do", () => 
 const labels = (p: SharedPage) => Object.values(pageRights(p)).map((l) => l.map((i) => i.id))
 
 test("new rights stand apart from those the owner accepted", () => {
-  const fn = { name: "vote", needs: ["db", "mail.send"], hosts: [], mutates: true }
+  const fn = { name: "vote", needs: ["db", "mail.send"], hosts: [], mutates: true, sends: false }
   expect(labels({ ...page, functions: [fn] })).toEqual([["need:db", "need:mail.send", "changes:vote"], [], []])
   expect(labels({ ...page, functions: [fn], published: 5, newNeeds: ["mail.send"] })).toEqual([
     ["need:mail.send"],
     [],
     ["need:db", "changes:vote"],
   ])
-  const add = { name: "add", needs: ["db"], hosts: [], mutates: true }
+  const add = { name: "add", needs: ["db"], hosts: [], mutates: true, sends: false }
   const look = { ...add, name: "look", mutates: false }
   expect(labels({ ...page, functions: [fn, add, look], published: 5, newMutates: ["add"] })).toEqual([
     ["changes:add"],
     [],
     ["need:db", "need:mail.send", "changes:vote"],
   ])
+})
+
+test("a function that only sends is told apart from one that changes data", () => {
+  const contact = { name: "write", needs: ["mail.send"], hosts: [], mutates: true, sends: true }
+  expect(labels({ ...page, functions: [contact] })).toEqual([["need:mail.send", "sends:write"], [], []])
+  const drawn = renderToStaticMarkup(<PublishWarning page={{ ...page, functions: [contact] }} />)
+  expect(drawn).toContain("Send messages with write")
+  expect(drawn).not.toContain("Change data with write")
 })
 
 test("publishing starts with a look at the preview", () => {

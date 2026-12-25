@@ -224,6 +224,8 @@ func TestAPageThatFailsItsCheckDoesNotLand(t *testing.T) {
 		"a wrong call":                     {change("vote({ day })", "vote({ day: 1 })"), "vote({ day: 1 })", "TS2322"},
 		"an unknown need":                  {change(`needs: ["db"]`, `needs: ["calendar.events"]`), "", "calendar.events"},
 		"a need no stranger has":           {change(`needs: ["db"]`, `needs: ["codes"]`), "", "no page for visitors may have"},
+		"a write that is not marked":       {change("    mutates: true,\n", ""), `db.exec("INSERT`, "add mutates: true"},
+		"a forgotten need":                 {change(`votes: s.integer() })), needs: ["db"] }`, `votes: s.integer() })) }`), "const counted", `needs "db"`},
 		"a title too long":                 {change("Which day?", strings.Repeat("x", 121)), "", "meta.title"},
 		"a package":                        {"import x from \"lodash\"\n" + publicpage.Poll, "import x", "a page may import react"},
 	} {

@@ -187,11 +187,21 @@ func more(had, has skills.FunctionRights) (needs, hosts []string) {
 	return added(had.Needs, has.Needs), added(had.Hosts, has.Hosts)
 }
 
-// newMutates are the functions of now that change data and of which the owner accepted nothing like it.
+// onlySends says that a function changes nothing the page or the calendar keeps, and is marked mutates because it sends.
+func onlySends(f scripthost.FnSpec) bool {
+	has := func(needs ...string) bool {
+		return slices.ContainsFunc(needs, func(n string) bool { return slices.Contains(f.Needs, n) })
+	}
+	return f.Mutates && has("mail.send", "sms.send") && !has("db", "kv", "calendar.book")
+}
+
+// newMutates are the functions of now that change data or send, and of which the owner accepted nothing like it.
 func newMutates(had, now []scripthost.FnSpec) []string {
 	out := []string{}
 	for _, f := range now {
-		if f.Mutates && !slices.ContainsFunc(had, func(h scripthost.FnSpec) bool { return h.Name == f.Name && h.Mutates }) {
+		if f.Mutates && !slices.ContainsFunc(had, func(h scripthost.FnSpec) bool {
+			return h.Name == f.Name && h.Mutates && (!onlySends(h) || onlySends(f))
+		}) {
 			out = append(out, f.Name)
 		}
 	}

@@ -485,7 +485,7 @@ export type AppRow = {
 
 export type AppRule = {
   act: "open" | "send" | "pay" | "delete"
-  /** The levels that can be set */
+  /** The levels worth offering; allow is missing where the server's settings are stricter, since a rule only narrows them */
   choices: string[]
   /** Popcan recognises every such step. False means an agent can still do it by tapping the app's own buttons, which Popcan cannot tell apart */
   complete: boolean
@@ -2962,6 +2962,8 @@ export type InboxItem = {
   unread: boolean
   /** Two digits shown on a pending approval: saying "confirm" and them allows it by voice */
   voiceCode?: string
+  /** An app's notification with a code or a link, whose words the owner does not let this caller read */
+  withheld?: boolean
 }
 
 export type InboxListOutBody = {
@@ -4698,6 +4700,8 @@ export type SharedFunction = {
   mutates: boolean
   name: string
   needs: string[]
+  /** It counts as mutates only because it sends messages: it may not write anything the page keeps */
+  sends: boolean
 }
 
 export type SharedLink = {
@@ -4731,7 +4735,7 @@ export type SharedPage = {
   name: string
   /** The sites it may reach and the published one may not */
   newHosts: string[]
-  /** Functions of the version in the workspace that change data and did not in the published one */
+  /** Functions of the version in the workspace that change data or send, and did not in the published one */
   newMutates: string[]
   /** What the version in the workspace may use and the published one may not */
   newNeeds: string[]

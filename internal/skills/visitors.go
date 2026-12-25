@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -194,10 +195,12 @@ func (s *Service) callVisitor(ctx context.Context, c Caller, slug, name string, 
 	return out, checkReturns(g.Function.Returns, out)
 }
 
+var visitorWrites = map[string][]string{"kv": {"set", "delete"}, "db": {"exec", "batch"}}
+
 // onlyMarkedWrite keeps a page's function that is not marked mutates from writing, since the owner accepts the marks.
 // The migrations of the page still run with whichever function comes first.
 func onlyMarkedWrite(mods map[string]scripthost.Module, st *agentdata.Store, owner agentdata.Owner, mutates bool) {
-	for module, names := range map[string][]string{"kv": {"set", "delete"}, "db": {"exec", "batch"}} {
+	for module, names := range visitorWrites {
 		for _, name := range names {
 			f := mods[module][name]
 			f.Mutates = true
@@ -248,4 +251,41 @@ func (s *Service) visitorAI(page, slug string) *aiRun {
 		v.tokens[page] += n
 		return nil
 	}}
+}
+
+var (
+	serverImport = regexp.MustCompile(`import \{ server as `)
+	pageHandle   = regexp.MustCompile(`(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(bookings|defineDatabase)\s*\(`)
+	// tableCalls are the calls on a handle of a database and whether they write.
+	tableCalls = map[string]bool{"insert": true, "upsert": true, "update": true, "delete": true, "run": true, "get": false, "find": false, "count": false}
+)
+
+// analyzed puts the handles of a page's server half into the words the analysis of skills knows, line for line.
+func analyzed(source string) string {
+	out := serverImport.ReplaceAllString(source, "import { fn as ")
+	for _, m := range pageHandle.FindAllStringSubmatch(source, -1) {
+		module, between := "calendar", ""
+		if m[2] == "defineDatabase" {
+			module, between = "db", `(?:tables\s*\.\s*[\w$]+\s*\.\s*)?`
+		}
+		call := regexp.MustCompile(`(^|[^\w$.])` + regexp.QuoteMeta(m[1]) + `\s*\.\s*` + between + `(\w+)\s*\(`)
+		out = call.ReplaceAllString(out, "${1}"+module+".${2}(")
+	}
+	return out
+}
+
+// AnalyzePage is the analysis a skill gets before it lands, for the server half of a page.
+func (s *Service) AnalyzePage(ctx context.Context, source string, meta Meta, fns []scripthost.FnSpec) ([]scripthost.Problem, error) {
+	spec := s.lintSpec(meta, fns)
+	for module, names := range visitorWrites {
+		for _, name := range names {
+			f := spec.Modules[module][name]
+			f.Mutates = true
+			spec.Modules[module][name] = f
+		}
+	}
+	for name, writes := range tableCalls {
+		spec.Modules["db"][name] = scripthost.LintHost{Need: "db", Mutates: writes}
+	}
+	return s.host.Analyze(ctx, scripthost.Files{workspace.Entry: analyzed(source)}, spec)
 }

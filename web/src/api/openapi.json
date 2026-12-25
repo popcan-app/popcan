@@ -1784,7 +1784,7 @@
             "type": "string"
           },
           "choices": {
-            "description": "The levels that can be set",
+            "description": "The levels worth offering; allow is missing where the server's settings are stricter, since a rule only narrows them",
             "items": {
               "type": "string"
             },
@@ -11101,6 +11101,10 @@
           "voiceCode": {
             "description": "Two digits shown on a pending approval: saying \"confirm\" and them allows it by voice",
             "type": "string"
+          },
+          "withheld": {
+            "description": "An app's notification with a code or a link, whose words the owner does not let this caller read",
+            "type": "boolean"
           }
         },
         "required": [
@@ -17570,13 +17574,18 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "sends": {
+            "description": "It counts as mutates only because it sends messages: it may not write anything the page keeps",
+            "type": "boolean"
           }
         },
         "required": [
           "name",
           "needs",
           "hosts",
-          "mutates"
+          "mutates",
+          "sends"
         ],
         "type": "object"
       },
@@ -17685,7 +17694,7 @@
             "type": "array"
           },
           "newMutates": {
-            "description": "Functions of the version in the workspace that change data and did not in the published one",
+            "description": "Functions of the version in the workspace that change data or send, and did not in the published one",
             "items": {
               "type": "string"
             },
