@@ -552,6 +552,11 @@ func (m *Manager) ensure(ctx context.Context, id string, d devices.Device) {
 	if ok {
 		m.drop(id)
 	}
+	if p, ok := m.p.(devices.Reacher); ok {
+		if err := p.Reach(ctx); err != nil {
+			m.log.Warn("the server could not join the phone's network", "device", id)
+		}
+	}
 	r, err := m.known(ctx)
 	if err != nil {
 		m.log.Warn("could not tell which data the phone has; asking again", "device", id)

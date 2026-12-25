@@ -38,6 +38,15 @@ func (p *Provider) EgressAddr(ctx context.Context) (netip.Addr, error) {
 	return p.serverAddr(ctx, c, e)
 }
 
+func (p *Provider) Reach(ctx context.Context) error {
+	c, e := p.config(ctx)
+	if c.Self == "" {
+		return nil
+	}
+	_, err := p.serverAddr(ctx, c, e)
+	return err
+}
+
 // serverAddr is the server's address on c.Network: its own when it runs in a container, else the bridge's.
 func (p *Provider) serverAddr(ctx context.Context, c Config, e *engine) (netip.Addr, error) {
 	if c.Self != "" {
@@ -45,9 +54,8 @@ func (p *Provider) serverAddr(ctx context.Context, c Config, e *engine) (netip.A
 		if err != nil || a.IsValid() {
 			return a, err
 		}
-		if err := p.joinSelf(ctx, c, e); err != nil {
-			return netip.Addr{}, devices.ErrUnavailable
-		}
+		// It fails too when another call joined meanwhile, so the address decides.
+		_ = p.joinSelf(ctx, c, e)
 		if a, err = p.selfAddr(ctx, c, e); err == nil && !a.IsValid() {
 			err = devices.ErrUnavailable
 		}

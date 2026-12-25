@@ -4,9 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/deviceapi/deviceapitest"
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/devices/fake"
@@ -206,5 +208,28 @@ func TestListsOfOtherDataAreForgotten(t *testing.T) {
 	e.comesUp(t, 10026)
 	if has() || listed() != 0 {
 		t.Fatal("a new phone counts as holding what the old one had")
+	}
+}
+
+type apart struct {
+	*fake.Provider
+	joined atomic.Bool
+}
+
+func (p *apart) Reach(context.Context) error { p.joined.Store(true); return nil }
+
+func TestTheServerJoinsThePhonesNetworkBeforeItConnects(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.comesUp(t, 10026)
+	p := &apart{Provider: e.p}
+	early := false
+	m := New(Options{Provider: p, Queries: e.st.Q, Dial: func(endpoint, token string) (*sidecar.Client, error) {
+		early = early || !p.joined.Load()
+		return sidecar.NewClient(endpoint, token, nil)
+	}})
+	t.Cleanup(func() { _ = m.Close() })
+	if err := m.Do(t.Context(), func(*deviceapi.Client) error { return nil }); err != nil || early || !p.joined.Load() {
+		t.Fatalf("connected before it joined: %v %v", early, err)
 	}
 }

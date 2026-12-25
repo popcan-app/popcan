@@ -63,6 +63,9 @@ func TestEgressAddrJoinsTheNetworkOnce(t *testing.T) {
 	f.networks["popcan-devices"] = true
 	f.containers["upgraded"] = &fakeContainer{ID: "u", Name: "upgraded", Status: "running", IPs: map[string]string{"bridge": "172.17.0.2"}}
 	p := provider(hs.URL, func(c *Config) { c.Self = "upgraded" })
+	if err := p.Reach(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 	first, err := p.EgressAddr(t.Context())
 	if err != nil || !first.IsGlobalUnicast() {
 		t.Fatal("a recreated server never joins the management network", first, err)

@@ -182,6 +182,11 @@ type StorageReader interface {
 	DataUsage(ctx context.Context, id string) (int64, error)
 }
 
+// Reacher makes sure that the server is on the network of its devices, before it connects to one.
+type Reacher interface {
+	Reach(ctx context.Context) error
+}
+
 type ImageRole string
 
 const (
