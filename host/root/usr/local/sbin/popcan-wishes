@@ -9,6 +9,7 @@ resolv="${3:-/etc/resolv.conf}"
 here="$(dirname "$0")"
 tried=
 fence=
+quiet=
 rounds=0
 wait=0
 ROLE=
@@ -45,11 +46,15 @@ apps() {
 	case "$(wish apps)" in
 	on) ;;
 	off | "")
-		! runs || rc-service -q popcan-apps stop || true
+		# Looking at a service costs more than reading a file, so what was seen to be off is only looked at each minute.
+		[ -z "$quiet" ] || [ $((rounds % 30)) = 0 ] || return 0
+		quiet=1
+		! runs || rc-service -q popcan-apps stop || quiet=
 		return 0
 		;;
 	*) return 0 ;;
 	esac
+	quiet=
 	if ! runs; then
 		[ "$rounds" -ge "$wait" ] || return 0
 		wait=$((rounds + 30))

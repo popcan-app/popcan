@@ -50,7 +50,7 @@ func (m appsMachine) apps(t *testing.T, what string, env ...string) (calls, out 
 func TestTheFenceKnowsTheMachinesAddresses(t *testing.T) {
 	t.Parallel()
 	m := forApps(t)
-	write(t, filepath.Join(m.data, "host/addresses"), "203.0.114.7\n1.2.3.4 } accept\n999.1.1.1\nfe80::1\n1.2.3\n$(id)\n203.0.114.7\n", 0o600)
+	write(t, filepath.Join(m.data, "host/addresses"), "203.0.114.7\n1.2.3.4 } accept\n999.1.1.1\nfe80::1\n1.2.3\n1.2.3.4.\n01.2.3.4\n$(id)\n203.0.114.7\n", 0o600)
 	calls, out, err := m.apps(t, "fence")
 	if err != nil {
 		t.Fatal(err, out)
