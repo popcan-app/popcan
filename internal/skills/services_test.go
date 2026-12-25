@@ -281,3 +281,19 @@ export const ask = tool({ description: "Ask", input: s.object({ url: s.string(),
 		t.Fatal(err, opened)
 	}
 }
+
+func TestAProposedServiceIsNamedWithItsProposal(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	res := change(t, e, "library", libraryFiles(t))
+	l, err := e.svc.ServiceDrafts(t.Context())
+	if err != nil || !res.Review || len(l) != 1 || l[0].Slug != "library" || l[0].Proposal != res.Apply {
+		t.Fatalf("%+v %+v %v", res, l, err)
+	}
+	if err := e.svc.DiscardProposal(t.Context(), res.Apply); err != nil {
+		t.Fatal(err)
+	}
+	if l, err = e.svc.ServiceDrafts(t.Context()); err != nil || len(l) != 0 {
+		t.Fatalf("%+v %v", l, err)
+	}
+}
