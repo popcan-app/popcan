@@ -75,7 +75,7 @@ func TestAServerMovesOverHTTP(t *testing.T) {
 		}
 		return &door{t: t, a: a, h: a.Handler()}
 	}
-	const old, fresh = "https://old.example", "http://192.0.2.10:8080"
+	const old, fresh = "https://old.example", "https://new.example"
 	call := func(d *door, method, address, body string, head map[string]string, cookies ...*http.Cookie) []byte {
 		t.Helper()
 		res := d.ask(method, address, body, head, cookies...)
@@ -115,7 +115,7 @@ func TestAServerMovesOverHTTP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	head = map[string]string{"Origin": fresh, "X-Popcan": "1", backup.TokenHeader: tok}
+	head = map[string]string{"Origin": fresh, "X-Popcan": "1", "X-Forwarded-Proto": "https", backup.TokenHeader: tok}
 	const path = fresh + "/api/v1/session/setup/restore"
 	step := func(name, more, want string) backup.BackupArrival {
 		t.Helper()
@@ -148,10 +148,12 @@ func TestAServerMovesOverHTTP(t *testing.T) {
 	}
 
 	to = start(dir)
-	call(to, http.MethodPost, old+"/api/v1/session/password", `{"password":"`+hostsPassword+`"}`, map[string]string{"Origin": old})
+	for _, at := range []string{fresh, old} {
+		call(to, http.MethodPost, at+"/api/v1/session/password", `{"password":"`+hostsPassword+`"}`, map[string]string{"Origin": at})
+	}
 	res := to.ask(http.MethodPost, path, `{"token":"`+tok+`"}`, head)
 	_ = res.Body.Close()
-	if res.StatusCode != http.StatusBadRequest && res.StatusCode != http.StatusMisdirectedRequest && res.StatusCode != http.StatusForbidden {
+	if res.StatusCode != http.StatusBadRequest {
 		t.Fatal(res.StatusCode)
 	}
 }

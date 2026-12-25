@@ -195,7 +195,7 @@ func TestABackupNobodyWaitsForGoes(t *testing.T) {
 		t.Fatal(err)
 	}
 	n.wants("ready")
-	if err := n.StopArrival(t.Context()); err != nil {
+	if err := n.StopArrival(t.Context(), false); err != nil {
 		t.Fatal(err)
 	}
 	n.restart()
@@ -379,5 +379,78 @@ func TestOnlyTheSetupLinkBringsABackupIn(t *testing.T) {
 	}
 	if code, _ := e.Do(http.MethodPost, arrivalPath+"/restart", `{"token":"link"}`); code != http.StatusConflict || restarts != 0 {
 		t.Fatal(code, restarts)
+	}
+}
+
+func TestAFileThatIsHereWholeIsLookedAtAgain(t *testing.T) {
+	t.Parallel()
+	const name = "a.popcan"
+	dir := t.TempDir()
+	put(t, filepath.Join(dir, ThingPopcan, "config"), strings.Repeat("c", 155))
+	f, err := export.Pack(dir, ThingPopcan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := io.ReadAll(io.NewSectionReader(f, 0, f.Size()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := rigged(t)
+	if _, err := r.StartUpload(t.Context(), name, int64(len(b))); err != nil {
+		t.Fatal(err)
+	}
+	put(t, r.arrivalAt(fileUpload), string(b))
+	put(t, filepath.Join(r.arrivalAt(dirInPart), "left"), "x")
+	r.wire()
+	r.wants("none")
+	if _, err := r.StartUpload(t.Context(), name, int64(len(b))); err != nil {
+		t.Fatal(err)
+	}
+	if x := r.wants("locked"); x.Upload != nil {
+		t.Fatalf("%+v", x)
+	}
+	if err := r.StopArrival(t.Context(), true); err != nil {
+		t.Fatal(err)
+	}
+	r.wants("locked")
+	if err := r.StopArrival(t.Context(), false); err != nil {
+		t.Fatal(err)
+	}
+	r.wants("none")
+	if _, err := r.StartUpload(t.Context(), name, 1<<62); err == nil && r.svc.freeBytes() > 0 {
+		t.Fatal("a file larger than any disk was let in")
+	}
+}
+
+func TestABackupThatWaitedNeverReplacesANewOwner(t *testing.T) {
+	t.Parallel()
+	n, first, _ := besides(t)
+	n.Popcan.step = func(name string) {
+		if name != "places suggested" {
+			return
+		}
+		if _, err := n.st.DB.ExecContext(context.Background(), "INSERT INTO owner (id, name, webauthn_id, created_at) VALUES (1, 'Me', x'00', 1)"); err != nil {
+			t.Error(err)
+		}
+	}
+	if _, err := n.TakeArrival(t.Context(), first.ID); err != nil {
+		t.Fatal(err)
+	}
+	n.wants("found")
+	if n.pendingID() != "" {
+		t.Fatal("it waits for the restart")
+	}
+}
+
+func TestAChangedKeyDropsTheFileForMoving(t *testing.T) {
+	t.Parallel()
+	r := rigged(t)
+	r.made()
+	r.fileOf("")
+	if _, err := r.ChangeKey(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if x, _ := r.Move(t.Context()); x.State != "none" || there(filepath.Join(r.data, dirBackups, dirMove)) {
+		t.Fatalf("%+v", x)
 	}
 }

@@ -2777,6 +2777,24 @@
         ],
         "type": "object"
       },
+      "ArrivalStop": {
+        "additionalProperties": false,
+        "properties": {
+          "keep": {
+            "description": "A file that came stays and waits for its key again",
+            "type": "boolean"
+          },
+          "token": {
+            "description": "Of the setup link",
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "type": "object"
+      },
       "ArrivalToken": {
         "additionalProperties": false,
         "properties": {
@@ -52047,7 +52065,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ArrivalToken"
+                "$ref": "#/components/schemas/ArrivalStop"
               }
             }
           },
@@ -52078,7 +52096,7 @@
             ]
           }
         ],
-        "summary": "Forget all that came of another server (setup link)",
+        "summary": "End what goes on, and forget all that came of another server unless it is to be kept (setup link)",
         "tags": [
           "Backups"
         ]

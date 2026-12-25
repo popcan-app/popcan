@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"math/rand/v2"
 	"os"
@@ -130,6 +131,57 @@ func TestAFileFromElsewhereWritesNothingOutside(t *testing.T) {
 	if _, err := Unpack(t.Context(), onDisk(t, evil(t, tar.Header{Name: "areas/popcan/config", Typeflag: tar.TypeReg})), filepath.Join(t.TempDir(), "in"), nil); !errors.Is(err, os.ErrExist) {
 		t.Fatal(err)
 	}
+}
+
+func TestASparseFileFillsNoDisk(t *testing.T) {
+	t.Parallel()
+	const name = "areas/popcan/config"
+	var all strings.Builder
+	for _, r := range []string{"GNU.sparse.numblocks=1", "GNU.sparse.map=1073741824,0", "GNU.sparse.size=1073741824"} {
+		fmt.Fprintf(&all, "%d %s\n", len(r)+4, r)
+	}
+	records := all.String()
+	b := evil(t, tar.Header{Name: "areas/popcan/", Typeflag: tar.TypeDir})[:2*block]
+	b = append(b, header("pax", 'x', len(records))...)
+	b = append(b, records...)
+	b = append(b, make([]byte, block-len(records))...)
+	b = append(b, header(name, '0', 0)...)
+	b = append(b, make([]byte, trailer)...)
+	if h, err := last(b); err != nil || h.Name != name || h.Size != 1<<30 {
+		t.Fatalf("not a sparse file: %+v %v", h, err)
+	}
+	if _, err := Unpack(t.Context(), onDisk(t, b), filepath.Join(t.TempDir(), "in"), nil); !errors.Is(err, ErrOther) {
+		t.Fatal(err)
+	}
+}
+
+func last(b []byte) (*tar.Header, error) {
+	r := tar.NewReader(bytes.NewReader(b))
+	var out *tar.Header
+	for {
+		h, err := r.Next()
+		if errors.Is(err, io.EOF) {
+			return out, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		out = h
+	}
+}
+
+func header(name string, kind byte, size int) []byte {
+	h := make([]byte, block)
+	copy(h, name)
+	copy(h[100:], fmt.Sprintf("%07o\x00%07o\x00%07o\x00%011o\x00%011o\x00        ", 0o600, 0, 0, size, 0))
+	h[156] = kind
+	copy(h[257:], "ustar\x0000")
+	sum := 0
+	for _, c := range h {
+		sum += int(c)
+	}
+	copy(h[148:], fmt.Sprintf("%06o\x00 ", sum))
+	return h
 }
 
 func TestNames(t *testing.T) {

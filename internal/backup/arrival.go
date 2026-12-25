@@ -2,6 +2,7 @@ package backup
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"io"
 	"os"
@@ -96,7 +97,7 @@ func (p *Popcan) arrivalAt(name ...string) string {
 // sweepMoves removes what an earlier server made for moving. What came for a server without an owner stays: it may
 // have taken hours.
 func (p *Popcan) sweepMoves(ctx context.Context) error {
-	errs := []error{os.RemoveAll(p.at(dirBackups, dirMove)), os.RemoveAll(p.arrivalAt(dirInPart))}
+	errs := []error{os.RemoveAll(p.at(dirBackups, dirMove))}
 	if _, err := p.q.GetOwner(ctx); err == nil {
 		errs = append(errs, os.RemoveAll(p.arrivalAt()))
 	}
@@ -154,13 +155,19 @@ func (p *Popcan) StartUpload(ctx context.Context, name string, size int64) (Back
 		return BackupArrival{}, export.ErrOther
 	}
 	if u, ok := p.uploading(); ok && u.Name == name && u.Size == size {
+		// A server that ended while it looked at the file left it whole.
+		if u.Got == u.Size {
+			if err := p.takeFile(p.arrivalAt(fileUpload), true); err != nil && !errors.Is(err, ErrBusy) {
+				return BackupArrival{}, err
+			}
+		}
 		return p.Arrival(ctx), nil
 	}
-	if err := p.StopArrival(ctx); err != nil {
+	if err := p.StopArrival(ctx, false); err != nil {
 		return BackupArrival{}, err
 	}
 	// The file and what is in it lie here at the same time for a moment.
-	if free := p.s.freeBytes(); free > 0 && free < 2*size+spare {
+	if free := p.s.freeBytes(); free > 0 && size > (free-spare)/2 {
 		return BackupArrival{}, errNoRoom
 	}
 	if err := os.MkdirAll(p.arrivalAt(), 0o700); err != nil {
@@ -179,7 +186,8 @@ func (p *Popcan) StartUpload(ctx context.Context, name string, size int64) (Back
 // Upload adds a piece. What came before a line broke stays. With the last piece the file is looked at.
 func (p *Popcan) Upload(ctx context.Context, from int64, r io.Reader) (BackupUpload, error) {
 	if !p.arrival.upload.TryLock() {
-		return BackupUpload{}, ErrBusy
+		u, _ := p.uploading()
+		return u, ErrBusy
 	}
 	defer p.arrival.upload.Unlock()
 	u, ok := p.uploading()
@@ -212,6 +220,9 @@ func (p *Popcan) Upload(ctx context.Context, from int64, r io.Reader) (BackupUpl
 	if err != nil || !whole {
 		return u, err
 	}
+	if now, ok := p.uploading(); !ok || now != u {
+		return now, ErrNotFound
+	}
 	return u, p.takeFile(p.arrivalAt(fileUpload), true)
 }
 
@@ -224,7 +235,7 @@ func (p *Popcan) UseFile(ctx context.Context, name string) (BackupArrival, error
 	if err != nil || !st.Mode().IsRegular() {
 		return BackupArrival{}, ErrNotFound
 	}
-	if err := p.StopArrival(ctx); err != nil {
+	if err := p.StopArrival(ctx, false); err != nil {
 		return BackupArrival{}, err
 	}
 	if free := p.s.freeBytes(); free > 0 && free < st.Size()+spare {
@@ -318,7 +329,10 @@ func (p *Popcan) unpackFile(ctx context.Context, at string, said func(done, size
 		err = errNoneThere
 	}
 	if err == nil {
-		err = p.s.rename(part, p.arrivalAt(dirIn))
+		err = syncTree(part, p.s.sync)
+	}
+	if err == nil {
+		err = errors.Join(p.s.rename(part, p.arrivalAt(dirIn)), p.s.sync(p.arrivalAt()))
 	}
 	if err != nil {
 		return errors.Join(err, os.RemoveAll(part))
@@ -328,7 +342,7 @@ func (p *Popcan) unpackFile(ctx context.Context, at string, said func(done, size
 
 // UsePlace looks for backups of any Popcan in a place and writes nothing there.
 func (p *Popcan) UsePlace(ctx context.Context, in BackupPlaceInput) (BackupArrival, error) {
-	if err := p.StopArrival(ctx); err != nil {
+	if err := p.StopArrival(ctx, false); err != nil {
 		return BackupArrival{}, err
 	}
 	pl := places.Place{
@@ -503,6 +517,9 @@ func (p *Popcan) TakeArrival(ctx context.Context, id string) (BackupArrival, err
 	if err != nil {
 		return BackupArrival{}, err
 	}
+	if p.Arrival(ctx).State != "found" {
+		return BackupArrival{}, ErrBusy
+	}
 	if free := p.s.freeBytes(); free > 0 && free < x.Size+spare {
 		return BackupArrival{}, errNoRoom
 	}
@@ -545,6 +562,9 @@ func (p *Popcan) bringIn(ctx context.Context, x leftIn, key string) error {
 	return p.unpack(ctx, x.ID, func(dir string, said func(engine.Progress)) error {
 		return p.eng.Restore(ctx, x.area, x.snapshot, "", engine.Target{Folder: dir}, said)
 	}, func(dir string) error {
+		if err := p.unowned(ctx); err != nil {
+			return err
+		}
 		areas, err := p.areas(ctx)
 		if err != nil {
 			return err
@@ -565,8 +585,16 @@ func (p *Popcan) bringIn(ctx context.Context, x leftIn, key string) error {
 			p.o.Log.WarnContext(ctx, "the places of the other server are not known", "err", err)
 		}
 		p.step("places suggested")
-		return nil
+		return p.unowned(ctx)
 	})
+}
+
+// unowned refuses to go on once there is an owner, who may have come while this waited for its turn.
+func (p *Popcan) unowned(ctx context.Context) error {
+	if _, err := p.q.GetOwner(ctx); !errors.Is(err, sql.ErrNoRows) {
+		return errors.Join(ErrNotFound, err)
+	}
+	return nil
 }
 
 // ArrivalReady says whether a backup of another server waits for the restart.
@@ -576,8 +604,9 @@ func (p *Popcan) ArrivalReady() bool {
 	return p.arrival.at.State == "ready"
 }
 
-// StopArrival ends what goes on and forgets all that came, also one that waits for the restart.
-func (p *Popcan) StopArrival(ctx context.Context) error {
+// StopArrival ends what goes on, also one that waits for the restart, and forgets all that came. With keep the file
+// stays, which may have taken hours to come.
+func (p *Popcan) StopArrival(ctx context.Context, keep bool) error {
 	p.mu.Lock()
 	a := &p.arrival
 	came, done := a.at.Chosen != "", a.done
@@ -594,12 +623,15 @@ func (p *Popcan) StopArrival(ctx context.Context) error {
 			return ctx.Err()
 		}
 	}
-	errs := []error{os.RemoveAll(p.arrivalAt())}
+	errs := []error{p.book.Dismiss()}
+	if !keep {
+		errs = append(errs, os.RemoveAll(p.arrivalAt()))
+	}
 	if came || p.pendingID() != "" {
 		p.mu.Lock()
 		p.last = nil
 		p.mu.Unlock()
-		errs = append(errs, p.clearStaging(), os.RemoveAll(p.at(ownLastFile)), p.book.Dismiss())
+		errs = append(errs, p.clearStaging(), os.RemoveAll(p.at(ownLastFile)))
 	}
 	return errors.Join(errs...)
 }

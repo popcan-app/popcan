@@ -271,6 +271,16 @@ func ends(src io.ReaderAt, size int64) bool {
 	return (err == nil || errors.Is(err, io.EOF)) && bytes.Count(b, []byte{0}) == trailer
 }
 
+// sparse finds a file whose holes would fill the disk with more than what came.
+func sparse(h *tar.Header) bool {
+	for k := range h.PAXRecords {
+		if strings.HasPrefix(k, "GNU.sparse.") {
+			return true
+		}
+	}
+	return false
+}
+
 func unpack(dir string, h *tar.Header, r io.Reader) (string, error) {
 	rel, _ := strings.CutPrefix(path.Clean(h.Name), Areas)
 	at := filepath.Join(dir, filepath.FromSlash(rel))
@@ -278,7 +288,7 @@ func unpack(dir string, h *tar.Header, r io.Reader) (string, error) {
 		return "", os.MkdirAll(at, 0o700)
 	}
 	m := fileForm.FindStringSubmatch(h.Name)
-	if h.Typeflag != tar.TypeReg || m == nil {
+	if h.Typeflag != tar.TypeReg || m == nil || sparse(h) {
 		return "", fmt.Errorf("%w: a file no area has", ErrOther)
 	}
 	if err := os.MkdirAll(filepath.Dir(at), 0o700); err != nil {

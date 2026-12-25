@@ -3,10 +3,16 @@ package app
 import (
 	"context"
 	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
 	"sync"
 
 	"github.com/popcan-app/popcan/internal/api"
 )
+
+// movedFile is the address a backup of another server came in at, until the start that restores it.
+const movedFile = "restore.address"
 
 // earlier is the panel's address from before the last change. It goes on working until the owner has opened the new one
 // signed in, so that a wrong address locks nobody out.
@@ -53,6 +59,7 @@ func (e *earlier) change(to string) (before string, waits bool) {
 }
 
 func (a *App) wireEarlier(ctx context.Context) {
+	a.arrivedAt(ctx)
 	before, err := a.Store.Q.AddressBeforeGet(ctx)
 	a.earlier.load(a.origin(ctx), before, err == nil)
 	a.Settings.Subscribe(func(key, value string) {
@@ -103,4 +110,38 @@ func (a *App) endEarlier(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// movedTo keeps the address a backup of another server was brought in at. The restored server knows only its old one,
+// which still leads to the old server.
+func (a *App) movedTo(page string) {
+	u, err := url.Parse(page)
+	if err != nil || u.Host == "" || api.LocalName(api.HostName(u.Host)) {
+		return
+	}
+	if err := os.WriteFile(filepath.Join(a.Config.DataDir, movedFile), []byte(u.Scheme+"://"+u.Host), 0o600); err != nil {
+		a.Log.Warn("the address of this server was not kept", "err", err)
+	}
+}
+
+// arrivedAt lets the address a backup came in at work until the owner has opened the one of the backup.
+func (a *App) arrivedAt(ctx context.Context) {
+	file := filepath.Join(a.Config.DataDir, movedFile)
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return
+	}
+	st, err := a.Auth.State(ctx)
+	if err != nil {
+		return
+	}
+	if at := string(b); st.HasOwner && a.origin(ctx) != "" && api.NameOf(at) != api.NameOf(a.origin(ctx)) {
+		a.keepEarlier(ctx, at, true)
+	} else if st.HasOwner && a.origin(ctx) == "" {
+		if err := a.Settings.Set(ctx, "server.origin", at); err != nil {
+			a.Log.Warn("the public address was not kept", "err", err)
+			return
+		}
+	}
+	_ = os.Remove(file)
 }

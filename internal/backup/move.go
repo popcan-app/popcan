@@ -217,13 +217,19 @@ func (p *Popcan) DropMove(ctx context.Context) error {
 
 func (p *Popcan) dropOldMove() {
 	p.mu.Lock()
+	defer p.mu.Unlock()
 	old := p.move.file != nil && p.move.readers == 0 && p.s.now().Sub(p.move.used) > moveKeep
 	if old {
 		p.move = move{}
-	}
-	p.mu.Unlock()
-	if old {
 		_ = os.RemoveAll(p.at(dirBackups, dirMove))
+	}
+}
+
+// forgetMove drops the file when it no longer opens with the present key. The caller has the turn.
+func (p *Popcan) forgetMove() {
+	p.moved(func(m *move) { *m = move{} })
+	if err := os.RemoveAll(p.at(dirBackups, dirMove)); err != nil {
+		p.o.Log.Warn("the file for another server stays", "err", err)
 	}
 }
 

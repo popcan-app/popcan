@@ -163,10 +163,10 @@ export function Restore({
       })
       .finally(() => setBusy(false))
   }
-  const forget = (to: Asking) =>
+  const forget = (to: Asking, keep = false) =>
     run(async () => {
       sending?.abort()
-      await setupRestoreStop({ token })
+      await setupRestoreStop({ token, keep })
       setNews(undefined)
       setSeen(undefined)
       setFacts(undefined)
@@ -190,7 +190,9 @@ export function Restore({
               ? t("setup.restore.otherText")
               : e instanceof ApiError && e.status === 507
                 ? t("backups.trouble.noSpace")
-                : errorText(e),
+                : e instanceof ApiError && e.status === 403
+                  ? t("setup.link.expiredText")
+                  : errorText(e),
           ),
         )
         .finally(() => {
@@ -217,7 +219,7 @@ export function Restore({
     title,
     text,
     body: <Progress value={value ?? null} label={title} className="h-1.5" />,
-    side: { label: t("setup.restore.cancel"), onClick: () => forget(to) },
+    side: { label: t("setup.restore.cancel"), onClick: () => forget(to, true) },
   })
 
   const fill = (id: FieldId, value: string) => {
@@ -511,7 +513,10 @@ export function Restore({
                 setSure(true)
               }),
           },
-          back: () => forget(home),
+          back: () => {
+            setDay(undefined)
+            if (seen) setSeen({ ...seen, state: "locked", error: undefined })
+          },
         }
       }
       case "ready":
@@ -543,7 +548,7 @@ export function Restore({
                     setWaits(true)
                   }),
               },
-          side: { label: t("setup.restore.cancel"), onClick: () => forget("way") },
+          side: { label: t("setup.restore.cancel"), onClick: () => forget("way", true) },
         }
       default:
         if (asking === "file") return filePage()

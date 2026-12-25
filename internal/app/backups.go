@@ -115,9 +115,9 @@ func (a *App) wireBackups(ctx context.Context, now func() time.Time) error {
 		Check: func(ctx context.Context, token string) error {
 			return a.Auth.CheckSetupToken(ctx, auth.PurposeSetup, token)
 		},
-		CanRestart: a.restartable, Restart: a.restart,
+		CanRestart: a.restartable, Restart: a.restart, Opened: a.movedTo,
 	})
-	a.stopArrival = own.StopArrival
+	a.stopArrival = func(ctx context.Context) error { return own.StopArrival(ctx, false) }
 	return nil
 }
 

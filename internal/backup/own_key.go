@@ -385,6 +385,7 @@ func (p *Popcan) ChangeKey(ctx context.Context) (BackupKeyFacts, error) {
 		return BackupKeyFacts{}, err
 	}
 	p.step("key made")
+	p.forgetMove()
 	if err := p.settle(ctx); err != nil {
 		return BackupKeyFacts{}, err
 	}
@@ -404,5 +405,6 @@ func (p *Popcan) StartOver(ctx context.Context, stolen bool) (BackupKeyFacts, er
 		return BackupKeyFacts{}, err
 	}
 	p.step("key made")
+	p.forgetMove()
 	return p.Key(ctx)
 }

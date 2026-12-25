@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/popcan-app/popcan/internal/api"
@@ -40,6 +42,7 @@ func (a *App) setUpAt(ctx context.Context, r api.Request) api.Request {
 			a.Log.Error("a backup of another server was not removed", "err", err)
 		}
 	}
+	_ = os.Remove(filepath.Join(a.Config.DataDir, movedFile))
 	u, err := url.Parse(r.Page)
 	if err != nil || u.Scheme != "https" && u.Scheme != "http" || a.origin(ctx) != "" {
 		return r

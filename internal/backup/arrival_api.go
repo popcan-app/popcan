@@ -34,7 +34,7 @@ type Arrivals interface {
 	ShowArrival(ctx context.Context, id string) (BackupLeftFacts, error)
 	TakeArrival(ctx context.Context, id string) (BackupArrival, error)
 	ArrivalReady() bool
-	StopArrival(ctx context.Context) error
+	StopArrival(ctx context.Context, keep bool) error
 }
 
 type ArrivalOptions struct {
@@ -43,6 +43,8 @@ type ArrivalOptions struct {
 	// CanRestart says whether something starts the server again after Restart.
 	CanRestart func(ctx context.Context) bool
 	Restart    func()
+	// Opened is told where the page is open once a backup began to come in, so that it still opens after the restart.
+	Opened func(page string)
 }
 
 type ArrivalToken struct {
@@ -83,6 +85,11 @@ type ArrivalChoice struct {
 	ID string `json:"id" maxLength:"40"`
 }
 
+type ArrivalStop struct {
+	ArrivalToken
+	Keep bool `json:"keep,omitempty" doc:"A file that came stays and waits for its key again"`
+}
+
 // RegisterArrival offers all of it to who holds the setup link, and to nobody when there is an owner.
 func RegisterArrival(s *api.Server, own Arrivals, o ArrivalOptions) {
 	view := func(ctx context.Context, x BackupArrival, err error) (*ownBody[ArrivalView], error) {
@@ -115,6 +122,9 @@ func RegisterArrival(s *api.Server, own Arrivals, o ArrivalOptions) {
 	})
 	arrivalRoute(s, o, "setup-restore-start", "/start", "Bring a backup here; it takes its place at the next restart (setup link)", func(ctx context.Context, in ArrivalChoice) (*ownBody[ArrivalView], error) {
 		x, err := own.TakeArrival(ctx, in.ID)
+		if err == nil && o.Opened != nil {
+			o.Opened(api.RequestFrom(ctx).Page)
+		}
 		return view(ctx, x, err)
 	})
 	arrivalRoute(s, o, "setup-restore-restart", "/restart", "Restart into the backup that waits (setup link)", func(ctx context.Context, _ ArrivalToken) (*none, error) {
@@ -127,8 +137,8 @@ func RegisterArrival(s *api.Server, own Arrivals, o ArrivalOptions) {
 		time.AfterFunc(time.Second, o.Restart)
 		return &none{}, nil
 	})
-	arrivalRoute(s, o, "setup-restore-stop", "/stop", "Forget all that came of another server (setup link)", func(ctx context.Context, _ ArrivalToken) (*none, error) {
-		return &none{}, ownErr(own.StopArrival(ctx))
+	arrivalRoute(s, o, "setup-restore-stop", "/stop", "End what goes on, and forget all that came of another server unless it is to be kept (setup link)", func(ctx context.Context, in ArrivalStop) (*none, error) {
+		return &none{}, ownErr(own.StopArrival(ctx, in.Keep))
 	})
 
 	up := api.Public(op("setup-restore-piece", http.MethodPut, arrivalPath+"/upload", "Add a piece of at most 64 MiB to the upload. 409 with the present length when it does not begin there (setup link)", ""))

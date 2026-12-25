@@ -31,8 +31,8 @@ const pause = (ms: number, signal: AbortSignal) =>
     signal.addEventListener("abort", end, { once: true })
   })
 
-/** Nothing sent later can mend these: the link is dead, the file is another one, or the disk is full. */
-const FINAL: ReadonlySet<number> = new Set([403, 404, 415, 422, 507])
+/** Nothing sent later can mend these: the link is dead, the file is another one, a proxy lets no piece through, or the disk is full. */
+const FINAL: ReadonlySet<number> = new Set([403, 404, 413, 415, 422, 507])
 
 async function send({ token, file, signal }: Upload, from: number, size: number): Promise<number> {
   const res = await fetch(`/api/v1/session/setup/restore/upload?from=${from}`, {

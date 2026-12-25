@@ -770,6 +770,13 @@ export type ArrivalPlace = {
   token: string
 }
 
+export type ArrivalStop = {
+  /** A file that came stays and waits for its key again */
+  keep?: boolean
+  /** Of the setup link */
+  token: string
+}
+
 export type ArrivalToken = {
   /** Of the setup link */
   token: string
@@ -10143,8 +10150,8 @@ export function setupRestoreStart(body: ArrivalChoice, options?: RequestOptions)
   return request<ArrivalView>("POST", `/api/v1/session/setup/restore/start`, undefined, body, options)
 }
 
-/** Forget all that came of another server (setup link) */
-export function setupRestoreStop(body: ArrivalToken, options?: RequestOptions): Promise<void> {
+/** End what goes on, and forget all that came of another server unless it is to be kept (setup link) */
+export function setupRestoreStop(body: ArrivalStop, options?: RequestOptions): Promise<void> {
   return request<void>("POST", `/api/v1/session/setup/restore/stop`, undefined, body, options)
 }
 
