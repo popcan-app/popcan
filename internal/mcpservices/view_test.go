@@ -151,6 +151,7 @@ func TestAFixedReceiverTakesTheWarningAway(t *testing.T) {
 	fixed := closedlist.Tool{Ready: "mail_send", Fixed: map[string]json.RawMessage{"to": json.RawMessage(`["bo@example.net"]`)}}
 	text := closedlist.Tool{Rights: skills.FunctionRights{Needs: []string{"sms.send"}}}
 	site := closedlist.Tool{Rights: skills.FunctionRights{Needs: []string{"net", "calendar.read"}}}
+	cards := closedlist.Tool{Rights: skills.FunctionRights{Needs: []string{"wallet.read"}}}
 	for i, c := range []struct {
 		tools []closedlist.Tool
 		want  bool
@@ -159,6 +160,7 @@ func TestAFixedReceiverTakesTheWarningAway(t *testing.T) {
 		{[]closedlist.Tool{search, fixed}, false},
 		{[]closedlist.Tool{search, fixed, text}, true},
 		{[]closedlist.Tool{site, text}, true},
+		{[]closedlist.Tool{cards, text}, true},
 		{[]closedlist.Tool{letter, text}, false},
 	} {
 		if got := readsAndSends(c.tools); got != c.want {

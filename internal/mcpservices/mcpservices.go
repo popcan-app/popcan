@@ -314,6 +314,8 @@ func readsOf(t closedlist.Tool) []string {
 			continue
 		case "calendar.read":
 			out = append(out, "events")
+		case "wallet.read":
+			out = append(out, "wallet")
 		}
 		area, _, _ := strings.Cut(kind, ".")
 		if from := needSources[area]; from != "" {
