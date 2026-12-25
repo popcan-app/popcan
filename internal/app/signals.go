@@ -171,7 +171,8 @@ func (s skillCodes) Open(ctx context.Context, c skills.CommCaller, id string) (s
 	return skills.OpenedLink{Site: got.Site, Page: got.Page}, nil
 }
 
-// mayOTP asks for a code of an authenticator as for the sign-in it belongs to.
+// mayOTP asks for a code of an authenticator as for the sign-in it belongs to. The stricter of the login's own choice and
+// the answer about signing in counts.
 func (s skillCodes) mayOTP(ctx context.Context, c skills.CommCaller, slug string) error {
 	if s.a.Surfaces.Asks == nil {
 		return nil
@@ -180,7 +181,15 @@ func (s skillCodes) mayOTP(ctx context.Context, c skills.CommCaller, slug string
 	if !ok {
 		return skills.ErrCommUnavailable
 	}
+	access, err := s.a.Surfaces.Stash.CodeAccess(ctx, slug)
+	if err != nil {
+		return err
+	}
+	if access == vault.AccessMe {
+		return vault.ErrClosed
+	}
 	caller := skillAsks(s).caller(ctx, skills.AskCaller{Skill: run.Skill, Run: run.ID, After: run.After, Draft: run.Draft})
+	caller.OnlyOwner = caller.OnlyOwner || access != vault.AccessAll
 	t, err := s.a.Surfaces.Asks.Request(ctx, caller, asks.Request{
 		Kind: asks.KindConfirm, Key: "otp " + slug, Title: "Skill " + run.Skill + " wants a one-time code of " + slug, Body: "Your answer covers this one code.", Acts: []asks.Act{asks.SignIn},
 	})
@@ -195,10 +204,11 @@ func (s skillCodes) TOTP(ctx context.Context, c skills.CommCaller, slug string) 
 	if s.a.Surfaces.Stash == nil {
 		return skills.TOTPCode{}, skills.ErrCommUnavailable
 	}
-	if err := s.mayOTP(ctx, c, slug); err != nil {
-		return skills.TOTPCode{}, err
+	err := s.mayOTP(ctx, c, slug)
+	var o vault.StashOTP
+	if err == nil {
+		o, err = s.a.Surfaces.Stash.OTPBySlug(ctx, slug, vault.StashActor{Kind: "skill", Name: c.ID})
 	}
-	o, err := s.a.Surfaces.Stash.OTPBySlug(ctx, slug, vault.StashActor{Kind: "skill", Name: c.ID})
 	switch {
 	case errors.Is(err, vault.ErrNotFound):
 		return skills.TOTPCode{}, skills.ErrCommNotFound

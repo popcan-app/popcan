@@ -943,6 +943,12 @@ func (s *Service) codeOf(r db.StashEntry) (StashOTP, error) {
 
 // OTPBySlug is the current code of a login for a skill that may use only its code. Nothing else of the login leaves, and
 // the read is recorded in its history.
+// CodeAccess is who may use the code a slug stands for.
+func (s *Service) CodeAccess(ctx context.Context, slug string) (Access, error) {
+	r, err := s.codeAt(ctx, slug)
+	return Access(r.Access), err
+}
+
 func (s *Service) OTPBySlug(ctx context.Context, slug string, by StashActor) (StashOTP, error) {
 	r, err := s.codeAt(ctx, slug)
 	if err != nil {
