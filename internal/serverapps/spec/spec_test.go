@@ -99,8 +99,10 @@ func TestWishes(t *testing.T) {
 	t.Parallel()
 	p := demo()
 	p.Web.Outside, p.Web.SignIn = true, spec.SignInApp
+	p.Services[0].Mounts = append(p.Services[0].Mounts, spec.Mount{Kind: spec.FromShared, Name: ".", Target: "/all"})
 	want := []spec.Wish{
 		{Code: spec.SharedFolder, Service: "web", Subject: "Photos"},
+		{Code: spec.AllShared, Service: "web", Subject: ".", Write: true},
 		{Code: spec.OutsideOpen, Service: "web"},
 		{Code: spec.AppSignIn, Service: "web"},
 		{Code: spec.OpenPath, Service: "web", Subject: "/api/"},

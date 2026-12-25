@@ -35,6 +35,9 @@ func (r *reader) know(base, over *node) {
 		}
 		return spec.Plain(v)
 	}
+	for name, value := range r.vars.Answers {
+		r.known[name] = spec.Plain(value)
+	}
 	r.known["AppID"] = spec.Plain(r.plan.App)
 	r.known["TZ"] = or(r.vars.TZ, "UTC")
 	r.known["PUID"], r.known["PGID"] = or(r.vars.PUID, "1000"), or(r.vars.PGID, "1000")
@@ -334,6 +337,9 @@ func (r *reader) copies(n *node) {
 }
 
 func (r *reader) folder(name string) bool {
+	if r.waits {
+		return true
+	}
 	for _, s := range r.plan.Services {
 		for _, m := range s.Mounts {
 			if (m.Kind == spec.FromOwn || m.Kind == spec.FromShared) && inside(m.Name, name) {

@@ -12,7 +12,7 @@ import (
 )
 
 func (r *reader) words(n *node) (spec.Text, bool) {
-	if n.kind != scalar || n.failed {
+	if n.kind != scalar || n.failed || n.asked {
 		r.wrong(n, "")
 		return nil, false
 	}

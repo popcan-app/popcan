@@ -10,7 +10,7 @@ services:
 -- want --
 asks shared-folder compose.yaml:6:9 services.web.volumes[0] "Media/TV Shows"
 asks shared-folder compose.yaml:7:9 services.web.volumes[1] "Downloads"
-asks shared-folder compose.yaml:8:9 services.web.volumes[2] "."
+asks all-shared compose.yaml:8:9 services.web.volumes[2] "."
 {
  "app": "demo",
  "copies": {

@@ -3,7 +3,7 @@
 A strict reader of compose files for server apps: `Read(files, vars)` answers a `spec.Plan` and what became of the lines that are not simply used. It is pure. Nothing uses it yet.
 
 - **Every line is used, dropped with a reason or refused.** A line nobody has decided about is refused as `unknown-line`, so a new feature of compose lets nothing in by itself.
-- One refused line, and the plan is empty.
+- One refused line, and the plan is empty. So it is while `spec.Unanswered` names a variable without a value.
 - Every answer has the line and column in `compose.yaml` or `compose.override.yaml`, and a code of `spec`. There are no sentences here.
 - The same files give the same plan and the same lines in the same order.
 
@@ -11,11 +11,11 @@ A strict reader of compose files for server apps: `Read(files, vars)` answers a 
 
 ## Rules worth knowing
 
-- **Network:** each app has one of its own. `networks`, `network_mode: bridge` and published ports are dropped, `container_name`, `hostname` and aliases become names in it. The network of the machine, of another container and `host-gateway` are refused.
+- **Network:** each app has one of its own. `networks`, `network_mode: bridge` and published ports are dropped, `container_name`, `hostname` and aliases become names in it. The network of the machine and of another container are refused. A name for `host-gateway` is dropped as `host-gateway`: the app starts and does not reach the machine.
 - **Rights:** `privileged`, `devices`, `cap_add`, graphics cards, `pid`, `ipc`, `sysctls` and the like are refused. So is the socket of an engine, by any path.
-- **Folders:** `/DATA/AppData/<app>/x`, `./x` and a named volume are the app's own folder `x`; two of these forms for one name are refused. `/DATA/AppData/<other>/x` is an own folder `<other>/x`, never the one of the other app. Everything else below `/DATA` is a shared folder and asks. `/etc/localtime` and `/etc/timezone` are dropped and `TZ` is set. Any other path of the machine is refused, and so is `..`.
+- **Folders:** `/DATA/AppData/<app>/x`, `./x` and a named volume are the app's own folder `x`; two of these forms for one name are refused. `/DATA/AppData/<other>/x` is an own folder `<other>/x`, never the one of the other app. Everything else below `/DATA` is a shared folder and asks; `/DATA` itself is all of them at once and asks as `all-shared`. `/etc/localtime` and `/etc/timezone` are dropped and `TZ` is set. Any other path of the machine is refused, and so is `..`.
 - **Memory:** the limit of the file; else its reservation when that is above 512 MiB; else 512 MiB. Swap is never added.
-- **Variables:** `$NAME`, `${NAME}`, `${NAME-x}`, `${NAME:-x}` and `$$`, with `AppID`, `TZ`, `PUID`, `PGID` and the names under `x-popcan.secrets`. An unknown one without a default is refused. A secret may stand in `environment`, `command`, `entrypoint`, `healthcheck.test` and the content of a config, and nowhere else. An app can name only its own.
+- **Variables:** `$NAME`, `${NAME}`, `${NAME-x}`, `${NAME:-x}` and `$$`, with `AppID`, `TZ`, `PUID`, `PGID` and the names under `x-popcan.secrets`. An unknown one without a default asks as `unknown-variable` with its name, and `Vars.Answers` takes what the owner gave. Until then a refusal that the value could still mend is held back, every other one is there at once. An answer is text and never looked up again, it goes through every rule, and it stands in the plan in clear text: a password belongs under `x-popcan.secrets`. It replaces neither one of the four names nor a secret. A line that is refused, dropped or said shows the variable, a question about a folder shows the folder. A secret may stand in `environment`, `command`, `entrypoint`, `healthcheck.test` and the content of a config, and nowhere else. An app can name only its own.
 - **Override:** maps are joined, lists are added up, volumes and ports are replaced by target, `command`, `entrypoint` and `healthcheck.test` as a whole. `!reset` and `!override` work, only there.
 - **`x-popcan`:** unknown fields are refused, known ones of later versions are refused as `later`.
 - **`x-casaos`:** title, icon and page are read, the rest is not looked at. The page of `x-popcan` comes first.
@@ -33,4 +33,4 @@ A strict reader of compose files for server apps: `Read(files, vars)` answers a 
 
 ## The CasaOS catalogue
 
-`make network` reads the 183 files of [CasaOS-AppStore](https://github.com/IceWhaleTech/CasaOS-AppStore) (Apache-2.0) at the commit in `network_test.go`. Each is fetched there and compared with its checksum in `testdata/catalogue.txt`; none is stored here. At least 126 have to be accepted, and what is accepted has to say the same as `docker compose config` where that program is installed. The other 57 want the network or a part of the machine, a graphics card, a folder outside `/DATA`, a value nobody gave, or have a name that cannot be an address.
+`make network` reads the 183 files of [CasaOS-AppStore](https://github.com/IceWhaleTech/CasaOS-AppStore) (Apache-2.0) at the commit in `network_test.go`. Each is fetched there and compared with its checksum in `testdata/catalogue.txt`; none is stored here. At least 132 have to be accepted, 3 of them after an answer, and what is accepted has to say the same as `docker compose config` where that program is installed. The other 51 want the network or a part of the machine, a graphics card, a folder outside `/DATA`, or have a name that cannot be an address.

@@ -238,6 +238,95 @@ func TestALineNobodyKnowsIsRefusedEverywhere(t *testing.T) {
 	}
 }
 
+func TestTheOwnerAnswersForAVariable(t *testing.T) {
+	t.Parallel()
+	const file = `name: demo
+services:
+  web:
+    image: example.com/a:$VERSION
+    ports: ['$PORT:80']
+    depends_on: [$OTHER]
+    volumes: [{ type: $HOW, source: ./a, target: /a }, 'b$SUFFIX:/b', './b:/c']
+    environment: ['A=$WORD-$WORD', 'B=${WORD:-fallback}', 'C=$AppID', 'D=$KEY']
+  db: { image: 'example.com/b:1' }
+volumes: { b: {}, b2: {} }
+x-popcan: { version: 1, secrets: { KEY: { make: password } }, copies: { folders: { b2: skip } } }`
+	files := Files{Compose: []byte(file)}
+	plan, lines := Read(files, berlin)
+	want := []string{"HOW", "OTHER", "PORT", "SUFFIX", "VERSION", "WORD"}
+	if got := spec.Unanswered(lines); !slices.Equal(got, want) || spec.Blocked(lines) || !reflect.DeepEqual(plan, spec.Plan{}) {
+		t.Fatalf("%v %+v", got, lines)
+	}
+	vars := berlin
+	vars.Answers = map[string]string{"HOW": "bind", "OTHER": "db", "PORT": "8080", "SUFFIX": "2", "VERSION": "1", "WORD": "$TZ", "AppID": "other", "KEY": "mine"}
+	plan, lines = Read(files, vars)
+	if spec.Blocked(lines) || len(spec.Unanswered(lines)) > 0 {
+		t.Fatalf("%+v", lines)
+	}
+	sound(t, plan)
+	web, _ := plan.Service("web")
+	env := ""
+	for _, v := range web.Env {
+		env += v.Name + "=" + v.Value.String() + " "
+	}
+	if env != "A=$TZ-$TZ B=$TZ C=demo D=[stash:demo/KEY] " || web.Image.Tag != "1" || len(web.Needs) != 1 || len(web.Mounts) != 3 {
+		t.Fatalf("%s %+v", env, web)
+	}
+}
+
+func TestAnAnswerOpensNoWayAroundARule(t *testing.T) {
+	t.Parallel()
+	for body, want := range map[string]spec.Code{
+		"    privileged: $X":     spec.FullRights,
+		"    network_mode: $X":   spec.HostNetwork,
+		"    volumes: ['$X:/a']": spec.EngineSocket,
+		"    volumes: [{ type: bind, source: $X, target: /a }]": spec.EngineSocket,
+		"    volumes: ['./$X:/a']":                              spec.PathUp,
+		"    environment: { A: $X }":                            spec.BadValue,
+		"    mem_limit: $X":                                     spec.BadValue,
+		"    restart: $X":                                       spec.BadValue,
+		"    ports: [{ target: $X }]":                           spec.BadValue,
+	} {
+		answer := map[spec.Code]string{
+			spec.FullRights: "true", spec.HostNetwork: "host", spec.EngineSocket: "/run/docker.sock", spec.PathUp: "../hunter2", spec.BadValue: "hunter2\x00",
+		}[want]
+		vars := berlin
+		vars.Answers = map[string]string{"X": answer}
+		_, lines := Read(Files{Compose: []byte(web(body))}, vars)
+		if !slices.Contains(codes(lines), want) {
+			t.Errorf("%s: %v, want %s", body, lines, want)
+		}
+		for _, l := range lines {
+			if strings.Contains(l.Detail, "hunter2") || strings.Contains(l.Detail, "docker.sock") {
+				t.Errorf("%s: shows the answer", body)
+			}
+		}
+	}
+	vars := berlin
+	vars.Answers = map[string]string{"X": strings.Repeat("a", 64<<10)}
+	var body strings.Builder
+	for i := range 40 {
+		fmt.Fprintf(&body, "      A%d: $X\n", i)
+	}
+	if _, lines := Read(Files{Compose: []byte(web("    environment:\n" + body.String()))}, vars); !slices.Contains(codes(lines), spec.TooMuch) {
+		t.Errorf("%v", codes(lines))
+	}
+}
+
+func TestWhatNoAnswerCanMendIsRefusedAtOnce(t *testing.T) {
+	t.Parallel()
+	for body, want := range map[string]spec.Code{
+		"    devices: ['$X:/dev/a']":    spec.Device,
+		"    cap_add: [$X]":             spec.KernelRight,
+		"    surprise: { a: $X }":       spec.UnknownLine,
+		"    environment: { A: '$X$' }": spec.BadVariable,
+	} {
+		if _, lines := Read(Files{Compose: []byte(web(body))}, berlin); !slices.Contains(codes(lines), want) || len(spec.Unanswered(lines)) != 1 {
+			t.Errorf("%s: %v", body, lines)
+		}
+	}
+}
+
 func FuzzRead(f *testing.F) {
 	for _, path := range casesOf(f) {
 		b, err := readCase(path)
@@ -261,11 +350,29 @@ func FuzzRead(f *testing.F) {
 				t.Fatal("a line without its place")
 			}
 		}
+		if names := spec.Unanswered(lines); len(names) > 0 {
+			if !reflect.DeepEqual(plan, spec.Plan{}) {
+				t.Fatal("a plan without a value it needs")
+			}
+			plan, lines = Read(files, answering(names))
+			if len(spec.Unanswered(lines)) > 0 {
+				t.Fatal("asks for what it was given")
+			}
+		}
 		if spec.Blocked(lines) {
 			return
 		}
 		sound(t, plan)
 	})
+}
+
+func answering(names []string) Vars {
+	vars := berlin
+	vars.Answers = map[string]string{}
+	for _, name := range names {
+		vars.Answers[name] = "7"
+	}
+	return vars
 }
 
 func sound(t *testing.T, p spec.Plan) {

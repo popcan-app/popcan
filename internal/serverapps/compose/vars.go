@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 )
@@ -52,7 +53,7 @@ func (r *reader) expand(n *node) spec.Text {
 		}
 	}
 	fail := func(code spec.Code, detail string) spec.Text {
-		r.refuse(n, code, detail)
+		r.say(spec.Refused, n, code, detail)
 		n.failed = true
 		return spec.Text{}
 	}
@@ -98,7 +99,19 @@ func (r *reader) expand(n *node) spec.Text {
 			}
 		}
 		if !known {
-			return fail(spec.UnknownVariable, name)
+			r.say(spec.Asks, n, spec.UnknownVariable, name)
+			n.asked = true
+			continue
+		}
+		if r.answers(name) {
+			n.answered = true
+			r.given += len(value.String())
+			switch v := value.String(); {
+			case strings.ContainsRune(v, 0) || !utf8.ValidString(v):
+				return fail(spec.BadValue, name)
+			case r.given > MaxText:
+				return fail(spec.TooMuch, name)
+			}
 		}
 		for _, p := range value {
 			if p.Secret != "" {
@@ -112,4 +125,11 @@ func (r *reader) expand(n *node) spec.Text {
 			return fail(spec.TooMuch, "")
 		}
 	}
+}
+
+// answers says that the value of a variable is the owner's, not Popcan's and not a secret of the file.
+func (r *reader) answers(name string) bool {
+	_, given := r.vars.Answers[name]
+	value := r.known[name]
+	return given && !slices.Contains(reserved, name) && (len(value) == 0 || value[0].Secret == "")
 }

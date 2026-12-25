@@ -79,7 +79,7 @@ func shown(t *testing.T, plan spec.Plan, lines []spec.Line) string {
 	for _, l := range lines {
 		fmt.Fprintf(&b, "%s %s %s:%d:%d %s %q\n", l.Answer, l.Code, l.File, l.Line, l.Column, l.Path, l.Detail)
 	}
-	if spec.Blocked(lines) {
+	if spec.Blocked(lines) || len(spec.Unanswered(lines)) > 0 {
 		return b.String()
 	}
 	raw, err := spec.Encode(plan)

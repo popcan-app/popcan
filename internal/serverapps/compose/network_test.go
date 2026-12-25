@@ -29,10 +29,10 @@ const (
 	catalogue = "https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/"
 
 	catalogueFiles   = 183
-	leastAccepted    = 126
-	leastAskNothing  = 93
-	leastWithAPage   = 121
-	leastWithAnImage = 126
+	leastAccepted    = 132
+	leastAskNothing  = 98
+	leastWithAPage   = 127
+	leastWithAnImage = 132
 )
 
 func fetchCatalogue(t *testing.T) map[string][]byte {
@@ -99,9 +99,14 @@ func TestTheRealCatalogueIsRead(t *testing.T) {
 	}
 	reasons := map[spec.Code]map[string]bool{}
 	accepted := map[string]spec.Plan{}
+	asking := map[string][]string{}
 	quiet, pages, icons := 0, 0, 0
 	for _, app := range slices.Sorted(maps.Keys(files)) {
 		plan, lines := Read(Files{Compose: files[app]}, berlin)
+		if names := spec.Unanswered(lines); len(names) > 0 {
+			asking[app] = names
+			plan, lines = Read(Files{Compose: files[app]}, answering(names))
+		}
 		for _, code := range codes(lines) {
 			if reasons[code] == nil {
 				reasons[code] = map[string]bool{}
@@ -126,22 +131,20 @@ func TestTheRealCatalogueIsRead(t *testing.T) {
 	for _, code := range slices.Sorted(maps.Keys(reasons)) {
 		t.Logf("%-18s %2d %s", code, len(reasons[code]), strings.Join(slices.Sorted(maps.Keys(reasons[code])), " "))
 	}
-	t.Logf("accepted %d of %d, %d without a wish, %d with a page, %d with title and icon", len(accepted), len(files), quiet, pages, icons)
+	t.Logf("accepted %d of %d, %d without a wish, %d with a page, %d with title and icon, %d after an answer", len(accepted), len(files), quiet, pages, icons, len(asking))
 	if len(accepted) < leastAccepted || quiet < leastAskNothing || pages < leastWithAPage || icons < leastWithAnImage {
 		t.Error("the reader takes less of the catalogue than before")
 	}
 	for app, over := range map[string]string{
-		"JDownloader2": "x-popcan: { version: 1, secrets: { MYJDOWNLOADER_EMAIL: { ask: Email }, MYJDOWNLOADER_PASSWORD: { ask: Password }, MYJDOWNLOADER_DEVICE_NAME: { ask: Name }, JDOWNLOADER_HEADLESS: { ask: Headless } } }",
-		"Maybe":        "x-popcan: { version: 1, secrets: { OPENAI_ACCESS_TOKEN: { ask: Key } } }",
-		"Sure":         "x-popcan: { version: 1, secrets: { OPENAI_ACCESS_TOKEN: { ask: Key } } }",
-		"LibreChat":    "services: { librechat-api: { extra_hosts: !reset null } }",
-		"WebDav":       "services: { webdav: { volumes: ['/DATA/Media:/media'] } }",
+		"Maybe":  "x-popcan: { version: 1, secrets: { OPENAI_ACCESS_TOKEN: { ask: Key } } }",
+		"Sure":   "x-popcan: { version: 1, secrets: { OPENAI_ACCESS_TOKEN: { ask: Key } } }",
+		"WebDav": "services: { webdav: { volumes: ['/DATA/Media:/media'] } }",
 	} {
-		if _, lines := Read(Files{Compose: files[app], Override: []byte(over)}, berlin); spec.Blocked(lines) {
+		if _, lines := Read(Files{Compose: files[app], Override: []byte(over)}, berlin); spec.Blocked(lines) || len(spec.Unanswered(lines)) > 0 {
 			t.Errorf("%s with the owner's change: %v", app, codes(lines))
 		}
 	}
-	t.Run("as docker compose reads it", func(t *testing.T) { compare(t, files, accepted) })
+	t.Run("as docker compose reads it", func(t *testing.T) { compare(t, files, accepted, asking) })
 }
 
 type composed struct {
@@ -169,7 +172,7 @@ type composed struct {
 	}
 }
 
-func compare(t *testing.T, files map[string][]byte, accepted map[string]spec.Plan) {
+func compare(t *testing.T, files map[string][]byte, accepted map[string]spec.Plan, asking map[string][]string) {
 	docker, err := exec.LookPath("docker")
 	if err != nil {
 		t.Skip("no docker compose here")
@@ -183,8 +186,11 @@ func compare(t *testing.T, files map[string][]byte, accepted map[string]spec.Pla
 			if err := os.WriteFile(path, files[app], 0o600); err != nil {
 				return err
 			}
-			cmd := exec.CommandContext(ctx, docker, "compose", "-f", path, "config", "--format", "json") //nolint:gosec // the test's own file
+			cmd := exec.CommandContext(ctx, docker, "compose", "--profile", "*", "-f", path, "config", "--format", "json") //nolint:gosec // the test's own file
 			cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME"), "AppID=" + plan.App, "TZ=" + berlin.TZ, "PUID=1000", "PGID=1000"}
+			for _, name := range asking[app] {
+				cmd.Env = append(cmd.Env, name+"="+answering(asking[app]).Answers[name])
+			}
 			var said bytes.Buffer
 			cmd.Stderr = &said
 			out, err := cmd.Output()

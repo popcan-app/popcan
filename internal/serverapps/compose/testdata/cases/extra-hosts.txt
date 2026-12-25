@@ -6,8 +6,9 @@ services:
     extra_hosts: ['printer:192.0.2.9', 'nas=2001:db8::5']
   db:
     image: postgres:16
-    extra_hosts: { nas: 192.0.2.5 }
+    extra_hosts: { nas: 192.0.2.5, host.docker.internal: host-gateway }
 -- want --
+dropped host-gateway compose.yaml:8:36 services.db.extra_hosts[1] "host.docker.internal"
 {
  "app": "demo",
  "copies": {

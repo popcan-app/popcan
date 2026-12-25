@@ -1,5 +1,7 @@
 package spec
 
+import "slices"
+
 type Answer string
 
 const (
@@ -84,10 +86,12 @@ const (
 	SwapFixed      Code = "swap-fixed"
 	AlreadySo      Code = "already-so"
 	NoValue        Code = "no-value"
+	HostGateway    Code = "host-gateway"
 	Repeated       Code = "repeated"
 	MountOption    Code = "mount-option"
 
 	SharedFolder Code = "shared-folder"
+	AllShared    Code = "all-shared"
 	OutsideOpen  Code = "outside"
 	AppSignIn    Code = "app-sign-in"
 	OpenPath     Code = "open-path"
@@ -108,4 +112,16 @@ func Blocked(lines []Line) bool {
 		}
 	}
 	return false
+}
+
+// Unanswered are the variables whose values the owner still has to give, by name.
+func Unanswered(lines []Line) []string {
+	out := []string{}
+	for _, l := range lines {
+		if l.Answer == Asks && l.Code == UnknownVariable {
+			out = append(out, l.Detail)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }

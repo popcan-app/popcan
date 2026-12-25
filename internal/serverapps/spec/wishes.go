@@ -13,7 +13,7 @@ func (p Plan) Wishes() []Wish {
 	for _, s := range p.Services {
 		for _, m := range s.Mounts {
 			if m.Kind == FromShared {
-				out = append(out, Wish{Code: SharedFolder, Service: s.Name, Subject: m.Name, Write: !m.ReadOnly})
+				out = append(out, Wish{Code: SharedCode(m.Name), Service: s.Name, Subject: m.Name, Write: !m.ReadOnly})
 			}
 		}
 	}
@@ -29,6 +29,14 @@ func (p Plan) Wishes() []Wish {
 		}
 	}
 	return out
+}
+
+// SharedCode tells one shared folder from all of them.
+func SharedCode(folder string) Code {
+	if folder == "." {
+		return AllShared
+	}
+	return SharedFolder
 }
 
 func (p Plan) Service(name string) (Service, bool) {

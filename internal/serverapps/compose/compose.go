@@ -53,12 +53,16 @@ type Vars struct {
 	TZ   string
 	PUID string
 	PGID string
+	// Answers are what the owner gave for the variables of spec.Unanswered. They stand in the plan in clear text.
+	Answers map[string]string
 }
 
 type reader struct {
 	vars     Vars
 	lines    []spec.Line
 	full     bool
+	waits    bool
+	given    int
 	known    map[string]spec.Text
 	plan     spec.Plan
 	origins  map[string]string
@@ -73,7 +77,7 @@ type reader struct {
 
 var appName = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$`)
 
-// Read answers with an empty plan when a line is refused.
+// Read answers with an empty plan when a line is refused or a variable has no value yet.
 func Read(files Files, vars Vars) (spec.Plan, []spec.Line) {
 	r := &reader{
 		vars: vars, known: map[string]spec.Text{}, origins: map[string]string{}, volumes: map[string]volume{},
@@ -90,7 +94,7 @@ func Read(files Files, vars Vars) (spec.Plan, []spec.Line) {
 	if lines == nil {
 		lines = []spec.Line{}
 	}
-	if spec.Blocked(lines) {
+	if spec.Blocked(lines) || len(spec.Unanswered(lines)) > 0 {
 		return spec.Plan{}, lines
 	}
 	if _, err := spec.Encode(r.plan); err != nil {
@@ -127,6 +131,7 @@ func (r *reader) read(files Files) {
 		}
 	}
 	name(root, "")
+	r.waits, _ = mark(root)
 	r.top(root)
 }
 
@@ -209,7 +214,15 @@ func (r *reader) top(root *node) {
 	sortBy(r.plan.Configs, func(c spec.Config) string { return c.Name })
 }
 
+// say names a line by what the file says: a value the owner gave shows only in a question about it.
 func (r *reader) say(answer spec.Answer, n *node, code spec.Code, detail string) {
+	if n.answered && answer != spec.Asks {
+		detail = n.raw
+	}
+	r.put(answer, n, code, detail)
+}
+
+func (r *reader) put(answer spec.Answer, n *node, code spec.Code, detail string) {
 	if r.full {
 		return
 	}
@@ -223,10 +236,16 @@ func (r *reader) say(answer spec.Answer, n *node, code spec.Code, detail string)
 	})
 }
 
-func (r *reader) refuse(n *node, code spec.Code, detail string) { r.say(spec.Refused, n, code, detail) }
+// refuse waits while a value is missing below n: with it the line may be fine, and there is no plan before.
+func (r *reader) refuse(n *node, code spec.Code, detail string) {
+	if n.asked {
+		return
+	}
+	r.say(spec.Refused, n, code, detail)
+}
 
 func (r *reader) drop(code spec.Code, detail string) func(*node) {
-	return func(n *node) { r.say(spec.Dropped, n, code, detail) }
+	return func(n *node) { r.put(spec.Dropped, n, code, detail) }
 }
 
 func (r *reader) never(code spec.Code, detail string) func(*node) {
@@ -235,7 +254,7 @@ func (r *reader) never(code spec.Code, detail string) func(*node) {
 			r.say(spec.Dropped, n, spec.AlreadySo, detail)
 			return
 		}
-		r.refuse(n, code, detail)
+		r.put(spec.Refused, n, code, detail)
 	}
 }
 
@@ -258,7 +277,7 @@ func (r *reader) each(n *node, readers map[string]func(*node)) {
 		case strings.HasPrefix(f.name, "x-"):
 			r.say(spec.Dropped, &at, spec.OtherBlock, f.name)
 		default:
-			r.refuse(&at, spec.UnknownLine, f.name)
+			r.put(spec.Refused, &at, spec.UnknownLine, f.name)
 		}
 	}
 }

@@ -517,8 +517,8 @@ func (r *reader) files(s *spec.Service, n *node) {
 func (r *reader) hosts(s *spec.Service, n *node) {
 	take := func(at *node, name, address string) {
 		address = strings.Trim(address, "[] ")
-		if address == "host-gateway" {
-			r.refuse(at, spec.MachineAddress, name)
+		if address == "host-gateway" && serviceName.MatchString(name) {
+			r.say(spec.Dropped, at, spec.HostGateway, name)
 			return
 		}
 		ip, err := netip.ParseAddr(address)

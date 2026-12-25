@@ -161,7 +161,7 @@ func (r *reader) mount(s *spec.Service, at *node, m spec.Mount) {
 		return
 	}
 	if m.Kind == spec.FromShared {
-		r.say(spec.Asks, at, spec.SharedFolder, m.Name)
+		r.say(spec.Asks, at, spec.SharedCode(m.Name), m.Name)
 	}
 	s.Mounts = append(s.Mounts, m)
 }

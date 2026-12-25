@@ -1,0 +1,14 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/demo/web:$VERSION
+    environment:
+      A: $NOPE and ${ALSO}
+      B: ${NOPE:-fallback}
+    volumes: ['/DATA/$FOLDER:/media']
+-- want --
+asks unknown-variable compose.yaml:4:12 services.web.image "VERSION"
+asks unknown-variable compose.yaml:6:10 services.web.environment.A "ALSO"
+asks unknown-variable compose.yaml:6:10 services.web.environment.A "NOPE"
+asks unknown-variable compose.yaml:8:15 services.web.volumes[0] "FOLDER"

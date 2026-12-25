@@ -104,7 +104,7 @@ func (r *reader) names(n *node) {
 			continue
 		}
 		seen[key] = true
-		keys = append(keys, field{key, item, &node{file: item.file, line: item.line, column: item.column}})
+		keys = append(keys, field{key, item, &node{file: item.file, line: item.line, column: item.column, answered: item.answered}})
 	}
 	n.kind, n.items, n.keys = mapping, nil, keys
 }

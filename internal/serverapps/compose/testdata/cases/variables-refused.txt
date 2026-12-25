@@ -12,10 +12,10 @@ services:
       F: ${TZ/a/b}
       G: ${NOPE:-}$ALSO
 -- want --
-refused unknown-variable compose.yaml:6:10 services.web.environment.A "NOPE"
+asks unknown-variable compose.yaml:6:10 services.web.environment.A "NOPE"
 refused bad-variable compose.yaml:7:10 services.web.environment.B "TZ"
 refused bad-variable compose.yaml:8:10 services.web.environment.C "TZ"
 refused bad-variable compose.yaml:9:10 services.web.environment.D "A"
 refused bad-variable compose.yaml:10:10 services.web.environment.E ""
 refused bad-variable compose.yaml:11:10 services.web.environment.F "TZ"
-refused unknown-variable compose.yaml:12:10 services.web.environment.G "ALSO"
+asks unknown-variable compose.yaml:12:10 services.web.environment.G "ALSO"

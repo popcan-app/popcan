@@ -35,6 +35,9 @@ type node struct {
 	line   int
 	column int
 	failed bool
+	// asked and answered say that a value the owner still has to give, or gave, stands here or below.
+	asked    bool
+	answered bool
 }
 
 type field struct {
@@ -281,4 +284,18 @@ func place(n *node, path, owner string) {
 	for i, item := range n.items {
 		place(item, path+"["+strconv.Itoa(i)+"]", owner)
 	}
+}
+
+func mark(n *node) (asked, answered bool) {
+	take := func(c *node) {
+		a, b := mark(c)
+		n.asked, n.answered = n.asked || a, n.answered || b
+	}
+	for _, f := range n.keys {
+		take(f.node)
+	}
+	for _, item := range n.items {
+		take(item)
+	}
+	return n.asked, n.answered
 }
