@@ -32,8 +32,8 @@ func TestSeenAsksTheProviderOnlyWhenItsReadingIsOld(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	at := time.Unix(1_700_000_000, 0)
-	now := func() time.Time { return at }
+	var passed atomic.Int64
+	now := func() time.Time { return time.Unix(1_700_000_000, 0).Add(time.Duration(passed.Load())) }
 	p := &counted{Provider: fake.New(now)}
 	m := New(Options{Provider: p, Queries: st.Q, Now: now})
 	t.Cleanup(func() { _ = m.Close(); _ = p.Close(); _ = st.Close() })
@@ -60,7 +60,7 @@ func TestSeenAsksTheProviderOnlyWhenItsReadingIsOld(t *testing.T) {
 		if got := p.gets.Load() - before; got != int32(pass+1) {
 			t.Fatalf("%d questions in %d passes", got, pass+1)
 		}
-		at = at.Add(m.tick)
+		passed.Add(int64(m.tick))
 	}
 
 	if err := p.Stop(ctx, PhoneID); err != nil {
@@ -72,7 +72,7 @@ func TestSeenAsksTheProviderOnlyWhenItsReadingIsOld(t *testing.T) {
 	p.lost.Store(true)
 	m.reconcile(ctx)
 	look(devices.Stopped, 0)
-	at = at.Add(2 * m.tick)
+	passed.Add(int64(2 * m.tick))
 	if _, err := m.Seen(ctx); !errors.Is(err, devices.ErrUnavailable) {
 		t.Fatalf("an engine that does not answer looks like a phone that does: %v", err)
 	}
