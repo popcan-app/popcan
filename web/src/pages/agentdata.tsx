@@ -668,7 +668,11 @@ export default function AgentDataPage() {
             onDismissError={() => setDropError(undefined)}
             onFiles={upload}
           >
-            <ErrorLine text={error} />
+            {error && (
+              <div className="px-4 pt-2">
+                <ErrorLine text={error} />
+              </div>
+            )}
             {said && (
               <p role="status" className="px-4 py-2 text-sm text-muted-foreground [overflow-wrap:anywhere]">
                 {said}

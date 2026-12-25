@@ -824,17 +824,22 @@ export default function FilesPage({ match }: RouteProps) {
       inspectorLabel={t("files.preview.label")}
       status={status}
     >
-      {alone ? (
-        <div className="h-full min-h-0 overflow-y-auto">
-          {notice.key === loc && notice.value && (
-            <p role="status" dir="auto" className="px-4 pt-3 text-sm [overflow-wrap:anywhere]">
-              {notice.value}
-            </p>
+      {narrow ? (
+        <>
+          {alone && (
+            <div className="h-full min-h-0 overflow-y-auto">
+              {notice.key === loc && notice.value && (
+                <p role="status" dir="auto" className="px-4 pt-3 text-sm [overflow-wrap:anywhere]">
+                  {notice.value}
+                </p>
+              )}
+              {inspector}
+            </div>
           )}
-          {inspector}
-        </div>
-      ) : narrow ? (
-        browser
+          <div hidden={alone !== undefined} className="h-full min-h-0">
+            {browser}
+          </div>
+        </>
       ) : (
         <PhoneLayout
           {...kitProps.phoneLayout}

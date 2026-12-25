@@ -172,8 +172,8 @@ export function RunPage({ id }: { id: string }) {
       backLabel={task ? t("tasks.run.back") : t("tasks.page.back")}
       actions={again && !narrow ? again : actions}
     >
-      <div className="h-full min-h-0 overflow-y-auto">
-        <div className="mx-auto grid w-full max-w-225 min-w-0 gap-4.5 px-4 py-5">
+      <div className="flex h-full min-h-0 flex-col overflow-y-auto">
+        <div className="mx-auto grid w-full max-w-225 min-w-0 shrink-0 grow content-start gap-4.5 px-4 py-5">
           {error && (
             <p role="alert" className="text-sm text-danger">
               {error}

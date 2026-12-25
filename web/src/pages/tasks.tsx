@@ -271,8 +271,8 @@ function TaskPage({ id }: { id: string }) {
       actions={narrow ? undefined : main}
       menu={menu}
     >
-      <div className="h-full min-h-0 overflow-y-auto">
-        <div className="mx-auto grid w-full max-w-160 min-w-0 content-start gap-8 px-4 pt-5 pb-14 md:px-8 md:pt-9">
+      <div className="flex h-full min-h-0 flex-col overflow-y-auto">
+        <div className="mx-auto grid w-full max-w-160 min-w-0 shrink-0 grow content-start gap-8 px-4 pt-5 pb-14 md:px-8 md:pt-9">
           {task ? (
             <>
               <div className="flex min-w-0 flex-wrap items-center gap-1.5">
