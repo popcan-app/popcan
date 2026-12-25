@@ -9,7 +9,7 @@ AGENTS_DIR ?= ../agents
 # The driver around them stays instrumented; race-proof shows that races in our code are still found.
 RACE_FLAGS = -gcflags=modernc.org/sqlite/lib=-race=false -gcflags=modernc.org/libc/...=-race=false -gcflags=modernc.org/memory=-race=false
 SHARD ?= 1
-SHARDS ?= 4
+SHARDS ?= 5
 
 .PHONY: clean-web release check check-fast go-check ts-check lint vet test cross build fmt fuzz vuln work formula it-podman it-backup it-apps it-phone \
 	install fmt-check ts-lint typecheck ts-test vendor-check label translations agents gen gen-check web it network \

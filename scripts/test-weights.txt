@@ -25,7 +25,7 @@
 24 github.com/popcan-app/popcan/internal/barcode
 24 github.com/popcan-app/popcan/internal/catalogue/fdroid
 24 github.com/popcan-app/popcan/internal/mcpclient
-44 github.com/popcan-app/popcan/internal/backup
+110 github.com/popcan-app/popcan/internal/backup
 26 github.com/popcan-app/popcan/internal/backup/engine/restic
 22 github.com/popcan-app/popcan/internal/widgets
 21 github.com/popcan-app/popcan/internal/blocklist

@@ -80,7 +80,7 @@ jobs:
       - run: mise exec go -- make vet cross build race-proof
 
   go:
-    name: Go tests ${{ matrix.shard }}/4
+    name: Go tests ${{ matrix.shard }}/5
     if: github.event_name != 'schedule' || github.event.schedule == '23 2 * * *'
     runs-on: ubuntu-24.04
     permissions:
@@ -89,7 +89,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -99,7 +99,7 @@ jobs:
         with:
           name: go-${{ matrix.shard }}
           tools: go bun http:restic http:rest-server http:versitygw
-      - run: mise exec go bun -- make test-shard SHARD=${{ matrix.shard }} SHARDS=4
+      - run: mise exec go bun -- make test-shard SHARD=${{ matrix.shard }} SHARDS=5
 
   files:
     name: TypeScript, generated files and formula
