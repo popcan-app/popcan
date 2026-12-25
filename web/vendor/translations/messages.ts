@@ -4467,6 +4467,7 @@ export type MessageKey =
   | "skillsp.kind.app"
   | "skillsp.kind.browser"
   | "skillsp.kind.label"
+  | "skillsp.kind.service"
   | "skillsp.kind.widget"
   | "skillsp.kind.workflow"
   | "skillsp.name"

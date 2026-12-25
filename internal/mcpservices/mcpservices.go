@@ -136,6 +136,8 @@ type McpService struct {
 	CallsToday    int              `json:"callsToday"`
 	ReadsAndSends bool             `json:"readsAndSends" doc:"It reads text of others and can send: that text may contain orders for the program that calls it"`
 	Updated       int64            `json:"updated"`
+	File          string           `json:"file,omitempty" doc:"Its folder in the workspace when it is made from code there: title, description and tools follow the approved code, and it goes when the folder goes"`
+	Check         *McpServiceCheck `json:"check,omitempty" doc:"The harmless call Popcan makes once a day, when the code names one"`
 }
 
 type McpReadyTool struct {
@@ -166,6 +168,9 @@ type Deps struct {
 	Box       Box
 	Lists     *closedlist.Service
 	Limits    SendLimits
+	// Files makes services from the code in services/, and Runs calls their daily checks.
+	Files Files
+	Runs  Runs
 	// MaxIdle is how long a key lives without being used, 0 for as long as it is not removed.
 	MaxIdle func(ctx context.Context) time.Duration
 	Now     func() time.Time
@@ -223,7 +228,14 @@ func (s *Service) view(ctx context.Context, r db.McpService) (McpService, error)
 	tools := toolsOf(r)
 	v := McpService{
 		Name: r.Name, Path: "/mcp/" + r.Name, Title: r.Title, Description: r.Description, Enabled: r.Enabled == 1, Tools: make([]McpServiceTool, 0, len(tools)), Keys: []McpServiceKey{},
-		Limits: McpServiceLimits{PerMinute: int(r.PerMinute), PerDay: int(r.PerDay), SendsPerDay: int(r.SendsPerDay)}, ReadsAndSends: readsAndSends(tools), Updated: r.UpdatedAt,
+		Limits: McpServiceLimits{PerMinute: int(r.PerMinute), PerDay: int(r.PerDay), SendsPerDay: int(r.SendsPerDay)}, ReadsAndSends: readsAndSends(tools), Updated: r.UpdatedAt, File: folder(r),
+	}
+	if r.Module != "" && s.d.Files != nil {
+		if all, err := s.d.Files.List(ctx); err == nil {
+			if i := slices.IndexFunc(all, func(sk skills.Skill) bool { return sk.Slug == r.Module }); i >= 0 {
+				v.Check = s.checkView(r, all[i])
+			}
+		}
 	}
 	for _, t := range tools {
 		w := McpServiceTool{Name: t.Name, Description: t.Description, Function: t.Function, Ready: t.Ready, Fixed: t.Fixed, Input: t.Input, Mutates: t.Mutates, Rights: t.Rights, State: StateReady, New: []string{}}
@@ -384,6 +396,18 @@ func (s *Service) build(ctx context.Context, in McpServiceInput, r *db.McpServic
 		}
 		tools = append(tools, t)
 	}
+	if err := s.settings(in, r); err != nil {
+		return err
+	}
+	b, err := json.Marshal(tools)
+	if err != nil {
+		return ErrInvalid
+	}
+	r.Title, r.Description, r.Tools, r.UpdatedAt = in.Title, in.Description, string(b), s.d.Now().Unix()
+	return nil
+}
+
+func (s *Service) settings(in McpServiceInput, r *db.McpService) error {
 	if l := in.Limits; l != nil {
 		if !l.valid() {
 			return fmt.Errorf("%w: limits", ErrInvalid)
@@ -396,11 +420,6 @@ func (s *Service) build(ctx context.Context, in McpServiceInput, r *db.McpServic
 			r.Enabled = 1
 		}
 	}
-	b, err := json.Marshal(tools)
-	if err != nil {
-		return ErrInvalid
-	}
-	r.Title, r.Description, r.Tools, r.UpdatedAt = in.Title, in.Description, string(b), s.d.Now().Unix()
 	return nil
 }
 
@@ -450,19 +469,34 @@ func (s *Service) Update(ctx context.Context, name string, in McpServiceInput) (
 	if err != nil {
 		return McpService{}, err
 	}
-	if err := s.build(ctx, in, &r); err != nil {
+	if r.Module != "" {
+		if len(in.Tools) > 0 {
+			return McpService{}, fmt.Errorf("%w; change its tools there", ErrFile)
+		}
+		if err := s.settings(in, &r); err != nil {
+			return McpService{}, err
+		}
+		r.UpdatedAt = s.d.Now().Unix()
+	} else if err := s.build(ctx, in, &r); err != nil {
 		return McpService{}, err
 	}
-	if err := s.limit(ctx, r); err != nil {
+	if err := s.save(ctx, r); err != nil {
 		return McpService{}, err
+	}
+	return s.view(ctx, r)
+}
+
+func (s *Service) save(ctx context.Context, r db.McpService) error {
+	if err := s.limit(ctx, r); err != nil {
+		return err
 	}
 	n, err := s.d.Q.UpdateMCPService(ctx, db.UpdateMCPServiceParams{
 		Title: r.Title, Description: r.Description, Enabled: r.Enabled, Tools: r.Tools, PerMinute: r.PerMinute, PerDay: r.PerDay, SendsPerDay: r.SendsPerDay, UpdatedAt: r.UpdatedAt, ID: r.ID,
 	})
 	if err != nil || n != 1 {
-		return McpService{}, ErrStorage
+		return ErrStorage
 	}
-	return s.view(ctx, r)
+	return nil
 }
 
 func (s *Service) Delete(ctx context.Context, name string) error {
@@ -472,13 +506,10 @@ func (s *Service) Delete(ctx context.Context, name string) error {
 	if err != nil {
 		return err
 	}
-	if err := s.d.Q.DeleteMCPService(ctx, r.ID); err != nil {
-		return ErrStorage
+	if r.Module != "" {
+		return fmt.Errorf("%w; delete the skill %s, or switch the service off", ErrFile, r.Module)
 	}
-	if err := s.d.Limits.TaskGone(ctx, r.ID); err != nil {
-		return ErrStorage
-	}
-	return nil
+	return s.drop(ctx, r)
 }
 
 func keyOf(k db.McpServiceKey) McpServiceKey {

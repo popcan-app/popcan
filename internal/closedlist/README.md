@@ -10,4 +10,4 @@ Calls of a caller that has a closed list of tools and nothing else (DECISIONS 27
 - `Limits` hold for all callers of one `Caller.List` together: a minute in memory, a day (UTC) in `list_calls`. A refused call does not count for the day. Waiting for a run counts for the minute only.
 - Runs are started with `ForTask` set to the list's id, so `internal/sendlimits` counts what they send apart from other work.
 - `Call` waits up to `Deps.Wait`, then answers with the run's id; `Wait` goes on, follows a run that continued after the owner's answer, and knows only runs of the same caller.
-- An `Answer` has a status, a result and an error. Steps, logs and traces stay inside.
+- An `Answer` has a status, a result, an error and the kind of failure (`Failure`, for choosing the words; its details are never passed on). Steps, logs and traces stay inside.

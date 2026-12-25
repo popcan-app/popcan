@@ -10,6 +10,7 @@ import (
 	"github.com/popcan-app/popcan/internal/closedlist"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/toolbox"
 )
 
@@ -89,10 +90,28 @@ func answer(a closedlist.Answer) (toolbox.Result, bool) {
 		b, _ := json.Marshal(map[string]string{"run": a.Run, "status": a.Status, "next": next})
 		return toolbox.Result{Text: string(b)}, false
 	}
-	if a.Error == "" {
-		return toolbox.Result{Text: "the tool failed"}, true
+	return toolbox.Result{Text: failure(a.Failure, a.Error)}, true
+}
+
+// failure says in words what a program can do about a failed run.
+func failure(f *skills.Failure, text string) string {
+	switch {
+	case text == "" && f == nil:
+		return "the tool failed"
+	case f == nil:
+		return text
+	case f.Kind == scripthost.FailReturn:
+		return "the answer no longer fits what this tool promises; the site or app behind it may have changed. Calling again does not help until it is repaired"
+	case f.Class == skills.ClassTransient:
+		where := "what this tool asks"
+		if f.Host != "" {
+			where = f.Host
+		}
+		return where + " does not answer now; try again in a few minutes"
+	case text == "":
+		return "the tool failed"
 	}
-	return toolbox.Result{Text: a.Error}, true
+	return text
 }
 
 func message(err error) string {

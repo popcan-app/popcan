@@ -8,11 +8,14 @@ SELECT * FROM mcp_services WHERE name = ?;
 SELECT COUNT(*) FROM mcp_services;
 
 -- name: InsertMCPService :exec
-INSERT INTO mcp_services (id, name, title, description, enabled, tools, per_minute, per_day, sends_per_day, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO mcp_services (id, name, title, description, enabled, tools, per_minute, per_day, sends_per_day, created_at, updated_at, module, checked_at, check_run, check_error)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: UpdateMCPService :execrows
 UPDATE mcp_services SET title = ?, description = ?, enabled = ?, tools = ?, per_minute = ?, per_day = ?, sends_per_day = ?, updated_at = ? WHERE id = ?;
+
+-- name: PutMCPServiceCheck :exec
+UPDATE mcp_services SET checked_at = ?, check_run = ?, check_error = ? WHERE id = ?;
 
 -- name: DeleteMCPService :exec
 DELETE FROM mcp_services WHERE id = ?;

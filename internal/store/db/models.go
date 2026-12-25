@@ -795,6 +795,10 @@ type McpService struct {
 	SendsPerDay int64
 	CreatedAt   int64
 	UpdatedAt   int64
+	Module      string
+	CheckedAt   int64
+	CheckRun    string
+	CheckError  string
 }
 
 type McpServiceKey struct {

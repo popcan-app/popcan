@@ -53,7 +53,7 @@ const (
 	keep       = 30 * 24 * time.Hour
 )
 
-var callers = []string{"task", "wallet", "widget", "page", skills.CallerSource}
+var callers = []string{"task", "wallet", "widget", "page", skills.CallerSource, skills.CallerCheck}
 
 type Runs interface {
 	OnFinish(func(runs.SkillRun))

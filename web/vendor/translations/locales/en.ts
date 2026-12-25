@@ -4452,6 +4452,7 @@ const messages: Messages = {
   "skillsp.kind.app": "App skill",
   "skillsp.kind.browser": "Browser skill",
   "skillsp.kind.label": "Kind",
+  "skillsp.kind.service": "Service",
   "skillsp.kind.widget": "Widget module",
   "skillsp.kind.workflow": "Workflow",
   "skillsp.name": "Name",

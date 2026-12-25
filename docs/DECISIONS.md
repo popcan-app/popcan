@@ -2941,6 +2941,21 @@ One phone on `device:16` ran in a Lima VM on arm64 (4 CPUs, 6 GiB, 25 GiB) made 
 - **Memory**: about 4.1 GiB of 5.8 GiB stayed available with a page open; the phone's cgroup held 1.3 GiB with cache, the server 64 MiB, the sidecar 32 MiB. No swap was used. 3.5 GB of disk were in use.
 - **Not verified**: amd64, where only the kernel's configuration was read (binder, binderfs and PSI are there as on arm64); a host of 2 GiB; calls, VPN exits and agents' containers beyond the skill runner that started; days of running.
 
+## 291. A service is written as code (2026-12-25, amends 277, 283)
+
+Decided by the agent; the maintainer may revisit. `services/<name>/index.ts` describes a service with `defineService`, `tool` and `schedule` from `popcan/service`. Once approved it is served at `/mcp/<name>` through the closed list of 277, with keys as there. There is an API and the agents' tools; the page in the panel comes later.
+
+- **A service is a skill module, not a program of 283.** A page is no module because nobody may call it. A service is there to be called, so it takes everything a skill has as it is: approval, versions, drafts, tests, schedules, a database, repairs, and use by the owner's own agents. The list of `mcpservices` stays the only way in for programs.
+- **The list follows the approved code.** Approving the service is accepting what its tools may do, so the owner is not asked a second time. A tool whose new version waits stays listed as it was approved and answers that it waits for the owner. So does a tool that a version not approved yet leaves out.
+- **Names, inputs and answers are a promise.** A change that would break a program waits for the owner, and the agent is told what breaks. New optional inputs and wider limits land by themselves. The comparison is strict: what it cannot judge counts as a break, and so does any change of what a tool answers.
+- **New rights of a service always wait for the owner**, also when the agent holds them itself, because a service lends them to others.
+- **A service needs a test.** It runs against answers recorded in `fixtures/http.json`.
+- **A key from Stash is named, never read.** `fetch(url, { key: { slot } })` names a slot of `stash.ts`. Popcan puts the value into one header, over https and only to the sites the slot names, does not follow redirects, and takes the value out of the answer. Any skill can do this. A key in the address is not offered, because addresses are logged.
+- **A draft gets no key.** Its code is not approved. The price is that an agent sees the first real answer of a site with a key only after the owner approved the service.
+- **One harmless call a day** shows that a service still works, when it names one with `check`. The run is Popcan's own, so a break is repaired like that of a schedule. Runs of programs still start no repair. A site that is only away is asked again after an hour.
+- **A failure says what to do**: try again later, or wait for a repair. The details stay with the owner.
+- **A service made by hand keeps its name.** A folder with the same name gets no address until the other one is removed, and the log says so.
+
 ## 292. One system: a machine of its own with Alpine 3.25 (2026-12-25, amends 174, 193, 288)
 
 Decided by the agent on the maintainer's approved plan; the maintainer may revisit.

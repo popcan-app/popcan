@@ -602,6 +602,7 @@ const kindKeys: Readonly<Record<Skill["kind"], MessageKey>> = {
   browser: "skillsp.kind.browser",
   workflow: "skillsp.kind.workflow",
   widget: "skillsp.kind.widget",
+  service: "skillsp.kind.service",
 }
 
 export function kindLabel(s: Pick<Skill, "kind">): string {

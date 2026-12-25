@@ -22,7 +22,7 @@ func errHTTP(err error) error {
 		return huma.Error404NotFound(err.Error())
 	case errors.Is(err, ErrInvalid), errors.Is(err, skills.ErrInvalid), errors.Is(err, skills.ErrNotFound), errors.Is(err, skills.ErrDenied):
 		return huma.Error422UnprocessableEntity(err.Error())
-	case errors.Is(err, ErrTaken), errors.Is(err, ErrTooMany), errors.Is(err, skills.ErrNotApproved):
+	case errors.Is(err, ErrTaken), errors.Is(err, ErrTooMany), errors.Is(err, ErrFile), errors.Is(err, skills.ErrNotApproved):
 		return huma.Error409Conflict(err.Error())
 	}
 	return api.Fail(err, "MCP services failed")
@@ -75,9 +75,9 @@ func Register(s *api.Server, svc *Service) {
 			}
 			return &serviceOut{Body: v}, nil
 		})
-	api.Register(s, op("mcp-service-update", http.MethodPut, "/{name}", "Replace an MCP service; 409 with the code rights when a function may do more than was accepted"),
+	api.Register(s, op("mcp-service-update", http.MethodPut, "/{name}", "Replace an MCP service; of one made from code only enabled and limits change; 409 with the code rights when a function may do more than was accepted"),
 		func(ctx context.Context, in *struct {
-			Name string `path:"name" maxLength:"32"`
+			Name string `path:"name" maxLength:"64"`
 			Body McpServiceInput
 		},
 		) (*serviceOut, error) {
@@ -92,7 +92,7 @@ func Register(s *api.Server, svc *Service) {
 		})
 	api.Register(s, op("mcp-service-delete", http.MethodDelete, "/{name}", "Remove an MCP service and its keys"),
 		func(ctx context.Context, in *struct {
-			Name string `path:"name" maxLength:"32"`
+			Name string `path:"name" maxLength:"64"`
 		},
 		) (*struct{}, error) {
 			if err := api.OwnerOnly(ctx); err != nil {
@@ -102,7 +102,7 @@ func Register(s *api.Server, svc *Service) {
 		})
 	api.Register(s, op("mcp-service-key-create", http.MethodPost, "/{name}/keys", "Make a key for one program; it opens this service and nothing else"),
 		func(ctx context.Context, in *struct {
-			Name string `path:"name" maxLength:"32"`
+			Name string `path:"name" maxLength:"64"`
 			Body struct {
 				Name string `json:"name" minLength:"1" maxLength:"80" doc:"The program that gets it"`
 			}
@@ -119,7 +119,7 @@ func Register(s *api.Server, svc *Service) {
 		})
 	api.Register(s, op("mcp-service-key-delete", http.MethodDelete, "/{name}/keys/{key}", "Take a key back; it stops working at once"),
 		func(ctx context.Context, in *struct {
-			Name string `path:"name" maxLength:"32"`
+			Name string `path:"name" maxLength:"64"`
 			Key  string `path:"key" maxLength:"40"`
 		},
 		) (*struct{}, error) {

@@ -214,6 +214,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		AI:           ag.Models,
 		Traces:       a.Traces,
 		SignIns:      skillSignIns{a},
+		Keys:         a.skillKey,
 		NetworkReady: a.networkReady,
 		SlotFilled: func(ctx context.Context, key string) bool {
 			filled, err := a.Surfaces.Stash.SlotFilled(ctx, key)
@@ -389,7 +390,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		},
 	}))
 
-	a.wireMCPServices(now)
+	a.wireMCPServices(ctx, now)
 
 	deps := agent.Deps{Q: q, Box: ag.Box, Settings: a.agentSettings, Usage: ag.Usage, Now: now, Work: a.chatWork, Token: a.Auth.TokenPrincipal, Providers: models.Providers, Target: a.assistTarget, Limit: a.Capacity.Limit, Hide: a.hideWritten}
 	if a.Surfaces.Stash != nil {

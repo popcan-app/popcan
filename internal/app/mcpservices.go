@@ -9,12 +9,15 @@ import (
 	"github.com/popcan-app/popcan/internal/mcpservices"
 )
 
-func (a *App) wireMCPServices(now func() time.Time) {
+func (a *App) wireMCPServices(ctx context.Context, now func() time.Time) {
 	ag := &a.Agents
 	lists := closedlist.New(closedlist.Deps{Functions: ag.Skills, Runs: ag.Runs, Ready: ag.Box, Days: closedlist.Counted{Q: a.Store.Q}, Now: now})
 	ag.Services = mcpservices.New(mcpservices.Deps{
 		Q: a.Store.Q, Functions: ag.Skills, Box: ag.Box, Lists: lists, Limits: a.Surfaces.SendLimits, MaxIdle: a.Auth.TokenMaxAge, Now: now,
+		Files: ag.Skills, Runs: ag.Runs,
 	})
+	ag.Skills.OnDeclared(a.syncServices)
+	a.background(ctx, a.keepServices)
 	mcpservices.Register(a.API, ag.Services)
 	a.API.Mux.Handle(mcp.ServicePath, mcp.ServiceHandler(mcp.ServiceConfig{
 		Version: Version,

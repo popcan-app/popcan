@@ -9493,6 +9493,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "tool": {
+            "description": "Set when the function is a tool of a service, for programs to call over MCP",
+            "type": "boolean"
+          },
           "view": {
             "$ref": "#/components/schemas/ViewSpec",
             "description": "Set when the function draws a widget or a page or fills the Wallet from its database; Popcan calls it itself"
@@ -9693,6 +9697,10 @@
           "timeoutMs": {
             "format": "int64",
             "type": "integer"
+          },
+          "tool": {
+            "description": "Set when the function is a tool of a service, for programs to call over MCP",
+            "type": "boolean"
           },
           "view": {
             "$ref": "#/components/schemas/ViewSpec",
@@ -13292,11 +13300,19 @@
             "format": "int64",
             "type": "integer"
           },
+          "check": {
+            "$ref": "#/components/schemas/McpServiceCheck",
+            "description": "The harmless call Popcan makes once a day, when the code names one"
+          },
           "description": {
             "type": "string"
           },
           "enabled": {
             "type": "boolean"
+          },
+          "file": {
+            "description": "Its folder in the workspace when it is made from code there: title, description and tools follow the approved code, and it goes when the folder goes",
+            "type": "string"
           },
           "keys": {
             "items": {
@@ -13343,6 +13359,39 @@
           "callsToday",
           "readsAndSends",
           "updated"
+        ],
+        "type": "object"
+      },
+      "McpServiceCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "When Popcan last called it",
+            "format": "int64",
+            "type": "integer"
+          },
+          "error": {
+            "type": "string"
+          },
+          "next": {
+            "description": "When it is called again at the earliest",
+            "format": "int64",
+            "type": "integer"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "run": {
+            "type": "string"
+          },
+          "tool": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool",
+          "ok",
+          "next"
         ],
         "type": "object"
       },
@@ -13611,6 +13660,10 @@
               "auto"
             ],
             "type": "string"
+          },
+          "service": {
+            "$ref": "#/components/schemas/ServiceMeta",
+            "description": "Set when the skill is a service that programs call over MCP"
           },
           "uses": {
             "description": "Device resources the code uses (clipboard, keyboard), found when it is saved; every run holds them",
@@ -16944,6 +16997,20 @@
         ],
         "type": "object"
       },
+      "ServiceCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "input": {},
+          "tool": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool",
+          "input"
+        ],
+        "type": "object"
+      },
       "ServiceJob": {
         "additionalProperties": false,
         "properties": {
@@ -16982,6 +17049,16 @@
           "started",
           "ended"
         ],
+        "type": "object"
+      },
+      "ServiceMeta": {
+        "additionalProperties": false,
+        "properties": {
+          "check": {
+            "$ref": "#/components/schemas/ServiceCheck",
+            "description": "The harmless call Popcan makes once a day to see that the service still works"
+          }
+        },
         "type": "object"
       },
       "ServicePass": {
@@ -17535,12 +17612,13 @@
             "type": "boolean"
           },
           "kind": {
-            "description": "What the skill is for: an app, a site in the browser, a widget module in widgets/, or neither",
+            "description": "What the skill is for: an app, a site in the browser, a widget module in widgets/, a service in services/ that programs call over MCP, or neither",
             "enum": [
               "app",
               "browser",
               "workflow",
-              "widget"
+              "widget",
+              "service"
             ],
             "type": "string"
           },
@@ -38742,7 +38820,7 @@
             "name": "name",
             "required": true,
             "schema": {
-              "maxLength": 32,
+              "maxLength": 64,
               "type": "string"
             }
           }
@@ -38775,7 +38853,7 @@
             "name": "name",
             "required": true,
             "schema": {
-              "maxLength": 32,
+              "maxLength": 64,
               "type": "string"
             }
           }
@@ -38812,7 +38890,7 @@
             "description": "Error"
           }
         },
-        "summary": "Replace an MCP service; 409 with the code rights when a function may do more than was accepted",
+        "summary": "Replace an MCP service; of one made from code only enabled and limits change; 409 with the code rights when a function may do more than was accepted",
         "tags": [
           "MCP services"
         ]
@@ -38827,7 +38905,7 @@
             "name": "name",
             "required": true,
             "schema": {
-              "maxLength": 32,
+              "maxLength": 64,
               "type": "string"
             }
           }
@@ -38879,7 +38957,7 @@
             "name": "name",
             "required": true,
             "schema": {
-              "maxLength": 32,
+              "maxLength": 64,
               "type": "string"
             }
           },

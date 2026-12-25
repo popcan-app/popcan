@@ -47,7 +47,7 @@ func (q *Queries) DeleteMCPServiceKey(ctx context.Context, arg DeleteMCPServiceK
 }
 
 const getMCPService = `-- name: GetMCPService :one
-SELECT id, name, title, description, enabled, tools, per_minute, per_day, sends_per_day, created_at, updated_at FROM mcp_services WHERE name = ?
+SELECT id, name, title, description, enabled, tools, per_minute, per_day, sends_per_day, created_at, updated_at, module, checked_at, check_run, check_error FROM mcp_services WHERE name = ?
 `
 
 func (q *Queries) GetMCPService(ctx context.Context, name string) (McpService, error) {
@@ -65,13 +65,17 @@ func (q *Queries) GetMCPService(ctx context.Context, name string) (McpService, e
 		&i.SendsPerDay,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Module,
+		&i.CheckedAt,
+		&i.CheckRun,
+		&i.CheckError,
 	)
 	return i, err
 }
 
 const insertMCPService = `-- name: InsertMCPService :exec
-INSERT INTO mcp_services (id, name, title, description, enabled, tools, per_minute, per_day, sends_per_day, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO mcp_services (id, name, title, description, enabled, tools, per_minute, per_day, sends_per_day, created_at, updated_at, module, checked_at, check_run, check_error)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type InsertMCPServiceParams struct {
@@ -86,6 +90,10 @@ type InsertMCPServiceParams struct {
 	SendsPerDay int64
 	CreatedAt   int64
 	UpdatedAt   int64
+	Module      string
+	CheckedAt   int64
+	CheckRun    string
+	CheckError  string
 }
 
 func (q *Queries) InsertMCPService(ctx context.Context, arg InsertMCPServiceParams) error {
@@ -101,6 +109,10 @@ func (q *Queries) InsertMCPService(ctx context.Context, arg InsertMCPServicePara
 		arg.SendsPerDay,
 		arg.CreatedAt,
 		arg.UpdatedAt,
+		arg.Module,
+		arg.CheckedAt,
+		arg.CheckRun,
+		arg.CheckError,
 	)
 	return err
 }
@@ -182,7 +194,7 @@ func (q *Queries) ListMCPServiceKeys(ctx context.Context, service string) ([]Mcp
 }
 
 const listMCPServices = `-- name: ListMCPServices :many
-SELECT id, name, title, description, enabled, tools, per_minute, per_day, sends_per_day, created_at, updated_at FROM mcp_services ORDER BY name
+SELECT id, name, title, description, enabled, tools, per_minute, per_day, sends_per_day, created_at, updated_at, module, checked_at, check_run, check_error FROM mcp_services ORDER BY name
 `
 
 func (q *Queries) ListMCPServices(ctx context.Context) ([]McpService, error) {
@@ -206,6 +218,10 @@ func (q *Queries) ListMCPServices(ctx context.Context) ([]McpService, error) {
 			&i.SendsPerDay,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Module,
+			&i.CheckedAt,
+			&i.CheckRun,
+			&i.CheckError,
 		); err != nil {
 			return nil, err
 		}
@@ -221,7 +237,7 @@ func (q *Queries) ListMCPServices(ctx context.Context) ([]McpService, error) {
 }
 
 const mCPServiceByKey = `-- name: MCPServiceByKey :one
-SELECT k.id, k.service, k.name, k.key_hash, k.created_at, k.expires_at, k.last_used_at, s.id, s.name, s.title, s.description, s.enabled, s.tools, s.per_minute, s.per_day, s.sends_per_day, s.created_at, s.updated_at FROM mcp_service_keys AS k JOIN mcp_services AS s ON s.id = k.service WHERE k.key_hash = ?
+SELECT k.id, k.service, k.name, k.key_hash, k.created_at, k.expires_at, k.last_used_at, s.id, s.name, s.title, s.description, s.enabled, s.tools, s.per_minute, s.per_day, s.sends_per_day, s.created_at, s.updated_at, s.module, s.checked_at, s.check_run, s.check_error FROM mcp_service_keys AS k JOIN mcp_services AS s ON s.id = k.service WHERE k.key_hash = ?
 `
 
 type MCPServiceByKeyRow struct {
@@ -251,12 +267,16 @@ func (q *Queries) MCPServiceByKey(ctx context.Context, keyHash string) (MCPServi
 		&i.McpService.SendsPerDay,
 		&i.McpService.CreatedAt,
 		&i.McpService.UpdatedAt,
+		&i.McpService.Module,
+		&i.McpService.CheckedAt,
+		&i.McpService.CheckRun,
+		&i.McpService.CheckError,
 	)
 	return i, err
 }
 
 const mCPServiceByKeyID = `-- name: MCPServiceByKeyID :one
-SELECT k.id, k.service, k.name, k.key_hash, k.created_at, k.expires_at, k.last_used_at, s.id, s.name, s.title, s.description, s.enabled, s.tools, s.per_minute, s.per_day, s.sends_per_day, s.created_at, s.updated_at FROM mcp_service_keys AS k JOIN mcp_services AS s ON s.id = k.service WHERE k.id = ?
+SELECT k.id, k.service, k.name, k.key_hash, k.created_at, k.expires_at, k.last_used_at, s.id, s.name, s.title, s.description, s.enabled, s.tools, s.per_minute, s.per_day, s.sends_per_day, s.created_at, s.updated_at, s.module, s.checked_at, s.check_run, s.check_error FROM mcp_service_keys AS k JOIN mcp_services AS s ON s.id = k.service WHERE k.id = ?
 `
 
 type MCPServiceByKeyIDRow struct {
@@ -286,6 +306,10 @@ func (q *Queries) MCPServiceByKeyID(ctx context.Context, id string) (MCPServiceB
 		&i.McpService.SendsPerDay,
 		&i.McpService.CreatedAt,
 		&i.McpService.UpdatedAt,
+		&i.McpService.Module,
+		&i.McpService.CheckedAt,
+		&i.McpService.CheckRun,
+		&i.McpService.CheckError,
 	)
 	return i, err
 }
@@ -296,6 +320,27 @@ DELETE FROM list_calls WHERE day < ?
 
 func (q *Queries) PruneListCalls(ctx context.Context, day int64) error {
 	_, err := q.db.ExecContext(ctx, pruneListCalls, day)
+	return err
+}
+
+const putMCPServiceCheck = `-- name: PutMCPServiceCheck :exec
+UPDATE mcp_services SET checked_at = ?, check_run = ?, check_error = ? WHERE id = ?
+`
+
+type PutMCPServiceCheckParams struct {
+	CheckedAt  int64
+	CheckRun   string
+	CheckError string
+	ID         string
+}
+
+func (q *Queries) PutMCPServiceCheck(ctx context.Context, arg PutMCPServiceCheckParams) error {
+	_, err := q.db.ExecContext(ctx, putMCPServiceCheck,
+		arg.CheckedAt,
+		arg.CheckRun,
+		arg.CheckError,
+		arg.ID,
+	)
 	return err
 }
 

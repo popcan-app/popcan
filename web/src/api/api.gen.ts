@@ -2516,6 +2516,8 @@ export type FnSpec = {
   /** Set when the function loads data for a widget module's views; Popcan runs it on its schedule */
   source?: SourceSpec
   timeoutMs?: number
+  /** Set when the function is a tool of a service, for programs to call over MCP */
+  tool?: boolean
   /** Set when the function draws a widget or a page or fills the Wallet from its database; Popcan calls it itself */
   view?: ViewSpec
   why: string
@@ -2568,6 +2570,8 @@ export type Function = {
   source?: SourceSpec
   status: "approved" | "pending"
   timeoutMs?: number
+  /** Set when the function is a tool of a service, for programs to call over MCP */
+  tool?: boolean
   /** Set when the function draws a widget or a page or fills the Wallet from its database; Popcan calls it itself */
   view?: ViewSpec
   why: string
@@ -3492,8 +3496,12 @@ export type McpReadyTool = {
 
 export type McpService = {
   callsToday: number
+  /** The harmless call Popcan makes once a day, when the code names one */
+  check?: McpServiceCheck
   description?: string
   enabled: boolean
+  /** Its folder in the workspace when it is made from code there: title, description and tools follow the approved code, and it goes when the folder goes */
+  file?: string
   keys: McpServiceKey[]
   limits: McpServiceLimits
   name: string
@@ -3504,6 +3512,17 @@ export type McpService = {
   title: string
   tools: McpServiceTool[]
   updated: number
+}
+
+export type McpServiceCheck = {
+  /** When Popcan last called it */
+  at?: number
+  error?: string
+  /** When it is called again at the earliest */
+  next: number
+  ok: boolean
+  run?: string
+  tool: string
 }
 
 export type McpServiceInput = {
@@ -3584,6 +3603,8 @@ export type Meta = {
   needs: string[]
   /** What happens when a run of a task, widget or Wallet action breaks: the agent repairs it (auto, the default), the owner is asked first, or nothing */
   repair?: "" | "off" | "ask" | "auto"
+  /** Set when the skill is a service that programs call over MCP */
+  service?: ServiceMeta
   /** Device resources the code uses (clipboard, keyboard), found when it is saved; every run holds them */
   uses?: string[]
   version?: string
@@ -4504,6 +4525,11 @@ export type ServerStats = {
   uptimeSec: number
 }
 
+export type ServiceCheck = {
+  input: unknown
+  tool: string
+}
+
 export type ServiceJob = {
   code?: string
   count?: number
@@ -4511,6 +4537,11 @@ export type ServiceJob = {
   job: string
   started: number
   status: "done" | "nothing" | "skipped" | "failed" | "late"
+}
+
+export type ServiceMeta = {
+  /** The harmless call Popcan makes once a day to see that the service still works */
+  check?: ServiceCheck
 }
 
 export type ServicePass = {
@@ -4665,8 +4696,8 @@ export type Skill = {
   functions: Function[]
   /** Whether the skill's app is installed on the phone */
   installed: boolean
-  /** What the skill is for: an app, a site in the browser, a widget module in widgets/, or neither */
-  kind: "app" | "browser" | "workflow" | "widget"
+  /** What the skill is for: an app, a site in the browser, a widget module in widgets/, a service in services/ that programs call over MCP, or neither */
+  kind: "app" | "browser" | "workflow" | "widget" | "service"
   meta: Meta
   slug: string
   /** paused while the app is not installed on the phone, held while it came back with another signing key */
@@ -7651,7 +7682,7 @@ export function mcpServiceReady(options?: RequestOptions): Promise<McpReadyTool[
   return request<McpReadyTool[]>("GET", `/api/v1/mcp-services/ready-tools`, undefined, undefined, options)
 }
 
-/** Replace an MCP service; 409 with the code rights when a function may do more than was accepted */
+/** Replace an MCP service; of one made from code only enabled and limits change; 409 with the code rights when a function may do more than was accepted */
 export function mcpServiceUpdate(params: { name: string }, body: McpServiceInput, options?: RequestOptions): Promise<McpService> {
   return request<McpService>("PUT", `/api/v1/mcp-services/${encodeURIComponent(String(params.name))}`, undefined, body, options)
 }

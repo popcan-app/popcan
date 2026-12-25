@@ -43,7 +43,7 @@ func (a *App) wireSources(ctx context.Context) {
 	a.closers = append(a.closers, ag.Sources.Close)
 }
 
-// moduleShown tells whether the Overview shows a widget of an active module: only then may its sources start repairs.
+// moduleShown tells whether an active module is a service or has a widget the Overview shows: only then may its sources start repairs.
 func (a *App) moduleShown(ctx context.Context, slug string) bool {
 	if a.Surfaces.Home == nil {
 		return false
@@ -51,6 +51,9 @@ func (a *App) moduleShown(ctx context.Context, slug string) bool {
 	sk, err := a.Agents.Skills.Get(ctx, slug)
 	if err != nil || sk.State != skills.StateActive {
 		return false
+	}
+	if sk.Meta.Service != nil {
+		return true
 	}
 	hidden, err := a.Surfaces.Home.Hidden(ctx)
 	if err != nil {
