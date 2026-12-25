@@ -64,6 +64,9 @@ type Selector struct {
 	Resource string `json:"resource,omitempty"`
 	Desc     string `json:"desc,omitempty"`
 	Class    string `json:"class,omitempty"`
+	Role     string `json:"role,omitempty"`
+	Name     string `json:"name,omitempty"`
+	Exact    bool   `json:"exact,omitempty"`
 	Index    int    `json:"index,omitempty"`
 }
 
@@ -75,6 +78,8 @@ type Action struct {
 
 type UINode struct {
 	Class     string   `json:"class,omitempty"`
+	Role      string   `json:"role,omitempty"`
+	Name      string   `json:"name,omitempty"`
 	Text      string   `json:"text,omitempty"`
 	Desc      string   `json:"desc,omitempty"`
 	Resource  string   `json:"resource,omitempty"`

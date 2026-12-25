@@ -490,11 +490,16 @@ func (d agentDevices) Text(ctx context.Context, display int, text string) error 
 	return d.noteTyped(ctx, text, d.guarded(ctx, display, "text", true, []slots.Resource{slots.Keyboard}, func(c *deviceapi.Client) error { return c.Commit(ctx, text) }))
 }
 
-func toUINode(n deviceapi.Node, depth int) agenttools.UINode {
-	u := agenttools.UINode{Class: n.Class, Text: n.Text, Desc: n.Desc, Resource: n.ID, Package: n.Package, Clickable: n.Clickable, Enabled: n.Enabled == nil || *n.Enabled, Checked: n.Checked != nil && *n.Checked, Sensitive: n.Sensitive}
+func uiNode(n deviceapi.Node) agenttools.UINode {
+	u := agenttools.UINode{Class: n.Class, Role: n.Role, Name: n.Name, Text: n.Text, Desc: n.Desc, Resource: n.ID, Package: n.Package, Clickable: n.Clickable, Enabled: n.Enabled == nil || *n.Enabled, Checked: n.Checked != nil && *n.Checked, Sensitive: n.Sensitive}
 	if len(n.Bounds) == 4 {
 		copy(u.Bounds[:], n.Bounds)
 	}
+	return u
+}
+
+func toUINode(n deviceapi.Node, depth int) agenttools.UINode {
+	u := uiNode(n)
 	if depth < 40 {
 		for _, ch := range n.Children {
 			u.Children = append(u.Children, toUINode(ch, depth+1))
@@ -550,7 +555,7 @@ var agentActs = map[string]string{"click": "click", "longClick": "longClick", "s
 
 func (d agentDevices) Act(ctx context.Context, display int, sel agenttools.Selector, act agenttools.Action) error {
 	req := deviceapi.ActRequest{Value: act.Text}
-	req.Text, req.ID, req.Desc, req.Class, req.Display = sel.Text, sel.Resource, sel.Desc, sel.Class, &display
+	req.Text, req.ID, req.Desc, req.Class, req.Role, req.Name, req.Exact, req.Display = sel.Text, sel.Resource, sel.Desc, sel.Class, sel.Role, sel.Name, sel.Exact, &display
 	if sel.Index > 0 {
 		req.Index = &sel.Index
 	}
@@ -565,12 +570,25 @@ func (d agentDevices) Act(ctx context.Context, display int, sel agenttools.Selec
 		return agenttools.ErrInvalid
 	}
 	err := d.guarded(ctx, display, "act", true, nil, func(c *deviceapi.Client) error {
+		req := req
+		var at *deviceapi.Node
+		if sel.Class != "" && !strings.Contains(sel.Class, ".") {
+			var err error
+			if at, err = onScreen(ctx, c, display, sel); err != nil {
+				return err
+			}
+			if at != nil {
+				req.Selector, req.Ref = deviceapi.Selector{Display: &display}, at.Ref
+			} else {
+				req.Class = "android.widget." + sel.Class
+			}
+		}
 		if act.Kind == "scroll" && (act.Direction == "left" || act.Direction == "right") {
-			return scrollBySwipe(ctx, c, req, act.Direction)
+			return scrollBySwipe(ctx, c, req, at, act.Direction)
 		}
 		_, err := c.Act(ctx, req)
 		if act.Kind == "scroll" && deviceapi.Code(err) == "rejected" {
-			return scrollBySwipe(ctx, c, req, cmp.Or(act.Direction, "down"))
+			return scrollBySwipe(ctx, c, req, at, cmp.Or(act.Direction, "down"))
 		}
 		if deviceapi.Code(err) == "rejected" {
 			return deviceerr.Refused(err, "the element refused "+act.Kind)
@@ -583,15 +601,53 @@ func (d agentDevices) Act(ctx context.Context, display int, sel agenttools.Selec
 	return d.noteTyped(ctx, act.Text, err)
 }
 
-func scrollBySwipe(ctx context.Context, c *deviceapi.Client, req deviceapi.ActRequest, direction string) error {
-	matches, err := c.Find(ctx, req.Selector, 1)
+// onScreen finds the element of a selector whose class leaves out the package, which the phone does not take. It is nil
+// while there is none; the phone then waits for the one of android.widget.
+func onScreen(ctx context.Context, c *deviceapi.Client, display int, sel agenttools.Selector) (*deviceapi.Node, error) {
+	t, err := c.Tree(ctx, &display, false)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if len(matches) == 0 || len(matches[0].Bounds) != 4 {
+	left := sel.Index
+	var find func(ns []deviceapi.Node) *deviceapi.Node
+	find = func(ns []deviceapi.Node) *deviceapi.Node {
+		for i := range ns {
+			n := &ns[i]
+			if (n.Visible == nil || *n.Visible) && sel.Match(uiNode(*n)) {
+				if left == 0 {
+					return n
+				}
+				left--
+			}
+			if hit := find(n.Children); hit != nil {
+				return hit
+			}
+		}
+		return nil
+	}
+	for _, w := range t.Windows {
+		if n := find(w.Nodes); n != nil {
+			return n, nil
+		}
+	}
+	return nil, nil
+}
+
+func scrollBySwipe(ctx context.Context, c *deviceapi.Client, req deviceapi.ActRequest, at *deviceapi.Node, direction string) error {
+	if at == nil {
+		matches, err := c.Find(ctx, req.Selector, 1)
+		if err != nil {
+			return err
+		}
+		if len(matches) == 0 {
+			return agenttools.ErrNotFound
+		}
+		at = &matches[0]
+	}
+	if len(at.Bounds) != 4 {
 		return agenttools.ErrNotFound
 	}
-	sw, ok := scrollSwipe(*req.Display, [4]int(matches[0].Bounds), direction)
+	sw, ok := scrollSwipe(*req.Display, [4]int(at.Bounds), direction)
 	if !ok {
 		return fmt.Errorf("%w: the element refused scroll", agenttools.ErrRejected)
 	}

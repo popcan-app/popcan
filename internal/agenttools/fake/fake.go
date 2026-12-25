@@ -274,13 +274,8 @@ func (d *Devices) UITree(_ context.Context, display int) (agenttools.UINode, err
 	return d.tree(display), nil
 }
 
-func match(n agenttools.UINode, s agenttools.Selector) bool {
-	return (s.Text == "" || n.Text == s.Text) && (s.Resource == "" || n.Resource == s.Resource) &&
-		(s.Desc == "" || n.Desc == s.Desc) && (s.Class == "" || n.Class == s.Class)
-}
-
 func walk(n agenttools.UINode, s agenttools.Selector, hits *int) bool {
-	if match(n, s) {
+	if s.Match(n) {
 		if *hits == s.Index {
 			return true
 		}

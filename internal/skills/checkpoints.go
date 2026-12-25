@@ -32,13 +32,15 @@ type uiCond struct {
 	ID       string `json:"id,omitempty"`
 	Resource string `json:"resource,omitempty"`
 	Class    string `json:"class,omitempty"`
+	Role     string `json:"role,omitempty"`
+	Name     string `json:"name,omitempty"`
 	Package  string `json:"package,omitempty"`
 	Exact    bool   `json:"exact,omitempty"`
 	Gone     bool   `json:"gone,omitempty"`
 }
 
 func (u uiCond) empty() bool {
-	return u.Text == "" && u.Desc == "" && u.ID == "" && u.Resource == "" && u.Class == "" && u.Package == ""
+	return u.Text == "" && u.Desc == "" && u.ID == "" && u.Resource == "" && u.Class == "" && u.Role == "" && u.Name == "" && u.Package == ""
 }
 
 type pageCond struct {
@@ -487,37 +489,9 @@ func walkTree(root agenttools.UINode, f func(agenttools.UINode) bool) {
 	walk(root, 0)
 }
 
-func textMatch(have, want string, exact bool) bool {
-	if want == "" {
-		return true
-	}
-	if exact {
-		return have == want
-	}
-	return strings.Contains(strings.ToLower(have), strings.ToLower(want))
-}
-
-func idMatch(have, want string) bool {
-	if want == "" {
-		return true
-	}
-	if have == want {
-		return true
-	}
-	_, after, ok := strings.Cut(have, ":id/")
-	return ok && after == want
-}
-
-func classMatch(have, want string) bool {
-	if want == "" || have == want {
-		return true
-	}
-	return strings.HasSuffix(have, "."+want)
-}
-
 func nodeMatch(n agenttools.UINode, u uiCond) bool {
-	return textMatch(n.Text, u.Text, u.Exact) && textMatch(n.Desc, u.Desc, u.Exact) && idMatch(n.Resource, u.ID) && idMatch(n.Resource, u.Resource) &&
-		classMatch(n.Class, u.Class) && (u.Package == "" || n.Package == u.Package)
+	sel := agenttools.Selector{Text: u.Text, Desc: u.Desc, Resource: u.ID, Class: u.Class, Role: u.Role, Name: u.Name, Exact: u.Exact}
+	return sel.Match(n) && agenttools.MatchID(n.Resource, u.Resource) && (u.Package == "" || n.Package == u.Package)
 }
 
 func findNode(root agenttools.UINode, u uiCond) (agenttools.UINode, bool) {
@@ -537,12 +511,12 @@ func nearMatches(root agenttools.UINode, u uiCond, limit int) []NearMatch {
 	var out []NearMatch
 	walkTree(root, func(n agenttools.UINode) bool {
 		score := 0.0
-		for _, p := range [][2]string{{n.Text, u.Text}, {n.Desc, u.Desc}, {n.Text, u.Desc}, {n.Desc, u.Text}, {idTail(n.Resource), idTail(u.ID + u.Resource)}} {
+		for _, p := range [][2]string{{n.Text, u.Text}, {n.Desc, u.Desc}, {n.Text, u.Desc}, {n.Desc, u.Text}, {n.Name, u.Name}, {idTail(n.Resource), idTail(u.ID + u.Resource)}} {
 			if p[0] != "" && p[1] != "" {
 				score = max(score, similarity(p[0], p[1]))
 			}
 		}
-		if u.Class != "" && classMatch(n.Class, u.Class) {
+		if u.Class != "" && agenttools.MatchClass(n.Class, u.Class) {
 			score += 0.1
 		}
 		if score >= 0.3 {

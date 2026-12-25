@@ -51,7 +51,7 @@ const Declarations = `declare module "popcan" {
   export function warn(...values: unknown[]): void
   export function step(label: string): void
   export function step<R>(name: string, f: () => R): R
-  export interface UICondition { text?: string; desc?: string; id?: string; resource?: string; class?: string; package?: string; exact?: boolean; gone?: boolean }
+  export interface UICondition { text?: string; desc?: string; id?: string; resource?: string; class?: string; role?: string; name?: string; package?: string; exact?: boolean; gone?: boolean }
   export interface CheckOptions {
     ui?: UICondition
     app?: string
@@ -68,7 +68,8 @@ const Declarations = `declare module "popcan" {
   export const checkpoint: ((name: string, opts: CheckOptions) => CheckResult) & { soft(name: string, opts: CheckOptions): CheckResult | null }
   export function assert(name: string, cond: unknown, data?: unknown): void
   export interface Image { format: string; width: number; height: number; data: string }
-  export interface Selector { text?: string; resource?: string; desc?: string; class?: string; index?: number }
+  /** Found as a checkpoint's ui is: text, desc and name match a part in any case, or the whole with exact; class may leave out its package. */
+  export interface Selector { text?: string; resource?: string; desc?: string; class?: string; role?: string; name?: string; exact?: boolean; index?: number }
   export interface Action { kind: "click" | "longClick" | "setText" | "scroll" | "focus"; text?: string; direction?: "up" | "down" | "left" | "right" }
   export const devices: {
     status(): { state: string; off?: boolean; displays: { id: number; width: number; height: number; holder?: string }[]; features?: string[]; profiles?: { user: number; type: string; name?: string; running: boolean; created: boolean }[] }

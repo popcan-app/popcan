@@ -437,6 +437,9 @@ func flatten(n agenttools.UINode, depth int, out *strings.Builder, count *int, t
 			fmt.Fprintf(out, " %s=%q", kv[0], capText(kv[1], 200))
 		}
 	}
+	if text && n.Name != "" && n.Name != n.Text && n.Name != n.Desc {
+		fmt.Fprintf(out, " name=%q", capText(n.Name, 200))
+	}
 	fmt.Fprintf(out, " [%d,%d,%d,%d]", n.Bounds[0], n.Bounds[1], n.Bounds[2], n.Bounds[3])
 	if n.Clickable {
 		out.WriteString(" clickable")
@@ -696,7 +699,7 @@ func deviceTools(d Deps) []Tool {
 			Name: "device_act", Leased: true, Digest: true, Scope: "devices.control", Mutates: true, Description: "Find an element by selector and act on it (click, long click, set text, scroll, focus).",
 			Schema: obj(with(map[string]prop{
 				"selector": object("Element selector", map[string]prop{
-					"text": str("", 200), "resource": str("", 200), "desc": str("", 200), "class": str("", 200), "index": integer("", 0, 1000),
+					"text": str("", 200), "resource": str("", 200), "desc": str("", 200), "class": str("Button or android.widget.Button", 200), "role": str("button, text, textbox, checkbox, switch, list and the like", 64), "name": str("What a screen reader calls it", 200), "exact": {"type": "boolean", "description": "text, desc and name must be the whole, in the same case"}, "index": integer("", 0, 1000),
 				}),
 				"action": object("Action", map[string]prop{
 					"kind": enum("", "click", "longClick", "setText", "scroll", "focus"), "text": str("", 2000), "direction": enum("", "", "up", "down", "left", "right"),

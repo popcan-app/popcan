@@ -246,6 +246,9 @@ var roles = map[string]string{
 }
 
 func role(n agenttools.UINode) string {
+	if n.Role != "" {
+		return textcap.Line(n.Role, 30)
+	}
 	c := n.Class
 	if _, after, ok := strings.CutLast(c, "."); ok {
 		c = after
