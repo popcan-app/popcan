@@ -12,12 +12,12 @@ const script = "script error: "
 var packages = strings.Fields(`
 admin agent agentcli agentdata agenttools agreements ai apigen app appdataapi apphistory appinstall applive applook apppolicy apps appstore
 appupdates askform asks assets assist audio audit auth backup barcode binder blocklist bookings calendar calls catalogue closedlist config
-contacts contentline cron csvimport declare decode deviceapi deviceapitest devices devicesync docker doctor egress engine examples exits exitspeed
-fake fence filesapi fixes fleet gateway gitpack gitssh googleaccounts help home hooks housekeeping ical inbox link linkopen mail mailbox
-mailparse mcpclient mcpservices mitm modelhttp netapply netdata netplan network npmget numbers openvpn pagedef pages places portal publicpage
-publish repair restic routing runner runs schedule scripthost secrets sendlimits settings setup sidecar signals signin sipua skills slots sources
-spec speech sqlview stash store storepics tasks telephony toolbox totp trace traffic tunnel typecheck upkeep usage vcard views voice volcopy
-wallet weather webhooks widgetdef widgetimage widgets wireguard work workspace
+contacts contentline cron csvimport declare decode deviceapi deviceapitest devices devicesync docker doctor egress engine examples exits
+exitspeed fake fence filesapi fixes fleet gateway gitpack gitssh googleaccounts help home hooks housekeeping ical inbox link linkopen
+machinetest mail mailbox mailparse mcpclient mcpservices mitm modelhttp netapply netdata netplan network npmget numbers openvpn pagedef
+pages places portal publicpage publish repair restic routing run runner runs schedule scripthost secrets sendlimits settings setup sidecar
+signals signin sipua skills slots sources spec speech sqlview stash store storepics tasks telephony toolbox totp trace traffic tunnel
+typecheck upkeep usage vcard views voice volcopy wallet weather webhooks wgnet widgetdef widgetimage widgets wire wireguard work workspace
 `)
 
 // Plain is text without the names of packages it begins with. What a script said itself stays as it is.
