@@ -30,8 +30,8 @@ func TestVisitorsPushNoRunOfTheOwnerOutAndLeaveNoText(t *testing.T) {
 	t.Cleanup(func() { _ = svc.Close() })
 	run := func(c skills.Caller, ref string) string {
 		r, err := svc.Submit(t.Context(), runs.Request{Ref: ref, Caller: c, Params: json.RawMessage(`{"name":"typed by a stranger"}`)})
-		if err != nil {
-			t.Fatal(err)
+		if err != nil || r.FromVisitors != (c.Kind == skills.CallerVisitor) {
+			t.Fatalf("%+v %v", r, err)
 		}
 		if r, err = svc.Wait(t.Context(), r.ID, 10*time.Second); err != nil || r.Status != runs.StatusDone {
 			t.Fatalf("%+v %v", r, err)
@@ -43,8 +43,11 @@ func TestVisitorsPushNoRunOfTheOwnerOutAndLeaveNoText(t *testing.T) {
 	for range runs.KeepVisitors + 5 {
 		last = run(skills.Caller{Kind: skills.CallerVisitor, ID: "v_1"}, "public/poll#vote")
 	}
-	if _, err := svc.Get(t.Context(), own); err != nil {
-		t.Fatal("the owner's run is gone:", err)
+	if r, err := svc.Get(t.Context(), own); err != nil || r.FromVisitors {
+		t.Fatalf("the owner's run is gone or marked: %+v %v", r, err)
+	}
+	if r, err := svc.Get(t.Context(), last); err != nil || !r.FromVisitors {
+		t.Fatalf("a visitor's run is not marked: %+v %v", r, err)
 	}
 	if r, err := st.Q.GetRun(t.Context(), last); err != nil || strings.Contains(r.Params, "stranger") {
 		t.Fatalf("%q %v", r.Params, err)

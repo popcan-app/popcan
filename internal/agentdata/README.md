@@ -25,3 +25,5 @@ Databases that skills, tasks and agents keep (the Agent data page). Each owner (
 - One writer and up to four readers (`MaxReaders`) for each open file, in WAL mode. Statements that write take turns; `Query` and the browse functions use the readers, which are opened `query_only`, so a read never waits for a write and sees the last committed state.
 - `Migrate` runs the missing migrations of a list in one transaction together with `user_version` (at most 200, 60 s). Before that the file is copied to `<file>.db.copy`; when the file is not what it was after a failure, the copy is put back through `<file>.db.restore`, which the next opening finishes after a crash; a copy that a stopped migration left is removed then. A file newer than the list is left alone.
 - `OnChange` tells of every write that changed a file. `Page` reads one page of a table for `internal/views`.
+
+Rows and queries of a page's database carry `fromVisitors`, and its download the header `X-From-Visitors`: strangers wrote them (DECISIONS 304).
