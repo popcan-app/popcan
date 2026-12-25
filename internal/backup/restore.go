@@ -187,7 +187,7 @@ func (s *Service) run(ctx context.Context, p plan, devs Devices, report func(n, 
 	}
 	// The phone never goes back with the server: the server changes at the next start or not at all, the phone at once.
 	res := BackupRestore{ID: p.it.ID, NeedsRestart: true, DevicesSkipped: !p.it.KeyHere || len(m.Devices) > 0}
-	if err := os.WriteFile(filepath.Join(s.staging(), pendingFile), []byte(p.it.ID), 0o600); err != nil {
+	if err := errors.Join(syncTree(s.staging(), s.sync), s.pending(p.it.ID)); err != nil {
 		_ = os.RemoveAll(s.staging())
 		return BackupRestore{}, err
 	}
@@ -229,7 +229,7 @@ func applyPending(dataDir string, rename func(from, to string) error) (string, e
 	if err != nil {
 		return "", err
 	}
-	prev := filepath.Join(dataDir, "restore.previous")
+	prev := filepath.Join(dataDir, dirPrevious)
 	held, err := startedWith(staging)
 	if err != nil {
 		return "", err
@@ -273,6 +273,10 @@ func applyPending(dataDir string, rename func(from, to string) error) (string, e
 				return "", err
 			}
 		}
+	}
+	// What was moved is on the disk before the staging, which could finish the restore, goes.
+	if err := errors.Join(syncPath(prev), syncPath(dataDir)); err != nil {
+		return "", err
 	}
 	return string(b), dropStaging(staging)
 }

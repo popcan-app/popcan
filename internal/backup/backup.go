@@ -133,11 +133,13 @@ type Service struct {
 	last     *BackupRestore
 	bg       sync.WaitGroup
 	finished func(ctx context.Context, id string)
+	rename   func(from, to string) error
+	sync     func(path string) error
 }
 
 func New(sqldb *sql.DB, q *db.Queries, dataDir, version string, now func() time.Time) *Service {
 	return &Service{
-		db: sqldb, q: q, data: dataDir, version: version, now: now, lim: DefaultLimits, started: now(), rand: rand.Reader,
+		db: sqldb, q: q, data: dataDir, version: version, now: now, lim: DefaultLimits, started: now(), rand: rand.Reader, rename: os.Rename, sync: syncPath,
 		keys: &keyring{dir: filepath.Join(dataDir, dirKeys), rand: rand.Reader, now: now},
 	}
 }
@@ -371,12 +373,18 @@ func (s *Service) write(ctx context.Context, id, trigger string, at time.Time, p
 	if err != nil {
 		return Manifest{}, 0, err
 	}
+	if err := s.sync(part); err != nil {
+		return Manifest{}, 0, err
+	}
 	if err := f.Close(); err != nil {
 		return Manifest{}, 0, err
 	}
 	ok = true
-	if err := os.Rename(part, s.file(id)); err != nil {
+	if err := s.rename(part, s.file(id)); err != nil {
 		_ = os.Remove(part)
+		return Manifest{}, 0, err
+	}
+	if err := s.sync(s.dir()); err != nil {
 		return Manifest{}, 0, err
 	}
 	return m, st.Size(), nil
@@ -640,6 +648,7 @@ func (s *Service) Run(ctx context.Context, every time.Duration, spec func(contex
 		case <-ctx.Done():
 			return
 		case <-t.C:
+			_ = s.dropPrevious(previousKeep)
 			_, _ = s.Tick(ctx, spec(ctx), keep(ctx))
 		}
 	}

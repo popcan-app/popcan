@@ -157,6 +157,7 @@ func keepContainer(ctx context.Context, q *db.Queries, p db.Device, ca *db.GetDe
 // Recover ends what the last run left unfinished. After a restore it puts the list of backups of the replaced database
 // back, since the restored one is older than the backup it came from.
 func (s *Service) Recover(ctx context.Context) error {
+	s.sweep()
 	file := filepath.Join(s.data, keptRows)
 	b, err := os.ReadFile(file)
 	switch {

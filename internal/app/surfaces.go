@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -178,7 +179,7 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 		if err := a.DDNS.Forget(ctx); err != nil {
 			return err
 		}
-		if err := keyring.Forget(); err != nil {
+		if err := errors.Join(keyring.Forget(), a.Surfaces.Backups.Forget()); err != nil {
 			return err
 		}
 		a.Log.Info("popcan was reset; open the new setup link")

@@ -77,14 +77,6 @@ func readSmall(path string) ([]byte, error) {
 	return b, err
 }
 
-func syncDir(dir string) error {
-	f, err := os.Open(dir)
-	if err != nil {
-		return err
-	}
-	return errors.Join(f.Sync(), f.Close())
-}
-
 func writeKeyFile(dir, name string, b []byte) error {
 	f, err := os.CreateTemp(dir, ".new-")
 	if err != nil {
@@ -99,7 +91,7 @@ func writeKeyFile(dir, name string, b []byte) error {
 		_ = os.Remove(f.Name())
 		return err
 	}
-	return syncDir(dir)
+	return syncPath(dir)
 }
 
 func (k *keyring) put(dir string) (BackupKeyShown, error) {
@@ -138,7 +130,7 @@ func (k *keyring) first() error {
 	if err := os.Rename(part, k.dir); err != nil {
 		return err
 	}
-	return syncDir(filepath.Dir(k.dir))
+	return syncPath(filepath.Dir(k.dir))
 }
 
 func (k *keyring) add() (BackupKeyShown, error) {
@@ -306,7 +298,7 @@ func (k *keyring) hide(id, pasted string) error {
 	if id != current {
 		_ = os.Remove(filepath.Join(k.dir, id+extPublic))
 	}
-	return syncDir(k.dir)
+	return syncPath(k.dir)
 }
 
 // EnsureKey makes the first key of a server. One that already has backups had a key before, and it is not replaced
