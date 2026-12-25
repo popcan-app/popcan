@@ -9,9 +9,11 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/popcan-app/popcan/internal/agentpolicy"
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/doctor"
+	"github.com/popcan-app/popcan/internal/textcap"
 )
 
 const tag = "Session"
@@ -341,6 +343,11 @@ func Register(s *api.Server, a *auth.Service, at api.SetUpAt, fit func(context.C
 		) {
 			if err := recentOwner(ctx, a); err != nil {
 				return nil, err
+			}
+			for _, scope := range in.Body.Scopes {
+				if !agentpolicy.Grants(scope) {
+					return nil, huma.Error422UnprocessableEntity("there is no right " + textcap.Quote(scope, 80))
+				}
 			}
 			id, tok, exp, err := a.CreateOwnerToken(ctx, in.Body.Name, in.Body.Scopes, time.Duration(in.Body.Days)*24*time.Hour, in.Body.Mode)
 			if err != nil {

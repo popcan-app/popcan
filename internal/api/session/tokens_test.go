@@ -63,3 +63,20 @@ func TestATokenLastsAsLongAsItIsUsed(t *testing.T) {
 		t.Error("the refused token works")
 	}
 }
+
+func TestATokenGetsOnlyRightsThatExist(t *testing.T) {
+	e := apitest.New(t)
+	session.Register(e.API, e.Auth, nil, nil)
+	e.Start()
+	e.Owner()
+	for scope, want := range map[string]int{
+		"*": http.StatusOK, "mail.read": http.StatusOK, "mail.*": http.StatusOK,
+		"no.such.scope": http.StatusUnprocessableEntity, "mail.raed": http.StatusUnprocessableEntity, "nothing.*": http.StatusUnprocessableEntity,
+		"mai*": http.StatusUnprocessableEntity, ".*": http.StatusUnprocessableEntity, "": http.StatusUnprocessableEntity, "mail": http.StatusUnprocessableEntity,
+	} {
+		body, _ := json.Marshal(map[string]any{"name": "Script", "scopes": []string{"mcp.use", scope}})
+		if c, _ := e.Do(http.MethodPost, "/api/v1/tokens", string(body)); c != want {
+			t.Errorf("%q: %d", scope, c)
+		}
+	}
+}

@@ -3,6 +3,7 @@ package agentpolicy
 import (
 	"maps"
 	"slices"
+	"strings"
 )
 
 // scopes is the act behind every scope a token, a tool or a need of a skill can have. One that is missing is refused.
@@ -67,6 +68,22 @@ var scopes = map[string]Act{
 func OfScope(scope string) (Act, bool) {
 	a, ok := scopes[scope]
 	return a, ok
+}
+
+// Grants says whether a token with this scope may do anything: a scope there is, all of one kind ("mail.*") or all ("*").
+func Grants(scope string) bool {
+	if scope == "*" {
+		return true
+	}
+	if kind, all := strings.CutSuffix(scope, "*"); all && strings.HasSuffix(kind, ".") {
+		for s := range scopes {
+			if strings.HasPrefix(s, kind) {
+				return true
+			}
+		}
+	}
+	_, ok := scopes[scope]
+	return ok && scope != ""
 }
 
 // steps are the operations of the API and the tools that need an answer of their own beside their scope's. Everything that
