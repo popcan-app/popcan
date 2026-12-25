@@ -90,7 +90,7 @@ func TestSeedAndTests(t *testing.T) {
 		t.Fatal(err, list)
 	}
 	gl := list[0]
-	if gl.Slug != "com-greenleaf-example" || gl.Meta.App != "com.greenleaf.example" || len(gl.Functions) != 3 {
+	if gl.Slug != "com-greenleaf-example" || gl.Meta.App != "com.greenleaf.example" || len(gl.Functions) != 1 {
 		t.Fatalf("%+v", gl)
 	}
 	for _, f := range gl.Functions {

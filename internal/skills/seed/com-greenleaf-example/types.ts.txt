@@ -1,0 +1,20 @@
+export interface ApiPromo {
+  id: string
+  title: string
+  ends?: string | null
+}
+
+export interface ApiPromos {
+  items: ApiPromo[]
+}
+
+export interface Node {
+  text?: string
+  resource?: string
+  children?: Node[]
+}
+
+export interface Promo {
+  title: string
+  until: string | null
+}

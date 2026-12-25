@@ -1,0 +1,47 @@
+import { checkpoint, devices, fn, s, step, traffic, type Flow } from "popcan"
+import { fromResponse, fromScreen } from "./parse"
+import type { ApiPromos, Node } from "./types"
+
+const app = "com.greenleaf.example"
+
+const Response = s.object({
+  items: s.array(s.object({ id: s.string(), title: s.string(), ends: s.optional(s.nullable(s.string())) })),
+})
+
+const Result = s.object({
+  from: s.enum(["app", "screen"]),
+  promos: s.array(s.object({ title: s.string(), until: s.nullable(s.string()) })),
+})
+
+function response(since: number): Flow | null {
+  try {
+    const flow = traffic.wait({ host: "api.greenleaf.example", path: "/v2/promos" }, { since })
+    return flow.decrypted ? flow : null
+  } catch {
+    return null
+  }
+}
+
+export const promos = fn(
+  {
+    why: "List the current promos of the Greenleaf app",
+    needs: ["devices", "devices.control", "traffic", `apps:${app}`],
+    mutates: true,
+    returns: Result,
+  },
+  async () => {
+    step("Open Greenleaf")
+    devices.launch(0, app)
+    checkpoint("The tabs are there", { ui: { text: "Promos", exact: true }, hint: "Signed out, or the tab was renamed" })
+
+    step("Open the promos")
+    const since = traffic.mark()
+    devices.act(0, { text: "Promos", exact: true }, { kind: "click" })
+    checkpoint("The promos are open", { ui: { id: "promo_list" } })
+    const flow = response(since)
+    if (flow) return { from: "app" as const, promos: fromResponse(traffic.json<ApiPromos>(flow, Response)) }
+
+    step("Read the screen instead")
+    return { from: "screen" as const, promos: fromScreen(devices.tree(0) as Node) }
+  },
+)

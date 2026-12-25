@@ -1,0 +1,22 @@
+import { expect, test } from "popcan/test"
+import recorded from "./fixtures/traffic.json"
+import screen from "./fixtures/ui.json"
+import { fromResponse, fromScreen } from "./parse"
+
+const promos = [
+  { title: "Milk 1 L for 0.99", until: "2026-01-18" },
+  { title: "Rye bread -20%", until: null },
+]
+
+test("reads the recorded response", () => {
+  expect(fromResponse(recorded[0].body)).toEqual(promos)
+})
+
+test("reads the same promos from the screen", () => {
+  expect(fromScreen(screen)).toEqual(promos)
+})
+
+test("an empty list is no promos", () => {
+  expect(fromResponse({ items: [] })).toEqual([])
+  expect(fromScreen({})).toEqual([])
+})

@@ -1,0 +1,8 @@
+import { expect, test } from "popcan/test"
+import { promos } from "./index"
+
+test("opens the promos and reads the app's response", async () => {
+  const { from, promos: list } = await promos({})
+  expect(from).toBe("app")
+  expect(list).toHaveLength(2)
+})

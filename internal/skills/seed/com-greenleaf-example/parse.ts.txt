@@ -1,0 +1,18 @@
+import type { ApiPromos, Node, Promo } from "./types"
+
+export function fromResponse(body: ApiPromos): Promo[] {
+  return body.items.map((p) => ({ title: p.title.trim(), until: p.ends ?? null }))
+}
+
+export function fromScreen(root: Node): Promo[] {
+  const found: Promo[] = []
+  const walk = (n: Node) => {
+    const text = n.text?.trim() ?? ""
+    if (n.resource?.endsWith(":id/promo_title") && text) found.push({ title: text, until: null })
+    const last = found.at(-1)
+    if (n.resource?.endsWith(":id/promo_until") && last) last.until = text.match(/\d{4}-\d{2}-\d{2}/)?.[0] ?? null
+    n.children?.forEach(walk)
+  }
+  walk(root)
+  return found
+}
