@@ -11,6 +11,7 @@ import (
 	"sync"
 	"unicode/utf8"
 
+	"github.com/popcan-app/popcan/internal/errtext"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/textcap"
 )
@@ -165,7 +166,7 @@ func commErr(err error) error {
 	case errors.Is(err, scripthost.ErrScript), errors.Is(err, scripthost.ErrCapability), errors.Is(err, scripthost.ErrTooLarge):
 		return err
 	case errors.Is(err, ErrCommDenied):
-		return fmt.Errorf("%w: %s", scripthost.ErrCapability, ErrCommDenied.Error())
+		return fmt.Errorf("%w: %s", scripthost.ErrCapability, errtext.Of(ErrCommDenied))
 	}
 	for _, k := range []error{ErrCommNotFound, ErrCommInvalid, ErrCommEmergency, ErrCommLimit, ErrCommVisitor, ErrCommFailed, ErrCommUnsure, ErrCommUnavailable} {
 		if errors.Is(err, k) {

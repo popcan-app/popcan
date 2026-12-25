@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agent"
+	"github.com/popcan-app/popcan/internal/errtext"
 )
 
 // writer is a model whose answers a test writes piece by piece.
@@ -151,7 +152,7 @@ func TestWhatWasSaidStaysWhenAnAnswerEndsEarly(t *testing.T) {
 	}{
 		"stopped":         {func(e env, chat string) { e.svc.Cancel(chat) }, nil, agent.StatusIdle, "stopped"},
 		"server closes":   {func(e env, _ string) { _ = e.svc.Close() }, nil, agent.StatusIdle, "stopped"},
-		"connection lost": {func(env, string) {}, agent.ErrResponse, agent.StatusFailed, agent.ErrResponse.Error()},
+		"connection lost": {func(env, string) {}, agent.ErrResponse, agent.StatusFailed, errtext.Of(agent.ErrResponse)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			e, w := writes(t, nil)

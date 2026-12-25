@@ -7,6 +7,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/agent"
 	"github.com/popcan-app/popcan/internal/auth"
+	"github.com/popcan-app/popcan/internal/errtext"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/mcpservices"
 	"github.com/popcan-app/popcan/internal/runs"
@@ -155,11 +156,11 @@ func (a *App) askedNow(ctx context.Context, run, chat, caller string) string {
 	if err == nil {
 		return ""
 	}
-	_, _ = a.Agents.Runs.Settle(ctx, run, runs.StatusFailed, cannotGoOn+err.Error(), "")
+	_, _ = a.Agents.Runs.Settle(ctx, run, runs.StatusFailed, cannotGoOn+errtext.Of(err), "")
 	return couldNot(err)
 }
 
-func couldNot(err error) string { return "The run could not go on: " + err.Error() + "." }
+func couldNot(err error) string { return "The run could not go on: " + errtext.Of(err) + "." }
 
 // takeBack closes what a run asked, for a reason the owner can read.
 func (a *App) takeBack(ctx context.Context, r runs.SkillRun) {

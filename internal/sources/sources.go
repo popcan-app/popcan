@@ -19,6 +19,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/popcan-app/popcan/internal/errtext"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/schedule"
 	"github.com/popcan-app/popcan/internal/scripthost"
@@ -349,7 +350,7 @@ func (s *Service) keep(ctx context.Context, r skills.SourceResult, reason string
 	if class == skills.ClassTransient && r.Spec.Retry != "none" && s.d.Retry != nil {
 		next = min(next, now.Add(s.d.Retry(s.d.Seed(), ref, int(attempts))).Unix())
 	}
-	why := []byte(r.Err.Error())
+	why := []byte(errtext.Of(r.Err))
 	if s.d.Hide != nil {
 		why = s.d.Hide(why)
 	}

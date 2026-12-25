@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/errtext"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/textcap"
 )
@@ -104,9 +105,9 @@ func codeErr(err error) error {
 	case err == nil:
 		return nil
 	case errors.Is(err, ErrCodeDenied):
-		return fmt.Errorf("%w: %s", scripthost.ErrCapability, ErrCodeDenied.Error())
+		return fmt.Errorf("%w: %s", scripthost.ErrCapability, errtext.Of(ErrCodeDenied))
 	case errors.Is(err, ErrCodeTimeout):
-		return fmt.Errorf("%w: %s", scripthost.ErrScript, ErrCodeTimeout.Error())
+		return fmt.Errorf("%w: %s", scripthost.ErrScript, errtext.Of(ErrCodeTimeout))
 	}
 	return commErr(err)
 }

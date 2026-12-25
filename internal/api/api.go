@@ -20,6 +20,7 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 
 	"github.com/popcan-app/popcan/internal/auth"
+	"github.com/popcan-app/popcan/internal/errtext"
 )
 
 const (
@@ -365,9 +366,25 @@ func Register[I, O any](s *Server, op huma.Operation, h func(context.Context, *I
 		out, err := h(ctx, in)
 		if err != nil {
 			logInternal(ctx, s.log, id, err)
+			plain(err)
 		}
 		return out, err
 	})
+}
+
+// plain takes the names of packages off what a caller reads.
+func plain(err error) {
+	var m *huma.ErrorModel
+	if coded, ok := errors.AsType[*CodedError](err); ok {
+		m = &coded.ErrorModel
+	} else if limited, ok := errors.AsType[*LimitedError](err); ok {
+		m = &limited.ErrorModel
+	} else if m, ok = errors.AsType[*huma.ErrorModel](err); !ok {
+		return
+	}
+	if text := errtext.Plain(m.Detail); text != m.Detail {
+		m.Detail = text
+	}
 }
 
 type Internal struct {

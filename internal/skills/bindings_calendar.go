@@ -11,6 +11,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/bookings"
 	"github.com/popcan-app/popcan/internal/calendar"
+	"github.com/popcan-app/popcan/internal/errtext"
 	"github.com/popcan-app/popcan/internal/scripthost"
 )
 
@@ -24,7 +25,7 @@ type Calendar interface {
 func calendarErr(err error) error {
 	for _, known := range []error{bookings.ErrInvalid, calendar.ErrInvalid, calendar.ErrFull} {
 		if errors.Is(err, known) {
-			return fmt.Errorf("%w: %s", scripthost.ErrScript, err.Error())
+			return fmt.Errorf("%w: %s", scripthost.ErrScript, errtext.Of(err))
 		}
 	}
 	return toolErr(err)

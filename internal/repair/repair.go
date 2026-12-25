@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/popcan-app/popcan/internal/agent"
+	"github.com/popcan-app/popcan/internal/errtext"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/skills"
@@ -633,7 +634,7 @@ func (s *Service) run(ctx context.Context, r runs.SkillRun, rep Repair, w *work.
 // worked tells whether the agent had its turn, rather than being stopped or cut off by its provider. One that used up
 // the time, steps or tokens of a repair had it.
 func worked(c agent.Chat) bool {
-	return c.Error == "" || c.Error == agent.ErrSteps.Error() || c.InputTokens+c.OutputTokens >= agent.RepairTokens
+	return c.Error == "" || c.Error == errtext.Of(agent.ErrSteps) || c.InputTokens+c.OutputTokens >= agent.RepairTokens
 }
 
 func (s *Service) resumedBy(ctx context.Context, r runs.SkillRun, probe string) (runs.SkillRun, bool) {

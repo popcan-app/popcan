@@ -11,6 +11,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/auth"
+	"github.com/popcan-app/popcan/internal/errtext"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/workspace"
 )
@@ -85,7 +86,7 @@ func OwnerOnly(ctx context.Context) error {
 func ErrToHTTP(err error) error {
 	if he, ok := errors.AsType[*HiddenError](err); ok {
 		status := http.StatusUnprocessableEntity
-		return &ProblemsError{Title: http.StatusText(status), Status: status, Detail: err.Error(), Problems: numbered(he.Problems)}
+		return &ProblemsError{Title: http.StatusText(status), Status: status, Detail: errtext.Of(err), Problems: numbered(he.Problems)}
 	}
 	switch {
 	case err == nil:

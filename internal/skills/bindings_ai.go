@@ -17,6 +17,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools/images"
 	"github.com/popcan-app/popcan/internal/ai"
 	"github.com/popcan-app/popcan/internal/assets"
+	"github.com/popcan-app/popcan/internal/errtext"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/textcap"
 )
@@ -484,7 +485,7 @@ func (f fakeAI) Extract(_ context.Context, _ ai.Caller, r ai.ExtractCall) (json.
 		return nil, 0, err
 	}
 	if err := scripthost.Validate(r.Schema, out, scripthost.DefaultLimits().MaxValueBytes); err != nil {
-		return nil, 0, fmt.Errorf("%w: the answer for ai.extract in %s does not fit the schema: %s", scripthost.ErrScript, aiFixtures, err.Error())
+		return nil, 0, fmt.Errorf("%w: the answer for ai.extract in %s does not fit the schema: %s", scripthost.ErrScript, aiFixtures, errtext.Of(err))
 	}
 	return out, 0, nil
 }

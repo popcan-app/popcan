@@ -4111,6 +4111,20 @@ These details were decided by the agent and may be revisited.
 - **A notice about a daily check names the function and the service** it was made for.
 - **Not verified**: the panel in a browser, and a real phone.
 
+## 364. Plain words for errors, and small faults of services, pages and the phone's leases (2026-12-25, amends 138, 247, 277, 291, 303, 337)
+
+These details were decided by the agent and may be revisited.
+
+- **An error loses the names of packages where it leaves the server**, in `internal/errtext`: tools, runs, answers of services, views, sources, chats and the REST API. The names are a closed list that a test holds against the code, so a word like `card:` stays, and what a script said itself is never touched. `script error:` goes too. Logs keep the full text. Rejected: a replacement per message, which every new error would miss, and dropping the names from the errors, which the log needs.
+- **A service whose code or approval changed is checked at the next look**, within 10 minutes. The old result stays until then, with the time of the next check. The time of a check is when it began, so a change during it counts.
+- **A word that only begins like a secret stays when nothing marks a cut**: at the end of a text or value, letters only, at most half of the secret. Before "…", "..." or "[truncated]" six characters are enough to hide, as before. What it costs: a secret that begins with letters and is cut without a mark can show at most its first half. Wrong names made agents fail far more often, and a hidden word told as much about the secret as the word itself. Rejected: hiding only at a mark, which would show nearly all of a secret cut by a limit that leaves none.
+- **A token gets only rights that exist**: a scope of `internal/agentpolicy`, all of one kind (`mail.*`) or `*`.
+- **A mail that no mailbox may send gets one answer**, whether there is none, agents may not see it or its id is wrong. It says where the owner changes that and never that a hidden mailbox exists.
+- **An address nobody opened is never the earlier one**, also when there was none before it and after a restart: the stored row says that the present address still waits to be opened, and is empty when nothing works before it.
+- **A step on something that is not there says so**, for every tool that would ask the owner.
+- **A tap, swipe or key without `wait` answers 202.** The phone knows only that a window took it, and that may be the window that is just going away. 204 means that it landed.
+- **`work` is the name of the work in every answer of the lease tools.** A lease that nobody else holds waits up to 10 seconds for its display instead of answering `queued`.
+
 ## 366. The gate finds words nobody uses, and the kit's warning stands before a page is shared (2026-12-25, amends 334, 361)
 
 These details were decided by the agent and may be revisited.

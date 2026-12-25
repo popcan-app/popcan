@@ -17,11 +17,11 @@ describe("error texts", () => {
   test("server codes and browser messages are not shown raw", () => {
     for (const code of [
       "exit-unavailable",
-      "routing: invalid WireGuard config",
-      "routing: invalid DNS settings",
-      "network: invalid name",
-      "network: invalid exit",
-      "network: limit reached",
+      "invalid WireGuard config",
+      "invalid DNS settings",
+      "invalid name",
+      "invalid exit",
+      "limit reached",
       "no such connection",
       "invalid rules",
       "internal error",

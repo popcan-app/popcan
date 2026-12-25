@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/popcan-app/popcan/internal/agenttools"
+	"github.com/popcan-app/popcan/internal/errtext"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/wallet"
 )
@@ -17,7 +18,7 @@ import (
 func walletErr(err error) error {
 	for _, k := range []error{wallet.ErrInvalid, wallet.ErrNotFound, wallet.ErrFull, wallet.ErrOwnerOnly, wallet.ErrUnavailable} {
 		if errors.Is(err, k) {
-			return fmt.Errorf("%w: %s", scripthost.ErrScript, err.Error())
+			return fmt.Errorf("%w: %s", scripthost.ErrScript, errtext.Of(err))
 		}
 	}
 	return toolErr(err)
@@ -158,7 +159,7 @@ func testWalletModule() scripthost.Module {
 			return fmt.Errorf("%w: bad key", scripthost.ErrScript)
 		}
 		if err := wallet.Validate(in.WalletInput); err != nil {
-			return fmt.Errorf("%w: %s", scripthost.ErrScript, err.Error())
+			return fmt.Errorf("%w: %s", scripthost.ErrScript, errtext.Of(err))
 		}
 		return nil
 	}

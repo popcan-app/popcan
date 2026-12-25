@@ -16,6 +16,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools/fake"
 	"github.com/popcan-app/popcan/internal/assets"
 	"github.com/popcan-app/popcan/internal/chatref"
+	"github.com/popcan-app/popcan/internal/errtext"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/secrets"
 	"github.com/popcan-app/popcan/internal/secrets/memory"
@@ -232,7 +233,7 @@ func TestRiskyStepWaitsForTheOwner(t *testing.T) {
 		if ran := shellRuns(v) == 1; ran != allow || len(v.Pending) != 0 {
 			t.Fatalf("allow=%v ran=%v %s", allow, ran, viewText(v))
 		}
-		if !allow && !strings.Contains(viewText(v), agent.ErrStepDenied.Error()) {
+		if !allow && !strings.Contains(viewText(v), errtext.Of(agent.ErrStepDenied)) {
 			t.Fatal(viewText(v))
 		}
 	}
@@ -339,10 +340,10 @@ func TestARiskyStepOfAScheduledChatDoesNotWait(t *testing.T) {
 		runs   int
 		text   string
 	}{
-		{agent.StepWaits, nil, 0, agent.ErrStepWaits.Error()},
+		{agent.StepWaits, nil, 0, errtext.Of(agent.ErrStepWaits)},
 		{agent.StepAllowed, nil, 1, ""},
-		{agent.StepDenied, nil, 0, agent.ErrStepDenied.Error()},
-		{agent.StepAllowed, errors.New("no"), 0, agent.ErrStepDenied.Error()},
+		{agent.StepDenied, nil, 0, errtext.Of(agent.ErrStepDenied)},
+		{agent.StepAllowed, errors.New("no"), 0, errtext.Of(agent.ErrStepDenied)},
 	} {
 		e := riskyEnv(t)
 		e.asks.answer, e.asks.err = tc.answer, tc.err
@@ -422,7 +423,7 @@ func TestConnectionTestThroughAnthropic(t *testing.T) {
 	}
 	fa.status = http.StatusUnauthorized
 	got, err = e.svc.Test(ctx, c.ID)
-	if err != nil || got.TestOK || got.TestError != agent.ErrAuth.Error() {
+	if err != nil || got.TestOK || got.TestError != errtext.Of(agent.ErrAuth) {
 		t.Fatalf("%v %+v", err, got)
 	}
 	if b, _ := json.Marshal(got); strings.Contains(string(b), "test-key-gateway") {
@@ -568,7 +569,7 @@ func TestURLBatchAsksTheOwner(t *testing.T) {
 	if len(e.asks.asked) != 1 || e.asks.asked[0].GrantKey != "agent:assets_save" || !strings.Contains(e.asks.asked[0].Details, "a.example/1.png") || !strings.Contains(e.asks.asked[0].Details, "q=secret") {
 		t.Fatalf("%+v %s", e.asks.asked, viewText(v))
 	}
-	if !strings.Contains(viewText(v), agent.ErrStepDenied.Error()) {
+	if !strings.Contains(viewText(v), errtext.Of(agent.ErrStepDenied)) {
 		t.Fatal(viewText(v))
 	}
 	long := `"https://a.example/` + strings.Repeat("x", 2000) + `"`

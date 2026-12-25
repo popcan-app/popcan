@@ -140,7 +140,7 @@ func TestTrafficTools(t *testing.T) {
 		RespHead: map[string]string{"Content-Type": "application/json"}, RespBody: []byte(`{"offers":[{"id":1}]}`),
 	})
 	out, err = text(t, box, ctx, owner, "traffic_get", `{"format":"json","flows":[{"flow":`+itoa(mine)+`,"path":"$.order.total"},{"flow":`+itoa(post)+`,"part":"headers"},{"flow":`+itoa(other)+`}]}`)
-	if err != nil || !strings.Contains(out, "349") || !strings.Contains(out, "[f"+itoa(post)+"]") || !strings.Contains(out, "f"+itoa(other)+": toolbox: invalid arguments: no such flow") {
+	if err != nil || !strings.Contains(out, "349") || !strings.Contains(out, "[f"+itoa(post)+"]") || !strings.Contains(out, "f"+itoa(other)+": invalid arguments: no such flow") {
 		t.Fatalf("batch: %v %s", err, out)
 	}
 	out, err = text(t, box, ctx, owner, "traffic_get", `{"flow":`+itoa(post)+`}`)

@@ -11,6 +11,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/agentcli/host"
 	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/errtext"
 	"github.com/popcan-app/popcan/internal/toolbox"
 )
 
@@ -48,7 +49,7 @@ func (s *Service) Status(ctx context.Context) AgentStatus {
 		out.TokensToday, _ = s.d.Usage.TokensToday(ctx)
 	}
 	if err := s.Check(ctx, ""); err != nil {
-		out.Problem = err.Error()
+		out.Problem = errtext.Of(err)
 	} else {
 		out.Ready = true
 	}

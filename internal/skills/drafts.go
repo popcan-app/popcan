@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/popcan-app/popcan/internal/errtext"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/trace"
 	"github.com/popcan-app/popcan/internal/work"
@@ -343,7 +344,7 @@ func (s *Service) testFiles(ctx context.Context, slug string, files scripthost.F
 		}
 		run.Results = append(run.Results, res...)
 		if err != nil {
-			run.Error = truncate(n+": "+err.Error(), 2000)
+			run.Error = truncate(n+": "+errtext.Of(err), 2000)
 			if errors.Is(err, scripthost.ErrUnavailable) {
 				return run, err
 			}

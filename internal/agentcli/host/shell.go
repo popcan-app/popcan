@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agentcli"
+	"github.com/popcan-app/popcan/internal/errtext"
 	"github.com/popcan-app/popcan/internal/mcp"
 	"github.com/popcan-app/popcan/internal/npmget"
 	"github.com/popcan-app/popcan/internal/textcap"
@@ -347,7 +348,7 @@ func (s *shell) call(ctx context.Context, args json.RawMessage) (string, bool) {
 	}
 	if s.o.Allow != nil {
 		if err := s.o.Allow(run); err != nil {
-			return err.Error(), true
+			return errtext.Of(err), true
 		}
 	}
 	if s.cli != nil {

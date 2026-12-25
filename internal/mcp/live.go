@@ -14,6 +14,7 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/popcan-app/popcan/internal/auth"
+	"github.com/popcan-app/popcan/internal/errtext"
 	"github.com/popcan-app/popcan/internal/toolbox"
 )
 
@@ -172,7 +173,7 @@ func announce(w http.ResponseWriter, r *http.Request, cfg Config, p auth.Princip
 	out := http.NewResponseController(w)
 	leave, err := open.enter(token)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusTooManyRequests)
+		http.Error(w, errtext.Of(err), http.StatusTooManyRequests)
 		return
 	}
 	defer leave()

@@ -13,6 +13,7 @@ import (
 	"github.com/popcan-app/popcan/internal/asks"
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/errtext"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/mail"
 	"github.com/popcan-app/popcan/internal/msgscan"
@@ -131,7 +132,7 @@ func (r agentRules) token(ctx context.Context, p auth.Principal, operation, scop
 	case err == nil:
 		return 0, ""
 	case errors.Is(err, asks.ErrFull):
-		return http.StatusTooManyRequests, err.Error()
+		return http.StatusTooManyRequests, errtext.Of(err)
 	}
 	return http.StatusForbidden, err.Error()
 }

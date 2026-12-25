@@ -12,6 +12,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/errtext"
 )
 
 const (
@@ -153,7 +154,7 @@ func Register(s *api.Server, h *Service) {
 		}
 		switch err := h.Watch(w, r, key); {
 		case errors.Is(err, ErrPrivate):
-			http.Error(w, err.Error(), http.StatusConflict)
+			http.Error(w, errtext.Of(err), http.StatusConflict)
 		case err != nil:
 			http.Error(w, ErrGone.Error(), http.StatusGone)
 		}

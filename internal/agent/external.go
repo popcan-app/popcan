@@ -13,6 +13,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/agentcli"
 	"github.com/popcan-app/popcan/internal/agentcli/host"
+	"github.com/popcan-app/popcan/internal/errtext"
 	"github.com/popcan-app/popcan/internal/mcp"
 	"github.com/popcan-app/popcan/internal/modelhttp"
 	"github.com/popcan-app/popcan/internal/store/db"
@@ -104,7 +105,7 @@ func (r *runTools) Call(ctx context.Context, name string, args json.RawMessage) 
 		return toolbox.Result{Text: "the run has ended"}, true
 	}
 	if r.j.s.overBudget(run, r.j.st) {
-		return toolbox.Result{Text: ErrBudget.Error()}, true
+		return toolbox.Result{Text: errtext.Of(ErrBudget)}, true
 	}
 	res, failed, err := r.j.perform(run, name, args)
 	if err != nil {
@@ -134,7 +135,7 @@ type noTools struct{}
 func (noTools) Tools() []toolbox.Tool { return nil }
 
 func (noTools) Call(context.Context, string, json.RawMessage) (toolbox.Result, bool) {
-	return toolbox.Result{Text: toolbox.ErrUnknownTool.Error()}, true
+	return toolbox.Result{Text: errtext.Of(toolbox.ErrUnknownTool)}, true
 }
 
 // external lets an agent CLI run the loop. Popcan keeps the chat, the tools, the limits and the budget.

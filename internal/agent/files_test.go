@@ -14,6 +14,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agentcli"
 	"github.com/popcan-app/popcan/internal/agentcli/fake"
 	"github.com/popcan-app/popcan/internal/agentcli/host"
+	"github.com/popcan-app/popcan/internal/errtext"
 	"github.com/popcan-app/popcan/internal/toolbox"
 	"github.com/popcan-app/popcan/internal/workspace"
 )
@@ -162,7 +163,7 @@ func TestTheOwnersAgentHasAShell(t *testing.T) {
 		for range 50 {
 			c.Usage(300, 0)
 		}
-		if text, failed := c.Use(host.ShellTool, `{"command":"true"}`); !failed || text != agent.ErrBudget.Error() && text != "the run has ended" {
+		if text, failed := c.Use(host.ShellTool, `{"command":"true"}`); !failed || text != errtext.Of(agent.ErrBudget) && text != "the run has ended" {
 			t.Error("a command runs past the budget: ", text)
 		}
 		c.End("done", 0)

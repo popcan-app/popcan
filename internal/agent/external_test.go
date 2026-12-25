@@ -18,6 +18,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agentcli/fake"
 	"github.com/popcan-app/popcan/internal/agentcli/gateway"
 	"github.com/popcan-app/popcan/internal/agentcli/host"
+	"github.com/popcan-app/popcan/internal/errtext"
 	"github.com/popcan-app/popcan/internal/tasks"
 	"github.com/popcan-app/popcan/internal/usage"
 )
@@ -321,7 +322,7 @@ func TestExternalRiskyStepWaitsForTheOwner(t *testing.T) {
 	if _, err := x.svc.Wait(t.Context(), c.ID, 10*time.Second); err != nil {
 		t.Fatal(err)
 	}
-	if len(texts) != 2 || !strings.Contains(texts[0], "16") || texts[1] != agent.ErrStepDenied.Error() {
+	if len(texts) != 2 || !strings.Contains(texts[0], "16") || texts[1] != errtext.Of(agent.ErrStepDenied) {
 		t.Fatal(texts)
 	}
 }
@@ -345,7 +346,7 @@ func TestExternalLimits(t *testing.T) {
 		x := external(t)
 		x.script(loop(300))
 		v := x.send(t, x.chat(t).ID, "go")
-		if v.Chat.Error != agent.ErrBudget.Error() || v.Chat.InputTokens > 1500 {
+		if v.Chat.Error != errtext.Of(agent.ErrBudget) || v.Chat.InputTokens > 1500 {
 			t.Fatalf("%+v", v.Chat)
 		}
 		for _, it := range v.Items {
@@ -362,7 +363,7 @@ func TestExternalLimits(t *testing.T) {
 		var last string
 		x.script(func(c *fake.CLI) {
 			for range 50 {
-				if last, _ = c.Use("device_status", "{}"); last == agent.ErrBudget.Error() {
+				if last, _ = c.Use("device_status", "{}"); last == errtext.Of(agent.ErrBudget) {
 					break
 				}
 				c.Usage(300, 0)
@@ -370,14 +371,14 @@ func TestExternalLimits(t *testing.T) {
 			c.End("done", 0)
 		})
 		x.send(t, x.chat(t).ID, "go")
-		if last != agent.ErrBudget.Error() {
+		if last != errtext.Of(agent.ErrBudget) {
 			t.Fatal(last)
 		}
 	})
 	t.Run("steps", func(t *testing.T) {
 		x := external(t)
 		x.script(loop(0))
-		if v := x.send(t, x.chat(t).ID, "go"); v.Chat.Error != agent.ErrSteps.Error() || x.rt.Running() != 0 {
+		if v := x.send(t, x.chat(t).ID, "go"); v.Chat.Error != errtext.Of(agent.ErrSteps) || x.rt.Running() != 0 {
 			t.Fatalf("%+v", v.Chat)
 		}
 	})

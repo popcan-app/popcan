@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/closedlist"
+	"github.com/popcan-app/popcan/internal/errtext"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/skills"
@@ -96,6 +97,7 @@ func answer(a closedlist.Answer, changes bool) (toolbox.Result, bool) {
 
 // failure says in words what a program can do about a failed run.
 func failure(f *skills.Failure, text string, changes bool) string {
+	text = errtext.Plain(text)
 	switch {
 	case text == "" && f == nil:
 		return "the tool failed"
@@ -123,7 +125,7 @@ func message(err error) string {
 		closedlist.ErrUnknownTool, closedlist.ErrArgs, closedlist.ErrTooFast, closedlist.ErrDayFull, closedlist.ErrOwner, closedlist.ErrNoRun, closedlist.ErrBusy, closedlist.ErrStorage,
 	} {
 		if errors.Is(err, known) {
-			return err.Error()
+			return errtext.Of(err)
 		}
 	}
 	return toolbox.Message(err)

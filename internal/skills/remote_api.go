@@ -27,7 +27,7 @@ func RemoteErrToHTTP(err error) error {
 	case errors.Is(err, ErrPushRunning):
 		return huma.Error409Conflict("running: another push is still running")
 	case errors.Is(err, ErrRemoteAuth):
-		return huma.Error502BadGateway("auth: the remote refused the deploy key; add the public key with write access")
+		return huma.Error502BadGateway("refused: the remote refused the deploy key; add the public key with write access")
 	case errors.Is(err, ErrRemoteNotFound):
 		return huma.Error502BadGateway("notFound: the remote repository was not found")
 	case errors.Is(err, ErrRemoteUnreachable):

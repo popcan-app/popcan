@@ -18,6 +18,7 @@ import (
 	"github.com/popcan-app/popcan/internal/calendar"
 	"github.com/popcan-app/popcan/internal/calls"
 	"github.com/popcan-app/popcan/internal/contacts"
+	"github.com/popcan-app/popcan/internal/errtext"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/mail"
 	"github.com/popcan-app/popcan/internal/mcpclient"
@@ -497,7 +498,7 @@ func Message(err error) string {
 	}
 	for _, lease := range []error{work.ErrNoLease, work.ErrNotFound, work.ErrEnded, slots.ErrRevoked, slots.ErrPreempted, slots.ErrDisplayLost, slots.ErrQueueFull} {
 		if errors.Is(err, lease) {
-			return lease.Error()
+			return errtext.Of(lease)
 		}
 	}
 	for _, known := range []error{
@@ -515,18 +516,18 @@ func Message(err error) string {
 		agentdata.ErrInvalid, agentdata.ErrDenied, agentdata.ErrTooLarge, agentdata.ErrNotFound, agentdata.ErrFailed,
 	} {
 		if errors.Is(err, known) {
-			return err.Error()
+			return errtext.Of(err)
 		}
 	}
 	if _, ok := errors.AsType[*barcode.Error](err); ok {
-		return err.Error()
+		return errtext.Of(err)
 	}
 	if errors.Is(err, ErrArgs) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
-		return err.Error()
+		return errtext.Of(err)
 	}
 	for _, sh := range []error{scripthost.ErrScript, scripthost.ErrTimeout, scripthost.ErrCapability, scripthost.ErrTooLarge, scripthost.ErrUnavailable} {
 		if errors.Is(err, sh) {
-			return err.Error()
+			return errtext.Of(err)
 		}
 	}
 	return "the tool failed"

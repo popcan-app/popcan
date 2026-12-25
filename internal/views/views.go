@@ -21,6 +21,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/agentdata"
 	"github.com/popcan-app/popcan/internal/capacity"
+	"github.com/popcan-app/popcan/internal/errtext"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/store/db"
@@ -941,15 +942,11 @@ func (s *Service) fail(ctx context.Context, v view, why string) error {
 }
 
 func (s *Service) why(err error) string {
-	text := []byte(err.Error())
+	text := []byte(errtext.Of(err))
 	if s.Hide != nil {
 		text = s.Hide(text)
 	}
-	out := string(text)
-	for _, p := range []string{"scripthost: ", "pagedef: ", "skills: ", "views: ", "widgetdef: ", "widgets: ", "wallet: ", "agentdata: "} {
-		out = strings.ReplaceAll(out, p, "")
-	}
-	return textcap.Line(out, maxWhy)
+	return textcap.Line(string(text), maxWhy)
 }
 
 type drawnWidget struct {

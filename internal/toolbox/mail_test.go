@@ -221,8 +221,8 @@ func TestLinkOpenRunsInTheCallersWork(t *testing.T) {
 }
 
 func TestAnAgentIsToldWhatBecameOfItsMail(t *testing.T) {
-	for _, err := range []error{mail.ErrUnsure, mail.ErrSend, mail.ErrNoSMTP} {
-		if got := toolbox.Message(err); got != err.Error() {
+	for _, err := range []error{mail.ErrUnsure, mail.ErrSend, mail.ErrNoSMTP, mail.ErrNoSender} {
+		if got := toolbox.Message(err); got != strings.TrimPrefix(err.Error(), "mail: ") {
 			t.Errorf("%v: %q", err, got)
 		}
 	}

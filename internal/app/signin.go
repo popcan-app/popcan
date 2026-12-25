@@ -14,6 +14,7 @@ import (
 	"github.com/popcan-app/popcan/internal/asks"
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/declare"
+	"github.com/popcan-app/popcan/internal/errtext"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/mcpservices"
 	"github.com/popcan-app/popcan/internal/notify"
@@ -265,7 +266,7 @@ func (f *ownerFollow) run(ctx context.Context, id string, restarted bool) {
 	}
 	next, err := f.goOn(ctx, r)
 	if err != nil {
-		_, _ = f.runs.Settle(ctx, id, runs.StatusFailed, cannotGoOn+err.Error(), "")
+		_, _ = f.runs.Settle(ctx, id, runs.StatusFailed, cannotGoOn+errtext.Of(err), "")
 		if all[i].nothing != nil {
 			all[i].nothing(ctx, couldNot(err))
 		}

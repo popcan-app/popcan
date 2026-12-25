@@ -12,6 +12,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/agenttools/fake"
 	"github.com/popcan-app/popcan/internal/cards"
+	"github.com/popcan-app/popcan/internal/errtext"
 	"github.com/popcan-app/popcan/internal/pagedef"
 	"github.com/popcan-app/popcan/internal/pages"
 	"github.com/popcan-app/popcan/internal/signin"
@@ -132,7 +133,7 @@ func TestAWidgetIsShownLiveAndOnlyTheOwnerPressesIt(t *testing.T) {
 	}
 
 	w.SetPaused(func(_ context.Context, slug string) bool { return slug == "shop" })
-	if _, err := box.Call(ctx, owner, toolbox.WidgetShow, json.RawMessage(`{"id":"orders"}`)); toolbox.Message(err) != widgets.ErrPaused.Error() {
+	if _, err := box.Call(ctx, owner, toolbox.WidgetShow, json.RawMessage(`{"id":"orders"}`)); toolbox.Message(err) != errtext.Of(widgets.ErrPaused) {
 		t.Errorf("a widget of a paused skill: %v", err)
 	}
 	if _, err := w.SetLayout(ctx, "list", widgets.Layout{Size: "m", Tone: "plain", Hidden: true}); err != nil {
@@ -310,7 +311,7 @@ func TestAPageIsShownLiveAndOnlyTheOwnerPressesIt(t *testing.T) {
 		}
 	}
 	fp.err = pages.ErrParams
-	if _, err := box.Call(ctx, reader, toolbox.PageShow, json.RawMessage(`{"skill":"docs","page":"scan","params":"x=1"}`)); toolbox.Message(err) != pages.ErrParams.Error() {
+	if _, err := box.Call(ctx, reader, toolbox.PageShow, json.RawMessage(`{"skill":"docs","page":"scan","params":"x=1"}`)); toolbox.Message(err) != errtext.Of(pages.ErrParams) {
 		t.Fatalf("%v", err)
 	}
 }

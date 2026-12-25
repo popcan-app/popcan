@@ -18,6 +18,7 @@ import (
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/bell"
 	"github.com/popcan-app/popcan/internal/chatref"
+	"github.com/popcan-app/popcan/internal/errtext"
 	"github.com/popcan-app/popcan/internal/hooks"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/inbox"
@@ -688,7 +689,7 @@ func publicError(err error) string {
 	}
 	for _, known := range []error{ErrAuth, ErrRateLimited, ErrProvider, ErrRequest, ErrResponse, ErrBudget, ErrSteps, ErrRefused, ErrChatFull, ErrNoKey, ErrNoProvider, ErrOwnerOnly, ErrConnNotFound, ErrClientGone} {
 		if errors.Is(err, known) {
-			return known.Error()
+			return errtext.Of(known)
 		}
 	}
 	return "the agent failed"
@@ -774,14 +775,14 @@ func (j *job) perform(ctx context.Context, name string, args json.RawMessage) (r
 		if ctx.Err() != nil {
 			return toolbox.Result{}, true, ctx.Err()
 		}
-		return toolbox.Result{Text: err.Error()}, true, nil
+		return toolbox.Result{Text: errtext.Of(err)}, true, nil
 	}
 	if t, ok := j.s.d.Box.Find(name); ok && t.Group == toolbox.GroupExternal && j.caller.ReachesExternal() {
 		if j.s.overBudget(ctx, j.st) {
-			return toolbox.Result{Text: ErrBudget.Error()}, true, nil
+			return toolbox.Result{Text: errtext.Of(ErrBudget)}, true, nil
 		}
 		if j.mcpCalls.Add(1) > MaxExternalCalls {
-			return toolbox.Result{Text: ErrExternalCalls.Error()}, true, nil
+			return toolbox.Result{Text: errtext.Of(ErrExternalCalls)}, true, nil
 		}
 	}
 	tctx, cancel := context.WithTimeout(ctx, ToolTimeout)

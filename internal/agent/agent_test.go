@@ -16,6 +16,7 @@ import (
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/auth"
 
+	"github.com/popcan-app/popcan/internal/errtext"
 	"github.com/popcan-app/popcan/internal/hooks"
 
 	"github.com/popcan-app/popcan/internal/agent"
@@ -418,7 +419,7 @@ func TestBudgetStopsTheLoop(t *testing.T) {
 	e.set.DailyBudget = 150
 	e.model.turns = []agent.Response{toolUse("tu_1", "device_status", `{}`), toolUse("tu_2", "device_status", `{}`)}
 	c, _ := run(t, e, "Loop")
-	if c.Status != agent.StatusFailed || c.Error != agent.ErrBudget.Error() || len(e.model.seen) != 2 {
+	if c.Status != agent.StatusFailed || c.Error != errtext.Of(agent.ErrBudget) || len(e.model.seen) != 2 {
 		t.Fatalf("%+v %d", c, len(e.model.seen))
 	}
 }
@@ -434,7 +435,7 @@ func TestUnreportedUsageCounts(t *testing.T) {
 			e.model.turns = append(e.model.turns, r)
 		}
 		c, _ := run(t, e, "Loop")
-		if c.Error != agent.ErrBudget.Error() {
+		if c.Error != errtext.Of(agent.ErrBudget) {
 			t.Errorf("%+v: %+v after %d calls", u, c, len(e.model.seen))
 		}
 	}
@@ -447,12 +448,12 @@ func TestStepLimitAndRefusal(t *testing.T) {
 		e.model.turns = append(e.model.turns, toolUse("tu_"+string(rune('a'+i%26)), "device_status", `{}`))
 	}
 	c, _ := run(t, e, "Forever")
-	if c.Status != agent.StatusFailed || c.Error != agent.ErrSteps.Error() {
+	if c.Status != agent.StatusFailed || c.Error != errtext.Of(agent.ErrSteps) {
 		t.Fatalf("%+v", c)
 	}
 	e.model.turns = []agent.Response{{StopReason: agent.StopRefusal}}
 	c, _ = run(t, e, "Something")
-	if c.Status != agent.StatusFailed || c.Error != agent.ErrRefused.Error() {
+	if c.Status != agent.StatusFailed || c.Error != errtext.Of(agent.ErrRefused) {
 		t.Fatalf("%+v", c)
 	}
 }

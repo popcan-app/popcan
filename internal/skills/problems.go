@@ -13,6 +13,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/popcan-app/popcan/internal/agentdata"
+	"github.com/popcan-app/popcan/internal/errtext"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/scripthost/typecheck"
 	"github.com/popcan-app/popcan/internal/workspace"
@@ -33,15 +34,7 @@ type ProblemsError struct {
 }
 
 func problemText(err error) string {
-	msg := err.Error()
-	for {
-		trimmed := strings.TrimPrefix(strings.TrimPrefix(msg, "skills: "), "scripthost: ")
-		if trimmed == msg {
-			break
-		}
-		msg = trimmed
-	}
-	return scripthost.ProblemMessage(msg)
+	return scripthost.ProblemMessage(errtext.Of(err))
 }
 
 // entryOf is the file a problem of the whole code is shown at: index.tsx of a widget module, else index.ts.

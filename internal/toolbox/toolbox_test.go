@@ -16,6 +16,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agentdata"
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/agenttools/fake"
+	"github.com/popcan-app/popcan/internal/errtext"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/scripthost/runner/runnertest"
@@ -125,7 +126,7 @@ func TestDevicesUnavailable(t *testing.T) {
 	t.Parallel()
 	e := setup(t, false)
 	_, err := e.box.Call(t.Context(), owner, "device_status", nil)
-	if !errors.Is(err, agenttools.ErrUnavailable) || toolbox.Message(err) != err.Error() {
+	if !errors.Is(err, agenttools.ErrUnavailable) || toolbox.Message(err) != errtext.Of(err) {
 		t.Fatal(err)
 	}
 }

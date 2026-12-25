@@ -488,7 +488,7 @@ test("each mirror failure has its own text", () => {
   const cases = [
     [409, "rejected: the remote branch has commits", "rejected"],
     [409, "hostKeyChanged: differs", "hostKeyChanged"],
-    [502, "auth: refused", "auth"],
+    [502, "refused: the key", "auth"],
     [502, "notFound: none", "notFound"],
     [502, "unreachable: no", "unreachable"],
     [502, "failed: the push failed", "failed"],
@@ -497,8 +497,8 @@ test("each mirror failure has its own text", () => {
     [409, "running: another push", "running"],
     [409, "no remote is configured", "notConfigured"],
     [409, "the skills repository has no commits yet", "noCommits"],
-    [422, "skills: invalid skill: remote url must use ssh", "invalidUrl"],
-    [422, "skills: invalid skill: branch name", "invalidBranch"],
+    [422, "invalid skill: remote url must use ssh", "invalidUrl"],
+    [422, "invalid skill: branch name", "invalidBranch"],
     [503, "the Stash is unavailable", "stash"],
     [500, "boom", "unknown"],
   ] as const

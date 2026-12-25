@@ -13,6 +13,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agent"
 	"github.com/popcan-app/popcan/internal/agentcli/fake"
 	"github.com/popcan-app/popcan/internal/auth"
+	"github.com/popcan-app/popcan/internal/errtext"
 	"github.com/popcan-app/popcan/internal/mcpclient"
 	"github.com/popcan-app/popcan/internal/toolbox"
 )
@@ -88,7 +89,7 @@ func TestTheBudgetIsCheckedBeforeAnMCPCall(t *testing.T) {
 	if x.count() != 0 {
 		t.Fatal("the server was called past the budget")
 	}
-	if c.Error != agent.ErrBudget.Error() || !strings.Contains(v.Items[2].Tool.Output, "budget") {
+	if c.Error != errtext.Of(agent.ErrBudget) || !strings.Contains(v.Items[2].Tool.Output, "budget") {
 		t.Fatalf("%+v %q", c, v.Items[2].Tool.Output)
 	}
 }

@@ -15,6 +15,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/errtext"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/skills"
@@ -387,7 +388,7 @@ func (s *Service) admit(l *live) {
 	if err != nil {
 		l.mu.Lock()
 		if l.run.Status != StatusCancelled {
-			l.run.Status, l.run.Error = StatusFailed, textcap.Clean(err.Error(), 2000)
+			l.run.Status, l.run.Error = StatusFailed, textcap.Clean(errtext.Of(err), 2000)
 			if errors.Is(err, ErrQueueWait) {
 				l.run.Status = StatusTimedOut
 			}
@@ -606,7 +607,7 @@ func (s *Service) execute(l *live) {
 			l.run.Status = StatusWaiting
 		case err != nil:
 			l.run.Status = StatusFailed
-			l.run.Error = textcap.Clean(err.Error(), 2000)
+			l.run.Error = textcap.Clean(errtext.Of(err), 2000)
 			if errors.Is(err, skills.ErrAppMissing) {
 				l.run.Failure = nil
 			}

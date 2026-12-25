@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/popcan-app/popcan/internal/agenttools/fake"
+	"github.com/popcan-app/popcan/internal/errtext"
 	"github.com/popcan-app/popcan/internal/pages"
 	"github.com/popcan-app/popcan/internal/toolbox"
 	"github.com/popcan-app/popcan/internal/views"
@@ -51,7 +52,7 @@ func TestThePageCardToolsReachThePages(t *testing.T) {
 			t.Fatalf("the agent asked for a new set: %v", err)
 		}
 	}
-	if _, err := showThrough(t, box, agent, "mode=photo"); toolbox.Message(err) != pages.ErrParams.Error() {
+	if _, err := showThrough(t, box, agent, "mode=photo"); toolbox.Message(err) != errtext.Of(pages.ErrParams) {
 		t.Fatalf("%v", err)
 	}
 

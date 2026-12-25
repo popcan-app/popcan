@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/errtext"
 	"github.com/popcan-app/popcan/internal/hooks"
 	"github.com/popcan-app/popcan/internal/scripthost"
 )
@@ -94,7 +95,7 @@ func waitModule(wait waitFunc, apps appScope, since time.Time) scripthost.Module
 			case errors.Is(err, hooks.ErrTimeout):
 				return nil, fmt.Errorf("%w: hooks.%s: nothing like that arrived in time", scripthost.ErrScript, name)
 			case errors.Is(err, ErrTooManyWaits):
-				return nil, fmt.Errorf("%w: %s", scripthost.ErrScript, ErrTooManyWaits.Error())
+				return nil, fmt.Errorf("%w: %s", scripthost.ErrScript, errtext.Of(ErrTooManyWaits))
 			case err != nil:
 				return nil, commErr(err)
 			}

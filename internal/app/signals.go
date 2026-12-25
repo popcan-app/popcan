@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/asks"
+	"github.com/popcan-app/popcan/internal/errtext"
 	"github.com/popcan-app/popcan/internal/linkopen"
 	"github.com/popcan-app/popcan/internal/mail"
 	"github.com/popcan-app/popcan/internal/msgscan"
@@ -169,7 +170,7 @@ func (s skillCodes) Open(ctx context.Context, c skills.CommCaller, id string) (s
 	got, err := s.a.linkOpener(s.a.Agents.WebContent).Open(ctx, linkopen.Request{Work: w.ID, Access: s.access(ctx, c), ID: id, Display: n})
 	switch {
 	case errors.Is(err, signals.ErrNoLink), errors.Is(err, signals.ErrOpened):
-		return skills.OpenedLink{}, scriptErr(err.Error())
+		return skills.OpenedLink{}, scriptErr(errtext.Of(err))
 	case err != nil:
 		return skills.OpenedLink{}, codesErr(err)
 	case got.Status != linkopen.StatusOpened:

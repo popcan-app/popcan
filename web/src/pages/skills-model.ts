@@ -531,6 +531,7 @@ export type RemoteProblem =
 export function remoteProblem(status: number, detail: string): RemoteProblem {
   const kind = pushKinds.find((k) => detail === k || detail.startsWith(`${k}:`))
   if (kind) return kind
+  if (detail.startsWith("refused:")) return "auth"
   if (status === 409) return detail.includes("no commits") ? "noCommits" : "notConfigured"
   if (status === 422) return detail.includes("branch") ? "invalidBranch" : "invalidUrl"
   return status === 503 ? "stash" : "unknown"
