@@ -11,6 +11,8 @@ Popcan runs as one container next to the phone it starts on the same Docker host
 
 Nothing else on the host changes: the phone runs unprivileged with only the capabilities Android needs.
 
+The host's processor decides which apps the phone takes. Most apps bring code for both kinds or none at all. On an amd64 host the phone refuses an app that ships native code for ARM only, because the image holds no translation from ARM; on an arm64 host it refuses one that ships only x86 code.
+
 ## Debian 13
 
 The phone needs Debian's standard kernel. `uname -r` with `cloud` in it is the cloud kernel, which has no binder; most cloud images start with it. Install the standard one, remove the cloud one (GRUB would go on starting it) and reboot before running the installer:
