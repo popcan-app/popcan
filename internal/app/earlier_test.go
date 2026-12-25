@@ -65,10 +65,31 @@ func TestTheEarlierAddressOutlivesARestart(t *testing.T) {
 		}
 		if i == 0 {
 			_ = a.Settings.Set(t.Context(), "server.origin", "https://old.example")
+			a.opened(t.Context(), "https://old.example")
 			_ = a.Settings.Set(t.Context(), "server.origin", "https://new.example")
 		}
 		if got := a.earlier.address(); got != "https://old.example" {
 			t.Fatalf("%d: %q", i, got)
+		}
+		_ = a.Close()
+	}
+}
+
+func TestAnAddressNobodyOpenedIsNoEarlierOne(t *testing.T) {
+	t.Parallel()
+	cfg := config.Config{DataDir: t.TempDir(), Listen: ":0"}
+	for _, to := range []string{"https://never-a.example", "https://never-b.example", "https://never-c.example"} {
+		a, err := Build(t.Context(), cfg, filepath.Join(cfg.DataDir, "popcan.db"), store.NopLogger())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, origin := range []string{to, strings.Replace(to, "never", "nobody", 1)} {
+			if err := a.Settings.Set(t.Context(), "server.origin", origin); err != nil {
+				t.Fatal(err)
+			}
+			if got := a.earlier.address(); got != "" || !a.earlier.waiting() {
+				t.Errorf("%s: %q still works", origin, got)
+			}
 		}
 		_ = a.Close()
 	}

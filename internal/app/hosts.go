@@ -47,6 +47,7 @@ func (a *App) setUpAt(ctx context.Context, r api.Request) api.Request {
 		a.Log.Warn("the public address was not kept", "error", err)
 		return r
 	}
+	a.opened(ctx, origin)
 	r.Secure = r.Secure || api.HTTPSAt(origin, r.Host)
 	return r
 }

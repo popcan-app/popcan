@@ -13,6 +13,8 @@ import (
 type earlier struct {
 	mu          sync.Mutex
 	now, before string
+	// waits is true until the owner has opened now, also when no address works before it.
+	waits bool
 }
 
 func (e *earlier) address() string {
@@ -21,47 +23,60 @@ func (e *earlier) address() string {
 	return e.before
 }
 
-func (e *earlier) load(now, before string) {
+func (e *earlier) waiting() bool {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	e.now, e.before = now, before
+	return e.waits
 }
 
-func (e *earlier) forget() { e.load("", "") }
+func (e *earlier) load(now, before string, waits bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.now, e.before, e.waits = now, before, waits
+}
+
+func (e *earlier) forget() { e.load("", "", false) }
 
 // change answers what to keep once the address is another one. An address that was never opened takes nothing's place.
-func (e *earlier) change(to string) string {
+func (e *earlier) change(to string) (before string, waits bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	from := e.now
 	e.now = to
 	switch name := api.NameOf(to); {
 	case name == "" || name == api.NameOf(e.before):
-		e.before = ""
-	case e.before == "" && name != api.NameOf(from):
-		e.before = from
+		e.before, e.waits = "", false
+	case !e.waits && name != api.NameOf(from):
+		e.before, e.waits = from, true
 	}
-	return e.before
+	return e.before, e.waits
 }
 
 func (a *App) wireEarlier(ctx context.Context) {
-	before, _ := a.Store.Q.AddressBeforeGet(ctx)
-	a.earlier.load(a.origin(ctx), before)
+	before, err := a.Store.Q.AddressBeforeGet(ctx)
+	a.earlier.load(a.origin(ctx), before, err == nil)
 	a.Settings.Subscribe(func(key, value string) {
 		if key == "server.origin" {
-			a.keepEarlier(context.WithoutCancel(ctx), a.earlier.change(value))
+			before, waits := a.earlier.change(value)
+			a.keepEarlier(context.WithoutCancel(ctx), before, waits)
 		}
 	})
 }
 
-func (a *App) keepEarlier(ctx context.Context, before string) {
+// keepEarlier stores a row while the address waits to be opened, an empty one when none works before it.
+func (a *App) keepEarlier(ctx context.Context, before string, waits bool) {
 	err := a.Store.Q.AddressBeforeDrop(ctx)
-	if before != "" {
+	if waits {
 		err = a.Store.Q.AddressBeforePut(ctx, before)
 	}
 	if err != nil {
 		a.Log.Warn("the earlier address of the panel was not stored", "err", err)
 	}
+}
+
+func (a *App) opened(ctx context.Context, now string) {
+	a.earlier.load(now, "", false)
+	a.keepEarlier(ctx, "", false)
 }
 
 // byAddress reads the scheme of a request by the address it came to.
@@ -81,10 +96,9 @@ func (a *App) byAddress(next http.Handler) http.Handler {
 // endEarlier ends the earlier address once the owner's browser is signed in at the new one.
 func (a *App) endEarlier(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodGet && r.URL.Path == "/api/v1/session" && a.earlier.address() != "" {
+		if r.Method == http.MethodGet && r.URL.Path == "/api/v1/session" && a.earlier.waiting() {
 			if now := a.origin(r.Context()); api.HostName(r.Host) == api.NameOf(now) && a.API.KnowsOwner(r) {
-				a.earlier.load(now, "")
-				a.keepEarlier(r.Context(), "")
+				a.opened(r.Context(), now)
 			}
 		}
 		next.ServeHTTP(w, r)
