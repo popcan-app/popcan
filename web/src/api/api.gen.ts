@@ -1102,7 +1102,7 @@ export type CallRecord = {
   /** Whether the other side was told that the call is recorded */
   notice?: "played" | "failed"
   peer: string
-  /** Why a call through Popcan ended; the last five say why the SIP server did not take a dialled one */
+  /** Why a call through Popcan ended. Of a missed one, cancelled means that the caller hung up and unanswered that it rang until the end; the last five say why the SIP server did not take a dialled one */
   reason?: "hangup" | "remote" | "declined" | "missed" | "voicemail" | "cancelled" | "busy" | "rejected" | "unanswered" | "lost" | "silent" | "limit" | "signedout" | "failed" | "certificate" | "encryption" | "forbidden" | "notfound" | "unreachable"
   source: "provider" | "popcan"
   status: "ringing" | "answered" | "completed" | "missed" | "busy" | "failed" | "blocked" | "voicemail"
@@ -2252,12 +2252,6 @@ export type DeviceSettings = {
   wifi?: boolean
 }
 
-export type DeviceSnapshot = {
-  created: string
-  id: string
-  name: string
-}
-
 export type DeviceStorage = {
   dataBytes: number
   /** Capacity of the data partition; only the device reports it */
@@ -2401,11 +2395,6 @@ export type DevicesProfilesCreateRequest = {
 
 export type DevicesProfilesInstallRequest = {
   package: string
-}
-
-export type DevicesSnapshotsCreateRequest = {
-  /** Any name but Before image update, which only the server's own update snapshots carry */
-  name: string
 }
 
 export type DevicesUiFindRequest = {
@@ -3861,6 +3850,8 @@ export type McpServiceCheck = {
   ok: boolean
   /** An agent repairs it now */
   repairing: boolean
+  /** The item of the Inbox it waits for, while that is open */
+  request?: string
   run?: string
   tool: string
 }
@@ -3938,6 +3929,8 @@ export type McpServiceSchedule = {
 }
 
 export type McpServiceTool = {
+  /** All the function may do now, while new names something: sent back as rights, it is accepted */
+  asks?: FunctionRights
   description: string
   fixed?: Record<string, unknown>
   function?: string
@@ -5064,6 +5057,8 @@ export type SessionsRevokeOthersResponse = {
 }
 
 export type Setting = {
+  /** When it got its value; absent while it has its default */
+  changed?: number
   default: string
   group: string
   isSet: boolean
@@ -8189,21 +8184,6 @@ export function devicesScreenshot(params: { display: number; format?: "png" | "j
 /** Change device settings */
 export function devicesSettings(body: DeviceSettings, options?: RequestOptions): Promise<void> {
   return request<void>("PATCH", `/api/v1/device/settings`, undefined, body, options)
-}
-
-/** Start a copy of the phone in the background; the phone stops for it and comes back, and work and lastWork of the phone say how it goes (owner session only) */
-export function devicesSnapshotsCreate(body: DevicesSnapshotsCreateRequest, options?: RequestOptions): Promise<Device> {
-  return request<Device>("POST", `/api/v1/device/snapshots`, undefined, body, options)
-}
-
-/** List snapshots of the phone */
-export function devicesSnapshotsList(options?: RequestOptions): Promise<DeviceSnapshot[]> {
-  return request<DeviceSnapshot[]>("GET", `/api/v1/device/snapshots`, undefined, undefined, options)
-}
-
-/** Start putting a snapshot back in the background, as with a copy (owner session only) */
-export function devicesSnapshotsRestore(params: { snapshot: string }, options?: RequestOptions): Promise<Device> {
-  return request<Device>("POST", `/api/v1/device/snapshots/${encodeURIComponent(String(params.snapshot))}/restore`, undefined, undefined, options)
 }
 
 /** Read the device state */

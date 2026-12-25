@@ -102,7 +102,7 @@ func TestOnlyNewRightsAreAskedFor(t *testing.T) {
 		t.Fatal("the same rights were asked for again:", err)
 	}
 	w.grants["library#search"] = grant("kv", "sms.send")
-	if v, err = s.Get(ctx, "library"); err != nil || v.Tools[0].State != StateWaiting || len(v.Tools[0].New) != 1 || v.Tools[0].New[0] != "sms.send" {
+	if v, err = s.Get(ctx, "library"); err != nil || v.Tools[0].State != StateWaiting || len(v.Tools[0].New) != 1 || v.Tools[0].New[0] != "sms.send" || v.Tools[0].Asks == nil {
 		t.Fatalf("%+v %v", v, err)
 	}
 	in.Tools = append(in.Tools, McpServiceToolInput{Name: "events", Ready: "calendar_list"})
@@ -112,7 +112,14 @@ func TestOnlyNewRightsAreAskedFor(t *testing.T) {
 	if _, err = s.Update(ctx, "library", library(search("kv"))); !errors.As(err, &r) {
 		t.Fatal(err)
 	}
-	if v, err = s.Update(ctx, "library", library(search("kv", "sms.send"))); err != nil || v.Tools[0].State != StateReady {
+	seen := search()
+	seen.Rights = v.Tools[0].Asks
+	w.grants["library#search"] = grant("kv", "mail.send", "sms.send")
+	if _, err = s.Update(ctx, "library", library(seen)); !errors.As(err, &r) || len(r.More) != 1 || r.More[0] != "mail.send" {
+		t.Fatal("rights the owner did not see were accepted:", err)
+	}
+	w.grants["library#search"] = grant("kv", "sms.send")
+	if v, err = s.Update(ctx, "library", library(seen)); err != nil || v.Tools[0].State != StateReady || v.Tools[0].Asks != nil {
 		t.Fatalf("%+v %v", v, err)
 	}
 	delete(w.grants, "library#search")

@@ -3955,7 +3955,7 @@
             "type": "string"
           },
           "reason": {
-            "description": "Why a call through Popcan ended; the last five say why the SIP server did not take a dialled one",
+            "description": "Why a call through Popcan ended. Of a missed one, cancelled means that the caller hung up and unanswered that it rang until the end; the last five say why the SIP server did not take a dialled one",
             "enum": [
               "hangup",
               "remote",
@@ -8209,27 +8209,6 @@
         },
         "type": "object"
       },
-      "DeviceSnapshot": {
-        "additionalProperties": false,
-        "properties": {
-          "created": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "id": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "created"
-        ],
-        "type": "object"
-      },
       "DeviceStorage": {
         "additionalProperties": false,
         "properties": {
@@ -8764,21 +8743,6 @@
         },
         "required": [
           "package"
-        ],
-        "type": "object"
-      },
-      "Devices-snapshots-createRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "name": {
-            "description": "Any name but Before image update, which only the server's own update snapshots carry",
-            "maxLength": 64,
-            "minLength": 1,
-            "type": "string"
-          }
-        },
-        "required": [
-          "name"
         ],
         "type": "object"
       },
@@ -14250,6 +14214,10 @@
             "description": "An agent repairs it now",
             "type": "boolean"
           },
+          "request": {
+            "description": "The item of the Inbox it waits for, while that is open",
+            "type": "string"
+          },
           "run": {
             "type": "string"
           },
@@ -14515,6 +14483,10 @@
       "McpServiceTool": {
         "additionalProperties": false,
         "properties": {
+          "asks": {
+            "$ref": "#/components/schemas/FunctionRights",
+            "description": "All the function may do now, while new names something: sent back as rights, it is accepted"
+          },
           "description": {
             "type": "string"
           },
@@ -18549,6 +18521,11 @@
       "Setting": {
         "additionalProperties": false,
         "properties": {
+          "changed": {
+            "description": "When it got its value; absent while it has its default",
+            "format": "int64",
+            "type": "integer"
+          },
           "default": {
             "type": "string"
           },
@@ -37802,151 +37779,6 @@
           }
         ],
         "summary": "Change device settings",
-        "tags": [
-          "Devices"
-        ]
-      }
-    },
-    "/api/v1/device/snapshots": {
-      "get": {
-        "operationId": "devices-snapshots-list",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/DeviceSnapshot"
-                  },
-                  "type": "array"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": [
-              "devices.read"
-            ]
-          }
-        ],
-        "summary": "List snapshots of the phone",
-        "tags": [
-          "Devices"
-        ]
-      },
-      "post": {
-        "operationId": "devices-snapshots-create",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Devices-snapshots-createRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Device"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": [
-              "devices.write"
-            ]
-          }
-        ],
-        "summary": "Start a copy of the phone in the background; the phone stops for it and comes back, and work and lastWork of the phone say how it goes (owner session only)",
-        "tags": [
-          "Devices"
-        ]
-      }
-    },
-    "/api/v1/device/snapshots/{snapshot}/restore": {
-      "post": {
-        "operationId": "devices-snapshots-restore",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "snapshot",
-            "required": true,
-            "schema": {
-              "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Device"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": [
-              "devices.write"
-            ]
-          }
-        ],
-        "summary": "Start putting a snapshot back in the background, as with a copy (owner session only)",
         "tags": [
           "Devices"
         ]

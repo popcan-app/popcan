@@ -6,10 +6,12 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agent"
+	"github.com/popcan-app/popcan/internal/asks"
 	"github.com/popcan-app/popcan/internal/closedlist"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/mcp"
 	"github.com/popcan-app/popcan/internal/mcpservices"
+	"github.com/popcan-app/popcan/internal/signin"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/sources"
 )
@@ -20,6 +22,7 @@ func (a *App) wireMCPServices(ctx context.Context, now func() time.Time) {
 	ag.Services = mcpservices.New(mcpservices.Deps{
 		Q: a.Store.Q, Functions: ag.Skills, Box: ag.Box, Lists: lists, Limits: a.Surfaces.SendLimits, MaxIdle: a.Auth.TokenMaxAge, Now: now,
 		Files: ag.Skills, Runs: ag.Runs, Schedules: serviceSchedules{a}, ChatOf: a.draftChat, Ending: a.keyEnds,
+		RequestOf: a.requestOf,
 		Repairing: func(ctx context.Context, ref string) bool { return ag.Repairs != nil && ag.Repairs.Repairing(ctx, ref) },
 	})
 	ag.Skills.OnDeclared(a.syncServices)
@@ -37,6 +40,28 @@ func (a *App) wireMCPServices(ctx context.Context, now func() time.Time) {
 		},
 		OnCall: func(ctx context.Context, id, label string) { _ = ag.Usage.RecordClient(ctx, id, label) },
 	}))
+}
+
+// requestOf is the Inbox item a run waits for: a question, an approval or a sign-in.
+func (a *App) requestOf(ctx context.Context, run string) string {
+	if run == "" {
+		return ""
+	}
+	if a.Surfaces.Asks != nil {
+		for _, q := range a.Surfaces.Asks.OfRun(ctx, run) {
+			if q.Status == asks.StatusPending && q.Item != "" {
+				return q.Item
+			}
+		}
+	}
+	if a.Surfaces.SignIn != nil {
+		for _, t := range a.Surfaces.SignIn.OfRun(ctx, run) {
+			if t.Status == signin.StatusPending && t.Item() != "" {
+				return t.Item()
+			}
+		}
+	}
+	return ""
 }
 
 // serviceSchedules reaches the sources, which are wired after the services.

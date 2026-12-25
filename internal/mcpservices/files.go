@@ -81,6 +81,7 @@ type McpServiceCheck struct {
 	Host      string `json:"host,omitempty" doc:"The site that did not answer"`
 	Repairing bool   `json:"repairing" doc:"An agent repairs it now"`
 	Run       string `json:"run,omitempty"`
+	Request   string `json:"request,omitempty" doc:"The item of the Inbox it waits for, while that is open"`
 	Next      int64  `json:"next" doc:"When it is called again at the earliest"`
 }
 
@@ -331,8 +332,12 @@ func (s *Service) checkView(ctx context.Context, r db.McpService, sk skills.Skil
 		return nil
 	}
 	class, host, _ := strings.Cut(r.CheckClass, " ")
+	request := ""
+	if class == CheckOwner && s.d.RequestOf != nil {
+		request = s.d.RequestOf(ctx, r.CheckRun)
+	}
 	return &McpServiceCheck{
-		Tool: sk.Meta.Service.Check.Tool, At: r.CheckedAt, OK: r.CheckedAt > 0 && r.CheckError == "", Error: r.CheckError, Run: r.CheckRun, Class: class, Host: host,
+		Request: request, Tool: sk.Meta.Service.Check.Tool, At: r.CheckedAt, OK: r.CheckedAt > 0 && r.CheckError == "", Error: r.CheckError, Run: r.CheckRun, Class: class, Host: host,
 		Repairing: s.d.Repairing != nil && s.d.Repairing(ctx, r.Module+"#"+sk.Meta.Service.Check.Tool), Next: max(r.CheckNext, r.CreatedAt),
 	}
 }

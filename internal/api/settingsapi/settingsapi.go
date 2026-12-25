@@ -31,18 +31,19 @@ func mayChange(ctx context.Context, st *settings.Store, recent Recent, key strin
 
 type Setting struct {
 	settings.Def
-	Value string `json:"value"`
-	IsSet bool   `json:"isSet"`
+	Value   string `json:"value"`
+	IsSet   bool   `json:"isSet"`
+	Changed int64  `json:"changed,omitempty" doc:"When it got its value; absent while it has its default"`
 }
 
 func Register(s *api.Server, st *settings.Store, recent Recent) {
 	api.Register(s, api.Scoped(huma.Operation{OperationID: "settings-list", Method: http.MethodGet, Path: "/api/v1/settings", Summary: "List settings", Tags: []string{"Settings"}}, "settings.read"),
 		func(ctx context.Context, _ *struct{}) (*struct{ Body []Setting }, error) {
 			defs := st.Defs()
-			out := make([]Setting, 0, len(defs))
+			out, changed := make([]Setting, 0, len(defs)), st.Changed(ctx)
 			for _, d := range defs {
 				v := st.Get(ctx, d.Key)
-				it := Setting{Def: d, Value: v, IsSet: v != ""}
+				it := Setting{Def: d, Value: v, IsSet: v != "", Changed: changed[d.Key]}
 				if d.Secret {
 					it.Value = ""
 				}

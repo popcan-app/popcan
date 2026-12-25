@@ -280,6 +280,9 @@ func TestDeletesFollowTheSwitch(t *testing.T) {
 	if len(asked) != 1 || asked[0].Kind != asks.KindConfirm || e.taps() != 1 {
 		t.Fatalf("%+v", asked)
 	}
+	if got := e.a.requestOf(ctx, r.ID); got == "" || got != asked[0].Item || e.a.requestOf(ctx, "") != "" {
+		t.Fatalf("the run waits for %q, not %q", asked[0].Item, got)
+	}
 	it, err := e.a.Surfaces.Inbox.Get(ctx, asked[0].Item)
 	if err != nil {
 		t.Fatal(err)
@@ -466,6 +469,9 @@ func TestAWaitingRunNamesItsSignIn(t *testing.T) {
 	asked := e.a.Surfaces.SignIn.OfRun(ctx, ran["run"].(string))
 	if len(asked) != 1 {
 		t.Fatal(asked, ran)
+	}
+	if id := e.a.requestOf(ctx, ran["run"].(string)); id == "" || id != asked[0].Item() {
+		t.Fatalf("the run waits for %q, not %q", asked[0].Item(), id)
 	}
 	_, got := e.call(s, "runs_get", map[string]any{"run": ran["run"]})
 	want, _ := json.Marshal([]map[string]string{{"id": asked[0].ID, "kind": "signin", "title": "Sign in to " + asked[0].Label}})

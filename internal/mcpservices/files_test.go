@@ -254,3 +254,26 @@ func TestAServiceWhoseCodeCannotBeReadKeepsItsKeys(t *testing.T) {
 		t.Fatalf("%+v %v", v, err)
 	}
 }
+
+func TestACheckThatWaitsNamesItsRequest(t *testing.T) {
+	t.Parallel()
+	s, _, sh := openFiles(t, fileService(toolFn("search", skills.StatusApproved)))
+	ctx := t.Context()
+	open := "inb_1"
+	s.d.RequestOf = func(_ context.Context, run string) string {
+		if run != "run_1" {
+			t.Errorf("asked about %q", run)
+		}
+		return open
+	}
+	sh.end = runs.SkillRun{Status: runs.StatusWaiting}
+	if err := errors.Join(s.Sync(ctx), s.CheckDue(ctx)); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"inb_1", ""} {
+		open = want
+		if v, err := s.Get(ctx, "city"); err != nil || v.Check.Class != CheckOwner || v.Check.Request != want {
+			t.Fatalf("%+v %v", v.Check, err)
+		}
+	}
+}

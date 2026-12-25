@@ -106,3 +106,35 @@ func (q *Queries) PutSetting(ctx context.Context, arg PutSettingParams) error {
 	_, err := q.db.ExecContext(ctx, putSetting, arg.Key, arg.Value, arg.UpdatedAt)
 	return err
 }
+
+const settingTimes = `-- name: SettingTimes :many
+SELECT key, updated_at FROM settings LIMIT 1000
+`
+
+type SettingTimesRow struct {
+	Key       string
+	UpdatedAt int64
+}
+
+func (q *Queries) SettingTimes(ctx context.Context) ([]SettingTimesRow, error) {
+	rows, err := q.db.QueryContext(ctx, settingTimes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SettingTimesRow{}
+	for rows.Next() {
+		var i SettingTimesRow
+		if err := rows.Scan(&i.Key, &i.UpdatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

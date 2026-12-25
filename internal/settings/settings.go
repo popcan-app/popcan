@@ -135,6 +135,16 @@ func (s *Store) Get(ctx context.Context, key string) string {
 	return v
 }
 
+// Changed says when each setting that was ever set got its value.
+func (s *Store) Changed(ctx context.Context) map[string]int64 {
+	rows, _ := s.q.SettingTimes(ctx)
+	out := make(map[string]int64, len(rows))
+	for _, r := range rows {
+		out[r.Key] = r.UpdatedAt
+	}
+	return out
+}
+
 func (s *Store) Bool(ctx context.Context, key string) bool { return s.Get(ctx, key) == "true" }
 
 func (s *Store) Int(ctx context.Context, key string) int {

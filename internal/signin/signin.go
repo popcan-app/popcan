@@ -182,6 +182,9 @@ type Ticket struct {
 // Told is true once the outcome was handed to whoever asked.
 func (t Ticket) Told() bool { return t.told }
 
+// Item is the copy of the request in the Inbox.
+func (t Ticket) Item() string { return t.item }
+
 type SavedSignIn struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`

@@ -115,6 +115,7 @@ type McpServiceTool struct {
 	Input       json.RawMessage            `json:"input"`
 	Mutates     bool                       `json:"mutates"`
 	Rights      skills.FunctionRights      `json:"rights"`
+	Asks        *skills.FunctionRights     `json:"asks,omitempty" doc:"All the function may do now, while new names something: sent back as rights, it is accepted"`
 	State       string                     `json:"state" enum:"ready,waiting" doc:"waiting: the function is not approved now, may do more than was accepted here, or no longer takes what is fixed"`
 	New         []string                   `json:"new" doc:"What the function may do now and was not accepted here"`
 	Reads       []string                   `json:"reads" enum:"mail,sms,calls,events,wallet,site,apps,mcp" doc:"Where it reads text that others wrote"`
@@ -180,6 +181,8 @@ type Deps struct {
 	Runs  Runs
 	// Schedules may be nil, and so may the functions below it.
 	Schedules Schedules
+	// RequestOf is the item of the Inbox a waiting run asks the owner with, or nothing.
+	RequestOf func(ctx context.Context, run string) string
 	// Repairing says that an agent repairs the function ref now.
 	Repairing func(ctx context.Context, ref string) bool
 	// ChatOf is the agent chat whose drafts an actor holds, empty when it is none.
@@ -273,6 +276,10 @@ func (s *Service) view(ctx context.Context, r db.McpService, all []skills.Skill)
 			g, err := s.d.Functions.Offer(ctx, t.Function)
 			if err == nil {
 				w.New = append(w.New, t.Rights.Beyond(g.Rights())...)
+				if len(w.New) > 0 {
+					all := g.Rights()
+					w.Asks = &all
+				}
 			}
 			if err != nil || len(w.New) > 0 || !t.Fits(g) {
 				w.State = StateWaiting

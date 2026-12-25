@@ -43,6 +43,9 @@ func TestSettingsAPI(t *testing.T) {
 	if c, _ := e.Do(http.MethodPut, "/api/v1/settings/panel.shortcuts", `{"value":"false"}`); c != 204 {
 		t.Fatalf("put: %d", c)
 	}
+	if _, b := e.Do(http.MethodGet, "/api/v1/settings", ""); strings.Count(b, `"changed":`) != 2 {
+		t.Fatal("the settings do not say when they were set, or say it of a default")
+	}
 	if c, _ := e.Do(http.MethodDelete, "/api/v1/settings/panel.shortcuts", ""); c != 204 {
 		t.Fatalf("reset: %d", c)
 	}
