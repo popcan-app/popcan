@@ -321,6 +321,7 @@
     "peerUid",
     "pendingChoices",
     "permissionPolicy",
+    "profileLogins",
     "profiles",
     "readingModes",
     "ready",
