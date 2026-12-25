@@ -696,7 +696,7 @@ export default function WalletPage() {
               list.loading ? null : (
                 <NothingYet kind={kind} onAdd={() => setAdding(true)} />
               )
-            ) : items.length === 0 ? null : kind === "card" ? (
+            ) : kind === "card" ? (
               <div className="grid min-w-0 gap-3">
                 <SectionHeading
                   title={t("wallet.cards.title")}
@@ -709,15 +709,17 @@ export default function WalletPage() {
                     </IconButton>
                   }
                 />
-                <LoyaltyCardStack
-                  {...kitProps.loyaltyCardStack}
-                  cards={cards}
-                  selectedId={current}
-                  onSelect={setSelected}
-                  label={t("wallet.cards.title")}
-                />
+                {cards.length > 0 ? (
+                  <LoyaltyCardStack
+                    {...kitProps.loyaltyCardStack}
+                    cards={cards}
+                    selectedId={current}
+                    onSelect={setSelected}
+                    label={t("wallet.cards.title")}
+                  />
+                ) : null}
               </div>
-            ) : (
+            ) : items.length === 0 ? null : (
               <SourceList label={label}>
                 <SourceListGroup
                   label={label}
