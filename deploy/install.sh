@@ -551,6 +551,17 @@ setup_docker_alpine() {
 	wait_socket || die "docker daemon did not start"
 }
 
+# mend_podman_alpine names no runtime that is not installed, because Podman would then start no container.
+mend_podman_alpine() {
+	install_podman_sock
+	want="$(podman_runtime)"
+	if command -v "$want" >/dev/null 2>&1 || apk add --no-cache "$want" >/dev/null 2>&1; then
+		configure_podman_common
+	else
+		say "$want could not be installed; the settings of Podman stay as they are"
+	fi
+}
+
 podman_engine_conf=/etc/containers/containers.conf.d/popcan-engine.conf
 
 # apt_add installs what is missing of the named packages, also when a package source is broken.
@@ -604,8 +615,7 @@ engine_answers() {
 setup_container_engine() {
 	if engine_answers; then
 		if has_podman_sock_service; then
-			install_podman_sock
-			configure_podman_common
+			mend_podman_alpine
 			rc-service podman-sock restart >/dev/null 2>&1 || true
 		elif command -v apt-get >/dev/null 2>&1 && engine_is_podman; then
 			mend_podman_debian
