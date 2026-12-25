@@ -50,13 +50,18 @@ kernel_ready() {
 }
 
 install_packages() {
-	sed -i 's|^#\(https\?://.*/community\)|\1|' /etc/apk/repositories
+	sed -i.old -E '/\/edge\//!s|^#(https?://.*/community)|\1|' "$1/etc/apk/repositories"
+	rm -f "$1/etc/apk/repositories.old"
 	if apk info -e linux-virt >/dev/null 2>&1; then
-		sed -i 's/ kms / /; s/"kms /"/; s/ kms"/"/' /etc/mkinitfs/mkinitfs.conf
+		sed -i.old 's/ kms / /; s/"kms /"/; s/ kms"/"/' "$1/etc/mkinitfs/mkinitfs.conf"
+		rm -f "$1/etc/mkinitfs/mkinitfs.conf.old"
 		apk del --no-cache linux-virt
-		rm -rf /boot/*-virt /boot/dtbs-virt
+		rm -rf "$1"/boot/*-virt "$1/boot/dtbs-virt"
 	fi
-	xargs apk add --no-cache <"$here/packages"
+	xargs apk add --no-cache -u <"$here/packages" ||
+		die "the packages could not be installed; do not restart this machine, run setup.sh again"
+	[ -s "$1/boot/vmlinuz-lts" ] && [ -s "$1/boot/initramfs-lts" ] ||
+		die "the kernel is not in /boot; make space there, then run setup.sh again before any restart"
 }
 
 main() {
@@ -64,7 +69,7 @@ main() {
 	check_system
 	check_fresh ""
 	say "installing the packages"
-	install_packages
+	install_packages ""
 	cp -R "$here/root/." /
 	[ -e /etc/conf.d/popcan ] || cp "$here/popcan.conf" /etc/conf.d/popcan
 	: >/etc/containers/nodocker
@@ -75,7 +80,7 @@ main() {
 	rc-update -q add modules boot
 	for s in podman podman-sock crond local; do rc-update -q add "$s" default; done
 	boot_options ""
-	if ! kernel_ready /proc; then
+	if ! kernel_ready /proc || [ ! -d "/lib/modules/$(uname -r)" ]; then
 		cp "$here/first.start" /etc/local.d/popcan-first.start
 		chmod 0755 /etc/local.d/popcan-first.start
 		sync

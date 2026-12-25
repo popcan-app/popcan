@@ -46,7 +46,7 @@ func setup(t *testing.T, call string, args ...string) (string, error) {
 	p := filepath.Join(t.TempDir(), "setup.sh")
 	write(t, p, lib+"\n"+call+" \"$@\"\n", 0o644)
 	cmd := exec.Command("sh", append([]string{p}, args...)...)
-	cmd.Env = programs(t, map[string]string{"grub-mkconfig": "", "update-extlinux": ""})
+	cmd.Env = programs(t, map[string]string{"grub-mkconfig": "", "update-extlinux": "", "apk": apk})
 	out, err := cmd.CombinedOutput()
 	return string(out), err
 }
@@ -150,6 +150,42 @@ func TestBootOptions(t *testing.T) {
 			if got := read(t, p); got != c.after {
 				t.Errorf("%s: %q", name, got)
 			}
+		}
+	}
+}
+
+const apk = `case "$1 $2" in
+"info -e") exit 0 ;;
+"add "*)
+	read -r state <"$APK_ROOT/mirror"
+	[ "$state" != down ] || exit 1
+	case " $* " in *" -u linux-lts podman "*) ;; *) exit 2 ;; esac
+	[ "$state" = full ] || echo k | tee "$APK_ROOT/boot/vmlinuz-lts" >"$APK_ROOT/boot/initramfs-lts"
+	;;
+esac`
+
+func TestThePackages(t *testing.T) {
+	here, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for mirror, want := range map[string]bool{"up": true, "down": false, "full": false} {
+		dir := t.TempDir()
+		t.Setenv("APK_ROOT", dir)
+		write(t, filepath.Join(dir, "mirror"), mirror+"\n", 0o644)
+		write(t, filepath.Join(dir, "boot/vmlinuz-virt"), "k", 0o644)
+		repositories := filepath.Join(dir, "etc/apk/repositories")
+		write(t, repositories, "https://m/v3.25/main\n#https://m/v3.25/community\n#https://m/edge/community\n", 0o644)
+		write(t, filepath.Join(dir, "etc/mkinitfs/mkinitfs.conf"), "features=\"ata kms ext4\"\n", 0o644)
+		out, err := setup(t, "here='"+here+"' install_packages", dir)
+		if (err == nil) != want {
+			t.Errorf("%s: %v %s", mirror, err, out)
+		}
+		if got := read(t, repositories); got != "https://m/v3.25/main\nhttps://m/v3.25/community\n#https://m/edge/community\n" {
+			t.Errorf("repositories: %q", got)
+		}
+		if !want && !strings.Contains(out, "run setup.sh again") {
+			t.Errorf("%s: says %q", mirror, out)
 		}
 	}
 }
