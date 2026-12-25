@@ -277,6 +277,10 @@ func (a *App) wireAgent(ctx context.Context) error {
 	})
 
 	ag.Runs = runs.New(q, ag.Skills, now, runs.Config{Workers: capacity.Max + capacity.Half(capacity.Max), Units: a.Capacity.Runs(), UnitWait: runLeaseWait, Outside: capacity.NewSem(func() int { return capacity.Half(a.Capacity.Limit()) }), Leases: runLeases{works: a.Works, skills: ag.Skills, begun: a.runBegun}, Hide: a.hide, TaskOf: a.chatTask})
+	ag.VisitorRuns = runs.New(q, ag.Skills, now, runs.Config{Workers: visitorWorkers, Queue: visitorQueue, Hide: a.hide})
+	// Starting fails what the last server left unfinished, so both start before anything can run.
+	ag.VisitorRuns.Start(ctx)
+	a.closers = append(a.closers, ag.VisitorRuns.Close)
 	ag.Runs.Start(ctx)
 	a.closers = append(a.closers, ag.Runs.Close)
 	runs.Register(a.API, ag.Runs, ag.Skills)
@@ -397,7 +401,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	}))
 
 	a.wireMCPServices(ctx, now)
-	a.wireVisitors(ctx, forVisitors, now)
+	a.wireVisitors(forVisitors, now)
 
 	deps := agent.Deps{Q: q, Box: ag.Box, Settings: a.agentSettings, Usage: ag.Usage, Now: now, Work: a.chatWork, Token: a.Auth.TokenPrincipal, Providers: models.Providers, Target: a.assistTarget, Limit: a.Capacity.Limit, Hide: a.hideWritten}
 	if a.Surfaces.Stash != nil {

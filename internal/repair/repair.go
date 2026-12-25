@@ -410,7 +410,7 @@ func (s *Service) Repair(ctx context.Context, runID string) (Repair, error) {
 	if err != nil {
 		return Repair{}, err
 	}
-	if r.Status != runs.StatusFailed || r.Failure == nil {
+	if r.Status != runs.StatusFailed || r.Failure == nil || r.CallerKind == skills.CallerVisitor {
 		return Repair{}, ErrNotFailed
 	}
 	if s.d.Agent.Check(agent.AsOwner(ctx), "") != nil {

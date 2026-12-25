@@ -27,6 +27,8 @@ const (
 	MaxVisitorResult = 64 << 10
 	// VisitorTokens is what the visitors of one page may use of the owner's models in a day (UTC).
 	VisitorTokens = 200_000
+	// VisitorNotices is how many notices a page may leave the owner in a day (UTC). Later ones are dropped and the call goes on.
+	VisitorNotices = 20
 )
 
 // visitorNeeds are the needs a page for visitors may have. None of them reads what is the owner's: letters, texts, the phone
@@ -70,7 +72,8 @@ type visitors struct {
 	set Visitors
 	day int64
 	// tokens counts by page what its visitors used of the models today.
-	tokens map[string]int64
+	tokens  map[string]int64
+	notices map[string]int
 }
 
 // SetVisitors lets callers of the kind CallerVisitor in. Without it none of their calls runs.
@@ -168,7 +171,7 @@ func (s *Service) callVisitor(ctx context.Context, c Caller, slug, name string, 
 		"image":  imageModule(),
 		"mail":   {"send": comm["mail"]["send"]},
 		"sms":    {"send": comm["sms"]["send"]},
-		"notify": notifyModule(s.deps.Notify, owner.String()),
+		"notify": notifyModule(s.visitorNotify(page), owner.String()),
 		"ai":     s.visitorAI(page, slug).module(),
 	}
 	if s.deps.Data != nil {
@@ -188,6 +191,31 @@ func (s *Service) callVisitor(ctx context.Context, c Caller, slug, name string, 
 	return out, checkReturns(g.Function.Returns, out)
 }
 
+// today is asked with v.mu held.
+func (v *visitors) today(now time.Time) {
+	if day := now.Unix() / (24 * 60 * 60); v.tokens == nil || day != v.day {
+		v.day, v.tokens, v.notices = day, map[string]int64{}, map[string]int{}
+	}
+}
+
+func (s *Service) visitorNotify(page string) func(ctx context.Context, owner, title, body string) error {
+	if s.deps.Notify == nil {
+		return nil
+	}
+	return func(ctx context.Context, owner, title, body string) error {
+		v := &s.visitors
+		v.mu.Lock()
+		v.today(s.now())
+		v.notices[page]++
+		full := v.notices[page] > VisitorNotices
+		v.mu.Unlock()
+		if full {
+			return nil
+		}
+		return s.deps.Notify(ctx, owner, title, body)
+	}
+}
+
 var errVisitorTokens = errors.New("the visitors of this page used up what they may ask the models today")
 
 func (s *Service) visitorAI(page, slug string) *aiRun {
@@ -195,9 +223,7 @@ func (s *Service) visitorAI(page, slug string) *aiRun {
 		v := &s.visitors
 		v.mu.Lock()
 		defer v.mu.Unlock()
-		if day := s.now().Unix() / (24 * 60 * 60); v.tokens == nil || day != v.day {
-			v.day, v.tokens = day, map[string]int64{}
-		}
+		v.today(s.now())
 		if n == 0 && v.tokens[page] >= VisitorTokens {
 			return fmt.Errorf("%w: %w", scripthost.ErrTooLarge, errVisitorTokens)
 		}

@@ -17,7 +17,8 @@ import (
 
 type hungryAI struct {
 	ai.Service
-	calls int
+	calls   int
+	notices int
 }
 
 func (h *hungryAI) Text(context.Context, ai.Caller, ai.TextCall) (string, int64, error) {
@@ -53,13 +54,14 @@ func (w *watched) Call(ctx context.Context, files scripthost.Files, entry, fn st
 	return w.Engine.Call(ctx, files, entry, fn, params, mutates, env)
 }
 
-const pageSource = `import { fn, ai, http, kv, s, signin, agent } from "popcan"
+const pageSource = `import { fn, ai, http, kv, notify, s, signin, agent } from "popcan"
 export const ask = fn({ needs: ["ai"] }, () => ai.text({ prompt: "Hi" }))
 export const big = fn({}, () => "x".repeat(70000))
 export const quiet = fn({}, () => { kv.set("a", 1); return 1 })
 export const key = fn({ needs: ["net"] }, () => http.fetch("https://api.example.com/", { key: { slot: "main" } }))
 export const enter = fn({ mutates: true }, () => signin.request({ app: "com.example.shop", fields: ["password"], reason: "x" }))
 export const hand = fn({ mutates: true }, () => agent.handoff("help"))
+export const tell = fn({ needs: ["notify"], mutates: true }, () => { for (let i = 0; i < 15; i++) notify.send("Booked"); return 1 })
 export const slow = fn({ timeout: 600000 }, () => 1)
 `
 
@@ -72,10 +74,10 @@ func pageService(t *testing.T) (*skills.Service, *hungryAI, *watched, *skills.Pr
 	t.Cleanup(func() { _ = st.Close() })
 	models, engine := &hungryAI{}, &watched{Engine: runnertest.New(t)}
 	p := &skills.Program{Version: "v1", Source: pageSource, Hosts: []string{"api.example.com"}}
-	for name, needs := range map[string][]string{"ask": {"ai"}, "big": nil, "quiet": nil, "key": {"net"}, "enter": nil, "hand": nil, "slow": nil} {
+	for name, needs := range map[string][]string{"ask": {"ai"}, "big": nil, "quiet": nil, "key": {"net"}, "enter": nil, "hand": nil, "slow": nil, "tell": {"notify"}} {
 		p.Functions = append(p.Functions, scripthost.FnSpec{Name: name, Needs: needs, Mutates: name == "enter" || name == "hand", Timeout: 600_000})
 	}
-	svc := skills.New(skills.MemoryRepo(clock), st.Q, ownEngine{engine, t}, skills.Deps{AI: models}, clock)
+	svc := skills.New(skills.MemoryRepo(clock), st.Q, ownEngine{engine, t}, skills.Deps{AI: models, Notify: func(context.Context, string, string, string) error { models.notices++; return nil }}, clock)
 	svc.SetVisitors(skills.Visitors{Engine: engine, Program: func(_ context.Context, page string) (skills.Program, error) {
 		if page != "poll" {
 			return skills.Program{}, skills.ErrNotFound
@@ -155,5 +157,18 @@ func TestWhatNoPageMayHave(t *testing.T) {
 		if why := skills.NotForVisitors(f); why != "" {
 			t.Error(why)
 		}
+	}
+}
+
+func TestAPageCannotFloodTheOwnerWithNotices(t *testing.T) {
+	t.Parallel()
+	svc, owner, _, p := pageService(t)
+	for range 3 {
+		if _, err := svc.Call(t.Context(), visitorOf(p, "poll"), "public/poll#tell", nil, skills.Hooks{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if owner.notices != skills.VisitorNotices {
+		t.Errorf("%d notices", owner.notices)
 	}
 }

@@ -140,8 +140,8 @@ func TestANoticeOfAPageIsMarkedForAgents(t *testing.T) {
 	}
 }
 
-func TestAPageStopsSendingAtItsLimitAndAsksNobody(t *testing.T) {
-	t.Parallel()
+func tellingPage(t *testing.T) (*sendEnv, func() int) {
+	t.Helper()
 	e := newSendEnv(t)
 	ctx := t.Context()
 	if err := e.a.Settings.Set(ctx, "server.pagesOrigin", "https://pages.example"); err != nil {
@@ -160,14 +160,23 @@ export const tell = fn({ needs: ["sms.send"], risk: ["sends"], mutates: true }, 
 	if _, err := e.a.published.Publish(ctx, "tell", "v1", true, &publish.SharedLinkInput{Kind: publish.KindReadable, Path: "tell"}); err != nil {
 		t.Fatal(err)
 	}
+	pages := &door{t: t, a: e.a, h: e.a.PagesHandler()}
+	return e, func() int {
+		return pages.ask(http.MethodPost, "https://pages.example/tell/call/tell", "{}", nil).StatusCode
+	}
+}
+
+func TestAPageStopsSendingAtItsLimitAndAsksNobody(t *testing.T) {
+	t.Parallel()
+	e, call := tellingPage(t)
+	ctx := t.Context()
 	one := 1
 	day := sendlimits.SendLimits{Day: &one}
 	if err := e.a.Surfaces.SendLimits.SetTask(ctx, "page:tell", sendlimits.SendLimitSet{SMS: day, Mail: day}); err != nil {
 		t.Fatal(err)
 	}
-	pages := &door{t: t, a: e.a, h: e.a.PagesHandler()}
 	for i, want := range []int{http.StatusOK, http.StatusInternalServerError, http.StatusInternalServerError} {
-		if code := pages.ask(http.MethodPost, "https://pages.example/tell/call/tell", "{}", nil).StatusCode; code != want {
+		if code := call(); code != want {
 			t.Errorf("call %d: %d", i, code)
 		}
 	}
@@ -176,5 +185,29 @@ export const tell = fn({ needs: ["sms.send"], risk: ["sends"], mutates: true }, 
 	}
 	if n := e.used(sendlimits.SMS, "page:tell"); n != 1 {
 		t.Errorf("%d messages count", n)
+	}
+}
+
+func TestAVisitorsMessageNeverAsksInTheInbox(t *testing.T) {
+	t.Parallel()
+	e, call := tellingPage(t)
+	if code := call(); code != http.StatusOK {
+		t.Fatal(code)
+	}
+	e.set("numbers.agentsSendSms", "ask")
+	if code := call(); code != http.StatusInternalServerError {
+		t.Error(code)
+	}
+	if n := e.used(sendlimits.SMS, "page:tell"); n != 1 {
+		t.Errorf("%d messages count", n)
+	}
+	items, _, err := e.a.Surfaces.Inbox.List(t.Context(), inbox.FilterAll, "", 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, it := range items {
+		if strings.Contains(it.Title+it.Body, "+15550142") {
+			t.Errorf("a visitor wrote into the Inbox: %+v", it)
+		}
 	}
 }
