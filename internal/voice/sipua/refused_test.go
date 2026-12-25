@@ -76,6 +76,39 @@ func TestWhyAServerRefused(t *testing.T) {
 	}
 }
 
+func TestAChallengeNobodyCanAnswerIsNoLostConnection(t *testing.T) {
+	t.Parallel()
+	pc, err := (&net.ListenConfig{}).ListenPacket(t.Context(), "udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = pc.Close() })
+	go func() {
+		buf := make([]byte, 8192)
+		for {
+			n, from, err := pc.ReadFrom(buf)
+			if err != nil {
+				return
+			}
+			msg, err := sip.ParseMessage(buf[:n])
+			if err != nil {
+				continue
+			}
+			req, ok := msg.(*sip.Request)
+			if !ok {
+				continue
+			}
+			res := sip.NewResponseFromRequest(req, sip.StatusUnauthorized, "Unauthorized", nil)
+			res.AppendHeader(sip.NewHeader("WWW-Authenticate", `Digest realm="x", nonce="n", algorithm=UNKNOWN-1`))
+			_, _ = pc.WriteTo([]byte(res.String()), from)
+		}
+	}()
+	a := voice.Account{ID: "a", Host: "127.0.0.1", Port: pc.LocalAddr().(*net.UDPAddr).Port, Transport: voice.UDP, Username: "1001", Password: "pw"}
+	if got := failure(t, Options{}, a); got != voice.RegRefused {
+		t.Fatalf("%q, want %q", got, voice.RegRefused)
+	}
+}
+
 func TestWhatAnErrorSays(t *testing.T) {
 	t.Parallel()
 	for want, err := range map[voice.RegError]error{

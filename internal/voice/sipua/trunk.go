@@ -328,6 +328,9 @@ func (t *trunk) register(ctx context.Context, expires int) (int, voice.RegError,
 		t.cseq = max(t.cseq, req.CSeq().SeqNo)
 		t.mu.Unlock()
 		if err != nil {
+			if req.GetHeader("Authorization") == nil && req.GetHeader("Proxy-Authorization") == nil {
+				return 0, voice.RegRefused, false
+			}
 			return 0, connectError(err), false
 		}
 	}
