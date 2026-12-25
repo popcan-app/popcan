@@ -21,8 +21,10 @@ remove() { labelled "$1" '{{.ID}}' | xargs -r podman rm -f -v >/dev/null; }
 
 rm -f "$root/etc/local.d/popcan-first.start"
 ROLE="${ROLE:-}"
-# It could put a helper back while the containers go.
-[ "$ROLE" != helper ] || rc-service -q popcan-wishes stop >/dev/null 2>&1 || true
+# It could put a helper or the engine for server apps back while the containers go.
+rc-service -q popcan-wishes stop >/dev/null 2>&1 || true
+rc-service -q popcan-apps stop >/dev/null 2>&1 || true
+"$root/usr/local/sbin/popcan-apps" kill "$conf" "$root" >/dev/null 2>&1 || true
 tunnel="$(labelled app.popcan.tunnel '{{.ID}}')"
 helpers="$(labelled app.popcan.tunnel.role=helper '{{.Image}}'; labelled app.popcan.voice '{{.Image}}')"
 for name in popcan popcan-new popcan-before; do
@@ -42,8 +44,10 @@ remove app.popcan.backup
 [ -z "$tunnel" ] || say "the tunnel and its DNS records stay in your Cloudflare account; delete them there"
 
 if [ -z "$purge" ]; then
-	[ "$ROLE" != helper ] || rc-service -q popcan-wishes start >/dev/null 2>&1 || true
-	say "removed the server, the phone and the containers of agents; $DATA, the phone's data and the agents' sign-in stay"
+	# Without the server nobody looks after the apps, so their engine stays off until the server wishes for it again.
+	rm -f "$DATA/host/apps"
+	rc-service -q popcan-wishes start >/dev/null 2>&1 || true
+	say "removed the server, the phone and the containers of agents; $DATA, the phone's data, server apps with theirs and the agents' sign-in stay"
 	say "popcan-server brings Popcan back, popcan-uninstall --purge removes the rest"
 	exit 0
 fi
@@ -72,6 +76,19 @@ elif [ -d "$DATA" ]; then
 	say "$DATA holds no popcan.db, so it stays; remove it yourself if it is Popcan's"
 fi
 rc-update -q del popcan-wishes default >/dev/null 2>&1 || true
+for s in popcan-apps popcan-apps-fence popcan-apps-ground; do
+	rc-service -q "$s" stop >/dev/null 2>&1 || true
+	rc-update -q del "$s" default >/dev/null 2>&1 || true
+done
+nft delete table inet popcan_apps >/dev/null 2>&1 || true
+rmdir "$root/sys/fs/cgroup/popcan-apps/engine" "$root/sys/fs/cgroup/popcan-apps" 2>/dev/null || true
+rm -rf "$root/var/lib/popcan-apps" "$root/run/popcan-apps" "$root/run/popcan-doors" "$root/run/popcan-host"
+deluser popcan-apps >/dev/null 2>&1 || true
+delgroup popcan-apps >/dev/null 2>&1 || true
+for f in subuid subgid; do
+	[ ! -f "$root/etc/$f" ] || sed -i.old '/^popcan-apps:/d' "$root/etc/$f"
+	rm -f "$root/etc/$f.old"
+done
 swapoff /dev/zram0 2>/dev/null || true
 # Without this setup.sh cannot make zram again before a restart.
 [ ! -w "$root/sys/block/zram0/reset" ] || echo 1 >"$root/sys/block/zram0/reset" || true
@@ -83,6 +100,8 @@ rm -f "$conf" "$conf.address" "$conf.image" "$root/etc/init.d/popcan-wishes" "$r
 	"$root/etc/containers/containers.conf.d/popcan-engine.conf" "$root/etc/containers/containers.conf.d/popcan-logs.conf" \
 	"$root/etc/containers/registries.conf.d/popcan.conf" "$root/etc/ssh/sshd_config.d/popcan.conf" \
 	"$root/usr/local/sbin/docker" "$root/usr/local/sbin/popcan-memory" "$root/usr/local/sbin/popcan-podman-sock" \
-	"$root/usr/local/sbin/popcan-join" "$root/usr/local/sbin/popcan-wishes" \
+	"$root/usr/local/sbin/popcan-join" "$root/usr/local/sbin/popcan-wishes" "$root/usr/local/sbin/popcan-apps" \
+	"$root/etc/init.d/popcan-apps" "$root/etc/init.d/popcan-apps-fence" "$root/etc/init.d/popcan-apps-ground" "$root/etc/popcan/apps.conf" \
 	"$root/usr/local/sbin/popcan-server" "$root/usr/local/sbin/popcan-uninstall"
+rmdir "$root/etc/popcan" 2>/dev/null || true
 say "removed Popcan with all its data; the packages, the kernel and its option psi=1 stay"

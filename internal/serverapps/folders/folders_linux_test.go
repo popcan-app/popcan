@@ -1,0 +1,107 @@
+package folders
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"golang.org/x/sys/unix"
+)
+
+func ground(t *testing.T) tree {
+	t.Helper()
+	dir := t.TempDir()
+	tr := tree{filepath.Join(dir, "data"), filepath.Join(dir, "shared"), filepath.Join(dir, "doors"), filepath.Join(dir, "images"), "/proc"}
+	for _, d := range []string{tr.apps, tr.shared, tr.doors, filepath.Join(tr.images, "0/etc")} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return tr
+}
+
+func me() User { return User{Name: "0:0"} }
+
+func TestALinkIsNeverFollowed(t *testing.T) {
+	t.Parallel()
+	tr := ground(t)
+	if os.Getuid() == 0 {
+		if r := tr.run(Job{Make: []Folder{{Path: "two/data", Owner: me()}}}); r.Fault() != nil {
+			t.Fatal(r)
+		}
+	} else if err := os.MkdirAll(filepath.Join(tr.apps, "two/data"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	secret := filepath.Join(tr.apps, "two/data/secret")
+	if err := os.WriteFile(secret, make([]byte, 1<<20), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(tr.apps, "one"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, at := range []string{filepath.Join(tr.apps, "one/data"), filepath.Join(tr.shared, "media"), filepath.Join(tr.doors, "one")} {
+		if err := os.Symlink(filepath.Join(tr.apps, "two/data"), at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, j := range map[string]Job{
+		"a folder": {Make: []Folder{{Path: "one/data", Owner: me()}}}, "below it": {Make: []Folder{{Path: "one/data/sub", Owner: me()}}},
+		"a shared one": {Make: []Folder{{Shared: true, Path: "media"}}}, "its rules": {Share: []Share{{Path: "media", User: User{Name: "7"}}}},
+		"a door": {Door: "one"},
+	} {
+		if r := tr.run(j); !errors.Is(r.Fault(), ErrLink) {
+			t.Errorf("%s: %+v", name, r)
+		}
+	}
+	r := tr.run(Job{Measure: true})
+	if r.Fault() != nil || r.Apps["one"] >= 1<<20 || r.Apps["two"] < 1<<20 || len(r.Shared) != 0 {
+		t.Errorf("%+v", r)
+	}
+	if r := tr.run(Job{Remove: "one"}); r.Fault() != nil {
+		t.Fatal(r)
+	}
+	if _, err := os.Stat(secret); err != nil {
+		t.Error("the other app's folder went too:", err)
+	}
+	if _, err := os.Lstat(filepath.Join(tr.apps, "one")); err == nil {
+		t.Error("it stays")
+	}
+	for _, bad := range []string{"..", ".", "one/data", "/"} {
+		if r := tr.run(Job{Remove: bad}); r.Fault() == nil {
+			t.Errorf("removed %q", bad)
+		}
+	}
+}
+
+func TestASharedFolderLetsBothIn(t *testing.T) {
+	t.Parallel()
+	tr := ground(t)
+	media := filepath.Join(tr.shared, "media")
+	if err := os.MkdirAll(filepath.Join(media, "films"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	old := filepath.Join(media, "films/old")
+	if err := os.WriteFile(old, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := unix.Setxattr(media, aclAccess, fromMode(0o755).with(1000, 7).bytes(), 0); errors.Is(err, unix.ENOTSUP) {
+		t.Skip("this file system has no rules")
+	}
+	for range 2 {
+		r := tr.run(Job{Share: []Share{{Path: "media", User: User{Name: "1000"}, Write: true}, {Path: "media", User: User{Name: "33"}}}})
+		if r.Fault() != nil {
+			t.Fatal(r)
+		}
+	}
+	fresh := filepath.Join(media, "films/new")
+	if err := os.WriteFile(fresh, nil, 0o666); err != nil {
+		t.Fatal(err)
+	}
+	for at, want := range map[string][2]uint16{media: {7, 5}, filepath.Join(media, "films"): {7, 5}, old: {6, 4}, fresh: {6, 4}} {
+		a, err := getACL(at, aclAccess, 0)
+		if err != nil || !a.lets(1000, want[0]) || !a.lets(33, want[1]) || a.lets(33, 2) {
+			t.Errorf("%s: %v %v", at, a, err)
+		}
+	}
+}

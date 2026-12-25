@@ -90,8 +90,8 @@ memory() {
 as() {
 	echo 0 >"$cgroup/engine/cgroup.procs"
 	cd /
-	exec env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$home" XDG_RUNTIME_DIR="$run/user" \
-		CONTAINERS_CONF_OVERRIDE=/etc/popcan/apps.conf su-exec "$user" "$@"
+	exec su-exec "$user" env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME="$home" XDG_RUNTIME_DIR="$run/user" \
+		CONTAINERS_CONF_OVERRIDE=/etc/popcan/apps.conf "$@"
 }
 
 engine() {
@@ -110,12 +110,15 @@ engine() {
 		exec podman --root "$HOME/storage" --runroot "$XDG_RUNTIME_DIR/containers" system service --time 0 "unix://$sock"'
 }
 
+# rest stops the apps in peace. Without the number the server knows that they do not end by themselves.
 rest() {
+	rm -f "$root/run/popcan-host/apps"
 	# shellcheck disable=SC2016
 	(as timeout 60 sh -c 'exec podman --root "$HOME/storage" --runroot "$XDG_RUNTIME_DIR/containers" stop --all --time 20') >/dev/null 2>&1 || true
 }
 
 end() {
+	rm -f "$root/run/popcan-host/apps"
 	[ ! -e "$cgroup/cgroup.kill" ] || echo 1 >"$cgroup/cgroup.kill"
 }
 

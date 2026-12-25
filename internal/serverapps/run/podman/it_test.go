@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/engine"
 	"github.com/popcan-app/popcan/internal/serverapps/folders"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/runtest"
@@ -55,8 +56,8 @@ func itRuntime(t *testing.T) *bench {
 		t.Fatal(err)
 	}
 	b.clean(t)
-	b.watch(t)
 	t.Cleanup(func() { b.clean(t) })
+	b.watch(t)
 	return b
 }
 
@@ -74,8 +75,7 @@ func (b *bench) clean(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	apps := map[string]bool{"suite": true, "one": true, "two": true}
-	for app := range apps {
+	for _, app := range []string{"suite", "one", "two"} {
 		if err := b.sweep(ctx, app, there); err != nil {
 			t.Fatal(err)
 		}
@@ -88,9 +88,17 @@ func (b *bench) clean(t *testing.T) {
 	}
 }
 
+func (b *bench) forget(t *testing.T, i spec.Image) {
+	t.Helper()
+	if err := b.e.Do(context.Background(), http.MethodDelete, "/libpod/images/"+url.PathEscape(i.Source+"@"+i.Digest), url.Values{"force": {"true"}}, nil, nil); err != nil && !errors.Is(err, engine.ErrMissing) {
+		t.Fatal(err)
+	}
+}
+
 func TestITServerAppsSuite(t *testing.T) {
 	runtest.Run(t, func(t *testing.T) runtest.Bench {
 		b := itRuntime(t)
+		b.forget(t, whoami)
 		return runtest.Bench{Runtime: b.Runtime, Image: whoami, Wait: 40 * time.Second, Advance: func(d time.Duration) { b.off.Add(int64(d)) }}
 	})
 }
@@ -245,7 +253,8 @@ func TestITServerAppsHaveLimitsAndOrder(t *testing.T) {
 	b := itRuntime(t)
 	s := b.shell("one", "cat /config; echo $KEY >/data/x; stat -c '%u:%g' /data; id -u; sleep 1000", func(p *spec.Plan) {
 		p.Secrets = []spec.Secret{{Name: "KEY", Ref: "stash:one/KEY"}}
-		p.Configs = []spec.Config{{Name: "c", Content: spec.Text{{Text: "key="}, {Secret: "stash:one/KEY"}}}}
+		p.Configs = []spec.Config{{Name: "c", Content: spec.Text{{Text: "key="}, {Secret: "stash:one/KEY"}, {Text: "\n"}}}}
+		p.Folders[0].User = "nobody"
 		x := &p.Services[0]
 		x.User = "nobody"
 		x.Env = append(x.Env, spec.Var{Name: "KEY", Value: spec.Text{{Secret: "stash:one/KEY"}}})

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/engine"
@@ -38,6 +39,8 @@ func (r *Runtime) Run(ctx context.Context) {
 	t := time.NewTicker(look)
 	defer t.Stop()
 	r.setAway(true)
+	var work sync.WaitGroup
+	defer work.Wait()
 	var disk, size time.Time
 	for {
 		if there, err := r.list(ctx); err != nil {
@@ -48,7 +51,7 @@ func (r *Runtime) Run(ctx context.Context) {
 			}
 			for name, x := range r.records() {
 				if x.Wanted {
-					r.attend(ctx, name)
+					r.attend(ctx, &work, name)
 				}
 			}
 			if now := time.Now(); now.Sub(disk) >= diskEvery {
@@ -99,7 +102,7 @@ func (r *Runtime) tidy(ctx context.Context, there map[string]found) {
 }
 
 // attend looks after one app unless something else works on it.
-func (r *Runtime) attend(ctx context.Context, name string) {
+func (r *Runtime) attend(ctx context.Context, work *sync.WaitGroup, name string) {
 	a := r.live(name)
 	select {
 	case a.turn <- struct{}{}:
@@ -107,7 +110,7 @@ func (r *Runtime) attend(ctx context.Context, name string) {
 		return
 	}
 	ctx, done := r.begin(ctx, a)
-	go func() {
+	work.Go(func() {
 		defer done()
 		x := r.record(name)
 		p, err := r.f.plan(name, x.Runs)
@@ -122,7 +125,7 @@ func (r *Runtime) attend(ctx context.Context, name string) {
 		if err != nil && ctx.Err() == nil {
 			r.log.Warn("a server app could not be looked after", "app", name, "err", err)
 		}
-	}()
+	})
 }
 
 func (r *Runtime) tend(ctx context.Context, a *app, p spec.Plan, mark string) error {

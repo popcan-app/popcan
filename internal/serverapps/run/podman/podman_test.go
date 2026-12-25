@@ -1,0 +1,126 @@
+package podman
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/serverapps/run"
+	"github.com/popcan-app/popcan/internal/serverapps/runtest"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
+)
+
+func offline(t *testing.T, dir string) *Runtime {
+	t.Helper()
+	r, err := New(Config{Dir: dir, Memory: filepath.Join(dir, "memory")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+func TestWithoutTheNumberOfRootNothingIsAsked(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	r := offline(t, dir)
+	if _, err := r.State(t.Context()); !errors.Is(err, run.ErrUnavailable) {
+		t.Fatal(err)
+	}
+	for text, want := range map[string]int64{"memory=1000\n": 1000, "memory=0\n": 0, "memory=-5": 0, "1000": 0, "memory=x": 0, "": 0} {
+		if err := os.WriteFile(r.c.Memory, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if n, ok := r.memory(); ok != (want > 0) || ok && n != want {
+			t.Errorf("%q: %d %v", text, n, ok)
+		}
+	}
+}
+
+func TestAnAppHasToFitBesideTheOthers(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	r := offline(t, dir)
+	if err := os.WriteFile(r.c.Memory, []byte("memory=100000000"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	b := runtest.Bench{}
+	one, two := b.Plan("one", "1"), b.Plan("two", "1")
+	hash, err := spec.Hash(one)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(r.f.putPlan(one, hash), r.room(two), r.put("one", func(x *record) { x.Runs, x.Wanted = hash, true }), r.room(one)); err != nil {
+		t.Fatal(err)
+	}
+	var short run.Short
+	if err := r.room(two); !errors.Is(err, run.ErrMemory) || !errors.As(err, &short) || short.Missing != 2*64<<20-100_000_000 {
+		t.Fatal(err, short)
+	}
+	again := offline(t, dir)
+	if x := again.record("one"); !x.Wanted || x.Runs != hash || again.kept.Salt != r.kept.Salt {
+		t.Errorf("after a restart: %+v", x)
+	}
+}
+
+func TestNoSecretIsKeptBesideTheApps(t *testing.T) {
+	t.Parallel()
+	s := run.Slot{Plan: runtest.Bench{}.Plan("one", "1"), Secrets: map[string]string{"stash:one/KEY": "s3cret"}}
+	s.Plan.Secrets = []spec.Secret{{Name: "KEY", Ref: "stash:one/KEY"}}
+	s.Plan.Configs = []spec.Config{{Name: "c", Content: spec.Text{{Text: "a="}, {Secret: "stash:one/KEY"}}}}
+	x := &s.Plan.Services[0]
+	x.Env = append(x.Env, spec.Var{Name: "KEY", Value: spec.Text{{Text: "p-"}, {Secret: "stash:one/KEY"}}})
+	x.Mounts = append(x.Mounts, spec.Mount{Kind: spec.FromConfig, Name: "c", Target: "/c"})
+	r := offline(t, t.TempDir())
+	var secrets []string
+	c := r.service(s, "m", *x, imageConfig{ID: "id"}, func(v string) string { secrets = append(secrets, v); return "name" })
+	if !slices.Equal(secrets, []string{"p-s3cret", "a=s3cret"}) || c.SecretEnv["KEY"] != "name" || c.Env["VERSION"] != "1" || len(c.Env) != 1 {
+		t.Errorf("%q %+v", secrets, c)
+	}
+	if a, b := mark("salt", "h", s), mark("other", "h", s); a == b || strings.Contains(a, "s3cret") {
+		t.Error("the mark tells", a, b)
+	}
+	was := mark("salt", "h", s)
+	s.Secrets["stash:one/KEY"] = "other"
+	if mark("salt", "h", s) == was {
+		t.Error("another password changes nothing")
+	}
+}
+
+func TestWordsAndChecks(t *testing.T) {
+	t.Parallel()
+	text := func(ss ...string) []spec.Text {
+		out := []spec.Text{}
+		for _, s := range ss {
+			out = append(out, spec.Plain(s))
+		}
+		return out
+	}
+	i := imageConfig{}
+	i.Config.Entrypoint, i.Config.Cmd = []string{"/entry"}, []string{"serve"}
+	for want, x := range map[string]spec.Service{
+		"/entry serve": {}, "/entry other": {Command: text("other")}, "/entry": {Command: text()}, "sh": {Entrypoint: text("sh")}, "sh -c x": {Entrypoint: text("sh"), Command: text("-c", "x")},
+	} {
+		if got := strings.Join(words(x, i, nil), " "); got != want {
+			t.Errorf("%q, want %q", got, want)
+		}
+	}
+	if health(spec.Service{}, i, nil) != nil || health(spec.Service{Health: &spec.Health{Interval: time.Second}}, i, nil) != nil {
+		t.Error("a check out of nothing")
+	}
+	i.Config.Healthcheck = &healthConfig{Test: []string{"CMD", "x"}, Interval: time.Minute}
+	if h := health(spec.Service{Health: &spec.Health{Retries: 7}}, i, nil); h == nil || h.Interval != time.Minute || h.Retries != 7 || h.Timeout != checkTimeout {
+		t.Errorf("%+v", h)
+	}
+	if health(spec.Service{Health: &spec.Health{Off: true}}, i, nil) != nil {
+		t.Error("a check that is off")
+	}
+	for s, want := range map[string]int{"SIGTERM": 15, "INT": 2, "9": 9, "RTMIN+3": 37, "SIGRTMAX-1": 63, "": 0, "NONSENSE": 0} {
+		if got := signal(s); got != want {
+			t.Errorf("%s: %d", s, got)
+		}
+	}
+}
