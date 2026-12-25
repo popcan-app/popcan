@@ -1,141 +1,106 @@
 import {
   AddWidgetTile,
   Button,
-  Callout,
-  CountBadge,
   Dialog,
   DialogContent,
   DropdownMenuItem,
   Empty,
-  EventCard,
-  IconButton,
   KeyValueList,
   KeyValueRow,
   LoadError,
-  NeedsYouItem,
-  SectionHeading,
-  ServerCard,
   TextButton,
+  WidgetButton,
   WidgetCard,
   WidgetChart,
   WidgetCta,
   WidgetGallery,
   WidgetList,
   WidgetLookMenu,
+  WidgetMosaic,
+  WidgetMosaicItem,
   WidgetProgress,
   WidgetShortcuts,
   WidgetStat,
-  WidgetSummary,
   WidgetText,
   WidgetView,
   dayOf,
   dayStart,
-  type CalendarEvent,
-  type EventTone,
   type WidgetAccent,
   type WidgetDefinition as KitWidget,
   type WidgetSize,
-  type WidgetTone,
   type ZoneOffset,
 } from "@popcan/ui"
-import {
-  ArrowLeft,
-  ArrowRight,
-  Bell,
-  Bot,
-  Check,
-  ChevronRight,
-  Eye,
-  HardDrive,
-  Image,
-  KeyRound,
-  LayoutGrid,
-  MessageCircle,
-  ShieldCheck,
-  Smartphone,
-  Sparkles,
-  X,
-  type LucideIcon,
-  Table2,
-} from "lucide-react"
-import { useState, useSyncExternalStore } from "react"
+import { Eye, Image, LayoutGrid, Sparkles, Table2 } from "lucide-react"
+import { useState, useSyncExternalStore, type ReactNode } from "react"
 import {
   calendarRange,
   deviceGet,
-  deviceRestart,
-  deviceStart,
   homeLayoutPut,
   homeLayoutReset,
   homeServer,
   homeWidgets,
-  inboxList,
   runsGet,
   runsStart,
+  settingsList,
   widgetsReveal,
   widgetsTap,
   type HomeLayoutEntry,
   type HomeWidget,
   type HomeWidgetShot,
   type HomeWidgets,
+  type ServerStats,
 } from "../api/api.gen"
 import { t, tOr } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
-import { ErrorLine, useAct } from "../lib/act"
 import { ActionDialog } from "../lib/action-dialog"
-import { bytes, clock } from "../lib/format"
+import { clock } from "../lib/format"
 import { layoutOf, moveWidget } from "../lib/home-layout"
+import { Loaded } from "../lib/loaded"
 import { navigate } from "../lib/router"
 import { useHideInBackground } from "../lib/use-hiding"
 import { useNow } from "../lib/use-now"
-import { Loaded } from "../lib/loaded"
-import { useQuery } from "../lib/use-query"
-import { blockIndex, hasTimer, readSecret } from "../lib/widget-face"
+import { useQuery, type Query } from "../lib/use-query"
+import { ViewTableDialog, type ViewTableRef } from "../lib/view-table-dialog"
 import { ViewsWeatherCredit } from "../lib/weather-credit"
 import { useWidgetEvents } from "../lib/widget-events"
+import { blockIndex, hasTimer, readSecret } from "../lib/widget-face"
 import { iconOf } from "../lib/widget-icons"
 import { blockLabels, sizeLabels } from "../lib/widget-labels"
 import { REVEAL_MS, WidgetTaps, aligned, type Press } from "../lib/widget-taps"
+import type { RouteProps } from "../routes"
 import { PageShell } from "../shell/page-shell"
-import { LowSpace } from "../shell/inbox-bell"
 import { useShellStatus } from "../shell/status"
-import { ViewTableDialog, type ViewTableRef } from "../lib/view-table-dialog"
+import { settingMap } from "./agent-model"
 import { FailingNote } from "./automation"
 import { failingNames } from "./automation-model"
-import { runStatus } from "./tasks-model"
+import { TaskComposer } from "./home-composer"
 import {
   STORAGE_PATH,
+  actionTarget,
   actionsOf,
   agentPath,
-  actionTarget,
   failingLabels,
-  needsLook,
+  flatColor,
+  greeting,
   openedPage,
   openedRun,
+  promptOf,
   refOf,
   serverView,
   tapNotice,
   widgetOf,
-  type NeedsIcon,
   type Ref,
   type TapNotice,
   type WidgetTarget,
 } from "./home-model"
+import { NeedsYou } from "./home-needs"
+import { runStatus } from "./tasks-model"
 import { WidgetPictureDialog } from "./widget-picture"
 
 const zone: ZoneOffset = (ms) => -new Date(ms).getTimezoneOffset()
 
-const NEEDS_ICONS: Record<NeedsIcon, LucideIcon> = {
-  shield: ShieldCheck,
-  key: KeyRound,
-  chat: MessageCircle,
-  bell: Bell,
-}
-
-const toneLabels: Record<WidgetTone, string> = {
-  plain: t("ui.widgetLookMenu.toneLabels.plain"),
-  tint: t("ui.widgetLookMenu.toneLabels.tint"),
-  solid: t("ui.widgetLookMenu.toneLabels.solid"),
-}
+const NO_TONES: readonly [] = []
+const noTone = () => undefined
 
 type ShotView = Pick<HomeWidgetShot, "label" | "run">
 
@@ -165,6 +130,9 @@ function titleOf(w: HomeWidget) {
   return w.builtin ? text(w, w.title) : w.title
 }
 
+/** What the panel puts into the cards it fills itself, by the id of the widget. */
+type OwnCards = Readonly<Record<string, ReactNode>>
+
 interface Handlers {
   onRun: (ref: string, label: string) => void
   onShot: (shot: ShotView) => void
@@ -178,11 +146,13 @@ function askForWidget() {
   navigate(agentPath(`${t("home.ask.new")} `))
 }
 
-function WidgetBody({ w, onRun, onShot }: { w: HomeWidget } & Pick<Handlers, "onRun" | "onShot">) {
+function WidgetBody({ w, own, onRun, onShot }: { w: HomeWidget; own: OwnCards } & Pick<Handlers, "onRun" | "onShot">) {
   const b = w.body
   const caption = b.caption ? (w.builtin ? text(w, b.caption) : b.caption) : undefined
   const title = titleOf(w)
   switch (b.kind) {
+    case "panel":
+      return own[w.id]
     case "stat":
       return (
         <>
@@ -289,12 +259,9 @@ function Ticking(props: Parameters<typeof WidgetView>[0]) {
 function Widget({
   w,
   offline,
-  index,
-  count,
-  arrange,
-  onLook,
+  own,
+  onSize,
   onHide,
-  onMove,
   onRun,
   onShot,
   onPress,
@@ -307,51 +274,24 @@ function Widget({
   /** When the widgets were last loaded, if the server cannot be reached now. */
   offline?: number
   now: number
-  index: number
-  count: number
-  arrange: boolean
-  onLook: (size: WidgetSize, tone: WidgetTone) => void
+  own: OwnCards
+  onSize: (size: WidgetSize) => void
   onHide: () => void
-  onMove: (by: number) => void
 } & Handlers) {
   const title = titleOf(w)
   const actions = actionsOf(w)
   const { table, skill } = w
-  const accent = w.accent as WidgetAccent
-  const menu = arrange ? (
-    <span className="flex gap-0.5">
-      <IconButton
-        label={t("home.widget.earlier", { title })}
-        size="sm"
-        disabled={index === 0}
-        onClick={() => onMove(-1)}
-      >
-        <ArrowLeft className="rtl:-scale-x-100" />
-      </IconButton>
-      <IconButton
-        label={t("home.widget.later", { title })}
-        size="sm"
-        disabled={index === count - 1}
-        onClick={() => onMove(1)}
-      >
-        <ArrowRight className="rtl:-scale-x-100" />
-      </IconButton>
-      <IconButton label={t("overview.widget.remove", { title })} size="sm" onClick={onHide}>
-        <X />
-      </IconButton>
-    </span>
-  ) : (
+  const menu = (
     <WidgetLookMenu
       {...kitProps.widgetLookMenu}
       sizeLabels={sizeLabels}
-      toneLabels={toneLabels}
       title={title}
-      accent={accent}
       size={w.size}
       sizes={w.sizes?.length ? w.sizes : undefined}
       tone={w.tone}
-      onSizeChange={(size) => onLook(size, w.tone)}
-      onToneChange={(tone) => onLook(w.size, tone)}
+      tones={NO_TONES}
+      onSizeChange={onSize}
+      onToneChange={noTone}
       onAsk={actions.ask ? () => navigate(agentPath(`${t("home.ask.change", { title })} `)) : undefined}
       onOpenSkill={actions.openSkill ? () => navigate(actions.openSkill ?? "/skills") : undefined}
       onRemove={onHide}
@@ -386,14 +326,13 @@ function Widget({
         values={taps.values(w, kit)}
         onReveal={(path) => aligned(w, kit, path) && onReveal(w, path)}
         blockLabels={blockLabels}
-        tone={w.tone}
+        flat={flatColor(w.accent)}
         size={w.size}
         maker={w.by || undefined}
         updated={w.updatedAt ? clock(w.updatedAt) : undefined}
         now={now}
         aria-label={label}
         menu={menu}
-        menuShown={arrange}
         footer={
           <>
             <FailingNote names={failingNames(failingLabels(kit, w.failing))} />
@@ -419,258 +358,111 @@ function Widget({
     <WidgetCard
       {...kitProps.widgetCard}
       title={title}
-      icon={iconOf(w.icon)}
-      accent={accent}
-      tone={w.tone}
+      flat={flatColor(w.accent)}
       size={w.size}
       hideHeader={w.body.kind === "cta"}
       maker={w.builtin ? undefined : w.by || undefined}
       updated={w.updatedAt ? clock(w.updatedAt) : undefined}
       aria-label={label}
       menu={menu}
-      menuShown={arrange}
       className="h-full"
     >
-      <WidgetBody w={w} onRun={onRun} onShot={onShot} />
+      <WidgetBody w={w} own={own} onRun={onRun} onShot={onShot} />
     </WidgetCard>
   )
 }
 
-function Summary() {
-  const status = useShellStatus().data
-  const counts = status?.counts ?? {}
-  const tiles = [
-    {
-      id: "devices" as const,
-      icon: <Smartphone />,
-      value: t(status?.running ? "devices.status.running" : "devices.status.stopped"),
-      accent: "ok" as const,
-      to: "/phone",
-    },
-    {
-      id: "agents" as const,
-      icon: <Bot />,
-      value: String(status?.agents ?? 0),
-      caption: t("home.summary.agents.caption"),
-      accent: "agent" as const,
-      to: "/tasks",
-    },
-    {
-      id: "inbox" as const,
-      icon: <Bell />,
-      value: String(counts.inbox ?? 0),
-      caption: t("home.summary.inbox.caption"),
-      accent: "warn" as const,
-      to: "/inbox",
-    },
-    {
-      id: "disk" as const,
-      icon: <HardDrive />,
-      value: status ? bytes(status.freeBytes) : "—",
-      caption: t("home.summary.disk.caption"),
-      accent: "primary" as const,
-      to: STORAGE_PATH,
-    },
-  ]
+function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <section
-      aria-label={t("overview.summary.label")}
-      className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-3.5"
-    >
-      {tiles.map((s) => (
-        <WidgetSummary
-          key={s.id}
-          title={t(`home.summary.${s.id}.title`)}
-          icon={s.icon}
-          value={s.value}
-          caption={s.caption}
-          accent={s.accent}
-          onClick={() => navigate(s.to)}
-        />
-      ))}
-    </section>
+    <div className="flex min-w-0 items-baseline justify-between gap-2">
+      <dt className="min-w-0 truncate text-(--wa-muted)">{label}</dt>
+      <dd className="shrink-0 font-semibold tabular-nums">{children}</dd>
+    </div>
   )
 }
 
-export function NeedsYou() {
-  const q = useQuery("home-needs", () => inboxList({ filter: "needs", limit: 5 }), 15_000)
+const usedOf = (of: { used: number; total: number }) =>
+  `${of.used.toLocaleString()} / ${t("overview.server.size", { value: of.total })}`
+
+/** This server in a card of Home: its load, memory, disk and what works on it. */
+export function ServerCard({ stats }: { stats: Query<ServerStats> }) {
   const status = useShellStatus().data
-  const count = (q.data?.counts.needs ?? 0) + (status?.lowSpace ? 1 : 0)
   return (
-    <WidgetCard
-      {...kitProps.widgetCard}
-      title={t("overview.needs.title")}
-      icon={<Bell />}
-      accent="agent"
-      tone="tint"
-      aside={
-        count > 0 ? (
-          <CountBadge
-            count={count}
-            label={t("overview.needs.count", { count })}
-            tone="agent"
-            className="ms-auto min-w-5 px-1.75"
-          />
-        ) : undefined
-      }
-      footer={
-        <TextButton tone="agent" onClick={() => navigate("/inbox")} className="mt-0.5 py-1 text-xs">
-          {t("overview.needs.openInbox")}
-          <ChevronRight aria-hidden />
-        </TextButton>
-      }
-      className="gap-1.5"
-    >
-      <LowSpace status={status} go={navigate} />
-      <Loaded q={q}>
-        {({ items }) =>
-          items.length === 0 ? (
-            status?.lowSpace ? null : (
-              <p className="mt-1 text-sm text-muted-foreground">{t("home.needs.none")}</p>
-            )
-          ) : (
-            <ul className="-mx-1.5 mt-1 grid min-w-0 gap-1">
-              {items.map((i) => {
-                const look = needsLook(i)
-                const Icon = NEEDS_ICONS[look.icon]
-                return (
-                  <li key={i.id} className="min-w-0">
-                    <NeedsYouItem
-                      tone={look.tone}
-                      icon={<Icon />}
-                      title={i.title}
-                      from={<bdi>{i.sender}</bdi>}
-                      time={clock(i.createdAt)}
-                      onClick={() => navigate(`/inbox/${encodeURIComponent(i.id)}`)}
-                    />
-                  </li>
-                )
-              })}
-            </ul>
+    <Loaded q={stats}>
+      {(data) => {
+        const view = serverView(data)
+        const running = t(status?.running ? "devices.status.running" : "devices.status.stopped")
+        const facts = [t("overview.server.cpu")]
+        if (view?.uptimeDays !== undefined)
+          facts.push(
+            t("overview.server.uptime", { duration: t("overview.server.uptimeDays", { days: view.uptimeDays }) }),
           )
-        }
-      </Loaded>
-    </WidgetCard>
+        else if (view?.uptimeHours !== undefined)
+          facts.push(
+            t("overview.server.uptime", { duration: t("home.server.uptimeHours", { hours: view.uptimeHours }) }),
+          )
+        if (view?.temperature !== undefined) facts.push(t("overview.server.temperature", { value: view.temperature }))
+        return (
+          <>
+            {view && (
+              <>
+                <WidgetStat value={Math.round(view.cpuNow)} unit="%" caption={facts.join(" · ")} />
+                {view.cpu.length > 1 && (
+                  <WidgetChart
+                    {...kitProps.widgetChart}
+                    values={view.cpu}
+                    label={t("overview.server.cpu")}
+                    className="max-h-16"
+                  />
+                )}
+              </>
+            )}
+            <dl className="mt-2 grid min-w-0 gap-x-4 gap-y-0.5 text-xs">
+              {view && (
+                <>
+                  <Fact label={t("overview.server.memory")}>{usedOf(view.memory)}</Fact>
+                  <Fact label={t("overview.server.disk")}>{usedOf(view.disk)}</Fact>
+                </>
+              )}
+              <Fact label={t("overview.server.devices")}>{status ? running : "—"}</Fact>
+              <Fact label={t("overview.server.agents")}>{status ? status.agents.toLocaleString() : "—"}</Fact>
+            </dl>
+            <WidgetButton onClick={() => navigate(STORAGE_PATH)}>{t("home.summary.disk.title")}</WidgetButton>
+          </>
+        )
+      }}
+    </Loaded>
   )
 }
 
-function Server() {
-  const status = useShellStatus().data
-  const stats = useQuery("home-server", () => homeServer(), 15_000)
-  const view = stats.data ? serverView(stats.data) : undefined
-  const name = status?.serverName || status?.host || ""
-  const uptime =
-    view?.uptimeDays !== undefined
-      ? t("overview.server.uptimeDays", { days: view.uptimeDays })
-      : view?.uptimeHours !== undefined
-        ? t("home.server.uptimeHours", { hours: view.uptimeHours })
-        : undefined
-  if (!view) return null
-  return (
-    <section aria-labelledby="home-server" className="mt-2 grid min-w-0 gap-2">
-      <SectionHeading title={t("overview.servers.title")} as="h2" headingId="home-server" className="min-h-6 px-0" />
-      <ServerCard
-        {...kitProps.serverCard}
-        statusLabels={{ ok: t("ui.serverCard.statusLabels.ok") }}
-        name={name}
-        uptime={uptime}
-        cpu={view.cpu}
-        cpuNow={view.cpuNow}
-        temperature={
-          view.temperature !== undefined ? t("overview.server.temperature", { value: view.temperature }) : undefined
-        }
-        memory={view.memory}
-        disk={view.disk}
-        formatSize={(value) => t("overview.server.size", { value })}
-        pills={[
-          {
-            id: "devices",
-            icon: <Smartphone />,
-            label: t("overview.server.devices"),
-            value: t(status?.running ? "devices.status.running" : "devices.status.stopped"),
-          },
-          { id: "agents", icon: <Bot />, label: t("overview.server.agents"), value: String(status?.agents ?? 0) },
-        ]}
-        warning={view.diskWarn ? t("overview.server.diskFull", { percent: view.diskPercent }) : undefined}
-        onWarningClick={() => navigate(STORAGE_PATH)}
-        cleanupItems={[]}
-        cleanupOpen={false}
-        onCleanupOpenChange={(open) => {
-          if (open) navigate(STORAGE_PATH)
-        }}
-        onCleanUp={() => navigate(STORAGE_PATH)}
-      />
-    </section>
-  )
-}
-
-function PhoneOff() {
-  const q = useQuery("device", () => deviceGet(), 30_000)
-  const { busy, error, act } = useAct(q.reload)
-  const d = q.data
-  if (!d || d.work || !(d.offSince || d.gaveUp)) return null
-  return (
-    <Callout
-      role="status"
-      tone={d.gaveUp ? "danger" : "neutral"}
-      title={t(d.gaveUp ? "apps.phone.gaveUp" : "home.phone.off")}
-      actions={
-        <Button
-          size="sm"
-          loading={busy === "start"}
-          onClick={() => act("start", () => (d.state === "failed" ? deviceRestart() : deviceStart()))}
-        >
-          {t("apps.phone.start")}
-        </Button>
-      }
-    >
-      {t(d.gaveUp ? "apps.phone.gaveUpText" : "home.phone.offText")}
-      <ErrorLine text={error} />
-    </Callout>
-  )
-}
-
+/** Today's events in a card of Home. */
 export function Today({ now }: { now: number }) {
   const start = dayStart(dayOf(now, zone), zone)
   const from = Math.floor(start / 1000)
   const q = useQuery(`home-today-${from}`, () => calendarRange({ from, to: from + 86_400 }), 60_000)
-  const events: CalendarEvent[] = (q.data?.events ?? []).map((e) => ({
-    id: e.id,
-    title: e.title,
-    start: e.start * 1000,
-    end: e.end * 1000,
-    allDay: e.allDay,
-    calendar: e.calendar,
-    location: e.location,
-    tone: e.tone as EventTone,
-  }))
   return (
-    <section aria-labelledby="home-today" className="mt-4 grid min-w-0 gap-2">
-      <SectionHeading
-        title={t("overview.today.title")}
-        action={
-          <Button variant="ghost" size="sm" onClick={() => navigate("/calendar")}>
-            {t("overview.today.calendar")}
-          </Button>
-        }
-        as="h2"
-        headingId="home-today"
-        className="min-h-6 px-0"
-      />
+    <>
+      <p className="text-xs text-(--wa-muted)">
+        {new Date(now).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}
+      </p>
       <Loaded q={q}>
-        {() =>
-          events.length === 0 ? (
-            <p className="text-sm text-muted-foreground">{t("home.today.none")}</p>
-          ) : (
-            events
-              .slice(0, 6)
-              .map((e) => (
-                <EventCard key={e.id} event={e} now={now} timeZone={zone} onSelect={() => navigate("/calendar")} />
-              ))
-          )
-        }
+        {({ events }) => (
+          <WidgetList
+            {...kitProps.widgetList}
+            items={events.map((e) => ({
+              id: e.id,
+              title: e.title,
+              detail: e.location,
+              value: e.allDay ? undefined : `${clock(e.start)}–${clock(e.end)}`,
+            }))}
+            maxItems={6}
+            empty={t("home.today.none")}
+            moreLabel={(n) => t("home.widget.more", { count: n })}
+          />
+        )}
       </Loaded>
-    </section>
+      <WidgetButton onClick={() => navigate("/calendar")}>{t("overview.today.calendar")}</WidgetButton>
+    </>
   )
 }
 
@@ -733,9 +525,12 @@ function ShotDialog({ shot, onClose }: { shot: ShotView | undefined; onClose: ()
   )
 }
 
-export default function Page() {
+export default function HomePage({ match }: RouteProps) {
   const now = useNow(60_000)
   const q = useQuery("home-widgets", loadWidgets, 30_000)
+  const device = useQuery("device", () => deviceGet(), 30_000)
+  const server = useQuery("home-server", () => homeServer(), 15_000)
+  const settings = useQuery("home-settings", () => settingsList())
   useSyncExternalStore(taps.subscribe, taps.version)
   useWidgetEvents(q.reload)
   useHideInBackground(() => taps.hide())
@@ -824,95 +619,89 @@ export default function Page() {
     else void send(pressed)
   }
 
-  const arrangeButton = (
-    <Button
-      size="sm"
-      variant={arrange ? "primary" : "flat"}
-      aria-pressed={arrange}
-      onClick={() => setArrange((a) => !a)}
-    >
-      {arrange ? <Check aria-hidden /> : <LayoutGrid aria-hidden />}
-      {arrange ? t("home.arrange.done") : t("overview.widgets.arrange")}
-    </Button>
-  )
+  const own: OwnCards = { "panel:server": <ServerCard stats={server} />, "panel:today": <Today now={now} /> }
 
   return (
-    <PageShell
-      section="home"
-      status={[
-        new Date(now).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" }),
-        t("overview.status", { widgets: items.length }),
-      ].join(" · ")}
-      actions={arrangeButton}
-    >
-      <div className="grid min-w-0 gap-4.5 px-4.5 py-4">
-        <Summary />
-        <PhoneOff />
-        <div className="grid min-w-0 items-start gap-4.5 xl:grid-cols-[minmax(0,1fr)_21.25rem]">
-          <section aria-labelledby="home-widgets" className="grid min-w-0 gap-2">
-            <SectionHeading
-              title={t("overview.widgets.title")}
+    <PageShell section="home">
+      <div className="mx-auto grid w-full max-w-225 min-w-0 gap-5 px-4 pt-5 pb-10 md:px-5 md:pt-10">
+        <div className="grid min-w-0 gap-4">
+          <p className="text-2xl font-medium tracking-tight [overflow-wrap:anywhere] md:text-3xl" dir="auto">
+            {greeting(now, settingMap(settings.data).get("server.ownerName")?.value)}
+          </p>
+          <TaskComposer
+            prompt={promptOf(match.query)}
+            phoneOn={device.data?.state === "running" && device.data.connected}
+          />
+        </div>
+        <NeedsYou device={device} server={server} />
+        <section aria-labelledby="home-widgets" className="grid min-w-0 gap-2">
+          <div className="flex min-h-7 min-w-0 flex-wrap items-center justify-between gap-2">
+            <h2 id="home-widgets" className="text-sm font-medium">
+              {t("overview.widgets.title")}
+            </h2>
+            <span className="-me-2 flex min-w-0 flex-wrap items-center gap-1">
+              {arrange && (
+                <Button variant="quiet" onClick={() => void reset()}>
+                  {t("home.arrange.reset")}
+                </Button>
+              )}
+              <Button variant="quiet" aria-pressed={arrange} onClick={() => setArrange((a) => !a)}>
+                {arrange ? t("home.arrange.done") : t("overview.widgets.arrange")}
+              </Button>
+            </span>
+          </div>
+          {saveFailed && (
+            <p role="alert" className="text-sm text-danger">
+              {t("home.saveFailed")}
+            </p>
+          )}
+          {notice && (
+            <p role="status" className={notice.ok ? "text-sm text-muted-foreground" : "text-sm text-danger"}>
+              {notice.text}{" "}
+              {notice.inbox && (
+                <TextButton onClick={() => navigate(`/inbox/${encodeURIComponent(notice.inbox ?? "")}`)}>
+                  {t("overview.needs.openInbox")}
+                </TextButton>
+              )}
+            </p>
+          )}
+          {!data ? (
+            <Loaded q={q}>{() => null}</Loaded>
+          ) : items.length === 0 && !arrange ? (
+            <Empty
+              icon={<LayoutGrid />}
+              title={t("overview.widgets.empty.title")}
+              description={t("overview.widgets.empty.description")}
               action={
-                arrange ? (
-                  <Button variant="ghost" size="sm" onClick={() => void reset()}>
-                    {t("home.arrange.reset")}
+                hidden.length > 0 ? (
+                  <Button size="sm" onClick={() => setArrange(true)}>
+                    {t("home.empty.action")}
                   </Button>
                 ) : (
-                  <span className="text-xs font-normal text-muted-foreground">{t("overview.widgets.madeBy")}</span>
+                  <Button variant="agent" onClick={askForWidget}>
+                    <Sparkles aria-hidden />
+                    {t("overview.widgets.askAgent")}
+                  </Button>
                 )
               }
-              as="h2"
-              headingId="home-widgets"
-              className="min-h-6 px-0"
             />
-            {saveFailed && (
-              <p role="alert" className="text-sm text-danger">
-                {t("home.saveFailed")}
-              </p>
-            )}
-            {notice && (
-              <p role="status" className={notice.ok ? "text-sm text-muted-foreground" : "text-sm text-danger"}>
-                {notice.text}{" "}
-                {notice.inbox && (
-                  <TextButton onClick={() => navigate(`/inbox/${encodeURIComponent(notice.inbox ?? "")}`)}>
-                    {t("overview.needs.openInbox")}
-                  </TextButton>
-                )}
-              </p>
-            )}
-            {q.error && !data ? (
-              <LoadError {...kitProps.loadError} title={t("app.error")} onRetry={q.reload} />
-            ) : items.length === 0 && !arrange && data ? (
-              <Empty
-                icon={<LayoutGrid />}
-                title={t("overview.widgets.empty.title")}
-                description={t("overview.widgets.empty.description")}
-                action={
-                  hidden.length > 0 ? (
-                    <Button size="sm" onClick={() => setArrange(true)}>
-                      {t("home.empty.action")}
-                    </Button>
-                  ) : (
-                    <Button variant="agent" onClick={askForWidget}>
-                      <Sparkles aria-hidden />
-                      {t("overview.widgets.askAgent")}
-                    </Button>
-                  )
-                }
-              />
-            ) : (
-              <div className="grid min-w-0 auto-rows-42 grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-3.5">
-                {items.map((w, i) => (
+          ) : (
+            <WidgetMosaic {...kitProps.widgetMosaic} arranging={arrange}>
+              {items.map((w, i) => (
+                <WidgetMosaicItem
+                  key={w.id}
+                  size={w.size}
+                  title={titleOf(w)}
+                  onEarlier={i > 0 ? () => move(i, -1) : undefined}
+                  onLater={i < items.length - 1 ? () => move(i, 1) : undefined}
+                  onRemove={() => hide(w)}
+                >
                   <Widget
-                    key={w.id}
                     w={taps.shown(w)}
                     offline={offline}
-                    index={i}
-                    count={items.length}
-                    arrange={arrange}
-                    onLook={(size, tone) => update(w.id, { size, tone })}
+                    own={own}
+                    onSize={(size) => update(w.id, { size })}
                     onHide={() => hide(w)}
-                    onMove={(by) => move(i, by)}
                     now={now}
                     onRun={run}
                     onShot={setShot}
@@ -921,35 +710,34 @@ export default function Page() {
                     onTable={setTable}
                     onPicture={setPicture}
                   />
+                </WidgetMosaicItem>
+              ))}
+              {arrange && (
+                <WidgetMosaicItem>
+                  <AddWidgetTile {...kitProps.addWidgetTile} onClick={askForWidget} />
+                </WidgetMosaicItem>
+              )}
+            </WidgetMosaic>
+          )}
+          <ViewsWeatherCredit kind="widget" />
+          {arrange && hidden.length > 0 && (
+            <section aria-labelledby="home-hidden" className="mt-2 grid min-w-0 gap-1.5">
+              <h3 id="home-hidden" className="text-label font-semibold text-muted-foreground">
+                {t("home.hidden.title")}
+              </h3>
+              <ul className="flex min-w-0 flex-wrap gap-1.5">
+                {hidden.map((w) => (
+                  <li key={w.id}>
+                    <Button size="sm" variant="flat" onClick={() => show(w)}>
+                      <Eye aria-hidden />
+                      <bdi className="truncate">{titleOf(w)}</bdi>
+                    </Button>
+                  </li>
                 ))}
-                {arrange && <AddWidgetTile {...kitProps.addWidgetTile} onClick={askForWidget} />}
-              </div>
-            )}
-            <ViewsWeatherCredit kind="widget" />
-            {arrange && hidden.length > 0 && (
-              <section aria-labelledby="home-hidden" className="mt-2 grid min-w-0 gap-1.5">
-                <h3 id="home-hidden" className="text-label font-semibold text-muted-foreground">
-                  {t("home.hidden.title")}
-                </h3>
-                <ul className="flex min-w-0 flex-wrap gap-1.5">
-                  {hidden.map((w) => (
-                    <li key={w.id}>
-                      <Button size="sm" variant="flat" onClick={() => show(w)}>
-                        <Eye aria-hidden />
-                        <bdi className="truncate">{titleOf(w)}</bdi>
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-          </section>
-          <aside aria-label={t("overview.aside.label")} className="grid min-w-0 content-start gap-2">
-            <NeedsYou />
-            <Server />
-            <Today now={now} />
-          </aside>
-        </div>
+              </ul>
+            </section>
+          )}
+        </section>
       </div>
       <ShotDialog shot={shot} onClose={() => setShot(undefined)} />
       <WidgetPictureDialog w={picture} now={now} onClose={() => setPicture(undefined)} />

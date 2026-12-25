@@ -38,6 +38,7 @@ import { useNow } from "../lib/use-now"
 import { useQuery, type Query } from "../lib/use-query"
 import { Connections } from "./agent-connections"
 import { McpServers } from "./agent-mcp-servers"
+import { problemText } from "./agent-problem"
 import { MCP_SCOPE, mcpScopes, mcpTokenScopes, parseBudget, problemOf, problemPart, settingMap } from "./agent-model"
 import { AgentPolicy } from "./agent-policy"
 import { ModelRoles } from "./agent-roles"
@@ -74,11 +75,7 @@ export function ProblemNote({
   if (!p) return null
   return (
     <div className={`flex min-w-0 flex-wrap items-center gap-2 rounded-lg bg-warn-soft px-3 py-2 text-sm ${className}`}>
-      <span className="min-w-0 flex-1">
-        {p === "external"
-          ? t("agentp.problem.external", { name: status?.connectionName ?? "" })
-          : t(`agentp.problem.${p}`)}
-      </span>
+      <span className="min-w-0 flex-1">{problemText(p, status)}</span>
       <Button size="sm" onClick={() => navigate(agentPartPath(problemPart(p)))}>
         {t("agentp.problem.fix")}
       </Button>

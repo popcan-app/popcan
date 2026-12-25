@@ -1,11 +1,14 @@
-import { expect, test } from "bun:test"
+import { expect, mock, test } from "bun:test"
 import { renderToStaticMarkup } from "react-dom/server"
-import { NeedsYou, Today } from "../pages/home"
+import { NeedsYou } from "../pages/home-needs"
 import { InboxSettings } from "../pages/inbox-settings"
 import { NoFile } from "../pages/skills"
 import { StatusProvider } from "../shell/status"
 import { Loaded } from "./loaded"
 import type { Query } from "./use-query"
+
+void mock.module("./capture.worklet.ts?worker&url", () => ({ default: "" }))
+const { Today } = await import("../pages/home")
 
 const q = <T,>(over: Partial<Query<T>>): Query<T> => ({
   data: undefined,
@@ -31,7 +34,12 @@ test("a list is called empty only once it is loaded", () => {
 test("Home and the standing permissions load before they say there is nothing", () => {
   const pages = [
     [<Today key="t" now={1_800_000_000_000} />, "Nothing planned today"],
-    [<NeedsYou key="n" />, "Nothing needs you"],
+    [
+      <StatusProvider key="n">
+        <NeedsYou device={q({ loading: true })} server={q({ loading: true })} />
+      </StatusProvider>,
+      "Nothing needs you",
+    ],
     [<InboxSettings key="i" />, "No steps are allowed always"],
   ] as const
   for (const [page, empty] of pages) {

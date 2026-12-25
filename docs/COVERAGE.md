@@ -31,7 +31,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: Chip.onClick | /agent/:id | agent-chat-update, agent-connections, device-get | done |
 | control: DeviceCode.onCancel | /settings/agents/:part | agent-sign-in-cancel | done |
 | control: DeviceCode.onCopy | /settings/agents/:part | client | done |
-| control: IconButton.onClick: New chat | /agent/:id | client | done |
+| control: IconButton.onClick: New chat | / | client | done |
 | control: SegmentedControl.onValueChange: Agent view | /settings/agents/:part | client | done |
 | control: SegmentedControl.onValueChange: Ask me | /settings/agents/:part | settings-put | done |
 | control: SourceListItem.onClick | /tasks | tasks-recent, agent-chat-get | done |
@@ -393,7 +393,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default | / | home-widgets, home-server, shell-status, inbox-list, calendar-range | partial |
+| story: Default | / | home-widgets, home-server, shell-status, inbox-list, calendar-range | done |
 | story: Arranging | / | home-widgets, home-layout-put, home-layout-reset | done |
 | story: NoWidgets | / | home-widgets | done |
 | control: AddWidgetTile.onClick | / | client | done |
@@ -412,9 +412,13 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: WidgetLookMenu.onOpenSkill | / | client | done |
 | control: WidgetLookMenu.onRemove | / | home-layout-put | done |
 | control: WidgetLookMenu.onSizeChange | / | home-layout-put | done |
-| control: WidgetLookMenu.onToneChange | / | home-layout-put | done |
+| control: WidgetLookMenu.onToneChange | - | - | dropped |
 | control: WidgetShortcuts.onRun | / | runs-start | done |
 | control: WidgetSummary.onClick | / | client | done |
+| panel: The task composer: which agent works, the way to the agent settings, voice, a task filled in by a link, and the start of a chat (not in the design, DECISIONS 325) | / | agent-status, agent-connections, agent-chat-create, voice-status | done |
+| panel: Files added to a task go to the Download folder of the phone and are named in the task (not in the design, DECISIONS 325) | / | files-upload | done |
+| panel: What needs the owner, answered in its row: requests of the Inbox, the phone that is off, low space and the backup key (not in the design, DECISIONS 325) | / | inbox-list, inbox-get, inbox-decide, inbox-answer, inbox-reply, device-get, device-start, device-restart, home-server, backups-status, backups-key-show, settings-put | done |
+| panel: Today and this server as widgets the panel fills itself (not in the design, DECISIONS 325) | / | home-widgets, calendar-range, home-server | done |
 | panel: A widget says which shortcut or action failed on its last run (not in the design) | / | home-widgets | done |
 | panel: Agent and skill widgets show every block of the kit's widget schema: images, QR codes and barcodes, charts, counters, lists, rows, buttons and Wallet passes (not in the design) | / | home-widgets | done |
 | panel: Widgets with a face: one picture, rows, buttons and interactive blocks drawn by the kit, in three sizes (not in the design, DECISIONS 140) | / | home-widgets | done |

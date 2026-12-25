@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import type { HomeWidget, ServerStats, TapAnswer } from "../api/api.gen"
+import type { HomeWidget, InboxItem, ServerStats, TapAnswer } from "../api/api.gen"
 import {
   MAX_PROMPT,
   actionFields,
@@ -8,6 +8,14 @@ import {
   failingLabels,
   widgetOf,
   agentPath,
+  answersAfter,
+  greeting,
+  needRows,
+  needsOf,
+  outcomeOf,
+  plainApproval,
+  type HomeNeed,
+  type NeedSources,
   needsLook,
   openedPage,
   openedRun,
@@ -53,12 +61,12 @@ test("refs follow the server's slug and function rules", () => {
     expect(refOf(bad)).toBeUndefined()
 })
 
-test("a new chat starts on Home, with the prompt capped, trimmed and encoded", () => {
+test("the agent prompt is capped, trimmed and encoded", () => {
   expect(agentPath("  ")).toBe("/?prompt=")
   expect(agentPath("Change “Steps” & co")).toBe(`/?prompt=${encodeURIComponent("Change “Steps” & co")}`)
   const long = agentPath("x".repeat(MAX_PROMPT + 50))
   expect(promptOf(new URLSearchParams(long.split("?")[1]))?.length).toBe(MAX_PROMPT)
-  expect(promptOf(new URLSearchParams("prompt=%20%20"))).toBeUndefined()
+  expect(promptOf(new URLSearchParams("prompt=%20%20"))).toBe("")
   expect(promptOf(new URLSearchParams(""))).toBeUndefined()
 })
 
@@ -245,7 +253,11 @@ test("a face's buttons, rows and blocks run their functions", () => {
   const w = widgetOf(widget({ definition: water as HomeWidget["definition"] }))
   if (!w) throw new Error("not read")
   const at = (action: string, path: string) => actionTarget(w, action, path)
-  expect(at("card#topup", "face.buttons.0")).toMatchObject({ skill: "card", label: "Top up", fields: [{ name: "n" }] })
+  expect(at("card#topup", "face.buttons.0")).toMatchObject({
+    skill: "card",
+    label: "Top up",
+    fields: [{ name: "n" }],
+  })
   expect(at("shop#open", "face.rows.0")).toMatchObject({ label: "Order 1" })
   expect(at("card#short", "face.s.buttons.0")).toMatchObject({ label: "Short" })
   expect(at("water#drink", "blocks.0")).toMatchObject({ label: "Glasses" })
@@ -264,4 +276,126 @@ test("a face's buttons, rows and blocks run their functions", () => {
     "Glasses",
     "Water",
   ])
+})
+
+const ask = (id: string, over: Partial<InboxItem> = {}): InboxItem =>
+  ({ id, kind: "approval", status: "pending", body: "", createdAt: 1, needsYou: true, ...over }) as InboxItem
+const keys = (id: string, onServer = true) =>
+  ({ keys: [{ id, current: true, onServer }], keyBroken: false }) as unknown as NeedSources["backups"]
+const ids = (needs: readonly HomeNeed[]) => needs.map((n) => n.id)
+
+const readPrompt = (text: string) => promptOf(new URLSearchParams({ prompt: text }))
+
+test("a prompt of an address shows all it says", () => {
+  expect(readPrompt("a\u202eb\u200bc\u0007\ufeff")).toBe("abc")
+  expect(readPrompt("Hi\u{e0041}\u{e0042}")).toBe("Hi")
+  expect(readPrompt(`Hi${"\n".repeat(40)}and more`)).toBe("Hi\n\nand more")
+  expect(readPrompt("one\ntwo")).toBe("one\ntwo")
+  expect(readPrompt("\u200b \n")).toBe("")
+})
+
+const greetAt = (hour: number, name?: string) => greeting(new Date(2027, 0, 5, hour).getTime(), name)
+
+test("the greeting follows the clock and works without a name", () => {
+  expect(greetAt(5, "Ada")).toBe("Good morning, Ada")
+  expect(greetAt(12, "Ada")).toBe("Good afternoon, Ada")
+  expect(greetAt(18, "Ada")).toBe("Good evening, Ada")
+  expect(greetAt(4)).toBe("Good evening")
+  expect(greetAt(9, "  ")).toBe("Good morning")
+})
+
+test("each thing waits once, the phone first and the key last", () => {
+  const server = serverView({
+    available: true,
+    cpu: [],
+    cpuNow: 0,
+    memoryUsed: 0,
+    memoryTotal: 0,
+    diskUsed: 80 * 1024 ** 3,
+    diskTotal: 100 * 1024 ** 3,
+    uptimeSec: 0,
+  })
+  const needs = needsOf({
+    inbox: [
+      ask("a"),
+      ask("b", { createdAt: 2 }),
+      ask("b", { createdAt: 2 }),
+      ask("c", { createdAt: 3, signIn: "s1" }),
+      ask("s1", { createdAt: 3 }),
+      ask("d", { needsYou: false }),
+    ],
+    device: { work: undefined, offSince: 5, state: "failed" } as unknown as NeedSources["device"],
+    server,
+    backups: keys("k1"),
+    savedKey: "",
+  })
+  expect(ids(needs)).toEqual(["phone", "c", "b", "a", "space", "key"])
+  expect(needs[0]).toMatchObject({ restart: true, gaveUp: false })
+  expect(needs[4]).toMatchObject({ percent: 80, free: 20 })
+})
+
+const ofKeys = (backups: NeedSources["backups"], savedKey?: string) => ids(needsOf({ backups, savedKey }))
+
+test("the key is asked about until that very key is saved", () => {
+  expect(ofKeys(keys("k1"), "")).toEqual(["key"])
+  expect(ofKeys(keys("k2"), "k1")).toEqual(["key"])
+  expect(ofKeys(keys("k1"), "k1")).toEqual([])
+  expect(ofKeys(keys("k1"))).toEqual([])
+  expect(ofKeys(keys("k1", false), "")).toEqual([])
+  expect(needsOf({ backups: { keys: [], keyBroken: true }, savedKey: "" })).toMatchObject([{ broken: true }])
+})
+
+const ofPhone = (device: object) => ids(needsOf({ device: device as NeedSources["device"] }))
+
+test("a phone that starts or works needs nothing", () => {
+  expect(ofPhone({ work: "start", offSince: 5 })).toEqual([])
+  expect(ofPhone({})).toEqual([])
+  expect(ofPhone({ gaveUp: true })).toEqual(["phone"])
+})
+
+test("an answered row stays in place until the same thing comes back", () => {
+  const needs = needsOf({ inbox: [ask("a"), ask("b", { createdAt: 2 })] })
+  const [b, a] = needs
+  if (!b || !a) throw new Error("two wait")
+  const answered = [{ need: b, done: "Allowed", gone: false }]
+  expect(answersAfter(answered, needs)).toBe(answered)
+  const shown = needRows(needs, answered, 0, new Set())
+  expect(shown.rows.map((r) => r.done)).toEqual(["Allowed", undefined])
+  expect(shown.waiting).toBe(1)
+  const gone = answersAfter(answered, [a])
+  expect(gone).toMatchObject([{ gone: true }])
+  expect(answersAfter(gone, [a])).toBe(gone)
+  expect(needRows([a], gone, 0, new Set()).rows).toHaveLength(2)
+  expect(answersAfter(gone, needs)).toEqual([])
+})
+
+test("Home shows the newest five, those opened here, and counts the rest", () => {
+  const needs = needsOf({ inbox: Array.from({ length: 8 }, (_, i) => ask(`i${i}`, { createdAt: i })) })
+  const plain = needRows(needs, [], 0, new Set())
+  expect(ids(plain.rows.map((r) => r.need))).toEqual(["i7", "i6", "i5", "i4", "i3"])
+  expect(plain).toMatchObject({ waiting: 8, more: 3 })
+  const opened = needRows(needs, [], 12, new Set(["i0"]))
+  expect(opened.rows).toHaveLength(6)
+  expect(opened).toMatchObject({ waiting: 20, more: 14 })
+})
+
+test("only an approval whose row says everything is allowed from it", () => {
+  expect(plainApproval(ask("a"))).toBe(true)
+  for (const over of [
+    { body: "x" },
+    { details: "x" },
+    { payment: {} },
+    { limit: {} },
+    { fields: [{}] },
+    { fromVisitors: true },
+    { kind: "question" },
+  ])
+    expect(plainApproval(ask("a", over as unknown as Partial<InboxItem>))).toBe(false)
+})
+
+test("an answer is told as the Inbox tells it", () => {
+  expect(outcomeOf(ask("a"))).toBeUndefined()
+  expect(outcomeOf(ask("a", { status: "denied" }))).toBe("Denied. The agent skipped this step.")
+  const once = outcomeOf(ask("a", { status: "allowed", answer: "allow-once" }))
+  expect(outcomeOf(ask("a", { status: "allowed", answer: "allow-always" }))).not.toBe(once)
 })

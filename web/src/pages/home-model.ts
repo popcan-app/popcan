@@ -1,16 +1,19 @@
 import {
   parseWidget,
+  widgetAccentColors,
   widgetBlockAt,
   widgetFaceEntryAt,
   type ActionField,
   type WidgetBlock,
+  type WidgetColor,
   type WidgetDefinition as KitWidget,
   type WidgetFieldDef,
 } from "@popcan/ui"
-import type { HomeWidget, InboxItem, ServerStats, TapAnswer } from "../api/api.gen"
+import type { BackupStatus, Device, HomeWidget, InboxItem, ServerStats, TapAnswer } from "../api/api.gen"
 import { type MessageKey, t } from "../i18n"
 import { linkPath, panelPath } from "../lib/links"
 import type { TapOutcome } from "../lib/widget-taps"
+import { optionLabel } from "./automation-model"
 
 export const MAX_PROMPT = 2000
 export const STORAGE_PATH = "/settings/storage"
@@ -64,14 +67,27 @@ export function refOf(ref: string | undefined): Ref | undefined {
   return { slug, fn }
 }
 
-/** Home with its composer in focus and this text in it. */
+/** Home with a task filled in and the cursor behind it. The owner starts it; an address never starts anything. */
 export function agentPath(prompt: string): string {
   return `/?prompt=${encodeURIComponent(prompt.trim().slice(0, MAX_PROMPT))}`
 }
 
+/** The prompt of an address, which anyone may have written: without marks that hide a part of it. An empty one only asks for the cursor. */
 export function promptOf(query: URLSearchParams): string | undefined {
-  const p = query.get("prompt")?.trim()
-  return p ? p.slice(0, MAX_PROMPT) : undefined
+  const p = query
+    .get("prompt")
+    ?.replaceAll(/[\p{Cc}\u200b\u202a-\u202e\u2060-\u206f\ufeff\u{e0000}-\u{e0fff}]/gu, (c) =>
+      c === "\n" || c === "\t" ? c : "",
+    )
+    .replaceAll(/\s*\n\s*\n\s*/g, "\n\n")
+    .trim()
+  return p?.slice(0, MAX_PROMPT)
+}
+
+export function greeting(now: number, name: string | undefined): string {
+  const hour = new Date(now).getHours()
+  const at = hour >= 5 && hour < 12 ? "morning" : hour >= 12 && hour < 18 ? "afternoon" : "evening"
+  return t(`home.greeting.${at}`, { name: name?.trim() || "none" })
 }
 
 export function skillPath(slug: string | undefined): string | undefined {
@@ -304,4 +320,135 @@ export function serverView(s: ServerStats): ServerView | undefined {
     uptimeHours: s.uptimeSec > 0 && days < 1 ? Math.floor(s.uptimeSec / 3600) : undefined,
     temperature: s.tempC && s.tempC > 0 ? Math.round(s.tempC) : undefined,
   }
+}
+
+export type HomeNeed =
+  | { id: "phone"; kind: "phone"; gaveUp: boolean; restart: boolean }
+  | { id: string; kind: "ask"; item: InboxItem }
+  | { id: "space"; kind: "space"; percent: number; free: number }
+  | { id: "key"; kind: "key"; key: string; broken: boolean }
+
+const needRank = { phone: 0, ask: 1, space: 2, key: 3 } as const
+
+const byNeed = (a: HomeNeed, b: HomeNeed) =>
+  needRank[a.kind] - needRank[b.kind] ||
+  (a.kind === "ask" && b.kind === "ask" ? b.item.createdAt - a.item.createdAt || (a.id < b.id ? 1 : -1) : 0)
+
+export interface NeedSources {
+  inbox?: readonly InboxItem[]
+  device?: Pick<Device, "work" | "offSince" | "gaveUp" | "state">
+  server?: ServerView
+  backups?: Pick<BackupStatus, "keys" | "keyBroken">
+  /** The key the owner says is saved; nothing while that is not known yet. */
+  savedKey?: string
+}
+
+/** Everything that waits for the owner, each thing once. A sign-in and its copy in the Inbox are one. */
+export function needsOf({ inbox, device, server, backups, savedKey }: NeedSources): HomeNeed[] {
+  const out: HomeNeed[] = []
+  if (device && !device.work && (device.offSince || device.gaveUp))
+    out.push({ id: "phone", kind: "phone", gaveUp: device.gaveUp === true, restart: device.state === "failed" })
+  const seen = new Set<string>()
+  for (const item of inbox ?? []) {
+    const same = item.signIn || item.id
+    if (!item.needsYou || seen.has(same)) continue
+    seen.add(same)
+    out.push({ id: item.id, kind: "ask", item })
+  }
+  if (server?.diskWarn) out.push({ id: "space", kind: "space", percent: server.diskPercent, free: gbLeft(server.disk) })
+  const key = backups?.keys.find((k) => k.current)
+  if (backups?.keyBroken) out.push({ id: "key", kind: "key", key: "", broken: true })
+  else if (key?.onServer && savedKey !== undefined && savedKey !== key.id)
+    out.push({ id: "key", kind: "key", key: key.id, broken: false })
+  return out.toSorted(byNeed)
+}
+
+function gbLeft(disk: ServerView["disk"]): number {
+  return Math.max(0, Math.round((disk.total - disk.used) * 10) / 10)
+}
+
+/** What the owner answered on this page. It stays in its place until the page is left or the same thing comes back. */
+export interface Answered {
+  need: HomeNeed
+  done: string
+  /** The server no longer counts it */
+  gone: boolean
+}
+
+export type Answers = readonly Answered[]
+
+export function answersAfter(answers: Answers, needs: readonly HomeNeed[]): Answers {
+  const now = new Set(needs.map((n) => n.id))
+  const next = answers.flatMap((a): Answered[] => {
+    if (now.has(a.need.id)) return a.gone ? [] : [a]
+    return [a.gone ? a : { ...a, gone: true }]
+  })
+  return next.length === answers.length && next.every((a, i) => a === answers[i]) ? answers : next
+}
+
+export interface NeedRows {
+  rows: { need: HomeNeed; done?: string }[]
+  /** How many still wait, those that are not shown too */
+  waiting: number
+  more: number
+}
+
+const MAX_ASKS = 5
+
+/** The rows of Home: the newest requests of the Inbox, and every one the owner opened or answered here. */
+export function needRows(
+  needs: readonly HomeNeed[],
+  answers: Answers,
+  /** Requests the Inbox has beyond the page that was read */
+  beyond: number,
+  opened: ReadonlySet<string>,
+): NeedRows {
+  const done = new Map(answers.map((a) => [a.need.id, a.done]))
+  const open = needs.filter((n) => !done.has(n.id))
+  const asks = open.filter((n) => n.kind === "ask")
+  const shown = new Set(asks.filter((n, i) => i < MAX_ASKS || opened.has(n.id)).map((n) => n.id))
+  const rows = [
+    ...open.filter((n) => n.kind !== "ask" || shown.has(n.id)).map((need) => ({ need })),
+    ...answers.map(({ need, done: text }) => ({ need, done: text })),
+  ].toSorted((a, b) => byNeed(a.need, b.need))
+  const unread = asks.length + Math.max(0, beyond)
+  return { rows, waiting: open.length - asks.length + unread, more: unread - shown.size }
+}
+
+/** Whether the row says all there is to an approval, so that it can be allowed without opening it. */
+export function plainApproval(i: InboxItem): boolean {
+  return (
+    i.kind === "approval" &&
+    !i.body.trim() &&
+    !i.details &&
+    !i.payment &&
+    !i.limit &&
+    !i.fields?.length &&
+    !i.fromVisitors
+  )
+}
+
+/** How a request ended, or nothing while it still waits. */
+export function outcomeOf(i: InboxItem): string | undefined {
+  switch (i.status) {
+    case "allowed":
+      return t(i.answer === "allow-always" ? "inbox.approval.allowedAlways" : "inbox.approval.allowedOnce")
+    case "denied":
+      return t("inbox.approval.denied")
+    case "expired":
+      return t("inbox.approval.expired")
+    case "answered":
+      return i.kind === "question" && i.answer && !i.fields?.length
+        ? t("home.needs.chosen", { answer: optionLabel(i.answer) })
+        : t("home.needs.answered")
+    default:
+      return undefined
+  }
+}
+
+const FLAT: Record<HomeWidget["accent"], WidgetColor> = { ...widgetAccentColors, neutral: "slate" }
+
+/** The one colour of a card on Home. */
+export function flatColor(accent: HomeWidget["accent"]): WidgetColor {
+  return FLAT[accent]
 }

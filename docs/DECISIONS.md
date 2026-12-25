@@ -3489,3 +3489,18 @@ The owner chose this in the redesign of 2026-12-23; the details here were decide
 - **`/tasks`** shows what waits for a free place, the scheduled tasks, and one list of chats and runs, newest first. A chat stands at its last change, a run at the time it was queued. `/tasks/<id>` opens a task, or a run when the id starts with `run_`. A run of a task that is a prompt is a chat and opens as one.
 - **`tasks-recent`** joins the two lists in the server (`internal/recent`), since two lists read in parts by the panel would come in the wrong order. It needs `tasks.read`, and shows a token the chats only with `agent.read` and the runs it started only with `skills.read`; whether a chat waits for the owner only with `inbox.read`. Everyday tokens are refused, as for the lists it joins.
 - **Not verified**: the panel in a browser.
+
+## 325. Home: a task, what needs the owner, and the widgets (2026-12-25, amends 140, 321)
+
+The owner chose the redesign on 2026-12-23; the details here were decided by the agent and may be revisited.
+
+- **Home starts tasks.** Its composer creates the chat and opens `/agent/<id>`; `/agent/new` is gone.
+- **`/?prompt=` fills in the task and never starts it.** Anyone may write such a link, so marks that hide text or turn it around are taken out and long gaps are closed before the owner reads it. What was typed before stays above it.
+- **A file added to a task goes to the phone**, into Download under a name that is free, and the task names it in plain sight. Chats hold no files of their own. An agent has no tool that hands it the content of such a file: it opens the file in an app, or picks it where an app asks for one. Without a running phone nothing can be added. Rejected: files kept with a chat, which is a feature of its own.
+- **Everything that waits stands in one list, each thing once**: the phone that is off, requests of the Inbox, low space, the backup key. A sign-in and its copy in the Inbox are one row. The newest five requests are shown; the rest are counted and are in the Inbox. An answered row says how it ended and stays until the page is left. While a part of the list did not load, Home does not say that nothing waits.
+- **"Allow once" stands in the row only when the row shows all there is to the request.** With a text, details, a payment, a limit, fields or a visitor behind it, the request is opened in its place first. "Deny" always stands there.
+- **`backups.savedKey` holds the id of the key the owner saved**, not a yes: a new key brings the reminder back. A key that is not on the server needs none. Only the owner's session may write it, so no migration was needed.
+- **Today and this server are widgets of a new kind, `panel`**, which the panel fills itself. The server sends only their place, size and colour, and sends them to the owner's session alone: a token with `widgets.read` would otherwise get the calendar and the state of the server without the scopes for them.
+- **Cards are flat, in the one colour of their accent**, so the choice of a tone left the widget menu. Stored tones stay in the layout.
+- **Low space** is the rule Home had: 75 % of the disk.
+- **Not verified**: the panel in a browser, and an upload to a real phone.
