@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/agentpolicy"
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/publicpage"
 	"github.com/popcan-app/popcan/internal/publish"
@@ -33,6 +34,7 @@ func (a *App) wireReach() {
 	a.published = publish.New(publish.Deps{
 		Q: a.Store.Q, Store: a.Store, Pages: publicpage.New(publicpage.Options{Q: a.Store.Q}),
 		Origin: func(ctx context.Context) string { return strings.TrimSuffix(a.pagesOrigin(ctx), "/") }, Now: time.Now,
+		Sends:    func(ctx context.Context) bool { return a.agentPolicy(ctx).Decide(agentpolicy.Send) == agentpolicy.Go },
 		Bookings: bookingPages{a},
 	})
 	publish.Register(a.API, a.published)

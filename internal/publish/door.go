@@ -19,6 +19,9 @@ import (
 // policy leaves a page the freedom of an ordinary website: it lives under a host of its own, where nobody is signed in.
 const policy = "base-uri 'none'; object-src 'none'; frame-ancestors 'none'"
 
+// cannotSend stands above a preview, never in a published page.
+const cannotSend = `Preview: this page sends mail or SMS, and your answers let nothing out without asking you. Visitors cannot wait for that, so these calls will fail. To let them through, choose "Up to a daily limit" for "Send mail and SMS" in "What agents may do".`
+
 // Handler answers visitors. It reads no cookie and no header with a key, and a body only for a call of a server function
 // (call) or to cancel a booking. Everything it does not serve is the same 404, whether it never was there, ended or was withdrawn.
 func (s *Service) Handler() http.Handler {
@@ -65,7 +68,7 @@ func (s *Service) serve(w http.ResponseWriter, r *http.Request) bool {
 		w.WriteHeader(http.StatusFound)
 		return true
 	case rest == "":
-		if !s.document(w, r, p) {
+		if !s.document(w, r, p, draft) {
 			return false
 		}
 		if draft && r.Method == http.MethodGet {
@@ -103,8 +106,12 @@ func open(w http.ResponseWriter, kind string) {
 	h.Set("X-Robots-Tag", "noindex, nofollow")
 }
 
-func (s *Service) document(w http.ResponseWriter, r *http.Request, p publicpage.Page) bool {
-	text, err := p.Document()
+func (s *Service) document(w http.ResponseWriter, r *http.Request, p publicpage.Page, draft bool) bool {
+	note := ""
+	if draft && s.cannotSend(r.Context(), p.Functions) {
+		note = cannotSend
+	}
+	text, err := p.Document(note)
 	if err != nil {
 		return false
 	}

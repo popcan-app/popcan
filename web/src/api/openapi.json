@@ -17272,6 +17272,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "cannotSend": {
+            "description": "The version in the workspace sends mail or SMS, and the owner's answers let nothing out without asking. A visitor's call cannot wait for that, so each such call fails",
+            "type": "boolean"
+          },
           "changed": {
             "description": "The workspace holds another version than visitors get",
             "type": "boolean"
@@ -17352,6 +17356,7 @@
           "newMutates",
           "previewed",
           "changed",
+          "cannotSend",
           "links"
         ],
         "type": "object"

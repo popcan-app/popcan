@@ -100,7 +100,7 @@ func (g sendGate) Pass(ctx context.Context, m sendlimits.Message) (sendlimits.Pa
 		}
 		if p.Grant == "" || !g.a.Surfaces.Inbox.Granted(ctx, p.Grant) {
 			if byVisitor(ctx) {
-				return p, asks.ErrFull
+				return p, skills.ErrCommVisitor
 			}
 			p.Ask = true
 			if !waits {
@@ -114,7 +114,7 @@ func (g sendGate) Pass(ctx context.Context, m sendlimits.Message) (sendlimits.Pa
 		return p, err
 	}
 	if byVisitor(ctx) {
-		return sendlimits.Pass{Task: p.Task}, asks.ErrFull
+		return sendlimits.Pass{Task: p.Task}, skills.ErrCommLimit
 	}
 	if !waits {
 		return p, nil

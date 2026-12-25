@@ -4648,6 +4648,8 @@ export type SharedLinkInput = {
 
 export type SharedPage = {
   built: number
+  /** The version in the workspace sends mail or SMS, and the owner's answers let nothing out without asking. A visitor's call cannot wait for that, so each such call fails */
+  cannotSend: boolean
   /** The workspace holds another version than visitors get */
   changed: boolean
   description?: string

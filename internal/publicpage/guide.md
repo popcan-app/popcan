@@ -1,6 +1,6 @@
 # Pages for visitors
 
-A page is one file, `public/<name>/index.tsx`. Popcan cuts it in two: what the component uses goes to every visitor, what `server()` uses stays on the server. The types are in `.popcan/public.d.ts`. Save the file with `workspace_edit`; the owner looks at the preview and publishes it, each version anew. You cannot publish it.
+A page is one file, `public/<name>/index.tsx`. Popcan cuts it in two: what the component uses goes to every visitor, what `server()` uses stays on the server. The types are in `.popcan/public.d.ts`. Save the file with `workspace_edit`; the owner looks at the preview and publishes it, each version anew. You cannot publish it. Deleting or renaming the file of a published page takes it offline and ends its links for good, so that goes by the owner's answer about deleting.
 
 ## The file
 
@@ -26,6 +26,8 @@ Name it in `needs`, or the call fails.
 | `notify`                         | `notify.send(title, body)`, a notice for the owner             | 20 a day, later ones are dropped  |
 
 There is nothing else: no phone, no Stash, no codes, no reading of mail or SMS, no other skills. A call ends after 20 seconds. Set `mutates: true` on a function that changes the database or `kv`: the owner is told, and without it the write fails. One that sends counts as such by itself.
+
+Mail and SMS leave only while the owner's answer to "Send mail and SMS" in "What agents may do" is "Up to a daily limit". It starts as "Always asks", and a visitor's call cannot wait for the owner, so every call that sends then fails with `failed`. When you write a page that sends, tell the owner to change that answer. Where a notice is enough, use `notify`: it needs no answer. A function that does both should call `notify.send` first, so that the owner learns of the visitor either way.
 
 Strangers call these functions, with any input the schema allows and as often as the limits allow:
 

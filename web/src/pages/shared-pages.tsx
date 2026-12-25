@@ -133,6 +133,23 @@ function LinkFields({
   )
 }
 
+/** Said before publishing, because a visitor only sees that the call failed. */
+export function CannotSend({ page }: { page: SharedPage }) {
+  if (!page.cannotSend) return null
+  return (
+    <Callout
+      tone="warn"
+      actions={
+        <Button size="sm" onClick={() => navigate("/agent?tab=settings")}>
+          {t("pages.shared.toAgents")}
+        </Button>
+      }
+    >
+      {t("pages.shared.cannotSend")}
+    </Callout>
+  )
+}
+
 /** The one warning before a page is published. It is made from the page's own code and not from what its author says. */
 export function PublishWarning({ page }: { page: SharedPage }) {
   const functions = page.functions.map((f) => f.name)
@@ -245,6 +262,7 @@ function ShareForm({
   return (
     <form className="grid min-w-0 gap-3" onSubmit={submit}>
       {publish && !page.previewed && <LookFirst page={page} onLooked={onStale} />}
+      {publish && <CannotSend page={page} />}
       {publish && <PublishWarning page={page} />}
       {withLink && (
         <LinkFields
@@ -366,6 +384,7 @@ export function SharedPageCard({
       {page.changed && page.published && (
         <p className="text-xs text-warn">{t("pages.shared.changed", { time: dateTime(page.published) })}</p>
       )}
+      <CannotSend page={page} />
       {noTimes && (
         <Callout
           tone="warn"

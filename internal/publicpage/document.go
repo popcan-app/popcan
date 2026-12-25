@@ -14,7 +14,8 @@ var document = template.Must(template.New("page").Parse(`<!doctype html>
 {{with .Description}}<meta name="description" content="{{.}}">
 {{end}}<script type="module" src="{{.Script}}"></script>
 </head>
-<body><div id="root"></div></body>
+<body>{{with .Note}}<p role="note">{{.}}</p>
+{{end}}<div id="root"></div></body>
 </html>
 `))
 
@@ -22,8 +23,9 @@ var document = template.Must(template.New("page").Parse(`<!doctype html>
 func (p Page) Script() string { return "page-" + p.Version + ".js" }
 
 // Document is the HTML around a page. It only names the script: code written into HTML could end its element early.
-func (p Page) Document() (string, error) {
+// note is Popcan's own word above the page, for a preview.
+func (p Page) Document(note string) (string, error) {
 	var b strings.Builder
-	err := document.Execute(&b, map[string]string{"Title": p.Title, "Description": p.Description, "Script": p.Script()})
+	err := document.Execute(&b, map[string]string{"Title": p.Title, "Description": p.Description, "Script": p.Script(), "Note": note})
 	return b.String(), err
 }

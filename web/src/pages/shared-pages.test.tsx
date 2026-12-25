@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { renderToStaticMarkup } from "react-dom/server"
 import type { PhoneCalendars, SharedPage } from "../api/api.gen"
 import { ApiError } from "../api/request"
-import { LookFirst, onReturn, PublishWarning, SharedPageCard } from "./shared-pages"
+import { CannotSend, LookFirst, onReturn, PublishWarning, SharedPageCard } from "./shared-pages"
 import {
   failedAs,
   goodPath,
@@ -26,6 +26,7 @@ const page: SharedPage = {
   newMutates: [],
   previewed: true,
   changed: false,
+  cannotSend: false,
   links: [],
 }
 
@@ -95,13 +96,20 @@ test("publishing starts with a look at the preview", () => {
   expect(drawn).not.toContain("do not run in the preview")
 })
 
+test("a page that cannot send says so on its card and before it is published", () => {
+  const words = "each such call fails"
+  expect(draw(page)).not.toContain(words)
+  expect(draw({ ...page, cannotSend: true })).toContain(words)
+  expect(renderToStaticMarkup(<CannotSend page={{ ...page, cannotSend: true }} />)).toContain("Up to a daily limit")
+})
+
 test("the list is read again once when the owner comes back from the preview", () => {
-  const page = new EventTarget()
+  const target = new EventTarget()
   let reads = 0
-  onReturn(() => reads++, page)
+  onReturn(() => reads++, target)
   expect(reads).toBe(0)
-  page.dispatchEvent(new Event("focus"))
-  page.dispatchEvent(new Event("focus"))
+  target.dispatchEvent(new Event("focus"))
+  target.dispatchEvent(new Event("focus"))
   expect(reads).toBe(1)
 })
 

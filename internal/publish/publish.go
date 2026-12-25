@@ -90,6 +90,7 @@ type SharedPage struct {
 	NewMutates  []string         `json:"newMutates" doc:"Functions of the version in the workspace that change data or send, and did not in the published one"`
 	Previewed   bool             `json:"previewed" doc:"The owner opened the preview of this version, so it can be published"`
 	Changed     bool             `json:"changed" doc:"The workspace holds another version than visitors get"`
+	CannotSend  bool             `json:"cannotSend" doc:"The version in the workspace sends mail or SMS, and the owner's answers let nothing out without asking. A visitor's call cannot wait for that, so each such call fails"`
 	Links       []SharedLink     `json:"links"`
 }
 
@@ -124,6 +125,8 @@ type Deps struct {
 	// Origin is the address of published pages, empty until the owner sets it.
 	Origin func(ctx context.Context) string
 	Now    func() time.Time
+	// Sends says whether mail and SMS of agents go out without asking the owner.
+	Sends func(ctx context.Context) bool
 	// Bookings may be nil.
 	Bookings Bookings
 }
@@ -192,6 +195,7 @@ func (s *Service) List(ctx context.Context) (SharedPages, error) {
 			may := skills.PageRights(f, now.Hosts)
 			p.Functions = append(p.Functions, SharedFunction{Name: f.Name, Needs: may.Needs, Hosts: may.Hosts, Mutates: may.Mutates, Sends: onlySends(f)})
 		}
+		p.CannotSend = s.cannotSend(ctx, now.Functions)
 		if p.Changed {
 			p.NewNeeds, p.NewHosts = more(allRights(public.Functions, public.Hosts), allRights(now.Functions, now.Hosts))
 			p.NewMutates = newMutates(public.Functions, now.Functions)
@@ -199,6 +203,11 @@ func (s *Service) List(ctx context.Context) (SharedPages, error) {
 		out.Pages = append(out.Pages, p)
 	}
 	return out, nil
+}
+
+// cannotSend says that a page has functions that send and the owner's answers stop every message of theirs.
+func (s *Service) cannotSend(ctx context.Context, fns []scripthost.FnSpec) bool {
+	return s.d.Sends != nil && slices.ContainsFunc(fns, sends) && !s.d.Sends(ctx)
 }
 
 func (s *Service) linkOf(r db.PageLink, origin string) SharedLink {

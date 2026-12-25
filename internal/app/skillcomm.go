@@ -78,6 +78,14 @@ func smsErr(err error) error {
 	return err
 }
 
+// forVisitor names the answer that keeps a page from sending, where a skill only learns that it may not.
+func forVisitor(ctx context.Context, err error) error {
+	if errors.Is(err, skills.ErrCommDenied) && byVisitor(ctx) {
+		return skills.ErrCommVisitor
+	}
+	return err
+}
+
 // sending marks a message of a run that was agreed to as a whole.
 func sending(ctx context.Context) context.Context {
 	if skills.Agreed(ctx) {
@@ -142,7 +150,7 @@ func (s skillMail) send(ctx context.Context, c skills.CommCaller, in mail.MailSe
 	}
 	r, err := s.m.RequestSend(sending(ctx), in)
 	if err != nil {
-		return skills.SendResult{}, mailErr(err)
+		return skills.SendResult{}, forVisitor(ctx, mailErr(err))
 	}
 	switch r.Status {
 	case mail.OutboxPending:
@@ -261,7 +269,7 @@ func (s skillSMS) Send(ctx context.Context, c skills.CommCaller, from, to, text 
 	}
 	r, err := s.n.Send(sending(ctx), viewer(c), numbers.SmsSendInput{Line: line, To: to, Text: text})
 	if err != nil {
-		return skills.SendResult{}, smsErr(err)
+		return skills.SendResult{}, forVisitor(ctx, smsErr(err))
 	}
 	switch r.Status {
 	case numbers.StatusPending:

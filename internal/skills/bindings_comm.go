@@ -22,6 +22,7 @@ var (
 	ErrCommLimit       = errors.New("skills: a sending limit is reached")
 	ErrCommFailed      = errors.New("skills: the message was not sent")
 	ErrCommUnsure      = errors.New("skills: the message, or a part of it, may have been sent; do not send it again")
+	ErrCommVisitor     = errors.New("skills: the message was not sent: a visitor's call cannot wait for the owner, so pages send only while the answer to \"Send mail and SMS\" in \"What agents may do\" is \"Up to a daily limit\"")
 	ErrCommUnavailable = errors.New("skills: not available on this server")
 )
 
@@ -161,7 +162,7 @@ func commErr(err error) error {
 	case errors.Is(err, ErrCommDenied):
 		return fmt.Errorf("%w: %s", scripthost.ErrCapability, ErrCommDenied.Error())
 	}
-	for _, k := range []error{ErrCommNotFound, ErrCommInvalid, ErrCommLimit, ErrCommFailed, ErrCommUnsure, ErrCommUnavailable} {
+	for _, k := range []error{ErrCommNotFound, ErrCommInvalid, ErrCommLimit, ErrCommVisitor, ErrCommFailed, ErrCommUnsure, ErrCommUnavailable} {
 		if errors.Is(err, k) {
 			return fmt.Errorf("%w: %s", scripthost.ErrScript, k.Error())
 		}

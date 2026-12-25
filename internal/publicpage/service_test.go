@@ -290,7 +290,7 @@ func TestAPageCarriesItsLicencesAndIsNeverWrittenIntoHTML(t *testing.T) {
 	if !strings.Contains(code, "alert(1)") {
 		t.Fatal("the text of the page is gone")
 	}
-	html, err := p.Document()
+	html, err := p.Document("")
 	if err != nil {
 		t.Fatal(err)
 	}

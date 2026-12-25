@@ -105,7 +105,7 @@ declare module "popcan/public" {
   }
   /** Small values of this page. Needs "kv". */
   export const kv: SDK["kv"]
-  /** Needs "mail.send". Over the page's limit the call fails and nobody is asked. */
+  /** Needs "mail.send". Over the page's limit, and while the owner wants to be asked before agents send, the call fails and nobody is asked. */
   export const mail: Pick<SDK["mail"], "send">
   /** Needs "sms.send", with the same limit apart. */
   export const sms: Pick<SDK["sms"], "send">

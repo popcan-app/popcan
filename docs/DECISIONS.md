@@ -3373,6 +3373,19 @@ Decided by the agent on the maintainer's approved plan; the maintainer may revis
 - **Uninstall takes the tunnel's helper, its fence and key and the speech server along**, and says that the tunnel stays at Cloudflare. It does not remove the tunnel there, which needs a token of the account that the installer does not have. A test compares the labels of all containers with what uninstall removes.
 - **Not verified**: Asterisk again after the change, a real Docker for uninstall, and the panel in a browser.
 
+## 315. What a shared page may do works from end to end, and what stops it is said (2026-12-25, amends 283, 290, 294, 301, 303)
+
+Decided by the agent on the maintainer's approved plan; the maintainer may revisit.
+
+- **One test goes the whole way**, from the file of a page through its build and publishing to a call, for every part the guide offers a server function. A new part of the guide gets a function in it.
+- **Taking a published page offline is deleting.** 290 stays: a page whose file is gone is withdrawn with its links. An agent's change that removes or renames the file now goes by the owner's answer about deleting: "never" refuses the change, "ask" puts it to the owner on a card, "yes" does it and leaves a card. Both cards name the page and say that it was public. An empty or broken file does not land, and visitors keep the published copy whatever is in the workspace.
+- **The answer is asked where a change lands**, not when a draft is edited: a draft changes nothing for visitors, and a page can be published after it was written.
+- **A page that cannot send says why.** 294 stays: a visitor's message never waits for the owner, so a page sends only with the answer "Up to a daily limit". This is said on the page's card, in the publish dialog, above the preview, in the run and in the guide. Publishing stays possible, since the answer may change later. Visitors still learn only `failed`. Rejected: sending within the page's own limit whatever the answer is, because the owner said that nothing leaves without them.
+- **A version counts as previewed once its preview was opened**, not when the address was made. It does not say who opened it: the address is secret, and only the owner's session gets one.
+- **A call that did not start does not count for the day**, for pages and services alike.
+- **Calendar files follow RFC 5545**: `DTSTAMP`, a `VTIMEZONE` for each zone they name, no end that is not later than the start, and the end of a series in the form of its start. The changes of the clock are written out for 20 years after the last start; rules for them would have to be guessed from the time zone data.
+- **Not verified**: the panel and the preview in a browser, the new agents image, and the files in other calendar programs.
+
 ## 316. Questions say what happens to what, and follow the owner's answers (2026-12-25, amends 139, 151, 303, 311)
 
 Decided by the agent on the maintainer's approved plan; the maintainer may revisit.
