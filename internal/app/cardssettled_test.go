@@ -1,12 +1,15 @@
 package app
 
 import (
+	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/inbox"
+	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/skills"
 )
 
@@ -183,5 +186,75 @@ func TestADeletedSkillTakesItsCardsAlong(t *testing.T) {
 	}
 	if closed := e.cards(inbox.StatusExpired); len(closed) != 1 || closed[0].Result == nil || closed[0].Result.Reason != "The skill was deleted." {
 		t.Fatalf("%+v", closed)
+	}
+}
+
+type slowCard struct {
+	skillNotices
+	late *bool
+	then func()
+}
+
+func (n slowCard) SelfApplied(ctx context.Context, a skills.SkillApply, diff []skills.FileDiff) {
+	if !*n.late {
+		*n.late = true
+		n.then()
+	}
+	n.skillNotices.SelfApplied(ctx, a, diff)
+}
+
+func TestOfTwoChangesAtOnceTheLaterKeepsItsCard(t *testing.T) {
+	t.Parallel()
+	e := newChangeEnv(t)
+	e.sk.SetNotices(slowCard{skillNotices{in: e.a.Surfaces.Inbox, loc: e.a.Settings.Location}, new(bool), func() {
+		e.write("shared/plan.ts", "export const plan = 2\n")
+	}})
+	e.write("shared/plan.ts", "export const plan = 1\n")
+	open := e.cards(inbox.StatusPending)
+	if len(open) != 1 || !strings.Contains(open[0].Details, "+export const plan = 2") {
+		t.Fatalf("%d cards are open: %+v", len(open), open)
+	}
+	if err := e.a.Surfaces.Inbox.Answer(t.Context(), open[0].ID, open[0].Nonce, answerRevert); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTheCardOfANewSkillOffersNoRevert(t *testing.T) {
+	t.Parallel()
+	e := newChangeEnv(t)
+	free := skills.Caller{Kind: "agent", ID: "builtin", Allow: func(string) bool { return true }}
+	body := "import { fn } from \"popcan\"\nexport const meta = { name: \"Greet\" }\nexport const hi = fn({ why: \"Hi\" }, () => 1)\n"
+	if _, _, err := e.sk.SaveDraft(t.Context(), free, "Helper", "greet", []skills.FileChange{{Path: "index.ts", Content: &body}}, false, "Greet"); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := e.sk.ApplyDraft(t.Context(), free, "Helper", "greet", ""); err != nil || !res.Applied {
+		t.Fatalf("%+v %v", res, err)
+	}
+	open := e.cards(inbox.StatusPending)
+	if len(open) != 1 || slices.Contains(open[0].Options, answerRevert) {
+		t.Fatalf("%+v", open)
+	}
+}
+
+func TestTheOwnersOwnEditClosesTheCardOfAnOlderChange(t *testing.T) {
+	t.Parallel()
+	e := newChangeEnv(t)
+	body := strings.Replace(textingSkill, `return "done"`, `return "sent"`, 1)
+	if _, _, err := e.sk.SaveDraft(t.Context(), e.agent, "Helper", "texts", []skills.FileChange{{Path: "index.ts", Content: &body}}, false, "Sent"); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := e.sk.ApplyDraft(t.Context(), e.agent, "Helper", "texts", ""); err != nil || !res.Applied {
+		t.Fatalf("%+v %v", res, err)
+	}
+	for _, c := range []struct {
+		text string
+		open int
+	}{{body, 1}, {textingSkill, 0}} {
+		if _, err := e.sk.Save(t.Context(), "texts", scripthost.Files{"index.ts": c.text}, "Edit", "Owner"); err != nil {
+			t.Fatal(err)
+		}
+		if open := e.cards(inbox.StatusPending); len(open) != c.open {
+			t.Fatalf("%d cards are open, not %d", len(open), c.open)
+		}
 	}
 }

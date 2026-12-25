@@ -29,4 +29,4 @@ DELETE FROM skill_applies WHERE id IN (SELECT id FROM skill_applies ORDER BY cre
 SELECT * FROM skill_applies WHERE slug = ? AND actor = ? AND kind = 'proposal' AND status = 'pending' ORDER BY created_at, id LIMIT 100;
 
 -- name: OpenSkillApplies :many
-SELECT * FROM skill_applies WHERE created_at > sqlc.arg(since) AND (kind = 'self' AND status = 'applied' OR kind = 'proposal' AND status = 'pending') ORDER BY created_at DESC LIMIT 500;
+SELECT * FROM skill_applies WHERE created_at > sqlc.arg(since) AND (kind = 'self' AND status = 'applied' OR kind = 'proposal' AND status = 'pending') ORDER BY rowid DESC LIMIT 500;

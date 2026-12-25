@@ -553,6 +553,7 @@ func (s *Service) changesOf(l Landing, scope string, mods []landedModule) applyC
 // name gives an apply the skill it is of, when it is of one, and the versions that stand for it.
 func (a *SkillApply) name(l Landing, scope string, mods []landedModule) {
 	a.FromTree, a.ToTree = l.From, l.Key
+	a.Adds = slices.ContainsFunc(mods, func(m landedModule) bool { return m.From == "" })
 	if scope != "" && len(mods) == 1 {
 		a.Slug, a.FromTree, a.ToTree = mods[0].Slug, mods[0].From, mods[0].To
 	}
@@ -591,10 +592,11 @@ func (s *Service) selfApply(ctx context.Context, a SkillApply, l Landing, scope 
 	}
 	_ = s.repo.LandedDraft(a.Actor, scope, l.Paths)
 	s.overtake(ctx, a, scope)
-	s.outdate(ctx, a.ID, l.Paths, slugsOf(mods))
+	s.outdate(ctx, nil, nil)
 	s.landed(ctx, a.by, a.by.Kind == "owner", l.Paths)
 	if s.notices != nil {
 		s.notices.SelfApplied(context.WithoutCancel(ctx), a, s.diffOf(a, l))
+		s.outdate(ctx, nil, nil)
 	}
 	return a.ID, nil
 }
@@ -722,8 +724,9 @@ func (s *Service) overtake(ctx context.Context, a SkillApply, scope string) {
 const cardLife = 8 * 24 * time.Hour
 
 // outdate closes the owner's cards about older changes of the same files or skills: Revert would undo the newer one, so it
-// is refused. The newest change has the card.
-func (s *Service) outdate(ctx context.Context, newest string, paths, slugs []string) {
+// is refused. The newest change has the card, whichever of two that land together comes here first. paths and slugs are
+// what a landing without a card of its own changed.
+func (s *Service) outdate(ctx context.Context, paths, slugs []string) {
 	if s.notices == nil {
 		return
 	}
@@ -737,9 +740,14 @@ func (s *Service) outdate(ctx context.Context, newest string, paths, slugs []str
 		return slices.ContainsFunc(a, func(x string) bool { return slices.Contains(b, x) })
 	}
 	for _, r := range rows {
-		if a := applyOf(r); a.ID != newest && a.Kind == ApplySelf && (shares(a.Paths, paths) || shares(a.Modules, slugs)) {
+		a := applyOf(r)
+		if a.Kind != ApplySelf {
+			continue
+		}
+		if shares(a.Paths, paths) || shares(a.Modules, slugs) {
 			s.notices.Settled(ctx, a.ID, "")
 		}
+		paths, slugs = append(paths, a.Paths...), append(slugs, a.Modules...)
 	}
 }
 
@@ -862,7 +870,7 @@ func (s *Service) Revert(ctx context.Context, id string) (Skill, error) {
 	if err != nil {
 		return Skill{}, err
 	}
-	s.outdate(ctx, id, ch.Paths, slugsIn(ch))
+	s.outdate(ctx, slices.Clone(ch.Paths), slugsIn(ch))
 	s.landed(ctx, Maker{}, false, ch.Paths)
 	return s.about(ctx, r)
 }
@@ -973,7 +981,7 @@ func (s *Service) TakeDraft(ctx context.Context, id string) (Skill, error) {
 	if err != nil {
 		return Skill{}, err
 	}
-	s.outdate(ctx, id, l.Paths, slugsIn(ch))
+	s.outdate(ctx, slices.Clone(l.Paths), slugsIn(ch))
 	s.landed(ctx, ch.By, true, l.Paths)
 	return s.about(ctx, r)
 }

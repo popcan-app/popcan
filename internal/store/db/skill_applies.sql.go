@@ -130,7 +130,7 @@ func (q *Queries) ListSkillApplies(ctx context.Context, arg ListSkillAppliesPara
 }
 
 const openSkillApplies = `-- name: OpenSkillApplies :many
-SELECT id, slug, actor, caller, kind, status, from_tree, to_tree, reasons, note, created_at, resolved_at, changes FROM skill_applies WHERE created_at > ?1 AND (kind = 'self' AND status = 'applied' OR kind = 'proposal' AND status = 'pending') ORDER BY created_at DESC LIMIT 500
+SELECT id, slug, actor, caller, kind, status, from_tree, to_tree, reasons, note, created_at, resolved_at, changes FROM skill_applies WHERE created_at > ?1 AND (kind = 'self' AND status = 'applied' OR kind = 'proposal' AND status = 'pending') ORDER BY rowid DESC LIMIT 500
 `
 
 func (q *Queries) OpenSkillApplies(ctx context.Context, since int64) ([]SkillApply, error) {

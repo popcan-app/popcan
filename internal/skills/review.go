@@ -319,6 +319,6 @@ func (s *Service) Reject(ctx context.Context, slug string, seen Shown, author st
 	if err != nil {
 		return Skill{}, err
 	}
-	s.outdate(ctx, "", paths, slugs)
+	s.outdate(ctx, slices.Clone(paths), slugs)
 	return s.Get(ctx, slug)
 }

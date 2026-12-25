@@ -495,7 +495,8 @@ func (s *Service) store(ctx context.Context, slug string, files scripthost.Files
 	if err := s.checkBinding(ctx, slug, meta, fns); err != nil {
 		return Skill{}, err
 	}
-	if _, err := s.q.GetSkill(ctx, slug); errors.Is(err, sql.ErrNoRows) {
+	old, err := s.q.GetSkill(ctx, slug)
+	if errors.Is(err, sql.ErrNoRows) {
 		if err := s.purge(ctx, slug); err != nil {
 			return Skill{}, err
 		}
@@ -511,6 +512,9 @@ func (s *Service) store(ctx context.Context, slug string, files scripthost.Files
 	}
 	if err := s.index(ctx, slug, tree, commit, meta, fns); err != nil {
 		return Skill{}, err
+	}
+	if tree != old.TreeHash {
+		s.outdate(ctx, nil, []string{slug})
 	}
 	return s.Get(ctx, slug)
 }

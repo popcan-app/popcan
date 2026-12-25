@@ -101,10 +101,14 @@ func (n skillNotices) SelfApplied(ctx context.Context, a skills.SkillApply, diff
 	if len(a.Offline) > 0 {
 		title, body = who+" took "+skills.PublicPages(a.Offline)+" offline", strings.TrimSpace(wentText+"\n\n"+body)
 	}
+	options := []string{answerKeep, answerRevert}
+	if a.Adds {
+		options = []string{answerKeep}
+	}
 	_, _ = n.in.Ask(ctx, inbox.QuestionRequest{
 		Asker: skillsAsker, Ref: a.ID, Sender: who, SenderKey: "agent:" + sender(a.Actor),
 		Title: title, Body: body, Details: patchText(diff),
-		Options: []string{answerKeep, answerRevert}, TTL: cardTTL, Skill: a.Slug, Facts: factsOfChange(a, ""),
+		Options: options, TTL: cardTTL, Skill: a.Slug, Facts: factsOfChange(a, ""),
 	})
 }
 

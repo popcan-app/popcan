@@ -93,6 +93,8 @@ type SkillApply struct {
 	// Replaces is the proposal whose card did not say so, and Published when the last of those pages was published after it.
 	Replaces  string `json:"-"`
 	Published int64  `json:"-"`
+	// Adds says that the change brings a new skill, which Revert does not take away.
+	Adds bool `json:"-"`
 
 	by Maker
 }
