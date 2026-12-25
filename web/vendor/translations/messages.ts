@@ -3314,6 +3314,8 @@ export type MessageKey =
   | "numbersp.thread.failedNote"
   | "numbersp.thread.label"
   | "numbersp.thread.partialNote"
+  | "numbersp.thread.refusedNote"
+  | "numbersp.thread.unsureNote"
   | "numbersp.usage.balance"
   | "numbersp.usage.cost"
   | "numbersp.usage.monthSpend"

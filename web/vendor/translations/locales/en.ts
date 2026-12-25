@@ -3299,6 +3299,8 @@ const messages: Messages = {
   "numbersp.thread.failedNote": "Not sent",
   "numbersp.thread.label": "Conversation",
   "numbersp.thread.partialNote": "Only part of this message was sent",
+  "numbersp.thread.refusedNote": "From a number you blocked",
+  "numbersp.thread.unsureNote": "It may have been sent. Check with the provider before you send it again.",
   "numbersp.usage.balance": "Service balance",
   "numbersp.usage.cost": "Recorded cost",
   "numbersp.usage.monthSpend": "Service spend this month",
