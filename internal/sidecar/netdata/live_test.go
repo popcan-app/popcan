@@ -353,6 +353,7 @@ func TestPerUIDAndTotalConnectionCaps(t *testing.T) {
 	for _, port := range []int{ports.TCP, ports.Mitm, ports.RouteDNS, ports.DNS} {
 		w.refused("connection over the app's cap", port)
 	}
+	eventually(t, "no flow for a refused connection", func() bool { return len(w.flows()) >= 2 })
 	if fl := w.flows(); len(fl) != 2 || fl[0].Reason != netplan.ReasonBusy || fl[0].Exit != routing.ExitBlock || fl[0].UID != uidFree {
 		t.Fatalf("%+v", fl)
 	}
