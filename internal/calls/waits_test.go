@@ -108,7 +108,7 @@ func TestAnUnheardAwaitedCallEnds(t *testing.T) {
 
 func TestAWaitThatDoesNotKnowRingsFirst(t *testing.T) {
 	t.Parallel()
-	e, tr, _, codes := waiting(t, WaitInput{Mode: "unknown"}, ForTask{Work: "w_1"})
+	e, tr, w, codes := waiting(t, WaitInput{Mode: "unknown"}, ForTask{Work: "w_1"})
 	e.svc.waitRing = 150 * time.Millisecond
 	gone := newOffer(tr.ID, caller("+15550199"), "x")
 	e.phone.in <- gone
@@ -120,6 +120,12 @@ func TestAWaitThatDoesNotKnowRingsFirst(t *testing.T) {
 	e.waitStatus(t, "missed")
 	waitFor(t, "the call to go", func() bool { return len(e.svc.calls()) == 0 })
 	e.clock.Add(1)
+	if err := e.svc.CloseWait(w.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.OpenWait(t.Context(), WaitInput{Line: tr.Line, Mode: "unknown"}, ForTask{Work: "w_1"}); err != nil {
+		t.Fatal(err)
+	}
 	stays := newOffer(tr.ID, caller("+15550198"), "x")
 	e.phone.in <- stays
 	<-stays.rang

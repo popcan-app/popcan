@@ -65,7 +65,7 @@ type Conversation struct {
 
 type ConversationRow struct {
 	Conversation
-	Event ConversationEvent `json:"event" doc:"The newest event, or the newest one that fits the filter and the search"`
+	Event ConversationEvent `json:"event" doc:"The newest event that is not from a blocked number, or the newest one that fits the filter and the search"`
 }
 
 type ConversationList struct {
@@ -472,7 +472,7 @@ func registerConversations(s *api.Server, svc *Service) {
 	api.Register(s, op("conversations-list", http.MethodGet, "/api/v1/conversations", "SMS and calls together, one row for each number on each line, newest first", "numbers.read"),
 		func(ctx context.Context, in *struct {
 			Line   string `query:"line" maxLength:"64"`
-			Filter string `query:"filter" enum:"all,unread,missed,voicemail,task,blocked" required:"false" doc:"Rows show the newest event that fits; a message or call that was blocked is in no other filter"`
+			Filter string `query:"filter" enum:"all,unread,missed,voicemail,task,blocked" required:"false" doc:"Rows show the newest event that fits; likely spam is in blocked and all, what a blocked number sent only in blocked"`
 			Q      string `query:"q" maxLength:"100" doc:"Text in names, numbers, messages and transcripts"`
 			Cursor string `query:"cursor" maxLength:"100"`
 			Limit  int    `query:"limit" minimum:"0" maximum:"200"`

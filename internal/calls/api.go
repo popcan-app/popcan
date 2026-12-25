@@ -109,6 +109,21 @@ func Register(s *api.Server, svc *Service, recent func(context.Context) error) {
 			}
 			return &struct{ Body CallBack }{Body: b}, nil
 		})
+	api.Register(s, op("calls-number-check", http.MethodGet, "/api/v1/calls/number", "Whether a typed number can be called from a line, and whether that may cost extra", "numbers.write"),
+		func(ctx context.Context, in *struct {
+			Line string `query:"line" required:"true" maxLength:"64"`
+			To   string `query:"to" required:"true" maxLength:"64"`
+		},
+		) (*struct{ Body NumberCheck }, error) {
+			if err := ownerOnly(ctx); err != nil {
+				return nil, err
+			}
+			c, err := svc.CheckNumber(ctx, in.Line, in.To)
+			if err != nil {
+				return nil, apiErr(err)
+			}
+			return &struct{ Body NumberCheck }{Body: c}, nil
+		})
 	api.Register(s, op("calls-delete", http.MethodDelete, "/api/v1/calls/{id}", "Delete a call and its audio", "numbers.write"),
 		func(ctx context.Context, in *idIn) (*struct{}, error) {
 			if err := ownerOnly(ctx); err != nil {

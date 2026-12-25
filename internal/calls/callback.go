@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"time"
 
+	wire "github.com/popcan-app/contracts/calls"
+
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -74,4 +76,23 @@ func (s *Service) toDial(typed string, line db.TelLine) checkedNumber {
 		return checkedNumber{to: b.name}
 	}
 	return checkNumber(typed, line.Number)
+}
+
+// NumberCheck says whether a typed number can be called and what has to be asked first.
+type NumberCheck struct {
+	Problem string `json:"problem,omitempty" enum:"emergency,invalid" doc:"Why it cannot be called from this line"`
+	Cost    string `json:"cost,omitempty" enum:"premium,shared,satellite,short" doc:"Why the call may cost extra; Popcan asks before it dials"`
+}
+
+// CheckNumber looks at a number the way a call to it will be looked at.
+func (s *Service) CheckNumber(ctx context.Context, line, typed string) (NumberCheck, error) {
+	l, _, err := s.lineTrunk(ctx, line)
+	if err != nil {
+		return NumberCheck{}, err
+	}
+	n := checkNumber(typed, l.Number)
+	if n.code == wire.CodeConfirm {
+		return NumberCheck{Cost: string(n.reason)}, nil
+	}
+	return NumberCheck{Problem: string(n.code)}, nil
 }

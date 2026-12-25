@@ -428,11 +428,11 @@ const conversationRecent = `-- name: ConversationRecent :many
 WITH last AS (
   SELECT t.line_id, t.peer, (
     SELECT printf('%012d%012d', m.at, m.seq) || m.id FROM tel_messages m
-    WHERE m.thread_id = t.id AND m.blocked_reason = '' ORDER BY m.at DESC, m.seq DESC LIMIT 1) AS place
+    WHERE m.thread_id = t.id AND m.blocked_reason != 'blocked' ORDER BY m.at DESC, m.seq DESC LIMIT 1) AS place
   FROM tel_threads t WHERE CAST(?3 AS TEXT) = '' OR t.line_id = ?3
   UNION ALL
   SELECT c.line_id, c.peer, MAX(printf('%012d%012d', c.at, 0) || c.id) AS place
-  FROM tel_calls c WHERE c.blocked_reason = '' AND (?3 = '' OR c.line_id = ?3)
+  FROM tel_calls c WHERE c.blocked_reason != 'blocked' AND (?3 = '' OR c.line_id = ?3)
   GROUP BY c.line_id, c.peer
 )
 SELECT r.line_id, r.peer, CAST(r.place AS TEXT) AS place FROM (

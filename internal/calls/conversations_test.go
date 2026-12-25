@@ -90,8 +90,8 @@ func TestMessagesAndCallsAreOneList(t *testing.T) {
 		in   ConversationsInput
 		want string
 	}{
-		"all":                {ConversationsInput{}, "+15550142:tc_other:0 +15550142:tc_missed:2 +15550160:ts_3:1 anonymous:tc_vm:1"},
-		"a line":             {ConversationsInput{Line: a}, "+15550142:tc_missed:2 +15550160:ts_3:1 anonymous:tc_vm:1"},
+		"all":                {ConversationsInput{}, "+15550170:ts_4:0 +15550142:tc_other:0 +15550142:tc_missed:2 +15550160:ts_3:1 anonymous:tc_vm:1"},
+		"a line":             {ConversationsInput{Line: a}, "+15550170:ts_4:0 +15550142:tc_missed:2 +15550160:ts_3:1 anonymous:tc_vm:1"},
 		"unread":             {ConversationsInput{Filter: "unread"}, "+15550142:tc_missed:2 +15550160:ts_3:1 anonymous:tc_vm:1"},
 		"missed":             {ConversationsInput{Filter: "missed"}, "+15550142:tc_missed:2"},
 		"voicemail":          {ConversationsInput{Filter: "voicemail"}, "anonymous:tc_vm:1"},

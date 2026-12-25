@@ -4,11 +4,11 @@
 WITH last AS (
   SELECT t.line_id, t.peer, (
     SELECT printf('%012d%012d', m.at, m.seq) || m.id FROM tel_messages m
-    WHERE m.thread_id = t.id AND m.blocked_reason = '' ORDER BY m.at DESC, m.seq DESC LIMIT 1) AS place
+    WHERE m.thread_id = t.id AND m.blocked_reason != 'blocked' ORDER BY m.at DESC, m.seq DESC LIMIT 1) AS place
   FROM tel_threads t WHERE CAST(sqlc.arg(line) AS TEXT) = '' OR t.line_id = sqlc.arg(line)
   UNION ALL
   SELECT c.line_id, c.peer, MAX(printf('%012d%012d', c.at, 0) || c.id) AS place
-  FROM tel_calls c WHERE c.blocked_reason = '' AND (sqlc.arg(line) = '' OR c.line_id = sqlc.arg(line))
+  FROM tel_calls c WHERE c.blocked_reason != 'blocked' AND (sqlc.arg(line) = '' OR c.line_id = sqlc.arg(line))
   GROUP BY c.line_id, c.peer
 )
 SELECT r.line_id, r.peer, CAST(r.place AS TEXT) AS place FROM (

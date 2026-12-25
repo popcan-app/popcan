@@ -51,6 +51,9 @@ type WaitCall struct {
 	Seconds   int    `json:"seconds" doc:"How long an ended call lasted"`
 	Recorded  bool   `json:"recorded" doc:"Its sound can be played by the id of the call"`
 	Given     bool   `json:"given" doc:"The task got a code from this call"`
+
+	// brought means that the code came with this call, also when no task got it.
+	brought bool
 }
 
 type CallWait struct {
@@ -86,7 +89,9 @@ type openWait struct {
 	calls  []WaitCall
 	opened int64
 	given  int64
-	over   bool
+	// arrived means that the code came; from then on only whoever brought it belongs to the wait.
+	arrived bool
+	over    bool
 	// done means that the task of a wait that ran out is over.
 	done bool
 }
@@ -369,7 +374,7 @@ func (s *Service) GiveCode(ctx context.Context, id, call, typed string) error {
 		s.mu.Unlock()
 		return ErrNotFound
 	}
-	w.given = s.now().UnixMilli()
+	w.given, w.arrived = s.now().UnixMilli(), true
 	task, line, who := w.Task, w.Line, w.who
 	s.mu.Unlock()
 	s.waitCode(ctx, WaitCode{Work: task, App: who.App, Line: line, Ref: ids.New("heard_"), Code: code})
@@ -383,10 +388,20 @@ func (w *openWait) gave(call string, at time.Time) bool {
 	for i := range w.calls {
 		if w.calls[i].Call == call {
 			w.calls[i].Given, w.given = true, at.UnixMilli()
+			w.calls[i].brought, w.arrived = true, true
 			return true
 		}
 	}
 	return false
+}
+
+// brought notes that the code came with a call. The caller holds Service.mu.
+func (w *openWait) brought(call string) {
+	for i := range w.calls {
+		if w.calls[i].Call == call {
+			w.calls[i].brought, w.arrived = true, true
+		}
+	}
 }
 
 // keepTask notes in the call history which task got a code from a call.
@@ -417,6 +432,14 @@ func spokenCode(typed string) (string, bool) {
 	return code, true
 }
 
+// takes says whether a call from this number is for the wait.
+func (w *openWait) takes(peer string, contact bool) bool {
+	if w.From != "" {
+		return samePeer(w.From, peer)
+	}
+	return !contact && (!w.arrived || slices.ContainsFunc(w.calls, func(c WaitCall) bool { return c.brought && samePeer(c.Number, peer) }))
+}
+
 // waitOf is the open wait a call belongs to. A saved contact belongs to one only when it names the number, and a call
 // that fits two waits belongs to none.
 func (s *Service) waitOf(line, peer string, contact bool) (wire.Wait, bool) {
@@ -425,7 +448,7 @@ func (s *Service) waitOf(line, peer string, contact bool) (wire.Wait, bool) {
 	s.pruneWaits()
 	var found []wire.Wait
 	for _, w := range s.waits {
-		if w.Line == line && (w.From == "" && !contact || w.From != "" && samePeer(w.From, peer)) {
+		if w.Line == line && w.takes(peer, contact) {
 			found = append(found, w.Wait)
 		}
 	}
@@ -438,7 +461,8 @@ func (s *Service) waitOf(line, peer string, contact bool) (wire.Wait, bool) {
 // came notes a call at its wait, and gives the digits of its number to the task when the code may be in them.
 func (s *Service) came(ctx context.Context, w wire.Wait, c *liveCall, digits bool) {
 	code := strings.TrimPrefix(c.peer, "+")
-	gives := digits && isDigits(code) && w.Task != ""
+	brings := digits && isDigits(code)
+	gives := brings && w.Task != ""
 	var who ForTask
 	s.mu.Lock()
 	all := slices.Concat(s.waits, s.ranOut)
@@ -450,6 +474,8 @@ func (s *Service) came(ctx context.Context, w wire.Wait, c *liveCall, digits boo
 		}
 		if gives {
 			o.gave(c.id, s.now())
+		} else if brings {
+			o.brought(c.id)
 		}
 	}
 	s.mu.Unlock()
