@@ -54,6 +54,8 @@ type Device struct {
 	Work      *PhoneWork        `json:"work,omitempty" doc:"What Popcan does with the phone now; it goes on without the page"`
 	Away      *PhoneAway        `json:"away,omitempty" doc:"Only while the machine the phone is on cannot be asked or takes no orders. The phone itself goes on, and state is what was last known of it"`
 	Download  *PhoneDownload    `json:"download,omitempty" doc:"Only while the phone's Android is not here yet, or while a newer one is downloaded for an update"`
+	// Replacing is while the phone's sidecar makes room for a newer one: it takes no new connection, though the open one still lives.
+	Replacing bool `json:"-"`
 }
 
 type Options struct {
@@ -111,6 +113,7 @@ type Manager struct {
 	sidecars sync.Map
 	ops      sync.Map
 	revived  map[string]revival
+	swapping bool
 	checked  map[string]revival
 	finished revival
 	downs    []time.Time
@@ -319,7 +322,7 @@ func (m *Manager) view(r db.Device, d *devices.Device) Device {
 	if m.isLeaving() && out.State == devices.Stopped && out.Desired == desiredRunning {
 		out.State = devices.Starting
 	}
-	out.GaveUp, out.Work, out.Download = m.gaveUp, m.work, m.download
+	out.GaveUp, out.Work, out.Download, out.Replacing = m.gaveUp, m.work, m.download, m.swapping
 	if out.Download == nil {
 		out.Download = m.renewal
 	}

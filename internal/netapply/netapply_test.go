@@ -35,6 +35,7 @@ type fakeDevice struct {
 	features  []string
 	connected bool
 	starting  bool
+	replacing bool
 	events    chan deviceapi.Event
 }
 
@@ -49,7 +50,7 @@ func (f *fakeFleet) Get(context.Context) (fleet.Device, error) {
 	if f.dev == nil {
 		return fleet.Device{}, fleet.ErrNotRunning
 	}
-	return fleet.Device{ID: fleet.PhoneID, Connected: f.dev.connected, Ready: f.dev.connected && !f.dev.starting, Features: slices.Clone(f.dev.features)}, nil
+	return fleet.Device{ID: fleet.PhoneID, Connected: f.dev.connected, Ready: f.dev.connected && !f.dev.starting, Replacing: f.dev.replacing, Features: slices.Clone(f.dev.features)}, nil
 }
 
 func (f *fakeFleet) Do(_ context.Context, fn func(*deviceapi.Client) error) error {

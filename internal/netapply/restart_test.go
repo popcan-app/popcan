@@ -3,8 +3,10 @@ package netapply_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"log/slog"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -12,6 +14,7 @@ import (
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/deviceapi/deviceapitest"
 	"github.com/popcan-app/popcan/internal/netapply"
+	"github.com/popcan-app/popcan/internal/netplan"
 )
 
 func (f *fakeFleet) set(change func(*fakeDevice)) {
@@ -101,6 +104,70 @@ func TestAPhoneThatGoesAwayMeanwhileIsNoWarning(t *testing.T) {
 		return nil, &deviceapi.Error{Code: "internal"}
 	})
 	if err := netapply.New(e.o).Apply(t.Context()); err == nil || strings.Contains(log.String(), "not applied") {
+		t.Fatalf("%v %s", err, log.String())
+	}
+}
+
+type refusingSidecar struct {
+	*fakeSidecar
+	refuse *atomic.Bool
+}
+
+func (s refusingSidecar) NetState(ctx context.Context) (netplan.State, error) {
+	if s.refuse.Load() {
+		return netplan.State{}, errors.New("connection refused")
+	}
+	return s.fakeSidecar.NetState(ctx)
+}
+
+func TestASidecarThatIsBeingReplacedIsNoWarning(t *testing.T) {
+	for _, c := range []struct {
+		name             string
+		replacing, warns bool
+		back             bool
+	}{
+		{"it is replaced", true, false, true},
+		{"it does not come back", true, true, false},
+		{"it fails by itself", false, true, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				e := newEnv(t, allFeatures, []deviceapi.NetUID{tvApp}, kernel)
+				var log bytes.Buffer
+				refuse := &atomic.Bool{}
+				refuse.Store(true)
+				e.o.Now, e.o.Log = nil, slog.New(slog.NewTextHandler(&log, nil))
+				e.o.Sidecar = func(context.Context) (netplan.Client, error) { return refusingSidecar{e.sc, refuse}, nil }
+				e.fleet.set(func(d *fakeDevice) { d.replacing = c.replacing })
+				a := netapply.New(e.o)
+				ctx, cancel := context.WithCancel(context.Background())
+				done := make(chan struct{})
+				go func() { a.Run(ctx); close(done) }()
+				defer func() { cancel(); <-done; synctest.Wait() }()
+				time.Sleep(2 * time.Second)
+				e.fleet.set(func(d *fakeDevice) { d.replacing = false })
+				refuse.Store(!c.back)
+				time.Sleep(netapply.RetryMax + netapply.ScanEvery)
+				synctest.Wait()
+				st, err := a.Status(ctx)
+				if err != nil || (st.Error == "") != c.back {
+					t.Fatalf("%+v %v", st, err)
+				}
+				if warned := strings.Contains(log.String(), "network plan not applied"); warned != c.warns {
+					t.Fatalf("warned %v\n%s", warned, log.String())
+				}
+			})
+		})
+	}
+}
+
+func TestAnotherFailureWhileTheSidecarIsReplacedIsAWarning(t *testing.T) {
+	e := newEnv(t, allFeatures, []deviceapi.NetUID{tvApp}, kernel)
+	var log bytes.Buffer
+	e.o.Log = slog.New(slog.NewTextHandler(&log, nil))
+	e.fleet.set(func(d *fakeDevice) { d.replacing = true })
+	e.srv().Handle("net.uids", refused)
+	if err := netapply.New(e.o).Apply(t.Context()); err == nil || !strings.Contains(log.String(), "code=net.uids:internal") {
 		t.Fatalf("%v %s", err, log.String())
 	}
 }

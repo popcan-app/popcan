@@ -39,7 +39,9 @@ func (m *Manager) updateSidecar(ctx context.Context, id string, d devices.Device
 				return
 			}
 			defer mu.Unlock()
+			m.setSwapping(true)
 			changed, err = u.UpdateSidecar(ctx, id)
+			m.setSwapping(false)
 		}
 		if waits(m.told(err)) {
 			m.mu.Lock()
@@ -59,4 +61,10 @@ func (m *Manager) updateSidecar(ctx context.Context, id string, d devices.Device
 			m.refresh(ctx, id)
 		}
 	})
+}
+
+func (m *Manager) setSwapping(on bool) {
+	m.mu.Lock()
+	m.swapping = on
+	m.mu.Unlock()
 }

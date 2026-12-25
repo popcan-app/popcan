@@ -56,6 +56,10 @@ repeats after every config) is an apply error `listener:<part>`: the plan is app
 `exit-no-dns` warns that an enabled exit this device can use has no resolver it can reach: "Use the VPN's DNS" is off or
 the exit names no DNS server, and the owner's upstreams hold no `plain` or `dot` one.
 
+A failed apply is a warning in the log, except the first six tries while the phone starts, and a sidecar that cannot be
+reached while Popcan replaces it (`fleet.Device.Replacing`): it closes its listener before the phone's open connection
+ends, and the plan is applied again after the reconnect.
+
 Every sidecar call has a deadline (15 s, a block list 60 s; only the event stream has none) and so have the device calls
 of one apply (60 s).
 

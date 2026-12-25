@@ -43,7 +43,7 @@ func (a *Applier) Apply(ctx context.Context) error {
 	d := &a.d
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	skip, starting := true, false
+	skip, starting, replacing := true, false, false
 	up, err := func() (*uploads, error) {
 		select {
 		case a.sem <- struct{}{}:
@@ -64,7 +64,7 @@ func (a *Applier) Apply(ctx context.Context) error {
 				return nil, ErrNotConnected
 			}
 		}
-		skip, starting = false, !fd.Connected || !fd.Ready
+		skip, starting, replacing = false, !fd.Connected || !fd.Ready, fd.Replacing
 		return a.apply(ctx, features)
 	}()
 	if skip {
@@ -75,7 +75,7 @@ func (a *Applier) Apply(ctx context.Context) error {
 	}
 	if err != nil && !starting {
 		fd, ok := a.fleetDevice(ctx)
-		starting = !ok || !fd.Connected || !fd.Ready
+		starting = !ok || !fd.Connected || !fd.Ready || (replacing || fd.Replacing) && unreached(err)
 	}
 	d.dmu.Lock()
 	if err != nil {
@@ -89,11 +89,19 @@ func (a *Applier) Apply(ctx context.Context) error {
 	switch {
 	case err == nil:
 	case expected:
-		a.o.Log.Debug("network plan waits for the phone to start", "code", ErrorCode(err))
+		a.o.Log.Debug("network plan waits for the phone", "code", ErrorCode(err))
 	default:
 		a.o.Log.Warn("network plan not applied", "code", ErrorCode(err))
 	}
 	return err
+}
+
+func unreached(err error) bool {
+	switch ErrorCode(err) {
+	case "sidecar-state", "sidecar":
+		return true
+	}
+	return false
 }
 
 func (a *Applier) apply(ctx context.Context, features []string) (*uploads, error) {

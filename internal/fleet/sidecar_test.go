@@ -16,6 +16,7 @@ type sidecarProvider struct {
 	err     error
 	pulling chan struct{}
 	release chan struct{}
+	during  func()
 }
 
 func (p *sidecarProvider) PullSidecar(context.Context) error {
@@ -28,6 +29,9 @@ func (p *sidecarProvider) PullSidecar(context.Context) error {
 
 func (p *sidecarProvider) UpdateSidecar(_ context.Context, id string) (bool, error) {
 	p.calls = append(p.calls, id)
+	if p.during != nil {
+		p.during()
+	}
 	return p.err == nil, p.err
 }
 
@@ -109,4 +113,34 @@ func TestHangingSidecarPullDoesNotHoldTheDevice(t *testing.T) {
 	}
 	close(p.release)
 	m.reviving.Wait()
+}
+
+func TestThePhoneSaysThatItsSidecarIsReplaced(t *testing.T) {
+	ctx := t.Context()
+	st, err := store.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &testClock{t: time.Unix(1_700_000_000, 0)}
+	p := &sidecarProvider{Provider: fake.New(c.now)}
+	m := New(Options{Provider: p, Queries: st.Q, Now: c.now})
+	t.Cleanup(func() {
+		m.reviving.Wait()
+		_ = m.Close()
+		_ = p.Close()
+		_ = st.Close()
+	})
+	if err := m.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	during := false
+	p.during = func() {
+		d, err := m.Seen(ctx)
+		during = err == nil && d.Replacing
+	}
+	m.reconcile(ctx)
+	m.reviving.Wait()
+	if d, err := m.Seen(ctx); err != nil || d.Replacing || !during {
+		t.Fatalf("%v %v %+v", during, err, d)
+	}
 }
