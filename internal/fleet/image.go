@@ -37,7 +37,7 @@ func (m *Manager) UpdateImage(ctx context.Context, health time.Duration) (ImageU
 	m.owed.Store(0)
 	m.order(1)
 	out, err := m.updateImage(ctx, health)
-	if !m.ending.Load() {
+	if err == nil || errors.Is(err, ErrUpdateFailed) || !m.ending.Load() {
 		m.forgetOrder()
 	}
 	return out, err

@@ -70,6 +70,7 @@ func (m *Manager) revive(ctx context.Context, id string, d devices.Device) {
 			err = m.turnOn(ctx, row)
 		}
 		if err != nil && m.goingDown() {
+			m.uncount(id, r)
 			return
 		}
 		if err != nil {
@@ -84,9 +85,18 @@ func (m *Manager) revive(ctx context.Context, id string, d devices.Device) {
 // fresh forgets how often the phone stopped by itself, for a start or a stop that somebody asked for.
 func (m *Manager) fresh() {
 	m.mu.Lock()
-	m.downs, m.gaveUp = nil, false
+	m.downs, m.gaveUp, m.leaving = nil, false, time.Time{}
 	delete(m.revived, PhoneID)
 	m.mu.Unlock()
+}
+
+// uncount takes back a start that was refused because the phone still goes down, and leaves the phone to takeUp.
+func (m *Manager) uncount(id string, was revival) {
+	m.mu.Lock()
+	m.downs = m.downs[:max(len(m.downs)-1, 0)]
+	m.revived[id] = was
+	m.mu.Unlock()
+	m.resumed.Store(false)
 }
 
 // down says that a phone the owner wants on is off or half up, and that nobody is at work on it.

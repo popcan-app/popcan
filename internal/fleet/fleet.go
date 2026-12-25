@@ -453,6 +453,9 @@ func (m *Manager) start(ctx context.Context) error {
 	}
 	m.fresh()
 	if err := m.turnOn(ctx, r); err != nil {
+		if m.goingDown() {
+			return m.later(ctx)
+		}
 		return err
 	}
 	if err := m.setDesired(ctx, desiredRunning); err != nil {
@@ -633,6 +636,9 @@ const bootTime = 3 * time.Minute
 
 // rose notes when the phone began to run. The caller holds m.mu.
 func (m *Manager) rose(d devices.Device) {
+	if d.State == devices.Running {
+		m.leaving = time.Time{}
+	}
 	if d.State == devices.Running && m.cache[PhoneID].State != devices.Running {
 		m.up = m.now()
 	}

@@ -56,7 +56,10 @@ func (m *Manager) forgetOrder() {
 // goOn takes up the owner's update that the last server did not end, once the phone is as it should be.
 func (m *Manager) goOn(ctx context.Context) {
 	n := m.owed.Load()
-	if n == 0 || !m.resumed.Load() {
+	m.mu.Lock()
+	renewing := m.renewing
+	m.mu.Unlock()
+	if n == 0 || renewing || !m.resumed.Load() {
 		return
 	}
 	if r, err := m.row(ctx); err != nil || !m.idle(r) || !m.ordering.CompareAndSwap(false, true) {

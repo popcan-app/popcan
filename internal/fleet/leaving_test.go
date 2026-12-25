@@ -2,6 +2,7 @@ package fleet
 
 import (
 	"context"
+	"errors"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -72,4 +73,60 @@ func TestAPhoneThatStillGoesDownHasNoFault(t *testing.T) {
 	look(devices.Starting, "")
 	p.leaving.Store(false)
 	look(devices.Running, "")
+}
+
+func TestStartsRefusedWhileThePhoneGoesDownDoNotCount(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	m, fp, c := clocked(t)
+	if err := m.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	p := &leavingProvider{Provider: fp}
+	next := New(Options{Provider: p, Queries: m.q, Now: c.now})
+	defer next.Close()
+	next.takeUp(ctx)
+	for range reviveTries + 1 {
+		if err := fp.Stop(ctx, PhoneID); err != nil {
+			t.Fatal(err)
+		}
+		p.leaving.Store(true)
+		next.reconcile(ctx)
+		next.reviving.Wait()
+		if d, err := next.Get(ctx); err != nil || d.State != devices.Starting || d.GaveUp || len(next.downs) != 0 {
+			t.Fatalf("%+v %v, %d counted", d, err, len(next.downs))
+		}
+		p.leaving.Store(false)
+		next.takeUp(ctx)
+		if d, err := next.Get(ctx); err != nil || d.State != devices.Running {
+			t.Fatalf("%+v %v", d, err)
+		}
+		c.add(2 * leaveWait)
+	}
+}
+
+func TestTheOwnerStartsAPhoneThatStillGoesDown(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	m, fp, c := clocked(t)
+	if err := errors.Join(m.Start(ctx), m.Stop(ctx)); err != nil {
+		t.Fatal(err)
+	}
+	p := &leavingProvider{Provider: fp}
+	p.leaving.Store(true)
+	next := New(Options{Provider: p, Queries: m.q, Now: c.now})
+	defer next.Close()
+	next.takeUp(ctx)
+	if err := next.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	next.takeUp(ctx)
+	if d, err := next.Get(ctx); err != nil || d.Desired != desiredRunning || d.State != devices.Starting {
+		t.Fatalf("%+v %v", d, err)
+	}
+	p.leaving.Store(false)
+	next.takeUp(ctx)
+	if d, err := next.Get(ctx); err != nil || d.State != devices.Running {
+		t.Fatalf("%+v %v", d, err)
+	}
 }
