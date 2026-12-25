@@ -907,6 +907,11 @@ func (p *Provider) startContainer(ctx context.Context, e *engine, name string) e
 	if errors.Is(err, errNotMod) {
 		return nil
 	}
+	// Podman's words for a container whose stop is not over.
+	var ee *engineError
+	if errors.As(err, &ee) && strings.Contains(ee.message, "container state improper") {
+		return devices.ErrState
+	}
 	return err
 }
 

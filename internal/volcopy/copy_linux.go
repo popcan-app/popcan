@@ -135,7 +135,17 @@ func Copy(src, dst string, clean bool) (Stats, error) {
 			return stats, err
 		}
 	}
-	return stats, nil
+	return stats, flush(dst)
+}
+
+// flush brings the copy to the disk before anybody is told that it is whole.
+func flush(dir string) error {
+	f, err := os.Open(dir)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	return unix.Syncfs(int(f.Fd()))
 }
 
 func copyFile(src, dst string) (int64, error) {

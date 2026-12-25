@@ -201,6 +201,25 @@ func labelsOf(c *fakeContainer) []string {
 	return out
 }
 
+func TestAStartDuringTheStopSaysSo(t *testing.T) {
+	f, hs := startFake(t)
+	p := provider(hs.URL, nil)
+	ctx := t.Context()
+	if _, err := p.Create(ctx, devices.Spec{ID: "dstop", Name: "Stop", Kind: devices.Phone, SidecarToken: testToken}); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"popcan-dstop", "popcan-dstop-sidecar"} {
+		f.stopping = name
+		if err := p.Start(ctx, "dstop"); !errors.Is(err, devices.ErrState) {
+			t.Fatal(name, err)
+		}
+	}
+	f.stopping = ""
+	if err := p.Start(ctx, "dstop"); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestDMAHeapFallback(t *testing.T) {
 	f, hs := startFake(t)
 	f.failDMAHeap = true

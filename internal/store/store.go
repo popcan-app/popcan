@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
 	"slices"
 	"sync"
 
@@ -30,6 +31,20 @@ var (
 type Store struct {
 	DB *sql.DB
 	Q  *db.Queries
+
+	path string
+}
+
+// Flush brings everything committed so far to the disk. Without it the last seconds before a power cut may be missing.
+func (s *Store) Flush() error {
+	f, err := os.Open(s.path + "-wal")
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return errors.Join(f.Sync(), f.Close())
 }
 
 func Open(ctx context.Context, path string) (*Store, error) {
@@ -52,7 +67,7 @@ func Open(ctx context.Context, path string) (*Store, error) {
 		_ = sqldb.Close()
 		return nil, err
 	}
-	return &Store{DB: sqldb, Q: db.New(sqldb)}, nil
+	return &Store{DB: sqldb, Q: db.New(sqldb), path: path}, nil
 }
 
 type image interface {

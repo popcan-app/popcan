@@ -54,6 +54,7 @@ type fakeEngine struct {
 	failDMAHeap       bool
 	failDMAHeapCreate bool
 	failCreate        string
+	stopping          string
 	copyStatus        int
 	seq               int
 	requests          []string
@@ -492,6 +493,10 @@ func (f *fakeEngine) container(w http.ResponseWriter, r *http.Request, c *fakeCo
 	case "start":
 		if c.Status == "running" {
 			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		if f.stopping != "" && c.Name == f.stopping {
+			fail(w, 500, "container "+c.ID+" must be in Created or Stopped state to be started: container state improper")
 			return
 		}
 		if f.failDMAHeap && slices.ContainsFunc(c.Config.HostConfig.Devices, func(d deviceMapping) bool { return strings.Contains(d.PathOnHost, "dma_heap") }) {

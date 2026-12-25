@@ -6,4 +6,5 @@ Copies one directory tree into another as root would, for device snapshots: `pop
 - Never follows a symlink: files are opened with `O_NOFOLLOW`, created with `O_EXCL`, owners set with `lchown`.
 - `-clean` empties the destination first (restore). Source and destination must be distinct absolute directories, neither inside the other.
 - Extended attributes it may not set (`security.*` without `CAP_SYS_ADMIN`) are counted in `XattrErrors`, not fatal; the helper runs with `CHOWN`, `DAC_OVERRIDE`, `DAC_READ_SEARCH`, `FOWNER`, `FSETID`, `MKNOD` and `SETFCAP` only.
+- The copy is on the disk (`syncfs`) when the helper ends.
 - Linux only; other systems get `ErrUnsupported`. Tests of the copy run on Linux (CI, Lima).

@@ -287,3 +287,16 @@ func TestDeletedTextLeavesTheFile(t *testing.T) {
 		t.Fatal("the text of deleted messages can be read in the file")
 	}
 }
+
+func TestFlushTakesADatabaseWithAndWithoutALog(t *testing.T) {
+	t.Parallel()
+	for _, path := range []string{":memory:", emptyFile(t)} {
+		s, err := Open(t.Context(), path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := errors.Join(s.Flush(), s.Q.PutSetting(t.Context(), db.PutSettingParams{Key: "k", Value: "v", UpdatedAt: 1}), s.Flush(), s.Close()); err != nil {
+			t.Fatal(path, err)
+		}
+	}
+}
