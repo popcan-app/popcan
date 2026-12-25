@@ -31,13 +31,20 @@ func readOnly(dbFile string) (*sql.DB, error) {
 	return sql.Open("sqlite", "file:"+(&url.URL{Path: dbFile}).EscapedPath()+"?mode=ro&immutable=1")
 }
 
-func tooOld(ctx context.Context, dbFile string) bool {
+// fits says whether this server can go on with a database.
+func fits(ctx context.Context, dbFile string) error {
 	conn, err := readOnly(dbFile)
 	if err != nil {
-		return false
+		return ErrArchive
 	}
 	defer func() { _ = conn.Close() }()
-	return errors.Is(store.Readable(ctx, conn), store.ErrOlder)
+	switch {
+	case errors.Is(store.Readable(ctx, conn), store.ErrOlder):
+		return ErrOlder
+	case store.Newer(ctx, conn):
+		return ErrNewer
+	}
+	return nil
 }
 
 func ApplyPending(dataDir string) (string, error) { return applyPending(dataDir, os.Rename) }
@@ -112,13 +119,13 @@ func applyPending(dataDir string, rename func(from, to string) error) (string, e
 // putAside lets the server start with what it has when the staging can never take its place: nothing was moved yet.
 func putAside(dataDir, id string) error {
 	aside := filepath.Join(dataDir, dirAside)
-	if err := os.RemoveAll(aside); err != nil {
+	if err := errors.Join(os.RemoveAll(aside), noteApplied(dataDir, id, TroubleDamaged)); err != nil {
 		return err
 	}
 	if err := os.Rename(filepath.Join(dataDir, dirStaging), aside); err != nil {
 		return err
 	}
-	return errors.Join(syncPath(dataDir), noteApplied(dataDir, id, TroubleDamaged))
+	return syncPath(dataDir)
 }
 
 func applied(dataDir, id string) error { return noteApplied(dataDir, id, "") }

@@ -97,3 +97,22 @@ func TestResticRestoresHereAndOnAnotherServer(t *testing.T) {
 		t.Fatal(next.numbered())
 	}
 }
+
+func TestResticKeysOfALostAreaStayOutOfTheNewOne(t *testing.T) {
+	t.Parallel()
+	r := realRig(t)
+	r.firstReal()
+	if err := os.RemoveAll(r.area(places.Here).Reach.Folder); err != nil {
+		t.Fatal(err)
+	}
+	here, err := r.book.Get(places.Here)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := r.ask(t.Context(), here); err != nil || !got.Made {
+		t.Fatalf("%+v %v", got, err)
+	}
+	r.restart()
+	r.pumped()
+	r.firstReal()
+}

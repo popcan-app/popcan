@@ -34,6 +34,9 @@ func (p *Popcan) recall() {
 		p.noteLast(l)
 		return
 	}
+	if l.NeedsRestart && p.pendingID() == "" {
+		return
+	}
 	p.last = &l
 }
 
@@ -97,6 +100,10 @@ func (p *Popcan) Restore(ctx context.Context, id, place string) (OwnRestoring, e
 		return OwnRestoring{}, err
 	}
 	if err := p.able(ctx); err != nil {
+		p.end()
+		return OwnRestoring{}, err
+	}
+	if err := p.clearStaging(); err != nil {
 		p.end()
 		return OwnRestoring{}, err
 	}
@@ -218,8 +225,9 @@ func (p *Popcan) fetch(ctx context.Context, row *db.BackupArea, it db.BackupItem
 		return err
 	case m.ID != it.ID:
 		return ErrArchive
-	case tooOld(ctx, filepath.Join(dir, nameDB)):
-		return ErrOlder
+	}
+	if err := fits(ctx, filepath.Join(dir, nameDB)); err != nil {
+		return err
 	}
 	if apps := cleanApps(m.Apps); len(apps) > 0 {
 		b, _ := json.Marshal(apps)
@@ -306,6 +314,14 @@ func ownRowsOf(ctx context.Context, q *db.Queries) *ownRows {
 }
 
 func (o *ownRows) put(ctx context.Context, q *db.Queries) error {
+	restored, err := q.BackupItemsAll(ctx, maxRows)
+	if err != nil {
+		return err
+	}
+	pins := map[string]int64{}
+	for _, r := range restored {
+		pins[r.ID] = r.Pinned
+	}
 	if err := errors.Join(q.BackupItemsClear(ctx), q.BackupAreasClear(ctx)); err != nil {
 		return err
 	}
@@ -317,6 +333,9 @@ func (o *ownRows) put(ctx context.Context, q *db.Queries) error {
 			Unread: r.Unread, Parts: r.Parts, Contents: r.Contents, Error: r.Error,
 		}); err != nil {
 			return err
+		}
+		if was, ok := pins[r.ID]; ok && r.Pinned == pinnedFound {
+			r.Pinned = was
 		}
 		if r.Pinned != 0 {
 			if _, err := q.BackupItemPin(ctx, db.BackupItemPinParams{Pinned: r.Pinned, ID: r.ID}); err != nil {
@@ -338,8 +357,9 @@ func (o *ownRows) put(ctx context.Context, q *db.Queries) error {
 			return err
 		}
 	}
+	// A server without a plan of its own has just moved here and goes on with the one in the backup.
 	if o.Plan == nil {
-		return q.BackupPlanDelete(ctx, ThingPopcan)
+		return nil
 	}
 	return q.BackupPlanPut(ctx, db.BackupPlanPutParams(*o.Plan))
 }

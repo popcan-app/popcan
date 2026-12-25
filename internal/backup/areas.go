@@ -33,6 +33,10 @@ const (
 	itemFailed   = "failed"
 	itemDeleting = "deleting"
 
+	// pinnedFound keeps a backup this database did not know, from a move, a reset or a place that was added again: no
+	// rule thins it out before the owner has seen it.
+	pinnedFound = 2
+
 	tagID      = "popcan.id:"
 	tagWhy     = "popcan.why:"
 	tagFormat  = "popcan.format:3"
@@ -183,6 +187,9 @@ func (p *Popcan) note(ctx context.Context, row *db.BackupArea, err error) error 
 	}
 	t := TroubleOf(err)
 	if ctx.Err() != nil || passing(t) || errors.Is(err, engine.ErrNotFound) || errors.Is(err, places.ErrNotFound) || string(t) == row.Error {
+		return err
+	}
+	if row.Error == string(TroubleDamaged) && (t == TroubleAway || t == TroubleSlow) {
 		return err
 	}
 	row.Error, row.Since = string(t), p.s.now().UnixMilli()
@@ -340,11 +347,8 @@ func (p *Popcan) find(ctx context.Context) error {
 		}
 		all = append(all, row)
 	}
-	if err := p.forgetPlaces(ctx); err != nil {
-		return err
-	}
 	p.found = true
-	return nil
+	return p.forgetPlaces(ctx)
 }
 
 func backupOf(x engine.Snapshot) (id string, ok bool) {
@@ -413,6 +417,7 @@ func (p *Popcan) read(ctx context.Context, row *db.BackupArea, a engine.Area) er
 			}
 			continue
 		}
+		stranger := err != nil
 		found, err := p.itemOf(ctx, a, x, id)
 		if errors.Is(err, engine.ErrNotFound) || errors.Is(err, engine.ErrTooLarge) || errors.Is(err, ErrArchive) || errors.Is(err, ErrNewer) {
 			continue
@@ -421,7 +426,11 @@ func (p *Popcan) read(ctx context.Context, row *db.BackupArea, a engine.Area) er
 			return err
 		}
 		if err := p.tx(ctx, func(q *db.Queries) error {
-			return errors.Join(q.BackupItemPut(ctx, found), q.BackupSpotPut(ctx, db.BackupSpotPutParams(spot)))
+			if err := errors.Join(q.BackupItemPut(ctx, found), q.BackupSpotPut(ctx, db.BackupSpotPutParams(spot))); err != nil || !stranger {
+				return err
+			}
+			_, err := q.BackupItemPin(ctx, db.BackupItemPinParams{Pinned: pinnedFound, ID: id})
+			return err
 		}); err != nil {
 			return err
 		}

@@ -4267,6 +4267,7 @@ The maintainer decided on one common key and that the server may read its backup
 - **A backup is saved here first and copied from here**, so one state of the data is in every place and the phone's and the server's work is done once. Without this server in the plan it is saved into each place by itself.
 - **What is to do stands in the tables, not in a queue.** A server that was cut anywhere reads its areas and goes on; tests cut it at every step and at every call of the engine. The rules count days, so of two backups on one day the older one goes.
 - **An area that is gone stays gone until the owner tests the place.** Making it again silently would hide that the backups are lost. Damage is mended by itself, and a new area begins only when packs stay broken.
+- **Backups the database did not know are kept for good until the owner lets them go**: after a move, a reset or a place that was added again. Otherwise the first backup of a new server would thin out months of the old one by its own plan. A restore on a server that never had a plan takes the plan and the pins of the backup.
 - **A staging that cannot be applied is put aside** and the server starts with what it had. Before, it refused to start.
 - **A place in one of the networks of Popcan's own containers is refused**, since nothing of the owner's is there.
 - **Not verified**: the panel in a browser, and the whole way with real Podman, another disk, SFTP and S3 together with the server.

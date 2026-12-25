@@ -298,8 +298,8 @@ func (p *Popcan) proves(ctx context.Context, dir string, it db.BackupItem) error
 		return ErrArchive
 	}
 	file := filepath.Join(dir, nameDB)
-	if tooOld(ctx, file) {
-		return ErrOlder
+	if err := fits(ctx, file); err != nil {
+		return err
 	}
 	conn, err := readOnly(file)
 	if err != nil {

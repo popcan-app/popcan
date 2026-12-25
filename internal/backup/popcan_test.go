@@ -865,3 +865,165 @@ func TestAManifestOfAStrangerIsNotBelieved(t *testing.T) {
 		t.Fatalf("%+v %v", res, err)
 	}
 }
+
+func (r *rig) forgotten() {
+	r.t.Helper()
+	if _, err := r.st.DB.ExecContext(r.t.Context(), "DELETE FROM backup_items; DELETE FROM backup_areas; DELETE FROM backup_plans"); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+func TestBackupsOfAnotherServerAreNotThinnedOut(t *testing.T) {
+	t.Parallel()
+	r := rigged(t)
+	if _, err := r.SetPlan(t.Context(), BackupPlanChange{Preset: presetFull, Schedule: "0 4 * * *", Places: []string{places.Here}}); err != nil {
+		t.Fatal(err)
+	}
+	pinned := r.made()
+	if _, err := r.Pin(t.Context(), pinned.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	for range 12 {
+		r.made()
+	}
+	r.pumped()
+	before := r.items()
+	last := r.made()
+	r.forgotten()
+	r.restart()
+	r.pumped()
+	r.made()
+	r.pumped()
+	for id := range before {
+		if got := r.items()[id]; got.Status != itemDone {
+			t.Fatalf("%s is gone after the move: %+v", id, got)
+		}
+	}
+	if _, err := r.back(t.Context(), last.ID); err != nil {
+		t.Fatal(err)
+	}
+	r.restart()
+	r.pumped()
+	plan, err := r.Plan(t.Context())
+	if err != nil || plan.Preset != presetFull || plan.Schedule != "0 4 * * *" {
+		t.Fatalf("%+v %v", plan, err)
+	}
+	for id, it := range r.items() {
+		if _, ok := before[id]; ok && it.Pinned != (id == pinned.ID) {
+			t.Errorf("%s: %+v", id, it)
+		}
+	}
+}
+
+func TestNoKeyIsForgottenBeforeTheAreasAreKnown(t *testing.T) {
+	t.Parallel()
+	for name, change := range map[string]func(*rig) error{
+		"change": func(r *rig) error { _, err := r.ChangeKey(t.Context()); return err },
+		"over":   func(r *rig) error { _, err := r.StartOver(t.Context()); return err },
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := rigged(t)
+			it := r.made()
+			r.pumped()
+			old := r.keyNow()
+			r.forgotten()
+			if err := errors.Join(r.svc.Forget(), r.Forget(), change(r)); err != nil {
+				t.Fatal(err)
+			}
+			r.pumped()
+			r.pumped()
+			if k := r.keyNow(); k.Key == old.Key || len(k.Old) != 0 {
+				t.Fatal("the change did not end")
+			}
+			if got := r.items()[it.ID]; (got.Status == itemDone) != (name == "change") {
+				t.Fatalf("%+v", got)
+			}
+			if name == "change" {
+				if _, err := r.back(t.Context(), it.ID); err != nil {
+					t.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
+func TestTheOldKeyGoesWithThePlaceThatWasAway(t *testing.T) {
+	t.Parallel()
+	r := rigged(t)
+	disk := r.disk("usb")
+	r.made()
+	r.pumped()
+	if err := os.Rename(filepath.Join(r.disks, "usb"), filepath.Join(r.disks, "away")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.ChangeKey(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	r.pumped()
+	if err := r.RemovePlace(t.Context(), disk); err != nil {
+		t.Fatal(err)
+	}
+	if f, err := r.Key(t.Context()); err != nil || f.Change != nil || len(r.keyNow().Old) != 0 {
+		t.Fatalf("%+v %v", f.Change, err)
+	}
+}
+
+func TestDamageIsNotForgottenWhileAPlaceIsAway(t *testing.T) {
+	t.Parallel()
+	r := rigged(t)
+	disk := r.disk("usb")
+	r.made()
+	r.pumped()
+	row, _, err := r.areaOf(t.Context(), disk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range []error{engine.ErrDamaged, engine.ErrPlaceGone, nil} {
+		_ = r.note(t.Context(), &row, e)
+	}
+	if row.Error != string(TroubleDamaged) {
+		t.Fatal(row.Error)
+	}
+}
+
+func TestANewRestoreTakesThePlaceOfTheOneThatWaits(t *testing.T) {
+	t.Parallel()
+	r, first, _ := stopRig(t)
+	if _, err := r.back(t.Context(), first.ID); err != nil {
+		t.Fatal(err)
+	}
+	newer := r.made()
+	r.fake.Fail("", enginetest.Restore, engine.ErrFailed)
+	if _, err := r.back(t.Context(), newer.ID); err == nil {
+		t.Fatal("it was prepared")
+	}
+	r.restart()
+	if st, _ := r.Status(t.Context()); r.numbered() != "after" || st.Pending != "" || st.LastRestore == nil || st.LastRestore.ID != newer.ID {
+		t.Fatalf("%+v", st)
+	}
+}
+
+func TestADatabaseOfANewerServerIsRefused(t *testing.T) {
+	t.Parallel()
+	r := rigged(t)
+	if _, err := r.st.DB.ExecContext(t.Context(), "INSERT INTO goose_db_version (version_id, is_applied) VALUES (99999, 1)"); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := r.back(t.Context(), r.made().ID); err == nil || res.Error != TroubleNewer {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if _, err := checkTree(strange(t, "STARTED"), DefaultLimits); !errors.Is(err, ErrArchive) {
+		t.Fatal(err)
+	}
+}
+
+func strange(t *testing.T, folder string) string {
+	t.Helper()
+	dir := t.TempDir()
+	put(t, filepath.Join(dir, nameManifest), `{"format":3,"id":"bk_aaaaaaaaaaaaaaaa"}`)
+	put(t, filepath.Join(dir, nameDB), "SQLite format 3\x00")
+	if err := os.Mkdir(filepath.Join(dir, folder), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}

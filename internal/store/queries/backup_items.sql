@@ -122,6 +122,3 @@ UPDATE backup_spots SET state = ?, error = ?, at = ? WHERE backup_id = ? AND are
 
 -- name: BackupItemsCount :one
 SELECT COUNT(*) AS n, CAST(COALESCE(MAX(created_at), 0) AS INTEGER) AS newest FROM backup_items WHERE thing = ? AND status = 'done';
-
--- name: BackupPlanDelete :exec
-DELETE FROM backup_plans WHERE thing = ?;

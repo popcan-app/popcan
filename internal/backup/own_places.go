@@ -3,6 +3,7 @@ package backup
 import (
 	"context"
 	"errors"
+	"os"
 	"slices"
 
 	"github.com/popcan-app/popcan/internal/backup/engine"
@@ -106,6 +107,7 @@ func (p *Popcan) ask(ctx context.Context, pl places.Place) (tried, error) {
 	if err != nil {
 		like = nil
 	}
+	dropped := own && p.unguard(ctx, pl, name)
 	for {
 		got, err := p.book.Try(ctx, p.eng, pl, places.Trial{Thing: name, Key: engine.NewSecret(text), Like: like})
 		p.engine(err)
@@ -113,8 +115,22 @@ func (p *Popcan) ask(ctx context.Context, pl places.Place) (tried, error) {
 			name = p.freeName(all, pl.ID, true)
 			continue
 		}
+		if row, ok, ferr := p.areaOf(ctx, pl.ID); err != nil && dropped && ferr == nil && ok {
+			_ = p.guard(ctx, &row)
+		}
 		return tried{got, name}, err
 	}
+}
+
+// unguard forgets the copies of the key files where the area has to be made anew: a server that stops right after that
+// would put them into the new one, which they do not open.
+func (p *Popcan) unguard(ctx context.Context, pl places.Place, name string) bool {
+	a, err := p.book.Area(ctx, pl, name, engine.NewSecret("x"), "")
+	if err != nil || a.Reach.Folder == "" {
+		return false
+	}
+	files, err := os.ReadDir(a.Reach.Folder)
+	return err == nil && len(files) == 0 && p.book.DropKeys(a.Name) == nil
 }
 
 func answerOf(err error) (BackupPlaceTest, error) {
@@ -166,7 +182,13 @@ func (p *Popcan) took(ctx context.Context, pl places.Place, got tried, add bool)
 		}
 	default:
 		if got.Made {
-			if err := p.q.BackupSpotsClear(ctx, row.ID); err != nil {
+			if err := p.tx(ctx, func(q *db.Queries) error {
+				if err := q.BackupSpotsClear(ctx, row.ID); err != nil {
+					return err
+				}
+				_, err := q.BackupItemsLost(ctx, ThingPopcan)
+				return err
+			}); err != nil {
 				return BackupPlaceTest{}, err
 			}
 			if row.Error == string(TroubleDamaged) {
@@ -189,15 +211,8 @@ func (p *Popcan) took(ctx context.Context, pl places.Place, got tried, add bool)
 	}
 	delete(p.looked, row.ID)
 	if add {
-		plan, err := p.Plan(ctx)
-		if err != nil {
+		if err := p.usePlace(ctx, pl.ID); err != nil {
 			return BackupPlaceTest{}, err
-		}
-		if !slices.Contains(plan.Places, pl.ID) {
-			plan.Places = append(plan.Places, pl.ID)
-			if err := p.putPlan(ctx, plan); err != nil {
-				return BackupPlaceTest{}, err
-			}
 		}
 	}
 	if plan, err := p.Plan(ctx); err == nil && slices.Contains(plan.Places, pl.ID) {
@@ -207,6 +222,17 @@ func (p *Popcan) took(ctx context.Context, pl places.Place, got tried, add bool)
 	}
 	x, err := p.placeNow(ctx, pl.ID)
 	return BackupPlaceTest{Place: x}, err
+}
+
+func (p *Popcan) usePlace(ctx context.Context, id string) error {
+	p.plans.Lock()
+	defer p.plans.Unlock()
+	plan, err := p.Plan(ctx)
+	if err != nil || slices.Contains(plan.Places, id) {
+		return err
+	}
+	plan.Places = append(plan.Places, id)
+	return p.putPlan(ctx, plan)
 }
 
 func (p *Popcan) TestPlace(ctx context.Context, id string) (BackupPlaceTest, error) {
@@ -274,6 +300,9 @@ func (p *Popcan) forgetPlaces(ctx context.Context) error {
 		if err := p.drop(ctx, &a); err != nil {
 			return err
 		}
+	}
+	if err := p.settle(ctx); !errors.Is(err, ErrKeyFile) {
+		return err
 	}
 	return nil
 }

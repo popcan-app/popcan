@@ -77,6 +77,7 @@ type Popcan struct {
 	found    bool
 
 	mu        sync.Mutex
+	anew      bool
 	ready     bool
 	cannot    bool
 	work      *BackupWork
@@ -199,6 +200,26 @@ func (p *Popcan) prepare(ctx context.Context) error {
 	p.ready = true
 	p.mu.Unlock()
 	return nil
+}
+
+// known says that every area on this server is in the list. Before that no key may be forgotten.
+func (p *Popcan) known() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.anew {
+		p.anew, p.found = false, false
+		clear(p.looked)
+	}
+	return p.found
+}
+
+// Forget drops what is known of the backups when Popcan is reset, also a restore that waits. The backups and their key stay.
+func (p *Popcan) Forget() error {
+	p.mu.Lock()
+	p.anew, p.last = true, nil
+	p.mu.Unlock()
+	p.again()
+	return errors.Join(p.clearStaging(), os.RemoveAll(p.at(waitingApps)))
 }
 
 // engine notes whether the program can run at all.
@@ -348,7 +369,7 @@ func (p *Popcan) pieces(ctx context.Context) ([]piece, error) {
 	}
 	var out []piece
 	add := func(k string, do func(context.Context) error) { out = append(out, piece{k, do}) }
-	if !p.found {
+	if !p.known() {
 		add("find", p.find)
 	}
 	if key.Over {

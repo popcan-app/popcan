@@ -652,15 +652,6 @@ func (q *Queries) BackupItemsLost(ctx context.Context, thing string) (int64, err
 	return result.RowsAffected()
 }
 
-const backupPlanDelete = `-- name: BackupPlanDelete :exec
-DELETE FROM backup_plans WHERE thing = ?
-`
-
-func (q *Queries) BackupPlanDelete(ctx context.Context, thing string) error {
-	_, err := q.db.ExecContext(ctx, backupPlanDelete, thing)
-	return err
-}
-
 const backupPlanGet = `-- name: BackupPlanGet :one
 SELECT thing, preset, cron, keep_last, keep_daily, keep_weekly, keep_monthly, check_every, check_parts, trial_every, places FROM backup_plans WHERE thing = ?
 `

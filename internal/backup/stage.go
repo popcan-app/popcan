@@ -11,6 +11,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"modernc.org/sqlite"
@@ -254,12 +255,16 @@ func checkTree(dir string, lim Limits) (Manifest, error) {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() {
-			return nil
-		}
 		rel, err := filepath.Rel(dir, p)
 		if err != nil {
 			return err
+		}
+		if d.IsDir() {
+			top, _, _ := strings.Cut(filepath.ToSlash(rel), "/")
+			if !slices.Contains([]string{".", dirSkills, dirPictures, dirData, dirStorage, dirApps}, top) {
+				return ErrArchive
+			}
+			return nil
 		}
 		if _, ok := cleanName(filepath.ToSlash(rel)); !ok || !d.Type().IsRegular() {
 			return ErrArchive

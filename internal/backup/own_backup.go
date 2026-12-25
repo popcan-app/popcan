@@ -100,9 +100,10 @@ func (p *Popcan) make(ctx context.Context, id, trigger string, anew bool) error 
 }
 
 func (p *Popcan) failed(ctx context.Context, id, trigger string, err error) {
+	cut := ctx.Err() != nil || p.s.life.Err() != nil
 	ctx = context.WithoutCancel(ctx)
 	why := TroubleOf(err)
-	if p.s.life.Err() != nil {
+	if cut {
 		why = TroubleInterrupted
 	}
 	if _, err := p.q.BackupItemEnd(ctx, db.BackupItemEndParams{Status: itemFailed, FinishedAt: p.s.now().UnixMilli(), Error: string(why), ID: id}); err != nil {
@@ -212,7 +213,7 @@ func (p *Popcan) save(ctx context.Context, id, trigger string, anew bool, said f
 			break
 		}
 		if err := p.check(ctx, &made[i], 0, 0); err != nil {
-			return ctx.Err()
+			p.o.Log.WarnContext(ctx, "a new backup was not checked", "place", made[i].Place, "err", err)
 		}
 	}
 	return nil
@@ -391,7 +392,8 @@ func (p *Popcan) bring(ctx context.Context, row *db.BackupArea) error {
 		var at engine.Area
 		if err := p.with(ctx, &src, false, func(a engine.Area) error {
 			at = a
-			return nil
+			_, err := p.eng.Keys(ctx, a)
+			return err
 		}); err != nil {
 			return err
 		}
@@ -725,8 +727,9 @@ func (p *Popcan) Status(ctx context.Context) (OwnBackupStatus, error) {
 	if err != nil {
 		return st, err
 	}
-	bad := map[string]bool{}
+	bad, has := map[string]bool{}, map[string]bool{}
 	for _, a := range areas {
+		has[a.Place] = has[a.Place] || a.Old == 0
 		if a.Place == places.Here {
 			st.Bytes += a.Bytes
 		}
@@ -735,7 +738,7 @@ func (p *Popcan) Status(ctx context.Context) (OwnBackupStatus, error) {
 	st.OneDisk = true
 	for _, id := range plan.Places {
 		st.Places++
-		if !bad[id] {
+		if !bad[id] && (has[id] || st.Count == 0) {
 			st.PlacesGood++
 		}
 		if pl, err := p.book.Get(id); err == nil && !p.book.OnThisDisk(pl) {

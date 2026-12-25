@@ -73,6 +73,9 @@ func (p *Popcan) rekey(ctx context.Context, row *db.BackupArea) error {
 
 // settle forgets the earlier keys no area opens with.
 func (p *Popcan) settle(ctx context.Context) error {
+	if !p.known() {
+		return nil
+	}
 	all, err := p.areas(ctx)
 	if err != nil {
 		return err
@@ -90,6 +93,11 @@ func (p *Popcan) settle(ctx context.Context) error {
 
 // startOver goes on with new areas under a new key until a backup lies in them; only then are the earlier ones given up.
 func (p *Popcan) startOver(ctx context.Context) error {
+	if !p.known() {
+		if err := p.find(ctx); err != nil {
+			return err
+		}
+	}
 	keys, err := p.keys.read()
 	if err != nil {
 		return err
@@ -163,6 +171,9 @@ func (p *Popcan) Key(ctx context.Context) (BackupKeyFacts, error) {
 	all, err := p.areas(ctx)
 	if err != nil {
 		return BackupKeyFacts{}, err
+	}
+	if !k.Over && !slices.ContainsFunc(all, func(a db.BackupArea) bool { return a.Old != areaLeft && a.OpensWith != k.id() }) && len(all) > 0 {
+		return out, nil
 	}
 	out.Change = &BackupKeyChange{Started: k.Started, Places: []BackupKeyPlace{}}
 	for _, a := range all {
@@ -282,6 +293,12 @@ func (p *Popcan) ChangeKey(ctx context.Context) (BackupKeyFacts, error) {
 	defer p.again()
 	defer p.end()
 	k, err := p.keys.read()
+	if err == nil {
+		err = p.prepare(ctx)
+	}
+	if err == nil && !p.known() {
+		err = p.find(ctx)
+	}
 	if err != nil {
 		return BackupKeyFacts{}, err
 	}
@@ -289,7 +306,7 @@ func (p *Popcan) ChangeKey(ctx context.Context) (BackupKeyFacts, error) {
 	if err != nil {
 		return BackupKeyFacts{}, err
 	}
-	if k.Over || slices.ContainsFunc(all, func(a db.BackupArea) bool { return opensWith(&a) != k.id() }) {
+	if k.Over || slices.ContainsFunc(all, func(a db.BackupArea) bool { return a.Old != areaLeft && opensWith(&a) != k.id() }) {
 		return BackupKeyFacts{}, ErrBusy
 	}
 	if _, err := p.keys.change(false); err != nil {

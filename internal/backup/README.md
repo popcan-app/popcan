@@ -10,12 +10,12 @@ A backup is a snapshot of restic in an area, the folder `popcan` of a place. It 
 - `stash.key`, when it exists, so a restore can open the Stash again;
 - `skills/...` with `.git`, regular files only, and `assets/...`, the pictures;
 - `agentdata/...`, `storage/...`, `appfiles/...`: what skills declared (DECISIONS 150), see below;
-- `places.json`: the places without their secrets;
+- `places.json`: the places with their secrets, for a new server; nothing reads it yet;
 - `manifest.json`: format 3 (no other is read), id, time, version, parts and `contents`.
 
 **The way of a backup.** The row stands as `running`. Everything is put together in `backups/stage/<id>`, pictures as hard links. It is saved into the area on this server, or into each place when this server is none of them, and listed with its first area in one transaction. Then it is checked, and copied from here to the other places, each as soon as it answers. What still has to be copied, deleted, checked or mended is in the tables, so `pump` finds it after any stop. A piece that failed rests 5 minutes, then twice as long each time, up to 6 hours.
 
-**The start.** `EnsureKey`, then `Run`. The first work of a server removes the containers of the one before (`Sweep`), then empties `stage`, `trial` and `restore.part`; when that is not possible no backup is made (`engine`). The locks of an earlier run go at the first access to each area. Then every area is read (`look`): the tables are a copy of what lies there, except pins, failed backups and the plan. An area on this server that no row names is listed (`find`). The newest backup is copied to every place of the plan that lacks it.
+**The start.** `EnsureKey`, then `Run`. The first work of a server removes the containers of the one before (`Sweep`), then empties `stage`, `trial` and `restore.part`; when that is not possible no backup is made (`engine`). The locks of an earlier run go at the first access to each area. Then every area is read (`look`): the tables are a copy of what lies there, except pins, failed backups and the plan. An area on this server that no row names is listed (`find`), and no earlier key is forgotten before that. A backup the database did not know, after a move, a reset or a place that was added again, is kept for good (`pinnedFound`) until the owner lets it go, so the rules of a new server never thin out what an old one kept. The newest backup is copied to every place of the plan that lacks it.
 
 **The key.** One key, `backup-keys/key.json` (0600), opens every area, also with plain restic. It is in no database, backup or export. A server that has backups or places and no readable key gets none by itself: the owner puts it back (`PutKey`, which tries it on the backups) or starts over.
 
@@ -28,12 +28,12 @@ A backup is a snapshot of restic in an area, the folder `popcan` of a place. It 
 
 **A restore** (`own_restore.go`, `apply.go`):
 
-1. The order is written to `restore.popcan`. What is here is backed up first (trigger `before-restore`, `lastRestore.copy`), or `copySkipped` says why not. A restore that fails deletes that copy again.
-2. The snapshot is unpacked into `restore.part`: only the names above, no links, caps on entries and bytes (`DefaultLimits`), a sound database that this server can read (else `older` or `newer`), and a Stash key that opens it.
+1. A restore that still waits is dropped, and the order is written to `restore.popcan`. What is here is backed up first (trigger `before-restore`, `lastRestore.copy`), or `copySkipped` says why not. A restore that fails deletes that copy again.
+2. The snapshot is unpacked into `restore.part`: only the names above, no links, caps on entries and bytes (`DefaultLimits`), a sound database that this server can read (else `older` or `newer`). Only a trial restore tries the Stash key.
 3. It becomes `restore/`, is synced, and `restore/PENDING` is written last. Until the next start it can be cancelled.
 4. `ApplyPending`, before the database opens, moves the current data to `restore.previous/` and the staged into place, the database last. `restore/STARTED` names what it brings, so one that was cut goes on at the next start. A staging that is not whole is put aside (`restore.aside`), and the server starts with what it had and says `damaged`.
 
-A restore that was cut before `PENDING` did not happen and says `interrupted`. The list of backups, the pins, the plan and the places are those of the server before the restore. `restore.previous` and `restore.aside` hold the Stash key; they go after a week, and at a reset (`Forget`).
+A restore that was cut before `PENDING` did not happen and says `interrupted`. The list of backups, the pins, the plan and the places are those of the server before the restore. A server that never had a plan has just moved: it takes the plan of the backup, and its pins for the backups that were found. `restore.previous` and `restore.aside` hold the Stash key; they go after a week, and at a reset (`Forget`).
 
 - After a restore of the server the lists of what a phone holds (`fleet.ForgetLists`) are read from the phone again, since the backup may be of another one. Its pinned uid counts only for the data it was taken from (DECISIONS 354).
 - Whether the phone is on outlives a restore too, in both directions: the restored database says what it was when the backup was made. `ApplyPending` saves the phone's row with the rows of backups and `KeepPhone` puts its state over the restored one, right after the database opens and before anything reads it. A server that had no phone yet counts as off. When the restored database has no phone, the saved row is put back whole, since the phone's container knows its token and the pinned uid of its system app must not be learned again. When both have one and this server has talked to its phone (`peer_uid` is set), the token, uid, limits, identity and CA of the old row stay, so a backup of another server does not cut this one off from its container; the name is the backup's (DECISIONS 262). When the replaced database cannot be read, the backup's word stands. `Recover` removes the file, so the owner's next choice counts.

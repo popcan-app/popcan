@@ -165,7 +165,7 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 		if err := a.Surfaces.Link.Forget(ctx); err != nil {
 			return err
 		}
-		if err := errors.Join(keyring.Forget(), a.Surfaces.Backups.Forget(), a.serverLog.Forget()); err != nil {
+		if err := errors.Join(keyring.Forget(), a.Surfaces.Backups.Forget(), a.Surfaces.Own.Forget(), a.serverLog.Forget()); err != nil {
 			return err
 		}
 		a.Log.Info("popcan was reset; open the new setup link")

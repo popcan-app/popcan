@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 	"slices"
@@ -154,6 +155,19 @@ func Readable(ctx context.Context, sqldb *sql.DB) error {
 		return ErrOlder
 	}
 	return nil
+}
+
+// Newer says that a database knows migrations this server does not have.
+func Newer(ctx context.Context, sqldb *sql.DB) bool {
+	var last int64
+	if err := sqldb.QueryRowContext(ctx, "SELECT coalesce(max(version_id), 0) FROM goose_db_version WHERE is_applied").Scan(&last); err != nil {
+		return false
+	}
+	files, err := fs.ReadDir(migrationsFS(), ".")
+	return err == nil && !slices.ContainsFunc(files, func(f fs.DirEntry) bool {
+		v, err := goose.NumericComponent(f.Name())
+		return err == nil && v >= last
+	})
 }
 
 func (s *Store) Close() error { return s.DB.Close() }
