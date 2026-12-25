@@ -35,7 +35,6 @@
 16 github.com/popcan-app/popcan/internal/wallet
 15 github.com/popcan-app/popcan/internal/usage
 15 github.com/popcan-app/popcan/internal/vault
-14 github.com/popcan-app/popcan/deploy
 14 github.com/popcan-app/popcan/internal/deviceapi
 14 github.com/popcan-app/popcan/internal/examples
 14 github.com/popcan-app/popcan/internal/npmget

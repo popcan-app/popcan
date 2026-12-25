@@ -98,11 +98,11 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # The runners for arm64 have no KVM for a virtual machine, so there the older installer runs on the runner itself.
+  # The runners for arm64 have no KVM for a virtual machine, so there popcan-server of host/ runs on the runner itself.
   e2e:
-    name: install and e2e arm64
+    name: install and e2e on Podman arm64
     if: github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-26.04-arm
     permissions:
       contents: read
     timeout-minutes: 60
@@ -120,32 +120,37 @@ jobs:
           context: .
           file: images/popcan/Dockerfile
           platforms: linux/arm64
-          load: true
-          tags: popcan:e2e
+          outputs: type=docker,dest=${{ runner.temp }}/popcan.tar
+          tags: localhost/popcan:e2e
           cache-from: type=registry,ref=${{ env.IMAGE }}:cache-arm64
       - name: install
-        run: sudo POPCAN_IMAGE=popcan:e2e bash deploy/install.sh | tee "$RUNNER_TEMP/install.log"
+        run: |
+          bash scripts/ci-podman.sh binder podman
+          sudo podman load -q -i "$RUNNER_TEMP/popcan.tar"
+          rm "$RUNNER_TEMP/popcan.tar"
+          sudo install -D -m 0644 host/popcan.conf /etc/conf.d/popcan
+          sudo sed -i 's|^IMAGE=.*|IMAGE=localhost/popcan:e2e|' /etc/conf.d/popcan
+          sudo host/root/usr/local/sbin/popcan-server | tee "$RUNNER_TEMP/install.log"
       - name: e2e and load
         env:
           POPCAN_LOAD_SECONDS: "30"
         run: |
           setup="$(grep -Eo 'http://[^ ]+/setup#[A-Za-z0-9_-]+' "$RUNNER_TEMP/install.log")"
           go_image="$(sed -n 's/^ARG GO_IMAGE=//p' images/popcan/Dockerfile)"
-          docker run --rm --network host -v "$PWD:/src" -w /src \
+          sudo --preserve-env=POPCAN_LOAD_SECONDS podman run --rm --network host -v "$PWD:/src" -w /src \
             -e POPCAN_E2E_SETUP="$setup" -e POPCAN_LOAD_SECONDS -e GOFLAGS=-mod=readonly \
             "$go_image" go test -tags 'e2e load' -count=1 -v -timeout 40m ./internal/e2e
       - name: uninstall
         run: |
-          sudo bash deploy/install.sh uninstall --purge
-          test -z "$(docker ps -aq --filter label=app.popcan.device)"
-          test -z "$(docker volume ls -q --filter label=app.popcan.device)"
-          if docker container inspect popcan >/dev/null 2>&1; then exit 1; fi
-          test ! -e /var/lib/popcan
+          sudo host/root/usr/local/sbin/popcan-uninstall --purge
+          test -z "$(sudo podman ps -aq)"
+          test -z "$(sudo podman volume ls -q --filter label=app.popcan.device)"
+          sudo test ! -e /var/lib/popcan
       - if: failure()
         run: |
-          docker ps -a
-          docker logs popcan 2>&1 | tail -100 || true
-          for c in $(docker ps -aq --filter label=app.popcan.device); do docker logs "$c" 2>&1 | tail -40; done
+          sudo podman ps -a
+          sudo podman logs popcan 2>&1 | tail -100 | sed 's/setup#.*/setup#/' || true
+          for c in $(sudo podman ps -aq --filter label=app.popcan.device); do sudo podman logs "$c" 2>&1 | tail -40; done
 
   alpine:
     name: install and e2e on Alpine amd64
@@ -200,6 +205,14 @@ jobs:
             sleep 3
           done
           exit 1
+      - name: uninstall
+        run: |
+          in_vm() { bash scripts/host-vm.sh "$VM" ssh "$@"; }
+          in_vm popcan-uninstall
+          in_vm 'test -f /var/lib/popcan/popcan.db && test -n "$(podman volume ls -q --filter label=app.popcan.device)" && ! podman container exists popcan'
+          in_vm popcan-server | grep -q 'the server runs'
+          in_vm popcan-uninstall --purge
+          in_vm 'test -z "$(podman ps -aq)" && test -z "$(podman volume ls -q)" && ! podman images --format "{{.Repository}}" | grep -q popcan-app && test ! -e /var/lib/popcan'
       - if: failure()
         run: |
           tail -n 100 "$VM/console.log" | sed 's/setup#.*/setup#/' || true

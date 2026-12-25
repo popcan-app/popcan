@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the server image the way deploy/install.sh does and checks it serves the panel, keeps its data
+# Runs the server image locked down as popcan-server of host/ does and checks it serves the panel, keeps its data
 # across a restart and carries every licence the THIRD-PARTY lists name: image-smoke.sh <image> [version] [revision]
 set -euo pipefail
 
@@ -20,7 +20,7 @@ start() {
 	docker run -d --name "$name" -p "127.0.0.1:$port:8080" -p "127.0.0.1:$pages_port:8081" \
 		--cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m \
 		--group-add "$(stat -c %g /var/run/docker.sock)" \
-		-v /var/run/docker.sock:/var/run/docker.sock -v "$volume:/data" "$image" >/dev/null
+		-v /var/run/docker.sock:/run/podman/podman.sock -v "$volume:/data" "$image" >/dev/null
 	for _ in $(seq 1 60); do
 		curl -fsS "$url/api/v1/session" -o "$work/session.json" 2>/dev/null && return
 		sleep 1

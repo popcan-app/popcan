@@ -1,3 +1,0 @@
-{
-  "log-driver": "json-file", "log-opts": {"max-size": "512k", "max-file": "2"}
-}

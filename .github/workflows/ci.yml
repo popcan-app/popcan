@@ -200,37 +200,6 @@ jobs:
           working_directory: "popcan"
       - run: mise exec -- make vuln
 
-  shell:
-    name: agents' shell ${{ matrix.arch }}
-    if: github.event_name != 'schedule' || github.event.schedule == '23 2 * * *'
-    runs-on: ${{ matrix.runner }}
-    permissions:
-      contents: read
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: amd64
-            runner: ubuntu-24.04
-          - arch: arm64
-            runner: ubuntu-24.04-arm
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          path: "popcan"
-          persist-credentials: false
-      - uses: ./popcan/.github/actions/setup
-        with:
-          name: shell
-          tools: go
-      - name: attacks on the shell and the workspace of external agents
-        env:
-          POPCAN_IT_AGENTS: "1"
-        run: |
-          df -hT /var/lib/docker
-          mise exec go -- go test -tags it -count=1 -v -timeout 20m -run '^TestIT(Shell|WorkspaceIsData)' ./internal/app
-
   podman:
     name: agents on Podman ${{ matrix.arch }} (${{ matrix.part }})
     if: github.event_name != 'schedule' || github.event.schedule == '23 2 * * *'
@@ -257,19 +226,13 @@ jobs:
         with:
           name: podman
           tools: go
-      - name: Podman as install.sh sets it up
-        run: |
-          sudo systemctl disable --now docker.service docker.socket
-          sudo apt-get purge -y -qq docker-ce docker-ce-cli docker-buildx-plugin docker-compose-plugin containerd.io
-          sudo iptables -P FORWARD ACCEPT
-          sudo rm -f /var/run/docker.sock
-          sed '$d' deploy/install.sh > "$RUNNER_TEMP/install-lib.sh"
-          sudo POPCAN_ENGINE=podman sh -c '. "$1"; setup_container_engine' sh "$RUNNER_TEMP/install-lib.sh"
+      - name: Podman as host/ sets it up
+        run: bash scripts/ci-podman.sh podman
       - name: attacks on the ${{ matrix.part }} of external agents
         env:
           TESTS: ${{ matrix.tests }}
         run: mise exec go -- bash scripts/it-podman.sh "$TESTS"
-      - name: the shell's limits where no process can end another
+      - name: the shell's limits on crun, where no process can end another
         if: matrix.part == 'shell'
         run: |
           sudo apt-get install -y -qq crun
@@ -304,9 +267,7 @@ jobs:
           df -h /
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: binder
-        run: |
-          sudo POPCAN_DATA="$RUNNER_TEMP/popcan" sh deploy/install.sh modules
-          grep -w binder /proc/devices /proc/misc
+        run: bash scripts/ci-podman.sh binder
       - name: tests with a phone
         run: mise exec go bun -- make it-phone
       - name: names of the phone

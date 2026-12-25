@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Runs every integration test that boots a phone, on a Linux host with binder and Docker (install.sh modules sets binder
-# up) that runs no Popcan. Builds this checkout's image and the probe app of the device repository unless
+# Runs every integration test that boots a phone, on a Linux host with binder and Docker that runs no Popcan. The tests run
+# on the host itself, which has an address in the phone's closed network with Docker and none with Podman. Builds this checkout's image and the probe app of the device repository unless
 # POPCAN_IT_SIDECAR_IMAGE and POPCAN_IT_PROBE_APK name them; the probe app builds on amd64 or with its emulation (qemu-user). Usage: scripts/it-phone.sh [pattern of tests]
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -8,6 +8,7 @@ names='Conformance BootAndDrive StartAfterTheBinderMajorMoved DeviceScreens Rout
 phone="TestIT(${names// /|})"
 tests="${1:-^$phone\$}"
 device="${DEVICE_DIR:-../device}"
+export POPCAN_IT_DOCKER_SOCKET="${POPCAN_IT_DOCKER_SOCKET:-/var/run/docker.sock}"
 export POPCAN_IT_OUTSIDE_ADDR="${POPCAN_IT_OUTSIDE_ADDR:-198.51.100.77}"
 link=popcan-it-out
 made=""
@@ -30,7 +31,7 @@ if [ "${1:-}" = --passed ]; then
 fi
 
 [ "$(uname -s)" = Linux ] || fail "run it on a Linux host: the tests reach the phone at its address on Docker's network"
-grep -qwE '(rust_)?binder' /proc/devices /proc/misc || fail "no binder here; run: sudo sh deploy/install.sh modules"
+grep -qwE '(rust_)?binder' /proc/devices || fail "no binder here; on Ubuntu run: sudo modprobe binder_linux"
 if [ -n "$(docker ps -aq --filter 'name=^popcan$')$(docker ps -aq --filter label=app.popcan.device)$(docker volume ls -q --filter label=app.popcan.device)" ]; then
 	fail "this host has a Popcan or a phone's data, and the tests use and remove a phone of the same name; use another host"
 fi
