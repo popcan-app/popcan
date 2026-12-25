@@ -17,7 +17,7 @@ func TestABackupOfAnotherServerEndsWithTheFirstOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const at = "http://192.0.2.10:8080"
+	const at = "http://panel.example"
 	head := map[string]string{"Origin": at}
 	ask := func(token string) int {
 		res := d.ask(http.MethodPost, at+"/api/v1/session/setup/restore/upload", `{"token":"`+token+`","name":"a.popcan","size":5000}`, head)
@@ -43,5 +43,8 @@ func TestABackupOfAnotherServerEndsWithTheFirstOwner(t *testing.T) {
 	}
 	if code := ask(tok); code != http.StatusBadRequest {
 		t.Fatal(code)
+	}
+	if owner, address := d.a.aboutServer(t.Context()); owner != "Me" || address != at {
+		t.Fatal(owner, address)
 	}
 }
