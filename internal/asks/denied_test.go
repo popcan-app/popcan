@@ -50,16 +50,18 @@ func TestANoToDeletingTheDataOfAnAppHolds(t *testing.T) {
 	t.Parallel()
 	e := setup(t)
 	token := Caller{Key: "token:t1", Label: "Claude"}
-	clear := func() Ask {
+	clear := func(chat string) Ask {
 		t.Helper()
-		a, err := e.Enter(t.Context(), token, "com.shop.example", "Shop", Delete)
+		c := token
+		c.Chat = chat
+		a, err := e.Enter(t.Context(), c, "com.shop.example", "Shop", Delete)
 		if err != nil {
 			t.Fatal(err)
 		}
 		return a
 	}
-	e.decide(t, clear(), inbox.Deny)
-	if got := clear(); got.Status != StatusDenied {
+	e.decide(t, clear("chat_1"), inbox.Deny)
+	if got := clear("chat_2"); got.Status != StatusDenied {
 		t.Fatalf("asked again after a no: %+v", got)
 	}
 }
