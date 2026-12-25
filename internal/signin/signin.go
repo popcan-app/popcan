@@ -1358,7 +1358,7 @@ func (s *Service) Fill(ctx context.Context, c Caller, reference, field string, e
 		if err != nil || !b.For(t.App) || !slices.Contains(t.Asked, field) && !silent(b, c.Reader) {
 			return false, ErrReference
 		}
-		if (field == KindLogin || field == KindPassword) && !strings.Contains(b.Username, "@") {
+		if (field == KindLogin || field == KindPassword) && strings.IndexByte(b.Username, '@') < 1 {
 			address = b.Email
 		}
 	}

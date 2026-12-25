@@ -7,7 +7,7 @@ import (
 )
 
 func TestTheAddressOfTheSavedLoginIsNamed(t *testing.T) {
-	for username, want := range map[string]string{"kim": "kim@mail.example", "kim@shop.example": ""} {
+	for username, want := range map[string]string{"kim": "kim@mail.example", "@kim": "kim@mail.example", "kim@shop.example": ""} {
 		e := newEnv(t)
 		ctx := t.Context()
 		if _, err := e.stash.Create(ctx, vault.StashInput{Kind: vault.KindLogin, Name: "Mine", Username: username, Email: "kim@mail.example", Value: new(marked), Apps: []string{shop}, Access: vault.AccessAll}, vault.StashActor{Kind: "you"}); err != nil {
