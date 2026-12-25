@@ -117,6 +117,9 @@ func (a *App) upkeepPhoneCopy(ctx context.Context) (upkeep.Outcome, error) {
 	if !a.until(ctx, func() bool { return !a.phoneInUse() && !a.Fleet.Used(usedSince) && !a.phoneCalling(ctx) }) {
 		return upkeep.Outcome{Status: upkeep.Skipped, Code: codeBusy}, nil
 	}
+	if upkeep.Over(ctx) {
+		return upkeep.Outcome{Status: upkeep.Late}, nil
+	}
 	it, err := a.Surfaces.Backups.CreateWeekly(upkeep.Beyond(ctx))
 	switch {
 	case it.Status == "done" && errors.Is(err, fleet.ErrNotRunning):

@@ -10,6 +10,7 @@ import (
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/fleet"
+	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/upkeep"
 )
 
@@ -36,7 +37,8 @@ var errDexopt = errors.New("app compilation did not finish")
 
 type wallClock struct{}
 
-func (wallClock) Now() time.Time                         { return time.Now() }
+// Now leaves the monotonic reading out, which stands still while the machine sleeps.
+func (wallClock) Now() time.Time                         { return time.Now().Round(0) }
 func (wallClock) After(d time.Duration) <-chan time.Time { return time.After(d) }
 
 func (a *App) upkeepWindow(ctx context.Context) (upkeep.Window, *time.Location) {
@@ -52,7 +54,7 @@ func (a *App) wireUpkeep() {
 	if a.upkeepPoll == 0 {
 		a.upkeepPoll = upkeepPoll
 	}
-	a.Upkeep = upkeep.New(upkeep.Options{Clock: wallClock{}, Window: a.upkeepWindow, File: filepath.Join(a.Config.DataDir, "upkeep.json"), Log: a.Log, Ready: a.phoneSettled})
+	a.Upkeep = upkeep.New(upkeep.Options{Clock: wallClock{}, Window: a.upkeepWindow, File: filepath.Join(a.Config.DataDir, "upkeep.json"), Log: a.Log, Ready: a.phoneSettled, Idle: a.phoneIdle})
 	upkeep.Register(a.API, a.Upkeep)
 	a.Settings.Subscribe(func(key, _ string) {
 		if strings.HasPrefix(key, "upkeep.") || key == "server.timeZone" {
@@ -63,12 +65,13 @@ func (a *App) wireUpkeep() {
 
 // startUpkeep lists what service time does, in order: what keeps the phone working first, the restart last.
 func (a *App) startUpkeep(ctx context.Context) {
+	a.Surfaces.Inbox.OnResolved(imageAsker, inbox.CallbackFunc(a.phoneImageAnswered))
 	u := a.Upkeep
-	u.Add(upkeep.Job{Name: "apps", Run: a.upkeepApps})
+	u.Add(upkeep.Job{Name: "apps", Run: a.upkeepApps, MakeUp: a.upkeepApps})
 	u.Add(upkeep.Job{Name: "dexopt", Run: a.upkeepDexopt})
-	u.Add(upkeep.Job{Name: "cleanup", Run: a.upkeepCleanup})
-	u.Add(upkeep.Job{Name: "blocklists", Run: a.upkeepBlocklists})
-	u.Add(upkeep.Job{Name: "phoneImage", Room: imageRoom, Run: a.upkeepPhoneImage})
+	u.Add(upkeep.Job{Name: "cleanup", Run: a.upkeepCleanup, MakeUp: a.upkeepCleanup})
+	u.Add(upkeep.Job{Name: "blocklists", Run: a.upkeepBlocklists, MakeUp: a.upkeepBlocklists})
+	u.Add(upkeep.Job{Name: "phoneImage", Room: imageRoom, Run: a.upkeepPhoneImage, MakeUp: a.askPhoneImage})
 	u.Add(upkeep.Job{Name: jobPhoneCopy, Room: copyRoom, Run: a.upkeepPhoneCopy})
 	if scheduledUpkeep {
 		a.background(ctx, u.Run)
@@ -273,32 +276,43 @@ func (a *App) upkeepBlocklists(ctx context.Context) (upkeep.Outcome, error) {
 	return upkeep.Outcome{Count: int64(n)}, nil
 }
 
+// fetchPhoneImage downloads the image while the phone goes on. Without a newer one the outcome says why.
+func (a *App) fetchPhoneImage(ctx context.Context) (devices.ImageChange, upkeep.Outcome, error) {
+	skipped := func(code string) (devices.ImageChange, upkeep.Outcome, error) {
+		return devices.ImageChange{}, upkeep.Outcome{Status: upkeep.Skipped, Code: code}, nil
+	}
+	if !a.Settings.Bool(ctx, "upkeep.phoneImage") {
+		return skipped(codeOff)
+	}
+	if a.Fleet == nil {
+		return skipped(codeNoSupport)
+	}
+	image, err := a.Fleet.ImagePending(ctx)
+	switch {
+	case errors.Is(err, fleet.ErrUnsupported):
+		return skipped(codeNoSupport)
+	case errors.Is(err, devices.ErrState):
+		return skipped(codeBusy)
+	case err != nil:
+		return devices.ImageChange{}, upkeep.Outcome{}, err
+	}
+	return image, upkeep.Outcome{Status: upkeep.Nothing}, nil
+}
+
 // upkeepPhoneImage downloads the image while the phone goes on, which the end of the window ends. It restarts the phone
 // only when a newer image is there and nobody uses the phone, and holds automations and installs for that. Once the
 // restart begins, the end of the window no longer cuts it off, and nothing is downloaded then.
 func (a *App) upkeepPhoneImage(ctx context.Context) (upkeep.Outcome, error) {
-	if !a.Settings.Bool(ctx, "upkeep.phoneImage") {
-		return upkeep.Outcome{Status: upkeep.Skipped, Code: codeOff}, nil
-	}
-	if a.Fleet == nil {
-		return upkeep.Outcome{Status: upkeep.Skipped, Code: codeNoSupport}, nil
-	}
-	image, err := a.Fleet.ImagePending(ctx)
-	if errors.Is(err, fleet.ErrUnsupported) {
-		return upkeep.Outcome{Status: upkeep.Skipped, Code: codeNoSupport}, nil
-	}
-	if errors.Is(err, devices.ErrState) {
-		return upkeep.Outcome{Status: upkeep.Skipped, Code: codeBusy}, nil
-	}
-	if err != nil {
-		return upkeep.Outcome{}, err
-	}
-	if !image.Changed {
-		return upkeep.Outcome{Status: upkeep.Nothing}, nil
+	image, out, err := a.fetchPhoneImage(ctx)
+	if err != nil || !image.Changed {
+		return out, err
 	}
 	defer a.holdForPhone()()
 	if !a.until(ctx, func() bool { return !a.phoneInUse() }) {
 		return upkeep.Outcome{Status: upkeep.Skipped, Code: codeBusy}, nil
+	}
+	if upkeep.Over(ctx) {
+		return upkeep.Outcome{Status: upkeep.Late}, nil
 	}
 	restart := upkeep.Beyond(ctx)
 	if _, err := a.Fleet.InstallImage(restart, image.To, 0); err != nil {

@@ -575,6 +575,7 @@ func copyOf(x devices.Snapshot) backup.PhoneCopy {
 }
 
 func (a *App) phoneUpdated(ctx context.Context) {
+	a.phoneImageThere(ctx)
 	if a.Surfaces.Backups == nil {
 		return
 	}

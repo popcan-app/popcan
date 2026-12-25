@@ -60,6 +60,22 @@ func (q *Queries) InboxAppendThread(ctx context.Context, arg InboxAppendThreadPa
 	return err
 }
 
+const inboxAsked = `-- name: InboxAsked :one
+SELECT COUNT(*) FROM inbox_items WHERE asker = ? AND ref = ?
+`
+
+type InboxAskedParams struct {
+	Asker string
+	Ref   string
+}
+
+func (q *Queries) InboxAsked(ctx context.Context, arg InboxAskedParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, inboxAsked, arg.Asker, arg.Ref)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const inboxChatsWaiting = `-- name: InboxChatsWaiting :many
 SELECT DISTINCT chat FROM inbox_items WHERE chat IN (/*SLICE:chats*/?) AND status = 'pending' AND done_at = 0
 `

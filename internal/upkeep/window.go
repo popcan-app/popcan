@@ -91,6 +91,19 @@ func (w Window) Next(now time.Time) (start, end time.Time) {
 	return time.Time{}, time.Time{}
 }
 
+// Last is the newest window that is over by now.
+func (w Window) Last(now time.Time) (start, end time.Time) {
+	next, _ := w.Next(now)
+	y, m, d := next.Date()
+	if w.Every == Weekly {
+		d -= 7
+	} else {
+		d--
+	}
+	start = time.Date(y, m, d, w.Start/60, w.Start%60, 0, 0, now.Location())
+	return start, start.Add(w.Length)
+}
+
 func (w Window) Holds(now time.Time) bool {
 	s, _ := w.Next(now)
 	return !s.IsZero() && !s.After(now)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -35,6 +36,9 @@ const (
 	lookAgain  = 10 * time.Minute
 	readyPoll  = 30 * time.Second
 	readyWait  = 15 * time.Minute
+	// makeUpGap stands before every job that is made up, also after a wake.
+	makeUpGap = 5 * time.Minute
+	overslept = time.Minute
 )
 
 type Clock interface {
@@ -59,6 +63,8 @@ type Job struct {
 	// Room is the time the job needs; it does not start when less is left of the window.
 	Room time.Duration
 	Run  func(ctx context.Context) (Outcome, error)
+	// MakeUp is what happens after a window the job had no part in, once the phone is idle. Without one it waits for the next window.
+	MakeUp func(ctx context.Context) (Outcome, error)
 }
 
 type ServiceJob struct {
@@ -74,6 +80,7 @@ type ServicePass struct {
 	Started int64        `json:"started"`
 	Ended   int64        `json:"ended,omitempty"`
 	ByOwner bool         `json:"byOwner,omitempty"`
+	MadeUp  bool         `json:"madeUp,omitempty" doc:"What a window missed, made up later while nobody used the phone"`
 	Entries []ServiceJob `json:"entries"`
 }
 
@@ -107,6 +114,8 @@ type Options struct {
 	Log  *slog.Logger
 	// Ready says whether what the jobs work on is up; a scheduled pass waits for it, at most readyWait.
 	Ready func(ctx context.Context) bool
+	// Idle says whether missed work may be made up now; nil is always.
+	Idle func(ctx context.Context) bool
 }
 
 // Service runs its jobs once in every window, one after another, and when the owner asks.
@@ -121,8 +130,18 @@ type Service struct {
 	job     string
 	holds   int
 	passes  []ServicePass
+	// since is from when on a window counts as missed: the first start, or the last change of the window.
+	since time.Time
 
 	notReady time.Time
+	seen     string
+	// makeUpAt is when the next missed job may run, planned when the service meant to look again.
+	makeUpAt, planned time.Time
+}
+
+type kept struct {
+	Since  int64         `json:"since"`
+	Passes []ServicePass `json:"passes"`
 }
 
 type request struct {
@@ -135,11 +154,12 @@ type passKey struct{}
 type passInfo struct {
 	base    context.Context
 	byOwner bool
+	end     time.Time
 }
 
 // JobContext is what a job runs with: it ends after left, and Beyond and ByOwner read it.
 func JobContext(ctx context.Context, left time.Duration, byOwner bool) (context.Context, context.CancelFunc) {
-	info := &passInfo{byOwner: byOwner}
+	info := &passInfo{byOwner: byOwner, end: time.Now().Round(0).Add(left)}
 	info.base = context.WithValue(ctx, passKey{}, info)
 	return context.WithTimeout(info.base, left)
 }
@@ -150,6 +170,12 @@ func Beyond(ctx context.Context) context.Context {
 		return p.base
 	}
 	return ctx
+}
+
+// Over says that a job's time is over by the wall clock. The context does not know that after the machine slept.
+func Over(ctx context.Context) bool {
+	p, ok := ctx.Value(passKey{}).(*passInfo)
+	return ctx.Err() != nil || ok && time.Now().Round(0).After(p.end)
 }
 
 // ByOwner says whether the job runs in a pass the owner started.
@@ -170,6 +196,10 @@ func New(o Options) *Service {
 	}
 	s := &Service{o: o, kick: make(chan struct{}, 1), now: make(chan request, 1)}
 	s.load()
+	if s.since.IsZero() {
+		s.since = o.Clock.Now()
+		s.save()
+	}
 	return s
 }
 
@@ -278,6 +308,75 @@ func (s *Service) tries() (list []ServiceTry, failed int) {
 	return list, failed
 }
 
+func (p ServicePass) scheduled() bool { return !p.ByOwner && !p.MadeUp }
+
+// missed lists the jobs the last window had no part of: the machine slept or was off, or their time was over.
+func (s *Service) missed(w Window, now time.Time) []Job {
+	start, _ := w.Last(now)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if start.Before(s.since) {
+		return nil
+	}
+	var out []Job
+	for _, j := range s.jobs {
+		if j.MakeUp != nil && !slices.ContainsFunc(s.passes, func(p ServicePass) bool {
+			return slices.ContainsFunc(p.Entries, func(e ServiceJob) bool {
+				return e.Job == j.Name && e.Started >= start.Unix() && e.Status != Late
+			})
+		}) {
+			out = append(out, j)
+		}
+	}
+	return out
+}
+
+// makeUp runs one missed job when its time has come and the phone is idle, and says when to look again.
+func (s *Service) makeUp(ctx context.Context, w Window, now time.Time) time.Duration {
+	jobs := s.missed(w, now)
+	if len(jobs) == 0 {
+		s.makeUpAt = time.Time{}
+		return lookAgain
+	}
+	if s.makeUpAt.IsZero() || now.After(s.planned.Add(overslept)) {
+		s.makeUpAt = now.Add(makeUpGap)
+	}
+	if left := s.makeUpAt.Sub(now); left > 0 {
+		return min(left, lookAgain)
+	}
+	if s.o.Ready != nil && !s.o.Ready(ctx) || s.o.Idle != nil && !s.o.Idle(ctx) {
+		return makeUpGap
+	}
+	j := jobs[0]
+	j.Run = j.MakeUp
+	s.run(ctx, s.madeUp(w, now), now.Add(w.Length), []Job{j})
+	s.makeUpAt = s.o.Clock.Now().Add(makeUpGap)
+	return makeUpGap
+}
+
+// madeUp is the pass that already made up something of the last window, or a new one.
+func (s *Service) madeUp(w Window, now time.Time) ServicePass {
+	start, _ := w.Last(now)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if n := len(s.passes); n > 0 && s.passes[n-1].MadeUp && s.passes[n-1].Started >= start.Unix() {
+		return s.passes[n-1]
+	}
+	return ServicePass{MadeUp: true}
+}
+
+// settle starts counting missed windows anew when the owner chose another window or zone.
+func (s *Service) settle(w Window, loc *time.Location, now time.Time) {
+	seen := fmt.Sprint(w, loc)
+	if s.seen != "" && s.seen != seen {
+		s.mu.Lock()
+		s.since = now
+		s.mu.Unlock()
+		s.save()
+	}
+	s.seen = seen
+}
+
 // upcoming is the window still to be served: the one holding now unless a scheduled pass already ran in it.
 func (s *Service) upcoming(w Window, now time.Time) (time.Time, time.Time) {
 	start, end := w.Next(now)
@@ -291,7 +390,7 @@ func (s *Service) served(start time.Time) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, p := range s.passes {
-		if !p.ByOwner && p.Started >= start.Unix() {
+		if p.scheduled() && p.Started >= start.Unix() {
 			return true
 		}
 	}
@@ -302,6 +401,7 @@ func (s *Service) Run(ctx context.Context) {
 	for ctx.Err() == nil {
 		w, loc := s.o.Window(ctx)
 		now := s.o.Clock.Now().In(loc)
+		s.settle(w, loc, now)
 		start, end := s.upcoming(w, now)
 		if !start.After(now) {
 			if !s.waitReady(ctx, now) {
@@ -309,7 +409,12 @@ func (s *Service) Run(ctx context.Context) {
 			}
 			continue
 		}
-		wait := min(start.Sub(now), lookAgain)
+		wait := s.makeUp(ctx, w, now)
+		if now = s.o.Clock.Now(); !start.After(now) {
+			continue
+		}
+		wait = min(start.Sub(now), wait)
+		s.planned = now.Add(wait)
 		select {
 		case <-ctx.Done():
 			return
@@ -358,7 +463,7 @@ func trim(ps []ServicePass) []ServicePass {
 }
 
 func needed(p ServicePass, later []ServicePass) bool {
-	if !p.ByOwner && !slices.ContainsFunc(later, func(l ServicePass) bool { return !l.ByOwner }) {
+	if p.scheduled() && !slices.ContainsFunc(later, ServicePass.scheduled) {
 		return true
 	}
 	return slices.ContainsFunc(p.Entries, func(e ServiceJob) bool {
@@ -370,17 +475,27 @@ func needed(p ServicePass, later []ServicePass) bool {
 
 func (s *Service) pass(ctx context.Context, byOwner bool, end time.Time, only string) {
 	s.mu.Lock()
+	jobs := slices.Clone(s.jobs)
+	s.mu.Unlock()
+	if only != "" {
+		jobs = slices.DeleteFunc(jobs, func(j Job) bool { return j.Name != only })
+	}
+	s.run(ctx, ServicePass{ByOwner: byOwner}, end, jobs)
+}
+
+func (s *Service) run(ctx context.Context, p ServicePass, end time.Time, jobs []Job) {
+	s.mu.Lock()
 	if s.running {
 		s.mu.Unlock()
 		return
 	}
 	s.running = true
-	jobs := slices.Clone(s.jobs)
-	if only != "" {
-		jobs = slices.DeleteFunc(jobs, func(j Job) bool { return j.Name != only })
+	if p.Started != 0 {
+		s.passes[len(s.passes)-1].Ended = 0
+	} else {
+		p.Started = s.o.Clock.Now().Unix()
+		s.passes = trim(append(s.passes, p))
 	}
-	p := ServicePass{Started: s.o.Clock.Now().Unix(), ByOwner: byOwner}
-	s.passes = trim(append(s.passes, p))
 	s.mu.Unlock()
 	s.save()
 	defer func() {
@@ -394,7 +509,7 @@ func (s *Service) pass(ctx context.Context, byOwner bool, end time.Time, only st
 		if ctx.Err() != nil || i >= maxEntries {
 			return
 		}
-		e := s.one(ctx, j, end, byOwner)
+		e := s.one(ctx, j, end, p.ByOwner)
 		s.mu.Lock()
 		last := &s.passes[len(s.passes)-1]
 		last.Entries = append(last.Entries, e)
@@ -445,11 +560,14 @@ func (s *Service) load() {
 		return
 	}
 	defer func() { _ = f.Close() }()
-	var ps []ServicePass
-	if json.NewDecoder(io.LimitReader(f, maxFile)).Decode(&ps) != nil {
+	var k kept
+	if json.NewDecoder(io.LimitReader(f, maxFile)).Decode(&k) != nil {
 		return
 	}
-	ps = trim(ps)
+	if k.Since > 0 {
+		s.since = time.Unix(k.Since, 0)
+	}
+	ps := trim(k.Passes)
 	for i := range ps {
 		if len(ps[i].Entries) > maxEntries {
 			ps[i].Entries = ps[i].Entries[:maxEntries]
@@ -469,7 +587,7 @@ func (s *Service) save() {
 		return
 	}
 	s.mu.Lock()
-	b, err := json.Marshal(s.passes)
+	b, err := json.Marshal(kept{s.since.Unix(), s.passes})
 	s.mu.Unlock()
 	if err != nil {
 		return

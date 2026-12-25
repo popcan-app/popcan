@@ -186,6 +186,9 @@ UPDATE inbox_items SET result = sqlc.arg(result) WHERE id = sqlc.arg(id) AND sta
 -- name: InboxPendingRef :many
 SELECT * FROM inbox_items WHERE asker = ? AND ref = ? AND status = 'pending' LIMIT 20;
 
+-- name: InboxAsked :one
+SELECT COUNT(*) FROM inbox_items WHERE asker = ? AND ref = ?;
+
 -- name: InboxEventsGone :exec
 DELETE FROM inbox_items WHERE asker = 'event'
   AND ((substr(ref, 1, 3) = 'tc_' AND NOT EXISTS (SELECT 1 FROM tel_calls c WHERE c.id = inbox_items.ref))

@@ -1,0 +1,110 @@
+package app
+
+import (
+	"testing"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/devices/fake"
+	"github.com/popcan-app/popcan/internal/inbox"
+	"github.com/popcan-app/popcan/internal/upkeep"
+)
+
+func (e *signInEnv) imageCards() []inbox.InboxItem {
+	e.t.Helper()
+	l, _, err := e.a.Surfaces.Inbox.List(e.t.Context(), inbox.FilterAll, "", 50)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	var out []inbox.InboxItem
+	for _, it := range l {
+		if it.Title == "Update the phone's system now?" {
+			out = append(out, it)
+		}
+	}
+	return out
+}
+
+func (e *signInEnv) image() string {
+	d, _ := e.a.Fleet.Get(e.t.Context())
+	return d.ImageID
+}
+
+func TestAMissedUpdateOfThePhoneIsAskedForOnce(t *testing.T) {
+	t.Parallel()
+	e := newSignInEnv(t, withUpkeepPoll(time.Millisecond))
+	ctx := t.Context()
+	ask := func() {
+		t.Helper()
+		if out, err := e.a.askPhoneImage(ctx); err != nil || out.Status == upkeep.Failed {
+			t.Fatalf("%+v %v", out, err)
+		}
+	}
+	ask()
+	if n := len(e.imageCards()); n != 0 {
+		t.Fatalf("%d questions without an update", n)
+	}
+	e.a.fakePhone.PublishImage(fake.DefaultImage, "sha256:fake0042", true)
+	ask()
+	ask()
+	cards := e.imageCards()
+	if len(cards) != 1 || cards[0].Status != inbox.StatusPending || e.image() == "sha256:fake0042" {
+		t.Fatalf("%+v, image %s", cards, e.image())
+	}
+	if err := e.a.Surfaces.Inbox.Answer(ctx, cards[0].ID, cards[0].Nonce, answerNotNow); err != nil {
+		t.Fatal(err)
+	}
+	ask()
+	e.a.fakePhone.PublishImage(fake.DefaultImage, "sha256:fake0043", true)
+	ask()
+	cards = e.imageCards()
+	if len(cards) != 2 {
+		t.Fatalf("%+v", cards)
+	}
+	if out, err := e.a.upkeepPhoneImage(ctx); err != nil || out.Status != "" || e.image() != "sha256:fake0043" {
+		t.Fatalf("%+v %v", out, err)
+	}
+	for _, it := range e.imageCards() {
+		if it.Status == inbox.StatusPending {
+			t.Fatal("the question outlived the update")
+		}
+	}
+}
+
+func TestAYesInstallsTheUpdateByItself(t *testing.T) {
+	t.Parallel()
+	e := newSignInEnv(t, withUpkeepPoll(time.Millisecond))
+	ctx := t.Context()
+	e.a.background(ctx, e.a.Upkeep.Run)
+	e.a.fakePhone.PublishImage(fake.DefaultImage, "sha256:fake0042", true)
+	if _, err := e.a.askPhoneImage(ctx); err != nil {
+		t.Fatal(err)
+	}
+	it := e.imageCards()[0]
+	if err := e.a.Surfaces.Inbox.Answer(ctx, it.ID, it.Nonce, answerInstall); err != nil {
+		t.Fatal(err)
+	}
+	e.until("the update", func() bool { return e.image() == "sha256:fake0042" })
+}
+
+func TestAnUpdateWhoseWindowPassedInSleepIsNotInstalledByDay(t *testing.T) {
+	t.Parallel()
+	e := newSignInEnv(t, withUpkeepPoll(time.Millisecond))
+	e.a.fakePhone.PublishImage(fake.DefaultImage, "sha256:fake0042", true)
+	past, stop := upkeep.JobContext(t.Context(), -time.Hour, false)
+	defer stop()
+	ctx := upkeep.Beyond(past)
+	if out, err := e.a.upkeepPhoneImage(ctx); err != nil || out.Status != upkeep.Late || e.image() == "sha256:fake0042" {
+		t.Fatalf("%+v %v %s", out, err, e.image())
+	}
+}
+
+func TestAPhoneInUseIsNotIdle(t *testing.T) {
+	t.Parallel()
+	e := newSignInEnv(t)
+	e.until("the phone is ready", e.a.Fleet.Ready)
+	stop := e.a.Fleet.Watch()
+	if e.a.phoneIdle(t.Context()) {
+		t.Fatal("somebody watches it")
+	}
+	stop()
+}
