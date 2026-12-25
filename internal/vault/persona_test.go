@@ -200,3 +200,26 @@ func FuzzCardDigits(f *testing.F) {
 		}
 	})
 }
+
+func TestAPersonaHasNoPlainFields(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	s, _, _ := newSvc(t)
+	fields := []StashField{{Label: "Door code", Value: "4711"}}
+	for name, in := range map[string]StashInput{
+		"fields alone": {Kind: KindPersona, Name: "Home", Fields: fields},
+		"nothing":      {Kind: KindPersona, Name: "Home"},
+		"both":         {Kind: KindPersona, Name: "Home", Persona: persona(), Fields: fields},
+	} {
+		if e, err := s.Create(ctx, in, you); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s: %+v %v", name, e, err)
+		}
+	}
+	e, err := s.Create(ctx, StashInput{Kind: KindPersona, Name: "Home", Persona: persona()}, you)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Update(ctx, e.ID, StashInput{Name: "Home", Fields: fields}, you); !errors.Is(err, ErrInvalid) {
+		t.Errorf("an edit: %v", err)
+	}
+}

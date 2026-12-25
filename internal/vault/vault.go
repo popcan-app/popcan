@@ -476,7 +476,10 @@ func (s *Service) create(ctx context.Context, q *db.Queries, in StashInput, by S
 		return "", ErrSlugTaken
 	}
 	sec := secret{Fields: cleanFields(in.Fields)}
-	if in.Kind == KindPersona && in.Persona != nil {
+	if in.Kind == KindPersona {
+		if in.Persona == nil || len(sec.Fields) > 0 {
+			return "", ErrInvalid
+		}
 		p := cleanPersona(*in.Persona)
 		sec.Persona = &p
 	}
@@ -807,6 +810,9 @@ func (s *Service) Update(ctx context.Context, id string, in StashInput, by Stash
 		}
 		access := cmp.Or(in.Access, Access(r.Access))
 		if !access.valid() {
+			return ErrInvalid
+		}
+		if r.Kind == string(KindPersona) && len(in.Fields) > 0 {
 			return ErrInvalid
 		}
 		if in.Fields != nil {

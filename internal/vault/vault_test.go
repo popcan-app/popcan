@@ -150,9 +150,9 @@ func TestCardAndPersonaHideSecrets(t *testing.T) {
 	if c.Meta.Card.Last != "0002" {
 		t.Fatalf("card meta %+v", c.Meta.Card)
 	}
-	p, _ := s.Create(ctx, StashInput{Kind: KindPersona, Name: "Home", Fields: []StashField{{Label: "Recipient", Value: "A Tester"}, {Label: "Door code", Value: "4711", Secret: true}}}, you)
+	p, _ := s.Create(ctx, StashInput{Kind: KindLogin, Name: "Home", Fields: []StashField{{Label: "Recipient", Value: "A Tester"}, {Label: "Door code", Value: "4711", Secret: true}}}, you)
 	if len(p.Meta.Fields) != 2 || p.Meta.Fields[1].Value != "" || p.Meta.Fields[0].Value != "A Tester" {
-		t.Fatalf("persona fields %+v", p.Meta.Fields)
+		t.Fatalf("fields %+v", p.Meta.Fields)
 	}
 	p, _ = s.Update(ctx, p.ID, StashInput{Name: "Home", Fields: []StashField{{Label: "Recipient", Value: "B Tester"}, {Label: "Door code", Secret: true}}}, you)
 	v, _ := s.Reveal(ctx, p.ID, you)
