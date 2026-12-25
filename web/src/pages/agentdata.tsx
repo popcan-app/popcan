@@ -46,6 +46,7 @@ import { ApiError } from "../api/request"
 import { type MessageKey, t } from "../i18n"
 import { errorText } from "../lib/act"
 import { bytes, dateTime } from "../lib/format"
+import { held, useHeld } from "../lib/held"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
 import {
@@ -68,6 +69,7 @@ type View = "data" | "schema" | "sql"
 
 const MAX_OWNER_BYTES = 64 << 20
 const PAGE = 100
+const heldQueries = held<Readonly<Record<string, string>>>({}, () => false)
 const GROUPS: readonly { kind: Group; label: MessageKey }[] = [
   { kind: "task", label: "agent.data.group.tasks" },
   { kind: "skill", label: "agent.data.group.skills" },
@@ -270,7 +272,8 @@ function Inspector({
 }
 
 function SqlView({ owner, file, onChanged }: { owner: OwnerInfo; file: string; onChanged: () => void }) {
-  const [query, setQuery] = useState("")
+  const key = `${ownerKey(owner)}/${file}`
+  const query = useHeld(heldQueries)[key] ?? ""
   const [running, setRunning] = useState(false)
   const [error, setError] = useState<string>()
   const [result, setResult] = useState<{
@@ -284,7 +287,7 @@ function SqlView({ owner, file, onChanged }: { owner: OwnerInfo; file: string; o
   const pending = toApprove(refused, query)
   const [changed, setChanged] = useState<number>()
   const edit = (sql: string) => {
-    setQuery(sql)
+    heldQueries.change((all) => ({ ...all, [key]: sql }))
     setRefused(undefined)
   }
   const remember = (sql: string) => setHistory((h) => [sql, ...h.filter((x) => x !== sql)].slice(0, 20))
@@ -598,7 +601,6 @@ export default function AgentDataPage() {
   return (
     <PageShell
       section="agentdata"
-      status={t("agent.data.status", { count: all.length, databases: fileCount })}
       inspector={
         owner ? (
           <Inspector
@@ -641,7 +643,12 @@ export default function AgentDataPage() {
                 className="flex-1"
               />
             </div>
-            <div className="grid min-h-0 min-w-0 flex-1 content-start gap-6 overflow-y-auto px-4.5 pt-6.5 pb-4">
+            <div className="grid min-h-0 min-w-0 flex-1 content-start gap-6 overflow-y-auto px-4.5 pt-4.5 pb-4">
+              {owners.data && (
+                <p className="text-xs text-muted-foreground">
+                  {t("agent.data.status", { count: all.length, databases: fileCount })}
+                </p>
+              )}
               {GROUPS.map((g) => {
                 const items = shown.filter((o) => o.owner.kind === g.kind)
                 if (items.length === 0) return null

@@ -44,6 +44,7 @@ import { kitProps } from "../i18n/kit.gen"
 import { copy, errorText } from "../lib/act"
 import { download } from "../lib/download"
 import { bytes } from "../lib/format"
+import { held, useHeld } from "../lib/held"
 import { useLocation } from "../lib/router"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
@@ -66,6 +67,7 @@ import {
 type View = "data" | "schema" | "sql"
 
 const PAGE = 100
+const heldQueries = held<Readonly<Record<string, string>>>({}, () => false)
 const firstCell: GridCell = { row: 0, col: 0 }
 const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
 const formatTime = makeTimeFormatter(timeZone)
@@ -214,7 +216,9 @@ function Inspector({ stack, online, db, table, columns, rows, offset, cell, view
 }
 
 function SqlView({ stack, db }: { stack: Stack; db: AppsDataDatabase }) {
-  const [query, setQuery] = useState("")
+  const key = `${stack.key}/${db.path}`
+  const query = useHeld(heldQueries)[key] ?? ""
+  const setQuery = (sql: string) => heldQueries.change((all) => ({ ...all, [key]: sql }))
   const [running, setRunning] = useState(false)
   const [error, setError] = useState<string>()
   const [history, setHistory] = useState<string[]>([])
@@ -275,7 +279,6 @@ interface WorkspaceProps {
   named: boolean
   onBack: () => void
   tabs: ReactNode
-  status: string
   online: boolean
   stack: Stack | undefined
   db: AppsDataDatabase | undefined
@@ -290,7 +293,6 @@ function Workspace({
   named,
   onBack,
   tabs,
-  status,
   online,
   stack,
   db,
@@ -426,7 +428,6 @@ function Workspace({
     <PageShell
       section="data"
       tabs={tabs}
-      status={status}
       inspector={
         stack ? (
           <Inspector
@@ -582,6 +583,11 @@ export default function AppsDataPage() {
           <span className="min-w-0 flex-1 truncate">{online ? t("data.group.online") : t("data.group.asleep")}</span>
           <span className="font-medium tabular-nums">{t("data.group.files", { count: shownFiles })}</span>
         </div>
+        {phone && (
+          <p className="text-xs text-muted-foreground">
+            {t("data.page.status", { count: stacks.length, databases: fileCount })}
+          </p>
+        )}
         {note && <p className="text-xs text-muted-foreground">{note}</p>}
         {shown.length ? (
           <DatabaseStackGrid>
@@ -614,7 +620,6 @@ export default function AppsDataPage() {
       named={Boolean(wanted) || (!stack && !list.loading)}
       onBack={() => setPicked(null)}
       tabs={tabs}
-      status={t("data.page.status", { count: stacks.length, databases: fileCount })}
       online={online}
       stack={stack}
       db={db}
