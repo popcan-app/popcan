@@ -43,5 +43,5 @@ probes:
     hint: "See /var/log/cloud-init-output.log and /var/log/popcan-setup.log in the VM."
 
 message: |
-  Popcan runs. The link that creates its owner is the last line of:
+  Popcan runs at http://localhost:8080. Before it has an owner, the link that creates one is the last line of:
     limactl shell {{.Name}} sudo cat /var/log/popcan-setup.log

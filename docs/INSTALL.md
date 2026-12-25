@@ -65,7 +65,7 @@ The first command downloads Alpine's image, about 820 MB, sets the machine up an
 
 Only this Mac reaches the panel: the ports 8080, 8081 and 20000 (UDP) are forwarded to its `localhost`, and Podman's socket to `~/.lima/popcan/sock/docker.sock`. The virtual machine sees no folder of the Mac.
 
-- **Commands as root:** put `limactl shell popcan sudo` before every command of this page, for example `limactl shell popcan sudo popcan-server` to update Popcan.
+- **Commands as root:** `limactl shell popcan sudo -i` opens a root shell in the virtual machine, where every command of this page works as written; `exit` leaves it. A single command also runs from the Mac: `limactl shell popcan sudo popcan-server` updates Popcan.
 - **Stop and start:** `limactl stop popcan` and `limactl start popcan`. After a restart of the Mac it stays off until you start it; `limactl autostart enable popcan` starts it whenever you sign in to the Mac.
 - **Sleep:** while the Mac sleeps, Popcan and its phone stand still. No calls, codes or messages arrive, and tasks run after the Mac wakes. The work of the night (updates of the phone and of apps) is left out when the Mac sleeps through the whole service time, so choose hours when it is awake.
 - **Uninstall:** `limactl delete --force popcan` removes the virtual machine with everything in it.
