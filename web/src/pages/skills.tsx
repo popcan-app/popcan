@@ -95,7 +95,8 @@ import { useNow } from "../lib/use-now"
 import { useQuery, type Query } from "../lib/use-query"
 import { ViewSettingsDialog } from "../lib/view-settings-dialog"
 import type { RouteProps } from "../routes"
-import { useAskedRun } from "../shell/asked-run"
+import { useAskedRun, withAskedRun } from "../shell/asked-run"
+import { RUN_QUERY } from "../shell/tasks"
 import { WatchRun } from "../shell/watch-run"
 import { PageShell } from "../shell/page-shell"
 import { asksForNew, skillFileOf } from "./skills-address"
@@ -913,8 +914,11 @@ export default function SkillsPage({ match }: RouteProps) {
   const retryReview = reviewFailed(waiting, reviewQuery) ? reviewQuery.reload : undefined
   const remote = useQuery("skills-status", () => skillsStatus(), 30_000)
   const runs = useQuery(
-    `skills-runs:${skill?.slug ?? ""}`,
-    () => (skill ? runsList({ skill: skill.slug, limit: 30 }) : Promise.resolve([])),
+    `skills-runs:${skill?.slug ?? ""}:${match.query.get(RUN_QUERY) ?? ""}`,
+    () =>
+      skill
+        ? withAskedRun(runsList({ skill: skill.slug, limit: 30 }), match.query, (r) => r.skill === skill.slug)
+        : Promise.resolve([]),
     4000,
   )
   const [listed, setListed] = useState(slug ? undefined : "")
@@ -931,6 +935,11 @@ export default function SkillsPage({ match }: RouteProps) {
   const [side, setSide] = useState<Side>("info")
   const [bottom, setBottom] = useState<BottomPanelTab>("runs")
   const [runId, setRunId] = useAskedRun(match.query)
+  const [shownRun, setShownRun] = useState<string | null>(null)
+  if (match.query.get(RUN_QUERY) !== shownRun) {
+    setShownRun(match.query.get(RUN_QUERY))
+    if (match.query.has(RUN_QUERY)) setBottom("output")
+  }
   const [tracing, setTracing] = useState<string>()
   const [newOpen, setNewOpen] = useState(false)
   const [folderOpen, setFolderOpen] = useState(false)

@@ -72,7 +72,8 @@ import { when } from "../lib/format"
 import { navigate } from "../lib/router"
 import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
-import { useAskedRun } from "../shell/asked-run"
+import { useAskedRun, withAskedRun } from "../shell/asked-run"
+import { RUN_QUERY } from "../shell/tasks"
 import { WatchRun } from "../shell/watch-run"
 import { PageShell } from "../shell/page-shell"
 import { needsReauth, Reauth } from "../shell/reauth"
@@ -840,10 +841,13 @@ export default function TasksPage({ match }: RouteProps) {
   const shown = all.filter((x) => filter === "all" || x.kind === filter)
   const task = all.find((x) => x.id === selectedId) ?? shown[0]
   const runs = useQuery(
-    `task-runs:${task?.id ?? ""}:${task?.kind ?? ""}`,
+    `task-runs:${task?.id ?? ""}:${task?.kind ?? ""}:${match.query.get(RUN_QUERY) ?? ""}`,
     async (): Promise<RunView[]> => {
       if (!task) return []
-      if (task.kind === "script") return (await runsList({ task: task.id, limit: 30 })).map(runOfSkill)
+      if (task.kind === "script") {
+        const latest = runsList({ task: task.id, limit: 30 })
+        return (await withAskedRun(latest, match.query, (r) => r.taskId === task.id)).map(runOfSkill)
+      }
       return (await agentChats({ limit: 200 }))
         .filter((c) => c.source === "task" && c.taskId === task.id)
         .slice(0, 30)

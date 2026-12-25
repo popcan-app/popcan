@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test"
-import type { RecentTask, Skill, Status } from "../api/api.gen"
+import type { RecentTask, Skill, SkillRun, Status } from "../api/api.gen"
 import { click, mount, press, settle, until, type Mounted } from "../testing/dom"
 import { sectionOf, sectionsIn, SECTIONS, type SectionId } from "./sections"
 
@@ -42,6 +42,21 @@ const base: Status = {
   version: "1",
 }
 
+const ranOf = (id: string, text: string): SkillRun => ({
+  id,
+  ref: "plants#main",
+  skill: "plants",
+  function: "main",
+  caller: "Owner",
+  callerKind: "owner",
+  display: 0,
+  profile: 0,
+  status: "done",
+  steps: [],
+  logs: [{ level: "info", text }],
+  queuedAt: 1,
+})
+
 let status: Status
 let down: boolean
 let saved: Record<string, string>
@@ -64,6 +79,8 @@ async function answer(input: RequestInfo | URL, init?: RequestInit): Promise<Res
       ],
       counts: { needs: 2, unread: 4 },
     })
+  if (path === "runs") return json([ranOf("run_9", "Watered")])
+  if (path === "runs/run_1") return json(ranOf("run_1", "The can was empty"))
   if (path === "skills") return json([plants])
   if (path === "skills/plants/files") return json({ files: [{ path: "index.ts", content: "" }], treeHash: "t" })
   if (path.startsWith("settings/") && init?.method === "PUT" && typeof init.body === "string") {
@@ -272,6 +289,21 @@ test("the title has the focus after going to another section", async () => {
   await arrived("files")
   await until(() => document.activeElement?.tagName === "H1", "the title focused")
   expect(title()).toBe(headingOf("files"))
+})
+
+test("the title keeps the focus after the bell's popover closes", async () => {
+  await open("/files")
+  await click(await until(() => one('[data-slot="inbox-button"]', place()), "the bell"))
+  await click(await until(() => named(t("shell.inbox.seeAll"), "button"), "See all"))
+  await arrived("inbox")
+  await until(() => !one('[data-slot="popover"]'), "the popover gone")
+  for (let i = 0; i < 10; i++) await settle()
+  expect(document.activeElement?.tagName).toBe("H1")
+})
+
+test("a run older than the latest ones opens as itself, with its output", async () => {
+  await open("/skills/plants?run=run_1")
+  await until(() => document.body.textContent?.includes("The can was empty"), "the output of the run")
 })
 
 test("low space is among what waits and leads to the storage", async () => {
