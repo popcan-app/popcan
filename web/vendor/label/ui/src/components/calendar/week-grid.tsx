@@ -55,14 +55,18 @@ export interface WeekGridProps extends Omit<ComponentProps<"div">, "children">, 
 
 const columns = (count: number) => ({ gridTemplateColumns: `3.25rem repeat(${count}, minmax(0, 1fr))` })
 
+const twoLines = 38
+
 function WeekEvent({
   item,
+  height,
   now,
   timeZone,
   clock,
   onSelect,
 }: {
   item: DayLayoutItem<CalendarEvent>
+  height: number
   now: number
   timeZone: CalendarTimeProps["timeZone"]
   clock: { hour12?: boolean; am?: string; pm?: string }
@@ -72,10 +76,12 @@ function WeekEvent({
   const tone = event.tone ?? "primary"
   const progress = eventProgress(event.start, event.end, now)
   const width = 100 / item.lanes
+  const short = height < twoLines
   const range = formatTimeRange(event.start, event.end, timeZone, clock)
   const startTime = formatTimeOf(event.start, timeZone, clock)
   const className = cn(
-    "absolute isolate grid min-h-4.5 content-start overflow-hidden rounded-md py-0.75 ps-2 pe-1.5 text-start text-2xs leading-snug text-foreground outline-hidden before:absolute before:inset-y-0 before:start-0 before:w-0.75 focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring",
+    "absolute isolate min-h-4.5 overflow-hidden rounded-md ps-2 pe-1.5 text-start text-2xs text-foreground outline-hidden before:absolute before:inset-y-0 before:start-0 before:w-0.75 focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring",
+    short ? "flex items-center gap-1 leading-none" : "grid content-start py-0.75 leading-snug",
     toneSoft[tone],
     toneEdge[tone],
     progress.phase === "past" && "opacity-55",
@@ -98,16 +104,23 @@ function WeekEvent({
           className={cn("absolute inset-0 -z-10 origin-top", toneFill[tone])}
         />
       )}
-      <span dir="auto" className="min-w-0 truncate font-semibold">
+      <span dir="auto" className={cn("min-w-0 truncate font-semibold", short && "leading-4")}>
         {event.title}
       </span>
-      <span className="min-w-0 truncate text-2xs text-muted-foreground tabular-nums">
+      <span
+        className={cn("min-w-0 truncate text-2xs text-muted-foreground tabular-nums", short && "shrink-[4] leading-4")}
+      >
         <span aria-hidden>{startTime}</span>
         <span className="sr-only">{range}</span>
       </span>
     </>
   )
-  const data = { "data-slot": "week-grid-event", "data-phase": progress.phase, "data-lane": item.lane }
+  const data = {
+    "data-slot": "week-grid-event",
+    "data-phase": progress.phase,
+    "data-lane": item.lane,
+    "data-short": short || undefined,
+  }
   return onSelect ? (
     <button
       type="button"
@@ -319,6 +332,7 @@ function WeekGrid({
                   <WeekEvent
                     key={item.event.id}
                     item={item}
+                    height={item.height * hours * rowHeight - 2}
                     now={now}
                     timeZone={timeZone}
                     clock={clock}

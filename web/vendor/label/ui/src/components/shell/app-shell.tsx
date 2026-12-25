@@ -1,4 +1,3 @@
-import { Menu } from "lucide-react"
 import { Dialog as DialogPrimitive } from "radix-ui"
 import {
   useCallback,
@@ -16,9 +15,15 @@ import { clampSize } from "../../lib/resize"
 import { useControllable } from "../../lib/use-controllable"
 import { cn } from "../../lib/utils"
 import { panelWidth, type PanelSize } from "../app-window"
-import { IconButton } from "../button"
 import { Splitter } from "../splitter"
-import { ShowPageContext, SidebarPlaceContext, type SidebarPlace } from "./shell-context"
+import {
+  ShellMenuContext,
+  ShowPageContext,
+  SidebarPlaceContext,
+  type ShellMenu,
+  type SidebarPlace,
+} from "./shell-context"
+import { MenuButton } from "./shell-top"
 
 export const appShellSidebar = { defaultWidth: 264, min: 220, max: 380 } as const
 
@@ -42,6 +47,7 @@ export interface AppShellProps extends Omit<ComponentProps<"div">, "children">, 
   sidebar: ReactNode
   sidebarWidth?: number
   onSidebarWidthChange?: (width: number) => void
+  /** The line on top of a narrow screen. Without it the `PageHeader` carries the menu button, in `header` itself or put there by a page through a portal. */
   bar?: ReactNode
   banner?: ReactNode
   header?: ReactNode
@@ -127,7 +133,7 @@ function AppShell({
   const [stored, setWidth] = useControllable(sidebarWidth, defaultWidth, onSidebarWidthChange)
   const width = clampSize(Number.isFinite(stored) ? stored : defaultWidth, min, max)
   const [open, setOpen] = useControllable(menuOpen, defaultMenuOpen, onMenuOpenChange)
-  const barRef = useRef<HTMLElement>(null)
+  const narrowRef = useRef<HTMLSpanElement>(null)
   const menuRef = useRef<HTMLButtonElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   const drawer = useRef<{ shown: boolean; widened: boolean; title: HTMLElement | null }>({
@@ -138,7 +144,7 @@ function AppShell({
   const lastPage = useRef<string | undefined>(undefined)
 
   useEffect(() => {
-    const element = barRef.current
+    const element = narrowRef.current
     if (!open || !element) return undefined
     const observer = new ResizeObserver(() => {
       if (element.getClientRects().length > 0) return
@@ -150,6 +156,11 @@ function AppShell({
   }, [open, setOpen])
 
   const inDrawer = useMemo<SidebarPlace>(() => ({ drawer: true, close: () => setOpen(false) }), [setOpen])
+  const menu = useMemo<ShellMenu>(
+    () => ({ label: menuLabel, open, show: () => setOpen(true), button: menuRef }),
+    [menuLabel, open, setOpen],
+  )
+  const oneLine = bar === undefined && Boolean(header)
   const showPage = useCallback(
     (page: string, title: HTMLElement) => {
       const before = lastPage.current
@@ -175,7 +186,7 @@ function AppShell({
     const active = document.activeElement
     if (title?.isConnected) title.focus({ preventScroll: true })
     else if (active && active !== document.body) return
-    else (widened ? contentRef.current : menuRef.current)?.focus({ preventScroll: true })
+    else (widened ? contentRef.current : (menuRef.current ?? contentRef.current))?.focus({ preventScroll: true })
   }
 
   return (
@@ -199,24 +210,21 @@ function AppShell({
         >
           {skipLabel}
         </a>
+        <span
+          ref={narrowRef}
+          aria-hidden
+          className="pointer-events-none absolute start-0 top-0 hidden size-px @max-3xl/app-shell:block"
+        />
         <div className="flex min-h-0 min-w-0 flex-1 @max-3xl/app-shell:flex-col">
-          <header
-            ref={barRef}
-            data-slot="app-shell-bar"
-            className="hidden min-h-12 min-w-0 shrink-0 items-center gap-1 border-b border-border bg-sidebar px-2.5 py-1 text-sidebar-foreground @max-3xl/app-shell:flex"
-          >
-            <IconButton
-              ref={menuRef}
-              size="lg"
-              label={menuLabel}
-              aria-haspopup="dialog"
-              aria-expanded={open}
-              onClick={() => setOpen(true)}
+          {!oneLine && (
+            <header
+              data-slot="app-shell-bar"
+              className="hidden min-h-12 min-w-0 shrink-0 items-center gap-1 border-b border-border bg-sidebar px-2.5 py-1 text-sidebar-foreground @max-3xl/app-shell:flex"
             >
-              <Menu aria-hidden />
-            </IconButton>
-            {bar}
-          </header>
+              <MenuButton menu={menu} />
+              {bar}
+            </header>
+          )}
           <aside
             data-slot="app-shell-sidebar"
             aria-label={sidebarLabel}
@@ -239,33 +247,35 @@ function AppShell({
             <div data-slot="app-shell-banner" role="status" aria-live="polite" className="min-w-0 shrink-0">
               {banner}
             </div>
-            <main data-slot="app-shell-main" className="flex min-h-0 min-w-0 flex-1 flex-col">
-              {header}
-              <div
-                className={cn(
-                  "flex min-h-0 min-w-0 flex-1",
-                  inspector && "@max-5xl/app-shell:flex-col @max-5xl/app-shell:overflow-y-auto",
-                )}
-              >
+            <ShellMenuContext value={oneLine ? menu : null}>
+              <main data-slot="app-shell-main" className="flex min-h-0 min-w-0 flex-1 flex-col">
+                {header}
                 <div
-                  ref={contentRef}
-                  id={contentId}
-                  data-slot="app-shell-content"
-                  tabIndex={-1}
                   className={cn(
-                    "min-h-0 min-w-0 flex-1 overflow-auto outline-hidden [scrollbar-width:thin]",
-                    inspector && "@max-5xl/app-shell:flex-none @max-5xl/app-shell:overflow-visible",
+                    "flex min-h-0 min-w-0 flex-1",
+                    inspector && "@max-5xl/app-shell:flex-col @max-5xl/app-shell:overflow-y-auto",
                   )}
                 >
-                  {children}
+                  <div
+                    ref={contentRef}
+                    id={contentId}
+                    data-slot="app-shell-content"
+                    tabIndex={-1}
+                    className={cn(
+                      "min-h-0 min-w-0 flex-1 overflow-auto outline-hidden [scrollbar-width:thin]",
+                      inspector && "@max-5xl/app-shell:flex-none @max-5xl/app-shell:overflow-visible",
+                    )}
+                  >
+                    {children}
+                  </div>
+                  {inspector && (
+                    <Inspector label={inspectorLabel} size={inspectorSize} resizeLabel={resizeLabel}>
+                      {inspector}
+                    </Inspector>
+                  )}
                 </div>
-                {inspector && (
-                  <Inspector label={inspectorLabel} size={inspectorSize} resizeLabel={resizeLabel}>
-                    {inspector}
-                  </Inspector>
-                )}
-              </div>
-            </main>
+              </main>
+            </ShellMenuContext>
           </div>
         </div>
         <DialogPrimitive.Root open={open} onOpenChange={setOpen}>

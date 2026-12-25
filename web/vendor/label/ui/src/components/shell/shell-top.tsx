@@ -1,9 +1,9 @@
-import { Bell, Search, X } from "lucide-react"
+import { Bell, Menu, Search, X } from "lucide-react"
 import { use, type ComponentProps, type ReactNode } from "react"
 import { cn } from "../../lib/utils"
 import { IconButton } from "../button"
 import { CountBadge } from "../count-badge"
-import { SidebarPlaceContext } from "./shell-context"
+import { SidebarPlaceContext, type ShellMenu } from "./shell-context"
 
 export interface InboxButtonLabels {
   inboxLabel: (count: number) => string
@@ -45,6 +45,25 @@ function InboxButton({
       <Bell aria-hidden />
       <CountBadge count={whole} label={label} tone="agent" />
     </button>
+  )
+}
+
+export interface MenuButtonProps {
+  menu: ShellMenu
+}
+
+function MenuButton({ menu }: MenuButtonProps) {
+  return (
+    <IconButton
+      ref={menu.button}
+      size="lg"
+      label={menu.label}
+      aria-haspopup="dialog"
+      aria-expanded={menu.open}
+      onClick={menu.show}
+    >
+      <Menu aria-hidden />
+    </IconButton>
   )
 }
 
@@ -176,4 +195,4 @@ function ShellBar({
   )
 }
 
-export { InboxButton, ShellBar, SidebarTop }
+export { InboxButton, MenuButton, ShellBar, SidebarTop }

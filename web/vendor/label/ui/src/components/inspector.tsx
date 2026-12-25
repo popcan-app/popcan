@@ -33,11 +33,23 @@ function InspectorGroup({ title, action, className, children, ...props }: Inspec
   )
 }
 
-function KeyValueList({ className, ...props }: ComponentProps<"dl">) {
+export interface KeyValueListProps extends ComponentProps<"dl"> {
+  /** `plain` has lines instead of a box, taller rows and values that wrap. */
+  look?: "box" | "plain"
+}
+
+const listLooks = {
+  box: "rounded-lg border border-border bg-surface",
+  plain:
+    "border-y border-border [&>[data-slot=key-value-row]]:min-h-11 [&>[data-slot=key-value-row]]:gap-4 [&>[data-slot=key-value-row]]:px-0 [&>[data-slot=key-value-row]]:py-2 [&>[data-slot=key-value-row]>dt]:shrink-0 [&>[data-slot=key-value-row]>dd]:shrink [&>[data-slot=key-value-row]>dd]:whitespace-normal [&>[data-slot=key-value-row]>dd]:[overflow-wrap:anywhere]",
+} as const
+
+function KeyValueList({ look = "box", className, ...props }: KeyValueListProps) {
   return (
     <dl
       data-slot="key-value-list"
-      className={cn("grid min-w-0 rounded-lg border border-border bg-surface empty:hidden", className)}
+      data-rows={look}
+      className={cn("grid min-w-0 empty:hidden", listLooks[look], className)}
       {...props}
     />
   )

@@ -9,3 +9,12 @@ export {
   type CaptureProps,
   type CaptureStatus,
 } from "./capture"
+export {
+  PublishWarning,
+  publishWarningLabels,
+  RightsList,
+  type PageRight,
+  type PublishWarningLabels,
+  type PublishWarningProps,
+  type RightsListProps,
+} from "./publish-warning"

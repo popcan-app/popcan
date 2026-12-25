@@ -121,6 +121,7 @@ export {
   PopoverTrigger,
   type PopoverContentProps,
 } from "./components/popover"
+export { ConsentBlock, ConsentCheck, type ConsentBlockProps, type ConsentCheckProps } from "./components/consent-block"
 export { Tooltip, type TooltipProps } from "./components/tooltip"
 export { AppWindow, type AppWindowProps } from "./components/app-window"
 export { CommandPalette, type CommandPaletteProps, type PaletteCommand } from "./components/command-palette"
@@ -132,6 +133,7 @@ export {
   SegmentedRow,
   SwitchRow,
   type InspectorGroupProps,
+  type KeyValueListProps,
   type KeyValueRowProps,
   type SegmentedRowProps,
   type SwitchRowProps,

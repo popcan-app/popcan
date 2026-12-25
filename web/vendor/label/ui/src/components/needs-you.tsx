@@ -60,7 +60,7 @@ function NeedsYouCard({
           <b
             data-slot="needs-you-card-value"
             dir="auto"
-            className="min-w-0 truncate text-[1.375rem] leading-none font-semibold tracking-tight text-[color-mix(in_oklab,var(--ny)_75%,var(--color-foreground))] tabular-nums"
+            className="min-w-0 truncate text-[1.375rem] leading-[1.15] font-semibold tracking-tight text-[color-mix(in_oklab,var(--ny)_75%,var(--color-foreground))] tabular-nums"
           >
             {value}
           </b>
@@ -201,8 +201,12 @@ export const needsYouRowLabels: NeedsYouRowLabels = {
 export interface NeedsYouRowProps extends Omit<ComponentProps<"li">, "title" | "children"> {
   title: string
   detail?: string
+  /** What the owner must read before the actions: a warning, a limit, the words to be sent. Always in full. */
+  note?: ReactNode
   time?: ReactNode
   media?: ReactNode
+  /** Makes the title a button that opens the whole request. */
+  onOpen?: () => void
   actions?: ReactNode
   /** The question itself, opened under the row by a button at its end. */
   answer?: ReactNode
@@ -217,8 +221,10 @@ export interface NeedsYouRowProps extends Omit<ComponentProps<"li">, "title" | "
 function NeedsYouRow({
   title,
   detail,
+  note,
   time,
   media,
+  onOpen,
   actions,
   answer,
   answerLabel = needsYouRowLabels.answerLabel,
@@ -276,7 +282,17 @@ function NeedsYouRow({
               dir="auto"
               className={cn("min-w-0 text-sm font-medium [overflow-wrap:anywhere]", isDone && "text-muted-foreground")}
             >
-              {title}
+              {onOpen ? (
+                <button
+                  type="button"
+                  onClick={onOpen}
+                  className="relative rounded-xs text-start underline-offset-4 before:absolute before:inset-x-0 before:-inset-y-1 hover:underline max-md:before:-inset-y-3.5"
+                >
+                  {title}
+                </button>
+              ) : (
+                title
+              )}
             </p>
             {!isDone && (
               <p
@@ -308,6 +324,17 @@ function NeedsYouRow({
                 </>
               )}
             </p>
+            {note && (
+              <div
+                id={`${base}-note`}
+                data-slot="needs-you-row-note"
+                dir="auto"
+                className={cn("min-w-0 pt-1 text-xs [overflow-wrap:anywhere]", isDone && "invisible")}
+                {...held}
+              >
+                {note}
+              </div>
+            )}
           </div>
         </div>
         {(actions || answer) && (
@@ -315,6 +342,7 @@ function NeedsYouRow({
             role="group"
             data-slot="needs-you-row-actions"
             aria-labelledby={`${base}-title`}
+            aria-describedby={note ? `${base}-note` : undefined}
             className={cn("ms-auto flex max-w-full min-w-0 flex-wrap items-center gap-1.5", isDone && "invisible")}
             {...held}
           >

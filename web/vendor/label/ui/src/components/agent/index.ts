@@ -94,3 +94,4 @@ export {
   type MarkdownViewLabels,
   type MarkdownViewProps,
 } from "./markdown/markdown-view"
+export { WaitingRow, waitingRowLabels, type WaitingRowLabels, type WaitingRowProps } from "./waiting-row"

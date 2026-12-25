@@ -240,6 +240,7 @@
 
 :root,
 [data-scheme="light"] {
+  --indicator: var(--surface);
   --chart-1: #2860c4;
   --chart-2: #0f766e;
   --chart-3: #b25205;
@@ -248,6 +249,7 @@
 }
 
 [data-scheme="dark"] {
+  --indicator: color-mix(in oklab, var(--foreground) 20%, transparent);
   --chart-1: #6fa6ff;
   --chart-2: #3cc4b0;
   --chart-3: #f0a14a;

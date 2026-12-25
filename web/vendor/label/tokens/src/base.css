@@ -143,6 +143,47 @@
     inset-block: -12px !important;
   }
 
+  @media (width < 48rem) {
+    :where(
+      :is(a, button)[data-variant],
+      [data-slot="text-button"]:not(p *),
+      [data-slot="select-trigger"],
+      [data-slot="settings-select"],
+      [data-slot="input"],
+      [data-slot="copy-field"],
+      [data-slot="source-list-item"],
+      [data-slot="section-open"],
+      [data-slot="account-menu-trigger"],
+      [data-slot="inbox-button"],
+      [data-slot="shell-home"],
+      [data-slot="link-row"],
+      [data-slot="chip"],
+      [data-slot="tabs-trigger"],
+      [data-slot="app-tab"],
+      [data-slot="segmented-control-item"],
+      [data-slot="radio-group-item"],
+      [role="menuitem"],
+      [role="menuitemcheckbox"],
+      [role="menuitemradio"],
+      [role="option"]
+    ) {
+      min-block-size: 44px !important;
+    }
+
+    :where(:is(a, button)[data-variant], [data-slot="inbox-button"], [data-slot="shell-home"]) {
+      min-inline-size: 44px !important;
+    }
+
+    :where(
+      [data-slot="checkbox"],
+      [data-slot="switch"],
+      [data-slot="slider-thumb"],
+      div[data-slot="radio-group-item"] > [role="radio"]
+    )::before {
+      inset: calc((100% - 44px) / 2) !important;
+    }
+  }
+
   @media (prefers-reduced-transparency: reduce) {
     :root:not([data-transparency="auto"]) :where(.backdrop-blur-glass, .bg-glass) {
       background-color: var(--surface) !important;

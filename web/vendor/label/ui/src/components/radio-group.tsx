@@ -42,7 +42,7 @@ export interface RadioGroupItemProps extends Omit<ComponentProps<typeof RadioGro
 }
 
 const ring = cn(
-  "size-4 shrink-0 rounded-full inset-ring-[1.5px] inset-ring-border transition-shadow duration-150",
+  "size-4 shrink-0 rounded-full inset-ring-[1.5px] inset-ring-control transition-shadow duration-150",
   "group-data-[state=checked]/radio:inset-ring-[5px] group-data-[state=checked]/radio:inset-ring-primary group-aria-invalid/radio:inset-ring-danger",
 )
 

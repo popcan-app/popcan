@@ -244,8 +244,8 @@ function WidgetStat({ value, unit, delta, caption, variant = "widget", aside, cl
         <p className="flex min-w-0 items-baseline gap-1.5">
           <span
             className={cn(
-              "min-w-0 truncate leading-none font-semibold tracking-tighter tabular-nums",
-              tile ? "text-[1.875rem]" : "text-[2.125rem]",
+              "min-w-0 truncate font-semibold tracking-tighter tabular-nums",
+              tile ? "text-[1.875rem] leading-[1.15]" : "text-[2.125rem] leading-[1.15]",
             )}
           >
             {value}

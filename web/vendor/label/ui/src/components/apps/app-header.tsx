@@ -43,7 +43,7 @@ function AppTabs({ label, tabs, value, onValueChange, className, ...props }: App
                   "relative isolate inline-flex min-h-7 min-w-0 flex-auto shrink-0 items-center justify-center gap-1.5 rounded-md px-3 text-sm font-medium whitespace-nowrap text-muted-foreground outline-hidden hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring aria-[current=page]:text-foreground",
                 children: (
                   <>
-                    <Indicator active={current} className="bg-surface shadow-indicator" />
+                    <Indicator active={current} className="bg-indicator shadow-indicator" />
                     {tab.label}
                     {tab.badge}
                   </>

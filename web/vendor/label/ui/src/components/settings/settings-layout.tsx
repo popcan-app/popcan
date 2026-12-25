@@ -214,40 +214,64 @@ function SettingsLayout({
 export interface SettingsGroupProps extends Omit<ComponentProps<"section">, "title"> {
   title?: ReactNode
   action?: ReactNode
+  description?: ReactNode
   tone?: "default" | "danger"
+  /** `plain` draws lines between the rows and no box, with a larger title. */
+  look?: "box" | "plain"
   headingAs?: "h2" | "h3" | "h4"
 }
 
 function SettingsGroup({
   title,
+  description,
   action,
   tone = "default",
+  look = "box",
   headingAs: Heading = "h3",
   className,
   children,
   ...props
 }: SettingsGroupProps) {
   const titleId = useId()
+  const plain = look === "plain"
   return (
     <section
       data-slot="settings-group"
       data-tone={tone}
+      data-look={look}
       aria-labelledby={title ? titleId : undefined}
-      className={cn("grid min-w-0 gap-1.5", className)}
+      className={cn("grid min-w-0", plain ? "gap-3" : "gap-1.5", className)}
       {...props}
     >
-      {(title || action) && (
-        <div className="flex min-w-0 flex-wrap items-baseline gap-2 px-1">
-          {title && (
-            <Heading
-              id={titleId}
-              className={cn(
-                "min-w-0 flex-1 truncate text-2xs leading-snug font-semibold",
-                tone === "danger" ? "text-danger" : "text-muted-foreground",
+      {(title || action || description) && (
+        <div className={cn("flex min-w-0 flex-wrap gap-2", plain ? "items-center gap-x-4" : "items-baseline px-1")}>
+          {(title || description) && (
+            <div className={cn("grid min-w-0 flex-1 gap-1", plain && "basis-40")}>
+              {title && (
+                <Heading
+                  id={titleId}
+                  className={cn(
+                    "min-w-0",
+                    plain
+                      ? "text-title font-medium [overflow-wrap:anywhere]"
+                      : "truncate text-2xs leading-snug font-semibold text-muted-foreground",
+                    tone === "danger" && "text-danger",
+                  )}
+                >
+                  {title}
+                </Heading>
               )}
-            >
-              {title}
-            </Heading>
+              {description && (
+                <div
+                  className={cn(
+                    "max-w-[68ch] min-w-0 text-pretty text-muted-foreground [overflow-wrap:anywhere]",
+                    plain ? "text-sm" : "text-xs",
+                  )}
+                >
+                  {description}
+                </div>
+              )}
+            </div>
           )}
           {action && <div className="ms-auto flex max-w-full min-w-0 items-center gap-2">{action}</div>}
         </div>
@@ -255,8 +279,11 @@ function SettingsGroup({
       <div
         data-slot="settings-group-box"
         className={cn(
-          "grid min-w-0 divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface",
-          tone === "danger" && "border-danger/35",
+          "grid min-w-0 divide-y divide-border",
+          plain
+            ? "border-y border-border empty:hidden [&_[data-slot=link-row]]:px-0 [&>[data-slot=settings-row]]:min-h-13 [&>[data-slot=settings-row]]:px-0"
+            : "overflow-hidden rounded-lg border border-border bg-surface",
+          !plain && tone === "danger" && "border-danger/35",
         )}
       >
         {children}

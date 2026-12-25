@@ -54,7 +54,7 @@ function WidgetSummary({
         </b>
       </span>
       <span className="mt-auto flex min-w-0 items-end justify-between gap-2">
-        <b className="min-w-0 truncate text-3xl leading-none font-semibold tracking-tighter tabular-nums">{value}</b>
+        <b className="min-w-0 truncate text-3xl leading-[1.15] font-semibold tracking-tighter tabular-nums">{value}</b>
         {visual && <span className="flex shrink-0 items-end">{visual}</span>}
       </span>
       {caption && (

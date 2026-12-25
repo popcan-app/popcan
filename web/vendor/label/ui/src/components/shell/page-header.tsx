@@ -22,7 +22,8 @@ import {
 import { MoreMenu } from "../more-menu"
 import { SegmentedControl, SegmentedControlItem } from "../segmented-control"
 import { fitHeader, type HeaderFit } from "./page-header-fit"
-import { keepMovedFocus, ShowPageContext } from "./shell-context"
+import { keepMovedFocus, ShellMenuContext, ShowPageContext } from "./shell-context"
+import { MenuButton } from "./shell-top"
 
 export interface PageTab {
   id: string
@@ -60,6 +61,8 @@ export interface PageHeaderProps extends Omit<ComponentProps<"header">, "title">
   pageKey?: string
   onBack?: () => void
   status?: ReactNode
+  /** The bell of a top page, shown on narrow screens when the shell has no line of its own. */
+  inbox?: ReactNode
   tabs?: readonly PageTab[]
   tab?: string
   onTabChange?: (id: string) => void
@@ -81,7 +84,7 @@ function widthOf(line: HTMLElement, slot: string): number {
 function measure(line: HTMLElement): HeaderFit {
   const unit = rem()
   const gap = unit * 1.25
-  const back = widthOf(line, "page-header-back")
+  const back = widthOf(line, "page-header-back") + widthOf(line, "page-header-menu")
   return fitHeader({
     width: line.clientWidth,
     lead: back > 0 ? back + gap : 0,
@@ -157,6 +160,7 @@ function PageHeader({
   pageKey,
   onBack,
   status,
+  inbox,
   tabs = noTabs,
   tab,
   onTabChange,
@@ -170,6 +174,8 @@ function PageHeader({
 }: PageHeaderProps) {
   const { ref, fit } = useHeaderFit()
   useTitleFocus(ref, pageKey)
+  const menu = use(ShellMenuContext)
+  const top = menu !== null && !onBack
   const currentTab = tabs.find(({ id }) => id === tab)
   const rest = actions.slice(fit.actions)
   return (
@@ -177,6 +183,7 @@ function PageHeader({
       data-slot="page-header"
       className={cn(
         "flex min-h-13 min-w-0 shrink-0 flex-wrap items-center gap-x-5 gap-y-1.5 border-b border-border px-5 py-1.5 @max-3xl/app-shell:px-4",
+        menu && "@max-3xl/app-shell:gap-x-1 @max-3xl/app-shell:py-1 @max-3xl/app-shell:pe-2",
         className,
       )}
       {...props}
@@ -184,8 +191,16 @@ function PageHeader({
       <div
         ref={ref}
         data-slot="page-header-line"
-        className="relative flex min-h-9 min-w-0 flex-[1_1_16rem] items-center gap-x-5"
+        className={cn(
+          "relative flex min-h-9 min-w-0 flex-[1_1_16rem] items-center gap-x-5",
+          menu && "@max-3xl/app-shell:flex-[1_1_9rem]",
+        )}
       >
+        {top && (
+          <span data-slot="page-header-menu" className="-ms-2 -me-3 hidden shrink-0 @max-3xl/app-shell:flex">
+            <MenuButton menu={menu} />
+          </span>
+        )}
         {onBack && (
           <span data-slot="page-header-back" className="-ms-1.5 -me-3 flex shrink-0">
             <IconButton label={backLabel} onClick={onBack}>
@@ -213,7 +228,7 @@ function PageHeader({
         )}
         {tabs.length > 0 && (
           <div data-slot="page-header-tabs" className={cn("w-max shrink-0", !fit.tabs && folded)}>
-            <SegmentedControl aria-label={tabsLabel} value={tab} onValueChange={onTabChange}>
+            <SegmentedControl fold="never" aria-label={tabsLabel} value={tab} onValueChange={onTabChange}>
               {tabs.map(({ id, label, disabled }) => (
                 <SegmentedControlItem key={id} value={id} disabled={disabled}>
                   {label}
@@ -274,6 +289,11 @@ function PageHeader({
           </div>
         )}
       </div>
+      {top && inbox && (
+        <div data-slot="page-header-inbox" className="hidden shrink-0 @max-3xl/app-shell:flex">
+          {inbox}
+        </div>
+      )}
       {children && (
         <div data-slot="page-header-extra" className="flex max-w-full min-w-0 flex-wrap items-center gap-1.5">
           {children}

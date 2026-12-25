@@ -62,3 +62,4 @@ export {
   type TaskLinkProps,
   type TaskLinkState,
 } from "./task-link"
+export { SplitFrame, splitFrameLabels, type SplitFrameLabels, type SplitFrameProps } from "./split-frame"

@@ -22,6 +22,7 @@ export interface FilePreviewLabels {
   pause: string
   where: string
   modified: string
+  size: string
   madeBy: string
   agents: string
   editor: string
@@ -42,6 +43,7 @@ export const filePreviewLabels: FilePreviewLabels = {
   pause: "Pause",
   where: "Where",
   modified: "Modified",
+  size: "Size",
   madeBy: "Made by",
   agents: "Agents",
   editor: "File contents",
@@ -110,6 +112,9 @@ export interface FilePreviewProps extends Omit<ComponentProps<"div">, "children"
   actions?: ReactNode
   kindLabels?: Partial<Record<FileKind, string>>
   labels?: Partial<FilePreviewLabels>
+  /** `plain` lists the facts as lines without a box and leaves the size to them. */
+  rows?: "box" | "plain"
+  hideHeader?: boolean
 }
 
 const panel =
@@ -146,6 +151,8 @@ function FilePreview({
   actions,
   kindLabels,
   labels,
+  rows = "box",
+  hideHeader = false,
   className,
   ...props
 }: FilePreviewProps) {
@@ -166,6 +173,7 @@ function FilePreview({
   }
   const kinds = { ...filePreviewLabels.kindLabels, ...labels?.kindLabels, ...kindLabels }
   const editing = !loading && entry.kind === "text" && textEditing?.editing === true
+  const plain = rows === "plain"
   const shownText = (text ?? "").slice(0, maxPreviewChars)
 
   let body: ReactNode = null
@@ -290,17 +298,21 @@ function FilePreview({
       className={cn("grid min-w-0 gap-3 p-3.5", className)}
       {...props}
     >
-      <div data-slot="file-preview-header" className="flex min-w-0 items-center gap-2.5">
-        <FileIcon name={entry.name} kind={entry.kind} />
-        <div className="grid min-w-0 flex-1 leading-snug">
-          <span className="truncate text-sm font-medium" dir="auto" title={entry.name}>
-            {entry.name}
-          </span>
-          <span className="truncate text-xs text-muted-foreground tabular-nums">
-            {entry.kind === "folder" ? kinds.folder : `${kinds[entry.kind]} · ${formatSize(entry.size)}`}
-          </span>
+      {!hideHeader && (
+        <div data-slot="file-preview-header" className="flex min-w-0 items-center gap-2.5">
+          <FileIcon name={entry.name} kind={entry.kind} />
+          <div className="grid min-w-0 flex-1 leading-snug">
+            <span className="truncate text-sm font-medium" dir="auto" title={entry.name}>
+              {entry.name}
+            </span>
+            <span className="truncate text-xs text-muted-foreground tabular-nums">
+              {entry.kind === "folder" || plain
+                ? kinds[entry.kind]
+                : `${kinds[entry.kind]} · ${formatSize(entry.size)}`}
+            </span>
+          </div>
         </div>
-      </div>
+      )}
       {entry.sensitive && sensitiveNotice && (
         <div
           data-slot="file-preview-sensitive"
@@ -348,8 +360,11 @@ function FilePreview({
         )}
         {actions}
       </div>
-      <KeyValueList data-slot="file-preview-meta">
-        {location !== undefined && <KeyValueRow className={wrapValue} label={copy.where} value={location} mono />}
+      <KeyValueList data-slot="file-preview-meta" look={rows}>
+        {plain && entry.kind !== "folder" && <KeyValueRow label={copy.size} value={formatSize(entry.size)} />}
+        {location !== undefined && (
+          <KeyValueRow className={wrapValue} label={copy.where} value={location} mono={!plain} />
+        )}
         <KeyValueRow
           label={copy.modified}
           value={formatDate ? formatDate(entry.modifiedAt) : formatModified(entry.modifiedAt, { now, offsetMinutes })}

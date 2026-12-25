@@ -114,3 +114,12 @@ export type {
 export { tokenListLabels, TokenList } from "./token-list"
 export type { TokenItem, TokenListLayout, TokenListPaging, TokenListProps, TokenListText } from "./token-list"
 export { usageMeterLabels, UsageMeter, type UsageMeterProps, type UsageMeterText } from "./usage-meter"
+export {
+  SettingsMap,
+  settingsMapLabels,
+  type SettingsMapGroup,
+  type SettingsMapItem,
+  type SettingsMapLabels,
+  type SettingsMapProps,
+  type SettingsMapResult,
+} from "./settings-map"

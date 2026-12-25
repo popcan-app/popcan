@@ -1,5 +1,4 @@
 import { Code, MessageCircle } from "lucide-react"
-import { cn } from "../../lib/utils"
 import { SegmentedControl, SegmentedControlItem, type SegmentedControlProps } from "../segmented-control"
 
 export type ShellMode = "everyday" | "develop"
@@ -38,7 +37,7 @@ function ModeSwitch({
       aria-label={modeLabel}
       value={mode}
       onValueChange={(next) => onModeChange(next === "develop" ? "develop" : "everyday")}
-      className={cn("dark:[&_[role=radio]>span.absolute]:bg-foreground/14", className)}
+      className={className}
       {...props}
     >
       <SegmentedControlItem value="everyday" aria-label={everydayLabel} title={everydayLabel} className="px-2">

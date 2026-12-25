@@ -17,6 +17,7 @@ function Switch({ className, ...props }: SwitchProps) {
       className={cn(
         "relative inline-flex h-4.5 w-7.5 shrink-0 items-center rounded-full border border-transparent bg-control p-px before:absolute before:-inset-1",
         "data-[state=checked]:justify-end data-[state=checked]:bg-primary",
+        "dark:data-[state=unchecked]:bg-hover dark:not-aria-invalid:data-[state=unchecked]:border-control",
         "aria-invalid:border-danger disabled:opacity-45",
         className,
       )}
@@ -26,7 +27,7 @@ function Switch({ className, ...props }: SwitchProps) {
           layout
           transition={spring.indicator}
           data-slot="switch-thumb"
-          className="block size-3.5 rounded-full bg-paper shadow-indicator in-data-[state=checked]:bg-primary-foreground"
+          className="block size-3.5 rounded-full bg-paper shadow-indicator in-data-[state=checked]:bg-primary-foreground dark:in-data-[state=unchecked]:bg-muted-foreground"
         />
       </SwitchPrimitive.Thumb>
     </SwitchPrimitive.Root>

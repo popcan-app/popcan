@@ -1,4 +1,4 @@
-import { createContext } from "react"
+import { createContext, type RefObject } from "react"
 import { focusIsLost } from "../../lib/keep-focus"
 
 export interface SidebarPlace {
@@ -7,6 +7,16 @@ export interface SidebarPlace {
 }
 
 export const SidebarPlaceContext = createContext<SidebarPlace>({ drawer: false, close: () => {} })
+
+export interface ShellMenu {
+  label: string
+  open: boolean
+  show: () => void
+  button: RefObject<HTMLButtonElement | null>
+}
+
+/** Set when the page header carries the menu button itself, so a narrow screen has one line on top. */
+export const ShellMenuContext = createContext<ShellMenu | null>(null)
 
 export type ShowPage = (page: string, title: HTMLElement) => void
 

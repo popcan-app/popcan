@@ -235,9 +235,12 @@ function ScreenPreview({
 }: ScreenPreviewProps) {
   const labels = { ...screenPreviewLabels, ...labelOverrides }
   const title = previewText(rawTitle, 200)
+  const hasAction = taskHref !== undefined || onOpenTask !== undefined
   return (
     <div data-slot="screen-preview" className={cn("grid min-w-0 content-start gap-3", className)} {...props}>
-      <div className="flex min-h-8 min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+      <div
+        className={cn("flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5", hasAction && "min-h-8")}
+      >
         <Heading className="min-w-0 flex-1 basis-32 truncate text-sm font-medium" dir="auto" title={title}>
           {title}
         </Heading>

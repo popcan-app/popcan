@@ -62,7 +62,7 @@ function TabsTrigger({ className, children, value, ...props }: TabsTriggerProps)
           transition={spring.indicator}
           aria-hidden
           data-slot="tabs-indicator"
-          className="absolute inset-0 -z-10 rounded-md bg-surface shadow-indicator"
+          className="absolute inset-0 -z-10 rounded-md bg-indicator shadow-indicator"
         />
       )}
       {typeof children === "string" ? <span className="truncate">{children}</span> : children}
