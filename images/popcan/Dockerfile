@@ -95,6 +95,39 @@ RUN install -D -m 0644 openvpn-${OPENVPN_VERSION}/COPYING /out/licenses/openvpn/
  && install -D -m 0644 libcap-ng-${CAPNG_VERSION}/COPYING.LIB /out/licenses/libcap-ng/COPYING.LIB \
  && mkdir -p /out/sources && cp openvpn-${OPENVPN_VERSION}.tar.gz lzo-${LZO_VERSION}.tar.gz lz4-${LZ4_VERSION}.tar.gz libcap-ng-${CAPNG_VERSION}.tar.gz /out/sources/
 
+FROM --platform=$BUILDPLATFORM ${ALPINE_IMAGE} AS restic
+ARG TARGETARCH
+ARG RESTIC_VERSION=0.20.0
+ARG RESTIC_SHA256_amd64=0ccd9fa7885074a24603b051e01bf9bd8b5e45d6a1791e9d9887e9e9372107f7
+ARG RESTIC_SHA256_arm64=1188daded239bccb5952a01d2ad33e77a0d3dc34f9d9fc1e7fdda618d44938ef
+ARG RESTIC_SOURCE_SHA256=7def5bbe05e62640f7b030b865b6f304701fd876f7836f5a6a603b56e1f4e30a
+WORKDIR /src
+RUN case "$TARGETARCH" in amd64) sum=$RESTIC_SHA256_amd64;; arm64) sum=$RESTIC_SHA256_arm64;; *) exit 1;; esac \
+ && from=https://github.com/restic/restic/releases/download/v${RESTIC_VERSION} bin=restic_${RESTIC_VERSION}_linux_${TARGETARCH}.bz2 src=restic-${RESTIC_VERSION}.tar.gz \
+ && wget -q "$from/$bin" "$from/$src" \
+ && printf '%s  %s\n' "$sum" "$bin" "$RESTIC_SOURCE_SHA256" "$src" | sha256sum -c \
+ && mkdir -p /out && bunzip2 -c "$bin" >/out/restic && chmod 0755 /out/restic \
+ && tar xzf "$src" && mv "restic-${RESTIC_VERSION}" restic
+
+FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS restic-licenses
+ARG TARGETARCH
+COPY --from=restic /src/restic /src
+WORKDIR /src
+RUN go mod download \
+ && CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH go list -deps -tags selfupdate,disable_grpc_modules \
+      -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}} {{.Dir}}{{end}}{{end}}' ./cmd/restic | sort -u >/tmp/modules \
+ && test -s /tmp/modules \
+ && install -D -m 0644 LICENSE /out/LICENSE \
+ && while read -r mod version dir; do \
+      found=; \
+      for f in "$dir"/*; do \
+        case "$(basename "$f" | tr A-Z a-z)" in \
+          licen[cs]e*|copying*|notice*|unlicense*|patents*) install -D -m 0644 "$f" "/out/$mod@$version/$(basename "$f")"; found=1;; \
+        esac; \
+      done; \
+      test -n "$found" || { echo "no licence file: $mod $version" >&2; exit 1; }; \
+    done </tmp/modules
+
 FROM ${RUNTIME_IMAGE}
 ARG REVISION=unknown
 LABEL org.opencontainers.image.source=https://github.com/popcan-app/popcan \
@@ -111,6 +144,8 @@ COPY --from=go /out/licenses/go /usr/share/doc/popcan/licenses/go
 COPY --from=openvpn /out/openvpn /usr/local/sbin/openvpn
 COPY --from=openvpn /out/licenses /usr/share/doc/popcan/licenses/openvpn
 COPY --from=openvpn /out/sources /usr/share/doc/popcan/sources
+COPY --from=restic /out/restic /usr/local/bin/restic
+COPY --from=restic-licenses /out /usr/share/doc/popcan/licenses/restic
 COPY --from=web /src/internal/webui/static/.vite/licenses.md /usr/share/doc/popcan/licenses/web.md
 COPY LICENSE NOTICE /usr/share/doc/popcan/
 COPY cmd/popcan/THIRD-PARTY /usr/share/doc/popcan/THIRD-PARTY-go

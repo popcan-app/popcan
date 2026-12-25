@@ -133,6 +133,15 @@ and the exact source archives it was built from, with
 images/popcan/Dockerfile as the build script, under
 /usr/share/doc/popcan/sources.
 
+The image also ships restic (https://restic.net, BSD-2-Clause, Copyright (c)
+2014 Alexander Neumann) as /usr/local/bin/restic, the unmodified release binary, a
+separate program Popcan runs for backups and never links. Its licence and those
+of the Go modules in it are in the image under
+/usr/share/doc/popcan/licenses/restic. One of them,
+github.com/hashicorp/golang-lru/v2, is under the MPL-2.0; its unmodified source
+is available from https://github.com/hashicorp/golang-lru at the version that
+folder names.
+
 The popcan binary links the Go modules listed with their licences in
 cmd/popcan/THIRD-PARTY, and the web panel embedded in it bundles the npm
 packages listed in web/THIRD-PARTY, among them the Geist and Geist Mono fonts
