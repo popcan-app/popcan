@@ -177,7 +177,7 @@ func (q *Queries) LastRunsByRef(ctx context.Context, refs []string) ([]LastRunsB
 const listRuns = `-- name: ListRuns :many
 SELECT id, ref, skill, function, caller, caller_kind, task_id, device, display, status, steps, logs, result, error, queued_at, started_at, finished_at, caller_id, work_id, params, failure, resume_of, profile, continued_as, for_task, event FROM runs WHERE (CAST(?1 AS TEXT) = '' OR skill = ?1) AND (CAST(?2 AS TEXT) = '' OR task_id = ?2)
 AND (CAST(?3 AS TEXT) = '' OR caller_id = ?3)
-ORDER BY queued_at DESC, id DESC LIMIT ?4
+ORDER BY queued_at DESC, rowid DESC LIMIT ?4
 `
 
 type ListRunsParams struct {
@@ -243,7 +243,7 @@ func (q *Queries) ListRuns(ctx context.Context, arg ListRunsParams) ([]Run, erro
 }
 
 const pruneRuns = `-- name: PruneRuns :exec
-DELETE FROM runs WHERE id IN (SELECT id FROM runs WHERE caller_kind <> 'visitor' ORDER BY queued_at DESC, id DESC LIMIT -1 OFFSET ?1)
+DELETE FROM runs WHERE id IN (SELECT id FROM runs WHERE caller_kind <> 'visitor' ORDER BY queued_at DESC, rowid DESC LIMIT -1 OFFSET ?1)
 `
 
 func (q *Queries) PruneRuns(ctx context.Context, keep int64) error {
@@ -252,7 +252,7 @@ func (q *Queries) PruneRuns(ctx context.Context, keep int64) error {
 }
 
 const pruneVisitorRuns = `-- name: PruneVisitorRuns :exec
-DELETE FROM runs WHERE id IN (SELECT id FROM runs WHERE caller_kind = 'visitor' ORDER BY queued_at DESC, id DESC LIMIT -1 OFFSET ?1)
+DELETE FROM runs WHERE id IN (SELECT id FROM runs WHERE caller_kind = 'visitor' ORDER BY queued_at DESC, rowid DESC LIMIT -1 OFFSET ?1)
 `
 
 func (q *Queries) PruneVisitorRuns(ctx context.Context, keep int64) error {

@@ -65,3 +65,32 @@ func TestVisitorsPushNoRunOfTheOwnerOutAndLeaveNoText(t *testing.T) {
 		t.Fatal("somebody else may call a page's function")
 	}
 }
+
+func TestRunsOfOneSecondPushOutTheOldestOnly(t *testing.T) {
+	t.Parallel()
+	st, err := store.Open(t.Context(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	at := time.Unix(1_800_000_000, 0)
+	svc := runs.New(st.Q, quick{}, func() time.Time { return at }, runs.Config{Workers: 1, Keep: 10})
+	svc.Start(t.Context())
+	t.Cleanup(func() { _ = svc.Close() })
+	ids := []string{}
+	for range 30 {
+		r, err := svc.Submit(t.Context(), runs.Request{Ref: "shop#go", Caller: skills.Caller{Kind: "owner"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r, err = svc.Wait(t.Context(), r.ID, 10*time.Second); err != nil || r.Status != runs.StatusDone {
+			t.Fatalf("a run is gone as soon as it is done: %+v %v", r, err)
+		}
+		ids = append(ids, r.ID)
+	}
+	for i, id := range ids {
+		if _, err := svc.Get(t.Context(), id); (err == nil) != (i >= 20) {
+			t.Fatalf("run %d of 30, 10 kept: %v", i, err)
+		}
+	}
+}
