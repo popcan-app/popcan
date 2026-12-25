@@ -106,7 +106,6 @@ export function newsBlocks(body: string): NewsBlock[] {
   return out
 }
 
-export function pickSelected(items: readonly { id: string }[], selected: string | undefined): string | undefined {
-  if (selected && items.some((i) => i.id === selected)) return selected
-  return items[0]?.id
+export function shownArticle<T extends { id: string }>(items: readonly T[], opened: T | undefined): T | undefined {
+  return items.find((i) => i.id === opened?.id) ?? opened ?? items[0]
 }

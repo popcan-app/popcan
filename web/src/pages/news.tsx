@@ -29,9 +29,10 @@ import {
   NEWS_FILTERS,
   newsBlocks,
   newsView,
-  pickSelected,
+  shownArticle,
   type NewsFilter,
   type NewsLabels,
+  type NewsView,
 } from "./news-model"
 
 const EMPTY = {
@@ -57,7 +58,7 @@ export default function Page() {
   const ddns = useQuery("link-ddns", () => linkDdnsStatus(), 60_000)
   const address = panelAddress(ddns.data)
   const now = useNow(60_000)
-  const [selected, setSelected] = useState<string>()
+  const [opened, setOpened] = useState<NewsView>()
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   const data = q.data
@@ -66,8 +67,7 @@ export default function Page() {
   const off = data?.off ?? false
 
   const items = useMemo(() => (data?.items ?? []).map((n) => newsView(n, now, locale, labels)), [data, now])
-  const currentId = pickSelected(items, selected)
-  const current = items.find((n) => n.id === currentId)
+  const current = shownArticle(items, opened)
 
   const reload = () => {
     q.reload()
@@ -83,8 +83,9 @@ export default function Page() {
   }
 
   const open = (id: string) => {
-    setSelected(id)
-    if (items.some((n) => n.id === id && n.unread)) void linkNewsRead({ id }).then(reload, () => undefined)
+    const item = items.find((n) => n.id === id)
+    setOpened(item)
+    if (item?.unread) void linkNewsRead({ id }).then(reload, () => undefined)
   }
 
   const toggle = (key: string, on: boolean) =>
@@ -100,7 +101,11 @@ export default function Page() {
       <SegmentedControl
         aria-label={t("news.filter.label")}
         value={filter}
-        onValueChange={(v) => isNewsFilter(v) && setFilter(v)}
+        onValueChange={(v) => {
+          if (!isNewsFilter(v)) return
+          setFilter(v)
+          setOpened(undefined)
+        }}
       >
         {NEWS_FILTERS.map((f) => (
           <SegmentedControlItem key={f} value={f}>
@@ -147,8 +152,8 @@ export default function Page() {
     >
       <PhoneLayout
         {...kitProps.phoneLayout}
-        view={selected !== undefined && current?.id === selected && !off ? "detail" : "list"}
-        onBack={() => setSelected(undefined)}
+        view={opened && !off ? "detail" : "list"}
+        onBack={() => setOpened(undefined)}
         listWidth="clamp(18rem,40%,26rem)"
         listLabel={t("news.list.label")}
         detailLabel={t("newsp.article.label")}

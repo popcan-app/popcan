@@ -7,7 +7,7 @@ import {
   NEWS_FILTERS,
   newsBlocks,
   newsView,
-  pickSelected,
+  shownArticle,
   type NewsLabels,
 } from "./news-model"
 
@@ -82,12 +82,13 @@ test("newsBlocks keeps hostile text as inert text and stays bounded", () => {
   expect(firstParagraph("# only a heading")).toBe("")
 })
 
-test("pickSelected falls back to the first item", () => {
-  const items = [{ id: "a" }, { id: "b" }]
-  expect(pickSelected(items, "b")).toBe("b")
-  expect(pickSelected(items, "gone")).toBe("a")
-  expect(pickSelected(items, undefined)).toBe("a")
-  expect(pickSelected([], "a")).toBeUndefined()
+test("an opened article stays open when it leaves the list, as a read one leaves Unread", () => {
+  const [a, b, read] = [{ id: "a" }, { id: "b" }, { id: "read" }]
+  expect(shownArticle([a, b], { id: "b" })).toBe(b)
+  expect(shownArticle([a, b], read)).toBe(read)
+  expect(shownArticle([], read)).toBe(read)
+  expect(shownArticle([a, b], undefined)).toBe(a)
+  expect(shownArticle([], undefined)).toBeUndefined()
 })
 
 test("isNewsFilter follows the design's tag filter and keeps unread", () => {
