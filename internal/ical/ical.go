@@ -35,6 +35,8 @@ type Event struct {
 	RRule    string
 	// Zone is where a repeating event keeps its time of day, empty for UTC.
 	Zone string
+	// Changed is when the event was last changed, its start when that is not known.
+	Changed time.Time
 }
 
 type Calendar struct {
@@ -89,7 +91,7 @@ func Parse(data []byte, zones Zones) (Calendar, error) {
 		}
 		switch l.Name {
 		case "UID":
-			cur.UID = textcap.Line(l.Value, 200)
+			cur.UID = textcap.Line(contentline.Unescape(l.Value), 200)
 		case "SUMMARY":
 			cur.Title = textcap.Line(contentline.Unescape(l.Value), maxField)
 		case "LOCATION":
@@ -244,25 +246,40 @@ func zoneOf(e Event, zones Zones) (*time.Location, bool) {
 	return z, err == nil
 }
 
-// Encode writes a repeating event with a zone in its own time; the names are those of the IANA database.
+const (
+	utcStamp  = "20060102T150405Z"
+	wallStamp = "20060102T150405"
+	dayStamp  = "20060102"
+)
+
+// Encode writes a file as RFC 5545 asks. A repeating event with a zone stands in its own time; the names are those of the IANA
+// database, and the file holds the zone's changes of the clock.
 func Encode(cal Calendar, zones Zones) []byte {
 	var b strings.Builder
 	b.WriteString("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Popcan//Calendar//EN\r\n")
 	if cal.Name != "" {
 		b.WriteString(contentline.Fold("X-WR-CALNAME:" + contentline.Escape(cal.Name)))
 	}
+	writeZones(&b, cal.Events, zones)
 	for _, e := range cal.Events {
+		if e.Changed.IsZero() {
+			e.Changed = e.Start
+		}
+		z, zoned := zoneOf(e, zones)
+		ends := e.End.After(e.Start)
 		b.WriteString("BEGIN:VEVENT\r\n")
-		b.WriteString(contentline.Fold("UID:" + e.UID))
-		if e.AllDay {
-			b.WriteString("DTSTART;VALUE=DATE:" + e.Start.UTC().Format("20060102") + "\r\n")
-			b.WriteString("DTEND;VALUE=DATE:" + e.End.UTC().Format("20060102") + "\r\n")
-		} else if z, ok := zoneOf(e, zones); ok {
-			b.WriteString("DTSTART;TZID=" + z.String() + ":" + e.Start.In(z).Format("20060102T150405") + "\r\n")
-			b.WriteString("DTEND;TZID=" + z.String() + ":" + e.End.In(z).Format("20060102T150405") + "\r\n")
-		} else {
-			b.WriteString("DTSTART:" + e.Start.UTC().Format("20060102T150405Z") + "\r\n")
-			b.WriteString("DTEND:" + e.End.UTC().Format("20060102T150405Z") + "\r\n")
+		b.WriteString(contentline.Fold("UID:" + contentline.Escape(e.UID)))
+		b.WriteString("DTSTAMP:" + e.Changed.UTC().Format(utcStamp) + "\r\n")
+		at := func(t time.Time) string { return ":" + t.UTC().Format(utcStamp) }
+		switch {
+		case e.AllDay:
+			at = func(t time.Time) string { return ";VALUE=DATE:" + t.UTC().Format(dayStamp) }
+		case zoned:
+			at = func(t time.Time) string { return ";TZID=" + z.String() + ":" + t.In(z).Format(wallStamp) }
+		}
+		b.WriteString("DTSTART" + at(e.Start) + "\r\n")
+		if ends {
+			b.WriteString("DTEND" + at(e.End) + "\r\n")
 		}
 		b.WriteString(contentline.Fold("SUMMARY:" + contentline.Escape(e.Title)))
 		if e.Location != "" {
@@ -272,7 +289,7 @@ func Encode(cal Calendar, zones Zones) []byte {
 			b.WriteString(contentline.Fold("DESCRIPTION:" + contentline.Escape(e.Note)))
 		}
 		if e.RRule != "" {
-			b.WriteString(contentline.Fold("RRULE:" + e.RRule))
+			b.WriteString(contentline.Fold("RRULE:" + untilLike(e, z)))
 		}
 		b.WriteString("END:VEVENT\r\n")
 	}

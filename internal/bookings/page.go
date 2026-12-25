@@ -5,6 +5,7 @@ import (
 	"html/template"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/ical"
 )
@@ -78,7 +79,7 @@ func (s *Service) Serve(w http.ResponseWriter, r *http.Request, key, rest string
 		head(w)
 		w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
 		w.Header().Set("Content-Disposition", `attachment; filename="`+file+`"`)
-		_, _ = w.Write(ical.Encode(ical.Calendar{Events: []ical.Event{{UID: v.row.ID, Title: v.Title, Start: v.start, End: v.end}}}, nil))
+		_, _ = w.Write(ical.Encode(ical.Calendar{Events: []ical.Event{{UID: v.row.ID, Title: v.Title, Start: v.start, End: v.end, Changed: time.Unix(v.row.CreatedAt, 0)}}}, nil))
 		return true
 	}
 	data := struct {

@@ -406,7 +406,7 @@ func (s *Service) Export(ctx context.Context) ([]byte, error) {
 	}
 	cal := ical.Calendar{Name: "Popcan"}
 	for _, r := range rows {
-		cal.Events = append(cal.Events, ical.Event{UID: r.ID + "@popcan", Title: r.Title, Location: r.Location, Note: r.Note, Start: time.Unix(r.StartsAt, 0).UTC(), End: time.Unix(r.EndsAt, 0).UTC(), AllDay: r.AllDay == 1, RRule: r.Rrule, Zone: r.Zone})
+		cal.Events = append(cal.Events, ical.Event{UID: r.ID + "@popcan", Title: r.Title, Location: r.Location, Note: r.Note, Start: time.Unix(r.StartsAt, 0).UTC(), End: time.Unix(r.EndsAt, 0).UTC(), AllDay: r.AllDay == 1, RRule: r.Rrule, Zone: r.Zone, Changed: time.Unix(r.UpdatedAt, 0)})
 	}
 	return ical.Encode(cal, s.zones), nil
 }
