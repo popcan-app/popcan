@@ -3414,6 +3414,19 @@ Decided by the agent on the maintainer's approved plan; the maintainer may revis
 - **A change of the reading mode answers at once**, and the next call to the phone waits up to 3 s for the phone to have it. Rejected: holding the setting until the phone answers, as the phone may be off.
 - **Not verified**: a real phone and a real mailbox.
 
+## 318. Copies, changed rules and old cards in what the owner is asked (2026-12-25, amends 156, 303, 315, 316)
+
+Decided by the agent on the maintainer's approved plan; the maintainer may revisit.
+
+- **Clearing is per copy.** The page of a copy has "Clear cache" and "Clear data" of its own. The question names the profile and says that the app keeps its data in the others, for a program's request too. The size is still shown for the main app only, and removing the main app says that its copies go with it. Turning off, permissions and updates stay with the whole app, as the page of a copy says.
+- **A changed rule of an app settles open questions at once**, by the same rules as a changed answer about agents.
+- **A request closed by a changed answer stays that after a stop of the server.** The Inbox item keeps the owner's decision when they tapped and none when an answer closed it, so the start can tell the two apart. Rejected: one transaction over both tables, which would tie the Inbox to those who ask.
+- **An old card cannot take a page offline that was published since.** Accepting it puts a new card before the owner, which names the page and when it was published; so does the agent applying the same change again. This holds with the answer "yes" about deleting too, since the owner never saw that the page is public. With "never" the change is dropped with a notice, and the agent keeps its draft.
+- **The question about going on with a failed run names its function.** A run Popcan does not know is said to be unknown.
+- **An export of an empty calendar** holds the time zone UTC, because RFC 5545 wants at least one component. Rejected: an error, which would break a program that saves the calendar every day.
+- **An address joined with `+` after a literal host** is read like a template string by the check of code (agents `analyze.ts`). What a run may reach is still decided when it runs.
+- **Not verified**: a real phone, and the pages and questions in the panel.
+
 ## 319. One contact per line, the time a mail came, and a phone that does not answer (2026-12-25, amends 314, 317)
 
 Decided by the agent on the maintainer's approved plan; the maintainer may revisit.

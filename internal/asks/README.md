@@ -10,7 +10,7 @@ Questions, confirmations and payments for the owner (DECISIONS 139). One request
 
 `Enter` asks whether a caller may use an app at all, before it does. `AppRules` describes the rules of one app for the panel, with what each covers and what it does not see.
 
-`Follow` runs when the owner changes an answer about agents (DECISIONS 316). It closes the open requests the new answer decides, allowed or refused, and `OnClosed` hears of it. Such a request (`auto = 2`) is no yes: whatever goes on asks again and meets the same answers, so a payment counts once and a limit still holds. Questions, requests above a sending limit and what the owner does themselves stay open, and so does everything while agents are paused. A call repeated under a new answer closes its old question the same way.
+`Follow` runs when the owner changes an answer about agents or a rule of an app (DECISIONS 316, 318). It closes the open requests the new answer decides, allowed or refused, and `OnClosed` hears of it. Such a request (`auto = 2`) is no yes: whatever goes on asks again and meets the same answers, so a payment counts once and a limit still holds. Questions, requests above a sending limit and what the owner does themselves stay open, and so does everything while agents are paused. A call repeated under a new answer closes its old question the same way. If the server stops between the item and the request, `Sweep` finishes it as a changed answer: the owner's own tap leaves their decision on the item, a changed answer leaves none.
 
 What a question says about a step of `agentpolicy` comes from `internal/app/stepwords.go`, about a tool in an agent's chat from `internal/agent/stepwords.go`.
 
