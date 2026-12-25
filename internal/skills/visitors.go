@@ -181,6 +181,7 @@ func (s *Service) callVisitor(ctx context.Context, c Caller, slug, name string, 
 		data, sd := dbModule(s.deps.Data, owner, g.Needs)
 		defer sd.close()
 		mods["db"] = data
+		onlyMarkedWrite(mods, s.deps.Data, owner, g.Function.Mutates)
 	}
 	env := scripthost.Env{Modules: mods, Granted: g.Needs, Now: s.now, Limits: lim, Log: h.Log, Slug: page}
 	out, err := engine.Call(withRun(ctx, c, g.Function.Risk, ""), scripthost.Files{workspace.Entry: p.Source}, workspace.Entry, name, params, g.Function.Mutates, env)
@@ -191,6 +192,21 @@ func (s *Service) callVisitor(ctx context.Context, c Caller, slug, name string, 
 		return nil, fmt.Errorf("%w: a visitor gets at most %d KiB", scripthost.ErrTooLarge, MaxVisitorResult>>10)
 	}
 	return out, checkReturns(g.Function.Returns, out)
+}
+
+// onlyMarkedWrite keeps a page's function that is not marked mutates from writing, since the owner accepts the marks.
+// The migrations of the page still run with whichever function comes first.
+func onlyMarkedWrite(mods map[string]scripthost.Module, st *agentdata.Store, owner agentdata.Owner, mutates bool) {
+	for module, names := range map[string][]string{"kv": {"set", "delete"}, "db": {"exec", "batch"}} {
+		for _, name := range names {
+			f := mods[module][name]
+			f.Mutates = true
+			mods[module][name] = f
+		}
+	}
+	if !mutates {
+		mods["db"]["query"] = scripthost.Func{Need: "db", Call: func(ctx context.Context, a []any) (any, error) { return readOnly(ctx, st, owner, a) }}
+	}
 }
 
 // today is asked with v.mu held.

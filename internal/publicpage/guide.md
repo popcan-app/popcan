@@ -24,7 +24,7 @@ Name it in `needs`, or the call fails.
 | `sms.send`  | `sms.send({ to, text })`                                       | 20 messages in 24 hours           |
 | `notify`    | `notify.send(title, body)`, a notice for the owner             | 20 a day, later ones are dropped  |
 
-There is nothing else: no phone, no Stash, no codes, no reading of mail or SMS, no other skills. A call ends after 20 seconds. Set `mutates: true` on a function that changes the database or `kv`, so that the owner is told; one that sends counts as such by itself.
+There is nothing else: no phone, no Stash, no codes, no reading of mail or SMS, no other skills. A call ends after 20 seconds. Set `mutates: true` on a function that changes the database or `kv`: the owner is told, and without it the write fails. One that sends counts as such by itself.
 
 Strangers call these functions, with any input the schema allows and as often as the limits allow:
 
@@ -61,6 +61,7 @@ Import the type with `import { server, type CallError } from "popcan/public"`. I
 
 - Only the component has them. A server function that uses one is an error.
 - `react` and `react-dom` come with every page and are not pinned. A package has to accept React 19.
+- A package that needs a module of Node, such as `events` or `fs`, is refused.
 - No subpaths (`name/part`) and no style sheets of packages; write the few styles you need yourself.
 - Their types are not read: what you import is `any`.
 - The finished page has at most 4 MiB. Every visitor loads it, so prefer small packages or none.

@@ -37,7 +37,7 @@ declare module "popcan/public" {
     /** What a visitor gets. */
     output: O
     needs?: string[]
-    /** Whether it changes what the server keeps. A function that sends counts as one by itself. */
+    /** Whether it changes what the server keeps; without it a write fails. A function that sends counts as one by itself. */
     mutates?: boolean
   }
   /** What a call from the component rejects with. */
