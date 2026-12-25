@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -49,7 +50,7 @@ func CallerFor(p auth.Principal) toolbox.Caller {
 	if p.Kind == "owner" {
 		return toolbox.Caller{Kind: "owner", ID: "owner", Label: "You via MCP"}
 	}
-	return toolbox.Caller{Kind: "token", ID: p.TokenID, Label: "MCP client " + p.TokenID, Can: p.Can, Holds: p.Holds, Lite: p.Lite(), Unattended: p.Autonomous, ShowsCards: p.Cards}
+	return toolbox.Caller{Kind: "token", ID: p.TokenID, Label: cmp.Or(p.Name, "MCP client"), Can: p.Can, Holds: p.Holds, Lite: p.Lite(), Unattended: p.Autonomous, ShowsCards: p.Cards}
 }
 
 func Handler(cfg Config) http.Handler {
