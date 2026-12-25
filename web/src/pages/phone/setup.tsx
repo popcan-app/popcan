@@ -14,8 +14,8 @@ import {
   Smartphone,
   Users,
 } from "lucide-react"
-import type { BackupStatus, DevicePrefs, DeviceSnapshot, ExitView, RulesView, AppPhone } from "../../api/api.gen"
-import { backupsStatus, devicesSnapshotsList, netExits, netRulesGet } from "../../api/api.gen"
+import type { BackupStatus, DevicePrefs, ExitView, RulesView, AppPhone } from "../../api/api.gen"
+import { backupsStatus, netExits, netRulesGet } from "../../api/api.gen"
 import { t, type MessageKey } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
 import { storagePercent } from "../../lib/devices-model"
@@ -25,10 +25,10 @@ import { useNow } from "../../lib/use-now"
 import { useQuery, type Query } from "../../lib/use-query"
 import { useReloadOn } from "../apps/parts"
 import { keyToSave } from "../backups-model"
+import { momentOf } from "../backups/bits"
 import { cardStatus, DIRECT, exitChoices } from "../internet/exits-model"
 import { defaultProblem, referencedExits } from "../internet/route-model"
 import { phonePath } from "../phone-view"
-import { copyTime } from "./copies"
 import type { PhoneProps } from "./parts"
 
 const LOOK_MS = 60_000
@@ -43,7 +43,6 @@ export interface SetupData {
   rules: Read<RulesView>
   exits: Read<ExitView[]>
   backups: Read<BackupStatus>
-  copies: Read<DeviceSnapshot[]>
 }
 
 type Told = Pick<SetupItem, "value" | "description" | "warning">
@@ -104,7 +103,7 @@ const READING: Readonly<Record<string, MessageKey>> = {
 export function setupItems(d: SetupData, now: number): SetupItem[] {
   const { usedBytes, allBytes } = d.phone
   const known = usedBytes !== undefined && allBytes ? { usedBytes, allBytes } : undefined
-  const last = d.copies.data?.toSorted((a, b) => Date.parse(b.created) - Date.parse(a.created))[0]
+  const status = d.backups.data
   const reading = READING[d.settings.get("a11y.reading")]
   return [
     { id: "internet", label: t("shell.section.network"), icon: <Globe />, href: "/internet", ...internet(d) },
@@ -172,10 +171,10 @@ export function setupItems(d: SetupData, now: number): SetupItem[] {
       label: t("apps.phone.copies.title"),
       icon: <Save />,
       href: phonePath("copies"),
-      ...(lost(d.copies) ?? {
-        description: last
-          ? t("apps.phone.copies.last", { time: copyTime(last) })
-          : d.copies.data && t("apps.phone.copies.empty"),
+      ...(lost(d.backups) ?? {
+        description: status?.phoneCopy
+          ? t("apps.phone.copies.last", { time: momentOf(status.phoneCopy, now) })
+          : status && t("apps.phone.copies.empty"),
       }),
     },
     {
@@ -214,8 +213,7 @@ export function PhoneSetup({ device, overview, prefs }: PhoneProps) {
   const rules = useQuery("net:rules", () => netRulesGet(), LOOK_MS)
   const exits = useQuery("net:exits", () => netExits(), LOOK_MS)
   const status = useQuery("backups-status", () => backupsStatus(), LOOK_MS)
-  const copies = useQuery("device-snapshots", () => devicesSnapshotsList())
-  useReloadOn(device.work?.kind, copies.reload)
-  const items = setupItems({ phone: overview.phone, prefs, settings, rules, exits, backups: status, copies }, now)
+  useReloadOn(device.work?.kind, status.reload)
+  const items = setupItems({ phone: overview.phone, prefs, settings, rules, exits, backups: status }, now)
   return <SetupList title={t("apps.phone.setup.title")} items={items} labels={labels} />
 }

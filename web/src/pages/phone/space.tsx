@@ -1,39 +1,52 @@
-import { Button, Callout, Empty, LinkRow, LinkRowList, Meter, Panel, Skeleton, StorageBar } from "@popcan/ui"
+import { AppIcon, cn, Meter, Skeleton, StorageBar, type StorageTone } from "@popcan/ui"
 import { useEffect, useState } from "react"
 import {
+  backupsStatus,
   devicesAppsSize,
   devicesPackagesList,
   devicesStorage,
   storageBreakdown,
+  storageUsage,
   type AppRow,
   type DeviceAppSize,
-  type DiskBreakdown as DiskBreakdownData,
 } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
-import { diskSegments, diskState } from "../../lib/disk-model"
+import { ErrorLine } from "../../lib/act"
 import { sizeTotal } from "../../lib/app-settings"
 import { storagePercent } from "../../lib/devices-model"
+import { diskRows, showsBreakdown, type DiskRow } from "../../lib/disk-model"
 import { bytes } from "../../lib/format"
-import { useQuery, type Query } from "../../lib/use-query"
-import { appPath, errorText, iconless, nameOf, readAll } from "../apps-model"
-import { ErrorLine } from "../../lib/act"
-import { Page, Title, useReloadOn } from "../apps/parts"
+import { navigate } from "../../lib/router"
+import { useQuery } from "../../lib/use-query"
+import { appPath, errorText, iconless, readAll } from "../apps-model"
+import { lookOf } from "../apps/look"
+import { useReloadOn } from "../apps/parts"
+import { Act, Column, Dlg, Hero, Open, Row, Rows, Section } from "../backups/bits"
+import { toBackups } from "./copies"
 import { NeedsPhone, PhoneHead, type PhoneProps } from "./parts"
 
 const AT_ONCE = 4
+const FULL = 95
 
-function AppSizes({ apps }: { apps: readonly AppRow[] }) {
+const dots: Record<StorageTone, string> = {
+  "chart-1": "bg-chart-1",
+  "chart-2": "bg-chart-2",
+  "chart-3": "bg-chart-3",
+  "chart-4": "bg-chart-4",
+  "chart-5": "bg-chart-5",
+  muted: "bg-muted-foreground",
+}
+
+function useSizes(apps: readonly AppRow[]) {
   const [sizes, setSizes] = useState<ReadonlyMap<string, number>>(new Map())
   const packages = apps.map((a) => a.package).join()
   const [read, setRead] = useState<string>()
-  const loading = read !== packages
   useEffect(() => {
     let here = true
     const onSize = (s: DeviceAppSize) => setSizes((m) => new Map(m).set(s.package, sizeTotal(s)))
-    const list = packages === "" ? [] : packages.split(",")
     void readAll(
-      list,
+      packages === "" ? [] : packages.split(","),
       AT_ONCE,
       (pkg) => devicesAppsSize({ package: pkg }),
       onSize,
@@ -45,6 +58,12 @@ function AppSizes({ apps }: { apps: readonly AppRow[] }) {
       here = false
     }
   }, [packages])
+  return { sizes, loading: read !== packages }
+}
+
+function Apps({ apps, all, sized }: { apps: readonly AppRow[]; all: readonly AppRow[]; sized: boolean }) {
+  const { sizes, loading } = useSizes(sized ? apps : [])
+  const [open, setOpen] = useState(false)
   const known = apps
     .flatMap((a) => {
       const size = sizes.get(a.package)
@@ -52,137 +71,191 @@ function AppSizes({ apps }: { apps: readonly AppRow[] }) {
     })
     .toSorted((a, b) => b.size - a.size)
   return (
-    <section className="grid min-w-0 gap-2" aria-busy={loading || undefined}>
-      <Title>{t("apps.phone.space.apps")}</Title>
-      <p className="text-sm text-muted-foreground">{t("apps.phone.space.appsText")}</p>
-      {known.length > 0 ? (
-        <LinkRowList>
-          {known.map(({ app, size }) => (
-            <LinkRow
+    <div className="grid min-w-0 gap-3" aria-busy={loading || undefined}>
+      {loading && known.length === 0 ? <Skeleton className="h-40 w-full rounded-xl" /> : null}
+      <Rows>
+        {known.map(({ app, size }) => {
+          const look = lookOf(app, true)
+          return (
+            <Open
               key={app.app}
-              label={nameOf(app)}
-              description={bytes(size)}
-              action={t("common.action.open")}
               href={appPath(app.app, "app")}
+              label={
+                <span className="flex min-w-0 items-center gap-3">
+                  <AppIcon name={look.name} src={look.iconSrc} paint={look.paint} size="sm" />
+                  <span className="min-w-0 [overflow-wrap:anywhere]" dir="auto">
+                    {look.name}
+                  </span>
+                </span>
+              }
+              value={bytes(size)}
             />
-          ))}
-        </LinkRowList>
-      ) : loading ? (
-        <Skeleton className="h-40 w-full rounded-xl" />
-      ) : (
-        <Empty title={t("apps.phone.space.none")} />
-      )}
-    </section>
+          )
+        })}
+        <Open
+          label={t("apps.phone.space.iconless")}
+          hint={t("apps.phone.space.iconlessLine")}
+          onOpen={() => setOpen(true)}
+        />
+      </Rows>
+      {sized && !loading && known.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{t("apps.phone.space.none")}</p>
+      ) : null}
+      {open ? <Iconless apps={all} onClose={() => setOpen(false)} /> : null}
+    </div>
   )
 }
 
-function Iconless({ apps, stamp }: { apps: readonly AppRow[]; stamp: string }) {
+function Iconless({ apps, onClose }: { apps: readonly AppRow[]; onClose: () => void }) {
   const [all, setAll] = useState(false)
   const list = useQuery(`device-packages:${all}`, () => devicesPackagesList({ thirdParty: !all }))
-  useReloadOn(stamp, list.reload)
-  const left = iconless(list.data ?? [], apps, all)
   return (
-    <section className="grid min-w-0 gap-2" aria-busy={list.loading || undefined}>
-      <Title>{t("apps.phone.space.iconless")}</Title>
-      <p className="text-sm text-muted-foreground">{t("apps.phone.space.iconlessText")}</p>
-      <LinkRowList>
-        {left.map((p) => (
-          <LinkRow
-            key={p.package}
-            label={p.package}
-            description={p.versionName}
-            action={t("common.action.open")}
-            href={appPath(p.package, "app")}
-          />
-        ))}
-      </LinkRowList>
+    <Dlg onClose={onClose} title={t("apps.phone.space.iconless")} description={t("apps.phone.space.iconlessText")}>
+      {list.data ? (
+        <Rows className="empty:hidden">
+          {iconless(list.data, apps, all).map((p) => (
+            <Open
+              key={p.package}
+              label={p.package}
+              value={p.versionName ? t("apps.phone.space.version", { version: p.versionName }) : undefined}
+              href={appPath(p.package, "app")}
+            />
+          ))}
+        </Rows>
+      ) : list.error ? null : (
+        <Skeleton className="h-24 w-full rounded-xl" />
+      )}
       {list.error ? <ErrorLine text={errorText(list.error)} /> : null}
       {all ? null : (
-        <div>
-          <Button size="sm" onClick={() => setAll(true)}>
-            {t("apps.phone.space.iconlessAll")}
-          </Button>
-        </div>
+        <Act className="justify-self-start" onClick={() => setAll(true)}>
+          {t("apps.phone.space.iconlessAll")}
+        </Act>
       )}
-    </section>
+    </Dlg>
   )
 }
 
-function DiskBreakdown({ disk, framed }: { disk: Query<DiskBreakdownData>; framed: boolean }) {
-  const b = disk.data
-  const state = diskState(b, disk.loading, !framed)
-  if (state === "hidden") return null
-  const body = (
-    <section className={framed ? "grid min-w-0 gap-2" : "grid min-w-0 gap-2 border-t pt-3"}>
-      <Title>{t("apps.phone.space.disk")}</Title>
-      <p className="text-sm text-muted-foreground">{t("apps.phone.space.diskText")}</p>
+function Disk({ rows, total }: { rows: readonly DiskRow[]; total: number }) {
+  return (
+    <Section title={t("apps.phone.space.disk")}>
       <StorageBar
         {...kitProps.storageBar}
         label={t("apps.phone.space.disk")}
-        loading={state === "loading"}
-        total={b?.total ?? 0}
-        segments={b ? diskSegments(b) : []}
+        total={total}
+        segments={rows}
         format={bytes}
+        className="pt-1 [&_[data-slot=storage-bar-legend]]:hidden"
       />
-    </section>
+      <Rows className="border-t-0">
+        {rows.map((p) => {
+          const label = (
+            <span className="flex min-w-0 items-center gap-3">
+              <span aria-hidden className={cn("size-2.5 shrink-0 rounded-2xs", dots[p.tone])} />
+              {p.label}
+            </span>
+          )
+          const hint = p.detail && <span className="block ps-5.5">{p.detail}</span>
+          return p.href ? (
+            <Open key={p.id} label={label} hint={hint} value={bytes(p.bytes)} href={p.href} />
+          ) : (
+            <Row key={p.id} label={label} hint={hint} value={<span className="pe-7">{bytes(p.bytes)}</span>} />
+          )
+        })}
+      </Rows>
+    </Section>
   )
-  return framed ? <Panel padding="lg">{body}</Panel> : body
 }
 
 export function SpacePage({ device, overview, live, reload }: PhoneProps) {
+  const stamp = overview.phone.usedBytes
   const storage = useQuery(`device-storage:${live}`, () => devicesStorage())
-  useReloadOn(overview.phone.usedBytes, storage.reload)
   const disk = useQuery("storage-breakdown", () => storageBreakdown())
-  useReloadOn(overview.phone.usedBytes, disk.reload)
+  const usage = useQuery("storage", () => storageUsage())
+  const status = useQuery("backups-status", () => backupsStatus())
+  useReloadOn(stamp, () => {
+    storage.reload()
+    disk.reload()
+    usage.reload()
+  })
   const st = storage.data
   const percent = st ? storagePercent(st.dataBytes, st.dataTotal) : undefined
   const used =
     st && st.dataTotal
-      ? t("apps.phone.space.used", {
-          used: bytes(st.dataBytes),
-          total: bytes(st.dataTotal),
-        })
-      : ""
+      ? t("apps.phone.space.used", { used: bytes(st.dataBytes), total: bytes(st.dataTotal) })
+      : st && st.source !== "none"
+        ? t("apps.phone.space.usedOnly", { used: bytes(st.dataBytes) })
+        : ""
+  const total = usage.data?.diskTotal ?? 0
+  const freeBytes = usage.data?.diskFree ?? 0
+  const free = bytes(freeBytes)
+  const { needed = 0, phoneNeeded = 0 } = status.data ?? {}
+  const low = total > 0 && freeBytes < Math.max(needed, phoneNeeded)
+  const packed = percent !== undefined && percent >= FULL
+  const b = disk.data
+  const title = packed
+    ? t("apps.phone.space.full")
+    : total > 0
+      ? t(low ? "apps.phone.space.onlyFree" : "apps.phone.space.free", { size: free })
+      : t("apps.phone.space.plain")
   return (
     <>
-      <PhoneHead title={t("apps.phone.space.title")} />
-      <Page>
-        {st && percent !== undefined ? (
-          <Panel padding="lg" className="gap-2">
-            <p className="text-base font-semibold tabular-nums">{used}</p>
-            <Meter
-              value={percent}
-              label={t("apps.phone.space.title")}
-              valueText={used}
-              thresholds={{ warn: 0.8, danger: 0.95 }}
-            />
-            {percent >= 95 ? <p className="text-sm text-danger">{t("apps.phone.space.full")}</p> : null}
-            <DiskBreakdown disk={disk} framed={false} />
-          </Panel>
-        ) : storage.loading && !st ? (
-          <Skeleton className="h-20 w-full rounded-xl" />
+      <PhoneHead title={t("apps.phone.space.title")} above={toBackups} />
+      <Column>
+        {usage.loading && !usage.data ? (
+          <Skeleton className="h-24 w-full rounded-xl" />
         ) : (
-          <Callout
-            tone="neutral"
-            title={
-              st && st.source !== "none"
-                ? t("apps.phone.space.usedOnly", { used: bytes(st.dataBytes) })
-                : t("apps.phone.space.unknown")
+          <Hero
+            title={title}
+            status={low || packed ? "warn" : undefined}
+            actions={
+              low ? (
+                <Act variant="neutral" onClick={() => navigate("/settings/system/storage")}>
+                  {t("apps.phone.space.freeUp")}
+                </Act>
+              ) : undefined
             }
-          />
+          >
+            {packed ? <p>{t("apps.phone.space.fullText")}</p> : null}
+            {total === 0 ? null : low ? (
+              <p>
+                {phoneNeeded > freeBytes
+                  ? t("apps.phone.space.lowCopy", { total: bytes(total), needed: bytes(phoneNeeded) })
+                  : t("apps.phone.space.low", { total: bytes(total) })}
+              </p>
+            ) : packed ? (
+              <p>{t("apps.phone.space.fullServer", { free, total: bytes(total) })}</p>
+            ) : (
+              <p>{t("apps.phone.space.ofServer", { total: bytes(total) })}</p>
+            )}
+          </Hero>
         )}
-        {(st && percent !== undefined) || (storage.loading && !st) ? null : <DiskBreakdown disk={disk} framed />}
-        {!live ? (
-          <NeedsPhone overview={overview} reload={reload} text={t("apps.phone.space.needsPhone")} />
-        ) : (
-          <>
-            {device.features.includes("appSizes") ? (
-              <AppSizes apps={overview.apps.filter((a) => a.user === 0 && !a.system)} />
-            ) : null}
-            <Iconless apps={overview.apps} stamp={overview.apps.map((a) => a.package).join()} />
-          </>
-        )}
-      </Page>
+        {showsBreakdown(b) ? <Disk rows={diskRows(b, usage.data?.parts)} total={b.total} /> : null}
+        <Section title={t("apps.phone.space.onPhone")} hint={live ? t("apps.phone.space.onPhoneText") : undefined}>
+          {percent !== undefined ? (
+            <div className="grid gap-2 pt-1 pb-2">
+              <p className="text-sm tabular-nums">{used}</p>
+              <Meter
+                value={percent}
+                label={t("apps.phone.space.onPhone")}
+                valueText={used}
+                thresholds={{ warn: 0.8, danger: 0.95 }}
+                className="h-1.5"
+              />
+            </div>
+          ) : storage.loading && !st ? null : (
+            <p className="text-sm text-muted-foreground">{used || t("apps.phone.space.unknown")}</p>
+          )}
+          {live ? (
+            <Apps
+              apps={overview.apps.filter((a) => a.user === 0 && !a.system)}
+              all={overview.apps}
+              sized={device.features.includes("appSizes")}
+            />
+          ) : (
+            <NeedsPhone overview={overview} reload={reload} text={t("apps.phone.space.needsPhone")} />
+          )}
+        </Section>
+      </Column>
     </>
   )
 }

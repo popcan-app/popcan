@@ -21,15 +21,26 @@ export interface PhoneProps {
   reload: () => void
 }
 
-export function PhoneHead({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
+export function PhoneHead({
+  title,
+  subtitle,
+  actions,
+  above,
+}: {
+  title: string
+  subtitle?: ReactNode
+  actions?: ReactNode
+  /** The page this one belongs to, when that is not the phone. */
+  above?: { label: string; href: string }
+}) {
   return (
     <AppHeader
       {...kitProps.appHeader}
       title={title}
       subtitle={subtitle}
       actions={actions}
-      back={{ always: true, onClick: () => navigate(phonePath()) }}
-      labels={{ ...kitProps.appHeader.labels, back: t("apps.phone.toPhone") }}
+      back={{ always: true, onClick: () => navigate(above?.href ?? phonePath()) }}
+      labels={{ ...kitProps.appHeader.labels, back: above?.label ?? t("apps.phone.toPhone") }}
     />
   )
 }

@@ -1,0 +1,43 @@
+import { useEffect, useEffectEvent, useRef, useSyncExternalStore } from "react"
+import { addressCheck, addressCheckResult } from "../../api/api.gen"
+import { attempt } from "../../lib/act"
+import { sayHello, type AddressKind } from "./address-model"
+
+const WAIT = 8_000
+const listeners = new Set<() => void>()
+let running = 0
+
+function change(by: number) {
+  running += by
+  for (const l of listeners) l()
+}
+
+async function checkOne(kind: AddressKind) {
+  const { ticket, url } = await addressCheck({ kind })
+  await sayHello(() => new WebSocket(url), WAIT)
+  await addressCheckResult({ ticket })
+}
+
+/** Opens every saved address from this browser. The server keeps what arrived. */
+export function startCheck(kinds: readonly AddressKind[]): void {
+  change(1)
+  void attempt(() => Promise.all(kinds.map(checkOne))).then(() => change(-1))
+}
+
+function subscribe(l: () => void) {
+  listeners.add(l)
+  return () => {
+    listeners.delete(l)
+  }
+}
+
+export function useChecking(onDone: () => void): boolean {
+  const busy = useSyncExternalStore(subscribe, () => running > 0)
+  const was = useRef(busy)
+  const done = useEffectEvent(onDone)
+  useEffect(() => {
+    if (was.current && !busy) done()
+    was.current = busy
+  }, [busy])
+  return busy
+}

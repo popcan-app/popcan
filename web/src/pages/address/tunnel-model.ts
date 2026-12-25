@@ -1,27 +1,37 @@
 import type { TunnelOverview } from "../../api/api.gen"
 import { ApiError } from "../../api/request"
-import type { MessageKey } from "../../i18n"
 
 const ERRORS = ["busy", "helper", "names", "rights", "settings", "taken", "token", "unreachable", "zone"] as const
+export type TunnelError = (typeof ERRORS)[number] | "other"
 
-export function tunnelError(e: unknown): MessageKey {
+export const errorOf = (code: unknown): TunnelError => ERRORS.find((x) => x === code) ?? "other"
+
+/** The server's own reason. Undefined when no answer of Popcan came, as when the way to it is gone. */
+export function tunnelError(e: unknown): { code: TunnelError; field?: "panel" | "pages" } | undefined {
   const body = e instanceof ApiError ? e.body : undefined
-  const code = typeof body === "object" && body !== null && "code" in body ? body.code : undefined
-  return `settings.network.tunnel.error.${ERRORS.find((x) => x === code) ?? "other"}`
+  if (typeof body !== "object" || body === null || !("code" in body)) return undefined
+  const code = errorOf(body.code)
+  if (code !== "taken") return { code }
+  const at = "errors" in body && JSON.stringify(body.errors).includes("body.pages") ? "pages" : "panel"
+  return { code, field: at }
 }
 
-export function tunnelSummary(s: TunnelOverview): { key: MessageKey; bad: boolean } | undefined {
+export type TunnelView = "off" | "making" | "removing" | "connected" | "connecting" | "slow" | "helper" | "unfinished"
+
+const SLOW_S = 180
+
+export function tunnelView(s: TunnelOverview, nowMs: number): TunnelView {
   switch (s.state) {
     case "off":
-      return undefined
-    case "connecting":
-      return s.problem
-        ? { key: "settings.network.tunnel.state.helper", bad: true }
-        : { key: "settings.network.tunnel.state.connecting", bad: false }
     case "unavailable":
-      return { key: "settings.network.tunnel.unavailable", bad: false }
+      return "off"
+    case "working":
+      return s.doing === "disconnect" ? "removing" : "making"
+    case "connecting":
+      if (s.problem) return "helper"
+      return s.since && nowMs / 1000 - s.since > SLOW_S ? "slow" : "connecting"
     default:
-      return { key: `settings.network.tunnel.state.${s.state}`, bad: s.state === "unfinished" }
+      return s.state
   }
 }
 
@@ -29,6 +39,8 @@ const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
 
 export const tidy = (name: string): string => name.trim().toLowerCase()
 
-export function namesOk(panel: string, pages: string): boolean {
-  return LABEL.test(panel) && (pages === "" || LABEL.test(pages)) && panel !== pages
+export function namesProblem(panel: string, pages: string): { field: "panel" | "pages"; same: boolean } | undefined {
+  if (!LABEL.test(panel)) return { field: "panel", same: false }
+  if (pages && !LABEL.test(pages)) return { field: "pages", same: false }
+  return panel === pages ? { field: "pages", same: true } : undefined
 }

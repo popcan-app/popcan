@@ -7,7 +7,40 @@ function emit() {
   for (const l of listeners) l()
 }
 
-if (typeof window !== "undefined") window.addEventListener("popstate", emit)
+type Ask = (go: () => void) => void
+let held: { at: string; ask: Ask } | undefined
+
+function released(go: () => void) {
+  return () => {
+    held = undefined
+    go()
+  }
+}
+
+const closing = (e: BeforeUnloadEvent) => e.preventDefault()
+
+/** Asks before the page is left for another one, also by the browser's own way back. What it returns ends that. */
+export function holdLeaving(ask: Ask): () => void {
+  const mine = { at: snapshot(), ask }
+  held = mine
+  window.addEventListener("beforeunload", closing)
+  return () => {
+    window.removeEventListener("beforeunload", closing)
+    if (held === mine) held = undefined
+  }
+}
+
+function moved() {
+  const to = snapshot()
+  if (!held || to === held.at) {
+    emit()
+    return
+  }
+  window.history.pushState(null, "", held.at)
+  held.ask(released(() => navigate(to)))
+}
+
+if (typeof window !== "undefined") window.addEventListener("popstate", moved)
 
 function subscribe(l: Listener) {
   listeners.add(l)
@@ -20,6 +53,10 @@ function snapshot(): string {
 
 export function navigate(to: string, replace = false) {
   if (to === snapshot()) return
+  if (held) {
+    held.ask(released(() => navigate(to, replace)))
+    return
+  }
   if (replace) window.history.replaceState(null, "", to)
   else window.history.pushState(null, "", to)
   emit()

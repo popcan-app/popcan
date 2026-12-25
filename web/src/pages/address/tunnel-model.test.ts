@@ -1,35 +1,34 @@
 import { expect, test } from "bun:test"
+import type { TunnelOverview } from "../../api/api.gen"
 import { ApiError } from "../../api/request"
-import { namesOk, tidy, tunnelError, tunnelSummary } from "./tunnel-model"
+import { namesProblem, tidy, tunnelError, tunnelView } from "./tunnel-model"
 
-test("an answer's code picks the words, anything else the common ones", () => {
-  expect(tunnelError(new ApiError(409, "x", [], { code: "taken" }))).toBe("settings.network.tunnel.error.taken")
-  for (const e of [new ApiError(500, "x"), new ApiError(409, "x", [], { code: "constructor" }), new Error("x"), null])
-    expect(tunnelError(e)).toBe("settings.network.tunnel.error.other")
+const taken = (location: string) => new ApiError(409, "x", [], { code: "taken", errors: [{ location }] })
+const view = (st: Partial<TunnelOverview>) => tunnelView({ state: "off", tokenUrl: "", ...st }, 1_000_000)
+
+test("an answer of the server carries its reason and the field, no answer carries none", () => {
+  expect(tunnelError(taken("body.panel"))).toEqual({ code: "taken", field: "panel" })
+  expect(tunnelError(taken("body.pages"))).toEqual({ code: "taken", field: "pages" })
+  expect(tunnelError(new ApiError(409, "x", [], { code: "constructor" }))).toEqual({ code: "other" })
+  for (const e of [new ApiError(500, "x"), new Error("x"), null]) expect(tunnelError(e)).toBeUndefined()
 })
 
-test("each state has its words", () => {
-  const tokenUrl = "https://dash.cloudflare.com/"
-  expect(tunnelSummary({ state: "off", tokenUrl })).toBeUndefined()
-  expect(tunnelSummary({ state: "connected", tokenUrl })).toEqual({
-    key: "settings.network.tunnel.state.connected",
-    bad: false,
-  })
-  expect(tunnelSummary({ state: "connecting", problem: "helper", tokenUrl })?.bad).toBe(true)
-  expect(tunnelSummary({ state: "unfinished", tokenUrl })?.bad).toBe(true)
+test("each state has its view, a long wait too", () => {
+  expect(view({ state: "unavailable" })).toBe("off")
+  expect(view({ state: "working", doing: "connect" })).toBe("making")
+  expect(view({ state: "working", doing: "disconnect" })).toBe("removing")
+  expect(view({ state: "connecting", since: 990 })).toBe("connecting")
+  expect(view({ state: "connecting", since: 700 })).toBe("slow")
+  expect(view({ state: "connecting", since: 990, problem: "helper" })).toBe("helper")
+  expect(view({ state: "unfinished" })).toBe("unfinished")
 })
 
 test("names are single labels and differ", () => {
   expect(tidy(" Popcan ")).toBe("popcan")
-  expect(namesOk("popcan", "pages")).toBe(true)
-  expect(namesOk("popcan", "")).toBe(true)
-  for (const [a, b] of [
-    ["", ""],
-    ["a.b", ""],
-    ["a", "a"],
-    ["-a", ""],
-    ["a", "b_c"],
-    ["a".repeat(64), ""],
-  ] as const)
-    expect(namesOk(a, b)).toBe(false)
+  expect(namesProblem("popcan", "pages")).toBeUndefined()
+  expect(namesProblem("popcan", "")).toBeUndefined()
+  expect(namesProblem("a", "a")).toEqual({ field: "pages", same: true })
+  expect(namesProblem("a", "b_c")).toEqual({ field: "pages", same: false })
+  for (const bad of ["", "a.b", "-a", "a".repeat(64)])
+    expect(namesProblem(bad, "")).toEqual({ field: "panel", same: false })
 })

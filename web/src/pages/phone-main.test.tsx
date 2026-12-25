@@ -158,7 +158,6 @@ const data = {
   rules: ok(rules),
   exits: ok([exit]),
   backups: ok(backups),
-  copies: ok([]),
 }
 const item = (d: Parameters<typeof setupItems>[0], id: string) =>
   setupItems(d, 1_700_000_100_000).find((i) => i.id === id)
@@ -185,6 +184,9 @@ test("the rows say what holds now", () => {
   expect(item(own, "permissions")?.value).toBe("New apps ask you")
   expect(item(data, "android")?.value).toBe("50 B free")
   expect(item(data, "reading")?.value).toBe("Hidden")
+  expect(item(data, "copies")?.description).toBe("No copies yet")
+  const copied = { ...data, backups: ok({ ...backups, phoneCopy: 1_700_000_000 }) }
+  expect(item(copied, "copies")?.description).toContain("Last one ")
 })
 
 test("a row warns when something is wrong, and when its answer did not come", () => {
@@ -204,7 +206,6 @@ test("a row warns when something is wrong, and when its answer did not come", ()
     ...data,
     rules: broken,
     backups: broken,
-    copies: broken,
     settings: { ready: false, error: new Error("no"), get: () => "" },
   }
   for (const id of ["internet", "backups", "permissions", "copies"])

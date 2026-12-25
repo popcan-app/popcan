@@ -20,7 +20,7 @@ test("every page stands in the map or inside a page of the map", () => {
 test("the search finds pages and rows by their name and by other words, the name first", () => {
   expect(labels("night work")[0]).toBe(t("settings.map.night.label"))
   expect(labels("time zone")[0]).toBe(t("settings.general.timeZone.label"))
-  expect(labels("cloudflare")).toEqual([t("settings.network.tunnel.title")])
+  expect(labels("cloudflare")).toEqual([t("settings.map.cloudflare.label")])
   expect(labels("THEME")).toContain(t("settings.appearance.look.title"))
   expect(labels("violin")).toEqual([])
   expect(labels("  ")).toEqual([])

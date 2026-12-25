@@ -90,8 +90,8 @@ test("a page inside a page takes the focus and has a way back", async () => {
 test("the search opens the page of a row and gives the row the focus", async () => {
   await open("/settings")
   await type("cloudflare")
-  await click(await until(() => button(t("settings.network.tunnel.title")), "the result"))
-  await until(() => location.pathname === "/settings/address", "the address")
+  await click(await until(() => button(t("settings.map.cloudflare.label")), "the result"))
+  await until(() => location.pathname === "/settings/address/cloudflare", "the tunnel")
   await type("week")
   await click(await until(() => button(t("settings.general.weekStart.label")), "the result"))
   await until(() => location.pathname === "/settings/general", "General")

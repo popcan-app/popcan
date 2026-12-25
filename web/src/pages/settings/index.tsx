@@ -8,8 +8,7 @@ import { useNarrow } from "../../lib/use-narrow"
 import { useNow } from "../../lib/use-now"
 import type { RouteProps } from "../../routes"
 import { PageShell } from "../../shell/page-shell"
-import { Address } from "../address"
-import { ConnectClaude } from "../address/claude"
+import { Address, CloudflareTunnel, Guide, OwnDomain, Programs } from "../address"
 import { Services } from "../services"
 import { Accessibility } from "./accessibility"
 import { Account } from "./account"
@@ -57,7 +56,10 @@ const BODIES: Readonly<Record<SettingsPageId, ComponentType<BodyProps>>> = {
   "agents/models": Models,
   "agents/rules": Rules,
   address: Address,
-  "address/claude": ConnectClaude,
+  "address/own": OwnDomain,
+  "address/cloudflare": CloudflareTunnel,
+  "address/guide": Guide,
+  "address/claude": Programs,
   system: System,
   "system/night": Upkeep,
   "system/storage": Storage,

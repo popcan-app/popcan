@@ -1,137 +1,317 @@
-import { Button, Callout, Empty, LoadError, SettingsGroup, SettingsRow, Skeleton } from "@popcan/ui"
-import { Save } from "lucide-react"
+import { AlertDialog, AlertDialogContent, LoadError, MoreMenu, Progress, Skeleton } from "@popcan/ui"
 import { useState } from "react"
 import {
-  devicesSnapshotsCreate,
-  devicesSnapshotsDelete,
-  devicesSnapshotsList,
-  devicesSnapshotsRestore,
-  type DeviceSnapshot,
-  type PhoneWorkEnd,
+  backupsCreate,
+  backupsDelete,
+  backupsList,
+  backupsPin,
+  backupsRestore,
+  backupsStatus,
+  type AppRow,
+  type BackupItem,
+  type BackupStatus,
 } from "../../api/api.gen"
-import { t, type MessageKey } from "../../i18n"
+import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
-import { dateTime } from "../../lib/format"
+import { attempt } from "../../lib/act"
+import { bytes, shortDate } from "../../lib/format"
+import { navigate } from "../../lib/router"
+import { useNow } from "../../lib/use-now"
 import { useQuery } from "../../lib/use-query"
-import { ErrorLine, useAct } from "../../lib/act"
-import { Page, useReloadOn } from "../apps/parts"
-import { Confirm, PhoneHead, type PhoneProps } from "./parts"
+import { nameOf } from "../apps-model"
+import { useReloadOn } from "../apps/parts"
+import { copySize, splitDone, whyOf } from "../backups-model"
+import { Act, alertClass, Column, Hero, momentOf, Row, Rows, rowTime, Section } from "../backups/bits"
+import { BrokenList } from "../backups/list"
+import { phonePath } from "../phone-view"
+import { copiesState } from "./copies-model"
+import { PhoneHead, type PhoneProps } from "./parts"
 
-const saveIcon = <Save />
+const SLOW = 15_000
+const FAST = 2_000
+const SKIPPED = { busy: "busy", "phone-off": "phoneOff", unsupported: "unsupported", timeout: "timeout" } as const
 
-const COPY_FAILED: Partial<Record<PhoneWorkEnd["kind"], MessageKey>> = {
-  copy: "apps.phone.copies.failed",
-  restore: "apps.phone.copies.restoreFailed",
+export const toBackups = { label: t("shell.section.backups"), href: "/backups" }
+
+type Asked = { kind: "save" } | { kind: "restore" | "delete"; of: BackupItem }
+
+function whyText(b: BackupItem, apps: readonly AppRow[]): string {
+  const why = whyOf(b)
+  if (typeof why === "string") return t(`apps.phone.copies.why.${why}`)
+  const row = apps.find((a) => a.package === why.app)
+  return t("apps.phone.copies.why.app", { app: row ? nameOf(row) : why.app })
 }
 
-type Asked = { kind: "save" } | { kind: "restore" | "delete"; copy: DeviceSnapshot }
-
-export function copyTime(c: DeviceSnapshot): string {
-  return dateTime(Date.parse(c.created) / 1000)
+function skippedText(code: string | undefined): string {
+  const known = code !== undefined && Object.hasOwn(SKIPPED, code) ? SKIPPED[code as keyof typeof SKIPPED] : "other"
+  return t(`apps.phone.copies.skipped.${known}`)
 }
 
-export function CopiesPage({ device, reload }: PhoneProps) {
-  const copies = useQuery("device-snapshots", () => devicesSnapshotsList())
-  useReloadOn(`${device.state}:${device.work?.kind ?? ""}`, copies.reload)
+function CopiesHero({
+  st,
+  items,
+  device,
+  since,
+  now,
+  onSave,
+  onDone,
+}: {
+  st: BackupStatus
+  items: readonly BackupItem[]
+  since: number
+  now: number
+  onSave: () => void
+  onDone: () => void
+} & Pick<PhoneProps, "device">) {
+  const state = copiesState({ st, items, work: device.work?.kind, since })
+  const lastAt = st.phoneCopy ? momentOf(st.phoneCopy, now) : undefined
+  const save = (
+    <Act variant="neutral" disabled={!st.devicesReady || device.state === "missing"} onClick={onSave}>
+      {t("apps.phone.copies.save")}
+    </Act>
+  )
+  const done = (
+    <Act variant="neutral" onClick={onDone}>
+      {t("common.action.done")}
+    </Act>
+  )
+  const lastGood = lastAt ? <p>{t("apps.phone.copies.lastGood", { time: lastAt })}</p> : null
+  switch (state) {
+    case "copying":
+    case "bringing": {
+      const title = t(`apps.phone.copies.${state}`)
+      return (
+        <Hero title={title} below={<Progress value={null} label={title} className="h-1.5" />}>
+          <p>{t("apps.phone.copies.offText")}</p>
+        </Hero>
+      )
+    }
+    case "back":
+      return (
+        <Hero title={t("apps.phone.copies.done")} status="ok" actions={done}>
+          <p>{t("apps.phone.copies.doneText")}</p>
+        </Hero>
+      )
+    case "restoreFailed":
+      return (
+        <Hero title={t("apps.phone.copies.restoreFailed")} status="error" actions={done}>
+          <p>{t("apps.phone.copies.restoreFailedText")}</p>
+        </Hero>
+      )
+    case "noRoom":
+      return (
+        <Hero
+          title={t("apps.phone.copies.noRoom")}
+          status="warn"
+          actions={
+            <>
+              <Act variant="neutral" onClick={() => navigate(phonePath("space"))}>
+                {t("backups.hero.makeRoom")}
+              </Act>
+              <Act onClick={onSave}>{t("apps.phone.copies.save")}</Act>
+            </>
+          }
+        >
+          <p>
+            {st.free !== undefined && st.phoneNeeded
+              ? t("apps.phone.copies.noRoomSizes", { needed: bytes(st.phoneNeeded), free: bytes(st.free) })
+              : t("apps.phone.copies.noRoomText")}
+          </p>
+          {lastGood}
+        </Hero>
+      )
+    case "failed":
+      return (
+        <Hero title={t("apps.phone.copies.failed")} status="error" actions={save}>
+          <p>{t("apps.phone.copies.failedText")}</p>
+          {lastGood}
+        </Hero>
+      )
+    case "skipped":
+      return (
+        <Hero title={t("apps.phone.copies.skipped.line")} status="warn" actions={save}>
+          <p>
+            {skippedText(st.weekly?.code)} {st.weekly?.code === "unsupported" ? null : t("apps.phone.copies.again")}
+          </p>
+          {lastGood}
+        </Hero>
+      )
+    case "slow":
+      return (
+        <Hero
+          title={t("apps.phone.copies.lastCopied", { time: lastAt ?? "" })}
+          status="warn"
+          actions={
+            <>
+              <Act variant="neutral" onClick={() => navigate(phonePath())}>
+                {t("apps.phone.copies.slowOpen")}
+              </Act>
+              <Act onClick={onSave}>{t("apps.phone.copies.save")}</Act>
+            </>
+          }
+        >
+          <p>{t("apps.phone.copies.slow")}</p>
+        </Hero>
+      )
+    case "empty":
+      return (
+        <Hero title={t("apps.phone.copies.empty")} actions={save}>
+          <p>{t(st.devicesReady ? "apps.phone.copies.about" : "backups.phone.none")}</p>
+        </Hero>
+      )
+    default:
+      return (
+        <Hero title={t("apps.phone.copies.lastCopied", { time: lastAt ?? "" })} actions={save}>
+          <p>{t("apps.phone.copies.about")}</p>
+          {st.phoneDue ? <p>{t("apps.phone.copies.due", { date: shortDate(st.phoneDue) })}</p> : null}
+        </Hero>
+      )
+  }
+}
+
+function listHint(st: BackupStatus, items: readonly BackupItem[]): string {
+  const values = { count: items.length, keep: st.phoneKeep }
+  return st.phoneBytes > 0
+    ? t("apps.phone.copies.listHint", { ...values, size: bytes(st.phoneBytes) })
+    : t("apps.phone.copies.listHintNoSize", values)
+}
+
+export function CopiesPage({ device, overview, reload }: PhoneProps) {
+  const now = useNow(30_000)
+  const [quick, setQuick] = useState(false)
+  const [since, setSince] = useState<number>()
   const [asked, setAsked] = useState<Asked>()
-  const { busy, error, act } = useAct(() => {
-    copies.reload()
+  const [busy, setBusy] = useState(false)
+  const status = useQuery("backups-status", () => backupsStatus(), quick ? FAST : SLOW)
+  const list = useQuery("backups-list:phone", () => backupsList({ of: "phone", limit: 200 }), quick ? FAST : SLOW)
+  const st = status.data
+  const items = list.data?.items ?? []
+  const ended = st?.lastRestore?.finished ?? 0
+  if (st && since === undefined) setSince(ended)
+  const working =
+    device.work !== undefined || Boolean(st?.restoring) || items.some((b) => b.status === "running") || busy
+  if (quick !== working) setQuick(working)
+  const again = () => {
+    status.reload()
+    list.reload()
     reload()
+  }
+  useReloadOn(`${device.state}:${device.work?.kind ?? ""}`, () => {
+    status.reload()
+    list.reload()
   })
-  const working = busy !== undefined || device.work !== undefined
-  const failed = !working && device.lastWork?.error ? COPY_FAILED[device.lastWork.kind] : undefined
-  const on = device.state === "running" || device.state === "starting"
-  const list = (copies.data ?? []).toSorted((a, b) => Date.parse(b.created) - Date.parse(a.created))
+  const run = (what: () => Promise<unknown>) => {
+    setBusy(true)
+    void attempt(what).then(() => {
+      setBusy(false)
+      again()
+    })
+  }
+  const { done, broken } = splitDone(items)
   const confirm = () => {
     if (!asked) return
-    setAsked(undefined)
-    if (asked.kind === "save") act("save", () => devicesSnapshotsCreate({ name: t("devices.snapshot.default") }))
-    else if (asked.kind === "restore") act(asked.copy.id, () => devicesSnapshotsRestore({ snapshot: asked.copy.id }))
-    else act(asked.copy.id, () => devicesSnapshotsDelete({ snapshot: asked.copy.id }))
+    if (asked.kind === "save") run(() => backupsCreate({ phone: true }))
+    else if (asked.kind === "restore") run(() => backupsRestore({ id: asked.of.id }, { phoneOnly: true }))
+    else run(() => backupsDelete({ id: asked.of.id }))
   }
+  const error = !st || !list.data ? (status.error ?? list.error) : undefined
   return (
     <>
-      <PhoneHead
-        title={t("apps.phone.copies.title")}
-        actions={
-          <Button
-            variant="primary"
-            loading={busy === "save" || device.work?.kind === "copy"}
-            disabled={working || device.state === "missing"}
-            onClick={() =>
-              on
-                ? setAsked({ kind: "save" })
-                : act("save", () => devicesSnapshotsCreate({ name: t("devices.snapshot.default") }))
-            }
-          >
-            {t("apps.phone.copies.save")}
-          </Button>
-        }
-      />
-      <Page>
-        <p className="text-sm text-muted-foreground">{t("apps.phone.copies.text")}</p>
-        {device.work ? (
-          <Callout tone="neutral" role="status" title={t("apps.phone.copies.busy")}>
-            {t("apps.phone.copies.busyText")}
-          </Callout>
-        ) : null}
-        {failed ? <Callout tone="danger" role="alert" title={t(failed)} /> : null}
-        <ErrorLine text={error} />
-        {copies.data ? (
-          list.length === 0 ? (
-            <Empty title={t("apps.phone.copies.empty")} description={t("apps.phone.copies.emptyText")} />
-          ) : (
-            <SettingsGroup>
-              {list.map((c) => (
-                <SettingsRow key={c.id} icon={saveIcon} label={copyTime(c)} description={<bdi>{c.name}</bdi>}>
-                  <Button
-                    size="sm"
-                    loading={busy === c.id}
-                    disabled={working}
-                    onClick={() => setAsked({ kind: "restore", copy: c })}
-                  >
-                    {t("apps.phone.copies.restore")}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="danger-ghost"
-                    disabled={working}
-                    onClick={() => setAsked({ kind: "delete", copy: c })}
-                  >
-                    {t("common.action.delete")}
-                  </Button>
-                </SettingsRow>
-              ))}
-            </SettingsGroup>
-          )
-        ) : copies.error ? (
-          <LoadError {...kitProps.loadError} onRetry={copies.reload} />
+      <PhoneHead title={t("apps.phone.copies.title")} above={toBackups} />
+      <Column>
+        {st && list.data ? (
+          <CopiesHero
+            st={st}
+            items={items}
+            device={device}
+            since={since ?? ended}
+            now={now}
+            onSave={() => setAsked({ kind: "save" })}
+            onDone={() => setSince(ended)}
+          />
+        ) : error ? (
+          <LoadError {...kitProps.loadError} onRetry={again} />
         ) : (
           <Skeleton className="h-40 w-full rounded-xl" />
         )}
-      </Page>
-      {asked ? (
-        <Confirm
-          title={t(`apps.phone.copies.${asked.kind}Title`)}
-          text={
-            asked.kind === "save"
-              ? t("apps.phone.copies.saveText")
-              : t(asked.kind === "restore" ? "apps.phone.copies.restoreText" : "apps.phone.copies.deleteText", {
-                  time: copyTime(asked.copy),
-                })
-          }
-          label={t(
-            asked.kind === "save"
-              ? "apps.phone.copies.save"
-              : asked.kind === "restore"
-                ? "apps.phone.copies.restore"
-                : "common.action.delete",
-          )}
-          danger={asked.kind !== "save"}
-          onConfirm={confirm}
-          onClose={() => setAsked(undefined)}
+        {st && done.length > 0 ? (
+          <Section title={t("apps.phone.copies.list")} hint={listHint(st, done)}>
+            <Rows>
+              {done.map((b) => {
+                const when = rowTime(b.created, now)
+                const size = copySize(b)
+                return (
+                  <Row
+                    key={b.id}
+                    label={when}
+                    hint={[whyText(b, overview.apps), size && bytes(size), b.pinned && t("backups.list.kept")]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  >
+                    <Act
+                      disabled={working}
+                      aria-label={t("apps.phone.copies.restoreOf", { when })}
+                      onClick={() => setAsked({ kind: "restore", of: b })}
+                    >
+                      {t("apps.phone.copies.restore")}
+                    </Act>
+                    <MoreMenu
+                      size="lg"
+                      className="max-md:size-11"
+                      label={t("backups.list.moreOf", { when })}
+                      disabled={working}
+                      items={[
+                        {
+                          id: "pin",
+                          label: t(b.pinned ? "backups.list.unkeep" : "backups.list.keep"),
+                          onSelect: () => run(() => backupsPin({ id: b.id }, { pinned: !b.pinned })),
+                        },
+                        {
+                          id: "delete",
+                          label: t(b.pinned ? "backups.list.deleteKept" : "common.action.delete"),
+                          tone: "danger",
+                          separated: true,
+                          disabled: b.pinned,
+                          onSelect: () => setAsked({ kind: "delete", of: b }),
+                        },
+                      ]}
+                    />
+                  </Row>
+                )
+              })}
+            </Rows>
+          </Section>
+        ) : null}
+        <BrokenList
+          items={broken}
+          now={now}
+          hint={t("apps.phone.copies.brokenHint")}
+          onDelete={(b) => run(() => backupsDelete({ id: b.id }))}
         />
-      ) : null}
+      </Column>
+      <AlertDialog open={asked !== undefined} onOpenChange={(o) => !o && setAsked(undefined)}>
+        {asked ? (
+          <AlertDialogContent
+            {...kitProps.alertDialogContent}
+            className={alertClass}
+            tone={asked.kind === "save" ? "primary" : "danger"}
+            title={t(`apps.phone.copies.${asked.kind}Title`)}
+            description={
+              asked.kind === "save"
+                ? t("apps.phone.copies.saveText")
+                : t(`apps.phone.copies.${asked.kind}Text`, { time: momentOf(asked.of.created, now) })
+            }
+            confirmLabel={t(
+              asked.kind === "save"
+                ? "apps.phone.copies.saveDo"
+                : asked.kind === "restore"
+                  ? "apps.phone.copies.restore"
+                  : "common.action.delete",
+            )}
+            onConfirm={confirm}
+          />
+        ) : null}
+      </AlertDialog>
     </>
   )
 }

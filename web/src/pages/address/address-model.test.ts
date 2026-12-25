@@ -1,28 +1,44 @@
 import { expect, test } from "bun:test"
-import { has } from "../../i18n"
 import {
+  checkedAt,
   claudeAddress,
+  foundOf,
   pagesAddressOk,
-  panelAddressOk,
-  problemKey,
+  pagesProblem,
+  panelProblem,
+  placeOf,
   proxyOk,
   sayHello,
   type CheckSocket,
 } from "./address-model"
 
-test("the panel's address is a full one and not that of the pages", () => {
-  const pages = "https://pages.example"
-  for (const v of ["", "https://panel.example", "http://192.0.2.10:8080", "https://Panel.example/"])
-    expect([v, panelAddressOk(v, pages)]).toEqual([v, true])
-  for (const v of [
-    "panel.example",
-    "https://",
-    "https://panel.example/app",
-    "https://pages.example:8443",
-    "ftp://x.example",
-    "https://a@b.example",
-  ])
-    expect([v, panelAddressOk(v, pages)]).toEqual([v, false])
+test("the panel's address is a full one", () => {
+  for (const v of ["https://panel.example", "http://192.0.2.10:8080", "https://Panel.example/"])
+    expect([v, panelProblem(v)]).toEqual([v, undefined])
+  expect(panelProblem("")).toBe("empty")
+  for (const v of ["panel.example", "https://", "https://panel.example/app", "ftp://x.example", "https://a@b.example"])
+    expect([v, panelProblem(v)]).toEqual([v, "wrong"])
+})
+
+const why = (v: string) => pagesProblem(v, "https://panel.example", "popcan.lan")
+
+test("the form says why the pages cannot have a name", () => {
+  expect(why("https://PANEL.example:8443")).toBe("same")
+  expect(why("https://popcan.lan")).toBe("here")
+  expect(why("http://pages.example")).toBe("wrong")
+  expect(why("https://pages.example")).toBeUndefined()
+  expect(why("")).toBeUndefined()
+})
+
+const at = (own?: string, listens: "server" | "network" | "unknown" = "network") =>
+  placeOf({ own, listens, port: 8080 }).kind
+
+test("the server's own address is told by who can open it", () => {
+  expect(at("http://127.0.0.1:8080", "server")).toBe("self")
+  for (const v of ["http://10.0.0.5:8080", "http://popcan:8080", "http://popcan.lan:8080", "http://[fd00::1]:8080"])
+    expect([v, at(v)]).toEqual([v, "home"])
+  for (const v of ["http://192.0.2.10:8080", "http://panel.example:8080", undefined])
+    expect([v, at(v)]).toEqual([v, "open"])
 })
 
 const ok = (v: string) => pagesAddressOk(v, "https://panel.example", "popcan.lan")
@@ -53,10 +69,15 @@ test("the proxy is one IP address", () => {
     expect([v, proxyOk(v)]).toEqual([v, false])
 })
 
-test("every problem has words, and the wrong port says which one it is", () => {
-  for (const p of ["unreachable", "otherPort", "otherHost", "noTls", "noLive", "proxyUnset", "proxySilent"] as const)
-    for (const kind of ["panel", "pages"] as const) expect(has(problemKey(p, kind))).toBe(true)
-  expect(problemKey("otherPort", "pages")).not.toBe(problemKey("otherPort", "panel"))
+test("what the checks found starts with the panel and tells the two ports apart", () => {
+  const now = {
+    panel: { address: "https://a.example", check: { at: 20, problems: ["otherPort" as const] } },
+    pages: { address: "https://b.example", check: { at: 10, problems: ["otherPort" as const, "noTls" as const] } },
+  }
+  expect(foundOf(now).map((f) => f.problem)).toEqual(["panelPort", "pagesPort", "noTls"])
+  expect(checkedAt(now)).toBe(10)
+  expect(checkedAt({ ...now, pages: { address: "https://b.example" } })).toBeUndefined()
+  expect(checkedAt({ ...now, pages: {} })).toBe(20)
 })
 
 test("Claude gets an address only when its servers can reach it", () => {

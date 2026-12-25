@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import type { DiskBreakdown } from "../api/api.gen"
-import { diskSegments, diskState, showsBreakdown } from "./disk-model"
+import { diskRows, showsBreakdown } from "./disk-model"
 
 const GB = 1024 ** 3
 
@@ -27,23 +27,42 @@ function breakdown(over: Partial<DiskBreakdown> = {}): DiskBreakdown {
 }
 
 test("parts keep the server's order with names, tones and sub-lines", () => {
-  const s = diskSegments(breakdown())
-  expect(s.map((x) => x.id)).toEqual(["phone", "images", "popcan", "system"])
-  expect(s.map((x) => x.tone)).toEqual(["chart-1", "chart-4", "chart-5", "muted"])
-  expect(s[0]?.label).toBe("This phone")
+  const s = diskRows(breakdown())
+  expect(s.map((x) => x.id)).toEqual(["phone", "images", "rest", "system"])
+  expect(s.map((x) => x.tone)).toEqual(["chart-1", "muted", "muted", "muted"])
+  expect(s[0]?.label).toBe("The phone")
   expect(s[1]?.detail).toBe("Phone 2.8 GB · Server 143 MB")
   expect(s[3]?.label).toBe("System and other")
 })
 
+test("Popcan's own data is told apart and never adds up to more than it is", () => {
+  const b = breakdown({ parts: [{ id: "popcan", bytes: 100 }] })
+  const usage = [
+    { id: "backups", bytes: 50 },
+    { id: "skills", bytes: 10 },
+    { id: "artifacts", bytes: 5 },
+    { id: "traces", bytes: 5 },
+    { id: "database", bytes: 20 },
+  ]
+  expect(diskRows(b, usage).map((x) => [x.id, x.bytes])).toEqual([
+    ["backups", 50],
+    ["files", 15],
+    ["logs", 5],
+    ["rest", 30],
+  ])
+  expect(diskRows(b, [{ id: "backups", bytes: 900 }]).map((x) => [x.id, x.bytes])).toEqual([["backups", 100]])
+  expect(diskRows(b, usage)[0]?.href).toBe("/backups")
+})
+
 test("other phones say how many", () => {
-  const s = diskSegments(breakdown({ otherPhones: 2, parts: [{ id: "phones", bytes: GB }] }))
+  const s = diskRows(breakdown({ otherPhones: 2, parts: [{ id: "phones", bytes: GB }] }))
   expect(s[0]?.detail).toBe("2 more phones on this server")
-  const one = diskSegments(breakdown({ otherPhones: 1, parts: [{ id: "phones", bytes: GB }] }))
+  const one = diskRows(breakdown({ otherPhones: 1, parts: [{ id: "phones", bytes: GB }] }))
   expect(one[0]?.detail).toBe("1 more phone on this server")
 })
 
 test("images without sizes have no sub-line and negative sizes count as zero", () => {
-  const s = diskSegments(breakdown({ images: [], parts: [{ id: "images", bytes: -5 }] }))
+  const s = diskRows(breakdown({ images: [], parts: [{ id: "images", bytes: -5 }] }))
   expect(s[0]?.detail).toBeUndefined()
   expect(s[0]?.bytes).toBe(0)
 })
@@ -54,13 +73,4 @@ test("the breakdown hides when the server cannot tell", () => {
   expect(showsBreakdown(breakdown({ total: 0 }))).toBe(false)
   expect(showsBreakdown(breakdown({ parts: [] }))).toBe(false)
   expect(showsBreakdown(breakdown())).toBe(true)
-})
-
-test("the breakdown waits as a skeleton only beside the meter and hides when unavailable", () => {
-  expect(diskState(undefined, true, true)).toBe("loading")
-  expect(diskState(undefined, true, false)).toBe("hidden")
-  expect(diskState(undefined, false, true)).toBe("hidden")
-  expect(diskState(breakdown({ available: false }), false, true)).toBe("hidden")
-  expect(diskState(breakdown(), true, true)).toBe("shown")
-  expect(diskState(breakdown(), false, false)).toBe("shown")
 })
