@@ -1,7 +1,9 @@
 package asks
 
 import (
+	"context"
 	"testing"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/agentpolicy"
 	"github.com/popcan-app/popcan/internal/askform"
@@ -104,5 +106,40 @@ func TestASettledRequestIsNoYesForLater(t *testing.T) {
 	}
 	if got := e.req(t, runOf("run_4", ""), pay("5", "EUR", "S")); got.Status != StatusAllowed {
 		t.Fatal("it counted twice", got)
+	}
+}
+
+type slowClose struct {
+	Inbox
+	then func()
+}
+
+func (s slowClose) Close(ctx context.Context, id, status string) error {
+	err := s.Inbox.Close(ctx, id, status)
+	s.then()
+	return err
+}
+
+func TestASweepDoesNotTakeAChangedAnswerForTheOwners(t *testing.T) {
+	e := setup(t)
+	token := Caller{Key: "token:1", Label: "Claude"}
+	a := e.req(t, token, del("a"))
+	swept := make(chan struct{})
+	e.d.Inbox = slowClose{e.d.Inbox, func() {
+		go func() { e.Sweep(t.Context()); close(swept) }()
+		select {
+		case <-swept:
+		case <-time.After(100 * time.Millisecond):
+		}
+	}}
+	*e.policy = alone()
+	e.Follow(t.Context())
+	<-swept
+	if ask, _ := e.status(t, a); ask != StatusAllowed {
+		t.Fatal(ask)
+	}
+	*e.policy = *asksFirst()
+	if got := e.req(t, token, del("a")); got.Status != StatusPending {
+		t.Fatal("a closed question counted as the owner's yes", got)
 	}
 }

@@ -744,7 +744,10 @@ func (s *Service) Sweep(ctx context.Context) {
 		return
 	}
 	for _, r := range rows {
+		// A changed answer closes the item and then the request under this lock, and what it closes is no answer of the owner.
+		s.policy.Lock()
 		it, err := s.d.Inbox.Get(ctx, r.Item)
+		s.policy.Unlock()
 		switch {
 		case errors.Is(err, inbox.ErrNotFound):
 			_ = s.settle(ctx, r.ID, StatusExpired, "")
