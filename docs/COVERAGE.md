@@ -504,8 +504,8 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | Item | Route | API | Status |
 |---|---|---|---|
 | story: Default | /mail | mail-accounts-list, mail-messages-list, mail-messages-get | done |
-| story: Aliases | /mail | aliases-get, aliases-connect, aliases-domains, aliases-domain, aliases-disconnect | partial |
-| story: Accounts | /mail | mail-accounts-list, mail-accounts-create, mail-accounts-update, mail-accounts-delete, mail-accounts-sync, mail-accounts-agents | partial |
+| story: Aliases | /mail | aliases-get, aliases-connect, aliases-domains, aliases-domain, aliases-disconnect | done |
+| story: Accounts | /mail | mail-accounts-list, mail-accounts-create, mail-accounts-update, mail-accounts-delete, mail-accounts-sync, mail-accounts-agents | done |
 | story: EmptyMailbox | /mail | mail-messages-list | done |
 | control: AccountCard.onReconnect | /mail | mail-accounts-update | done |
 | control: AccountCard.onRemove | /mail | mail-accounts-delete | done |
@@ -541,8 +541,8 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: MailFolderList.onSelect: Mailboxes |  |  | dropped |
 | control: MessageList.onSelect: Messages | /mail | mail-messages-get | done |
 | control: SegmentedControl.onValueChange: Mail view | /mail | client | done |
-| control: SettingsSelect.onValueChange: Agents may read | /mail | settings-put | done |
-| control: SettingsSelect.onValueChange: Agents may send | /mail | settings-put, mail-agent-send | done |
+| control: SettingsSelect.onValueChange: Agents may read | /mail | settings-list | done |
+| control: SettingsSelect.onValueChange: Agents may send | /mail | settings-list | done |
 | control: SettingsSelect.onValueChange: Check for new mail |  |  | dropped |
 | control: SettingsSelect.onValueChange: DavMail mode |  |  | todo-external |
 | control: SettingsSelect.onValueChange: Forward aliases to | - | - | dropped |
@@ -552,8 +552,10 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: SettingsSelect.onValueChange: Turn off leaking aliases | - | - | dropped |
 | control: Switch.onCheckedChange: Make a new alias for every sign-up | - | - | dropped |
 | control: Switch.onCheckedChange: Share calendars and contacts |  |  | todo-external |
-| control: Switch.onCheckedChange: Use codes from mail | /mail | settings-put, codes-list | done |
+| control: Switch.onCheckedChange: Use codes from mail | - | - | dropped |
 | panel: Open the link of a mail on the phone (not in the design, DECISIONS 307) | /mail | mail-messages-open-link | done |
+| panel: Mailboxes agents may see, answered for every mailbox there is now and asked at a new one (DECISIONS 342) | /mail | mail-accounts-agents, mail-accounts-create | done |
+| panel: Codes from texts and apps above the list (DECISIONS 342) | /mail | codes-list | done |
 
 ## Pages/Internet
 
@@ -928,7 +930,13 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Slots of skills, filled with a saved entry or emptied (not in the design, DECISIONS 150) | /stash | stash-slots, stash-slot-link, stash-list | done |
 | panel: Who may use an entry, in one choice (not in the design, DECISIONS 302) | /stash | stash-update | done |
 | panel: Recently deleted, with Restore (not in the design, DECISIONS 306) | /stash | stash-deleted, stash-restore | done |
-| panel: Duplicates side by side, and delete everything (not in the design, DECISIONS 336) | /stash | stash-alike, stash-join, stash-apart, stash-take-out, stash-clear | planned |
+| panel: Duplicates side by side, and delete everything (DECISIONS 342) | /stash | stash-alike, stash-join, stash-apart, stash-take-out, stash-clear | done |
+| panel: The consent before Stash opens, and why it is not a safe place (DECISIONS 342) | /stash | agreements-get, agreements-decide | done |
+| panel: Export of all logins to a file (DECISIONS 342) | /stash | stash-export | done |
+| panel: Import of logins from a file (DECISIONS 342) | /stash | stash-import | done |
+| panel: Removing a passkey (DECISIONS 342) | /stash | stash-passkey-remove | done |
+| panel: Deleting one item for good (DECISIONS 342) | /stash | stash-purge | done |
+| panel: History of an item, all of it or its uses (DECISIONS 342) | /stash | stash-get | done |
 
 ## Pages/Wallet
 

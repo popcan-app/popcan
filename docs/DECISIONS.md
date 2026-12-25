@@ -3780,6 +3780,21 @@ The owner approved the drawn screens; the details here follow their written reco
 - **Left out of the drawing**: silencing the ring on this device, since the panel makes no sound; starting captions again after they stopped, since the server has no such request.
 - **Not verified**: the panel in a browser and with a screen reader, a real microphone, a real provider and a real SIP server.
 
+## 342. Mail and Stash as drawn (2026-12-25, amends 150, 302, 306, 336)
+
+The owner approved the drawn screens; the details here were decided by the agent and may be revisited.
+
+- **Mail has two tabs**, Mail and Set up. The mailboxes, the aliases, what agents may do and how a sign-up gets its address are in Set up. Mail without a mailbox explains itself and offers to connect one.
+- **A new mailbox is not saved without an answer about agents**, and no answer is chosen beforehand. The choice for all mailboxes names those there are now and says that a later one is asked about.
+- **The servers of a mailbox are guessed from its address** and shown before they are used; the owner opens the fields only to change them.
+- **Stash shows its consent** when it is opened and the setup has not asked. Nothing of Stash is requested from the server before. The words belong to the id the server names; a page that does not know the id asks to be loaded again. "Not a safe place" in the header explains why at any time.
+- **A secret is fetched when the owner asks for that line**, and leaves the page when the last open line is hidden or the item changes. Copying does not show it. A code is asked for with a button each time.
+- **An edit over a newer version keeps only what the owner changed**; the rest comes from the newer version, and the owner looks through it before saving again.
+- **The list has five kinds.** Passwords, codes and passkeys are parts of a login and are filters. "Agents use it without asking" is filtered in the panel.
+- **A deleted item can be taken back from the message about it.** Skills that used it must choose it again, and the message names them as long as the page is open.
+- **Left out of the drawing** because the server does not tell: filtering by app from the menu (an address with `?app=` still does it), the profile a passkey is offered in, and a switch that shows the text of a note at once, since every note is stored sealed. The id of an item is no longer shown; skills use its name.
+- **Not verified**: the panel in a browser and with a screen reader, and a real mail provider.
+
 ## 345. Settings as quiet rows (2026-12-25, amends 327, 337, 339)
 
 The owner approved the drawn screens; the details here were decided by the agent and may be revisited.
