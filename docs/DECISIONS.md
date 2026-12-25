@@ -3747,7 +3747,7 @@ The owner decided this on 2026-12-24. Popcan is not launched, and no installatio
 - **Other formats that went**: flat widget blocks (`kind`), the icons `cart` and `mail`, the Wallet format `barcode`, the agent's settings from before connections, separate passwords, codes and passkeys in Stash, and prompts without a file.
 - **What stays**: the features and versions the phone's image names, the version numbers inside signed messages and the format number of backups, because the two sides are updated apart from each other.
 - **How it was checked**: all 162 old files and the new one were run once side by side. Tables, columns, foreign keys, indexes and the two rows a new database starts with were the same. After that `skill_renames` and `skill_applies.approvals` were left out, as nothing reads them. A database that skipped the migration still has them, which does no harm.
-- **Time**: @@TIME@@
+- **Time**: making a new database took 1.9 s of processor time under the race detector and takes 0.03 s. 104 test packages do this once each, which is about 190 s of processor time in a full run. The tests of `internal/store` went from 20.4 s to 0.4 s, since the tests of single migrations are gone.
 
 ## 351. A mail by its address, a login for the main profile, a clean new profile, a quicker first picture (2026-12-25, amends 100, 156, 310, 331, 338)
 
