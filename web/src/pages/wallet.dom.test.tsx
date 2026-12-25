@@ -166,6 +166,24 @@ test("the form of an item keeps what it does not show", async () => {
   expect(sent[0]?.body).not.toHaveProperty("balanceValue")
 })
 
+test("what an agent wrote while the form was open stays", async () => {
+  setNarrow(true)
+  app = await openPage("/wallet?item=wal_card", Wallet)
+  await fromMenu(t("common.action.edit"))
+  const dialog = await until(() => document.querySelector('[role="dialog"]'), "the form")
+  serve({
+    "/wallet/items/wal_card": { ...card, balance: "180", data: { note: "New" } },
+    "PUT /wallet/items/wal_card": (one: { body: object }) => {
+      sent.push(one as (typeof sent)[number])
+      return card
+    },
+  })
+  dialog.querySelector<HTMLInputElement>('input[name="title"]')!.value = "Greenleaf"
+  dialog.querySelector("form")!.requestSubmit()
+  await until(() => sent.length === 1, "saved")
+  expect(sent[0]?.body).toMatchObject({ title: "Greenleaf", balance: "180", data: { note: "New" } })
+})
+
 test("a new number drops the old code, a new day moves the ticket and an empty one takes the day away", () => {
   expect(editedItem(card, { title: "A", number: "9" }).codeValue).toBeUndefined()
   expect(editedItem(card, { title: "A", number: card.number }).codeValue).toBe("44001234")

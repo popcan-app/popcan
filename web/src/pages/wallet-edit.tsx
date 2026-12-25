@@ -1,6 +1,6 @@
 import { Button, Dialog, DialogContent, Field, Input } from "@popcan/ui"
 import { useState } from "react"
-import { walletUpdate, type WalletInput, type WalletItem } from "../api/api.gen"
+import { walletGet, walletUpdate, type WalletInput, type WalletItem } from "../api/api.gen"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { ErrorLine, useAct } from "../lib/act"
@@ -27,14 +27,28 @@ export interface Changes {
   time?: string
 }
 
+/** What the owner changed of the item the form was opened with. */
+export function changesOf(it: WalletItem, next: Changes): Partial<Changes> {
+  const day = dateFields(it.deadline)
+  const { title, number, balance, unit, date, time } = next
+  const moved = date !== undefined && (date !== day.date || time !== day.time)
+  return {
+    ...(title === it.title ? {} : { title }),
+    ...(number === undefined || number === (it.number ?? "") ? {} : { number }),
+    ...(balance === undefined || balance === (it.balance ?? "") ? {} : { balance }),
+    ...(unit === undefined || unit === (it.unit ?? "") ? {} : { unit }),
+    ...(moved ? { date, time } : {}),
+  }
+}
+
 /** The whole item with what the owner changed: the server keeps only what it is sent. */
-export function editedItem(it: WalletItem, next: Changes): WalletInput {
+export function editedItem(it: WalletItem, next: Partial<Changes>): WalletInput {
   const number = next.number ?? it.number
   const balance = next.balance ?? it.balance
   const deadline = next.date ? Math.floor(Date.parse(`${next.date}T${next.time || "00:00"}`) / 1000) : undefined
   return {
     kind: it.kind,
-    title: next.title,
+    title: next.title ?? it.title,
     subtitle: it.subtitle,
     app: it.app,
     color: it.color,
@@ -63,10 +77,12 @@ export function EditItem({ it, onClose, onSaved }: { it: WalletItem; onClose: ()
   const kept = Boolean(it.key)
   const save = (next: Changes) =>
     act("save", () =>
-      walletUpdate({ id: it.id }, editedItem(it, next)).then(onSaved, (e: unknown) => {
-        if (!needsReauth(e)) throw e
-        setReauth(() => () => save(next))
-      }),
+      walletGet({ id: it.id })
+        .then((latest) => walletUpdate({ id: it.id }, editedItem(latest, changesOf(it, next))))
+        .then(onSaved, (e: unknown) => {
+          if (!needsReauth(e)) throw e
+          setReauth(() => () => save(next))
+        }),
     )
   return (
     <>
