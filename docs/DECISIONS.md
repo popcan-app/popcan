@@ -3810,6 +3810,17 @@ The owner approved the drawn screens; the details here were decided by the agent
 - **Not drawn here because the server does not say it**: which card pays, when a calendar was read last, how a booking ended, and what a widened page or service may do; only changes of skills carry their rights.
 - **Not verified**: the panel in a browser and with a screen reader, a real phone.
 
+## 344. Pages, pages for visitors and the owner's services in the panel (2026-12-25, amends 290, 339)
+
+The owner approved the drawn screens; the details here were decided by the agent and may be revisited.
+
+- **A later version of a live page that newly asks visitors for a password or card data waits for the owner once.** It waits like a version with new rights, whether or not the owner is asked before each update, and `newSecret` says why. The published script is compared with the new one each time, so nothing more is stored. A field the published version already has does not ask again.
+- **Pages for visitors have addresses of their own**: `/shared-pages`, `/shared-pages/<name>`, and `/share` or `/review` behind the name. They are not below `/pages`, because `/pages/<skill>/<name>` would take a skill called "shared" for them.
+- **Sharing is a path of its own**: look, link, warning, and then the link to copy. The warning is made from the page's code and not from what its author says. The step to publish opens only after the preview was opened, and a version that changes on the way starts the path again. The risk is accepted once for the whole page and not for each right.
+- **The part of the warning about the server's address is left out only when a connected tunnel serves the address of the pages.**
+- **Names of functions and shared values stay as they are in the code**, since the server knows no plain names for them.
+- **What a failed page says of itself does not go into the question for the agent**, because its text may come from outside.
+
 ## 345. Settings as quiet rows (2026-12-25, amends 327, 337, 339)
 
 The owner approved the drawn screens; the details here were decided by the agent and may be revisited.
