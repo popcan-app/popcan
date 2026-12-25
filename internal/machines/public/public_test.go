@@ -226,3 +226,24 @@ func FuzzParse(f *testing.F) {
 		}
 	})
 }
+
+func TestTheWayIsFromHereWithoutAMachine(t *testing.T) {
+	t.Parallel()
+	from := func(name string) Options {
+		return Options{Dial: func(context.Context, netip.AddrPort) (net.Conn, error) {
+			a, b := net.Pipe()
+			go func() { _, _ = io.WriteString(b, name); _ = b.Close() }()
+			return a, nil
+		}}
+	}
+	here, there := New(from("here")), New(from("there"))
+	for want, machine := range map[string]netip.Addr{"here": {}, "there": netip.MustParseAddr("10.77.0.2")} {
+		c, err := here.From(t.Context(), tube{there}, machine, netip.MustParseAddrPort("198.51.100.7:80"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if b, _ := io.ReadAll(c); string(b) != want {
+			t.Errorf("%q from %q", b, want)
+		}
+	}
+}

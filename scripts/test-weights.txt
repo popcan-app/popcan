@@ -2,6 +2,7 @@
 # only their proportions matter. A package that is not listed counts as 2.
 128 github.com/popcan-app/popcan/internal/app
 94 github.com/popcan-app/popcan/internal/store
+90 github.com/popcan-app/popcan/internal/machines/machinetest
 56 github.com/popcan-app/popcan/internal/scripthost/runner
 56 github.com/popcan-app/popcan/internal/widgetimage
 51 github.com/popcan-app/popcan/internal/skills
@@ -22,6 +23,7 @@
 27 github.com/popcan-app/popcan/internal/agent
 27 github.com/popcan-app/popcan/internal/digest
 26 github.com/popcan-app/popcan/internal/traffic
+26 github.com/popcan-app/popcan/internal/backup/engine/restic
 25 github.com/popcan-app/popcan/internal/webcontent
 24 github.com/popcan-app/popcan/internal/barcode
 24 github.com/popcan-app/popcan/internal/catalogue/fdroid
@@ -39,8 +41,6 @@
 15 github.com/popcan-app/popcan/internal/usage
 15 github.com/popcan-app/popcan/internal/vault
 15 github.com/popcan-app/popcan/internal/machines/helper
-32 github.com/popcan-app/popcan/internal/machines/machinetest
-8 github.com/popcan-app/popcan/internal/machines/remote
 14 github.com/popcan-app/popcan/internal/deviceapi
 14 github.com/popcan-app/popcan/internal/examples
 14 github.com/popcan-app/popcan/internal/npmget
@@ -68,6 +68,7 @@
 9 github.com/popcan-app/popcan/internal/devices/docker
 9 github.com/popcan-app/popcan/internal/netapply
 9 github.com/popcan-app/popcan/internal/speech
+8 github.com/popcan-app/popcan/internal/machines/remote
 8 github.com/popcan-app/popcan/internal/mitm
 8 github.com/popcan-app/popcan/internal/runs
 8 github.com/popcan-app/popcan/internal/trace

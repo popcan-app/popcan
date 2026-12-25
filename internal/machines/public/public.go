@@ -139,6 +139,14 @@ func Through(ctx context.Context, tun wire.Net, machine netip.Addr, to netip.Add
 	return nil, err
 }
 
+// From opens to from the machine at that address of the tunnel, or from this one when there is no address.
+func (w *Way) From(ctx context.Context, tun wire.Net, machine netip.Addr, to netip.AddrPort) (net.Conn, error) {
+	if !machine.IsValid() {
+		return w.Dial(ctx, to)
+	}
+	return Through(ctx, tun, machine, to)
+}
+
 func parse(line string) (netip.AddrPort, error) {
 	text, ok := strings.CutPrefix(line, verb)
 	to, err := netip.ParseAddrPort(text)
