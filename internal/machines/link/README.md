@@ -1,6 +1,6 @@
 # link
 
-Both ends of the tunnel between the machines of one Popcan. `Serve` is the main machine's end, `Connect` that of a helper; both are a `wire.Net`. WireGuard runs in this process (`internal/wgnet`), over UDP or over a WebSocket at the panel's address. Nothing uses it yet.
+Both ends of the tunnel between the machines of one Popcan. `Serve` is the main machine's end, `Connect` that of a helper; both are a `wire.Net`. WireGuard runs in this process (`internal/wgnet`), over UDP or over a WebSocket at the panel's address. `popcan helper` uses its end; the server does not serve the other one yet.
 
 ## Main machine
 

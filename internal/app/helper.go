@@ -13,13 +13,23 @@ import (
 
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/devices/docker"
+	"github.com/popcan-app/popcan/internal/dialguard"
 	"github.com/popcan-app/popcan/internal/doctor"
 	"github.com/popcan-app/popcan/internal/home/host"
 	"github.com/popcan-app/popcan/internal/machines/helper"
+	"github.com/popcan-app/popcan/internal/machines/link"
 	"github.com/popcan-app/popcan/internal/machines/wire"
 )
 
 const joinWait = 2 * time.Minute
+
+var errHelperAddress = errors.New("this address is not one a panel can have")
+
+// helperHTTP goes to the panel, which may be on the internet, at home or on this machine.
+func helperHTTP() *http.Client {
+	d := &net.Dialer{Timeout: 10 * time.Second, Control: dialguard.Home.Control(errHelperAddress)}
+	return &http.Client{Transport: &http.Transport{DialContext: d.DialContext, TLSHandshakeTimeout: 10 * time.Second, IdleConnTimeout: time.Minute, MaxResponseHeaderBytes: 16 << 10}}
+}
 
 func helperPhone(log *slog.Logger) *docker.Provider {
 	self := ""
@@ -47,10 +57,10 @@ func machineDir(cfg config.Config) string { return filepath.Join(cfg.DataDir, "m
 func wishesDir(cfg config.Config) string { return filepath.Join(cfg.DataDir, "host") }
 
 // RunHelper is all of `popcan helper`. A machine without a bond waits, so that its container stays until it joins.
-func RunHelper(ctx context.Context, cfg config.Config, open helper.Open, log *slog.Logger) error {
+func RunHelper(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	phone := helperPhone(log)
 	err := helper.Run(ctx, helper.Options{
-		Dir: machineDir(cfg), Wishes: wishesDir(cfg), Phone: phone, Open: open, Facts: helperFacts(cfg, phone.EgressAddr), Log: log,
+		Dir: machineDir(cfg), Wishes: wishesDir(cfg), Phone: phone, Open: helper.Through(link.HelperOptions{HTTP: helperHTTP(), Log: log}), Facts: helperFacts(cfg, phone.EgressAddr), Log: log,
 	})
 	if !errors.Is(err, helper.ErrNotJoined) && !errors.Is(err, helper.ErrLeft) {
 		return err
@@ -61,11 +71,12 @@ func RunHelper(ctx context.Context, cfg config.Config, open helper.Open, log *sl
 }
 
 // JoinAsHelper answers the name the Popcan gave this machine.
-func JoinAsHelper(ctx context.Context, cfg config.Config, open helper.Open, address, code string) (string, error) {
+func JoinAsHelper(ctx context.Context, cfg config.Config, address, code string) (string, error) {
 	ctx, stop := context.WithTimeout(ctx, joinWait)
 	defer stop()
+	client := helperHTTP()
 	got, err := helper.Join(ctx, helper.Joining{
-		Dir: machineDir(cfg), Wishes: wishesDir(cfg), Open: open, Facts: helperFacts(cfg, helperPhone(slog.New(slog.DiscardHandler)).EgressAddr), HTTP: &http.Client{},
+		Dir: machineDir(cfg), Wishes: wishesDir(cfg), Open: helper.Through(link.HelperOptions{HTTP: client}), Facts: helperFacts(cfg, helperPhone(slog.New(slog.DiscardHandler)).EgressAddr), HTTP: client,
 	}, address, code)
 	return got.Name, err
 }

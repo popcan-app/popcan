@@ -4295,7 +4295,7 @@ These details were decided by the agent and may be revisited.
 
 ## 377. The tunnel between machines (2026-12-25, amends 372)
 
-These details were decided by the agent and may be revisited. Nothing uses `internal/machines/link` yet, and `machines.enabled` stays off.
+These details were decided by the agent and may be revisited. Only `popcan helper` uses `internal/machines/link` so far, and `machines.enabled` stays off.
 
 - **WireGuard has one place to send to on a helper**, and our own network card below it chooses UDP or the WebSocket. A change of the way is therefore nothing WireGuard or a connection notices. Rejected: changing the address of the peer, which sends everything into the new way before anybody knows that it works.
 - **A helper that hears nothing for 3 s starts again with a fresh peer.** The main machine says hello every second. WireGuard's own timers wait 15 s and more after a restart of the other end and 5 s between two tries; a fresh peer does not. After three tries it waits longer, so that a slow line can answer. Rejected: 10 s of silence, with which a restart could not cost less than 5 s.
@@ -4331,6 +4331,7 @@ These details were decided by the agent and may be revisited. A helper exists on
 - **A machine that leaves answers for one more minute**, so that the main one hears that it did.
 - **Root takes one word from the helper**, the digest of an image of Popcan. The address of the image is fixed in the script. A helper that starts and does not say within 60 seconds that it works is replaced by the one before. A server is not: its database may already be the new one's.
 - **`setup.sh` restarts Podman only when its packages or settings changed** since it was started. The restart took the phone's API away for 3 seconds at every update of the host.
+
 - **Not here yet**: the tunnel itself (`popcan helper` says so and stops), the engine for apps and with it the wishes `apps` and `addresses`, and the ports for apps and public addresses.
 
 ## 384. Every private network is the server's LAN, and the Mac's machine is apart from the Mac (2026-12-26, amends 74, 292)
@@ -4346,3 +4347,5 @@ These details were decided by the agent and may be revisited.
 - **The virtual machine on a Mac does not reach the Mac's `127.0.0.1`** (`networkOpts.hostLoopback: false`). That needs Lima 2.3 and `vmType: vz`, which are named in the file. A proxy on the Mac's `127.0.0.1` is lost with it, and Lima still hands it on, so the first start does not end; INSTALL.md has the start without it. A default in the file would also drop a proxy in the network that works.
 - **Podman's socket stays in the virtual machine.** Nothing of Popcan on the Mac needs it. INSTALL.md has the two commands for whoever develops.
 - **Tried** in a Lima VM on arm64 with 4 GB and the phone, by connections under an app's user id and by the phone's browser, direct and through a WireGuard server: the virtual machine, Podman's gateway, the Mac at its address in the home network and the router refuse, the internet answers, and `off` and `custom` open what they say. A program on the Mac's `127.0.0.1` refuses the virtual machine, and the forwarded socket answers. **Not verified**: a server at home, a rented one, and a proxy on the Mac.
+
+- **Not here yet**: the main machine's side in the server, so nobody can make a code to join, the engine for apps and with it the wishes `apps` and `addresses`, and the ports for apps and public addresses.

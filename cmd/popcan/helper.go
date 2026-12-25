@@ -10,12 +10,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/app"
 	"github.com/popcan-app/popcan/internal/config"
-	"github.com/popcan-app/popcan/internal/machines/helper"
 )
-
-var errTunnel = errors.New("this build has no tunnel between machines")
-
-func openTunnel(context.Context, helper.Line) (helper.Tunnel, error) { return nil, errTunnel }
 
 func runHelper(ctx context.Context, args []string, stdout io.Writer, log *slog.Logger) error {
 	cfg, err := config.Load(os.Getenv)
@@ -27,9 +22,9 @@ func runHelper(ctx context.Context, args []string, stdout io.Writer, log *slog.L
 	}
 	switch {
 	case len(args) == 0:
-		return app.RunHelper(ctx, cfg, openTunnel, log)
+		return app.RunHelper(ctx, cfg, log)
 	case len(args) == 3 && args[0] == "join":
-		name, err := app.JoinAsHelper(ctx, cfg, openTunnel, args[1], args[2])
+		name, err := app.JoinAsHelper(ctx, cfg, args[1], args[2])
 		if err != nil {
 			return err
 		}

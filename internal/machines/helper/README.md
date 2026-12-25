@@ -1,6 +1,6 @@
 # helper
 
-A machine that works for the main machine of a Popcan elsewhere: `popcan helper`, in a container of the image the server runs in. It has no panel, no database, no Stash and no port outside the tunnel. `internal/app/helper.go` wires it; the tunnel comes in as an `Open`.
+A machine that works for the main machine of a Popcan elsewhere: `popcan helper`, in a container of the image the server runs in. It has no panel, no database, no Stash and no port outside the tunnel. `internal/app/helper.go` wires it; the tunnel comes in as an `Open`, which is `Through` over `internal/machines/link`.
 
 ## Orders
 
