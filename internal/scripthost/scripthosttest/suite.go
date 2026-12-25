@@ -411,7 +411,7 @@ export function a(pkg: string) {
   withApp("com.authenticator.example", () => 1)
   wa(pkg, () => 2)
   devices.switchTo("com.bank.example")
-  devices.launch("pixel-1", 0, "com.greenleaf.example")
+  devices.launch(0, "com.greenleaf.example")
   other.launch("x")
   devices.paste("pixel-1", 0, "1")
 }
