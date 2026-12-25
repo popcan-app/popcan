@@ -117,7 +117,7 @@ func TestNothingPaysSendsOrDeletesBeforeTheOwnerAgrees(t *testing.T) {
 		"a confirmation opens the run":        {"confirmed", nil, `"sent"`, nil, "confirm"},
 		"a confirmation is refused":           {"confirmed", map[string]error{"confirm": no}, "", no, "confirm"},
 		"a payment without the mark":          {"unmarked", nil, "", scripthost.ErrScript, ""},
-		"a message is asked where it leaves":  {"quietMail", map[string]error{"confirm": wait}, "", scripthost.ErrScript, ""},
+		"a message is never harmless":         {"quietMail", map[string]error{"confirm": wait}, "", wait, "confirm"},
 		"a password is not a question":        {"password", nil, "", scripthost.ErrScript, ""},
 		"a run does not ask without an end":   {"many", nil, "", scripthost.ErrScript, strings.TrimSpace(strings.Repeat("question ", 20))},
 		"a question waits and then goes back": {"question", nil, `"L"`, nil, "question"},
