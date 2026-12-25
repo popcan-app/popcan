@@ -29,7 +29,7 @@ const people = (focus?: string) => (
     <PeopleTab focus={focus} calls={calls} />
   </PhoneContext>
 )
-const mail = <MailTab accounts={[]} aliases={[]} codes={[]} unread={0} box="all" onBox={noop} onChanged={noop} />
+const mail = <MailTab accounts={[]} codes={[]} onClearAlias={noop} onChanged={noop} />
 const messages = <MessagesTab overview={overview as never} voice={[]} onChanged={noop} />
 
 const draw = (node: ReactNode) => renderToStaticMarkup(<StatusProvider>{node}</StatusProvider>)
@@ -45,6 +45,7 @@ test("a page with a list starts at its list when there is room for one column on
     ["inbox", <InboxPage key="i" match={match()} />],
     ["contacts", people()],
     ["messages", messages],
+    ["mail", mail],
     ["stash", <VaultPage key="v" match={match()} />],
     ["tasks", <TasksPage key="t" match={match()} />],
     ["skills", <SkillsPage key="s" match={match()} />],
@@ -74,11 +75,4 @@ test("a chat, the calendar and the files of a folder come first, with a named wa
 
 test("the calendar's list has a way back to the grid that only one column shows", () => {
   expect(draw(<CalendarPage />)).toMatch(/<button[^>]*class="[^"]*@3xl\/phone-layout:hidden/)
-})
-
-test("mail starts at the messages of a folder, one step from the folders and one from a message", () => {
-  expect(views(mail)).toEqual(["detail auto", "list auto"])
-  const html = renderToStaticMarkup(mail)
-  expect(html).toMatch(/<button[^>]*aria-label="Mailboxes"/)
-  expect(html).toMatch(/<h2[^>]*>All inboxes</)
 })

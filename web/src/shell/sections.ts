@@ -85,7 +85,7 @@ export const SECTION_GROUPS: readonly SectionGroup[] = [
   {
     labelKey: "shell.group.people",
     sections: [
-      { id: "mail", path: "/mail", icon: Mail, countKey: "shell.count.mail" },
+      { id: "mail", path: "/mail", icon: Mail },
       { id: "sip", path: "/numbers", icon: MessageSquare, countKey: "shell.count.sip" },
       { id: "contacts", path: "/contacts", icon: Phone, countKey: "shell.count.contacts", agent: true },
       { id: "calendar", path: "/calendar", icon: CalendarDays, countKey: "shell.count.calendar" },

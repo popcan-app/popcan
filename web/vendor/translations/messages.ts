@@ -2795,7 +2795,6 @@ export type MessageKey =
   | "inbox.list.empty.description"
   | "inbox.list.empty.title"
   | "inbox.list.label"
-  | "inbox.mail.account.folders"
   | "inbox.mail.account.passwordRejected"
   | "inbox.mail.account.synced"
   | "inbox.mail.accounts.add"
@@ -2861,62 +2860,25 @@ export type MessageKey =
   | "inbox.mail.davmail.signIn.renew"
   | "inbox.mail.davmail.signIn.valid"
   | "inbox.mail.davmail.title"
-  | "inbox.mail.folders.all"
-  | "inbox.mail.folders.codes"
-  | "inbox.mail.folders.label"
-  | "inbox.mail.folders.mailboxes"
-  | "inbox.mail.folders.messageCount"
-  | "inbox.mail.folders.receipts"
-  | "inbox.mail.folders.shipping"
-  | "inbox.mail.folders.sortedByAgents"
-  | "inbox.mail.folders.viaAliases"
   | "inbox.mail.list.empty.description"
   | "inbox.mail.list.empty.title"
   | "inbox.mail.list.label"
   | "inbox.mail.reader.aliasFor"
-  | "inbox.mail.reader.archive"
   | "inbox.mail.reader.code.detail"
   | "inbox.mail.reader.leak.detail"
   | "inbox.mail.reader.leak.makeNew"
   | "inbox.mail.reader.leak.title"
   | "inbox.mail.reader.leak.turnOff"
-  | "inbox.mail.reader.loadImages"
-  | "inbox.mail.reader.markUnread"
-  | "inbox.mail.reader.reply"
   | "inbox.mail.reader.shipment.detail"
-  | "inbox.mail.reader.showOriginal"
-  | "inbox.mail.reader.to"
-  | "inbox.mail.reply.body"
-  | "inbox.mail.reply.draft"
-  | "inbox.mail.reply.from"
-  | "inbox.mail.reply.quick.cancel"
-  | "inbox.mail.reply.quick.move"
-  | "inbox.mail.reply.quick.thanks"
-  | "inbox.mail.reply.rewrite"
-  | "inbox.mail.reply.subject"
   | "inbox.mail.search.label"
   | "inbox.mail.search.placeholder"
   | "inbox.mail.status"
   | "inbox.mail.subtitle"
-  | "inbox.mail.sync.check.every"
-  | "inbox.mail.sync.check.label"
-  | "inbox.mail.sync.check.push"
-  | "inbox.mail.sync.images.always"
-  | "inbox.mail.sync.images.contacts"
-  | "inbox.mail.sync.images.label"
-  | "inbox.mail.sync.images.never"
-  | "inbox.mail.sync.keep.aria"
-  | "inbox.mail.sync.keep.days"
-  | "inbox.mail.sync.keep.description"
-  | "inbox.mail.sync.keep.everything"
-  | "inbox.mail.sync.keep.label"
-  | "inbox.mail.sync.title"
   | "inbox.mail.tabs.accounts"
   | "inbox.mail.tabs.aliases"
   | "inbox.mail.tabs.label"
   | "inbox.mail.tabs.mail"
   | "inbox.mail.title"
-  | "inbox.mail.write"
   | "inbox.markAllRead"
   | "inbox.open.app"
   | "inbox.open.notification"
@@ -3270,48 +3232,26 @@ export type MessageKey =
   | "mailp.account.error.storage"
   | "mailp.account.field.address"
   | "mailp.account.field.displayName"
-  | "mailp.account.field.folder.label"
-  | "mailp.account.field.folder.placeholder"
   | "mailp.account.field.host"
-  | "mailp.account.field.kind"
   | "mailp.account.field.name"
   | "mailp.account.field.password.keep"
   | "mailp.account.field.password.label"
   | "mailp.account.field.port"
-  | "mailp.account.field.provider"
   | "mailp.account.field.security"
-  | "mailp.account.field.signature"
-  | "mailp.account.field.signingKey"
   | "mailp.account.field.smtpPassword.label"
   | "mailp.account.field.smtpPassword.same"
   | "mailp.account.field.username.label"
   | "mailp.account.field.username.placeholder"
-  | "mailp.account.folders.description"
-  | "mailp.account.folders.missing"
-  | "mailp.account.folders.none"
-  | "mailp.account.folders.synced"
-  | "mailp.account.folders.title"
-  | "mailp.account.hook.description"
-  | "mailp.account.hook.label"
   | "mailp.account.kind.imap"
   | "mailp.account.kind.imapSmtp"
-  | "mailp.account.kind.webhook"
-  | "mailp.account.kind.webhookSmtp"
   | "mailp.account.menu.edit"
   | "mailp.account.menu.sync"
   | "mailp.account.never"
   | "mailp.account.off"
   | "mailp.account.problem.address"
   | "mailp.account.problem.imap"
-  | "mailp.account.problem.key"
   | "mailp.account.problem.name"
   | "mailp.account.problem.password"
-  | "mailp.account.provider.brevo"
-  | "mailp.account.provider.mailgun"
-  | "mailp.account.provider.mailjet"
-  | "mailp.account.provider.postmark"
-  | "mailp.account.provider.raw"
-  | "mailp.account.provider.sendgrid"
   | "mailp.account.receive.title"
   | "mailp.account.remove.confirm"
   | "mailp.account.security.none"
@@ -3324,6 +3264,7 @@ export type MessageKey =
   | "mailp.accounts.empty.title"
   | "mailp.agents.mailboxes.all"
   | "mailp.agents.mailboxes.description"
+  | "mailp.alias.clear"
   | "mailp.alias.made"
   | "mailp.alias.new.create"
   | "mailp.alias.new.note"
@@ -3354,30 +3295,18 @@ export type MessageKey =
   | "mailp.blocked.unblock"
   | "mailp.code.app"
   | "mailp.code.sms"
-  | "mailp.compose.cantSend"
-  | "mailp.compose.title"
-  | "mailp.delete.forever"
-  | "mailp.error"
-  | "mailp.folders.archive"
-  | "mailp.folders.folders"
-  | "mailp.folders.inbox"
-  | "mailp.folders.sent"
-  | "mailp.folders.trash"
-  | "mailp.images.blocked"
-  | "mailp.images.error"
-  | "mailp.images.loading"
+  | "mailp.junk"
   | "mailp.leak"
+  | "mailp.link.open"
+  | "mailp.link.opened"
+  | "mailp.link.site"
   | "mailp.lure.detail"
   | "mailp.lure.title"
-  | "mailp.moveToInbox"
   | "mailp.reader.empty.description"
   | "mailp.reader.empty.title"
   | "mailp.reader.label"
-  | "mailp.send.error"
-  | "mailp.sent"
   | "mailp.status"
   | "mailp.subtitle"
-  | "mailp.sync.images.description"
   | "news.article.readOnPortal"
   | "news.article.truncated"
   | "news.filter.images"
@@ -4499,7 +4428,6 @@ export type MessageKey =
   | "shell.count.calendar"
   | "shell.count.contacts"
   | "shell.count.inbox"
-  | "shell.count.mail"
   | "shell.count.news"
   | "shell.count.sip"
   | "shell.count.skills"
@@ -7832,16 +7760,12 @@ export interface MessageArgs {
   "inbox.mail.davmail.name": { version: string | number }
   "inbox.mail.davmail.signIn.description": { name: string | number }
   "inbox.mail.davmail.signIn.valid": { days: number }
-  "inbox.mail.folders.messageCount": { count: number }
   "inbox.mail.reader.aliasFor": { name: string | number }
   "inbox.mail.reader.code.detail": { sender: string | number }
   "inbox.mail.reader.leak.detail": { count: number }
   "inbox.mail.reader.leak.title": { name: string | number }
   "inbox.mail.reader.shipment.detail": { when: string | number }
-  "inbox.mail.reply.subject": { subject: string | number }
   "inbox.mail.status": { aliases: number; synced: number; total: number }
-  "inbox.mail.sync.check.every": { minutes: number }
-  "inbox.mail.sync.keep.days": { days: number }
   "inbox.prefs.since": { date: string | number }
   "inbox.reply.note": { device: string | number }
   "inbox.reply.offNote": { device: string | number }
@@ -7893,19 +7817,18 @@ export interface MessageArgs {
   "linkid.row.export.pending": { ago: string | number }
   "linkid.row.id.description": { short: string | number }
   "mailp.account.edit.title": { name: string | number }
-  "mailp.account.folders.missing": { folders: string | number }
-  "mailp.account.folders.synced": { folders: string | number }
-  "mailp.account.folders.title": { name: string | number }
   "mailp.account.remove.confirm": { name: string | number }
   "mailp.account.synced": { when: string | number }
+  "mailp.alias.clear": { address: string | number }
   "mailp.alias.made": { address: string | number }
   "mailp.alias.remove.confirm": { address: string | number }
   "mailp.aliases.service.description": { domains: string | number; listen: string | number; smtp: "on" | (string & {}) }
   "mailp.blocked.hits": { count: number }
   "mailp.code.app": { app: string | number; device: string | number }
   "mailp.code.sms": { sender: string | number }
-  "mailp.images.blocked": { count: number }
-  "mailp.status": { aliases: number; synced: number; total: number; unread: number }
+  "mailp.link.opened": { site: string | number }
+  "mailp.link.site": { site: string | number }
+  "mailp.status": { aliases: number; synced: number; total: number }
   "news.link.ddns.description": { address: string | number }
   "news.list.summary": { count: number }
   "news.status.on": { ago: string | number; count: number }
@@ -8053,7 +7976,6 @@ export interface MessageArgs {
   "shell.count.calendar": { count: number }
   "shell.count.contacts": { count: number }
   "shell.count.inbox": { count: number }
-  "shell.count.mail": { count: number }
   "shell.count.news": { count: number }
   "shell.count.sip": { count: number }
   "shell.count.skills": { count: number }

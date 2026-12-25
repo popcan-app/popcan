@@ -8,8 +8,7 @@ export const mailIcon = <Mail />
 export const shieldIcon = <Shield />
 
 export function kindLabel(a: MailAccount): string {
-  if (a.kind === "imap") return a.canSend ? t("mailp.account.kind.imapSmtp") : t("mailp.account.kind.imap")
-  return a.canSend ? t("mailp.account.kind.webhookSmtp") : t("mailp.account.kind.webhook")
+  return a.canSend ? t("mailp.account.kind.imapSmtp") : t("mailp.account.kind.imap")
 }
 
 export function accountError(a: MailAccount): string | undefined {
