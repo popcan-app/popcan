@@ -36,6 +36,27 @@ Percent of the codes, and in brackets on a clean, a noisy and a bad line. There 
 - **The voices matter as much as the models.** On clean and noisy lines T-one read 17 of 17 codes of the macOS voice and 14 of 20 of the Piper voice. Some of its misses may be the voice's.
 - **Whisper invents.** With noise it may repeat one digit up to its limit, and with fast digits it drops or swaps some while the text looks perfect.
 
+## Digits right
+
+Percent of all digits read out, over all lines: 100 less the digits left out, swapped or invented, and never below 0.
+
+| Engine and model                                 | en   | de   | es   | fr   | pl   | ru   | uk   |
+| ------------------------------------------------ | ---- | ---- | ---- | ---- | ---- | ---- | ---- |
+| Vosk small, free                                 | 61.7 | 30.1 | 78.0 | 35.4 | 70.4 | 44.8 | 35.8 |
+| Vosk small, digits only                          | 74.1 | 48.8 | 71.2 | 42.9 | 55.7 | 52.0 | 0.3  |
+| Vosk small, digits and the sentences of the test | 74.7 | 61.3 | 78.5 | 42.1 | 78.4 | 54.3 | 0.3  |
+| sherpa-onnx, Kroko 2025-08                       | 91.9 | 86.5 | 85.3 | 79.0 | -    | -    | -    |
+| sherpa-onnx, T-one 2025-09                       | -    | -    | -    | -    | -    | 89.6 | -    |
+| sherpa-onnx, small Zipformer 2025-08             | -    | -    | -    | -    | -    | 86.6 | -    |
+| sherpa-onnx, FastConformer CTC, ten languages    | 83.2 | 34.5 | 55.0 | 41.0 | 41.4 | 65.7 | 32.0 |
+| sherpa-onnx, Whisper tiny                        | 80.5 | 27.1 | -    | -    | -    | -    | -    |
+| sherpa-onnx, Whisper base                        | 86.3 | -    | -    | -    | -    | -    | -    |
+| whisper.cpp, base q5_1                           | 92.0 | 48.4 | 61.0 | 64.3 | 31.2 | 58.2 | 35.5 |
+| whisper.cpp, base q5_1 with a prompt             | 94.9 | 0.0  | 0.0  | 21.6 | 0.0  | 0.0  | 5.5  |
+| whisper.cpp, small q5_1 with a prompt (30 codes) | 95.3 | 89.6 | -    | -    | -    | 77.4 | -    |
+
+The zeros of Whisper with a prompt are its loops: in many calls it writes about 200 invented digits, and those outweigh all the others. The parser refuses most of those, which is why its codes are better than its digits.
+
 ## Sure codes
 
 Percent of the codes said twice that `spokencode` calls sure and that are right, and how many it called sure although they were wrong.
@@ -43,7 +64,7 @@ Percent of the codes said twice that `spokencode` calls sure and that are right,
 | Engine and model                                 | en   | de   | es   | fr   | pl   | ru   | uk  | Sure and wrong, all languages together |
 | ------------------------------------------------ | ---- | ---- | ---- | ---- | ---- | ---- | --- | -------------------------------------- |
 | Vosk small, free                                 | 16.2 | 4.3  | 46.3 | 9.3  | 25.6 | 14.3 | 5.1 | 0                                      |
-| Vosk small, digits only                          | 32.4 | 0.0  | 7.3  | 9.3  | 4.7  | 7.1  | 0.0 | 0                                      |
+| Vosk small, digits only                          | 29.7 | 0.0  | 7.3  | 9.3  | 4.7  | 7.1  | 0.0 | 0                                      |
 | Vosk small, digits and the sentences of the test | 8.1  | 32.6 | 43.9 | 4.7  | 44.2 | 26.2 | 0.0 | 0                                      |
 | sherpa-onnx, Kroko 2025-08                       | 59.5 | 50.0 | 48.8 | 30.2 | -    | -    | -   | 1                                      |
 | sherpa-onnx, T-one 2025-09                       | -    | -    | -    | -    | -    | 69.0 | -   | 0                                      |
