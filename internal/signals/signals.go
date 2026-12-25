@@ -52,6 +52,11 @@ const (
 	maxTyped    = 16
 	maxAddress  = 254
 	maxFlows    = 200
+	// A mail is often seen minutes after it came. Its own date counts then, unless it is so far off that the clock or
+	// the time zone of the sender is wrong.
+	sentSkew  = 2 * time.Minute
+	sentWrong = 29 * time.Minute
+	sentMost  = 5 * time.Minute
 )
 
 // Access is what the owner's settings let one caller read: mail codes (from the listed
@@ -142,7 +147,7 @@ type interest struct {
 	// started is the signal that started the work, as channel:ref.
 	started string
 	// given are the addresses made for this work alone.
-	given   []string
+	given   []learned
 	touched time.Time
 }
 
@@ -201,6 +206,8 @@ type Mail struct {
 	Code     string
 	Lure     bool
 	Anchors  []msgscan.Anchor
+	// Sent is what the mail itself says, zero when unknown.
+	Sent time.Time
 }
 
 type SMS struct {
@@ -222,8 +229,16 @@ type Notification struct {
 }
 
 type incoming struct {
-	p db.SignalInsertParams
-	r rec
+	p    db.SignalInsertParams
+	r    rec
+	sent time.Time
+}
+
+func arrived(sent, now time.Time) time.Time {
+	if age := now.Sub(sent); !sent.IsZero() && age > sentSkew && age < sentWrong {
+		return now.Add(-min(age-sentSkew, sentMost))
+	}
+	return now
 }
 
 func (s *Service) FromMail(ctx context.Context, m Mail) {
@@ -243,7 +258,7 @@ func (s *Service) FromMail(ctx context.Context, m Mail) {
 	text := m.Subject + "\n" + m.Text
 	s.add(ctx, incoming{
 		p: db.SignalInsertParams{Channel: ChannelMail, Ref: m.ID, Sender: from, Recipient: to, Mailbox: m.Mailbox, Code: m.Code},
-		r: rec{channel: ChannelMail, sender: from, mailbox: m.Mailbox, addresses: addrs, hosts: hosts},
+		r: rec{channel: ChannelMail, sender: from, mailbox: m.Mailbox, addresses: addrs, hosts: hosts}, sent: m.Sent,
 	}, text, m.Anchors, m.Lure)
 }
 
@@ -329,7 +344,8 @@ func (s *Service) add(ctx context.Context, in incoming, text string, anchors []m
 			return
 		}
 	}
-	p.ID, p.At, p.Lure = ids.New("sg_"), now.Unix(), b2i(lure)
+	at := arrived(in.sent, now)
+	p.ID, p.At, p.Lure = ids.New("sg_"), at.Unix(), b2i(lure)
 	p.Kind = KindLink
 	if p.Code != "" {
 		p.Kind = KindOTP
@@ -339,14 +355,14 @@ func (s *Service) add(ctx context.Context, in incoming, text string, anchors []m
 	if n, err := s.q.SignalInsert(ctx, p); err != nil || n == 0 {
 		return
 	}
-	in.r.kind, in.r.at, in.r.hasCode, in.r.hasLink = p.Kind, now, p.Code != "", p.LinkUrl != ""
+	in.r.kind, in.r.ref, in.r.at, in.r.hasCode, in.r.hasLink = p.Kind, p.Ref, at, p.Code != "", p.LinkUrl != ""
 	got := s.assign(ctx, p.ID, in.r, p.Code)
 	s.o.Log.Info("signal received", "id", p.ID, "channel", p.Channel, "matched", got != "")
 	s.broadcast()
 }
 
 func (s *Service) assign(ctx context.Context, id string, r rec, code string) string {
-	holders, cands := s.candidates()
+	holders, cands := s.candidates(r)
 	m := route(r, holders, cands)
 	if m.work == "" {
 		return ""
@@ -382,8 +398,9 @@ func (s *Service) wakeup() <-chan struct{} {
 }
 
 // candidates: who holds each server-level key among live works, and every live work that
-// told its access (by waiting or listing) with what it holds and did.
-func (s *Service) candidates() (map[string]string, []candidate) {
+// told its access (by waiting or listing) with what it holds and did. A message from before a work asked for one is
+// not for it.
+func (s *Service) candidates(r rec) (map[string]string, []candidate) {
 	holders := map[string]string{}
 	views := s.views()
 	s.mu.Lock()
@@ -394,18 +411,18 @@ func (s *Service) candidates() (map[string]string, []candidate) {
 	s.mu.Unlock()
 	var cands []candidate
 	for _, v := range views {
+		i, ok := in[v.ID]
+		c := candidateOf(v, i)
+		if !c.awaits(r) {
+			continue
+		}
 		for _, k := range v.Named {
 			if _, ok := holders[k]; !ok {
 				holders[k] = v.ID
 			}
 		}
-		i, ok := in[v.ID]
 		if !ok || !i.hasAccess {
 			continue
-		}
-		c := candidate{work: v.ID, access: i.access, expects: i.expects, typed: i.typed, started: i.started, given: i.given}
-		for _, l := range v.Leases {
-			c.apps = append(c.apps, l.Apps...)
 		}
 		if s.o.Flows != nil {
 			c.flows = s.o.Flows(v.ID)
@@ -416,6 +433,33 @@ func (s *Service) candidates() (map[string]string, []candidate) {
 		cands = append(cands, c)
 	}
 	return holders, cands
+}
+
+func candidateOf(v work.View, i interest) candidate {
+	c := candidate{work: v.ID, access: i.access, expects: i.expects, typed: i.typed, started: i.started, given: i.given, began: time.Unix(v.Started, 0)}
+	for _, l := range v.Leases {
+		c.apps = append(c.apps, l.Apps...)
+	}
+	return c
+}
+
+// self is the work as a candidate with the access its caller has now.
+func (s *Service) self(wk string, acc Access) candidate {
+	var i interest
+	s.mu.Lock()
+	if x, ok := s.interests[wk]; ok {
+		i = *x
+	}
+	s.mu.Unlock()
+	v := work.View{ID: wk}
+	for _, x := range s.views() {
+		if x.ID == wk {
+			v = x
+		}
+	}
+	c := candidateOf(v, i)
+	c.access = acc
+	return c
 }
 
 func (s *Service) touch(wk string, f func(i *interest)) {
@@ -473,12 +517,11 @@ func (s *Service) Typed(ctx context.Context, text string) {
 		return
 	}
 	now := s.o.Now()
-	s.touch(w.ID, func(i *interest) {
-		i.typed = append(i.typed, typed{value: v, at: now})
-		if len(i.typed) > maxTyped {
-			i.typed = i.typed[len(i.typed)-maxTyped:]
-		}
+	s.learn(ctx, w.ID, func(k *known) {
+		k.typed = append(k.typed, typed{value: v, at: now})
+		k.typed = k.typed[max(0, len(k.typed)-maxTyped):]
 	})
+	s.adopt(ctx, w.ID)
 }
 
 func address(text string) string {
@@ -602,10 +645,10 @@ func (s *Service) claim(ctx context.Context, wk string, acc Access, q Query) (Si
 	if err != nil {
 		return Signal{}, false
 	}
-	c := candidate{work: wk, access: acc, apps: s.appsOf(wk)}
+	c := s.self(wk, acc)
 	for _, r := range rows {
 		rc := recOf(r)
-		if r.Work != wk || r.ConsumedBy != "" || !q.matches(rc) || !eligible(c, rc) {
+		if r.Work != wk || r.ConsumedBy != "" || !q.matches(rc) || !eligible(c, rc) || !c.awaits(rc) {
 			continue
 		}
 		n, err := s.q.SignalClaim(ctx, db.SignalClaimParams{Work: wk, Chat: chatref.Chat(ctx), At: now.Unix(), ID: r.ID})
@@ -636,13 +679,13 @@ func (s *Service) List(ctx context.Context, wk string, acc Access) ([]Signal, er
 	if err != nil {
 		return nil, err
 	}
-	c := candidate{work: wk, access: acc, apps: s.appsOf(wk)}
+	c := s.self(wk, acc)
 	out := []Signal{}
 	for _, r := range rows {
 		if len(out) == MaxList {
 			break
 		}
-		if r.Work == wk && eligible(c, recOf(r)) {
+		if rc := recOf(r); r.Work == wk && eligible(c, rc) && (r.ConsumedBy != "" || c.awaits(rc)) {
 			out = append(out, view(r, now))
 		}
 	}

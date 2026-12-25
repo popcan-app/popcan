@@ -53,6 +53,7 @@ func add(l []learned, value string, at time.Time, most int) []learned {
 type known struct {
 	sites   []learned
 	given   []learned
+	typed   []typed
 	touched time.Time
 }
 
@@ -133,16 +134,15 @@ func (s *Service) recall(ctx context.Context, wk string) known {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if k, ok := s.known[taskKey(ctx, wk)]; ok {
-		return known{sites: slices.Clone(k.sites), given: slices.Clone(k.given)}
+		return known{sites: slices.Clone(k.sites), given: slices.Clone(k.given), typed: slices.Clone(k.typed)}
 	}
 	return known{}
 }
 
 // adopt gives a work what its chat knew before.
 func (s *Service) adopt(ctx context.Context, wk string) {
-	if k := s.recall(ctx, wk); len(k.given) > 0 {
-		given := before(k.given, s.o.Now())
-		s.touch(wk, func(i *interest) { i.given = given })
+	if k := s.recall(ctx, wk); len(k.given) > 0 || len(k.typed) > 0 {
+		s.touch(wk, func(i *interest) { i.given, i.typed = k.given, k.typed })
 	}
 }
 

@@ -67,7 +67,36 @@ type candidate struct {
 	typed   []typed
 	flows   []Flow
 	started string
-	given   []string
+	given   []learned
+	began   time.Time
+}
+
+// since is when the work could first be meant by a message: when it last typed the address the message came to, else when
+// it was given that address, else when it began.
+func (c candidate) since(r rec) time.Time {
+	if r.channel == ChannelCall || c.started != "" && c.started == r.channel+":"+r.ref {
+		return time.Time{}
+	}
+	var asked time.Time
+	for _, t := range c.typed {
+		if t.at.After(asked) && slices.ContainsFunc(r.addresses, func(a string) bool { return sameAddress(a, t.value) }) {
+			asked = t.at
+		}
+	}
+	if !asked.IsZero() {
+		return asked
+	}
+	for _, g := range c.given {
+		if meant(r.addresses, []string{g.value}) {
+			return g.at
+		}
+	}
+	return c.began
+}
+
+func (c candidate) awaits(r rec) bool {
+	since := c.since(r)
+	return since.IsZero() || r.at.Unix() >= since.Unix()
 }
 
 // keys are the server-level resources a signal was sent to, most specific first.
@@ -151,7 +180,7 @@ func score(r rec, c candidate) (float64, []string) {
 		s += weightStarted
 		why = append(why, "started by it")
 	}
-	if meant(r.addresses, c.given) {
+	if meant(r.addresses, before(c.given, r.at)) {
 		s += weightGiven
 		why = append(why, "sent to an address made for it")
 	}

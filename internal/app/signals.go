@@ -48,7 +48,7 @@ func (a *App) signalMail(ctx context.Context, m mail.NewMail) {
 		anchors = append(anchors, msgscan.Anchor{URL: l.URL, Text: l.Text})
 	}
 	a.Signals.FromMail(ctx, signals.Mail{
-		ID: m.ID, Mailbox: m.Account, From: m.From, FromName: m.FromName, To: m.To, Subject: m.Subject, Text: m.Text, Code: m.Code, Lure: m.Lure, Anchors: anchors,
+		ID: m.ID, Mailbox: m.Account, From: m.From, FromName: m.FromName, To: m.To, Subject: m.Subject, Text: m.Text, Code: m.Code, Lure: m.Lure, Anchors: anchors, Sent: m.At,
 	})
 	a.hookMail(ctx, m)
 }
