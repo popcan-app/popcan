@@ -4,15 +4,18 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/closedlist"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/sources"
+	"github.com/popcan-app/popcan/internal/wallet"
 )
 
 type shelf struct {
@@ -275,5 +278,55 @@ func TestACheckThatWaitsNamesItsRequest(t *testing.T) {
 		if v, err := s.Get(ctx, "city"); err != nil || v.Check.Class != CheckOwner || v.Check.Request != want {
 			t.Fatalf("%+v %v", v.Check, err)
 		}
+	}
+}
+
+func TestAChangedServiceIsCheckedSoon(t *testing.T) {
+	t.Parallel()
+	s, w, sh := openFiles(t, fileService(toolFn("search", skills.StatusApproved)))
+	ctx := t.Context()
+	sh.end = runs.SkillRun{Status: runs.StatusFailed, Error: "scripthost: script error: the library is closed"}
+	check := func(want int, ok bool, next time.Time) {
+		t.Helper()
+		if err := s.CheckDue(ctx); err != nil {
+			t.Fatal(err)
+		}
+		v, err := s.Get(ctx, "city")
+		if err != nil || len(sh.asks) != want || v.Check.OK != ok || v.Check.Next != next.Unix() {
+			t.Fatalf("%d checks, %+v %v", len(sh.asks), v.Check, err)
+		}
+	}
+	if err := s.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	check(1, false, w.now.Add(CheckEvery))
+	for i, change := range []func(){
+		func() { sh.list[0].UpdatedAt = w.now.Unix() },
+		func() { sh.list[0].Functions[0].ApprovedAt = w.now.Unix() },
+	} {
+		w.now = w.now.Add(time.Minute)
+		change()
+		if v, err := s.Get(ctx, "city"); err != nil || v.Check.Next != w.now.Unix() {
+			t.Fatalf("%+v %v", v.Check, err)
+		}
+		sh.end = runs.SkillRun{Status: runs.StatusDone}
+		check(i+2, true, w.now.Add(CheckEvery))
+		check(i+2, true, w.now.Add(CheckEvery))
+	}
+}
+
+func TestNoPackageNameReachesAProgram(t *testing.T) {
+	t.Parallel()
+	for want, err := range map[string]error{
+		"too many calls this minute; try again in a minute": closedlist.ErrTooFast,
+		"invalid arguments: q is missing":                   fmt.Errorf("%w: q is missing", closedlist.ErrArgs),
+		"not found":                                         fmt.Errorf("calendar: read: %w", wallet.ErrNotFound),
+	} {
+		if got := message(err); !strings.HasSuffix(got, want) || strings.Contains(got, "closedlist") || strings.Contains(got, "wallet") || strings.Contains(got, "calendar") {
+			t.Errorf("%q, want %q", got, want)
+		}
+	}
+	if got := failure(nil, "scripthost: script error: the garden is closed", false); got != "the garden is closed" {
+		t.Error(got)
 	}
 }

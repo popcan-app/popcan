@@ -345,8 +345,20 @@ func (s *Service) checkView(ctx context.Context, r db.McpService, sk skills.Skil
 	}
 	return &McpServiceCheck{
 		Request: request, Tool: sk.Meta.Service.Check.Tool, At: r.CheckedAt, OK: r.CheckedAt > 0 && r.CheckError == "", Error: r.CheckError, Run: r.CheckRun, Class: class, Host: host,
-		Repairing: s.d.Repairing != nil && s.d.Repairing(ctx, r.Module+"#"+sk.Meta.Service.Check.Tool), Next: max(r.CheckNext, r.CreatedAt),
+		Repairing: s.d.Repairing != nil && s.d.Repairing(ctx, r.Module+"#"+sk.Meta.Service.Check.Tool), Next: max(nextCheck(r, sk), r.CreatedAt),
 	}
+}
+
+// nextCheck is when a service is due: at once after its code or an approval of it changed.
+func nextCheck(r db.McpService, sk skills.Skill) int64 {
+	changed := sk.UpdatedAt
+	for _, f := range sk.Functions {
+		changed = max(changed, f.ApprovedAt)
+	}
+	if r.CheckedAt > 0 && changed > r.CheckedAt {
+		return min(changed, r.CheckNext)
+	}
+	return r.CheckNext
 }
 
 // CheckDue makes the daily call of every service that is due. The run is Popcan's own, so one that breaks is repaired
@@ -360,7 +372,7 @@ func (s *Service) CheckDue(ctx context.Context) error {
 		return ErrStorage
 	}
 	rows = slices.DeleteFunc(rows, func(r db.McpService) bool {
-		return r.Module == "" || r.Enabled != 1 || r.CheckNext > s.d.Now().Unix()
+		return r.Module == "" || r.Enabled != 1
 	})
 	if len(rows) == 0 {
 		return nil
@@ -372,7 +384,7 @@ func (s *Service) CheckDue(ctx context.Context) error {
 	var failed []error
 	for _, r := range rows {
 		i := slices.IndexFunc(all, func(sk skills.Skill) bool { return sk.Slug == r.Module })
-		if i < 0 || all[i].Meta.Service == nil || all[i].Meta.Service.Check == nil || ctx.Err() != nil {
+		if i < 0 || all[i].Meta.Service == nil || all[i].Meta.Service.Check == nil || nextCheck(r, all[i]) > s.d.Now().Unix() || ctx.Err() != nil {
 			continue
 		}
 		failed = append(failed, s.check(ctx, r, *all[i].Meta.Service.Check))
@@ -390,6 +402,7 @@ func (s *Service) check(ctx context.Context, r db.McpService, c skills.ServiceCh
 	if !s.offered(ctx, ref) {
 		return nil
 	}
+	at := s.d.Now()
 	run, err := s.d.Runs.Submit(context.WithoutCancel(ctx), runs.Request{
 		Ref: ref, Params: c.Input, CallerLabel: "Daily check of " + r.Name, Caller: skills.Caller{Kind: skills.CallerCheck, ID: r.ID, Unattended: true},
 	})
@@ -399,12 +412,12 @@ func (s *Service) check(ctx context.Context, r db.McpService, c skills.ServiceCh
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	at, every := s.d.Now(), CheckEvery
+	every := CheckEvery
 	class, problem := outcome(run, err)
 	if kind, _, _ := strings.Cut(class, " "); kind == CheckAway || kind == CheckStart {
 		every = checkAgain
 	}
-	if s.d.Q.PutMCPServiceCheck(ctx, db.PutMCPServiceCheckParams{CheckedAt: at.Unix(), CheckRun: run.ID, CheckError: problem, CheckClass: class, CheckNext: at.Add(every).Unix(), ID: r.ID}) != nil {
+	if s.d.Q.PutMCPServiceCheck(ctx, db.PutMCPServiceCheckParams{CheckedAt: at.Unix(), CheckRun: run.ID, CheckError: problem, CheckClass: class, CheckNext: s.d.Now().Add(every).Unix(), ID: r.ID}) != nil {
 		return ErrStorage
 	}
 	return nil

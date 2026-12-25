@@ -21,7 +21,7 @@ MCP services of the owner: each has an address `/mcp/<name>`, a closed list of t
 
 - `Sync` runs after every approval, landing and deletion and once at the start. A service gets its address with the first approved tool. Title, description, tools and rights follow the approved code. What waits for the owner stays as it was approved.
 - `PUT` changes only `enabled` and `limits`; a list of tools is answered with 409. `DELETE` deletes the skill with everything it keeps, as `skills-delete` does. The service and its keys go when the skill is deleted; one whose code cannot be read keeps them.
-- `CheckDue` calls the tool the code names in `check`, once a day while the service is on. `check` in the API holds the last outcome with its class and the site that did not answer.
+- `CheckDue` calls the tool the code names in `check`, once a day while the service is on, and at the next look (every 10 minutes) after its code or an approval of it changed. `check` in the API holds the last outcome with its class and the site that did not answer.
 - `schedules` in the API is the state of its `schedule` functions from `internal/sources`. They wait while the service is off (`Off`) and run once when it is on again.
 - `Drafts` lists services without an address: written, proposed, waiting for the first approval, or stopped by the limit or a taken name.
 - `failure` turns the kind of a failure into words a program can act on.
