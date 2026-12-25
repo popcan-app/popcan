@@ -637,6 +637,29 @@ func (s *Server) netRemove(uid int) {
 	s.Emit(deviceapi.EventNetUIDs, deviceapi.NetUIDsEvent{Added: []deviceapi.NetUID{}, Removed: []int{uid}})
 }
 
+func (s *Server) netCopy(pkg string, user int) {
+	s.mu.Lock()
+	uid, ok := s.st.netPackage(pkg, 0)
+	_, there := s.st.netPackage(pkg, user)
+	u, _ := s.st.netUID(uid)
+	own, _ := s.st.netUID(user*perUser + uid%perUser)
+	s.mu.Unlock()
+	if ok && !there {
+		s.netInstall(deviceapi.NetUID{UID: user*perUser + uid%perUser, Packages: append(slices.Clone(own.Packages), pkg), SharedUserID: u.SharedUserID})
+	}
+}
+
+func (s *Server) netRemoveUser(user int) {
+	s.mu.Lock()
+	uids := slices.Clone(s.st.NetUIDs)
+	s.mu.Unlock()
+	for _, u := range uids {
+		if u.UID/perUser == user {
+			s.netRemove(u.UID)
+		}
+	}
+}
+
 func (s *Server) netUninstall(pkg string) {
 	s.mu.Lock()
 	uid, _ := s.st.netPackage(pkg, 0)

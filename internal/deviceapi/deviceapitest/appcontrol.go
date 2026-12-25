@@ -163,6 +163,10 @@ func (s *Server) appControl() {
 			return nil, notFound()
 		}
 		s.st.Profiles = slices.Delete(s.st.Profiles, i, i+1)
+		for j := range s.st.Packages {
+			s.st.Packages[j].Users = slices.DeleteFunc(slices.Clone(s.st.Packages[j].Users), func(u int) bool { return u == p.User })
+		}
+		c.After(func() { s.netRemoveUser(p.User) })
 		return map[string]any{"user": p.User, "removed": true}, nil
 	}
 	s.handlers["profiles.install"] = func(c *Call) (any, error) {
@@ -178,6 +182,12 @@ func (s *Server) appControl() {
 		if !s.installed(p.Package) {
 			return nil, notFound()
 		}
+		for j, x := range s.st.Packages {
+			if x.Package == p.Package && !slices.Contains(x.Users, p.User) {
+				s.st.Packages[j].Users = append(storeUsers(x), p.User)
+			}
+		}
+		c.After(func() { s.netCopy(p.Package, p.User) })
 		return p, nil
 	}
 }

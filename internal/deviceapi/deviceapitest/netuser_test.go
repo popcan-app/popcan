@@ -50,3 +50,40 @@ func TestAPackageOfAProfileNeedsItsUser(t *testing.T) {
 		t.Fatal(st.Apps, err)
 	}
 }
+
+func TestACopyInAProfileGetsAUID(t *testing.T) {
+	srv := deviceapitest.New(deviceapitest.Default())
+	c, err := deviceapi.New(t.Context(), srv.Pipe(), deviceapi.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	p, err := c.EnsureProfile(t.Context(), "second")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.InstallProfileApp(t.Context(), "com.example.notes", p.User); err != nil {
+		t.Fatal(err)
+	}
+	copies := func() (n int) {
+		uids, err := c.NetUIDs(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, u := range uids {
+			if u.UID/100000 == p.User {
+				n++
+			}
+		}
+		return n
+	}
+	if n := copies(); n != 1 {
+		t.Fatal(n)
+	}
+	if err := c.RemoveProfile(t.Context(), p.User); err != nil {
+		t.Fatal(err)
+	}
+	if n := copies(); n != 0 {
+		t.Fatal(n)
+	}
+}
