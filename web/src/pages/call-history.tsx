@@ -1,4 +1,12 @@
-import { CallList, Input, LineTag, VoicemailPlayer, type CallEntry } from "@popcan/ui"
+import {
+  CallList,
+  Input,
+  LineTag,
+  SegmentedControl,
+  SegmentedControlItem,
+  VoicemailPlayer,
+  type CallEntry,
+} from "@popcan/ui"
 import { Search } from "lucide-react"
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react"
 import {
@@ -22,10 +30,12 @@ import {
   callable,
   callDirection,
   callNote,
+  callSides,
   dialLine,
   upsertItems,
   voiceLines,
   type CallNote,
+  type CallSide,
 } from "./calls-model"
 import { CallTranscriptView } from "./call-transcript"
 import { shortLabel } from "./sip-model"
@@ -34,12 +44,13 @@ type ListFilter = "all" | "missed" | "blocked" | "agent" | "voicemail"
 
 interface AudioState {
   id?: string
+  side: CallSide
   playing: boolean
   loading: boolean
   position: number
 }
 
-const idle: AudioState = { playing: false, loading: false, position: 0 }
+const idle: AudioState = { side: "both", playing: false, loading: false, position: 0 }
 
 class CallPlayer {
   private el: HTMLAudioElement | null = null
@@ -74,12 +85,14 @@ class CallPlayer {
   }
 
   /** Answers whether it plays: a pause that comes first is no failure. */
-  play(id: string): Promise<boolean> {
+  play(id: string, side: CallSide): Promise<boolean> {
     const el = this.audio()
     if (!el) return Promise.reject(new Error("no audio"))
-    if (this.state.id !== id) {
-      el.src = audioPath(id)
-      this.set({ id, playing: false, loading: true, position: 0 })
+    if (this.state.id !== id || this.state.side !== side) {
+      const from = this.state.id === id ? el.currentTime : 0
+      el.src = audioPath(id, side)
+      el.currentTime = from
+      this.set({ id, side, playing: false, loading: true, position: from })
     } else this.set({ loading: true })
     return el.play().then(
       () => true,
@@ -106,13 +119,13 @@ function useCallAudio(onHeard: () => void) {
   const [player] = useState(() => new CallPlayer())
   const state = useSyncExternalStore(player.subscribe, player.snapshot)
   useEffect(() => () => player.stop(), [player])
-  const toggle = (c: CallRecord, play: boolean) => {
+  const toggle = (c: CallRecord, play: boolean, side: CallSide = state.id === c.id ? state.side : "both") => {
     if (!play) {
       player.pause()
       return
     }
     void attempt(async () => {
-      if ((await player.play(c.id)) && c.media && !c.media.heard) callsHeard({ id: c.id }).then(onHeard, () => {})
+      if ((await player.play(c.id, side)) && c.media && !c.media.heard) callsHeard({ id: c.id }).then(onHeard, () => {})
     })
   }
   return { state, toggle }
@@ -224,7 +237,7 @@ export function CallHistory({
       dateTime: new Date(c.at * 1000).toISOString(),
       durationSeconds: c.duration > 0 ? c.duration : undefined,
       line: lineTagOf(lines, c.line),
-      note: noteText(callNote(c)),
+      note: c.notice === "failed" ? t("callsp.history.noticeFailed") : noteText(callNote(c)),
       voicemail: c.media ? (
         <div className="grid min-w-0 gap-1.5">
           <VoicemailPlayer
@@ -241,6 +254,28 @@ export function CallHistory({
             positionSeconds={audio.state.id === c.id ? audio.state.position : 0}
             onPlayingChange={(p) => audio.toggle(c, p)}
           />
+          {c.media.sides === 2 && (
+            <SegmentedControl
+              aria-label={t("callsp.history.side.label")}
+              value={audio.state.id === c.id ? audio.state.side : "both"}
+              onValueChange={(v) =>
+                audio.toggle(
+                  c,
+                  true,
+                  callSides.find((s) => s === v),
+                )
+              }
+            >
+              {callSides.map((s) => (
+                <SegmentedControlItem key={s} value={s}>
+                  {t(`callsp.transcript.${s}`)}
+                </SegmentedControlItem>
+              ))}
+            </SegmentedControl>
+          )}
+          {c.media.startMissed && (
+            <p className="px-1 text-xs text-muted-foreground">{t("callsp.history.startMissed")}</p>
+          )}
           <CallTranscriptView
             call={c.id}
             name={name}

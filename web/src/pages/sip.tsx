@@ -79,7 +79,9 @@ import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
 import type { SoundCheck } from "../lib/phone"
 import { usePhone } from "../shell/phone"
+import { DialNumber } from "./call-dial"
 import { CallHistory } from "./call-history"
+import { RecordingSettings } from "./call-recording"
 import { CallsToText } from "./call-transcript"
 import { WaitForCall } from "./call-waits"
 import {
@@ -592,7 +594,17 @@ function CallsTab({
   const on = (key: string) => settings.value(key) === "true"
   return (
     <div className="grid max-w-220 min-w-0 content-start gap-5 px-5.5 pt-4 pb-8">
-      {voice.length > 0 && <WaitForCall lines={lines.filter((l) => voice.includes(l.id))} />}
+      {voice.length > 0 && (
+        <>
+          <div>
+            <DialNumber
+              lines={lines.filter((l) => voice.includes(l.id))}
+              outgoing={settings.value("calls.outgoingLine")}
+            />
+          </div>
+          <WaitForCall lines={lines.filter((l) => voice.includes(l.id))} />
+        </>
+      )}
       <div className="grid min-w-0 gap-1.5">
         <div className="overflow-hidden rounded-lg border border-border bg-surface">
           <CallHistory
@@ -630,16 +642,7 @@ function CallsTab({
             onCheckedChange={(v) => put("calls.voicemail", String(v))}
           />
         </SettingsRow>
-        <SettingsRow
-          label={t("inbox.calls.settings.record.label")}
-          description={t("inbox.calls.settings.record.description")}
-        >
-          <Switch
-            aria-label={t("inbox.calls.settings.record.label")}
-            checked={on("calls.record")}
-            onCheckedChange={(v) => put("calls.record", String(v))}
-          />
-        </SettingsRow>
+        <RecordingSettings value={settings.value} put={put} />
         <CallsToText mode={settings.value("calls.transcribe")} onChange={(v) => put("calls.transcribe", v)} />
         <SettingsRow
           label={t("inbox.calls.settings.captions.label")}
@@ -771,6 +774,7 @@ function AccountEditor({
               />
             </Field>
           )}
+          {!account && <p className="text-xs text-muted-foreground">{t("callsp.trunk.sites")}</p>}
           {error && <Callout tone="danger" icon={warnIcon} title={error} />}
           <div className="flex justify-end gap-2">
             <Button type="button" onClick={onClose}>
@@ -1372,6 +1376,7 @@ function TrunkEditor({
               />
             </Field>
           )}
+          {!editing && <p className="text-xs text-muted-foreground">{t("callsp.trunk.sites")}</p>}
           {error && <Callout tone="danger" icon={warnIcon} title={error} />}
           <div className="flex justify-end gap-2">
             <Button type="button" onClick={onClose}>

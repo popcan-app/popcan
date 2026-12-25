@@ -31,6 +31,7 @@ import {
 } from "../lib/phone"
 import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
+import { recordingText } from "./recording"
 
 const TAB_KEY = "popcan.callDevice"
 
@@ -406,8 +407,27 @@ function DockCall({ client, call, snapshot }: { client: PhoneClient; call: Call;
       ) : (
         call.state === "reconnecting" && <Callout tone="warn" icon={warn} title={t("callsp.dock.reconnecting")} />
       )}
+      <Recording client={client} call={call} />
       {mine && call.state === "active" && <Captions call={call} snapshot={snapshot} />}
       {can("say") && <Say client={client} call={call} />}
+    </div>
+  )
+}
+
+function Recording({ client, call }: { client: PhoneClient; call: Call }) {
+  const text = recordingText(call)
+  const going = call.recording !== "off"
+  if (!text && !call.may.includes("record")) return null
+  return (
+    <div className="flex min-w-0 items-center justify-between gap-2 px-1 text-xs">
+      <span role="status" className="min-w-0 text-muted-foreground">
+        {text && t(text)}
+      </span>
+      {call.may.includes("record") && (
+        <Button size="sm" onClick={() => client.record(call.id, !going)}>
+          {going ? t("callsp.dock.record.stop") : t("callsp.dock.record.start")}
+        </Button>
+      )}
     </div>
   )
 }

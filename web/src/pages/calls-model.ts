@@ -1,4 +1,4 @@
-import type { CallRecord, CallRoute, ModelRole, SipTrunk, SipTrunkInput } from "../api/api.gen"
+import type { CallNotice, CallRecord, CallRoute, ModelRole, SipTrunk, SipTrunkInput } from "../api/api.gen"
 
 export type CallDirection = "incoming" | "outgoing" | "missed" | "blocked"
 export type CallFilter = "all" | "missed" | "agent" | "blocked"
@@ -42,8 +42,22 @@ export function callable(peer: string): boolean {
   return n !== "" && n !== "anonymous" && /^\+?[0-9*#]{2,32}$/.test(n)
 }
 
-export function audioPath(id: string): string {
-  return `/api/v1/calls/${encodeURIComponent(id)}/audio`
+export type CallSide = "both" | "them" | "you"
+
+export const callSides: readonly CallSide[] = ["both", "them", "you"]
+
+export function audioPath(id: string, side: CallSide = "both"): string {
+  return `/api/v1/calls/${encodeURIComponent(id)}/audio${side === "both" ? "" : `?side=${side}`}`
+}
+
+export type NoticeScope = CallNotice["scope"]
+
+export const keepChoices: readonly number[] = [1, 7, 30, 90]
+
+/** What the other side hears in a language, by whether a model writes calls down. */
+export function phraseOf(phrases: CallNotice["phrases"], language: string, transcribe: string | undefined): string {
+  const p = phrases.find((x) => x.language === language) ?? phrases.find((x) => x.language === "en")
+  return (transcribe === "local" || transcribe === "any" ? p?.transcribed : p?.recorded) ?? ""
 }
 
 export function answerOn(v: string): boolean {

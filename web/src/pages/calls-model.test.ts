@@ -11,6 +11,7 @@ import {
   dialLine,
   emptyTrunk,
   newLine,
+  phraseOf,
   portProblem,
   routeSummary,
   textSwitch,
@@ -51,7 +52,9 @@ describe("call rows", () => {
     expect(callNote(call({ blockedReason: "spam", status: "blocked" }))).toBe("spam")
     expect(callNote(call({ blockedReason: "blocked" }))).toBe("blocked")
     expect(callNote(call({ status: "voicemail" }))).toBe("voicemail")
-    expect(callNote(call({ media: { kind: "recording", seconds: 3, peaks: [], heard: false } }))).toBe("recording")
+    expect(callNote(call({ media: { kind: "recording", seconds: 3, peaks: [], heard: false, sides: 1 } }))).toBe(
+      "recording",
+    )
     expect(callNote(call({ handledBy: "agent" }))).toBe("agent")
     expect(callNote(call({ handledBy: "panel" }))).toBeUndefined()
   })
@@ -215,4 +218,20 @@ test("a place in a recording reads as a time", () => {
     "2:02:05",
     "00:00",
   ])
+})
+
+test("one side of a recording has its own address", () => {
+  expect(audioPath("tc_1", "both")).toBe("/api/v1/calls/tc_1/audio")
+  expect(audioPath("tc_1", "them")).toBe("/api/v1/calls/tc_1/audio?side=them")
+})
+
+test("the phrase follows the language and whether a model listens", () => {
+  const phrases = [
+    { language: "de", recorded: "de 1", transcribed: "de 2" },
+    { language: "en", recorded: "en 1", transcribed: "en 2" },
+  ]
+  expect(phraseOf(phrases, "de", "off")).toBe("de 1")
+  expect(phraseOf(phrases, "de", "local")).toBe("de 2")
+  expect(phraseOf(phrases, "xx", undefined)).toBe("en 1")
+  expect(phraseOf([], "de", "any")).toBe("")
 })
