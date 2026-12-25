@@ -362,3 +362,32 @@ func TestARestoreThatFailsLeavesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestNothingWaitsForTheStartBeforeItIsOnTheDisk(t *testing.T) {
+	t.Parallel()
+	r, first, _ := stopRig(t)
+	synced := map[string]bool{}
+	pending := filepath.Join(r.svc.staging(), pendingFile)
+	r.svc.sync = func(name string) error {
+		if there(pending) && !synced[filepath.Join(r.data, dirPart, nameDB)] {
+			t.Errorf("the restore waits before its files are on the disk: %v", synced)
+		}
+		synced[name] = true
+		return syncPath(name)
+	}
+	if _, err := r.back(t.Context(), first.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{filepath.Join(r.data, dirPart, nameDB), filepath.Join(r.data, dirPart), pending + ".new", r.svc.staging(), r.data} {
+		if !synced[name] {
+			t.Errorf("%s is not on the disk", name)
+		}
+	}
+	if err := r.CancelRestore(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	r.svc.sync = func(string) error { return os.ErrPermission }
+	if _, err := r.back(t.Context(), first.ID); err == nil || there(pending) {
+		t.Fatal("a restore that is not on the disk waits for the start")
+	}
+}

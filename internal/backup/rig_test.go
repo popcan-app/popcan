@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/backup/engine"
 	"github.com/popcan-app/popcan/internal/backup/enginetest"
 	"github.com/popcan-app/popcan/internal/backup/places"
 	"github.com/popcan-app/popcan/internal/store"
@@ -38,8 +39,10 @@ type rig struct {
 	disks string
 	c     *clock
 	fake  *enginetest.Fake
-	told  *told
-	step  func(string)
+	// real is used instead of fake when it is set.
+	real engine.Engine
+	told *told
+	step func(string)
 }
 
 func rigged(t *testing.T) *rig {
@@ -67,7 +70,11 @@ func (r *rig) wire() {
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	r.Popcan = r.svc.Own(Options{Engine: r.fake, Places: book, Version: "test", Tell: func(_ context.Context, n Notice) {
+	var eng engine.Engine = r.fake
+	if r.real != nil {
+		eng = r.real
+	}
+	r.Popcan = r.svc.Own(Options{Engine: eng, Places: book, Version: "test", Tell: func(_ context.Context, n Notice) {
 		r.told.mu.Lock()
 		defer r.told.mu.Unlock()
 		r.told.list = append(r.told.list, n)

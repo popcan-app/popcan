@@ -55,6 +55,8 @@ func TestDiskUsage(t *testing.T) {
 	f.sizeRw["agent"] = 500
 	f.sizeRw["runner"] = 20
 	f.volumes["popcan-empty-data"] = map[string]string{}
+	f.volumes["popcan-backup-cache"] = map[string]string{labelBackup: "owner"}
+	f.content["popcan-backup-cache"] = map[string]string{"a": "1", "b": "2", "c": "3"}
 	f.mu.Unlock()
 
 	u, err := p.DiskUsage(ctx, "dsize")
@@ -64,6 +66,7 @@ func TestDiskUsage(t *testing.T) {
 	want := devices.DiskUsage{
 		Devices: []devices.DeviceDisk{{ID: "dsize", Data: 3072, Snapshots: 2048, Containers: 4096}, {ID: "empty"}},
 		Agents:  4*1024 + 500 + 20,
+		Backups: 3072,
 		Images: []devices.ImageDisk{
 			{Role: devices.ImageDevice, Bytes: 2600},
 			{Role: devices.ImageServer, Bytes: 109},
