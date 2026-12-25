@@ -28,6 +28,13 @@ type FileWrite struct {
 	Size    int64
 	Offset  *int64
 	NoMkdir bool
+	// Expect replaces the file only while it is still this one; the phone answers conflict otherwise.
+	Expect *FileExpect
+}
+
+type FileExpect struct {
+	Size  int64 `json:"size"`
+	Mtime int64 `json:"mtime"`
 }
 
 type FileWriteResult struct {
@@ -150,6 +157,9 @@ func WriteFile(ctx context.Context, conn io.ReadWriter, w FileWrite, body io.Rea
 	}
 	if w.NoMkdir {
 		head["mkdirs"] = false
+	}
+	if w.Expect != nil {
+		head["expect"] = w.Expect
 	}
 	res, err := sendFile(ctx, conn, head, w.Size, body)
 	res.Path = p

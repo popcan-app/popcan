@@ -182,7 +182,15 @@ func (h *Handler) upload(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err)
 		return
 	}
-	res, err := h.writeFile(ctx, p, r.ContentLength, body)
+	var expect *deviceapi.FileExpect
+	if was != "" {
+		expect = &deviceapi.FileExpect{Size: fi.Size, Mtime: fi.Mtime}
+	}
+	res, err := h.writeFile(ctx, p, r.ContentLength, expect, body)
+	if expect != nil && deviceapi.Code(err) == "conflict" {
+		writeErr(w, huma.Error412PreconditionFailed("the file has changed since it was read"))
+		return
+	}
 	if err != nil {
 		writeErr(w, err)
 		return

@@ -307,6 +307,8 @@ func (s *Server) serveFiles(conn net.Conn) {
 		Offset *int64 `json:"offset"`
 		Size   *int64 `json:"size"`
 		Mkdirs *bool  `json:"mkdirs"`
+
+		Expect *deviceapi.FileExpect `json:"expect"`
 	}
 	if json.Unmarshal(line, &h) != nil {
 		refuse(conn, "bad_params")
@@ -361,7 +363,10 @@ func (s *Server) serveFiles(conn net.Conn) {
 		dir, _ := deviceapi.SplitPath(p)
 		parent, hasParent := st.nodes[dir]
 		st.mu.Unlock()
-		if exists && cur.dir {
+		same := func(n *fileNode) bool {
+			return h.Expect == nil || n != nil && *h.Expect == deviceapi.FileExpect{Size: int64(len(n.data)), Mtime: n.mtime}
+		}
+		if exists && cur.dir || !same(cur) {
 			refuse(conn, "conflict")
 			return
 		}
@@ -394,6 +399,11 @@ func (s *Server) serveFiles(conn net.Conn) {
 		}
 		sum := sha256.Sum256(buf)
 		st.mu.Lock()
+		if !same(st.nodes[p]) {
+			st.mu.Unlock()
+			refuse(conn, "conflict")
+			return
+		}
 		st.put(p, data)
 		st.mu.Unlock()
 		_, _ = fmt.Fprintf(conn, `{"ok":true,"path":%q,"size":%d,"total":%d,"sha256":%q}`+"\n", p, len(buf), len(data), hex.EncodeToString(sum[:]))

@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/popcan-app/popcan/internal/deviceapi/deviceapitest"
 )
 
 func (e *env) save(path, was, text string) int {
@@ -77,5 +79,24 @@ func TestASaveOfAVersionIsBounded(t *testing.T) {
 	}
 	if code := e.save("/Download", `"x"`, "a"); code != http.StatusPreconditionFailed {
 		t.Fatalf("over a folder: %d", code)
+	}
+}
+
+func TestASaveIsRefusedByThePhoneWhenAnAppWasFaster(t *testing.T) {
+	e := newEnv(t, Options{})
+	_, dev := e.device()
+	const p = "/Download/notes.txt"
+	_, hdr, _ := e.raw(http.MethodGet, "/api/v1/files/content?path="+q(p), nil, 0)
+	stat := dev.Handler("files.stat")
+	dev.Handle("files.stat", func(c *deviceapitest.Call) (any, error) {
+		fi, err := stat(c)
+		dev.PutFile(p, []byte("written by an app"))
+		return fi, err
+	})
+	if code := e.save(p, hdr.Get("ETag"), "mine"); code != http.StatusPreconditionFailed {
+		t.Fatalf("save over what an app wrote after the check: %d", code)
+	}
+	if d, _ := dev.FileData(p); string(d) != "written by an app" {
+		t.Fatalf("the phone has %q", d)
 	}
 }

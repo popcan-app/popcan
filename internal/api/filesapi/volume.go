@@ -69,13 +69,13 @@ func (h *Handler) readFile(ctx context.Context, p string, size int64) (deviceapi
 	return info, connReader{body, conn}, nil
 }
 
-func (h *Handler) writeFile(ctx context.Context, p string, size int64, body io.Reader) (deviceapi.FileWriteResult, error) {
+func (h *Handler) writeFile(ctx context.Context, p string, size int64, was *deviceapi.FileExpect, body io.Reader) (deviceapi.FileWriteResult, error) {
 	conn, err := h.open(ctx)
 	if err != nil {
 		return deviceapi.FileWriteResult{}, err
 	}
 	defer conn.Close()
-	return deviceapi.WriteFile(ctx, conn, deviceapi.FileWrite{Path: p, Size: size}, body)
+	return deviceapi.WriteFile(ctx, conn, deviceapi.FileWrite{Path: p, Size: size, Expect: was}, body)
 }
 
 func (h *Handler) usage(ctx context.Context) (Usage, error) {

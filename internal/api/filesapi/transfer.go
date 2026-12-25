@@ -275,7 +275,7 @@ func (h *Handler) copyFile(ctx context.Context, src, dst string, b *budget) erro
 	if b.bytes+info.Size > b.maxBytes {
 		return errLimit
 	}
-	if _, err := h.writeFile(ctx, dst, info.Size, body); err != nil {
+	if _, err := h.writeFile(ctx, dst, info.Size, nil, body); err != nil {
 		return err
 	}
 	b.bytes += info.Size
