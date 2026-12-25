@@ -736,6 +736,11 @@ func (s *Service) wakeUp(id string) []func(ctx context.Context, a Ask) {
 	return s.closed
 }
 
+// byRule says whether a changed answer closed the item. A tap of the owner leaves their decision on it.
+func byRule(it inbox.InboxItem) bool {
+	return it.Answer == "" && (it.Status == inbox.StatusAllowed || it.Status == inbox.StatusDenied)
+}
+
 // Sweep settles what the Inbox already closed, such as an answer given right before the server stopped, and forgets old requests.
 func (s *Service) Sweep(ctx context.Context) {
 	now := s.d.Now()
@@ -754,6 +759,13 @@ func (s *Service) Sweep(ctx context.Context) {
 		case err != nil:
 		case it.Status == inbox.StatusPending && r.ExpiresAt <= now.Unix():
 			_ = s.d.Inbox.Withdraw(ctx, r.Item)
+		case byRule(it):
+			n, err := s.d.Q.AskFollow(ctx, db.AskFollowParams{Status: it.Status, Now: now.Unix(), ID: r.ID})
+			if err == nil && n == 1 {
+				a := askOf(r)
+				a.Status = it.Status
+				s.publish(ctx, a)
+			}
 		case it.Status != inbox.StatusPending:
 			answer := ""
 			if it.Status == inbox.StatusAnswered {

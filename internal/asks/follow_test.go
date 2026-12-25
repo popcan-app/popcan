@@ -143,3 +143,33 @@ func TestASweepDoesNotTakeAChangedAnswerForTheOwners(t *testing.T) {
 		t.Fatal("a closed question counted as the owner's yes", got)
 	}
 }
+
+func TestAStopWhileARequestClosesIsNoYesOfTheOwner(t *testing.T) {
+	for _, status := range []string{StatusAllowed, StatusDenied} {
+		e := setup(t)
+		token := Caller{Key: "token:1", Label: "Claude"}
+		a := e.req(t, token, del("a"))
+		if err := e.in.Close(t.Context(), a.Item, status); err != nil {
+			t.Fatal(err)
+		}
+		e.Sweep(t.Context())
+		if ask, _ := e.status(t, a); ask != status || len(*e.closed) != 1 {
+			t.Fatal(ask, *e.closed)
+		}
+		if got := e.req(t, token, del("a")); got.Status != StatusPending {
+			t.Fatalf("a request closed as %s by a changed answer counted as the owner's word: %+v", status, got)
+		}
+	}
+}
+
+func TestAStopRightAfterTheOwnersTapKeepsTheirYes(t *testing.T) {
+	e := setup(t)
+	token := Caller{Key: "token:1", Label: "Claude"}
+	a := e.req(t, token, del("a"))
+	e.in.OnResolved(Asker, inbox.CallbackFunc(func(context.Context, inbox.Resolution) error { return ErrStorage }))
+	e.decide(t, a, inbox.AllowOnce)
+	e.Sweep(t.Context())
+	if got := e.req(t, token, del("a")); got.Status != StatusAllowed || got.ID != a.ID {
+		t.Fatal(got)
+	}
+}
