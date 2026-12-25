@@ -15,6 +15,8 @@ export interface ChatMessage {
   text?: string
   tool?: ToolCallData
   time?: string
+  /** Stands under the text of a message of "you", such as the files that came with it. */
+  footer?: ReactNode
 }
 
 export interface ChatThreadLabels {
@@ -200,6 +202,11 @@ const MessageRow = memo(function MessageRow({
         >
           <MessageText text={text} max={max} clippedLabel={clippedLabel} />
         </div>
+        {message.footer && (
+          <div data-slot="chat-message-footer" className="mt-0.5 max-w-full min-w-0">
+            {message.footer}
+          </div>
+        )}
         {time}
       </div>
     )
