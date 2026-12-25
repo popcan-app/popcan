@@ -1,4 +1,4 @@
-package docker
+package engine
 
 import (
 	"net"
@@ -21,10 +21,10 @@ func TestTheEngineSharesItsConnectionsWithNobody(t *testing.T) {
 	}
 	hs.Start()
 	defer hs.Close()
-	e := newEngine(hs.URL)
-	e.version = apiVersion
+	e := New(hs.URL)
+	e.version = Version
 	for range 3 {
-		if err := e.do(t.Context(), http.MethodPost, "/containers/a/start", nil, nil, nil); err != nil {
+		if err := e.Do(t.Context(), http.MethodPost, "/containers/a/start", nil, nil, nil); err != nil {
 			t.Fatal(err)
 		}
 		http.DefaultClient.CloseIdleConnections()

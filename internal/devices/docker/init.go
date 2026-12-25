@@ -16,7 +16,7 @@ func LacksInit(ctx context.Context, socket, self string) bool {
 	if self == "" {
 		return false
 	}
-	if _, err := e.base(ctx); err != nil || e.libpod == "" {
+	if !e.Podman(ctx) {
 		return false
 	}
 	var own containerInfo
@@ -32,5 +32,5 @@ func LacksInit(ctx context.Context, socket, self string) bool {
 		_ = e.do(context.WithoutCancel(ctx), http.MethodDelete, "/containers/"+url.PathEscape(made.ID), url.Values{"force": {"1"}, "v": {"1"}}, nil, nil)
 	}
 	var ee *engineError
-	return errors.As(err, &ee) && strings.Contains(ee.message, "lookup init binary")
+	return errors.As(err, &ee) && strings.Contains(ee.Message, "lookup init binary")
 }

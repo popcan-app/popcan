@@ -3,9 +3,7 @@ package docker
 import (
 	"archive/tar"
 	"bytes"
-	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -16,9 +14,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
-
-	"github.com/popcan-app/popcan/internal/devices"
 )
 
 type fakeContainer struct {
@@ -647,35 +642,4 @@ func (f *fakeEngine) libpod(w http.ResponseWriter, r *http.Request, path string)
 	f.internal[b.Name] = b.Internal
 	f.dns[b.Name] = b.DNS
 	writeJSON(w, 200, map[string]string{"name": b.Name})
-}
-
-func TestAnEngineThatNeverAnswersItsVersionProbeIsUnavailable(t *testing.T) {
-	release := make(chan struct{})
-	hs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		<-release
-	}))
-	t.Cleanup(hs.Close)
-	t.Cleanup(func() { close(release) })
-	old := probeTimeout
-	probeTimeout = 50 * time.Millisecond
-	t.Cleanup(func() { probeTimeout = old })
-
-	e := newEngine(hs.URL)
-	done := make(chan error, 2)
-	for range 2 {
-		go func() {
-			_, err := e.base(context.Background())
-			done <- err
-		}()
-	}
-	for range 2 {
-		select {
-		case err := <-done:
-			if !errors.Is(err, devices.ErrUnavailable) {
-				t.Fatalf("base = %v, want unavailable", err)
-			}
-		case <-time.After(5 * time.Second):
-			t.Fatal("base still waits on an engine that never answers")
-		}
-	}
 }

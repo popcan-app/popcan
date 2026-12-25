@@ -712,7 +712,7 @@ func (p *Provider) createContainers(ctx context.Context, c Config, e *engine, m 
 	}
 	err = p.createContainerRaw(ctx, e, androidName(m.ID), p.androidConfig(c, m, driver))
 	var ee *engineError
-	if errors.As(err, &ee) && m.DMAHeap && strings.Contains(ee.message, "dma_heap") {
+	if errors.As(err, &ee) && m.DMAHeap && strings.Contains(ee.Message, "dma_heap") {
 		m.DMAHeap = false
 		err = p.createContainerRaw(ctx, e, androidName(m.ID), p.androidConfig(c, m, driver))
 	}
@@ -794,14 +794,6 @@ func (p *Provider) WriteToken(ctx context.Context, id, token string) error {
 		return err
 	}
 	return p.putToken(ctx, e, id, token)
-}
-
-func (e *engine) doRaw(ctx context.Context, method, path string, q url.Values, body []byte, ct string) error {
-	res, err := e.request(ctx, method, path, q, bytes.NewReader(body), ct)
-	if err != nil {
-		return err
-	}
-	return res.Body.Close()
 }
 
 // purge takes back a device that could not be made. Data that was there before stays.
@@ -909,7 +901,7 @@ func (p *Provider) startContainer(ctx context.Context, e *engine, name string) e
 	}
 	// Podman's words for a container whose stop is not over.
 	var ee *engineError
-	if errors.As(err, &ee) && strings.Contains(ee.message, "container state improper") {
+	if errors.As(err, &ee) && strings.Contains(ee.Message, "container state improper") {
 		return devices.ErrState
 	}
 	return err
@@ -965,7 +957,7 @@ func (p *Provider) startAndroid(ctx context.Context, c Config, e *engine, a cont
 	m := metaFrom(a)
 	err := p.startContainer(ctx, e, androidName(m.ID))
 	var ee *engineError
-	if errors.As(err, &ee) && strings.Contains(ee.message, "dma_heap") {
+	if errors.As(err, &ee) && strings.Contains(ee.Message, "dma_heap") {
 		m.DMAHeap = false
 		if err := p.recreate(ctx, c, e, m, a); err != nil {
 			return err

@@ -1,10 +1,6 @@
 package docker
 
-import (
-	"context"
-	"net/http"
-	"strconv"
-)
+import "strconv"
 
 const (
 	agentMemoryFloor  = 768 << 20
@@ -44,21 +40,4 @@ func runnerLimit(hostRAM int64) int64 {
 		return runnerMemoryCeil
 	}
 	return min(max(hostRAM/4, runnerMemoryFloor), runnerMemoryCeil)
-}
-
-func (e *engine) hostMemory(ctx context.Context) int64 {
-	e.mu.Lock()
-	known := e.memTotal
-	e.mu.Unlock()
-	if known > 0 {
-		return known
-	}
-	var info struct{ MemTotal int64 }
-	if err := e.do(ctx, http.MethodGet, "/info", nil, nil, &info); err != nil || info.MemTotal <= 0 {
-		return 0
-	}
-	e.mu.Lock()
-	e.memTotal = info.MemTotal
-	e.mu.Unlock()
-	return info.MemTotal
 }

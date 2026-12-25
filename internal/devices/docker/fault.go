@@ -1,9 +1,7 @@
 package docker
 
 import (
-	"bytes"
 	"context"
-	"encoding/binary"
 	"io"
 	"net/http"
 	"net/url"
@@ -11,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/popcan-app/popcan/internal/devices"
+	engines "github.com/popcan-app/popcan/internal/engine"
 	"github.com/popcan-app/popcan/internal/textcap"
 )
 
@@ -43,24 +42,7 @@ func (p *Provider) Fault(ctx context.Context, id string) (devices.Fault, error) 
 }
 
 func lastLines(b []byte) []string {
-	lines := strings.Split(strings.ReplaceAll(string(unframe(b)), "\r", "\n"), "\n")
+	lines := strings.Split(strings.ReplaceAll(string(engines.Unframe(b)), "\r", "\n"), "\n")
 	out := textcap.List(lines, len(lines), maxFaultLine)
 	return out[max(0, len(out)-devices.MaxFaultLines):]
-}
-
-// unframe joins both outputs of Docker's multiplexed stream; a container with a terminal has no frames.
-func unframe(b []byte) []byte {
-	var out bytes.Buffer
-	for rest := b; len(rest) > 0; {
-		if len(rest) < 8 || rest[0] > 2 || rest[1]|rest[2]|rest[3] != 0 {
-			if out.Len() == 0 {
-				return b
-			}
-			break
-		}
-		n := min(uint64(binary.BigEndian.Uint32(rest[4:8])), uint64(len(rest)-8))
-		out.Write(rest[8 : 8+n])
-		rest = rest[8+n:]
-	}
-	return out.Bytes()
 }
