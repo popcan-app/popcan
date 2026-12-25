@@ -91,7 +91,7 @@ func aiErr(err error) error {
 	}
 	for _, k := range ai.Public {
 		if errors.Is(err, k) {
-			return withCause(fmt.Errorf("%w: %s", scripthost.ErrScript, k.Error()), err)
+			return withCause(fmt.Errorf("%w: %s", scripthost.ErrScript, errtext.Of(k)), err)
 		}
 	}
 	return toolErr(err)

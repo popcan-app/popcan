@@ -170,7 +170,7 @@ func commErr(err error) error {
 	}
 	for _, k := range []error{ErrCommNotFound, ErrCommInvalid, ErrCommEmergency, ErrCommLimit, ErrCommVisitor, ErrCommFailed, ErrCommUnsure, ErrCommUnavailable} {
 		if errors.Is(err, k) {
-			return fmt.Errorf("%w: %s", scripthost.ErrScript, k.Error())
+			return fmt.Errorf("%w: %s", scripthost.ErrScript, errtext.Of(k))
 		}
 	}
 	return fmt.Errorf("%w: host call failed", scripthost.ErrScript)

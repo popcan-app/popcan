@@ -17,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/popcan-app/popcan/internal/bookings"
+	"github.com/popcan-app/popcan/internal/errtext"
 	"github.com/popcan-app/popcan/internal/npmget"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/scripthost/runner"
@@ -298,7 +299,7 @@ func (s *Service) make(ctx context.Context, source string) (b built, whole bool,
 		b.problems = []scripthost.Problem{refused(err)}
 		return b, true, nil
 	case errors.Is(err, scripthost.ErrTooLarge):
-		b.problems = []scripthost.Problem{problem(scripthost.SeverityError, strings.TrimPrefix(err.Error(), "scripthost: "))}
+		b.problems = []scripthost.Problem{problem(scripthost.SeverityError, errtext.Of(err))}
 		return b, true, nil
 	case err != nil:
 		return built{}, false, unavailable(err)
@@ -327,7 +328,7 @@ func (s *Service) make(ctx context.Context, source string) (b built, whole bool,
 		types, err := s.o.Types.CheckPage(ctx, source, Declarations+untyped(halves.Packages))
 		if err != nil {
 			whole = false
-			types = []scripthost.Problem{problem(scripthost.SeverityWarning, "The type check did not run: "+err.Error())}
+			types = []scripthost.Problem{problem(scripthost.SeverityWarning, "The type check did not run: "+errtext.Of(err))}
 		}
 		b.problems = append(b.problems, types...)
 	}
@@ -347,7 +348,7 @@ func serverProblems(fns []scripthost.FnSpec, err error) []scripthost.Problem {
 		return scripthost.ProblemsOf(err)
 	}
 	if err != nil {
-		return []scripthost.Problem{problem(scripthost.SeverityError, "The server functions: "+strings.TrimPrefix(strings.TrimPrefix(err.Error(), "skills: "), "scripthost: "))}
+		return []scripthost.Problem{problem(scripthost.SeverityError, "The server functions: "+errtext.Of(err))}
 	}
 	var out []scripthost.Problem
 	for _, f := range fns {
@@ -362,7 +363,7 @@ func serverProblems(fns []scripthost.FnSpec, err error) []scripthost.Problem {
 func bookingProblems(options map[string]json.RawMessage, fns []scripthost.FnSpec) (out []scripthost.Problem) {
 	for _, name := range slices.Sorted(maps.Keys(options)) {
 		if _, err := bookings.ParseOptions(options[name]); err != nil {
-			out = append(out, problem(scripthost.SeverityError, name+": "+err.Error()))
+			out = append(out, problem(scripthost.SeverityError, name+": "+errtext.Of(err)))
 		}
 	}
 	for _, f := range fns {

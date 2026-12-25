@@ -97,7 +97,6 @@ func answer(a closedlist.Answer, changes bool) (toolbox.Result, bool) {
 
 // failure says in words what a program can do about a failed run.
 func failure(f *skills.Failure, text string, changes bool) string {
-	text = errtext.Plain(text)
 	switch {
 	case text == "" && f == nil:
 		return "the tool failed"

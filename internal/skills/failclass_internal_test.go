@@ -3,11 +3,13 @@ package skills
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/agenttools/fetch"
 	"github.com/popcan-app/popcan/internal/ai"
+	"github.com/popcan-app/popcan/internal/errtext"
 	"github.com/popcan-app/popcan/internal/scripthost"
 )
 
@@ -18,9 +20,9 @@ func TestHostErrorsKeepTheirClassAndText(t *testing.T) {
 		class string
 		text  string
 	}{
-		{fmt.Errorf("%w: api.example.com did not answer in time", agenttools.ErrUnavailable), ClassTransient, "agenttools: unavailable: api.example.com did not answer in time"},
-		{errors.Join(agenttools.ErrUnavailable, errors.New("slots: display lost")), ClassTransient, "agenttools: unavailable"},
-		{agenttools.ErrNotFound, "", "agenttools: not found"},
+		{fmt.Errorf("%w: api.example.com did not answer in time", agenttools.ErrUnavailable), ClassTransient, "unavailable: api.example.com did not answer in time"},
+		{errors.Join(agenttools.ErrUnavailable, errors.New("slots: display lost")), ClassTransient, "unavailable"},
+		{agenttools.ErrNotFound, "", "not found"},
 		{agenttools.ErrDenied, "", ""},
 		{errors.New("something else"), "", "host call failed"},
 	} {
@@ -50,8 +52,17 @@ func TestHostErrorsKeepTheirClassAndText(t *testing.T) {
 		{ai.ErrRefused, ""},
 	} {
 		got := aiErr(fmt.Errorf("provider: %w", c.err))
-		if ClassOf(causeOf(got)) != c.class || got.Error() != scripthost.ErrScript.Error()+": "+c.err.Error() {
+		if ClassOf(causeOf(got)) != c.class || got.Error() != scripthost.ErrScript.Error()+": "+errtext.Of(c.err) || strings.Contains(got.Error(), "ai: ") {
 			t.Errorf("%v: %q class %q, want %q", c.err, got, ClassOf(causeOf(got)), c.class)
+		}
+	}
+}
+
+func TestNoPackageNameReachesAScript(t *testing.T) {
+	t.Parallel()
+	for _, err := range []error{ErrCommDenied, ErrCommNotFound, ErrCommInvalid, ErrCommEmergency, ErrCommLimit, ErrCommVisitor, ErrCommFailed, ErrCommUnsure, ErrCommUnavailable} {
+		if got := errtext.Of(commErr(err)); strings.Contains(got, "skills: ") || strings.Contains(got, "scripthost: ") {
+			t.Errorf("%v reads %q", err, got)
 		}
 	}
 }

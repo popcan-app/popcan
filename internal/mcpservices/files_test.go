@@ -326,7 +326,7 @@ func TestNoPackageNameReachesAProgram(t *testing.T) {
 			t.Errorf("%q, want %q", got, want)
 		}
 	}
-	if got := failure(nil, "scripthost: script error: the garden is closed", false); got != "the garden is closed" {
+	if got := failure(nil, "mail: the post is closed", false); got != "mail: the post is closed" {
 		t.Error(got)
 	}
 }

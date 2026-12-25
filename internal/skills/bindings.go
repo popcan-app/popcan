@@ -109,7 +109,7 @@ func toolErr(err error) error {
 		assets.ErrInvalid, assets.ErrTooLarge, assets.ErrNotFound, assets.ErrTooMany,
 	} {
 		if errors.Is(err, k) {
-			return withCause(fmt.Errorf("%w: %s", scripthost.ErrScript, ownWords(err, k)), err)
+			return withCause(fmt.Errorf("%w: %s", scripthost.ErrScript, errtext.Plain(ownWords(err, k))), err)
 		}
 	}
 	return withCause(fmt.Errorf("%w: host call failed", scripthost.ErrScript), err)

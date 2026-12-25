@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agenttools"
+	"github.com/popcan-app/popcan/internal/errtext"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/textcap"
 	"github.com/popcan-app/popcan/internal/traffic"
@@ -356,7 +357,7 @@ func (k *checker) rest(ctx context.Context, o checkOpts, since uint64) (checkRes
 		}
 		rows, err := k.appdata.Query(ctx, o.SQL.App, profile, o.SQL.DB, o.SQL.Query, o.SQL.Args, 20)
 		if err != nil {
-			return res, &checkFail{kind: scripthost.FailSQL, expected: o.SQL, observed: map[string]string{"error": toolErr(err).Error()}, final: true}, nil
+			return res, &checkFail{kind: scripthost.FailSQL, expected: o.SQL, observed: map[string]string{"error": errtext.Of(toolErr(err))}, final: true}, nil
 		}
 		if len(rows.Rows) == 0 {
 			return res, &checkFail{kind: scripthost.FailSQL, expected: o.SQL, observed: map[string]int{"rows": 0}}, nil
