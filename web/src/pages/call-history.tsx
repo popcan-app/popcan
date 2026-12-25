@@ -237,7 +237,7 @@ export function CallHistory({
       dateTime: new Date(c.at * 1000).toISOString(),
       durationSeconds: c.duration > 0 ? c.duration : undefined,
       line: lineTagOf(lines, c.line),
-      note: c.notice === "failed" ? t("callsp.history.noticeFailed") : noteText(callNote(c)),
+      note: c.media && c.notice === "failed" ? t("callsp.history.noticeFailed") : noteText(callNote(c)),
       voicemail: c.media ? (
         <div className="grid min-w-0 gap-1.5">
           <VoicemailPlayer
