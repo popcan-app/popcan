@@ -38,17 +38,24 @@ func helperPhone(log *slog.Logger) *docker.Provider {
 	}
 	return docker.New(func(ctx context.Context) docker.Config {
 		s := helper.Settings(ctx)
-		return docker.Config{Image: s.Image, Self: self, Log: log, CA: func(context.Context, string) []byte { return []byte(s.CA) }}
+		return docker.Config{Image: s.Image, Self: self, Keeps: true, Log: log, CA: func(context.Context, string) []byte { return []byte(s.CA) }}
 	}, time.Now)
 }
 
 func helperFacts(cfg config.Config, egress func(context.Context) (netip.Addr, error)) func(context.Context) wire.Facts {
 	guard := localGuard(net.InterfaceAddrs, egress)
-	lan := hostLAN(inContainer(os.Stat), systemIfaces, guard)
+	lan := hostLAN(inContainer(os.Stat), systemIfaces, guard, ownAddresses(config.AddressesFile))
 	return helper.Machine{
 		Version: Version, Data: cfg.DataDir, Probe: host.OS{},
-		Checks:   func() []doctor.Result { return doctor.Evaluate(doctor.Host()) },
-		Networks: func(ctx context.Context) wire.Networks { return wire.Networks{Guard: guard(ctx), Home: lan(ctx)} },
+		Checks: func() []doctor.Result { return doctor.Evaluate(doctor.Host()) },
+		Networks: func(ctx context.Context) wire.Networks {
+			// Half an answer would replace the whole one the main machine keeps.
+			g := guard(ctx)
+			if len(g) == 0 {
+				return wire.Networks{}
+			}
+			return wire.Networks{Guard: g, Home: lan(ctx)}
+		},
 	}.Facts
 }
 

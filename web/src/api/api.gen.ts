@@ -679,6 +679,8 @@ export type ApplyStatus = {
   generation: number
   /** Apps whose choice the phone refused. One that has an exit or is blocked goes through Popcan's rules all the same, without UDP */
   held: string[]
+  /** The id of the phone's machine while it is away: what was saved takes effect when it is back */
+  waits?: string
   /** no-dns-steering, routed-lookups-direct, udp-blocked-for-routed, blocklist-unavailable, exit-no-dns */
   warnings: string[]
 }
@@ -2828,10 +2830,14 @@ export type Exit = {
   dns: string[]
   enabled: boolean
   endpoint: string
+  /** The phone is on that machine, so whatever goes out there goes out directly */
+  here?: boolean
   id: string
   kind: string
   /** The connection signs in with a username and password kept in Stash */
   login: boolean
+  /** The id of the machine, for the kind machine */
+  machine?: string
   name: string
   status: string
   /** The owner's own words for the exit; skills name one to ask for it */
@@ -2854,11 +2860,15 @@ export type ExitView = {
   endpoint: string
   error?: string
   handshakeAt?: string
+  /** The phone is on that machine, so whatever goes out there goes out directly */
+  here?: boolean
   id: string
   kind: string
   latencyMs: number
   /** The connection signs in with a username and password kept in Stash */
   login: boolean
+  /** The id of the machine, for the kind machine */
+  machine?: string
   name: string
   routes: ExitRoute[]
   rx: number

@@ -54,6 +54,8 @@ type popcan struct {
 	desk *machinetest.Desk
 	line atomic.Pointer[link.Main]
 	stop func()
+	// allow is link.MainOptions.Allow.
+	allow func(machine string, port uint16) bool
 }
 
 func (p *popcan) Dial(ctx context.Context, to netip.AddrPort) (net.Conn, error) {
@@ -64,7 +66,7 @@ func (p *popcan) Listen(at netip.AddrPort) (net.Listener, error) { return p.line
 
 func (p *popcan) serve() {
 	p.t.Helper()
-	m, err := link.Serve(link.MainOptions{Key: p.key, Desk: p.desk, Port: mainAt.Port(), Bind: p.net.Bind(mainAt)})
+	m, err := link.Serve(link.MainOptions{Key: p.key, Desk: p.desk, Port: mainAt.Port(), Bind: p.net.Bind(mainAt), Allow: p.allow})
 	if err != nil {
 		p.t.Fatal(err)
 	}

@@ -356,7 +356,8 @@ func (m *Manager) Seen(ctx context.Context) (Device, error) {
 	m.mu.Lock()
 	d, ok := m.cache[PhoneID]
 	age := m.now().Sub(m.read)
-	known := !m.read.IsZero() && age >= 0 && age < 2*m.tick
+	// Run asks a machine that is silent on every tick, so nobody else waits for it.
+	known := !m.read.IsZero() && age >= 0 && (age < 2*m.tick || !m.silent.IsZero())
 	m.mu.Unlock()
 	if !known {
 		return m.Get(ctx)

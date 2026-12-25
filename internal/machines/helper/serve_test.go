@@ -290,7 +290,7 @@ func TestSpliceCarriesTheEndOfOneWay(t *testing.T) {
 	ctx, stop := context.WithCancel(t.Context())
 	over := make(chan struct{})
 	go func() {
-		splice(ctx, near, func(context.Context) (net.Conn, error) { return net.Dial("tcp", far.Addr().String()) })
+		splice(ctx, near, func(context.Context, net.Conn) (net.Conn, error) { return net.Dial("tcp", far.Addr().String()) })
 		close(over)
 	}()
 	open := func() *net.TCPConn {

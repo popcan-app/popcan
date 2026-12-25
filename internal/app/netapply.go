@@ -9,10 +9,12 @@ import (
 	"net/netip"
 	"os"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/api/netapi"
 	"github.com/popcan-app/popcan/internal/blocklist"
+	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/netapply"
 	"github.com/popcan-app/popcan/internal/netplan"
@@ -96,9 +98,31 @@ func ipNets(addrs []net.Addr) []netip.Prefix {
 	return out
 }
 
-func hostLAN(container bool, ifaces hostIfaces, guard func(context.Context) []netip.Prefix) func(context.Context) []netip.Prefix {
+const maxAddressFile = 16 << 10
+
+// ownAddresses are the public addresses of the machine, which its root writes down: a container does not see them.
+func ownAddresses(file string) func() []netip.Prefix {
+	return func() []netip.Prefix {
+		f, err := os.Open(file) //nolint:gosec // a constant, or a file of a test
+		if err != nil {
+			return nil
+		}
+		defer func() { _ = f.Close() }()
+		b, _ := io.ReadAll(io.LimitReader(f, maxAddressFile))
+		list := []netip.Addr{}
+		for _, w := range strings.Fields(string(b)) {
+			if a, err := netip.ParseAddr(w); err == nil {
+				list = append(list, a)
+			}
+		}
+		return routing.PublicOwn(list)
+	}
+}
+
+// hostLAN is what auto closes: every private network, since a container cannot tell which are around it, and the machine's own public addresses.
+func hostLAN(container bool, ifaces hostIfaces, guard func(context.Context) []netip.Prefix, own func() []netip.Prefix) func(context.Context) []netip.Prefix {
 	if container {
-		return func(context.Context) []netip.Prefix { return routing.PrivateLAN() }
+		return func(context.Context) []netip.Prefix { return append(routing.PrivateLAN(), own()...) }
 	}
 	return func(ctx context.Context) []netip.Prefix {
 		list, err := ifaces()
@@ -154,6 +178,7 @@ func (a *App) wireNetApply(ctx context.Context) {
 	}
 	n := a.Network
 	n.SetZone(a.Settings.Location)
+	n.SetMachines(a.machines.lines)
 	eg := a.wireEgress(ctx, EgressDeps{Tokens: n, Meter: n, OnList: recordBlocklist(ctx, n)})
 	opts := a.netApplyOptions(n, eg)
 	n.SetReplaySender(replaySender(a.Fleet.NetClient))
@@ -190,7 +215,8 @@ func (a *App) netApplyOptions(n *network.Service, eg *Egress) netapply.Options {
 		Pool:      eg.Pool,
 		Egress:    eg.Addr.EgressAddr,
 		Guard:     guard,
-		LAN:       hostLAN(container, systemIfaces, guard),
+		LAN:       hostLAN(container, systemIfaces, guard, ownAddresses(config.AddressesFile)),
+		Machines:  a.machines.lines,
 		Container: container,
 		SpeedTest: func(ctx context.Context) (string, string) {
 			return a.Settings.Get(ctx, "network.speedTestDownload"), a.Settings.Get(ctx, "network.speedTestUpload")

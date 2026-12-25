@@ -21,6 +21,7 @@ import (
 	"github.com/popcan-app/popcan/internal/exits"
 	"github.com/popcan-app/popcan/internal/exitspeed"
 	"github.com/popcan-app/popcan/internal/fleet"
+	"github.com/popcan-app/popcan/internal/machines"
 	"github.com/popcan-app/popcan/internal/netplan"
 	"github.com/popcan-app/popcan/internal/network"
 	"github.com/popcan-app/popcan/internal/routing"
@@ -92,6 +93,8 @@ type Options struct {
 	WorkOf     func(pkg string) string
 	// Scan is how often the applier looks whether the phone runs, ScanEvery when it is zero.
 	Scan time.Duration
+	// Machines are the other machines of the owner. Without them the phone is on this one, and Guard and LAN say what is around it.
+	Machines machines.Lines
 	// Declared are the wishes of the approved skills, by app package.
 	Declared func() map[string]Wish
 }
@@ -104,6 +107,7 @@ type Status struct {
 	Features   []string  `json:"features"`
 	Warnings   []string  `json:"warnings"`
 	AppliedAt  time.Time `json:"appliedAt"`
+	Waits      string    `json:"waits,omitempty"`
 }
 
 type device struct {
@@ -130,6 +134,7 @@ type device struct {
 	polling   bool
 	down      map[string]bool
 	held      []string
+	last      fleet.Device
 }
 
 type Applier struct {
@@ -268,13 +273,21 @@ func (a *Applier) policy(ctx context.Context) (netplan.Input, error) {
 	if err != nil {
 		return in, err
 	}
+	here := ""
 	for _, e := range list {
-		in.Exits = append(in.Exits, netplan.Exit{ID: e.ID, Enabled: e.Enabled, DNS: e.DNS})
+		if e.Here {
+			here = e.ID
+			continue
+		}
+		in.Exits = append(in.Exits, netplan.Exit{ID: e.ID, Enabled: e.Enabled, DNS: exitDNS(e)})
 	}
 	if in.AppExits, err = n.AppExits(ctx); err != nil {
 		return in, err
 	}
 	a.declare(&in, list)
+	if here != "" {
+		direct(&in, here)
+	}
 	return in, nil
 }
 
@@ -293,10 +306,6 @@ func (a *Applier) input(ctx context.Context, in netplan.Input, token string, fea
 			in.Egress = egressTo(ea, token)
 		} else {
 			soft = ErrNoEgress
-		}
-	} else if a.o.Egress != nil {
-		if ea, err := a.o.Egress(ctx); err == nil && ea.IsValid() {
-			in.Egress = egressTo(ea, token)
 		}
 	}
 	var err error
@@ -321,14 +330,8 @@ func (a *Applier) input(ctx context.Context, in netplan.Input, token string, fea
 			in.Policies, in.Windows, in.Capture, soft = nil, nil, false, cmp.Or(soft, err)
 		}
 	}
-	var server, detected []netip.Prefix
-	if a.o.Guard != nil {
-		server = a.o.Guard(ctx)
-	}
-	if a.o.LAN != nil {
-		detected = a.o.LAN(ctx)
-	}
-	in.LAN = in.Safety.LANPrefixes(detected)
+	around, known := a.networks(ctx)
+	in.LAN = in.Safety.LANPrefixes(around.Home)
 	if a.o.Location != nil {
 		if l := a.o.Location(ctx); l != "" {
 			in.Location = l
@@ -340,8 +343,8 @@ func (a *Applier) input(ctx context.Context, in netplan.Input, token string, fea
 		}
 	}
 	d.dmu.Lock()
-	in.Guard = append(append(slices.Clone(server), d.subnets...), in.LAN...)
-	complete := d.guarded || !has(features, "isolation")
+	in.Guard = append(append(slices.Clone(around.Guard), d.subnets...), in.LAN...)
+	complete := known && (d.guarded || !has(features, "isolation"))
 	in.Features = netplan.Features{DNSSteering: has(features, "dnsSteering"), Windows: has(features, "mitmWindows"), KernelDNS: d.available.DNS, PendingChoices: has(features, "pendingChoices")}
 	d.dmu.Unlock()
 	if !dry {
@@ -630,7 +633,7 @@ func (a *Applier) plan(ctx context.Context) (netplan.Plan, error) {
 		return netplan.Plan{}, err
 	}
 	var features []string
-	if fd, ok := a.fleetDevice(ctx); ok {
+	if fd, ok := a.glance(ctx); ok {
 		features = fd.Features
 	}
 	in, err := a.policy(ctx)
@@ -692,7 +695,12 @@ func (a *Applier) Status(ctx context.Context) (Status, error) {
 		return Status{}, err
 	}
 	st := Status{Generation: rec.Generation, Applied: rec.Applied, Error: rec.Error, Held: []string{}, Features: []string{}, Warnings: rec.Warnings, AppliedAt: rec.AppliedAt}
-	if fd, ok := a.fleetDevice(ctx); ok {
+	if a.o.Machines != nil {
+		if site, _ := a.o.Machines.Site(ctx); site.Away {
+			st.Waits = site.Machine
+		}
+	}
+	if fd, ok := a.glance(ctx); ok {
 		st.Features = slices.Clone(fd.Features)
 	}
 	a.d.dmu.Lock()
@@ -720,10 +728,8 @@ func (a *Applier) LAN(ctx context.Context) (LAN, error) {
 	if err != nil {
 		return LAN{}, err
 	}
-	detected := []netip.Prefix{}
-	if a.o.LAN != nil {
-		detected = a.o.LAN(ctx)
-	}
+	around, _ := a.networks(ctx)
+	detected := around.Home
 	return LAN{Mode: s.LANMode(), Detected: prefixStrings(detected), Applied: prefixStrings(s.LANPrefixes(detected)), Container: a.o.Container}, nil
 }
 
@@ -761,7 +767,7 @@ func (a *Applier) Throughput(ctx context.Context, exit string) (exitspeed.Throug
 		return exitspeed.Throughput{}, exits.ErrUnknown
 	}
 	resolvers := []netip.Addr{}
-	for _, d := range list[i].DNS {
+	for _, d := range exitDNS(list[i]) {
 		if ip, err := netip.ParseAddr(d); err == nil {
 			resolvers = append(resolvers, ip)
 		}

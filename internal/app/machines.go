@@ -2,17 +2,21 @@ package app
 
 import (
 	"context"
+	"errors"
 	"net"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/asks"
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/egress"
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/machines"
@@ -28,6 +32,45 @@ const loginAsker = "phone-login:"
 // machineSide is the machines beside this one. The service is always there; while the setting is off it opens nothing.
 type machineSide struct {
 	service *service.Service
+	// lines are what the network of the phone needs of them, phone says which address the machine of the phone has for it.
+	lines machines.Lines
+	phone egress.AddrSource
+}
+
+// serveMachines lets the phone's sidecar on another machine come to the ways out.
+func serveMachines(ctx context.Context, lines machines.Lines, srv *egress.Server) {
+	for {
+		if l, err := lines.Egress(ctx); err == nil {
+			stop := context.AfterFunc(ctx, func() { _ = l.Close() })
+			_ = srv.Serve(l)
+			stop()
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(egress.UnboundRetry):
+		}
+	}
+}
+
+// egressAt is where the phone finds its ways out: at this server, or at the machine it is on.
+type egressAt struct {
+	lines      machines.Lines
+	here, away egress.AddrSource
+}
+
+func (e egressAt) EgressAddr(ctx context.Context) (netip.Addr, error) {
+	site, err := e.lines.Site(ctx)
+	if err != nil && !errors.Is(err, machines.ErrNetworks) {
+		return netip.Addr{}, err
+	}
+	switch {
+	case site.Machine == "":
+		return e.here.EgressAddr(ctx)
+	case e.away == nil || site.Away:
+		return netip.Addr{}, wire.ErrAway
+	}
+	return e.away.EgressAddr(ctx)
 }
 
 func (a *App) machinesOn(ctx context.Context) bool {

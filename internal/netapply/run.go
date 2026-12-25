@@ -55,6 +55,7 @@ func (a *Applier) Run(ctx context.Context) {
 	defer a.stopWatch()
 	_ = a.ApplyExits(ctx)
 	a.scan(ctx)
+	changed := a.changed()
 	for {
 		select {
 		case <-ctx.Done():
@@ -67,6 +68,9 @@ func (a *Applier) Run(ctx context.Context) {
 					a.schedule(ctx)
 				}
 			}
+		case <-changed:
+			changed = a.changed()
+			a.back()
 		case <-scan.C:
 			a.scan(ctx)
 			a.retry(ctx)

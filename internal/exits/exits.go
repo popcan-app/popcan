@@ -25,8 +25,10 @@ const ReasonDenied = "exit-denied"
 const (
 	KindWireGuard = "wireguard"
 	KindOpenVPN   = "openvpn"
-	MaxExits      = 32
-	MaxReconnect  = 300 * time.Second
+	// KindMachine is another machine of the owner. It has no key, only an id.
+	KindMachine  = "machine"
+	MaxExits     = 48
+	MaxReconnect = 300 * time.Second
 )
 
 type State string
@@ -43,6 +45,8 @@ type Spec struct {
 	Kind      string
 	WireGuard routing.WireGuard
 	OpenVPN   routing.OpenVPN
+	// Machine is the id of the machine for KindMachine.
+	Machine   string
 	Login     Login
 	Reconnect time.Duration
 }
@@ -52,7 +56,7 @@ type Login struct {
 	Password string
 }
 
-func ValidKind(k string) bool { return k == KindWireGuard || k == KindOpenVPN }
+func ValidKind(k string) bool { return k == KindWireGuard || k == KindOpenVPN || k == KindMachine }
 
 type Health struct {
 	ID            string
@@ -110,6 +114,9 @@ func Check(specs []Spec) error {
 				return ErrSpec
 			}
 			keys[k] = true
+		}
+		if (s.Machine != "") != (s.Kind == KindMachine) {
+			return ErrSpec
 		}
 		seen[s.ID] = true
 	}

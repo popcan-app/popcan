@@ -39,6 +39,8 @@ type Exit struct {
 	Username  string   `json:"username,omitempty"`
 	Country   string   `json:"country" doc:"Where the exit comes out, as the owner says: two capital letters, or empty"`
 	Tags      []string `json:"tags" doc:"The owner's own words for the exit; skills name one to ask for it"`
+	Machine   string   `json:"machine,omitempty" doc:"The id of the machine, for the kind machine"`
+	Here      bool     `json:"here,omitempty" doc:"The phone is on that machine, so whatever goes out there goes out directly"`
 }
 
 type RulesView struct {
@@ -189,7 +191,11 @@ func (s *Service) exitSet(ctx context.Context) (map[string]bool, error) {
 	for _, r := range rows {
 		out[r.ID] = true
 	}
-	return out, nil
+	own, err := s.machineExits(ctx)
+	for _, e := range own {
+		out[e.ID] = true
+	}
+	return out, err
 }
 
 func (s *Service) Rules(ctx context.Context) (RulesView, error) {
@@ -326,7 +332,8 @@ func (s *Service) Exits(ctx context.Context) ([]Exit, error) {
 	for _, r := range rows {
 		out = append(out, toExit(r))
 	}
-	return out, nil
+	own, err := s.machineExits(ctx)
+	return append(out, own...), err
 }
 
 func cleanTags(in []string) (string, error) {

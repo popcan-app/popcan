@@ -126,3 +126,18 @@ func sortedPrefixes(in []netip.Prefix, limit int) []netip.Prefix {
 	}
 	return in
 }
+
+// maxOwn leaves room in MaxLAN for every private range.
+const maxOwn = 8
+
+// PublicOwn are those of a machine's own addresses that everybody on the internet reaches too, IPv4 first: the phone has no IPv6.
+func PublicOwn(list []netip.Addr) []netip.Prefix {
+	out := []netip.Prefix{}
+	for _, a := range list {
+		a = a.WithZone("").Unmap()
+		if a.IsGlobalUnicast() && !a.IsPrivate() && !sharedSpace.Contains(a) {
+			out = append(out, netip.PrefixFrom(a, a.BitLen()))
+		}
+	}
+	return sortedPrefixes(out, maxOwn)
+}

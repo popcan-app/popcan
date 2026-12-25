@@ -239,6 +239,15 @@ func (s *Service) ExitSpecs(ctx context.Context) ([]exits.Spec, error) {
 		}
 		out = append(out, sp)
 	}
+	own, err := s.machineExits(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, e := range own {
+		if !e.Here {
+			out = append(out, exits.Spec{ID: e.ID, Kind: e.Kind, Machine: e.Machine})
+		}
+	}
 	slices.SortFunc(out, func(a, b exits.Spec) int { return cmp.Compare(a.ID, b.ID) })
 	return out, nil
 }

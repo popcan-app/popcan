@@ -60,6 +60,9 @@ var (
 	joining = netip.MustParsePrefix("10.77.128.0/17")
 )
 
+// Names is where a machine that is an exit answers names, over TCP. No machine has this address: only PortPublic knows it.
+var Names = netip.MustParseAddrPort("10.77.1.53:53")
+
 var ErrMessage = errors.New("wire: not a message")
 
 // Net is one end of the tunnel. wgnet.Tun is one.

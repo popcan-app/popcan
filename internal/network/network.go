@@ -10,6 +10,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/fleet"
+	"github.com/popcan-app/popcan/internal/machines"
 	"github.com/popcan-app/popcan/internal/secrets"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/store/db"
@@ -43,6 +44,7 @@ type Service struct {
 	systemCA caTrust
 
 	sendReplay ReplaySender
+	lines      machines.Lines
 }
 
 type caTrust struct {

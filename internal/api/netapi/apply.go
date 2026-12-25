@@ -34,6 +34,7 @@ type ApplyStatus struct {
 	Features   []string  `json:"features"`
 	Warnings   []string  `json:"warnings" doc:"no-dns-steering, routed-lookups-direct, udp-blocked-for-routed, blocklist-unavailable, exit-no-dns"`
 	AppliedAt  time.Time `json:"appliedAt"`
+	Waits      string    `json:"waits,omitempty" doc:"The id of the phone's machine while it is away: what was saved takes effect when it is back"`
 }
 
 type ExitView struct {
@@ -123,6 +124,9 @@ func RegisterApply(s *api.Server, n *network.Service, a *netapply.Applier) {
 				v := ExitView{Exit: e, State: string(exits.Off), Routes: routes[e.ID]}
 				if v.Routes == nil {
 					v.Routes = []network.ExitRoute{}
+				}
+				if e.Here {
+					v.State = string(exits.Up)
 				}
 				if h, ok := health[e.ID]; ok {
 					v.State, v.RX, v.TX, v.LatencyMs, v.Error = string(h.State), h.RX, h.TX, h.Latency.Milliseconds(), h.Error

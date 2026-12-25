@@ -13,6 +13,7 @@ import (
 	"github.com/popcan-app/popcan/internal/devices/fake"
 	"github.com/popcan-app/popcan/internal/egress"
 	"github.com/popcan-app/popcan/internal/exits"
+	"github.com/popcan-app/popcan/internal/exits/machine"
 	"github.com/popcan-app/popcan/internal/exits/mux"
 	"github.com/popcan-app/popcan/internal/exits/openvpn"
 	"github.com/popcan-app/popcan/internal/exits/wireguard"
@@ -60,10 +61,15 @@ type Egress struct {
 }
 
 func (a *App) wireEgress(ctx context.Context, d EgressDeps) *Egress {
-	pool := mux.New(map[string]exits.Pool{
+	kinds := map[string]exits.Pool{
 		exits.KindWireGuard: wireguard.New(wireguard.Options{Log: a.Log}),
 		exits.KindOpenVPN:   openvpn.New(openvpn.Options{Log: a.Log}),
-	})
+	}
+	lines := a.machines.lines
+	if lines != nil {
+		kinds[exits.KindMachine] = machine.New(lines)
+	}
+	pool := mux.New(kinds)
 	a.closers = append(a.closers, pool.Close)
 	srv := egress.New(egress.Options{Pool: pool, Tokens: d.Tokens, Meter: d.Meter, Log: a.Log, Port: d.port})
 	a.closers = append(a.closers, srv.Close)
@@ -72,6 +78,10 @@ func (a *App) wireEgress(ctx context.Context, d EgressDeps) *Egress {
 		bind, advertise = a.egressAddrSource(ctx)
 	}
 	a.background(ctx, func(ctx context.Context) { srv.Run(ctx, bind, egressRebind) })
+	if lines != nil {
+		advertise = egressAt{lines: lines, here: advertise, away: a.machines.phone}
+		a.background(ctx, func(ctx context.Context) { serveMachines(ctx, lines, srv) })
+	}
 	if a.Network != nil {
 		a.Network.SetExitValidator(pool)
 		recheck := make(chan struct{}, 1)

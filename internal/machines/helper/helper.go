@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/machines/public"
 	"github.com/popcan-app/popcan/internal/machines/wire"
 )
 
@@ -52,7 +53,9 @@ type Options struct {
 	Phone devices.Provider
 	Open  Open
 	Facts func(ctx context.Context) wire.Facts
-	Log   *slog.Logger
+	// Public opens public addresses for apps of a phone elsewhere. Without one it is public.New.
+	Public *public.Way
+	Log    *slog.Logger
 }
 
 type Helper struct {
@@ -81,6 +84,9 @@ type Helper struct {
 func Load(o Options) (*Helper, error) {
 	if o.Log == nil {
 		o.Log = slog.New(slog.DiscardHandler)
+	}
+	if o.Public == nil {
+		o.Public = public.New(public.Options{})
 	}
 	h := &Helper{o: o, files: files(o.Dir), left: make(chan struct{}), moved: make(chan struct{}, 1), linger: lingers, at: func(string) {}}
 	h.listen = func(ctx context.Context, at netip.AddrPort) (net.Listener, error) {

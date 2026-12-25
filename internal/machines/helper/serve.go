@@ -57,6 +57,11 @@ func (h *Helper) serve(ctx context.Context) error {
 		_ = orders.Close()
 		return err
 	}
+	out, err := tun.Listen(netip.AddrPortFrom(line.Address, wire.PortPublic))
+	if err != nil {
+		_, _ = orders.Close(), phone.Close()
+		return err
+	}
 	ctx, stop := context.WithCancel(ctx)
 	srv := &http.Server{
 		Handler: h.Handler(), ReadHeaderTimeout: dialWait, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 8 << 10,
@@ -66,10 +71,13 @@ func (h *Helper) serve(ctx context.Context) error {
 	defer wg.Wait()
 	defer func() {
 		stop()
-		_, _ = srv.Close(), phone.Close()
+		_, _, _ = srv.Close(), phone.Close(), out.Close()
 	}()
 	wg.Go(func() { _ = srv.Serve(fromMain{orders}) })
-	wg.Go(func() { splice(ctx, fromMain{phone}, h.dialPhone) })
+	wg.Go(func() {
+		splice(ctx, fromMain{phone}, func(ctx context.Context, _ net.Conn) (net.Conn, error) { return h.dialPhone(ctx) })
+	})
+	wg.Go(func() { splice(ctx, fromMain{out}, h.o.Public.Open) })
 	wg.Go(func() { h.egress(ctx, tun) })
 	h.o.Log.Info("listening", "machine", machine)
 
@@ -220,7 +228,7 @@ func (h *Helper) egress(ctx context.Context, tun wire.Net) {
 	if !ok {
 		return
 	}
-	dial := func(ctx context.Context) (net.Conn, error) {
+	dial := func(ctx context.Context, _ net.Conn) (net.Conn, error) {
 		ctx, stop := context.WithTimeout(ctx, dialWait)
 		defer stop()
 		return tun.Dial(ctx, netip.AddrPortFrom(wire.Main, wire.PortEgress))
@@ -270,7 +278,7 @@ func (h *Helper) egress(ctx context.Context, tun wire.Net) {
 }
 
 // splice joins every connection to l with one that dial makes, until l closes.
-func splice(ctx context.Context, l net.Listener, dial func(context.Context) (net.Conn, error)) {
+func splice(ctx context.Context, l net.Listener, dial func(ctx context.Context, from net.Conn) (net.Conn, error)) {
 	var wg sync.WaitGroup
 	defer wg.Wait()
 	room := make(chan struct{}, maxSplices)
@@ -288,7 +296,7 @@ func splice(ctx context.Context, l net.Listener, dial func(context.Context) (net
 		wg.Go(func() {
 			defer func() { <-room }()
 			defer func() { _ = c.Close() }()
-			up, err := dial(ctx)
+			up, err := dial(ctx, c)
 			if err != nil {
 				return
 			}

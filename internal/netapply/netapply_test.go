@@ -180,6 +180,7 @@ type env struct {
 	sc    *fakeSidecar
 	a     *netapply.Applier
 	o     netapply.Options
+	st    *store.Store
 	now   time.Time
 }
 
@@ -218,7 +219,7 @@ func newEnv(t *testing.T, features []string, uids []deviceapi.NetUID, av devicea
 		Guard:    func(context.Context) []netip.Prefix { return []netip.Prefix{netip.MustParsePrefix("172.30.0.0/16")} },
 		Location: func(context.Context) string { return "Europe/Berlin" },
 	}
-	return &env{n: n, fleet: f, sc: sc, a: netapply.New(o), o: o, now: now}
+	return &env{n: n, fleet: f, sc: sc, a: netapply.New(o), o: o, st: st, now: now}
 }
 
 func (e *env) srv() *deviceapitest.Server { return e.fleet.dev.srv }
