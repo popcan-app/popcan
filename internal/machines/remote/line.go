@@ -198,6 +198,9 @@ func (p *Provider) call(ctx context.Context, wait time.Duration, method, path st
 	return nil
 }
 
+// errLeft is an ErrUnavailable: the machine left its Popcan and does nothing any more.
+var errLeft = fmt.Errorf("%w: %w", devices.ErrUnavailable, wire.ErrClosed)
+
 // errNonsense is an ErrUnavailable: the machine answers, and what it says cannot be.
 var errNonsense = fmt.Errorf("%w: the machine's answer makes no sense", devices.ErrUnavailable)
 
@@ -214,7 +217,9 @@ func refused(err error) error {
 	switch {
 	case errors.Is(err, context.Canceled):
 		return wire.ErrUnknown
-	case errors.Is(err, wire.ErrMessage), errors.Is(err, wire.ErrClosed), errors.Is(err, wire.ErrFull):
+	case errors.Is(err, wire.ErrClosed):
+		return errLeft
+	case errors.Is(err, wire.ErrMessage), errors.Is(err, wire.ErrFull):
 		return devices.ErrUnavailable
 	}
 	return err
@@ -272,12 +277,16 @@ func hear[T any](p *Provider, kind wire.Kind, a wire.Answer, valid func(T) bool)
 // until it was answered. An order whose end is not known, also because the caller left, is ErrUnknown. So is one that is
 // refused after it may have arrived.
 func order[T any](ctx context.Context, p *Provider, kind wire.Kind, ph wire.Phone, said func(devices.Fetched), valid func(T) bool) (T, error) {
+	return give(ctx, p, kind, p.o.Placement(), p.settings(ctx, ph), said, valid)
+}
+
+func give[T any](ctx context.Context, p *Provider, kind wire.Kind, placement int64, body any, said func(devices.Fetched), valid func(T) bool) (T, error) {
 	var none T
-	args, err := json.Marshal(p.settings(ctx, ph))
+	args, err := json.Marshal(body)
 	if err != nil {
 		return none, devices.ErrInvalid
 	}
-	o := wire.Order{Protocol: wire.Protocol, ID: ids.New(wire.OrderID), Term: p.o.Term(), Kind: kind, Placement: p.o.Placement(), Args: args}
+	o := wire.Order{Protocol: wire.Protocol, ID: ids.New(wire.OrderID), Term: p.o.Term(), Kind: kind, Placement: placement, Args: args}
 	if o.Check() != nil {
 		return none, devices.ErrInvalid
 	}

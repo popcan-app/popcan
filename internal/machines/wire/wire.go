@@ -9,7 +9,6 @@ import (
 	"net"
 	"net/netip"
 	"strings"
-	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -17,7 +16,7 @@ import (
 )
 
 // Protocol changes with every change to a message here.
-const Protocol = 2
+const Protocol = 3
 
 const (
 	MaxMachines  = 16
@@ -25,6 +24,7 @@ const (
 	MaxAnswer    = 4 << 20
 	MaxAddresses = 8
 	MTU          = 1280
+	SpeedBytes   = 64 << 20
 )
 
 // Ports in the tunnel. Every port but these is closed.
@@ -47,6 +47,8 @@ const (
 	AskPath    = "/v1/ask"
 	FactsPath  = "/v1/facts"
 	EventsPath = "/v1/events"
+	// SpeedPath sends SpeedBytes at most that mean nothing, for as long as somebody reads.
+	SpeedPath = "/v1/speed"
 )
 
 var (
@@ -125,18 +127,3 @@ func word(s string, most int) bool {
 	})
 }
 
-// Term says who is the main machine: the highest number is. Proof shows that whoever made it holds the main key.
-type Term struct {
-	Number int64  `json:"number"`
-	Proof  string `json:"proof"`
-}
-
-func (t Term) Check() error {
-	if t.Number <= 0 || !word(t.Proof, 128) {
-		return ErrMessage
-	}
-	return nil
-}
-
-// NextTerm is the term of a machine that becomes the main one.
-func NextTerm(last int64, now time.Time) int64 { return max(last+1, now.Unix()) }

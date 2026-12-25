@@ -55,7 +55,12 @@ func newSocket(ws *websocket.Conn, from netip.Addr, name string) *socket {
 
 func (s *socket) ClearSrc()           {}
 func (s *socket) SrcToString() string { return "" }
-func (s *socket) DstToString() string { return "web" }
+func (s *socket) DstToString() string {
+	if !s.from.IsValid() {
+		return string(Web)
+	}
+	return string(Web) + " " + s.from.String()
+}
 func (s *socket) DstToBytes() []byte  { return []byte(s.name) }
 func (s *socket) DstIP() netip.Addr   { return s.from }
 func (s *socket) SrcIP() netip.Addr   { return netip.Addr{} }

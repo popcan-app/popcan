@@ -224,7 +224,7 @@ func Wish(dir string, w wire.Wants) error {
 // leave stops what runs here for the main machine and with data removes it. The bond ends later, in Serve.
 func (h *Helper) leave(ctx context.Context, self *entry, data bool) error {
 	h.mu.Lock()
-	others := h.orders.running()
+	others, phone := h.orders.running(), h.placed.Phone
 	h.mu.Unlock()
 	for _, e := range others {
 		if e == self {
@@ -258,6 +258,12 @@ func (h *Helper) leave(ctx context.Context, self *entry, data bool) error {
 			}
 		}
 		if err := h.o.Phone.Delete(ctx, d.ID); err != nil && !errors.Is(err, devices.ErrNotFound) {
+			return err
+		}
+	}
+	// A deletion that was cut off leaves data without a phone, which no list has.
+	if data && phone != "" {
+		if err := h.o.Phone.Delete(ctx, phone); err != nil && !errors.Is(err, devices.ErrNotFound) {
 			return err
 		}
 	}

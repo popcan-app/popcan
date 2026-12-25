@@ -66,6 +66,7 @@ type heard struct {
 	in, out   uint64
 	handshake time.Time
 	way       Way
+	from      netip.Addr
 }
 
 func (l *line) peers() map[wire.Key]heard {
@@ -89,8 +90,11 @@ func (l *line) peers() map[wire.Key]heard {
 			key, h = wire.Key(b), heard{}
 		case "endpoint":
 			h.way = UDP
-			if v == string(Web) {
+			if from, ok := strings.CutPrefix(v, string(Web)); ok {
 				h.way = Web
+				h.from, _ = netip.ParseAddr(strings.TrimSpace(from))
+			} else if at, err := netip.ParseAddrPort(v); err == nil {
+				h.from = at.Addr().Unmap()
 			}
 		case "last_handshake_time_sec":
 			seconds, _ = strconv.ParseInt(v, 10, 64)

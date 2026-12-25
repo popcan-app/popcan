@@ -137,7 +137,21 @@ func (h *Helper) Handler() http.Handler {
 		}
 		say(w, http.StatusOK, wire.Say(h.Ask(r.Context(), q)))
 	})
-	mux.HandleFunc("GET "+wire.FactsPath, func(w http.ResponseWriter, r *http.Request) { say(w, http.StatusOK, h.o.Facts(r.Context())) })
+	mux.HandleFunc("GET "+wire.FactsPath, func(w http.ResponseWriter, r *http.Request) {
+		f := h.o.Facts(r.Context())
+		h.mu.Lock()
+		f.Term = h.bond.Joined.Term
+		h.mu.Unlock()
+		say(w, http.StatusOK, f)
+	})
+	mux.HandleFunc("GET "+wire.SpeedPath, func(w http.ResponseWriter, r *http.Request) {
+		b := make([]byte, 64<<10)
+		for n := 0; n < wire.SpeedBytes && r.Context().Err() == nil; n += len(b) {
+			if _, err := w.Write(b); err != nil {
+				return
+			}
+		}
+	})
 	mux.HandleFunc("GET "+wire.EventsPath, h.events)
 	return mux
 }

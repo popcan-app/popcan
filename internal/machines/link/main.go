@@ -419,6 +419,9 @@ func (m *Main) State(machine string) (State, bool) {
 	return State{}, false
 }
 
+// From is the address a key was heard from, or none.
+func (m *Main) From(k wire.Key) netip.Addr { return m.line.peers()[k].from }
+
 // Close ends the tunnel with every connection and listener in it.
 func (m *Main) Close() error {
 	m.mu.Lock()
