@@ -352,6 +352,20 @@ func (q *Queries) PutMCPServiceCheck(ctx context.Context, arg PutMCPServiceCheck
 	return err
 }
 
+const returnListCall = `-- name: ReturnListCall :exec
+UPDATE list_calls SET calls = calls - 1 WHERE list = ? AND day = ? AND calls > 0
+`
+
+type ReturnListCallParams struct {
+	List string
+	Day  int64
+}
+
+func (q *Queries) ReturnListCall(ctx context.Context, arg ReturnListCallParams) error {
+	_, err := q.db.ExecContext(ctx, returnListCall, arg.List, arg.Day)
+	return err
+}
+
 const startListDay = `-- name: StartListDay :exec
 INSERT INTO list_calls (list, day, calls) VALUES (?, ?, 0) ON CONFLICT (list, day) DO NOTHING
 `

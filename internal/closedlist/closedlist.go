@@ -150,9 +150,15 @@ func (d Counted) Take(ctx context.Context, list string, day int64, max int) (boo
 	return n == 1, err
 }
 
-// Days counts the calls of a list on a day (UTC, in days since 1970). Take counts one and answers false when max is reached.
+func (d Counted) Return(ctx context.Context, list string, day int64) error {
+	return d.Q.ReturnListCall(ctx, db.ReturnListCallParams{List: list, Day: day})
+}
+
+// Days counts the calls of a list on a day (UTC, in days since 1970). Take counts one and answers false when max is reached;
+// Return takes back one that did not start.
 type Days interface {
 	Take(ctx context.Context, list string, day int64, max int) (bool, error)
+	Return(ctx context.Context, list string, day int64) error
 }
 
 type Deps struct {
@@ -222,7 +228,7 @@ func (s *Service) Call(ctx context.Context, c Caller, name string, args json.Raw
 	if t.Function != "" {
 		return s.function(ctx, c, t, args)
 	}
-	if err := s.count(ctx, c); err != nil {
+	if err := s.count(ctx, c, Today(s.d.Now())); err != nil {
 		return Answer{}, err
 	}
 	res, err := s.d.Ready.CallReady(ctx, toolbox.Caller{Kind: c.Kind, ID: c.ID, Label: c.Label, Fixed: t.Fixed, List: c.List}, t.Ready, args)
@@ -236,8 +242,8 @@ func (s *Service) Call(ctx context.Context, c Caller, name string, args json.Raw
 	return Answer{Status: runs.StatusDone, Result: out}, nil
 }
 
-func (s *Service) count(ctx context.Context, c Caller) error {
-	ok, err := s.d.Days.Take(ctx, c.List, Today(s.d.Now()), c.Limits.PerDay)
+func (s *Service) count(ctx context.Context, c Caller, day int64) error {
+	ok, err := s.d.Days.Take(ctx, c.List, day, c.Limits.PerDay)
 	if err != nil {
 		return ErrStorage
 	}
@@ -288,10 +294,14 @@ func (s *Service) function(ctx context.Context, c Caller, t Tool, args json.RawM
 	if !t.Fits(g) {
 		return Answer{}, ErrOwner
 	}
-	if err := s.count(ctx, c); err != nil {
+	day := Today(s.d.Now())
+	if err := s.count(ctx, c, day); err != nil {
 		return Answer{}, err
 	}
 	r, err := s.d.Runs.Submit(ctx, runs.Request{Ref: t.Function, Params: args, Caller: sc, CallerLabel: c.Label, ForTask: c.List})
+	if err != nil {
+		_ = s.d.Days.Return(context.WithoutCancel(ctx), c.List, day)
+	}
 	if errors.Is(err, runs.ErrQueueFull) {
 		return Answer{}, ErrBusy
 	}

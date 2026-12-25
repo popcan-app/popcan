@@ -202,6 +202,25 @@ func TestLimitsHoldForAllCallersOfAList(t *testing.T) {
 	}
 }
 
+func TestACallThatFoundTheQueueFullDoesNotCountForTheDay(t *testing.T) {
+	t.Parallel()
+	s, w, c := open(t)
+	c.Limits = Limits{PerMinute: 100, PerDay: 2}
+	args := json.RawMessage(`{"q":"x"}`)
+	w.full = true
+	for range 5 {
+		if _, err := s.Call(t.Context(), c, "search", args); !errors.Is(err, ErrBusy) {
+			t.Fatal(err)
+		}
+	}
+	w.full = false
+	for i, want := range []error{nil, nil, ErrDayFull} {
+		if _, err := s.Call(t.Context(), c, "search", args); !errors.Is(err, want) {
+			t.Fatalf("call %d: %v", i, err)
+		}
+	}
+}
+
 func TestARunIsItsCallersAlone(t *testing.T) {
 	t.Parallel()
 	s, w, c := open(t)

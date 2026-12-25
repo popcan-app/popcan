@@ -44,6 +44,9 @@ INSERT INTO list_calls (list, day, calls) VALUES (?, ?, 0) ON CONFLICT (list, da
 -- name: TakeListCall :execrows
 UPDATE list_calls SET calls = calls + 1 WHERE list = ? AND day = ? AND calls < sqlc.arg(most);
 
+-- name: ReturnListCall :exec
+UPDATE list_calls SET calls = calls - 1 WHERE list = ? AND day = ? AND calls > 0;
+
 -- name: ListCallsOn :one
 SELECT CAST(COALESCE(SUM(calls), 0) AS INTEGER) FROM list_calls WHERE list = ? AND day = ?;
 
