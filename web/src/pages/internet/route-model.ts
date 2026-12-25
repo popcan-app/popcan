@@ -10,10 +10,10 @@ export const MAX_NOTE = 200
 export type ConditionKind = Condition["kind"]
 export const CONDITION_KINDS: readonly ConditionKind[] = ["app", "domain", "net", "time"]
 
-export type View = "dns" | "vpn" | "route"
+export type View = "route" | "vpn" | "dns"
 
 export function viewOf(value: string | null): View {
-  return value === "vpn" || value === "route" ? value : "dns"
+  return value === "vpn" || value === "dns" ? value : "route"
 }
 
 export interface DeepLink {
@@ -30,7 +30,7 @@ export function deepLink(query: URLSearchParams): DeepLink {
 
 export function viewPath(view: View, keep?: URLSearchParams): string {
   const q = new URLSearchParams()
-  if (view !== "dns") q.set("view", view)
+  if (view !== "route") q.set("view", view)
   if (view === "route" && keep) {
     const app = keep.get("app")
     if (app) q.set("app", app)
@@ -40,7 +40,7 @@ export function viewPath(view: View, keep?: URLSearchParams): string {
 }
 
 export function routingLink(pkg: string): string {
-  const q = new URLSearchParams({ view: "route", app: pkg })
+  const q = new URLSearchParams({ app: pkg })
   return `/internet?${q.toString()}`
 }
 

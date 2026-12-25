@@ -3352,7 +3352,7 @@ const messages: Messages = {
   "internet.routing.when.time": "Time",
   "internet.tabs.dns": "Blocking",
   "internet.tabs.label": "Internet view",
-  "internet.tabs.routing": "Routing",
+  "internet.tabs.rules": "Rules",
   "internet.tabs.vpn": "VPN",
   "internet.vpn.add.openvpn.description": "Import an .ovpn file",
   "internet.vpn.add.openvpn.title": "OpenVPN profile",

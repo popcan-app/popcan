@@ -45,7 +45,7 @@ const dialog = () => document.querySelector('[role="dialog"]')
 test("on a narrow screen a rule is moved and deleted in what its row opens", async () => {
   setNarrow(true)
   const sent = internet()
-  app = await openPage("/internet?view=route", Network)
+  app = await openPage("/internet", Network)
   await click(await until(() => holding("two.example"), "the rule"))
   await click(await until(() => dialog() && named(words.moveUp(2), "button", dialog()!), "Move up"))
   await click(named(t("common.action.save"), "button", dialog()!)!)
@@ -65,13 +65,27 @@ test("on a narrow screen a rule is moved and deleted in what its row opens", asy
 test("on a narrow screen a rule is switched in its row, and the test of an address opens below", async () => {
   setNarrow(true)
   const sent = internet()
-  app = await openPage("/internet?view=route", Network)
+  app = await openPage("/internet", Network)
   await click(await until(() => named(words.enabled(1), "[role=switch]"), "the switch"))
   const put = await until(() => sent.find((s) => s.method === "PUT"), "the change")
   expect((put.body as typeof rules).rules.map((r) => r.enabled)).toEqual([false, true])
   await click(holding(t("internetp.route.testTitle"))!)
   await until(() => dialog()?.querySelector("input"), "the test")
 })
+
+for (const narrow of [false, true])
+  test(`Internet opens on Rules, and Blocking has an address of its own (${narrow ? "phone" : "desk"})`, async () => {
+    setNarrow(narrow)
+    internet()
+    app = await openPage("/internet", Network)
+    const tabs = await until(() => named(t("internet.tabs.label"), "[role=radiogroup]"), "the tabs")
+    const all = [...tabs.querySelectorAll('[role="radio"]')]
+    expect(all.map((tab) => tab.textContent)).toEqual(["Rules", "VPN", "Blocking"])
+    expect(all.map((tab) => tab.getAttribute("aria-checked"))).toEqual(["true", "false", "false"])
+    await until(() => document.body.textContent?.includes("two.example"), "the rules")
+    await click(all[2]!)
+    expect(location.pathname + location.search).toBe("/internet?view=dns")
+  })
 
 const dns = {
   all: false,

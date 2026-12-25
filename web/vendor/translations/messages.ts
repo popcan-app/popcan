@@ -3367,7 +3367,7 @@ export type MessageKey =
   | "internet.routing.when.time"
   | "internet.tabs.dns"
   | "internet.tabs.label"
-  | "internet.tabs.routing"
+  | "internet.tabs.rules"
   | "internet.tabs.vpn"
   | "internet.vpn.add.openvpn.description"
   | "internet.vpn.add.openvpn.title"

@@ -44,27 +44,27 @@ describe("links", () => {
       view: "route",
       app: "com.example.tv",
     })
-    expect(deepLink(new URLSearchParams("view=evil")).view).toBe("dns")
+    expect(deepLink(new URLSearchParams("view=evil")).view).toBe("route")
     expect(deepLink(new URLSearchParams(`app=${"a".repeat(1000)}`)).app).toHaveLength(255)
-    expect(viewOf(null)).toBe("dns")
+    expect(viewOf(null)).toBe("route")
     expect(viewOf("vpn")).toBe("vpn")
   })
 
   test("the Apps page's Routing button opens the route test for the app", () => {
     const link = routingLink("com.example.tv@10")
-    expect(link).toBe("/internet?view=route&app=com.example.tv%4010")
+    expect(link).toBe("/internet?app=com.example.tv%4010")
     expect(deepLink(new URLSearchParams(link.split("?")[1]))).toEqual({
       view: "route",
       app: "com.example.tv@10",
     })
   })
 
-  test("switching views keeps the route test's prefill only on Routing", () => {
+  test("switching views keeps the route test's prefill only on Rules", () => {
     const q = new URLSearchParams("view=route&app=com.example.tv")
-    expect(viewPath("dns", q)).toBe("/internet")
+    expect(viewPath("dns", q)).toBe("/internet?view=dns")
     expect(viewPath("vpn", q)).toBe("/internet?view=vpn")
-    expect(viewPath("route", q)).toBe("/internet?view=route&app=com.example.tv")
-    expect(viewPath("route")).toBe("/internet?view=route")
+    expect(viewPath("route", q)).toBe("/internet?app=com.example.tv")
+    expect(viewPath("route")).toBe("/internet")
   })
 })
 

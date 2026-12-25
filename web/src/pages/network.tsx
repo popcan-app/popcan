@@ -106,9 +106,9 @@ export default function Page({ match }: RouteProps) {
     value: view,
     onChange: (v: string) => navigate(viewPath(viewOf(v), match.query)),
     items: [
-      { id: "dns", label: t("internet.tabs.dns") },
+      { id: "route", label: t("internet.tabs.rules") },
       { id: "vpn", label: t("internet.tabs.vpn") },
-      { id: "route", label: t("internet.tabs.routing") },
+      { id: "dns", label: t("internet.tabs.dns") },
     ],
   }
   const status =

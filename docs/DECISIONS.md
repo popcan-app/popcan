@@ -4018,7 +4018,8 @@ These details were decided by the agent and may be revisited.
 
 These details were decided by the agent and may be revisited.
 
-- **Blocking has three parts**: how much was stopped today, what is blocked, and the name service. The lookups, the sites that are always allowed and the sites asked for most each open from a row. The name service is one row; its service, its own servers and the way it is asked are saved together, so that a half-written server never counts. A site allowed from the lookups stays in their list and says so. Internet still opens on Blocking.
+- **Blocking has three parts**: how much was stopped today, what is blocked, and the name service. The lookups, the sites that are always allowed and the sites asked for most each open from a row. The name service is one row; its service, its own servers and the way it is asked are saved together, so that a half-written server never counts. A site allowed from the lookups stays in their list and says so.
+- **Internet opens on Rules**, and its tabs stand as drawn: Rules, VPN, Blocking. Blocking has the address `/internet?view=dns`.
 - **A question about the app on the screen stands whole beside the phone in a wide window**, with its fields and its reasons. Where there is no room beside it, it lies over the picture in its short form.
 - **On a narrow screen the row over the phone names the screen, its app and its state** and opens the list of screens. It says so when another screen needs the owner.
 - **The page of a notification asks the server about the phone itself**, every 15 seconds and every 2 while it starts. A failed start is said there with its reason and a way to try again; a phone that is on but does not answer is said as that. Before, the page said that the phone was starting until somebody left it.
