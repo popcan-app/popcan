@@ -39,7 +39,7 @@ func check(t *testing.T, page string) string {
 
 func TestTheExamplesHaveNoTypeErrors(t *testing.T) {
 	t.Parallel()
-	for name, page := range map[string]string{"booking": publicpage.Booking, "poll": publicpage.Poll} {
+	for name, page := range map[string]string{"booking": publicpage.Booking, "poll": publicpage.Poll, "contact": publicpage.Contact, "questions": publicpage.Questions} {
 		if out := check(t, page); out != "" {
 			t.Errorf("%s: %s", name, out)
 		}
@@ -66,19 +66,26 @@ export const list = server({ input: s.object({}), output: s.array(s.object({ id:
 		"rows of a database": `export const list = server({ input: s.object({}), output: s.array(s.object({ id: s.nullable(s.string()) })) }, () => db.tables.votes.find().map((v) => ({ id: v.id ?? null })))`,
 		"words in a list":    `export const list = server({ input: s.object({}), output: s.array(s.enum(["a", "b"])) }, async () => ["a", "b", "a"])`,
 		"anything":           `export const list = server({ input: s.any(), output: s.any() }, (x) => ({ x }))`,
-		"no input":           `export const n = server({ input: s.object({}), output: s.integer() }, () => 1); void n({})`,
+		"a model's answer": `import { ai, type CallError } from "popcan/public"
+export const n = server({ input: s.object({}), output: s.integer(), needs: ["ai"] }, () => ai.extract({ input: "x", schema: s.object({ n: s.integer() }) }).n)
+export const why = async () => { try { await n({}) } catch (e) { return (e as CallError).code === "often" } }`,
+		"no input": `export const n = server({ input: s.object({}), output: s.integer() }, () => 1); void n({})`,
 	} {
 		if out := check(t, head+body); out != "" {
 			t.Errorf("%s: %s", name, out)
 		}
 	}
 	for name, line := range map[string]string{
-		"a missing field":    `void ask({ more: 1 })`,
-		"a wrong field":      `void ask({ id: 1 })`,
-		"an unknown field":   `void ask({ id: "x", other: 1 })`,
-		"a wrong answer":     `void server({ input: s.object({}), output: s.array(s.integer()) }, () => ["x"])`,
-		"no form of answers": `void server({ input: s.object({}) }, () => 1)`,
-		"a wrong use":        `void ask({ id: "x" }).then((r) => r.kind === "c")`,
+		"a missing field":           `void ask({ more: 1 })`,
+		"a wrong field":             `void ask({ id: 1 })`,
+		"an unknown field":          `void ask({ id: "x", other: 1 })`,
+		"a wrong answer":            `void server({ input: s.object({}), output: s.array(s.integer()) }, () => ["x"])`,
+		"no form of answers":        `void server({ input: s.object({}) }, () => 1)`,
+		"a wrong answer of a model": `import { ai } from "popcan/public"; ai.extract({ input: "x", schema: s.object({ n: s.integer() }) }).n.trim()`,
+		"reading mail":              `import { mail } from "popcan/public"; mail.search()`,
+		"drawing":                   `import { ai } from "popcan/public"; ai.image({ prompt: "x" })`,
+		"an unknown code":           `void ask({ id: "x" }).catch((e: import("popcan/public").CallError) => e.code === "SECRET")`,
+		"a wrong use":               `void ask({ id: "x" }).then((r) => r.kind === "c")`,
 	} {
 		if out := check(t, head+line); !strings.Contains(out, "index.tsx(7,") {
 			t.Errorf("%s is no error on its line: %q", name, out)

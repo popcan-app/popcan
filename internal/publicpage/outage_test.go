@@ -24,7 +24,7 @@ type fake struct {
 
 func (f *fake) Tree(context.Context, npmget.Pins) (npmget.Tree, error) { return npmget.Tree{}, nil }
 
-func (f *fake) BuildPage(context.Context, string, map[string][]byte) (runner.Page, error) {
+func (f *fake) BuildPage(context.Context, string, map[string]string, map[string][]byte) (runner.Page, error) {
 	f.builds++
 	return runner.Page{Meta: json.RawMessage(`{"title":"A page"}`), Browser: "b", Server: "s"}, f.build
 }

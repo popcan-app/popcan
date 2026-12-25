@@ -40,6 +40,9 @@ type installed struct {
 	t    *testing.T
 	down atomic.Bool
 	pins npmget.Pins
+	// packages are the scripts of packages beside React's.
+	packages map[string]string
+	refuse   error
 }
 
 func (i *installed) Tree(_ context.Context, pins npmget.Pins) (npmget.Tree, error) {
@@ -47,7 +50,17 @@ func (i *installed) Tree(_ context.Context, pins npmget.Pins) (npmget.Tree, erro
 		return npmget.Tree{}, scripthost.ErrUnavailable
 	}
 	i.pins = pins
+	if i.refuse != nil && len(pins) > 2 {
+		return npmget.Tree{}, i.refuse
+	}
 	out := npmget.Tree{Files: map[string][]byte{}, Licences: map[string]string{}}
+	for name, code := range i.packages {
+		if pins[name] != "" {
+			out.Licences[name+"@"+pins[name]] = licence
+			out.Files["node_modules/"+name+"/package.json"] = []byte(`{"name":"` + name + `","main":"server.js"}`)
+			out.Files["node_modules/"+name+"/server.js"] = []byte(code)
+		}
+	}
 	root := modules(i.t)
 	for _, name := range []string{"react", "react-dom", "scheduler"} {
 		out.Licences[name+"@1.0.0"] = licence
@@ -73,14 +86,14 @@ type counting struct {
 	bytes  atomic.Int64
 }
 
-func (c *counting) BuildPage(ctx context.Context, source string, files map[string][]byte) (runner.Page, error) {
+func (c *counting) BuildPage(ctx context.Context, source string, packages map[string]string, files map[string][]byte) (runner.Page, error) {
 	c.builds.Add(1)
 	n := 0
 	for _, b := range files {
 		n += len(b)
 	}
 	c.bytes.Store(int64(n))
-	return c.Builder.BuildPage(ctx, source, files)
+	return c.Builder.BuildPage(ctx, source, packages, files)
 }
 
 type env struct {
@@ -212,7 +225,7 @@ func TestAPageThatFailsItsCheckDoesNotLand(t *testing.T) {
 		"an unknown need":                  {change(`needs: ["db"]`, `needs: ["calendar.events"]`), "", "calendar.events"},
 		"a need no stranger has":           {change(`needs: ["db"]`, `needs: ["codes"]`), "", "no page for visitors may have"},
 		"a title too long":                 {change("Which day?", strings.Repeat("x", 121)), "", "meta.title"},
-		"a package":                        {"import x from \"lodash\"\n" + publicpage.Poll, "import x", "may import react"},
+		"a package":                        {"import x from \"lodash\"\n" + publicpage.Poll, "import x", "a page may import react"},
 	} {
 		at := 1
 		if c.at != "" {

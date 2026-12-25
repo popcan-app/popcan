@@ -27,7 +27,7 @@ func TestTheRealReactBuildsAPage(t *testing.T) {
 		Q: st.Q, Builder: builder, Packages: npmget.New(npmget.Options{Dir: t.TempDir(), Q: st.Q}),
 		Skills: skills.New(skills.MemoryRepo(time.Now), st.Q, engine, skills.Deps{}, time.Now),
 	})
-	if err := pages.Keep(t.Context(), map[string]string{"poll": publicpage.Poll}); err != nil {
+	if err := pages.Keep(t.Context(), map[string]string{"poll": publicpage.Poll, "countdown": publicpage.Countdown}); err != nil {
 		t.Fatal(err)
 	}
 	p, err := pages.Get(t.Context(), "poll")
@@ -37,5 +37,9 @@ func TestTheRealReactBuildsAPage(t *testing.T) {
 	head, _, _ := strings.Cut(p.Browser, "*/")
 	if !strings.Contains(head, "react-dom@"+publicpage.React) || !strings.Contains(head, "Permission is hereby granted") {
 		t.Fatalf("notice %q", head)
+	}
+	p, err = pages.Get(t.Context(), "countdown")
+	if err != nil || !strings.Contains(p.Browser, "canvas-confetti@1.9.3") || len(p.Browser) > 400<<10 {
+		t.Fatalf("%d bytes, %v", len(p.Browser), err)
 	}
 }

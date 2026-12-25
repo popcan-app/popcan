@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 
 	"github.com/popcan-app/popcan/internal/scripthost"
@@ -31,41 +32,48 @@ type Page struct {
 	Meta      json.RawMessage            `json:"meta"`
 	Functions []string                   `json:"functions"`
 	Bookings  map[string]json.RawMessage `json:"bookings"`
+	// Packages are the npm packages the page pins. Without exactly these no page is built, and Browser is empty.
+	Packages map[string]string `json:"packages"`
 	// Shared names values that both halves hold, so visitors can read something the server uses.
 	Shared []string `json:"shared"`
 }
 
 type pageRequest struct {
-	Version int               `json:"version"`
-	Op      string            `json:"op"`
-	Source  string            `json:"source"`
-	Files   map[string]string `json:"files"`
+	Version  int               `json:"version"`
+	Op       string            `json:"op"`
+	Source   string            `json:"source"`
+	Packages map[string]string `json:"packages,omitempty"`
+	Files    map[string]string `json:"files"`
 }
 
 // BuildPage has the supervisor split a page and bundle its browser half with the files of React
-// (node_modules/<name>/…). Nothing of the page runs there.
-func (h *Host) BuildPage(ctx context.Context, source string, files map[string][]byte) (Page, error) {
+// and of packages (node_modules/<name>/…). Nothing of the page or of a package runs there. When the page pins other
+// packages, the answer has no Browser and names them.
+func (h *Host) BuildPage(ctx context.Context, source string, packages map[string]string, files map[string][]byte) (Page, error) {
 	if len(source) > MaxPageSource {
 		return Page{}, fmt.Errorf("%w: the page is larger than 512 KiB", scripthost.ErrTooLarge)
 	}
-	ans, err := h.bundleSession(ctx, pageRequest{Version: bundleVersion, Op: "page", Source: source, Files: encoded(files)})
+	ans, err := h.bundleSession(ctx, pageRequest{Version: bundleVersion, Op: "page", Source: source, Packages: packages, Files: encoded(files)})
 	if err != nil {
 		return Page{}, err
 	}
-	return pageOf(ans)
+	return pageOf(ans, packages)
 }
 
-func pageOf(ans bundleAnswer) (Page, error) {
+func pageOf(ans bundleAnswer, sent map[string]string) (Page, error) {
 	switch {
 	case ans.Kind != kindDone:
 		return Page{}, scripthost.ErrPanic
 	case ans.Err != nil:
 		return Page{}, refusedBundle(ans.Err, ErrPage)
-	case ans.Value == nil || ans.Value.Browser == "" || ans.Value.Server == "":
+	case ans.Value == nil || ans.Value.Server == "" || (ans.Value.Browser == "") != !maps.Equal(ans.Value.Packages, sent):
 		return Page{}, scripthost.ErrPanic
 	}
 	p := ans.Value.Page
 	size := len(p.Meta)
+	for name, version := range p.Packages {
+		size += len(name) + len(version)
+	}
 	for name, options := range p.Bookings {
 		if !pageName.MatchString(name) {
 			return Page{}, scripthost.ErrPanic

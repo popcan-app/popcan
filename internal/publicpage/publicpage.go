@@ -14,6 +14,26 @@ var Declarations string
 //go:embed booking.tsx
 var Booking string
 
+// Guide tells agents how to write a page.
+//
+//go:embed guide.md
+var Guide string
+
+// Contact sends mail and a notice and says why a call failed.
+//
+//go:embed contact.tsx
+var Contact string
+
+// Questions asks a model and keeps a small value.
+//
+//go:embed questions.tsx
+var Questions string
+
+// Countdown is a page with an npm package.
+//
+//go:embed countdown.tsx
+var Countdown string
+
 // Poll is a page with a database of its own.
 //
 //go:embed poll.tsx

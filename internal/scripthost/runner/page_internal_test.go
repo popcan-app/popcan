@@ -17,6 +17,10 @@ func TestWhatAPageSessionAnswersIsChecked(t *testing.T) {
 		want   error
 	}{
 		"a page":               {`{"kind":"done","value":{` + good + `,"functions":["ask","$b_2"],"bookings":{"calls":{}},"shared":["LIMIT"]}}`, nil},
+		"packages to fetch":    {`{"kind":"done","value":{"browser":"","server":"s","packages":{"a":"1.0.0"}}}`, nil},
+		"another tree":         {`{"kind":"done","value":{` + good + `,"packages":{"a":"1.0.0"}}}`, scripthost.ErrPanic},
+		"no page at all":       {`{"kind":"done","value":{"browser":"","server":"s"}}`, scripthost.ErrPanic},
+		"too many packages":    {`{"kind":"done","value":{"server":"s","packages":{"a":"` + strings.Repeat("1", maxPageMeta+1) + `"}}}`, scripthost.ErrTooLarge},
 		"no answer":            {`{"kind":"done"}`, scripthost.ErrPanic},
 		"another kind":         {`{"kind":"log","value":{` + good + `}}`, scripthost.ErrPanic},
 		"packages for a page":  {`{"kind":"done","value":{"code":"x"}}`, scripthost.ErrPanic},
@@ -33,7 +37,7 @@ func TestWhatAPageSessionAnswersIsChecked(t *testing.T) {
 		if err := json.Unmarshal([]byte(c.answer), &ans); err != nil {
 			t.Fatal(name, err)
 		}
-		if _, err := pageOf(ans); !errors.Is(err, c.want) {
+		if _, err := pageOf(ans, map[string]string{}); !errors.Is(err, c.want) {
 			t.Errorf("%s: got %v", name, err)
 		}
 	}
@@ -47,7 +51,7 @@ func FuzzPageAnswer(f *testing.F) {
 		if json.Unmarshal(data, &ans) != nil {
 			return
 		}
-		p, err := pageOf(ans)
+		p, err := pageOf(ans, nil)
 		if err != nil {
 			return
 		}

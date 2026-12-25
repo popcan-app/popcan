@@ -37,10 +37,19 @@ declare module "popcan/public" {
     /** What a visitor gets. */
     output: O
     needs?: string[]
+    /** Whether it changes what the server keeps. A function that sends counts as one by itself. */
     mutates?: boolean
   }
+  /** What a call from the component rejects with. */
+  export interface CallError extends Error {
+    /**
+     * input: the server refused the input. often: too many calls this minute. day: the page's calls of today are used up.
+     * later: the server is busy or out of reach. failed: the function failed, or it does not run here, as in the preview.
+     */
+    readonly code: "input" | "often" | "day" | "later" | "failed"
+  }
   /**
-   * The only thing a visitor can call. It stays on the server with everything it uses; the component calls it by its name.
+   * The only thing a visitor can call. A call that fails rejects with a CallError. It stays on the server with everything it uses; the component calls it by its name.
    * Export it where you declare it: export const ask = server({ ... }, (input) => ...).
    */
   export function server<I extends Schema<unknown>, O extends Schema<unknown>, V extends string | number | boolean>(
@@ -80,4 +89,26 @@ declare module "popcan/public" {
   }
 
   export const defineDatabase: typeof import("popcan").defineDatabase
+
+  type SDK = typeof import("popcan")
+  /** Needs "ai". Strangers write what the model reads: never let an answer decide what is sent or changed. Images are base64. */
+  export const ai: Pick<SDK["ai"], "text" | "vision" | "transcribe" | "speak" | "embed"> & {
+    extract<T>(q: {
+      input?: string
+      schema: Schema<T>
+      instructions?: string
+      image?: string
+      images?: string[]
+      role?: "fast" | "agent" | "vision"
+      maxTokens?: number
+    }): T
+  }
+  /** Small values of this page. Needs "kv". */
+  export const kv: SDK["kv"]
+  /** Needs "mail.send". Over the page's limit the call fails and nobody is asked. */
+  export const mail: Pick<SDK["mail"], "send">
+  /** Needs "sms.send", with the same limit apart. */
+  export const sms: Pick<SDK["sms"], "send">
+  /** A notice for the owner. Needs "notify". */
+  export const notify: SDK["notify"]
 }

@@ -38,10 +38,10 @@ const (
 
 // Builder splits a page and builds its browser half (runner.Host).
 type Builder interface {
-	BuildPage(ctx context.Context, source string, files map[string][]byte) (runner.Page, error)
+	BuildPage(ctx context.Context, source string, packages map[string]string, files map[string][]byte) (runner.Page, error)
 }
 
-// Packages gives the files of React (npmget.Service).
+// Packages gives the files of React and of what a page pins (npmget.Service).
 type Packages interface {
 	Tree(ctx context.Context, pins npmget.Pins) (npmget.Tree, error)
 }
@@ -118,7 +118,11 @@ func version(source string) string {
 
 // Files are what agents read to write a page, by their paths in .popcan/.
 func (s *Service) Files() map[string]string {
-	return map[string]string{"public.d.ts": Declarations, "examples/public/poll/index.tsx": Poll, "examples/public/booking/index.tsx": Booking}
+	out := map[string]string{"public.d.ts": Declarations, "public.md": Guide}
+	for name, src := range map[string]string{"booking": Booking, "contact": Contact, "countdown": Countdown, "poll": Poll, "questions": Questions} {
+		out["examples/public/"+name+"/index.tsx"] = src
+	}
+	return out
 }
 
 func (s *Service) Check(ctx context.Context, name, source string) (skills.ProgramReport, []scripthost.Problem, error) {
@@ -249,7 +253,17 @@ func (s *Service) make(ctx context.Context, source string) (b built, whole bool,
 	if err != nil {
 		return built{}, false, err
 	}
-	halves, err := s.o.Builder.BuildPage(ctx, source, r.files)
+	halves, err := s.o.Builder.BuildPage(ctx, source, nil, r.files)
+	if err == nil && halves.Browser == "" {
+		r, err = s.withPackages(ctx, halves.Packages)
+		if errors.Is(err, errPackages) {
+			b.problems = []scripthost.Problem{problem(scripthost.SeverityError, err.Error())}
+			return b, false, nil
+		}
+		if err == nil {
+			halves, err = s.o.Builder.BuildPage(ctx, source, halves.Packages, r.files)
+		}
+	}
 	switch {
 	case errors.Is(err, runner.ErrPage):
 		b.problems = []scripthost.Problem{refused(err)}
@@ -274,7 +288,7 @@ func (s *Service) make(ctx context.Context, source string) (b built, whole bool,
 	b.problems = append(b.problems, bookingProblems(halves.Bookings, fns)...)
 	whole = !lost(err)
 	if s.o.Types != nil {
-		types, err := s.o.Types.CheckPage(ctx, source, Declarations)
+		types, err := s.o.Types.CheckPage(ctx, source, Declarations+untyped(halves.Packages))
 		if err != nil {
 			whole = false
 			types = []scripthost.Problem{problem(scripthost.SeverityWarning, "The type check did not run: "+err.Error())}
@@ -366,20 +380,63 @@ func (s *Service) reactFiles(ctx context.Context) (*react, error) {
 		}
 		return nil, fmt.Errorf("%w: React: %w", scripthost.ErrUnavailable, err)
 	}
-	r = &react{files: map[string][]byte{}, notice: notice(t.Licences)}
-	for p, b := range t.Files {
-		if !unused.MatchString(p) {
-			r.files[p] = b
-		}
-	}
+	r = treeOf(t)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.react = r
 	return r, nil
 }
 
+func treeOf(t npmget.Tree) *react {
+	r := &react{files: map[string][]byte{}, notice: notice(t.Licences)}
+	for p, b := range t.Files {
+		if !unused.MatchString(p) {
+			r.files[p] = b
+		}
+	}
+	return r
+}
+
 // unused are the parts of React no page is built from; without them a build is asked for with a tenth of the bytes.
-var unused = regexp.MustCompile(`\.development\.|server|static\.|profiling|test-utils|unstable_mock|\.native\.`)
+var unused = regexp.MustCompile(`^node_modules/(react|react-dom|scheduler)/.*(\.development\.|server|static\.|profiling|test-utils|unstable_mock|\.native\.)`)
+
+// errPackages says what is wrong with the packages a page pins.
+var errPackages = errors.New("meta.packages")
+
+// withPackages gives the files of React and of the packages a page pins, resolved together and vetted as those of widgets.
+func (s *Service) withPackages(ctx context.Context, packages map[string]string) (*react, error) {
+	raw, err := json.Marshal(map[string]any{"dependencies": packages})
+	if err != nil {
+		return nil, err
+	}
+	pins, err := npmget.ParsePins(raw)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %s", errPackages, strings.TrimPrefix(err.Error(), npmget.ErrManifest.Error()+": "))
+	}
+	for _, name := range []string{"react", "react-dom"} {
+		if _, own := pins[name]; own {
+			return nil, fmt.Errorf("%w: %s comes with every page", errPackages, name)
+		}
+		pins[name] = React
+	}
+	t, err := s.o.Packages.Tree(ctx, pins)
+	switch {
+	case err == nil:
+		return treeOf(t), nil
+	case errors.Is(err, scripthost.ErrUnavailable) || ctx.Err() != nil:
+		return nil, unavailable(err)
+	}
+	return nil, fmt.Errorf("%w: %s", errPackages, strings.TrimPrefix(strings.TrimPrefix(err.Error(), "npmget: "), "refused: "))
+}
+
+// untyped declares the packages of a page as modules of any type, as in widgets: their own types are not read.
+func untyped(packages map[string]string) string {
+	var b strings.Builder
+	for _, name := range slices.Sorted(maps.Keys(packages)) {
+		fmt.Fprintf(&b, "declare module %q;\n", name)
+	}
+	return b.String()
+}
 
 // notice is the comment a page's script starts with: the licences of the packages in it ask for their text in every copy.
 func notice(licences map[string]string) string {

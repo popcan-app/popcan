@@ -3100,6 +3100,23 @@ Decided by the agent; the maintainer may revisit.
 - **The job on Alpine runs every night**, with the images as they are, and before a release. It never runs on a push to `main`. Nothing else of its workflow runs at night.
 - **Passwords are cheap to hash in tests** that import `internal/auth/authtest`. The cost is in a package only `internal/auth` can import, there is no setting for it, and tests check the full cost and that no program contains `authtest`.
 
+## 300. Pages for visitors get more on the server, words for a failed call and npm packages (2026-12-25, amends 283, 290, 294)
+
+Decided by the agent on the maintainer's approved plan; the maintainer may revisit.
+
+- **`popcan/public` offers what the server already takes**: `ai`, `kv`, `mail.send`, `sms.send` and `notify`, beside the database and `fetch`. It has no other function of these modules, so reading mail is a type error and not a surprise for a visitor. Pictures from a model stay out: they become assets of the panel, which a page cannot show.
+- **A page's function that sends needs no `risk` and no `mutates`.** Its needs say both, and forgetting one would have failed every call.
+- **A failed call rejects with a `CallError`** and one of the five words visitors get since 294. A server out of reach is `later`, and an answer that is none of ours is `failed`. The page gets no more than the word.
+- **The dialog names each function that changes data**, those that newly do among the added rights. "Keep its own database" alone did not tell reading from writing.
+- **Packages stand in `meta.packages`, in the page's one file.** A `package.json` beside it was the other way; a page would then be a folder everywhere that lists, checks, reverts and pushes files. The pins are values written out, read without running the page.
+- **They pass the checks of widgets' packages**, resolved together with React, so a page never holds two of it. In addition each needs the text of its licence, which stands in the script, and nothing in the finished page may come from outside the page and its packages.
+- **Only the component has them.** Code of strangers beside the page's database and its rights to send would be a larger promise than a page needs.
+- **Nobody approves a package**, as with widgets (219). It runs in the visitor's browser, on an address where nothing worth taking is kept.
+- **A refusal is not remembered**, because a version that is too young today is fine next week.
+- **Agents read one guide**, `.popcan/public.md`, with four examples that the tests build.
+- **Left out for now**: style sheets and subpaths of packages, their types, and writing pages with several models to see where the guide fails.
+- **Not verified**: a page with a package in a browser. The agents image with the new bundles has to be pinned with this version of the server; with the old one, pages build as before but have none of this.
+
 ## 301. Skills and pages book times in the calendar (2026-12-25, amends 283, 294)
 
 Decided by the agent on the maintainer's approved plan; the maintainer may revisit. The module `calendar` has `events`, `free` and `book`, and `bookings()` of `popcan/public` is served by the last two.
