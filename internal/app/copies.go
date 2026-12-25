@@ -41,6 +41,9 @@ func (a *App) forgetProfile(ctx context.Context, user int) {
 	if a.Surfaces.Inbox != nil {
 		forget("mutes", a.Surfaces.Inbox.UnmuteCopies)
 	}
+	if a.Slots != nil {
+		a.Slots.Keep(func(_ string, in int) bool { return in != user })
+	}
 	if a.Apps != nil {
 		forget("agent rules", a.Apps.Forget)
 	}

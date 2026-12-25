@@ -64,6 +64,9 @@ func (f fleetProfiles) FreezeApp(ctx context.Context, pkg string, user int, froz
 			}
 		}
 		_, err := c.FreezeApp(ctx, pkg, user, frozen)
+		if deviceapi.Code(err) == "not_found" {
+			return slots.ErrGone
+		}
 		return err
 	})
 }

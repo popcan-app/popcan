@@ -35,8 +35,8 @@ type Manager struct {
 	waiting map[string]chan Decision
 	changed chan struct{}
 	placed  map[copyOf]place
-	// touched is when somebody last worked on a display by hand, while its app in front is looked at.
-	touched map[int]time.Time
+	// touched are the displays whose app in front is looked at, and whether somebody worked there by hand since the last look.
+	touched map[int]bool
 }
 
 func NewManager(ops DisplayOps, now func() time.Time) *Manager {
@@ -47,7 +47,7 @@ func NewManager(ops DisplayOps, now func() time.Time) *Manager {
 		waiting: map[string]chan Decision{},
 		changed: make(chan struct{}),
 		placed:  map[copyOf]place{},
-		touched: map[int]time.Time{},
+		touched: map[int]bool{},
 	}
 }
 

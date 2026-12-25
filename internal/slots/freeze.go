@@ -3,20 +3,24 @@ package slots
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
 )
 
-const (
-	freezeLimit = 2 * time.Second
-	lookEvery   = 500 * time.Millisecond
-	lookFor     = 3 * time.Second
-)
+const freezeLimit = 2 * time.Second
 
-// ErrShown is the answer to freezing an app that the main screen shows.
-var ErrShown = errors.New("slots: the main screen shows this app")
+// looks are the waits before each look at a display somebody touched: an app mostly opens at once and may take 3 seconds.
+var looks = []time.Duration{300 * time.Millisecond, time.Second, 2 * time.Second}
+
+var (
+	// ErrShown is the answer to freezing an app that the main screen shows.
+	ErrShown = errors.New("slots: the main screen shows this app")
+	// ErrGone is the answer about an app that is not on the phone.
+	ErrGone = errors.New("slots: the phone does not have this app")
+)
 
 type copyOf struct {
 	pkg  string
@@ -85,7 +89,7 @@ func (m *Manager) rest(l Lease) {
 		}
 		err := profiles.FreezeApp(ctx, a.pkg, a.user, true)
 		m.mu.Lock()
-		if errors.Is(err, ErrShown) {
+		if errors.Is(err, ErrShown) || errors.Is(err, ErrGone) {
 			delete(m.placed, a)
 		} else {
 			// An answer that got lost may still have frozen the app.
@@ -118,11 +122,15 @@ func (m *Manager) thaw(ctx context.Context, wanted func(a copyOf, display int) b
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), freezeLimit)
 	defer cancel()
 	for _, a := range list {
-		if profiles.FreezeApp(ctx, a.pkg, a.user, false) == nil {
-			m.mu.Lock()
+		err := profiles.FreezeApp(ctx, a.pkg, a.user, false)
+		m.mu.Lock()
+		switch {
+		case err == nil:
 			thawed(a)
-			m.mu.Unlock()
+		case errors.Is(err, ErrGone):
+			delete(m.placed, a)
 		}
+		m.mu.Unlock()
 	}
 }
 
@@ -133,6 +141,20 @@ func (m *Manager) Frozen(pkg string, user int) {
 	if _, ok := m.placed[copyOf{pkg, user}]; !ok {
 		m.placed[copyOf{pkg, user}] = place{frozen: true}
 	}
+}
+
+// Keep forgets the apps that are not on the phone any more.
+func (m *Manager) Keep(there func(pkg string, user int) bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	maps.DeleteFunc(m.placed, func(a copyOf, _ place) bool { return !there(a.pkg, a.user) })
+}
+
+// Resting says whether an app is frozen.
+func (m *Manager) Resting() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.frozenLocked()
 }
 
 func (m *Manager) frozenLocked() bool {
@@ -152,26 +174,30 @@ func (m *Manager) Touched(display int) {
 		return
 	}
 	_, looking := m.touched[display]
-	m.touched[display] = time.Now()
+	m.touched[display] = true
 	if !looking {
 		go m.look(m.profiles, display)
 	}
 }
 
 func (m *Manager) look(profiles ProfileOps, display int) {
-	for {
+	for i := 0; ; i++ {
+		m.mu.Lock()
+		switch {
+		case !m.frozenLocked() || i == len(looks) && !m.touched[display]:
+			delete(m.touched, display)
+			m.mu.Unlock()
+			return
+		case i > 0 && m.touched[display]:
+			i = 1
+		}
+		m.touched[display] = false
+		m.mu.Unlock()
+		time.Sleep(looks[i])
 		ctx, cancel := context.WithTimeout(context.Background(), freezeLimit)
 		if pkg, user, ok := profiles.Shown(ctx, display); ok {
 			m.thaw(ctx, func(a copyOf, _ int) bool { return a == copyOf{pkg, user} }, func(a copyOf) { delete(m.placed, a) })
 		}
 		cancel()
-		m.mu.Lock()
-		if !m.frozenLocked() || time.Since(m.touched[display]) > lookFor {
-			delete(m.touched, display)
-			m.mu.Unlock()
-			return
-		}
-		m.mu.Unlock()
-		time.Sleep(lookEvery)
 	}
 }

@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"sync"
 	"time"
 
@@ -40,6 +41,36 @@ func (p *presence) refresh(ctx context.Context) {
 		return
 	}
 	p.record(ctx, ps)
+	p.a.keepFrozen(ctx)
+}
+
+// keepFrozen forgets the frozen apps that were removed.
+func (a *App) keepFrozen(ctx context.Context) {
+	if a.Slots == nil || !a.Slots.Resting() {
+		return
+	}
+	var ps []deviceapi.Package
+	err := a.Fleet.Do(ctx, func(c *deviceapi.Client) error {
+		var err error
+		ps, err = c.AllPackages(ctx, false)
+		return err
+	})
+	if err == nil && len(ps) > 0 {
+		a.Slots.Keep(onPhone(ps))
+	}
+}
+
+// onPhone answers from the apps of every profile. A copy counts as there on a phone that tells none.
+func onPhone(ps []deviceapi.Package) func(pkg string, user int) bool {
+	users, tells := make(map[string][]int, len(ps)), false
+	for _, p := range ps {
+		users[p.Package] = p.Users
+		tells = tells || p.Users != nil
+	}
+	return func(pkg string, user int) bool {
+		in, ok := users[pkg]
+		return ok && (in == nil || slices.Contains(in, user)) || !tells && user > 0
+	}
 }
 
 func (p *presence) record(ctx context.Context, ps []deviceapi.Package) {
