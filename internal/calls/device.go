@@ -739,7 +739,7 @@ func (s *Service) dialFrom(ctx context.Context, k *deviceConn, m wire.Dial) {
 	s.dialMu.Lock()
 	defer s.dialMu.Unlock()
 	line, tr, lineErr := s.lineTrunk(ctx, m.Line)
-	n := checkNumber(m.To, line.Number)
+	n := s.toDial(m.To, line)
 	if n.code == wire.CodeEmergency {
 		k.fail(m.Req, n.code)
 		return

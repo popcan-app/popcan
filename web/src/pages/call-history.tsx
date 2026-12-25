@@ -10,6 +10,7 @@ import {
 import { Search } from "lucide-react"
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react"
 import {
+  callsCallBack,
   callsHeard,
   callsList,
   callsOverview,
@@ -28,6 +29,7 @@ import { usePhone } from "../shell/phone"
 import {
   audioPath,
   callable,
+  calledByName,
   callDirection,
   callNote,
   callSides,
@@ -290,7 +292,15 @@ export function CallHistory({
   })
   const callBackTo = (id: string) => {
     const c = items.find((x) => x.id === id)
-    if (!c || !callable(c.peer)) return
+    if (!c) return
+    if (calledByName(c.peer)) {
+      void attempt(async () => {
+        const back = await callsCallBack({ id })
+        await dial(back.line, back.to)
+      })
+      return
+    }
+    if (!callable(c.peer)) return
     const line = dialLine(voice, c.line, outgoing)
     if (line) void dial(line, c.peer)
   }

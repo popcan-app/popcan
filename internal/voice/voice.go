@@ -58,7 +58,9 @@ type Account struct {
 	AuthUser  string
 	Password  string
 	Secure    bool
-	Expiry    time.Duration
+	// Certificate is the SHA-256 of the one certificate the owner accepted, in hex; empty means the usual check.
+	Certificate string
+	Expiry      time.Duration
 }
 
 type Media struct {
@@ -97,8 +99,10 @@ type Registration struct {
 	Account string
 	State   RegState
 	Error   RegError
-	At      time.Time
-	Expires time.Time
+	// Certificate is the SHA-256 of the certificate that was not accepted, in hex.
+	Certificate string
+	At          time.Time
+	Expires     time.Time
 }
 
 type Verification string
@@ -183,6 +187,10 @@ func ValidToken(s string, maxLen int) bool {
 	return true
 }
 
+func validFingerprint(s string) bool {
+	return len(s) == 64 && strings.Trim(s, "0123456789abcdef") == ""
+}
+
 func alnum(r rune) bool {
 	return r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9'
 }
@@ -232,6 +240,7 @@ func (a Account) Validate() error {
 	case !ValidToken(a.Username, 128):
 	case a.AuthUser != "" && !ValidToken(a.AuthUser, 128):
 	case len(a.Password) > 256:
+	case a.Certificate != "" && (a.Transport != TLS || !validFingerprint(a.Certificate)):
 	case a.Expiry < 0 || a.Expiry > 24*time.Hour:
 	default:
 		return nil

@@ -135,6 +135,8 @@ type Service struct {
 	sounds  map[string]*sounding
 	// check is the sound check under way.
 	check *soundCheck
+	// backs are the names that can be called back, under the digits a device dials for them.
+	backs map[string]callBack
 
 	dialMu                           sync.Mutex
 	soundWait, returnWait, endedKeep time.Duration
@@ -179,7 +181,7 @@ func New(o Options) *Service {
 		st: o.Store, secrets: o.Secrets, phone: o.Phone, soft: o.Softphone, settings: o.Settings, names: o.Names, notify: o.Notify,
 		lookup: lookupHost, maxCall: MaxCall, idleCall: MaxIdle,
 		phrases: notice.Sound, maxStorage: MaxStorage,
-		dir: o.Dir, now: o.Now, log: o.Log, live: map[string]*liveCall{}, devices: map[string]*deviceConn{}, sounds: map[string]*sounding{},
+		dir: o.Dir, now: o.Now, log: o.Log, live: map[string]*liveCall{}, devices: map[string]*deviceConn{}, backs: map[string]callBack{}, sounds: map[string]*sounding{},
 		soundWait: wire.SoundWait, returnWait: wire.ReturnWait, endedKeep: wire.EndedKeep,
 	}
 }
@@ -222,6 +224,8 @@ type SipTrunk struct {
 	State        string `json:"state" enum:"off,registering,registered,failed"`
 	Error        string `json:"error,omitempty" enum:"auth,unknown,host,timeout,certificate,connect,provider"`
 	RegisteredAt int64  `json:"registeredAt,omitempty"`
+	Certificate  string `json:"certificate,omitempty" doc:"SHA-256 of the certificate the server showed and Popcan does not trust, in hex"`
+	Accepted     string `json:"accepted,omitempty" doc:"SHA-256 of the one certificate the owner accepted, in hex"`
 	Created      int64  `json:"created"`
 }
 
@@ -250,11 +254,12 @@ func randomToken(n int) string {
 func (s *Service) toTrunk(r db.CallTrunk, a db.TelAccount, regs map[string]voice.Registration) SipTrunk {
 	t := SipTrunk{
 		ID: r.AccountID, Name: a.Name, Host: r.Host, Port: int(r.Port), Transport: r.Transport, SRTP: r.Srtp == 1, Domain: r.Domain, Username: r.Username,
-		AuthUser: r.AuthUser, HasPassword: a.SecretID != "", Line: r.LineID.String, State: string(voice.RegOff), Created: r.CreatedAt,
+		AuthUser: r.AuthUser, HasPassword: a.SecretID != "", Line: r.LineID.String, State: string(voice.RegOff), Created: r.CreatedAt, Accepted: r.Certificate,
 	}
 	if reg, ok := regs[r.AccountID]; ok {
 		t.State = string(reg.State)
 		t.Error = string(reg.Error)
+		t.Certificate = reg.Certificate
 		if reg.State == voice.RegRegistered && !reg.At.IsZero() {
 			t.RegisteredAt = reg.At.Unix()
 		}
@@ -397,7 +402,11 @@ func (s *Service) UpdateTrunk(ctx context.Context, id string, in SipTrunkInput) 
 	if err := s.st.Q.TelAccountUpdate(ctx, db.TelAccountUpdateParams{Name: in.Name, Account: in.Username, SecretID: a.SecretID, PublicKey: a.PublicKey, ID: id}); err != nil {
 		return SipTrunk{}, err
 	}
-	if _, err := s.st.Q.CallTrunkUpdate(ctx, db.CallTrunkUpdateParams{Host: in.Host, Port: int64(in.Port), Transport: in.Transport, Srtp: b2i(in.SRTP), Domain: in.Domain, Username: in.Username, AuthUser: in.AuthUser, AccountID: r.AccountID}); err != nil {
+	accepted := r.Certificate
+	if in.Host != r.Host || int64(in.Port) != r.Port || in.Transport != r.Transport {
+		accepted = ""
+	}
+	if _, err := s.st.Q.CallTrunkUpdate(ctx, db.CallTrunkUpdateParams{Host: in.Host, Port: int64(in.Port), Transport: in.Transport, Srtp: b2i(in.SRTP), Domain: in.Domain, Username: in.Username, AuthUser: in.AuthUser, Certificate: accepted, AccountID: r.AccountID}); err != nil {
 		return SipTrunk{}, err
 	}
 	if err := s.st.Q.CallTrunkRenameLine(ctx, db.CallTrunkRenameLineParams{Number: extensionName(in), AccountID: id}); err != nil {
@@ -427,6 +436,31 @@ func (s *Service) DeleteTrunk(ctx context.Context, id string) error {
 	s.log.Info("sip account removed", "account", id)
 	s.Apply(ctx)
 	return nil
+}
+
+// AcceptCertificate trusts one certificate of a server from now on, and only the one its connection was just refused for.
+func (s *Service) AcceptCertificate(ctx context.Context, id, fingerprint string) (SipTrunk, error) {
+	r, err := s.st.Q.CallTrunkGet(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return SipTrunk{}, ErrNotFound
+	}
+	if err != nil {
+		return SipTrunk{}, err
+	}
+	reg := s.registrations()[id]
+	if fingerprint == "" || reg.Error != voice.RegCertificate || reg.Certificate != fingerprint {
+		return SipTrunk{}, ErrInvalid
+	}
+	n, err := s.st.Q.CallTrunkSetCertificate(ctx, db.CallTrunkSetCertificateParams{Certificate: fingerprint, AccountID: id, Host: r.Host, Port: r.Port})
+	if err != nil {
+		return SipTrunk{}, err
+	}
+	if n == 0 {
+		return SipTrunk{}, ErrInvalid
+	}
+	s.log.Info("sip certificate accepted", "account", id)
+	s.Apply(ctx)
+	return s.SipTrunk(ctx, id)
 }
 
 type CallRoute struct {
@@ -510,7 +544,7 @@ func (s *Service) Config(ctx context.Context) (voice.Config, error) {
 		}
 		acc := voice.Account{
 			ID: t.AccountID, Host: t.Host, Port: int(t.Port), Transport: voice.Transport(t.Transport), Domain: t.Domain,
-			Username: t.Username, AuthUser: t.AuthUser, Password: sec, Secure: t.Srtp == 1,
+			Username: t.Username, AuthUser: t.AuthUser, Password: sec, Secure: t.Srtp == 1, Certificate: t.Certificate,
 		}
 		if acc.Validate() == nil {
 			c.Trunks = append(c.Trunks, acc)

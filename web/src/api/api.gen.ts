@@ -863,6 +863,11 @@ export type CalendarSyncResult = {
   updated: number
 }
 
+export type CallBack = {
+  line: string
+  to: string
+}
+
 export type CallMedia = {
   heard: boolean
   kind: "recording" | "voicemail"
@@ -956,6 +961,11 @@ export type CallWait = {
 
 export type CallWaitList = {
   items: CallWait[]
+}
+
+export type CallsTrunksCertificateRequest = {
+  /** SHA-256 of the certificate, as the account shows it */
+  fingerprint: string
 }
 
 export type CallsWaitsCodeRequest = {
@@ -4768,7 +4778,11 @@ export type SigninAnswerRequest = {
 }
 
 export type SipTrunk = {
+  /** SHA-256 of the one certificate the owner accepted, in hex */
+  accepted?: string
   authUser?: string
+  /** SHA-256 of the certificate the server showed and Popcan does not trust, in hex */
+  certificate?: string
   created: number
   domain?: string
   error?: "auth" | "unknown" | "host" | "timeout" | "certificate" | "connect" | "provider"
@@ -6825,6 +6839,11 @@ export function calendarUpdate(params: { id: string }, body: CalendarInput, opti
   return request<CalendarEventItem>("PUT", `/api/v1/calendar/${encodeURIComponent(String(params.id))}`, undefined, body, options)
 }
 
+/** What to dial to call back a caller shown by name, on the same line; good for a few minutes */
+export function callsCallBack(params: { id: string }, options?: RequestOptions): Promise<CallBack> {
+  return request<CallBack>("POST", `/api/v1/calls/${encodeURIComponent(String(params.id))}/call-back`, undefined, undefined, options)
+}
+
 /** Delete a call and its audio */
 export function callsDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
   return request<void>("DELETE", `/api/v1/calls/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
@@ -6883,6 +6902,11 @@ export function callsTranscribe(params: { id: string }, options?: RequestOptions
 /** What was said in a recorded call; for tokens only when the owner lets agents read everything on their lines */
 export function callsTranscript(params: { id: string }, options?: RequestOptions): Promise<CallTranscript> {
   return request<CallTranscript>("GET", `/api/v1/calls/${encodeURIComponent(String(params.id))}/transcript`, undefined, undefined, options)
+}
+
+/** Trust the certificate a SIP server showed, and from then on no other one; needs a recent sign-in */
+export function callsTrunksCertificate(params: { id: string }, body: CallsTrunksCertificateRequest, options?: RequestOptions): Promise<SipTrunk> {
+  return request<SipTrunk>("POST", `/api/v1/calls/trunks/${encodeURIComponent(String(params.id))}/certificate`, undefined, body, options)
 }
 
 /** Add a SIP account, as a new line or as the voice of an existing line */

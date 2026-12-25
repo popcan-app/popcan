@@ -93,6 +93,17 @@ func Register(s *api.Server, svc *Service, recent func(context.Context) error) {
 			}
 			return &struct{}{}, apiErr(svc.Heard(ctx, in.ID))
 		})
+	api.Register(s, op("calls-call-back", http.MethodPost, "/api/v1/calls/{id}/call-back", "What to dial to call back a caller shown by name, on the same line; good for a few minutes", "numbers.write"),
+		func(ctx context.Context, in *idIn) (*struct{ Body CallBack }, error) {
+			if err := ownerOnly(ctx); err != nil {
+				return nil, err
+			}
+			b, err := svc.CallBack(ctx, in.ID)
+			if err != nil {
+				return nil, apiErr(err)
+			}
+			return &struct{ Body CallBack }{Body: b}, nil
+		})
 	api.Register(s, op("calls-delete", http.MethodDelete, "/api/v1/calls/{id}", "Delete a call and its audio", "numbers.write"),
 		func(ctx context.Context, in *idIn) (*struct{}, error) {
 			if err := ownerOnly(ctx); err != nil {
@@ -140,6 +151,26 @@ func Register(s *api.Server, svc *Service, recent func(context.Context) error) {
 				return nil, err
 			}
 			t, err := svc.UpdateTrunk(ctx, in.ID, in.Body)
+			if err != nil {
+				return nil, apiErr(err)
+			}
+			return &struct{ Body SipTrunk }{Body: t}, nil
+		})
+	api.Register(s, op("calls-trunks-certificate", http.MethodPost, "/api/v1/calls/trunks/{id}/certificate", "Trust the certificate a SIP server showed, and from then on no other one; needs a recent sign-in", "numbers.write"),
+		func(ctx context.Context, in *struct {
+			ID   string `path:"id" maxLength:"64"`
+			Body struct {
+				Fingerprint string `json:"fingerprint" pattern:"^[0-9a-f]{64}$" doc:"SHA-256 of the certificate, as the account shows it"`
+			}
+		},
+		) (*struct{ Body SipTrunk }, error) {
+			if err := ownerOnly(ctx); err != nil {
+				return nil, err
+			}
+			if err := recent(ctx); err != nil {
+				return nil, api.Err(err)
+			}
+			t, err := svc.AcceptCertificate(ctx, in.ID, in.Body.Fingerprint)
 			if err != nil {
 				return nil, apiErr(err)
 			}

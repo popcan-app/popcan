@@ -3155,6 +3155,22 @@
         ],
         "type": "object"
       },
+      "CallBack": {
+        "additionalProperties": false,
+        "properties": {
+          "line": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "line",
+          "to"
+        ],
+        "type": "object"
+      },
       "CallMedia": {
         "additionalProperties": false,
         "properties": {
@@ -3556,6 +3572,20 @@
         },
         "required": [
           "items"
+        ],
+        "type": "object"
+      },
+      "Calls-trunks-certificateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "fingerprint": {
+            "description": "SHA-256 of the certificate, as the account shows it",
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fingerprint"
         ],
         "type": "object"
       },
@@ -17814,7 +17844,15 @@
       "SipTrunk": {
         "additionalProperties": false,
         "properties": {
+          "accepted": {
+            "description": "SHA-256 of the one certificate the owner accepted, in hex",
+            "type": "string"
+          },
           "authUser": {
+            "type": "string"
+          },
+          "certificate": {
+            "description": "SHA-256 of the certificate the server showed and Popcan does not trust, in hex",
             "type": "string"
           },
           "created": {
@@ -30245,6 +30283,68 @@
         ]
       }
     },
+    "/api/v1/calls/trunks/{id}/certificate": {
+      "post": {
+        "operationId": "calls-trunks-certificate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Calls-trunks-certificateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SipTrunk"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "numbers.write"
+            ]
+          }
+        ],
+        "summary": "Trust the certificate a SIP server showed, and from then on no other one; needs a recent sign-in",
+        "tags": [
+          "Calls"
+        ]
+      }
+    },
     "/api/v1/calls/waits": {
       "get": {
         "operationId": "calls-waits-list",
@@ -30475,6 +30575,58 @@
           }
         ],
         "summary": "Delete a call and its audio",
+        "tags": [
+          "Calls"
+        ]
+      }
+    },
+    "/api/v1/calls/{id}/call-back": {
+      "post": {
+        "operationId": "calls-call-back",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallBack"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "numbers.write"
+            ]
+          }
+        ],
+        "summary": "What to dial to call back a caller shown by name, on the same line; good for a few minutes",
         "tags": [
           "Calls"
         ]

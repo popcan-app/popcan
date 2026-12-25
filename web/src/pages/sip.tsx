@@ -79,6 +79,7 @@ import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
 import type { SoundCheck } from "../lib/phone"
 import { usePhone } from "../shell/phone"
+import { TrunkCertificate } from "./call-certificate"
 import { DialNumber } from "./call-dial"
 import { CallHistory } from "./call-history"
 import { RecordingSettings } from "./call-recording"
@@ -1403,10 +1404,12 @@ function SipAccountCard({
   onEdit,
   onAdd,
   onRemove,
+  onChanged,
 }: {
   account: NumbersAccount
   trunk: SipTrunk | undefined
   now: number
+  onChanged: () => void
   onEdit: () => void
   onAdd: () => void
   onRemove: () => void
@@ -1448,6 +1451,7 @@ function SipAccountCard({
           {t(`callsp.trunk.error.${trunk.error ?? "provider"}`)}
         </p>
       )}
+      {trunk && <TrunkCertificate trunk={trunk} onChanged={onChanged} />}
     </div>
   )
 }
@@ -1689,6 +1693,7 @@ function LinesTab({
                   onEdit={() => trunk && setSipEditing({ trunk })}
                   onAdd={() => trunk && setSipEditing({ trunk: null, beside: trunk })}
                   onRemove={() => removeSip(a)}
+                  onChanged={onChanged}
                 />
               )
             }

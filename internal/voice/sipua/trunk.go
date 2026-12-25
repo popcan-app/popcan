@@ -51,6 +51,8 @@ type trunk struct {
 	registered  bool
 	// failed makes the next attempt look the server's address up again, silent take another one of several.
 	failed, silent bool
+	// refused is the certificate that was not accepted last.
+	refused string
 }
 
 func startTrunk(p *Phone, a voice.Account) *trunk {
@@ -97,6 +99,9 @@ func (t *trunk) registration() voice.Registration {
 func (t *trunk) set(state voice.RegState, code voice.RegError, expires time.Time) {
 	t.mu.Lock()
 	t.reg = voice.Registration{Account: t.acc.ID, State: state, Error: code, At: t.p.now(), Expires: expires}
+	if code == voice.RegCertificate {
+		t.reg.Certificate = t.refused
+	}
 	t.registered = state == voice.RegRegistered
 	t.failed = state == voice.RegFailed
 	t.silent = code == voice.RegTimeout || code == voice.RegConnect
@@ -202,6 +207,9 @@ func (t *trunk) ensureStack() error {
 		}
 		if _, err := netip.ParseAddr(t.acc.Host); err != nil && tlsConf.ServerName == "" {
 			tlsConf.ServerName = t.acc.Host
+		}
+		if t.acc.Certificate != "" {
+			onlyCertificate(tlsConf, t.acc.Certificate)
 		}
 	}
 	var pc net.PacketConn
@@ -326,6 +334,7 @@ func (t *trunk) register(ctx context.Context, expires int) (int, voice.RegError,
 	if t.acc.Transport != voice.UDP {
 		conn, err := st.ua.TransportLayer().ClientRequestConnection(ctx, req)
 		if err != nil {
+			t.refusedCertificate(err)
 			return 0, connectError(err), false
 		}
 		ap, err := netip.ParseAddrPort(conn.LocalAddr().String())
@@ -398,7 +407,7 @@ func connectError(err error) voice.RegError {
 	var cert *tls.CertificateVerificationError
 	var network net.Error
 	switch {
-	case errors.As(err, &cert):
+	case errors.As(err, &cert), errors.Is(err, errOtherCertificate):
 		return voice.RegCertificate
 	case errors.As(err, &dns) && dns.IsNotFound:
 		return voice.RegNoHost

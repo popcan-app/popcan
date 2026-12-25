@@ -503,7 +503,7 @@ func (q *Queries) CallRouteUpsert(ctx context.Context, arg CallRouteUpsertParams
 }
 
 const callTrunkByLine = `-- name: CallTrunkByLine :one
-SELECT account_id, line_id, host, port, transport, domain, username, auth_user, created_at, srtp FROM call_trunks WHERE line_id = ?
+SELECT account_id, line_id, host, port, transport, domain, username, auth_user, created_at, srtp, certificate FROM call_trunks WHERE line_id = ?
 `
 
 func (q *Queries) CallTrunkByLine(ctx context.Context, lineID sql.NullString) (CallTrunk, error) {
@@ -520,6 +520,7 @@ func (q *Queries) CallTrunkByLine(ctx context.Context, lineID sql.NullString) (C
 		&i.AuthUser,
 		&i.CreatedAt,
 		&i.Srtp,
+		&i.Certificate,
 	)
 	return i, err
 }
@@ -536,7 +537,7 @@ func (q *Queries) CallTrunkCount(ctx context.Context) (int64, error) {
 }
 
 const callTrunkGet = `-- name: CallTrunkGet :one
-SELECT account_id, line_id, host, port, transport, domain, username, auth_user, created_at, srtp FROM call_trunks WHERE account_id = ?
+SELECT account_id, line_id, host, port, transport, domain, username, auth_user, created_at, srtp, certificate FROM call_trunks WHERE account_id = ?
 `
 
 func (q *Queries) CallTrunkGet(ctx context.Context, accountID string) (CallTrunk, error) {
@@ -553,6 +554,7 @@ func (q *Queries) CallTrunkGet(ctx context.Context, accountID string) (CallTrunk
 		&i.AuthUser,
 		&i.CreatedAt,
 		&i.Srtp,
+		&i.Certificate,
 	)
 	return i, err
 }
@@ -591,7 +593,7 @@ func (q *Queries) CallTrunkInsert(ctx context.Context, arg CallTrunkInsertParams
 }
 
 const callTrunkList = `-- name: CallTrunkList :many
-SELECT account_id, line_id, host, port, transport, domain, username, auth_user, created_at, srtp FROM call_trunks ORDER BY created_at, account_id LIMIT 32
+SELECT account_id, line_id, host, port, transport, domain, username, auth_user, created_at, srtp, certificate FROM call_trunks ORDER BY created_at, account_id LIMIT 32
 `
 
 func (q *Queries) CallTrunkList(ctx context.Context) ([]CallTrunk, error) {
@@ -614,6 +616,7 @@ func (q *Queries) CallTrunkList(ctx context.Context) ([]CallTrunk, error) {
 			&i.AuthUser,
 			&i.CreatedAt,
 			&i.Srtp,
+			&i.Certificate,
 		); err != nil {
 			return nil, err
 		}
@@ -642,19 +645,44 @@ func (q *Queries) CallTrunkRenameLine(ctx context.Context, arg CallTrunkRenameLi
 	return err
 }
 
+const callTrunkSetCertificate = `-- name: CallTrunkSetCertificate :execrows
+UPDATE call_trunks SET certificate = ? WHERE account_id = ? AND host = ? AND port = ? AND transport = 'tls'
+`
+
+type CallTrunkSetCertificateParams struct {
+	Certificate string
+	AccountID   string
+	Host        string
+	Port        int64
+}
+
+func (q *Queries) CallTrunkSetCertificate(ctx context.Context, arg CallTrunkSetCertificateParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, callTrunkSetCertificate,
+		arg.Certificate,
+		arg.AccountID,
+		arg.Host,
+		arg.Port,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const callTrunkUpdate = `-- name: CallTrunkUpdate :execrows
-UPDATE call_trunks SET host = ?, port = ?, transport = ?, srtp = ?, domain = ?, username = ?, auth_user = ? WHERE account_id = ?
+UPDATE call_trunks SET host = ?, port = ?, transport = ?, srtp = ?, domain = ?, username = ?, auth_user = ?, certificate = ? WHERE account_id = ?
 `
 
 type CallTrunkUpdateParams struct {
-	Host      string
-	Port      int64
-	Transport string
-	Srtp      int64
-	Domain    string
-	Username  string
-	AuthUser  string
-	AccountID string
+	Host        string
+	Port        int64
+	Transport   string
+	Srtp        int64
+	Domain      string
+	Username    string
+	AuthUser    string
+	Certificate string
+	AccountID   string
 }
 
 func (q *Queries) CallTrunkUpdate(ctx context.Context, arg CallTrunkUpdateParams) (int64, error) {
@@ -666,6 +694,7 @@ func (q *Queries) CallTrunkUpdate(ctx context.Context, arg CallTrunkUpdateParams
 		arg.Domain,
 		arg.Username,
 		arg.AuthUser,
+		arg.Certificate,
 		arg.AccountID,
 	)
 	if err != nil {

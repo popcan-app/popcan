@@ -1,0 +1,77 @@
+package calls
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"errors"
+	"maps"
+	"regexp"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/store/db"
+)
+
+const (
+	callBackKeep = 5 * time.Minute
+	maxCallBacks = 64
+	// callBackDigits is more than any number that can be typed, so the two are never mixed up.
+	callBackDigits = 32
+)
+
+// callName is a name of an extension. It starts with a letter and has no escapes, so a caller cannot choose a name that
+// the server reads as an outside number.
+var callName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.-]{0,63}$`)
+
+type callBack struct {
+	line, name string
+	until      time.Time
+}
+
+// CallBack is what a device dials to reach a caller by name.
+type CallBack struct {
+	Line string `json:"line"`
+	To   string `json:"to"`
+}
+
+// CallBack lets a device dial a name: what devices dial is digits, so it gets some that stand for the name on this line.
+func (s *Service) CallBack(ctx context.Context, id string) (CallBack, error) {
+	c, err := s.st.Q.CallLogGet(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return CallBack{}, ErrNotFound
+	}
+	if err != nil {
+		return CallBack{}, err
+	}
+	line, _, err := s.lineTrunk(ctx, c.LineID)
+	if err != nil {
+		return CallBack{}, err
+	}
+	if !extension(line.Number) || !callName.MatchString(c.Peer) || c.Peer == "anonymous" {
+		return CallBack{}, ErrInvalid
+	}
+	digits := make([]byte, callBackDigits)
+	_, _ = rand.Read(digits)
+	for i := range digits {
+		digits[i] = '0' + digits[i]%10
+	}
+	now := s.now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	maps.DeleteFunc(s.backs, func(_ string, b callBack) bool { return !now.Before(b.until) })
+	if len(s.backs) >= maxCallBacks {
+		return CallBack{}, ErrFull
+	}
+	s.backs[string(digits)] = callBack{line: line.ID, name: c.Peer, until: now.Add(callBackKeep)}
+	return CallBack{Line: line.ID, To: string(digits)}, nil
+}
+
+func (s *Service) toDial(typed string, line db.TelLine) checkedNumber {
+	s.mu.Lock()
+	b, ok := s.backs[typed]
+	s.mu.Unlock()
+	if ok && b.line == line.ID && s.now().Before(b.until) {
+		return checkedNumber{to: b.name}
+	}
+	return checkNumber(typed, line.Number)
+}

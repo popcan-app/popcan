@@ -40,6 +40,16 @@ export function callable(peer: string): boolean {
   return n !== "" && n !== "anonymous" && /^\+?[0-9*#]{1,32}$/.test(n)
 }
 
+/** A caller on an own SIP server who shows a name; the server says what to dial for it. */
+export function calledByName(peer: string): boolean {
+  return peer !== "anonymous" && /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/.test(peer)
+}
+
+/** A fingerprint the way servers and openssl print it. */
+export function fingerprintText(hex: string): string {
+  return (hex.toUpperCase().match(/../g) ?? []).join(":")
+}
+
 export type CallSide = "both" | "them" | "you"
 
 export const callSides: readonly CallSide[] = ["both", "them", "you"]

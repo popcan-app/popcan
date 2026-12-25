@@ -4,6 +4,8 @@ import {
   addressProblem,
   audioPath,
   callable,
+  calledByName,
+  fingerprintText,
   callDirection,
   callNote,
   dialLine,
@@ -62,6 +64,14 @@ describe("call rows", () => {
   test("audio path escapes the id", () => {
     expect(audioPath("tc_1")).toBe("/api/v1/calls/tc_1/audio")
     expect(audioPath("../x?y")).toBe("/api/v1/calls/..%2Fx%3Fy/audio")
+  })
+  test("callers by name", () => {
+    for (const peer of ["front_door", "alice", "a.b-1"]) expect(calledByName(peer)).toBe(true)
+    for (const peer of ["anonymous", "", "7", "+15550100", "%31%31%32", "0900-x", "a@b", "x".repeat(65)])
+      expect(calledByName(peer)).toBe(false)
+  })
+  test("a fingerprint reads like on the server", () => {
+    expect(fingerprintText("0aff10")).toBe("0A:FF:10")
   })
   test("callable peers", () => {
     expect(callable("+1 (555) 010-0")).toBe(true)

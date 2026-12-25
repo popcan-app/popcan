@@ -1863,6 +1863,13 @@ export type MessageKey =
   | "callsp.transcript.writing"
   | "callsp.transcript.you"
   | "callsp.trunk.addExtension"
+  | "callsp.trunk.certificate.accept"
+  | "callsp.trunk.certificate.accepted"
+  | "callsp.trunk.certificate.changed"
+  | "callsp.trunk.certificate.compare"
+  | "callsp.trunk.certificate.fingerprint"
+  | "callsp.trunk.certificate.review"
+  | "callsp.trunk.certificate.title"
   | "callsp.trunk.error.auth"
   | "callsp.trunk.error.certificate"
   | "callsp.trunk.error.connect"
@@ -7642,6 +7649,7 @@ export interface MessageArgs {
   "callsp.text.confirm": { address: string | number }
   "callsp.text.local": { address: string | number }
   "callsp.text.stopped": { address: string | number }
+  "callsp.trunk.certificate.title": { server: string | number }
   "callsp.trunk.extension.title": { server: string | number }
   "callsp.trunk.removeConfirm": { name: string | number }
   "callsp.trunk.since": { when: string | number }

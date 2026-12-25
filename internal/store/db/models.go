@@ -341,16 +341,17 @@ type CallTranscriptPart struct {
 }
 
 type CallTrunk struct {
-	AccountID string
-	LineID    sql.NullString
-	Host      string
-	Port      int64
-	Transport string
-	Domain    string
-	Username  string
-	AuthUser  string
-	CreatedAt int64
-	Srtp      int64
+	AccountID   string
+	LineID      sql.NullString
+	Host        string
+	Port        int64
+	Transport   string
+	Domain      string
+	Username    string
+	AuthUser    string
+	CreatedAt   int64
+	Srtp        int64
+	Certificate string
 }
 
 type CaptionUsage struct {

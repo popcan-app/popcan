@@ -148,6 +148,7 @@ type fakePhone struct {
 	applied int
 	in      chan voice.Offer
 	dials   []voice.DialRequest
+	refused *voice.Registration
 	onDial  func(ctx context.Context, r voice.DialRequest) (voice.Leg, error)
 }
 
@@ -175,6 +176,12 @@ func (p *fakePhone) Registrations() []voice.Registration {
 	defer p.mu.Unlock()
 	out := []voice.Registration{}
 	for _, t := range p.cfg.Trunks {
+		if p.refused != nil {
+			r := *p.refused
+			r.Account = t.ID
+			out = append(out, r)
+			continue
+		}
 		out = append(out, voice.Registration{Account: t.ID, State: voice.RegRegistered, At: time.Unix(1_800_000_000, 0)})
 	}
 	return out
