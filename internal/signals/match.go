@@ -200,7 +200,7 @@ func score(r rec, c candidate) (float64, []string) {
 		s += weightAsked
 		why = append(why, "it waits for this")
 	}
-	if w, ok := soonAfter(r.at, c); ok {
+	if w, ok := soonAfter(r, c); ok {
 		s += weightSoon
 		why = append(why, w)
 	}
@@ -211,7 +211,8 @@ func signsIn(f Flow) bool {
 	return f.Method == http.MethodPost && slices.ContainsFunc(authPaths, func(p string) bool { return strings.Contains(strings.ToLower(f.Path), p) })
 }
 
-func soonAfter(at time.Time, c candidate) (string, bool) {
+func soonAfter(r rec, c candidate) (string, bool) {
+	at := r.at
 	in := func(t time.Time) bool { return !t.After(at) && at.Sub(t) <= recentFor }
 	for _, f := range c.flows {
 		if signsIn(f) && in(f.At) {
@@ -219,11 +220,16 @@ func soonAfter(at time.Time, c candidate) (string, bool) {
 		}
 	}
 	for _, t := range c.typed {
-		if in(t.at) {
+		// Without a recipient nobody can say that the mail went to another address.
+		if in(t.at) && (r.channel != ChannelMail || !named(r.addresses) || slices.ContainsFunc(r.addresses, func(a string) bool { return sameAddress(a, t.value) })) {
 			return strconv.Itoa(int(at.Sub(t.at).Seconds())) + " s after it typed an address", true
 		}
 	}
 	return "", false
+}
+
+func named(addresses []string) bool {
+	return slices.ContainsFunc(addresses, func(a string) bool { return strings.Contains(a, "@") })
 }
 
 func sharedHost(hosts []string, flows []Flow) (string, bool) {
