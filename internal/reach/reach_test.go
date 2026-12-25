@@ -32,7 +32,7 @@ func checked(t *testing.T, kind, address string, trusted bool, v *visit) Result 
 		t.Fatal(err)
 	}
 	if v != nil {
-		h := s.PagesHandler()
+		h := s.PagesHandler(http.NotFoundHandler())
 		if v.port == Panel {
 			h = s.Door(Panel, http.NotFoundHandler())
 		}

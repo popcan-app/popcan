@@ -67,7 +67,7 @@ func serveCompressed(w http.ResponseWriter, r *http.Request, sub fs.FS, p string
 	encoding := ""
 	accept := strings.Join(r.Header.Values("Accept-Encoding"), ",")
 	for _, e := range encodings {
-		if !accepts(accept, e.name) {
+		if !Accepts(accept, e.name) {
 			continue
 		}
 		if st, err := fs.Stat(sub, p+e.ext); err == nil {
@@ -110,7 +110,8 @@ func contentType(p string) string {
 	return "application/octet-stream"
 }
 
-func accepts(header, encoding string) bool {
+// Accepts says whether a client takes an encoding, by its Accept-Encoding header.
+func Accepts(header, encoding string) bool {
 	rest := false
 	for part := range strings.SplitSeq(header, ",") {
 		name, params, _ := strings.Cut(strings.TrimSpace(part), ";")

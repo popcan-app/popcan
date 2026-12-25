@@ -99,7 +99,7 @@ Open the printed link within 24 hours, choose your name and password, then start
 
 The panel speaks plain HTTP. Across the internet, use an SSH tunnel (listen on `127.0.0.1:8080`, then `ssh -L 8080:127.0.0.1:8080 <host>`), a VPN, your own domain with TLS, or switch on "Address under cans.page" in Settings → popcan.app link for a name under `cans.page` with its own certificate (install with `POPCAN_TLS=1` and forward port 443 to this host). Passkeys need HTTPS. [ACCESS.md](ACCESS.md) has the setup for Caddy, nginx and a tunnel, the check of it, and how to connect claude.ai.
 
-The installer publishes a second port, 8081, on the same address as the panel. It is for published pages only: it never accepts a session, and until such pages exist it answers 404. `sudo sh install.sh install --pages-port 9001` publishes it as another port, `--pages-port off` closes it; later runs remember that. A server from before gets it with its next upgrade.
+The installer publishes a second port, 8081, on the same address as the panel. It is for published pages only: it never accepts a session and answers 404 to everything but the links you made. `sudo sh install.sh install --pages-port 9001` publishes it as another port, `--pages-port off` closes it; later runs remember that. A server from before gets it with its next upgrade.
 
 ## Upgrade
 

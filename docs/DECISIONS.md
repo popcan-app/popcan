@@ -2941,6 +2941,23 @@ One phone on `device:16` ran in a Lima VM on arm64 (4 CPUs, 6 GiB, 25 GiB) made 
 - **Memory**: about 4.1 GiB of 5.8 GiB stayed available with a page open; the phone's cgroup held 1.3 GiB with cache, the server 64 MiB, the sidecar 32 MiB. No swap was used. 3.5 GB of disk were in use.
 - **Not verified**: amd64, where only the kernel's configuration was read (binder, binderfs and PSI are there as on arm64); a host of 2 GiB; calls, VPN exits and agents' containers beyond the skill runner that started; days of running.
 
+## 290. Pages for visitors can be published (2026-12-25, amends 273, 278, 283)
+
+Decided by the agent; the maintainer may revisit. The port for pages serves what the owner published from `public/<name>/index.tsx`. This first step is for pages that only show something.
+
+- **Only the owner's session publishes.** The operations have no scope, so no token, chat or tool can. An agent writes the page and says that it is ready.
+- **One warning, made from the code.** It says that strangers can open the page, that everything in its code can be read, which values both halves hold, which server functions do not answer yet, and that visitors may find out where the page comes from. One box accepts it. The server refuses a request without that acceptance.
+- **Visitors get a copy of the version the owner saw**, until the owner publishes again. An edit, a revert or a failed build changes nothing for them. The other way, a page that follows the workspace by itself, would let an agent publish text nobody looked at; it can come back as a choice for each page. The request names the version, so a change between the look and the press is refused.
+- **A deleted page is withdrawn with its links.** Bringing the file back does not publish it again.
+- **Two kinds of link.** A secret one carries 32 random bytes in its address, kept only as a hash, and ends after 7 days. A readable one is a name anybody can guess, without an end. Both can have another life, and one page can have several.
+- **A link that ended, one that was withdrawn and one that never was look the same**: 404. The browser asks again before it uses its copy of the script, so stopping works at once; a page may not install a service worker, which would go on without the server.
+- **Pages answer only under the host name of the pages address.** Under the panel's name and another port, a page would share the panel's cookies and count as the same site. Without a pages address nothing can be published or previewed.
+- **In the browser a page is an ordinary website**: it may load fonts, maps and frames from elsewhere. Nothing worth taking is kept under its host name. It cannot be shown inside another site, and all pages of a server share what they keep in the browser.
+- **The preview is a link too**, for an hour, on the port for visitors, because the panel must not run a page's code under its own address and because the owner then sees what visitors will see.
+- **Server functions do not answer visitors.** A page that has some can be published, and the warning names them. No rights are accepted with it, so the step that lets visitors call them has to ask.
+- **An export holds neither published pages nor links.** A restored server is private until the owner publishes again.
+- **Left out for now:** a password, a limit of views, a choice to let search engines in, and the warning about fields for passwords and cards.
+
 ## 291. A service is written as code (2026-12-25, amends 277, 283)
 
 Decided by the agent; the maintainer may revisit. `services/<name>/index.ts` describes a service with `defineService`, `tool` and `schedule` from `popcan/service`. Once approved it is served at `/mcp/<name>` through the closed list of 277, with keys as there. There is an API and the agents' tools; the page in the panel comes later.

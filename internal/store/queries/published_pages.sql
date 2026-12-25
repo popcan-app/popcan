@@ -1,0 +1,43 @@
+-- name: ListPublishable :many
+SELECT p.name, p.version, p.title, p.description, p.functions, p.shared, p.built_at,
+  CAST(COALESCE(s.version, '') AS TEXT) AS published_version, CAST(COALESCE(s.published_at, 0) AS INTEGER) AS published_at
+FROM public_pages p LEFT JOIN published_pages s ON s.name = p.name ORDER BY p.name;
+
+-- name: PublishPage :exec
+INSERT INTO published_pages (name, version, title, description, script, published_at) VALUES (?, ?, ?, ?, ?, ?)
+ON CONFLICT(name) DO UPDATE SET version = excluded.version, title = excluded.title, description = excluded.description, script = excluded.script, published_at = excluded.published_at;
+
+-- name: WithdrawPage :execrows
+DELETE FROM published_pages WHERE name = ?;
+
+-- name: IsPublished :one
+SELECT COUNT(*) FROM published_pages WHERE name = ?;
+
+-- name: PublishedScript :one
+SELECT script FROM published_pages WHERE name = ? AND version = ?;
+
+-- name: ListPageLinks :many
+SELECT * FROM page_links ORDER BY created_at, id;
+
+-- name: AddPageLink :exec
+INSERT INTO page_links (id, page, path, key_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?);
+
+-- name: CountPageLinks :one
+SELECT COUNT(*) FROM page_links WHERE page = ?;
+
+-- name: PathTaken :one
+SELECT COUNT(*) FROM page_links WHERE path = ?;
+
+-- name: DeletePageLink :execrows
+DELETE FROM page_links WHERE id = ? AND page = ?;
+
+-- name: DropEndedPageLinks :exec
+DELETE FROM page_links WHERE expires_at > 0 AND expires_at <= sqlc.arg(now);
+
+-- name: PageAtPath :one
+SELECT p.name, p.version, p.title, p.description FROM page_links l JOIN published_pages p ON p.name = l.page
+WHERE l.path = ? AND l.path <> '' AND (l.expires_at = 0 OR l.expires_at > sqlc.arg(now));
+
+-- name: PageAtKey :one
+SELECT p.name, p.version, p.title, p.description FROM page_links l JOIN published_pages p ON p.name = l.page
+WHERE l.key_hash = ? AND l.key_hash <> '' AND (l.expires_at = 0 OR l.expires_at > sqlc.arg(now));

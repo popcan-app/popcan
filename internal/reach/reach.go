@@ -223,9 +223,9 @@ func (s *Service) talk(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// PagesHandler is all that the port for published pages serves. It has no way to look at a session.
-func (s *Service) PagesHandler() http.Handler {
-	h := s.Door(Pages, http.NotFoundHandler())
+// PagesHandler is all that the port for published pages serves: the check, and pages. It has no way to look at a session.
+func (s *Service) PagesHandler(pages http.Handler) http.Handler {
+	h := s.Door(Pages, pages)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")

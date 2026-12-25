@@ -903,6 +903,15 @@ type OwnerAsk struct {
 	List       string
 }
 
+type PageLink struct {
+	ID        string
+	Page      string
+	Path      string
+	KeyHash   string
+	CreatedAt int64
+	ExpiresAt int64
+}
+
 type PageTap struct {
 	ID     string
 	Skill  string
@@ -961,6 +970,15 @@ type PublicPage struct {
 	Browser     string
 	Server      string
 	BuiltAt     int64
+}
+
+type PublishedPage struct {
+	Name        string
+	Version     string
+	Title       string
+	Description string
+	Script      []byte
+	PublishedAt int64
 }
 
 type RecoveryCode struct {

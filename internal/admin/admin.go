@@ -321,6 +321,8 @@ var scrubs = []string{
 	"DELETE FROM passkeys",
 	"DELETE FROM recovery_codes",
 	"DELETE FROM help_links",
+	"DELETE FROM page_links",
+	"DELETE FROM published_pages",
 	"DELETE FROM device_ca",
 	"DELETE FROM device_net",
 	"DELETE FROM endpoint",

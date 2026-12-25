@@ -2,6 +2,6 @@
 
 How the owner's browser reaches this server from outside (DECISIONS 273): the handler of the port for published pages, and the check of the panel's and the pages' address.
 
-`PagesHandler` is all that port serves: the check, and 404 for everything else. It gets no authenticator, so it cannot accept a session. `internal/app/reach.go` opens the port and keeps the two addresses apart.
+`PagesHandler` is all that port serves: the check, and the handler it is given for everything else, which is `internal/publish`. It gets no authenticator, so it cannot accept a session. `internal/app/reach.go` opens the port and keeps the two addresses apart.
 
 A check: `Start` makes a ticket that lives a minute and names a WebSocket at `CheckPath` under the saved address. `Door` stands in front of both ports, before the check of host names, and notes what arrives with a known ticket: which port, which host name, through which proxy, and whether the browser's message came through. `Result` turns that into problems, the most important first. Requests without a known ticket go on as if there were no check. The host name in a result comes from a proxy or a visitor and is cut to printable ASCII.

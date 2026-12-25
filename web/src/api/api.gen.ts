@@ -3149,6 +3149,10 @@ export type LinkNewsItem = {
   title: string
 }
 
+export type LinkOutBody = {
+  link?: SharedLink
+}
+
 export type LinkPayLink = {
   expiresAt: number
   scope: string[]
@@ -4180,6 +4184,11 @@ export type Preview = {
   next: number[]
 }
 
+export type PreviewOutBody = {
+  /** Opens the page of the workspace for an hour, for whoever has it */
+  url: string
+}
+
 export type Price = {
   cacheRead: number
   cacheWrite1h: number
@@ -4605,6 +4614,63 @@ export type Shape = {
   dpi: number
   height: number
   width: number
+}
+
+export type SharedPagePublishRequest = {
+  /** A link to make with it */
+  link?: SharedLinkInput
+  /** The owner accepted the warning */
+  understood: boolean
+  version: string
+}
+
+export type SharedFunction = {
+  name: string
+  needs: string[]
+}
+
+export type SharedLink = {
+  created: number
+  ended: boolean
+  /** Missing when it has no end */
+  expires?: number
+  id: string
+  /** secret: opens for whoever has the link; readable: a name everybody can guess */
+  kind: "secret" | "readable"
+  /** Of a readable link always, of a secret one only in the answer that makes it */
+  url?: string
+}
+
+export type SharedLinkInput = {
+  /** How long it works, 0 without an end. By default 7 for a secret link and 0 for a readable one */
+  days?: number
+  kind: "secret" | "readable"
+  /** The name in a readable link: a-z, 0-9 and hyphens, 2 to 48 characters */
+  path?: string
+}
+
+export type SharedPage = {
+  built: number
+  /** The workspace holds another version than visitors get */
+  changed: boolean
+  description?: string
+  /** Server functions of the page. They do not answer visitors yet */
+  functions: SharedFunction[]
+  links: SharedLink[]
+  name: string
+  /** When the version visitors get was published; missing while the page is private */
+  published?: number
+  /** Names of values that the visitors' half and the server's half both hold: every visitor can read them */
+  shared: string[]
+  title: string
+  /** The version in the workspace, which publishing names */
+  version: string
+}
+
+export type SharedPages = {
+  /** Where published pages are; missing until the owner sets it */
+  address?: string
+  pages: SharedPage[]
 }
 
 export type SignInRequest = {
@@ -8075,6 +8141,36 @@ export function setup(body: SetupRequest, options?: RequestOptions): Promise<Coo
 /** Check a setup or recovery link */
 export function setupCheck(body: SetupCheckRequest, options?: RequestOptions): Promise<SetupCheckResponse> {
   return request<SetupCheckResponse>("POST", `/api/v1/session/setup/check`, undefined, body, options)
+}
+
+/** Make another link to a published page (owner only) */
+export function sharedPageLinkCreate(params: { name: string }, body: SharedLinkInput, options?: RequestOptions): Promise<LinkOutBody> {
+  return request<LinkOutBody>("POST", `/api/v1/shared-pages/${encodeURIComponent(String(params.name))}/links`, undefined, body, options)
+}
+
+/** End one link at once (owner only) */
+export function sharedPageLinkDelete(params: { name: string; id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/shared-pages/${encodeURIComponent(String(params.name))}/links/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Open a page of the workspace in the owner's browser before it is published (owner only) */
+export function sharedPagePreview(params: { name: string }, options?: RequestOptions): Promise<PreviewOutBody> {
+  return request<PreviewOutBody>("POST", `/api/v1/shared-pages/${encodeURIComponent(String(params.name))}/preview`, undefined, undefined, options)
+}
+
+/** Give visitors the version of a page the owner saw; 409 with the code changed when the workspace holds another one (owner only) */
+export function sharedPagePublish(params: { name: string }, body: SharedPagePublishRequest, options?: RequestOptions): Promise<LinkOutBody> {
+  return request<LinkOutBody>("POST", `/api/v1/shared-pages/${encodeURIComponent(String(params.name))}/publish`, undefined, body, options)
+}
+
+/** Make a page private and end all of its links at once (owner only) */
+export function sharedPageWithdraw(params: { name: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/shared-pages/${encodeURIComponent(String(params.name))}`, undefined, undefined, options)
+}
+
+/** Pages for visitors, what of them is published and the links that open them (owner only) */
+export function sharedPages(options?: RequestOptions): Promise<SharedPages> {
+  return request<SharedPages>("GET", `/api/v1/shared-pages`, undefined, undefined, options)
 }
 
 /** Counts, activity and status for the window shell */

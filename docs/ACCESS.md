@@ -2,10 +2,10 @@
 
 You bring a name and TLS: a reverse proxy, or a tunnel. Popcan has two ports, and each gets a host name of its own.
 
-| Port | What is there                                                                | Example name        |
-| ---- | ---------------------------------------------------------------------------- | ------------------- |
-| 8080 | the panel, the API and `/mcp`                                                | `panel.example.com` |
-| 8081 | published pages only, never a session; it answers 404 until such pages exist | `pages.example.com` |
+| Port | What is there                                                                                                                | Example name        |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| 8080 | the panel, the API and `/mcp`                                                                                                | `panel.example.com` |
+| 8081 | published pages only, never a session; it answers 404 to everything but the links you made, and only under the pages address | `pages.example.com` |
 
 You can leave out the second name until you want to publish pages.
 

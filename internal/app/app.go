@@ -45,6 +45,7 @@ import (
 	"github.com/popcan-app/popcan/internal/network"
 	"github.com/popcan-app/popcan/internal/notify"
 	"github.com/popcan-app/popcan/internal/permpolicy"
+	"github.com/popcan-app/popcan/internal/publish"
 	"github.com/popcan-app/popcan/internal/reach"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/settings"
@@ -123,6 +124,7 @@ type App struct {
 	closers            []func() error
 	fixes              *fixes.Service
 	reach              *reach.Service
+	published          *publish.Service
 
 	// telephony are providers that take the place of the built-in ones of their kind.
 	telephony       []telephony.Provider

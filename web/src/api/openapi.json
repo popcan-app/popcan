@@ -11894,6 +11894,15 @@
         ],
         "type": "object"
       },
+      "LinkOutBody": {
+        "additionalProperties": false,
+        "properties": {
+          "link": {
+            "$ref": "#/components/schemas/SharedLink"
+          }
+        },
+        "type": "object"
+      },
       "LinkPayLink": {
         "additionalProperties": false,
         "properties": {
@@ -15722,6 +15731,19 @@
         ],
         "type": "object"
       },
+      "PreviewOutBody": {
+        "additionalProperties": false,
+        "properties": {
+          "url": {
+            "description": "Opens the page of the workspace for an hour, for whoever has it",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "type": "object"
+      },
       "Price": {
         "additionalProperties": false,
         "properties": {
@@ -17281,6 +17303,195 @@
           "width",
           "height",
           "dpi"
+        ],
+        "type": "object"
+      },
+      "Shared-page-publishRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "link": {
+            "$ref": "#/components/schemas/SharedLinkInput",
+            "description": "A link to make with it"
+          },
+          "understood": {
+            "description": "The owner accepted the warning",
+            "type": "boolean"
+          },
+          "version": {
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "understood"
+        ],
+        "type": "object"
+      },
+      "SharedFunction": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "needs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "needs"
+        ],
+        "type": "object"
+      },
+      "SharedLink": {
+        "additionalProperties": false,
+        "properties": {
+          "created": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ended": {
+            "type": "boolean"
+          },
+          "expires": {
+            "description": "Missing when it has no end",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "description": "secret: opens for whoever has the link; readable: a name everybody can guess",
+            "enum": [
+              "secret",
+              "readable"
+            ],
+            "type": "string"
+          },
+          "url": {
+            "description": "Of a readable link always, of a secret one only in the answer that makes it",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "created",
+          "ended"
+        ],
+        "type": "object"
+      },
+      "SharedLinkInput": {
+        "additionalProperties": false,
+        "properties": {
+          "days": {
+            "description": "How long it works, 0 without an end. By default 7 for a secret link and 0 for a readable one",
+            "format": "int64",
+            "maximum": 3650,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "secret",
+              "readable"
+            ],
+            "type": "string"
+          },
+          "path": {
+            "description": "The name in a readable link: a-z, 0-9 and hyphens, 2 to 48 characters",
+            "maxLength": 48,
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
+      "SharedPage": {
+        "additionalProperties": false,
+        "properties": {
+          "built": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "changed": {
+            "description": "The workspace holds another version than visitors get",
+            "type": "boolean"
+          },
+          "description": {
+            "type": "string"
+          },
+          "functions": {
+            "description": "Server functions of the page. They do not answer visitors yet",
+            "items": {
+              "$ref": "#/components/schemas/SharedFunction"
+            },
+            "type": "array"
+          },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/SharedLink"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "published": {
+            "description": "When the version visitors get was published; missing while the page is private",
+            "format": "int64",
+            "type": "integer"
+          },
+          "shared": {
+            "description": "Names of values that the visitors' half and the server's half both hold: every visitor can read them",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "description": "The version in the workspace, which publishing names",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "title",
+          "version",
+          "built",
+          "shared",
+          "functions",
+          "changed",
+          "links"
+        ],
+        "type": "object"
+      },
+      "SharedPages": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "Where published pages are; missing until the owner sets it",
+            "type": "string"
+          },
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/SharedPage"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "pages"
         ],
         "type": "object"
       },
@@ -42843,6 +43054,262 @@
         "summary": "Change a setting",
         "tags": [
           "Settings"
+        ]
+      }
+    },
+    "/api/v1/shared-pages": {
+      "get": {
+        "operationId": "shared-pages",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedPages"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Pages for visitors, what of them is published and the links that open them (owner only)",
+        "tags": [
+          "Pages"
+        ]
+      }
+    },
+    "/api/v1/shared-pages/{name}": {
+      "delete": {
+        "operationId": "shared-page-withdraw",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Make a page private and end all of its links at once (owner only)",
+        "tags": [
+          "Pages"
+        ]
+      }
+    },
+    "/api/v1/shared-pages/{name}/links": {
+      "post": {
+        "operationId": "shared-page-link-create",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SharedLinkInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkOutBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Make another link to a published page (owner only)",
+        "tags": [
+          "Pages"
+        ]
+      }
+    },
+    "/api/v1/shared-pages/{name}/links/{id}": {
+      "delete": {
+        "operationId": "shared-page-link-delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "End one link at once (owner only)",
+        "tags": [
+          "Pages"
+        ]
+      }
+    },
+    "/api/v1/shared-pages/{name}/preview": {
+      "post": {
+        "operationId": "shared-page-preview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewOutBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Open a page of the workspace in the owner's browser before it is published (owner only)",
+        "tags": [
+          "Pages"
+        ]
+      }
+    },
+    "/api/v1/shared-pages/{name}/publish": {
+      "post": {
+        "operationId": "shared-page-publish",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Shared-page-publishRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkOutBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Give visitors the version of a page the owner saw; 409 with the code changed when the workspace holds another one (owner only)",
+        "tags": [
+          "Pages"
         ]
       }
     },
