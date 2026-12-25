@@ -61,6 +61,11 @@ func Outside(ctx context.Context, rw io.ReadWriteCloser, e Ends) error {
 			e.Ready(int(n))
 		}
 	})
+	return serve(ctx, rw, mux)
+}
+
+// serve answers the inner side until the link or ctx ends.
+func serve(ctx context.Context, rw io.ReadWriteCloser, mux http.Handler) error {
 	l := newLink(rw, rw, rw.Close)
 	srv := &http.Server{
 		Handler: mux, Protocols: protocols(), ReadHeaderTimeout: dialWait,
@@ -126,6 +131,11 @@ func (e Ends) open(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadGateway)
 		return
 	}
+	relay(w, r, c)
+}
+
+// relay carries a stream of the link to c and back until one side ends.
+func relay(w http.ResponseWriter, r *http.Request, c net.Conn) {
 	defer func() { _ = c.Close() }()
 	stop := context.AfterFunc(r.Context(), func() { _ = c.Close() })
 	defer stop()

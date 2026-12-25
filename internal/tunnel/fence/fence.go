@@ -110,17 +110,15 @@ func Inside(ctx context.Context, in io.ReadCloser, out io.WriteCloser) error {
 }
 
 type inner struct {
-	rt http.RoundTripper
+	rt *http.Transport
 }
 
-func inside(ctx context.Context, in io.ReadCloser, out io.WriteCloser, listen func(string) (net.Listener, error), ready string) error {
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
+// join makes the inner side of the link.
+func join(in io.ReadCloser, out io.WriteCloser) (*inner, *link) {
 	l := newLink(in, out, func() error { return errors.Join(in.Close(), out.Close()) })
-	defer func() { _ = l.Close() }()
 	conn := make(chan net.Conn, 1)
 	conn <- l
-	rt := &http.Transport{
+	return &inner{rt: &http.Transport{
 		Protocols: protocols(), DisableCompression: true, HTTP2: &http.HTTP2Config{MaxReceiveBufferPerStream: streamHeld, SendPingTimeout: pingEvery, PingTimeout: pingEvery},
 		DialContext: func(context.Context, string, string) (net.Conn, error) {
 			select {
@@ -130,9 +128,19 @@ func inside(ctx context.Context, in io.ReadCloser, out io.WriteCloser, listen fu
 				return nil, ErrEnded
 			}
 		},
-	}
-	defer rt.CloseIdleConnections()
-	f := &inner{rt: rt}
+	}}, l
+}
+
+func (f *inner) leave(l *link) {
+	f.rt.CloseIdleConnections()
+	_ = l.Close()
+}
+
+func inside(ctx context.Context, in io.ReadCloser, out io.WriteCloser, listen func(string) (net.Listener, error), ready string) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	f, l := join(in, out)
+	defer f.leave(l)
 	// The first request opens the link before the helper starts to use it.
 	if err := f.say(ctx, 0); err != nil {
 		return ErrEnded
@@ -145,7 +153,7 @@ func inside(ctx context.Context, in io.ReadCloser, out io.WriteCloser, listen fu
 		defer func() { _ = ln.Close() }()
 		if name == api {
 			to, _ := url.Parse(host + "/api")
-			srv := &http.Server{ReadHeaderTimeout: 10 * time.Second, Handler: &httputil.ReverseProxy{Transport: rt, Rewrite: func(r *httputil.ProxyRequest) { r.SetURL(to) }}}
+			srv := &http.Server{ReadHeaderTimeout: 10 * time.Second, Handler: &httputil.ReverseProxy{Transport: f.rt, Rewrite: func(r *httputil.ProxyRequest) { r.SetURL(to) }}}
 			go func() { _ = srv.Serve(ln) }()
 			continue
 		}
@@ -191,19 +199,28 @@ func (h half) Close() error {
 
 func (f *inner) carry(ctx context.Context, c net.Conn, name string) {
 	defer func() { _ = c.Close() }()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, host+"/open/"+name, half{c})
+	if res, err := f.open(ctx, half{c}, name); err == nil {
+		defer func() { _ = res.Close() }()
+		_, _ = io.Copy(c, res)
+	}
+}
+
+// open asks the server for one of its ends and sends it what comes from out.
+func (f *inner) open(ctx context.Context, out io.ReadCloser, name string) (io.ReadCloser, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, host+"/open/"+url.PathEscape(name), out)
 	if err != nil {
-		return
+		return nil, err
 	}
 	req.ContentLength = -1
 	res, err := f.rt.RoundTrip(req)
 	if err != nil {
-		return
+		return nil, err
 	}
-	defer func() { _ = res.Body.Close() }()
-	if res.StatusCode == http.StatusOK {
-		_, _ = io.Copy(c, res.Body)
+	if res.StatusCode != http.StatusOK {
+		_ = res.Body.Close()
+		return nil, ErrRefused
 	}
+	return res.Body, nil
 }
 
 func (f *inner) say(ctx context.Context, n int) error {

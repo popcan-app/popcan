@@ -16,4 +16,13 @@ The wall around the tunnel's helper (DECISIONS 296; [internal/tunnel](../README.
 - At most 240 connections at once to each of the two ports and 16 to each server of the edge; no end takes the places of another. A side that is done sending can still receive. A ping every 30 s finds a link that hangs.
 - When the link ends, both sides end.
 
+## The proxy
+
+`Proxy` runs as `popcan sidecar fence proxy` for a run of restic (`internal/devices/docker`, Backups) and `Addresses.Serve` in the server, over the same kind of link. On the loopback, at `127.0.0.1:3128`, it is an HTTP proxy that takes `CONNECT` and plain requests; each connection becomes `POST /open/<host:port>`.
+
+- The server compares the address with `Allowed`, exactly but for the case of letters, before it opens anything (`TestTheProxyReachesItsAddressesAndNoOther`). It reads no HTTP of the program: that stays in the container.
+- Names must resolve to the internet or the home network, never to this machine, link-local or metadata addresses (`dialguard.Network`).
+- At most 64 connections at once.
+- `ErrAway` ends the work when a connection could not be opened and for a minute after it none was, and no byte moved on the others.
+
 `HelperArgs` are `cloudflared`'s arguments for these ports. `--edge` and `--tunnel-api-url` are options it does not document, so a new version of the image needs a look at them.
