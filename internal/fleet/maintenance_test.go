@@ -19,6 +19,7 @@ var errKilled = errors.New("the server is killed")
 type dyingProvider struct {
 	*fake.Provider
 	at   string
+	size int64
 	row  func() db.Device
 	last db.Device
 }
@@ -34,7 +35,16 @@ func (p *dyingProvider) CreateSnapshot(ctx context.Context, id, name string, pee
 	p.die("before the copy")
 	s, err := p.Provider.CreateSnapshot(ctx, id, name, peer)
 	p.die("in the copy")
+	s.Size = p.size
 	return s, err
+}
+
+func (p *dyingProvider) ListSnapshots(ctx context.Context, id string) ([]devices.Snapshot, error) {
+	list, err := p.Provider.ListSnapshots(ctx, id)
+	for i := range list {
+		list[i].Size = 0
+	}
+	return list, err
 }
 
 func (p *dyingProvider) RestoreSnapshot(ctx context.Context, id, snap string) error {
@@ -200,6 +210,34 @@ func TestAServerThatEndsDuringItsOwnWorkFinishesItAndTurnsThePhoneOn(t *testing.
 				t.Fatal("the phone runs on half of its data")
 			}
 		})
+	}
+}
+
+func TestTheSizeOfAnUpdatesCopySurvivesTheServer(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	for name, healthy := range map[string]bool{"a good image": true, "a bad image": false} {
+		k := dying(t)
+		k.p.size = 7 << 30
+		if err := k.m.Start(ctx); err != nil {
+			t.Fatal(err)
+		}
+		k.p.PublishImage(fake.DefaultImage, "sha256:fake0002", healthy)
+		k.kill(t, "on the new image", func() error { _, err := k.m.UpdateImage(ctx, 5*time.Second); return err })
+		sizes := []int64{}
+		k.m.updated = func(ctx context.Context) {
+			list, err := k.m.Snapshots(ctx)
+			if err != nil {
+				t.Error(err)
+			}
+			for _, s := range list {
+				sizes = append(sizes, s.Size)
+			}
+		}
+		k.boot(t)
+		if !slices.Equal(sizes, []int64{k.p.size}) {
+			t.Errorf("%s: the copy is listed with %v", name, sizes)
+		}
 	}
 }
 

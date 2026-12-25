@@ -183,56 +183,54 @@ func TestAReminderAfterADayAndThenWeekly(t *testing.T) {
 	}
 }
 
-func TestACopyAndARestoreGoOnWithoutWhoAsked(t *testing.T) {
+func copied(ctx context.Context, m *Manager, name string) error {
+	return m.Paused(ctx, WorkCopy, func() error {
+		_, err := m.CreateSnapshot(ctx, name)
+		return err
+	})
+}
+
+func TestThePhoneComesBackFromACopyAndARestoreAlsoWhenWhoAskedLeft(t *testing.T) {
 	t.Parallel()
 	m, p, _ := clocked(t)
-	ctx, leave := context.WithCancel(t.Context())
+	ctx := t.Context()
 	if err := m.Start(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.StartCopy(ctx, "Mine"); err != nil {
+	asked, leave := context.WithCancel(ctx)
+	if err := m.Paused(asked, WorkCopy, func() error {
+		defer leave()
+		if d, err := m.Get(ctx); err != nil || d.State != devices.Stopped || d.Work == nil || d.Work.Kind != WorkCopy {
+			t.Errorf("%+v %v", d, err)
+		}
+		if err := copied(ctx, m, "Second"); !errors.Is(err, devices.ErrState) {
+			t.Error("two at once:", err)
+		}
+		_, err := m.CreateSnapshot(ctx, "Mine")
+		return err
+	}); err != nil {
 		t.Fatal(err)
 	}
-	leave()
-	m.jobs.Wait()
-	ctx = t.Context()
 	list, err := m.Snapshots(ctx)
 	if err != nil || len(list) != 1 || list[0].Name != "Mine" {
 		t.Fatal(list, err)
 	}
-	d, err := m.Get(ctx)
-	if err != nil || d.State != devices.Running || d.Work != nil || d.LastWork == nil || d.LastWork.Kind != WorkCopy || d.LastWork.Error != "" {
+	if d, err := m.Get(ctx); err != nil || d.State != devices.Running || d.Work != nil {
 		t.Fatalf("%+v %v", d, err)
 	}
 	for snap, want := range map[string]error{"gone": devices.ErrNotFound, list[0].ID: nil} {
-		if err := m.StartRestore(ctx, snap); !errors.Is(err, want) {
+		if err := m.Paused(ctx, WorkRestore, func() error { return m.RestoreSnapshot(ctx, snap) }); !errors.Is(err, want) || state(t, m) != devices.Running {
 			t.Fatal(snap, err)
 		}
 	}
-	m.jobs.Wait()
-	if d, _ := m.Get(ctx); d.State != devices.Running || d.LastWork.Kind != WorkRestore || d.LastWork.Error != "" {
-		t.Fatalf("%+v", d)
-	}
 	for _, name := range []string{"", " " + updateSnapshotName} {
-		if err := m.StartCopy(ctx, name); !errors.Is(err, devices.ErrInvalid) {
+		if _, err := m.CreateSnapshot(ctx, name); !errors.Is(err, devices.ErrInvalid) {
 			t.Fatal(name, err)
 		}
 	}
-	if err := m.Paused(ctx, WorkUpdate, func() error {
-		if d, _ := m.Get(ctx); d.Work == nil || d.Work.Kind != WorkUpdate {
-			t.Fatalf("%+v", d.Work)
-		}
-		return m.StartCopy(ctx, "Second")
-	}); !errors.Is(err, devices.ErrState) {
-		t.Fatal("two at once:", err)
-	}
-	if err := m.Stop(ctx); err != nil {
+	if err := errors.Join(m.Stop(ctx), copied(ctx, m, "Off")); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.StartCopy(ctx, "Off"); err != nil {
-		t.Fatal(err)
-	}
-	m.jobs.Wait()
 	if d, _ := p.Get(ctx, PhoneID); d.State != devices.Stopped {
 		t.Fatal("a copy turned the phone on")
 	}
@@ -267,18 +265,19 @@ func (p *deadAfterCopy) Start(ctx context.Context, id string) error {
 	return p.Provider.Start(ctx, id)
 }
 
-func TestACopyIsNotCalledFailedWhenOnlyThePhoneDoesNotStart(t *testing.T) {
+func TestACopyIsThereAlsoWhenThePhoneDoesNotStartAfterIt(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	m, p, _ := clocked(t)
 	m.p = &deadAfterCopy{Provider: p}
-	if err := errors.Join(m.Start(ctx), m.StartCopy(ctx, "Mine")); err != nil {
+	if err := m.Start(ctx); err != nil {
 		t.Fatal(err)
 	}
-	m.jobs.Wait()
-	list, err := m.Snapshots(ctx)
-	if d, derr := m.Get(ctx); err != nil || derr != nil || len(list) != 1 || d.State == devices.Running || d.LastWork == nil || d.LastWork.Error != "" {
-		t.Fatalf("%v %v %+v %v", list, err, d, derr)
+	if err := copied(ctx, m, "Mine"); !errors.Is(err, devices.ErrUnavailable) {
+		t.Fatal(err)
+	}
+	if list, err := m.Snapshots(ctx); err != nil || len(list) != 1 || state(t, m) == devices.Running {
+		t.Fatalf("%v %v", list, err)
 	}
 }
 
@@ -303,12 +302,11 @@ func TestAFailedCopyBringsThePhoneBackAndSaysSo(t *testing.T) {
 	ctx := t.Context()
 	m, p, _ := clocked(t)
 	m.p = fullProvider{p}
-	if err := errors.Join(m.Start(ctx), m.StartCopy(ctx, "Mine")); err != nil {
+	if err := m.Start(ctx); err != nil {
 		t.Fatal(err)
 	}
-	m.jobs.Wait()
-	if d, err := m.Get(ctx); err != nil || d.State != devices.Running || d.LastWork == nil || d.LastWork.Error != "failed" {
-		t.Fatalf("%+v %v", d, err)
+	if err := copied(ctx, m, "Mine"); !errors.Is(err, devices.ErrUnavailable) || state(t, m) != devices.Running {
+		t.Fatal(state(t, m), err)
 	}
 }
 
@@ -324,9 +322,6 @@ func TestTheSpaceForACopyIsCheckedBeforeThePhoneStops(t *testing.T) {
 	p.PublishImage(fake.DefaultImage, "sha256:fake0002", true)
 	free := int64(size + copySpare)
 	m.free = func() (int64, error) { return free, nil }
-	if err := m.StartCopy(ctx, "Mine"); !errors.Is(err, ErrNoSpace) {
-		t.Fatal(err)
-	}
 	if _, err := m.UpdateImage(ctx, time.Second); !errors.Is(err, ErrNoSpace) {
 		t.Fatal(err)
 	}

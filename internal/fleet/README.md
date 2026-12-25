@@ -25,13 +25,13 @@ The phone manager of `popcan server`. It keeps the single-phone row (`PhoneID = 
 
 ## On and off
 
-- The phone stays on (DECISIONS 274). Only `Start` and `Stop` change that, and `Stop` notes since when it is off (`devices.off_at`). `Restart` of a phone the owner turned off is `ErrOff`. `Off` tells it without a provider call, `WaitReady` waits for the device API and starts nothing.
+- The phone stays on (DECISIONS 274). Only `Start` and `Stop` change that, and `Stop` notes since when it is off (`devices.off_at`). `Restart` of a phone the owner turned off is `ErrOff`, also while its first image is downloaded. `Off` tells it without a provider call, `WaitReady` waits for the device API and starts nothing.
 - `RemindOff` tells once after a day off, then every week.
 - `Used(within)` says whether somebody watched or touched the phone lately (`Touch`, `Watch`, `Viewers`).
 
-## Copies as work of the server
+## Copies
 
-- `StartCopy` and `StartRestore` answer at once and go on without the caller: stop, copy, start. `Device.work` names what runs and `Device.lastWork` how the last one ended. `Close` waits a few seconds for them; what a server that ended left is finished from `devices.maintenance`.
+- `Paused` stops the phone, runs a copy or a restore and brings the phone back, also when that failed or whoever asked has left. `Device.work` names what runs. What a server that ended left is finished from `devices.maintenance`, where the size of the copy of an update stands too, since the provider tells a size only when it makes the copy.
 - `Room` refuses a copy with `ErrNoSpace` before the phone stops, unless the size of the phone's data, a tenth more and 1 GiB are free. Without `Options.Free` or a known size it refuses nothing.
 
 ## Connections

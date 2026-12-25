@@ -125,15 +125,12 @@ func TestWhereTheServerListens(t *testing.T) {
 func TestCopiesOfThePhoneAreOneList(t *testing.T) {
 	t.Parallel()
 	e, _ := copyEnv(t)
-	if err := e.a.Fleet.StartCopy(t.Context(), "Before the trip"); err != nil {
+	if err := e.a.Fleet.Paused(t.Context(), fleet.WorkCopy, func() error {
+		_, err := e.a.Fleet.CreateSnapshot(t.Context(), "Before the trip")
+		return err
+	}); err != nil {
 		t.Fatal(err)
 	}
-	e.until("the copy is there", func() bool {
-		ctx := t.Context()
-		l, err := e.a.Fleet.Snapshots(ctx)
-		d, derr := e.a.Fleet.Get(ctx)
-		return err == nil && derr == nil && len(l) == 1 && d.Work == nil
-	})
 	e.until("the phone is ready", e.a.Fleet.Ready)
 	l, err := e.a.Surfaces.Backups.List(t.Context(), backup.OfPhone, "", 10)
 	if err != nil || len(l.Items) != 1 || l.Items[0].Devices[0].Name != "Before the trip" {

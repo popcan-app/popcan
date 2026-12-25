@@ -53,7 +53,6 @@ type Device struct {
 	GaveUp    bool              `json:"gaveUp,omitempty" doc:"The phone kept stopping by itself, and Popcan no longer starts it"`
 	Work      *PhoneWork        `json:"work,omitempty" doc:"What Popcan does with the phone now; it goes on without the page"`
 	Download  *PhoneDownload    `json:"download,omitempty" doc:"Only while the phone's Android is not here yet"`
-	LastWork  *PhoneWorkEnd     `json:"lastWork,omitempty" doc:"How the last copy or restore ended that was started here"`
 }
 
 type Options struct {
@@ -125,10 +124,6 @@ type Manager struct {
 	// fetchedAhead is true once there is nothing to download before the owner asks for the phone.
 	fetchedAhead atomic.Bool
 	wake         chan struct{}
-	lastWork     *PhoneWorkEnd
-	life         context.Context //nolint:containedctx // it ends the work of the background when the manager closes
-	stopJobs     context.CancelFunc
-	jobs         sync.WaitGroup
 	ensureMu     sync.Mutex
 	resumed      atomic.Bool
 	// unchecked is true after a failed check of the boot, which resume reads and writes under the phone's lock.
@@ -165,8 +160,7 @@ func New(o Options) *Manager {
 	if o.Updated == nil {
 		o.Updated = func(context.Context) {}
 	}
-	life, stop := context.WithCancel(context.Background())
-	return &Manager{wake: make(chan struct{}, 1), life: life, stopJobs: stop, free: o.Free, onGaveUp: o.GaveUp, keeps: o.Keeps, updated: o.Updated, p: o.Provider, q: o.Queries, now: o.Now, rnd: o.Rand, log: o.Log, dial: o.Dial, lim: o.Pool, tick: 10 * time.Second, faultWait: faultWait, conns: map[string]*conn{}, cache: map[string]devices.Device{}, activity: map[string]activity{}, revived: map[string]revival{}, checked: map[string]revival{}}
+	return &Manager{wake: make(chan struct{}, 1), free: o.Free, onGaveUp: o.GaveUp, keeps: o.Keeps, updated: o.Updated, p: o.Provider, q: o.Queries, now: o.Now, rnd: o.Rand, log: o.Log, dial: o.Dial, lim: o.Pool, tick: 10 * time.Second, faultWait: faultWait, conns: map[string]*conn{}, cache: map[string]devices.Device{}, activity: map[string]activity{}, revived: map[string]revival{}, checked: map[string]revival{}}
 }
 
 func (m *Manager) newToken() (string, error) {
@@ -271,7 +265,7 @@ func (m *Manager) view(r db.Device, d *devices.Device) Device {
 		out.Ready = c.isReady()
 	}
 	out.Booting = out.State == devices.Running && !out.Connected && !m.gaveUp && m.now().Sub(m.up) < bootTime
-	out.GaveUp, out.Work, out.LastWork, out.Download = m.gaveUp, m.work, m.lastWork, m.download
+	out.GaveUp, out.Work, out.Download = m.gaveUp, m.work, m.download
 	m.mu.Unlock()
 	return out
 }
@@ -460,6 +454,9 @@ func (m *Manager) Stop(ctx context.Context) error {
 }
 
 func (m *Manager) Restart(ctx context.Context) error {
+	if m.Off(ctx) {
+		return ErrOff
+	}
 	if m.downloading() {
 		return devices.ErrState
 	}
@@ -891,7 +888,6 @@ func (m *Manager) closeAll() {
 }
 
 func (m *Manager) Close() error {
-	m.endJobs()
 	m.closeAll()
 	return nil
 }

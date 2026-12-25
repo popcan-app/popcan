@@ -1836,8 +1836,6 @@ export type Device = {
   /** Content digest of the image the device runs */
   imageId?: string
   kind: "phone" | "tablet"
-  /** How the last copy or restore ended that was started here */
-  lastWork?: PhoneWorkEnd
   name: string
   /** Unix time the owner turned the phone off; absent while it is wanted on */
   offSince?: number
@@ -4579,12 +4577,6 @@ export type PhoneSnapshot = {
 export type PhoneWork = {
   kind: "copy" | "restore" | "update" | "restart"
   started: string
-}
-
-export type PhoneWorkEnd = {
-  ended: string
-  error?: "failed"
-  kind: "copy" | "restore" | "update" | "restart"
 }
 
 export type PhraseTexts = {

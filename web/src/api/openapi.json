@@ -6703,10 +6703,6 @@
             ],
             "type": "string"
           },
-          "lastWork": {
-            "$ref": "#/components/schemas/PhoneWorkEnd",
-            "description": "How the last copy or restore ended that was started here"
-          },
           "name": {
             "type": "string"
           },
@@ -16786,35 +16782,6 @@
         "required": [
           "kind",
           "started"
-        ],
-        "type": "object"
-      },
-      "PhoneWorkEnd": {
-        "additionalProperties": false,
-        "properties": {
-          "ended": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "error": {
-            "enum": [
-              "failed"
-            ],
-            "type": "string"
-          },
-          "kind": {
-            "enum": [
-              "copy",
-              "restore",
-              "update",
-              "restart"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "kind",
-          "ended"
         ],
         "type": "object"
       },

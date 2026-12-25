@@ -244,6 +244,9 @@ func TestTheImageComesBeforeTheOwnerAsksAndOnlyOnce(t *testing.T) {
 	if d.Desired != desiredStopped || d.Download.State != Downloading {
 		t.Fatalf("%+v %+v", d, d.Download)
 	}
+	if err := m.Restart(t.Context()); !errors.Is(err, ErrOff) {
+		t.Fatal("a phone that is off is restarted:", err)
+	}
 	if err := m.Start(t.Context()); err != nil {
 		t.Fatal(err)
 	}

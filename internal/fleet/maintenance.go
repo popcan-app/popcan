@@ -26,6 +26,7 @@ type chore struct {
 	Kind     string   `json:"kind"`
 	Snapshot string   `json:"snapshot,omitempty"`
 	Image    string   `json:"image,omitempty"`
+	Size     int64    `json:"size,omitempty"`
 	Known    []string `json:"known,omitempty"`
 	Tries    int      `json:"tries,omitempty"`
 }
@@ -223,8 +224,11 @@ func (m *Manager) finishLater(ctx context.Context, r db.Device) {
 		return
 	}
 	kind := WorkUpdate
-	if c, ok := leftover(r); ok && (c.Kind == choreCopy || c.Kind == choreRestore) {
+	switch c, ok := leftover(r); {
+	case ok && (c.Kind == choreCopy || c.Kind == choreRestore):
 		kind = WorkKind(c.Kind)
+	case ok:
+		m.madeFor(devices.Snapshot{ID: c.Snapshot, Size: c.Size})
 	}
 	release, err := m.claim(kind)
 	if err != nil {

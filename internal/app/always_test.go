@@ -80,8 +80,9 @@ func TestTheWeeklyCopyLeavesAPhoneInUseAlone(t *testing.T) {
 			c.set(e)
 			before, _ := e.a.Fleet.Get(t.Context())
 			run(c.want, 0)
-			if d, _ := e.a.Fleet.Get(t.Context()); d.State != before.State || d.LastWork != nil {
-				t.Fatalf("%+v", d)
+			l, err := e.a.Fleet.Snapshots(t.Context())
+			if d, _ := e.a.Fleet.Get(t.Context()); d.State != before.State || err != nil || len(l) != 0 {
+				t.Fatalf("%+v %v %v", d, l, err)
 			}
 		})
 	}

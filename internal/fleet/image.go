@@ -60,9 +60,7 @@ func (m *Manager) UpdateImage(ctx context.Context, health time.Duration) (ImageU
 		_ = m.powerWanted(bg)
 		return ImageUpdate{}, err
 	}
-	m.mu.Lock()
-	m.updateOf = snap
-	m.mu.Unlock()
+	m.madeFor(snap)
 	m.job.Lock()
 	defer m.job.Unlock()
 	giveUp := func(err error) error {
@@ -75,7 +73,7 @@ func (m *Manager) UpdateImage(ctx context.Context, health time.Duration) (ImageU
 	if err != nil {
 		return ImageUpdate{}, giveUp(err)
 	}
-	c := chore{Kind: choreUpdate, Snapshot: snap.ID, Image: d.ImageID}
+	c := chore{Kind: choreUpdate, Snapshot: snap.ID, Size: snap.Size, Image: d.ImageID}
 	if err := m.note(ctx, c); err != nil {
 		return ImageUpdate{}, giveUp(err)
 	}
@@ -91,6 +89,13 @@ func (m *Manager) UpdateImage(ctx context.Context, health time.Duration) (ImageU
 	err = m.settle(ctx, u, c, health)
 	out.RolledBack = errors.Is(err, ErrUpdateFailed)
 	return out, err
+}
+
+// madeFor keeps the size of the copy an update made: the provider tells a size only when it makes a copy.
+func (m *Manager) madeFor(snap devices.Snapshot) {
+	m.mu.Lock()
+	m.updateOf = snap
+	m.mu.Unlock()
 }
 
 func (m *Manager) tidyAfterUpdate(ctx context.Context, oldImage, keep string) {
