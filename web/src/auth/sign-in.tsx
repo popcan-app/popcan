@@ -24,7 +24,7 @@ import {
   Steps,
 } from "./frame"
 import { useLinkToken } from "./link-token"
-import { signInWithPasskey } from "./passkey"
+import { cancelledIsUndone, passkeyUnlessCancelled } from "./passkey"
 
 type Step = "passkey" | "waiting" | "password" | "pause" | "code" | "console" | "fresh" | "late" | "back"
 
@@ -67,7 +67,8 @@ function FreshPassword({
     if (text !== again) return setError({ at: "again", say: t("auth.error.mismatch") })
     setBusy(true)
     setError(undefined)
-    recover({ token: way.token, password: text })
+    cancelledIsUndone()
+      .then(() => recover({ token: way.token, password: text }))
       .then(onDone)
       .catch((e: unknown) => {
         if (e instanceof ApiError && e.status === 400) onLate()
@@ -177,7 +178,9 @@ export function SignIn({ passkeys, ended = false, kept = false, start, onDone }:
   const [minutes, setMinutes] = useState(1)
   const [way, setWay] = useState<Way>({ token: "" })
   const asked = useRef(0)
+  const waiting = useRef<AbortController>(undefined)
 
+  useEffect(() => () => waiting.current?.abort(), [])
   useEffect(() => {
     const look = () => {
       if (ended && !document.hidden) onDone()
@@ -188,6 +191,8 @@ export function SignIn({ passkeys, ended = false, kept = false, start, onDone }:
 
   const to = (next: Step, say?: { say: string; calm?: boolean }) => {
     asked.current++
+    waiting.current?.abort()
+    waiting.current = undefined
     setStep(next)
     setText("")
     setError(undefined)
@@ -202,10 +207,19 @@ export function SignIn({ passkeys, ended = false, kept = false, start, onDone }:
   const passkey = () => {
     to("waiting")
     const mine = asked.current
-    signInWithPasskey().then(
-      () => mine === asked.current && onDone(),
+    const cancel = new AbortController()
+    waiting.current = cancel
+    const run = cancelledIsUndone().then(() => passkeyUnlessCancelled(cancel.signal))
+    run.then(
+      () => {
+        waiting.current = undefined
+        onDone()
+      },
       (e: unknown) => {
-        if (mine !== asked.current) return
+        if (mine !== asked.current) {
+          if (!dismissed(e)) onDone()
+          return
+        }
         to("passkey", dismissed(e) ? { say: t("auth.error.passkeyStopped"), calm: true } : { say: refusal(e) })
       },
     )
@@ -214,7 +228,8 @@ export function SignIn({ passkeys, ended = false, kept = false, start, onDone }:
     if (busy) return
     if (!text) return setError(t("auth.error.emptyPassword"))
     setBusy(true)
-    signIn({ password: text })
+    cancelledIsUndone()
+      .then(() => signIn({ password: text }))
       .then(onDone)
       .catch((e: unknown) => {
         if (e instanceof ApiError && e.status === 429) {
@@ -414,11 +429,23 @@ export function SignIn({ passkeys, ended = false, kept = false, start, onDone }:
 }
 
 /** The page of the link that recover-link prints on the server. */
-export function RecoverLink({ passkeys, onDone }: { passkeys: number; onDone: () => void }) {
+export function RecoverLink({
+  passkeys,
+  signedIn = false,
+  onDone,
+}: {
+  passkeys: number
+  signedIn?: boolean
+  onDone: () => void
+}) {
   const [state, setState] = useState<"checking" | "fresh" | "dead" | "failed" | "back" | "code" | "sign-in">("checking")
   const recheck = useCallback(() => setState("checking"), [])
   const token = useLinkToken(recheck)
-  const checking = state === "checking"
+  const [reloaded] = useState(signedIn && !token)
+  const checking = state === "checking" && !(reloaded && !token)
+  useEffect(() => {
+    if (reloaded && !token) navigate("/", true)
+  }, [reloaded, token])
   useEffect(() => {
     if (!checking) return undefined
     let gone = false
@@ -436,7 +463,7 @@ export function RecoverLink({ passkeys, onDone }: { passkeys: number; onDone: ()
     navigate(path, true)
     onDone()
   }
-  if (checking) return <Entry step="checking" art="key" title={t("auth.checking")} />
+  if (state === "checking") return <Entry step="checking" art="key" title={t("auth.checking")} />
   if (state === "failed")
     return (
       <Entry step="failed" art="key" off title={t("auth.off.title")}>
@@ -447,7 +474,15 @@ export function RecoverLink({ passkeys, onDone }: { passkeys: number; onDone: ()
     )
   if (state === "fresh")
     return (
-      <FreshPassword way={{ token }} kept={false} onDone={() => setState("back")} onLate={() => setState("dead")} />
+      <FreshPassword
+        way={{ token }}
+        kept={false}
+        onDone={() => {
+          window.history.replaceState(null, "", "/recover")
+          setState("back")
+        }}
+        onLate={() => setState("dead")}
+      />
     )
   if (state === "back") return <InAgain kept={false} onDone={leave} />
   if (state === "code") return <SignIn passkeys={passkeys} start="code" onDone={() => leave()} />

@@ -47,14 +47,14 @@ export async function createPasskey(options: unknown): Promise<Json> {
   }
 }
 
-export async function getPasskey(options: unknown): Promise<Json> {
+export async function getPasskey(options: unknown, signal?: AbortSignal): Promise<Json> {
   const pk = (options as { publicKey: Json }).publicKey
   const publicKey = {
     ...pk,
     challenge: b64urlToBuf(String(pk.challenge)),
     allowCredentials: creds(pk.allowCredentials),
   } as unknown as PublicKeyCredentialRequestOptions
-  const cred = (await navigator.credentials.get({ publicKey })) as PublicKeyCredential
+  const cred = (await navigator.credentials.get({ publicKey, signal })) as PublicKeyCredential
   const r = cred.response as AuthenticatorAssertionResponse
   return {
     id: cred.id,

@@ -28,6 +28,12 @@ function Ask({ onCancel, onDone }: { onCancel: () => void; onDone: () => void })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const root = useRef<HTMLDivElement>(null)
+  const closed = useRef(new AbortController())
+  useEffect(() => {
+    const now = new AbortController()
+    closed.current = now
+    return () => now.abort()
+  }, [])
   useEffect(() => {
     sessionState().then(
       (s) => setNone(s.passkeys === 0),
@@ -42,9 +48,11 @@ function Ask({ onCancel, onDone }: { onCancel: () => void; onDone: () => void })
   const run = (way: "passkey" | "password", ask: () => Promise<unknown>) => {
     setBusy(true)
     setError(undefined)
+    const { signal } = closed.current
     ask()
-      .then(onDone)
+      .then(() => signal.aborted || onDone())
       .catch((e: unknown) => {
+        if (signal.aborted) return
         setError(dismissed(e) ? t("auth.error.passkeyStopped") : failed(e, way, canPasskey))
       })
       .finally(() => setBusy(false))
@@ -64,7 +72,7 @@ function Ask({ onCancel, onDone }: { onCancel: () => void; onDone: () => void })
         pending={busy}
         error={error}
         passkeyLabel={busy ? t("auth.confirm.waiting") : kitProps.confirmItsYou.passkeyLabel}
-        onPasskey={canPasskey ? () => run("passkey", signInWithPasskey) : undefined}
+        onPasskey={canPasskey ? () => run("passkey", () => signInWithPasskey(closed.current.signal)) : undefined}
         onPasswordSubmit={(password) => run("password", () => signIn({ password }))}
         onCancel={onCancel}
       />

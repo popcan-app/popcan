@@ -4,7 +4,7 @@ import { button, byText, click, goTo, heading, mount, settle, type, until, type 
 import { Refusal, serve, type Route } from "../testing/server"
 
 const { RecoverLink, SignIn } = await import("./sign-in")
-const { RestartPage, Unreachable } = await import("./states")
+const { Erased, RestartPage, Unreachable } = await import("./states")
 const kept = await import("../lib/kept-text")
 const { restartPopcan, useRestarting, endRestart } = await import("../lib/restart")
 const { SessionEndWarning } = await import("../shell/session-end")
@@ -64,10 +64,90 @@ test("a passkey that is stopped leaves the way to the password", async () => {
   expect(document.querySelector("[name=password]")).not.toBeNull()
 })
 
+const begun = () => ({ ceremony: "c", options: { publicKey: { challenge: "AA" } } })
+const answer = {
+  id: "k",
+  rawId: new ArrayBuffer(1),
+  type: "public-key",
+  response: {
+    clientDataJSON: new ArrayBuffer(1),
+    authenticatorData: new ArrayBuffer(1),
+    signature: new ArrayBuffer(1),
+    userHandle: null,
+  },
+}
+
+test("a passkey given after Cancel is not sent", async () => {
+  let give: ((v: unknown) => void) | undefined
+  let done = 0
+  passkeys(() => new Promise((resolve) => (give = resolve)))
+  const s = start({ "POST /session/passkey/begin": begun, "POST /session/password": () => ({}) })
+  app = mount(<SignIn passkeys={1} onDone={() => done++} />)
+  await click(await button("Sign in with a passkey"))
+  await until(() => give, "the browser asks")
+  await click(await button("Cancel"))
+  give?.(answer)
+  await click(await button("Use the password"))
+  await type("[name=password]", "four calm green kettles")
+  await click(await button("Sign in"))
+  await until(() => done === 1, "signed in with the password")
+  expect(s.sent("POST", "/session/passkey/finish")).toEqual([])
+  expect(s.sent("DELETE", "/session")).toEqual([])
+})
+
+test("a cancel that comes too late signs out before another sign-in", async () => {
+  let finish: (() => void) | undefined
+  let done = 0
+  passkeys(() => Promise.resolve(answer))
+  const s = start({
+    "POST /session/passkey/begin": begun,
+    "POST /session/passkey/finish": () => new Promise((resolve) => (finish = () => resolve({}))),
+    "DELETE /session": () => ({}),
+    "POST /session/password": () => ({}),
+  })
+  app = mount(<SignIn passkeys={1} onDone={() => done++} />)
+  await click(await button("Sign in with a passkey"))
+  await until(() => finish, "the server is asked")
+  await click(await button("Cancel"))
+  await click(await button("Use the password"))
+  await type("[name=password]", "four calm green kettles")
+  await click(await button("Sign in"))
+  await settle()
+  expect(s.sent("POST", "/session/password")).toEqual([])
+  finish?.()
+  await until(() => done === 1, "signed in with the password")
+  const order = s.asked.filter((a) => a.path === "/session" || a.path === "/session/password").map((a) => a.method)
+  expect(order).toEqual(["DELETE", "POST"])
+})
+
+test("a confirmation that was closed is not sent", async () => {
+  let give: ((v: unknown) => void) | undefined
+  let done = 0
+  passkeys(() => new Promise((resolve) => (give = resolve)))
+  const s = start({
+    "GET /session": () => ({ signedIn: true, hasOwner: true, hasPassword: true, passkeys: 1 }),
+    "POST /session/passkey/begin": begun,
+  })
+  app = mount(<Reauth open onOpenChange={() => undefined} onDone={() => done++} />)
+  await click(await until(() => document.querySelector("[data-slot=confirm-its-you-passkey]"), "the passkey"))
+  await until(() => give, "the browser asks")
+  app.unmount()
+  app = undefined
+  give?.(answer)
+  await settle()
+  await settle()
+  expect(s.sent("POST", "/session/passkey/finish")).toEqual([])
+  expect(done).toBe(0)
+})
+
 const toFresh = async () => {
   await type("[name=code]", "abcd-efgh-jkmn")
   await click(await button("Continue"))
   await heading("Set a new password")
+  await fillFresh()
+}
+
+const fillFresh = async () => {
   const fields = await until(() => {
     const all = document.querySelectorAll<HTMLInputElement>("input")
     return all.length >= 2 ? all : undefined
@@ -107,6 +187,44 @@ test("a dead recovery link shows how to get another one", async () => {
   await heading("This link no longer works")
   expect(document.body.textContent).toContain("podman exec popcan popcan recover-link")
   expect(document.body.textContent).toContain("starts with localhost")
+})
+
+test("a recovery page that is loaded again after the new password leads into the panel", async () => {
+  goTo("/recover#good")
+  start({ "POST /session/setup/check": () => ({ ok: true }), "POST /session/recover": () => ({}) })
+  app = mount(<RecoverLink passkeys={0} onDone={() => undefined} />)
+  await heading("Set a new password")
+  await fillFresh()
+  await heading("You are in again")
+  expect(window.location.pathname + window.location.hash).toBe("/recover")
+  app.unmount()
+  app = mount(<RecoverLink passkeys={0} signedIn onDone={() => undefined} />)
+  await until(() => window.location.pathname === "/", "the panel")
+  expect(byText("h1", "This link no longer works")).toBeUndefined()
+})
+
+test("an empty Popcan names what stays and takes the focus", async () => {
+  app = mount(<Erased />)
+  const title = await heading("Popcan is empty")
+  await until(() => document.activeElement === title, "the focus")
+  expect(document.querySelectorAll("li")).toHaveLength(2)
+  await button("I have the link")
+})
+
+test("an open text survives a reload, one with a code does not, and signing out forgets both", async () => {
+  kept.noteText("home", "book a table")
+  kept.noteText("talk:1", "the code is 482913")
+  expect(sessionStorage.getItem("popcan.kept-text")).not.toContain("482913")
+  kept.testing.reload()
+  expect(kept.keptText("home")).toBe("book a table")
+  expect(kept.keptText("talk:1")).toBe("")
+  kept.noteText("chat:a", "half a question")
+  kept.testing.reload()
+  expect(kept.keptTexts("chat:")).toEqual({ a: "half a question" })
+  kept.noteText("chat:a", "")
+  kept.forgetText()
+  kept.testing.reload()
+  expect(kept.hasKeptText()).toBe(false)
 })
 
 test("an open text is held when the sign-in ends and comes back", async () => {

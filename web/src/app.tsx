@@ -156,7 +156,7 @@ export function App() {
         <SetupPage session={s.data} onSession={reload} />
       </LazyPage>
     )
-  if (path === "/recover") return <RecoverLink passkeys={s.data.passkeys} onDone={reload} />
+  if (path === "/recover") return <RecoverLink passkeys={s.data.passkeys} signedIn={signedIn} onDone={reload} />
   if (!s.data.hasOwner) return <NoOwner />
   if (!s.data.signedIn) return <SignIn passkeys={s.data.passkeys} ended={wasIn} kept={hasKeptText()} onDone={reload} />
   if (agreements.loading && !agreements.data && !agreements.error) return <Loading />
