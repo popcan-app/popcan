@@ -204,7 +204,7 @@ func Default() State {
 				Actions: []deviceapi.NotificationAction{{Index: 0, Title: "Done"}, {Index: 1, Title: "Reply", Inputs: []deviceapi.NotificationInput{{Key: "text", Label: "Reply", FreeForm: true}}}},
 			},
 		},
-		Device: deviceapi.DeviceState{Battery: &deviceapi.BatteryState{Level: 100, Plugged: "ac"}, Rotation: "0", Locales: "en-US", Timezone: "UTC", Hour24: true, Wifi: true},
+		Device: deviceapi.DeviceState{Battery: &deviceapi.BatteryState{}, Rotation: "0", Locales: "en-US", Timezone: "UTC", Hour24: true, Wifi: true},
 		Tasks:  []deviceapi.Task{{TaskID: 1, Display: 0, Package: "app.popcan.device", Top: "app.popcan.device/.HomeActivity"}},
 		NetUIDs: []deviceapi.NetUID{
 			{UID: 10050, Packages: []string{"com.android.systemui"}, SharedUserID: "android.uid.systemui"},
@@ -1042,7 +1042,7 @@ func (s *Server) builtin() {
 				st.Device.Battery = &deviceapi.BatteryState{}
 			}
 			if p.Level != nil {
-				st.Device.Battery.Level = *p.Level
+				st.Device.Battery.Level = p.Level
 			}
 			if p.Plugged != "" {
 				st.Device.Battery.Plugged = p.Plugged

@@ -2312,7 +2312,8 @@ export type DeviceBattery = {
 }
 
 export type DeviceBatteryState = {
-  level: number
+  /** Percent; absent while nobody has set it, so it is not known */
+  level?: number
   plugged?: string
 }
 

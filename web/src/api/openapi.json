@@ -8566,6 +8566,7 @@
         "additionalProperties": false,
         "properties": {
           "level": {
+            "description": "Percent; absent while nobody has set it, so it is not known",
             "format": "int64",
             "type": "integer"
           },
@@ -8573,9 +8574,6 @@
             "type": "string"
           }
         },
-        "required": [
-          "level"
-        ],
         "type": "object"
       },
       "DeviceBrowserOpened": {

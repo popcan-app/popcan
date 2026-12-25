@@ -600,3 +600,23 @@ func TestStreamTellsDisplayPixels(t *testing.T) {
 		})
 	}
 }
+
+func TestABatteryLevelNobodySetIsNotKnown(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.running()
+	for _, c := range []struct{ set, want string }{
+		{"", `"battery":{}`},
+		{`{"battery":{"plugged":"usb"}}`, `"battery":{"plugged":"usb"}`},
+		{`{"battery":{"level":0}}`, `"battery":{"level":0,"plugged":"usb"}`},
+	} {
+		if c.set != "" {
+			if code, body := e.Do(http.MethodPatch, "/api/v1/device/settings", c.set); code >= 300 {
+				t.Fatal(code, body)
+			}
+		}
+		if code, body := e.Do(http.MethodGet, "/api/v1/device/state", ""); code != http.StatusOK || !strings.Contains(body, c.want) {
+			t.Fatalf("%d %s", code, body)
+		}
+	}
+}

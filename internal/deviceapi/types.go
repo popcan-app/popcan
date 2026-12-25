@@ -299,7 +299,7 @@ type Location struct {
 }
 
 type BatteryState struct {
-	Level   int    `json:"level"`
+	Level   *int   `json:"level,omitempty" doc:"Percent; absent while nobody has set it, so it is not known"`
 	Plugged string `json:"plugged,omitempty"`
 }
 
