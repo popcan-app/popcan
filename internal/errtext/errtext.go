@@ -14,8 +14,8 @@ admin agent agentcli agentdata agenttools agreements ai apigen app appdataapi ap
 appupdates askform asks assets assist audio audit auth backup barcode binder blocklist bookings calendar calls catalogue closedlist config
 contacts contentline cron csvimport declare decode deviceapi deviceapitest devices devicesync docker doctor egress engine examples exits exitspeed
 fake fence filesapi fixes fleet gateway gitpack gitssh googleaccounts help home hooks housekeeping ical inbox link linkopen mail mailbox
-mailparse mcpclient mcpservices mitm modelhttp netapply netdata netplan network npmget numbers openvpn pagedef pages portal publicpage
-publish repair routing runner runs schedule scripthost secrets sendlimits settings setup sidecar signals signin sipua skills slots sources
+mailparse mcpclient mcpservices mitm modelhttp netapply netdata netplan network npmget numbers openvpn pagedef pages places portal publicpage
+publish repair restic routing runner runs schedule scripthost secrets sendlimits settings setup sidecar signals signin sipua skills slots sources
 speech sqlview stash store storepics tasks telephony toolbox totp trace traffic tunnel typecheck upkeep usage vcard views voice volcopy
 wallet weather webhooks widgetdef widgetimage widgets wireguard work workspace
 `)

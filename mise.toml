@@ -4,3 +4,14 @@ golangci-lint = "2.14.0"
 bun = "1.4.3"
 "go:golang.org/x/vuln/cmd/govulncheck" = "1.8.0"
 "go:github.com/sqlc-dev/sqlc/cmd/sqlc" = "1.30.0"
+
+# The checksums are those of the release's SHA256SUMS, whose signature a person checks when the version changes.
+[tools."http:restic"]
+version = "0.20.0"
+bin = "restic"
+
+[tools."http:restic".platforms]
+linux-x64 = { url = "https://github.com/restic/restic/releases/download/v{{version}}/restic_{{version}}_linux_amd64.bz2", checksum = "sha256:0ccd9fa7885074a24603b051e01bf9bd8b5e45d6a1791e9d9887e9e9372107f7" }
+linux-arm64 = { url = "https://github.com/restic/restic/releases/download/v{{version}}/restic_{{version}}_linux_arm64.bz2", checksum = "sha256:1188daded239bccb5952a01d2ad33e77a0d3dc34f9d9fc1e7fdda618d44938ef" }
+macos-x64 = { url = "https://github.com/restic/restic/releases/download/v{{version}}/restic_{{version}}_darwin_amd64.bz2", checksum = "sha256:21f0070ef2bc6f3da2e33c070628e3e026e5237ba5fcddb1f9e0e8cabdd809d5" }
+macos-arm64 = { url = "https://github.com/restic/restic/releases/download/v{{version}}/restic_{{version}}_darwin_arm64.bz2", checksum = "sha256:0962c515acd9fb6937a658e9d8505200f72a6a0c6a2d334c0290b8002377dfb7" }

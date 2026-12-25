@@ -55,6 +55,8 @@ func TestChecks(t *testing.T) {
 		"both":               {with(s3, func(a *Area) { a.Reach.Folder = "/a" }).Check(), false},
 		"relative":           {with(here, func(a *Area) { a.Reach.Folder = "a" }).Check(), false},
 		"no ends":            {with(s3, func(a *Area) { a.Reach.Ends = nil }).Check(), false},
+		"password in it":     {with(s3, func(a *Area) { a.Reach.URL = "rest:https://me:pass@s3.example/a" }).Check(), false},
+		"only a user in it":  {with(s3, func(a *Area) { a.Reach.URL = "sftp://me@[::1]:22/a" }).Check(), true},
 		"file not given":     {with(s3, func(a *Area) { a.Reach.Files = nil }).Check(), false},
 		"name of the engine": {with(s3, func(a *Area) { a.Reach.Files = []File{{NameKey, key}, {"s3", key}} }).Check(), false},
 		"pair":               {CheckPair(here, s3), true},

@@ -6,6 +6,8 @@ var (
 	ErrNoArea = errors.New("engine: no area there")
 	// ErrExists answers Init where an area is already.
 	ErrExists = errors.New("engine: an area is already there")
+	// ErrBegun answers Init where an earlier one was cut: a key is there and no area. Its folder has to be emptied.
+	ErrBegun = errors.New("engine: an area was begun there and not finished")
 	// ErrNotFound is a snapshot, or a file or folder in it, that is not in the area.
 	ErrNotFound = errors.New("engine: not in the area")
 	ErrLocked   = errors.New("engine: the area is locked")

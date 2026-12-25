@@ -12,6 +12,7 @@ import (
 var (
 	named  = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
 	hashed = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	open   = regexp.MustCompile(`://[^/@]*:[^/]*@`)
 	owned  = []string{NameArea, NameFrom, NameData, NameKey, NameFromKey, NameNewKey}
 )
 
@@ -33,6 +34,9 @@ func (r Reach) Check() error {
 	}
 	if r.Folder != "" && (!filepath.IsAbs(r.Folder) || len(r.Ends) > 0) {
 		return invalid("folder of the area")
+	}
+	if open.MatchString(r.URL) {
+		return invalid("a password in the address")
 	}
 	if r.URL != "" && len(r.Ends) == 0 {
 		return invalid("an address without its ends")

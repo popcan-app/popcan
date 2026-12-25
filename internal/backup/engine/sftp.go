@@ -8,9 +8,13 @@ import (
 // SFTPCommand is the value of restic's option sftp.command without the path of the file SFTP.File makes.
 const SFTPCommand = "popcan sidecar sftp "
 
-// HostKeyChanged is the line the SFTP helper writes to its standard error a second before it ends; an engine answers ErrHostKey.
-// Without that second the program sometimes ends first and the line is lost.
-const HostKeyChanged = "popcan-sftp: host key changed"
+// The lines the SFTP helper writes to its standard error a second before it ends; an engine answers ErrHostKey,
+// ErrRefused or ErrPlaceGone. Without that second the program sometimes ends first and the line is lost.
+const (
+	HostKeyChanged = "popcan-sftp: host key changed"
+	HostRefused    = "popcan-sftp: the host refused"
+	HostGone       = "popcan-sftp: the host is away"
+)
 
 // SFTP is what the helper needs to open a connection: Key or Password, never both.
 type SFTP struct {

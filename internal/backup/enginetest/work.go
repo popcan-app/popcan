@@ -301,7 +301,7 @@ func (f *Fake) Prune(ctx context.Context, a engine.Area) error {
 }
 
 func (f *Fake) Check(ctx context.Context, a engine.Area, part, of int) (r engine.Report, err error) {
-	if of < 0 || of > 0 && (part < 1 || part > of) {
+	if of < 0 || of > engine.MostParts || of > 0 && (part < 1 || part > of) {
 		return r, engine.ErrInvalid
 	}
 	err = f.do(ctx, Check, a, nil, func(ar *area) error {

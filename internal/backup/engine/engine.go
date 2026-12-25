@@ -6,6 +6,9 @@ import (
 	"time"
 )
 
+// MostParts is into how many parts the data can be divided for a Check.
+const MostParts = 256
+
 type Engine interface {
 	// Init makes the area; a.Key becomes its first key. With like, copies between the two share data.
 	Init(ctx context.Context, a Area, like *Area) error
@@ -23,7 +26,7 @@ type Engine interface {
 	// Forget frees no room; Prune does.
 	Forget(ctx context.Context, a Area, ids []string) error
 	Prune(ctx context.Context, a Area) error
-	// Check looks for missing data and, with of > 0, reads the given part of it, from 1 to of.
+	// Check looks for missing data and, with of > 0, reads the given part of it, from 1 to of; of is at most MostParts.
 	Check(ctx context.Context, a Area, part, of int) (Report, error)
 	Repair(ctx context.Context, a Area, r Report) error
 	Copy(ctx context.Context, from, to Area, ids []string) error

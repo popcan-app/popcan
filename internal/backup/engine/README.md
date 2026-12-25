@@ -16,7 +16,7 @@ An area is `Area{Name, Reach, Key, Hint}`: the service asks a `Place` for the `R
 - Errors are those of `errors.go`, found with `errors.Is`. The program's own words never become part of an error; they may go to the log without secrets. An unknown exit code is an error, `ErrFailed` when nothing says more.
 - Ids are whole (`CheckIDs`): the beginning of one, or a word like `latest`, is `ErrInvalid`. A tag has no comma (`CheckTags`).
 - A context that ends gives an error that is both `ErrInterrupted` and the cause of the context. The engine sets its own limit on silence and answers `ErrPlaceGone` for an area with an address, else `ErrInterrupted`.
-- After `ErrInterrupted` the area is as good as before for older snapshots. A lock may stay: only the caller knows whether another run is alive, so only it calls `Unlock`. Every call can be repeated: removing a key or a snapshot that is gone, or copying one that is there, is no error.
+- After `ErrInterrupted` the area is as good as before for older snapshots. A lock may stay: only the caller knows whether another run is alive, so only it calls `Unlock`. Every call can be repeated, except an `Init` that was cut: where it left a key and no area it answers `ErrBegun` from then on, and the folder has to be emptied by whoever knows that nothing else is in it. Removing a key or a snapshot that is gone, or copying one that is there, is no error.
 - `List`, `Keys`, `Read` and `Check` take no lock and work beside one. `RemoveKey`, `Forget`, `Prune` and `Repair` need the area alone, the others share it.
 - `Backup` answers `ErrPartly` together with the snapshot. For every other error there is none. A dump that fails leaves none (`ErrSource`).
 - `Restore` puts the content of the folder directly into the target, verifies it, keeps holes as holes, overwrites what is there and leaves other files alone.
@@ -42,8 +42,8 @@ To see whether a place can be written, read and cleaned: `Init` (or `Keys` when 
 ## What a Place holds to
 
 - `Reach` is asked before each piece of work and never kept. Folder and disk give `Folder`; a disk looks for its marker and answers `ErrPlaceGone` without it.
-- An address gives `URL`, every host and port the program will ask for in `Ends` (Amazon's are the `dualstack` names), and its secrets in `Files`, never in `URL`, `Options` or `Env`. For S3 the file is the one of `AWS_SHARED_CREDENTIALS_FILE`, with `s3.bucket-lookup=path` and `s3.region` as options.
-- For SFTP the file is `SFTP.File` and the option is `Word{Text: "sftp.command=" + SFTPCommand, Path: <name of the file>}`. The helper reads it with `ReadSFTP`, goes through `HTTPS_PROXY` when it is set, compares the host's key, and on another one writes `HostKeyChanged` as a line to its standard error, waits a second and ends with a code other than 0: restic drops the line when the helper ends at once.
+- An address gives `URL`, every host and port the program will ask for in `Ends` (Amazon's are the `dualstack` names), and its secrets in `Files`, never in `URL` (a password there is `ErrInvalid`), `Options` or `Env`. For S3 the file is the one of `AWS_SHARED_CREDENTIALS_FILE`, with `s3.bucket-lookup=path` and `s3.region` as options.
+- For SFTP the file is `SFTP.File` and the option is `Word{Text: "sftp.command=" + SFTPCommand, Path: <name of the file>}`. The helper reads it with `ReadSFTP`, goes through `HTTPS_PROXY` when it is set, compares the host's key, and when it fails writes `HostKeyChanged`, `HostRefused` or `HostGone` as a line to its standard error, waits a second and ends with a code other than 0: restic drops the line when the helper ends at once.
 - The names `NameArea` to `NameNewKey` belong to the engine.
 
 ## Secrets

@@ -25,6 +25,8 @@ type Fixture struct {
 	Area func(name string) engine.Area
 	// Damage loses the largest file of data of an area.
 	Damage func(a engine.Area)
+	// Rot changes a byte in it.
+	Rot func(a engine.Area)
 	// LoseKey takes a key file away and answers how to put it back.
 	LoseKey func(a engine.Area, id string) (back func())
 }
@@ -35,10 +37,37 @@ func Run(t *testing.T, factory func(t *testing.T) Fixture) {
 	for name, f := range map[string]func(*testing.T, Fixture){
 		"round trip": roundTrip, "parts": parts, "sources": sources, "unreadable": unreadable, "dump": dump,
 		"list": list, "areas": areas, "keys": keys, "lost key": lostKey, "copy": copies, "damage": damage,
-		"ended": ended, "invalid": invalid,
+		"rot": rot, "lost for good": gone, "forget": forget, "ended": ended, "ended halfway": halfway, "invalid": invalid,
 	} {
-		t.Run(name, func(t *testing.T) { f(t, factory(t)) })
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f(t, factory(t))
+		})
 	}
+}
+
+// Trip makes the area if it is not there, fills it, checks all its data and restores it, wherever it lies.
+func Trip(t *testing.T, e engine.Engine, a engine.Area) {
+	t.Helper()
+	if err := e.Init(t.Context(), a, nil); !errors.Is(err, engine.ErrExists) {
+		must(t, err)
+	}
+	f, src := Fixture{Engine: e}, sample(t)
+	write(t, filepath.Join(src, "large"), strings.Repeat(hash([]byte("large")), 50_000), 0o600)
+	first := f.backup(t, a, src, "why:trip")
+	write(t, filepath.Join(src, "a.db"), "other", 0o600)
+	second := f.backup(t, a, src)
+	f.listed(t, a, first.ID, second.ID)
+	must(t, e.Forget(t.Context(), a, []string{first.ID}))
+	must(t, e.Prune(t.Context(), a))
+	_, err := e.Check(t.Context(), a, 1, 1)
+	must(t, err)
+	b, err := e.Read(t.Context(), a, second.ID, "a.db", 100)
+	must(t, err)
+	if string(b) != "other" {
+		t.Fatalf("%q", b)
+	}
+	f.same(t, a, second.ID, "", tree(t, src))
 }
 
 func must(t *testing.T, err error) {
@@ -331,11 +360,112 @@ func copies(t *testing.T, f Fixture) {
 	f.same(t, to, got[0].ID, "", tree(t, src))
 }
 
-func damage(t *testing.T, f Fixture) {
-	a, src := f.made(t, "one"), t.TempDir()
+func heap(t *testing.T) string {
+	t.Helper()
+	src := t.TempDir()
 	for i := range 8 {
 		write(t, filepath.Join(src, strconv.Itoa(i)), string(bytes.Repeat([]byte(hash([]byte{byte(i)})), 2000*(i+1))), 0o600)
 	}
+	return src
+}
+
+func rot(t *testing.T, f Fixture) {
+	a, src := f.made(t, "one"), heap(t)
+	s := f.backup(t, a, src)
+	f.Rot(a)
+	var r engine.Report
+	for i := range 3 {
+		got, err := f.Engine.Check(t.Context(), a, i+1, 3)
+		if err != nil {
+			want(t, err, engine.ErrDamaged)
+			r.Packs = append(r.Packs, got.Packs...)
+			if !slices.Equal(got.Snapshots, []string{s.ID}) {
+				t.Fatalf("%+v", got)
+			}
+		}
+	}
+	if len(r.Packs) != 1 {
+		t.Fatalf("%+v", r)
+	}
+	want(t, f.Engine.Restore(t.Context(), a, s.ID, "", engine.Target{Folder: t.TempDir()}, nil), engine.ErrDamaged)
+	broken := 0
+	for i := range 8 {
+		if _, err := f.Engine.Read(t.Context(), a, s.ID, strconv.Itoa(i), 1<<30); err != nil {
+			want(t, err, engine.ErrDamaged)
+			broken++
+		}
+	}
+	if broken == 0 {
+		t.Fatal("no file is broken")
+	}
+	must(t, f.Engine.Repair(t.Context(), a, r))
+	_, err := f.Engine.Backup(t.Context(), a, engine.Source{Folder: src, Anew: true}, nil, nil)
+	must(t, err)
+	_, err = f.Engine.Check(t.Context(), a, 1, 1)
+	must(t, err)
+	f.same(t, a, s.ID, "", tree(t, src))
+}
+
+func gone(t *testing.T, f Fixture) {
+	a, src := f.made(t, "one"), heap(t)
+	lost := f.backup(t, a, src)
+	f.Damage(a)
+	r, err := f.Engine.Check(t.Context(), a, 0, 0)
+	want(t, err, engine.ErrDamaged)
+	must(t, f.Engine.Repair(t.Context(), a, r))
+	whole := f.backup(t, a, sample(t))
+	r, err = f.Engine.Check(t.Context(), a, 0, 0)
+	want(t, err, engine.ErrDamaged)
+	if !slices.Equal(r.Snapshots, []string{lost.ID}) || len(r.Packs) > 0 {
+		t.Fatalf("%+v, lost %s", r, lost.ID)
+	}
+	must(t, f.Engine.Repair(t.Context(), a, r))
+	must(t, f.Engine.Forget(t.Context(), a, r.Snapshots))
+	must(t, f.Engine.Prune(t.Context(), a))
+	_, err = f.Engine.Check(t.Context(), a, 1, 1)
+	must(t, err)
+	f.listed(t, a, whole.ID)
+}
+
+func forget(t *testing.T, f Fixture) {
+	a, src := f.made(t, "one"), sample(t)
+	first, second := f.backup(t, a, src), f.backup(t, a, src)
+	must(t, f.Engine.Forget(t.Context(), a, []string{strings.Repeat("0", 64), first.ID}))
+	f.listed(t, a, second.ID)
+	must(t, f.Engine.RemoveKey(t.Context(), a, strings.Repeat("0", 64)))
+}
+
+func halfway(t *testing.T, f Fixture) {
+	a, src := f.made(t, "one"), heap(t)
+	first, with := f.backup(t, a, src), tree(t, src)
+	write(t, filepath.Join(src, "8"), hash([]byte("8")), 0o600)
+	cutting := func(do func(ctx context.Context, said func(engine.Progress)) error) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		if err := do(ctx, func(engine.Progress) { cancel() }); err != nil {
+			want(t, err, engine.ErrInterrupted)
+			want(t, err, context.Canceled)
+		}
+		must(t, f.Engine.Unlock(t.Context(), a))
+	}
+	cutting(func(ctx context.Context, said func(engine.Progress)) error {
+		_, err := f.Engine.Backup(ctx, a, engine.Source{Folder: src}, nil, said)
+		return err
+	})
+	to := engine.Target{Folder: t.TempDir()}
+	cutting(func(ctx context.Context, said func(engine.Progress)) error {
+		return f.Engine.Restore(ctx, a, first.ID, "", to, said)
+	})
+	must(t, f.Engine.Restore(t.Context(), a, first.ID, "", to, nil))
+	if !maps.Equal(tree(t, to.Folder), with) {
+		t.Fatal("a restore again after one that was cut")
+	}
+	_, err := f.Engine.Check(t.Context(), a, 1, 1)
+	must(t, err)
+}
+
+func damage(t *testing.T, f Fixture) {
+	a, src := f.made(t, "one"), heap(t)
 	first := f.backup(t, a, src)
 	r, err := f.Engine.Check(t.Context(), a, 0, 0)
 	must(t, err)
@@ -379,8 +509,10 @@ func invalid(t *testing.T, f Fixture) {
 	want(t, f.Engine.Restore(t.Context(), a, "latest", "", engine.Target{}, nil), engine.ErrInvalid)
 	_, err = f.Engine.AddKey(t.Context(), a, engine.Secret{}, "")
 	want(t, err, engine.ErrInvalid)
-	_, err = f.Engine.Check(t.Context(), a, 3, 2)
-	want(t, err, engine.ErrInvalid)
+	for _, x := range [][2]int{{3, 2}, {0, 2}, {1, -1}, {1, engine.MostParts + 1}} {
+		_, err = f.Engine.Check(t.Context(), a, x[0], x[1])
+		want(t, err, engine.ErrInvalid)
+	}
 	for _, id := range []string{"", "latest", "0123abcd", "--all", strings.Repeat("A", 64)} {
 		to := engine.Target{Folder: t.TempDir()}
 		_, err = f.Engine.Read(t.Context(), a, id, "a", 1)
