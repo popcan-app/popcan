@@ -2,6 +2,7 @@ package app
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -203,7 +204,7 @@ func TestARemovedMailboxTakesTheTextSentFromItsFormerAddress(t *testing.T) {
 	move(e.box.id, "second@example.com")
 	move(e.box.id, "third@example.com")
 	send("giraffe")
-	last := e.waiting()[0]
+	last := slices.DeleteFunc(e.waiting(), func(it inbox.InboxItem) bool { return it.ID == waits.ID })[0]
 	if err := e.a.Surfaces.Inbox.Decide(ctx, last.ID, last.Nonce, inbox.Deny); err != nil {
 		t.Fatal(err)
 	}
