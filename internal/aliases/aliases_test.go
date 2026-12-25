@@ -16,6 +16,7 @@ import (
 	"github.com/popcan-app/popcan/internal/secrets"
 	"github.com/popcan-app/popcan/internal/secrets/memory"
 	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/store/storetest"
 )
 
@@ -315,5 +316,23 @@ func TestTheLastRefusalIsKeptUntilItWorksAgain(t *testing.T) {
 		cancel()
 		_, _ = r.Make(gone, "b.example", "b.example")
 		want("")
+	})
+}
+
+func TestAnotherDomainSettlesARefusalOfTheDomain(t *testing.T) {
+	t.Parallel()
+	each(t, func(t *testing.T, r rig, _ string) {
+		ctx := t.Context()
+		for problem, want := range map[string]string{"domain": "", "limit": "limit"} {
+			if err := r.d.Q.AliasServiceProblem(ctx, db.AliasServiceProblemParams{Problem: problem, ProblemAt: 5}); err != nil {
+				t.Fatal(err)
+			}
+			if err := r.SetDomain(ctx, "own.example"); err != nil {
+				t.Fatal(err)
+			}
+			if st, err := r.Status(ctx); err != nil || st.Problem != want || (st.ProblemAt != 0) != (want != "") {
+				t.Fatalf("%s: %+v %v", problem, st, err)
+			}
+		}
 	})
 }

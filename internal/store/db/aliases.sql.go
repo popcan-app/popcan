@@ -20,7 +20,8 @@ func (q *Queries) AliasServiceDelete(ctx context.Context) error {
 }
 
 const aliasServiceDomain = `-- name: AliasServiceDomain :execrows
-UPDATE alias_service SET domain = ? WHERE id = 1
+UPDATE alias_service SET domain = ?, problem_at = CASE problem WHEN 'domain' THEN 0 ELSE problem_at END, problem = CASE problem WHEN 'domain' THEN '' ELSE problem END
+WHERE id = 1
 `
 
 func (q *Queries) AliasServiceDomain(ctx context.Context, domain string) (int64, error) {

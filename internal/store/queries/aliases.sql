@@ -9,7 +9,8 @@ ON CONFLICT (id) DO UPDATE SET service = excluded.service, secret = excluded.sec
 UPDATE alias_service SET problem = ?, problem_at = ? WHERE id = 1;
 
 -- name: AliasServiceDomain :execrows
-UPDATE alias_service SET domain = ? WHERE id = 1;
+UPDATE alias_service SET domain = ?, problem_at = CASE problem WHEN 'domain' THEN 0 ELSE problem_at END, problem = CASE problem WHEN 'domain' THEN '' ELSE problem END
+WHERE id = 1;
 
 -- name: AliasServiceDelete :exec
 DELETE FROM alias_service WHERE id = 1;
