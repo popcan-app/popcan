@@ -115,9 +115,14 @@ func TestHostileScripts(t *testing.T) {
 	}
 }
 
-// It runs alone: the check of files is limited by the clock.
+// It is about size, depth and memory. The product's limit is of the clock, which a busy machine uses up without the
+// files' fault, so here a process is limited in processor time. That grows on a busy machine too, about three times.
 func TestLargeFilesStillWork(t *testing.T) {
-	h := runnertest.New(t)
+	t.Parallel()
+	own := []string{"/bin/sh", "-c", fmt.Sprintf(`ulimit -t %d && exec "$0" "$@"`, int(runner.MaxLint.Seconds()))}
+	p := runner.NewPool(runner.Local{Command: append(own, runnertest.Command(t)...)}, runner.Options{Wait: largeWait})
+	t.Cleanup(func() { _ = p.Close() })
+	h := runner.New(p)
 	limit := scripthost.DefaultLimits().MaxSourceBytes
 	build := func(head, line, tail string) string {
 		return head + strings.Repeat(line, (limit-len(head)-len(tail))/len(line)) + tail
@@ -139,21 +144,16 @@ export const size = fn({}, () => [rows.length > 1000, text.length > 1000, data.l
 		"data.json": build("[", "{\"id\":1,\"name\":\"Ada\"},", "0]"),
 		"pick.ts":   "export function pick(n: number) {\n" + chain.String() + "return -1\n}\n",
 	}
-	out, err := h.Call(t.Context(), files, "index.ts", "size", nil, false, scripthost.Env{})
+	out, err := h.Call(t.Context(), files, "index.ts", "size", nil, false, scripthost.Env{Limits: scripthost.Limits{Timeout: largeWait}})
 	if err != nil || string(out) != "[true,true,true,2999]" {
 		t.Fatalf("%s %v", out, err)
 	}
-	ps := h.Lint(t.Context(), files)
-	for range 2 {
-		if len(ps) == 0 || !strings.Contains(ps[0].Message, "took too long") {
-			break
-		}
-		ps = h.Lint(t.Context(), files)
-	}
-	if len(ps) != 0 {
-		t.Fatalf("%+v", ps)
+	if ps, err := h.LintWithin(t.Context(), files, largeWait); err != nil || len(ps) != 0 {
+		t.Fatalf("%+v %v", ps, err)
 	}
 }
+
+const largeWait = 5 * time.Minute
 
 func TestSlowHostCallEndsWithTheSession(t *testing.T) {
 	t.Parallel()

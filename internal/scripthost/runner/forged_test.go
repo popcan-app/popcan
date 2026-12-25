@@ -169,12 +169,31 @@ func TestASessionTheServerDidNotOpen(t *testing.T) {
 
 func TestAStreamNobodyReadsHoldsNobody(t *testing.T) {
 	t.Parallel()
-	p := poolOn(t, forge(make([]byte, maxBuffered)), Options{})
+	var slowID uint32
+	full := make(chan struct{})
+	p := poolOn(t, &fakeLink{handle: func(peer net.Conn, f muxFrame) bool {
+		if f.id == 1 || f.kind != typeData {
+			return false
+		}
+		n := 2
+		if slowID == 0 {
+			slowID, n = f.id, maxBuffered/maxData
+			defer close(full)
+		}
+		for range n {
+			if put(peer, f.id, typeData, make([]byte, maxData)) != nil {
+				break
+			}
+		}
+		return true
+	}}, Options{})
 	slow := start(t, p)
 	defer slow.Close()
 	if _, err := io.WriteString(slow, "x"); err != nil {
 		t.Fatal(err)
 	}
+	// This peer reads nothing while it writes, so nothing else is sent before the buffer is full.
+	<-full
 	for range 3 {
 		c := start(t, p)
 		if _, err := io.WriteString(c, "x"); err != nil {
@@ -187,6 +206,9 @@ func TestAStreamNobodyReadsHoldsNobody(t *testing.T) {
 		if _, err := c.Read(make([]byte, 1)); err == nil {
 			t.Fatal("a closed session still gives data")
 		}
+	}
+	if n, err := io.CopyN(io.Discard, slow, maxBuffered); err != nil {
+		t.Fatal(n, err)
 	}
 }
 
