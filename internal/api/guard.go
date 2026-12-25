@@ -32,11 +32,11 @@ func (s *Server) Guard(g Guard, next http.Handler) http.Handler {
 		}
 		name := HostName(r.Host)
 		if g.Pages(r, name) {
-			http.Error(w, "This is the address of published pages, and it leads to the panel's port. Point it at the port for pages.", http.StatusMisdirectedRequest)
+			foreign(w, r, name, true)
 			return
 		}
 		if !LocalName(name) && !g.Own(r, name) && !s.knows(r) {
-			http.Error(w, "Popcan does not answer under this name. Open it by its IP address and set this name in Settings, Network and domain, Public address.", http.StatusMisdirectedRequest)
+			foreign(w, r, name, false)
 			return
 		}
 		if bearerOf(r.Header.Get("Authorization")) == "" && cross.Check(r) != nil {
