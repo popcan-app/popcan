@@ -89,7 +89,7 @@ func (s *Service) newRecorder(id, kind string, limit time.Duration, apart bool) 
 func (r *recorder) add(side int, pcm []int16) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.err != nil {
+	if r.err != nil || r.f == nil {
 		return
 	}
 	r.buf[side] = append(r.buf[side], pcm...)
