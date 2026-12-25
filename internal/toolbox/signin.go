@@ -103,6 +103,10 @@ func (d Deps) signInStatus(ctx context.Context, t signin.Ticket) signInStatus {
 	switch t.Status {
 	case signin.StatusAnswered:
 		out.Reference = t.Reference
+		if t.ByOwner {
+			out.Next = "The owner signed in on the phone themselves. There is nothing to type: look at the screen and go on."
+			break
+		}
 		out.Next = "Type each field with device_fill_secret, this reference and the field's name. You never see the values."
 	case signin.StatusDenied:
 		out.Next = "The owner does not want to sign in. Do not ask again for the same thing; go on without it or tell them."
@@ -110,6 +114,14 @@ func (d Deps) signInStatus(ctx context.Context, t signin.Ticket) signInStatus {
 		out.Next = "Nobody answered in time. Ask again only when the owner is there."
 	default:
 		out.Asked, out.ExpiresAt, out.Link = t.Asked, t.ExpiresAt, signInLink(ctx, t.ID)
+		if t.ByOwner {
+			out.Next = "The owner signs in on the phone themselves right now. Leave the phone alone and call credentials_wait with the id."
+			if t.Unattended {
+				out.Status = WaitingOwner
+				out.Next = "The owner signs in on the phone themselves. Stop now and leave the phone alone; a scheduled chat goes on by itself after it, any other client calls credentials_wait with the id later."
+			}
+			break
+		}
 		out.Next = "The owner is asked in the Inbox, at the link, and on a card where your client shows one. If they see no card, give them the link. Then call credentials_wait with the id. Never ask for the values in the chat."
 		if t.Unattended {
 			out.Status = WaitingOwner

@@ -5,7 +5,7 @@ Sign-ins agents ask for and never see (DECISIONS 138): the request, the owner's 
 ## Flow
 
 1. `Request` (tool `credentials_request`, skill module `signin.request`) names an app or a site, the fields and a reason. Stash, the one-time codes of a login or a code that just arrived answers at once; otherwise a row in `signin_requests`, an Inbox item and a card ask the owner. The same caller asking for the same place and fields again gets its open request.
-2. `Answer` takes the first answer from anywhere and closes every copy in one transaction with the Stash write. `api.go` is the panel's way (the owner's session only); `credentials_answer` is the card's.
+2. `Answer` takes the first answer from anywhere and closes every copy in one transaction with the Stash write. What the owner types in the panel is good for one time (`once:<request>`) unless they choose to keep it (`Save`); what comes from a card in a client is kept, as the card says. `OnPhone` leaves the request open for at least 30 minutes while the owner signs in on the phone, and `SignedIn` ends it (`phone:<request>`, nothing to type). `api.go` is the panel's way (the owner's session only); `credentials_answer` is the card's.
 3. `Fill` types one field through the phone (`internal/app/signinphone.go`).
 
 `Key` (`key.go`) opens the one field of a secret slot for a header of a request the server makes (DECISIONS 291). `me` is refused; `KeyAccess` says when the owner is to be asked first, which the caller does (DECISIONS 306). It masks the value from then on.
@@ -19,7 +19,7 @@ A request lives 10 minutes in a live chat and a day for an unattended caller. A 
 - `seal.go` is the only place that opens what a card sent: HPKE (RFC 9180) base mode, DHKEM(P-256, HKDF-SHA256), HKDF-SHA256, AES-128-GCM, from Go's `crypto/hpke`. `info` is each part after its length (4 bytes, big endian): `popcan sign-in v1`, request id, package, site, then the asked fields in order. A message for another request, place or form does not open. `testdata/page-sealed.json` is sealed by the card's own code, and tests on both sides use it.
 - The request's private key is sealed under the Stash key and wiped when the request closes. Plain values from a card are refused, and no error repeats what was sent.
 - The answer code of a card travels in `_meta` alone. Choosing a saved sign-in is possible only in the panel.
-- A one-time code stays in memory until it is typed, is never written down, and is given back only when typing was refused.
+- A one-time code, or a sign-in typed for one time (30 minutes), stays in memory until it is typed, is never written down, and is given back only when typing was refused.
 - An answer that came through a client never replaces a password Stash already has: it becomes an entry of its own. Nor can it make another signer of the app trusted; only the owner's own session does that.
 - The owner's answer about signing in comes first (`Deps.Policy`, DECISIONS 303): `never` refuses requests and typing, `ask` offers what is saved to the owner instead of using it, and their answer covers the same caller, chat and place for `ApprovedTTL`, a code included.
 - What is saved for the owner alone (`me`) is not among the sign-ins offered for an agent's request, with or without a slot.

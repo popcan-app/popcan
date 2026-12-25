@@ -52,6 +52,8 @@ type SignInAsk struct {
 type SignInGiven struct {
 	Reference string   `json:"reference"`
 	Fields    []string `json:"fields"`
+	// ByOwner says that the owner signed in on the phone themselves, so nothing is left to type.
+	ByOwner bool `json:"byOwner"`
 }
 
 type SignInField struct {

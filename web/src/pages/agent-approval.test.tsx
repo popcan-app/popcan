@@ -15,6 +15,7 @@ const sms: InboxItem = {
   nonce: "n",
   createdAt: 1,
   expiresAt: 4_000_000_000,
+  asker: { kind: "agent" },
   actions: [],
   options: [],
   thread: [],

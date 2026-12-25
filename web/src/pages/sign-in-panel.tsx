@@ -9,7 +9,7 @@ import { kitProps } from "../i18n/kit.gen"
 import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 
-type Given = { values: Record<string, string> } | { saved: string } | { deny: true }
+type Given = { values: Record<string, string>; save: true } | { saved: string } | { deny: true }
 
 function SavedChoices({
   saved,
@@ -71,7 +71,7 @@ export function SignInBody({
             busy={busy}
             error={error}
             note={t("signin.note")}
-            onSubmit={(values) => onGive({ values })}
+            onSubmit={(values) => onGive({ values, save: true })}
             onDeny={() => onGive({ deny: true })}
           />
         </>

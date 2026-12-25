@@ -58,7 +58,7 @@ func TestARunCardNeverShowsATypedSecret(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.answer(tk.ID, signin.Answer{Values: map[string]string{"password": typedOne}})
+	e.answer(tk.ID, signin.Answer{Values: map[string]string{"password": typedOne}, Save: true})
 	if tk, err = e.a.Surfaces.SignIn.Get(ctx, tk.ID); err != nil {
 		t.Fatal(err)
 	}

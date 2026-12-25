@@ -86,7 +86,7 @@ func TestSkillSignsInOnlyWhereItWorks(t *testing.T) {
 		err     error
 		asked   int
 	}{
-		{"own", `"fields,reference"`, nil, 1},
+		{"own", `"byOwner,fields,reference"`, nil, 1},
 		{"site", `"stash:shop"`, nil, 1},
 		{"other", "", scripthost.ErrCapability, 0},
 		{"evil", "", scripthost.ErrCapability, 0},

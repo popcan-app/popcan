@@ -40,7 +40,7 @@ var (
 	ErrPlain     = errors.New("signin: the answer is not encrypted for this request")
 	ErrFull      = errors.New("signin: too many sign-in requests are waiting for the owner")
 	ErrReference = errors.New("signin: this reference does not give you that field; call credentials_request first")
-	ErrUsed      = errors.New("signin: the one-time code was used or is too old; ask for a new one")
+	ErrUsed      = errors.New("signin: this value was good for one time and is used or too old; ask again")
 	ErrRefused   = errors.New("signin: nothing was typed")
 	ErrStorage   = errors.New("signin: storage failure")
 )
@@ -71,6 +71,10 @@ const (
 	codeEvery     = 3 * time.Second
 	// ApprovedTTL is how long an answer of the owner lets the same caller wait for a call with the code.
 	ApprovedTTL = 30 * time.Minute
+	// OnceTTL is how long a sign-in the owner typed for one time waits to be typed, in memory alone.
+	OnceTTL = 30 * time.Minute
+	// OwnTTL is how long the owner has at least to sign in on the phone themselves.
+	OwnTTL = 30 * time.Minute
 )
 
 // Caller is who asks, and the only one whose grants a reference opens.
@@ -170,6 +174,8 @@ type Ticket struct {
 	told       bool
 	client     bool
 	slot       string
+	// ByOwner says that the owner signs in on the phone themselves, or did once the request is answered.
+	ByOwner bool
 }
 
 // Told is true once the outcome was handed to whoever asked.
@@ -186,8 +192,12 @@ type Answer struct {
 	// Saved is an entry the owner picked instead of typing, only in the panel.
 	Saved string
 	Deny  bool
-	// Values come only from the owner's own session in the panel.
+	// Values come only from the owner's own session in the panel. They are good for one time unless Save keeps them in Stash.
 	Values map[string]string
+	Save   bool
+	// OnPhone says that the owner is going to sign in on the phone themselves, and SignedIn that they did.
+	OnPhone  bool
+	SignedIn bool
 }
 
 // Place is where a value may be typed.
@@ -390,7 +400,7 @@ func ticketOf(r db.SigninRequest) Ticket {
 	t := Ticket{
 		ID: r.ID, Status: r.Status, Reference: r.Reference, ExpiresAt: r.ExpiresAt, App: r.App, Site: r.Site, Label: r.Label, Who: r.Who, Reason: r.Reason,
 		PublicKey: base64.RawURLEncoding.EncodeToString(r.PublicKey), Changed: r.Changed == 1, Chat: r.Chat, Run: r.Run, Caller: r.Caller,
-		Unattended: r.Unattended == 1, nonce: r.Nonce, sources: map[string]source{}, reader: r.Reader, item: r.Item, closedAt: r.ClosedAt, told: r.Told == 1, slot: r.Slot,
+		Unattended: r.Unattended == 1, nonce: r.Nonce, sources: map[string]source{}, reader: r.Reader, item: r.Item, closedAt: r.ClosedAt, told: r.Told == 1, slot: r.Slot, ByOwner: r.ByOwner == 1,
 	}
 	_ = json.Unmarshal([]byte(r.Fields), &t.Fields)
 	_ = json.Unmarshal([]byte(r.Asked), &t.Asked)
@@ -603,7 +613,7 @@ func (s *Service) after(ctx context.Context, c Caller, t Ticket, now time.Time) 
 		return Ticket{}, false
 	}
 	old := ticketOf(r)
-	if old.sources[KindCode].Entry == "" && slices.Contains(old.Fields, KindCode) && old.Status == StatusAnswered && !s.holds(old.ID) {
+	if old.Status == StatusAnswered && !old.ByOwner && slices.ContainsFunc(old.Fields, func(f string) bool { return old.sources[f].Entry == "" && !s.holds(old.ID, f) }) {
 		return Ticket{}, false
 	}
 	if s.d.Q.SignInAdopt(ctx, db.SignInAdoptParams{Run: c.Adopt, ID: old.ID}) != nil {
@@ -626,10 +636,12 @@ func (s *Service) OfRun(ctx context.Context, run string) []Ticket {
 	return out
 }
 
-func (s *Service) holds(id string) bool {
+func heldKey(id, field string) string { return id + "\n" + field }
+
+func (s *Service) holds(id, field string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	h, ok := s.codes[id]
+	h, ok := s.codes[heldKey(id, field)]
 	return ok && h.until.After(s.d.Now())
 }
 
@@ -726,14 +738,17 @@ func (s *Service) findCode(ctx context.Context, c Caller, t *Ticket, bound []vau
 	if v == "" {
 		return false
 	}
-	s.hold(t.ID, v)
+	s.hold(t.ID, KindCode, v)
 	t.sources[KindCode] = source{Part: vault.PartCode}
 	return true
 }
 
-func (s *Service) hold(id, code string) {
-	now := s.d.Now()
-	s.d.Mask.Add(code, now.Add(2*CodeTTL))
+func (s *Service) hold(id, field, value string) {
+	now, ttl := s.d.Now(), OnceTTL
+	if field == KindCode {
+		ttl = CodeTTL
+		s.d.Mask.Add(value, now.Add(2*CodeTTL))
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for k, h := range s.codes {
@@ -741,21 +756,21 @@ func (s *Service) hold(id, code string) {
 			delete(s.codes, k)
 		}
 	}
-	s.codes[id] = heldCode{value: code, until: now.Add(CodeTTL)}
+	s.codes[heldKey(id, field)] = heldCode{value: value, until: now.Add(ttl)}
 }
 
-// take hands a one-time code out once.
-func (s *Service) take(id string) (heldCode, bool) {
+// take hands a value out that is good for one time.
+func (s *Service) take(id, field string) (heldCode, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	h, ok := s.codes[id]
-	delete(s.codes, id)
+	h, ok := s.codes[heldKey(id, field)]
+	delete(s.codes, heldKey(id, field))
 	return h, ok && h.until.After(s.d.Now())
 }
 
-func (s *Service) giveBack(id string, h heldCode) {
+func (s *Service) giveBack(id, field string, h heldCode) {
 	s.mu.Lock()
-	s.codes[id] = h
+	s.codes[heldKey(id, field)] = h
 	s.mu.Unlock()
 }
 
@@ -766,6 +781,12 @@ func (s *Service) referenceOf(ctx context.Context, t Ticket) string {
 				return "stash:" + slug
 			}
 		}
+	}
+	if t.ByOwner {
+		return "phone:" + t.ID
+	}
+	if stored, _ := split(t.Asked); len(stored) > 0 {
+		return "once:" + t.ID
 	}
 	return "code:" + t.ID
 }
@@ -851,7 +872,12 @@ func (s *Service) ask(ctx context.Context, c Caller, t Ticket, now time.Time) (T
 	_, _ = rand.Read(b)
 	t.Status, t.nonce, t.ExpiresAt = StatusPending, hex.EncodeToString(b), now.Add(ttl).Unix()
 	t.PublicKey = base64.RawURLEncoding.EncodeToString(public)
+	var facts inbox.Facts
+	if t.Changed {
+		facts.Warning = inbox.WarnSigner
+	}
 	if t.item, err = s.d.Inbox.SignIn(ctx, inbox.SignInItem{
+		Facts: facts,
 		Asker: Asker, Request: t.ID, Sender: t.Who, SenderKey: "agent:" + t.Caller, Title: "Sign in to " + t.Label, Reason: t.Reason, TTL: ttl, Chat: t.Chat,
 	}); err != nil {
 		if errors.Is(err, inbox.ErrFull) {
@@ -978,7 +1004,7 @@ func (s *Service) Wait(ctx context.Context, c Caller, id string, limit time.Dura
 		}
 		if t.Status == StatusPending && slices.Equal(t.Asked, []string{KindCode}) && c.Code != nil && (s.level(ctx, c) == agentpolicy.Go || s.agreed(ctx, t, s.d.Now())) {
 			if v := textcap.Line(c.Code(ctx, t.App, t.Site), 64); v != "" {
-				if t, err = s.close(ctx, t, map[string]string{KindCode: v}, "", StatusAnswered); err != nil && !errors.Is(err, ErrClosed) {
+				if t, err = s.close(inbox.In(ctx, inbox.InCode), t, map[string]string{KindCode: v}, "", false, StatusAnswered); err != nil && !errors.Is(err, ErrClosed) {
 					return Ticket{}, err
 				}
 				if err != nil {
@@ -1040,17 +1066,25 @@ func (s *Service) Answer(ctx context.Context, id, nonce string, a Answer) (Ticke
 	}
 	t := ticketOf(r)
 	if a.Deny {
-		return s.close(ctx, t, nil, "", StatusDenied)
+		return s.close(ctx, t, nil, "", false, StatusDenied)
+	}
+	if a.OnPhone {
+		return s.onPhone(ctx, t)
+	}
+	if a.SignedIn {
+		t.ByOwner = true
+		return s.close(ctx, t, nil, "", false, StatusAnswered)
 	}
 	if a.Saved != "" {
 		if !slices.ContainsFunc(s.offers(ctx, t), func(b vault.BoundLogin) bool { return b.ID == a.Saved }) {
 			return Ticket{}, ErrInvalid
 		}
-		return s.close(ctx, t, nil, a.Saved, StatusAnswered)
+		return s.close(ctx, t, nil, a.Saved, false, StatusAnswered)
 	}
-	values := a.Values
+	values, save := a.Values, a.Save
 	if values == nil {
-		t.client = true
+		// A client's card says that Stash keeps what is typed there.
+		t.client, save, ctx = true, true, inbox.In(ctx, inbox.InClient)
 		private, err := s.d.Stash.OpenFor(t.ID, r.SealedKey)
 		if err != nil {
 			return Ticket{}, ErrStorage
@@ -1064,12 +1098,36 @@ func (s *Service) Answer(ctx context.Context, id, nonce string, a Answer) (Ticke
 	if values, err = cleanValues(t.Asked, values); err != nil {
 		return Ticket{}, err
 	}
-	return s.close(ctx, t, values, "", StatusAnswered)
+	return s.close(ctx, t, values, "", save, StatusAnswered)
+}
+
+// onPhone leaves the request open for the owner, who signs in on the phone and says so then.
+func (s *Service) onPhone(ctx context.Context, t Ticket) (Ticket, error) {
+	now := s.d.Now()
+	until := max(t.ExpiresAt, now.Add(OwnTTL).Unix())
+	err := s.d.Stash.Tx(ctx, func(q *db.Queries) error {
+		n, err := q.SignInByOwner(ctx, db.SignInByOwnerParams{Until: until, ID: t.ID, Now: now.Unix()})
+		if err != nil {
+			return err
+		}
+		if n != 1 {
+			return ErrClosed
+		}
+		_, err = q.InboxExtend(ctx, db.InboxExtendParams{Until: until, ID: t.item, Now: now.Unix()})
+		return err
+	})
+	if errors.Is(err, ErrClosed) {
+		return Ticket{}, ErrClosed
+	}
+	if err != nil {
+		return Ticket{}, ErrStorage
+	}
+	return s.Get(ctx, t.ID)
 }
 
 // close is the one place a request ends: a conditional update decides who was first, and the Stash entry, the
 // certificate pin and the Inbox copy change with it or not at all.
-func (s *Service) close(ctx context.Context, t Ticket, values map[string]string, saved, status string) (Ticket, error) {
+func (s *Service) close(ctx context.Context, t Ticket, values map[string]string, saved string, save bool, status string) (Ticket, error) {
 	ctx = context.WithoutCancel(ctx)
 	now := s.d.Now()
 	for f, v := range values {
@@ -1083,6 +1141,10 @@ func (s *Service) close(ctx context.Context, t Ticket, values map[string]string,
 		t.sources[KindCode] = source{Part: vault.PartCode}
 	}
 	stored, _ := split(t.Asked)
+	once := status == StatusAnswered && saved == "" && !save && len(values) > 0 && len(stored) > 0
+	if once {
+		maps.Copy(t.sources, sourcesOf("", stored))
+	}
 	liveAfter := now.Unix()
 	if status == StatusExpired {
 		liveAfter = -1
@@ -1094,6 +1156,11 @@ func (s *Service) close(ctx context.Context, t Ticket, values map[string]string,
 		}
 		if n != 1 {
 			return ErrClosed
+		}
+		if t.ByOwner && status == StatusAnswered {
+			if err := q.SignInOwnDone(ctx, t.ID); err != nil {
+				return err
+			}
 		}
 		return inbox.CloseSignIn(ctx, q, t.item, status, now)
 	}
@@ -1117,7 +1184,7 @@ func (s *Service) close(ctx context.Context, t Ticket, values map[string]string,
 	switch {
 	case status != StatusAnswered:
 		err = s.d.Stash.Tx(ctx, claim)
-	case saved != "" || len(stored) == 0:
+	case saved != "" || len(stored) == 0 || once || t.ByOwner:
 		slug := ""
 		if saved != "" {
 			slug = s.d.Stash.SlugOf(ctx, saved)
@@ -1149,7 +1216,12 @@ func (s *Service) close(ctx context.Context, t Ticket, values map[string]string,
 		return Ticket{}, ErrStorage
 	}
 	if hasCode {
-		s.hold(t.ID, code)
+		s.hold(t.ID, KindCode, code)
+	}
+	if once {
+		for _, f := range stored {
+			s.hold(t.ID, f, values[f])
+		}
 	}
 	t.Status, t.nonce, t.closedAt = status, "", now.Unix()
 	s.cover(ctx, t, now)
@@ -1185,13 +1257,24 @@ func (s *Service) expire(ctx context.Context, id string) {
 	if err != nil || r.Status != StatusPending {
 		return
 	}
-	_, _ = s.close(ctx, ticketOf(r), nil, "", StatusExpired)
+	_, _ = s.close(ctx, ticketOf(r), nil, "", false, StatusExpired)
 }
 
-// Resolved closes a request whose Inbox copy ran out.
+// Resolved closes a request whose Inbox copy ran out or was declined there.
 func (s *Service) Resolved(ctx context.Context, r inbox.Resolution) error {
-	if r.Decision == inbox.Expired {
+	switch r.Decision {
+	case inbox.Expired:
 		s.expire(ctx, r.Ref)
+	case inbox.Deny:
+		row, err := s.load(ctx, r.Ref)
+		if err != nil {
+			return err
+		}
+		if row.Status != StatusPending {
+			return ErrClosed
+		}
+		_, err = s.close(ctx, ticketOf(row), nil, "", false, StatusDenied)
+		return err
 	}
 	return nil
 }
@@ -1239,6 +1322,9 @@ func (s *Service) Fill(ctx context.Context, c Caller, reference, field string, e
 	var src source
 	for _, r := range rows {
 		x := ticketOf(r)
+		if x.ByOwner {
+			return false, Refuse("the owner signed in on the phone themselves, so there is nothing to type; look at the screen and go on")
+		}
 		if f, ok := x.sources[field]; ok {
 			t, src = x, f
 			break
@@ -1265,7 +1351,7 @@ func (s *Service) Fill(ctx context.Context, c Caller, reference, field string, e
 		Display: display, Place: Place{App: t.App, Site: t.Site, Signers: t.signers}, Kind: fieldOf(field).Kind, Element: el,
 		Value: func() (string, error) {
 			if src.Entry == "" {
-				h, ok := s.take(t.ID)
+				h, ok := s.take(t.ID, field)
 				if !ok {
 					return "", ErrUsed
 				}
@@ -1289,7 +1375,7 @@ func (s *Service) Fill(ctx context.Context, c Caller, reference, field string, e
 	if err != nil {
 		status = "signin-fill-refused"
 		if taken != nil && errors.Is(err, ErrRefused) {
-			s.giveBack(t.ID, *taken)
+			s.giveBack(t.ID, field, *taken)
 		}
 	}
 	if s.d.Audit != nil {

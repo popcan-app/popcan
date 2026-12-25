@@ -777,7 +777,7 @@ func TestAnEditedSecretStaysHidden(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.answer(tk.ID, signin.Answer{Values: map[string]string{"password": typedOne}})
+	e.answer(tk.ID, signin.Answer{Values: map[string]string{"password": typedOne}, Save: true})
 	tk, _ = e.a.Surfaces.SignIn.Get(ctx, tk.ID)
 	w, err := e.a.Works.Begin(work.KindChat, "agent:builtin", "chat", 0)
 	if err != nil {
@@ -876,7 +876,7 @@ func (e *signInEnv) waitingSkill() {
 		e.t.Fatal(err)
 	}
 	nonce, _ := e.a.Surfaces.SignIn.Private(ctx, tk)
-	if tk, err = e.a.Surfaces.SignIn.Answer(ctx, tk.ID, nonce, signin.Answer{Values: map[string]string{"password": typedOne}}); err != nil || tk.Reference != "stash:shop" {
+	if tk, err = e.a.Surfaces.SignIn.Answer(ctx, tk.ID, nonce, signin.Answer{Values: map[string]string{"password": typedOne}, Save: true}); err != nil || tk.Reference != "stash:shop" {
 		e.t.Fatalf("%+v %v", tk, err)
 	}
 }
@@ -940,7 +940,7 @@ func TestAScheduledRunWaitsWithoutThePhone(t *testing.T) {
 	if len(asked) != 1 || asked[0].Status != signin.StatusPending {
 		t.Fatalf("%+v", asked)
 	}
-	e.answer(asked[0].ID, signin.Answer{Values: map[string]string{"code": "482913"}})
+	e.answer(asked[0].ID, signin.Answer{Values: map[string]string{"code": "482913"}, Save: true})
 	var next runs.SkillRun
 	e.until("the run goes on", func() bool {
 		old, _ := e.a.Agents.Runs.Get(ctx, first.ID)
@@ -976,7 +976,7 @@ func TestARunThatPaidOutsideAStepIsNotRepeated(t *testing.T) {
 	if r, err = e.a.Agents.Runs.Wait(ctx, r.ID, 20*time.Second); err != nil || r.Status != runs.StatusWaiting || len(r.Result) != 0 {
 		t.Fatalf("%+v %v", r, err)
 	}
-	e.answer(e.a.Surfaces.SignIn.OfRun(ctx, r.ID)[0].ID, signin.Answer{Values: map[string]string{"code": "482913"}})
+	e.answer(e.a.Surfaces.SignIn.OfRun(ctx, r.ID)[0].ID, signin.Answer{Values: map[string]string{"code": "482913"}, Save: true})
 	e.until("the run ends", func() bool { r, _ = e.a.Agents.Runs.Get(ctx, r.ID); return r.Status == runs.StatusFailed })
 	if !strings.Contains(r.Error, "outside a step") {
 		t.Fatal(r.Error)
@@ -1020,7 +1020,7 @@ func TestAnAutonomousClientDoesNotWait(t *testing.T) {
 	if _, out := e.call(s, "credentials_wait", map[string]any{"id": asked["id"]}); out["status"] != toolbox.WaitingOwner || time.Since(start) > 5*time.Second {
 		t.Fatalf("%+v", out)
 	}
-	e.answer(asked["id"].(string), signin.Answer{Values: map[string]string{"password": typedOne}})
+	e.answer(asked["id"].(string), signin.Answer{Values: map[string]string{"password": typedOne}, Save: true})
 	if _, out := e.call(s, "credentials_wait", map[string]any{"id": asked["id"]}); out["status"] != "answered" || out["reference"] == "" {
 		t.Fatalf("%+v", out)
 	}
@@ -1069,7 +1069,7 @@ func TestAScheduledChatGoesOnOnce(t *testing.T) {
 	f := &ownerFollow{ctx: ctx, signIn: e.a.Surfaces.SignIn, agent: chats, retry: time.Millisecond, failed: func(context.Context, agent.Chat) { failed++ }}
 	e.a.Surfaces.SignIn = signin.New(signin.Deps{Q: e.a.Store.Q, Stash: e.a.Surfaces.Stash, Inbox: e.a.Surfaces.Inbox, Mask: e.a.Surfaces.Secrets, Now: time.Now, Log: e.a.Log})
 	f.signIn = e.a.Surfaces.SignIn
-	done, err := e.a.Surfaces.SignIn.Answer(ctx, tk.ID, nonce, signin.Answer{Values: map[string]string{"password": typedOne}})
+	done, err := e.a.Surfaces.SignIn.Answer(ctx, tk.ID, nonce, signin.Answer{Values: map[string]string{"password": typedOne}, Save: true})
 	if err != nil {
 		t.Fatal(err)
 	}

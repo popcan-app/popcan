@@ -14,6 +14,7 @@ import {
 
 function item(id: string, voiceCode: string, status: InboxItem["status"] = "pending"): InboxItem {
   return {
+    asker: { kind: "agent" },
     actions: [],
     allowText: false,
     body: "",

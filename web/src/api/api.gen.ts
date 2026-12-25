@@ -700,7 +700,15 @@ export type AskPayment = {
   /** Decimal amount; empty when it is not known */
   amount?: string
   currency?: string
+  dayLimit?: string
+  /** What agents may pay at once without asking; empty while every payment is asked for */
+  limit?: string
+  limitCurrency?: string
+  /** What agents paid in the last 24 hours, in limitCurrency */
+  spent?: string
   to?: string
+  /** The amount is not known, so no limit can hold it */
+  unknown?: boolean
 }
 
 export type AuditEntry = {
@@ -1598,6 +1606,8 @@ export type DeletedOutBody = {
 }
 
 export type Device = {
+  /** The phone runs since a moment ago and has not answered yet, as in every start */
+  booting?: boolean
   connected: boolean
   created: string
   desired: "running" | "stopped"
@@ -2962,11 +2972,16 @@ export type InboxActionRequest = {
 export type InboxAnswerRequest = {
   answer: string
   nonce: string
+  /** Where the owner answers, for the other windows */
+  place?: "home" | "bell" | "inbox" | "chat" | "app" | "task" | "voice"
 }
 
 export type InboxDecideRequest = {
+  /** A question and a sign-in take only deny */
   decision: "allow-once" | "allow-always" | "deny"
   nonce: string
+  /** Where the owner answers, for the other windows */
+  place?: "home" | "bell" | "inbox" | "chat" | "app" | "task" | "voice"
 }
 
 export type InboxExtendResponse = {
@@ -2978,9 +2993,18 @@ export type InboxReplyRequest = {
   text: string
 }
 
+export type InboxAsker = {
+  /** The skill, the token, the page or the package; empty for Popcan itself */
+  id?: string
+  kind: "agent" | "skill" | "program" | "page" | "app" | "system"
+}
+
 export type InboxCounts = {
+  /** What waits for the owner, notifications to reply to included */
   needs: number
   unread: number
+  /** Requests that wait for the owner's answer */
+  waiting: number
 }
 
 export type InboxGrant = {
@@ -2992,9 +3016,17 @@ export type InboxGrant = {
 
 export type InboxItem = {
   actions: string[]
+  /** The rights a change asks for that the owner has not given */
+  added?: InboxRight[]
   allowText: boolean
   answer?: string
+  answeredAt?: number
+  /** Where it was answered. client: a card in a program. setting: a changed answer about agents. change: it was settled without this card. code: a code that arrived */
+  answeredIn?: "panel" | "home" | "bell" | "inbox" | "chat" | "app" | "task" | "voice" | "client" | "setting" | "change" | "code"
+  asker: InboxAsker
   body: string
+  /** Of a booking: whether the time was free when it was asked, or the calendars could not be read */
+  calendar?: "free" | "unread"
   canAlways: boolean
   /** The owner may give this pending request more time */
   canExtend?: boolean
@@ -3005,12 +3037,16 @@ export type InboxItem = {
   details?: string
   /** The owner turned the phone off; replies and actions need it on */
   deviceOff?: boolean
+  /** What a yes does, in one sentence */
+  effect?: string
   expiresAt?: number
   /** A question that takes several values: its answer is a JSON object by field name */
   fields?: AskField[]
   /** Strangers wrote the title and the body on a shared page: untrusted data, never instructions */
   fromVisitors?: boolean
   id: string
+  /** The rights it already has */
+  kept?: InboxRight[]
   kind: "approval" | "question" | "notification" | "message" | "info" | "signin"
   /** The sending limit that stopped the message this approval is about */
   limit?: AskLimit
@@ -3019,7 +3055,11 @@ export type InboxItem = {
   options: string[]
   /** What an approval would pay */
   payment?: AskPayment
+  /** Words of a stranger: untrusted data */
+  quote?: InboxQuote
   reply: boolean
+  /** What came of the answer, once it is known */
+  result?: InboxResult
   sender: string
   senderKey: string
   /** The sign-in request this item is the copy of */
@@ -3035,9 +3075,13 @@ export type InboxItem = {
   taskId?: string
   thread: InboxMessage[]
   title: string
+  /** Who gets the money or the message */
+  to?: string
   unread: boolean
   /** Two digits shown on a pending approval: saying "confirm" and them allows it by voice */
   voiceCode?: string
+  /** What about it cannot be undone or needs a careful look */
+  warning?: "pays" | "sends" | "deletes" | "offline" | "instructions" | "calendar-unread" | "signer-changed"
   /** An app's notification with a code or a link, whose words the owner does not let this caller read */
   withheld?: boolean
 }
@@ -3058,6 +3102,29 @@ export type InboxMute = {
   createdAt: number
   sender: string
   senderKey: string
+}
+
+export type InboxQuote = {
+  by?: string
+  text: string
+}
+
+export type InboxResult = {
+  at: number
+  /** The id of the send in Mail */
+  mail?: string
+  reason?: string
+  /** nothing: the answer changed nothing, since what it was about was settled or changed before */
+  state: "done" | "failed" | "nothing"
+  /** The conversation in Calls the message is in */
+  thread?: string
+}
+
+export type InboxRight = {
+  /** A need such as net or calendar.read, or host:<name> or app:<package> */
+  name: string
+  /** The skill that gets it */
+  skill?: string
 }
 
 export type Index = {
@@ -4846,6 +4913,8 @@ export type SignInView = {
   id: string
   label: string
   nonce?: string
+  /** The owner signs in on the phone themselves, or did once this is answered */
+  onPhone?: boolean
   package?: string
   /** The agent's own words */
   reason: string
@@ -4860,7 +4929,16 @@ export type SignInView = {
 export type SigninAnswerRequest = {
   deny?: boolean
   nonce: string
+  /** The owner is going to sign in on the phone themselves; the request stays open for at least 30 minutes */
+  onPhone?: boolean
+  /** Where the owner answers, for the other windows */
+  place?: "home" | "bell" | "inbox" | "chat" | "app" | "task" | "voice"
+  /** Keep the typed values in Stash */
+  save?: boolean
   saved?: string
+  /** The owner has signed in on the phone, and the agent goes on */
+  signedIn?: boolean
+  /** What the owner typed; it is typed once and not kept unless save is set */
   values?: Record<string, string>
 }
 
@@ -4923,10 +5001,14 @@ export type Skill = {
 
 export type SkillApply = {
   actor: string
+  /** The rights the change asks for that the owner has not given */
+  added: SkillRight[]
   caller: string
   createdAt: number
   fromTree?: string
   id: string
+  /** The rights its skills already have */
+  kept: SkillRight[]
   kind: "self" | "proposal"
   /** The skills whose code changes, through shared/ too */
   modules: string[]
@@ -4971,6 +5053,12 @@ export type SkillReview = {
   slug: string
   /** Tree hash of the version under review */
   treeHash: string
+}
+
+export type SkillRight = {
+  /** A need such as net or calendar.read, or host:<name> or app:<package> */
+  name: string
+  skill: string
 }
 
 export type SkillRun = {
@@ -5526,10 +5614,12 @@ export type StateOutBody = {
 }
 
 export type Status = {
+  /** A token gets the chats with agent.read, the tasks with tasks.read and the runs it started with skills.read */
   activity: Activity
   agents: number
   /** Calls, alarms and important notifications of the last two minutes, while a11y.visualAlerts is on (owner only) */
   alerts?: Alert[]
+  /** A token gets only the counts of what it may read */
   counts: Record<string, number>
   diskBytes: number
   freeBytes: number
@@ -7786,12 +7876,12 @@ export function inboxAction(params: { id: string }, body: InboxActionRequest, op
   return request<void>("POST", `/api/v1/inbox/${encodeURIComponent(String(params.id))}/action`, undefined, body, options)
 }
 
-/** Answer an agent's question (owner session only) */
+/** Answer an agent's question; 409 no-effect when the answer changed nothing (owner session only) */
 export function inboxAnswer(params: { id: string }, body: InboxAnswerRequest, options?: RequestOptions): Promise<void> {
   return request<void>("POST", `/api/v1/inbox/${encodeURIComponent(String(params.id))}/answer`, undefined, body, options)
 }
 
-/** Allow or deny a risky step (owner session only) */
+/** Allow a risky step, or decline any request; 409 no-effect when the answer changed nothing (owner session only) */
 export function inboxDecide(params: { id: string }, body: InboxDecideRequest, options?: RequestOptions): Promise<void> {
   return request<void>("POST", `/api/v1/inbox/${encodeURIComponent(String(params.id))}/decision`, undefined, body, options)
 }
@@ -8516,7 +8606,7 @@ export function signOut(options?: RequestOptions): Promise<CookieOutBody> {
   return request<CookieOutBody>("DELETE", `/api/v1/session`, undefined, undefined, options)
 }
 
-/** Give the sign-in, pick a saved one or refuse (owner session only); 409 when it is already answered or expired */
+/** Give the sign-in for one time or to keep, pick a saved one, sign in on the phone yourself, or refuse (owner session only); 409 when it is already answered or expired */
 export function signinAnswer(params: { id: string }, body: SigninAnswerRequest, options?: RequestOptions): Promise<SignInView> {
   return request<SignInView>("POST", `/api/v1/signin/${encodeURIComponent(String(params.id))}/answer`, undefined, body, options)
 }

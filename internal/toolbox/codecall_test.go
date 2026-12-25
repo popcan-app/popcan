@@ -67,7 +67,7 @@ func TestAWaitForACallNeedsTheOwnersSignIn(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := svc.Answer(t.Context(), id, svc.Code(t.Context(), tk), signin.Answer{Values: map[string]string{"login": "kim@example.com", "password": "correct horse"}}); err != nil {
+		if _, err := svc.Answer(t.Context(), id, svc.Code(t.Context(), tk), signin.Answer{Values: map[string]string{"login": "kim@example.com", "password": "correct horse"}, Save: true}); err != nil {
 			t.Fatal(err)
 		}
 	}

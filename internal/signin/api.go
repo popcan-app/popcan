@@ -1,6 +1,7 @@
 package signin
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
@@ -8,6 +9,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/vault"
 )
 
@@ -22,6 +24,7 @@ type SignInView struct {
 	Site      string        `json:"site,omitempty"`
 	Fields    []SignInField `json:"fields"`
 	Changed   bool          `json:"changed" doc:"The app is signed with another certificate than when its saved sign-in was last used"`
+	OnPhone   bool          `json:"onPhone,omitempty" doc:"The owner signs in on the phone themselves, or did once this is answered"`
 	ExpiresAt int64         `json:"expiresAt"`
 	Nonce     string        `json:"nonce,omitempty"`
 	Saved     []SavedSignIn `json:"saved" doc:"Sign-ins of this app or site already in Stash"`
@@ -37,7 +40,7 @@ func FieldsOf(names []string) []SignInField {
 
 func (s *Service) view(ctx context.Context, t Ticket) SignInView {
 	v := SignInView{
-		ID: t.ID, Status: t.Status, Who: t.Who, Reason: t.Reason, Label: t.Label, Package: t.App, Site: t.Site, Fields: FieldsOf(t.Asked), Changed: t.Changed, ExpiresAt: t.ExpiresAt,
+		ID: t.ID, Status: t.Status, Who: t.Who, Reason: t.Reason, Label: t.Label, Package: t.App, Site: t.Site, Fields: FieldsOf(t.Asked), Changed: t.Changed, ExpiresAt: t.ExpiresAt, OnPhone: t.ByOwner,
 	}
 	v.Nonce, v.Saved = s.Private(ctx, t)
 	return v
@@ -84,25 +87,39 @@ func Register(s *api.Server, svc *Service) {
 			}
 			return &struct{ Body SignInView }{Body: svc.view(ctx, t)}, nil
 		})
-	api.Register(s, op("signin-answer", http.MethodPost, "/api/v1/signin/{id}/answer", "Give the sign-in, pick a saved one or refuse (owner session only); 409 when it is already answered or expired"),
+	api.Register(s, op("signin-answer", http.MethodPost, "/api/v1/signin/{id}/answer", "Give the sign-in for one time or to keep, pick a saved one, sign in on the phone yourself, or refuse (owner session only); 409 when it is already answered or expired"),
 		func(ctx context.Context, in *struct {
 			ID   string `path:"id" maxLength:"40"`
 			Body struct {
 				Nonce  string            `json:"nonce"`
-				Values map[string]string `json:"values,omitempty"`
+				Values map[string]string `json:"values,omitempty" doc:"What the owner typed; it is typed once and not kept unless save is set"`
+				Save   bool              `json:"save,omitempty" doc:"Keep the typed values in Stash"`
 				Saved  string            `json:"saved,omitempty"`
 				Deny   bool              `json:"deny,omitempty"`
+
+				OnPhone  bool   `json:"onPhone,omitempty" doc:"The owner is going to sign in on the phone themselves; the request stays open for at least 30 minutes"`
+				SignedIn bool   `json:"signedIn,omitempty" doc:"The owner has signed in on the phone, and the agent goes on"`
+				Place    string `json:"place,omitempty" enum:"home,bell,inbox,chat,app,task,voice" doc:"Where the owner answers, for the other windows"`
 			}
 		},
 		) (*struct{ Body SignInView }, error) {
 			if err := ownerOnly(ctx); err != nil {
 				return nil, err
 			}
-			a := Answer{Values: in.Body.Values, Saved: in.Body.Saved, Deny: in.Body.Deny}
+			a := Answer{Values: in.Body.Values, Save: in.Body.Save, Saved: in.Body.Saved, Deny: in.Body.Deny, OnPhone: in.Body.OnPhone, SignedIn: in.Body.SignedIn}
+			chosen := 0
+			for _, c := range []bool{len(a.Values) > 0, a.Saved != "", a.Deny, a.OnPhone, a.SignedIn} {
+				if c {
+					chosen++
+				}
+			}
+			if chosen > 1 {
+				return nil, huma.Error422UnprocessableEntity("choose one answer")
+			}
 			if a.Values == nil {
 				a.Values = map[string]string{}
 			}
-			t, err := svc.Answer(ctx, in.ID, in.Body.Nonce, a)
+			t, err := svc.Answer(inbox.In(ctx, cmp.Or(in.Body.Place, inbox.InPanel)), in.ID, in.Body.Nonce, a)
 			if err != nil {
 				return nil, apiErr(err)
 			}

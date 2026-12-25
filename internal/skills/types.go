@@ -492,14 +492,15 @@ const Declarations = `declare module "popcan" {
    * in a step of its own, before any step that pays, sends or deletes, and open the app again after it. fields are
    * login, password, code or the label of another field; again asks the owner although values are saved, because the app
    * refused them. fill types one field into the focused field or the one you name, only while exactly that app or site is
-   * in front; a password goes only into a field that hides it.
+   * in front; a password goes only into a field that hides it. byOwner says that the owner signed in on
+   * the phone themselves: open the app and go on, there is nothing to fill.
    */
   export const signin: {
     /**
      * With slot, a key stash.ts declares, the values come from that place in Stash and what the owner types is saved there;
      * fields may be left out. A card is asked about on every use, so do it in a function with risk ["pays"].
      */
-    request(ask: { app?: string; site?: string; slot?: string; fields?: string[]; reason: string; again?: boolean }): { reference: string; fields: string[] }
+    request(ask: { app?: string; site?: string; slot?: string; fields?: string[]; reason: string; again?: boolean }): { reference: string; fields: string[]; byOwner: boolean }
     fill(reference: string, field: string, element?: { text?: string; id?: string; desc?: string; class?: string; index?: number }, display?: number): { ok: boolean; moved: boolean }
   }
   /** What a define function answers. Export it; the fields are the ones you gave. */

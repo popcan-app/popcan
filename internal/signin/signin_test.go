@@ -186,7 +186,7 @@ func TestFirstAnswerWins(t *testing.T) {
 	won := 0
 	for i := range 8 {
 		wg.Go(func() {
-			a := Answer{Values: both}
+			a := Answer{Values: both, Save: true}
 			if i%2 == 0 {
 				a = Answer{Deny: true}
 			}
@@ -278,7 +278,7 @@ func TestExpiry(t *testing.T) {
 	var closed []string
 	e.OnClosed(func(_ context.Context, tk Ticket) { closed = append(closed, tk.ID+" "+tk.Status) })
 	e.clock.add(LiveTTL)
-	if _, err := e.Answer(t.Context(), live.ID, live.nonce, Answer{Values: map[string]string{"password": "late"}}); !errors.Is(err, ErrClosed) {
+	if _, err := e.Answer(t.Context(), live.ID, live.nonce, Answer{Values: map[string]string{"password": "late"}, Save: true}); !errors.Is(err, ErrClosed) {
 		t.Fatalf("answered after its time: %v", err)
 	}
 	if tk, _ := e.Get(t.Context(), late.ID); tk.Status != StatusPending {
@@ -302,7 +302,7 @@ func TestOnlyTheCallerUsesItsReference(t *testing.T) {
 	if _, err := e.Own(ctx, b, tk.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("another caller sees it: %v", err)
 	}
-	done, err := e.Answer(ctx, tk.ID, tk.nonce, Answer{Values: both})
+	done, err := e.Answer(ctx, tk.ID, tk.nonce, Answer{Values: both, Save: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -349,7 +349,7 @@ func TestCodeIsUsedOnceAndNeverStored(t *testing.T) {
 		t.Fatalf("the code is in %s", where)
 	}
 	old := e.ask(t, agentA, "code")
-	if old, err = e.Answer(ctx, old.ID, old.nonce, Answer{Values: map[string]string{"code": "111222"}}); err != nil {
+	if old, err = e.Answer(ctx, old.ID, old.nonce, Answer{Values: map[string]string{"code": "111222"}, Save: true}); err != nil {
 		t.Fatal(err)
 	}
 	e.clock.add(CodeTTL)
@@ -503,7 +503,7 @@ func TestAnswersThroughAClientNeverReplaceWhatIsSaved(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.Answer(ctx, tk.ID, tk.nonce, Answer{Values: both}); err != nil {
+	if _, err := e.Answer(ctx, tk.ID, tk.nonce, Answer{Values: both, Save: true}); err != nil {
 		t.Fatal(err)
 	}
 	if n := e.stash.Count(ctx); n != 2 {
@@ -533,7 +533,7 @@ func TestContinuedRunTakesTheAnswerOver(t *testing.T) {
 	ctx := t.Context()
 	first := Caller{Key: "skill:shop", Reader: "skills", Run: "run_1", Unattended: true}
 	tk := e.ask(t, first, "code")
-	if _, err := e.Answer(ctx, tk.ID, tk.nonce, Answer{Values: map[string]string{"code": "482913"}}); err != nil {
+	if _, err := e.Answer(ctx, tk.ID, tk.nonce, Answer{Values: map[string]string{"code": "482913"}, Save: true}); err != nil {
 		t.Fatal(err)
 	}
 	next := Caller{Key: "skill:shop", Reader: "skills", Run: "run_2", After: "run_1", Adopt: "run_2", Unattended: true}
@@ -575,7 +575,7 @@ func TestRequestValidation(t *testing.T) {
 func TestMaskSurvivesARestart(t *testing.T) {
 	e := newEnv(t)
 	tk := e.ask(t, agentA, "login", "password")
-	if _, err := e.Answer(t.Context(), tk.ID, tk.nonce, Answer{Values: both}); err != nil {
+	if _, err := e.Answer(t.Context(), tk.ID, tk.nonce, Answer{Values: both, Save: true}); err != nil {
 		t.Fatal(err)
 	}
 	fresh := New(Deps{Q: e.st.Q, Stash: e.stash, Inbox: e.inbox, Mask: NewMask(e.clock.now), Now: e.clock.now, Log: slog.Default()})
@@ -683,7 +683,7 @@ func TestAClientCannotVouchForAnotherSigner(t *testing.T) {
 	e := newEnv(t)
 	ctx := t.Context()
 	tk := e.ask(t, agentA, "login", "password")
-	if _, err := e.Answer(ctx, tk.ID, tk.nonce, Answer{Values: both}); err != nil {
+	if _, err := e.Answer(ctx, tk.ID, tk.nonce, Answer{Values: both, Save: true}); err != nil {
 		t.Fatal(err)
 	}
 	e.phone.signer = strings.Repeat("b", 64)

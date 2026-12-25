@@ -23,7 +23,7 @@ func TestASlotIsFilledByItsAnswer(t *testing.T) {
 	e := newEnv(t)
 	ctx := t.Context()
 	if tk := e.ask(t, agentA, "login", "password"); tk.ID != "" {
-		if _, err := e.Answer(ctx, tk.ID, tk.nonce, Answer{Values: map[string]string{"login": "other@example.com", "password": "other-secret"}}); err != nil {
+		if _, err := e.Answer(ctx, tk.ID, tk.nonce, Answer{Values: map[string]string{"login": "other@example.com", "password": "other-secret"}, Save: true}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -46,7 +46,7 @@ func TestASlotIsFilledByItsAnswer(t *testing.T) {
 	if got, err := e.Request(ctx, skill, plain); err != nil || got.ID == asked.ID {
 		t.Fatalf("a request without the slot joined the one with it: %+v %v", got, err)
 	}
-	done, err := e.Answer(ctx, asked.ID, asked.nonce, Answer{Values: both})
+	done, err := e.Answer(ctx, asked.ID, asked.nonce, Answer{Values: both, Save: true})
 	if err != nil || done.Status != StatusAnswered {
 		t.Fatalf("%+v %v", done, err)
 	}

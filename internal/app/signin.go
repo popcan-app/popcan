@@ -110,7 +110,7 @@ func (s skillSignIns) Request(ctx context.Context, c skills.SignInCaller, r skil
 	case err != nil:
 		return skills.SignInGiven{}, scriptErr(toolbox.Message(err))
 	case t.Status == signin.StatusAnswered:
-		return skills.SignInGiven{Reference: t.Reference, Fields: t.Fields}, nil
+		return skills.SignInGiven{Reference: t.Reference, Fields: t.Fields, ByOwner: t.ByOwner}, nil
 	case t.Status == signin.StatusPending && c.Draft:
 		return skills.SignInGiven{}, scriptErr("the owner is asked to sign in; run the draft again after they answer")
 	case t.Status == signin.StatusPending:
@@ -155,6 +155,9 @@ func (f *ownerFollow) signedIn(t signin.Ticket) waited {
 		text: "The owner signed in: request " + t.ID + " is answered, reference " + t.Reference + ". " + goOnText,
 		tell: func(ctx context.Context) bool { return f.signIn.Tell(ctx, t.ID) },
 	}
+	if t.ByOwner {
+		w.text = "The owner signed in on the phone themselves: request " + t.ID + " is answered and there is nothing to type. " + goOnText
+	}
 	switch t.Status {
 	case signin.StatusDenied:
 		w.refused, w.text = refusedSignIn, "The owner refused the sign-in request "+t.ID+". "+giveUpText
@@ -175,6 +178,10 @@ func (f *ownerFollow) asked(t asks.Ask) waited {
 	case asks.StatusAllowed:
 		w.text = "The owner allowed it: " + strconv.Quote(t.Title) + ". Make exactly the same call again within the hour; the answer is good for one call. " + goOnText
 	case asks.StatusDenied:
+		if t.Kind == asks.KindQuestion {
+			w.refused, w.text = declinedAnswer, "The owner does not want to answer "+strconv.Quote(t.Title)+". "+giveUpText
+			break
+		}
 		w.refused, w.text = refusedAnswer, "The owner did not allow "+strconv.Quote(t.Title)+". "+giveUpText
 	case asks.StatusExpired:
 		w.refused = noAnswer
