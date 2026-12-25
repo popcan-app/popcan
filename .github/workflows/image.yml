@@ -95,21 +95,14 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # The runners for arm64 have no KVM for a virtual machine, so there the older installer runs on the runner itself.
   e2e:
-    name: install and e2e ${{ matrix.arch }}
+    name: install and e2e arm64
     if: github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
-    runs-on: ${{ matrix.runner }}
+    runs-on: ubuntu-24.04-arm
     permissions:
       contents: read
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: amd64
-            runner: ubuntu-24.04
-          - arch: arm64
-            runner: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -123,10 +116,10 @@ jobs:
         with:
           context: .
           file: images/popcan/Dockerfile
-          platforms: linux/${{ matrix.arch }}
+          platforms: linux/arm64
           load: true
           tags: popcan:e2e
-          cache-from: type=registry,ref=${{ env.IMAGE }}:cache-${{ matrix.arch }}
+          cache-from: type=registry,ref=${{ env.IMAGE }}:cache-arm64
       - name: install
         run: sudo POPCAN_IMAGE=popcan:e2e bash deploy/install.sh | tee "$RUNNER_TEMP/install.log"
       - name: e2e and load
@@ -151,10 +144,68 @@ jobs:
           docker logs popcan 2>&1 | tail -100 || true
           for c in $(docker ps -aq --filter label=app.popcan.device); do docker logs "$c" 2>&1 | tail -40; done
 
+  alpine:
+    name: install and e2e on Alpine amd64
+    if: github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 60
+    env:
+      VM: ${{ github.workspace }}/../vm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: KVM and QEMU
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-system-x86 qemu-utils cloud-image-utils
+          sudo chmod 0666 /dev/kvm
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: images/popcan/Dockerfile
+          platforms: linux/amd64
+          load: true
+          tags: popcan:e2e
+          cache-from: type=registry,ref=${{ env.IMAGE }}:cache-amd64
+      - name: one run on a fresh machine
+        run: bash scripts/host-vm.sh "$VM" >/dev/null
+      - name: update to the image of this commit
+        run: |
+          docker save popcan:e2e | bash scripts/host-vm.sh "$VM" ssh podman load -q
+          bash scripts/host-vm.sh "$VM" ssh "podman tag docker.io/library/popcan:e2e localhost/popcan:e2e && sed -i 's|^IMAGE=.*|IMAGE=localhost/popcan:e2e|' /etc/conf.d/popcan && popcan-server" >"$RUNNER_TEMP/install.log"
+      - name: e2e and load
+        env:
+          POPCAN_LOAD_SECONDS: "30"
+        run: |
+          setup="$(grep -Eo 'http://[^ ]+/setup#[A-Za-z0-9_-]+' "$RUNNER_TEMP/install.log")"
+          go_image="$(sed -n 's/^ARG GO_IMAGE=//p' images/popcan/Dockerfile)"
+          docker run --rm --network host -v "$PWD:/src" -w /src \
+            -e POPCAN_E2E_SETUP="$setup" -e POPCAN_LOAD_SECONDS -e GOFLAGS=-mod=readonly \
+            "$go_image" go test -tags 'e2e load' -count=1 -v -timeout 40m ./internal/e2e
+      - name: the server comes back after a restart
+        run: |
+          boot="$(bash scripts/host-vm.sh "$VM" ssh cat /proc/sys/kernel/random/boot_id)"
+          bash scripts/host-vm.sh "$VM" ssh reboot || true
+          for _ in $(seq 1 60); do
+            now="$(bash scripts/host-vm.sh "$VM" ssh cat /proc/sys/kernel/random/boot_id 2>/dev/null || true)"
+            [ -z "$now" ] || [ "$now" = "$boot" ] || ! curl -fsS -m 5 http://127.0.0.1:8080/api/v1/session | grep -q '"hasOwner":true' || exit 0
+            sleep 3
+          done
+          exit 1
+      - if: failure()
+        run: |
+          tail -n 100 "$VM/console.log" | sed 's/setup#.*/setup#/' || true
+          bash scripts/host-vm.sh "$VM" ssh 'podman ps -a; podman logs popcan 2>&1 | tail -100' | sed 's/setup#.*/setup#/' || true
+
   release:
     name: tag, sign and attest
-    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.build.result == 'success' && (needs.e2e.result == 'success' || needs.e2e.result == 'skipped') }}
-    needs: [build, e2e]
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.build.result == 'success' && (needs.e2e.result == 'success' || needs.e2e.result == 'skipped') && (needs.alpine.result == 'success' || needs.alpine.result == 'skipped') }}
+    needs: [build, e2e, alpine]
     runs-on: ubuntu-24.04
     environment: release
     permissions:
