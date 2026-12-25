@@ -61,7 +61,7 @@ function WidgetCta({ icon, text, action, onAction, className, ...props }: Widget
     <div data-slot="widget-cta" className={cn("flex min-h-0 min-w-0 flex-1 flex-col gap-1.5", className)} {...props}>
       <span
         aria-hidden
-        className="squircle grid size-11 shrink-0 place-items-center rounded-2xl bg-(--wa-ink)/20 [&_svg]:size-5.5"
+        className="squircle grid size-11 shrink-0 place-items-center rounded-2xl bg-(--wa-ink)/20 group-data-flat/widget:hidden [&_svg]:size-5.5"
       >
         {icon}
       </span>
@@ -71,7 +71,7 @@ function WidgetCta({ icon, text, action, onAction, className, ...props }: Widget
       <button
         type="button"
         onClick={onAction}
-        className="inline-flex min-h-7.5 max-w-full items-center justify-center gap-1 self-start rounded-full bg-(--on-wa) px-3 text-sm font-semibold text-(--wa) shadow-raise outline-hidden focus-visible:ring-3 focus-visible:ring-(--on-wa)/50 [&_svg]:size-3.5 [&_svg]:shrink-0 rtl:[&_svg]:-scale-x-100"
+        className="inline-flex min-h-7.5 max-w-full items-center justify-center gap-1 self-start rounded-full bg-(--on-wa) px-3 text-sm font-semibold text-(--wa) shadow-raise outline-hidden group-data-flat/widget:text-(--wa-bg) group-data-flat/widget:shadow-none focus-visible:ring-3 focus-visible:ring-(--on-wa)/50 [&_svg]:size-3.5 [&_svg]:shrink-0 rtl:[&_svg]:-scale-x-100"
       >
         <span className="min-w-0 truncate">{action}</span>
         <ChevronRight aria-hidden />
@@ -115,7 +115,7 @@ function WidgetShortcuts({ items, onRun, maxItems = 4, className, ...props }: Wi
         >
           <span
             aria-hidden
-            className="squircle grid size-11.5 place-items-center rounded-2xl bg-[color-mix(in_oklab,var(--wa)_15%,var(--color-surface))] text-(--wa) inset-ring-[0.5px] inset-ring-(--wa)/25 group-hover/shortcut:bg-[color-mix(in_oklab,var(--wa)_22%,var(--color-surface))] [&_svg]:size-5"
+            className="squircle grid size-11.5 place-items-center rounded-2xl bg-[color-mix(in_oklab,var(--wa)_15%,var(--color-surface))] text-(--wa) inset-ring-[0.5px] inset-ring-(--wa)/25 group-hover/shortcut:bg-[color-mix(in_oklab,var(--wa)_22%,var(--color-surface))] group-data-flat/widget:bg-(--wa-panel)! group-data-flat/widget:text-(--wa-ink) group-data-flat/widget:inset-ring-0 [&_svg]:size-5"
           >
             {item.icon}
           </span>
@@ -196,7 +196,7 @@ function WidgetGallery({
           )}
           <span
             aria-hidden
-            className="absolute inset-x-0 bottom-0 truncate bg-linear-to-b from-transparent to-stage/45 px-2.5 pt-4 pb-1.75 text-start text-xs font-medium text-stage-foreground"
+            className="absolute inset-x-0 bottom-0 truncate bg-linear-to-b from-transparent to-stage/45 group-data-flat/widget:bg-stage group-data-flat/widget:bg-none px-2.5 pt-4 pb-1.75 text-start text-xs font-medium text-stage-foreground"
             dir="auto"
           >
             {item.label}

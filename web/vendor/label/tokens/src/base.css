@@ -109,6 +109,8 @@
   [data-density="large"]
     :where(
       [data-slot="button"],
+      [data-slot="needs-you-action"],
+      [data-slot="composer-picker"],
       [data-slot="text-button"],
       [data-slot="select-trigger"],
       [data-slot="input"],
@@ -134,6 +136,11 @@
 
   [data-density="large"] :where([data-slot="splitter"])::before {
     inset-inline: -12px !important;
+  }
+
+  [data-density="large"] :where([data-slot="splitter"][aria-orientation="horizontal"])::before {
+    inset-inline: 0 !important;
+    inset-block: -12px !important;
   }
 
   @media (prefers-reduced-transparency: reduce) {

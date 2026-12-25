@@ -2,36 +2,49 @@ import type { ComponentProps, ReactNode } from "react"
 import { cn } from "../lib/utils"
 import { Kbd } from "./kbd"
 
+export type SidebarVariant = "brand" | "quiet"
+
 export interface SidebarProps extends Omit<ComponentProps<"div">, "children"> {
   header?: ReactNode
   dock?: ReactNode
   footer?: ReactNode
+  variant?: SidebarVariant
   children: ReactNode
 }
 
-function Sidebar({ header, dock, footer, className, children, ...props }: SidebarProps) {
+function Sidebar({ header, dock, footer, variant = "brand", className, children, ...props }: SidebarProps) {
+  const quiet = variant === "quiet"
   return (
     <div
       data-slot="sidebar"
+      data-variant={variant}
       className={cn("relative isolate flex min-h-0 flex-1 flex-col overflow-hidden", className)}
       {...props}
     >
-      <span
-        aria-hidden
-        data-slot="sidebar-pattern"
-        className="absolute inset-0 -z-10 bg-[radial-gradient(color-mix(in_oklab,var(--color-brand)_26%,transparent)_1px,transparent_1.4px)] bg-size-[9px_9px] [mask-image:radial-gradient(110%_26%_at_100%_0,var(--color-foreground),transparent_70%)] rtl:[mask-image:radial-gradient(110%_26%_at_0_0,var(--color-foreground),transparent_70%)]"
-      />
+      {!quiet && (
+        <span
+          aria-hidden
+          data-slot="sidebar-pattern"
+          className="absolute inset-0 -z-10 bg-[radial-gradient(color-mix(in_oklab,var(--color-brand)_26%,transparent)_1px,transparent_1.4px)] bg-size-[9px_9px] [mask-image:radial-gradient(110%_26%_at_100%_0,var(--color-foreground),transparent_70%)] rtl:[mask-image:radial-gradient(110%_26%_at_0_0,var(--color-foreground),transparent_70%)]"
+        />
+      )}
       {header && (
         <div
           data-slot="sidebar-header"
-          className="flex min-w-0 shrink-0 items-center gap-2.5 ps-3.5 pe-2.5 pt-3.5 pb-2"
+          className={cn(
+            "flex min-w-0 shrink-0 items-center",
+            quiet ? "min-h-13 px-3 py-1.5" : "gap-2.5 ps-3.5 pe-2.5 pt-3.5 pb-2",
+          )}
         >
           {header}
         </div>
       )}
       <div
         data-slot="sidebar-body"
-        className="min-h-30 flex-[1_1_auto] overflow-y-auto px-2 pt-0.5 pb-2 [scrollbar-width:thin]"
+        className={cn(
+          "min-h-30 flex-[1_1_auto] overflow-y-auto px-2 [scrollbar-width:thin]",
+          quiet ? "pt-1 pb-3" : "pt-0.5 pb-2",
+        )}
       >
         {children}
       </div>

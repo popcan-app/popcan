@@ -629,6 +629,29 @@
     ]
   },
   {
+    "file": "shell.stories.tsx",
+    "title": "Pages/Shell",
+    "stories": [
+      "Everyday",
+      "Develop",
+      "Task",
+      "ConnectionLost",
+      "Narrow",
+      "NarrowMenu",
+      "NarrowDevelopMenu",
+      "NarrowConnectionLost",
+      "RightToLeft",
+      "LargeText"
+    ],
+    "controls": [
+      "ConnectionBanner.onRetry: Last update at 14:20. Trying again on its own.",
+      "PageHeader.onBack",
+      "PageHeader.onTabChange",
+      "ShellFrame.onMode",
+      "ShellFrame.onPage"
+    ]
+  },
+  {
     "file": "sip.stories.tsx",
     "title": "Pages/Numbers",
     "stories": [

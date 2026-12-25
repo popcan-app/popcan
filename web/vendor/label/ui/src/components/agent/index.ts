@@ -30,7 +30,15 @@ export {
   chatComposerLabels,
   type ChatComposerLabels,
   type ChatComposerProps,
+  type ChatComposerVariant,
 } from "./chat-composer"
+export {
+  ComposerPicker,
+  composerPickerLabels,
+  type ComposerOption,
+  type ComposerPickerLabels,
+  type ComposerPickerProps,
+} from "./composer-picker"
 export {
   ChatThread,
   chatThreadLabels,

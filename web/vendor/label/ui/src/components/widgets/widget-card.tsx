@@ -10,6 +10,7 @@ import { StatusDot, type Status } from "../status-dot"
 import { WidgetRing } from "./widget-tiles"
 import { accentVars, shownTone, toneClasses, type WidgetAccent, type WidgetTone } from "./accent"
 import { ringDash } from "./chart-path"
+import { flatSurface, type WidgetColor } from "./flat"
 import { updatedText, type UpdatedTextLabels } from "./format"
 
 const sizes = {
@@ -27,6 +28,8 @@ export interface WidgetCardProps extends Omit<ComponentProps<"article">, "title"
   icon?: ReactNode
   tone?: WidgetTone
   accent?: WidgetAccent
+  /** One flat colour for the whole card. It wins over `tone` and `accent`; icons of the header and the maker are left out. */
+  flat?: WidgetColor
   size?: WidgetSize
   tile?: boolean
   hideHeader?: boolean
@@ -57,6 +60,7 @@ function WidgetCard({
   icon,
   tone = "plain",
   accent = "primary",
+  flat: flatColor,
   size = "s",
   tile = false,
   hideHeader = false,
@@ -74,17 +78,20 @@ function WidgetCard({
   footer,
   headingAs: Heading = "h3",
   className,
+  style,
   children,
   ...props
 }: WidgetCardProps) {
+  const flat = flush ? undefined : flatSurface(flatColor)
   const toneShown = shownTone(tone, accent)
   const hasError = error !== undefined && error !== null && error !== false && error !== ""
   const makerText = maker ? makerLabel(maker, updated) : undefined
-  const corner = Boolean(menu || badge || makerText)
+  const corner = Boolean(menu || badge || (makerText && !flat))
   return (
     <article
       data-slot="widget-card"
-      data-tone={toneShown}
+      data-tone={flat ? "flat" : toneShown}
+      data-flat={flat ? "" : undefined}
       data-accent={accent}
       data-size={size}
       data-flush={flush || undefined}
@@ -92,23 +99,24 @@ function WidgetCard({
       aria-label={title}
       aria-busy={loading || undefined}
       className={cn(
-        "group/widget squircle relative isolate flex min-h-0 min-w-0 flex-col gap-0.5 overflow-hidden rounded-3xl p-3.5 shadow-tile",
-        accentVars[accent],
-        toneClasses[toneShown],
+        "group/widget squircle relative isolate flex min-h-0 min-w-0 flex-col gap-0.5 overflow-hidden p-3.5 shadow-tile",
+        flat ? cn("rounded-widget", flat.className) : cn("rounded-3xl", accentVars[accent], toneClasses[toneShown]),
         flush && "bg-transparent bg-none p-0 shadow-none",
         tile && "min-h-29.5 justify-between",
         sizes[size],
         className,
       )}
+      style={flat ? { ...flat.style, ...style } : style}
       {...props}
     >
+      {flat && makerText && <span className="sr-only">{makerText}</span>}
       {corner && (
         <div
           data-slot="widget-card-menu"
           className={cn("absolute end-2 top-2 z-10 flex items-center gap-0.5", flush && "end-2.5 top-2.5")}
         >
           {badge}
-          {makerText && (
+          {makerText && !flat && (
             <span
               data-slot="widget-card-maker"
               role="img"
@@ -123,7 +131,7 @@ function WidgetCard({
             <span
               data-slot="widget-card-menu-button"
               data-shown={menuShown || undefined}
-              className="flex opacity-0 transition-opacity group-focus-within/widget:opacity-100 group-hover/widget:opacity-100 data-shown:opacity-100 motion-reduce:transition-none pointer-coarse:opacity-100 [&_button]:bg-glass [&_button]:backdrop-blur-sm group-data-[tone=solid]/widget:[&_button]:text-current"
+              className="flex opacity-0 transition-opacity group-focus-within/widget:opacity-100 group-hover/widget:opacity-100 data-shown:opacity-100 motion-reduce:transition-none pointer-coarse:opacity-100 [&_button]:bg-glass [&_button]:backdrop-blur-sm group-data-[tone=solid]/widget:[&_button]:text-current group-data-flat/widget:[&_button]:bg-surface group-data-flat/widget:[&_button]:text-foreground"
             >
               {menu}
             </span>
@@ -135,7 +143,7 @@ function WidgetCard({
           data-slot="widget-card-header"
           className={cn("flex min-w-0 items-center gap-1.5 text-label", corner && "pe-7")}
         >
-          {icon && (
+          {icon && !flat && (
             <span aria-hidden className="flex shrink-0 text-(--wa-ink) [&_svg]:size-3.5">
               {icon}
             </span>
@@ -160,7 +168,7 @@ function WidgetCard({
         ) : hasError ? (
           <p
             data-slot="widget-card-error"
-            className="mt-2 flex min-w-0 items-start gap-1.5 text-sm text-danger [overflow-wrap:anywhere] [&_svg]:mt-0.5 [&_svg]:size-3.5 [&_svg]:shrink-0"
+            className="mt-2 flex min-w-0 items-start gap-1.5 text-sm text-danger group-data-flat/widget:text-(--wa-ink) [overflow-wrap:anywhere] [&_svg]:mt-0.5 [&_svg]:size-3.5 [&_svg]:shrink-0"
           >
             <CircleAlert aria-hidden />
             <span className="min-w-0">{error}</span>
@@ -175,6 +183,26 @@ function WidgetCard({
         </footer>
       )}
     </article>
+  )
+}
+
+export interface WidgetPictureProps extends ComponentProps<"div"> {
+  /** What the picture says. Without it the content speaks for itself. */
+  label?: string
+}
+
+function WidgetPicture({ label, className, ...props }: WidgetPictureProps) {
+  return (
+    <div
+      data-slot="widget-picture"
+      role={label ? "img" : undefined}
+      aria-label={label}
+      className={cn(
+        "-mx-3.5 mt-auto -mb-3.5 min-w-0 bg-(--wa-panel,var(--wa-track)) px-3.5 py-3 group-has-[[data-slot=widget-card-footer]]/widget:mb-2",
+        className,
+      )}
+      {...props}
+    />
   )
 }
 
@@ -323,7 +351,9 @@ function WidgetProgress({
         {valueText && (
           <span aria-hidden className="relative text-[1.625rem] font-semibold tracking-tight tabular-nums">
             {valueText}
-            {suffix && <small className="text-base font-semibold opacity-70">{suffix}</small>}
+            {suffix && (
+              <small className="text-base font-semibold opacity-70 group-data-flat/widget:opacity-100">{suffix}</small>
+            )}
           </span>
         )}
       </div>
@@ -439,7 +469,11 @@ function WidgetList({
                 className="size-8 shrink-0 rounded-lg bg-(--wa-track) object-cover"
               />
             ) : (
-              <StatusDot status={item.status ?? "off"} label={item.statusLabel ?? null} />
+              <StatusDot
+                status={item.status ?? "off"}
+                label={item.statusLabel ?? null}
+                className="group-data-flat/widget:ring-2 group-data-flat/widget:ring-surface"
+              />
             )}
             <span className="grid min-w-0 leading-tight">
               <span className={cn("truncate text-xs font-medium", mono && "font-mono")} title={item.title} dir="auto">
@@ -495,7 +529,10 @@ function WidgetButton({ className, size = "sm", ...props }: ButtonProps) {
     <Button
       data-slot="widget-button"
       size={size}
-      className={cn("mt-auto max-w-full self-start", className)}
+      className={cn(
+        "mt-auto max-w-full self-start group-data-flat/widget:bg-(--wa-ink)! group-data-flat/widget:text-(--wa-bg)! group-data-flat/widget:shadow-none",
+        className,
+      )}
       {...props}
     />
   )
@@ -555,6 +592,7 @@ export {
   WidgetDivider,
   WidgetImage,
   WidgetList,
+  WidgetPicture,
   WidgetProgress,
   WidgetRow,
   WidgetStat,

@@ -28,6 +28,8 @@ export interface AppUpdateActionLabels {
   done: string
   retry: string
   cancel: string
+  open: string
+  openApp: (app: string) => string
 }
 
 export const appUpdateActionLabels: AppUpdateActionLabels = {
@@ -39,6 +41,8 @@ export const appUpdateActionLabels: AppUpdateActionLabels = {
   done: "Updated",
   retry: "Try again",
   cancel: "Cancel",
+  open: "Open",
+  openApp: (app) => `Open ${app}`,
 }
 
 export interface AppUpdateActionProps extends Omit<ComponentProps<"div">, "children"> {
@@ -46,22 +50,32 @@ export interface AppUpdateActionProps extends Omit<ComponentProps<"div">, "child
   status: AppUpdateStatus
   onUpdate?: () => void
   onCancel?: () => void
+  onOpen?: () => void
   disabledReason?: string
+  reasonId?: string
+  look?: "primary" | "soft"
   labels?: Partial<AppUpdateActionLabels>
 }
+
+const softClass = "bg-hover not-disabled:not-aria-disabled:hover:bg-selected"
 
 function AppUpdateAction({
   app,
   status,
   onUpdate,
   onCancel,
+  onOpen,
   disabledReason,
+  reasonId: shownReasonId,
+  look = "primary",
   labels: labelOverrides,
   className,
   ...props
 }: AppUpdateActionProps) {
   const labels = { ...appUpdateActionLabels, ...labelOverrides }
-  const reasonId = useId()
+  const ownReasonId = useId()
+  const reasonId = shownReasonId ?? ownReasonId
+  const soft = look === "soft"
   const focus = useKeepFocus<HTMLDivElement>(status.kind)
   const cancel = onCancel && (
     <IconButton size="sm" label={`${labels.cancel}: ${app}`} onClick={onCancel}>
@@ -86,15 +100,16 @@ function AppUpdateAction({
       {status.kind === "available" && (
         <>
           <Button
-            variant="primary"
+            variant={soft ? "ghost" : "primary"}
+            className={soft ? softClass : undefined}
             aria-label={labels.updateApp(app)}
-            aria-describedby={disabledReason ? reasonId : undefined}
-            disabled={!onUpdate || Boolean(disabledReason)}
+            aria-describedby={disabledReason || shownReasonId ? reasonId : undefined}
+            disabled={!onUpdate || Boolean(disabledReason || shownReasonId)}
             onClick={onUpdate}
           >
             {labels.update}
           </Button>
-          {disabledReason && (
+          {disabledReason && !shownReasonId && (
             <p id={reasonId} className="min-w-0 text-xs text-muted-foreground [overflow-wrap:anywhere]">
               {disabledReason}
             </p>
@@ -103,7 +118,13 @@ function AppUpdateAction({
       )}
       {status.kind === "failed" && (
         <>
-          <Button aria-label={`${labels.retry}: ${app}`} disabled={!onUpdate} onClick={onUpdate}>
+          <Button
+            variant={soft ? "ghost" : "secondary"}
+            className={soft ? softClass : undefined}
+            aria-label={`${labels.retry}: ${app}`}
+            disabled={!onUpdate}
+            onClick={onUpdate}
+          >
             {labels.retry}
           </Button>
           <p role="alert" className="min-w-0 text-xs text-danger [overflow-wrap:anywhere]">
@@ -137,7 +158,17 @@ function AppUpdateAction({
           {status.kind === "downloading" && cancel}
         </span>
       )}
-      {status.kind === "done" && (
+      {status.kind === "done" && onOpen && (
+        <Button
+          variant={soft ? "ghost" : "secondary"}
+          className={soft ? softClass : undefined}
+          aria-label={labels.openApp(app)}
+          onClick={onOpen}
+        >
+          {labels.open}
+        </Button>
+      )}
+      {status.kind === "done" && !onOpen && (
         <span aria-live="polite" className="inline-flex min-w-0 items-center gap-1 text-sm font-medium text-ok">
           <Check aria-hidden className="size-4 shrink-0" />
           <span className="min-w-0 truncate">{labels.done}</span>

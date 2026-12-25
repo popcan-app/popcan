@@ -8,6 +8,7 @@ export interface DeviceStageProps extends Omit<ComponentProps<"section">, "child
   orientation?: DeviceOrientation
   aspectRatio?: number
   outline?: "none" | "agent"
+  look?: "stage" | "quiet"
   badge?: ReactNode
   overlay?: ReactNode
   controls?: ReactNode
@@ -20,6 +21,7 @@ function DeviceStage({
   orientation,
   aspectRatio,
   outline = "none",
+  look = "stage",
   badge,
   overlay,
   controls,
@@ -27,6 +29,7 @@ function DeviceStage({
   children,
   ...props
 }: DeviceStageProps) {
+  const quiet = look === "quiet"
   const ratio = frameRatio({ kind, orientation, aspectRatio })
   return (
     <section
@@ -34,16 +37,19 @@ function DeviceStage({
       data-kind={kind}
       aria-label={label}
       className={cn(
-        "relative isolate flex size-full min-h-0 min-w-0 flex-col overflow-hidden bg-stage text-stage-foreground",
+        "relative isolate flex size-full min-h-0 min-w-0 flex-col overflow-hidden",
+        quiet ? "bg-transparent text-foreground" : "bg-stage text-stage-foreground",
         className,
       )}
       {...props}
     >
-      <div
-        aria-hidden
-        data-slot="device-stage-dots"
-        className="absolute inset-0 -z-10 bg-[radial-gradient(color-mix(in_oklab,var(--color-stage-foreground)_8%,transparent)_1px,transparent_1.3px)] bg-size-[18px_18px] bg-center [mask-image:radial-gradient(closest-side,var(--color-stage)_40%,transparent)]"
-      />
+      {!quiet && (
+        <div
+          aria-hidden
+          data-slot="device-stage-dots"
+          className="absolute inset-0 -z-10 bg-[radial-gradient(color-mix(in_oklab,var(--color-stage-foreground)_8%,transparent)_1px,transparent_1.3px)] bg-size-[18px_18px] bg-center [mask-image:radial-gradient(closest-side,var(--color-stage)_40%,transparent)]"
+        />
+      )}
       <div
         data-slot="device-stage-viewport"
         className={cn(
@@ -52,21 +58,24 @@ function DeviceStage({
           controls ? "pb-21" : "pb-7",
         )}
       >
-        <div
-          aria-hidden
-          data-slot="device-stage-shadow"
-          className={cn(
-            "absolute inset-x-0 -z-10 mx-auto h-7 w-[min(16.25rem,70%)] rounded-full bg-bezel/80 blur-lg",
-            controls ? "bottom-18" : "bottom-4",
-          )}
-        />
+        {!quiet && (
+          <div
+            aria-hidden
+            data-slot="device-stage-shadow"
+            className={cn(
+              "absolute inset-x-0 -z-10 mx-auto h-7 w-[min(16.25rem,70%)] rounded-full bg-bezel/80 blur-lg",
+              controls ? "bottom-18" : "bottom-4",
+            )}
+          />
+        )}
         <div className="grid size-full place-items-center">
           <div
             data-slot="device-frame"
             data-kind={kind}
             data-outline={outline}
             className={cn(
-              "relative w-fit bg-bezel p-2.5 shadow-overlay ring-1 ring-stage-foreground/10",
+              "relative w-fit bg-bezel p-2.5 ring-1",
+              quiet ? "ring-border" : "shadow-overlay ring-stage-foreground/10",
               kind === "phone" ? "rounded-4xl" : "rounded-3xl",
               outline === "agent" && "ring-2 ring-agent",
             )}

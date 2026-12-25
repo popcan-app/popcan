@@ -1,18 +1,23 @@
-import { ChevronRight } from "lucide-react"
+import { ChevronRight, TriangleAlert } from "lucide-react"
 import type { ComponentProps, ReactNode } from "react"
 import { pressTarget, type PressTargetProps } from "../../lib/press-target"
 import { cn } from "../../lib/utils"
 
-export type LinkRowListProps = ComponentProps<"ul">
+export interface LinkRowListProps extends ComponentProps<"ul"> {
+  variant?: "card" | "plain"
+}
 
-function LinkRowList({ className, ...props }: LinkRowListProps) {
+const listVariants = {
+  card: "squircle rounded-xl bg-surface p-1.5 inset-ring inset-ring-border",
+  plain: "[&>li]:border-b [&>li]:border-border [&_[data-slot=link-row]]:px-1.5",
+} as const
+
+function LinkRowList({ variant = "card", className, ...props }: LinkRowListProps) {
   return (
     <ul
       data-slot="link-row-list"
-      className={cn(
-        "squircle grid min-w-0 rounded-xl bg-surface p-1.5 inset-ring inset-ring-border empty:hidden",
-        className,
-      )}
+      data-variant={variant}
+      className={cn("grid min-w-0 empty:hidden", listVariants[variant], className)}
       {...props}
     />
   )
@@ -23,6 +28,8 @@ interface LinkRowOwnProps {
   description?: ReactNode
   icon?: ReactNode
   iconTone?: "neutral" | "ok" | "warn" | "danger"
+  value?: string
+  warning?: string
   action?: string
   as?: "li" | "div"
   className?: string
@@ -37,6 +44,8 @@ function LinkRow({
   description,
   icon,
   iconTone = "neutral",
+  value,
+  warning,
   action,
   as: Root = "li",
   className,
@@ -67,7 +76,28 @@ function LinkRow({
                   {description}
                 </span>
               )}
+              {warning && (
+                <span
+                  data-slot="link-row-warning"
+                  className="flex min-w-0 items-start gap-1 text-xs font-medium text-warn"
+                >
+                  <TriangleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+                  <span className="min-w-0 [overflow-wrap:anywhere]" dir="auto">
+                    {warning}
+                  </span>
+                </span>
+              )}
             </span>
+            {value && (
+              <span
+                data-slot="link-row-value"
+                className="max-w-[45%] shrink-0 truncate text-sm text-muted-foreground"
+                dir="auto"
+                title={value}
+              >
+                {value}
+              </span>
+            )}
             {action ? (
               <span className="max-w-[45%] shrink-0 truncate text-sm font-medium text-primary">{action}</span>
             ) : (

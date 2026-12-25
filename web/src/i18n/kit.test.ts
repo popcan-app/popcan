@@ -3,7 +3,7 @@ import * as K from "@popcan/ui"
 import { kit } from "./kit.gen"
 
 const knownDifferences = new Set(["launcherEditor.visibilityChanged"])
-const lowerCased = new Set(["appWindow.resizeLabel", "passkeyList.used", "tokenList.lastUsed"])
+const lowerCased = new Set(["appShell.resizeLabel", "appWindow.resizeLabel", "passkeyList.used", "tokenList.lastUsed"])
 
 function samples(n: number): unknown[][] {
   const fill = (f: (i: number) => unknown) => Array.from({ length: Math.max(n, 1) }, (_, i) => f(i))

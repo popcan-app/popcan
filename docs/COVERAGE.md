@@ -696,6 +696,26 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Accessibility, Hearing: captions of the phone's sound and visual alerts; visual alerts over every page from the shell's status (not in the design, DECISIONS 190) | /settings/:tab | settings-put, shell-status | done |
 | panel: Ask for help from the phone's menu and the text view's protected screen: mode, time, the link, its state, revoke and the last links; the helper's page at /help/<token> sits outside the panel's routes and its screen socket is raw (not in the design, DECISIONS 191) | /apps/phone/:part | help-create, help-list, help-revoke, help-visit, help-claim | done |
 
+## Pages/Shell
+
+| Item | Route | API | Status |
+|---|---|---|---|
+| story: Everyday |  |  | planned |
+| story: Develop |  |  | planned |
+| story: Task |  |  | planned |
+| story: ConnectionLost |  |  | planned |
+| story: Narrow |  |  | planned |
+| story: NarrowMenu |  |  | planned |
+| story: NarrowDevelopMenu |  |  | planned |
+| story: NarrowConnectionLost |  |  | planned |
+| story: RightToLeft |  |  | planned |
+| story: LargeText |  |  | planned |
+| control: ConnectionBanner.onRetry: Last update at 14:20. Trying again on its own. |  |  | planned |
+| control: PageHeader.onBack |  |  | planned |
+| control: PageHeader.onTabChange |  |  | planned |
+| control: ShellFrame.onMode |  |  | planned |
+| control: ShellFrame.onPage |  |  | planned |
+
 ## Pages/Numbers
 
 | Item | Route | API | Status |

@@ -335,6 +335,7 @@ function WidgetView({
       badge: _badge,
       aside: _aside,
       tile: _tile,
+      flat: _flat,
       makerLabel: _makerLabel,
       ...native
     } = props

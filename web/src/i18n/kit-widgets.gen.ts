@@ -62,6 +62,12 @@ const kit = {
     openSkillLabel: t("ui.widgetLookMenu.openSkillLabel"),
     removeLabel: t("ui.widgetLookMenu.removeLabel"),
   } satisfies typeof K.widgetLookMenuLabels,
+  widgetMosaic: {
+    earlierLabel: (title) => t("ui.widgetMosaic.earlierLabel", { title: title }),
+    laterLabel: (title) => t("ui.widgetMosaic.laterLabel", { title: title }),
+    removeLabel: (title) => t("ui.widgetMosaic.removeLabel", { title: title }),
+    movedLabel: (title, at, total) => t("ui.widgetMosaic.movedLabel", { title: title, at: at, total: total }),
+  } satisfies typeof K.widgetMosaicLabels,
   widgetUpdated: {
     justNow: t("ui.widgetUpdated.justNow"),
     minutes: (count) => t("ui.widgetUpdated.minutes", { count: count }),
@@ -81,5 +87,6 @@ export const widgetProps = {
   widgetGallery: { failedLabel: kit.widgetGallery.failedLabel } satisfies Partial<ComponentProps<typeof K.WidgetGallery>>,
   widgetList: { empty: kit.widgetList.empty, moreLabel: kit.widgetList.moreLabel } satisfies Partial<ComponentProps<typeof K.WidgetList>>,
   widgetLookMenu: { askLabel: kit.widgetLookMenu.askLabel, menuLabel: kit.widgetLookMenu.menuLabel, openSkillLabel: kit.widgetLookMenu.openSkillLabel, removeLabel: kit.widgetLookMenu.removeLabel, sizeLabel: kit.widgetLookMenu.sizeLabel, toneLabel: kit.widgetLookMenu.toneLabel } satisfies Partial<ComponentProps<typeof K.WidgetLookMenu>>,
+  widgetMosaic: { labels: kit.widgetMosaic } satisfies Partial<ComponentProps<typeof K.WidgetMosaic>>,
   widgetUpdated: { labels: kit.widgetUpdated } satisfies Partial<ComponentProps<typeof K.WidgetUpdated>>,
 }

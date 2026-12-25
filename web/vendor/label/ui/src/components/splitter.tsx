@@ -12,9 +12,15 @@ export interface SplitterProps extends Omit<
   max: number
   label: string
   edge: PanelEdge
+  orientation?: "vertical" | "horizontal"
   step?: number
   resetValue?: number
 }
+
+const looks = {
+  vertical: "w-px cursor-col-resize before:inset-y-0 before:-inset-x-1 after:inset-y-0 after:start-0 after:w-0.5",
+  horizontal: "h-px cursor-row-resize before:inset-x-0 before:-inset-y-1 after:inset-x-0 after:top-0 after:h-0.5",
+} as const
 
 function isRtl(element: HTMLElement): boolean {
   return getComputedStyle(element).direction === "rtl"
@@ -27,25 +33,28 @@ function Splitter({
   max,
   label,
   edge,
+  orientation = "vertical",
   step = 16,
   resetValue,
   className,
   ...props
 }: SplitterProps) {
   const [dragging, setDragging] = useState(false)
-  const drag = useRef({ x: 0, start: 0, rtl: false })
+  const drag = useRef({ at: 0, start: 0, rtl: false })
+  const horizontal = orientation === "horizontal"
+  const place = (event: PointerEvent<HTMLDivElement>) => (horizontal ? event.clientY : event.clientX)
 
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return
     event.currentTarget.setPointerCapture(event.pointerId)
-    drag.current = { x: event.clientX, start: value, rtl: isRtl(event.currentTarget) }
+    drag.current = { at: place(event), start: value, rtl: !horizontal && isRtl(event.currentTarget) }
     setDragging(true)
   }
 
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
     if (!dragging) return
-    const { x, start, rtl } = drag.current
-    onValueChange(resizeBy(start, event.clientX - x, edge, rtl, min, max))
+    const { at, start, rtl } = drag.current
+    onValueChange(resizeBy(start, place(event) - at, edge, rtl, min, max))
   }
 
   const stop = (event: PointerEvent<HTMLDivElement>) => {
@@ -55,8 +64,10 @@ function Splitter({
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const rtl = isRtl(event.currentTarget)
-    const moves: Record<string, number> = { ArrowLeft: -step, ArrowRight: step }
+    const rtl = !horizontal && isRtl(event.currentTarget)
+    const moves: Record<string, number> = horizontal
+      ? { ArrowUp: -step, ArrowDown: step }
+      : { ArrowLeft: -step, ArrowRight: step }
     if (event.key in moves) {
       event.preventDefault()
       onValueChange(resizeBy(value, moves[event.key] ?? 0, edge, rtl, min, max))
@@ -75,14 +86,15 @@ function Splitter({
       data-dragging={dragging || undefined}
       role="separator"
       tabIndex={0}
-      aria-orientation="vertical"
+      aria-orientation={orientation}
       aria-label={label}
       aria-valuenow={clampSize(value, min, max)}
       aria-valuemin={min}
       aria-valuemax={max}
       className={cn(
-        "relative z-10 w-px shrink-0 cursor-col-resize bg-border outline-hidden touch-none select-none before:absolute before:inset-y-0 before:-inset-x-1",
-        "after:absolute after:inset-y-0 after:start-0 after:w-0.5 after:bg-ring after:opacity-0 focus-visible:after:opacity-100 data-dragging:after:opacity-100",
+        "relative z-10 shrink-0 bg-border outline-hidden touch-none select-none before:absolute",
+        looks[orientation],
+        "after:absolute after:bg-ring after:opacity-0 focus-visible:after:opacity-100 data-dragging:after:opacity-100",
         className,
       )}
       onPointerDown={onPointerDown}

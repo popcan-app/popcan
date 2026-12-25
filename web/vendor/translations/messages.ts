@@ -5131,6 +5131,7 @@ export type MessageKey =
   | "ui.accountCard.menu"
   | "ui.accountCard.reconnect"
   | "ui.accountCard.remove"
+  | "ui.accountMenu.accountLabel"
   | "ui.achievementCan.earned"
   | "ui.achievementCan.locked"
   | "ui.achievementCan.points"
@@ -5308,6 +5309,11 @@ export type MessageKey =
   | "ui.appListItem.runningLabel"
   | "ui.appListItem.unread"
   | "ui.appListItem.update"
+  | "ui.appShell.inspectorLabel"
+  | "ui.appShell.menuLabel"
+  | "ui.appShell.resizeLabel"
+  | "ui.appShell.sidebarLabel"
+  | "ui.appShell.skipLabel"
   | "ui.appSkillCard.description"
   | "ui.appSkillCard.empty"
   | "ui.appSkillCard.emptyDescription"
@@ -5339,6 +5345,8 @@ export type MessageKey =
   | "ui.appUpdateAction.done"
   | "ui.appUpdateAction.downloading"
   | "ui.appUpdateAction.installing"
+  | "ui.appUpdateAction.open"
+  | "ui.appUpdateAction.openApp"
   | "ui.appUpdateAction.retry"
   | "ui.appUpdateAction.update"
   | "ui.appUpdateAction.updateApp"
@@ -5443,6 +5451,8 @@ export type MessageKey =
   | "ui.blockRuleList.pattern"
   | "ui.blockRuleList.patternHint"
   | "ui.blockRuleList.remove"
+  | "ui.bottomPanel.closeLabel"
+  | "ui.bottomPanel.openLabel"
   | "ui.bottomPanel.problemCountLabel"
   | "ui.bottomPanel.tabLabels.output"
   | "ui.bottomPanel.tabLabels.problems"
@@ -5603,12 +5613,17 @@ export type MessageKey =
   | "ui.commitList.emptyTitle"
   | "ui.commitList.loadMoreLabel"
   | "ui.commitList.notPushedLabel"
+  | "ui.composerPicker.label"
+  | "ui.composerPicker.triggerLabel"
   | "ui.confirmItsYou.cancelLabel"
   | "ui.confirmItsYou.confirmLabel"
   | "ui.confirmItsYou.passkeyLabel"
   | "ui.confirmItsYou.passwordLabel"
   | "ui.confirmItsYou.usePasskeyLabel"
   | "ui.confirmItsYou.usePasswordLabel"
+  | "ui.connectionBanner.lostLabel"
+  | "ui.connectionBanner.retryLabel"
+  | "ui.connectionBanner.staleLabel"
   | "ui.contactCard.addToDevice"
   | "ui.contactCard.call"
   | "ui.contactCard.copy"
@@ -5684,6 +5699,12 @@ export type MessageKey =
   | "ui.deleteFilesDialog.description"
   | "ui.deleteFilesDialog.more"
   | "ui.deleteFilesDialog.title"
+  | "ui.developFrame.part"
+  | "ui.developFrame.parts.editor"
+  | "ui.developFrame.parts.panel"
+  | "ui.developFrame.parts.side"
+  | "ui.developFrame.resizePanel"
+  | "ui.developFrame.resizeSide"
   | "ui.deviceA11yMirror.actions.collapse"
   | "ui.deviceA11yMirror.actions.copy"
   | "ui.deviceA11yMirror.actions.cut"
@@ -5912,7 +5933,12 @@ export type MessageKey =
   | "ui.hostList.input"
   | "ui.hostList.placeholder"
   | "ui.hostList.remove"
+  | "ui.inboxButton.inboxLabel"
   | "ui.inlineConfirm.cancelLabel"
+  | "ui.installedAppRow.more"
+  | "ui.installedAppRow.upToDate"
+  | "ui.installedAppRow.version"
+  | "ui.installedAppRow.versions"
   | "ui.integrationSwitches.moreLabel"
   | "ui.jsonViewer.omittedLabel"
   | "ui.jsonViewer.showMoreLabel"
@@ -6065,7 +6091,12 @@ export type MessageKey =
   | "ui.messageView.openAttachmentLabel"
   | "ui.messageView.toLabel"
   | "ui.messageView.truncatedLabel"
+  | "ui.modeSwitch.developLabel"
+  | "ui.modeSwitch.everydayLabel"
+  | "ui.modeSwitch.modeLabel"
   | "ui.monthGrid.moreLabel"
+  | "ui.needsYouRow.answerLabel"
+  | "ui.needsYouStrip.title"
   | "ui.networkModeCard.direct.description"
   | "ui.networkModeCard.direct.label"
   | "ui.networkModeCard.offline.description"
@@ -6195,6 +6226,9 @@ export type MessageKey =
   | "ui.ownerPromptCard.expiresLabel"
   | "ui.ownerPromptCard.inputLabel"
   | "ui.ownerPromptCard.submitLabel"
+  | "ui.pageHeader.backLabel"
+  | "ui.pageHeader.moreLabel"
+  | "ui.pageHeader.tabsLabel"
   | "ui.parcelCard.stepsLabel"
   | "ui.passView.liveLabel"
   | "ui.passView.usedLabel"
@@ -6488,6 +6522,15 @@ export type MessageKey =
   | "ui.schemaCards.primaryKey"
   | "ui.schemaCards.rows"
   | "ui.schemaCards.unique"
+  | "ui.screenList.label"
+  | "ui.screenList.states.done"
+  | "ui.screenList.states.failed"
+  | "ui.screenList.states.needsYou"
+  | "ui.screenList.states.own"
+  | "ui.screenList.states.paused"
+  | "ui.screenList.states.working"
+  | "ui.screenPreview.openTask"
+  | "ui.screenPreview.screen"
   | "ui.screenshotStrip.broken"
   | "ui.screenshotStrip.close"
   | "ui.screenshotStrip.label"
@@ -6500,6 +6543,9 @@ export type MessageKey =
   | "ui.secretValue.hiddenLabel"
   | "ui.secretValue.hideLabel"
   | "ui.secretValue.revealLabel"
+  | "ui.sectionGroup.moreLabel"
+  | "ui.sectionGroup.pinHint"
+  | "ui.sectionGroup.pinLabel"
   | "ui.serverCard.cleanupTitle"
   | "ui.serverCard.cpuChartLabel"
   | "ui.serverCard.cpuUnit"
@@ -6516,8 +6562,15 @@ export type MessageKey =
   | "ui.serverFacts.label"
   | "ui.settingsLayout.linksLabel"
   | "ui.settingsLayout.navLabel"
+  | "ui.setupList.less"
+  | "ui.setupList.more"
   | "ui.setupSteps.label"
   | "ui.sheetContent.closeLabel"
+  | "ui.shellBar.homeLabel"
+  | "ui.shellBar.searchLabel"
+  | "ui.sidebarTop.closeLabel"
+  | "ui.sidebarTop.homeLabel"
+  | "ui.sidebarTop.searchLabel"
   | "ui.signInForm.passkeyLabel"
   | "ui.signInForm.passwordLabel"
   | "ui.signInForm.submitLabel"
@@ -6648,6 +6701,9 @@ export type MessageKey =
   | "ui.storeResult.installing"
   | "ui.storeResult.rating"
   | "ui.storeResult.update"
+  | "ui.storeRow.install"
+  | "ui.storeRow.installApp"
+  | "ui.storeRow.installed"
   | "ui.storeSearch.placeholder"
   | "ui.storeSearch.search"
   | "ui.storeSearch.source"
@@ -6686,8 +6742,17 @@ export type MessageKey =
   | "ui.supportBanner.toggleLabel"
   | "ui.tableChips.lessText"
   | "ui.tableChips.moreText"
+  | "ui.taskGroup.emptyLabel"
+  | "ui.taskGroup.groupLabel"
+  | "ui.taskGroup.newLabel"
+  | "ui.taskGroup.viewAllLabel"
+  | "ui.taskGroup.viewAllName"
   | "ui.taskKindTag.kindLabels.agent"
   | "ui.taskKindTag.kindLabels.script"
+  | "ui.taskLink.doneLabel"
+  | "ui.taskLink.failedLabel"
+  | "ui.taskLink.liveLabel"
+  | "ui.taskLink.waitingLabel"
   | "ui.taskRow.offLabel"
   | "ui.taskStatusPill.statusLabels.cancelled"
   | "ui.taskStatusPill.statusLabels.done"
@@ -6897,6 +6962,10 @@ export type MessageKey =
   | "ui.widgetLookMenu.toneLabels.plain"
   | "ui.widgetLookMenu.toneLabels.solid"
   | "ui.widgetLookMenu.toneLabels.tint"
+  | "ui.widgetMosaic.earlierLabel"
+  | "ui.widgetMosaic.laterLabel"
+  | "ui.widgetMosaic.movedLabel"
+  | "ui.widgetMosaic.removeLabel"
   | "ui.widgetUpdated.days"
   | "ui.widgetUpdated.hours"
   | "ui.widgetUpdated.justNow"
@@ -8103,10 +8172,12 @@ export interface MessageArgs {
   "ui.apkDrop.remove": { name: string | number }
   "ui.apkDrop.retry": { name: string | number }
   "ui.appListItem.unread": { count: string | number }
+  "ui.appShell.resizeLabel": { pane: string | number }
   "ui.appSkillCard.description": { app: string | number }
   "ui.appSkillCard.run": { skill: string | number }
   "ui.appTile.percent": { percent: string | number }
   "ui.appTile.unread": { count: string | number }
+  "ui.appUpdateAction.openApp": { app: string | number }
   "ui.appUpdateAction.updateApp": { app: string | number }
   "ui.appUpdateCard.current": { version: string | number }
   "ui.appUpdateCard.title": { version: string | number }
@@ -8146,6 +8217,7 @@ export interface MessageArgs {
   "ui.codeEditor.tooLongText": { maxLength: string | number }
   "ui.codeView.markLabel": { line: string | number; messages: string | number; severity: string | number }
   "ui.codeView.moreLines": { count: number }
+  "ui.composerPicker.triggerLabel": { label: string | number; value: string | number }
   "ui.contactCard.addToDevice": { device: string | number }
   "ui.contactCard.copy": { value: string | number }
   "ui.copyMoveDialog.confirm": { mode: "copy" | (string & {}) }
@@ -8209,6 +8281,10 @@ export interface MessageArgs {
   "ui.headersViewer.moreLabel": { count: number }
   "ui.hostList.count": { count: string | number; max: string | number }
   "ui.hostList.remove": { host: string | number }
+  "ui.inboxButton.inboxLabel": { count: number }
+  "ui.installedAppRow.more": { app: string | number }
+  "ui.installedAppRow.version": { version: string | number }
+  "ui.installedAppRow.versions": { from: string | number; to: string | number }
   "ui.integrationSwitches.moreLabel": { count: number }
   "ui.jsonViewer.omittedLabel": { count: number }
   "ui.jsonViewer.showMoreLabel": { count: string | number }
@@ -8245,6 +8321,7 @@ export interface MessageArgs {
   "ui.messageView.moreLabel": { count: string | number }
   "ui.messageView.openAttachmentLabel": { name: string | number }
   "ui.monthGrid.moreLabel": { count: string | number }
+  "ui.needsYouStrip.title": { count: number }
   "ui.newToken.createdTitle": { name: string | number }
   "ui.newToken.nameTooLong": { max: string | number }
   "ui.newsList.postCount": { count: number }
@@ -8305,12 +8382,15 @@ export interface MessageArgs {
   "ui.schemaCards.moreColumns": { hidden: string | number }
   "ui.schemaCards.moreTables": { hidden: string | number }
   "ui.schemaCards.rows": { count: string | number }
+  "ui.screenPreview.screen": { title: string | number }
   "ui.screenshotStrip.shot": { number: string | number; total: string | number }
+  "ui.sectionGroup.pinLabel": { section: string | number }
   "ui.serverCard.cleanupTitle": { name: string | number }
   "ui.serverCard.cpuChartLabel": { name: string | number }
   "ui.serverCard.diskMeterLabel": { name: string | number }
   "ui.serverCard.memoryMeterLabel": { name: string | number }
   "ui.serverCard.uptimeLabel": { uptime: string | number }
+  "ui.setupList.more": { count: number }
   "ui.signerNote.checked": { maker: string | number }
   "ui.signerNote.different": { maker: string | number }
   "ui.signerNote.willCheck": { maker: string | number }
@@ -8329,6 +8409,7 @@ export interface MessageArgs {
   "ui.storeFacts.ratings": { count: string | number }
   "ui.storeHeader.update": { version: string | number }
   "ui.storeResult.rating": { rating: string | number }
+  "ui.storeRow.installApp": { app: string | number }
   "ui.storeVersionList.installVersion": { version: string | number }
   "ui.subscriptionView.idleText": { spent: string | number }
   "ui.subscriptionView.idleTitle": { days: string | number }
@@ -8381,6 +8462,10 @@ export interface MessageArgs {
   "ui.widgetFace.step": { at: string | number; total: string | number }
   "ui.widgetList.moreLabel": { hidden: string | number }
   "ui.widgetLookMenu.menuLabel": { title: string | number }
+  "ui.widgetMosaic.earlierLabel": { title: string | number }
+  "ui.widgetMosaic.laterLabel": { title: string | number }
+  "ui.widgetMosaic.movedLabel": { at: number; title: string | number; total: number }
+  "ui.widgetMosaic.removeLabel": { title: string | number }
   "ui.widgetUpdated.days": { count: string | number }
   "ui.widgetUpdated.hours": { count: string | number }
   "ui.widgetUpdated.minutes": { count: string | number }

@@ -143,6 +143,7 @@ export {
   type SidebarBrandProps,
   type SidebarButtonProps,
   type SidebarProps,
+  type SidebarVariant,
 } from "./components/sidebar"
 export {
   SourceList,
@@ -215,10 +216,19 @@ export {
   type CalloutVariant,
 } from "./components/callout"
 export {
+  NeedsYouAction,
   NeedsYouCard,
   NeedsYouItem,
+  NeedsYouRow,
+  needsYouRowLabels,
+  NeedsYouStrip,
+  needsYouStripLabels,
   type NeedsYouCardProps,
   type NeedsYouItemProps,
+  type NeedsYouRowLabels,
+  type NeedsYouRowProps,
+  type NeedsYouStripLabels,
+  type NeedsYouStripProps,
   type NeedsYouTone,
 } from "./components/needs-you"
 export { MoreMenu, type MoreMenuItem, type MoreMenuProps } from "./components/more-menu"
@@ -305,6 +315,7 @@ export * from "./components/portal"
 export * from "./components/wallet"
 export * from "./components/a11y"
 export * from "./components/pages"
+export * from "./components/shell"
 export { alertDialogContentLabels, type AlertDialogContentLabels } from "./components/alert-dialog"
 export { appWindowLabels, type AppWindowLabels } from "./components/app-window"
 export { appearancePanelLabels, type AppearancePanelLabels } from "./components/appearance-panel"

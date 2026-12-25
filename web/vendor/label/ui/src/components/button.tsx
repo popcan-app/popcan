@@ -15,6 +15,7 @@ const buttonVariants = cva(
         primary: "bg-primary text-primary-foreground shadow-raise",
         secondary: "bg-surface text-foreground shadow-raise",
         flat: "bg-surface text-foreground",
+        neutral: "bg-foreground text-background",
         brand: "bg-brand text-brand-foreground shadow-raise",
         agent: "bg-agent text-agent-foreground shadow-raise",
         danger: "bg-danger text-danger-foreground shadow-raise",
@@ -33,7 +34,7 @@ const buttonVariants = cva(
   },
 )
 
-const flatVariants = new Set(["flat", "ghost", "quiet", "danger-ghost"])
+const flatVariants = new Set(["flat", "neutral", "ghost", "quiet", "danger-ghost"])
 
 const MotionSlot = motion.create(Slot.Root)
 

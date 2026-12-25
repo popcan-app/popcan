@@ -72,7 +72,7 @@ function SourceListGroup({ label, action, className, children, ...props }: Sourc
   )
 }
 
-export type SourceListItemSize = "sm" | "md" | "lg"
+export type SourceListItemSize = "sm" | "nav" | "md" | "lg"
 
 export type SourceListIconTone = "neutral" | "primary" | "agent" | "ok" | "warn" | "danger"
 
@@ -93,12 +93,14 @@ const itemClass =
 
 const sizeClasses: Record<SourceListItemSize, string> = {
   sm: "min-h-7 gap-2 rounded-md px-2",
+  nav: "min-h-7.5 gap-2.5 rounded-md-plus px-2",
   md: "min-h-9 gap-2.5 rounded-lg px-2 py-1.5",
   lg: "min-h-11.5 gap-2.5 rounded-lg px-2 py-1.5",
 }
 
 const tileSizes: Record<SourceListItemSize, string> = {
   sm: "size-5 rounded-sm [&>svg]:size-3",
+  nav: "size-5 rounded-sm [&>svg]:size-3",
   md: "size-6 rounded-md [&>svg]:size-3.5",
   lg: "size-7.5 rounded-lg [&>svg]:size-4",
 }

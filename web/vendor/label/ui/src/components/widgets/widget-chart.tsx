@@ -108,7 +108,7 @@ function StackedBars({
       data-slot="widget-chart"
       data-kind="stacked-bar"
       className={cn(
-        "grid min-h-0 min-w-0 flex-1 gap-1.5",
+        "grid min-h-0 min-w-0 flex-1 gap-1.5 group-data-flat/widget:mt-2 group-data-flat/widget:rounded-xl group-data-flat/widget:bg-surface group-data-flat/widget:p-2.5 group-data-flat/widget:text-foreground",
         legend && !blank ? "grid-rows-[minmax(6rem,1fr)_auto_auto]" : "grid-rows-[minmax(6rem,1fr)_auto]",
         className,
       )}

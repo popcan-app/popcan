@@ -1,6 +1,15 @@
 import { Paperclip, SendHorizontal, Square } from "lucide-react"
-import { useId, type ComponentProps, type FormEvent, type KeyboardEvent, type ReactNode } from "react"
+import {
+  useId,
+  useRef,
+  type ComponentProps,
+  type FormEvent,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+} from "react"
 import { useControllable } from "../../lib/use-controllable"
+import { useGrow } from "../../lib/use-grow"
 import { cn } from "../../lib/utils"
 import { Button, IconButton } from "../button"
 import { Textarea } from "../textarea"
@@ -19,7 +28,11 @@ export const chatComposerLabels: ChatComposerLabels = {
   attachLabel: "Attach a file",
 }
 
+export type ChatComposerVariant = "framed" | "borderless"
+
 export interface ChatComposerProps extends Omit<ComponentProps<"form">, "onSubmit" | "children"> {
+  variant?: ChatComposerVariant
+  inputRef?: RefObject<HTMLTextAreaElement | null>
   value?: string
   defaultValue?: string
   onValueChange?: (value: string) => void
@@ -46,6 +59,8 @@ export function canSend(text: string, options: { running?: boolean; busy?: boole
 }
 
 function ChatComposer({
+  variant = "framed",
+  inputRef,
   value: valueProp,
   defaultValue = "",
   onValueChange,
@@ -69,6 +84,10 @@ function ChatComposer({
   ...props
 }: ChatComposerProps) {
   const [value, setValue] = useControllable(valueProp, defaultValue, onValueChange)
+  const own = useRef<HTMLTextAreaElement>(null)
+  const field = inputRef ?? own
+  const borderless = variant === "borderless"
+  useGrow(field, value, borderless)
   const reasonId = useId()
   const busy = busyReason !== undefined && busyReason !== null && busyReason !== false && busyReason !== ""
   const ready = canSend(value, { running, busy, disabled })
@@ -91,16 +110,20 @@ function ChatComposer({
   return (
     <form
       data-slot="chat-composer"
+      data-variant={variant}
       data-state={running ? "running" : busy ? "busy" : "idle"}
       onSubmit={handleSubmit}
       className={cn(
         "squircle grid min-w-0 gap-1 rounded-xl bg-surface px-2 pt-1.5 pb-2 inset-ring inset-ring-border",
+        borderless &&
+          "rounded-2xl px-2.5 pt-2 pb-2.5 has-[textarea:focus-visible]:inset-ring-ring has-[textarea:focus-visible]:ring-3 has-[textarea:focus-visible]:ring-primary-soft",
         disabled && "opacity-45",
         className,
       )}
       {...props}
     >
       <Textarea
+        ref={field}
         data-slot="chat-composer-input"
         aria-label={label}
         aria-describedby={busy ? reasonId : undefined}
@@ -111,7 +134,11 @@ function ChatComposer({
         rows={2}
         onChange={(event) => setValue(event.target.value)}
         onKeyDown={handleKeyDown}
-        className="max-h-48 resize-none focus:inset-ring-transparent disabled:opacity-100"
+        className={cn(
+          "max-h-48 resize-none focus:inset-ring-transparent disabled:opacity-100",
+          borderless &&
+            "min-h-12 border-transparent bg-transparent px-1.5 py-1 text-title not-disabled:hover:bg-transparent focus:bg-transparent! focus:ring-0",
+        )}
       />
       {busy && (
         <p
@@ -146,7 +173,7 @@ function ChatComposer({
           <Button
             data-slot="chat-composer-send"
             type="submit"
-            variant="agent"
+            variant={borderless ? "neutral" : "agent"}
             disabled={!ready}
             aria-describedby={busy ? reasonId : undefined}
           >

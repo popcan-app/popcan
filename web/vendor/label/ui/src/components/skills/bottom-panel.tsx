@@ -1,7 +1,8 @@
-import { CircleCheck, CircleX, Info, TriangleAlert } from "lucide-react"
+import { ChevronDown, ChevronUp, CircleCheck, CircleX, Info, TriangleAlert } from "lucide-react"
 import type { ComponentProps, ReactNode } from "react"
 import { useControllable } from "../../lib/use-controllable"
 import { cn } from "../../lib/utils"
+import { IconButton } from "../button"
 import { CountBadge } from "../count-badge"
 import { Empty } from "../empty"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../tabs"
@@ -22,6 +23,10 @@ export interface BottomPanelProps extends Omit<ComponentProps<"section">, "child
   tabLabels?: Partial<Record<BottomPanelTab, string>>
   problemCountLabel?: (count: number) => string
   actions?: ReactNode
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
+  openLabel?: string
+  closeLabel?: string
 }
 
 const tabOrder: readonly BottomPanelTab[] = ["runs", "output", "problems"]
@@ -29,11 +34,15 @@ const tabOrder: readonly BottomPanelTab[] = ["runs", "output", "problems"]
 export interface BottomPanelLabels {
   tabLabels: Record<BottomPanelTab, string>
   problemCountLabel: (count: number) => string
+  openLabel: string
+  closeLabel: string
 }
 
 export const bottomPanelLabels: BottomPanelLabels = {
   tabLabels: { runs: "Runs", output: "Output", problems: "Problems" },
   problemCountLabel: (count) => (count === 1 ? "1 problem" : `${count} problems`),
+  openLabel: "Open panel",
+  closeLabel: "Close panel",
 }
 
 function isTab(value: string): value is BottomPanelTab {
@@ -52,6 +61,10 @@ function BottomPanel({
   tabLabels,
   problemCountLabel = bottomPanelLabels.problemCountLabel,
   actions,
+  open = true,
+  onOpenChange,
+  openLabel = bottomPanelLabels.openLabel,
+  closeLabel = bottomPanelLabels.closeLabel,
   className,
   ...props
 }: BottomPanelProps) {
@@ -61,6 +74,7 @@ function BottomPanel({
     <section
       data-slot="bottom-panel"
       aria-label={label}
+      data-state={open ? "open" : "closed"}
       className={cn("flex min-h-0 min-w-0 flex-col border-t border-border bg-background", className)}
       {...props}
     >
@@ -71,10 +85,15 @@ function BottomPanel({
         }}
         className="min-h-0 flex-1 gap-0"
       >
-        <div className="flex min-h-9.5 min-w-0 flex-wrap items-center gap-2 border-b border-border px-3 py-1.5">
+        <div
+          className={cn(
+            "flex min-h-9.5 min-w-0 flex-wrap items-center gap-2 px-3 py-1.5",
+            open && "border-b border-border",
+          )}
+        >
           <TabsList aria-label={label} className="me-auto min-w-0">
             {tabOrder.map((id) => (
-              <TabsTrigger key={id} value={id}>
+              <TabsTrigger key={id} value={id} onClick={open ? undefined : () => onOpenChange?.(true)}>
                 <span className="truncate">{tabLabels?.[id] ?? bottomPanelLabels.tabLabels[id]}</span>
                 {id === "problems" && problemCount > 0 && (
                   <CountBadge count={problemCount} label={problemCountLabel(problemCount)} tone="neutral" />
@@ -82,12 +101,22 @@ function BottomPanel({
               </TabsTrigger>
             ))}
           </TabsList>
-          {actions && <div className="flex shrink-0 items-center gap-1">{actions}</div>}
+          {(actions || onOpenChange) && (
+            <div className="flex shrink-0 items-center gap-1">
+              {actions}
+              {onOpenChange && (
+                <IconButton size="sm" label={open ? closeLabel : openLabel} onClick={() => onOpenChange(!open)}>
+                  {open ? <ChevronDown aria-hidden /> : <ChevronUp aria-hidden />}
+                </IconButton>
+              )}
+            </div>
+          )}
         </div>
         {tabOrder.map((id) => (
           <TabsContent
             key={id}
             value={id}
+            {...(open ? undefined : { hidden: true })}
             data-slot="bottom-panel-body"
             className="min-h-0 flex-1 overflow-auto outline-hidden [scrollbar-width:thin] focus-visible:inset-ring-2 focus-visible:inset-ring-ring"
           >

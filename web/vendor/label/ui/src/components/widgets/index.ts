@@ -6,8 +6,10 @@ export * from "./widget-card"
 export * from "./widget-chart"
 export * from "./widget-code"
 export * from "./widget-look-menu"
+export * from "./widget-mosaic"
 export * from "./widget-summary"
 export * from "./widget-tiles"
+export { widgetAccentColors, type WidgetColor } from "./flat"
 export type { WidgetAccent, WidgetTone } from "./accent"
 export {
   actionOutput,

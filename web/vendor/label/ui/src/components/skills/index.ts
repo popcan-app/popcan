@@ -51,6 +51,19 @@ export {
   type SkillCommit,
 } from "./commit-list"
 export {
+  DevelopFrame,
+  developFrameLabels,
+  developParts,
+  DevelopSide,
+  type DevelopFrameLabels,
+  type DevelopFrameMode,
+  type DevelopFrameProps,
+  type DevelopPaneSize,
+  type DevelopPart,
+  type DevelopSideProps,
+  type DevelopSideTab,
+} from "./develop-frame"
+export {
   EditorTabs,
   editorTabsLabels,
   type EditorTabsLabels,

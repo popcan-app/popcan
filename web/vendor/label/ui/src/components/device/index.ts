@@ -1,6 +1,7 @@
 export * from "./device-stage"
 export * from "./device-state-pill"
 export * from "./device-thumb"
+export * from "./phone-screens"
 export * from "./stage-badge"
 export * from "./stage-controls"
 export * from "./stage-overlay"

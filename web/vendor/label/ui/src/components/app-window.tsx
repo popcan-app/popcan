@@ -50,7 +50,7 @@ const narrow = {
   bar: "hidden @max-2xl/app-window:flex",
 } as const
 
-function panelWidth(width: number): string {
+export function panelWidth(width: number): string {
   return `${Math.max(0, width) / 16}rem`
 }
 
