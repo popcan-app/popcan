@@ -33,6 +33,8 @@ remove app.popcan.role=sidecar
 remove app.popcan.device
 remove app.popcan.agent
 remove app.popcan.runner
+remove app.popcan.backup.role=helper
+remove app.popcan.backup
 [ -z "$tunnel" ] || say "the tunnel and its DNS records stay in your Cloudflare account; delete them there"
 
 if [ -z "$purge" ]; then
@@ -41,7 +43,7 @@ if [ -z "$purge" ]; then
 	exit 0
 fi
 
-for label in app.popcan.device app.popcan.agent app.popcan.voice; do
+for label in app.popcan.device app.popcan.agent app.popcan.voice app.popcan.backup; do
 	podman volume ls -q --filter "label=$label" | xargs -r podman volume rm >/dev/null
 done
 for network in popcan-devices popcan-uplink popcan-agents popcan-voice; do

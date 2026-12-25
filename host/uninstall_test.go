@@ -63,6 +63,7 @@ func TestUninstallKeepsTheData(t *testing.T) {
 	for _, want := range []string{
 		"rm -f -t 30 popcan\n", "rm -f -v id-app.popcan.tunnel.role=helper\n", "rm -f -v id-app.popcan.tunnel\n",
 		"rm -f -v id-app.popcan.role=sidecar\n", "rm -f -v id-app.popcan.device\n",
+		"rm -f -v id-app.popcan.backup.role=helper\n", "rm -f -v id-app.popcan.backup\n",
 	} {
 		at := strings.Index(calls, want)
 		if at <= order {
@@ -94,7 +95,7 @@ func TestPurgeTakesEverything(t *testing.T) {
 		t.Fatal(err, out)
 	}
 	for _, want := range []string{
-		"volume rm vol-app.popcan.device\n", "volume rm vol-app.popcan.agent\n", "volume rm vol-app.popcan.voice\n", "network rm popcan-voice\n",
+		"volume rm vol-app.popcan.device\n", "volume rm vol-app.popcan.agent\n", "volume rm vol-app.popcan.voice\n", "volume rm vol-app.popcan.backup\n", "network rm popcan-voice\n",
 		"image rm helper.example/image@sha256:1\n", "image rm ghcr.io/popcan-app/popcan:main\n", "image rm localhost/popcan/pinned:0123\n", "image rm b2\n",
 	} {
 		if !strings.Contains(calls, want) {
