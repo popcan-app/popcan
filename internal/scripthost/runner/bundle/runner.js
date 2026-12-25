@@ -8815,7 +8815,7 @@ function lint(files, limits, layout) {
 }
 
 // src/modules.ts
-var MAX_DEPTH = 32, DEFINES = { defineWidget: "widget", definePage: "page", defineWallet: "wallet" }, WORK = /* @__PURE__ */ new Set(["source", "action"]), nameIn = (v) => {
+var MAX_DEPTH = 32, DEFINES = { defineWidget: "widget", definePage: "page", defineWallet: "wallet" }, WORK = /* @__PURE__ */ new Set(["source", "action", "tool", "schedule"]), nameIn = (v) => {
   let n = v;
   return String(n.type === "Identifier" ? n.name : n.value);
 };
@@ -9533,6 +9533,7 @@ function describeModule(exports) {
       ...spec.view === void 0 ? {} : { view: spec.view },
       ...spec.source === void 0 ? {} : { source: spec.source },
       ...spec.action === void 0 ? {} : { action: spec.action },
+      ...spec.tool === !0 ? { tool: !0 } : {},
       ...hostsIn(exports.meta, name, spec)
     });
   }
@@ -10468,8 +10469,74 @@ function publicParts(calendar) {
   };
 }
 
+// src/service.ts
+var SERVICE = Symbol("popcan.service"), KEYS = {
+  defineService: /* @__PURE__ */ new Set(["title", "description", "hosts", "app", "apps", "repair", "check"]),
+  tool: /* @__PURE__ */ new Set(["description", "input", "output", "needs", "mutates", "risk", "timeoutMs"])
+}, isBag3 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+function known2(what, spec) {
+  if (!isBag3(spec))
+    throw TypeError(`${what} takes an object`);
+  let odd = Object.keys(spec).find((k) => !KEYS[what].has(k));
+  if (odd !== void 0)
+    throw TypeError(`${what} does not take ${odd}`);
+  return spec;
+}
+function words2(what, v) {
+  if (typeof v !== "string" || v.trim() === "")
+    throw TypeError(`${what} is a text`);
+  return v.trim();
+}
+function checkOf(v) {
+  if (v === void 0)
+    return {};
+  if (!isBag3(v) || v.input !== void 0 && !isBag3(v.input))
+    throw TypeError('defineService: check is { tool: "name", input: {} }');
+  return { check: { tool: words2("defineService: check.tool", v.tool), input: v.input ?? {} } };
+}
+function defineService(input) {
+  let { title, check, ...rest } = known2("defineService", input), meta = {
+    ...rest,
+    name: words2("defineService: title", title),
+    description: words2("defineService: description", rest.description),
+    service: checkOf(check)
+  };
+  return Object.freeze({ [SERVICE]: meta });
+}
+function tool(input, impl) {
+  let spec = known2("tool", input);
+  if (typeof impl !== "function")
+    throw TypeError("tool needs options and a function");
+  if (!isBag3(spec.input) || !isBag3(spec.output))
+    throw TypeError("tool needs input and output, both made with s: programs read them, and answers are checked");
+  let needs = Array.isArray(spec.needs) ? spec.needs.map(String) : [], { description, input: params, output: returns, ...rest } = spec;
+  return fn({
+    ...rest,
+    why: words2("tool: description", description),
+    params,
+    returns,
+    needs: [.../* @__PURE__ */ new Set(["db", ...needs])],
+    tool: !0
+  }, (given) => working(() => impl(given)));
+}
+function serviceParts(source) {
+  return { defineService, tool, schedule: (opts, impl) => {
+    if (typeof impl !== "function")
+      throw TypeError("schedule needs options and a function");
+    return source(opts, async (context) => (await impl(context), null));
+  } };
+}
+function metaOfService(exports) {
+  let { default: main, ...rest } = exports, meta = isBag3(main) ? main[SERVICE] : void 0;
+  if (meta === void 0)
+    return;
+  if (Object.hasOwn(rest, "meta"))
+    throw TypeError("a service has no meta of its own; defineService takes it");
+  return { ...rest, meta };
+}
+
 // src/work.ts
-var isBag3 = (v) => typeof v === "object" && v !== null && !Array.isArray(v), EVERY = {
+var isBag4 = (v) => typeof v === "object" && v !== null && !Array.isArray(v), EVERY = {
   "10m": 10,
   "15m": 15,
   "30m": 30,
@@ -10522,14 +10589,14 @@ function every(opts) {
     retry
   };
 }
-var KEYS = {
+var KEYS2 = {
   source: /* @__PURE__ */ new Set(["every", "around", "window", "retry", "hosts", "needs", "why", "timeoutMs", "mutates"]),
   action: /* @__PURE__ */ new Set(["mutates", "pays", "hosts", "needs", "why", "timeoutMs"])
 };
 function options(what, opts, impl) {
-  if (!isBag3(opts) || typeof impl !== "function")
+  if (!isBag4(opts) || typeof impl !== "function")
     throw TypeError(`${what} needs options and a function`);
-  let odd = Object.keys(opts).find((k) => !KEYS[what].has(k));
+  let odd = Object.keys(opts).find((k) => !KEYS2[what].has(k));
   if (odd !== void 0)
     throw TypeError(`${what} does not take ${odd}`);
   return opts;
@@ -10577,7 +10644,7 @@ function headersOf(v) {
     return Object.fromEntries(v.entries());
   if (Array.isArray(v))
     return Object.fromEntries(v.map((p) => [String(p[0]), String(p[1])]));
-  if (isBag3(v))
+  if (isBag4(v))
     return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, String(x)]));
   throw TypeError("fetch: headers are an object");
 }
@@ -10594,30 +10661,40 @@ function responseOf(a, asked) {
   let status = Number(a.status);
   if (!Number.isInteger(status) || status < 200 || status > 599)
     throw TypeError("fetch: the server gave no answer");
-  let text = typeof a.body === "string" ? a.body : "", bytes = a.encoding === "base64" ? Buffer.from(text, "base64") : text, headers = isBag3(a.headers) ? Object.fromEntries(Object.entries(a.headers).map(([k, v]) => [k, String(v)])) : {}, res = new Response(NO_BODY.has(status) ? null : bytes, { status, headers });
+  let text = typeof a.body === "string" ? a.body : "", bytes = a.encoding === "base64" ? Buffer.from(text, "base64") : text, headers = isBag4(a.headers) ? Object.fromEntries(Object.entries(a.headers).map(([k, v]) => [k, String(v)])) : {}, res = new Response(NO_BODY.has(status) ? null : bytes, { status, headers });
   return Object.defineProperty(res, "url", { value: typeof a.url === "string" ? a.url : asked }), res;
 }
 function fetchShim(http) {
   return async (input, init) => {
     if (!atWork())
-      throw Error('fetch works in a source or an action of a widget module; elsewhere use http from "popcan"');
+      throw Error('fetch works in a source, an action, a tool or a schedule; elsewhere use http from "popcan"');
     let call = http();
     if (call === void 0)
       throw Error('fetch needs "net" and the host in meta.hosts');
     let req = input instanceof Request ? input : void 0, url = typeof input === "string" ? input : input instanceof URL ? input.href : req?.url;
     if (url === void 0)
       throw TypeError("fetch takes an address");
-    let o = isBag3(init) ? init : {}, method = typeof o.method === "string" ? o.method.toUpperCase() : req?.method ?? "GET", headers = { ...headersOf(req?.headers), ...headersOf(o.headers) }, body = bodyOf(o.body ?? (req && req.body !== null ? await req.text() : void 0)), opts = {
+    let o = isBag4(init) ? init : {}, method = typeof o.method === "string" ? o.method.toUpperCase() : req?.method ?? "GET", headers = { ...headersOf(req?.headers), ...headersOf(o.headers) }, body = bodyOf(o.body ?? (req && req.body !== null ? await req.text() : void 0)), opts = {
       ...method === "GET" ? {} : { method },
       ...Object.keys(headers).length === 0 ? {} : { headers },
-      ...body === void 0 ? {} : { body }
+      ...body === void 0 ? {} : { body },
+      ...o.key === void 0 ? {} : { key: o.key }
     };
     return responseOf(call(url, opts), url);
   };
 }
 
 // src/session.ts
-var PAGES = "popcan/pages", WIDGETS = "popcan/widgets", PUBLIC = "popcan/public", SDK = /* @__PURE__ */ new Set(["popcan", PUBLIC, "popcan/test", WIDGETS, PAGES, "popcan/jsx-runtime", "popcan/jsx-dev-runtime"]), FIT = "fit", DEVICE_GLOBALS = ["withApp", "switchTo", "atomic"], MAX_NAME = 200, MAX_CHECK_NAME = 80, MAX_TESTS = 500, MAX_TEXT = 2000, HOST_FILE = ".popcan/host.js", NPM_FILE = ".popcan/npm.js", MAX_NPM = 4194304, NPM_NAME = /^(@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~-][a-z0-9._~-]*$/, INDEX2 = ["index.tsx", "index.ts"], BUILTIN = /* @__PURE__ */ new Set(["bun", ...builtinModules.map((m) => m.replace(/^node:/, ""))]), WRITES2 = /* @__PURE__ */ new Set(["db.exec", "db.batch"]);
+var PAGES = "popcan/pages", WIDGETS = "popcan/widgets", PUBLIC = "popcan/public", SERVICE2 = "popcan/service", SDK = /* @__PURE__ */ new Set([
+  "popcan",
+  PUBLIC,
+  SERVICE2,
+  "popcan/test",
+  WIDGETS,
+  PAGES,
+  "popcan/jsx-runtime",
+  "popcan/jsx-dev-runtime"
+]), FIT = "fit", DEVICE_GLOBALS = ["withApp", "switchTo", "atomic"], MAX_NAME = 200, MAX_CHECK_NAME = 80, MAX_TESTS = 500, MAX_TEXT = 2000, HOST_FILE = ".popcan/host.js", NPM_FILE = ".popcan/npm.js", MAX_NPM = 4194304, NPM_NAME = /^(@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~-][a-z0-9._~-]*$/, INDEX2 = ["index.tsx", "index.ts"], BUILTIN = /* @__PURE__ */ new Set(["bun", ...builtinModules.map((m) => m.replace(/^node:/, ""))]), WRITES2 = /* @__PURE__ */ new Set(["db.exec", "db.batch"]);
 
 class Session {
   #wire;
@@ -10661,6 +10738,9 @@ class Session {
     return this.#req.layout === "module";
   }
   #own(exports) {
+    let service = metaOfService(exports);
+    if (service !== void 0)
+      return service;
     let kind = specOf(exports.default)?.view?.kind;
     if (!this.#module || kind === void 0)
       return exports;
@@ -10772,12 +10852,12 @@ class Session {
       if (/^[\w$]+$/.test(name))
         sdk[name] ??= void 0;
     Object.assign(sdk, modules, globals), Object.assign(globalThis, globals);
-    let pageServer = { ...publicParts(() => modules.calendar), defineDatabase: this.#databases.define };
+    let service = { ...sdk, ...serviceParts(sdk.source) }, pageServer = { ...publicParts(() => modules.calendar), defineDatabase: this.#databases.define };
     Bun.plugin({
       name: "popcan",
       setup(build) {
         for (let name of SDK) {
-          let all = name === PAGES ? { ...sdk, ...pageParts(components) } : name === WIDGETS ? { ...sdk, ...pageComponents } : name === PUBLIC ? pageServer : sdk, exports = name.startsWith("popcan/jsx-") ? jsxRuntime : { ...all, default: all };
+          let all = name === PAGES ? { ...sdk, ...pageParts(components) } : name === WIDGETS ? { ...sdk, ...pageComponents } : name === PUBLIC ? pageServer : name === SERVICE2 ? service : sdk, exports = name.startsWith("popcan/jsx-") ? jsxRuntime : { ...all, default: all };
           build.module(name, () => ({ loader: "object", exports }));
         }
       }
