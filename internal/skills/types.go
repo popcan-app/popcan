@@ -493,7 +493,8 @@ const Declarations = `declare module "popcan" {
    * login, password, code or the label of another field; again asks the owner although values are saved, because the app
    * refused them. fill types one field into the focused field or the one you name, only while exactly that app or site is
    * in front; a password goes only into a field that hides it. byOwner says that the owner signed in on
-   * the phone themselves: open the app and go on, there is nothing to fill.
+   * the phone themselves: open the app and go on, there is nothing to fill, and fill types nothing and answers
+   * byOwner too.
    */
   export const signin: {
     /**
@@ -501,7 +502,7 @@ const Declarations = `declare module "popcan" {
      * fields may be left out. A card is asked about on every use, so do it in a function with risk ["pays"].
      */
     request(ask: { app?: string; site?: string; slot?: string; fields?: string[]; reason: string; again?: boolean }): { reference: string; fields: string[]; byOwner: boolean }
-    fill(reference: string, field: string, element?: { text?: string; id?: string; desc?: string; class?: string; index?: number }, display?: number): { ok: boolean; moved: boolean }
+    fill(reference: string, field: string, element?: { text?: string; id?: string; desc?: string; class?: string; index?: number }, display?: number): { ok: boolean; moved: boolean; byOwner: boolean }
   }
   /** What a define function answers. Export it; the fields are the ones you gave. */
   export type Declared<T> = Readonly<T>

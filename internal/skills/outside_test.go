@@ -39,9 +39,9 @@ func (anySignIn) Request(_ context.Context, _ skills.SignInCaller, r skills.Sign
 	return skills.SignInGiven{Reference: "stash:x", Fields: r.Fields}, nil
 }
 
-func (s anySignIn) Fill(context.Context, skills.SignInCaller, skills.SignInFill) (bool, error) {
+func (s anySignIn) Fill(context.Context, skills.SignInCaller, skills.SignInFill) (skills.SignInFilled, error) {
 	*s.filled++
-	return false, nil
+	return skills.SignInFilled{}, nil
 }
 
 func outsideService(t *testing.T, o *owns, filled *int) *skills.Service {

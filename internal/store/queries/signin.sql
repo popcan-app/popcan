@@ -65,7 +65,7 @@ UPDATE signin_requests SET sources = ?, reference = ? WHERE id = ?;
 
 -- name: SignInAgreed :one
 SELECT COUNT(*) FROM signin_requests WHERE caller = sqlc.arg(caller) AND chat = sqlc.arg(chat) AND app = sqlc.arg(app) AND site = sqlc.arg(site)
-AND status = 'answered' AND by_owner = 0 AND asked != '[]' AND asked != 'null' AND closed_at > sqlc.arg(since);
+AND status = 'answered' AND by_owner = 0 AND asked != '[]' AND asked != 'null' AND reference LIKE 'stash:%' AND closed_at > sqlc.arg(since);
 
 -- name: SignInByOwner :execrows
 UPDATE signin_requests SET by_owner = 1, expires_at = MAX(expires_at, sqlc.arg(until)) WHERE id = sqlc.arg(id) AND status = 'pending' AND expires_at > sqlc.arg(now);

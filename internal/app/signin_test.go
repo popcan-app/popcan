@@ -328,7 +328,7 @@ func TestTheValueIsNowhere(t *testing.T) {
 		t.Fatalf("plain values: %s", b)
 	}
 	enc, ct := sealAsPage(t, card, map[string]string{"login": "kim@example.com", "password": typedOne})
-	if res, out := e.call(s, "credentials_answer", map[string]any{"id": asked["id"], "code": private["code"], "enc": enc, "ciphertext": ct}); res.IsError || out["status"] != "answered" {
+	if res, out := e.call(s, "credentials_answer", map[string]any{"id": asked["id"], "code": private["code"], "enc": enc, "ciphertext": ct, "save": true}); res.IsError || out["status"] != "answered" {
 		t.Fatalf("%+v", out)
 	}
 	_, done := e.call(s, "credentials_wait", map[string]any{"id": asked["id"]})

@@ -119,16 +119,19 @@ func (s skillSignIns) Request(ctx context.Context, c skills.SignInCaller, r skil
 	return skills.SignInGiven{}, scriptErr(refusedSignIn)
 }
 
-func (s skillSignIns) Fill(ctx context.Context, c skills.SignInCaller, f skills.SignInFill) (bool, error) {
+func (s skillSignIns) Fill(ctx context.Context, c skills.SignInCaller, f skills.SignInFill) (skills.SignInFilled, error) {
 	var el *signin.Element
 	if e := f.Element; e != nil {
 		el = &signin.Element{Text: e.Text, Resource: e.Resource, Desc: e.Desc, Class: e.Class, Index: e.Index}
 	}
 	moved, err := s.a.Surfaces.SignIn.Fill(ctx, s.caller(c), f.Reference, f.Field, el, &f.Display)
-	if err != nil {
-		return false, scriptErr(toolbox.Message(err))
+	if errors.Is(err, signin.ErrByOwner) {
+		return skills.SignInFilled{ByOwner: true}, nil
 	}
-	return moved, nil
+	if err != nil {
+		return skills.SignInFilled{}, scriptErr(toolbox.Message(err))
+	}
+	return skills.SignInFilled{Moved: moved}, nil
 }
 
 type followAgent interface {

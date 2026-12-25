@@ -71,10 +71,16 @@ type SignInFill struct {
 	Display   int
 }
 
+// SignInFilled says how typing went. ByOwner says that nothing was typed, because the owner signed in on the phone.
+type SignInFilled struct {
+	Moved   bool
+	ByOwner bool
+}
+
 // SignIns is how the signin module reaches Stash and the owner. Request answers ErrWaiting when the owner has to answer first.
 type SignIns interface {
 	Request(ctx context.Context, c SignInCaller, r SignInAsk) (SignInGiven, error)
-	Fill(ctx context.Context, c SignInCaller, f SignInFill) (moved bool, err error)
+	Fill(ctx context.Context, c SignInCaller, f SignInFill) (SignInFilled, error)
 }
 
 type signInScope struct {
@@ -247,11 +253,11 @@ func signInModule(svc SignIns, c SignInCaller, scope signInScope, defDisplay int
 			if svc == nil {
 				return nil, commErr(ErrCommUnavailable)
 			}
-			moved, err := svc.Fill(ctx, c, f)
+			done, err := svc.Fill(ctx, c, f)
 			if err != nil {
 				return nil, signInErr(err)
 			}
-			return map[string]bool{"ok": true, "moved": moved}, nil
+			return map[string]bool{"ok": true, "moved": done.Moved, "byOwner": done.ByOwner}, nil
 		}},
 	}
 }
@@ -269,11 +275,11 @@ func (memSignIns) Request(_ context.Context, _ SignInCaller, r SignInAsk) (SignI
 	return SignInGiven{Reference: "stash:test", Fields: r.Fields}, nil
 }
 
-func (memSignIns) Fill(_ context.Context, _ SignInCaller, f SignInFill) (bool, error) {
+func (memSignIns) Fill(_ context.Context, _ SignInCaller, f SignInFill) (SignInFilled, error) {
 	if f.Reference != "stash:test" {
-		return false, errArgs
+		return SignInFilled{}, errArgs
 	}
-	return false, nil
+	return SignInFilled{}, nil
 }
 
 // testSignInModule knows no approval, so a test names the places of a slot itself when it has several.

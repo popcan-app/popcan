@@ -180,3 +180,21 @@ func FuzzCardAnswer(f *testing.F) {
 		}
 	})
 }
+
+func TestFillingAfterTheOwnerSignedInOnThePhoneSaysSo(t *testing.T) {
+	t.Parallel()
+	box, svc, ph := signInBox(t)
+	a := tokenCaller("a")
+	id, _ := signInCall(t, box, a, "credentials_request", `{"app":"com.example.shop","fields":["login","password"],"reason":"To read your orders"}`)["id"].(string)
+	tk, err := svc.Get(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tk, err = svc.Answer(t.Context(), id, svc.Code(t.Context(), tk), signin.Answer{SignedIn: true}); err != nil {
+		t.Fatal(err)
+	}
+	got := signInCall(t, box, a, "device_fill_secret", `{"reference":"`+tk.Reference+`","field":"password"}`)
+	if got["ok"] != true || got["byOwner"] != true || got["typed"] != false || !strings.Contains(got["note"].(string), "nothing to type") || len(ph.typed) != 0 {
+		t.Fatalf("%+v", got)
+	}
+}

@@ -23,6 +23,7 @@ const (
 	codeGlance  = 200 * time.Millisecond
 	// WaitingOwner is the status of a request an unattended caller does not wait for.
 	WaitingOwner = "waiting for the owner"
+	byOwnerNext  = "The owner signed in on the phone themselves. There is nothing to type: look at the screen and go on."
 )
 
 type originKey struct{}
@@ -104,7 +105,7 @@ func (d Deps) signInStatus(ctx context.Context, t signin.Ticket) signInStatus {
 	case signin.StatusAnswered:
 		out.Reference = t.Reference
 		if t.ByOwner {
-			out.Next = "The owner signed in on the phone themselves. There is nothing to type: look at the screen and go on."
+			out.Next = byOwnerNext
 			break
 		}
 		out.Next = "Type each field with device_fill_secret, this reference and the field's name. You never see the values."
@@ -237,6 +238,7 @@ func signInTools(d Deps) []Tool {
 				"id": str("", 64), "code": str("The card's answer code", 64),
 				"enc": str("HPKE encapsulated key, base64url", 200), "ciphertext": str("base64url", 96<<10),
 				"deny": {"type": "boolean"},
+				"save": {"type": "boolean", "description": "The owner chose to keep it in Stash; otherwise it is used once"},
 			}, "id", "code"),
 			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {
@@ -244,6 +246,7 @@ func signInTools(d Deps) []Tool {
 					Code string `json:"code"`
 					signin.Sealed
 					Deny bool `json:"deny"`
+					Save bool `json:"save"`
 				}](args)
 				if err != nil {
 					return Result{}, ErrArgs
@@ -251,7 +254,7 @@ func signInTools(d Deps) []Tool {
 				if _, err := d.SignIn.Own(ctx, d.signInCaller(ctx, c), in.ID); err != nil {
 					return Result{}, err
 				}
-				t, err := d.SignIn.Answer(ctx, in.ID, in.Code, signin.Answer{Sealed: in.Sealed, Deny: in.Deny})
+				t, err := d.SignIn.Answer(ctx, in.ID, in.Code, signin.Answer{Sealed: in.Sealed, Deny: in.Deny, Save: in.Save})
 				if err != nil {
 					return Result{}, err
 				}
@@ -291,6 +294,9 @@ func signInTools(d Deps) []Tool {
 				}
 				n := d.displayFor(ctx, in.Display)
 				moved, err := d.SignIn.Fill(ctx, d.signInCaller(ctx, c), in.Reference, in.Field, el, &n)
+				if errors.Is(err, signin.ErrByOwner) {
+					return jsonText(map[string]any{"ok": true, "field": in.Field, "typed": false, "byOwner": true, "note": byOwnerNext})
+				}
 				if err != nil {
 					return Result{}, err
 				}

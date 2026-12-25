@@ -2,10 +2,13 @@ package signin
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/agentpolicy"
 	"github.com/popcan-app/popcan/internal/inbox"
+	"github.com/popcan-app/popcan/internal/vault"
 )
 
 func TestATypedSignInIsUsedOnceAndNotKept(t *testing.T) {
@@ -79,7 +82,7 @@ func TestTheOwnerSignsInOnThePhone(t *testing.T) {
 	if it, _ = e.inbox.Get(ctx, tk.item); it.Status != inbox.StatusAnswered || it.AnsweredIn != "app" {
 		t.Fatalf("%+v", it)
 	}
-	if _, err := e.Fill(ctx, agentA, done.Reference, "password", nil, nil); !errors.Is(err, ErrRefused) || len(e.phone.typed) != 0 {
+	if _, err := e.Fill(ctx, agentA, done.Reference, "password", nil, nil); !errors.Is(err, ErrByOwner) || len(e.phone.typed) != 0 {
 		t.Fatalf("%v %v", err, e.phone.typed)
 	}
 	if _, err := e.Answer(ctx, tk.ID, tk.nonce, Answer{OnPhone: true}); !errors.Is(err, ErrClosed) {
@@ -151,5 +154,50 @@ func TestAnUnusedTypedSignInLeavesTheMemory(t *testing.T) {
 	e.Sweep(t.Context())
 	if len(e.codes) != 0 {
 		t.Fatal("it is still there")
+	}
+}
+
+func TestWhatIsTypedOnceOpensNothingSaved(t *testing.T) {
+	for name, sealed := range map[string]bool{"in the panel": false, "on a card": true} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			ctx := t.Context()
+			e.policy.SignIn = agentpolicy.Ask
+			if _, err := e.stash.Create(ctx, vault.StashInput{Kind: vault.KindLogin, Access: vault.AccessAll, Name: "Shop", Username: "kim", Value: new("the-saved-one"), Apps: []string{shop}}, vault.StashActor{Kind: "you"}); err != nil {
+				t.Fatal(err)
+			}
+			tk := e.ask(t, agentA, "login", "password")
+			a := Answer{Values: both}
+			if sealed {
+				a = Answer{Sealed: sealFor(t, tk, both)}
+			}
+			done, err := e.Answer(ctx, tk.ID, tk.nonce, a)
+			if err != nil || done.Reference != "once:"+tk.ID || e.stash.Count(ctx) != 1 {
+				t.Fatalf("%+v %v, %d saved", done, err, e.stash.Count(ctx))
+			}
+			if _, err := e.Fill(ctx, agentA, done.Reference, "password", nil, nil); err != nil || len(e.phone.typed) != 1 || e.phone.typed[0] != marked {
+				t.Fatalf("%v %v", e.phone.typed, err)
+			}
+			if again := e.ask(t, agentA, "login", "password"); again.Status != StatusPending {
+				t.Fatalf("the saved sign-in was used without asking: %+v", again)
+			}
+			code := e.ask(t, agentA, "code")
+			if _, err := e.Answer(ctx, code.ID, code.nonce, Answer{Values: map[string]string{"code": "482913"}}); err != nil {
+				t.Fatal(err)
+			}
+			if again := e.ask(t, agentA, "password"); again.Status != StatusPending {
+				t.Fatalf("a typed code opened the saved sign-in: %+v", again)
+			}
+		})
+	}
+}
+
+func TestACardKeepsWhatIsTypedOnlyWhenChosen(t *testing.T) {
+	e := newEnv(t)
+	ctx := t.Context()
+	tk := e.ask(t, agentA, "login", "password")
+	done, err := e.Answer(ctx, tk.ID, tk.nonce, Answer{Sealed: sealFor(t, tk, both), Save: true})
+	if err != nil || !strings.HasPrefix(done.Reference, "stash:") || e.stash.Count(ctx) != 1 {
+		t.Fatalf("%+v %v", done, err)
 	}
 }

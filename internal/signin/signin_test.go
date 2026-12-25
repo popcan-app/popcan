@@ -152,7 +152,7 @@ func TestAskAnswerFill(t *testing.T) {
 	if err != nil || len(items) != 1 || items[0].SignIn != tk.ID {
 		t.Fatalf("inbox %+v %v", items, err)
 	}
-	done, err := e.Answer(ctx, tk.ID, tk.nonce, Answer{Sealed: sealFor(t, tk, both)})
+	done, err := e.Answer(ctx, tk.ID, tk.nonce, Answer{Sealed: sealFor(t, tk, both), Save: true})
 	if err != nil || done.Status != StatusAnswered || !strings.HasPrefix(done.Reference, "stash:") {
 		t.Fatalf("answer %+v %v", done, err)
 	}
@@ -384,7 +384,7 @@ func (e env) leaks(t *testing.T, secret string) string {
 func TestNothingPlainOnDisk(t *testing.T) {
 	e := newEnv(t)
 	tk := e.ask(t, agentA, "login", "password", "Member number")
-	if _, err := e.Answer(t.Context(), tk.ID, tk.nonce, Answer{Sealed: sealFor(t, tk, map[string]string{"login": "kim", "password": marked, "Member number": "MARKED-55512"})}); err != nil {
+	if _, err := e.Answer(t.Context(), tk.ID, tk.nonce, Answer{Sealed: sealFor(t, tk, map[string]string{"login": "kim", "password": marked, "Member number": "MARKED-55512"}), Save: true}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.Fill(t.Context(), agentA, "stash:shop", "Member number", nil, nil); err != nil || e.phone.typed[0] != "MARKED-55512" {
@@ -495,7 +495,7 @@ func TestAnswersThroughAClientNeverReplaceWhatIsSaved(t *testing.T) {
 		t.Fatal(err)
 	}
 	tk := e.ask(t, agentA, "login", "password")
-	if _, err := e.Answer(ctx, tk.ID, tk.nonce, Answer{Sealed: sealFor(t, tk, both)}); err != nil {
+	if _, err := e.Answer(ctx, tk.ID, tk.nonce, Answer{Sealed: sealFor(t, tk, both), Save: true}); err != nil {
 		t.Fatal(err)
 	}
 	if v, _ := e.stash.Part(ctx, old.ID, vault.PartPassword); v != "the real one" {
@@ -520,7 +520,7 @@ func TestValuesAreNeverReferences(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		done, err := e.Answer(t.Context(), tk.ID, tk.nonce, Answer{Sealed: sealFor(t, tk, map[string]string{"password": v})})
+		done, err := e.Answer(t.Context(), tk.ID, tk.nonce, Answer{Sealed: sealFor(t, tk, map[string]string{"password": v}), Save: true})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -693,7 +693,7 @@ func TestAClientCannotVouchForAnotherSigner(t *testing.T) {
 	if err != nil || tk.Status != StatusPending || !tk.Changed {
 		t.Fatalf("%+v %v", tk, err)
 	}
-	if _, err := e.Answer(ctx, tk.ID, tk.nonce, Answer{Sealed: sealFor(t, tk, map[string]string{"login": both["login"]})}); err != nil {
+	if _, err := e.Answer(ctx, tk.ID, tk.nonce, Answer{Sealed: sealFor(t, tk, map[string]string{"login": both["login"]}), Save: true}); err != nil {
 		t.Fatal(err)
 	}
 	if tk := e.ask(t, agentA, "password"); tk.Status != StatusPending || !tk.Changed {

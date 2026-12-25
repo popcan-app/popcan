@@ -33,9 +33,9 @@ func (a *askedSignIns) Request(_ context.Context, c skills.SignInCaller, r skill
 	return skills.SignInGiven{Reference: "stash:shop", Fields: r.Fields}, nil
 }
 
-func (a *askedSignIns) Fill(_ context.Context, _ skills.SignInCaller, f skills.SignInFill) (bool, error) {
+func (a *askedSignIns) Fill(_ context.Context, _ skills.SignInCaller, f skills.SignInFill) (skills.SignInFilled, error) {
 	a.fills = append(a.fills, f)
-	return false, nil
+	return skills.SignInFilled{ByOwner: f.Reference == "phone:1"}, nil
 }
 
 const signInModuleSkill = `import { fn, signin, kv } from "popcan"
@@ -57,6 +57,7 @@ export const keeps = fn({ why: "Sign in", mutates: true, needs }, () => {
   try { signin.fill("stash:shop", "password") } catch (e) {}
   return "went on"
 })
+export const phoned = fn({ why: "Sign in", mutates: true, needs }, () => signin.fill("phone:1", "password").byOwner)
 export const left = fn({ why: "Look", needs }, () => kv.get("after") || 0)
 `
 
@@ -104,7 +105,10 @@ func TestSkillSignsInOnlyWhereItWorks(t *testing.T) {
 			}
 		})
 	}
-	if len(s.fills) != 1 || s.fills[0].Element == nil || s.fills[0].Element.Resource != "password" || *s.fills[0].Element.Index != 1 {
+	if out, err := svc.Call(t.Context(), owner, "com-example-shop#phoned", nil, skills.Hooks{RunID: "run_1"}); err != nil || string(out) != "true" {
+		t.Fatalf("%s %v", out, err)
+	}
+	if len(s.fills) != 2 || s.fills[0].Element == nil || s.fills[0].Element.Resource != "password" || *s.fills[0].Element.Index != 1 {
 		t.Fatalf("%+v", s.fills)
 	}
 }

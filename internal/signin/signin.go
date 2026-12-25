@@ -42,6 +42,7 @@ var (
 	ErrReference = errors.New("signin: this reference does not give you that field; call credentials_request first")
 	ErrUsed      = errors.New("signin: this value was good for one time and is used or too old; ask again")
 	ErrRefused   = errors.New("signin: nothing was typed")
+	ErrByOwner   = errors.New("signin: the owner signed in on the phone themselves")
 	ErrStorage   = errors.New("signin: storage failure")
 )
 
@@ -192,7 +193,7 @@ type Answer struct {
 	// Saved is an entry the owner picked instead of typing, only in the panel.
 	Saved string
 	Deny  bool
-	// Values come only from the owner's own session in the panel. They are good for one time unless Save keeps them in Stash.
+	// Values come only from the owner's own session in the panel. They and what a card sealed are good for one time unless Save keeps them in Stash.
 	Values map[string]string
 	Save   bool
 	// OnPhone says that the owner is going to sign in on the phone themselves, and SignedIn that they did.
@@ -597,8 +598,8 @@ func (s *Service) level(ctx context.Context, c Caller) agentpolicy.Level {
 	return s.d.Policy(ctx).Decide(agentpolicy.SignIn)
 }
 
-// agreed says whether the owner answered a sign-in of this caller at this place a short time ago. Their answer covers
-// what belongs to the same sign-in, such as the code that follows the password.
+// agreed says whether the owner let this caller use a saved sign-in at this place a short time ago. That covers what
+// belongs to the same sign-in, such as the code that follows the password. What was typed for one time covers nothing more.
 func (s *Service) agreed(ctx context.Context, t Ticket, now time.Time) bool {
 	n, err := s.d.Q.SignInAgreed(ctx, db.SignInAgreedParams{Caller: t.Caller, Chat: t.Chat, App: t.App, Site: t.Site, Since: now.Add(-ApprovedTTL).Unix()})
 	return err == nil && n > 0
@@ -1096,8 +1097,7 @@ func (s *Service) Answer(ctx context.Context, id, nonce string, a Answer) (Ticke
 	}
 	values, save := a.Values, a.Save
 	if values == nil {
-		// A client's card says that Stash keeps what is typed there.
-		t.client, save, ctx = true, true, inbox.In(ctx, inbox.InClient)
+		t.client, ctx = true, inbox.In(ctx, inbox.InClient)
 		private, err := s.d.Stash.OpenFor(t.ID, r.SealedKey)
 		if err != nil {
 			return Ticket{}, ErrStorage
@@ -1339,7 +1339,7 @@ func (s *Service) Fill(ctx context.Context, c Caller, reference, field string, e
 	for _, r := range rows {
 		x := ticketOf(r)
 		if x.ByOwner {
-			return false, Refuse("the owner signed in on the phone themselves, so there is nothing to type; look at the screen and go on")
+			return false, ErrByOwner
 		}
 		if f, ok := x.sources[field]; ok {
 			t, src = x, f

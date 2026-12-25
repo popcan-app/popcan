@@ -14,7 +14,7 @@ func TestApprovedIsTheOwnersFreshAnswerToTheSameCaller(t *testing.T) {
 		t.Fatalf("before the answer: %v", err)
 	}
 	nonce, _ := e.Private(ctx, tk)
-	if _, err := e.Answer(ctx, tk.ID, nonce, Answer{Sealed: sealFor(t, tk, both)}); err != nil {
+	if _, err := e.Answer(ctx, tk.ID, nonce, Answer{Sealed: sealFor(t, tk, both), Save: true}); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := e.Approved(ctx, agentA, tk.ID); err != nil || got.ID != tk.ID {
