@@ -13,6 +13,7 @@ The owner's answers about what agents may do, and the one place that decides by 
 | `agents.delete` | `never`, `ask`, `yes`                                                                         | `ask`      |
 
 - `Decide` answers `Go`, `AskOwner` or `Refuse` for an act. Calls and publishing always ask. A step no question names (`Step`) goes ahead only when agents both send and delete on their own.
+- `server.run` is a `Step`: installing, starting and stopping apps on the server ask by default. What a file wants beyond the plan that runs needs the owner's own yes in any case, which `internal/serverapps` checks.
 - Contacts hold no codes, so they need `all`.
 - Payments go ahead alone only with both limits set.
 - `paths.go` names the act behind every scope (`OfScope`) and behind every operation and tool that needs an answer beside its scope's (`OfStep`). What is not listed there is refused, and a test in `internal/app` names it.

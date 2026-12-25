@@ -8,6 +8,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/auth"
 )
 
 type AuditPage struct {
@@ -26,6 +27,9 @@ func owner(ctx context.Context) error {
 func Actor(e api.Event) string {
 	if e.Principal.Kind == "token" {
 		return "token:" + e.Principal.TokenID
+	}
+	if e.Principal.Kind == auth.KindMember {
+		return "member:" + e.Principal.Person
 	}
 	return e.Principal.Kind
 }

@@ -1,0 +1,198 @@
+package serverapps
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/popcan-app/popcan/internal/api"
+)
+
+const (
+	ScopeRead  = "server.read"
+	ScopeDraft = "server.draft"
+	ScopeRun   = "server.run"
+
+	EventsPath = "/api/v1/server-jobs/events"
+)
+
+func errHTTP(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, ErrNotFound):
+		return huma.Error404NotFound("not found")
+	case errors.Is(err, ErrInvalid):
+		return huma.Error422UnprocessableEntity("this cannot be used")
+	case errors.Is(err, ErrValue):
+		return api.Coded(http.StatusUnprocessableEntity, "value", "a password the file asks for is missing")
+	case errors.Is(err, ErrBusy):
+		return api.Coded(http.StatusConflict, "busy", "the app is being worked on")
+	case errors.Is(err, ErrState):
+		return api.Coded(http.StatusConflict, "state", "this is not possible in the state the app is in")
+	case errors.Is(err, ErrTaken):
+		return api.Coded(http.StatusConflict, "taken", "a removed app of this name still has its data here")
+	case errors.Is(err, ErrChanged):
+		return api.Coded(http.StatusConflict, "changed", "the draft changed meanwhile; look at it again")
+	case errors.Is(err, ErrYes):
+		return api.Coded(http.StatusConflict, "yes", "the owner has to agree to what this plan wants")
+	case errors.Is(err, ErrUnavailable):
+		return api.Coded(http.StatusServiceUnavailable, "away", "the machine of the app does not answer")
+	}
+	return api.Err(err)
+}
+
+type body[T any] struct{ Body T }
+
+func answer[T any](v T, err error) (*body[T], error) {
+	if err != nil {
+		return nil, errHTTP(err)
+	}
+	return &body[T]{v}, nil
+}
+
+func byOf(ctx context.Context) By {
+	p, _ := api.PrincipalFrom(ctx)
+	if p.Kind == "owner" {
+		return By{Key: "owner", Owner: true}
+	}
+	return By{Key: p.Kind + ":" + p.TokenID, Label: p.Name}
+}
+
+type AppPath struct {
+	App string `path:"app" maxLength:"40"`
+}
+
+type jobIn struct {
+	ID string `path:"id" maxLength:"40"`
+}
+
+type none struct{}
+
+// Register adds the operations whether the part is on or not. While svc is nil it is off.
+func Register(s *api.Server, svc Service, on func(context.Context) bool, recent func(context.Context) error) {
+	s.PrefixSchemas("github.com/popcan-app/popcan/internal/serverapps/spec", "ServerApp")
+	s.PrefixSchemas("github.com/popcan-app/popcan/internal/serverapps/run", "ServerAppLog")
+	works := func(ctx context.Context) bool { return svc != nil && on(ctx) }
+	op := func(id, method, path, summary, scope string) huma.Operation {
+		o := huma.Operation{OperationID: id, Method: method, Path: "/api/v1/server-apps" + path, Summary: summary, Tags: []string{"Server apps"}}
+		if scope != "" {
+			o = api.Scoped(o, scope)
+		}
+		return api.Switched(o, works)
+	}
+
+	api.Register(s, op("server-apps-list", http.MethodGet, "", "The apps on the server and what each is doing", ScopeRead),
+		func(ctx context.Context, _ *none) (*body[[]ServerApp], error) { return answer(svc.List(ctx)) })
+	api.Register(s, op("server-apps-get", http.MethodGet, "/{app}", "One app with its parts, its file and a plan that waits", ScopeRead),
+		func(ctx context.Context, in *AppPath) (*body[ServerAppDetail], error) {
+			return answer(svc.Get(ctx, in.App))
+		})
+	api.Register(s, op("server-apps-logs", http.MethodGet, "/{app}/logs", "The last lines an app wrote, the oldest first. Its passwords are taken out", ScopeRead),
+		func(ctx context.Context, in *struct {
+			AppPath
+			Service string `query:"service" maxLength:"64"`
+			Since   int64  `query:"since" minimum:"0" doc:"Unix seconds"`
+			Most    int    `query:"most" minimum:"1" maximum:"2000" default:"200"`
+		},
+		) (*body[ServerAppLog], error) {
+			q := ServerAppLogQuery{Service: in.Service, Most: in.Most}
+			if in.Since > 0 {
+				q.Since = time.Unix(in.Since, 0)
+			}
+			lines, err := svc.Logs(ctx, in.App, q)
+			return answer(ServerAppLog{Lines: lines}, err)
+		})
+	api.Register(s, op("server-apps-check", http.MethodPost, "/check", "Read a compose file and say what would become of it; nothing is kept", ScopeDraft),
+		func(ctx context.Context, in *struct {
+			Body struct {
+				ServerAppFiles
+				App string `json:"app,omitempty" maxLength:"40" doc:"The app it is for; empty takes the name in the file"`
+			}
+		},
+		) (*body[ServerAppCheck], error) {
+			return answer(svc.Check(ctx, in.Body.App, in.Body.ServerAppFiles))
+		})
+	api.Register(s, op("server-apps-draft-put", http.MethodPut, "/{app}/draft", "Keep a file for an app, new or not. Nothing that runs changes", ScopeDraft),
+		func(ctx context.Context, in *struct {
+			AppPath
+			Body ServerAppFiles
+		},
+		) (*body[ServerAppCheck], error) {
+			return answer(svc.PutDraft(ctx, in.App, in.Body, byOf(ctx)))
+		})
+	api.Register(s, op("server-apps-apply", http.MethodPost, "/{app}/apply", "Install an app or change it to its newest plan. 409 with the code yes when the owner did not agree to what it wants; a token asks them instead", ScopeRun),
+		func(ctx context.Context, in *struct {
+			AppPath
+			Body ServerAppApply
+		},
+		) (*body[ServerAppApplied], error) {
+			by := byOf(ctx)
+			if !by.Owner && (in.Body.Yes || in.Body.Again || len(in.Body.Secrets) > 0) {
+				return nil, api.OwnerOnly(ctx)
+			}
+			return answer(svc.Apply(ctx, in.App, in.Body, by))
+		})
+	for _, x := range []struct {
+		id, path, summary string
+		do                func(ctx context.Context, app string, by By) (ServerJob, error)
+	}{
+		{"server-apps-start", "/start", "Start an app", func(ctx context.Context, app string, by By) (ServerJob, error) { return svc.Start(ctx, app, by) }},
+		{"server-apps-stop", "/stop", "Stop an app until it is started again", func(ctx context.Context, app string, by By) (ServerJob, error) { return svc.Stop(ctx, app, by) }},
+		{"server-apps-restart", "/restart", "Stop an app and start it again", func(ctx context.Context, app string, by By) (ServerJob, error) { return svc.Restart(ctx, app, by) }},
+	} {
+		api.Register(s, op(x.id, http.MethodPost, "/{app}"+x.path, x.summary, ScopeRun),
+			func(ctx context.Context, in *AppPath) (*body[ServerJob], error) {
+				return answer(x.do(ctx, in.App, byOf(ctx)))
+			})
+	}
+	api.Register(s, op("server-apps-remove", http.MethodDelete, "/{app}", "Remove an app. Its data and passwords stay unless data is set, which needs a recent sign-in (owner only)", ""),
+		func(ctx context.Context, in *struct {
+			AppPath
+			Data bool `query:"data" doc:"Delete its data and passwords too"`
+		},
+		) (*body[ServerJob], error) {
+			if in.Data {
+				if err := recent(ctx); err != nil {
+					return nil, err
+				}
+			}
+			return answer(svc.Remove(ctx, in.App, in.Data, byOf(ctx)))
+		})
+	api.Register(s, op("server-apps-secret-show", http.MethodPost, "/{app}/secrets/{name}/show", "Show a password of an app (owner only, recent sign-in)", ""),
+		func(ctx context.Context, in *struct {
+			AppPath
+			Name string `path:"name" maxLength:"128"`
+		},
+		) (*body[ServerAppShown], error) {
+			if err := recent(ctx); err != nil {
+				return nil, err
+			}
+			v, err := svc.ShowSecret(ctx, in.App, in.Name)
+			return answer(ServerAppShown{Value: v}, err)
+		})
+
+	job := func(id, method, path, summary, scope string) huma.Operation {
+		o := op(id, method, path, summary, scope)
+		o.Path = "/api/v1/server-jobs" + path
+		return o
+	}
+	api.Register(s, job("server-jobs-get", http.MethodGet, "/{id}", "How far a job of an app is", ScopeRead),
+		func(ctx context.Context, in *jobIn) (*body[ServerJob], error) { return answer(svc.Job(ctx, in.ID)) })
+	api.Register(s, job("server-jobs-stop", http.MethodPost, "/{id}/stop", "Ask a job to undo what it began (owner only)", ""),
+		func(ctx context.Context, in *jobIn) (*body[ServerJob], error) { return answer(svc.StopJob(ctx, in.ID)) })
+	s.Mux.Handle("GET "+EventsPath, s.Raw(ScopeRead, func(w http.ResponseWriter, r *http.Request) {
+		if !works(r.Context()) {
+			http.Error(w, "this part of Popcan is off", http.StatusConflict)
+			return
+		}
+		svc.Events(w, r)
+	}))
+}
+
+type ServerAppShown struct {
+	Value string `json:"value"`
+}

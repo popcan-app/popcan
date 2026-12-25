@@ -13,6 +13,12 @@ The huma server every operation registers on, its OpenAPI document (`/api/openap
 
 `Keyed(op)` lets a request without a session or a token through to an operation that checks a key of its own (a widget's picture, DECISIONS 241) and must answer 401 itself when it is not good. A caller that did sign in is checked as everywhere. Every answer of such an operation, a refusal too, starts out as `Cache-Control: private, no-store` and `Referrer-Policy: no-referrer`; the handler may set its own.
 
+`Members(op)` also lets a member in: a person the owner invited, with a session of their own in the cookie `popcan_member` (`MemberCookie`). Only these operations read it, after the owner's session or a token did not count, never from a bearer header, and `SetMembers` says who knows the token. The principal has the kind `member` and a `Person`; the handler checks what is theirs. Everywhere else, `Guard` and public operations included, a member is nobody.
+
+`Switched(op, on)` is an operation of a part that can be off. Whoever would get in is told 409 with the code `off`, before `Protect` and `Limit` are asked. `ErrOff` is the same answer.
+
+`Mux` remembers its patterns (`Patterns`), so that a test walks every route, raw ones too.
+
 `Server.Hide` is applied to every JSON answer that does not go to the owner's own session: it takes out secrets Popcan typed on the phone (DECISIONS 138). `Masked` does the same for data that leaves in another form, before it is drawn. An answer with parts that are plain hashes of its text implements `OwnersOwn`: everyone else gets `ForOthers()`, whose ids are numbers in order, because a mask cannot reach what a hash gives away (DECISIONS 249).
 
 A `lite` token reaches only the operations in `lite.go` (Wallet, Calendar, Contacts), with their scopes, and no raw route; everything else answers 403, so a new operation starts refused (DECISIONS 145).

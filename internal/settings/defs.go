@@ -68,6 +68,7 @@ var Builtin = []Def{
 	{Key: "a11y.keys.view", Kind: String, Default: "Alt+Shift+T", Group: "accessibility", Check: shortcut},
 	{Key: "a11y.excludePackages", Kind: String, Default: "", Group: "accessibility", Owner: true, Check: packageList},
 	{Key: "a11y.cloud", Kind: Bool, Default: "false", Group: "accessibility", Owner: true, Fresh: func(v string) bool { return v != "false" }},
+	{Key: "serverapps.enabled", Kind: Bool, Default: "false", Group: "devices", Owner: true, Fresh: func(v string) bool { return v != "false" }},
 	{Key: "a11y.guessLabels", Kind: Bool, Default: "false", Group: "accessibility"},
 	{Key: "a11y.recognize", Kind: Bool, Default: "false", Group: "accessibility"},
 	{Key: "a11y.captions", Kind: Bool, Default: "false", Group: "accessibility"},

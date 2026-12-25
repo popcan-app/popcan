@@ -17,9 +17,9 @@ var keyLike = regexp.MustCompile(`key|token|secret|seed|hash|password|sealed|non
 
 // scrubbed columns never leave with an export. The test puts a mark into each and looks for it in the file.
 var scrubbed = []string{
-	"api_tokens.token_hash", "device_ca.cert_pem", "device_ca.key_pem", "device_net.token", "devices.sidecar_token",
+	"api_tokens.token_hash", "device_ca.cert_pem", "device_ca.key_pem", "device_net.token", "devices.sidecar_token", "door_sessions.hash",
 	"endpoint.seed", "help_links.helper_hash", "help_links.token_hash", "link_exports.seed",
-	"mcp_service_keys.key_hash", "owner.password_hash", "page_links.key_hash", "recovery_codes.code_hash", "sessions.token_hash", "setup_tokens.token_hash",
+	"mcp_service_keys.key_hash", "owner.password_hash", "page_links.key_hash", "people_invites.hash", "people_sessions.token_hash", "recovery_codes.code_hash", "sessions.token_hash", "setup_tokens.token_hash",
 	"signin_requests.nonce", "signin_requests.sealed_key", "tel_accounts.hook_id", "vpn_exits.config",
 }
 
@@ -54,9 +54,12 @@ var kept = map[string]string{
 	"notification_seen.key":          "a name to look a row up by",
 	"owner.password_at":              "when the password was set",
 	"page_taps.key":                  "a name to look a row up by",
+	"people_logins.secret":           "id of an entry in Stash, whose value stays sealed",
 	"phone_calendars.key":            "a name to look a row up by",
 	"public_pages.secret_fields":     "labels of the fields of a page that ask for a secret, never what is typed",
 	"schedule_seed.seed":             "spreads the minutes of schedules",
+	"server_app_plans.hash":          "a hash of content, to notice a change",
+	"server_app_secrets.secret":      "id of an entry in Stash, whose value stays sealed",
 	"settings.key":                   "a name to look a row up by",
 	"signin_requests.public_key":     "a public key",
 	"skill_approvals.tree_hash":      "a hash of content, to notice a change",

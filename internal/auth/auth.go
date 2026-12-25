@@ -50,6 +50,11 @@ const (
 	SessionPrefix = "pcs_"
 	APIPrefix     = "pc_"
 	SetupPrefix   = "pcu_"
+	// MemberPrefix starts the session of a person the owner invited. Authenticate knows no such prefix.
+	MemberPrefix = "pcm_"
+
+	// KindMember is a Principal with a Person. Only api.Members lets one in.
+	KindMember = "member"
 
 	sessionTTL = 30 * 24 * time.Hour
 	// A session may be stretched by an hour at a time in its last minutes, a day past its length at most (WCAG 2.2.1).
@@ -91,6 +96,8 @@ type Principal struct {
 	// ChatRights is what the agent may do in this token's chats: ChatToken or ChatAgent.
 	ChatRights string
 	Name       string
+	// Person is who a member is.
+	Person string
 }
 
 // Lite is whether the owner keeps the token to everyday tools.

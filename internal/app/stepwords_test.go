@@ -15,6 +15,8 @@ import (
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/deviceapi/deviceapitest"
 	"github.com/popcan-app/popcan/internal/inbox"
+	"github.com/popcan-app/popcan/internal/serverapps"
+	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/toolbox"
 	"github.com/popcan-app/popcan/internal/vault"
 	"github.com/popcan-app/popcan/internal/wallet"
@@ -26,7 +28,7 @@ const homeVPN = "[Interface]\nPrivateKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
 // until it has words and a line.
 func TestEveryQuestionSaysWhatHappensToWhat(t *testing.T) {
 	t.Parallel()
-	e := newSendEnv(t)
+	e := newSendEnv(t, func(a *App) { a.serverSide.apps = struct{ serverapps.Service }{} })
 	ctx := t.Context()
 	must := func(err error) {
 		t.Helper()
@@ -63,6 +65,8 @@ func TestEveryQuestionSaysWhatHappensToWhat(t *testing.T) {
 	must(err)
 	exit, err := e.a.Network.ImportWireGuard(ctx, "Home VPN", homeVPN)
 	must(err)
+	must(e.a.Settings.Set(ctx, serverapps.Setting, "true"))
+	must(e.a.Store.Q.ServerAppCreate(ctx, db.ServerAppCreateParams{ID: "notes", Title: "Notes", Placement: 1, State: string(serverapps.Stopped), Now: 1}))
 	id, token, _ := e.a.Auth.CreateAPIToken(ctx, "Claude", []string{"*"})
 	client := toolbox.Caller{Kind: "token", ID: id, Label: "Claude", Can: func(string) bool { return true }}
 
@@ -84,6 +88,10 @@ func TestEveryQuestionSaysWhatHappensToWhat(t *testing.T) {
 		{"devices-profiles-remove", http.MethodDelete, "/api/v1/device/profiles/10", "", "remove the Android profile “Work” (10)", nil},
 		{"files-delete", http.MethodDelete, "/api/v1/files?recursive=true&path=" + url.QueryEscape("/Download/old scans"), "", "delete the file or folder “old scans”", []string{"“/Download/old scans”", "everything in it"}},
 		{"net-exit-remove", http.MethodDelete, "/api/v1/network/exits/" + exit.ID, "", "remove the VPN connection “Home VPN”", nil},
+		{"server-apps-apply", http.MethodPost, "/api/v1/server-apps/notes/apply", `{"plan":"x"}`, "install or change the server app “notes”", []string{"newest file"}},
+		{"server-apps-start", http.MethodPost, "/api/v1/server-apps/notes/start", "", "start the server app “notes”", nil},
+		{"server-apps-stop", http.MethodPost, "/api/v1/server-apps/notes/stop", "", "stop the server app “notes”", nil},
+		{"server-apps-restart", http.MethodPost, "/api/v1/server-apps/notes/restart", "", "restart the server app “notes”", nil},
 		{"stash-delete", http.MethodDelete, "/api/v1/stash/" + login.ID, "", "delete the login “GitHub” from Stash", []string{"“jo”", "30 days"}},
 		{"wallet-delete", http.MethodDelete, "/api/v1/wallet/items/" + card.ID, "", "delete “Library card” from Wallet", nil},
 		{"wallet_remove", "", "wallet_remove", `{"item":"` + card.ID + `"}`, "delete “Library card” from Wallet", nil},

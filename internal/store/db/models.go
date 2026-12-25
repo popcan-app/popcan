@@ -625,6 +625,15 @@ type DnsHourly struct {
 	TotalMs int64
 }
 
+type DoorSession struct {
+	Hash          string
+	App           string
+	OwnerSession  sql.NullString
+	MemberSession sql.NullString
+	CreatedAt     int64
+	UsedAt        int64
+}
+
 type Endpoint struct {
 	ID        int64
 	Seed      []byte
@@ -1025,6 +1034,51 @@ type Passkey struct {
 	LastUsedAt sql.NullInt64
 }
 
+type PeopleApp struct {
+	Person string
+	App    string
+	Role   string
+}
+
+type PeopleInvite struct {
+	Hash      string
+	Person    string
+	ExpiresAt int64
+	UsedAt    int64
+}
+
+type PeopleLogin struct {
+	Person string
+	App    string
+	Login  string
+	Secret string
+}
+
+type PeoplePasskey struct {
+	ID         string
+	Person     string
+	Name       string
+	Credential string
+	CreatedAt  int64
+	LastUsedAt int64
+}
+
+type PeopleSession struct {
+	TokenHash string
+	Person    string
+	CreatedAt int64
+	ExpiresAt int64
+	UserAgent string
+}
+
+type Person struct {
+	ID         string
+	Name       string
+	Email      string
+	WebauthnID []byte
+	CreatedAt  int64
+}
+
 type PhoneCalendar struct {
 	Key     string
 	Name    string
@@ -1183,6 +1237,56 @@ type Run struct {
 type ScheduleSeed struct {
 	ID   int64
 	Seed string
+}
+
+type ServerApp struct {
+	ID        string
+	Title     string
+	Machine   string
+	Placement int64
+	Plan      string
+	Wanted    int64
+	State     string
+	Code      string
+	Since     int64
+	CreatedAt int64
+}
+
+type ServerAppName struct {
+	App       string
+	Placement int64
+}
+
+type ServerAppPlan struct {
+	App        string
+	Hash       string
+	Plan       string
+	Tree       string
+	ApprovedAt int64
+	ApprovedBy string
+	AskedAt    int64
+	AskedBy    string
+	CreatedAt  int64
+}
+
+type ServerAppSecret struct {
+	App    string
+	Name   string
+	Secret string
+}
+
+type ServerJob struct {
+	ID        string
+	Thing     string
+	Kind      string
+	Step      string
+	Data      string
+	Status    string
+	Code      string
+	Stopping  int64
+	Actor     string
+	StartedAt int64
+	EndedAt   int64
 }
 
 type Session struct {

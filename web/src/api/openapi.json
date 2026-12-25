@@ -9566,6 +9566,35 @@
         ],
         "type": "object"
       },
+      "Door-enterRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "nonce": {
+            "description": "The hash the app's address sent along",
+            "maxLength": 64,
+            "minLength": 43,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nonce"
+        ],
+        "type": "object"
+      },
+      "DoorTicket": {
+        "additionalProperties": false,
+        "properties": {
+          "url": {
+            "description": "Where the browser goes next. It works once and for 30 seconds",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "type": "object"
+      },
       "DraftOut": {
         "additionalProperties": false,
         "properties": {
@@ -13008,6 +13037,18 @@
         ],
         "type": "object"
       },
+      "InvitedName": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
       "JobsInUse": {
         "additionalProperties": false,
         "properties": {
@@ -15272,6 +15313,59 @@
         ],
         "type": "object"
       },
+      "Me": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "expires": {
+            "description": "When the sign-in ends",
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "person": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "person",
+          "name",
+          "email",
+          "expires"
+        ],
+        "type": "object"
+      },
+      "Me-passkeys-beginRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 80,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "Me-passkeys-renameRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
       "Meta": {
         "additionalProperties": false,
         "properties": {
@@ -15507,6 +15601,66 @@
         "required": [
           "role",
           "local"
+        ],
+        "type": "object"
+      },
+      "MyApp": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "icon": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "login": {
+            "description": "There is a sign-in of the app to show",
+            "type": "boolean"
+          },
+          "title": {
+            "type": "string"
+          },
+          "works": {
+            "description": "It runs and can be opened now",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "icon",
+          "address",
+          "works",
+          "login"
+        ],
+        "type": "object"
+      },
+      "MyPasskey": {
+        "additionalProperties": false,
+        "properties": {
+          "created": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lastUsed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "created",
+          "lastUsed"
         ],
         "type": "object"
       },
@@ -17464,6 +17618,207 @@
         ],
         "type": "object"
       },
+      "People-apps-putRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "apps": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 200,
+            "type": "array"
+          }
+        },
+        "required": [
+          "apps"
+        ],
+        "type": "object"
+      },
+      "People-inviteRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "apps": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "email": {
+            "maxLength": 254,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "apps",
+          "name"
+        ],
+        "type": "object"
+      },
+      "Person": {
+        "additionalProperties": false,
+        "properties": {
+          "apps": {
+            "description": "The apps they may open",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "created": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "email": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "invited": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "lastSeen": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "logins": {
+            "description": "The apps the owner gave them a sign-in of the app for",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "passkeys": {
+            "description": "Without one the person has not come yet",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "email",
+          "created",
+          "invited",
+          "passkeys",
+          "lastSeen",
+          "apps",
+          "logins"
+        ],
+        "type": "object"
+      },
+      "PersonCeremony": {
+        "additionalProperties": false,
+        "properties": {
+          "ceremony": {
+            "type": "string"
+          },
+          "options": {}
+        },
+        "required": [
+          "ceremony",
+          "options"
+        ],
+        "type": "object"
+      },
+      "PersonCeremonyEnd": {
+        "additionalProperties": false,
+        "properties": {
+          "ceremony": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "response": {}
+        },
+        "required": [
+          "ceremony",
+          "response"
+        ],
+        "type": "object"
+      },
+      "PersonInput": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "maxLength": 254,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "PersonInvitation": {
+        "additionalProperties": false,
+        "properties": {
+          "expires": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "person": {
+            "$ref": "#/components/schemas/Person"
+          },
+          "token": {
+            "description": "Opens /invite#\u003ctoken\u003e once; it is shown only here",
+            "type": "string"
+          }
+        },
+        "required": [
+          "person",
+          "token",
+          "expires"
+        ],
+        "type": "object"
+      },
+      "PersonInviteToken": {
+        "additionalProperties": false,
+        "properties": {
+          "token": {
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "type": "object"
+      },
+      "PersonLogin": {
+        "additionalProperties": false,
+        "properties": {
+          "login": {
+            "maxLength": 254,
+            "minLength": 1,
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "login",
+          "password"
+        ],
+        "type": "object"
+      },
       "PhoneAway": {
         "additionalProperties": false,
         "properties": {
@@ -19263,6 +19618,756 @@
         ],
         "type": "object"
       },
+      "Server-apps-checkRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "answers": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Values of variables the file leaves open. They are plain text",
+            "type": "object"
+          },
+          "app": {
+            "description": "The app it is for; empty takes the name in the file",
+            "maxLength": 40,
+            "type": "string"
+          },
+          "compose": {
+            "maxLength": 262144,
+            "type": "string"
+          },
+          "override": {
+            "maxLength": 262144,
+            "type": "string"
+          }
+        },
+        "required": [
+          "compose"
+        ],
+        "type": "object"
+      },
+      "ServerApp": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "Where its page opens; empty without a page or an address for apps",
+            "type": "string"
+          },
+          "asks": {
+            "description": "A plan waits for the owner's yes",
+            "type": "boolean"
+          },
+          "code": {
+            "description": "Why it is in this state, when there is more to say",
+            "type": "string"
+          },
+          "icon": {
+            "type": "string"
+          },
+          "id": {
+            "description": "The name in the file, and in the address",
+            "type": "string"
+          },
+          "job": {
+            "$ref": "#/components/schemas/ServerJob"
+          },
+          "machine": {
+            "description": "Empty is the machine of the server",
+            "type": "string"
+          },
+          "page": {
+            "description": "The app has a page to open",
+            "type": "boolean"
+          },
+          "since": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "draft",
+              "installing",
+              "running",
+              "stopped",
+              "failing",
+              "removed"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "icon",
+          "machine",
+          "state",
+          "code",
+          "since",
+          "page",
+          "address",
+          "asks"
+        ],
+        "type": "object"
+      },
+      "ServerAppApplied": {
+        "additionalProperties": false,
+        "properties": {
+          "asks": {
+            "type": "boolean"
+          },
+          "job": {
+            "$ref": "#/components/schemas/ServerJob"
+          }
+        },
+        "required": [
+          "asks"
+        ],
+        "type": "object"
+      },
+      "ServerAppApply": {
+        "additionalProperties": false,
+        "properties": {
+          "again": {
+            "description": "Bring back a removed app with its data; only from the owner",
+            "type": "boolean"
+          },
+          "plan": {
+            "description": "The hash of the plan that was looked at",
+            "maxLength": 64,
+            "minLength": 64,
+            "type": "string"
+          },
+          "secrets": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Passwords the file asks for; only from the owner",
+            "type": "object"
+          },
+          "yes": {
+            "description": "The owner agrees to what the plan wishes and changes",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "plan"
+        ],
+        "type": "object"
+      },
+      "ServerAppChange": {
+        "additionalProperties": false,
+        "properties": {
+          "new": {
+            "type": "string"
+          },
+          "old": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "weight": {
+            "type": "string"
+          },
+          "what": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "what",
+          "weight",
+          "service",
+          "subject",
+          "old",
+          "new"
+        ],
+        "type": "object"
+      },
+      "ServerAppCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/ServerAppLine"
+            },
+            "type": "array"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/ServerAppPlan"
+          },
+          "room": {
+            "$ref": "#/components/schemas/ServerAppRoom"
+          },
+          "secrets": {
+            "items": {
+              "$ref": "#/components/schemas/ServerAppSecret"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          },
+          "unanswered": {
+            "description": "Variables that need a value",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "app",
+          "title",
+          "lines",
+          "unanswered",
+          "secrets",
+          "room"
+        ],
+        "type": "object"
+      },
+      "ServerAppDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "Where its page opens; empty without a page or an address for apps",
+            "type": "string"
+          },
+          "asks": {
+            "description": "A plan waits for the owner's yes",
+            "type": "boolean"
+          },
+          "code": {
+            "description": "Why it is in this state, when there is more to say",
+            "type": "string"
+          },
+          "created": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "draft": {
+            "$ref": "#/components/schemas/ServerAppPlan"
+          },
+          "files": {
+            "$ref": "#/components/schemas/ServerAppFiles",
+            "description": "The newest draft"
+          },
+          "icon": {
+            "type": "string"
+          },
+          "id": {
+            "description": "The name in the file, and in the address",
+            "type": "string"
+          },
+          "job": {
+            "$ref": "#/components/schemas/ServerJob"
+          },
+          "login": {
+            "description": "The name of the first sign-in of the app",
+            "type": "string"
+          },
+          "machine": {
+            "description": "Empty is the machine of the server",
+            "type": "string"
+          },
+          "page": {
+            "description": "The app has a page to open",
+            "type": "boolean"
+          },
+          "plan": {
+            "description": "The hash of the plan that runs",
+            "type": "string"
+          },
+          "secrets": {
+            "items": {
+              "$ref": "#/components/schemas/ServerAppSecret"
+            },
+            "type": "array"
+          },
+          "services": {
+            "items": {
+              "$ref": "#/components/schemas/ServerAppService"
+            },
+            "type": "array"
+          },
+          "since": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "draft",
+              "installing",
+              "running",
+              "stopped",
+              "failing",
+              "removed"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "web": {
+            "$ref": "#/components/schemas/ServerAppWeb"
+          }
+        },
+        "required": [
+          "created",
+          "plan",
+          "services",
+          "login",
+          "secrets",
+          "files",
+          "id",
+          "title",
+          "icon",
+          "machine",
+          "state",
+          "code",
+          "since",
+          "page",
+          "address",
+          "asks"
+        ],
+        "type": "object"
+      },
+      "ServerAppFiles": {
+        "additionalProperties": false,
+        "properties": {
+          "answers": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Values of variables the file leaves open. They are plain text",
+            "type": "object"
+          },
+          "compose": {
+            "maxLength": 262144,
+            "type": "string"
+          },
+          "override": {
+            "maxLength": 262144,
+            "type": "string"
+          }
+        },
+        "required": [
+          "compose"
+        ],
+        "type": "object"
+      },
+      "ServerAppLine": {
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "column": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          },
+          "line": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "path": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "answer",
+          "code",
+          "file",
+          "line",
+          "column",
+          "path",
+          "service",
+          "detail"
+        ],
+        "type": "object"
+      },
+      "ServerAppLog": {
+        "additionalProperties": false,
+        "properties": {
+          "lines": {
+            "description": "The app's own words",
+            "items": {
+              "$ref": "#/components/schemas/ServerAppLogLine"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "lines"
+        ],
+        "type": "object"
+      },
+      "ServerAppLogLine": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "error": {
+            "type": "boolean"
+          },
+          "service": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "service",
+          "at",
+          "error",
+          "text"
+        ],
+        "type": "object"
+      },
+      "ServerAppPlan": {
+        "additionalProperties": false,
+        "properties": {
+          "approved": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "asked": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "by": {
+            "type": "string"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/ServerAppChange"
+            },
+            "type": "array"
+          },
+          "created": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "hash": {
+            "type": "string"
+          },
+          "memory": {
+            "description": "What all its services may take, in bytes",
+            "format": "int64",
+            "type": "integer"
+          },
+          "needsOwner": {
+            "description": "Only the owner can apply it",
+            "type": "boolean"
+          },
+          "wishes": {
+            "items": {
+              "$ref": "#/components/schemas/ServerAppWish"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "hash",
+          "created",
+          "approved",
+          "asked",
+          "by",
+          "wishes",
+          "changes",
+          "needsOwner",
+          "memory"
+        ],
+        "type": "object"
+      },
+      "ServerAppRoom": {
+        "additionalProperties": false,
+        "properties": {
+          "disk": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "memory": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "memory",
+          "disk"
+        ],
+        "type": "object"
+      },
+      "ServerAppSecret": {
+        "additionalProperties": false,
+        "properties": {
+          "ask": {
+            "type": "string"
+          },
+          "given": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "ask",
+          "given"
+        ],
+        "type": "object"
+      },
+      "ServerAppService": {
+        "additionalProperties": false,
+        "properties": {
+          "exit": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "image": {
+            "type": "string"
+          },
+          "memory": {
+            "description": "The most it may take, in bytes",
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "outOfMemory": {
+            "type": "boolean"
+          },
+          "since": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "prepared",
+              "starting",
+              "healthy",
+              "failing",
+              "stopped"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "image",
+          "state",
+          "since",
+          "exit",
+          "memory",
+          "outOfMemory"
+        ],
+        "type": "object"
+      },
+      "ServerAppShown": {
+        "additionalProperties": false,
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "type": "object"
+      },
+      "ServerAppWeb": {
+        "additionalProperties": false,
+        "properties": {
+          "host": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "open": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "outside": {
+            "type": "boolean"
+          },
+          "path": {
+            "type": "string"
+          },
+          "port": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "service": {
+            "type": "string"
+          },
+          "signIn": {
+            "type": "string"
+          },
+          "tls": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "service",
+          "port",
+          "tls",
+          "path",
+          "name",
+          "host",
+          "outside",
+          "signIn",
+          "open"
+        ],
+        "type": "object"
+      },
+      "ServerAppWish": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "write": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "code",
+          "service",
+          "subject",
+          "write"
+        ],
+        "type": "object"
+      },
+      "ServerJob": {
+        "additionalProperties": false,
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "by": {
+            "description": "owner or token:\u003cid\u003e",
+            "type": "string"
+          },
+          "bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "code": {
+            "description": "Why it failed or went back",
+            "type": "string"
+          },
+          "ended": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "install",
+              "change",
+              "start",
+              "stop",
+              "restart",
+              "remove"
+            ],
+            "type": "string"
+          },
+          "started": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "description": "back undid what it had begun",
+            "enum": [
+              "running",
+              "done",
+              "failed",
+              "back"
+            ],
+            "type": "string"
+          },
+          "step": {
+            "enum": [
+              "check",
+              "pull",
+              "prepare",
+              "stop",
+              "start",
+              "switch",
+              "sweep",
+              "remove"
+            ],
+            "type": "string"
+          },
+          "steps": {
+            "description": "All steps of this kind in their order",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "stopping": {
+            "type": "boolean"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "app",
+          "kind",
+          "step",
+          "steps",
+          "status",
+          "code",
+          "stopping",
+          "by",
+          "started",
+          "ended",
+          "bytes",
+          "total"
+        ],
+        "type": "object"
+      },
       "ServerSignIn": {
         "additionalProperties": false,
         "properties": {
@@ -20248,6 +21353,18 @@
           "changed",
           "expiresAt",
           "saved"
+        ],
+        "type": "object"
+      },
+      "SignedOutBody": {
+        "additionalProperties": false,
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
         ],
         "type": "object"
       },
@@ -27208,6 +28325,11 @@
       "bearer": {
         "scheme": "bearer",
         "type": "http"
+      },
+      "member": {
+        "in": "cookie",
+        "name": "popcan_member",
+        "type": "apiKey"
       },
       "session": {
         "in": "cookie",
@@ -40268,6 +41390,66 @@
         ]
       }
     },
+    "/api/v1/door/{app}/enter": {
+      "post": {
+        "operationId": "door-enter",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Door-enterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DoorTicket"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "member": []
+          }
+        ],
+        "summary": "Let this browser into an app (the owner's session or a member who may open it)",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
     "/api/v1/files": {
       "delete": {
         "operationId": "files-delete",
@@ -43986,6 +45168,617 @@
         ]
       }
     },
+    "/api/v1/me": {
+      "delete": {
+        "operationId": "me-sign-out",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignedOutBody"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "member": []
+          }
+        ],
+        "summary": "Sign this person out here (members only)",
+        "tags": [
+          "People"
+        ]
+      },
+      "get": {
+        "operationId": "me-get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "member": []
+          }
+        ],
+        "summary": "Who is signed in (members only)",
+        "tags": [
+          "People"
+        ]
+      }
+    },
+    "/api/v1/me/apps": {
+      "get": {
+        "operationId": "me-apps",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MyApp"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "member": []
+          }
+        ],
+        "summary": "The apps this person may open (members only)",
+        "tags": [
+          "People"
+        ]
+      }
+    },
+    "/api/v1/me/apps/{app}/login": {
+      "post": {
+        "operationId": "me-login-show",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonLogin"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "member": []
+          }
+        ],
+        "summary": "Show this person's own sign-in in an app (members only)",
+        "tags": [
+          "People"
+        ]
+      }
+    },
+    "/api/v1/me/invitation/begin": {
+      "post": {
+        "operationId": "me-invite-begin",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonInviteToken"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonCeremony"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Start making the first passkey of an invited person",
+        "tags": [
+          "People"
+        ]
+      }
+    },
+    "/api/v1/me/invitation/check": {
+      "post": {
+        "operationId": "me-invite-check",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonInviteToken"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitedName"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Whether an invitation works and for whom",
+        "tags": [
+          "People"
+        ]
+      }
+    },
+    "/api/v1/me/invitation/finish": {
+      "post": {
+        "operationId": "me-invite-finish",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonCeremonyEnd"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignedOutBody"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Keep the passkey, use the invitation up and sign in",
+        "tags": [
+          "People"
+        ]
+      }
+    },
+    "/api/v1/me/passkeys": {
+      "get": {
+        "operationId": "me-passkeys-list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MyPasskey"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "member": []
+          }
+        ],
+        "summary": "This person's passkeys (members only)",
+        "tags": [
+          "People"
+        ]
+      }
+    },
+    "/api/v1/me/passkeys/begin": {
+      "post": {
+        "operationId": "me-passkeys-begin",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Me-passkeys-beginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonCeremony"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "member": []
+          }
+        ],
+        "summary": "Start adding a passkey (members only)",
+        "tags": [
+          "People"
+        ]
+      }
+    },
+    "/api/v1/me/passkeys/finish": {
+      "post": {
+        "operationId": "me-passkeys-finish",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonCeremonyEnd"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "member": []
+          }
+        ],
+        "summary": "Keep the new passkey (members only)",
+        "tags": [
+          "People"
+        ]
+      }
+    },
+    "/api/v1/me/passkeys/{id}": {
+      "delete": {
+        "operationId": "me-passkeys-delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 1400,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "member": []
+          }
+        ],
+        "summary": "Remove a passkey, never the last one (members only)",
+        "tags": [
+          "People"
+        ]
+      },
+      "patch": {
+        "operationId": "me-passkeys-rename",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 1400,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Me-passkeys-renameRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "member": []
+          }
+        ],
+        "summary": "Rename a passkey (members only)",
+        "tags": [
+          "People"
+        ]
+      }
+    },
+    "/api/v1/me/sign-in/begin": {
+      "post": {
+        "operationId": "me-sign-in-begin",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonCeremony"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Start the sign-in of an invited person",
+        "tags": [
+          "People"
+        ]
+      }
+    },
+    "/api/v1/me/sign-in/finish": {
+      "post": {
+        "operationId": "me-sign-in-finish",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonCeremonyEnd"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignedOutBody"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Finish the sign-in of an invited person",
+        "tags": [
+          "People"
+        ]
+      }
+    },
     "/api/v1/models/roles": {
       "get": {
         "operationId": "model-roles",
@@ -46624,6 +48417,389 @@
         ]
       }
     },
+    "/api/v1/people": {
+      "get": {
+        "operationId": "people-list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Person"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The people the owner lets into apps (owner only)",
+        "tags": [
+          "People"
+        ]
+      },
+      "post": {
+        "operationId": "people-invite",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/People-inviteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonInvitation"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Add a person and make their invitation (owner only, recent sign-in)",
+        "tags": [
+          "People"
+        ]
+      }
+    },
+    "/api/v1/people/{id}": {
+      "delete": {
+        "operationId": "people-remove",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Remove a person with their passkeys and sign-ins (owner only, recent sign-in)",
+        "tags": [
+          "People"
+        ]
+      },
+      "patch": {
+        "operationId": "people-update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Person"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Change a person's name and address (owner only)",
+        "tags": [
+          "People"
+        ]
+      }
+    },
+    "/api/v1/people/{id}/apps": {
+      "put": {
+        "operationId": "people-apps-put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/People-apps-putRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Person"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Say which apps a person may open; what is not listed closes at once (owner only)",
+        "tags": [
+          "People"
+        ]
+      }
+    },
+    "/api/v1/people/{id}/invitation": {
+      "post": {
+        "operationId": "people-invite-again",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonInvitation"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Make a new invitation; the one before ends, passkeys stay (owner only, recent sign-in)",
+        "tags": [
+          "People"
+        ]
+      }
+    },
+    "/api/v1/people/{id}/logins/{app}": {
+      "delete": {
+        "operationId": "people-login-delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Forget the sign-in a person has in an app (owner only)",
+        "tags": [
+          "People"
+        ]
+      },
+      "put": {
+        "operationId": "people-login-put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonLogin"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Keep the sign-in a person has in an app, for them to see (owner only)",
+        "tags": [
+          "People"
+        ]
+      }
+    },
+    "/api/v1/people/{id}/sign-out": {
+      "post": {
+        "operationId": "people-sign-out",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Sign a person out everywhere (owner only)",
+        "tags": [
+          "People"
+        ]
+      }
+    },
     "/api/v1/repairs": {
       "get": {
         "operationId": "repairs-list",
@@ -47018,6 +49194,713 @@
         "summary": "How many SMS and mail recipients agents used of their limits, for the server or for one task",
         "tags": [
           "Settings"
+        ]
+      }
+    },
+    "/api/v1/server-apps": {
+      "get": {
+        "operationId": "server-apps-list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ServerApp"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "server.read"
+            ]
+          }
+        ],
+        "summary": "The apps on the server and what each is doing",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-apps/check": {
+      "post": {
+        "operationId": "server-apps-check",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Server-apps-checkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerAppCheck"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "server.draft"
+            ]
+          }
+        ],
+        "summary": "Read a compose file and say what would become of it; nothing is kept",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-apps/{app}": {
+      "delete": {
+        "operationId": "server-apps-remove",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Delete its data and passwords too",
+            "explode": false,
+            "in": "query",
+            "name": "data",
+            "schema": {
+              "description": "Delete its data and passwords too",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerJob"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Remove an app. Its data and passwords stay unless data is set, which needs a recent sign-in (owner only)",
+        "tags": [
+          "Server apps"
+        ]
+      },
+      "get": {
+        "operationId": "server-apps-get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerAppDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "server.read"
+            ]
+          }
+        ],
+        "summary": "One app with its parts, its file and a plan that waits",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-apps/{app}/apply": {
+      "post": {
+        "operationId": "server-apps-apply",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServerAppApply"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerAppApplied"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "server.run"
+            ]
+          }
+        ],
+        "summary": "Install an app or change it to its newest plan. 409 with the code yes when the owner did not agree to what it wants; a token asks them instead",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-apps/{app}/draft": {
+      "put": {
+        "operationId": "server-apps-draft-put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServerAppFiles"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerAppCheck"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "server.draft"
+            ]
+          }
+        ],
+        "summary": "Keep a file for an app, new or not. Nothing that runs changes",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-apps/{app}/logs": {
+      "get": {
+        "operationId": "server-apps-logs",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "service",
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Unix seconds",
+            "explode": false,
+            "in": "query",
+            "name": "since",
+            "schema": {
+              "description": "Unix seconds",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "most",
+            "schema": {
+              "default": 200,
+              "format": "int64",
+              "maximum": 2000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerAppLog"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "server.read"
+            ]
+          }
+        ],
+        "summary": "The last lines an app wrote, the oldest first. Its passwords are taken out",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-apps/{app}/restart": {
+      "post": {
+        "operationId": "server-apps-restart",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerJob"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "server.run"
+            ]
+          }
+        ],
+        "summary": "Stop an app and start it again",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-apps/{app}/secrets/{name}/show": {
+      "post": {
+        "operationId": "server-apps-secret-show",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerAppShown"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Show a password of an app (owner only, recent sign-in)",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-apps/{app}/start": {
+      "post": {
+        "operationId": "server-apps-start",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerJob"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "server.run"
+            ]
+          }
+        ],
+        "summary": "Start an app",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-apps/{app}/stop": {
+      "post": {
+        "operationId": "server-apps-stop",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerJob"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "server.run"
+            ]
+          }
+        ],
+        "summary": "Stop an app until it is started again",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-jobs/{id}": {
+      "get": {
+        "operationId": "server-jobs-get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerJob"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "server.read"
+            ]
+          }
+        ],
+        "summary": "How far a job of an app is",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-jobs/{id}/stop": {
+      "post": {
+        "operationId": "server-jobs-stop",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerJob"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Ask a job to undo what it began (owner only)",
+        "tags": [
+          "Server apps"
         ]
       }
     },

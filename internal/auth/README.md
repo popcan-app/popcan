@@ -5,6 +5,7 @@ The single owner's sign-in: password (argon2id, 10–1024 bytes) and passkeys (W
 Guarantees:
 
 - Sessions (`pcs_…`) and API tokens (`pc_…`) are random 256-bit values stored only as SHA-256 hashes; sessions last `security.sessionDays` (30 by default). In its last 15 minutes `ExtendSession` (`session-extend`) gives a session another hour, up to a day past its length (DECISIONS 192).
+- `pcm_` starts the session of a member (`internal/people`), who is nobody to `Authenticate`. `Principal.Person` is set for them alone.
 - `OnEnd` is told when sessions end or a token is revoked, and closes what they keep open (DECISIONS 306).
 - API tokens carry scopes (`devices.read`, `devices.*`, `*`); the owner session can do everything. `TokenPrincipal(id)` gives a token's current scopes to code that acts for it later, and fails once the token is revoked or expired.
 - `KeepWhileUsed` makes an everyday token last from each use as long as it did from its making; `SetMode` to `dev` ends that (DECISIONS 337).

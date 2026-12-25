@@ -1,0 +1,267 @@
+// Package serverapps is the contract of the apps that run on the owner's server beside the phone.
+package serverapps
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/serverapps/run"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
+)
+
+// Setting is the key of the switch for server apps, the people the owner invites and the door. Off, no part of it runs.
+const Setting = "serverapps.enabled"
+
+const (
+	MaxText    = 256 << 10
+	MaxAnswers = 100
+	MaxSecrets = 100
+)
+
+var (
+	ErrNotFound = errors.New("serverapps: no such app, plan or job")
+	ErrInvalid  = errors.New("serverapps: this cannot be used")
+	// ErrBusy: a job of the app is running.
+	ErrBusy = errors.New("serverapps: the app is being worked on")
+	// ErrState: not possible in the state the app is in.
+	ErrState = errors.New("serverapps: not possible in this state")
+	// ErrTaken: a removed app of this name still has data or secrets here.
+	ErrTaken = errors.New("serverapps: a removed app still has this name")
+	// ErrChanged: the plan is not the newest draft.
+	ErrChanged = errors.New("serverapps: the draft changed meanwhile")
+	// ErrYes: the plan wants something the owner has not said yes to.
+	ErrYes = errors.New("serverapps: the owner has to agree first")
+	// ErrValue: a password the file asks the owner for is missing.
+	ErrValue = errors.New("serverapps: a value is missing")
+	// ErrUnavailable: the machine or its engine does not answer.
+	ErrUnavailable = errors.New("serverapps: the machine of the app does not answer")
+)
+
+// By is who asks. Key is "owner" or "token:<id>".
+type By struct {
+	Key   string
+	Label string
+	Owner bool
+}
+
+type State string
+
+const (
+	// Draft has a file and never ran.
+	Draft      State = "draft"
+	Installing State = "installing"
+	Running    State = "running"
+	Stopped    State = "stopped"
+	Failing    State = "failing"
+	// Removed keeps its name, data and secrets until they are deleted too.
+	Removed State = "removed"
+)
+
+type JobKind string
+
+const (
+	Install JobKind = "install"
+	Change  JobKind = "change"
+	Start   JobKind = "start"
+	Stop    JobKind = "stop"
+	Restart JobKind = "restart"
+	Remove  JobKind = "remove"
+)
+
+type Step string
+
+const (
+	StepCheck   Step = "check"
+	StepPull    Step = "pull"
+	StepPrepare Step = "prepare"
+	StepStop    Step = "stop"
+	StepStart   Step = "start"
+	StepSwitch  Step = "switch"
+	StepSweep   Step = "sweep"
+	StepRemove  Step = "remove"
+)
+
+// Steps are the steps of each kind in their order.
+var Steps = map[JobKind][]Step{
+	Install: {StepCheck, StepPull, StepPrepare, StepStart, StepSwitch, StepSweep},
+	Change:  {StepCheck, StepPull, StepPrepare, StepStop, StepStart, StepSwitch, StepSweep},
+	Start:   {StepStart},
+	Stop:    {StepStop},
+	Restart: {StepStop, StepStart},
+	Remove:  {StepStop, StepRemove},
+}
+
+type JobStatus string
+
+const (
+	JobRunning JobStatus = "running"
+	JobDone    JobStatus = "done"
+	JobFailed  JobStatus = "failed"
+	// JobBack undid what it had begun.
+	JobBack JobStatus = "back"
+)
+
+type ServerJob struct {
+	ID       string    `json:"id"`
+	App      string    `json:"app"`
+	Kind     JobKind   `json:"kind" enum:"install,change,start,stop,restart,remove"`
+	Step     Step      `json:"step" enum:"check,pull,prepare,stop,start,switch,sweep,remove"`
+	Steps    []Step    `json:"steps" doc:"All steps of this kind in their order"`
+	Status   JobStatus `json:"status" enum:"running,done,failed,back" doc:"back undid what it had begun"`
+	Code     string    `json:"code" doc:"Why it failed or went back"`
+	Stopping bool      `json:"stopping"`
+	By       string    `json:"by" doc:"owner or token:<id>"`
+	Started  int64     `json:"started"`
+	Ended    int64     `json:"ended"`
+	// Bytes and Total are of the images that are fetched now.
+	Bytes int64 `json:"bytes"`
+	Total int64 `json:"total"`
+}
+
+type ServerApp struct {
+	ID      string `json:"id" doc:"The name in the file, and in the address"`
+	Title   string `json:"title"`
+	Icon    string `json:"icon"`
+	Machine string `json:"machine" doc:"Empty is the machine of the server"`
+	State   State  `json:"state" enum:"draft,installing,running,stopped,failing,removed"`
+	Code    string `json:"code" doc:"Why it is in this state, when there is more to say"`
+	Since   int64  `json:"since"`
+	Page    bool   `json:"page" doc:"The app has a page to open"`
+	Address string `json:"address" doc:"Where its page opens; empty without a page or an address for apps"`
+	Asks    bool   `json:"asks" doc:"A plan waits for the owner's yes"`
+	// Job is the one that runs, else the last one.
+	Job *ServerJob `json:"job,omitempty"`
+}
+
+type ServerAppService struct {
+	Name   string    `json:"name"`
+	Image  string    `json:"image"`
+	State  run.State `json:"state" enum:"prepared,starting,healthy,failing,stopped"`
+	Since  int64     `json:"since"`
+	Exit   int       `json:"exit"`
+	Memory int64     `json:"memory" doc:"The most it may take, in bytes"`
+	// OutOfMemory says that the engine ended it for that.
+	OutOfMemory bool `json:"outOfMemory"`
+}
+
+type ServerAppSecret struct {
+	Name string `json:"name"`
+	// Ask is what the file asks the owner for; empty when Popcan makes the value.
+	Ask   string `json:"ask"`
+	Given bool   `json:"given"`
+}
+
+type ServerAppFiles struct {
+	Compose  string            `json:"compose" maxLength:"262144"`
+	Override string            `json:"override,omitempty" maxLength:"262144"`
+	Answers  map[string]string `json:"answers,omitempty" doc:"Values of variables the file leaves open. They are plain text"`
+}
+
+type ServerAppPlan struct {
+	Hash     string `json:"hash"`
+	Created  int64  `json:"created"`
+	Approved int64  `json:"approved"`
+	// Asked is when somebody else asked the owner for this plan, By who.
+	Asked int64  `json:"asked"`
+	By    string `json:"by"`
+	// Wishes are what the owner says yes to when the app is new, Changes what differs from the plan that runs.
+	Wishes  []spec.Wish   `json:"wishes"`
+	Changes []spec.Change `json:"changes"`
+	NeedsMe bool          `json:"needsOwner" doc:"Only the owner can apply it"`
+	Memory  int64         `json:"memory" doc:"What all its services may take, in bytes"`
+}
+
+type ServerAppDetail struct {
+	ServerApp
+	Created  int64              `json:"created"`
+	Plan     string             `json:"plan" doc:"The hash of the plan that runs"`
+	Services []ServerAppService `json:"services"`
+	Web      *spec.Web          `json:"web,omitempty"`
+	Login    string             `json:"login" doc:"The name of the first sign-in of the app"`
+	Secrets  []ServerAppSecret  `json:"secrets"`
+	Files    ServerAppFiles     `json:"files" doc:"The newest draft"`
+	// Draft is there when the newest plan is not the one that runs.
+	Draft *ServerAppPlan `json:"draft,omitempty"`
+}
+
+// ServerAppCheck is what became of a file. Without a plan either a line was refused or a value is missing.
+type ServerAppCheck struct {
+	App        string            `json:"app"`
+	Title      string            `json:"title"`
+	Lines      []spec.Line       `json:"lines"`
+	Unanswered []string          `json:"unanswered" doc:"Variables that need a value"`
+	Secrets    []ServerAppSecret `json:"secrets"`
+	Plan       *ServerAppPlan    `json:"plan,omitempty"`
+	Room       ServerAppRoom     `json:"room"`
+}
+
+// ServerAppRoom is what the machine has left for apps, 0 when it is not known.
+type ServerAppRoom struct {
+	Memory int64 `json:"memory"`
+	Disk   int64 `json:"disk"`
+}
+
+type ServerAppApply struct {
+	Plan    string            `json:"plan" minLength:"64" maxLength:"64" doc:"The hash of the plan that was looked at"`
+	Yes     bool              `json:"yes,omitempty" doc:"The owner agrees to what the plan wishes and changes"`
+	Secrets map[string]string `json:"secrets,omitempty" doc:"Passwords the file asks for; only from the owner"`
+	Again   bool              `json:"again,omitempty" doc:"Bring back a removed app with its data; only from the owner"`
+}
+
+// ServerAppApplied has a job, or says that the owner is asked.
+type ServerAppApplied struct {
+	Job  *ServerJob `json:"job,omitempty"`
+	Asks bool       `json:"asks"`
+}
+
+type ServerAppLog struct {
+	Lines []run.Line `json:"lines" doc:"The app's own words"`
+}
+
+type ServerAppLogQuery struct {
+	Service string
+	Since   time.Time
+	Most    int
+}
+
+// Service is all the API asks for. Whatever changes something answers as soon as its job is written down.
+type Service interface {
+	List(ctx context.Context) ([]ServerApp, error)
+	Get(ctx context.Context, app string) (ServerAppDetail, error)
+	Logs(ctx context.Context, app string, q ServerAppLogQuery) ([]run.Line, error)
+	// Check reads a file and keeps nothing.
+	Check(ctx context.Context, app string, f ServerAppFiles) (ServerAppCheck, error)
+	// PutDraft keeps the file, and its plan when there is one. A name nobody has yet becomes an app that is a draft.
+	PutDraft(ctx context.Context, app string, f ServerAppFiles, by By) (ServerAppCheck, error)
+	Apply(ctx context.Context, app string, in ServerAppApply, by By) (ServerAppApplied, error)
+	Start(ctx context.Context, app string, by By) (ServerJob, error)
+	Stop(ctx context.Context, app string, by By) (ServerJob, error)
+	Restart(ctx context.Context, app string, by By) (ServerJob, error)
+	Remove(ctx context.Context, app string, data bool, by By) (ServerJob, error)
+	ShowSecret(ctx context.Context, app, name string) (string, error)
+	Job(ctx context.Context, id string) (ServerJob, error)
+	// StopJob asks a job to go back. It answers before that is done.
+	StopJob(ctx context.Context, id string) (ServerJob, error)
+	// Events tells an open panel to read again.
+	Events(w http.ResponseWriter, r *http.Request)
+}
+
+// Runtimes leads to what runs the apps of a machine; empty is the machine of the server.
+type Runtimes interface {
+	Apps(ctx context.Context, machine string) (run.Runtime, error)
+}
+
+// Digests finds what a tag of an image means now. It fetches no image.
+type Digests interface {
+	Digest(ctx context.Context, i spec.Image) (string, error)
+}
+
+// Files keeps the files of the apps with their history. A tree names one version and is never empty.
+type Files interface {
+	Put(ctx context.Context, app string, f ServerAppFiles, by By) (tree string, err error)
+	// Get answers the newest version for an empty tree, and ErrNotFound for one that is not there.
+	Get(ctx context.Context, app, tree string) (ServerAppFiles, error)
+	Remove(ctx context.Context, app string) error
+}

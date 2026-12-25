@@ -2601,6 +2601,16 @@ export type DomainCount = {
   queries: number
 }
 
+export type DoorEnterRequest = {
+  /** The hash the app's address sent along */
+  nonce: string
+}
+
+export type DoorTicket = {
+  /** Where the browser goes next. It works once and for 30 seconds */
+  url: string
+}
+
 export type DraftOut = {
   /** Against the skill on main */
   diff: FileDiff[]
@@ -3525,6 +3535,10 @@ export type InstalledVersion = {
   versionName?: string
 }
 
+export type InvitedName = {
+  name: string
+}
+
 export type JobsInUse = {
   /** Skill runs going on now */
   runs: number
@@ -4130,6 +4144,22 @@ export type McpServiceToolInput = {
   rights?: FunctionRights
 }
 
+export type Me = {
+  email: string
+  /** When the sign-in ends */
+  expires: number
+  name: string
+  person: string
+}
+
+export type MePasskeysBeginRequest = {
+  name: string
+}
+
+export type MePasskeysRenameRequest = {
+  name: string
+}
+
 export type Meta = {
   app?: string
   /** Other apps the skill moves to (withApp, switchTo, open); every run holds them with the skill's app */
@@ -4201,6 +4231,24 @@ export type ModelRole = {
   role: "agent" | "fast" | "vision" | "image" | "stt" | "tts" | "embedding"
   /** The model calls of this role go to */
   usedModel?: string
+}
+
+export type MyApp = {
+  address: string
+  icon: string
+  id: string
+  /** There is a sign-in of the app to show */
+  login: boolean
+  title: string
+  /** It runs and can be opened now */
+  works: boolean
+}
+
+export type MyPasskey = {
+  created: number
+  id: string
+  lastUsed: number
+  name: string
 }
 
 export type NamedLease = {
@@ -4730,6 +4778,62 @@ export type PasswordChangeRequest = {
   next: string
 }
 
+export type PeopleAppsPutRequest = {
+  apps: string[]
+}
+
+export type PeopleInviteRequest = {
+  apps: string[]
+  email?: string
+  name: string
+}
+
+export type Person = {
+  /** The apps they may open */
+  apps: string[]
+  created: number
+  email: string
+  id: string
+  invited: number
+  lastSeen: number
+  /** The apps the owner gave them a sign-in of the app for */
+  logins: string[]
+  name: string
+  /** Without one the person has not come yet */
+  passkeys: number
+}
+
+export type PersonCeremony = {
+  ceremony: string
+  options: unknown
+}
+
+export type PersonCeremonyEnd = {
+  ceremony: string
+  response: unknown
+}
+
+export type PersonInput = {
+  email?: string
+  name: string
+}
+
+export type PersonInvitation = {
+  expires: number
+  person: Person
+  /** Opens /invite#<token> once; it is shown only here */
+  token: string
+}
+
+export type PersonInviteToken = {
+  token: string
+}
+
+export type PersonLogin = {
+  login: string
+  password: string
+}
+
 export type PhoneAway = {
   /** It does not answer, it needs an update of Popcan, another Popcan gives it orders, or the phone was placed somewhere else */
   code: "line" | "version" | "replaced" | "moved"
@@ -5226,6 +5330,211 @@ export type SendWaiting = {
   limit: AskLimit
 }
 
+export type ServerAppsCheckRequest = {
+  /** Values of variables the file leaves open. They are plain text */
+  answers?: Record<string, string>
+  /** The app it is for; empty takes the name in the file */
+  app?: string
+  compose: string
+  override?: string
+}
+
+export type ServerApp = {
+  /** Where its page opens; empty without a page or an address for apps */
+  address: string
+  /** A plan waits for the owner's yes */
+  asks: boolean
+  /** Why it is in this state, when there is more to say */
+  code: string
+  icon: string
+  /** The name in the file, and in the address */
+  id: string
+  job?: ServerJob
+  /** Empty is the machine of the server */
+  machine: string
+  /** The app has a page to open */
+  page: boolean
+  since: number
+  state: "draft" | "installing" | "running" | "stopped" | "failing" | "removed"
+  title: string
+}
+
+export type ServerAppApplied = {
+  asks: boolean
+  job?: ServerJob
+}
+
+export type ServerAppApply = {
+  /** Bring back a removed app with its data; only from the owner */
+  again?: boolean
+  /** The hash of the plan that was looked at */
+  plan: string
+  /** Passwords the file asks for; only from the owner */
+  secrets?: Record<string, string>
+  /** The owner agrees to what the plan wishes and changes */
+  yes?: boolean
+}
+
+export type ServerAppChange = {
+  new: string
+  old: string
+  service: string
+  subject: string
+  weight: string
+  what: string
+}
+
+export type ServerAppCheck = {
+  app: string
+  lines: ServerAppLine[]
+  plan?: ServerAppPlan
+  room: ServerAppRoom
+  secrets: ServerAppSecret[]
+  title: string
+  /** Variables that need a value */
+  unanswered: string[]
+}
+
+export type ServerAppDetail = {
+  /** Where its page opens; empty without a page or an address for apps */
+  address: string
+  /** A plan waits for the owner's yes */
+  asks: boolean
+  /** Why it is in this state, when there is more to say */
+  code: string
+  created: number
+  draft?: ServerAppPlan
+  /** The newest draft */
+  files: ServerAppFiles
+  icon: string
+  /** The name in the file, and in the address */
+  id: string
+  job?: ServerJob
+  /** The name of the first sign-in of the app */
+  login: string
+  /** Empty is the machine of the server */
+  machine: string
+  /** The app has a page to open */
+  page: boolean
+  /** The hash of the plan that runs */
+  plan: string
+  secrets: ServerAppSecret[]
+  services: ServerAppService[]
+  since: number
+  state: "draft" | "installing" | "running" | "stopped" | "failing" | "removed"
+  title: string
+  web?: ServerAppWeb
+}
+
+export type ServerAppFiles = {
+  /** Values of variables the file leaves open. They are plain text */
+  answers?: Record<string, string>
+  compose: string
+  override?: string
+}
+
+export type ServerAppLine = {
+  answer: string
+  code: string
+  column: number
+  detail: string
+  file: string
+  line: number
+  path: string
+  service: string
+}
+
+export type ServerAppLog = {
+  /** The app's own words */
+  lines: ServerAppLogLine[]
+}
+
+export type ServerAppLogLine = {
+  at: string
+  error: boolean
+  service: string
+  text: string
+}
+
+export type ServerAppPlan = {
+  approved: number
+  asked: number
+  by: string
+  changes: ServerAppChange[]
+  created: number
+  hash: string
+  /** What all its services may take, in bytes */
+  memory: number
+  /** Only the owner can apply it */
+  needsOwner: boolean
+  wishes: ServerAppWish[]
+}
+
+export type ServerAppRoom = {
+  disk: number
+  memory: number
+}
+
+export type ServerAppSecret = {
+  ask: string
+  given: boolean
+  name: string
+}
+
+export type ServerAppService = {
+  exit: number
+  image: string
+  /** The most it may take, in bytes */
+  memory: number
+  name: string
+  outOfMemory: boolean
+  since: number
+  state: "prepared" | "starting" | "healthy" | "failing" | "stopped"
+}
+
+export type ServerAppShown = {
+  value: string
+}
+
+export type ServerAppWeb = {
+  host: string
+  name: string
+  open: string[]
+  outside: boolean
+  path: string
+  port: number
+  service: string
+  signIn: string
+  tls: boolean
+}
+
+export type ServerAppWish = {
+  code: string
+  service: string
+  subject: string
+  write: boolean
+}
+
+export type ServerJob = {
+  app: string
+  /** owner or token:<id> */
+  by: string
+  bytes: number
+  /** Why it failed or went back */
+  code: string
+  ended: number
+  id: string
+  kind: "install" | "change" | "start" | "stop" | "restart" | "remove"
+  started: number
+  /** back undid what it had begun */
+  status: "running" | "done" | "failed" | "back"
+  step: "check" | "pull" | "prepare" | "stop" | "start" | "switch" | "sweep" | "remove"
+  /** All steps of this kind in their order */
+  steps: string[]
+  stopping: boolean
+  total: number
+}
+
 export type ServerSignIn = {
   /** The client ID the owner typed in */
   clientId?: string
@@ -5518,6 +5827,10 @@ export type SignInView = {
   status: "pending" | "answered" | "denied" | "expired"
   /** The agent or client that asks */
   who: string
+}
+
+export type SignedOutBody = {
+  ok: boolean
 }
 
 export type SigninAnswerRequest = {
@@ -8558,6 +8871,11 @@ export function devicesUiTree(params: { display?: number; compact?: boolean } = 
   return request<DeviceTree>("GET", `/api/v1/device/ui`, { "display": params.display, "compact": params.compact }, undefined, options)
 }
 
+/** Let this browser into an app (the owner's session or a member who may open it) */
+export function doorEnter(params: { app: string }, body: DoorEnterRequest, options?: RequestOptions): Promise<DoorTicket> {
+  return request<DoorTicket>("POST", `/api/v1/door/${encodeURIComponent(String(params.app))}/enter`, undefined, body, options)
+}
+
 /** Download files and folders as one ZIP archive */
 export function filesArchive(params: { path: string[]; name?: string }, options?: RequestOptions): Promise<void> {
   return request<void>("GET", `/api/v1/files/archive`, { "path": params.path, "name": params.name }, undefined, options)
@@ -9003,6 +9321,76 @@ export function mcpServices(options?: RequestOptions): Promise<McpService[]> {
   return request<McpService[]>("GET", `/api/v1/mcp-services`, undefined, undefined, options)
 }
 
+/** The apps this person may open (members only) */
+export function meApps(options?: RequestOptions): Promise<MyApp[]> {
+  return request<MyApp[]>("GET", `/api/v1/me/apps`, undefined, undefined, options)
+}
+
+/** Who is signed in (members only) */
+export function meGet(options?: RequestOptions): Promise<Me> {
+  return request<Me>("GET", `/api/v1/me`, undefined, undefined, options)
+}
+
+/** Start making the first passkey of an invited person */
+export function meInviteBegin(body: PersonInviteToken, options?: RequestOptions): Promise<PersonCeremony> {
+  return request<PersonCeremony>("POST", `/api/v1/me/invitation/begin`, undefined, body, options)
+}
+
+/** Whether an invitation works and for whom */
+export function meInviteCheck(body: PersonInviteToken, options?: RequestOptions): Promise<InvitedName> {
+  return request<InvitedName>("POST", `/api/v1/me/invitation/check`, undefined, body, options)
+}
+
+/** Keep the passkey, use the invitation up and sign in */
+export function meInviteFinish(body: PersonCeremonyEnd, options?: RequestOptions): Promise<SignedOutBody> {
+  return request<SignedOutBody>("POST", `/api/v1/me/invitation/finish`, undefined, body, options)
+}
+
+/** Show this person's own sign-in in an app (members only) */
+export function meLoginShow(params: { app: string }, options?: RequestOptions): Promise<PersonLogin> {
+  return request<PersonLogin>("POST", `/api/v1/me/apps/${encodeURIComponent(String(params.app))}/login`, undefined, undefined, options)
+}
+
+/** Start adding a passkey (members only) */
+export function mePasskeysBegin(body: MePasskeysBeginRequest, options?: RequestOptions): Promise<PersonCeremony> {
+  return request<PersonCeremony>("POST", `/api/v1/me/passkeys/begin`, undefined, body, options)
+}
+
+/** Remove a passkey, never the last one (members only) */
+export function mePasskeysDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/me/passkeys/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Keep the new passkey (members only) */
+export function mePasskeysFinish(body: PersonCeremonyEnd, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/me/passkeys/finish`, undefined, body, options)
+}
+
+/** This person's passkeys (members only) */
+export function mePasskeysList(options?: RequestOptions): Promise<MyPasskey[]> {
+  return request<MyPasskey[]>("GET", `/api/v1/me/passkeys`, undefined, undefined, options)
+}
+
+/** Rename a passkey (members only) */
+export function mePasskeysRename(params: { id: string }, body: MePasskeysRenameRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("PATCH", `/api/v1/me/passkeys/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+}
+
+/** Start the sign-in of an invited person */
+export function meSignInBegin(options?: RequestOptions): Promise<PersonCeremony> {
+  return request<PersonCeremony>("POST", `/api/v1/me/sign-in/begin`, undefined, undefined, options)
+}
+
+/** Finish the sign-in of an invited person */
+export function meSignInFinish(body: PersonCeremonyEnd, options?: RequestOptions): Promise<SignedOutBody> {
+  return request<SignedOutBody>("POST", `/api/v1/me/sign-in/finish`, undefined, body, options)
+}
+
+/** Sign this person out here (members only) */
+export function meSignOut(options?: RequestOptions): Promise<SignedOutBody> {
+  return request<SignedOutBody>("DELETE", `/api/v1/me`, undefined, undefined, options)
+}
+
 /** Take a kind of work back (owner only) */
 export function modelRoleClear(params: { role: "fast" | "vision" | "image" | "stt" | "tts" | "embedding" }, options?: RequestOptions): Promise<ModelRole> {
   return request<ModelRole>("DELETE", `/api/v1/models/roles/${encodeURIComponent(String(params.role))}`, undefined, undefined, options)
@@ -9288,6 +9676,51 @@ export function passwordChange(body: PasswordChangeRequest, options?: RequestOpt
   return request<void>("PUT", `/api/v1/session/password`, undefined, body, options)
 }
 
+/** Say which apps a person may open; what is not listed closes at once (owner only) */
+export function peopleAppsPut(params: { id: string }, body: PeopleAppsPutRequest, options?: RequestOptions): Promise<Person> {
+  return request<Person>("PUT", `/api/v1/people/${encodeURIComponent(String(params.id))}/apps`, undefined, body, options)
+}
+
+/** Add a person and make their invitation (owner only, recent sign-in) */
+export function peopleInvite(body: PeopleInviteRequest, options?: RequestOptions): Promise<PersonInvitation> {
+  return request<PersonInvitation>("POST", `/api/v1/people`, undefined, body, options)
+}
+
+/** Make a new invitation; the one before ends, passkeys stay (owner only, recent sign-in) */
+export function peopleInviteAgain(params: { id: string }, options?: RequestOptions): Promise<PersonInvitation> {
+  return request<PersonInvitation>("POST", `/api/v1/people/${encodeURIComponent(String(params.id))}/invitation`, undefined, undefined, options)
+}
+
+/** The people the owner lets into apps (owner only) */
+export function peopleList(options?: RequestOptions): Promise<Person[]> {
+  return request<Person[]>("GET", `/api/v1/people`, undefined, undefined, options)
+}
+
+/** Forget the sign-in a person has in an app (owner only) */
+export function peopleLoginDelete(params: { id: string; app: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/people/${encodeURIComponent(String(params.id))}/logins/${encodeURIComponent(String(params.app))}`, undefined, undefined, options)
+}
+
+/** Keep the sign-in a person has in an app, for them to see (owner only) */
+export function peopleLoginPut(params: { id: string; app: string }, body: PersonLogin, options?: RequestOptions): Promise<void> {
+  return request<void>("PUT", `/api/v1/people/${encodeURIComponent(String(params.id))}/logins/${encodeURIComponent(String(params.app))}`, undefined, body, options)
+}
+
+/** Remove a person with their passkeys and sign-ins (owner only, recent sign-in) */
+export function peopleRemove(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/people/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Sign a person out everywhere (owner only) */
+export function peopleSignOut(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/people/${encodeURIComponent(String(params.id))}/sign-out`, undefined, undefined, options)
+}
+
+/** Change a person's name and address (owner only) */
+export function peopleUpdate(params: { id: string }, body: PersonInput, options?: RequestOptions): Promise<Person> {
+  return request<Person>("PATCH", `/api/v1/people/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+}
+
 /** Set a new password from a recovery link */
 export function recover(body: RecoverRequest, options?: RequestOptions): Promise<CookieOutBody> {
   return request<CookieOutBody>("POST", `/api/v1/session/recover`, undefined, body, options)
@@ -9346,6 +9779,71 @@ export function runsStart(params: { slug: string; fn: string }, body: StartBody,
 /** How many SMS and mail recipients agents used of their limits, for the server or for one task */
 export function sendLimits(params: { task?: string } = {}, options?: RequestOptions): Promise<SendUsage> {
   return request<SendUsage>("GET", `/api/v1/send-limits`, { "task": params.task }, undefined, options)
+}
+
+/** Install an app or change it to its newest plan. 409 with the code yes when the owner did not agree to what it wants; a token asks them instead */
+export function serverAppsApply(params: { app: string }, body: ServerAppApply, options?: RequestOptions): Promise<ServerAppApplied> {
+  return request<ServerAppApplied>("POST", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/apply`, undefined, body, options)
+}
+
+/** Read a compose file and say what would become of it; nothing is kept */
+export function serverAppsCheck(body: ServerAppsCheckRequest, options?: RequestOptions): Promise<ServerAppCheck> {
+  return request<ServerAppCheck>("POST", `/api/v1/server-apps/check`, undefined, body, options)
+}
+
+/** Keep a file for an app, new or not. Nothing that runs changes */
+export function serverAppsDraftPut(params: { app: string }, body: ServerAppFiles, options?: RequestOptions): Promise<ServerAppCheck> {
+  return request<ServerAppCheck>("PUT", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/draft`, undefined, body, options)
+}
+
+/** One app with its parts, its file and a plan that waits */
+export function serverAppsGet(params: { app: string }, options?: RequestOptions): Promise<ServerAppDetail> {
+  return request<ServerAppDetail>("GET", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}`, undefined, undefined, options)
+}
+
+/** The apps on the server and what each is doing */
+export function serverAppsList(options?: RequestOptions): Promise<ServerApp[]> {
+  return request<ServerApp[]>("GET", `/api/v1/server-apps`, undefined, undefined, options)
+}
+
+/** The last lines an app wrote, the oldest first. Its passwords are taken out */
+export function serverAppsLogs(params: { app: string; service?: string; since?: number; most?: number }, options?: RequestOptions): Promise<ServerAppLog> {
+  return request<ServerAppLog>("GET", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/logs`, { "service": params.service, "since": params.since, "most": params.most }, undefined, options)
+}
+
+/** Remove an app. Its data and passwords stay unless data is set, which needs a recent sign-in (owner only) */
+export function serverAppsRemove(params: { app: string; data?: boolean }, options?: RequestOptions): Promise<ServerJob> {
+  return request<ServerJob>("DELETE", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}`, { "data": params.data }, undefined, options)
+}
+
+/** Stop an app and start it again */
+export function serverAppsRestart(params: { app: string }, options?: RequestOptions): Promise<ServerJob> {
+  return request<ServerJob>("POST", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/restart`, undefined, undefined, options)
+}
+
+/** Show a password of an app (owner only, recent sign-in) */
+export function serverAppsSecretShow(params: { app: string; name: string }, options?: RequestOptions): Promise<ServerAppShown> {
+  return request<ServerAppShown>("POST", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/secrets/${encodeURIComponent(String(params.name))}/show`, undefined, undefined, options)
+}
+
+/** Start an app */
+export function serverAppsStart(params: { app: string }, options?: RequestOptions): Promise<ServerJob> {
+  return request<ServerJob>("POST", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/start`, undefined, undefined, options)
+}
+
+/** Stop an app until it is started again */
+export function serverAppsStop(params: { app: string }, options?: RequestOptions): Promise<ServerJob> {
+  return request<ServerJob>("POST", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/stop`, undefined, undefined, options)
+}
+
+/** How far a job of an app is */
+export function serverJobsGet(params: { id: string }, options?: RequestOptions): Promise<ServerJob> {
+  return request<ServerJob>("GET", `/api/v1/server-jobs/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Ask a job to undo what it began (owner only) */
+export function serverJobsStop(params: { id: string }, options?: RequestOptions): Promise<ServerJob> {
+  return request<ServerJob>("POST", `/api/v1/server-jobs/${encodeURIComponent(String(params.id))}/stop`, undefined, undefined, options)
 }
 
 /** Give the panel's sign-in another hour in its last minutes */

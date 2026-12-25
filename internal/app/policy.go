@@ -71,7 +71,8 @@ func (r agentRules) Step(ctx context.Context, c toolbox.Caller, tool string, arg
 	return r.step(ctx, asker(ctx, c), tool, stepCall{kind: c.Kind, owner: askerKey(c), args: args}, string(args))
 }
 
-var stepActs = map[agentpolicy.Act]asks.Act{agentpolicy.Delete: asks.Delete, agentpolicy.SignIn: asks.SignIn}
+// stepActs are the acts a step asks about. One without an act of asks is a step no question names.
+var stepActs = map[agentpolicy.Act][]asks.Act{agentpolicy.Delete: {asks.Delete}, agentpolicy.SignIn: {asks.SignIn}, agentpolicy.Step: nil}
 
 func (r agentRules) step(ctx context.Context, c asks.Caller, name string, call stepCall, details string) error {
 	act, listed := agentpolicy.OfStep(name)
@@ -95,7 +96,7 @@ func (r agentRules) step(ctx context.Context, c asks.Caller, name string, call s
 		text = stepText{does: "use " + name}
 	}
 	t, err := r.a.Surfaces.Asks.Request(ctx, c, asks.Request{
-		Kind: asks.KindConfirm, Action: name + "\n" + details, Title: textcap.Line(c.Label, maxNamed) + " wants to " + text.does, Body: text.body, Details: details, Acts: []asks.Act{stepActs[act]}, Once: true,
+		Kind: asks.KindConfirm, Action: name + "\n" + details, Title: textcap.Line(c.Label, maxNamed) + " wants to " + text.does, Body: text.body, Details: details, Acts: stepActs[act], Once: true,
 	})
 	switch {
 	case errors.Is(err, asks.ErrFull):

@@ -41,7 +41,8 @@ type Request struct {
 	Host      string
 	Secure    bool
 	UserAgent string
-	Session   string
+	// Session is the token of the owner's session, or of the member's where one got in.
+	Session string
 	// Page is the address of the page that asks, as its browser gives it, or nothing.
 	Page string
 	// Visitor is who asks, for counting only: an IPv4 address or an IPv6 /64.
@@ -92,9 +93,10 @@ type Event struct {
 }
 
 type Server struct {
-	Mux     *http.ServeMux
+	Mux     *Mux
 	API     huma.API
 	auth    Authenticator
+	members MemberSignIns
 	observe func(ctx context.Context, e Event)
 	hide    func([]byte) []byte
 	protect Protection
@@ -129,7 +131,7 @@ func (s *Server) schemaName(t reflect.Type, hint string) string {
 func init() { huma.DefaultArrayNullable = false }
 
 func New(a Authenticator) *Server {
-	mux := http.NewServeMux()
+	mux := &Mux{ServeMux: http.NewServeMux()}
 	cfg := huma.DefaultConfig("Popcan API", Version)
 	cfg.Info.Description = "The API of a Popcan server. The web panel, the CLI and scripts use it."
 	cfg.OpenAPIPath = "/api/openapi"
@@ -138,6 +140,7 @@ func New(a Authenticator) *Server {
 	cfg.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
 		"session": {Type: "apiKey", In: "cookie", Name: SessionCookie},
 		"bearer":  {Type: "http", Scheme: "bearer"},
+		"member":  {Type: "apiKey", In: "cookie", Name: MemberCookie},
 	}
 	cfg.CreateHooks = nil
 	s := &Server{Mux: mux, auth: a, prefixes: map[string]string{}, log: slog.Default()}
@@ -216,8 +219,19 @@ func (s *Server) middleware(ctx huma.Context, next func(huma.Context)) {
 		ctx.SetHeader("Cache-Control", "private, no-store")
 		ctx.SetHeader("Referrer-Policy", "no-referrer")
 	}
-	if token != "" {
-		if p, err := s.auth.Authenticate(c.Context(), token); err == nil {
+	bearer := ctx.Header("Authorization") != ""
+	if token != "" || !bearer {
+		p, err := auth.Principal{}, auth.ErrUnauthorized
+		if token != "" {
+			p, err = s.auth.Authenticate(c.Context(), token)
+		}
+		if err != nil && !bearer {
+			if m, session, ok := s.memberOf(c.Context(), op, r, req.Secure); ok {
+				p, err, cookieAuth, req.Session = m, nil, true, session
+				c = huma.WithValue(ctx, requestKey, req)
+			}
+		}
+		if err == nil {
 			if cookieAuth && ctx.Method() != http.MethodGet && ctx.Method() != http.MethodHead && ctx.Header(CSRFHeader) != "1" {
 				_ = huma.WriteErr(s.API, c, http.StatusForbidden, "missing "+CSRFHeader+" header")
 				return
@@ -228,12 +242,16 @@ func (s *Server) middleware(ctx huma.Context, next func(huma.Context)) {
 				return
 			}
 			scope, _ := op.Metadata["scope"].(string)
-			if scope == "" && !public && p.Kind != "owner" {
+			member := p.Kind == auth.KindMember
+			if scope == "" && !public && p.Kind != "owner" && !member {
 				_ = huma.WriteErr(s.API, c, http.StatusForbidden, "only the owner's own session can do this")
 				return
 			}
-			if scope != "" && !p.Can(scope) {
+			if scope != "" && !member && !p.Can(scope) {
 				_ = huma.WriteErr(s.API, c, http.StatusForbidden, "token lacks scope "+scope)
+				return
+			}
+			if s.off(c, op) {
 				return
 			}
 			if code, why := s.refused(c.Context(), p, op.OperationID, ctx.Param); why != "" {
@@ -252,7 +270,9 @@ func (s *Server) middleware(ctx huma.Context, next func(huma.Context)) {
 		}
 	}
 	if public || keyed {
-		next(c)
+		if !s.off(c, op) {
+			next(c)
+		}
 		return
 	}
 	_ = huma.WriteErr(s.API, c, http.StatusUnauthorized, "sign in first")
@@ -283,7 +303,7 @@ func (s *Server) refused(ctx context.Context, p auth.Principal, operation string
 const maxShown = 4 << 10
 
 func (s *Server) limited(ctx context.Context, p auth.Principal, operation, scope string, public bool, r *http.Request) (int, string) {
-	if s.limit == nil || public || p.Kind == "owner" {
+	if s.limit == nil || public || p.Kind == "owner" || p.Kind == auth.KindMember {
 		return 0, ""
 	}
 	return s.limit(ctx, p, operation, scope, func() (string, bool) { return shown(r) })

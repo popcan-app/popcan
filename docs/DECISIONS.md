@@ -4334,6 +4334,22 @@ These details were decided by the agent and may be revisited. A helper exists on
 
 - **Not here yet**: the tunnel itself (`popcan helper` says so and stops), the engine for apps and with it the wishes `apps` and `addresses`, and the ports for apps and public addresses.
 
+## 380. The shape of server apps, the people who use them and their door (2026-12-26, amends 303)
+
+These details were decided by the agent and may be revisited. Nothing of it runs: `serverapps.enabled` is off, the panel does not show it, and the operations answer 409 with the code `off`.
+
+- **One switch for the three**, apart from `machines.enabled`: apps can run on the one machine of the server without any other, and an app without people or a door is of no use.
+- **The operations, tables and rights are written before the services**, with fakes of all that one part asks of another, so that the parts can be built side by side.
+- **A member has a table, a prefix and a cookie of their own.** Rejected: a column in `sessions`, where every place that forgets it takes a member for the owner. A member's session counts only in the cookie and only on marked operations. A test walks every route of the server, raw ones too, and compares with a list written by hand.
+- **Members sign in through operations of their own** (`me-sign-in-*`). The owner's sign-in names the owner's passkeys to the browser, and stays as it is.
+- **A draft is a row of its app from the start**, so plans, people and secrets always belong to an app that exists.
+- **A plan is kept with the digests of its images**, so that the owner says yes to exactly what will run. The row can become the plan that runs only after a yes; the database checks it too.
+- **An app or a person cannot be deleted while Stash still holds a secret of theirs.** The row that names the secret has no cascade.
+- **The number of a placement never comes again for a name**, also after the app and its data are gone. A late order for the old app would otherwise reach the new one.
+- **Installing, changing, starting, stopping and restarting ask the owner** when an agent wants it, by the answers for all agents. Removing an app is the owner's alone.
+- **Sharing folders and connecting apps have no operations and no tables yet**, nor have moves and copies.
+- **Not verified**: a passkey of a member in a browser.
+
 ## 384. Every private network is the server's LAN, and the Mac's machine is apart from the Mac (2026-12-26, amends 74, 292)
 
 These details were decided by the agent and may be revisited.

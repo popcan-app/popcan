@@ -97,6 +97,10 @@ var stepWords = map[string]func(a *App, ctx context.Context, c stepCall) (stepTe
 	"devices-packages-uninstall": (*App).uninstallWords,
 	"devices-profiles-remove":    (*App).profileWords,
 	"files-delete":               (*App).fileWords,
+	"server-apps-apply":          serverAppWords("install or change", "It runs the newest file kept for it. What needs your own yes is asked in the panel."),
+	"server-apps-restart":        serverAppWords("restart", ""),
+	"server-apps-start":          serverAppWords("start", ""),
+	"server-apps-stop":           serverAppWords("stop", "Nobody can open it until it is started again."),
 	"net-exit-remove":            (*App).exitWords,
 	"stash-delete":               (*App).stashWords,
 	"wallet-delete": func(a *App, ctx context.Context, c stepCall) (stepText, error) {

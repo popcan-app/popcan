@@ -1,0 +1,21 @@
+-- name: DoorSessionCreate :exec
+INSERT INTO door_sessions (hash, app, owner_session, member_session, created_at, used_at)
+VALUES (sqlc.arg(hash), sqlc.arg(app), sqlc.arg(owner_session), sqlc.arg(member_session), sqlc.arg(now), sqlc.arg(now));
+
+-- name: DoorSessionGet :one
+SELECT * FROM door_sessions WHERE hash = sqlc.arg(hash) AND app = sqlc.arg(app) AND created_at > sqlc.arg(since);
+
+-- name: DoorSessionUsed :execrows
+UPDATE door_sessions SET used_at = sqlc.arg(now) WHERE hash = sqlc.arg(hash);
+
+-- name: DoorSessionDelete :execrows
+DELETE FROM door_sessions WHERE hash = ?;
+
+-- name: DoorSessionsPrune :execrows
+DELETE FROM door_sessions WHERE created_at <= ?;
+
+-- name: DoorOwnerMay :one
+SELECT EXISTS (SELECT 1 FROM sessions s JOIN server_apps a ON a.id = sqlc.arg(app) WHERE s.token_hash = sqlc.arg(session) AND s.expires_at > sqlc.arg(now)) AS may;
+
+-- name: DoorMemberMay :one
+SELECT EXISTS (SELECT 1 FROM people_sessions s JOIN people_apps p ON p.person = s.person WHERE p.app = sqlc.arg(app) AND s.token_hash = sqlc.arg(session) AND s.expires_at > sqlc.arg(now)) AS may;

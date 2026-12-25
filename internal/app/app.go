@@ -123,6 +123,7 @@ type App struct {
 	settle     settleTimes
 
 	backupEngine engine.Engine
+	serverSide   serverSide
 
 	a11y *a11ySync
 
@@ -216,6 +217,7 @@ func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logg
 		a.serverLog.SetHide(a.hideText)
 	}
 	serverlog.Register(a.API, a.serverLog)
+	a.wireServerSide()
 	a.wireNetApply(ctx)
 	a.startUpkeep(ctx)
 	return a, nil

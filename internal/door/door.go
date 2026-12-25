@@ -1,0 +1,77 @@
+// Package door is the contract of the way from a browser to the page of a server app.
+package door
+
+import (
+	"context"
+	"errors"
+	"net"
+
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
+)
+
+var (
+	// ErrNoApp: there is no such app, or it has no page.
+	ErrNoApp = errors.New("door: no such app")
+	// ErrClosed: this person may not open this app.
+	ErrClosed = errors.New("door: not for this person")
+	// ErrSignedOut: the session behind it is over.
+	ErrSignedOut = errors.New("door: signed out")
+	// ErrAway: the machine of the app does not answer.
+	ErrAway = errors.New("door: the machine of the app does not answer")
+	// ErrNoAddress: apps have no address yet.
+	ErrNoAddress = errors.New("door: no address for apps")
+)
+
+type Names interface {
+	// App answers the app behind a host name without a port, in lower case.
+	App(ctx context.Context, host string) (app string, ok bool)
+	// Address is where the page of an app opens, scheme and host without a slash at the end.
+	Address(ctx context.Context, app string) (string, bool)
+}
+
+type State string
+
+const (
+	Open     State = "open"
+	Starting State = "starting"
+	// Updating is a job at work on the app. Nobody gets in, so nothing is written that going back would lose.
+	Updating State = "updating"
+	Stopped  State = "stopped"
+	Failing  State = "failing"
+	Away     State = "away"
+)
+
+type Page struct {
+	App   string
+	Title string
+	Web   spec.Web
+	State State
+}
+
+// Apps answers the page of the plan that runs, or ErrNoApp.
+type Apps interface {
+	Page(ctx context.Context, app string) (Page, error)
+}
+
+// Visitor is a session of the panel. Session is the hash of its token, Person is empty for the owner.
+type Visitor struct {
+	Session string
+	Person  string
+}
+
+// Rights answers nil, ErrClosed or ErrSignedOut as it is at this moment. It is asked on every request and again while a
+// connection stays open.
+type Rights interface {
+	May(ctx context.Context, v Visitor, app string) error
+}
+
+// Dialer opens a connection to a port of an app. The first byte written goes to the app.
+type Dialer interface {
+	Dial(ctx context.Context, app, service string, port int) (net.Conn, error)
+}
+
+// Service is all the API asks for.
+type Service interface {
+	// Enter answers the address that lets the browser with the nonce behind this hash in, once and for 30 seconds.
+	Enter(ctx context.Context, v Visitor, app, nonce string) (string, error)
+}
