@@ -379,7 +379,7 @@ func (p *People) BeginPasskey(ctx context.Context, person string, v Visitor, nam
 	return p.register(ctx, v.RP, who, auth.Ceremony{Kind: kindAdd, Person: person, Name: name, Visitor: "person:" + person})
 }
 
-func (p *People) FinishPasskey(ctx context.Context, person string, v Visitor, ceremony string, response json.RawMessage) error {
+func (p *People) FinishPasskey(ctx context.Context, person, token string, v Visitor, ceremony string, response json.RawMessage) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	c, err := p.take(ceremony, kindAdd)
@@ -393,8 +393,22 @@ func (p *People) FinishPasskey(ctx context.Context, person string, v Visitor, ce
 	if err != nil {
 		return err
 	}
-	if err := p.d.Q.PersonPasskeyCreate(ctx, key); err != nil {
-		return auth.ErrPasskey
+	return p.d.Store.Tx(ctx, func(q *db.Queries) error {
+		if err := p.still(ctx, q, person, token); err != nil {
+			return err
+		}
+		if err := q.PersonPasskeyCreate(ctx, key); err != nil {
+			return auth.ErrPasskey
+		}
+		return nil
+	})
+}
+
+// still asks again for the session: a request is let in by its head, and its body can come after the session ended.
+func (p *People) still(ctx context.Context, q *db.Queries, person, token string) error {
+	ss, err := q.PersonSessionGet(ctx, db.PersonSessionGetParams{TokenHash: auth.HashToken(token), Now: p.now()})
+	if err != nil || ss.Person != person {
+		return auth.ErrUnauthorized
 	}
 	return nil
 }
@@ -411,6 +425,9 @@ func (p *People) DeletePasskey(ctx context.Context, person, token, id string) er
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.d.Store.Tx(ctx, func(q *db.Queries) error {
+		if err := p.still(ctx, q, person, token); err != nil {
+			return err
+		}
 		rows, err := q.PersonPasskeys(ctx, person)
 		if err != nil {
 			return err

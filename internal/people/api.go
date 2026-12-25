@@ -20,7 +20,7 @@ func errHTTP(err error) error {
 		return nil
 	case errors.Is(err, ErrNotFound):
 		return huma.Error404NotFound("not found")
-	case errors.Is(err, ErrInvalid):
+	case errors.Is(err, ErrInvalid), errors.Is(err, secrets.ErrInvalid):
 		return huma.Error422UnprocessableEntity("this cannot be used")
 	case errors.Is(err, ErrLimit):
 		return api.Coded(http.StatusConflict, "limit", "there are too many")
@@ -266,11 +266,11 @@ func members(s *api.Server, svc Service, op maker) {
 		})
 	api.Register(s, mine("me-passkeys-finish", http.MethodPost, "/passkeys/finish", "Keep the new passkey (members only)"),
 		func(ctx context.Context, in *finishIn) (*none, error) {
-			who, _, err := memberOf(ctx)
+			who, token, err := memberOf(ctx)
 			if err != nil {
 				return nil, err
 			}
-			return done(svc.FinishPasskey(ctx, who, visitorOf(ctx), in.Body.Ceremony, in.Body.Response))
+			return done(svc.FinishPasskey(ctx, who, token, visitorOf(ctx), in.Body.Ceremony, in.Body.Response))
 		})
 	api.Register(s, mine("me-passkeys-rename", http.MethodPatch, "/passkeys/{id}", "Rename a passkey (members only)"),
 		func(ctx context.Context, in *struct {

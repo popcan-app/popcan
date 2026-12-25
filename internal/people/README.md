@@ -13,7 +13,7 @@ What it guarantees:
 - An unknown, used or ended invitation is `auth.ErrBadToken`, `auth.ErrLinkUsed` or `auth.ErrLinkExpired`, a passkey that was not accepted at the sign-in `auth.ErrPasskeyRefused`, one that was not made `auth.ErrPasskey`, an old ceremony `auth.ErrCeremony`.
 - A ceremony serves the one thing and the one person it was begun for, once. Members' ceremonies are counted apart from the owner's.
 - A passkey must ask who holds it and name its person. The sign-in names nobody's passkeys.
-- `SetApps`, `SignOut`, `InviteAgain`, `Remove`, `DeletePasskey`, `SignOutOthers` and `SignOutMe` hold for the next request. Then `Deps.Ended` is told, which has to look at every connection that is still open; door sessions are gone with the session already. One lock keeps a passkey or a session that was on its way from landing afterwards.
+- `SetApps`, `SignOut`, `InviteAgain`, `Remove`, `DeletePasskey`, `SignOutOthers` and `SignOutMe` hold for the next request. Then `Deps.Ended` is told, which has to look at every connection that is still open; door sessions are gone with the session already. One lock keeps a passkey or a session that was on its way from landing afterwards, and `FinishPasskey` and `DeletePasskey` ask for the session again: a request is let in by its head, and its body can come much later.
 - `Remove` closes everything first and then deletes the passwords in Stash, so a Stash that fails leaves somebody who cannot come in and whom the owner can remove again.
 - The last passkey of a member is not deleted by themselves (`ErrLast`). Removing another one signs out every other browser.
 - `Login` answers the login of the person who asks, for an app that is open to them now. Every look is in the history of the entry.

@@ -138,7 +138,7 @@ type Service interface {
 	Login(ctx context.Context, person, app string) (PersonLogin, error)
 	Passkeys(ctx context.Context, person string) ([]MyPasskey, error)
 	BeginPasskey(ctx context.Context, person string, v Visitor, name string) (PersonCeremony, error)
-	FinishPasskey(ctx context.Context, person string, v Visitor, ceremony string, response json.RawMessage) error
+	FinishPasskey(ctx context.Context, person, token string, v Visitor, ceremony string, response json.RawMessage) error
 	RenamePasskey(ctx context.Context, person, id, name string) error
 	// DeletePasskey ends every session of the person but the one that asks: nobody knows which one the passkey made.
 	DeletePasskey(ctx context.Context, person, token, id string) error

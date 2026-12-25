@@ -117,11 +117,22 @@ func (h *house) in(token string) string {
 	return p.Person
 }
 
+func (h *house) session(person string) string {
+	h.t.Helper()
+	token := ok[string](h.t)(auth.NewToken(auth.MemberPrefix))
+	if err := h.st.Q.PersonSessionCreate(h.t.Context(), db.PersonSessionCreateParams{TokenHash: auth.HashToken(token), Person: person, Now: h.at.Unix(), ExpiresAt: h.at.Add(time.Hour).Unix()}); err != nil {
+		h.t.Fatal(err)
+	}
+	return token
+}
+
 func (h *house) addKey(person string) *peopletest.Key {
 	h.t.Helper()
+	token := h.session(person)
+	defer func() { _ = h.SignOutMe(h.t.Context(), token) }()
 	key := peopletest.NewKey(h.t)
 	c := ok[people.PersonCeremony](h.t)(h.BeginPasskey(h.t.Context(), person, from, "Laptop"))
-	if err := h.FinishPasskey(h.t.Context(), person, from, c.Ceremony, key.Make(h.t, rp, c.Options)); err != nil {
+	if err := h.FinishPasskey(h.t.Context(), person, token, from, c.Ceremony, key.Make(h.t, rp, c.Options)); err != nil {
 		h.t.Fatal(err)
 	}
 	return key
@@ -243,7 +254,7 @@ func TestAPasskeySignsInItsPersonAlone(t *testing.T) {
 	thief := peopletest.NewKey(t)
 	thief.ID = hers.ID
 	c = ok[people.PersonCeremony](t)(h.BeginPasskey(ctx, theo.Person.ID, from, ""))
-	h.fails(h.FinishPasskey(ctx, theo.Person.ID, from, c.Ceremony, thief.Make(t, rp, c.Options)), auth.ErrPasskey)
+	h.fails(h.FinishPasskey(ctx, theo.Person.ID, h.session(theo.Person.ID), from, c.Ceremony, thief.Make(t, rp, c.Options)), auth.ErrPasskey)
 }
 
 func TestACeremonyServesNothingElse(t *testing.T) {
@@ -256,7 +267,7 @@ func TestACeremonyServesNothingElse(t *testing.T) {
 		return ok[people.PersonCeremony](t)(h.BeginPasskey(ctx, mara.Person.ID, from, ""))
 	}
 	c := add()
-	h.fails(h.FinishPasskey(ctx, theo.Person.ID, from, c.Ceremony, key.Make(t, rp, c.Options)), auth.ErrCeremony)
+	h.fails(h.FinishPasskey(ctx, theo.Person.ID, h.session(theo.Person.ID), from, c.Ceremony, key.Make(t, rp, c.Options)), auth.ErrCeremony)
 	c = add()
 	_, err := h.FinishInvite(ctx, from, c.Ceremony, key.Make(t, rp, c.Options))
 	h.fails(err, auth.ErrCeremony)
@@ -264,10 +275,10 @@ func TestACeremonyServesNothingElse(t *testing.T) {
 	_, err = h.FinishSignIn(ctx, from, c.Ceremony, key.Sign(t, rp, c.Options))
 	h.fails(err, auth.ErrCeremony)
 	c = ok[people.PersonCeremony](t)(h.BeginInvite(ctx, from, theo.Token))
-	h.fails(h.FinishPasskey(ctx, theo.Person.ID, from, c.Ceremony, key.Make(t, rp, c.Options)), auth.ErrCeremony)
+	h.fails(h.FinishPasskey(ctx, theo.Person.ID, h.session(theo.Person.ID), from, c.Ceremony, key.Make(t, rp, c.Options)), auth.ErrCeremony)
 	key.Unverified = true
 	c = add()
-	h.fails(h.FinishPasskey(ctx, mara.Person.ID, from, c.Ceremony, key.Make(t, rp, c.Options)), auth.ErrPasskey)
+	h.fails(h.FinishPasskey(ctx, mara.Person.ID, h.session(mara.Person.ID), from, c.Ceremony, key.Make(t, rp, c.Options)), auth.ErrPasskey)
 }
 
 func TestWhatTheOwnerTakesAwayEndsAtOnce(t *testing.T) {
@@ -302,13 +313,37 @@ func TestWhatTheOwnerTakesAwayEndsAtOnce(t *testing.T) {
 					t.Errorf("door %d: %v", i, err)
 				}
 			}
-			if err := h.FinishPasskey(ctx, mara.Person.ID, from, pending.Ceremony, peopletest.NewKey(t).Make(t, rp, pending.Options)); err == nil {
+			if late, err := h.BeginPasskey(ctx, mara.Person.ID, from, ""); err == nil {
+				h.fails(h.FinishPasskey(ctx, mara.Person.ID, one.Token, from, late.Ceremony, peopletest.NewKey(t).Make(t, rp, late.Options)), auth.ErrUnauthorized)
+			}
+			if err := h.FinishPasskey(ctx, mara.Person.ID, one.Token, from, pending.Ceremony, peopletest.NewKey(t).Make(t, rp, pending.Options)); err == nil {
 				t.Fatal("a passkey landed afterwards")
 			}
 			if _, err := h.signIn(hers); (err == nil) != (name == "sign-out") {
 				t.Fatalf("the passkey: %v", err)
 			}
 		})
+	}
+}
+
+// A request is let in by its head, and its body can come after the owner or the member ended the session.
+func TestAnEndedSessionLeavesNoPasskeyBehind(t *testing.T) {
+	t.Parallel()
+	h, ctx := newHouse(t), t.Context()
+	mara := h.invite("Mara")
+	id := mara.Person.ID
+	lost, there := h.accept(mara.Token)
+	h.addKey(id)
+	here := ok[people.Signed](t)(h.signIn(lost))
+	if err := h.SignOutOthers(ctx, id, here.Token); err != nil {
+		t.Fatal(err)
+	}
+	c := ok[people.PersonCeremony](t)(h.BeginPasskey(ctx, id, from, ""))
+	h.fails(h.FinishPasskey(ctx, id, there.Token, from, c.Ceremony, peopletest.NewKey(t).Make(t, rp, c.Options)), auth.ErrUnauthorized)
+	keys := ok[[]people.MyPasskey](t)(h.Passkeys(ctx, id))
+	h.fails(h.DeletePasskey(ctx, id, there.Token, keys[0].ID), auth.ErrUnauthorized)
+	if len(ok[[]people.MyPasskey](t)(h.Passkeys(ctx, id))) != 2 || h.in(here.Token) != id {
+		t.Fatal("an ended session changed something")
 	}
 }
 
