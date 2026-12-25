@@ -49,6 +49,8 @@ const (
 	readyEvery = 2 * time.Second
 	readyBytes = 4 << 10
 	pingEvery  = 30 * time.Second
+	streamHeld = 256 << 10
+	linkHeld   = 64 << 20
 	host       = "http://popcan"
 )
 
@@ -117,7 +119,7 @@ func inside(ctx context.Context, in io.ReadCloser, out io.WriteCloser, listen fu
 	conn := make(chan net.Conn, 1)
 	conn <- l
 	rt := &http.Transport{
-		Protocols: protocols(), DisableCompression: true, HTTP2: &http.HTTP2Config{SendPingTimeout: pingEvery, PingTimeout: pingEvery},
+		Protocols: protocols(), DisableCompression: true, HTTP2: &http.HTTP2Config{MaxReceiveBufferPerStream: streamHeld, SendPingTimeout: pingEvery, PingTimeout: pingEvery},
 		DialContext: func(context.Context, string, string) (net.Conn, error) {
 			select {
 			case c := <-conn:

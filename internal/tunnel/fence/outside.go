@@ -64,7 +64,10 @@ func Outside(ctx context.Context, rw io.ReadWriteCloser, e Ends) error {
 	l := newLink(rw, rw, rw.Close)
 	srv := &http.Server{
 		Handler: mux, Protocols: protocols(), ReadHeaderTimeout: dialWait,
-		HTTP2: &http.HTTP2Config{MaxConcurrentStreams: maxStreams, SendPingTimeout: pingEvery, PingTimeout: pingEvery},
+		HTTP2: &http.HTTP2Config{
+			MaxConcurrentStreams: maxStreams, MaxReceiveBufferPerStream: streamHeld, MaxReceiveBufferPerConnection: linkHeld,
+			SendPingTimeout: pingEvery, PingTimeout: pingEvery,
+		},
 	}
 	stop := context.AfterFunc(ctx, func() { _ = l.Close() })
 	defer stop()
