@@ -5,7 +5,6 @@ import { PhoneContext } from "../shell/phone"
 import { StatusProvider } from "../shell/status"
 import AgentDataPage from "./agentdata"
 import CalendarPage from "./calendar"
-import { Messages } from "./calls/messages"
 import { PeopleTab } from "./contacts"
 import AppsDataPage from "./data"
 import FilesPage from "./files"
@@ -17,8 +16,7 @@ import VaultPage from "./stash"
 void mock.module("../lib/capture.worklet.ts?worker&url", () => ({ default: "" }))
 const noop = () => undefined
 const match = (params: Record<string, string> = {}) => ({ params, query: new URLSearchParams() })
-const calls = { lines: [], voice: [], outgoing: "", toText: false }
-const overview = { lines: [], accounts: [], trunks: [], blocked: [], paused: false, unread: 0 }
+const calls = { lines: [], voice: [], outgoing: "" }
 
 const people = (focus?: string) => (
   <PhoneContext value={{ dial: noop } as unknown as ComponentProps<typeof PhoneContext>["value"]}>
@@ -26,7 +24,6 @@ const people = (focus?: string) => (
   </PhoneContext>
 )
 const mail = <MailTab accounts={[]} codes={[]} />
-const messages = <Messages overview={overview as never} voice={[]} onChanged={noop} />
 
 const draw = (node: ReactNode) => renderToStaticMarkup(<StatusProvider>{node}</StatusProvider>)
 
@@ -40,7 +37,6 @@ test("a page with a list starts at its list when there is room for one column on
     ["news", <NewsPage key="n" />],
     ["inbox", <InboxPage key="i" match={match()} />],
     ["contacts", people()],
-    ["messages", messages],
     ["mail", mail],
     ["stash", <VaultPage key="v" match={match()} />],
     ["agent data", <AgentDataPage key="d" />],

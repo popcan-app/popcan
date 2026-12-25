@@ -41,6 +41,8 @@ interface Phone {
   dial: (line: string, to: string) => Promise<boolean>
   check: () => Promise<SoundCheck>
   listen: (call: string) => void
+  stopListening: () => void
+  take: (call: string) => void
 }
 
 export const PhoneContext = createContext<Phone | null>(null)
@@ -145,6 +147,8 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
       dial: (line: string, to: string) => client.dial(line, to),
       check: () => client.check(),
       listen: (call: string) => void client.listen(call),
+      stopListening: () => client.stopListening(),
+      take: (call: string) => void client.take(call),
     }),
     [client, snapshot],
   )

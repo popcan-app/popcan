@@ -22,7 +22,6 @@ test("what is deleted for good is asked about first", () => {
   const deletes = {
     "agent.tsx": "state.remove(",
     "tasks.tsx": "tasksDelete({",
-    "contacts.tsx": "contactsDelete({",
     "calendar.tsx": "calendarDelete({",
     "settings/agent-rules.tsx": "settingsReset({",
     "settings/repair.tsx": "a11yFixesDelete({",

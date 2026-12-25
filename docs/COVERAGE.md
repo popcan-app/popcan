@@ -317,25 +317,25 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | story: Default | /contacts | contacts-list, contacts-get | done |
 | story: Duplicate | /contacts | contacts-duplicates, contacts-merge | done |
 | story: AgentAnswers | /contacts |  | todo-external |
-| story: Calls | /calls | calls-list, calls-overview, settings-put | partial |
+| story: Calls | /calls | conversations-list, conversations-get, calls-overview | done |
 | story: Access | /contacts | contacts-sync-get, contacts-sync-set, contacts-sync, contacts-apps, contacts-visibility-set, contacts-import, contacts-export, contacts-audit, settings-put | done |
 | control: AccessMatrix.onLevelChange: Agents and clients | /contacts | settings-put | partial |
 | control: AccessMatrix.onLevelChange: Apps on devices | /contacts | contacts-apps, contacts-visibility-set, contacts-labels | done |
 | control: Button.onClick: Merge | /contacts | contacts-merge | done |
 | control: Button.onClick: Open audit log | /contacts | contacts-audit | done |
-| control: CallList.onSelect: Calls | /calls | contacts-list, contacts-get, contacts-create | done |
+| control: CallList.onSelect: Calls | /calls/talk/:talk | conversations-get, contacts-list, contacts-create | done |
 | control: ContactCard.onAddToDevice | /contacts | contacts-push | done |
-| control: ContactCard.onCall | /contacts | calls-overview, settings-list | done |
+| control: ContactCard.onCall | /contacts | calls-overview, numbers-overview, settings-list | done |
 | control: ContactCard.onCopyValue | /contacts | client | done |
 | control: ContactCard.onEdit | /contacts | contacts-update | done |
 | control: ContactCard.onEmail | /contacts | client | done |
-| control: ContactCard.onMessage | /contacts |  | todo-external |
+| control: ContactCard.onMessage | /contacts | conversations-list, numbers-send | done |
 | control: ContactList.onSelect: Contacts | /contacts | contacts-get | done |
 | control: IconButton.onClick: New contact | /contacts | contacts-create | done |
 | control: Input.onChange: Search contacts | /contacts | contacts-list | done |
 | control: SegmentedControl.onValueChange: Contacts view | /contacts | client | done |
 | control: SegmentedControl.onValueChange: Device | /contacts | contacts-apps | done |
-| control: SegmentedControl.onValueChange: Filter calls | /calls | calls-list | done |
+| control: SegmentedControl.onValueChange: Filter calls | /calls | conversations-list | done |
 | control: SettingsSelect.onValueChange: Agents may place calls | - | - | dropped |
 | control: SettingsSelect.onValueChange: Conflict rule | /contacts | settings-put | done |
 | control: Switch.onCheckedChange | /contacts | contacts-sync-set | done |
@@ -743,44 +743,50 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default | /calls | numbers-overview, numbers-threads-list, numbers-threads-get | done |
-| story: Conversation | /calls | numbers-threads-get, numbers-send | done |
-| story: Phishing | /calls | numbers-threads-get, numbers-block, settings-put | done |
-| story: Calls | /calls | calls-list, calls-heard, calls-overview, settings-put | partial |
+| story: Default | /calls | numbers-overview, conversations-list, conversations-get | done |
+| story: Conversation | /calls/talk/:talk | conversations-get, conversations-update, numbers-send | done |
+| story: Phishing | /calls/talk/:talk | conversations-get, numbers-block | done |
+| story: Calls | /calls | conversations-list, conversations-get, calls-heard, calls-overview | done |
 | story: Lines | /calls/:tab | numbers-overview, numbers-lines-update, numbers-accounts-create, numbers-lines-release, numbers-usage, calls-overview, calls-routes-set, calls-trunks-create, settings-put | done |
 | control: Button.onClick | /calls/:tab | numbers-accounts-create, calls-trunks-create | done |
-| control: Button.onClick: Block number | /calls | numbers-block | done |
-| control: CallList.onCallBack: Recent calls | /calls | calls-overview | done |
-| control: CodeCard.onCopy | /calls | client | done |
-| control: DropdownMenuItem.onSelect: Add to contacts | /calls | contacts-create, numbers-threads-list | done |
-| control: DropdownMenuItem.onSelect: Block number | /calls | numbers-block | done |
-| control: DropdownMenuItem.onSelect: Mark as unread | /calls | numbers-threads-update | done |
+| control: Button.onClick: Block number | /calls/talk/:talk | numbers-block | done |
+| control: CallList.onCallBack: Recent calls | /calls/talk/:talk | calls-overview, calls-call-back | done |
+| control: CodeCard.onCopy | /calls/talk/:talk | client | done |
+| control: DropdownMenuItem.onSelect: Add to contacts | /calls/talk/:talk | contacts-create, contacts-list | done |
+| control: DropdownMenuItem.onSelect: Block number | /calls/talk/:talk | numbers-block | done |
+| control: DropdownMenuItem.onSelect: Mark as unread | /calls/talk/:talk | conversations-update | done |
 | control: DropdownMenuItem.onSelect: Show usage | /calls/:tab | numbers-usage | done |
 | control: IconButton.onClick | /calls | calls-overview | done |
 | control: LineCard.onEnabledChange | /calls/:tab | numbers-lines-update | done |
 | control: LineCard.onRelease | /calls/:tab | numbers-lines-release | done |
 | control: LineCard.onRouting | /calls/:tab | calls-routes-set | done |
 | control: LineSettings.onChange: US number settings | /calls/:tab | numbers-lines-update, calls-routes-set | done |
-| control: ReplyComposer.onAssist: Message | /calls | numbers-draft | done |
-| control: ReplyComposer.onSend: Message | /calls | numbers-send | done |
-| control: ReplyComposer.onValueChange: Message | /calls | client | done |
-| control: SegmentedControl.onValueChange: Line | /calls | numbers-threads-list | done |
+| control: ReplyComposer.onAssist: Message | /calls/talk/:talk | numbers-draft | done |
+| control: ReplyComposer.onSend: Message | /calls/talk/:talk | numbers-send | done |
+| control: ReplyComposer.onValueChange: Message | /calls/talk/:talk | client | done |
+| control: SegmentedControl.onValueChange: Line | /calls | conversations-list | done |
 | control: SegmentedControl.onValueChange: Numbers view | /calls | client | done |
 | control: SettingsSelect.onValueChange: Agents may answer | - | - | dropped |
 | control: SettingsSelect.onValueChange: Agents may call | - | - | dropped |
 | control: SettingsSelect.onValueChange: Agents may read SMS | /calls/:tab | settings-put, numbers-threads-list, numbers-threads-get | done |
 | control: SettingsSelect.onValueChange: Agents may send SMS | /calls/:tab | settings-put, numbers-send | done |
 | control: SettingsSelect.onValueChange: Sign-up number | /calls/:tab | settings-put, numbers-overview | done |
-| control: SmsThreadList.onSelect: Conversations | /calls/talk/:talk | numbers-threads-get, numbers-threads-update | done |
+| control: SmsThreadList.onSelect: Conversations | /calls/talk/:talk | conversations-get, conversations-update | done |
 | control: Switch.onCheckedChange: Agent answers unknown numbers | - | - | dropped |
 | control: Switch.onCheckedChange: Block likely spam | /calls/:tab | settings-put | done |
 | control: Switch.onCheckedChange: Record calls | /calls/:tab | settings-put | done |
 | control: Switch.onCheckedChange: SIP encryption | - | - | dropped |
 | control: Switch.onCheckedChange: Voicemail | /calls/:tab | settings-put | done |
-| control: VoicemailPlayer.onPlayingChange: Voicemail from Unknown caller | /calls | calls-heard | done |
+| control: VoicemailPlayer.onPlayingChange: Voicemail from Unknown caller | /calls/talk/:talk | calls-heard | done |
 | panel: Calls into text: the switch with the address recordings go to, the text under a recording with both sides, ask again, search (not in the design, DECISIONS 147) | /calls | settings-put, model-roles, calls-transcript, calls-transcribe, calls-list | done |
 | panel: Recording: which calls, the notice with its dialog and the owner's own phrase, when it starts, how long it is kept, each side alone, the button during a call; dialling any number (not in the design, DECISIONS 289) | /calls/:tab | settings-put, calls-notice, calls-notice-set, calls-notice-phrase-set, calls-notice-phrase-delete, calls-list | done |
 | panel: Own SIP server: encryption of one connection, why it was refused, the next extension on it (not in the design, DECISIONS 295) | /calls/:tab | calls-overview, calls-trunks-create, calls-trunks-update | done |
+| panel: One list of messages and calls with six filters, a line and a search over names, numbers, messages and what was said; a hit opens at its place (DECISIONS 333, 340) | /calls | conversations-list, conversations-get | done |
+| panel: Send again a message that failed, went out in part or may have been sent; the reason why there is no message field (DECISIONS 333, 340) | /calls/talk/:talk | numbers-send, numbers-overview | done |
+| panel: Delete a conversation, with a choice between messages and everything, or one call with its recording and text (DECISIONS 333, 340) | /calls/talk/:talk | conversations-delete, calls-delete | done |
+| panel: New message or call: contacts, a keypad, the line, what a call may cost, emergency numbers refused (DECISIONS 340) | /calls | contacts-list, calls-number-check, conversations-list, numbers-send | done |
+| panel: Wait for a call with a code: a row on top of the list that opens large, listen, take the call, give the code to a task, wait again (DECISIONS 282, 333, 340) | /calls | calls-waits-open, calls-waits-list, calls-waits-code, calls-waits-close | done |
+| panel: A contact's conversations and the line it is called and written from (DECISIONS 340) | /contacts | conversations-list, calls-overview, numbers-overview | done |
 
 ## Pages/Skills
 

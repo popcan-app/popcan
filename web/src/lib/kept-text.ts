@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useState, type Dispatch, type SetStateAction } from "react"
 
 const open = new Map<string, string>()
 const kept = new Map<string, string>()
@@ -20,7 +20,7 @@ export const hasOpenText = (): boolean => open.size > 0
 export const hasKeptText = (): boolean => kept.size > 0
 
 /** A text that a sign-in cut off comes back when its field is drawn again. */
-export function useKeptText(key: string): [string, (text: string) => void] {
+export function useKeptText(key: string): [string, Dispatch<SetStateAction<string>>] {
   const [text, setText] = useState(() => kept.get(key) ?? "")
   useEffect(() => noteText(key, text), [key, text])
   useEffect(() => () => void open.delete(key), [key])

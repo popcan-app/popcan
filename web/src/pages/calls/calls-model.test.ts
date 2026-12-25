@@ -6,8 +6,6 @@ import {
   callable,
   calledByName,
   fingerprintText,
-  callDirection,
-  callNote,
   dialRefusal,
   dialLine,
   emptyTrunk,
@@ -18,12 +16,9 @@ import {
   portProblem,
   routeSummary,
   textSwitch,
-  timeMark,
   trunkForm,
-  unseenMissed,
   trunkInput,
   trunkProblem,
-  upsertItems,
   voiceLines,
   withTransport,
 } from "./calls-model"
@@ -49,25 +44,6 @@ describe("call rows", () => {
     expect(dialRefusal(call({ direction: "out", status: "failed", reason: "failed" }))).toBeUndefined()
     expect(dialRefusal(undefined)).toBeUndefined()
   })
-  test("directions", () => {
-    expect(callDirection(call({ direction: "out", status: "failed" }))).toBe("outgoing")
-    expect(callDirection(call({ status: "missed" }))).toBe("missed")
-    expect(callDirection(call({ status: "voicemail" }))).toBe("missed")
-    expect(callDirection(call({ status: "busy" }))).toBe("missed")
-    expect(callDirection(call({ status: "answered" }))).toBe("incoming")
-    expect(callDirection(call({ status: "blocked" }))).toBe("blocked")
-    expect(callDirection(call({ status: "completed", blockedReason: "spam" }))).toBe("blocked")
-  })
-  test("notes, most important first", () => {
-    expect(callNote(call({ blockedReason: "spam", status: "blocked" }))).toBe("spam")
-    expect(callNote(call({ blockedReason: "blocked" }))).toBe("blocked")
-    expect(callNote(call({ status: "voicemail" }))).toBe("voicemail")
-    expect(callNote(call({ media: { kind: "recording", seconds: 3, peaks: [], heard: false, sides: 1 } }))).toBe(
-      "recording",
-    )
-    expect(callNote(call({ handledBy: "agent" }))).toBe("agent")
-    expect(callNote(call({ handledBy: "panel" }))).toBeUndefined()
-  })
   test("audio path escapes the id", () => {
     expect(audioPath("tc_1")).toBe("/api/v1/calls/tc_1/audio")
     expect(audioPath("../x?y")).toBe("/api/v1/calls/..%2Fx%3Fy/audio")
@@ -89,13 +65,6 @@ describe("call rows", () => {
     expect(callable("alex@sip.example")).toBe(false)
     expect(callable("‮+15550100")).toBe(false)
     expect(callable("1".repeat(40))).toBe(false)
-  })
-  test("pages merge without duplicates", () => {
-    expect(upsertItems([{ id: "a" }, { id: "b" }], [{ id: "b" }, { id: "c" }]).map((x) => x.id)).toEqual([
-      "a",
-      "b",
-      "c",
-    ])
   })
 })
 
@@ -220,17 +189,6 @@ test("recordings leave the network only when the owner agreed to it", () => {
   expect(textSwitch(undefined, undefined)).toMatchObject({ on: false, place: "unset", address: "" })
 })
 
-test("a place in a recording reads as a time", () => {
-  expect([0, 61, 3599, 3600, 7325, -5].map(timeMark)).toEqual([
-    "00:00",
-    "01:01",
-    "59:59",
-    "1:00:00",
-    "2:02:05",
-    "00:00",
-  ])
-})
-
 test("one side of a recording has its own address", () => {
   expect(audioPath("tc_1", "both")).toBe("/api/v1/calls/tc_1/audio")
   expect(audioPath("tc_1", "them")).toBe("/api/v1/calls/tc_1/audio?side=them")
@@ -285,9 +243,4 @@ describe("a connection to an own SIP server", () => {
     expect(trunkInput({ ...f, transport: "tcp", srtp: true }, false).srtp).toBe(false)
     expect(trunkInput({ ...trunkForm(trunk), srtp: false }, true).srtp).toBe(false)
   })
-})
-
-test("the history marks missed calls as seen and leaves voicemail unheard", () => {
-  const media = { kind: "voicemail" as const, seconds: 3, peaks: [], heard: false, sides: 1 }
-  expect(unseenMissed([{ id: "a", unseen: true }, { id: "b" }, { id: "c", unseen: true, media }])).toEqual(["a"])
 })

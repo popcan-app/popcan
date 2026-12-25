@@ -3,7 +3,6 @@ import {
   AppIcon,
   Button,
   Checkbox,
-  ContactCard,
   ContactList,
   Dialog,
   DialogContent,
@@ -24,7 +23,7 @@ import {
   type ContactSummary,
   type LevelOption,
 } from "@popcan/ui"
-import { Bot, Code, Download, Plug, Plus, RefreshCw, Search, TriangleExclamationPoint, Upload } from "lucide-react"
+import { Bot, Code, Download, Plug, Plus, RefreshCw, Search, Upload } from "lucide-react"
 import { useMemo, useState, type ReactNode } from "react"
 import {
   contactsApps,
@@ -53,8 +52,7 @@ import {
 import { ApiError } from "../api/request"
 import { type MessageKey, t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
-import { attempt, copy } from "../lib/act"
-import { ConfirmDelete } from "../lib/confirm-delete"
+import { attempt } from "../lib/act"
 import { download } from "../lib/download"
 import { pickText, splitLines } from "../lib/files"
 import { dateTime } from "../lib/format"
@@ -63,9 +61,8 @@ import { useSettings } from "../lib/settings"
 import { useQuery } from "../lib/use-query"
 import type { RouteProps } from "../routes"
 import { PageShell } from "../shell/page-shell"
-import { usePhone } from "../shell/phone"
-import { CallHistory, useCallLines } from "./calls/call-history"
-import { dialLine } from "./calls/calls-model"
+import { Person } from "./calls/person"
+import { useCallLines } from "./calls/use-call-lines"
 import {
   accessSetting,
   appRows,
@@ -80,8 +77,6 @@ import {
   labelsSetting,
   notReady,
   parseLabels,
-  phoneLabelKey,
-  primaryPeer,
   readLevel,
   updateApp,
   visibilityInput,
@@ -93,7 +88,6 @@ import {
 } from "./contacts-model"
 
 const searchIcon = <Search aria-hidden />
-const warnIcon = <TriangleExclamationPoint aria-hidden className="size-3.5 shrink-0" />
 
 function keepLabels(lines: string[], old: readonly ContactValue[]): ContactValue[] {
   return lines.map((value) => ({ value, label: old.find((o) => o.value === value)?.label }))
@@ -183,30 +177,14 @@ function Editor({
   )
 }
 
-function DuplicateNotice({ other, onMerge }: { other: ContactItem; onMerge: () => void }) {
-  return (
-    <div className="flex min-w-0 items-center gap-2 rounded-lg bg-warn-soft px-2.5 py-2 text-xs text-warn">
-      {warnIcon}
-      <span className="min-w-0 flex-1 truncate">
-        <bdi>{t("contacts.dup.notice", { name: other.name })}</bdi>
-      </span>
-      <Button size="sm" onClick={onMerge}>
-        {t("inbox.contacts.people.merge")}
-      </Button>
-    </div>
-  )
-}
-
 interface CallLines {
   lines: ReturnType<typeof useCallLines>["lines"]
   voice: readonly string[]
   outgoing: string
-  toText: boolean
 }
 
 export function PeopleTab({ sync, focus, calls }: { sync?: ContactSyncStatus; focus?: string; calls: CallLines }) {
   const phoneLabel = t("shell.section.phone")
-  const { dial } = usePhone()
   const [query, setQuery] = useState("")
   const [selected, setSelected] = useState<string>()
   const [open, setOpen] = useState(focus !== undefined)
@@ -266,12 +244,6 @@ export function PeopleTab({ sync, focus, calls }: { sync?: ContactSyncStatus; fo
         detail.reload()
       })
       .catch(() => setNote(t("contacts.push.failed", { device: phoneLabel })))
-  const phones = (person?.phones ?? []).map((p) => {
-    const key = phoneLabelKey(p.label ?? "")
-    return { label: key ? t(key) : (p.label ?? ""), value: p.value }
-  })
-  const callLine = dialLine(calls.voice, calls.outgoing)
-  const peer = primaryPeer(phones)
   return (
     <>
       <PhoneLayout
@@ -322,83 +294,28 @@ export function PeopleTab({ sync, focus, calls }: { sync?: ContactSyncStatus; fo
         }
         detail={
           person ? (
-            <div className="mx-auto grid w-full max-w-140 min-w-0 content-start pb-8">
-              {note ? (
-                <p role="status" className="px-5.5 pt-3 text-sm text-muted-foreground">
-                  {note}
-                </p>
-              ) : null}
-              <ContactCard
-                {...kitProps.contactCard}
-                className="pb-0"
-                name={person.name}
-                seed={person.id}
-                organization={[person.title, person.org].filter(Boolean).join(" · ") || undefined}
-                phones={phones}
-                emails={person.emails.map((e) => ({ value: e.value }))}
-                devices={cardDevices(sync, person, phoneLabel)}
-                note={person.note || undefined}
-                notice={
-                  other.data && other.data.id === otherId ? (
-                    <DuplicateNotice other={other.data} onMerge={() => other.data && merge(person, other.data)} />
-                  ) : undefined
-                }
-                onCall={callLine ? (phone) => void dial(callLine, phone) : undefined}
-                onEmail={(email) => window.open(`mailto:${encodeURIComponent(email)}`)}
-                onEdit={() => setEditing(person)}
-                onCopyValue={(v) => copy(v)}
-                onAddToDevice={() => addToDevice(person.id)}
-              />
-              {peer && !callLine ? (
-                <p className="px-5.5 pt-2 text-center text-xs text-muted-foreground">{t("callsp.noVoice")}</p>
-              ) : null}
-              {person.labels.length > 0 ? (
-                <div className="mt-3 flex min-w-0 flex-wrap gap-1.5 px-5.5">
-                  {person.labels.map((l) => (
-                    <Tag key={l} size="sm">
-                      <bdi>{l}</bdi>
-                    </Tag>
-                  ))}
-                </div>
-              ) : null}
-              <section className="mt-4.5 grid min-w-0 gap-1.5 px-5.5">
-                <h2 className="px-1 text-label font-semibold text-muted-foreground">
-                  {t("inbox.contacts.people.recentCalls.title")}
-                </h2>
-                {peer ? (
-                  <div className="overflow-hidden rounded-lg border border-border bg-surface">
-                    <CallHistory
-                      key={peer}
-                      label={t("inbox.contacts.people.recentCalls.label", { name: person.name })}
-                      peer={peer}
-                      lines={calls.lines}
-                      voice={calls.voice}
-                      outgoing={calls.outgoing}
-                      callBack
-                      toText={calls.toText}
-                      emptyTitle={t("inbox.contacts.people.recentCalls.empty")}
-                    />
-                  </div>
-                ) : (
-                  <p className="px-1 text-xs text-muted-foreground">{t("inbox.contacts.people.recentCalls.empty")}</p>
-                )}
-              </section>
-              <div className="mt-4 flex justify-end px-5.5">
-                <ConfirmDelete
-                  key={person.id}
-                  question={t("contacts.deleteQuestion", { name: person.name })}
-                  onConfirm={() =>
-                    void attempt(() =>
-                      contactsDelete({ id: person.id }).then(() => {
-                        setSelected(undefined)
-                        setOpen(false)
-                        reload()
-                      }),
-                    )
-                  }
-                />
-              </div>
-            </div>
+            <Person
+              key={person.id}
+              contact={person}
+              twin={other.data && other.data.id === otherId ? other.data : undefined}
+              devices={cardDevices(sync, person, phoneLabel)}
+              lines={calls.lines}
+              voice={calls.voice}
+              outgoing={calls.outgoing}
+              note={note}
+              onMerge={() => other.data && merge(person, other.data)}
+              onEdit={() => setEditing(person)}
+              onPush={() => addToDevice(person.id)}
+              onDelete={() =>
+                void attempt(() =>
+                  contactsDelete({ id: person.id }).then(() => {
+                    setSelected(undefined)
+                    setOpen(false)
+                    reload()
+                  }),
+                )
+              }
+            />
           ) : (
             <div className="grid h-full place-items-center">
               <Empty title={t("contacts.empty.title")} description={t("contacts.empty.description")} />
@@ -847,7 +764,6 @@ export default function Page({ match }: RouteProps) {
     lines: callLines.lines,
     voice: callLines.voice,
     outgoing: settings.get("calls.outgoingLine"),
-    toText: callLines.toText,
   }
   const count = useQuery("contacts-count", () => contactsList({ limit: 1 }))
   const syncStatus = useSyncStatus()

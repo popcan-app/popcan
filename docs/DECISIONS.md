@@ -3745,6 +3745,23 @@ The owner approved the drawn screens; the details here were decided by the agent
 - **The server's log and the owner's services have a page** that shows what there is. Their full screens come later.
 - **Not verified**: the panel in a browser and with a screen reader.
 
+## 340. Calls and messages as one page (2026-12-25, amends 282, 289, 333, 339)
+
+The owner approved the drawn screens; the details here were decided by the agent and may be revisited.
+
+- **Likely spam stands in the whole list with its mark**, without its words, and never counts as unread. Only numbers the owner blocked are left to the filter Blocked and to searches.
+- **A wait whose code has arrived lets other calls ring.** Until then it takes every call that fits, as before. Afterwards only another call from the same number belongs to it, since a site may refuse the code and call again; anyone else rings and is noted as missed when nobody answers. All hidden callers count as the same one, because the server cannot tell them apart. The code has arrived when the task got one, or when a call that was not answered showed its number in a wait for the number or for either. When the owner waits for a voice, the server cannot know that the code was heard, so that wait goes on until it is stopped or runs out.
+- **`calls-number-check` looks at a typed number before a call**: whether it can be called from the line and why it may cost extra. It uses the same rules as the call itself, so the window cannot say something else than the call card, which still asks before it dials a costly number.
+- **Addresses**: `/calls/talk/<id>?at=<event>` opens a conversation at a message or a call, `/calls?wait=<id>` a wait, `/calls?to=<number>&line=<line>` a message to a number. The last one goes on to the conversation the number already has on that line.
+- **A call that came to a wait looks like an incoming call** with a note. Its number stands large as a code only when nobody answered it, since otherwise the code was said.
+- **A row names its line only when it is not the first one**, so that somebody with one number sees no tags.
+- **New calls and voicemail keep their mark while the conversation is open**, though opening it already counts them as seen.
+- **The text of a call can be asked for again from the menu of the call.** A finished text is replaced after a question, a failed one at once.
+- **Deleting only messages opens what is left** of the conversation, since its id was that of the messages.
+- **A contact page calls and writes from a chosen line**, the one set for outgoing calls at first. It lists the conversations with each of its numbers instead of a list of calls. Merging, copying, adding to the phone and labels stay.
+- **Not built**: a wait that outlives a restart of the server, and SMS codes under the filter For a task, which has calls only.
+- **Not verified**: the panel in a browser and with a screen reader, and a real call.
+
 ## 345. Settings as quiet rows (2026-12-25, amends 327, 337, 339)
 
 The owner approved the drawn screens; the details here were decided by the agent and may be revisited.

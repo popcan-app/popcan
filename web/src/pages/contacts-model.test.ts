@@ -12,7 +12,6 @@ import {
   notReady,
   parseLabels,
   phoneLabelKey,
-  primaryPeer,
   readLevel,
   updateApp,
   visibilityInput,
@@ -140,11 +139,6 @@ describe("calls", () => {
     expect(contactForPeer(people, "+15550199")).toBeUndefined()
     expect(contactForPeer(people, "anonymous")).toBeUndefined()
     expect(contactForPeer([], "")).toBeUndefined()
-  })
-  test("the primary peer is the first phone with digits", () => {
-    expect(primaryPeer([{ value: "" }, { value: "+1 555 0100" }])).toBe("+15550100")
-    expect(primaryPeer([{ value: "ext" }])).toBeUndefined()
-    expect(primaryPeer([])).toBeUndefined()
   })
 })
 

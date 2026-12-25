@@ -1,30 +1,8 @@
 import type { CallNotice, CallRecord, CallRoute, ModelRole, SipTrunk, SipTrunkInput } from "../../api/api.gen"
 
-export type CallDirection = "incoming" | "outgoing" | "missed" | "blocked"
-export type CallFilter = "all" | "missed" | "agent" | "blocked"
-export type CallNote = "spam" | "blocked" | "voicemail" | "recording" | "agent"
 export type Transport = SipTrunkInput["transport"] & string
 
-export const callFilters: readonly CallFilter[] = ["all", "missed", "agent", "blocked"]
 export const transports: readonly Transport[] = ["udp", "tcp", "tls"]
-
-export function callDirection(c: Pick<CallRecord, "direction" | "status" | "blockedReason">): CallDirection {
-  if (c.direction === "out") return "outgoing"
-  if (c.status === "blocked" || c.blockedReason) return "blocked"
-  if (c.status === "missed" || c.status === "busy" || c.status === "failed" || c.status === "voicemail") return "missed"
-  return "incoming"
-}
-
-export function callNote(
-  c: Pick<CallRecord, "status" | "blockedReason" | "handledBy" | "media">,
-): CallNote | undefined {
-  if (c.blockedReason === "spam") return "spam"
-  if (c.blockedReason || c.status === "blocked") return "blocked"
-  if (c.media?.kind === "voicemail" || c.status === "voicemail") return "voicemail"
-  if (c.media?.kind === "recording") return "recording"
-  if (c.handledBy === "agent") return "agent"
-  return undefined
-}
 
 const refusals = ["certificate", "encryption", "forbidden", "notfound", "unreachable"] as const
 
@@ -194,17 +172,6 @@ export function addressProblem(v: string): boolean {
   return s !== "" && !hostPattern.test(s)
 }
 
-export function upsertItems<T extends { id: string }>(first: readonly T[], more: readonly T[]): T[] {
-  const seen = new Set<string>()
-  const out: T[] = []
-  for (const x of [...first, ...more]) {
-    if (seen.has(x.id)) continue
-    seen.add(x.id)
-    out.push(x)
-  }
-  return out
-}
-
 export type TextPlace = "unset" | "local" | "away"
 
 export interface TextSwitch {
@@ -230,15 +197,4 @@ export function textSwitch(
     stopped: mode === "local" && place === "away",
     next: place === "local" ? "local" : "any",
   }
-}
-
-export function timeMark(seconds: number): string {
-  const s = Math.max(0, Math.floor(seconds))
-  const tail = `${String(Math.floor(s / 60) % 60).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`
-  return s >= 3600 ? `${Math.floor(s / 3600)}:${tail}` : tail
-}
-
-/** The missed calls that are seen once the history shows them; voicemail is seen when it is heard. */
-export function unseenMissed(calls: readonly Pick<CallRecord, "id" | "unseen" | "media">[]): string[] {
-  return calls.filter((c) => c.unseen && !c.media).map((c) => c.id)
 }

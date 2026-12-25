@@ -57,13 +57,6 @@ export function contactForPeer(items: readonly Pick<ContactItem, "id" | "phones"
   return items.find((c) => c.phones.some((p) => normalizePeer(p.value) === want))?.id
 }
 
-export function primaryPeer(phones: readonly { value: string }[]): string | undefined {
-  for (const p of phones) {
-    const n = normalizePeer(p.value)
-    if (n) return n
-  }
-  return undefined
-}
 export const labelsSetting = "contacts.access.labels"
 export const conflictSetting = "contacts.conflictRule"
 
