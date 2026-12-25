@@ -64,7 +64,7 @@ func (s *Service) regressed(ctx context.Context, row db.Repair, r runs.SkillRun)
 	}
 	item := itemOf(row)
 	item.RegressedAt = s.d.Now().Unix()
-	rep := Report{Repair: item, Skill: row.Skill, Regressed: true, Title: "The repair of " + row.Ref + " broke again"}
+	rep := Report{Repair: item, Skill: row.Skill, Regressed: true, Title: "The repair of " + named(r) + " broke again"}
 	rep.Body = fmt.Sprintf("Run %s failed the same way as before the repair (%s). Revert takes the fix back; nothing is reverted on its own.", r.ID, failedAt(r.Failure))
 	if a, diff, ok := s.d.Skills.FixApplied(ctx, row.Skill, row.FixedTree); ok {
 		rep.Apply = a.ID
@@ -75,6 +75,14 @@ func (s *Service) regressed(ctx context.Context, row db.Repair, r runs.SkillRun)
 		rep.Patch = b.String()
 	}
 	s.d.Reports.Report(ctx, rep)
+}
+
+// named is the function a run called, and whose daily check that was.
+func named(r runs.SkillRun) string {
+	if r.CallerKind != skills.CallerCheck || r.Caller == "" {
+		return r.Ref
+	}
+	return r.Ref + " (" + strings.ToLower(r.Caller[:1]) + r.Caller[1:] + ")"
 }
 
 func failedAt(f *skills.Failure) string {
@@ -109,12 +117,12 @@ func (s *Service) report(ctx context.Context, rep Repair, r runs.SkillRun) {
 	out := Report{Repair: item, Skill: r.Skill}
 	switch rep.Status {
 	case StatusFixed:
-		out.Title = "Repaired " + r.Ref
+		out.Title = "Repaired " + named(r)
 	case StatusFlaky:
-		out.Title = r.Ref + " passed when tried again"
+		out.Title = named(r) + " passed when tried again"
 		out.Body = "Run " + r.ID + " failed (" + failedAt(r.Failure) + "), then went on without a change of its code. No agent was asked."
 	default:
-		out.Title = "Not repaired: " + r.Ref
+		out.Title = "Not repaired: " + named(r)
 	}
 	if v := item.Verdict; v != nil {
 		var b strings.Builder

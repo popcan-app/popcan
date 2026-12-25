@@ -259,7 +259,7 @@ func (s *Service) ask(ctx context.Context, r runs.SkillRun) {
 	if id == "" {
 		return
 	}
-	title := "Repair " + r.Ref + "?"
+	title := "Repair " + named(r) + "?"
 	if err := s.d.Asks.Ask(ctx, r.ID, title, question(r)); err != nil {
 		s.close(ctx, Repair{ID: id, Run: r.ID, Status: StatusDeclined}, "", r)
 	}
