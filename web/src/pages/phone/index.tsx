@@ -1,5 +1,5 @@
 import { Callout, LoadError, PhoneScreens, ScreenList, Skeleton } from "@popcan/ui"
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import {
   deviceGet,
   devicesPrefsGet,
@@ -16,7 +16,7 @@ import { LowSpace } from "../../shell/inbox-bell"
 import { useShellStatus } from "../../shell/status"
 import { askText, errorText } from "../apps-model"
 import { Ask } from "../apps/now"
-import { Page, Title, useReloadOn } from "../apps/parts"
+import { Page, useReloadOn } from "../apps/parts"
 import { chosenScreen, phoneScreens } from "../phone-screens"
 import { phonePath, type PhonePart } from "../phone-view"
 import { AndroidPage } from "./android"
@@ -35,6 +35,14 @@ import { SpacePage } from "./space"
 
 const SAFETY_MS = 30_000
 const WORK_MS = 3_000
+
+function MainColumn({ children }: { children: ReactNode }) {
+  return (
+    <div className="mx-auto grid w-full max-w-225 min-w-0 content-start gap-8 px-5 pt-6 pb-14 max-md:px-4 max-md:pt-5">
+      {children}
+    </div>
+  )
+}
 
 type MainProps = PhoneProps & { display: number | undefined }
 
@@ -55,7 +63,7 @@ function Screens({ display: asked, ...props }: MainProps) {
     <PhoneScreens
       list={
         <section className="grid min-w-0 gap-1.5">
-          <Title>{t("apps.phone.screens.title")}</Title>
+          <h2 className="min-w-0 text-title font-medium [overflow-wrap:anywhere]">{t("apps.phone.screens.title")}</h2>
           {live && gone ? <Callout tone="neutral" role="status" title={t("apps.phone.screens.gone")} /> : null}
           <ScreenList
             {...kitProps.screenList}
@@ -96,7 +104,7 @@ export function Main({ display, ...props }: MainProps) {
   const { state } = props.device
   const server = useShellStatus().data
   return (
-    <Page>
+    <MainColumn>
       <LowSpace status={server} go={navigate} />
       <PhonePower {...props} />
       {state === "running" || state === "starting" ? (
@@ -104,7 +112,7 @@ export function Main({ display, ...props }: MainProps) {
       ) : (
         <PhoneSetup {...props} />
       )}
-    </Page>
+    </MainColumn>
   )
 }
 
@@ -153,14 +161,15 @@ export function PhonePages({
   }
   if (!device.data || !overview) {
     const failed = (device.error && !device.data) || (lost && !overview)
+    const Column = part === "main" ? MainColumn : Page
     return (
-      <Page>
+      <Column>
         {failed ? (
           <LoadError {...kitProps.loadError} onRetry={again} />
         ) : (
           <Skeleton className="h-96 w-full rounded-xl" />
         )}
-      </Page>
+      </Column>
     )
   }
   const props: PhoneProps = {
