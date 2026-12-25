@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -50,7 +49,7 @@ func (p *planned) QueryRowContext(ctx context.Context, q string, args ...any) *s
 // counted has rows of which few are unread: 5 notifications, 3 questions, 4 threads.
 func counted(t testing.TB, rows int) *Store {
 	t.Helper()
-	s, err := Open(t.Context(), filepath.Join(t.TempDir(), "p.db"))
+	s, err := Open(t.Context(), emptyFile(t))
 	if err != nil {
 		t.Fatal(err)
 	}

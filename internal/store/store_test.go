@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -68,9 +69,22 @@ func TestTheOldAnswersAboutAgentsAreDeleted(t *testing.T) {
 	}
 }
 
+func emptyFile(t testing.TB) string {
+	t.Helper()
+	b, err := Empty()
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "p.db")
+	if err := os.WriteFile(path, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
 func TestConcurrentReadThenWriteTransactions(t *testing.T) {
 	ctx := context.Background()
-	s, err := Open(ctx, filepath.Join(t.TempDir(), "p.db"))
+	s, err := Open(ctx, emptyFile(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,5 +163,28 @@ func TestMemoryIsACopyOfAMigratedDatabase(t *testing.T) {
 	}
 	if err := Migrate(ctx, a.DB); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestConnectionsStayOpen(t *testing.T) {
+	ctx := t.Context()
+	s, err := Open(ctx, emptyFile(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	var held []*sql.Conn
+	for range 6 {
+		c, err := s.DB.Conn(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		held = append(held, c)
+	}
+	for _, c := range held {
+		_ = c.Close()
+	}
+	if n := s.DB.Stats().Idle; n != len(held) {
+		t.Fatalf("%d of %d connections stayed open", n, len(held))
 	}
 }

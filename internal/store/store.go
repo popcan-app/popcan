@@ -36,6 +36,8 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: %s", ErrOpen, err.Error())
 	}
+	// A new connection reads the whole schema, so more of them stay open than the two of database/sql.
+	sqldb.SetMaxIdleConns(8)
 	prepare := Migrate
 	if path == ":memory:" {
 		sqldb.SetMaxOpenConns(1)

@@ -38,7 +38,16 @@ func TestMigrationsOfTwoBranchesComeInAnyOrder(t *testing.T) {
 	}
 	want := schemaOf(t, fresh.DB)
 	_ = fresh.Close()
-	for _, first := range [][]int64{nil, {293, 294, 295}, {297, 298, 299}, {298}, {295, 299}, {294, 297}} {
+	_, ordered, _ := migratedTo(t, 299)
+	branches := schemaOf(t, ordered)
+	whole := func(t *testing.T, d *sql.DB) {
+		t.Helper()
+		var n int
+		if err := d.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM rendered_views WHERE tree = '{"title":"O"}' AND signals = '') + (SELECT count(*) FROM skill_approvals WHERE declared = '') + (SELECT count(*) FROM backups WHERE contents = '[]') + (SELECT count(*) FROM tasks WHERE hook = '')`).Scan(&n); err != nil || n != 4 {
+			t.Errorf("%d of 4 rows are whole: %v", n, err)
+		}
+	}
+	for i, first := range [][]int64{nil, {293, 294, 295}, {297, 298, 299}, {298}, {295, 299}, {294, 297}} {
 		t.Run(fmt.Sprint(first), func(t *testing.T) {
 			path, raw, p := migratedTo(t, 292, goose.WithAllowOutofOrder(true))
 			for _, q := range []string{
@@ -56,7 +65,18 @@ func TestMigrationsOfTwoBranchesComeInAnyOrder(t *testing.T) {
 					t.Fatalf("%v: %v", first, err)
 				}
 			}
+			if _, err := p.UpTo(ctx, 299); err != nil {
+				t.Fatalf("%v: %v", first, err)
+			}
+			if got := schemaOf(t, raw); len(got) < 50 || !maps.Equal(got, branches) {
+				t.Errorf("%v gives another schema", first)
+			}
+			whole(t, raw)
 			_ = raw.Close()
+			// From the same schema and rows the later migrations do the same, so one order goes through all of them.
+			if i != 1 {
+				return
+			}
 			for range 2 {
 				s, err := Open(ctx, path)
 				if err != nil {
@@ -66,10 +86,7 @@ func TestMigrationsOfTwoBranchesComeInAnyOrder(t *testing.T) {
 				if len(got) < 50 || !maps.Equal(got, want) {
 					t.Errorf("%v gives another schema", first)
 				}
-				var n int
-				if err := s.DB.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM rendered_views WHERE tree = '{"title":"O"}' AND signals = '') + (SELECT count(*) FROM skill_approvals WHERE declared = '') + (SELECT count(*) FROM backups WHERE contents = '[]') + (SELECT count(*) FROM tasks WHERE hook = '')`).Scan(&n); err != nil || n != 4 {
-					t.Errorf("%v: %d of 4 rows are whole: %v", first, n, err)
-				}
+				whole(t, s.DB)
 				_ = s.Close()
 			}
 		})
