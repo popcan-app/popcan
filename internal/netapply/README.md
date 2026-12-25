@@ -94,7 +94,8 @@ app stands alone (at most `MaxSplits` halvings, then the rest of the batch count
 A refused app that the plan routes must not stay direct: the default becomes `popcan` and stays so, and when the phone
 holds a `direct` choice of that app, the choices are cleared under that default and sent again. The sidecar then decides for
 the app by its uid, and an app whose uid it does not know is blocked while the plan names apps. The remaining steps run,
-the apply fails with `net.apps.set:partial`, `Status.Held` names the refused apps, and it is retried.
+the apply fails with `net.apps.set:partial`, `Status.Held` names the refused apps, and it is retried. After a restart of
+the server the error is there at once, and the names with the first apply, which runs as soon as the phone answers.
 
 ## Stored choices
 
