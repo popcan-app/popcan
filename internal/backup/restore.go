@@ -165,7 +165,7 @@ func (s *Service) run(ctx context.Context, p plan, devs Devices, report func(n, 
 	if r, err = newOpener(r, p.priv); err != nil {
 		return BackupRestore{}, err
 	}
-	before, skipped := s.copyFirst(ctx)
+	before, skipped := s.copyFirst(ctx, p.it.Size)
 	s.mu.Lock()
 	if s.progress != nil {
 		s.progress.Step = "restore"
@@ -182,9 +182,10 @@ func (s *Service) run(ctx context.Context, p plan, devs Devices, report func(n, 
 	return res, nil
 }
 
-// copyFirst backs up what is here now. A restore goes on without it and says why.
-func (s *Service) copyFirst(ctx context.Context) (id, skipped string) {
-	if free, need := s.room(ctx); need > 0 && free < need {
+// copyFirst backs up what is here now, when the disk has room for that and the restore. A restore goes on without it and
+// says why.
+func (s *Service) copyFirst(ctx context.Context, restore int64) (id, skipped string) {
+	if free, need := s.room(ctx); need > 0 && free < need+restore {
 		return "", CodeNoRoom
 	}
 	j, err := s.open(ctx, triggerRestore)

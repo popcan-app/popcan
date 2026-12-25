@@ -13,6 +13,7 @@ import (
 	"github.com/popcan-app/popcan/internal/backup"
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/reach"
 	"github.com/popcan-app/popcan/internal/store"
 )
@@ -137,5 +138,18 @@ func TestCopiesOfThePhoneAreOneList(t *testing.T) {
 	l, err := e.a.Surfaces.Backups.List(t.Context(), backup.OfPhone, "", 10)
 	if err != nil || len(l.Items) != 1 || l.Items[0].Devices[0].Name != "Before the trip" {
 		t.Fatalf("%+v %v", l.Items, err)
+	}
+}
+
+func TestACopyThatIsBeingMadeIsNotListedYet(t *testing.T) {
+	t.Parallel()
+	f := &snapFleet{dev: &fleet.Device{ID: fleet.PhoneID, Work: &fleet.PhoneWork{Kind: fleet.WorkCopy}}, list: []devices.Snapshot{{ID: "s-1", Name: "Before the trip"}}}
+	s := snapshots{m: f}
+	if l, err := s.Copies(t.Context()); err != nil || len(l) != 0 {
+		t.Fatalf("%+v %v", l, err)
+	}
+	f.dev.Work = nil
+	if l, err := s.Copies(t.Context()); err != nil || len(l) != 1 {
+		t.Fatalf("%+v %v", l, err)
 	}
 }

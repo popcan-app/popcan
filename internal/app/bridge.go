@@ -441,7 +441,11 @@ func (s snapshots) Taken(ctx context.Context, backupID string) ([]string, error)
 	return refs, nil
 }
 
+// Copies answers nothing while a copy is made: the engine lists it before it is whole.
 func (s snapshots) Copies(ctx context.Context) ([]backup.PhoneCopy, error) {
+	if d, err := s.m.Get(ctx); err == nil && d.Work != nil {
+		return nil, nil
+	}
 	list, err := s.m.Snapshots(ctx)
 	if err != nil {
 		return nil, err

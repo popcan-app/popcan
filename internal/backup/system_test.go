@@ -70,6 +70,10 @@ func TestAFullDiskHasItsOwnCode(t *testing.T) {
 	if err != nil || r.Copy != "" || r.CopySkipped != CodeNoRoom || !r.NeedsRestart {
 		t.Fatalf("%+v %v", r, err)
 	}
+	free = svc.Status(t.Context(), "off", Keep{1, 1}).Needed + full.Size - 1
+	if r, err = svc.Restore(t.Context(), full.ID, RestoreRequest{}); err != nil || r.CopySkipped != CodeNoRoom {
+		t.Fatalf("the copy takes the room of the restore: %+v %v", r, err)
+	}
 	devs := &FakeDevices{Err: fleet.ErrNoSpace}
 	svc.SetDevices(devs)
 	if _, err := svc.CreatePhone(t.Context(), "image"); err == nil || told[len(told)-1] != CodeNoRoom {
