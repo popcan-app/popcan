@@ -37,4 +37,17 @@ SELECT calendar, source, device, CAST(MAX(device_name) AS TEXT) AS device_name, 
 SELECT * FROM calendar_events WHERE source = 'device' AND device = ? ORDER BY id;
 
 -- name: EventSetDeviceRef :exec
-UPDATE calendar_events SET device_name = ?, local_id = ? WHERE id = ?;
+UPDATE calendar_events SET local_id = ?, phone_calendar = ? WHERE id = ?;
+
+-- name: EventsDropPhoneCalendar :exec
+DELETE FROM calendar_events WHERE source = 'device' AND phone_calendar = ?;
+
+-- name: PhoneCalendars :many
+SELECT * FROM phone_calendars ORDER BY account, name, key;
+
+-- name: PhoneCalendarPut :exec
+INSERT INTO phone_calendars (key, name, account, gap, left_out) VALUES (?, ?, ?, ?, ?)
+ON CONFLICT (key) DO UPDATE SET name = excluded.name, account = excluded.account, gap = excluded.gap, left_out = excluded.left_out;
+
+-- name: PhoneCalendarDelete :exec
+DELETE FROM phone_calendars WHERE key = ?;

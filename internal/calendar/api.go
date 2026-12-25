@@ -32,6 +32,8 @@ func apiErr(err error) error {
 		return huma.Error422UnprocessableEntity("the event is not on the phone")
 	case errors.Is(err, ErrAsleep):
 		return huma.Error409Conflict("the phone is not running")
+	case errors.Is(err, ErrOldPhone):
+		return huma.Error409Conflict("the phone needs an update before Popcan can read its calendars")
 	case errors.Is(err, ErrNoApp):
 		return huma.Error501NotImplemented("the phone has no calendar app")
 	case errors.Is(err, ErrOpenFailed):
@@ -79,8 +81,39 @@ func Register(s *api.Server, svc *Service) {
 					Sources       []CalendarSource `json:"sources"`
 				}
 			}{}
-			o.Body.SyncAvailable, o.Body.Sources = svc.sync != nil, src
+			o.Body.SyncAvailable, o.Body.Sources = svc.phone() != nil, src
 			return o, nil
+		})
+	owned := func(id, method, path, summary string) huma.Operation {
+		return huma.Operation{OperationID: id, Method: method, Path: path, Summary: summary, Tags: []string{tag}}
+	}
+	api.Register(s, owned("calendar-phone", http.MethodGet, "/api/v1/calendar-phone", "The calendars of every account on the phone, which are left out, and why bookings offer no times"),
+		func(ctx context.Context, _ *struct{}) (*struct{ Body PhoneCalendars }, error) {
+			if err := api.OwnerOnly(ctx); err != nil {
+				return nil, err
+			}
+			v, err := svc.PhoneCalendars(ctx)
+			if err != nil {
+				return nil, apiErr(err)
+			}
+			return &struct{ Body PhoneCalendars }{Body: v}, nil
+		})
+	api.Register(s, owned("calendar-phone-set", http.MethodPut, "/api/v1/calendar-phone/{key}", "Leave a calendar of the phone out, or take it in again"),
+		func(ctx context.Context, in *struct {
+			Key  string `path:"key" pattern:"^[0-9a-f]{32}$"`
+			Body struct {
+				LeftOut bool `json:"leftOut"`
+			}
+		},
+		) (*struct{ Body PhoneCalendars }, error) {
+			if err := api.OwnerOnly(ctx); err != nil {
+				return nil, err
+			}
+			v, err := svc.LeaveOut(ctx, in.Key, in.Body.LeftOut)
+			if err != nil {
+				return nil, apiErr(err)
+			}
+			return &struct{ Body PhoneCalendars }{Body: v}, nil
 		})
 	api.Register(s, op("calendar-get", http.MethodGet, "/api/v1/calendar/{id}", "Get an event", "calendar.read"),
 		func(ctx context.Context, in *idIn) (*struct{ Body CalendarEventItem }, error) {

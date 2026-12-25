@@ -2,8 +2,12 @@ package devicesync
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -15,11 +19,8 @@ import (
 )
 
 const (
-	FeatureCalendar = "calendar"
-	Batch           = deviceapi.MaxCalendarBatch
-	maxRounds       = calendar.MaxEvents/Batch + 2
-	fallbackName    = "Phone"
-	DeviceWait      = 2 * time.Minute
+	Batch      = deviceapi.MaxCalendarBatch
+	DeviceWait = 2 * time.Minute
 )
 
 type Fleet interface {
@@ -34,20 +35,8 @@ type Engine struct {
 
 func New(fl Fleet) *Engine { return &Engine{fl: fl, wait: DeviceWait} }
 
-func eligible(d fleet.Device) bool {
-	return d.Connected && d.State == devices.Running && slices.Contains(d.Features, FeatureCalendar)
-}
-
-func (e *Engine) Pull(ctx context.Context) ([]calendar.DeviceCalendar, error) {
-	cals, err := e.Read(ctx)
-	if errors.Is(err, calendar.ErrAsleep) || errors.Is(err, calendar.ErrUnavailable) {
-		return nil, nil
-	}
-	return cals, err
-}
-
-// Read is Pull for a caller that must know: a phone whose calendar could not be read is an error. A phone without a calendar has nothing to read.
-func (e *Engine) Read(ctx context.Context) ([]calendar.DeviceCalendar, error) {
+// Read reads every calendar on the phone except the events of those left out.
+func (e *Engine) Read(ctx context.Context, leftOut map[string]bool) ([]calendar.DeviceCalendar, error) {
 	d, err := e.fl.Get(ctx)
 	if err != nil {
 		return nil, err
@@ -55,111 +44,105 @@ func (e *Engine) Read(ctx context.Context) ([]calendar.DeviceCalendar, error) {
 	if !d.Connected || d.State != devices.Running {
 		return nil, calendar.ErrAsleep
 	}
-	if !eligible(d) {
-		return nil, nil
+	if !slices.Contains(d.Features, deviceapi.FeatureCalendarAccounts) {
+		return nil, calendar.ErrOldPhone
 	}
 	var cals []calendar.DeviceCalendar
 	dctx, cancel := context.WithTimeout(ctx, e.wait)
+	defer cancel()
 	err = e.fl.Do(dctx, func(c *deviceapi.Client) error {
 		var err error
-		cals, err = pullDevice(dctx, c)
+		cals, err = pull(dctx, c, leftOut)
 		return err
 	})
-	cancel()
-	if err != nil {
+	switch {
+	case errors.Is(err, calendar.ErrFull):
+		return nil, calendar.ErrFull
+	case err != nil:
 		return nil, calendar.ErrUnavailable
 	}
 	return cals, nil
 }
 
-func pullDevice(ctx context.Context, c *deviceapi.Client) ([]calendar.DeviceCalendar, error) {
-	infos, err := c.CalendarCalendars(ctx)
+func pull(ctx context.Context, c *deviceapi.Client, leftOut map[string]bool) ([]calendar.DeviceCalendar, error) {
+	all, err := c.CalendarAccounts(ctx)
 	if err != nil {
 		return nil, err
 	}
-	names := map[deviceapi.Ref]string{}
-	byName := map[string]*calendar.DeviceCalendar{}
-	add := func(name string) *calendar.DeviceCalendar {
-		if dc, ok := byName[name]; ok {
-			return dc
-		}
-		dc := &calendar.DeviceCalendar{Name: name}
-		byName[name] = dc
-		return dc
+	if all.Truncated {
+		return nil, calendar.ErrFull
 	}
-	for _, in := range infos {
-		name := strings.TrimSpace(in.Name)
-		if name == "" {
-			name = fallbackName
-		}
-		names[in.LocalID] = name
-		add(name)
-	}
+	out := make([]calendar.DeviceCalendar, 0, len(all.Calendars))
 	total := 0
-	for round := 0; round < maxRounds && total < calendar.MaxEvents; round++ {
-		page, err := c.CalendarList(ctx, total, Batch)
-		if err != nil {
+	for _, a := range all.Calendars {
+		dc := calendar.DeviceCalendar{Key: keyOf(a), Name: a.Name, Account: a.Account}
+		if leftOut[dc.Key] {
+			dc.LeftOut = true
+			out = append(out, dc)
+			continue
+		}
+		dc.Events, err = events(ctx, c, a.LocalID, calendar.MaxEvents-total)
+		switch {
+		case err == nil:
+			if !a.Synced {
+				dc.Gap = calendar.GapOff
+			}
+		case deviceapi.Code(err) == "not_found":
+			continue
+		case errors.Is(err, deviceapi.ErrProtocol) || deviceapi.Code(err) != "" && ctx.Err() == nil:
+			dc.Gap = calendar.GapUnread
+		default:
 			return nil, err
 		}
-		for _, le := range page.Events {
-			ev, ok := convert(le)
-			if !ok {
-				continue
-			}
-			name, ok := names[le.Event.LocalCalendarID]
-			if !ok {
-				name = fallbackName
-			}
-			dc := add(name)
-			dc.Events = append(dc.Events, ev)
-		}
-		total += len(page.Events)
-		if len(page.Events) == 0 || total >= page.Total {
-			break
-		}
-	}
-	if len(byName) == 0 {
-		add(fallbackName)
-	}
-	order := make([]string, 0, len(byName))
-	for n := range byName {
-		order = append(order, n)
-	}
-	slices.Sort(order)
-	out := make([]calendar.DeviceCalendar, 0, len(order))
-	for _, n := range order {
-		out = append(out, *byName[n])
+		total += len(dc.Events)
+		out = append(out, dc)
 	}
 	return out, nil
 }
 
-func convert(le deviceapi.ListedCalendarEvent) (calendar.DeviceEvent, bool) {
-	e := le.Event
-	if e == nil || e.Status == "cancelled" || !deviceapi.NumericRef(le.LocalID) {
-		return calendar.DeviceEvent{}, false
-	}
-	start := time.UnixMilli(e.Start).UTC()
-	end := start
-	switch {
-	case e.End > 0:
-		end = time.UnixMilli(e.End).UTC()
-	case e.Duration != "":
-		if d, ok := ical.ParseDuration(e.Duration); ok {
-			end = start.Add(d)
+// keyOf names a calendar for as long as it is the same one: Android may give the id of a deleted calendar to a new one.
+func keyOf(a deviceapi.AccountCalendar) string {
+	b, _ := json.Marshal([]string{strconv.FormatInt(a.LocalID, 10), a.AccountType, a.Account, a.Name})
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:16])
+}
+
+func events(ctx context.Context, c *deviceapi.Client, cal int64, room int) ([]calendar.DeviceEvent, error) {
+	var out []calendar.DeviceEvent
+	after, read := int64(0), 0
+	for {
+		page, err := c.CalendarEvents(ctx, cal, after, Batch)
+		if err != nil {
+			return nil, err
+		}
+		if read += len(page.Events); read > room {
+			return nil, calendar.ErrFull
+		}
+		for _, l := range page.Events {
+			after = l.LocalID
+			if l.Event.Status != "cancelled" {
+				out = append(out, convert(l))
+			}
+		}
+		if !page.More {
+			return out, nil
 		}
 	}
+}
+
+func convert(l deviceapi.ListedCalendarEvent) calendar.DeviceEvent {
+	e, id := l.Event, strconv.FormatInt(l.LocalID, 10)
+	start := time.UnixMilli(e.Start).UTC()
+	end, known := start, e.AllDay && e.Duration == ""
+	if e.End != 0 {
+		end, known = time.UnixMilli(e.End).UTC(), true
+	} else if d, ok := ical.ParseDuration(e.Duration); ok {
+		end, known = start.Add(d), true
+	}
 	return calendar.DeviceEvent{
-		UID:      "l:" + string(le.LocalID),
-		Title:    e.Title,
-		Location: e.Location,
-		Note:     e.Description,
-		Start:    start,
-		End:      end,
-		AllDay:   e.AllDay,
-		RRule:    strings.ToUpper(e.RRule),
-		Zone:     e.Timezone,
-		LocalID:  string(le.LocalID),
-	}, true
+		UID: "l:" + id, Title: e.Title, Location: e.Location, Note: e.Description, Start: start, End: end, AllDay: e.AllDay,
+		RRule: strings.ToUpper(e.RRule), Zone: e.Timezone, LocalID: id, Dates: e.RDate, NoEnd: !known,
+	}
 }
 
 func (e *Engine) Open(ctx context.Context, localID string) error {

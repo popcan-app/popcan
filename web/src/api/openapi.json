@@ -2951,6 +2951,18 @@
         ],
         "type": "object"
       },
+      "Calendar-phone-setRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "leftOut": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "leftOut"
+        ],
+        "type": "object"
+      },
       "Calendar-sourcesResponse": {
         "additionalProperties": false,
         "properties": {
@@ -15622,6 +15634,68 @@
         "required": [
           "current",
           "next"
+        ],
+        "type": "object"
+      },
+      "PhoneCalendar": {
+        "additionalProperties": false,
+        "properties": {
+          "account": {
+            "type": "string"
+          },
+          "gap": {
+            "description": "Why its times are not known in full",
+            "enum": [
+              "unread",
+              "off",
+              "events"
+            ],
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "leftOut": {
+            "description": "Popcan keeps none of its events, and bookings do not look at it",
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "leftOut"
+        ],
+        "type": "object"
+      },
+      "PhoneCalendars": {
+        "additionalProperties": false,
+        "properties": {
+          "calendars": {
+            "items": {
+              "$ref": "#/components/schemas/PhoneCalendar"
+            },
+            "type": "array"
+          },
+          "gap": {
+            "description": "Why bookings offer no times",
+            "enum": [
+              "update",
+              "unread",
+              "full",
+              "calendars"
+            ],
+            "type": "string"
+          },
+          "readAt": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "calendars"
         ],
         "type": "object"
       },
@@ -29831,6 +29905,89 @@
           }
         ],
         "summary": "Import an iCalendar file",
+        "tags": [
+          "Calendar"
+        ]
+      }
+    },
+    "/api/v1/calendar-phone": {
+      "get": {
+        "operationId": "calendar-phone",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneCalendars"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The calendars of every account on the phone, which are left out, and why bookings offer no times",
+        "tags": [
+          "Calendar"
+        ]
+      }
+    },
+    "/api/v1/calendar-phone/{key}": {
+      "put": {
+        "operationId": "calendar-phone-set",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Calendar-phone-setRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneCalendars"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Leave a calendar of the phone out, or take it in again",
         "tags": [
           "Calendar"
         ]

@@ -36,19 +36,22 @@ type env struct {
 	full   bool
 	events []calendar.DeviceEvent
 	away   bool
+	old    bool
+	gap    string
 	// gather runs right before a time is claimed.
 	gather func()
 }
 
-func (e *env) Pull(ctx context.Context) ([]calendar.DeviceCalendar, error) { return e.Read(ctx) }
-
-func (e *env) Read(context.Context) ([]calendar.DeviceCalendar, error) {
+func (e *env) Read(context.Context, map[string]bool) ([]calendar.DeviceCalendar, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if e.old {
+		return nil, calendar.ErrOldPhone
+	}
 	if e.away {
 		return nil, calendar.ErrAsleep
 	}
-	return []calendar.DeviceCalendar{{Name: "Phone", Events: append([]calendar.DeviceEvent{}, e.events...)}}, nil
+	return []calendar.DeviceCalendar{{Key: "phone", Name: "Phone", Gap: e.gap, Events: append([]calendar.DeviceEvent{}, e.events...)}}, nil
 }
 
 func (e *env) Ask(_ context.Context, r bookings.Request) (string, error) {
@@ -94,11 +97,20 @@ func newEnv(t *testing.T) *env {
 			return "Book a call"
 		}, Origin: func(context.Context) string { return origin },
 	})
+	e.tick()
 	return e
 }
 
 func open(confirm bool) bookings.Options {
 	return bookings.Options{Zone: "Europe/Berlin", Days: []string{"mon"}, From: "14:00", To: "18:00", Minutes: 60, AheadDays: 1, Confirm: &confirm}
+}
+
+// tick is what the server does every few minutes.
+func (e *env) tick() {
+	e.t.Helper()
+	if _, err := e.cal.SyncNow(e.t.Context()); err != nil && !errors.Is(err, calendar.ErrOldPhone) {
+		e.t.Fatal(err)
+	}
 }
 
 func (e *env) free(o bookings.Options) []int64 {
@@ -278,8 +290,8 @@ func TestACalendarThatCannotBeReadInFullConfirmsNothing(t *testing.T) {
 func TestWithoutThePhoneTheOwnerDecides(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	e.away = true
 	o := open(false)
+	e.away = true
 	if r := e.book(o, e.free(o)[0]); r.Status != bookings.Requested || len(e.asked) != 1 {
 		t.Fatalf("%+v", r)
 	}
@@ -343,6 +355,7 @@ func TestStrangersCannotFillTheInbox(t *testing.T) {
 		t.Error("booking and cancelling goes on without an end")
 	}
 	e.now = e.now.Add(25 * time.Hour)
+	e.tick()
 	if len(e.free(o)) == 0 {
 		t.Error("the next day is closed too")
 	}
@@ -362,6 +375,7 @@ func TestAnUnansweredRequestGivesItsTimeBack(t *testing.T) {
 	last := free[len(free)-1]
 	r := e.book(o, last)
 	e.now = e.now.Add(bookings.MaxWait + time.Minute)
+	e.tick()
 	if got := e.free(o); got[len(got)-1] != last {
 		t.Error("the time stays taken")
 	}
@@ -446,5 +460,68 @@ func TestTheLinkFollowsWhatTheOwnerDoes(t *testing.T) {
 	e.now = time.Unix(free[0]+3600, 0)
 	if code, _ := e.do(http.MethodGet, r.Link, "", ""); code != 404 {
 		t.Error("the link outlives its booking")
+	}
+}
+
+func TestTimesThatCannotBeKnownAreNotOffered(t *testing.T) {
+	t.Parallel()
+	for name, x := range map[string]struct {
+		breaks func(*env)
+		says   string
+	}{
+		"an old phone":                 {func(e *env) { e.old = true }, "needs an update"},
+		"a calendar not in full":       {func(e *env) { e.gap = calendar.GapOff }, "Calendar shows which one"},
+		"a phone that does not answer": {func(e *env) { e.away = true; e.now = e.now.Add(2 * time.Hour) }, "cannot be read"},
+	} {
+		e := newEnv(t)
+		o := open(false)
+		at := e.free(o)[0]
+		x.breaks(e)
+		e.tick()
+		for range 3 {
+			if free := e.free(o); len(free) != 0 {
+				t.Errorf("%s: %d free times", name, len(free))
+			}
+		}
+		if r := e.book(o, at); r.Status != bookings.Taken || r.Link != "" {
+			t.Errorf("%s: %+v", name, r)
+		}
+		if len(e.told) != 1 || !strings.HasPrefix(e.told[0], "No times can be booked: ") || !strings.Contains(e.told[0], x.says) {
+			t.Errorf("%s: %q", name, e.told)
+		}
+		e.now = e.now.Add(25 * time.Hour)
+		e.tick()
+		e.free(o)
+		if len(e.told) != 2 {
+			t.Errorf("%s: the owner hears it once and never again", name)
+		}
+	}
+}
+
+func TestAPhoneThatIsAwayForAMomentChangesNothing(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	o := open(true)
+	free := len(e.free(o))
+	e.away = true
+	e.now = e.now.Add(10 * time.Minute)
+	e.tick()
+	if got := len(e.free(o)); got != free || len(e.told) != 0 {
+		t.Errorf("%d of %d times, told %v", got, free, e.told)
+	}
+	e.now = e.now.Add(10 * time.Minute)
+	if got := len(e.free(o)); got != 0 || len(e.told) != 0 {
+		t.Errorf("%d times from an old copy, told %v", got, e.told)
+	}
+}
+
+func TestTheOwnersYesStandsWhenACalendarCannotBeRead(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	o := open(true)
+	e.book(o, e.free(o)[0])
+	e.gap = calendar.GapUnread
+	if err := e.svc.Answer(t.Context(), e.asked[0].ID, true); err != nil || len(e.titles()) != 1 || len(e.told) != 1 || !strings.Contains(e.told[0], "could not be read in full") {
+		t.Fatalf("%v %v", err, e.told)
 	}
 }

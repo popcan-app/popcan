@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/calendar"
@@ -46,6 +47,7 @@ const (
 	maxName   = 80
 	maxNote   = 500
 	keep      = 30 * 24 * time.Hour
+	quiet     = time.Hour
 	shortRead = 8 * time.Second
 	longRead  = 20 * time.Second
 	theirs    = "Bookings"
@@ -92,13 +94,18 @@ type Deps struct {
 	Now    func() time.Time
 }
 
-type Service struct{ d Deps }
+type Service struct {
+	d Deps
+
+	mu   sync.Mutex
+	told map[string]time.Time
+}
 
 func New(d Deps) *Service {
 	if d.Now == nil {
 		d.Now = time.Now
 	}
-	return &Service{d: d}
+	return &Service{d: d, told: map[string]time.Time{}}
 }
 
 func hashOf(key string) string {
@@ -120,10 +127,19 @@ func (s *Service) Events(ctx context.Context, from, to int64) (calendar.Calendar
 
 type state struct {
 	free []int64
-	full bool
+	// gap is why the phone's calendars are not known in full. Then nothing is free.
+	gap   string
+	known time.Time
 }
 
 func (s *Service) look(ctx context.Context, q *db.Queries, owner string, p plan, now time.Time) (state, error) {
+	gap, known, err := s.d.Calendar.Gap(ctx, q)
+	if err != nil {
+		return state{}, err
+	}
+	if gap != "" {
+		return state{free: []int64{}, gap: gap, known: known}, nil
+	}
 	from, to := p.span(now)
 	busy, err := s.d.Calendar.BusyIn(ctx, q, from, to)
 	if err != nil {
@@ -150,7 +166,7 @@ func (s *Service) look(ctx context.Context, q *db.Queries, owner string, p plan,
 		}
 	}
 	if own >= MaxWaiting || len(waiting) >= MaxWaitingAll || made >= MaxMade {
-		return state{full: true, free: []int64{}}, nil
+		return state{free: []int64{}}, nil
 	}
 	return state{free: p.free(now, busy, mine)}, nil
 }
@@ -162,11 +178,42 @@ func (s *Service) Free(ctx context.Context, owner string, o Options) ([]int64, e
 		return nil, err
 	}
 	st, err := s.look(ctx, s.d.Q, owner, p, s.d.Now())
+	if err == nil {
+		s.explain(ctx, owner, st)
+	}
 	return st.free, err
 }
 
+var gaps = map[string]string{
+	calendar.GapUpdate:    "the phone needs an update before Popcan can read all its calendars",
+	calendar.GapUnread:    "the phone's calendars cannot be read",
+	calendar.GapFull:      "the phone holds more calendars or events than Popcan can read",
+	calendar.GapCalendars: "a calendar on the phone cannot be read in full. Calendar shows which one, and there you can leave it out",
+}
+
+// explain tells the owner once a day why visitors see no free times. A phone that was away for less than quiet needs no words.
+func (s *Service) explain(ctx context.Context, owner string, st state) {
+	now := s.d.Now()
+	if st.gap == "" || st.gap == calendar.GapUnread && now.Sub(st.known) < quiet {
+		return
+	}
+	s.mu.Lock()
+	key := owner + " " + st.gap
+	last, before := s.told[key]
+	again := before && now.Sub(last) < 24*time.Hour
+	if !again {
+		s.told[key] = now
+	}
+	s.mu.Unlock()
+	if again {
+		return
+	}
+	ctx = context.WithoutCancel(ctx)
+	s.d.Desk.Tell(ctx, Request{Owner: owner, Title: textcap.Line(s.d.Title(ctx, owner), 200)}, "No times can be booked: "+gaps[st.gap])
+}
+
 // Book claims a time in one transaction: whoever comes second gets Taken. Unless the options say confirm: false, the claim
-// waits for the owner; it also does when the phone's calendar cannot be read right now.
+// waits for the owner; it also does when the phone's calendars cannot be read right now.
 func (s *Service) Book(ctx context.Context, owner string, o Options, in Input) (Result, error) {
 	p, err := o.plan(s.d.Calendar.Zone)
 	if err != nil {
@@ -196,9 +243,10 @@ func (s *Service) Book(ctx context.Context, owner string, o Options, in Input) (
 		row.Title = "Booking"
 	}
 	taken := false
+	var st state
 	err = s.d.Store.Tx(ctx, func(q *db.Queries) error {
-		st, err := s.look(ctx, q, owner, p, now)
-		if err != nil {
+		var err error
+		if st, err = s.look(ctx, q, owner, p, now); err != nil {
 			return err
 		}
 		if _, ok := slices.BinarySearch(st.free, in.Start); !ok {
@@ -221,6 +269,7 @@ func (s *Service) Book(ctx context.Context, owner string, o Options, in Input) (
 		return Result{}, err
 	}
 	if taken {
+		s.explain(ctx, owner, st)
 		return Result{Status: Taken}, nil
 	}
 	// The claim stands from here on, whether or not the visitor still waits.
@@ -327,7 +376,7 @@ func (s *Service) Answer(ctx context.Context, id string, yes bool) error {
 	case why != "":
 		s.d.Desk.Tell(ctx, req, why+req.When)
 	case stale:
-		s.d.Desk.Tell(ctx, req, "Booked, but the phone's calendar could not be read just now: "+req.When)
+		s.d.Desk.Tell(ctx, req, "Booked, but the phone's calendars could not be read in full just now: "+req.When)
 	}
 	return nil
 }

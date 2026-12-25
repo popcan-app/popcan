@@ -3191,6 +3191,22 @@ Decided by the agent on the maintainer's approved plan; the maintainer may revis
 - **`fromVisitors` marks what strangers wrote** in REST answers: rows and queries of a page's database, notices of a page and runs that visitors started. The download of such a database has the header `X-From-Visitors`. The text itself is not changed, because the panel shows it to the owner.
 - **Not verified**: a real SIP server, a real Cloudflare account, a power cut, and the panel's new dialogs in a browser.
 
+## 305. Bookings know the calendars of every account on the phone (2026-12-25, amends 301)
+
+Decided by the agent on the maintainer's approved plan; the maintainer may revisit. Needs a phone with the feature `calendarAccounts` (device DECISIONS 134).
+
+- **All calendars are copied**, whichever account or app they belong to, hidden ones too. The old way that listed only Popcan's own account is gone from the server.
+- **No free times while something is unknown.** That is a phone without the feature, one that was not read in the last 15 minutes or since the server started, one with too many calendars or events, and a calendar that failed, is not synced to the phone, or has an event whose times Popcan cannot tell. Visitors see an empty list and no reason. Rejected: offering times from what is known and asking the owner to confirm each, because an owner who trusts the list would not look again.
+- **15 minutes** because the phone is read every five and restarts for updates; a time is still checked against a new copy before it is confirmed.
+- **The owner's own yes still counts** when the calendars cannot be read just then, with a notice, as in 301.
+- **The owner is told** on the page's card, in Calendar and in the Inbox: once a day for each page and reason, about a phone that does not answer only after an hour.
+- **Leaving a calendar out means Popcan does not have it.** Its events are deleted here and never asked for, so agents do not see them either. Rejected: a copy that only bookings ignore, because one word would then mean two things. The choice holds for the same id, account and name, since Android gives the id of a deleted calendar to a new one, and a renamed calendar counts again until it is left out again.
+- **Only the owner's session** sees the list, which names accounts, and changes it. An agent that could leave a calendar out could open the owner's times to strangers.
+- **When the phone was last read is kept in memory**, so a read without changes writes nothing. After a restart of the server nothing is free until the phone was read, which is tried at once and then every 30 seconds.
+- **An event Popcan cannot place closes bookings** until it is over or its calendar is left out. In 301 its first time counted and the rest looked free.
+- **Left out for now**: calendars inside clone profiles, which can be read only while the profile runs; events marked as free on the phone, which still count as busy; single occurrences that were moved or cancelled, whose old time stays taken.
+- **Not verified**: a real phone, and the panel in a browser.
+
 ## 306. The owner's answers hold everywhere: open connections, notifications, slots and pages (2026-12-25, amends 283, 300, 302, 303 and 304)
 
 Decided by the agent on the maintainer's approved plan; the maintainer may revisit.

@@ -295,6 +295,11 @@ func TestITDeviceScreens(t *testing.T) {
 		}
 		var sync calendar.CalendarSyncResult
 		s.ok(t, http.MethodPost, "/api/v1/calendar-sync", "", &sync)
+		var phone calendar.PhoneCalendars
+		s.ok(t, http.MethodGet, "/api/v1/calendar-phone", "", &phone)
+		if phone.Gap != "" || !slices.ContainsFunc(phone.Calendars, func(c calendar.PhoneCalendar) bool { return c.Name == "IT" && c.Gap == "" }) {
+			t.Fatalf("%+v", phone)
+		}
 		var rg calendar.CalendarRange
 		q := url.Values{"from": {strconv.FormatInt(start.Add(-time.Hour).Unix(), 10)}, "to": {strconv.FormatInt(start.Add(2*time.Hour).Unix(), 10)}}
 		s.ok(t, http.MethodGet, "/api/v1/calendar?"+q.Encode(), "", &rg)

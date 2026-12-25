@@ -51,39 +51,3 @@ func (s *Service) AddBooked(ctx context.Context, q *db.Queries, booking string, 
 	}
 	return s.insert(ctx, q, in, bookedUID+booking, "local", "")
 }
-
-// enter lets one read of the phone in at a time, so that an older one never overwrites what a newer one found.
-func (s *Service) enter(ctx context.Context) (leave func(), err error) {
-	select {
-	case s.reading <- struct{}{}:
-		return func() { <-s.reading }, nil
-	case <-ctx.Done():
-		return nil, ErrUnavailable
-	}
-}
-
-// Refresh reads the phone's calendar now. Callers that come together share a read that began after each of them came.
-func (s *Service) Refresh(ctx context.Context) error {
-	r, ok := s.sync.(Reader)
-	if !ok {
-		return nil
-	}
-	came := s.reads.Load()
-	leave, err := s.enter(ctx)
-	if err != nil {
-		return err
-	}
-	defer leave()
-	if s.reads.Load() >= came+2 {
-		return nil
-	}
-	cals, err := r.Read(ctx)
-	if err != nil {
-		return ErrUnavailable
-	}
-	if _, err := s.mirror(ctx, cals); err != nil {
-		return err
-	}
-	s.reads.Add(1)
-	return nil
-}

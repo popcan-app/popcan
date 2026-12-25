@@ -57,6 +57,7 @@ var kept = map[string]string{
 	"notification_seen.hash":         "a hash of content, to notice a change",
 	"notification_seen.key":          "a name to look a row up by",
 	"page_taps.key":                  "a name to look a row up by",
+	"phone_calendars.key":            "a name to look a row up by",
 	"schedule_seed.seed":             "spreads the minutes of schedules",
 	"settings.key":                   "a name to look a row up by",
 	"signin_requests.public_key":     "a public key",

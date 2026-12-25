@@ -8,10 +8,10 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
-	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/ical"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/store"
@@ -27,6 +27,7 @@ var (
 	ErrNotOnDevice = errors.New("calendar: the event is not on the phone")
 	ErrAsleep      = errors.New("calendar: the phone is not running")
 	ErrNoApp       = errors.New("calendar: the phone has no calendar app")
+	ErrOldPhone    = errors.New("calendar: the phone cannot list its calendars")
 	ErrOpenFailed  = errors.New("calendar: the phone could not open the event")
 )
 
@@ -103,20 +104,6 @@ type CalendarSyncResult struct {
 	Removed int `json:"removed"`
 }
 
-type DeviceEvent struct {
-	ical.Event
-	LocalID string
-}
-
-type DeviceCalendar struct {
-	Name   string
-	Events []DeviceEvent
-}
-
-type Sync interface {
-	Pull(ctx context.Context) ([]DeviceCalendar, error)
-}
-
 type Opener interface {
 	Open(ctx context.Context, localID string) error
 }
@@ -125,8 +112,15 @@ type Service struct {
 	st     *store.Store
 	now    func() time.Time
 	zones  ical.Zones
-	sync   Sync
 	opener Opener
+
+	mu    sync.Mutex
+	sync  Sync
+	began time.Time
+	// phoneGap is why the last read failed for good, readAt when the last good one began.
+	phoneGap string
+	readAt   time.Time
+
 	// reading holds one place, so that callers that come together share a read of the phone.
 	reading chan struct{}
 	reads   atomic.Uint64
@@ -135,13 +129,6 @@ type Service struct {
 func New(st *store.Store, now func() time.Time, zones ical.Zones) *Service {
 	return &Service{st: st, now: now, zones: zones, reading: make(chan struct{}, 1)}
 }
-
-// Reader is a Sync that tells a phone whose calendar could not be read from one with nothing in it.
-type Reader interface {
-	Read(ctx context.Context) ([]DeviceCalendar, error)
-}
-
-func (s *Service) SetSync(sy Sync) { s.sync = sy }
 
 func (s *Service) SetOpener(o Opener) { s.opener = o }
 
@@ -324,21 +311,6 @@ func (s *Service) Sources(ctx context.Context) ([]CalendarSource, error) {
 	return out, nil
 }
 
-func (s *Service) Run(ctx context.Context, every time.Duration) {
-	t := time.NewTicker(every)
-	defer t.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-			if s.sync != nil {
-				_, _ = s.SyncNow(ctx)
-			}
-		}
-	}
-}
-
 func (s *Service) Count(ctx context.Context) int {
 	n, _ := s.st.Q.EventCount(ctx)
 	return int(n)
@@ -418,102 +390,6 @@ func (s *Service) Export(ctx context.Context) ([]byte, error) {
 		cal.Events = append(cal.Events, ical.Event{UID: r.ID + "@popcan", Title: r.Title, Location: r.Location, Note: r.Note, Start: time.Unix(r.StartsAt, 0).UTC(), End: time.Unix(r.EndsAt, 0).UTC(), AllDay: r.AllDay == 1, RRule: r.Rrule, Zone: r.Zone})
 	}
 	return ical.Encode(cal, s.zones), nil
-}
-
-func (s *Service) SyncNow(ctx context.Context) (CalendarSyncResult, error) {
-	if s.sync == nil {
-		return CalendarSyncResult{}, ErrUnavailable
-	}
-	leave, err := s.enter(ctx)
-	if err != nil {
-		return CalendarSyncResult{}, err
-	}
-	defer leave()
-	cals, err := s.sync.Pull(ctx)
-	if err != nil {
-		return CalendarSyncResult{}, ErrUnavailable
-	}
-	return s.mirror(ctx, cals)
-}
-
-func (s *Service) mirror(ctx context.Context, cals []DeviceCalendar) (CalendarSyncResult, error) {
-	if len(cals) == 0 {
-		return CalendarSyncResult{}, nil
-	}
-	slices.SortFunc(cals, func(a, b DeviceCalendar) int {
-		return strings.Compare(a.Name, b.Name)
-	})
-	var res CalendarSyncResult
-	err := s.st.Tx(ctx, func(q *db.Queries) error {
-		old, err := q.EventsOfDevice(ctx, fleet.PhoneID)
-		if err != nil {
-			return err
-		}
-		have := make(map[string]db.CalendarEvent, len(old))
-		for _, r := range old {
-			have[r.Uid] = r
-		}
-		seen := map[string]bool{}
-		for _, c := range cals {
-			name := textcap.Line(c.Name, 100)
-			if name == "" {
-				name = "Phone"
-			}
-			for _, e := range c.Events[:min(len(c.Events), MaxEvents)] {
-				in, cerr := s.clean(keepable(fromEvent(e.Event, name)))
-				if cerr != nil {
-					continue
-				}
-				uid, ref := eventUID(e.Event), localRef(e.LocalID)
-				if seen[uid] {
-					continue
-				}
-				seen[uid] = true
-				cur, known := have[uid]
-				if known && same(cur, in) && cur.LocalID == ref {
-					continue
-				}
-				id := cur.ID
-				if known {
-					err = s.update(ctx, q, id, in)
-					res.Updated++
-				} else {
-					id, err = s.insert(ctx, q, in, uid, "device", fleet.PhoneID)
-					res.Added++
-				}
-				if err != nil {
-					return err
-				}
-				if err := q.EventSetDeviceRef(ctx, db.EventSetDeviceRefParams{DeviceName: "", LocalID: ref, ID: id}); err != nil {
-					return err
-				}
-			}
-		}
-		for _, r := range old {
-			if !seen[r.Uid] {
-				if err := q.EventDelete(ctx, r.ID); err != nil {
-					return err
-				}
-				res.Removed++
-			}
-		}
-		return nil
-	})
-	return res, err
-}
-
-// keepable keeps the time of an event taken whose title or, for a whole day, end is missing, or whose rule Popcan cannot expand; of the latter only the first time.
-func keepable(in CalendarInput) CalendarInput {
-	if textcap.Line(in.Title, 500) == "" {
-		in.Title = "Event"
-	}
-	if in.AllDay && in.End == in.Start {
-		in.End += 24 * 3600
-	}
-	if _, err := ical.ParseRule(in.RRule); err != nil {
-		in.RRule = ""
-	}
-	return in
 }
 
 func localRef(id string) string {

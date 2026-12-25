@@ -810,6 +810,10 @@ export type CalendarImportRequest = {
   ics: string
 }
 
+export type CalendarPhoneSetRequest = {
+  leftOut: boolean
+}
+
 export type CalendarSourcesResponse = {
   sources: CalendarSource[]
   syncAvailable: boolean
@@ -4164,6 +4168,23 @@ export type PasswordChangeRequest = {
   next: string
 }
 
+export type PhoneCalendar = {
+  account?: string
+  /** Why its times are not known in full */
+  gap?: "unread" | "off" | "events"
+  key: string
+  /** Popcan keeps none of its events, and bookings do not look at it */
+  leftOut: boolean
+  name: string
+}
+
+export type PhoneCalendars = {
+  calendars: PhoneCalendar[]
+  /** Why bookings offer no times */
+  gap?: "update" | "unread" | "full" | "calendars"
+  readAt?: number
+}
+
 export type PhoneFault = {
   /** Absent while the phone is up, at work or turned off by the owner */
   code?: "host" | "shared" | "engine" | "refused" | "memory" | "exited" | "silent"
@@ -6950,6 +6971,16 @@ export function calendarImport(body: CalendarImportRequest, options?: RequestOpt
 /** Open a phone event in the calendar app on display 0 */
 export function calendarOpen(params: { id: string }, options?: RequestOptions): Promise<void> {
   return request<void>("POST", `/api/v1/calendar/${encodeURIComponent(String(params.id))}/open`, undefined, undefined, options)
+}
+
+/** The calendars of every account on the phone, which are left out, and why bookings offer no times */
+export function calendarPhone(options?: RequestOptions): Promise<PhoneCalendars> {
+  return request<PhoneCalendars>("GET", `/api/v1/calendar-phone`, undefined, undefined, options)
+}
+
+/** Leave a calendar of the phone out, or take it in again */
+export function calendarPhoneSet(params: { key: string }, body: CalendarPhoneSetRequest, options?: RequestOptions): Promise<PhoneCalendars> {
+  return request<PhoneCalendars>("PUT", `/api/v1/calendar-phone/${encodeURIComponent(String(params.key))}`, undefined, body, options)
 }
 
 /** Events and expanded occurrences overlapping a window (at most 400 days) */

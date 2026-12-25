@@ -288,6 +288,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: WeekGrid.onDaySelect: Week | /calendar | calendar-create | done |
 | control: WeekGrid.onEventSelect: Week | /calendar | calendar-range, calendar-sources | done |
 | control: YearGrid.onMonthSelect | /calendar | calendar-range, calendar-sources | done |
+| panel: The phone's calendars, which are left out, and why bookings offer no times (not in the design, DECISIONS 305) | /calendar | calendar-phone, calendar-phone-set | done |
 
 ## Pages/Contacts and calls
 

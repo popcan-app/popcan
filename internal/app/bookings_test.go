@@ -43,6 +43,13 @@ func ownPages(t *testing.T, a *App) {
 	}
 }
 
+// emptyPhone is one whose calendars hold nothing.
+type emptyPhone struct{}
+
+func (emptyPhone) Read(context.Context, map[string]bool) ([]calendar.DeviceCalendar, error) {
+	return []calendar.DeviceCalendar{}, nil
+}
+
 func TestAVisitorBooksAndCancelsATimeTheOwnerConfirms(t *testing.T) {
 	t.Parallel()
 	a := buildWithSkills(t)
@@ -58,6 +65,10 @@ func TestAVisitorBooksAndCancelsATimeTheOwnerConfirms(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := a.published.Publish(ctx, "call", "v1", true, &publish.SharedLinkInput{Kind: publish.KindReadable, Path: "call"}); err != nil {
+		t.Fatal(err)
+	}
+	a.Surfaces.Calendar.SetSync(emptyPhone{})
+	if err := a.Surfaces.Calendar.Refresh(ctx); err != nil {
 		t.Fatal(err)
 	}
 	pages := &door{t: t, a: a, h: a.PagesHandler()}

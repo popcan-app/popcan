@@ -45,9 +45,7 @@ type slowPhone struct {
 	gate   chan struct{}
 }
 
-func (p *slowPhone) Pull(ctx context.Context) ([]DeviceCalendar, error) { return p.Read(ctx) }
-
-func (p *slowPhone) Read(context.Context) ([]DeviceCalendar, error) {
+func (p *slowPhone) Read(context.Context, map[string]bool) ([]DeviceCalendar, error) {
 	p.mu.Lock()
 	p.reads++
 	out, err := []DeviceCalendar{{Name: "Phone", Events: append([]DeviceEvent{}, p.events...)}}, p.err
@@ -103,7 +101,7 @@ func TestAnOddEventOfThePhoneStillTakesItsTime(t *testing.T) {
 		{UID: "l:2", Title: "Odd rule", Start: at, End: at.Add(time.Hour), RRule: "FREQ=HOURLY", LocalID: "2"},
 		{UID: "l:3", Title: "A day without an end", Start: at, End: at, AllDay: true, LocalID: "3"},
 	}})
-	if err := s.Refresh(t.Context()); err != nil {
+	if _, err := s.SyncNow(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	if busy, err := s.BusyIn(t.Context(), s.st.Q, day, day+60); err != nil || len(busy) != 3 {

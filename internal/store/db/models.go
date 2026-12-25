@@ -293,23 +293,24 @@ type CalendarBooking struct {
 }
 
 type CalendarEvent struct {
-	ID         string
-	Calendar   string
-	Title      string
-	Location   string
-	Note       string
-	StartsAt   int64
-	EndsAt     int64
-	AllDay     int64
-	Rrule      string
-	Uid        string
-	Source     string
-	Device     string
-	CreatedAt  int64
-	UpdatedAt  int64
-	DeviceName string
-	LocalID    string
-	Zone       string
+	ID            string
+	Calendar      string
+	Title         string
+	Location      string
+	Note          string
+	StartsAt      int64
+	EndsAt        int64
+	AllDay        int64
+	Rrule         string
+	Uid           string
+	Source        string
+	Device        string
+	CreatedAt     int64
+	UpdatedAt     int64
+	DeviceName    string
+	LocalID       string
+	Zone          string
+	PhoneCalendar string
 }
 
 type CallDial struct {
@@ -971,6 +972,14 @@ type Passkey struct {
 	Credential string
 	CreatedAt  int64
 	LastUsedAt sql.NullInt64
+}
+
+type PhoneCalendar struct {
+	Key     string
+	Name    string
+	Account string
+	Gap     string
+	LeftOut int64
 }
 
 type PlayCheck struct {
