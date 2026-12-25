@@ -1,5 +1,5 @@
 import { Callout, ExitTag, findExit, LoadError, type RouteExit } from "@popcan/ui"
-import { Globe, Info, Lock, Route, TriangleAlert, X } from "lucide-react"
+import { Globe, Info, Lock, Route, Server, TriangleAlert, X } from "lucide-react"
 import type { ReactNode } from "react"
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
@@ -9,6 +9,7 @@ import type { ExitChoice } from "./exits-model"
 const icons: Record<ExitChoice["kind"], ReactNode> = {
   direct: <Globe />,
   vpn: <Lock />,
+  machine: <Server />,
   block: <X />,
   missing: <TriangleAlert />,
   default: <Route />,

@@ -184,11 +184,11 @@ function rank(label: string, words: readonly string[]): number {
 }
 
 /** The pages and rows every word of the query stands for, those that carry it in their name first. */
-export function findSettings(query: string): Found[] {
+export function findSettings(query: string, machines = false): Found[] {
   const words = split(query)
   if (words.length === 0) return []
   const all = [
-    ...SETTINGS_PAGE_IDS.map((page) => ({
+    ...SETTINGS_PAGE_IDS.filter((page) => !placeOf(page).item && (machines || !placeOf(page).machines)).map((page) => ({
       found: { id: page, page, label: t(placeOf(page).label), place: above(page), row: false },
       words: t(placeOf(page).about),
     })),

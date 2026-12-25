@@ -9,6 +9,8 @@ import { useNow } from "../../lib/use-now"
 import type { RouteProps } from "../../routes"
 import { PageShell } from "../../shell/page-shell"
 import { Address, CloudflareTunnel, Guide, OwnDomain, Programs } from "../address"
+import { AddServer, Checks, Lost, OneServer, RemoveServer, Servers } from "../machines"
+import { machinesOn } from "../machines/model"
 import { Services } from "../services"
 import { Accessibility } from "./accessibility"
 import { Account } from "./account"
@@ -64,6 +66,12 @@ const BODIES: Readonly<Record<SettingsPageId, ComponentType<BodyProps>>> = {
   "system/night": Upkeep,
   "system/storage": Storage,
   "system/log": Log,
+  servers: Servers,
+  "servers/add": AddServer,
+  "servers/one": OneServer,
+  "servers/checks": Checks,
+  "servers/remove": RemoveServer,
+  "servers/lost": Lost,
   advanced: Advanced,
   "advanced/popcan": PopcanLink,
   "advanced/webhooks": Integrations,
@@ -84,8 +92,11 @@ export default function Page({ match }: RouteProps) {
   const root = useRef<HTMLDivElement>(null)
 
   const { tab, part, item } = match.params
-  const asked = settingsPageOf(tab, part)
-  const page = asked ?? settingsPageOf(tab) ?? "general"
+  const several = machinesOn(s)
+  const known = (id: SettingsPageId | undefined) =>
+    id !== undefined && placeOf(id).machines && s.ready && !several ? undefined : id
+  const asked = known(settingsPageOf(tab, part))
+  const page = asked ?? known(settingsPageOf(tab)) ?? "general"
   const list = narrow && !asked
   const above = parentOf(page)
   const title = head?.title ?? t(placeOf(page).label)
@@ -113,7 +124,7 @@ export default function Page({ match }: RouteProps) {
   }, [wanted, page])
 
   const Body = BODIES[page]
-  const found = query.trim() ? findSettings(query) : []
+  const found = query.trim() ? findSettings(query, several) : []
   return (
     <PageShell
       section="settings"
@@ -129,7 +140,9 @@ export default function Page({ match }: RouteProps) {
           groups={SETTINGS_GROUPS.map((group) => ({
             id: group,
             label: t(`settings.map.group.${group}`),
-            items: SETTINGS_PAGE_IDS.filter((id) => placeOf(id).group === group).map((id) => ({
+            items: SETTINGS_PAGE_IDS.filter(
+              (id) => placeOf(id).group === group && (several || !placeOf(id).machines),
+            ).map((id) => ({
               id,
               label: t(placeOf(id).label),
               description: t(placeOf(id).about),
@@ -158,7 +171,7 @@ export default function Page({ match }: RouteProps) {
           parent={parent}
         >
           {s.error && !s.ready ? <LoadError {...kitProps.loadError} onRetry={s.reload} /> : null}
-          <Body key={page} s={s} now={now} item={item} />
+          {placeOf(page).machines && !several ? null : <Body key={page} s={s} now={now} item={item} />}
         </SettingsMap>
       </HeadContext>
     </PageShell>

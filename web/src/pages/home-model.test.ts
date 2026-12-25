@@ -323,6 +323,14 @@ test("a phone that starts or works needs nothing", () => {
   expect(ofPhone({ gaveUp: true })).toEqual(["phone"])
 })
 
+test("a phone whose server is away says only that", () => {
+  const space = { lowSpace: false, diskBytes: 1, freeBytes: 1, phoneAway: "line" as const }
+  const device = { offSince: 5, gaveUp: true } as NeedSources["device"]
+  expect(needsOf({ space, device, setup: setupWith([], { off: false, ready: false, code: "host" }) })).toEqual([
+    { id: "phone", kind: "away", code: "line" },
+  ])
+})
+
 const setupWith = (open: string[], phone: object = { off: true, ready: false }) =>
   ({
     steps: ["access", "services", "agent"].map((step) => ({ step, done: !open.includes(step) })),

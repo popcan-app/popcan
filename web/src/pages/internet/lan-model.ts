@@ -82,8 +82,8 @@ export function lanDescription(mode: LanMode, view: LAN | undefined): string {
   if (mode === "off") return t("internetp.lan.description.off")
   if (mode === "custom") return t("internetp.lan.description.custom")
   if (!view) return t("internetp.lan.description.autoLoading")
-  if (view.applied.length > 0) return t("internetp.lan.description.auto", { subnets: subnetsText(view.applied) })
-  if (view.container) return t("internetp.lan.description.container")
+  if (view.container) return t("internetp.lan.description.auto")
+  if (view.applied.length > 0) return t("internetp.lan.description.autoFound", { subnets: subnetsText(view.applied) })
   return t("internetp.lan.description.none")
 }
 

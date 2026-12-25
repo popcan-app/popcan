@@ -5,7 +5,7 @@ import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
 import { useQuery } from "../../lib/use-query"
 import { errText } from "./errors"
-import { appChoices, appTrafficNote, DEFAULT } from "./exits-model"
+import { appChoices, appTrafficNote, DEFAULT, machineAway } from "./exits-model"
 import { kitExits } from "./parts"
 
 export interface AppTrafficRowProps {
@@ -40,6 +40,7 @@ export function AppTrafficRow({ app, appName }: AppTrafficRowProps) {
   }
   const note = appTrafficNote(current, status.data)
   const problem = error ?? (loadError ? errText(loadError) : note?.error ? note.text : undefined)
+  const away = exits.data?.some((e) => e.id === current?.effective && machineAway(e)) === true
   const control =
     current && exits.data ? (
       <ExitPicker
@@ -58,7 +59,7 @@ export function AppTrafficRow({ app, appName }: AppTrafficRowProps) {
     <AppAccessRow
       {...kitProps.appAccessRow}
       label={t("shell.section.network")}
-      description={note && !note.error ? note.text : t("apps.gets.internetText")}
+      description={away ? t("internetp.exit.awayNote") : note && !note.error ? note.text : t("apps.gets.internetText")}
       pending={busy}
       error={problem}
       control={control}

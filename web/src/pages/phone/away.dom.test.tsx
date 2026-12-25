@@ -1,0 +1,173 @@
+import { afterEach, expect, mock, test } from "bun:test"
+import { click, until, type Mounted } from "../../testing/dom"
+import { main, SEEN, server } from "../../testing/machines"
+
+void mock.module("../../lib/capture.worklet.ts?worker&url", () => ({ default: "" }))
+const { heading, named, openPage, restore, serve, setNarrow } = await import("../../testing/page")
+const { t } = await import("../../i18n")
+const { default: Phone } = await import("../phone")
+const { default: Network } = await import("../network")
+
+let app: Mounted | undefined
+
+afterEach(() => {
+  app?.unmount()
+  app = undefined
+  document.body.replaceChildren()
+  restore()
+})
+
+const says = (text: string) => until(() => document.body.textContent?.includes(text), text)
+
+const overview = {
+  apps: [],
+  asks: 0,
+  at: 0,
+  auto: true,
+  incoming: [],
+  phone: { state: "running", connected: true, off: false, usedBytes: 50, allBytes: 100 },
+  updates: 0,
+}
+
+const away = { code: "line", machine: "m_attic", since: SEEN }
+
+const phone = (more: Record<string, object | (() => unknown)> = {}, device: object = { away }) =>
+  serve({
+    "/settings": [{ key: "machines.enabled", value: "true", kind: "bool", group: "devices", isSet: true }],
+    "/device": {
+      name: "Phone",
+      kind: "phone",
+      state: "running",
+      connected: true,
+      features: [],
+      resources: {},
+      ...device,
+    },
+    "/apps/workspaces": overview,
+    "/machines": [main({ phone: false }), server({ state: "away", phone: true })],
+    "/machines/m_attic/uses": [
+      { kind: "phone", id: "phone" },
+      { kind: "task", id: "run_1", title: "Greenleaf" },
+    ],
+    ...more,
+  })
+
+test("a phone whose server is away keeps what was known last and offers nothing that cannot work", async () => {
+  setNarrow(false)
+  phone()
+  app = await openPage("/phone", Phone)
+  await says(t("machines.phone.away.line.title"))
+  await says("Attic has not answered since")
+  await says("On, ")
+  await says("Greenleaf")
+  expect(document.querySelector('[data-slot="page-header-extra"] [data-slot="more-menu"]')).toBeNull()
+  expect(document.querySelector("video, canvas")).toBeNull()
+  await click(named(t("machines.phone.away.look"))!)
+  await until(() => location.pathname === "/settings/servers/one/m_attic", "the server")
+})
+
+for (const code of ["version", "replaced", "moved"] as const)
+  test(`the phone page says why its server cannot be used: ${code}`, async () => {
+    phone({}, { away: { ...away, code } })
+    app = await openPage("/phone", Phone)
+    await says(t(`machines.phone.away.${code}.title`))
+    expect(named(t("machines.phone.away.lost"))).toBeUndefined()
+  })
+
+test("an update that waits for the phone's server goes on by itself", async () => {
+  phone({}, { away, work: { kind: "update", since: 1 }, created: "2026-12-01T10:00:00Z", image: "x", id: "d" })
+  app = await openPage("/phone/android", Phone)
+  await says(t("machines.phone.away.update"))
+})
+
+const place = (made: boolean, machine = "m_living") => ({
+  machine,
+  made,
+  places: [
+    { machine: "m_living", name: "Living room", main: true, problems: [] },
+    { machine: "m_attic", name: "Attic", main: false, problems: [{ code: "line", hard: false }] },
+    { machine: "m_small", name: "Small", main: false, problems: [{ code: "memory", hard: true }] },
+  ],
+})
+
+test("a phone that is not made yet gets its server, and logins are explained first", async () => {
+  const sent = phone(
+    {
+      "/device/place": place(false),
+      "/device/logins": { machine: "", asked: [] },
+      "PUT /device/place": place(false, "m_attic"),
+    },
+    {},
+  )
+  app = await openPage("/phone/server", Phone)
+  await says(t("machines.phone.place.choose"))
+  const radios = [...document.querySelectorAll<HTMLElement>("[role=radio]")]
+  expect(radios.map((r) => r.hasAttribute("disabled"))).toEqual([false, false, true])
+  expect(document.body.textContent).not.toContain(t("machines.phone.place.logins"))
+  await click(radios[1]!)
+  await says(t("machines.phone.place.logins"))
+  await click(named(t("common.action.save"))!)
+  await until(() => sent.length === 1, "the place")
+  expect(sent[0]).toMatchObject({ path: "/device/place", body: { machine: "m_attic" } })
+})
+
+test("logins that stopped are said on the phone and allowed again by the owner", async () => {
+  const asked = [
+    { entry: "e1", title: "Bankly", target: "com.example.bank", askedAt: SEEN },
+    { entry: "e2", title: "RailGo", target: "com.example.rail", askedAt: SEEN, filledAt: SEEN },
+  ]
+  const sent = phone(
+    {
+      "/device/place": place(true, "m_attic"),
+      "/device/logins": { machine: "m_attic", stoppedAt: SEEN, asked },
+      "PUT /device/logins": { machine: "m_attic", asked },
+    },
+    { state: "stopped" },
+  )
+  app = await openPage("/phone", Phone)
+  await click(await until(() => named(t("machines.phone.logins.stopped.look")), "the way to it"))
+  await says("Your phone runs on Attic")
+  await says("Bankly")
+  await says("RailGo")
+  await click(named(t("machines.phone.logins.stopped.go"))!)
+  await until(() => sent.length === 1, "the answer")
+  expect(sent[0]).toMatchObject({ path: "/device/logins", body: { on: true } })
+})
+
+const net = {
+  "/network/rules": { default: "direct", version: 1, hits: {}, problems: {}, rules: [] },
+  "/network/resolvers": [],
+}
+const exit = {
+  id: "m-attic",
+  kind: "machine",
+  name: "Attic",
+  enabled: true,
+  state: "down",
+  error: "",
+  routes: [{ kind: "default" }],
+  tags: [],
+  country: "",
+  latencyMs: 0,
+  rx: 0,
+  tx: 0,
+}
+
+test("servers stand among the places of the internet and not among the VPNs", async () => {
+  phone({ ...net, "/network/exits": [exit], "/network/dns": undefined as never })
+  app = await openPage("/internet?view=vpn", Network)
+  await says(t("internetp.servers.title"))
+  await says(t("internetp.servers.later"))
+  await says(t("internetp.vpn.empty.title"))
+  expect(document.querySelector('a[href="/settings/servers/one/m_attic"]')?.textContent).toContain(
+    t("machines.state.away"),
+  )
+  expect(heading).toBeDefined()
+})
+
+test("with several servers turned off nothing speaks of them", async () => {
+  phone({ ...net, "/network/exits": [], "/settings": [] }, {})
+  app = await openPage("/internet?view=vpn", Network)
+  await says(t("internetp.vpn.empty.title"))
+  expect(document.body.textContent).not.toContain(t("internetp.servers.title"))
+})

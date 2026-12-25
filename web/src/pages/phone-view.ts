@@ -7,6 +7,7 @@ export const PHONE_PAGES = [
   "notifications",
   "profiles",
   "screen",
+  "server",
   "services",
   "space",
 ] as const

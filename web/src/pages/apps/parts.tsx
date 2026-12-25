@@ -14,6 +14,8 @@ import { kitProps } from "../../i18n/kit.gen"
 import { ErrorLine, useAct } from "../../lib/act"
 import { navigate } from "../../lib/router"
 import type { Query } from "../../lib/use-query"
+import { awayTitle } from "../machines/model"
+import { useShellStatus } from "../../shell/status"
 import { needsStart, phoneTrouble, troubleText, type MainHolder } from "../apps-model"
 import { canRetry, unavailableText, wayOut } from "../store-model"
 
@@ -87,7 +89,21 @@ export function startPhone(state: AppPhone["state"]): Promise<unknown> {
 /** Why the phone does not answer, with the way to start it. Nothing while it works. */
 export function PhoneNotice({ phone, text, reload }: { phone: AppPhone; text?: string; reload: () => void }) {
   const { busy, error, act } = useAct(reload)
+  const away = useShellStatus().data?.phoneAway
   const trouble = phoneTrouble(phone)
+  if (away)
+    return (
+      <Callout
+        role="status"
+        tone={away === "line" ? "danger" : "warn"}
+        title={awayTitle({ code: away })}
+        actions={
+          <Button size="sm" onClick={() => navigate("/phone")}>
+            {t("machines.phone.away.look")}
+          </Button>
+        }
+      />
+    )
   if (!trouble) return null
   const said = troubleText(trouble)
   const start = needsStart(trouble)

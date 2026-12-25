@@ -41,6 +41,7 @@ import {
   applyErrorText,
   cardStatus,
   exitPlace,
+  isMachine,
   fitName,
   kindLabel,
   MAX_CONFIG,
@@ -56,6 +57,7 @@ import {
 } from "./exits-model"
 import { errText } from "./errors"
 import { LanRows } from "./lan-row"
+import { ServerExits } from "./servers"
 import { ErrorNote, Failed, UdpNote } from "./parts"
 import { SpeedDialog } from "./speed-dialog"
 
@@ -471,7 +473,7 @@ function SafetyGroup({ safety, onSafety }: { safety: SafetyView; onSafety: (patc
 }
 
 export function VpnView({
-  exits,
+  exits: all,
   safety,
   safetyError,
   onSafetyRetry,
@@ -481,6 +483,7 @@ export function VpnView({
   onSafety,
 }: VpnViewProps) {
   const now = useNow(5_000)
+  const exits = all.filter((e) => !isMachine(e))
   const [importing, setImporting] = useState<ImportKind>()
   const [editing, setEditing] = useState<ExitView>()
   const [removing, setRemoving] = useState<ExitView>()
@@ -507,7 +510,7 @@ export function VpnView({
         onExitsChanged()
       })
   }
-  const steered = exits.some((e) => e.routes.length > 0)
+  const steered = all.some((e) => e.routes.length > 0)
   const options = [
     {
       id: "conf",
@@ -547,6 +550,7 @@ export function VpnView({
     <>
       <DeviceStatus device={device} />
       <ErrorNote text={error} />
+      <ServerExits exits={all} device={device} names={names} />
       {exits.length === 0 ? (
         <Empty title={t("internetp.vpn.empty.title")} description={t("internetp.vpn.empty.description")} />
       ) : (

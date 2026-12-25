@@ -9,7 +9,7 @@ import {
   NeedsYouStrip,
   TextButton,
 } from "@popcan/ui"
-import { ChevronRight, HardDrive, KeyRound, Smartphone } from "lucide-react"
+import { ChevronRight, HardDrive, KeyRound, Server, Smartphone } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import {
   backupsKeyReveal,
@@ -27,12 +27,15 @@ import { kitProps } from "../../i18n/kit.gen"
 import { attempt } from "../../lib/act"
 import { announce } from "../../lib/announcer"
 import { navigate } from "../../lib/router"
+import { useNow } from "../../lib/use-now"
 import { useQuery, type Query } from "../../lib/use-query"
 import { useShellStatus } from "../../shell/status"
 import { AskRow, useNeedRows, type RowProps, type Settle } from "./ask-row"
 import { ShownKey } from "../backups/key"
 import { STORAGE_PATH } from "../addresses"
 import { SetupRow } from "../setup/home-row"
+import { awayText, awayTitle, type Away } from "../machines/model"
+import { useServerName } from "../phone/away"
 import { needsOf, type HomeNeed, type NeedRows } from "../home-model"
 
 const stripTitle = (count: number) => t("ui.needsYouStrip.title", { count })
@@ -56,6 +59,19 @@ function PhoneRow({ need, done, onDone, onChanged }: RowProps<"phone">) {
           {t("apps.phone.start")}
         </NeedsYouAction>
       }
+    />
+  )
+}
+
+function AwayRow({ code, away }: { code: Away["code"]; away: Away | undefined }) {
+  const now = useNow(60_000)
+  const name = useServerName(away?.machine)
+  return (
+    <NeedsYouRow
+      title={awayTitle({ code })}
+      detail={away && awayText(away, name, now)}
+      media={<IconTile icon={<Server />} tone={code === "line" ? "danger" : "warn"} />}
+      actions={<NeedsYouAction onClick={() => navigate("/phone")}>{t("machines.phone.away.look")}</NeedsYouAction>}
     />
   )
 }
@@ -144,6 +160,7 @@ export function NeedsList({
   onOpen,
   onDone,
   onChanged,
+  away,
 }: {
   list: NeedRows
   loading: boolean
@@ -153,6 +170,8 @@ export function NeedsList({
   onOpen: (id: string, open: boolean) => void
   onDone: Settle
   onChanged: () => void
+  /** What is known of the phone's server while it does not answer */
+  away?: Away
 }) {
   const { rows, waiting, more } = list
   const known = !loading && !onRetry
@@ -173,6 +192,8 @@ export function NeedsList({
                   onOpen={(open) => onOpen(need.id, open)}
                 />
               )
+            case "away":
+              return <AwayRow key={need.id} code={need.code} away={away} />
             case "phone":
               return <PhoneRow key={need.id} need={need} {...common} />
             case "setup":
@@ -256,6 +277,7 @@ export function NeedsYou({ device, setup }: { device: Query<Device>; setup: Quer
         onChanged()
       }}
       onChanged={onChanged}
+      away={device.data?.away}
     />
   )
 }

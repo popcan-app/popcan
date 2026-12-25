@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import type { BackupItem, BackupStatus } from "../../api/api.gen"
-import { copiesState } from "./copies-model"
+import { copiesState, cutOff } from "./copies-model"
 
 const st = (over: Partial<BackupStatus> = {}) => ({ phoneCopy: 50, ...over }) as BackupStatus
 const item = (over: Partial<BackupItem>) => ({ id: "s", created: 50, status: "done", ...over }) as BackupItem
@@ -31,4 +31,18 @@ test("a copy that was brought back is told only to those who saw it happen", () 
   expect(state({ st: st({ lastRestore }) })).toBe("back")
   expect(state({ st: st({ lastRestore: { ...lastRestore, error: "failed" } }) })).toBe("restoreFailed")
   expect(state({ st: st({ lastRestore }), since: 130 })).toBe("ok")
+})
+
+type Ended = NonNullable<BackupStatus["lastRestore"]>
+
+const ended = (finished: number, error: Ended["error"] = "failed") => ({ lastRestore: { id: "ph_1", finished, error } })
+
+test("only a restore that ended as the line broke goes on by itself", () => {
+  const away = { code: "line", since: 1000 } as const
+  expect(cutOff(ended(995), away)).toBe(true)
+  expect(cutOff(ended(2000), away)).toBe(true)
+  expect(cutOff(ended(100), away)).toBe(false)
+  expect(cutOff(ended(995, "interrupted"), away)).toBe(false)
+  expect(cutOff(ended(995), undefined)).toBe(false)
+  expect(cutOff({}, away)).toBe(false)
 })

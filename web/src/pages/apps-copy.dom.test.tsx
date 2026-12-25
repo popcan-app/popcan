@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test"
 import type { AppRow } from "../api/api.gen"
 import { mount, settle, until, type Mounted } from "../testing/dom"
 import { PermissionsTab } from "./apps/permissions"
+import { StatusProvider } from "../shell/status"
 
 const row: AppRow = {
   app: "com.example.shop@10",
@@ -48,7 +49,9 @@ async function draw(features: string[]): Promise<string[]> {
     )
   }) as typeof fetch
   app = mount(
-    <PermissionsTab row={row} phone={phone} main={undefined} copies={2} stamp={undefined} reload={() => undefined} />,
+    <StatusProvider>
+      <PermissionsTab row={row} phone={phone} main={undefined} copies={2} stamp={undefined} reload={() => undefined} />
+    </StatusProvider>,
   )
   await until(() => asked.includes("/device"), "the phone")
   await settle()

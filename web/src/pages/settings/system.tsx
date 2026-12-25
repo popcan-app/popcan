@@ -23,27 +23,13 @@ import { chatPath, runPath } from "../addresses"
 import { downloadText } from "../apps-model"
 import { phonePath } from "../phone-view"
 import type { BodyProps } from "./body"
+import { doctorName } from "./doctor"
 import { settingsPath } from "./map"
 import { diskFull } from "./model"
 import { Act, Ask, Group, OpenRow, PageRow, Row } from "./quiet"
 import { saidWhen } from "./said"
 
 const RESTART_COMMAND = "podman restart popcan"
-
-const doctorKeys: Readonly<Record<string, MessageKey>> = {
-  binder: "settings.panel.doctor.binder",
-  "dma-heap": "settings.panel.doctor.dmaHeap",
-  "cgroup-v2": "settings.panel.doctor.cgroupV2",
-  docker: "settings.panel.doctor.docker",
-  memory: "settings.panel.doctor.memory",
-  phone: "settings.panel.doctor.phone",
-  "nft-tproxy": "settings.panel.doctor.nftTproxy",
-}
-
-function doctorName(id: string): string {
-  const key = Object.hasOwn(doctorKeys, id) ? doctorKeys[id] : undefined
-  return key ? t(key) : id
-}
 
 const DOT: Record<AdminCheck["status"], Status> = { ok: "ok", warn: "warn", fail: "error" }
 

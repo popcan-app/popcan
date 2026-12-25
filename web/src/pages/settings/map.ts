@@ -8,6 +8,10 @@ interface Place {
   group?: SettingsGroupId
   label: MessageKey
   about: MessageKey
+  /** Only with several servers turned on. */
+  machines?: true
+  /** It is about one thing its address names, so a search does not offer it. */
+  item?: true
 }
 
 /** Every page of Settings by its address after /settings/. A page inside a page has the address of that page before its own. */
@@ -43,6 +47,37 @@ export const SETTINGS_PAGES = {
   "system/night": { label: "settings.map.night.label", about: "settings.map.night.about" },
   "system/storage": { label: "settings.map.storage.label", about: "settings.map.storage.about" },
   "system/log": { label: "settings.map.log.label", about: "settings.map.log.about" },
+  servers: {
+    group: "server",
+    label: "settings.map.servers.label",
+    about: "settings.map.servers.about",
+    machines: true,
+  },
+  "servers/add": { label: "settings.map.serverAdd.label", about: "settings.map.serverAdd.about", machines: true },
+  "servers/one": {
+    label: "settings.map.serverOne.label",
+    about: "settings.map.serverOne.about",
+    machines: true,
+    item: true,
+  },
+  "servers/checks": {
+    label: "settings.map.serverChecks.label",
+    about: "settings.map.serverChecks.about",
+    machines: true,
+    item: true,
+  },
+  "servers/remove": {
+    label: "settings.map.serverRemove.label",
+    about: "settings.map.serverRemove.about",
+    machines: true,
+    item: true,
+  },
+  "servers/lost": {
+    label: "settings.map.serverLost.label",
+    about: "settings.map.serverLost.about",
+    machines: true,
+    item: true,
+  },
   advanced: { group: "server", label: "settings.map.advanced.label", about: "settings.map.advanced.about" },
   "advanced/popcan": { label: "settings.map.popcan.label", about: "settings.map.popcan.about" },
   "advanced/webhooks": { label: "settings.map.webhooks.label", about: "settings.map.webhooks.about" },

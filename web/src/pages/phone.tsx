@@ -7,7 +7,9 @@ import { useQuery } from "../lib/use-query"
 import { APPS_EVENTS_PATH, useServerEvents } from "../lib/widget-events"
 import { ItemPlaceProvider, useItemPlace } from "../shell/item-head"
 import { PageShell } from "../shell/page-shell"
+import { useShellStatus } from "../shell/status"
 import { phoneLine } from "./apps-model"
+import { awayTitle } from "./machines/model"
 import { PhonePages } from "./phone/index"
 import { phoneViewOf, type PhonePart } from "./phone-view"
 
@@ -34,13 +36,14 @@ export default function PhonePage() {
   const overview = useQuery("apps:overview", () => appsOverview(), SAFETY_MS)
   useServerEvents(APPS_EVENTS_PATH, overview.reload)
   const data = overview.data
+  const away = useShellStatus().data?.phoneAway
   const narrow = useNarrow()
   const region = usePartStart(view.part)
   const { inside, leading, place } = useItemPlace()
   return (
     <PageShell
       section="phone"
-      status={!narrow && data ? phoneLine(data.phone) : undefined}
+      status={!narrow && data ? (away ? awayTitle({ code: away }) : phoneLine(data.phone)) : undefined}
       leading={leading}
       inside={inside}
     >

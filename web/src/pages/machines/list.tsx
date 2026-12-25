@@ -1,0 +1,39 @@
+import { LoadError, Skeleton } from "@popcan/ui"
+import { t } from "../../i18n"
+import { kitProps } from "../../i18n/kit.gen"
+import { navigate } from "../../lib/router"
+import type { BodyProps } from "../settings/body"
+import { Act, Group, OpenRow } from "../settings/quiet"
+import { Headline, Mark, useServers } from "./bits"
+import { DOTS, listHead, rowText, shownState } from "./model"
+import { ADD_SERVER, serverPath } from "./paths"
+
+export function Servers({ now }: BodyProps) {
+  const q = useServers()
+  if (!q.data)
+    return q.error ? (
+      <LoadError {...kitProps.loadError} onRetry={q.reload} />
+    ) : (
+      <Skeleton className="h-40 w-full rounded-xl" />
+    )
+  return (
+    <>
+      <Headline {...listHead(q.data)}>
+        <Act variant={q.data.length < 2 ? "neutral" : "ghost"} onClick={() => navigate(ADD_SERVER)}>
+          {t("machines.list.add")}
+        </Act>
+      </Headline>
+      <Group title={t("machines.list.label")}>
+        {q.data.map((m) => (
+          <OpenRow
+            key={m.id}
+            label={m.name}
+            hint={rowText(m, now)}
+            value={<Mark status={DOTS[shownState(m)]}>{t(`machines.state.${shownState(m)}`)}</Mark>}
+            href={serverPath(m.id)}
+          />
+        ))}
+      </Group>
+    </>
+  )
+}

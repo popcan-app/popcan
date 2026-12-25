@@ -302,6 +302,7 @@ export function serverView(s: ServerStats): ServerView | undefined {
 }
 
 export type HomeNeed =
+  | { id: "phone"; kind: "away"; code: NonNullable<Status["phoneAway"]> }
   | { id: "phone"; kind: "phone"; gaveUp: boolean; restart: boolean }
   | { id: string; kind: "ask"; item: InboxItem }
   | { id: "space"; kind: "space"; percent: number; free: number }
@@ -317,7 +318,7 @@ export type HomeNeed =
       download?: "getting" | "unpacking"
     }
 
-const needRank = { phone: 0, setup: 1, ask: 2, space: 3, key: 4 } as const
+const needRank = { away: 0, phone: 0, setup: 1, ask: 2, space: 3, key: 4 } as const
 
 const byNeed = (a: HomeNeed, b: HomeNeed) =>
   needRank[a.kind] - needRank[b.kind] ||
@@ -327,7 +328,7 @@ export interface NeedSources {
   inbox?: readonly InboxItem[]
   device?: Pick<Device, "work" | "offSince" | "gaveUp" | "state">
   /** The disk of the server, and whether the owner's limit calls it low */
-  space?: Pick<Status, "lowSpace" | "diskBytes" | "freeBytes">
+  space?: Pick<Status, "lowSpace" | "diskBytes" | "freeBytes" | "phoneAway">
   backups?: Pick<OwnBackupStatus, "keySaved" | "blocked">
   setup?: Pick<SetupProgress, "steps" | "phone">
 }
@@ -352,11 +353,13 @@ export function needsOf({ inbox, device, space, backups, setup }: NeedSources): 
   const out: HomeNeed[] = []
   const open = setup?.steps.filter((s) => !s.done).map((s) => s.step) ?? []
   const of = setup?.steps.length ?? 0
-  const stuck = setup && stuckPhone(setup.phone)
+  const away = space?.phoneAway
+  const stuck = setup && !away && stuckPhone(setup.phone)
+  if (away) out.push({ id: "phone", kind: "away", code: away })
   if (stuck) out.push({ id: "phone", kind: "setup", open, of, stuck })
   if (open.length > 0) out.push({ id: "setup", kind: "setup", open, of, download: setup && downloadOf(setup.phone) })
   const neverOn = setup?.phone.off === true && open.includes("services") && !device?.gaveUp
-  if (!stuck && !neverOn && device && !device.work && (device.offSince || device.gaveUp))
+  if (!away && !stuck && !neverOn && device && !device.work && (device.offSince || device.gaveUp))
     out.push({ id: "phone", kind: "phone", gaveUp: device.gaveUp === true, restart: device.state === "failed" })
   const seen = new Set<string>()
   for (const item of inbox ?? []) {

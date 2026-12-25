@@ -4513,3 +4513,16 @@ These details were decided by the agent and may be revisited. Everything but the
 - **`auto` closes the machine's own public addresses too.** A connection from the inside passes no firewall in front of the machine. Root writes them to a file, since a container does not see them. This is on every machine, the setting for several ones or not. The price: the panel, published pages and other sites on the same server do not open on the phone, unless the owner sets `custom` or `off`.
 - **An exit never leads to the exit's own public addresses**, whatever the setting.
 - **An address that the provider translates cannot be seen** and stays open. Rejected: asking a service on the internet for it, one more stranger for a part of the servers.
+
+## 392. Servers in the panel, and what it says while the phone's server is away (2026-12-26, amends 339, 378, 384, 389)
+
+These details were decided by the agent and may be revisited. All of it shows only while `machines.enabled` is on, but for the words about closed networks.
+
+- **The panel says "server", never "machine".** The page is Settings → Servers. While the setting is off its pages are no pages: not in the map, not in the search, and their addresses open General.
+- **The command is shown once and lives as long as the page that adds a server.** A new one drops the one before. A server that joined shows the address it came from, with a button that throws it out at once as a lost one.
+- **What the other server says on its screen has a page of answers**, in the words `host/` really prints.
+- **A server with the phone or an app on it cannot be removed, only declared lost.** Nothing can be moved yet, and the page says so. It does not promise an update at night either.
+- **A phone whose server is away keeps what was known last.** The page shows no screens and no way to turn it on, off or restart, because none of it would work. Home has one row for it in place of the row about a phone that is off.
+- **A copy that is brought back while the server is away is said to go on by itself**, also when the restore was counted as failed in the minute the line broke or later. Its order stays with the phone.
+- **Servers are not VPNs.** They have a group of their own among the places of the internet, count in no number of VPNs, and one that is away is named so in every choice.
+- **The networks closed for apps are named for what they do**: "Private networks", "None" and "Custom" in place of "Detect", "Off" and "Custom". The text says that apps for printers, a TV or lamps at home find nothing, and how to open them. Rejected: the list of ranges, which says nothing to most people.

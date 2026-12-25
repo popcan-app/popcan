@@ -205,6 +205,14 @@ test("a copy that was not brought back is told also to who comes later, until it
   await shows(t("apps.phone.copies.about"))
 })
 
+test("while the phone's server is away a copy that comes back goes on by itself", async () => {
+  const away = { ...props, device: { ...device, away: { code: "line", machine: "m_1", since: 5 } } as Device }
+  st = { ...st, lastRestore: { id: "ph_1", finished: 9, error: "failed" } }
+  open(<CopiesPage {...away} />)
+  await shows(t("machines.phone.away.copy"))
+  expect(document.body.textContent).not.toContain(t("apps.phone.copies.restoreFailed"))
+})
+
 test("room for a backup but not for a copy of the phone says only that", async () => {
   st = { ...st, phoneNeeded: 50 }
   open(<SpacePage {...props} />)

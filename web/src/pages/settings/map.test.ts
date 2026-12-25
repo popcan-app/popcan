@@ -26,6 +26,14 @@ test("the search finds pages and rows by their name and by other words, the name
   expect(labels("  ")).toEqual([])
 })
 
+test("the pages of servers are found only while several are turned on", () => {
+  expect(labels("add a server")).toEqual([])
+  const found = findSettings("server", true).map((f) => f.page)
+  expect(found).toContain("servers")
+  expect(found).toContain("servers/add")
+  expect(found).not.toContain("servers/lost")
+})
+
 test("no row stands twice on one page", () => {
   const rows = SEARCH_ROWS.map((r) => `${r.page} ${r.label}`)
   expect(new Set(rows).size).toBe(rows.length)

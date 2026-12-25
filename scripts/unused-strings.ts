@@ -9,6 +9,7 @@ export const KEPT: Reasons = {
   "common.action.manage": "part of the resources the device app vendors, goes with its next update",
   "common.action.search": "part of the resources the device app vendors, goes with its next update",
   "device.*": "words of the device app",
+  "machines.app.onRequest": "for the page of a server app, which comes with the apps themselves",
   "settings.panel.scope.*": "the key ends with the name of a right, which has a dot",
   "settings.panel.webhooks.event.*": "the key ends with the name of an event, which has a dot",
 }

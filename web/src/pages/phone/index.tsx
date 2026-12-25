@@ -34,6 +34,7 @@ import { Page, useReloadOn } from "../apps/parts"
 import { chosenScreen, phoneScreens } from "../phone-screens"
 import { phonePath, type PhonePart } from "../phone-view"
 import { AndroidPage } from "./android"
+import { AwayBar, PhoneAway } from "./away"
 import { CameraPage } from "./camera"
 import { CopiesPage } from "./copies"
 import { LogsPage } from "./logs"
@@ -43,6 +44,7 @@ import type { PhoneProps } from "./parts"
 import { PhonePower } from "./power"
 import { ProfilesPage } from "./profiles"
 import { PhoneScreen, ScreenPage, useDisplays } from "./screen"
+import { LoginsStopped, ServerPage } from "./server"
 import { ServicesPage } from "./services"
 import { PhoneSetup } from "./setup"
 import { SpacePage } from "./space"
@@ -200,13 +202,14 @@ function Screens({ display: asked, ...props }: MainProps) {
 }
 
 export function Main({ display, ...props }: MainProps) {
-  const { state } = props.device
+  const { state, away } = props.device
   const server = useShellStatus().data
   return (
     <MainColumn>
       <LowSpace status={server} go={navigate} />
-      <PhonePower {...props} />
-      {state === "running" || state === "starting" ? (
+      <LoginsStopped />
+      {away ? <PhoneAway away={away} overview={props.overview} /> : <PhonePower {...props} />}
+      {!away && (state === "running" || state === "starting") ? (
         <Screens {...props} display={display} />
       ) : (
         <PhoneSetup {...props} />
@@ -223,6 +226,7 @@ const PAGES = {
   profiles: ProfilesPage,
   "new-apps": NewAppsPage,
   notifications: NotificationsPage,
+  server: ServerPage,
   services: ServicesPage,
   logs: LogsPage,
 } as const
@@ -275,7 +279,7 @@ export function PhonePages({
   const props: PhoneProps = {
     device: device.data,
     overview,
-    live: device.data.state === "running" && device.data.connected,
+    live: device.data.state === "running" && device.data.connected && !device.data.away,
     prefs: prefs.data,
     prefsError,
     setPrefs,
@@ -284,5 +288,11 @@ export function PhonePages({
   if (part === "main") return <Main {...props} display={display} />
   if (part === "screen") return <ScreenPage {...props} display={display} />
   const Part = PAGES[part]
-  return <Part {...props} />
+  const { away } = device.data
+  return (
+    <>
+      {away && <AwayBar device={{ ...device.data, away }} />}
+      <Part {...props} />
+    </>
+  )
 }

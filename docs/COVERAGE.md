@@ -70,6 +70,8 @@ Features of the panel by screen, not a full list of what a screen does: the rout
 | panel: The phone: turn on, turn off, restart and what is wrong (not in the design) | /phone | device-get, device-start, device-stop, device-restart, device-fault | done |
 | panel: The phone's screens: the owner's own and one for each task, the chosen one live with every way to use it, its question answered in place, "Open task" (DECISIONS 323) | /phone | apps-overview, devices-displays-list, slots-get, slots-action, inbox-get, inbox-decide, inbox-answer | done |
 | panel: Setup of the phone: a row for each part with what holds now and a warning (DECISIONS 323) | /phone | net-rules-get, net-exits, backups-own-status, backups-status, settings-list | done |
+| panel: The phone's server is away: why, what was known last, what goes on and what waits, only with several servers (DECISIONS 392) | /phone | device-get, machines-list, machines-uses | done |
+| panel: Where the phone runs, chosen before it is made, and the logins sent to it, stopped and allowed again, only with several servers (DECISIONS 392) | /phone/:part | phone-place, phone-place-put, phone-logins, phone-logins-put | done |
 | panel: Android: software update with a saved copy, the live picture's frames a second, details; Camera and place (not in the design) | /phone/:part | devices-image-update, settings-put, devices-camera-set, devices-settings | done |
 | panel: What new apps may do: permissions without asking, the exceptions and special access, owner only (was Settings, not in the design) | /phone/:part | settings-list, settings-put, devices-prefs-update | done |
 | panel: Line on Home while the phone is off or keeps stopping (not in the design) | / | device-get, device-start, device-restart | done |
@@ -208,6 +210,7 @@ Features of the panel by screen, not a full list of what a screen does: the rout
 | panel: Keep apps off this server's network: automatic, off or chosen subnets (not in the design) | /internet | net-lan, net-safety-put | planned |
 | panel: Country and tags of an exit, which skills ask for (not in the design, DECISIONS 150) | /internet | net-exit-update | done |
 | panel: The rules as rows on a narrow screen, with the place, the switch and Delete in what a row opens (DECISIONS 348) | /internet | net-rules-get, net-rules-put, net-rules-test | done |
+| panel: Servers of the owner as places the phone's apps use the internet from, only with several servers (DECISIONS 392) | /internet | machines-list, net-exits | done |
 
 ## News
 
@@ -270,6 +273,8 @@ Features of the panel by screen, not a full list of what a screen does: the rout
 | panel: captions of the phone's sound under its screen with their history, and typed text said into the phone's microphone (not in the design, DECISIONS 190); the captions socket is raw | /phone/:part | voice-status, devices-microphone-say | done |
 | panel: Accessibility, Hearing: captions of the phone's sound and visual alerts; visual alerts over every page from the shell's status (not in the design, DECISIONS 190) | /settings/:tab | settings-put, shell-status | done |
 | panel: Ask for help from the phone's menu and the text view's protected screen: mode, time, the link, its state, revoke and the last links; the helper's page at /help/<token> (six states as drawn, DECISIONS 358) sits outside the panel's routes and its screen socket is raw (not in the design, DECISIONS 191) | /phone/:part | help-create, help-list, help-revoke, help-visit, help-claim | done |
+| panel: Servers of the owner: the list, one with its room, name, checks, update and way out to the internet, and adding one with a command that works once, only with several servers turned on (DECISIONS 392) | /settings/:tab/:part/:item | machines-list, machines-get, machines-uses, machines-rename, machines-exit-put, machines-check, machines-update, machines-code-create, machines-code-get, machines-code-drop | done |
+| panel: A server is removed when nothing is on it, or for good when it is lost (DECISIONS 392) | /settings/:tab/:part/:item | machines-remove, machines-uses, machines-get | done |
 
 ## Shell
 

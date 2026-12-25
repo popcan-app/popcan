@@ -69,7 +69,10 @@ describe("lan model", () => {
 
   test("description says what is kept away", () => {
     expect(lanDescription("auto", view({ applied: ["192.168.1.0/24"] }))).toContain("192.168.1.0/24")
-    expect(lanDescription("auto", view({ container: true }))).toContain("container")
+    const closed = lanDescription("auto", view({ container: true, applied: ["10.0.0.0/8", "192.168.0.0/16"] }))
+    expect(closed).toContain("private networks")
+    expect(closed).toContain("printer")
+    expect(closed).toContain("choose Custom")
     expect(lanDescription("auto", view())).toContain("No local network")
     expect(lanDescription("off", undefined)).toContain("can reach")
   })

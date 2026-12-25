@@ -26,12 +26,19 @@ const json = (body: unknown, status = 200) =>
 
 const setting = (key: string, value: string) => ({ key, value, kind: "string", group: "x", isSet: true })
 
+let several = false
+
 beforeEach(() => {
+  several = false
   globalThis.fetch = ((input: RequestInfo | URL) => {
     const url = new URL(input instanceof Request ? input.url : String(input), "http://localhost")
     return Promise.resolve(
       url.pathname === "/api/v1/settings"
-        ? json([setting("server.origin", "https://lab.example.net"), setting("panel.language", "en")])
+        ? json([
+            setting("server.origin", "https://lab.example.net"),
+            setting("panel.language", "en"),
+            setting("machines.enabled", String(several)),
+          ])
         : json({ detail: "not here" }, 404),
     )
   }) as typeof fetch
@@ -70,6 +77,7 @@ async function type(text: string) {
 }
 
 test("every address of the settings draws its page beside the map", async () => {
+  several = true
   await open("/settings")
   expect(pageTitle()).toBe(label("general"))
   for (const id of SETTINGS_PAGE_IDS) {
@@ -116,4 +124,10 @@ test("a narrow screen shows the list first and then one page with a way back", a
   await until(() => location.pathname === "/settings/agents", "Agents")
   await click(document.querySelector<HTMLElement>(`header [aria-label="${t("shell.section.settings")}"]`)!)
   await until(() => map().dataset["shown"] === "list", "the list")
+})
+
+test("the pages of servers are not there until several are turned on", async () => {
+  await open("/settings/servers")
+  await until(() => map().querySelector("h2")?.textContent === label("general"), "General in its place")
+  expect(button(label("servers"))).toBeUndefined()
 })

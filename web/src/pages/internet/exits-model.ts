@@ -14,7 +14,7 @@ export const DIRECT = "direct"
 export const BLOCK = "block"
 export const DEFAULT = "default"
 
-export type ChoiceKind = "direct" | "block" | "vpn" | "missing" | "default"
+export type ChoiceKind = "direct" | "block" | "vpn" | "machine" | "missing" | "default"
 export type ChoiceTone = "neutral" | "primary" | "agent" | "ok" | "warn" | "danger"
 
 export interface ExitChoice {
@@ -27,7 +27,19 @@ export interface ExitChoice {
 export interface Named {
   id: string
   name: string
+  kind?: string
+  state?: ExitView["state"]
 }
+
+/** An exit that is another server of the owner and not a VPN. */
+export const isMachine = (e: Pick<Named, "kind">): boolean => e.kind === "machine"
+
+/** The id an exit has for a server, which has one of its own. */
+export const exitOfMachine = (machine: string): string => `m-${machine.replace(/^m_/, "")}`
+
+export const machineAway = (e: Pick<Named, "kind" | "state">): boolean => isMachine(e) && e.state === "down"
+
+const nameOf = (e: Named): string => e.name || e.id
 
 export function exitChoices(exits: readonly Named[], referenced: readonly string[] = []): ExitChoice[] {
   const out: ExitChoice[] = [{ id: DIRECT, label: t("internet.routing.exit.direct"), tone: "ok", kind: "direct" }]
@@ -35,7 +47,16 @@ export function exitChoices(exits: readonly Named[], referenced: readonly string
   for (const e of exits) {
     if (known.has(e.id)) continue
     known.add(e.id)
-    out.push({ id: e.id, label: e.name || e.id, tone: "primary", kind: "vpn" })
+    out.push(
+      isMachine(e)
+        ? {
+            id: e.id,
+            label: machineAway(e) ? t("internetp.exit.away", { name: nameOf(e) }) : nameOf(e),
+            tone: machineAway(e) ? "warn" : "agent",
+            kind: "machine",
+          }
+        : { id: e.id, label: nameOf(e), tone: "primary", kind: "vpn" },
+    )
   }
   for (const id of referenced) {
     if (!id || id === DEFAULT || known.has(id)) continue
@@ -202,8 +223,9 @@ export function safetyInput({
   return { killSwitch, reconnect, version, vpnDns, lan: lan ?? "auto", lanSubnets: lanSubnets ?? [] }
 }
 
-export function connectedCount(exits: readonly Pick<ExitView, "state" | "enabled" | "error">[]): number {
-  return exits.filter((e) => cardStatus(e) === "online").length
+/** How many VPNs are connected. */
+export function connectedCount(exits: readonly Pick<ExitView, "kind" | "state" | "enabled" | "error">[]): number {
+  return exits.filter((e) => !isMachine(e) && cardStatus(e) === "online").length
 }
 
 export type Warning =

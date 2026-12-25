@@ -28,7 +28,7 @@ import { BrokenList } from "../backups/list"
 import { readFailed, writeFailed } from "../backups/restored"
 import { PRESET } from "../backups/words"
 import { phonePath } from "../phone-view"
-import { copiesState } from "./copies-model"
+import { copiesState, cutOff } from "./copies-model"
 import { PhonePlanDialog } from "./copies-plan"
 import { PhoneHead, type PhoneProps } from "./parts"
 
@@ -89,7 +89,7 @@ function CopiesHero({
       const title = t(`apps.phone.copies.${state}`)
       return (
         <Hero title={title} below={<Progress value={null} label={title} className="h-1.5" />}>
-          <p>{t("apps.phone.copies.offText")}</p>
+          <p>{t(device.away ? "machines.phone.away.copy" : "apps.phone.copies.offText")}</p>
         </Hero>
       )
     }
@@ -101,6 +101,12 @@ function CopiesHero({
         </Hero>
       )
     case "restoreFailed":
+      if (cutOff(st, device.away))
+        return (
+          <Hero title={t("apps.phone.copies.bringing")} status="warn">
+            <p>{t("machines.phone.away.copy")}</p>
+          </Hero>
+        )
       return (
         <Hero
           title={t("apps.phone.copies.restoreFailed")}

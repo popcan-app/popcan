@@ -10,6 +10,7 @@ import {
   Puzzle,
   Save,
   ScrollText,
+  Server,
   ShieldCheck,
   Smartphone,
   Users,
@@ -27,8 +28,9 @@ import { useReloadOn } from "../apps/parts"
 import { keyUnsaved } from "../backups-model"
 import { momentOf } from "../backups/bits"
 import { blockedText } from "../backups/words"
-import { cardStatus, DIRECT, exitChoices } from "../internet/exits-model"
+import { cardStatus, DIRECT, exitChoices, isMachine, machineAway } from "../internet/exits-model"
 import { defaultProblem, referencedExits } from "../internet/route-model"
+import { machinesOn } from "../machines/model"
 import { phonePath } from "../phone-view"
 import type { PhoneProps } from "./parts"
 
@@ -55,12 +57,13 @@ const lost = (...q: { data?: unknown; error?: unknown }[]): Told | undefined =>
 function internet({ rules, exits }: SetupData): Told {
   if (!rules.data || !exits.data) return lost(rules, exits) ?? {}
   const way = rules.data.default || DIRECT
-  const down = exits.data.filter((e) => cardStatus(e) === "error").length
+  const down = exits.data.filter((e) => !isMachine(e) && cardStatus(e) === "error").length
   return {
     value: exitChoices(exits.data, referencedExits(rules.data)).find((c) => c.id === way)?.label,
     description: t("apps.phone.setup.internet.rules", { count: rules.data.rules.filter((r) => r.enabled).length }),
     warning:
       defaultProblem(rules.data.problems) ??
+      (exits.data.some((e) => e.id === way && machineAway(e)) ? t("internetp.exit.default") : undefined) ??
       (down > 0 ? t("apps.phone.setup.internet.down", { count: down }) : undefined),
   }
 }
@@ -198,6 +201,17 @@ export function setupItems(d: SetupData, now: number): SetupItem[] {
       href: phonePath("camera"),
       description: t("apps.phone.camera.line"),
     },
+    ...(machinesOn(d.settings)
+      ? [
+          {
+            id: "server",
+            label: t("machines.phone.place.title"),
+            icon: <Server />,
+            href: phonePath("server"),
+            description: t("machines.phone.place.line"),
+          },
+        ]
+      : []),
     {
       id: "logs",
       label: t("devices.logs.title"),

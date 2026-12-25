@@ -53,7 +53,12 @@ export function shellSection(s: Section, status: Status | undefined): ShellSecti
     countLabel: s.countKey && count > 0 ? t(s.countKey, { count }) : undefined,
     status:
       s.id === "phone" && status
-        ? { status: PHONE_DOTS[status.phone], label: t(`shell.phone.${status.phone}`) }
+        ? status.phoneAway
+          ? {
+              status: status.phoneAway === "line" ? "error" : "warn",
+              label: t(`shell.phoneAway.${status.phoneAway}`),
+            }
+          : { status: PHONE_DOTS[status.phone], label: t(`shell.phone.${status.phone}`) }
         : undefined,
   }
 }

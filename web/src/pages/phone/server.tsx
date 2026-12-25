@@ -1,0 +1,186 @@
+import { Callout, LoadError, RadioGroup, RadioGroupItem, Skeleton } from "@popcan/ui"
+import { useState } from "react"
+import {
+  phoneLogins,
+  phoneLoginsPut,
+  phonePlace,
+  phonePlacePut,
+  type MachinePhoneLogins,
+  type MachinePhonePlace,
+} from "../../api/api.gen"
+import { t } from "../../i18n"
+import { kitProps } from "../../i18n/kit.gen"
+import { attempt } from "../../lib/act"
+import { navigate } from "../../lib/router"
+import { useSettings } from "../../lib/settings"
+import { useNow } from "../../lib/use-now"
+import { useQuery } from "../../lib/use-query"
+import { Page } from "../apps/parts"
+import { Headline } from "../machines/bits"
+import { hard, machinesOn, placeName, problemText, said } from "../machines/model"
+import { serverPath } from "../machines/paths"
+import { Act, Group, NoRows, Quiet, Row } from "../settings/quiet"
+import { saidWhen } from "../settings/said"
+import { phonePath } from "../phone-view"
+import { PhoneHead } from "./parts"
+
+const LOOK_MS = 15_000
+
+export const usePhoneLogins = (on: boolean) =>
+  useQuery(`phone-logins:${on}`, () => (on ? phoneLogins() : Promise.resolve(undefined)), on ? LOOK_MS : 0)
+
+/** Said on the page of the phone while no login goes there. */
+export function LoginsStopped() {
+  const logins = usePhoneLogins(machinesOn(useSettings())).data
+  if (!logins?.stoppedAt) return null
+  return (
+    <Callout
+      tone="danger"
+      role="status"
+      title={t("machines.phone.logins.stopped.title")}
+      actions={<Act onClick={() => navigate(phonePath("server"))}>{t("machines.phone.logins.stopped.look")}</Act>}
+    />
+  )
+}
+
+function Logins({
+  logins,
+  name,
+  now,
+  reload,
+}: {
+  logins: MachinePhoneLogins
+  name: string
+  now: number
+  reload: () => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const { stoppedAt, asked } = logins
+  const put = (on: boolean) => {
+    setBusy(true)
+    void attempt(() => said(() => phoneLoginsPut({ on }))).then(() => {
+      setBusy(false)
+      reload()
+    })
+  }
+  return (
+    <>
+      {stoppedAt ? (
+        <Headline
+          status="error"
+          title={t("machines.phone.logins.stopped.title")}
+          text={t("machines.phone.logins.stopped.text", { name, when: saidWhen(stoppedAt, now) })}
+        >
+          <Act variant="neutral" loading={busy} onClick={() => put(true)}>
+            {t("machines.phone.logins.stopped.go")}
+          </Act>
+          <Act onClick={() => navigate("/stash")}>{t("machines.phone.logins.stopped.stash")}</Act>
+        </Headline>
+      ) : null}
+      <Group title={t("machines.phone.logins.title")} description={t("machines.phone.logins.text")}>
+        {asked.map((a) => (
+          <Row
+            key={`${a.entry}:${a.target}:${a.askedAt}`}
+            label={<bdi>{a.title}</bdi>}
+            hint={t(a.filledAt ? "machines.phone.logins.filled" : "machines.phone.logins.notFilled", {
+              when: saidWhen(a.filledAt ?? a.askedAt, now),
+            })}
+          />
+        ))}
+        {asked.length === 0 && <NoRows>{t("machines.phone.logins.none")}</NoRows>}
+      </Group>
+      {stoppedAt ? (
+        <Quiet>{t("machines.phone.logins.stopped.if")}</Quiet>
+      ) : (
+        <Act className="justify-self-start" loading={busy} onClick={() => put(false)}>
+          {t("machines.phone.logins.stop")}
+        </Act>
+      )}
+    </>
+  )
+}
+
+/** Where a phone that is not made yet will run. */
+function Choose({ place, reload }: { place: MachinePhonePlace; reload: () => void }) {
+  const [value, setValue] = useState(place.machine)
+  const [busy, setBusy] = useState(false)
+  const chosen = place.places.find((p) => p.machine === value)
+  const save = () => {
+    setBusy(true)
+    void attempt(() => said(() => phonePlacePut({ machine: value }))).then(() => {
+      setBusy(false)
+      reload()
+    })
+  }
+  return (
+    <>
+      <Headline title={t("machines.phone.place.choose")} text={t("machines.phone.place.chooseText")} />
+      <RadioGroup variant="card" aria-label={t("machines.phone.place.label")} value={value} onValueChange={setValue}>
+        {place.places.map((p) => (
+          <RadioGroupItem
+            key={p.machine}
+            value={p.machine}
+            disabled={hard(p.problems) !== undefined}
+            description={
+              p.problems.length > 0
+                ? p.problems.map(problemText).join(". ")
+                : t(p.main ? "machines.phone.place.here" : "machines.phone.place.fits")
+            }
+            label={<bdi>{p.name}</bdi>}
+          />
+        ))}
+      </RadioGroup>
+      {chosen && !chosen.main && (
+        <Callout tone="neutral" title={t("machines.phone.place.logins")}>
+          {t("machines.phone.place.loginsText")}
+        </Callout>
+      )}
+      {value === place.machine ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          {t("machines.phone.place.saved", { name: placeName(place) ?? "" })}
+        </p>
+      ) : (
+        <Act variant="neutral" className="justify-self-start" loading={busy} onClick={save}>
+          {t("common.action.save")}
+        </Act>
+      )}
+    </>
+  )
+}
+
+export function ServerPage() {
+  const now = useNow(60_000)
+  const settings = useSettings()
+  const on = machinesOn(settings)
+  const place = useQuery(`phone-place:${on}`, () => (on ? phonePlace() : Promise.resolve(undefined)), on ? LOOK_MS : 0)
+  const logins = usePhoneLogins(on)
+  const { data } = place
+  const name = data ? (placeName(data) ?? "") : ""
+  const main = data?.places.find((p) => p.machine === data.machine)?.main
+  return (
+    <>
+      <PhoneHead title={t("machines.phone.place.title")} />
+      <Page>
+        {settings.ready && !on ? (
+          <Quiet>{t("machines.error.off")}</Quiet>
+        ) : !data ? (
+          place.error ? (
+            <LoadError {...kitProps.loadError} onRetry={place.reload} />
+          ) : (
+            <Skeleton className="h-40 w-full rounded-xl" />
+          )
+        ) : data.made ? (
+          <Headline
+            title={t("machines.phone.place.on", { name })}
+            text={t(main ? "machines.phone.place.onHere" : "machines.phone.place.onText")}
+          >
+            <Act onClick={() => navigate(serverPath(data.machine))}>{t("machines.phone.away.look")}</Act>
+          </Headline>
+        ) : (
+          <Choose key={data.machine} place={data} reload={place.reload} />
+        )}
+        {logins.data?.machine ? <Logins logins={logins.data} name={name} now={now} reload={logins.reload} /> : null}
+      </Page>
+    </>
+  )
+}
