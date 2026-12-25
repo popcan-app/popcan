@@ -1,6 +1,14 @@
 import type { StashEntry, StashInput, StashPersona } from "../../api/api.gen"
 import { t } from "../../i18n"
-import { cardNumberOk, editOf, emptyPersona, type Access, type Kind } from "./stash-model"
+import {
+  cardNumberOk,
+  editOf,
+  emptyAddress,
+  emptyPersona,
+  type Access,
+  type Kind,
+  type PersonaList,
+} from "./stash-model"
 
 export interface Draft {
   kind: Kind
@@ -74,21 +82,26 @@ export function formProblems(d: Draft, entry?: StashEntry): Problems {
   return out
 }
 
-const blankAddress = (a: StashPersona["addresses"][number]) =>
-  !a.sensitive && !a.street && !a.city && !a.region && !a.postalCode && !a.country
+type Detail = { id: string; sensitive?: boolean }
 
-const items = (list: StashPersona["emails"]) => list.filter((x) => x.sensitive || x.value.trim() !== "")
+const isSaved = (list: readonly Detail[] | undefined, x: Detail) =>
+  x.sensitive === true && (list?.some((o) => o.id === x.id && o.sensitive) ?? false)
 
-function cleaned(p: StashPersona): StashPersona {
-  const pickups = items(p.pickups)
+/** A persona without its empty details. An empty one that is saved and hidden stays: the server puts its value back. */
+function cleaned(p: StashPersona, saved?: StashPersona): StashPersona {
+  const items = (key: PersonaList) => p[key].filter((x) => x.value.trim() !== "" || isSaved(saved?.[key], x))
+  const pickups = items("pickups")
+  const birthday = Boolean(p.birthday) || (p.birthdaySensitive === true && saved?.birthdaySensitive === true)
   return {
     ...p,
-    emails: items(p.emails),
-    phones: items(p.phones),
-    extra: items(p.extra),
+    emails: items("emails"),
+    phones: items("phones"),
+    extra: items("extra"),
     pickups,
-    addresses: p.addresses.filter((a) => !blankAddress(a)),
+    addresses: p.addresses.filter((a) => !emptyAddress(a) || isSaved(saved?.addresses, a)),
     preferred: pickups.some((x) => x.id === p.preferred) ? p.preferred : undefined,
+    birthday: birthday ? p.birthday : undefined,
+    birthdaySensitive: birthday ? p.birthdaySensitive : undefined,
   }
 }
 
@@ -118,7 +131,7 @@ export function bodyOf(d: Draft, entry?: StashEntry): StashInput {
     }
     if (d.cvc) typed.cvc = d.cvc.trim()
   }
-  if (d.kind === "persona") typed.persona = cleaned(d.persona)
+  if (d.kind === "persona") typed.persona = cleaned(d.persona, entry?.persona)
   if (!entry) return { kind: d.kind, name: d.name.trim(), ...typed }
   const { version: _, ...edit } = editOf(entry, typed)
   return edit

@@ -3,7 +3,7 @@ import type { ReactNode } from "react"
 import type { StashPersona, StashPersonaAddress, StashPersonaItem } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { AddButton, addRow, Secret } from "./fields"
-import { nextItemId, PERSONA_NAMES, type PersonaList } from "./stash-model"
+import { emptyAddress, nextItemId, PERSONA_NAMES, type PersonaList } from "./stash-model"
 
 const ADDRESS = [
   ["street", "stash.address.street", "col-span-2"],
@@ -72,7 +72,7 @@ export function PersonaFields({
             <Field label={t("stash.persona.labelOf", { name: t(PERSONA_NAMES[key]) })}>
               <Input
                 dir="auto"
-                maxLength={100}
+                maxLength={80}
                 value={item.label ?? ""}
                 onChange={(e) => change({ label: e.target.value })}
               />
@@ -107,8 +107,8 @@ export function PersonaFields({
       set({ addresses: value.addresses.map((x) => (x.id === item.id ? { ...x, ...next } : x)) })
     const name = item.label || t(PERSONA_NAMES.addresses)
     const hidden = item.sensitive === true
-    const keeps =
-      hidden && item.street === "" && (saved?.addresses.some((x) => x.id === item.id && x.sensitive) ?? false)
+    const known = hidden && (saved?.addresses.some((x) => x.id === item.id && x.sensitive) ?? false)
+    const keeps = known && emptyAddress(item)
     return (
       <Row
         key={item.id}
@@ -125,12 +125,7 @@ export function PersonaFields({
           <legend className="sr-only">{name}</legend>
           {item.label !== undefined && (
             <Field className="col-span-2" label={t("stash.persona.labelOf", { name: t(PERSONA_NAMES.addresses) })}>
-              <Input
-                dir="auto"
-                maxLength={100}
-                value={item.label}
-                onChange={(e) => change({ label: e.target.value })}
-              />
+              <Input dir="auto" maxLength={80} value={item.label} onChange={(e) => change({ label: e.target.value })} />
             </Field>
           )}
           {ADDRESS.map(([key, label, className]) => (
@@ -154,6 +149,7 @@ export function PersonaFields({
               )}
             </Field>
           ))}
+          {known && <p className="col-span-2 text-xs text-muted-foreground">{t("stash.form.wholeAddress")}</p>}
         </fieldset>
       </Row>
     )

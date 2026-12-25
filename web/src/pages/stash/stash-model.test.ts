@@ -107,14 +107,21 @@ test("a card keeps what is known of its number until a new one is typed", () => 
   expect(bodyOf({ ...draft, value: "4111 1111 1111 1111" }, card).meta?.card).toMatchObject({ brand: "", last: "" })
 })
 
-test("a persona is sent without its empty lines, and hidden ones stay", () => {
-  const draft = { ...emptyDraft("persona"), name: "Home", persona }
-  const sent = bodyOf({
-    ...draft,
-    persona: { ...persona, emails: [{ id: "e1", value: " " }], pickups: [], addresses: [{ id: "x", street: "" }] },
-  }).persona
+test("a persona is sent without its empty lines, and hidden ones that are saved stay", () => {
+  const home: StashEntry = { ...entry, kind: "persona", persona }
+  const edited: StashPersona = {
+    ...persona,
+    emails: [{ id: "e1", value: " " }],
+    phones: [...persona.phones, { id: "n9", value: "", sensitive: true }],
+    pickups: [],
+    addresses: [{ id: "x", street: "" }],
+    birthday: "",
+    birthdaySensitive: true,
+  }
+  const sent = bodyOf({ ...draftOf(home), persona: edited }, home).persona
   expect(sent).toMatchObject({ emails: [], phones: [{ id: "p1", sensitive: true }], addresses: [], pickups: [] })
   expect(sent?.preferred).toBeUndefined()
+  expect(sent?.birthdaySensitive).toBeUndefined()
 })
 
 test("what the form lacks", () => {

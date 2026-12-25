@@ -165,6 +165,9 @@ export function formatBirthday(iso: string, locale: string): string {
 export const addressText = (a: StashPersonaAddress): string =>
   [a.street, [a.postalCode, a.city].filter(Boolean).join(" "), a.region, a.country].filter(Boolean).join(", ")
 
+export const emptyAddress = (a: StashPersonaAddress): boolean =>
+  !a.street && !a.city && !a.region && !a.postalCode && !a.country
+
 export const PERSONA_LISTS = ["emails", "phones", "pickups", "extra"] as const
 export type PersonaList = (typeof PERSONA_LISTS)[number]
 
