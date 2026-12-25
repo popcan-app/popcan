@@ -70,6 +70,7 @@ func TestPackagesOfAPageAreRefusedAsThoseOfWidgets(t *testing.T) {
 			t.Errorf("%s: %+v", name, ps)
 		}
 	}
+	e.problems(t, publicpage.Countdown)
 	if res := e.apply(t); res.Applied {
 		t.Fatal("a page with a refused package landed")
 	}
