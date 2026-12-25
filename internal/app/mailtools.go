@@ -117,7 +117,10 @@ func (t mailTools) Send(ctx context.Context, c toolbox.Caller, l toolbox.Letter)
 	}
 	i := slices.IndexFunc(from, func(a mail.MailAccount) bool { return in.Account == "" || a.ID == in.Account })
 	if i < 0 {
-		return toolbox.LetterState{}, mail.ErrNoSMTP
+		if seen, err := m.AccountsAs(ctx); err == nil && slices.ContainsFunc(seen.Items, func(a mail.MailAccount) bool { return a.ID == in.Account }) {
+			return toolbox.LetterState{}, mail.ErrNoSMTP
+		}
+		return toolbox.LetterState{}, mail.ErrNoSender
 	}
 	in.Account = from[i].ID
 	label := c.Label

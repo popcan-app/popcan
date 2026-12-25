@@ -24,7 +24,7 @@ func apiErr(err error) error {
 		return huma.Error422UnprocessableEntity("check the mailbox settings")
 	case errors.Is(err, ErrFull):
 		return huma.Error422UnprocessableEntity("too many mailboxes")
-	case errors.Is(err, ErrNoSMTP):
+	case errors.Is(err, ErrNoSMTP), errors.Is(err, ErrNoSender):
 		return huma.Error409Conflict("this mailbox has no outgoing server")
 	case errors.Is(err, ErrUnsure):
 		return huma.Error502BadGateway("the message may have been sent; look at the mailbox before sending it again")

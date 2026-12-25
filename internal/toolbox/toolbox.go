@@ -501,10 +501,10 @@ func Message(err error) string {
 		}
 	}
 	for _, known := range []error{
-		ErrUnknownTool, ErrDenied, ErrTrafficHidden, ErrScreenText, agentpolicy.ErrPaused, agentpolicy.ErrRefused, agentpolicy.ErrAsked, agentpolicy.ErrDenied, agenttools.ErrUnavailable, agenttools.ErrUnsupported, agenttools.ErrNotFound,
+		ErrUnknownTool, ErrDenied, ErrTrafficHidden, ErrScreenText, agentpolicy.ErrPaused, agentpolicy.ErrRefused, agentpolicy.ErrAsked, agentpolicy.ErrDenied, agentpolicy.ErrNothing, agenttools.ErrUnavailable, agenttools.ErrUnsupported, agenttools.ErrNotFound,
 		agenttools.ErrInvalid, agenttools.ErrDenied, agenttools.ErrTooLarge, agenttools.ErrLease, agenttools.ErrRejected, skills.ErrNotApproved, skills.ErrNotFound, skills.ErrDenied,
 		skills.ErrStale, skills.ErrChanged, skills.ErrInvalid, workspace.ErrEditing, ErrResume, ErrQuestion,
-		signals.ErrDenied, signals.ErrInvalid, signals.ErrNoLink, signals.ErrOpened, mail.ErrForbidden, mail.ErrNotFound, mail.ErrInvalid, mail.ErrNoSMTP, mail.ErrSend, mail.ErrUnsure, calls.ErrDenied, calls.ErrNotFound, calls.ErrInvalid, calls.ErrNoVoice, calls.ErrPaused, calls.ErrFull, ErrCallWait,
+		signals.ErrDenied, signals.ErrInvalid, signals.ErrNoLink, signals.ErrOpened, mail.ErrForbidden, mail.ErrNotFound, mail.ErrInvalid, mail.ErrNoSMTP, mail.ErrNoSender, mail.ErrSend, mail.ErrUnsure, calls.ErrDenied, calls.ErrNotFound, calls.ErrInvalid, calls.ErrNoVoice, calls.ErrPaused, calls.ErrFull, ErrCallWait,
 		assets.ErrInvalid, assets.ErrTooLarge, assets.ErrNotFound, assets.ErrTooMany,
 		widgets.ErrInvalid, widgets.ErrNotFound, widgets.ErrForbidden, widgets.ErrTooMany,
 		wallet.ErrInvalid, wallet.ErrNotFound, wallet.ErrFull, wallet.ErrOwnerOnly, wallet.ErrUnavailable,

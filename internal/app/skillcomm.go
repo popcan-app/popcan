@@ -46,7 +46,7 @@ func mailErr(err error) error {
 		return skills.ErrCommDenied
 	case errors.Is(err, mail.ErrNotFound):
 		return skills.ErrCommNotFound
-	case errors.Is(err, mail.ErrInvalid), errors.Is(err, mail.ErrNoSMTP):
+	case errors.Is(err, mail.ErrInvalid), errors.Is(err, mail.ErrNoSMTP), errors.Is(err, mail.ErrNoSender):
 		return skills.ErrCommInvalid
 	case errors.Is(err, mail.ErrFull), errors.Is(err, inbox.ErrFull):
 		return skills.ErrCommLimit

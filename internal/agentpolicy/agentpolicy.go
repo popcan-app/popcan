@@ -14,6 +14,8 @@ var (
 	ErrRefused = errors.New("the owner does not let agents do this; do not look for another way")
 	ErrAsked   = errors.New("the owner is asked in the Inbox to allow this; make exactly the same call again after they answer, within the hour")
 	ErrDenied  = errors.New("the owner did not allow this; do not ask for it again")
+	// ErrNothing is a step on something that is not there, or that the caller does not reach.
+	ErrNothing = errors.New("there is nothing here with this id that you can reach, so the owner was not asked; look it up again")
 )
 
 // The settings with the owner's answers.

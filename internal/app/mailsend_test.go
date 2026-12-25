@@ -45,8 +45,16 @@ func TestAnAgentSendsAMailWithinThePolicy(t *testing.T) {
 		t.Fatalf("%+v", it)
 	}
 	e.until("the letter leaves", func() bool { return len(box.Received()) == 2 })
-	if _, err := tools.Send(ctx, builtinAgent, toolbox.Letter{Mailbox: "ma_none", To: []string{"bo@example.net"}, Text: "x"}); !errors.Is(err, mail.ErrNoSMTP) {
+	if _, err := tools.Send(ctx, builtinAgent, toolbox.Letter{Mailbox: "ma_none", To: []string{"bo@example.net"}, Text: "x"}); !errors.Is(err, mail.ErrNoSender) {
 		t.Fatal(err)
+	}
+	for _, to := range []string{e.box.id, ""} {
+		if _, err := e.a.Surfaces.Mail.ShowAgents(ctx, "none", nil); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tools.Send(ctx, builtinAgent, toolbox.Letter{Mailbox: to, To: []string{"bo@example.net"}, Text: "x"}); !errors.Is(err, mail.ErrNoSender) {
+			t.Fatalf("a hidden mailbox is told from one that is not there: %v", err)
+		}
 	}
 	e.set(mail.KeyAgentSend, agentpolicy.Never)
 	if _, err := tools.Send(ctx, builtinAgent, toolbox.Letter{To: []string{"bo@example.net"}, Text: "x"}); !errors.Is(err, mail.ErrForbidden) {

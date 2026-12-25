@@ -32,6 +32,8 @@ var (
 	ErrInvalid  = errors.New("mail: invalid input")
 	ErrFull     = errors.New("mail: too many mailboxes")
 	ErrNoSMTP   = errors.New("mail: this mailbox cannot send")
+	// ErrNoSender says the same whether there is no such mailbox or agents may not see it.
+	ErrNoSender = errors.New("mail: agents may use no such mailbox to send; if the owner has one, they let agents see it and set up its sending in Mail, Set up")
 	ErrSend     = errors.New("mail: the server did not take the message")
 	// ErrUnsure: nobody knows whether the message left.
 	ErrUnsure      = errors.New("mail: the message may have been sent; do not send it again")

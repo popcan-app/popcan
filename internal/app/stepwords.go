@@ -4,13 +4,13 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
-	"errors"
 	"net/url"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/agentpolicy"
 	"github.com/popcan-app/popcan/internal/calendar"
 	"github.com/popcan-app/popcan/internal/contacts"
 	"github.com/popcan-app/popcan/internal/deviceapi"
@@ -18,8 +18,6 @@ import (
 	"github.com/popcan-app/popcan/internal/vault"
 	"github.com/popcan-app/popcan/internal/wallet"
 )
-
-var errNothing = errors.New("there is nothing here with this id that you can reach, so the owner was not asked; look it up again")
 
 const (
 	maxNamed    = 80
@@ -43,12 +41,12 @@ func requestCall(kind, owner, details string) (stepCall, error) {
 	_, target, _ := strings.Cut(line, " ")
 	u, err := url.ParseRequestURI(target)
 	if err != nil {
-		return stepCall{}, errNothing
+		return stepCall{}, agentpolicy.ErrNothing
 	}
 	c := stepCall{kind: kind, owner: owner, query: u.Query(), body: json.RawMessage(body)}
 	for p := range strings.SplitSeq(strings.Trim(u.EscapedPath(), "/"), "/") {
 		if p, err = url.PathUnescape(p); err != nil {
-			return stepCall{}, errNothing
+			return stepCall{}, agentpolicy.ErrNothing
 		}
 		c.path = append(c.path, p)
 	}
@@ -108,7 +106,7 @@ var stepWords = map[string]func(a *App, ctx context.Context, c stepCall) (stepTe
 	"wallet_remove": func(a *App, ctx context.Context, c stepCall) (stepText, error) {
 		r, err := a.Surfaces.Wallet.Resolve(ctx, c.owner, c.arg("item"))
 		if err != nil {
-			return stepText{}, errNothing
+			return stepText{}, agentpolicy.ErrNothing
 		}
 		it, err := a.Surfaces.Wallet.Get(ctx, r.ID)
 		return walletWords(it, err)
@@ -118,7 +116,7 @@ var stepWords = map[string]func(a *App, ctx context.Context, c stepCall) (stepTe
 func (a *App) stepText(ctx context.Context, name string, c stepCall) (stepText, error) {
 	words := stepWords[name]
 	if words == nil {
-		return stepText{}, errNothing
+		return stepText{}, agentpolicy.ErrNothing
 	}
 	return words(a, ctx, c)
 }
@@ -126,7 +124,7 @@ func (a *App) stepText(ctx context.Context, name string, c stepCall) (stepText, 
 func (a *App) eventWords(ctx context.Context, id string) (stepText, error) {
 	it, err := a.Surfaces.Calendar.Get(ctx, id)
 	if err != nil {
-		return stepText{}, errNothing
+		return stepText{}, agentpolicy.ErrNothing
 	}
 	return about("delete the event "+textcap.Quote(it.Title, maxNamed), it.Source != "local" || it.Booked, a.eventTime(ctx, it), labelled("Place", it.Location), repeats(it)), nil
 }
@@ -163,7 +161,7 @@ func (a *App) contact(ctx context.Context, c stepCall, id string) (contacts.Cont
 	s := a.Surfaces.Contacts
 	it, err := s.GetIn(ctx, s.ScopeFor(ctx, c.kind), id)
 	if err != nil {
-		return it, errNothing
+		return it, agentpolicy.ErrNothing
 	}
 	return it, nil
 }
@@ -198,7 +196,7 @@ func (a *App) contactWords(ctx context.Context, c stepCall, id string) (stepText
 func (a *App) mergeWords(ctx context.Context, c stepCall) (stepText, error) {
 	var in contacts.ContactMergeInput
 	if json.Unmarshal(c.body, &in) != nil {
-		return stepText{}, errNothing
+		return stepText{}, agentpolicy.ErrNothing
 	}
 	keep, err := a.contact(ctx, c, in.Keep)
 	if err != nil {
@@ -225,7 +223,7 @@ func (a *App) runRef(ctx context.Context, id string) string {
 func (a *App) appWords(ctx context.Context, target string) (name, id string, err error) {
 	pkg, _, ok := deviceapi.ParseAppTarget(target)
 	if !ok {
-		return "", "", errNothing
+		return "", "", agentpolicy.ErrNothing
 	}
 	return textcap.Quote(a.appName(ctx, pkg), maxNamed), "App: " + textcap.Line(target, 255), nil
 }
@@ -282,7 +280,7 @@ func (a *App) profileName(ctx context.Context, user int) string {
 func (a *App) profileWords(ctx context.Context, c stepCall) (stepText, error) {
 	user, err := strconv.Atoi(c.at("profiles"))
 	if err != nil {
-		return stepText{}, errNothing
+		return stepText{}, agentpolicy.ErrNothing
 	}
 	return about("remove "+a.profileName(ctx, user), false, "Its apps go with all their data."), nil
 }
@@ -291,7 +289,7 @@ func (a *App) fileWords(_ context.Context, c stepCall) (stepText, error) {
 	path, err := deviceapi.CleanPath(c.query.Get("path"))
 	name := path[strings.LastIndexByte(path, '/')+1:]
 	if err != nil || name == "" {
-		return stepText{}, errNothing
+		return stepText{}, agentpolicy.ErrNothing
 	}
 	does, what := "delete the file ", ""
 	if all, _ := strconv.ParseBool(c.query.Get("recursive")); all {
@@ -303,14 +301,14 @@ func (a *App) fileWords(_ context.Context, c stepCall) (stepText, error) {
 func (a *App) exitWords(ctx context.Context, c stepCall) (stepText, error) {
 	l, err := a.Network.Exits(ctx)
 	if err != nil {
-		return stepText{}, errNothing
+		return stepText{}, agentpolicy.ErrNothing
 	}
 	for _, e := range l {
 		if e.ID == c.at("exits") {
 			return about("remove the VPN connection "+textcap.Quote(e.Name, maxNamed), false, labelled("Server", e.Endpoint), "Apps that use it lose their connection."), nil
 		}
 	}
-	return stepText{}, errNothing
+	return stepText{}, agentpolicy.ErrNothing
 }
 
 var stashKinds = map[vault.Kind]string{vault.KindLogin: "login", vault.KindKey: "key", vault.KindNote: "note", vault.KindPersona: "persona", vault.KindCard: "card"}
@@ -318,11 +316,11 @@ var stashKinds = map[vault.Kind]string{vault.KindLogin: "login", vault.KindKey: 
 func (a *App) stashWords(ctx context.Context, c stepCall) (stepText, error) {
 	s := a.Surfaces.Stash
 	if s.Listed(ctx, c.at("stash")) != nil {
-		return stepText{}, errNothing
+		return stepText{}, agentpolicy.ErrNothing
 	}
 	it, err := s.Get(ctx, c.at("stash"))
 	if err != nil {
-		return stepText{}, errNothing
+		return stepText{}, agentpolicy.ErrNothing
 	}
 	what := ""
 	if it.Passkeys > 0 {
@@ -334,7 +332,7 @@ func (a *App) stashWords(ctx context.Context, c stepCall) (stepText, error) {
 
 func walletWords(it wallet.WalletItem, err error) (stepText, error) {
 	if err != nil {
-		return stepText{}, errNothing
+		return stepText{}, agentpolicy.ErrNothing
 	}
 	return about("delete "+textcap.Quote(it.Title, maxNamed)+" from Wallet", it.By.Kind != "you", "Kind: "+string(it.Kind), labelled("Details", it.Subtitle)), nil
 }

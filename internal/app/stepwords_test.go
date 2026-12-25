@@ -119,6 +119,12 @@ func TestEveryQuestionSaysWhatHappensToWhat(t *testing.T) {
 	if c, b := e.do(token, http.MethodDelete, "/api/v1/calendar/ev_gone", ""); c != http.StatusForbidden || !strings.Contains(b, "nothing here") || len(e.waiting()) != 0 {
 		t.Error("the owner is asked about nothing", c, b)
 	}
+	for _, x := range [][2]string{{"wallet_remove", `{"item":"no-such-card"}`}, {"calendar_delete", `{"id":"ev_gone"}`}, {"contacts_delete", `{"id":"ct_gone"}`}} {
+		client.Lite = x[0] != "wallet_remove"
+		if _, err := e.a.Agents.Box.Call(ctx, client, x[0], json.RawMessage(x[1])); err == nil || !strings.Contains(toolbox.Message(err), "nothing here with this id") || len(e.waiting()) != 0 {
+			t.Errorf("%s of what is not there: %q", x[0], toolbox.Message(err))
+		}
+	}
 
 	owner := toolbox.Caller{Kind: "owner", Can: func(string) bool { return true }}
 	for _, tool := range e.a.Agents.Box.List(owner, toolbox.GroupSkill, toolbox.GroupCard, toolbox.GroupMore) {
