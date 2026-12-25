@@ -241,7 +241,7 @@ func (m *Manager) finishLater(ctx context.Context, r db.Device) {
 		m.mu.Lock()
 		m.finished = revival{}
 		m.mu.Unlock()
-		m.resumed.Store(m.resume(ctx))
+		m.resume(ctx)
 	})
 }
 

@@ -33,6 +33,10 @@ var (
 	ErrLimit       = errors.New("devices: limit reached")
 	// ErrShared is an ErrState: another phone runs on a host that can run one.
 	ErrShared = fmt.Errorf("%w: another phone runs on this host", ErrState)
+	// ErrDownload is an ErrUnavailable: the image did not arrive.
+	ErrDownload = fmt.Errorf("%w: the image did not arrive", ErrUnavailable)
+	// ErrDiskFull is an ErrUnavailable: the engine had no space for an image.
+	ErrDiskFull = fmt.Errorf("%w: no space for the image", ErrUnavailable)
 	// ErrHost is an ErrUnavailable: the host lacks the binder devices a phone needs.
 	ErrHost = fmt.Errorf("%w: the host has no binder devices for a phone", ErrUnavailable)
 )
@@ -103,6 +107,19 @@ type ImageUpdater interface {
 	UpdateImage(ctx context.Context, id, ref string) (ImageChange, error)
 	// PullImage fetches the configured image and says whether it differs from the device's, touching no container.
 	PullImage(ctx context.Context, id string) (ImageChange, error)
+}
+
+// Fetched is how far a download is. Total is the size of the parts the engine has named so far, so it can grow.
+type Fetched struct {
+	Bytes int64
+	Total int64
+}
+
+// ImageFetcher downloads the configured image before the phone is made.
+type ImageFetcher interface {
+	HasImage(ctx context.Context) (bool, error)
+	// FetchImage answers ErrHost without a download on a host where no phone can run.
+	FetchImage(ctx context.Context, said func(Fetched)) error
 }
 
 type ImageRemover interface {

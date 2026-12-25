@@ -51,6 +51,7 @@ type Device struct {
 	OffSince  int64             `json:"offSince,omitempty" doc:"Unix time the owner turned the phone off; absent while it is wanted on"`
 	GaveUp    bool              `json:"gaveUp,omitempty" doc:"The phone kept stopping by itself, and Popcan no longer starts it"`
 	Work      *PhoneWork        `json:"work,omitempty" doc:"What Popcan does with the phone now; it goes on without the page"`
+	Download  *PhoneDownload    `json:"download,omitempty" doc:"Only while the phone's Android is not here yet"`
 	LastWork  *PhoneWorkEnd     `json:"lastWork,omitempty" doc:"How the last copy or restore ended that was started here"`
 }
 
@@ -107,12 +108,18 @@ type Manager struct {
 	reviving  sync.WaitGroup
 	free      func() (int64, error)
 	work      *PhoneWork
-	lastWork  *PhoneWorkEnd
-	life      context.Context //nolint:containedctx // it ends the work of the background when the manager closes
-	stopJobs  context.CancelFunc
-	jobs      sync.WaitGroup
-	ensureMu  sync.Mutex
-	resumed   atomic.Bool
+	download  *PhoneDownload
+	// stopping counts the calls of Stop that wait for the phone's lock; no download starts meanwhile.
+	stopping   int
+	stopFetch  context.CancelFunc
+	fetchTries int
+	wake       chan struct{}
+	lastWork   *PhoneWorkEnd
+	life       context.Context //nolint:containedctx // it ends the work of the background when the manager closes
+	stopJobs   context.CancelFunc
+	jobs       sync.WaitGroup
+	ensureMu   sync.Mutex
+	resumed    atomic.Bool
 	// unchecked is true after a failed check of the boot, which resume reads and writes under the phone's lock.
 	unchecked bool
 }
@@ -140,7 +147,7 @@ func New(o Options) *Manager {
 		o.Pool.EventsBuf = 64
 	}
 	life, stop := context.WithCancel(context.Background())
-	return &Manager{life: life, stopJobs: stop, free: o.Free, onGaveUp: o.GaveUp, p: o.Provider, q: o.Queries, now: o.Now, rnd: o.Rand, log: o.Log, dial: o.Dial, lim: o.Pool, tick: 10 * time.Second, faultWait: faultWait, conns: map[string]*conn{}, cache: map[string]devices.Device{}, activity: map[string]activity{}, revived: map[string]revival{}, checked: map[string]revival{}}
+	return &Manager{wake: make(chan struct{}, 1), life: life, stopJobs: stop, free: o.Free, onGaveUp: o.GaveUp, p: o.Provider, q: o.Queries, now: o.Now, rnd: o.Rand, log: o.Log, dial: o.Dial, lim: o.Pool, tick: 10 * time.Second, faultWait: faultWait, conns: map[string]*conn{}, cache: map[string]devices.Device{}, activity: map[string]activity{}, revived: map[string]revival{}, checked: map[string]revival{}}
 }
 
 func (m *Manager) newToken() (string, error) {
@@ -195,6 +202,9 @@ func (m *Manager) ensureContainer(ctx context.Context, r db.Device) error {
 	} else if !errors.Is(err, devices.ErrNotFound) {
 		return err
 	}
+	if err := m.fetch(ctx); err != nil {
+		return m.started(err)
+	}
 	ident := map[string]string{}
 	_ = json.Unmarshal([]byte(r.Identity), &ident)
 	spec := devices.Spec{
@@ -234,7 +244,7 @@ func (m *Manager) view(r db.Device, d *devices.Device) Device {
 		out.Connected, out.Features = c.status()
 		out.Ready = c.isReady()
 	}
-	out.GaveUp, out.Work, out.LastWork = m.gaveUp, m.work, m.lastWork
+	out.GaveUp, out.Work, out.LastWork, out.Download = m.gaveUp, m.work, m.lastWork, m.download
 	m.mu.Unlock()
 	return out
 }
@@ -343,7 +353,21 @@ func (m *Manager) lock(id string) func() {
 	return mu.Unlock
 }
 
+// Start answers at once when Android has to be downloaded first, and Run goes on with it.
 func (m *Manager) Start(ctx context.Context) error {
+	if m.downloading() {
+		return m.setDesired(ctx, desiredRunning)
+	}
+	if err := m.start(ctx); err != nil {
+		return err
+	}
+	if !m.resumed.Load() {
+		m.wakeUp()
+	}
+	return nil
+}
+
+func (m *Manager) start(ctx context.Context) error {
 	defer m.lock(PhoneID)()
 	r, err := m.row(ctx)
 	if err != nil {
@@ -352,7 +376,13 @@ func (m *Manager) Start(ctx context.Context) error {
 	if !m.idle(r) {
 		return m.setDesired(ctx, desiredRunning)
 	}
+	if m.needsFetch(ctx) {
+		return m.later(ctx)
+	}
 	if err := m.ensureContainer(ctx, r); err != nil {
+		if errors.Is(err, devices.ErrHost) {
+			return errors.Join(err, m.later(ctx))
+		}
 		return err
 	}
 	m.fresh()
@@ -367,6 +397,7 @@ func (m *Manager) Start(ctx context.Context) error {
 }
 
 func (m *Manager) Stop(ctx context.Context) error {
+	defer m.endFetch()()
 	if _, err := m.row(ctx); err != nil {
 		return err
 	}
@@ -394,6 +425,9 @@ func (m *Manager) Stop(ctx context.Context) error {
 }
 
 func (m *Manager) Restart(ctx context.Context) error {
+	if m.downloading() {
+		return devices.ErrState
+	}
 	release, err := m.claim(WorkRestart)
 	if err != nil {
 		return err
@@ -636,7 +670,7 @@ func (m *Manager) Run(ctx context.Context) {
 	if err != nil {
 		events = nil
 	}
-	m.resumed.Store(m.resume(ctx))
+	m.resume(ctx)
 	m.reconcile(ctx)
 	t := time.NewTicker(m.tick)
 	defer t.Stop()
@@ -654,6 +688,9 @@ func (m *Manager) Run(ctx context.Context) {
 			if ev.DeviceID == PhoneID {
 				m.refresh(ctx, PhoneID)
 			}
+		case <-m.wake:
+			m.takeUp(ctx)
+			m.reconcile(ctx)
 		case <-t.C:
 			m.takeUp(ctx)
 			m.reconcile(ctx)
@@ -663,20 +700,31 @@ func (m *Manager) Run(ctx context.Context) {
 
 // takeUp resumes the phone until that worked, and again when work is left whose end could not be stored.
 func (m *Manager) takeUp(ctx context.Context) {
+	if !m.fetchDue() {
+		return
+	}
 	if m.resumed.Load() {
 		if r, err := m.row(ctx); err != nil || r.Maintenance == "" {
 			return
 		}
 	}
-	m.resumed.Store(m.resume(ctx))
+	m.resume(ctx)
 }
 
+// resume stores its result under the phone's lock, so that a start in between is not forgotten.
 func (m *Manager) resume(ctx context.Context) bool {
 	mu := m.op(PhoneID)
 	if !mu.TryLock() {
+		m.resumed.Store(false)
 		return false
 	}
 	defer mu.Unlock()
+	ok := m.takenUp(ctx)
+	m.resumed.Store(ok)
+	return ok
+}
+
+func (m *Manager) takenUp(ctx context.Context) bool {
 	r, err := m.EnsurePhone(ctx)
 	if err != nil {
 		return false

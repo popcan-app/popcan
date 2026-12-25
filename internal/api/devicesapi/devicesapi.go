@@ -236,6 +236,8 @@ func Err(err error) error {
 		return huma.Error503ServiceUnavailable("device is busy")
 	case errors.Is(err, devices.ErrHost):
 		return huma.Error503ServiceUnavailable("the host has no binder devices for the phone; run popcan doctor, which says what to do")
+	case errors.Is(err, devices.ErrDiskFull):
+		return huma.NewError(http.StatusInsufficientStorage, "the disk has no space for the image")
 	case errors.Is(err, devices.ErrUnavailable), errors.Is(err, sidecar.ErrUnavailable):
 		return huma.Error503ServiceUnavailable("device is unavailable")
 	case errors.Is(err, context.DeadlineExceeded):

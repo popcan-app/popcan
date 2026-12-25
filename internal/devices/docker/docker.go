@@ -312,26 +312,95 @@ func (p *Provider) ensureImage(ctx context.Context, e *engine, ref string) error
 	} else if !errors.Is(err, errMissing) {
 		return mapErr(err)
 	}
-	return p.pull(ctx, e, ref)
+	return p.pull(ctx, e, ref, nil)
 }
 
-func (p *Provider) pull(ctx context.Context, e *engine, ref string) error {
+func (p *Provider) HasImage(ctx context.Context) (bool, error) {
+	c, e := p.config(ctx)
+	if !validImageRef(c.Image) {
+		return false, devices.ErrInvalid
+	}
+	err := e.do(ctx, http.MethodGet, "/images/"+c.Image+"/json", nil, nil, nil)
+	if errors.Is(err, errMissing) {
+		return false, nil
+	}
+	return err == nil, mapErr(err)
+}
+
+func (p *Provider) FetchImage(ctx context.Context, said func(devices.Fetched)) error {
+	c, e := p.config(ctx)
+	if !validImageRef(c.Image) {
+		return devices.ErrInvalid
+	}
+	if _, err := p.binder(c); err != nil {
+		return err
+	}
+	return p.pull(ctx, e, c.Image, said)
+}
+
+type pullLine struct {
+	ID     string `json:"id"`
+	Status string `json:"status"`
+	Error  string `json:"error"`
+	Detail struct {
+		Current int64 `json:"current"`
+		Total   int64 `json:"total"`
+	} `json:"progressDetail"`
+}
+
+const maxLayers = 512
+
+type layers map[string]devices.Fetched
+
+// add takes a line of a pull and says whether the download has moved. Unpacking counts nothing.
+func (l layers) add(m pullLine) bool {
+	was, known := l[m.ID]
+	if m.ID == "" || !known && len(l) >= maxLayers {
+		return false
+	}
+	now := was
+	switch m.Status {
+	case "Downloading":
+		now = devices.Fetched{Bytes: max(m.Detail.Current, 0), Total: max(m.Detail.Total, m.Detail.Current, 0)}
+	case "Verifying Checksum", "Download complete", "Extracting", "Pull complete":
+		now.Bytes = was.Total
+	default:
+		return false
+	}
+	l[m.ID] = now
+	return now != was
+}
+
+func (l layers) sum() devices.Fetched {
+	var out devices.Fetched
+	for _, f := range l {
+		out.Bytes, out.Total = out.Bytes+f.Bytes, out.Total+f.Total
+	}
+	return out
+}
+
+func (p *Provider) pull(ctx context.Context, e *engine, ref string, said func(devices.Fetched)) error {
 	// Docker downloads every tag of a name that has none.
 	if !strings.ContainsAny(ref[strings.LastIndexByte(ref, '/')+1:], ":@") {
 		ref += ":latest"
 	}
-	failed := false
+	failed, full, parts := false, false, layers{}
 	err := e.stream(ctx, http.MethodPost, "/images/create", url.Values{"fromImage": {ref}}, nil, func(line []byte) error {
-		var m struct {
-			Error string `json:"error"`
+		var m pullLine
+		_ = json.Unmarshal(line, &m)
+		if m.Error != "" {
+			failed, full = true, full || strings.Contains(m.Error, "no space left")
 		}
-		if json.Unmarshal(line, &m) == nil && m.Error != "" {
-			failed = true
+		if said != nil && parts.add(m) {
+			said(parts.sum())
 		}
 		return nil
 	})
-	if err != nil || failed {
-		return devices.ErrUnavailable
+	switch {
+	case full:
+		return devices.ErrDiskFull
+	case err != nil || failed:
+		return devices.ErrDownload
 	}
 	p.pin(ctx, e, ref, nil)
 	return nil
@@ -383,7 +452,7 @@ func (p *Provider) UpdateImage(ctx context.Context, id, ref string) (devices.Ima
 		return devices.ImageChange{}, devices.ErrInvalid
 	}
 	if !strings.HasPrefix(ref, "sha256:") {
-		if err := p.pull(ctx, e, ref); err != nil {
+		if err := p.pull(ctx, e, ref, nil); err != nil {
 			return devices.ImageChange{}, err
 		}
 	}
@@ -469,7 +538,7 @@ func (p *Provider) PullImage(ctx context.Context, id string) (devices.ImageChang
 		return devices.ImageChange{}, devices.ErrInvalid
 	}
 	if !strings.HasPrefix(c.Image, "sha256:") {
-		if err := p.pull(ctx, e, c.Image); err != nil {
+		if err := p.pull(ctx, e, c.Image, nil); err != nil {
 			return devices.ImageChange{}, err
 		}
 	}
