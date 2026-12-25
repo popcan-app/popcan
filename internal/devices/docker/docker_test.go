@@ -589,6 +589,36 @@ func TestAFailedCreateKeepsDataThatWasThere(t *testing.T) {
 	}
 }
 
+func TestNewContainersOnTheOldVolumeKeepTheNameOfTheData(t *testing.T) {
+	f, hs := startFake(t)
+	ctx := t.Context()
+	p := provider(hs.URL, nil)
+	spec := devices.Spec{ID: "dname", Name: "x", Kind: devices.Phone, SidecarToken: testToken}
+	name := func() string {
+		t.Helper()
+		if _, err := p.Create(ctx, spec); err != nil {
+			t.Fatal(err)
+		}
+		id, err := p.DataID(ctx, spec.ID)
+		if err != nil || id == "" {
+			t.Fatalf("%q %v", id, err)
+		}
+		f.locked(func() { clear(f.containers) })
+		return id
+	}
+	first := name()
+	if name() != first {
+		t.Fatal("the same volume has another name")
+	}
+	f.locked(func() { delete(f.volumes, "popcan-dname-data") })
+	if id, err := p.DataID(ctx, spec.ID); !errors.Is(err, devices.ErrNotFound) {
+		t.Fatalf("a volume that is gone: %q %v", id, err)
+	}
+	if name() == first {
+		t.Fatal("a new volume has the old name")
+	}
+}
+
 func TestTheTokenIsWrittenOnlyToAStoppedSidecar(t *testing.T) {
 	f, p := outdated(t, true, nil)
 	ctx := t.Context()
