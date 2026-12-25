@@ -7,3 +7,5 @@ The agent chat a piece of work belongs to, carried in a `context.Context`. `inte
 `Event` is the kind of event a hook started the chat on, empty elsewhere and in repairs. It can only take rights away too: payments, sends, deletes and changes of skills asked for there wait for the owner (DECISIONS 151).
 
 `Assist` marks an assist chat (DECISIONS 188). It can only take rights away too: every risky step of such a chat waits for the owner, drafts are reviewed and no approval can be granted for always.
+
+`Source` is what opened the chat (`owner`, `task`, `repair`, …) and is shown with a note the chat keeps. `Outside` is the kind of event behind the chat, a repair included. It can only take rights away: notes written there are marked as untrusted and replace no trusted note (DECISIONS 311).

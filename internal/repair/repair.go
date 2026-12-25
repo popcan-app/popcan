@@ -503,7 +503,7 @@ func (s *Service) start(ctx context.Context, r runs.SkillRun, release func(), pr
 	if release != nil && r.Work != "" {
 		w, _ = s.d.Works.Get(r.Work, r.CallerKind+":"+r.CallerID)
 	}
-	chat, err := s.d.Agent.CreateOn(ctx, "Repair "+r.Ref, agent.SourceRepair, r.TaskID, r.Event)
+	chat, err := s.d.Agent.CreateOn(ctx, "Repair "+r.Ref, agent.SourceRepair, r.TaskID, outside(r))
 	if err != nil {
 		s.free(r.Skill, "")
 		s.close(ctx, Repair{ID: rep.ID, Run: r.ID, Status: StatusUnfixed}, "", r)
@@ -529,6 +529,14 @@ func (s *Service) start(ctx context.Context, r runs.SkillRun, release func(), pr
 	}
 	s.wg.Go(func() { s.run(ctx, r, rep, w, release) })
 	return rep, nil
+}
+
+// outside is the kind of event, or of caller from outside, whose words are in the run.
+func outside(r runs.SkillRun) string {
+	if r.Event == "" && skills.Outside(r.CallerKind) {
+		return r.CallerKind
+	}
+	return r.Event
 }
 
 func caller() skills.Caller { return skills.Caller{Kind: "agent", ID: agent.CallerID} }

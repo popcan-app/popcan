@@ -10,6 +10,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/hooks"
 	"github.com/popcan-app/popcan/internal/ids"
+	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/toolbox"
 )
 
@@ -115,6 +116,8 @@ func eventName(kind string) string {
 		return "an SMS"
 	case hooks.Call:
 		return "a call"
+	case skills.CallerService:
+		return "a program that calls a service"
 	}
 	return "an app update"
 }
