@@ -19,6 +19,7 @@ var (
 	ErrCommDenied      = errors.New("skills: the owner's policy refuses this")
 	ErrCommNotFound    = errors.New("skills: message not found")
 	ErrCommInvalid     = errors.New("skills: invalid message")
+	ErrCommEmergency   = errors.New("skills: this is an emergency number, and no SMS goes to those")
 	ErrCommLimit       = errors.New("skills: a sending limit is reached")
 	ErrCommFailed      = errors.New("skills: the message was not sent")
 	ErrCommUnsure      = errors.New("skills: the message, or a part of it, may have been sent; do not send it again")
@@ -166,7 +167,7 @@ func commErr(err error) error {
 	case errors.Is(err, ErrCommDenied):
 		return fmt.Errorf("%w: %s", scripthost.ErrCapability, ErrCommDenied.Error())
 	}
-	for _, k := range []error{ErrCommNotFound, ErrCommInvalid, ErrCommLimit, ErrCommVisitor, ErrCommFailed, ErrCommUnsure, ErrCommUnavailable} {
+	for _, k := range []error{ErrCommNotFound, ErrCommInvalid, ErrCommEmergency, ErrCommLimit, ErrCommVisitor, ErrCommFailed, ErrCommUnsure, ErrCommUnavailable} {
 		if errors.Is(err, k) {
 			return fmt.Errorf("%w: %s", scripthost.ErrScript, k.Error())
 		}

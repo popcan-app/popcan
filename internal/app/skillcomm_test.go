@@ -136,3 +136,10 @@ func TestPickLine(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestATaskHearsWhyAnEmergencyNumberIsRefused(t *testing.T) {
+	t.Parallel()
+	if err := smsErr(numbers.ErrEmergency); !errors.Is(err, skills.ErrCommEmergency) {
+		t.Fatal(err)
+	}
+}

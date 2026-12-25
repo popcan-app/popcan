@@ -25,9 +25,10 @@ func CodeParts(n string) []string {
 	return strings.FieldsFunc(n, func(r rune) bool { return r == '*' || r == '#' })
 }
 
-// IsEmergency says whether a number as it was typed reaches an emergency service. It looks behind everything that can stand in front of a number: codes that hide the caller, a digit for an
-// outside line and the code of a country. On the owner's own server 1002 and 802 are extensions, so there an 8 or 9
-// in front hides no number of two digits, and a 1 or 7 only the numbers known everywhere.
+// IsEmergency says whether a number as it was typed reaches an emergency service. It looks behind
+// everything that can stand in front of a number: codes that hide the caller, a digit for an outside line and the code
+// of a country. On the owner's own server 1002 and 802 are extensions, so there an 8 or 9 in front hides no number of
+// two digits, and a 1 or 7 only the numbers known everywhere.
 func IsEmergency(n string, own bool) bool { return isEmergency(n, 0, own) }
 
 func isEmergency(n string, depth int, own bool) bool {
