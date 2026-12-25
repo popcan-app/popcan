@@ -43,6 +43,7 @@ type ChatView struct {
 	Chat    Chat              `json:"chat"`
 	Items   []ChatItem        `json:"items" doc:"With from, only the items whose id starts at that number; they replace the ones the caller has from there on"`
 	From    int64             `json:"from" doc:"Where the items start; 0 is the whole chat, also when the caller asked from a place this chat does not have"`
+	Writing string            `json:"writing,omitempty" doc:"What the agent is writing right now, from its start; it comes after the items and becomes one of them when it is finished"`
 	Next    int64             `json:"next" doc:"Ask from here next time: everything before it stays as it is"`
 	Pending []inbox.InboxItem `json:"pending" doc:"Approvals and questions of this chat that wait for the owner, oldest first"`
 	Display *int              `json:"display,omitempty" doc:"The display the chat's latest tool call used, 0 by default; absent when no call since from named one"`
@@ -144,7 +145,7 @@ func (s *Service) ViewFrom(ctx context.Context, id string, from int64) (ChatView
 			from = 0
 		}
 	}
-	rows, err := s.d.Q.ListAgentMessagesFrom(ctx, db.ListAgentMessagesFromParams{ChatID: id, Seq: from, Limit: viewMessages})
+	rows, writing, err := s.written(ctx, id, from)
 	if err != nil {
 		return ChatView{}, ErrStorage
 	}
@@ -210,13 +211,31 @@ func (s *Service) ViewFrom(ctx context.Context, id string, from int64) (ChatView
 		}
 	}
 	keepLatestCards(items)
-	v := ChatView{Chat: chat, Items: items, From: from, Next: next, Pending: []inbox.InboxItem{}, Display: display}
+	v := ChatView{Chat: chat, Items: items, Writing: s.shownWriting(writing), From: from, Next: next, Pending: []inbox.InboxItem{}, Display: display}
 	if s.d.Inbox != nil {
 		if p, err := s.d.Inbox.PendingForChat(ctx, id); err == nil {
 			v.Pending = p
 		}
 	}
 	return v, nil
+}
+
+// written reads the stored messages together with the text that is not one of them yet.
+func (s *Service) written(ctx context.Context, id string, from int64) ([]db.AgentMessage, string, error) {
+	s.mu.Lock()
+	l := s.live[id]
+	s.mu.Unlock()
+	writing := ""
+	if l != nil {
+		l.writing.mu.RLock()
+		defer l.writing.mu.RUnlock()
+		writing = l.writing.text.String()
+	}
+	rows, err := s.d.Q.ListAgentMessagesFrom(ctx, db.ListAgentMessagesFromParams{ChatID: id, Seq: from, Limit: viewMessages})
+	if len(rows) == viewMessages {
+		writing = ""
+	}
+	return rows, writing, err
 }
 
 func (s *Service) HideOutputs(v *ChatView, can func(scope string) bool) {

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { toolJson } from "@popcan/ui"
-import type { AgentStatus, ChatToolCall, ModelConnection, Setting } from "../api/api.gen"
+import type { ChatItem, AgentStatus, ChatToolCall, ModelConnection, Setting } from "../api/api.gen"
 import {
   chatPollMs,
   chatSaid,
@@ -27,7 +27,7 @@ import {
   riskyMode,
   ruleCount,
   settingMap,
-  toMessages,
+  toMessage,
   toolOutput,
   withProvider,
   type Role,
@@ -181,17 +181,14 @@ test("rules and the approval mode", () => {
 })
 
 test("chat items become thread messages", () => {
-  const m = toMessages(
-    [
-      { id: "1.0", role: "you", text: "hi", at: 1 },
-      { id: "2.0", role: "tool", at: 2, tool: { name: "device_status", status: "ok", summary: "running" } },
-      { id: "2.1", role: "tool", at: 2 },
-      { id: "3.0", role: "agent", text: "done", at: 3 },
-      { id: "4.0", role: "client", text: "more", at: 4 },
-    ],
-    (at) => `t${at}`,
-    cut,
-  )
+  const items: ChatItem[] = [
+    { id: "1.0", role: "you", text: "hi", at: 1 },
+    { id: "2.0", role: "tool", at: 2, tool: { name: "device_status", status: "ok", summary: "running" } },
+    { id: "2.1", role: "tool", at: 2 },
+    { id: "3.0", role: "agent", text: "done", at: 3 },
+    { id: "4.0", role: "client", text: "more", at: 4 },
+  ]
+  const m = items.map((it) => toMessage(it, (at) => `t${at}`, cut))
   expect(m.map((x) => x.role)).toEqual(["you", "tool", "agent", "agent", "you"])
   expect(m[1]?.tool?.name).toBe("device_status")
   expect(m[1]?.tool?.result).toBeUndefined()

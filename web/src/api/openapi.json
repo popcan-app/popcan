@@ -4082,6 +4082,10 @@
               "$ref": "#/components/schemas/InboxItem"
             },
             "type": "array"
+          },
+          "writing": {
+            "description": "What the agent is writing right now, from its start; it comes after the items and becomes one of them when it is finished",
+            "type": "string"
           }
         },
         "required": [

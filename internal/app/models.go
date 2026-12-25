@@ -26,3 +26,11 @@ func (a *App) hideText(s string) string {
 	}
 	return a.Surfaces.Secrets.Text(s)
 }
+
+// hideWritten is hideText for what the agent writes, which more says is not finished.
+func (a *App) hideWritten(s string, more bool) string {
+	if more {
+		return a.Surfaces.Secrets.Start(s)
+	}
+	return a.hideText(s)
+}

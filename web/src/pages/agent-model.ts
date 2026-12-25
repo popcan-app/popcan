@@ -176,35 +176,49 @@ function cardCall(tool: ChatToolCall, card: ReactNode): ChatMessage["tool"] {
   return call
 }
 
-export function toMessages(
-  items: readonly ChatItem[],
+export function toMessage(
+  it: ChatItem,
   time: (at: number) => string,
   cutNote: string,
   cardOf?: CardOf,
   imagesOf?: ImagesOf,
-): ChatMessage[] {
-  return items.map((it) => {
-    if (it.role === "tool" && it.tool) {
-      const card = it.tool.card && cardOf?.(it.id, it.tool.card)
-      // Another key than the running call had, so the row opens when its card arrives.
-      if (card) return { id: `${it.id}:card`, role: "tool", time: time(it.at), tool: cardCall(it.tool, card) }
-      const call: ToolMessage = {
-        name: it.tool.name,
-        status: it.tool.status,
-        summary: it.tool.summary,
-        args: it.tool.args,
-        ...toolOutput(it.tool, cutNote),
-        footer: it.tool.images ? imagesOf?.(it.id, it.tool) : undefined,
-      }
-      return { id: it.id, role: "tool", time: time(it.at), tool: call }
+): ChatMessage {
+  if (it.role === "tool" && it.tool) {
+    const card = it.tool.card && cardOf?.(it.id, it.tool.card)
+    // Another key than the running call had, so the row opens when its card arrives.
+    if (card) return { id: `${it.id}:card`, role: "tool", time: time(it.at), tool: cardCall(it.tool, card) }
+    const call: ToolMessage = {
+      name: it.tool.name,
+      status: it.tool.status,
+      summary: it.tool.summary,
+      args: it.tool.args,
+      ...toolOutput(it.tool, cutNote),
+      footer: it.tool.images ? imagesOf?.(it.id, it.tool) : undefined,
     }
-    return {
-      id: it.id,
-      role: it.role === "you" || it.role === "client" ? "you" : "agent",
-      text: it.text ?? "",
-      time: time(it.at),
-    }
-  })
+    return { id: it.id, role: "tool", time: time(it.at), tool: call }
+  }
+  return {
+    id: it.id,
+    role: it.role === "you" || it.role === "client" ? "you" : "agent",
+    text: it.text ?? "",
+    time: time(it.at),
+  }
+}
+
+/** Draws the messages of a chat and keeps each as long as its item stays the same object. */
+export function messageKeeper(draw: (item: ChatItem) => ChatMessage): (items: readonly ChatItem[]) => ChatMessage[] {
+  const kept = new WeakMap<ChatItem, ChatMessage>()
+  return (items) =>
+    items.map((it) => {
+      const message = kept.get(it) ?? draw(it)
+      kept.set(it, message)
+      return message
+    })
+}
+
+/** The messages with the text the agent is writing, which is not one of them yet. */
+export function withWriting(messages: ChatMessage[], writing: string | undefined): ChatMessage[] {
+  return writing ? [...messages, { id: "writing", role: "agent", text: writing }] : messages
 }
 
 // The server sends the cards of the latest ten calls; with a part of a chat it cannot count those before it.
@@ -227,11 +241,15 @@ export function mergeChat(held: ChatView | undefined, got: ChatView): ChatView {
   if (!held || held.chat.id !== got.chat.id || got.from === 0) return got
   const at = held.items.findIndex((it) => messageOf(it) >= got.from)
   const kept = at < 0 ? held.items.length : at
-  const same = JSON.stringify(held.items.slice(kept)) === JSON.stringify(got.items)
+  const before = held.items.slice(kept)
+  const items = got.items.map((it, i) =>
+    JSON.stringify(before[i]) === JSON.stringify(it) ? (before[i] as ChatItem) : it,
+  )
+  const same = items.length === before.length && items.every((it, i) => it === before[i])
   return {
     ...got,
     from: 0,
-    items: same ? held.items : latestCards([...held.items.slice(0, kept), ...got.items]),
+    items: same ? held.items : latestCards([...held.items.slice(0, kept), ...items]),
     display: got.display ?? held.display,
   }
 }

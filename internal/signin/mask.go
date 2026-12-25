@@ -214,6 +214,23 @@ func (m *Mask) Text(s string) string {
 	return s
 }
 
+// Start is Text for a text that goes on: an end that may be the start of a secret is left out until more of it is there.
+func (m *Mask) Start(s string) string {
+	if m == nil || s == "" {
+		return s
+	}
+	s = m.Text(s)
+	held := 0
+	for _, f := range m.live() {
+		for n := min(len(f)-1, len(s)); n > held; n-- {
+			if s[len(s)-n:] == f[:n] {
+				held = n
+			}
+		}
+	}
+	return s[:len(s)-held]
+}
+
 // hideCut hides the start of a secret that a length limit cut off. The name of a JSON field is not cut off.
 func hideCut(s, f string) string {
 	if len(f) <= minCut {

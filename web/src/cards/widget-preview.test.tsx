@@ -3,7 +3,7 @@ import { expect, test } from "bun:test"
 import { renderToStaticMarkup } from "react-dom/server"
 import type { ChatItem } from "../api/api.gen"
 import { kitProps } from "../i18n/kit.gen"
-import { toMessages } from "../pages/agent-model"
+import { toMessage } from "../pages/agent-model"
 import { chatCard } from "./chat-cards"
 import { HostedCard, type HostedState } from "./hosted"
 import { WidgetPreviewCard } from "./widget-preview"
@@ -104,7 +104,7 @@ const inChat = (name: string) =>
     <ChatThread
       {...kitProps.chatThread}
       agentLabel="Agent"
-      messages={toMessages([item(name)], String, "", (id, card) => chatCard("c", id, card))}
+      messages={[toMessage(item(name), String, "", (id, card) => chatCard("c", id, card))]}
     />,
   )
 

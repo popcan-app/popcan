@@ -1106,6 +1106,8 @@ export type ChatView = {
   next: number
   /** Approvals and questions of this chat that wait for the owner, oldest first */
   pending: InboxItem[]
+  /** What the agent is writing right now, from its start; it comes after the items and becomes one of them when it is finished */
+  writing?: string
 }
 
 export type CheckOut = {

@@ -242,10 +242,12 @@ function useChats(
     () => (id ? read(id) : Promise.resolve(undefined)),
     chatPollMs(running, waiting, live),
   )
-  const streaming = useServerEvents(id ? chatEventsPath(id) : undefined, () => {
-    view.reload()
-    list.reload()
-  })
+  const streaming = useServerEvents(id ? chatEventsPath(id) : undefined, view.reload)
+  const reloadList = list.reload
+  const shownStatus = view.data?.chat.status
+  useEffect(() => {
+    if (shownStatus) reloadList()
+  }, [shownStatus, reloadList])
   if (streaming !== live) setLive(streaming)
   const pending = (view.data?.pending.length ?? 0) > 0
   if (pending !== waiting) setWaiting(pending)
@@ -386,6 +388,7 @@ function Chats({
           <ChatLog
             chat={id}
             items={view.data?.items}
+            writing={view.data?.writing}
             running={live}
             youLabel={chat?.client}
             agentLabel={conn?.name ?? t("agentp.builtIn")}

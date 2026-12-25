@@ -2853,6 +2853,19 @@ Decided by the agent on the maintainer's approved plan; the maintainer may revis
 - **Fixed limits**: 4 calls at once, 2 hours a call instead of 4, 25 seconds of ringing instead of the setting `calls.ringSeconds`, which no page showed.
 - **A sign-in is looked at every second while a device is connected**, because sessions end in several places and also from the command line. Sending an event from each of them would miss the last.
 
+## 284. Answers appear while they are written (2026-12-25, amends 146, 279)
+
+Decided by the agent, the maintainer may revisit.
+
+- **The text so far is part of the chat's answer, not of the event stream.** `agent-chat-get` has `writing`, always from its start, and events still say only that something changed. So the rights, the hiding of secrets and catching up after a lost connection stay in one place. The price is that the text is sent again with each piece the panel reads, about three times a second and at most 20,000 characters.
+- **Nothing is stored until an answer is finished.** The pieces live in memory. A stop, a lost provider and an orderly restart store the text the owner saw; a crash loses it. Rejected: storing every few seconds, which writes to the disk all the time for a case that is rare and costs one unfinished text.
+- **An answer that broke off is not asked for again by itself.** The owner has seen part of it, and a second one could say something else.
+- **Its tokens are estimated**, because providers tell the use at the end. Not counting them would let stopped answers pass the daily budget.
+- **Every call of a tool has a result in the history**, a failed one when the run ended first. Without it providers refuse the whole chat from then on.
+- **The end of a text that may be the start of a secret waits** until more of it is there. Such a text lags by a few letters while a typed value is remembered.
+- **Agents with a program of their own are not streamed.** Their output comes in whole messages already.
+- **The panel keeps each drawn message as one object**, so cards and pictures are not drawn again for a new piece. The rows themselves are: the kit's `ChatThread` has to remember them, which is a change in label.
+
 ## 285. One column on narrow screens, and names of other companies (2026-12-25)
 
 Decided by the agent on the maintainer's approved plan; the maintainer may revisit.

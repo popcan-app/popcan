@@ -9,7 +9,7 @@ import { useCopied } from "../lib/clipboard"
 import { clock, when } from "../lib/format"
 import { navigate } from "../lib/router"
 import { useNow } from "../lib/use-now"
-import { chatPath, toMessages } from "./agent-model"
+import { chatPath, messageKeeper, toMessage, withWriting } from "./agent-model"
 
 export function chatImagePath(chat: string, item: string, n: number): string {
   return `/api/v1/agent/chats/${encodeURIComponent(chat)}/items/${encodeURIComponent(item)}/images/${n}`
@@ -37,30 +37,34 @@ export function ToolImages({ chat, item, tool }: { chat: string; item: string; t
 export const ChatLog = memo(function ChatLog({
   chat,
   items,
+  writing,
   running,
   youLabel,
   agentLabel,
 }: {
   chat: string | undefined
   items: readonly ChatItem[] | undefined
+  writing?: string | undefined
   running: boolean
   youLabel: string | undefined
   agentLabel: string
 }) {
   const code = useCopied()
-  const messages = useMemo(
+  const draw = useMemo(
     () =>
-      chat && items
-        ? toMessages(
-            items,
-            clock,
-            t("agentp.tool.cut"),
-            (item, card) => chatCard(chat, item, card),
-            (item, tool) => <ToolImages chat={chat} item={item} tool={tool} />,
-          )
-        : [],
-    [chat, items],
+      messageKeeper((it) =>
+        toMessage(
+          it,
+          clock,
+          t("agentp.tool.cut"),
+          (item, card) => (chat ? chatCard(chat, item, card) : null),
+          (item, tool) => (chat ? <ToolImages chat={chat} item={item} tool={tool} /> : null),
+        ),
+      ),
+    [chat],
   )
+  const finished = useMemo(() => (chat && items ? draw(items) : []), [chat, items, draw])
+  const messages = useMemo(() => withWriting(finished, writing), [finished, writing])
   return (
     <ChatThread
       {...kitProps.chatThread}
@@ -68,6 +72,7 @@ export const ChatLog = memo(function ChatLog({
       messages={messages}
       {...(youLabel ? { youLabel } : {})}
       typing={running}
+      aria-busy={writing ? true : undefined}
       {...(code.onCopy ? { onCopyCode: code.onCopy } : {})}
       copiedCode={code.copied}
       agentLabel={agentLabel}

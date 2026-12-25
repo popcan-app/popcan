@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { renderToStaticMarkup } from "react-dom/server"
 import type { ChatItem, ChatView } from "../api/api.gen"
-import { chatReader, mergeChat } from "./agent-model"
+import { chatReader, mergeChat, messageKeeper, toMessage, withWriting } from "./agent-model"
 import { ChatList, ChatLog, chatImagePath, ToolImages } from "./chat-log"
 
 const say = (id: string, text: string): ChatItem => ({ id, role: "agent", text, at: 1 })
@@ -93,10 +93,43 @@ test("the images of a call are links with words, loaded when they are seen", () 
   expect(html.match(/loading="lazy"/g)).toHaveLength(2)
 })
 
-const log = (items: ChatItem[] | undefined) =>
-  renderToStaticMarkup(<ChatLog chat="a" items={items} running={false} youLabel={undefined} agentLabel="Agent" />)
+const log = (items: ChatItem[] | undefined, writing?: string) =>
+  renderToStaticMarkup(
+    <ChatLog chat="a" items={items} writing={writing} running={false} youLabel={undefined} agentLabel="Agent" />,
+  )
 
 test("the log draws the messages of its chat and an empty one without", () => {
   expect(log([say("1.0", "Hello there")])).toContain("Hello there")
   expect(log(undefined)).not.toContain("Hello there")
+})
+
+test("a text that is still written stands last, and screen readers wait for its end", () => {
+  const html = log([say("1.0", "Hello there")], "Half an ans")
+  expect(html.indexOf("Half an ans")).toBeGreaterThan(html.indexOf("Hello there"))
+  expect(html).toContain('aria-busy="true"')
+  expect(log([say("1.0", "Hello there")])).not.toContain("aria-busy")
+})
+
+test("a new message or piece draws no other message again", () => {
+  const drawn: string[] = []
+  const draw = messageKeeper((it) => {
+    drawn.push(it.id)
+    return toMessage(it, String, "")
+  })
+  const held = view("a", 0, 11, [say("9.0", "one"), say("11.0", "two"), call("11.1", "running")])
+  const first = draw(held.items)
+  const got = mergeChat(held, view("a", 11, 13, [say("11.0", "two"), call("11.1", "ok"), say("12.0", "three")]))
+  const second = draw(got.items)
+  expect(drawn).toEqual(["9.0", "11.0", "11.1", "11.1", "12.0"])
+  expect([second[0] === first[0], second[1] === first[1]]).toEqual([true, true])
+  expect(withWriting(second, "Half")[1]).toBe(second[1] as (typeof second)[number])
+  expect(withWriting(second, undefined)).toBe(second)
+})
+
+test("the text that is written comes with each answer and goes with the one that holds the message", () => {
+  const held = view("a", 0, 10, [say("9.0", "one")])
+  const during = mergeChat(held, { ...view("a", 10, 10, []), writing: "Half" })
+  expect([during.writing, during.items === held.items]).toEqual(["Half", true])
+  const after = mergeChat(during, view("a", 10, 11, [say("10.0", "Half and half")]))
+  expect([after.writing, after.items.length]).toEqual([undefined, 2])
 })

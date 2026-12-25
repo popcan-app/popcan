@@ -135,6 +135,9 @@ type Deps struct {
 	Workspace Workspace
 	// Limit is how many jobs run at once (capacity.Service.Limit); nil keeps MaxRunning.
 	Limit func() int
+	// Hide covers the owner's secrets in what the agent writes; more says that the text goes on, so its end may be the
+	// start of one. nil hides nothing.
+	Hide func(text string, more bool) string
 }
 
 // Workspace keeps the drafts of chats.
@@ -172,6 +175,7 @@ type live struct {
 	cancel   context.CancelFunc
 	done     chan struct{}
 	steps    []string
+	writing  writing
 }
 
 type Pending interface {
@@ -425,7 +429,7 @@ func (s *Service) history(ctx context.Context, id string) ([]Message, error) {
 		}
 		out = append(out, Message{Role: r.Role, Content: blocks})
 	}
-	return out, nil
+	return answered(out), nil
 }
 
 func (s *Service) append(ctx context.Context, id string, m Message) error {
@@ -723,12 +727,13 @@ func (j *job) builtin(ctx context.Context, history []Message) error {
 		if err := j.next(ctx); err != nil {
 			return err
 		}
-		req := Request{Model: p.Model, System: system, Messages: history, Tools: s.toolDefs(j.caller, j.skill.Load()), MaxTokens: 16000, CacheTTL: j.st.CacheTTL}
+		req := Request{Model: p.Model, System: system, Messages: history, Tools: s.toolDefs(j.caller, j.skill.Load()), MaxTokens: 16000, CacheTTL: j.st.CacheTTL, Said: j.said}
 		resp, err := p.Provider.Complete(ctx, req)
+		bg := context.WithoutCancel(ctx)
 		if err != nil {
+			j.keepWriting(bg, req)
 			return err
 		}
-		bg := context.WithoutCancel(ctx)
 		u := resp.Spent(req)
 		j.used(ctx, usage.Tokens{Provider: p.Provider.Name(), Model: p.Model, Input: u.Input, Written: u.CacheWrite, TTL: j.st.CacheTTL, Output: u.Output, Cached: u.CacheRead})
 		if len(resp.Content) == 0 {
@@ -737,9 +742,9 @@ func (j *job) builtin(ctx context.Context, history []Message) error {
 			}
 			return nil
 		}
-		assistant := Message{Role: "assistant", Content: resp.Content}
+		assistant := Message{Role: "assistant", Content: s.hidden(resp.Content)}
 		history = append(history, assistant)
-		if err := s.append(bg, id, assistant); err != nil {
+		if err := j.l.writing.end(func() error { return s.append(bg, id, assistant) }); err != nil {
 			return err
 		}
 		if resp.StopReason == StopRefusal {
@@ -755,17 +760,25 @@ func (j *job) builtin(ctx context.Context, history []Message) error {
 			return nil
 		}
 		results := make([]Block, 0, len(uses))
+		var ended error
 		for _, u := range uses {
 			res, failed, err := j.perform(ctx, u.Name, u.Input)
 			if err != nil {
-				return err
+				ended = err
+				break
 			}
 			results = append(results, toolResult(u.ID, res, failed))
+		}
+		for _, u := range uses[len(results):] {
+			results = append(results, unfinished(u.ID))
 		}
 		user := Message{Role: "user", Content: results}
 		history = append(history, user)
 		if err := s.append(bg, id, user); err != nil {
 			return err
+		}
+		if ended != nil {
+			return ended
 		}
 		if ctx.Err() != nil {
 			return ctx.Err()
