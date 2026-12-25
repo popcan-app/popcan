@@ -393,12 +393,7 @@ func (e *signInEnv) taken(task string) (states []string) {
 func (e *signInEnv) mailHook(f hooks.Filter) tasks.Task {
 	e.t.Helper()
 	ctx := e.t.Context()
-	if _, err := e.a.Surfaces.Mail.Create(ctx, mail.MailAccountInput{
-		Name: "Me", Address: "me@example.com", Kind: "webhook", HookProvider: "raw",
-		SMTP: &mail.MailServerConfig{Host: "smtp.example.com", Port: 465, Security: "tls", Username: "me@example.com"}, SMTPPassword: "test-only",
-	}); err != nil {
-		e.t.Fatal(err)
-	}
+	e.box = newPostBox(e.t, e.a, sendsNowhere())
 	f.On = hooks.Mail
 	task, err := e.a.Agents.Tasks.Create(ctx, auth.Principal{Kind: "owner"}, tasks.Input{Name: "Read", Kind: tasks.KindAgent, Enabled: true, Prompt: "Note it", Hook: &f})
 	if err != nil {
@@ -410,9 +405,7 @@ func (e *signInEnv) mailHook(f hooks.Filter) tasks.Task {
 func (e *signInEnv) letter(id, from, subject, text string) {
 	e.t.Helper()
 	raw := "From: " + from + "\r\nTo: me@example.com\r\nSubject: " + subject + "\r\nMessage-Id: <" + id + "@example.org>\r\n\r\n" + text + "\r\n"
-	if err := e.a.Surfaces.Mail.Deliver(e.t.Context(), "x@example.org", []string{"me@example.com"}, []byte(raw)); err != nil {
-		e.t.Fatal(err)
-	}
+	e.box.deliver(raw)
 }
 
 func TestAMailHookKeepsToWhatSkillsMayRead(t *testing.T) {
@@ -422,7 +415,7 @@ func TestAMailHookKeepsToWhatSkillsMayRead(t *testing.T) {
 	task := e.mailHook(hooks.Filter{From: []string{"@example.org"}})
 	e.letter("p1", "Ann <ann@example.org>", "Lunch", "Lunch at noon?")
 	if got := e.taken(task.ID); len(got) != 0 {
-		t.Fatalf("skills may read only codes and receipts, and a hook took a letter: %v", got)
+		t.Fatalf("skills may read only mail with codes, and a hook took a letter: %v", got)
 	}
 	if got, _ := e.a.Agents.Tasks.Get(ctx, task.ID); got.LastStatus != tasks.StatusNoAccess {
 		t.Fatal(got.LastStatus)
@@ -451,11 +444,7 @@ func TestAMailFromAnAddressOfTheOwnerStartsNothing(t *testing.T) {
 	if err := e.a.Settings.Set(ctx, mail.KeyAgentRead, mail.ReadAll); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.a.Store.DB.ExecContext(ctx, `UPDATE mail_accounts SET send_as = '["shop@example.com"]'`); err != nil {
-		t.Fatal(err)
-	}
 	e.letter("own", "Me <me@example.com>", "Order", "x")
-	e.letter("alias", "Shop <Shop@example.com>", "Order", "x")
 	if got := e.taken(task.ID); len(got) != 0 {
 		t.Fatalf("a mail a hook may have sent starts it: %v", got)
 	}

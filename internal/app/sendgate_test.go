@@ -20,7 +20,6 @@ import (
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/chatref"
 	"github.com/popcan-app/popcan/internal/inbox"
-	"github.com/popcan-app/popcan/internal/mail"
 	"github.com/popcan-app/popcan/internal/mailbox/mailboxtest"
 	"github.com/popcan-app/popcan/internal/numbers"
 	"github.com/popcan-app/popcan/internal/runs"
@@ -366,12 +365,7 @@ func TestMailCountsItsRecipients(t *testing.T) {
 	e := newSendEnv(t)
 	ctx := t.Context()
 	srv, box := mailboxtest.SMTPServer(t, "alex", "secret")
-	if _, err := e.a.Surfaces.Mail.Create(ctx, mail.MailAccountInput{
-		Name: "Me", Address: "me@example.com", Kind: "webhook", HookProvider: "raw",
-		SMTP: &mail.MailServerConfig{Host: srv.Host, Port: srv.Port, Security: "none", Username: "alex"}, SMTPPassword: "secret",
-	}); err != nil {
-		t.Fatal(err)
-	}
+	newPostBox(t, e.a, sendsBy(srv))
 	e.limit(sendlimits.Mail, "3")
 	if r := e.run(ctx, "letter", map[string]any{"to": []string{"a@example.net", "b@example.net"}}, ""); r.Status != runs.StatusDone || string(r.Result) != `"sent"` || e.used(sendlimits.Mail, "") != 2 {
 		t.Fatalf("%+v", r)

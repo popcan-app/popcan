@@ -346,7 +346,6 @@ var scrubs = []string{
 	"UPDATE owner SET password_hash = ''",
 	"UPDATE devices SET sidecar_token = ''",
 	"UPDATE vpn_exits SET config = '{}'",
-	"UPDATE mail_accounts SET hook_id = ''",
 	"UPDATE tel_accounts SET hook_id = id",
 	"UPDATE signin_requests SET sealed_key = x'', nonce = ''",
 }

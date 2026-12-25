@@ -56,6 +56,8 @@ func (w *web) Pages(context.Context, *int) ([]agenttools.WebPage, error) {
 	return []agenttools.WebPage{{ID: "p1", Kind: "chromium"}}, nil
 }
 
+func (w *web) OpenBrowser(context.Context, int, ...string) (string, error) { return "p1", w.fail }
+
 func (w *web) Navigate(_ context.Context, _ int, page, to string) (agenttools.Navigation, error) {
 	w.went = append(w.went, to)
 	if w.fail != nil {
@@ -240,6 +242,36 @@ func TestSecrets(t *testing.T) {
 		got := strings.Join(secrets(u), " ")
 		if got != want {
 			t.Errorf("%s: %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestTheOwnerOpensOnlyPublicHTTPS(t *testing.T) {
+	public := func(_ context.Context, host string) ([]netip.Addr, error) {
+		if host == "home.example" {
+			return []netip.Addr{netip.MustParseAddr("192.168.1.5")}, nil
+		}
+		return []netip.Addr{netip.MustParseAddr("93.184.216.34")}, nil
+	}
+	for name, tc := range map[string]struct {
+		link, ends string
+		went       []string
+		want       error
+	}{
+		"opens":            {link: "https://shop.example/verify?t=1", went: []string{"https://shop.example/verify?t=1"}},
+		"another site":     {link: "https://shop.example/v", ends: "https://account.example/", went: []string{"https://shop.example/v"}},
+		"no https":         {link: "http://shop.example/v", want: ErrRefused},
+		"credentials":      {link: "https://a:b@shop.example/v", want: ErrRefused},
+		"home":             {link: "https://home.example/v", want: ErrRefused},
+		"local name":       {link: "https://router.local/v", want: ErrRefused},
+		"another scheme":   {link: "intent://shop.example", want: ErrRefused},
+		"ends at home":     {link: "https://shop.example/v", ends: "https://192.168.1.5/", went: []string{"https://shop.example/v", blank}, want: ErrRefused},
+		"ends without tls": {link: "https://shop.example/v", ends: "http://shop.example/", went: []string{"https://shop.example/v", blank}, want: ErrRefused},
+	} {
+		w := &web{ends: tc.ends}
+		o := Opener{Web: w, Lookup: public, After: time.Millisecond}
+		if err := o.OpenFor(t.Context(), 0, tc.link); !errors.Is(err, tc.want) || !slices.Equal(w.went, tc.went) {
+			t.Errorf("%s: %v, went %v", name, err, w.went)
 		}
 	}
 }

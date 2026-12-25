@@ -87,7 +87,6 @@ var steps = map[string]Act{
 	"link-id-merge":              OwnerOnly,
 	"mail-accounts-delete":       OwnerOnly,
 	"mail-aliases-delete":        OwnerOnly,
-	"mail-messages-delete":       Delete,
 	"net-exit-remove":            Delete,
 	"numbers-accounts-delete":    OwnerOnly,
 	"numbers-threads-delete":     OwnerOnly,

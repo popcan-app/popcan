@@ -24,23 +24,18 @@ const (
 type Options struct {
 	TLSConfig *tls.Config
 	Timeout   time.Duration
-	IdleEvery time.Duration
 }
 
 type Fetcher struct {
-	tls       *tls.Config
-	timeout   time.Duration
-	idleEvery time.Duration
+	tls     *tls.Config
+	timeout time.Duration
 }
 
 func New(o Options) *Fetcher {
 	if o.Timeout <= 0 {
 		o.Timeout = 30 * time.Second
 	}
-	if o.IdleEvery <= 0 {
-		o.IdleEvery = 25 * time.Minute
-	}
-	return &Fetcher{tls: o.TLSConfig, timeout: o.Timeout, idleEvery: o.IdleEvery}
+	return &Fetcher{tls: o.TLSConfig, timeout: o.Timeout}
 }
 
 func (f *Fetcher) tlsFor(host string) *tls.Config {
@@ -55,48 +50,43 @@ func (f *Fetcher) tlsFor(host string) *tls.Config {
 }
 
 func (f *Fetcher) dial(ctx context.Context, srv mailbox.Server) (*imapclient.Client, error) {
-	c, _, err := f.dialWith(ctx, srv, nil)
-	return c, err
-}
-
-func (f *Fetcher) dialWith(ctx context.Context, srv mailbox.Server, handler *imapclient.UnilateralDataHandler) (*imapclient.Client, net.Conn, error) {
 	if !srv.Valid() {
-		return nil, nil, mailbox.ErrInvalid
+		return nil, mailbox.ErrInvalid
 	}
 	d := net.Dialer{Timeout: f.timeout}
 	conn, err := d.DialContext(ctx, "tcp", srv.Addr())
 	if err != nil {
-		return nil, nil, mailbox.ErrConnect
+		return nil, mailbox.ErrConnect
 	}
 	deadline := time.Now().Add(4 * f.timeout)
 	if dl, ok := ctx.Deadline(); ok && dl.Before(deadline) {
 		deadline = dl
 	}
 	_ = conn.SetDeadline(deadline)
-	opts := &imapclient.Options{TLSConfig: f.tlsFor(srv.Host), UnilateralDataHandler: handler}
+	opts := &imapclient.Options{TLSConfig: f.tlsFor(srv.Host)}
 	var c *imapclient.Client
 	switch srv.Security {
 	case mailbox.SecurityTLS:
 		tc := tls.Client(conn, opts.TLSConfig)
 		if err := tc.HandshakeContext(ctx); err != nil {
 			_ = conn.Close()
-			return nil, nil, mailbox.ErrConnect
+			return nil, mailbox.ErrConnect
 		}
 		c = imapclient.New(tc, opts)
 	case mailbox.SecuritySTARTTLS:
 		c, err = imapclient.NewStartTLS(conn, opts)
 		if err != nil {
 			_ = conn.Close()
-			return nil, nil, mailbox.ErrConnect
+			return nil, mailbox.ErrConnect
 		}
 	default:
 		c = imapclient.New(conn, opts)
 	}
 	if err := c.WaitGreeting(); err != nil {
 		_ = c.Close()
-		return nil, nil, mailbox.ErrConnect
+		return nil, mailbox.ErrConnect
 	}
-	return c, conn, nil
+	return c, nil
 }
 
 func (f *Fetcher) login(ctx context.Context, c *imapclient.Client, srv mailbox.Server) error {
@@ -109,39 +99,25 @@ func (f *Fetcher) login(ctx context.Context, c *imapclient.Client, srv mailbox.S
 	return nil
 }
 
+// otherUses are what a server says of a folder that is not for junk, whatever its name.
+var otherUses = []goimap.MailboxAttr{goimap.MailboxAttrAll, goimap.MailboxAttrArchive, goimap.MailboxAttrDrafts, goimap.MailboxAttrSent, goimap.MailboxAttrTrash}
+
 func roleOf(name string, attrs []goimap.MailboxAttr) mailbox.Role {
 	if strings.EqualFold(name, "INBOX") {
 		return mailbox.RoleInbox
 	}
-	for _, a := range attrs {
-		switch a {
-		case goimap.MailboxAttrSent:
-			return mailbox.RoleSent
-		case goimap.MailboxAttrArchive, goimap.MailboxAttrAll:
-			return mailbox.RoleArchive
-		case goimap.MailboxAttrTrash:
-			return mailbox.RoleTrash
-		case goimap.MailboxAttrJunk:
-			return mailbox.RoleJunk
-		case goimap.MailboxAttrDrafts:
-			return mailbox.RoleDrafts
-		}
+	if slices.Contains(attrs, goimap.MailboxAttrJunk) {
+		return mailbox.RoleJunk
+	}
+	if slices.ContainsFunc(attrs, func(a goimap.MailboxAttr) bool { return slices.Contains(otherUses, a) }) {
+		return mailbox.RoleNone
 	}
 	leaf := strings.ToLower(name)
 	if i := strings.LastIndexAny(leaf, "/."); i >= 0 {
 		leaf = leaf[i+1:]
 	}
-	switch leaf {
-	case "sent", "sent items", "sent messages", "sent mail":
-		return mailbox.RoleSent
-	case "archive", "archives", "all mail":
-		return mailbox.RoleArchive
-	case "trash", "deleted items", "deleted messages", "bin":
-		return mailbox.RoleTrash
-	case "junk", "spam", "junk e-mail", "junk email":
+	if slices.Contains([]string{"junk", "spam", "junk e-mail", "junk email"}, leaf) {
 		return mailbox.RoleJunk
-	case "drafts":
-		return mailbox.RoleDrafts
 	}
 	return mailbox.RoleNone
 }
@@ -197,70 +173,6 @@ func (f *Fetcher) Folders(ctx context.Context, srv mailbox.Server) ([]mailbox.Fo
 		return strings.Compare(a.Name, b.Name)
 	})
 	return out, logout(c)
-}
-
-func (f *Fetcher) Watch(ctx context.Context, srv mailbox.Server, folder string, changed func()) error {
-	if folder == "" {
-		folder = "INBOX"
-	}
-	bell := make(chan struct{}, 1)
-	ring := func() {
-		select {
-		case bell <- struct{}{}:
-		default:
-		}
-	}
-	handler := &imapclient.UnilateralDataHandler{Mailbox: func(d *imapclient.UnilateralDataMailbox) {
-		if d.NumMessages != nil {
-			ring()
-		}
-	}}
-	c, conn, err := f.dialWith(ctx, srv, handler)
-	if err != nil {
-		return err
-	}
-	stop := context.AfterFunc(ctx, func() { _ = c.Close() })
-	defer stop()
-	defer func() { _ = c.Close() }()
-	if err := f.login(ctx, c, srv); err != nil {
-		return err
-	}
-	if _, err := c.Select(folder, &goimap.SelectOptions{ReadOnly: true}).Wait(); err != nil {
-		return mailbox.ErrProtocol
-	}
-	for {
-		_ = conn.SetDeadline(time.Now().Add(f.idleEvery + f.timeout))
-		idle, err := c.Idle()
-		if err != nil {
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
-			return mailbox.ErrProtocol
-		}
-		timer := time.NewTimer(f.idleEvery)
-		restart := false
-		for !restart {
-			select {
-			case <-ctx.Done():
-				timer.Stop()
-				_ = idle.Close()
-				return ctx.Err()
-			case <-bell:
-				changed()
-			case <-timer.C:
-				restart = true
-			}
-		}
-		if err := idle.Close(); err != nil {
-			return mailbox.ErrConnect
-		}
-		if err := idle.Wait(); err != nil {
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
-			return mailbox.ErrConnect
-		}
-	}
 }
 
 func (f *Fetcher) Fetch(ctx context.Context, srv mailbox.Server, folder string, cur mailbox.Cursor, limit int) ([]mailbox.Fetched, mailbox.Cursor, error) {

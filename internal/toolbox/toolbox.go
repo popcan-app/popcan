@@ -70,6 +70,10 @@ type Caller struct {
 	Client string
 	// Fixed are arguments the owner set for this caller; a tool keeps to them also where an id could lead elsewhere.
 	Fixed map[string]json.RawMessage
+	// List is the closed list of a caller from outside; what it sends counts for the list.
+	List string
+	// ready names the one ready tool this call is for.
+	ready string
 }
 
 func (c Caller) holds(scope string) bool {
@@ -88,7 +92,7 @@ func (c Caller) offered(t Tool) (Tool, bool) {
 		return t, t.Lite == nil || !t.Lite.Only
 	}
 	if t.Lite == nil {
-		return Tool{}, false
+		return t, c.ready != "" && c.ready == t.Name
 	}
 	if t.Lite.Description != "" {
 		t.Description = t.Lite.Description

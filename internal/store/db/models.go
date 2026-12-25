@@ -665,25 +665,17 @@ type MailAccount struct {
 	ID           string
 	Name         string
 	Address      string
-	Kind         string
 	Accent       string
 	Imap         string
 	Smtp         string
 	SecretID     string
 	SmtpSecretID string
-	HookProvider string
-	HookID       string
-	HookSecretID string
 	DisplayName  string
-	Signature    string
 	Enabled      int64
 	Error        string
 	SyncedAt     int64
-	UidValidity  int64
-	LastUid      int64
 	CreatedAt    int64
 	UpdatedAt    int64
-	SendAs       string
 	JunkAt       int64
 }
 
@@ -722,18 +714,16 @@ type MailDrop struct {
 type MailFolder struct {
 	AccountID   string
 	Folder      string
-	Target      string
 	UidValidity int64
 	LastUid     int64
 	Missing     int64
+	Junk        int64
 }
 
 type MailMessage struct {
 	ID          string
 	AccountID   string
-	Folder      string
 	MessageID   string
-	InReplyTo   string
 	Refs        string
 	FromName    string
 	FromAddr    string
@@ -743,21 +733,17 @@ type MailMessage struct {
 	Subject     string
 	Preview     string
 	Body        string
-	Html        int64
 	Attachments int64
 	Code        string
 	Lure        int64
 	Search      string
-	Unread      int64
-	Source      string
-	Raw         []byte
 	At          int64
 	CreatedAt   int64
 	AliasID     string
 	Leak        int64
-	Receipt     int64
-	Images      string
 	AgentSearch string
+	Junk        int64
+	Link        string
 }
 
 type MailOutbox struct {
@@ -767,7 +753,6 @@ type MailOutbox struct {
 	TokenID   string
 	Status    string
 	Approval  string
-	SentID    string
 	CreatedAt int64
 	UpdatedAt int64
 }

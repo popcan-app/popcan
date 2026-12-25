@@ -234,14 +234,7 @@ func TestACallerFromOutsideDoesNotReadCodesInLetters(t *testing.T) {
 	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
-	if _, err := e.a.Surfaces.Mail.Create(ctx, mail.MailAccountInput{Name: "Me", Address: "me@example.com", Kind: "webhook", HookProvider: "raw"}); err != nil {
-		t.Fatal(err)
-	}
-	for _, raw := range []string{codeLetter, plainLetter} {
-		if err := e.a.Surfaces.Mail.Deliver(ctx, "x@example.org", []string{"me@example.com"}, []byte(raw)); err != nil {
-			t.Fatal(err)
-		}
-	}
+	newPostBox(t, e.a, nil).deliver(codeLetter, plainLetter)
 	e.set(mail.KeyAgentRead, mail.ReadAll)
 	m := e.a.skillMail()
 	all, err := m.Search(ctx, skills.CommCaller{ID: "svk_1", Outside: true}, skills.MailQuery{Limit: 50})

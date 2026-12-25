@@ -71,13 +71,9 @@ type Sender interface {
 type Role string
 
 const (
-	RoleNone    Role = ""
-	RoleInbox   Role = "inbox"
-	RoleSent    Role = "sent"
-	RoleArchive Role = "archive"
-	RoleTrash   Role = "trash"
-	RoleJunk    Role = "junk"
-	RoleDrafts  Role = "drafts"
+	RoleNone  Role = ""
+	RoleInbox Role = "inbox"
+	RoleJunk  Role = "junk"
 )
 
 const MaxFolders = 500
@@ -89,8 +85,4 @@ type Folder struct {
 
 type Lister interface {
 	Folders(ctx context.Context, srv Server) ([]Folder, error)
-}
-
-type Watcher interface {
-	Watch(ctx context.Context, srv Server, folder string, changed func()) error
 }

@@ -7,14 +7,13 @@ import (
 	"strings"
 
 	"github.com/popcan-app/popcan/internal/api"
-	"github.com/popcan-app/popcan/internal/mail"
 	"github.com/popcan-app/popcan/internal/numbers"
 )
 
 func (a *App) origin(ctx context.Context) string { return a.Settings.Get(ctx, "server.origin") }
 
 func machinePath(path string) bool {
-	return strings.HasPrefix(path, numbers.HookPath) || strings.HasPrefix(path, mail.HookPath)
+	return strings.HasPrefix(path, numbers.HookPath)
 }
 
 // ownName takes any name until there is an owner: the setup link's token is all that opens anything then. A TLS

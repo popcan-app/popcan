@@ -100,6 +100,7 @@ type readCloser struct{ *bytes.Reader }
 func (readCloser) Close() error { return nil }
 
 type signInEnv struct {
+	box   *postBox
 	t     *testing.T
 	a     *App
 	srv   *httptest.Server

@@ -17,13 +17,13 @@ func seed(t *testing.T, st *store.Store, now time.Time) {
 	t.Helper()
 	ctx := context.Background()
 	stmts := []string{
-		`INSERT INTO mail_accounts (id, name, address, kind, created_at, updated_at) VALUES ('ma_1', 'Personal', 'me@example.com', 'webhook', 1, 1), ('ma_2', 'Work', 'w@example.com', 'webhook', 1, 1)`,
-		`INSERT INTO mail_messages (id, account_id, folder, from_name, from_addr, code, at, created_at) VALUES
-			('mm_new', 'ma_1', 'inbox', 'Shop', 'no-reply@shop.example.com', '482 113', 1, ?),
-			('mm_work', 'ma_2', 'inbox', '', 'it@corp.example', '777 001', 1, ?),
-			('mm_old', 'ma_1', 'inbox', 'Shop', 'no-reply@shop.example.com', '111 222', 1, ?),
-			('mm_trash', 'ma_1', 'trash', 'Shop', 'no-reply@shop.example.com', '333 444', 1, ?),
-			('mm_none', 'ma_1', 'inbox', 'Friend', 'f@example.org', '', 1, ?)`,
+		`INSERT INTO mail_accounts (id, name, address, created_at, updated_at) VALUES ('ma_1', 'Personal', 'me@example.com', 1, 1), ('ma_2', 'Work', 'w@example.com', 1, 1)`,
+		`INSERT INTO mail_messages (id, account_id, junk, from_name, from_addr, code, at, created_at) VALUES
+			('mm_new', 'ma_1', 0, 'Shop', 'no-reply@shop.example.com', '482 113', 1, ?),
+			('mm_work', 'ma_2', 0, '', 'it@corp.example', '777 001', 1, ?),
+			('mm_old', 'ma_1', 0, 'Shop', 'no-reply@shop.example.com', '111 222', 1, ?),
+			('mm_junk', 'ma_1', 1, 'Shop', 'no-reply@shop.example.com', '333 444', 1, ?),
+			('mm_none', 'ma_1', 0, 'Friend', 'f@example.org', '', 1, ?)`,
 		`INSERT INTO tel_accounts (id, provider, name, hook_id, created_at) VALUES ('ta', 'twilio', 'T', 'h', 1)`,
 		`INSERT INTO tel_lines (id, account_id, number, label, created_at) VALUES ('tl', 'ta', '+15550100', 'Main', 1)`,
 		`INSERT INTO tel_threads (id, line_id, peer, last_at) VALUES ('tt', 'tl', '+15550199', 1)`,

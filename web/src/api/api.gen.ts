@@ -3261,10 +3261,6 @@ export type LinkSupportRegion = {
   region: string
 }
 
-export type MailAccountsFoldersUpdateRequest = {
-  folders: string[]
-}
-
 export type MailAccountsSyncResponse = {
   account: MailAccount
   added: number
@@ -3272,10 +3268,6 @@ export type MailAccountsSyncResponse = {
 
 export type MailBlockedCreateRequest = {
   sender: string
-}
-
-export type MailMessagesDeleteResponse = {
-  deleted: boolean
 }
 
 export type MailAccount = {
@@ -3286,19 +3278,12 @@ export type MailAccount = {
   displayName: string
   enabled: boolean
   error?: "auth" | "connect" | "server" | "secret" | "invalid" | "storage"
-  folders: string[]
   hasPassword: boolean
-  hook?: MailHook
   id: string
   imap?: MailServerConfig
-  kind: "imap" | "webhook"
-  missingFolders?: string[]
   name: string
-  sendAs: string[]
-  signature: string
   smtp?: MailServerConfig
   syncedAt: number
-  unread: number
 }
 
 export type MailAccountInput = {
@@ -3306,21 +3291,15 @@ export type MailAccountInput = {
   address: string
   displayName?: string
   enabled?: boolean
-  hookProvider?: "raw" | "mailgun" | "sendgrid" | "postmark" | "mailjet" | "brevo"
   imap?: MailServerConfig
-  kind: "imap" | "webhook"
   name: string
   password?: string
-  signature?: string
-  signingKey?: string
   smtp?: MailServerConfig
   smtpPassword?: string
 }
 
 export type MailAccountList = {
-  codes: number
   items: MailAccount[]
-  unread: number
 }
 
 export type MailAddress = {
@@ -3331,7 +3310,6 @@ export type MailAddress = {
 export type MailAgentSend = {
   approval?: string
   id: string
-  message?: string
   /** Why the message waits for the owner, when a sending limit stopped it */
   note?: string
   status: "pending" | "sent" | "denied" | "failed"
@@ -3391,18 +3369,6 @@ export type MailBlocked = {
   sender: string
 }
 
-export type MailHook = {
-  hasKey: boolean
-  path: string
-  provider: "raw" | "mailgun" | "sendgrid" | "postmark" | "mailjet" | "brevo"
-}
-
-export type MailIdentityInput = {
-  displayName: string
-  sendAs: string[]
-  signature: string
-}
-
 export type MailMessage = {
   account: string
   alias?: string
@@ -3412,36 +3378,26 @@ export type MailMessage = {
   body: string
   cc: MailAddress[]
   code?: string
-  folder: "inbox" | "archive" | "trash" | "sent"
   from: MailAddress
-  hasOriginal: boolean
-  html: boolean
   id: string
-  images: number
-  imagesAllowed: boolean
-  inReplyTo?: string
+  /** The mail server put it into its junk folder */
+  junk: boolean
   leak: boolean
+  /** The site of the link that signs in or confirms, when the mail has one */
+  linkSite?: string
   lure: boolean
   messageId?: string
   preview: string
-  receipt: boolean
   received: number
   references: string[]
   replyTo?: string
-  source: "imap" | "hook" | "smtp" | "sent"
   subject: string
   to: MailAddress[]
-  unread: boolean
 }
 
 export type MailMessageList = {
   items: MailMessageSummary[]
   next?: string
-}
-
-export type MailMessagePatch = {
-  folder?: "inbox" | "archive" | "trash"
-  unread?: boolean
 }
 
 export type MailMessageSummary = {
@@ -3450,21 +3406,21 @@ export type MailMessageSummary = {
   at: number
   attachments: number
   code?: string
-  folder: "inbox" | "archive" | "trash" | "sent"
   from: MailAddress
   id: string
+  /** The mail server put it into its junk folder */
+  junk: boolean
   leak: boolean
   lure: boolean
   preview: string
-  receipt: boolean
   subject: string
-  unread: boolean
 }
 
 export type MailSendInput = {
   account: string
   body: string
   cc?: string[]
+  /** The address of the mailbox, when given */
   from?: string
   replyTo?: string
   subject: string
@@ -3477,22 +3433,10 @@ export type MailSender = {
 }
 
 export type MailServerConfig = {
-  folder?: string
   host: string
   port: number
   security: "tls" | "starttls" | "none"
   username?: string
-}
-
-export type MailServerFolder = {
-  name: string
-  role: "" | "inbox" | "sent" | "archive" | "trash" | "junk" | "drafts"
-  selected: boolean
-  target: "inbox" | "archive" | "trash" | "sent"
-}
-
-export type MailServerFolderList = {
-  items: MailServerFolder[]
 }
 
 export type McpServerAddRequest = {
@@ -7858,27 +7802,12 @@ export function mailAccountsDelete(params: { id: string }, options?: RequestOpti
   return request<void>("DELETE", `/api/v1/mail/accounts/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
 }
 
-/** List an IMAP mailbox's folders on the server and which are synced */
-export function mailAccountsFolders(params: { id: string }, options?: RequestOptions): Promise<MailServerFolderList> {
-  return request<MailServerFolderList>("GET", `/api/v1/mail/accounts/${encodeURIComponent(String(params.id))}/folders`, undefined, undefined, options)
-}
-
-/** Choose which IMAP folders to sync */
-export function mailAccountsFoldersUpdate(params: { id: string }, body: MailAccountsFoldersUpdateRequest, options?: RequestOptions): Promise<MailAccount> {
-  return request<MailAccount>("PUT", `/api/v1/mail/accounts/${encodeURIComponent(String(params.id))}/folders`, undefined, body, options)
-}
-
-/** Set a mailbox's name on sent mail, signature and send-as addresses */
-export function mailAccountsIdentity(params: { id: string }, body: MailIdentityInput, options?: RequestOptions): Promise<MailAccount> {
-  return request<MailAccount>("PUT", `/api/v1/mail/accounts/${encodeURIComponent(String(params.id))}/identity`, undefined, body, options)
-}
-
-/** List mailboxes with unread counts */
+/** List mailboxes */
 export function mailAccountsList(options?: RequestOptions): Promise<MailAccountList> {
   return request<MailAccountList>("GET", `/api/v1/mail/accounts`, undefined, undefined, options)
 }
 
-/** Check an IMAP mailbox for new mail now */
+/** Check a mailbox for new mail now */
 export function mailAccountsSync(params: { id: string }, options?: RequestOptions): Promise<MailAccountsSyncResponse> {
   return request<MailAccountsSyncResponse>("POST", `/api/v1/mail/accounts/${encodeURIComponent(String(params.id))}/sync`, undefined, undefined, options)
 }
@@ -7938,39 +7867,19 @@ export function mailBlockedList(options?: RequestOptions): Promise<MailBlocked[]
   return request<MailBlocked[]>("GET", `/api/v1/mail/blocked`, undefined, undefined, options)
 }
 
-/** Move a message to Trash, or delete it when it is already there */
-export function mailMessagesDelete(params: { id: string }, options?: RequestOptions): Promise<MailMessagesDeleteResponse> {
-  return request<MailMessagesDeleteResponse>("DELETE", `/api/v1/mail/messages/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
-}
-
 /** Get one message as plain text */
 export function mailMessagesGet(params: { id: string }, options?: RequestOptions): Promise<MailMessage> {
   return request<MailMessage>("GET", `/api/v1/mail/messages/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
 }
 
-/** Fetch one remote image of a message through the server */
-export function mailMessagesImage(params: { id: string; n: number }, options?: RequestOptions): Promise<void> {
-  return request<void>("GET", `/api/v1/mail/messages/${encodeURIComponent(String(params.id))}/images/${encodeURIComponent(String(params.n))}`, undefined, undefined, options)
-}
-
 /** List stored mail, newest first */
-export function mailMessagesList(params: { account?: string; folder?: "inbox" | "archive" | "trash" | "sent" | "all"; alias?: string; codes?: boolean; q?: string; cursor?: string; limit?: number } = {}, options?: RequestOptions): Promise<MailMessageList> {
-  return request<MailMessageList>("GET", `/api/v1/mail/messages`, { "account": params.account, "folder": params.folder, "alias": params.alias, "codes": params.codes, "q": params.q, "cursor": params.cursor, "limit": params.limit }, undefined, options)
+export function mailMessagesList(params: { account?: string; alias?: string; codes?: boolean; q?: string; cursor?: string; limit?: number } = {}, options?: RequestOptions): Promise<MailMessageList> {
+  return request<MailMessageList>("GET", `/api/v1/mail/messages`, { "account": params.account, "alias": params.alias, "codes": params.codes, "q": params.q, "cursor": params.cursor, "limit": params.limit }, undefined, options)
 }
 
-/** Download the original message */
-export function mailMessagesOriginal(params: { id: string }, options?: RequestOptions): Promise<void> {
-  return request<void>("GET", `/api/v1/mail/messages/${encodeURIComponent(String(params.id))}/original`, undefined, undefined, options)
-}
-
-/** Mark a message read or unread, or move it to a folder */
-export function mailMessagesUpdate(params: { id: string }, body: MailMessagePatch, options?: RequestOptions): Promise<MailMessage> {
-  return request<MailMessage>("PATCH", `/api/v1/mail/messages/${encodeURIComponent(String(params.id))}`, undefined, body, options)
-}
-
-/** Send a message or a reply through the mailbox's outgoing server */
-export function mailSend(body: MailSendInput, options?: RequestOptions): Promise<MailMessage> {
-  return request<MailMessage>("POST", `/api/v1/mail/send`, undefined, body, options)
+/** Open the sign-in or confirm link of a message on the phone (owner session only) */
+export function mailMessagesOpenLink(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/mail/messages/${encodeURIComponent(String(params.id))}/open-link`, undefined, undefined, options)
 }
 
 /** Add an MCP server over streamable HTTP; its token goes to Stash; with auth oauth the owner signs in next, through mcp-server-sign-in (owner only) */

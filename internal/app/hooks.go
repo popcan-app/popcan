@@ -128,13 +128,13 @@ func (a *App) hookNotification(ctx context.Context, n deviceapi.Notification, bo
 
 func (a *App) hookMail(ctx context.Context, m mail.NewMail) {
 	svc := a.Surfaces.Mail
-	if svc == nil || m.Trash {
+	if svc == nil || m.Junk {
 		return
 	}
 	// A mail from one of the owner's own mailboxes may be one a hook sent.
 	own, err := svc.Accounts(ctx)
 	if err != nil || slices.ContainsFunc(own.Items, func(x mail.MailAccount) bool {
-		return slices.ContainsFunc(append([]string{x.Address}, x.SendAs...), func(own string) bool { return strings.EqualFold(own, m.From) })
+		return strings.EqualFold(x.Address, m.From)
 	}) {
 		return
 	}
@@ -387,7 +387,7 @@ func (x arrivals) pause(ctx context.Context) (resume func(context.Context, time.
 func (x arrivals) wait(ctx context.Context, w skills.Await) (hooks.Event, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	if m := x.a.Surfaces.Mail; w.Filter.On == hooks.Mail && m != nil && !m.PushOn(ctx) {
+	if m := x.a.Surfaces.Mail; w.Filter.On == hooks.Mail && m != nil {
 		go poll(ctx, func() { m.SyncMailboxes(ctx, m.AgentMailboxes(ctx), signals.PollEvery) })
 	}
 	return x.a.hooks.Wait(ctx, w.Since, w.Timeout, func(e hooks.Event) bool { return w.Filter.Match(e) && !w.Seen(e.ID) })

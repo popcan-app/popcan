@@ -27,17 +27,7 @@ func TestSkillMailFollowsAgentPolicies(t *testing.T) {
 	}
 	defer a.Close()
 	m := a.skillMail()
-	if _, err := a.Surfaces.Mail.Create(ctx, mail.MailAccountInput{
-		Name: "Me", Address: "me@example.com", Kind: "webhook", HookProvider: "raw",
-		SMTP: &mail.MailServerConfig{Host: "smtp.example.com", Port: 465, Security: "tls", Username: "me@example.com"}, SMTPPassword: "test-only",
-	}); err != nil {
-		t.Fatal(err)
-	}
-	for _, raw := range []string{codeLetter, plainLetter} {
-		if err := a.Surfaces.Mail.Deliver(ctx, "x@example.org", []string{"me@example.com"}, []byte(raw)); err != nil {
-			t.Fatal(err)
-		}
-	}
+	newPostBox(t, a, sendsNowhere()).deliver(codeLetter, plainLetter)
 	owner := skills.CommCaller{Owner: true, ID: "owner"}
 	agent := skills.CommCaller{ID: "tok_1"}
 

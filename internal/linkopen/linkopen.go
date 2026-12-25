@@ -176,6 +176,33 @@ func (o Opener) Open(ctx context.Context, r Request) (Answer, error) {
 	return out, nil
 }
 
+// ErrRefused: the link is not https, or leads home.
+var ErrRefused = errors.New("linkopen: the link is not opened")
+
+// OpenFor opens a link the owner chose, in a page of its own. It asks nothing and expects no site.
+func (o Opener) OpenFor(ctx context.Context, display int, link string) error {
+	u, err := url.Parse(link)
+	if err != nil || u.Scheme != "https" || u.User != nil || !o.public(ctx, u.Hostname()) {
+		return ErrRefused
+	}
+	page, err := o.Web.OpenBrowser(ctx, display)
+	if err != nil {
+		return err
+	}
+	if o.Hide != nil {
+		o.Hide(secrets(u))
+	}
+	end, _, err := o.follow(ctx, display, page, link)
+	if err != nil {
+		return err
+	}
+	if end.Scheme != "https" || !o.public(ctx, end.Hostname()) {
+		o.leave(ctx, display, page)
+		return ErrRefused
+	}
+	return nil
+}
+
 // ask puts the link to the owner. The words of the message are shown as what they are.
 func (o Opener) ask(ctx context.Context, r Request, l signals.ClaimedLink, out Answer) (Answer, error) {
 	out.Ended = l.Strayed

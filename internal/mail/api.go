@@ -4,11 +4,11 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strconv"
 
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/linkopen"
 )
 
 const tag = "Mail"
@@ -23,22 +23,22 @@ func apiErr(err error) error {
 		return huma.Error422UnprocessableEntity("too many mailboxes")
 	case errors.Is(err, ErrNoSMTP):
 		return huma.Error409Conflict("this mailbox has no outgoing server")
-	case errors.Is(err, ErrNoOriginal):
-		return huma.Error404NotFound("the original message was not kept")
 	case errors.Is(err, ErrUnsure):
 		return huma.Error502BadGateway("the message may have been sent; look at the mailbox before sending it again")
 	case errors.Is(err, ErrSend):
 		return huma.Error502BadGateway("the outgoing server did not take the message")
 	case errors.Is(err, ErrUnavailable):
 		return huma.Error503ServiceUnavailable("the mail server could not be reached")
+	case errors.Is(err, linkopen.ErrRefused):
+		return huma.Error409Conflict("this link is not https or leads to a private address, so it was not opened")
+	case errors.Is(err, ErrNoPhone):
+		return huma.Error503ServiceUnavailable("the phone did not open the link")
 	case errors.Is(err, ErrForbidden):
 		return huma.Error403Forbidden("the owner does not let agents do this")
 	case errors.Is(err, ErrNoDomain):
 		return huma.Error409Conflict("set an alias domain first")
 	case errors.Is(err, ErrExists):
 		return huma.Error409Conflict("already exists")
-	case errors.Is(err, ErrImage):
-		return huma.Error502BadGateway("the image could not be loaded")
 	}
 	return api.Err(err)
 }
@@ -59,7 +59,7 @@ type idIn struct {
 }
 
 func Register(s *api.Server, svc *Service) {
-	api.Register(s, op("mail-accounts-list", http.MethodGet, "/api/v1/mail/accounts", "List mailboxes with unread counts", "mail.read"),
+	api.Register(s, op("mail-accounts-list", http.MethodGet, "/api/v1/mail/accounts", "List mailboxes", "mail.read"),
 		func(ctx context.Context, _ *struct{}) (*struct{ Body MailAccountList }, error) {
 			l, err := svc.AccountsFor(ctx, svc.viewFor(ctx))
 			if err != nil {
@@ -100,7 +100,7 @@ func Register(s *api.Server, svc *Service) {
 			}
 			return &struct{}{}, apiErr(svc.Delete(ctx, in.ID))
 		})
-	api.Register(s, op("mail-accounts-sync", http.MethodPost, "/api/v1/mail/accounts/{id}/sync", "Check an IMAP mailbox for new mail now", "mail.write"),
+	api.Register(s, op("mail-accounts-sync", http.MethodPost, "/api/v1/mail/accounts/{id}/sync", "Check a mailbox for new mail now", "mail.write"),
 		func(ctx context.Context, in *idIn) (*struct {
 			Body struct {
 				Added   int         `json:"added"`
@@ -131,7 +131,6 @@ func Register(s *api.Server, svc *Service) {
 	api.Register(s, op("mail-messages-list", http.MethodGet, "/api/v1/mail/messages", "List stored mail, newest first", "mail.read"),
 		func(ctx context.Context, in *struct {
 			Account string `query:"account" maxLength:"40"`
-			Folder  string `query:"folder" enum:"inbox,archive,trash,sent,all" default:"inbox"`
 			Alias   string `query:"alias" maxLength:"40"`
 			Codes   bool   `query:"codes"`
 			Q       string `query:"q" maxLength:"100"`
@@ -139,11 +138,7 @@ func Register(s *api.Server, svc *Service) {
 			Limit   int    `query:"limit" minimum:"0" maximum:"200"`
 		},
 		) (*struct{ Body MailMessageList }, error) {
-			folder := in.Folder
-			if folder == "all" {
-				folder = ""
-			}
-			l, err := svc.Messages(ctx, MailFilter{Account: in.Account, Folder: folder, Alias: in.Alias, Codes: in.Codes, Q: in.Q, Cursor: in.Cursor, Limit: in.Limit, view: svc.viewFor(ctx)})
+			l, err := svc.Messages(ctx, MailFilter{Account: in.Account, Alias: in.Alias, Codes: in.Codes, Q: in.Q, Cursor: in.Cursor, Limit: in.Limit, view: svc.viewFor(ctx)})
 			if err != nil {
 				return nil, apiErr(err)
 			}
@@ -157,62 +152,15 @@ func Register(s *api.Server, svc *Service) {
 			}
 			return &struct{ Body MailMessage }{Body: m}, nil
 		})
-	api.Register(s, op("mail-messages-update", http.MethodPatch, "/api/v1/mail/messages/{id}", "Mark a message read or unread, or move it to a folder", "mail.write"),
-		func(ctx context.Context, in *struct {
-			ID   string `path:"id" maxLength:"40"`
-			Body MailMessagePatch
-		},
-		) (*struct{ Body MailMessage }, error) {
-			m, err := svc.PatchFor(ctx, in.ID, in.Body, svc.viewFor(ctx))
-			if err != nil {
-				return nil, apiErr(err)
-			}
-			return &struct{ Body MailMessage }{Body: m}, nil
-		})
-	api.Register(s, op("mail-messages-delete", http.MethodDelete, "/api/v1/mail/messages/{id}", "Move a message to Trash, or delete it when it is already there", "mail.write"),
-		func(ctx context.Context, in *idIn) (*struct {
-			Body struct {
-				Deleted bool `json:"deleted"`
-			}
-		}, error,
-		) {
-			gone, err := svc.RemoveFor(ctx, in.ID, svc.viewFor(ctx))
-			if err != nil {
-				return nil, apiErr(err)
-			}
-			o := &struct {
-				Body struct {
-					Deleted bool `json:"deleted"`
-				}
-			}{}
-			o.Body.Deleted = gone
-			return o, nil
-		})
-	api.Register(s, op("mail-messages-original", http.MethodGet, "/api/v1/mail/messages/{id}/original", "Download the original message", "mail.read"),
-		func(ctx context.Context, in *idIn) (*huma.StreamResponse, error) {
-			raw, err := svc.OriginalFor(ctx, in.ID, svc.viewFor(ctx))
-			if err != nil {
-				return nil, apiErr(err)
-			}
-			return &huma.StreamResponse{Body: func(hc huma.Context) {
-				hc.SetHeader("Content-Type", "text/plain; charset=utf-8")
-				hc.SetHeader("Content-Length", strconv.Itoa(len(raw)))
-				hc.SetHeader("Content-Disposition", `attachment; filename="message.eml"`)
-				hc.SetHeader("X-Content-Type-Options", "nosniff")
-				_, _ = hc.BodyWriter().Write(raw)
-			}}, nil
-		})
-	api.Register(s, op("mail-send", http.MethodPost, "/api/v1/mail/send", "Send a message or a reply through the mailbox's outgoing server", "mail.write"),
-		func(ctx context.Context, in *struct{ Body MailSendInput }) (*struct{ Body MailMessage }, error) {
+	registerMore(s, svc)
+	api.Register(s, op("mail-messages-open-link", http.MethodPost, "/api/v1/mail/messages/{id}/open-link", "Open the sign-in or confirm link of a message on the phone (owner session only)", "mail.write"),
+		func(ctx context.Context, in *idIn) (*struct{}, error) {
 			if err := ownerOnly(ctx); err != nil {
 				return nil, err
 			}
-			m, err := svc.Send(ctx, in.Body)
-			if err != nil {
+			if err := svc.OpenLink(ctx, in.ID); err != nil {
 				return nil, apiErr(err)
 			}
-			return &struct{ Body MailMessage }{Body: m}, nil
+			return nil, nil
 		})
-	registerMore(s, svc)
-	s.Mux.Handle("POST "+HookPath+"{hook}", svc.HookHandler())
 }

@@ -96,17 +96,13 @@ func address(a mail.MailAddress) string {
 }
 
 func (s skillMail) Search(ctx context.Context, c skills.CommCaller, q skills.MailQuery) ([]skills.MailSummary, error) {
-	folder := cmp.Or(q.Folder, "inbox")
-	if folder == "all" {
-		folder = ""
-	}
-	l, err := s.m.MessagesAs(asPrincipal(ctx, c), mail.MailFilter{Folder: folder, Q: q.Query, Limit: q.Limit})
+	l, err := s.m.MessagesAs(asPrincipal(ctx, c), mail.MailFilter{Q: q.Query, Limit: q.Limit})
 	if err != nil {
 		return nil, mailErr(err)
 	}
 	out := make([]skills.MailSummary, 0, len(l.Items))
 	for _, m := range l.Items {
-		out = append(out, skills.MailSummary{ID: m.ID, From: address(m.From), Subject: m.Subject, Date: m.At, Snippet: m.Preview, Unread: m.Unread})
+		out = append(out, skills.MailSummary{ID: m.ID, From: address(m.From), Subject: m.Subject, Date: m.At, Snippet: m.Preview})
 	}
 	return out, nil
 }
@@ -120,7 +116,7 @@ func (s skillMail) Read(ctx context.Context, c skills.CommCaller, id string) (sk
 	for _, a := range m.To {
 		to = append(to, address(a))
 	}
-	return skills.MailBody{ID: m.ID, From: address(m.From), To: to, Subject: m.Subject, Date: m.At, Text: m.Body, Unread: m.Unread}, nil
+	return skills.MailBody{ID: m.ID, From: address(m.From), To: to, Subject: m.Subject, Date: m.At, Text: m.Body}, nil
 }
 
 func (s skillMail) account(ctx context.Context, from string) (string, error) {
@@ -129,7 +125,7 @@ func (s skillMail) account(ctx context.Context, from string) (string, error) {
 		return "", mailErr(err)
 	}
 	for _, acc := range accounts {
-		if from == "" || strings.EqualFold(acc.Address, from) || slices.ContainsFunc(acc.SendAs, func(x string) bool { return strings.EqualFold(x, from) }) {
+		if from == "" || strings.EqualFold(acc.Address, from) {
 			return acc.ID, nil
 		}
 	}
@@ -138,11 +134,11 @@ func (s skillMail) account(ctx context.Context, from string) (string, error) {
 
 func (s skillMail) send(ctx context.Context, c skills.CommCaller, in mail.MailSendInput) (skills.SendResult, error) {
 	if c.Owner {
-		m, err := s.m.Send(ctx, in)
+		id, err := s.m.Send(ctx, in)
 		if err != nil {
 			return skills.SendResult{}, mailErr(err)
 		}
-		return skills.SendResult{Status: skills.SendSent, ID: m.ID}, nil
+		return skills.SendResult{Status: skills.SendSent, ID: id}, nil
 	}
 	r, err := s.m.RequestSend(sending(ctx), in)
 	if err != nil {
@@ -152,7 +148,7 @@ func (s skillMail) send(ctx context.Context, c skills.CommCaller, in mail.MailSe
 	case mail.OutboxPending:
 		return skills.SendResult{Status: skills.SendPending, ID: r.ID, Note: r.Note}, nil
 	case mail.OutboxSent:
-		return skills.SendResult{Status: skills.SendSent, ID: r.Message}, nil
+		return skills.SendResult{Status: skills.SendSent, ID: r.ID}, nil
 	}
 	return skills.SendResult{}, skills.ErrCommFailed
 }
@@ -172,12 +168,7 @@ func (s skillMail) Reply(ctx context.Context, c skills.CommCaller, id, text stri
 	if err != nil {
 		return skills.SendResult{}, mailErr(err)
 	}
-	subject := orig.Subject
-	if !strings.HasPrefix(strings.ToLower(subject), "re:") {
-		subject = "Re: " + subject
-	}
-	to := cmp.Or(orig.ReplyTo, orig.From.Address)
-	return s.send(ctx, c, mail.MailSendInput{Account: orig.Account, To: []string{to}, Subject: subject, Body: text, ReplyTo: orig.ID})
+	return s.send(ctx, c, answering(orig, mail.MailSendInput{Body: text}))
 }
 
 type skillSMS struct{ n *numbers.Service }

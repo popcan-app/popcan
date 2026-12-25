@@ -390,12 +390,7 @@ func TestMailNobodyAgreedToWaits(t *testing.T) {
 	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
-	if _, err := e.a.Surfaces.Mail.Create(ctx, mail.MailAccountInput{
-		Name: "Me", Address: "me@example.com", Kind: "webhook", HookProvider: "raw",
-		SMTP: &mail.MailServerConfig{Host: "smtp.invalid", Port: 465, Security: "tls", Username: "me@example.com"}, SMTPPassword: "test-only",
-	}); err != nil {
-		t.Fatal(err)
-	}
+	newPostBox(t, e.a, sendsNowhere())
 	l, err := e.a.Surfaces.Mail.Accounts(ctx)
 	if err != nil || len(l.Items) != 1 {
 		t.Fatal(err, l)

@@ -106,7 +106,6 @@ func TestTheServerAnswersOnlyUnderItsOwnNames(t *testing.T) {
 			"bad token":   {"/api/v1/session", map[string]string{"Authorization": "Bearer pc_guess"}, http.StatusMisdirectedRequest},
 			"good token":  {"/api/v1/settings", map[string]string{"Authorization": "Bearer " + token}, http.StatusOK},
 			"signed in":   {"/api/v1/settings", map[string]string{"Cookie": cookie.Name + "=" + cookie.Value}, http.StatusOK},
-			"mail hook":   {"/api/v1/hooks/mail/unknown", nil, http.StatusMethodNotAllowed},
 			"number hook": {"/api/v1/hooks/numbers/unknown", nil, http.StatusNotFound},
 		} {
 			r := httptest.NewRequestWithContext(context.WithoutCancel(t.Context()), http.MethodGet, at+tt.path, nil)
@@ -185,7 +184,7 @@ func TestANeighbourCannotReplaceTheSessionCookie(t *testing.T) {
 var rawChanges = []string{"PUT /api/v1/agentdata/upload", "PUT /api/v1/files/content", "POST /api/v1/apps/files", "POST /mcp"}
 
 // machineRoutes are called by services that prove themselves, never by the owner's browser.
-var machineRoutes = []string{"POST /api/v1/hooks/mail/1", "POST /api/v1/hooks/numbers/1"}
+var machineRoutes = []string{"POST /api/v1/hooks/numbers/1"}
 
 func TestEveryChangingRouteRefusesANeighbour(t *testing.T) {
 	t.Parallel()
@@ -252,7 +251,7 @@ func TestAPathThatOnlyStartsLikeAWebhookIsGuarded(t *testing.T) {
 	d := openDoor(t)
 	d.setUp("http://192.0.2.10:8080", nil)
 	body := `{"password":"` + hostsPassword + `"}`
-	for _, hook := range []string{"/api/v1/hooks/mail/", "/api/v1/hooks/numbers/"} {
+	for _, hook := range []string{"/api/v1/hooks/numbers/"} {
 		for _, rest := range []string{"../../session/password", "%2e%2e/%2e%2e/session/password", "..%2f..%2fsession%2fpassword"} {
 			res := d.ask(http.MethodPost, "http://rebound.example"+hook+rest, body, map[string]string{"Origin": "http://pages.example"})
 			if res.StatusCode == http.StatusOK || len(res.Cookies()) != 0 {

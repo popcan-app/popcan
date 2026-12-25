@@ -225,7 +225,7 @@ func (s *Service) Call(ctx context.Context, c Caller, name string, args json.Raw
 	if err := s.count(ctx, c); err != nil {
 		return Answer{}, err
 	}
-	res, err := s.d.Ready.CallReady(ctx, toolbox.Caller{Kind: c.Kind, ID: c.ID, Label: c.Label, Fixed: t.Fixed}, t.Ready, args)
+	res, err := s.d.Ready.CallReady(ctx, toolbox.Caller{Kind: c.Kind, ID: c.ID, Label: c.Label, Fixed: t.Fixed, List: c.List}, t.Ready, args)
 	if err != nil {
 		return Answer{}, err
 	}

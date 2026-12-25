@@ -24,7 +24,7 @@ func (a *App) wireSignals(ctx context.Context) {
 	a.Signals = signals.New(signals.Options{
 		Store: a.Store, Now: time.Now, Log: a.Log, Flows: a.workFlows,
 		Poll: func(ctx context.Context, boxes []string) {
-			if m := a.Surfaces.Mail; m != nil && !m.PushOn(ctx) {
+			if m := a.Surfaces.Mail; m != nil {
 				m.SyncMailboxes(ctx, boxes, signals.PollEvery)
 			}
 		},

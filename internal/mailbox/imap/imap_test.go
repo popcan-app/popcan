@@ -21,7 +21,7 @@ func TestListerConformance(t *testing.T) {
 	mailboxtest.RunLister(t, func(t *testing.T) mailboxtest.ListerEnv {
 		s, add := mailboxtest.IMAPServerFolders(t, "alex", "secret")
 		f := imap.New(imap.Options{Timeout: 5 * time.Second})
-		return mailboxtest.ListerEnv{Lister: f, Watcher: f, Server: s, Append: add}
+		return mailboxtest.ListerEnv{Lister: f, Server: s, Append: add}
 	})
 }
 

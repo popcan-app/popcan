@@ -49,12 +49,7 @@ func newAccessEnv(t *testing.T) *accessEnv {
 	t.Helper()
 	ctx := context.Background()
 	a := buildWithSkills(t)
-	if _, err := a.Surfaces.Mail.Create(ctx, mail.MailAccountInput{Name: "Me", Address: "me@example.com", Kind: "webhook", HookProvider: "raw"}); err != nil {
-		t.Fatal(err)
-	}
-	if err := a.Surfaces.Mail.Deliver(ctx, "x@example.org", []string{"me@example.com"}, []byte(codeLetter)); err != nil {
-		t.Fatal(err)
-	}
+	newPostBox(t, a, nil).deliver(codeLetter)
 	if _, err := a.Agents.Skills.Save(ctx, "parcel", scripthost.Files{"index.ts": parcelSkill}, "x", "Agent"); err != nil {
 		t.Fatal(err)
 	}
@@ -369,7 +364,7 @@ func TestSkillMailSendsOnlyFromMailboxesAgentsMayUse(t *testing.T) {
 	defer a.Close()
 	for _, name := range []string{"first", "second"} {
 		if _, err := a.Surfaces.Mail.Create(ctx, mail.MailAccountInput{
-			Name: name, Address: name + "@example.com", Kind: "webhook", HookProvider: "raw",
+			Name: name, Address: name + "@example.com", IMAP: sendsNowhere(), Password: "test-only",
 			SMTP: &mail.MailServerConfig{Host: "smtp.example.com", Port: 465, Security: "tls", Username: name}, SMTPPassword: "test-only",
 		}); err != nil {
 			t.Fatal(err)

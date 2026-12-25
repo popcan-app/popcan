@@ -102,6 +102,9 @@ func (a *App) agentSettings(ctx context.Context) agent.Settings {
 	if s.Bool(ctx, "agent.httpFetch") {
 		scopes = append(scopes, "net.fetch")
 	}
+	if p.Decide(agentpolicy.Send) != agentpolicy.Refuse {
+		scopes = append(scopes, "mail.write")
+	}
 	if p.Working {
 		scopes = slices.DeleteFunc(scopes, func(scope string) bool { return p.MayScope(scope) != nil })
 	}
@@ -364,6 +367,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	}
 	if a.Surfaces.Mail != nil && a.Surfaces.Stash != nil && a.Signals != nil {
 		box.Mail = a.mailTools(ag.WebContent)
+		a.Surfaces.Mail.OnLink(a.ownerOpens)
 	}
 	if a.Surfaces.Calls != nil {
 		box.Calls = a.Surfaces.Calls

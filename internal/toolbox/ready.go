@@ -16,6 +16,9 @@ var readyTools = map[string]struct{ fixes, hides []string }{
 	"calendar_list": {fixes: []string{"calendar"}},
 	"calendar_save": {fixes: []string{"calendar"}},
 	"contacts_list": {fixes: []string{"favorites", "query"}, hides: []string{"id"}},
+	"mail_read":     {},
+	"mail_search":   {fixes: []string{"mailbox", "query"}},
+	"mail_send":     {fixes: []string{"mailbox", "subject", "to"}, hides: []string{"cc", "reply"}},
 	"wallet_list":   {fixes: []string{"kind"}, hides: []string{"parent"}},
 }
 
@@ -47,7 +50,7 @@ func (b *Box) ready(name string) (Tool, bool) {
 	if !ok {
 		return Tool{}, false
 	}
-	return Caller{Lite: true}.offered(t)
+	return Caller{Lite: true, ready: name}.offered(t)
 }
 
 // ReadyInput is a ready tool's input once these arguments are fixed.
@@ -71,7 +74,7 @@ func (b *Box) CallReady(ctx context.Context, c Caller, name string, args json.Ra
 	if !ok {
 		return Result{}, ErrUnknownTool
 	}
-	c.Lite, c.Unattended = true, true
+	c.Lite, c.Unattended, c.ready = true, true, name
 	c.Holds = func(scope string) bool { return scope == t.Scope }
 	c.Can = c.Holds
 	res, err := b.Call(ctx, c, name, args)

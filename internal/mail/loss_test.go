@@ -2,10 +2,7 @@ package mail
 
 import (
 	"context"
-	"net/http"
-	"net/http/httptest"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/popcan-app/popcan/internal/mailbox"
@@ -24,7 +21,7 @@ const refuse = `CREATE TRIGGER refuse BEFORE INSERT ON mail_messages WHEN NEW.me
 func imapAccount(t *testing.T, e env, srv mailbox.Server) MailAccount {
 	t.Helper()
 	acc, err := e.svc.Create(context.Background(), MailAccountInput{
-		Name: "P", Address: "alex@example.com", Kind: KindIMAP, Password: "secret",
+		Name: "P", Address: "alex@example.com", Password: "secret",
 		IMAP: &MailServerConfig{Host: srv.Host, Port: srv.Port, Security: "none", Username: "alex"},
 	})
 	if err != nil {
@@ -97,32 +94,6 @@ func TestSyncPassesAMessageNobodyCanRead(t *testing.T) {
 	}
 }
 
-func TestAMissingFolderIsNamedAndTheOthersSync(t *testing.T) {
-	e := newEnv(t, nil)
-	ctx := context.Background()
-	srv, add := mailboxtest.IMAPServerFolders(t, "alex", "secret")
-	add("INBOX", mailboxtest.Message(1))
-	add("Work", mailboxtest.Message(2))
-	acc := imapAccount(t, e, srv)
-	for _, f := range []string{"Archive 2025", "Work"} {
-		exec(t, e, `INSERT INTO mail_folders (account_id, folder, target) VALUES (?, ?, 'inbox')`, acc.ID, f)
-	}
-	if n, err := e.svc.SyncNow(ctx, acc.ID); err != nil || n != 2 {
-		t.Fatalf("synced %d %v", n, err)
-	}
-	a, _ := e.svc.Account(ctx, acc.ID)
-	if a.Error != "" || !slices.Equal(a.MissingFolders, []string{"Archive 2025"}) || len(a.Folders) != 3 {
-		t.Fatalf("%+v", a)
-	}
-	exec(t, e, `UPDATE mail_folders SET folder = 'Spam' WHERE folder = 'Archive 2025'`)
-	if _, err := e.svc.SyncNow(ctx, acc.ID); err != nil {
-		t.Fatal(err)
-	}
-	if a, _ := e.svc.Account(ctx, acc.ID); len(a.MissingFolders) != 0 {
-		t.Fatalf("a folder that is back is still missing: %v", a.MissingFolders)
-	}
-}
-
 func TestAFailingFolderHoldsNoOtherUp(t *testing.T) {
 	for _, c := range []struct {
 		err   error
@@ -131,11 +102,11 @@ func TestAFailingFolderHoldsNoOtherUp(t *testing.T) {
 	}{{mailbox.ErrProtocol, 2, errServer}, {mailbox.ErrAuth, 1, errAuth}, {mailbox.ErrConnect, 1, errConnect}} {
 		e := newEnv(t, nil)
 		acc := imapAccount(t, e, mailbox.Server{Host: "imap.example.com", Port: 993})
-		exec(t, e, `INSERT INTO mail_folders (account_id, folder, target) VALUES (?, 'Archive', 'archive')`, acc.ID)
+		exec(t, e, `INSERT INTO mail_folders (account_id, folder, junk) VALUES (?, 'Bulk', 1)`, acc.ID)
 		calls := 0
 		e.svc.fetcher = fetcherFunc(func(folder string, cur mailbox.Cursor) ([]mailbox.Fetched, mailbox.Cursor, error) {
 			calls++
-			if folder == "Archive" {
+			if folder == "Bulk" {
 				return nil, cur, c.err
 			}
 			return nil, cur, nil
@@ -143,37 +114,8 @@ func TestAFailingFolderHoldsNoOtherUp(t *testing.T) {
 		if _, err := e.svc.SyncNow(context.Background(), acc.ID); err != nil {
 			t.Fatal(err)
 		}
-		if a, _ := e.svc.Account(context.Background(), acc.ID); calls != c.calls || a.Error != c.code || a.MissingFolders != nil {
+		if a, _ := e.svc.Account(context.Background(), acc.ID); calls != c.calls || a.Error != c.code {
 			t.Errorf("%v: %d calls, %+v", c.err, calls, a)
 		}
-	}
-}
-
-func TestAHookAsksAgainForMailItCouldNotStore(t *testing.T) {
-	e := newEnv(t, nil)
-	a, err := e.svc.Create(context.Background(), MailAccountInput{Name: "H", Address: "alex@example.com", Kind: KindWebhook, HookProvider: "raw"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	mux := http.NewServeMux()
-	mux.Handle("POST "+HookPath+"{hook}", e.svc.HookHandler())
-	post := func() int {
-		r := httptest.NewRequest(http.MethodPost, a.Hook.Path, strings.NewReader(string(mailboxtest.Message(2))))
-		r.Header.Set("Content-Type", "message/rfc822")
-		w := httptest.NewRecorder()
-		mux.ServeHTTP(w, r)
-		return w.Code
-	}
-	exec(t, e, refuse)
-	if c := post(); c != http.StatusServiceUnavailable {
-		t.Fatalf("answered %d", c)
-	}
-	row, _ := e.st.Q.MailAccountGet(context.Background(), a.ID)
-	if n, err := e.svc.receiveMany(context.Background(), row, [][]byte{mailboxtest.Message(1), mailboxtest.Message(2)}); err == nil {
-		t.Fatalf("a batch with a lost mail counts as received: %d", n)
-	}
-	exec(t, e, `DROP TRIGGER refuse`)
-	if c := post(); c != http.StatusOK || !slices.Equal(subjects(t, e), []string{"m1", "m2"}) {
-		t.Fatalf("answered %d, stored %v", c, subjects(t, e))
 	}
 }

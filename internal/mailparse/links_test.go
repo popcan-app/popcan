@@ -9,7 +9,4 @@ func TestALinkKeepsWhatIsAfterTheHash(t *testing.T) {
 	if len(l) != 2 || l[0].URL != u {
 		t.Fatalf("%+v", l)
 	}
-	if got := ImageURL("https://cdn.example.com/a.png#x"); got != "https://cdn.example.com/a.png" {
-		t.Fatal(got)
-	}
 }

@@ -70,6 +70,9 @@ func (g sendGate) Pass(ctx context.Context, m sendlimits.Message) (sendlimits.Pa
 		if p.Task, err = g.a.chatTask(ctx); err != nil {
 			return p, err
 		}
+		if c, ok := outsideCaller(ctx); ok {
+			p.Task = c.List
+		}
 	}
 	kept := inRun && !run.Draft
 	waits := kept && skills.Untouched(ctx)

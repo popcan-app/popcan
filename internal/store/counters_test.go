@@ -47,7 +47,7 @@ func (p *planned) QueryRowContext(ctx context.Context, q string, args ...any) *s
 	return p.DB.QueryRowContext(ctx, q, args...)
 }
 
-// counted has rows of which few are unread: 5 notifications, 3 questions, 7 mails, 2 with codes, 4 threads.
+// counted has rows of which few are unread: 5 notifications, 3 questions, 4 threads.
 func counted(t testing.TB, rows int) *Store {
 	t.Helper()
 	s, err := Open(t.Context(), filepath.Join(t.TempDir(), "p.db"))
@@ -60,9 +60,6 @@ func counted(t testing.TB, rows int) *Store {
 		 INSERT INTO inbox_items (id, kind, source, sender, sender_key, title, created_at, read_at, status, reply)
 		 SELECT 'i' || i, CASE WHEN i <= 5 THEN 'notification' ELSE 'info' END, 'app', 'a', 'app:a' || (i %% 2), 't', i, CASE WHEN i <= 5 THEN 0 ELSE 1 END,
 		   CASE WHEN i BETWEEN 6 AND 7 THEN 'pending' ELSE 'open' END, i = 8 FROM n`,
-		`INSERT INTO mail_accounts (id, kind, name, address, created_at, updated_at) VALUES ('m', 'local', 'm', 'm@a.example', 1, 1)`,
-		`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < %[1]d)
-		 INSERT INTO mail_messages (id, account_id, folder, unread, code, at, created_at) SELECT 'm' || i, 'm', 'inbox', i <= 7, CASE WHEN i <= 2 THEN '1' ELSE '' END, i, i FROM n`,
 		`INSERT INTO tel_accounts (id, provider, name, hook_id, created_at) VALUES ('a', 'p', 'a', 'h', 1)`,
 		`INSERT INTO tel_lines (id, account_id, number, label, created_at) VALUES ('l', 'a', '1', 'l', 1)`,
 		`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < %[1]d)
@@ -89,14 +86,6 @@ func TestTheCountersReadOnlyWhatTheyCount(t *testing.T) {
 			return fmt.Sprint(c.Unread, c.Needs), err
 		}, "5 3"},
 		"apps": {func(q *db.Queries) (string, error) { r, err := q.AppUnread(t.Context()); return fmt.Sprint(r), err }, "[{app:a0 2} {app:a1 3}]"},
-		"mail": {func(q *db.Queries) (string, error) {
-			r, err := q.MailUnreadByAccount(t.Context())
-			return fmt.Sprint(r), err
-		}, "[{m 7}]"},
-		"codes": {func(q *db.Queries) (string, error) {
-			n, err := q.MailCodeCount(t.Context())
-			return strconv.FormatInt(n, 10), err
-		}, "2"},
 		"tel": {func(q *db.Queries) (string, error) {
 			n, err := q.TelUnread(t.Context())
 			return strconv.FormatInt(n, 10), err
@@ -112,7 +101,7 @@ func TestTheCountersReadOnlyWhatTheyCount(t *testing.T) {
 			if strings.HasPrefix(step, "SCAN CONSTANT") || strings.HasPrefix(step, "SCALAR") {
 				continue
 			}
-			if !strings.Contains(step, "COVERING INDEX") || !strings.Contains(step, "_unread") && !strings.Contains(step, "_needs") && !strings.Contains(step, "_codes") {
+			if !strings.Contains(step, "COVERING INDEX") || !strings.Contains(step, "_unread") && !strings.Contains(step, "_needs") {
 				t.Errorf("%s reads more than it counts: %s", name, step)
 			}
 		}
@@ -123,10 +112,9 @@ func BenchmarkCounters(b *testing.B) {
 	s := counted(b, 20000)
 	for b.Loop() {
 		_, e1 := s.Q.InboxCounts(b.Context())
-		_, e2 := s.Q.MailUnreadByAccount(b.Context())
 		_, e3 := s.Q.TelUnread(b.Context())
-		if e1 != nil || e2 != nil || e3 != nil {
-			b.Fatal(e1, e2, e3)
+		if e1 != nil || e3 != nil {
+			b.Fatal(e1, e3)
 		}
 	}
 }

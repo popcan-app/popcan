@@ -18,7 +18,7 @@ var keyLike = regexp.MustCompile(`key|token|secret|seed|hash|password|sealed|non
 // scrubbed columns never leave with an export. The test puts a mark into each and looks for it in the file.
 var scrubbed = []string{
 	"api_tokens.token_hash", "device_ca.cert_pem", "device_ca.key_pem", "device_net.token", "devices.sidecar_token",
-	"endpoint.seed", "help_links.helper_hash", "help_links.token_hash", "link_exports.seed", "mail_accounts.hook_id",
+	"endpoint.seed", "help_links.helper_hash", "help_links.token_hash", "link_exports.seed",
 	"mcp_service_keys.key_hash", "owner.password_hash", "page_links.key_hash", "recovery_codes.code_hash", "sessions.token_hash", "setup_tokens.token_hash",
 	"signin_requests.nonce", "signin_requests.sealed_key", "tel_accounts.hook_id", "vpn_exits.config",
 }
@@ -44,8 +44,6 @@ var kept = map[string]string{
 	"inbox_items.sender_key":         "a name to look a row up by",
 	"inbox_mutes.sender_key":         "a name to look a row up by",
 	"link_identity.secret_id":        "ids of entries in Stash, whose values stay sealed",
-	"mail_accounts.hook_provider":    "a setting or a public address",
-	"mail_accounts.hook_secret_id":   "ids of entries in Stash, whose values stay sealed",
 	"mail_accounts.secret_id":        "ids of entries in Stash, whose values stay sealed",
 	"mail_accounts.smtp_secret_id":   "ids of entries in Stash, whose values stay sealed",
 	"mail_outbox.token_id":           "the id of a token, never its value",

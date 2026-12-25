@@ -29,6 +29,13 @@ type fakeMail struct {
 	address  toolbox.SiteAddress
 	opened   linkopen.Answer
 	err      error
+	sent     []toolbox.Letter
+	senders  []toolbox.Caller
+}
+
+func (f *fakeMail) Send(_ context.Context, c toolbox.Caller, l toolbox.Letter) (toolbox.LetterState, error) {
+	f.sent, f.senders = append(f.sent, l), append(f.senders, c)
+	return toolbox.LetterState{ID: "mo_1", Status: "sent"}, f.err
 }
 
 func (f *fakeMail) Search(_ context.Context, _ toolbox.Caller, q toolbox.MailQuery) ([]toolbox.MailHit, string, error) {
@@ -95,7 +102,7 @@ func TestMailToolsNeedTheirScopes(t *testing.T) {
 	names := func(c toolbox.Caller) []string {
 		var out []string
 		for _, tl := range mailBox(t, &fakeMail{}, &pickOwner{}).List(c) {
-			if slices.Contains([]string{"mail_search", "mail_read", "mail_wait", "mail_address", "link_open"}, tl.Name) {
+			if slices.Contains([]string{"mail_search", "mail_read", "mail_wait", "mail_send", "mail_address", "link_open"}, tl.Name) {
 				out = append(out, tl.Name)
 			}
 		}
@@ -104,6 +111,7 @@ func TestMailToolsNeedTheirScopes(t *testing.T) {
 	}
 	for _, tc := range []struct{ scopes, want []string }{
 		{[]string{"mail.read"}, []string{"mail_read", "mail_search", "mail_wait"}},
+		{[]string{"mail.write"}, []string{"mail_send"}},
 		{[]string{"codes.read"}, []string{"mail_address"}},
 		{[]string{"devices.control"}, []string{"link_open"}},
 		{[]string{"devices.read"}, nil},
@@ -142,6 +150,35 @@ func TestMailSearchAndWait(t *testing.T) {
 	}
 	if got, err := call(t, box, owner, "mail_read", `{"id":"m1"}`); err != nil || got["id"] != "m1" {
 		t.Fatalf("%v %v", got, err)
+	}
+}
+
+func TestMailAsAReadyTool(t *testing.T) {
+	t.Parallel()
+	f := &fakeMail{}
+	box := mailBox(t, f, &pickOwner{})
+	service := toolbox.Caller{Kind: "service", ID: "svk_a", List: "svc_1"}
+	for _, name := range []string{"mail_search", "mail_read", "mail_send"} {
+		if _, ok := box.Find(name); !ok || !slices.ContainsFunc(box.Ready(), func(r toolbox.ReadyTool) bool { return r.Name == name }) {
+			t.Errorf("%s is not ready", name)
+		}
+	}
+	if _, err := box.CallReady(t.Context(), service, "mail_send", json.RawMessage(`{"to":["bo@example.net"],"text":"Hello"}`)); err != nil || len(f.sent) != 1 || f.senders[0].List != "svc_1" {
+		t.Fatalf("%+v %v", f.sent, err)
+	}
+	if _, err := box.CallReady(t.Context(), service, "mail_wait", json.RawMessage(`{}`)); !errors.Is(err, toolbox.ErrUnknownTool) {
+		t.Fatal(err)
+	}
+	in, err := box.ReadyInput("mail_send", map[string]json.RawMessage{"to": json.RawMessage(`["me@example.com"]`)})
+	if err != nil || strings.Contains(string(in), `"to"`) || strings.Contains(string(in), `"cc"`) || strings.Contains(string(in), `"reply"`) || !strings.Contains(string(in), `"text"`) {
+		t.Fatal(string(in), err)
+	}
+	lite := toolbox.Caller{Kind: "token", ID: "tok_a", Lite: true, Can: scopes("mail.read", "mail.write")}
+	if slices.ContainsFunc(box.List(lite), func(x toolbox.Tool) bool { return strings.HasPrefix(x.Name, "mail_") }) {
+		t.Fatal("a plain client got the mail tools")
+	}
+	if _, err := box.Call(t.Context(), lite, "mail_send", json.RawMessage(`{"to":["bo@example.net"],"text":"x"}`)); !errors.Is(err, toolbox.ErrUnknownTool) {
+		t.Fatal(err)
 	}
 }
 

@@ -3,9 +3,6 @@ package mail
 import (
 	"context"
 	"net/http"
-	"strconv"
-
-	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/popcan-app/popcan/internal/api"
 )
@@ -13,71 +10,6 @@ import (
 type aliasBody struct{ Body MailAlias }
 
 func registerMore(s *api.Server, svc *Service) {
-	api.Register(s, op("mail-accounts-identity", http.MethodPut, "/api/v1/mail/accounts/{id}/identity", "Set a mailbox's name on sent mail, signature and send-as addresses", "mail.write"),
-		func(ctx context.Context, in *struct {
-			ID   string `path:"id" maxLength:"40"`
-			Body MailIdentityInput
-		},
-		) (*struct{ Body MailAccount }, error) {
-			if err := ownerOnly(ctx); err != nil {
-				return nil, err
-			}
-			a, err := svc.SetIdentity(ctx, in.ID, in.Body)
-			if err != nil {
-				return nil, apiErr(err)
-			}
-			return &struct{ Body MailAccount }{Body: a}, nil
-		})
-	api.Register(s, op("mail-accounts-folders", http.MethodGet, "/api/v1/mail/accounts/{id}/folders", "List an IMAP mailbox's folders on the server and which are synced", "mail.write"),
-		func(ctx context.Context, in *idIn) (*struct{ Body MailServerFolderList }, error) {
-			if err := ownerOnly(ctx); err != nil {
-				return nil, err
-			}
-			l, err := svc.ServerFolders(ctx, in.ID)
-			if err != nil {
-				return nil, apiErr(err)
-			}
-			return &struct{ Body MailServerFolderList }{Body: l}, nil
-		})
-	api.Register(s, op("mail-accounts-folders-update", http.MethodPut, "/api/v1/mail/accounts/{id}/folders", "Choose which IMAP folders to sync", "mail.write"),
-		func(ctx context.Context, in *struct {
-			ID   string `path:"id" maxLength:"40"`
-			Body struct {
-				Folders []string `json:"folders" maxItems:"20" minItems:"1"`
-			}
-		},
-		) (*struct{ Body MailAccount }, error) {
-			if err := ownerOnly(ctx); err != nil {
-				return nil, err
-			}
-			a, err := svc.SetFolders(ctx, in.ID, in.Body.Folders)
-			if err != nil {
-				return nil, apiErr(err)
-			}
-			return &struct{ Body MailAccount }{Body: a}, nil
-		})
-	api.Register(s, op("mail-messages-image", http.MethodGet, "/api/v1/mail/messages/{id}/images/{n}", "Fetch one remote image of a message through the server", "mail.read"),
-		func(ctx context.Context, in *struct {
-			ID string `path:"id" maxLength:"40"`
-			N  int    `path:"n" minimum:"0" maximum:"19"`
-		},
-		) (*huma.StreamResponse, error) {
-			if err := ownerOnly(ctx); err != nil {
-				return nil, err
-			}
-			b, ct, err := svc.Image(ctx, in.ID, in.N)
-			if err != nil {
-				return nil, apiErr(err)
-			}
-			return &huma.StreamResponse{Body: func(hc huma.Context) {
-				hc.SetHeader("Content-Type", ct)
-				hc.SetHeader("Content-Length", strconv.Itoa(len(b)))
-				hc.SetHeader("X-Content-Type-Options", "nosniff")
-				hc.SetHeader("Content-Security-Policy", "sandbox")
-				hc.SetHeader("Cache-Control", "no-store")
-				_, _ = hc.BodyWriter().Write(b)
-			}}, nil
-		})
 	api.Register(s, op("mail-aliases-list", http.MethodGet, "/api/v1/mail/aliases", "List aliases with counts and the alias settings", "mail.read"),
 		func(ctx context.Context, _ *struct{}) (*struct{ Body MailAliasList }, error) {
 			if v := svc.viewFor(ctx); v.agent && v.read == ReadNothing {

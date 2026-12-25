@@ -16,8 +16,8 @@ const (
 
 // hideBoth hides codes and addresses of links in two texts that belong together, since a word in one says what a number in
 // the other is.
-func hideBoth(subject, text, code string, wide bool) (string, string) {
-	both, _ := msgscan.Hide(subject+hideGap+text, code, wide)
+func hideBoth(subject, text, code string) (string, string) {
+	both, _ := msgscan.Hide(subject+hideGap+text, code, true)
 	a, b, ok := strings.Cut(both, hideGap)
 	if !ok {
 		return "", both
@@ -25,18 +25,16 @@ func hideBoth(subject, text, code string, wide bool) (string, string) {
 	return a, b
 }
 
-// wide: numbers of a receipt are what an agent reads it for, so there only the code itself goes.
-func (m *MailMessageSummary) wide() bool { return m.Code != "" || !m.Receipt }
-
 // hide leaves an agent what a message is about. A code or a link goes only to the task it was sent to, through signals.
 func (m *MailMessageSummary) hide() {
-	m.Subject, m.Preview = hideBoth(m.Subject, m.Preview, m.Code, m.wide())
+	m.Subject, m.Preview = hideBoth(m.Subject, m.Preview, m.Code)
 	m.From.Name, _ = msgscan.Hide(m.From.Name, m.Code, false)
 	m.Code = ""
 }
 
 func (m *MailMessage) hideAll() {
-	_, m.Body = hideBoth(m.Subject, m.Body, m.Code, m.wide())
+	_, m.Body = hideBoth(m.Subject, m.Body, m.Code)
+	m.LinkSite = ""
 	m.hide()
 }
 
@@ -65,7 +63,7 @@ func (s *Service) WaitAs(ctx context.Context, f MailFilter, timeout time.Duratio
 	if l, err := s.MessagesAs(ctx, f); err != nil || len(l.Items) > 0 {
 		return l, err
 	}
-	if !s.PushOn(ctx) && timeout > 0 {
+	if timeout > 0 {
 		boxes := s.viewFor(ctx).allowed
 		if f.Account != "" {
 			boxes = []string{f.Account}

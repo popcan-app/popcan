@@ -129,7 +129,7 @@ func TestAgentsReadMailWithoutCodesAndLinks(t *testing.T) {
 	a := mailApp(t)
 	srv, add := mailboxtest.IMAPServer(t, "alex", "secret")
 	acc, err := a.Surfaces.Mail.Create(ctx, mail.MailAccountInput{
-		Name: "P", Address: "alex@example.com", Kind: mail.KindIMAP,
+		Name: "P", Address: "alex@example.com",
 		IMAP: &mail.MailServerConfig{Host: srv.Host, Port: srv.Port, Security: "none", Username: "alex"}, Password: "secret",
 	})
 	if err != nil {

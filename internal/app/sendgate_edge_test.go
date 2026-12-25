@@ -15,7 +15,6 @@ import (
 	"github.com/popcan-app/popcan/internal/chatref"
 	"github.com/popcan-app/popcan/internal/hooks"
 	"github.com/popcan-app/popcan/internal/inbox"
-	"github.com/popcan-app/popcan/internal/mail"
 	"github.com/popcan-app/popcan/internal/mailbox/mailboxtest"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/sendlimits"
@@ -27,14 +26,8 @@ import (
 func (e *sendEnv) mailbox() (string, *mailboxtest.SMTP) {
 	e.t.Helper()
 	srv, box := mailboxtest.SMTPServer(e.t, "alex", "secret")
-	acc, err := e.a.Surfaces.Mail.Create(e.t.Context(), mail.MailAccountInput{
-		Name: "Me", Address: "me@example.com", Kind: "webhook", HookProvider: "raw",
-		SMTP: &mail.MailServerConfig{Host: srv.Host, Port: srv.Port, Security: "none", Username: "alex"}, SMTPPassword: "secret",
-	})
-	if err != nil {
-		e.t.Fatal(err)
-	}
-	return acc.ID, box
+	e.box = newPostBox(e.t, e.a, sendsBy(srv))
+	return e.box.id, box
 }
 
 func TestANoHoldsForTheWholeRun(t *testing.T) {

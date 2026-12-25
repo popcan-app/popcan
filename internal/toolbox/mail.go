@@ -15,6 +15,9 @@ import (
 
 const (
 	mailScope       = "mail.read"
+	sendScope       = "mail.write"
+	maxRecipients   = 50
+	maxLetter       = 64 << 10
 	defaultMailWait = time.Minute
 	defaultMails    = 20
 	maxMails        = 50
@@ -28,7 +31,7 @@ type MailHit struct {
 	From    string `json:"from"`
 	Subject string `json:"subject"`
 	Text    string `json:"text"`
-	Folder  string `json:"folder,omitempty"`
+	Junk    bool   `json:"junk,omitempty"`
 	Lure    bool   `json:"lure,omitempty"`
 }
 
@@ -60,7 +63,24 @@ type SiteAddress struct {
 	Choose  []string `json:"-"`
 }
 
+// Letter is a mail an agent wants to send. Reply is the mail it answers.
+type Letter struct {
+	Mailbox string   `json:"mailbox"`
+	To      []string `json:"to"`
+	Cc      []string `json:"cc"`
+	Subject string   `json:"subject"`
+	Text    string   `json:"text"`
+	Reply   string   `json:"reply"`
+}
+
+type LetterState struct {
+	ID     string `json:"id"`
+	Status string `json:"status"`
+	Note   string `json:"note,omitempty"`
+}
+
 type Mail interface {
+	Send(ctx context.Context, c Caller, l Letter) (LetterState, error)
 	Search(ctx context.Context, c Caller, q MailQuery) ([]MailHit, string, error)
 	Read(ctx context.Context, c Caller, id string) (MailText, error)
 	Wait(ctx context.Context, c Caller, q MailQuery, timeout time.Duration) ([]MailHit, error)
@@ -73,7 +93,7 @@ func mailTools(d Deps) []Tool {
 	return []Tool{
 		{
 			Name: "mail_search", Scope: mailScope,
-			Description: "Search the owner's mail, newest first: sender, subject and the start of the text. Codes show as <code N> and links only by their site; codes_wait gives a code or link to the task it was sent to. The owner's settings may leave only mail with codes and receipts." + mailUntrusted,
+			Description: "Search the owner's mail, newest first: sender, subject and the start of the text. Codes show as <code N> and links only by their site; codes_wait gives a code or link to the task it was sent to. The owner's settings may leave only mail with codes." + mailUntrusted,
 			Schema: obj(map[string]prop{
 				"query":   str("Part of the sender, the subject or the text", 100),
 				"mailbox": str("Only this mailbox, by its id", 64),
@@ -103,7 +123,7 @@ func mailTools(d Deps) []Tool {
 				}
 				out := map[string]any{"mails": hits}
 				if reads != mail.ReadAll {
-					out["note"] = "the owner lets agents read only mail with a code or a receipt"
+					out["note"] = "the owner lets agents read only mail with a code"
 				}
 				return jsonText(out)
 			},
@@ -161,6 +181,29 @@ func mailTools(d Deps) []Tool {
 					return jsonText(map[string]any{"timeout": true})
 				}
 				return jsonText(map[string]any{"mails": hits})
+			},
+		},
+		{
+			Name: "mail_send", Scope: sendScope, Mutates: true,
+			Description: "Send a mail as plain text from the owner's mailbox. It goes at once within the owner's limits; status pending means it waits for them in the Inbox, and they send it by allowing it. Do not send it again or split it up.",
+			Schema: obj(map[string]prop{
+				"to":      array("Addresses; with reply the sender of that mail when left out", str("", 320), maxRecipients),
+				"cc":      array("Addresses that get a copy", str("", 320), maxRecipients),
+				"subject": str("Subject; with reply its own when left out", 1000),
+				"text":    str("The text", maxLetter),
+				"reply":   str("id of the mail this answers, from mail_search", 64),
+				"mailbox": str("Send from this mailbox, by its id; default the first that can send", 64),
+			}, "text"),
+			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
+				in, err := decode[Letter](args)
+				if err != nil {
+					return Result{}, err
+				}
+				s, err := d.Mail.Send(ctx, c, in)
+				if err != nil {
+					return Result{}, err
+				}
+				return jsonText(s)
 			},
 		},
 		{

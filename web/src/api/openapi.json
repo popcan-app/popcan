@@ -12285,23 +12285,6 @@
         ],
         "type": "object"
       },
-      "Mail-accounts-folders-updateRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "folders": {
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 20,
-            "minItems": 1,
-            "type": "array"
-          }
-        },
-        "required": [
-          "folders"
-        ],
-        "type": "object"
-      },
       "Mail-accounts-syncResponse": {
         "additionalProperties": false,
         "properties": {
@@ -12329,18 +12312,6 @@
         },
         "required": [
           "sender"
-        ],
-        "type": "object"
-      },
-      "Mail-messages-deleteResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "deleted": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "deleted"
         ],
         "type": "object"
       },
@@ -12385,17 +12356,8 @@
             ],
             "type": "string"
           },
-          "folders": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
           "hasPassword": {
             "type": "boolean"
-          },
-          "hook": {
-            "$ref": "#/components/schemas/MailHook"
           },
           "id": {
             "type": "string"
@@ -12403,29 +12365,7 @@
           "imap": {
             "$ref": "#/components/schemas/MailServerConfig"
           },
-          "kind": {
-            "enum": [
-              "imap",
-              "webhook"
-            ],
-            "type": "string"
-          },
-          "missingFolders": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
           "name": {
-            "type": "string"
-          },
-          "sendAs": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "signature": {
             "type": "string"
           },
           "smtp": {
@@ -12434,27 +12374,18 @@
           "syncedAt": {
             "format": "int64",
             "type": "integer"
-          },
-          "unread": {
-            "format": "int64",
-            "type": "integer"
           }
         },
         "required": [
           "id",
           "name",
           "address",
-          "kind",
           "accent",
           "hasPassword",
           "canSend",
           "displayName",
-          "signature",
-          "sendAs",
-          "folders",
           "enabled",
           "syncedAt",
-          "unread",
           "created"
         ],
         "type": "object"
@@ -12484,40 +12415,14 @@
           "enabled": {
             "type": "boolean"
           },
-          "hookProvider": {
-            "enum": [
-              "raw",
-              "mailgun",
-              "sendgrid",
-              "postmark",
-              "mailjet",
-              "brevo"
-            ],
-            "type": "string"
-          },
           "imap": {
             "$ref": "#/components/schemas/MailServerConfig"
-          },
-          "kind": {
-            "enum": [
-              "imap",
-              "webhook"
-            ],
-            "type": "string"
           },
           "name": {
             "maxLength": 100,
             "type": "string"
           },
           "password": {
-            "maxLength": 4096,
-            "type": "string"
-          },
-          "signature": {
-            "maxLength": 2000,
-            "type": "string"
-          },
-          "signingKey": {
             "maxLength": 4096,
             "type": "string"
           },
@@ -12531,33 +12436,22 @@
         },
         "required": [
           "name",
-          "address",
-          "kind"
+          "address"
         ],
         "type": "object"
       },
       "MailAccountList": {
         "additionalProperties": false,
         "properties": {
-          "codes": {
-            "format": "int64",
-            "type": "integer"
-          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/MailAccount"
             },
             "type": "array"
-          },
-          "unread": {
-            "format": "int64",
-            "type": "integer"
           }
         },
         "required": [
-          "items",
-          "unread",
-          "codes"
+          "items"
         ],
         "type": "object"
       },
@@ -12583,9 +12477,6 @@
             "type": "string"
           },
           "id": {
-            "type": "string"
-          },
-          "message": {
             "type": "string"
           },
           "note": {
@@ -12826,60 +12717,6 @@
         ],
         "type": "object"
       },
-      "MailHook": {
-        "additionalProperties": false,
-        "properties": {
-          "hasKey": {
-            "type": "boolean"
-          },
-          "path": {
-            "type": "string"
-          },
-          "provider": {
-            "enum": [
-              "raw",
-              "mailgun",
-              "sendgrid",
-              "postmark",
-              "mailjet",
-              "brevo"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "provider",
-          "path",
-          "hasKey"
-        ],
-        "type": "object"
-      },
-      "MailIdentityInput": {
-        "additionalProperties": false,
-        "properties": {
-          "displayName": {
-            "maxLength": 200,
-            "type": "string"
-          },
-          "sendAs": {
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 20,
-            "type": "array"
-          },
-          "signature": {
-            "maxLength": 2000,
-            "type": "string"
-          }
-        },
-        "required": [
-          "displayName",
-          "signature",
-          "sendAs"
-        ],
-        "type": "object"
-      },
       "MailMessage": {
         "additionalProperties": false,
         "properties": {
@@ -12912,39 +12749,22 @@
           "code": {
             "type": "string"
           },
-          "folder": {
-            "enum": [
-              "inbox",
-              "archive",
-              "trash",
-              "sent"
-            ],
-            "type": "string"
-          },
           "from": {
             "$ref": "#/components/schemas/MailAddress"
-          },
-          "hasOriginal": {
-            "type": "boolean"
-          },
-          "html": {
-            "type": "boolean"
           },
           "id": {
             "type": "string"
           },
-          "images": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "imagesAllowed": {
+          "junk": {
+            "description": "The mail server put it into its junk folder",
             "type": "boolean"
-          },
-          "inReplyTo": {
-            "type": "string"
           },
           "leak": {
             "type": "boolean"
+          },
+          "linkSite": {
+            "description": "The site of the link that signs in or confirms, when the mail has one",
+            "type": "string"
           },
           "lure": {
             "type": "boolean"
@@ -12954,9 +12774,6 @@
           },
           "preview": {
             "type": "string"
-          },
-          "receipt": {
-            "type": "boolean"
           },
           "received": {
             "format": "int64",
@@ -12971,15 +12788,6 @@
           "replyTo": {
             "type": "string"
           },
-          "source": {
-            "enum": [
-              "imap",
-              "hook",
-              "smtp",
-              "sent"
-            ],
-            "type": "string"
-          },
           "subject": {
             "type": "string"
           },
@@ -12988,9 +12796,6 @@
               "$ref": "#/components/schemas/MailAddress"
             },
             "type": "array"
-          },
-          "unread": {
-            "type": "boolean"
           }
         },
         "required": [
@@ -12998,24 +12803,17 @@
           "to",
           "cc",
           "body",
-          "html",
-          "source",
-          "hasOriginal",
           "received",
-          "images",
-          "imagesAllowed",
           "id",
           "account",
-          "folder",
+          "junk",
           "from",
           "subject",
           "preview",
           "lure",
-          "unread",
           "attachments",
           "at",
-          "leak",
-          "receipt"
+          "leak"
         ],
         "type": "object"
       },
@@ -13035,23 +12833,6 @@
         "required": [
           "items"
         ],
-        "type": "object"
-      },
-      "MailMessagePatch": {
-        "additionalProperties": false,
-        "properties": {
-          "folder": {
-            "enum": [
-              "inbox",
-              "archive",
-              "trash"
-            ],
-            "type": "string"
-          },
-          "unread": {
-            "type": "boolean"
-          }
-        },
         "type": "object"
       },
       "MailMessageSummary": {
@@ -13074,20 +12855,15 @@
           "code": {
             "type": "string"
           },
-          "folder": {
-            "enum": [
-              "inbox",
-              "archive",
-              "trash",
-              "sent"
-            ],
-            "type": "string"
-          },
           "from": {
             "$ref": "#/components/schemas/MailAddress"
           },
           "id": {
             "type": "string"
+          },
+          "junk": {
+            "description": "The mail server put it into its junk folder",
+            "type": "boolean"
           },
           "leak": {
             "type": "boolean"
@@ -13098,29 +12874,21 @@
           "preview": {
             "type": "string"
           },
-          "receipt": {
-            "type": "boolean"
-          },
           "subject": {
             "type": "string"
-          },
-          "unread": {
-            "type": "boolean"
           }
         },
         "required": [
           "id",
           "account",
-          "folder",
+          "junk",
           "from",
           "subject",
           "preview",
           "lure",
-          "unread",
           "attachments",
           "at",
-          "leak",
-          "receipt"
+          "leak"
         ],
         "type": "object"
       },
@@ -13143,6 +12911,7 @@
             "type": "array"
           },
           "from": {
+            "description": "The address of the mailbox, when given",
             "maxLength": 320,
             "type": "string"
           },
@@ -13190,10 +12959,6 @@
       "MailServerConfig": {
         "additionalProperties": false,
         "properties": {
-          "folder": {
-            "maxLength": 200,
-            "type": "string"
-          },
           "host": {
             "maxLength": 253,
             "type": "string"
@@ -13221,60 +12986,6 @@
           "host",
           "port",
           "security"
-        ],
-        "type": "object"
-      },
-      "MailServerFolder": {
-        "additionalProperties": false,
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "role": {
-            "enum": [
-              "",
-              "inbox",
-              "sent",
-              "archive",
-              "trash",
-              "junk",
-              "drafts"
-            ],
-            "type": "string"
-          },
-          "selected": {
-            "type": "boolean"
-          },
-          "target": {
-            "enum": [
-              "inbox",
-              "archive",
-              "trash",
-              "sent"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "name",
-          "role",
-          "target",
-          "selected"
-        ],
-        "type": "object"
-      },
-      "MailServerFolderList": {
-        "additionalProperties": false,
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/MailServerFolder"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "items"
         ],
         "type": "object"
       },
@@ -38781,7 +38492,7 @@
             ]
           }
         ],
-        "summary": "List mailboxes with unread counts",
+        "summary": "List mailboxes",
         "tags": [
           "Mail"
         ]
@@ -38941,180 +38652,6 @@
         ]
       }
     },
-    "/api/v1/mail/accounts/{id}/folders": {
-      "get": {
-        "operationId": "mail-accounts-folders",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "maxLength": 40,
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MailServerFolderList"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": [
-              "mail.write"
-            ]
-          }
-        ],
-        "summary": "List an IMAP mailbox's folders on the server and which are synced",
-        "tags": [
-          "Mail"
-        ]
-      },
-      "put": {
-        "operationId": "mail-accounts-folders-update",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "maxLength": 40,
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Mail-accounts-folders-updateRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MailAccount"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": [
-              "mail.write"
-            ]
-          }
-        ],
-        "summary": "Choose which IMAP folders to sync",
-        "tags": [
-          "Mail"
-        ]
-      }
-    },
-    "/api/v1/mail/accounts/{id}/identity": {
-      "put": {
-        "operationId": "mail-accounts-identity",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "maxLength": 40,
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/MailIdentityInput"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MailAccount"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": [
-              "mail.write"
-            ]
-          }
-        ],
-        "summary": "Set a mailbox's name on sent mail, signature and send-as addresses",
-        "tags": [
-          "Mail"
-        ]
-      }
-    },
     "/api/v1/mail/accounts/{id}/sync": {
       "post": {
         "operationId": "mail-accounts-sync",
@@ -39161,7 +38698,7 @@
             ]
           }
         ],
-        "summary": "Check an IMAP mailbox for new mail now",
+        "summary": "Check a mailbox for new mail now",
         "tags": [
           "Mail"
         ]
@@ -39674,22 +39211,6 @@
           {
             "explode": false,
             "in": "query",
-            "name": "folder",
-            "schema": {
-              "default": "inbox",
-              "enum": [
-                "inbox",
-                "archive",
-                "trash",
-                "sent",
-                "all"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "explode": false,
-            "in": "query",
             "name": "alias",
             "schema": {
               "maxLength": 40,
@@ -39773,56 +39294,6 @@
       }
     },
     "/api/v1/mail/messages/{id}": {
-      "delete": {
-        "operationId": "mail-messages-delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "maxLength": 40,
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Mail-messages-deleteResponse"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": [
-              "mail.write"
-            ]
-          }
-        ],
-        "summary": "Move a message to Trash, or delete it when it is already there",
-        "tags": [
-          "Mail"
-        ]
-      },
       "get": {
         "operationId": "mail-messages-get",
         "parameters": [
@@ -39872,192 +39343,25 @@
         "tags": [
           "Mail"
         ]
-      },
-      "patch": {
-        "operationId": "mail-messages-update",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "maxLength": 40,
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/MailMessagePatch"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MailMessage"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": [
-              "mail.write"
-            ]
-          }
-        ],
-        "summary": "Mark a message read or unread, or move it to a folder",
-        "tags": [
-          "Mail"
-        ]
       }
     },
-    "/api/v1/mail/messages/{id}/images/{n}": {
-      "get": {
-        "operationId": "mail-messages-image",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "maxLength": 40,
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "n",
-            "required": true,
-            "schema": {
-              "format": "int64",
-              "maximum": 19,
-              "minimum": 0,
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": [
-              "mail.read"
-            ]
-          }
-        ],
-        "summary": "Fetch one remote image of a message through the server",
-        "tags": [
-          "Mail"
-        ]
-      }
-    },
-    "/api/v1/mail/messages/{id}/original": {
-      "get": {
-        "operationId": "mail-messages-original",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "maxLength": 40,
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": [
-              "mail.read"
-            ]
-          }
-        ],
-        "summary": "Download the original message",
-        "tags": [
-          "Mail"
-        ]
-      }
-    },
-    "/api/v1/mail/send": {
+    "/api/v1/mail/messages/{id}/open-link": {
       "post": {
-        "operationId": "mail-send",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/MailSendInput"
-              }
+        "operationId": "mail-messages-open-link",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
             }
-          },
-          "required": true
-        },
+          }
+        ],
         "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MailMessage"
-                }
-              }
-            },
-            "description": "OK"
+          "204": {
+            "description": "No Content"
           },
           "default": {
             "content": {
@@ -40080,7 +39384,7 @@
             ]
           }
         ],
-        "summary": "Send a message or a reply through the mailbox's outgoing server",
+        "summary": "Open the sign-in or confirm link of a message on the phone (owner session only)",
         "tags": [
           "Mail"
         ]

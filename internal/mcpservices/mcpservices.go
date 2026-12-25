@@ -270,7 +270,8 @@ func (s *Service) view(ctx context.Context, r db.McpService) (McpService, error)
 func readsAndSends(tools []closedlist.Tool) bool {
 	reads, sends := false, false
 	for _, t := range tools {
-		reads = reads || t.Ready == "calendar_list" || t.Ready == "wallet_list"
+		reads = reads || slices.Contains([]string{"calendar_list", "mail_read", "mail_search", "wallet_list"}, t.Ready)
+		sends = sends || t.Ready == "mail_send"
 		for _, n := range t.Rights.Needs {
 			kind, _, _ := strings.Cut(n, ":")
 			reads = reads || slices.Contains([]string{"mail", "sms", "calls", "web", "net", "devices", "traffic", "apps", "appdata", "mcp"}, kind)

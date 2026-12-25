@@ -135,7 +135,6 @@ func TestCommBindings(t *testing.T) {
 		{name: "search without options", ctx: agentRun, module: "mail", fn: "search"},
 		{name: "search limit over 50", ctx: agentRun, module: "mail", fn: "search", args: []any{map[string]any{"limit": 51.0}}, err: scripthost.ErrScript},
 		{name: "search negative limit", ctx: agentRun, module: "mail", fn: "search", args: []any{map[string]any{"limit": -1.0}}, err: scripthost.ErrScript},
-		{name: "search bad folder", ctx: agentRun, module: "mail", fn: "search", args: []any{map[string]any{"folder": "spam"}}, err: scripthost.ErrScript},
 		{name: "search not an object", ctx: agentRun, module: "mail", fn: "search", args: []any{"hello"}, err: scripthost.ErrScript},
 		{name: "search refused by policy", policy: refuse, ctx: agentRun, module: "mail", fn: "search", err: scripthost.ErrCapability},
 		{name: "read capped", ctx: agentRun, module: "mail", fn: "read", args: []any{"m_1"}, check: func(t *testing.T, out any, _ *fakeComm) {

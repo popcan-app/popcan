@@ -50,9 +50,8 @@ type CommCaller struct {
 }
 
 type MailQuery struct {
-	Query  string
-	Folder string
-	Limit  int
+	Query string
+	Limit int
 }
 
 type MailSummary struct {
@@ -61,7 +60,6 @@ type MailSummary struct {
 	Subject string `json:"subject"`
 	Date    int64  `json:"date"`
 	Snippet string `json:"snippet"`
-	Unread  bool   `json:"unread"`
 }
 
 type MailBody struct {
@@ -71,7 +69,6 @@ type MailBody struct {
 	Subject string   `json:"subject"`
 	Date    int64    `json:"date"`
 	Text    string   `json:"text"`
-	Unread  bool     `json:"unread"`
 }
 
 type MailDraft struct {
@@ -227,7 +224,7 @@ func capSummaries(in []MailSummary, limit int) []MailSummary {
 		}
 		out = append(out, MailSummary{
 			ID: textcap.Line(m.ID, 40), From: textcap.Line(m.From, 320), Subject: textcap.Line(m.Subject, MaxMailSubject),
-			Date: m.Date, Snippet: textcap.Line(m.Snippet, MaxSnippet), Unread: m.Unread,
+			Date: m.Date, Snippet: textcap.Line(m.Snippet, MaxSnippet),
 		})
 	}
 	return out
@@ -236,7 +233,7 @@ func capSummaries(in []MailSummary, limit int) []MailSummary {
 func capBody(m MailBody) MailBody {
 	return MailBody{
 		ID: textcap.Line(m.ID, 40), From: textcap.Line(m.From, 320), To: textcap.List(m.To, MaxRecipients, 320),
-		Subject: textcap.Line(m.Subject, MaxMailSubject), Date: m.Date, Text: textcap.Clean(m.Text, MaxMailText), Unread: m.Unread,
+		Subject: textcap.Line(m.Subject, MaxMailSubject), Date: m.Date, Text: textcap.Clean(m.Text, MaxMailText),
 	}
 }
 
@@ -266,21 +263,20 @@ func mailModule(m Mail, slug string, strict bool) scripthost.Module {
 	return scripthost.Module{
 		"search": {Need: "mail", Call: func(ctx context.Context, a []any) (any, error) {
 			var in struct {
-				Query  string `json:"query"`
-				Folder string `json:"folder"`
-				Limit  int    `json:"limit"`
+				Query string `json:"query"`
+				Limit int    `json:"limit"`
 			}
 			if err := optObject(a, 0, &in); err != nil {
 				return nil, err
 			}
 			lim, err := listLimit(in.Limit)
-			if err != nil || !textcap.Valid(in.Query, 100) || !slices.Contains([]string{"", "inbox", "archive", "trash", "sent", "all"}, in.Folder) {
+			if err != nil || !textcap.Valid(in.Query, 100) {
 				return nil, errArgs
 			}
 			if m == nil {
 				return nil, unavailable()
 			}
-			res, err := m.Search(ctx, commCaller(ctx, slug), MailQuery{Query: in.Query, Folder: in.Folder, Limit: lim})
+			res, err := m.Search(ctx, commCaller(ctx, slug), MailQuery{Query: in.Query, Limit: lim})
 			if err != nil {
 				return nil, commErr(err)
 			}
@@ -442,7 +438,7 @@ func (f *memMail) Search(_ context.Context, _ CommCaller, q MailQuery) ([]MailSu
 		if needle != "" && !strings.Contains(strings.ToLower(m.From+" "+m.Subject+" "+m.Text), needle) {
 			continue
 		}
-		out = append(out, MailSummary{ID: m.ID, From: m.From, Subject: m.Subject, Date: m.Date, Snippet: m.Text, Unread: m.Unread})
+		out = append(out, MailSummary{ID: m.ID, From: m.From, Subject: m.Subject, Date: m.Date, Snippet: m.Text})
 	}
 	return out, nil
 }

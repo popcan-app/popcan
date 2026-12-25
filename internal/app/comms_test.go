@@ -2,8 +2,6 @@ package app
 
 import (
 	"context"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -15,44 +13,6 @@ import (
 	"github.com/popcan-app/popcan/internal/mail"
 	"github.com/popcan-app/popcan/internal/store"
 )
-
-func TestMailImagesRefusePrivateAndOddURLs(t *testing.T) {
-	t.Parallel()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/redirect":
-			http.Redirect(w, r, "http://169.254.169.254/latest/meta-data/", http.StatusFound)
-		default:
-			w.Header().Set("Content-Type", "image/png")
-			_, _ = w.Write([]byte("\x89PNG\r\n\x1a\n"))
-		}
-	}))
-	defer srv.Close()
-	m := newMailImages()
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	for _, u := range []string{
-		srv.URL + "/a.png",
-		srv.URL + "/redirect",
-		"http://127.0.0.1/a.png",
-		"http://localhost/a.png",
-		"http://169.254.169.254/latest/meta-data/",
-		"http://[::1]/a.png",
-		"http://[::ffff:127.0.0.1]/a.png",
-		"http://10.0.0.1/a.png",
-		"http://192.168.1.1/a.png",
-		"http://100.64.0.1/a.png",
-		"http://0.0.0.0/a.png",
-		"file:///etc/passwd",
-		"ftp://img.example.com/a.png",
-		"data:image/png;base64,AAAA",
-		"http://user:pw@img.example.com/a.png",
-	} {
-		if b, err := m.Image(ctx, u); err == nil {
-			t.Errorf("%s fetched %d bytes", u, len(b))
-		}
-	}
-}
 
 func TestBridgeCollectsCodes(t *testing.T) {
 	t.Parallel()

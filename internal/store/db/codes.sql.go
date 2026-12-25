@@ -104,7 +104,7 @@ func (q *Queries) CodeListStored(ctx context.Context, arg CodeListStoredParams) 
 const codeMailRecent = `-- name: CodeMailRecent :many
 SELECT m.id, m.code, m.from_name, m.from_addr, m.account_id, m.created_at
 FROM mail_messages m
-WHERE m.code != '' AND m.folder != 'sent' AND m.folder != 'trash' AND m.created_at > ?
+WHERE m.code != '' AND m.junk = 0 AND m.created_at > ?
 ORDER BY m.created_at DESC, m.id DESC LIMIT ?
 `
 

@@ -33,6 +33,9 @@ func (a *App) wireVisitors(engine scripthost.Engine, now func() time.Time) {
 }
 
 func byVisitor(ctx context.Context) bool {
+	if c, ok := outsideCaller(ctx); ok {
+		return c.Kind == skills.CallerVisitor
+	}
 	run, ok := runs.From(ctx)
 	return ok && run.Caller == skills.CallerVisitor
 }

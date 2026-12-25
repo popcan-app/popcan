@@ -1,6 +1,7 @@
 package mail
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -30,15 +31,19 @@ type MailAgentSend struct {
 	ID       string `json:"id"`
 	Status   string `json:"status" enum:"pending,sent,denied,failed"`
 	Approval string `json:"approval,omitempty"`
-	Message  string `json:"message,omitempty"`
 	Note     string `json:"note,omitempty" doc:"Why the message waits for the owner, when a sending limit stopped it"`
 }
 
 func toAgentSend(r db.MailOutbox) MailAgentSend {
-	return MailAgentSend{ID: r.ID, Status: r.Status, Approval: r.Approval, Message: r.SentID}
+	return MailAgentSend{ID: r.ID, Status: r.Status, Approval: r.Approval}
 }
 
 func (s *Service) RequestSend(ctx context.Context, in MailSendInput) (MailAgentSend, error) {
+	return s.RequestSendAs(ctx, "", in)
+}
+
+// RequestSendAs names who sends to the owner, for a caller without a token of its own.
+func (s *Service) RequestSendAs(ctx context.Context, sender string, in MailSendInput) (MailAgentSend, error) {
 	if s.neverSends(ctx) || s.approve == nil {
 		return MailAgentSend{}, ErrForbidden
 	}
@@ -64,7 +69,7 @@ func (s *Service) RequestSend(ctx context.Context, in MailSendInput) (MailAgentS
 	if err != nil {
 		return MailAgentSend{}, err
 	}
-	acc := s.toAccount(r, nil)
+	acc := toAccount(r)
 	if !acc.CanSend || !acc.Enabled {
 		return MailAgentSend{}, ErrNoSMTP
 	}
@@ -87,9 +92,9 @@ func (s *Service) RequestSend(ctx context.Context, in MailSendInput) (MailAgentS
 		return MailAgentSend{}, ErrFull
 	}
 	_, token := isAgent(ctx)
-	sender, _ := s.creator(ctx)
 	if sender == "" {
-		sender = "Owner"
+		name, _ := s.creator(ctx)
+		sender = cmp.Or(name, "Owner")
 	}
 	rcpt := make([]string, 0, len(to)+len(cc))
 	for _, a := range append(append(to[:0:0], to...), cc...) {
@@ -191,7 +196,7 @@ func (s *Service) sendOut(ctx context.Context, id string) (left bool, err error)
 	if err != nil || n == 0 {
 		return false, err
 	}
-	m, left, err := s.send(ctx, draft)
+	_, left, err = s.send(ctx, draft)
 	if err != nil {
 		_ = s.st.Q.MailOutboxSetStatus(ctx, db.MailOutboxSetStatusParams{Status: OutboxFailed, ID: id})
 		s.log.Warn("agent mail not sent", "outbox", id, "unsure", left)
@@ -200,7 +205,6 @@ func (s *Service) sendOut(ctx context.Context, id string) (left bool, err error)
 		}
 		return false, ErrSend
 	}
-	_ = s.st.Q.MailOutboxSetSent(ctx, db.MailOutboxSetSentParams{SentID: m.ID, ID: id})
 	s.log.Info("agent mail sent", "outbox", id)
 	return true, nil
 }

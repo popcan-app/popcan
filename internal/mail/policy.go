@@ -3,9 +3,7 @@ package mail
 import (
 	"context"
 	"slices"
-	"strconv"
 	"strings"
-	"time"
 
 	"github.com/popcan-app/popcan/internal/agentpolicy"
 	"github.com/popcan-app/popcan/internal/api"
@@ -20,10 +18,6 @@ const (
 	KeyAliasPerSignup = "mail.aliasPerSignup"
 	KeyAliasLeaks     = "mail.aliasLeaks"
 	KeyAliasMailbox   = "mail.aliasMailbox"
-	KeySMTPListen     = "mail.smtpListen"
-	KeyCheckEvery     = "mail.checkEvery"
-	KeyKeep           = "mail.keep"
-	KeyRemoteImages   = "mail.remoteImages"
 	KeyAgentRead      = agentpolicy.KeyRead
 	KeyAgentSend      = agentpolicy.KeySend
 	KeyAgentMailboxes = "mail.agentMailboxes"
@@ -35,10 +29,6 @@ const (
 	LeaksAsk    = "ask"
 	LeaksAuto   = "auto"
 	LeaksNever  = "never"
-	ImagesNever = "never"
-	ImagesKnown = "contacts"
-	ImagesAll   = "always"
-	CheckPush   = "push"
 )
 
 type view struct {
@@ -68,7 +58,7 @@ func (v view) mayRead(m MailMessageSummary) bool {
 	case v.read == ReadAll:
 		return true
 	}
-	return m.Code != "" || m.Receipt
+	return m.Code != ""
 }
 
 func isAgent(ctx context.Context) (bool, string) {
@@ -137,43 +127,4 @@ func (s *Service) aliasNaming(ctx context.Context) string {
 
 func (s *Service) aliasDomains(ctx context.Context) []string {
 	return mailalias.ParseDomains(s.cfg.Get(ctx, KeyAliasDomains))
-}
-
-func (s *Service) keepFor(ctx context.Context) time.Duration {
-	days, err := strconv.Atoi(s.cfg.Get(ctx, KeyKeep))
-	if err != nil || days <= 0 {
-		return 0
-	}
-	return time.Duration(days) * 24 * time.Hour
-}
-
-func (s *Service) CheckEvery(ctx context.Context) time.Duration {
-	switch s.cfg.Get(ctx, KeyCheckEvery) {
-	case "15", CheckPush:
-		return 15 * time.Minute
-	}
-	return 5 * time.Minute
-}
-
-func (s *Service) PushOn(ctx context.Context) bool {
-	return s.cfg.Get(ctx, KeyCheckEvery) == CheckPush && s.watcher != nil
-}
-
-var receiptWords = []string{
-	"receipt", "invoice", "order confirmation", "your order", "payment received", "payment confirmation",
-	"billing statement", "has been charged", "thank you for your purchase", "чек", "квитанц", "счёт", "счет на оплату",
-	"rechnung", "quittung", "factura", "recibo", "facture", "reçu",
-}
-
-func Receipt(text string) bool {
-	if len(text) > 8192 {
-		text = text[:8192]
-	}
-	low := strings.ToLower(text)
-	for _, w := range receiptWords {
-		if strings.Contains(low, w) {
-			return true
-		}
-	}
-	return false
 }

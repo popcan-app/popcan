@@ -47,6 +47,14 @@ func (a *App) linkOpener(web agenttools.WebContent) linkopen.Opener {
 	}}
 }
 
+func (a *App) ownerOpens(ctx context.Context, link string) error {
+	o := a.linkOpener(a.Agents.WebContent)
+	if l, ok := o.Web.(leasedWeb); ok {
+		o.Web = l.inner
+	}
+	return o.OpenFor(ctx, 0, link)
+}
+
 func asAgent(ctx context.Context, c toolbox.Caller) context.Context {
 	return asPrincipal(ctx, skills.CommCaller{ID: c.ID})
 }
@@ -60,11 +68,7 @@ func mailHits(l mail.MailMessageList) []toolbox.MailHit {
 }
 
 func mailHit(m mail.MailMessageSummary, text string) toolbox.MailHit {
-	folder := m.Folder
-	if folder == mail.FolderInbox {
-		folder = ""
-	}
-	return toolbox.MailHit{ID: m.ID, At: m.At, From: address(m.From), Subject: m.Subject, Text: text, Folder: folder, Lure: m.Lure}
+	return toolbox.MailHit{ID: m.ID, At: m.At, From: address(m.From), Subject: m.Subject, Text: text, Junk: m.Junk, Lure: m.Lure}
 }
 
 func mailFilter(q toolbox.MailQuery) mail.MailFilter {
@@ -86,6 +90,69 @@ func (t mailTools) Read(ctx context.Context, c toolbox.Caller, id string) (toolb
 		out.To = append(out.To, address(a))
 	}
 	return out, nil
+}
+
+// maxLettersWaiting is how many mails of one caller from outside may wait for the owner.
+const maxLettersWaiting = 5
+
+func (t mailTools) Send(ctx context.Context, c toolbox.Caller, l toolbox.Letter) (toolbox.LetterState, error) {
+	m := t.a.Surfaces.Mail
+	ctx = asAgent(ctx, c)
+	in := mail.MailSendInput{Account: l.Mailbox, To: l.To, Cc: l.Cc, Subject: l.Subject, Body: l.Text, ReplyTo: l.Reply}
+	if l.Reply != "" {
+		orig, err := m.MessageAs(ctx, l.Reply)
+		if err != nil {
+			return toolbox.LetterState{}, err
+		}
+		in = answering(orig, in)
+	}
+	from, err := m.SendersAs(ctx)
+	if err != nil {
+		return toolbox.LetterState{}, err
+	}
+	i := slices.IndexFunc(from, func(a mail.MailAccount) bool { return in.Account == "" || a.ID == in.Account })
+	if i < 0 {
+		return toolbox.LetterState{}, mail.ErrNoSMTP
+	}
+	in.Account = from[i].ID
+	label := c.Label
+	if c.Kind == "token" {
+		label = ""
+	}
+	if c.List != "" {
+		n, err := t.a.Store.Q.MailOutboxPendingOf(ctx, c.ID)
+		if err != nil {
+			return toolbox.LetterState{}, err
+		}
+		if n >= maxLettersWaiting {
+			return toolbox.LetterState{}, asks.ErrFull
+		}
+		ctx = context.WithValue(ctx, outsideKey{}, c)
+	}
+	r, err := m.RequestSendAs(ctx, label, in)
+	return toolbox.LetterState{ID: r.ID, Status: r.Status, Note: r.Note}, err
+}
+
+func answering(orig mail.MailMessage, in mail.MailSendInput) mail.MailSendInput {
+	in.Account, in.ReplyTo = orig.Account, orig.ID
+	if len(in.To) == 0 {
+		in.To = []string{cmp.Or(orig.ReplyTo, orig.From.Address)}
+	}
+	if in.Subject == "" {
+		in.Subject = orig.Subject
+		if !strings.HasPrefix(strings.ToLower(in.Subject), "re:") {
+			in.Subject = "Re: " + in.Subject
+		}
+	}
+	return in
+}
+
+type outsideKey struct{}
+
+// outsideCaller is the caller with a closed list that sends without a run of its own.
+func outsideCaller(ctx context.Context) (toolbox.Caller, bool) {
+	c, ok := ctx.Value(outsideKey{}).(toolbox.Caller)
+	return c, ok
 }
 
 func (t mailTools) Wait(ctx context.Context, c toolbox.Caller, q toolbox.MailQuery, timeout time.Duration) ([]toolbox.MailHit, error) {

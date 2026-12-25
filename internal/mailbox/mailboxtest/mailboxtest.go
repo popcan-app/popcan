@@ -19,10 +19,9 @@ type FetcherEnv struct {
 }
 
 type ListerEnv struct {
-	Lister  mailbox.Lister
-	Watcher mailbox.Watcher
-	Server  mailbox.Server
-	Append  func(folder string, raw []byte)
+	Lister mailbox.Lister
+	Server mailbox.Server
+	Append func(folder string, raw []byte)
 }
 
 type SenderEnv struct {
@@ -203,7 +202,7 @@ func RunLister(t *testing.T, factory func(t *testing.T) ListerEnv) {
 		for _, f := range got {
 			roles[f.Name] = f.Role
 		}
-		if roles["Sent"] != mailbox.RoleSent || roles["Spam"] != mailbox.RoleJunk || roles["Work"] != mailbox.RoleNone {
+		if roles["Sent"] != mailbox.RoleNone || roles["Spam"] != mailbox.RoleJunk || roles["Work"] != mailbox.RoleNone {
 			t.Fatalf("roles %+v", roles)
 		}
 	})
@@ -212,48 +211,6 @@ func RunLister(t *testing.T, factory func(t *testing.T) ListerEnv) {
 		srv := e.Server
 		srv.Password = "wrong"
 		if _, err := e.Lister.Folders(ctx(t), srv); !errors.Is(err, mailbox.ErrAuth) {
-			t.Fatalf("err = %v", err)
-		}
-	})
-	if factory(t).Watcher == nil {
-		return
-	}
-	t.Run("WatchSignalsNewMail", func(t *testing.T) {
-		e := factory(t)
-		c, cancel := context.WithCancel(ctx(t))
-		defer cancel()
-		rang := make(chan struct{}, 4)
-		done := make(chan error, 1)
-		go func() {
-			done <- e.Watcher.Watch(c, e.Server, "INBOX", func() { rang <- struct{}{} })
-		}()
-		deadline := time.After(10 * time.Second)
-		tick := time.NewTicker(50 * time.Millisecond)
-		defer tick.Stop()
-		n := 0
-		for {
-			select {
-			case <-rang:
-				cancel()
-				if err := <-done; err != nil && !errors.Is(err, context.Canceled) {
-					t.Fatalf("watch ended with %v", err)
-				}
-				return
-			case err := <-done:
-				t.Fatalf("watch ended early: %v", err)
-			case <-tick.C:
-				n++
-				e.Append("INBOX", Message(100+n))
-			case <-deadline:
-				t.Fatal("no signal for new mail")
-			}
-		}
-	})
-	t.Run("WatchWrongPassword", func(t *testing.T) {
-		e := factory(t)
-		srv := e.Server
-		srv.Password = "wrong"
-		if err := e.Watcher.Watch(ctx(t), srv, "INBOX", func() {}); !errors.Is(err, mailbox.ErrAuth) {
 			t.Fatalf("err = %v", err)
 		}
 	})

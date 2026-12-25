@@ -31,12 +31,9 @@ func (s *Service) SendersAs(ctx context.Context) ([]MailAccount, error) {
 	}
 	out := []MailAccount{}
 	for _, r := range rows {
-		a := s.toAccount(r, nil)
+		a := toAccount(r)
 		if !a.Enabled || !a.CanSend || !v.sees(a.ID) {
 			continue
-		}
-		if v.agent {
-			a.Hook = nil
 		}
 		out = append(out, a)
 	}

@@ -1,7 +1,6 @@
 package mailparse
 
 import (
-	"net/http"
 	"net/url"
 	"slices"
 	"strings"
@@ -74,54 +73,8 @@ func tidy(s string) string {
 }
 
 const (
-	MaxImages   = 20
-	maxImageURL = 2048
-)
-
-func HTMLImages(src string) []string {
-	if len(src) > maxPartRead {
-		src = src[:maxPartRead]
-	}
-	z := html.NewTokenizer(strings.NewReader(src))
-	var out []string
-	for len(out) < MaxImages {
-		switch z.Next() {
-		case html.ErrorToken:
-			return out
-		case html.StartTagToken, html.SelfClosingTagToken:
-			name, more := z.TagName()
-			if string(name) != "img" || !more {
-				continue
-			}
-			var link string
-			pixel := 0
-			for {
-				k, v, next := z.TagAttr()
-				switch string(k) {
-				case "src":
-					link = string(v)
-				case "width", "height":
-					if n := strings.TrimSpace(strings.TrimSuffix(string(v), "px")); n == "0" || n == "1" {
-						pixel++
-					}
-				}
-				if !next {
-					break
-				}
-			}
-			if pixel > 0 {
-				continue
-			}
-			if u := ImageURL(link); u != "" && !slices.Contains(out, u) {
-				out = append(out, u)
-			}
-		}
-	}
-	return out
-}
-
-const (
 	MaxLinks      = 40
+	maxURL        = 2048
 	maxAnchorText = 200
 )
 
@@ -182,18 +135,9 @@ func HTMLLinks(src string) []Link {
 	return out
 }
 
-func ImageURL(raw string) string {
-	u := webURL(raw)
-	if u == nil {
-		return ""
-	}
-	u.Fragment, u.RawFragment = "", ""
-	return u.String()
-}
-
 func webURL(raw string) *url.URL {
 	raw = strings.TrimSpace(raw)
-	if raw == "" || len(raw) > maxImageURL || !textcap.Valid(raw, maxImageURL) {
+	if raw == "" || len(raw) > maxURL || !textcap.Valid(raw, maxURL) {
 		return nil
 	}
 	u, err := url.Parse(raw)
@@ -201,15 +145,4 @@ func webURL(raw string) *url.URL {
 		return nil
 	}
 	return u
-}
-
-func SniffImage(b []byte) string {
-	if len(b) == 0 {
-		return ""
-	}
-	switch ct := http.DetectContentType(b); ct {
-	case "image/png", "image/jpeg", "image/gif", "image/webp":
-		return ct
-	}
-	return ""
 }

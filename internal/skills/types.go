@@ -444,8 +444,8 @@ const Declarations = `declare module "popcan" {
   /** pending_approval: the message waits for the owner and is not lost; note says why when a sending limit stopped it. Never send it again or split it up to get around a limit. Put each send in a step of its own: above a limit the run then stops there and goes on by itself once the owner answered. */
   export interface SendResult { status: "sent" | "pending_approval"; id: string; note?: string }
   export const mail: {
-    search(opts?: { query?: string; folder?: "inbox" | "archive" | "trash" | "sent" | "all"; limit?: number }): { id: string; from: string; subject: string; date: number; snippet: string; unread: boolean }[]
-    read(id: string): { id: string; from: string; to: string[]; subject: string; date: number; text: string; unread: boolean }
+    search(opts?: { query?: string; limit?: number }): { id: string; from: string; subject: string; date: number; snippet: string }[]
+    read(id: string): { id: string; from: string; to: string[]; subject: string; date: number; text: string }
     send(msg: { to: string | string[]; subject: string; text: string; from?: string }): SendResult
     reply(id: string, msg: { text: string }): SendResult
   }

@@ -36,7 +36,6 @@ type Address struct {
 
 type Message struct {
 	MessageID   string
-	InReplyTo   string
 	References  []string
 	From        Address
 	ReplyTo     []Address
@@ -46,8 +45,6 @@ type Message struct {
 	Date        time.Time
 	DeliveredTo []Address
 	Text        string
-	HTML        bool
-	Images      []string
 	Links       []Link
 	Attachments int
 }
@@ -68,8 +65,7 @@ func Parse(raw []byte) (Message, error) {
 	}
 	defer func() { _ = r.Close() }()
 	m := Message{
-		MessageID:  msgID(r.Header.Get("Message-Id")),
-		InReplyTo:  firstID(r.Header.Get("In-Reply-To")),
+		MessageID:  firstID(r.Header.Get("Message-Id")),
 		References: idList(r.Header.Get("References")),
 		Subject:    textcap.Line(decodeWord(r.Header.Get("Subject")), 1000),
 	}
@@ -107,9 +103,7 @@ func Parse(raw []byte) (Message, error) {
 			m.Attachments++
 		}
 	}
-	m.HTML = html != ""
-	if m.HTML {
-		m.Images = HTMLImages(html)
+	if html != "" {
 		m.Links = HTMLLinks(html)
 	}
 	switch {
@@ -160,10 +154,6 @@ func first(a []Address) Address {
 		return Address{}
 	}
 	return a[0]
-}
-
-func msgID(s string) string {
-	return firstID(s)
 }
 
 func firstID(s string) string {
