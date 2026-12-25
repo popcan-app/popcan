@@ -1285,6 +1285,11 @@ func (s *Service) RevokeGrant(ctx context.Context, key string) error {
 	return s.q.InboxRevokeGrant(ctx, key)
 }
 
+// RevokeGrantsUnder takes back every standing answer whose key starts with prefix.
+func (s *Service) RevokeGrantsUnder(ctx context.Context, prefix string) error {
+	return s.q.InboxRevokeGrantsUnder(ctx, prefix)
+}
+
 func (s *Service) Sweep(ctx context.Context) int {
 	_, _ = s.q.NotificationSeenPrune(ctx, s.now().Add(-seenTTL).Unix())
 	now := s.now().Unix()

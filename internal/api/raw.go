@@ -2,9 +2,13 @@ package api
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
+
+	"github.com/popcan-app/popcan/internal/auth"
 )
 
 func (s *Server) Raw(scope string, h http.HandlerFunc) http.Handler {
@@ -57,8 +61,54 @@ func (s *Server) Raw(scope string, h http.HandlerFunc) http.Handler {
 			return
 		}
 		ctx := context.WithValue(context.WithValue(r.Context(), requestKey, req), principalKey, p)
+		if p.Kind != "owner" && s.limit != nil {
+			var end func()
+			ctx, end = s.follow(ctx, p, scope)
+			defer end()
+		}
 		h(w, r.WithContext(ctx))
 	})
+}
+
+type rawCall struct {
+	p      auth.Principal
+	scope  string
+	cancel context.CancelFunc
+}
+
+func (c *rawCall) check(ctx context.Context, limit Limit) {
+	if _, why := limit(ctx, c.p, "", c.scope, func() (string, bool) { return "", false }); why != "" {
+		c.cancel()
+	}
+}
+
+// follow keeps a raw call where Recheck finds it. It is checked once more here, for an answer that changed meanwhile.
+func (s *Server) follow(ctx context.Context, p auth.Principal, scope string) (context.Context, func()) {
+	ctx, cancel := context.WithCancel(ctx)
+	c := &rawCall{p: p, scope: scope, cancel: cancel}
+	s.rawMu.Lock()
+	if s.raws == nil {
+		s.raws = map[*rawCall]struct{}{}
+	}
+	s.raws[c] = struct{}{}
+	s.rawMu.Unlock()
+	c.check(ctx, s.limit)
+	return ctx, func() {
+		s.rawMu.Lock()
+		delete(s.raws, c)
+		s.rawMu.Unlock()
+		cancel()
+	}
+}
+
+// Recheck ends the open streams of tokens that Limit refuses now.
+func (s *Server) Recheck(ctx context.Context) {
+	s.rawMu.Lock()
+	open := slices.Collect(maps.Keys(s.raws))
+	s.rawMu.Unlock()
+	for _, c := range open {
+		c.check(ctx, s.limit)
+	}
 }
 
 func sameOrigin(origin, want string) bool {

@@ -95,6 +95,8 @@ type Server struct {
 	hide    func([]byte) []byte
 	protect Protection
 	limit   Limit
+	rawMu   sync.Mutex
+	raws    map[*rawCall]struct{}
 	log     *slog.Logger
 
 	prefixMu sync.Mutex

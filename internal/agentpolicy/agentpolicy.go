@@ -65,6 +65,8 @@ const (
 	Publish    Act = "publish"
 	// Step is a step an agent asks about although no question names it, such as a request to a site or a draft with more rights.
 	Step Act = "step"
+	// OwnerOnly is what only the owner's own session does. It is refused without a question, whatever the answers are.
+	OwnerOnly Act = "owner-only"
 )
 
 var Acts = []Act{Work, ReadSome, ReadPeople, Drive, SignIn, Send, Pay, Delete, Call, Publish, Step}

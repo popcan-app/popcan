@@ -100,8 +100,12 @@ func (r agentRules) token(ctx context.Context, p auth.Principal, operation, scop
 }
 
 // pauseAgents ends what agents do now once the owner turns their work off. What they start later is refused.
+// Any changed answer also closes the open streams of tokens it no longer allows.
 func (a *App) pauseAgents(ctx context.Context) {
 	a.Settings.Subscribe(func(key, _ string) {
+		if strings.HasPrefix(key, "agents.") {
+			a.API.Recheck(ctx)
+		}
 		if key != agentpolicy.KeyWork || a.agentPolicy(ctx).Working {
 			return
 		}

@@ -300,3 +300,45 @@ func TestAutofillKeepsToTheAnswerAboutSigningIn(t *testing.T) {
 		}
 	}
 }
+
+func TestDeletingASkillEndsItsStandingAnswers(t *testing.T) {
+	t.Parallel()
+	e := newSendEnv(t)
+	e.acting()
+	e.asksFirst()
+	ctx := t.Context()
+	first := e.run(ctx, "text", map[string]any{"texts": []string{"a"}}, "")
+	e.answer(inbox.AllowAlways)
+	e.settled(first.ID)
+	msg := sendlimits.Message{Channel: sendlimits.SMS, To: []string{"+15550142"}}
+	if !e.a.Surfaces.Inbox.Granted(ctx, alwaysSends("texts", msg)) {
+		t.Fatal("no standing answer")
+	}
+	if err := e.a.Agents.Skills.Delete(ctx, "com-example-shop", "Owner"); err != nil {
+		t.Fatal(err)
+	}
+	if !e.a.Surfaces.Inbox.Granted(ctx, alwaysSends("texts", msg)) {
+		t.Fatal("deleting another skill took it back")
+	}
+	if err := e.a.Agents.Skills.Delete(ctx, "texts", "Owner"); err != nil {
+		t.Fatal(err)
+	}
+	if e.a.Surfaces.Inbox.Granted(ctx, alwaysSends("texts", msg)) {
+		t.Fatal("a new skill of this name would inherit it")
+	}
+}
+
+func TestATokenIsNotAskedAboutWhatOnlyTheOwnerDoes(t *testing.T) {
+	t.Parallel()
+	e := newSendEnv(t)
+	e.asksFirst()
+	_, token, _ := e.a.Auth.CreateAPIToken(t.Context(), "Claude", []string{"*"})
+	for _, x := range [][2]string{{http.MethodPost, "/api/v1/stash/sta_1/reveal"}, {http.MethodDelete, "/api/v1/mail/accounts/ma_1"}} {
+		if c, b := e.do(token, x[0], x[1], ""); c != http.StatusForbidden || strings.Contains(b, "Inbox") {
+			t.Errorf("%s: %d %s", x[1], c, b)
+		}
+	}
+	if w := e.waiting(); len(w) != 0 {
+		t.Fatalf("%+v", w)
+	}
+}

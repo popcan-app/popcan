@@ -40,8 +40,10 @@ func alwaysSends(skill string, m sendlimits.Message) string {
 		return ""
 	}
 	sum := sha256.Sum256([]byte(m.Channel + "\n" + strings.ToLower(m.To[0])))
-	return "send:" + skill + ":" + hex.EncodeToString(sum[:])
+	return sendGrants(skill) + hex.EncodeToString(sum[:])
 }
+
+func sendGrants(skill string) string { return "send:" + skill + ":" }
 
 // chatTask is the task whose agent chat makes this call.
 func (a *App) chatTask(ctx context.Context) (string, error) {

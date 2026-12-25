@@ -79,6 +79,9 @@ SELECT * FROM inbox_grants ORDER BY created_at, grant_key LIMIT ?;
 -- name: InboxRevokeGrant :exec
 DELETE FROM inbox_grants WHERE grant_key = ?;
 
+-- name: InboxRevokeGrantsUnder :exec
+DELETE FROM inbox_grants WHERE substr(grant_key, 1, length(CAST(sqlc.arg(prefix) AS TEXT))) = CAST(sqlc.arg(prefix) AS TEXT);
+
 -- name: InboxMuteSender :exec
 INSERT INTO inbox_mutes (sender_key, sender, created_at) VALUES (?, ?, ?) ON CONFLICT (sender_key) DO UPDATE SET sender = excluded.sender;
 

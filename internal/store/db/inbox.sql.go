@@ -1030,6 +1030,15 @@ func (q *Queries) InboxRevokeGrant(ctx context.Context, grantKey string) error {
 	return err
 }
 
+const inboxRevokeGrantsUnder = `-- name: InboxRevokeGrantsUnder :exec
+DELETE FROM inbox_grants WHERE substr(grant_key, 1, length(CAST(?1 AS TEXT))) = CAST(?1 AS TEXT)
+`
+
+func (q *Queries) InboxRevokeGrantsUnder(ctx context.Context, prefix string) error {
+	_, err := q.db.ExecContext(ctx, inboxRevokeGrantsUnder, prefix)
+	return err
+}
+
 const inboxSetChat = `-- name: InboxSetChat :execrows
 UPDATE inbox_items SET chat = ? WHERE id = ? AND chat = ''
 `

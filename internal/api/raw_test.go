@@ -1,12 +1,16 @@
 package api_test
 
 import (
+	"context"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/api/apitest"
+	"github.com/popcan-app/popcan/internal/auth"
 )
 
 func TestRaw(t *testing.T) {
@@ -66,5 +70,48 @@ func TestRaw(t *testing.T) {
 				t.Fatalf("got %d want %d", res.StatusCode, tt.want)
 			}
 		})
+	}
+}
+
+func TestAnOpenStreamEndsWhenItsTokenIsLimited(t *testing.T) {
+	e := apitest.New(t)
+	open, ended := make(chan struct{}), make(chan struct{})
+	e.API.Mux.Handle("/api/raw", e.API.Raw("devices.read", func(_ http.ResponseWriter, r *http.Request) {
+		close(open)
+		<-r.Context().Done()
+		close(ended)
+	}))
+	var off atomic.Bool
+	e.API.Limit(func(context.Context, auth.Principal, string, string, func() (string, bool)) (int, string) {
+		if off.Load() {
+			return http.StatusForbidden, "paused"
+		}
+		return 0, ""
+	})
+	e.Start()
+	_, tok, err := e.Auth.CreateAPIToken(t.Context(), "reader", []string{"devices.read"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, e.Server.URL+"/api/raw", nil)
+		req.Header.Set("Authorization", "Bearer "+tok)
+		if res, err := e.Server.Client().Do(req); err == nil {
+			_ = res.Body.Close()
+		}
+	}()
+	<-open
+	e.API.Recheck(t.Context())
+	select {
+	case <-ended:
+		t.Fatal("an allowed stream ended")
+	default:
+	}
+	off.Store(true)
+	e.API.Recheck(t.Context())
+	select {
+	case <-ended:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the stream goes on")
 	}
 }
