@@ -35,11 +35,6 @@ export function captureNote(c: Capture): MessageKey {
   return NOTES[c.state]
 }
 
-export function capturePinned(c: Capture): string | undefined {
-  const on = c.state === "on" || c.state === "window" || c.state === "restart"
-  return on && c.pinned.length > 0 ? c.pinned.join(", ") : undefined
-}
-
 export type DeviceCaptureNote = {
   key: "settings.network.capture.pending" | "settings.network.capture.unsupported"
   restart: boolean

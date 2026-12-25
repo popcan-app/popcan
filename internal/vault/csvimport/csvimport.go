@@ -151,8 +151,6 @@ func hostOf(u string) string {
 	return textcap.Line(u, 200)
 }
 
-func Host(u string) string { return hostOf(u) }
-
 // Places are the sites and apps of a url column, which may hold several, comma-separated. After the first one each needs
 // its scheme, and nothing after a query counts: a comma inside an address must not bind the login to another site.
 func Places(urls string) (sites, apps []string) {

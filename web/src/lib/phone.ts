@@ -43,10 +43,6 @@ export function otherCalls(calls: readonly Call[]): Call[] {
   return calls.filter((c) => c.state !== "ended" && c.by?.you !== true)
 }
 
-export function endedHere(calls: readonly Call[]): Call[] {
-  return calls.filter((c) => c.state === "ended" && c.by?.you === true)
-}
-
 export function reconnectDelay(attempt: number): number {
   return RECONNECT_MS[Math.min(attempt, RECONNECT_MS.length - 1)] ?? 30000
 }

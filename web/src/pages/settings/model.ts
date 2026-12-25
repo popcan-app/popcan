@@ -97,10 +97,6 @@ export function parseHosts(text: string): { hosts: string[]; invalid: string[] }
   return { hosts, invalid }
 }
 
-export function formatHosts(value: string): string {
-  return parseHosts(value).hosts.join("\n")
-}
-
 export function timeZones(current: string, supported: readonly string[]): string[] {
   const out = [...supported]
   if (current && !out.includes(current)) out.unshift(current)

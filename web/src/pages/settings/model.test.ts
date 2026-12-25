@@ -7,7 +7,6 @@ import {
   diskFull,
   restOfDisk,
   expiryDays,
-  formatHosts,
   hookProblem,
   parseHosts,
   servesMcp,
@@ -104,7 +103,6 @@ test("hosts list parses, dedupes, caps and refuses hostile input", () => {
   expect(invalid).toEqual(["bad_host", "http://x.example", "‮evil.example"])
   expect(parseHosts(Array.from({ length: 300 }, (_, i) => `h${i}.example`).join(" ")).hosts).toHaveLength(100)
   expect(parseHosts("a".repeat(300)).invalid).toHaveLength(1)
-  expect(formatHosts("b.example,a.example")).toBe("b.example\na.example")
   expect(parseHosts("").hosts).toEqual([])
   expect(parseHosts("* **").hosts).toEqual(["*"])
 })

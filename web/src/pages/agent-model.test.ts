@@ -15,7 +15,6 @@ import {
   emptyDraft,
   emptyPick,
   hostList,
-  mcpTokenScopes,
   modelNameOk,
   parseBudget,
   parseLimit,
@@ -202,20 +201,6 @@ test("settings map and budget input", () => {
   expect(settingMap(undefined).size).toBe(0)
   expect(parseBudget(" 2000000 ")).toBe(2_000_000)
   for (const bad of ["", "-1", "1.5", "1e9", "99999999999"]) expect(parseBudget(bad)).toBeUndefined()
-})
-
-test("MCP tokens always carry mcp.use and only known scopes", () => {
-  expect(mcpTokenScopes([], "dev")).toEqual(["mcp.use"])
-  expect(mcpTokenScopes(["skills.read", "skills.read", "mcp.use", "stash.read"], "dev")).toEqual([
-    "mcp.use",
-    "skills.read",
-  ])
-  expect(mcpTokenScopes(["agent.chat", "devices.control", "stash.read"], "lite")).toEqual([
-    "mcp.use",
-    "agent.chat",
-    "devices.control",
-  ])
-  expect(mcpTokenScopes(["agent.chat"], "dev")).toEqual(["mcp.use"])
 })
 
 const ext: ModelConnection = {

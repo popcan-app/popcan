@@ -516,5 +516,3 @@ func (p *Proxy) http(client, up net.Conn, c Conn, base traffic.Flow) {
 		}
 	}
 }
-
-var ErrNoOrigDst = errors.New("mitm: original destination unavailable")

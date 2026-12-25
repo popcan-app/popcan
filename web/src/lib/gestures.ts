@@ -11,9 +11,6 @@ export type Gesture =
   | "swipeLeft"
   | "swipeRight"
 
-export const SCROLLS = ["scrollUp", "scrollDown", "scrollLeft", "scrollRight"] as const satisfies readonly Gesture[]
-export const SWIPES = ["swipeUp", "swipeDown", "swipeLeft", "swipeRight"] as const satisfies readonly Gesture[]
-
 const SCROLL_MS = 400
 const SWIPE_MS = 150
 const LONG_PRESS_MS = 800

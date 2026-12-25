@@ -1,6 +1,17 @@
 import { expect, test } from "bun:test"
-import { gestureInput, SCROLLS, SWIPES } from "./gestures"
+import { gestureInput, type Gesture } from "./gestures"
 
+const gestures: Gesture[] = [
+  "scrollUp",
+  "scrollDown",
+  "scrollLeft",
+  "scrollRight",
+  "longPress",
+  "swipeUp",
+  "swipeDown",
+  "swipeLeft",
+  "swipeRight",
+]
 const size = { width: 1080, height: 2400 }
 
 test("scrolling down drags the content up from the middle", () => {
@@ -20,7 +31,7 @@ test("a long press holds still in the middle", () => {
 
 test("every gesture stays on the screen and within the server's limits", () => {
   for (const s of [size, { width: 1, height: 1 }, { width: 4096, height: 100 }]) {
-    for (const g of [...SCROLLS, ...SWIPES, "longPress" as const]) {
+    for (const g of gestures) {
       const i = gestureInput(g, s)
       if (i?.type !== "swipe") throw new Error(g)
       for (const [v, max] of [

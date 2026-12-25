@@ -18,7 +18,6 @@ import { clock, shortDate } from "../lib/format"
 import { mediaSrc } from "../lib/media"
 
 export type Kind = WalletItem["kind"]
-export type Action = NonNullable<WalletItem["actions"]>[number]
 
 const DAY = 86_400
 const HOUR = 3_600

@@ -19,7 +19,6 @@ import {
   promptOf,
   refOf,
   serverView,
-  skillOf,
   skillPath,
   tapNotice,
 } from "./home-model"
@@ -71,9 +70,6 @@ test("skill paths only for valid slugs", () => {
   expect(skillPath("greenleaf")).toBe("/skills/greenleaf")
   expect(skillPath("../admin")).toBeUndefined()
   expect(skillPath(undefined)).toBeUndefined()
-  expect(skillOf("greenleaf/index.ts")).toBe("greenleaf")
-  expect(skillOf("")).toBeUndefined()
-  expect(skillOf("Bad")).toBeUndefined()
 })
 
 test("built-in widgets cannot be asked about or opened as skills", () => {

@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import type { Call } from "./call-wire"
 import {
-  endedHere,
   myCall,
   otherCalls,
   PhoneClient,
@@ -50,7 +49,6 @@ test("call pickers", () => {
   expect(myCall([ringing, ended, mine])?.id).toBe("tc_2")
   expect(myCall([ringing, ended])).toBeUndefined()
   expect(otherCalls([ringing, waited, mine, ended]).map((c) => c.id)).toEqual(["tc_1", "tc_3"])
-  expect(endedHere([ringing, mine, ended]).map((c) => c.id)).toEqual(["tc_4"])
 })
 
 test("reconnect backs off and caps", () => {

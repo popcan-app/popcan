@@ -96,11 +96,6 @@ export function skillPath(slug: string | undefined): string | undefined {
   return slug && slugRe.test(slug) && slug !== "types" ? `/skills/${encodeURIComponent(slug)}` : undefined
 }
 
-export function skillOf(rest: string | undefined): string | undefined {
-  const slug = rest?.split("/")[0]
-  return slug && slugRe.test(slug) ? slug : undefined
-}
-
 const runRe = /^run_[a-z2-7]{16}$/
 
 export function widgetOf(w: HomeWidget): KitWidget | undefined {

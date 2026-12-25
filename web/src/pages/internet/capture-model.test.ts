@@ -5,7 +5,6 @@ import {
   captureChoice,
   captureChoices,
   captureNote,
-  capturePinned,
   deviceCaptureNote,
   isCaptureChoice,
 } from "./capture-model"
@@ -41,11 +40,9 @@ describe("capture model", () => {
     ])
   })
 
-  test("notes and pinned hosts", () => {
+  test("notes", () => {
     expect(captureNote(cap({ state: "restart" }))).toBe("apps.extras.capture.restart")
     expect(captureNote(cap({ own: true, mode: "never", state: "owner-off" }))).toBe("apps.extras.capture.ownerOff")
-    expect(capturePinned(cap({ pinned: ["a.example", "b.example"] }))).toBe("a.example, b.example")
-    expect(capturePinned(cap({ state: "owner-off", pinned: ["a.example"] }))).toBeUndefined()
     expect(captureNote(cap({ state: "unsupported" }))).toBe("apps.extras.capture.unsupported")
   })
 

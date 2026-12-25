@@ -15,7 +15,6 @@ import type {
 } from "../api/api.gen"
 import type { MessageKey } from "../i18n"
 import type { SettingsPageId } from "./settings/map"
-import type { TokenMode } from "./settings/model"
 
 export type Problem = "disabled" | "consent" | "key" | "budget" | "external" | "other"
 
@@ -270,46 +269,6 @@ export function chatReader(get: (params: { id: string; from?: number }) => Promi
 export function settingMap(list: readonly Setting[] | undefined): Map<string, Setting> {
   return new Map((list ?? []).map((s) => [s.key, s]))
 }
-
-export const MCP_SCOPE = "mcp.use"
-
-export function mcpScopes(mode: TokenMode): readonly string[] {
-  return mode === "lite" ? [...new Set([...LITE_SCOPES, ...MCP_SCOPES])] : MCP_SCOPES
-}
-
-export function mcpTokenScopes(picked: readonly string[], mode: TokenMode): string[] {
-  return [MCP_SCOPE, ...new Set(picked.filter((s) => s !== MCP_SCOPE && mcpScopes(mode).includes(s)))]
-}
-
-export const LITE_SCOPES = [
-  "skills.run",
-  "agent.chat",
-  "wallet.read",
-  "wallet.write",
-  "calendar.read",
-  "calendar.write",
-  "contacts.read",
-  "contacts.write",
-  "tasks.read",
-  "tasks.write",
-  "inbox.read",
-  "inbox.write",
-] as const
-
-export const MCP_SCOPES = [
-  "skills.read",
-  "skills.run",
-  "skills.draft",
-  "devices.read",
-  "devices.control",
-  "net.fetch",
-  "models.use",
-  "widgets.read",
-  "widgets.write",
-  "data.read",
-  "data.write",
-  "inbox.write",
-] as const
 
 export function parseBudget(text: string): number | undefined {
   const s = text.trim()
