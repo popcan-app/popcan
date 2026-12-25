@@ -343,6 +343,38 @@ func TestStop(t *testing.T) {
 	}
 }
 
+func TestStopWhileThePhoneTakesTheOrder(t *testing.T) {
+	for _, method := range []string{"store.installs", "store.install"} {
+		e := newEnv(t, nil)
+		e.hold(deviceapi.StageDownloading)
+		ctx, stop := context.WithCancelCause(t.Context())
+		took, answer := make(chan struct{}, 1), make(chan struct{})
+		real := e.srv.Handler(method)
+		e.srv.Handle(method, func(c *deviceapitest.Call) (any, error) {
+			out, err := real(c)
+			select {
+			case took <- struct{}{}:
+			default:
+			}
+			<-answer
+			return out, err
+		})
+		_, done := started(t, e, ctx)
+		<-took
+		stop(catalogue.ErrStop)
+		time.Sleep(50 * time.Millisecond)
+		close(answer)
+		if err := <-done; !errors.Is(err, catalogue.ErrStop) {
+			t.Fatal(method, err)
+		}
+		for _, i := range e.installs() {
+			if i.Code != "cancelled" {
+				t.Fatalf("%s: the phone goes on with %+v", method, i)
+			}
+		}
+	}
+}
+
 func TestAServerThatRestartsGoesOn(t *testing.T) {
 	e := newEnv(t, nil)
 	e.hold(deviceapi.StageDownloading)

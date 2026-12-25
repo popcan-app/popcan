@@ -84,17 +84,21 @@ func (s *Source) run(ctx context.Context, o catalogue.Order, report func(catalog
 		return catalogue.Unavailable(catalogue.ReasonPhoneOff)
 	}
 	defer stop()
-	if j, ok, err := s.job(ctx, o); err != nil {
+	base := context.WithoutCancel(ctx)
+	if j, ok, err := s.job(base, o); err != nil {
 		return installError(err)
 	} else if ok && j.Stage != deviceapi.StageFailed {
 		return s.follow(ctx, o, events, report)
+	}
+	if ctx.Err() != nil {
+		return context.Cause(ctx)
 	}
 	if why := s.o.Ready(ctx); why != "" {
 		return catalogue.Unavailable(why)
 	}
 	grant := !o.Held
 	in := deviceapi.StoreInstall{ID: o.ID, Package: o.Package, VersionCode: o.VersionCode, Users: o.Users, ExpectedSigners: o.Signers, Grant: &grant}
-	if err := s.quick(ctx, func(ctx context.Context, c *deviceapi.Client) error { return c.StoreInstall(ctx, in) }); err != nil {
+	if err := s.quick(base, func(ctx context.Context, c *deviceapi.Client) error { return c.StoreInstall(ctx, in) }); err != nil {
 		if deviceapi.Code(err) == "not_found" && profiles(o.Users) {
 			return refused("no-profile")
 		}
