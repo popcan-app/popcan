@@ -33,6 +33,8 @@ func TestSettings(t *testing.T) {
 		{"link.news", "yes"},
 		{"backups.keep", "0"},
 		{"backups.keep", "x"},
+		{"backups.savedKey", "PCBK1-ABCD"},
+		{"backups.savedKey", "0123456789ABCDEF"},
 		{"server.timeZone", "Mars/Olympus"},
 		{"server.timeZone", "Local"},
 		{"server.timeZone", "../../etc/passwd"},

@@ -14,7 +14,7 @@ func TestThePanelGetsOnlySettingsThatExist(t *testing.T) {
 			t.Errorf("%s is no setting the panel may read", k)
 		}
 	}
-	for _, k := range []string{"panel.pinned", "panel.openOn", "appearance.sidebarWidth"} {
+	for _, k := range []string{"panel.pinned", "panel.openOn", "appearance.sidebarWidth", "backups.savedKey"} {
 		if !slices.Contains(panelPrefs, k) {
 			t.Errorf("the panel does not get %s", k)
 		}

@@ -73,3 +73,13 @@ func WalletSource(needs func(context.Context) int) WidgetSource {
 		return []HomeWidget{builtin("needs", "wallet", accent, "s", HomeWidgetBody{Kind: "stat", Value: strconv.Itoa(n), Caption: "caption", Link: "/wallet"})}, nil
 	}}
 }
+
+// PanelSource are the widgets the panel fills itself: this server and today's events.
+func PanelSource() WidgetSource {
+	return SourceFunc{ID: "panel", Fn: func(context.Context) ([]HomeWidget, error) {
+		return []HomeWidget{
+			builtin("today", "calendar", "primary", "m", HomeWidgetBody{Kind: KindPanel, Link: "/calendar"}),
+			builtin("server", "hard-drive", "neutral", "m", HomeWidgetBody{Kind: KindPanel}),
+		}, nil
+	}}
+}

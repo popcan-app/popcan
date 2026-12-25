@@ -2855,7 +2855,8 @@ export type HomeWidgetBody = {
   current?: number
   delta?: string
   items?: HomeWidgetItem[]
-  kind: "stat" | "list" | "text" | "progress" | "chart" | "shortcuts" | "gallery" | "cta"
+  /** panel: only the owner's session gets it, and the panel fills it from other operations */
+  kind: "stat" | "list" | "text" | "progress" | "chart" | "shortcuts" | "gallery" | "cta" | "panel"
   link?: string
   max?: number
   run?: string

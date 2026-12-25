@@ -68,3 +68,30 @@ func TestTheOverviewDoesNotGiveAwayAHiddenValue(t *testing.T) {
 		t.Errorf("the owner's ids are gone: %s", ownA)
 	}
 }
+
+func TestOnlyTheOwnersSessionGetsTheWidgetsThePanelFills(t *testing.T) {
+	e := apitest.New(t)
+	svc := home.New(e.Store, nil)
+	svc.AddBuiltin(home.PanelSource())
+	svc.AddBuiltin(home.WalletSource(func(context.Context) int { return 1 }))
+	svc.Add(home.SourceFunc{ID: "agents", Fn: func(context.Context) ([]home.HomeWidget, error) {
+		return []home.HomeWidget{{ID: "x", Title: "X", Body: home.HomeWidgetBody{Kind: home.KindPanel}}}, nil
+	}})
+	home.Register(e.API, svc)
+	e.Start()
+	e.Owner()
+	if c, b := e.Do(http.MethodGet, "/api/v1/home/widgets", ""); c != http.StatusOK || !strings.Contains(b, `"panel:today"`) || !strings.Contains(b, `"panel:server"`) || strings.Count(b, `"kind":"panel"`) != 2 {
+		t.Fatal(c, b)
+	}
+	if err := svc.SetLayout(t.Context(), []home.HomeLayoutEntry{{ID: "panel:server", Hidden: true}}); err != nil {
+		t.Fatal(err)
+	}
+	_, tok, _, err := e.Auth.CreateOwnerToken(t.Context(), "agent", []string{"widgets.read"}, time.Hour, auth.ModeDev)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Token = tok
+	if c, b := e.Do(http.MethodGet, "/api/v1/home/widgets", ""); c != http.StatusOK || strings.Contains(b, "panel") || !strings.Contains(b, `"wallet:needs"`) || !strings.Contains(b, `"agents:x"`) {
+		t.Fatal(c, b)
+	}
+}

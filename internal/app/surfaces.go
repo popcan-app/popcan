@@ -226,6 +226,7 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 		}
 		return f
 	}))
+	a.Surfaces.Home.AddBuiltin(home.PanelSource())
 	a.Surfaces.Home.SetServer(host.New(host.OS{}, a.Config.DataDir, now))
 	home.Register(a.API, a.Surfaces.Home)
 

@@ -10719,6 +10719,7 @@
             "type": "array"
           },
           "kind": {
+            "description": "panel: only the owner's session gets it, and the panel fills it from other operations",
             "enum": [
               "stat",
               "list",
@@ -10727,7 +10728,8 @@
               "chart",
               "shortcuts",
               "gallery",
-              "cta"
+              "cta",
+              "panel"
             ],
             "type": "string"
           },

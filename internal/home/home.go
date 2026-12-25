@@ -29,13 +29,16 @@ const (
 	maxShort     = 40
 	maxFailing   = 64
 	sourceBudget = 2 * time.Second
+
+	// KindPanel is a widget the panel fills with answers of other operations, whose scopes a reader of widgets may not have.
+	KindPanel = "panel"
 )
 
 var (
 	Sizes   = []string{"s", "m", "l", "w"}
 	Tones   = []string{"plain", "tint", "solid"}
 	Accents = []string{"primary", "brand", "agent", "ok", "warn", "danger", "neutral"}
-	Kinds   = []string{"stat", "list", "text", "progress", "chart", "shortcuts", "gallery", "cta"}
+	Kinds   = []string{"stat", "list", "text", "progress", "chart", "shortcuts", "gallery", "cta", KindPanel}
 	Status  = []string{"ok", "warn", "off", "error", "busy"}
 	idRe    = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
 )
@@ -71,7 +74,7 @@ type HomeWidgetItem struct {
 }
 
 type HomeWidgetBody struct {
-	Kind       string               `json:"kind" enum:"stat,list,text,progress,chart,shortcuts,gallery,cta"`
+	Kind       string               `json:"kind" enum:"stat,list,text,progress,chart,shortcuts,gallery,cta,panel" doc:"panel: only the owner's session gets it, and the panel fills it from other operations"`
 	Value      string               `json:"value,omitempty"`
 	Unit       string               `json:"unit,omitempty"`
 	Delta      string               `json:"delta,omitempty"`
@@ -239,6 +242,9 @@ func clean(src string, builtin bool, w HomeWidget) (HomeWidget, bool) {
 	w.Paused, w.Taps = nil, nil
 	b := &w.Body
 	b.Kind = oneOf(b.Kind, Kinds, "text")
+	if b.Kind == KindPanel && !builtin {
+		b.Kind = "text"
+	}
 	b.Value = textcap.Line(b.Value, maxShort)
 	b.Unit = textcap.Line(b.Unit, maxShort)
 	b.Delta = textcap.Line(b.Delta, maxShort)
@@ -374,10 +380,10 @@ type HomeWidgets struct {
 }
 
 // ForOthers is the answer for everyone but the owner's session. Ids of presses are made of what a widget says, some of
-// which may be hidden from the caller, and only the owner's session can press.
+// which may be hidden from the caller, and only the owner's session can press. Widgets the panel fills are left out.
 func (w HomeWidgets) ForOthers() any {
 	number := func(in []HomeWidget) []HomeWidget {
-		out := slices.Clone(in)
+		out := slices.DeleteFunc(slices.Clone(in), func(w HomeWidget) bool { return w.Body.Kind == KindPanel })
 		for i := range out {
 			out[i].Taps = widgetdef.NumberTaps(out[i].Taps, widgetdef.Numbered())
 		}
