@@ -76,8 +76,8 @@ func (a *App) phoneImageThere(ctx context.Context) {
 	}
 }
 
-// askPhoneCopy asks the owner once for each weekly backup of the phone that service time did not get to, since the phone
-// is off for a moment then.
+// askPhoneCopy asks the owner once a week for the weekly backup of the phone while service time does not get to it, since
+// the phone is off for a moment then.
 func (a *App) askPhoneCopy(ctx context.Context) (upkeep.Outcome, error) {
 	if a.Fleet == nil || a.Surfaces.Own == nil {
 		return upkeep.Outcome{Status: upkeep.Skipped, Code: codeNoSupport}, nil
@@ -89,7 +89,8 @@ func (a *App) askPhoneCopy(ctx context.Context) (upkeep.Outcome, error) {
 	if a.Fleet.Off(ctx) || !a.Fleet.Ready() {
 		return upkeep.Outcome{Status: upkeep.Skipped, Code: codePhoneOff}, nil
 	}
-	out, ref := upkeep.Outcome{Status: upkeep.Skipped, Code: codeAsked}, "since-"+strconv.FormatInt(a.Surfaces.Own.PhoneStatus(ctx).PhoneDue, 10)
+	since := a.Surfaces.Own.PhoneStatus(ctx).PhoneDue
+	out, ref := upkeep.Outcome{Status: upkeep.Skipped, Code: codeAsked}, copyRef(since, time.Now())
 	n, err := a.Store.Q.InboxAsked(ctx, db.InboxAskedParams{Asker: copyAsker, Ref: ref})
 	if err != nil || n > 0 {
 		return out, err
@@ -101,6 +102,11 @@ func (a *App) askPhoneCopy(ctx context.Context) (upkeep.Outcome, error) {
 		Options: []string{answerCopy, answerNotNow},
 	})
 	return out, err
+}
+
+// copyRef is another one for each week that a backup due since then is late.
+func copyRef(since int64, now time.Time) string {
+	return "since-" + strconv.FormatInt(since, 10) + "-" + strconv.FormatInt((now.Unix()-since)/int64(imageAskTTL/time.Second), 10)
 }
 
 func (a *App) phoneCopyAnswered(ctx context.Context, r inbox.Resolution) error {

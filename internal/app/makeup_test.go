@@ -176,3 +176,12 @@ func TestAWeeklyBackupOfThePhoneThatWasMissedIsAskedForOnce(t *testing.T) {
 		t.Fatalf("%+v %v", out, err)
 	}
 }
+
+func TestALateBackupOfThePhoneIsAskedForOnceAWeek(t *testing.T) {
+	t.Parallel()
+	due := time.Unix(1_700_000_000, 0)
+	first := copyRef(due.Unix(), due)
+	if copyRef(due.Unix(), due.Add(6*24*time.Hour)) != first || copyRef(due.Unix(), due.Add(7*24*time.Hour)) == first {
+		t.Fatal(first)
+	}
+}
