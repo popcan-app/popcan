@@ -44,7 +44,7 @@ func (m *Manager) Fault(ctx context.Context) (PhoneFault, error) {
 			return out, ctx.Err()
 		case err != nil:
 			out.Code = "engine"
-			return out, nil //nolint:nilerr // an engine that does not answer is the reason the caller asks for
+			return out, nil
 		}
 	}
 	if f.Lines != nil {
