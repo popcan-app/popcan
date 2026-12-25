@@ -1,4 +1,5 @@
 import { lazy, type ComponentType, type LazyExoticComponent } from "react"
+import { withWords } from "./i18n/load"
 import type { Match } from "./lib/router"
 import type { SectionId } from "./shell/sections"
 
@@ -13,7 +14,7 @@ export interface Route {
 }
 
 function page(load: () => Promise<{ default: ComponentType<RouteProps> }>) {
-  return lazy(load)
+  return lazy(withWords(load))
 }
 
 const inboxPage = page(() => import("./pages/requests"))

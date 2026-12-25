@@ -2,12 +2,13 @@ import { InboxButton, Popover, PopoverContent, PopoverTrigger } from "@popcan/ui
 import { lazy, useState } from "react"
 import type { Status } from "../api/api.gen"
 import { t } from "../i18n"
+import { withWords } from "../i18n/load"
 import { kitProps } from "../i18n/kit.gen"
 import { useLocation } from "../lib/router"
 import { Later } from "./later"
 import type { Go } from "./sidebar"
 
-const InboxList = lazy(() => import("./inbox-list"))
+const InboxList = lazy(withWords(() => import("./inbox-list")))
 
 /** How many things wait for the owner, low space among them. */
 export function needsCount(status: Status | undefined): number {

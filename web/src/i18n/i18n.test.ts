@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { has, keys, t, tOr } from "./index"
+import { addMessages, has, keys, t, tOr } from "./index"
 
 test("strings come from the vendored translations", () => {
   expect(keys().length).toBeGreaterThan(100)
@@ -12,6 +12,12 @@ test("strings come from the vendored translations", () => {
 test("a missing key renders the key, never throws", () => {
   expect(tOr("nope.missing", "fallback")).toBe("fallback")
   expect(has("nope.missing")).toBe(false)
+})
+
+test("words that come later join those of the start", () => {
+  addMessages({ "nope.later": "Later" })
+  expect(tOr("nope.later", "fallback")).toBe("Later")
+  expect(t("shell.section.phone")).toBe("Phone")
 })
 
 test("every literal key the panel asks for exists", async () => {

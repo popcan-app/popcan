@@ -4,7 +4,11 @@ import { localeInfo, type MessageKey, sourceLocale } from "../../vendor/translat
 
 export type { MessageKey }
 
-const messages: Readonly<Record<string, string>> = en
+let messages: Readonly<Record<string, string>> = en
+
+export function addMessages(more: Readonly<Record<string, string>>): void {
+  messages = { ...messages, ...more }
+}
 
 export const locale: string = sourceLocale
 export const dir = localeInfo[sourceLocale].dir

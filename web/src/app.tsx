@@ -5,6 +5,7 @@ import { onRefused } from "./api/request"
 import { RecoverLink, SignIn } from "./auth/sign-in"
 import { NoOwner, RestartPage, Unreachable } from "./auth/states"
 import { t } from "./i18n"
+import { withWords } from "./i18n/load"
 import { useDocumentTitle } from "./lib/document-title"
 import { tokenOf } from "./lib/help-link"
 import { hasKeptText, holdOpenText } from "./lib/kept-text"
@@ -24,10 +25,10 @@ import { PhoneProvider } from "./shell/phone"
 import { Shell } from "./shell/shell"
 import { StatusProvider } from "./shell/status"
 
-const HelperPage = lazy(() => import("./pages/helper"))
-const SetupPage = lazy(() => import("./pages/setup"))
-const AgreementsGate = lazy(() => import("./pages/setup/changed"))
-const McpSignInPage = lazy(() => import("./pages/mcp-sign-in"))
+const HelperPage = lazy(withWords(() => import("./pages/helper")))
+const SetupPage = lazy(withWords(() => import("./pages/setup")))
+const AgreementsGate = lazy(withWords(() => import("./pages/setup/changed")))
+const McpSignInPage = lazy(withWords(() => import("./pages/mcp-sign-in")))
 
 const SESSION_TIMEOUT_MS = 10_000
 

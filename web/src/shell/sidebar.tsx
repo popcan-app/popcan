@@ -22,6 +22,7 @@ import {
   type UsageReport,
 } from "../api/api.gen"
 import { locale, t } from "../i18n"
+import { withWords } from "../i18n/load"
 import { kitProps } from "../i18n/kit.gen"
 import { attempt } from "../lib/act"
 import { otherLook, syncLook } from "../lib/look"
@@ -34,7 +35,7 @@ import { agentPath, recentPath } from "../pages/addresses"
 import { recentLook } from "./tasks"
 import { Later } from "./later"
 
-const SkillsTree = lazy(() => import("../pages/skills-tree").then((m) => ({ default: m.SkillsTree })))
+const SkillsTree = lazy(withWords(() => import("../pages/skills-tree").then((m) => ({ default: m.SkillsTree }))))
 
 export type Go = (path: string) => void
 
