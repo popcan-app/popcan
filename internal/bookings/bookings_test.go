@@ -525,3 +525,23 @@ func TestTheOwnersYesStandsWhenACalendarCannotBeRead(t *testing.T) {
 		t.Fatalf("%v %v", err, e.told)
 	}
 }
+
+func TestTheOwnerHearsThatTheCalendarsHoldTooMuch(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	o := open(false)
+	at := e.free(o)[0]
+	for i := range 1100 {
+		start := e.now.Add(-48 * time.Hour)
+		e.events = append(e.events, calendar.DeviceEvent{UID: "l:" + strconv.Itoa(i), Title: "x", Start: start, End: start.Add(time.Hour), RRule: "FREQ=YEARLY", LocalID: strconv.Itoa(i)})
+	}
+	if _, err := e.svc.Book(t.Context(), owner, o, bookings.Input{Start: at, Name: "Ada"}); !errors.Is(err, calendar.ErrFull) {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.Free(t.Context(), owner, o); !errors.Is(err, calendar.ErrFull) {
+		t.Fatal(err)
+	}
+	if len(e.told) != 1 || !strings.Contains(e.told[0], "more events than Popcan can read") {
+		t.Errorf("%q", e.told)
+	}
+}

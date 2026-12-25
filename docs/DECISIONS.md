@@ -3200,6 +3200,7 @@ Decided by the agent on the maintainer's approved plan; the maintainer may revis
 - **15 minutes** because the phone is read every five and restarts for updates; a time is still checked against a new copy before it is confirmed.
 - **The owner's own yes still counts** when the calendars cannot be read just then, with a notice, as in 301.
 - **The owner is told** on the page's card, in Calendar and in the Inbox: once a day for each page and reason, about a phone that does not answer only after an hour.
+- **More events or repeating events than one look can hold** (2 000 and 1 000) are an error for the visitor, as in 301, and the owner reads about it in the Inbox. The card and Calendar do not show it.
 - **Leaving a calendar out means Popcan does not have it.** Its events are deleted here and never asked for, so agents do not see them either. Rejected: a copy that only bookings ignore, because one word would then mean two things. The choice holds for the same id, account and name, since Android gives the id of a deleted calendar to a new one, and a renamed calendar counts again until it is left out again.
 - **Only the owner's session** sees the list, which names accounts, and changes it. An agent that could leave a calendar out could open the owner's times to strangers.
 - **When the phone was last read is kept in memory**, so a read without changes writes nothing. After a restart of the server nothing is free until the phone was read, which is tried at once and then every 30 seconds.

@@ -178,16 +178,17 @@ func (s *Service) Free(ctx context.Context, owner string, o Options) ([]int64, e
 		return nil, err
 	}
 	st, err := s.look(ctx, s.d.Q, owner, p, s.d.Now())
-	if err == nil {
-		s.explain(ctx, owner, st)
+	if errors.Is(err, calendar.ErrFull) {
+		st.gap = calendar.GapFull
 	}
+	s.explain(ctx, owner, st)
 	return st.free, err
 }
 
 var gaps = map[string]string{
 	calendar.GapUpdate:    "the phone needs an update before Popcan can read all its calendars",
 	calendar.GapUnread:    "the phone's calendars cannot be read",
-	calendar.GapFull:      "the phone holds more calendars or events than Popcan can read",
+	calendar.GapFull:      "there are more calendars or more events than Popcan can read",
 	calendar.GapCalendars: "a calendar on the phone cannot be read in full. Calendar shows which one, and there you can leave it out",
 }
 
@@ -265,6 +266,9 @@ func (s *Service) Book(ctx context.Context, owner string, o Options, in Input) (
 		}
 		return s.enter(ctx, q, b, Booked)
 	})
+	if errors.Is(err, calendar.ErrFull) {
+		s.explain(ctx, owner, state{gap: calendar.GapFull})
+	}
 	if err != nil {
 		return Result{}, err
 	}
