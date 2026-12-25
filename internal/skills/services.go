@@ -112,10 +112,34 @@ func toolBreaks(old Function, next *scripthost.FnSpec) []string {
 		return []string{"the input of " + old.Name + " cannot be compared"}
 	}
 	var out []string
+	if next.Why != old.Why || redescribed(was, is) {
+		out = append(out, old.Name+" describes itself differently to programs")
+	}
 	for _, why := range was.Narrowed(is, "") {
 		out = append(out, "breaks programs that call "+old.Name+": "+why)
 	}
 	return out
+}
+
+// redescribed says whether an input that stays is described in other words. A new input says what it is.
+func redescribed(was, is *scripthost.Schema) bool {
+	if was == nil || is == nil {
+		return false
+	}
+	if was.Description != is.Description || redescribed(was.Items, is.Items) {
+		return true
+	}
+	for name, p := range was.Properties {
+		if redescribed(p, is.Properties[name]) {
+			return true
+		}
+	}
+	for i := range min(len(was.AnyOf), len(is.AnyOf)) {
+		if redescribed(was.AnyOf[i], is.AnyOf[i]) {
+			return true
+		}
+	}
+	return false
 }
 
 func goneTools(old map[string]Function, fns []scripthost.FnSpec) []string {

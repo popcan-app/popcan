@@ -138,6 +138,8 @@ func TestToolsKeepWhatProgramsRelyOn(t *testing.T) {
 		"another type":       {input, `s.object({ query: s.number() })`, "breaks programs that call search: query takes another type"},
 		"tighter":            {`maxLength: 80`, `maxLength: 8`, "breaks programs that call search: query has tighter limits"},
 		"a tool is gone":     {`export const loans = tool(`, `export const lent = tool(`, "programs call loans, and it is gone"},
+		"what it says":       {`description: "Find books`, `description: "Seek books`, "search describes itself differently to programs"},
+		"what an input says": {`maxLength: 80`, `maxLength: 80, description: "Words"`, "search describes itself differently to programs"},
 		"what it answers":    {`free: s.boolean()`, `free: s.any()`, "search changes what it returns"},
 		"a new tool's right": {`export const loans`, "export const more = tool({ description: \"More\", input: s.object({}), output: s.any() }, () => 1)\nexport const loans", "new function more"},
 	} {
