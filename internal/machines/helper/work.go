@@ -1,0 +1,264 @@
+package helper
+
+import (
+	"context"
+	"errors"
+	"net/netip"
+	"strings"
+
+	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/machines/wire"
+)
+
+// Wishes are files root reads. Only these exist, and each has one exact form.
+const (
+	wishApps      = "apps"
+	wishAddresses = "addresses"
+	wishImage     = "image"
+)
+
+type settingsKey struct{}
+
+func withSettings(ctx context.Context, s wire.PhoneSettings) context.Context {
+	return context.WithValue(ctx, settingsKey{}, s)
+}
+
+// Settings are those of the order or question a call of the provider belongs to.
+func Settings(ctx context.Context) wire.PhoneSettings {
+	s, _ := ctx.Value(settingsKey{}).(wire.PhoneSettings)
+	return s
+}
+
+func optional[T any](p devices.Provider) (T, error) {
+	v, ok := p.(T)
+	if !ok {
+		return v, devices.ErrUnavailable
+	}
+	return v, nil
+}
+
+func (h *Helper) do(ctx context.Context, e *entry, args any) (v any, err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			h.o.Log.Error("an order broke", "order", e.Order.ID, "kind", e.Order.Kind)
+			v, err = nil, devices.ErrUnavailable
+		}
+	}()
+	switch a := args.(type) {
+	case wire.Phone:
+		return h.phone(ctx, e, a)
+	case wire.Addresses:
+		return nil, h.look(a)
+	case wire.Wants:
+		return nil, h.want(a)
+	case wire.Update:
+		return nil, files(h.o.Wishes).put(wishImage, []byte(a.Digest+"\n"))
+	case wire.Leave:
+		return nil, h.leave(ctx, e, a.Data)
+	}
+	return nil, wire.ErrMessage
+}
+
+func (h *Helper) phone(ctx context.Context, e *entry, a wire.Phone) (any, error) {
+	p := h.o.Phone
+	said := func(f devices.Fetched) {
+		h.mu.Lock()
+		e.said(f)
+		h.mu.Unlock()
+	}
+	switch e.Order.Kind {
+	case wire.PhoneCreate:
+		return p.Create(ctx, *a.Spec)
+	case wire.PhoneStart:
+		return nil, p.Start(ctx, a.ID)
+	case wire.PhoneStop:
+		return nil, p.Stop(ctx, a.ID)
+	case wire.PhoneDelete:
+		return nil, p.Delete(ctx, a.ID)
+	case wire.PhoneResources:
+		return nil, p.Update(ctx, a.ID, *a.Resources)
+	case wire.PhoneCopy:
+		return p.CreateSnapshot(ctx, a.ID, a.Name, a.Peer)
+	case wire.PhoneCopyRemove:
+		return nil, p.DeleteSnapshot(ctx, a.ID, a.Snapshot)
+	case wire.PhoneRestore:
+		return nil, p.RestoreSnapshot(ctx, a.ID, a.Snapshot)
+	case wire.PhoneFetch:
+		f, err := optional[devices.ImageFetcher](p)
+		if err != nil {
+			return nil, err
+		}
+		return nil, f.FetchImage(ctx, said)
+	case wire.PhonePull, wire.PhoneImage:
+		u, err := optional[devices.ImageUpdater](p)
+		if err != nil {
+			return nil, err
+		}
+		if e.Order.Kind == wire.PhonePull {
+			return u.PullImage(ctx, a.ID, said)
+		}
+		return u.UpdateImage(ctx, a.ID, a.Image)
+	case wire.PhoneImageRemove:
+		r, err := optional[devices.ImageRemover](p)
+		if err != nil {
+			return nil, err
+		}
+		return nil, r.RemoveImage(ctx, a.Image)
+	case wire.PhoneSidecarPull, wire.PhoneSidecar:
+		u, err := optional[devices.SidecarUpdater](p)
+		if err != nil {
+			return nil, err
+		}
+		if e.Order.Kind == wire.PhoneSidecarPull {
+			return nil, u.PullSidecar(ctx)
+		}
+		return u.UpdateSidecar(ctx, a.ID)
+	case wire.PhoneToken:
+		w, err := optional[devices.TokenWriter](p)
+		if err != nil {
+			return nil, err
+		}
+		return nil, w.WriteToken(ctx, a.ID, a.Token)
+	}
+	return nil, wire.ErrMessage
+}
+
+type egressAddr interface {
+	EgressAddr(ctx context.Context) (netip.Addr, error)
+}
+
+// Ask answers a question about the phone. It changes nothing.
+func (h *Helper) Ask(ctx context.Context, q wire.Question) (v any, err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			h.o.Log.Error("a question broke", "kind", q.Kind)
+			v, err = nil, devices.ErrUnavailable
+		}
+	}()
+	if q.Protocol != wire.Protocol {
+		return nil, wire.ErrProtocol
+	}
+	ctx = withSettings(ctx, q.Phone.Settings)
+	p, id := h.o.Phone, q.Phone.ID
+	switch q.Kind {
+	case wire.AskPhone:
+		return p.Get(ctx, id)
+	case wire.AskPhones:
+		return p.List(ctx)
+	case wire.AskData:
+		return p.DataID(ctx, id)
+	case wire.AskCopies:
+		return p.ListSnapshots(ctx, id)
+	case wire.AskHasImage:
+		f, err := optional[devices.ImageFetcher](p)
+		if err != nil {
+			return nil, err
+		}
+		return f.HasImage(ctx)
+	case wire.AskStale:
+		r, err := optional[devices.StaleReader](p)
+		if err != nil {
+			return nil, err
+		}
+		return r.Stale(ctx, id)
+	case wire.AskFault:
+		r, err := optional[devices.FaultReader](p)
+		if err != nil {
+			return nil, err
+		}
+		return r.Fault(ctx, id)
+	case wire.AskSize:
+		r, err := optional[devices.StorageReader](p)
+		if err != nil {
+			return nil, err
+		}
+		return r.DataUsage(ctx, id)
+	case wire.AskDisk:
+		r, err := optional[devices.DiskReader](p)
+		if err != nil {
+			return nil, err
+		}
+		return r.DiskUsage(ctx, q.Phone.Keep)
+	case wire.AskEgress:
+		r, err := optional[egressAddr](p)
+		if err != nil {
+			return nil, err
+		}
+		return r.EgressAddr(ctx)
+	}
+	return nil, wire.ErrMessage
+}
+
+func (h *Helper) look(a wire.Addresses) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	next := h.bond
+	next.Joined.UDP, next.Joined.Panel = a.UDP, a.Panel
+	if err := h.files.write(bondFile, next); err != nil {
+		return err
+	}
+	h.bond = next
+	if h.tunnel == nil {
+		return nil
+	}
+	return h.tunnel.Look(a)
+}
+
+func (h *Helper) want(w wire.Wants) error {
+	apps := "off\n"
+	if w.Apps {
+		apps = "on\n"
+	}
+	var addresses strings.Builder
+	for _, a := range w.Public {
+		addresses.WriteString(a.Unmap().String() + "\n")
+	}
+	f := files(h.o.Wishes)
+	if err := f.put(wishAddresses, []byte(addresses.String())); err != nil {
+		return err
+	}
+	return f.put(wishApps, []byte(apps))
+}
+
+// leave stops what runs here for the main machine and with data removes it. The bond ends later, in Serve.
+func (h *Helper) leave(ctx context.Context, self *entry, data bool) error {
+	h.mu.Lock()
+	others := h.orders.running()
+	h.mu.Unlock()
+	for _, e := range others {
+		if e == self {
+			continue
+		}
+		e.stop()
+		select {
+		case <-e.done:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	list, err := h.o.Phone.List(ctx)
+	if err != nil {
+		return err
+	}
+	for _, d := range list {
+		if err := h.o.Phone.Stop(ctx, d.ID); err != nil && !errors.Is(err, devices.ErrNotFound) {
+			return err
+		}
+		if !data {
+			continue
+		}
+		copies, err := h.o.Phone.ListSnapshots(ctx, d.ID)
+		if err != nil && !errors.Is(err, devices.ErrNotFound) {
+			return err
+		}
+		for _, c := range copies {
+			if err := h.o.Phone.DeleteSnapshot(ctx, d.ID, c.ID); err != nil && !errors.Is(err, devices.ErrNotFound) {
+				return err
+			}
+		}
+		if err := h.o.Phone.Delete(ctx, d.ID); err != nil && !errors.Is(err, devices.ErrNotFound) {
+			return err
+		}
+	}
+	return nil
+}

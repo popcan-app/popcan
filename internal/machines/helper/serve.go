@@ -1,0 +1,302 @@
+package helper
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"net/netip"
+	"net/url"
+	"sync"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/machines/wire"
+)
+
+const (
+	maxSplices  = 256
+	dialWait    = 10 * time.Second
+	egressEvery = 30 * time.Second
+	egressRetry = 2 * time.Second
+)
+
+// Run serves the main machine until ctx ends or the machine leaves: ErrNotJoined, ErrLeft.
+func Run(ctx context.Context, o Options) error {
+	h, err := Load(o)
+	if err != nil {
+		return err
+	}
+	defer h.Close()
+	return h.serve(ctx)
+}
+
+func (h *Helper) serve(ctx context.Context) error {
+	line, err := h.line()
+	if err != nil {
+		return err
+	}
+	tun, err := h.o.Open(ctx, line)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tun.Close() }()
+	h.mu.Lock()
+	h.tunnel = tun
+	machine := h.bond.Joined.Machine
+	h.mu.Unlock()
+
+	orders, err := tun.Listen(netip.AddrPortFrom(line.Address, wire.PortOrders))
+	if err != nil {
+		return err
+	}
+	phone, err := tun.Listen(netip.AddrPortFrom(line.Address, wire.PortPhone))
+	if err != nil {
+		_ = orders.Close()
+		return err
+	}
+	ctx, stop := context.WithCancel(ctx)
+	srv := &http.Server{
+		Handler: h.Handler(), ReadHeaderTimeout: dialWait, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 8 << 10,
+		BaseContext: func(net.Listener) context.Context { return ctx },
+	}
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	defer func() {
+		stop()
+		_, _ = srv.Close(), phone.Close()
+	}()
+	wg.Go(func() { _ = srv.Serve(fromMain{orders}) })
+	wg.Go(func() { splice(ctx, fromMain{phone}, h.dialPhone) })
+	wg.Go(func() { h.egress(ctx, tun) })
+	h.o.Log.Info("listening", "machine", machine)
+
+	select {
+	case <-ctx.Done():
+		return nil
+	case <-h.left:
+	}
+	t := time.NewTimer(h.linger)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return nil
+	case <-t.C:
+	}
+	return errors.Join(ErrLeft, h.forget())
+}
+
+// fromMain drops whoever is not the main machine. The tunnel lets nobody else in; this holds when it ever does.
+type fromMain struct{ net.Listener }
+
+func (l fromMain) Accept() (net.Conn, error) {
+	for {
+		c, err := l.Listener.Accept()
+		if err != nil {
+			return nil, err
+		}
+		if at, err := netip.ParseAddrPort(c.RemoteAddr().String()); err == nil && at.Addr().Unmap() == wire.Main {
+			return c, nil
+		}
+		_ = c.Close()
+	}
+}
+
+// Handler is what the main machine reaches at wire.PortOrders.
+func (h *Helper) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST "+wire.OrdersPath, func(w http.ResponseWriter, r *http.Request) {
+		var o wire.Order
+		err := wire.Decode(r.Body, wire.MaxMessage, &o)
+		var rep wire.Report
+		if err == nil {
+			rep, err = h.Take(o)
+		}
+		if err != nil {
+			say(w, http.StatusConflict, wire.Refuse(err))
+			return
+		}
+		say(w, http.StatusAccepted, rep)
+	})
+	mux.HandleFunc("GET "+wire.OrdersPath+"/{id}", func(w http.ResponseWriter, r *http.Request) {
+		wait, _ := time.ParseDuration(r.URL.Query().Get("wait"))
+		rep, err := h.Report(r.Context(), r.PathValue("id"), wait)
+		if err != nil {
+			say(w, http.StatusNotFound, wire.Refuse(err))
+			return
+		}
+		say(w, http.StatusOK, rep)
+	})
+	mux.HandleFunc("POST "+wire.AskPath, func(w http.ResponseWriter, r *http.Request) {
+		var q wire.Question
+		if err := wire.Decode(r.Body, wire.MaxMessage, &q); err != nil {
+			say(w, http.StatusOK, wire.Say(nil, err))
+			return
+		}
+		say(w, http.StatusOK, wire.Say(h.Ask(r.Context(), q)))
+	})
+	mux.HandleFunc("GET "+wire.FactsPath, func(w http.ResponseWriter, r *http.Request) { say(w, http.StatusOK, h.o.Facts(r.Context())) })
+	mux.HandleFunc("GET "+wire.EventsPath, h.events)
+	return mux
+}
+
+func say(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func (h *Helper) events(w http.ResponseWriter, r *http.Request) {
+	ctx, stop := context.WithCancel(r.Context())
+	defer stop()
+	list, err := h.o.Phone.Events(ctx)
+	if err != nil {
+		say(w, http.StatusServiceUnavailable, wire.Refuse(err))
+		return
+	}
+	w.Header().Set("Content-Type", "application/x-ndjson")
+	out, lines := http.NewResponseController(w), json.NewEncoder(w)
+	if out.Flush() != nil {
+		return
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case e, ok := <-list:
+			if !ok || lines.Encode(wire.Event{Phone: &e}) != nil || out.Flush() != nil {
+				return
+			}
+		}
+	}
+}
+
+// dialPhone leads to the sidecar of the phone that lies here and to nothing else: the caller names no address.
+func (h *Helper) dialPhone(ctx context.Context) (net.Conn, error) {
+	h.mu.Lock()
+	id := h.placed.Phone
+	h.mu.Unlock()
+	if id == "" {
+		return nil, devices.ErrNotFound
+	}
+	ctx, stop := context.WithTimeout(ctx, dialWait)
+	defer stop()
+	d, err := h.o.Phone.Get(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	u, err := url.Parse(d.Endpoint)
+	if err != nil || u.Host == "" {
+		return nil, devices.ErrUnavailable
+	}
+	if r, ok := h.o.Phone.(devices.Reacher); ok {
+		if err := r.Reach(ctx); err != nil {
+			return nil, err
+		}
+	}
+	return (&net.Dialer{}).DialContext(ctx, "tcp", u.Host)
+}
+
+// egress takes the connections of the phone's sidecar to its way out and hands them to the main machine, where the
+// ways out are. The main machine asks for the token.
+func (h *Helper) egress(ctx context.Context, tun wire.Net) {
+	src, ok := h.o.Phone.(egressAddr)
+	if !ok {
+		return
+	}
+	dial := func(ctx context.Context) (net.Conn, error) {
+		ctx, stop := context.WithTimeout(ctx, dialWait)
+		defer stop()
+		return tun.Dial(ctx, netip.AddrPortFrom(wire.Main, wire.PortEgress))
+	}
+	var (
+		at netip.Addr
+		ln net.Listener
+		wg sync.WaitGroup
+	)
+	shut := func() {
+		if ln != nil {
+			_ = ln.Close()
+			ln = nil
+		}
+	}
+	defer wg.Wait()
+	defer shut()
+	for {
+		h.mu.Lock()
+		here := h.placed.Phone != ""
+		h.mu.Unlock()
+		wait := egressEvery
+		if here {
+			a, err := src.EgressAddr(ctx)
+			if err == nil && a.IsValid() && (ln == nil || a != at) {
+				shut()
+				l, err := h.listen(ctx, netip.AddrPortFrom(a, wire.PortEgress))
+				if err == nil {
+					ln, at = l, a
+					wg.Go(func() { splice(ctx, l, dial) })
+				}
+			}
+			if ln == nil {
+				wait = egressRetry
+			}
+		}
+		t := time.NewTimer(wait)
+		select {
+		case <-ctx.Done():
+			t.Stop()
+			return
+		case <-h.moved:
+		case <-t.C:
+		}
+		t.Stop()
+	}
+}
+
+// splice joins every connection to l with one that dial makes, until l closes.
+func splice(ctx context.Context, l net.Listener, dial func(context.Context) (net.Conn, error)) {
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	room := make(chan struct{}, maxSplices)
+	for {
+		c, err := l.Accept()
+		if err != nil {
+			return
+		}
+		select {
+		case room <- struct{}{}:
+		default:
+			_ = c.Close()
+			continue
+		}
+		wg.Go(func() {
+			defer func() { <-room }()
+			defer func() { _ = c.Close() }()
+			up, err := dial(ctx)
+			if err != nil {
+				return
+			}
+			defer func() { _ = up.Close() }()
+			join(ctx, c, up)
+		})
+	}
+}
+
+// join carries bytes both ways. The end of one way is passed on, a failure ends both.
+func join(ctx context.Context, a, b net.Conn) {
+	stop := context.AfterFunc(ctx, func() { _, _ = a.Close(), b.Close() })
+	defer stop()
+	carry := func(to, from net.Conn) {
+		_, err := io.Copy(to, from)
+		w, ok := to.(interface{ CloseWrite() error })
+		if err != nil || !ok || w.CloseWrite() != nil {
+			_, _ = a.Close(), b.Close()
+		}
+	}
+	var wg sync.WaitGroup
+	wg.Go(func() { carry(a, b) })
+	carry(b, a)
+	wg.Wait()
+}
