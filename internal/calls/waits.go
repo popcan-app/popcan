@@ -118,6 +118,7 @@ func (s *Service) OpenWait(ctx context.Context, in WaitInput, who ForTask) (Call
 }
 
 // WaitForTask opens a wait for a task on the line it names, or on the only one with voice, and answers the line's number.
+// An extension has none that anybody outside its server could call, so there the number is empty.
 func (s *Service) WaitForTask(ctx context.Context, in WaitInput, who ForTask) (w CallWait, number string, err error) {
 	if who.Work == "" {
 		return CallWait{}, "", ErrInvalid
@@ -136,7 +137,10 @@ func (s *Service) WaitForTask(ctx context.Context, in WaitInput, who ForTask) (w
 		return CallWait{}, "", err
 	}
 	line, err := s.st.Q.TelLineGet(ctx, w.Line)
-	return w, line.Number, err
+	if err != nil || extension(line.Number) {
+		return w, "", err
+	}
+	return w, line.Number, nil
 }
 
 func (s *Service) CloseWait(id string) error {

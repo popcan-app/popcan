@@ -52,10 +52,15 @@ func codeCallTool(d Deps) Tool {
 			if err != nil {
 				return Result{}, err
 			}
-			return jsonText(map[string]any{
+			out := map[string]any{
 				"id": got.ID, "number": number, "until": time.UnixMilli(got.Until).UTC().Format(time.RFC3339),
 				"next": "Give the site this number, then call codes_wait with channel call.",
-			})
+			}
+			if number == "" {
+				delete(out, "number")
+				out["next"] = "This line is an extension of the owner's own phone server and has no outside number that Popcan knows. Give the site no number of your own making: use one the site already has or ask the owner which outside number rings here, then call codes_wait with channel call."
+			}
+			return jsonText(out)
 		},
 	}
 }
