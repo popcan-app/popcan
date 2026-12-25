@@ -228,6 +228,8 @@ func failReason(err error) string {
 		return "The price of an SMS on this service is not known yet, so the money limit cannot be checked"
 	case errors.Is(err, ErrNoSMS):
 		return "The line cannot send SMS"
+	case errors.Is(err, ErrEmergency):
+		return "It is an emergency number, and Popcan sends no SMS to those"
 	case errors.Is(err, ErrPartial):
 		return "Only part of the message was sent"
 	case errors.Is(err, ErrUnsure):
@@ -246,6 +248,8 @@ func errName(err error) string {
 		return "paused"
 	case errors.Is(err, ErrNoSMS):
 		return "no-sms"
+	case errors.Is(err, ErrEmergency):
+		return "emergency"
 	case errors.Is(err, ErrPartial):
 		return "partial"
 	case errors.Is(err, ErrPriceUnknown):

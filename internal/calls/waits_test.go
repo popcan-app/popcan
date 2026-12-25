@@ -108,24 +108,21 @@ func TestAnUnheardAwaitedCallEnds(t *testing.T) {
 
 func TestAWaitThatDoesNotKnowRingsFirst(t *testing.T) {
 	t.Parallel()
-	e, tr, w, codes := waiting(t, WaitInput{Mode: "unknown"}, ForTask{Work: "w_1"})
+	e, tr, _, codes := waiting(t, WaitInput{Mode: "unknown"}, ForTask{Work: "w_1"})
 	e.svc.waitRing = 150 * time.Millisecond
 	gone := newOffer(tr.ID, caller("+15550199"), "x")
 	e.phone.in <- gone
 	<-gone.rang
 	gone.cancel()
-	if c := <-codes; c.Code != "15550199" {
+	if c := e.waitStatus(t, "missed"); c.Reason != string(wire.EndCancelled) {
 		t.Fatalf("%+v", c)
 	}
-	e.waitStatus(t, "missed")
 	waitFor(t, "the call to go", func() bool { return len(e.svc.calls()) == 0 })
+	none(t, codes)
+	if l := e.svc.Waits(); l.Items[0].Given != 0 || len(l.Items[0].Calls) != 1 || l.Items[0].Calls[0].Number != "+15550199" {
+		t.Fatalf("a stranger who hung up brought the code: %+v", l)
+	}
 	e.clock.Add(1)
-	if err := e.svc.CloseWait(w.ID); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := e.svc.OpenWait(t.Context(), WaitInput{Line: tr.Line, Mode: "unknown"}, ForTask{Work: "w_1"}); err != nil {
-		t.Fatal(err)
-	}
 	stays := newOffer(tr.ID, caller("+15550198"), "x")
 	e.phone.in <- stays
 	<-stays.rang
@@ -135,25 +132,22 @@ func TestAWaitThatDoesNotKnowRingsFirst(t *testing.T) {
 	none(t, codes)
 }
 
-func TestTheNumberCountsWhenNoMoreCallsAreAnswered(t *testing.T) {
+func TestANumberThatRangOutIsNoCode(t *testing.T) {
 	t.Parallel()
 	e, tr, _, codes := waiting(t, WaitInput{Mode: "unknown"}, ForTask{Work: "w_1"})
 	if _, err := e.svc.st.DB.ExecContext(t.Context(), `INSERT INTO tel_calls (id, line_id, peer, direction, status, at, wait_answered)
 		WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?) SELECT 'tc_old' || i, ?, '', 'in', 'missed', ?, 1 FROM n`, wire.WaitCallsPerDay, tr.Line, e.svc.now().Unix()); err != nil {
 		t.Fatal(err)
 	}
+	e.clock.Add(1)
 	o := newOffer(tr.ID, caller("+15550199"), "x")
 	e.phone.in <- o
 	waitFor(t, "reject", func() bool { return o.rejection() != 0 })
 	unanswered(t, o)
-	select {
-	case c := <-codes:
-		if c.Code != "15550199" {
-			t.Fatalf("%+v", c)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("no code")
+	if c := e.waitStatus(t, "missed"); c.Reason != string(wire.EndUnanswered) {
+		t.Fatalf("%+v", c)
 	}
+	none(t, codes)
 }
 
 func TestCallsThatAreNotForTheWait(t *testing.T) {

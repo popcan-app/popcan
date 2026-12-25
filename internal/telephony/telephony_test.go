@@ -137,3 +137,29 @@ func TestOnlyAFailedDialIsCertain(t *testing.T) {
 		t.Fatal("nobody answered the dial", err)
 	}
 }
+
+func TestEmergencyNumbersHoweverTheyAreWritten(t *testing.T) {
+	t.Parallel()
+	for typed, want := range map[string]bool{
+		"112": true, "9 1 1": true, "+1 911": true, "0044 112": true, "*31#112": true, "112#": true, "+112": true, "1911": true,
+		"+1 415 555 0142": false, "+1 911 555 0142": false, "+15550142": false, "62266": false, "": false,
+	} {
+		if got := IsEmergency(DialKeys(typed), false); got != want {
+			t.Errorf("%q: %v", typed, got)
+		}
+	}
+}
+
+func FuzzIsEmergency(f *testing.F) {
+	for _, s := range []string{"112", "*31#+49112", "0011911", "+1", "****", "9999999999999999"} {
+		f.Add(s, false)
+	}
+	f.Fuzz(func(t *testing.T, s string, own bool) {
+		if len(s) > 64 {
+			return
+		}
+		if n := DialKeys(s); IsEmergency(n, own) != IsEmergency(n+"#", own) {
+			t.Fatal("a hash at the end changes what is dialled")
+		}
+	})
+}

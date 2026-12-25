@@ -24,6 +24,8 @@ func apiErr(err error) error {
 		return huma.Error404NotFound("not found")
 	case errors.Is(err, ErrInvalid):
 		return huma.Error422UnprocessableEntity("check the fields")
+	case errors.Is(err, ErrEmergency):
+		return api.Coded(http.StatusUnprocessableEntity, "emergency", "this is an emergency number; Popcan sends no SMS to it, use a phone with a SIM card")
 	case errors.Is(err, ErrFull):
 		return huma.Error422UnprocessableEntity("too many services")
 	case errors.Is(err, ErrNoSMS):

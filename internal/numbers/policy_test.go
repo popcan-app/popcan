@@ -694,3 +694,23 @@ func TestAgentsMayReadCodes(t *testing.T) {
 		}
 	}
 }
+
+func TestNobodyWritesToAnEmergencyNumber(t *testing.T) {
+	e := setup(t)
+	_, line := connectTwilio(t, e)
+	ctx := t.Context()
+	for _, to := range []string{"112", "+1 911", "0044 999", "*31#112", "(9) 1-1"} {
+		for _, v := range []Viewer{ownerView, {TokenID: "tok1"}} {
+			if _, err := e.svc.Send(ctx, v, SmsSendInput{Line: line.ID, To: to, Text: "Help"}); !errors.Is(err, ErrEmergency) {
+				t.Errorf("%s: %v", to, err)
+			}
+		}
+	}
+	c, b := e.a.Do(http.MethodPost, "/api/v1/numbers/send", `{"line":"`+line.ID+`","to":"112","text":"Help"}`)
+	if c != http.StatusUnprocessableEntity || !strings.Contains(b, "emergency") {
+		t.Fatalf("%d %s", c, b)
+	}
+	if n, _ := e.a.Store.Q.TelPendingCount(ctx); n != 0 || e.sentCount() != 0 {
+		t.Fatal("it waits or was sent")
+	}
+}

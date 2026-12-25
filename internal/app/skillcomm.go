@@ -66,7 +66,7 @@ func smsErr(err error) error {
 		return skills.ErrCommDenied
 	case errors.Is(err, numbers.ErrNotFound):
 		return skills.ErrCommNotFound
-	case errors.Is(err, numbers.ErrInvalid), errors.Is(err, numbers.ErrNoSMS):
+	case errors.Is(err, numbers.ErrInvalid), errors.Is(err, numbers.ErrNoSMS), errors.Is(err, numbers.ErrEmergency):
 		return skills.ErrCommInvalid
 	case errors.Is(err, numbers.ErrPaused), errors.Is(err, numbers.ErrPriceUnknown), errors.Is(err, numbers.ErrTooMany):
 		return skills.ErrCommLimit

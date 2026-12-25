@@ -32,7 +32,9 @@ var (
 	ErrInvalid  = errors.New("numbers: invalid input")
 	ErrFull     = errors.New("numbers: too many services")
 	ErrNoSMS    = errors.New("numbers: this line cannot send SMS")
-	ErrSend     = errors.New("numbers: the provider did not take the message")
+	// ErrEmergency is a number nobody may write to by accident: emergency services take calls from a real phone.
+	ErrEmergency = errors.New("numbers: this is an emergency number, and Popcan does not write to those")
+	ErrSend      = errors.New("numbers: the provider did not take the message")
 	// ErrUnsure: nobody knows whether the message left.
 	ErrUnsure       = errors.New("numbers: the message may have been sent")
 	ErrProvider     = errors.New("numbers: the provider refused the credentials")
@@ -1077,6 +1079,9 @@ func (s *Service) sendable(ctx context.Context, lineID, to, text string) (db.Tel
 	}
 	if err != nil {
 		return db.TelLine{}, "", "", err
+	}
+	if telephony.IsEmergency(telephony.DialKeys(to), false) || telephony.IsEmergency(telephony.Normalize(to), false) {
+		return db.TelLine{}, "", "", ErrEmergency
 	}
 	if l.Enabled != 1 || l.Sms != 1 || !strings.Contains(l.Caps, `"sms"`) {
 		return db.TelLine{}, "", "", ErrNoSMS

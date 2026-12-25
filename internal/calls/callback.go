@@ -84,9 +84,16 @@ type NumberCheck struct {
 	Cost    string `json:"cost,omitempty" enum:"premium,shared,satellite,short" doc:"Why the call may cost extra; Popcan asks before it dials"`
 }
 
-// CheckNumber looks at a number the way a call to it will be looked at.
+// CheckNumber looks at a number the way a call to it will be looked at. Of a line that only sends SMS it says no more
+// than that nobody writes to an emergency number.
 func (s *Service) CheckNumber(ctx context.Context, line, typed string) (NumberCheck, error) {
 	l, _, err := s.lineTrunk(ctx, line)
+	if errors.Is(err, ErrNoVoice) {
+		if checkNumber(typed, l.Number).code == wire.CodeEmergency {
+			return NumberCheck{Problem: string(wire.CodeEmergency)}, nil
+		}
+		return NumberCheck{}, nil
+	}
 	if err != nil {
 		return NumberCheck{}, err
 	}

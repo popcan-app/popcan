@@ -43,9 +43,11 @@ type liveCall struct {
 	key                       string
 
 	// Guarded by Service.mu.
-	status                          string
-	by                              string
-	reason                          wire.EndReason
+	status string
+	by     string
+	reason wire.EndReason
+	// missedAs tells in the history whether a caller hung up or rang until the end. Devices know "missed" only.
+	missedAs                        wire.EndReason
 	holder                          holder
 	notice                          wire.Notice
 	started, answered, until, ended time.Time
@@ -222,10 +224,17 @@ func (s *Service) logWaited(ctx context.Context, wait, id, line, peer, dir, stat
 	}
 }
 
+func (s *Service) missed(ctx context.Context, c *liveCall, as wire.EndReason) {
+	s.mu.Lock()
+	c.missedAs = as
+	s.mu.Unlock()
+	s.finish(ctx, c, "missed", wire.EndMissed)
+}
+
 func (s *Service) finish(ctx context.Context, c *liveCall, status string, why wire.EndReason) {
 	s.mu.Lock()
 	c.closing = true
-	answered, by := c.answered, c.by
+	answered, by, missedAs := c.answered, c.by, c.missedAs
 	s.mu.Unlock()
 	var dur int64
 	if !answered.IsZero() {
@@ -233,7 +242,11 @@ func (s *Service) finish(ctx context.Context, c *liveCall, status string, why wi
 	}
 	why = fitReason(why, c.dir, !answered.IsZero())
 	s.keepNotice(ctx, c)
-	if err := s.st.Q.CallLogFinish(ctx, db.CallLogFinishParams{Status: status, Duration: max(dur, 0), HandledBy: by, Reason: string(why), ID: c.id}); err != nil {
+	kept := why
+	if why == wire.EndMissed && missedAs != "" {
+		kept = missedAs
+	}
+	if err := s.st.Q.CallLogFinish(ctx, db.CallLogFinishParams{Status: status, Duration: max(dur, 0), HandledBy: by, Reason: string(kept), ID: c.id}); err != nil {
 		s.log.Warn("call log failed", "call", c.id)
 	}
 	s.update(c, func() { c.status, c.reason, c.ended = "ended", shownReason(why), s.now() })
@@ -426,10 +439,7 @@ wait:
 			s.finish(ctx, c, "missed", why)
 			return
 		case <-o.Gone():
-			if w.Mode == wire.WaitUnknown {
-				s.came(ctx, w, c, true)
-			}
-			s.finish(ctx, c, "missed", wire.EndMissed)
+			s.missed(ctx, c, wire.EndCancelled)
 			return
 		case <-over:
 			if ctx.Err() != nil {
@@ -441,15 +451,12 @@ wait:
 				s.answerWaited(ctx, c, o)
 				return
 			}
-			if w.Mode == wire.WaitUnknown {
-				s.came(ctx, w, c, true)
-			}
 			if voicemail {
 				s.voicemail(ctx, c, o, wire.EndMissed)
 				return
 			}
 			_ = o.Reject(ctx, voice.RejectUnavailable)
-			s.finish(ctx, c, "missed", wire.EndMissed)
+			s.missed(ctx, c, wire.EndUnanswered)
 			return
 		}
 	}
