@@ -8,6 +8,8 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -16,6 +18,8 @@ import (
 	"github.com/popcan-app/popcan/internal/settings"
 	"github.com/popcan-app/popcan/internal/store"
 )
+
+var hostName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]*$`)
 
 // PrintLink opens nothing but the database, which a running server may be using.
 func PrintLink(ctx context.Context, cfg config.Config, out io.Writer, purpose string) error {
@@ -82,11 +86,17 @@ func writtenAddress(path string) (string, bool) {
 	if err != nil {
 		return "", false
 	}
-	at := strings.TrimSpace(string(b))
-	if _, err := netip.ParseAddrPort(strings.Replace(at, "localhost:", "127.0.0.1:", 1)); err != nil {
+	host, port, err := net.SplitHostPort(strings.TrimSpace(string(b)))
+	if err != nil {
 		return "", false
 	}
-	return "http://" + at, true
+	if _, err := strconv.ParseUint(port, 10, 16); err != nil {
+		return "", false
+	}
+	if _, err := netip.ParseAddr(host); err != nil && !hostName.MatchString(host) {
+		return "", false
+	}
+	return "http://" + net.JoinHostPort(host, port), true
 }
 
 // routedIP is the address of this machine that its default route uses. It sends nothing.

@@ -24,6 +24,11 @@ func TestPrintedLinksUseTheAddressOfTheServer(t *testing.T) {
 	}{
 		"written by the machine":    {":8080", "192.0.2.9:9000\n", true, routed, "http://192.0.2.9:9000"},
 		"a name on the owner's Mac": {":8080", "localhost:8080\n", true, routed, "http://localhost:8080"},
+		"a name of the owner":       {":8080", "popcan-1.home.example:9000\n", true, routed, "http://popcan-1.home.example:9000"},
+		"a name with a path":        {":8080", "home.example/x:9000", true, routed, "http://localhost:8080"},
+		"a name with a sign-in":     {":8080", "a@home.example:9000", true, routed, "http://localhost:8080"},
+		"a port alone":              {":8080", ":9000", true, routed, "http://localhost:8080"},
+		"an address of IPv6":        {":8080", "[2001:db8::1]:9000\n", true, routed, "http://[2001:db8::1]:9000"},
 		"a name without a port":     {":8080", "localhost:/x", true, routed, "http://localhost:8080"},
 		"on the machine itself":     {":8080", "", false, routed, "http://192.0.2.7:8080"},
 		"every address":             {"0.0.0.0:8080", "", false, routed, "http://192.0.2.7:8080"},
