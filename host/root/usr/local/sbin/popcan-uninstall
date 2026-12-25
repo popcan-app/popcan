@@ -45,7 +45,7 @@ remove app.popcan.backup
 
 if [ -z "$purge" ]; then
 	# Without the server nobody looks after the apps, so their engine stays off until the server wishes for it again.
-	rm -f "$DATA/host/apps"
+	[ -L "$DATA/host" ] || rm -f "$DATA/host/apps"
 	rc-service -q popcan-wishes start >/dev/null 2>&1 || true
 	say "removed the server, the phone and the containers of agents; $DATA, the phone's data, server apps with theirs and the agents' sign-in stay"
 	say "popcan-server brings Popcan back, popcan-uninstall --purge removes the rest"
