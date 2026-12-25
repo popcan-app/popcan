@@ -421,6 +421,13 @@ func scrubWidgets(ctx context.Context, x *sql.DB) error {
 	return nil
 }
 
+// seeds put back what a new database starts with.
+var seeds = []string{
+	"DELETE FROM sqlite_sequence WHERE name != 'goose_db_version'",
+	"INSERT INTO play_checks (id) VALUES (1)",
+	"INSERT INTO schedule_seed (id, seed) VALUES (1, lower(hex(randomblob(16))))",
+}
+
 func (s *Service) Reset(ctx context.Context, confirm string) error {
 	if confirm != ResetPhrase {
 		return ErrConfirm
@@ -449,6 +456,11 @@ func (s *Service) Reset(ctx context.Context, confirm string) error {
 	}
 	for _, t := range tables {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM "+quote(t)); err != nil {
+			return err
+		}
+	}
+	for _, st := range seeds {
+		if _, err := tx.ExecContext(ctx, st); err != nil {
 			return err
 		}
 	}
