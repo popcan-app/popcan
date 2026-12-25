@@ -1,8 +1,9 @@
 import { Button, Field, Input } from "@popcan/ui"
 import { useId, useState } from "react"
-import { backupsStatus, systemReset, tunnelGet } from "../../api/api.gen"
+import { backupsStatus, tunnelGet } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { attempt } from "../../lib/act"
+import { erasePopcan } from "../../lib/erased"
 import { navigate } from "../../lib/router"
 import { useQuery } from "../../lib/use-query"
 import { settingsPath } from "./map"
@@ -85,10 +86,7 @@ function EraseDialog({ now, onClose }: { now: number; onClose: () => void }) {
           e.preventDefault()
           if (!ready || busy) return
           setBusy(true)
-          void attempt(async () => {
-            await systemReset({ confirm: "reset" })
-            window.location.assign("/")
-          }).finally(() => setBusy(false))
+          void attempt(erasePopcan).finally(() => setBusy(false))
         }}
       >
         <Field label={t("settings.erase.type", { word: WORD })}>

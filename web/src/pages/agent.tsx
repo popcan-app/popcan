@@ -37,7 +37,7 @@ import { useAttachments } from "../lib/attachments"
 import { announce } from "../lib/announcer"
 import { useDeviceStream } from "../lib/device-stream"
 import { WATCH_FPS } from "../lib/devices-model"
-import { noteText } from "../lib/kept-text"
+import { keptTexts, noteText } from "../lib/kept-text"
 import { DeleteQuestion } from "../lib/page-parts"
 import { navigate } from "../lib/router"
 import { useNarrow } from "../lib/use-narrow"
@@ -148,14 +148,16 @@ function ChatInspector({
 // Without the stream of its events nothing else tells that a client wrote in a chat.
 const IDLE_MS = 15_000
 
-let kept: ChatDrafts = {}
+let kept: ChatDrafts = keptTexts("chat:")
 
 /** The drafts of all chats, which outlive the page, since another chat is opened from the list of tasks. */
 function useDrafts() {
   const [drafts, setDrafts] = useState(kept)
   const change = (next: (drafts: ChatDrafts) => ChatDrafts) => {
+    const before = kept
     kept = next(kept)
-    noteText("chats", Object.values(kept).join(""))
+    for (const id of Object.keys({ ...before, ...kept }))
+      if (before[id] !== kept[id]) noteText(`chat:${id}`, kept[id] ?? "")
     setDrafts(kept)
   }
   return [drafts, change] as const

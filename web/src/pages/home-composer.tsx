@@ -14,7 +14,7 @@ import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { ErrorLine, errorText } from "../lib/act"
 import { useAttachments } from "../lib/attachments"
-import { noteText } from "../lib/kept-text"
+import { keptText, noteText } from "../lib/kept-text"
 import { navigate } from "../lib/router"
 import { useQuery } from "../lib/use-query"
 import { addToDraft, chatPick, problemOf, problemPage } from "./agent-model"
@@ -91,7 +91,7 @@ export function StartProblem({
   )
 }
 
-let typed = ""
+let typed = keptText("home")
 
 export function TaskComposer({ prompt }: { prompt: string | undefined }) {
   const status = useQuery("agent-status", () => agentStatus(), 10_000)

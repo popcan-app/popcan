@@ -3,10 +3,11 @@ import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from
 import { agreementsGet, sessionState, signOut } from "./api/api.gen"
 import { onRefused } from "./api/request"
 import { RecoverLink, SignIn } from "./auth/sign-in"
-import { NoOwner, RestartPage, Unreachable } from "./auth/states"
+import { Erased, NoOwner, RestartPage, Unreachable } from "./auth/states"
 import { t } from "./i18n"
 import { withWords } from "./i18n/load"
 import { useDocumentTitle } from "./lib/document-title"
+import { useErased } from "./lib/erased"
 import { tokenOf } from "./lib/help-link"
 import { hasKeptText, holdOpenText } from "./lib/kept-text"
 import { endRestart, useRestarting } from "./lib/restart"
@@ -107,6 +108,7 @@ export function App() {
   const s = useQuery("session", askSession)
   const { reload } = s
   const restart = useRestarting()
+  const erased = useErased()
   useEffect(() => onRefused(reload), [reload])
   const signedIn = s.data?.signedIn === true
   const [wasIn, setWasIn] = useState(false)
@@ -129,13 +131,15 @@ export function App() {
   useDocumentTitle(
     helpToken
       ? t("a11y.helper.title")
-      : restart
-        ? t("auth.restart.title")
-        : path === "/setup"
-          ? t("setup.title")
-          : !s.data || s.data.signedIn
-            ? undefined
-            : t(path === "/recover" ? "auth.fresh.title" : "auth.documentTitle.signIn"),
+      : erased
+        ? t("settings.erased.title")
+        : restart
+          ? t("auth.restart.title")
+          : path === "/setup"
+            ? t("setup.title")
+            : !s.data || s.data.signedIn
+              ? undefined
+              : t(path === "/recover" ? "auth.fresh.title" : "auth.documentTitle.signIn"),
   )
   if (helpToken)
     return (
@@ -143,6 +147,7 @@ export function App() {
         <HelperPage token={helpToken} />
       </LazyPage>
     )
+  if (erased) return <Erased />
   if (restart) return <RestartPage restart={restart} onBack={back} />
   if (!s.data) return s.error ? <Unreachable error={s.error} onRetry={reload} /> : <Loading />
   if (path === "/setup" && (signedIn || !s.data.hasOwner || window.location.hash.length > 1))
@@ -153,8 +158,7 @@ export function App() {
     )
   if (path === "/recover") return <RecoverLink passkeys={s.data.passkeys} onDone={reload} />
   if (!s.data.hasOwner) return <NoOwner />
-  if (!s.data.signedIn)
-    return <SignIn passkeys={s.data.passkeys} ended={wasIn} kept={wasIn && hasKeptText()} onDone={reload} />
+  if (!s.data.signedIn) return <SignIn passkeys={s.data.passkeys} ended={wasIn} kept={hasKeptText()} onDone={reload} />
   if (agreements.loading && !agreements.data && !agreements.error) return <Loading />
   if (agreements.data && changedServices(agreements.data).length > 0)
     return (

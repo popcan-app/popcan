@@ -13,6 +13,7 @@ import {
 } from "../../api/api.gen"
 import { ApiError } from "../../api/request"
 import { t } from "../../i18n"
+import { forgetText } from "../../lib/kept-text"
 import { kitProps } from "../../i18n/kit.gen"
 import { errorText } from "../../lib/act"
 import { shortDate } from "../../lib/format"
@@ -246,7 +247,13 @@ export default function ChangedAgreements({ overview, onDone }: { overview: Agre
             variant="quiet"
             className={SIDE}
             loading={busy === "out"}
-            onClick={() => run("out", () => signOut().then(() => window.location.reload()))}
+            onClick={() =>
+              run("out", async () => {
+                await signOut()
+                forgetText()
+                window.location.reload()
+              })
+            }
           >
             {t("commands.signOut")}
           </Button>

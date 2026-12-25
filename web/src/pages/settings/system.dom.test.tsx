@@ -1,8 +1,10 @@
 import { afterEach, expect, test } from "bun:test"
 import { t } from "../../i18n"
+import { testing as erasing, useErased } from "../../lib/erased"
+import { hasOpenText, noteText } from "../../lib/kept-text"
 import { endRestart, useRestarting } from "../../lib/restart"
 import { click, until } from "../../testing/dom"
-import { control, field, openPage, says, there, type } from "../../testing/settings-page"
+import { control, field, openPage, Refusal, says, there, type } from "../../testing/settings-page"
 import { Log } from "./log"
 import { Storage } from "./storage"
 import { System } from "./system"
@@ -13,6 +15,7 @@ afterEach(() => {
   page?.close()
   page = undefined
   endRestart()
+  erasing.clear()
 })
 
 const at = (day: number, hour: number) => new Date(2026, 11, day, hour, 12).getTime() / 1000
@@ -52,6 +55,8 @@ const system = {
 const settings = { "upkeep.every": "daily", "upkeep.start": "03:00" }
 
 const Panel: typeof System = (props) => (useRestarting() ? <p>the page about the restart</p> : <System {...props} />)
+
+const Emptied: typeof Storage = (props) => (useErased() ? <p>the page about nothing left</p> : <Storage {...props} />)
 
 for (const narrow of [false, true])
   test(`the system says what runs and since when (${narrow ? "phone" : "desk"})`, async () => {
@@ -203,4 +208,25 @@ test("a warning the owner can do nothing about stays in its closed list", async 
   await says("Popcan 1.12.0 is running")
   await until(() => document.querySelector('[aria-expanded="false"]'), "the closed list")
   expect(document.body.textContent).not.toContain(t("settings.system.memory.title"))
+})
+
+test("after erasing the page about an empty Popcan comes, and a refusal changes nothing", async () => {
+  let refuse = true
+  page = openPage(Emptied, {
+    "GET /api/v1/storage": usage,
+    "GET /api/v1/tunnel": { state: "off", tokenUrl: "" },
+    "POST /api/v1/system/reset": () => (refuse ? new Refusal(409, { code: "tunnel" }) : undefined),
+  })
+  noteText("home", "book a table")
+  await click(await there("Erase"))
+  await type(await field("Type erase to go on"), "erase")
+  await click(control("Erase everything")!)
+  await until(() => page?.asked.length === 1, "refused")
+  await until(() => control("Erase everything")?.hasAttribute("disabled") === false, "ready again")
+  expect(hasOpenText()).toBe(true)
+  refuse = false
+  await click(control("Erase everything")!)
+  await says("the page about nothing left")
+  expect(hasOpenText()).toBe(false)
+  expect(page.asked.at(-1)).toEqual({ method: "POST", path: "/api/v1/system/reset", body: { confirm: "reset" } })
 })

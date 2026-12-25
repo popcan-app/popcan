@@ -1,3 +1,4 @@
+import { Button } from "@popcan/ui"
 import { useEffect, useRef, useState } from "react"
 import { t } from "../i18n"
 import { clock } from "../lib/format"
@@ -124,5 +125,30 @@ export function NoOwner() {
         />
       </section>
     </Entry>
+  )
+}
+
+/** Stands in for the panel after everything was erased, until the owner goes on to a new setup. */
+export function Erased() {
+  const root = useRef<HTMLHeadingElement>(null)
+  useEffect(() => root.current?.focus(), [])
+  return (
+    <main className="grid min-h-dvh place-items-center bg-background p-6 text-foreground">
+      <div className="grid w-full max-w-110 min-w-0 gap-4 [overflow-wrap:anywhere]">
+        <h1 ref={root} tabIndex={-1} className="text-2xl font-medium tracking-tight outline-hidden">
+          {t("settings.erased.title")}
+        </h1>
+        <p className="text-base text-muted-foreground">{t("settings.erased.text")}</p>
+        <ul className="grid list-disc gap-1.5 ps-5 text-base text-muted-foreground">
+          <li>{t("settings.erase.stays.phone")}</li>
+          <li>{t("settings.erased.backups")}</li>
+        </ul>
+        <p className="text-base text-muted-foreground">{t("settings.erased.giveAway")}</p>
+        <p className="text-base">{t("settings.erased.again")}</p>
+        <Button className="min-h-11 justify-self-start" onClick={() => window.location.assign("/")}>
+          {t("settings.erased.open")}
+        </Button>
+      </div>
+    </main>
   )
 }
