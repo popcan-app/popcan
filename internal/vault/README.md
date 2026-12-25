@@ -2,7 +2,7 @@
 
 Stash (section id `vault`): logins, API keys, notes, personas and cards that agents and skills use. Stored in `stash_entries` with a change history in `stash_history` (the newest 100 changes per entry are kept). A feature of the server that signs in with an entry again and again (`ReadFor`: mail, numbers, calls, VPN exits) is noted once a day; every read by a skill, an agent, a client or the owner is noted (`Resolve`, `Reveal`). A line of the history says what was used (`used`: login, password, code, passkey, value, field, persona) and the `app` or `site` it went to when that is known, never the value.
 
-`stash-get` answers the whole kept history, the last use (`lastUse`: reads only, a look of the owner is none), the skills that use the entry (they have a slot it fills, or may use its code), the owner's MCP services made of those skills, and the alias its email or login name is.
+`stash-get` answers the whole kept history, the last use (`lastUse`: reads only, a look of the owner is none), the skills that use the entry (they have a slot it fills, or may use its code), the owner's MCP services made of those skills, and the alias its email or login name is. A token gets neither the services nor the alias.
 
 ## Logins (DECISIONS 302)
 

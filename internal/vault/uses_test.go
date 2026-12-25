@@ -235,3 +235,40 @@ func TestASearchFindsTheLoginNameTheSiteAndTheApp(t *testing.T) {
 		}
 	}
 }
+
+func TestATokenIsNotToldTheOwnersServicesAndAliases(t *testing.T) {
+	a := apitest.New(t)
+	s := New(a.Store, NewKeyring(KeyPath(t.TempDir())), time.Now, func(string) string { return "" })
+	Register(a.API, s, &signIns{}, func(context.Context) time.Duration { return time.Minute }, time.Now)
+	a.Start()
+	a.Owner()
+	ctx := t.Context()
+	e := addLogin(t, s, StashInput{Name: "Rail", Slug: "rail", Username: "rail.k4@alias.example", Seed: new(testSeed)})
+	if err := a.Store.Q.AliasSiteSet(ctx, db.AliasSiteSetParams{Site: "rail.example", Address: "rail.k4@alias.example", Service: "addy", CreatedAt: 1}); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`INSERT INTO skill_approvals (slug, name, tree_hash, needs, approved_at) VALUES ('trains', 'f', 'h', '["stash.otp:rail"]', 1)`,
+		`INSERT INTO mcp_services (id, name, title, tools, per_minute, per_day, sends_per_day, created_at, updated_at) VALUES ('1', 'timetable', 'Timetable', '[{"name":"a","function":"trains#f"}]', 1, 1, 1, 1, 1)`,
+	} {
+		if _, err := a.Store.DB.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	get := func() StashEntry {
+		t.Helper()
+		var got StashEntry
+		c, body := a.Do(http.MethodGet, "/api/v1/stash/"+e.ID, "")
+		if err := json.Unmarshal([]byte(body), &got); c != 200 || err != nil {
+			t.Fatalf("%d %s", c, body)
+		}
+		return got
+	}
+	if got := get(); len(got.Services) != 1 || got.Alias == nil {
+		t.Fatalf("the owner: %+v %+v", got.Services, got.Alias)
+	}
+	_, a.Token, _ = a.Auth.CreateAPIToken(ctx, "agent", []string{"stash.read"})
+	if got := get(); got.Services == nil || len(got.Services) != 0 || got.Alias != nil || len(got.Skills) != 1 {
+		t.Fatalf("a token: %+v %+v", got.Services, got.Alias)
+	}
+}

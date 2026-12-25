@@ -5572,7 +5572,7 @@ export type StashEdit = {
 export type StashEntry = {
   /** Who may use it: only the owner, others after asking the owner every time, or agents and skills too */
   access: "me" | "ask" | "all"
-  /** Its email or login name is an alias Popcan made */
+  /** Its email or login name is an alias Popcan made; for the owner only */
   alias?: StashAlias
   apps: string[]
   by: StashActor
@@ -5604,7 +5604,7 @@ export type StashEntry = {
   /** Sensitive values are blank */
   persona?: StashPersona
   ref?: string
-  /** The owner's services made of those skills */
+  /** The owner's services made of those skills; empty for a token */
   services: StashService[]
   sites: string[]
   /** The skills that use it: they have a slot it fills or may use its code */

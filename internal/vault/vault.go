@@ -138,8 +138,8 @@ type StashEntry struct {
 	History  []StashChange  `json:"history" doc:"All that is kept, the newest first: the last 100"`
 	LastUse  *StashUse      `json:"lastUse,omitempty" doc:"Missing while nobody has used it"`
 	Skills   []string       `json:"skills" doc:"The skills that use it: they have a slot it fills or may use its code"`
-	Services []StashService `json:"services" doc:"The owner's services made of those skills"`
-	Alias    *StashAlias    `json:"alias,omitempty" doc:"Its email or login name is an alias Popcan made"`
+	Services []StashService `json:"services" doc:"The owner's services made of those skills; empty for a token"`
+	Alias    *StashAlias    `json:"alias,omitempty" doc:"Its email or login name is an alias Popcan made; for the owner only"`
 	Changes  int            `json:"changes"`
 	Snippet  string         `json:"snippet,omitempty" doc:"The line for skills, only for a login with one-time codes"`
 	Created  int64          `json:"createdAt"`

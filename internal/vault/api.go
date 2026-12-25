@@ -85,7 +85,7 @@ func Register(s *api.Server, svc *Service, signIns api.SignIns, window func(cont
 			if err != nil {
 				return nil, apiErr(err)
 			}
-			return &struct{ Body StashEntry }{Body: e}, nil
+			return &struct{ Body StashEntry }{Body: shown(ctx, e)}, nil
 		})
 	api.Register(s, op("stash-create", http.MethodPost, "/api/v1/stash", "Create an entry", "stash.write"),
 		func(ctx context.Context, in *struct{ Body StashInput }) (*struct{ Body StashEntry }, error) {
@@ -93,7 +93,7 @@ func Register(s *api.Server, svc *Service, signIns api.SignIns, window func(cont
 			if err != nil {
 				return nil, apiErr(err)
 			}
-			return &struct{ Body StashEntry }{Body: e}, nil
+			return &struct{ Body StashEntry }{Body: shown(ctx, e)}, nil
 		})
 	api.Register(s, op("stash-update", http.MethodPut, "/api/v1/stash/{id}", "Change an entry; the value changes only when sent", "stash.write"),
 		func(ctx context.Context, in *struct {
@@ -110,7 +110,7 @@ func Register(s *api.Server, svc *Service, signIns api.SignIns, window func(cont
 			if err != nil {
 				return nil, apiErr(err)
 			}
-			return &struct{ Body StashEntry }{Body: e}, nil
+			return &struct{ Body StashEntry }{Body: shown(ctx, e)}, nil
 		})
 	api.Register(s, op("stash-delete", http.MethodDelete, "/api/v1/stash/{id}", "Delete an entry; the owner can bring it back for 30 days", "stash.write"),
 		func(ctx context.Context, in *idIn) (*struct{}, error) {
@@ -253,6 +253,14 @@ func ownerOnly(ctx context.Context) error {
 		return huma.Error403Forbidden("owner only")
 	}
 	return nil
+}
+
+// shown leaves out what a token has no right to list elsewhere: the owner's services and aliases.
+func shown(ctx context.Context, e StashEntry) StashEntry {
+	if ownerOnly(ctx) != nil {
+		e.Services, e.Alias = []StashService{}, nil
+	}
+	return e
 }
 
 type entryOut struct{ Body StashEntry }

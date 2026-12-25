@@ -20437,7 +20437,7 @@
           },
           "alias": {
             "$ref": "#/components/schemas/StashAlias",
-            "description": "Its email or login name is an alias Popcan made"
+            "description": "Its email or login name is an alias Popcan made; for the owner only"
           },
           "apps": {
             "items": {
@@ -20536,7 +20536,7 @@
             "type": "string"
           },
           "services": {
-            "description": "The owner's services made of those skills",
+            "description": "The owner's services made of those skills; empty for a token",
             "items": {
               "$ref": "#/components/schemas/StashService"
             },
