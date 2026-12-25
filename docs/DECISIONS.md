@@ -2769,6 +2769,12 @@ Decided by the maintainer: there is no hosted relay and servers do not join each
 The first item was decided by the maintainer; the rest by the agent, and the maintainer may revisit.
 
 - **No SIP server of our own.** Popcan registers at providers and is no server for desk phones or SIP apps; port 5060 is neither opened nor published. Calls are not forwarded to a number either. A call rings on every open tab, then voicemail answers when it is on. The logins, their passwords in Stash and the forwarding of each line go with the migration.
+- **A call lives in the server, not in a tab.** The panel's new address `/api/v1/calls/device` speaks `contracts/calls`. A device that loses its sound has 20 seconds to come back, and new sound replaces the old only when it works. Coming back, moving to another tab and taking a call over are the same step.
+- **Two addresses for one release step.** `/api/v1/calls/live` stays until the panel uses the new one, on the same calls. A panel there still ends its call when it closes, and it is not asked about expensive numbers.
+- **Emergency numbers of all countries are refused**, not only those of the line, because Popcan does not know where its owner is. A local service number that is an emergency number elsewhere cannot be called; a real phone can.
+- **Expensive numbers are found by short tables of prefixes in the code**, not with a library: a wrong hit costs one question. Rejected: a full numbering plan, which is large and has to be kept current.
+- **Fixed limits**: 4 calls at once, 2 hours a call instead of 4, 25 seconds of ringing instead of the setting `calls.ringSeconds`, which no page showed.
+- **A sign-in is looked at every second while a device is connected**, because sessions end in several places and also from the command line. Sending an event from each of them would miss the last.
 
 ## 277. MCP services with a closed list of tools (2026-12-25, amends 145, 155)
 
@@ -2845,13 +2851,6 @@ Decided by the agent on the maintainer's approved plan; the maintainer may revis
 - **`docs/PLAN.md` holds open work only.** What is done is in the READMEs and here.
 
 - The design's News story still says "Relay with DDNS", so `docs/COVERAGE.md` keeps that name for its control until label changes.
-
-- **A call lives in the server, not in a tab.** The panel's new address `/api/v1/calls/device` speaks `contracts/calls`. A device that loses its sound has 20 seconds to come back, and new sound replaces the old only when it works. Coming back, moving to another tab and taking a call over are the same step.
-- **Two addresses for one release step.** `/api/v1/calls/live` stays until the panel uses the new one, on the same calls. A panel there still ends its call when it closes, and it is not asked about expensive numbers.
-- **Emergency numbers of all countries are refused**, not only those of the line, because Popcan does not know where its owner is. A local service number that is an emergency number elsewhere cannot be called; a real phone can.
-- **Expensive numbers are found by short tables of prefixes in the code**, not with a library: a wrong hit costs one question. Rejected: a full numbering plan, which is large and has to be kept current.
-- **Fixed limits**: 4 calls at once, 2 hours a call instead of 4, 25 seconds of ringing instead of the setting `calls.ringSeconds`, which no page showed.
-- **A sign-in is looked at every second while a device is connected**, because sessions end in several places and also from the command line. Sending an event from each of them would miss the last.
 
 ## 282. The panel speaks the call contract, and a line can wait for a call with a code (2026-12-25, amends 276)
 
