@@ -39,7 +39,7 @@ probes:
   - description: "Popcan's server answers"
     script: |
       #!/bin/sh
-      wget -T 5 -qO /dev/null http://127.0.0.1:8080/api/v1/session
+      wget -T 5 -qO /dev/null http://127.0.0.1:8080/api/v1/session && [ ! -e /etc/local.d/popcan-first.start ]
     hint: "See /var/log/cloud-init-output.log and /var/log/popcan-setup.log in the VM."
 
 message: |

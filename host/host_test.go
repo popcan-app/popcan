@@ -306,6 +306,9 @@ func TestAVirtualMachineOnAMacNamesItLocalhost(t *testing.T) {
 	if !ok || !strings.Contains(before, "tar -xzf") || !strings.HasPrefix(after, "      sh /root/popcan/host/setup.sh\n") {
 		t.Fatalf("lima.yaml does not name the Mac before setup.sh:\n%s", lima)
 	}
+	if !strings.Contains(after, "&& [ ! -e /etc/local.d/popcan-first.start ]\n") || !strings.Contains(read(t, "first.start"), "rm -f /etc/local.d/popcan-first.start\n") {
+		t.Error("lima.yaml calls it ready before the link is written")
+	}
 	calls, out, err := server(t, "ADDRESS=localhost\n")
 	if err != nil || !strings.Contains(calls, "-p 0.0.0.0:8080:8080") {
 		t.Fatalf("%v %s\n%s", err, out, calls)
