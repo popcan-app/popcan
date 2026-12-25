@@ -15,7 +15,6 @@ export { CodeHighlight, type CodeHighlightProps } from "./code-highlight"
 export {
   diffLines,
   diffStats,
-  diffWords,
   splitRows,
   toLines,
   wordMarks,
@@ -70,7 +69,6 @@ export {
 } from "./json-tree"
 export { JsonViewer, jsonViewerLabels, type JsonViewerLabels, type JsonViewerProps } from "./json-viewer"
 export { KeyValueGrid, type KeyValueGridItem, type KeyValueGridLayout, type KeyValueGridProps } from "./key-value-grid"
-export { TextDiff, textDiffLabels, type TextDiffLabels, type TextDiffProps } from "./text-diff"
 export {
   ariaSortOf,
   formatCount,

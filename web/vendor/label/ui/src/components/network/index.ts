@@ -1,15 +1,5 @@
 export { ExitTag, type ExitTagProps, type ExitTagTone } from "./exit-tag"
 export {
-  checkRouteHost,
-  conditionMatches,
-  inTimeWindow,
-  isLocalHost,
-  matchRule,
-  parseTimeWindow,
-  type RouteHostCheck,
-  type RouteRequest,
-} from "./route-match"
-export {
   RouteTestForm,
   routeTestFormLabels,
   type RouteTestFormLabels,
@@ -23,7 +13,6 @@ export {
   checkHostname,
   checkHostPattern,
   checkIpAddress,
-  matchesHostPattern,
   maxHostnameLength,
   type RuleCheck,
   type RuleErrorCode,

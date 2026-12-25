@@ -100,14 +100,6 @@ export function checkHostPattern(input: string): RuleCheck {
   return { ok: true, value: `*.${rest.value}` }
 }
 
-export function matchesHostPattern(host: string, pattern: string): boolean {
-  const name = lowerAscii(trimSpaces(host))
-  const bare = name.endsWith(".") ? name.slice(0, -1) : name
-  if (!pattern.startsWith("*.")) return bare === pattern
-  const suffix = pattern.slice(1)
-  return bare.length > suffix.length && bare.endsWith(suffix)
-}
-
 function checkIpv4(value: string): boolean {
   const parts = value.split(".")
   if (parts.length !== 4) return false

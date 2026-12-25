@@ -6,7 +6,7 @@ import { Field } from "../field"
 import { Input } from "../input"
 import { SectionHeading } from "../section-heading"
 import { Select, SelectContent, SelectItem, SelectTrigger } from "../select"
-import { checkRouteHost } from "./route-match"
+import { checkRouteHost } from "./route-host"
 
 export interface RouteTestOption {
   value: string

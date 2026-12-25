@@ -1,10 +1,10 @@
 import { Button, Checkbox, cn, CopyButton, StatusDot, type ButtonProps } from "@popcan/ui"
-import { useEffect, useId, useRef, useState, type ReactNode } from "react"
+import { useId, useState, type ReactNode } from "react"
 import type { SharedPage } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
 import { attempt, copyText } from "../../lib/act"
-import { shareState, type Right } from "./shared-model"
+import { shareState } from "./shared-model"
 
 export const tap = "max-md:min-h-11!"
 
@@ -90,63 +90,6 @@ export function Note({
       </div>
       {end}
     </div>
-  )
-}
-
-const SHOWN_HOSTS = 3
-
-function Hosts({ hosts }: { hosts: readonly string[] }) {
-  const [all, setAll] = useState(false)
-  const first = useRef<HTMLSpanElement>(null)
-  useEffect(() => {
-    if (all) first.current?.focus({ preventScroll: true })
-  }, [all])
-  const rest = hosts.length - SHOWN_HOSTS
-  return (
-    <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 pt-0.5 text-sm">
-      {(all ? hosts : hosts.slice(0, SHOWN_HOSTS)).map((host, i) => (
-        <span
-          key={host}
-          ref={i === SHOWN_HOSTS ? first : undefined}
-          tabIndex={i === SHOWN_HOSTS ? -1 : undefined}
-          className="font-medium outline-hidden [overflow-wrap:anywhere]"
-          dir="ltr"
-        >
-          {host}
-        </span>
-      ))}
-      {!all && rest > 0 && (
-        <button
-          type="button"
-          className="min-h-8 rounded-sm px-1 underline underline-offset-4 outline-hidden focus-visible:outline-2 focus-visible:outline-ring max-md:min-h-11"
-          onClick={() => setAll(true)}
-        >
-          {t("pages.shared.hosts.more", { count: rest })}
-        </button>
-      )}
-    </span>
-  )
-}
-
-export function Rights({ items, big }: { items: readonly Right[]; big?: boolean }) {
-  return (
-    <ul className="grid min-w-0">
-      {items.map(({ id, label, detail, hosts }) => (
-        <li
-          key={id}
-          className={cn(
-            "grid min-w-0 gap-0.5 border-b py-3 [overflow-wrap:anywhere] last:border-b-0",
-            big ? "border-foreground/12" : "border-border",
-          )}
-        >
-          <span className={cn("font-medium", big ? "text-md" : "text-base")}>{label}</span>
-          {detail && (
-            <span className={cn("text-sm", big ? "text-foreground/80" : "text-muted-foreground")}>{detail}</span>
-          )}
-          {hosts && hosts.length > 0 && <Hosts hosts={hosts} />}
-        </li>
-      ))}
-    </ul>
   )
 }
 

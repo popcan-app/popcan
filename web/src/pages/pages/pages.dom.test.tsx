@@ -20,7 +20,7 @@ function Here() {
 
 const HOUR = 3600
 const now = Math.floor(Date.now() / 1000)
-const vote = { name: "vote", needs: ["db"], hosts: [], mutates: true, sends: false }
+const vote = { name: "vote", needs: ["db"], hosts: [] as string[], mutates: true, sends: false }
 const shared = {
   name: "poll",
   title: "Which day?",
@@ -148,7 +148,7 @@ test("a page goes online only after a look, a link and the warning", async () =>
   await click(await button(t("pages.shared.flow.continue")))
   await says(t("pages.shared.link.question"))
   await click(await button(t("pages.shared.flow.continue")))
-  await says(t("pages.shared.warning.title"))
+  await says(t("ui.publishWarning.title"))
   expect(document.body.textContent).toContain(t("pages.shared.warning.server"))
   expect((await button(t("pages.shared.publish"))).disabled).toBe(true)
   const agree = document.querySelector("[role=checkbox]")
@@ -170,6 +170,18 @@ test("a page goes online only after a look, a link and the warning", async () =>
   await until(() => location.pathname === "/shared-pages/poll", "the page itself")
 })
 
+test("the warning names every address the page opens", async () => {
+  const hosts = ["a", "b", "c", "d", "e"].map((name) => `${name}.example.net`)
+  pages = [{ ...shared, previewed: true, functions: [{ ...vote, hosts }] }]
+  open("/shared-pages/poll/share")
+  await enabled(t("pages.shared.flow.continue"))
+  await click(await button(t("pages.shared.flow.continue")))
+  await says(t("pages.shared.link.question"))
+  await click(await button(t("pages.shared.flow.continue")))
+  await says(t("ui.publishWarning.title"))
+  expect(hosts.filter((host) => !document.body.textContent?.includes(host))).toEqual([])
+})
+
 test("a version that changed on the way has to be seen again", async () => {
   pages = [{ ...shared, version: "v7", previewed: true }]
   open("/shared-pages/poll/share")
@@ -177,7 +189,7 @@ test("a version that changed on the way has to be seen again", async () => {
   await click(await button(t("pages.shared.flow.continue")))
   await says(t("pages.shared.link.question"))
   await click(await button(t("pages.shared.flow.continue")))
-  await says(t("pages.shared.warning.title"))
+  await says(t("ui.publishWarning.title"))
   await click(document.querySelector("[role=checkbox]") as Element)
   await enabled(t("pages.shared.publish"))
   replies["POST /api/v1/shared-pages/poll/publish"] = {

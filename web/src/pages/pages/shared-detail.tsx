@@ -1,4 +1,4 @@
-import { Button, Dialog, DialogContent, Field, Switch } from "@popcan/ui"
+import { Button, Dialog, DialogContent, Field, RightsList, Switch } from "@popcan/ui"
 import { useRef, useState } from "react"
 import {
   sharedPageLinkCreate,
@@ -15,7 +15,7 @@ import { attempt, ErrorLine, errorText } from "../../lib/act"
 import { ConfirmDialog } from "../../lib/confirm-dialog"
 import { dayTime } from "../../lib/day-time"
 import { navigate } from "../../lib/router"
-import { Act, Big, Column, Copy, Main, Note, Part, Rights, StateWords, tap } from "./bits"
+import { Act, Big, Column, Copy, Main, Note, Part, StateWords, tap } from "./bits"
 import { LinkForm } from "./link-form"
 import {
   acceptedOf,
@@ -297,7 +297,7 @@ export function SharedDetail({ page, host, taken, noTimes, now, making = false, 
 
       <Part title={t(shared ? "pages.shared.section.allowed" : "pages.shared.section.can")}>
         {rights.length > 0 ? (
-          <Rights items={rights} />
+          <RightsList rights={rights} />
         ) : (
           <p className="py-4 text-base text-muted-foreground">{t("pages.shared.nothing")}</p>
         )}

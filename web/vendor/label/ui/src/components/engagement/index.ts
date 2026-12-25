@@ -1,11 +1,4 @@
 export {
-  AchievementCan,
-  achievementCanLabels,
-  type AchievementCanLabels,
-  type AchievementCanProps,
-  type AchievementCanState,
-} from "./achievement-can"
-export {
   AchievementCard,
   achievementCardLabels,
   achievementTierFills,

@@ -10,7 +10,7 @@ export {
 } from "./news-card"
 export { NewsList, newsListLabels, type NewsListLabels, type NewsListProps, type NewsListState } from "./news-list"
 export { PlanTable, planTableLabels, type HostingPlan, type PlanTableLabels, type PlanTableProps } from "./plan-table"
-export { referralHref, safeHref, type NewsBlock } from "./portal-format"
+export { safeHref, type NewsBlock } from "./portal-format"
 export {
   ProviderCard,
   providerCardLabels,

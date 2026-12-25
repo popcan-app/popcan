@@ -16,13 +16,6 @@ export function linkTarget(href: string): { target?: "_blank"; rel?: string } {
   return href.startsWith("/") ? {} : { target: "_blank", rel: "noopener noreferrer" }
 }
 
-export function referralHref(base: string, provider: string, plan?: string): string | undefined {
-  const root = safeHref(base.replace(/\/+$/, ""))
-  if (root === undefined || provider.trim() === "") return undefined
-  const parts = [provider, plan].filter((part): part is string => part !== undefined && part.trim() !== "")
-  return `${root}/r/${parts.map((part) => encodeURIComponent(part.trim())).join("/")}`
-}
-
 export type NewsBlock =
   | { type: "paragraph"; text: string }
   | { type: "heading"; text: string }

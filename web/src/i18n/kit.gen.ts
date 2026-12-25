@@ -15,7 +15,6 @@ const kit = {} as {
   a11yModeBadge: typeof K.a11yModeBadgeLabels
   accessMatrix: typeof K.accessMatrixLabels
   accountMenu: typeof K.accountMenuLabels
-  achievementCan: typeof K.achievementCanLabels
   achievementCard: typeof K.achievementCardLabels
   actionForm: typeof K.actionFormLabels
   addWidgetTile: typeof K.addWidgetTileLabels
@@ -119,7 +118,6 @@ const kit = {} as {
   numberOverlay: typeof K.numberOverlayLabels
   offerCard: typeof K.offerCardLabels
   offerDialog: typeof K.offerDialogLabels
-  optionPrompt: typeof K.optionPromptLabels
   orderDetail: typeof K.orderDetailLabels
   otpCode: typeof K.otpCodeLabels
   outputLog: typeof K.outputLogLabels
@@ -195,7 +193,6 @@ const kit = {} as {
   taskRow: typeof K.taskRowLabels
   taskStatusPill: typeof K.taskStatusPillLabels
   tellAgent: typeof K.tellAgentLabels
-  textDiff: typeof K.textDiffLabels
   ticketView: typeof K.ticketViewLabels
   toast: typeof K.toastLabels
   toastProvider: typeof K.toastProviderLabels
@@ -205,7 +202,6 @@ const kit = {} as {
   valueViewer: typeof K.valueViewerLabels
   voiceControl: typeof K.voiceControlLabels
   vpnConnectionCard: typeof K.vpnConnectionCardLabels
-  waitingRow: typeof K.waitingRowLabels
   walletFace: typeof K.walletFaceLabels
   weekGrid: typeof K.weekGridLabels
   widgetCard: typeof K.widgetCardLabels
@@ -281,21 +277,6 @@ Object.assign(kit, {
   accountMenu: {
     accountLabel: t("ui.accountMenu.accountLabel"),
   } satisfies typeof K.accountMenuLabels,
-  achievementCan: {
-    tiers: {
-      bronze: t("ui.achievementCan.tiers.bronze"),
-      silver: t("ui.achievementCan.tiers.silver"),
-      gold: t("ui.achievementCan.tiers.gold"),
-      platinum: t("ui.achievementCan.tiers.platinum"),
-    },
-    earned: t("ui.achievementCan.earned"),
-    locked: t("ui.achievementCan.locked"),
-    secret: t("ui.achievementCan.secret"),
-    secretName: t("ui.achievementCan.secretName"),
-    secretDescription: t("ui.achievementCan.secretDescription"),
-    points: (points) => t("ui.achievementCan.points", { points: points }),
-    progress: (value, max) => t("ui.achievementCan.progress", { value: value, max: max }),
-  } satisfies typeof K.achievementCanLabels,
   achievementCard: {
     tiers: {
       bronze: t("ui.achievementCard.tiers.bronze"),
@@ -1183,11 +1164,6 @@ Object.assign(kit, {
     copyLabel: (code) => t("ui.offerDialog.copyLabel", { code: code }),
     foundByLabel: t("ui.offerDialog.foundByLabel"),
   } satisfies typeof K.offerDialogLabels,
-  optionPrompt: {
-    customLabel: t("ui.optionPrompt.customLabel"),
-    submitLabel: t("ui.optionPrompt.submitLabel"),
-    hiddenLabel: (count) => t("ui.optionPrompt.hiddenLabel", { count: count }),
-  } satisfies typeof K.optionPromptLabels,
   orderDetail: {
     stepsLabel: t("ui.orderDetail.stepsLabel"),
     arrivesLabel: t("ui.orderDetail.arrivesLabel"),
@@ -1854,10 +1830,6 @@ Object.assign(kit, {
     label: t("ui.tellAgent.label"),
     sendLabel: t("ui.tellAgent.sendLabel"),
   } satisfies typeof K.tellAgentLabels,
-  textDiff: {
-    beforeLabel: t("ui.textDiff.beforeLabel"),
-    afterLabel: t("ui.textDiff.afterLabel"),
-  } satisfies typeof K.textDiffLabels,
   ticketView: {
     timeLabel: t("ui.ticketView.timeLabel"),
     codeLabel: t("ui.ticketView.codeLabel"),
@@ -1948,9 +1920,6 @@ Object.assign(kit, {
     edit: t("ui.vpnConnectionCard.edit"),
     remove: t("ui.vpnConnectionCard.remove"),
   } satisfies typeof K.vpnConnectionCardLabels,
-  waitingRow: {
-    label: t("ui.waitingRow.label"),
-  } satisfies typeof K.waitingRowLabels,
   weekGrid: {
     allDayLabel: t("ui.weekGrid.allDayLabel"),
     moreLabel: (count) => t("ui.weekGrid.moreLabel", { count: count }),
@@ -1967,7 +1936,6 @@ export const kitProps = {
   a11yModeBadge: { labels: kit.a11yModeBadge } satisfies Partial<ComponentProps<typeof K.A11yModeBadge>>,
   accessMatrix: { labels: kit.accessMatrix } satisfies Partial<ComponentProps<typeof K.AccessMatrix>>,
   accountMenu: { accountLabel: kit.accountMenu.accountLabel } satisfies Partial<ComponentProps<typeof K.AccountMenu>>,
-  achievementCan: { labels: kit.achievementCan } satisfies Partial<ComponentProps<typeof K.AchievementCan>>,
   achievementCard: { labels: kit.achievementCard } satisfies Partial<ComponentProps<typeof K.AchievementCard>>,
   actionForm: { cancelLabel: kit.actionForm.cancelLabel, submitLabel: kit.actionForm.submitLabel } satisfies Partial<ComponentProps<typeof K.ActionForm>>,
   addWidgetTile: { label: kit.addWidgetTile.label } satisfies Partial<ComponentProps<typeof K.AddWidgetTile>>,
@@ -2067,7 +2035,6 @@ export const kitProps = {
   numberOverlay: { labels: kit.numberOverlay } satisfies Partial<ComponentProps<typeof K.NumberOverlay>>,
   offerCard: { activatedLabel: kit.offerCard.activatedLabel, activateLabel: kit.offerCard.activateLabel, activatingLabel: kit.offerCard.activatingLabel, detailsLabel: kit.offerCard.detailsLabel, kindLabels: kit.offerCard.kindLabels, laterLabel: kit.offerCard.laterLabel, openLabel: kit.offerCard.openLabel, showCodeLabel: kit.offerCard.showCodeLabel, showCouponLabel: kit.offerCard.showCouponLabel } satisfies Partial<ComponentProps<typeof K.OfferCard>>,
   offerDialog: { activateLabel: kit.offerDialog.activateLabel, closeLabel: kit.offerDialog.closeLabel, codeLabel: kit.offerDialog.codeLabel, copyLabel: kit.offerDialog.copyLabel, couponCodeLabel: kit.offerDialog.couponCodeLabel, couponHint: kit.offerDialog.couponHint, foundByLabel: kit.offerDialog.foundByLabel, kindLabels: kit.offerDialog.kindLabels, offerCodeLabel: kit.offerDialog.offerCodeLabel, openInAppLabel: kit.offerDialog.openInAppLabel, redeemLabel: kit.offerDialog.redeemLabel } satisfies Partial<ComponentProps<typeof K.OfferDialog>>,
-  optionPrompt: { customLabel: kit.optionPrompt.customLabel, hiddenLabel: kit.optionPrompt.hiddenLabel, submitLabel: kit.optionPrompt.submitLabel } satisfies Partial<ComponentProps<typeof K.OptionPrompt>>,
   orderDetail: { arrivesLabel: kit.orderDetail.arrivesLabel, codeHiddenLabel: kit.orderDetail.codeHiddenLabel, codeKeptText: kit.orderDetail.codeKeptText, daysLeftText: kit.orderDetail.daysLeftText, itemHeader: kit.orderDetail.itemHeader, itemsTitle: kit.orderDetail.itemsTitle, lockerCodeLabel: kit.orderDetail.lockerCodeLabel, lockerHint: kit.orderDetail.lockerHint, lockerTitle: kit.orderDetail.lockerTitle, priceHeader: kit.orderDetail.priceHeader, qtyHeader: kit.orderDetail.qtyHeader, revealLabel: kit.orderDetail.revealLabel, stepsLabel: kit.orderDetail.stepsLabel, waitingLabel: kit.orderDetail.waitingLabel, windowLabel: kit.orderDetail.windowLabel } satisfies Partial<ComponentProps<typeof K.OrderDetail>>,
   otpCode: { copiedLabel: kit.otpCode.copiedLabel, copyLabel: kit.otpCode.copyLabel, expiredLabel: kit.otpCode.expiredLabel, invalidLabel: kit.otpCode.invalidLabel, label: kit.otpCode.label, secondsLabel: kit.otpCode.secondsLabel } satisfies Partial<ComponentProps<typeof K.OtpCode>>,
   outputLog: { earlierLines: kit.outputLog.earlierLines, emptyTitle: kit.outputLog.emptyTitle } satisfies Partial<ComponentProps<typeof K.OutputLog>>,
@@ -2141,7 +2108,6 @@ export const kitProps = {
   taskRow: { offLabel: kit.taskRow.offLabel } satisfies Partial<ComponentProps<typeof K.TaskRow>>,
   taskStatusPill: { statusLabels: kit.taskStatusPill.statusLabels } satisfies Partial<ComponentProps<typeof K.TaskStatusPill>>,
   tellAgent: { labels: kit.tellAgent } satisfies Partial<ComponentProps<typeof K.TellAgent>>,
-  textDiff: { labels: kit.textDiff } satisfies Partial<ComponentProps<typeof K.TextDiff>>,
   ticketView: { codeLabel: kit.ticketView.codeLabel, scanHint: kit.ticketView.scanHint, timeLabel: kit.ticketView.timeLabel } satisfies Partial<ComponentProps<typeof K.TicketView>>,
   toast: { closeLabel: kit.toast.closeLabel } satisfies Partial<ComponentProps<typeof K.Toast>>,
   toastProvider: { label: kit.toastProvider.label } satisfies Partial<ComponentProps<typeof K.ToastProvider>>,
@@ -2151,7 +2117,6 @@ export const kitProps = {
   valueViewer: { labels: kit.valueViewer } satisfies Partial<ComponentProps<typeof K.ValueViewer>>,
   voiceControl: { labels: kit.voiceControl } satisfies Partial<ComponentProps<typeof K.VoiceControl>>,
   vpnConnectionCard: { labels: kit.vpnConnectionCard } satisfies Partial<ComponentProps<typeof K.VpnConnectionCard>>,
-  waitingRow: { label: kit.waitingRow.label } satisfies Partial<ComponentProps<typeof K.WaitingRow>>,
   weekGrid: { allDayLabel: kit.weekGrid.allDayLabel, moreLabel: kit.weekGrid.moreLabel } satisfies Partial<ComponentProps<typeof K.WeekGrid>>,
   yearGrid: { countLabel: kit.yearGrid.countLabel } satisfies Partial<ComponentProps<typeof K.YearGrid>>,
 }

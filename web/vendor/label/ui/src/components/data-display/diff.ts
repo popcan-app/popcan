@@ -158,18 +158,6 @@ function compareTokens(
   return { removed: changedRanges(a, keptA), added: changedRanges(b, keptB) }
 }
 
-export function diffWords(
-  before: string,
-  after: string,
-  { maxTokens = 400, minShared = 0.3 }: WordDiffLimits = {},
-): { removed: WordRange[]; added: WordRange[] } | undefined {
-  if (before === after) return { removed: [], added: [] }
-  const a = wordTokens(before, maxTokens)
-  const b = wordTokens(after, maxTokens)
-  if (!a || !b || a.length === 0 || b.length === 0) return undefined
-  return compareTokens(before, after, a, b, minShared)
-}
-
 export interface WordMarkLimits extends WordDiffLimits {
   maxPairs?: number
   maxCells?: number

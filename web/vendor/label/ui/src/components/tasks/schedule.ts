@@ -359,12 +359,7 @@ function cronList(values: readonly number[], min: number, max: number): string {
   return values.join(",")
 }
 
-interface IntervalCron {
-  expression: string
-  exact: boolean
-}
-
-function intervalCron(every: number, unit: IntervalUnit, window?: ScheduleWindow): IntervalCron {
+function intervalCron(every: number, unit: IntervalUnit, window?: ScheduleWindow): string {
   const step = unit === "hours" ? every * 60 : every
   const valid = window && validateWindow(window).length === 0 ? window : undefined
   const from = valid ? valid.from : 0
@@ -396,16 +391,7 @@ function intervalCron(every: number, unit: IntervalUnit, window?: ScheduleWindow
   const hours = [...byHour].filter(([, list]) => minutes.every((minute) => list.includes(minute))).map(([hour]) => hour)
   const days = valid ? cleanWeekdays(valid.days) : []
   const dow = !valid || days.length === 7 ? "*" : days.join(",")
-  return {
-    expression: `${cronList(minutes, 0, 59)} ${cronList(hours, 0, 23)} * * ${dow}`,
-    exact: counts.size === 1,
-  }
-}
-
-export function isExactCron(schedule: Schedule): boolean {
-  if (schedule.kind !== "interval") return schedule.kind !== "event" && validateSchedule(schedule).length === 0
-  if (validateSchedule(schedule).length > 0) return false
-  return intervalCron(schedule.every, schedule.unit, schedule.window).exact
+  return `${cronList(minutes, 0, 59)} ${cronList(hours, 0, 23)} * * ${dow}`
 }
 
 export function toCron(schedule: Schedule): string {
@@ -413,7 +399,7 @@ export function toCron(schedule: Schedule): string {
     case "interval": {
       const max = MAX_SCHEDULE_INTERVAL[schedule.unit] ?? 0
       if (!Number.isInteger(schedule.every) || schedule.every < 1 || schedule.every > max) return "0 * * * *"
-      return intervalCron(schedule.every, schedule.unit, schedule.window).expression
+      return intervalCron(schedule.every, schedule.unit, schedule.window)
     }
     case "daily":
       return isMinuteOfDay(schedule.at) ? `${schedule.at % 60} ${Math.floor(schedule.at / 60)} * * *` : "0 9 * * *"

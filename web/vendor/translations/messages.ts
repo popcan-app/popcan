@@ -4287,7 +4287,6 @@ export type MessageKey =
   | "pages.shared.gone.about"
   | "pages.shared.gone.back"
   | "pages.shared.gone.title"
-  | "pages.shared.hosts.more"
   | "pages.shared.intro"
   | "pages.shared.lead.noLink"
   | "pages.shared.lead.private"
@@ -4414,7 +4413,6 @@ export type MessageKey =
   | "pages.shared.waiting.update"
   | "pages.shared.waiting.updateAbout"
   | "pages.shared.warning.accept"
-  | "pages.shared.warning.can"
   | "pages.shared.warning.changes"
   | "pages.shared.warning.code"
   | "pages.shared.warning.codeValues"
@@ -4429,9 +4427,7 @@ export type MessageKey =
   | "pages.shared.warning.sends"
   | "pages.shared.warning.server"
   | "pages.shared.warning.serverTitle"
-  | "pages.shared.warning.shows"
   | "pages.shared.warning.start"
-  | "pages.shared.warning.title"
   | "pages.table.label"
   | "pages.table.open"
   | "pages.tabs.label"
@@ -7267,7 +7263,6 @@ export type MessageKey =
   | "tasks.run.runAgain"
   | "tasks.run.startedBy"
   | "tasks.run.steps"
-  | "tasks.run.watch"
   | "tasks.runs.column.started"
   | "tasks.runs.column.took"
   | "tasks.runs.item"
@@ -7320,17 +7315,6 @@ export type MessageKey =
   | "ui.accessMatrix.placeholder"
   | "ui.accessMatrix.who"
   | "ui.accountMenu.accountLabel"
-  | "ui.achievementCan.earned"
-  | "ui.achievementCan.locked"
-  | "ui.achievementCan.points"
-  | "ui.achievementCan.progress"
-  | "ui.achievementCan.secret"
-  | "ui.achievementCan.secretDescription"
-  | "ui.achievementCan.secretName"
-  | "ui.achievementCan.tiers.bronze"
-  | "ui.achievementCan.tiers.gold"
-  | "ui.achievementCan.tiers.platinum"
-  | "ui.achievementCan.tiers.silver"
   | "ui.achievementCard.hidden"
   | "ui.achievementCard.locked"
   | "ui.achievementCard.points"
@@ -7971,9 +7955,6 @@ export type MessageKey =
   | "ui.offerDialog.offerCodeLabel"
   | "ui.offerDialog.openInAppLabel"
   | "ui.offerDialog.redeemLabel"
-  | "ui.optionPrompt.customLabel"
-  | "ui.optionPrompt.hiddenLabel"
-  | "ui.optionPrompt.submitLabel"
   | "ui.orderDetail.arrivesLabel"
   | "ui.orderDetail.codeHiddenLabel"
   | "ui.orderDetail.codeKeptText"
@@ -8471,8 +8452,6 @@ export type MessageKey =
   | "ui.taskStatusPill.statusLabels.waiting"
   | "ui.tellAgent.label"
   | "ui.tellAgent.sendLabel"
-  | "ui.textDiff.afterLabel"
-  | "ui.textDiff.beforeLabel"
   | "ui.ticketView.codeLabel"
   | "ui.ticketView.scanHint"
   | "ui.ticketView.timeLabel"
@@ -8542,7 +8521,6 @@ export type MessageKey =
   | "ui.vpnConnectionCard.remove"
   | "ui.vpnConnectionCard.routes"
   | "ui.vpnConnectionCard.sent"
-  | "ui.waitingRow.label"
   | "ui.walletFace.numberLabel"
   | "ui.weekGrid.allDayLabel"
   | "ui.weekGrid.moreLabel"
@@ -9625,7 +9603,6 @@ export interface MessageArgs {
   "pages.shared.flow.title": { title: string | number }
   "pages.shared.form.days": { count: number }
   "pages.shared.form.until": { date: string | number }
-  "pages.shared.hosts.more": { count: number }
   "pages.shared.link.copyName": { link: string | number }
   "pages.shared.link.endName": { link: string | number }
   "pages.shared.link.endSecret": { time: string | number }
@@ -10128,8 +10105,6 @@ export interface MessageArgs {
   "ui.a11yModeBadge.paused": { app: "none" | (string & {}) }
   "ui.accessMatrix.cellLabel": { capability: string | number; description: "none" | (string & {}); row: string | number }
   "ui.accessMatrix.moreRows": { count: string | number }
-  "ui.achievementCan.points": { points: string | number }
-  "ui.achievementCan.progress": { max: string | number; value: string | number }
   "ui.achievementCard.points": { points: string | number }
   "ui.achievementCard.progress": { max: string | number; value: string | number }
   "ui.apkCompare.install": { app: string | number }
@@ -10235,7 +10210,6 @@ export interface MessageArgs {
   "ui.numberOverlay.target": { name: "none" | (string & {}); number: string | number }
   "ui.offerCard.openLabel": { title: string | number }
   "ui.offerDialog.copyLabel": { code: string | number }
-  "ui.optionPrompt.hiddenLabel": { count: number }
   "ui.orderDetail.daysLeftText": { days: number }
   "ui.orderDetail.lockerCodeLabel": { number: string | number }
   "ui.orderDetail.lockerTitle": { number: string | number }

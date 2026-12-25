@@ -1,13 +1,14 @@
-import { Button, Field, Switch } from "@popcan/ui"
+import { Button, Field, PublishWarning, RightsList, Switch } from "@popcan/ui"
 import { Collapse, Crossfade } from "@popcan/ui/motion"
 import { Check, ChevronDown, CircleAlert, Copy, ExternalLink } from "lucide-react"
 import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { sharedPagePublish, type SharedLink, type SharedPage } from "../../api/api.gen"
 import { t } from "../../i18n"
+import { kitProps } from "../../i18n/kit.gen"
 import { ErrorLine, errorText } from "../../lib/act"
 import { dayTime } from "../../lib/day-time"
 import { navigate } from "../../lib/router"
-import { Act, Agree, Big, Column, Feet, Main, Rights, tap, useCopyOnce } from "./bits"
+import { Act, Agree, Big, Column, Feet, Main, tap, useCopyOnce } from "./bits"
 import { LinkForm } from "./link-form"
 import type { Preview } from "./preview"
 import {
@@ -143,33 +144,21 @@ export function CannotSend() {
   )
 }
 
-/** The one large warning before a page is published. It is made from the page's own code and not from what its author says. */
-export function PublishWarning({ page, ask, hidden }: { page: SharedPage; ask: boolean; hidden: boolean }) {
+/** What the owner reads before a page is published. It is made from the page's own code and not from what its author says. */
+export function Warning({ page, ask, hidden }: { page: SharedPage; ask: boolean; hidden: boolean }) {
   const rights = rightsOf(page)
-  const risk = rights.length > 0 ? "riskRights" : "riskShows"
   return (
     <>
-      <div className="grid min-w-0 gap-6 rounded-3xl bg-danger-soft px-8 pt-8 pb-7 max-md:px-5 max-md:pt-6 max-md:pb-5">
-        <h2 className="text-4xl leading-[1.1] font-medium tracking-tight text-balance max-md:text-3xl">
-          {t("pages.shared.warning.title")}
-        </h2>
-        {rights.length > 0 ? (
-          <div className="grid min-w-0">
-            <h3 className="border-b border-foreground/12 pb-2 text-base text-foreground/80">
-              {t("pages.shared.warning.can")}
-            </h3>
-            <Rights items={rights} big />
-          </div>
-        ) : (
-          <p className="text-md">{t("pages.shared.warning.shows")}</p>
-        )}
+      <PublishWarning {...kitProps.publishWarning} rights={rights}>
         <p className="text-md font-medium text-pretty [overflow-wrap:anywhere]">
           {page.shared.length > 0
             ? t("pages.shared.warning.codeValues", { count: page.shared.length, names: page.shared.join(", ") })
             : t("pages.shared.warning.code")}
         </p>
-        <p className="text-base text-pretty">{t(`pages.shared.warning.${risk}${ask ? "" : "Later"}`)}</p>
-      </div>
+        <p className="text-base text-pretty">
+          {t(`pages.shared.warning.${rights.length > 0 ? "riskRights" : "riskShows"}${ask ? "" : "Later"}`)}
+        </p>
+      </PublishWarning>
       {page.secretFields && <SecretFields />}
       {page.cannotSend && <CannotSend />}
       {(!hidden || page.functions.length > 0) && (
@@ -374,7 +363,7 @@ export function ShareFlow({
           )}
           {shown === "warning" && (
             <div className="grid min-w-0 gap-8">
-              <PublishWarning page={page} ask={ask} hidden={hidden} />
+              <Warning page={page} ask={ask} hidden={hidden} />
               <div className="grid gap-4">
                 <Agree checked={sure === page.version} onChange={(on) => setSure(on ? page.version : undefined)} />
                 <Feet>
@@ -479,7 +468,7 @@ export function Review({
             <h3 className="border-b border-foreground/12 pb-2 text-base text-foreground/80">
               {t("pages.shared.review.strangers")}
             </h3>
-            <Rights items={wantedOf(page)} big />
+            <RightsList rights={wantedOf(page)} size="lg" />
           </div>
           {page.shared.length > 0 && (
             <p className="text-base text-pretty [overflow-wrap:anywhere]">

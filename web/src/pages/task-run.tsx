@@ -140,7 +140,7 @@ export function RunPage({ id }: { id: string }) {
   if (run?.status === "running")
     actions.push({
       id: "watch",
-      label: t("tasks.run.watch"),
+      label: t("shell.run.watch"),
       icon: <Eye aria-hidden />,
       onSelect: () => navigate(`/phone?display=${run.display}`),
     })
