@@ -1144,7 +1144,7 @@ export type Chat = {
   connection?: string
   createdAt: number
   error?: string
-  /** The kind of event a hook started the chat on */
+  /** The kind of event a hook started the chat on, or service for the repair of a run that a program with a key of a service started */
   event?: string
   id: string
   inputTokens: number
@@ -4838,6 +4838,8 @@ export type SkillReview = {
 }
 
 export type SkillRun = {
+  /** The version of the skill's app when the run started, as the app names it, with its number */
+  appVersion?: string
   caller: string
   callerKind: string
   /** The run that went on after the owner signed in */
@@ -4867,6 +4869,26 @@ export type SkillRun = {
   taskId?: string
   /** The work whose lease and trace the run used */
   work?: string
+}
+
+export type SkillWeek = {
+  /** Failures a repair is for: no outages, and nothing only the owner can solve */
+  breaks: number
+  /** Repairs that worked, then failed the same way */
+  cameBack: number
+  /** Repairs that worked and did not break again so far */
+  held: number
+  /** Breaks while another app or a system dialog was on the screen; a dialog of the app itself is not recognised */
+  inFront: number
+  /** Repairs an agent finished */
+  repairs: number
+  /** Runs that ended well or failed, without drafts, resumed runs and visitors */
+  runs: number
+  skill: string
+  /** The average over the repairs whose chat is still kept */
+  tokensPerRepair: number
+  /** The Monday the week starts on, YYYY-MM-DD */
+  week: string
 }
 
 export type SkillsCheckRequest = {
@@ -8207,6 +8229,11 @@ export function recoveryCodesNew(options?: RequestOptions): Promise<RecoveryCode
 /** A skill's repairs of the last 30 days, newest first */
 export function repairsList(params: { skill: string }, options?: RequestOptions): Promise<RepairItem[]> {
   return request<RepairItem[]>("GET", `/api/v1/repairs`, { "skill": params.skill }, undefined, options)
+}
+
+/** Runs, breaks and repairs by week and skill, newest week first, of what is still kept */
+export function repairsReport(params: { weeks?: number } = {}, options?: RequestOptions): Promise<SkillWeek[]> {
+  return request<SkillWeek[]>("GET", `/api/v1/repairs/report`, { "weeks": params.weeks }, undefined, options)
 }
 
 /** Cancel a queued or running run */

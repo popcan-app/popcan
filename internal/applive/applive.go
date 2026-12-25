@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -327,6 +328,21 @@ func (s *Service) schema(ctx context.Context, pkg string, user int, d deviceapi.
 	putCapped(s.schemas, key, cached[schema]{sc, now}, s.o.MaxCached)
 	s.mu.Unlock()
 	return sc, nil
+}
+
+// Known names the databases of an app that were read within CacheFor, without those of libraries. It asks the phone nothing.
+func (s *Service) Known(pkg string) []string {
+	now := s.o.Now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []string
+	for k, c := range s.schemas {
+		if p := strings.Split(k, "\x00"); p[0] == pkg && now.Sub(c.at) < s.o.CacheFor && !libraryDB(p[2]) {
+			out = append(out, path.Base(p[2]))
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 func putCapped[T any](m map[string]cached[T], key string, v cached[T], limit int) {

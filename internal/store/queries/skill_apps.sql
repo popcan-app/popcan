@@ -53,3 +53,6 @@ SELECT old FROM skill_renames WHERE new = ? ORDER BY old;
 
 -- name: RetreeSkillApplies :exec
 UPDATE skill_applies SET to_tree = sqlc.arg(new_tree) WHERE slug = sqlc.arg(slug) AND to_tree = sqlc.arg(old_tree);
+
+-- name: SkillAppVersion :one
+SELECT p.version_code, p.version_name FROM skill_apps AS a JOIN device_packages AS p ON p.package = a.package WHERE a.slug = ? AND p.device = ?;

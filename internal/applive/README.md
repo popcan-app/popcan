@@ -16,3 +16,5 @@ Live reads of apps' SQLite databases for agents, skill code, and the Apps data p
 - `Diff` takes a mark (row counts on WAL databases, the largest rowid everywhere; at most 8 databases and 50 tables each); with an earlier mark of the same app and profile it lists the tables that changed and at most 5 rows added since, masked. Marks live an hour, at most 256.
 - A masked query on a database whose schema did not fit one answer (5000 rows) is refused with `ErrSchema`; names that look like credentials and are no table or view of the cached schema (a column added since) count as credential columns.
 - Errors carry no SQL, names or values (SEC-3): `ErrInvalid`, `ErrStatement`, `ErrCredential`, `ErrSchema`, `ErrNotFound`, `ErrRefused` (the device refused the statement), `ErrTimeout`, `ErrMark`; anything else is the `Querier`'s error unchanged.
+
+`Known(pkg)` names the databases of an app that were read since the server started, without asking the phone. It is what a skill's `AGENTS.md` lists.

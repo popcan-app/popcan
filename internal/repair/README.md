@@ -10,6 +10,10 @@ When a run started by a task, a widget or a Wallet action fails at a checkpoint 
 - **A live editor goes first.** A repair takes the skill's authoring lease, for its chat, which has a draft of its own (DECISIONS 143), when it starts and does not start while somebody edits the skill. When a person or an agent starts editing it, `Yield` stops the repair's chat and the repair ends `unfixed` (DECISIONS 142).
 - HTTP: `runs-repair` (owner only) and `repairs-list` (owner only: a skill's repairs of the last 30 days, newest first, at most 50; `List`).
 
+**What a repair is told besides the failure** (DECISIONS 311), at most 500 bytes on top of the summary: the version of the app when it differs from that of the last good run ("updated from A to B since the last good run"), and one line for each of the latest 3 earlier repairs of the function (when, how it ended, its cause, at most 150 characters). `runs_get` carries the same lines as `earlierRepairs`. Versions and causes are text from elsewhere: control characters are removed and they are cut.
+
+**Report** (`Tally`, `repairs-report`, owner only, and the tool `runs_report`): for each skill and week the runs, the breaks, failures with another window in front, the repairs, those that held, those that came back and the tokens of the repair chats. It counts what is stored and keeps nothing of its own, so it reaches back only as far as runs, repairs and chats are kept.
+
 With an external agent as the default connection (DECISIONS 92), only a failed run of the owner's own task or of a Wallet pass is repaired by itself; a run of a widget, or of a task an API token made, is not, because a token can cause it. The owner's Repair button and the answer to an Inbox question always count as the owner.
 
 **Handoff** (DECISIONS 151). A run that called `agent.handoff` failed with the kind `handoff` and its reason. Everything above holds for it. The chat reads the reason as data and may clear what is in the way on the phone instead of changing code, so the repair counts as fixed when the resumed run is done. A resumed run keeps the event and the snapshots of the first (`runs.Request.Event`, `KeptFor`).

@@ -4204,7 +4204,7 @@
             "type": "string"
           },
           "event": {
-            "description": "The kind of event a hook started the chat on",
+            "description": "The kind of event a hook started the chat on, or service for the repair of a run that a program with a key of a service started",
             "type": "string"
           },
           "id": {
@@ -17980,6 +17980,10 @@
       "SkillRun": {
         "additionalProperties": false,
         "properties": {
+          "appVersion": {
+            "description": "The version of the skill's app when the run started, as the app names it, with its number",
+            "type": "string"
+          },
           "caller": {
             "type": "string"
           },
@@ -18088,6 +18092,65 @@
           "steps",
           "logs",
           "queuedAt"
+        ],
+        "type": "object"
+      },
+      "SkillWeek": {
+        "additionalProperties": false,
+        "properties": {
+          "breaks": {
+            "description": "Failures a repair is for: no outages, and nothing only the owner can solve",
+            "format": "int64",
+            "type": "integer"
+          },
+          "cameBack": {
+            "description": "Repairs that worked, then failed the same way",
+            "format": "int64",
+            "type": "integer"
+          },
+          "held": {
+            "description": "Repairs that worked and did not break again so far",
+            "format": "int64",
+            "type": "integer"
+          },
+          "inFront": {
+            "description": "Breaks while another app or a system dialog was on the screen; a dialog of the app itself is not recognised",
+            "format": "int64",
+            "type": "integer"
+          },
+          "repairs": {
+            "description": "Repairs an agent finished",
+            "format": "int64",
+            "type": "integer"
+          },
+          "runs": {
+            "description": "Runs that ended well or failed, without drafts, resumed runs and visitors",
+            "format": "int64",
+            "type": "integer"
+          },
+          "skill": {
+            "type": "string"
+          },
+          "tokensPerRepair": {
+            "description": "The average over the repairs whose chat is still kept",
+            "format": "int64",
+            "type": "integer"
+          },
+          "week": {
+            "description": "The Monday the week starts on, YYYY-MM-DD",
+            "type": "string"
+          }
+        },
+        "required": [
+          "week",
+          "skill",
+          "runs",
+          "breaks",
+          "inFront",
+          "repairs",
+          "held",
+          "cameBack",
+          "tokensPerRepair"
         ],
         "type": "object"
       },
@@ -41958,6 +42021,63 @@
           }
         ],
         "summary": "A skill's repairs of the last 30 days, newest first",
+        "tags": [
+          "Runs"
+        ]
+      }
+    },
+    "/api/v1/repairs/report": {
+      "get": {
+        "operationId": "repairs-report",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "weeks",
+            "schema": {
+              "format": "int64",
+              "maximum": 5,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SkillWeek"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "skills.read"
+            ]
+          }
+        ],
+        "summary": "Runs, breaks and repairs by week and skill, newest week first, of what is still kept",
         "tags": [
           "Runs"
         ]

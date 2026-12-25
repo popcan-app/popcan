@@ -195,6 +195,21 @@ func (v verdicts) State(ctx context.Context, chat string) (toolbox.RepairState, 
 	return toolbox.RepairState{ID: it.ID, Skill: skill, Ref: it.Ref, Run: it.Run, Status: it.Status}, nil
 }
 
+func (v verdicts) Earlier(ctx context.Context, ref string) []toolbox.RepairState {
+	var out []toolbox.RepairState
+	for _, it := range v.b.rep.Earlier(ctx, ref) {
+		x := toolbox.RepairState{ID: it.ID, Status: it.Status}
+		if it.Verdict != nil {
+			said := toolbox.RepairVerdict(*it.Verdict)
+			x.Verdict = &said
+		}
+		out = append(out, x)
+	}
+	return out
+}
+
+func (v verdicts) Report(context.Context, int) (json.RawMessage, error) { return nil, nil }
+
 func newBenchFrom(t *testing.T, src, policy string, ext agent.External, files bool) *bench {
 	t.Helper()
 	return newBenchWith(t, src, policy, ext, files, options{})

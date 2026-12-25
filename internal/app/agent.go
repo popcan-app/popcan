@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -18,6 +19,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/agenttools/fetch"
 	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/applive"
 	"github.com/popcan-app/popcan/internal/assets"
 	"github.com/popcan-app/popcan/internal/capacity"
 	"github.com/popcan-app/popcan/internal/chatref"
@@ -54,6 +56,8 @@ type Agents struct {
 	Logs         agenttools.Logs
 	AppData      agenttools.AppData
 	SkillAppData agenttools.AppData
+	// Live remembers which databases of apps it could read.
+	Live *applive.Service
 
 	Skills *skills.Service
 	Runs   *runs.Service
@@ -232,6 +236,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		},
 		AutoPays: func(ctx context.Context) bool { return a.agentPolicy(ctx).PaysAlone() },
 		May:      agentRules{a}.Need,
+		AppFacts: a.appFacts,
 		Packages: packages,
 		Scratch:  filepath.Join(a.Config.DataDir, housekeeping.DirTemp),
 	}, now)
@@ -273,7 +278,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		}
 	})
 
-	ag.Runs = runs.New(q, ag.Skills, now, runs.Config{Workers: capacity.Max + capacity.Half(capacity.Max), Units: a.Capacity.Runs(), UnitWait: runLeaseWait, Outside: capacity.NewSem(func() int { return capacity.Half(a.Capacity.Limit()) }), Leases: runLeases{works: a.Works, skills: ag.Skills, begun: a.runBegun}, Hide: a.hide, TaskOf: a.chatTask})
+	ag.Runs = runs.New(q, ag.Skills, now, runs.Config{Workers: capacity.Max + capacity.Half(capacity.Max), Units: a.Capacity.Runs(), UnitWait: runLeaseWait, Outside: capacity.NewSem(func() int { return capacity.Half(a.Capacity.Limit()) }), Leases: runLeases{works: a.Works, skills: ag.Skills, begun: a.runBegun}, Hide: a.hide, TaskOf: a.chatTask, AppVersion: a.skillAppVersion})
 	ag.VisitorRuns = runs.New(q, ag.Skills, now, runs.Config{Workers: visitorWorkers, Queue: visitorQueue, Hide: a.hide})
 	// Starting fails what the last server left unfinished, so both start before anything can run.
 	ag.VisitorRuns.Start(ctx)
@@ -662,12 +667,43 @@ func (x repairVerdicts) State(ctx context.Context, chat string) (toolbox.RepairS
 	if err != nil {
 		return toolbox.RepairState{}, toolbox.ErrNoRepair
 	}
-	st := toolbox.RepairState{ID: it.ID, Skill: skill, Ref: it.Ref, Run: it.Run, Status: it.Status, CreatedAt: it.CreatedAt, FinishedAt: it.FinishedAt, RegressedAt: it.RegressedAt, Check: reps.Check(ctx, it.ID)}
+	st := repairState(it, skill)
+	st.Check = reps.Check(ctx, it.ID)
+	return st, nil
+}
+
+func repairState(it repair.RepairItem, skill string) toolbox.RepairState {
+	st := toolbox.RepairState{ID: it.ID, Skill: skill, Ref: it.Ref, Run: it.Run, Status: it.Status, CreatedAt: it.CreatedAt, FinishedAt: it.FinishedAt, RegressedAt: it.RegressedAt}
 	if it.Verdict != nil {
 		v := toolbox.RepairVerdict(*it.Verdict)
 		st.Verdict = &v
 	}
-	return st, nil
+	return st
+}
+
+func (x repairVerdicts) Earlier(ctx context.Context, ref string) []toolbox.RepairState {
+	reps := x.a.Agents.Repairs
+	if reps == nil {
+		return nil
+	}
+	skill, _, _ := strings.Cut(ref, "#")
+	var out []toolbox.RepairState
+	for _, it := range reps.Earlier(ctx, ref) {
+		out = append(out, repairState(it, skill))
+	}
+	return out
+}
+
+func (x repairVerdicts) Report(ctx context.Context, weeks int) (json.RawMessage, error) {
+	reps := x.a.Agents.Repairs
+	if reps == nil {
+		return nil, toolbox.ErrNoRepair
+	}
+	rows, err := reps.Tally(ctx, weeks)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(rows)
 }
 
 // repairReports puts the end of a repair in the Inbox. A fix that broke again asks first about taking it back.

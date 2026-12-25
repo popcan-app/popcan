@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/cards"
@@ -40,6 +41,25 @@ type Repairs interface {
 	Verdict(ctx context.Context, chat string, v RepairVerdict) error
 	// State is the repair the chat makes or made; ErrNoRepair when it made none.
 	State(ctx context.Context, chat string) (RepairState, error)
+	// Earlier are the last finished repairs of a function, newest first.
+	Earlier(ctx context.Context, ref string) []RepairState
+	// Report counts runs, breaks and repairs by week and skill, as JSON.
+	Report(ctx context.Context, weeks int) (json.RawMessage, error)
+}
+
+// ownAgent says whether the caller is the owner or the built-in agent in a chat of the owner's.
+func (c Caller) ownAgent() bool { return c.Kind == "owner" || c.Kind == "agent" && c.Client == "" }
+
+// withEarlier puts what earlier repairs of the function found in front of a failure bundle.
+func (d Deps) withEarlier(ctx context.Context, c Caller, ref string, bundle []byte) []byte {
+	if d.Repairs == nil || !c.ownAgent() || len(bundle) < 3 || bundle[0] != '{' {
+		return bundle
+	}
+	before, err := json.Marshal(d.Repairs.Earlier(ctx, ref))
+	if err != nil || len(before) < 3 {
+		return bundle
+	}
+	return slices.Concat([]byte(`{"earlierRepairs":`), before, []byte(","), bundle[1:])
 }
 
 const (
@@ -74,6 +94,23 @@ func (d Deps) repairCard(ctx context.Context, res Result, chat string) Result {
 func repairTools(d Deps) []Tool {
 	spec := &CardSpec{Name: cards.Repair, Calls: []string{RepairCard}}
 	return []Tool{{
+		Name: "runs_report", Scope: "skills.read", Group: GroupSkill, NoClients: true,
+		Description: "How the owner's skills did, by week and skill: runs, breaks (failures an agent has to look at, not outages), inFront (breaks with another app or a system dialog on the screen), repairs by an agent, held (fixed and not broken again so far), cameBack (fixed, then broke the same way) and tokensPerRepair. It counts only runs and repairs that are still kept. For the owner's own chats.",
+		Schema:      obj(map[string]prop{"weeks": integer("How many weeks back, this one included; 5 by default", 1, 5)}),
+		Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
+			in, err := decode[struct {
+				Weeks int `json:"weeks"`
+			}](args)
+			if err != nil {
+				return Result{}, err
+			}
+			if !c.ownAgent() {
+				return Result{}, ErrDenied
+			}
+			out, err := d.Repairs.Report(ctx, in.Weeks)
+			return Result{Text: string(out)}, err
+		},
+	}, {
 		Name: "repair_verdict", Scope: draftScope,
 		Description: "Only in a chat that repairs a failed run: say what you found before you finish. verdict is fixed, unfixed, upstream (the app or the site changed or is down and no code change helps) or needs-owner (only the owner can clear it). cause is one sentence; evidence, tried and next are short. The owner reads it on the repair's Inbox card. It never changes whether the repair counts as fixed: the server decides that from the new version and the resumed run.",
 		Schema: obj(map[string]prop{

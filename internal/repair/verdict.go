@@ -95,6 +95,19 @@ func (s *Service) Verdict(ctx context.Context, chat string, v Verdict) error {
 	return nil
 }
 
+// Earlier are the last finished repairs of a function before a run, newest first, with what their agents said.
+func (s *Service) Earlier(ctx context.Context, ref string) []RepairItem {
+	rows, err := s.d.Q.EarlierRepairs(ctx, db.EarlierRepairsParams{Ref: ref, Limit: maxEarlier})
+	if err != nil {
+		return nil
+	}
+	var out []RepairItem
+	for _, r := range rows {
+		out = append(out, itemOf(r))
+	}
+	return out
+}
+
 // ByChat is the repair a chat makes or made, with its skill; the status is the server's own.
 func (s *Service) ByChat(ctx context.Context, chat string) (RepairItem, string, error) {
 	if chat == "" {

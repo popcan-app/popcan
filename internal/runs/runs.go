@@ -85,6 +85,8 @@ type SkillRun struct {
 	Error        string            `json:"error,omitempty"`
 	Failure      *skills.Failure   `json:"failure,omitempty" doc:"Which checkpoint or check broke, where and what was expected"`
 	ResumeOf     string            `json:"resumeOf,omitempty" doc:"The failed run this one resumed"`
+	AppVersion   string            `json:"appVersion,omitempty" doc:"The version of the skill's app when the run started, as the app names it, with its number"`
+	Draft        bool              `json:"-"`
 	ContinuedAs  string            `json:"continuedAs,omitempty" doc:"The run that went on after the owner signed in"`
 	QueuedAt     int64             `json:"queuedAt"`
 	StartedAt    int64             `json:"startedAt,omitempty"`
@@ -185,6 +187,8 @@ type Config struct {
 	Leases  Leases
 	// Hide is applied to what a run answers and logs before it is kept.
 	Hide func([]byte) []byte
+	// AppVersion names the version of the app a skill works with, empty when it has none.
+	AppVersion func(ctx context.Context, skill string) string
 	// TaskOf answers the task whose agent chat makes this call.
 	TaskOf func(ctx context.Context) (string, error)
 }
@@ -309,7 +313,7 @@ func (s *Service) Submit(ctx context.Context, req Request) (SkillRun, error) {
 		ID: ids.New("run_"), Ref: req.Ref, Skill: slug, Function: fn, Caller: textcap.Line(req.CallerLabel, 80), CallerKind: req.Caller.Kind, CallerID: req.Caller.ID,
 		TaskID: req.TaskID, Event: req.Event, Profile: req.Profile, Display: req.Display, Status: StatusQueued, Steps: []RunStep{}, Logs: []scripthost.Line{},
 		QueuedAt: s.now().Unix(), ResumeOf: req.ResumeOf, ForTask: req.ForTask,
-		FromVisitors: req.Caller.Kind == skills.CallerVisitor,
+		FromVisitors: req.Caller.Kind == skills.CallerVisitor, Draft: req.Draft || req.DryRun,
 	}}
 	// What a visitor typed stays out of the record: such a run never goes on later.
 	if req.Caller.Kind != skills.CallerVisitor && len(req.Params) <= MaxParamsBytes && json.Valid(req.Params) {
@@ -554,6 +558,12 @@ func (s *Service) execute(l *live) {
 	l.mu.Unlock()
 	defer cancel()
 	if !cancelled {
+		if s.cfg.AppVersion != nil {
+			snap.AppVersion = textcap.Line(s.cfg.AppVersion(ctx, snap.Skill), 80)
+			l.mu.Lock()
+			l.run.AppVersion = snap.AppVersion
+			l.mu.Unlock()
+		}
 		s.persist(ctx, snap)
 		hooks := skills.Hooks{
 			RunID:     l.run.ID,
@@ -676,7 +686,10 @@ func (s *Service) persist(ctx context.Context, r SkillRun) {
 	r = s.hidden(r)
 	steps, _ := json.Marshal(r.Steps)
 	logs, _ := json.Marshal(r.Logs)
-	failure := ""
+	failure, draft := "", int64(0)
+	if r.Draft {
+		draft = 1
+	}
 	if r.Failure != nil {
 		if b, err := json.Marshal(r.Failure); err == nil && len(b) <= maxFailureBytes {
 			failure = string(b)
@@ -686,7 +699,7 @@ func (s *Service) persist(ctx context.Context, r SkillRun) {
 		ID: r.ID, Ref: r.Ref, Skill: r.Skill, Function: r.Function, Caller: r.Caller, CallerKind: r.CallerKind, TaskID: r.TaskID, Event: r.Event,
 		Profile: int64(r.Profile), Display: int64(r.Display), Status: r.Status, Steps: string(steps), Logs: string(logs), Result: string(r.Result),
 		Error: r.Error, QueuedAt: r.QueuedAt, StartedAt: r.StartedAt, FinishedAt: r.FinishedAt, CallerID: r.CallerID, WorkID: r.Work,
-		Params: string(r.Params), Failure: failure, ResumeOf: r.ResumeOf, ForTask: r.ForTask,
+		Params: string(r.Params), Failure: failure, ResumeOf: r.ResumeOf, ForTask: r.ForTask, AppVersion: r.AppVersion, Draft: draft,
 	})
 	if r.FinishedAt != 0 {
 		if r.CallerKind == skills.CallerVisitor {
@@ -804,7 +817,7 @@ func fromRow(r db.Run) SkillRun {
 		ID: r.ID, Ref: r.Ref, Skill: r.Skill, Function: r.Function, Caller: r.Caller, CallerKind: r.CallerKind, CallerID: r.CallerID, TaskID: r.TaskID, Event: r.Event,
 		Profile: int(r.Profile), Display: int(r.Display), Status: r.Status, Error: r.Error, QueuedAt: r.QueuedAt, StartedAt: r.StartedAt, FinishedAt: r.FinishedAt,
 		Steps: []RunStep{}, Logs: []scripthost.Line{}, Work: r.WorkID, ResumeOf: r.ResumeOf, ContinuedAs: r.ContinuedAs, ForTask: r.ForTask,
-		FromVisitors: r.CallerKind == skills.CallerVisitor,
+		FromVisitors: r.CallerKind == skills.CallerVisitor, AppVersion: r.AppVersion, Draft: r.Draft != 0,
 	}
 	if r.Failure != "" {
 		var f skills.Failure

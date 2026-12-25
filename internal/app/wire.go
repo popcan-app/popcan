@@ -58,6 +58,7 @@ func (a *App) wire(ctx context.Context) error {
 	a.Agents.WebContent = leasedWeb{inner: webcontent.New(dev.phone()), dev: dev}
 	a.Agents.Logs = leasedLogs{inner: agentLogs{m: dev.phone()}, dev: dev}
 	live := applive.New(liveData{dev: dev}, applive.Options{})
+	a.Agents.Live = live
 	a.Agents.AppData = newAppData(live, true, func(ctx context.Context) bool { return a.Settings.Bool(ctx, "privacy.agentData") })
 	a.Agents.SkillAppData = newAppData(live, false, nil)
 	for _, d := range []agenttools.AppData{a.Agents.AppData, a.Agents.SkillAppData} {

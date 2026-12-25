@@ -74,6 +74,56 @@ func (q *Queries) DeleteRepairRetry(ctx context.Context, taskID string) error {
 	return err
 }
 
+const earlierRepairs = `-- name: EarlierRepairs :many
+SELECT id, skill, ref, signature, tree, run, status, chat, fixed_tree, resumed, created_at, finished_at, verdict, watch, regressed_at, settled FROM repairs WHERE ref = ? AND id <> ? AND status IN ('fixed', 'unfixed', 'flaky') ORDER BY created_at DESC, rowid DESC LIMIT ?
+`
+
+type EarlierRepairsParams struct {
+	Ref   string
+	ID    string
+	Limit int64
+}
+
+func (q *Queries) EarlierRepairs(ctx context.Context, arg EarlierRepairsParams) ([]Repair, error) {
+	rows, err := q.db.QueryContext(ctx, earlierRepairs, arg.Ref, arg.ID, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Repair{}
+	for rows.Next() {
+		var i Repair
+		if err := rows.Scan(
+			&i.ID,
+			&i.Skill,
+			&i.Ref,
+			&i.Signature,
+			&i.Tree,
+			&i.Run,
+			&i.Status,
+			&i.Chat,
+			&i.FixedTree,
+			&i.Resumed,
+			&i.CreatedAt,
+			&i.FinishedAt,
+			&i.Verdict,
+			&i.Watch,
+			&i.RegressedAt,
+			&i.Settled,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const failInterruptedRepairs = `-- name: FailInterruptedRepairs :exec
 UPDATE repairs SET status = 'unfixed', finished_at = ? WHERE status = 'running'
 `
@@ -314,6 +364,49 @@ func (q *Queries) RepairByChat(ctx context.Context, chat string) (Repair, error)
 		&i.Settled,
 	)
 	return i, err
+}
+
+const repairsForReport = `-- name: RepairsForReport :many
+SELECT r.skill, r.status, r.regressed_at, r.created_at, CAST(COALESCE(c.input_tokens + c.output_tokens, 0) AS INTEGER) AS tokens
+FROM repairs AS r LEFT JOIN agent_chats AS c ON c.id = r.chat AND r.chat <> ''
+WHERE r.created_at >= ? AND r.status IN ('fixed', 'unfixed')
+`
+
+type RepairsForReportRow struct {
+	Skill       string
+	Status      string
+	RegressedAt int64
+	CreatedAt   int64
+	Tokens      int64
+}
+
+func (q *Queries) RepairsForReport(ctx context.Context, createdAt int64) ([]RepairsForReportRow, error) {
+	rows, err := q.db.QueryContext(ctx, repairsForReport, createdAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RepairsForReportRow{}
+	for rows.Next() {
+		var i RepairsForReportRow
+		if err := rows.Scan(
+			&i.Skill,
+			&i.Status,
+			&i.RegressedAt,
+			&i.CreatedAt,
+			&i.Tokens,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const repairsSince = `-- name: RepairsSince :many

@@ -1086,6 +1086,8 @@ type Run struct {
 	ContinuedAs string
 	ForTask     string
 	Event       string
+	AppVersion  string
+	Draft       int64
 }
 
 type ScheduleSeed struct {

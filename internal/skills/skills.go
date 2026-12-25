@@ -211,8 +211,17 @@ type Deps struct {
 	AutoPays func(ctx context.Context) bool
 	// Packages gives widget modules the packages they pin; without it a module that pins any cannot be read.
 	Packages Packages
+	// AppFacts is what the server already knows of the app a skill works with, for the skill's AGENTS.md. It must not ask the phone.
+	AppFacts func(ctx context.Context, slug, pkg string) AppFacts
 	// Scratch is where tests and fixtures keep their databases and files while they run, the system's temporary folder when empty.
 	Scratch string
+}
+
+// AppFacts holds names only, already cleaned: they stand in a file agents take as Popcan's word.
+type AppFacts struct {
+	Version string
+	// Undecrypted hosts keep their traffic closed to Popcan, and Databases could be read lately.
+	Undecrypted, Databases []string
 }
 
 func (s *Service) scratch(pattern string) (string, error) {

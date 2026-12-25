@@ -318,6 +318,27 @@ func (q *Queries) SkillAppByPackage(ctx context.Context, package_ string) (Skill
 	return i, err
 }
 
+const skillAppVersion = `-- name: SkillAppVersion :one
+SELECT p.version_code, p.version_name FROM skill_apps AS a JOIN device_packages AS p ON p.package = a.package WHERE a.slug = ? AND p.device = ?
+`
+
+type SkillAppVersionParams struct {
+	Slug   string
+	Device string
+}
+
+type SkillAppVersionRow struct {
+	VersionCode int64
+	VersionName string
+}
+
+func (q *Queries) SkillAppVersion(ctx context.Context, arg SkillAppVersionParams) (SkillAppVersionRow, error) {
+	row := q.db.QueryRowContext(ctx, skillAppVersion, arg.Slug, arg.Device)
+	var i SkillAppVersionRow
+	err := row.Scan(&i.VersionCode, &i.VersionName)
+	return i, err
+}
+
 const skillOldNames = `-- name: SkillOldNames :many
 SELECT old FROM skill_renames WHERE new = ? ORDER BY old
 `

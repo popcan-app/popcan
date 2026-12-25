@@ -56,3 +56,11 @@ SELECT * FROM repairs WHERE run = ? AND status = 'asked' ORDER BY created_at DES
 
 -- name: CountRunningRepairs :one
 SELECT count(*) FROM repairs WHERE ref = ? AND status = 'running';
+
+-- name: EarlierRepairs :many
+SELECT * FROM repairs WHERE ref = ? AND id <> ? AND status IN ('fixed', 'unfixed', 'flaky') ORDER BY created_at DESC, rowid DESC LIMIT ?;
+
+-- name: RepairsForReport :many
+SELECT r.skill, r.status, r.regressed_at, r.created_at, CAST(COALESCE(c.input_tokens + c.output_tokens, 0) AS INTEGER) AS tokens
+FROM repairs AS r LEFT JOIN agent_chats AS c ON c.id = r.chat AND r.chat <> ''
+WHERE r.created_at >= ? AND r.status IN ('fixed', 'unfixed');

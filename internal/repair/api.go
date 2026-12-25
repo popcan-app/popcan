@@ -32,6 +32,23 @@ func Register(s *api.Server, svc *Service) {
 			return &struct{ Body []RepairItem }{Body: l}, nil
 		})
 	api.Register(s, api.Scoped(huma.Operation{
+		OperationID: "repairs-report", Method: http.MethodGet, Path: "/api/v1/repairs/report", Tags: []string{"Runs"},
+		Summary: "Runs, breaks and repairs by week and skill, newest week first, of what is still kept",
+	}, "skills.read"),
+		func(ctx context.Context, in *struct {
+			Weeks int `query:"weeks" minimum:"0" maximum:"5"`
+		},
+		) (*struct{ Body []SkillWeek }, error) {
+			if p, ok := api.PrincipalFrom(ctx); !ok || p.Kind != "owner" {
+				return nil, huma.Error403Forbidden("only the owner reads repairs")
+			}
+			l, err := svc.Tally(ctx, in.Weeks)
+			if err != nil {
+				return nil, api.Fail(err, "the report is not available")
+			}
+			return &struct{ Body []SkillWeek }{Body: l}, nil
+		})
+	api.Register(s, api.Scoped(huma.Operation{
 		OperationID: "runs-repair", Method: http.MethodPost, Path: "/api/v1/runs/{id}/repair", Tags: []string{"Runs"},
 		Summary: "Ask the built-in agent to repair a run that failed at a checkpoint or check",
 	}, "skills.run"),

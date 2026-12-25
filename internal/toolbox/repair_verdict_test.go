@@ -106,3 +106,34 @@ func TestTheRepairCardReadsOnlyItsOwnChat(t *testing.T) {
 		t.Fatal("a caller without skills.read read a repair")
 	}
 }
+
+func (h *heardVerdicts) Earlier(_ context.Context, ref string) []toolbox.RepairState {
+	return []toolbox.RepairState{{ID: "rep_0", Ref: ref, Status: "unfixed", Verdict: &toolbox.RepairVerdict{Verdict: "unfixed", Cause: "The list moved", Tried: "Another tab"}}}
+}
+
+func (h *heardVerdicts) Report(_ context.Context, weeks int) (json.RawMessage, error) {
+	return json.Marshal([]map[string]any{{"skill": "promo", "weeks": weeks}})
+}
+
+func TestTheReportOfRunsIsForTheOwnersAgents(t *testing.T) {
+	t.Parallel()
+	box, err := toolbox.Default(toolbox.Deps{Repairs: &heardVerdicts{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	can := func(s string) bool { return s == "skills.read" }
+	for name, c := range map[string]struct {
+		caller toolbox.Caller
+		ok     bool
+	}{
+		"the owner":                    {toolbox.Caller{Kind: "owner"}, true},
+		"the built-in agent":           {toolbox.Caller{Kind: "agent", ID: "builtin", Can: can}, true},
+		"the agent in a client's chat": {toolbox.Caller{Kind: "agent", ID: "tok_1", Client: "tok_1", Can: can}, false},
+		"a program with a token":       {toolbox.Caller{Kind: "token", ID: "tok_1", Can: can}, false},
+	} {
+		res, err := box.Call(t.Context(), c.caller, "runs_report", json.RawMessage(`{"weeks":2}`))
+		if c.ok != (err == nil) || c.ok != strings.Contains(res.Text, `"weeks":2`) {
+			t.Errorf("%s: %q %v", name, res.Text, err)
+		}
+	}
+}

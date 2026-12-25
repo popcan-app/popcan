@@ -18,6 +18,7 @@ import (
 	"github.com/popcan-app/popcan/internal/scripthost/runner/runnertest"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/store/storetest"
 	"github.com/popcan-app/popcan/internal/widgets"
 )
@@ -26,6 +27,7 @@ var clock = func() time.Time { return time.Date(2026, 12, 5, 9, 0, 0, 0, time.UT
 
 type env struct {
 	svc     *skills.Service
+	q       *db.Queries
 	devices *fake.Devices
 	widgets *widgets.Service
 	data    *agentdata.Store
@@ -66,7 +68,7 @@ func newEnvWith(t *testing.T, change func(*skills.Deps)) env {
 		change(&deps)
 	}
 	svc := skills.New(skills.MemoryRepo(clock), st.Q, runnertest.New(t), deps, clock)
-	return env{svc: svc, devices: d, widgets: w, data: data, review: review, asksPay: asksPay}
+	return env{svc: svc, q: st.Q, devices: d, widgets: w, data: data, review: review, asksPay: asksPay}
 }
 
 var (

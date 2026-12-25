@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/examples"
 	"github.com/popcan-app/popcan/internal/mcpclient"
@@ -446,6 +447,25 @@ func (s *Service) passport(ctx context.Context, m workspace.Module) string {
 	}
 	if len(sk.Meta.Hosts) > 0 {
 		line("Hosts: %s.", strings.Join(sk.Meta.Hosts, ", "))
+	}
+	if m.Kind == workspace.App && s.deps.AppFacts != nil {
+		f := s.deps.AppFacts(ctx, m.Slug, m.Name)
+		if f.Version != "" {
+			line("App version installed: %s.", f.Version)
+		}
+		if len(f.Undecrypted) > 0 {
+			line("Hosts that cannot be decrypted, read their data from the screen: %s.", strings.Join(f.Undecrypted, ", "))
+		}
+		if len(f.Databases) > 0 {
+			line("Databases that can be read (appdata_query): %s.", strings.Join(f.Databases, ", "))
+		}
+	}
+	if r, err := s.q.LastGoodRun(ctx, m.Slug); err == nil {
+		with := ""
+		if r.AppVersion != "" {
+			with = " with version " + r.AppVersion + " of the app"
+		}
+		line("Last good run: %s%s.", time.Unix(r.FinishedAt, 0).UTC().Format("2006-01-02 15:04 UTC"), with)
 	}
 	line("")
 	line("Functions on main:")
