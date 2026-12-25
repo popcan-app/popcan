@@ -4067,6 +4067,17 @@ export type PasswordChangeRequest = {
   next: string
 }
 
+export type PhoneFault = {
+  /** Absent while the phone is up, at work or turned off by the owner */
+  code?: "host" | "shared" | "engine" | "refused" | "memory" | "exited" | "silent"
+  /** The exit code of the phone's container */
+  exit?: number
+  /** The last lines the phone's container wrote */
+  lines: string[]
+  /** The container engine's own words for not starting it */
+  reason?: string
+}
+
 export type PhoneFrame = {
   h: number
   paged: boolean
@@ -6750,6 +6761,11 @@ export function contactsUpdate(params: { id: string }, body: ContactInput, optio
 /** Choose which contacts an app on the phone can read */
 export function contactsVisibilitySet(params: { package: string }, body: ContactVisibilityInput, options?: RequestOptions): Promise<ContactAppAccess> {
   return request<ContactAppAccess>("PUT", `/api/v1/contacts-apps/${encodeURIComponent(String(params.package))}`, undefined, body, options)
+}
+
+/** Why a phone that should be on is not up, with the last lines its container wrote */
+export function deviceFault(options?: RequestOptions): Promise<PhoneFault> {
+  return request<PhoneFault>("GET", `/api/v1/device/fault`, undefined, undefined, options)
 }
 
 /** Get the phone */

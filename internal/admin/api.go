@@ -100,8 +100,8 @@ func Register(s *api.Server, svc *Service, signIns api.SignIns, window func(cont
 			return &struct{ Body AdminAbout }{Body: svc.About(ctx)}, nil
 		})
 	api.Register(s, api.Scoped(op("system-doctor", http.MethodGet, "/api/v1/system/doctor", "Host checks for running devices"), "settings.read"),
-		func(_ context.Context, _ *struct{}) (*struct{ Body []AdminCheck }, error) {
-			return &struct{ Body []AdminCheck }{Body: svc.Doctor()}, nil
+		func(ctx context.Context, _ *struct{}) (*struct{ Body []AdminCheck }, error) {
+			return &struct{ Body []AdminCheck }{Body: svc.Doctor(ctx)}, nil
 		})
 	api.Register(s, op("system-export", http.MethodGet, "/api/v1/system/export", "Download an export without secrets (owner session signed in recently)"),
 		func(ctx context.Context, _ *struct{}) (*huma.StreamResponse, error) {

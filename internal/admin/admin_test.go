@@ -123,8 +123,17 @@ func TestDoctor(t *testing.T) {
 		t.Fatalf("%d %s", code, body)
 	}
 	svc.probe = nil
-	if len(svc.Doctor()) != 0 {
+	if len(svc.Doctor(t.Context())) != 0 {
 		t.Fatal("nil probe")
+	}
+	why := doctor.Result{ID: "phone", Status: doctor.Fail, Detail: "the phone does not start"}
+	svc.phone = func(context.Context) doctor.Result { return why }
+	if got := svc.Doctor(t.Context()); len(got) != 1 || got[0] != (AdminCheck{ID: "phone", Status: "fail", Detail: why.Detail}) {
+		t.Fatalf("%+v", got)
+	}
+	why.Detail = ""
+	if len(svc.Doctor(t.Context())) != 0 {
+		t.Fatal("a phone that is up is listed")
 	}
 	_ = doctor.OK
 }

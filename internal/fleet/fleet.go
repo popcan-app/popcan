@@ -102,6 +102,7 @@ type Manager struct {
 	downs    []time.Time
 	gaveUp   bool
 	onGaveUp func()
+	startErr error
 	reviving sync.WaitGroup
 	free     func() (int64, error)
 	work     *PhoneWork
@@ -204,7 +205,7 @@ func (m *Manager) ensureContainer(ctx context.Context, r db.Device) error {
 		SidecarToken: r.SidecarToken,
 	}
 	_, err := m.p.Create(ctx, spec)
-	return err
+	return m.started(err)
 }
 
 func (m *Manager) view(r db.Device, d *devices.Device) Device {

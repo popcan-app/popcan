@@ -15338,6 +15338,44 @@
         ],
         "type": "object"
       },
+      "PhoneFault": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "description": "Absent while the phone is up, at work or turned off by the owner",
+            "enum": [
+              "host",
+              "shared",
+              "engine",
+              "refused",
+              "memory",
+              "exited",
+              "silent"
+            ],
+            "type": "string"
+          },
+          "exit": {
+            "description": "The exit code of the phone's container",
+            "format": "int64",
+            "type": "integer"
+          },
+          "lines": {
+            "description": "The last lines the phone's container wrote",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "reason": {
+            "description": "The container engine's own words for not starting it",
+            "type": "string"
+          }
+        },
+        "required": [
+          "lines"
+        ],
+        "type": "object"
+      },
       "PhoneFrame": {
         "additionalProperties": false,
         "properties": {
@@ -32133,6 +32171,47 @@
           }
         ],
         "summary": "Tap a point",
+        "tags": [
+          "Devices"
+        ]
+      }
+    },
+    "/api/v1/device/fault": {
+      "get": {
+        "operationId": "device-fault",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneFault"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.read"
+            ]
+          }
+        ],
+        "summary": "Why a phone that should be on is not up, with the last lines its container wrote",
         "tags": [
           "Devices"
         ]

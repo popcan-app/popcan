@@ -1,0 +1,86 @@
+package fleet
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/popcan-app/popcan/internal/devices"
+)
+
+// PhoneFault says why a phone the owner wants on is not up.
+type PhoneFault struct {
+	Code   string   `json:"code,omitempty" enum:"host,shared,engine,refused,memory,exited,silent" doc:"Absent while the phone is up, at work or turned off by the owner"`
+	Exit   int      `json:"exit,omitempty" doc:"The exit code of the phone's container"`
+	Reason string   `json:"reason,omitempty" doc:"The container engine's own words for not starting it"`
+	Lines  []string `json:"lines" doc:"The last lines the phone's container wrote"`
+}
+
+// Fault asks the container engine, so it is for whoever looks at a phone that is not up, not for every look at it.
+func (m *Manager) Fault(ctx context.Context) (PhoneFault, error) {
+	out := PhoneFault{Lines: []string{}}
+	r, err := m.row(ctx)
+	if err != nil {
+		return out, err
+	}
+	if r.State != desiredRunning || !m.idle(r) || m.ready(PhoneID) {
+		return out, nil
+	}
+	m.mu.Lock()
+	failed := m.startErr
+	m.mu.Unlock()
+	var f devices.Fault
+	if p, ok := m.p.(devices.FaultReader); ok {
+		switch f, err = p.Fault(ctx, PhoneID); {
+		case errors.Is(err, devices.ErrNotFound) && failed == nil:
+			return out, nil
+		case errors.Is(err, devices.ErrNotFound):
+		case ctx.Err() != nil:
+			return out, ctx.Err()
+		case err != nil:
+			out.Code = "engine"
+			return out, nil //nolint:nilerr // an engine that does not answer is the reason the caller asks for
+		}
+	}
+	if f.Lines != nil {
+		out.Lines = f.Lines
+	}
+	switch {
+	case f.Running && failed == nil:
+		out.Code = "silent"
+	case errors.Is(failed, devices.ErrHost):
+		out.Code = "host"
+	case errors.Is(failed, devices.ErrShared):
+		out.Code = "shared"
+	case f.Refused != "":
+		out.Code, out.Reason = "refused", f.Refused
+	case f.Memory:
+		out.Code = "memory"
+	case failed != nil:
+		out.Code = "engine"
+	default:
+		out.Code, out.Exit = "exited", f.Exit
+	}
+	return out, nil
+}
+
+// Say is the fault in one sentence for the host checks.
+func (f PhoneFault) Say() string {
+	switch f.Code {
+	case "":
+		return ""
+	case "host":
+		return "the phone does not start: the host has no binder devices for it; run install.sh again"
+	case "shared":
+		return "the phone does not start: another phone runs on this host, which can run one"
+	case "engine":
+		return "the phone does not start: the container engine did not start it or does not answer"
+	case "refused":
+		return "the phone does not start: the container engine says: " + f.Reason
+	case "memory":
+		return "the phone stopped because its memory ran out"
+	case "silent":
+		return "the phone's container runs, and Android in it does not answer yet; if that lasts for minutes, the last lines on the phone's page may say why"
+	}
+	return fmt.Sprintf("the phone stopped by itself with exit code %d", f.Exit)
+}

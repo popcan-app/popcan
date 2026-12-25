@@ -28,6 +28,9 @@ type fakeContainer struct {
 	Config  containerConfig
 	Status  string
 	Exit    int
+	OOM     bool
+	Error   string
+	Log     string
 	IPs     map[string]string
 	Archive map[string][]byte
 }
@@ -472,6 +475,7 @@ func (f *fakeEngine) container(w http.ResponseWriter, r *http.Request, c *fakeCo
 		var ci containerInfo
 		ci.ID, ci.Name, ci.ImageID = c.ID, "/"+c.Name, c.Image
 		ci.State.Status, ci.State.Running, ci.State.ExitCode = c.Status, c.Status == "running", c.Exit
+		ci.State.OOMKilled, ci.State.Error = c.OOM, c.Error
 		ci.Config.Image, ci.Config.Env, ci.Config.Labels = c.Config.Image, c.Config.Env, c.Config.Labels
 		ci.HostConfig.NanoCpus, ci.HostConfig.Memory = c.Config.HostConfig.NanoCpus, c.Config.HostConfig.Memory
 		ci.HostConfig.PidsLimit = c.Config.HostConfig.PidsLimit
@@ -529,6 +533,8 @@ func (f *fakeEngine) container(w http.ResponseWriter, r *http.Request, c *fakeCo
 		c.Status, c.Exit = "exited", 137
 		f.emit(c, "die")
 		w.WriteHeader(http.StatusNoContent)
+	case "logs":
+		_, _ = io.WriteString(w, c.Log)
 	case "wait":
 		writeJSON(w, 200, map[string]int{"StatusCode": c.Exit})
 	case "update":

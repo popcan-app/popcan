@@ -123,7 +123,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | story: StoreUpdateWaits | /apps/store/:source/:id | apps-jobs, apps-jobs-cancel | done |
 | story: StoreLoading | /apps/store/:source/:id | apps-store-app | done |
 | story: PhonePage | /apps/phone | device-get, devices-prefs-get, devices-state, devices-snapshots-list | done |
-| story: PhoneOff | /apps/phone | device-get, device-start | done |
+| story: PhoneOff | /apps/phone | device-get, device-start, device-fault | done |
 | story: AndroidHomeScreen | /apps/phone/:part | device-get, devices-displays-list, slots-get | done |
 | story: PhoneTextView | /apps/phone/:part | settings-put, devices-notifications-list, devices-notifications-action | partial |
 | story: PhoneTextViewDialog | /apps/phone/:part | settings-put, devices-notifications-list | partial |

@@ -124,6 +124,23 @@ type StaleReader interface {
 	Stale(ctx context.Context, id string) (bool, error)
 }
 
+// MaxFaultLines is how many of its last lines a Fault holds.
+const MaxFaultLines = 20
+
+// Fault is what the engine knows of a device that did not come up. Refused is why the engine did not start it.
+type Fault struct {
+	Running bool
+	Exit    int
+	Memory  bool
+	Refused string
+	Lines   []string
+}
+
+// FaultReader tells how a device ended. The lines are the device's own words: capped and cleaned, for display only.
+type FaultReader interface {
+	Fault(ctx context.Context, id string) (Fault, error)
+}
+
 type StorageReader interface {
 	DataUsage(ctx context.Context, id string) (int64, error)
 }

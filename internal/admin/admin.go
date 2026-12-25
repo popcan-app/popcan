@@ -89,6 +89,7 @@ type Service struct {
 	now     func() time.Time
 	started time.Time
 	probe   doctor.Probe
+	phone   func(context.Context) doctor.Result
 	secrets []string
 	resets  []func(context.Context) error
 	forget  func(context.Context) (Forgotten, error)
@@ -101,6 +102,8 @@ type Options struct {
 	Version string
 	Now     func() time.Time
 	Probe   doctor.Probe
+	// Phone answers why the phone is not up; a result without a detail is left out.
+	Phone   func(context.Context) doctor.Result
 	Secrets []string
 	Forget  func(ctx context.Context) (Forgotten, error)
 }
@@ -108,7 +111,7 @@ type Options struct {
 func New(o Options) *Service {
 	sec := slices.Clone(o.Secrets)
 	slices.Sort(sec)
-	return &Service{db: o.DB, q: o.Q, data: o.DataDir, version: o.Version, now: o.Now, started: o.Now(), probe: o.Probe, secrets: sec, forget: o.Forget}
+	return &Service{db: o.DB, q: o.Q, data: o.DataDir, version: o.Version, now: o.Now, started: o.Now(), probe: o.Probe, phone: o.Phone, secrets: sec, forget: o.Forget}
 }
 
 func (s *Service) OnReset(f func(context.Context) error) { s.resets = append(s.resets, f) }
@@ -217,13 +220,17 @@ func (s *Service) About(ctx context.Context) AdminAbout {
 	return a
 }
 
-func (s *Service) Doctor() []AdminCheck {
-	if s.probe == nil {
-		return []AdminCheck{}
+func (s *Service) Doctor(ctx context.Context) []AdminCheck {
+	out := []AdminCheck{}
+	if s.phone != nil {
+		if r := s.phone(ctx); r.Detail != "" {
+			out = append(out, AdminCheck{ID: r.ID, Status: string(r.Status), Detail: r.Detail})
+		}
 	}
-	res := doctor.Evaluate(s.probe)
-	out := make([]AdminCheck, 0, len(res))
-	for _, r := range res {
+	if s.probe == nil {
+		return out
+	}
+	for _, r := range doctor.Evaluate(s.probe) {
 		out = append(out, AdminCheck{ID: r.ID, Status: string(r.Status), Detail: r.Detail})
 	}
 	return out

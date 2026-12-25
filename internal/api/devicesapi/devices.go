@@ -31,6 +31,14 @@ func (h *Handler) registerDevices(s *api.Server) {
 			}
 			return &DeviceBody{Body: d}, nil
 		})
+	api.Register(s, op("device-fault", http.MethodGet, "/api/v1/device/fault", "Why a phone that should be on is not up, with the last lines its container wrote", scopeRead),
+		func(ctx context.Context, _ *Empty) (*struct{ Body fleet.PhoneFault }, error) {
+			f, err := h.m.Fault(ctx)
+			if err != nil {
+				return nil, Err(err)
+			}
+			return &struct{ Body fleet.PhoneFault }{Body: f}, nil
+		})
 	api.Register(s, op("device-update", http.MethodPatch, "/api/v1/device", "Rename the phone or change its resources", scopeWrite),
 		func(ctx context.Context, in *struct {
 			Body struct {

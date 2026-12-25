@@ -15,6 +15,7 @@ import {
 } from "lucide-react"
 import { useState } from "react"
 import {
+  deviceFault,
   deviceGet,
   deviceRestart,
   devicesImageUpdate,
@@ -34,6 +35,8 @@ import { navigate } from "../../../lib/router"
 import { useQuery } from "../../../lib/use-query"
 import {
   errorText,
+  faultText,
+  hasFault,
   LIST_PATH,
   needsStart,
   phoneLine,
@@ -90,6 +93,13 @@ function Main({ device, overview, live, prefs, prefsError, setPrefs, reload }: P
   useReloadOn(`${busy ?? ""}:${device.work?.kind ?? ""}`, copies.reload)
   const state = useQuery(`device-state:${live}`, () => (live ? devicesState() : Promise.resolve(undefined)))
   const trouble = phoneTrouble(overview.phone)
+  const down = hasFault(trouble)
+  const fault = useQuery(
+    `device-fault:${trouble ?? ""}`,
+    () => (down ? deviceFault() : Promise.resolve(undefined)),
+    down ? SAFETY_MS : 0,
+  ).data
+  const why = faultText(fault)
   const on = device.state === "running" || device.state === "starting"
   const last = copies.data?.toSorted((a, b) => Date.parse(b.created) - Date.parse(a.created))[0]
   const place = state.data?.location
@@ -138,6 +148,15 @@ function Main({ device, overview, live, prefs, prefsError, setPrefs, reload }: P
               <Button size="sm" variant="primary" loading={busy === "start"} disabled={working} onClick={start}>
                 {t("apps.phone.start")}
               </Button>
+            ) : null}
+            {why ? <p className="mt-2 [overflow-wrap:anywhere]">{why}</p> : null}
+            {why && fault && fault.lines.length > 0 ? (
+              <details className="mt-1.5">
+                <summary className="cursor-pointer">{t("apps.phone.fault.lines")}</summary>
+                <pre dir="ltr" className="mt-1.5 max-h-60 overflow-auto font-mono text-xs whitespace-pre-wrap">
+                  {fault.lines.join("\n")}
+                </pre>
+              </details>
             ) : null}
           </Callout>
         ) : null}

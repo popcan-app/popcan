@@ -119,7 +119,14 @@ func (m *Manager) turnOn(ctx context.Context, r db.Device) error {
 			m.log.Warn("the token of the phone's sidecar is not written", "device", PhoneID)
 		}
 	}
-	return m.p.Start(ctx, PhoneID)
+	return m.started(m.p.Start(ctx, PhoneID))
+}
+
+func (m *Manager) started(err error) error {
+	m.mu.Lock()
+	m.startErr = err
+	m.mu.Unlock()
+	return err
 }
 
 func (m *Manager) copyData(ctx context.Context, name string) (devices.Snapshot, error) {

@@ -345,6 +345,9 @@ type containerInfo struct {
 		Status   string `json:"Status"`
 		Running  bool   `json:"Running"`
 		ExitCode int    `json:"ExitCode"`
+
+		OOMKilled bool   `json:"OOMKilled"`
+		Error     string `json:"Error"`
 	} `json:"State"`
 	Config struct {
 		Image  string            `json:"Image"`

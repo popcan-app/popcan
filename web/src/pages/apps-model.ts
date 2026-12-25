@@ -12,6 +12,7 @@ import type {
   AppUse,
   ChatItem,
   DevicePackage,
+  PhoneFault,
   Skill,
   SkillRun,
 } from "../api/api.gen"
@@ -425,6 +426,27 @@ const TROUBLES: Record<PhoneTrouble, { title: MessageKey; text: MessageKey }> = 
 
 export function troubleText(p: PhoneTrouble): { title: string; text: string } {
   return { title: t(TROUBLES[p].title), text: t(TROUBLES[p].text) }
+}
+
+const FAULTS: Record<NonNullable<PhoneFault["code"]>, MessageKey> = {
+  host: "apps.phone.fault.host",
+  shared: "apps.phone.fault.shared",
+  engine: "apps.phone.fault.engine",
+  refused: "apps.phone.fault.refused",
+  memory: "apps.phone.fault.memory",
+  exited: "apps.phone.fault.exited",
+  silent: "apps.phone.fault.silent",
+}
+
+/** Why the phone is not up, in words; nothing while the server knows no reason. */
+export function faultText(f: PhoneFault | undefined): string | undefined {
+  if (!f?.code || !Object.hasOwn(FAULTS, f.code)) return undefined
+  return t(FAULTS[f.code], { reason: f.reason ?? "", code: f.exit ?? 0 })
+}
+
+/** Whether the phone is down against the owner's wish, so its reason is worth asking for. */
+export function hasFault(p: PhoneTrouble | undefined): boolean {
+  return p === "stopped" || p === "failed" || p === "missing" || p === "silent"
 }
 
 export function needsStart(p: PhoneTrouble | undefined): boolean {

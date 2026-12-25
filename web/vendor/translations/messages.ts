@@ -1096,6 +1096,14 @@ export type MessageKey =
   | "apps.phone.details"
   | "apps.phone.failed"
   | "apps.phone.failedText"
+  | "apps.phone.fault.engine"
+  | "apps.phone.fault.exited"
+  | "apps.phone.fault.host"
+  | "apps.phone.fault.lines"
+  | "apps.phone.fault.memory"
+  | "apps.phone.fault.refused"
+  | "apps.phone.fault.shared"
+  | "apps.phone.fault.silent"
   | "apps.phone.gaveUp"
   | "apps.phone.gaveUpText"
   | "apps.phone.google.add"
@@ -1490,6 +1498,8 @@ export type MessageKey =
   | "auth.signIn.noOwner"
   | "auth.signIn.title"
   | "backups.beforeUpdates.hint"
+  | "backups.broken.delete"
+  | "backups.broken.title"
   | "backups.contents.declared"
   | "backups.contents.kind.app"
   | "backups.contents.kind.browser"
@@ -3894,6 +3904,7 @@ export type MessageKey =
   | "settings.panel.doctor.docker"
   | "settings.panel.doctor.memory"
   | "settings.panel.doctor.nftTproxy"
+  | "settings.panel.doctor.phone"
   | "settings.panel.doctor.status.fail"
   | "settings.panel.doctor.status.ok"
   | "settings.panel.doctor.status.warn"
@@ -7300,6 +7311,8 @@ export interface MessageArgs {
   "apps.phone.copies.deleteText": { time: string | number }
   "apps.phone.copies.last": { time: string | number }
   "apps.phone.copies.restoreText": { time: string | number }
+  "apps.phone.fault.exited": { code: string | number }
+  "apps.phone.fault.refused": { reason: string | number }
   "apps.phone.google.added": { email: string | number }
   "apps.phone.google.removeTitle": { email: string | number }
   "apps.phone.live.fps": { count: number }

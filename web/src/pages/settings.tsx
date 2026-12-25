@@ -100,6 +100,7 @@ const doctorKeys: Readonly<Record<string, MessageKey>> = {
   "cgroup-v2": "settings.panel.doctor.cgroupV2",
   docker: "settings.panel.doctor.docker",
   memory: "settings.panel.doctor.memory",
+  phone: "settings.panel.doctor.phone",
   "nft-tproxy": "settings.panel.doctor.nftTproxy",
 }
 
