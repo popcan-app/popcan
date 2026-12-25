@@ -366,7 +366,7 @@ func TestJoining(t *testing.T) {
 	}))
 	t.Cleanup(panel.Close)
 
-	o := Joining{Dir: filepath.Join(t.TempDir(), "machine"), HTTP: panel.Client(), Facts: func(context.Context) wire.Facts { return wire.Facts{Protocol: wire.Protocol} }}
+	o := Joining{Dir: filepath.Join(t.TempDir(), "machine"), Wishes: t.TempDir(), HTTP: panel.Client(), Facts: func(context.Context) wire.Facts { return wire.Facts{Protocol: wire.Protocol} }}
 	o.Open = func(_ context.Context, l Line) (Tunnel, error) {
 		peers, err := desk.Peers(t.Context())
 		if err != nil {
@@ -397,6 +397,9 @@ func TestJoining(t *testing.T) {
 		t.Errorf("a machine that was refused keeps %v", left)
 	}
 
+	if err := files(o.Wishes).put(wishImage, []byte(digest)); err != nil {
+		t.Fatal(err)
+	}
 	got, err := Join(short(t), o, panel.URL+"/", code.Open())
 	if err != nil || got.Name != "Helper" {
 		t.Fatalf("%+v %v", got, err)
@@ -409,6 +412,9 @@ func TestJoining(t *testing.T) {
 	line, err := h.line()
 	if err != nil || peers[0].Key != line.Key.Public() || peers[0].Address != line.Address || line.Main != main.Key.Public() {
 		t.Fatalf("%+v %+v %v", peers, line, err)
+	}
+	if left, _ := os.ReadDir(o.Wishes); len(left) != 0 {
+		t.Errorf("a wish of a Popcan before stays: %v", left)
 	}
 	if left, _ := os.ReadDir(o.Dir); len(left) != 1 {
 		t.Errorf("after joining: %v", left)

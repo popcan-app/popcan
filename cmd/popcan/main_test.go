@@ -40,6 +40,25 @@ func TestAnUnknownCommandTouchesNoData(t *testing.T) {
 	}
 }
 
+func TestHelperArguments(t *testing.T) {
+	t.Setenv(config.EnvData, t.TempDir())
+	var out, errb bytes.Buffer
+	for want, args := range map[string][]string{
+		"usage: popcan helper":  {"helper", "leave"},
+		"not a code":            {"helper", "join", "https://panel.example.com", "PCJ1-0"},
+		"https://panel.example": {"helper", "join", "panel.example.com", "PCJ1-0000-0000-0000-0000-0000-0000-0000-0000"},
+	} {
+		if err := run(context.Background(), args, &out, &errb); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%v: %v", args, err)
+		}
+	}
+	ctx, stop := context.WithCancel(context.Background())
+	stop()
+	if err := run(ctx, []string{"helper"}, &out, &errb); err != nil || !strings.Contains(errb.String(), "msg=waiting ") {
+		t.Errorf("a machine that has not joined: %v %s", err, errb.String())
+	}
+}
+
 func TestSidecarArguments(t *testing.T) {
 	var out, errb bytes.Buffer
 	if err := run(context.Background(), []string{"sidecar", "copy", "/only-one"}, &out, &errb); err == nil {

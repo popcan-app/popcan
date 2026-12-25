@@ -43,6 +43,9 @@ Usage:
                          run restic on a backup area (inside its container)
   popcan sidecar sftp FILE
                          carry restic's SFTP over SSH (inside the same container)
+  popcan helper          serve the main machine of a Popcan elsewhere
+  popcan helper join ADDRESS CODE
+                         make this machine one of the Popcan at ADDRESS
   popcan doctor          check the host for what devices need
   popcan setup-link      print a new one-time link to create the owner
   popcan recover-link    print a one-time link to set a new password
@@ -98,6 +101,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return err
 	case "sidecar":
 		return runSidecar(ctx, args[1:], stdout, stderr, log)
+	case "helper":
+		return runHelper(ctx, args[1:], stdout, log)
 	case "server", "doctor", "setup-link", "recover-link":
 	default:
 		_, _ = fmt.Fprint(stderr, usage)

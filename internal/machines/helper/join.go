@@ -32,7 +32,9 @@ var (
 )
 
 type Joining struct {
-	Dir   string
+	// Dir and Wishes are those of Options.
+	Dir, Wishes string
+
 	Open  Open
 	Facts func(ctx context.Context) wire.Facts
 	HTTP  *http.Client
@@ -72,7 +74,7 @@ func Join(ctx context.Context, o Joining, address, code string) (wire.Joined, er
 	if got.Main != hello.Main {
 		return wire.Joined{}, ErrStranger
 	}
-	if err := own.remove(placedFile, ordersFile); err != nil {
+	if err := errors.Join(own.remove(placedFile, ordersFile), files(o.Wishes).remove(wishApps, wishAddresses, wishImage)); err != nil {
 		return wire.Joined{}, err
 	}
 	if err := own.write(bondFile, bond{Key: key.Open(), Joined: got}); err != nil {
