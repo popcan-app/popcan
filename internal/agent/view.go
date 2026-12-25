@@ -18,6 +18,8 @@ const (
 	maxArgsBytes   = 2000
 	maxSummaryText = 160
 	maxOutputBytes = 8 << 10
+
+	codesScope = "codes.read"
 )
 
 type ChatToolCall struct {
@@ -246,18 +248,47 @@ func (s *Service) written(ctx context.Context, id string, from int64) ([]db.Agen
 // start of that, and the arguments may repeat what another call returned, such as a code that is typed.
 func (s *Service) HideOutputs(v *ChatView, can func(scope string) bool) {
 	for _, it := range v.Items {
-		if it.Tool == nil || s.outputShown(it.Tool.Name, can) {
+		t := it.Tool
+		if t == nil {
 			continue
 		}
-		it.Tool.Summary, it.Tool.Args = "", nil
-		it.Tool.Output, it.Tool.Cut, it.Tool.Images, it.Tool.Card = "", false, 0, nil
+		if !s.outputShown(t.Name, t.Args, can) {
+			t.Summary, t.Args = "", nil
+			t.Output, t.Cut, t.Images, t.Card = "", false, 0, nil
+		} else if !can(codesScope) && s.runsFunction(t.Name) {
+			t.Args = nil
+		}
 	}
 }
 
-// outputShown is whether somebody may see what a tool returned: with the tool's scope, or everything for a tool that is gone.
-func (s *Service) outputShown(tool string, can func(scope string) bool) bool {
+// outputShown is whether somebody may see what a call returned: with the tool's scope, or everything for a tool that is
+// gone. A call that types takes the right to codes too, since its text may be one.
+func (s *Service) outputShown(tool string, args json.RawMessage, can func(scope string) bool) bool {
 	t, ok := s.d.Box.Find(tool)
-	return ok && can(t.Scope) || !ok && can("*")
+	if !ok {
+		return can("*")
+	}
+	return can(t.Scope) && (!types(tool, args) || can(codesScope))
+}
+
+func types(tool string, args json.RawMessage) bool {
+	if tool != "device_act" {
+		return tool == "device_text"
+	}
+	var in struct {
+		Action struct {
+			Text string `json:"text"`
+		} `json:"action"`
+	}
+	return json.Unmarshal(args, &in) != nil || in.Action.Text != ""
+}
+
+func (s *Service) runsFunction(tool string) bool {
+	if tool == "skills_call" || tool == "functions_call" || tool == "skills_dryrun" {
+		return true
+	}
+	t, ok := s.d.Box.Find(tool)
+	return ok && t.Function != ""
 }
 
 func (s *Service) Contribute(ctx context.Context, st *shell.Status) {

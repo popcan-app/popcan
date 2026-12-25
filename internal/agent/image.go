@@ -22,7 +22,7 @@ func (s *Service) Image(ctx context.Context, can func(scope string) bool, chat, 
 	if err != nil {
 		return nil, "", err
 	}
-	if !s.outputShown(use.Name, can) {
+	if !s.outputShown(use.Name, use.Input, can) {
 		return nil, "", ErrNotFound
 	}
 	for _, b := range result.Content {
