@@ -110,6 +110,12 @@ with its library declarations, a separate program Popcan runs to type check
 skills. Its licence and third-party notices are in the image under
 /usr/share/doc/popcan/licenses/typescript.
 
+The image also ships the types of React from DefinitelyTyped (@types/react and
+@types/react-dom, MIT, Copyright Microsoft Corporation) and csstype (MIT,
+Copyright Fredrik Nicol) in /usr/local/lib/popcan/types, which that compiler
+reads to type check pages for visitors. Their licences are in the image under
+/usr/share/doc/popcan/licenses/types.
+
 The image also ships OpenVPN (https://openvpn.net, GPL-2.0 with the OpenSSL
 linking exception) as /usr/local/sbin/openvpn, a separate program Popcan runs
 for OpenVPN exits and never links. It is linked statically with LZO

@@ -24,7 +24,12 @@ RUN cpu=$(if [ "$TARGETARCH" = amd64 ]; then echo x64; else echo "$TARGETARCH"; 
  && test -x "$pkg/lib/tsc" \
  && mkdir -p /out/typescript /out/licenses \
  && cp -R "$pkg/lib/." /out/typescript/ \
- && cp "$pkg/LICENSE" "$pkg/NOTICE.txt" /out/licenses/
+ && cp "$pkg/LICENSE" "$pkg/NOTICE.txt" /out/licenses/ \
+ && mkdir -p /out/types/node_modules/@types /out/types-licenses \
+ && for name in @types/react @types/react-dom csstype; do \
+      cp -R "node_modules/$name" "/out/types/node_modules/$name" \
+      && install -D -m 0644 "node_modules/$name/LICENSE" "/out/types-licenses/$name/LICENSE" || exit 1; \
+    done
 
 FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS go
 ARG TARGETOS TARGETARCH
@@ -99,6 +104,8 @@ LABEL org.opencontainers.image.source=https://github.com/popcan-app/popcan \
 COPY --from=go /out/popcan /usr/local/bin/popcan
 COPY --from=typescript /out/typescript /usr/local/lib/popcan/typescript
 COPY --from=typescript /out/licenses /usr/share/doc/popcan/licenses/typescript
+COPY --from=typescript /out/types /usr/local/lib/popcan/types
+COPY --from=typescript /out/types-licenses /usr/share/doc/popcan/licenses/types
 COPY --from=go /out/licenses/go /usr/share/doc/popcan/licenses/go
 COPY --from=openvpn /out/openvpn /usr/local/sbin/openvpn
 COPY --from=openvpn /out/licenses /usr/share/doc/popcan/licenses/openvpn

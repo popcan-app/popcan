@@ -27,6 +27,24 @@ const (
 	maxTypeOutput = 256 << 10
 )
 
+const pageConfig = `{
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "target": "es2022",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "lib": ["es2022", "dom", "dom.iterable"],
+    "types": [],
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "jsx": "react-jsx",
+    "pretty": false
+  },
+  "include": ["index.tsx", ".popcan/*.d.ts"]
+}
+`
+
 const tsconfig = `{
   "compilerOptions": {
     "strict": true,
@@ -55,11 +73,36 @@ var typeLine = regexp.MustCompile(`^(.{1,200})\((\d{1,7}),(\d{1,7})\): (error|wa
 type Checker struct {
 	Bin   string
 	Decls string
+	// React is the node_modules folder with React's types, for CheckPage.
+	React string
 }
 
 func (t Checker) Available() bool { return t.Bin != "" }
 
 func (t Checker) Check(ctx context.Context, files scripthost.Files) ([]scripthost.Problem, error) {
+	all := map[string]string{"tsconfig.json": tsconfig, ".popcan/popcan.d.ts": t.Decls, ".popcan/npm.d.ts": packageDecls(files)}
+	for name, src := range files {
+		ext := filepath.Ext(name)
+		if ext != ".ts" && ext != ".tsx" && ext != ".json" || !scripthost.Lintable(name, src) {
+			continue
+		}
+		all[name] = src
+	}
+	return t.run(ctx, all, "")
+}
+
+// CheckPage checks a page for visitors, one file index.tsx, with React's own types and decls, those of popcan/public.
+func (t Checker) CheckPage(ctx context.Context, source, decls string) ([]scripthost.Problem, error) {
+	if t.React == "" {
+		return nil, fmt.Errorf("%w with the types of React", ErrUnavailable)
+	}
+	if !scripthost.Lintable("index.tsx", source) {
+		return nil, scripthost.ErrTooLarge
+	}
+	return t.run(ctx, map[string]string{"tsconfig.json": pageConfig, ".popcan/popcan.d.ts": t.Decls, ".popcan/public.d.ts": decls, "index.tsx": source}, t.React)
+}
+
+func (t Checker) run(ctx context.Context, files map[string]string, modules string) ([]scripthost.Problem, error) {
 	if t.Bin == "" {
 		return nil, ErrUnavailable
 	}
@@ -68,28 +111,14 @@ func (t Checker) Check(ctx context.Context, files scripthost.Files) ([]scripthos
 		return nil, ErrUnavailable
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
-	write := func(name, content string) error {
+	if modules != "" {
+		if err := os.Symlink(modules, filepath.Join(dir, "node_modules")); err != nil {
+			return nil, ErrUnavailable
+		}
+	}
+	for name, content := range files {
 		p := filepath.Join(dir, filepath.FromSlash(name))
-		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
-			return err
-		}
-		return os.WriteFile(p, []byte(content), 0o600)
-	}
-	if err := write("tsconfig.json", tsconfig); err != nil {
-		return nil, ErrUnavailable
-	}
-	if err := write(".popcan/popcan.d.ts", t.Decls); err != nil {
-		return nil, ErrUnavailable
-	}
-	if err := write(".popcan/npm.d.ts", packageDecls(files)); err != nil {
-		return nil, ErrUnavailable
-	}
-	for name, src := range files {
-		ext := filepath.Ext(name)
-		if ext != ".ts" && ext != ".tsx" && ext != ".json" || !scripthost.Lintable(name, src) {
-			continue
-		}
-		if err := write(name, src); err != nil {
+		if os.MkdirAll(filepath.Dir(p), 0o700) != nil || os.WriteFile(p, []byte(content), 0o600) != nil {
 			return nil, ErrUnavailable
 		}
 	}
@@ -167,6 +196,27 @@ func Find(exe, dir string) string {
 	}
 	for _, c := range cands {
 		if st, err := os.Stat(c); err == nil && st.Mode().IsRegular() && st.Mode()&0o111 != 0 {
+			return c
+		}
+	}
+	return ""
+}
+
+// FindReact returns the node_modules folder with React's types beside the compiler of the binary, or, for development,
+// the one at dir or above it.
+func FindReact(exe, dir string) string {
+	var cands []string
+	if exe != "" {
+		cands = append(cands, filepath.Join(filepath.Dir(exe), "..", "lib", "popcan", "types", "node_modules"))
+	}
+	for d := dir; d != ""; d = filepath.Dir(d) {
+		cands = append(cands, filepath.Join(d, "node_modules"))
+		if filepath.Dir(d) == d {
+			break
+		}
+	}
+	for _, c := range cands {
+		if st, err := os.Stat(filepath.Join(c, "@types", "react", "index.d.ts")); err == nil && st.Mode().IsRegular() {
 			return c
 		}
 	}

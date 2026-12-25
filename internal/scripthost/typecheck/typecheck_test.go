@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/popcan-app/popcan/internal/scripthost"
@@ -92,4 +93,26 @@ func FuzzParseTypeErrors(f *testing.F) {
 			}
 		}
 	})
+}
+
+func TestAPageWithoutTheTypesOfReactIsNotChecked(t *testing.T) {
+	t.Parallel()
+	exe := filepath.Join(t.TempDir(), "bin", "popcan")
+	if dir := FindReact(exe, ""); dir != "" {
+		t.Fatalf("found %s", dir)
+	}
+	if _, err := (Checker{Bin: exe}).CheckPage(t.Context(), "", ""); !errors.Is(err, ErrUnavailable) {
+		t.Fatal(err)
+	}
+	want := filepath.Join(filepath.Dir(exe), "..", "lib", "popcan", "types", "node_modules")
+	types := filepath.Join(want, "@types", "react")
+	if err := os.MkdirAll(types, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(types, "index.d.ts"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if dir := FindReact(exe, ""); dir != want {
+		t.Fatalf("found %q", dir)
+	}
 }
