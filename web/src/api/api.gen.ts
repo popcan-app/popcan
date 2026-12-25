@@ -5269,6 +5269,15 @@ export type StashEntry = {
   version: number
 }
 
+export type StashExport = {
+  csv: string
+  exported: number
+  /** Logins that could not be opened, or whose reference leads nowhere */
+  failed: number
+  /** How many passkeys stayed behind: they cannot leave */
+  passkeys: number
+}
+
 export type StashField = {
   label: string
   secret: boolean
@@ -8687,6 +8696,11 @@ export function stashDeleted(options?: RequestOptions): Promise<DeletedOutBody> 
 /** Copy an entry with its sealed values (owner session only) */
 export function stashDuplicate(params: { id: string }, options?: RequestOptions): Promise<StashEntry> {
   return request<StashEntry>("POST", `/api/v1/stash/${encodeURIComponent(String(params.id))}/duplicate`, undefined, undefined, options)
+}
+
+/** All logins with their passwords as CSV; passkeys cannot leave (owner session signed in recently) */
+export function stashExport(options?: RequestOptions): Promise<StashExport> {
+  return request<StashExport>("POST", `/api/v1/stash/export`, undefined, undefined, options)
 }
 
 /** Get an entry without its value */

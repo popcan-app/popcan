@@ -51,9 +51,11 @@ A value may be a reference instead: `env:NAME` (an environment variable of the s
 
 `stash-duplicate` copies an entry with its sealed values, bindings, access and note into a new id and slug (`<slug>-2`, …), named "<name> copy", with a "Duplicated" history entry. Only the owner's session may duplicate, so an API token cannot copy a private entry and then loosen the copy's access.
 
-## Import
+## Import and export
 
 `stash-import` takes a CSV export (see `csvimport`): each row becomes one login bound to its site, with its one-time codes when the export has a TOTP seed, open as `ask`. One transaction; slugs are made unique with `-2`, `-3`, …
+
+`stash-export` writes all logins with their passwords as a CSV that `stash-import` and other password managers read. It needs the owner's own session, signed in recently, and is noted in the history of each login. Passkeys cannot leave; the answer counts them. Deleted entries, cards, keys and Popcan's own entries are not in it.
 
 Limits: 10 000 entries, 16 KiB per value, 32 fields, 32 site and app bindings (`"com.pkg"` or `"com.pkg@<user>"`). Lists are sorted by name (case-insensitive), then id, with keyset cursors.
 

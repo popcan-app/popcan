@@ -19694,6 +19694,35 @@
         ],
         "type": "object"
       },
+      "StashExport": {
+        "additionalProperties": false,
+        "properties": {
+          "csv": {
+            "type": "string"
+          },
+          "exported": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "failed": {
+            "description": "Logins that could not be opened, or whose reference leads nowhere",
+            "format": "int64",
+            "type": "integer"
+          },
+          "passkeys": {
+            "description": "How many passkeys stayed behind: they cannot leave",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "csv",
+          "exported",
+          "passkeys",
+          "failed"
+        ],
+        "type": "object"
+      },
       "StashField": {
         "additionalProperties": false,
         "properties": {
@@ -47203,6 +47232,47 @@
           }
         ],
         "summary": "Fill a slot with a saved entry or empty it (owner session only)",
+        "tags": [
+          "Stash"
+        ]
+      }
+    },
+    "/api/v1/stash/export": {
+      "post": {
+        "operationId": "stash-export",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StashExport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stash.write"
+            ]
+          }
+        ],
+        "summary": "All logins with their passwords as CSV; passkeys cannot leave (owner session signed in recently)",
         "tags": [
           "Stash"
         ]

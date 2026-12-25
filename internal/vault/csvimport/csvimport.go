@@ -20,6 +20,10 @@ const (
 	MaxRows   = 5000
 	MaxField  = 4096
 	maxFields = 64
+	maxURL    = 4000
+
+	// AppScheme is how password managers write an Android app into the url column.
+	AppScheme = "androidapp://"
 )
 
 type Login struct {
@@ -27,6 +31,7 @@ type Login struct {
 	URL      string
 	Username string
 	Password string
+	Email    string
 	Note     string
 	TOTP     string
 }
@@ -42,7 +47,8 @@ var aliases = map[string]string{
 	"username": "username", "login_username": "username", "user": "username", "email": "username", "login": "username",
 	"password": "password", "login_password": "password", "pass": "password",
 	"note": "note", "notes": "note", "extra": "note", "comment": "note",
-	"totp": "totp", "login_totp": "totp", "otpauth": "totp", "otp": "totp", "one-time password": "totp",
+	"email address": "email",
+	"totp":          "totp", "login_totp": "totp", "otpauth": "totp", "otp": "totp", "one-time password": "totp",
 }
 
 func Parse(data []byte) (Result, error) {
@@ -105,18 +111,19 @@ func Parse(data []byte) (Result, error) {
 		}
 		l := Login{
 			Name:     textcap.Line(get(rec, "name"), 200),
-			URL:      textcap.Line(get(rec, "url"), 500),
+			URL:      textcap.Line(get(rec, "url"), maxURL),
 			Username: textcap.Line(get(rec, "username"), 300),
 			Password: strings.TrimRight(get(rec, "password"), "\r\n"),
+			Email:    textcap.Line(get(rec, "email"), 300),
 			Note:     textcap.Clean(get(rec, "note"), 2000),
 			TOTP:     textcap.Line(get(rec, "totp"), 500),
 		}
-		if l.Password == "" || strings.ContainsRune(l.Password, 0) {
+		if l.Password == "" && l.TOTP == "" || strings.ContainsRune(l.Password, 0) {
 			res.Skipped++
 			continue
 		}
 		if l.Name == "" {
-			l.Name = hostOf(l.URL)
+			l.Name = firstOf(Places(l.URL))
 		}
 		if l.Name == "" {
 			l.Name = l.Username
@@ -145,3 +152,25 @@ func hostOf(u string) string {
 }
 
 func Host(u string) string { return hostOf(u) }
+
+// Places are the sites and apps of a url column, which may hold several, comma-separated.
+func Places(urls string) (sites, apps []string) {
+	for u := range strings.SplitSeq(urls, ",") {
+		u = strings.TrimSpace(u)
+		if app, ok := strings.CutPrefix(u, AppScheme); ok {
+			apps = append(apps, strings.TrimSuffix(app, "/"))
+		} else if h := hostOf(u); h != "" {
+			sites = append(sites, h)
+		}
+	}
+	return sites, apps
+}
+
+func firstOf(sites, apps []string) string {
+	for _, l := range [][]string{sites, apps} {
+		if len(l) > 0 {
+			return l[0]
+		}
+	}
+	return ""
+}

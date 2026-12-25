@@ -56,7 +56,7 @@ func TestJoinAndTakeOut(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !got.Password || !got.Code || got.Passkeys != 1 || got.Email != "ada@example.com" || got.Username != "ada" || got.Note != "mine\ncodes" || got.Access != AccessAsk ||
-		!slices.Equal(got.Sites, []string{"shop.example", "login.shop.example"}) || len(got.Apps) != 1 || len(got.Parts) != 1 || got.Parts[0].ID != part.ID {
+		!slices.Equal(got.Sites, []string{"login.shop.example", "shop.example"}) || len(got.Apps) != 1 || len(got.Parts) != 1 || got.Parts[0].ID != part.ID {
 		t.Fatalf("%+v", got)
 	}
 	if slots, _ := s.Slots(ctx); slots[0].Entry == nil || slots[0].Entry.ID != base.ID {

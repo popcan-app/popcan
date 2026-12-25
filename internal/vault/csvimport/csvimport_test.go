@@ -71,7 +71,7 @@ func FuzzParse(f *testing.F) {
 			t.Fatal("row cap")
 		}
 		for _, l := range r.Logins {
-			if l.Password == "" || l.Name == "" || len(l.Password) > MaxField {
+			if l.Password == "" && l.TOTP == "" || l.Name == "" || len(l.Password) > MaxField {
 				t.Fatalf("bad login")
 			}
 		}

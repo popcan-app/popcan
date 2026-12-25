@@ -163,6 +163,8 @@ func (s *Service) join(ctx context.Context, q *db.Queries, into, from string, ke
 	if len(sites) > maxBindings || len(apps) > maxBindings {
 		return ErrFull
 	}
+	slices.Sort(sites)
+	slices.Sort(apps)
 	r.Sites, r.Apps = jsonOf(sites), jsonOf(apps)
 	r.Access = stricter(r.Access, p.Access)
 	if p.NoClients == 1 {

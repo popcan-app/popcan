@@ -1027,13 +1027,18 @@ func (s *Service) Import(ctx context.Context, data []byte, by StashActor) (Stash
 	out := StashImportResult{Skipped: res.Skipped}
 	err = s.st.Tx(ctx, func(q *db.Queries) error {
 		for _, l := range res.Logins {
-			pw := l.Password
-			in := StashInput{Kind: KindLogin, Name: l.Name, Username: l.Username, Value: &pw, Note: l.Note, Access: AccessAsk, Literal: true}
-			if h := csvimport.Host(l.URL); h != "" {
-				in.Sites = []string{h}
+			in := StashInput{Kind: KindLogin, Name: l.Name, Username: l.Username, Email: l.Email, Note: l.Note, Access: AccessAsk, Literal: true}
+			if l.Password != "" {
+				in.Value = &l.Password
 			}
+			in.Sites, in.Apps = csvimport.Places(l.URL)
+			in.Apps = slices.DeleteFunc(in.Apps, func(a string) bool { _, _, ok := deviceapi.ParseAppTarget(a); return !ok })
 			if _, err := totp.ParseSecret(l.TOTP); err == nil && l.TOTP != "" {
 				in.Seed = &l.TOTP
+			}
+			if in.Value == nil && in.Seed == nil {
+				out.Skipped++
+				continue
 			}
 			if _, err := s.create(ctx, q, in, by); err != nil {
 				if errors.Is(err, ErrFull) {

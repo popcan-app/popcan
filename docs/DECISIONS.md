@@ -3152,6 +3152,7 @@ Decided by the agent on the maintainer's approved plan; the maintainer may revis
 - **Popcan joins by itself only a login without a password** with the one login it can belong to: the same user name, the same host for a code or a parent site for a passkey, the same `access`, and neither made by a client. It happens once per database, after a backup; without the backup nothing is joined. Everything else is a suggestion.
 - **A new passkey asks where to save it** in the same question that asks whether it may be made. The only login of the same user name and site comes first, otherwise "New login" does. The words of the choices are in English, as in the rest of that question.
 - **Deleted entries stay for 30 days**, unreadable for everyone and out of their slots. A passkey taken off a login goes there as a login of its own. Clients cannot see or empty that list.
+- **Logins leave and come back as CSV**, with all sites and apps in the url column. The file is not protected in any way, so only a session signed in recently gets it. Passkeys stay: there is no settled way to hand them over.
 
 ## 304. Small safety rules for calls, the tunnel, backups, sessions and visitors' text (2026-12-25, amends 262, 294, 295 and 296)
 

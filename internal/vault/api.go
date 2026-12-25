@@ -192,6 +192,17 @@ func Register(s *api.Server, svc *Service, signIns api.SignIns, window func(cont
 			return &struct{}{}, apiErr(svc.LinkSlot(ctx, in.Key, in.Body.Profile, in.Body.Entry))
 		})
 	registerTidy(s, svc)
+	api.Register(s, op("stash-export", http.MethodPost, "/api/v1/stash/export", "All logins with their passwords as CSV; passkeys cannot leave (owner session signed in recently)", "stash.write"),
+		func(ctx context.Context, _ *struct{}) (*struct{ Body StashExport }, error) {
+			if err := recent(ctx); err != nil {
+				return nil, err
+			}
+			x, err := svc.Export(ctx, actorOf(ctx))
+			if err != nil {
+				return nil, apiErr(err)
+			}
+			return &struct{ Body StashExport }{Body: x}, nil
+		})
 	importOp := op("stash-import", http.MethodPost, "/api/v1/stash/import", "Import logins from a CSV export (owner session only)", "stash.write")
 	importOp.MaxBodyBytes = 3 << 20
 	api.Register(s, importOp,
