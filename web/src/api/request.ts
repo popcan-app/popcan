@@ -43,11 +43,11 @@ export interface RequestOptions {
 type Query = Record<string, string | number | boolean | readonly string[] | null | undefined>
 
 /** Presses that may follow each other quickly and each count: input on the phone and buttons of widgets and pages. */
-const EACH_COUNTS = /^\/api\/v1\/device\/(displays\/|text|ui\/)|\/tap$/
+const EACH_COUNTS = /^\/api\/v1\/device\/(displays\/|notifications\/|text|ui\/)|\/tap$/
 
 const TWICE_MS = 500
 
-let last: { key: string; at: number; done: boolean; answer: Promise<unknown> } | undefined
+let last: { key: string; answer: Promise<unknown> } | undefined
 
 /** A form sent twice or a button clicked twice makes one request: the same POST again, with no other change between them, gets the answer of the first. */
 export function request<T>(
@@ -64,18 +64,15 @@ export function request<T>(
     return ask()
   }
   const key = JSON.stringify([path, query, body])
-  if (last?.key === key && (!last.done || Date.now() - last.at < TWICE_MS)) return last.answer as Promise<T>
+  if (last?.key === key) return last.answer as Promise<T>
+  const at = Date.now()
   const answer = ask()
-  const mine = { key, at: Date.now(), done: false, answer }
+  const mine = { key, answer }
   last = mine
-  answer.then(
-    () => {
-      mine.done = true
-    },
-    () => {
-      if (last === mine) last = undefined
-    },
-  )
+  const forget = () => {
+    if (last === mine) last = undefined
+  }
+  answer.then(() => setTimeout(forget, at + TWICE_MS - Date.now()), forget)
   return answer
 }
 

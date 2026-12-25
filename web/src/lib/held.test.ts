@@ -25,3 +25,19 @@ test("typed text outlives the page that shows it, and closing the tab asks while
   expect(asks.size).toBe(0)
   expect(heard).toBe(1)
 })
+
+test("a store with nothing unsaved leaves the question of another alone", () => {
+  const asks = new Set<unknown>()
+  globalThis.window = {
+    addEventListener: (_: string, l: unknown) => asks.add(l),
+    removeEventListener: (_: string, l: unknown) => asks.delete(l),
+  } as unknown as typeof window
+  const files = held("", (now) => now !== "")
+  const skills = held("", (now) => now !== "")
+  files.change(() => "typed")
+  skills.change(() => "typed")
+  skills.change(() => "")
+  expect(asks.size).toBe(1)
+  files.change(() => "")
+  expect(asks.size).toBe(0)
+})
