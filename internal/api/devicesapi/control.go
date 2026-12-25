@@ -48,22 +48,33 @@ type Touched struct {
 func touchOp(id, path, summary string) huma.Operation {
 	o := op(id, http.MethodPost, path, summary, scopeWrite)
 	o.Responses = map[string]*huma.Response{
-		"202":     {Description: "Sent without `wait`, and not known yet whether anything takes it: it may still be refused, which is not reported"},
+		"202":     {Description: "Sent, and not known whether it has an effect, as always without `wait`: an app that opens or closes at that moment may lose it, which is not reported"},
+		"204":     {Description: "It landed: only with `wait`"},
 		"default": {Description: "Error", Content: map[string]*huma.MediaType{"application/problem+json": {Schema: &huma.Schema{Ref: "#/components/schemas/ErrorModel"}}}},
 	}
 	return o
 }
 
-func (h *Handler) touched(ctx context.Context, display int, f func(context.Context, *deviceapi.Client) (bool, error)) (*Touched, error) {
+func (h *Handler) touched(ctx context.Context, display int, wait bool, f func(context.Context, *deviceapi.Client) (bool, error)) (*Touched, error) {
 	h.use(display)
-	out := &Touched{Status: http.StatusNoContent}
+	out := &Touched{Status: http.StatusAccepted}
 	return out, h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
 		pending, err := f(ctx, c)
-		if pending {
-			out.Status = http.StatusAccepted
+		if wait && !pending {
+			out.Status = http.StatusNoContent
+		}
+		if deviceapi.Code(err) == "rejected" {
+			return huma.Error409Conflict(refused(wait))
 		}
 		return err
 	})
+}
+
+func refused(wait bool) string {
+	if wait {
+		return "nothing on the display took it; look at the screen before trying again"
+	}
+	return "nothing on the display took it; send it with \"wait\": true, which waits for an app that is still opening and answers once it landed"
 }
 
 // use says that somebody works on a display by hand, before the phone is told.
@@ -221,7 +232,7 @@ func (h *Handler) registerControl(s *api.Server) {
 			}
 		},
 		) (*Touched, error) {
-			return h.touched(ctx, in.Display, func(ctx context.Context, c *deviceapi.Client) (bool, error) {
+			return h.touched(ctx, in.Display, in.Body.Wait, func(ctx context.Context, c *deviceapi.Client) (bool, error) {
 				return c.SendTap(ctx, in.Display, in.Body.X, in.Body.Y, in.Body.Wait)
 			})
 		})
@@ -239,11 +250,11 @@ func (h *Handler) registerControl(s *api.Server) {
 		},
 		) (*Touched, error) {
 			b := in.Body
-			return h.touched(ctx, in.Display, func(ctx context.Context, c *deviceapi.Client) (bool, error) {
+			return h.touched(ctx, in.Display, b.Wait, func(ctx context.Context, c *deviceapi.Client) (bool, error) {
 				return c.SendSwipe(ctx, deviceapi.Swipe{Display: in.Display, X1: b.X1, Y1: b.Y1, X2: b.X2, Y2: b.Y2, MS: b.MS, Wait: b.Wait})
 			})
 		})
-	api.Register(s, op("devices-input-key", http.MethodPost, "/api/v1/device/displays/{display}/key", "Press a key", scopeWrite),
+	api.Register(s, touchOp("devices-input-key", "/api/v1/device/displays/{display}/key", "Press a key"),
 		func(ctx context.Context, in *struct {
 			DisplayPath
 			Body struct {
@@ -252,10 +263,9 @@ func (h *Handler) registerControl(s *api.Server) {
 				Wait bool `json:"wait,omitempty"`
 			}
 		},
-		) (*Empty, error) {
-			h.use(in.Display)
-			return &Empty{}, h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
-				return c.Key(ctx, in.Display, in.Body.Code, in.Body.Meta, in.Body.Wait)
+		) (*Touched, error) {
+			return h.touched(ctx, in.Display, in.Body.Wait, func(ctx context.Context, c *deviceapi.Client) (bool, error) {
+				return false, c.Key(ctx, in.Display, in.Body.Code, in.Body.Meta, in.Body.Wait)
 			})
 		})
 	api.Register(s, op("devices-input-text", http.MethodPost, "/api/v1/device/text", "Type text into the focused field", scopeWrite),

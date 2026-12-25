@@ -36269,8 +36269,11 @@
           "required": true
         },
         "responses": {
+          "202": {
+            "description": "Sent, and not known whether it has an effect, as always without `wait`: an app that opens or closes at that moment may lose it, which is not reported"
+          },
           "204": {
-            "description": "No Content"
+            "description": "It landed: only with `wait`"
           },
           "default": {
             "content": {
@@ -36480,10 +36483,10 @@
         },
         "responses": {
           "202": {
-            "description": "Sent without `wait`, and not known yet whether anything takes it: it may still be refused, which is not reported"
+            "description": "Sent, and not known whether it has an effect, as always without `wait`: an app that opens or closes at that moment may lose it, which is not reported"
           },
           "204": {
-            "description": "No Content"
+            "description": "It landed: only with `wait`"
           },
           "default": {
             "content": {
@@ -36540,10 +36543,10 @@
         },
         "responses": {
           "202": {
-            "description": "Sent without `wait`, and not known yet whether anything takes it: it may still be refused, which is not reported"
+            "description": "Sent, and not known whether it has an effect, as always without `wait`: an app that opens or closes at that moment may lose it, which is not reported"
           },
           "204": {
-            "description": "No Content"
+            "description": "It landed: only with `wait`"
           },
           "default": {
             "content": {

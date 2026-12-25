@@ -191,9 +191,9 @@ func TestControl(t *testing.T) {
 	if _, err := jpeg.Decode(bytes.NewReader(jpg)); err != nil {
 		t.Fatal(err)
 	}
-	e.json(http.MethodPost, base+"/displays/"+d+"/tap", `{"x":10,"y":20}`, http.StatusNoContent, nil)
-	e.json(http.MethodPost, base+"/displays/"+d+"/swipe", `{"x1":10,"y1":20,"x2":10,"y2":800,"ms":200}`, http.StatusNoContent, nil)
-	e.json(http.MethodPost, base+"/displays/"+d+"/key", `{"code":4}`, http.StatusNoContent, nil)
+	e.json(http.MethodPost, base+"/displays/"+d+"/tap", `{"x":10,"y":20}`, http.StatusAccepted, nil)
+	e.json(http.MethodPost, base+"/displays/"+d+"/swipe", `{"x1":10,"y1":20,"x2":10,"y2":800,"ms":200}`, http.StatusAccepted, nil)
+	e.json(http.MethodPost, base+"/displays/"+d+"/key", `{"code":4}`, http.StatusAccepted, nil)
 	e.json(http.MethodPost, base+"/text", `{"text":"hello"}`, http.StatusNoContent, nil)
 	var tree deviceapi.Tree
 	e.json(http.MethodGet, base+"/ui?compact=true", "", http.StatusOK, &tree)
