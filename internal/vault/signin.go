@@ -19,6 +19,7 @@ type BoundLogin struct {
 	Name        string
 	Slug        string
 	Username    string
+	Email       string
 	HasPassword bool
 	HasCode     bool
 	Fields      []string
@@ -105,7 +106,7 @@ func (s *Service) boundOf(r db.StashEntry) (BoundLogin, error) {
 		return BoundLogin{}, err
 	}
 	b := BoundLogin{
-		ID: r.ID, Kind: Kind(r.Kind), Name: r.Name, Slug: r.Slug, Username: cmp.Or(r.Username, r.Email), HasPassword: sec.hasValue(r.Ref), HasCode: sec.hasSeed(),
+		ID: r.ID, Kind: Kind(r.Kind), Name: r.Name, Slug: r.Slug, Username: cmp.Or(r.Username, r.Email), Email: r.Email, HasPassword: sec.hasValue(r.Ref), HasCode: sec.hasSeed(),
 		Access: Access(r.Access), NoClients: r.NoClients == 1, apps: listOf(r.Apps),
 	}
 	if b.Kind == KindCard {

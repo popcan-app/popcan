@@ -45,6 +45,8 @@ type phone struct {
 	typed  []string
 	places []Place
 	refuse bool
+
+	address string
 }
 
 func (p *phone) App(context.Context, string) (string, []string, error) {
@@ -52,7 +54,7 @@ func (p *phone) App(context.Context, string) (string, []string, error) {
 }
 
 func (p *phone) Type(_ context.Context, t Typing) (bool, error) {
-	p.places = append(p.places, t.Place)
+	p.places, p.address = append(p.places, t.Place), t.Address
 	v, err := t.Value()
 	if err != nil {
 		return false, err

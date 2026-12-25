@@ -221,6 +221,8 @@ type Typing struct {
 	Kind    string
 	// Element names the field; nil is the focused one.
 	Element *Element
+	// Address is the mail address of the saved login when its user name is none: codes for the account come there.
+	Address string
 	// Value opens the secret. It is called once, after every check passed.
 	Value func() (string, error)
 }
@@ -1350,10 +1352,14 @@ func (s *Service) Fill(ctx context.Context, c Caller, reference, field string, e
 	if s.level(ctx, c) == agentpolicy.Refuse {
 		return false, Refuse("the owner does not let agents sign in")
 	}
-	if src.Entry != "" && !slices.Contains(t.Asked, field) {
+	address := ""
+	if src.Entry != "" {
 		b, err := s.d.Stash.BoundEntry(ctx, src.Entry)
-		if err != nil || !silent(b, c.Reader) || !b.For(t.App) {
+		if err != nil || !b.For(t.App) || !slices.Contains(t.Asked, field) && !silent(b, c.Reader) {
 			return false, ErrReference
+		}
+		if (field == KindLogin || field == KindPassword) && !strings.Contains(b.Username, "@") {
+			address = b.Email
 		}
 	}
 	p := s.phone()
@@ -1362,7 +1368,7 @@ func (s *Service) Fill(ctx context.Context, c Caller, reference, field string, e
 	}
 	var taken *heldCode
 	moved, err := p.Type(ctx, Typing{
-		Display: display, Place: Place{App: t.App, Site: t.Site, Signers: t.signers}, Kind: fieldOf(field).Kind, Element: el,
+		Display: display, Place: Place{App: t.App, Site: t.Site, Signers: t.signers}, Kind: fieldOf(field).Kind, Element: el, Address: address,
 		Value: func() (string, error) {
 			if src.Entry == "" {
 				h, ok := s.take(t.ID, field)

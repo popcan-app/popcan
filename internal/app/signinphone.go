@@ -129,6 +129,9 @@ func (p signInPhone) Type(ctx context.Context, t signin.Typing) (moved bool, err
 	if login != "" {
 		_ = p.dev.noteTyped(ctx, login, nil)
 	}
+	if t.Address != "" {
+		_ = p.dev.noteTyped(ctx, t.Address, nil)
+	}
 	return moved, nil
 }
 
