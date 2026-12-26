@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -18,6 +19,7 @@ import (
 	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/runtest"
 	"github.com/popcan-app/popcan/internal/serverapps/serverappstest"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
 )
 
 // talkingApp writes what a hostile page would like an agent to read.
@@ -136,6 +138,56 @@ func TestAnAgentWritesAnAppTheOwnerAgreesTo(t *testing.T) {
 	log := e.tool("server_app_log", map[string]any{"app": "notes"}, nil)
 	if !strings.Contains(log, "web: started") || strings.Count(log, "</from-app>") != 1 || !strings.HasSuffix(strings.TrimSpace(log), "</from-app>") {
 		t.Fatal(log)
+	}
+}
+
+// TestAnAgentsAppSharesAFolderWithAnother goes from two drafts of an agent to the owner's yes, a visitor's app and a
+// removal, all through the ports of the server.
+func TestAnAgentsAppSharesAFolderWithAnother(t *testing.T) {
+	t.Parallel()
+	e := newServerAgent(t, serverScopes...)
+	agrees := func(app string, plan serverapps.ServerAppPlan, folder spec.Wish) {
+		t.Helper()
+		if !plan.NeedsMe || !slices.Contains(plan.Wishes, folder) {
+			t.Fatalf("%s: %+v", app, plan)
+		}
+		if out := e.apply(app, plan.Hash); !out.Asks || out.Job != nil {
+			t.Fatalf("%s ran without the owner: %+v", app, out)
+		}
+		if code, body := e.send(e.owner, http.MethodPost, "/api/v1/server-apps/"+app+"/apply", `{"plan":"`+plan.Hash+`","yes":true}`); code != http.StatusOK {
+			t.Fatal(app, code, body)
+		}
+		if is := e.ended(app); is.State != serverapps.Running || is.Job == nil || is.Job.Status != serverapps.JobDone {
+			t.Fatalf("%s: %+v", app, is)
+		}
+	}
+	writes := strings.Replace(notesFile, "    environment", "    volumes: ['/DATA/Notes:/out']\n    environment", 1)
+	reads := "name: reader\nservices: {web: {image: example.org/reader:1, volumes: ['/DATA/Notes:/in:ro']}}\nx-popcan: {version: 1, web: {service: web, port: 80}}\n"
+	agrees("notes", e.draft("notes", writes), spec.Wish{Code: spec.SharedFolder, Service: "web", Subject: "Notes", Write: true})
+	agrees("reader", e.draft("reader", reads), spec.Wish{Code: spec.SharedFolder, Service: "web", Subject: "Notes"})
+
+	more := e.draft("reader", strings.Replace(reads, ":ro", "", 1))
+	if out := e.apply("reader", more.Hash); !more.NeedsMe || !out.Asks || out.Job != nil {
+		t.Fatalf("an agent made a folder writable: %+v, %+v", more, out)
+	}
+
+	if code, body := e.send(e.owner, http.MethodPost, "/api/v1/people", `{"name":"Mara","apps":["reader"]}`); code != http.StatusOK {
+		t.Fatal(code, body)
+	}
+	if code, body := e.send(e.owner, http.MethodDelete, "/api/v1/server-apps/notes?data=true", ""); code != http.StatusOK {
+		t.Fatal(code, body)
+	}
+	for end := time.Now().Add(30 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		if code, _ := e.send(e.owner, http.MethodGet, "/api/v1/server-apps/notes", ""); code == http.StatusNotFound {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatal("the app is still here")
+		}
+	}
+	is := e.ended("reader")
+	if is.State != serverapps.Running || is.Draft == nil || is.Draft.Hash != more.Hash {
+		t.Fatalf("removing one app changed the other: %+v", is)
 	}
 }
 
