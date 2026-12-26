@@ -258,7 +258,9 @@ func (s *Server) middleware(ctx huma.Context, next func(huma.Context)) {
 				_ = huma.WriteErr(s.API, c, code, why)
 				return
 			}
-			if code, why := s.limited(c.Context(), p, op.OperationID, scope, public, r); why != "" {
+			// Limit reads the body, so it gets the request the handler gets: each value put into c made a copy.
+			passed, _ := humago.Unwrap(c)
+			if code, why := s.limited(c.Context(), p, op.OperationID, scope, public, passed); why != "" {
 				_ = huma.WriteErr(s.API, c, code, why)
 				return
 			}
