@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -74,10 +75,15 @@ type box struct {
 	succ  *Successor
 	mover *Mover
 	// said is the last thing that kept an order from this machine.
-	said   error
-	term   int64
+	said error
+	term int64
+	// server is the container that was made last. A power cut brings that one back, whatever root was asked for.
 	server bool
 	ended  bool
+
+	// turns is held while one container ends and the next begins, and lives counts those that run.
+	turns sync.Mutex
+	lives atomic.Int32
 }
 
 var empty = sync.OnceValues(func() ([]byte, error) {
@@ -191,20 +197,19 @@ func (w *world) alone(where string) {
 	}
 }
 
-func (b *box) boot() {
+func (b *box) boot(server bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.ended {
 		return
 	}
 	ctx, stop := context.WithCancel(b.w.ctx)
-	b.ctx, b.stop, b.works, b.server = ctx, stop, &sync.WaitGroup{}, b.wished()
-	server := b.server
+	b.ctx, b.stop, b.works, b.server = ctx, stop, &sync.WaitGroup{}, server
 	b.works.Go(func() { b.run(ctx, server) })
 	b.works.Go(func() {
 		for ctx.Err() == nil {
-			if b.wished() != server {
-				go b.again(ctx, nil)
+			if word := b.wished(); word != server {
+				go b.turn(ctx, word)
 				return
 			}
 			time.Sleep(3 * time.Millisecond)
@@ -212,39 +217,57 @@ func (b *box) boot() {
 	})
 }
 
-// again ends all that runs here. A lost one says what the disk forgot.
-func (b *box) again(ctx context.Context, how *loss) {
+// turn is root, which makes the other container for the word it read, while a newer one may be there already.
+func (b *box) turn(ctx context.Context, server bool) {
+	b.turns.Lock()
+	defer b.turns.Unlock()
 	b.mu.Lock()
-	if b.ctx != ctx || how == nil && ctx.Err() != nil {
-		b.mu.Unlock()
+	old := b.ctx != ctx || ctx.Err() != nil
+	b.mu.Unlock()
+	if old {
 		return
 	}
-	b.stop()
-	b.succ, b.mover = nil, nil
-	works := b.works
-	b.mu.Unlock()
-	works.Wait()
-	if how != nil {
-		r, _ := role.Read(b.machine())
-		b.w.disks.Lock()
-		forget(b.w.t, b.data, *how, r.State == role.Main && b.wished() || r.State == role.Frozen || r.State == role.Given || r.State == role.Helps)
-		b.w.disks.Unlock()
-		b.w.alone("after a power cut")
+	b.off()
+	b.boot(server)
+}
+
+// cut takes the power, also from a container that root is about to make.
+func (b *box) cut(how loss) {
+	b.turns.Lock()
+	defer b.turns.Unlock()
+	if !b.off() {
+		return
 	}
-	b.boot()
+	r, _ := role.Read(b.machine())
+	b.w.disks.Lock()
+	forget(b.w.t, b.data, how, r.State == role.Main && b.wished() || r.State == role.Frozen || r.State == role.Given || r.State == role.Helps)
+	b.w.disks.Unlock()
+	b.w.alone("after a power cut")
+	b.boot(b.server)
+}
+
+// off ends all that runs here, and answers false when the test is over.
+func (b *box) off() bool {
+	b.mu.Lock()
+	if b.stop != nil {
+		b.stop()
+	}
+	b.succ, b.mover = nil, nil
+	works, ended := b.works, b.ended
+	b.mu.Unlock()
+	if works != nil {
+		works.Wait()
+	}
+	return !ended
 }
 
 func (b *box) end() {
 	b.mu.Lock()
 	b.ended = true
-	if b.stop != nil {
-		b.stop()
-	}
-	works := b.works
 	b.mu.Unlock()
-	if works != nil {
-		works.Wait()
-	}
+	b.turns.Lock()
+	defer b.turns.Unlock()
+	b.off()
 }
 
 func (b *box) at() func(string) {
@@ -270,18 +293,13 @@ func (b *box) at() func(string) {
 			for _, x := range b.w.boxes {
 				if x != b {
 					// Who asks this machine something may hold the other one.
-					go func() {
-						x.mu.Lock()
-						base := x.ctx
-						x.mu.Unlock()
-						x.again(base, &p.how)
-					}()
+					go x.cut(p.how)
 				}
 			}
 		}
 		if hit {
 			b.stop()
-			go b.again(ctx, &p.how)
+			go b.cut(p.how)
 			runtime.Goexit()
 		}
 	}
@@ -297,6 +315,10 @@ func part(s role.State) role.State {
 // run is what a container does, as in internal/app.
 func (b *box) run(ctx context.Context, server bool) {
 	t := b.w.t
+	if b.lives.Add(1) > 1 {
+		t.Errorf("%s has two containers at once", b.id)
+	}
+	defer b.lives.Add(-1)
 	for ctx.Err() == nil {
 		must(t, role.Settle(b.machine()))
 		r, err := role.Read(b.machine())
@@ -667,8 +689,13 @@ func (d *door) Close() error {
 func (d *door) Addr() net.Addr { return &net.TCPAddr{} }
 
 func (w *world) start() {
+	// One that runs already may take the power of all.
 	for _, b := range w.boxes {
-		b.boot()
+		b.turns.Lock()
+	}
+	for _, b := range w.boxes {
+		b.boot(b.wished())
+		b.turns.Unlock()
 	}
 	w.t.Cleanup(func() {
 		for _, b := range w.boxes {

@@ -14,6 +14,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/machines"
+	"github.com/popcan-app/popcan/internal/machines/helper"
 	"github.com/popcan-app/popcan/internal/machines/machinetest"
 	"github.com/popcan-app/popcan/internal/machines/role"
 	"github.com/popcan-app/popcan/internal/machines/wire"
@@ -425,5 +426,36 @@ func TestTheCopyStaysWhileTheRoleCannotBeWritten(t *testing.T) {
 	}
 	if _, err := os.Stat(copied); err != nil {
 		t.Error(err)
+	}
+}
+
+func TestAMachineThatLosesItsPowerWhileItsContainerChangesHasOne(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	b := w.boxes["m_shedshedshedshed"]
+	t.Cleanup(b.end)
+	b.boot(false)
+	hold := make(chan struct{})
+	b.mu.Lock()
+	ctx := b.ctx
+	b.works.Go(func() { <-hold })
+	b.mu.Unlock()
+	must(t, errors.Join(role.Change(b.machine(), role.Role{State: role.Waits, Job: "j"}, false, time.Now()), helper.WishRole(b.wishes(), true)))
+	<-ctx.Done()
+	lost := make(chan struct{})
+	go func() {
+		defer close(lost)
+		b.cut(names)
+	}()
+	time.Sleep(20 * time.Millisecond)
+	close(hold)
+	<-lost
+	w.until("the container of a server", func() bool {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		return b.succ != nil && b.succ.Server
+	})
+	if n := b.lives.Load(); n != 1 {
+		t.Errorf("%d containers run", n)
 	}
 }
