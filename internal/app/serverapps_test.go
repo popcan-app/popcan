@@ -45,6 +45,26 @@ x-popcan:
   secrets: {KEY: {make: password}}
 `
 
+func TestWhatTheOwnerReadsAboutAnApp(t *testing.T) {
+	t.Parallel()
+	const trouble, ended = serverapps.NoticeTrouble, serverapps.CodeEnded
+	for name, x := range map[string]struct {
+		n           serverapps.Notice
+		title, body string
+	}{
+		"its last lines":   {serverapps.Notice{Kind: trouble, Title: "Notes", Code: ended, Log: []string{"no config", "bye ” now"}}, "“Notes” needs a look", "The last it wrote:\n“no config”\n“bye ' now”"},
+		"no line":          {serverapps.Notice{Kind: serverapps.NoticeJob, Job: serverapps.Install, Title: "Notes", Code: ended, Log: []string{}}, "“Notes” was not installed", "It wrote nothing before."},
+		"nobody could ask": {serverapps.Notice{Kind: trouble, Title: "Notes", Code: ended}, "“Notes” needs a look", "Its log may say why."},
+		"one waits":        {serverapps.Notice{Kind: trouble, Title: "Notes", Code: serverapps.CodeMemory}, "“Notes” waits for memory", "starts by itself"},
+		"several wait":     {serverapps.Notice{Kind: trouble, Code: serverapps.CodeMemory, Apps: []string{"Notes", "Wiki"}}, "2 server apps wait for memory", "“Notes”, “Wiki”"},
+		"no plan":          {serverapps.Notice{Kind: trouble, Title: "Notes", Code: serverapps.CodeUnreadable}, "“Notes” needs a look", "Send its file again"},
+	} {
+		if title, body := serverAppNotice(x.n); !strings.Contains(title, x.title) || !strings.Contains(body, x.body) {
+			t.Errorf("%s: %q %q", name, title, body)
+		}
+	}
+}
+
 // TestAServerAppFromItsFileToAVisitor goes the whole way through the server's own ports. Only the engine, the registry
 // and the pipe are made up.
 func TestAServerAppFromItsFileToAVisitor(t *testing.T) {

@@ -132,6 +132,9 @@ func (m *machine) State(ctx context.Context) ([]run.AppState, error) {
 			continue
 		}
 		all[i].State, all[i].Why = s.State, m.why
+		if m.why == run.WhyRoom {
+			all[i].Memory = 0
+		}
 		for j := range all[i].Services {
 			s.Service = all[i].Services[j].Service
 			all[i].Services[j] = s
@@ -163,6 +166,8 @@ type rig struct {
 	now  time.Time
 	off  bool
 	told []serverapps.Notice
+	// decided are the apps the owner chose something for.
+	decided []string
 
 	m    *serverapps.Manager
 	stop func()
@@ -228,6 +233,11 @@ func (r *rig) server() {
 			r.mu.Lock()
 			defer r.mu.Unlock()
 			r.told = append(r.told, n)
+		},
+		Decided: func(_ context.Context, app string) {
+			r.mu.Lock()
+			defer r.mu.Unlock()
+			r.decided = append(r.decided, app)
 		},
 		Now: r.clock, Log: store.NopLogger(),
 	})

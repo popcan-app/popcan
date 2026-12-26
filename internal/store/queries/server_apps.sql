@@ -34,7 +34,7 @@ UPDATE server_apps SET machine = ? WHERE id = ?;
 
 -- name: ServerAppPlanPut :exec
 INSERT INTO server_app_plans (app, hash, plan, tree, created_at) VALUES (?, ?, ?, ?, ?)
-ON CONFLICT (app, hash) DO UPDATE SET tree = excluded.tree, created_at = excluded.created_at;
+ON CONFLICT (app, hash) DO UPDATE SET plan = excluded.plan, tree = excluded.tree, created_at = excluded.created_at;
 
 -- name: ServerAppPlanGet :one
 SELECT * FROM server_app_plans WHERE app = ? AND hash = ?;

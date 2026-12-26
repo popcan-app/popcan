@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/serverapps/compose"
+	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
@@ -368,6 +369,7 @@ func (m *Manager) RefuseDraft(ctx context.Context, app string, by By) (ServerApp
 	if err != nil {
 		return ServerAppDetail{}, err
 	}
+	m.o.Decided(ctx, app)
 	m.ring()
 	return m.Get(ctx, app)
 }
@@ -442,9 +444,29 @@ func (m *Manager) taken(ctx context.Context, app, machine string) (int64, error)
 	if err != nil {
 		return 0, err
 	}
+	asked, stop := context.WithTimeout(ctx, logsIn)
+	defer stop()
+	var all []run.AppState
+	rt, err := m.o.Runtimes.Apps(asked, machine)
+	if err == nil {
+		all, err = rt.State(asked)
+	}
+	known := err == nil
 	var sum int64
 	for _, row := range rows {
 		if row.ID == app || row.Machine != machine || row.Wanted == 0 || row.Plan == "" && State(row.State) != Failing {
+			continue
+		}
+		if st := pick(all, row.ID); st != nil && st.Memory > 0 {
+			sum += st.Memory
+			continue
+		}
+		// The machine counts what it runs. An app that is stopped for a moment by a job wants its room back.
+		last, err := some(m.o.Store.Q.ServerJobLast(ctx, thingPrefix+row.ID))
+		if err != nil {
+			return 0, err
+		}
+		if known && (last == nil || last.Status != string(JobRunning)) {
 			continue
 		}
 		r, err := m.record(ctx, row)

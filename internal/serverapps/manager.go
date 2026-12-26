@@ -60,8 +60,10 @@ type Options struct {
 	// Hide takes other known secrets out of a line of a log.
 	Hide func(text string) string
 	Tell func(ctx context.Context, n Notice)
-	Now  func() time.Time
-	Log  *slog.Logger
+	// Decided hears that the owner chose what becomes of an app, so that nobody has to ask them about it any more.
+	Decided func(ctx context.Context, app string)
+	Now     func() time.Time
+	Log     *slog.Logger
 }
 
 // Notice is something the owner should hear about.
@@ -75,6 +77,10 @@ type Notice struct {
 	// Code goes with trouble and job.
 	Code string
 	Job  JobKind
+	// Apps are the titles of all apps that share the trouble, when one notice tells of several.
+	Apps []string
+	// Log goes with an app that ended: its last lines, hidden like every log. nil is not known, empty wrote nothing.
+	Log  []string
 	Back bool
 	By   string
 }
@@ -143,6 +149,9 @@ func New(o Options) *Manager {
 	}
 	if o.Tell == nil {
 		o.Tell = func(context.Context, Notice) {}
+	}
+	if o.Decided == nil {
+		o.Decided = func(context.Context, string) {}
 	}
 	return &Manager{
 		o: o, began: o.Now(), wake: make(chan struct{}, 1), asked: make(chan struct{}, 1), wait: pause, hook: func(Step, string) {},
@@ -246,18 +255,35 @@ type kept struct {
 	plan spec.Plan
 }
 
-func opened(r *db.ServerAppPlan) (*kept, error) {
+// opened is nil for a plan that is not there or cannot be read.
+func opened(r *db.ServerAppPlan) *kept {
 	if r == nil {
-		return nil, nil
+		return nil
 	}
 	p, err := spec.Decode([]byte(r.Plan))
-	return &kept{*r, p}, err
+	if err != nil {
+		return nil
+	}
+	return &kept{*r, p}
 }
 
 // record is an app with the plan that runs and the newest one, nil where there is none.
 type record struct {
 	db.ServerApp
 	runs, newest *kept
+	// unread says that the plan the app has cannot be read. The app can be stopped and removed, and its file sent again.
+	unread bool
+}
+
+// told is how an app is when its plan may not be readable.
+func (r record) told(state State, code string) (State, string) {
+	switch {
+	case !r.unread || state == Installing:
+		return state, code
+	case state == Running || state == Starting:
+		state = Failing
+	}
+	return state, CodeUnreadable
 }
 
 func (m *Manager) record(ctx context.Context, app db.ServerApp) (record, error) {
@@ -270,11 +296,10 @@ func recordOf(ctx context.Context, q *db.Queries, app db.ServerApp) (record, err
 	if err != nil {
 		return r, err
 	}
-	if r.newest, err = opened(newest); err != nil {
-		return r, err
-	}
+	r.newest = opened(newest)
 	switch {
 	case app.Plan == "":
+		r.unread = newest != nil && r.newest == nil
 	case newest != nil && newest.Hash == app.Plan:
 		r.runs = r.newest
 	default:
@@ -282,10 +307,9 @@ func recordOf(ctx context.Context, q *db.Queries, app db.ServerApp) (record, err
 		if err != nil {
 			return r, err
 		}
-		if r.runs, err = opened(runs); err != nil {
-			return r, err
-		}
+		r.runs = opened(runs)
 	}
+	r.unread = r.unread || app.Plan != "" && r.runs == nil
 	if State(app.State) == Removed && r.runs != nil {
 		r.newest = r.runs
 	}
@@ -350,6 +374,7 @@ func (m *Manager) app(ctx context.Context, r record) (ServerApp, error) {
 	if r.runs == nil && r.newest != nil {
 		out.Title = p.Title
 	}
+	out.State, out.Code = r.told(out.State, out.Code)
 	if out.State != Draft && out.State != Removed && m.isAway(r.Machine) {
 		out.Code = CodeAway
 	}

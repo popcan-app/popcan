@@ -35,6 +35,8 @@ const (
 	CodeUnhealthy = "unhealthy"
 	CodeGone      = "gone"
 	CodeOtherPlan = "other-plan"
+	// CodeUnreadable is an app whose kept plan cannot be read. Its file sent again makes a new one.
+	CodeUnreadable = "unreadable"
 )
 
 var (
@@ -46,6 +48,7 @@ var (
 	errDisk      = errors.New("serverapps: ended because the disk was nearly full")
 	errEnded     = errors.New("serverapps: a service ended")
 	errUnhealthy = errors.New("serverapps: not healthy in time")
+	errPlan      = errors.New("serverapps: the plan on the machine cannot be read")
 )
 
 // jobData is what a job has to know after a restart. It holds no secret.
@@ -93,6 +96,8 @@ type work struct {
 	d       jobData
 	// leave gives the place among the heavy jobs back, once.
 	leave func()
+	// log is what a version that ended wrote last, read before its container goes.
+	log []string
 }
 
 func (m *Manager) begin(ctx context.Context, wg *sync.WaitGroup) {
@@ -564,9 +569,11 @@ func why(st *run.AppState) error {
 		return errDisk
 	case run.WhyRoom:
 		return errMemory
+	case run.WhyPlan:
+		return errPlan
 	}
 	out := errUnhealthy
-	if st.State == run.Stopped {
+	if st.State == run.Stopped || st.Why == run.WhyEnded {
 		out = errEnded
 	}
 	for _, s := range st.Services {
@@ -694,7 +701,8 @@ func (m *Manager) sweepImages(ctx context.Context, machine string) error {
 	for _, b := range plans {
 		p, err := spec.Decode([]byte(b))
 		if err != nil {
-			return err
+			// The runtime spares what its containers use.
+			continue
 		}
 		for _, s := range p.Services {
 			keep = append(keep, s.Image)

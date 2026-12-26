@@ -119,6 +119,9 @@ func (m *Manager) Apply(ctx context.Context, app string, in ServerAppApply, by B
 	if err != nil {
 		return ServerAppApplied{}, err
 	}
+	if by.Owner {
+		m.o.Decided(ctx, app)
+	}
 	return ServerAppApplied{Job: &j}, nil
 }
 
@@ -190,6 +193,11 @@ func (m *Manager) order(ctx context.Context, app string, kind JobKind, by By, pl
 		if !slices.Contains(states, State(now.State)) || plan && now.Plan == "" {
 			return jobData{}, ErrState
 		}
+		if plan {
+			if r, err := recordOf(ctx, q, now); err != nil || r.unread {
+				return jobData{}, firstOf(err, ErrState)
+			}
+		}
 		d := jobData{Plan: now.Plan, Placement: now.Placement, Wanted: now.Wanted == 1, Was: State(now.State)}
 		wanted := int64(0)
 		if kind == Start || kind == Restart {
@@ -217,7 +225,7 @@ func (m *Manager) Remove(ctx context.Context, app string, data bool, by By) (Ser
 	if !by.Owner {
 		return ServerJob{}, ErrYes
 	}
-	return m.write(ctx, app, Remove, by, func(q *db.Queries, now db.ServerApp) (jobData, error) {
+	j, err := m.write(ctx, app, Remove, by, func(q *db.Queries, now db.ServerApp) (jobData, error) {
 		was := State(now.State)
 		if was == Removed && !data {
 			return jobData{}, ErrState
@@ -226,6 +234,10 @@ func (m *Manager) Remove(ctx context.Context, app string, data bool, by By) (Ser
 		_, err := q.ServerAppWantedSet(ctx, db.ServerAppWantedSetParams{ID: app})
 		return d, err
 	})
+	if err == nil {
+		m.o.Decided(ctx, app)
+	}
+	return j, err
 }
 
 func (m *Manager) StopJob(ctx context.Context, id string) (ServerJob, error) {

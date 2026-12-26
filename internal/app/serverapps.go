@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"errors"
+	"strconv"
+	"strings"
 	"time"
 
 	appdoor "github.com/popcan-app/popcan/internal/door"
@@ -33,10 +35,18 @@ func (a *App) startServerApps(ctx context.Context, g serverAppGround) *serverapp
 		Secrets:  stash.New(a.Surfaces.Stash), Shown: stash.NewShown(a.Surfaces.Stash),
 		On:   a.serverAppsOn,
 		Zone: func(ctx context.Context) string { return a.Settings.Get(ctx, "server.timeZone") },
-		Hide: a.hideText, Tell: a.tellServerApp, Now: time.Now, Log: a.Log,
+		Hide: a.hideText, Tell: a.tellServerApp, Decided: a.serverAppDecided, Now: time.Now, Log: a.Log,
 	})
 	a.background(ctx, m.Run)
 	return m
+}
+
+// serverAppDecided closes what agents still ask about installing or changing an app.
+func (a *App) serverAppDecided(ctx context.Context, app string) {
+	if s := a.Surfaces.Asks; s != nil {
+		end := " wants to " + serverAppStep(serverAppApply, app)
+		s.EndAbout(ctx, func(title string) bool { return strings.HasSuffix(title, end) }, "You decided about this app in the panel.")
+	}
 }
 
 func (a *App) tellServerApp(ctx context.Context, n serverapps.Notice) {
@@ -64,12 +74,13 @@ func (a *App) tellServerApp(ctx context.Context, n serverapps.Notice) {
 
 var serverAppTroubles = map[string]string{
 	serverapps.CodeLimit:        "A part of it reached its memory limit and was ended. Give it a larger limit in its file, or look at its log.",
-	serverapps.CodeEnded:        "It stopped by itself and is left off. Its log may say why.",
+	serverapps.CodeEnded:        "A part of it stopped by itself and is left off.",
 	serverapps.CodeUnhealthy:    "It runs but does not answer its own check. Its log may say why.",
 	serverapps.CodeGone:         "It should run, and its machine no longer has it. Start it again.",
 	serverapps.CodePlacement:    "Its machine has another copy of it than Popcan knows about.",
 	serverapps.CodeOtherPlan:    "It runs with other settings than Popcan knows about. Restart it.",
 	serverapps.CodeMemory:       "There is not enough memory for it beside the other apps.",
+	serverapps.CodeUnreadable:   "Popcan cannot read what it kept of it. Send its file again, or remove it.",
 	serverapps.CodeDisk:         "The disk is nearly full. Make room, then start it again.",
 	serverapps.CodeValue:        "One of its passwords is missing in Stash.",
 	serverapps.CodeLost:         "The server it was on does not belong to Popcan any more. Remove the app, then bring it back on another server.",
@@ -81,6 +92,19 @@ var serverAppTroubles = map[string]string{
 
 func serverAppNotice(n serverapps.Notice) (title, body string) {
 	name := textcap.Quote(n.Title, 80)
+	why := serverAppTroubles[n.Code]
+	switch {
+	case len(n.Log) > 0:
+		lines := []string{}
+		for _, l := range n.Log {
+			lines = append(lines, textcap.Quote(l, 200))
+		}
+		why += " The last it wrote:\n" + strings.Join(lines, "\n")
+	case n.Log != nil:
+		why += " It wrote nothing before."
+	case n.Code == serverapps.CodeEnded:
+		why += " Its log may say why."
+	}
 	switch n.Kind {
 	case serverapps.NoticeAsks:
 		who := "An agent"
@@ -93,15 +117,25 @@ func serverAppNotice(n serverapps.Notice) (title, body string) {
 	case serverapps.NoticeHere:
 		return "The machine of your server apps is back", ""
 	case serverapps.NoticeTrouble:
-		return "Server app " + name + " needs a look", serverAppTroubles[n.Code]
+		if n.Code != serverapps.CodeMemory {
+			return "Server app " + name + " needs a look", why
+		}
+		if len(n.Apps) == 0 {
+			return "Server app " + name + " waits for memory", why + " It starts by itself once there is."
+		}
+		names := []string{}
+		for _, t := range n.Apps {
+			names = append(names, textcap.Quote(t, 80))
+		}
+		return strconv.Itoa(len(names)) + " server apps wait for memory", "There is not enough memory for them beside the other apps. Each starts by itself once there is.\n" + strings.Join(names, ", ")
 	case serverapps.NoticeJob:
 		did := map[serverapps.JobKind]string{
 			serverapps.Install: "installed", serverapps.Change: "changed", serverapps.Start: "started",
 			serverapps.Stop: "stopped", serverapps.Restart: "restarted", serverapps.Remove: "removed",
 		}[n.Job]
-		body = serverAppTroubles[n.Code]
+		body = why
 		if n.Back && n.Job == serverapps.Change {
-			body = textcap.Clean(body+" It is again as it was before.", 1000)
+			body = textcap.Clean("It is again as it was before. "+body, 2000)
 		}
 		return "Server app " + name + " was not " + did, body
 	}

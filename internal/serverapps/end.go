@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/popcan-app/popcan/internal/serverapps/run"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -52,6 +53,8 @@ func (w *work) codeOf(err error) string {
 		{errUnhealthy, CodeUnhealthy},
 		{errElsewhere, CodeElsewhere},
 		{ErrLost, CodeLost},
+		{errPlan, CodeUnreadable},
+		{spec.ErrPlan, CodeUnreadable},
 	} {
 		if errors.Is(err, x.err) {
 			return x.code
@@ -72,6 +75,9 @@ func (w *work) failed(ctx context.Context, err error) (over bool, _ error) {
 	if code != CodeStopped {
 		w.m.o.Log.Warn("a job of a server app failed", "app", w.app, "kind", string(w.kind), "step", string(w.step), "err", err)
 	}
+	if w.log = nil; ran(err) {
+		w.log = w.m.last(ctx, w.d.Machine, w.app)
+	}
 	switch {
 	case w.step == StepSweep:
 		return true, w.end(ctx, JobDone, "", nil)
@@ -81,6 +87,8 @@ func (w *work) failed(ctx context.Context, err error) (over bool, _ error) {
 		return true, w.end(ctx, JobFailed, code, &outcome{state: Failing, code: code, wanted: true})
 	case w.kind == Install || w.kind == Change:
 		return true, w.end(ctx, JobFailed, code, w.before())
+	case w.kind == Start && code == CodeMemory && w.d.Was == Failing && w.waiting(ctx):
+		return true, w.end(ctx, JobFailed, code, &outcome{state: Failing, code: code, wanted: true})
 	case (w.kind == Start || w.kind == Restart) && code == CodeMemory:
 		return true, w.end(ctx, JobFailed, code, &outcome{state: Stopped, code: code})
 	case w.kind == Start || w.kind == Restart:
@@ -92,6 +100,12 @@ func (w *work) failed(ctx context.Context, err error) (over bool, _ error) {
 	}
 	w.d.Back = code
 	return false, w.save(ctx)
+}
+
+// waiting says that the machine starts the app by itself once there is room.
+func (w *work) waiting(ctx context.Context) bool {
+	st, err := w.m.stateOf(ctx, w.d.Machine, w.app)
+	return err == nil && st != nil && st.Why == run.WhyRoom
 }
 
 // untouched is a first installation on another machine that made nothing there yet. Its end needs no word of that machine,
@@ -216,7 +230,7 @@ func (w *work) end(ctx context.Context, status JobStatus, code string, o *outcom
 		return err
 	}
 	if status != JobDone && code != CodeStopped {
-		w.m.o.Tell(ctx, Notice{App: w.app, Title: title, Kind: NoticeJob, Code: code, Job: w.kind, Back: status == JobBack})
+		w.m.o.Tell(ctx, Notice{App: w.app, Title: title, Kind: NoticeJob, Code: code, Job: w.kind, Back: status == JobBack, Log: w.log})
 	}
 	w.m.ring()
 	return nil

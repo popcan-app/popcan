@@ -88,12 +88,32 @@ func (m *Manager) lookAt(ctx context.Context, machine string, rows []db.ServerAp
 		return m.absent(machine) < tellAfter
 	}
 	m.measured(rows, all)
+	short := []Notice{}
 	for _, r := range rows {
-		state, err := m.note(ctx, r.ID, pick(all, r.ID), began)
+		state, told, err := m.note(ctx, r.ID, pick(all, r.ID), began)
 		if err != nil {
 			m.warn(ctx, "the state of a server app was not kept", r.ID, err)
 		}
 		soon = soon || state == Starting
+		switch {
+		case told == nil:
+		case told.Code == CodeMemory:
+			short = append(short, *told)
+		default:
+			if told.Code == CodeEnded || told.Code == CodeLimit {
+				told.Log = m.last(asked, machine, r.ID)
+			}
+			m.o.Tell(ctx, *told)
+		}
+	}
+	if len(short) == 1 {
+		m.o.Tell(ctx, short[0])
+	} else if len(short) > 1 {
+		n := Notice{Kind: NoticeTrouble, Code: CodeMemory}
+		for _, x := range short {
+			n.Apps = append(n.Apps, x.Title)
+		}
+		m.o.Tell(ctx, n)
 	}
 	// An update of Popcan leaves its old image behind, whatever the apps do.
 	now := m.o.Now()
@@ -211,7 +231,7 @@ func seen(r db.ServerApp, st *run.AppState) (state State, code string, ok bool) 
 			code = CodeLimit
 		}
 		return Running, code, true
-	case st.State == run.Starting && wanted && r.State == string(Running):
+	case st.State == run.Starting && wanted && (r.State == string(Running) || r.State == string(Failing) && r.Code == CodeMemory):
 		return Starting, "", true
 	case st.State == run.Starting:
 		return "", "", false
@@ -220,6 +240,9 @@ func seen(r db.ServerApp, st *run.AppState) (state State, code string, ok bool) 
 			code = r.Code
 		}
 		return Stopped, code, true
+	case (st.State == run.Stopped || st.State == run.Prepared) && st.Why == "" && r.State == string(Failing) && r.Code != "":
+		// Why it does not run is known better from then.
+		return "", "", false
 	}
 	switch err := why(st); {
 	case errors.Is(err, errDisk):
@@ -228,6 +251,8 @@ func seen(r db.ServerApp, st *run.AppState) (state State, code string, ok bool) 
 		code = CodeMemory
 	case errors.Is(err, errLimit):
 		code = CodeLimit
+	case errors.Is(err, errPlan):
+		code = CodeUnreadable
 	case errors.Is(err, errEnded), st.State == run.Prepared:
 		code = CodeEnded
 	default:
@@ -237,7 +262,7 @@ func seen(r db.ServerApp, st *run.AppState) (state State, code string, ok bool) 
 }
 
 // note leaves out an app a job worked on since the machine was asked: what it said then may be over.
-func (m *Manager) note(ctx context.Context, app string, st *run.AppState, asked int64) (State, error) {
+func (m *Manager) note(ctx context.Context, app string, st *run.AppState, asked int64) (State, *Notice, error) {
 	var was, is db.ServerApp
 	err := m.o.Store.Tx(ctx, func(q *db.Queries) error {
 		row, err := some(q.ServerAppGet(ctx, app))
@@ -261,6 +286,17 @@ func (m *Manager) note(ctx context.Context, app string, st *run.AppState, asked 
 			}
 		}
 		state, code, ok := seen(is, st)
+		rec, err := recordOf(ctx, q, is)
+		if err != nil {
+			return err
+		}
+		if rec.unread {
+			if !ok {
+				state, code = State(is.State), is.Code
+			}
+			state, code = rec.told(state, code)
+			ok = true
+		}
 		if !ok || State(is.State) == state && is.Code == code {
 			return nil
 		}
@@ -269,13 +305,12 @@ func (m *Manager) note(ctx context.Context, app string, st *run.AppState, asked 
 		return err
 	})
 	if err != nil || is.ID == "" {
-		return "", err
+		return "", nil, err
 	}
 	if was != is {
 		m.ring()
 	}
-	m.tellTrouble(ctx, was, is)
-	return State(is.State), nil
+	return State(is.State), m.trouble(was, is), nil
 }
 
 // late is an app that became healthy after its installation had given up waiting.
@@ -284,16 +319,16 @@ func (m *Manager) late(ctx context.Context, q *db.Queries, r db.ServerApp, hash 
 	if err != nil || row == nil {
 		return err
 	}
-	k, err := opened(row)
-	if err != nil {
-		return err
+	k := opened(row)
+	if k == nil {
+		return nil
 	}
 	_, err = q.ServerAppPlanSwitch(ctx, db.ServerAppPlanSwitchParams{Plan: hash, Title: k.plan.Title, ID: r.ID})
 	return err
 }
 
-// tellTrouble waits before it speaks of an app that does not answer its check, which may be over in a moment.
-func (m *Manager) tellTrouble(ctx context.Context, was, is db.ServerApp) {
+// trouble is what to tell the owner, nil for nothing. It waits before it speaks of an app that does not answer its check, which may be over in a moment.
+func (m *Manager) trouble(was, is db.ServerApp) *Notice {
 	changed := was.Code != is.Code && is.Code != ""
 	m.mu.Lock()
 	switch {
@@ -309,7 +344,8 @@ func (m *Manager) tellTrouble(ctx context.Context, was, is db.ServerApp) {
 		}
 	}
 	m.mu.Unlock()
-	if changed {
-		m.o.Tell(ctx, Notice{App: is.ID, Title: is.Title, Kind: NoticeTrouble, Code: is.Code})
+	if !changed {
+		return nil
 	}
+	return &Notice{App: is.ID, Title: is.Title, Kind: NoticeTrouble, Code: is.Code}
 }

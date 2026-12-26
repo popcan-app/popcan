@@ -37,11 +37,16 @@ The apps that run on the owner's server beside the phone (MOD-1): what the API a
 - An installation whose app runs and does not get well stays as `failing` with its log. When it gets well later, `look` makes its plan the one that runs.
 - Healthy may take 5 minutes, and 1 minute after a part reached its memory limit. A machine that does not answer is waited for 15 minutes, then the job goes back; going back waits without an end. Meanwhile the code of the job is `away`.
 - A change starts an app that was stopped. If it goes back, the app is stopped again.
+- `Options.Decided` hears when the owner installs, changes, refuses or removes an app, so that open questions about it are closed.
 - Codes of jobs and apps are the constants in `job.go`; any other code is the name of the step that failed.
 
 `running` is an app whose runtime says healthy, so its page answers. Until then, after a restart of the machine too, it is `starting`; so it is for anybody who asks before the first look after a start of the server. The door lets visitors through to a starting app and tells those who get no answer that it starts.
 
-`look` writes down how the apps are every 30 seconds, and every 3 while an app is starting or its machine went away less than 10 minutes ago. It starts and stops nothing: an app that ended too often is left off by its runtime, and becomes `failing` here. The owner is told through `Options.Tell` once for each trouble, of an app that fails its check after 10 minutes, of a machine that is away after 10 minutes.
+An app whose stored plan cannot be read is `failing` or `stopped` with the code `unreadable`. The others do not notice. It can be stopped and removed, and its file sent again makes a plan it is installed with anew, over its data. One that was removed without its data cannot come back.
+
+The room beside the other apps is what their runtime counts (`AppState.Memory`); an app a job works on counts as if it ran. An app without room stays wanted and starts by itself.
+
+`look` writes down how the apps are every 30 seconds, and every 3 while an app is starting or its machine went away less than 10 minutes ago. It starts and stops nothing: an app that ended too often is left off by its runtime, and becomes `failing` here. A state it knows the reason of keeps that reason while the app stays off. The owner is told through `Options.Tell` once for each trouble, with the last lines of an app that ended, once for all apps that wait for memory, of an app that fails its check after 10 minutes, of a machine that is away after 10 minutes.
 
 `stops_test.go` cuts the server before, during and after each step in `Steps`, and of going back. A new step has to call `Manager.at` with `during` after its first effect, or that test fails.
 

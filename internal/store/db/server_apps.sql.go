@@ -271,7 +271,7 @@ func (q *Queries) ServerAppPlanPrune(ctx context.Context, arg ServerAppPlanPrune
 
 const serverAppPlanPut = `-- name: ServerAppPlanPut :exec
 INSERT INTO server_app_plans (app, hash, plan, tree, created_at) VALUES (?, ?, ?, ?, ?)
-ON CONFLICT (app, hash) DO UPDATE SET tree = excluded.tree, created_at = excluded.created_at
+ON CONFLICT (app, hash) DO UPDATE SET plan = excluded.plan, tree = excluded.tree, created_at = excluded.created_at
 `
 
 type ServerAppPlanPutParams struct {

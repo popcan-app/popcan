@@ -4733,3 +4733,16 @@ These details were decided by the agent and may be revisited.
 
 - **The phone makes room for new browser windows itself.** When none may be closed the call ends with 409 and says what to do, and agents get it as a refusal, not as a phone that is away. `created: false` for a new window means that the newest window of the display got the address.
 - **Waiting downloads start again once their app may reach the network.** The phone does it for an app that becomes direct. For an app that stays on the route only Popcan knows that a block ended or an exit is back, so it asks the phone then, at most once a minute for an app, because Android gives a download five tries. Not here: a block of one site, since nobody knows where a waiting download goes.
+
+## 411. A state of a server app is something Popcan saw (2026-12-26, amends 380, 381, 382, 406)
+
+These details were decided by the agent and may be revisited.
+
+- **A service is finished only when it ended with 0 by itself while Popcan watched and wanted it.** That is written down, since a stop of the machine leaves the same exit code. An app is never healthy while the service of its page does not run.
+- **Popcan adds no restart line to a file that has none.** Compose means no by it. The check of a file says what follows for the page. Rejected: restarting anyway, because a job that is done once would run again and again.
+- **An app that was given up has ended**, whatever its exit code, and the owner reads its last lines.
+- **An empty command is that of the image**, as Docker has it; an empty entrypoint takes that of the image away.
+- **A stored plan that cannot be read costs its own app alone.** A new field of a plan is left out while it has its zero value, so stored plans keep their bytes and hashes. An app removed without its data whose plan cannot be read cannot come back.
+- **An app without room stays wanted** and starts by itself when it fits, the oldest first. The runtime's sum of the memory is the only one. The room of a stopped app is kept for a minute, or a restart could lose it to another one.
+- **After a restart three apps come up at a time**, not one.
+- **Only `127.0.0.1` is localhost in a container**, as it has no IPv6.

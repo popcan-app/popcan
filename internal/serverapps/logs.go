@@ -14,6 +14,10 @@ import (
 const (
 	maxLogLine = 4000
 	minLine    = 8
+	// lastLines are told to the owner with an app that ended.
+	lastLines   = 5
+	maxLastLine = 200
+	logsIn      = 5 * time.Second
 )
 
 func (m *Manager) Logs(ctx context.Context, app string, q ServerAppLogQuery) ([]run.Line, error) {
@@ -24,13 +28,17 @@ func (m *Manager) Logs(ctx context.Context, app string, q ServerAppLogQuery) ([]
 	if row.Placement == 0 || State(row.State) == Removed {
 		return []run.Line{}, nil
 	}
-	have, _, err := m.values(ctx, app)
-	if err != nil {
-		return nil, err
-	}
 	rt, err := m.o.Runtimes.Apps(ctx, row.Machine)
 	if err != nil {
 		return nil, outside(err)
+	}
+	return m.lines(ctx, rt, app, q)
+}
+
+func (m *Manager) lines(ctx context.Context, rt run.Runtime, app string, q ServerAppLogQuery) ([]run.Line, error) {
+	have, _, err := m.values(ctx, app)
+	if err != nil {
+		return nil, err
 	}
 	lines, err := rt.Logs(ctx, app, q.Service, q.Since, min(q.Most, run.MaxLines))
 	if errors.Is(err, run.ErrNotFound) && q.Service == "" {
@@ -47,6 +55,25 @@ func (m *Manager) Logs(ctx context.Context, app string, q ServerAppLogQuery) ([]
 		out = append(out, l)
 	}
 	return out, nil
+}
+
+// last is what an app wrote before it ended.
+func (m *Manager) last(ctx context.Context, machine, app string) []string {
+	ctx, stop := context.WithTimeout(ctx, logsIn)
+	defer stop()
+	rt, err := m.o.Runtimes.Apps(ctx, machine)
+	if err != nil {
+		return nil
+	}
+	lines, err := m.lines(ctx, rt, app, ServerAppLogQuery{Most: lastLines})
+	if err != nil {
+		return nil
+	}
+	out := []string{}
+	for _, l := range lines {
+		out = append(out, textcap.Line(l.Text, maxLastLine))
+	}
+	return out
 }
 
 // hider knows the passwords of an app, and every long line of one that has several, such as a key.

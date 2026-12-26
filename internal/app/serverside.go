@@ -126,27 +126,31 @@ func (a *App) whileServerApps(ctx context.Context, work func(ctx context.Context
 	}
 }
 
+const serverAppApply = "install or change"
+
+func serverAppStep(does, app string) string { return does + " the server app “" + app + "”" }
+
 func serverAppWords(does, body string) func(a *App, ctx context.Context, c stepCall) (stepText, error) {
 	return func(a *App, ctx context.Context, c stepCall) (stepText, error) {
 		app, err := a.Store.Q.ServerAppGet(ctx, cmp.Or(c.at("server-apps"), c.arg("app")))
 		if err != nil {
 			return stepText{}, agentpolicy.ErrNothing
 		}
-		return about(does+" the server app “"+app.ID+"”", false, body, a.serverAppImages(ctx, app.ID, c)), nil
+		return about(serverAppStep(does, app.ID), false, append([]string{body}, a.serverAppPlan(ctx, app.ID, c)...)...), nil
 	}
 }
 
-// serverAppImages names what a plan would run.
-func (a *App) serverAppImages(ctx context.Context, app string, c stepCall) string {
+// serverAppPlan names what a plan would run and what it wants.
+func (a *App) serverAppPlan(ctx context.Context, app string, c stepCall) []string {
 	var in serverapps.ServerAppApply
 	_ = json.Unmarshal(c.body, &in)
 	row, err := a.Store.Q.ServerAppPlanGet(ctx, db.ServerAppPlanGetParams{App: app, Hash: cmp.Or(in.Plan, c.arg("plan"))})
 	if err != nil {
-		return ""
+		return nil
 	}
 	p, err := spec.Decode([]byte(row.Plan))
 	if err != nil {
-		return ""
+		return nil
 	}
 	names := []string{}
 	for _, s := range p.Services {
@@ -156,8 +160,42 @@ func (a *App) serverAppImages(ctx context.Context, app string, c stepCall) strin
 			names = append(names, name)
 		}
 	}
-	if more := len(names) - 5; more > 0 {
-		names = append(names[:5], strconv.Itoa(more)+" more")
+	wants := []string{}
+	for _, w := range p.Wishes() {
+		if s := serverAppWish(w); !slices.Contains(wants, s) {
+			wants = append(wants, s)
+		}
 	}
-	return "Images: " + strings.Join(names, ", ")
+	out := []string{"Images: " + strings.Join(few(names), ", ")}
+	if len(wants) > 0 {
+		out = append(out, "It wants: "+strings.Join(few(wants), ", "))
+	}
+	return out
+}
+
+func few(names []string) []string {
+	if more := len(names) - 5; more > 0 {
+		return append(names[:5], strconv.Itoa(more)+" more")
+	}
+	return names
+}
+
+func serverAppWish(w spec.Wish) string {
+	name := textcap.Quote(w.Subject, maxNamed)
+	does := map[bool]string{true: "to change", false: "to read"}[w.Write]
+	switch w.Code {
+	case spec.SharedFolder:
+		return does + " the shared folder " + name
+	case spec.AllShared:
+		return does + " all shared folders"
+	case spec.OtherApp:
+		return "a connection to " + name
+	case spec.OutsideOpen:
+		return "to be open to the internet"
+	case spec.AppSignIn:
+		return "its own sign-in in place of Popcan's"
+	case spec.OpenPath:
+		return name + " without a sign-in"
+	}
+	return string(w.Code)
 }

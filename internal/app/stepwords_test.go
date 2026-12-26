@@ -16,6 +16,7 @@ import (
 	"github.com/popcan-app/popcan/internal/deviceapi/deviceapitest"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/serverapps"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/toolbox"
 	"github.com/popcan-app/popcan/internal/vault"
@@ -67,6 +68,11 @@ func TestEveryQuestionSaysWhatHappensToWhat(t *testing.T) {
 	must(err)
 	must(e.a.Settings.Set(ctx, serverapps.Setting, "true"))
 	must(e.a.Store.Q.ServerAppCreate(ctx, db.ServerAppCreateParams{ID: "notes", Title: "Notes", Placement: 1, State: string(serverapps.Stopped), Now: 1}))
+	plan, err := spec.Encode(spec.Plan{App: "notes", Connect: []spec.Connection{{From: "web", App: "wiki", Service: "db"}}, Services: []spec.Service{{
+		Name: "web", Image: spec.Image{Source: "example.org/notes", Tag: "1"}, Mounts: []spec.Mount{{Kind: spec.FromShared, Name: "Photos", Target: "/photos"}},
+	}}})
+	must(err)
+	must(e.a.Store.Q.ServerAppPlanPut(ctx, db.ServerAppPlanPutParams{App: "notes", Hash: "x", Plan: string(plan), CreatedAt: 1}))
 	id, token, _ := e.a.Auth.CreateAPIToken(ctx, "Claude", []string{"*"})
 	client := toolbox.Caller{Kind: "token", ID: id, Label: "Claude", Can: func(string) bool { return true }}
 
@@ -88,7 +94,7 @@ func TestEveryQuestionSaysWhatHappensToWhat(t *testing.T) {
 		{"devices-profiles-remove", http.MethodDelete, "/api/v1/device/profiles/10", "", "remove the Android profile “Work” (10)", nil},
 		{"files-delete", http.MethodDelete, "/api/v1/files?recursive=true&path=" + url.QueryEscape("/Download/old scans"), "", "delete the file or folder “old scans”", []string{"“/Download/old scans”", "everything in it"}},
 		{"net-exit-remove", http.MethodDelete, "/api/v1/network/exits/" + exit.ID, "", "remove the VPN connection “Home VPN”", nil},
-		{"server-apps-apply", http.MethodPost, "/api/v1/server-apps/notes/apply", `{"plan":"x"}`, "install or change the server app “notes”", []string{"newest file"}},
+		{"server-apps-apply", http.MethodPost, "/api/v1/server-apps/notes/apply", `{"plan":"x"}`, "install or change the server app “notes”", []string{"newest file", "“example.org/notes:1”", "to change the shared folder “Photos”", "a connection to “wiki/db”"}},
 		{"server_app_apply", "", "server_app_apply", `{"app":"notes","plan":"x"}`, "install or change the server app “notes”", []string{"newest file"}},
 		{"server-apps-start", http.MethodPost, "/api/v1/server-apps/notes/start", "", "start the server app “notes”", nil},
 		{"server-apps-stop", http.MethodPost, "/api/v1/server-apps/notes/stop", "", "stop the server app “notes”", nil},
@@ -117,6 +123,19 @@ func TestEveryQuestionSaysWhatHappensToWhat(t *testing.T) {
 				t.Errorf("%s says %q, without %q", x.step, it.Body, w)
 			}
 		}
+	}
+	for _, x := range []string{"start", "apply"} {
+		if c, b := e.do(token, http.MethodPost, "/api/v1/server-apps/notes/"+x, map[string]string{"apply": `{"plan":"x"}`}[x]); c != http.StatusForbidden {
+			t.Error(c, b)
+		}
+	}
+	e.a.serverAppDecided(ctx, "wiki")
+	if n := len(e.waiting()); n != 2 {
+		t.Errorf("%d questions after the owner decided about another app", n)
+	}
+	e.a.serverAppDecided(ctx, "notes")
+	if it := e.answer(inbox.Deny); !strings.Contains(it.Title, "start the server app") {
+		t.Errorf("%q stays", it.Title)
 	}
 	for _, name := range agentpolicy.Steps() {
 		act, _ := agentpolicy.OfStep(name)

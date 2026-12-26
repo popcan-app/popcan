@@ -725,6 +725,19 @@ func (s *Service) EndGone(ctx context.Context) {
 	}
 }
 
+// EndAbout takes back every request with such a title, because the owner did the thing themselves or decided otherwise.
+func (s *Service) EndAbout(ctx context.Context, about func(title string) bool, why string) {
+	rows, err := s.d.Q.AskPendingAll(ctx)
+	if err != nil {
+		return
+	}
+	for _, r := range rows {
+		if about(r.Title) {
+			s.takeBack(ctx, askOf(r), why)
+		}
+	}
+}
+
 // OfRun are the requests of one skill run, newest first.
 func (s *Service) OfRun(ctx context.Context, run string) []Ask {
 	if run == "" {
