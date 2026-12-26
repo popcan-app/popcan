@@ -42,6 +42,15 @@ func TestTheHeadOfALargePageIsEnough(t *testing.T) {
 	}
 }
 
+func TestAPageThatStillLoadsIsNotReady(t *testing.T) {
+	t.Parallel()
+	for status, want := range map[int]bool{0: false, 200: true, 302: true, 401: true, 404: true, 500: true, 502: false, 503: false, 504: false} {
+		if ready(status) != want {
+			t.Errorf("%d: %v", status, !want)
+		}
+	}
+}
+
 func TestTheInnerHostIsForAPageThatRefusesItsVisitors(t *testing.T) {
 	t.Parallel()
 	const outer, port, bare = "192.0.2.1:8101", "localhost:8080", "localhost"

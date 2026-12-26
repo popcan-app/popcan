@@ -41,7 +41,7 @@ The apps that run on the owner's server beside the phone (MOD-1): what the API a
 - `Options.Decided` hears when the owner installs, changes, refuses or removes an app, so that open questions about it are closed.
 - Codes of jobs and apps are the constants in `job.go`; any other code is the name of the step that failed.
 
-`running` is an app whose runtime says healthy, so its page answers. Until then, after a restart of the machine too, it is `starting`; so it is for anybody who asks before the first look after a start of the server. The door lets visitors through to a starting app and tells those who get no answer that it starts.
+`running` is an app whose runtime says healthy, so its page answers something else than that it still loads (502, 503, 504). Until then, after a restart of the machine too, it is `starting`; so it is for anybody who asks before the first look after a start of the server. The door lets visitors through to a starting app and tells those who get no answer that it starts.
 
 An app whose stored plan cannot be read is `failing` or `stopped` with the code `unreadable`. The others do not notice. It can be stopped and removed, and its file sent again makes a plan it is installed with anew, over its data. One that was removed without its data cannot come back.
 

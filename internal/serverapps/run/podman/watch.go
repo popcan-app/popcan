@@ -778,11 +778,16 @@ func (r *Runtime) visit(ctx context.Context, p spec.Plan, host string, heads map
 	return status(ctx, c, host, or(p.Web.Path, "/"), heads)
 }
 
-// answers says whether the page of the app answers anything that is HTTP.
+// answers says whether the page of the app answers anything but that it is not ready yet.
 func (r *Runtime) answers(ctx context.Context, p spec.Plan) bool {
 	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
 	defer cancel()
-	return r.visit(ctx, p, or(p.Web.Host, "localhost"), nil) > 0
+	return ready(r.visit(ctx, p, or(p.Web.Host, "localhost"), nil))
+}
+
+// ready takes any other error of an app for its answer: many have nothing at the first page, or want a sign-in there.
+func ready(status int) bool {
+	return status > 0 && status != http.StatusBadGateway && status != http.StatusServiceUnavailable && status != http.StatusGatewayTimeout
 }
 
 // status needs the head of the answer alone: a page may be large or never end.
