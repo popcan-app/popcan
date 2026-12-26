@@ -246,6 +246,9 @@ func TestARemovedAppComesBackFromACopy(t *testing.T) {
 			}
 			continue
 		}
+		if all := r.copies(); len(all) != 2 || all[0].Trigger != serverapps.CopyBeforeRestore {
+			t.Errorf("no copy of what was still there: %+v", all)
+		}
 		if j.Status != serverapps.JobDone || r.row().Placement <= now.Placement || r.row().Plan != id.Plan || r.box.Text(app) != "then" {
 			t.Errorf("%+v %+v %q", j, r.row(), r.box.Text(app))
 		}
@@ -290,6 +293,9 @@ func TestAnAppFromAnotherServerStartsWithItsData(t *testing.T) {
 	restores(r)
 	copies := r.copies()
 	r.ended(did[serverapps.ServerJob](t)(r.m.Stop(t.Context(), app, owner)).ID)
+	if _, err := r.m.BringBack(t.Context(), app, copies[0].ID); !errors.Is(err, serverapps.ErrThere) || r.box.Text(app) != "now" {
+		t.Error("an app with data of its own was replaced:", err)
+	}
 	if err := r.box.Erase(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -330,5 +336,16 @@ func TestTheCopiesGoWithTheData(t *testing.T) {
 	r.ended(did[serverapps.ServerJob](t)(r.m.Remove(t.Context(), app, true, owner)).ID)
 	if all := did[serverapps.ServerAppCopies](t)(r.copier.List(t.Context(), app)); len(all.Copies) != 0 {
 		t.Errorf("%+v", all)
+	}
+}
+
+func TestADatabaseWithoutADumpStandsStillBesideAKnownOne(t *testing.T) {
+	t.Parallel()
+	r := started(t)
+	r.installed(strings.Replace(keeping("1"), "image: ", "image: docker.io/clickhouse/clickhouse-server:1 # ", 1))
+	j := r.ended(order((*serverapps.Manager).Copy)(r).ID)
+	r.sound()
+	if all := r.copier.Saves(); j.Status != serverapps.JobDone || len(all) != 2 || all[1].Mode != serverapps.CopyCold {
+		t.Fatalf("%+v %+v", j, all)
 	}
 }

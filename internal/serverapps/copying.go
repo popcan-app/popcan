@@ -29,6 +29,22 @@ var servers = []struct{ part, kind string }{
 // aside are programs whose names have one of a database in them.
 var aside = []string{"exporter", "backup", "admin", "express", "rest", "operator", "adminer", "client"}
 
+// closed are databases whose open files only they can read, and Popcan has no dump of them.
+var closed = []string{
+	"arangodb", "cassandra", "clickhouse", "cockroach", "couchbase", "couchdb", "elasticsearch", "etcd", "influxdb", "meilisearch", "milvus", "neo4j", "opensearch", "percona",
+	"prometheus", "qdrant", "questdb", "rabbitmq", "scylla", "surrealdb", "typesense", "victoria-metrics", "weaviate",
+}
+
+func isClosed(s spec.Service) bool {
+	name := path.Base(s.Image.Source)
+	return ownsData(s) && !slices.ContainsFunc(aside, func(x string) bool { return strings.Contains(name, x) }) &&
+		slices.ContainsFunc(closed, func(x string) bool { return strings.Contains(name, x) })
+}
+
+func ownsData(s spec.Service) bool {
+	return slices.ContainsFunc(s.Mounts, func(m spec.Mount) bool { return m.Kind == spec.FromOwn && !m.ReadOnly })
+}
+
 func serverOf(image string) string {
 	name := path.Base(image)
 	if slices.ContainsFunc(aside, func(s string) bool { return strings.Contains(name, s) }) {
@@ -50,7 +66,7 @@ func databases(p spec.Plan) (named, looked []spec.Database) {
 		if slices.ContainsFunc(named, func(d spec.Database) bool { return d.Service == s.Name }) {
 			continue
 		}
-		own := slices.ContainsFunc(s.Mounts, func(m spec.Mount) bool { return m.Kind == spec.FromOwn && !m.ReadOnly })
+		own := ownsData(s)
 		if kind := serverOf(s.Image.Source); kind != "" && own {
 			named = append(named, spec.Database{Service: s.Name, Kind: kind})
 		} else if own {
@@ -67,7 +83,7 @@ func ownFolders(p spec.Plan) bool {
 // dumps says whether all that cannot be read while it runs is written out: every database that is known, and there is
 // at least one. What Popcan does not know could be anything, so an app without one stands still for its copy.
 func (w *work) dumps(ctx context.Context, p spec.Plan) (bool, error) {
-	if len(p.Copies.Stop) > 0 {
+	if len(p.Copies.Stop) > 0 || slices.ContainsFunc(p.Services, isClosed) {
 		return false, nil
 	}
 	if !ownFolders(p) {

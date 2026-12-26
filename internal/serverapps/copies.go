@@ -13,6 +13,9 @@ import (
 // ErrCopy: a copy could not be made, read or put back.
 var ErrCopy = errors.New("serverapps: the copy could not be used")
 
+// ErrThere: an app that should come back from another server is on this one already.
+var ErrThere = errors.New("serverapps: the app is there already")
+
 type CopyTrigger string
 
 const (
@@ -196,6 +199,13 @@ func (m *Manager) Restore(ctx context.Context, app string, in ServerAppRestore, 
 
 // BringBack restores an app that came from another server without its data, and starts it.
 func (m *Manager) BringBack(ctx context.Context, app, copyID string) (ServerJob, error) {
+	r, err := m.find(ctx, app)
+	if err != nil {
+		return ServerJob{}, err
+	}
+	if st, err := m.stateOf(ctx, r.Machine, app); err != nil || st != nil {
+		return ServerJob{}, firstOf(err, ErrThere)
+	}
 	return m.restore(ctx, app, ServerAppRestore{Copy: copyID}, By{Key: "owner", Owner: true}, true)
 }
 
@@ -252,7 +262,9 @@ func again(ctx context.Context, q *db.Queries, now db.ServerApp, to *machines.Ap
 			return firstOf(err, ErrFit)
 		}
 	}
-	d.Copy.Again, d.Copy.Fresh, d.Copy.At, d.Copy.Keep, d.Wanted = true, gone, at, false, true
+	d.Copy.Again, d.Copy.Fresh, d.Copy.At, d.Wanted = true, gone, at, true
+	// Only what was removed without its data still has some.
+	d.Copy.Keep = d.Copy.Keep && !gone && State(now.State) == Removed
 	d.Placement, err = q.ServerAppPlacementNext(ctx, now.ID)
 	return err
 }
