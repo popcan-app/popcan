@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"testing"
 
@@ -34,7 +35,7 @@ func TestITShelfNewer(t *testing.T) {
 		t.Fatalf("no app %q on the shelf", *shelfApp)
 	}
 	p, _ := compose.Read(compose.Files{Compose: []byte(a.Compose)}, compose.Vars{Answers: s.Test(a.Name).Answers})
-	r, newer := NewRegistry(), map[string]spec.Image{}
+	r, newer, together := NewRegistry(), map[string]spec.Image{}, map[string]string{}
 	for _, x := range p.Services {
 		tags, err := r.Tags(t.Context(), x.Image)
 		if err != nil {
@@ -43,7 +44,7 @@ func TestITShelfNewer(t *testing.T) {
 		next := x.Image
 		next.Digest = ""
 		if tag := nextTag(tags, next.Tag, !isDatabase(p, x)); tag != "" {
-			next.Tag = tag
+			next.Tag, together[maker(x.Image)] = tag, tag
 		}
 		if next.Digest, err = r.Digest(t.Context(), next); err != nil {
 			t.Fatalf("%s: %v", next, err)
@@ -52,6 +53,19 @@ func TestITShelfNewer(t *testing.T) {
 			t.Logf("%s: %s, now %s", x.Name, next, x.Image.Tag)
 			newer[x.Name] = next
 		}
+	}
+	// Images of one maker under one tag go together. The list of tags of a large one is cut, so its newest may be missing.
+	for _, x := range p.Services {
+		next, tag := x.Image, together[maker(x.Image)]
+		if tag == "" || newer[x.Name].Tag == tag {
+			continue
+		}
+		next.Tag, next.Digest = tag, ""
+		if next.Digest, err = r.Digest(t.Context(), next); err != nil {
+			t.Fatalf("%s: %v", next, err)
+		}
+		t.Logf("%s: %s, now %s", x.Name, next, x.Image.Tag)
+		newer[x.Name] = next
 	}
 	if len(newer) == 0 {
 		return
@@ -71,6 +85,8 @@ func TestITShelfNewer(t *testing.T) {
 		}
 	}
 }
+
+func maker(i spec.Image) string { return path.Dir(i.Source) + ":" + i.Tag }
 
 // TestITImagesOfTheList asks whether the images of the public list still exist. It fetches none, and a registry that says
 // nothing now says nothing about the image.
