@@ -66,6 +66,8 @@ Guarantees:
   `net` and `time` conditions never exclude. `block` and removed exits count as non-direct. Every other app goes to
   `popcan`, whose missing `udp` makes the device reject its non-DNS UDP (QUIC falls back to TCP, UDP-only calls fail),
   so nothing it sends leaves from the server's real address outside the sidecar's decision. Unsteered apps keep UDP.
+- The phone's own app (`deviceapi.SystemApp`) is planned `direct` and undecrypted in every profile, whatever the rules say:
+  the phone never steers it, and `net.state` says so (DECISIONS 403).
 - Fresh installs are steered. The default route is `popcan` when an app with no own choice could leave, or when any
   package with a non-direct own exit or a non-direct `app` rule has no uid yet: the device gives a fresh install the
   default until the next compile, and every installed app already has its own choice, so this costs installed apps

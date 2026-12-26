@@ -93,6 +93,9 @@ type CACert struct {
 	Source string `json:"source"`
 }
 
+// SystemApp is the phone's own app: its HOME, recents and keyboard, and the server of this API. The phone never steers it.
+const SystemApp = "app.popcan.device"
+
 const (
 	MaxNetApps    = 500
 	MaxNetChoices = 4096

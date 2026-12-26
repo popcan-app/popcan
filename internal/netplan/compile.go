@@ -182,10 +182,14 @@ func Compile(in Input) (Plan, error) {
 			targets[i] = deviceapi.FormatAppTarget(pkg, user)
 		}
 		route := routing.ExitDirect
-		if ix.MayLeaveDirect(targets) {
+		own := slices.Contains(u.Packages, deviceapi.SystemApp)
+		if !own && ix.MayLeaveDirect(targets) {
 			route = RouteID
 		}
 		c := choice(u.Packages, user, route)
+		if own {
+			c.Mitm, c.Decrypt = new(false), nil
+		}
 		c.UID = u.UID
 		p.Apps = append(p.Apps, c)
 	}

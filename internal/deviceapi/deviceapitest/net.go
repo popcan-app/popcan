@@ -273,6 +273,11 @@ func (st *State) netApp(key string) deviceapi.NetApp {
 	if c.Decrypt != nil {
 		a.Decrypt = *c.Decrypt
 	}
+	for _, u := range st.NetUIDs {
+		if netKey(u) == key && slices.Contains(u.Packages, deviceapi.SystemApp) {
+			a.Route, a.Mitm = RouteDirect, false
+		}
+	}
 	a.DNS = st.Net.DNS != nil && a.Route == RouteDirect && (c.DNS == nil || *c.DNS)
 	for _, u := range st.NetUIDs {
 		if netKey(u) == key || (st.pending() && netMember(u, key)) {

@@ -46,7 +46,7 @@ const (
 	scrollSwipeMs = 400
 	// deviceShell is the device's own HOME, recents and keyboard: every display shows it,
 	// so it is never part of a lease.
-	deviceShell = "app.popcan.device"
+	deviceShell = deviceapi.SystemApp
 )
 
 type settleTimes struct {
