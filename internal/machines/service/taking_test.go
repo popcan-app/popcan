@@ -381,8 +381,45 @@ func TestAMachineThatComesLateDoesNotHaveWhatWasTakenElsewhere(t *testing.T) {
 		Apps:   []wire.HeldApp{{App: "a", Plan: "p1", Placement: 2, State: run.Healthy}},
 	}
 	list := b.compare("m_a", late, "phone")
-	if len(list) != 2 || !list[0].open() || !list[1].open() || list[0].Fate != fateElsewhere || list[1].Fate != fateElsewhere {
-		t.Errorf("two would run and nobody is asked: %+v", list)
+	if len(list) != 2 || !list[0].Owes || !list[1].Owes || list[0].Answer != answerLeave || list[1].Answer != answerLeave {
+		t.Errorf("two would run: %+v", list)
+	}
+}
+
+func TestAnAppOnAMachineThatComesLateIsTurnedOffWhenAnotherWasTaken(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	n, clock := machinetest.NewNet(1), machinetest.NewClock()
+	p := begin(t, n, mainAt, t.TempDir(), clock)
+	m := newMachine(t, n)
+	apps := &apptest.Fake{Fake: runtest.NewFake(time.Now), Memory: 1 << 30, Disk: 2 << 30}
+	m.apps = apps
+	if _, err := m.join(p.code().Command); err != nil {
+		t.Fatal(err)
+	}
+	m.run()
+	until(t, "the machine works", func() bool { return p.server(m.id).State == machines.Works })
+	putApp(t, apps, runtest.Bench{Image: testImage}.Plan("notes", "1"), 2)
+	_ = m.end()
+	dir := p.backup()
+	clock.Advance(2 * time.Second)
+	q := begin(t, n, otherAt, dir, clock)
+	if _, err := q.TakeOver(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := q.change(func(t *taking) {
+		t.Compared["m_another"] = []finding{{Kind: kindApp, ID: "notes", Fate: fateElsewhere, Answer: answerTake, Placement: 3}}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	m.goesTo(q)
+	until(t, "the late one is off", func() bool { return q.taken().State == "taken" && !runsApp(t, apps, "notes") })
+	if !apps.Data("notes") || q.Held(ctx, kindApp, "notes") {
+		t.Error("its data is gone, or the one that was taken waits")
+	}
+	until(t, "that is written down", func() bool { t, _ := q.took(); return !t.Compared[m.id][0].Owes })
+	if _, err := q.AnswerFinding(ctx, m.id, kindApp, "notes", true); err != nil {
+		t.Errorf("there is no way to take it instead: %v", err)
 	}
 }
 

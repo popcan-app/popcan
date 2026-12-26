@@ -34,7 +34,7 @@ The machines of one Popcan on the main one (MOD-1): `machines.Service` for the p
 - A machine of the backup gets its first order only after `compare` looked at what it says it holds, asked anew after the owner's word. What runs there as the backup has it is written into the rows as wanted before that, or the first orders would turn it off.
 - `Held` is true for a phone or an app while nobody knows which one is it: an answer is missing, or a machine that did not come yet may have it. A held phone is `wire.ErrAway`, for `Place`; no job begins for a held app, and no old side of it is deleted.
 - What is taken gets the placement the machine has, and the counters go above the highest one heard. What is left is stopped there and never deleted by itself.
-- Taking one turns off the one the rows have elsewhere first, also on this server. A machine that comes after another one was taken shows its own as `elsewhere`, whatever the backup says.
+- Taking one turns off the one the rows have elsewhere first, also on this server. Every other one is `leave` from then on and turned off, also on a machine that comes later and whatever the backup says. The owner can still take it instead.
 - A machine that never obeyed this server and names a higher term with a proof brings it back to the question. One that did obey means that another server took over: `giveUp` writes `replaced` into the role file, tells the owner and calls `Options.Replaced`, which ends the server.
 - The lost server is told at its old address every 10 minutes for 30 days. Only a sealed answer counts as heard.
 

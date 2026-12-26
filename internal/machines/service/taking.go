@@ -100,7 +100,12 @@ type finding struct {
 	Placement int64  `json:"placement"`
 	Is        string `json:"is"`
 	Runs      bool   `json:"runs"`
+	// Owes says that it is to be turned off there, because the owner took another one.
+	Owes bool `json:"owes,omitempty"`
 }
+
+// leave is for one beside the one that was taken. The owner may still take it instead.
+func (f *finding) leave() { f.Fate, f.Answer, f.Owes = fateElsewhere, answerLeave, true }
 
 func (f finding) open() bool { return f.Fate != fateKnown && f.Answer == "" }
 
@@ -112,10 +117,10 @@ func (t *taking) compare(machine string, held wire.Held, phone string) []finding
 	add := func(kind, id, is string, placement int64, runs bool, was thing) {
 		f := finding{Kind: kind, ID: id, Title: was.Title, Placement: placement, Is: is, Runs: runs}
 		switch side, kept := was.Sides[machine]; {
+		case t.takenElsewhere(machine, kind, id):
+			f.leave()
 		case was.Is == "":
 			f.Fate = fateUnknown
-		case t.takenElsewhere(machine, kind, id):
-			f.Fate = fateElsewhere
 		case was.Machine == machine && was.Placement == placement && was.Is == is:
 			f.Fate = fateKnown
 		case was.Machine == machine:
@@ -672,7 +677,7 @@ func (s *Service) admit(ctx context.Context, f *far) bool {
 		return false
 	}
 	list := t.compare(f.id, *held, s.o.Phone)
-	if err := s.keepKnown(ctx, list); err != nil {
+	if err := s.keepKnown(ctx, f.id, list); err != nil {
 		s.o.Log.Warn("what a machine has is compared later", "machine", f.id, "error", err)
 		return false
 	}
@@ -684,12 +689,60 @@ func (s *Service) admit(ctx context.Context, f *far) bool {
 	return true
 }
 
+// turnOffLeft is tried until the machine did it.
+func (s *Service) turnOffLeft(ctx context.Context, id string) {
+	owes := func(f finding) bool { return f.Owes }
+	if t, _ := s.took(); t == nil || !slices.ContainsFunc(t.Compared[id], owes) || !s.answers.TryLock() {
+		return
+	}
+	defer s.answers.Unlock()
+	t, _ := s.took()
+	for i, f := range t.Compared[id] {
+		if !f.Owes {
+			continue
+		}
+		err := s.turnOff(ctx, id, f)
+		if err == nil {
+			err = s.change(func(t *taking) { t.Compared[id][i].Owes = false })
+		}
+		if err != nil {
+			s.o.Log.Warn("something beside what was taken still runs", "machine", id, "kind", f.Kind, "id", f.ID, "error", err)
+		}
+	}
+}
+
+func (s *Service) turnOff(ctx context.Context, machine string, f finding) error {
+	if f.Kind == kindPhone {
+		if err := s.offAt(ctx, machine, f.Placement); !errors.Is(err, wire.ErrPlacement) {
+			return err
+		}
+		return nil
+	}
+	apps, err := s.apps(ctx, machine)
+	if err != nil {
+		return err
+	}
+	if err := apps.Stop(ctx, f.ID, f.Placement); err != nil && !errors.Is(err, run.ErrNotFound) && !errors.Is(err, run.ErrPlacement) {
+		return appsWord(err)
+	}
+	return nil
+}
+
 // keepKnown makes the rows say of what runs that it shall run. After a restore they say that nothing does, and the first
 // orders would turn it off.
-func (s *Service) keepKnown(ctx context.Context, list []finding) error {
+func (s *Service) keepKnown(ctx context.Context, machine string, list []finding) error {
 	apps := false
 	for _, f := range list {
 		apps = apps || f.Kind == kindApp
+		if f.Owes {
+			name := phoneThing
+			if f.Kind == kindApp {
+				name = appThing + f.ID
+			}
+			if err := s.forgetSide(ctx, s.o.Store.Q, name, machine); err != nil {
+				return err
+			}
+		}
 		if f.Fate == fateKnown && f.Kind == kindPhone {
 			if err := s.phoneIsThere(ctx); err != nil {
 				return err
@@ -751,19 +804,13 @@ func (s *Service) AnswerFinding(ctx context.Context, machine, kind, id string, t
 		// The one that is taken is the only one from now on.
 		for m, list := range t.Compared {
 			for i := range list {
-				x := &list[i]
-				if !take || m == machine || x.Kind != kind || x.ID != id {
-					continue
-				}
-				if x.counts() {
-					x.Answer = answerLeave
-				}
-				if x.Fate != fateUnknown {
-					x.Fate = fateElsewhere
+				if x := &list[i]; take && m != machine && x.Kind == kind && x.ID == id {
+					x.leave()
 				}
 			}
 		}
-		t.Compared[machine][i].Answer = answer
+		x := &t.Compared[machine][i]
+		x.Answer, x.Owes = answer, false
 	})
 	if err != nil {
 		return machines.MainTaking{}, err
@@ -880,7 +927,7 @@ func (s *Service) forgetSide(ctx context.Context, q *db.Queries, name, machine s
 }
 
 // mustLeave says that what the rows have on a machine is turned off before the same thing is taken on another one. A
-// machine that did not come yet shows it as a finding when it does.
+// machine that did not come yet turns it off when it does.
 func (s *Service) mustLeave(ctx context.Context, t *taking, from, to string) bool {
 	return from != to && (from == "" || !s.gone(ctx, from) && (t.Compared[from] != nil || !slices.Contains(t.Machines, from)))
 }

@@ -281,6 +281,7 @@ func (s *Service) look(ctx context.Context, row db.Machine, f *far) {
 	if s.newer.Load() || !s.admit(ctx, f) || row.State == leaving {
 		return
 	}
+	s.turnOffLeft(ctx, f.id)
 	f.mu.Lock()
 	outdated := f.outdated
 	f.mu.Unlock()
