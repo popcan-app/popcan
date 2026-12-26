@@ -9,7 +9,7 @@ import { useSettings } from "../../lib/settings"
 import { Act, Group, Row } from "../settings/quiet"
 import { Lead, Notice } from "./bits"
 import { Notes } from "./file"
-import { changeText, linesOf, roomFor, wishText } from "./model"
+import { changeText, linesOf, partMemory, roomFor, wishText } from "./model"
 import { AREA_PATH } from "./paths"
 
 export const APPS_ORIGIN = "server.appsOrigin"
@@ -204,12 +204,7 @@ export function Review({
       )}
       <Group title={t("serverapps.review.parts")}>
         {check.parts.map((p) => (
-          <Row
-            key={p.name}
-            label={p.name}
-            hint={<bdi dir="ltr">{p.image}</bdi>}
-            value={t("serverapps.review.partMemory", { memory: bytes(p.memory) })}
-          />
+          <Row key={p.name} label={p.name} hint={<bdi dir="ltr">{p.image}</bdi>} value={partMemory(p)} />
         ))}
         <Memory plan={plan} free={check.room.memory} onLess={onSettings} />
         {check.room.disk > 1 && <Row label={t("serverapps.review.disk")} value={bytes(check.room.disk)} />}

@@ -65,6 +65,9 @@ test("what grows is said as plainly as a wish", () => {
   expect(changeText({ ...change, what: "shared-folder", old: "read", new: "write" })).toContain("delete")
   expect(changeText({ ...change, what: "shared-folder", old: "", new: "read" })).toStartWith("See the files")
   expect(changeText({ ...change, what: "sign-in", old: "popcan", new: "app" })).toContain("without Popcan's")
+  expect(changeText({ ...change, what: "shared-folder", old: "read", new: "" })).not.toContain("See the files")
+  expect(changeText({ ...change, what: "other-app", subject: "wiki/db", old: "", new: "wiki/db" })).toStartWith("Reach")
+  expect(changeText({ ...change, what: "secret", old: "", new: "given" })).toContain("earlier installation")
   const protection = { ...change, what: "protection", subject: "no-new-privileges", old: "true", new: "false" }
   expect(changeText(protection)).toContain("“web”")
 })
@@ -73,13 +76,16 @@ test("wishes say who reads and who writes", () => {
   const wish = { code: "shared-folder", service: "web", subject: "photos" }
   expect(wishText({ ...wish, write: false })).toBe("See the files in the shared folder “photos”")
   expect(wishText({ ...wish, write: true })).toContain("delete")
+  const open = wishText({ ...wish, code: "open-path", write: true })
+  expect(wishText({ ...wish, code: "other-app", write: true })).not.toBe(open)
+  expect(wishText({ ...wish, code: "held-secret", write: false })).not.toBe(open)
   expect(wishText({ code: "open-path", service: "web", subject: "/feed", write: false })).toContain("/feed")
 })
 
 test("a reason is said plainly, with what is missing", () => {
   expect(whyText("memory", 300 * MB)).toContain("more is needed")
   expect(whyText("memory")).toBe("There is not enough memory.")
-  expect(whyText("disk")).toContain("disk is full")
+  expect(whyText("disk")).toContain("disk is nearly full")
   expect(whyText("sweep")).toBe("Something went wrong. The log may say why.")
 })
 

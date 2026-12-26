@@ -259,7 +259,7 @@ test("a machine that does not answer is said, and an old failure is not once the
 test("a full disk is said in plain words", async () => {
   await app({ state: "failing", plan: "", job: job({ status: "back", code: "disk" }) })
   await says("The app was not installed")
-  await says("The server's disk is full.")
+  await says("The server's disk is nearly full.")
   await button("Look and start")
 })
 

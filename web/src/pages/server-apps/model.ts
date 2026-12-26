@@ -57,6 +57,10 @@ export function wishText(w: ServerAppWish): string {
       return t("serverapps.wish.outside")
     case "app-sign-in":
       return t("serverapps.wish.appSignIn")
+    case "other-app":
+      return t("serverapps.wish.otherApp", { name })
+    case "held-secret":
+      return t("serverapps.wish.heldSecret", { name })
     default:
       return t("serverapps.wish.openPath", { name })
   }
@@ -71,11 +75,13 @@ const GROWN: Readonly<Record<string, string>> = {
   outside: "outside",
   "sign-in": "app-sign-in",
   "open-path": "open-path",
+  "other-app": "other-app",
+  secret: "held-secret",
 }
 
 export function changeText(c: ServerAppChange): string {
   const grown = GROWN[c.what]
-  if (grown && c.weight === "more")
+  if (grown && c.weight === "more" && c.new !== "")
     return wishText({ code: grown, service: c.service, subject: c.subject, write: c.new === "write" })
   const what = `serverapps.change.${camel(c.what)}`
   const memory = c.what === "memory"
@@ -118,6 +124,11 @@ export function stateText(a: Seen): string {
 
 export const stateDot = (a: Seen): Status =>
   works(a.job) ? "busy" : a.code === "away" || (a.asks && a.state === "draft") ? "warn" : DOTS[a.state]
+
+export const partMemory = (p: Pick<ServerAppPart, "memory" | "memoryFrom">): string =>
+  t(p.memoryFrom === "default" ? "serverapps.review.partMemoryGuess" : "serverapps.review.partMemory", {
+    memory: bytes(p.memory),
+  })
 
 export const canOpen = (a: Pick<ServerApp, "state" | "address">) => a.state === "running" && a.address !== ""
 

@@ -290,7 +290,7 @@ func describe(r record, p spec.Plan, row db.ServerAppPlan, given []ServerAppSecr
 		if r.isNew() {
 			out.Wishes = append(out.Wishes, spec.Wish{Code: spec.HeldSecret, Subject: name})
 		} else {
-			out.Changes = append(out.Changes, spec.Change{What: spec.SecretChanged, Weight: spec.More, Subject: name})
+			out.Changes = append(out.Changes, spec.Change{What: spec.SecretChanged, Weight: spec.More, Subject: name, New: "given"})
 		}
 	}
 	out.NeedsMe = needsYes(r, p) || len(held(r, given)) > 0 || slices.ContainsFunc(given, func(s ServerAppSecret) bool { return !s.Given && s.Ask != "" })

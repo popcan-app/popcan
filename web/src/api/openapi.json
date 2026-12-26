@@ -21442,6 +21442,15 @@
             "format": "int64",
             "type": "integer"
           },
+          "memoryFrom": {
+            "description": "default is a guess of Popcan: the file names no limit",
+            "enum": [
+              "limit",
+              "hint",
+              "default"
+            ],
+            "type": "string"
+          },
           "name": {
             "type": "string"
           },
@@ -21457,6 +21466,7 @@
           "name",
           "image",
           "memory",
+          "memoryFrom",
           "ports"
         ],
         "type": "object"
@@ -21489,7 +21499,7 @@
             "type": "string"
           },
           "memory": {
-            "description": "What all its services may take, in bytes",
+            "description": "The room it needs beside the other apps, in bytes. A guessed limit counts for less than it allows",
             "format": "int64",
             "type": "integer"
           },
@@ -21592,6 +21602,15 @@
             "format": "int64",
             "type": "integer"
           },
+          "memoryFrom": {
+            "description": "default is a guess of Popcan: the file names no limit",
+            "enum": [
+              "limit",
+              "hint",
+              "default"
+            ],
+            "type": "string"
+          },
           "name": {
             "type": "string"
           },
@@ -21621,6 +21640,7 @@
           "since",
           "exit",
           "memory",
+          "memoryFrom",
           "outOfMemory"
         ],
         "type": "object"

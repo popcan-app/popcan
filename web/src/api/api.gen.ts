@@ -5839,6 +5839,8 @@ export type ServerAppPart = {
   image: string
   /** The most it may take, in bytes */
   memory: number
+  /** default is a guess of Popcan: the file names no limit */
+  memoryFrom: "limit" | "hint" | "default"
   name: string
   /** What exists inside; one of them can be the page */
   ports: ServerAppPort[]
@@ -5851,7 +5853,7 @@ export type ServerAppPlan = {
   changes: ServerAppChange[]
   created: number
   hash: string
-  /** What all its services may take, in bytes */
+  /** The room it needs beside the other apps, in bytes. A guessed limit counts for less than it allows */
   memory: number
   /** Only the owner can apply it */
   needsOwner: boolean
@@ -5880,6 +5882,8 @@ export type ServerAppService = {
   image: string
   /** The most it may take, in bytes */
   memory: number
+  /** default is a guess of Popcan: the file names no limit */
+  memoryFrom: "limit" | "hint" | "default"
   name: string
   outOfMemory: boolean
   since: number

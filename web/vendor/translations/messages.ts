@@ -5324,6 +5324,7 @@ export type MessageKey =
   | "serverapps.change.more"
   | "serverapps.change.openFiles"
   | "serverapps.change.openPath"
+  | "serverapps.change.otherApp"
   | "serverapps.change.outside"
   | "serverapps.change.ownFolder"
   | "serverapps.change.page"
@@ -5387,6 +5388,7 @@ export type MessageKey =
   | "serverapps.line.folderTwice"
   | "serverapps.line.fullRights"
   | "serverapps.line.graphics"
+  | "serverapps.line.heldSecret"
   | "serverapps.line.hostGateway"
   | "serverapps.line.hostNetwork"
   | "serverapps.line.kernelRight"
@@ -5411,13 +5413,16 @@ export type MessageKey =
   | "serverapps.line.onlyOnRequest"
   | "serverapps.line.openPath"
   | "serverapps.line.other"
+  | "serverapps.line.otherApp"
   | "serverapps.line.otherAppFolder"
+  | "serverapps.line.otherAppMissing"
   | "serverapps.line.otherBlock"
   | "serverapps.line.otherName"
   | "serverapps.line.otherNetwork"
   | "serverapps.line.otherNote"
   | "serverapps.line.otherStash"
   | "serverapps.line.outside"
+  | "serverapps.line.ownApp"
   | "serverapps.line.ownNetwork"
   | "serverapps.line.ownRules"
   | "serverapps.line.pathUp"
@@ -5511,6 +5516,7 @@ export type MessageKey =
   | "serverapps.review.moved"
   | "serverapps.review.noChanges"
   | "serverapps.review.partMemory"
+  | "serverapps.review.partMemoryGuess"
   | "serverapps.review.parts"
   | "serverapps.review.passwordHint"
   | "serverapps.review.passwords"
@@ -5577,13 +5583,16 @@ export type MessageKey =
   | "serverapps.why.otherPlan"
   | "serverapps.why.placement"
   | "serverapps.why.pull"
+  | "serverapps.why.queued"
   | "serverapps.why.stopped"
   | "serverapps.why.unhealthy"
   | "serverapps.why.value"
   | "serverapps.wish.allRead"
   | "serverapps.wish.allWrite"
   | "serverapps.wish.appSignIn"
+  | "serverapps.wish.heldSecret"
   | "serverapps.wish.openPath"
+  | "serverapps.wish.otherApp"
   | "serverapps.wish.outside"
   | "serverapps.wish.sharedRead"
   | "serverapps.wish.sharedWrite"
@@ -10933,6 +10942,7 @@ export interface MessageArgs {
   "serverapps.change.memory": { after: string | number; before: string | number; name: string | number }
   "serverapps.change.openFiles": { name: string | number }
   "serverapps.change.openPath": { name: string | number }
+  "serverapps.change.otherApp": { name: string | number }
   "serverapps.change.ownFolder": { name: string | number }
   "serverapps.change.processes": { name: string | number }
   "serverapps.change.processor": { name: string | number }
@@ -10951,6 +10961,7 @@ export interface MessageArgs {
   "serverapps.line.badValue": { name: string | number }
   "serverapps.line.badVariable": { name: string | number }
   "serverapps.line.folderTwice": { name: string | number }
+  "serverapps.line.heldSecret": { name: string | number }
   "serverapps.line.kernelRight": { name: string | number }
   "serverapps.line.keyTwice": { name: string | number }
   "serverapps.line.later": { name: string | number }
@@ -10965,8 +10976,11 @@ export interface MessageArgs {
   "serverapps.line.numberAsText": { name: string | number }
   "serverapps.line.onlyOnRequest": { name: string | number }
   "serverapps.line.openPath": { name: string | number }
+  "serverapps.line.otherApp": { name: string | number }
   "serverapps.line.otherAppFolder": { name: string | number }
+  "serverapps.line.otherAppMissing": { name: string | number }
   "serverapps.line.otherName": { name: string | number }
+  "serverapps.line.ownApp": { name: string | number }
   "serverapps.line.pathUp": { name: string | number }
   "serverapps.line.repeated": { name: string | number }
   "serverapps.line.sharedFolder": { name: string | number }
@@ -10989,12 +11003,15 @@ export interface MessageArgs {
   "serverapps.review.memoryText": { have: string | number; need: string | number }
   "serverapps.review.memoryUnknown": { need: string | number }
   "serverapps.review.partMemory": { memory: string | number }
+  "serverapps.review.partMemoryGuess": { memory: string | number }
   "serverapps.review.title": { title: string | number }
   "serverapps.review.titleBlocked": { title: string | number }
   "serverapps.settings.memoryBad": { least: string | number }
   "serverapps.settings.memoryOf": { name: string | number }
   "serverapps.why.memoryMissing": { missing: string | number }
+  "serverapps.wish.heldSecret": { name: string | number }
   "serverapps.wish.openPath": { name: string | number }
+  "serverapps.wish.otherApp": { name: string | number }
   "serverapps.wish.sharedRead": { name: string | number }
   "serverapps.wish.sharedWrite": { name: string | number }
   "services.away.about": { time: string | number }
