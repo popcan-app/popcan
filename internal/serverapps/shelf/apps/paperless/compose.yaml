@@ -1,7 +1,7 @@
 name: paperless
 services:
   web:
-    image: ghcr.io/paperless-ngx/paperless-ngx:3.6.2@sha256:c73251886e7a45378371a3995a8dd29868e2e0473b02caf8c1da40f24df52628
+    image: ghcr.io/paperless-ngx/paperless-ngx:3.6.3@sha256:51992fd0d2b070a52c55b389025ee13d80991f05828f3c07b360e15d6a58b517
     restart: unless-stopped
     environment:
       PAPERLESS_REDIS: redis://broker:6379
@@ -19,7 +19,7 @@ services:
     depends_on:
       - broker
   broker:
-    image: docker.io/valkey/valkey:9.2.1-alpine@sha256:89a978dab433c98ba6dfcd06cb94a8adb57ccc465306d35e4e03bd3ce5083b66
+    image: docker.io/valkey/valkey:9.2.2-alpine@sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c
     restart: unless-stopped
     volumes:
       - ./broker:/data
