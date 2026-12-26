@@ -1,13 +1,19 @@
 package network
 
 import (
+	"context"
+	"database/sql"
 	"fmt"
+	"maps"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/traffic"
 )
 
@@ -88,5 +94,43 @@ func BenchmarkFlush(b *testing.B) {
 		if err := s.Flush(b.Context()); err != nil {
 			b.Fatal(err)
 		}
+	}
+}
+
+type queryCounter struct {
+	db.DBTX
+	n *int
+}
+
+func (q queryCounter) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
+	if strings.Contains(query, "CountDNSDomains") {
+		*q.n++
+	}
+	return q.DBTX.QueryRowContext(ctx, query, args...)
+}
+
+func TestTheDomainsOfAFullDayAreCountedOnce(t *testing.T) {
+	st, err := store.Open(t.Context(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	const day = "2026-12-05"
+	if _, err := st.DB.ExecContext(t.Context(), `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
+INSERT INTO dns_daily (day, device, domain, queries, blocked) SELECT ?, ?, 'h' || i, 1, 0 FROM n`, DNSDomainsPerDay-1, day, fleet.PhoneID); err != nil {
+		t.Fatal(err)
+	}
+	c := newCounts()
+	c.dns[dnsKey{day, "h1"}] = [2]int64{5, 0}
+	for i := range 100 {
+		c.dns[dnsKey{day, "new" + strconv.Itoa(i)}] = [2]int64{2, 1}
+	}
+	n := 0
+	if err := c.fold(t.Context(), db.New(queryCounter{st.DB, &n})); err != nil {
+		t.Fatal(err)
+	}
+	want := map[dnsKey][2]int64{{day, "h1"}: {5, 0}, {day, OtherDomain}: {200, 100}}
+	if n != 1 || !maps.Equal(c.dns, want) {
+		t.Fatalf("counted %d times, %v", n, c.dns)
 	}
 }

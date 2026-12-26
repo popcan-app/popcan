@@ -58,32 +58,44 @@ func (c counts) add(o counts) {
 	}
 }
 
-func (c counts) store(ctx context.Context, q *db.Queries) error {
+// fold puts the names a day has no room for under OtherDomain. It only reads the database, so nobody who writes waits for it.
+func (c counts) fold(ctx context.Context, q *db.Queries) error {
 	keys := slices.SortedFunc(maps.Keys(c.dns), func(a, b dnsKey) int {
 		return cmp.Or(cmp.Compare(a.day, b.day), cmp.Compare(a.domain, b.domain))
 	})
 	perDay := map[string]int64{}
 	for _, k := range keys {
-		v := c.dns[k]
-		if k.domain != OtherDomain {
-			has, err := q.HasDNSDomain(ctx, db.HasDNSDomainParams{Day: k.day, Device: fleet.PhoneID, Domain: k.domain})
-			if err != nil {
+		if k.domain == OtherDomain {
+			continue
+		}
+		has, err := q.HasDNSDomain(ctx, db.HasDNSDomainParams{Day: k.day, Device: fleet.PhoneID, Domain: k.domain})
+		if err != nil {
+			return err
+		}
+		if has != 0 {
+			continue
+		}
+		n, ok := perDay[k.day]
+		if !ok {
+			if n, err = q.CountDNSDomains(ctx, db.CountDNSDomainsParams{Day: k.day, Device: fleet.PhoneID}); err != nil {
 				return err
 			}
-			if has == 0 {
-				n, ok := perDay[k.day]
-				if !ok {
-					if n, err = q.CountDNSDomains(ctx, db.CountDNSDomainsParams{Day: k.day, Device: fleet.PhoneID}); err != nil {
-						return err
-					}
-				}
-				if n >= DNSDomainsPerDay-1 {
-					k.domain = OtherDomain
-				} else {
-					perDay[k.day] = n + 1
-				}
-			}
 		}
+		if n < DNSDomainsPerDay-1 {
+			perDay[k.day] = n + 1
+			continue
+		}
+		perDay[k.day] = n
+		other := dnsKey{day: k.day, domain: OtherDomain}
+		v, w := c.dns[k], c.dns[other]
+		c.dns[other] = [2]int64{v[0] + w[0], v[1] + w[1]}
+		delete(c.dns, k)
+	}
+	return nil
+}
+
+func (c counts) store(ctx context.Context, q *db.Queries) error {
+	for k, v := range c.dns {
 		if err := q.AddDNSDaily(ctx, db.AddDNSDailyParams{Day: k.day, Device: fleet.PhoneID, Domain: k.domain, Queries: v[0], Blocked: v[1]}); err != nil {
 			return err
 		}
@@ -120,12 +132,15 @@ func (s *Service) Flush(ctx context.Context) error {
 	}
 	p.counts = newCounts()
 	p.mu.Unlock()
-	err := s.st.Tx(ctx, func(q *db.Queries) error {
-		if err := c.store(ctx, q); err != nil || !prune {
-			return err
-		}
-		return errors.Join(q.PruneDNSDaily(ctx, cut), q.PruneDNSHourly(ctx, cut), q.PruneNetDaily(ctx, cut), q.PruneRuleDaily(ctx, cut))
-	})
+	err := c.fold(ctx, s.q)
+	if err == nil {
+		err = s.st.Tx(ctx, func(q *db.Queries) error {
+			if err := c.store(ctx, q); err != nil || !prune {
+				return err
+			}
+			return errors.Join(q.PruneDNSDaily(ctx, cut), q.PruneDNSHourly(ctx, cut), q.PruneNetDaily(ctx, cut), q.PruneRuleDaily(ctx, cut))
+		})
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if err != nil {

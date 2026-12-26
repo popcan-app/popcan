@@ -73,7 +73,8 @@ any other, and returned with its bodies.
 
 - `RecordDNS` (from sidecar events) keeps the last 2000 queries in memory (`DNSLog`
   answers at most 200, newest first) and counts per day and domain (`dns_daily`) and per hour (`dns_hourly`).
-  At most 20000 domains per day, the rest counted as `(other)`; seven days are kept.
+  At most 20000 domains per day, the rest counted as `(other)`, which is decided before the write begins, so a flood of
+  new names does not hold up a change of settings; seven days are kept.
 - `RecordFlow` counts connections per exit (`direct`, `block` or an exit id), bytes of direct flows, and rule hits
   (`rule_daily`); `Add` implements `exits.Meter` for bytes spliced through an exit (`net_daily`).
 - Counters are buffered in memory (at most 50000 keys of each kind; new keys beyond that are dropped, new domains go to
