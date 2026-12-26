@@ -410,6 +410,43 @@ func TestRunBindsSoonAfterTheNetworkAppears(t *testing.T) {
 	}
 }
 
+func TestAddrIsTheListenerOfRun(t *testing.T) {
+	e := start(t, func(o *Options) { o.Port = -1 })
+	idleConn(t, e.addr)
+	waitPending(t, e.srv, 1)
+	if a := e.srv.Addr(); a != nil {
+		t.Fatal("address of a listener given to Serve", a)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		e.srv.Run(ctx, &addrs{a: netip.MustParseAddr("127.0.0.1")}, time.Hour)
+	}()
+	defer func() { cancel(); <-done }()
+	for end := time.Now().Add(10 * time.Second); e.srv.Addr() == nil; time.Sleep(time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("never listened")
+		}
+	}
+	own := e.srv.Addr().String()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() { _ = e.srv.Serve(ln) }()
+	idleConn(t, ln.Addr().String())
+	waitPending(t, e.srv, 2)
+	if got := e.srv.Addr().String(); got != own || got == e.addr {
+		t.Fatal(got, own)
+	}
+	cancel()
+	<-done
+	if a := e.srv.Addr(); a != nil {
+		t.Fatal("address after the end of Run", a)
+	}
+}
+
 func TestParseConnect(t *testing.T) {
 	r, err := ParseConnect([]byte(head("[2001:db8::1]:443", tokenA, "wg")))
 	if err != nil || r.Target != netip.MustParseAddrPort("[2001:db8::1]:443") || r.Token != tokenA || r.Exit != "wg" {

@@ -108,7 +108,6 @@ func (s *Server) Serve(ln net.Listener) error {
 		return ErrClosed
 	}
 	s.listeners[ln] = struct{}{}
-	s.addr = ln.Addr()
 	s.mu.Unlock()
 	defer func() {
 		s.mu.Lock()
@@ -164,6 +163,12 @@ func (s *Server) Addr() net.Addr {
 	return s.addr
 }
 
+func (s *Server) setAddr(a net.Addr) {
+	s.mu.Lock()
+	s.addr = a
+	s.mu.Unlock()
+}
+
 func (s *Server) Close() error {
 	s.mu.Lock()
 	s.closed = true
@@ -187,6 +192,7 @@ func (s *Server) Run(ctx context.Context, src AddrSource, every time.Duration) {
 	)
 	stop := func() {
 		if ln != nil {
+			s.setAddr(nil)
 			_ = ln.Close()
 			ln = nil
 		}
@@ -211,6 +217,7 @@ func (s *Server) Run(ctx context.Context, src AddrSource, every time.Duration) {
 			return
 		}
 		ln, cur = l, a
+		s.setAddr(l.Addr())
 		s.wg.Go(func() { _ = s.Serve(l) })
 	}
 	for {

@@ -35,7 +35,8 @@ package: request heads come from the management network and are untrusted.
 - Bound only to the address an `AddrSource` gives (`Run` re-checks it every interval, every 2 s while nothing is bound so the listener is up soon after the
   management network first appears, and rebinds when it changes;
   an unspecified address is never bound), on `netplan.PortEgress` unless `Options.Port` says otherwise (`-1` picks an
-  ephemeral port, for tests).
+  ephemeral port, for tests). `Addr()` is the address of that listener, nil while there is none; listeners given to
+  `Serve` do not change it.
 - Caps: `MaxConns` 1024 connections overall, counted from accept, of which `MaxPending` 128 may still be sending
   their head; `MaxPerDevice` 256 established connections per device; head read deadline `HeadTimeout` 10 s
   (slowloris); idle timeout `IdleTimeout` 5 min with no bytes in either direction; every write has a deadline.
