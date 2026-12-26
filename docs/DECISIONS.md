@@ -4963,3 +4963,18 @@ These details were decided by the agent and may be revisited. Nothing of it runs
 - **An app that is taken gets a port at home** like an installed one.
 - **A server that was replaced turns off its phone and its apps and stays off.** Their data stays. "On" is not remembered: only the owner makes it a main server again, by hand.
 - **Not verified**: two real servers, a real power cut, a stolen backup, a phone made after the backup (its row may have another token), the tunnel of Cloudflare, where the lost server may still take a share of the visitors.
+
+## 427. The first checked apps, their test and the list of others (2026-12-26, amends 382, 413, 422)
+
+These details were decided by the agent and may be revisited. Nothing of it runs while `serverapps.enabled` is off, and the list of other apps is not offered anywhere yet.
+
+- **An app is on the shelf only after `make it-shelf` passed for it**, and a type of processor is named only after a pass on it. The test installs, signs in through the door, writes, copies, restarts, changes the address, updates from our earlier file, restores and removes. Ten apps passed on amd64. Rejected: to list an app because its maker says that it works.
+- **Every part of an app has to run on, not its page alone.** The search of Karakeep ended after an update while the page still answered.
+- **Nextcloud and FreshRSS are left out until their faults are mended.** A copy with many files needs more memory than the engine of copies has when it comes back, and the door refuses a form without an origin at home over http.
+- **Earlier files are found in the git history by their checksum**, so a new version of a checked app is a commit of its own and is never squashed with the one before.
+- **The night job only reports.** Newer images are tried over our file, and those of one maker under one tag together; the main version of a database stays.
+- **A checked app is installed with one button.** What it needs is said before, and one that cannot run here is not offered. A tick stays where an app asks for extra rights. Everything else is under Details.
+- **The first sign-in is shown at the first Open and is seen only once it was there.** The card, and whether it waits, are the owner's alone: neither a token nor an agent gets them.
+- **An app that is ready is told once, after its installation**, not after an update.
+- **A mend belongs to one exact file of the public list**, known by its checksum. It makes keys and first passwords that were the same for everybody, puts data into folders that stay, and may remove a part that can never start, which is said. EmulatorJS and OpenClaw get none: one needs a second page, the other a terminal.
+- **Not verified**: arm64, a real browser, a whole run with the newest images, copies and updates of the mended apps, and whether other apps of the list keep data outside their folders.
