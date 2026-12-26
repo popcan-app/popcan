@@ -144,7 +144,7 @@ func (p *Provider) DiskUsage(ctx context.Context, keep string) (devices.DiskUsag
 		switch {
 		case l[labelRole] == roleAndroid:
 			claim(ct.ImageID, devices.ImageDevice)
-		case l[labelRole] == roleSidecar, l[labelRole] == roleHelper:
+		case l[labelRole] == roleSidecar, l[labelRole] == roleHelper, l[labelRole] == roleTrial:
 			claim(ct.ImageID, devices.ImageServer)
 		case l[labelAgent] != "", l[labelRunner] != "":
 			claim(ct.ImageID, devices.ImageAgents)

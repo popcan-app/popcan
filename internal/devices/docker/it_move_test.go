@@ -279,9 +279,13 @@ func TestITMoveTrialEndsByItself(t *testing.T) {
 
 	itMust(t, p.StartOnTrial(ctx, itTo, most))
 	stop()
-	time.Sleep(most)
+	time.Sleep(most / 2)
 	if s := itState(t, p, itTo); s != devices.Running {
-		t.Fatal("this process is dead and cannot stop anything:", s)
+		t.Fatal("it ended before its time:", s)
+	}
+	time.Sleep(most/2 + 3*trialLook)
+	if s := itState(t, p, itTo); s == devices.Running {
+		t.Fatal("this process is dead and the phone runs on:", s)
 	}
 	p = process()
 	stop = watched(p)

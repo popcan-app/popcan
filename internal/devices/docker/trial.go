@@ -178,6 +178,12 @@ func (p *Provider) StartOnTrial(ctx context.Context, id string, most time.Durati
 	defer stop()
 	err = within.Err()
 	if err == nil {
+		if err = p.guardTrial(within, c, e, id, x); err != nil && ctx.Err() == nil {
+			c.Log.Warn("nothing would end the trial of a phone without this process, so it does not begin", "device", id, "err", err)
+			err = devices.ErrUnavailable
+		}
+	}
+	if err == nil {
 		err = p.start(within, c, e, id)
 	}
 	if err == nil && p.left(x) > 0 {
@@ -208,7 +214,7 @@ func (p *Provider) ConfirmTrial(ctx context.Context, id string) error {
 	if !a.State.Running || on && p.left(x) <= 0 {
 		return devices.ErrState
 	}
-	return c.dropTrial(id)
+	return p.dropTrial(ctx, c, e, id)
 }
 
 // OnTrial says that a phone stops by itself unless ConfirmTrial comes.
@@ -221,14 +227,11 @@ func (p *Provider) OnTrial(id string) bool {
 	return on
 }
 
-// endTrial stops the phone itself first: a sidecar that hangs must not keep it going.
 func (p *Provider) endTrial(ctx context.Context, c Config, e *engine, id string) error {
-	ctx, cancel := context.WithTimeout(ctx, trialStop)
-	defer cancel()
-	if err := errors.Join(p.stopContainer(ctx, e, androidName(id), androidStop), p.stopContainer(ctx, e, sidecarName(id), 2)); err != nil {
+	if err := p.haltTrial(ctx, e, id); err != nil {
 		return err
 	}
-	return c.dropTrial(id)
+	return p.dropTrial(ctx, c, e, id)
 }
 
 // WatchTrials ends the trials nobody confirmed until ctx ends, first of all those of before a restart. It needs nothing

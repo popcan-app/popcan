@@ -20,6 +20,7 @@ import (
 	"github.com/popcan-app/popcan/internal/backup"
 	"github.com/popcan-app/popcan/internal/backup/sftp"
 	"github.com/popcan-app/popcan/internal/config"
+	"github.com/popcan-app/popcan/internal/devices/docker"
 	"github.com/popcan-app/popcan/internal/doctor"
 	"github.com/popcan-app/popcan/internal/exits/openvpn"
 	"github.com/popcan-app/popcan/internal/home/host"
@@ -49,6 +50,8 @@ Usage:
                          work on the folders of server apps (inside their engine)
   popcan sidecar fit JOB
                          make a phone's data fit the other processor (inside a helper container)
+  popcan sidecar trial JOB
+                         end the trial of a phone that moved (inside a helper container)
   popcan sidecar carry give|take [-socket FILE] [DATABASE FOLDER...]
                          one side of a copy between machines (in its container)
   popcan sidecar carry compare [-contents] DIR DIR
@@ -205,6 +208,9 @@ func runSidecar(ctx context.Context, args []string, stdout, stderr io.Writer, lo
 			return err
 		}
 		return json.NewEncoder(stdout).Encode(phonefit.Run(phonefit.Data, phonefit.Kept, j))
+	}
+	if len(args) == 2 && args[0] == "trial" {
+		return docker.EndTrial(ctx, args[1], log)
 	}
 	if len(args) > 1 && args[0] == "carry" {
 		return runCarry(ctx, args[1:], stdout, stderr, log)

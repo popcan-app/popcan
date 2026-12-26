@@ -867,7 +867,7 @@ func (p *Provider) Start(ctx context.Context, id string) error {
 	}
 	defer p.lock(id)()
 	c, e := p.config(ctx)
-	if err := c.dropTrial(id); err != nil {
+	if err := p.dropTrial(ctx, c, e, id); err != nil {
 		return err
 	}
 	return p.start(ctx, c, e, id)
@@ -1022,7 +1022,7 @@ func (p *Provider) Stop(ctx context.Context, id string) error {
 	if err := p.stop(ctx, e, id); err != nil {
 		return err
 	}
-	return c.dropTrial(id)
+	return p.dropTrial(ctx, c, e, id)
 }
 
 func (p *Provider) stop(ctx context.Context, e *engine, id string) error {
@@ -1058,7 +1058,7 @@ func (p *Provider) Delete(ctx context.Context, id string) error {
 		return err
 	}
 	_ = p.removeContainer(ctx, e, helperName(id))
-	if err := errors.Join(p.dropCarry(ctx, c, e, id), c.dropTrial(id)); err != nil {
+	if err := errors.Join(p.dropCarry(ctx, c, e, id), p.dropTrial(ctx, c, e, id)); err != nil {
 		return err
 	}
 	for _, s := range snaps {
