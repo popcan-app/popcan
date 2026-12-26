@@ -127,6 +127,9 @@ func TestITImagesOfTheList(t *testing.T) {
 				continue
 			}
 			asked[x.Image.String()] = true
+			if x.Image.Tag == "" {
+				x.Image.Tag = x.Image.Digest
+			}
 			x.Image.Digest = ""
 			switch _, err := r.Digest(t.Context(), x.Image); {
 			case errors.Is(err, ErrNotFound):
