@@ -224,8 +224,8 @@ func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logg
 	}
 	serverlog.Register(a.API, a.serverLog)
 	a.wireServerSide(ctx)
-	a.startMachines(ctx)
 	a.wireNetApply(ctx)
+	a.startMachines(ctx)
 	a.startUpkeep(ctx)
 	return a, nil
 }

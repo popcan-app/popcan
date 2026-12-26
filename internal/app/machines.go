@@ -100,7 +100,7 @@ func (a *App) wireMachines(ctx context.Context, phone devices.Provider) error {
 				a.Log.Warn("a message about the servers was not kept", "error", err)
 			}
 		},
-		Ask: a.askLogin, From: api.AddressOf, Log: a.Log,
+		Ask: a.askLogin, Exit: wayOut().From, From: api.AddressOf, Log: a.Log,
 	}
 	if own, ok := phone.(interface {
 		OwnDigest(ctx context.Context) (string, error)
@@ -112,7 +112,7 @@ func (a *App) wireMachines(ctx context.Context, phone devices.Provider) error {
 		return err
 	}
 	a.closers = append(a.closers, s.Close)
-	a.machines.service = s
+	a.machines.service, a.machines.lines = s, s
 	a.Surfaces.Asks.OnClosed(func(ctx context.Context, t asks.Ask) {
 		l, ok := loginOf(t.Caller)
 		if !ok || t.Status != asks.StatusAllowed && t.Status != asks.StatusDenied {
@@ -127,6 +127,9 @@ func (a *App) wireMachines(ctx context.Context, phone devices.Provider) error {
 }
 
 func (a *App) startMachines(ctx context.Context) {
+	if ap := a.netApply.Load(); ap != nil {
+		a.machines.service.UsedBy(ap)
+	}
 	a.Settings.Subscribe(func(key, _ string) {
 		if key == machines.Setting || key == "server.origin" {
 			a.machines.service.Kick()
