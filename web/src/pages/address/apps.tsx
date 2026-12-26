@@ -181,7 +181,6 @@ function Body({ s, now, at, reload }: { s: Settings; now: number; at: AddressApp
   const { way, below = "", problems } = at
   const needsToken = problems.includes("token") || problems.includes("rights")
   const open = at.apps.filter((a) => a.address)
-  const stuck = way === "cloudflare" && (at.apps.some((a) => a.taken) || problems.length > 0)
   const well = way !== "none" && problems.length === 0
   return (
     <>
@@ -197,7 +196,7 @@ function Body({ s, now, at, reload }: { s: Settings; now: number; at: AddressApp
       {problems.map((p) => (
         <ErrorLine key={p} text={t(`settings.address.apps.problem.${p}`)} />
       ))}
-      {needsToken || stuck ? (
+      {needsToken || way === "cloudflare" ? (
         <div className="flex flex-wrap gap-2">
           {needsToken ? (
             <Act variant="neutral" onClick={() => setToken(true)}>

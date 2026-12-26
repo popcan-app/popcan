@@ -4,6 +4,8 @@ import { attempt } from "../../lib/act"
 import { sayHello, type AddressKind } from "./address-model"
 
 const WAIT = 8_000
+// The server keeps 16 checks at a time.
+const AT_ONCE = 8
 const listeners = new Set<() => void>()
 let running = 0
 
@@ -20,10 +22,14 @@ async function checkOne(what: Checked) {
   await addressCheckResult({ ticket })
 }
 
+async function checkAll(kinds: readonly Checked[]) {
+  for (let i = 0; i < kinds.length; i += AT_ONCE) await Promise.all(kinds.slice(i, i + AT_ONCE).map(checkOne))
+}
+
 /** Opens every saved address from this browser. The server keeps what arrived. */
 export function startCheck(kinds: readonly Checked[]): void {
   change(1)
-  void attempt(() => Promise.all(kinds.map(checkOne))).then(() => change(-1))
+  void attempt(() => checkAll(kinds)).then(() => change(-1))
 }
 
 function subscribe(l: () => void) {

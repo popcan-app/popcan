@@ -277,3 +277,68 @@ func TestAnAppIsNeverShownWithoutTLS(t *testing.T) {
 		}
 	}
 }
+
+func TestWhileThePartIsOffCloudflareIsLeftAlone(t *testing.T) {
+	t.Parallel()
+	r, l := withApps(t)
+	r.open(t, true)
+	r.d.AppsOn = func(context.Context) bool { return false }
+	l.m = nil
+	n := len(r.cloud.calls)
+	r.keepNames(t.Context())
+	if got := r.hosts(); len(got) != 4 || len(r.cloud.calls) != n {
+		t.Fatal("a server with a restored backup takes the names of the first one away", got, r.cloud.calls[n:])
+	}
+	if err := r.Disconnect(t.Context(), "", false); err != nil || len(r.hosts()) != 0 {
+		t.Fatal(err, r.hosts())
+	}
+}
+
+func TestTheNameOfThePanelIsNeverAnApps(t *testing.T) {
+	t.Parallel()
+	r, _ := withApps(t)
+	_ = r.settings.Set(t.Context(), "server.origin", "https://elsewhere.example.net")
+	for host, want := range map[string]bool{"popcan.example.com": true, "pages.example.com": true, "notes.example.com": false, "": false} {
+		if got := r.NameTaken(t.Context(), host); got != want {
+			t.Errorf("%q: %v", host, got)
+		}
+	}
+}
+
+func TestLookingAgainTakesNoNameAway(t *testing.T) {
+	t.Parallel()
+	r, _ := withApps(t)
+	theirs := entry{ID: strings.Repeat("9", 32), Type: "A", Name: "photos.example.com", Content: "192.0.2.1"}
+	r.cloud.see(func() { r.cloud.records = append(r.cloud.records, theirs) })
+	r.open(t, true)
+	r.cloud.see(func() { r.cloud.breaks = "GET /zones/" })
+	if err := r.LookAgain(t.Context(), ""); err != nil {
+		t.Fatal(err)
+	}
+	r.keepNames(t.Context())
+	if n := r.names(t); n.Problem != "unreachable" || !r.NameLeads(t.Context(), "notes.example.com") || !r.NameTaken(t.Context(), theirs.Name) {
+		t.Fatalf("%+v", n)
+	}
+	r.cloud.see(func() { r.cloud.breaks = "" })
+	if err := r.LookAgain(t.Context(), ""); err != nil {
+		t.Fatal(err)
+	}
+	r.keepNames(t.Context())
+	if n := r.names(t); n.Problem != "" || len(r.hosts()) != 4 || !r.NameLeads(t.Context(), "notes.example.com") || !r.NameTaken(t.Context(), theirs.Name) {
+		t.Fatalf("%+v %v", n, r.hosts())
+	}
+}
+
+func TestARecordWhoseIdIsAnOldOneGoesWithItsApp(t *testing.T) {
+	t.Parallel()
+	r, l := withApps(t)
+	r.open(t, true)
+	if err := r.d.Q.TunnelNamePut(t.Context(), db.TunnelNamePutParams{Host: "notes.example.com", App: "notes", Record: strings.Repeat("7", 32)}); err != nil {
+		t.Fatal(err)
+	}
+	l.m = map[string]string{"photos": "gallery"}
+	r.keepNames(t.Context())
+	if got := r.hosts(); slices.Contains(got, "notes.example.com") {
+		t.Fatal("after a restore the record of a removed app stays for good", got)
+	}
+}

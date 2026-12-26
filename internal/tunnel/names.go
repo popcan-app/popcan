@@ -63,8 +63,11 @@ func (s *Service) AppNames(ctx context.Context) (AppNames, error) {
 	return out, nil
 }
 
-// NameTaken says that the owner uses a name at Cloudflare for something else.
+// NameTaken says that a name is the tunnel's own for the panel or pages, or that the owner uses it for something else.
 func (s *Service) NameTaken(ctx context.Context, host string) bool {
+	if t, on, err := s.row(ctx); err == nil && on && host != "" && (host == t.Panel || host == t.Pages) {
+		return true
+	}
 	n, err := s.d.Q.TunnelNameGet(ctx, host)
 	return err == nil && n.Taken == 1 && s.carriesApps(ctx)
 }
@@ -159,9 +162,13 @@ func (s *Service) backApps(ctx context.Context, t db.Tunnel) {
 		old = ""
 	}
 	s.back(ctx, appsOrigin, old)
+	if s.appsHere(ctx, t) {
+		s.back(ctx, appsOrigin, "")
+	}
 }
 
-// LookAgain asks Cloudflare about every name anew, with a new token when the kept one no longer works.
+// LookAgain has RunNames ask Cloudflare about every name anew. Those that work go on meanwhile. With a token it first
+// puts that one in place of the kept one.
 func (s *Service) LookAgain(ctx context.Context, token string) error {
 	free, err := s.hold()
 	if err != nil {
@@ -186,21 +193,43 @@ func (s *Service) LookAgain(ctx context.Context, token string) error {
 			return err
 		}
 	}
+	s.set(func() { s.names.again = true })
+	s.lookSoon()
+	return nil
+}
+
+// lookAtNames compares every stored name with Cloudflare. A name loses its record here only when it is gone there.
+func (s *Service) lookAtNames(ctx context.Context, t db.Tunnel) error {
+	cf, err := s.kept(ctx, t)
+	if err != nil {
+		return err
+	}
+	if err := routes(ctx, cf, t, true); err != nil {
+		return err
+	}
 	rows, err := s.d.Q.TunnelNames(ctx)
 	if err != nil {
 		return err
 	}
 	for _, r := range rows {
-		if r.Taken == 1 {
+		there, err := cf.records(ctx, t.Zone, r.Host)
+		if err != nil {
+			return named(err)
+		}
+		mine := ""
+		if i := slices.IndexFunc(there, func(e record) bool { return ours(e, t, r.Record) }); i >= 0 {
+			mine = there[i].ID
+		}
+		switch {
+		case r.Taken == 0:
+			err = s.d.Q.TunnelNamePut(ctx, db.TunnelNamePutParams{Host: r.Host, App: r.App, Record: mine})
+		case len(there) == 0 || mine != "":
 			err = s.d.Q.TunnelNameDrop(ctx, r.Host)
-		} else {
-			err = s.d.Q.TunnelNamePut(ctx, db.TunnelNamePutParams{Host: r.Host, App: r.App})
 		}
 		if err != nil {
 			return err
 		}
 	}
-	s.lookSoon()
 	return nil
 }
 
@@ -232,7 +261,7 @@ func (s *Service) lookSoon() {
 	}
 }
 
-// RunNames keeps the records at Cloudflare as the apps are: one for every app with a page, made after the app ran for the
+// RunNames keeps the records at Cloudflare as the apps are, and leaves them alone while the part is off: one for every app with a page, made after the app ran for the
 // first time and gone with it.
 func (s *Service) RunNames(ctx context.Context) {
 	tick := time.NewTicker(namesEvery)
@@ -252,7 +281,7 @@ func (s *Service) keepNames(ctx context.Context) {
 	s.mu.Lock()
 	early := s.d.Now().Before(s.names.after)
 	s.mu.Unlock()
-	if early || !s.work.TryLock() {
+	if early || s.d.AppsOn != nil && !s.d.AppsOn(ctx) || !s.work.TryLock() {
 		return
 	}
 	defer s.work.Unlock()
@@ -283,6 +312,15 @@ func (s *Service) tidyNames(ctx context.Context) error {
 		return err
 	}
 	here := s.appsHere(ctx, t)
+	s.mu.Lock()
+	again := s.names.again
+	s.mu.Unlock()
+	if again && here {
+		if err := s.lookAtNames(ctx, t); err != nil {
+			return err
+		}
+	}
+	s.set(func() { s.names.again = false })
 	want := map[string]string{}
 	if here && s.d.Names != nil {
 		labels, err := s.d.Names(ctx)
@@ -312,6 +350,14 @@ func (s *Service) tidyNames(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	var refused error
+	for host, app := range want {
+		if err := s.nameApp(ctx, cf, t, host, app); errors.Is(err, ErrCloudflare) {
+			refused = err
+		} else if err != nil {
+			return err
+		}
+	}
 	for _, r := range rows {
 		if _, wanted := want[r.Host]; wanted {
 			continue
@@ -325,13 +371,8 @@ func (s *Service) tidyNames(ctx context.Context) error {
 			return err
 		}
 	}
-	for host, app := range want {
-		if err := s.nameApp(ctx, cf, t, host, app); err != nil {
-			return err
-		}
-	}
 	if here {
-		return nil
+		return refused
 	}
 	if err := routes(ctx, cf, t, false); err != nil {
 		return err

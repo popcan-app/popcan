@@ -113,8 +113,10 @@ type Deps struct {
 	Panel, Pages, Apps string
 	// Names answers the label of every app that has a page and may be opened, with the app behind it.
 	Names func(ctx context.Context) (map[string]string, error)
-	Now   func() time.Time
-	Log   *slog.Logger
+	// AppsOn says whether apps on the server are on. Without it they are.
+	AppsOn func(ctx context.Context) bool
+	Now    func() time.Time
+	Log    *slog.Logger
 }
 
 type Service struct {
@@ -142,6 +144,8 @@ type names struct {
 	problem string
 	wait    time.Duration
 	after   time.Time
+	// again has every name compared with Cloudflare at the next turn.
+	again bool
 }
 
 func New(d Deps) *Service {
@@ -479,7 +483,7 @@ func (s *Service) takeBack(ctx context.Context, cf client) error {
 }
 
 func ours(r record, t db.Tunnel, id string) bool {
-	return (r.ID == id || id == "" && r.Comment == t.Name) && r.Type == "CNAME" && strings.EqualFold(r.Content, t.Tunnel+target)
+	return (r.ID == id || r.Comment == t.Name) && r.Type == "CNAME" && strings.EqualFold(r.Content, t.Tunnel+target)
 }
 
 // dropOurs takes away the record Popcan made under a name, and no other.
