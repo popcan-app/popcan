@@ -93,6 +93,8 @@ type Runtime struct {
 	away  bool
 	low   bool
 	sizes map[string]int64
+	pulls map[int]context.CancelFunc
+	last  int
 }
 
 // app is what is known while the server runs.
@@ -145,7 +147,7 @@ func New(c Config) (*Runtime, error) {
 	if c.Dial == nil {
 		c.Dial = func(ctx context.Context) (net.Conn, error) { return open(ctx, c.Run, "podman.sock", c.Owner) }
 	}
-	r := &Runtime{c: c, e: engine.Over(c.Dial), log: or(c.Log, slog.Default()), f: files{c.Dir}, apps: map[string]*app{}}
+	r := &Runtime{c: c, e: engine.Over(c.Dial), log: or(c.Log, slog.Default()), f: files{c.Dir}, apps: map[string]*app{}, pulls: map[int]context.CancelFunc{}}
 	var err error
 	if r.kept, err = r.f.load(); err != nil {
 		return nil, err
@@ -318,6 +320,8 @@ func (r *Runtime) Pull(ctx context.Context, images []spec.Image, said func(devic
 	}
 	r.images.RLock()
 	defer r.images.RUnlock()
+	ctx, done := r.pull(ctx)
+	defer done()
 	var before devices.Fetched
 	for _, i := range images {
 		if _, err := r.image(ctx, i); err == nil {

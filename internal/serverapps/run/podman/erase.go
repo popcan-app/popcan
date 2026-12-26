@@ -85,6 +85,30 @@ func (r *Runtime) dropImages(ctx context.Context, keep map[string]bool) error {
 	return nil
 }
 
+// pull is a context that Erase ends too: a registry could make a download last for ever.
+func (r *Runtime) pull(ctx context.Context) (context.Context, func()) {
+	ctx, cancel := context.WithCancel(ctx)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.last++
+	id := r.last
+	r.pulls[id] = cancel
+	return ctx, func() {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		delete(r.pulls, id)
+		cancel()
+	}
+}
+
+func (r *Runtime) endPulls() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, cancel := range r.pulls {
+		cancel()
+	}
+}
+
 // containers are all of the engine, also those nobody knows.
 func (r *Runtime) containers(ctx context.Context) ([]found, error) {
 	var all []found
@@ -92,16 +116,23 @@ func (r *Runtime) containers(ctx context.Context) ([]found, error) {
 	return all, r.mapErr("containers", err)
 }
 
-// Erase can be repeated until it ends: what is known of the apps goes last.
+// Erase can be repeated until it ends: what is known of the apps goes last. No app is asked to end, since its data goes too
+// and it could take long to answer.
 func (r *Runtime) Erase(ctx context.Context) error {
 	if err := r.ready(); err != nil {
 		return err
 	}
-	for name, x := range r.records() {
-		if err := r.Remove(ctx, name, x.Placement, false); err != nil && !errors.Is(err, run.ErrNotFound) {
+	for name := range r.records() {
+		_, _, done, err := r.take(ctx, name, true)
+		if err != nil {
+			return err
+		}
+		err = r.put(name, func(x *record) { *x = record{Placement: x.Placement, Removed: true} })
+		if done(); err != nil {
 			return err
 		}
 	}
+	r.endPulls()
 	r.images.Lock()
 	defer r.images.Unlock()
 	all, err := r.containers(ctx)
