@@ -4978,3 +4978,20 @@ These details were decided by the agent and may be revisited. Nothing of it runs
 - **An app that is ready is told once, after its installation**, not after an update.
 - **A mend belongs to one exact file of the public list**, known by its checksum. It makes keys and first passwords that were the same for everybody, puts data into folders that stay, and may remove a part that can never start, which is said. EmulatorJS and OpenClaw get none: one needs a second page, the other a terminal.
 - **Not verified**: arm64, a real browser, a whole run with the newest images, copies and updates of the mended apps, and whether other apps of the list keep data outside their folders.
+
+## 428. What a lost server and the one after it do when both run (2026-12-26, amends 424, 425, 426)
+
+These details were decided by the agent and may be revisited. Nothing of it runs while `machines.enabled` is off.
+
+- **A main server with others asks them before it begins.** Until one still obeys it, or a minute has passed, it starts no phone, app, agent or call and shows a page that says so. When one proves a later main server, it stands aside and nothing began. An ordinary restart takes a few seconds longer, and a server alone waits for nothing. Rejected: to begin and to stop when the other one calls, because two phones and two agents work beside each other until then; to wait without an end, because a home whose other server is broken would lose Popcan too.
+- **It asks as a stage of its own, before the rest of Popcan is built**, so no part has to know about it. The engines start no container of Popcan by themselves. The tunnel of Cloudflare comes up after ten seconds without an answer, since some servers find this one only through it.
+- **The lost server is told every 15 seconds**, not every ten minutes, so it hears of the new one while it still asks.
+- **The server itself asks for the owner's word a second time** when a machine proves a later main server. Before, only the panel did.
+- **With the owner's word that the lost server is off, its backup places are used too.** Before, nothing could be brought back until somebody accepted them on another page. One that does not answer stays a suggestion, and an app without a copy anywhere has a refusal of its own.
+- **An app that came back in another way counts as answered.** Its place is higher than in the backup.
+- **The command for the other servers names the address the panel gets with the take-over**, also before it. The one of the backup may lead to the lost server.
+- **An app the backup does not know shows its images and what it may do** before it is taken, as an installation does.
+- **Go on without them, after the take-over, leaves out only the servers that are not there.**
+- **A move whose part is turned off stops**, and holds up no app or phone meanwhile.
+- **The address of a target without a name is the one this server sees it at**, with the usual port. Another port there is not known.
+- **Not verified**: two real servers, the tunnel during the wait, and a lost server that shares its name with the new one: it is not told at that name, and learns of the new one only from the other servers.
