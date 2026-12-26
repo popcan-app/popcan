@@ -46,12 +46,14 @@ services:
   writer:
     image: docker.io/library/postgres:17-alpine
     environment: {PGPASSWORD: ledger, PGHOST: db, PGUSER: postgres}
+    volumes: ['films:/films']
     entrypoint: ["sh", "-c"]
     command:
       - |
         until psql -qc "create table if not exists rows (n bigint primary key, pad text)"; do sleep 1; done
         n=$$(psql -Atc "select coalesce(max(n), 0) from rows")
         found="$$n of $$(psql -Atc "select count(*) from rows")"
+        echo "$$found" >>/films/begins
         while true; do
           n=$$((n + 1))
           psql -qc "insert into rows values ($$n, repeat('x', 2000))" || { echo "not $$n"; sleep 1; n=$$((n - 1)); continue; }
@@ -62,6 +64,7 @@ x-popcan:
   version: 1
 volumes:
   rows: {}
+  films: {x-popcan: {folder: Films}}
 `
 
 type fixedDigests string
@@ -72,34 +75,70 @@ func (d fixedDigests) Digest(context.Context, spec.Image) (string, error) { retu
 type itLine map[string]*Runtime
 
 type itCarrying struct {
-	*carry.Carrier
-	deep bool
+	parts []*carry.Carrier
+	about []carry.Part
+}
+
+func (c itCarrying) each(do func(i int, p *carry.Carrier) (carry.Report, error)) (all carry.Report, err error) {
+	for i, p := range c.parts {
+		if all, err = do(i, p); err != nil {
+			return all, err
+		}
+	}
+	return all, nil
+}
+
+func (c itCarrying) Sizes(ctx context.Context) (from, to carry.Size, err error) {
+	for i, p := range slices.Backward(c.parts) {
+		taken := to.Taken
+		if from, to, err = p.Sizes(ctx); err != nil {
+			return from, to, err
+		}
+		to.Taken = taken || c.about[i].Shared && to.Files > c.about[i].Made
+	}
+	return from, to, nil
+}
+
+func (c itCarrying) Warm(ctx context.Context) error {
+	_, err := c.each(func(_ int, p *carry.Carrier) (carry.Report, error) { return carry.Report{}, p.Warm(ctx) })
+	return err
+}
+
+func (c itCarrying) Last(ctx context.Context, since int64) (carry.Report, error) {
+	return c.each(func(_ int, p *carry.Carrier) (carry.Report, error) { return p.Last(ctx, since) })
 }
 
 func (c itCarrying) Compare(ctx context.Context) (carry.Report, error) {
-	return c.Carrier.Compare(ctx, c.deep)
+	return c.each(func(i int, p *carry.Carrier) (carry.Report, error) { return p.Compare(ctx, len(c.about[i].Deep) > 0) })
 }
+
+func (itCarrying) Moved() int64 { return 0 }
 func (itCarrying) Close() error { return nil }
 
 func (l itLine) Open(ctx context.Context, j carry.Job) (carry.Carrying, error) {
-	if len(j.Parts) != 1 {
-		return nil, fmt.Errorf("%d parts", len(j.Parts))
+	out := itCarrying{about: j.Parts}
+	for i, x := range j.Parts {
+		to, err := l[j.To.Machine].StartCarry(ctx, j.App, j.To.Placement, run.Carry{Job: j.ID, Side: run.Take, Deep: x.Deep, Part: i})
+		if err != nil {
+			return nil, err
+		}
+		from, err := l[j.From.Machine].StartCarry(ctx, j.App, j.From.Placement, run.Carry{Job: j.ID, Side: run.Give, Deep: x.Deep, Part: i})
+		if err != nil {
+			return nil, err
+		}
+		out.parts = append(out.parts, &carry.Carrier{Streams: 2, Log: slog.Default(), To: carry.Dial(to), From: carry.Dial(from)})
 	}
-	c := &carry.Carrier{Streams: 2, Log: slog.Default()}
-	to, err := l[j.To.Machine].StartCarry(ctx, j.App, j.To.Placement, run.Carry{Job: j.ID, Side: run.Take, Deep: j.Parts[0].Deep})
-	if err != nil {
-		return nil, err
-	}
-	from, err := l[j.From.Machine].StartCarry(ctx, j.App, j.From.Placement, run.Carry{Job: j.ID, Side: run.Give, Deep: j.Parts[0].Deep})
-	c.To, c.From = carry.Dial(to), carry.Dial(from)
-	return itCarrying{c, len(j.Parts[0].Deep) > 0}, err
+	return out, nil
 }
 
 func (l itLine) End(ctx context.Context, j carry.Job) error {
-	return errors.Join(
-		l[j.To.Machine].EndCarry(ctx, j.App, j.To.Placement, run.Carry{Job: j.ID, Side: run.Take}),
-		l[j.From.Machine].EndCarry(ctx, j.App, j.From.Placement, run.Carry{Job: j.ID, Side: run.Give}),
-	)
+	var errs []error
+	for i := range j.Parts {
+		errs = append(errs,
+			l[j.To.Machine].EndCarry(ctx, j.App, j.To.Placement, run.Carry{Job: j.ID, Side: run.Take, Part: i}),
+			l[j.From.Machine].EndCarry(ctx, j.App, j.From.Placement, run.Carry{Job: j.ID, Side: run.Give, Part: i}))
+	}
+	return errors.Join(errs...)
 }
 
 func itEngine(t *testing.T, attic bool) *bench {
@@ -195,6 +234,7 @@ func TestITServerAppsMoveWhileTheyWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	wait(*a.Job, nil)
+	sharedOf := []string{DefaultFolders + "/shared/Films", "/var/lib/popcan-apps/attic/shared/Films"}
 	sides, last := []*bench{here, far}, int64(0)
 	for i, order := range []func() (serverapps.ServerJob, error){
 		func() (serverapps.ServerJob, error) {
@@ -213,6 +253,9 @@ func TestITServerAppsMoveWhileTheyWrite(t *testing.T) {
 		}
 		t.Logf("acknowledged %d before the move, found %d, none missing", ack, of)
 		last = found
+		if b, err := os.ReadFile(sharedOf[1-i] + "/begins"); err != nil || strings.Count(string(b), "\n") != i+2 {
+			t.Fatalf("the shared folder did not go along: %q %v", b, err)
+		}
 		for _, b := range sides {
 			there, err := b.list(ctx)
 			if err != nil {
@@ -237,6 +280,12 @@ func TestITServerAppsMoveWhileTheyWrite(t *testing.T) {
 		if time.Now().After(end) {
 			t.Fatalf("%+v", rows)
 		}
+	}
+	if _, err := os.Stat(sharedOf[1]); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("the shared folder stayed with the old side", err)
+	}
+	if _, err := os.Stat(sharedOf[0]); err != nil {
+		t.Fatal("a removal took a shared folder", err)
 	}
 	for _, folder := range []string{DefaultFolders, "/var/lib/popcan-apps/attic"} {
 		if _, err := os.Stat(folder + "/data/" + itApp); !errors.Is(err, os.ErrNotExist) {
