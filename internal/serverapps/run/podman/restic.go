@@ -21,7 +21,7 @@ const (
 	roleCopy  = "copy"
 	labelBoot = labelApp + ".boot"
 
-	copyMemory  = 512 << 20
+	copyMemory  = 768 << 20
 	fenceMemory = 256 << 20
 	copyMounts  = "/mnt/"
 	copyFiles   = "/run/popcan-files/"
@@ -92,7 +92,7 @@ func (x runner) run(ctx context.Context, cancel context.CancelCauseFunc, c backu
 	}
 	s.Grace, s.WorkDir, s.MakeDir = 10, "/", true
 	s.Volumes = []volume{{Name: cacheName, Dest: copyCache}}
-	s.Env = map[string]string{"GOGC": "20", "GOMEMLIMIT": "384MiB", "GOMAXPROCS": "2", "TMPDIR": copyCache, "RESTIC_CACHE_DIR": copyCache + "/restic"}
+	s.Env = map[string]string{"GOGC": "20", "GOMEMLIMIT": "256MiB", "GOMAXPROCS": "2", "TMPDIR": copyCache, "RESTIC_CACHE_DIR": copyCache + "/restic"}
 	at := map[string]string{}
 	for i, f := range c.Files {
 		at[f.Name] = copyFiles + f.Name

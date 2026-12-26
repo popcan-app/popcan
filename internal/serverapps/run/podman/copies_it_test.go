@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -312,5 +313,26 @@ func TestITServerAppsPutSQLiteBack(t *testing.T) {
 	v.bring(t, "one", "j2", cold)
 	if err := errors.Join(b.Swap(ctx, "one", 1, "j2", false), b.Swap(ctx, "one", 1, "j2", true), b.DropBeside(ctx, "one", 1, "j2"), b.DropBeside(ctx, "one", 1, "j1")); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestITServerAppsPutVeryManyFilesBack(t *testing.T) {
+	const files = 300_000
+	b := itRuntime(t)
+	v := b.vault(t)
+	ctx := t.Context()
+	if err := b.start(t, b.shell("one", "sleep 1000", nil)); err != nil {
+		t.Fatal(err)
+	}
+	b.ran(t, "one", "web", `cd /data; awk 'BEGIN { for (d = 0; d < 300; d++) { system("mkdir " d); for (f = 0; f < 1000; f++) { n = d "/" f; printf "%s %4000s\n", n, n >n; close(n) } } }'`)
+	if err := b.Stop(ctx, "one", 1); err != nil {
+		t.Fatal(err)
+	}
+	v.bring(t, "one", "j1", v.save(t, "one"))
+	if err := errors.Join(b.Swap(ctx, "one", 1, "j1", false), b.Start(ctx, "one", 1, 0)); err != nil {
+		t.Fatal(err)
+	}
+	if got := b.ran(t, "one", "web", "find /data -type f | wc -l"); got != strconv.Itoa(files) {
+		t.Errorf("%s files", got)
 	}
 }

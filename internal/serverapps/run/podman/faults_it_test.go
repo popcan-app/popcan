@@ -4,6 +4,7 @@ package podman
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -105,5 +106,64 @@ func TestITServerAppsTellWhoRefuses(t *testing.T) {
 	err := b.start(t, b.shell("one", "", func(p *spec.Plan) { p.Services[0].Entrypoint = []spec.Text{spec.Plain("/none")} }))
 	if err == nil || errors.Is(err, run.ErrEngine) {
 		t.Errorf("a program that is not there: %v", err)
+	}
+}
+
+func TestITServerAppsKeepWhatTheirImagesPutOutsideTheirFolders(t *testing.T) {
+	b := itRuntime(t)
+	ctx := t.Context()
+	names := func() []string {
+		t.Helper()
+		all, err := b.volumes(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := []string{}
+		for _, v := range all {
+			if v.Anonymous {
+				out = append(out, v.Name)
+			}
+		}
+		slices.Sort(out)
+		return out
+	}
+	was := names()
+	free, _, ok := b.locks(ctx)
+	if !ok {
+		t.Fatal("the engine does not say how many locks it has")
+	}
+	s := b.shell("one", "echo real >/var/lib/postgresql/data/x; sleep 1000", func(p *spec.Plan) { p.Services[0].Image = postgres })
+	if err := b.start(t, s); err != nil {
+		t.Fatal(err)
+	}
+	b.until(t, "one", "running", func(run.AppState) bool { return len(names()) == len(was)+1 })
+	b.ran(t, "one", "web", "test -s /var/lib/postgresql/data/x")
+	s.Plan.Services[0].Command = shellWords("sleep 1001")
+	if err := errors.Join(b.Stop(ctx, "one", 1), b.Prepare(ctx, s)); err != nil {
+		t.Fatal(err)
+	}
+	kept := strings.Fields(b.record("one").Volumes)
+	if len(kept) != 1 {
+		t.Fatalf("the volume of the plan before is not known: %q", kept)
+	}
+	if err := b.Remove(ctx, "one", 1, false); err != nil {
+		t.Fatal(err)
+	}
+	b.off.Store(int64(time.Hour))
+	if err := b.sweepVolumes(ctx); err != nil {
+		t.Fatal(err)
+	}
+	b.off.Store(0)
+	if now := names(); !slices.Contains(now, kept[0]) || len(now) != len(was)+1 {
+		t.Fatalf("%q, before %q", now, was)
+	}
+	if err := b.Remove(ctx, "one", 1, true); err != nil {
+		t.Fatal(err)
+	}
+	if now := names(); !slices.Equal(now, was) {
+		t.Errorf("%q, before %q", now, was)
+	}
+	if now, _, _ := b.locks(ctx); now < free {
+		t.Errorf("%d locks are free, before %d", now, free)
 	}
 }
