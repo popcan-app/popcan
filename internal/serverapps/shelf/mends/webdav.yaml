@@ -1,5 +1,6 @@
 services:
   webdav:
+    deploy: !reset null
     volumes:
       - /DATA/Media:/media
     environment:

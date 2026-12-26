@@ -14,6 +14,8 @@ import (
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 )
 
+const mostMemory = 7 << 30
+
 func TestTheRealListCanBeInstalled(t *testing.T) {
 	s, err := shelf.Embedded()
 	if err != nil {
@@ -52,6 +54,9 @@ func TestTheRealListCanBeInstalled(t *testing.T) {
 			p, lines := read(mend, answers)
 			if o.Why == "" && spec.Blocked(lines) || mended && (spec.Blocked(lines) || p.Web == nil) {
 				t.Errorf("not accepted: %v", lines)
+			}
+			if o.Why == "" && p.Memory() > mostMemory {
+				t.Errorf("wants %d MiB, more than most servers have", p.Memory()>>20)
 			}
 			if !spec.Blocked(lines) && p.App != o.Name {
 				t.Errorf("the file calls it %s", p.App)
