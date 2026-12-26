@@ -191,10 +191,14 @@ func (p *Popcan) pack(ctx context.Context, id string, inside []string) error {
 		case from == "" || thing == ThingPhone:
 			from, err = p.newest(ctx, thing)
 		}
-		if err != nil {
-			return err
+		var it db.BackupItem
+		var spot db.BackupSpotsOfRow
+		if err == nil {
+			it, spot, err = p.sourceOf(ctx, from, "")
 		}
-		it, spot, err := p.sourceOf(ctx, from, "")
+		if err != nil && p.stays(ctx, thing, err) {
+			continue
+		}
 		if err != nil {
 			return err
 		}
@@ -215,26 +219,35 @@ func (p *Popcan) pack(ctx context.Context, id string, inside []string) error {
 		return err
 	}
 	dir := p.at(dirBackups, dirMove)
-	for _, x := range parts {
-		in, leave, err := p.claim(ctx, x.spot.Place)
+	put := func(thing string, spot db.BackupSpotsOfRow) error {
+		in, leave, err := p.claim(ctx, spot.Place)
 		if err != nil {
 			return err
 		}
 		defer leave()
-		ctx = in
-		row, err := p.q.BackupAreaGet(ctx, x.spot.AreaID)
+		row, err := p.q.BackupAreaGet(in, spot.AreaID)
 		if err != nil {
 			return err
 		}
-		to := engine.Area{Name: nameOf(x.thing) + "-move", Reach: engine.Reach{Folder: p.at(dirBackups, dirMove, nameOf(x.thing))}, Key: keys.secret()}
-		if err := p.with(ctx, &row, false, func(a engine.Area) error { return p.copyOne(ctx, a, to, x.spot.Snapshot) }); err != nil {
-			return err
-		}
+		to := engine.Area{Name: nameOf(thing) + "-move", Reach: engine.Reach{Folder: p.at(dirBackups, dirMove, nameOf(thing))}, Key: keys.secret()}
+		return p.with(in, &row, false, func(a engine.Area) error { return p.copyOne(in, a, to, spot.Snapshot) })
 	}
 	names := []string{}
-	for _, thing := range inside {
-		names = append(names, nameOf(thing))
+	for _, x := range parts {
+		err := put(x.thing, x.spot)
+		if err != nil && p.stays(ctx, x.thing, err) {
+			if err := os.RemoveAll(p.at(dirBackups, dirMove, nameOf(x.thing))); err != nil {
+				return err
+			}
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		names = append(names, nameOf(x.thing))
 	}
+	// Popcan is the first in the file.
+	slices.Reverse(names)
 	f, err := export.Pack(dir, names...)
 	if err != nil {
 		return err
@@ -245,6 +258,18 @@ func (p *Popcan) pack(ctx context.Context, id string, inside []string) error {
 		m.at.State, m.at.Step, m.at.Name, m.at.Bytes = "ready", "", export.NameOf(now), f.Size()
 	})
 	return nil
+}
+
+// stays leaves an app whose copy cannot be read out of the file. The panel names what is not in it.
+func (p *Popcan) stays(ctx context.Context, thing string, err error) bool {
+	if !isApp(thing) || ctx.Err() != nil || TroubleOf(err) == TroubleNoSpace || errors.Is(err, engine.ErrInterrupted) {
+		return false
+	}
+	p.o.Log.WarnContext(ctx, "an app is not in the file for another server: its copy cannot be read", "app", thing, "err", err)
+	p.moved(func(m *move) {
+		m.at.Things = slices.DeleteFunc(slices.Clone(m.at.Things), func(x string) bool { return x == thing })
+	})
+	return true
 }
 
 // copyOne makes an area in a folder with one backup of another area.

@@ -354,3 +354,27 @@ func TestATrialTakesNoTurnAndIsCut(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestAnAppWhoseCopyCannotBeReadStaysOutOfTheFile(t *testing.T) {
+	r := &appRig{rig: realRig(t)}
+	r.with(r.real)
+	one := r.save("notes", "one", AppOrder{})
+	r.save("wiki", "broken", AppOrder{})
+	packs, err := filepath.Glob(filepath.Join(AreasDir(r.data), "app-wiki", "data", "*", "*"))
+	if err != nil || len(packs) == 0 {
+		t.Fatal(packs, err)
+	}
+	for _, x := range packs {
+		if err := os.Remove(x); err != nil {
+			t.Fatal(err)
+		}
+	}
+	n := r.follow(true)
+	n.pumped()
+	if got := n.ArrivingApps(t.Context()); len(got) != 1 || got["notes"] != one.ID {
+		t.Fatalf("%+v", got)
+	}
+	if x, err := r.Move(t.Context()); err != nil || !slices.Equal(x.Things, []string{ThingPopcan, appThing + "notes"}) {
+		t.Fatalf("%+v %v", x, err)
+	}
+}

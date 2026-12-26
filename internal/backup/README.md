@@ -88,7 +88,7 @@ They lie in an area of their own, `phone`, in the same places and under the same
 
 ## Moving to another server
 
-**Out** (`move.go`): `StartMove` copies one backup into an area of its own in `backups/move`, under the present key, and [export](export/README.md) shows that area as one tar. Without an `id` Popcan is backed up anew first, however new its last backup is. The file lies there for a day after its last reader. With the phone its newest backup lies beside it as `areas/phone`, always made anew while the phone can be read (`newest`); `offered` says whether there is one.
+**Out** (`move.go`): `StartMove` copies one backup into an area of its own in `backups/move`, under the present key, and [export](export/README.md) shows that area as one tar. Without an `id` Popcan is backed up anew first, however new its last backup is. The file lies there for a day after its last reader. An app whose copy cannot be read stays out of the file, and `Things` says what is in it. With the phone its newest backup lies beside it as `areas/phone`, always made anew while the phone can be read (`newest`); `offered` says whether there is one.
 
 **In** (`arrival.go`, `arrival_api.go`), only with the setup link and only while there is no owner. One thing goes on at a time and each state of `BackupArrival` is one page of the panel:
 
