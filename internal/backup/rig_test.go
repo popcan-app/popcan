@@ -20,6 +20,13 @@ import (
 type told struct {
 	mu   sync.Mutex
 	list []Notice
+	back int
+}
+
+func (x *told) keyBack() int {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	return x.back
 }
 
 func (x *told) take() []Notice {
@@ -79,6 +86,10 @@ func (r *rig) wire() {
 		r.told.mu.Lock()
 		defer r.told.mu.Unlock()
 		r.told.list = append(r.told.list, n)
+	}, KeyBack: func(context.Context) {
+		r.told.mu.Lock()
+		defer r.told.mu.Unlock()
+		r.told.back++
 	}})
 	if r.step != nil {
 		r.Popcan.step = r.step

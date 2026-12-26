@@ -323,6 +323,7 @@ func (p *Popcan) PutKey(ctx context.Context, typed string) (BackupKeyFacts, erro
 		if k.Key != text {
 			return BackupKeyFacts{}, ErrKey
 		}
+		p.keyBack(ctx)
 		return p.Key(ctx)
 	}
 	if err := p.opensAny(ctx, text); err != nil {
@@ -333,6 +334,7 @@ func (p *Popcan) PutKey(ctx context.Context, typed string) (BackupKeyFacts, erro
 		return BackupKeyFacts{}, err
 	}
 	p.setFound(false)
+	p.keyBack(ctx)
 	return p.Key(ctx)
 }
 
@@ -417,6 +419,7 @@ func (p *Popcan) StartOver(ctx context.Context, stolen bool) (BackupKeyFacts, er
 	if _, err := p.keys.change(true, stolen); err != nil {
 		return BackupKeyFacts{}, err
 	}
+	p.keyBack(ctx)
 	p.step("key made")
 	p.forgetMove()
 	return p.Key(ctx)

@@ -60,8 +60,10 @@ type Options struct {
 	// About answers the name of the owner and the address of this server, for its backups.
 	About func(context.Context) (owner, address string)
 	// Opens says whether a Stash key opens what is in a database.
-	Opens    func(ctx context.Context, conn *sql.DB, keyFile string) error
-	Tell     func(context.Context, Notice)
+	Opens func(ctx context.Context, conn *sql.DB, keyFile string) error
+	Tell  func(context.Context, Notice)
+	// KeyBack hears that the key can be read, at each start and when the owner mended it.
+	KeyBack  func(context.Context)
 	Failed   func(ctx context.Context, id, code string)
 	Finished func(ctx context.Context, id string)
 	Log      *slog.Logger
@@ -148,6 +150,7 @@ func (p *Popcan) at(name ...string) string {
 // EnsureKey makes the key of a new server. One that has backups and no key gets none by itself.
 func (p *Popcan) EnsureKey(ctx context.Context) error {
 	if _, err := p.keys.read(); err == nil {
+		p.keyBack(ctx)
 		return nil
 	}
 	areas, err := p.areas(ctx)
@@ -167,6 +170,12 @@ func (p *Popcan) EnsureKey(ctx context.Context) error {
 		p.tell(ctx, Notice{Why: TroubleKey})
 	}
 	return nil
+}
+
+func (p *Popcan) keyBack(ctx context.Context) {
+	if p.o.KeyBack != nil {
+		p.o.KeyBack(context.WithoutCancel(ctx))
+	}
 }
 
 func (p *Popcan) tell(ctx context.Context, n Notice) {

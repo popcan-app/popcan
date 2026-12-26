@@ -18,7 +18,9 @@ import (
 	"github.com/popcan-app/popcan/internal/devices/docker"
 	"github.com/popcan-app/popcan/internal/dialguard"
 	"github.com/popcan-app/popcan/internal/home"
+	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/notify"
+	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/upkeep"
 	"github.com/popcan-app/popcan/internal/vault"
 	"github.com/popcan-app/popcan/internal/webhooks"
@@ -27,6 +29,8 @@ import (
 const (
 	// backupDisks is where the owner mounts other disks for backups.
 	backupDisks = "/var/lib/popcan-places"
+
+	backupKeySender = "system:backups:key"
 
 	jobBackups = "backups"
 	backupRoom = 10 * time.Minute
@@ -97,7 +101,7 @@ func (a *App) wireBackups(ctx context.Context, now func() time.Time) error {
 		return err
 	}
 	own := svc.Own(backup.Options{
-		Engine: eng, Sweep: sweep, Places: book, Version: Version, Log: a.Log, Opens: opensStash, Tell: a.tellBackup, Failed: failed, Finished: finished, About: a.aboutServer,
+		Engine: eng, Sweep: sweep, Places: book, Version: Version, Log: a.Log, Opens: opensStash, Tell: a.tellBackup, KeyBack: a.backupKeyBack, Failed: failed, Finished: finished, About: a.aboutServer,
 	})
 	a.Surfaces.Own = own
 	own.SetWeekly(a.weeklyTry)
@@ -137,7 +141,19 @@ func opensStash(ctx context.Context, conn *sql.DB, keyFile string) error {
 
 func (a *App) tellBackup(ctx context.Context, n backup.Notice) {
 	title, body := backupWords(n)
+	if n.Why == backup.TroubleKey && n.Place == "" {
+		if _, err := a.Surfaces.Inbox.Post(ctx, inbox.Message{Kind: inbox.KindInfo, Source: "system", Sender: "Backups", SenderKey: backupKeySender, Title: title, Body: body, Replaces: true}); err != nil {
+			a.Log.Warn("the owner was not told that the backup key is missing", "err", err)
+		}
+		return
+	}
 	_ = a.Notify.Failed(ctx, notify.Failure{Sender: "Backups", Title: title, Body: body})
+}
+
+func (a *App) backupKeyBack(ctx context.Context) {
+	if err := a.Store.Q.InboxDoneBySender(ctx, db.InboxDoneBySenderParams{DoneAt: time.Now().Unix(), SenderKey: backupKeySender}); err != nil {
+		a.Log.Warn("the notice about the backup key stays", "err", err)
+	}
 }
 
 func backupWords(n backup.Notice) (title, body string) {

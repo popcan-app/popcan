@@ -683,10 +683,11 @@ func TestALostKeyStopsBackupsUntilItIsPutBack(t *testing.T) {
 				t.Fatal(err)
 			}
 			other, _ := newKey(rand.Reader)
-			if _, err := r.PutKey(t.Context(), other); !errors.Is(err, ErrKey) {
+			back := r.told.keyBack()
+			if _, err := r.PutKey(t.Context(), other); !errors.Is(err, ErrKey) || r.told.keyBack() != back {
 				t.Fatal(err)
 			}
-			if f, err := r.PutKey(t.Context(), strings.ToLower(key)); err != nil || !f.Saved || f.Broken {
+			if f, err := r.PutKey(t.Context(), strings.ToLower(key)); err != nil || !f.Saved || f.Broken || r.told.keyBack() != back+1 {
 				t.Fatalf("%+v %v", f, err)
 			}
 			if _, err := r.back(t.Context(), it.ID); err != nil {

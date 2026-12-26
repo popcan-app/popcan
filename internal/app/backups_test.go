@@ -4,10 +4,13 @@ import (
 	"errors"
 	"net"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/popcan-app/popcan/internal/backup"
+	"github.com/popcan-app/popcan/internal/inbox"
 )
 
 func TestABackupNeverGoesToPopcansOwnNetworks(t *testing.T) {
@@ -58,5 +61,62 @@ func TestWhatTheInboxSaysOfBackups(t *testing.T) {
 			t.Errorf("%+v: %q %q", n, title, body)
 		}
 		seen[title] = true
+	}
+}
+
+func TestAMissingBackupKeyIsOneNoticeUntilItIsBack(t *testing.T) {
+	t.Parallel()
+	data := t.TempDir()
+	open := func(a *App) int {
+		t.Helper()
+		items, _, err := a.Surfaces.Inbox.List(t.Context(), inbox.FilterAll, "", 50)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		for _, it := range items {
+			if it.Title == "The backup key is missing" {
+				n++
+			}
+		}
+		return n
+	}
+	start := func(want int) *App {
+		t.Helper()
+		a := builtAt(t, data)
+		if n := open(a); n != want {
+			t.Fatalf("%d notices, not %d", n, want)
+		}
+		return a
+	}
+	stop := func(a *App) {
+		t.Helper()
+		if err := a.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stop(start(0))
+	key := filepath.Join(backup.KeysDir(data), "key.json")
+	good, err := os.ReadFile(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	broken := func() {
+		t.Helper()
+		if err := os.WriteFile(key, []byte("{"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	broken()
+	stop(start(1))
+	stop(start(1))
+	if err := os.WriteFile(key, good, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stop(start(0))
+	broken()
+	a := start(1)
+	if _, err := a.Surfaces.Own.StartOver(t.Context(), false); err != nil || open(a) != 0 {
+		t.Fatalf("%v, %d notices after starting over", err, open(a))
 	}
 }
