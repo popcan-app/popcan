@@ -19,6 +19,7 @@ func Through(o link.HelperOptions) Open {
 	return func(_ context.Context, l Line) (Tunnel, error) {
 		own := o
 		own.Key, own.Address, own.Main, own.UDP, own.Panel = l.Key, l.Address, l.Main, l.Addresses.UDP, l.Addresses.Panel
+		own.Last, own.Reached = l.Last, l.Reached
 		h, err := link.Connect(own)
 		if err != nil {
 			return nil, err

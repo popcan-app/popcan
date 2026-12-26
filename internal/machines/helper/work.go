@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/machines/link"
 	"github.com/popcan-app/popcan/internal/machines/wire"
 )
 
@@ -226,6 +227,7 @@ func (h *Helper) look(a wire.Addresses) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	next := h.bond
+	next.Last = link.Before(next.Last, wire.Addresses{UDP: next.Joined.UDP, Panel: next.Joined.Panel})
 	next.Joined.UDP, next.Joined.Panel = a.UDP, a.Panel
 	if err := h.files.write(bondFile, next); err != nil {
 		return err

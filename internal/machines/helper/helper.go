@@ -40,6 +40,9 @@ type Line struct {
 	Address   netip.Addr
 	Main      wire.Key
 	Addresses wire.Addresses
+	// Last is where the main machine was reached last, and Reached is told when that is another address.
+	Last    wire.Addresses
+	Reached func(wire.Addresses)
 }
 
 // Tunnel is this machine's end.
@@ -152,7 +155,24 @@ func (h *Helper) line() (Line, error) {
 	defer h.mu.Unlock()
 	key, err := wire.ParsePrivateKey(h.bond.Key)
 	j := h.bond.Joined
-	return Line{Key: key, Address: j.Address, Main: j.Main, Addresses: wire.Addresses{UDP: j.UDP, Panel: j.Panel}}, err
+	return Line{Key: key, Address: j.Address, Main: j.Main, Addresses: wire.Addresses{UDP: j.UDP, Panel: j.Panel}, Last: h.bond.Last, Reached: h.reached}, err
+}
+
+func (h *Helper) reached(at wire.Addresses) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	// Another join may have written a bond of its own, and a machine that left has none.
+	var now bond
+	if h.files.read(bondFile, &now) != nil || !now.same(h.bond) {
+		return
+	}
+	next := h.bond
+	next.Last = at
+	if err := h.files.write(bondFile, next); err != nil {
+		h.o.Log.Warn("the address that works is not written down", "err", err)
+		return
+	}
+	h.bond = next
 }
 
 // Close ends the orders under way. They are cut.

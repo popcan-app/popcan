@@ -207,6 +207,8 @@ type chosen struct {
 	// all are the addresses of the main machine, at the one that answered.
 	all []conn.Endpoint
 	at  conn.Endpoint
+	// good is at once it answered.
+	good conn.Endpoint
 	// web is the way when it is not nil. asking sends handshakes over UDP nevertheless.
 	web      *socket
 	asking   bool
@@ -239,7 +241,7 @@ func (c *chosen) listen(kind byte, from conn.Endpoint) {
 	defer c.mu.Unlock()
 	for _, e := range c.all {
 		if e.DstToString() == from.DstToString() {
-			c.at, c.answered = e, true
+			c.at, c.good, c.answered = e, e, true
 			return
 		}
 	}
@@ -296,6 +298,16 @@ func (c *chosen) ask(on bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.asking, c.asked, c.answered = on && len(c.all) > 0, 0, false
+}
+
+// answers is the address that answered a handshake last, empty before one did.
+func (c *chosen) answers() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.good == nil {
+		return ""
+	}
+	return c.good.DstToString()
 }
 
 func (c *chosen) answer() (asked int, answered bool) {

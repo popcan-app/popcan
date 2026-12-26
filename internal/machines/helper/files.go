@@ -1,6 +1,7 @@
 package helper
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"io"
@@ -25,6 +26,14 @@ const (
 type bond struct {
 	Key    string      `json:"key"`
 	Joined wire.Joined `json:"joined"`
+	// Last is where the main machine was reached last, for new addresses that lead nowhere.
+	Last wire.Addresses `json:"last"`
+}
+
+func (b bond) same(o bond) bool {
+	x, err := json.Marshal(b)
+	y, oerr := json.Marshal(o)
+	return err == nil && oerr == nil && bytes.Equal(x, y)
 }
 
 func (b bond) check() error {
