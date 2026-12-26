@@ -110,7 +110,7 @@ func (t tree) seed(s Seed) (bool, error) {
 		return false, err
 	}
 	defer func() { _ = unix.Close(base) }()
-	c := copier{top: base, links: map[uint64]string{}}
+	c := copier{top: base, links: map[[2]uint64]string{}}
 	err = c.one(from, st, base, beside, beside, 0)
 	if err == nil {
 		err = flush(base)
@@ -138,7 +138,7 @@ func flush(at int) error {
 type copier struct {
 	top int
 	// links are the files with more than one name, by where the first one went.
-	links map[uint64]string
+	links map[[2]uint64]string
 }
 
 func (c copier) one(from int, st unix.Stat_t, dir int, name, at string, depth int) error {
@@ -161,7 +161,8 @@ func (c copier) one(from int, st unix.Stat_t, dir int, name, at string, depth in
 		}
 		return dress(from, to, st, mode)
 	case unix.S_IFREG:
-		if first, ok := c.links[st.Ino]; ok && st.Nlink > 1 {
+		id := [2]uint64{uint64(st.Dev), st.Ino} //nolint:unconvert // Dev has another type elsewhere
+		if first, ok := c.links[id]; ok && st.Nlink > 1 {
 			return unix.Linkat(c.top, first, dir, name, 0)
 		}
 		to, err := unix.Openat(dir, name, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o600)
@@ -179,7 +180,7 @@ func (c copier) one(from int, st unix.Stat_t, dir int, name, at string, depth in
 			return err
 		}
 		if st.Nlink > 1 {
-			c.links[st.Ino] = at
+			c.links[id] = at
 		}
 		return dress(from, to, st, mode)
 	case unix.S_IFLNK:

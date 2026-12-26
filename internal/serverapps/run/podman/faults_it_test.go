@@ -253,6 +253,24 @@ func TestITServerAppsBringInWhatTheyKeptOutsideBefore(t *testing.T) {
 			if got := b.ran(t, "one", "web", "cat "+place+"/x"); got != "real" {
 				t.Errorf("%q", got)
 			}
+			// Going back brings a copy of before, which has no such folder.
+			at := filepath.Join(b.c.Folders, "data/one/.popcan/web")
+			if err := errors.Join(b.Stop(ctx, "one", 1), os.RemoveAll(at), b.Prepare(ctx, s), b.Start(ctx, "one", 1, 0)); err != nil {
+				t.Fatal(err)
+			}
+			if got := b.ran(t, "one", "web", "cat "+place+"/x"); got != "real" {
+				t.Errorf("after the way back: %q", got)
+			}
+			b.ran(t, "one", "web", "echo newer >"+place+"/x")
+			if err := errors.Join(b.Stop(ctx, "one", 1), b.Start(ctx, "one", 1, 0)); err != nil {
+				t.Fatal(err)
+			}
+			if got := b.ran(t, "one", "web", "cat "+place+"/x"); got != "newer" {
+				t.Errorf("older data came over newer: %q", got)
+			}
+			if err := errors.Join(b.Stop(ctx, "one", 1), b.Remove(ctx, "one", 1, true)); err != nil {
+				t.Fatal(err)
+			}
 			if x := b.record("one"); x.Volumes != "" || b.nameless(t) != was {
 				t.Errorf("%q is left, %d nameless volumes, before %d", x.Volumes, b.nameless(t), was)
 			}

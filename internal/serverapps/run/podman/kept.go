@@ -58,7 +58,8 @@ func (r *Runtime) keeps(ctx context.Context, p spec.Plan, was record, images []i
 }
 
 // fill gives each empty folder of such a place what belongs there before the app starts: what the app had in a nameless
-// volume, else what the image has.
+// volume, else what the image has. The volume stays until the app goes with its data: going back to a version from before
+// brings a copy without this folder.
 func (r *Runtime) fill(ctx context.Context, p spec.Plan, x record, there map[string]found) error {
 	kept := p.Kept()
 	if len(kept) == 0 {
@@ -69,7 +70,7 @@ func (r *Runtime) fill(ctx context.Context, p spec.Plan, x record, there map[str
 		return err
 	}
 	job := folders.Job{}
-	var refs, from []string
+	var refs []string
 	var mounts []volume
 	for i, v := range p.Services {
 		image, err := r.image(ctx, v.Image)
@@ -84,33 +85,17 @@ func (r *Runtime) fill(ctx context.Context, p spec.Plan, x record, there map[str
 				s.From = folders.Place{In: "volume-" + strconv.Itoa(len(mounts)), Path: "/"}
 				mounts = append(mounts, volume{Name: nameOf(l), Dest: folders.Images + "/" + s.From.In})
 			}
-			job.Seed, from = append(job.Seed, s), append(from, left[name])
+			job.Seed = append(job.Seed, s)
 		}
 	}
 	within := helperTime
 	if len(mounts) > 0 {
 		within = seedTime
 	}
-	got, err := r.foldersWith(ctx, job, refs, 0, within, func(c *container) {
+	_, err = r.foldersWith(ctx, job, refs, 0, within, func(c *container) {
 		c.Volumes, c.CapAdd = mounts, append(c.CapAdd, "FSETID", "SETFCAP")
 	})
-	if err != nil {
-		return folderErr(err)
-	}
-	var brought []string
-	for i, s := range job.Seed {
-		if from[i] != "" && slices.Contains(got.Seeded, s.To) {
-			brought = append(brought, from[i])
-		}
-	}
-	if len(brought) == 0 {
-		return nil
-	}
-	r.log.Info("what a server app kept outside its folders was brought into them", "app", p.App, "volumes", len(brought))
-	if err := r.sweep(ctx, p.App, there, x.NextMark); err != nil {
-		return err
-	}
-	return r.dropLeft(ctx, p.App, brought)
+	return folderErr(err)
 }
 
 // leftBehind are the nameless volumes with what the app had at such places last, by the folder of the place.
