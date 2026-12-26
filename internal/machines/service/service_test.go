@@ -796,6 +796,14 @@ func TestTheLinesOfAPhoneElsewhere(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = in.Close() }()
+	if p.allow(m.id, wire.PortBackups) {
+		t.Error("a machine without a run comes to the backups")
+	}
+	p.o.Copies = func(a netip.Addr) bool { return a == p.far[m.id].address }
+	if !p.allow(m.id, wire.PortBackups) || p.allow("", wire.PortBackups) || p.allow(m.id, wire.PortEgress) {
+		t.Error("a run opens the wrong port, or none")
+	}
+	p.o.Copies = func(netip.Addr) bool { return false }
 	if p.allow(m.id, wire.PortEgress) || p.allow("", wire.PortEgress) {
 		t.Error("a machine without the phone reaches the ways out")
 	}

@@ -4,7 +4,7 @@ The backups of a phone on another machine. They lie where those of a phone here 
 
 ## The door
 
-`Door` answers the protocol of restic's REST server at `wire.PortBackups` in the tunnel. Without a `Run` it refuses everything. `Open` lets one machine into one folder until `Close`; the path begins with the id of the run, and the address in the tunnel, which WireGuard binds to the machine's key, has to be that machine's.
+`Door` answers the protocol of restic's REST server at `wire.PortBackups` in the tunnel. Without a `Run` it refuses everything. `Open` lets one machine into one folder until `Close`; the path begins with the id of the run, and the address in the tunnel, which WireGuard binds to the machine's key, has to be that machine's. The tunnel lets a machine come to that port only with the phone on it or while it has a run (`Expects`).
 
 - It reads the area, since the program has to know what is there already.
 - It adds data, indexes and exactly one snapshot, and with `write` off only locks. A name is the hash of the content and is checked. What is there is never replaced; the same file again is no error, because the answer to the first may have been lost.

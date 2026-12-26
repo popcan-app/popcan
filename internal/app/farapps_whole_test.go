@@ -3,7 +3,9 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -17,6 +19,9 @@ import (
 
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/api/apitest"
+	"github.com/popcan-app/popcan/internal/backup/engine"
+	"github.com/popcan-app/popcan/internal/backup/engine/restic"
+	"github.com/popcan-app/popcan/internal/backup/enginetest"
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/devices/fake"
@@ -33,6 +38,53 @@ import (
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/store/storetest"
 )
+
+// farCopies puts the one text a made up app has through real restic, on the way the machine gives it.
+type farCopies struct {
+	*apptest.Fake
+	disk *machinetest.Disk
+	eng  engine.Engine
+}
+
+func (f *farCopies) Through(dial func(ctx context.Context, address string) (net.Conn, error)) {
+	f.eng = f.disk.Backups(dial)
+}
+
+func (f *farCopies) area(v run.Vault) engine.Area {
+	return engine.Area{Name: "app", Key: engine.NewSecret(v.Password), Hint: v.Hint, Reach: engine.Reach{
+		URL: "rest:http://" + netip.AddrPortFrom(wire.Main, wire.PortBackups).String() + "/" + v.Run + "/", Ends: []engine.End{{Host: wire.Main.String(), Port: wire.PortBackups}},
+	}}
+}
+
+func (f *farCopies) file() string { return filepath.Join(f.disk.Data("notes"), "text") }
+
+func (f *farCopies) Save(ctx context.Context, app string, _ int64, v run.Vault, _ func(devices.Fetched)) (run.Saved, error) {
+	if err := os.WriteFile(f.file(), []byte(f.Text(app)), 0o600); err != nil {
+		return run.Saved{}, err
+	}
+	defer func() { println("saved", time.Now().String()) }()
+	s, err := f.eng.Backup(ctx, f.area(v), engine.Source{Volume: f.disk.DataVolume("notes"), At: v.At}, v.Tags, func(engine.Progress) {})
+	return run.Saved{Snapshot: s.ID, Files: s.Files, Size: s.Size, Unread: s.Unread}, err
+}
+
+func (f *farCopies) Bring(ctx context.Context, app string, placement int64, job string, v run.Vault, said func(devices.Fetched)) error {
+	defer func() { println("brought", time.Now().String()) }()
+	if err := errors.Join(os.Remove(f.file()), f.eng.Restore(ctx, f.area(v), v.Snapshot, "", engine.Target{Volume: f.disk.DataVolume("notes")}, func(engine.Progress) {})); err != nil {
+		return err
+	}
+	b, err := os.ReadFile(f.file())
+	if err != nil {
+		return err
+	}
+	now := f.Text(app)
+	f.Write(app, string(b))
+	s, err := f.Fake.Save(ctx, app, placement, v, said)
+	f.Write(app, now)
+	if err != nil {
+		return err
+	}
+	return f.Fake.Bring(ctx, app, placement, job, run.Vault{Snapshot: s.Snapshot}, said)
+}
 
 // TestAServerAppOnAnotherMachine goes the whole way from a joined machine to its end. Only the engine of the apps, the
 // registry and the phone are made up.
@@ -51,13 +103,16 @@ func TestAServerAppOnAnotherMachine(t *testing.T) {
 		}
 	}
 	a.Close()
-	if a, err = Build(ctx, cfg, db, store.NopLogger(), func(a *App) {
+	if a, err = Build(ctx, cfg, db, slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelDebug})), WithBackupEngine(restic.New(enginetest.Local{Program: enginetest.Program(t, restic.Version), Cache: t.TempDir()})), func(a *App) {
 		e := newAppsEngine(a)
 		a.serverSide.ground = &serverAppGround{runtimes: e, digests: &serverappstest.Digests{}, room: e.room, dialer: e}
 	}); err != nil {
 		t.Fatal(err)
 	}
 	defer a.Close()
+	if err := a.Surfaces.Own.EnsureKey(ctx); err != nil {
+		t.Fatal(err)
+	}
 	(&door{t: t, a: a}).at(t, withAppsPort(ports("0.0.0.0:8080", "0.0.0.0:8081"), "0.0.0.0:8085"), "localhost:8080")
 	owner := apitest.SetUp(t, a.Store)
 	panel := httptest.NewServer(a.Handler())
@@ -119,12 +174,12 @@ func TestAServerAppOnAnotherMachine(t *testing.T) {
 	}
 	page := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "the app") }))
 	defer page.Close()
-	there := &apptest.Fake{Fake: runtest.NewFake(time.Now), Memory: 6 << 30, Disk: 50 << 30, Door: func(app, service string, port int) (net.Conn, error) {
+	there := &farCopies{disk: machinetest.NewDisk(t), Fake: &apptest.Fake{Fake: runtest.NewFake(time.Now), Memory: 6 << 30, Disk: 50 << 30, Door: func(app, service string, port int) (net.Conn, error) {
 		if app != "notes" || service != "web" || port != 80 {
 			return nil, run.ErrNotFound
 		}
 		return net.Dial("tcp", page.Listener.Addr().String())
-	}}
+	}}}
 	phone := fake.New(nil)
 	defer func() { _ = phone.Close() }()
 	dir, wishes := filepath.Join(t.TempDir(), "machine"), filepath.Join(t.TempDir(), "host")
@@ -162,6 +217,23 @@ func TestAServerAppOnAnotherMachine(t *testing.T) {
 	if d := app(); d.Machine != got.Machine || d.Server != got.Name || d.State != serverapps.Running {
 		t.Fatalf("%+v", d.ServerApp)
 	}
+	there.Write("notes", "then")
+	var copying serverapps.ServerJob
+	do(http.MethodPost, "/server-apps/notes/copies", nil, &copying)
+	ended(&copying)
+	there.Write("notes", "now")
+	var kept serverapps.ServerAppCopies
+	do(http.MethodGet, "/server-apps/notes/copies", nil, &kept)
+	if len(kept.Copies) != 1 || kept.Copies[0].Status != "done" || kept.Copies[0].Plan != c.Plan.Hash || len(kept.Copies[0].Places) != 1 || kept.Problem != "" {
+		t.Fatalf("%+v", kept)
+	}
+	do(http.MethodPost, "/server-apps/notes/restore", serverapps.ServerAppRestore{Copy: kept.Copies[0].ID, Keep: true}, &copying)
+	ended(&copying)
+	do(http.MethodGet, "/server-apps/notes/copies", nil, &kept)
+	if there.Text("notes") != "then" || len(there.Beside()) != 0 || len(kept.Copies) != 2 || kept.Copies[0].Trigger != serverapps.CopyBeforeRestore {
+		t.Fatalf("%q %v %+v", there.Text("notes"), there.Beside(), kept)
+	}
+
 	const address = "http://notes.apps.localhost:8085"
 	if d := app(); d.Address != address {
 		t.Fatal(d.Address)

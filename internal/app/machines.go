@@ -137,6 +137,9 @@ func (a *App) wireMachines(ctx context.Context, phone devices.Provider) error {
 		Room: func(ctx context.Context) (int, error) { return a.Network.ExitRoom(ctx) },
 		Ask:  a.askLogin, Exit: wayOut().From, From: api.AddressOf, Log: a.Log,
 	}
+	if a.machines.door != nil {
+		o.Copies = a.machines.door.Expects
+	}
 	if own, ok := phone.(interface {
 		OwnDigest(ctx context.Context) (string, error)
 	}); ok {

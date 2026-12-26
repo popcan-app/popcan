@@ -75,10 +75,12 @@ type Options struct {
 	// exits.
 	Exit func(ctx context.Context, tun wire.Net, machine netip.Addr, to netip.AddrPort) (net.Conn, error)
 	From func(*http.Request) netip.Addr
-	Port uint16
-	Bind conn.Bind
-	Now  func() time.Time
-	Log  *slog.Logger
+	// Copies says whether a machine has a run on the backups now. Only then, or with the phone on it, may it come to them.
+	Copies func(machine netip.Addr) bool
+	Port   uint16
+	Bind   conn.Bind
+	Now    func() time.Time
+	Log    *slog.Logger
 
 	tick, away time.Duration
 }
