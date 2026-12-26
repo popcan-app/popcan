@@ -355,7 +355,7 @@ func TestAPhoneElsewhereIsSavedAndBroughtBack(t *testing.T) {
 	}
 	b := r.area
 	b.Key, b.Hint = engine.NewSecret(r.m.last.Password), r.m.last.Hint
-	if _, err := r.Engine.Engine.List(t.Context(), b); err == nil {
+	if _, err := r.List(t.Context(), b); err == nil {
 		t.Error("the password of the run still opens the area")
 	}
 }

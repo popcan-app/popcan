@@ -82,7 +82,8 @@ func (e *Engine) open(ctx context.Context, a engine.Area, m Machine, write bool)
 	}
 	for _, k := range keys {
 		if k.Name == keyName && !k.Current {
-			if err := e.RemoveKey(ctx, a, k.ID); err != nil {
+			// It opens nothing without a run, so one that has to stay for a reader of the area is no reason to stop.
+			if err := e.RemoveKey(ctx, a, k.ID); err != nil && !errors.Is(err, engine.ErrLocked) {
 				return b, nil, nil, err
 			}
 		}
@@ -147,10 +148,8 @@ func (e *Engine) Backup(ctx context.Context, a engine.Area, src engine.Source, t
 		got, err = e.find(ctx, a, left.snapshot, b)
 	}
 	if err != nil {
-		if left.snapshot != "" {
-			ctx, stop := context.WithTimeout(context.WithoutCancel(ctx), tidyWait)
-			defer stop()
-			err = errors.Join(err, e.Forget(ctx, a, []string{left.snapshot}))
+		if undone := run.undo(); undone != nil {
+			run.door.log.Warn("a backup of the phone that failed is still in the area", "err", undone)
 		}
 		return engine.Snapshot{}, err
 	}

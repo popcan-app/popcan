@@ -102,6 +102,18 @@ func (r *Run) Close() {
 	_ = os.RemoveAll(filepath.Join(r.folder, unready))
 }
 
+// undo takes the snapshot of a run that is over out again. It needs no lock: nobody has seen it as a backup yet.
+func (r *Run) undo() error {
+	name := r.left().snapshot
+	if name == "" {
+		return nil
+	}
+	if err := os.Remove(filepath.Join(r.folder, path("snapshots", name))); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return synced(filepath.Join(r.folder, "snapshots"))
+}
+
 type left struct {
 	snapshot string
 	added    int64
