@@ -24,6 +24,7 @@ Both ends of the tunnel between the machines of one Popcan. `Serve` is the main 
 - Both ends say hello every second. After 3 s of silence the helper starts a new handshake, again after 1.5 s, and after three tries every 4.5 s, so that a slow line can answer as well. WireGuard alone waits 15 s and more when the main machine lost its keys in a restart.
 - On the WebSocket it asks over UDP every 5 minutes with a handshake of its own and changes when that is answered. Everything else stays on the WebSocket meanwhile.
 - The stack knows nothing of all this: connections outlive another way, another address and a cut of up to about two minutes. They end when one end restarts; a `Dial` that waits then asks again as soon as the line is back.
+- A way counts as working only when a handshake over it was answered. A machine that was silent for 5 s gets nothing from the main machine before a new handshake, so a way on which only the helper's packets are lost is left after about 13 s.
 - `SetAddresses` takes new addresses. For joining, `Key` and `Address` are those of the code.
 
 ## Copies

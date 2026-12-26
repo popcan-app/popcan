@@ -21,6 +21,9 @@ const (
 	greeting  = time.Second
 	again     = 5 * time.Second
 	reopening = 30 * time.Second
+	// A machine that was not heard for this many greetings gets nothing before a new handshake. When only its own packets
+	// are lost, it would never look for another way as long as it hears this end.
+	deaf = 5
 
 	// A machine that lies cannot fill the memory with connections.
 	maxConns   = 1024
@@ -68,6 +71,7 @@ type peer struct {
 	heard time.Time
 	conns map[*shared]struct{}
 	came  int
+	lost  bool
 	// renewed is closed with every new handshake.
 	renewed chan struct{}
 }
@@ -167,10 +171,14 @@ func (m *Main) look(now time.Time) (total uint64) {
 		}
 		p.seen = h
 		total += h.in + h.out
-		if !p.heard.IsZero() && now.Sub(p.heard) < Away {
-			if wg := m.line.peer(k); wg != nil {
+		if wg := m.line.peer(k); wg != nil && !p.heard.IsZero() {
+			lost := now.Sub(p.heard) >= deaf*m.o.tick
+			if !lost {
 				wg.SendKeepalive()
+			} else if !p.lost {
+				wg.ExpireCurrentKeypairs()
 			}
+			p.lost = lost
 		}
 	}
 	return total

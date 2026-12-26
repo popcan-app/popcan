@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"golang.zx2c4.com/wireguard/conn"
+
 	"github.com/popcan-app/popcan/internal/machines/machinetest"
 	"github.com/popcan-app/popcan/internal/machines/wire"
 )
@@ -250,6 +252,42 @@ func TestAConnectionOutlivesACutLossAndDelay(t *testing.T) {
 	w.net.Cut(helperAt, true)
 	time.AfterFunc(1500*time.Millisecond, func() { w.net.Cut(helperAt, false) })
 	said(t, c, 100)
+}
+
+type mute struct {
+	conn.Bind
+	on atomic.Bool
+}
+
+func (m *mute) Send(bufs [][]byte, to conn.Endpoint) error {
+	if m.on.Load() {
+		return nil
+	}
+	return m.Bind.Send(bufs, to)
+}
+
+// The main machine must not go on saying hello for as long as it takes to count a machine as away.
+func TestAWayThatCarriesOnlyOneDirectionIsLeft(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, usual, true)
+	_ = w.helper.Close()
+	card := &mute{Bind: w.net.Bind(helperAt)}
+	var err error
+	if w.helper, err = Connect(HelperOptions{Key: w.own, Address: w.joined.Address, Main: w.joined.Main, UDP: []string{mainAt.String()}, Panel: w.panel.URL, Bind: card}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = w.helper.Close() })
+	c := w.dial()
+	said(t, c, 1)
+	if w.way() != UDP {
+		t.Fatal(w.way())
+	}
+	card.on.Store(true)
+	began := time.Now()
+	said(t, c, 1)
+	if d := time.Since(began); w.way() != Web || d >= 25*time.Second {
+		t.Fatalf("over %q after %v", w.way(), d)
+	}
 }
 
 func TestAConnectionOutlivesANewAddress(t *testing.T) {

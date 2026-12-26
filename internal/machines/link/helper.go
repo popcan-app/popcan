@@ -201,7 +201,7 @@ func (h *Helper) take(way Way) {
 	h.way = way
 }
 
-// quiet says that the main machine was silent for too long.
+// quiet says that the main machine was silent for too long, or did not answer yet.
 func (h *Helper) quiet(now time.Time) bool {
 	got := h.line.peers()[h.o.Main]
 	h.mu.Lock()
@@ -210,7 +210,7 @@ func (h *Helper) quiet(now time.Time) bool {
 		h.heard, h.lost = now, false
 	}
 	h.seen = got
-	return h.lost || got.in == 0 || now.Sub(h.heard) >= h.o.pace.quiet
+	return h.lost || got.handshake.IsZero() || now.Sub(h.heard) >= h.o.pace.quiet
 }
 
 // forget makes the next look a search.
