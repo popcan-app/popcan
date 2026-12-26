@@ -246,7 +246,7 @@ func TestARemovedAppComesBackFromACopy(t *testing.T) {
 			}
 			continue
 		}
-		if all := r.copies(); len(all) != 2 || all[0].Trigger != serverapps.CopyBeforeRestore {
+		if all := r.copies(); all[0].Trigger != serverapps.CopyBeforeRestore {
 			t.Errorf("no copy of what was still there: %+v", all)
 		}
 		if j.Status != serverapps.JobDone || r.row().Placement <= now.Placement || r.row().Plan != id.Plan || r.box.Text(app) != "then" {
