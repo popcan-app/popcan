@@ -23,7 +23,7 @@ func TestTheFakes(t *testing.T) {
 		t.Fatal(a, b, c)
 	}
 	d.Away(true)
-	if _, err := d.Digest(ctx, i); !errors.Is(err, serverapps.ErrUnavailable) {
+	if _, err := d.Digest(ctx, i); !errors.Is(err, run.ErrRegistry) {
 		t.Fatal(err)
 	}
 	f := &Files{}
