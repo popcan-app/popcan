@@ -146,6 +146,32 @@ func Run(t *testing.T, factory func(t *testing.T) Bench) {
 		}
 	})
 
+	t.Run("another address makes other containers where it is held", func(t *testing.T) {
+		b := factory(t)
+		s := run.Slot{Plan: b.Plan(app, "1"), Placement: 1, Address: "http://192.0.2.1:8101"}
+		again := func(held bool) {
+			t.Helper()
+			twice(t, func() error { return b.Runtime.Prepare(t.Context(), s) })
+			twice(t, func() error { return b.Runtime.Start(t.Context(), app, 1, 0) })
+			until(t, b, run.Healthy)
+			s.Address += "1"
+			twice(t, func() error { return b.Runtime.Prepare(t.Context(), s) })
+			if held {
+				want(t, b.Runtime.Start(t.Context(), app, 1, 0), run.ErrState)
+			}
+			twice(t, func() error { return b.Runtime.Stop(t.Context(), app, 1) })
+			twice(t, func() error { return b.Runtime.Start(t.Context(), app, 1, 0) })
+			twice(t, func() error { return b.Runtime.Stop(t.Context(), app, 1) })
+		}
+		twice(t, func() error { return b.Runtime.Pull(t.Context(), []spec.Image{b.Image}, nil) })
+		again(false)
+		s.Plan.Services[0].Env = append(s.Plan.Services[0].Env, spec.Var{Name: "URL", Value: spec.Text{{Address: spec.AddressWhole}}})
+		s.Address = "http://192.0.2.1:8101"
+		again(true)
+		s.Address = ""
+		want(t, b.Runtime.Prepare(t.Context(), s), run.ErrInvalid)
+	})
+
 	t.Run("a late call does not reach what came back", func(t *testing.T) {
 		b, s := prepared(t, "1", 3)
 		for _, call := range []func(int64) error{

@@ -550,32 +550,41 @@ func (r *Runtime) exec(ctx context.Context, name, script string, out io.Writer) 
 }
 
 func (r *Runtime) ask(ctx context.Context, name, script string, out io.Writer) error {
+	code, err := r.session(ctx, name, "0", []string{"sh", "-c", script}, out)
+	if err == nil && code != 0 {
+		return run.ErrDatabase
+	}
+	return err
+}
+
+// session runs a command in a container and answers its exit code, 127 when the program is not there.
+func (r *Runtime) session(ctx context.Context, name, user string, cmd []string, out io.Writer) (int, error) {
 	var x struct {
 		ID string `json:"Id"`
 	}
 	err := r.e.Do(ctx, http.MethodPost, "/containers/"+url.PathEscape(name)+"/exec", nil, map[string]any{
-		"AttachStdout": true, "AttachStderr": true, "User": "0", "Cmd": []string{"sh", "-c", script},
+		"AttachStdout": true, "AttachStderr": true, "User": user, "Cmd": cmd,
 	}, &x)
 	if err != nil {
-		return r.mapErr("exec", err)
+		return 0, r.mapErr("exec", err)
 	}
 	res, err := r.e.Request(ctx, http.MethodPost, "/exec/"+x.ID+"/start", nil, strings.NewReader(`{"Detach":false,"Tty":false}`), "application/json")
 	if err != nil {
-		return r.mapErr("exec", err)
+		return 0, r.mapErr("exec", err)
 	}
 	defer res.Body.Close()
 	if err := apart(out, io.Discard, res.Body); err != nil {
-		return errors.Join(ctx.Err(), run.ErrUnavailable)
+		return 0, errors.Join(ctx.Err(), run.ErrUnavailable)
 	}
 	var end struct {
 		Running  bool
 		ExitCode int
 	}
 	if err := r.e.Do(ctx, http.MethodGet, "/exec/"+x.ID+"/json", nil, nil, &end); err != nil {
-		return r.mapErr("exec", err)
+		return 0, r.mapErr("exec", err)
 	}
-	if end.Running || end.ExitCode != 0 {
-		return run.ErrDatabase
+	if end.Running {
+		return -1, nil
 	}
-	return nil
+	return end.ExitCode, nil
 }

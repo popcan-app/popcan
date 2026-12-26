@@ -1,7 +1,9 @@
 package podman
 
 import (
+	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -14,9 +16,14 @@ import (
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 )
 
+type mine struct{}
+
+func (mine) ID(context.Context) (string, error)          { return "own", nil }
+func (mine) Save(context.Context) (io.ReadCloser, error) { return nil, errors.ErrUnsupported }
+
 func offline(t *testing.T, dir string) *Runtime {
 	t.Helper()
-	r, err := New(Config{Dir: dir, Memory: filepath.Join(dir, "memory")})
+	r, err := New(Config{Dir: dir, Memory: filepath.Join(dir, "memory"), Image: mine{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,18 +111,18 @@ func TestWordsAndChecks(t *testing.T) {
 	for want, x := range map[string]spec.Service{
 		"/entry serve": {}, "/entry other": {Command: text("other")}, "/entry serve ": {Command: text()}, "sh": {Entrypoint: text("sh")}, "serve": {Entrypoint: text()}, "other ": {Entrypoint: text(), Command: text("other")}, "sh -c x": {Entrypoint: text("sh"), Command: text("-c", "x")},
 	} {
-		if got := strings.Join(words(x, i, nil), " "); got != strings.TrimSpace(want) {
+		if got := strings.Join(words(x, i, run.Slot{}), " "); got != strings.TrimSpace(want) {
 			t.Errorf("%q, want %q", got, want)
 		}
 	}
-	if health(spec.Service{}, i, nil) != nil || health(spec.Service{Health: &spec.Health{Interval: time.Second}}, i, nil) != nil {
+	if health(spec.Service{}, i, run.Slot{}) != nil || health(spec.Service{Health: &spec.Health{Interval: time.Second}}, i, run.Slot{}) != nil {
 		t.Error("a check out of nothing")
 	}
 	i.Config.Healthcheck = &healthConfig{Test: []string{"CMD", "x"}, Interval: time.Minute}
-	if h := health(spec.Service{Health: &spec.Health{Retries: 7}}, i, nil); h == nil || h.Interval != time.Minute || h.Retries != 7 || h.Timeout != checkTimeout {
+	if h := health(spec.Service{Health: &spec.Health{Retries: 7}}, i, run.Slot{}); h == nil || h.Interval != time.Minute || h.Retries != 7 || h.Timeout != checkTimeout {
 		t.Errorf("%+v", h)
 	}
-	if health(spec.Service{Health: &spec.Health{Off: true}}, i, nil) != nil {
+	if health(spec.Service{Health: &spec.Health{Off: true}}, i, run.Slot{}) != nil {
 		t.Error("a check that is off")
 	}
 	for s, want := range map[string]int{"SIGTERM": 15, "INT": 2, "9": 9, "RTMIN+3": 37, "SIGRTMAX-1": 63, "": 0, "NONSENSE": 0} {

@@ -31,11 +31,13 @@ type fakeApp struct {
 	placement int64
 	next      spec.Plan
 	runs      *spec.Plan
-	state     run.State
-	since     time.Time
-	until     time.Time
-	broken    map[string]bool
-	before    bool
+	// address and runsAt are those the containers of next and runs were made with, empty when they hold none.
+	address, runsAt string
+	state           run.State
+	since           time.Time
+	until           time.Time
+	broken          map[string]bool
+	before          bool
 }
 
 var _ run.Runtime = (*Fake)(nil)
@@ -51,7 +53,7 @@ func (f *Fake) Away(away bool) {
 	f.away = away
 }
 
-// Break makes a service fail its health check, or heals it.
+// Break makes a service fail its health check, or heals it. An app with a page is as well as the service of that.
 func (f *Fake) Break(app, service string, broken bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -151,7 +153,10 @@ func (f *Fake) Prepare(ctx context.Context, s run.Slot) error {
 		a = &fakeApp{state: run.Prepared, since: f.now(), broken: map[string]bool{}}
 		f.apps[app] = a
 	}
-	a.placement, a.next = s.Placement, s.Plan
+	a.placement, a.next, a.address = s.Placement, s.Plan, ""
+	if s.Plan.HoldsAddress() {
+		a.address = s.Address
+	}
 	f.last[app], f.data[app] = s.Placement, true
 	return nil
 }
@@ -170,12 +175,12 @@ func (f *Fake) Start(ctx context.Context, app string, placement int64, trial tim
 		return err
 	}
 	if a.state == run.Healthy {
-		if hash(*a.runs) != hash(a.next) {
+		if hash(*a.runs) != hash(a.next) || a.runsAt != a.address {
 			return run.ErrState
 		}
 	} else {
 		plan := a.next
-		a.runs, a.state, a.since = &plan, run.Healthy, f.now()
+		a.runs, a.runsAt, a.state, a.since = &plan, a.address, run.Healthy, f.now()
 	}
 	a.until = time.Time{}
 	if trial > 0 {
@@ -263,7 +268,9 @@ func (f *Fake) State(ctx context.Context) ([]run.AppState, error) {
 		for _, x := range plan.Services {
 			st := a.state
 			if st == run.Healthy && a.broken[x.Name] {
-				st, s.State = run.Failing, run.Failing
+				if st = run.Failing; plan.Web == nil || plan.Web.Service == x.Name {
+					s.State = run.Failing
+				}
 			}
 			s.Services = append(s.Services, run.ServiceState{Service: x.Name, State: st, Since: a.since})
 		}

@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"log/slog"
 	"maps"
 	"net"
@@ -141,6 +142,11 @@ type service struct {
 	state   run.State
 	exit    int
 	memory  bool
+	// fault is why it could not be started again.
+	fault error
+	// blind says that the program of its check is not in its image, asked the address its page was asked at.
+	blind   bool
+	asked   string
 	ends    []time.Time
 	again   time.Time
 	checked time.Time
@@ -202,6 +208,20 @@ func New(c Config) (*Runtime, error) {
 	return r, nil
 }
 
+// errRefused is an engine that answered and did not do it.
+var errRefused = fmt.Errorf("%w: it refused", run.ErrUnavailable)
+
+// blame finds out whether the engine refuses everything: then it starts nothing of ours either.
+func (r *Runtime) blame(ctx context.Context, err error) error {
+	if !errors.Is(err, errRefused) {
+		return err
+	}
+	if _, own := r.folders(ctx, folders.Job{}, nil, 0); errors.Is(own, errRefused) {
+		return run.ErrEngine
+	}
+	return err
+}
+
 // mapErr turns an error of the engine into one of the contract. Its words are only for the log.
 func (r *Runtime) mapErr(what string, err error) error {
 	if e, ok := errors.AsType[*engine.Error](err); ok {
@@ -214,6 +234,8 @@ func (r *Runtime) mapErr(what string, err error) error {
 		return run.ErrDisk
 	case errors.Is(err, engine.ErrMissing):
 		return run.ErrNotFound
+	case e != nil && e.Status >= http.StatusInternalServerError:
+		return errRefused
 	}
 	return run.ErrUnavailable
 }
@@ -387,13 +409,33 @@ func (r *Runtime) Pull(ctx context.Context, images []spec.Image, said func(devic
 		case errors.Is(err, engine.ErrFull):
 			return run.ErrDisk
 		case errors.Is(err, engine.ErrDownload):
-			return devices.ErrDownload
+			return r.undelivered(i, err)
 		case err != nil:
 			return r.mapErr("pull", err)
 		}
 		before.Bytes, before.Total = last.Bytes, last.Total
 	}
 	return nil
+}
+
+// undelivered tells a registry that refuses from a way to it that is cut.
+func (r *Runtime) undelivered(i spec.Image, err error) error {
+	e, _ := errors.AsType[*engine.DownloadError](err)
+	if e == nil {
+		return devices.ErrDownload
+	}
+	said := strings.ToLower(e.Said)
+	r.log.Warn("an image of a server app was not downloaded", "image", i.String(), "status", e.Status, "said", textcap.Line(e.Said, maxLogLine))
+	has := func(words ...string) bool {
+		return slices.ContainsFunc(words, func(w string) bool { return strings.Contains(said, w) })
+	}
+	switch {
+	case e.Status == http.StatusTooManyRequests, has("toomanyrequests", "too many requests"):
+		return run.ErrRegistryLimit
+	case e.Status > 0 && e.Status < http.StatusInternalServerError, has("unexpected http status", "invalid status code", "manifest unknown", "name unknown", "unauthorized", "denied"):
+		return run.ErrRegistry
+	}
+	return devices.ErrDownload
 }
 
 func (r *Runtime) full() bool {
@@ -456,14 +498,14 @@ func (r *Runtime) Prepare(ctx context.Context, s run.Slot) error {
 	}); err != nil {
 		return err
 	}
-	if err := r.build(ctx, s, m, images, there); err != nil {
+	if err := r.blame(ctx, r.build(ctx, s, m, images, there)); err != nil {
 		return err
 	}
 	if err := r.f.putPlan(s.Plan, hash); err != nil {
 		return err
 	}
 	if err := r.put(name, func(x *record) {
-		x.Next, x.NextMark = hash, m
+		x.Next, x.NextMark, x.Address = hash, m, s.Address
 		if x.Since.IsZero() {
 			x.Since = r.c.Now()
 		}
@@ -543,7 +585,10 @@ func (r *Runtime) Start(ctx context.Context, name string, placement int64, trial
 	}
 	within, stop := r.within(ctx, r.record(name))
 	defer stop()
-	if err := r.up(within, a, p, x.NextMark, x.Wanted); err != nil {
+	if err := r.blame(within, r.up(within, a, p, x.NextMark, x.Wanted)); err != nil {
+		if !r.record(name).Wanted {
+			return err
+		}
 		if within.Err() != nil && ctx.Err() == nil {
 			err = run.ErrNeeds
 		} else if x.Wanted || ctx.Err() != nil {
@@ -569,7 +614,7 @@ func (r *Runtime) want(name string, p spec.Plan, already bool, until time.Time) 
 			x.Since = r.c.Now()
 		}
 		if !x.Wanted || x.idle(p) {
-			x.Done = ""
+			x.Done, x.Lost = "", ""
 		}
 		x.Memory = p.Memory()
 		x.Runs, x.RunsMark, x.Wanted, x.GaveUp, x.Until = x.Next, x.NextMark, true, "", until
@@ -891,9 +936,15 @@ func (r *Runtime) state(name string, x record, there map[string]found) run.AppSt
 	case x.Runs != "":
 		s.State = run.Stopped
 	}
+	if p.Web != nil && p.Web.Host == "" {
+		s.Host = x.Host
+	}
 	a := r.live(name)
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	fault := a.fault
+	var page run.State
+	var ended, failing, starting, again bool
 	for _, v := range p.Services {
 		k := a.services[v.Name]
 		if x.Wanted && k != nil && k.finished() {
@@ -905,6 +956,10 @@ func (r *Runtime) state(name string, x record, there map[string]found) run.AppSt
 		switch {
 		case done:
 			one.State = run.Stopped
+		case x.Wanted && x.lost(v.Name):
+			if one.State = run.Failing; k != nil && k.state != "" {
+				one.Exit, one.Memory, one.Since = k.exit, k.memory, k.since
+			}
 		case x.Wanted && (k == nil || !k.seen || k.state == run.Healthy && !runs):
 			// It waits for its turn, or what is known of it is from before.
 			if one.State = run.Starting; a.fault != nil && !runs {
@@ -912,25 +967,43 @@ func (r *Runtime) state(name string, x record, there map[string]found) run.AppSt
 			}
 		case k != nil && k.state != "" && x.Runs != "":
 			one.State, one.Exit, one.Memory, one.Since = k.state, k.exit, k.memory, k.since
+			if x.Wanted && k.fault != nil {
+				one.State, fault = run.Failing, k.fault
+			}
 		}
 		s.Services = append(s.Services, one)
-		if !x.Wanted || done && (p.Web == nil || p.Web.Service != v.Name) {
+		web := p.Web != nil && p.Web.Service == v.Name
+		if web {
+			page = one.State
+		}
+		if done && !web {
 			continue
 		}
-		switch {
-		case one.State == run.Stopped:
-			s.State, s.Why = run.Failing, run.WhyEnded
-		case one.State == run.Failing:
-			s.State = run.Failing
-		case one.State == run.Starting && s.State == run.Healthy:
-			s.State = run.Starting
+		ended = ended || one.State == run.Stopped
+		failing = failing || one.State == run.Failing
+		if one.State == run.Starting {
+			back := !web && k != nil && len(k.ends) > 0
+			again, starting = again || back, starting || !back
 		}
+	}
+	switch {
+	case !x.Wanted:
+	case page == run.Healthy && !starting:
+		// What else ended or fails is told by its service alone.
+	case page != run.Healthy && ended:
+		s.State, s.Why = run.Failing, run.WhyEnded
+	case page != run.Healthy && failing:
+		s.State = run.Failing
+	case starting || again:
+		s.State = run.Starting
 	}
 	switch {
 	case x.Wanted && x.idle(p):
 		s.State, s.Why = run.Failing, run.WhyEnded
-	case x.Wanted && s.State == run.Failing && errors.Is(a.fault, run.ErrDisk):
+	case x.Wanted && s.State == run.Failing && errors.Is(fault, run.ErrDisk):
 		s.Why = run.WhyDisk
+	case x.Wanted && s.State == run.Failing && errors.Is(fault, run.ErrEngine):
+		s.Why = run.WhyEngine
 	}
 	return s
 }

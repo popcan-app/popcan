@@ -26,6 +26,12 @@ type podmans struct {
 	all    map[string]found
 	starts []string
 	broken map[string]string
+	// health is what the check of a container answers, output what it wrote.
+	health map[string]string
+	output string
+	// crash is a container that ends with 14 right after its first start.
+	crash string
+	test  []string
 }
 
 func (p *podmans) ServeHTTP(w http.ResponseWriter, q *http.Request) {
@@ -37,6 +43,24 @@ func (p *podmans) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 		return
 	}
 	parts := strings.Split(path, "/")
+	if path == "images/own/json" {
+		_, _ = io.WriteString(w, "{}")
+		return
+	}
+	if path == "networks/json" {
+		_, _ = io.WriteString(w, "[]")
+		return
+	}
+	if path == "containers/create" {
+		var c container
+		_ = json.NewDecoder(q.Body).Decode(&c)
+		p.all[c.Name] = found{Names: []string{c.Name}, State: "created", Labels: c.Labels}
+		return
+	}
+	if q.Method == http.MethodDelete {
+		delete(p.all, parts[len(parts)-1])
+		return
+	}
 	if path == "containers/json" {
 		_ = json.NewEncoder(w).Encode(slices.Collect(func(yield func(found) bool) {
 			for _, c := range p.all {
@@ -67,12 +91,25 @@ func (p *podmans) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 	}
 	switch parts[2] {
 	case "start":
-		p.starts = append(p.starts, c.Labels[labelService])
+		if name := c.Labels[labelService]; name != "" {
+			p.starts = append(p.starts, name)
+		}
 		c.State, c.ExitCode, c.StartedAt = "running", 0, time.Now().Unix()
+		if parts[1] == p.crash {
+			c.State, c.ExitCode, p.crash = "exited", 14, ""
+			p.health[parts[1]] = "healthy"
+		}
 	case "stop":
 		c.State = "exited"
 	case "json":
-		_ = json.NewEncoder(w).Encode(map[string]any{"State": map[string]any{"ExitCode": c.ExitCode}})
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"Config": map[string]any{"Healthcheck": map[string]any{"Test": p.test}},
+			"State":  map[string]any{"ExitCode": c.ExitCode, "Health": map[string]any{"Log": []any{map[string]any{"Output": p.output}}}},
+		})
+	case "logs":
+		_, _ = io.WriteString(w, "{}")
+	case "healthcheck":
+		_ = json.NewEncoder(w).Encode(map[string]any{"Status": p.health[parts[1]]})
 	}
 	p.all[parts[1]] = c
 }
@@ -100,7 +137,7 @@ func watched(t *testing.T, plans ...spec.Plan) (*Runtime, *podmans) {
 	if err := os.WriteFile(r.c.Memory, []byte("memory=1000000000"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	e := &podmans{all: map[string]found{}, broken: map[string]string{}}
+	e := &podmans{all: map[string]found{}, broken: map[string]string{}, health: map[string]string{}}
 	s := httptest.NewServer(e)
 	t.Cleanup(s.Close)
 	r.e = engine.New(s.URL)

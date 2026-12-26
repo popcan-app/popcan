@@ -191,7 +191,7 @@ func network(p spec.Plan) string {
 	return networks(p.App)[1]
 }
 
-// mark tells one set of containers from the next: the plan and the values of its secrets.
+// mark tells one set of containers from the next: the plan, the values of its secrets and the address where it holds it.
 func mark(salt, hash string, s run.Slot) string {
 	h := hmac.New(sha256.New, []byte(salt))
 	h.Write([]byte(hash))
@@ -200,22 +200,16 @@ func mark(salt, hash string, s run.Slot) string {
 		h.Write([]byte(x.Ref + "\x00"))
 		h.Write(v[:])
 	}
+	if s.Plan.HoldsAddress() {
+		h.Write([]byte("\x00" + s.Address))
+	}
 	return hex.EncodeToString(h.Sum(nil))[:12]
 }
 
-func fill(t spec.Text, secrets map[string]string) string {
-	var b strings.Builder
-	for _, p := range t {
-		b.WriteString(p.Text)
-		b.WriteString(secrets[p.Secret])
-	}
-	return b.String()
-}
-
-func fillAll(ts []spec.Text, secrets map[string]string) []string {
+func fillAll(ts []spec.Text, s run.Slot) []string {
 	out := make([]string, 0, len(ts))
 	for _, t := range ts {
-		out = append(out, fill(t, secrets))
+		out = append(out, s.Fill(t))
 	}
 	return out
 }
@@ -241,21 +235,21 @@ func (r *Runtime) image(ctx context.Context, i spec.Image) (imageConfig, error) 
 
 // words are the program and its arguments, as Docker joins them: an empty command is that of the image, an empty entrypoint
 // is none and leaves the command of the image.
-func words(x spec.Service, i imageConfig, secrets map[string]string) []string {
+func words(x spec.Service, i imageConfig, s run.Slot) []string {
 	entry, cmd := i.Config.Entrypoint, i.Config.Cmd
 	if x.Entrypoint != nil {
-		entry = fillAll(x.Entrypoint, secrets)
+		entry = fillAll(x.Entrypoint, s)
 	}
 	if len(x.Entrypoint) > 0 {
 		cmd = nil
 	}
 	if len(x.Command) > 0 {
-		cmd = fillAll(x.Command, secrets)
+		cmd = fillAll(x.Command, s)
 	}
 	return slices.Concat(entry, cmd)
 }
 
-func health(x spec.Service, i imageConfig, secrets map[string]string) *healthConfig {
+func health(x spec.Service, i imageConfig, s run.Slot) *healthConfig {
 	c := i.Config.Healthcheck
 	if h := x.Health; h != nil {
 		if h.Off {
@@ -266,7 +260,7 @@ func health(x spec.Service, i imageConfig, secrets map[string]string) *healthCon
 			n = *c
 		}
 		if h.Test != nil {
-			n.Test = fillAll(h.Test, secrets)
+			n.Test = fillAll(h.Test, s)
 		}
 		n.Interval, n.Timeout = or(h.Interval, n.Interval), or(h.Timeout, n.Timeout)
 		n.StartPeriod, n.Retries = or(h.StartPeriod, n.StartPeriod), or(h.Retries, n.Retries)
@@ -307,11 +301,11 @@ func signal(s string) int {
 	return signals[name]
 }
 
-// service is the container of one service. What holds a secret goes through Podman's own store of them, except words of
+// service is the container of one service. What holds a secret or the address goes through Podman's own store of them, except words of
 // a command, where everybody in the container sees them anyway.
 func (r *Runtime) service(s run.Slot, m string, x spec.Service, i imageConfig, secret func(value string) string) container {
 	c := container{
-		Name: named(s.Plan.App, m, x.Name), Image: i.ID, Entrypoint: words(x, i, s.Secrets), Env: map[string]string{}, SecretEnv: map[string]string{},
+		Name: named(s.Plan.App, m, x.Name), Image: i.ID, Entrypoint: words(x, i, s), Env: map[string]string{}, SecretEnv: map[string]string{},
 		Labels: map[string]string{labelApp: s.Plan.App, labelMark: m, labelService: x.Name, labelRole: roleService},
 		User:   x.User, Groups: x.Groups, WorkDir: x.WorkingDir, Terminal: x.TTY, Stdin: x.Stdin, ReadOnly: x.ReadOnly, Locked: x.Locked,
 		CapDrop: x.DropCaps, Init: x.Init, Hostname: hostname(s.Plan.App, x.Name), NetNS: &namespace{Mode: "bridge"},
@@ -320,7 +314,7 @@ func (r *Runtime) service(s run.Slot, m string, x spec.Service, i imageConfig, s
 			Memory: memoryLimit{x.Limits.Memory, x.Limits.MemoryAndSwap}, Pids: pidsLimit{x.Limits.Processes},
 		},
 		Shm: x.Limits.SharedMemory, Signal: signal(x.Stop.Signal), Grace: uint(or(x.Stop.Grace, 10*time.Second) / time.Second),
-		Restart: "no", Health: health(x, i, s.Secrets), Log: logConfig{"k8s-file", 1 << 20},
+		Restart: "no", Health: health(x, i, s), Log: logConfig{"k8s-file", 1 << 20},
 	}
 	if n := x.Limits.MilliCPU; n > 0 {
 		c.Limits.CPU = &cpuLimit{Quota: n * 100, Period: 100_000}
@@ -340,7 +334,7 @@ func (r *Runtime) service(s run.Slot, m string, x spec.Service, i imageConfig, s
 		if plain, ok := v.Value.Plain(); ok {
 			c.Env[v.Name] = plain
 		} else {
-			c.SecretEnv[v.Name] = secret(fill(v.Value, s.Secrets))
+			c.SecretEnv[v.Name] = secret(s.Fill(v.Value))
 		}
 	}
 	for _, m := range x.Mounts {
@@ -358,7 +352,7 @@ func (r *Runtime) service(s run.Slot, m string, x spec.Service, i imageConfig, s
 		case spec.FromConfig:
 			for _, f := range s.Plan.Configs {
 				if f.Name == m.Name {
-					c.Secrets = append(c.Secrets, secretMount{Source: secret(or(fill(f.Content, s.Secrets), "\n")), Target: m.Target, Mode: 0o444})
+					c.Secrets = append(c.Secrets, secretMount{Source: secret(or(s.Fill(f.Content), "\n")), Target: m.Target, Mode: 0o444})
 				}
 			}
 		}

@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -248,7 +249,7 @@ func (r *Runtime) back() error {
 		if sum+takes > most {
 			continue
 		}
-		if err := r.put(name, func(x *record) { x.Wanted, x.GaveUp, x.Done = true, "", "" }); err != nil {
+		if err := r.put(name, func(x *record) { x.Wanted, x.GaveUp, x.Done, x.Lost = true, "", "", "" }); err != nil {
 			return err
 		}
 		sum += takes
@@ -330,6 +331,9 @@ func (r *Runtime) tend(ctx context.Context, a *app, p spec.Plan, mark string) er
 			r.starved(ctx, p, v, s, named(p.App, mark, v.Name))
 			continue
 		}
+		if x.lost(v.Name) {
+			continue
+		}
 		if !s.seen {
 			resume = resume || !x.done(v.Name)
 			continue
@@ -342,24 +346,19 @@ func (r *Runtime) tend(ctx context.Context, a *app, p spec.Plan, mark string) er
 			}
 			continue
 		}
-		if s.again.IsZero() {
-			if gave, err := r.ended(ctx, a, p, mark, v, s, now); err != nil || gave {
-				return err
-			}
-		}
-		if !s.again.IsZero() && !now.Before(s.again) {
-			r.set(s, func(s *service) { s.again = time.Time{} })
-			if err := r.startOne(ctx, a, p, mark, v); err != nil {
-				return err
-			}
+		if gave, err := r.revive(ctx, a, p, mark, v, s, now); err != nil || gave {
+			return err
 		}
 	}
 	if p.Web != nil && !there[named(p.App, mark, "-pipe")].runs() {
 		resume = true
 	}
 	if resume && !now.Before(a.later) {
-		err := r.up(ctx, a, p, mark, true)
+		err := r.blame(ctx, r.up(ctx, a, p, mark, true))
 		if errors.Is(err, run.ErrNeeds) {
+			if !r.record(p.App).Wanted {
+				return nil
+			}
 			r.c.Said(Event{Code: Unready, App: p.App})
 			return r.off(ctx, a, p.App, p, mark, Unready)
 		}
@@ -379,6 +378,23 @@ func (r *Runtime) tend(ctx context.Context, a *app, p spec.Plan, mark string) er
 	return nil
 }
 
+// revive follows the end of a service: it is started again when its time has come, or left off.
+func (r *Runtime) revive(ctx context.Context, a *app, p spec.Plan, mark string, v spec.Service, s *service, now time.Time) (gave bool, err error) {
+	if s.again.IsZero() {
+		if gave, err := r.ended(ctx, a, p, mark, v, s, now); err != nil || gave || s.again.IsZero() {
+			return gave, err
+		}
+	}
+	if now.Before(s.again) {
+		return false, nil
+	}
+	if err = r.blame(ctx, r.startOne(ctx, a, p, mark, v)); err != nil && ctx.Err() == nil {
+		// Nothing ran, so nothing ended: this is no end to count.
+		r.set(s, func(s *service) { s.again, s.fault = now.Add(pause), err })
+	}
+	return false, err
+}
+
 func (r *Runtime) sees(s *service, c found) {
 	r.set(s, func(s *service) {
 		started := time.Unix(c.StartedAt, 0)
@@ -388,6 +404,7 @@ func (r *Runtime) sees(s *service, c found) {
 				s.killed = -1
 			}
 			s.seen, s.started, s.again, s.checked, s.fails = true, started, time.Time{}, time.Time{}, 0
+			s.fault, s.blind, s.asked = nil, false, ""
 			if s.state != run.Healthy {
 				s.state = run.Starting
 			}
@@ -448,7 +465,8 @@ func (r *Runtime) killed(events string) (int64, bool) {
 	return 0, false
 }
 
-// ended decides what follows when a service ended by itself. gave says that the whole app was stopped.
+// ended decides what follows when a service ended by itself. gave says that the whole app was stopped, which only the
+// service of its page can cause where there is one.
 func (r *Runtime) ended(ctx context.Context, a *app, p spec.Plan, mark string, v spec.Service, s *service, now time.Time) (gave bool, err error) {
 	var c engine.ContainerInfo
 	if err := r.e.Do(ctx, http.MethodGet, at(named(p.App, mark, v.Name), "json"), nil, nil, &c); err != nil {
@@ -467,7 +485,7 @@ func (r *Runtime) ended(ctx context.Context, a *app, p spec.Plan, mark string, v
 			again = false
 		}
 		if again {
-			s.state, s.again = run.Failing, now.Add(time.Duration(len(s.ends)-1)*5*time.Second)
+			s.state, s.again = run.Starting, now.Add(time.Duration(len(s.ends)-1)*5*time.Second)
 		} else {
 			s.state = run.Stopped
 		}
@@ -480,7 +498,13 @@ func (r *Runtime) ended(ctx context.Context, a *app, p spec.Plan, mark string, v
 	}
 	if again && len(s.ends) >= manyEnds {
 		r.c.Said(Event{Code: Crashed, App: p.App, Service: v.Name})
-		return true, r.off(ctx, a, p.App, p, mark, Crashed)
+		if p.Web == nil || p.Web.Service == v.Name {
+			return true, r.off(ctx, a, p.App, p, mark, Crashed)
+		}
+		if err := r.put(p.App, func(x *record) { x.setLost(v.Name) }); err != nil {
+			return false, err
+		}
+		r.set(s, func(s *service) { s.state, s.again = run.Failing, time.Time{} })
 	}
 	return false, nil
 }
@@ -509,7 +533,7 @@ func (r *Runtime) up(ctx context.Context, a *app, p spec.Plan, mark string, resu
 			r.sees(r.one(a, name), c)
 			continue
 		}
-		if resume && r.record(p.App).done(name) {
+		if x := r.record(p.App); resume && (x.done(name) || x.lost(name)) {
 			continue
 		}
 		for _, n := range v.Needs {
@@ -532,7 +556,7 @@ func (r *Runtime) folderOfDoor(ctx context.Context, app string) error {
 
 func (r *Runtime) await(ctx context.Context, a *app, p spec.Plan, mark string, n spec.Need) error {
 	v, ok := p.Service(n.Service)
-	if !ok || n.Until == spec.Started {
+	if !ok || n.Until == spec.Started || r.record(p.App).lost(n.Service) {
 		return nil
 	}
 	end := time.Now().Add(patience)
@@ -549,6 +573,12 @@ func (r *Runtime) await(ctx context.Context, a *app, p spec.Plan, mark string, n
 		switch {
 		case n.Until == spec.Healthy && state == run.Healthy, n.Until == spec.Completed && c.State == "exited" && c.ExitCode == 0:
 			return nil
+		case !c.runs() && s.seen && state != run.Stopped && !r.record(p.App).lost(v.Name) && time.Now().Before(end):
+			if gave, err := r.revive(ctx, a, p, mark, v, s, r.c.Now()); err != nil {
+				return err
+			} else if gave {
+				return run.ErrNeeds
+			}
 		case !c.runs() || time.Now().After(end):
 			if n.Optional {
 				return nil
@@ -604,6 +634,7 @@ func (r *Runtime) startOne(ctx context.Context, a *app, p spec.Plan, mark string
 	r.set(r.one(a, v.Name), func(s *service) {
 		s.seen, s.started, s.state, s.checked, s.fails, s.again = true, time.Now().Truncate(time.Second), run.Starting, time.Time{}, 0, time.Time{}
 		s.events, s.killed = "", 0
+		s.fault, s.blind, s.asked = nil, false, ""
 	})
 	return nil
 }
@@ -639,7 +670,7 @@ func (r *Runtime) check(ctx context.Context, a *app, p spec.Plan, mark string, v
 	r.sees(s, c)
 	now := r.c.Now()
 	r.mu.Lock()
-	was, checked, started, fails := s.state, s.checked, s.started, s.fails
+	was, checked, started, fails, blind := s.state, s.checked, s.started, s.fails, s.blind
 	r.mu.Unlock()
 	every := checkEvery
 	if d, err := time.ParseDuration(c.Labels[labelCheck]); err == nil && d > 0 {
@@ -652,7 +683,7 @@ func (r *Runtime) check(ctx context.Context, a *app, p spec.Plan, mark string, v
 		return
 	}
 	next := run.Starting
-	if c.Labels[labelCheck] != "" {
+	if c.Labels[labelCheck] != "" && !blind {
 		var got struct{ Status string }
 		if err := r.e.Do(ctx, http.MethodGet, at(named(p.App, mark, v.Name), "healthcheck"), nil, nil, &got); err != nil {
 			if ctx.Err() != nil || errors.Is(err, engine.ErrUnavailable) {
@@ -666,6 +697,11 @@ func (r *Runtime) check(ctx context.Context, a *app, p spec.Plan, mark string, v
 		case "healthy":
 			next = run.Healthy
 		case "unhealthy":
+			if was != run.Failing && r.blind(ctx, named(p.App, mark, v.Name)) {
+				r.log.Warn("the check of a server app needs a program its image does not have", "app", p.App, "service", v.Name)
+				r.set(s, func(s *service) { s.blind = true })
+				return
+			}
 			next = run.Failing
 		}
 	} else {
@@ -675,6 +711,9 @@ func (r *Runtime) check(ctx context.Context, a *app, p spec.Plan, mark string, v
 		if p.Web == nil || p.Web.Service != v.Name || r.answers(ctx, p) {
 			next = run.Healthy
 		}
+	}
+	if next == run.Healthy && p.Web != nil && p.Web.Service == v.Name {
+		r.knock(ctx, p, s)
 	}
 	r.set(s, func(s *service) {
 		s.checked = now
@@ -689,36 +728,123 @@ func (r *Runtime) check(ctx context.Context, a *app, p spec.Plan, mark string, v
 	})
 }
 
-// answers says whether the page of the app answers anything that is HTTP.
-func (r *Runtime) answers(ctx context.Context, p spec.Plan) bool {
+// notFound is what a shell says of a program it does not have.
+var notFound = regexp.MustCompile(`(?m)(?:^|: )([^\s:]+): (?:command )?not found\s*$`)
+
+// blind says that a check failed because its program is not in the image. The engine tells it for a shell alone, so any
+// other command is run once more.
+func (r *Runtime) blind(ctx context.Context, container string) bool {
+	var c struct {
+		Config struct{ Healthcheck struct{ Test []string } }
+		State  struct {
+			Health struct{ Log []struct{ Output string } }
+		}
+	}
+	if r.e.Do(ctx, http.MethodGet, at(container, "json"), nil, nil, &c) != nil {
+		return false
+	}
+	test, log := c.Config.Healthcheck.Test, c.State.Health.Log
+	if len(log) > 0 && lacksProgram(test, log[len(log)-1].Output) {
+		return true
+	}
+	if len(test) < 2 || test[0] != "CMD" {
+		return false
+	}
 	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
 	defer cancel()
+	code, err := r.session(ctx, container, "", test[1:], io.Discard)
+	return err == nil && code == 127
+}
+
+func lacksProgram(test []string, said string) bool {
+	m := notFound.FindStringSubmatch(said)
+	return m != nil && slices.ContainsFunc(test, func(t string) bool { return strings.Contains(t, m[1]) })
+}
+
+// visit asks for the page of the app and answers the status, 0 when nothing came that is HTTP.
+func (r *Runtime) visit(ctx context.Context, p spec.Plan, host string, heads map[string]string) int {
 	c, err := r.Dial(ctx, p.App, p.Web.Service, p.Web.Port)
 	if err != nil {
-		return false
+		return 0
 	}
 	defer c.Close()
 	defer context.AfterFunc(ctx, func() { _ = c.Close() })()
 	if p.Web.TLS {
 		c = tls.Client(c, &tls.Config{InsecureSkipVerify: true}) //nolint:gosec // a certificate of the app itself, over a socket
 	}
-	return speaksHTTP(ctx, c, or(p.Web.Host, "localhost"), or(p.Web.Path, "/"))
+	return status(ctx, c, host, or(p.Web.Path, "/"), heads)
 }
 
-func speaksHTTP(ctx context.Context, c net.Conn, host, path string) bool {
+// answers says whether the page of the app answers anything that is HTTP.
+func (r *Runtime) answers(ctx context.Context, p spec.Plan) bool {
+	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
+	defer cancel()
+	return r.visit(ctx, p, or(p.Web.Host, "localhost"), nil) > 0
+}
+
+// status needs the head of the answer alone: a page may be large or never end.
+func status(ctx context.Context, c net.Conn, host, path string, heads map[string]string) int {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+host+path, nil)
 	if err != nil {
-		return false
+		return 0
+	}
+	for name, value := range heads {
+		req.Header.Set(name, value)
 	}
 	req.Close = true
 	if req.Write(c) != nil {
-		return false
+		return 0
 	}
-	res, err := http.ReadResponse(bufio.NewReader(io.LimitReader(c, 1<<20)), req)
+	res, err := http.ReadResponse(bufio.NewReader(io.LimitReader(c, 1<<20)), req) //nolint:bodyclose // its end is that of the connection
 	if err != nil {
-		return false
+		return 0
 	}
-	return res.Body.Close() == nil
+	return res.StatusCode
+}
+
+// knock visits the page once after each start as the door does. When it refuses that and takes localhost, the door is told
+// to use that.
+func (r *Runtime) knock(ctx context.Context, p spec.Plan, s *service) {
+	address := r.record(p.App).Address
+	u, err := url.Parse(address)
+	if p.Web.Host != "" || address == "" || err != nil || s.asked == address {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
+	defer cancel()
+	heads := map[string]string{"X-Forwarded-For": "192.0.2.1", "X-Forwarded-Proto": u.Scheme, "X-Forwarded-Host": u.Host}
+	if p.Web.Unforwarded {
+		heads = nil
+	}
+	host, sure := innerHost(u.Host, p.Web.Port, func(host string) int { return r.visit(ctx, p, host, heads) })
+	if !sure {
+		return
+	}
+	if r.record(p.App).Host != host {
+		if err := r.put(p.App, func(x *record) { x.Host = host }); err != nil {
+			r.log.Warn("the inner host of a server app was not kept", "app", p.App, "err", err)
+			return
+		}
+	}
+	r.set(s, func(s *service) { s.asked = address })
+}
+
+// innerHost is empty when the page takes the host its visitors use, or refuses localhost too. It is not sure when an answer
+// did not come or was a fault of the app.
+func innerHost(outer string, port int, visit func(host string) int) (host string, sure bool) {
+	refused := []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusMisdirectedRequest}
+	if code := visit(outer); !slices.Contains(refused, code) {
+		return "", code > 0 && code < http.StatusInternalServerError
+	}
+	for _, host := range []string{"localhost:" + strconv.Itoa(port), "localhost"} {
+		switch code := visit(host); {
+		case code == 0 || code >= http.StatusInternalServerError:
+			return "", false
+		case code < http.StatusBadRequest:
+			return host, true
+		}
+	}
+	return "", true
 }
 
 // watchDisks has a loop of its own: an app with very many files makes a measurement take minutes.

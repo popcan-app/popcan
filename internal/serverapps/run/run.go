@@ -140,9 +140,11 @@ type AppState struct {
 	Placement int64  `json:"placement"`
 	// Plan is the spec.Hash of what was started last, or prepared when nothing was. Next is what the next Start runs,
 	// when that is another plan.
-	Plan  string `json:"plan"`
-	Next  string `json:"next"`
-	State State  `json:"state"`
+	Plan string `json:"plan"`
+	Next string `json:"next"`
+	// State is Healthy while the page is, also when a service at its side ended or fails: that one says so in Services. An
+	// app without a page is as well as the worst of them.
+	State State `json:"state"`
 	// Why says what ended the app when the runtime did it itself.
 	Why Why `json:"why"`
 	// Trial says that the app stops by itself unless Confirm comes.

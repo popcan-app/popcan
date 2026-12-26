@@ -33,6 +33,11 @@ type record struct {
 	// Done names the services, with a space between, that ended by themselves with nothing left to do. A stop of the
 	// machine, of Popcan or of the part leaves the same exit code behind and is not written here.
 	Done string `json:"done,omitempty"`
+	// Lost names those that ended too often, while the app goes on without them.
+	Lost string `json:"lost,omitempty"`
+	// Address is where the page opened when the app was prepared last, Host the inner host it takes instead.
+	Address string `json:"address,omitempty"`
+	Host    string `json:"host,omitempty"`
 	// Memory is the room the app has, for when its plan cannot be read.
 	Memory int64 `json:"memory,omitempty"`
 }
@@ -41,17 +46,24 @@ func (x record) done(service string) bool {
 	return slices.Contains(strings.Fields(x.Done), service)
 }
 
+func (x record) lost(service string) bool {
+	return slices.Contains(strings.Fields(x.Lost), service)
+}
+
 // idle says that the app does nothing for anybody: every service is done, or that of its page.
 func (x record) idle(p spec.Plan) bool {
 	return p.Web != nil && x.done(p.Web.Service) || !slices.ContainsFunc(p.Services, func(s spec.Service) bool { return !x.done(s.Name) })
 }
 
-func (x *record) setDone(service string, done bool) {
-	names := slices.DeleteFunc(strings.Fields(x.Done), func(n string) bool { return n == service })
-	if done {
+func (x *record) setDone(service string, done bool) { x.Done = with(x.Done, service, done) }
+func (x *record) setLost(service string)            { x.Lost = with(x.Lost, service, true) }
+
+func with(list, service string, in bool) string {
+	names := slices.DeleteFunc(strings.Fields(list), func(n string) bool { return n == service })
+	if in {
 		names = append(names, service)
 	}
-	x.Done = strings.Join(names, " ")
+	return strings.Join(names, " ")
 }
 
 type kept struct {

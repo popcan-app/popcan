@@ -392,7 +392,7 @@ func TestITServerAppsHaveAPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer c.Close()
-	if !speaksHTTP(t.Context(), c, "one.example.com", "/") {
+	if status(t.Context(), c, "one.example.com", "/", nil) != http.StatusOK {
 		t.Error("no page")
 	}
 	if _, err := b.Dial(t.Context(), "one", "web", 81); err == nil {
