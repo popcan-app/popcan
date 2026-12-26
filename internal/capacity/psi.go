@@ -88,6 +88,9 @@ func (o OS) Pressure() (HostPressure, bool) {
 		}
 		*f.to = v
 	}
+	if b, err := o.read("/proc/pressure/io"); err == nil {
+		p.Disk, _ = ParsePSI(b)
+	}
 	return p, true
 }
 

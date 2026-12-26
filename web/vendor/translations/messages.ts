@@ -5706,6 +5706,9 @@ export type MessageKey =
   | "serverapps.back.title"
   | "serverapps.back.update"
   | "serverapps.back.updateHint"
+  | "serverapps.card.address"
+  | "serverapps.card.addressTitle"
+  | "serverapps.card.addressWhy"
   | "serverapps.card.log"
   | "serverapps.card.name"
   | "serverapps.card.password"
@@ -5838,7 +5841,9 @@ export type MessageKey =
   | "serverapps.job.failed.update"
   | "serverapps.job.leave"
   | "serverapps.job.leaveInstall"
+  | "serverapps.job.long"
   | "serverapps.job.open"
+  | "serverapps.job.slowDisk"
   | "serverapps.job.stop"
   | "serverapps.job.stopping"
   | "serverapps.line.aboveLimit"
@@ -6011,6 +6016,7 @@ export type MessageKey =
   | "serverapps.offer.missingText.secure"
   | "serverapps.offer.opens"
   | "serverapps.offer.ready"
+  | "serverapps.offer.small"
   | "serverapps.offer.titleMissing"
   | "serverapps.offer.titleProcessor"
   | "serverapps.offer.titleSecure"
@@ -6205,6 +6211,7 @@ export type MessageKey =
   | "serverapps.why.memory"
   | "serverapps.why.memoryLimit"
   | "serverapps.why.memoryMissing"
+  | "serverapps.why.noCopy"
   | "serverapps.why.noData"
   | "serverapps.why.notBuilt"
   | "serverapps.why.other"
@@ -6217,6 +6224,7 @@ export type MessageKey =
   | "serverapps.why.registryLimit"
   | "serverapps.why.secure"
   | "serverapps.why.sharedTaken"
+  | "serverapps.why.starting"
   | "serverapps.why.stopped"
   | "serverapps.why.unhealthy"
   | "serverapps.why.unreadable"
@@ -11748,6 +11756,7 @@ export interface MessageArgs {
   "serverapps.copies.restoreText": { title: string | number; when: string | number }
   "serverapps.copies.until": { date: string | number }
   "serverapps.file.lineOf": { line: string | number }
+  "serverapps.job.long": { minutes: number; step: string | number; steps: string | number }
   "serverapps.line.addressHere": { name: string | number }
   "serverapps.line.badImage": { name: string | number }
   "serverapps.line.badName": { name: string | number }

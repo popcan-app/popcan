@@ -381,6 +381,10 @@
             "description": "An app installed now opens at a secure address, as some need",
             "type": "boolean"
           },
+          "starting": {
+            "description": "The part of the server that runs apps was turned on and has not answered yet. With a slow disk that takes minutes",
+            "type": "boolean"
+          },
           "used": {
             "description": "Goes with the problem ports: the number something else on the machine uses",
             "format": "int64",
@@ -13192,6 +13196,11 @@
             "format": "double",
             "type": "number"
           },
+          "disk": {
+            "description": "Disk PSI some avg10, in percent. It holds back no job",
+            "format": "double",
+            "type": "number"
+          },
           "memory": {
             "description": "Memory PSI some avg10, in percent",
             "format": "double",
@@ -13200,7 +13209,8 @@
         },
         "required": [
           "memory",
-          "cpu"
+          "cpu",
+          "disk"
         ],
         "type": "object"
       },

@@ -14,7 +14,9 @@ import (
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/auth"
 	appdoor "github.com/popcan-app/popcan/internal/door"
+	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/reach"
+	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
@@ -87,6 +89,11 @@ func TestAnAppOpensAtItsPortInTheHomeNetwork(t *testing.T) {
 	}
 	if d.a.appsSecure(t.Context()) {
 		t.Error("a port is no secure address")
+	}
+	d.a.tellServerApp(t.Context(), serverapps.Notice{Kind: serverapps.NoticeMoved, Apps: []string{"Notes"}})
+	told, _, err := d.a.Surfaces.Inbox.List(t.Context(), inbox.FilterAll, "", 10)
+	if err != nil || len(told) != 1 || !strings.Contains(told[0].Title, "http://192.168.1.20:8080") || !strings.Contains(told[0].Body, serverAppAddress) || !strings.Contains(told[0].Body, "“Notes”") {
+		t.Errorf("%v %+v", err, told)
 	}
 	if !d.a.portOfApps(t.Context(), "8163") || d.a.portOfApps(t.Context(), "8164") {
 		t.Error("git could take a port of an app")

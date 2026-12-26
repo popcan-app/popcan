@@ -101,7 +101,11 @@ func (a *App) tellServerApp(ctx context.Context, n serverapps.Notice) {
 		// The machines tell this themselves.
 		return
 	}
-	title, body := serverAppNotice(n)
+	home := ""
+	if n.Kind == serverapps.NoticeMoved && a.serverSide.names != nil && a.serverSide.names.Home(ctx).Host != "" {
+		home = (&appsHome{a: a}).address(ctx).String()
+	}
+	title, body := serverAppNotice(n, home)
 	if title == "" {
 		return
 	}
@@ -121,6 +125,12 @@ func (a *App) tellServerApp(ctx context.Context, n serverapps.Notice) {
 
 // serverAppRefused is what the panel says on the card.
 const serverAppRefused = "Popcan tried this name and password after the installation, and the app did not let it in. Restart the app, and Popcan tries them again. If that does not help either, remove the app with its data and install it again."
+
+// serverAppNoCopy is what the panel says about a copy that was not made.
+const serverAppNoCopy = "No copy was made. The app and its data are as they were. Try again."
+
+// serverAppAddress is the advice the panel gives with the first app.
+const serverAppAddress = "To keep the address, open the page of your router on a computer at home, look for the list of devices or for “DHCP”, choose this server and tell the router to always give it the same address."
 
 // serverAppTroubles are the sentences the panel has for the same codes, "other" the one for every other code.
 var serverAppTroubles = map[string]string{
@@ -155,9 +165,13 @@ var serverAppTroubles = map[string]string{
 	"other":                      "This did not work, and Popcan does not know why. Most likely the fault is in the app, not in anything you did. Try again. If it happens again, remove the app and take another one.",
 }
 
-func serverAppNotice(n serverapps.Notice) (title, body string) {
+// serverAppNotice goes with the address of the panel when that is one of the home network.
+func serverAppNotice(n serverapps.Notice, home string) (title, body string) {
 	name := textcap.Quote(n.Title, 80)
 	why := cmp.Or(serverAppTroubles[n.Code], serverAppTroubles["other"])
+	if n.Kind == serverapps.NoticeJob && n.Job == serverapps.Copy && n.Code == serverapps.CodeCopy {
+		why = serverAppNoCopy
+	}
 	switch {
 	case len(n.Log) > 0:
 		lines := []string{}
@@ -191,7 +205,11 @@ func serverAppNotice(n serverapps.Notice) (title, body string) {
 		for _, t := range n.Apps {
 			names = append(names, textcap.Quote(t, 80))
 		}
-		return "The address of your server apps changed", "These apps hold it in their settings and were restarted with the new one:\n" + strings.Join(names, ", ")
+		body = "These apps hold it in their settings and were restarted with the new one:\n" + strings.Join(names, ", ")
+		if home == "" {
+			return "The address of your server apps changed", body
+		}
+		return "The address of your server is now " + home, "Your router gave this server another address. Save " + home + " again on your devices, and your apps too: the old bookmarks do not open any more. " + serverAppAddress + "\n\n" + body
 	case serverapps.NoticeTrouble:
 		if n.Code != serverapps.CodeMemory {
 			return "Server app " + name + " needs a look", why

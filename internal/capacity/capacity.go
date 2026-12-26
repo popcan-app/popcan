@@ -55,6 +55,7 @@ func clamp(n int) int { return max(Min, min(Max, n)) }
 type HostPressure struct {
 	Memory float64 `json:"memory" doc:"Memory PSI some avg10, in percent"`
 	CPU    float64 `json:"cpu" doc:"Processor PSI some avg10, in percent"`
+	Disk   float64 `json:"disk" doc:"Disk PSI some avg10, in percent. It holds back no job"`
 }
 
 func (p HostPressure) High() bool { return p.Memory > MemoryPressure || p.CPU > CPUPressure }

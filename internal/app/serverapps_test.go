@@ -63,8 +63,9 @@ func TestWhatTheOwnerReadsAboutAnApp(t *testing.T) {
 		"installed":        {serverapps.Notice{Kind: serverapps.NoticeReady, Title: "Notes"}, "“Notes” is ready", "You find it in Apps"},
 		"no sign-in":       {serverapps.Notice{Kind: serverapps.NoticeReady, Title: "Notes", Refused: true}, "does not take its sign-in", "Restart the app"},
 		"another address":  {serverapps.Notice{Kind: serverapps.NoticeMoved, Apps: []string{"Notes"}}, "address of your server apps changed", "“Notes”"},
+		"no copy":          {serverapps.Notice{Kind: serverapps.NoticeJob, Job: serverapps.Copy, Title: "Notes", Code: serverapps.CodeCopy}, "“Notes” was not copied", "The app and its data are as they were."},
 	} {
-		if title, body := serverAppNotice(x.n); !strings.Contains(title, x.title) || !strings.Contains(body, x.body) {
+		if title, body := serverAppNotice(x.n, ""); !strings.Contains(title, x.title) || !strings.Contains(body, x.body) {
 			t.Errorf("%s: %q %q", name, title, body)
 		}
 	}
@@ -90,6 +91,8 @@ func TestTheInboxAndThePanelSayTheSame(t *testing.T) {
 		same("why."+regexp.MustCompile(`-.`).ReplaceAllStringFunc(code, func(s string) string { return strings.ToUpper(s[1:]) }), says)
 	}
 	same("card.refusedText", serverAppRefused)
+	same("card.address", serverAppAddress)
+	same("why.noCopy", serverAppNoCopy)
 }
 
 // TestAServerAppFromItsFileToAVisitor goes the whole way through the server's own ports. Only the engine, the registry

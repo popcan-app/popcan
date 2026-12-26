@@ -45,6 +45,8 @@ type appsEngine struct {
 	erasing bool
 	// comes is until when an engine that was just asked for is waited for.
 	comes time.Time
+	// began is when it was asked for, zero once it answered.
+	began time.Time
 }
 
 type appsEraser interface {
@@ -61,6 +63,8 @@ const (
 	// comesWithin is how long the engine may take to come after the part was turned on, or with the server.
 	comesWithin = time.Minute
 	comesLook   = 250 * time.Millisecond
+	// startsWithin is how long the first start of the engine may take on a slow disk before something is wrong.
+	startsWithin = 15 * time.Minute
 )
 
 func newAppsEngine(a *App) *appsEngine {
@@ -158,6 +162,7 @@ func (e *appsEngine) Apps(ctx context.Context, machine string) (run.Runtime, err
 	if api.RequestFrom(ctx).Host == "" {
 		e.await(ctx)
 	}
+	e.starting(ctx)
 	if rt := e.runtime(); rt != nil {
 		return rt, nil
 	}
@@ -167,7 +172,20 @@ func (e *appsEngine) Apps(ctx context.Context, machine string) (run.Runtime, err
 func (e *appsEngine) coming() {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	e.comes = time.Now().Add(comesWithin)
+	e.began = time.Now()
+	e.comes = e.began.Add(comesWithin)
+}
+
+// starting says that the engine was asked for and has not answered since.
+func (e *appsEngine) starting(ctx context.Context) bool {
+	rt := e.runtime()
+	here := rt != nil && rt.Here()
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if here {
+		e.began = time.Time{}
+	}
+	return !e.began.IsZero() && time.Since(e.began) < startsWithin && e.a.serverAppsOn(ctx)
 }
 
 // await gives an engine that is on its way the time to come, so that a job begun at once does not call it away. Nobody at

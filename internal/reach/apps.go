@@ -61,6 +61,7 @@ type AppsNow struct {
 	Example  string          `json:"example,omitempty" doc:"Goes with ports: an address as apps get it"`
 	Used     int             `json:"used,omitempty" doc:"Goes with the problem ports: the number something else on the machine uses"`
 	Secure   bool            `json:"secure,omitempty" doc:"An app installed now opens at a secure address, as some need"`
+	Starting bool            `json:"starting,omitempty" doc:"The part of the server that runs apps was turned on and has not answered yet. With a slow disk that takes minutes"`
 	Problems []string        `json:"problems" enum:"port,ports,public,panel,tunnel,token,rights,busy,unreachable,cloudflare,failed" doc:"port: the machine keeps the port for apps closed. ports: it keeps the numbers of the apps closed. public: this address is open to the internet and not secure, so apps stay closed. panel: the panel has no address, so nobody can sign in. tunnel: the tunnel is not connected. The others are what Cloudflare said about names"`
 	Apps     []OneAppAddress `json:"apps"`
 }

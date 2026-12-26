@@ -1,13 +1,19 @@
 import { Button, type ButtonProps } from "@popcan/ui"
 import { useState } from "react"
-import { serverAppsCardSeen, serverAppsGet, type ServerApp, type ServerAppDetail } from "../../api/api.gen"
+import {
+  serverAppsCardSeen,
+  serverAppsGet,
+  serverAppsList,
+  type ServerApp,
+  type ServerAppDetail,
+} from "../../api/api.gen"
 import { t } from "../../i18n"
 import { Loaded } from "../../lib/loaded"
 import { useQuery } from "../../lib/use-query"
 import { Act, Dlg } from "../settings/quiet"
 import { Notice, tried } from "./bits"
 import { FirstSignIn, Says } from "./card"
-import { canOpen, opensAt } from "./model"
+import { advises, canOpen, opensAt } from "./model"
 
 function CardText({ detail }: { detail: ServerAppDetail }) {
   const { id: app, card, checked } = detail
@@ -35,6 +41,7 @@ function CardText({ detail }: { detail: ServerAppDetail }) {
 
 function FirstOpen({ app, onClose }: { app: ServerApp; onClose: () => void }) {
   const q = useQuery(`server-app-card:${app.id}`, () => serverAppsGet({ app: app.id }))
+  const all = useQuery("server-apps", () => serverAppsList()).data
   const go = () => {
     if (q.data) void tried(() => serverAppsCardSeen({ app: app.id }))
     onClose()
@@ -55,6 +62,13 @@ function FirstOpen({ app, onClose }: { app: ServerApp; onClose: () => void }) {
       }
     >
       <Loaded q={q}>{(detail) => <CardText detail={detail} />}</Loaded>
+      {all && advises(app, all) && (
+        <section aria-label={t("serverapps.card.addressTitle")} className="grid min-w-0 gap-1 text-sm">
+          <h3 className="font-medium">{t("serverapps.card.addressTitle")}</h3>
+          <p>{t("serverapps.card.addressWhy")}</p>
+          <p>{t("serverapps.card.address")}</p>
+        </section>
+      )}
     </Dlg>
   )
 }

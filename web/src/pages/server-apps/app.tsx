@@ -21,7 +21,7 @@ import { useQuery } from "../../lib/use-query"
 import { moduleMatrix } from "../wallet-model"
 import { Act, Ask, Dlg, DlgActions, Group, OpenRow, Quiet, Row } from "../settings/quiet"
 import { saidWhen } from "../settings/said"
-import { Lead, Notice, StateLine, tried } from "./bits"
+import { Away, Lead, Notice, StateLine, tried } from "./bits"
 import { WayBack } from "./back"
 import { FirstSignIn, Password, Says } from "./card"
 import { AppCopies } from "./copies"
@@ -230,6 +230,8 @@ function Trouble({
     start: again,
     again,
   }
+  const words = whyText(code, failed?.missing, detail.server, failed?.kind)
+  const why = code === "away" && !detail.machine ? <Away>{words}</Away> : words
   const title = undone
     ? t(`serverapps.job.back.${back}`)
     : failed
@@ -259,7 +261,7 @@ function Trouble({
       <p>
         {code === "lost" && way
           ? t("serverapps.why.lostBack", { name: nameOf(way.machine), when: saidWhen(way.since, now) })
-          : whyText(code, failed?.missing, detail.server)}
+          : why}
       </p>
       {undone && <p>{t("serverapps.job.backHint")}</p>}
       {asking === "remove" && <RemoveDialog detail={detail} then={ADD_PATH} onClose={() => setAsking(undefined)} />}
@@ -501,6 +503,7 @@ export function AppHome({ detail, reload }: { detail: ServerAppDetail; reload: (
           title={detail.title || detail.id}
           from={nameOf(detail.job.from)}
           to={nameOf(detail.job.to)}
+          here={!detail.machine}
           reload={reload}
         />
       )}

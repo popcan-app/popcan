@@ -16,9 +16,9 @@ import { hard } from "../machines/model"
 import { Act, Group, Row } from "../settings/quiet"
 import { Lead, Notice, tried } from "./bits"
 import { Wishes } from "./changes"
-import { Read } from "./failed"
+import { Read, Refusal } from "./failed"
 import { install } from "./install"
-import { askedOf, askText, firstPlace, refusal, roomFor } from "./model"
+import { askedOf, askText, firstPlace, roomFor } from "./model"
 import { Opens, SecureAct } from "./opens"
 import { serverAppPath } from "./paths"
 import { Insides, Places } from "./review"
@@ -175,7 +175,7 @@ function Ready({ offer, detail }: { offer: ServerAppOffered; detail?: ServerAppD
           </Act>
         }
       >
-        {refusal(q.error) ?? t("serverapps.offer.failedText")}
+        <Refusal error={q.error} other={t("serverapps.offer.failedText")} />
       </Notice>
     )
   return (

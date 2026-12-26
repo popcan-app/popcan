@@ -1,12 +1,14 @@
 import { afterEach, expect, mock, test } from "bun:test"
-import { serverAppsRemove, type ServerAppDetail } from "../../api/api.gen"
-import { button, byText, click, type Mounted, type, until } from "../../testing/dom"
+import { serverAppsRemove, serverAppsRestart, type ServerAppDetail } from "../../api/api.gen"
+import { button, byText, click, mount, type Mounted, type, until } from "../../testing/dom"
+import { useFailure } from "../../lib/act"
 import { holding, named, openPage, restore, serve, setNarrow } from "../../testing/page"
 import { main, server } from "../../testing/machines"
 import { check, COMPOSE, copy, detail, job, offered, plan, serverApp, target } from "../../testing/server-apps"
 
 void mock.module("../../lib/capture.worklet.ts?worker&url", () => ({ default: "" }))
 const { default: Apps } = await import("../apps")
+const { tried } = await import("./bits")
 
 let page: Mounted | undefined
 afterEach(async () => {
@@ -660,7 +662,7 @@ test("a copy is brought back with a copy of now, and one is deleted after a ques
   )
   await says("Where: This server and Hallway")
   await says("Another version of the app")
-  await says("Failed. It cannot be brought back.")
+  await says("This copy was not made, so there is nothing to bring back.")
   const all = [...document.querySelectorAll<HTMLElement>('button[aria-label^="Bring back the copy"]')]
   expect(all).toHaveLength(2)
   await click(document.querySelectorAll('button[aria-label^="Delete the copy"]')[1]!)
@@ -739,6 +741,8 @@ test("somebody without an app chooses by what it is for", async () => {
         offered({ app: "safe", title: "Safe", purpose: "passwords", missing: ["secure"] }),
         offered({ app: "feeds", title: "Feeds", purpose: "news", broken: true }),
         offered({ app: "notes", title: "Notes", purpose: "notes", installed: true, missing: ["memory"] }),
+        offered({ app: "songs", title: "Songs", purpose: "music", memory: 2 ** 28 }),
+        offered({ app: "news", title: "News", purpose: "news", memory: 2 ** 28 }),
       ],
     },
   })
@@ -747,6 +751,12 @@ test("somebody without an app chooses by what it is for", async () => {
     await says(text)
   plain()
   await says("enough for your phone and 2 small apps at once. For Album it should have 8 GB or more.")
+  for (const [name, end] of [
+    ["album", "Fits"],
+    ["songs", "Small, fits"],
+    ["news", "Small, fits"],
+  ])
+    expect(document.querySelector(`a[href="/apps/server/add/${name}"]`)?.textContent?.endsWith(end!)).toBe(true)
   expect(document.querySelector('a[href="/apps/server/app/notes"]')?.textContent).toContain("You have it")
   const kept = document.querySelector('a[href="/apps/server/app/wiki"]')?.textContent
   expect(kept).toContain("Your data is here")
@@ -880,6 +890,7 @@ test("the first Open says the name and the password, the next one opens at once"
   await says("Your first sign-in to Notes")
   await says("owner")
   await says("correct horse")
+  await says("tell the router to always give it the same address")
   expect(document.querySelectorAll('[role="dialog"] button[aria-label^="Copy:"]')).toHaveLength(2)
   const open = await until(() => byText('[role="dialog"] a', "Open"), "Open")
   expect(open.getAttribute("href")).toBe("http://192.168.1.20:8101/web")
@@ -890,6 +901,73 @@ test("the first Open says the name and the password, the next one opens at once"
   page.unmount()
   page = await openPage("/apps/server", Apps)
   expect((await link("Open: Notes")).getAttribute("href")).toBe("http://192.168.1.20:8101/web")
+})
+
+test("the advice about the router comes once, and only at home", async () => {
+  const first = { checked: "checked" as const, first: true, card: PASSWORD }
+  const home = { address: "http://192.168.1.20:8101" }
+  for (const [answers, others, advised] of [
+    [home, [serverApp({ id: "wiki", title: "Wiki", first: true })], true],
+    [home, [serverApp({ id: "wiki", title: "Wiki", state: "installing" })], true],
+    [home, [serverApp({ id: "wiki", title: "Wiki" })], false],
+    [{}, [], false],
+    [{ address: "http://notes.apps.localhost:8082" }, [], false],
+  ] as const) {
+    await app({ ...first, ...answers }, { "/server-apps": [serverApp({ ...first, ...answers }), ...others] })
+    await click(await button("Open"))
+    await says("Your first sign-in to Notes")
+    for (let i = 0; i < 5; i++) await new Promise((done) => setTimeout(done))
+    expect(document.body.textContent?.includes("Give this server an address that stays")).toBe(advised)
+    page?.unmount()
+    page = undefined
+  }
+})
+
+const Failed = () => <p>{useFailure()?.text}</p>
+const away = () => new Response(JSON.stringify({ code: "away", detail: "no" }), { status: 503 })
+const parallel = (disk: number) => ({ "/system/parallel": { pressure: { cpu: 1, memory: 1, disk } } })
+
+test("a part that still starts is not called silent", async () => {
+  const starting = { "/address/apps": { ...HOME, starting: true } }
+  const silent = "restart the server"
+  await app({ code: "away" }, starting)
+  await says("is still starting")
+  expect(document.body.textContent).not.toContain(silent)
+  page?.unmount()
+  await app({ state: "installing", plan: "", job: job({ code: "away" }) }, starting)
+  await says("is still starting")
+  expect(document.body.textContent).not.toContain(silent)
+  page?.unmount()
+  serve({ "/settings": settings(), ...starting, "/server-shelf/album": offered(), "POST /server-apps/check": away })
+  page = await openPage("/apps/server/add/album", Apps)
+  await says("is still starting")
+  page.unmount()
+  page = mount(<Failed />)
+  serve({ ...starting, "POST /server-apps/notes/restart": away })
+  await tried(() => serverAppsRestart({ app: "notes" }))
+  await says("is still starting")
+})
+
+test("a job on a slow disk says so, that it goes on and how far it is", async () => {
+  const late = job({ step: "prepare", started: Math.floor(Date.now() / 1000) - 13 * 60 })
+  await app({ state: "installing", plan: "", job: late }, parallel(78))
+  await says("The disk of this server is slow or busy")
+  await says("Popcan is still working on it: step 2 of 3, 13 minutes so far.")
+  page?.unmount()
+  await app({ state: "installing", plan: "", job: late }, parallel(2))
+  await says("step 2 of 3, 13 minutes so far.")
+  expect(document.body.textContent).not.toContain("slow or busy")
+  page?.unmount()
+  await app({ state: "installing", plan: "", job: { ...late, started: Date.now() / 1000 } }, parallel(78))
+  await says("You can leave this page.")
+  expect(document.body.textContent).not.toContain("still working")
+})
+
+test("a copy that was not made leaves the app as it was", async () => {
+  await app({ job: job({ kind: "copy", status: "failed", code: "copy", steps: ["check", "copy", "sweep"] }) })
+  await says("The app and its data are as they were.")
+  expect(document.body.textContent).not.toContain("bring back another copy")
+  expect(document.body.textContent).not.toContain("On the disk")
 })
 
 test("who comes first to an app without an account hears that it is theirs", async () => {

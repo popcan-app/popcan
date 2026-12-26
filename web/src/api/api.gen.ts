@@ -110,6 +110,8 @@ export type AddressAppsNow = {
   problems: ("port" | "ports" | "public" | "panel" | "tunnel" | "token" | "rights" | "busy" | "unreachable" | "cloudflare" | "failed")[]
   /** An app installed now opens at a secure address, as some need */
   secure?: boolean
+  /** The part of the server that runs apps was turned on and has not answered yet. With a slow disk that takes minutes */
+  starting?: boolean
   /** Goes with the problem ports: the number something else on the machine uses */
   used?: number
   /** here: apps open on the computer Popcan runs on alone. ports: each app has a number of its own at the address of the panel, in the home network alone. none: apps with a page cannot be opened */
@@ -3562,6 +3564,8 @@ export type HomeWidgets = {
 export type HostPressure = {
   /** Processor PSI some avg10, in percent */
   cpu: number
+  /** Disk PSI some avg10, in percent. It holds back no job */
+  disk: number
   /** Memory PSI some avg10, in percent */
   memory: number
 }

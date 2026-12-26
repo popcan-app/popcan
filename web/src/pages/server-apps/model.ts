@@ -6,6 +6,7 @@ import type {
   ServerAppCheck,
   ServerAppFiles,
   ServerAppLine,
+  ServerAppOffer,
   ServerAppPart,
   ServerAppPlace,
   ServerAppSecret,
@@ -104,7 +105,8 @@ export function changeText(c: ServerAppChange): string {
 export const needsTick = (c: ServerAppChange) => c.weight === "more" || c.weight === "risk"
 
 /** Why an app or its last job is not well. */
-export function whyText(code: string, missing = 0, server = ""): string {
+export function whyText(code: string, missing = 0, server = "", kind?: ServerJob["kind"]): string {
+  if (code === "copy" && kind === "copy") return t("serverapps.why.noCopy")
   if (code === "away" && server !== "") return t("serverapps.why.awayOn", { name: server })
   if (code === "memory" && missing > 0) return t("serverapps.why.memoryMissing", { missing: bytes(missing) })
   return t(keyOr(`serverapps.why.${camel(code)}`, "serverapps.why.other"))
@@ -235,6 +237,21 @@ export function fitsText({ memory, small, all, tooBig, enough }: ShelfFits, loca
   return t("serverapps.shelf.fits.big", { memory: own, count: small, names, enough: inGB(enough) })
 }
 
+/** The apps the sentence counts as small: those that need least. */
+export function smallOf(offers: readonly ServerAppOffer[], fits: ShelfFits | undefined): ReadonlySet<string> {
+  const least = offers.toSorted((a, b) => a.memory - b.memory)
+  return new Set(!fits || fits.all ? [] : least.slice(0, fits.small).map((o) => o.app))
+}
+
+const AT_HOME = /^http:\/\/\d+\.\d+\.\d+\.\d+(?:[:/]|$)/
+
+const isKnown = (a: ServerApp) => a.page && !a.first && (a.state === "running" || a.state === "stopped")
+
+/** Whether the advice about the router goes with this first Open: at home, and before any other app was opened. */
+export function advises(app: ServerApp, apps: readonly ServerApp[]): boolean {
+  return AT_HOME.test(opensAt(app)) && !apps.some((a) => a.id !== app.id && isKnown(a))
+}
+
 /** Where the page of an app that is installed now opens, or why nowhere. */
 export function opensText(at: AddressAppsNow): string {
   if (at.way === "ports" && at.example) return t("settings.address.apps.ports", { address: at.example })
@@ -329,6 +346,12 @@ export function phasesOf(job: ServerJob, to: string): Phase[] {
     default:
       return STEPS.map((step) => ({ label: t(`serverapps.step.${step}`), steps: [step], counts: step === "pull" }))
   }
+}
+
+/** Which of the phases of a job it is at, from 1. */
+export function placeIn(phases: readonly Phase[], job: Pick<ServerJob, "step" | "steps">) {
+  const shown = phases.filter((p) => p.steps.some((s) => job.steps.includes(s)))
+  return { step: shown.findIndex((p) => p.steps.includes(job.step)) + 1, steps: shown.length }
 }
 
 /** What people of the app notice of a job, when it carries data. */

@@ -1,16 +1,34 @@
 import { StatusDot } from "@popcan/ui"
 import type { ReactNode } from "react"
-import type { ServerApp } from "../../api/api.gen"
+import { addressApps, type ServerApp } from "../../api/api.gen"
+import { codeOf } from "../../api/problem"
+import { t } from "../../i18n"
 import { attempt } from "../../lib/act"
+import { useQuery } from "../../lib/use-query"
 import { refusal, stateDot, stateText } from "./model"
 
+const LOOK = 5_000
+
 export const JOBS_EVENTS_PATH = "/api/v1/server-jobs/events"
+
+/** Whether the part that runs apps was turned on and has not answered yet. */
+const isStarting = () =>
+  addressApps().then(
+    (at) => at.starting === true,
+    () => false,
+  )
+
+/** Words for a server that does not answer, or that it still starts. */
+export function Away({ children }: { children: ReactNode }) {
+  const starts = useQuery("server-apps-starting", isStarting, LOOK).data
+  return starts ? t("serverapps.why.starting") : children
+}
 
 /** Runs what a button asks for and says in plain words why it did not work. */
 export const tried = (run: () => Promise<unknown>): Promise<boolean> =>
   attempt(() =>
-    run().catch((e: unknown) => {
-      const why = refusal(e)
+    run().catch(async (e: unknown) => {
+      const why = codeOf(e) === "away" && (await isStarting()) ? t("serverapps.why.starting") : refusal(e)
       throw why === undefined ? e : new Error(why, { cause: e })
     }),
   )

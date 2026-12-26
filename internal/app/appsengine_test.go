@@ -34,7 +34,7 @@ func TestAJobWaitsForAnEngineThatWasJustTurnedOn(t *testing.T) {
 		}()
 		return out
 	}
-	if err := <-ask(t.Context()); !errors.Is(err, serverapps.ErrUnavailable) {
+	if err := <-ask(t.Context()); !errors.Is(err, serverapps.ErrUnavailable) || e.starting(t.Context()) {
 		t.Fatal("while the part is off", err)
 	}
 	if err := a.Settings.Set(t.Context(), serverapps.Setting, "true"); err != nil {
@@ -49,6 +49,9 @@ func TestAJobWaitsForAnEngineThatWasJustTurnedOn(t *testing.T) {
 		t.Fatal("the job did not wait:", err)
 	case <-time.After(50 * time.Millisecond):
 	}
+	if at, err := a.appsNow(t.Context()); err != nil || !at.Starting {
+		t.Fatal("an engine that has not answered yet is not said to start", err)
+	}
 	if err := os.WriteFile(memory, []byte("memory=1000"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -58,12 +61,21 @@ func TestAJobWaitsForAnEngineThatWasJustTurnedOn(t *testing.T) {
 	if err := os.Remove(memory); err != nil {
 		t.Fatal(err)
 	}
+	if e.starting(t.Context()) {
+		t.Fatal("an engine that answered once starts for ever")
+	}
 	waits := ask(t.Context())
 	e.mu.Lock()
 	e.comes = time.Now()
 	e.mu.Unlock()
 	if err := <-waits; err != nil {
 		t.Fatal("it waits for ever", err)
+	}
+	e.mu.Lock()
+	e.began = time.Now().Add(-startsWithin)
+	e.mu.Unlock()
+	if e.starting(t.Context()) {
+		t.Fatal("an engine that never comes starts for ever")
 	}
 }
 

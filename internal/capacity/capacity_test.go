@@ -247,6 +247,10 @@ func TestOS(t *testing.T) {
 	if p, ok := o.Pressure(); !ok || p.Memory != 1.5 || p.CPU != 45 || !p.High() {
 		t.Fatalf("%+v %v", p, ok)
 	}
+	files["/proc/pressure/io"] = "some avg10=75.00 avg60=0.10 avg300=0.00 total=10\n"
+	if p, ok := o.Pressure(); !ok || p.Disk != 75 {
+		t.Fatalf("%+v %v", p, ok)
+	}
 	delete(files, "/proc/pressure/cpu")
 	if _, ok := o.Pressure(); ok {
 		t.Fatal("half the figures count as none")
