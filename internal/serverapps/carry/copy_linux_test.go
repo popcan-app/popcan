@@ -259,6 +259,36 @@ func TestLabelsOfTheMachineStayThere(t *testing.T) {
 	}
 }
 
+func TestALinkInTheWayLeadsNowhere(t *testing.T) {
+	needsRoot(t)
+	s := sides{t.TempDir(), t.TempDir()}
+	outside := t.TempDir()
+	old := time.Unix(1700000000, 0)
+	put(t, outside+"/secret", []byte("secret"), 0, 0o600, old)
+	put(t, s.from+"/app/files/secret", []byte("own"), 1, 0o600, old)
+	put(t, s.from+"/app/files/new", []byte("new"), 1, 0o600, old)
+	put(t, s.from+"/file", []byte("own"), 1, 0o600, old)
+	must(t, os.Symlink(outside, s.from+"/leads-out"))
+	must(t, os.Symlink(outside, s.to+"/app"))
+	must(t, os.Symlink(outside+"/secret", s.to+"/file"))
+	must(t, os.Symlink(outside, s.to+"/too-much"))
+	from, to := serve(t, s)
+	c := &Carrier{From: from, To: to, Streams: 3, Log: quietLog()}
+	since, err := c.Warm(t.Context())
+	must(t, err)
+	if r, err := c.Last(t.Context(), since); err != nil {
+		t.Fatal(err, some(r))
+	}
+	same(t, s)
+	left, err := os.ReadDir(outside)
+	must(t, err)
+	b, err := os.ReadFile(outside + "/secret")
+	must(t, err)
+	if len(left) != 1 || string(b) != "secret" {
+		t.Fatal("something outside was changed", left, string(b))
+	}
+}
+
 func TestAFullDiskIsSaidAsSuch(t *testing.T) {
 	needsRoot(t)
 	s := sides{t.TempDir(), t.TempDir()}
