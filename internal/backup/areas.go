@@ -189,7 +189,7 @@ func current(all []engine.Key) string {
 
 // passing are troubles that say nothing about the place.
 func passing(t BackupTrouble) bool {
-	return slices.Contains([]BackupTrouble{TroubleInterrupted, TroubleEngine, TroubleFailed, TroubleTooLarge, TroubleOlder, TroubleNewer, TroublePlaces}, t)
+	return slices.Contains([]BackupTrouble{TroubleInterrupted, TroubleEngine, TroubleFailed, TroubleLocked, TroubleTooLarge, TroubleOlder, TroubleNewer, TroublePlaces}, t)
 }
 
 // fitted says that a place had room for new data. Nothing less shows that it is not full any more.

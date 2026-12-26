@@ -68,7 +68,9 @@ type Options struct {
 	Finished func(ctx context.Context, id string)
 	// Phone says whether the owner is asked about the phone's backups with each new place.
 	Phone func(ctx context.Context) bool
-	Log   *slog.Logger
+	// Came is a file that is there after Popcan moved to this server, until the backups here are known anew.
+	Came string
+	Log  *slog.Logger
 }
 
 // Popcan is Popcan's own backup. It shares the turn for work with the copies of the phone.
@@ -149,8 +151,33 @@ func (p *Popcan) at(name ...string) string {
 	return filepath.Join(append([]string{p.s.data}, name...)...)
 }
 
+// anewHere drops what the list says of this server after a move: it is about the disk of the server before. What lies here
+// from an earlier time is found by the first look. The backups in other places stay in the list.
+func (p *Popcan) anewHere(ctx context.Context) error {
+	if _, err := os.Stat(p.o.Came); p.o.Came == "" || errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	all, err := p.areas(ctx)
+	if err != nil {
+		return err
+	}
+	for _, a := range all {
+		if a.Place != places.Here {
+			continue
+		}
+		if err := p.drop(ctx, &a); err != nil {
+			return err
+		}
+		p.step("dropped here")
+	}
+	return os.Remove(p.o.Came)
+}
+
 // EnsureKey makes the key of a new server. One that has backups and no key gets none by itself.
 func (p *Popcan) EnsureKey(ctx context.Context) error {
+	if err := p.anewHere(ctx); err != nil {
+		return err
+	}
 	if _, err := p.keys.read(); err == nil {
 		p.keyBack(ctx)
 		return nil

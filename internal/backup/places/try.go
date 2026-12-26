@@ -77,7 +77,22 @@ func (b *Book) Try(ctx context.Context, e engine.Engine, p Place, t Trial) (Trie
 	if err != nil {
 		return Tried{}, trouble(ctx, StepReach, err)
 	}
-	return prove(ctx, e, a, t.Like)
+	got, err := prove(ctx, e, a, t.Like)
+	if errors.Is(err, engine.ErrLocked) && b.owns(ctx, e, p, a) && e.Unlock(ctx, a) == nil {
+		return prove(ctx, e, a, t.Like)
+	}
+	return got, err
+}
+
+// owns says that a lock in an area is one this server left behind: it alone writes there, and the caller has the turn of
+// the place, so nothing of its own runs. Whoever works beside it says so in the area first, see Hold.
+func (b *Book) owns(ctx context.Context, e engine.Engine, p Place, a engine.Area) bool {
+	self, err := b.self()
+	if err != nil {
+		return false
+	}
+	_, last, err := writerOf(ctx, e, a)
+	return err == nil && (last == self.Writer || last == "" && p.Server == self.Server)
 }
 
 func trouble(ctx context.Context, s Step, err error) error {

@@ -51,6 +51,7 @@ const (
 	TroubleKey         BackupTrouble = "key"
 	TroubleBegun       BackupTrouble = "begun"
 	TroubleTaken       BackupTrouble = "taken"
+	TroubleLocked      BackupTrouble = "locked"
 	TroubleDamaged     BackupTrouble = "damaged"
 	TroubleGone        BackupTrouble = "gone"
 	TroubleEngine      BackupTrouble = "engine"
@@ -67,7 +68,7 @@ const (
 
 var troubles = []BackupTrouble{
 	TroubleAway, TroublePhoneAway, TroubleSlow, TroubleAddress, TroubleProtocol, TroubleCertificate, TroubleHostKey, TroubleSignIn, TroubleNoSFTP,
-	TroubleRefused, TroubleNoSpace, TroubleKey, TroubleBegun, TroubleTaken, TroubleDamaged, TroubleGone, TroubleEngine, TroublePlaces,
+	TroubleRefused, TroubleNoSpace, TroubleKey, TroubleBegun, TroubleTaken, TroubleLocked, TroubleDamaged, TroubleGone, TroubleEngine, TroublePlaces,
 	TroubleInterrupted, TroubleTooLarge, TroubleOlder, TroubleNewer, TroubleOther, TroubleCut, TroubleNone, TroubleFailed,
 }
 
@@ -94,6 +95,7 @@ func TroubleOf(err error) BackupTrouble {
 		{places.ErrSignIn, TroubleSignIn},
 		{places.ErrNoSFTP, TroubleNoSFTP},
 		{places.ErrTaken, TroubleTaken},
+		{engine.ErrLocked, TroubleLocked},
 		{places.ErrFile, TroublePlaces},
 		{engine.ErrRefused, TroubleRefused},
 		{engine.ErrNoSpace, TroubleNoSpace},

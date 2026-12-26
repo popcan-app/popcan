@@ -750,6 +750,63 @@ func TestAnAreaThatIsGoneIsNotQuietlyMadeAgain(t *testing.T) {
 	r.made()
 }
 
+func TestAMoveOfPopcanLosesNoBackupsAndSaysNone(t *testing.T) {
+	t.Parallel()
+	r := rigged(t)
+	disk := r.disk("usb")
+	first := r.made()
+	r.pumped()
+	areas := AreasDir(r.data)
+	// goes puts the disk of one server away and that of another one in its place.
+	goes := func(from, to string) {
+		t.Helper()
+		for _, x := range [][2]string{{areas, from}, {to, areas}} {
+			if !there(x[0]) {
+				continue
+			}
+			r.fake.Moved(filepath.Join(x[0], ThingPopcan), filepath.Join(x[1], ThingPopcan))
+			if err := os.Rename(x[0], x[1]); err != nil {
+				t.Fatal(err)
+			}
+		}
+		put(t, r.o.Came, "")
+		r.restart()
+		r.pumped()
+		if n := r.told.take(); len(n) != 0 {
+			t.Fatalf("the owner hears %+v", n)
+		}
+		if there(r.o.Came) {
+			t.Fatal("the backups here begin anew at every start")
+		}
+	}
+	home, attic := t.TempDir()+"/home", t.TempDir()+"/attic"
+	goes(home, attic)
+	if r.state(first.ID, disk) != spotDone {
+		t.Fatalf("the backup elsewhere is gone: %+v", r.items())
+	}
+	second := r.made()
+	r.pumped()
+	if r.state(second.ID, places.Here) != spotDone {
+		t.Fatalf("no backup on the new server: %+v", r.items())
+	}
+	goes(attic, home)
+	for id, where := range map[string]string{first.ID: places.Here, second.ID: disk} {
+		if r.state(id, where) != spotDone {
+			t.Errorf("after the way back %s is %q", where, r.state(id, where))
+		}
+	}
+	r.made()
+	r.fake.Moved(filepath.Join(areas, ThingPopcan), t.TempDir())
+	if err := os.RemoveAll(areas); err != nil {
+		t.Fatal(err)
+	}
+	r.restart()
+	r.pumped()
+	if n := r.told.take(); len(n) == 0 || n[0].Why != TroubleGone {
+		t.Fatalf("a real loss is not told: %+v", n)
+	}
+}
+
 func TestNothingBeginsBeforeTheRunsOfTheLastServerAreGone(t *testing.T) {
 	t.Parallel()
 	r := rigged(t)
@@ -774,6 +831,50 @@ func TestNothingBeginsBeforeTheRunsOfTheLastServerAreGone(t *testing.T) {
 	r.made()
 	if calls := r.fake.Calls(); calls[0].Op != enginetest.Init || !slices.ContainsFunc(calls, func(c enginetest.Call) bool { return c.Op == enginetest.Unlock }) {
 		t.Fatalf("%v", calls)
+	}
+}
+
+func TestAPlaceIsAddedAgainAfterACopyWasCut(t *testing.T) {
+	t.Parallel()
+	r := rigged(t)
+	disk := r.disk("usb")
+	r.pumped()
+	pl, err := r.book.Get(disk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys, err := r.keys.read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := r.book.Area(t.Context(), pl, ThingPopcan, keys.secret(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cut := func() {
+		t.Helper()
+		if err := r.RemovePlace(t.Context(), disk); err != nil {
+			t.Fatal(err)
+		}
+		r.fake.StopBefore(1)
+		if err := r.fake.Prune(t.Context(), a); !errors.Is(err, engine.ErrInterrupted) {
+			t.Fatal(err)
+		}
+		r.fake.Start()
+	}
+	cut()
+	disk = r.disk("usb")
+
+	if _, err := r.fake.AddKey(t.Context(), a, engine.NewSecret("another"), "popcan-writer-7-aaaaaaaaaaaaaaaa"); err != nil {
+		t.Fatal(err)
+	}
+	cut()
+	x, err := r.SavePlace(t.Context(), "", BackupPlaceInput{Kind: "disk", Name: "usb", Folder: "usb"})
+	if err != nil || x.Place != nil || x.Error != TroubleLocked {
+		t.Fatalf("%+v %v", x, err)
+	}
+	if err := r.fake.Prune(t.Context(), a); !errors.Is(err, engine.ErrLocked) {
+		t.Fatal("the lock of another server was taken away:", err)
 	}
 }
 

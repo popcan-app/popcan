@@ -50,6 +50,8 @@ Where backups go, for the engine of [internal/backup/engine](../engine/README.md
 | `write` | adds a key nobody knows                                  | `engine.ErrRefused`                                                                                                             |
 | `clean` | removes that key                                         | `engine.ErrRefused` is no failure but `KeepsAll`: the place lets nothing be removed. A later test then adds no second key there |
 
+A lock in the area ends the test with `engine.ErrLocked`. When this server is the last writer there, or nobody is yet and the folder has the name of this server, the lock was left by a run of its own that was cut: whoever calls `Try` has the turn of the place, so none is alive. It is taken away then, once, and the test begins again. The lock of any other server stays.
+
 A test that was cut can be repeated, with one exception: restic writes the key before the `config` of a new area, and between the two nothing opens the area nor makes it again (`engine.ErrBegun` at `make`). The owner then deletes that folder or takes another one.
 
 The area stays and is the one the backups use. A disk that cannot be marked fails in `Save` before the test, with an error of `engine`.
