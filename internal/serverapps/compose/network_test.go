@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -19,6 +20,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/sync/errgroup"
 
@@ -72,7 +74,14 @@ func fetchCatalogue(t *testing.T) map[string][]byte {
 
 func fetch(ctx context.Context, address string) ([]byte, error) {
 	var last error
-	for range 3 {
+	for try := range 5 {
+		if try > 0 {
+			select {
+			case <-ctx.Done():
+				return nil, errors.Join(ctx.Err(), last)
+			case <-time.After(time.Second << try):
+			}
+		}
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 		if err != nil {
 			return nil, err
@@ -87,7 +96,9 @@ func fetch(ctx context.Context, address string) ([]byte, error) {
 		if err == nil && res.StatusCode == http.StatusOK {
 			return b, nil
 		}
-		last = fmt.Errorf("status %d, %w", res.StatusCode, err)
+		if last = err; err == nil {
+			last = fmt.Errorf("status %d", res.StatusCode)
+		}
 	}
 	return nil, last
 }
