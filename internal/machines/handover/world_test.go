@@ -53,8 +53,10 @@ type world struct {
 	hidden  bool
 	fetches int
 	gives   time.Duration
-	door    map[string]*door
-	ctx     context.Context
+	// saved is when the last good backup was made.
+	saved time.Time
+	door  map[string]*door
+	ctx   context.Context
 	// disks is held while a disk forgets, which takes more than one step here.
 	disks sync.RWMutex
 }
@@ -413,7 +415,11 @@ func (b *box) main(ctx context.Context) {
 		m.kick()
 		time.AfterFunc(30*time.Millisecond, stop)
 	}
-	m = New(Options{Store: st, Ground: g, Data: b.data, Dir: b.machine(), Phone: "phone", On: func(context.Context) bool { return true }, Digest: func(context.Context) (string, error) { return digest, nil }, Restart: ends, Reach: func(context.Context, string) error {
+	m = New(Options{Store: st, Ground: g, Data: b.data, Dir: b.machine(), Phone: "phone", On: func(context.Context) bool { return true }, Digest: func(context.Context) (string, error) { return digest, nil }, Restart: ends, Saved: func(context.Context) (time.Time, error) {
+		b.w.mu.Lock()
+		defer b.w.mu.Unlock()
+		return b.w.saved, nil
+	}, Reach: func(context.Context, string) error {
 		b.w.mu.Lock()
 		defer b.w.mu.Unlock()
 		if b.w.hidden {

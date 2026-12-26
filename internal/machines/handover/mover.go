@@ -40,6 +40,8 @@ const (
 	warmLittle = 64 << 20
 	// reachTries are for a container that has just been made.
 	reachTries = 3
+	// sweepRests is how many rounds lie between two looks for leftovers.
+	sweepRests = 6
 )
 
 type Options struct {
@@ -90,6 +92,8 @@ type Mover struct {
 	// speeds are the lines measured since this server runs, in bits a second, and measures the ones measured now.
 	speeds   map[string]int64
 	measures map[string]bool
+	// swept is when leftovers were looked for. Only Run uses it.
+	swept time.Time
 }
 
 var _ machines.MainMover = (*Mover)(nil)
@@ -563,17 +567,81 @@ func (m *Mover) told(ctx context.Context) (bool, error) {
 // after looks after the server before: whether it heard, and when it may forget.
 func (m *Mover) after(ctx context.Context, self string) error {
 	was, moved, err := m.before(ctx)
-	if err != nil || !moved || was.Was == self {
+	if err != nil {
 		return err
 	}
-	told, err := m.told(ctx)
-	if err != nil || !told || was.ClearAt == 0 || m.o.Now().Unix() < was.ClearAt || m.o.Saved == nil {
+	told, saved := false, false
+	if moved = moved && was.Was != self; moved {
+		if told, err = m.told(ctx); err != nil {
+			return err
+		}
+	}
+	if told && m.o.Saved != nil {
+		at, err := m.o.Saved(ctx)
+		if err != nil {
+			return err
+		}
+		saved = at.Unix() > was.Since
+	}
+	if err := m.sweep(ctx, self, was.Was, saved); err != nil {
 		return err
 	}
-	if saved, err := m.o.Saved(ctx); err != nil || saved.Unix() <= was.Since {
-		return err
+	if !saved || was.ClearAt == 0 || m.o.Now().Unix() < was.ClearAt {
+		return nil
 	}
 	return m.clear(ctx, was.Was)
+}
+
+// sweep ends what a machine that was away did not hear of: the copy of a move that was undone, and once this server has
+// a backup of its own the data of one that was the main machine before the last one. Of a job that is in no row here
+// nothing is known, so its copy may be the only one and stays.
+func (m *Mover) sweep(ctx context.Context, self, before string, saved bool) error {
+	if time.Since(m.swept) < sweepRests*m.pace.look {
+		return nil
+	}
+	m.swept = time.Now()
+	rows, err := m.o.Store.Q.MachineList(ctx)
+	if err != nil {
+		return err
+	}
+	at, sides := make([]Orders, len(rows)), make([]*wire.MainSide, len(rows))
+	var wg sync.WaitGroup
+	for i, r := range rows {
+		if r.ID == self {
+			continue
+		}
+		wg.Go(func() {
+			ctx, stop := context.WithTimeout(ctx, max(m.pace.look, time.Second))
+			defer stop()
+			if to, err := m.o.Ground.MainAt(ctx, r.ID); err == nil {
+				if side, err := to.MainSide(ctx); err == nil {
+					at[i], sides[i] = to, side
+				}
+			}
+		})
+	}
+	wg.Wait()
+	var errs []error
+	for i, side := range sides {
+		if side == nil {
+			continue
+		}
+		if side.State == string(role.Waits) && side.Job != "" && side.Code == "" {
+			j, err := m.o.Store.Q.ServerJobGet(ctx, side.Job)
+			if errors.Is(err, sql.ErrNoRows) {
+				continue
+			}
+			if err != nil || j.Status == statusRunning {
+				errs = append(errs, err)
+				continue
+			}
+			errs = append(errs, at[i].MainDrop(ctx, side.Job))
+		}
+		if saved && side.Keeps && rows[i].ID != before {
+			errs = append(errs, at[i].MainClear(ctx))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 func (m *Mover) clear(ctx context.Context, machine string) error {

@@ -283,7 +283,12 @@ func (h *Helper) leave(ctx context.Context, self *entry, data bool) error {
 	if err := h.endApps(ctx, data); err != nil {
 		return err
 	}
-	return emptied(ctx, h.o.Phone, phone, data)
+	if err := emptied(ctx, h.o.Phone, phone, data); err != nil || !data || h.o.Main == nil || h.o.Main.Side() == nil {
+		return err
+	}
+	// It was the main machine once. The one that removes it now has the data and goes on with it.
+	h.o.Log.Warn("the database and the key of the time as the main machine are deleted; backups and what lies in replaced/ stay")
+	return h.o.Main.Clear(ctx)
 }
 
 // emptied stops every phone here and with data removes it and its copies. phone is the one the last order named.

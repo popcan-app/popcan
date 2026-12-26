@@ -62,7 +62,7 @@ func (h *Helper) endRemoved(ctx context.Context) bool {
 			return said
 		}
 		h.off.Store(false)
-		h.o.Log.Warn("the main machine removed this one, so its apps and its phone are turned off and keep their data")
+		h.o.Log.Warn("the main machine removed this one, so its apps and its phone are turned off; their data stays, and so does a database of its time as the main machine")
 		if err := h.files.write(removedFile, removal{Machine: machine}); err != nil {
 			h.o.Log.Warn("that this machine was removed is not written down", "err", err)
 		}

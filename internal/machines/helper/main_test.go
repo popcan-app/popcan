@@ -29,6 +29,11 @@ func (h *heir) Fetch(_ context.Context, dial Dial, a wire.MainFetches, said func
 	return wire.MainCopied{Files: 3}, nil
 }
 
+func (h *heir) Clear(context.Context) error {
+	h.did = append(h.did, "clear")
+	return nil
+}
+
 func (h *heir) Side() *wire.MainSide { return &wire.MainSide{State: "waits"} }
 
 func TestTheOrdersOfTheMainMachineReachTheSuccessor(t *testing.T) {
@@ -53,6 +58,19 @@ func TestTheOrdersOfTheMainMachineReachTheSuccessor(t *testing.T) {
 	}
 	if strings.Join(x.did, " ") != "ground fetch" {
 		t.Error(x.did)
+	}
+}
+
+func TestARemovedMachineForgetsItsTimeAsTheMainOne(t *testing.T) {
+	t.Parallel()
+	for data, want := range map[bool]string{true: "clear", false: ""} {
+		p := bonded(t)
+		x := &heir{}
+		p.o.Main = x
+		h := p.start(t)
+		if r := done(t, h, order(t, wire.MachineLeave, wire.Leave{Data: data})); r.Answer.Refusal != nil || strings.Join(x.did, " ") != want {
+			t.Errorf("data %t: %+v %v", data, r, x.did)
+		}
 	}
 }
 
