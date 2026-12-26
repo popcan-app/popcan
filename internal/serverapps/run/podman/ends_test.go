@@ -416,3 +416,41 @@ func TestAStartThatFailsMakesNothingDone(t *testing.T) {
 		t.Errorf("%+v", s)
 	}
 }
+
+func TestWhatLeftOrWasOnTrialDoesNotComeBackWithTheRoom(t *testing.T) {
+	t.Parallel()
+	r, _ := watched(t, once("a", nil, spec.RestartUnasked), once("b", nil, spec.RestartUnasked), once("c", nil, spec.RestartUnasked))
+	now := time.Unix(1_800_000_000, 0)
+	r.c.Now = func() time.Time { return now }
+	for i, n := range []string{"a", "b", "c"} {
+		if err := r.put(n, func(x *record) {
+			if x.Since = now.Add(time.Duration(i-9) * time.Hour); n == "b" {
+				x.Until = now.Add(time.Hour)
+			}
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	size := func(text string) {
+		if err := os.WriteFile(r.c.Memory, []byte("memory="+text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	size("70000000")
+	if err := r.fit(nil); err != nil {
+		t.Fatal(err)
+	}
+	if b, c := r.record("b"), r.record("c"); b.Wanted || b.GaveUp != "" || !b.Until.IsZero() || c.GaveUp != NoRoom {
+		t.Fatalf("%+v %+v", b, c)
+	}
+	size("1000000000")
+	now = now.Add(roomAfter)
+	if err := errors.Join(r.Belong("another"), r.back()); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"a", "b", "c"} {
+		if x := r.record(n); x.Wanted || x.GaveUp != "" || !x.Before {
+			t.Errorf("%s: %+v", n, x)
+		}
+	}
+}
