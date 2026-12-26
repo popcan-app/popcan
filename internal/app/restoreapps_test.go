@@ -22,6 +22,7 @@ func builtAt(t *testing.T, data string) *App {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = a.Close() })
 	if err := a.Surfaces.Own.EnsureKey(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +137,6 @@ func TestARestoreLeavesServerAppsAndPeopleAsTheyAre(t *testing.T) {
 	)
 	putBack(t, a, id)
 	a = applied(t, data, a)
-	defer a.Close()
 	for query, want := range map[string]string{
 		"SELECT id || ':' || plan || ':' || state FROM server_apps":                       "later:h:running new::installing notes:h2:running",
 		"SELECT value FROM settings WHERE key = 'serverapps.enabled'":                     "true",
@@ -177,7 +177,6 @@ func TestARestoreOnAnotherServerStartsNoApps(t *testing.T) {
 	do(t, a, "DELETE FROM settings WHERE key = 'serverapps.enabled'", "UPDATE owner SET webauthn_id = X'0909'", "DELETE FROM server_app_secrets", "DELETE FROM server_apps", "DELETE FROM server_app_names", "DELETE FROM people")
 	putBack(t, a, id)
 	a = applied(t, data, a)
-	defer a.Close()
 	for query, want := range map[string]string{
 		"SELECT id || ':' || state || ':' || wanted FROM server_apps": "gone:stopped:0 new:draft:0 notes:stopped:0",
 		"SELECT status || ':' || code FROM server_jobs":               "failed:restored",
@@ -213,7 +212,6 @@ func TestADatabaseThatIsBrokenDoesNotKeepARestoreFromStarting(t *testing.T) {
 		t.Fatal(err)
 	}
 	a = builtAt(t, data)
-	defer a.Close()
 	if got := rows(t, a, "SELECT value FROM settings WHERE key = 'serverapps.enabled'"); got != "" {
 		t.Error("the backup turned server apps on:", got)
 	}
