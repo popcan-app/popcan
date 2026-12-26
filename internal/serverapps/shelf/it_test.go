@@ -26,6 +26,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/serverapps"
+	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/shelf"
 )
 
@@ -175,7 +176,7 @@ func (m *machine) until(what string, most time.Duration, ready func() (bool, str
 			return
 		}
 	}
-	m.t.Fatalf("%s took more than %s: %s", what, most, last)
+	m.t.Fatalf("%s took more than %s: %s\n%s", what, most, last, m.log())
 }
 
 // job waits for the end of a job that an answer brought.
@@ -399,6 +400,7 @@ func TestITShelf(t *testing.T) {
 		v := m.enter(words)
 		v.must(when+": sign in", test.SignIn)
 		v.must(when+": read", test.Read)
+		m.whole(when)
 		t.Log("still there " + when)
 	}
 
@@ -450,6 +452,26 @@ func TestITShelf(t *testing.T) {
 		t.Errorf("the app is still %s", d.State)
 	}
 	m.nothingLeft()
+}
+
+// whole waits until all parts of the app have run for a while: its page answers without some of them.
+func (m *machine) whole(when string) {
+	m.t.Helper()
+	good := 0
+	m.until("the whole app "+when, 5*time.Minute, func() (bool, string) {
+		d := m.detail()
+		good++
+		said := fmt.Sprint(d.State, " ", d.Code)
+		for _, x := range d.Services {
+			if x.State != run.Healthy && (x.State != run.Stopped || x.Exit != 0) {
+				good, said = 0, fmt.Sprint(said, " ", x.Name, " ", x.State, " ", x.Exit)
+			}
+		}
+		if d.State != serverapps.Running || d.Code != "" {
+			good = 0
+		}
+		return good >= 20, said
+	})
 }
 
 func (m *machine) copy() string {
