@@ -175,12 +175,6 @@ func (e *appsEngine) Dial(ctx context.Context, app, service string, port int) (n
 
 // run asks root for the engine while the part is on. When the server ends the apps go on.
 func (e *appsEngine) run(ctx context.Context) {
-	if door := e.a.machines.door; door != nil {
-		e.a.background(ctx, func(ctx context.Context) {
-			defer context.AfterFunc(ctx, func() { _ = e.way.Close() })()
-			_ = door.Serve(e.way)
-		})
-	}
 	for ctx.Err() == nil {
 		if e.erase(ctx); ctx.Err() != nil {
 			return

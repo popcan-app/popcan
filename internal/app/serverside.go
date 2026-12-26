@@ -80,6 +80,12 @@ func (a *App) serveServerSide(ctx context.Context) {
 	a.background(ctx, func(ctx context.Context) { a.whileServerApps(ctx, a.openAppsPort) })
 	if e := a.serverSide.engine; e != nil {
 		a.background(ctx, e.run)
+		if door := a.machines.door; door != nil {
+			a.background(ctx, func(ctx context.Context) {
+				defer context.AfterFunc(ctx, func() { _ = e.way.Close() })()
+				_ = door.Serve(e.way)
+			})
+		}
 	}
 }
 
