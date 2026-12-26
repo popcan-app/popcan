@@ -115,6 +115,8 @@ type app struct {
 	later time.Time
 	// turned is when the app got its turn to come up after a restart of the machine.
 	turned time.Time
+	// fault is why the last try to bring the app up failed.
+	fault error
 }
 
 type service struct {
@@ -183,9 +185,11 @@ func (r *Runtime) mapErr(what string, err error) error {
 	if e, ok := errors.AsType[*engine.Error](err); ok {
 		r.log.Warn("the engine for server apps refused", "what", what, "said", e.Message)
 	}
-	switch {
+	switch e, _ := errors.AsType[*engine.Error](err); {
 	case err == nil, errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		return err
+	case e != nil && strings.Contains(e.Message, "no space left"):
+		return run.ErrDisk
 	case errors.Is(err, engine.ErrMissing):
 		return run.ErrNotFound
 	}
@@ -290,7 +294,7 @@ func (r *Runtime) one(a *app, name string) *service {
 	defer r.mu.Unlock()
 	s := a.services[name]
 	if s == nil {
-		s = &service{state: run.Stopped, since: r.c.Now()}
+		s = &service{since: r.c.Now()}
 		a.services[name] = s
 	}
 	return s
@@ -487,7 +491,7 @@ func (r *Runtime) Start(ctx context.Context, name string, placement int64, trial
 	if !x.Wanted {
 		r.mu.Lock()
 		clear(a.services)
-		a.later = time.Time{}
+		a.later, a.fault = time.Time{}, nil
 		r.mu.Unlock()
 		if err := r.part(ctx, name, p.Connect...); err != nil && ctx.Err() == nil {
 			return errors.Join(err, r.off(ctx, a, name, p, x.NextMark, ""))
@@ -516,11 +520,23 @@ func (r *Runtime) want(name string, p spec.Plan, already bool, trial time.Durati
 		if !x.Wanted {
 			x.Since = r.c.Now()
 		}
+		if !x.Wanted || x.idle(p) {
+			x.Done = ""
+		}
+		x.Memory = p.Memory()
 		x.Runs, x.RunsMark, x.Wanted, x.GaveUp, x.Until = x.Next, x.NextMark, true, "", time.Time{}
 		if trial > 0 {
 			x.Until = r.c.Now().Add(trial)
 		}
 	})
+}
+
+// takes is the room of an app that should run.
+func (r *Runtime) takes(name string, x record) int64 {
+	if p, err := r.f.plan(name, x.Runs); err == nil {
+		return p.Memory()
+	}
+	return x.Memory
 }
 
 // room refuses an app when the limits of all that should run would pass what all may take.
@@ -537,11 +553,7 @@ func (r *Runtime) room(p spec.Plan) error {
 		if name == p.App || !x.Wanted {
 			continue
 		}
-		other, err := r.f.plan(name, x.Runs)
-		if err != nil {
-			return run.ErrUnavailable
-		}
-		sum += other.Memory()
+		sum += r.takes(name, x)
 	}
 	if sum > most {
 		return run.Short{Missing: sum - most}
@@ -580,11 +592,39 @@ func (r *Runtime) Stop(ctx context.Context, name string, placement int64) error 
 	if err != nil || x.Runs == "" {
 		return err
 	}
-	p, err := r.f.plan(name, x.Runs)
+	p, err := r.planOf(ctx, name, x.Runs, x.RunsMark)
 	if err != nil {
 		return err
 	}
 	return r.off(ctx, a, name, p, x.RunsMark, "")
+}
+
+// planOf is a plan as it is kept, or as much of it as its containers tell when it cannot be read: enough to stop the app
+// and to show its log.
+func (r *Runtime) planOf(ctx context.Context, name, hash, mark string) (spec.Plan, error) {
+	if p, err := r.f.plan(name, hash); err == nil {
+		return p, nil
+	}
+	there, err := r.list(ctx)
+	return rough(there, name, mark), err
+}
+
+func rough(there map[string]found, name, mark string) spec.Plan {
+	p := spec.Plan{App: name}
+	for _, n := range slices.Sorted(maps.Keys(there)) {
+		c := there[n]
+		if c.Labels[labelApp] != name || c.Labels[labelMark] != mark {
+			continue
+		}
+		switch c.Labels[labelRole] {
+		case rolePipe:
+			p.Web = &spec.Web{}
+		case roleService:
+			s := c.Labels[labelService]
+			p.Services, p.Order = append(p.Services, spec.Service{Name: s}), append(p.Order, s)
+		}
+	}
+	return p
 }
 
 // off notes first that the app should not run, so that nothing starts it again, and then stops it.
@@ -629,10 +669,12 @@ func (r *Runtime) Remove(ctx context.Context, name string, placement int64, data
 		return run.ErrState
 	}
 	if x.Runs != "" && !x.Removed {
-		if p, err := r.f.plan(name, x.Runs); err == nil {
-			if err := r.off(ctx, a, name, p, x.RunsMark, ""); err != nil {
-				return err
-			}
+		p, err := r.planOf(ctx, name, x.Runs, x.RunsMark)
+		if err != nil {
+			return err
+		}
+		if err := r.off(ctx, a, name, p, x.RunsMark, ""); err != nil {
+			return err
 		}
 	}
 	if err := r.sweep(ctx, name, there); err != nil {
@@ -684,6 +726,9 @@ func (r *Runtime) State(ctx context.Context) ([]run.AppState, error) {
 		if names[n] {
 			s := r.state(n, records[n], there)
 			s.Disk = sizes[n]
+			if x := records[n]; x.Wanted {
+				s.Memory = r.takes(n, x)
+			}
 			out = append(out, s)
 		}
 	}
@@ -697,18 +742,31 @@ func (r *Runtime) state(name string, x record, there map[string]found) run.AppSt
 	}
 	p, err := r.f.plan(name, s.Plan)
 	if err != nil {
-		// Something of this name is here that nobody prepared, or it is half removed.
+		// Something of this name is here that nobody prepared, or it is half removed, or its plan cannot be read.
 		s.State = run.Stopped
+		if s.Plan != "" && !x.Removed {
+			s.Why = run.WhyPlan
+		}
+		if x.Wanted {
+			s.State = run.Failing
+		}
 		for _, c := range there {
 			if c.Labels[labelApp] == name && c.runs() {
 				s.State = run.Failing
 			}
 		}
+		for _, v := range rough(there, name, x.RunsMark).Services {
+			one := run.ServiceState{Service: v.Name, State: run.Stopped, Since: x.Since}
+			if there[named(name, x.RunsMark, v.Name)].runs() {
+				one.State = run.Starting
+			}
+			s.Services = append(s.Services, one)
+		}
 		return s
 	}
 	switch {
 	case x.GaveUp != "":
-		s.State, s.Why = run.Failing, map[Code]run.Why{DiskFull: run.WhyDisk, NoRoom: run.WhyRoom}[x.GaveUp]
+		s.State, s.Why = run.Failing, map[Code]run.Why{DiskFull: run.WhyDisk, NoRoom: run.WhyRoom, Crashed: run.WhyEnded}[x.GaveUp]
 	case x.Wanted:
 		s.State = run.Healthy
 	case x.Runs != "":
@@ -718,22 +776,38 @@ func (r *Runtime) state(name string, x record, there map[string]found) run.AppSt
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, v := range p.Services {
-		one := run.ServiceState{Service: v.Name, State: s.State, Since: x.Since}
-		if k := a.services[v.Name]; k != nil && x.Runs != "" {
-			one.State, one.Exit, one.Memory, one.Since = k.state, k.exit, k.memory, k.since
-		} else if x.Wanted {
-			one.State = run.Starting
-		}
-		finished := one.State == run.Stopped && one.Exit == 0 && v.Restart.When == spec.RestartNever
-		if x.Wanted && !finished {
-			switch {
-			case one.State == run.Failing || one.State == run.Stopped:
-				s.State = run.Failing
-			case one.State == run.Starting && s.State == run.Healthy:
-				s.State = run.Starting
+		one, done := run.ServiceState{Service: v.Name, State: s.State, Since: x.Since}, x.Wanted && x.done(v.Name)
+		runs := there[named(name, x.RunsMark, v.Name)].runs()
+		k := a.services[v.Name]
+		switch {
+		case done:
+			one.State = run.Stopped
+		case x.Wanted && (k == nil || !k.seen || k.state == run.Healthy && !runs):
+			// It waits for its turn, or what is known of it is from before.
+			if one.State = run.Starting; a.fault != nil && !runs {
+				one.State = run.Failing
 			}
+		case k != nil && k.state != "" && x.Runs != "":
+			one.State, one.Exit, one.Memory, one.Since = k.state, k.exit, k.memory, k.since
 		}
 		s.Services = append(s.Services, one)
+		if !x.Wanted || done && (p.Web == nil || p.Web.Service != v.Name) {
+			continue
+		}
+		switch {
+		case one.State == run.Stopped:
+			s.State, s.Why = run.Failing, run.WhyEnded
+		case one.State == run.Failing:
+			s.State = run.Failing
+		case one.State == run.Starting && s.State == run.Healthy:
+			s.State = run.Starting
+		}
+	}
+	switch {
+	case x.Wanted && x.idle(p):
+		s.State, s.Why = run.Failing, run.WhyEnded
+	case x.Wanted && s.State == run.Failing && errors.Is(a.fault, run.ErrDisk):
+		s.Why = run.WhyDisk
 	}
 	return s
 }
@@ -743,9 +817,9 @@ func (r *Runtime) Logs(ctx context.Context, name, service string, since time.Tim
 	if x.Removed || x.Next == "" {
 		return nil, run.ErrNotFound
 	}
-	p, err := r.f.plan(name, or(x.Runs, x.Next))
+	p, err := r.planOf(ctx, name, or(x.Runs, x.Next), or(x.RunsMark, x.NextMark))
 	if err != nil {
-		return nil, run.ErrNotFound
+		return nil, err
 	}
 	if _, ok := p.Service(service); !ok && service != "" {
 		return nil, run.ErrNotFound

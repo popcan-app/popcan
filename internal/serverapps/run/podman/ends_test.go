@@ -1,0 +1,364 @@
+package podman
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/engine"
+	"github.com/popcan-app/popcan/internal/serverapps/run"
+	"github.com/popcan-app/popcan/internal/serverapps/runtest"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
+)
+
+// podmans answers as far as the watch of apps without folders asks.
+type podmans struct {
+	mu     sync.Mutex
+	all    map[string]found
+	starts []string
+	broken map[string]string
+}
+
+func (p *podmans) ServeHTTP(w http.ResponseWriter, q *http.Request) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	_, path, ok := strings.Cut(q.URL.Path, "/libpod/")
+	if !ok {
+		_, _ = io.WriteString(w, `{"Components":[{"Name":"Podman Engine"}]}`)
+		return
+	}
+	parts := strings.Split(path, "/")
+	if path == "containers/json" {
+		_ = json.NewEncoder(w).Encode(slices.Collect(func(yield func(found) bool) {
+			for _, c := range p.all {
+				if !yield(c) {
+					return
+				}
+			}
+		}))
+		return
+	}
+	if len(parts) != 3 || parts[0] != "containers" {
+		http.NotFound(w, q)
+		return
+	}
+	c, ok := p.all[parts[1]]
+	if !ok {
+		http.NotFound(w, q)
+		return
+	}
+	if why := p.broken[parts[2]]; why != "" {
+		w.WriteHeader(http.StatusInternalServerError)
+		_ = json.NewEncoder(w).Encode(map[string]string{"message": why})
+		return
+	}
+	switch parts[2] {
+	case "start":
+		p.starts = append(p.starts, c.Labels[labelService])
+		c.State, c.ExitCode, c.StartedAt = "running", 0, time.Now().Unix()
+	case "stop":
+		c.State = "exited"
+	case "json":
+		_ = json.NewEncoder(w).Encode(map[string]any{"State": map[string]any{"ExitCode": c.ExitCode}})
+	}
+	p.all[parts[1]] = c
+}
+
+func (p *podmans) ends(app, service string, code int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	n := named(app, "m", service)
+	c := p.all[n]
+	c.State, c.ExitCode = "exited", code
+	p.all[n] = c
+}
+
+func (p *podmans) started() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	out := strings.Join(p.starts, " ")
+	p.starts = nil
+	return out
+}
+
+func watched(t *testing.T, plans ...spec.Plan) (*Runtime, *podmans) {
+	t.Helper()
+	r := offline(t, t.TempDir())
+	if err := os.WriteFile(r.c.Memory, []byte("memory=1000000000"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e := &podmans{all: map[string]found{}, broken: map[string]string{}}
+	s := httptest.NewServer(e)
+	t.Cleanup(s.Close)
+	r.e = engine.New(s.URL)
+	for _, p := range plans {
+		hash, err := spec.Hash(p)
+		if err := errors.Join(err, r.f.putPlan(p, hash), r.put(p.App, func(x *record) {
+			x.Next, x.Runs, x.NextMark, x.RunsMark, x.Wanted, x.Memory = hash, hash, "m", "m", true, p.Memory()
+		})); err != nil {
+			t.Fatal(err)
+		}
+		for _, v := range p.Services {
+			n := named(p.App, "m", v.Name)
+			e.all[n] = found{Names: []string{n}, State: "exited", Labels: map[string]string{labelApp: p.App, labelMark: "m", labelRole: roleService, labelService: v.Name}}
+		}
+		if p.Web != nil {
+			n := named(p.App, "m", "-pipe")
+			e.all[n] = found{Names: []string{n}, State: "running", Labels: map[string]string{labelApp: p.App, labelMark: "m", labelRole: rolePipe}}
+		}
+	}
+	return r, e
+}
+
+func once(app string, web *spec.Web, when spec.RestartWhen) spec.Plan {
+	p := runtest.Bench{}.Plan(app, "1")
+	p.Folders, p.Services[0].Mounts, p.Web = nil, nil, web
+	p.Services[0].Restart = spec.Restart{When: when}
+	return p
+}
+
+func (r *Runtime) turnOf(t *testing.T, app string) run.AppState {
+	t.Helper()
+	x := r.record(app)
+	p, err := r.f.plan(app, x.Runs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if x.Wanted {
+		if err := r.tend(t.Context(), r.live(app), p, x.RunsMark); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return r.stateOf(t, app)
+}
+
+func (r *Runtime) stateOf(t *testing.T, app string) run.AppState {
+	t.Helper()
+	all, err := r.State(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range all {
+		if s.App == app {
+			return s
+		}
+	}
+	t.Fatal("no state of", app)
+	return run.AppState{}
+}
+
+func TestOnlyWhatEndedByItselfIsFinished(t *testing.T) {
+	t.Parallel()
+	r, e := watched(t, once("site", &spec.Web{Service: "web", Port: 80}, spec.RestartNever))
+	if s := r.turnOf(t, "site"); e.started() != "web" || s.State != run.Starting {
+		t.Fatalf("after a stop of the machine: %+v", s)
+	}
+	r.setAway(true)
+	e.ends("site", "web", 0)
+	r.setAway(false)
+	if s := r.turnOf(t, "site"); e.started() != "web" || s.State != run.Starting {
+		t.Fatalf("after another stop of the machine: %+v", s)
+	}
+	e.ends("site", "web", 0)
+	if s := r.turnOf(t, "site"); e.started() != "" || s.State != run.Failing || s.Why != run.WhyEnded || s.Services[0].State != run.Stopped {
+		t.Fatalf("the service of its page ended by itself: %+v", s)
+	}
+	r.setAway(true)
+	r.setAway(false)
+	if s := r.turnOf(t, "site"); e.started() != "" || s.State != run.Failing || s.Why != run.WhyEnded {
+		t.Fatalf("a restart of the server later: %+v", s)
+	}
+	if err := r.Start(t.Context(), "site", 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	if s := r.stateOf(t, "site"); e.started() != "web" || s.State != run.Starting {
+		t.Fatalf("the owner starts it: %+v", s)
+	}
+}
+
+func TestAnAppWithNothingLeftToDoIsNotHealthy(t *testing.T) {
+	t.Parallel()
+	r, e := watched(t, once("job", nil, spec.RestartNever))
+	r.turnOf(t, "job")
+	e.ends("job", "web", 0)
+	if s := r.turnOf(t, "job"); s.State != run.Failing || s.Why != run.WhyEnded {
+		t.Fatalf("%+v", s)
+	}
+}
+
+func TestAJobThatIsDoneLeavesTheAppHealthy(t *testing.T) {
+	t.Parallel()
+	p := once("shop", nil, spec.RestartUnasked)
+	job := p.Services[0]
+	job.Name, job.Restart.When = "job", spec.RestartNever
+	p.Services, p.Order = append(p.Services, job), []string{"job", "web"}
+	r, e := watched(t, p)
+	r.turnOf(t, "shop")
+	e.ends("shop", "job", 0)
+	r.turnOf(t, "shop")
+	r.set(r.one(r.live("shop"), "web"), func(s *service) { s.state = run.Healthy })
+	if s := r.stateOf(t, "shop"); s.State != run.Healthy || s.Services[1].State != run.Stopped || !r.record("shop").done("job") {
+		t.Fatalf("%+v", s)
+	}
+	e.ends("shop", "job", 1)
+	if err := r.put("shop", func(x *record) { x.setDone("job", false) }); err != nil {
+		t.Fatal(err)
+	}
+	r.set(r.one(r.live("shop"), "job"), func(s *service) { s.state = run.Starting })
+	r.turnOf(t, "shop")
+	if s := r.stateOf(t, "shop"); s.State != run.Failing || s.Why != run.WhyEnded || s.Services[1].Exit != 1 {
+		t.Fatalf("a job that failed: %+v", s)
+	}
+}
+
+func TestAnAppThatIsGivenUpHasEnded(t *testing.T) {
+	t.Parallel()
+	r, e := watched(t, once("loop", nil, spec.RestartUnasked))
+	now := time.Now()
+	r.c.Now = func() time.Time { return now }
+	for range manyEnds {
+		r.turnOf(t, "loop")
+		e.ends("loop", "web", 0)
+		r.turnOf(t, "loop")
+		now = now.Add(time.Minute)
+	}
+	if s := r.stateOf(t, "loop"); s.State != run.Failing || s.Why != run.WhyEnded || r.record("loop").Wanted {
+		t.Fatalf("%+v", s)
+	}
+}
+
+func TestAPlanThatCannotBeReadCostsItsAppAlone(t *testing.T) {
+	t.Parallel()
+	good, bad := once("good", nil, spec.RestartUnasked), once("bad", nil, spec.RestartUnasked)
+	r, e := watched(t, good, bad)
+	r.turnOf(t, "good")
+	r.turnOf(t, "bad")
+	if err := os.WriteFile(r.c.Dir+"/apps/bad/"+r.record("bad").Runs+".json", []byte(`{"app":"bad","later":1}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if s := r.stateOf(t, "bad"); s.State != run.Failing || s.Why != run.WhyPlan || len(s.Services) != 1 || s.Memory != bad.Memory() {
+		t.Fatalf("%+v", s)
+	}
+	if s := r.stateOf(t, "good"); s.State != run.Starting {
+		t.Fatalf("%+v", s)
+	}
+	if err := r.room(once("third", nil, spec.RestartUnasked)); err != nil {
+		t.Error("no other app has room", err)
+	}
+	if err := os.WriteFile(r.c.Memory, []byte("memory=150000000"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.room(once("third", nil, spec.RestartUnasked)); !errors.Is(err, run.ErrMemory) {
+		t.Error("its room is not counted", err)
+	}
+	if err := r.Stop(t.Context(), "bad", 0); err != nil {
+		t.Fatal(err)
+	}
+	if s := r.stateOf(t, "bad"); s.State != run.Stopped || s.Why != run.WhyPlan || e.all[named("bad", "m", "web")].runs() {
+		t.Fatalf("%+v", s)
+	}
+}
+
+func TestAnAppWithoutRoomComesBackWhenItFits(t *testing.T) {
+	t.Parallel()
+	r, _ := watched(t, once("a", nil, spec.RestartUnasked), once("b", nil, spec.RestartUnasked), once("c", nil, spec.RestartUnasked))
+	now := time.Unix(1_800_000_000, 0)
+	r.c.Now = func() time.Time { return now }
+	for i, n := range []string{"a", "b", "c"} {
+		if err := r.put(n, func(x *record) { x.Since = now.Add(time.Duration(i-9) * time.Hour) }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	size := func(text string) {
+		t.Helper()
+		if err := os.WriteFile(r.c.Memory, []byte("memory="+text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runs := func(want string) {
+		t.Helper()
+		if err := r.back(); err != nil {
+			t.Fatal(err)
+		}
+		got := []string{}
+		for _, n := range []string{"a", "b", "c"} {
+			if r.record(n).Wanted {
+				got = append(got, n)
+			}
+		}
+		if strings.Join(got, "") != want {
+			t.Fatalf("%q, want %q", got, want)
+		}
+	}
+	size("70000000")
+	if err := r.fit(nil); err != nil {
+		t.Fatal(err)
+	}
+	runs("a")
+	size("140000000")
+	runs("ab")
+	if err := r.Stop(t.Context(), "a", 0); err != nil {
+		t.Fatal(err)
+	}
+	runs("b")
+	now = now.Add(roomAfter)
+	runs("bc")
+	size("1000000000")
+	runs("bc")
+}
+
+func TestWhatKeepsAnAppFromComingUpIsSaid(t *testing.T) {
+	t.Parallel()
+	r, e := watched(t, once("one", nil, spec.RestartUnasked))
+	e.broken["init"] = "write /x: no space left on device"
+	x := r.record("one")
+	p, err := r.f.plan("one", x.Runs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.tend(t.Context(), r.live("one"), p, "m"); !errors.Is(err, run.ErrDisk) {
+		t.Fatal(err)
+	}
+	if s := r.stateOf(t, "one"); s.State != run.Failing || s.Why != run.WhyDisk {
+		t.Fatalf("%+v", s)
+	}
+}
+
+func TestACheckThatCannotBeAskedIsNoGoodAnswer(t *testing.T) {
+	t.Parallel()
+	r, e := watched(t, once("one", nil, spec.RestartUnasked))
+	n := named("one", "m", "web")
+	c := e.all[n]
+	c.State, c.Labels[labelCheck] = "running", "30s"
+	e.all[n] = c
+	now := time.Now()
+	r.c.Now = func() time.Time { return now }
+	r.turnOf(t, "one")
+	r.set(r.one(r.live("one"), "web"), func(s *service) { s.state = run.Healthy })
+	e.broken["healthcheck"] = "no such command"
+	for range 4 {
+		now = now.Add(time.Minute)
+		r.turnOf(t, "one")
+	}
+	if s := r.stateOf(t, "one"); s.State != run.Failing {
+		t.Fatalf("%+v", s)
+	}
+}
+
+func TestLocalhostIsOneAddress(t *testing.T) {
+	t.Parallel()
+	p := once("one", nil, spec.RestartUnasked)
+	p.Services[0].Hosts = []spec.Host{{Name: "other", Address: "192.0.2.1"}}
+	c := offline(t, t.TempDir()).service(run.Slot{Plan: p}, "m", p.Services[0], imageConfig{}, nil)
+	if !slices.Equal(c.Hosts, []string{"localhost:127.0.0.1", "other:192.0.2.1"}) {
+		t.Errorf("%q", c.Hosts)
+	}
+}

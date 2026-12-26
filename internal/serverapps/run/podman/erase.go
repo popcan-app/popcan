@@ -37,7 +37,8 @@ func (r *Runtime) Sweep(ctx context.Context, keep []spec.Image) error {
 			}
 			p, err := r.f.plan(name, hash)
 			if err != nil {
-				return run.ErrUnavailable
+				// Its containers keep their images below.
+				continue
 			}
 			for _, s := range p.Services {
 				keep = append(slices.Clip(keep), s.Image)

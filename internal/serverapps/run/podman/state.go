@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -26,6 +27,28 @@ type record struct {
 	GaveUp Code      `json:"gaveUp"`
 	Until  time.Time `json:"until"`
 	Since  time.Time `json:"since"`
+	// Done names the services, with a space between, that ended by themselves with nothing left to do. A stop of the
+	// machine, of Popcan or of the part leaves the same exit code behind and is not written here.
+	Done string `json:"done,omitempty"`
+	// Memory is the room the app has, for when its plan cannot be read.
+	Memory int64 `json:"memory,omitempty"`
+}
+
+func (x record) done(service string) bool {
+	return slices.Contains(strings.Fields(x.Done), service)
+}
+
+// idle says that the app does nothing for anybody: every service is done, or that of its page.
+func (x record) idle(p spec.Plan) bool {
+	return p.Web != nil && x.done(p.Web.Service) || !slices.ContainsFunc(p.Services, func(s spec.Service) bool { return !x.done(s.Name) })
+}
+
+func (x *record) setDone(service string, done bool) {
+	names := slices.DeleteFunc(strings.Fields(x.Done), func(n string) bool { return n == service })
+	if done {
+		names = append(names, service)
+	}
+	x.Done = strings.Join(names, " ")
 }
 
 type kept struct {

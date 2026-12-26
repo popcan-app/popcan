@@ -422,6 +422,21 @@ func TestITServerAppsHaveAPage(t *testing.T) {
 	}
 }
 
+func TestITServerAppsFindThemselvesUnderLocalhost(t *testing.T) {
+	b := itRuntime(t)
+	script := "httpd -p 127.0.0.1:8080 -h /etc; grep ::1 /etc/hosts; wget -q -T 5 -O /dev/null http://localhost:8080/hosts && echo found; echo end"
+	if err := b.start(t, b.shell("one", script, func(p *spec.Plan) { p.Services[0].Restart.When = spec.RestartNever })); err != nil {
+		t.Fatal(err)
+	}
+	if got := b.saying(t, "one", "end\n"); got != "found\nend\n" {
+		t.Errorf("%q", got)
+	}
+	s := b.until(t, "one", "ended", func(s run.AppState) bool { return s.State == run.Failing })
+	if s.Why != run.WhyEnded || s.Services[0].State != run.Stopped || !b.record("one").done("web") {
+		t.Errorf("%+v", s)
+	}
+}
+
 func TestITServerAppsStopAfterACrashOfTheServer(t *testing.T) {
 	b := itRuntime(t)
 	if err := b.start(t, b.shell("one", "sleep 1000", nil)); err != nil {

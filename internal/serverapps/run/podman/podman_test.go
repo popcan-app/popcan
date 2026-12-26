@@ -102,9 +102,9 @@ func TestWordsAndChecks(t *testing.T) {
 	i := imageConfig{}
 	i.Config.Entrypoint, i.Config.Cmd = []string{"/entry"}, []string{"serve"}
 	for want, x := range map[string]spec.Service{
-		"/entry serve": {}, "/entry other": {Command: text("other")}, "/entry": {Command: text()}, "sh": {Entrypoint: text("sh")}, "sh -c x": {Entrypoint: text("sh"), Command: text("-c", "x")},
+		"/entry serve": {}, "/entry other": {Command: text("other")}, "/entry serve ": {Command: text()}, "sh": {Entrypoint: text("sh")}, "serve": {Entrypoint: text()}, "other ": {Entrypoint: text(), Command: text("other")}, "sh -c x": {Entrypoint: text("sh"), Command: text("-c", "x")},
 	} {
-		if got := strings.Join(words(x, i, nil), " "); got != want {
+		if got := strings.Join(words(x, i, nil), " "); got != strings.TrimSpace(want) {
 			t.Errorf("%q, want %q", got, want)
 		}
 	}
@@ -280,48 +280,51 @@ func TestAProcessEndedForWantOfMemoryIsSeen(t *testing.T) {
 	}
 }
 
-func TestAfterARestartAppsComeUpOneAfterAnother(t *testing.T) {
+func TestAfterARestartAppsComeUpAFewAtATime(t *testing.T) {
 	t.Parallel()
 	r := offline(t, t.TempDir())
 	now := time.Unix(1_800_000_000, 0)
 	r.c.Now = func() time.Time { return now }
 	there := map[string]found{}
-	for _, name := range []string{"third", "first", "off", "second", "runs"} {
+	for _, name := range []string{"third", "first", "off", "second", "runs", "fourth", "fifth"} {
 		p := runtest.Bench{}.Plan(name, "1")
 		hash, err := spec.Hash(p)
 		if err := errors.Join(err, r.f.putPlan(p, hash), r.put(name, func(x *record) {
 			x.Next, x.Runs, x.RunsMark, x.Wanted = hash, hash, "m", name != "off"
-			x.Since = now.Add(time.Duration(map[string]int{"first": 1, "second": 2, "third": 3}[name]) * time.Second)
+			x.Since = now.Add(time.Duration(map[string]int{"first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5}[name]) * time.Second)
 		})); err != nil {
 			t.Fatal(err)
 		}
 	}
 	comes := func(name string, state run.State) {
-		there[name] = found{State: "running", Labels: map[string]string{labelApp: name, labelMark: "m", labelRole: roleService}}
+		there[named(name, "m", "web")] = found{State: "running", Labels: map[string]string{labelApp: name, labelMark: "m", labelRole: roleService}}
 		r.set(r.one(r.live(name), "web"), func(s *service) { s.seen, s.state = true, state })
 	}
 	comes("runs", run.Healthy)
-	next := func(want string) {
+	next := func(want ...string) {
 		t.Helper()
-		if got := r.next(r.records(), there); got != want {
+		if got := r.next(r.records(), there); !slices.Equal(got, want) {
 			t.Fatalf("%q, want %q", got, want)
 		}
 	}
-	next("first")
-	next("first")
+	next("first", "second", "third")
+	next("first", "second", "third")
+	if s := r.state("fifth", r.record("fifth"), there); s.State != run.Starting || s.Services[0].State != run.Starting {
+		t.Errorf("an app that waits for its turn: %+v", s)
+	}
 	comes("first", run.Starting)
-	next("first")
+	next("first", "second", "third")
 	comes("first", run.Healthy)
-	next("second")
+	next("second", "third", "fourth")
 	comes("second", run.Starting)
 	now = now.Add(turnTime)
-	next("third")
+	next("third", "fourth", "fifth")
 	now = now.Add(turnMost)
-	next("")
+	next()
 	r.setAway(true)
 	clear(there)
 	comes("runs", run.Healthy)
-	next("first")
+	next("first", "second", "third")
 	r.live("first").later = now.Add(pause)
-	next("second")
+	next("second", "third", "fourth")
 }

@@ -84,6 +84,10 @@ const (
 	WhyDisk Why = "disk"
 	// WhyRoom: after a restart of the machine the limits of all apps were more than there is.
 	WhyRoom Why = "memory"
+	// WhyEnded: a service ended by itself and is left off.
+	WhyEnded Why = "ended"
+	// WhyPlan: what is kept of its plan here cannot be read. A new Prepare mends it.
+	WhyPlan Why = "plan"
 )
 
 type AppState struct {
@@ -99,7 +103,9 @@ type AppState struct {
 	// Trial says that the app stops by itself unless Confirm comes.
 	Trial bool `json:"trial"`
 	// Disk is what its data and containers took when they were last measured, 0 when they were not.
-	Disk     int64          `json:"disk"`
+	Disk int64 `json:"disk"`
+	// Memory is the room it takes beside the other apps now, 0 while it should not run.
+	Memory   int64          `json:"memory"`
 	Services []ServiceState `json:"services"`
 }
 

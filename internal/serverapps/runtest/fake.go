@@ -241,6 +241,9 @@ func (f *Fake) State(ctx context.Context) ([]run.AppState, error) {
 		if next := hash(a.next); next != s.Plan {
 			s.Next = next
 		}
+		if a.state == run.Healthy {
+			s.Memory = plan.Memory()
+		}
 		for _, x := range plan.Services {
 			st := a.state
 			if st == run.Healthy && a.broken[x.Name] {

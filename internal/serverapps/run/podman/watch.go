@@ -39,6 +39,10 @@ const (
 	// turnTime is how long the next app waits for one that was started, turnMost how long for one that does not start.
 	turnTime = 20 * time.Second
 	turnMost = 2 * time.Minute
+	// atOnce is how many apps come up side by side.
+	atOnce = 3
+	// roomAfter is how long the room of an app that was stopped is kept for it: a restart or a change wants it back.
+	roomAfter = time.Minute
 	// starvedFor is how long an end is blamed on a process that was ended for want of memory before it.
 	starvedFor = time.Minute
 
@@ -67,10 +71,13 @@ func (r *Runtime) Run(ctx context.Context) {
 					r.log.Warn("the server apps that do not fit any more could not be left off", "err", err)
 				}
 			}
+			if err := r.back(); err != nil {
+				r.log.Warn("the server apps that fit again were not started", "err", err)
+			}
 			records := r.records()
 			next := r.next(records, there)
 			for name, x := range records {
-				if x.Wanted && (next == "" || name == next || r.known(name) || r.running(there, name, x.RunsMark)) || leftover(there, name, x) {
+				if x.Wanted && (len(next) == 0 || slices.Contains(next, name) || r.known(name) || r.running(there, name, x.RunsMark)) || leftover(there, name, x) {
 					r.attend(ctx, &work, name)
 				}
 			}
@@ -96,15 +103,15 @@ func (r *Runtime) known(name string) bool {
 	return false
 }
 
-// next is the app whose turn it is to come up, "" when none is waiting. After a restart of the machine they come one after
-// another, those that were wanted first at the front: together none would get enough of the processor. Each has the time
-// until it is healthy, or a little after it was started.
-func (r *Runtime) next(records map[string]record, there map[string]found) string {
+// next are the apps whose turn it is to come up, none when none is waiting. After a restart of the machine a few come at a
+// time, those that were wanted first at the front: together none would get enough of the processor. Each has the time until
+// it is healthy, or a little after it was started.
+func (r *Runtime) next(records map[string]record, there map[string]found) (turns []string) {
 	names := slices.DeleteFunc(slices.Collect(maps.Keys(records)), func(n string) bool { return !records[n].Wanted })
 	slices.SortFunc(names, func(a, b string) int {
 		return cmp.Or(records[a].Since.Compare(records[b].Since), strings.Compare(a, b))
 	})
-	now, waits := r.c.Now(), ""
+	now, waits := r.c.Now(), []string{}
 	for _, n := range names {
 		a := r.live(n)
 		up := r.known(n) || r.running(there, n, records[n].RunsMark)
@@ -115,18 +122,25 @@ func (r *Runtime) next(records map[string]record, there map[string]found) string
 		case !turned.IsZero() && now.Sub(turned) >= turnMost, !later.IsZero() && now.Before(later):
 			continue
 		case !turned.IsZero() && (!up || now.Sub(turned) < turnTime && r.state(n, records[n], there).State == run.Starting):
-			return n
-		case !up && waits == "":
-			waits = n
+			turns = append(turns, n)
+		case !up:
+			waits = append(waits, n)
 		}
 	}
-	if waits != "" {
-		a := r.live(waits)
+	for _, n := range waits {
+		if len(turns) >= atOnce {
+			break
+		}
+		if _, err := r.f.plan(n, records[n].Runs); err != nil {
+			continue
+		}
+		a := r.live(n)
 		r.mu.Lock()
 		a.turned = now
 		r.mu.Unlock()
+		turns = append(turns, n)
 	}
-	return waits
+	return turns
 }
 
 // leftover says that something of an app runs that should not: its stop was cut off or failed.
@@ -153,7 +167,7 @@ func (r *Runtime) setAway(away bool) (changed bool) {
 	r.away = away
 	if away {
 		for _, a := range r.apps {
-			a.turned = time.Time{}
+			a.turned, a.fault = time.Time{}, nil
 			for _, s := range a.services {
 				s.seen = false
 			}
@@ -188,17 +202,56 @@ func (r *Runtime) fit(there map[string]found) error {
 	var sum int64
 	for _, name := range wanted {
 		x := records[name]
-		p, err := r.f.plan(name, x.Runs)
-		if err != nil {
+		takes := r.takes(name, x)
+		if sum+takes <= most || r.running(there, name, x.RunsMark) {
+			sum += takes
 			continue
 		}
-		if sum+p.Memory() <= most || r.running(there, name, x.RunsMark) {
-			sum += p.Memory()
-			continue
-		}
-		if err := r.put(name, func(x *record) { x.Wanted, x.Until, x.GaveUp, x.Since = false, time.Time{}, NoRoom, r.c.Now() }); err != nil {
+		if err := r.put(name, func(x *record) { x.Wanted, x.Until, x.GaveUp = false, time.Time{}, NoRoom }); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// back wants the apps again that were left off for want of memory, as soon as they fit beside the others.
+func (r *Runtime) back() error {
+	r.admit.Lock()
+	defer r.admit.Unlock()
+	most, ok := r.memory()
+	records, waits := r.records(), []string{}
+	for name, x := range records {
+		if x.GaveUp == NoRoom && x.Runs != "" && x.RunsMark == x.NextMark {
+			waits = append(waits, name)
+		}
+	}
+	if !ok || len(waits) == 0 {
+		return nil
+	}
+	var sum int64
+	for name, x := range records {
+		stopped := x.GaveUp == "" && x.Runs != "" && (r.c.Now().Sub(x.Since) < roomAfter || len(r.live(name).turn) > 0)
+		if x.Wanted || stopped {
+			sum += r.takes(name, x)
+		}
+	}
+	slices.SortFunc(waits, func(a, b string) int {
+		return cmp.Or(records[a].Since.Compare(records[b].Since), strings.Compare(a, b))
+	})
+	for _, name := range waits {
+		takes := r.takes(name, records[name])
+		if sum+takes > most {
+			continue
+		}
+		if err := r.put(name, func(x *record) { x.Wanted, x.GaveUp, x.Done = true, "", "" }); err != nil {
+			return err
+		}
+		sum += takes
+		a := r.live(name)
+		r.mu.Lock()
+		clear(a.services)
+		a.turned, a.later, a.fault = time.Time{}, time.Time{}, nil
+		r.mu.Unlock()
 	}
 	return nil
 }
@@ -225,9 +278,13 @@ func (r *Runtime) attend(ctx context.Context, work *sync.WaitGroup, name string)
 		x := r.record(name)
 		p, err := r.f.plan(name, x.Runs)
 		if err != nil {
-			return
+			if x.Wanted && !r.expired(x) {
+				return
+			}
+			p, err = r.planOf(ctx, name, x.Runs, x.RunsMark)
 		}
 		switch {
+		case err != nil:
 		case !x.Wanted:
 			err = r.down(ctx, a, p, x.RunsMark, nil)
 		case r.expired(x):
@@ -246,7 +303,7 @@ func (r *Runtime) tend(ctx context.Context, a *app, p spec.Plan, mark string) er
 	if err != nil {
 		return err
 	}
-	now := r.c.Now()
+	now, x := r.c.Now(), r.record(p.App)
 	resume := false
 	for _, v := range p.Services {
 		s, c := r.one(a, v.Name), there[named(p.App, mark, v.Name)]
@@ -256,7 +313,7 @@ func (r *Runtime) tend(ctx context.Context, a *app, p spec.Plan, mark string) er
 			continue
 		}
 		if !s.seen {
-			resume = resume || !finished(v, c)
+			resume = resume || !x.done(v.Name)
 			continue
 		}
 		if s.state == run.Stopped {
@@ -283,21 +340,20 @@ func (r *Runtime) tend(ctx context.Context, a *app, p spec.Plan, mark string) er
 			r.c.Said(Event{Code: Unready, App: p.App})
 			return r.off(ctx, a, p.App, p, mark, Unready)
 		}
-		if err != nil {
-			r.mu.Lock()
-			a.later = now.Add(pause)
-			r.mu.Unlock()
+		if ctx.Err() != nil {
+			return err
 		}
+		r.mu.Lock()
+		if a.fault = err; err != nil {
+			a.later = now.Add(pause)
+		}
+		r.mu.Unlock()
 		return err
 	}
 	for _, v := range p.Services {
 		r.check(ctx, a, p, mark, v, there[named(p.App, mark, v.Name)])
 	}
 	return nil
-}
-
-func finished(v spec.Service, c found) bool {
-	return v.Restart.When == spec.RestartNever && c.State == "exited" && c.ExitCode == 0
 }
 
 func (r *Runtime) sees(s *service, c found) {
@@ -396,6 +452,9 @@ func (r *Runtime) ended(ctx context.Context, a *app, p spec.Plan, mark string, v
 	if memory {
 		r.c.Said(Event{Code: Memory, App: p.App, Service: v.Name, Bytes: v.Limits.Memory})
 	}
+	if !again && code == 0 {
+		return false, r.put(p.App, func(x *record) { x.setDone(v.Name, true) })
+	}
 	if again && len(s.ends) >= manyEnds {
 		r.c.Said(Event{Code: Crashed, App: p.App, Service: v.Name})
 		return true, r.off(ctx, a, p.App, p, mark, Crashed)
@@ -427,8 +486,7 @@ func (r *Runtime) up(ctx context.Context, a *app, p spec.Plan, mark string, resu
 			r.sees(r.one(a, name), c)
 			continue
 		}
-		if resume && finished(v, c) {
-			r.set(r.one(a, name), func(s *service) { s.seen, s.state, s.exit = true, run.Stopped, 0 })
+		if resume && r.record(p.App).done(name) {
 			continue
 		}
 		for _, n := range v.Needs {
@@ -515,6 +573,11 @@ func (r *Runtime) startOne(ctx context.Context, a *app, p spec.Plan, mark string
 	if err := r.act(ctx, name, "start", nil); err != nil {
 		return err
 	}
+	if r.record(p.App).done(v.Name) {
+		if err := r.put(p.App, func(x *record) { x.setDone(v.Name, false) }); err != nil {
+			return err
+		}
+	}
 	r.set(r.one(a, v.Name), func(s *service) {
 		s.seen, s.started, s.state, s.checked, s.fails, s.again = true, time.Now().Truncate(time.Second), run.Starting, time.Time{}, 0, time.Time{}
 		s.events, s.killed = "", 0
@@ -569,7 +632,10 @@ func (r *Runtime) check(ctx context.Context, a *app, p spec.Plan, mark string, v
 	if c.Labels[labelCheck] != "" {
 		var got struct{ Status string }
 		if err := r.e.Do(ctx, http.MethodGet, at(named(p.App, mark, v.Name), "healthcheck"), nil, nil, &got); err != nil {
-			return
+			if ctx.Err() != nil || errors.Is(err, engine.ErrUnavailable) {
+				return
+			}
+			r.log.Warn("the check of a server app could not be asked", "app", p.App, "service", v.Name, "err", err)
 		}
 		switch got.Status {
 		case "healthy":
@@ -801,7 +867,7 @@ func (r *Runtime) stopLargest(ctx context.Context, free int64) {
 	}
 	defer done()
 	x := r.record(name)
-	p, err := r.f.plan(name, x.Runs)
+	p, err := r.planOf(ctx, name, x.Runs, x.RunsMark)
 	if err != nil || !x.Wanted {
 		return
 	}

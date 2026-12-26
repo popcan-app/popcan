@@ -232,13 +232,17 @@ func (r *Runtime) image(ctx context.Context, i spec.Image) (imageConfig, error) 
 	return c, r.mapErr("image", err)
 }
 
-// words are the program and its arguments. Podman takes an empty list for the image's, compose for none.
+// words are the program and its arguments, as Docker joins them: an empty command is that of the image, an empty entrypoint
+// is none and leaves the command of the image.
 func words(x spec.Service, i imageConfig, secrets map[string]string) []string {
 	entry, cmd := i.Config.Entrypoint, i.Config.Cmd
 	if x.Entrypoint != nil {
-		entry, cmd = fillAll(x.Entrypoint, secrets), nil
+		entry = fillAll(x.Entrypoint, secrets)
 	}
-	if x.Command != nil {
+	if len(x.Entrypoint) > 0 {
+		cmd = nil
+	}
+	if len(x.Command) > 0 {
 		cmd = fillAll(x.Command, secrets)
 	}
 	return slices.Concat(entry, cmd)
@@ -320,6 +324,8 @@ func (r *Runtime) service(s run.Slot, m string, x spec.Service, i imageConfig, s
 	if c.Health != nil {
 		c.Labels[labelCheck] = c.Health.Interval.String()
 	}
+	// Without it Podman writes ::1 for localhost too, where nothing listens: the containers have no IPv6.
+	c.Hosts = []string{"localhost:127.0.0.1"}
 	for _, h := range x.Hosts {
 		c.Hosts = append(c.Hosts, h.Name+":"+h.Address)
 	}
