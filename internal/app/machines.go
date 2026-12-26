@@ -100,7 +100,15 @@ func (a *App) wireMachines(ctx context.Context, phone devices.Provider) error {
 				a.Log.Warn("a message about the servers was not kept", "error", err)
 			}
 		},
-		Ask: a.askLogin, Exit: wayOut().From, From: api.AddressOf, Log: a.Log,
+		DeletePhone: func(ctx context.Context) error {
+			err := a.Fleet.Remove(ctx)
+			if errors.Is(err, fleet.ErrAway) {
+				return wire.ErrAway
+			}
+			return err
+		},
+		Room: func(ctx context.Context) (int, error) { return a.Network.ExitRoom(ctx) },
+		Ask:  a.askLogin, Exit: wayOut().From, From: api.AddressOf, Log: a.Log,
 	}
 	if own, ok := phone.(interface {
 		OwnDigest(ctx context.Context) (string, error)
@@ -136,6 +144,22 @@ func (a *App) startMachines(ctx context.Context) {
 		}
 	})
 	a.background(ctx, a.machines.service.Run)
+	a.background(ctx, func(ctx context.Context) {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-a.machines.service.Changed():
+				a.Fleet.Look()
+			}
+		}
+	})
+}
+
+// joinedMachines says whether another machine belongs to this Popcan, whatever the switch says.
+func (a *App) joinedMachines(ctx context.Context) (bool, error) {
+	list, err := a.Store.Q.MachineList(ctx)
+	return len(list) > 1, err
 }
 
 func (a *App) machineName(ctx context.Context) string {

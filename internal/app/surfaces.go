@@ -145,7 +145,11 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 		if a.tunnel != nil && a.tunnel.On(ctx) {
 			return api.Coded(http.StatusConflict, "tunnel", "disconnect the Cloudflare tunnel first, or what Popcan made there stays in your account")
 		}
-		return nil
+		more, err := a.joinedMachines(ctx)
+		if err == nil && more {
+			err = api.Coded(http.StatusConflict, "machines", "remove your other servers first, or they go on for a Popcan that is gone and nobody can stop what runs there")
+		}
+		return err
 	})
 	a.Surfaces.Admin.OnReset(func(ctx context.Context) error {
 		a.Settings.Forget()

@@ -11,7 +11,7 @@ The contract of the machines one Popcan runs on (MOD-1): `Machine`, and `Setting
 
 ## The service
 
-`Service` is what the operations `machines-*`, `phone-place*` and `phone-logins*` answer with. While `machines.enabled` is off, or `Register` got no service, all of them are 409 with the code `off`.
+`Service` is what the operations `machines-*`, `phone-place*`, `phone-delete` and `phone-logins*` answer with. While `machines.enabled` is off, or `Register` got no service, all of them are 409 with the code `off`.
 
 - It opens nothing while the switch is off: no key, no row, no file, no port. A phone that is placed on another machine is `wire.ErrAway` then, and is never made here instead.
 - A machine and its key are rows of `machines`. A removed one keeps its row, so its key never joins again, and its address stays taken for a while (`MachineAddressesTaken`).

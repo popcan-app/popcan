@@ -31,10 +31,12 @@ type Join struct {
 	Protocol int   `json:"protocol"`
 	Key      Key   `json:"key"`
 	Facts    Facts `json:"facts"`
+	// Back is the id of a machine that belonged to this main one before and has its key still.
+	Back string `json:"back,omitempty"`
 }
 
 func (j Join) Check() error {
-	if j.Protocol <= 0 || j.Key.IsZero() {
+	if j.Protocol <= 0 || j.Key.IsZero() || j.Back != "" && !ValidMachine(j.Back) {
 		return ErrMessage
 	}
 	return j.Facts.Check()
@@ -87,7 +89,8 @@ type Desk interface {
 	Hello(ctx context.Context) (Hello, error)
 	// Join takes in the machine behind the temporary key by. The code is used up in the same transaction. The same j.Key
 	// gets the same answer again until the code runs out or the machine is removed, another one ErrClosed. The main key
-	// and by itself are no key of a machine: ErrMessage.
+	// and by itself are no key of a machine: ErrMessage. A j.Back that is still known gets the answer it had, with a new
+	// code; an unknown or removed one is ErrClosed and leaves the code open.
 	Join(ctx context.Context, by Key, j Join) (Joined, error)
 	// Peers is everybody who may enter now, in the order of their addresses.
 	Peers(ctx context.Context) ([]Peer, error)

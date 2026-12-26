@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/devices"
@@ -30,6 +31,8 @@ type kept struct {
 	Phone *db.Device `json:"phone,omitempty"`
 	// CA is what the phone's container trusts.
 	CA *db.GetDeviceCARow `json:"ca,omitempty"`
+	// Machines are the servers joined now and the key they know. They are as real as the phone, whatever a backup says.
+	Machines *machineRows `json:"machines,omitempty"`
 }
 
 // saveRows keeps the list of backups of the database a restore replaces. A restore that goes on after it was cut off
@@ -64,7 +67,7 @@ func rowsOf(ctx context.Context, database string) kept {
 	if ca, err := db.New(conn).GetDeviceCA(ctx, fleet.PhoneID); err == nil {
 		k.CA = &ca
 	}
-	k.Own = ownRowsOf(ctx, db.New(conn))
+	k.Own, k.Machines = ownRowsOf(ctx, db.New(conn)), machineRowsOf(ctx, db.New(conn))
 	return k
 }
 
@@ -94,12 +97,17 @@ func KeepPhone(ctx context.Context, st *store.Store, dataDir string) error {
 	if err := fleet.ForgetLists(ctx, st.Q); err != nil {
 		return err
 	}
+	if k.Machines != nil {
+		if err := st.Tx(ctx, func(q *db.Queries) error { return k.Machines.put(ctx, q, time.Now()) }); err != nil {
+			return err
+		}
+	}
 	if k.Phone == nil {
 		return st.Q.SetDeviceMaintenance(ctx, db.SetDeviceMaintenanceParams{ID: fleet.PhoneID})
 	}
 	p := *k.Phone
 	off := db.SetDeviceOffParams{OffAt: p.OffAt, OffRemindedAt: p.OffRemindedAt, ID: fleet.PhoneID}
-	return st.Tx(ctx, func(q *db.Queries) error {
+	keep := func(q *db.Queries) error {
 		r, err := q.GetDevice(ctx, fleet.PhoneID)
 		switch {
 		case errors.Is(err, sql.ErrNoRows) && p.SidecarToken == "":
@@ -124,7 +132,7 @@ func KeepPhone(ctx context.Context, st *store.Store, dataDir string) error {
 		if err := q.SetDeviceMaintenance(ctx, db.SetDeviceMaintenanceParams{Maintenance: p.Maintenance, ID: fleet.PhoneID}); err != nil {
 			return err
 		}
-		if p.PeerUid.Valid {
+		if p.PeerUid.Valid || p.Machine != "" {
 			if err := keepContainer(ctx, q, p, k.CA); err != nil {
 				return err
 			}
@@ -133,6 +141,12 @@ func KeepPhone(ctx context.Context, st *store.Store, dataDir string) error {
 			return err
 		}
 		return q.SetDeviceOff(ctx, off)
+	}
+	return st.Tx(ctx, func(q *db.Queries) error {
+		if err := keep(q); err != nil || k.Machines == nil && !p.PeerUid.Valid {
+			return err
+		}
+		return q.PhoneKeep(ctx, db.PhoneKeepParams{Machine: p.Machine, Placement: max(p.Placement, 1), ID: fleet.PhoneID})
 	})
 }
 

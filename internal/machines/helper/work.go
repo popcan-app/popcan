@@ -237,33 +237,38 @@ func (h *Helper) leave(ctx context.Context, self *entry, data bool) error {
 			return ctx.Err()
 		}
 	}
-	list, err := h.o.Phone.List(ctx)
+	return emptied(ctx, h.o.Phone, phone, data)
+}
+
+// emptied stops every phone here and with data removes it and its copies. phone is the one the last order named.
+func emptied(ctx context.Context, p devices.Provider, phone string, data bool) error {
+	list, err := p.List(ctx)
 	if err != nil {
 		return err
 	}
 	for _, d := range list {
-		if err := h.o.Phone.Stop(ctx, d.ID); err != nil && !errors.Is(err, devices.ErrNotFound) {
+		if err := p.Stop(ctx, d.ID); err != nil && !errors.Is(err, devices.ErrNotFound) {
 			return err
 		}
 		if !data {
 			continue
 		}
-		copies, err := h.o.Phone.ListSnapshots(ctx, d.ID)
+		copies, err := p.ListSnapshots(ctx, d.ID)
 		if err != nil && !errors.Is(err, devices.ErrNotFound) {
 			return err
 		}
 		for _, c := range copies {
-			if err := h.o.Phone.DeleteSnapshot(ctx, d.ID, c.ID); err != nil && !errors.Is(err, devices.ErrNotFound) {
+			if err := p.DeleteSnapshot(ctx, d.ID, c.ID); err != nil && !errors.Is(err, devices.ErrNotFound) {
 				return err
 			}
 		}
-		if err := h.o.Phone.Delete(ctx, d.ID); err != nil && !errors.Is(err, devices.ErrNotFound) {
+		if err := p.Delete(ctx, d.ID); err != nil && !errors.Is(err, devices.ErrNotFound) {
 			return err
 		}
 	}
 	// A deletion that was cut off leaves data without a phone, which no list has.
 	if data && phone != "" {
-		if err := h.o.Phone.Delete(ctx, phone); err != nil && !errors.Is(err, devices.ErrNotFound) {
+		if err := p.Delete(ctx, phone); err != nil && !errors.Is(err, devices.ErrNotFound) {
 			return err
 		}
 	}

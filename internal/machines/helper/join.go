@@ -21,6 +21,8 @@ import (
 const (
 	tryLasts  = 10 * time.Second
 	tryPauses = 2 * time.Second
+	// emptyWait is for a phone of before with all its data.
+	emptyWait = 10 * time.Minute
 )
 
 var (
@@ -29,19 +31,25 @@ var (
 	// ErrStranger is an answer from a machine that did not make the code.
 	ErrStranger = errors.New("helper: the machine at this address did not make this code")
 	ErrLine     = errors.New("helper: the panel answers, but the tunnel to it does not open")
+	// ErrPhone is a phone from before that nobody would command after the join.
+	ErrPhone = errors.New("helper: a phone from before is still on this machine; add --delete-phone at the end of the command to delete it with all its data and join")
 )
 
 type Joining struct {
 	// Dir and Wishes are those of Options.
 	Dir, Wishes string
 
+	// Phone runs phones on this machine. A phone of before is deleted only with DeletePhone.
+	Phone       devices.Provider
+	DeletePhone bool
+
 	Open  Open
 	Facts func(ctx context.Context) wire.Facts
 	HTTP  *http.Client
 }
 
-// Join makes this machine one of the Popcan at address. It ends any bond of before. Cut off anywhere, it can be run
-// again with the same code.
+// Join makes this machine one of the Popcan at address. One that belongs there already keeps its key, its place and its
+// phone; else any bond of before ends. Cut off anywhere, it can be run again with the same code.
 func Join(ctx context.Context, o Joining, address, code string) (wire.Joined, error) {
 	c, err := wire.ParseCode(code)
 	if err != nil {
@@ -58,29 +66,74 @@ func Join(ctx context.Context, o Joining, address, code string) (wire.Joined, er
 		return wire.Joined{}, wire.ErrProtocol
 	}
 	own := files(o.Dir)
-	key, err := own.joiningKey(c)
-	if err != nil {
-		return wire.Joined{}, err
-	}
 	tun, err := o.Open(ctx, Line{Key: c.Key(hello.Main), Address: c.Address(hello.Main), Main: hello.Main, Addresses: wire.Addresses{UDP: hello.UDP, Panel: address}})
 	if err != nil {
 		return wire.Joined{}, err
 	}
 	defer func() { _ = tun.Close() }()
-	got, err := ask(ctx, tun, wire.Join{Protocol: wire.Protocol, Key: key.Public(), Facts: o.Facts(ctx)})
+	join := func(k wire.PrivateKey, back string) (wire.Joined, error) {
+		got, err := ask(ctx, tun, wire.Join{Protocol: wire.Protocol, Key: k.Public(), Facts: o.Facts(ctx), Back: back})
+		if err == nil && got.Main != hello.Main {
+			err = ErrStranger
+		}
+		return got, err
+	}
+	var was bond
+	if own.read(bondFile, &was) == nil && was.check() == nil && was.Joined.Main == hello.Main {
+		k, err := wire.ParsePrivateKey(was.Key)
+		if err != nil {
+			return wire.Joined{}, err
+		}
+		got, err := join(k, was.Joined.Machine)
+		if err == nil {
+			return got, own.write(bondFile, bond{Key: was.Key, Joined: got})
+		}
+		if !errors.Is(err, wire.ErrClosed) {
+			return wire.Joined{}, err
+		}
+	}
+	phone, err := o.before(ctx)
 	if err != nil {
 		return wire.Joined{}, err
 	}
-	if got.Main != hello.Main {
-		return wire.Joined{}, ErrStranger
+	key, err := own.joiningKey(c)
+	if err != nil {
+		return wire.Joined{}, err
 	}
-	if err := errors.Join(own.remove(placedFile, ordersFile), files(o.Wishes).remove(wishApps, wishAddresses, wishImage)); err != nil {
+	got, err := join(key, "")
+	if err != nil {
+		return wire.Joined{}, err
+	}
+	if o.DeletePhone {
+		ctx, stop := context.WithTimeout(context.WithoutCancel(ctx), emptyWait)
+		defer stop()
+		if err := emptied(ctx, o.Phone, phone, true); err != nil {
+			return wire.Joined{}, err
+		}
+	}
+	if err := errors.Join(own.remove(placedFile, ordersFile, heardFile), files(o.Wishes).remove(wishApps, wishAddresses, wishImage)); err != nil {
 		return wire.Joined{}, err
 	}
 	if err := own.write(bondFile, bond{Key: key.Open(), Joined: got}); err != nil {
 		return wire.Joined{}, err
 	}
 	return got, own.remove(joiningFile)
+}
+
+// before is the phone the last order named. ErrPhone when one is here and may not go.
+func (o Joining) before(ctx context.Context) (string, error) {
+	var at placed
+	if err := files(o.Dir).read(placedFile, &at); err != nil && !errors.Is(err, os.ErrNotExist) && !errors.Is(err, errBroken) {
+		return "", err
+	}
+	if o.DeletePhone {
+		return at.Phone, nil
+	}
+	list, err := o.Phone.List(ctx)
+	if err == nil && len(list) > 0 {
+		err = ErrPhone
+	}
+	return at.Phone, err
 }
 
 func greet(ctx context.Context, client *http.Client, address string) (wire.Hello, error) {

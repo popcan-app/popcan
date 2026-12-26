@@ -35,13 +35,13 @@ Podman's OpenRC service starts the container at every boot, and the server start
 
 `popcan-server` writes the address and port the panel has in the home network to `/etc/conf.d/popcan.address` and shows that file to the container, so that `popcan setup-link` and `popcan recover-link` print a link that opens on another computer. Run it again when the machine gets another address. `ADDRESS` in the settings replaces that address: `lima.yaml` sets it to `localhost`, since the virtual machine's own address opens nowhere else.
 
-`popcan-addresses` writes the machine's own addresses to `/etc/conf.d/popcan.addresses`, for a server and for a helper: with every run of `popcan-server`, at boot and every hour. The container sees none of them, and the server keeps the phone's apps from the public ones (DECISIONS 391).
+`popcan-addresses` writes the machine's own addresses to `/etc/conf.d/popcan.addresses`, for a server and for a helper: with every run of `popcan-server`, at boot and every hour. The file is written in place with one write, blanks at its end when the list got shorter, because the container has this very file. The container sees none of them otherwise, and the server keeps the phone's apps from the public ones (DECISIONS 391).
 
 ## A machine that helps another one
 
 `setup.sh --helper` makes the same machine with `ROLE=helper` in `/etc/conf.d/popcan`, and the role stays: neither kind is set up again as the other. `popcan-server` then starts `popcan helper` in the same container, with the same limits and the same socket of Podman, but without a published port, an address or a setup link. Until it joins, the container waits.
 
-`popcan-join <address of the panel> <code>` runs `popcan helper join` once and then `popcan-server`. A helper that already runs here stops first and comes back when the join fails. The new one begins with the image of the settings, whatever a Popcan before had chosen.
+`popcan-join <address of the panel> <code>` runs `popcan helper join` once and then `popcan-server`. A helper that already runs here stops first and comes back when the join fails. The new one begins with the image of the settings, whatever a Popcan before had chosen. When a phone of a Popcan before is still there, it says so and does nothing; `--delete-phone` at the end deletes that phone with its data.
 
 **Wishes.** The helper, and the server too, cannot act as root on the machine. It writes files into `host/` of the data directory, and `popcan-wishes`, a supervised loop of root, looks at them every 2 seconds. It opens only regular files, no links, takes at most 4 KiB, and carries out only what has exactly the known form:
 

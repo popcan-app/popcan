@@ -88,6 +88,9 @@ func TestJoinRunsOnceAndThenStartsTheHelper(t *testing.T) {
 	if err == nil || !strings.HasSuffix(calls, "\nstart popcan\n") || strings.Contains(calls, "create") || read(t, h.conf+".image") != oldDigest+"\n" {
 		t.Errorf("after a join that failed: %v %s", err, calls)
 	}
+	if calls, out, err = h.run(t, "popcan-join", []string{"https://panel.example.com", "PCJ1-X", "--delete-phone", h.conf}); err != nil || !strings.Contains(calls, " helper join https://panel.example.com PCJ1-X --delete-phone\n") {
+		t.Errorf("%v %s %s", err, out, calls)
+	}
 	write(t, h.conf, read(t, "popcan.conf"), 0o644)
 	if calls, out, err = h.run(t, "popcan-join", []string{"https://panel.example.com", "PCJ1-X", h.conf}); err == nil || calls != "" || !strings.Contains(out, "a Popcan of its own") {
 		t.Errorf("a server joined another one: %v %s %s", err, out, calls)

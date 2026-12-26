@@ -54,7 +54,7 @@ func TestEveryOperationOfMachinesIsOff(t *testing.T) {
 	slices.Sort(seen)
 	want := []string{
 		"machines-check", "machines-code-create", "machines-code-drop", "machines-code-get", "machines-exit-put", "machines-get", "machines-hello", "machines-list",
-		"machines-remove", "machines-rename", "machines-update", "machines-uses", "phone-logins", "phone-logins-put", "phone-place", "phone-place-put",
+		"machines-remove", "machines-rename", "machines-update", "machines-uses", "phone-delete", "phone-logins", "phone-logins-put", "phone-place", "phone-place-put",
 	}
 	if !slices.Equal(seen, want) {
 		t.Errorf("the operations are %s", strings.Join(seen, ", "))

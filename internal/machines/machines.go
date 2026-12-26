@@ -41,6 +41,8 @@ var (
 	ErrAddress = errors.New("machines: Popcan has no address for other machines")
 	// ErrPhone: there is a phone already, and it cannot be moved yet.
 	ErrPhone = errors.New("machines: there is a phone already")
+	// ErrExits: one more exit, and none of them would work.
+	ErrExits = errors.New("machines: there cannot be more ways out")
 	// ErrFit: the machine has a hard Problem.
 	ErrFit = errors.New("machines: it cannot run there")
 	// ErrState: not possible while the machine is leaving or updating.
@@ -70,6 +72,8 @@ type Service interface {
 	Phone(ctx context.Context) (PhonePlace, error)
 	// PlacePhone says where the phone will be made. It moves none.
 	PlacePhone(ctx context.Context, id string) (PhonePlace, error)
+	// DeletePhone deletes the phone with its data and the copies on its machine.
+	DeletePhone(ctx context.Context) (PhonePlace, error)
 	Logins(ctx context.Context) (PhoneLogins, error)
 	// AllowLogins goes on after too many logins were asked for, or stops them.
 	AllowLogins(ctx context.Context, on bool) (PhoneLogins, error)
@@ -114,7 +118,7 @@ type Server struct {
 	CPUs     int      `json:"cpus"`
 	Room     Room     `json:"room"`
 	Tight    []string `json:"tight" enum:"memory,disk" doc:"What is nearly full"`
-	Phone    bool     `json:"phone" doc:"The phone is on it, or will be made there"`
+	Phone    bool     `json:"phone" doc:"The phone is on it"`
 	Apps     []App    `json:"apps" doc:"The server apps on it"`
 	Exit     bool     `json:"exit" doc:"Apps of the phone may use the internet from here"`
 }

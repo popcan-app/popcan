@@ -9,6 +9,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/machines/wire"
 )
 
@@ -25,10 +26,12 @@ func errHTTP(err error) error {
 		{ErrUsed, http.StatusConflict, "used", "the phone or an app is still on this machine"},
 		{ErrFull, http.StatusConflict, "full", "there cannot be more machines"},
 		{ErrAddress, http.StatusConflict, "address", "Popcan has no address another machine could reach"},
-		{ErrPhone, http.StatusConflict, "phone", "there is a phone already, and it cannot be moved yet"},
+		{ErrPhone, http.StatusConflict, "phone", "there is a phone already, and it cannot be moved to another machine yet; delete it to make a new one there"},
+		{ErrExits, http.StatusConflict, "exits", "there cannot be more ways out; turn off a VPN or another machine first"},
 		{ErrFit, http.StatusConflict, "fit", "the phone cannot run on this machine"},
 		{ErrState, http.StatusConflict, "state", "this is not possible while the machine leaves or is updated"},
 		{wire.ErrProtocol, http.StatusConflict, "outdated", "the machine needs an update of Popcan first"},
+		{devices.ErrState, http.StatusConflict, "busy", "Popcan is working on the phone; try again when that is done"},
 		{wire.ErrAway, http.StatusServiceUnavailable, "away", "the machine does not answer"},
 	} {
 		if errors.Is(err, k.err) {
@@ -176,6 +179,13 @@ func Register(s *api.Server, svc Service, on func(context.Context) bool, recent 
 				return nil, err
 			}
 			return answer(svc.PlacePhone(ctx, in.Body.Machine))
+		})
+	api.Register(s, op("phone-delete", http.MethodDelete, "/device/place", "Delete the phone with its apps, its data and the copies on its machine; it stays off, and a new one can be placed anywhere (owner only, recent sign-in)"),
+		func(ctx context.Context, _ *none) (*body[PhonePlace], error) {
+			if err := recent(ctx); err != nil {
+				return nil, err
+			}
+			return answer(svc.DeletePhone(ctx))
 		})
 	api.Register(s, op("phone-logins", http.MethodGet, "/device/logins", "The logins a phone on another machine asked for, and whether they are stopped (owner only)"),
 		func(ctx context.Context, _ *none) (*body[PhoneLogins], error) { return answer(svc.Logins(ctx)) })

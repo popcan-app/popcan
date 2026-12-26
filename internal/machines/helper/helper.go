@@ -18,8 +18,14 @@ import (
 	"github.com/popcan-app/popcan/internal/machines/wire"
 )
 
-// lingers is how long a machine that left still answers, so that the main one can hear that it did.
-const lingers = time.Minute
+const (
+	// lingers is how long a machine that left still answers after the main one heard it, and unheard when it did not.
+	lingers = time.Minute
+	unheard = 24 * time.Hour
+	// goesOn is how long a phone goes on without a word from the main machine. Nobody may be left who can stop it.
+	goesOn   = 30 * 24 * time.Hour
+	quietAsk = time.Hour
+)
 
 var (
 	ErrNotJoined = errors.New("helper: this machine belongs to no Popcan")
@@ -66,6 +72,11 @@ type Helper struct {
 	left   chan struct{}
 	moved  chan struct{}
 	linger time.Duration
+	// told closes once the main machine heard that this one left.
+	told     chan struct{}
+	toldOnce sync.Once
+	goesOn   time.Duration
+	quietAsk time.Duration
 	// at is told where an order is, for tests that end the machine there.
 	at func(point string)
 	// listen is where the phone's sidecar comes for its way out.
@@ -88,7 +99,7 @@ func Load(o Options) (*Helper, error) {
 	if o.Public == nil {
 		o.Public = public.New(public.Options{})
 	}
-	h := &Helper{o: o, files: files(o.Dir), left: make(chan struct{}), moved: make(chan struct{}, 1), linger: lingers, at: func(string) {}}
+	h := &Helper{o: o, files: files(o.Dir), left: make(chan struct{}), moved: make(chan struct{}, 1), linger: lingers, told: make(chan struct{}), goesOn: goesOn, quietAsk: quietAsk, at: func(string) {}}
 	h.listen = func(ctx context.Context, at netip.AddrPort) (net.Listener, error) {
 		return (&net.ListenConfig{}).Listen(ctx, "tcp", at.String())
 	}
@@ -163,6 +174,7 @@ func (h *Helper) Take(o wire.Order) (wire.Report, error) {
 			// It may still fail, and the main machine must not take it for done.
 			return wire.Report{}, wire.ErrFull
 		}
+		h.hears()
 		return wire.Report{}, wire.ErrClosed
 	}
 	if h.base.Err() != nil {
@@ -280,10 +292,15 @@ func (h *Helper) Report(ctx context.Context, id string, wait time.Duration) (wir
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if e.Order.Kind == wire.MachineLeave && h.orders.left() {
+		h.hears()
+	}
 	return e.Report, nil
 }
 
+func (h *Helper) hears() { h.toldOnce.Do(func() { close(h.told) }) }
+
 // forget ends the bond. The bond goes first: without it the rest means nothing and the next join removes it.
 func (h *Helper) forget() error {
-	return errors.Join(h.files.remove(bondFile, placedFile, ordersFile), files(h.o.Wishes).remove(wishApps, wishAddresses, wishImage))
+	return errors.Join(h.files.remove(bondFile, placedFile, ordersFile, heardFile), files(h.o.Wishes).remove(wishApps, wishAddresses, wishImage))
 }

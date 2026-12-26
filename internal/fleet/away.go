@@ -74,7 +74,7 @@ func (m *Manager) look(ctx context.Context) (devices.Device, error) {
 func (m *Manager) heard(err error) {
 	line, version := errors.Is(err, wire.ErrAway), errors.Is(err, wire.ErrProtocol)
 	m.mu.Lock()
-	was := m.awayLocked()
+	was := m.gone
 	m.outdated = version
 	switch {
 	case !line && !version:
@@ -86,11 +86,12 @@ func (m *Manager) heard(err error) {
 		m.silences++
 	}
 	now := m.awayLocked()
+	m.gone = now != nil
 	m.mu.Unlock()
 	switch {
-	case was == nil && now != nil:
+	case !was && now != nil:
 		m.log.Warn("the phone's machine is away", "device", PhoneID, "code", now.Code)
-	case was != nil && now == nil:
+	case was && now == nil:
 		m.log.Info("the phone's machine is back", "device", PhoneID)
 		// The connection waits for its next try, and a new one begins at once.
 		m.drop(PhoneID)
@@ -122,6 +123,15 @@ func (m *Manager) away() *PhoneAway {
 }
 
 func (m *Manager) awayLocked() *PhoneAway {
+	if heard, away := m.line(); away {
+		if heard.IsZero() {
+			heard = m.silent
+		}
+		if heard.IsZero() {
+			heard = m.now()
+		}
+		return &PhoneAway{Since: heard.Unix(), Code: AwayLine}
+	}
 	switch {
 	case m.outdated:
 		return &PhoneAway{Since: m.silent.Unix(), Code: AwayVersion}
@@ -140,6 +150,9 @@ func (m *Manager) mayOrder() bool {
 	defer m.mu.Unlock()
 	return m.refusal == nil || m.now().Sub(m.lastTold) >= refusedWait
 }
+
+// Look has Run look at the phone now, for a machine that is back.
+func (m *Manager) Look() { m.wakeUp() }
 
 // answers says that the machine of the phone spoke last and takes orders.
 func (m *Manager) answers() bool {

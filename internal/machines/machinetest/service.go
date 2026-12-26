@@ -283,6 +283,16 @@ func (s *Service) PlacePhone(_ context.Context, id string) (machines.PhonePlace,
 	return s.place(), nil
 }
 
+func (s *Service) DeletePhone(context.Context) (machines.PhonePlace, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if d := s.find(s.place().Machine); d != nil && d.State == machines.Away {
+		return machines.PhonePlace{}, wire.ErrAway
+	}
+	s.made = false
+	return s.place(), nil
+}
+
 func (s *Service) Logins(context.Context) (machines.PhoneLogins, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

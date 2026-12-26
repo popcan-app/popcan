@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/devices/fake"
 	"github.com/popcan-app/popcan/internal/doctor"
 	"github.com/popcan-app/popcan/internal/machines/machinetest"
 	"github.com/popcan-app/popcan/internal/machines/wire"
@@ -366,7 +367,7 @@ func TestJoining(t *testing.T) {
 	}))
 	t.Cleanup(panel.Close)
 
-	o := Joining{Dir: filepath.Join(t.TempDir(), "machine"), Wishes: t.TempDir(), HTTP: panel.Client(), Facts: func(context.Context) wire.Facts { return wire.Facts{Protocol: wire.Protocol} }}
+	o := Joining{Phone: fake.New(nil), Dir: filepath.Join(t.TempDir(), "machine"), Wishes: t.TempDir(), HTTP: panel.Client(), Facts: func(context.Context) wire.Facts { return wire.Facts{Protocol: wire.Protocol} }}
 	o.Open = func(_ context.Context, l Line) (Tunnel, error) {
 		peers, err := desk.Peers(t.Context())
 		if err != nil {
@@ -456,5 +457,45 @@ func TestFacts(t *testing.T) {
 	m = Machine{Probe: machineFiles{free: 2000}, Networks: func(context.Context) wire.Networks { return wire.Networks{Guard: make([]netip.Prefix, 1)} }}
 	if f := m.Facts(t.Context()); f.Check() != nil || f.Binder != "" || f.Disk != 0 || f.Networks.Guard != nil {
 		t.Errorf("a machine that tells nothing: %+v", f)
+	}
+}
+
+func TestAPhoneNobodyAsksForStops(t *testing.T) {
+	t.Parallel()
+	p := bonded(t)
+	h := p.start(t)
+	done(t, h, order(t, wire.PhoneCreate, wire.Phone{Spec: &spec}))
+	done(t, h, order(t, wire.PhoneStart, phone(wire.Phone{})))
+	h.quietAsk = 10 * time.Millisecond
+	ctx, stop := context.WithCancel(t.Context())
+	over := make(chan struct{})
+	go func() { defer close(over); h.quiet(ctx) }()
+	defer func() { stop(); <-over }()
+	state := func() devices.State {
+		d, err := p.phone.Get(ctx, spec.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d.State
+	}
+	file := filepath.Join(p.o.Dir, heardFile)
+	for _, err := os.Stat(file); err != nil; _, err = os.Stat(file) {
+		time.Sleep(time.Millisecond)
+	}
+	if state() != devices.Running {
+		t.Fatal("it stopped at once")
+	}
+	old := time.Now().Add(-goesOn)
+	if err := os.Chtimes(file, old, old); err != nil {
+		t.Fatal(err)
+	}
+	for end := time.Now().Add(10 * time.Second); state() != devices.Stopped; time.Sleep(time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("it goes on for ever")
+		}
+	}
+	h.noted(http.NotFoundHandler()).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil))
+	if at, err := h.files.when(heardFile); err != nil || time.Since(at) > time.Minute {
+		t.Fatal(at, err)
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"os"
 	"sync"
 	"time"
 
@@ -64,7 +65,7 @@ func (h *Helper) serve(ctx context.Context) error {
 	}
 	ctx, stop := context.WithCancel(ctx)
 	srv := &http.Server{
-		Handler: h.Handler(), ReadHeaderTimeout: dialWait, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 8 << 10,
+		Handler: h.noted(h.Handler()), ReadHeaderTimeout: dialWait, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 8 << 10,
 		BaseContext: func(net.Listener) context.Context { return ctx },
 	}
 	var wg sync.WaitGroup
@@ -79,6 +80,7 @@ func (h *Helper) serve(ctx context.Context) error {
 	})
 	wg.Go(func() { splice(ctx, fromMain{out}, h.o.Public.Open) })
 	wg.Go(func() { h.egress(ctx, tun) })
+	wg.Go(func() { h.quiet(ctx) })
 	h.o.Log.Info("listening", "machine", machine)
 
 	select {
@@ -86,14 +88,68 @@ func (h *Helper) serve(ctx context.Context) error {
 		return nil
 	case <-h.left:
 	}
-	t := time.NewTimer(h.linger)
+	t := time.NewTimer(unheard)
 	defer t.Stop()
 	select {
 	case <-ctx.Done():
 		return nil
+	case <-h.told:
+		t.Reset(h.linger)
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-t.C:
+		}
 	case <-t.C:
 	}
 	return errors.Join(ErrLeft, h.forget())
+}
+
+// quiet stops the phone when the main machine said nothing for goesOn. Its data stays, and an order starts it again.
+func (h *Helper) quiet(ctx context.Context) {
+	t := time.NewTicker(h.quietAsk)
+	defer t.Stop()
+	for {
+		if at, err := h.files.when(heardFile); errors.Is(err, os.ErrNotExist) {
+			h.note()
+		} else if err == nil && time.Since(at) >= h.goesOn {
+			if err := h.halt(ctx); err != nil {
+				h.o.Log.Warn("a phone nobody asks for did not stop", "err", err)
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+func (h *Helper) halt(ctx context.Context) error {
+	list, err := h.o.Phone.List(ctx)
+	if err != nil {
+		return err
+	}
+	for _, d := range list {
+		if d.State == devices.Stopped {
+			continue
+		}
+		h.o.Log.Warn("the main machine said nothing for a long time, so the phone stops", "device", d.ID)
+		if err := h.o.Phone.Stop(ctx, d.ID); err != nil && !errors.Is(err, devices.ErrNotFound) {
+			return err
+		}
+	}
+	return nil
+}
+
+// note writes down that the main machine was heard, once an hour at most.
+func (h *Helper) note() {
+	if at, err := h.files.when(heardFile); err == nil && time.Since(at).Abs() < h.quietAsk {
+		return
+	}
+	if err := h.files.put(heardFile, []byte("{}")); err != nil {
+		h.o.Log.Warn("that the main machine was heard is not written down", "err", err)
+	}
 }
 
 // fromMain drops whoever is not the main machine. The tunnel lets nobody else in; this holds when it ever does.
@@ -110,6 +166,13 @@ func (l fromMain) Accept() (net.Conn, error) {
 		}
 		_ = c.Close()
 	}
+}
+
+func (h *Helper) noted(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.note()
+		next.ServeHTTP(w, r)
+	})
 }
 
 // Handler is what the main machine reaches at wire.PortOrders.

@@ -95,6 +95,14 @@ func (d *Desk) Join(_ context.Context, by wire.Key, j wire.Join) (wire.Joined, e
 		return wire.Joined{}, wire.ErrClosed
 	case c.by == j.Key:
 		return c.got, nil
+	case j.Back != "":
+		i := slices.IndexFunc(d.joined, func(p wire.Peer) bool { return p.Key == j.Key && p.Machine == j.Back })
+		if i < 0 {
+			return wire.Joined{}, wire.ErrClosed
+		}
+		c.by, c.got = j.Key, wire.Joined{Machine: j.Back, Name: "Helper", Address: d.joined[i].Address, Main: d.hello.Main, Term: d.term, UDP: d.hello.UDP}
+		d.change()
+		return c.got, nil
 	case slices.ContainsFunc(d.joined, func(p wire.Peer) bool { return p.Key == j.Key }):
 		return wire.Joined{}, wire.ErrClosed
 	case len(d.joined) >= wire.MaxMachines-1:

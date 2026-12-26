@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/machines/wire"
 )
@@ -15,6 +16,7 @@ const (
 	placedFile  = "placed.json"
 	ordersFile  = "orders.json"
 	joiningFile = "joining.json"
+	heardFile   = "heard.json"
 
 	maxFile = 16 << 20
 )
@@ -56,6 +58,14 @@ func (f files) read(name string, into any) error {
 		return errBroken
 	}
 	return nil
+}
+
+func (f files) when(name string) (time.Time, error) {
+	i, err := os.Stat(filepath.Join(string(f), name))
+	if err != nil {
+		return time.Time{}, err
+	}
+	return i.ModTime(), nil
 }
 
 func (f files) write(name string, v any) error {

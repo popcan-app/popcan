@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"net/netip"
+	"os"
 	"slices"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -366,6 +368,13 @@ func (s *Service) believe(ctx context.Context, f *far, t wire.Term) {
 		return
 	}
 	if s.newer.CompareAndSwap(false, true) {
+		number := strconv.FormatInt(t.Number, 10)
+		if b, err := os.ReadFile(s.newerFile()); err == nil && string(b) == number {
+			return
+		}
+		if err := put(s.newerFile(), []byte(number)); err != nil {
+			s.o.Log.Warn("the owner may hear of the other server again after a restart", "error", err)
+		}
 		s.o.Log.Warn("another server is the main one of this Popcan now", "machine", f.id)
 		s.o.Tell(ctx, "Another server took over", "Your servers follow another copy of this Popcan now, and take no orders from this one.")
 	}

@@ -250,7 +250,9 @@ func TestAPhoneOnAnotherMachineFromTheCodeToTheEnd(t *testing.T) {
 
 	line.set(true)
 	until("the machine is away", func() bool { return state().State == machines.Away })
-	until("the phone is away", func() bool { works(); return phone.Away != nil && phone.Away.Code == "line" })
+	if works(); phone.Away == nil || phone.Away.Code != "line" || phone.Away.Machine != got.Machine {
+		t.Errorf("the machine is away and the phone is not: %+v", phone.Away)
+	}
 	if phone.State != devices.Running || phone.Desired != "running" {
 		t.Errorf("%+v", phone)
 	}
@@ -267,9 +269,20 @@ func TestAPhoneOnAnotherMachineFromTheCodeToTheEnd(t *testing.T) {
 	if code, body := ask(http.MethodDelete, at, nil); code != http.StatusConflict || !strings.Contains(body, `"code":"used"`) {
 		t.Fatal(code, body)
 	}
+	if code, body := ask(http.MethodPost, "/system/reset", map[string]string{"confirm": "reset"}); code != http.StatusConflict || !strings.Contains(body, `"code":"machines"`) {
+		t.Fatal(code, body)
+	}
+	var place machines.PhonePlace
+	do(http.MethodDelete, "/device/place", nil, &place)
+	if place.Made || place.Machine != got.Machine {
+		t.Errorf("%+v", place)
+	}
+	if _, err := there.Get(ctx, fleet.PhoneID); !errors.Is(err, devices.ErrNotFound) {
+		t.Errorf("the phone is still there: %v", err)
+	}
 	do(http.MethodDelete, at+"?lost=true", nil, nil)
 	until("the machine is gone", func() bool { code, _ := ask(http.MethodGet, at, nil); return code == http.StatusNotFound })
-	var place machines.PhonePlace
+	place = machines.PhonePlace{}
 	do(http.MethodGet, "/device/place", nil, &place)
 	if place.Machine == got.Machine || place.Made || len(place.Places) != 1 {
 		t.Errorf("%+v", place)

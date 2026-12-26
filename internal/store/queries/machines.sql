@@ -5,6 +5,22 @@ SELECT machine, key_secret FROM machine_self WHERE id = 1;
 INSERT INTO machine_self (id, machine, key_secret) VALUES (1, ?, ?)
 ON CONFLICT (id) DO UPDATE SET machine = excluded.machine, key_secret = excluded.key_secret;
 
+-- name: MachineRows :many
+SELECT * FROM machines ORDER BY joined_at, id;
+
+-- name: MachineRowPut :exec
+INSERT INTO machines (id, name, public_key, address, state, exit_on, facts, networks, joined_from, joined_at, seen_at, told_at, removed_at, fills_from, fills_stopped_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- name: MachineSelfClear :exec
+DELETE FROM machine_self;
+
+-- name: MachineCodesClear :exec
+DELETE FROM machine_codes;
+
+-- name: MachineRowsClear :exec
+DELETE FROM machines;
+
 -- name: MachineAdd :exec
 INSERT INTO machines (id, name, public_key, address, facts, networks, joined_from, joined_at, seen_at)
 VALUES (sqlc.arg(id), sqlc.arg(name), sqlc.arg(public_key), sqlc.arg(address), sqlc.arg(facts), sqlc.arg(networks), sqlc.arg(joined_from), sqlc.arg(now), sqlc.arg(now));
@@ -73,6 +89,9 @@ SELECT machine, placement FROM devices WHERE id = ?;
 
 -- name: PhonePlace :execrows
 UPDATE devices SET machine = sqlc.arg(machine), placement = placement + 1 WHERE id = sqlc.arg(id) AND data_id = '' AND machine != sqlc.arg(machine);
+
+-- name: PhoneKeep :exec
+UPDATE devices SET machine = ?, placement = ? WHERE id = ?;
 
 -- name: PhoneLost :execrows
 UPDATE devices SET machine = '', placement = placement + 1, state = 'stopped', data_id = '', peer_uid = NULL, zone = '', maintenance = '' WHERE machine = ? AND machine != '';

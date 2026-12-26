@@ -34,6 +34,9 @@ UPDATE devices SET peer_uid = ? WHERE id = ? AND data_id = ? AND peer_uid IS NUL
 -- name: SetDeviceData :exec
 UPDATE devices SET data_id = sqlc.arg(data_id), peer_uid = NULL, zone = '' WHERE id = sqlc.arg(id) AND data_id != sqlc.arg(data_id);
 
+-- name: SetDeviceGone :exec
+UPDATE devices SET data_id = '', peer_uid = NULL, zone = '', maintenance = '' WHERE id = ?;
+
 -- name: SetDeviceZone :exec
 UPDATE devices SET zone = sqlc.arg(zone) WHERE id = sqlc.arg(id) AND data_id = sqlc.arg(data_id);
 

@@ -1,11 +1,14 @@
 #!/bin/sh
-# Makes this machine one of a Popcan: popcan-join https://panel.example.com PCJ1-...
+# Makes this machine one of a Popcan: popcan-join https://panel.example.com PCJ1-... [--delete-phone]
 set -eu
-conf="${3:-/etc/conf.d/popcan}"
+phone=
+[ "${3:-}" != --delete-phone ] || phone="$3"
+conf="${4:-/etc/conf.d/popcan}"
+[ -n "$phone" ] || conf="${3:-$conf}"
 say() { printf 'popcan: %s\n' "$*"; }
 die() { say "$*" >&2; exit 1; }
 
-[ "$#" -ge 2 ] || die "usage: popcan-join <address of the panel> <code>"
+[ "$#" -ge 2 ] || die "usage: popcan-join <address of the panel> <code> [--delete-phone]"
 [ "$(id -u)" = 0 ] || die "run as root"
 [ -f "$conf" ] || die "run setup.sh --helper first"
 ROLE=
@@ -28,7 +31,7 @@ trap 'exit 1' HUP INT TERM
 podman run --rm --network bridge --log-driver none \
 	--cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m \
 	--group-add "$(getent group docker | cut -d: -f3)" \
-	-v /run/podman:/run/podman -v "$DATA:/data" "$IMAGE" helper join "$1" "$2"
+	-v /run/podman:/run/podman -v "$DATA:/data" "$IMAGE" helper join "$1" "$2" ${phone:+"$phone"}
 trap - EXIT HUP INT TERM
 # The digest was the choice of a Popcan before; a new one has its own.
 rm -f "$conf.image"

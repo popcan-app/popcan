@@ -13,6 +13,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -30,6 +31,8 @@ import (
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
+var errNoKey = errors.New("service: the main key is not the one of this Popcan")
+
 const (
 	// Port is the UDP port of the tunnel.
 	Port = 20001
@@ -41,7 +44,7 @@ const (
 type Options struct {
 	Store   *store.Store
 	Secrets secrets.Store
-	// Dir holds what is this machine's own and in no backup: the term.
+	// Dir holds what is this machine's own and in no backup: the term, and the main key for a Stash that lost it.
 	Dir string
 	// Phone is the id of the phone, Here the one of this machine.
 	Phone string
@@ -62,6 +65,10 @@ type Options struct {
 	// Tell puts a line into the Inbox, Ask a question about a login. The answer comes through AnswerLogin.
 	Tell func(ctx context.Context, title, body string)
 	Ask  func(ctx context.Context, l Login) error
+	// Room is how many more exits there may be.
+	Room func(ctx context.Context) (int, error)
+	// DeletePhone deletes the phone with its data, wherever it is.
+	DeletePhone func(ctx context.Context) error
 	// Exit opens a public address from another machine, or from this one when machine is not valid. Without it there are no
 	// exits.
 	Exit func(ctx context.Context, tun wire.Net, machine netip.Addr, to netip.AddrPort) (net.Conn, error)
@@ -190,12 +197,14 @@ func (s *Service) Forget(ctx context.Context) error {
 	s.self, s.far, s.mine, s.denied = self{}, map[string]*far{}, said{}, map[Login]time.Time{}
 	s.mu.Unlock()
 	s.newer.Store(false)
-	err := os.Remove(s.termFile())
-	if errors.Is(err, os.ErrNotExist) {
-		err = nil
+	var errs []error
+	for _, f := range []string{s.termFile(), s.keyFile(), s.newerFile()} {
+		if err := os.Remove(f); !errors.Is(err, os.ErrNotExist) {
+			errs = append(errs, err)
+		}
 	}
 	s.Kick()
-	return errors.Join(err, s.readPlace(ctx))
+	return errors.Join(append(errs, s.readPlace(ctx))...)
 }
 
 func (s *Service) down() {
@@ -250,11 +259,7 @@ func (s *Service) load(ctx context.Context) (self, error) {
 	var me self
 	switch {
 	case err == nil:
-		text, err := s.o.Secrets.Value(ctx, row.KeySecret, reader)
-		if err != nil {
-			return self{}, err
-		}
-		if me.key, err = wire.ParsePrivateKey(text); err != nil {
+		if me.key, err = s.mainKey(ctx, row); err != nil {
 			return self{}, err
 		}
 		me.id = row.Machine
@@ -265,8 +270,45 @@ func (s *Service) load(ctx context.Context) (self, error) {
 	default:
 		return self{}, err
 	}
+	if err := put(s.keyFile(), []byte(me.key.Open())); err != nil {
+		return self{}, err
+	}
 	me.term, err = s.term(me)
 	return me, err
+}
+
+// mainKey is the one the other machines know. After a restore of an older backup Stash may not have it; the copy beside
+// the term does, and goes back into Stash.
+func (s *Service) mainKey(ctx context.Context, row db.MachineSelfRow) (wire.PrivateKey, error) {
+	m, err := s.o.Store.Q.MachineGet(ctx, row.Machine)
+	if err != nil {
+		return wire.PrivateKey{}, err
+	}
+	fits := func(text string) (wire.PrivateKey, bool) {
+		k, err := wire.ParsePrivateKey(text)
+		return k, err == nil && k.Public().String() == m.PublicKey
+	}
+	text, err := s.o.Secrets.Value(ctx, row.KeySecret, reader)
+	if err == nil {
+		if k, ok := fits(text); ok {
+			return k, nil
+		}
+		err = errNoKey
+	}
+	b, rerr := os.ReadFile(s.keyFile())
+	k, ok := fits(strings.TrimSpace(string(b)))
+	if rerr != nil || !ok {
+		return wire.PrivateKey{}, err
+	}
+	secret, err := s.keep(ctx, k)
+	if err != nil {
+		return wire.PrivateKey{}, err
+	}
+	return k, s.o.Store.Q.MachineSelfPut(ctx, db.MachineSelfPutParams{Machine: row.Machine, KeySecret: secret})
+}
+
+func (s *Service) keep(ctx context.Context, k wire.PrivateKey) (string, error) {
+	return s.o.Secrets.Put(ctx, "", secrets.Secret{Kind: secrets.KindKey, Name: "Key of this Popcan for its servers", Value: k.Open(), Note: "Used by Popcan to be known by your other servers"})
 }
 
 func (s *Service) first(ctx context.Context) (self, error) {
@@ -274,7 +316,7 @@ func (s *Service) first(ctx context.Context) (self, error) {
 	if err != nil {
 		return self{}, err
 	}
-	secret, err := s.o.Secrets.Put(ctx, "", secrets.Secret{Kind: secrets.KindKey, Name: "Key of this Popcan for its servers", Value: key.Open(), Note: "Used by Popcan to be known by your other servers"})
+	secret, err := s.keep(ctx, key)
 	if err != nil {
 		return self{}, err
 	}
@@ -292,7 +334,9 @@ func (s *Service) first(ctx context.Context) (self, error) {
 	return me, err
 }
 
-func (s *Service) termFile() string { return filepath.Join(s.o.Dir, "term.json") }
+func (s *Service) termFile() string  { return filepath.Join(s.o.Dir, "term.json") }
+func (s *Service) keyFile() string   { return filepath.Join(s.o.Dir, "main.key") }
+func (s *Service) newerFile() string { return filepath.Join(s.o.Dir, "newer") }
 
 // term is made when this machine becomes the main one. It is not in the database: a restore here must not turn it back,
 // and one elsewhere must bring a higher one.

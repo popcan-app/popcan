@@ -207,6 +207,15 @@ func (q *Queries) SetDeviceData(ctx context.Context, arg SetDeviceDataParams) er
 	return err
 }
 
+const setDeviceGone = `-- name: SetDeviceGone :exec
+UPDATE devices SET data_id = '', peer_uid = NULL, zone = '', maintenance = '' WHERE id = ?
+`
+
+func (q *Queries) SetDeviceGone(ctx context.Context, id string) error {
+	_, err := q.db.ExecContext(ctx, setDeviceGone, id)
+	return err
+}
+
 const setDeviceMaintenance = `-- name: SetDeviceMaintenance :exec
 UPDATE devices SET maintenance = ? WHERE id = ?
 `

@@ -38,6 +38,12 @@ The phone manager of `popcan server`. It keeps the single-phone row (`PhoneID = 
 - `UpdateImage` answers `goesOn` instead of an error when the server ends or the machine goes away, and when an update another server began is still being finished.
 - Connections to the phone go through `devices.Connector` when the provider is one.
 
+- `Options.Line` is the word of the tunnel about that machine. It counts at once, so the phone and the machine are away and back together.
+
+## Deleting
+
+`Remove` stops the phone, deletes it with its data and the copies beside it, and leaves it turned off. The row stays, so its number of the placement goes on. A phone whose machine is away is not deleted (`ErrAway`); a deletion that was cut off is finished by the next one.
+
 ## On and off
 
 - The phone stays on (DECISIONS 274). Only `Start` and `Stop` change that, and `Stop` notes since when it is off (`devices.off_at`). `Restart` of a phone the owner turned off is `ErrOff`, also while its first image is downloaded. `Off` tells it without a provider call, `WaitReady` waits for the device API and starts nothing.

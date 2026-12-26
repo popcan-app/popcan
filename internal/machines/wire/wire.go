@@ -16,7 +16,7 @@ import (
 )
 
 // Protocol changes with every change to a message here.
-const Protocol = 3
+const Protocol = 4
 
 const (
 	MaxMachines  = 16

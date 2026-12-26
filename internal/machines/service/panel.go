@@ -80,7 +80,7 @@ func (s *Service) server(ctx context.Context, row db.Machine) (machines.Server, 
 func (s *Service) detail(ctx context.Context, row db.Machine) (machines.ServerDetail, error) {
 	v := machines.Server{
 		ID: row.ID, Name: row.Name, State: machines.Works, SeenAt: row.SeenAt, JoinedAt: row.JoinedAt, From: row.JoinedFrom,
-		Phone: s.hasPhone(row.ID), Exit: row.ExitOn != 0, Apps: []machines.App{},
+		Phone: s.hasPhone(row.ID) && s.made(ctx), Exit: row.ExitOn != 0, Apps: []machines.App{},
 	}
 	var what said
 	line := machines.Check{ID: lineCheck, Status: "ok"}
@@ -132,7 +132,7 @@ func (s *Service) detail(ctx context.Context, row db.Machine) (machines.ServerDe
 			v.Apps = append(v.Apps, machines.App{ID: u.ID, Title: u.Title})
 		}
 	}
-	d := machines.ServerDetail{Server: v, CheckedAt: what.CheckedAt, Checks: []machines.Check{line}, Speed: what.Speed, Problems: machines.Fit(what.Facts, v.State, what.Speed, v.Phone && s.made(ctx))}
+	d := machines.ServerDetail{Server: v, CheckedAt: what.CheckedAt, Checks: []machines.Check{line}, Speed: what.Speed, Problems: machines.Fit(what.Facts, v.State, what.Speed, v.Phone)}
 	for _, c := range what.Facts.Checks {
 		d.Checks = append(d.Checks, machines.Check{ID: c.ID, Status: c.Status, Detail: c.Detail})
 	}
@@ -237,6 +237,11 @@ func (s *Service) SetExit(ctx context.Context, id string, on bool) (machines.Ser
 	to := int64(0)
 	if on {
 		to = 1
+		if s.o.Room != nil {
+			if err := s.exitFits(ctx, id); err != nil {
+				return machines.Server{}, err
+			}
+		}
 	}
 	n, err := s.o.Store.Q.MachineExitSet(ctx, db.MachineExitSetParams{ExitOn: to, ID: id})
 	if err != nil {
@@ -247,6 +252,18 @@ func (s *Service) SetExit(ctx context.Context, id string, on bool) (machines.Ser
 	}
 	s.lines.fire()
 	return s.again(ctx, id)
+}
+
+func (s *Service) exitFits(ctx context.Context, id string) error {
+	row, err := s.one(ctx, id)
+	if err != nil || row.ExitOn != 0 {
+		return err
+	}
+	left, err := s.o.Room(ctx)
+	if err == nil && left <= 0 {
+		err = machines.ErrExits
+	}
+	return err
 }
 
 func (s *Service) Check(ctx context.Context, id string) (machines.ServerDetail, error) {
@@ -384,12 +401,28 @@ func (s *Service) Phone(ctx context.Context) (machines.PhonePlace, error) {
 	return out, nil
 }
 
+// DeletePhone leaves the place as it is: a new phone is made there, or where the owner says then.
+func (s *Service) DeletePhone(ctx context.Context) (machines.PhonePlace, error) {
+	if s.o.DeletePhone == nil {
+		return machines.PhonePlace{}, machines.ErrState
+	}
+	if at := s.where().Machine; at != "" {
+		if _, away := s.heard(at); away {
+			return machines.PhonePlace{}, wire.ErrAway
+		}
+	}
+	if err := s.o.DeletePhone(ctx); err != nil {
+		return machines.PhonePlace{}, err
+	}
+	return s.Phone(ctx)
+}
+
 func (s *Service) PlacePhone(ctx context.Context, id string) (machines.PhonePlace, error) {
 	d, err := s.Get(ctx, id)
 	if err != nil {
 		return machines.PhonePlace{}, err
 	}
-	if d.Phone {
+	if s.hasPhone(id) {
 		return s.Phone(ctx)
 	}
 	if s.made(ctx) {

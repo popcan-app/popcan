@@ -78,12 +78,13 @@ func RunHelper(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 }
 
 // JoinAsHelper answers the name the Popcan gave this machine.
-func JoinAsHelper(ctx context.Context, cfg config.Config, address, code string) (string, error) {
+func JoinAsHelper(ctx context.Context, cfg config.Config, address, code string, deletePhone bool) (string, error) {
 	ctx, stop := context.WithTimeout(ctx, joinWait)
 	defer stop()
-	client := helperHTTP()
+	client, phone := helperHTTP(), helperPhone(slog.New(slog.DiscardHandler))
 	got, err := helper.Join(ctx, helper.Joining{
-		Dir: machineDir(cfg), Wishes: wishesDir(cfg), Open: helper.Through(link.HelperOptions{HTTP: client}), Facts: helperFacts(cfg, helperPhone(slog.New(slog.DiscardHandler)).EgressAddr), HTTP: client,
+		Dir: machineDir(cfg), Wishes: wishesDir(cfg), Open: helper.Through(link.HelperOptions{HTTP: client}), Facts: helperFacts(cfg, phone.EgressAddr), HTTP: client,
+		Phone: phone, DeletePhone: deletePhone,
 	}, address, code)
 	return got.Name, err
 }

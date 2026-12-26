@@ -157,6 +157,15 @@ func (q *Queries) MachineCodeUse(ctx context.Context, arg MachineCodeUseParams) 
 	return result.RowsAffected()
 }
 
+const machineCodesClear = `-- name: MachineCodesClear :exec
+DELETE FROM machine_codes
+`
+
+func (q *Queries) MachineCodesClear(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, machineCodesClear)
+	return err
+}
+
 const machineCodesDropOf = `-- name: MachineCodesDropOf :exec
 DELETE FROM machine_codes WHERE machine = ? AND machine != ''
 `
@@ -405,6 +414,102 @@ func (q *Queries) MachineRename(ctx context.Context, arg MachineRenameParams) (i
 	return result.RowsAffected()
 }
 
+const machineRowPut = `-- name: MachineRowPut :exec
+INSERT INTO machines (id, name, public_key, address, state, exit_on, facts, networks, joined_from, joined_at, seen_at, told_at, removed_at, fills_from, fills_stopped_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+`
+
+type MachineRowPutParams struct {
+	ID             string
+	Name           string
+	PublicKey      string
+	Address        string
+	State          string
+	ExitOn         int64
+	Facts          string
+	Networks       string
+	JoinedFrom     string
+	JoinedAt       int64
+	SeenAt         int64
+	ToldAt         int64
+	RemovedAt      int64
+	FillsFrom      int64
+	FillsStoppedAt int64
+}
+
+func (q *Queries) MachineRowPut(ctx context.Context, arg MachineRowPutParams) error {
+	_, err := q.db.ExecContext(ctx, machineRowPut,
+		arg.ID,
+		arg.Name,
+		arg.PublicKey,
+		arg.Address,
+		arg.State,
+		arg.ExitOn,
+		arg.Facts,
+		arg.Networks,
+		arg.JoinedFrom,
+		arg.JoinedAt,
+		arg.SeenAt,
+		arg.ToldAt,
+		arg.RemovedAt,
+		arg.FillsFrom,
+		arg.FillsStoppedAt,
+	)
+	return err
+}
+
+const machineRows = `-- name: MachineRows :many
+SELECT id, name, public_key, address, state, exit_on, facts, networks, joined_from, joined_at, seen_at, told_at, removed_at, fills_from, fills_stopped_at FROM machines ORDER BY joined_at, id
+`
+
+func (q *Queries) MachineRows(ctx context.Context) ([]Machine, error) {
+	rows, err := q.db.QueryContext(ctx, machineRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Machine{}
+	for rows.Next() {
+		var i Machine
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.PublicKey,
+			&i.Address,
+			&i.State,
+			&i.ExitOn,
+			&i.Facts,
+			&i.Networks,
+			&i.JoinedFrom,
+			&i.JoinedAt,
+			&i.SeenAt,
+			&i.ToldAt,
+			&i.RemovedAt,
+			&i.FillsFrom,
+			&i.FillsStoppedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const machineRowsClear = `-- name: MachineRowsClear :exec
+DELETE FROM machines
+`
+
+func (q *Queries) MachineRowsClear(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, machineRowsClear)
+	return err
+}
+
 const machineSaid = `-- name: MachineSaid :execrows
 UPDATE machines SET facts = ?1, networks = CASE WHEN CAST(?2 AS TEXT) = '' THEN networks ELSE CAST(?2 AS TEXT) END,
   seen_at = max(seen_at, CAST(?3 AS INTEGER)) WHERE id = ?4 AND state != 'removed'
@@ -458,6 +563,15 @@ func (q *Queries) MachineSelf(ctx context.Context) (MachineSelfRow, error) {
 	var i MachineSelfRow
 	err := row.Scan(&i.Machine, &i.KeySecret)
 	return i, err
+}
+
+const machineSelfClear = `-- name: MachineSelfClear :exec
+DELETE FROM machine_self
+`
+
+func (q *Queries) MachineSelfClear(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, machineSelfClear)
+	return err
 }
 
 const machineSelfPut = `-- name: MachineSelfPut :exec
@@ -649,6 +763,21 @@ func (q *Queries) PhoneFillsSince(ctx context.Context, arg PhoneFillsSinceParams
 		return nil, err
 	}
 	return items, nil
+}
+
+const phoneKeep = `-- name: PhoneKeep :exec
+UPDATE devices SET machine = ?, placement = ? WHERE id = ?
+`
+
+type PhoneKeepParams struct {
+	Machine   string
+	Placement int64
+	ID        string
+}
+
+func (q *Queries) PhoneKeep(ctx context.Context, arg PhoneKeepParams) error {
+	_, err := q.db.ExecContext(ctx, phoneKeep, arg.Machine, arg.Placement, arg.ID)
+	return err
 }
 
 const phoneLost = `-- name: PhoneLost :execrows

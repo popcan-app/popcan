@@ -23,13 +23,13 @@ func runHelper(ctx context.Context, args []string, stdout io.Writer, log *slog.L
 	switch {
 	case len(args) == 0:
 		return app.RunHelper(ctx, cfg, log)
-	case len(args) == 3 && args[0] == "join":
-		name, err := app.JoinAsHelper(ctx, cfg, args[1], args[2])
+	case len(args) >= 3 && args[0] == "join" && (len(args) == 3 || len(args) == 4 && args[3] == "--delete-phone"):
+		name, err := app.JoinAsHelper(ctx, cfg, args[1], args[2], len(args) == 4)
 		if err != nil {
 			return err
 		}
 		_, err = fmt.Fprintf(stdout, "this machine belongs to the Popcan at %s now, as %q\n", args[1], name)
 		return err
 	}
-	return errors.New("usage: popcan helper [join ADDRESS CODE]")
+	return errors.New("usage: popcan helper [join ADDRESS CODE [--delete-phone]]")
 }

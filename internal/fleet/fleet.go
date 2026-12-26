@@ -68,6 +68,9 @@ type Options struct {
 	Pool     PoolLimits
 	// Free answers the free bytes of the disk the phone is on; nil skips the check before a copy.
 	Free func() (int64, error)
+	// Line answers whether the tunnel to the phone's machine is silent and when it was heard last. Its word counts at once, so
+	// that phone and machine are away at the same time.
+	Line func() (time.Time, bool)
 	// GaveUp is told once when the phone stopped by itself too often to be started again.
 	GaveUp func()
 	// Keeps says that the owner keeps a copy, so an update of the image leaves it.
@@ -134,6 +137,9 @@ type Manager struct {
 	// silent is since when the machine of the phone does not answer, silences how often one of its answers did not come.
 	silent   time.Time
 	silences int
+	// line is Options.Line, gone what the last look found.
+	line func() (time.Time, bool)
+	gone bool
 	// outdated is true when it answers and speaks another version.
 	outdated bool
 	// refusal is why it takes no orders, since when, and when one was given last.
@@ -206,10 +212,13 @@ func New(o Options) *Manager {
 	if o.Restored == nil {
 		o.Restored = func(context.Context, string, error) {}
 	}
+	if o.Line == nil {
+		o.Line = func() (time.Time, bool) { return time.Time{}, false }
+	}
 	if o.Flush == nil {
 		o.Flush = func(context.Context) error { return nil }
 	}
-	return &Manager{wake: make(chan struct{}, 1), free: o.Free, onGaveUp: o.GaveUp, keeps: o.Keeps, updated: o.Updated, copied: o.Copied, restored: o.Restored, flush: o.Flush, orders: o.Orders, p: o.Provider, q: o.Queries, now: o.Now, rnd: o.Rand, log: o.Log, dial: o.Dial, lim: o.Pool, tick: 10 * time.Second, faultWait: faultWait, renewWait: fetchAgain, conns: map[string]*conn{}, cache: map[string]devices.Device{}, activity: map[string]activity{}, revived: map[string]revival{}, checked: map[string]revival{}}
+	return &Manager{wake: make(chan struct{}, 1), free: o.Free, line: o.Line, onGaveUp: o.GaveUp, keeps: o.Keeps, updated: o.Updated, copied: o.Copied, restored: o.Restored, flush: o.Flush, orders: o.Orders, p: o.Provider, q: o.Queries, now: o.Now, rnd: o.Rand, log: o.Log, dial: o.Dial, lim: o.Pool, tick: 10 * time.Second, faultWait: faultWait, renewWait: fetchAgain, conns: map[string]*conn{}, cache: map[string]devices.Device{}, activity: map[string]activity{}, revived: map[string]revival{}, checked: map[string]revival{}}
 }
 
 func (m *Manager) newToken() (string, error) {

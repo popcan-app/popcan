@@ -147,6 +147,7 @@ type machine struct {
 	open        helper.Open
 	facts       atomic.Pointer[wire.Facts]
 	id          string
+	deletePhone bool
 	over        chan error
 	stop        context.CancelFunc
 }
@@ -165,7 +166,7 @@ func (m *machine) join(command string) (wire.Joined, error) {
 	word := strings.Fields(command)
 	ctx, stop := context.WithTimeout(m.t.Context(), time.Minute)
 	defer stop()
-	got, err := helper.Join(ctx, helper.Joining{Dir: m.dir, Wishes: m.wishes, Open: m.open, Facts: m.read, HTTP: http.DefaultClient}, word[1], word[2])
+	got, err := helper.Join(ctx, helper.Joining{Dir: m.dir, Wishes: m.wishes, Open: m.open, Facts: m.read, HTTP: http.DefaultClient, Phone: m.phone, DeletePhone: m.deletePhone}, word[1], word[2])
 	m.id = got.Machine
 	return got, err
 }
@@ -261,7 +262,7 @@ func TestAMachineJoinsGetsThePhoneAndLeaves(t *testing.T) {
 		t.Fatalf("%+v", d)
 	}
 	list, err := p.List(ctx)
-	if err != nil || len(list) != 2 || !list[0].Main || !list[0].Phone || list[0].Name != "Living room" {
+	if err != nil || len(list) != 2 || !list[0].Main || list[0].Phone || list[0].Name != "Living room" {
 		t.Fatalf("%+v %v", list, err)
 	}
 	if d, err := p.Check(ctx, m.id); err != nil || d.Speed <= 0 {
@@ -478,6 +479,116 @@ func TestOnlyWhoHoldsTheMainKeyCanReplaceThisServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	until(t, "it left the newer one", func() bool { _, err := q.Get(ctx, m.id); return errors.Is(err, machines.ErrNotFound) })
+}
+
+func (p *popcan) make() {
+	p.t.Helper()
+	if _, err := p.placed.Create(p.t.Context(), devices.Spec{ID: fleet.PhoneID, Name: "Phone", Kind: devices.Phone, SidecarToken: token}); err != nil {
+		p.t.Fatal(err)
+	}
+	data, err := p.placed.DataID(p.t.Context(), fleet.PhoneID)
+	if err == nil {
+		err = p.st.Q.SetDeviceData(p.t.Context(), db.SetDeviceDataParams{DataID: data, ID: fleet.PhoneID})
+	}
+	if err != nil {
+		p.t.Fatal(err)
+	}
+}
+
+func TestANewCodeBringsAMachineBackOrTakesItOver(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	n, clock := machinetest.NewNet(1), machinetest.NewClock()
+	p := begin(t, n, mainAt, t.TempDir(), clock)
+	m := joined(t, n, p)
+	if _, err := p.PlacePhone(ctx, m.id); err != nil {
+		t.Fatal(err)
+	}
+	p.make()
+	_ = m.end()
+	was := m.id
+	got, err := m.join(p.code().Command)
+	if err != nil || got.Machine != was || got.Address != wire.Main.Next() {
+		t.Fatalf("it did not come back: %+v %v", got, err)
+	}
+	m.run()
+	until(t, "the phone answers again", func() bool { _, err := p.placed.Get(ctx, fleet.PhoneID); return err == nil })
+	if list, err := p.List(ctx); err != nil || len(list) != 2 {
+		t.Fatalf("%+v %v", list, err)
+	}
+
+	_ = m.end()
+	if _, err := p.Remove(ctx, was, true); err != nil {
+		t.Fatal(err)
+	}
+	c := p.code()
+	if _, err := m.join(c.Command); !errors.Is(err, helper.ErrPhone) {
+		t.Fatalf("a phone nobody commands stays: %v", err)
+	}
+	if _, err := m.phone.Get(ctx, fleet.PhoneID); err != nil {
+		t.Fatalf("it went without a word: %v", err)
+	}
+	m.deletePhone = true
+	if got, err = m.join(c.Command); err != nil || got.Machine == was {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if _, err := m.phone.Get(ctx, fleet.PhoneID); !errors.Is(err, devices.ErrNotFound) {
+		t.Fatalf("the phone of before is still there: %v", err)
+	}
+	m.run()
+	until(t, "it works", func() bool { return p.server(m.id).State == machines.Works })
+	if _, err := p.PlacePhone(ctx, m.id); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAStashFromBeforeTheMachinesGetsTheKeyBack(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	n, clock := machinetest.NewNet(1), machinetest.NewClock()
+	dir := t.TempDir()
+	p := begin(t, n, mainAt, dir, clock)
+	p.code()
+	was := p.me()
+	row, err := p.st.Q.MachineSelf(ctx)
+	if err == nil {
+		err = errors.Join(p.o.Secrets.Delete(ctx, row.KeySecret), p.Close())
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := begin(t, machinetest.NewNet(2), mainAt, dir, clock)
+	until(t, "it is up again", func() bool { return q.line.Load() != nil })
+	if me := q.me(); me.key.Public() != was.key.Public() || me.term != was.term {
+		t.Errorf("%+v, was %+v", me, was)
+	}
+	if err := q.Forget(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if left, _ := os.ReadDir(filepath.Join(dir, "machine")); len(left) > 2 {
+		t.Errorf("after a reset: %v", left)
+	}
+}
+
+func TestOneExitMoreIsRefusedBeforeAllStop(t *testing.T) {
+	t.Parallel()
+	p := begin(t, machinetest.NewNet(1), mainAt, t.TempDir(), machinetest.NewClock())
+	left := 1
+	p.o.Room = func(context.Context) (int, error) { return left, nil }
+	p.code()
+	id := p.me().id
+	for range 2 {
+		if _, err := p.SetExit(t.Context(), id, true); err != nil {
+			t.Fatal(err)
+		}
+		left = 0
+	}
+	if _, err := p.SetExit(t.Context(), id, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.SetExit(t.Context(), id, true); !errors.Is(err, machines.ErrExits) {
+		t.Fatal(err)
+	}
 }
 
 func TestARestartKeepsTheTermAndTheMachines(t *testing.T) {

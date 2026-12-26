@@ -249,3 +249,51 @@ func TestADatabaseThatCannotBeReadLeavesTheBackupsWord(t *testing.T) {
 		t.Fatalf("work of the time of the backup is taken up: %q %v", r.Maintenance, err)
 	}
 }
+
+func TestARestoreLeavesTheServersAndThePlaceOfThePhone(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	svc, st, data, _ := setup(t)
+	own := popcanOf(t, svc)
+	wantPhone(t, st, "running")
+	exec := func(st *store.Store, queries ...string) {
+		t.Helper()
+		for _, q := range queries {
+			if _, err := st.DB.ExecContext(ctx, q); err != nil {
+				t.Fatal(q, err)
+			}
+		}
+	}
+	exec(st,
+		"INSERT INTO machines (id, name, public_key, address, joined_at) VALUES ('m_gone', 'Gone', 'k3', '10.77.0.9', 1)",
+		"INSERT INTO phone_fills (machine, entry, target, asked_at) VALUES ('m_gone', 'e', 'x', 1)")
+	it, err := own.CreateNow(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := own.back(ctx, it.ID); err != nil {
+		t.Fatal(err)
+	}
+	exec(st, "DELETE FROM machines",
+		"INSERT INTO machines (id, name, public_key, address, joined_at) VALUES ('m_main', 'Home', 'k1', '10.77.0.1', 1), ('m_far', 'Attic', 'k2', '10.77.0.2', 2)",
+		"INSERT INTO machine_self (id, machine, key_secret) VALUES (1, 'm_main', 's1')",
+		"INSERT INTO settings (key, value, updated_at) VALUES ('machines.enabled', 'true', 1)",
+		"UPDATE devices SET machine = 'm_far', placement = 7, data_id = 'data7'")
+	if _, err := ApplyPending(data); err != nil {
+		t.Fatal(err)
+	}
+	now := reopen(t, data)
+	rows, err := now.Q.MachineList(ctx)
+	if err != nil || len(rows) != 2 || rows[1].ID != "m_far" || rows[1].PublicKey != "k2" {
+		t.Fatalf("%+v %v", rows, err)
+	}
+	if self, err := now.Q.MachineSelf(ctx); err != nil || self.Machine != "m_main" {
+		t.Fatalf("%+v %v", self, err)
+	}
+	if on, err := now.Q.GetSetting(ctx, "machines.enabled"); err != nil || on != "true" {
+		t.Fatal(on, err)
+	}
+	if d, err := now.Q.GetDevice(ctx, fleet.PhoneID); err != nil || d.Machine != "m_far" || d.Placement != 7 || d.DataID != "data7" {
+		t.Fatalf("%+v %v", d, err)
+	}
+}

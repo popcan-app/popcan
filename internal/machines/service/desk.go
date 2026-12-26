@@ -139,7 +139,7 @@ func (s *Service) Join(ctx context.Context, by wire.Key, j wire.Join) (wire.Join
 	s.join.Lock()
 	defer s.join.Unlock()
 	var row db.Machine
-	fresh := false
+	fresh, back := false, false
 	err = s.o.Store.Tx(ctx, func(q *db.Queries) error {
 		now := s.o.Now()
 		c, err := q.MachineCodeOfKey(ctx, by.String())
@@ -152,6 +152,19 @@ func (s *Service) Join(ctx context.Context, by wire.Key, j wire.Join) (wire.Join
 		known, err := q.MachineOfKey(ctx, j.Key.String())
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
+		}
+		if j.Back != "" {
+			if row = known; err != nil || known.ID != j.Back || known.State != "joined" || c.Machine != "" && c.Machine != known.ID {
+				return wire.ErrClosed
+			}
+			if c.Machine != "" {
+				return nil
+			}
+			if n, err := q.MachineCodeUse(ctx, db.MachineCodeUseParams{Machine: row.ID, Now: now.Unix(), PublicKey: by.String()}); err != nil || n == 0 {
+				return errors.Join(err, wire.ErrClosed)
+			}
+			back = true
+			return nil
 		}
 		if c.Machine != "" || err == nil {
 			if row = known; err != nil || known.State == removed || c.Machine != known.ID {
@@ -185,6 +198,9 @@ func (s *Service) Join(ctx context.Context, by wire.Key, j wire.Join) (wire.Join
 	})
 	if err != nil {
 		return wire.Joined{}, err
+	}
+	if back {
+		s.peers.fire()
 	}
 	if fresh {
 		s.peers.fire()

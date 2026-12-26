@@ -15,11 +15,18 @@ A machine that works for the main machine of a Popcan elsewhere: `popcan helper`
 
 ## Leaving
 
-`machine.leave` cuts the orders under way, stops the phone, with data removes it and its copies, and refuses every later order with `closed`. The machine answers for one minute more, so that the main one hears of it, and then forgets the bond, the orders and the wishes. A crash in between begins that minute again. When something could not be stopped or removed the order fails and the bond stays.
+`machine.leave` cuts the orders under way, stops the phone, with data removes it and its copies, and refuses every later order with `closed`. The machine answers until one minute after the main one was heard again, 24 hours at most, so that it hears of the end also over a line that broke, and then forgets the bond, the orders and the wishes. A crash in between begins that time again. When something could not be stopped or removed the order fails and the bond stays.
 
 ## Joining
 
 `Join` reads `wire.Hello`, stops with `ErrStranger` unless the code was made by the machine that answers, opens the tunnel with the temporary key and sends its own. The key of its own is written down before it is sent, so the same code can be tried again after a lost answer or a crash; it is another one for another code. The bond is written last, in one piece with the key, and replaces a bond of before.
+
+- A machine that belongs to the same main one names itself in `Join.Back` with its old key. It gets its row back with the phone on it, and the code is used. When that is refused the code stays open and it joins as a new one.
+- A new one takes no phone along: `ErrPhone`, unless `DeletePhone` is set, which removes it with its data after the join.
+
+## Without a main machine
+
+After 30 days without a word from the main machine the phone stops, and its data stays. The machine goes on listening, and the main one starts the phone again when it is back. The time of the last word is written down once an hour, so a restart does not begin the 30 days anew. A machine whose main one lost its key therefore ends by itself; a new code typed on it takes it over sooner.
 
 ## Connections
 
@@ -33,7 +40,7 @@ A machine that works for the main machine of a Popcan elsewhere: `popcan helper`
 
 ## Files
 
-In `machine/` of the data directory: `main.json` (the key and all of `wire.Joined`, mode 0600), `placed.json`, `orders.json`, and `joining.json` while it joins. Each is replaced as a whole and synced. A broken `orders.json` begins anew; the others stop the start.
+In `machine/` of the data directory: `main.json` (the key and all of `wire.Joined`, mode 0600), `placed.json`, `orders.json`, `joining.json` while it joins, and `heard.json`, when the main machine was heard last. Each is replaced as a whole and synced. A broken `orders.json` begins anew; the others stop the start.
 
 In `host/`: the wishes `apps`, `addresses` and `image`, which root's `popcan-wishes` reads ([host/README.md](../../../host/README.md)).
 

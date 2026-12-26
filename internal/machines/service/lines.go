@@ -40,6 +40,24 @@ func (s *Service) Site(context.Context) (machines.Site, error) {
 	return out, nil
 }
 
+// PhoneLine says whether the machine of the phone is away, and when it was heard last. The one Popcan runs on never is.
+func (s *Service) PhoneLine() (time.Time, bool) {
+	at := s.where().Machine
+	if at == "" {
+		return time.Time{}, false
+	}
+	st, away := s.heard(at)
+	s.mu.Lock()
+	f := s.far[at]
+	s.mu.Unlock()
+	if !st.Heard.IsZero() || f == nil {
+		return st.Heard, away
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.heard, away
+}
+
 func (s *Service) Exits(ctx context.Context) ([]machines.Exit, error) {
 	if !s.o.On(ctx) || s.o.Exit == nil {
 		return nil, nil

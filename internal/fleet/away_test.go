@@ -624,3 +624,64 @@ func TestAHalfPhoneWhoseMachineIsAwayLosesNoTry(t *testing.T) {
 		t.Fatal(told, seen(t, m))
 	}
 }
+
+func TestPhoneAndMachineAreAwayTogether(t *testing.T) {
+	t.Parallel()
+	m, p, c := distantEnv(t, true)
+	heard, away := c.now(), false
+	m.line = func() (time.Time, bool) { return heard, away }
+	if d := seen(t, m); d.Away != nil {
+		t.Fatalf("%+v", d.Away)
+	}
+	away = true
+	if d := seen(t, m); d.Away == nil || d.Away.Code != AwayLine || d.Away.Since != heard.Unix() || d.State != devices.Running {
+		t.Fatalf("the machine is away and the phone is not: %+v", d)
+	}
+	p.set(wire.ErrAway, wire.ErrAway, false)
+	ticks(t, m, c, 1)
+	p.set(nil, nil, false)
+	away = false
+	ticks(t, m, c, 1)
+	if d := seen(t, m); d.Away != nil {
+		t.Fatalf("%+v", d.Away)
+	}
+}
+
+func TestADeletedPhoneIsGoneAndStaysOff(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	m, p, c := distantEnv(t, true)
+	if _, err := m.CreateSnapshot(ctx, "x"); err != nil {
+		t.Fatal(err)
+	}
+	p.set(wire.ErrAway, wire.ErrAway, false)
+	ticks(t, m, c, 5)
+	if err := m.Remove(ctx); !errors.Is(err, ErrAway) {
+		t.Fatal(err)
+	}
+	p.set(nil, nil, false)
+	ticks(t, m, c, 1)
+	if err := m.q.SetDeviceMaintenance(ctx, db.SetDeviceMaintenanceParams{Maintenance: `{"kind":"restore","half":true,"held":true}`, ID: PhoneID}); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Remove(ctx); err != nil {
+		t.Fatal(err)
+	}
+	ticks(t, m, c, 2)
+	r, err := m.row(ctx)
+	if err != nil || r.State != desiredStopped || r.DataID != "" || r.PeerUid.Valid || r.Maintenance != "" {
+		t.Fatalf("%+v %v", r, err)
+	}
+	if _, err := p.fake.Get(ctx, PhoneID); !errors.Is(err, devices.ErrNotFound) {
+		t.Fatal(err)
+	}
+	if err := m.Remove(ctx); err != nil {
+		t.Fatalf("a second time: %v", err)
+	}
+	if err := m.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if d := seen(t, m); d.State != devices.Running {
+		t.Fatalf("%+v", d)
+	}
+}
