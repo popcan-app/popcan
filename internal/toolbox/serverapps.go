@@ -302,10 +302,15 @@ func jobEnded(ctx context.Context, s serverapps.Service, app string, most time.D
 	defer cancel()
 	t := time.NewTicker(jobTick)
 	defer t.Stop()
+	// Get reads the app before its job, which may end in between.
+	over := false
 	for {
 		a, err := s.Get(ctx, app)
-		if err != nil || a.Job == nil || a.Job.Status != serverapps.JobRunning {
+		if err != nil || a.Job == nil || over {
 			return a, err
+		}
+		if over = a.Job.Status != serverapps.JobRunning; over {
+			continue
 		}
 		select {
 		case <-until.Done():
