@@ -57,11 +57,12 @@ func (s *shelved) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 		}
 		_ = t.Close()
 	case parts[0] == "volumes" && q.Method == http.MethodDelete:
-		if s.volumes[parts[1]] == nil {
+		switch v := s.volumes[parts[1]]; {
+		case v == nil:
 			http.NotFound(w, q)
-		} else if s.volumes[parts[1]].of != "" {
+		case v.of != "":
 			w.WriteHeader(http.StatusConflict)
-		} else {
+		default:
 			delete(s.volumes, parts[1])
 		}
 	case parts[0] == "networks" && q.Method == http.MethodDelete:
