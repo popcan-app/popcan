@@ -9,6 +9,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
+	"github.com/popcan-app/popcan/internal/store/db"
 )
 
 // Setting is the key of the switch for server apps, the people the owner invites and the door. Off, no part of it runs.
@@ -262,7 +263,8 @@ type Digests interface {
 
 // Files keeps the files of the apps with their history. A tree names one version and is never empty.
 type Files interface {
-	Put(ctx context.Context, app string, f ServerAppFiles, by By) (tree string, err error)
+	// Put belongs to the transaction of q, which writes the plan of these files.
+	Put(ctx context.Context, q *db.Queries, app string, f ServerAppFiles, by By) (tree string, err error)
 	// Get answers the newest version for an empty tree, and ErrNotFound for one that is not there.
 	Get(ctx context.Context, app, tree string) (ServerAppFiles, error)
 	Remove(ctx context.Context, app string) error

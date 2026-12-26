@@ -12,6 +12,7 @@ import (
 	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
+	"github.com/popcan-app/popcan/internal/store/db"
 )
 
 // Runtimes has one runtime for each machine. A machine without one is away.
@@ -65,7 +66,7 @@ type Files struct {
 	apps map[string][]serverapps.ServerAppFiles
 }
 
-func (f *Files) Put(_ context.Context, app string, in serverapps.ServerAppFiles, _ serverapps.By) (string, error) {
+func (f *Files) Put(_ context.Context, _ *db.Queries, app string, in serverapps.ServerAppFiles, _ serverapps.By) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.apps == nil {

@@ -6,8 +6,8 @@ The apps that run on the owner's server beside the phone (MOD-1): what the API a
 
 - `Runtimes`: the `run.Runtime` of a machine, `ErrUnavailable` when it is away. Empty is the machine of the server.
 - `secrets.Store`: the Stash. `server_app_secrets` has the ids of the entries and never a value.
-- `Digests`: what a tag means now. `Registry` asks the registry, on the internet alone and as nobody. A plan is kept with digests, so its hash, which the owner says yes to, names the very images.
-- `Files`: the files of an app. `StoredFiles` keeps the newest and those of each plan in `server_app_files`.
+- `Digests`: what a tag means now. `Registry` asks the registry, on the internet alone and as nobody. A plan is kept with digests, so its hash, which the owner says yes to, names the very images. All registries of a file have 2 minutes together.
+- `Files`: the files of an app. `StoredFiles` keeps the newest and those of each plan in `server_app_files`, in the transaction that writes the plan.
 - The tables `server_apps`, `server_app_plans`, `server_app_secrets`, `server_app_names`, `server_jobs`.
 
 `serverappstest` has fakes of the first, third and fourth, `runtest.NewFake` is a runtime, `internal/secrets/memory` a Stash.
@@ -24,7 +24,7 @@ The apps that run on the owner's server beside the phone (MOD-1): what the API a
 
 ## The jobs
 
-`Manager.Run` takes up every job that is written down, one worker for each, at most two installations or changes on a machine at once. While the setting is off it does nothing, and a job at work rests at its next call of the machine.
+`Manager.Run` takes up every job that is written down, one worker for each, at most two installations or changes on a machine at once. While the setting is off it does nothing, and a job at work rests at its next call of the machine, also when the engine ended under it: that is no failure.
 
 - A server that stopped takes the job up at its step and does that step again; every step can be repeated. Only `check` ends as `interrupted`, since nothing had happened. `switch` writes the plan and the next step in one transaction.
 - What fails before `switch`, or is stopped by the owner, goes back: `back` in the data of the job says why and is written before anything is undone. A change prepares and starts the old plan again, and leaves an old app alone that was never stopped. An installation takes its containers away and is a draft again, or removed, or stopped when an earlier one had left the app `failing`: such an app has data, which only a removal with data deletes.

@@ -17,20 +17,18 @@ type StoredFiles struct{ Store *store.Store }
 
 var _ Files = StoredFiles{}
 
-func (s StoredFiles) Put(ctx context.Context, app string, f ServerAppFiles, _ By) (string, error) {
+func (StoredFiles) Put(ctx context.Context, q *db.Queries, app string, f ServerAppFiles, _ By) (string, error) {
 	b, err := json.Marshal(f)
 	if err != nil {
 		return "", err
 	}
 	sum := sha256.Sum256(b)
 	tree := hex.EncodeToString(sum[:])
-	return tree, s.Store.Tx(ctx, func(q *db.Queries) error {
-		if err := q.ServerAppFilesPut(ctx, db.ServerAppFilesPutParams{App: app, Tree: tree, Files: string(b)}); err != nil {
-			return err
-		}
-		_, err := q.ServerAppFilesPrune(ctx, db.ServerAppFilesPruneParams{App: app, Newest: tree})
-		return err
-	})
+	if err := q.ServerAppFilesPut(ctx, db.ServerAppFilesPutParams{App: app, Tree: tree, Files: string(b)}); err != nil {
+		return "", err
+	}
+	_, err = q.ServerAppFilesPrune(ctx, db.ServerAppFilesPruneParams{App: app, Newest: tree})
+	return tree, err
 }
 
 func (s StoredFiles) Get(ctx context.Context, app, tree string) (ServerAppFiles, error) {

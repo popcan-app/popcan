@@ -242,12 +242,20 @@ func (w *work) do(ctx context.Context) error {
 	if err := w.stopping(ctx); err != nil {
 		return err
 	}
-	err := w.perform(inner)
+	err := w.off(ctx, w.perform(inner))
 	if w.step == StepSwitch || ctx.Err() != nil {
 		return err
 	}
 	if stopped := w.stopping(ctx); stopped != nil {
 		return stopped
+	}
+	return err
+}
+
+// off makes nothing of an error that came while the part was turned off: root ended the engine under the job.
+func (w *work) off(ctx context.Context, err error) error {
+	if err != nil && ctx.Err() == nil && !w.m.o.On(ctx) {
+		return errOff
 	}
 	return err
 }

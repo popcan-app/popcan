@@ -11,7 +11,13 @@ import (
 
 // look writes down how the apps are and tells the owner what changed for the worse. It starts and stops nothing.
 func (m *Manager) look(ctx context.Context) {
-	if ctx.Err() != nil || !m.o.On(ctx) {
+	if ctx.Err() != nil {
+		return
+	}
+	if !m.o.On(ctx) {
+		m.mu.Lock()
+		clear(m.away)
+		m.mu.Unlock()
 		return
 	}
 	rows, err := m.o.Store.Q.ServerAppList(ctx)
@@ -32,7 +38,7 @@ func (m *Manager) look(ctx context.Context) {
 		if err == nil {
 			all, err = rt.State(ctx)
 		}
-		if ctx.Err() != nil {
+		if ctx.Err() != nil || !m.o.On(ctx) {
 			return
 		}
 		if m.answered(ctx, machine, err); err != nil {

@@ -1,14 +1,18 @@
 package serverapps_test
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/serverapps"
+	"github.com/popcan-app/popcan/internal/serverapps/serverappstest"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/store/db"
@@ -101,7 +105,7 @@ func TestFilesStayWithTheirPlans(t *testing.T) {
 	}
 	put := func(compose string) string {
 		t.Helper()
-		tree, err := f.Put(ctx, "notes", serverapps.ServerAppFiles{Compose: compose, Answers: map[string]string{"A": "b"}}, serverapps.By{})
+		tree, err := f.Put(ctx, st.Q, "notes", serverapps.ServerAppFiles{Compose: compose, Answers: map[string]string{"A": "b"}}, serverapps.By{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -135,4 +139,29 @@ func TestFilesStayWithTheirPlans(t *testing.T) {
 	if _, err := f.Get(ctx, "notes", ""); !errors.Is(err, serverapps.ErrNotFound) {
 		t.Fatal(err)
 	}
+}
+
+type stuck struct{ asked int }
+
+func (s *stuck) Digest(ctx context.Context, _ spec.Image) (string, error) {
+	s.asked++
+	<-ctx.Done()
+	return "", ctx.Err()
+}
+
+func TestRegistriesThatNeverAnswerHaveOneLimitTogether(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	synctest.Test(t, func(t *testing.T) {
+		d := &stuck{}
+		m := serverapps.New(serverapps.Options{
+			Store: r.st, Runtimes: serverappstest.Runtimes{}, Secrets: r.stash, Digests: d, Files: r.files,
+			On: func(context.Context) bool { return true }, Now: time.Now, Log: store.NopLogger(),
+		})
+		began := time.Now()
+		_, err := m.Check(t.Context(), "", serverapps.ServerAppFiles{Compose: version("1")})
+		if !errors.Is(err, serverapps.ErrUnavailable) || time.Since(began) > 3*time.Minute || d.asked != 1 {
+			t.Fatal(err, time.Since(began), d.asked)
+		}
+	})
 }

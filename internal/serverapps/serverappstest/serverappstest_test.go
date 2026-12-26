@@ -27,8 +27,8 @@ func TestTheFakes(t *testing.T) {
 	if _, err := f.Get(ctx, "notes", ""); !errors.Is(err, serverapps.ErrNotFound) {
 		t.Fatal(err)
 	}
-	one, _ := f.Put(ctx, "notes", serverapps.ServerAppFiles{Compose: "1"}, serverapps.By{})
-	_, _ = f.Put(ctx, "notes", serverapps.ServerAppFiles{Compose: "2"}, serverapps.By{})
+	one, _ := f.Put(ctx, nil, "notes", serverapps.ServerAppFiles{Compose: "1"}, serverapps.By{})
+	_, _ = f.Put(ctx, nil, "notes", serverapps.ServerAppFiles{Compose: "2"}, serverapps.By{})
 	old, err := f.Get(ctx, "notes", one)
 	last, err2 := f.Get(ctx, "notes", "")
 	if old.Compose != "1" || last.Compose != "2" || err != nil || err2 != nil || len(f.Apps()) != 1 {

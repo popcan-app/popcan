@@ -35,6 +35,8 @@ type machine struct {
 	fails map[string]error
 	lines []run.Line
 	calls []string
+	// during is told of a call that begins.
+	during func(name string)
 	// slow answers how long a download goes on: until the channel closes or the caller gives up.
 	slow chan struct{}
 	busy int
@@ -51,6 +53,9 @@ func (m *machine) called(name string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.calls = append(m.calls, name)
+	if m.during != nil {
+		m.during(name)
+	}
 	return m.fails[name]
 }
 

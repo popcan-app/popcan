@@ -6,13 +6,18 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/serverapps/compose"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
-const appUser = "1000"
+const (
+	appUser = "1000"
+	// digestsIn is how long all registries of a file may take together.
+	digestsIn = 2 * time.Minute
+)
 
 // read answers no plan while a line is refused or a variable has no value.
 func (m *Manager) read(ctx context.Context, app string, f ServerAppFiles) (*spec.Plan, []spec.Line, error) {
@@ -34,6 +39,8 @@ func (m *Manager) read(ctx context.Context, app string, f ServerAppFiles) (*spec
 		p.Title = p.App
 	}
 	fixed := map[spec.Image]string{}
+	asks, done := context.WithTimeout(ctx, digestsIn)
+	defer done()
 	for i, s := range p.Services {
 		if s.Image.Digest != "" {
 			continue
@@ -41,10 +48,13 @@ func (m *Manager) read(ctx context.Context, app string, f ServerAppFiles) (*spec
 		d, ok := fixed[s.Image]
 		if !ok {
 			var err error
-			d, err = m.o.Digests.Digest(ctx, s.Image)
+			d, err = m.o.Digests.Digest(asks, s.Image)
 			if errors.Is(err, ErrNotFound) {
 				lines = append(lines, spec.Line{Answer: spec.Refused, Code: spec.NoImage, File: compose.File, Line: 1, Column: 1, Service: s.Name, Detail: s.Image.String()})
 				continue
+			}
+			if err != nil && asks.Err() != nil && ctx.Err() == nil {
+				err = ErrUnavailable
 			}
 			if err != nil {
 				return nil, nil, err
@@ -137,11 +147,8 @@ func (m *Manager) PutDraft(ctx context.Context, app string, f ServerAppFiles, by
 	if err != nil {
 		return ServerAppCheck{}, err
 	}
-	tree, err := m.o.Files.Put(ctx, app, f, by)
-	if err != nil {
-		return ServerAppCheck{}, err
-	}
 	now := m.o.Now().Unix()
+	var put db.ServerAppPlan
 	err = m.o.Store.Tx(ctx, func(q *db.Queries) error {
 		if err := leaving(ctx, q, app); err != nil {
 			return err
@@ -162,8 +169,9 @@ func (m *Manager) PutDraft(ctx context.Context, app string, f ServerAppFiles, by
 		case State(row.State) == Removed:
 			return ErrTaken
 		}
-		if p == nil {
-			return nil
+		tree, err := m.o.Files.Put(ctx, q, app, f, by)
+		if err != nil || p == nil {
+			return err
 		}
 		b, err := spec.Encode(*p)
 		if err != nil {
@@ -180,18 +188,17 @@ func (m *Manager) PutDraft(ctx context.Context, app string, f ServerAppFiles, by
 		if err := q.ServerAppPlanPut(ctx, db.ServerAppPlanPutParams{App: app, Hash: out.Plan.Hash, Plan: string(b), Tree: tree, CreatedAt: at}); err != nil {
 			return err
 		}
-		_, err = q.ServerAppPlanReplaced(ctx, db.ServerAppPlanReplacedParams{App: app, Newest: out.Plan.Hash})
+		if _, err := q.ServerAppPlanReplaced(ctx, db.ServerAppPlanReplacedParams{App: app, Newest: out.Plan.Hash}); err != nil {
+			return err
+		}
+		put, err = q.ServerAppPlanGet(ctx, db.ServerAppPlanGetParams{App: app, Hash: out.Plan.Hash})
 		return err
 	})
 	if err != nil {
 		return ServerAppCheck{}, err
 	}
 	if p != nil {
-		kept, err := m.o.Store.Q.ServerAppPlanGet(ctx, db.ServerAppPlanGetParams{App: app, Hash: out.Plan.Hash})
-		if err != nil {
-			return ServerAppCheck{}, err
-		}
-		d := describe(r, *p, kept, out.Secrets)
+		d := describe(r, *p, put, out.Secrets)
 		out.Plan = &d
 	}
 	m.ring()

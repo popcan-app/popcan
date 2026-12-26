@@ -5,13 +5,17 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
+	"github.com/popcan-app/popcan/internal/serverapps/serverappstest"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
+	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -539,5 +543,66 @@ func TestDraftsNobodyAppliedDoNotPileUp(t *testing.T) {
 	}
 	if did[db.ServerAppPlan](t)(r.st.Q.ServerAppPlanGet(t.Context(), db.ServerAppPlanGetParams{App: app, Hash: r.row().Plan})).ApprovedAt == 0 {
 		t.Fatal("the plan that runs lost its yes")
+	}
+}
+
+func TestTurnedOffDuringAStepTheJobIsNoFailure(t *testing.T) {
+	t.Parallel()
+	for _, call := range []string{"pull", "prepare", "start"} {
+		r := newRig(t)
+		r.server()
+		r.box.fail(call, errors.New("the engine was ended"))
+		r.box.during = func(name string) {
+			if name == call {
+				r.turn(false)
+			}
+		}
+		j := r.apply(version("1"))
+		r.serve()
+		r.until("the end of the engine", func() bool {
+			r.mu.Lock()
+			defer r.mu.Unlock()
+			return r.off
+		})
+		r.server()
+		r.box.during = nil
+		r.box.fail(call, nil)
+		r.turn(true)
+		r.serve()
+		if j = r.ended(j.ID); j.Status != serverapps.JobDone || len(r.notices()) != 0 {
+			t.Fatalf("%s: %+v %+v", call, j, r.notices())
+		}
+		r.sound()
+	}
+}
+
+func TestADraftAndItsFilesAreWrittenTogether(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	files := serverapps.StoredFiles{Store: r.st}
+	m := serverapps.New(serverapps.Options{
+		Store: r.st, Runtimes: serverappstest.Runtimes{"": r.box}, Secrets: r.stash, Digests: r.digests, Files: files,
+		On: func(context.Context) bool { return true }, Now: r.clock, Log: store.NopLogger(),
+	})
+	var wg sync.WaitGroup
+	for i := range 12 {
+		wg.Go(func() {
+			if _, err := m.PutDraft(t.Context(), app, serverapps.ServerAppFiles{Compose: version(strconv.Itoa(i))}, owner); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	plan := did[db.ServerAppPlan](t)(r.st.Q.ServerAppPlanNewest(t.Context(), app))
+	its, newest := did[serverapps.ServerAppFiles](t)(files.Get(t.Context(), app, plan.Tree)), did[serverapps.ServerAppFiles](t)(files.Get(t.Context(), app, ""))
+	if its.Compose != newest.Compose {
+		t.Fatal("the newest plan is not that of the newest files")
+	}
+	did[int64](t)(r.st.Q.ServerAppStateSet(t.Context(), db.ServerAppStateSetParams{State: string(serverapps.Removed), ID: app}))
+	if _, err := m.PutDraft(t.Context(), app, serverapps.ServerAppFiles{Compose: version("99")}, owner); !errors.Is(err, serverapps.ErrTaken) {
+		t.Fatal(err)
+	}
+	if got := did[serverapps.ServerAppFiles](t)(files.Get(t.Context(), app, "")); got.Compose != newest.Compose {
+		t.Fatal("a refused draft replaced the files")
 	}
 }

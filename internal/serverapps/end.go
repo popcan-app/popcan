@@ -132,6 +132,7 @@ func (w *work) undo(ctx context.Context) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
+	err = w.off(ctx, err)
 	if errors.Is(err, errOff) {
 		return err
 	}
