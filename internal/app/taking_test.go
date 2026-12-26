@@ -95,3 +95,20 @@ func TestAMoveEndsWithItsPart(t *testing.T) {
 		t.Error("the apps are held:", err)
 	}
 }
+
+func TestTheSignInsOfAgentsDoNotGoAlong(t *testing.T) {
+	t.Parallel()
+	a := serverIn(t, t.TempDir(), "").a
+	again := func() bool {
+		return slices.Contains(a.mainChanges(t.Context()), machines.MainChange{Thing: machines.ThingAgents, Fate: "again"})
+	}
+	if again() {
+		t.Error("nobody is signed in")
+	}
+	if _, err := a.Store.DB.ExecContext(t.Context(), "INSERT INTO agent_connections (id, name, provider, model, kind, created_at, updated_at) VALUES ('c_1', 'Claude', 'claude', '', 'external', 1, 1)"); err != nil {
+		t.Fatal(err)
+	}
+	if !again() {
+		t.Error("the page does not say that an agent has to sign in again")
+	}
+}
