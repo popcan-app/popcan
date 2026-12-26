@@ -136,13 +136,15 @@ func (m *Manager) leave(ctx context.Context, app string, r db.WaysBack) (bool, e
 	return err == nil, err
 }
 
-// wellAt says that an app can do without its old side. One whose machine is lost has nothing else.
+// wellAt says that an app can do without its old side. One whose machine is lost has nothing else. One the owner stopped
+// is well when its machine has it as it should be.
 func (m *Manager) wellAt(ctx context.Context, row db.ServerApp) (bool, error) {
 	if gone, err := lost(ctx, m.o.Store.Q, row.Machine); gone || err != nil {
 		return false, err
 	}
 	st, err := m.stateOf(ctx, row.Machine, row.ID)
-	return err == nil && (State(row.State) == Removed || st != nil && st.Placement == row.Placement && st.State == run.Healthy), err
+	return err == nil && (State(row.State) == Removed || st != nil && !st.Before && st.Placement == row.Placement &&
+		(st.State == run.Healthy || State(row.State) == Stopped && row.Wanted == 0 && !isBroken(row) && st.State != run.Failing)), err
 }
 
 func (m *Manager) dropSide(ctx context.Context, app string, r db.WaysBack) error {
