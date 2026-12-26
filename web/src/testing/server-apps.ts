@@ -37,6 +37,7 @@ export const check = (more: Partial<ServerAppCheck> = {}): ServerAppCheck => ({
       ports: [{ first: 80, last: 80, protocol: "tcp" }],
     },
   ],
+  places: [],
   plan: plan(),
   room: { disk: 40 * GB, memory: 2 * GB },
   secrets: [],
@@ -93,6 +94,7 @@ export const detail = (more: Partial<ServerAppDetail> = {}): ServerAppDetail => 
   created: 1,
   files: { compose: COMPOSE },
   login: "",
+  places: [],
   plan: "h0",
   secrets: [],
   services: [

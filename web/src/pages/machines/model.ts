@@ -111,6 +111,7 @@ const sizes = (p: MachineProblem) =>
   p.need && p.have !== undefined ? { need: bytes(p.need), have: bytes(p.have) } : undefined
 
 export function problemText(p: MachineProblem): string {
+  if (p.code === "shared" || p.code === "connected") return t(`machines.problem.${p.code}`, { name: p.subject ?? "" })
   if (p.code !== "memory" && p.code !== "disk") return t(`machines.problem.${p.code}`)
   const known = sizes(p)
   return known ? t(`machines.problem.${p.code}`, known) : t(`machines.problem.${p.code}Short`)

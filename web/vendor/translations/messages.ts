@@ -4014,14 +4014,17 @@ export type MessageKey =
   | "machines.phone.unnamed"
   | "machines.problem.away"
   | "machines.problem.binder"
+  | "machines.problem.connected"
   | "machines.problem.disk"
   | "machines.problem.diskShort"
+  | "machines.problem.engine"
   | "machines.problem.leaving"
   | "machines.problem.line"
   | "machines.problem.memory"
   | "machines.problem.memoryShort"
   | "machines.problem.outdated"
   | "machines.problem.processor"
+  | "machines.problem.shared"
   | "machines.remove.ask.offline"
   | "machines.remove.ask.text"
   | "machines.remove.ask.title"
@@ -5380,6 +5383,8 @@ export type MessageKey =
   | "serverapps.error.away"
   | "serverapps.error.busy"
   | "serverapps.error.changed"
+  | "serverapps.error.fit"
+  | "serverapps.error.lost"
   | "serverapps.error.off"
   | "serverapps.error.state"
   | "serverapps.error.taken"
@@ -5421,6 +5426,7 @@ export type MessageKey =
   | "serverapps.line.badValue"
   | "serverapps.line.badVariable"
   | "serverapps.line.device"
+  | "serverapps.line.elsewhere"
   | "serverapps.line.engineSocket"
   | "serverapps.line.extraName"
   | "serverapps.line.fileTooLarge"
@@ -5513,6 +5519,15 @@ export type MessageKey =
   | "serverapps.name.title"
   | "serverapps.notes.dropped"
   | "serverapps.notes.said"
+  | "serverapps.place.disk"
+  | "serverapps.place.memory"
+  | "serverapps.place.memoryNone"
+  | "serverapps.place.none"
+  | "serverapps.place.on"
+  | "serverapps.place.room"
+  | "serverapps.place.roomMemory"
+  | "serverapps.place.text"
+  | "serverapps.place.title"
   | "serverapps.refuse.text"
   | "serverapps.refuse.title"
   | "serverapps.refused.hint"
@@ -5615,10 +5630,13 @@ export type MessageKey =
   | "serverapps.tabs.phone"
   | "serverapps.tabs.server"
   | "serverapps.why.away"
+  | "serverapps.why.awayOn"
   | "serverapps.why.disk"
+  | "serverapps.why.elsewhere"
   | "serverapps.why.ended"
   | "serverapps.why.gone"
   | "serverapps.why.interrupted"
+  | "serverapps.why.lost"
   | "serverapps.why.memory"
   | "serverapps.why.memoryLimit"
   | "serverapps.why.memoryMissing"
@@ -10710,8 +10728,10 @@ export interface MessageArgs {
   "machines.phone.logins.stopped.text": { name: string | number; when: string | number }
   "machines.phone.place.on": { name: string | number }
   "machines.phone.place.saved": { name: string | number }
+  "machines.problem.connected": { name: string | number }
   "machines.problem.disk": { have: string | number; need: string | number }
   "machines.problem.memory": { have: string | number; need: string | number }
+  "machines.problem.shared": { name: string | number }
   "machines.remove.ask.offline": { apps: string | number; count: number }
   "machines.remove.ask.title": { name: string | number }
   "machines.remove.busy.title": { name: string | number }
@@ -11014,6 +11034,7 @@ export interface MessageArgs {
   "serverapps.line.badTarget": { name: string | number }
   "serverapps.line.badValue": { name: string | number }
   "serverapps.line.badVariable": { name: string | number }
+  "serverapps.line.elsewhere": { name: string | number }
   "serverapps.line.folderTwice": { name: string | number }
   "serverapps.line.heldSecret": { name: string | number }
   "serverapps.line.kernelRight": { name: string | number }
@@ -11047,6 +11068,12 @@ export interface MessageArgs {
   "serverapps.line.unknownTag": { name: string | number }
   "serverapps.line.unknownVariable": { name: string | number }
   "serverapps.list.status": { count: number }
+  "serverapps.place.disk": { have: string | number; need: string | number }
+  "serverapps.place.memory": { have: string | number; need: string | number }
+  "serverapps.place.memoryNone": { need: string | number }
+  "serverapps.place.on": { name: string | number }
+  "serverapps.place.room": { disk: string | number; memory: string | number }
+  "serverapps.place.roomMemory": { memory: string | number }
   "serverapps.refuse.title": { title: string | number }
   "serverapps.refused.title": { count: number }
   "serverapps.remove.dataOnlyTitle": { title: string | number }
@@ -11063,6 +11090,7 @@ export interface MessageArgs {
   "serverapps.review.titleBlocked": { title: string | number }
   "serverapps.settings.memoryBad": { least: string | number }
   "serverapps.settings.memoryOf": { name: string | number }
+  "serverapps.why.awayOn": { name: string | number }
   "serverapps.why.memoryMissing": { missing: string | number }
   "serverapps.wish.heldSecret": { name: string | number }
   "serverapps.wish.openPath": { name: string | number }

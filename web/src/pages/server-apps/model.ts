@@ -6,6 +6,7 @@ import type {
   ServerAppFiles,
   ServerAppLine,
   ServerAppPart,
+  ServerAppPlace,
   ServerAppWeb,
   ServerAppWish,
   ServerJob,
@@ -14,6 +15,7 @@ import { codeOf } from "../../api/problem"
 import { has, t, type MessageKey } from "../../i18n"
 import { errorText } from "../../lib/act"
 import { bytes } from "../../lib/format"
+import { hard, problemText } from "../machines/model"
 
 export const MB = 1 << 20
 export const MIN_MB = 8
@@ -93,7 +95,8 @@ export function changeText(c: ServerAppChange): string {
 }
 
 /** Why an app or its last job is not well. */
-export function whyText(code: string, missing = 0): string {
+export function whyText(code: string, missing = 0, server = ""): string {
+  if (code === "away" && server !== "") return t("serverapps.why.awayOn", { name: server })
   if (code === "memory" && missing > 0) return t("serverapps.why.memoryMissing", { missing: bytes(missing) })
   return t(keyOr(`serverapps.why.${camel(code)}`, "serverapps.why.other"))
 }
@@ -161,6 +164,28 @@ export function roomFor(need: number, free: number): Room {
   if (free <= 0) return "unknown"
   if (free === 1) return "none"
   return need > free ? "full" : "fits"
+}
+
+export function placeText({ problems, room }: ServerAppPlace): string {
+  if (problems.length === 0)
+    return room.disk > 1
+      ? t("serverapps.place.room", { memory: bytes(room.memory), disk: bytes(room.disk) })
+      : t("serverapps.place.roomMemory", { memory: bytes(room.memory) })
+  return problems
+    .map((p) => {
+      const need = bytes(p.need ?? 0)
+      const have = bytes(p.have ?? 0)
+      if (p.code === "memory")
+        return p.have === 1 ? t("serverapps.place.memoryNone", { need }) : t("serverapps.place.memory", { need, have })
+      return p.code === "disk" ? t("serverapps.place.disk", { need, have }) : problemText(p)
+    })
+    .join(". ")
+}
+
+/** Where a new app goes unless the owner says otherwise: beside Popcan, or else to the first server it fits on. */
+export function firstPlace(places: readonly ServerAppPlace[]): string {
+  const fits = places.filter((p) => !hard(p.problems))
+  return (fits.find((p) => p.main) ?? fits[0] ?? places.find((p) => p.main))?.machine ?? ""
 }
 
 type Json = Record<string, unknown>

@@ -1,15 +1,16 @@
-import { Checkbox, CodeHighlight, Field, Input } from "@popcan/ui"
+import { Checkbox, CodeHighlight, Field, Input, RadioGroup, RadioGroupItem } from "@popcan/ui"
 import { useId, useState } from "react"
-import type { ServerAppCheck, ServerAppDetail, ServerAppFiles, ServerAppPlan } from "../../api/api.gen"
+import type { ServerAppCheck, ServerAppDetail, ServerAppFiles, ServerAppPlace, ServerAppPlan } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { ErrorLine } from "../../lib/act"
 import { bytes } from "../../lib/format"
 import { navigate } from "../../lib/router"
 import { useSettings } from "../../lib/settings"
+import { hard } from "../machines/model"
 import { Act, Group, Row } from "../settings/quiet"
 import { Lead, Notice } from "./bits"
 import { Notes } from "./file"
-import { changeText, linesOf, partMemory, roomFor, wishText } from "./model"
+import { changeText, firstPlace, linesOf, partMemory, placeText, roomFor, wishText } from "./model"
 import { AREA_PATH } from "./paths"
 
 export const APPS_ORIGIN = "server.appsOrigin"
@@ -60,6 +61,36 @@ function Address({ check }: { check: ServerAppCheck }) {
   )
 }
 
+function Places({
+  places,
+  value,
+  onValue,
+}: {
+  places: readonly ServerAppPlace[]
+  value: string
+  onValue: (machine: string) => void
+}) {
+  const title = t("serverapps.place.title")
+  return (
+    <section aria-label={title} className="grid min-w-0 gap-3">
+      <h2 className="text-title font-medium">{title}</h2>
+      <p className="text-sm text-muted-foreground">{t("serverapps.place.text")}</p>
+      <RadioGroup variant="card" aria-label={title} value={value} onValueChange={onValue}>
+        {places.map((p) => (
+          <RadioGroupItem
+            key={p.machine}
+            value={p.machine}
+            disabled={hard(p.problems) !== undefined}
+            label={<bdi>{p.name}</bdi>}
+            description={placeText(p)}
+          />
+        ))}
+      </RadioGroup>
+      <ErrorLine text={places.every((p) => hard(p.problems)) ? t("serverapps.place.none") : undefined} />
+    </section>
+  )
+}
+
 /** Everything a file would do, before anything is done. */
 export function Review({
   check,
@@ -80,7 +111,7 @@ export function Review({
   /** The file came to mean something else since it was looked at */
   moved: boolean
   busy: boolean
-  onStart: (secrets: Record<string, string>, yes: boolean) => void
+  onStart: (secrets: Record<string, string>, yes: boolean, machine: string) => void
   onSettings?: () => void
   onFile?: () => void
   onDiscard?: () => void
@@ -89,6 +120,9 @@ export function Review({
   const [agreed, setAgreed] = useState(false)
   const [missed, setMissed] = useState(false)
   const [secrets, setSecrets] = useState<Record<string, string>>({})
+  const [machine, setMachine] = useState(() => firstPlace(check.places))
+  const place = check.places.find((p) => p.machine === machine)
+  const free = place?.room ?? check.room
   const title = check.title || check.app
   const again = detail?.state === "removed"
   const installed = !again && Boolean(detail?.plan)
@@ -97,8 +131,8 @@ export function Review({
   const needsWord = installed ? more : plan.wishes.length > 0
   const asked = check.secrets.filter((s) => s.ask !== "" && !s.given)
   const made = check.secrets.some((s) => s.ask === "")
-  const room = roomFor(plan.memory, check.room.memory)
-  const tooBig = room === "full" || room === "none"
+  const room = roomFor(plan.memory, free.memory)
+  const blocked = room === "full" || room === "none" || (place !== undefined && hard(place.problems) !== undefined)
   const waits = detail?.draft
   const byAgent = !again && waits?.hash === plan.hash && waits.approved === 0 && waits.by.startsWith("token:")
   const answers = Object.entries(files.answers ?? {})
@@ -110,14 +144,14 @@ export function Review({
       document.getElementById(tick)?.focus()
       return
     }
-    onStart(secrets, needsWord && agreed)
+    onStart(secrets, needsWord && agreed, machine)
   }
   return (
     <form
       className="grid min-w-0 gap-8"
       onSubmit={(e) => {
         e.preventDefault()
-        if (!busy && !tooBig) start()
+        if (!busy && !blocked) start()
       }}
     >
       <Lead title={installed ? t("serverapps.review.changeTitle", { title }) : t("serverapps.review.title", { title })}>
@@ -202,12 +236,13 @@ export function Review({
           ))}
         </section>
       )}
+      {check.places.length > 0 && <Places places={check.places} value={machine} onValue={setMachine} />}
       <Group title={t("serverapps.review.parts")}>
         {check.parts.map((p) => (
           <Row key={p.name} label={p.name} hint={<bdi dir="ltr">{p.image}</bdi>} value={partMemory(p)} />
         ))}
-        <Memory plan={plan} free={check.room.memory} onLess={onSettings} />
-        {check.room.disk > 1 && <Row label={t("serverapps.review.disk")} value={bytes(check.room.disk)} />}
+        <Memory plan={plan} free={free.memory} onLess={onSettings} />
+        {free.disk > 1 && <Row label={t("serverapps.review.disk")} value={bytes(free.disk)} />}
         <Address check={check} />
         {made && <Row label={t("serverapps.review.passwords")} hint={t("serverapps.review.passwordsMade")} />}
       </Group>
@@ -238,7 +273,7 @@ export function Review({
           variant="neutral"
           loading={busy}
           disabled={
-            tooBig || asked.some((s) => !secrets[s.name]) || (installed && changes.length === 0 && !detail?.asks)
+            blocked || asked.some((s) => !secrets[s.name]) || (installed && changes.length === 0 && !detail?.asks)
           }
         >
           {t(again ? "serverapps.review.again" : installed ? "serverapps.review.apply" : "serverapps.review.install")}

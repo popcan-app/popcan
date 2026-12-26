@@ -22,6 +22,7 @@ function AppRow({ app }: { app: ServerApp }) {
           </span>
           <span className="text-xs text-muted-foreground">
             <StateLine app={app}>
+              {app.server && <span>{t("serverapps.place.on", { name: app.server })}</span>}
               {app.asks && app.state !== "draft" && <span>{t("serverapps.asks.change")}</span>}
             </StateLine>
           </span>

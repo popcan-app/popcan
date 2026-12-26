@@ -1,7 +1,7 @@
 import { afterEach, expect, mock, test } from "bun:test"
 import { serverAppsRemove, type ServerAppDetail } from "../../api/api.gen"
 import { button, byText, click, type Mounted, type, until } from "../../testing/dom"
-import { named, openPage, restore, serve, setNarrow } from "../../testing/page"
+import { holding, named, openPage, restore, serve, setNarrow } from "../../testing/page"
 import { check, COMPOSE, detail, job, plan, serverApp } from "../../testing/server-apps"
 
 void mock.module("../../lib/capture.worklet.ts?worker&url", () => ({ default: "" }))
@@ -181,6 +181,53 @@ test("an app that does not fit into the memory is not started but can be made sm
   await click(await button("Look at the change"))
   await until(() => sent.length === 2, "a second check")
   expect(JSON.stringify(sent[1]?.body)).toContain(`${64 * 2 ** 20}b`)
+})
+
+const GB = 2 ** 30
+const places = [
+  {
+    machine: "here",
+    name: "Home",
+    main: true,
+    room: { disk: 40 * GB, memory: 2 * GB },
+    problems: [{ code: "shared" as const, hard: true, subject: "Media" }],
+  },
+  { machine: "attic", name: "Attic", main: false, room: { disk: 80 * GB, memory: 3 * GB }, problems: [] },
+  { machine: "cellar", name: "Cellar", main: false, room: { disk: 9 * GB, memory: 4 * GB }, problems: [] },
+]
+
+const radio = (name: string) => until(() => holding(name, '[role="radio"]'), name)
+
+test("the owner chooses the server of a new app, and hears why one does not do", async () => {
+  const answer = check({ places })
+  const sent = await paste({
+    "POST /server-apps/check": answer,
+    "PUT /server-apps/notes/draft": answer,
+    "POST /server-apps/notes/apply": { asks: false, job: job() },
+    "/server-apps/notes": detail(),
+  })
+  await says("Where should it run?")
+  await says("The shared folder “Media” is used by an app on another server")
+  expect((await radio("Home")).hasAttribute("disabled")).toBe(true)
+  expect((await radio("Attic")).getAttribute("aria-checked")).toBe("true")
+  await click(await radio("Cellar"))
+  await click(await button("Install"))
+  await until(() => sent.some((s) => s.path.endsWith("/apply")), "the start")
+  expect(sent.at(-1)?.body).toEqual({ plan: "h1", machine: "cellar" })
+})
+
+test("an app that fits on no server is not started", async () => {
+  const problems = [{ code: "memory" as const, hard: true, need: GB, have: 1 }]
+  await paste({ "POST /server-apps/check": check({ places: places.map((p) => Object.assign({}, p, { problems })) }) })
+  await says("It fits on none of your servers now.")
+  await says("nothing is left")
+  expect(byText("button", "Install")?.hasAttribute("disabled")).toBe(true)
+})
+
+test("an app on another server says which, also while that one does not answer", async () => {
+  await app({ server: "Attic", machine: "attic", code: "away" })
+  await says("On Attic")
+  await says("Attic does not answer.")
 })
 
 test("without an address for apps the owner hears it before the installation", async () => {

@@ -144,7 +144,7 @@ function Trouble({ detail }: { detail: ServerAppDetail }) {
         </>
       }
     >
-      <p>{whyText(code, failed?.missing)}</p>
+      <p>{whyText(code, failed?.missing, detail.server)}</p>
       {undone && <p>{t("serverapps.job.backHint")}</p>}
     </Notice>
   )
@@ -243,6 +243,7 @@ export function AppHome({ detail, reload }: { detail: ServerAppDetail; reload: (
       >
         <p>
           <StateLine app={detail}>
+            {detail.server && <span>{t("serverapps.place.on", { name: detail.server })}</span>}
             {!busy && detail.since > 0 && !draft && (
               <span>{t("serverapps.app.since", { when: saidWhen(detail.since, now) })}</span>
             )}

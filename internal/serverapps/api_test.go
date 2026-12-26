@@ -90,6 +90,7 @@ func TestTheRightsOfServerApps(t *testing.T) {
 	do(token, http.MethodPost, at+"/notes/apply", apply+`,"yes":true}`, http.StatusForbidden, "")
 	do(token, http.MethodPost, at+"/notes/apply", apply+`,"again":true}`, http.StatusForbidden, "")
 	do(token, http.MethodPost, at+"/notes/apply", apply+`,"secrets":{"KEY":"x"}}`, http.StatusForbidden, "")
+	do(token, http.MethodPost, at+"/notes/apply", apply+`,"machine":"attic"}`, http.StatusForbidden, "")
 	do(token, http.MethodDelete, at+"/notes", "", http.StatusForbidden, "")
 	do(token, http.MethodPost, at+"/notes/secrets/KEY/show", "", http.StatusForbidden, "")
 	do(token, http.MethodPost, "/api/v1/server-jobs/j1/stop", "", http.StatusForbidden, "")
@@ -105,6 +106,7 @@ func TestTheRightsOfServerApps(t *testing.T) {
 	for err, want := range map[error]string{
 		serverapps.ErrBusy: "busy", serverapps.ErrState: "state", serverapps.ErrTaken: "taken", serverapps.ErrChanged: "changed",
 		serverapps.ErrYes: "yes", serverapps.ErrValue: "value", serverapps.ErrUnavailable: "away",
+		serverapps.ErrFit: "fit", serverapps.ErrLost: "lost",
 	} {
 		f.err = err
 		e.Token = owner

@@ -34,6 +34,7 @@ const kept = (d: ServerAppDetail): ServerAppCheck => ({
     memoryFrom: s.memoryFrom,
     ports: [],
   })),
+  places: d.places,
   plan: d.draft,
   room: { disk: 0, memory: 0 },
   secrets: d.secrets,
@@ -198,7 +199,7 @@ export function Flow({
     heading.focus()
   }, [stage])
 
-  const start = (secrets: Record<string, string>, yes: boolean) => {
+  const start = (secrets: Record<string, string>, yes: boolean, machine: string) => {
     const plan = check?.plan
     if (!plan) return
     void run(async () => {
@@ -218,6 +219,7 @@ export function Flow({
           plan: plan.hash,
           ...(yes && { yes }),
           ...(again && { again }),
+          ...(machine && { machine }),
           ...(Object.keys(secrets).length > 0 && { secrets }),
         },
       )
