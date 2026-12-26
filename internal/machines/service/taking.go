@@ -1004,7 +1004,7 @@ func (s *Service) offAt(ctx context.Context, machine string, placement int64) er
 }
 
 func (s *Service) answerApp(ctx context.Context, t *taking, machine string, f finding, take bool) error {
-	a := Adoption{Machine: machine, App: f.ID, Placement: f.Placement, Runs: f.Runs}
+	a := Adoption{Machine: machine, App: f.ID, Placement: f.Placement, Runs: take && f.Runs}
 	if take || f.Fate == fateNewer {
 		if s.o.Adopt == nil {
 			return machines.ErrNotBuilt
@@ -1031,13 +1031,10 @@ func (s *Service) answerApp(ctx context.Context, t *taking, machine string, f fi
 		if err := s.o.Adopt(ctx, a); err != nil {
 			return err
 		}
-	} else {
-		apps, err := s.apps(ctx, machine)
-		if err != nil {
+	}
+	if !take {
+		if err := s.turnOff(ctx, machine, f); err != nil {
 			return err
-		}
-		if err := apps.Stop(ctx, f.ID, f.Placement); err != nil && !errors.Is(err, run.ErrNotFound) {
-			return appsWord(err)
 		}
 	}
 	err := s.o.Store.Tx(ctx, func(q *db.Queries) error {

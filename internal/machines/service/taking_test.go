@@ -260,7 +260,7 @@ func TestAServerFromABackupTakesOverWhatRuns(t *testing.T) {
 	if _, err := q.AnswerFinding(ctx, m.id, kindApp, "made", true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := q.AnswerFinding(ctx, m.id, kindApp, "changed", false); err != nil || !runsApp(t, apps, "changed") {
+	if _, err := q.AnswerFinding(ctx, m.id, kindApp, "changed", false); err != nil || runsApp(t, apps, "changed") || !apps.Data("changed") {
 		t.Fatal(err)
 	}
 	if _, err := q.AnswerFinding(ctx, m.id, kindApp, "known", false); !errors.Is(err, machines.ErrNoWay) {
